@@ -88,48 +88,29 @@ def find_occupancies(occupied_rad51: dict,
                      lys2_fragment: str,
                      additional_removals: Optional[list] = None,
                      lower_window: int = 0,
-                     upper_window: int = 0,
-                     n: Optional[int] = None) -> list[int]:
+                     upper_window: int = 0) -> list[int]:
 
     indices = range(len(lys2_fragment)-7)
+
     if (occupied_rad51['bound'] == "unbound"):
-        return(indices)
-
-    remove = occupied_rad51['lys2_microhomology']
-    for i in range(7):
-        remove.append()
+        return list(indices)
 
 
+    remove = np.array([])
+    for pos in occupied_rad51['lys2_microhomology']:
+        np.append(remove, range(pos-7, pos+8,1))
+    if (lower_window != None):
+        np.append(remove,range(lower_window))
+    if (upper_window != None):
+        np.append(remove,range(upper_window, len(lys2_fragment)))
+    if (additional_removals[0] != None):
+        for pos in additional_removals:
+            np.append(remove,range(pos - 7, pos + 8, 1))
 
-    positions = occupied_rad51['positions_microhomologies']
-    pos2del = []
-    indices = []
-    for i in range(len(positions)):
-        x1 = positions[i] - 7
-        x2 = position[i] + 7
-        if(x1 < 1):
-           x1 = 1
-        for j in range(x1, x2+1, 1):
-            pos2del.append(j)
+    remove = np.concatenate(remove)
+    remove = np.where(remove > 0)
 
-    if(additional_removals[0] != None):
-        for i in range(len(additional_removals)):
-            x1 = additional_removals[i] - 7
-            x2 = additional_removals[i] + 7
-            if (x1 < 1):
-                x1 = 1
-            for j in range(x1, x2 + 1, 1):
-                pos2del.append(j)
-
-    if(upper_window == 0 or upper_window > n-7):
-        upper_window = n-7
-
-    for w in range(lower_window, upper_window, 1):
-        if(pos2del[w] == 0):
-            indices.append(w)
-
-    return(indices)
-
+    return list(indices)
 
 
 
