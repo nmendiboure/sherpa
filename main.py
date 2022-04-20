@@ -177,7 +177,7 @@ def genome_wide_sei(initial_binding_tries: int,
     # Set IDs of each bound (Heterology (H) vs LYS);
     # If LYS, set as genomic position in + strand notation
 
-    # id.probs : vector the matches which are among the self-MHs positions, divided by the total number of
+    # id_probs : vector the matches which are among the self-MHs positions, divided by the total number of
     # apparitions in the genome for the MH itself;
     # identities : list of id (H or LYS) according the above id.probs for each match ;
 
@@ -185,8 +185,18 @@ def genome_wide_sei(initial_binding_tries: int,
     identities = np.array()
 
     for ii, pos in enumerate(matches):
-        pass
+        if pos in self_micros['position1']:
+            id_probs = np.append(id_probs, 2/forward_sequences['total'][pos])
+        else:
+            id_probs = np.append(id_probs, 1/forward_sequences['total'][pos])
 
+        identities = np.append(identities,
+                               np.random.choice(['H', 'LYS'], size=1, p=[np.max([0, 1-id_probs[ii]], id_probs[ii])]))
+
+        # donor_ids : vector of extrated SE that invaded lys2 (and not heterology (H)
+        donor_ids = matches[np.where(identities == 'LYS')]
+        for index in np.where(np.in1d(self_micros['position1'].values, donor_ids)):
+            pass
 
 if __name__ == '__main__':
     print('well done')
