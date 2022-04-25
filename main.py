@@ -1,7 +1,7 @@
 #! /usr/bin/env python3
 
-import re
-from typing import Union, List, Optional
+
+from typing import  Optional
 import numpy as np
 import pandas as pd
 
@@ -39,24 +39,8 @@ LY = str.lower(LY.split('\n')[0])
 L = str.lower(L.split('\n')[0])
 L500 = str.lower(L500.split('\n')[0])
 
-invading_fragments = {'500': L500,
-                      '1000': L,
-                      '2000': LY}
-
-# genome-wide microhomology counts but with bins of 10kb
-sequences_bins = pd.read_csv("./data/LYS2/LY_occurrences_per_8bp_(for_rev_donor)_with_bins.csv")
-sequences_bins.drop('sequences', axis=1, inplace=True)  # doesn't take the first column containing sequences
-
-# Import the experimental contacts of the left DSB 10kb with the genome wide :
-contacts = pd.read_csv("./data/LYS2/leftDSB_contacts_100000_110000_10kb.csv")
-bins_id: List[str] = []
-for i in range(len(contacts.index)):
-    bins_id.append(contacts['chrom'][i] + '_' +
-                   str(contacts['start_pos'][i]) + '_' +
-                   str(contacts['end_pos'][i]))
-
-contacts['id'] = bins_id
-contacts = contacts.rename(columns={'Contact_frequency_with_chr5_100000-110000': 'frequency'})
+ly_names = np.array(['500', '1000', '2000'])
+ly_sequences = np.array([L500, L, LY])
 
 """
 ##########################################################################################################
@@ -78,7 +62,6 @@ params: dict = {'num_time_step': 600,
                 'search_window_size': 400,
                 'crosslink_density': 500,
                 'donors': 0}
-
 
 """
 #########################################################################################################
@@ -309,4 +292,13 @@ def new_microhomologizer(occupied_rad51: dict,
 
 
 if __name__ == '__main__':
+    pop_time_series = pd.DataFrame(np.zeros((3 * params['num_time_step'], 3)),
+                                   columns=['time_step', 'prob_detect', 'length'])
+
+    bigtracker = 0
+    summary_stats = pd.DataFrame(np.zeros((3 * params['nb_cells'], 3)),
+                                 columns=['length', 'first_time', 'twoh_time'])
+
+    for cell in range(params['nb_cells']):
+        pass
     print('well done')
