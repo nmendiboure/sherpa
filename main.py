@@ -64,35 +64,21 @@ contacts = contacts.rename(columns={'Contact_frequency_with_chr5_100000-110000':
 ##########################################################################################################
 """
 
-num_time_steps = 600  # Length of simulation in time steps
-graph_resolution = 1  # save occupancy data at every nth time step. Plots will have this resolution at the x-axis
+params: dict = {'num_time_step': 600,
+                'graph_resolution': 1,
+                'nb_cells': 1,
+                'kon': 0.8,
+                'koff1': 0.4,
+                'koff2': 0,
+                'ke1': 0,
+                'ke2': 0,
+                'nb_rad54': 0,
+                'nb_rdh34': 0,
+                'tethering': 4,
+                'search_window_size': 400,
+                'crosslink_density': 500,
+                'donors': 0}
 
-test_replicates = 1  # How many times to simulate, replicates
-kon_group: Union[list[int], list[float]] = [0.8]  # binding probabilities for every binding try
-koff1_group: Union[list[int], list[float]] = [0.4]  # dissociation probabilities for each bound particle
-koff2_group: Union[list[int], list[float]] = [0.02]  # dissociation probabilities for each zipped fragments
-ke1_group: Union[list[int], list[float]] = [1e-3]  # extension probability if last Rad54 of the SE is zipped
-ke2_group: Union[list[int], list[float]] = [2e-4]  # extension probability for each zipped fragment
-m_group: Union[list[int], list[float]] = [4]  # bindings allowed occurring per tethering
-search_window_group: Union[list[int], list[float]] = [400]  # the genomic distance of the tethering effect (per side)
-rad54_group: Union[list[int], list[float]] = [12]  # proportional to the length of invading strand (LY)
-rdh54_group: Union[list[int], list[float]] = [4]  # proportional to the number of rad54
-misalignments_cutoff: Union[list[int], list[float]] = [
-    5]  # How many mismatches are allowed before break the zipping phase for the current donor
-crosslink_density: Union[list[int], list[float]] = [
-    500]  # minimum density to get a probability of detection equals to 1
-donors_group: Union[list[int], list[float]] = [0]  # Additional donors ( without 'real' donor(s))
-
-# Since the data needs to be outputted as files with human-readable names,we have to label the parameters with strings.
-# For example 0005 is really 0.005
-
-kon_group_names = [re.sub(r'\W', '', str(n)) for n in kon_group]
-koff1_group_names = [re.sub(r'\W', '', str(n)) for n in koff1_group]
-koff2_group_names = [re.sub(r'\W', '', str(n)) for n in koff2_group]
-ke1_group_names = [re.sub(r'\W', '', str(n)) for n in ke1_group]
-ke2_group_names = [re.sub(r'\W', '', str(n)) for n in ke2_group]
-rad54_group_names = [re.sub(r'\W', '', str(n)) for n in rad54_group]
-rdh54_group_names = [re.sub(r'\W', '', str(n)) for n in rdh54_group]
 
 """
 #########################################################################################################
