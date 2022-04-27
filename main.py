@@ -80,9 +80,9 @@ def find_occupancies(occupied_rad51: dict,
     if occupied_rad51['bound'] == "unbound":
         return list(indices)
 
-    remove = np.array([])
+    remove = np.array([], dtype=int)
     for pos in occupied_rad51['lys2_microhomology']:
-        remove = np.append(remove, range(pos - 7, pos + 8, 1))
+        remove = np.append(remove, range(pos - 7, pos + 7, 1))
     if lower_window is not None:
         remove = np.append(remove, range(lower_window))
     if upper_window is not None:
@@ -93,7 +93,6 @@ def find_occupancies(occupied_rad51: dict,
 
     # remove = np.concatenate(remove)
     remove = np.where(remove > 0)
-
     new_indices = np.delete(indices, remove)
 
     return list(new_indices)
@@ -109,48 +108,48 @@ def genome_wide_sei(initial_binding_tries: np.int64,
 
     open_sites = find_occupancies(occupied_rad51=occupied_rad51,
                                   lys2_fragment=lys2_fragment)  # indexes of unoccupied sites
+
     if len(open_sites) == 0:  # if all the sites are occupied
         return {'bound': occupied_rad51['bound'],
                 'strand': 'negative',
-                'donor_invasion': np.array([]),
-                'lys2_microhomology': np.array([])}
+                'donor_invasion': np.array([], dtype=int),
+                'lys2_microhomology': np.array([], dtype=int)}
 
     # matches : vector of possible bounding sites for MHs
-    matches = np.zeros(initial_binding_tries)
+    matches = np.array([], dtype=int)
     for ii in range(initial_binding_tries):
         if len(open_sites) == 1:
             # if there is only one available site,the last remaining site appends the vector matches
-            matches[ii] = open_sites
+            matches = np.append(matches, open_sites)
         else:
             # We draw a site among those available which will be matched with an MH according to the respective
             # probabilities of the MHs :
-            matches[ii] = np.random.choice(open_sites,
-                                           replace=True,
-                                           p=microhomology_probs.values[open_sites])
+            probs = microhomology_probs.values[open_sites] / np.sum(microhomology_probs.values[open_sites])
+            matches = np.append(matches, np.random.choice(open_sites, replace=True, p=probs))
 
-        occupied_sites = np.array([])
+        occupied_sites = np.array([], dtype=int)
         for pos in matches:
-            occupied_sites = np.append(occupied_sites, range(pos - 7, pos + 8, 1))
+            occupied_sites = np.append(occupied_sites, range(pos - 7, pos + 7, 1))
 
         # Where there is a match with an MH, we consider that the site concerned is no longer available, we remove it
         # from the index open.sites; To be sure that the next matches will not overlap with the previous ones,
         # we have to remove from the index the 7 positions upstream and downstream of the match.
 
-        open_sites = np.delete(open_sites, occupied_sites)
+        open_sites = np.delete(open_sites, np.where(np.isin(open_sites, occupied_sites)))
         if len(open_sites) == 0:
             break
 
     # Choose if/which binds; successes : list of sample position among the matches where the probability of
     # association is good enough to have a bound;
     successes = np.random.choice([True, False], size=len(matches), p=[kon, 1 - kon])
-    matches = np.where(successes is True)
+    matches = np.where(successes)
 
     if len(matches) == 0:
         # if no one match has a good enough probability Kon to be binding site ;
         return {'bound': occupied_rad51['bound'],
                 'strand': 'negative',
-                'donor_invasion': np.array([]),
-                'lys2_microhomology': np.array([])}
+                'donor_invasion': np.array([], dtype=int),
+                'lys2_microhomology': np.array([], dtype=int)}
 
     # Set IDs of each bound (Heterology (H) vs LYS);
     # If LYS, set as genomic position in + strand notation
@@ -159,17 +158,17 @@ def genome_wide_sei(initial_binding_tries: np.int64,
     # apparitions in the genome for the MH itself;
     # identities : list of id (H or LYS) according the above id.probs for each match ;
 
-    id_probs = np.array([])
-    identities = np.array([])
+    id_probs = np.array([], dtype=int)
+    identities = np.array([], dtype=str)
 
     for ii, pos in enumerate(matches):
-        if pos in self_micros['position1']:
-            id_probs = np.append(id_probs, 2 / forward_sequences['total'][pos])
+        if pos in self_micros['position1'].values:
+            id_probs = np.append(id_probs, 2 / forward_sequences['total'].values[pos])
         else:
-            id_probs = np.append(id_probs, 1 / forward_sequences['total'][pos])
+            id_probs = np.append(id_probs, 1 / forward_sequences['total'].values[pos])
 
         identities = np.append(identities,
-                               np.random.choice(['H', 'LYS'], size=1, p=[np.max([0, 1 - id_probs[ii]], id_probs[ii])]))
+                               np.random.choice(['H', 'LYS'], size=1, p=[np.max([0, 1 - id_probs[ii]]), id_probs[ii]]))
 
         # donor_ids : vector of extracted SE that invaded lys2 (and not heterology (H)
         donor_ids = matches[np.where(identities == 'LYS')]
@@ -210,14 +209,14 @@ def new_microhomologizer(occupied_rad51: dict,
     # new_bindings : deep copy of an empty occupied.rad51 ;
     new_bindings = {'bound': occupied_rad51['bound'],
                     'strand': 'negative',
-                    'donor_invasion': np.array([]),
-                    'lys2_microhomology': np.array([])}
+                    'donor_invasion': np.array([], dtype=int),
+                    'lys2_microhomology': np.array([], dtype=int)}
 
     if len(find_occupancies(occupied_rad51=occupied_rad51,
                             lys2_fragment=lys2_fragment)) > 0:
         return new_bindings
 
-    bindings = np.array([])
+    bindings = np.array([], dtype=int)
     for bindings_index in correct_bindings:
         # if all the sites are occupied once we add the binding has additional removals :
         if len(bindings) > 0:
@@ -248,7 +247,7 @@ def new_microhomologizer(occupied_rad51: dict,
         if len(open_sites) <= 0:
             continue
         else:
-            current_bindings = np.array([])
+            current_bindings = np.array([], dtype=int)
             # Here we want for each tethering, bound an open site located in the search window of our current locus
             for j in range(bindings_per_tethering):
                 if len(open_sites) == 1:
@@ -264,7 +263,7 @@ def new_microhomologizer(occupied_rad51: dict,
                                        np.where(
                                            np.isin(
                                                open_sites, np.array(
-                                                   range(current_bindings[j] - 7, current_bindings[j] + 8), 1))))
+                                                   range(current_bindings[j] - 7, current_bindings[j] + 7), 1))))
 
                 if len(open_sites) == 0:
                     break
@@ -318,8 +317,8 @@ if __name__ == '__main__':
 
             occupied_rad51 = {'bound': 'unbound',
                               'strand': 'negative',
-                              'donor_invasion': np.array([]),
-                              'lys2_microhomology': np.array([])}
+                              'donor_invasion': np.array([], dtype=int),
+                              'lys2_microhomology': np.array([], dtype=int)}
 
             firster = 0
             twoh = 0
