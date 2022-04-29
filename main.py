@@ -28,8 +28,7 @@ L1000_self_micros = pd.read_table("./data/LYS2/L1000_self-microhomologies.txt",
 
 L500_self_micros = pd.DataFrame({'L500': ['attccaact', 'attccaact'],
                                  'position1': [98, 319],
-                                 'positions2': [319, 98],
-                                 'position3': [None, None]})
+                                 'positions2': [319, 98],})
 
 with open('./data/LYS2/sequences.txt', 'r') as f:
     LY, L, L500 = f.readlines()
@@ -75,24 +74,25 @@ def find_occupancies(occupied_rad51: dict,
                      additional_removals: Optional[np.array] = None,
                      lower_window: Optional[int] = 0,
                      upper_window: Optional[int] = 0) -> np.array:
-    indices = range(len(lys2_fragment) - 7)
+
+    indices = np.arange(len(lys2_fragment) - 7)
 
     if occupied_rad51['bound'] == "unbound":
         return list(indices)
 
     remove = np.array([], dtype=int)
     for pos in occupied_rad51['lys2_microhomology']:
-        remove = np.append(remove, range(pos - 7, pos + 7, 1))
+        remove = np.append(remove, np.arange(pos - 7, pos + 7))
     if lower_window is not None:
-        remove = np.append(remove, range(lower_window))
+        remove = np.append(remove, np.arange(lower_window))
     if upper_window is not None:
-        remove = np.append(remove, range(upper_window, len(lys2_fragment)))
-    if additional_removals[0] is not None:
+        remove = np.append(remove, np.arange(upper_window, len(lys2_fragment)))
+    if additional_removals is not None and len(additional_removals) > 0:
         for pos in additional_removals:
-            remove = np.append(remove, range(pos - 7, pos + 8, 1))
+            remove = np.append(remove, np.arange(pos - 7, pos + 8))
 
-    # remove = np.concatenate(remove)
-    remove = np.where(remove > 0)
+    remove = np.unique(remove)
+    remove = remove[np.where((remove >= 0) & (remove < len(indices)))[0]]
     new_indices = np.delete(indices, remove)
 
     return list(new_indices)
@@ -112,7 +112,7 @@ def genome_wide_sei(initial_binding_tries: np.int64,
     if len(open_sites) == 0:  # if all the sites are occupied
         return {'bound': occupied_rad51['bound'],
                 'strand': 'negative',
-                'donor_invasion': np.array([], dtype=int),
+                'donor_invasion': np.array([], dtype=str),
                 'lys2_microhomology': np.array([], dtype=int)}
 
     # matches : vector of possible bounding sites for MHs
@@ -142,13 +142,13 @@ def genome_wide_sei(initial_binding_tries: np.int64,
     # Choose if/which binds; successes : list of sample position among the matches where the probability of
     # association is good enough to have a bound;
     successes = np.random.choice([True, False], size=len(matches), p=[kon, 1 - kon])
-    matches = np.where(successes)
+    matches = np.where(successes)[0]
 
     if len(matches) == 0:
         # if no one match has a good enough probability Kon to be binding site ;
         return {'bound': occupied_rad51['bound'],
                 'strand': 'negative',
-                'donor_invasion': np.array([], dtype=int),
+                'donor_invasion': np.array([], dtype=str),
                 'lys2_microhomology': np.array([], dtype=int)}
 
     # Set IDs of each bound (Heterology (H) vs LYS);
@@ -170,8 +170,9 @@ def genome_wide_sei(initial_binding_tries: np.int64,
         identities = np.append(identities,
                                np.random.choice(['H', 'LYS'], size=1, p=[np.max([0, 1 - id_probs[ii]]), id_probs[ii]]))
 
-        # donor_ids : vector of extracted SE that invaded lys2 (and not heterology (H)
-        donor_ids = matches[np.where(identities == 'LYS')]
+    # donor_ids : vector of extracted SE that invaded lys2 (and not heterology (H))
+    donor_ids = matches[np.where(identities == 'LYS')]
+    if len(donor_ids) > 0:
         for index in np.where(np.isin(self_micros['position1'].values, donor_ids)):
             y = np.where(np.isin(self_micros['position1'].values, donor_ids[index]))[0]
             sampling_micros = np.array(self_micros['position1'][y], self_micros['position2'][y])
@@ -183,19 +184,19 @@ def genome_wide_sei(initial_binding_tries: np.int64,
         # in the chr II - position of the donor where the MH is "LYS"
         identities[np.where(identities == 'LYS')] = 473927 - donor_ids
 
-        if occupied_rad51['bound'] != "unbound":
-            # remove MH ids that have already been counted as donor
-            remove = np.where(identities != 'H' and str(identities) in occupied_rad51['donor_invasion'])
-            if len(remove) > 0:
-                identities = np.delete(identities, remove)
-                matches = np.delete(matches, remove)
+    if occupied_rad51['bound'] != "unbound":
+        # remove MH ids that have already been counted as donor
+        remove = np.where(identities != 'H' and str(identities) in occupied_rad51['donor_invasion'])
+        if len(remove) > 0:
+            identities = np.delete(identities, remove)
+            matches = np.delete(matches, remove)
 
-        # LYS alignment or miss-alignments
-        # for LYS, match to correct by heterology within lys already allowed
-        return {'bound': occupied_rad51['bound'],
-                'strand': 'negative',
-                'donor_invasion': identities,
-                'lys2_microhomology': matches}
+    # LYS alignment or miss-alignments
+    # for LYS, match to correct by heterology within lys already allowed
+    return {'bound': occupied_rad51['bound'],
+            'strand': 'negative',
+            'donor_invasion': identities,
+            'lys2_microhomology': matches}
 
 
 def new_microhomologizer(occupied_rad51: dict,
@@ -317,7 +318,7 @@ if __name__ == '__main__':
 
             occupied_rad51 = {'bound': 'unbound',
                               'strand': 'negative',
-                              'donor_invasion': np.array([], dtype=int),
+                              'donor_invasion': np.array([], dtype=str),
                               'lys2_microhomology': np.array([], dtype=int)}
 
             firster = 0
