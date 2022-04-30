@@ -78,11 +78,11 @@ def find_occupancies(occupied_rad51: dict,
     indices = np.arange(len(lys2_fragment) - 7)
 
     if occupied_rad51['bound'] == "unbound":
-        return list(indices)
+        return indices
 
     remove = np.array([], dtype=int)
     for pos in occupied_rad51['lys2_microhomology']:
-        remove = np.append(remove, np.arange(pos - 7, pos + 7))
+        remove = np.append(remove, np.arange(pos - 7, pos + 8))
     if lower_window is not None:
         remove = np.append(remove, np.arange(lower_window))
     if upper_window is not None:
@@ -95,7 +95,7 @@ def find_occupancies(occupied_rad51: dict,
     remove = remove[np.where((remove >= 0) & (remove < len(indices)))[0]]
     new_indices = np.delete(indices, remove)
 
-    return list(new_indices)
+    return new_indices
 
 
 def genome_wide_sei(initial_binding_tries: np.int64,
@@ -125,17 +125,13 @@ def genome_wide_sei(initial_binding_tries: np.int64,
             # We draw a site among those available which will be matched with an MH according to the respective
             # probabilities of the MHs :
             probs = microhomology_probs.values[open_sites] / np.sum(microhomology_probs.values[open_sites])
-            matches = np.append(matches, np.random.choice(open_sites, replace=True, p=probs))
-
-        occupied_sites = np.array([], dtype=int)
-        for pos in matches:
-            occupied_sites = np.append(occupied_sites, range(pos - 7, pos + 7, 1))
+            matches = np.append(matches, np.random.choice(open_sites, replace=False, p=probs))
 
         # Where there is a match with an MH, we consider that the site concerned is no longer available, we remove it
         # from the index open.sites; To be sure that the next matches will not overlap with the previous ones,
         # we have to remove from the index the 7 positions upstream and downstream of the match.
 
-        open_sites = np.delete(open_sites, np.where(np.isin(open_sites, occupied_sites)))
+        open_sites = np.delete(open_sites, np.where(np.isin(open_sites,  np.arange(matches[-1] - 7, matches[-1] + 8))))
         if len(open_sites) == 0:
             break
 
@@ -183,7 +179,7 @@ def genome_wide_sei(initial_binding_tries: np.int64,
 
         # 473927 - donor.ids : position of the last nt for the ly_sequence
         # in the chr II - position of the donor where the MH is "LYS"
-        identities[np.where(identities == 'LYS')] = 473927 - donor_ids
+    identities[np.where(identities == 'LYS')] = 473927 - donor_ids
 
     if occupied_rad51['bound'] != "unbound":
         # remove MH ids that have already been counted as donor
@@ -265,7 +261,7 @@ def new_microhomologizer(occupied_rad51: dict,
                                        np.where(
                                            np.isin(
                                                open_sites, np.array(
-                                                   range(current_bindings[j] - 7, current_bindings[j] + 7), 1))))
+                                                   np.arange(current_bindings[j] - 7, current_bindings[j] + 8)))))
 
                 if len(open_sites) == 0:
                     break
@@ -310,9 +306,9 @@ if __name__ == '__main__':
             bigtracker = bigtracker + 1
             ly_type = ly_names[fragment]
             lys2_fragment = ly_sequences[fragment]
-            if fragment == 1:
+            if fragment == 0:
                 self_micros = L500_self_micros
-            elif fragment == 2:
+            elif fragment == 1:
                 self_micros = L1000_self_micros
             else:
                 self_micros = LY2000_self_micros
@@ -335,7 +331,7 @@ if __name__ == '__main__':
             lys2_occupancy['id'] = 'heterology'
             # Loop through the time-steps
 
-            for dt in range(params['num_time_step']):
+            for t in range(params['num_time_step']):
                 if occupied_rad51['bound'] != 'unbound':
                     if len(occupied_rad51['donor_invasion']) != Counter(occupied_rad51['donor_invasion'])['H']:
                         new_bindings = new_microhomologizer(occupied_rad51=occupied_rad51,
