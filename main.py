@@ -28,7 +28,7 @@ L1000_self_micros = pd.read_table("./data/LYS2/L1000_self-microhomologies.txt",
 
 L500_self_micros = pd.DataFrame({'L500': ['attccaact', 'attccaact'],
                                  'position1': [98, 319],
-                                 'positions2': [319, 98],})
+                                 'position2': [319, 98]})
 
 with open('./data/LYS2/sequences.txt', 'r') as f:
     LY, L, L500 = f.readlines()
@@ -47,7 +47,7 @@ ly_sequences = np.array([L500, L, LY])
 ##########################################################################################################
 """
 
-params: dict = {'num_time_step': 600,
+params: dict = {'num_time_step': 1000,
                 'graph_resolution': 1,
                 'nb_cells': 1,
                 'kon': 0.8,
@@ -57,7 +57,7 @@ params: dict = {'num_time_step': 600,
                 'ke2': 0,
                 'nb_rad54': 0,
                 'nb_rdh34': 0,
-                'tethering': 4,
+                'tethering': 5,
                 'search_window_size': 400,
                 'crosslink_density': 500,
                 'donors': 0}
@@ -171,13 +171,14 @@ def genome_wide_sei(initial_binding_tries: np.int64,
                                np.random.choice(['H', 'LYS'], size=1, p=[np.max([0, 1 - id_probs[ii]]), id_probs[ii]]))
 
     # donor_ids : vector of extracted SE that invaded lys2 (and not heterology (H))
-    donor_ids = matches[np.where(identities == 'LYS')]
-    if len(donor_ids) > 0:
+    donor_ids = matches[np.where(identities == 'LYS')[0]]
+    if len(donor_ids) > 0 and len(np.where(np.isin(self_micros['position1'].values, donor_ids))[0]) > 0:
         for index in np.where(np.isin(self_micros['position1'].values, donor_ids)):
             y = np.where(np.isin(self_micros['position1'].values, donor_ids[index]))[0]
             sampling_micros = np.array(self_micros['position1'][y], self_micros['position2'][y])
-            if not np.isnan(self_micros['position3'][y]):
-                sampling_micros = np.append(sampling_micros, self_micros['position3'][y])
+            if 'position3' in self_micros.columns:
+                if not np.isnan(self_micros['position3'][y]):
+                    sampling_micros = np.append(sampling_micros, self_micros['position3'][y])
             donor_ids[index] = np.random.choice(sampling_micros, size=1)
 
         # 473927 - donor.ids : position of the last nt for the ly_sequence
@@ -271,12 +272,14 @@ def new_microhomologizer(occupied_rad51: dict,
             bindings = np.append(bindings, current_bindings)
 
     donor_ids = bindings
-    for index in np.where(np.isin(self_micros['position1'].values, donor_ids)):
-        y = np.where(np.isin(self_micros['position1'].values, donor_ids[index]))[0]
-        sampling_micros = np.array(self_micros['position1'][y], self_micros['position2'][y])
-        if not np.isnan(self_micros['position3'][y]):
-            sampling_micros = np.append(sampling_micros, self_micros['position3'][y])
-        donor_ids[index] = np.random.choice(sampling_micros, size=1)
+    if len(donor_ids) > 0 and len(np.where(np.isin(self_micros['position1'].values, donor_ids))[0]) > 0:
+        for index in np.where(np.isin(self_micros['position1'].values, donor_ids)):
+            y = np.where(np.isin(self_micros['position1'].values, donor_ids[index]))[0]
+            sampling_micros = np.array(self_micros['position1'][y], self_micros['position2'][y])
+            if 'position3' in self_micros.columns:
+                if not np.isnan(self_micros['position3'][y]):
+                    sampling_micros = np.append(sampling_micros, self_micros['position3'][y])
+            donor_ids[index] = np.random.choice(sampling_micros, size=1)
 
     identities = 473927 - donor_ids
     new_bindings['lys2_microhomology'] = np.append(new_bindings['lys2_microhomology'], bindings)
@@ -284,8 +287,8 @@ def new_microhomologizer(occupied_rad51: dict,
 
     if occupied_rad51['bound'] != "unbound":
         # remove MH ids that have already been counted as donor
-        remove = np.where(new_bindings['donor_invasion'] != 'H'
-                          and new_bindings['donor_invasion'] in occupied_rad51['donor_invasion'])
+        remove = np.where((new_bindings['donor_invasion'] != 'H')
+                          & (new_bindings['donor_invasion'] in occupied_rad51['donor_invasion']))
         if len(remove) > 0:
             new_bindings['donor_invasion'] = np.delete(new_bindings['donor_invasion'], remove)
             new_bindings['lys2_microhomology'] = np.delete(new_bindings['lys2_microhomology'], remove)
