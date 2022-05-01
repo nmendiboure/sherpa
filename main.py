@@ -287,7 +287,7 @@ def new_microhomologizer(rad51_state: dict,
     new_bindings_rad51['lys2_microhomology'] = np.append(new_bindings_rad51['lys2_microhomology'], bindings)
     new_bindings_rad51['donor_invasion'] = np.append(new_bindings_rad51['donor_invasion'], identities)
 
-    if rad51_state['bound'] != "unbound":
+    if rad51_state['bound'] != "unbound" and len(new_bindings_rad51['donor_invasion'] > 0):
         # remove MH ids that have already been counted as donor
         remove = np.where((new_bindings_rad51['donor_invasion'] != 'H')
                           & (np.isin(new_bindings_rad51['donor_invasion'], rad51_state['donor_invasion'])))
@@ -335,8 +335,8 @@ if __name__ == '__main__':
             lys2_occupancy['bp'] = range(len(lys2_fragment))
             lys2_occupancy['bound'] = 'no'
             lys2_occupancy['id'] = 'heterology'
-            # Loop through the time-steps
 
+            # Loop through the time-steps
             for t in range(params['num_time_step']):
                 if occupied_rad51['bound'] != 'unbound':
                     if len(occupied_rad51['donor_invasion']) != Counter(occupied_rad51['donor_invasion'])['H']:
@@ -372,18 +372,16 @@ if __name__ == '__main__':
                                                                      new_bindings['lys2_microhomology'])
 
                 if len(np.where(occupied_rad51['donor_invasion'] != 'H')[0]) > 0 and firster == 0:
-                    summary_stats['length'][bigtracker] = ly_type
-                    summary_stats['first_time'] = t
+                    summary_stats.loc[bigtracker, 'length'] = ly_type
+                    summary_stats.loc[bigtracker, 'first_time'] = t
                     firster = 1
 
                 if occupied_rad51['bound'] != 'unbound':
                     for ii_lys in range(len(occupied_rad51['lys2_microhomology'])):
-                        lys2_occupancy['bound'][occupied_rad51['lys2_microhomology'][ii_lys]:
-                                                occupied_rad51['lys2_microhomology'][ii_lys] + 8] = 'yes'
-                        if occupied_rad51['donor_invasion'][ii_lys] != 'H':
-                            lys2_occupancy['id'][occupied_rad51['lys2_microhomology'][ii_lys]:
-                                                 occupied_rad51['lys2_microhomology'][ii_lys] + 8] = 'homology'
-
+                        nt = occupied_rad51['lys2_microhomology'][ii_lys]
+                        # lys2_occupancy.loc[nt:nt+8, 'bound']
+                        # if occupied_rad51['donor_invasion'][ii_lys] != 'H':
+                        #     lys2_occupancy.iloc[nt:nt + 8, 2] = 'homology'
                     prob_detection = len(np.where(lys2_occupancy['id'] == 'homology')[0])
                     prob_detection /= 500
 
