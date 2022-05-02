@@ -300,16 +300,18 @@ def new_microhomologizer(rad51_state: dict,
 
 if __name__ == '__main__':
 
-    pop_time_series = pd.DataFrame(np.zeros((3 * params['num_time_step'], 3)),
-                                   columns=['time_step', 'prob_detect', 'length'])
+    pop_time_series = {'time_step': np.zeros(len(ly_sequences) * params['num_time_step'], dtype=int),
+                       'prob_detect': np.zeros(len(ly_sequences) * params['num_time_step'], dtype=int),
+                       'length': np.zeros(len(ly_sequences) * params['num_time_step'], dtype=int)}
+
+    summary_stats = {'length': np.zeros(len(ly_sequences) * params['nb_cells'], dtype=int),
+                     'first_time': np.zeros(len(ly_sequences) * params['nb_cells'], dtype=int),
+                     'twoh_time': np.zeros(len(ly_sequences) * params['nb_cells'], dtype=int)}
 
     bigtracker = 0
-    summary_stats = pd.DataFrame(np.zeros((3 * params['nb_cells'], 3)),
-                                 columns=['length', 'first_time', 'twoh_time'])
 
     for cell in range(params['nb_cells']):
-        for fragment in range(3):
-            bigtracker = bigtracker + 1
+        for fragment in range(len(ly_sequences)):
             ly_type = ly_names[fragment]
             lys2_fragment = ly_sequences[fragment]
             if fragment == 0:
@@ -329,12 +331,9 @@ if __name__ == '__main__':
             firster = 0
             twoh = 0
 
-            lys2_occupancy = pd.DataFrame(np.zeros((len(lys2_fragment), 3)),
-                                          columns=['bp', 'bound', 'id'])
-
-            lys2_occupancy['bp'] = range(len(lys2_fragment))
-            lys2_occupancy['bound'] = 'no'
-            lys2_occupancy['id'] = 'heterology'
+            lys2_occupancy = {'bp': np.arange(len(lys2_fragment), dtype=int),
+                               'bound': np.array(np.repeat('no', len(lys2_fragment)), dtype='<U8'),
+                               'id': np.array(np.repeat('heterology', len(lys2_fragment)), dtype='<U16')}
 
             # Loop through the time-steps
             for t in range(params['num_time_step']):
@@ -372,16 +371,16 @@ if __name__ == '__main__':
                                                                      new_bindings['lys2_microhomology'])
 
                 if len(np.where(occupied_rad51['donor_invasion'] != 'H')[0]) > 0 and firster == 0:
-                    summary_stats.loc[bigtracker, 'length'] = ly_type
-                    summary_stats.loc[bigtracker, 'first_time'] = t
+                    summary_stats['length'][bigtracker] = ly_type
+                    summary_stats['first_time'][bigtracker] = t
                     firster = 1
 
                 if occupied_rad51['bound'] != 'unbound':
                     for ii_lys in range(len(occupied_rad51['lys2_microhomology'])):
                         nt = occupied_rad51['lys2_microhomology'][ii_lys]
-                        # lys2_occupancy.loc[nt:nt+8, 'bound']
-                        # if occupied_rad51['donor_invasion'][ii_lys] != 'H':
-                        #     lys2_occupancy.iloc[nt:nt + 8, 2] = 'homology'
+                        lys2_occupancy['bound'][nt:nt+8] = 'yes'
+                        if occupied_rad51['donor_invasion'][ii_lys] != 'H':
+                            lys2_occupancy['id'][nt:nt+8] = 'homology'
                     prob_detection = len(np.where(lys2_occupancy['id'] == 'homology')[0])
                     prob_detection /= 500
 
@@ -395,4 +394,5 @@ if __name__ == '__main__':
                     summary_stats['twoh_time'][bigtracker] = t
                     twoh = 1
 
+            bigtracker = bigtracker + 1
     print('well done')
