@@ -11,6 +11,8 @@ import pandas as pd
 ##########################################################################################################
 """
 
+# np.random.seed(23)
+
 # genome-wide microhomology counts
 forward_sequences = pd.read_table("./data/LYS2/Occurrences_per_8bp_motif(for+rev_donor).txt",
                                   sep="\t",
@@ -57,7 +59,7 @@ params: dict = {'num_time_step': 600,
                 'nb_rad54': 0,
                 'nb_rdh34': 0,
                 'tethering': 5,
-                'search_window_size': 400,
+                'search_window_size': 500,
                 'crosslink_density': 500,
                 'donors': 0}
 
@@ -214,7 +216,7 @@ def new_microhomologizer(rad51_state: dict,
                           'lys2_microhomology': np.array([], dtype=int)}
 
     if len(find_occupancies(rad51_state=rad51_state,
-                            current_fragment=current_fragment)) > 0:
+                            current_fragment=current_fragment)) == 0:
         return new_bindings_rad51
 
     bindings = np.array([], dtype=int)
@@ -271,8 +273,8 @@ def new_microhomologizer(rad51_state: dict,
             bindings = np.append(bindings, current_bindings)
 
     donor_ids = bindings
-    if len(donor_ids) > 0 and len(np.where(np.isin(self_microhomologies['position1'].values, donor_ids))[0]) > 0:
-        for index in np.where(np.isin(self_microhomologies['position1'].values, donor_ids))[0]:
+    if len(donor_ids) > 0 and len(np.where(np.isin(donor_ids, self_microhomologies['position1'].values))[0]) > 0:
+        for index in np.where(np.isin(donor_ids, self_microhomologies['position1'].values))[0]:
             y = np.where(np.isin(self_microhomologies['position1'].values, donor_ids[index]))
             y = np.int64(y[0][0])
             sampling_micros = np.array([self_microhomologies['position1'][y], self_microhomologies['position2'][y]])
