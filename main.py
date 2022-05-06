@@ -47,8 +47,7 @@ ly_sequences = np.array([L500, L, LY])
 ##########################################################################################################
 """
 
-params: dict = {'num_time_step': 1000,
-                'graph_resolution': 1,
+params: dict = {'num_time_step': 600,
                 'nb_cells': 1,
                 'kon': 0.8,
                 'koff1': 0.4,
@@ -167,8 +166,8 @@ def genome_wide_sei(initial_binding_tries: np.int64,
 
     # donor_ids : vector of extracted SE that invaded lys2 (and not heterology (H))
     donor_ids = matches[np.where(identities == 'LYS')[0]]
-    if len(donor_ids) > 0 and len(np.where(np.isin(self_microhomologies['position1'].values, donor_ids))[0]) > 0:
-        for index in np.where(np.isin(self_microhomologies['position1'].values, donor_ids))[0]:
+    if len(donor_ids) > 0 and len(np.where(np.isin(donor_ids, self_microhomologies['position1'].values))[0]) > 0:
+        for index in np.where(np.isin(donor_ids, self_microhomologies['position1'].values))[0]:
             y = np.where(np.isin(self_microhomologies['position1'].values, donor_ids[index]))
             y = np.int64(y[0][0])
             sampling_micros = np.array([self_microhomologies['position1'][y], self_microhomologies['position2'][y]])
@@ -300,17 +299,24 @@ def new_microhomologizer(rad51_state: dict,
 
 if __name__ == '__main__':
 
-    pop_time_series = {'time_step': np.zeros(len(ly_sequences) * params['num_time_step'], dtype=int),
-                       'prob_detect': np.zeros(len(ly_sequences) * params['num_time_step'], dtype=int),
-                       'length': np.zeros(len(ly_sequences) * params['num_time_step'], dtype=int)}
+    pop_time_series = {'prob_detect': {}}
+    summary_stats = {'first_time': {}, 'twoh_time': {}}
 
-    summary_stats = {'length': np.zeros(len(ly_sequences) * params['nb_cells'], dtype=int),
-                     'first_time': np.zeros(len(ly_sequences) * params['nb_cells'], dtype=int),
-                     'twoh_time': np.zeros(len(ly_sequences) * params['nb_cells'], dtype=int)}
+    for ll in ly_names:
+        pop_time_series['prob_detect'][ll] = np.zeros(params['num_time_step'])
+        summary_stats['first_time'][ll] = np.zeros(params['nb_cells'], dtype=int)
+        summary_stats['twoh_time'][ll] = np.zeros(params['nb_cells'], dtype=int)
 
     bigtracker = 0
-
+    saver = 0  # Create a variable, "saver", that keeps track of how many individual simulations you want to save ;
     for cell in range(params['nb_cells']):
+
+        ly_binding_ts = {'bound': {}, 'heterologies': {}}   # Over the course of an invasion round
+        if saver < 3:
+            for ll in ly_names:
+                ly_binding_ts['bound'][ll] = np.zeros(params['num_time_step'], dtype=int)
+                ly_binding_ts['heterologies'][ll] = np.zeros(params['num_time_step'], dtype=int)
+
         for fragment in range(len(ly_sequences)):
             ly_type = ly_names[fragment]
             lys2_fragment = ly_sequences[fragment]
@@ -332,8 +338,8 @@ if __name__ == '__main__':
             twoh = 0
 
             lys2_occupancy = {'bp': np.arange(len(lys2_fragment), dtype=int),
-                               'bound': np.array(np.repeat('no', len(lys2_fragment)), dtype='<U8'),
-                               'id': np.array(np.repeat('heterology', len(lys2_fragment)), dtype='<U16')}
+                              'bound': np.array(np.repeat('no', len(lys2_fragment)), dtype='<U8'),
+                              'id': np.array(np.repeat('heterology', len(lys2_fragment)), dtype='<U16')}
 
             # Loop through the time-steps
             for t in range(params['num_time_step']):
@@ -371,16 +377,15 @@ if __name__ == '__main__':
                                                                      new_bindings['lys2_microhomology'])
 
                 if len(np.where(occupied_rad51['donor_invasion'] != 'H')[0]) > 0 and firster == 0:
-                    summary_stats['length'][bigtracker] = ly_type
-                    summary_stats['first_time'][bigtracker] = t
+                    summary_stats['first_time'][ly_type][bigtracker] = t
                     firster = 1
 
                 if occupied_rad51['bound'] != 'unbound':
                     for ii_lys in range(len(occupied_rad51['lys2_microhomology'])):
                         nt = occupied_rad51['lys2_microhomology'][ii_lys]
-                        lys2_occupancy['bound'][nt:nt+8] = 'yes'
+                        lys2_occupancy['bound'][nt:nt + 8] = 'yes'
                         if occupied_rad51['donor_invasion'][ii_lys] != 'H':
-                            lys2_occupancy['id'][nt:nt+8] = 'homology'
+                            lys2_occupancy['id'][nt:nt + 8] = 'homology'
                     prob_detection = len(np.where(lys2_occupancy['id'] == 'homology')[0])
                     prob_detection /= 500
 
@@ -391,8 +396,29 @@ if __name__ == '__main__':
                     prob_detection = 1
 
                 if len(np.where(lys2_occupancy['id'] == 'homology')[0]) >= 200 and twoh == 0:
-                    summary_stats['twoh_time'][bigtracker] = t
+                    summary_stats['twoh_time'][ly_type][bigtracker] = t
                     twoh = 1
 
-            bigtracker = bigtracker + 1
+                if saver < 3:
+                    occupancies = np.where(lys2_occupancy['bound'] == 'yes')[0]
+                    ly_binding_ts['bound'][ly_type][t] = len(occupancies)
+                    ly_binding_ts['heterologies'][ly_type][t] = \
+                        len(np.where(lys2_occupancy['id'][occupancies] == 'heterology')[0])
+
+                pop_time_series['prob_detect'][ly_type][t] += prob_detection
+
+                # simulate random dissociation (Koff) :
+                num_bound = len(occupied_rad51['donor_invasion'])
+                preserved = np.random.choice([False, True],
+                                             size=num_bound,
+                                             replace=True,
+                                             p=[params['koff1'], 1-params['koff1']])
+
+                occupied_rad51['donor_invasion'] = occupied_rad51['donor_invasion'][preserved]
+                occupied_rad51['lys2_microhomology'] = occupied_rad51['lys2_microhomology'][preserved]
+
+                if np.sum(~preserved) == num_bound:
+                    occupied_rad51['bound'] = 'unbound'
+
+        bigtracker = bigtracker + 1
     print('well done')

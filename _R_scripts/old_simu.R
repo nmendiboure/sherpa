@@ -1,7 +1,7 @@
 rm(list=ls())
 
 ###Set working directory
-setwd("/home/nicolas/Documents/Projects/DSB_homologous_recombination_simulation/")
+setwd("~/Documents/DNA_repair")
 
 library(ggplot2)
 
@@ -9,14 +9,14 @@ library(ggplot2)
 rootdir = paste(getwd(), "/data/", sep="")
 
 # genome-wide microhomology counts
-forward.sequences <- read.table("./LYS2/Occurences_per_8bp_motif(for+rev_donor).txt", sep="\t", header = TRUE)
+forward.sequences <- read.table("./data/LYS2/Occurrences_per_8bp_motif(for+rev_donor).txt", sep="\t", header = TRUE)
 row.names(forward.sequences) = 1:nrow(forward.sequences)
 microhomology.probs = forward.sequences$total / sum(forward.sequences$total)
 
 # within-lys microhomologies
 L500.self.micros = as.data.frame(matrix(c("attccaact","attccaact",98,319,319,98),2,3),stringsAsFactors = F); names(L500.self.micros) = c("L500", "position1", "position2"); L500.self.micros$position3 = NA
-L1000.selfmicros <- read.delim("./LYS2/L1000_self-microhomologies.txt", stringsAsFactors=FALSE); L1000.selfmicros$position3 = NA
-LY2000.selfmicros <- read.csv("./LYS2/LY2000_self-microhomologies.txt", sep="", stringsAsFactors=FALSE)
+L1000.selfmicros <- read.delim("./data/LYS2/L1000_self-microhomologies.txt", stringsAsFactors=FALSE); L1000.selfmicros$position3 = NA
+LY2000.selfmicros <- read.csv("./data/LYS2/LY2000_self-microhomologies.txt", sep="", stringsAsFactors=FALSE)
 
 # Name the DNA sequences of the invading strands
 
