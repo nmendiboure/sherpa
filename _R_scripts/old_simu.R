@@ -1,7 +1,7 @@
 rm(list=ls())
 
 ###Set working directory
-setwd("~/Documents/DNA_repair")
+setwd("~/Documents/Projects/DNA_repair/")
 
 library(ggplot2)
 
@@ -31,8 +31,8 @@ ly.sequences = c(L500, L, LY)
 num.time.steps = 600 # Length of simulation in time steps
 test.replicates = 5 # How many times to simulate, replicates
 graph.resolution = 1 #save occupancy data at every nth time step. Plots will have this resolution at the x-axis 
-kon.group<-c(0.005) #binding probabilities for every binding try
-koff1.group<-c(0.6) # dissociation probabilities for each bound particle
+kon.group<-c(0.8) #binding probabilities for every binding try
+koff1.group<-c(0.4) # dissociation probabilities for each bound particle
 m.group = c(5) #bindings allowed to occur per tethering
 search.window.group = c(250) #the genomic distance of the tethering effect (per side)
 

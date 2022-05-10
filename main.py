@@ -11,7 +11,7 @@ import pandas as pd
 ##########################################################################################################
 """
 
-# np.random.seed(23)
+#np.random.seed(23)
 
 # genome-wide microhomology counts
 forward_sequences = pd.read_table("./data/LYS2/Occurrences_per_8bp_motif(for+rev_donor).txt",
@@ -57,7 +57,7 @@ params: dict = {'num_time_step': 600,
                 'ke1': 0,
                 'ke2': 0,
                 'nb_rad54': 0,
-                'nb_rdh34': 0,
+                'nb_rdh54': 0,
                 'tethering': 5,
                 'search_window_size': 500,
                 'crosslink_density': 500,
@@ -73,8 +73,8 @@ params: dict = {'num_time_step': 600,
 def find_occupancies(rad51_state: dict,
                      current_fragment: str,
                      additional_removals: Optional[np.array] = None,
-                     lower_window: Optional[int] = 0,
-                     upper_window: Optional[int] = 0) -> np.array:
+                     lower_window: Optional[int] = None,
+                     upper_window: Optional[int] = None) -> np.array:
     indices = np.arange(len(current_fragment) - 7)
 
     if rad51_state['bound'] == "unbound":
@@ -188,7 +188,7 @@ def genome_wide_sei(initial_binding_tries: np.int64,
 
     if rad51_state['bound'] != "unbound":
         # remove MH ids that have already been counted as donor
-        remove = np.where((identities != 'H') & (identities in rad51_state['donor_invasion']))
+        remove = np.where((identities != 'H') & (np.in1d(identities, rad51_state['donor_invasion'])))
         if len(remove) > 0:
             identities = np.delete(identities, remove)
             matches = np.delete(matches, remove)
@@ -233,7 +233,7 @@ def new_microhomologizer(rad51_state: dict,
                 break
 
         # current_selocus : index of a lys2_microhomology;
-        current_selocus = rad51_state['lys_microhomology'][bindings_index]
+        current_selocus = rad51_state['lys2_microhomology'][bindings_index]
 
         if len(bindings) <= 0:
             additionals = None
@@ -262,14 +262,15 @@ def new_microhomologizer(rad51_state: dict,
                         current_bindings = np.append(current_bindings, candidate)
 
                 # We have to remove the candidate from the open sites and the 7 positions upstream and downstream it ;
-                open_sites = np.delete(open_sites,
-                                       np.where(
-                                           np.isin(
-                                               open_sites, np.array(
-                                                   np.arange(current_bindings[j] - 7, current_bindings[j] + 8)))))
+                if len(current_bindings) > 0:
+                    open_sites = np.delete(open_sites,
+                                           np.where(
+                                               np.isin(
+                                                   open_sites, np.array(
+                                                       np.arange(current_bindings[-1] - 7, current_bindings[-1] + 8)))))
 
-                if len(open_sites) == 0:
-                    break
+                    if len(open_sites) == 0:
+                        break
             bindings = np.append(bindings, current_bindings)
 
     donor_ids = bindings
