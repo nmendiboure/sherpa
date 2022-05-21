@@ -6,6 +6,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import os
+import shutil
 
 """
 ##########################################################################################################
@@ -323,6 +324,13 @@ if __name__ == '__main__':
                 str(params['tethering']) + '_' +\
                 str(params['search_window_size'])
 
+    dir_simu = dir_rec + simu_id
+    if not os.path.exists(dir_simu):
+        os.makedirs(dir_simu)
+    else:
+        shutil.rmtree(dir_simu)
+        os.makedirs(dir_simu)
+
     pop_time_series = {'prob_detect': {}}
     summary_stats = {'first_time': {}, 'twoh_time': {}}
 
@@ -447,11 +455,19 @@ if __name__ == '__main__':
         bigtracker = bigtracker + 1
 
         if saver < 3:
-            fname = 'timeseries' + simu_id + '_cell_' + str(cell) + '.txt'
+            fname = '/timeseries' + simu_id + '_cell_' + str(cell)
             # TODO: write table for ly_binding_ts (need to convert it into a pandas DF)
+
+            fig = plt.figure()
+            plt.plot(np.arange(params['num_time_step']), ly_binding_ts['heterologies']['500'], label='500')
+            plt.plot(np.arange(params['num_time_step']), ly_binding_ts['heterologies']['1000'], label='1000')
+            plt.plot(np.arange(params['num_time_step']), ly_binding_ts['heterologies']['2000'], label='2000')
+            plt.legend()
+            plt.show()
+            fig.savefig(dir_simu + '/heterologies_' + str(cell) + '.png')
             saver += 1
 
-    fname = dir_rec + '/population_timeseries'
+    fname = dir_simu + '/population_timeseries'
     # TODO: write table for pop_time_series (need to convert it into a pandas DF)
 
     fig = plt.figure()
