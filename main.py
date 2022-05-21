@@ -28,7 +28,7 @@ forward_sequences = pd.read_table("./data/LYS2/Occurrences_per_8bp_motif(for+rev
                                   sep="\t",
                                   header=0)
 microhomology_patterns = forward_sequences['sequence'].to_numpy()
-microhomology_probs = (forward_sequences['total'] / sum(forward_sequences['total'])).to_numpy()
+microhomology_freq = forward_sequences['total'].to_numpy()
 
 LY2000_self_micros = pd.read_table("./data/LYS2/LY2000_self-microhomologies.txt", sep='\t', header=0)
 L1000_self_micros = pd.read_table("./data/LYS2/L1000_self-microhomologies.txt", sep='\t', header=0)
@@ -38,27 +38,29 @@ LY = Fragment(sequence=str.lower(seq2000.split('\n')[0]),
               name='LY',
               length=len(seq2000),
               microhomologies=microhomology_patterns,
-              mh_probs=microhomology_probs)
+              mh_probs=microhomology_freq/np.sum(microhomology_freq),
+              self_micros=LY2000_self_micros.to_numpy().T)
 
 L = Fragment(sequence=str.lower(seq1000.split('\n')[0]),
              name='L',
              length=len(seq1000),
              microhomologies=microhomology_patterns[0:len(seq1000)-7],
-             mh_probs=microhomology_probs)
+             mh_probs=microhomology_freq[0:len(seq1000)-7]/np.sum(microhomology_freq[0:len(seq1000)-7]),
+             self_micros=L1000_self_micros.to_numpy().T)
 
 L500 = Fragment(sequence=str.lower(seq500.split('\n')[0]),
                 name='L500',
                 length=len(seq500),
                 microhomologies=microhomology_patterns[0:len(seq500)-7],
-                mh_probs=microhomology_probs)
+                mh_probs=microhomology_freq[0:len(seq500)-7]/np.sum(microhomology_freq[0:len(seq500)-7]),
+                self_micros=L500_self_micros.to_numpy().T)
 
 
-ly_names = np.array(['500', '1000', '2000'])
-ly_sequences = np.array([L500, L, LY])
+fragments = [L500, L, LY]
 
-dir_rec = './data/records/'
-if not os.path.exists(dir_rec):
-    os.makedirs(dir_rec)
+del f, seq2000, seq1000, seq500, \
+    forward_sequences, microhomology_patterns, microhomology_freq, \
+    #LY2000_self_micros, L1000_self_micros, L500_self_micros
 
 """
 ##########################################################################################################
@@ -321,6 +323,10 @@ def new_microhomologizer(rad51_state: RAD51,
 
 
 if __name__ == '__main__':
+
+    dir_rec = './data/records/'
+    if not os.path.exists(dir_rec):
+        os.makedirs(dir_rec)
 
     simu_id = str(params['num_time_step']) + '_' + \
               str(params['kon']) + '_' + \
