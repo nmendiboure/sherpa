@@ -2,8 +2,10 @@
 
 from collections import Counter
 from typing import Optional
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import os
 
 """
 ##########################################################################################################
@@ -43,14 +45,20 @@ L500 = str.lower(L500.split('\n')[0])
 ly_names = np.array(['500', '1000', '2000'])
 ly_sequences = np.array([L500, L, LY])
 
+
+dir_rec = './data/records/'
+if not os.path.exists(dir_rec):
+    os.makedirs(dir_rec)
+
+
 """
 ##########################################################################################################
 #######                                      PARAMETERS                                            #######
 ##########################################################################################################
 """
 
-params: dict = {'num_time_step': 600,
-                'nb_cells': 1,
+params: dict = {'num_time_step': 100,
+                'nb_cells': 3,
                 'kon': 0.8,
                 'koff1': 0.4,
                 'koff2': 0,
@@ -309,6 +317,12 @@ def new_microhomologizer(rad51_state: dict,
 
 if __name__ == '__main__':
 
+    simu_id = str(params['num_time_step']) + '_' +\
+                str(params['kon']) + '_' +\
+                str(params['koff1']) + '_' +\
+                str(params['tethering']) + '_' +\
+                str(params['search_window_size'])
+
     pop_time_series = {'prob_detect': {}}
     summary_stats = {'first_time': {}, 'twoh_time': {}}
 
@@ -431,4 +445,21 @@ if __name__ == '__main__':
                     occupied_rad51['bound'] = 'unbound'
 
         bigtracker = bigtracker + 1
+
+        if saver < 3:
+            fname = 'timeseries' + simu_id + '_cell_' + str(cell) + '.txt'
+            # TODO: write table for ly_binding_ts (need to convert it into a pandas DF)
+            saver += 1
+
+    fname = dir_rec + '/population_timeseries'
+    # TODO: write table for pop_time_series (need to convert it into a pandas DF)
+
+    fig = plt.figure()
+    plt.plot(np.arange(params['num_time_step']), pop_time_series['prob_detect']['500'], label='500')
+    plt.plot(np.arange(params['num_time_step']), pop_time_series['prob_detect']['1000'], label='1000')
+    plt.plot(np.arange(params['num_time_step']), pop_time_series['prob_detect']['2000'], label='2000')
+    plt.legend()
+    plt.show()
+    fig.savefig(fname+'.png')
+
     print('well done')
