@@ -27,8 +27,8 @@ f.close()
 forward_sequences = pd.read_table("./data/LYS2/Occurrences_per_8bp_motif(for+rev_donor).txt",
                                   sep="\t",
                                   header=0)
-microhomology_patterns = forward_sequences['sequence'].to_numpy()
-microhomology_freq = forward_sequences['total'].to_numpy()
+microhomologies_patterns = forward_sequences['sequence'].to_numpy()
+microhomologies_freq = forward_sequences['total'].to_numpy()
 
 LY2000_self_micros = pd.read_table("./data/LYS2/LY2000_self-microhomologies.txt", sep='\t', header=0)
 L1000_self_micros = pd.read_table("./data/LYS2/L1000_self-microhomologies.txt", sep='\t', header=0)
@@ -36,31 +36,37 @@ L500_self_micros = pd.DataFrame({'L500': ['attccaact', 'attccaact'], 'position1'
 
 LY = Fragment(sequence=str.lower(seq2000.split('\n')[0]),
               name='LY',
+              uid='2000',
               length=len(seq2000),
-              microhomologies=microhomology_patterns,
-              mh_probs=microhomology_freq/np.sum(microhomology_freq),
+              microhomologies=microhomologies_patterns,
+              mh_occurrences=microhomologies_freq,
+              mh_probs=microhomologies_freq / np.sum(microhomologies_freq),
               self_micros=LY2000_self_micros.to_numpy().T)
 
 L = Fragment(sequence=str.lower(seq1000.split('\n')[0]),
              name='L',
+             uid='1000',
              length=len(seq1000),
-             microhomologies=microhomology_patterns[0:len(seq1000)-7],
-             mh_probs=microhomology_freq[0:len(seq1000)-7]/np.sum(microhomology_freq[0:len(seq1000)-7]),
+             microhomologies=microhomologies_patterns[0:len(seq1000) - 7],
+             mh_occurrences=microhomologies_freq[0:len(seq1000) - 7],
+             mh_probs=microhomologies_freq[0:len(seq1000) - 7] / np.sum(microhomologies_freq[0:len(seq1000) - 7]),
              self_micros=L1000_self_micros.to_numpy().T)
 
 L500 = Fragment(sequence=str.lower(seq500.split('\n')[0]),
                 name='L500',
+                uid='500',
                 length=len(seq500),
-                microhomologies=microhomology_patterns[0:len(seq500)-7],
-                mh_probs=microhomology_freq[0:len(seq500)-7]/np.sum(microhomology_freq[0:len(seq500)-7]),
+                microhomologies=microhomologies_patterns[0:len(seq500) - 7],
+                mh_occurrences=microhomologies_freq[0:len(seq500) - 7],
+                mh_probs=microhomologies_freq[0:len(seq500) - 7] / np.sum(microhomologies_freq[0:len(seq500) - 7]),
                 self_micros=L500_self_micros.to_numpy().T)
 
-
-fragments = [L500, L, LY]
+fragments_list = [L500, L, LY]
+fragments_uid = [L500.uid, L.uid, LY.uid]
 
 del f, seq2000, seq1000, seq500, \
-    forward_sequences, microhomology_patterns, microhomology_freq, \
-    #LY2000_self_micros, L1000_self_micros, L500_self_micros
+    forward_sequences, microhomologies_patterns, microhomologies_freq, \
+    LY2000_self_micros, L1000_self_micros, L500_self_micros
 
 """
 ##########################################################################################################
@@ -69,9 +75,9 @@ del f, seq2000, seq1000, seq500, \
 """
 
 params: dict = {'num_time_step': 100,
-                'nb_cells': 3,
-                'kon': 0.8,
-                'koff1': 0.4,
+                'nb_cells': 1,
+                'kon': 0.6,
+                'koff1': 0.2,
                 'koff2': 0,
                 'ke1': 0,
                 'ke2': 0,
@@ -126,14 +132,13 @@ def find_occupancies(rad51_state: RAD51,
 
 def genome_wide_sei(initial_binding_tries: np.int64,
                     rad51_state: RAD51,
-                    self_microhomologies: pd.DataFrame,
-                    current_fragment: str,
+                    current_fragment: Fragment,
                     kon: int) -> RAD51:
     # choose region of LY weighted by available microhomologies
     # don't let those already occupied be chosen
 
     open_sites = find_occupancies(rad51_state=rad51_state,
-                                  current_fragment=current_fragment)  # indexes of unoccupied sites
+                                  current_fragment=current_fragment.sequence)  # indexes of unoccupied sites
 
     if len(open_sites) == 0:  # if all the sites are occupied
         return RAD51(bound=rad51_state.state,
@@ -149,7 +154,7 @@ def genome_wide_sei(initial_binding_tries: np.int64,
         else:
             # We draw a site among those available which will be matched with an MH according to the respective
             # probabilities of the MHs :
-            probs = microhomology_probs.values[open_sites] / np.sum(microhomology_probs.values[open_sites])
+            probs = current_fragment.mh_probs[open_sites] / np.sum(current_fragment.mh_probs[open_sites])
             matches = np.append(matches, np.random.choice(open_sites, replace=False, p=probs))
 
         # Where there is a match with an MH, we consider that the site concerned is no longer available, we remove it
@@ -183,24 +188,24 @@ def genome_wide_sei(initial_binding_tries: np.int64,
     identities = np.array([], dtype='<U16')
 
     for ii, pos in enumerate(matches):
-        if pos in self_microhomologies['position1'].values:
-            id_probs = np.append(id_probs, 2 / forward_sequences['total'].values[pos])
+        if pos in current_fragment.self_micros:
+            id_probs = np.append(id_probs, 2 / current_fragment.mh_occurrences[pos])
         else:
-            id_probs = np.append(id_probs, 1 / forward_sequences['total'].values[pos])
+            id_probs = np.append(id_probs, 1 / current_fragment.mh_occurrences[pos])
 
         identities = np.append(identities,
                                np.random.choice(['H', 'LYS'], size=1, p=[np.max([0, 1 - id_probs[ii]]), id_probs[ii]]))
 
     # donor_ids : vector of extracted SE that invaded lys2 (and not heterology (H))
     donor_ids = matches[np.where(identities == 'LYS')[0]]
-    if len(donor_ids) > 0 and len(np.where(np.isin(donor_ids, self_microhomologies['position1'].values))[0]) > 0:
-        for index in np.where(np.isin(donor_ids, self_microhomologies['position1'].values))[0]:
-            y = np.where(np.isin(self_microhomologies['position1'].values, donor_ids[index]))
+    if len(donor_ids) > 0 and len(np.where(np.isin(donor_ids, current_fragment.self_micros[1]))[0]) > 0:
+        for index in np.where(np.isin(donor_ids, current_fragment.self_micros[1]))[0]:
+            y = np.where(np.isin(current_fragment.self_micros[1], donor_ids[index]))
             y = np.int64(y[0][0])
-            sampling_micros = np.array([self_microhomologies['position1'][y], self_microhomologies['position2'][y]])
-            if 'position3' in self_microhomologies.columns:
-                if not np.isnan(self_microhomologies['position3'][y]):
-                    sampling_micros = np.append(sampling_micros, self_microhomologies['position3'][y])
+            sampling_micros = np.array([current_fragment.self_micros[1][y], current_fragment.self_micros[2][y]])
+            if current_fragment.self_micros.shape[0] >= 4:
+                if not np.isnan(current_fragment.self_micros[3][y]):
+                    sampling_micros = np.append(sampling_micros, current_fragment.self_micros[3][y])
             donor_ids[index] = np.random.choice(sampling_micros, size=1)
 
     # 473927 - donor.ids : position of the last nt for the ly_sequence
@@ -227,8 +232,7 @@ def genome_wide_sei(initial_binding_tries: np.int64,
 
 
 def new_microhomologizer(rad51_state: RAD51,
-                         current_fragment: str,
-                         self_microhomologies: pd.DataFrame,
+                         current_fragment: Fragment,
                          kon: int,
                          window: int,
                          bindings_per_tethering: int) -> RAD51:
@@ -238,7 +242,7 @@ def new_microhomologizer(rad51_state: RAD51,
     new_bindings_rad51 = RAD51()
 
     if len(find_occupancies(rad51_state=rad51_state,
-                            current_fragment=current_fragment)) == 0:
+                            current_fragment=current_fragment.sequence)) == 0:
         return new_bindings_rad51
 
     bindings = np.array([], dtype=int)
@@ -246,12 +250,12 @@ def new_microhomologizer(rad51_state: RAD51,
         # if all the sites are occupied once we add the binding has additional removals :
         if len(bindings) > 0:
             if len(find_occupancies(rad51_state=rad51_state,
-                                    current_fragment=current_fragment,
+                                    current_fragment=current_fragment.sequence,
                                     additional_removals=bindings)) == 0:
                 break
         else:
             if len(find_occupancies(rad51_state=rad51_state,
-                                    current_fragment=current_fragment)) == 0:
+                                    current_fragment=current_fragment.sequence)) == 0:
                 break
 
         # current_selocus : index of a lys2_microhomology;
@@ -264,7 +268,7 @@ def new_microhomologizer(rad51_state: RAD51,
 
         # We look if we have available open sites around the current MH locus, i.e. into the search windows around it;
         open_sites = find_occupancies(rad51_state=rad51_state,
-                                      current_fragment=current_fragment,
+                                      current_fragment=current_fragment.sequence,
                                       lower_window=current_selocus - window,
                                       upper_window=current_selocus + window,
                                       additional_removals=additionals)
@@ -296,14 +300,14 @@ def new_microhomologizer(rad51_state: RAD51,
             bindings = np.append(bindings, current_bindings)
 
     donor_ids = bindings
-    if len(donor_ids) > 0 and len(np.where(np.isin(donor_ids, self_microhomologies['position1'].values))[0]) > 0:
-        for index in np.where(np.isin(donor_ids, self_microhomologies['position1'].values))[0]:
-            y = np.where(np.isin(self_microhomologies['position1'].values, donor_ids[index]))
+    if len(donor_ids) > 0 and len(np.where(np.isin(donor_ids, current_fragment.self_micros[1]))[0]) > 0:
+        for index in np.where(np.isin(donor_ids, current_fragment.self_micros[1]))[0]:
+            y = np.where(np.isin(current_fragment.self_micros[1], donor_ids[index]))
             y = np.int64(y[0][0])
-            sampling_micros = np.array([self_microhomologies['position1'][y], self_microhomologies['position2'][y]])
-            if 'position3' in self_microhomologies.columns:
-                if not np.isnan(self_microhomologies['position3'][y]):
-                    sampling_micros = np.append(sampling_micros, self_microhomologies['position3'][y])
+            sampling_micros = np.array([current_fragment.self_micros[1][y], current_fragment.self_micros[2][y]])
+            if current_fragment.self_micros.shape[0] >= 4:
+                if not np.isnan(current_fragment.self_micros[3][y]):
+                    sampling_micros = np.append(sampling_micros, current_fragment.self_micros[3][y])
             donor_ids[index] = np.random.choice(sampling_micros, size=1)
 
     identities = 473927 - donor_ids
@@ -344,7 +348,7 @@ if __name__ == '__main__':
     pop_time_series = {'prob_detect': {}}
     summary_stats = {'first_time': {}, 'twoh_time': {}}
 
-    for ll in ly_names:
+    for ll in fragments_uid:
         pop_time_series['prob_detect'][ll] = np.zeros(params['num_time_step'])
         summary_stats['first_time'][ll] = np.zeros(params['nb_cells'], dtype=int)
         summary_stats['twoh_time'][ll] = np.zeros(params['nb_cells'], dtype=int)
@@ -355,38 +359,28 @@ if __name__ == '__main__':
 
         ly_binding_ts = {'bound': {}, 'heterologies': {}}  # Over the course of an invasion round
         if saver < 3:
-            for ll in ly_names:
+            for ll in fragments_uid:
                 ly_binding_ts['bound'][ll] = np.zeros(params['num_time_step'], dtype=int)
                 ly_binding_ts['heterologies'][ll] = np.zeros(params['num_time_step'], dtype=int)
 
-        for fragment in range(len(ly_sequences)):
-            ly_type = ly_names[fragment]
-            lys2_fragment = ly_sequences[fragment]
-            if fragment == 0:
-                self_micros = L500_self_micros
-            elif fragment == 1:
-                self_micros = L1000_self_micros
-            else:
-                self_micros = LY2000_self_micros
+        for fragment in fragments_list:
 
-            sei_bindings_tries = np.int64(np.floor((len(lys2_fragment) - 7) / 8))
-
+            sei_bindings_tries = np.int64(np.floor((fragment.length - 7) / 8))
             occupied_rad51 = RAD51()
 
             firster = 0
             twoh = 0
 
-            lys2_occupancy = {'bp': np.arange(len(lys2_fragment), dtype=int),
-                              'bound': np.array(np.repeat('no', len(lys2_fragment)), dtype='<U8'),
-                              'id': np.array(np.repeat('heterology', len(lys2_fragment)), dtype='<U16')}
+            lys2_occupancy = {'bp': np.arange(fragment.length, dtype=int),
+                              'bound': np.array(np.repeat('no', fragment.length), dtype='<U8'),
+                              'id': np.array(np.repeat('heterology', fragment.length), dtype='<U16')}
 
             # Loop through the time-steps
             for t in range(params['num_time_step']):
                 if occupied_rad51.state != 'unbound':
                     if len(occupied_rad51.donor_invasion) != Counter(occupied_rad51.donor_invasion)['H']:
                         new_bindings = new_microhomologizer(rad51_state=occupied_rad51,
-                                                            current_fragment=lys2_fragment,
-                                                            self_microhomologies=self_micros,
+                                                            current_fragment=fragment,
                                                             kon=params['kon'],
                                                             window=params['search_window_size'],
                                                             bindings_per_tethering=params['tethering'])
@@ -399,8 +393,7 @@ if __name__ == '__main__':
 
                 new_bindings = genome_wide_sei(initial_binding_tries=sei_bindings_tries,
                                                rad51_state=occupied_rad51,
-                                               self_microhomologies=self_micros,
-                                               current_fragment=lys2_fragment,
+                                               current_fragment=fragment,
                                                kon=params['kon'])
 
                 if occupied_rad51.state == 'unbound':
@@ -416,7 +409,7 @@ if __name__ == '__main__':
                                                                   new_bindings.lys2_microhomology)
 
                 if len(np.where(occupied_rad51.donor_invasion.astype('<U16') != 'H')[0]) > 0 and firster == 0:
-                    summary_stats['first_time'][ly_type][bigtracker] = t
+                    summary_stats['first_time'][fragment.uid][bigtracker] = t
                     firster = 1
 
                 if occupied_rad51.state != 'unbound':
@@ -435,16 +428,16 @@ if __name__ == '__main__':
                     prob_detection = 1
 
                 if len(np.where(lys2_occupancy['id'] == 'homology')[0]) >= 200 and twoh == 0:
-                    summary_stats['twoh_time'][ly_type][bigtracker] = t
+                    summary_stats['twoh_time'][fragment.uid][bigtracker] = t
                     twoh = 1
 
                 if saver < 3:
                     occupancies = np.where(lys2_occupancy['bound'] == 'yes')[0]
-                    ly_binding_ts['bound'][ly_type][t] = len(occupancies)
-                    ly_binding_ts['heterologies'][ly_type][t] = \
+                    ly_binding_ts['bound'][fragment.uid][t] = len(occupancies)
+                    ly_binding_ts['heterologies'][fragment.uid][t] = \
                         len(np.where(lys2_occupancy['id'][occupancies] == 'heterology')[0])
 
-                pop_time_series['prob_detect'][ly_type][t] += prob_detection
+                pop_time_series['prob_detect'][fragment.uid][t] += prob_detection
 
                 # simulate random dissociation (Koff) :
                 num_bound = len(occupied_rad51.donor_invasion)
