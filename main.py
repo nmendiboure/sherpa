@@ -1,6 +1,8 @@
 #! /usr/bin/env python3
 
 from proteins import RAD51
+from genome import Fragment
+
 from collections import Counter
 from typing import Optional
 import matplotlib.pyplot as plt
@@ -18,31 +20,38 @@ import shutil
 # np.random.seed(23)
 
 # genome-wide microhomology counts
+with open('./data/LYS2/sequences.txt', 'r') as f:
+    seq2000, seq1000, seq500 = f.readlines()
+f.close()
+
 forward_sequences = pd.read_table("./data/LYS2/Occurrences_per_8bp_motif(for+rev_donor).txt",
                                   sep="\t",
                                   header=0)
+microhomology_patterns = forward_sequences['sequence'].to_numpy()
+microhomology_probs = (forward_sequences['total'] / sum(forward_sequences['total'])).to_numpy()
 
-microhomology_probs = forward_sequences['total'] / sum(forward_sequences['total'])
+LY2000_self_micros = pd.read_table("./data/LYS2/LY2000_self-microhomologies.txt", sep='\t', header=0)
+L1000_self_micros = pd.read_table("./data/LYS2/L1000_self-microhomologies.txt", sep='\t', header=0)
+L500_self_micros = pd.DataFrame({'L500': ['attccaact', 'attccaact'], 'position1': [98, 319], 'position2': [319, 98]})
 
-LY2000_self_micros = pd.read_table("./data/LYS2/LY2000_self-microhomologies.txt",
-                                   sep='\t',
-                                   header=0)
+LY = Fragment(sequence=str.lower(seq2000.split('\n')[0]),
+              name='LY',
+              length=len(seq2000),
+              microhomologies=microhomology_patterns,
+              mh_probs=microhomology_probs)
 
-L1000_self_micros = pd.read_table("./data/LYS2/L1000_self-microhomologies.txt",
-                                  sep='\t',
-                                  header=0)
+L = Fragment(sequence=str.lower(seq1000.split('\n')[0]),
+             name='L',
+             length=len(seq1000),
+             microhomologies=microhomology_patterns[0:len(seq1000)-7],
+             mh_probs=microhomology_probs)
 
-L500_self_micros = pd.DataFrame({'L500': ['attccaact', 'attccaact'],
-                                 'position1': [98, 319],
-                                 'position2': [319, 98]})
+L500 = Fragment(sequence=str.lower(seq500.split('\n')[0]),
+                name='L500',
+                length=len(seq500),
+                microhomologies=microhomology_patterns[0:len(seq500)-7],
+                mh_probs=microhomology_probs)
 
-with open('./data/LYS2/sequences.txt', 'r') as f:
-    LY, L, L500 = f.readlines()
-f.close()
-
-LY = str.lower(LY.split('\n')[0])
-L = str.lower(L.split('\n')[0])
-L500 = str.lower(L500.split('\n')[0])
 
 ly_names = np.array(['500', '1000', '2000'])
 ly_sequences = np.array([L500, L, LY])

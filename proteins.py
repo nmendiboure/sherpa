@@ -2,7 +2,6 @@ import numpy as np
 
 
 class RAD51(object):
-    nb_prot = 1000
 
     def __init__(self,
                  nb_prot: int = 1000,
@@ -18,8 +17,3 @@ class RAD51(object):
         self.strand = strand
         self.donor_invasion = donor_invasion
         self.lys2_microhomology = lys2_microhomology
-
-    def __str__(self):
-        """
-        Constructor string method
-        """
