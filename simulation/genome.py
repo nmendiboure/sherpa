@@ -13,9 +13,7 @@ class Fragment(object):
                  mh_occurrences: Optional[np.ndarray] = np.array([]),
                  mh_probs: Optional[np.ndarray] = np.array([]),
                  self_micros: Optional[np.ndarray] = np.array([])):
-        """
-        Constructor init method
-        """
+
         self.sequence = sequence
         self.uid = uid
         self.length = length

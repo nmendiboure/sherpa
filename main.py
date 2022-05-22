@@ -1,10 +1,11 @@
 #! /usr/bin/env python3
 
-from proteins import RAD51
-from genome import Fragment
+from simulation.proteins import RAD51
+from simulation.genome import Fragment
+from simulation.experiment import Protocol
 
 from collections import Counter
-from typing import Optional
+from typing import Optional, Union
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -73,20 +74,17 @@ del f, seq2000, seq1000, seq500, \
 #######                                      PARAMETERS                                            #######
 ##########################################################################################################
 """
-
-params: dict = {'num_time_step': 100,
-                'nb_cells': 1,
-                'kon': 0.6,
-                'koff1': 0.2,
-                'koff2': 0,
-                'ke1': 0,
-                'ke2': 0,
-                'nb_rad54': 0,
-                'nb_rdh54': 0,
-                'tethering': 5,
-                'search_window_size': 500,
-                'crosslink_density': 500,
-                'donors': 0}
+sim_protocol = Protocol(num_time_step=600,
+                        nb_cells=1,
+                        tethering=5,
+                        search_window=500,
+                        kon=0.8,
+                        koff1=0.4,
+                        koff2=0,
+                        ke1=0,
+                        ke2=0,
+                        nb_rad54=0,
+                        nb_rdh54=0)
 
 """
 #########################################################################################################
@@ -133,7 +131,7 @@ def find_occupancies(rad51_state: RAD51,
 def genome_wide_sei(initial_binding_tries: np.int64,
                     rad51_state: RAD51,
                     current_fragment: Fragment,
-                    kon: int) -> RAD51:
+                    kon: Union[int, float]) -> RAD51:
     # choose region of LY weighted by available microhomologies
     # don't let those already occupied be chosen
 
@@ -233,7 +231,7 @@ def genome_wide_sei(initial_binding_tries: np.int64,
 
 def new_microhomologizer(rad51_state: RAD51,
                          current_fragment: Fragment,
-                         kon: int,
+                         kon: Union[int, float],
                          window: int,
                          bindings_per_tethering: int) -> RAD51:
     # correct_bindings : vector of indexes for the micro-homologies (LYS) donors
@@ -332,11 +330,11 @@ if __name__ == '__main__':
     if not os.path.exists(dir_rec):
         os.makedirs(dir_rec)
 
-    simu_id = str(params['num_time_step']) + '_' + \
-              str(params['kon']) + '_' + \
-              str(params['koff1']) + '_' + \
-              str(params['tethering']) + '_' + \
-              str(params['search_window_size'])
+    simu_id = str(sim_protocol.num_time_step) + '_' + \
+              str(sim_protocol.kon) + '_' + \
+              str(sim_protocol.koff1) + '_' + \
+              str(sim_protocol.tethering) + '_' + \
+              str(sim_protocol.sw)
 
     dir_simu = dir_rec + simu_id
     if not os.path.exists(dir_simu):
@@ -349,19 +347,19 @@ if __name__ == '__main__':
     summary_stats = {'first_time': {}, 'twoh_time': {}}
 
     for ll in fragments_uid:
-        pop_time_series['prob_detect'][ll] = np.zeros(params['num_time_step'])
-        summary_stats['first_time'][ll] = np.zeros(params['nb_cells'], dtype=int)
-        summary_stats['twoh_time'][ll] = np.zeros(params['nb_cells'], dtype=int)
+        pop_time_series['prob_detect'][ll] = np.zeros(sim_protocol.num_time_step)
+        summary_stats['first_time'][ll] = np.zeros(sim_protocol.nb_cells, dtype=int)
+        summary_stats['twoh_time'][ll] = np.zeros(sim_protocol.nb_cells, dtype=int)
 
     bigtracker = 0
     saver = 0  # Create a variable, "saver", that keeps track of how many individual simulations you want to save ;
-    for cell in range(params['nb_cells']):
+    for cell in range(sim_protocol.nb_cells):
 
         ly_binding_ts = {'bound': {}, 'heterologies': {}}  # Over the course of an invasion round
         if saver < 3:
             for ll in fragments_uid:
-                ly_binding_ts['bound'][ll] = np.zeros(params['num_time_step'], dtype=int)
-                ly_binding_ts['heterologies'][ll] = np.zeros(params['num_time_step'], dtype=int)
+                ly_binding_ts['bound'][ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
+                ly_binding_ts['heterologies'][ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
 
         for fragment in fragments_list:
 
@@ -376,14 +374,14 @@ if __name__ == '__main__':
                               'id': np.array(np.repeat('heterology', fragment.length), dtype='<U16')}
 
             # Loop through the time-steps
-            for t in range(params['num_time_step']):
+            for t in range(sim_protocol.num_time_step):
                 if occupied_rad51.state != 'unbound':
                     if len(occupied_rad51.donor_invasion) != Counter(occupied_rad51.donor_invasion)['H']:
                         new_bindings = new_microhomologizer(rad51_state=occupied_rad51,
                                                             current_fragment=fragment,
-                                                            kon=params['kon'],
-                                                            window=params['search_window_size'],
-                                                            bindings_per_tethering=params['tethering'])
+                                                            kon=sim_protocol.kon,
+                                                            window=sim_protocol.sw,
+                                                            bindings_per_tethering=sim_protocol.tethering)
 
                         occupied_rad51.donor_invasion = np.append(occupied_rad51.donor_invasion,
                                                                   new_bindings.donor_invasion)
@@ -394,7 +392,7 @@ if __name__ == '__main__':
                 new_bindings = genome_wide_sei(initial_binding_tries=sei_bindings_tries,
                                                rad51_state=occupied_rad51,
                                                current_fragment=fragment,
-                                               kon=params['kon'])
+                                               kon=sim_protocol.kon)
 
                 if occupied_rad51.state == 'unbound':
                     occupied_rad51 = new_bindings
@@ -444,7 +442,7 @@ if __name__ == '__main__':
                 preserved = np.random.choice([False, True],
                                              size=num_bound,
                                              replace=True,
-                                             p=[params['koff1'], 1 - params['koff1']])
+                                             p=[sim_protocol.koff1, 1 - sim_protocol.koff1])
 
                 occupied_rad51.donor_invasion = occupied_rad51.donor_invasion[preserved]
                 occupied_rad51.lys2_microhomology = occupied_rad51.lys2_microhomology[preserved]
@@ -459,9 +457,9 @@ if __name__ == '__main__':
             # TODO: write table for ly_binding_ts (need to convert it into a pandas DF)
 
             fig = plt.figure()
-            plt.plot(np.arange(params['num_time_step']), ly_binding_ts['heterologies']['500'], label='500')
-            plt.plot(np.arange(params['num_time_step']), ly_binding_ts['heterologies']['1000'], label='1000')
-            plt.plot(np.arange(params['num_time_step']), ly_binding_ts['heterologies']['2000'], label='2000')
+            plt.plot(np.arange(sim_protocol.num_time_step), ly_binding_ts['heterologies']['500'], label='500')
+            plt.plot(np.arange(sim_protocol.num_time_step), ly_binding_ts['heterologies']['1000'], label='1000')
+            plt.plot(np.arange(sim_protocol.num_time_step), ly_binding_ts['heterologies']['2000'], label='2000')
             plt.legend()
             plt.show()
             fig.savefig(dir_simu + '/heterologies_' + str(cell) + '.png')
@@ -471,9 +469,9 @@ if __name__ == '__main__':
     # TODO: write table for pop_time_series (need to convert it into a pandas DF)
 
     fig = plt.figure()
-    plt.plot(np.arange(params['num_time_step']), pop_time_series['prob_detect']['500'], label='500')
-    plt.plot(np.arange(params['num_time_step']), pop_time_series['prob_detect']['1000'], label='1000')
-    plt.plot(np.arange(params['num_time_step']), pop_time_series['prob_detect']['2000'], label='2000')
+    plt.plot(np.arange(sim_protocol.num_time_step), pop_time_series['prob_detect']['500'], label='500')
+    plt.plot(np.arange(sim_protocol.num_time_step), pop_time_series['prob_detect']['1000'], label='1000')
+    plt.plot(np.arange(sim_protocol.num_time_step), pop_time_series['prob_detect']['2000'], label='2000')
     plt.legend()
     plt.show()
     fig.savefig(fname + '.png')
