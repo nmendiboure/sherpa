@@ -323,6 +323,11 @@ def new_microhomologizer(rad51_state: RAD51,
 
     return new_bindings_rad51
 
+"""
+##########################################################################################################
+#######                                     RUN SIMU                                               #######
+##########################################################################################################
+"""
 
 if __name__ == '__main__':
 
@@ -422,7 +427,7 @@ if __name__ == '__main__':
                 else:
                     prob_detection = 0
 
-                if prob_detection >= 1:
+                if prob_detection > 1:
                     prob_detection = 1
 
                 if len(np.where(lys2_occupancy['id'] == 'homology')[0]) >= 200 and twoh == 0:
