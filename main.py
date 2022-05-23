@@ -196,15 +196,16 @@ def genome_wide_sei(initial_binding_tries: np.int64,
 
     # donor_ids : vector of extracted SE that invaded lys2 (and not heterology (H))
     donor_ids = matches[np.where(identities == 'LYS')[0]]
-    if len(donor_ids) > 0 and len(np.where(np.isin(donor_ids, current_fragment.self_micros[1]))[0]) > 0:
-        for index in np.where(np.isin(donor_ids, current_fragment.self_micros[1]))[0]:
-            y = np.where(np.isin(current_fragment.self_micros[1], donor_ids[index]))
-            y = np.int64(y[0][0])
-            sampling_micros = np.array([current_fragment.self_micros[1][y], current_fragment.self_micros[2][y]])
-            if current_fragment.self_micros.shape[0] >= 4:
-                if not np.isnan(current_fragment.self_micros[3][y]):
-                    sampling_micros = np.append(sampling_micros, current_fragment.self_micros[3][y])
-            donor_ids[index] = np.random.choice(sampling_micros, size=1)
+    if len(donor_ids) > 0:
+        if len(np.where(np.isin(donor_ids, current_fragment.self_micros[1]))[0]) > 0:
+            for index in np.where(np.isin(donor_ids, current_fragment.self_micros[1]))[0]:
+                y = np.where(np.isin(current_fragment.self_micros[1], donor_ids[index]))
+                y = np.int64(y[0][0])
+                sampling_micros = np.array([current_fragment.self_micros[1][y], current_fragment.self_micros[2][y]])
+                if current_fragment.self_micros.shape[0] >= 4:
+                    if not np.isnan(current_fragment.self_micros[3][y]):
+                        sampling_micros = np.append(sampling_micros, current_fragment.self_micros[3][y])
+                donor_ids[index] = np.random.choice(sampling_micros, size=1)
 
     # 473927 - donor.ids : position of the last nt for the ly_sequence
     # in the chr II - position of the donor where the MH is "LYS"
@@ -298,15 +299,16 @@ def new_microhomologizer(rad51_state: RAD51,
             bindings = np.append(bindings, current_bindings)
 
     donor_ids = bindings
-    if len(donor_ids) > 0 and len(np.where(np.isin(donor_ids, current_fragment.self_micros[1]))[0]) > 0:
-        for index in np.where(np.isin(donor_ids, current_fragment.self_micros[1]))[0]:
-            y = np.where(np.isin(current_fragment.self_micros[1], donor_ids[index]))
-            y = np.int64(y[0][0])
-            sampling_micros = np.array([current_fragment.self_micros[1][y], current_fragment.self_micros[2][y]])
-            if current_fragment.self_micros.shape[0] >= 4:
-                if not np.isnan(current_fragment.self_micros[3][y]):
-                    sampling_micros = np.append(sampling_micros, current_fragment.self_micros[3][y])
-            donor_ids[index] = np.random.choice(sampling_micros, size=1)
+    if len(donor_ids) > 0:
+        if len(np.where(np.isin(donor_ids, current_fragment.self_micros[1]))[0]) > 0:
+            for index in np.where(np.isin(donor_ids, current_fragment.self_micros[1]))[0]:
+                y = np.where(np.isin(current_fragment.self_micros[1], donor_ids[index]))
+                y = np.int64(y[0][0])
+                sampling_micros = np.array([current_fragment.self_micros[1][y], current_fragment.self_micros[2][y]])
+                if current_fragment.self_micros.shape[0] >= 4:
+                    if not np.isnan(current_fragment.self_micros[3][y]):
+                        sampling_micros = np.append(sampling_micros, current_fragment.self_micros[3][y])
+                donor_ids[index] = np.random.choice(sampling_micros, size=1)
 
     identities = 473927 - donor_ids
 
@@ -323,6 +325,7 @@ def new_microhomologizer(rad51_state: RAD51,
 
     return new_bindings_rad51
 
+
 """
 ##########################################################################################################
 #######                                     RUN SIMU                                               #######
@@ -335,11 +338,8 @@ if __name__ == '__main__':
     if not os.path.exists(dir_rec):
         os.makedirs(dir_rec)
 
-    simu_id = str(sim_protocol.num_time_step) + '_' + \
-              str(sim_protocol.kon) + '_' + \
-              str(sim_protocol.koff1) + '_' + \
-              str(sim_protocol.tethering) + '_' + \
-              str(sim_protocol.sw)
+    simu_id = '{0}_{1}_{2}_{3}_{4}'.format(str(sim_protocol.num_time_step), str(sim_protocol.kon),
+                                           str(sim_protocol.koff1), str(sim_protocol.tethering), str(sim_protocol.sw))
 
     dir_simu = dir_rec + simu_id
     if not os.path.exists(dir_simu):
