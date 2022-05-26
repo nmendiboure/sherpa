@@ -1,4 +1,5 @@
 from typing import Optional
+from dataclasses import dataclass
 
 
 class Protocol(object):
@@ -30,3 +31,27 @@ class Protocol(object):
         self.nb_rad54 = nb_rad54
         self.nb_rdh54 = nb_rdh54
         self.crosslink_density = 500
+
+
+@dataclass
+class PopTimeSeries(object):
+    prob_detect = {}
+
+
+@dataclass
+class SummaryStats(object):
+    first_time = {}
+    twoh_time = {}
+
+
+@dataclass
+class BindingTimeSeries(object):
+    bound = {}
+    heterologies = {}
+
+@dataclass
+class Occupancies(object):
+    bp = {}
+    bound = {}
+    id = {}
+
