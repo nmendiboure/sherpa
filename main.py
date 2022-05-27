@@ -3,6 +3,7 @@
 from simulation.proteins import RAD51
 from simulation.genome import Fragment
 from simulation.experiment import Protocol
+from simulation.utils import varange
 
 from collections import Counter
 from typing import Optional, Union
@@ -91,6 +92,45 @@ sim_protocol = Protocol(num_time_step=600,
 #######                                      FUNCTIONS                                            #######
 #########################################################################################################
 """
+
+
+def find_occupancies2(rad51_state: RAD51,
+                      occupancies_list: np.ndarray,
+                      additional_removals: Optional[np.array] = None,
+                      lower_window: Optional[int] = None,
+                      upper_window: Optional[int] = None) -> np.array:
+    new_occupancies = occupancies_list
+
+    if rad51_state.state == "unbound":
+        return new_occupancies
+
+    pos_rm = varange(rad51_state.lys2_microhomology, 7, 8)
+    pos_rm = pos_rm[np.where((pos_rm >= 0) & (pos_rm < occupancies_list[-1]))]
+
+    if lower_window is not None:
+        if lower_window < 0:
+            lower_window = 0
+        lw_rm = np.arange(lower_window)
+    else:
+        lw_rm = np.array([], dtype=int)
+
+    if upper_window is not None:
+        if upper_window > occupancies_list[-1]:
+            upper_window = occupancies_list[-1]
+        up_rm = np.arange(upper_window, occupancies_list[-1])
+    else:
+        up_rm = np.array([], dtype=int)
+
+    if additional_removals is not None and len(additional_removals) > 0:
+        add_rm = varange(additional_removals, 7, 8)
+    else:
+        add_rm = np.array([], dtype=int)
+
+    rm = np.concatenate([pos_rm, lw_rm, up_rm, add_rm])
+    rm = np.unique(rm)
+
+    res = np.delete(new_occupancies, rm)
+    return res
 
 
 def find_occupancies(rad51_state: RAD51,
