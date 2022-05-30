@@ -94,43 +94,22 @@ sim_protocol = Protocol(num_time_step=600,
 """
 
 
-def find_occupancies2(rad51_state: RAD51,
-                      occupancies_list: np.ndarray,
-                      additional_removals: Optional[np.array] = None,
-                      lower_window: Optional[int] = None,
-                      upper_window: Optional[int] = None) -> np.array:
-    new_occupancies = occupancies_list
+def find_occupancies_remastered(current_fragment: Fragment,
+                                lower_window: Optional[int] = -1,
+                                upper_window: Optional[int] = 10**6) -> np.array:
 
-    if rad51_state.state == "unbound":
-        return new_occupancies
+    indices = np.where(current_fragment.occupancies == 1)[0]
+    indices = varange(indices, 7, 8)
 
-    pos_rm = varange(rad51_state.lys2_microhomology, 7, 8)
-    pos_rm = pos_rm[np.where((pos_rm >= 0) & (pos_rm < occupancies_list[-1]))]
+    if lower_window < 0:
+        lower_window = 0
 
-    if lower_window is not None:
-        if lower_window < 0:
-            lower_window = 0
-        lw_rm = np.arange(lower_window)
-    else:
-        lw_rm = np.array([], dtype=int)
+    if upper_window > current_fragment.length:
+        upper_window = current_fragment.length
 
-    if upper_window is not None:
-        if upper_window > occupancies_list[-1]:
-            upper_window = occupancies_list[-1]
-        up_rm = np.arange(upper_window, occupancies_list[-1])
-    else:
-        up_rm = np.array([], dtype=int)
+    indices = indices[lower_window:upper_window]
 
-    if additional_removals is not None and len(additional_removals) > 0:
-        add_rm = varange(additional_removals, 7, 8)
-    else:
-        add_rm = np.array([], dtype=int)
-
-    rm = np.concatenate([pos_rm, lw_rm, up_rm, add_rm])
-    rm = np.unique(rm)
-
-    res = np.delete(new_occupancies, rm)
-    return res
+    return indices
 
 
 def find_occupancies(rad51_state: RAD51,

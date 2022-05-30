@@ -23,5 +23,4 @@ class Fragment(object):
         self.mh_occurrences = mh_occurrences
         self.mh_probs = mh_probs
         self.self_micros = self_micros
-        self.occupancies: np.ndarray = np.array([np.arange(self.length-7),
-                                                 np.zeros(self.length-7)], dtype=int)
+        self.occupancies: np.ndarray = np.zeros(self.length-7, dtype=int)
