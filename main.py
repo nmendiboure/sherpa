@@ -26,6 +26,10 @@ with open('./data/LYS2/sequences.txt', 'r') as f:
     seq2000, seq1000, seq500 = f.readlines()
 f.close()
 
+seq2000 = str.lower(seq2000.split('\n')[0])
+seq1000 = str.lower(seq1000.split('\n')[0])
+seq500 = str.lower(seq500.split('\n')[0])
+
 forward_sequences = pd.read_table("./data/LYS2/Occurrences_per_8bp_motif(for+rev_donor).txt",
                                   sep="\t",
                                   header=0)
@@ -36,7 +40,7 @@ LY2000_self_micros = pd.read_table("./data/LYS2/LY2000_self-microhomologies.txt"
 L1000_self_micros = pd.read_table("./data/LYS2/L1000_self-microhomologies.txt", sep='\t', header=0)
 L500_self_micros = pd.DataFrame({'L500': ['attccaact', 'attccaact'], 'position1': [98, 319], 'position2': [319, 98]})
 
-LY = Fragment(sequence=str.lower(seq2000.split('\n')[0]),
+LY = Fragment(sequence=seq2000,
               name='LY',
               uid='2000',
               length=len(seq2000),
@@ -45,7 +49,7 @@ LY = Fragment(sequence=str.lower(seq2000.split('\n')[0]),
               mh_probs=microhomologies_freq / np.sum(microhomologies_freq),
               self_micros=LY2000_self_micros.to_numpy().T)
 
-L = Fragment(sequence=str.lower(seq1000.split('\n')[0]),
+L = Fragment(sequence=seq1000,
              name='L',
              uid='1000',
              length=len(seq1000),
@@ -54,7 +58,7 @@ L = Fragment(sequence=str.lower(seq1000.split('\n')[0]),
              mh_probs=microhomologies_freq[0:len(seq1000) - 7] / np.sum(microhomologies_freq[0:len(seq1000) - 7]),
              self_micros=L1000_self_micros.to_numpy().T)
 
-L500 = Fragment(sequence=str.lower(seq500.split('\n')[0]),
+L500 = Fragment(sequence=seq500,
                 name='L500',
                 uid='500',
                 length=len(seq500),
@@ -75,7 +79,7 @@ del f, seq2000, seq1000, seq500, \
 #######                                      PARAMETERS                                            #######
 ##########################################################################################################
 """
-sim_protocol = Protocol(num_time_step=600,
+sim_protocol = Protocol(num_time_step=500,
                         nb_cells=1,
                         tethering=5,
                         search_window=500,
@@ -94,55 +98,34 @@ sim_protocol = Protocol(num_time_step=600,
 """
 
 
-def find_occupancies_remastered(current_fragment: Fragment,
-                                lower_window: Optional[int] = -1,
-                                upper_window: Optional[int] = 10**6) -> np.array:
-
-    indices = np.where(current_fragment.occupancies == 1)[0]
-    indices = varange(indices, 7, 8)
-
-    if lower_window < 0:
-        lower_window = 0
-
-    if upper_window > current_fragment.length:
-        upper_window = current_fragment.length
-
-    indices = indices[lower_window:upper_window]
-
-    return indices
-
-
 def find_occupancies(rad51_state: RAD51,
-                     current_fragment: str,
+                     current_fragment: Fragment,
                      additional_removals: Optional[np.array] = None,
-                     lower_window: Optional[int] = None,
-                     upper_window: Optional[int] = None) -> np.array:
-    indices = np.arange(len(current_fragment) - 7)
+                     lower_window: Optional[int] = -1,
+                     upper_window: Optional[int] = 10 ** 6) -> np.array:
+    indices = np.arange(current_fragment.length - 7)
 
     if rad51_state.state == "unbound":
         return indices
 
-    remove = np.array([], dtype=int)
-    for pos in rad51_state.lys2_microhomology:
-        remove = np.append(remove, np.arange(pos - 7, pos + 8))
+    pos_rm = varange(rad51_state.lys2_microhomology, 7, 8)
 
-    if lower_window is not None:
-        if lower_window < 0:
-            lower_window = 0
-        remove = np.append(remove, np.arange(lower_window))
+    lw_rm, up_rm, add_rm = (np.array([], dtype=int) for _ in range(3))
 
-    if upper_window is not None:
-        if upper_window > len(current_fragment) - 7:
-            upper_window = len(current_fragment) - 7
-        remove = np.append(remove, np.arange(upper_window, len(current_fragment)))
+    if additional_removals is not None:
+        add_rm = varange(additional_removals, 7, 8)
 
-    if additional_removals is not None and len(additional_removals) > 0:
-        for pos in additional_removals:
-            remove = np.append(remove, np.arange(pos - 7, pos + 8))
+    if lower_window < 0:
+        lower_window = 0
+        lw_rm = np.arange(lower_window)
 
-    remove = np.unique(remove)
-    remove = remove[np.where((remove >= 0) & (remove < len(indices)))[0]]
-    new_indices = np.delete(indices, remove)
+    if upper_window > current_fragment.length:
+        upper_window = current_fragment.length
+        up_rm = np.arange(upper_window, current_fragment.length)
+
+    rm = np.unique(np.concatenate([lw_rm, up_rm, pos_rm, add_rm]))
+    rm = rm[np.where((rm >= 0) & (rm < len(indices)))[0]]
+    new_indices = np.delete(indices, rm)
 
     return new_indices
 
@@ -155,7 +138,7 @@ def genome_wide_sei(initial_binding_tries: np.int64,
     # don't let those already occupied be chosen
 
     open_sites = find_occupancies(rad51_state=rad51_state,
-                                  current_fragment=current_fragment.sequence)  # indexes of unoccupied sites
+                                  current_fragment=current_fragment)  # indexes of unoccupied sites
 
     if len(open_sites) == 0:  # if all the sites are occupied
         return RAD51(bound=rad51_state.state,
@@ -171,6 +154,7 @@ def genome_wide_sei(initial_binding_tries: np.int64,
         else:
             # We draw a site among those available which will be matched with an MH according to the respective
             # probabilities of the MHs :
+
             probs = current_fragment.mh_probs[open_sites] / np.sum(current_fragment.mh_probs[open_sites])
             matches = np.append(matches, np.random.choice(open_sites, replace=False, p=probs))
 
@@ -249,18 +233,17 @@ def genome_wide_sei(initial_binding_tries: np.int64,
                  lys2_microhomology=matches)
 
 
-def new_microhomologizer(rad51_state: RAD51,
-                         current_fragment: Fragment,
-                         kon: Union[int, float],
-                         window: int,
-                         bindings_per_tethering: int) -> RAD51:
+def tethering(rad51_state: RAD51,
+              current_fragment: Fragment,
+              kon: Union[int, float],
+              window: int,
+              bindings_per_tethering: int) -> RAD51:
     # correct_bindings : vector of indexes for the micro-homologies (LYS) donors
     correct_bindings = np.where(rad51_state.donor_invasion.astype('<U16') != 'H')[0]
     # new_bindings : deep copy of an empty occupied_rad51 ;
     new_bindings_rad51 = RAD51()
 
-    if len(find_occupancies(rad51_state=rad51_state,
-                            current_fragment=current_fragment.sequence)) == 0:
+    if len(find_occupancies(rad51_state=rad51_state, current_fragment=current_fragment)) == 0:
         return new_bindings_rad51
 
     bindings = np.array([], dtype=int)
@@ -268,12 +251,12 @@ def new_microhomologizer(rad51_state: RAD51,
         # if all the sites are occupied once we add the binding has additional removals :
         if len(bindings) > 0:
             if len(find_occupancies(rad51_state=rad51_state,
-                                    current_fragment=current_fragment.sequence,
+                                    current_fragment=current_fragment,
                                     additional_removals=bindings)) == 0:
                 break
         else:
             if len(find_occupancies(rad51_state=rad51_state,
-                                    current_fragment=current_fragment.sequence)) == 0:
+                                    current_fragment=current_fragment)) == 0:
                 break
 
         # current_selocus : index of a lys2_microhomology;
@@ -286,7 +269,7 @@ def new_microhomologizer(rad51_state: RAD51,
 
         # We look if we have available open sites around the current MH locus, i.e. into the search windows around it;
         open_sites = find_occupancies(rad51_state=rad51_state,
-                                      current_fragment=current_fragment.sequence,
+                                      current_fragment=current_fragment,
                                       lower_window=current_selocus - window,
                                       upper_window=current_selocus + window,
                                       additional_removals=additionals)
@@ -401,11 +384,11 @@ if __name__ == '__main__':
             for t in range(sim_protocol.num_time_step):
                 if occupied_rad51.state != 'unbound':
                     if len(occupied_rad51.donor_invasion) != Counter(occupied_rad51.donor_invasion)['H']:
-                        new_bindings = new_microhomologizer(rad51_state=occupied_rad51,
-                                                            current_fragment=fragment,
-                                                            kon=sim_protocol.kon,
-                                                            window=sim_protocol.sw,
-                                                            bindings_per_tethering=sim_protocol.tethering)
+                        new_bindings = tethering(rad51_state=occupied_rad51,
+                                                 current_fragment=fragment,
+                                                 kon=sim_protocol.kon,
+                                                 window=sim_protocol.sw,
+                                                 bindings_per_tethering=sim_protocol.tethering)
 
                         occupied_rad51.donor_invasion = np.append(occupied_rad51.donor_invasion,
                                                                   new_bindings.donor_invasion)
