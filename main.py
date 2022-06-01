@@ -79,12 +79,12 @@ del f, seq2000, seq1000, seq500, \
 #######                                      PARAMETERS                                            #######
 ##########################################################################################################
 """
-sim_protocol = Protocol(num_time_step=500,
+sim_protocol = Protocol(num_time_step=200,
                         nb_cells=1,
                         tethering=5,
                         search_window=500,
                         kon=0.8,
-                        koff1=0.4,
+                        koff1=0.3,
                         koff2=0,
                         ke1=0,
                         ke2=0,
@@ -108,22 +108,23 @@ def find_occupancies(rad51_state: RAD51,
     if rad51_state.state == "unbound":
         return indices
 
-    pos_rm = varange(rad51_state.lys2_microhomology, 7, 8)
+    pos_rm = varange(rad51_state.lys2_microhomology, 7)
 
     lw_rm, up_rm, add_rm = (np.array([], dtype=int) for _ in range(3))
 
     if additional_removals is not None:
-        add_rm = varange(additional_removals, 7, 8)
+        add_rm = varange(additional_removals, 7)
 
     if lower_window < 0:
         lower_window = 0
-        lw_rm = np.arange(lower_window)
+    lw_rm = np.arange(lower_window)
 
     if upper_window > current_fragment.length:
         upper_window = current_fragment.length
-        up_rm = np.arange(upper_window, current_fragment.length)
+    up_rm = np.arange(upper_window, current_fragment.length)
 
-    rm = np.unique(np.concatenate([lw_rm, up_rm, pos_rm, add_rm]))
+    # pd.unique is faster than np.unique because it doesnt sort
+    rm = pd.unique(np.concatenate([lw_rm, up_rm, pos_rm, add_rm]))
     rm = rm[np.where((rm >= 0) & (rm < len(indices)))[0]]
     new_indices = np.delete(indices, rm)
 
@@ -468,7 +469,7 @@ if __name__ == '__main__':
             plt.plot(np.arange(sim_protocol.num_time_step), ly_binding_ts['heterologies']['1000'], label='1000')
             plt.plot(np.arange(sim_protocol.num_time_step), ly_binding_ts['heterologies']['2000'], label='2000')
             plt.legend()
-            plt.show()
+            # plt.show()
             fig.savefig(dir_simu + '/heterologies_' + str(cell) + '.png')
             saver += 1
 
@@ -480,7 +481,7 @@ if __name__ == '__main__':
     plt.plot(np.arange(sim_protocol.num_time_step), pop_time_series['prob_detect']['1000'], label='1000')
     plt.plot(np.arange(sim_protocol.num_time_step), pop_time_series['prob_detect']['2000'], label='2000')
     plt.legend()
-    plt.show()
+    # plt.show()
     fig.savefig(fname + '.png')
 
     print('well done')
