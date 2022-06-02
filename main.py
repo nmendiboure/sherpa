@@ -3,6 +3,7 @@
 from simulation.proteins import RAD51
 from simulation.genome import Fragment
 from simulation.utils import varange
+from simulation.plots import simple_plot
 from simulation.experiment import Protocol, PopTimeSeries, SummaryStats, BindingTimeSeries, Occupancies
 
 from collections import Counter
@@ -463,24 +464,18 @@ if __name__ == '__main__':
             fname = '/timeseries' + simu_id + '_cell_' + str(cell)
             # TODO: write table for ly_binding_ts (need to convert it into a pandas DF)
 
-            fig = plt.figure()
-            plt.plot(np.arange(sim_protocol.num_time_step), ly_binding_ts.heterologies['500'], label='500')
-            plt.plot(np.arange(sim_protocol.num_time_step), ly_binding_ts.heterologies['1000'], label='1000')
-            plt.plot(np.arange(sim_protocol.num_time_step), ly_binding_ts.heterologies['2000'], label='2000')
-            plt.legend()
-            # plt.show()
-            fig.savefig(dir_simu + '/heterologies_' + str(cell) + '.png')
+            simple_plot(x=np.arange(sim_protocol.num_time_step),
+                        y=np.asarray(list(ly_binding_ts.heterologies.values())),
+                        labels=['500', '1000', '2000'],
+                        export_name=dir_simu + '/heterologies_' + str(cell) + '.png')
             saver += 1
 
     fname = dir_simu + '/population_timeseries'
     # TODO: write table for pop_time_series (need to convert it into a pandas DF)
+    simple_plot(x=np.arange(sim_protocol.num_time_step),
+                y=np.asarray(list(pop_time_series.prob_detect.values())),
+                labels=['500', '1000', '2000'],
+                export_name=fname + '.png')
 
-    fig = plt.figure()
-    plt.plot(np.arange(sim_protocol.num_time_step), pop_time_series.prob_detect['500'], label='500')
-    plt.plot(np.arange(sim_protocol.num_time_step), pop_time_series.prob_detect['1000'], label='1000')
-    plt.plot(np.arange(sim_protocol.num_time_step), pop_time_series.prob_detect['2000'], label='2000')
-    plt.legend()
-    # plt.show()
-    fig.savefig(fname + '.png')
 
     print('well done')
