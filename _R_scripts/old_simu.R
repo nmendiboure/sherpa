@@ -1,7 +1,7 @@
 rm(list=ls())
 
 ###Set working directory
-setwd("~/Documents/DNA_repair/")
+setwd("~/Documents/PhD/git/DNA_repair/")
 
 library(ggplot2)
 
