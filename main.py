@@ -8,7 +8,7 @@ from simulation.experiment import Protocol, PopTimeSeries, SummaryStats, Binding
 
 from collections import Counter
 from typing import Optional, Union
-import matplotlib.pyplot as plt
+
 import numpy as np
 import pandas as pd
 import os
@@ -476,6 +476,5 @@ if __name__ == '__main__':
                 y=np.asarray(list(pop_time_series.prob_detect.values())),
                 labels=['500', '1000', '2000'],
                 export_name=fname + '.png')
-
 
     print('well done')
