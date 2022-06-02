@@ -2,8 +2,8 @@
 
 from simulation.proteins import RAD51
 from simulation.genome import Fragment
-from simulation.experiment import Protocol
 from simulation.utils import varange
+from simulation.experiment import Protocol, PopTimeSeries, SummaryStats, BindingTimeSeries, Occupancies
 
 from collections import Counter
 from typing import Optional, Union
@@ -80,7 +80,7 @@ del f, seq2000, seq1000, seq500, \
 ##########################################################################################################
 """
 sim_protocol = Protocol(num_time_step=200,
-                        nb_cells=1,
+                        nb_cells=3,
                         tethering=5,
                         search_window=500,
                         kon=0.8,
@@ -351,23 +351,22 @@ if __name__ == '__main__':
         shutil.rmtree(dir_simu)
         os.makedirs(dir_simu)
 
-    pop_time_series = {'prob_detect': {}}
-    summary_stats = {'first_time': {}, 'twoh_time': {}}
-
+    pop_time_series = PopTimeSeries(prob_detect={})
+    summary_stats = SummaryStats(first_time={}, twoh_time={})
     for ll in fragments_uid:
-        pop_time_series['prob_detect'][ll] = np.zeros(sim_protocol.num_time_step)
-        summary_stats['first_time'][ll] = np.zeros(sim_protocol.nb_cells, dtype=int)
-        summary_stats['twoh_time'][ll] = np.zeros(sim_protocol.nb_cells, dtype=int)
+        pop_time_series.prob_detect[ll] = np.zeros(sim_protocol.num_time_step)
+        summary_stats.first_time[ll] = np.zeros(sim_protocol.nb_cells, dtype=int)
+        summary_stats.twoh_time[ll] = np.zeros(sim_protocol.nb_cells, dtype=int)
 
     bigtracker = 0
     saver = 0  # Create a variable, "saver", that keeps track of how many individual simulations you want to save ;
     for cell in range(sim_protocol.nb_cells):
 
-        ly_binding_ts = {'bound': {}, 'heterologies': {}}  # Over the course of an invasion round
+        ly_binding_ts = BindingTimeSeries(bound={}, heterologies={})  # Over the course of an invasion round
         if saver < 3:
             for ll in fragments_uid:
-                ly_binding_ts['bound'][ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
-                ly_binding_ts['heterologies'][ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
+                ly_binding_ts.bound[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
+                ly_binding_ts.heterologies[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
 
         for fragment in fragments_list:
 
@@ -377,9 +376,9 @@ if __name__ == '__main__':
             firster = 0
             twoh = 0
 
-            lys2_occupancy = {'bp': np.arange(fragment.length, dtype=int),
-                              'bound': np.array(np.repeat('no', fragment.length), dtype='<U8'),
-                              'id': np.array(np.repeat('heterology', fragment.length), dtype='<U16')}
+            lys2_occupancy = Occupancies(bp=np.arange(fragment.length, dtype=int),
+                                         bound=np.array(np.repeat('no', fragment.length), dtype='<U8'),
+                                         id=np.array(np.repeat('heterology', fragment.length), dtype='<U16'))
 
             # Loop through the time-steps
             for t in range(sim_protocol.num_time_step):
@@ -415,16 +414,16 @@ if __name__ == '__main__':
                                                                   new_bindings.lys2_microhomology)
 
                 if len(np.where(occupied_rad51.donor_invasion.astype('<U16') != 'H')[0]) > 0 and firster == 0:
-                    summary_stats['first_time'][fragment.uid][bigtracker] = t
+                    summary_stats.first_time[fragment.uid][bigtracker] = t
                     firster = 1
 
                 if occupied_rad51.state != 'unbound':
                     for ii_lys in range(len(occupied_rad51.lys2_microhomology)):
                         nt = occupied_rad51.lys2_microhomology[ii_lys]
-                        lys2_occupancy['bound'][nt:nt + 8] = 'yes'
+                        lys2_occupancy.bound[nt:nt + 8] = 'yes'
                         if occupied_rad51.donor_invasion[ii_lys].astype('<U16') != 'H':
-                            lys2_occupancy['id'][nt:nt + 8] = 'homology'
-                    prob_detection = len(np.where(lys2_occupancy['id'] == 'homology')[0])
+                            lys2_occupancy.id[nt:nt + 8] = 'homology'
+                    prob_detection = len(np.where(lys2_occupancy.id == 'homology')[0])
                     prob_detection /= 500
 
                 else:
@@ -433,17 +432,17 @@ if __name__ == '__main__':
                 if prob_detection > 1:
                     prob_detection = 1
 
-                if len(np.where(lys2_occupancy['id'] == 'homology')[0]) >= 200 and twoh == 0:
-                    summary_stats['twoh_time'][fragment.uid][bigtracker] = t
+                if len(np.where(lys2_occupancy.id == 'homology')[0]) >= 200 and twoh == 0:
+                    summary_stats.twoh_time[fragment.uid][bigtracker] = t
                     twoh = 1
 
                 if saver < 3:
-                    occupancies = np.where(lys2_occupancy['bound'] == 'yes')[0]
-                    ly_binding_ts['bound'][fragment.uid][t] = len(occupancies)
-                    ly_binding_ts['heterologies'][fragment.uid][t] = \
-                        len(np.where(lys2_occupancy['id'][occupancies] == 'heterology')[0])
+                    occupancies = np.where(lys2_occupancy.bound == 'yes')[0]
+                    ly_binding_ts.bound[fragment.uid][t] = len(occupancies)
+                    ly_binding_ts.heterologies[fragment.uid][t] = \
+                        len(np.where(lys2_occupancy.id[occupancies] == 'heterology')[0])
 
-                pop_time_series['prob_detect'][fragment.uid][t] += prob_detection
+                pop_time_series.prob_detect[fragment.uid][t] += prob_detection
 
                 # simulate random dissociation (Koff) :
                 num_bound = len(occupied_rad51.donor_invasion)
@@ -465,9 +464,9 @@ if __name__ == '__main__':
             # TODO: write table for ly_binding_ts (need to convert it into a pandas DF)
 
             fig = plt.figure()
-            plt.plot(np.arange(sim_protocol.num_time_step), ly_binding_ts['heterologies']['500'], label='500')
-            plt.plot(np.arange(sim_protocol.num_time_step), ly_binding_ts['heterologies']['1000'], label='1000')
-            plt.plot(np.arange(sim_protocol.num_time_step), ly_binding_ts['heterologies']['2000'], label='2000')
+            plt.plot(np.arange(sim_protocol.num_time_step), ly_binding_ts.heterologies['500'], label='500')
+            plt.plot(np.arange(sim_protocol.num_time_step), ly_binding_ts.heterologies['1000'], label='1000')
+            plt.plot(np.arange(sim_protocol.num_time_step), ly_binding_ts.heterologies['2000'], label='2000')
             plt.legend()
             # plt.show()
             fig.savefig(dir_simu + '/heterologies_' + str(cell) + '.png')
@@ -477,9 +476,9 @@ if __name__ == '__main__':
     # TODO: write table for pop_time_series (need to convert it into a pandas DF)
 
     fig = plt.figure()
-    plt.plot(np.arange(sim_protocol.num_time_step), pop_time_series['prob_detect']['500'], label='500')
-    plt.plot(np.arange(sim_protocol.num_time_step), pop_time_series['prob_detect']['1000'], label='1000')
-    plt.plot(np.arange(sim_protocol.num_time_step), pop_time_series['prob_detect']['2000'], label='2000')
+    plt.plot(np.arange(sim_protocol.num_time_step), pop_time_series.prob_detect['500'], label='500')
+    plt.plot(np.arange(sim_protocol.num_time_step), pop_time_series.prob_detect['1000'], label='1000')
+    plt.plot(np.arange(sim_protocol.num_time_step), pop_time_series.prob_detect['2000'], label='2000')
     plt.legend()
     # plt.show()
     fig.savefig(fname + '.png')

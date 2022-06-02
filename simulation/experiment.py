@@ -1,4 +1,4 @@
-from typing import Optional, Any, Union
+from typing import Optional, Union
 from dataclasses import dataclass
 
 import numpy as np
@@ -36,63 +36,31 @@ class Protocol(object):
 
 
 @dataclass
-class ProbDetect(object):
-    fragment_id: str
-    prob: np.ndarray
-
-
-@dataclass
 class PopTimeSeries(object):
-    probs_detect: list[ProbDetect]
-
-    def __setstate__(self, state):
-        self.__dict__ = state
-
-    def __getattr__(self, item) -> Union[np.ndarray, list[float]]:
-        for p in self.probs_detect:
-            if item == p.fragment_id:
-                return p.prob
-
-        raise AttributeError(f"No fragment with id '{item}'")
-
-    def __dir__(self) -> list[str]:
-        return dir(Record) + self.prob_detect_ids
-
-    @property
-    def prob_detect_ids(self) -> list[str]:
-        return [p.fragment_id for p in self.probs_detect]
+    prob_detect: dict[str, Union[list[float], np.ndarray]]
 
 
 @dataclass
 class SummaryStats(object):
-    first_time = {}
-    twoh_time = {}
+    first_time: dict[str, Union[list[float], np.ndarray]]
+    twoh_time: dict[str, Union[list[float], np.ndarray]]
 
 
 @dataclass
 class BindingTimeSeries(object):
-    bound = {}
-    heterologies = {}
+    bound: dict[str, Union[list[float], np.ndarray]]
+    heterologies: dict[str, Union[list[float], np.ndarray]]
 
 
 @dataclass
 class Occupancies(object):
-    bp = {}
-    bound = {}
-    id = {}
-
-
-@dataclass
-class Record(object):
-    record_set: list[Any]
+    bp: Union[list[float], np.ndarray]
+    bound: Union[list[float], np.ndarray]
+    id: Union[list[float], np.ndarray]
 
 
 if __name__ == '__main__':
-
     _init = np.zeros([10])
-    pop_time_series = PopTimeSeries([ProbDetect('L500', np.zeros([10])),
-                                     ProbDetect('L1000', np.zeros([10])),
-                                     ProbDetect('L2000', np.zeros([10]))])
-
+    pop_time_series = PopTimeSeries({'L500': np.zeros([10]), 'L1000': np.zeros([10]), 'L2000': np.zeros([10])})
 
     print('Well done')
