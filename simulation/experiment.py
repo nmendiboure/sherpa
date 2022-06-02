@@ -1,5 +1,7 @@
-from typing import Optional
+from typing import Optional, Any, Union
 from dataclasses import dataclass
+
+import numpy as np
 
 
 class Protocol(object):
@@ -34,8 +36,31 @@ class Protocol(object):
 
 
 @dataclass
+class ProbDetect(object):
+    fragment_id: str
+    prob: np.ndarray
+
+
+@dataclass
 class PopTimeSeries(object):
-    prob_detect = {}
+    probs_detect: list[ProbDetect]
+
+    def __setstate__(self, state):
+        self.__dict__ = state
+
+    def __getattr__(self, item) -> Union[np.ndarray, list[float]]:
+        for p in self.probs_detect:
+            if item == p.fragment_id:
+                return p.prob
+
+        raise AttributeError(f"No fragment with id '{item}'")
+
+    def __dir__(self) -> list[str]:
+        return dir(Record) + self.prob_detect_ids
+
+    @property
+    def prob_detect_ids(self) -> list[str]:
+        return [p.fragment_id for p in self.probs_detect]
 
 
 @dataclass
@@ -49,9 +74,25 @@ class BindingTimeSeries(object):
     bound = {}
     heterologies = {}
 
+
 @dataclass
 class Occupancies(object):
     bp = {}
     bound = {}
     id = {}
 
+
+@dataclass
+class Record(object):
+    record_set: list[Any]
+
+
+if __name__ == '__main__':
+
+    _init = np.zeros([10])
+    pop_time_series = PopTimeSeries([ProbDetect('L500', np.zeros([10])),
+                                     ProbDetect('L1000', np.zeros([10])),
+                                     ProbDetect('L2000', np.zeros([10]))])
+
+
+    print('Well done')
