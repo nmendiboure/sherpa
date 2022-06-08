@@ -170,7 +170,7 @@ def genome_wide_sei(initial_binding_tries: np.int64,
 
     # Choose if/which binds; successes : list of sample position among the matches where the probability of
     # association is good enough to have a bound;
-    successes = np.random.choice([True, False], size=len(matches), p=[kon, 1 - kon])
+    successes = np.random.choice([True, False], replace=True, size=len(matches), p=[kon, 1 - kon])
     matches = matches[successes]
 
     if len(matches) == 0:
@@ -283,7 +283,10 @@ def tethering(rad51_state: RAD51,
             # Here we want for each tethering, bound an open site located in the search window of our current locus
             for j in range(bindings_per_tethering):
                 if len(open_sites) == 1:
-                    current_bindings = np.append(current_bindings, open_sites)
+                    candidate = open_sites
+                    yy = np.random.uniform(0, 1)
+                    if yy <= kon:
+                        current_bindings = np.append(current_bindings, open_sites)
                 else:
                     candidate = np.random.choice(open_sites, size=1)
                     yy = np.random.uniform(0, 1)
