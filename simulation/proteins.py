@@ -24,6 +24,8 @@ class RAD54(object):
 
         self.nb_prot = nb_prot
         self.positions = []
+        self.zipping_status = np.zeros(nb_prot, dtype=int)
+        self.zipping_size = np.zeros(nb_prot, dtype=int)
 
     def placement(self, sequence_length: int):
         available_rad54 = self.nb_prot
