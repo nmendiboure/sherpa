@@ -58,4 +58,3 @@ class RDH54(object):
             available_rdh54 -= 1
 
         self.positions = sorted(self.positions)
-

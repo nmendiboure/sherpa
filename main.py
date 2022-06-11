@@ -283,7 +283,6 @@ def tethering(rad51_state: RAD51,
             # Here we want for each tethering, bound an open site located in the search window of our current locus
             for j in range(bindings_per_tethering):
                 if len(open_sites) == 1:
-                    candidate = open_sites
                     yy = np.random.uniform(0, 1)
                     if yy <= kon:
                         current_bindings = np.append(current_bindings, open_sites)
