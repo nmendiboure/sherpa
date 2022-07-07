@@ -1,5 +1,4 @@
 #! /usr/bin/env python3
-from numpy import ndarray
 
 from simulation.proteins import RAD51, RAD54, RDH54
 from simulation.genome import Fragment
@@ -8,7 +7,7 @@ from simulation.plots import simple_plot
 from simulation.experiment import Protocol, PopTimeSeries, SummaryStats, BindingTimeSeries, Occupancies
 
 from collections import Counter
-from typing import Optional, Union, Tuple
+from typing import Optional, Union
 
 import numpy as np
 import pandas as pd
@@ -81,16 +80,16 @@ del f, seq2000, seq1000, seq500, \
 #######                                      PARAMETERS                                            #######
 ##########################################################################################################
 """
-sim_protocol = Protocol(num_time_step=200,
+sim_protocol = Protocol(num_time_step=600,
                         nb_cells=3,
                         tethering=5,
                         search_window=500,
                         kon=0.8,
                         koff1=0.4,
-                        koff2=0.2,
+                        koff2=0.4,
                         ke1=0,
                         ke2=0,
-                        nb_rad54=10,
+                        nb_rad54=12,
                         nb_rdh54=2)
 
 """
@@ -372,6 +371,12 @@ def invasion(current_rad54: int,
 
 if __name__ == '__main__':
 
+    """"
+    #####################################################################
+    #######                BUILDING DIRECTORY                     #######
+    #####################################################################
+    """
+
     dir_rec = './data/records/'
     if not os.path.exists(dir_rec):
         os.makedirs(dir_rec)
@@ -390,6 +395,12 @@ if __name__ == '__main__':
         shutil.rmtree(dir_simu)
         os.makedirs(dir_simu)
 
+    """"
+    #####################################################################
+    #######                 CREATE RECORDING OBJECTS              #######
+    #####################################################################
+    """
+
     pop_time_series = PopTimeSeries(prob_detect={})
     summary_stats = SummaryStats(first_time={}, twoh_time={})
     for ll in fragments_uid:
@@ -400,6 +411,13 @@ if __name__ == '__main__':
 
     bigtracker = 0
     saver = 0  # Create a variable, "saver", that keeps track of how many individual simulations you want to save ;
+
+    """"
+    #####################################################################
+    #######                 START SIMULATION                      #######
+    #####################################################################
+    """
+    """ --- FOR EACH CELL --- """
     for cell in range(sim_protocol.nb_cells):
 
         ly_binding_ts = BindingTimeSeries(bound={}, heterologies={})  # Over the course of an invasion round
@@ -409,7 +427,14 @@ if __name__ == '__main__':
                 ly_binding_ts.heterologies[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
             del ll
 
+        """ --- FOR EACH FRAGMENT --- """
         for fragment in fragments_list:
+
+            """"
+            #####################################################################
+            #######           INITIALIZE NUCLEO FILAMENT PROTEINS         #######
+            #####################################################################
+            """
 
             sei_bindings_tries = np.int64(np.floor((fragment.length - 7) / 8))
             occupied_rad51 = RAD51()
@@ -418,18 +443,24 @@ if __name__ == '__main__':
             occupied_rad54.placement(fragment.length)
             occupied_rdh54.placement(occupied_rad54.positions, fragment.length)
 
-            firster = 0
-            twoh = 0
-            start_invasion = 'NOGO'
+            firster = 0     # FIRST TIME AN HOMOLOGY WITH THE DONOR IS FOUND
+            twoh = 0    # TIME AT WHICH WE HAVE AT LEAST 200 HOMOLOGY WITH DONOR
+            start_invasion = 'NOGO' # GREEN LIGHT TO ENGAGE INVASION AND DLOOP FORMATION
 
             lys2_occupancy = Occupancies(bp=np.arange(fragment.length, dtype=int),
                                          bound=np.array(np.repeat('no', fragment.length), dtype='<U8'),
                                          id=np.array(np.repeat('heterology', fragment.length), dtype='<U16'),
                                          invaded=np.array(np.repeat('no', fragment.length), dtype='<U8'))
 
-            # Loop through the time-steps
+            """ --- FOR EACH TIME STEP --- """
             for t in range(sim_protocol.num_time_step):
                 if occupied_rad51.state != 'unbound':
+                    """"
+                    #####################################################################
+                    #######           TETHERING / MICRO-HOMOLOGIZER               #######
+                    #####################################################################
+                    """
+
                     if len(occupied_rad51.donor_invasion) != Counter(occupied_rad51.donor_invasion)['H']:
                         new_bindings = tethering(rad51_state=occupied_rad51,
                                                  current_fragment=fragment,
@@ -443,6 +474,11 @@ if __name__ == '__main__':
                         occupied_rad51.lys2_microhomology = np.append(occupied_rad51.lys2_microhomology,
                                                                       new_bindings.lys2_microhomology)
 
+                """"
+                #####################################################################
+                #######           GENOME WIDE SEARCH OF HOMOLOGIES            #######
+                #####################################################################
+                """
                 new_bindings = genome_wide_sei(initial_binding_tries=sei_bindings_tries,
                                                rad51_state=occupied_rad51,
                                                current_fragment=fragment,
@@ -463,6 +499,12 @@ if __name__ == '__main__':
                 if len(np.where(occupied_rad51.donor_invasion.astype('<U16') != 'H')[0]) > 0 and firster == 0:
                     summary_stats.first_time[fragment.uid][bigtracker] = t
                     firster = 1
+
+                """"
+                #####################################################################
+                #######          OCCUPANCY AFTER GENOME WIDE SEARCH           #######
+                #####################################################################
+                """
 
                 lys2_occupancy.bound = np.array(np.repeat('no', fragment.length), dtype='<U8')
                 lys2_occupancy.id = np.array(np.repeat('heterology', fragment.length), dtype='<U16')
@@ -496,7 +538,11 @@ if __name__ == '__main__':
 
                 pop_time_series.prob_detect[fragment.uid][t] += prob_detection
 
-                # simulate random dissociation (Koff1) :
+                """"
+                #####################################################################
+                #######          MICROHOMOLOGY MATCHES - KOFF1                #######
+                #####################################################################
+                """
                 num_bound = len(occupied_rad51.donor_invasion)
                 preserved = np.random.choice([False, True],
                                              size=num_bound,
@@ -509,7 +555,11 @@ if __name__ == '__main__':
                 if np.sum(~preserved) == num_bound:
                     occupied_rad51.state = 'unbound'
 
-                # Engage invasion if conditions are satisfied
+                """"
+                #####################################################################
+                #######          GENOME INVASION / DLOOP FORMATION            #######
+                #####################################################################
+                """
                 if occupied_rad54.invasion_status.sum() < occupied_rad54.nb_prot and start_invasion == 'GO':
                     for ii, pos in enumerate(occupied_rad54.positions):
                         new_invasion = invasion(current_rad54=pos,
@@ -524,6 +574,12 @@ if __name__ == '__main__':
                             occupied_rad54.invasion_size[ii] = stop - start + 1
                     del ii
 
+
+                """"
+                #####################################################################
+                #######                DLOOP DISRUPTION - KOFF2               #######
+                #####################################################################
+                """
                 # Introduce at each time step, the probability of dissociation Koff2 for invaded sequences ;
                 # If a macrohomology becomes un-zipped because of koff2,
                 # All the processes of homologies searching and zipping have to be done again
@@ -550,6 +606,11 @@ if __name__ == '__main__':
                 if len(occupied_rad51.donor_invasion) == 0:
                     occupied_rad51.state = 'unbound'
 
+                """"
+                #####################################################################
+                #######          OCCUPANCY AFTER INVASION  / DLOOP            #######
+                #####################################################################
+                """
                 lys2_occupancy.invaded = np.array(np.repeat('no', fragment.length), dtype='<U8')
                 if sum(occupied_rad54.invasion_status) > 0:
                     for ii in range(occupied_rad54.nb_prot):
@@ -562,7 +623,14 @@ if __name__ == '__main__':
 
         bigtracker = bigtracker + 1
 
+        """"
+        #####################################################################
+        #######                   SIMULATION PLOTS                    #######
+        #####################################################################
+        """
+
         if saver < 3:
+            """ --- single plots --- """
             fname = '/timeseries' + simu_id + '_cell_' + str(cell)
             # TODO: write table for ly_binding_ts (need to convert it into a pandas DF)
 
