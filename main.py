@@ -1,13 +1,14 @@
 #! /usr/bin/env python3
+from numpy import ndarray
 
-from simulation.proteins import RAD51
+from simulation.proteins import RAD51, RAD54, RDH54
 from simulation.genome import Fragment
 from simulation.utils import varange
 from simulation.plots import simple_plot
 from simulation.experiment import Protocol, PopTimeSeries, SummaryStats, BindingTimeSeries, Occupancies
 
 from collections import Counter
-from typing import Optional, Union
+from typing import Optional, Union, Tuple
 
 import numpy as np
 import pandas as pd
@@ -89,8 +90,8 @@ sim_protocol = Protocol(num_time_step=200,
                         koff2=0,
                         ke1=0,
                         ke2=0,
-                        nb_rad54=0,
-                        nb_rdh54=0)
+                        nb_rad54=10,
+                        nb_rdh54=2)
 
 """
 #########################################################################################################
@@ -332,6 +333,37 @@ def tethering(rad51_state: RAD51,
     return new_bindings_rad51
 
 
+def invasion(current_rad54: int,
+             donor_occupancy: Occupancies,
+             current_fragment: Fragment,
+             positions_rad54: list[int],
+             positions_rdh54: list[int],
+             basal_zip_length: int = 8) -> Union[tuple[int, int], None]:
+    if donor_occupancy.id[current_rad54] != 'homology':
+        return None
+
+    # initialize the portion of nts to zip ;
+    # start : current rad54 ;
+    # stop : nearest rad54 or rdh54 from the start position ;
+    # invaded_fragment : sequence of nts between start and stop ;
+
+    start = current_rad54
+    if start == np.max(positions_rad54):
+        # Terminal DLoop
+        stop = current_fragment.length - 1
+    else:
+        # Internal DLoop
+        nearest_stop = np.concatenate((positions_rad54[positions_rad54 > [start]],
+                                       positions_rdh54[positions_rdh54 > [start]]))
+        stop = np.min(nearest_stop) - 1
+
+    invaded_length = stop - start + 1
+    if start == stop and invaded_length < basal_zip_length:
+        return None
+    else:
+        return start, stop
+
+
 """
 ##########################################################################################################
 #######                                     RUN SIMU                                               #######
@@ -375,9 +407,14 @@ if __name__ == '__main__':
 
             sei_bindings_tries = np.int64(np.floor((fragment.length - 7) / 8))
             occupied_rad51 = RAD51()
+            occupied_rad54 = RAD54(nb_prot=sim_protocol.nb_rad54)
+            occupied_rdh54 = RDH54(nb_prot=sim_protocol.nb_rdh54)
+            occupied_rad54.placement(fragment.length)
+            occupied_rdh54.placement(occupied_rad54.positions, fragment.length)
 
             firster = 0
             twoh = 0
+            start_invasion = 'NOGO'
 
             lys2_occupancy = Occupancies(bp=np.arange(fragment.length, dtype=int),
                                          bound=np.array(np.repeat('no', fragment.length), dtype='<U8'),
@@ -435,9 +472,11 @@ if __name__ == '__main__':
                 if prob_detection > 1:
                     prob_detection = 1
 
-                if len(np.where(lys2_occupancy.id == 'homology')[0]) >= 200 and twoh == 0:
-                    summary_stats.twoh_time[fragment.uid][bigtracker] = t
-                    twoh = 1
+                if len(np.where(lys2_occupancy.id == 'homology')[0]) >= 250:
+                    start_invasion = 'GO'
+                    if twoh == 0:
+                        summary_stats.twoh_time[fragment.uid][bigtracker] = t
+                        twoh = 1
 
                 if saver < 3:
                     occupancies = np.where(lys2_occupancy.bound == 'yes')[0]
@@ -447,7 +486,7 @@ if __name__ == '__main__':
 
                 pop_time_series.prob_detect[fragment.uid][t] += prob_detection
 
-                # simulate random dissociation (Koff) :
+                # simulate random dissociation (Koff1) :
                 num_bound = len(occupied_rad51.donor_invasion)
                 preserved = np.random.choice([False, True],
                                              size=num_bound,
@@ -459,6 +498,31 @@ if __name__ == '__main__':
 
                 if np.sum(~preserved) == num_bound:
                     occupied_rad51.state = 'unbound'
+
+                # Engage invasion if conditions are satisfied
+                if occupied_rad54.invasion_status.sum() < occupied_rad54.nb_prot and start_invasion == 'GO':
+                    for ii, pos in enumerate(occupied_rad54.positions):
+                        new_invasion = invasion(current_rad54=pos,
+                                                current_fragment=fragment,
+                                                donor_occupancy=lys2_occupancy,
+                                                positions_rad54=occupied_rad54.positions,
+                                                positions_rdh54=occupied_rdh54.positions)
+
+                        if new_invasion is not None:
+                            start, stop = new_invasion
+                            occupied_rad54.invasion_status[ii] = 1
+                            occupied_rad54.invasion_size[ii] = stop - start + 1
+
+        # Introduce at each time step, the probability of dissociation Koff2 for invaded sequences ;
+        # If a macrohomology becomes un-zipped because of koff2,
+        # All the processes of homologies searching and zipping have to be done again
+
+        if sim_protocol.koff2 > 0 and occupied_rad54.invasion_status.sum() > 0:
+            num_invaded = occupied_rad54.invasion_status.sum()
+            preserved2 = np.random.choice([False, True],
+                                          size=num_invaded,
+                                          replace=True,
+                                          p=[sim_protocol.koff2, 1 - sim_protocol.koff2])
 
         bigtracker = bigtracker + 1
 
