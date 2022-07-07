@@ -57,6 +57,7 @@ class Occupancies(object):
     bp: Union[list[float], np.ndarray]
     bound: Union[list[float], np.ndarray]
     id: Union[list[float], np.ndarray]
+    invaded: Union[list[float], np.ndarray]
 
 
 if __name__ == '__main__':

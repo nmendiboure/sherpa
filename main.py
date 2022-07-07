@@ -86,8 +86,8 @@ sim_protocol = Protocol(num_time_step=200,
                         tethering=5,
                         search_window=500,
                         kon=0.8,
-                        koff1=0.3,
-                        koff2=0,
+                        koff1=0.4,
+                        koff2=0.2,
                         ke1=0,
                         ke2=0,
                         nb_rad54=10,
@@ -376,8 +376,12 @@ if __name__ == '__main__':
     if not os.path.exists(dir_rec):
         os.makedirs(dir_rec)
 
-    simu_id = '{0}_{1}_{2}_{3}_{4}'.format(str(sim_protocol.num_time_step), str(sim_protocol.kon),
-                                           str(sim_protocol.koff1), str(sim_protocol.tethering), str(sim_protocol.sw))
+    simu_id = '{0}_{1}_{2}_{3}_{4}_{5}'.format(str(sim_protocol.num_time_step),
+                                               str(sim_protocol.kon),
+                                               str(sim_protocol.koff1),
+                                               str(sim_protocol.koff2),
+                                               str(sim_protocol.tethering),
+                                               str(sim_protocol.sw))
 
     dir_simu = dir_rec + simu_id
     if not os.path.exists(dir_simu):
@@ -392,6 +396,7 @@ if __name__ == '__main__':
         pop_time_series.prob_detect[ll] = np.zeros(sim_protocol.num_time_step)
         summary_stats.first_time[ll] = np.zeros(sim_protocol.nb_cells, dtype=int)
         summary_stats.twoh_time[ll] = np.zeros(sim_protocol.nb_cells, dtype=int)
+    del ll
 
     bigtracker = 0
     saver = 0  # Create a variable, "saver", that keeps track of how many individual simulations you want to save ;
@@ -402,6 +407,7 @@ if __name__ == '__main__':
             for ll in fragments_uid:
                 ly_binding_ts.bound[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
                 ly_binding_ts.heterologies[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
+            del ll
 
         for fragment in fragments_list:
 
@@ -418,7 +424,8 @@ if __name__ == '__main__':
 
             lys2_occupancy = Occupancies(bp=np.arange(fragment.length, dtype=int),
                                          bound=np.array(np.repeat('no', fragment.length), dtype='<U8'),
-                                         id=np.array(np.repeat('heterology', fragment.length), dtype='<U16'))
+                                         id=np.array(np.repeat('heterology', fragment.length), dtype='<U16'),
+                                         invaded=np.array(np.repeat('no', fragment.length), dtype='<U8'))
 
             # Loop through the time-steps
             for t in range(sim_protocol.num_time_step):
@@ -457,12 +464,15 @@ if __name__ == '__main__':
                     summary_stats.first_time[fragment.uid][bigtracker] = t
                     firster = 1
 
+                lys2_occupancy.bound = np.array(np.repeat('no', fragment.length), dtype='<U8')
+                lys2_occupancy.id = np.array(np.repeat('heterology', fragment.length), dtype='<U16')
                 if occupied_rad51.state != 'unbound':
                     for ii_lys in range(len(occupied_rad51.lys2_microhomology)):
                         nt = occupied_rad51.lys2_microhomology[ii_lys]
                         lys2_occupancy.bound[nt:nt + 8] = 'yes'
                         if occupied_rad51.donor_invasion[ii_lys].astype('<U16') != 'H':
                             lys2_occupancy.id[nt:nt + 8] = 'homology'
+                    del ii_lys
                     prob_detection = len(np.where(lys2_occupancy.id == 'homology')[0])
                     prob_detection /= 500
 
@@ -512,17 +522,43 @@ if __name__ == '__main__':
                             start, stop = new_invasion
                             occupied_rad54.invasion_status[ii] = 1
                             occupied_rad54.invasion_size[ii] = stop - start + 1
+                    del ii
 
-        # Introduce at each time step, the probability of dissociation Koff2 for invaded sequences ;
-        # If a macrohomology becomes un-zipped because of koff2,
-        # All the processes of homologies searching and zipping have to be done again
+                # Introduce at each time step, the probability of dissociation Koff2 for invaded sequences ;
+                # If a macrohomology becomes un-zipped because of koff2,
+                # All the processes of homologies searching and zipping have to be done again
+                if sim_protocol.koff2 > 0 and occupied_rad54.invasion_status.sum() > 0:
+                    for ii_elt in range(occupied_rad54.nb_prot):
+                        if occupied_rad54.invasion_status[ii_elt] == 1:
+                            y = np.random.choice([False, True], p=[sim_protocol.koff2, 1 - sim_protocol.koff2])
+                            if ~y:
+                                start = occupied_rad54.positions[ii_elt]
+                                stop = start + occupied_rad54.invasion_size[ii_elt]
+                                uninvaded = np.arange(start, stop)
+                                remove_rad51 = np.where(np.isin(occupied_rad51.lys2_microhomology, uninvaded))[0]
 
-        if sim_protocol.koff2 > 0 and occupied_rad54.invasion_status.sum() > 0:
-            num_invaded = occupied_rad54.invasion_status.sum()
-            preserved2 = np.random.choice([False, True],
-                                          size=num_invaded,
-                                          replace=True,
-                                          p=[sim_protocol.koff2, 1 - sim_protocol.koff2])
+                                if len(remove_rad51) > 0:
+                                    occupied_rad51.lys2_microhomology = np.delete(occupied_rad51.lys2_microhomology,
+                                                                                  remove_rad51)
+
+                                    occupied_rad51.donor_invasion = np.delete(occupied_rad51.donor_invasion,
+                                                                              remove_rad51)
+                                occupied_rad54.invasion_status[ii_elt] = 0
+                                occupied_rad54.invasion_size[ii_elt] = 0
+                    del ii_elt
+
+                if len(occupied_rad51.donor_invasion) == 0:
+                    occupied_rad51.state = 'unbound'
+
+                lys2_occupancy.invaded = np.array(np.repeat('no', fragment.length), dtype='<U8')
+                if sum(occupied_rad54.invasion_status) > 0:
+                    for ii in range(occupied_rad54.nb_prot):
+                        if occupied_rad54.invasion_status[ii] == 1:
+                            invasion_idx = np.arange(occupied_rad54.positions[ii], occupied_rad54.invasion_size[ii])
+                            lys2_occupancy.bound[invasion_idx] = 'yes'
+                            lys2_occupancy.id[invasion_idx] = 'homology'
+                            lys2_occupancy.invaded[invasion_idx] = 'yes'
+                    del ii
 
         bigtracker = bigtracker + 1
 
