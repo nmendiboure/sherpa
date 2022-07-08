@@ -2,7 +2,7 @@
 
 from simulation.proteins import RAD51, RAD54, RDH54
 from simulation.genome import Fragment
-from simulation.utils import varange
+from simulation.utils import varange, find_nearest
 from simulation.plots import simple_plot
 from simulation.experiment import Protocol, PopTimeSeries, SummaryStats, BindingTimeSeries, Occupancies
 
@@ -80,17 +80,17 @@ del f, seq2000, seq1000, seq500, \
 #######                                      PARAMETERS                                            #######
 ##########################################################################################################
 """
-sim_protocol = Protocol(num_time_step=600,
+sim_protocol = Protocol(num_time_step=400,
                         nb_cells=3,
                         tethering=5,
                         search_window=500,
                         kon=0.8,
                         koff1=0.4,
-                        koff2=0.4,
+                        koff2=0.2,
                         ke1=0,
                         ke2=0,
-                        nb_rad54=12,
-                        nb_rdh54=2)
+                        nb_rad54=10,
+                        nb_rdh54=4)
 
 """
 #########################################################################################################
@@ -506,8 +506,6 @@ if __name__ == '__main__':
                 #####################################################################
                 """
 
-                lys2_occupancy.bound = np.array(np.repeat('no', fragment.length), dtype='<U8')
-                lys2_occupancy.id = np.array(np.repeat('heterology', fragment.length), dtype='<U16')
                 if occupied_rad51.state != 'unbound':
                     for ii_lys in range(len(occupied_rad51.lys2_microhomology)):
                         nt = occupied_rad51.lys2_microhomology[ii_lys]
@@ -515,28 +513,12 @@ if __name__ == '__main__':
                         if occupied_rad51.donor_invasion[ii_lys].astype('<U16') != 'H':
                             lys2_occupancy.id[nt:nt + 8] = 'homology'
                     del ii_lys
-                    prob_detection = len(np.where(lys2_occupancy.id == 'homology')[0])
-                    prob_detection /= 500
-
-                else:
-                    prob_detection = 0
-
-                if prob_detection > 1:
-                    prob_detection = 1
 
                 if len(np.where(lys2_occupancy.id == 'homology')[0]) >= 250:
                     start_invasion = 'GO'
                     if twoh == 0:
                         summary_stats.twoh_time[fragment.uid][bigtracker] = t
                         twoh = 1
-
-                if saver < 3:
-                    occupancies = np.where(lys2_occupancy.bound == 'yes')[0]
-                    ly_binding_ts.bound[fragment.uid][t] = len(occupancies)
-                    ly_binding_ts.heterologies[fragment.uid][t] = \
-                        len(np.where(lys2_occupancy.id[occupancies] == 'heterology')[0])
-
-                pop_time_series.prob_detect[fragment.uid][t] += prob_detection
 
                 """"
                 #####################################################################
@@ -572,6 +554,7 @@ if __name__ == '__main__':
                             start, stop = new_invasion
                             occupied_rad54.invasion_status[ii] = 1
                             occupied_rad54.invasion_size[ii] = stop - start + 1
+                            del start, stop
                     del ii
 
 
@@ -590,17 +573,30 @@ if __name__ == '__main__':
                             if ~y:
                                 start = occupied_rad54.positions[ii_elt]
                                 stop = start + occupied_rad54.invasion_size[ii_elt]
-                                uninvaded = np.arange(start, stop)
-                                remove_rad51 = np.where(np.isin(occupied_rad51.lys2_microhomology, uninvaded))[0]
+                                target_fragment = np.arange(start, stop)
+                                remove_rad51 = np.where(np.isin(occupied_rad51.lys2_microhomology, target_fragment))[0]
 
                                 if len(remove_rad51) > 0:
+                                    nearest_8nts_mh = find_nearest(occupied_rad51.lys2_microhomology, start)
+                                    if nearest_8nts_mh in np.arange(start - 7, start):
+                                        remove_rad51 = np.append(
+                                            remove_rad51, np.where(
+                                                occupied_rad51.lys2_microhomology == nearest_8nts_mh)[0])
+                                        start = nearest_8nts_mh
+
                                     occupied_rad51.lys2_microhomology = np.delete(occupied_rad51.lys2_microhomology,
                                                                                   remove_rad51)
 
                                     occupied_rad51.donor_invasion = np.delete(occupied_rad51.donor_invasion,
                                                                               remove_rad51)
+
+                                lys2_occupancy.bound[start:stop] = 'no'
+                                lys2_occupancy.id[start:stop] = 'heterology'
+                                lys2_occupancy.invaded[start:stop] = 'no'
+
                                 occupied_rad54.invasion_status[ii_elt] = 0
                                 occupied_rad54.invasion_size[ii_elt] = 0
+                                del start, stop
                     del ii_elt
 
                 if len(occupied_rad51.donor_invasion) == 0:
@@ -611,7 +607,6 @@ if __name__ == '__main__':
                 #######          OCCUPANCY AFTER INVASION  / DLOOP            #######
                 #####################################################################
                 """
-                lys2_occupancy.invaded = np.array(np.repeat('no', fragment.length), dtype='<U8')
                 if sum(occupied_rad54.invasion_status) > 0:
                     for ii in range(occupied_rad54.nb_prot):
                         if occupied_rad54.invasion_status[ii] == 1:
@@ -620,6 +615,36 @@ if __name__ == '__main__':
                             lys2_occupancy.id[invasion_idx] = 'homology'
                             lys2_occupancy.invaded[invasion_idx] = 'yes'
                     del ii
+
+                """"
+                #####################################################################
+                #######              PROBABILITY OF DETECTION                 #######
+                #####################################################################
+                """
+
+                if occupied_rad51.state != 'unbound':
+                    prob_detection = len(np.where(lys2_occupancy.id == 'homology')[0])
+                    prob_detection /= 500
+                    # prob_detection /= int(fragment.uid)
+                else:
+                    prob_detection = 0
+
+                if prob_detection > 1:
+                    prob_detection = 1
+
+                """"
+                #####################################################################
+                #######                      RECORDING DATA                   #######
+                #####################################################################
+                """
+
+                if saver < 3:
+                    occupancies = np.where(lys2_occupancy.bound == 'yes')[0]
+                    ly_binding_ts.bound[fragment.uid][t] = len(occupancies)
+                    ly_binding_ts.heterologies[fragment.uid][t] = \
+                        len(np.where(lys2_occupancy.id[occupancies] == 'heterology')[0])
+
+                pop_time_series.prob_detect[fragment.uid][t] += prob_detection
 
         bigtracker = bigtracker + 1
 
