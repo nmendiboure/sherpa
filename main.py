@@ -1,18 +1,17 @@
 #! /usr/bin/env python3
 
+import numpy as np
+import pandas as pd
+import os
+import shutil
+from collections import Counter
+from typing import Optional, Union
+
 from simulation.proteins import RAD51, RAD54, RDH54
 from simulation.genome import Fragment
 from simulation.utils import varange, find_nearest
 from simulation.plots import simple_plot
 from simulation.experiment import Protocol, PopTimeSeries, SummaryStats, BindingTimeSeries, Occupancies
-
-from collections import Counter
-from typing import Optional, Union
-
-import numpy as np
-import pandas as pd
-import os
-import shutil
 
 """
 ##########################################################################################################
@@ -98,6 +97,12 @@ sim_protocol = Protocol(num_time_step=400,
 #########################################################################################################
 """
 
+""""
+#####################################################################
+#######           FIND FREE / UN-OCCUPIED SITES               #######
+#####################################################################
+"""
+
 
 def find_occupancies(rad51_state: RAD51,
                      current_fragment: Fragment,
@@ -130,6 +135,12 @@ def find_occupancies(rad51_state: RAD51,
     new_indices = np.delete(indices, rm)
 
     return new_indices
+
+""""
+#####################################################################
+#######          GENOME WIDE SEARCH FOR HOMOLOGY              #######
+#####################################################################
+"""
 
 
 def genome_wide_sei(initial_binding_tries: np.int64,
@@ -234,6 +245,12 @@ def genome_wide_sei(initial_binding_tries: np.int64,
                  donor_invasion=identities,
                  lys2_microhomology=matches)
 
+""""
+#####################################################################
+#######                MICROHOMOLOGIE TETHERING               #######
+#####################################################################
+"""
+
 
 def tethering(rad51_state: RAD51,
               current_fragment: Fragment,
@@ -331,6 +348,12 @@ def tethering(rad51_state: RAD51,
 
     return new_bindings_rad51
 
+""""
+#####################################################################
+#######          INVASION / ZIPPING / DLOOP FORMATION         #######
+#####################################################################
+"""
+
 
 def invasion(current_rad54: int,
              donor_occupancy: Occupancies,
@@ -365,7 +388,11 @@ def invasion(current_rad54: int,
 
 """
 ##########################################################################################################
-#######                                     RUN SIMU                                               #######
+##########################################################################################################
+####### #######                                                                            ####### ####### 
+#######                                     RUN SIMULATION                                         #######
+####### #######                                                                            ####### ####### 
+##########################################################################################################
 ##########################################################################################################
 """
 
