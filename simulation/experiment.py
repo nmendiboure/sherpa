@@ -37,8 +37,8 @@ class Protocol(object):
 
 @dataclass
 class PopTimeSeries(object):
-    prob_detect: dict[str, Union[list[float], np.ndarray]]
-
+    prob_detect_all: dict[str, Union[list[float], np.ndarray]]
+    prob_detect_zip: dict[str, Union[list[float], np.ndarray]]
 
 @dataclass
 class SummaryStats(object):

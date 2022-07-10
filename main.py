@@ -79,16 +79,16 @@ del f, seq2000, seq1000, seq500, \
 #######                                      PARAMETERS                                            #######
 ##########################################################################################################
 """
-sim_protocol = Protocol(num_time_step=200,
-                        nb_cells=3,
+sim_protocol = Protocol(num_time_step=600,
+                        nb_cells=10,
                         tethering=5,
                         search_window=500,
                         kon=0.8,
                         koff1=0.4,
-                        koff2=0.02,
+                        koff2=0.05,
                         ke1=0,
                         ke2=0,
-                        nb_rad54=10,
+                        nb_rad54=12,
                         nb_rdh54=4)
 
 """
@@ -434,15 +434,16 @@ if __name__ == '__main__':
     #####################################################################
     """
 
-    pop_time_series = PopTimeSeries(prob_detect={})
+    pop_time_series = PopTimeSeries(prob_detect_all={}, prob_detect_zip={})
     summary_stats = SummaryStats(first_time={}, twoh_time={})
     for ll in fragments_uid:
-        pop_time_series.prob_detect[ll] = np.zeros(sim_protocol.num_time_step)
+        pop_time_series.prob_detect_all[ll] = np.zeros(sim_protocol.num_time_step)
+        pop_time_series.prob_detect_zip[ll] = np.zeros(sim_protocol.num_time_step)
         summary_stats.first_time[ll] = np.zeros(sim_protocol.nb_cells, dtype=int)
         summary_stats.twoh_time[ll] = np.zeros(sim_protocol.nb_cells, dtype=int)
     del ll
 
-    bigtracker = 0
+    celltracker = 0
     saver = 0  # Create a variable, "saver", that keeps track of how many individual simulations you want to save ;
 
     """"
@@ -530,7 +531,7 @@ if __name__ == '__main__':
                                                                   new_bindings.lys2_microhomology)
 
                 if len(np.where(occupied_rad51.donor_invasion.astype('<U16') != 'H')[0]) > 0 and firster == 0:
-                    summary_stats.first_time[fragment.uid][bigtracker] = t
+                    summary_stats.first_time[fragment.uid][celltracker] = t
                     firster = 1
 
                 """"
@@ -550,8 +551,10 @@ if __name__ == '__main__':
                 if len(np.where(lys2_occupancy.id == 'homology')[0]) >= 250:
                     start_invasion = 'GO'
                     if twoh == 0:
-                        summary_stats.twoh_time[fragment.uid][bigtracker] = t
+                        summary_stats.twoh_time[fragment.uid][celltracker] = t
                         twoh = 1
+                else:
+                    start_invasion = 'NOGO'
 
                 """"
                 #####################################################################
@@ -653,17 +656,24 @@ if __name__ == '__main__':
                 #######              PROBABILITY OF DETECTION                 #######
                 #####################################################################
                 """
-
+                prob_detection_all = 0
+                prob_detection_zip = 0
                 if occupied_rad51.state != 'unbound':
-                    prob_detection = len(np.where(lys2_occupancy.id == 'homology')[0])
-                    prob_detection /= 500
-                    # prob_detection /= int(fragment.uid)
-                else:
-                    prob_detection = 0
+                    prob_detection_all = len(np.where(lys2_occupancy.id == 'homology')[0])
+                    prob_detection_all /= 500
 
-                if prob_detection > 1:
-                    prob_detection = 1
+                    if sum(occupied_rad54.invasion_status) > 0:
+                        prob_detection_zip = len(np.where(lys2_occupancy.invaded == 'yes')[0])
+                        prob_detection_zip /= 500
 
+                    if prob_detection_zip > 1:
+                        prob_detection_zip = 1
+
+                if prob_detection_all > 1:
+                    prob_detection_all = 1
+
+                pop_time_series.prob_detect_all[fragment.uid][t] += prob_detection_all
+                pop_time_series.prob_detect_zip[fragment.uid][t] += prob_detection_zip
                 """"
                 #####################################################################
                 #######                      RECORDING DATA                   #######
@@ -676,9 +686,7 @@ if __name__ == '__main__':
                     ly_binding_ts.heterologies[fragment.uid][t] = \
                         len(np.where(lys2_occupancy.id[occupancies] == 'heterology')[0])
 
-                pop_time_series.prob_detect[fragment.uid][t] += prob_detection
-
-        bigtracker = bigtracker + 1
+        celltracker = celltracker + 1
 
         """"
         #####################################################################
@@ -697,10 +705,16 @@ if __name__ == '__main__':
                         export_name=dir_simu + '/heterologies_' + str(cell) + '.png')
             saver += 1
 
-    fname = dir_simu + '/population_timeseries'
+    fname = dir_simu + '/population_timeseries_all'
     # TODO: write table for pop_time_series (need to convert it into a pandas DF)
     simple_plot(x=np.arange(sim_protocol.num_time_step),
-                y=np.asarray(list(pop_time_series.prob_detect.values())),
+                y=np.asarray(list(pop_time_series.prob_detect_all.values())),
+                labels=['500', '1000', '2000'],
+                export_name=fname + '.png')
+
+    fname = dir_simu + '/population_timeseries_invasions'
+    simple_plot(x=np.arange(sim_protocol.num_time_step),
+                y=np.asarray(list(pop_time_series.prob_detect_zip.values())),
                 labels=['500', '1000', '2000'],
                 export_name=fname + '.png')
 
