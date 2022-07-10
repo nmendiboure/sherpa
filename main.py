@@ -79,13 +79,13 @@ del f, seq2000, seq1000, seq500, \
 #######                                      PARAMETERS                                            #######
 ##########################################################################################################
 """
-sim_protocol = Protocol(num_time_step=400,
+sim_protocol = Protocol(num_time_step=200,
                         nb_cells=3,
                         tethering=5,
                         search_window=500,
                         kon=0.8,
                         koff1=0.4,
-                        koff2=0.2,
+                        koff2=0.02,
                         ke1=0,
                         ke2=0,
                         nb_rad54=10,
@@ -136,6 +136,7 @@ def find_occupancies(rad51_state: RAD51,
 
     return new_indices
 
+
 """"
 #####################################################################
 #######          GENOME WIDE SEARCH FOR HOMOLOGY              #######
@@ -160,7 +161,7 @@ def genome_wide_sei(initial_binding_tries: np.int64,
                      lys2_microhomology=np.array([], dtype=int))
 
     matches = np.array([], dtype=int)
-    for ii in range(initial_binding_tries):
+    for binding_try in range(initial_binding_tries):
         if len(open_sites) == 1:
             # if there is only one available site,the last remaining site appends the vector matches
             matches = np.append(matches, open_sites)
@@ -201,34 +202,36 @@ def genome_wide_sei(initial_binding_tries: np.int64,
     id_probs = np.array([], dtype=int)
     identities = np.array([], dtype='<U16')
 
-    for ii, pos in enumerate(matches):
-        if pos in current_fragment.self_micros:
-            id_probs = np.append(id_probs, 2 / current_fragment.mh_occurrences[pos])
+    for ii_match, match in enumerate(matches):
+        if match in current_fragment.self_micros:
+            id_probs = np.append(id_probs, 2 / current_fragment.mh_occurrences[match])
         else:
-            id_probs = np.append(id_probs, 1 / current_fragment.mh_occurrences[pos])
+            id_probs = np.append(id_probs, 1 / current_fragment.mh_occurrences[match])
 
         identities = np.append(identities,
-                               np.random.choice(['H', 'LYS'], size=1, p=[np.max([0, 1 - id_probs[ii]]), id_probs[ii]]))
+                               np.random.choice(['H', 'LYS'], size=1,
+                                                p=[np.max([0, 1 - id_probs[ii_match]]), id_probs[ii_match]]))
 
     # donor_ids : vector of extracted SE that invaded lys2 (and not heterology (H))
     donor_ids = matches[np.where(identities == 'LYS')[0]]
     if len(donor_ids) > 0:
         if len(np.where(np.isin(donor_ids, current_fragment.self_micros[1]))[0]) > 0:
             for index in np.where(np.isin(donor_ids, current_fragment.self_micros[1]))[0]:
-                y = np.where(np.isin(current_fragment.self_micros[1], donor_ids[index]))
-                y = np.int64(y[0][0])
-                sampling_micros = np.array([current_fragment.self_micros[1][y], current_fragment.self_micros[2][y]])
+                stochastic_kon = np.where(np.isin(current_fragment.self_micros[1], donor_ids[index]))
+                stochastic_kon = np.int64(stochastic_kon[0][0])
+                sampling_micros = np.array([current_fragment.self_micros[1][stochastic_kon],
+                                            current_fragment.self_micros[2][stochastic_kon]])
                 if current_fragment.self_micros.shape[0] >= 4:
-                    if not np.isnan(current_fragment.self_micros[3][y]):
-                        sampling_micros = np.append(sampling_micros, current_fragment.self_micros[3][y])
+                    if not np.isnan(current_fragment.self_micros[3][stochastic_kon]):
+                        sampling_micros = np.append(sampling_micros, current_fragment.self_micros[3][stochastic_kon])
                 donor_ids[index] = np.random.choice(sampling_micros, size=1)
 
     # 473927 - donor.ids : position of the last nt for the ly_sequence
     # in the chr II - position of the donor where the MH is "LYS"
     if len(identities[identities == 'LYS']) > 0:
         ii_id = 0
-        for ii in np.where(identities == 'LYS')[0]:
-            identities[ii] = str(473927 - donor_ids[ii_id])
+        for idx in np.where(identities == 'LYS')[0]:
+            identities[idx] = str(473927 - donor_ids[ii_id])
             ii_id += 1
 
     if rad51_state.state != "unbound":
@@ -244,6 +247,7 @@ def genome_wide_sei(initial_binding_tries: np.int64,
                  strand='negative',
                  donor_invasion=identities,
                  lys2_microhomology=matches)
+
 
 """"
 #####################################################################
@@ -325,12 +329,13 @@ def tethering(rad51_state: RAD51,
     if len(donor_ids) > 0:
         if len(np.where(np.isin(donor_ids, current_fragment.self_micros[1]))[0]) > 0:
             for index in np.where(np.isin(donor_ids, current_fragment.self_micros[1]))[0]:
-                y = np.where(np.isin(current_fragment.self_micros[1], donor_ids[index]))
-                y = np.int64(y[0][0])
-                sampling_micros = np.array([current_fragment.self_micros[1][y], current_fragment.self_micros[2][y]])
+                stochastic_kon = np.where(np.isin(current_fragment.self_micros[1], donor_ids[index]))
+                stochastic_kon = np.int64(stochastic_kon[0][0])
+                sampling_micros = np.array([current_fragment.self_micros[1][stochastic_kon],
+                                            current_fragment.self_micros[2][stochastic_kon]])
                 if current_fragment.self_micros.shape[0] >= 4:
-                    if not np.isnan(current_fragment.self_micros[3][y]):
-                        sampling_micros = np.append(sampling_micros, current_fragment.self_micros[3][y])
+                    if not np.isnan(current_fragment.self_micros[3][stochastic_kon]):
+                        sampling_micros = np.append(sampling_micros, current_fragment.self_micros[3][stochastic_kon])
                 donor_ids[index] = np.random.choice(sampling_micros, size=1)
 
     identities = 473927 - donor_ids
@@ -347,6 +352,7 @@ def tethering(rad51_state: RAD51,
             new_bindings_rad51.lys2_microhomology = np.delete(new_bindings_rad51.lys2_microhomology, remove)
 
     return new_bindings_rad51
+
 
 """"
 #####################################################################
@@ -369,21 +375,21 @@ def invasion(current_rad54: int,
     # stop : nearest rad54 or rdh54 from the start position ;
     # invaded_fragment : sequence of nts between start and stop ;
 
-    start = current_rad54
-    if start == np.max(positions_rad54):
+    start_pos = current_rad54
+    if start_pos == np.max(positions_rad54):
         # Terminal DLoop
-        stop = current_fragment.length - 1
+        stop_pos = current_fragment.length - 1
     else:
         # Internal DLoop
-        nearest_stop = np.concatenate((positions_rad54[positions_rad54 > [start]],
-                                       positions_rdh54[positions_rdh54 > [start]]))
-        stop = np.min(nearest_stop) - 1
+        nearest_stop = np.concatenate((positions_rad54[positions_rad54 > [start_pos]],
+                                       positions_rdh54[positions_rdh54 > [start_pos]]))
+        stop_pos = np.min(nearest_stop) - 1
 
-    invaded_length = stop - start + 1
-    if start == stop and invaded_length < basal_zip_length:
+    invaded_length = stop_pos - start_pos + 1
+    if start_pos == stop_pos and invaded_length < basal_zip_length:
         return None
     else:
-        return start, stop
+        return start_pos, stop_pos
 
 
 """
@@ -472,7 +478,7 @@ if __name__ == '__main__':
 
             firster = 0     # FIRST TIME AN HOMOLOGY WITH THE DONOR IS FOUND
             twoh = 0    # TIME AT WHICH WE HAVE AT LEAST 200 HOMOLOGY WITH DONOR
-            start_invasion = 'NOGO' # GREEN LIGHT TO ENGAGE INVASION AND DLOOP FORMATION
+            start_invasion = 'NOGO'  # GREEN LIGHT TO ENGAGE INVASION AND DLOOP FORMATION
 
             lys2_occupancy = Occupancies(bp=np.arange(fragment.length, dtype=int),
                                          bound=np.array(np.repeat('no', fragment.length), dtype='<U8'),
@@ -578,12 +584,11 @@ if __name__ == '__main__':
                                                 positions_rdh54=occupied_rdh54.positions)
 
                         if new_invasion is not None:
-                            start, stop = new_invasion
+                            dloop_start, dloop_stop = new_invasion
                             occupied_rad54.invasion_status[ii] = 1
-                            occupied_rad54.invasion_size[ii] = stop - start + 1
-                            del start, stop
-                    del ii
-
+                            occupied_rad54.invasion_size[ii] = dloop_stop - dloop_start + 1
+                            del dloop_start, dloop_stop
+                    del ii, pos
 
                 """"
                 #####################################################################
