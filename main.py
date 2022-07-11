@@ -4,6 +4,8 @@ import numpy as np
 import pandas as pd
 import os
 import shutil
+from tqdm.auto import tqdm
+from time import sleep
 from collections import Counter
 from typing import Optional, Union
 
@@ -18,8 +20,6 @@ from simulation.experiment import Protocol, PopTimeSeries, SummaryStats, Binding
 #######                                     IMPORT DATA                                            #######
 ##########################################################################################################
 """
-
-# np.random.seed(23)
 
 # genome-wide microhomology counts
 with open('./data/LYS2/sequences.txt', 'r') as f:
@@ -79,8 +79,8 @@ del f, seq2000, seq1000, seq500, \
 #######                                      PARAMETERS                                            #######
 ##########################################################################################################
 """
-sim_protocol = Protocol(num_time_step=600,
-                        nb_cells=10,
+sim_protocol = Protocol(num_time_step=100,
+                        nb_cells=2,
                         tethering=5,
                         search_window=500,
                         kon=0.8,
@@ -404,6 +404,10 @@ def invasion(current_rad54: int,
 
 if __name__ == '__main__':
 
+    # np.random.seed(23)
+    progressbar = True
+    c_pbar, f_pbar, t_pbar, n_pbar = (range(0) for _ in range(4))
+
     """"
     #####################################################################
     #######                BUILDING DIRECTORY                     #######
@@ -448,12 +452,47 @@ if __name__ == '__main__':
 
     """"
     #####################################################################
+    #######                 PROGRESS BARS TQDM                    #######
+    #####################################################################
+    """
+
+    if progressbar:
+        n_pbar = tqdm(total=sim_protocol.nb_cells * len(fragments_list) * sim_protocol.num_time_step,
+                      position=0,
+                      desc='Simulation',
+                      leave=True,
+                      colour='yellow',
+                      bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
+
+        c_pbar = tqdm(total=sim_protocol.nb_cells,
+                      position=1,
+                      desc='Cell',
+                      leave=True,
+                      colour='green',
+                      bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
+
+        f_pbar = tqdm(total=len(fragments_list),
+                      position=2,
+                      desc='Fragment',
+                      leave=True,
+                      colour='blue',
+                      bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
+
+        t_pbar = tqdm(total=sim_protocol.num_time_step,
+                      position=3,
+                      desc='Time point',
+                      leave=True,
+                      colour='red',
+                      bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
+
+    """"
+    #####################################################################
     #######                 START SIMULATION                      #######
     #####################################################################
     """
     """ --- FOR EACH CELL --- """
-    for cell in range(sim_protocol.nb_cells):
 
+    for cell in range(sim_protocol.nb_cells):
         ly_binding_ts = BindingTimeSeries(bound={}, heterologies={})  # Over the course of an invasion round
         if saver < 3:
             for ll in fragments_uid:
@@ -462,6 +501,7 @@ if __name__ == '__main__':
             del ll
 
         """ --- FOR EACH FRAGMENT --- """
+        f_pbar.reset()
         for fragment in fragments_list:
 
             """"
@@ -469,7 +509,6 @@ if __name__ == '__main__':
             #######           INITIALIZE NUCLEO FILAMENT PROTEINS         #######
             #####################################################################
             """
-
             sei_bindings_tries = np.int64(np.floor((fragment.length - 7) / 8))
             occupied_rad51 = RAD51()
             occupied_rad54 = RAD54(nb_prot=sim_protocol.nb_rad54)
@@ -487,6 +526,7 @@ if __name__ == '__main__':
                                          invaded=np.array(np.repeat('no', fragment.length), dtype='<U8'))
 
             """ --- FOR EACH TIME STEP --- """
+            t_pbar.reset()
             for t in range(sim_protocol.num_time_step):
                 if occupied_rad51.state != 'unbound':
                     """"
@@ -686,6 +726,20 @@ if __name__ == '__main__':
                     ly_binding_ts.heterologies[fragment.uid][t] = \
                         len(np.where(lys2_occupancy.id[occupancies] == 'heterology')[0])
 
+                if progressbar:
+                    if t % 10 == 0:
+                        t_pbar.update(10)
+                        sleep(0.001)
+                    n_pbar.update(1)
+
+            if progressbar:
+                f_pbar.update(1)
+                sleep(0.01)
+
+        if progressbar:
+            c_pbar.update(1)
+            sleep(0.1)
+
         celltracker = celltracker + 1
 
         """"
@@ -718,4 +772,12 @@ if __name__ == '__main__':
                 labels=['500', '1000', '2000'],
                 export_name=fname + '.png')
 
-    print('well done')
+    if progressbar:
+        n_pbar.close()
+        c_pbar.close()
+        f_pbar.close()
+        t_pbar.close()
+
+    print('\n')
+    print('JOB DONE')
+    print('\n')
