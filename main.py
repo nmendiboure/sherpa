@@ -1,5 +1,5 @@
 #! /usr/bin/env python3
-
+import copy
 import numpy as np
 import pandas as pd
 import os
@@ -11,7 +11,7 @@ from typing import Optional, Union
 
 from simulation.proteins import RAD51, RAD54, RDH54
 from simulation.genome import Fragment
-from simulation.utils import varange, find_nearest
+from simulation.utils import varange, find_nearest, self_micros_format
 from simulation.plots import simple_plot
 from simulation.experiment import Protocol, PopTimeSeries, SummaryStats, BindingTimeSeries, Occupancies
 
@@ -36,9 +36,10 @@ forward_sequences = pd.read_table("./data/LYS2/Occurrences_per_8bp_motif(for+rev
 microhomologies_patterns = forward_sequences['sequence'].to_numpy()
 microhomologies_freq = forward_sequences['total'].to_numpy()
 
-LY2000_self_micros = pd.read_table("./data/LYS2/LY2000_self-microhomologies.txt", sep='\t', header=0)
-L1000_self_micros = pd.read_table("./data/LYS2/L1000_self-microhomologies.txt", sep='\t', header=0)
-L500_self_micros = pd.DataFrame({'L500': ['attccaact', 'attccaact'], 'position1': [98, 319], 'position2': [319, 98]})
+LY2000_self_micros = self_micros_format('LY2000')
+L1000_self_micros = self_micros_format('L1000')
+L500_self_micros = self_micros_format('L500')
+
 
 LY = Fragment(sequence=seq2000,
               name='LY',
@@ -47,7 +48,7 @@ LY = Fragment(sequence=seq2000,
               microhomologies=microhomologies_patterns,
               mh_occurrences=microhomologies_freq,
               mh_probs=microhomologies_freq / np.sum(microhomologies_freq),
-              self_micros=LY2000_self_micros.to_numpy().T)
+              self_micros=LY2000_self_micros)
 
 L = Fragment(sequence=seq1000,
              name='L',
@@ -56,7 +57,7 @@ L = Fragment(sequence=seq1000,
              microhomologies=microhomologies_patterns[0:len(seq1000) - 7],
              mh_occurrences=microhomologies_freq[0:len(seq1000) - 7],
              mh_probs=microhomologies_freq[0:len(seq1000) - 7] / np.sum(microhomologies_freq[0:len(seq1000) - 7]),
-             self_micros=L1000_self_micros.to_numpy().T)
+             self_micros=L1000_self_micros)
 
 L500 = Fragment(sequence=seq500,
                 name='L500',
@@ -65,7 +66,7 @@ L500 = Fragment(sequence=seq500,
                 microhomologies=microhomologies_patterns[0:len(seq500) - 7],
                 mh_occurrences=microhomologies_freq[0:len(seq500) - 7],
                 mh_probs=microhomologies_freq[0:len(seq500) - 7] / np.sum(microhomologies_freq[0:len(seq500) - 7]),
-                self_micros=L500_self_micros.to_numpy().T)
+                self_micros=L500_self_micros)
 
 fragments_list = [L500, L, LY]
 fragments_uid = [L500.uid, L.uid, LY.uid]
@@ -79,7 +80,7 @@ del f, seq2000, seq1000, seq500, \
 #######                                      PARAMETERS                                            #######
 ##########################################################################################################
 """
-sim_protocol = Protocol(num_time_step=600,
+sim_protocol = Protocol(num_time_step=300,
                         nb_cells=3,
                         tethering=5,
                         search_window=500,
@@ -135,6 +136,26 @@ def find_occupancies(rad51_state: RAD51,
     new_indices = np.delete(indices, rm)
 
     return new_indices
+
+
+""""
+#####################################################################
+#######       CHECK FOR MHs WITHIN THE FRAGMENT ITSELF        #######
+#####################################################################
+"""
+
+
+def choose_self_micros(donor_index: np.ndarray,
+                       current_fragment: Fragment) -> np.ndarray:
+
+    new_donor_index = copy.deepcopy(donor_index)
+    for idx, position in enumerate(donor_index):
+        if position in current_fragment.self_micros.keys():
+            candidates = current_fragment.self_micros[position]
+            chosen_one = int(np.random.choice(candidates, size=1))
+            new_donor_index[idx] = chosen_one
+
+    return new_donor_index
 
 
 """"
@@ -215,16 +236,7 @@ def genome_wide_sei(initial_binding_tries: np.int64,
     # donor_ids : vector of extracted SE that invaded lys2 (and not heterology (H))
     donor_ids = matches[np.where(identities == 'LYS')[0]]
     if len(donor_ids) > 0:
-        if len(np.where(np.isin(donor_ids, current_fragment.self_micros[1]))[0]) > 0:
-            for index in np.where(np.isin(donor_ids, current_fragment.self_micros[1]))[0]:
-                stochastic_kon = np.where(np.isin(current_fragment.self_micros[1], donor_ids[index]))
-                stochastic_kon = np.int64(stochastic_kon[0][0])
-                sampling_micros = np.array([current_fragment.self_micros[1][stochastic_kon],
-                                            current_fragment.self_micros[2][stochastic_kon]])
-                if current_fragment.self_micros.shape[0] >= 4:
-                    if not np.isnan(current_fragment.self_micros[3][stochastic_kon]):
-                        sampling_micros = np.append(sampling_micros, current_fragment.self_micros[3][stochastic_kon])
-                donor_ids[index] = np.random.choice(sampling_micros, size=1)
+        donor_ids = choose_self_micros(donor_index=donor_ids, current_fragment=current_fragment)
 
     # 473927 - donor.ids : position of the last nt for the ly_sequence
     # in the chr II - position of the donor where the MH is "LYS"
@@ -327,16 +339,7 @@ def tethering(rad51_state: RAD51,
 
     donor_ids = bindings
     if len(donor_ids) > 0:
-        if len(np.where(np.isin(donor_ids, current_fragment.self_micros[1]))[0]) > 0:
-            for index in np.where(np.isin(donor_ids, current_fragment.self_micros[1]))[0]:
-                stochastic_kon = np.where(np.isin(current_fragment.self_micros[1], donor_ids[index]))
-                stochastic_kon = np.int64(stochastic_kon[0][0])
-                sampling_micros = np.array([current_fragment.self_micros[1][stochastic_kon],
-                                            current_fragment.self_micros[2][stochastic_kon]])
-                if current_fragment.self_micros.shape[0] >= 4:
-                    if not np.isnan(current_fragment.self_micros[3][stochastic_kon]):
-                        sampling_micros = np.append(sampling_micros, current_fragment.self_micros[3][stochastic_kon])
-                donor_ids[index] = np.random.choice(sampling_micros, size=1)
+        donor_ids = choose_self_micros(donor_index=donor_ids, current_fragment=current_fragment)
 
     identities = 473927 - donor_ids
 
@@ -648,7 +651,7 @@ if __name__ == '__main__':
                 #####################################################################
                 """
                 # Introduce at each time step, the probability of dissociation Koff2 for invaded sequences ;
-                # If a macrohomology becomes un-zipped because of koff2,
+                # If a macrohomology becomes unzipped because of koff2,
                 # All the processes of homologies searching and zipping have to be done again
                 if sim_protocol.koff2 > 0 and occupied_rad54.invasion_status.sum() > 0:
                     for ii_elt in range(occupied_rad54.nb_prot):
@@ -785,7 +788,6 @@ if __name__ == '__main__':
                 ylab='Probability of detection',
                 figsize=(16, 12),
                 export_name=fname + 'homologies.png')
-
 
     simple_plot(x=np.arange(sim_protocol.num_time_step),
                 y=np.asarray(list(pop_time_series.prob_detect_zip.values())),

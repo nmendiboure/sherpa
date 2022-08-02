@@ -12,7 +12,7 @@ class Fragment(object):
                  microhomologies: Optional[np.ndarray] = np.array([]),
                  mh_occurrences: Optional[np.ndarray] = np.array([]),
                  mh_probs: Optional[np.ndarray] = np.array([]),
-                 self_micros: Optional[np.ndarray] = np.array([])):
+                 self_micros: Optional[dict] = None):
 
         self.sequence = sequence
         self.uid = uid
