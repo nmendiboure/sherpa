@@ -1,7 +1,7 @@
 rm(list=ls())
 
 ###Set working directory
-setwd("~/Documents/PhD/git/DNA_repair/")
+setwd("~/Documents/DNA_repair/")
 
 library(ggplot2)
 
@@ -29,12 +29,12 @@ ly.sequences = c(L500, L, LY)
 
 
 num.time.steps = 600 # Length of simulation in time steps
-test.replicates = 1 # How many times to simulate, replicates
+test.replicates = 3 # How many times to simulate, replicates
 graph.resolution = 1 #save occupancy data at every nth time step. Plots will have this resolution at the x-axis 
 kon.group<-c(0.8) #binding probabilities for every binding try
 koff1.group<-c(0.4) # dissociation probabilities for each bound particle
 m.group = c(5) #bindings allowed to occur per tethering
-search.window.group = c(250) #the genomic distance of the tethering effect (per side)
+search.window.group = c(500) #the genomic distance of the tethering effect (per side)
 
 
 # Since the data needs to be outputted to files with human-readable names,we have to label the parameters with strings.
@@ -420,6 +420,14 @@ for(kon in 1:length(kon.group)){
             fname = paste(fname,"_trial",as.character(trial),".txt",sep="")
             write.table(ly.binding.ts,file=paste(dirnew,"/", fname, sep = ""))
             saver = saver + 1;
+            
+            outname=paste(dirnew_plots,"/single_run_heterologies_",saver,".png",sep="")
+            het_plot<-
+              ggplot(data = ly.binding.ts) + geom_step(aes(x = time.step, y = heterologies, color = length)) +
+              labs(x = "time step", y = "Occupancy at Heterologies (bp)") + theme(text = element_text(size = 16))+
+              scale_y_continuous(limits = c(0, max(ly.binding.ts$heterologies)+1))
+            ggsave(outname,plot=het_plot)
+            
           }
         } #end process
         
@@ -428,7 +436,7 @@ for(kon in 1:length(kon.group)){
         
         outname=paste(dirnew_plots,"/population_time_series.png",sep="")
         pop.plot<-ggplot(data = pop.time.series) + geom_step(aes(x = time.step, y = prob.detect, color = length)) +
-          labs(x = "time step", y = "Probability of Detection") + theme_minimal()+ theme(text = element_text(size = 16))+
+          labs(x = "time step", y = "Probability of Detection") + theme(text = element_text(size = 16))+
           scale_y_continuous(limits = c(0, test.replicates))
         ggsave(outname,plot=pop.plot)
         
