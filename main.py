@@ -759,8 +759,9 @@ if __name__ == '__main__':
 
         if saver < 3:
             """ --- single plots --- """
-            fname = '/timeseries' + simu_id + '_cell_' + str(cell)
+            fname = dir_simu + '/timeseries_' + simu_id + '_cell_' + str(cell)
             df_ly_binding_ts = ly_binding_ts.to_pandas()
+            df_ly_binding_ts.to_csv(fname + '.csv', sep='\t')
 
             simple_plot(x=np.arange(sim_protocol.num_time_step),
                         y=np.asarray(list(ly_binding_ts.heterologies.values())),
@@ -771,25 +772,29 @@ if __name__ == '__main__':
                         export_name=dir_simu + '/heterologies_' + str(cell) + '.png')
             saver += 1
 
-    fname = dir_simu + '/population_timeseries_homologies'
+    fname = dir_simu + '/population_timeseries'
     df_pop_time_series = pop_time_series.to_pandas()
+    df_pop_time_series = df_pop_time_series.round({'prob_detect_all': 4, 'prob_detect_zip': 4})
+    df_pop_time_series.to_csv(fname+'.csv', sep='\t')
 
     simple_plot(x=np.arange(sim_protocol.num_time_step),
                 y=np.asarray(list(pop_time_series.prob_detect_all.values())),
                 labels=['500', '1000', '2000'],
+                title='Aggregated time series for all homologies',
                 xlab='time (no. unit)',
                 ylab='Probability of detection',
                 figsize=(16, 12),
-                export_name=fname + '.png')
+                export_name=fname + 'homologies.png')
 
-    fname = dir_simu + '/population_timeseries_invasions'
+
     simple_plot(x=np.arange(sim_protocol.num_time_step),
                 y=np.asarray(list(pop_time_series.prob_detect_zip.values())),
                 labels=['500', '1000', '2000'],
+                title='Aggregated time series for zipped homologies only',
                 xlab='time (no. unit)',
                 ylab='Probability of detection',
                 figsize=(16, 12),
-                export_name=fname + '.png')
+                export_name=fname + 'invasion.png')
 
     if progressbar:
         n_pbar.close()
