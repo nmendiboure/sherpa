@@ -1,4 +1,4 @@
-L2000	position1	position2	position3
+LY2000	position1	position2	position3
 ttggataa	31	1972	
 atccaact	38	674	
 aacaagct	98	319	
