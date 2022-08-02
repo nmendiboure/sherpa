@@ -79,17 +79,17 @@ del f, seq2000, seq1000, seq500, \
 #######                                      PARAMETERS                                            #######
 ##########################################################################################################
 """
-sim_protocol = Protocol(num_time_step=100,
-                        nb_cells=2,
+sim_protocol = Protocol(num_time_step=600,
+                        nb_cells=3,
                         tethering=5,
                         search_window=500,
                         kon=0.8,
                         koff1=0.4,
-                        koff2=0.05,
+                        koff2=0,
                         ke1=0,
                         ke2=0,
-                        nb_rad54=12,
-                        nb_rdh54=4)
+                        nb_rad54=0,
+                        nb_rdh54=0)
 
 """
 #########################################################################################################
@@ -405,7 +405,7 @@ def invasion(current_rad54: int,
 if __name__ == '__main__':
 
     # np.random.seed(23)
-    progressbar = True
+    progressbar = False
     c_pbar, f_pbar, t_pbar, n_pbar = (range(0) for _ in range(4))
 
     """"
@@ -438,7 +438,11 @@ if __name__ == '__main__':
     #####################################################################
     """
 
-    pop_time_series = PopTimeSeries(prob_detect_all={}, prob_detect_zip={})
+    pop_time_series = PopTimeSeries(timepoints=sim_protocol.num_time_step,
+                                    lengths=fragments_uid,
+                                    prob_detect_all={},
+                                    prob_detect_zip={})
+
     summary_stats = SummaryStats(first_time={}, twoh_time={})
     for ll in fragments_uid:
         pop_time_series.prob_detect_all[ll] = np.zeros(sim_protocol.num_time_step)
@@ -493,7 +497,10 @@ if __name__ == '__main__':
     """ --- FOR EACH CELL --- """
 
     for cell in range(sim_protocol.nb_cells):
-        ly_binding_ts = BindingTimeSeries(bound={}, heterologies={})  # Over the course of an invasion round
+        ly_binding_ts = BindingTimeSeries(timepoints=sim_protocol.num_time_step,
+                                          lengths=fragments_uid,
+                                          bound={},
+                                          heterologies={})  # Over the course of an invasion round
         if saver < 3:
             for ll in fragments_uid:
                 ly_binding_ts.bound[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
@@ -501,7 +508,8 @@ if __name__ == '__main__':
             del ll
 
         """ --- FOR EACH FRAGMENT --- """
-        f_pbar.reset()
+        if progressbar:
+            f_pbar.reset()
         for fragment in fragments_list:
 
             """"
@@ -526,7 +534,8 @@ if __name__ == '__main__':
                                          invaded=np.array(np.repeat('no', fragment.length), dtype='<U8'))
 
             """ --- FOR EACH TIME STEP --- """
-            t_pbar.reset()
+            if progressbar:
+                t_pbar.reset()
             for t in range(sim_protocol.num_time_step):
                 if occupied_rad51.state != 'unbound':
                     """"
@@ -751,25 +760,35 @@ if __name__ == '__main__':
         if saver < 3:
             """ --- single plots --- """
             fname = '/timeseries' + simu_id + '_cell_' + str(cell)
-            # TODO: write table for ly_binding_ts (need to convert it into a pandas DF)
+            df_ly_binding_ts = ly_binding_ts.to_pandas()
 
             simple_plot(x=np.arange(sim_protocol.num_time_step),
                         y=np.asarray(list(ly_binding_ts.heterologies.values())),
+                        xlab='time (no. unit)',
+                        ylab='heterologies (nts)',
                         labels=['500', '1000', '2000'],
+                        figsize=(16, 12),
                         export_name=dir_simu + '/heterologies_' + str(cell) + '.png')
             saver += 1
 
-    fname = dir_simu + '/population_timeseries_all'
-    # TODO: write table for pop_time_series (need to convert it into a pandas DF)
+    fname = dir_simu + '/population_timeseries_homologies'
+    df_pop_time_series = pop_time_series.to_pandas()
+
     simple_plot(x=np.arange(sim_protocol.num_time_step),
                 y=np.asarray(list(pop_time_series.prob_detect_all.values())),
                 labels=['500', '1000', '2000'],
+                xlab='time (no. unit)',
+                ylab='Probability of detection',
+                figsize=(16, 12),
                 export_name=fname + '.png')
 
     fname = dir_simu + '/population_timeseries_invasions'
     simple_plot(x=np.arange(sim_protocol.num_time_step),
                 y=np.asarray(list(pop_time_series.prob_detect_zip.values())),
                 labels=['500', '1000', '2000'],
+                xlab='time (no. unit)',
+                ylab='Probability of detection',
+                figsize=(16, 12),
                 export_name=fname + '.png')
 
     if progressbar:

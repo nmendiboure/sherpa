@@ -2,6 +2,7 @@ from typing import Optional, Union
 from dataclasses import dataclass
 
 import numpy as np
+import pandas as pd
 
 
 class Protocol(object):
@@ -37,8 +38,20 @@ class Protocol(object):
 
 @dataclass
 class PopTimeSeries(object):
+    timepoints: int
+    lengths: list[Union[str, int, float]]
+
     prob_detect_all: dict[str, Union[list[float], np.ndarray]]
     prob_detect_zip: dict[str, Union[list[float], np.ndarray]]
+
+    def to_pandas(self) -> pd.DataFrame:
+        df = pd.DataFrame(
+            {'timepoint': np.tile(np.arange(self.timepoints, dtype=int), len(self.lengths)),
+             'length': np.repeat(self.lengths, self.timepoints),
+             'prob_detect_all': np.concatenate([self.prob_detect_all[f] for f in self.lengths]),
+             'prob_detect_zip': np.concatenate([self.prob_detect_zip[f] for f in self.lengths])})
+
+        return df
 
 @dataclass
 class SummaryStats(object):
@@ -48,8 +61,19 @@ class SummaryStats(object):
 
 @dataclass
 class BindingTimeSeries(object):
+    timepoints: int
+    lengths: list[Union[str, int, float]]
     bound: dict[str, Union[list[float], np.ndarray]]
     heterologies: dict[str, Union[list[float], np.ndarray]]
+
+    def to_pandas(self) -> pd.DataFrame:
+        df = pd.DataFrame(
+            {'timepoint': np.tile(np.arange(self.timepoints, dtype=int), len(self.lengths)),
+             'length': np.repeat(self.lengths, self.timepoints),
+             'bound': np.concatenate([self.bound[f] for f in self.lengths]),
+             'heterologies': np.concatenate([self.heterologies[f] for f in self.lengths])})
+
+        return df
 
 
 @dataclass
@@ -62,6 +86,9 @@ class Occupancies(object):
 
 if __name__ == '__main__':
     _init = np.zeros([10])
-    pop_time_series = PopTimeSeries({'L500': np.zeros([10]), 'L1000': np.zeros([10]), 'L2000': np.zeros([10])})
+    pop_time_series = PopTimeSeries(prob_detect_homo=
+                                    {'L500': np.zeros([10]), 'L1000': np.zeros([10]), 'L2000': np.zeros([10])},
+                                    prob_detect_zip=
+                                    {'L500': np.zeros([10]), 'L1000': np.zeros([10]), 'L2000': np.zeros([10])})
 
     print('Well done')
