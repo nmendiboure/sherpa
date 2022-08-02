@@ -1,0 +1,4 @@
+L500	position1	position2
+aacaagct	98	319
+aacaagct	319	98
+
