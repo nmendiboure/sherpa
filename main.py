@@ -11,7 +11,7 @@ from typing import Optional, Union
 
 from simulation.proteins import RAD51, RAD54, RDH54
 from simulation.genome import Fragment
-from simulation.utils import varange, find_nearest, self_micros_format
+from simulation.utils import varange, find_nearest, self_micros_format, contacts_bins_format
 from simulation.plots import simple_plot
 from simulation.experiment import Protocol, PopTimeSeries, SummaryStats, BindingTimeSeries, Occupancies
 
@@ -30,15 +30,18 @@ seq2000 = str.lower(seq2000.split('\n')[0])
 seq1000 = str.lower(seq1000.split('\n')[0])
 seq500 = str.lower(seq500.split('\n')[0])
 
-forward_sequences = pd.read_table("./data/LYS2/Occurrences_per_8bp_motif(for+rev_donor).txt",
-                                  sep="\t",
-                                  header=0)
+forward_sequences = pd.read_table("./data/LYS2/Occurrences_per_8bp_motif(for+rev_donor).txt", sep="\t", header=0)
 microhomologies_patterns = forward_sequences['sequence'].to_numpy()
 microhomologies_freq = forward_sequences['total'].to_numpy()
 
 LY2000_self_micros = self_micros_format('LY2000')
 L1000_self_micros = self_micros_format('L1000')
 L500_self_micros = self_micros_format('L500')
+
+contact_bin_matrix, bin_names = contacts_bins_format(
+    path_to_contacts="./data/LYS2/LeftDSB_contacts_100000_110000_10kb.tsv",
+    path_to_bins="./data/LYS2/LY_occurences_per_8bp_with_bins.csv",
+    bin_size=10000)
 
 
 LY = Fragment(sequence=seq2000,

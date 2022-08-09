@@ -86,7 +86,7 @@ class Occupancies(object):
 
 if __name__ == '__main__':
     _init = np.zeros([10])
-    pop_time_series = PopTimeSeries(prob_detect_homo=
+    pop_time_series = PopTimeSeries(prob_detect_all=
                                     {'L500': np.zeros([10]), 'L1000': np.zeros([10]), 'L2000': np.zeros([10])},
                                     prob_detect_zip=
                                     {'L500': np.zeros([10]), 'L1000': np.zeros([10]), 'L2000': np.zeros([10])})

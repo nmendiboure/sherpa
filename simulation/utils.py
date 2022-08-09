@@ -1,6 +1,6 @@
 import numpy as np
 import pandas as pd
-from math import isnan
+from typing import Tuple
 
 
 def varange(x: np.ndarray, n) -> np.ndarray:
@@ -28,6 +28,30 @@ def self_micros_format(label: str) -> dict:
                 self_micros_dict[pos] = np.append(self_micros_dict[pos], int(duplicate))
 
     return self_micros_dict
+
+
+def contacts_bins_format(path_to_contacts: str,
+                         path_to_bins: str,
+                         bin_size: int) -> Tuple[np.ndarray, np.ndarray]:
+    df_sequences_per_bin = pd.read_csv(path_to_bins, header=0)
+    sequences_bins = np.array([col for col in df_sequences_per_bin.columns][1:], dtype='<U22')
+
+    df_contacts_per_bin = pd.read_csv(path_to_contacts, sep="\t", header=0)
+    df_contacts_per_bin = df_contacts_per_bin.rename(columns={df_contacts_per_bin.columns[-1]: "frequency"})
+    contacts_bins = []
+
+    for i in range(df_contacts_per_bin.shape[0]):
+        current_bin = str(df_contacts_per_bin.iloc[i, 0]) + "_" +  \
+              str(df_contacts_per_bin.iloc[i, 1]) + "_" + \
+              str(df_contacts_per_bin.iloc[i, 1] + bin_size)
+        contacts_bins.append(current_bin)
+
+    to_remove = np.where(~np.isin(sequences_bins, contacts_bins))[0]
+    new_df_sequences_per_bin = df_sequences_per_bin.drop(columns=sequences_bins[to_remove])
+    new_sequences_bins = np.delete(sequences_bins, to_remove)
+
+    contacts_bins_matrix = new_df_sequences_per_bin.iloc[:, 1:].to_numpy() * df_contacts_per_bin['frequency'].values
+    return contacts_bins_matrix, new_sequences_bins
 
 
 if __name__ == '__main__':
