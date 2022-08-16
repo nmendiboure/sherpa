@@ -32,7 +32,7 @@ def self_micros_format(label: str) -> dict:
 
 def contacts_bins_format(path_to_contacts: str,
                          path_to_bins: str,
-                         bin_size: int) -> Tuple[np.ndarray, np.ndarray]:
+                         bin_size: int) -> Tuple[np.ndarray, dict]:
     df_sequences_per_bin = pd.read_csv(path_to_bins, header=0)
     sequences_bins = np.array([col for col in df_sequences_per_bin.columns][1:], dtype='<U22')
 
@@ -48,10 +48,10 @@ def contacts_bins_format(path_to_contacts: str,
 
     to_remove = np.where(~np.isin(sequences_bins, contacts_bins))[0]
     new_df_sequences_per_bin = df_sequences_per_bin.drop(columns=sequences_bins[to_remove])
-    new_sequences_bins = np.delete(sequences_bins, to_remove)
+    bins_dict = {k: v for v, k in enumerate(np.delete(sequences_bins, to_remove))}
 
     contacts_bins_matrix = new_df_sequences_per_bin.iloc[:, 1:].to_numpy() * df_contacts_per_bin['frequency'].values
-    return contacts_bins_matrix, new_sequences_bins
+    return contacts_bins_matrix, bins_dict
 
 
 if __name__ == '__main__':

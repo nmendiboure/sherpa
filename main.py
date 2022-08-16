@@ -13,7 +13,7 @@ from simulation.proteins import RAD51, RAD54, RDH54
 from simulation.genome import Fragment
 from simulation.utils import varange, find_nearest, self_micros_format, contacts_bins_format
 from simulation.plots import simple_plot
-from simulation.experiment import Protocol, PopTimeSeries, SummaryStats, BindingTimeSeries, Occupancies
+from simulation.experiment import Protocol, PopTimeSeries, SummaryStats, BindingTimeSeries, Occupancies, ContactBins
 
 """
 ##########################################################################################################
@@ -38,7 +38,7 @@ LY2000_self_micros = self_micros_format('LY2000')
 L1000_self_micros = self_micros_format('L1000')
 L500_self_micros = self_micros_format('L500')
 
-contact_bin_matrix, bin_names = contacts_bins_format(
+contact_bin_matrix, bins_to_idx = contacts_bins_format(
     path_to_contacts="./data/LYS2/LeftDSB_contacts_100000_110000_10kb.tsv",
     path_to_bins="./data/LYS2/LY_occurences_per_8bp_with_bins.csv",
     bin_size=10000)
@@ -450,11 +450,17 @@ if __name__ == '__main__':
                                     prob_detect_zip={})
 
     summary_stats = SummaryStats(first_time={}, twoh_time={})
+
+    chromosome_contacts = ContactBins(timepoints=sim_protocol.num_time_step,
+                                      lengths=fragments_uid,
+                                      contacts={})
+
     for ll in fragments_uid:
         pop_time_series.prob_detect_all[ll] = np.zeros(sim_protocol.num_time_step)
         pop_time_series.prob_detect_zip[ll] = np.zeros(sim_protocol.num_time_step)
         summary_stats.first_time[ll] = np.zeros(sim_protocol.nb_cells, dtype=int)
         summary_stats.twoh_time[ll] = np.zeros(sim_protocol.nb_cells, dtype=int)
+        chromosome_contacts.contacts[ll] = np.zeros([sim_protocol.num_time_step, len(bins_to_idx)], dtype=int)
     del ll
 
     celltracker = 0
@@ -503,14 +509,15 @@ if __name__ == '__main__':
     """ --- FOR EACH CELL --- """
 
     for cell in range(sim_protocol.nb_cells):
-        ly_binding_ts = BindingTimeSeries(timepoints=sim_protocol.num_time_step,
+        # single-cell binding timeseries
+        sc_binding_ts = BindingTimeSeries(timepoints=sim_protocol.num_time_step,
                                           lengths=fragments_uid,
                                           bound={},
                                           heterologies={})  # Over the course of an invasion round
         if saver < 3:
             for ll in fragments_uid:
-                ly_binding_ts.bound[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
-                ly_binding_ts.heterologies[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
+                sc_binding_ts.bound[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
+                sc_binding_ts.heterologies[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
             del ll
 
         """ --- FOR EACH FRAGMENT --- """
@@ -729,6 +736,13 @@ if __name__ == '__main__':
 
                 pop_time_series.prob_detect_all[fragment.uid][t] += prob_detection_all
                 pop_time_series.prob_detect_zip[fragment.uid][t] += prob_detection_zip
+
+                if len(occupied_rad51.genome_bins) > 0:
+                    current_contacts = Counter(occupied_rad51.genome_bins)
+                    for ctc in list(current_contacts.keys()):
+                        ctc_idx = bins_to_idx[ctc]
+                        chromosome_contacts.contacts[fragment.uid][t][ctc_idx] += current_contacts[ctc]
+
                 """"
                 #####################################################################
                 #######                      RECORDING DATA                   #######
@@ -737,8 +751,8 @@ if __name__ == '__main__':
 
                 if saver < 3:
                     occupancies = np.where(lys2_occupancy.bound == 'yes')[0]
-                    ly_binding_ts.bound[fragment.uid][t] = len(occupancies)
-                    ly_binding_ts.heterologies[fragment.uid][t] = \
+                    sc_binding_ts.bound[fragment.uid][t] = len(occupancies)
+                    sc_binding_ts.heterologies[fragment.uid][t] = \
                         len(np.where(lys2_occupancy.id[occupancies] == 'heterology')[0])
 
                 if progressbar:
@@ -747,10 +761,12 @@ if __name__ == '__main__':
                         sleep(0.001)
                     n_pbar.update(1)
 
+            # go next time step
             if progressbar:
                 f_pbar.update(1)
                 sleep(0.01)
 
+        # go next fragment
         if progressbar:
             c_pbar.update(1)
             sleep(0.1)
@@ -766,11 +782,11 @@ if __name__ == '__main__':
         if saver < 3:
             """ --- single plots --- """
             fname = dir_simu + '/timeseries_' + simu_id + '_cell_' + str(cell)
-            df_ly_binding_ts = ly_binding_ts.to_pandas()
-            df_ly_binding_ts.to_csv(fname + '.csv', sep='\t')
+            df_sc_binding_ts = sc_binding_ts.to_pandas()
+            df_sc_binding_ts.to_csv(fname + '.csv', sep='\t')
 
             simple_plot(x=np.arange(sim_protocol.num_time_step),
-                        y=np.asarray(list(ly_binding_ts.heterologies.values())),
+                        y=np.asarray(list(sc_binding_ts.heterologies.values())),
                         xlab='time (no. unit)',
                         ylab='heterologies (nts)',
                         labels=['500', '1000', '2000'],
@@ -778,6 +794,7 @@ if __name__ == '__main__':
                         export_name=dir_simu + '/heterologies_' + str(cell) + '.png')
             saver += 1
 
+    # go next cell
     fname = dir_simu + '/population_timeseries'
     df_pop_time_series = pop_time_series.to_pandas()
     df_pop_time_series = df_pop_time_series.round({'prob_detect_all': 4, 'prob_detect_zip': 4})

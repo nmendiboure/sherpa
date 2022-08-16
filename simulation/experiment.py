@@ -35,12 +35,16 @@ class Protocol(object):
         self.nb_rdh54 = nb_rdh54
         self.crosslink_density = 500
 
+@dataclass
+class SummaryStats(object):
+    first_time: dict[str, Union[list[float], np.ndarray]]
+    twoh_time: dict[str, Union[list[float], np.ndarray]]
+
 
 @dataclass
 class PopTimeSeries(object):
     timepoints: int
     lengths: list[Union[str, int, float]]
-
     prob_detect_all: dict[str, Union[list[float], np.ndarray]]
     prob_detect_zip: dict[str, Union[list[float], np.ndarray]]
 
@@ -53,10 +57,12 @@ class PopTimeSeries(object):
 
         return df
 
+
 @dataclass
-class SummaryStats(object):
-    first_time: dict[str, Union[list[float], np.ndarray]]
-    twoh_time: dict[str, Union[list[float], np.ndarray]]
+class ContactBins(object):
+    timepoints: int
+    lengths: list[Union[str, int, float]]
+    contacts: dict[str, np.ndarray]
 
 
 @dataclass

@@ -1,14 +1,15 @@
 import numpy as np
+from typing import Optional
 
 
 class RAD51(object):
-
     def __init__(self,
                  nb_prot: int = 1000,
                  bound: str = 'unbound',
                  strand: str = 'negative',
                  donor_invasion: np.ndarray = np.array([], dtype='<U12'),
-                 lys2_microhomology: np.ndarray = np.array([], dtype=int)):
+                 lys2_microhomology: np.ndarray = np.array([], dtype=int),
+                 genome_bins: np.ndarray = np.array([], dtype='<U22')):
         """
         Constructor init method
         """
@@ -17,6 +18,7 @@ class RAD51(object):
         self.strand = strand
         self.donor_invasion = donor_invasion
         self.lys2_microhomology = lys2_microhomology
+        self.genome_bins = genome_bins
 
 
 class RAD54(object):
