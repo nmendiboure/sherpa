@@ -1,5 +1,5 @@
 #! /usr/bin/env python3
-import copy
+
 import numpy as np
 import pandas as pd
 import os
@@ -7,11 +7,11 @@ import shutil
 from tqdm.auto import tqdm
 from time import sleep
 from collections import Counter
-from typing import Optional, Union
 
+from simulation.core import genome_wide_sei, tethering, invasion
 from simulation.proteins import RAD51, RAD54, RDH54
 from simulation.genome import Fragment
-from simulation.utils import varange, find_nearest, self_micros_format, contacts_bins_format
+from simulation.utils import find_nearest, self_micros_format, contacts_bins_format
 from simulation.plots import simple_plot
 from simulation.experiment import Protocol, PopTimeSeries, SummaryStats, BindingTimeSeries, Occupancies, ContactBins
 
@@ -42,7 +42,6 @@ contact_bin_matrix, bins_to_idx = contacts_bins_format(
     path_to_contacts="./data/LYS2/LeftDSB_contacts_100000_110000_10kb.tsv",
     path_to_bins="./data/LYS2/LY_occurences_per_8bp_with_bins.csv",
     bin_size=10000)
-
 
 LY = Fragment(sequence=seq2000,
               name='LY',
@@ -78,325 +77,6 @@ del f, seq2000, seq1000, seq500, \
     forward_sequences, microhomologies_patterns, microhomologies_freq, \
     LY2000_self_micros, L1000_self_micros, L500_self_micros
 
-"""
-##########################################################################################################
-#######                                      PARAMETERS                                            #######
-##########################################################################################################
-"""
-sim_protocol = Protocol(num_time_step=300,
-                        nb_cells=3,
-                        tethering=5,
-                        search_window=500,
-                        kon=0.8,
-                        koff1=0.4,
-                        koff2=0,
-                        ke1=0,
-                        ke2=0,
-                        nb_rad54=0,
-                        nb_rdh54=0)
-
-"""
-#########################################################################################################
-#######                                      FUNCTIONS                                            #######
-#########################################################################################################
-"""
-
-""""
-#####################################################################
-#######           FIND FREE / UN-OCCUPIED SITES               #######
-#####################################################################
-"""
-
-
-def find_occupancies(rad51_state: RAD51,
-                     current_fragment: Fragment,
-                     additional_removals: Optional[np.array] = None,
-                     lower_window: Optional[int] = -1,
-                     upper_window: Optional[int] = 10 ** 6) -> np.array:
-    indices = np.arange(current_fragment.length - 7)
-
-    if rad51_state.state == "unbound":
-        return indices
-
-    pos_rm = varange(rad51_state.lys2_microhomology, 7)
-
-    lw_rm, up_rm, add_rm = (np.array([], dtype=int) for _ in range(3))
-
-    if additional_removals is not None:
-        add_rm = varange(additional_removals, 7)
-
-    if lower_window < 0:
-        lower_window = 0
-    lw_rm = np.arange(lower_window)
-
-    if upper_window > current_fragment.length:
-        upper_window = current_fragment.length
-    up_rm = np.arange(upper_window, current_fragment.length)
-
-    # pd.unique is faster than np.unique because it doesnt sort
-    rm = pd.unique(np.concatenate([lw_rm, up_rm, pos_rm, add_rm]))
-    rm = rm[np.where((rm >= 0) & (rm < len(indices)))[0]]
-    new_indices = np.delete(indices, rm)
-
-    return new_indices
-
-
-""""
-#####################################################################
-#######       CHECK FOR MHs WITHIN THE FRAGMENT ITSELF        #######
-#####################################################################
-"""
-
-
-def choose_self_micros(donor_index: np.ndarray,
-                       current_fragment: Fragment) -> np.ndarray:
-
-    new_donor_index = copy.deepcopy(donor_index)
-    for idx, position in enumerate(donor_index):
-        if position in current_fragment.self_micros.keys():
-            candidates = current_fragment.self_micros[position]
-            chosen_one = int(np.random.choice(candidates, size=1))
-            new_donor_index[idx] = chosen_one
-
-    return new_donor_index
-
-
-""""
-#####################################################################
-#######          GENOME WIDE SEARCH FOR HOMOLOGY              #######
-#####################################################################
-"""
-
-
-def genome_wide_sei(initial_binding_tries: np.int64,
-                    rad51_state: RAD51,
-                    current_fragment: Fragment,
-                    kon: Union[int, float]) -> RAD51:
-    # choose region of LY weighted by available microhomologies
-    # don't let those already occupied be chosen
-
-    open_sites = find_occupancies(rad51_state=rad51_state,
-                                  current_fragment=current_fragment)  # indexes of unoccupied sites
-
-    if len(open_sites) == 0:  # if all the sites are occupied
-        return RAD51(bound=rad51_state.state,
-                     strand=rad51_state.strand,
-                     donor_invasion=np.array([], dtype='<U12'),
-                     lys2_microhomology=np.array([], dtype=int))
-
-    matches = np.array([], dtype=int)
-    for binding_try in range(initial_binding_tries):
-        if len(open_sites) == 1:
-            # if there is only one available site,the last remaining site appends the vector matches
-            matches = np.append(matches, open_sites)
-        else:
-            # We draw a site among those available which will be matched with an MH according to the respective
-            # probabilities of the MHs :
-
-            probs = current_fragment.mh_probs[open_sites] / np.sum(current_fragment.mh_probs[open_sites])
-            matches = np.append(matches, np.random.choice(open_sites, replace=False, p=probs))
-
-        # Where there is a match with an MH, we consider that the site concerned is no longer available, we remove it
-        # from the index open.sites; To be sure that the next matches will not overlap with the previous ones,
-        # we have to remove from the index the 7 positions upstream and downstream of the match.
-
-        open_sites = np.delete(open_sites, np.where(np.isin(open_sites, np.arange(matches[-1] - 7, matches[-1] + 8))))
-        if len(open_sites) == 0:
-            break
-
-    # Choose if/which binds; successes : list of sample position among the matches where the probability of
-    # association is good enough to have a bound;
-    successes = np.random.choice([True, False], replace=True, size=len(matches), p=[kon, 1 - kon])
-    matches = matches[successes]
-
-    if len(matches) == 0:
-        # if no one match has a good enough probability Kon to be binding site ;
-        return RAD51(bound=rad51_state.state,
-                     strand='negative',
-                     donor_invasion=np.array([], dtype='<U12'),
-                     lys2_microhomology=np.array([], dtype=int))
-
-    # Set IDs of each bound (Heterology (H) vs LYS);
-    # If LYS, set as genomic position in + strand notation
-
-    # id_probs : vector the matches which are among the self-MHs positions, divided by the total number of
-    # apparitions in the genome for the MH itself;
-    # identities : list of id (H or LYS) according the above id.probs for each match ;
-
-    id_probs = np.array([], dtype=int)
-    identities = np.array([], dtype='<U16')
-
-    for ii_match, match in enumerate(matches):
-        if match in current_fragment.self_micros:
-            id_probs = np.append(id_probs, 2 / current_fragment.mh_occurrences[match])
-        else:
-            id_probs = np.append(id_probs, 1 / current_fragment.mh_occurrences[match])
-
-        identities = np.append(identities,
-                               np.random.choice(['H', 'LYS'], size=1,
-                                                p=[np.max([0, 1 - id_probs[ii_match]]), id_probs[ii_match]]))
-
-    # donor_ids : vector of extracted SE that invaded lys2 (and not heterology (H))
-    donor_ids = matches[np.where(identities == 'LYS')[0]]
-    if len(donor_ids) > 0:
-        donor_ids = choose_self_micros(donor_index=donor_ids, current_fragment=current_fragment)
-
-    # 473927 - donor.ids : position of the last nt for the ly_sequence
-    # in the chr II - position of the donor where the MH is "LYS"
-    if len(identities[identities == 'LYS']) > 0:
-        ii_id = 0
-        for idx in np.where(identities == 'LYS')[0]:
-            identities[idx] = str(473927 - donor_ids[ii_id])
-            ii_id += 1
-
-    if rad51_state.state != "unbound":
-        # remove MH ids that have already been counted as donor
-        remove = np.where((identities != 'H') & (np.in1d(identities, rad51_state.donor_invasion)))
-        if len(remove) > 0:
-            identities = np.delete(identities, remove)
-            matches = np.delete(matches, remove)
-
-    # LYS alignment or miss-alignments
-    # for LYS, match to correct by heterology within lys already allowed
-    return RAD51(bound=rad51_state.state,
-                 strand='negative',
-                 donor_invasion=identities,
-                 lys2_microhomology=matches)
-
-
-""""
-#####################################################################
-#######                MICROHOMOLOGIE TETHERING               #######
-#####################################################################
-"""
-
-
-def tethering(rad51_state: RAD51,
-              current_fragment: Fragment,
-              kon: Union[int, float],
-              window: int,
-              bindings_per_tethering: int) -> RAD51:
-    # correct_bindings : vector of indexes for the micro-homologies (LYS) donors
-    correct_bindings = np.where(rad51_state.donor_invasion.astype('<U16') != 'H')[0]
-    # new_bindings : deep copy of an empty occupied_rad51 ;
-    new_bindings_rad51 = RAD51()
-
-    if len(find_occupancies(rad51_state=rad51_state, current_fragment=current_fragment)) == 0:
-        return new_bindings_rad51
-
-    bindings = np.array([], dtype=int)
-    for bindings_index in correct_bindings:
-        # if all the sites are occupied once we add the binding has additional removals :
-        if len(bindings) > 0:
-            if len(find_occupancies(rad51_state=rad51_state,
-                                    current_fragment=current_fragment,
-                                    additional_removals=bindings)) == 0:
-                break
-        else:
-            if len(find_occupancies(rad51_state=rad51_state,
-                                    current_fragment=current_fragment)) == 0:
-                break
-
-        # current_selocus : index of a lys2_microhomology;
-        current_selocus = rad51_state.lys2_microhomology[bindings_index]
-
-        if len(bindings) <= 0:
-            additionals = None
-        else:
-            additionals = bindings
-
-        # We look if we have available open sites around the current MH locus, i.e. into the search windows around it;
-        open_sites = find_occupancies(rad51_state=rad51_state,
-                                      current_fragment=current_fragment,
-                                      lower_window=current_selocus - window,
-                                      upper_window=current_selocus + window,
-                                      additional_removals=additionals)
-
-        if len(open_sites) <= 0:
-            continue
-        else:
-            current_bindings = np.array([], dtype=int)
-            # Here we want for each tethering, bound an open site located in the search window of our current locus
-            for j in range(bindings_per_tethering):
-                if len(open_sites) == 1:
-                    yy = np.random.uniform(0, 1)
-                    if yy <= kon:
-                        current_bindings = np.append(current_bindings, open_sites)
-                else:
-                    candidate = np.random.choice(open_sites, size=1)
-                    yy = np.random.uniform(0, 1)
-                    if yy <= kon:
-                        current_bindings = np.append(current_bindings, candidate)
-
-                # We have to remove the candidate from the open sites and the 7 positions upstream and downstream it ;
-                if len(current_bindings) > 0:
-                    open_sites = np.delete(open_sites,
-                                           np.where(
-                                               np.isin(
-                                                   open_sites, np.array(
-                                                       np.arange(current_bindings[-1] - 7, current_bindings[-1] + 8)))))
-
-                    if len(open_sites) == 0:
-                        break
-            bindings = np.append(bindings, current_bindings)
-
-    donor_ids = bindings
-    if len(donor_ids) > 0:
-        donor_ids = choose_self_micros(donor_index=donor_ids, current_fragment=current_fragment)
-
-    identities = 473927 - donor_ids
-
-    new_bindings_rad51.lys2_microhomology = np.append(new_bindings_rad51.lys2_microhomology, bindings)
-    new_bindings_rad51.donor_invasion = np.append(new_bindings_rad51.donor_invasion, identities)
-
-    if rad51_state.state != "unbound" and len(new_bindings_rad51.donor_invasion) > 0:
-        # remove MH ids that have already been counted as donor
-        remove = np.where((new_bindings_rad51.donor_invasion.astype('<U16') != 'H')
-                          & (np.isin(new_bindings_rad51.donor_invasion, rad51_state.donor_invasion)))[0]
-        if len(remove) > 0:
-            new_bindings_rad51.donor_invasion = np.delete(new_bindings_rad51.donor_invasion, remove)
-            new_bindings_rad51.lys2_microhomology = np.delete(new_bindings_rad51.lys2_microhomology, remove)
-
-    return new_bindings_rad51
-
-
-""""
-#####################################################################
-#######          INVASION / ZIPPING / DLOOP FORMATION         #######
-#####################################################################
-"""
-
-
-def invasion(current_rad54: int,
-             donor_occupancy: Occupancies,
-             current_fragment: Fragment,
-             positions_rad54: list[int],
-             positions_rdh54: list[int],
-             basal_zip_length: int = 8) -> Union[tuple[int, int], None]:
-    if donor_occupancy.id[current_rad54] != 'homology':
-        return None
-
-    # initialize the portion of nts to zip ;
-    # start : current rad54 ;
-    # stop : nearest rad54 or rdh54 from the start position ;
-    # invaded_fragment : sequence of nts between start and stop ;
-
-    start_pos = current_rad54
-    if start_pos == np.max(positions_rad54):
-        # Terminal DLoop
-        stop_pos = current_fragment.length - 1
-    else:
-        # Internal DLoop
-        nearest_stop = np.concatenate((positions_rad54[positions_rad54 > [start_pos]],
-                                       positions_rdh54[positions_rdh54 > [start_pos]]))
-        stop_pos = np.min(nearest_stop) - 1
-
-    invaded_length = stop_pos - start_pos + 1
-    if start_pos == stop_pos and invaded_length < basal_zip_length:
-        return None
-    else:
-        return start_pos, stop_pos
-
 
 """
 ##########################################################################################################
@@ -410,8 +90,27 @@ def invasion(current_rad54: int,
 
 if __name__ == '__main__':
 
-    # np.random.seed(23)
-    progressbar = False
+    """
+    ##########################################################################################################
+    #######                                      PARAMETERS                                            #######
+    ##########################################################################################################
+    """
+    sim_protocol = Protocol(mode='auto',
+                            progressbar=True,
+                            seed=None,
+                            num_time_step=300,
+                            nb_cells=3,
+                            tethering=5,
+                            sw=500,
+                            kon=0.8,
+                            koff1=0.4,
+                            koff2=0,
+                            ke1=0,
+                            ke2=0,
+                            nb_rad54=0,
+                            nb_rdh54=0)
+
+    np.random.seed(sim_protocol.seed)
     c_pbar, f_pbar, t_pbar, n_pbar = (range(0) for _ in range(4))
 
     """"
@@ -424,12 +123,13 @@ if __name__ == '__main__':
     if not os.path.exists(dir_rec):
         os.makedirs(dir_rec)
 
-    simu_id = '{0}_{1}_{2}_{3}_{4}_{5}'.format(str(sim_protocol.num_time_step),
-                                               str(sim_protocol.kon),
-                                               str(sim_protocol.koff1),
-                                               str(sim_protocol.koff2),
-                                               str(sim_protocol.tethering),
-                                               str(sim_protocol.sw))
+    simu_id = '{0}_{1}_{2}_{3}_{4}_{5}_{6}'.format(str(sim_protocol.num_time_step),
+                                                   str(sim_protocol.nb_cells),
+                                                   str(sim_protocol.kon),
+                                                   str(sim_protocol.koff1),
+                                                   str(sim_protocol.koff2),
+                                                   str(sim_protocol.tethering),
+                                                   str(sim_protocol.sw))
 
     dir_simu = dir_rec + simu_id
     if not os.path.exists(dir_simu):
@@ -472,7 +172,7 @@ if __name__ == '__main__':
     #####################################################################
     """
 
-    if progressbar:
+    if sim_protocol.progressbar:
         n_pbar = tqdm(total=sim_protocol.nb_cells * len(fragments_list) * sim_protocol.num_time_step,
                       position=0,
                       desc='Simulation',
@@ -521,7 +221,7 @@ if __name__ == '__main__':
             del ll
 
         """ --- FOR EACH FRAGMENT --- """
-        if progressbar:
+        if sim_protocol.progressbar:
             f_pbar.reset()
         for fragment in fragments_list:
 
@@ -537,17 +237,18 @@ if __name__ == '__main__':
             occupied_rad54.placement(fragment.length)
             occupied_rdh54.placement(occupied_rad54.positions, fragment.length)
 
-            firster = 0     # FIRST TIME AN HOMOLOGY WITH THE DONOR IS FOUND
-            twoh = 0    # TIME AT WHICH WE HAVE AT LEAST 200 HOMOLOGY WITH DONOR
+            firster = 0  # FIRST TIME AN HOMOLOGY WITH THE DONOR IS FOUND
+            twoh = 0  # TIME AT WHICH WE HAVE AT LEAST 200 HOMOLOGY WITH DONOR
             start_invasion = 'NOGO'  # GREEN LIGHT TO ENGAGE INVASION AND DLOOP FORMATION
 
             lys2_occupancy = Occupancies(bp=np.arange(fragment.length, dtype=int),
                                          bound=np.array(np.repeat('no', fragment.length), dtype='<U8'),
                                          id=np.array(np.repeat('heterology', fragment.length), dtype='<U16'),
-                                         invaded=np.array(np.repeat('no', fragment.length), dtype='<U8'))
+                                         invaded=np.array(np.repeat('no', fragment.length), dtype='<U8'),
+                                         bins=np.zeros(fragment.length, dtype=int))
 
             """ --- FOR EACH TIME STEP --- """
-            if progressbar:
+            if sim_protocol.progressbar:
                 t_pbar.reset()
             for t in range(sim_protocol.num_time_step):
                 if occupied_rad51.state != 'unbound':
@@ -755,19 +456,19 @@ if __name__ == '__main__':
                     sc_binding_ts.heterologies[fragment.uid][t] = \
                         len(np.where(lys2_occupancy.id[occupancies] == 'heterology')[0])
 
-                if progressbar:
+                if sim_protocol.progressbar:
                     if t % 10 == 0:
                         t_pbar.update(10)
                         sleep(0.001)
                     n_pbar.update(1)
 
             # go next time step
-            if progressbar:
+            if sim_protocol.progressbar:
                 f_pbar.update(1)
                 sleep(0.01)
 
         # go next fragment
-        if progressbar:
+        if sim_protocol.progressbar:
             c_pbar.update(1)
             sleep(0.1)
 
@@ -798,7 +499,7 @@ if __name__ == '__main__':
     fname = dir_simu + '/population_timeseries'
     df_pop_time_series = pop_time_series.to_pandas()
     df_pop_time_series = df_pop_time_series.round({'prob_detect_all': 4, 'prob_detect_zip': 4})
-    df_pop_time_series.to_csv(fname+'.csv', sep='\t')
+    df_pop_time_series.to_csv(fname + '.csv', sep='\t')
 
     simple_plot(x=np.arange(sim_protocol.num_time_step),
                 y=np.asarray(list(pop_time_series.prob_detect_all.values())),
@@ -807,7 +508,7 @@ if __name__ == '__main__':
                 xlab='time (no. unit)',
                 ylab='Probability of detection',
                 figsize=(16, 12),
-                export_name=fname + 'homologies.png')
+                export_name=fname + '_homologies.png')
 
     simple_plot(x=np.arange(sim_protocol.num_time_step),
                 y=np.asarray(list(pop_time_series.prob_detect_zip.values())),
@@ -816,9 +517,9 @@ if __name__ == '__main__':
                 xlab='time (no. unit)',
                 ylab='Probability of detection',
                 figsize=(16, 12),
-                export_name=fname + 'invasion.png')
+                export_name=fname + '_invasion.png')
 
-    if progressbar:
+    if sim_protocol.progressbar:
         n_pbar.close()
         c_pbar.close()
         f_pbar.close()

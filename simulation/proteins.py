@@ -9,7 +9,8 @@ class RAD51(object):
                  strand: str = 'negative',
                  donor_invasion: np.ndarray = np.array([], dtype='<U12'),
                  lys2_microhomology: np.ndarray = np.array([], dtype=int),
-                 genome_bins: np.ndarray = np.array([], dtype='<U22')):
+                 genome_bins:
+                 np.ndarray = np.array([], dtype='<U22')):
         """
         Constructor init method
         """
