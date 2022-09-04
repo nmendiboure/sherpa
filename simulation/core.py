@@ -83,7 +83,11 @@ def choose_self_micros(donor_index: np.ndarray,
 def genome_wide_sei(initial_binding_tries: np.int64,
                     rad51_state: RAD51,
                     current_fragment: Fragment,
-                    kon: Union[int, float]) -> RAD51:
+                    mode: str,
+                    kon: Union[int, float],
+                    bins_matrix: Optional[np.ndarray],
+                    bins_ids: Optional[dict]) -> RAD51:
+
     # choose region of LY weighted by available microhomologies
     # don't let those already occupied be chosen
 
@@ -94,19 +98,31 @@ def genome_wide_sei(initial_binding_tries: np.int64,
         return RAD51(bound=rad51_state.state,
                      strand=rad51_state.strand,
                      donor_invasion=np.array([], dtype='<U12'),
-                     lys2_microhomology=np.array([], dtype=int))
+                     lys2_microhomology=np.array([], dtype=int),
+                     genome_bins=np.array([], dtype='<U22'))
 
     matches = np.array([], dtype=int)
+    bins = np.array([], dtype='<U22')
+
     for binding_try in range(initial_binding_tries):
         if len(open_sites) == 1:
             # if there is only one available site,the last remaining site appends the vector matches
             matches = np.append(matches, open_sites)
+
         else:
             # We draw a site among those available which will be matched with an MH according to the respective
             # probabilities of the MHs :
 
             probs = current_fragment.mh_probs[open_sites] / np.sum(current_fragment.mh_probs[open_sites])
-            matches = np.append(matches, np.random.choice(open_sites, replace=False, p=probs))
+            candidate = np.random.choice(open_sites, size=1, replace=False, p=probs)
+            matches = np.append(matches, candidate)
+
+        if mode == 'bins':
+            current_match_contact_freq = bins_matrix[matches[binding_try], :]
+            encounters_idx = np.where(current_match_contact_freq > 0)[0]
+            candidate_bins = [k for k, v in bins_ids.items() if v in encounters_idx]
+            probs = current_match_contact_freq[encounters_idx] / np.sum(current_match_contact_freq[encounters_idx])
+            bins = np.append(bins, np.random.choice(candidate_bins, replace=False, p=probs))
 
         # Where there is a match with an MH, we consider that the site concerned is no longer available, we remove it
         # from the index open.sites; To be sure that the next matches will not overlap with the previous ones,
@@ -120,13 +136,16 @@ def genome_wide_sei(initial_binding_tries: np.int64,
     # association is good enough to have a bound;
     successes = np.random.choice([True, False], replace=True, size=len(matches), p=[kon, 1 - kon])
     matches = matches[successes]
+    if len(bins) > 0:
+        bins = bins[successes]
 
     if len(matches) == 0:
         # if no one match has a good enough probability Kon to be binding site ;
         return RAD51(bound=rad51_state.state,
                      strand='negative',
                      donor_invasion=np.array([], dtype='<U12'),
-                     lys2_microhomology=np.array([], dtype=int))
+                     lys2_microhomology=np.array([], dtype=int,),
+                     genome_bins=np.array([], dtype='<U22'))
 
     # Set IDs of each bound (Heterology (H) vs LYS);
     # If LYS, set as genomic position in + strand notation
@@ -135,18 +154,27 @@ def genome_wide_sei(initial_binding_tries: np.int64,
     # apparitions in the genome for the MH itself;
     # identities : list of id (H or LYS) according the above id.probs for each match ;
 
-    id_probs = np.array([], dtype=int)
     identities = np.array([], dtype='<U16')
 
-    for ii_match, match in enumerate(matches):
-        if match in current_fragment.self_micros:
-            id_probs = np.append(id_probs, 2 / current_fragment.mh_occurrences[match])
-        else:
-            id_probs = np.append(id_probs, 1 / current_fragment.mh_occurrences[match])
+    if mode == 'bins':
+        for ii_bin in range(len(bins)):
+            if bins[ii_bin] == 'chr2_460000_470000' or bins[ii_bin] == 'chr2_470000_480000':
+                identities = np.append(identities, 'LYS')
+            else:
+                identities = np.append(identities, 'H')
+    else:
+        id_probs = np.array([], dtype=int)
+        for ii_match, match in enumerate(matches):
+            if match in current_fragment.self_micros:
+                nb_self_micros = len(current_fragment.self_micros[match])
+                id_probs = np.append(id_probs, nb_self_micros / current_fragment.mh_occurrences[match])
+            else:
+                id_probs = np.append(id_probs, 1 / current_fragment.mh_occurrences[match])
 
-        identities = np.append(identities,
-                               np.random.choice(['H', 'LYS'], size=1,
-                                                p=[np.max([0, 1 - id_probs[ii_match]]), id_probs[ii_match]]))
+            identities = np.append(identities,
+                                   np.random.choice(['H', 'LYS'],
+                                                    size=1,
+                                                    p=[np.max([0, 1 - id_probs[ii_match]]), id_probs[ii_match]]))
 
     # donor_ids : vector of extracted SE that invaded lys2 (and not heterology (H))
     donor_ids = matches[np.where(identities == 'LYS')[0]]
@@ -167,13 +195,15 @@ def genome_wide_sei(initial_binding_tries: np.int64,
         if len(remove) > 0:
             identities = np.delete(identities, remove)
             matches = np.delete(matches, remove)
+            bins = np.delete(bins, remove)
 
     # LYS alignment or miss-alignments
     # for LYS, match to correct by heterology within lys already allowed
     return RAD51(bound=rad51_state.state,
                  strand='negative',
                  donor_invasion=identities,
-                 lys2_microhomology=matches)
+                 lys2_microhomology=matches,
+                 genome_bins=bins)
 
 
 """"
@@ -188,6 +218,7 @@ def tethering(rad51_state: RAD51,
               kon: Union[int, float],
               window: int,
               bindings_per_tethering: int) -> RAD51:
+
     # correct_bindings : vector of indexes for the micro-homologies (LYS) donors
     correct_bindings = np.where(rad51_state.donor_invasion.astype('<U16') != 'H')[0]
     # new_bindings : deep copy of an empty occupied_rad51 ;
@@ -197,6 +228,8 @@ def tethering(rad51_state: RAD51,
         return new_bindings_rad51
 
     bindings = np.array([], dtype=int)
+    bins = np.array([], dtype='<U22')
+
     for bindings_index in correct_bindings:
         # if all the sites are occupied once we add the binding has additional removals :
         if len(bindings) > 0:
@@ -211,6 +244,9 @@ def tethering(rad51_state: RAD51,
 
         # current_selocus : index of a lys2_microhomology;
         current_selocus = rad51_state.lys2_microhomology[bindings_index]
+        current_bin = None
+        if len(rad51_state.genome_bins) > 0:
+            current_bin = rad51_state.genome_bins[bindings_index]
 
         if len(bindings) <= 0:
             additionals = None
@@ -234,19 +270,21 @@ def tethering(rad51_state: RAD51,
                     yy = np.random.uniform(0, 1)
                     if yy <= kon:
                         current_bindings = np.append(current_bindings, open_sites)
+                        if current_bin is not None:
+                            bins = np.append(bins, current_bin)
                 else:
                     candidate = np.random.choice(open_sites, size=1)
                     yy = np.random.uniform(0, 1)
                     if yy <= kon:
                         current_bindings = np.append(current_bindings, candidate)
+                        if current_bin is not None:
+                            bins = np.append(bins, current_bin)
 
                 # We have to remove the candidate from the open sites and the 7 positions upstream and downstream it ;
                 if len(current_bindings) > 0:
-                    open_sites = np.delete(open_sites,
-                                           np.where(
-                                               np.isin(
-                                                   open_sites, np.array(
-                                                       np.arange(current_bindings[-1] - 7, current_bindings[-1] + 8)))))
+                    rm_open_sites = np.where(np.isin(open_sites, np.array(np.arange(current_bindings[-1] - 7,
+                                                                                    current_bindings[-1] + 8))))
+                    open_sites = np.delete(open_sites, rm_open_sites)
 
                     if len(open_sites) == 0:
                         break
@@ -260,6 +298,7 @@ def tethering(rad51_state: RAD51,
 
     new_bindings_rad51.lys2_microhomology = np.append(new_bindings_rad51.lys2_microhomology, bindings)
     new_bindings_rad51.donor_invasion = np.append(new_bindings_rad51.donor_invasion, identities)
+    new_bindings_rad51.genome_bins = np.append(new_bindings_rad51.genome_bins, bins)
 
     if rad51_state.state != "unbound" and len(new_bindings_rad51.donor_invasion) > 0:
         # remove MH ids that have already been counted as donor
@@ -268,6 +307,7 @@ def tethering(rad51_state: RAD51,
         if len(remove) > 0:
             new_bindings_rad51.donor_invasion = np.delete(new_bindings_rad51.donor_invasion, remove)
             new_bindings_rad51.lys2_microhomology = np.delete(new_bindings_rad51.lys2_microhomology, remove)
+            new_bindings_rad51.genome_bins = np.delete(new_bindings_rad51.genome_bins, remove)
 
     return new_bindings_rad51
 
@@ -308,4 +348,3 @@ def invasion(current_rad54: int,
         return None
     else:
         return start_pos, stop_pos
-
