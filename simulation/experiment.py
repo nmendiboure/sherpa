@@ -77,7 +77,6 @@ class Occupancies(object):
     bound: np.ndarray
     id: np.ndarray
     invaded: np.ndarray
-    bins: np.ndarray
 
 
 if __name__ == '__main__':

@@ -267,23 +267,18 @@ def tethering(rad51_state: RAD51,
             # Here we want for each tethering, bound an open site located in the search window of our current locus
             for j in range(bindings_per_tethering):
                 if len(open_sites) == 1:
-                    yy = np.random.uniform(0, 1)
-                    if yy <= kon:
-                        current_bindings = np.append(current_bindings, open_sites)
-                        if current_bin is not None:
-                            bins = np.append(bins, current_bin)
+                    candidate = open_sites
                 else:
                     candidate = np.random.choice(open_sites, size=1)
-                    yy = np.random.uniform(0, 1)
-                    if yy <= kon:
-                        current_bindings = np.append(current_bindings, candidate)
-                        if current_bin is not None:
-                            bins = np.append(bins, current_bin)
+
+                yy = np.random.uniform(0, 1)
+                if yy <= kon:
+                    current_bindings = np.append(current_bindings, candidate)
+                    bins = np.append(bins, current_bin)
 
                 # We have to remove the candidate from the open sites and the 7 positions upstream and downstream it ;
-                if len(current_bindings) > 0:
-                    rm_open_sites = np.where(np.isin(open_sites, np.array(np.arange(current_bindings[-1] - 7,
-                                                                                    current_bindings[-1] + 8))))
+                if len(current_bindings) > 0 and current_bindings[-1] == candidate:
+                    rm_open_sites = np.where(np.isin(open_sites, np.array(np.arange(candidate - 7, candidate + 8))))
                     open_sites = np.delete(open_sites, rm_open_sites)
 
                     if len(open_sites) == 0:

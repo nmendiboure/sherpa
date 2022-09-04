@@ -95,8 +95,8 @@ if __name__ == '__main__':
     #######                                      PARAMETERS                                            #######
     ##########################################################################################################
     """
-    sim_protocol = Protocol(mode='auto',
-                            progressbar=True,
+    sim_protocol = Protocol(mode='bins',
+                            progressbar=False,
                             seed=None,
                             num_time_step=300,
                             nb_cells=3,
@@ -244,8 +244,7 @@ if __name__ == '__main__':
             lys2_occupancy = Occupancies(bp=np.arange(fragment.length, dtype=int),
                                          bound=np.array(np.repeat('no', fragment.length), dtype='<U8'),
                                          id=np.array(np.repeat('heterology', fragment.length), dtype='<U16'),
-                                         invaded=np.array(np.repeat('no', fragment.length), dtype='<U8'),
-                                         bins=np.zeros(fragment.length, dtype=int))
+                                         invaded=np.array(np.repeat('no', fragment.length), dtype='<U8'))
 
             """ --- FOR EACH TIME STEP --- """
             if sim_protocol.progressbar:
@@ -271,6 +270,9 @@ if __name__ == '__main__':
                         occupied_rad51.lys2_microhomology = np.append(occupied_rad51.lys2_microhomology,
                                                                       new_bindings.lys2_microhomology)
 
+                        occupied_rad51.genome_bins = np.append(occupied_rad51.genome_bins,
+                                                               new_bindings.genome_bins)
+
                 """"
                 #####################################################################
                 #######           GENOME WIDE SEARCH OF HOMOLOGIES            #######
@@ -279,7 +281,10 @@ if __name__ == '__main__':
                 new_bindings = genome_wide_sei(initial_binding_tries=sei_bindings_tries,
                                                rad51_state=occupied_rad51,
                                                current_fragment=fragment,
-                                               kon=sim_protocol.kon)
+                                               mode=sim_protocol.mode,
+                                               kon=sim_protocol.kon,
+                                               bins_matrix=contact_bin_matrix,
+                                               bins_ids=bins_to_idx)
 
                 if occupied_rad51.state == 'unbound':
                     occupied_rad51 = new_bindings
@@ -292,6 +297,9 @@ if __name__ == '__main__':
 
                     occupied_rad51.lys2_microhomology = np.append(occupied_rad51.lys2_microhomology,
                                                                   new_bindings.lys2_microhomology)
+
+                    occupied_rad51.genome_bins = np.append(occupied_rad51.genome_bins,
+                                                           new_bindings.genome_bins)
 
                 if len(np.where(occupied_rad51.donor_invasion.astype('<U16') != 'H')[0]) > 0 and firster == 0:
                     summary_stats.first_time[fragment.uid][celltracker] = t
@@ -332,6 +340,7 @@ if __name__ == '__main__':
 
                 occupied_rad51.donor_invasion = occupied_rad51.donor_invasion[preserved]
                 occupied_rad51.lys2_microhomology = occupied_rad51.lys2_microhomology[preserved]
+                occupied_rad51.genome_bins = occupied_rad51.genome_bins[preserved]
 
                 if np.sum(~preserved) == num_bound:
                     occupied_rad51.state = 'unbound'
@@ -387,6 +396,9 @@ if __name__ == '__main__':
 
                                     occupied_rad51.donor_invasion = np.delete(occupied_rad51.donor_invasion,
                                                                               remove_rad51)
+
+                                    occupied_rad51.genome_bins = np.delete(occupied_rad51.genome_bins,
+                                                                           remove_rad51)
 
                                 lys2_occupancy.bound[start:stop] = 'no'
                                 lys2_occupancy.id[start:stop] = 'heterology'
