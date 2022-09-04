@@ -95,11 +95,11 @@ if __name__ == '__main__':
     #######                                      PARAMETERS                                            #######
     ##########################################################################################################
     """
-    sim_protocol = Protocol(mode='bins',
+    sim_protocol = Protocol(mode='auto',
                             progressbar=False,
                             seed=None,
-                            num_time_step=300,
-                            nb_cells=3,
+                            num_time_step=200,
+                            nb_cells=1,
                             tethering=5,
                             sw=500,
                             kon=0.8,
@@ -269,9 +269,9 @@ if __name__ == '__main__':
 
                         occupied_rad51.lys2_microhomology = np.append(occupied_rad51.lys2_microhomology,
                                                                       new_bindings.lys2_microhomology)
-
-                        occupied_rad51.genome_bins = np.append(occupied_rad51.genome_bins,
-                                                               new_bindings.genome_bins)
+                        if sim_protocol.mode == 'bins':
+                            occupied_rad51.genome_bins = np.append(occupied_rad51.genome_bins,
+                                                                   new_bindings.genome_bins)
 
                 """"
                 #####################################################################
@@ -298,8 +298,9 @@ if __name__ == '__main__':
                     occupied_rad51.lys2_microhomology = np.append(occupied_rad51.lys2_microhomology,
                                                                   new_bindings.lys2_microhomology)
 
-                    occupied_rad51.genome_bins = np.append(occupied_rad51.genome_bins,
-                                                           new_bindings.genome_bins)
+                    if sim_protocol.mode == 'bins':
+                        occupied_rad51.genome_bins = np.append(occupied_rad51.genome_bins,
+                                                               new_bindings.genome_bins)
 
                 if len(np.where(occupied_rad51.donor_invasion.astype('<U16') != 'H')[0]) > 0 and firster == 0:
                     summary_stats.first_time[fragment.uid][celltracker] = t
@@ -340,7 +341,8 @@ if __name__ == '__main__':
 
                 occupied_rad51.donor_invasion = occupied_rad51.donor_invasion[preserved]
                 occupied_rad51.lys2_microhomology = occupied_rad51.lys2_microhomology[preserved]
-                occupied_rad51.genome_bins = occupied_rad51.genome_bins[preserved]
+                if sim_protocol.mode == 'bins':
+                    occupied_rad51.genome_bins = occupied_rad51.genome_bins[preserved]
 
                 if np.sum(~preserved) == num_bound:
                     occupied_rad51.state = 'unbound'
@@ -397,8 +399,9 @@ if __name__ == '__main__':
                                     occupied_rad51.donor_invasion = np.delete(occupied_rad51.donor_invasion,
                                                                               remove_rad51)
 
-                                    occupied_rad51.genome_bins = np.delete(occupied_rad51.genome_bins,
-                                                                           remove_rad51)
+                                    if sim_protocol.mode == 'bins':
+                                        occupied_rad51.genome_bins = np.delete(occupied_rad51.genome_bins,
+                                                                               remove_rad51)
 
                                 lys2_occupancy.bound[start:stop] = 'no'
                                 lys2_occupancy.id[start:stop] = 'heterology'
@@ -450,11 +453,12 @@ if __name__ == '__main__':
                 pop_time_series.prob_detect_all[fragment.uid][t] += prob_detection_all
                 pop_time_series.prob_detect_zip[fragment.uid][t] += prob_detection_zip
 
-                if len(occupied_rad51.genome_bins) > 0:
-                    current_contacts = Counter(occupied_rad51.genome_bins)
-                    for ctc in list(current_contacts.keys()):
-                        ctc_idx = bins_to_idx[ctc]
-                        chromosome_contacts.contacts[fragment.uid][t][ctc_idx] += current_contacts[ctc]
+                if sim_protocol.mode == 'bins':
+                    if len(occupied_rad51.genome_bins) > 0:
+                        current_contacts = Counter(occupied_rad51.genome_bins)
+                        for ctc in list(current_contacts.keys()):
+                            ctc_idx = bins_to_idx[ctc]
+                            chromosome_contacts.contacts[fragment.uid][t][ctc_idx] += current_contacts[ctc]
 
                 """"
                 #####################################################################
