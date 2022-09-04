@@ -42,7 +42,8 @@ class PopTimeSeries(object):
             {'timepoint': np.tile(np.arange(self.timepoints, dtype=int), len(self.lengths)),
              'length': np.repeat(self.lengths, self.timepoints),
              'prob_detect_all': np.concatenate([self.prob_detect_all[f] for f in self.lengths]),
-             'prob_detect_zip': np.concatenate([self.prob_detect_zip[f] for f in self.lengths])})
+             'prob_detect_zip': np.concatenate([self.prob_detect_zip[f] for f in self.lengths])}
+        )
 
         return df
 
@@ -50,8 +51,13 @@ class PopTimeSeries(object):
 @dataclass
 class ContactBins(object):
     timepoints: int
+    bins: Union[list, np.ndarray]
     lengths: list[Union[str, int, float]]
     contacts: dict[str, np.ndarray]
+
+    def to_pandas(self, fragment_uid) -> pd.DataFrame:
+        df = pd.DataFrame(self.contacts[fragment_uid], columns=self.bins)
+        return df
 
 
 @dataclass
@@ -66,7 +72,8 @@ class BindingTimeSeries(object):
             {'timepoint': np.tile(np.arange(self.timepoints, dtype=int), len(self.lengths)),
              'length': np.repeat(self.lengths, self.timepoints),
              'bound': np.concatenate([self.bound[f] for f in self.lengths]),
-             'heterologies': np.concatenate([self.heterologies[f] for f in self.lengths])})
+             'heterologies': np.concatenate([self.heterologies[f] for f in self.lengths])}
+        )
 
         return df
 

@@ -95,11 +95,11 @@ if __name__ == '__main__':
     #######                                      PARAMETERS                                            #######
     ##########################################################################################################
     """
-    sim_protocol = Protocol(mode='auto',
-                            progressbar=False,
+    sim_protocol = Protocol(mode='bins',
+                            progressbar=True,
                             seed=None,
-                            num_time_step=200,
-                            nb_cells=1,
+                            num_time_step=400,
+                            nb_cells=3,
                             tethering=5,
                             sw=500,
                             kon=0.8,
@@ -152,6 +152,7 @@ if __name__ == '__main__':
     summary_stats = SummaryStats(first_time={}, twoh_time={})
 
     chromosome_contacts = ContactBins(timepoints=sim_protocol.num_time_step,
+                                      bins=list(bins_to_idx.keys()),
                                       lengths=fragments_uid,
                                       contacts={})
 
@@ -160,7 +161,7 @@ if __name__ == '__main__':
         pop_time_series.prob_detect_zip[ll] = np.zeros(sim_protocol.num_time_step)
         summary_stats.first_time[ll] = np.zeros(sim_protocol.nb_cells, dtype=int)
         summary_stats.twoh_time[ll] = np.zeros(sim_protocol.nb_cells, dtype=int)
-        chromosome_contacts.contacts[ll] = np.zeros([sim_protocol.num_time_step, len(bins_to_idx)], dtype=int)
+        chromosome_contacts.contacts[ll] = np.zeros([sim_protocol.num_time_step, len(bins_to_idx)], dtype=float)
     del ll
 
     celltracker = 0
@@ -534,6 +535,12 @@ if __name__ == '__main__':
                 ylab='Probability of detection',
                 figsize=(16, 12),
                 export_name=fname + '_invasion.png')
+
+    if sim_protocol.mode == 'bins':
+        fname = dir_simu + '/contact_bins'
+        for f_uid in fragments_uid:
+            chromosome_contacts.contacts[f_uid] = np.divide(chromosome_contacts.contacts[f_uid], sim_protocol.nb_cells)
+            chromosome_contacts.to_pandas(f_uid).to_csv(fname+'_'+str(f_uid)+'.csv', sep='\t', index=False)
 
     if sim_protocol.progressbar:
         n_pbar.close()
