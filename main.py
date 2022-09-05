@@ -98,10 +98,10 @@ if __name__ == '__main__':
     sim_protocol = Protocol(mode='bins',
                             progressbar=False,
                             seed=None,
-                            num_time_step=400,
-                            nb_cells=3,
-                            tethering=5,
-                            sw=500,
+                            num_time_step=100,
+                            nb_cells=1,
+                            tethering=4,
+                            sw=400,
                             kon=0.8,
                             koff1=0.4,
                             koff2=0,
@@ -536,11 +536,12 @@ if __name__ == '__main__':
                 figsize=(16, 12),
                 export_name=fname + '_invasion.png')
 
-    if sim_protocol.mode == 'bins':
-        fname = dir_simu + '/contact_bins'
-        for f_uid in fragments_uid:
-            chromosome_contacts.contacts[f_uid] = np.divide(chromosome_contacts.contacts[f_uid], sim_protocol.nb_cells)
-            chromosome_contacts.to_pandas(f_uid).to_csv(fname+'_'+str(f_uid)+'.csv', sep='\t', index=False)
+    # if sim_protocol.mode == 'bins':
+    #     fname = dir_simu + '/contact_bins'
+    #     for f_uid in fragments_uid:
+    #         chromosome_contacts.contacts[f_uid] = np.divide(chromosome_contacts.contacts[f_uid], sim_protocol.nb_cells)
+    #         df_chromosome_contacts = chromosome_contacts.to_pandas(f_uid)
+    #         df_chromosome_contacts.to_csv(fname+'_'+str(f_uid)+'.csv', sep='\t', index=False)
 
     if sim_protocol.progressbar:
         n_pbar.close()

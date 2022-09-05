@@ -120,7 +120,10 @@ def genome_wide_sei(initial_binding_tries: np.int64,
         if mode == 'bins':
             current_match_contact_freq = bins_matrix[matches[binding_try], :]
             encounters_idx = np.where(current_match_contact_freq > 0)[0]
-            candidate_bins = [k for k, v in bins_ids.items() if v in encounters_idx]
+            candidate_bins = np.array([])
+            for k, v in bins_ids.items():
+                if v in encounters_idx:
+                    candidate_bins = np.append(candidate_bins, k)
             probs = current_match_contact_freq[encounters_idx] / np.sum(current_match_contact_freq[encounters_idx])
             bins = np.append(bins, np.random.choice(candidate_bins, replace=False, p=probs))
 
@@ -171,10 +174,9 @@ def genome_wide_sei(initial_binding_tries: np.int64,
             else:
                 id_probs = np.append(id_probs, 1 / current_fragment.mh_occurrences[match])
 
-            identities = np.append(identities,
-                                   np.random.choice(['H', 'LYS'],
-                                                    size=1,
-                                                    p=[np.max([0, 1 - id_probs[ii_match]]), id_probs[ii_match]]))
+            probs = [np.max([0, 1 - id_probs[ii_match]]), id_probs[ii_match]]
+            choices = np.random.choice(['H', 'LYS'], size=1, p=probs)
+            identities = np.append(identities, choices)
 
     # donor_ids : vector of extracted SE that invaded lys2 (and not heterology (H))
     donor_ids = matches[np.where(identities == 'LYS')[0]]
