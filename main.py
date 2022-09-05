@@ -42,6 +42,7 @@ contact_bin_matrix, bins_to_idx = contacts_bins_format(
     path_to_contacts="./data/LYS2/LeftDSB_contacts_100000_110000_10kb.tsv",
     path_to_bins="./data/LYS2/LY_occurences_per_8bp_with_bins.csv",
     bin_size=10000)
+idx_to_bins = {v: k for k, v in bins_to_idx.items()}
 
 LY = Fragment(sequence=seq2000,
               name='LY',
@@ -96,10 +97,10 @@ if __name__ == '__main__':
     ##########################################################################################################
     """
     sim_protocol = Protocol(mode='bins',
-                            progressbar=False,
+                            progressbar=True,
                             seed=None,
-                            num_time_step=100,
-                            nb_cells=1,
+                            num_time_step=600,
+                            nb_cells=10,
                             tethering=4,
                             sw=400,
                             kon=0.8,
@@ -285,7 +286,8 @@ if __name__ == '__main__':
                                                mode=sim_protocol.mode,
                                                kon=sim_protocol.kon,
                                                bins_matrix=contact_bin_matrix,
-                                               bins_ids=bins_to_idx)
+                                               bins_to_idx=bins_to_idx,
+                                               idx_to_bins=idx_to_bins)
 
                 if occupied_rad51.state == 'unbound':
                     occupied_rad51 = new_bindings
@@ -497,11 +499,12 @@ if __name__ == '__main__':
         #####################################################################
         """
 
+        timeseries_name = dir_simu + '/timeseries_' + simu_id + '_cell_' + str(cell)
         if saver < 3:
             """ --- single plots --- """
-            fname = dir_simu + '/timeseries_' + simu_id + '_cell_' + str(cell)
+            single_plot_name = dir_simu + '/timeseries_' + simu_id + '_cell_' + str(cell)
             df_sc_binding_ts = sc_binding_ts.to_pandas()
-            df_sc_binding_ts.to_csv(fname + '.csv', sep='\t')
+            df_sc_binding_ts.to_csv(single_plot_name + '.csv', sep='\t')
 
             simple_plot(x=np.arange(sim_protocol.num_time_step),
                         y=np.asarray(list(sc_binding_ts.heterologies.values())),
@@ -513,10 +516,10 @@ if __name__ == '__main__':
             saver += 1
 
     # go next cell
-    fname = dir_simu + '/population_timeseries'
+    pop_time_series_name = dir_simu + '/population_timeseries'
     df_pop_time_series = pop_time_series.to_pandas()
     df_pop_time_series = df_pop_time_series.round({'prob_detect_all': 4, 'prob_detect_zip': 4})
-    df_pop_time_series.to_csv(fname + '.csv', sep='\t')
+    df_pop_time_series.to_csv(pop_time_series_name + '.csv', sep='\t')
 
     simple_plot(x=np.arange(sim_protocol.num_time_step),
                 y=np.asarray(list(pop_time_series.prob_detect_all.values())),
@@ -525,7 +528,7 @@ if __name__ == '__main__':
                 xlab='time (no. unit)',
                 ylab='Probability of detection',
                 figsize=(16, 12),
-                export_name=fname + '_homologies.png')
+                export_name=pop_time_series_name + '_homologies.png')
 
     simple_plot(x=np.arange(sim_protocol.num_time_step),
                 y=np.asarray(list(pop_time_series.prob_detect_zip.values())),
@@ -534,14 +537,14 @@ if __name__ == '__main__':
                 xlab='time (no. unit)',
                 ylab='Probability of detection',
                 figsize=(16, 12),
-                export_name=fname + '_invasion.png')
+                export_name=pop_time_series_name + '_invasion.png')
 
-    # if sim_protocol.mode == 'bins':
-    #     fname = dir_simu + '/contact_bins'
-    #     for f_uid in fragments_uid:
-    #         chromosome_contacts.contacts[f_uid] = np.divide(chromosome_contacts.contacts[f_uid], sim_protocol.nb_cells)
-    #         df_chromosome_contacts = chromosome_contacts.to_pandas(f_uid)
-    #         df_chromosome_contacts.to_csv(fname+'_'+str(f_uid)+'.csv', sep='\t', index=False)
+    if sim_protocol.mode == 'bins':
+        fname = dir_simu + '/contact_bins'
+        for f_uid in fragments_uid:
+            chromosome_contacts.contacts[f_uid] = np.divide(chromosome_contacts.contacts[f_uid], sim_protocol.nb_cells)
+            df_chromosome_contacts = chromosome_contacts.to_pandas(f_uid)
+            df_chromosome_contacts.to_csv(fname+'_'+str(f_uid)+'.csv', sep='\t', index=False)
 
     if sim_protocol.progressbar:
         n_pbar.close()

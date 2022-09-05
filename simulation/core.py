@@ -86,7 +86,8 @@ def genome_wide_sei(initial_binding_tries: np.int64,
                     mode: str,
                     kon: Union[int, float],
                     bins_matrix: Optional[np.ndarray],
-                    bins_ids: Optional[dict]) -> RAD51:
+                    bins_to_idx: Optional[dict],
+                    idx_to_bins: Optional[dict]) -> RAD51:
 
     # choose region of LY weighted by available microhomologies
     # don't let those already occupied be chosen
@@ -120,10 +121,8 @@ def genome_wide_sei(initial_binding_tries: np.int64,
         if mode == 'bins':
             current_match_contact_freq = bins_matrix[matches[binding_try], :]
             encounters_idx = np.where(current_match_contact_freq > 0)[0]
-            candidate_bins = np.array([])
-            for k, v in bins_ids.items():
-                if v in encounters_idx:
-                    candidate_bins = np.append(candidate_bins, k)
+            candidate_bins = [idx_to_bins[x] for x in encounters_idx]
+
             probs = current_match_contact_freq[encounters_idx] / np.sum(current_match_contact_freq[encounters_idx])
             bins = np.append(bins, np.random.choice(candidate_bins, replace=False, p=probs))
 
@@ -197,7 +196,8 @@ def genome_wide_sei(initial_binding_tries: np.int64,
         if len(remove) > 0:
             identities = np.delete(identities, remove)
             matches = np.delete(matches, remove)
-            bins = np.delete(bins, remove)
+            if mode == 'bins':
+                bins = np.delete(bins, remove)
 
     # LYS alignment or miss-alignments
     # for LYS, match to correct by heterology within lys already allowed
