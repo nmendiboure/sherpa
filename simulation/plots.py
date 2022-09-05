@@ -36,7 +36,7 @@ def heatmap(finput: str,
 
     df = pd.read_csv(finput, header=0, sep='\t')
     plt.figure(figsize=(30, 20))
-    # df[df < 3] = np.nan
+    df[df == 0] = np.nan
     # sns.color_palette("mako", as_cmap=True)
     sns.heatmap(df, cmap=cmap)
     plt.savefig(foutput, dpi=200)
@@ -44,6 +44,6 @@ def heatmap(finput: str,
 
 
 if __name__ == '__main__':
-    heatmap(finput='../data/records/200_1_0.8_0.4_0_5_500/contact_bins_2000.csv',
-            foutput='../data/records/200_1_0.8_0.4_0_5_500/heatmap_contact_bins_2000.jpg',
+    heatmap(finput='../data/records/600_10_0.8_0.4_0_4_400/contact_bins_2000.csv',
+            foutput='../data/records/600_10_0.8_0.4_0_4_400/heatmap_contact_bins_2000.jpg',
             cmap='rocket_r')
