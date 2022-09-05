@@ -96,7 +96,7 @@ if __name__ == '__main__':
     ##########################################################################################################
     """
     sim_protocol = Protocol(mode='bins',
-                            progressbar=True,
+                            progressbar=False,
                             seed=None,
                             num_time_step=400,
                             nb_cells=3,

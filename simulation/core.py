@@ -158,7 +158,7 @@ def genome_wide_sei(initial_binding_tries: np.int64,
 
     if mode == 'bins':
         for ii_bin in range(len(bins)):
-            if bins[ii_bin] == 'chr2_460000_470000' or bins[ii_bin] == 'chr2_470000_480000':
+            if bins[ii_bin] == 'chr2_470000_480000':
                 identities = np.append(identities, 'LYS')
             else:
                 identities = np.append(identities, 'H')
