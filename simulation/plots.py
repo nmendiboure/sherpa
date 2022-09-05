@@ -1,9 +1,7 @@
-import copy
 import pandas as pd
 import numpy as np
 import seaborn as sns
 import matplotlib.pyplot as plt
-from collections import Counter
 from typing import Union, Optional
 
 
@@ -19,8 +17,8 @@ def simple_plot(x: Union[np.ndarray, list],
                 ):
 
     fig = plt.figure(figsize=figsize)
-    for l in range(y.shape[0]):
-        plt.plot(x, y[l], label=labels[l])
+    for ll in range(y.shape[0]):
+        plt.plot(x, y[ll], label=labels[ll])
 
     plt.title(title)
     plt.xlabel(xlab)
@@ -32,24 +30,20 @@ def simple_plot(x: Union[np.ndarray, list],
         fig.savefig(export_name + '.png')
 
 
-def heatmap(df):
-    chr_vline = []
-    for i, v in enumerate(df.columns[1:]):
-        if (v.split("_")[1] == '1'):
-            chr_vline.append(i)
+def heatmap(finput: str,
+            foutput: str,
+            cmap: Optional[Union[str, list]]):
 
-    df_dict_fragment = {}
-    for fragment in fragments_list:
-        df_dict_fragment["df%s" % fragment] = df[df["length"] == fragment].iloc[:, 1:]
-        df_dict_fragment["df%s" % fragment].index = range(num_time_steps)
+    df = pd.read_csv(finput, header=0, sep='\t')
+    plt.figure(figsize=(30, 20))
+    # df[df < 3] = np.nan
+    # sns.color_palette("mako", as_cmap=True)
+    sns.heatmap(df, cmap=cmap)
+    plt.savefig(foutput, dpi=200)
+    plt.close()
 
-        plt.figure(figsize=(30, 20))
-        df_filtered = copy.deepcopy(df_dict_fragment["df%s" % fragment])
-        df_filtered[df_dict_fragment["df%s" % fragment] < 3] = np.nan
-        # sns.color_palette("mako", as_cmap=True)
-        ax = sns.heatmap(df_filtered, cmap="rocket_r")
-        # ax.vlines(chr_vline, *ax.get_xlim(), color="green", linewidth =1, linestyle="-")
-        plt.savefig(path + "chromosomes_contact_heatmap_" + str(fragment) + ".jpg", dpi=200)
-        plt.close()
 
-    print(dir_path)
+if __name__ == '__main__':
+    heatmap(finput='../data/records/200_1_0.8_0.4_0_5_500/contact_bins_2000.csv',
+            foutput='../data/records/200_1_0.8_0.4_0_5_500/heatmap_contact_bins_2000.jpg',
+            cmap='rocket_r')
