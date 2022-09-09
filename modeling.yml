@@ -1,4 +1,4 @@
-name: kenobi
+name: modeling
 channels:
   - conda-forge
   - defaults
