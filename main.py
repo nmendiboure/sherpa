@@ -100,15 +100,15 @@ if __name__ == '__main__':
                             progressbar=True,
                             seed=None,
                             num_time_step=600,
-                            nb_cells=20,
-                            tethering=4,
-                            sw=400,
+                            nb_cells=10,
+                            tethering=5,
+                            sw=500,
                             kon=0.8,
                             koff1=0.4,
                             koff2=0.05,
-                            ke1=0.0001,
-                            ke2=0.00001,
-                            nb_rad54=12,
+                            ke1=0.001,
+                            ke2=0.0001,
+                            nb_rad54=10,
                             nb_rdh54=4)
 
     np.random.seed(sim_protocol.seed)
@@ -585,7 +585,7 @@ if __name__ == '__main__':
 
             heatmap(finput=dir_simu + '/contact_bins_' + str(f_uid)+'.csv',
                     foutput=dir_plot + '/heatmap_contact_bins_' + str(f_uid) + '.jpg',
-                    cmap='rocket_r')
+                    cmap='crest')
 
     if sim_protocol.progressbar:
         n_pbar.close()

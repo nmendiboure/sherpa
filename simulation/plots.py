@@ -32,7 +32,7 @@ def simple_plot(x: Union[np.ndarray, list],
 
 def heatmap(finput: str,
             foutput: str,
-            cmap: Optional[Union[str, list]]):
+            cmap: Optional[Union[str, list]] = 'crest'):
 
     df = pd.read_csv(finput, header=0, sep='\t')
     plt.figure(figsize=(30, 20))
@@ -44,6 +44,6 @@ def heatmap(finput: str,
 
 
 if __name__ == '__main__':
-    heatmap(finput='../data/records/600_50_0.8_0.4_0_5_500/contact_bins_2000.csv',
-            foutput='../data/records/600_50_0.8_0.4_0_5_500/heatmap_contact_bins_2000.jpg',
-            cmap='rocket_r')
+    dir_plot = '../data/records/800_100_0.8_0.4_0.05_5_500'
+    heatmap(finput=dir_plot + '/contact_bins_2000.csv',
+            foutput=dir_plot + '/plots/heatmap_contact_bins_2000.jpg')
