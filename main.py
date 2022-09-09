@@ -11,7 +11,7 @@ from collections import Counter
 from simulation.core import genome_wide_sei, tethering, invasion
 from simulation.proteins import RAD51, RAD54, RDH54
 from simulation.genome import Fragment
-from simulation.utils import find_nearest, self_micros_format, contacts_bins_format
+from simulation.utils import is_debug, find_nearest, self_micros_format, contacts_bins_format
 from simulation.plots import simple_plot, heatmap
 from simulation.experiment import Protocol, PopTimeSeries, SummaryStats, BindingTimeSeries, Occupancies, ContactBins
 
@@ -99,8 +99,8 @@ if __name__ == '__main__':
     sim_protocol = Protocol(mode='bins',
                             progressbar=True,
                             seed=None,
-                            num_time_step=600,
-                            nb_cells=50,
+                            num_time_step=100,
+                            nb_cells=1,
                             tethering=5,
                             sw=500,
                             kon=0.8,
@@ -113,6 +113,8 @@ if __name__ == '__main__':
 
     np.random.seed(sim_protocol.seed)
     c_pbar, f_pbar, t_pbar, n_pbar = (range(0) for _ in range(4))
+    if is_debug() and sim_protocol.progressbar is True:
+        sim_protocol.progressbar = False
 
     """"
     #####################################################################
@@ -294,7 +296,6 @@ if __name__ == '__main__':
                                                mode=sim_protocol.mode,
                                                kon=sim_protocol.kon,
                                                bins_matrix=contact_bin_matrix,
-                                               bins_to_idx=bins_to_idx,
                                                idx_to_bins=idx_to_bins)
 
                 if occupied_rad51.state == 'unbound':

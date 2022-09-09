@@ -86,7 +86,6 @@ def genome_wide_sei(initial_binding_tries: np.int64,
                     mode: str,
                     kon: Union[int, float],
                     bins_matrix: Optional[np.ndarray],
-                    bins_to_idx: Optional[dict],
                     idx_to_bins: Optional[dict]) -> RAD51:
 
     # choose region of LY weighted by available microhomologies
@@ -114,8 +113,8 @@ def genome_wide_sei(initial_binding_tries: np.int64,
             # We draw a site among those available which will be matched with an MH according to the respective
             # probabilities of the MHs :
 
-            probs = current_fragment.mh_probs[open_sites] / np.sum(current_fragment.mh_probs[open_sites])
-            candidate = np.random.choice(open_sites, size=1, replace=False, p=probs)
+            probs1 = current_fragment.mh_probs[open_sites] / np.sum(current_fragment.mh_probs[open_sites])
+            candidate = np.random.choice(open_sites, size=1, replace=False, p=probs1)
             matches = np.append(matches, candidate)
 
         if mode == 'bins':
@@ -123,8 +122,8 @@ def genome_wide_sei(initial_binding_tries: np.int64,
             encounters_idx = np.where(current_match_contact_freq > 0)[0]
             candidate_bins = [idx_to_bins[x] for x in encounters_idx]
 
-            probs = current_match_contact_freq[encounters_idx] / np.sum(current_match_contact_freq[encounters_idx])
-            bins = np.append(bins, np.random.choice(candidate_bins, replace=False, p=probs))
+            probs2 = current_match_contact_freq[encounters_idx] / np.sum(current_match_contact_freq[encounters_idx])
+            bins = np.append(bins, np.random.choice(candidate_bins, replace=False, p=probs2))
 
         # Where there is a match with an MH, we consider that the site concerned is no longer available, we remove it
         # from the index open.sites; To be sure that the next matches will not overlap with the previous ones,
@@ -173,8 +172,8 @@ def genome_wide_sei(initial_binding_tries: np.int64,
             else:
                 id_probs = np.append(id_probs, 1 / current_fragment.mh_occurrences[match])
 
-            probs = [np.max([0, 1 - id_probs[ii_match]]), id_probs[ii_match]]
-            choices = np.random.choice(['H', 'LYS'], size=1, p=probs)
+            probs3 = [np.max([0, 1 - id_probs[ii_match]]), id_probs[ii_match]]
+            choices = np.random.choice(['H', 'LYS'], size=1, p=probs3)
             identities = np.append(identities, choices)
 
     # donor_ids : vector of extracted SE that invaded lys2 (and not heterology (H))

@@ -1,6 +1,20 @@
+import sys
 import numpy as np
 import pandas as pd
 from typing import Tuple
+
+
+def is_debug() -> bool:
+    gettrace = getattr(sys, 'gettrace', None)
+
+    if gettrace is None:
+        return False
+    else:
+        v = gettrace()
+        if v is None:
+            return False
+        else:
+            return True
 
 
 def varange(x: np.ndarray, n) -> np.ndarray:
@@ -57,3 +71,4 @@ def contacts_bins_format(path_to_contacts: str,
 if __name__ == '__main__':
     my_array = np.array([10, 20, 30, 40])
     print(varange(my_array, 2))
+    print("debug mode : " + str(is_debug()))
