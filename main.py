@@ -100,16 +100,16 @@ if __name__ == '__main__':
                             progressbar=True,
                             seed=None,
                             num_time_step=600,
-                            nb_cells=5,
+                            nb_cells=50,
                             tethering=5,
                             sw=500,
                             kon=0.8,
                             koff1=0.4,
-                            koff2=0,
+                            koff2=0.05,
                             ke1=0,
                             ke2=0,
-                            nb_rad54=0,
-                            nb_rdh54=0)
+                            nb_rad54=10,
+                            nb_rdh54=4)
 
     np.random.seed(sim_protocol.seed)
     c_pbar, f_pbar, t_pbar, n_pbar = (range(0) for _ in range(4))
