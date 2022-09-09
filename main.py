@@ -566,7 +566,7 @@ if __name__ == '__main__':
                 xlab='time (no. unit)',
                 ylab='Probability of detection',
                 figsize=(16, 12),
-                export_name=dir_plot + '/population_timeseries' + '_homologies.png')
+                export_name=dir_plot + '/population_timeseries' + '_homologies')
 
     simple_plot(x=np.arange(sim_protocol.num_time_step),
                 y=np.asarray(list(pop_time_series.prob_detect_zip.values())),
@@ -575,7 +575,7 @@ if __name__ == '__main__':
                 xlab='time (no. unit)',
                 ylab='Probability of detection',
                 figsize=(16, 12),
-                export_name=dir_plot + '/population_timeseries' + '_invasion.png')
+                export_name=dir_plot + '/population_timeseries' + '_invasion')
 
     if sim_protocol.mode == 'bins':
         for f_uid in fragments_uid:
