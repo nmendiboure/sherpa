@@ -12,7 +12,7 @@ from simulation.core import genome_wide_sei, tethering, invasion
 from simulation.proteins import RAD51, RAD54, RDH54
 from simulation.genome import Fragment
 from simulation.utils import find_nearest, self_micros_format, contacts_bins_format
-from simulation.plots import simple_plot
+from simulation.plots import simple_plot, heatmap
 from simulation.experiment import Protocol, PopTimeSeries, SummaryStats, BindingTimeSeries, Occupancies, ContactBins
 
 """
@@ -100,9 +100,9 @@ if __name__ == '__main__':
                             progressbar=True,
                             seed=None,
                             num_time_step=600,
-                            nb_cells=10,
-                            tethering=4,
-                            sw=400,
+                            nb_cells=5,
+                            tethering=5,
+                            sw=500,
                             kon=0.8,
                             koff1=0.4,
                             koff2=0,
@@ -133,11 +133,20 @@ if __name__ == '__main__':
                                                    str(sim_protocol.sw))
 
     dir_simu = dir_rec + simu_id
+    dir_ts = dir_simu + '/timeseries'
+    dir_plot = dir_simu + '/plots'
+
     if not os.path.exists(dir_simu):
         os.makedirs(dir_simu)
     else:
         shutil.rmtree(dir_simu)
         os.makedirs(dir_simu)
+
+    if not os.path.exists(dir_ts):
+        os.makedirs(dir_ts)
+
+    if not os.path.exists(dir_plot):
+        os.makedirs(dir_plot)
 
     """"
     #####################################################################
@@ -216,11 +225,10 @@ if __name__ == '__main__':
                                           lengths=fragments_uid,
                                           bound={},
                                           heterologies={})  # Over the course of an invasion round
-        if saver < 3:
-            for ll in fragments_uid:
-                sc_binding_ts.bound[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
-                sc_binding_ts.heterologies[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
-            del ll
+        for ll in fragments_uid:
+            sc_binding_ts.bound[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
+            sc_binding_ts.heterologies[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
+        del ll
 
         """ --- FOR EACH FRAGMENT --- """
         if sim_protocol.progressbar:
@@ -499,27 +507,24 @@ if __name__ == '__main__':
         #####################################################################
         """
 
-        timeseries_name = dir_simu + '/timeseries_' + simu_id + '_cell_' + str(cell)
-        if saver < 3:
-            """ --- single plots --- """
-            single_plot_name = dir_simu + '/timeseries_' + simu_id + '_cell_' + str(cell)
-            df_sc_binding_ts = sc_binding_ts.to_pandas()
-            df_sc_binding_ts.to_csv(single_plot_name + '.csv', sep='\t')
+        df_sc_binding_ts = sc_binding_ts.to_pandas()
+        df_sc_binding_ts.to_csv(dir_ts + '/timeseries_' + simu_id + '_cell_' + str(cell) + '.csv', sep='\t')
 
+        if saver < 3:
+            """ --- single cell timeseries plots --- """
             simple_plot(x=np.arange(sim_protocol.num_time_step),
                         y=np.asarray(list(sc_binding_ts.heterologies.values())),
                         xlab='time (no. unit)',
                         ylab='heterologies (nts)',
                         labels=['500', '1000', '2000'],
                         figsize=(16, 12),
-                        export_name=dir_simu + '/heterologies_' + str(cell) + '.png')
+                        export_name=dir_plot + '/heterologies_' + str(cell) + '.png')
             saver += 1
 
     # go next cell
-    pop_time_series_name = dir_simu + '/population_timeseries'
     df_pop_time_series = pop_time_series.to_pandas()
     df_pop_time_series = df_pop_time_series.round({'prob_detect_all': 4, 'prob_detect_zip': 4})
-    df_pop_time_series.to_csv(pop_time_series_name + '.csv', sep='\t')
+    df_pop_time_series.to_csv(dir_simu + '/population_timeseries' + '.csv', sep='\t')
 
     simple_plot(x=np.arange(sim_protocol.num_time_step),
                 y=np.asarray(list(pop_time_series.prob_detect_all.values())),
@@ -528,7 +533,7 @@ if __name__ == '__main__':
                 xlab='time (no. unit)',
                 ylab='Probability of detection',
                 figsize=(16, 12),
-                export_name=pop_time_series_name + '_homologies.png')
+                export_name=dir_plot + '/population_timeseries' + '_homologies.png')
 
     simple_plot(x=np.arange(sim_protocol.num_time_step),
                 y=np.asarray(list(pop_time_series.prob_detect_zip.values())),
@@ -537,14 +542,17 @@ if __name__ == '__main__':
                 xlab='time (no. unit)',
                 ylab='Probability of detection',
                 figsize=(16, 12),
-                export_name=pop_time_series_name + '_invasion.png')
+                export_name=dir_plot + '/population_timeseries' + '_invasion.png')
 
     if sim_protocol.mode == 'bins':
-        fname = dir_simu + '/contact_bins'
         for f_uid in fragments_uid:
             chromosome_contacts.contacts[f_uid] = np.divide(chromosome_contacts.contacts[f_uid], sim_protocol.nb_cells)
             df_chromosome_contacts = chromosome_contacts.to_pandas(f_uid)
-            df_chromosome_contacts.to_csv(fname+'_'+str(f_uid)+'.csv', sep='\t', index=False)
+            df_chromosome_contacts.to_csv(dir_simu + '/contact_bins_' + str(f_uid)+'.csv', sep='\t', index=False)
+
+            heatmap(finput=dir_simu + '/contact_bins_' + str(f_uid)+'.csv',
+                    foutput=dir_plot + '/heatmap_contact_bins' + str(f_uid) + '.jpg',
+                    cmap='rocket_r')
 
     if sim_protocol.progressbar:
         n_pbar.close()
