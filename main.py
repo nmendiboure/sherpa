@@ -99,16 +99,16 @@ if __name__ == '__main__':
     sim_protocol = Protocol(mode='bins',
                             progressbar=True,
                             seed=None,
-                            num_time_step=100,
-                            nb_cells=1,
-                            tethering=5,
-                            sw=500,
+                            num_time_step=600,
+                            nb_cells=20,
+                            tethering=4,
+                            sw=400,
                             kon=0.8,
                             koff1=0.4,
                             koff2=0.05,
-                            ke1=0,
-                            ke2=0,
-                            nb_rad54=10,
+                            ke1=0.0001,
+                            ke2=0.00001,
+                            nb_rad54=12,
                             nb_rdh54=4)
 
     np.random.seed(sim_protocol.seed)
@@ -465,12 +465,44 @@ if __name__ == '__main__':
                 pop_time_series.prob_detect_all[fragment.uid][t] += prob_detection_all
                 pop_time_series.prob_detect_zip[fragment.uid][t] += prob_detection_zip
 
+                """"
+                #####################################################################
+                #######           CHROMOSOME CONTACT BINS DATAFRAME           #######
+                #####################################################################
+                """
+
                 if sim_protocol.mode == 'bins':
                     if len(occupied_rad51.genome_bins) > 0:
                         current_contacts = Counter(occupied_rad51.genome_bins)
                         for ctc in list(current_contacts.keys()):
                             ctc_idx = bins_to_idx[ctc]
                             chromosome_contacts.contacts[fragment.uid][t][ctc_idx] += current_contacts[ctc]
+
+                """"
+                #####################################################################
+                #######           PROBABILITY OF STARTING EXTENSION           #######
+                #####################################################################
+                """
+
+                if occupied_rad54.invasion_status.sum() < occupied_rad54.nb_prot and sim_protocol.ke1 > 0:
+                    stop = False
+                    if occupied_rad54.invasion_status[-1] == 1:
+                        yke1 = np.random.uniform(0, 1)
+                        if yke1 < sim_protocol.ke1:
+                            stop = True
+                    else:
+                        for invasion_size in occupied_rad54.invasion_size:
+                            if invasion_size >= 16:
+                                yke2 = np.random.uniform(0, 1)
+                                if yke2 < sim_protocol.ke2:
+                                    stop = True
+                                    break
+                    if stop:
+                        if sim_protocol.progressbar:
+                            n_pbar.update(sim_protocol.num_time_step - t)
+                            t_pbar.update(sim_protocol.num_time_step - t)
+                            sleep(0.0001)
+                        break
 
                 """"
                 #####################################################################
@@ -487,18 +519,18 @@ if __name__ == '__main__':
                 if sim_protocol.progressbar:
                     if t % 10 == 0:
                         t_pbar.update(10)
-                        sleep(0.001)
+                        sleep(0.0001)
                     n_pbar.update(1)
 
             # go next time step
             if sim_protocol.progressbar:
                 f_pbar.update(1)
-                sleep(0.01)
+                sleep(0.001)
 
         # go next fragment
         if sim_protocol.progressbar:
             c_pbar.update(1)
-            sleep(0.1)
+            sleep(0.01)
 
         celltracker = celltracker + 1
 
@@ -552,7 +584,7 @@ if __name__ == '__main__':
             df_chromosome_contacts.to_csv(dir_simu + '/contact_bins_' + str(f_uid)+'.csv', sep='\t', index=False)
 
             heatmap(finput=dir_simu + '/contact_bins_' + str(f_uid)+'.csv',
-                    foutput=dir_plot + '/heatmap_contact_bins' + str(f_uid) + '.jpg',
+                    foutput=dir_plot + '/heatmap_contact_bins_' + str(f_uid) + '.jpg',
                     cmap='rocket_r')
 
     if sim_protocol.progressbar:
