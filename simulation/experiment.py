@@ -7,7 +7,7 @@ import pandas as pd
 class Protocol(object):
     mode: str
     progressbar: bool
-    seed: float | int
+    seed: float | int | None
     num_time_step: int
     nb_cells: int
     tethering: int
@@ -50,7 +50,7 @@ class PopTimeSeries(object):
 class ContactBins(object):
     timepoints: int
     bins: list | np.ndarray
-    lengths: str | int | float
+    lengths: list[str | int | float]
     contacts: dict[str, np.ndarray]
 
     def to_pandas(self, fragment_uid) -> pd.DataFrame:
