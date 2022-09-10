@@ -38,7 +38,7 @@ LY2000_self_micros = self_micros_format('LY2000')
 L1000_self_micros = self_micros_format('L1000')
 L500_self_micros = self_micros_format('L500')
 
-contact_bin_matrix, bins_to_idx = contacts_bins_format(
+contact_bin_matrix, bins_to_idx, bins_to_freq = contacts_bins_format(
     path_to_contacts="./data/LYS2/LeftDSB_contacts_100000_110000_10kb.tsv",
     path_to_bins="./data/LYS2/LY_occurences_per_8bp_with_bins.csv",
     bin_size=10000)
@@ -100,15 +100,15 @@ if __name__ == '__main__':
                             progressbar=True,
                             seed=None,
                             num_time_step=600,
-                            nb_cells=10,
-                            tethering=5,
-                            sw=500,
+                            nb_cells=50,
+                            tethering=4,
+                            sw=400,
                             kon=0.8,
                             koff1=0.4,
-                            koff2=0.05,
-                            ke1=0.001,
-                            ke2=0.0001,
-                            nb_rad54=10,
+                            koff2=0.1,
+                            ke1=0.0001,
+                            ke2=0.00001,
+                            nb_rad54=12,
                             nb_rdh54=4)
 
     np.random.seed(sim_protocol.seed)
@@ -272,6 +272,7 @@ if __name__ == '__main__':
                     if len(occupied_rad51.donor_invasion) != Counter(occupied_rad51.donor_invasion)['H']:
                         new_bindings = tethering(rad51_state=occupied_rad51,
                                                  current_fragment=fragment,
+                                                 mode=sim_protocol.mode,
                                                  kon=sim_protocol.kon,
                                                  window=sim_protocol.sw,
                                                  bindings_per_tethering=sim_protocol.tethering)
@@ -512,7 +513,7 @@ if __name__ == '__main__':
                 #####################################################################
                 """
 
-                if saver < 3:
+                if saver < 10:
                     occupancies = np.where(lys2_occupancy.bound == 'yes')[0]
                     sc_binding_ts.bound[fragment.uid][t] = len(occupancies)
                     sc_binding_ts.heterologies[fragment.uid][t] = \
@@ -545,7 +546,7 @@ if __name__ == '__main__':
         df_sc_binding_ts = sc_binding_ts.to_pandas()
         df_sc_binding_ts.to_csv(dir_ts + '/timeseries_' + simu_id + '_cell_' + str(cell) + '.csv', sep='\t')
 
-        if saver < 3:
+        if saver < 10:
             """ --- single cell timeseries plots --- """
             simple_plot(x=np.arange(sim_protocol.num_time_step),
                         y=np.asarray(list(sc_binding_ts.heterologies.values())),
@@ -587,6 +588,8 @@ if __name__ == '__main__':
 
             heatmap(finput=dir_simu + '/contact_bins_' + str(f_uid)+'.csv',
                     foutput=dir_plot + '/heatmap_contact_bins_' + str(f_uid) + '.jpg',
+                    filter=2/sim_protocol.nb_cells,
+                    dpi=300,
                     cmap='crest')
 
     if sim_protocol.progressbar:
