@@ -100,12 +100,12 @@ if __name__ == '__main__':
                             progressbar=True,
                             seed=None,
                             num_time_step=600,
-                            nb_cells=100,
-                            tethering=4,
-                            sw=400,
-                            kon=0.9,
-                            koff1=0.5,
-                            koff2=0.125,
+                            nb_cells=60,
+                            tethering=2,
+                            sw=250,
+                            kon=0.8,
+                            koff1=0.4,
+                            koff2=0.085,
                             ke1=0,
                             ke2=0,
                             nb_rad54=12,
@@ -269,22 +269,22 @@ if __name__ == '__main__':
                     #####################################################################
                     """
 
-                    if len(occupied_rad51.donor_invasion) != Counter(occupied_rad51.donor_invasion)['H']:
-                        new_bindings = tethering(rad51_state=occupied_rad51,
-                                                 current_fragment=fragment,
-                                                 mode=sim_protocol.mode,
-                                                 kon=sim_protocol.kon,
-                                                 window=sim_protocol.sw,
-                                                 bindings_per_tethering=sim_protocol.tethering)
+                    # if len(occupied_rad51.donor_invasion) != Counter(occupied_rad51.donor_invasion)['H']:
+                    new_bindings = tethering(rad51_state=occupied_rad51,
+                                             current_fragment=fragment,
+                                             mode=sim_protocol.mode,
+                                             kon=sim_protocol.kon,
+                                             window=sim_protocol.sw,
+                                             bindings_per_tethering=sim_protocol.tethering)
 
-                        occupied_rad51.donor_invasion = np.append(occupied_rad51.donor_invasion,
-                                                                  new_bindings.donor_invasion)
+                    occupied_rad51.donor_invasion = np.append(occupied_rad51.donor_invasion,
+                                                              new_bindings.donor_invasion)
 
-                        occupied_rad51.lys2_microhomology = np.append(occupied_rad51.lys2_microhomology,
-                                                                      new_bindings.lys2_microhomology)
-                        if sim_protocol.mode == 'bins':
-                            occupied_rad51.genome_bins = np.append(occupied_rad51.genome_bins,
-                                                                   new_bindings.genome_bins)
+                    occupied_rad51.lys2_microhomology = np.append(occupied_rad51.lys2_microhomology,
+                                                                  new_bindings.lys2_microhomology)
+                    if sim_protocol.mode == 'bins':
+                        occupied_rad51.genome_bins = np.append(occupied_rad51.genome_bins,
+                                                               new_bindings.genome_bins)
 
                 """"
                 #####################################################################
@@ -588,7 +588,7 @@ if __name__ == '__main__':
 
             heatmap(finput=dir_simu + '/contact_bins_' + str(f_uid)+'.csv',
                     foutput=dir_plot + '/heatmap_contact_bins_' + str(f_uid) + '.jpg',
-                    filter=2/sim_protocol.nb_cells,
+                    filter=(1 + 0.001*int(f_uid))/sim_protocol.nb_cells,
                     dpi=300,
                     cmap='crest')
 
