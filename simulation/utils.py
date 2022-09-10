@@ -46,12 +46,13 @@ def self_micros_format(label: str) -> dict:
 
 def contacts_bins_format(path_to_contacts: str,
                          path_to_bins: str,
-                         bin_size: int) -> Tuple[np.ndarray, dict]:
+                         bin_size: int) -> Tuple[np.ndarray, dict, dict]:
     df_sequences_per_bin = pd.read_csv(path_to_bins, header=0)
     sequences_bins = np.array([col for col in df_sequences_per_bin.columns][1:], dtype='<U22')
 
     df_contacts_per_bin = pd.read_csv(path_to_contacts, sep="\t", header=0)
     df_contacts_per_bin = df_contacts_per_bin.rename(columns={df_contacts_per_bin.columns[-1]: "frequency"})
+    frequencies = df_contacts_per_bin['frequency'].values
     contacts_bins = []
 
     for i in range(df_contacts_per_bin.shape[0]):
@@ -62,10 +63,11 @@ def contacts_bins_format(path_to_contacts: str,
 
     to_remove = np.where(~np.isin(sequences_bins, contacts_bins))[0]
     new_df_sequences_per_bin = df_sequences_per_bin.drop(columns=sequences_bins[to_remove])
-    bins_dict = {k: v for v, k in enumerate(np.delete(sequences_bins, to_remove))}
+    bins_to_ids = {k: v for v, k in enumerate(np.delete(sequences_bins, to_remove))}
+    bins_to_freq = dict(zip(contacts_bins, frequencies))
 
     contacts_bins_matrix = new_df_sequences_per_bin.iloc[:, 1:].to_numpy() * df_contacts_per_bin['frequency'].values
-    return contacts_bins_matrix, bins_dict
+    return contacts_bins_matrix, bins_to_ids, bins_to_freq
 
 
 if __name__ == '__main__':
