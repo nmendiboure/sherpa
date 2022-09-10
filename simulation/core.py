@@ -216,14 +216,27 @@ def genome_wide_sei(initial_binding_tries: np.int64,
 
 def tethering(rad51_state: RAD51,
               current_fragment: Fragment,
+              mode: str,
               kon: Union[int, float],
               window: int,
-              bindings_per_tethering: int) -> RAD51:
+              bindings_per_tethering: int,
+              bins_to_freq: dict) -> RAD51:
 
-    # correct_bindings : vector of indexes for the micro-homologies (LYS) donors
-    correct_bindings = np.where(rad51_state.donor_invasion.astype('<U16') != 'H')[0]
-    # new_bindings : deep copy of an empty occupied_rad51 ;
     new_bindings_rad51 = RAD51()
+
+    bound_ids = rad51_state.donor_invasion
+    current_bin = ''
+    if mode == 'bins':
+        bound_bins = rad51_state.genome_bins
+        bound_bins_freq = [bins_to_freq[x] for x in bound_bins]
+        probs1 = bound_bins_freq / np.sum(bound_bins_freq)
+        current_bin = np.random.choice(bound_bins, replace=False, size=1, p=probs1)
+        correct_bindings = np.where(bound_bins == current_bin)[0]
+        current_id = bound_ids[correct_bindings][0]
+    else:
+        # correct_bindings = np.where(rad51_state.donor_invasion.astype('<U16') != 'H')[0]
+        correct_bindings = np.random.choice(range(len(bound_ids)), size=1, replace=False)
+        current_id = bound_ids[correct_bindings]
 
     if len(find_occupancies(rad51_state=rad51_state, current_fragment=current_fragment)) == 0:
         return new_bindings_rad51
@@ -245,9 +258,6 @@ def tethering(rad51_state: RAD51,
 
         # current_selocus : index of a lys2_microhomology;
         current_selocus = rad51_state.lys2_microhomology[bindings_index]
-        current_bin = None
-        if len(rad51_state.genome_bins) > 0:
-            current_bin = rad51_state.genome_bins[bindings_index]
 
         if len(bindings) <= 0:
             additionals = None
@@ -275,7 +285,8 @@ def tethering(rad51_state: RAD51,
                 yy = np.random.uniform(0, 1)
                 if yy <= kon:
                     current_bindings = np.append(current_bindings, candidate)
-                    bins = np.append(bins, current_bin)
+                    if mode == 'bins':
+                        bins = np.append(bins, current_bin)
 
                 # We have to remove the candidate from the open sites and the 7 positions upstream and downstream it ;
                 if len(current_bindings) > 0 and current_bindings[-1] == candidate:
@@ -290,7 +301,10 @@ def tethering(rad51_state: RAD51,
     if len(donor_ids) > 0:
         donor_ids = choose_self_micros(donor_index=donor_ids, current_fragment=current_fragment)
 
-    identities = 473927 - donor_ids
+    if current_id == 'H':
+        identities = np.repeat('H', len(donor_ids)).astype('<U16')
+    else:
+        identities = 473927 - donor_ids
 
     new_bindings_rad51.lys2_microhomology = np.append(new_bindings_rad51.lys2_microhomology, bindings)
     new_bindings_rad51.donor_invasion = np.append(new_bindings_rad51.donor_invasion, identities)
@@ -300,10 +314,12 @@ def tethering(rad51_state: RAD51,
         # remove MH ids that have already been counted as donor
         remove = np.where((new_bindings_rad51.donor_invasion.astype('<U16') != 'H')
                           & (np.isin(new_bindings_rad51.donor_invasion, rad51_state.donor_invasion)))[0]
-        if len(remove) > 0:
-            new_bindings_rad51.donor_invasion = np.delete(new_bindings_rad51.donor_invasion, remove)
-            new_bindings_rad51.lys2_microhomology = np.delete(new_bindings_rad51.lys2_microhomology, remove)
-            new_bindings_rad51.genome_bins = np.delete(new_bindings_rad51.genome_bins, remove)
+
+        remove2 = np.where(np.isin(bindings, rad51_state.lys2_microhomology))[0]
+        if len(remove2) > 0:
+            new_bindings_rad51.donor_invasion = np.delete(new_bindings_rad51.donor_invasion, remove2)
+            new_bindings_rad51.lys2_microhomology = np.delete(new_bindings_rad51.lys2_microhomology, remove2)
+            new_bindings_rad51.genome_bins = np.delete(new_bindings_rad51.genome_bins, remove2)
 
     return new_bindings_rad51
 
