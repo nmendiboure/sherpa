@@ -252,7 +252,7 @@ def tethering(rad51_state: RAD51,
         if mode == 'bins':
             current_bin = rad51_state.genome_bins[bindings_index]
 
-        if len(bindings) <= 0:
+        if len(bindings) == 0:
             additional = None
         else:
             additional = bindings
@@ -264,7 +264,7 @@ def tethering(rad51_state: RAD51,
                                       upper_window=current_mh_position + window,
                                       additional_removals=additional)
 
-        if len(open_sites) <= 0:
+        if len(open_sites) == 0:
             continue
         else:
             current_bindings = np.array([], dtype=int)
@@ -294,11 +294,11 @@ def tethering(rad51_state: RAD51,
     if len(donor_ids) > 0:
         donor_ids = choose_self_micros(donor_index=donor_ids, current_fragment=current_fragment)
 
-    for idt in range(len(identities)):
-        if identities[idt] != 'H':
-            identities[idt] = str(473927 - donor_ids[idt])
+    for ii_idt, idt in enumerate(identities):
+        if idt != 'H':
+            identities[ii_idt] = str(473927 - donor_ids[ii_idt])
 
-    new_bindings_rad51.lys2_microhomology = np.append(new_bindings_rad51.lys2_microhomology, bindings)
+    new_bindings_rad51.lys2_microhomology = np.append(new_bindings_rad51.lys2_microhomology, donor_ids)
     new_bindings_rad51.donor_invasion = np.append(new_bindings_rad51.donor_invasion, identities)
     new_bindings_rad51.genome_bins = np.append(new_bindings_rad51.genome_bins, bins)
 
