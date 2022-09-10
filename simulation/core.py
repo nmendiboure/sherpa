@@ -67,7 +67,7 @@ def choose_self_micros(donor_index: np.ndarray,
     for idx, position in enumerate(donor_index):
         if position in current_fragment.self_micros.keys():
             candidates = current_fragment.self_micros[position]
-            chosen_one = int(np.random.choice(candidates, size=1))
+            chosen_one = int(np.random.choice(candidates, replace=False, size=1))
             new_donor_index[idx] = chosen_one
 
     return new_donor_index
@@ -173,7 +173,7 @@ def genome_wide_sei(initial_binding_tries: np.int64,
                 id_probs = np.append(id_probs, 1 / current_fragment.mh_occurrences[match])
 
             probs3 = [np.max([0, 1 - id_probs[ii_match]]), id_probs[ii_match]]
-            choices = np.random.choice(['H', 'LYS'], size=1, p=probs3)
+            choices = np.random.choice(['H', 'LYS'], replace=True, size=1, p=probs3)
             identities = np.append(identities, choices)
 
     # donor_ids : vector of extracted SE that invaded lys2 (and not heterology (H))
@@ -270,7 +270,7 @@ def tethering(rad51_state: RAD51,
                 if len(open_sites) == 1:
                     candidate = open_sites
                 else:
-                    candidate = np.random.choice(open_sites, size=1)
+                    candidate = np.random.choice(open_sites, replace=False, size=1)
 
                 yy = np.random.uniform(0, 1)
                 if yy <= kon:

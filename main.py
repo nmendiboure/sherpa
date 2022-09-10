@@ -390,7 +390,9 @@ if __name__ == '__main__':
                 if sim_protocol.koff2 > 0 and occupied_rad54.invasion_status.sum() > 0:
                     for ii_elt in range(occupied_rad54.nb_prot):
                         if occupied_rad54.invasion_status[ii_elt] == 1:
-                            y = np.random.choice([False, True], p=[sim_protocol.koff2, 1 - sim_protocol.koff2])
+                            y = np.random.choice([False, True],
+                                                 replace=True,
+                                                 p=[sim_protocol.koff2, 1 - sim_protocol.koff2])
                             if ~y:
                                 start = occupied_rad54.positions[ii_elt]
                                 stop = start + occupied_rad54.invasion_size[ii_elt]
