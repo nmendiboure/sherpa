@@ -6,7 +6,7 @@ class Fragment(object):
 
     def __init__(self,
                  sequence: str,
-                 uid: Optional[Union[int, str]],
+                 uid: Optional[int | str],
                  length: int,
                  name: str,
                  microhomologies: Optional[np.ndarray] = np.array([]),

@@ -32,18 +32,21 @@ def simple_plot(x: Union[np.ndarray, list],
 
 def heatmap(finput: str,
             foutput: str,
+            filter: int | float = 0,
+            dpi: int = 300,
             cmap: Optional[Union[str, list]] = 'crest'):
 
     df = pd.read_csv(finput, header=0, sep='\t')
-    plt.figure(figsize=(30, 20))
-    df[df == 0] = np.nan
+    plt.figure(figsize=(36, 20))
+    df[df <= filter] = np.nan
     # sns.color_palette("mako", as_cmap=True)
     sns.heatmap(df, cmap=cmap)
-    plt.savefig(foutput, dpi=200)
+    plt.savefig(foutput, dpi=dpi)
     plt.close()
 
 
 if __name__ == '__main__':
-    dir_plot = '../data/records/800_100_0.8_0.4_0.05_5_500'
+    dir_plot = '../data/records/600_50_0.8_0.4_0.1_4_400'
     heatmap(finput=dir_plot + '/contact_bins_2000.csv',
-            foutput=dir_plot + '/plots/heatmap_contact_bins_2000.jpg')
+            foutput=dir_plot + '/plots/heatmap_contact_bins_2000.jpg',
+            filter=2/50)

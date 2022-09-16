@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 import copy
-from typing import Optional, Union
+from typing import Optional
 
 from .proteins import RAD51
 from .experiment import Occupancies
@@ -26,6 +26,19 @@ def find_occupancies(rad51_state: RAD51,
                      additional_removals: Optional[np.array] = None,
                      lower_window: Optional[int] = -1,
                      upper_window: Optional[int] = 10 ** 6) -> np.array:
+
+    """
+    Find free sites on nucleo-protein filament that are not yet bound to a micro-homology
+
+    :param rad51_state: RAD51 Object that occupancies' information
+    (positions of micro-homology, identities, bins etc ...)
+    :param current_fragment: Fragment object with current fragment uid, length, sequences, self-micros etc ...
+    :param additional_removals: list of additional sites to set as occupied on the NPF
+    :param lower_window: For tethering step, lower boundary to bound micro-homologies on the NPF
+    :param upper_window: For tethering step, upper boundary to bound micro-homologies on the NPF
+    :return: list of position of sites that are free on the NPF
+    """
+
     indices = np.arange(current_fragment.length - 7)
 
     if rad51_state.state == "unbound":
@@ -63,6 +76,14 @@ def find_occupancies(rad51_state: RAD51,
 
 def choose_self_micros(donor_index: np.ndarray,
                        current_fragment: Fragment) -> np.ndarray:
+
+    """
+    Choose the binding site of a 8nts micro-homology when this one occurs multiple times on the NPF itself
+    :param donor_index: list of site's positions that will be bound
+    :param current_fragment: Fragment object with current fragment uid, length, sequences, self-micros etc ...
+    :return: A modified donor_index that takes into account the positions of self-micro-homologies
+    """
+
     new_donor_index = copy.deepcopy(donor_index)
     for idx, position in enumerate(donor_index):
         if position in current_fragment.self_micros.keys():
@@ -84,13 +105,26 @@ def genome_wide_sei(initial_binding_tries: np.int64,
                     rad51_state: RAD51,
                     current_fragment: Fragment,
                     mode: str,
-                    kon: Union[int, float],
+                    kon: int | float,
                     bins_matrix: Optional[np.ndarray],
                     idx_to_bins: Optional[dict]) -> RAD51:
 
-    # choose region of LY weighted by available microhomologies
-    # don't let those already occupied be chosen
+    """
+    Search micro-homologies to bind across the whole genome
 
+    :param initial_binding_tries: number of maximum bindings tries that can be made
+    :param rad51_state: RAD51 Object that occupancies' information
+    (positions of micro-homology, identities, bins etc ...)
+    :param current_fragment: Fragment object with current fragment uid, length, sequences, self-micros etc ...
+    :param mode: precise if the simulation uses the experimental contact bins or not
+    :param kon: probability for each binding try
+    :param bins_matrix: if mode is set as 'bins', matrix of probability/frequence of contact for each 8nts sequences,
+    in each chromosome bins
+    :param idx_to_bins: dict that associates a number to a bin
+    :return: RAD51 Object with new matches / bound
+    """
+
+    # don't let those already occupied be chosen
     open_sites = find_occupancies(rad51_state=rad51_state,
                                   current_fragment=current_fragment)  # indexes of unoccupied sites
 
@@ -216,19 +250,31 @@ def genome_wide_sei(initial_binding_tries: np.int64,
 
 def tethering(rad51_state: RAD51,
               current_fragment: Fragment,
-              kon: Union[int, float],
+              mode: str,
+              kon: int | float,
               window: int,
               bindings_per_tethering: int) -> RAD51:
+    """
+    When micro-homologies are bound to the NPF, we try to bind around each of them a few number of others
 
-    # correct_bindings : vector of indexes for the micro-homologies (LYS) donors
-    correct_bindings = np.where(rad51_state.donor_invasion.astype('<U16') != 'H')[0]
-    # new_bindings : deep copy of an empty occupied_rad51 ;
+    :param rad51_state: RAD51 Object that occupancies' information
+    (positions of micro-homology, identities, bins etc ...)
+    :param current_fragment: Fragment object with current fragment uid, length, sequences, self-micros etc ...
+    :param mode: precise if the simulation uses the experimental contact bins or not
+    :param kon: probability for each binding try
+    :param window: the genomic distance of the tethering effect (per side)
+    :param bindings_per_tethering: bindings allowed to occur per tethering
+    :return: RAD51 Object with new matches / bound obtained by tethering
+    """
+
     new_bindings_rad51 = RAD51()
+    correct_bindings = np.random.permutation(len(rad51_state.donor_invasion))
 
     if len(find_occupancies(rad51_state=rad51_state, current_fragment=current_fragment)) == 0:
         return new_bindings_rad51
 
     bindings = np.array([], dtype=int)
+    identities = np.array([], dtype='<U12')
     bins = np.array([], dtype='<U22')
 
     for bindings_index in correct_bindings:
@@ -243,25 +289,26 @@ def tethering(rad51_state: RAD51,
                                     current_fragment=current_fragment)) == 0:
                 break
 
-        # current_selocus : index of a lys2_microhomology;
-        current_selocus = rad51_state.lys2_microhomology[bindings_index]
+        # current_ph_position : index of a lys2_microhomologie;
+        current_mh_position = rad51_state.lys2_microhomology[bindings_index]
+        current_identity = rad51_state.donor_invasion[bindings_index]
         current_bin = None
-        if len(rad51_state.genome_bins) > 0:
+        if mode == 'bins':
             current_bin = rad51_state.genome_bins[bindings_index]
 
-        if len(bindings) <= 0:
-            additionals = None
+        if len(bindings) == 0:
+            additional = None
         else:
-            additionals = bindings
+            additional = bindings
 
         # We look if we have available open sites around the current MH locus, i.e. into the search windows around it;
         open_sites = find_occupancies(rad51_state=rad51_state,
                                       current_fragment=current_fragment,
-                                      lower_window=current_selocus - window,
-                                      upper_window=current_selocus + window,
-                                      additional_removals=additionals)
+                                      lower_window=current_mh_position - window,
+                                      upper_window=current_mh_position + window,
+                                      additional_removals=additional)
 
-        if len(open_sites) <= 0:
+        if len(open_sites) == 0:
             continue
         else:
             current_bindings = np.array([], dtype=int)
@@ -275,6 +322,7 @@ def tethering(rad51_state: RAD51,
                 yy = np.random.uniform(0, 1)
                 if yy <= kon:
                     current_bindings = np.append(current_bindings, candidate)
+                    identities = np.append(identities, current_identity)
                     bins = np.append(bins, current_bin)
 
                 # We have to remove the candidate from the open sites and the 7 positions upstream and downstream it ;
@@ -290,16 +338,17 @@ def tethering(rad51_state: RAD51,
     if len(donor_ids) > 0:
         donor_ids = choose_self_micros(donor_index=donor_ids, current_fragment=current_fragment)
 
-    identities = 473927 - donor_ids
+    for ii_idt, idt in enumerate(identities):
+        if idt != 'H':
+            identities[ii_idt] = str(473927 - donor_ids[ii_idt])
 
-    new_bindings_rad51.lys2_microhomology = np.append(new_bindings_rad51.lys2_microhomology, bindings)
+    new_bindings_rad51.lys2_microhomology = np.append(new_bindings_rad51.lys2_microhomology, donor_ids)
     new_bindings_rad51.donor_invasion = np.append(new_bindings_rad51.donor_invasion, identities)
     new_bindings_rad51.genome_bins = np.append(new_bindings_rad51.genome_bins, bins)
 
     if rad51_state.state != "unbound" and len(new_bindings_rad51.donor_invasion) > 0:
         # remove MH ids that have already been counted as donor
-        remove = np.where((new_bindings_rad51.donor_invasion.astype('<U16') != 'H')
-                          & (np.isin(new_bindings_rad51.donor_invasion, rad51_state.donor_invasion)))[0]
+        remove = np.where(np.isin(bindings, rad51_state.lys2_microhomology))[0]
         if len(remove) > 0:
             new_bindings_rad51.donor_invasion = np.delete(new_bindings_rad51.donor_invasion, remove)
             new_bindings_rad51.lys2_microhomology = np.delete(new_bindings_rad51.lys2_microhomology, remove)
@@ -320,7 +369,20 @@ def invasion(current_rad54: int,
              current_fragment: Fragment,
              positions_rad54: list[int],
              positions_rdh54: list[int],
-             basal_zip_length: int = 8) -> Union[tuple[int, int], None]:
+             basal_zip_length: int = 8) -> tuple[int, int] | None:
+
+    """
+    Dloop formation
+
+    :param current_rad54: position of current rad54 that will zip the fragment to another rad554/rdh54
+    :param donor_occupancy: state of all well bound mh (heterologous or homologous)
+    :param current_fragment: Fragment object with current fragment uid, length, sequences, self-micros etc ...
+    :param positions_rad54: list of position of all rad54
+    :param positions_rdh54: list of position of all rdh54
+    :param basal_zip_length: number of minimum required bound nucleotides to engage an invasion
+    :return: tuple with position of beginning and position of ending of the invaded fragment
+    """
+
     if donor_occupancy.id[current_rad54] != 'homology':
         return None
 
@@ -340,7 +402,7 @@ def invasion(current_rad54: int,
         stop_pos = np.min(nearest_stop) - 1
 
     invaded_length = stop_pos - start_pos + 1
-    if start_pos == stop_pos and invaded_length < basal_zip_length:
+    if start_pos == stop_pos or invaded_length < basal_zip_length:
         return None
     else:
         return start_pos, stop_pos

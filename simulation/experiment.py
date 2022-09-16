@@ -1,6 +1,4 @@
-from typing import Union, Any
 from dataclasses import dataclass
-
 import numpy as np
 import pandas as pd
 
@@ -9,16 +7,16 @@ import pandas as pd
 class Protocol(object):
     mode: str
     progressbar: bool
-    seed: Any
+    seed: float | int | None
     num_time_step: int
     nb_cells: int
     tethering: int
     sw: int
-    kon: Union[float, int]
-    koff1: Union[float, int]
-    koff2: Union[float, int]
-    ke1: Union[float, int]
-    ke2: Union[float, int]
+    kon: float | int
+    koff1: float | int
+    koff2: float | int
+    ke1: float | int
+    ke2: float | int
     nb_rad54: int
     nb_rdh54: int
     crosslink_density = 500
@@ -26,16 +24,16 @@ class Protocol(object):
 
 @dataclass
 class SummaryStats(object):
-    first_time: dict[str, Union[list[float], np.ndarray]]
-    twoh_time: dict[str, Union[list[float], np.ndarray]]
+    first_time: dict[str, list[float] | np.ndarray]
+    twoh_time: dict[str, list[float] | np.ndarray]
 
 
 @dataclass
 class PopTimeSeries(object):
     timepoints: int
-    lengths: list[Union[str, int, float]]
-    prob_detect_all: dict[str, Union[list[float], np.ndarray]]
-    prob_detect_zip: dict[str, Union[list[float], np.ndarray]]
+    lengths: list[str | int | float]
+    prob_detect_all:  dict[str, list[float] | np.ndarray]
+    prob_detect_zip:  dict[str, list[float] | np.ndarray]
 
     def to_pandas(self) -> pd.DataFrame:
         df = pd.DataFrame(
@@ -51,8 +49,8 @@ class PopTimeSeries(object):
 @dataclass
 class ContactBins(object):
     timepoints: int
-    bins: Union[list, np.ndarray]
-    lengths: list[Union[str, int, float]]
+    bins: list | np.ndarray
+    lengths: list[str | int | float]
     contacts: dict[str, np.ndarray]
 
     def to_pandas(self, fragment_uid) -> pd.DataFrame:
@@ -63,9 +61,9 @@ class ContactBins(object):
 @dataclass
 class BindingTimeSeries(object):
     timepoints: int
-    lengths: list[Union[str, int, float]]
-    bound: dict[str, Union[list[float], np.ndarray]]
-    heterologies: dict[str, Union[list[float], np.ndarray]]
+    lengths: list[str | int | float]
+    bound: dict[str, list[float] | np.ndarray]
+    heterologies: dict[str, list[float] | np.ndarray]
 
     def to_pandas(self) -> pd.DataFrame:
         df = pd.DataFrame(
