@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Optional
 import numpy as np
 import pandas as pd
 
@@ -10,8 +11,6 @@ class Protocol(object):
     seed: float | int | None
     num_time_step: int
     nb_cells: int
-    tethering: int
-    sw: int
     kon: float | int
     koff1: float | int
     koff2: float | int
@@ -19,6 +18,8 @@ class Protocol(object):
     ke2: float | int
     nb_rad54: int
     nb_rdh54: int
+    tethering: Optional[int] = 4
+    sw: Optional[int] = 200
     crosslink_density = 500
 
 

@@ -99,16 +99,14 @@ if __name__ == '__main__':
     sim_protocol = Protocol(mode='bins',
                             progressbar=True,
                             seed=None,
-                            num_time_step=600,
-                            nb_cells=60,
-                            tethering=2,
-                            sw=250,
-                            kon=0.8,
+                            num_time_step=800,
+                            nb_cells=25,
+                            kon=0.9,
                             koff1=0.4,
-                            koff2=0.085,
+                            koff2=0.055,
                             ke1=0,
                             ke2=0,
-                            nb_rad54=12,
+                            nb_rad54=16,
                             nb_rdh54=4)
 
     np.random.seed(sim_protocol.seed)
@@ -262,29 +260,29 @@ if __name__ == '__main__':
             if sim_protocol.progressbar:
                 t_pbar.reset()
             for t in range(sim_protocol.num_time_step):
-                if occupied_rad51.state != 'unbound':
-                    """"
-                    #####################################################################
-                    #######           TETHERING / MICRO-HOMOLOGIZER               #######
-                    #####################################################################
-                    """
 
-                    if len(np.where(occupied_rad51.donor_invasion != 'H')[0]) >= 1:
-                        new_bindings = tethering(rad51_state=occupied_rad51,
-                                                 current_fragment=fragment,
-                                                 mode=sim_protocol.mode,
-                                                 kon=sim_protocol.kon,
-                                                 window=sim_protocol.sw,
-                                                 bindings_per_tethering=sim_protocol.tethering)
-
-                        occupied_rad51.donor_invasion = np.append(occupied_rad51.donor_invasion,
-                                                                  new_bindings.donor_invasion)
-
-                        occupied_rad51.lys2_microhomology = np.append(occupied_rad51.lys2_microhomology,
-                                                                      new_bindings.lys2_microhomology)
-                        if sim_protocol.mode == 'bins':
-                            occupied_rad51.genome_bins = np.append(occupied_rad51.genome_bins,
-                                                                   new_bindings.genome_bins)
+                # """"
+                # #####################################################################
+                # #######           TETHERING / MICRO-HOMOLOGIZER               #######
+                # #####################################################################
+                # """
+                # if occupied_rad51.state != 'unbound':
+                #     if len(np.where(occupied_rad51.donor_invasion != 'H')[0]) >= 1:
+                #         new_bindings = tethering(rad51_state=occupied_rad51,
+                #                                  current_fragment=fragment,
+                #                                  mode=sim_protocol.mode,
+                #                                  kon=sim_protocol.kon,
+                #                                  window=sim_protocol.sw,
+                #                                  bindings_per_tethering=sim_protocol.tethering)
+                #
+                #         occupied_rad51.donor_invasion = np.append(occupied_rad51.donor_invasion,
+                #                                                   new_bindings.donor_invasion)
+                #
+                #         occupied_rad51.lys2_microhomology = np.append(occupied_rad51.lys2_microhomology,
+                #                                                       new_bindings.lys2_microhomology)
+                #         if sim_protocol.mode == 'bins':
+                #             occupied_rad51.genome_bins = np.append(occupied_rad51.genome_bins,
+                #                                                    new_bindings.genome_bins)
 
                 """"
                 #####################################################################
