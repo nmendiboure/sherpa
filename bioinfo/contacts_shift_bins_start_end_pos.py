@@ -2,23 +2,25 @@
 
 import pandas as pd
 import os
-import sys
-
-my_file = sys.argv[1]
-
-df = pd.read_table(my_file, header = 0, sep = "\t")
-
-for i in range(len(df)):
-    df.iloc[i, 1] +=1
-    df.iloc[i, 2] +=1
 
 
-if not os.path.exists('./output_files'):
-		os.makedirs('./output_files')
+def shift(file: str,
+          y: int,
+          output: str):
 
-file2save = str(my_file).split("/")
-file2save = "./output_files/" +str((file2save[-1]).split(".")[0])+".csv"
+    df = pd.read_table(file, header=0, sep="\t")
+    for i in range(len(df)):
+        df.iloc[i, 1] += y
+        df.iloc[i, 2] += y
 
-df.to_csv(file2save, index=False)
+    if not os.path.exists(output):
+        os.makedirs(output)
 
-print("\n\n --- DONE --- \n")
+    file2save = file.split("/")
+    file2save = output + str((file2save[-1]).split(".")[0]) + ".csv"
+
+    df.to_csv(file2save, index=False)
+
+
+if __name__ == '__main__':
+    print("\n\n --- DONE --- \n")
