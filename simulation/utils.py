@@ -1,4 +1,5 @@
 import sys
+import os
 import numpy as np
 import pandas as pd
 from typing import Tuple
@@ -68,6 +69,21 @@ def contacts_bins_format(path_to_contacts: str,
 
     contacts_bins_matrix = new_df_sequences_per_bin.iloc[:, 1:].to_numpy() * df_contacts_per_bin['frequency'].values
     return contacts_bins_matrix, bins_to_ids, bins_to_freq
+
+
+def shift_contact_bins_start_end_position(file: str, y: int, output: str):
+    df = pd.read_table(file, header=0, sep="\t")
+    for i in range(len(df)):
+        df.iloc[i, 1] += y
+        df.iloc[i, 2] += y
+
+    if not os.path.exists(output):
+        os.makedirs(output)
+
+    file2save = file.split("/")
+    file2save = output + str((file2save[-1]).split(".")[0]) + ".csv"
+
+    df.to_csv(file2save, index=False)
 
 
 if __name__ == '__main__':
