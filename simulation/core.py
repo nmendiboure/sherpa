@@ -147,7 +147,7 @@ def genome_wide_sei(initial_binding_tries: np.int64,
             # We draw a site among those available which will be matched with an MH according to the respective
             # probabilities of the MHs :
 
-            probs1 = current_filament.mh_probs[open_sites] / np.sum(current_filament.mh_probs[open_sites])
+            probs1 = current_filament.mh_probabilities[open_sites] / np.sum(current_filament.mh_probabilities[open_sites])
             candidate = np.random.choice(open_sites, size=1, replace=False, p=probs1)
             matches = np.append(matches, candidate)
 

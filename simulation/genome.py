@@ -3,7 +3,7 @@ import pickle
 import numpy as np
 from typing import Optional
 from Bio.SeqIO.FastaIO import FastaIterator
-from utils import reverse_complement
+from .utils import reverse_complement
 
 
 class Genome(object):
@@ -217,20 +217,20 @@ if __name__ == '__main__':
     LY.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
     LY.to_pickle(path='../data/LYS2/Pickle/')
 
-    # seq1000 = str.lower(seq1000.split('\n')[0])
-    # L = Filament(sequence=seq1000, name='L', uid='1000')
-    # L.split_filament_microhomologies(microhomology_size=8)
-    # L.search_self_microhomologies()
-    # L.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
-    # L.to_pickle(path='../data/LYS2/Pickle/')
+    seq1000 = str.lower(seq1000.split('\n')[0])
+    L = Filament(sequence=seq1000, name='L', uid='1000')
+    L.split_filament_microhomologies(microhomology_size=8)
+    L.search_self_microhomologies()
+    L.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
+    L.to_pickle(path='../data/LYS2/Pickle/')
 
-    # seq500 = str.lower(seq500.split('\n')[0])
-    # L500 = Filament(sequence=seq500, name='L500', uid='500')
-    # L500.split_filament_microhomologies(microhomology_size=8)
-    # L500.search_self_microhomologies()
-    # L500.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
-    # L500.to_pickle(path='../data/LYS2/Pickle/')
-    #
-    # del f, seq2000, seq1000, seq500, L500, L, LY, yeast_genome
+    seq500 = str.lower(seq500.split('\n')[0])
+    L500 = Filament(sequence=seq500, name='L500', uid='500')
+    L500.split_filament_microhomologies(microhomology_size=8)
+    L500.search_self_microhomologies()
+    L500.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
+    L500.to_pickle(path='../data/LYS2/Pickle/')
+
+    del f, seq2000, seq1000, seq500, L500, L, LY, yeast_genome
 
     print("--- DONE ---")

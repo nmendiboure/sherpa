@@ -1,7 +1,7 @@
 #! /usr/bin/env python3
 
 import numpy as np
-import pandas as pd
+import pickle
 import os
 import shutil
 from tqdm.auto import tqdm
@@ -10,8 +10,8 @@ from collections import Counter
 
 from simulation.core import genome_wide_sei, invasion
 from simulation.proteins import RAD51, RAD54, RDH54
-from simulation.genome import Filament
-from simulation.utils import is_debug, find_nearest, self_micros_format, contacts_bins_format
+from simulation.genome import Genome, Filament, MicroHomology
+from simulation.utils import is_debug, find_nearest, contacts_bins_format
 from simulation.plots import simple_plot, heatmap
 from simulation.experiment import Protocol, PopTimeSeries, SummaryStats, BindingTimeSeries, Occupancies, ContactBins
 
@@ -21,22 +21,29 @@ from simulation.experiment import Protocol, PopTimeSeries, SummaryStats, Binding
 ##########################################################################################################
 """
 
-# genome-wide microhomology counts
-with open('./data/LYS2/sequences.txt', 'r') as f:
-    seq2000, seq1000, seq500 = f.readlines()
-f.close()
+with open('./data/LYS2/Pickle/yeast_genome_object.pickle', 'rb') as file0:
+    yeast_genome = pickle.load(file0)
+    if yeast_genome.__class__ == Genome:
+        print('Pickle : Successful importation of the Yeast genome')
 
-seq2000 = str.lower(seq2000.split('\n')[0])
-seq1000 = str.lower(seq1000.split('\n')[0])
-seq500 = str.lower(seq500.split('\n')[0])
+with open('./data/LYS2/Pickle/L500_filament_object.pickle', 'rb') as file1:
+    L500 = pickle.load(file1)
+    if L500.__class__ == Filament:
+        print('Pickle : Successful importation of L500 filament pickle')
 
-forward_sequences = pd.read_table("./data/LYS2/Occurrences_per_8bp_motif(for+rev_donor).txt", sep="\t", header=0)
-microhomologies_patterns = forward_sequences['sequence'].to_numpy()
-microhomologies_freq = forward_sequences['total'].to_numpy()
+with open('./data/LYS2/Pickle/L_filament_object.pickle', 'rb') as file2:
+    L = pickle.load(file2)
+    if L.__class__ == Filament:
+        print('Pickle : Successful importation of L filament')
 
-LY2000_self_micros = self_micros_format('LY2000')
-L1000_self_micros = self_micros_format('L1000')
-L500_self_micros = self_micros_format('L500')
+with open('./data/LYS2/Pickle/LY_filament_object.pickle', 'rb') as file3:
+    LY = pickle.load(file3)
+    if LY.__class__ == Filament:
+        print('Pickle : Successful importation of LY filament')
+
+
+filaments_list = [L500, L, LY]
+filaments_uid = [L500.uid, L.uid, LY.uid]
 
 contact_bin_matrix, bins_to_idx, bins_to_freq = contacts_bins_format(
     path_to_contacts="./data/LYS2/LeftDSB_contacts_100000_110000_10kb.tsv",
@@ -44,39 +51,7 @@ contact_bin_matrix, bins_to_idx, bins_to_freq = contacts_bins_format(
     bin_size=10000)
 idx_to_bins = {v: k for k, v in bins_to_idx.items()}
 
-LY = Filament(sequence=seq2000,
-              name='LY',
-              uid='2000',
-              length=len(seq2000),
-              microhomologies=microhomologies_patterns,
-              mh_occurrences=microhomologies_freq,
-              mh_probs=microhomologies_freq / np.sum(microhomologies_freq),
-              self_micros=LY2000_self_micros)
-
-L = Filament(sequence=seq1000,
-             name='L',
-             uid='1000',
-             length=len(seq1000),
-             microhomologies=microhomologies_patterns[0:len(seq1000) - 7],
-             mh_occurrences=microhomologies_freq[0:len(seq1000) - 7],
-             mh_probs=microhomologies_freq[0:len(seq1000) - 7] / np.sum(microhomologies_freq[0:len(seq1000) - 7]),
-             self_micros=L1000_self_micros)
-
-L500 = Filament(sequence=seq500,
-                name='L500',
-                uid='500',
-                length=len(seq500),
-                microhomologies=microhomologies_patterns[0:len(seq500) - 7],
-                mh_occurrences=microhomologies_freq[0:len(seq500) - 7],
-                mh_probs=microhomologies_freq[0:len(seq500) - 7] / np.sum(microhomologies_freq[0:len(seq500) - 7]),
-                self_micros=L500_self_micros)
-
-filaments_list = [L500, L, LY]
-filaments_uid = [L500.uid, L.uid, LY.uid]
-
-del f, seq2000, seq1000, seq500, \
-    forward_sequences, microhomologies_patterns, microhomologies_freq, \
-    LY2000_self_micros, L1000_self_micros, L500_self_micros
+del file0, file1, file2, file3
 
 
 """
