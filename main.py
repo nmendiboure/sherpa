@@ -260,30 +260,6 @@ if __name__ == '__main__':
             if sim_protocol.progressbar:
                 t_pbar.reset()
             for t in range(sim_protocol.num_time_step):
-
-                # """"
-                # #####################################################################
-                # #######           TETHERING / MICRO-HOMOLOGIZER               #######
-                # #####################################################################
-                # """
-                # if occupied_rad51.state != 'unbound':
-                #     if len(np.where(occupied_rad51.donor_invasion != 'H')[0]) >= 1:
-                #         new_bindings = tethering(rad51_state=occupied_rad51,
-                #                                  current_filament=filament,
-                #                                  mode=sim_protocol.mode,
-                #                                  kon=sim_protocol.kon,
-                #                                  window=sim_protocol.sw,
-                #                                  bindings_per_tethering=sim_protocol.tethering)
-                #
-                #         occupied_rad51.donor_invasion = np.append(occupied_rad51.donor_invasion,
-                #                                                   new_bindings.donor_invasion)
-                #
-                #         occupied_rad51.lys2_microhomology = np.append(occupied_rad51.lys2_microhomology,
-                #                                                       new_bindings.lys2_microhomology)
-                #         if sim_protocol.mode == 'bins':
-                #             occupied_rad51.genome_bins = np.append(occupied_rad51.genome_bins,
-                #                                                    new_bindings.genome_bins)
-
                 """"
                 #####################################################################
                 #######           GENOME WIDE SEARCH OF HOMOLOGIES            #######
