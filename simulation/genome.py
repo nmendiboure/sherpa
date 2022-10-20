@@ -14,7 +14,9 @@ class Genome(object):
         self.name = name
         self.description = desctiption
         self.format = read_format
+        self.sequence = None
         self.chr_sequences = None
+        self.bins_sequences = None
 
     def import_sequences(self, path: str):
         genome = open(path, "r")
@@ -25,6 +27,20 @@ class Genome(object):
             chr_sequences[chr_id] = seq
         genome.close()
         self.chr_sequences = chr_sequences
+        self.sequence = ''.join(chr_sequences.values())
+
+    def parse_into_bins_sequences(self, bin_size: int):
+        bins_sequences = {}
+        for ii_chr in self.chr_sequences.keys():
+            seq = self.chr_sequences[ii_chr]
+            nb_bins = len(seq) // bin_size + 1
+            for ii_bin in range(0, nb_bins, 1):
+                start = ii_bin * bin_size
+                stop = (ii_bin + 1) * bin_size
+                bin_id = ii_chr + '_' + str(start) + '_' + str(stop)
+                bin_seq = seq[start:stop]
+                bins_sequences[bin_id] = bin_seq
+        self.bins_sequences = bins_sequences
 
     def export_to_pickle(self, path: str):
         pass
@@ -149,6 +165,7 @@ class MicroHomology(object):
 if __name__ == '__main__':
     yeast_genome = Genome(name='yeast', read_format='fasta', desctiption='S288c-R64-2-1-v2014')
     yeast_genome.import_sequences('../data/yeast-genome/S288c-R64-2-1-v2014/Genome_S288c.fa')
+    yeast_genome.parse_into_bins_sequences(bin_size=10000)
     mh = MicroHomology(sequence='atgactaa', uid=1)
     mh.doall(genome=yeast_genome, bin_size=10000)
 
