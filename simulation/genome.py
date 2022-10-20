@@ -1,4 +1,5 @@
 import re
+import pickle
 import numpy as np
 from typing import Optional
 from Bio.SeqIO.FastaIO import FastaIterator
@@ -42,35 +43,71 @@ class Genome(object):
                 bins_sequences[bin_id] = bin_seq
         self.bins_sequences = bins_sequences
 
-    def export_to_pickle(self, path: str):
-        pass
+    def to_pickle(self, path: str):
+        fname = path + self.name + '_genome_object.pickle'
+        with open(fname, 'wb') as file:
+            pickle.dump(self, file)
 
 
 class Filament(object):
     def __init__(self,
                  sequence: str,
                  uid: Optional[int | str],
-                 length: int,
-                 name: str,
-                 microhomologies: Optional[np.ndarray] = np.array([]),
-                 mh_occurrences: Optional[np.ndarray] = np.array([]),
-                 mh_probs: Optional[np.ndarray] = np.array([]),
-                 self_micros: Optional[dict] = None):
+                 name: str):
 
         self.sequence = sequence
         self.uid = uid
-        self.length = length
+        self.length = len(self.sequence)
         self.name = name
-        self.microhomologies = microhomologies
-        self.mh_length = 8
+        self.microhomologies = None
+        self.mh_sequences = None
+        self.mh_occurrences = None
+        self.mh_probabilities = None
+        self.self_micros = None
+
+    def split_filament_microhomologies(self, microhomology_size: int):
+        microhomologies_list = []
+        microhomologies_sequences = []
+        seq = self.sequence
+        start = microhomology_size - 1
+        for i in range(start, len(seq), 1):
+            current_mh_seq = seq[i - start:i + 1].lower()
+            current_mh_uid = i
+            microhomologies_sequences.append(current_mh_seq)
+            microhomologies_list.append(MicroHomology(sequence=current_mh_seq,
+                                                      uid=current_mh_uid))
+
+        self.mh_sequences = microhomologies_sequences
+        self.microhomologies = microhomologies_list
+
+    def compute_microhomologies_attributes(self, genome: Genome, bin_size: int):
+        mh_occurrences = []
+        for mh in self.microhomologies:
+            mh.compute_freq_genome(genome=genome)
+            mh.compute_freq_chr(genome=genome)
+            mh.compute_freq_bins(genome=genome, bin_size=bin_size)
+            mh.search_occurrence_position(genome=genome, bin_size=bin_size)
+            mh_occurrences.append(mh.genome_freq)
+        mh_probs = mh_occurrences / np.sum(mh_occurrences)
         self.mh_occurrences = mh_occurrences
-        self.mh_probs = mh_probs
+        self.mh_probabilities = mh_probs
+
+    def search_self_microhomologies(self):
+        self_micros = {}
+        for ii_mh, mh in enumerate(self.mh_sequences):
+            positions = [s.start() for s in re.finditer(pattern=mh, string=self.sequence)]
+            if positions not in self_micros.values() and len(positions) > 1:
+                self_micros[ii_mh] = positions
         self.self_micros = self_micros
+
+    def to_pickle(self, path):
+        fname = path + self.name + '_filament_object.pickle'
+        with open(fname, 'wb') as file:
+            pickle.dump(self, file)
 
 
 class MicroHomology(object):
     def __init__(self, sequence: str, uid: int):
-
         self.sequence = sequence.lower()
         self.uid = uid
         self.genome_freq = None
@@ -78,12 +115,6 @@ class MicroHomology(object):
         self.bins_freq = None
         self.chr_locations = None
         self.bins_locations = None
-
-    def doall(self, genome: Genome, bin_size: int):
-        self.compute_freq_genome(genome=genome)
-        self.compute_freq_chr(genome=genome)
-        self.compute_freq_bins(genome=genome, bin_size=bin_size)
-        self.search_occurrence_position(genome=genome, bin_size=bin_size)
 
     def compute_freq_genome(self, genome: Genome):
         count = 0
@@ -161,13 +192,54 @@ class MicroHomology(object):
         self.chr_locations = chr_locations
         self.bins_locations = bins_locations
 
+    def to_pickle(self, path):
+        fname = path + self.sequence + '_microhomology_object.pickle'
+        with open(fname, 'wb') as file:
+            pickle.dump(self, file)
+
 
 if __name__ == '__main__':
+    """"
+    #####################################################################
+    #######             PREPARE THE YEAST GENOME                  #######
+    #####################################################################
+    """
     yeast_genome = Genome(name='yeast', read_format='fasta', desctiption='S288c-R64-2-1-v2014')
     yeast_genome.import_sequences('../data/yeast-genome/S288c-R64-2-1-v2014/Genome_S288c.fa')
     yeast_genome.parse_into_bins_sequences(bin_size=10000)
-    mh = MicroHomology(sequence='atgactaa', uid=1)
-    mh.doall(genome=yeast_genome, bin_size=10000)
+    yeast_genome.to_pickle(path='../data/LYS2/Pickle/')
+
+    """"
+    #####################################################################
+    #######              PREPARE THE FILAMENT(S)                  #######
+    #####################################################################
+    """
+
+    with open('../data/LYS2/sequences.txt', 'r') as f:
+        seq2000, seq1000, seq500 = f.readlines()
+    f.close()
+
+    seq2000 = str.lower(seq2000.split('\n')[0])
+    LY = Filament(sequence=seq2000, name='LY', uid='2000')
+    LY.split_filament_microhomologies(microhomology_size=8)
+    LY.search_self_microhomologies()
+    LY.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
+    LY.to_pickle(path='../data/LYS2/Pickle/')
+
+    seq1000 = str.lower(seq1000.split('\n')[0])
+    L = Filament(sequence=seq1000, name='L', uid='1000')
+    L.split_filament_microhomologies(microhomology_size=8)
+    L.search_self_microhomologies()
+    L.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
+    L.to_pickle(path='../data/LYS2/Pickle/')
+
+    seq500 = str.lower(seq500.split('\n')[0])
+    L500 = Filament(sequence=seq500, name='L500', uid='500')
+    L500.split_filament_microhomologies(microhomology_size=8)
+    L500.search_self_microhomologies()
+    L500.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
+    L500.to_pickle(path='../data/LYS2/Pickle/')
+
+    del f, seq2000, seq1000, seq500, L500, L, LY, yeast_genome
 
     print("--- DONE ---")
-
