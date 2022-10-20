@@ -3,6 +3,7 @@ import os
 import numpy as np
 import pandas as pd
 from typing import Tuple
+from Bio.Seq import Seq
 
 
 def is_debug() -> bool:
@@ -69,6 +70,11 @@ def contacts_bins_format(path_to_contacts: str,
 
     contacts_bins_matrix = new_df_sequences_per_bin.iloc[:, 1:].to_numpy() * df_contacts_per_bin['frequency'].values
     return contacts_bins_matrix, bins_to_ids, bins_to_freq
+
+
+def reverse_complement(sequence: str) -> str:
+    seq = Seq(sequence)
+    return str(seq.reverse_complement())
 
 
 def shift_contact_bins_start_end_position(file: str, y: int, output: str):
