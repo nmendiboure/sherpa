@@ -31,21 +31,6 @@ def find_nearest(array, value):
     return array[idx]
 
 
-def self_micros_format(label: str) -> dict:
-    self_micros = pd.read_table(f"./data/LYS2/{label}_self-microhomologies.txt", sep='\t', header=0)
-    self_micros = self_micros.drop_duplicates(subset=[label])
-    self_micros_dict = {}
-
-    for i, pos in enumerate(self_micros['position1']):
-        self_micros_dict[pos] = np.array([], dtype=int)
-        for j in range(1, self_micros.shape[1]):
-            duplicate = self_micros.iloc[i, j]
-            if duplicate > 0:
-                self_micros_dict[pos] = np.append(self_micros_dict[pos], int(duplicate))
-
-    return self_micros_dict
-
-
 def contacts_bins_format(path_to_contacts: str,
                          path_to_bins: str,
                          bin_size: int) -> Tuple[np.ndarray, dict, dict]:
