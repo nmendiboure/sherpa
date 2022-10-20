@@ -8,9 +8,9 @@ from tqdm.auto import tqdm
 from time import sleep
 from collections import Counter
 
-from simulation.core import genome_wide_sei, tethering, invasion
+from simulation.core import genome_wide_sei, invasion
 from simulation.proteins import RAD51, RAD54, RDH54
-from simulation.genome import Fragment
+from simulation.genome import Filament
 from simulation.utils import is_debug, find_nearest, self_micros_format, contacts_bins_format
 from simulation.plots import simple_plot, heatmap
 from simulation.experiment import Protocol, PopTimeSeries, SummaryStats, BindingTimeSeries, Occupancies, ContactBins
@@ -44,7 +44,7 @@ contact_bin_matrix, bins_to_idx, bins_to_freq = contacts_bins_format(
     bin_size=10000)
 idx_to_bins = {v: k for k, v in bins_to_idx.items()}
 
-LY = Fragment(sequence=seq2000,
+LY = Filament(sequence=seq2000,
               name='LY',
               uid='2000',
               length=len(seq2000),
@@ -53,7 +53,7 @@ LY = Fragment(sequence=seq2000,
               mh_probs=microhomologies_freq / np.sum(microhomologies_freq),
               self_micros=LY2000_self_micros)
 
-L = Fragment(sequence=seq1000,
+L = Filament(sequence=seq1000,
              name='L',
              uid='1000',
              length=len(seq1000),
@@ -62,7 +62,7 @@ L = Fragment(sequence=seq1000,
              mh_probs=microhomologies_freq[0:len(seq1000) - 7] / np.sum(microhomologies_freq[0:len(seq1000) - 7]),
              self_micros=L1000_self_micros)
 
-L500 = Fragment(sequence=seq500,
+L500 = Filament(sequence=seq500,
                 name='L500',
                 uid='500',
                 length=len(seq500),
@@ -71,8 +71,8 @@ L500 = Fragment(sequence=seq500,
                 mh_probs=microhomologies_freq[0:len(seq500) - 7] / np.sum(microhomologies_freq[0:len(seq500) - 7]),
                 self_micros=L500_self_micros)
 
-fragments_list = [L500, L, LY]
-fragments_uid = [L500.uid, L.uid, LY.uid]
+filaments_list = [L500, L, LY]
+filaments_uid = [L500.uid, L.uid, LY.uid]
 
 del f, seq2000, seq1000, seq500, \
     forward_sequences, microhomologies_patterns, microhomologies_freq, \
@@ -99,8 +99,8 @@ if __name__ == '__main__':
     sim_protocol = Protocol(mode='bins',
                             progressbar=True,
                             seed=None,
-                            num_time_step=800,
-                            nb_cells=25,
+                            num_time_step=200,
+                            nb_cells=1,
                             kon=0.9,
                             koff1=0.4,
                             koff2=0.055,
@@ -155,7 +155,7 @@ if __name__ == '__main__':
     """
 
     pop_time_series = PopTimeSeries(timepoints=sim_protocol.num_time_step,
-                                    lengths=fragments_uid,
+                                    lengths=filaments_uid,
                                     prob_detect_all={},
                                     prob_detect_zip={})
 
@@ -163,10 +163,10 @@ if __name__ == '__main__':
 
     chromosome_contacts = ContactBins(timepoints=sim_protocol.num_time_step,
                                       bins=list(bins_to_idx.keys()),
-                                      lengths=fragments_uid,
+                                      lengths=filaments_uid,
                                       contacts={})
 
-    for ll in fragments_uid:
+    for ll in filaments_uid:
         pop_time_series.prob_detect_all[ll] = np.zeros(sim_protocol.num_time_step)
         pop_time_series.prob_detect_zip[ll] = np.zeros(sim_protocol.num_time_step)
         summary_stats.first_time[ll] = np.zeros(sim_protocol.nb_cells, dtype=int)
@@ -184,7 +184,7 @@ if __name__ == '__main__':
     """
 
     if sim_protocol.progressbar:
-        n_pbar = tqdm(total=sim_protocol.nb_cells * len(fragments_list) * sim_protocol.num_time_step,
+        n_pbar = tqdm(total=sim_protocol.nb_cells * len(filaments_list) * sim_protocol.num_time_step,
                       position=0,
                       desc='Simulation',
                       leave=True,
@@ -198,9 +198,9 @@ if __name__ == '__main__':
                       colour='green',
                       bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
 
-        f_pbar = tqdm(total=len(fragments_list),
+        f_pbar = tqdm(total=len(filaments_list),
                       position=2,
-                      desc='Fragment',
+                      desc='Filament',
                       leave=True,
                       colour='blue',
                       bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
@@ -222,10 +222,10 @@ if __name__ == '__main__':
     for cell in range(sim_protocol.nb_cells):
         # single-cell binding timeseries
         sc_binding_ts = BindingTimeSeries(timepoints=sim_protocol.num_time_step,
-                                          lengths=fragments_uid,
+                                          lengths=filaments_uid,
                                           bound={},
                                           heterologies={})  # Over the course of an invasion round
-        for ll in fragments_uid:
+        for ll in filaments_uid:
             sc_binding_ts.bound[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
             sc_binding_ts.heterologies[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
         del ll
@@ -233,28 +233,28 @@ if __name__ == '__main__':
         """ --- FOR EACH FRAGMENT --- """
         if sim_protocol.progressbar:
             f_pbar.reset()
-        for fragment in fragments_list:
+        for filament in filaments_list:
 
             """"
             #####################################################################
             #######           INITIALIZE NUCLEO FILAMENT PROTEINS         #######
             #####################################################################
             """
-            sei_bindings_tries = np.int64(np.floor((fragment.length - 7) / 8))
+            sei_bindings_tries = np.int64(np.floor((filament.length - 7) / 8))
             occupied_rad51 = RAD51()
             occupied_rad54 = RAD54(nb_prot=sim_protocol.nb_rad54)
             occupied_rdh54 = RDH54(nb_prot=sim_protocol.nb_rdh54)
-            occupied_rad54.placement(fragment.length)
-            occupied_rdh54.placement(occupied_rad54.positions, fragment.length)
+            occupied_rad54.placement(filament.length)
+            occupied_rdh54.placement(occupied_rad54.positions, filament.length)
 
             firster = 0  # FIRST TIME AN HOMOLOGY WITH THE DONOR IS FOUND
             twoh = 0  # TIME AT WHICH WE HAVE AT LEAST 200 HOMOLOGY WITH DONOR
             start_invasion = 'NOGO'  # GREEN LIGHT TO ENGAGE INVASION AND DLOOP FORMATION
 
-            lys2_occupancy = Occupancies(bp=np.arange(fragment.length, dtype=int),
-                                         bound=np.array(np.repeat('no', fragment.length), dtype='<U8'),
-                                         id=np.array(np.repeat('heterology', fragment.length), dtype='<U16'),
-                                         invaded=np.array(np.repeat('no', fragment.length), dtype='<U8'))
+            lys2_occupancy = Occupancies(bp=np.arange(filament.length, dtype=int),
+                                         bound=np.array(np.repeat('no', filament.length), dtype='<U8'),
+                                         id=np.array(np.repeat('heterology', filament.length), dtype='<U16'),
+                                         invaded=np.array(np.repeat('no', filament.length), dtype='<U8'))
 
             """ --- FOR EACH TIME STEP --- """
             if sim_protocol.progressbar:
@@ -269,7 +269,7 @@ if __name__ == '__main__':
                 # if occupied_rad51.state != 'unbound':
                 #     if len(np.where(occupied_rad51.donor_invasion != 'H')[0]) >= 1:
                 #         new_bindings = tethering(rad51_state=occupied_rad51,
-                #                                  current_fragment=fragment,
+                #                                  current_filament=filament,
                 #                                  mode=sim_protocol.mode,
                 #                                  kon=sim_protocol.kon,
                 #                                  window=sim_protocol.sw,
@@ -291,7 +291,7 @@ if __name__ == '__main__':
                 """
                 new_bindings = genome_wide_sei(initial_binding_tries=sei_bindings_tries,
                                                rad51_state=occupied_rad51,
-                                               current_fragment=fragment,
+                                               current_filament=filament,
                                                mode=sim_protocol.mode,
                                                kon=sim_protocol.kon,
                                                bins_matrix=contact_bin_matrix,
@@ -314,7 +314,7 @@ if __name__ == '__main__':
                                                                new_bindings.genome_bins)
 
                 if len(np.where(occupied_rad51.donor_invasion.astype('<U16') != 'H')[0]) > 0 and firster == 0:
-                    summary_stats.first_time[fragment.uid][celltracker] = t
+                    summary_stats.first_time[filament.uid][celltracker] = t
                     firster = 1
 
                 """"
@@ -334,7 +334,7 @@ if __name__ == '__main__':
                 if len(np.where(lys2_occupancy.id == 'homology')[0]) >= 250:
                     start_invasion = 'GO'
                     if twoh == 0:
-                        summary_stats.twoh_time[fragment.uid][celltracker] = t
+                        summary_stats.twoh_time[filament.uid][celltracker] = t
                         twoh = 1
                 else:
                     start_invasion = 'NOGO'
@@ -366,7 +366,7 @@ if __name__ == '__main__':
                 if occupied_rad54.invasion_status.sum() < occupied_rad54.nb_prot and start_invasion == 'GO':
                     for ii, pos in enumerate(occupied_rad54.positions):
                         new_invasion = invasion(current_rad54=pos,
-                                                current_fragment=fragment,
+                                                current_filament=filament,
                                                 donor_occupancy=lys2_occupancy,
                                                 positions_rad54=occupied_rad54.positions,
                                                 positions_rdh54=occupied_rdh54.positions)
@@ -395,8 +395,8 @@ if __name__ == '__main__':
                             if ~y:
                                 start = occupied_rad54.positions[ii_elt]
                                 stop = start + occupied_rad54.invasion_size[ii_elt]
-                                target_fragment = np.arange(start, stop)
-                                remove_rad51 = np.where(np.isin(occupied_rad51.lys2_microhomology, target_fragment))[0]
+                                target_filament = np.arange(start, stop)
+                                remove_rad51 = np.where(np.isin(occupied_rad51.lys2_microhomology, target_filament))[0]
 
                                 if len(remove_rad51) > 0:
                                     nearest_8nts_mh = find_nearest(occupied_rad51.lys2_microhomology, start)
@@ -463,8 +463,8 @@ if __name__ == '__main__':
                 if prob_detection_all > 1:
                     prob_detection_all = 1
 
-                pop_time_series.prob_detect_all[fragment.uid][t] += prob_detection_all
-                pop_time_series.prob_detect_zip[fragment.uid][t] += prob_detection_zip
+                pop_time_series.prob_detect_all[filament.uid][t] += prob_detection_all
+                pop_time_series.prob_detect_zip[filament.uid][t] += prob_detection_zip
 
                 """"
                 #####################################################################
@@ -477,7 +477,7 @@ if __name__ == '__main__':
                         current_contacts = Counter(occupied_rad51.genome_bins)
                         for ctc in list(current_contacts.keys()):
                             ctc_idx = bins_to_idx[ctc]
-                            chromosome_contacts.contacts[fragment.uid][t][ctc_idx] += current_contacts[ctc]
+                            chromosome_contacts.contacts[filament.uid][t][ctc_idx] += current_contacts[ctc]
 
                 """"
                 #####################################################################
@@ -513,8 +513,8 @@ if __name__ == '__main__':
 
                 if saver < 10:
                     occupancies = np.where(lys2_occupancy.bound == 'yes')[0]
-                    sc_binding_ts.bound[fragment.uid][t] = len(occupancies)
-                    sc_binding_ts.heterologies[fragment.uid][t] = \
+                    sc_binding_ts.bound[filament.uid][t] = len(occupancies)
+                    sc_binding_ts.heterologies[filament.uid][t] = \
                         len(np.where(lys2_occupancy.id[occupancies] == 'heterology')[0])
 
                 if sim_protocol.progressbar:
@@ -528,7 +528,7 @@ if __name__ == '__main__':
                 f_pbar.update(1)
                 sleep(0.001)
 
-        # go next fragment
+        # go next filament
         if sim_protocol.progressbar:
             c_pbar.update(1)
             sleep(0.01)
@@ -579,7 +579,7 @@ if __name__ == '__main__':
                 export_name=dir_plot + '/population_timeseries' + '_invasion')
 
     if sim_protocol.mode == 'bins':
-        for f_uid in fragments_uid:
+        for f_uid in filaments_uid:
             chromosome_contacts.contacts[f_uid] = np.divide(chromosome_contacts.contacts[f_uid], sim_protocol.nb_cells)
             df_chromosome_contacts = chromosome_contacts.to_pandas(f_uid)
             df_chromosome_contacts.to_csv(dir_simu + '/contact_bins_' + str(f_uid)+'.csv', sep='\t', index=False)

@@ -5,7 +5,7 @@ from typing import Optional
 
 from .proteins import RAD51
 from .experiment import Occupancies
-from .genome import Fragment
+from .genome import Filament
 from .utils import varange
 
 """
@@ -22,7 +22,7 @@ from .utils import varange
 
 
 def find_occupancies(rad51_state: RAD51,
-                     current_fragment: Fragment,
+                     current_filament: Filament,
                      additional_removals: Optional[np.array] = None,
                      lower_window: Optional[int] = -1,
                      upper_window: Optional[int] = 10 ** 6) -> np.array:
@@ -32,14 +32,14 @@ def find_occupancies(rad51_state: RAD51,
 
     :param rad51_state: RAD51 Object that occupancies' information
     (positions of micro-homology, identities, bins etc ...)
-    :param current_fragment: Fragment object with current fragment uid, length, sequences, self-micros etc ...
+    :param current_filament: Filament object with current filament uid, length, sequences, self-micros etc ...
     :param additional_removals: list of additional sites to set as occupied on the NPF
     :param lower_window: For tethering step, lower boundary to bound micro-homologies on the NPF
     :param upper_window: For tethering step, upper boundary to bound micro-homologies on the NPF
     :return: list of position of sites that are free on the NPF
     """
 
-    indices = np.arange(current_fragment.length - 7)
+    indices = np.arange(current_filament.length - 7)
 
     if rad51_state.state == "unbound":
         return indices
@@ -55,9 +55,9 @@ def find_occupancies(rad51_state: RAD51,
         lower_window = 0
     lw_rm = np.arange(lower_window)
 
-    if upper_window > current_fragment.length:
-        upper_window = current_fragment.length
-    up_rm = np.arange(upper_window, current_fragment.length)
+    if upper_window > current_filament.length:
+        upper_window = current_filament.length
+    up_rm = np.arange(upper_window, current_filament.length)
 
     # pd.unique is faster than np.unique because it doesnt sort
     rm = pd.unique(np.concatenate([lw_rm, up_rm, pos_rm, add_rm]))
@@ -75,19 +75,19 @@ def find_occupancies(rad51_state: RAD51,
 
 
 def choose_self_micros(donor_index: np.ndarray,
-                       current_fragment: Fragment) -> np.ndarray:
+                       current_filament: Filament) -> np.ndarray:
 
     """
     Choose the binding site of a 8nts micro-homology when this one occurs multiple times on the NPF itself
     :param donor_index: list of site's positions that will be bound
-    :param current_fragment: Fragment object with current fragment uid, length, sequences, self-micros etc ...
+    :param current_filament: Filament object with current filament uid, length, sequences, self-micros etc ...
     :return: A modified donor_index that takes into account the positions of self-micro-homologies
     """
 
     new_donor_index = copy.deepcopy(donor_index)
     for idx, position in enumerate(donor_index):
-        if position in current_fragment.self_micros.keys():
-            candidates = current_fragment.self_micros[position]
+        if position in current_filament.self_micros.keys():
+            candidates = current_filament.self_micros[position]
             chosen_one = int(np.random.choice(candidates, replace=False, size=1))
             new_donor_index[idx] = chosen_one
 
@@ -103,7 +103,7 @@ def choose_self_micros(donor_index: np.ndarray,
 
 def genome_wide_sei(initial_binding_tries: np.int64,
                     rad51_state: RAD51,
-                    current_fragment: Fragment,
+                    current_filament: Filament,
                     mode: str,
                     kon: int | float,
                     bins_matrix: Optional[np.ndarray],
@@ -115,7 +115,7 @@ def genome_wide_sei(initial_binding_tries: np.int64,
     :param initial_binding_tries: number of maximum bindings tries that can be made
     :param rad51_state: RAD51 Object that occupancies' information
     (positions of micro-homology, identities, bins etc ...)
-    :param current_fragment: Fragment object with current fragment uid, length, sequences, self-micros etc ...
+    :param current_filament: Filament object with current filament uid, length, sequences, self-micros etc ...
     :param mode: precise if the simulation uses the experimental contact bins or not
     :param kon: probability for each binding try
     :param bins_matrix: if mode is set as 'bins', matrix of probability/frequence of contact for each 8nts sequences,
@@ -126,7 +126,7 @@ def genome_wide_sei(initial_binding_tries: np.int64,
 
     # don't let those already occupied be chosen
     open_sites = find_occupancies(rad51_state=rad51_state,
-                                  current_fragment=current_fragment)  # indexes of unoccupied sites
+                                  current_filament=current_filament)  # indexes of unoccupied sites
 
     if len(open_sites) == 0:  # if all the sites are occupied
         return RAD51(bound=rad51_state.state,
@@ -147,7 +147,7 @@ def genome_wide_sei(initial_binding_tries: np.int64,
             # We draw a site among those available which will be matched with an MH according to the respective
             # probabilities of the MHs :
 
-            probs1 = current_fragment.mh_probs[open_sites] / np.sum(current_fragment.mh_probs[open_sites])
+            probs1 = current_filament.mh_probs[open_sites] / np.sum(current_filament.mh_probs[open_sites])
             candidate = np.random.choice(open_sites, size=1, replace=False, p=probs1)
             matches = np.append(matches, candidate)
 
@@ -200,11 +200,11 @@ def genome_wide_sei(initial_binding_tries: np.int64,
     else:
         id_probs = np.array([], dtype=int)
         for ii_match, match in enumerate(matches):
-            if match in current_fragment.self_micros:
-                nb_self_micros = len(current_fragment.self_micros[match])
-                id_probs = np.append(id_probs, nb_self_micros / current_fragment.mh_occurrences[match])
+            if match in current_filament.self_micros:
+                nb_self_micros = len(current_filament.self_micros[match])
+                id_probs = np.append(id_probs, nb_self_micros / current_filament.mh_occurrences[match])
             else:
-                id_probs = np.append(id_probs, 1 / current_fragment.mh_occurrences[match])
+                id_probs = np.append(id_probs, 1 / current_filament.mh_occurrences[match])
 
             probs3 = [np.max([0, 1 - id_probs[ii_match]]), id_probs[ii_match]]
             choices = np.random.choice(['H', 'LYS'], replace=True, size=1, p=probs3)
@@ -213,7 +213,7 @@ def genome_wide_sei(initial_binding_tries: np.int64,
     # donor_ids : vector of extracted SE that invaded lys2 (and not heterology (H))
     donor_ids = matches[np.where(identities == 'LYS')[0]]
     if len(donor_ids) > 0:
-        donor_ids = choose_self_micros(donor_index=donor_ids, current_fragment=current_fragment)
+        donor_ids = choose_self_micros(donor_index=donor_ids, current_filament=current_filament)
 
     # 473927 - donor.ids : position of the last nt for the ly_sequence
     # in the chr II - position of the donor where the MH is "LYS"
@@ -249,7 +249,7 @@ def genome_wide_sei(initial_binding_tries: np.int64,
 
 
 def tethering(rad51_state: RAD51,
-              current_fragment: Fragment,
+              current_filament: Filament,
               mode: str,
               kon: int | float,
               window: int,
@@ -259,7 +259,7 @@ def tethering(rad51_state: RAD51,
 
     :param rad51_state: RAD51 Object that occupancies' information
     (positions of micro-homology, identities, bins etc ...)
-    :param current_fragment: Fragment object with current fragment uid, length, sequences, self-micros etc ...
+    :param current_filament: Filament object with current filament uid, length, sequences, self-micros etc ...
     :param mode: precise if the simulation uses the experimental contact bins or not
     :param kon: probability for each binding try
     :param window: the genomic distance of the tethering effect (per side)
@@ -270,7 +270,7 @@ def tethering(rad51_state: RAD51,
     new_bindings_rad51 = RAD51()
     correct_bindings = np.random.permutation(len(rad51_state.donor_invasion))
 
-    if len(find_occupancies(rad51_state=rad51_state, current_fragment=current_fragment)) == 0:
+    if len(find_occupancies(rad51_state=rad51_state, current_filament=current_filament)) == 0:
         return new_bindings_rad51
 
     bindings = np.array([], dtype=int)
@@ -281,12 +281,12 @@ def tethering(rad51_state: RAD51,
         # if all the sites are occupied once we add the binding has additional removals :
         if len(bindings) > 0:
             if len(find_occupancies(rad51_state=rad51_state,
-                                    current_fragment=current_fragment,
+                                    current_filament=current_filament,
                                     additional_removals=bindings)) == 0:
                 break
         else:
             if len(find_occupancies(rad51_state=rad51_state,
-                                    current_fragment=current_fragment)) == 0:
+                                    current_filament=current_filament)) == 0:
                 break
 
         # current_ph_position : index of a lys2_microhomologie;
@@ -303,7 +303,7 @@ def tethering(rad51_state: RAD51,
 
         # We look if we have available open sites around the current MH locus, i.e. into the search windows around it;
         open_sites = find_occupancies(rad51_state=rad51_state,
-                                      current_fragment=current_fragment,
+                                      current_filament=current_filament,
                                       lower_window=current_mh_position - window,
                                       upper_window=current_mh_position + window,
                                       additional_removals=additional)
@@ -336,7 +336,7 @@ def tethering(rad51_state: RAD51,
 
     donor_ids = bindings
     if len(donor_ids) > 0:
-        donor_ids = choose_self_micros(donor_index=donor_ids, current_fragment=current_fragment)
+        donor_ids = choose_self_micros(donor_index=donor_ids, current_filament=current_filament)
 
     for ii_idt, idt in enumerate(identities):
         if idt != 'H':
@@ -366,7 +366,7 @@ def tethering(rad51_state: RAD51,
 
 def invasion(current_rad54: int,
              donor_occupancy: Occupancies,
-             current_fragment: Fragment,
+             current_filament: Filament,
              positions_rad54: list[int],
              positions_rdh54: list[int],
              basal_zip_length: int = 8) -> tuple[int, int] | None:
@@ -374,13 +374,13 @@ def invasion(current_rad54: int,
     """
     Dloop formation
 
-    :param current_rad54: position of current rad54 that will zip the fragment to another rad554/rdh54
+    :param current_rad54: position of current rad54 that will zip the filament to another rad554/rdh54
     :param donor_occupancy: state of all well bound mh (heterologous or homologous)
-    :param current_fragment: Fragment object with current fragment uid, length, sequences, self-micros etc ...
+    :param current_filament: Filament object with current filament uid, length, sequences, self-micros etc ...
     :param positions_rad54: list of position of all rad54
     :param positions_rdh54: list of position of all rdh54
     :param basal_zip_length: number of minimum required bound nucleotides to engage an invasion
-    :return: tuple with position of beginning and position of ending of the invaded fragment
+    :return: tuple with position of beginning and position of ending of the invaded filament
     """
 
     if donor_occupancy.id[current_rad54] != 'homology':
@@ -389,12 +389,12 @@ def invasion(current_rad54: int,
     # initialize the portion of nts to zip ;
     # start : current rad54 ;
     # stop : nearest rad54 or rdh54 from the start position ;
-    # invaded_fragment : sequence of nts between start and stop ;
+    # invaded_filament : sequence of nts between start and stop ;
 
     start_pos = current_rad54
     if start_pos == np.max(positions_rad54):
         # Terminal DLoop
-        stop_pos = current_fragment.length - 1
+        stop_pos = current_filament.length - 1
     else:
         # Internal DLoop
         nearest_stop = np.concatenate((positions_rad54[positions_rad54 > [start_pos]],

@@ -1,11 +1,11 @@
-import numpy as np
 import re
+import numpy as np
 from typing import Optional
 from Bio import SeqIO
 from Bio.SeqIO.FastaIO import FastaIterator
 
 
-class Fragment(object):
+class Filament(object):
 
     def __init__(self,
                  sequence: str,
