@@ -83,9 +83,7 @@ class Filament(object):
     def compute_microhomologies_attributes(self, genome: Genome, bin_size: int):
         mh_occurrences = []
         for mh in self.microhomologies:
-            mh.compute_freq_genome(genome=genome)
-            mh.compute_freq_chr(genome=genome)
-            mh.compute_freq_bins(genome=genome, bin_size=bin_size)
+            mh.compute_frequencies(genome=genome, bin_size=bin_size)
             mh.search_occurrence_position(genome=genome, bin_size=bin_size)
             mh_occurrences.append(mh.genome_freq)
         mh_probs = mh_occurrences / np.sum(mh_occurrences)
@@ -116,17 +114,10 @@ class MicroHomology(object):
         self.chr_locations = None
         self.bins_locations = None
 
-    def compute_freq_genome(self, genome: Genome):
-        count = 0
-        for ii_chr in genome.chr_sequences.keys():
-            seq = genome.chr_sequences[ii_chr]
-            revcomp_seq = reverse_complement(sequence=seq)
-            count += len(re.findall(pattern=self.sequence, string=genome.chr_sequences[ii_chr]))
-            count += len(re.findall(pattern=self.sequence, string=revcomp_seq))
-        self.genome_freq = count
-
-    def compute_freq_chr(self, genome: Genome):
+    def compute_frequencies(self, genome: Genome, bin_size: int):
+        genome_count = 0
         chr_count = {}
+        bins_count = {}
         for ii_chr in genome.chr_sequences.keys():
             count = 0
             seq = genome.chr_sequences[ii_chr]
@@ -134,13 +125,7 @@ class MicroHomology(object):
             count += len(re.findall(pattern=self.sequence, string=seq))
             count += len(re.findall(pattern=self.sequence, string=revcomp_seq))
             chr_count[ii_chr] = count
-        self.chr_freq = chr_count
-
-    def compute_freq_bins(self, genome: Genome, bin_size: int):
-        bins_count = {}
-        for ii_chr in genome.chr_sequences.keys():
-            seq = genome.chr_sequences[ii_chr]
-            revcomp_seq = reverse_complement(sequence=seq)
+            genome_count += count
             nb_bins = len(seq) // bin_size + 1
             for ii_bin in range(0, nb_bins, 1):
                 count = 0
@@ -157,6 +142,9 @@ class MicroHomology(object):
                 if bin_rcseq[(ii_bin + 1) * bin_size - 8:(ii_bin + 1) * bin_size + 8].find(self.sequence) > -1:
                     count += 1
                 bins_count[bin_id] = count
+
+        self.genome_freq = genome_count
+        self.chr_freq = chr_count
         self.bins_freq = bins_count
 
     def search_occurrence_position(self, genome: Genome, bin_size: int):
@@ -215,6 +203,9 @@ if __name__ == '__main__':
     #####################################################################
     """
 
+    # mh = MicroHomology(sequence='atgactaa', uid=0)
+    # mh.compute_frequencies(genome=yeast_genome, bin_size=10000)
+
     with open('../data/LYS2/sequences.txt', 'r') as f:
         seq2000, seq1000, seq500 = f.readlines()
     f.close()
@@ -226,20 +217,20 @@ if __name__ == '__main__':
     LY.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
     LY.to_pickle(path='../data/LYS2/Pickle/')
 
-    seq1000 = str.lower(seq1000.split('\n')[0])
-    L = Filament(sequence=seq1000, name='L', uid='1000')
-    L.split_filament_microhomologies(microhomology_size=8)
-    L.search_self_microhomologies()
-    L.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
-    L.to_pickle(path='../data/LYS2/Pickle/')
+    # seq1000 = str.lower(seq1000.split('\n')[0])
+    # L = Filament(sequence=seq1000, name='L', uid='1000')
+    # L.split_filament_microhomologies(microhomology_size=8)
+    # L.search_self_microhomologies()
+    # L.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
+    # L.to_pickle(path='../data/LYS2/Pickle/')
 
-    seq500 = str.lower(seq500.split('\n')[0])
-    L500 = Filament(sequence=seq500, name='L500', uid='500')
-    L500.split_filament_microhomologies(microhomology_size=8)
-    L500.search_self_microhomologies()
-    L500.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
-    L500.to_pickle(path='../data/LYS2/Pickle/')
-
-    del f, seq2000, seq1000, seq500, L500, L, LY, yeast_genome
+    # seq500 = str.lower(seq500.split('\n')[0])
+    # L500 = Filament(sequence=seq500, name='L500', uid='500')
+    # L500.split_filament_microhomologies(microhomology_size=8)
+    # L500.search_self_microhomologies()
+    # L500.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
+    # L500.to_pickle(path='../data/LYS2/Pickle/')
+    #
+    # del f, seq2000, seq1000, seq500, L500, L, LY, yeast_genome
 
     print("--- DONE ---")
