@@ -45,7 +45,6 @@ with open('./data/LYS2/Pickle/LY_filament_object.pickle', 'rb') as file:
         print('Pickle : Successful importation of LY filament')
     del file
 
-
 filaments_list = [L500, L, LY]
 filaments_uid = [L500.uid, L.uid, LY.uid]
 

@@ -3,7 +3,7 @@ import pickle
 import numpy as np
 from typing import Optional
 from Bio.SeqIO.FastaIO import FastaIterator
-from .utils import reverse_complement
+from simulation.utils import reverse_complement
 
 
 class Genome(object):
@@ -17,9 +17,8 @@ class Genome(object):
         self.format = read_format
         self.sequence = None
         self.chr_sequences = None
-        self.bins_sequences = None
 
-    def import_sequences(self, path: str):
+    def import_chr_sequences(self, path: str):
         genome = open(path, "r")
         chr_sequences = {}
         for record in FastaIterator(genome):
@@ -28,20 +27,9 @@ class Genome(object):
             chr_sequences[chr_id] = seq
         genome.close()
         self.chr_sequences = chr_sequences
-        self.sequence = ''.join(chr_sequences.values())
 
-    def parse_into_bins_sequences(self, bin_size: int):
-        bins_sequences = {}
-        for ii_chr in self.chr_sequences.keys():
-            seq = self.chr_sequences[ii_chr]
-            nb_bins = len(seq) // bin_size + 1
-            for ii_bin in range(0, nb_bins, 1):
-                start = ii_bin * bin_size
-                stop = (ii_bin + 1) * bin_size
-                bin_id = ii_chr + '_' + str(start) + '_' + str(stop)
-                bin_seq = seq[start:stop]
-                bins_sequences[bin_id] = bin_seq
-        self.bins_sequences = bins_sequences
+    def concatenate_chr_sequences(self):
+        self.sequence = ''.join(self.chr_sequences.values())
 
     def to_pickle(self, path: str):
         fname = path + self.name + '_genome_object.pickle'
@@ -72,7 +60,7 @@ class Filament(object):
         start = microhomology_size - 1
         for i in range(start, len(seq), 1):
             current_mh_seq = seq[i - start:i + 1].lower()
-            current_mh_uid = i
+            current_mh_uid = i - start
             microhomologies_sequences.append(current_mh_seq)
             microhomologies_list.append(MicroHomology(sequence=current_mh_seq,
                                                       uid=current_mh_uid))
@@ -83,8 +71,7 @@ class Filament(object):
     def compute_microhomologies_attributes(self, genome: Genome, bin_size: int):
         mh_occurrences = []
         for mh in self.microhomologies:
-            mh.compute_frequencies(genome=genome, bin_size=bin_size)
-            mh.search_occurrence_position(genome=genome, bin_size=bin_size)
+            mh.compute_frequencies_and_occurrences(genome=genome, bin_size=bin_size)
             mh_occurrences.append(mh.genome_freq)
         mh_probs = mh_occurrences / np.sum(mh_occurrences)
         self.mh_occurrences = mh_occurrences
@@ -112,73 +99,60 @@ class MicroHomology(object):
         self.chr_freq = None
         self.bins_freq = None
         self.chr_locations = None
-        self.bins_locations = None
 
-    def compute_frequencies(self, genome: Genome, bin_size: int):
+    def compute_frequencies_and_occurrences(self, genome: Genome, bin_size: int):
         genome_count = 0
         chr_count = {}
         bins_count = {}
+        chr_locations = {}
+        print('MicroHomology :', self.uid, self.sequence)
         for ii_chr in genome.chr_sequences.keys():
-            count = 0
+            chr_counter = 0
             seq = genome.chr_sequences[ii_chr]
-            revcomp_seq = reverse_complement(sequence=seq)
-            count += len(re.findall(pattern=self.sequence, string=seq))
-            count += len(re.findall(pattern=self.sequence, string=revcomp_seq))
-            chr_count[ii_chr] = count
-            genome_count += count
+            rc_seq = reverse_complement(sequence=seq)
+            pos = [m.start() for m in re.finditer(pattern=self.sequence, string=seq)]
+            rc_pos = [m.start() for m in re.finditer(pattern=self.sequence, string=rc_seq)]
+            chr_locations[ii_chr] = {'pos': pos, 'rc_pos': rc_pos}
+            chr_counter += len(pos) + len(rc_pos)
+            chr_count[ii_chr] = chr_counter
+            genome_count += chr_counter
             nb_bins = len(seq) // bin_size + 1
             for ii_bin in range(0, nb_bins, 1):
-                count = 0
+                bin_counter = 0
                 start = ii_bin * bin_size
                 stop = (ii_bin + 1) * bin_size
                 bin_id = ii_chr + '_' + str(start) + '_' + str(stop)
                 bin_seq = seq[start:stop]
-                bin_rcseq = revcomp_seq[start:stop]
-                count += len(re.findall(pattern=self.sequence, string=bin_seq))
-                count += len(re.findall(pattern=self.sequence, string=bin_rcseq))
+                bin_rcseq = rc_seq[start:stop]
+                bin_counter += len(re.findall(pattern=self.sequence, string=bin_seq))
+                bin_counter += len(re.findall(pattern=self.sequence, string=bin_rcseq))
                 if seq[(ii_bin + 1) * bin_size - 8:(ii_bin + 1) * bin_size + 8].find(self.sequence) > -1:
-                    count += 1
+                    bin_counter += 1
 
                 if bin_rcseq[(ii_bin + 1) * bin_size - 8:(ii_bin + 1) * bin_size + 8].find(self.sequence) > -1:
-                    count += 1
-                bins_count[bin_id] = count
+                    bin_counter += 1
+                bins_count[bin_id] = bin_counter
 
+        bins_count = {k: v for k, v in bins_count.items() if v > 0}
         self.genome_freq = genome_count
         self.chr_freq = chr_count
         self.bins_freq = bins_count
-
-    def search_occurrence_position(self, genome: Genome, bin_size: int):
-        chr_locations = {}
-        bins_locations = {}
-        for ii_chr in genome.chr_sequences.keys():
-            seq = genome.chr_sequences[ii_chr]
-            rc_seq = reverse_complement(sequence=seq)
-            nb_bins = len(seq) // bin_size + 1
-            pos = [m.start() for m in re.finditer(pattern=self.sequence, string=seq)]
-            rc_pos = [m.start() for m in re.finditer(pattern=self.sequence, string=rc_seq)]
-            chr_locations[ii_chr] = {'pos': pos, 'rc_pos': rc_pos}
-            for ii_bin in range(0, nb_bins, 1):
-                start = ii_bin * bin_size
-                stop = (ii_bin + 1) * bin_size
-                bin_id = ii_chr + '_' + str(start) + '_' + str(stop)
-                bins_locations[bin_id] = {'pos': [], 'rc_pos': []}
-            for pos5_3 in pos:
-                q5_3 = pos5_3 // bin_size
-                r5_3 = pos5_3 % bin_size
-                current_bin_start = q5_3 * bin_size
-                current_bin_stop = (q5_3 + 1) * bin_size
-                current_bin_id = ii_chr + '_' + str(current_bin_start) + '_' + str(current_bin_stop)
-                bins_locations[current_bin_id]['pos'].append(r5_3)
-            for pos3_5 in rc_pos:
-                q3_5 = pos3_5 // bin_size
-                r3_5 = pos3_5 % bin_size
-                current_bin_start = q3_5 * bin_size
-                current_bin_stop = (q3_5 + 1) * bin_size
-                current_bin_id = ii_chr + '_' + str(current_bin_start) + '_' + str(current_bin_stop)
-                bins_locations[current_bin_id]['rc_pos'].append(r3_5)
-        bins_locations = {k: v for k, v in bins_locations.items() if len(v['pos']) > 0 or len(v['rc_pos']) > 0}
         self.chr_locations = chr_locations
-        self.bins_locations = bins_locations
+
+    def get_location_within_bin(self, current_bin: str):
+        if current_bin not in self.bins_freq.keys():
+            return None
+        else:
+            res = {}
+            chr_id, bin_start, bin_end = current_bin.split('_')
+            bin_positions = np.arange(int(bin_start), int(bin_end))
+            candidates_5_to_3 = [c for c in self.chr_locations[chr_id]['pos'] if c in bin_positions]
+            candidates_3_to_5 = [c for c in self.chr_locations[chr_id]['rc_pos'] if c in bin_positions]
+            for pos in candidates_5_to_3:
+                res['5to3'] = pos
+            for rc_pos in candidates_3_to_5:
+                res['3to5'] = rc_pos
+            return res
 
     def to_pickle(self, path):
         fname = path + self.sequence + '_microhomology_object.pickle'
@@ -193,8 +167,7 @@ if __name__ == '__main__':
     #####################################################################
     """
     yeast_genome = Genome(name='yeast', read_format='fasta', desctiption='S288c-R64-2-1-v2014')
-    yeast_genome.import_sequences('../data/yeast-genome/S288c-R64-2-1-v2014/Genome_S288c.fa')
-    yeast_genome.parse_into_bins_sequences(bin_size=10000)
+    yeast_genome.import_chr_sequences('../data/yeast-genome/S288c-R64-2-1-v2014/Genome_S288c.fa')
     yeast_genome.to_pickle(path='../data/LYS2/Pickle/')
 
     """"
@@ -224,13 +197,13 @@ if __name__ == '__main__':
     L.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
     L.to_pickle(path='../data/LYS2/Pickle/')
 
-    seq500 = str.lower(seq500.split('\n')[0])
-    L500 = Filament(sequence=seq500, name='L500', uid='500')
-    L500.split_filament_microhomologies(microhomology_size=8)
-    L500.search_self_microhomologies()
-    L500.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
-    L500.to_pickle(path='../data/LYS2/Pickle/')
+    # seq500 = str.lower(seq500.split('\n')[0])
+    # L500 = Filament(sequence=seq500, name='L500', uid='500')
+    # L500.split_filament_microhomologies(microhomology_size=8)
+    # L500.search_self_microhomologies()
+    # L500.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
+    # L500.to_pickle(path='../data/LYS2/Pickle/')
 
-    del f, seq2000, seq1000, seq500, L500, L, LY, yeast_genome
+    # del f, seq2000, seq1000, seq500, L500, L, LY, yeast_genome
 
     print("--- DONE ---")
