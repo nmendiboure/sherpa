@@ -8,10 +8,11 @@ from tqdm.auto import tqdm
 from time import sleep
 from collections import Counter
 
+from utils.tools import is_debug, find_nearest
+from utils.preprocess import contacts_bins_format
 from simulation.core import genome_wide_sei, invasion
 from simulation.proteins import RAD51, RAD54, RDH54
 from simulation.genome import Genome, Filament, MicroHomology
-from simulation.utils import is_debug, find_nearest, contacts_bins_format
 from simulation.plots import simple_plot, heatmap
 from simulation.experiment import Protocol, PopTimeSeries, SummaryStats, BindingTimeSeries, Occupancies, ContactBins
 
@@ -44,6 +45,7 @@ with open('./data/LYS2/Pickle/LY_filament_object.pickle', 'rb') as file:
     if LY.__class__ == Filament and LY.microhomologies[0].__class__ == MicroHomology:
         print('Pickle : Successful importation of LY filament')
     del file
+
 
 filaments_list = [L500, L, LY]
 filaments_uid = [L500.uid, L.uid, LY.uid]

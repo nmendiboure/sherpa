@@ -3,7 +3,7 @@ import pickle
 import numpy as np
 from typing import Optional
 from Bio.SeqIO.FastaIO import FastaIterator
-from simulation.utils import reverse_complement
+from utils.tools import reverse_complement
 
 
 class Genome(object):

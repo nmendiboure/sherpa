@@ -6,7 +6,7 @@ from typing import Optional
 from .proteins import RAD51
 from .experiment import Occupancies
 from .genome import Filament
-from .utils import varange
+from utils.tools import varange
 
 """
 #########################################################################################################

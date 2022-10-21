@@ -1,34 +1,7 @@
-import sys
 import os
 import numpy as np
 import pandas as pd
 from typing import Tuple
-from Bio.Seq import Seq
-
-
-def is_debug() -> bool:
-    gettrace = getattr(sys, 'gettrace', None)
-
-    if gettrace is None:
-        return False
-    else:
-        v = gettrace()
-        if v is None:
-            return False
-        else:
-            return True
-
-
-def varange(x: np.ndarray, n) -> np.ndarray:
-    res = x[:, None] + np.arange(-n, n+1)
-    res = np.concatenate(res)
-    return res
-
-
-def find_nearest(array, value):
-    array = np.asarray(array)
-    idx = (np.abs(array - value)).argmin()
-    return array[idx]
 
 
 def contacts_bins_format(path_to_contacts: str,
@@ -57,11 +30,6 @@ def contacts_bins_format(path_to_contacts: str,
     return contacts_bins_matrix, bins_to_ids, bins_to_freq
 
 
-def reverse_complement(sequence: str) -> str:
-    seq = Seq(sequence)
-    return str(seq.reverse_complement())
-
-
 def shift_contact_bins_start_end_position(file: str, y: int, output: str):
     df = pd.read_table(file, header=0, sep="\t")
     for i in range(len(df)):
@@ -78,6 +46,4 @@ def shift_contact_bins_start_end_position(file: str, y: int, output: str):
 
 
 if __name__ == '__main__':
-    my_array = np.array([10, 20, 30, 40])
-    print(varange(my_array, 2))
-    print("debug mode : " + str(is_debug()))
+    print('--- Done ---')
