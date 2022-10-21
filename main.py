@@ -21,25 +21,29 @@ from simulation.experiment import Protocol, PopTimeSeries, SummaryStats, Binding
 ##########################################################################################################
 """
 
-with open('./data/LYS2/Pickle/yeast_genome_object.pickle', 'rb') as file0:
-    yeast_genome = pickle.load(file0)
+with open('./data/LYS2/Pickle/yeast_genome_object.pickle', 'rb') as file:
+    yeast_genome = pickle.load(file)
     if yeast_genome.__class__ == Genome:
         print('Pickle : Successful importation of the Yeast genome')
+    del file
 
-with open('./data/LYS2/Pickle/L500_filament_object.pickle', 'rb') as file1:
-    L500 = pickle.load(file1)
-    if L500.__class__ == Filament:
-        print('Pickle : Successful importation of L500 filament pickle')
+with open('./data/LYS2/Pickle/L500_filament_object.pickle', 'rb') as file:
+    L500 = pickle.load(file)
+    if L500.__class__ == Filament and L500.microhomologies[0].__class__ == MicroHomology:
+        print('Pickle : Successful importation of L500 filament')
+    del file
 
-with open('./data/LYS2/Pickle/L_filament_object.pickle', 'rb') as file2:
-    L = pickle.load(file2)
-    if L.__class__ == Filament:
+with open('./data/LYS2/Pickle/L_filament_object.pickle', 'rb') as file:
+    L = pickle.load(file)
+    if L.__class__ == Filament and L.microhomologies[0].__class__ == MicroHomology:
         print('Pickle : Successful importation of L filament')
+    del file
 
-with open('./data/LYS2/Pickle/LY_filament_object.pickle', 'rb') as file3:
-    LY = pickle.load(file3)
-    if LY.__class__ == Filament:
+with open('./data/LYS2/Pickle/LY_filament_object.pickle', 'rb') as file:
+    LY = pickle.load(file)
+    if LY.__class__ == Filament and LY.microhomologies[0].__class__ == MicroHomology:
         print('Pickle : Successful importation of LY filament')
+    del file
 
 
 filaments_list = [L500, L, LY]
@@ -50,8 +54,6 @@ contact_bin_matrix, bins_to_idx, bins_to_freq = contacts_bins_format(
     path_to_bins="./data/LYS2/LY_occurences_per_8bp_with_bins.csv",
     bin_size=10000)
 idx_to_bins = {v: k for k, v in bins_to_idx.items()}
-
-del file0, file1, file2, file3
 
 
 """
