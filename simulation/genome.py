@@ -3,7 +3,7 @@ import pickle
 import numpy as np
 from typing import Optional
 from Bio.SeqIO.FastaIO import FastaIterator
-from utils.tools import reverse_complement
+from utils.tools import reverse_complement, choose_random_value_dict
 
 
 class Genome(object):
@@ -143,15 +143,18 @@ class MicroHomology(object):
         if current_bin not in self.bins_freq.keys():
             return None
         else:
-            res = {}
+            all_candidates = {}
             chr_id, bin_start, bin_end = current_bin.split('_')
             bin_positions = np.arange(int(bin_start), int(bin_end))
             candidates_5_to_3 = [c for c in self.chr_locations[chr_id]['pos'] if c in bin_positions]
             candidates_3_to_5 = [c for c in self.chr_locations[chr_id]['rc_pos'] if c in bin_positions]
             for pos in candidates_5_to_3:
-                res['5to3'] = pos
+                all_candidates['5to3'] = pos
             for rc_pos in candidates_3_to_5:
-                res['3to5'] = rc_pos
+                all_candidates['3to5'] = rc_pos
+
+            chosen_location = choose_random_value_dict(all_candidates)
+            res = chr_id + '_' + list(chosen_location.keys())[0] + '_' + str(list(chosen_location.values())[0])
             return res
 
     def to_pickle(self, path):

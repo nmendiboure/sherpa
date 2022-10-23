@@ -245,7 +245,6 @@ if __name__ == '__main__':
                 new_bindings = genome_wide_sei(initial_binding_tries=sei_bindings_tries,
                                                rad51_state=occupied_rad51,
                                                current_filament=filament,
-                                               genome=yeast_genome,
                                                kon=sim_protocol.kon,
                                                bins_matrix=contact_bin_matrix,
                                                idx_to_bins=idx_to_bins)

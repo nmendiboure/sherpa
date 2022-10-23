@@ -5,7 +5,7 @@ from typing import Optional
 
 from .proteins import RAD51
 from .experiment import Occupancies
-from .genome import Filament, Genome
+from .genome import Filament
 from utils.tools import varange
 
 """
@@ -104,7 +104,6 @@ def choose_self_micros(donor_index: np.ndarray,
 def genome_wide_sei(initial_binding_tries: np.int64,
                     rad51_state: RAD51,
                     current_filament: Filament,
-                    genome: Genome,
                     kon: int | float,
                     bins_matrix: Optional[np.ndarray],
                     idx_to_bins: Optional[dict]) -> RAD51:
@@ -116,7 +115,6 @@ def genome_wide_sei(initial_binding_tries: np.int64,
     :param rad51_state: RAD51 Object that occupancies' information
     (positions of micro-homology, identities, bins etc ...)
     :param current_filament: Filament object with current filament uid, length, sequences, self-micros etc ...
-    :param genome: Genome object that contains genome DNA sequence per chromosome
     :param kon: probability for each binding try
     :param bins_matrix: if mode is set as 'bins', matrix of probability/frequence of contact for each 8nts sequences,
     in each chromosome bins
@@ -138,11 +136,12 @@ def genome_wide_sei(initial_binding_tries: np.int64,
 
     matches = np.array([], dtype=int)
     bins = np.array([], dtype='<U22')
+    donor_locations = np.array([], dtype='<U16')
 
     for binding_try in range(initial_binding_tries):
         if len(open_sites) == 1:
             # if there is only one available site,the last remaining site appends the vector matches
-            matches = np.append(matches, open_sites)
+            current_match = open_sites[0]
 
         else:
             # We draw a site among those available which will be matched with an MH according to the respective
@@ -150,15 +149,19 @@ def genome_wide_sei(initial_binding_tries: np.int64,
 
             probs1 = \
                 current_filament.mh_probabilities[open_sites] / np.sum(current_filament.mh_probabilities[open_sites])
-            candidate = np.random.choice(open_sites, size=1, replace=False, p=probs1)
-            matches = np.append(matches, candidate)
+            current_match = np.random.choice(open_sites, size=1, replace=False, p=probs1)[0]
 
-        current_match_contact_freq = bins_matrix[matches[binding_try], :]
-        encounters_idx = np.where(current_match_contact_freq > 0)[0]
-        candidate_bins = [idx_to_bins[x] for x in encounters_idx]
-
-        probs2 = current_match_contact_freq[encounters_idx] / np.sum(current_match_contact_freq[encounters_idx])
-        bins = np.append(bins, np.random.choice(candidate_bins, replace=False, p=probs2))
+        matches = np.append(matches, current_match)
+        current_microhomology = current_filament.microhomologies[current_match]
+        current_match_contact_freq = bins_matrix[current_match, :]
+        bins_encounters_idx = np.where(current_match_contact_freq > 0)[0]
+        candidate_bins = [idx_to_bins[x] for x in bins_encounters_idx]
+        probs2 = \
+            current_match_contact_freq[bins_encounters_idx] / np.sum(current_match_contact_freq[bins_encounters_idx])
+        current_bin = np.random.choice(candidate_bins, replace=False, p=probs2)
+        current_match_exact_location = current_microhomology.get_location_within_bin(current_bin)
+        bins = np.append(bins, current_bin)
+        donor_locations = np.append(donor_locations, current_match_exact_location)
 
         # Where there is a match with an MH, we consider that the site concerned is no longer available, we remove it
         # from the index open.sites; To be sure that the next matches will not overlap with the previous ones,
@@ -172,8 +175,8 @@ def genome_wide_sei(initial_binding_tries: np.int64,
     # association is good enough to have a bound;
     successes = np.random.choice([True, False], replace=True, size=len(matches), p=[kon, 1 - kon])
     matches = matches[successes]
-    if len(bins) > 0:
-        bins = bins[successes]
+    bins = bins[successes]
+    donor_locations = donor_locations[successes]
 
     if len(matches) == 0:
         # if no one match has a good enough probability Kon to be binding site ;
@@ -230,12 +233,14 @@ def genome_wide_sei(initial_binding_tries: np.int64,
             identities = np.delete(identities, remove)
             matches = np.delete(matches, remove)
             bins = np.delete(bins, remove)
+            donor_locations = np.delete(donor_locations, remove)
 
     # LYS alignment or miss-alignments
     # for LYS, match to correct by heterology within lys already allowed
     return RAD51(bound=rad51_state.state,
                  strand='negative',
                  donor_type=identities,
+                 donor_location=donor_locations,
                  mh_positions=matches,
                  genome_bins=bins)
 
