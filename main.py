@@ -29,17 +29,17 @@ with open('./data/LYS2/Pickle/yeast_genome_object.pickle', 'rb') as file:
         print('Pickle : Successful importation of the Yeast genome')
     del file
 
-with open('./data/LYS2/Pickle/L500_filament_object.pickle', 'rb') as file:
-    L500 = pickle.load(file)
-    if L500.__class__ == Filament and L500.microhomologies[0].__class__ == MicroHomology:
-        print('Pickle : Successful importation of L500 filament')
-    del file
-
-with open('./data/LYS2/Pickle/L_filament_object.pickle', 'rb') as file:
-    L = pickle.load(file)
-    if L.__class__ == Filament and L.microhomologies[0].__class__ == MicroHomology:
-        print('Pickle : Successful importation of L filament')
-    del file
+# with open('./data/LYS2/Pickle/L500_filament_object.pickle', 'rb') as file:
+#     L500 = pickle.load(file)
+#     if L500.__class__ == Filament and L500.microhomologies[0].__class__ == MicroHomology:
+#         print('Pickle : Successful importation of L500 filament')
+#     del file
+#
+# with open('./data/LYS2/Pickle/L_filament_object.pickle', 'rb') as file:
+#     L = pickle.load(file)
+#     if L.__class__ == Filament and L.microhomologies[0].__class__ == MicroHomology:
+#         print('Pickle : Successful importation of L filament')
+#     del file
 
 with open('./data/LYS2/Pickle/LY_filament_object.pickle', 'rb') as file:
     LY = pickle.load(file)
@@ -47,8 +47,11 @@ with open('./data/LYS2/Pickle/LY_filament_object.pickle', 'rb') as file:
         print('Pickle : Successful importation of LY filament')
     del file
 
-filaments_list = [L500, L, LY]
-filaments_uid = [L500.uid, L.uid, LY.uid]
+filaments_list = [LY]
+filaments_uid = [LY.uid]
+
+# filaments_list = [L500, L, LY]
+# filaments_uid = [L500.uid, L.uid, LY.uid]
 
 contact_bin_matrix, bins_to_idx, bins_to_freq = contacts_bins_format(
     hic_contacts="./data/LYS2/LeftDSB_contacts_100000_110000_10kb.tsv",
@@ -76,8 +79,8 @@ if __name__ == '__main__':
     """
     sim_protocol = Protocol(progressbar=True,
                             seed=None,
-                            num_time_step=2000,
-                            nb_cells=50,
+                            num_time_step=2100,
+                            nb_cells=10,
                             kon=0.9,
                             koff1=0.4,
                             koff2=0.05,

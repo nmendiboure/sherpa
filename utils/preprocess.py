@@ -54,8 +54,8 @@ def compute_microhomologies_bins_occurrences(microhologies_list: list,
                 stop = (ii_bin + 1) * bin_size
                 bin_seq = seq[start:stop + 8]
                 bin_rcseq = rc_seq[start:stop + 8]
-                bin_counter += len(re.findall(pattern=micro, string=bin_seq))
-                bin_counter += len(re.findall(pattern=micro, string=bin_rcseq))
+                bin_counter += len(re.findall(pattern=r'(?=('+micro+'))', string=bin_seq))
+                bin_counter += len(re.findall(pattern=r'(?=('+micro+'))', string=bin_rcseq))
                 bins_count.append(bin_counter)
                 if ii_micro == 0:
                     bins_names.append(ii_chr + '_' + str(start) + '_' + str(stop))

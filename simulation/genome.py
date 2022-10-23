@@ -110,8 +110,8 @@ class MicroHomology(object):
             chr_counter = 0
             seq = genome.chr_sequences[ii_chr]
             rc_seq = reverse_complement(sequence=seq)
-            pos = [m.start() for m in re.finditer(pattern=self.sequence, string=seq)]
-            rc_pos = [m.start() for m in re.finditer(pattern=self.sequence, string=rc_seq)]
+            pos = [m.start() for m in re.finditer(pattern=r'(?=('+self.sequence+'))', string=seq)]
+            rc_pos = [m.start() for m in re.finditer(pattern=r'(?=('+self.sequence+'))', string=rc_seq)]
             chr_locations[ii_chr] = {'5to3': pos, '3to5': rc_pos}
             chr_counter += len(pos) + len(rc_pos)
             chr_count[ii_chr] = chr_counter
@@ -122,10 +122,10 @@ class MicroHomology(object):
                 start = ii_bin * bin_size
                 stop = (ii_bin + 1) * bin_size
                 bin_id = ii_chr + '_' + str(start) + '_' + str(stop)
-                bin_seq = seq[start:stop+8]
-                bin_rcseq = rc_seq[start:stop+8]
-                bin_counter += len(re.findall(pattern=self.sequence, string=bin_seq))
-                bin_counter += len(re.findall(pattern=self.sequence, string=bin_rcseq))
+                bin_seq = seq[start:(stop+8)]
+                bin_rcseq = rc_seq[start:(stop+8)]
+                bin_counter += len(re.findall(pattern=r'(?=('+self.sequence+'))', string=bin_seq))
+                bin_counter += len(re.findall(pattern=r'(?=('+self.sequence+'))', string=bin_rcseq))
                 bins_count[bin_id] = bin_counter
 
         bins_count = {k: v for k, v in bins_count.items() if v > 0}
@@ -147,6 +147,8 @@ class MicroHomology(object):
                 all_candidates['5to3'] = pos
             for rc_pos in candidates_3_to_5:
                 all_candidates['3to5'] = rc_pos
+            if len(all_candidates) == 0:
+                print('BUGGS')
             chosen_location = choose_random_value_dict(all_candidates)
             res = chr_id + '_' + list(chosen_location.keys())[0] + '_' + str(list(chosen_location.values())[0])
             return res
@@ -173,19 +175,20 @@ if __name__ == '__main__':
     #####################################################################
     """
 
-    # mh = MicroHomology(sequence='atgactaa', uid=0)
-    # mh.compute_frequencies(genome=yeast_genome, bin_size=10000)
+    mh = MicroHomology(sequence='aagaaaaa', uid=1921)
+    mh.compute_frequencies_and_occurrences(genome=yeast_genome, bin_size=10000)
 
     with open('../data/LYS2/sequences.txt', 'r') as f:
         seq2000, seq1000, seq500 = f.readlines()
     f.close()
 
-    seq2000 = str.lower(seq2000.split('\n')[0])
-    LY = Filament(sequence=seq2000, name='LY', uid='2000')
-    LY.split_filament_microhomologies(microhomology_size=8)
-    LY.search_self_microhomologies()
-    LY.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
-    LY.to_pickle(path='../data/LYS2/Pickle/')
+
+    # seq2000 = str.lower(seq2000.split('\n')[0])
+    # LY = Filament(sequence=seq2000, name='LY', uid='2000')
+    # LY.split_filament_microhomologies(microhomology_size=8)
+    # LY.search_self_microhomologies()
+    # LY.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
+    # LY.to_pickle(path='../data/LYS2/Pickle/')
 
     # seq1000 = str.lower(seq1000.split('\n')[0])
     # L = Filament(sequence=seq1000, name='L', uid='1000')
