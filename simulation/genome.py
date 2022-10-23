@@ -145,7 +145,7 @@ class MicroHomology(object):
         else:
             all_candidates = {}
             chr_id, bin_start, bin_end = current_bin.split('_')
-            bin_positions = np.arange(int(bin_start), int(bin_end))
+            bin_positions = np.arange(int(bin_start), int(bin_end)+8)
             candidates_5_to_3 = [c for c in self.chr_locations[chr_id]['pos'] if c in bin_positions]
             candidates_3_to_5 = [c for c in self.chr_locations[chr_id]['rc_pos'] if c in bin_positions]
             for pos in candidates_5_to_3:

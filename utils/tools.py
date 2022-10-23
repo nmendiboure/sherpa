@@ -37,8 +37,6 @@ def get_key_from_value(d, val):
 
 
 def choose_random_value_dict(my_dict: dict):
-    if len(list(my_dict.values())) == 0:
-        print('bugg')
     value = np.random.choice(list(my_dict.values()))
     key = get_key_from_value(my_dict, value)
     return {key: value}
