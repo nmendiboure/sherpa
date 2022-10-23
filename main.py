@@ -4,6 +4,7 @@ import numpy as np
 import pickle
 import os
 import shutil
+
 from tqdm.auto import tqdm
 from time import sleep
 from collections import Counter
@@ -46,13 +47,12 @@ with open('./data/LYS2/Pickle/LY_filament_object.pickle', 'rb') as file:
         print('Pickle : Successful importation of LY filament')
     del file
 
-
 filaments_list = [L500, L, LY]
 filaments_uid = [L500.uid, L.uid, LY.uid]
 
 contact_bin_matrix, bins_to_idx, bins_to_freq = contacts_bins_format(
-    path_to_contacts="./data/LYS2/LeftDSB_contacts_100000_110000_10kb.tsv",
-    path_to_bins="./data/LYS2/LY_occurences_per_8bp_with_bins.csv",
+    hic_contacts="./data/LYS2/LeftDSB_contacts_100000_110000_10kb.tsv",
+    mh_bins_occurrences="./data/LYS2/microhomologies_bins_occurrences.csv",
     bin_size=10000)
 idx_to_bins = {v: k for k, v in bins_to_idx.items()}
 
@@ -76,11 +76,11 @@ if __name__ == '__main__':
     """
     sim_protocol = Protocol(progressbar=True,
                             seed=None,
-                            num_time_step=200,
-                            nb_cells=1,
+                            num_time_step=2000,
+                            nb_cells=50,
                             kon=0.9,
                             koff1=0.4,
-                            koff2=0.055,
+                            koff2=0.05,
                             ke1=0,
                             ke2=0,
                             nb_rad54=16,
