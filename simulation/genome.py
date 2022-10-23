@@ -112,7 +112,7 @@ class MicroHomology(object):
             rc_seq = reverse_complement(sequence=seq)
             pos = [m.start() for m in re.finditer(pattern=self.sequence, string=seq)]
             rc_pos = [m.start() for m in re.finditer(pattern=self.sequence, string=rc_seq)]
-            chr_locations[ii_chr] = {'pos': pos, 'rc_pos': rc_pos}
+            chr_locations[ii_chr] = {'5to3': pos, '3to5': rc_pos}
             chr_counter += len(pos) + len(rc_pos)
             chr_count[ii_chr] = chr_counter
             genome_count += chr_counter
@@ -122,15 +122,10 @@ class MicroHomology(object):
                 start = ii_bin * bin_size
                 stop = (ii_bin + 1) * bin_size
                 bin_id = ii_chr + '_' + str(start) + '_' + str(stop)
-                bin_seq = seq[start:stop]
-                bin_rcseq = rc_seq[start:stop]
+                bin_seq = seq[start:stop+8]
+                bin_rcseq = rc_seq[start:stop+8]
                 bin_counter += len(re.findall(pattern=self.sequence, string=bin_seq))
                 bin_counter += len(re.findall(pattern=self.sequence, string=bin_rcseq))
-                if seq[(ii_bin + 1) * bin_size - 8:(ii_bin + 1) * bin_size + 8].find(self.sequence) > -1:
-                    bin_counter += 1
-
-                if bin_rcseq[(ii_bin + 1) * bin_size - 8:(ii_bin + 1) * bin_size + 8].find(self.sequence) > -1:
-                    bin_counter += 1
                 bins_count[bin_id] = bin_counter
 
         bins_count = {k: v for k, v in bins_count.items() if v > 0}
@@ -146,13 +141,12 @@ class MicroHomology(object):
             all_candidates = {}
             chr_id, bin_start, bin_end = current_bin.split('_')
             bin_positions = np.arange(int(bin_start), int(bin_end)+8)
-            candidates_5_to_3 = [c for c in self.chr_locations[chr_id]['pos'] if c in bin_positions]
-            candidates_3_to_5 = [c for c in self.chr_locations[chr_id]['rc_pos'] if c in bin_positions]
+            candidates_5_to_3 = [c for c in self.chr_locations[chr_id]['5to3'] if c in bin_positions]
+            candidates_3_to_5 = [c for c in self.chr_locations[chr_id]['3to5'] if c in bin_positions]
             for pos in candidates_5_to_3:
                 all_candidates['5to3'] = pos
             for rc_pos in candidates_3_to_5:
                 all_candidates['3to5'] = rc_pos
-
             chosen_location = choose_random_value_dict(all_candidates)
             res = chr_id + '_' + list(chosen_location.keys())[0] + '_' + str(list(chosen_location.values())[0])
             return res
@@ -193,12 +187,12 @@ if __name__ == '__main__':
     LY.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
     LY.to_pickle(path='../data/LYS2/Pickle/')
 
-    seq1000 = str.lower(seq1000.split('\n')[0])
-    L = Filament(sequence=seq1000, name='L', uid='1000')
-    L.split_filament_microhomologies(microhomology_size=8)
-    L.search_self_microhomologies()
-    L.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
-    L.to_pickle(path='../data/LYS2/Pickle/')
+    # seq1000 = str.lower(seq1000.split('\n')[0])
+    # L = Filament(sequence=seq1000, name='L', uid='1000')
+    # L.split_filament_microhomologies(microhomology_size=8)
+    # L.search_self_microhomologies()
+    # L.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
+    # L.to_pickle(path='../data/LYS2/Pickle/')
 
     # seq500 = str.lower(seq500.split('\n')[0])
     # L500 = Filament(sequence=seq500, name='L500', uid='500')
