@@ -6,8 +6,9 @@ class RAD51(object):
                  nb_prot: int = 1000,
                  bound: str = 'unbound',
                  strand: str = 'negative',
-                 donor_invasion: np.ndarray = np.array([], dtype='<U12'),
-                 lys2_microhomology: np.ndarray = np.array([], dtype=int),
+                 donor_type: np.ndarray = np.array([], dtype='<U12'),
+                 donor_location: np.ndarray = np.array([], dtype='<U16'),
+                 mh_positions: np.ndarray = np.array([], dtype=int),
                  genome_bins: np.ndarray = np.array([], dtype='<U22')):
         """
         Constructor init method
@@ -15,8 +16,9 @@ class RAD51(object):
         self.nb_prot = nb_prot
         self.state = bound
         self.strand = strand
-        self.donor_invasion = donor_invasion
-        self.lys2_microhomology = lys2_microhomology
+        self.donor_type = donor_type
+        self.donor_location = donor_location
+        self.mh_positions = mh_positions
         self.genome_bins = genome_bins
 
 

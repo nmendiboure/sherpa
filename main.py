@@ -253,21 +253,21 @@ if __name__ == '__main__':
 
                 if occupied_rad51.state == 'unbound':
                     occupied_rad51 = new_bindings
-                    if len(new_bindings.lys2_microhomology > 0):
+                    if len(new_bindings.mh_positions > 0):
                         occupied_rad51.state = 'bound'
 
                 else:
-                    occupied_rad51.donor_invasion = np.append(occupied_rad51.donor_invasion,
-                                                              new_bindings.donor_invasion)
+                    occupied_rad51.donor_type = np.append(occupied_rad51.donor_type,
+                                                          new_bindings.donor_type)
 
-                    occupied_rad51.lys2_microhomology = np.append(occupied_rad51.lys2_microhomology,
-                                                                  new_bindings.lys2_microhomology)
+                    occupied_rad51.mh_positions = np.append(occupied_rad51.mh_positions,
+                                                            new_bindings.mh_positions)
 
                     if sim_protocol.mode == 'bins':
                         occupied_rad51.genome_bins = np.append(occupied_rad51.genome_bins,
                                                                new_bindings.genome_bins)
 
-                if len(np.where(occupied_rad51.donor_invasion.astype('<U16') != 'H')[0]) > 0 and firster == 0:
+                if len(np.where(occupied_rad51.donor_type.astype('<U16') != 'H')[0]) > 0 and firster == 0:
                     summary_stats.first_time[filament.uid][celltracker] = t
                     firster = 1
 
@@ -278,10 +278,10 @@ if __name__ == '__main__':
                 """
 
                 if occupied_rad51.state != 'unbound':
-                    for ii_lys in range(len(occupied_rad51.lys2_microhomology)):
-                        nt = occupied_rad51.lys2_microhomology[ii_lys]
+                    for ii_lys in range(len(occupied_rad51.mh_positions)):
+                        nt = occupied_rad51.mh_positions[ii_lys]
                         lys2_occupancy.bound[nt:nt + 8] = 'yes'
-                        if occupied_rad51.donor_invasion[ii_lys].astype('<U16') != 'H':
+                        if occupied_rad51.donor_type[ii_lys].astype('<U16') != 'H':
                             lys2_occupancy.id[nt:nt + 8] = 'homology'
                     del ii_lys
 
@@ -298,14 +298,14 @@ if __name__ == '__main__':
                 #######          MICROHOMOLOGY MATCHES - KOFF1                #######
                 #####################################################################
                 """
-                num_bound = len(occupied_rad51.donor_invasion)
+                num_bound = len(occupied_rad51.donor_type)
                 preserved = np.random.choice([False, True],
                                              size=num_bound,
                                              replace=True,
                                              p=[sim_protocol.koff1, 1 - sim_protocol.koff1])
 
-                occupied_rad51.donor_invasion = occupied_rad51.donor_invasion[preserved]
-                occupied_rad51.lys2_microhomology = occupied_rad51.lys2_microhomology[preserved]
+                occupied_rad51.donor_type = occupied_rad51.donor_type[preserved]
+                occupied_rad51.mh_positions = occupied_rad51.mh_positions[preserved]
                 if sim_protocol.mode == 'bins':
                     occupied_rad51.genome_bins = occupied_rad51.genome_bins[preserved]
 
@@ -350,21 +350,21 @@ if __name__ == '__main__':
                                 start = occupied_rad54.positions[ii_elt]
                                 stop = start + occupied_rad54.invasion_size[ii_elt]
                                 target_filament = np.arange(start, stop)
-                                remove_rad51 = np.where(np.isin(occupied_rad51.lys2_microhomology, target_filament))[0]
+                                remove_rad51 = np.where(np.isin(occupied_rad51.mh_positions, target_filament))[0]
 
                                 if len(remove_rad51) > 0:
-                                    nearest_8nts_mh = find_nearest(occupied_rad51.lys2_microhomology, start)
+                                    nearest_8nts_mh = find_nearest(occupied_rad51.mh_positions, start)
                                     if nearest_8nts_mh in np.arange(start - 7, start):
                                         remove_rad51 = np.append(
                                             remove_rad51, np.where(
-                                                occupied_rad51.lys2_microhomology == nearest_8nts_mh)[0])
+                                                occupied_rad51.mh_positions == nearest_8nts_mh)[0])
                                         start = nearest_8nts_mh
 
-                                    occupied_rad51.lys2_microhomology = np.delete(occupied_rad51.lys2_microhomology,
-                                                                                  remove_rad51)
+                                    occupied_rad51.mh_positions = np.delete(occupied_rad51.mh_positions,
+                                                                            remove_rad51)
 
-                                    occupied_rad51.donor_invasion = np.delete(occupied_rad51.donor_invasion,
-                                                                              remove_rad51)
+                                    occupied_rad51.donor_type = np.delete(occupied_rad51.donor_type,
+                                                                          remove_rad51)
 
                                     if sim_protocol.mode == 'bins':
                                         occupied_rad51.genome_bins = np.delete(occupied_rad51.genome_bins,
@@ -379,7 +379,7 @@ if __name__ == '__main__':
                                 del start, stop
                     del ii_elt
 
-                if len(occupied_rad51.donor_invasion) == 0:
+                if len(occupied_rad51.donor_type) == 0:
                     occupied_rad51.state = 'unbound'
 
                 """"

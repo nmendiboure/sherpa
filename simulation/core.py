@@ -5,7 +5,7 @@ from typing import Optional
 
 from .proteins import RAD51
 from .experiment import Occupancies
-from .genome import Filament
+from .genome import Filament, Genome
 from utils.tools import varange
 
 """
@@ -44,7 +44,7 @@ def find_occupancies(rad51_state: RAD51,
     if rad51_state.state == "unbound":
         return indices
 
-    pos_rm = varange(rad51_state.lys2_microhomology, 7)
+    pos_rm = varange(rad51_state.mh_positions, 7)
 
     lw_rm, up_rm, add_rm = (np.array([], dtype=int) for _ in range(3))
 
@@ -104,6 +104,7 @@ def choose_self_micros(donor_index: np.ndarray,
 def genome_wide_sei(initial_binding_tries: np.int64,
                     rad51_state: RAD51,
                     current_filament: Filament,
+                    genome: Genome,
                     mode: str,
                     kon: int | float,
                     bins_matrix: Optional[np.ndarray],
@@ -116,6 +117,7 @@ def genome_wide_sei(initial_binding_tries: np.int64,
     :param rad51_state: RAD51 Object that occupancies' information
     (positions of micro-homology, identities, bins etc ...)
     :param current_filament: Filament object with current filament uid, length, sequences, self-micros etc ...
+    :param genome: Genome object that contains genome DNA sequence per chromosome
     :param mode: precise if the simulation uses the experimental contact bins or not
     :param kon: probability for each binding try
     :param bins_matrix: if mode is set as 'bins', matrix of probability/frequence of contact for each 8nts sequences,
@@ -131,8 +133,9 @@ def genome_wide_sei(initial_binding_tries: np.int64,
     if len(open_sites) == 0:  # if all the sites are occupied
         return RAD51(bound=rad51_state.state,
                      strand=rad51_state.strand,
-                     donor_invasion=np.array([], dtype='<U12'),
-                     lys2_microhomology=np.array([], dtype=int),
+                     donor_type=np.array([], dtype='<U12'),
+                     donor_location=np.array([], dtype='<U16'),
+                     mh_positions=np.array([], dtype=int),
                      genome_bins=np.array([], dtype='<U22'))
 
     matches = np.array([], dtype=int)
@@ -147,7 +150,8 @@ def genome_wide_sei(initial_binding_tries: np.int64,
             # We draw a site among those available which will be matched with an MH according to the respective
             # probabilities of the MHs :
 
-            probs1 = current_filament.mh_probabilities[open_sites] / np.sum(current_filament.mh_probabilities[open_sites])
+            probs1 = \
+                current_filament.mh_probabilities[open_sites] / np.sum(current_filament.mh_probabilities[open_sites])
             candidate = np.random.choice(open_sites, size=1, replace=False, p=probs1)
             matches = np.append(matches, candidate)
 
@@ -178,8 +182,8 @@ def genome_wide_sei(initial_binding_tries: np.int64,
         # if no one match has a good enough probability Kon to be binding site ;
         return RAD51(bound=rad51_state.state,
                      strand='negative',
-                     donor_invasion=np.array([], dtype='<U12'),
-                     lys2_microhomology=np.array([], dtype=int,),
+                     donor_type=np.array([], dtype='<U12'),
+                     mh_positions=np.array([], dtype=int,),
                      genome_bins=np.array([], dtype='<U22'))
 
     # Set IDs of each bound (Heterology (H) vs LYS);
@@ -225,7 +229,7 @@ def genome_wide_sei(initial_binding_tries: np.int64,
 
     if rad51_state.state != "unbound":
         # remove MH ids that have already been counted as donor
-        remove = np.where((identities != 'H') & (np.in1d(identities, rad51_state.donor_invasion)))
+        remove = np.where((identities != 'H') & (np.in1d(identities, rad51_state.donor_type)))
         if len(remove) > 0:
             identities = np.delete(identities, remove)
             matches = np.delete(matches, remove)
@@ -236,8 +240,8 @@ def genome_wide_sei(initial_binding_tries: np.int64,
     # for LYS, match to correct by heterology within lys already allowed
     return RAD51(bound=rad51_state.state,
                  strand='negative',
-                 donor_invasion=identities,
-                 lys2_microhomology=matches,
+                 donor_type=identities,
+                 mh_positions=matches,
                  genome_bins=bins)
 
 
