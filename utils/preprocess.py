@@ -1,16 +1,20 @@
 import os
+import re
+import pickle
 import numpy as np
 import pandas as pd
-from typing import Tuple
+from typing import Tuple, Optional
+from simulation.genome import Genome, Filament, MicroHomology
+from utils.tools import reverse_complement
 
 
-def contacts_bins_format(path_to_contacts: str,
-                         path_to_bins: str,
+def contacts_bins_format(hic_contacts: str,
+                         mh_bins_occurrences: str,
                          bin_size: int) -> Tuple[np.ndarray, dict, dict]:
-    df_sequences_per_bin = pd.read_csv(path_to_bins, header=0)
-    sequences_bins = np.array([col for col in df_sequences_per_bin.columns][1:], dtype='<U22')
 
-    df_contacts_per_bin = pd.read_csv(path_to_contacts, sep="\t", header=0)
+    df_mh_bins_occurrences = pd.read_csv(mh_bins_occurrences, header=0)
+    sequences_bins = np.array([col for col in df_mh_bins_occurrences.columns][1:], dtype='<U22')
+    df_contacts_per_bin = pd.read_csv(hic_contacts, sep="\t", header=0)
     df_contacts_per_bin = df_contacts_per_bin.rename(columns={df_contacts_per_bin.columns[-1]: "frequency"})
     frequencies = df_contacts_per_bin['frequency'].values
     contacts_bins = []
@@ -22,12 +26,45 @@ def contacts_bins_format(path_to_contacts: str,
         contacts_bins.append(current_bin)
 
     to_remove = np.where(~np.isin(sequences_bins, contacts_bins))[0]
-    new_df_sequences_per_bin = df_sequences_per_bin.drop(columns=sequences_bins[to_remove])
+    new_microhomologies_bins_occurrences = df_mh_bins_occurrences.drop(columns=sequences_bins[to_remove])
     bins_to_ids = {k: v for v, k in enumerate(np.delete(sequences_bins, to_remove))}
     bins_to_freq = dict(zip(contacts_bins, frequencies))
-
-    contacts_bins_matrix = new_df_sequences_per_bin.iloc[:, 1:].to_numpy() * df_contacts_per_bin['frequency'].values
+    contacts_bins_matrix = \
+        new_microhomologies_bins_occurrences.iloc[:, 1:].to_numpy() * df_contacts_per_bin['frequency'].values
     return contacts_bins_matrix, bins_to_ids, bins_to_freq
+
+
+def compute_microhomologies_bins_occurrences(microhologies_list: list,
+                                             genome: Genome,
+                                             bin_size: int,
+                                             out_dir: Optional[str] = None):
+    res = []
+    bins_names = []
+    for ii_micro, micro in enumerate(microhologies_list):
+        micro = micro.lower()
+        bins_count = []
+        print('MicroHomology :', ii_micro, micro)
+        for ii_chr in genome.chr_sequences.keys():
+            seq = genome.chr_sequences[ii_chr]
+            rc_seq = reverse_complement(sequence=seq)
+            nb_bins = len(seq) // bin_size + 1
+            for ii_bin in range(0, nb_bins, 1):
+                bin_counter = 0
+                start = ii_bin * bin_size
+                stop = (ii_bin + 1) * bin_size
+                bin_seq = seq[start:stop + 8]
+                bin_rcseq = rc_seq[start:stop + 8]
+                bin_counter += len(re.findall(pattern=micro, string=bin_seq))
+                bin_counter += len(re.findall(pattern=micro, string=bin_rcseq))
+                bins_count.append(bin_counter)
+                if ii_micro == 0:
+                    bins_names.append(ii_chr + '_' + str(start) + '_' + str(stop))
+
+        res.append(bins_count)
+    df = pd.DataFrame(np.asarray(res), columns=bins_names)
+    df.insert(loc=0, column='sequences', value=np.asarray(microhologies_list))
+    df.set_index('sequences')
+    df.to_csv(out_dir + 'microhomologies_bins_occurrences.csv')
 
 
 def shift_contact_bins_start_end_position(file: str, y: int, output: str):
@@ -46,4 +83,17 @@ def shift_contact_bins_start_end_position(file: str, y: int, output: str):
 
 
 if __name__ == '__main__':
+    with open('../data/LYS2/Pickle/yeast_genome_object.pickle', 'rb') as file1:
+        yeast_genome = pickle.load(file1)
+    with open('../data/LYS2/Pickle/LY_filament_object.pickle', 'rb') as file2:
+        LY = pickle.load(file2)
+        if LY.__class__ == Filament and LY.microhomologies[0].__class__ == MicroHomology:
+            print('Pickle : Successful importation of LY filament')
+
+    output_dir = '../data/LYS2/'
+    compute_microhomologies_bins_occurrences(microhologies_list=LY.mh_sequences,
+                                             genome=yeast_genome,
+                                             bin_size=10000,
+                                             out_dir=output_dir)
+
     print('--- Done ---')
