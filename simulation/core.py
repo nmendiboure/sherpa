@@ -105,7 +105,6 @@ def genome_wide_sei(initial_binding_tries: np.int64,
                     rad51_state: RAD51,
                     current_filament: Filament,
                     genome: Genome,
-                    mode: str,
                     kon: int | float,
                     bins_matrix: Optional[np.ndarray],
                     idx_to_bins: Optional[dict]) -> RAD51:
@@ -118,7 +117,6 @@ def genome_wide_sei(initial_binding_tries: np.int64,
     (positions of micro-homology, identities, bins etc ...)
     :param current_filament: Filament object with current filament uid, length, sequences, self-micros etc ...
     :param genome: Genome object that contains genome DNA sequence per chromosome
-    :param mode: precise if the simulation uses the experimental contact bins or not
     :param kon: probability for each binding try
     :param bins_matrix: if mode is set as 'bins', matrix of probability/frequence of contact for each 8nts sequences,
     in each chromosome bins
@@ -155,13 +153,12 @@ def genome_wide_sei(initial_binding_tries: np.int64,
             candidate = np.random.choice(open_sites, size=1, replace=False, p=probs1)
             matches = np.append(matches, candidate)
 
-        if mode == 'bins':
-            current_match_contact_freq = bins_matrix[matches[binding_try], :]
-            encounters_idx = np.where(current_match_contact_freq > 0)[0]
-            candidate_bins = [idx_to_bins[x] for x in encounters_idx]
+        current_match_contact_freq = bins_matrix[matches[binding_try], :]
+        encounters_idx = np.where(current_match_contact_freq > 0)[0]
+        candidate_bins = [idx_to_bins[x] for x in encounters_idx]
 
-            probs2 = current_match_contact_freq[encounters_idx] / np.sum(current_match_contact_freq[encounters_idx])
-            bins = np.append(bins, np.random.choice(candidate_bins, replace=False, p=probs2))
+        probs2 = current_match_contact_freq[encounters_idx] / np.sum(current_match_contact_freq[encounters_idx])
+        bins = np.append(bins, np.random.choice(candidate_bins, replace=False, p=probs2))
 
         # Where there is a match with an MH, we consider that the site concerned is no longer available, we remove it
         # from the index open.sites; To be sure that the next matches will not overlap with the previous ones,
@@ -195,24 +192,23 @@ def genome_wide_sei(initial_binding_tries: np.int64,
 
     identities = np.array([], dtype='<U16')
 
-    if mode == 'bins':
-        for ii_bin in range(len(bins)):
-            if bins[ii_bin] == 'chr2_470000_480000':
-                identities = np.append(identities, 'LYS')
-            else:
-                identities = np.append(identities, 'H')
-    else:
-        id_probs = np.array([], dtype=int)
-        for ii_match, match in enumerate(matches):
-            if match in current_filament.self_micros:
-                nb_self_micros = len(current_filament.self_micros[match])
-                id_probs = np.append(id_probs, nb_self_micros / current_filament.mh_occurrences[match])
-            else:
-                id_probs = np.append(id_probs, 1 / current_filament.mh_occurrences[match])
-
-            probs3 = [np.max([0, 1 - id_probs[ii_match]]), id_probs[ii_match]]
-            choices = np.random.choice(['H', 'LYS'], replace=True, size=1, p=probs3)
-            identities = np.append(identities, choices)
+    for ii_bin in range(len(bins)):
+        if bins[ii_bin] == 'chr2_470000_480000':
+            identities = np.append(identities, 'LYS')
+        else:
+            identities = np.append(identities, 'H')
+    # else:
+    #     id_probs = np.array([], dtype=int)
+    #     for ii_match, match in enumerate(matches):
+    #         if match in current_filament.self_micros:
+    #             nb_self_micros = len(current_filament.self_micros[match])
+    #             id_probs = np.append(id_probs, nb_self_micros / current_filament.mh_occurrences[match])
+    #         else:
+    #             id_probs = np.append(id_probs, 1 / current_filament.mh_occurrences[match])
+    #
+    #         probs3 = [np.max([0, 1 - id_probs[ii_match]]), id_probs[ii_match]]
+    #         choices = np.random.choice(['H', 'LYS'], replace=True, size=1, p=probs3)
+    #         identities = np.append(identities, choices)
 
     # donor_ids : vector of extracted SE that invaded lys2 (and not heterology (H))
     donor_ids = matches[np.where(identities == 'LYS')[0]]
@@ -233,8 +229,7 @@ def genome_wide_sei(initial_binding_tries: np.int64,
         if len(remove) > 0:
             identities = np.delete(identities, remove)
             matches = np.delete(matches, remove)
-            if mode == 'bins':
-                bins = np.delete(bins, remove)
+            bins = np.delete(bins, remove)
 
     # LYS alignment or miss-alignments
     # for LYS, match to correct by heterology within lys already allowed

@@ -74,8 +74,7 @@ if __name__ == '__main__':
     #######                                      PARAMETERS                                            #######
     ##########################################################################################################
     """
-    sim_protocol = Protocol(mode='bins',
-                            progressbar=True,
+    sim_protocol = Protocol(progressbar=True,
                             seed=None,
                             num_time_step=200,
                             nb_cells=1,
@@ -246,7 +245,7 @@ if __name__ == '__main__':
                 new_bindings = genome_wide_sei(initial_binding_tries=sei_bindings_tries,
                                                rad51_state=occupied_rad51,
                                                current_filament=filament,
-                                               mode=sim_protocol.mode,
+                                               genome=yeast_genome,
                                                kon=sim_protocol.kon,
                                                bins_matrix=contact_bin_matrix,
                                                idx_to_bins=idx_to_bins)
@@ -263,9 +262,8 @@ if __name__ == '__main__':
                     occupied_rad51.mh_positions = np.append(occupied_rad51.mh_positions,
                                                             new_bindings.mh_positions)
 
-                    if sim_protocol.mode == 'bins':
-                        occupied_rad51.genome_bins = np.append(occupied_rad51.genome_bins,
-                                                               new_bindings.genome_bins)
+                    occupied_rad51.genome_bins = np.append(occupied_rad51.genome_bins,
+                                                           new_bindings.genome_bins)
 
                 if len(np.where(occupied_rad51.donor_type.astype('<U16') != 'H')[0]) > 0 and firster == 0:
                     summary_stats.first_time[filament.uid][celltracker] = t
@@ -306,8 +304,7 @@ if __name__ == '__main__':
 
                 occupied_rad51.donor_type = occupied_rad51.donor_type[preserved]
                 occupied_rad51.mh_positions = occupied_rad51.mh_positions[preserved]
-                if sim_protocol.mode == 'bins':
-                    occupied_rad51.genome_bins = occupied_rad51.genome_bins[preserved]
+                occupied_rad51.genome_bins = occupied_rad51.genome_bins[preserved]
 
                 if np.sum(~preserved) == num_bound:
                     occupied_rad51.state = 'unbound'
@@ -366,9 +363,8 @@ if __name__ == '__main__':
                                     occupied_rad51.donor_type = np.delete(occupied_rad51.donor_type,
                                                                           remove_rad51)
 
-                                    if sim_protocol.mode == 'bins':
-                                        occupied_rad51.genome_bins = np.delete(occupied_rad51.genome_bins,
-                                                                               remove_rad51)
+                                    occupied_rad51.genome_bins = np.delete(occupied_rad51.genome_bins,
+                                                                           remove_rad51)
 
                                 lys2_occupancy.bound[start:stop] = 'no'
                                 lys2_occupancy.id[start:stop] = 'heterology'
@@ -426,12 +422,11 @@ if __name__ == '__main__':
                 #####################################################################
                 """
 
-                if sim_protocol.mode == 'bins':
-                    if len(occupied_rad51.genome_bins) > 0:
-                        current_contacts = Counter(occupied_rad51.genome_bins)
-                        for ctc in list(current_contacts.keys()):
-                            ctc_idx = bins_to_idx[ctc]
-                            chromosome_contacts.contacts[filament.uid][t][ctc_idx] += current_contacts[ctc]
+                if len(occupied_rad51.genome_bins) > 0:
+                    current_contacts = Counter(occupied_rad51.genome_bins)
+                    for ctc in list(current_contacts.keys()):
+                        ctc_idx = bins_to_idx[ctc]
+                        chromosome_contacts.contacts[filament.uid][t][ctc_idx] += current_contacts[ctc]
 
                 """"
                 #####################################################################
@@ -532,17 +527,16 @@ if __name__ == '__main__':
                 figsize=(16, 12),
                 export_name=dir_plot + '/population_timeseries' + '_invasion')
 
-    if sim_protocol.mode == 'bins':
-        for f_uid in filaments_uid:
-            chromosome_contacts.contacts[f_uid] = np.divide(chromosome_contacts.contacts[f_uid], sim_protocol.nb_cells)
-            df_chromosome_contacts = chromosome_contacts.to_pandas(f_uid)
-            df_chromosome_contacts.to_csv(dir_simu + '/contact_bins_' + str(f_uid)+'.csv', sep='\t', index=False)
+    for f_uid in filaments_uid:
+        chromosome_contacts.contacts[f_uid] = np.divide(chromosome_contacts.contacts[f_uid], sim_protocol.nb_cells)
+        df_chromosome_contacts = chromosome_contacts.to_pandas(f_uid)
+        df_chromosome_contacts.to_csv(dir_simu + '/contact_bins_' + str(f_uid)+'.csv', sep='\t', index=False)
 
-            heatmap(finput=dir_simu + '/contact_bins_' + str(f_uid)+'.csv',
-                    foutput=dir_plot + '/heatmap_contact_bins_' + str(f_uid) + '.jpg',
-                    filter=(1 + 0.001*int(f_uid))/sim_protocol.nb_cells,
-                    dpi=300,
-                    cmap='crest')
+        heatmap(finput=dir_simu + '/contact_bins_' + str(f_uid)+'.csv',
+                foutput=dir_plot + '/heatmap_contact_bins_' + str(f_uid) + '.jpg',
+                filter=(1 + 0.001*int(f_uid))/sim_protocol.nb_cells,
+                dpi=300,
+                cmap='crest')
 
     if sim_protocol.progressbar:
         n_pbar.close()

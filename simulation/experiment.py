@@ -6,7 +6,6 @@ import pandas as pd
 
 @dataclass
 class Protocol(object):
-    mode: str
     progressbar: bool
     seed: float | int | None
     num_time_step: int
