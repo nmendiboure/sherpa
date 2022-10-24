@@ -22,10 +22,18 @@ def varange(x: np.ndarray, n) -> np.ndarray:
     return res
 
 
-def find_nearest(array, value):
+def find_nearest(array: list | np.ndarray,
+                 key: int | float,
+                 mode: str) -> int | float:
     array = np.asarray(array)
-    idx = (np.abs(array - value)).argmin()
-    return array[idx]
+    if mode == 'upper':
+        # the smallest element of array greater than key
+        return array[array > key].min()
+    elif mode == 'lower':
+        # the largest element of array less than key
+        return array[array < key].max()
+    else:
+        return array[(np.abs(array - key)).argmin()]
 
 
 def get_key_from_value(d, val):
