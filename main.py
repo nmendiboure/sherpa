@@ -78,16 +78,16 @@ if __name__ == '__main__':
     ##########################################################################################################
     """
     sim_protocol = Protocol(progressbar=True,
-                            seed=None,
+                            seed=23,
                             num_time_step=3600,
                             nb_cells=30,
                             kon=0.9,
                             koff1=0.4,
-                            koff2=0.002,
+                            koff2=0.000,
                             ke1=0,
                             ke2=0,
-                            nb_rad54=8,
-                            nb_rdh54=2)
+                            nb_rad54=0,
+                            nb_rdh54=0)
 
     np.random.seed(sim_protocol.seed)
     c_pbar, f_pbar, t_pbar, n_pbar = (range(0) for _ in range(4))
@@ -223,16 +223,12 @@ if __name__ == '__main__':
             occupied_rad54.placement(filament.length)
             occupied_rdh54.placement(occupied_rad54.positions, filament.length)
 
-            firster = 0  # FIRST TIME AN HOMOLOGY WITH THE DONOR IS FOUND
-            twoh = 0  # TIME AT WHICH WE HAVE AT LEAST 200 HOMOLOGY WITH DONOR
-            start_invasion = 'NOGO'  # GREEN LIGHT TO ENGAGE INVASION AND DLOOP FORMATION
-
             filament_occupancy = \
                 Occupancies(bp=np.arange(filament.length, dtype=int),
                             bound=np.array(np.repeat('no', filament.length), dtype='<U8'),
                             invaded=np.array(np.repeat('no', filament.length), dtype='<U8'),
-                            donor_location=np.array(np.repeat('heterology', filament.length), dtype='<U16'),
-                            donor_bin=np.array(np.repeat('heterology', filament.length), dtype='<U22'),
+                            donor_location=np.array(np.repeat('null', filament.length), dtype='<U16'),
+                            donor_bin=np.array(np.repeat('null', filament.length), dtype='<U22'),
                             donor_type=np.array(np.repeat('heterology', filament.length), dtype='<U16'))
 
             """ --- FOR EACH TIME STEP --- """
@@ -260,6 +256,9 @@ if __name__ == '__main__':
                     occupied_rad51.donor_type = np.append(occupied_rad51.donor_type,
                                                           new_bindings.donor_type)
 
+                    occupied_rad51.donor_location = np.append(occupied_rad51.donor_location,
+                                                              new_bindings.donor_location)
+
                     occupied_rad51.mh_positions = np.append(occupied_rad51.mh_positions,
                                                             new_bindings.mh_positions)
 
@@ -273,17 +272,19 @@ if __name__ == '__main__':
                 """
 
                 if occupied_rad51.state != 'unbound':
-                    for ii_lys in range(len(occupied_rad51.mh_positions)):
-                        nt = occupied_rad51.mh_positions[ii_lys]
+                    for ii_mh in range(len(occupied_rad51.mh_positions)):
+                        nt = occupied_rad51.mh_positions[ii_mh]
+                        current_donor_location = occupied_rad51.donor_location[ii_mh]
+                        current_donor_bin = occupied_rad51.genome_bins[ii_mh]
+                        current_donor_type = occupied_rad51.donor_type[ii_mh]
                         filament_occupancy.bound[nt:nt + 8] = 'yes'
-                        if occupied_rad51.donor_type[ii_lys].astype('<U16') != 'H':
-                            filament_occupancy.donor_type[nt:nt + 8] = 'homology'
-                    del ii_lys
+                        filament_occupancy.donor_location[nt:nt + 8] = current_donor_location
+                        filament_occupancy.donor_bin[nt:nt + 8] = current_donor_bin
 
-                if len(np.where(filament_occupancy.donor_type == 'homology')[0]) >= 250:
-                    start_invasion = 'GO'
-                else:
-                    start_invasion = 'NOGO'
+                        if current_donor_type != 'H':
+                            filament_occupancy.donor_type[nt:nt + 8] = 'homology'
+                            print('DONE')
+                    del ii_mh
 
                 """"
                 #####################################################################
@@ -297,6 +298,7 @@ if __name__ == '__main__':
                                              p=[sim_protocol.koff1, 1 - sim_protocol.koff1])
 
                 occupied_rad51.donor_type = occupied_rad51.donor_type[preserved]
+                occupied_rad51.donor_location = occupied_rad51.donor_location[preserved]
                 occupied_rad51.mh_positions = occupied_rad51.mh_positions[preserved]
                 occupied_rad51.genome_bins = occupied_rad51.genome_bins[preserved]
 
@@ -308,7 +310,7 @@ if __name__ == '__main__':
                 #######          GENOME INVASION / DLOOP FORMATION            #######
                 #####################################################################
                 """
-                if occupied_rad54.invasion_status.sum() < occupied_rad54.nb_prot and start_invasion == 'GO':
+                if occupied_rad54.invasion_status.sum() < occupied_rad54.nb_prot:
                     for ii, pos in enumerate(occupied_rad54.positions):
                         new_invasion = invasion(current_rad54=pos,
                                                 current_filament=filament,
@@ -357,12 +359,17 @@ if __name__ == '__main__':
                                     occupied_rad51.donor_type = np.delete(occupied_rad51.donor_type,
                                                                           remove_rad51)
 
+                                    occupied_rad51.donor_location = np.delete(occupied_rad51.donor_location,
+                                                                              remove_rad51)
+
                                     occupied_rad51.genome_bins = np.delete(occupied_rad51.genome_bins,
                                                                            remove_rad51)
 
                                 filament_occupancy.bound[start:stop] = 'no'
                                 filament_occupancy.donor_type[start:stop] = 'heterology'
                                 filament_occupancy.invaded[start:stop] = 'no'
+                                filament_occupancy.donor_location[start:stop] = 'null'
+                                filament_occupancy.donor_bin[start:stop] = 'null'
 
                                 occupied_rad54.invasion_status[ii_elt] = 0
                                 occupied_rad54.invasion_size[ii_elt] = 0

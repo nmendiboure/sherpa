@@ -271,7 +271,7 @@ def invasion(current_rad54: int,
     :return: tuple with position of beginning and position of ending of the invaded filament
     """
 
-    if donor_occupancy.id[current_rad54] != 'homology':
+    if donor_occupancy.donor_type[current_rad54] != 'homology':
         return None
 
     # initialize the portion of nts to zip ;
