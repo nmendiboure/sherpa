@@ -15,7 +15,7 @@ from simulation.core import genome_wide_sei, invasion
 from simulation.proteins import RAD51, RAD54, RDH54
 from simulation.genome import Genome, Filament, MicroHomology
 from simulation.plots import simple_plot, heatmap
-from simulation.experiment import Protocol, PopTimeSeries, SummaryStats, BindingTimeSeries, Occupancies, ContactBins
+from simulation.experiment import Protocol, PopTimeSeries, BindingTimeSeries, Occupancies, ContactBins
 
 """
 ##########################################################################################################
@@ -79,15 +79,15 @@ if __name__ == '__main__':
     """
     sim_protocol = Protocol(progressbar=True,
                             seed=None,
-                            num_time_step=2100,
-                            nb_cells=10,
+                            num_time_step=3600,
+                            nb_cells=30,
                             kon=0.9,
                             koff1=0.4,
-                            koff2=0.05,
+                            koff2=0.002,
                             ke1=0,
                             ke2=0,
-                            nb_rad54=16,
-                            nb_rdh54=4)
+                            nb_rad54=8,
+                            nb_rdh54=2)
 
     np.random.seed(sim_protocol.seed)
     c_pbar, f_pbar, t_pbar, n_pbar = (range(0) for _ in range(4))
@@ -139,8 +139,6 @@ if __name__ == '__main__':
                                     prob_detect_all={},
                                     prob_detect_zip={})
 
-    summary_stats = SummaryStats(first_time={}, twoh_time={})
-
     chromosome_contacts = ContactBins(timepoints=sim_protocol.num_time_step,
                                       bins=list(bins_to_idx.keys()),
                                       lengths=filaments_uid,
@@ -149,8 +147,6 @@ if __name__ == '__main__':
     for ll in filaments_uid:
         pop_time_series.prob_detect_all[ll] = np.zeros(sim_protocol.num_time_step)
         pop_time_series.prob_detect_zip[ll] = np.zeros(sim_protocol.num_time_step)
-        summary_stats.first_time[ll] = np.zeros(sim_protocol.nb_cells, dtype=int)
-        summary_stats.twoh_time[ll] = np.zeros(sim_protocol.nb_cells, dtype=int)
         chromosome_contacts.contacts[ll] = np.zeros([sim_protocol.num_time_step, len(bins_to_idx)], dtype=float)
     del ll
 
@@ -231,10 +227,13 @@ if __name__ == '__main__':
             twoh = 0  # TIME AT WHICH WE HAVE AT LEAST 200 HOMOLOGY WITH DONOR
             start_invasion = 'NOGO'  # GREEN LIGHT TO ENGAGE INVASION AND DLOOP FORMATION
 
-            lys2_occupancy = Occupancies(bp=np.arange(filament.length, dtype=int),
-                                         bound=np.array(np.repeat('no', filament.length), dtype='<U8'),
-                                         id=np.array(np.repeat('heterology', filament.length), dtype='<U16'),
-                                         invaded=np.array(np.repeat('no', filament.length), dtype='<U8'))
+            filament_occupancy = \
+                Occupancies(bp=np.arange(filament.length, dtype=int),
+                            bound=np.array(np.repeat('no', filament.length), dtype='<U8'),
+                            invaded=np.array(np.repeat('no', filament.length), dtype='<U8'),
+                            donor_location=np.array(np.repeat('heterology', filament.length), dtype='<U16'),
+                            donor_bin=np.array(np.repeat('heterology', filament.length), dtype='<U22'),
+                            donor_type=np.array(np.repeat('heterology', filament.length), dtype='<U16'))
 
             """ --- FOR EACH TIME STEP --- """
             if sim_protocol.progressbar:
@@ -267,10 +266,6 @@ if __name__ == '__main__':
                     occupied_rad51.genome_bins = np.append(occupied_rad51.genome_bins,
                                                            new_bindings.genome_bins)
 
-                if len(np.where(occupied_rad51.donor_type.astype('<U16') != 'H')[0]) > 0 and firster == 0:
-                    summary_stats.first_time[filament.uid][celltracker] = t
-                    firster = 1
-
                 """"
                 #####################################################################
                 #######          OCCUPANCY AFTER GENOME WIDE SEARCH           #######
@@ -280,16 +275,13 @@ if __name__ == '__main__':
                 if occupied_rad51.state != 'unbound':
                     for ii_lys in range(len(occupied_rad51.mh_positions)):
                         nt = occupied_rad51.mh_positions[ii_lys]
-                        lys2_occupancy.bound[nt:nt + 8] = 'yes'
+                        filament_occupancy.bound[nt:nt + 8] = 'yes'
                         if occupied_rad51.donor_type[ii_lys].astype('<U16') != 'H':
-                            lys2_occupancy.id[nt:nt + 8] = 'homology'
+                            filament_occupancy.donor_type[nt:nt + 8] = 'homology'
                     del ii_lys
 
-                if len(np.where(lys2_occupancy.id == 'homology')[0]) >= 250:
+                if len(np.where(filament_occupancy.donor_type == 'homology')[0]) >= 250:
                     start_invasion = 'GO'
-                    if twoh == 0:
-                        summary_stats.twoh_time[filament.uid][celltracker] = t
-                        twoh = 1
                 else:
                     start_invasion = 'NOGO'
 
@@ -320,7 +312,7 @@ if __name__ == '__main__':
                     for ii, pos in enumerate(occupied_rad54.positions):
                         new_invasion = invasion(current_rad54=pos,
                                                 current_filament=filament,
-                                                donor_occupancy=lys2_occupancy,
+                                                donor_occupancy=filament_occupancy,
                                                 positions_rad54=occupied_rad54.positions,
                                                 positions_rdh54=occupied_rdh54.positions)
 
@@ -368,9 +360,9 @@ if __name__ == '__main__':
                                     occupied_rad51.genome_bins = np.delete(occupied_rad51.genome_bins,
                                                                            remove_rad51)
 
-                                lys2_occupancy.bound[start:stop] = 'no'
-                                lys2_occupancy.id[start:stop] = 'heterology'
-                                lys2_occupancy.invaded[start:stop] = 'no'
+                                filament_occupancy.bound[start:stop] = 'no'
+                                filament_occupancy.donor_type[start:stop] = 'heterology'
+                                filament_occupancy.invaded[start:stop] = 'no'
 
                                 occupied_rad54.invasion_status[ii_elt] = 0
                                 occupied_rad54.invasion_size[ii_elt] = 0
@@ -389,9 +381,9 @@ if __name__ == '__main__':
                     for ii in range(occupied_rad54.nb_prot):
                         if occupied_rad54.invasion_status[ii] == 1:
                             invasion_idx = np.arange(occupied_rad54.positions[ii], occupied_rad54.invasion_size[ii])
-                            lys2_occupancy.bound[invasion_idx] = 'yes'
-                            lys2_occupancy.id[invasion_idx] = 'homology'
-                            lys2_occupancy.invaded[invasion_idx] = 'yes'
+                            filament_occupancy.bound[invasion_idx] = 'yes'
+                            filament_occupancy.donor_type[invasion_idx] = 'homology'
+                            filament_occupancy.invaded[invasion_idx] = 'yes'
                     del ii
 
                 """"
@@ -402,11 +394,11 @@ if __name__ == '__main__':
                 prob_detection_all = 0
                 prob_detection_zip = 0
                 if occupied_rad51.state != 'unbound':
-                    prob_detection_all = len(np.where(lys2_occupancy.id == 'homology')[0])
+                    prob_detection_all = len(np.where(filament_occupancy.donor_type == 'homology')[0])
                     prob_detection_all /= 500
 
                     if sum(occupied_rad54.invasion_status) > 0:
-                        prob_detection_zip = len(np.where(lys2_occupancy.invaded == 'yes')[0])
+                        prob_detection_zip = len(np.where(filament_occupancy.invaded == 'yes')[0])
                         prob_detection_zip /= 500
 
                     if prob_detection_zip > 1:
@@ -463,10 +455,10 @@ if __name__ == '__main__':
                 """
 
                 if saver < 10:
-                    occupancies = np.where(lys2_occupancy.bound == 'yes')[0]
+                    occupancies = np.where(filament_occupancy.bound == 'yes')[0]
                     sc_binding_ts.bound[filament.uid][t] = len(occupancies)
                     sc_binding_ts.heterologies[filament.uid][t] = \
-                        len(np.where(lys2_occupancy.id[occupancies] == 'heterology')[0])
+                        len(np.where(filament_occupancy.donor_type[occupancies] == 'heterology')[0])
 
                 if sim_protocol.progressbar:
                     if t % 10 == 0:
