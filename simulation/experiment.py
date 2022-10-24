@@ -23,12 +23,6 @@ class Protocol(object):
 
 
 @dataclass
-class SummaryStats(object):
-    first_time: dict[str, list[float] | np.ndarray]
-    twoh_time: dict[str, list[float] | np.ndarray]
-
-
-@dataclass
 class PopTimeSeries(object):
     timepoints: int
     lengths: list[str | int | float]
@@ -80,8 +74,11 @@ class BindingTimeSeries(object):
 class Occupancies(object):
     bp: np.ndarray
     bound: np.ndarray
-    id: np.ndarray
     invaded: np.ndarray
+    donor_location: np.ndarray
+    donor_bin: np.ndarray
+    donor_type: np.ndarray
+
 
 
 if __name__ == '__main__':
