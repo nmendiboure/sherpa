@@ -86,8 +86,8 @@ if __name__ == '__main__':
                             koff2=0.000,
                             ke1=0,
                             ke2=0,
-                            nb_rad54=0,
-                            nb_rdh54=0)
+                            nb_rad54=8,
+                            nb_rdh54=2)
 
     np.random.seed(sim_protocol.seed)
     c_pbar, f_pbar, t_pbar, n_pbar = (range(0) for _ in range(4))
@@ -240,10 +240,13 @@ if __name__ == '__main__':
                 #######           GENOME WIDE SEARCH OF HOMOLOGIES            #######
                 #####################################################################
                 """
-                new_bindings = genome_wide_sei(initial_binding_tries=sei_bindings_tries,
-                                               rad51_state=occupied_rad51,
+                new_bindings = genome_wide_sei(rad51_occupancies=occupied_rad51,
+                                               rad54_positions=occupied_rad54.positions,
+                                               rdh54_positions=occupied_rdh54.positions,
                                                current_filament=filament,
+                                               genome=yeast_genome,
                                                kon=sim_protocol.kon,
+                                               mismatches=[1, 6],
                                                bins_matrix=contact_bin_matrix,
                                                idx_to_bins=idx_to_bins)
 

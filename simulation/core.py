@@ -3,10 +3,10 @@ import pandas as pd
 import copy
 from typing import Optional
 
-from .proteins import RAD51
+from .proteins import RAD51, RAD54, RDH54
 from .experiment import Occupancies
-from .genome import Filament
-from utils.tools import varange
+from .genome import Filament, Genome
+from utils.tools import varange, find_nearest
 
 """
 #########################################################################################################
@@ -21,7 +21,7 @@ from utils.tools import varange
 """
 
 
-def find_occupancies(rad51_state: RAD51,
+def find_occupancies(rad51_occupancies: RAD51,
                      current_filament: Filament,
                      additional_removals: Optional[np.array] = None,
                      lower_window: Optional[int] = -1,
@@ -30,7 +30,7 @@ def find_occupancies(rad51_state: RAD51,
     """
     Find free sites on nucleo-protein filament that are not yet bound to a micro-homology
 
-    :param rad51_state: RAD51 Object that occupancies' information
+    :param rad51_occupancies: RAD51 Object that occupancies' information
     (positions of micro-homology, identities, bins etc ...)
     :param current_filament: Filament object with current filament uid, length, sequences, self-micros etc ...
     :param additional_removals: list of additional sites to set as occupied on the NPF
@@ -41,10 +41,10 @@ def find_occupancies(rad51_state: RAD51,
 
     indices = np.arange(current_filament.length - 7)
 
-    if rad51_state.state == "unbound":
+    if rad51_occupancies.state == "unbound":
         return indices
 
-    pos_rm = varange(rad51_state.mh_positions, 7)
+    pos_rm = varange(rad51_occupancies.mh_positions, 7)
 
     lw_rm, up_rm, add_rm = (np.array([], dtype=int) for _ in range(3))
 
@@ -93,7 +93,6 @@ def choose_self_micros(donor_index: np.ndarray,
 
     return new_donor_index
 
-
 """"
 #####################################################################
 #######          GENOME WIDE SEARCH FOR HOMOLOGY              #######
@@ -101,148 +100,82 @@ def choose_self_micros(donor_index: np.ndarray,
 """
 
 
-def genome_wide_sei(initial_binding_tries: np.int64,
-                    rad51_state: RAD51,
+def genome_wide_sei(rad51_occupancies: RAD51,
+                    rad54_positions: np.ndarray,
+                    rdh54_positions: np.ndarray,
                     current_filament: Filament,
+                    genome: Genome,
                     kon: int | float,
+                    mismatches: list[int],
                     bins_matrix: Optional[np.ndarray],
                     idx_to_bins: Optional[dict]) -> RAD51:
 
-    """
-    Search micro-homologies to bind across the whole genome
-
-    :param initial_binding_tries: number of maximum bindings tries that can be made
-    :param rad51_state: RAD51 Object that occupancies' information
-    (positions of micro-homology, identities, bins etc ...)
-    :param current_filament: Filament object with current filament uid, length, sequences, self-micros etc ...
-    :param kon: probability for each binding try
-    :param bins_matrix: if mode is set as 'bins', matrix of probability/frequence of contact for each 8nts sequences,
-    in each chromosome bins
-    :param idx_to_bins: dict that associates a number to a bin
-    :return: RAD51 Object with new matches / bound
-    """
-
     # don't let those already occupied be chosen
-    open_sites = find_occupancies(rad51_state=rad51_state,
+    open_sites = find_occupancies(rad51_occupancies=rad51_occupancies,
                                   current_filament=current_filament)  # indexes of unoccupied sites
 
     if len(open_sites) == 0:  # if all the sites are occupied
-        return RAD51(bound=rad51_state.state,
-                     strand=rad51_state.strand,
+        return RAD51(bound=rad51_occupancies.state,
                      donor_type=np.array([], dtype='<U12'),
                      donor_location=np.array([], dtype='<U16'),
                      mh_positions=np.array([], dtype=int),
+                     span=np.array([], dtype=object),
                      genome_bins=np.array([], dtype='<U22'))
 
-    matches = np.array([], dtype=int)
-    bins = np.array([], dtype='<U22')
-    donor_locations = np.array([], dtype='<U16')
+    if len(open_sites) == 1:
+        # if there is only one available site,the last remaining site appends the vector matches
+        match = open_sites[0]
 
-    for binding_try in range(initial_binding_tries):
-        if len(open_sites) == 1:
-            # if there is only one available site,the last remaining site appends the vector matches
-            current_match = open_sites[0]
+    else:
+        # We draw a site among those available which will be matched with an MH according to the respective
+        # probabilities of the MHs :
 
-        else:
-            # We draw a site among those available which will be matched with an MH according to the respective
-            # probabilities of the MHs :
+        probs1 = \
+            current_filament.mh_probabilities[open_sites] / np.sum(current_filament.mh_probabilities[open_sites])
+        match = np.random.choice(open_sites, size=1, replace=False, p=probs1)[0]
 
-            probs1 = \
-                current_filament.mh_probabilities[open_sites] / np.sum(current_filament.mh_probabilities[open_sites])
-            current_match = np.random.choice(open_sites, size=1, replace=False, p=probs1)[0]
-
-        matches = np.append(matches, current_match)
-        current_microhomology = current_filament.microhomologies[current_match]
-        current_match_contact_freq = bins_matrix[current_match, :]
-        bins_encounters_idx = np.where(current_match_contact_freq > 0)[0]
-        candidate_bins = [idx_to_bins[x] for x in bins_encounters_idx]
-        probs2 = \
-            current_match_contact_freq[bins_encounters_idx] / np.sum(current_match_contact_freq[bins_encounters_idx])
-        current_bin = np.random.choice(candidate_bins, replace=False, p=probs2)
-        current_match_exact_location = current_microhomology.get_location_within_bin(current_bin)
-        bins = np.append(bins, current_bin)
-        donor_locations = np.append(donor_locations, current_match_exact_location)
-
-        # Where there is a match with an MH, we consider that the site concerned is no longer available, we remove it
-        # from the index open.sites; To be sure that the next matches will not overlap with the previous ones,
-        # we have to remove from the index the 7 positions upstream and downstream of the match.
-
-        open_sites = np.delete(open_sites, np.where(np.isin(open_sites, np.arange(matches[-1] - 7, matches[-1] + 8))))
-        if len(open_sites) == 0:
-            break
-
-    # Choose if/which binds; successes : list of sample position among the matches where the probability of
-    # association is good enough to have a bound;
-    successes = np.random.choice([True, False], replace=True, size=len(matches), p=[kon, 1 - kon])
-    matches = matches[successes]
-    bins = bins[successes]
-    donor_locations = donor_locations[successes]
-
-    if len(matches) == 0:
-        # if no one match has a good enough probability Kon to be binding site ;
-        return RAD51(bound=rad51_state.state,
-                     strand='negative',
+    successes = np.random.choice([True, False], replace=True, size=1, p=[kon, 1 - kon])
+    if not successes:
+        return RAD51(bound=rad51_occupancies.state,
                      donor_type=np.array([], dtype='<U12'),
-                     mh_positions=np.array([], dtype=int,),
+                     donor_location=np.array([], dtype='<U16'),
+                     mh_positions=np.array([], dtype=int),
+                     span=np.array([], dtype=object),
                      genome_bins=np.array([], dtype='<U22'))
 
-    # Set IDs of each bound (Heterology (H) vs LYS);
-    # If LYS, set as genomic position in + strand notation
+    microhomology = current_filament.microhomologies[match]
+    match_contact_freq = bins_matrix[match, :]
+    bins_encounters_idx = np.where(match_contact_freq > 0)[0]
+    candidate_bins = [idx_to_bins[x] for x in bins_encounters_idx]
+    probs2 = match_contact_freq[bins_encounters_idx] / np.sum(match_contact_freq[bins_encounters_idx])
+    donor_bin = np.random.choice(candidate_bins, replace=False, p=probs2)
+    donor_location = microhomology.get_location_within_bin(donor_bin)
+    donor_chr_id, donor_direction, donor_pos = donor_location.split('_')
+    donor_pos = int(donor_pos)
+    donor_chr_seq = genome.chr_sequences[donor_chr_id]
 
-    # id_probs : vector the matches which are among the self-MHs positions, divided by the total number of
-    # apparitions in the genome for the MH itself;
-    # identities : list of id (H or LYS) according the above id.probs for each match ;
+    open_sites = np.delete(open_sites, np.where(np.isin(open_sites, np.arange(match, match + 8))))
 
-    identities = np.array([], dtype='<U16')
+    closest_rad54_low = find_nearest(rad54_positions, match, 'lower')
+    closest_rad54_up = find_nearest(rad54_positions, match, 'upper')
+    closest_rdh54_up = find_nearest(rdh54_positions, match, 'upper')
+    filament_dloop_candidate = np.arange(closest_rad54_low, min(closest_rad54_up, closest_rdh54_up))
 
-    for ii_bin in range(len(bins)):
-        if bins[ii_bin] == 'chr2_470000_480000':
-            identities = np.append(identities, 'LYS')
-        else:
-            identities = np.append(identities, 'H')
-    # else:
-    #     id_probs = np.array([], dtype=int)
-    #     for ii_match, match in enumerate(matches):
-    #         if match in current_filament.self_micros:
-    #             nb_self_micros = len(current_filament.self_micros[match])
-    #             id_probs = np.append(id_probs, nb_self_micros / current_filament.mh_occurrences[match])
-    #         else:
-    #             id_probs = np.append(id_probs, 1 / current_filament.mh_occurrences[match])
-    #
-    #         probs3 = [np.max([0, 1 - id_probs[ii_match]]), id_probs[ii_match]]
-    #         choices = np.random.choice(['H', 'LYS'], replace=True, size=1, p=probs3)
-    #         identities = np.append(identities, choices)
+    counter = 0
+    mismatch_counter = 0
+    mismatches_allowed = mismatches[0]
+    mismatches_reset = mismatches[1]
+    if donor_direction == '5to3':
+        donor_dloop_candidate = np.arange(donor_pos-(match-filament_dloop_candidate[0]),
+                                          donor_pos+(filament_dloop_candidate[1]-match))
+        for (nt_filament, nt_donor) in zip(filament_dloop_candidate, donor_dloop_candidate):
+            print(nt_filament, nt_donor)
+            if current_filament.sequence[nt_filament] == donor_chr_seq[nt_filament]:
+                print('YEEAH')
 
-    # donor_ids : vector of extracted SE that invaded lys2 (and not heterology (H))
-    donor_ids = matches[np.where(identities == 'LYS')[0]]
-    if len(donor_ids) > 0:
-        donor_ids = choose_self_micros(donor_index=donor_ids, current_filament=current_filament)
 
-    # 473927 - donor.ids : position of the last nt for the ly_sequence
-    # in the chr II - position of the donor where the MH is "LYS"
-    if len(identities[identities == 'LYS']) > 0:
-        ii_id = 0
-        for idx in np.where(identities == 'LYS')[0]:
-            identities[idx] = str(473927 - donor_ids[ii_id])
-            ii_id += 1
+    print('DONE')
 
-    if rad51_state.state != "unbound":
-        # remove MH ids that have already been counted as donor
-        remove = np.where((identities != 'H') & (np.in1d(identities, rad51_state.donor_type)))
-        if len(remove) > 0:
-            identities = np.delete(identities, remove)
-            matches = np.delete(matches, remove)
-            bins = np.delete(bins, remove)
-            donor_locations = np.delete(donor_locations, remove)
-
-    # LYS alignment or miss-alignments
-    # for LYS, match to correct by heterology within lys already allowed
-    return RAD51(bound=rad51_state.state,
-                 strand='negative',
-                 donor_type=identities,
-                 donor_location=donor_locations,
-                 mh_positions=matches,
-                 genome_bins=bins)
 
 
 """"

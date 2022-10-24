@@ -3,22 +3,20 @@ import numpy as np
 
 class RAD51(object):
     def __init__(self,
-                 nb_prot: int = 1000,
                  bound: str = 'unbound',
-                 strand: str = 'negative',
                  donor_type: np.ndarray = np.array([], dtype='<U12'),
                  donor_location: np.ndarray = np.array([], dtype='<U16'),
                  mh_positions: np.ndarray = np.array([], dtype=int),
+                 span: np.ndarray = np.array([], dtype=object),
                  genome_bins: np.ndarray = np.array([], dtype='<U22')):
         """
         Constructor init method
         """
-        self.nb_prot = nb_prot
         self.state = bound
-        self.strand = strand
         self.donor_type = donor_type
         self.donor_location = donor_location
         self.mh_positions = mh_positions
+        self.span = span
         self.genome_bins = genome_bins
 
 
