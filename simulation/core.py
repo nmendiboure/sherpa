@@ -3,10 +3,11 @@ import pandas as pd
 import copy
 from typing import Optional
 
-from .proteins import RAD51, RAD54, RDH54
+from .proteins import RAD51
 from .experiment import Occupancies
-from .genome import Filament, Genome
-from utils.tools import varange, find_nearest
+from .genome import Filament, Genome, MicroHomology
+from utils.tools import varange, find_nearest, reverse_complement, split_sequence_in_subsequences
+from utils.alignments import hamming_distance
 
 """
 #########################################################################################################
@@ -103,16 +104,16 @@ def choose_self_micros(donor_index: np.ndarray,
 def genome_wide_sei(rad51_occupancies: RAD51,
                     rad54_positions: np.ndarray,
                     rdh54_positions: np.ndarray,
-                    current_filament: Filament,
+                    filament: Filament,
                     genome: Genome,
                     kon: int | float,
-                    mismatches: list[int],
+                    mismatches: int | float,
                     bins_matrix: Optional[np.ndarray],
                     idx_to_bins: Optional[dict]) -> RAD51:
 
     # don't let those already occupied be chosen
     open_sites = find_occupancies(rad51_occupancies=rad51_occupancies,
-                                  current_filament=current_filament)  # indexes of unoccupied sites
+                                  current_filament=filament)  # indexes of unoccupied sites
 
     if len(open_sites) == 0:  # if all the sites are occupied
         return RAD51(bound=rad51_occupancies.state,
@@ -131,7 +132,7 @@ def genome_wide_sei(rad51_occupancies: RAD51,
         # probabilities of the MHs :
 
         probs1 = \
-            current_filament.mh_probabilities[open_sites] / np.sum(current_filament.mh_probabilities[open_sites])
+            filament.mh_probabilities[open_sites] / np.sum(filament.mh_probabilities[open_sites])
         match = np.random.choice(open_sites, size=1, replace=False, p=probs1)[0]
 
     successes = np.random.choice([True, False], replace=True, size=1, p=[kon, 1 - kon])
@@ -143,7 +144,7 @@ def genome_wide_sei(rad51_occupancies: RAD51,
                      span=np.array([], dtype=object),
                      genome_bins=np.array([], dtype='<U22'))
 
-    microhomology = current_filament.microhomologies[match]
+    microhomology = filament.microhomologies[match]
     match_contact_freq = bins_matrix[match, :]
     bins_encounters_idx = np.where(match_contact_freq > 0)[0]
     candidate_bins = [idx_to_bins[x] for x in bins_encounters_idx]
@@ -152,31 +153,92 @@ def genome_wide_sei(rad51_occupancies: RAD51,
     donor_location = microhomology.get_location_within_bin(donor_bin)
     donor_chr_id, donor_direction, donor_pos = donor_location.split('_')
     donor_pos = int(donor_pos)
-    donor_chr_seq = genome.chr_sequences[donor_chr_id]
+    donor_chr_seq = ''
+    if donor_direction == '5to3':
+        donor_chr_seq = genome.chr_sequences[donor_chr_id]
+    elif donor_direction == '3to5':
+        donor_chr_seq = reverse_complement(genome.chr_sequences[donor_chr_id])
 
     open_sites = np.delete(open_sites, np.where(np.isin(open_sites, np.arange(match, match + 8))))
 
-    closest_rad54_low = find_nearest(rad54_positions, match, 'lower')
-    closest_rad54_up = find_nearest(rad54_positions, match, 'upper')
-    closest_rdh54_up = find_nearest(rdh54_positions, match, 'upper')
-    filament_dloop_candidate = np.arange(closest_rad54_low, min(closest_rad54_up, closest_rdh54_up))
+    closest_rad54_low = find_nearest(array=rad54_positions, key=match, mode='lower', filament=filament.sequence)
+    closest_rad54_or_rdh54_up = find_nearest(array=np.concatenate([rad54_positions, rdh54_positions]),
+                                             key=match,
+                                             mode='upper',
+                                             filament=filament.sequence)
 
-    counter = 0
-    mismatch_counter = 0
-    mismatches_allowed = mismatches[0]
-    mismatches_reset = mismatches[1]
-    if donor_direction == '5to3':
-        donor_dloop_candidate = np.arange(donor_pos-(match-filament_dloop_candidate[0]),
-                                          donor_pos+(filament_dloop_candidate[1]-match))
-        for (nt_filament, nt_donor) in zip(filament_dloop_candidate, donor_dloop_candidate):
-            print(nt_filament, nt_donor)
-            if current_filament.sequence[nt_filament] == donor_chr_seq[nt_filament]:
-                print('YEEAH')
-
+    tethering(current_filament=filament,
+              current_match=match,
+              current_microhomology=microhomology,
+              chr_seq=donor_chr_seq,
+              donor_pos=donor_pos,
+              mismatches_threshold=mismatches,
+              boundaries=[closest_rad54_low, closest_rad54_or_rdh54_up],
+              open_sites=open_sites)
 
     print('DONE')
 
 
+def tethering(current_filament: Filament,
+              current_match: int,
+              current_microhomology: MicroHomology,
+              chr_seq: str,
+              donor_pos: int,
+              mismatches_threshold: int | float,
+              boundaries: list[int],
+              open_sites: np.ndarray):
+
+    filament_seq = current_filament.sequence
+    rad51_fragment = current_microhomology.sequence
+    pattern_size = len(current_microhomology.sequence)
+    subfilament = {'tethering_positions': np.arange(boundaries[0], boundaries[1]),
+                   'sequence': filament_seq[boundaries[0]:boundaries[1]],
+                   'sequence_split_left': split_sequence_in_subsequences(filament_seq[boundaries[0]:current_match],
+                                                                         pattern_size, mode='left'),
+                   'sequence_split_right': split_sequence_in_subsequences(filament_seq[current_match + 8:boundaries[1]],
+                                                                          pattern_size, mode='right')}
+    subdonor_start = donor_pos - (current_match - boundaries[0])
+    subdonor_end = donor_pos + (boundaries[1] - current_match)
+    subdonor = {'tethering_positions': np.arange(subdonor_start, subdonor_end),
+                'sequence': chr_seq[subdonor_start:subdonor_end],
+                'sequence_split_left': split_sequence_in_subsequences(chr_seq[subdonor_start:donor_pos],
+                                                                      pattern_size, mode='left'),
+                'sequence_split_right': split_sequence_in_subsequences(chr_seq[donor_pos+8:subdonor_end],
+                                                                       pattern_size, mode='left')}
+
+    mismatches_counter = 0
+    growing_sequence_left = ''
+    growing_pos_filament_left = []
+    growing_pos_donor_left = []
+    growing_sequence_right = ''
+    growing_pos_filament_right = []
+    growing_pos_donor_right = []
+
+    for ii_l, (f, d) in enumerate(zip(subfilament['sequence_split_left'], subdonor['sequence_split_left'])):
+        if ii_l % 2 == 0:
+            mismatches_counter = 0
+        mismatches_counter += hamming_distance(f, d)
+        if mismatches_counter > mismatches_threshold:
+            break
+        else:
+            growing_sequence_left = f + growing_sequence_left
+            growing_pos_filament_left.append(subfilament['tethering_positions'])
+            growing_pos_donor_left.append(0)
+    for ii_r, (f, d) in enumerate(zip(subfilament['sequence_split_right'], subdonor['sequence_split_right'])):
+        if ii_r % 2 == 0:
+            mismatches_counter = 0
+        mismatches_counter += hamming_distance(f, d)
+        if mismatches_counter > mismatches_threshold:
+            break
+        else:
+            growing_sequence_right += f
+            growing_pos_filament_right.append(0)
+
+            growing_pos_donor_right.append(0)
+    growing_sequence = growing_sequence_left + current_microhomology.sequence + growing_sequence_right
+
+
+    print('DONE')
 
 """"
 #####################################################################

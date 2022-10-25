@@ -78,9 +78,9 @@ if __name__ == '__main__':
     ##########################################################################################################
     """
     sim_protocol = Protocol(progressbar=True,
-                            seed=23,
+                            seed=6666,
                             num_time_step=3600,
-                            nb_cells=30,
+                            nb_cells=24,
                             kon=0.9,
                             koff1=0.4,
                             koff2=0.000,
@@ -243,10 +243,10 @@ if __name__ == '__main__':
                 new_bindings = genome_wide_sei(rad51_occupancies=occupied_rad51,
                                                rad54_positions=occupied_rad54.positions,
                                                rdh54_positions=occupied_rdh54.positions,
-                                               current_filament=filament,
+                                               filament=filament,
                                                genome=yeast_genome,
                                                kon=sim_protocol.kon,
-                                               mismatches=[1, 6],
+                                               mismatches=2,
                                                bins_matrix=contact_bin_matrix,
                                                idx_to_bins=idx_to_bins)
 

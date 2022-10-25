@@ -24,14 +24,21 @@ def varange(x: np.ndarray, n) -> np.ndarray:
 
 def find_nearest(array: list | np.ndarray,
                  key: int | float,
-                 mode: str) -> int | float:
+                 mode: str,
+                 filament: str,) -> int | float:
     array = np.asarray(array)
     if mode == 'upper':
-        # the smallest element of array greater than key
-        return array[array > key].min()
+        # the smallest element of array GREATER than key
+        if key >= np.max(array):
+            return len(filament)-1
+        else:
+            return array[array > key].min()
     elif mode == 'lower':
-        # the largest element of array less than key
-        return array[array < key].max()
+        # the largest element of array LESS than key
+        if key <= np.min(array):
+            return 0
+        else:
+            return array[array < key].max()
     else:
         return array[(np.abs(array - key)).argmin()]
 
@@ -53,6 +60,23 @@ def choose_random_value_dict(my_dict: dict):
 def reverse_complement(sequence: str) -> str:
     seq = Seq(sequence)
     return str(seq.reverse_complement())
+
+def split_sequence_in_subsequences(sequence: str, pattern_size: int, mode: str) -> list[str]:
+    subsequences = []
+    if mode == 'left':
+        for i in range(0, len(sequence), pattern_size):
+            if len(sequence)-i-pattern_size <= 0:
+                start = 0
+                end = np.abs(len(sequence) - i)
+            else:
+                start = len(sequence)-i-pattern_size
+                end = start + pattern_size
+            subsequences.append(sequence[start:end])
+        return subsequences
+    else:
+        for i in range(0, len(sequence), pattern_size):
+            subsequences.append(sequence[i:i+pattern_size])
+        return subsequences
 
 
 if __name__ == '__main__':
