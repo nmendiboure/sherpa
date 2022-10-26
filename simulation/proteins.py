@@ -11,6 +11,7 @@ class RAD51(object):
 
         self.state = state
         self.positions = np.arange(filament.length)
+        self.microhomologies_positions = np.ndarray([], dtype=int)
         self.bound_status = np.array(np.repeat('no', len(self.positions)), dtype='<U6')
         self.bound_type = np.array(np.repeat('heterology', len(self.positions)), dtype='<U12')
         self.invasion_status = np.array(np.repeat('no', len(self.positions)), dtype='<U6')

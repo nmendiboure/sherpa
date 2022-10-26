@@ -6,8 +6,7 @@ from typing import Optional
 from .proteins import RAD51, RAD54, RDH54
 from .experiment import Occupancies
 from .genome import Filament, Genome
-from utils.tools import varange, reverse_complement, find_nearest, split_sequence_in_subsequences
-from utils.alignments import hamming_distance
+from utils.tools import varange, reverse_complement, find_nearest
 
 """
 #########################################################################################################
@@ -167,11 +166,19 @@ def genome_wide_sei(rad51: RAD51,
         # if no one match has a good enough probability Kon to be binding site ;
         return new_rad51
 
-    new_rad51.state = 'bound'
-    new_rad51.bound_status[matches] = 'yes'
-    new_rad51.bound_type[matches] = identities
-    new_rad51.donor_bin[matches] = bins
-    new_rad51.donor_location[matches] = donor_locations
+    remove = np.where(np.isin(rad51.microhomologies_positions, matches))[0]
+    matches = np.delete(matches, remove)
+    new_rad51.microhomologies_positions = np.append(rad51.microhomologies_positions, matches)
+
+    for ii_match, match in enumerate(matches):
+        match_cover = np.arange(match, match+8)
+        chr_id, direction, pos = donor_locations[ii_match].split('_')
+        match_donor_positions = [chr_id+'_'+direction+'_'+str(int(pos)+i) for i in range(8)]
+        new_rad51.state = 'bound'
+        new_rad51.bound_status[match_cover] = 'yes'
+        new_rad51.bound_type[match_cover] = identities[ii_match]
+        new_rad51.donor_bin[match_cover] = bins[ii_match]
+        new_rad51.donor_location[match_cover] = match_donor_positions
 
     return new_rad51
 
@@ -191,10 +198,12 @@ def tethering(rad51: RAD51,
               mismatches_threshold: int | float) -> RAD51:
 
     new_rad51 = copy.deepcopy(rad51)
-    correct_bindings = np.random.permutation(np.where(rad51.bound_status == 'yes')[0])
+    correct_bindings = np.random.permutation(rad51.microhomologies_positions)
 
     for ii_binding in correct_bindings:
+        microhomology_sequence = filament.mh_sequences[ii_binding]
         donor_location = rad51.donor_location[ii_binding]
+        donor_bin = rad51.donor_bin[ii_binding]
         donor_chr_id, donor_direction, donor_pos = donor_location.split('_')
         donor_pos = int(donor_pos)
         donor_chr_seq = ''
@@ -213,46 +222,80 @@ def tethering(rad51: RAD51,
         pattern_size = 8
         subfilament = {'tethering_positions': np.arange(boundaries[0], boundaries[1]),
                        'sequence': filament_seq[boundaries[0]:boundaries[1]],
-                       'sequence_split_left': split_sequence_in_subsequences(filament_seq[boundaries[0]:ii_binding],
-                                                                             pattern_size, mode='left'),
-                       'sequence_split_right': split_sequence_in_subsequences(filament_seq[ii_binding+ 8:boundaries[1]],
-                                                                              pattern_size, mode='right')}
+                       'sequence_left': filament_seq[boundaries[0]:ii_binding],
+                       'sequence_right': filament_seq[ii_binding+8:boundaries[1]]}
 
-        subdonor_start = donor_pos - (ii_binding- boundaries[0])
+        subdonor_start = donor_pos - (ii_binding - boundaries[0])
         subdonor_end = donor_pos + (boundaries[1] - ii_binding)
         subdonor = {'tethering_positions': np.arange(subdonor_start, subdonor_end),
                     'sequence': donor_chr_seq[subdonor_start:subdonor_end],
-                    'sequence_split_left': split_sequence_in_subsequences(donor_chr_seq[subdonor_start:donor_pos],
-                                                                          pattern_size, mode='left'),
-                    'sequence_split_right': split_sequence_in_subsequences(donor_chr_seq[donor_pos+8:subdonor_end],
-                                                                           pattern_size, mode='left')}
-
+                    'sequence_left': donor_chr_seq[subdonor_start:donor_pos],
+                    'sequence_right': donor_chr_seq[donor_pos+8:subdonor_end]}
 
         mismatches_counter = 0
-        growing_sequence_left = ''
-        growing_pos_filament_left = []
-        growing_pos_donor_left = []
+        pattern_counter = 0
+        mismatches_pos_right = []
         growing_sequence_right = ''
-        growing_pos_filament_right = []
-        growing_pos_donor_right = []
-
-        for ii_l, (f, d) in enumerate(zip(subfilament['sequence_split_left'], subdonor['sequence_split_left'])):
-            if ii_l % 2 == 0:
+        growing_sequence_pos_right = []
+        growing_donor_pos_right = []
+        for ii_r, (f, d) in enumerate(zip(subfilament['sequence_right'], subdonor['sequence_right'])):
+            if ii_r % pattern_size == 0:
+                pattern_counter = 0
                 mismatches_counter = 0
-            mismatches_counter += hamming_distance(f, d)
-            if mismatches_counter > mismatches_threshold:
-                break
             else:
-                growing_sequence_left = f + growing_sequence_left
-        for ii_r, (f, d) in enumerate(zip(subfilament['sequence_split_right'], subdonor['sequence_split_right'])):
-            if ii_r % 2 == 0:
-                mismatches_counter = 0
-            mismatches_counter += hamming_distance(f, d)
+                pattern_counter += 1
+            if f != d:
+                mismatches_counter += 1
+                mismatches_pos_right.append(ii_binding + 8 + ii_r)
             if mismatches_counter > mismatches_threshold:
                 break
             else:
                 growing_sequence_right += f
-        growing_sequence = growing_sequence_left + filament.mh_sequences[ii_binding] + growing_sequence_right
+                growing_sequence_pos_right.append(ii_binding + 8 + ii_r)
+                growing_donor_pos_right.append(donor_pos + 8 + ii_r)
+
+        mismatches_pos_left = []
+        growing_sequence_left = ''
+        growing_sequence_pos_left = []
+        growing_donor_pos_left = []
+        for ii_l, (f, d) in enumerate(zip(subfilament['sequence_left'][::-1], subdonor['sequence_left'][::-1])):
+            if ii_l % pattern_size == 0:
+                pattern_counter = 0
+                mismatches_counter = 0
+            else:
+                pattern_counter += 1
+            if f != d:
+                mismatches_counter += 1
+                mismatches_pos_left.append(ii_binding - ii_l - 1)
+            if mismatches_counter > mismatches_threshold:
+                break
+            else:
+                growing_sequence_left += f
+                growing_sequence_pos_left.append(ii_binding - ii_l - 1)
+                growing_donor_pos_left.append(donor_pos - ii_l - 1)
+
+        growing_sequence_left = growing_sequence_left[::-1]
+        mismatches_pos_left = mismatches_pos_left[::-1]
+        growing_sequence_pos_left = growing_sequence_pos_left[::-1]
+        growing_donor_pos_left = growing_donor_pos_left[::-1]
+
+        if len(growing_sequence_pos_left) > 0 and len(growing_sequence_pos_right) > 0:
+            fragment_sequence = growing_sequence_left + microhomology_sequence + growing_sequence_right
+            fragment_positions = np.arange(growing_sequence_pos_left[0], growing_sequence_pos_right[-1]+1, 1)
+            fragment_mismatches = np.concatenate([mismatches_pos_left, mismatches_pos_right])
+            donor_positions = np.arange(growing_donor_pos_left[0], growing_donor_pos_right[-1]+1, 1)
+            complete_donor_positions = \
+                [donor_chr_id+'_'+donor_direction+'_'+str(donor_positions[i]) for i in range(len(donor_positions))]
+            identities = np.array(np.repeat('homology', len(fragment_positions)), dtype='<U12')
+            heterologies = np.where(np.isin(fragment_positions, fragment_mismatches))[0]
+            identities[heterologies] = 'heterology'
+
+            new_rad51.bound_status[fragment_positions] = 'yes'
+            new_rad51.bound_type[fragment_positions] = identities
+            new_rad51.donor_bin[fragment_positions] = donor_bin
+            new_rad51.donor_location[fragment_positions] = complete_donor_positions
+
+        print('yy')
 
     return new_rad51
 
