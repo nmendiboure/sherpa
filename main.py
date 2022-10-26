@@ -75,8 +75,8 @@ if __name__ == '__main__':
     """
     sim_protocol = Protocol(progressbar=True,
                             seed=230,
-                            num_time_step=3600,
-                            nb_cells=20,
+                            num_time_step=5,
+                            nb_cells=1,
                             kon=0.9,
                             koff1=0.4,
                             koff2=0.000,
@@ -220,27 +220,28 @@ if __name__ == '__main__':
                     #####################################################################
                     """
 
-                    occupied_rad51 = tethering(rad51=occupied_rad51,
-                                               rad54=occupied_rad54,
-                                               rdh54=occupied_rdh54,
-                                               filament=filament,
-                                               genome=yeast_genome,
-                                               mismatches_threshold=100)
+                    new_rad51_tethering = tethering(rad51=occupied_rad51,
+                                                    rad54=occupied_rad54,
+                                                    rdh54=occupied_rdh54,
+                                                    filament=filament,
+                                                    genome=yeast_genome,
+                                                    mismatches_threshold=2)
+
+                    abc = 4
 
                 """"
                 #####################################################################
                 #######           GENOME WIDE SEARCH OF HOMOLOGIES            #######
                 #####################################################################
                 """
-                occupied_rad51 = genome_wide_sei(rad51=occupied_rad51,
-                                                 initial_binding_tries=sei_bindings_tries,
-                                                 filament=filament,
-                                                 kon=sim_protocol.kon,
-                                                 bins_matrix=contact_bin_matrix,
-                                                 idx_to_bins=idx_to_bins)
+                new_rad51_sampling = genome_wide_sei(rad51=occupied_rad51,
+                                                     initial_binding_tries=sei_bindings_tries,
+                                                     filament=filament,
+                                                     kon=sim_protocol.kon,
+                                                     bins_matrix=contact_bin_matrix,
+                                                     idx_to_bins=idx_to_bins)
 
-
-
+                occupied_rad51 = new_rad51_sampling
 
 
                 """"

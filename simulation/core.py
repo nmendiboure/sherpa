@@ -290,12 +290,16 @@ def tethering(rad51: RAD51,
             heterologies = np.where(np.isin(fragment_positions, fragment_mismatches))[0]
             identities[heterologies] = 'heterology'
 
+            if len(fragment_positions) == len(subfilament['tethering_positions']):
+                donor_type = np.array(np.repeat('potential', len(fragment_positions)), dtype='<U12')
+            else:
+                donor_type = np.array(np.repeat('dispersed', len(fragment_positions)), dtype='<U12')
+
             new_rad51.bound_status[fragment_positions] = 'yes'
             new_rad51.bound_type[fragment_positions] = identities
             new_rad51.donor_bin[fragment_positions] = donor_bin
             new_rad51.donor_location[fragment_positions] = complete_donor_positions
-
-        print('yy')
+            new_rad51.donor_type[fragment_positions] = donor_type
 
     return new_rad51
 
