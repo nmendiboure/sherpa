@@ -227,17 +227,13 @@ def tethering(rad51: RAD51,
                     'sequence_right': donor_chr_seq[donor_pos+8:subdonor_end]}
 
         mismatches_counter = 0
-        pattern_counter = 0
         mismatches_pos_right = []
         growing_sequence_right = ''
         growing_sequence_pos_right = []
         growing_donor_pos_right = []
         for ii_r, (f, d) in enumerate(zip(subfilament['sequence_right'], subdonor['sequence_right'])):
             if ii_r % pattern_size == 0:
-                pattern_counter = 0
                 mismatches_counter = 0
-            else:
-                pattern_counter += 1
             if f != d:
                 mismatches_counter += 1
                 mismatches_pos_right.append(ii_binding + 8 + ii_r)
@@ -254,10 +250,7 @@ def tethering(rad51: RAD51,
         growing_donor_pos_left = []
         for ii_l, (f, d) in enumerate(zip(subfilament['sequence_left'][::-1], subdonor['sequence_left'][::-1])):
             if ii_l % pattern_size == 0:
-                pattern_counter = 0
                 mismatches_counter = 0
-            else:
-                pattern_counter += 1
             if f != d:
                 mismatches_counter += 1
                 mismatches_pos_left.append(ii_binding - ii_l - 1)
@@ -276,7 +269,7 @@ def tethering(rad51: RAD51,
         if len(growing_sequence_pos_left) > 0 and len(growing_sequence_pos_right) > 0:
             fragment_sequence = growing_sequence_left + microhomology_sequence + growing_sequence_right
             fragment_positions = np.arange(growing_sequence_pos_left[0], growing_sequence_pos_right[-1]+1, 1)
-            fragment_mismatches = np.concatenate([mismatches_pos_left, mismatches_pos_right])
+            fragment_mismatches = np.concatenate([mismatches_pos_left, mismatches_pos_right], dtype=int)
             donor_positions = np.arange(growing_donor_pos_left[0], growing_donor_pos_right[-1]+1, 1)
             complete_donor_positions = \
                 [donor_chr_id+'_'+donor_direction+'_'+str(donor_positions[i]) for i in range(len(donor_positions))]
@@ -284,7 +277,7 @@ def tethering(rad51: RAD51,
             heterologies = np.where(np.isin(fragment_positions, fragment_mismatches))[0]
             identities[heterologies] = 'heterology'
 
-            if len(fragment_positions) == len(subfilament['tethering_positions']):
+            if fragment_positions[0] == boundaries[0]:
                 donor_type = np.array(np.repeat('potential', len(fragment_positions)), dtype='<U12')
             else:
                 donor_type = np.array(np.repeat('dispersed', len(fragment_positions)), dtype='<U12')
