@@ -5,8 +5,8 @@ from typing import Optional
 
 from .proteins import RAD51
 from .experiment import Occupancies
-from .genome import Filament, Genome, MicroHomology
-from utils.tools import varange, find_nearest, reverse_complement, split_sequence_in_subsequences
+from .genome import Filament,  MicroHomology
+from utils.tools import varange, split_sequence_in_subsequences
 from utils.alignments import hamming_distance
 
 """
@@ -45,7 +45,7 @@ def find_occupancies(rad51_occupancies: RAD51,
     if rad51_occupancies.state == "unbound":
         return indices
 
-    pos_rm = varange(rad51_occupancies.mh_positions, 7)
+    pos_rm = varange(rad51_occupancies.positions, 7)
 
     lw_rm, up_rm, add_rm = (np.array([], dtype=int) for _ in range(3))
 
@@ -101,82 +101,157 @@ def choose_self_micros(donor_index: np.ndarray,
 """
 
 
-def genome_wide_sei(rad51_occupancies: RAD51,
-                    rad54_positions: np.ndarray,
-                    rdh54_positions: np.ndarray,
+def genome_wide_sei(rad51: RAD51,
+                    initial_binding_tries: int,
                     filament: Filament,
-                    genome: Genome,
                     kon: int | float,
-                    mismatches: int | float,
                     bins_matrix: Optional[np.ndarray],
                     idx_to_bins: Optional[dict]) -> RAD51:
 
+    new_rad51 = copy.deepcopy(rad51)
     # don't let those already occupied be chosen
-    open_sites = find_occupancies(rad51_occupancies=rad51_occupancies,
+    open_sites = find_occupancies(rad51_occupancies=rad51,
                                   current_filament=filament)  # indexes of unoccupied sites
 
     if len(open_sites) == 0:  # if all the sites are occupied
-        return RAD51(bound=rad51_occupancies.state,
-                     donor_type=np.array([], dtype='<U12'),
-                     donor_location=np.array([], dtype='<U16'),
-                     mh_positions=np.array([], dtype=int),
-                     span=np.array([], dtype=object),
-                     genome_bins=np.array([], dtype='<U22'))
+        return new_rad51
 
-    if len(open_sites) == 1:
-        # if there is only one available site,the last remaining site appends the vector matches
-        match = open_sites[0]
+    matches = np.array([], dtype=int)
+    bins = np.array([], dtype='<U22')
+    donor_locations = np.array([], dtype='<U16')
 
-    else:
-        # We draw a site among those available which will be matched with an MH according to the respective
-        # probabilities of the MHs :
+    for binding_try in range(initial_binding_tries):
+        if len(open_sites) == 1:
+            # if there is only one available site,the last remaining site appends the vector matches
+            current_match = open_sites[0]
 
-        probs1 = \
-            filament.mh_probabilities[open_sites] / np.sum(filament.mh_probabilities[open_sites])
-        match = np.random.choice(open_sites, size=1, replace=False, p=probs1)[0]
+        else:
+            # We draw a site among those available which will be matched with an MH according to the respective
+            # probabilities of the MHs :
 
-    successes = np.random.choice([True, False], replace=True, size=1, p=[kon, 1 - kon])
-    if not successes:
-        return RAD51(bound=rad51_occupancies.state,
-                     donor_type=np.array([], dtype='<U12'),
-                     donor_location=np.array([], dtype='<U16'),
-                     mh_positions=np.array([], dtype=int),
-                     span=np.array([], dtype=object),
-                     genome_bins=np.array([], dtype='<U22'))
+            probs1 = \
+                filament.mh_probabilities[open_sites] / np.sum(filament.mh_probabilities[open_sites])
+            current_match = np.random.choice(open_sites, size=1, replace=False, p=probs1)[0]
 
-    microhomology = filament.microhomologies[match]
-    match_contact_freq = bins_matrix[match, :]
-    bins_encounters_idx = np.where(match_contact_freq > 0)[0]
-    candidate_bins = [idx_to_bins[x] for x in bins_encounters_idx]
-    probs2 = match_contact_freq[bins_encounters_idx] / np.sum(match_contact_freq[bins_encounters_idx])
-    donor_bin = np.random.choice(candidate_bins, replace=False, p=probs2)
-    donor_location = microhomology.get_location_within_bin(donor_bin)
-    donor_chr_id, donor_direction, donor_pos = donor_location.split('_')
-    donor_pos = int(donor_pos)
-    donor_chr_seq = ''
-    if donor_direction == '5to3':
-        donor_chr_seq = genome.chr_sequences[donor_chr_id]
-    elif donor_direction == '3to5':
-        donor_chr_seq = reverse_complement(genome.chr_sequences[donor_chr_id])
+        matches = np.append(matches, current_match)
+        current_microhomology = filament.microhomologies[current_match]
+        current_match_contact_freq = bins_matrix[current_match, :]
+        bins_encounters_idx = np.where(current_match_contact_freq > 0)[0]
+        candidate_bins = [idx_to_bins[x] for x in bins_encounters_idx]
+        probs2 = \
+            current_match_contact_freq[bins_encounters_idx] / np.sum(current_match_contact_freq[bins_encounters_idx])
+        current_bin = np.random.choice(candidate_bins, replace=False, p=probs2)
+        current_match_exact_location = current_microhomology.get_location_within_bin(current_bin)
+        bins = np.append(bins, current_bin)
+        donor_locations = np.append(donor_locations, current_match_exact_location)
 
-    open_sites = np.delete(open_sites, np.where(np.isin(open_sites, np.arange(match, match + 8))))
+        # Where there is a match with an MH, we consider that the site concerned is no longer available, we remove it
+        # from the index open.sites; To be sure that the next matches will not overlap with the previous ones,
+        # we have to remove from the index the 7 positions upstream and downstream of the match.
 
-    closest_rad54_low = find_nearest(array=rad54_positions, key=match, mode='lower', filament=filament.sequence)
-    closest_rad54_or_rdh54_up = find_nearest(array=np.concatenate([rad54_positions, rdh54_positions]),
-                                             key=match,
-                                             mode='upper',
-                                             filament=filament.sequence)
+        open_sites = \
+            np.delete(open_sites, np.where(np.isin(open_sites, np.arange(current_match - 7, current_match + 8))))
+        if len(open_sites) == 0:
+            break
 
-    tethering(current_filament=filament,
-              current_match=match,
-              current_microhomology=microhomology,
-              chr_seq=donor_chr_seq,
-              donor_pos=donor_pos,
-              mismatches_threshold=mismatches,
-              boundaries=[closest_rad54_low, closest_rad54_or_rdh54_up],
-              open_sites=open_sites)
+    # Choose if/which binds; successes : list of sample position among the matches where the probability of
+    # association is good enough to have a bound;
+    successes = np.random.choice([True, False], replace=True, size=len(matches), p=[kon, 1 - kon])
+    matches = matches[successes]
+    bins = bins[successes]
+    donor_locations = donor_locations[successes]
+    identities = np.repeat('homology', len(matches))
 
-    print('DONE')
+    if len(matches) == 0:
+        # if no one match has a good enough probability Kon to be binding site ;
+        return new_rad51
+
+    new_rad51.state = 'bound'
+    new_rad51.bound_status[matches] = 'yes'
+    new_rad51.bound_type[matches] = identities
+    new_rad51.donor_bin[matches] = bins
+    new_rad51.donor_location[matches] = donor_locations
+
+    return new_rad51
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    # if len(open_sites) == 1:
+    #     # if there is only one available site,the last remaining site appends the vector matches
+    #     match = open_sites[0]
+    #
+    # else:
+    #     # We draw a site among those available which will be matched with an MH according to the respective
+    #     # probabilities of the MHs :
+    #
+    #     probs1 = \
+    #         filament.mh_probabilities[open_sites] / np.sum(filament.mh_probabilities[open_sites])
+    #     match = np.random.choice(open_sites, size=1, replace=False, p=probs1)[0]
+    #
+    # successes = np.random.choice([True, False], replace=True, size=1, p=[kon, 1 - kon])
+    # if not successes:
+    #     return RAD51(bound=rad51_occupancies.state,
+    #                  donor_type=np.array([], dtype='<U12'),
+    #                  donor_location=np.array([], dtype='<U16'),
+    #                  mh_positions=np.array([], dtype=int),
+    #                  span=np.array([], dtype=object),
+    #                  genome_bins=np.array([], dtype='<U22'))
+    #
+    # microhomology = filament.microhomologies[match]
+    # match_contact_freq = bins_matrix[match, :]
+    # bins_encounters_idx = np.where(match_contact_freq > 0)[0]
+    # candidate_bins = [idx_to_bins[x] for x in bins_encounters_idx]
+    # probs2 = match_contact_freq[bins_encounters_idx] / np.sum(match_contact_freq[bins_encounters_idx])
+    # donor_bin = np.random.choice(candidate_bins, replace=False, p=probs2)
+    # donor_location = microhomology.get_location_within_bin(donor_bin)
+    # donor_chr_id, donor_direction, donor_pos = donor_location.split('_')
+    # donor_pos = int(donor_pos)
+    # donor_chr_seq = ''
+    # if donor_direction == '5to3':
+    #     donor_chr_seq = genome.chr_sequences[donor_chr_id]
+    # elif donor_direction == '3to5':
+    #     donor_chr_seq = reverse_complement(genome.chr_sequences[donor_chr_id])
+    #
+    # open_sites = np.delete(open_sites, np.where(np.isin(open_sites, np.arange(match, match + 8))))
+    #
+    # closest_rad54_low = find_nearest(array=rad54_positions, key=match, mode='lower', filament=filament.sequence)
+    # closest_rad54_or_rdh54_up = find_nearest(array=np.concatenate([rad54_positions, rdh54_positions]),
+    #                                          key=match,
+    #                                          mode='upper',
+    #                                          filament=filament.sequence)
+    #
+    # tethering(current_filament=filament,
+    #           current_match=match,
+    #           current_microhomology=microhomology,
+    #           chr_seq=donor_chr_seq,
+    #           donor_pos=donor_pos,
+    #           mismatches_threshold=mismatches,
+    #           boundaries=[closest_rad54_low, closest_rad54_or_rdh54_up],
+    #           open_sites=open_sites)
+    #
+    # print('DONE')
 
 
 def tethering(current_filament: Filament,

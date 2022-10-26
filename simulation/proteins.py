@@ -1,23 +1,21 @@
 import numpy as np
-
+from simulation.genome import Filament
 
 class RAD51(object):
     def __init__(self,
-                 bound: str = 'unbound',
-                 donor_type: np.ndarray = np.array([], dtype='<U12'),
-                 donor_location: np.ndarray = np.array([], dtype='<U16'),
-                 mh_positions: np.ndarray = np.array([], dtype=int),
-                 span: np.ndarray = np.array([], dtype=object),
-                 genome_bins: np.ndarray = np.array([], dtype='<U22')):
+                 filament: Filament,
+                 state='unbound'):
         """
         Constructor init method
         """
-        self.state = bound
-        self.donor_type = donor_type
-        self.donor_location = donor_location
-        self.mh_positions = mh_positions
-        self.span = span
-        self.genome_bins = genome_bins
+        self.state = state
+        self.positions = np.arange(filament.length)
+        self.bound_status = np.array(np.repeat('no', len(self.positions)), dtype='<U6')
+        self.bound_type = np.array(np.repeat('heterology', len(self.positions)), dtype='<U12')
+        self.invasion_status = np.array(np.repeat('no', len(self.positions)), dtype='<U6')
+        self.donor_type = np.array(np.repeat('dispersed', len(self.positions)), dtype='<U12')
+        self.donor_location = np.array(np.repeat('null', len(self.positions)), dtype='<U16')
+        self.donor_bin = np.array(np.repeat('null', len(self.positions)), dtype='<U22')
 
 
 class RAD54(object):
