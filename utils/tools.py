@@ -25,18 +25,19 @@ def varange(x: np.ndarray, n) -> np.ndarray:
 def find_nearest(array: list | np.ndarray,
                  key: int | float,
                  mode: str,
-                 filament: str,) -> int | float:
+                 _max: int,
+                 _min: int = 0,) -> int | float:
     array = np.asarray(array)
     if mode == 'upper':
         # the smallest element of array GREATER than key
         if key >= np.max(array):
-            return len(filament)-1
+            return _max-1
         else:
             return array[array > key].min()
     elif mode == 'lower':
         # the largest element of array LESS than key
         if key <= np.min(array):
-            return 0
+            return _min
         else:
             return array[array < key].max()
     else:

@@ -75,7 +75,7 @@ if __name__ == '__main__':
     """
     sim_protocol = Protocol(progressbar=True,
                             seed=230,
-                            num_time_step=5,
+                            num_time_step=50,
                             nb_cells=1,
                             kon=0.9,
                             koff1=0.4,
@@ -83,7 +83,8 @@ if __name__ == '__main__':
                             ke1=0,
                             ke2=0,
                             nb_rad54=8,
-                            nb_rdh54=2)
+                            nb_rdh54=2,
+                            mismatches=4)
 
     np.random.seed(sim_protocol.seed)
     c_pbar, f_pbar, t_pbar, n_pbar = (range(0) for _ in range(4))
@@ -100,13 +101,11 @@ if __name__ == '__main__':
     if not os.path.exists(dir_rec):
         os.makedirs(dir_rec)
 
-    simu_id = '{0}_{1}_{2}_{3}_{4}_{5}_{6}'.format(str(sim_protocol.num_time_step),
-                                                   str(sim_protocol.nb_cells),
-                                                   str(sim_protocol.kon),
-                                                   str(sim_protocol.koff1),
-                                                   str(sim_protocol.koff2),
-                                                   str(sim_protocol.tethering),
-                                                   str(sim_protocol.sw))
+    simu_id = '{0}_{1}_{2}_{3}_{4}'.format(str(sim_protocol.num_time_step),
+                                           str(sim_protocol.nb_cells),
+                                           str(sim_protocol.kon),
+                                           str(sim_protocol.koff1),
+                                           str(sim_protocol.koff2))
 
     dir_simu = dir_rec + simu_id
     dir_ts = dir_simu + '/timeseries'
@@ -220,29 +219,24 @@ if __name__ == '__main__':
                     #####################################################################
                     """
 
-                    new_rad51_tethering = tethering(rad51=occupied_rad51,
-                                                    rad54=occupied_rad54,
-                                                    rdh54=occupied_rdh54,
-                                                    filament=filament,
-                                                    genome=yeast_genome,
-                                                    mismatches_threshold=2)
-
-                    abc = 4
+                    occupied_rad51 = tethering(rad51=occupied_rad51,
+                                               rad54=occupied_rad54,
+                                               rdh54=occupied_rdh54,
+                                               filament=filament,
+                                               genome=yeast_genome,
+                                               mismatches_threshold=sim_protocol.mismatches)
 
                 """"
                 #####################################################################
                 #######           GENOME WIDE SEARCH OF HOMOLOGIES            #######
                 #####################################################################
                 """
-                new_rad51_sampling = genome_wide_sei(rad51=occupied_rad51,
-                                                     initial_binding_tries=sei_bindings_tries,
-                                                     filament=filament,
-                                                     kon=sim_protocol.kon,
-                                                     bins_matrix=contact_bin_matrix,
-                                                     idx_to_bins=idx_to_bins)
-
-                occupied_rad51 = new_rad51_sampling
-
+                occupied_rad51 = genome_wide_sei(rad51=occupied_rad51,
+                                                 initial_binding_tries=sei_bindings_tries,
+                                                 filament=filament,
+                                                 kon=sim_protocol.kon,
+                                                 bins_matrix=contact_bin_matrix,
+                                                 idx_to_bins=idx_to_bins)
 
                 """"
                 #####################################################################
@@ -274,39 +268,39 @@ if __name__ == '__main__':
         #####################################################################
         """
 
-    # go next cell
-    df_pop_time_series = pop_time_series.to_pandas()
-    df_pop_time_series = df_pop_time_series.round({'prob_detect_all': 4, 'prob_detect_zip': 4})
-    df_pop_time_series.to_csv(dir_simu + '/population_timeseries' + '.csv', sep='\t')
-
-    simple_plot(x=np.arange(sim_protocol.num_time_step),
-                y=np.asarray(list(pop_time_series.prob_detect_all.values())),
-                labels=['500', '1000', '2000'],
-                title='Aggregated time series for all homologies',
-                xlab='time (no. unit)',
-                ylab='Probability of detection',
-                figsize=(16, 12),
-                export_name=dir_plot + '/population_timeseries' + '_homologies')
-
-    simple_plot(x=np.arange(sim_protocol.num_time_step),
-                y=np.asarray(list(pop_time_series.prob_detect_zip.values())),
-                labels=['500', '1000', '2000'],
-                title='Aggregated time series for zipped homologies only',
-                xlab='time (no. unit)',
-                ylab='Probability of detection',
-                figsize=(16, 12),
-                export_name=dir_plot + '/population_timeseries' + '_invasion')
-
-    for f_uid in filaments_uid:
-        chromosome_contacts.contacts[f_uid] = np.divide(chromosome_contacts.contacts[f_uid], sim_protocol.nb_cells)
-        df_chromosome_contacts = chromosome_contacts.to_pandas(f_uid)
-        df_chromosome_contacts.to_csv(dir_simu + '/contact_bins_' + str(f_uid)+'.csv', sep='\t', index=False)
-
-        heatmap(finput=dir_simu + '/contact_bins_' + str(f_uid)+'.csv',
-                foutput=dir_plot + '/heatmap_contact_bins_' + str(f_uid) + '.jpg',
-                filter=(1 + 0.001*int(f_uid))/sim_protocol.nb_cells,
-                dpi=300,
-                cmap='crest')
+    # # go next cell
+    # df_pop_time_series = pop_time_series.to_pandas()
+    # df_pop_time_series = df_pop_time_series.round({'prob_detect_all': 4, 'prob_detect_zip': 4})
+    # df_pop_time_series.to_csv(dir_simu + '/population_timeseries' + '.csv', sep='\t')
+    #
+    # simple_plot(x=np.arange(sim_protocol.num_time_step),
+    #             y=np.asarray(list(pop_time_series.prob_detect_all.values())),
+    #             labels=['500', '1000', '2000'],
+    #             title='Aggregated time series for all homologies',
+    #             xlab='time (no. unit)',
+    #             ylab='Probability of detection',
+    #             figsize=(16, 12),
+    #             export_name=dir_plot + '/population_timeseries' + '_homologies')
+    #
+    # simple_plot(x=np.arange(sim_protocol.num_time_step),
+    #             y=np.asarray(list(pop_time_series.prob_detect_zip.values())),
+    #             labels=['500', '1000', '2000'],
+    #             title='Aggregated time series for zipped homologies only',
+    #             xlab='time (no. unit)',
+    #             ylab='Probability of detection',
+    #             figsize=(16, 12),
+    #             export_name=dir_plot + '/population_timeseries' + '_invasion')
+    #
+    # for f_uid in filaments_uid:
+    #     chromosome_contacts.contacts[f_uid] = np.divide(chromosome_contacts.contacts[f_uid], sim_protocol.nb_cells)
+    #     df_chromosome_contacts = chromosome_contacts.to_pandas(f_uid)
+    #     df_chromosome_contacts.to_csv(dir_simu + '/contact_bins_' + str(f_uid)+'.csv', sep='\t', index=False)
+    #
+    #     heatmap(finput=dir_simu + '/contact_bins_' + str(f_uid)+'.csv',
+    #             foutput=dir_plot + '/heatmap_contact_bins_' + str(f_uid) + '.jpg',
+    #             filter=(1 + 0.001*int(f_uid))/sim_protocol.nb_cells,
+    #             dpi=300,
+    #             cmap='crest')
 
     if sim_protocol.progressbar:
         n_pbar.close()

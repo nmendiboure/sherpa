@@ -17,8 +17,7 @@ class Protocol(object):
     ke2: float | int
     nb_rad54: int
     nb_rdh54: int
-    tethering: Optional[int] = 4
-    sw: Optional[int] = 200
+    mismatches: int | float
     crosslink_density = 500
 
 

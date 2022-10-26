@@ -23,9 +23,7 @@ from utils.tools import varange, reverse_complement, find_nearest
 
 def find_occupancies(rad51_occupancies: RAD51,
                      current_filament: Filament,
-                     additional_removals: Optional[np.array] = None,
-                     lower_window: Optional[int] = -1,
-                     upper_window: Optional[int] = 10 ** 6) -> np.array:
+                     additional_removals: Optional[np.array] = None) -> np.array:
 
     """
     Find free sites on nucleo-protein filament that are not yet bound to a micro-homology
@@ -34,33 +32,17 @@ def find_occupancies(rad51_occupancies: RAD51,
     (positions of micro-homology, identities, bins etc ...)
     :param current_filament: Filament object with current filament uid, length, sequences, self-micros etc ...
     :param additional_removals: list of additional sites to set as occupied on the NPF
-    :param lower_window: For tethering step, lower boundary to bound micro-homologies on the NPF
-    :param upper_window: For tethering step, upper boundary to bound micro-homologies on the NPF
     :return: list of position of sites that are free on the NPF
     """
-
     indices = np.arange(current_filament.length - 7)
-
     if rad51_occupancies.state == "unbound":
         return indices
-
-    pos_rm = varange(rad51_occupancies.positions, 7)
-
-    lw_rm, up_rm, add_rm = (np.array([], dtype=int) for _ in range(3))
-
+    pos_rm = varange(rad51_occupancies.microhomologies_positions, 7)
+    add_rm = []
     if additional_removals is not None:
         add_rm = varange(additional_removals, 7)
-
-    if lower_window < 0:
-        lower_window = 0
-    lw_rm = np.arange(lower_window)
-
-    if upper_window > current_filament.length:
-        upper_window = current_filament.length
-    up_rm = np.arange(upper_window, current_filament.length)
-
     # pd.unique is faster than np.unique because it doesnt sort
-    rm = pd.unique(np.concatenate([lw_rm, up_rm, pos_rm, add_rm]))
+    rm = np.array(pd.unique(np.concatenate([pos_rm, add_rm])), dtype=int)
     rm = rm[np.where((rm >= 0) & (rm < len(indices)))[0]]
     new_indices = np.delete(indices, rm)
 
@@ -213,10 +195,22 @@ def tethering(rad51: RAD51,
             donor_chr_seq = reverse_complement(genome.chr_sequences[donor_chr_id])
 
         boundaries = [
-            find_nearest(array=rad54.positions, key=ii_binding, mode='lower', filament=filament.sequence),
+            find_nearest(array=rad54.positions, key=ii_binding, mode='lower', _max=filament.length),
             find_nearest(array=np.concatenate([rad54.positions, rdh54.positions]),
-                         key=ii_binding, mode='upper', filament=filament.sequence)
+                         key=ii_binding+8, mode='upper', _max=filament.length)
         ]
+
+        if len(np.where(new_rad51.donor_type == 'potential')[0]) > 0:
+            nearest_potential_donor_pos_lower = find_nearest(array=np.where(new_rad51.donor_type == 'potential')[0],
+                                                             key=ii_binding, mode='lower', _max=filament.length)
+
+            nearest_potential_donor_pos_upper = find_nearest(array=np.where(new_rad51.donor_type == 'potential')[0],
+                                                             key=ii_binding+8, mode='upper', _max=filament.length)
+
+            if nearest_potential_donor_pos_lower > boundaries[0]:
+                boundaries[0] = nearest_potential_donor_pos_lower
+            if nearest_potential_donor_pos_upper < boundaries[1]:
+                boundaries[1] = nearest_potential_donor_pos_upper
 
         filament_seq = filament.sequence
         pattern_size = 8
