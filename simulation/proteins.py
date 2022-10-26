@@ -8,6 +8,7 @@ class RAD51(object):
         """
         Constructor init method
         """
+
         self.state = state
         self.positions = np.arange(filament.length)
         self.bound_status = np.array(np.repeat('no', len(self.positions)), dtype='<U6')
