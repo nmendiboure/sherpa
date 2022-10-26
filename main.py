@@ -10,7 +10,7 @@ from time import sleep
 
 from utils.tools import is_debug
 from utils.preprocess import contacts_bins_format
-from simulation.core import genome_wide_sei
+from simulation.core import genome_wide_sei, tethering
 from simulation.proteins import RAD51, RAD54, RDH54
 from simulation.genome import Genome, Filament, MicroHomology
 from simulation.plots import simple_plot, heatmap
@@ -213,17 +213,31 @@ if __name__ == '__main__':
             if sim_protocol.progressbar:
                 t_pbar.reset()
             for t in range(sim_protocol.num_time_step):
+                if occupied_rad51.state != 'unbound':
+                    """"
+                    #####################################################################
+                    #######           TETHERING / MICRO-HOMOLOGIZER               #######
+                    #####################################################################
+                    """
+
+                    occupied_rad51 = tethering(rad51=occupied_rad51,
+                                               rad54=occupied_rad54,
+                                               rdh54=occupied_rdh54,
+                                               filament=filament,
+                                               genome=yeast_genome,
+                                               mismatches_threshold=2)
+
                 """"
                 #####################################################################
                 #######           GENOME WIDE SEARCH OF HOMOLOGIES            #######
                 #####################################################################
                 """
-                new_bindings = genome_wide_sei(rad51=occupied_rad51,
-                                               initial_binding_tries=sei_bindings_tries,
-                                               filament=filament,
-                                               kon=sim_protocol.kon,
-                                               bins_matrix=contact_bin_matrix,
-                                               idx_to_bins=idx_to_bins)
+                occupied_rad51 = genome_wide_sei(rad51=occupied_rad51,
+                                                 initial_binding_tries=sei_bindings_tries,
+                                                 filament=filament,
+                                                 kon=sim_protocol.kon,
+                                                 bins_matrix=contact_bin_matrix,
+                                                 idx_to_bins=idx_to_bins)
 
 
 
