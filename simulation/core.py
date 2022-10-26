@@ -7,6 +7,7 @@ from .proteins import RAD51, RAD54, RDH54
 from .experiment import Occupancies
 from .genome import Filament, Genome
 from utils.tools import varange, reverse_complement, find_nearest, split_sequence_in_subsequences
+from utils.alignments import hamming_distance
 
 """
 #########################################################################################################
@@ -180,6 +181,8 @@ def genome_wide_sei(rad51: RAD51,
 #######               MICROHOMOLOGIEs TETHERING               #######
 #####################################################################
 """
+
+
 def tethering(rad51: RAD51,
               rad54: RAD54,
               rdh54: RDH54,
@@ -225,36 +228,31 @@ def tethering(rad51: RAD51,
                                                                            pattern_size, mode='left')}
 
 
-    mismatches_counter = 0
-    # growing_sequence_left = ''
-    # growing_pos_filament_left = []
-    # growing_pos_donor_left = []
-    # growing_sequence_right = ''
-    # growing_pos_filament_right = []
-    # growing_pos_donor_right = []
-    #
-    # for ii_l, (f, d) in enumerate(zip(subfilament['sequence_split_left'], subdonor['sequence_split_left'])):
-    #     if ii_l % 2 == 0:
-    #         mismatches_counter = 0
-    #     mismatches_counter += hamming_distance(f, d)
-    #     if mismatches_counter > mismatches_threshold:
-    #         break
-    #     else:
-    #         growing_sequence_left = f + growing_sequence_left
-    #         growing_pos_filament_left.append(subfilament['tethering_positions'])
-    #         growing_pos_donor_left.append(0)
-    # for ii_r, (f, d) in enumerate(zip(subfilament['sequence_split_right'], subdonor['sequence_split_right'])):
-    #     if ii_r % 2 == 0:
-    #         mismatches_counter = 0
-    #     mismatches_counter += hamming_distance(f, d)
-    #     if mismatches_counter > mismatches_threshold:
-    #         break
-    #     else:
-    #         growing_sequence_right += f
-    #         growing_pos_filament_right.append(0)
-    #
-    #         growing_pos_donor_right.append(0)
-    # growing_sequence = growing_sequence_left + current_microhomology.sequence + growing_sequence_right
+        mismatches_counter = 0
+        growing_sequence_left = ''
+        growing_pos_filament_left = []
+        growing_pos_donor_left = []
+        growing_sequence_right = ''
+        growing_pos_filament_right = []
+        growing_pos_donor_right = []
+
+        for ii_l, (f, d) in enumerate(zip(subfilament['sequence_split_left'], subdonor['sequence_split_left'])):
+            if ii_l % 2 == 0:
+                mismatches_counter = 0
+            mismatches_counter += hamming_distance(f, d)
+            if mismatches_counter > mismatches_threshold:
+                break
+            else:
+                growing_sequence_left = f + growing_sequence_left
+        for ii_r, (f, d) in enumerate(zip(subfilament['sequence_split_right'], subdonor['sequence_split_right'])):
+            if ii_r % 2 == 0:
+                mismatches_counter = 0
+            mismatches_counter += hamming_distance(f, d)
+            if mismatches_counter > mismatches_threshold:
+                break
+            else:
+                growing_sequence_right += f
+        growing_sequence = growing_sequence_left + filament.mh_sequences[ii_binding] + growing_sequence_right
 
     return new_rad51
 

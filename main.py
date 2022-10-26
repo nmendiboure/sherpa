@@ -74,9 +74,9 @@ if __name__ == '__main__':
     ##########################################################################################################
     """
     sim_protocol = Protocol(progressbar=True,
-                            seed=6666,
+                            seed=23,
                             num_time_step=3600,
-                            nb_cells=24,
+                            nb_cells=20,
                             kon=0.9,
                             koff1=0.4,
                             koff2=0.000,
@@ -225,7 +225,7 @@ if __name__ == '__main__':
                                                rdh54=occupied_rdh54,
                                                filament=filament,
                                                genome=yeast_genome,
-                                               mismatches_threshold=2)
+                                               mismatches_threshold=100)
 
                 """"
                 #####################################################################
