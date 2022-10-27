@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 from typing import Optional
+from collections import Counter
 
 from simulation.genome import Filament
 from utils.tools import varange
@@ -33,6 +34,44 @@ class RAD51(object):
         rm = rm[np.where((rm >= 0) & (rm < len(indices)))[0]]
         new_indices = np.delete(indices, rm)
         return new_indices
+
+    def fragment_disruption(self, koff1: float):
+        def compute_koff1(koff: float, x: int) -> float:
+            match x:
+                case 8:
+                    return koff
+                case y if y in range(9, 11):
+                    return koff / 2
+                case y if y in range(11, 20):
+                    return koff / 4
+                case y if y in range(20, 40):
+                    return koff / 8
+                case y if y in range(40, 80):
+                    return koff / 16
+                case _:
+                    return koff / 100
+
+        bounds_per_fragment = {k: v for k, v in Counter(self.bound_uid).items() if k != -1}
+        to_remove = []
+        for uid, bounds in bounds_per_fragment.items():
+            current_koff1 = compute_koff1(koff=koff1, x=bounds)
+            to_remove.append(np.random.choice([True, False], size=1,  replace=True,
+                                              p=[current_koff1, 1 - current_koff1])[0])
+
+        fragments_to_remove = np.asarray(list(bounds_per_fragment.keys()))[to_remove]
+        for fragment in fragments_to_remove:
+            positions = np.where(self.bound_uid == fragment)[0]
+            self.microhomologies_positions = np.delete(self.microhomologies_positions,
+                                                       np.where(self.microhomologies_positions == fragment))
+            self.bound_status[positions] = 'no'
+            self.bound_type[positions] = 'heterology'
+            self.bound_uid[positions] = -1
+            self.invasion_status[positions] = 'no'
+            self.donor_type[positions] = 'dispersed'
+            self.donor_location[positions] = 'null'
+            self.donor_bin[positions] = 'null'
+
+
 
 
 class RAD54(object):
