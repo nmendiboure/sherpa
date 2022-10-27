@@ -7,6 +7,7 @@ import shutil
 
 from tqdm.auto import tqdm
 from time import sleep
+from collections import Counter
 
 from utils.tools import is_debug
 from utils.preprocess import contacts_bins_format
@@ -73,7 +74,7 @@ if __name__ == '__main__':
     ##########################################################################################################
     """
     sim_protocol = Protocol(progressbar=True,
-                            seed=230,
+                            seed=23,
                             num_time_step=50,
                             nb_cells=1,
                             kon=0.9,
@@ -234,6 +235,15 @@ if __name__ == '__main__':
                                                  kon=sim_protocol.kon,
                                                  bins_matrix=contact_bin_matrix,
                                                  idx_to_bins=idx_to_bins)
+
+
+                """"
+                #####################################################################
+                #######           MICROHOMOLOGY DISRUPTIONS - KOFF1           #######
+                #####################################################################
+                """
+
+                occupied_rad51.fragment_disruption(koff1=sim_protocol.koff1)
 
                 """"
                 #####################################################################

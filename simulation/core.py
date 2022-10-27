@@ -2,7 +2,7 @@ import numpy as np
 import copy
 from typing import Optional, Tuple
 
-from .proteins import RAD51, RAD54, RDH54
+from .proteins import RAD51
 from .experiment import Occupancies
 from .genome import Filament, Genome
 from utils.tools import reverse_complement, find_nearest
@@ -121,9 +121,12 @@ def tethering(rad51: RAD51,
         microhomology_sequence = filament.mh_sequences[ii_binding]
         microhomology_uid = filament.microhomologies[ii_binding].uid
         microhomology_positions = np.arange(ii_binding, ii_binding + 8, 1)
-
         donor_location = rad51.donor_location[ii_binding]
         donor_bin = rad51.donor_bin[ii_binding]
+
+        if donor_bin == 'null':
+            pass
+
         donor_chr_id, donor_direction, donor_pos = donor_location.split('_')
         donor_pos = int(donor_pos)
         donor_chr_seq = ''
@@ -193,7 +196,7 @@ def tethering(rad51: RAD51,
             fragment_end_pos = growing_filament_sequence_pos_right[-1]
             donor_end_pos = growing_donor_pos_right[-1]
 
-        fragment_positions = np.arange(fragment_start_pos, fragment_end_pos + 1, 1)
+        fragment_positions = np.arange(fragment_start_pos, fragment_end_pos, 1)
         fragment_sequence = growing_filament_sequence_left + microhomology_sequence + growing_filament_sequence_right
 
         if len(fragment_sequence) == len(microhomology_sequence):
@@ -203,7 +206,7 @@ def tethering(rad51: RAD51,
         if mismatches_threshold > 0:
             fragment_mismatches = np.concatenate([mismatches_pos_left, mismatches_pos_right], dtype=int)
 
-        donor_positions = np.arange(donor_start_pos, donor_end_pos + 1, 1)
+        donor_positions = np.arange(donor_start_pos, donor_end_pos, 1)
         donor_sequence = growing_donor_sequence_left + microhomology_sequence + growing_donor_sequence_right
 
         complete_donor_positions = \
@@ -216,6 +219,10 @@ def tethering(rad51: RAD51,
             donor_type = np.array(np.repeat('potential', len(fragment_positions)), dtype='<U12')
         else:
             donor_type = np.array(np.repeat('dispersed', len(fragment_positions)), dtype='<U12')
+
+        overlaps = np.where(np.isin(rad51.microhomologies_positions, fragment_positions))[0]
+        if len(overlaps) > 0:
+            pass
 
         new_rad51.bound_status[fragment_positions] = 'yes'
         new_rad51.bound_type[fragment_positions] = identities

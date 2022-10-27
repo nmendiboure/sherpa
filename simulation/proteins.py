@@ -1,6 +1,4 @@
 import numpy as np
-import pandas as pd
-from typing import Optional
 from collections import Counter
 
 from simulation.genome import Filament
@@ -38,6 +36,8 @@ class RAD51(object):
     def fragment_disruption(self, koff1: float):
         def compute_koff1(koff: float, x: int) -> float:
             match x:
+                case y if y in range(0, 8):
+                    return 1
                 case 8:
                     return koff
                 case y if y in range(9, 11):
@@ -62,7 +62,7 @@ class RAD51(object):
         for fragment in fragments_to_remove:
             positions = np.where(self.bound_uid == fragment)[0]
             self.microhomologies_positions = np.delete(self.microhomologies_positions,
-                                                       np.where(self.microhomologies_positions == fragment))
+                                                       np.where(self.microhomologies_positions == fragment)[0])
             self.bound_status[positions] = 'no'
             self.bound_type[positions] = 'heterology'
             self.bound_uid[positions] = -1
@@ -70,7 +70,6 @@ class RAD51(object):
             self.donor_type[positions] = 'dispersed'
             self.donor_location[positions] = 'null'
             self.donor_bin[positions] = 'null'
-
 
 
 
