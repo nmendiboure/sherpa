@@ -1,15 +1,80 @@
+import copy
 import numpy as np
+import pandas as pd
 from typing import Optional
-from .core import find_occupancies, choose_self_micros
-from .proteins import RAD51
-from .genome import Filament
-
+from simulation.proteins import RAD51
+from simulation.genome import Filament
+from utils.tools import varange
 
 """
 #########################################################################################################
 #######                             OLD/FORMER CORE FUNCTIONS                                     #######
 #########################################################################################################
 """
+
+""""
+#####################################################################
+#######           FIND FREE / UN-OCCUPIED SITES               #######
+#####################################################################
+"""
+
+
+def find_occupancies(rad51_occupancies: RAD51,
+                     current_filament: Filament,
+                     additional_removals: Optional[np.array] = None) -> np.array:
+
+    """
+    Find free sites on nucleo-protein filament that are not yet bound to a micro-homology
+
+    :param rad51_occupancies: RAD51 Object that occupancies' information
+    (positions of micro-homology, identities, bins etc ...)
+    :param current_filament: Filament object with current filament uid, length, sequences, self-micros etc ...
+    :param additional_removals: list of additional sites to set as occupied on the NPF
+    :return: list of position of sites that are free on the NPF
+    """
+    indices = np.arange(current_filament.length - 7)
+    if rad51_occupancies.state == "unbound":
+        return indices
+    pos_rm = varange(rad51_occupancies.microhomologies_positions, 7)
+    add_rm = []
+    if additional_removals is not None:
+        add_rm = varange(additional_removals, 7)
+    # pd.unique is faster than np.unique because it doesnt sort
+    rm = np.array(pd.unique(np.concatenate([pos_rm, add_rm])), dtype=int)
+    rm = rm[np.where((rm >= 0) & (rm < len(indices)))[0]]
+    new_indices = np.delete(indices, rm)
+
+    return new_indices
+
+""""
+#####################################################################
+#######       CHECK FOR MHs WITHIN THE FRAGMENT ITSELF        #######
+#####################################################################
+"""
+
+
+def choose_self_micros(donor_index: np.ndarray,
+                       current_filament: Filament) -> np.ndarray:
+
+    """
+    Choose the binding site of a 8nts micro-homology when this one occurs multiple times on the NPF itself
+    :param donor_index: list of site's positions that will be bound
+    :param current_filament: Filament object with current filament uid, length, sequences, self-micros etc ...
+    :return: A modified donor_index that takes into account the positions of self-micro-homologies
+    """
+
+    new_donor_index = copy.deepcopy(donor_index)
+    for idx, position in enumerate(donor_index):
+        if position in current_filament.self_micros.keys():
+            candidates = current_filament.self_micros[position]
+            chosen_one = int(np.random.choice(candidates, replace=False, size=1))
+            new_donor_index[idx] = chosen_one
+
+    return new_donor_index
+
+
+
+
 
 """"
 #####################################################################
