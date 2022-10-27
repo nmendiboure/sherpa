@@ -75,7 +75,7 @@ if __name__ == '__main__':
     """
     sim_protocol = Protocol(progressbar=True,
                             seed=23,
-                            num_time_step=50,
+                            num_time_step=500,
                             nb_cells=1,
                             kon=0.9,
                             koff1=0.4,
@@ -84,7 +84,7 @@ if __name__ == '__main__':
                             ke2=0,
                             nb_rad54=8,
                             nb_rdh54=2,
-                            mismatches=2)
+                            mismatches=1)
 
     np.random.seed(sim_protocol.seed)
     c_pbar, f_pbar, t_pbar, n_pbar = (range(0) for _ in range(4))
@@ -235,7 +235,6 @@ if __name__ == '__main__':
                                                  kon=sim_protocol.kon,
                                                  bins_matrix=contact_bin_matrix,
                                                  idx_to_bins=idx_to_bins)
-
 
                 """"
                 #####################################################################

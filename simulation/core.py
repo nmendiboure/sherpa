@@ -220,9 +220,8 @@ def tethering(rad51: RAD51,
         else:
             donor_type = np.array(np.repeat('dispersed', len(fragment_positions)), dtype='<U12')
 
-        overlaps = np.where(np.isin(rad51.microhomologies_positions, fragment_positions))[0]
-        if len(overlaps) > 0:
-            pass
+        overlaps = np.where(np.isin(new_rad51.microhomologies_positions, fragment_positions))[0]
+        new_rad51.microhomologies_positions = np.delete(new_rad51.microhomologies_positions, overlaps)
 
         new_rad51.bound_status[fragment_positions] = 'yes'
         new_rad51.bound_type[fragment_positions] = identities

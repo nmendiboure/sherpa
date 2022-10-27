@@ -27,10 +27,14 @@ class RAD51(object):
         indices = np.arange(filament.length - 7)
         if self.state == "unbound":
             return indices
-        rm = varange(self.microhomologies_positions, 7)
+        first_pos, pos2rm = self.get_fragments_positions()
+        rm = np.array([], dtype=int)
+        if len(first_pos) > 0:
+            rm = varange(first_pos, 7)
+        rm = np.concatenate([rm, pos2rm])
         # NOTABENE: pd.unique is faster than np.unique because it doesnt sort
         rm = rm[np.where((rm >= 0) & (rm < len(indices)))[0]]
-        new_indices = np.delete(indices, rm)
+        new_indices = np.delete(indices, np.unique(rm))
         return new_indices
 
     def fragment_disruption(self, koff1: float):
@@ -71,6 +75,13 @@ class RAD51(object):
             self.donor_location[positions] = 'null'
             self.donor_bin[positions] = 'null'
 
+    def get_fragments_positions(self):
+        first_pos = []
+        pos = []
+        for uid in np.unique(self.bound_uid):
+            first_pos.append(np.where(self.bound_uid == uid)[0][0])
+            pos.append(np.where(self.bound_uid == uid)[0])
+        return np.asarray(first_pos), np.concatenate(pos)
 
 
 class RAD54(object):
