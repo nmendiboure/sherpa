@@ -1,22 +1,17 @@
 import numpy as np
 import copy
-from typing import Optional
+from typing import Optional, Tuple
 
 from .proteins import RAD51, RAD54, RDH54
 from .experiment import Occupancies
 from .genome import Filament, Genome
-from utils.tools import varange, reverse_complement, find_nearest
+from utils.tools import reverse_complement, find_nearest
 
 """
 #########################################################################################################
 #######                                 CORE FUNCTIONS                                            #######
 #########################################################################################################
 """
-
-
-
-
-
 
 """"
 #####################################################################
@@ -31,7 +26,6 @@ def genome_wide_sei(rad51: RAD51,
                     kon: int | float,
                     bins_matrix: Optional[np.ndarray],
                     idx_to_bins: Optional[dict]) -> RAD51:
-
     new_rad51 = copy.deepcopy(rad51)
     # don't let those already occupied be chosen
     open_sites = rad51.find_occupancies(filament=filament)  # indexes of unoccupied sites
@@ -94,9 +88,9 @@ def genome_wide_sei(rad51: RAD51,
     new_rad51.microhomologies_positions = np.append(rad51.microhomologies_positions, matches)
 
     for ii_match, match in enumerate(matches):
-        match_cover = np.arange(match, match+8)
+        match_cover = np.arange(match, match + 8)
         chr_id, direction, pos = donor_locations[ii_match].split('_')
-        match_donor_positions = [chr_id+'_'+direction+'_'+str(int(pos)+i) for i in range(8)]
+        match_donor_positions = [chr_id + '_' + direction + '_' + str(int(pos) + i) for i in range(8)]
         match_uid = filament.microhomologies[match].uid
         new_rad51.state = 'bound'
         new_rad51.bound_status[match_cover] = 'yes'
@@ -121,13 +115,14 @@ def tethering(rad51: RAD51,
               filament: Filament,
               genome: Genome,
               mismatches_threshold: int | float) -> RAD51:
-
     new_rad51 = copy.deepcopy(rad51)
     correct_bindings = np.random.permutation(rad51.microhomologies_positions)
 
     for ii_binding in correct_bindings:
         microhomology_sequence = filament.mh_sequences[ii_binding]
         microhomology_uid = filament.microhomologies[ii_binding].uid
+        microhomology_positions = np.arange(ii_binding, ii_binding + 8, 1)
+
         donor_location = rad51.donor_location[ii_binding]
         donor_bin = rad51.donor_bin[ii_binding]
         donor_chr_id, donor_direction, donor_pos = donor_location.split('_')
@@ -138,10 +133,14 @@ def tethering(rad51: RAD51,
         elif donor_direction == '3to5':
             donor_chr_seq = reverse_complement(genome.chr_sequences[donor_chr_id])
 
+        if sum(np.isin(rad54.positions, microhomology_positions)) > 0:
+            # À ce moment là c'est chiant
+            pass
+
         boundaries = [
             find_nearest(array=rad54.positions, key=ii_binding, mode='lower', _max=filament.length),
             find_nearest(array=np.concatenate([rad54.positions, rdh54.positions]),
-                         key=ii_binding+8, mode='upper', _max=filament.length)
+                         key=ii_binding + 8, mode='upper', _max=filament.length)
         ]
 
         if len(np.where(new_rad51.donor_type == 'potential')[0]) > 0:
@@ -149,7 +148,7 @@ def tethering(rad51: RAD51,
                                                              key=ii_binding, mode='lower', _max=filament.length)
 
             nearest_potential_donor_pos_upper = find_nearest(array=np.where(new_rad51.donor_type == 'potential')[0],
-                                                             key=ii_binding+8, mode='upper', _max=filament.length)
+                                                             key=ii_binding + 8, mode='upper', _max=filament.length)
 
             if nearest_potential_donor_pos_lower > boundaries[0]:
                 boundaries[0] = nearest_potential_donor_pos_lower
@@ -161,75 +160,40 @@ def tethering(rad51: RAD51,
         subfilament = {'tethering_positions': np.arange(boundaries[0], boundaries[1]),
                        'sequence': filament_seq[boundaries[0]:boundaries[1]],
                        'sequence_left': filament_seq[boundaries[0]:ii_binding],
-                       'sequence_right': filament_seq[ii_binding+8:boundaries[1]]}
+                       'sequence_right': filament_seq[ii_binding + 8:boundaries[1]]}
 
         subdonor_start = donor_pos - (ii_binding - boundaries[0])
         subdonor_end = donor_pos + (boundaries[1] - ii_binding)
         subdonor = {'tethering_positions': np.arange(subdonor_start, subdonor_end),
                     'sequence': donor_chr_seq[subdonor_start:subdonor_end],
                     'sequence_left': donor_chr_seq[subdonor_start:donor_pos],
-                    'sequence_right': donor_chr_seq[donor_pos+8:subdonor_end]}
+                    'sequence_right': donor_chr_seq[donor_pos + 8:subdonor_end]}
 
-        mismatches_counter = 0
-        mismatches_pos_right = np.array([], dtype=int)
-        growing_filament_sequence_right = ''
-        growing_filament_sequence_pos_right = []
-        growing_donor_sequence_right = ''
-        growing_donor_pos_right = []
-        for ii_r, (f, d) in enumerate(zip(subfilament['sequence_right'], subdonor['sequence_right'])):
-            if ii_r % pattern_size == 0:
-                mismatches_counter = 0
-            if f != d:
-                mismatches_counter += 1
-                if mismatches_counter > mismatches_threshold:
-                    break
-                else:
-                    mismatches_pos_right = np.append(mismatches_pos_right, ii_binding + 8 + ii_r)
-                    growing_filament_sequence_right += f
-                    growing_donor_sequence_right += d
-                    growing_filament_sequence_pos_right.append(ii_binding + 8 + ii_r)
-                    growing_donor_pos_right.append(donor_pos + 8 + ii_r)
-            else:
-                growing_filament_sequence_right += f
-                growing_donor_sequence_right += d
-                growing_filament_sequence_pos_right.append(ii_binding + 8 + ii_r)
-                growing_donor_pos_right.append(donor_pos + 8 + ii_r)
+        growing_filament_sequence_left, growing_filament_sequence_pos_left, growing_donor_sequence_left, \
+        growing_donor_pos_left, mismatches_pos_left = extend_microhomology(
+            subfilament=subfilament,
+            subdonor=subdonor,
+            mh_position=ii_binding,
+            donor_position=donor_pos,
+            pattern_size=pattern_size,
+            mismatches_threshold=mismatches_threshold,
+            side='left')
 
-        mismatches_pos_left = np.array([], dtype=int)
-        growing_filament_sequence_left = ''
-        growing_filament_sequence_pos_left = []
-        growing_donor_sequence_left = ''
-        growing_donor_pos_left = []
-        for ii_l, (f, d) in enumerate(zip(subfilament['sequence_left'][::-1], subdonor['sequence_left'][::-1])):
-            if ii_l % pattern_size == 0:
-                mismatches_counter = 0
-            if f != d:
-                mismatches_counter += 1
-                if mismatches_counter > mismatches_threshold:
-                    break
-                else:
-                    mismatches_pos_left = np.append(mismatches_pos_left, ii_binding - ii_l - 1)
-                    growing_filament_sequence_left += f
-                    growing_donor_sequence_left += d
-                    growing_filament_sequence_pos_left.append(ii_binding - ii_l - 1)
-                    growing_donor_pos_left.append(donor_pos - ii_l - 1)
-            else:
-                growing_filament_sequence_left += f
-                growing_donor_sequence_left += d
-                growing_filament_sequence_pos_left.append(ii_binding - ii_l - 1)
-                growing_donor_pos_left.append(donor_pos - ii_l - 1)
+        growing_filament_sequence_right, growing_filament_sequence_pos_right, \
+        growing_donor_sequence_right, growing_donor_pos_right, mismatches_pos_right = extend_microhomology(
+            subfilament=subfilament,
+            subdonor=subdonor,
+            mh_position=ii_binding,
+            donor_position=donor_pos,
+            pattern_size=pattern_size,
+            mismatches_threshold=mismatches_threshold,
+            side='right')
 
-        growing_filament_sequence_left = growing_filament_sequence_left[::-1]
-        growing_donor_sequence_left = growing_donor_sequence_left[::-1]
-        mismatches_pos_left = mismatches_pos_left[::-1]
-        growing_sequence_pos_left = growing_filament_sequence_pos_left[::-1]
-        growing_donor_pos_left = growing_donor_pos_left[::-1]
-
-        if len(growing_sequence_pos_left) == 0:
+        if len(growing_filament_sequence_pos_left) == 0:
             fragment_start_pos = ii_binding
             donor_start_pos = donor_pos
         else:
-            fragment_start_pos = growing_sequence_pos_left[0]
+            fragment_start_pos = growing_filament_sequence_pos_left[0]
             donor_start_pos = growing_donor_pos_left[0]
 
         if len(growing_filament_sequence_pos_right) == 0:
@@ -239,7 +203,7 @@ def tethering(rad51: RAD51,
             fragment_end_pos = growing_filament_sequence_pos_right[-1]
             donor_end_pos = growing_donor_pos_right[-1]
 
-        fragment_positions = np.arange(fragment_start_pos, fragment_end_pos+1, 1)
+        fragment_positions = np.arange(fragment_start_pos, fragment_end_pos + 1, 1)
         fragment_sequence = growing_filament_sequence_left + microhomology_sequence + growing_filament_sequence_right
 
         if len(fragment_sequence) == len(microhomology_sequence):
@@ -249,11 +213,11 @@ def tethering(rad51: RAD51,
         if mismatches_threshold > 0:
             fragment_mismatches = np.concatenate([mismatches_pos_left, mismatches_pos_right], dtype=int)
 
-        donor_positions = np.arange(donor_start_pos, donor_end_pos+1, 1)
+        donor_positions = np.arange(donor_start_pos, donor_end_pos + 1, 1)
         donor_sequence = growing_donor_sequence_left + microhomology_sequence + growing_donor_sequence_right
 
         complete_donor_positions = \
-            [donor_chr_id+'_'+donor_direction+'_'+str(donor_positions[i]) for i in range(len(donor_positions))]
+            [donor_chr_id + '_' + donor_direction + '_' + str(donor_positions[i]) for i in range(len(donor_positions))]
         identities = np.array(np.repeat('homology', len(fragment_positions)), dtype='<U12')
         heterologies = np.where(np.isin(fragment_positions, fragment_mismatches))[0]
         identities[heterologies] = 'heterology'
@@ -270,8 +234,91 @@ def tethering(rad51: RAD51,
         new_rad51.donor_location[fragment_positions] = complete_donor_positions
         new_rad51.donor_type[fragment_positions] = donor_type
 
-
     return new_rad51
+
+
+""""
+#####################################################################
+#######                  EXTEND MICORHOMOLOGIES               #######
+#####################################################################
+"""
+
+
+def extend_microhomology(subfilament: dict,
+                         subdonor: dict,
+                         mh_position: int,
+                         donor_position: int,
+                         pattern_size: int,
+                         mismatches_threshold: int | float,
+                         side: str) -> Tuple:
+    mismatches_counter = 0
+    if side == 'right':
+        mismatches_pos_right = np.array([], dtype=int)
+        growing_filament_sequence_right = ''
+        growing_filament_sequence_pos_right = []
+        growing_donor_sequence_right = ''
+        growing_donor_pos_right = []
+        for ii_r, (f, d) in enumerate(zip(subfilament['sequence_right'], subdonor['sequence_right'])):
+            if ii_r % pattern_size == 0:
+                mismatches_counter = 0
+            if f != d:
+                mismatches_counter += 1
+                if mismatches_counter > mismatches_threshold:
+                    break
+                else:
+                    mismatches_pos_right = np.append(mismatches_pos_right, mh_position + 8 + ii_r)
+                    growing_filament_sequence_right += f
+                    growing_donor_sequence_right += d
+                    growing_filament_sequence_pos_right.append(mh_position + 8 + ii_r)
+                    growing_donor_pos_right.append(donor_position + 8 + ii_r)
+            else:
+                growing_filament_sequence_right += f
+                growing_donor_sequence_right += d
+                growing_filament_sequence_pos_right.append(mh_position + 8 + ii_r)
+                growing_donor_pos_right.append(donor_position + 8 + ii_r)
+
+        return (growing_filament_sequence_right,
+                growing_filament_sequence_pos_right,
+                growing_donor_sequence_right,
+                growing_donor_pos_right,
+                mismatches_pos_right)
+
+    elif side == 'left':
+        mismatches_pos_left = np.array([], dtype=int)
+        growing_filament_sequence_left = ''
+        growing_filament_sequence_pos_left = []
+        growing_donor_sequence_left = ''
+        growing_donor_pos_left = []
+        for ii_l, (f, d) in enumerate(zip(subfilament['sequence_left'][::-1], subdonor['sequence_left'][::-1])):
+            if ii_l % pattern_size == 0:
+                mismatches_counter = 0
+            if f != d:
+                mismatches_counter += 1
+                if mismatches_counter > mismatches_threshold:
+                    break
+                else:
+                    mismatches_pos_left = np.append(mismatches_pos_left, mh_position - ii_l - 1)
+                    growing_filament_sequence_left += f
+                    growing_donor_sequence_left += d
+                    growing_filament_sequence_pos_left.append(mh_position - ii_l - 1)
+                    growing_donor_pos_left.append(donor_position - ii_l - 1)
+            else:
+                growing_filament_sequence_left += f
+                growing_donor_sequence_left += d
+                growing_filament_sequence_pos_left.append(mh_position - ii_l - 1)
+                growing_donor_pos_left.append(donor_position - ii_l - 1)
+
+        growing_filament_sequence_left = growing_filament_sequence_left[::-1]
+        growing_filament_sequence_pos_left = growing_filament_sequence_pos_left[::-1]
+        growing_donor_sequence_left = growing_donor_sequence_left[::-1]
+        growing_donor_pos_left = growing_donor_pos_left[::-1]
+        mismatches_pos_left = mismatches_pos_left[::-1]
+
+        return (growing_filament_sequence_left,
+                growing_filament_sequence_pos_left,
+                growing_donor_sequence_left,
+                growing_donor_pos_left,
+                mismatches_pos_left)
 
 
 """"
@@ -287,7 +334,6 @@ def invasion(current_rad54: int,
              positions_rad54: list[int],
              positions_rdh54: list[int],
              basal_zip_length: int = 8) -> tuple[int, int] | None:
-
     """
     Dloop formation
 
