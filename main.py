@@ -13,7 +13,6 @@ from utils.preprocess import contacts_bins_format
 from simulation.core import genome_wide_sei, tethering
 from simulation.proteins import RAD51, RAD54, RDH54
 from simulation.genome import Genome, Filament, MicroHomology
-from simulation.plots import simple_plot, heatmap
 from simulation.experiment import Protocol, PopTimeSeries, ContactBins
 
 """
@@ -84,7 +83,7 @@ if __name__ == '__main__':
                             ke2=0,
                             nb_rad54=8,
                             nb_rdh54=2,
-                            mismatches=3)
+                            mismatches=2)
 
     np.random.seed(sim_protocol.seed)
     c_pbar, f_pbar, t_pbar, n_pbar = (range(0) for _ in range(4))
@@ -220,8 +219,6 @@ if __name__ == '__main__':
                     """
 
                     occupied_rad51 = tethering(rad51=occupied_rad51,
-                                               rad54=occupied_rad54,
-                                               rdh54=occupied_rdh54,
                                                filament=filament,
                                                genome=yeast_genome,
                                                mismatches_threshold=sim_protocol.mismatches)

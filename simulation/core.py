@@ -110,11 +110,10 @@ def genome_wide_sei(rad51: RAD51,
 
 
 def tethering(rad51: RAD51,
-              rad54: RAD54,
-              rdh54: RDH54,
               filament: Filament,
               genome: Genome,
               mismatches_threshold: int | float) -> RAD51:
+
     new_rad51 = copy.deepcopy(rad51)
     correct_bindings = np.random.permutation(rad51.microhomologies_positions)
 
@@ -133,16 +132,7 @@ def tethering(rad51: RAD51,
         elif donor_direction == '3to5':
             donor_chr_seq = reverse_complement(genome.chr_sequences[donor_chr_id])
 
-        if sum(np.isin(rad54.positions, microhomology_positions)) > 0:
-            # À ce moment là c'est chiant
-            pass
-
-        boundaries = [
-            find_nearest(array=rad54.positions, key=ii_binding, mode='lower', _max=filament.length),
-            find_nearest(array=np.concatenate([rad54.positions, rdh54.positions]),
-                         key=ii_binding + 8, mode='upper', _max=filament.length)
-        ]
-
+        boundaries = [0, filament.length-1]
         if len(np.where(new_rad51.donor_type == 'potential')[0]) > 0:
             nearest_potential_donor_pos_lower = find_nearest(array=np.where(new_rad51.donor_type == 'potential')[0],
                                                              key=ii_binding, mode='lower', _max=filament.length)
@@ -157,37 +147,37 @@ def tethering(rad51: RAD51,
 
         filament_seq = filament.sequence
         pattern_size = 8
-        subfilament = {'tethering_positions': np.arange(boundaries[0], boundaries[1]),
-                       'sequence': filament_seq[boundaries[0]:boundaries[1]],
+        subfilament = {'tethering_positions': np.arange(boundaries[0], boundaries[1]+1),
+                       'sequence': filament_seq[boundaries[0]:boundaries[1]+1],
                        'sequence_left': filament_seq[boundaries[0]:ii_binding],
-                       'sequence_right': filament_seq[ii_binding + 8:boundaries[1]]}
+                       'sequence_right': filament_seq[ii_binding + 8:boundaries[1]+1]}
 
         subdonor_start = donor_pos - (ii_binding - boundaries[0])
         subdonor_end = donor_pos + (boundaries[1] - ii_binding)
-        subdonor = {'tethering_positions': np.arange(subdonor_start, subdonor_end),
-                    'sequence': donor_chr_seq[subdonor_start:subdonor_end],
-                    'sequence_left': donor_chr_seq[subdonor_start:donor_pos],
-                    'sequence_right': donor_chr_seq[donor_pos + 8:subdonor_end]}
+        subdonor = {'tethering_positions': np.arange(subdonor_start, subdonor_end+1),
+                    'sequence': donor_chr_seq[subdonor_start:subdonor_end+1],
+                    'sequence_left': donor_chr_seq[subdonor_start:donor_pos+1],
+                    'sequence_right': donor_chr_seq[donor_pos + 8:subdonor_end+1]}
 
         growing_filament_sequence_left, growing_filament_sequence_pos_left, growing_donor_sequence_left, \
-        growing_donor_pos_left, mismatches_pos_left = extend_microhomology(
-            subfilament=subfilament,
-            subdonor=subdonor,
-            mh_position=ii_binding,
-            donor_position=donor_pos,
-            pattern_size=pattern_size,
-            mismatches_threshold=mismatches_threshold,
-            side='left')
+            growing_donor_pos_left, mismatches_pos_left = extend_microhomology(
+                subfilament=subfilament,
+                subdonor=subdonor,
+                mh_position=ii_binding,
+                donor_position=donor_pos,
+                pattern_size=pattern_size,
+                mismatches_threshold=mismatches_threshold,
+                side='left')
 
         growing_filament_sequence_right, growing_filament_sequence_pos_right, \
-        growing_donor_sequence_right, growing_donor_pos_right, mismatches_pos_right = extend_microhomology(
-            subfilament=subfilament,
-            subdonor=subdonor,
-            mh_position=ii_binding,
-            donor_position=donor_pos,
-            pattern_size=pattern_size,
-            mismatches_threshold=mismatches_threshold,
-            side='right')
+            growing_donor_sequence_right, growing_donor_pos_right, mismatches_pos_right = extend_microhomology(
+                subfilament=subfilament,
+                subdonor=subdonor,
+                mh_position=ii_binding,
+                donor_position=donor_pos,
+                pattern_size=pattern_size,
+                mismatches_threshold=mismatches_threshold,
+                side='right')
 
         if len(growing_filament_sequence_pos_left) == 0:
             fragment_start_pos = ii_binding
@@ -222,7 +212,7 @@ def tethering(rad51: RAD51,
         heterologies = np.where(np.isin(fragment_positions, fragment_mismatches))[0]
         identities[heterologies] = 'heterology'
 
-        if fragment_positions[0] == boundaries[0]:
+        if fragment_positions[0] == boundaries[0] and fragment_positions[-1] == boundaries[1]:
             donor_type = np.array(np.repeat('potential', len(fragment_positions)), dtype='<U12')
         else:
             donor_type = np.array(np.repeat('dispersed', len(fragment_positions)), dtype='<U12')
