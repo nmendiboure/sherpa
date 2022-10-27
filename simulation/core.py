@@ -1,5 +1,4 @@
 import numpy as np
-import pandas as pd
 import copy
 from typing import Optional
 
@@ -35,8 +34,7 @@ def genome_wide_sei(rad51: RAD51,
 
     new_rad51 = copy.deepcopy(rad51)
     # don't let those already occupied be chosen
-    open_sites = find_occupancies(rad51_occupancies=rad51,
-                                  current_filament=filament)  # indexes of unoccupied sites
+    open_sites = rad51.find_occupancies(filament=filament)  # indexes of unoccupied sites
 
     if len(open_sites) == 0:  # if all the sites are occupied
         return new_rad51
@@ -99,9 +97,11 @@ def genome_wide_sei(rad51: RAD51,
         match_cover = np.arange(match, match+8)
         chr_id, direction, pos = donor_locations[ii_match].split('_')
         match_donor_positions = [chr_id+'_'+direction+'_'+str(int(pos)+i) for i in range(8)]
+        match_uid = filament.microhomologies[match].uid
         new_rad51.state = 'bound'
         new_rad51.bound_status[match_cover] = 'yes'
         new_rad51.bound_type[match_cover] = identities[ii_match]
+        new_rad51.bound_uid[match_cover] = match_uid
         new_rad51.donor_bin[match_cover] = bins[ii_match]
         new_rad51.donor_location[match_cover] = match_donor_positions
 
@@ -127,6 +127,7 @@ def tethering(rad51: RAD51,
 
     for ii_binding in correct_bindings:
         microhomology_sequence = filament.mh_sequences[ii_binding]
+        microhomology_uid = filament.microhomologies[ii_binding].uid
         donor_location = rad51.donor_location[ii_binding]
         donor_bin = rad51.donor_bin[ii_binding]
         donor_chr_id, donor_direction, donor_pos = donor_location.split('_')
@@ -170,66 +171,105 @@ def tethering(rad51: RAD51,
                     'sequence_right': donor_chr_seq[donor_pos+8:subdonor_end]}
 
         mismatches_counter = 0
-        mismatches_pos_right = []
-        growing_sequence_right = ''
-        growing_sequence_pos_right = []
+        mismatches_pos_right = np.array([], dtype=int)
+        growing_filament_sequence_right = ''
+        growing_filament_sequence_pos_right = []
+        growing_donor_sequence_right = ''
         growing_donor_pos_right = []
         for ii_r, (f, d) in enumerate(zip(subfilament['sequence_right'], subdonor['sequence_right'])):
             if ii_r % pattern_size == 0:
                 mismatches_counter = 0
             if f != d:
                 mismatches_counter += 1
-                mismatches_pos_right.append(ii_binding + 8 + ii_r)
-            if mismatches_counter > mismatches_threshold:
-                break
+                if mismatches_counter > mismatches_threshold:
+                    break
+                else:
+                    mismatches_pos_right = np.append(mismatches_pos_right, ii_binding + 8 + ii_r)
+                    growing_filament_sequence_right += f
+                    growing_donor_sequence_right += d
+                    growing_filament_sequence_pos_right.append(ii_binding + 8 + ii_r)
+                    growing_donor_pos_right.append(donor_pos + 8 + ii_r)
             else:
-                growing_sequence_right += f
-                growing_sequence_pos_right.append(ii_binding + 8 + ii_r)
+                growing_filament_sequence_right += f
+                growing_donor_sequence_right += d
+                growing_filament_sequence_pos_right.append(ii_binding + 8 + ii_r)
                 growing_donor_pos_right.append(donor_pos + 8 + ii_r)
 
-        mismatches_pos_left = []
-        growing_sequence_left = ''
-        growing_sequence_pos_left = []
+        mismatches_pos_left = np.array([], dtype=int)
+        growing_filament_sequence_left = ''
+        growing_filament_sequence_pos_left = []
+        growing_donor_sequence_left = ''
         growing_donor_pos_left = []
         for ii_l, (f, d) in enumerate(zip(subfilament['sequence_left'][::-1], subdonor['sequence_left'][::-1])):
             if ii_l % pattern_size == 0:
                 mismatches_counter = 0
             if f != d:
                 mismatches_counter += 1
-                mismatches_pos_left.append(ii_binding - ii_l - 1)
-            if mismatches_counter > mismatches_threshold:
-                break
+                if mismatches_counter > mismatches_threshold:
+                    break
+                else:
+                    mismatches_pos_left = np.append(mismatches_pos_left, ii_binding - ii_l - 1)
+                    growing_filament_sequence_left += f
+                    growing_donor_sequence_left += d
+                    growing_filament_sequence_pos_left.append(ii_binding - ii_l - 1)
+                    growing_donor_pos_left.append(donor_pos - ii_l - 1)
             else:
-                growing_sequence_left += f
-                growing_sequence_pos_left.append(ii_binding - ii_l - 1)
+                growing_filament_sequence_left += f
+                growing_donor_sequence_left += d
+                growing_filament_sequence_pos_left.append(ii_binding - ii_l - 1)
                 growing_donor_pos_left.append(donor_pos - ii_l - 1)
 
-        growing_sequence_left = growing_sequence_left[::-1]
+        growing_filament_sequence_left = growing_filament_sequence_left[::-1]
+        growing_donor_sequence_left = growing_donor_sequence_left[::-1]
         mismatches_pos_left = mismatches_pos_left[::-1]
-        growing_sequence_pos_left = growing_sequence_pos_left[::-1]
+        growing_sequence_pos_left = growing_filament_sequence_pos_left[::-1]
         growing_donor_pos_left = growing_donor_pos_left[::-1]
 
-        if len(growing_sequence_pos_left) > 0 and len(growing_sequence_pos_right) > 0:
-            fragment_sequence = growing_sequence_left + microhomology_sequence + growing_sequence_right
-            fragment_positions = np.arange(growing_sequence_pos_left[0], growing_sequence_pos_right[-1]+1, 1)
+        if len(growing_sequence_pos_left) == 0:
+            fragment_start_pos = ii_binding
+            donor_start_pos = donor_pos
+        else:
+            fragment_start_pos = growing_sequence_pos_left[0]
+            donor_start_pos = growing_donor_pos_left[0]
+
+        if len(growing_filament_sequence_pos_right) == 0:
+            fragment_end_pos = ii_binding + 8
+            donor_end_pos = donor_pos + 8
+        else:
+            fragment_end_pos = growing_filament_sequence_pos_right[-1]
+            donor_end_pos = growing_donor_pos_right[-1]
+
+        fragment_positions = np.arange(fragment_start_pos, fragment_end_pos+1, 1)
+        fragment_sequence = growing_filament_sequence_left + microhomology_sequence + growing_filament_sequence_right
+
+        if len(fragment_sequence) == len(microhomology_sequence):
+            continue
+
+        fragment_mismatches = np.array([], dtype=int)
+        if mismatches_threshold > 0:
             fragment_mismatches = np.concatenate([mismatches_pos_left, mismatches_pos_right], dtype=int)
-            donor_positions = np.arange(growing_donor_pos_left[0], growing_donor_pos_right[-1]+1, 1)
-            complete_donor_positions = \
-                [donor_chr_id+'_'+donor_direction+'_'+str(donor_positions[i]) for i in range(len(donor_positions))]
-            identities = np.array(np.repeat('homology', len(fragment_positions)), dtype='<U12')
-            heterologies = np.where(np.isin(fragment_positions, fragment_mismatches))[0]
-            identities[heterologies] = 'heterology'
 
-            if fragment_positions[0] == boundaries[0]:
-                donor_type = np.array(np.repeat('potential', len(fragment_positions)), dtype='<U12')
-            else:
-                donor_type = np.array(np.repeat('dispersed', len(fragment_positions)), dtype='<U12')
+        donor_positions = np.arange(donor_start_pos, donor_end_pos+1, 1)
+        donor_sequence = growing_donor_sequence_left + microhomology_sequence + growing_donor_sequence_right
 
-            new_rad51.bound_status[fragment_positions] = 'yes'
-            new_rad51.bound_type[fragment_positions] = identities
-            new_rad51.donor_bin[fragment_positions] = donor_bin
-            new_rad51.donor_location[fragment_positions] = complete_donor_positions
-            new_rad51.donor_type[fragment_positions] = donor_type
+        complete_donor_positions = \
+            [donor_chr_id+'_'+donor_direction+'_'+str(donor_positions[i]) for i in range(len(donor_positions))]
+        identities = np.array(np.repeat('homology', len(fragment_positions)), dtype='<U12')
+        heterologies = np.where(np.isin(fragment_positions, fragment_mismatches))[0]
+        identities[heterologies] = 'heterology'
+
+        if fragment_positions[0] == boundaries[0]:
+            donor_type = np.array(np.repeat('potential', len(fragment_positions)), dtype='<U12')
+        else:
+            donor_type = np.array(np.repeat('dispersed', len(fragment_positions)), dtype='<U12')
+
+        new_rad51.bound_status[fragment_positions] = 'yes'
+        new_rad51.bound_type[fragment_positions] = identities
+        new_rad51.bound_uid[fragment_positions] = microhomology_uid
+        new_rad51.donor_bin[fragment_positions] = donor_bin
+        new_rad51.donor_location[fragment_positions] = complete_donor_positions
+        new_rad51.donor_type[fragment_positions] = donor_type
+
 
     return new_rad51
 

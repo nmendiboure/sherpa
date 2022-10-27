@@ -1,5 +1,10 @@
 import numpy as np
+import pandas as pd
+from typing import Optional
+
 from simulation.genome import Filament
+from utils.tools import varange
+
 
 class RAD51(object):
     def __init__(self,
@@ -8,16 +13,26 @@ class RAD51(object):
         """
         Constructor init method
         """
-
         self.state = state
         self.positions = np.arange(filament.length)
         self.microhomologies_positions = np.array([], dtype=int)
         self.bound_status = np.array(np.repeat('no', len(self.positions)), dtype='<U6')
         self.bound_type = np.array(np.repeat('heterology', len(self.positions)), dtype='<U12')
+        self.bound_uid = np.array(np.repeat(-1, len(self.positions)), dtype=int)
         self.invasion_status = np.array(np.repeat('no', len(self.positions)), dtype='<U6')
         self.donor_type = np.array(np.repeat('dispersed', len(self.positions)), dtype='<U12')
         self.donor_location = np.array(np.repeat('null', len(self.positions)), dtype='<U16')
         self.donor_bin = np.array(np.repeat('null', len(self.positions)), dtype='<U22')
+
+    def find_occupancies(self, filament: Filament) -> np.array:
+        indices = np.arange(filament.length - 7)
+        if self.state == "unbound":
+            return indices
+        rm = varange(self.microhomologies_positions, 7)
+        # NOTABENE: pd.unique is faster than np.unique because it doesnt sort
+        rm = rm[np.where((rm >= 0) & (rm < len(indices)))[0]]
+        new_indices = np.delete(indices, rm)
+        return new_indices
 
 
 class RAD54(object):
