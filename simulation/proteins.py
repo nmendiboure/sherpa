@@ -1,8 +1,9 @@
 import numpy as np
 from collections import Counter
+from typing import Tuple
 
-from simulation.genome import Filament
-from utils.tools import varange
+from simulation.genome import Filament, Genome
+from utils.tools import varange, reverse_complement
 
 
 class RAD51(object):
@@ -14,7 +15,8 @@ class RAD51(object):
         """
         self.state = state
         self.positions = np.arange(filament.length)
-        self.microhomologies_positions = np.array([], dtype=int)
+        self.microhomologies = np.array([], dtype=int)
+        self.extendable = np.array([], dtype=int)
         self.bound_status = np.array(np.repeat('no', len(self.positions)), dtype='<U6')
         self.bound_type = np.array(np.repeat('heterology', len(self.positions)), dtype='<U12')
         self.bound_uid = np.array(np.repeat(-1, len(self.positions)), dtype=int)
@@ -46,14 +48,16 @@ class RAD51(object):
                     return koff
                 case y if y in range(9, 11):
                     return koff / 2
-                case y if y in range(11, 20):
+                case y if y in range(11, 24):
                     return koff / 4
-                case y if y in range(20, 40):
+                case y if y in range(24, 40):
                     return koff / 8
-                case y if y in range(40, 80):
+                case y if y in range(40, 60):
                     return koff / 16
-                case _:
+                case y if y in range(60, 80):
                     return koff / 100
+                case _:
+                    return koff / 1000
 
         bounds_per_fragment = {k: v for k, v in Counter(self.bound_uid).items() if k != -1}
         to_remove = []
@@ -65,8 +69,8 @@ class RAD51(object):
         fragments_to_remove = np.asarray(list(bounds_per_fragment.keys()))[to_remove]
         for fragment in fragments_to_remove:
             positions = np.where(self.bound_uid == fragment)[0]
-            self.microhomologies_positions = np.delete(self.microhomologies_positions,
-                                                       np.where(self.microhomologies_positions == fragment)[0])
+            self.microhomologies = np.delete(self.microhomologies, np.where(self.microhomologies == fragment)[0])
+            self.extendable = np.delete(self.extendable, np.where(self.extendable == fragment)[0])
             self.bound_status[positions] = 'no'
             self.bound_type[positions] = 'heterology'
             self.bound_uid[positions] = -1
@@ -82,6 +86,18 @@ class RAD51(object):
             first_pos.append(np.where(self.bound_uid == uid)[0][0])
             pos.append(np.where(self.bound_uid == uid)[0])
         return np.asarray(first_pos), np.concatenate(pos)
+
+    def get_donor_information(self, mh_uid: int, genome: Genome) -> Tuple:
+        donor_location = self.donor_location[mh_uid]
+        donor_bin = self.donor_bin[mh_uid]
+        donor_chr_id, donor_direction, donor_pos = donor_location.split('_')
+        donor_pos = int(donor_pos)
+        donor_chr_seq = ''
+        if donor_direction == '5to3':
+            donor_chr_seq = genome.chr_sequences[donor_chr_id]
+        elif donor_direction == '3to5':
+            donor_chr_seq = reverse_complement(genome.chr_sequences[donor_chr_id])
+        return donor_chr_id, donor_chr_seq, donor_direction, donor_pos, donor_bin
 
 
 class RAD54(object):

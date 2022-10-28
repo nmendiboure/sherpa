@@ -6,6 +6,7 @@ from .proteins import RAD51
 from .experiment import Occupancies
 from .genome import Filament, Genome
 from utils.tools import reverse_complement, find_nearest
+from utils.alignments import hamming_distance
 
 """
 #########################################################################################################
@@ -83,9 +84,9 @@ def genome_wide_sei(rad51: RAD51,
         # if no one match has a good enough probability Kon to be binding site ;
         return new_rad51
 
-    remove = np.where(np.isin(rad51.microhomologies_positions, matches))[0]
+    remove = np.where(np.isin(rad51.microhomologies, matches))[0]
     matches = np.delete(matches, remove)
-    new_rad51.microhomologies_positions = np.append(rad51.microhomologies_positions, matches)
+    new_rad51.microhomologies = np.append(rad51.microhomologies, matches)
 
     for ii_match, match in enumerate(matches):
         match_cover = np.arange(match, match + 8)
@@ -104,7 +105,51 @@ def genome_wide_sei(rad51: RAD51,
 
 """"
 #####################################################################
-#######               MICROHOMOLOGIEs TETHERING               #######
+#######              EXTENDABLE MICROHOMOLOGIES               #######
+#####################################################################
+"""
+
+
+def is_extendable(rad51: RAD51,
+                  filament: Filament,
+                  genome: Genome,
+                  mismatches_threshold: int,
+                  pattern_size: int = 8) -> RAD51:
+    new_rad51 = copy.deepcopy(rad51)
+    candidates = rad51.microhomologies
+    extendable = np.array([], dtype=int)
+    for mh in candidates:
+        if mh in extendable:
+            continue
+        donor_chr_id, donor_chr_seq, donor_direction, \
+            donor_pos, donor_bin = rad51.get_donor_information(mh_uid=mh, genome=genome)
+
+        filament_left = filament.sequence[mh-pattern_size:mh]
+        donor_left = donor_chr_seq[donor_pos - pattern_size:donor_pos]
+        filament_right = filament.sequence[mh+pattern_size:mh+pattern_size*2]
+        donor_right = donor_chr_seq[donor_pos + pattern_size:donor_pos + pattern_size * 2]
+
+        if len(filament_left) != len(donor_left):
+            pass
+        else:
+            if hamming_distance(filament_left, donor_left) > mismatches_threshold:
+                continue
+
+        if len(filament_left) != len(donor_left):
+            pass
+        else:
+            if hamming_distance(filament_right, donor_right) > mismatches_threshold:
+                continue
+
+        extendable = np.append(extendable, mh)
+
+    new_rad51.extendable = extendable
+    return new_rad51
+
+
+""""
+#####################################################################
+#######               MICROHOMOLOGIES TETHERING               #######
 #####################################################################
 """
 
@@ -115,7 +160,7 @@ def tethering(rad51: RAD51,
               mismatches_threshold: int | float) -> RAD51:
 
     new_rad51 = copy.deepcopy(rad51)
-    correct_bindings = np.random.permutation(rad51.microhomologies_positions)
+    correct_bindings = np.random.permutation(rad51.extendable)
 
     for ii_binding in correct_bindings:
         microhomology_sequence = filament.mh_sequences[ii_binding]
@@ -220,8 +265,8 @@ def tethering(rad51: RAD51,
         else:
             donor_type = np.array(np.repeat('dispersed', len(fragment_positions)), dtype='<U12')
 
-        overlaps = np.where(np.isin(new_rad51.microhomologies_positions, fragment_positions))[0]
-        new_rad51.microhomologies_positions = np.delete(new_rad51.microhomologies_positions, overlaps)
+        overlaps = np.where(np.isin(new_rad51.microhomologies, fragment_positions))[0]
+        new_rad51.microhomologies = np.delete(new_rad51.microhomologies, overlaps)
 
         new_rad51.bound_status[fragment_positions] = 'yes'
         new_rad51.bound_type[fragment_positions] = identities

@@ -11,7 +11,7 @@ from collections import Counter
 
 from utils.tools import is_debug
 from utils.preprocess import contacts_bins_format
-from simulation.core import genome_wide_sei, tethering
+from simulation.core import genome_wide_sei, tethering, is_extendable
 from simulation.proteins import RAD51, RAD54, RDH54
 from simulation.genome import Genome, Filament, MicroHomology
 from simulation.experiment import Protocol, PopTimeSeries, ContactBins
@@ -235,6 +235,11 @@ if __name__ == '__main__':
                                                  kon=sim_protocol.kon,
                                                  bins_matrix=contact_bin_matrix,
                                                  idx_to_bins=idx_to_bins)
+
+                occupied_rad51 = is_extendable(rad51=occupied_rad51,
+                                               filament=filament,
+                                               genome=yeast_genome,
+                                               mismatches_threshold=sim_protocol.mismatches)
 
                 """"
                 #####################################################################
