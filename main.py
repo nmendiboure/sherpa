@@ -78,7 +78,7 @@ if __name__ == '__main__':
                             num_time_step=5000,
                             nb_cells=1,
                             kon=0.9,
-                            koff1=0.5,
+                            koff1=0.4,
                             koff2=0.000,
                             ke1=0,
                             ke2=0,
@@ -212,19 +212,19 @@ if __name__ == '__main__':
             if sim_protocol.progressbar:
                 t_pbar.reset()
             for t in range(sim_protocol.num_time_step):
-                if occupied_rad51.state != 'unbound':
-                    """"
-                    #####################################################################
-                    #######           TETHERING / MICRO-HOMOLOGIZER               #######
-                    #####################################################################
-                    """
-
-                    occupied_rad51 = tethering(rad51=occupied_rad51,
-                                               rad54=occupied_rad54,
-                                               rdh54=occupied_rdh54,
-                                               filament=filament,
-                                               genome=yeast_genome,
-                                               mismatches_threshold=sim_protocol.mismatches)
+                # if occupied_rad51.state != 'unbound':
+                #     """"
+                #     #####################################################################
+                #     #######           TETHERING / MICRO-HOMOLOGIZER               #######
+                #     #####################################################################
+                #     """
+                #
+                #     occupied_rad51 = tethering(rad51=occupied_rad51,
+                #                                rad54=occupied_rad54,
+                #                                rdh54=occupied_rdh54,
+                #                                filament=filament,
+                #                                genome=yeast_genome,
+                #                                mismatches_threshold=sim_protocol.mismatches)
 
                 """"
                 #####################################################################

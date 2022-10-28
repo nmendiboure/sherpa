@@ -29,14 +29,17 @@ class RAD51(object):
         indices = np.arange(filament.length - 7)
         if self.state == "unbound":
             return indices
-        first_pos, pos2rm = self.get_fragments_positions()
-        rm = np.array([], dtype=int)
-        if len(first_pos) > 0:
-            rm = varange(first_pos, 7)
-        rm = np.concatenate([rm, pos2rm])
-        # NOTABENE: pd.unique is faster than np.unique because it doesnt sort
+
+        occupied_pos = self.get_fragments_positions()
+        first_fragments_pos = np.array([p[0] for p in occupied_pos])
+        rm = varange(first_fragments_pos, 7)
+        rm = np.unique(np.concatenate([rm, np.concatenate(occupied_pos)], dtype=int))
         rm = rm[np.where((rm >= 0) & (rm < len(indices)))[0]]
-        new_indices = np.delete(indices, np.unique(rm))
+
+        if len(rm) == len(indices):
+            return np.array([], dtype=int)
+        else:
+            new_indices = np.delete(indices, rm)
         return new_indices
 
     def fragment_disruption(self, koff1: float):
@@ -80,12 +83,11 @@ class RAD51(object):
             self.donor_bin[positions] = 'null'
 
     def get_fragments_positions(self):
-        first_pos = []
         pos = []
         for uid in np.unique(self.bound_uid):
-            first_pos.append(np.where(self.bound_uid == uid)[0][0])
-            pos.append(np.where(self.bound_uid == uid)[0])
-        return np.asarray(first_pos), np.concatenate(pos)
+            if uid != -1:
+                pos.append(np.where(self.bound_uid == uid)[0])
+        return pos
 
     def get_donor_information(self, mh_uid: int, genome: Genome) -> Tuple:
         donor_location = self.donor_location[mh_uid]
