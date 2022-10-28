@@ -69,16 +69,5 @@ class BindingTimeSeries(object):
         return df
 
 
-@dataclass
-class Occupancies(object):
-    bp: np.ndarray
-    bound: np.ndarray
-    invaded: np.ndarray
-    donor_location: np.ndarray
-    donor_bin: np.ndarray
-    donor_type: np.ndarray
-
-
-
 if __name__ == '__main__':
     print('Well done')
