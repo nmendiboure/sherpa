@@ -3,9 +3,8 @@ import copy
 from typing import Optional, Tuple
 
 from .proteins import RAD51, RAD54, RDH54
-from .experiment import Occupancies
 from .genome import Filament, Genome
-from utils.tools import find_nearest
+from utils.tools import find_nearest, is_debug
 from utils.alignments import hamming_distance
 
 """
