@@ -110,10 +110,11 @@ class RAD54(object):
         self.invasion_status = np.zeros(nb_prot, dtype=int)
         self.invasion_size = np.zeros(nb_prot, dtype=int)
 
-    def placement(self, sequence_length: int):
+    def placement(self, sequence_length: int, endpoint: bool = False):
         available_rad54 = self.nb_prot
-        self.positions = np.append(self.positions, sequence_length-1)
-        available_rad54 -= 1
+        if endpoint:
+            self.positions = np.append(self.positions, sequence_length-1)
+            available_rad54 -= 1
 
         while available_rad54 > 0:
             new_location = 0
