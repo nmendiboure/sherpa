@@ -187,23 +187,7 @@ def tethering(rad51: RAD51,
         donor_chr_id, donor_chr_seq, donor_direction, \
             donor_pos, donor_bin = rad51.get_donor_information(mh_uid=ii_binding, genome=genome)
 
-        boundaries = [
-            find_nearest(array=rad54.positions, key=ii_binding, mode='lower', _max=filament.length),
-            find_nearest(array=np.concatenate([rad54.positions, rdh54.positions]),
-                         key=ii_binding + 8, mode='upper', _max=filament.length)
-        ]
-
-        if len(np.where(new_rad51.donor_type == 'potential')[0]) > 0:
-            nearest_potential_donor_pos_lower = find_nearest(array=np.where(new_rad51.donor_type == 'potential')[0],
-                                                             key=ii_binding, mode='lower', _max=filament.length)
-
-            nearest_potential_donor_pos_upper = find_nearest(array=np.where(new_rad51.donor_type == 'potential')[0],
-                                                             key=ii_binding + 8, mode='upper', _max=filament.length)
-
-            if nearest_potential_donor_pos_lower > boundaries[0]:
-                boundaries[0] = nearest_potential_donor_pos_lower
-            if nearest_potential_donor_pos_upper < boundaries[1]:
-                boundaries[1] = nearest_potential_donor_pos_upper
+        boundaries = set_extension_boundaries(rad51=new_rad51, rad54=rad54, rdh54=rdh54, current_pos=ii_binding)
 
         filament_seq = filament.sequence
         pattern_size = 8
@@ -372,6 +356,38 @@ def extend_microhomology(subfilament: dict,
                 growing_donor_sequence_left,
                 growing_donor_pos_left,
                 mismatches_pos_left)
+
+
+""""
+#####################################################################
+#######                  SET EXTENSION BOUNDARIES             #######
+#####################################################################
+"""
+
+
+def set_extension_boundaries(current_pos: int,
+                             rad51: RAD51,
+                             rad54: RAD54,
+                             rdh54: RDH54) -> list[int]:
+    boundaries = [
+        find_nearest(array=rad54.positions, key=current_pos, mode='lower', _max=len(rad51.positions)),
+        find_nearest(array=np.concatenate([rad54.positions, rdh54.positions]),
+                     key=current_pos + 8, mode='upper', _max=len(rad51.positions))
+    ]
+
+    if len(np.where(rad51.donor_type == 'potential')[0]) > 0:
+        nearest_potential_donor_pos_lower = find_nearest(array=np.where(rad51.donor_type == 'potential')[0],
+                                                         key=current_pos, mode='lower', _max=len(rad51.positions))
+
+        nearest_potential_donor_pos_upper = find_nearest(array=np.where(rad51.donor_type == 'potential')[0],
+                                                         key=current_pos + 8, mode='upper', _max=len(rad51.positions))
+
+        if nearest_potential_donor_pos_lower > boundaries[0]:
+            boundaries[0] = nearest_potential_donor_pos_lower
+        if nearest_potential_donor_pos_upper < boundaries[1]:
+            boundaries[1] = nearest_potential_donor_pos_upper
+            
+    return boundaries
 
 
 """"
