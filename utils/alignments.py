@@ -1,5 +1,6 @@
 import numpy as np
 
+
 def hamming_distance(s, t):
     if len(s) != len(t):
         return None

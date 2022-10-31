@@ -164,9 +164,9 @@ def is_extendable(rad51: RAD51,
             continue
         else:
             extendable = np.append(extendable, fragment.uid)
+            new_rad51.fragments[current_uid].extendable = 'yes'
 
     new_rad51.extendable = extendable
-    new_rad51.fragments[current_uid].extendable = 'yes'
 
     return new_rad51
 
