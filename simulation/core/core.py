@@ -141,9 +141,30 @@ def is_extendable(rad51: RAD51,
         donor_right = donor_chr_seq[donor_pos + fragment_size:donor_pos + fragment_size + extendable_size]
 
         if filament_left == '':
-            filament_left = filament.sequence[0:fragment_span[0]]
+            if fragment_span[0] == 0:
+                filament_left = ''
+                donor_left = ''
+            else:
+                filament_left = filament.sequence[0:fragment_span[0]]
         if donor_left == '':
-            donor_left = donor_chr_seq[0:donor_pos]
+            if donor_pos == 0:
+                filament_left = ''
+                donor_left = ''
+            else:
+                donor_left = donor_chr_seq[0:donor_pos]
+
+        if filament_right == '':
+            if fragment_span[1] == filament.length-1:
+                filament_right = ''
+                donor_right = ''
+            else:
+                filament_right = filament.sequence[fragment_span[1]+1:filament.length]
+        if donor_right == '':
+            if donor_pos + fragment_size == len(donor_chr_seq)-1:
+                filament_right = ''
+                donor_right = ''
+            else:
+                donor_right = donor_chr_seq[donor_pos + fragment_size:len(donor_chr_seq)]
 
         if len(filament_left) != len(donor_left):
             if len(filament_left) < len(donor_left):
@@ -153,7 +174,7 @@ def is_extendable(rad51: RAD51,
 
         if len(filament_right) != len(donor_right):
             if len(filament_right) < len(donor_right):
-                donor_right = donor_chr_seq[donor_pos + fragment_size:donor_pos + len(filament_right)]
+                donor_right = donor_chr_seq[donor_pos + fragment_size:donor_pos + fragment_size + len(filament_right)]
             elif len(donor_right) < len(filament_right):
                 filament_right = filament.sequence[fragment_span[1]:fragment_span[1] + len(donor_right)]
 
