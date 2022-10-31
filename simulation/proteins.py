@@ -22,6 +22,7 @@ class RAD51(object):
         self.bound_uid = np.array(np.repeat(-1, len(self.positions)), dtype=int)
         self.invasion_status = np.array(np.repeat('no', len(self.positions)), dtype='<U6')
         self.donor_bin = np.array(np.repeat('null', len(self.positions)), dtype='<U22')
+        self.donor_type = np.array(np.repeat('null', len(self.positions)), dtype='<U12')
 
     def find_occupancies(self, filament: Filament) -> np.array:
         indices = np.arange(filament.length - 7)
@@ -82,6 +83,7 @@ class RAD51(object):
                 self.bound_type[positions] = 'heterology'
                 self.bound_uid[positions] = -1
                 self.donor_bin[positions] = 'null'
+                self.donor_type[positions] = 'null'
                 del self.fragments[uid]
 
     def get_all_fragments_positions(self):
