@@ -154,7 +154,7 @@ def is_extendable(rad51: RAD51,
         if len(filament_right) != len(donor_right):
             if len(filament_right) < len(donor_right):
                 donor_right = donor_chr_seq[donor_pos + fragment_size:donor_pos + len(filament_right)]
-            elif len(donor_left) < len(filament_left):
+            elif len(donor_right) < len(filament_right):
                 filament_right = filament.sequence[fragment_span[1]:fragment_span[1] + len(donor_right)]
 
         fragment_filament = filament_left + fragment_sequence + filament_right
