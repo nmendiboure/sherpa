@@ -100,9 +100,9 @@ def tethering(rad51: RAD51,
 
         donor_type = np.array(np.repeat('dispersed', len(new_fragment_positions)), dtype='<U12')
         if boundaries[0] in rad54.positions:
-            if new_fragment_positions[0] == boundaries and new_fragment_positions[-1] == boundaries[1]:
+            if new_fragment_positions[0] == boundaries[0] and new_fragment_positions[-1] == boundaries[1]:
                 donor_type = np.array(np.repeat('potential', len(new_fragment_positions)), dtype='<U12')
-            elif new_fragment_positions[0] == boundaries or new_fragment_positions[-1] == boundaries[1]:
+            elif new_fragment_positions[0] == boundaries[0] or new_fragment_positions[-1] == boundaries[1]:
                 donor_type = np.array(np.repeat('partial', len(new_fragment_positions)), dtype='<U12')
         elif new_fragment_positions[-1] == boundaries[1]:
             donor_type = np.array(np.repeat('partial', len(new_fragment_positions)), dtype='<U12')
