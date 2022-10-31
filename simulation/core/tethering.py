@@ -111,16 +111,17 @@ def tethering(rad51: RAD51,
         overlapped_fragments_list = np.asarray(list(overlapped_fragments_dict.keys()))
         ignore = np.where((overlapped_fragments_list == -1) | (overlapped_fragments_list == current_uid))[0]
         overlapped_fragments_list = np.delete(overlapped_fragments_list, ignore)
-        for op in overlapped_fragments_list:
-            new_rad51.microhomologies = \
-                np.delete(new_rad51.microhomologies, np.where(new_rad51.microhomologies == op)[0])
-            new_rad51.extendable = \
-                np.delete(new_rad51.extendable, np.where(new_rad51.extendable == op)[0])
+        if len(overlapped_fragments_list) > 0:
+            for op in overlapped_fragments_list:
+                new_rad51.microhomologies = \
+                    np.delete(new_rad51.microhomologies, np.where(new_rad51.microhomologies == op)[0])
+                new_rad51.extendable = \
+                    np.delete(new_rad51.extendable, np.where(new_rad51.extendable == op)[0])
 
-            new_fragment = manage_overalapped_fragment(overlapped_fragment=new_rad51.fragments[op],
-                                                       invading_fragment=fragment,
-                                                       nb_positions=overlapped_fragments_dict[op])
-            new_rad51.fragments[op] = new_fragment
+                new_fragment = manage_overalapped_fragment(overlapped_fragment=new_rad51.fragments[op],
+                                                           invading_fragment=fragment,
+                                                           nb_positions=overlapped_fragments_dict[op])
+                new_rad51.fragments[op] = new_fragment
 
         new_rad51.bound_status[new_fragment_positions] = 'yes'
         new_rad51.bound_type[new_fragment_positions] = identities
