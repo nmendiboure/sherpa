@@ -30,7 +30,7 @@ class RAD51(object):
         if self.state == "unbound":
             return indices
 
-        occupied_pos = self.get_fragments_positions()
+        occupied_pos = self.get_all_fragments_positions()
         first_fragments_pos = np.array([p[0] for p in occupied_pos])
         rm = varange(first_fragments_pos, 7)
         rm = np.unique(np.concatenate([rm, np.concatenate(occupied_pos)], dtype=int))
@@ -82,12 +82,16 @@ class RAD51(object):
             self.donor_location[positions] = 'null'
             self.donor_bin[positions] = 'null'
 
-    def get_fragments_positions(self):
+    def get_all_fragments_positions(self):
         pos = []
         for uid in np.unique(self.bound_uid):
             if uid != -1:
                 pos.append(np.where(self.bound_uid == uid)[0])
         return pos
+
+    def get_all_fragments_uids(self):
+        uids = list(dict(Counter(self.bound_uid)).keys())
+        return uids[1:]
 
     def get_donor_information(self, mh_uid: int, genome: Genome) -> Tuple:
         donor_location = self.donor_location[mh_uid]
