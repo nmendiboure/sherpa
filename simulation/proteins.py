@@ -86,7 +86,7 @@ class RAD51(object):
 
     def get_all_fragments_positions(self):
         pos = []
-        for fragment in self.fragments:
+        for fragment in self.fragments.values():
             pos.append(fragment.positions)
         return pos
 

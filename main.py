@@ -9,7 +9,8 @@ from time import sleep
 
 from utils.tools import is_debug
 from utils.preprocess import contacts_bins_format
-from simulation.core import genome_wide_sei, tethering, is_extendable
+from simulation.core.core import genome_wide_sei, is_extendable
+from simulation.core.tethering import tethering
 from simulation.proteins import RAD51, RAD54, RDH54
 from simulation.genome import Genome, Filament, MicroHomology
 from simulation.experiment import Protocol, PopTimeSeries, ContactBins
@@ -210,19 +211,20 @@ if __name__ == '__main__':
             if sim_protocol.progressbar:
                 t_pbar.reset()
             for t in range(sim_protocol.num_time_step):
-                # if occupied_rad51.state != 'unbound':
-                #     """"
-                #     #####################################################################
-                #     #######           TETHERING / MICRO-HOMOLOGIZER               #######
-                #     #####################################################################
-                #     """
-                #
-                #     occupied_rad51 = tethering(rad51=occupied_rad51,
-                #                                rad54=occupied_rad54,
-                #                                rdh54=occupied_rdh54,
-                #                                filament=filament,
-                #                                genome=yeast_genome,
-                #                                mismatches_threshold=sim_protocol.mismatches)
+                if occupied_rad51.state != 'unbound':
+                    """"
+                    #####################################################################
+                    #######           TETHERING / MICRO-HOMOLOGIZER               #######
+                    #####################################################################
+                    """
+
+                    occupied_rad51 = tethering(rad51=occupied_rad51,
+                                               rad54=occupied_rad54,
+                                               rdh54=occupied_rdh54,
+                                               filament=filament,
+                                               genome=yeast_genome,
+                                               mismatches_threshold=sim_protocol.mismatches,
+                                               pattern_size=8)
 
                 """"
                 #####################################################################
@@ -240,7 +242,6 @@ if __name__ == '__main__':
                                                filament=filament,
                                                genome=yeast_genome,
                                                mismatches_threshold=sim_protocol.mismatches,
-                                               microhomology_size=8,
                                                extendable_size=3)
 
                 """"
