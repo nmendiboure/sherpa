@@ -169,9 +169,9 @@ class Fragment(object):
         self.span = np.array([], dtype=int)
         self.mismatches_positions = np.array([], dtype=int)
         self.donor_locations = np.array([], dtype=int)
-        self.donor_bins = np.array([], dtype=int)
+        self.donor_bins = 'null'
         self.donor_type = 'null'
-        self.extendable = 'null'
+        self.extendable = 'no'
         self.invaded = 'no'
 
     def get_donor_information(self, genome: Genome) -> Tuple:
