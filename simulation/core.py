@@ -3,7 +3,7 @@ import copy
 from typing import Optional, Tuple
 
 from .proteins import RAD51, RAD54, RDH54
-from .genome import Filament, Genome
+from .genome import Filament, Genome, Fragment
 from utils.tools import find_nearest, is_debug
 from utils.alignments import hamming_distance
 
@@ -97,7 +97,13 @@ def genome_wide_sei(rad51: RAD51,
         new_rad51.bound_type[match_cover] = identities[ii_match]
         new_rad51.bound_uid[match_cover] = match_uid
         new_rad51.donor_bin[match_cover] = bins[ii_match]
-        new_rad51.donor_location[match_cover] = match_donor_positions
+
+        new_fragment = Fragment(sequence=filament.mh_sequences[match], uid=match_uid)
+        new_fragment.positions = match_cover
+        new_fragment.span = np.array([match_cover[0], match_cover[-1]])
+        new_fragment.donor_locations = match_donor_positions
+        new_fragment.donor_bins = bins[ii_match]
+        new_rad51.fragments[match_uid] = new_fragment
 
     return new_rad51
 
@@ -115,23 +121,29 @@ def is_extendable(rad51: RAD51,
                   mismatches_threshold: int,
                   extendable_size: int,
                   microhomology_size: int = 8) -> RAD51:
-    new_rad51 = copy.deepcopy(rad51)
-    candidates = rad51.microhomologies
-    extendable = np.array([], dtype=int)
-    for mh in candidates:
-        if mh in extendable:
-            continue
-        donor_chr_id, donor_chr_seq, donor_direction, \
-            donor_pos, donor_bin = rad51.get_donor_information(mh_uid=mh, genome=genome)
 
-        microhomology_seq = filament.sequence[mh:mh + microhomology_size]
-        filament_left = filament.sequence[mh - extendable_size:mh]
+    new_rad51 = copy.deepcopy(rad51)
+    extendable = np.array([], dtype=int)
+    current_uid = 0
+    
+    for fragment in rad51.fragments.values():
+        if fragment.extendable == 'yes' or fragment.invaded == 'yes' or fragment.donor_type == 'potential':
+            continue
+
+        current_uid = fragment.uid
+        fragment_size = fragment.size
+        fragment_span = fragment.span
+        fragment_sequence = fragment.sequence
+        filament_left = filament.sequence[fragment_span[0] - extendable_size:fragment_span[0]]
+        filament_right = filament.sequence[fragment_span[1] + 1:fragment_span[1] + 1 + extendable_size]
+
+        donor_chr_id, donor_chr_seq, donor_direction, \
+            donor_pos, donor_bin = fragment.get_donor_information(genome=genome)
         donor_left = donor_chr_seq[donor_pos - extendable_size:donor_pos]
-        filament_right = filament.sequence[mh + microhomology_size:mh + microhomology_size + extendable_size]
-        donor_right = donor_chr_seq[donor_pos + microhomology_size:donor_pos + microhomology_size + extendable_size]
+        donor_right = donor_chr_seq[donor_pos + fragment_size:donor_pos + fragment_size + extendable_size]
 
         if filament_left == '':
-            filament_left = filament.sequence[0:mh]
+            filament_left = filament.sequence[0:fragment]
         if donor_left == '':
             donor_left = donor_chr_seq[0:donor_pos]
 
@@ -139,23 +151,25 @@ def is_extendable(rad51: RAD51,
             if len(filament_left) < len(donor_left):
                 donor_left = donor_chr_seq[donor_pos - len(filament_left):donor_pos]
             elif len(donor_left) < len(filament_left):
-                filament_left = filament.sequence[mh - len(donor_left):mh]
+                filament_left = filament.sequence[fragment - len(donor_left):fragment]
 
         if len(filament_right) != len(donor_right):
             if len(filament_right) < len(donor_right):
                 donor_right = donor_chr_seq[donor_pos + microhomology_size:donor_pos + len(filament_right)]
             elif len(donor_left) < len(filament_left):
-                filament_right = filament.sequence[mh + microhomology_size:mh + len(donor_right)]
+                filament_right = filament.sequence[fragment + microhomology_size:fragment + len(donor_right)]
 
-        fragment_filament = filament_left + microhomology_seq + filament_right
-        fragment_donor = donor_left + microhomology_seq + donor_right
+        fragment_filament = filament_left + fragment_sequence + filament_right
+        fragment_donor = donor_left + fragment_sequence + donor_right
 
         if hamming_distance(fragment_filament, fragment_donor) > mismatches_threshold:
             continue
         else:
-            extendable = np.append(extendable, mh)
+            extendable = np.append(extendable, fragment)
 
     new_rad51.extendable = extendable
+    new_rad51.fragments[current_uid].extendable = 'yes'
+
     return new_rad51
 
 
@@ -183,7 +197,7 @@ def tethering(rad51: RAD51,
         microhomology_positions = np.arange(ii_binding, ii_binding + 8, 1)
 
         donor_chr_id, donor_chr_seq, donor_direction, \
-            donor_pos, donor_bin = rad51.get_donor_information(mh_uid=ii_binding, genome=genome)
+            donor_pos, donor_bin = rad51.get_donor_information(uid=ii_binding, genome=genome)
 
         boundaries = set_extension_boundaries(rad51=new_rad51, rad54=rad54, rdh54=rdh54, current_pos=ii_binding)
 

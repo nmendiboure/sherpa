@@ -4,10 +4,8 @@ import numpy as np
 import pickle
 import os
 import shutil
-
 from tqdm.auto import tqdm
 from time import sleep
-from collections import Counter
 
 from utils.tools import is_debug
 from utils.preprocess import contacts_bins_format
@@ -212,19 +210,19 @@ if __name__ == '__main__':
             if sim_protocol.progressbar:
                 t_pbar.reset()
             for t in range(sim_protocol.num_time_step):
-                if occupied_rad51.state != 'unbound':
-                    """"
-                    #####################################################################
-                    #######           TETHERING / MICRO-HOMOLOGIZER               #######
-                    #####################################################################
-                    """
-
-                    occupied_rad51 = tethering(rad51=occupied_rad51,
-                                               rad54=occupied_rad54,
-                                               rdh54=occupied_rdh54,
-                                               filament=filament,
-                                               genome=yeast_genome,
-                                               mismatches_threshold=sim_protocol.mismatches)
+                # if occupied_rad51.state != 'unbound':
+                #     """"
+                #     #####################################################################
+                #     #######           TETHERING / MICRO-HOMOLOGIZER               #######
+                #     #####################################################################
+                #     """
+                #
+                #     occupied_rad51 = tethering(rad51=occupied_rad51,
+                #                                rad54=occupied_rad54,
+                #                                rdh54=occupied_rdh54,
+                #                                filament=filament,
+                #                                genome=yeast_genome,
+                #                                mismatches_threshold=sim_protocol.mismatches)
 
                 """"
                 #####################################################################
