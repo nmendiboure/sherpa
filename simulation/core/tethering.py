@@ -39,7 +39,7 @@ def tethering(rad51: RAD51,
         return new_rad51
 
     for fragment in candidates:
-        current_sequence = fragment.sequence
+        new_fragment = copy.deepcopy(fragment)
         current_uid = fragment.uid
         current_positions = fragment.positions
         donor_chr_id, donor_chr_seq, donor_direction, donor_pos, donor_bin = \
@@ -118,10 +118,23 @@ def tethering(rad51: RAD51,
                 new_rad51.extendable = \
                     np.delete(new_rad51.extendable, np.where(new_rad51.extendable == op)[0])
 
-                new_fragment = manage_overalapped_fragment(overlapped_fragment=new_rad51.fragments[op],
-                                                           invading_fragment=fragment,
-                                                           nb_positions=overlapped_fragments_dict[op])
-                new_rad51.fragments[op] = new_fragment
+                new_overlapped_fragment = manage_overalapped_fragment(overlapped_fragment=new_rad51.fragments[op],
+                                                                      invading_fragment=fragment,
+                                                                      nb_positions=overlapped_fragments_dict[op])
+                new_rad51.fragments[op] = new_overlapped_fragment
+
+        new_fragment.positions = new_fragment_positions
+        new_fragment.span = [new_fragment_positions[0], new_fragment_positions[-1]]
+        new_fragment.size = len(new_fragment_positions)
+        new_fragment.sequence = filament.sequence[new_fragment.span[0]:new_fragment.span[-1]+1]
+        new_fragment.mismatches_positions = np.append(new_fragment.mismatches_positions, new_fragment_mismatches)
+        new_fragment.donor_locations = complete_donor_positions
+        new_fragment.donor_type = donor_type[0]
+        if new_fragment.donor_type == 'potential':
+            new_fragment.extendable = 'no'
+        else:
+            new_fragment.extendable = 'yes'
+        new_rad51.fragments[current_uid] = new_fragment
 
         new_rad51.bound_status[new_fragment_positions] = 'yes'
         new_rad51.bound_type[new_fragment_positions] = identities
@@ -265,10 +278,10 @@ def extend_microhomology(subfilament: Segment,
 #####################################################################
 """
 
+
 def manage_overalapped_fragment(overlapped_fragment: Fragment,
                                 invading_fragment: Fragment,
                                 nb_positions: int) -> Fragment:
-    
     new_fragment = copy.deepcopy(overlapped_fragment)
     sequence = overlapped_fragment.sequence
     positions = overlapped_fragment.positions
@@ -277,7 +290,7 @@ def manage_overalapped_fragment(overlapped_fragment: Fragment,
     if overlapped_fragment.uid > invading_fragment.uid:
         sequence = overlapped_fragment.sequence[nb_positions:]
         positions = overlapped_fragment.positions[nb_positions:]
-        span = [overlapped_fragment.span[0]+nb_positions, overlapped_fragment.span[1]]
+        span = [overlapped_fragment.span[0] + nb_positions, overlapped_fragment.span[1]]
         donor_locations = overlapped_fragment.donor_locations[nb_positions:]
 
     elif overlapped_fragment.uid < invading_fragment.uid:
@@ -293,5 +306,5 @@ def manage_overalapped_fragment(overlapped_fragment: Fragment,
     new_fragment.donor_locations = donor_locations
     new_fragment.mismatches_positions = \
         np.array([mm for mm in overlapped_fragment.mismatches_positions if span[0] <= mm <= span[1]])
-    
+
     return new_fragment
