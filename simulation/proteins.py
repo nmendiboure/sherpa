@@ -131,7 +131,7 @@ class RAD54(object):
             new_location = 0
             while new_location == 0 or new_location in self.positions.values():
                 new_location = int(np.random.uniform(0, sequence_length))
-            self.positions[new_location] = new_location
+            self.positions[new_location] = 'RDH54'
             available_rdh54 -= 1
 
 
