@@ -1,8 +1,9 @@
 import numpy as np
 from typing import Dict
 from collections import OrderedDict
+
 from simulation.genome import Filament, Fragment
-from utils.tools import varange
+from utils.tools import varange, find_nearest
 
 
 class RAD51(object):
@@ -110,31 +111,44 @@ class RAD54(object):
         self.invasion_status = np.zeros([], dtype=int)
         self.invasion_size = np.zeros([], dtype=int)
 
-    def placement(self, sequence_length: int, endpoint: bool = False):
+    def placement(self,
+                  sequence_length: int,
+                  space: int = 16,
+                  endpoint: bool = False):
         available_rad54 = self.nb_rad54
         available_rdh54 = self.nb_rdh54
-
-        #   Placement of the RAD54 motor proteins
         if endpoint:
             self.positions[sequence_length-1] = 'RAD54'
             available_rad54 -= 1
 
-        while available_rad54 > 0:
-            new_location = 0
-            while new_location == 0 or new_location in self.positions.values():
-                new_location = int(np.random.uniform(0, sequence_length))
-            self.positions[new_location] = 'RAD54'
-            available_rad54 -= 1
+        positions = []
+        to_place = available_rad54 + available_rdh54
+        while to_place > 0:
+            new_location = int(np.random.uniform(0, sequence_length))
+            if len(positions) > 0:
+                closest_protein_low = find_nearest(array=positions,
+                                                   key=new_location,
+                                                   mode='lower')
+                closest_protein_up = find_nearest(array=positions,
+                                                  key=new_location,
+                                                  mode='upper',
+                                                  maxi=sequence_length-1)
 
-        #   Placement of the RDH54 paralog proteins
-        while available_rdh54 > 0:
-            new_location = 0
-            while new_location == 0 or new_location in self.positions.values():
-                new_location = int(np.random.uniform(0, sequence_length))
-            self.positions[new_location] = 'RDH54'
-            available_rdh54 -= 1
+                if new_location in positions:
+                    continue
+                elif new_location - closest_protein_low <= space:
+                    continue
+                elif closest_protein_up - new_location <= space:
+                    continue
 
-        self.positions = dict(OrderedDict(sorted(self.positions.items())))
+            positions.append(new_location)
+            to_place -= 1
+
+        proteins = np.random.permutation(np.concatenate([np.repeat('RAD54', available_rad54),
+                                                         np.repeat('RDH54', available_rdh54)]))
+
+        for (pos, prot) in zip(sorted(positions), proteins):
+            self.positions[pos] = prot
 
 
 

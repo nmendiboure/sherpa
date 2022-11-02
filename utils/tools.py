@@ -1,5 +1,6 @@
 import sys
 import numpy as np
+from typing import Optional
 from Bio.Seq import Seq
 
 
@@ -25,19 +26,19 @@ def varange(x: np.ndarray, n) -> np.ndarray:
 def find_nearest(array: list | np.ndarray,
                  key: int | float,
                  mode: str,
-                 _max: int,
-                 _min: int = 0,) -> int | float:
+                 maxi: Optional[int] = 10000,
+                 mini: Optional[int] = 0,) -> int | float:
     array = np.asarray(array)
     if mode == 'upper':
         # the smallest element of array GREATER than key
         if key >= np.max(array):
-            return _max-1
+            return maxi
         else:
             return array[array > key].min()
     elif mode == 'lower':
         # the largest element of array LESS than key
         if key <= np.min(array):
-            return _min
+            return mini
         else:
             return array[array < key].max()
     else:
