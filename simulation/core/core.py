@@ -140,46 +140,60 @@ def is_extendable(rad51: RAD51,
         donor_left = donor_chr_seq[donor_pos - extendable_size:donor_pos]
         donor_right = donor_chr_seq[donor_pos + fragment_size:donor_pos + fragment_size + extendable_size]
 
-        if filament_left == '':
-            if fragment_span[0] == 0:
-                filament_left = ''
-                donor_left = ''
-            else:
-                filament_left = filament.sequence[0:fragment_span[0]]
-        if donor_left == '':
-            if donor_pos == 0:
-                filament_left = ''
-                donor_left = ''
-            else:
-                donor_left = donor_chr_seq[0:donor_pos]
-
-        if filament_right == '':
-            if fragment_span[1] == filament.length-1:
-                filament_right = ''
-                donor_right = ''
-            else:
-                filament_right = filament.sequence[fragment_span[1]+1:filament.length]
-        if donor_right == '':
-            if donor_pos + fragment_size == len(donor_chr_seq)-1:
-                filament_right = ''
-                donor_right = ''
-            else:
-                donor_right = donor_chr_seq[donor_pos + fragment_size:len(donor_chr_seq)]
-
         if len(filament_left) != len(donor_left):
-            if len(filament_left) < len(donor_left):
+            if filament_left == '' or donor_left == '':
+                if filament_left == '':
+                    if fragment_span[0] == 0:
+                        filament_left = ''
+                        donor_left = ''
+                    else:
+                        filament_left = filament.sequence[0:fragment_span[0]]
+                        donor_left = donor_chr_seq[donor_pos - len(filament_left):donor_pos]
+
+                elif donor_left == '':
+                    if donor_pos == 0:
+                        filament_left = ''
+                        donor_left = ''
+                    else:
+                        donor_left = donor_chr_seq[0:donor_pos]
+                        filament_left = filament.sequence[fragment_span[0] - len(donor_left):fragment_span[0]]
+
+            elif len(filament_left) < len(donor_left):
                 donor_left = donor_chr_seq[donor_pos - len(filament_left):donor_pos]
+
             elif len(donor_left) < len(filament_left):
                 filament_left = filament.sequence[fragment_span[0] - len(donor_left):fragment_span[0]]
 
         if len(filament_right) != len(donor_right):
-            if len(filament_right) < len(donor_right):
-                donor_right = donor_chr_seq[donor_pos + fragment_size:donor_pos + fragment_size + len(filament_right)]
+            if filament_right == '' or donor_right == '':
+                if filament_right == '':
+                    if fragment_span[1] == filament.length-1:
+                        filament_right = ''
+                        donor_right = ''
+                    else:
+                        filament_right = filament.sequence[fragment_span[1]+1:filament.length]
+                        donor_right = donor_chr_seq[donor_pos + fragment_size:donor_pos + fragment_size + len(filament_right)]
+
+                elif donor_right == '':
+                    if donor_pos + fragment_size == len(donor_chr_seq)-1:
+                        filament_right = ''
+                        donor_right = ''
+                    else:
+                        donor_right = donor_chr_seq[donor_pos + fragment_size:len(donor_chr_seq)]
+                        filament_right = filament.sequence[fragment_span[1]:fragment_span[1] + len(donor_right)]
+
+            elif len(filament_right) < len(donor_right):
+                donor_right = donor_chr_seq[
+                              donor_pos + fragment_size:donor_pos + fragment_size + len(filament_right)]
+
             elif len(donor_right) < len(filament_right):
                 filament_right = filament.sequence[fragment_span[1]:fragment_span[1] + len(donor_right)]
 
         fragment_filament = filament_left + fragment_sequence + filament_right
         fragment_donor = donor_left + fragment_sequence + donor_right
+
+        if len(fragment_filament) != len(fragment_donor):
+            print("ERROR")
 
         if hamming_distance(fragment_filament, fragment_donor) > mismatches_threshold:
             continue
