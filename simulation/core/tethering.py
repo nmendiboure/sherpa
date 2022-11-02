@@ -3,7 +3,7 @@ import copy
 from typing import Tuple, Optional
 from collections import Counter
 
-from simulation.proteins import RAD51, RAD54, RDH54
+from simulation.proteins import RAD51, RAD54
 from simulation.genome import Filament, Genome, Fragment
 from utils.tools import find_nearest, is_debug
 
@@ -28,7 +28,6 @@ class Segment(object):
 
 def tethering(rad51: RAD51,
               rad54: RAD54,
-              rdh54: RDH54,
               filament: Filament,
               genome: Genome,
               mismatches_threshold: int | float,
@@ -48,8 +47,7 @@ def tethering(rad51: RAD51,
         boundaries = set_extension_boundaries(current_fragment=fragment,
                                               current_pos=current_positions,
                                               rad51=new_rad51,
-                                              rad54=rad54,
-                                              rdh54=rdh54)
+                                              rad54=rad54)
 
         filament_seq = filament.sequence
 
@@ -155,14 +153,13 @@ def tethering(rad51: RAD51,
 def set_extension_boundaries(current_pos: list | np.ndarray,
                              current_fragment: Fragment,
                              rad51: RAD51,
-                             rad54: RAD54,
-                             rdh54: RDH54) -> list[int]:
+                             rad54: RAD54) -> list[int]:
     boundaries = [
         find_nearest(array=rad54.positions,
                      key=current_pos[0],
                      mode='lower',
                      _max=len(current_fragment.positions)),
-        find_nearest(array=np.concatenate([rad54.positions, rdh54.positions]),
+        find_nearest(array=np.concatenate([rad54.positions]),
                      key=current_pos[-1],
                      mode='upper',
                      _max=len(rad51.positions))

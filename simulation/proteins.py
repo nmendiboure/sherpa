@@ -102,43 +102,38 @@ class RAD51(object):
 
 
 class RAD54(object):
-    def __init__(self, nb_prot: int):
+    def __init__(self, nb_rad54: int, nb_rdh54: int):
 
-        self.nb_prot = nb_prot
-        self.positions = np.array([], dtype=int)
-        self.invasion_status = np.zeros(nb_prot, dtype=int)
-        self.invasion_size = np.zeros(nb_prot, dtype=int)
+        self.nb_rad54 = nb_rad54
+        self.nb_rdh54 = nb_rdh54
+        self.positions = {}
+        self.invasion_status = np.zeros([], dtype=int)
+        self.invasion_size = np.zeros([], dtype=int)
 
     def placement(self, sequence_length: int, endpoint: bool = False):
-        available_rad54 = self.nb_prot
+        available_rad54 = self.nb_rad54
+        available_rdh54 = self.nb_rdh54
+
+        #   Placement of the RAD54 motor proteins
         if endpoint:
-            self.positions = np.append(self.positions, sequence_length-1)
+            self.positions[sequence_length-1] = 'RAD54'
             available_rad54 -= 1
 
         while available_rad54 > 0:
             new_location = 0
-            while new_location == 0 or new_location in self.positions:
+            while new_location == 0 or new_location in self.positions.values():
                 new_location = int(np.random.uniform(0, sequence_length))
-            self.positions = np.append(self.positions, new_location)
+            self.positions[new_location] = 'RAD54'
             available_rad54 -= 1
 
-        self.positions = np.sort(self.positions)
-
-
-class RDH54(object):
-    def __init__(self, nb_prot: int):
-
-        self.nb_prot = nb_prot
-        self.positions = np.array([], dtype=int)
-
-    def placement(self, positions_rad54: list[int], sequence_length: int):
-        available_rdh54 = self.nb_prot
-
+        #   Placement of the RDH54 paralog proteins
         while available_rdh54 > 0:
             new_location = 0
-            while new_location == 0 or new_location in positions_rad54 or new_location in self.positions:
+            while new_location == 0 or new_location in self.positions.values():
                 new_location = int(np.random.uniform(0, sequence_length))
-            self.positions = np.append(self.positions, new_location)
+            self.positions[new_location] = new_location
             available_rdh54 -= 1
 
-        self.positions = np.sort(self.positions)
+
+
+

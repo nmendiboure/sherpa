@@ -11,7 +11,7 @@ from utils.tools import is_debug
 from utils.preprocess import contacts_bins_format
 from simulation.core.core import genome_wide_sei, is_extendable
 from simulation.core.tethering import tethering
-from simulation.proteins import RAD51, RAD54, RDH54
+from simulation.proteins import RAD51, RAD54
 from simulation.genome import Genome, Filament, MicroHomology
 from simulation.experiment import Protocol, PopTimeSeries, ContactBins
 
@@ -197,10 +197,8 @@ if __name__ == '__main__':
             """
             sei_bindings_tries = np.int64(np.floor((filament.length - 7) / 8))
             occupied_rad51 = RAD51(filament=filament)
-            occupied_rad54 = RAD54(nb_prot=sim_protocol.nb_rad54)
-            occupied_rdh54 = RDH54(nb_prot=sim_protocol.nb_rdh54)
+            occupied_rad54 = RAD54(nb_rad54=sim_protocol.nb_rad54, nb_rdh54=sim_protocol.nb_rdh54)
             occupied_rad54.placement(filament.length)
-            occupied_rdh54.placement(occupied_rad54.positions, filament.length)
 
             """ --- FOR EACH TIME STEP --- """
             if sim_protocol.progressbar:
@@ -215,7 +213,6 @@ if __name__ == '__main__':
 
                     occupied_rad51 = tethering(rad51=occupied_rad51,
                                                rad54=occupied_rad54,
-                                               rdh54=occupied_rdh54,
                                                filament=filament,
                                                genome=yeast_genome,
                                                mismatches_threshold=sim_protocol.mismatches,
