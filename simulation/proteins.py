@@ -30,7 +30,12 @@ class RAD51(object):
             return indices
 
         occupied_pos = self.get_all_fragments_positions()
-        first_fragments_pos = np.array([p[0] for p in occupied_pos])
+        first_fragments_pos = np.array([], dtype=int)
+        for p in occupied_pos:
+            if len(p) > 1:
+                first_fragments_pos = np.append(first_fragments_pos, p[0])
+            else:
+                first_fragments_pos = np.append(first_fragments_pos, p)
         rm = varange(first_fragments_pos, 7)
         rm = np.unique(np.concatenate([rm, np.concatenate(occupied_pos)], dtype=int))
         rm = rm[np.where((rm >= 0) & (rm < len(indices)))[0]]

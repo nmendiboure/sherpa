@@ -192,9 +192,6 @@ def is_extendable(rad51: RAD51,
         fragment_filament = filament_left + fragment_sequence + filament_right
         fragment_donor = donor_left + fragment_sequence + donor_right
 
-        if len(fragment_filament) != len(fragment_donor):
-            print("ERROR")
-
         if hamming_distance(fragment_filament, fragment_donor) > mismatches_threshold:
             continue
         else:

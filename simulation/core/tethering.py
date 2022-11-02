@@ -107,7 +107,7 @@ def tethering(rad51: RAD51,
         elif new_fragment_positions[-1] == boundaries[1]:
             donor_type = np.array(np.repeat('partial', len(new_fragment_positions)), dtype='<U12')
 
-        overlapped_fragments_dict = dict(Counter(rad51.bound_uid[new_fragment_positions]))
+        overlapped_fragments_dict = dict(Counter(new_rad51.bound_uid[new_fragment_positions]))
         overlapped_fragments_list = np.asarray(list(overlapped_fragments_dict.keys()))
         ignore = np.where((overlapped_fragments_list == -1) | (overlapped_fragments_list == current_uid))[0]
         overlapped_fragments_list = np.delete(overlapped_fragments_list, ignore)
@@ -287,6 +287,7 @@ def manage_overalapped_fragment(overlapped_fragment: Fragment,
     positions = overlapped_fragment.positions
     span = overlapped_fragment.span
     donor_locations = overlapped_fragment.donor_locations
+
     if overlapped_fragment.uid > invading_fragment.uid:
         sequence = overlapped_fragment.sequence[nb_positions:]
         positions = overlapped_fragment.positions[nb_positions:]
@@ -294,10 +295,10 @@ def manage_overalapped_fragment(overlapped_fragment: Fragment,
         donor_locations = overlapped_fragment.donor_locations[nb_positions:]
 
     elif overlapped_fragment.uid < invading_fragment.uid:
-        sequence = overlapped_fragment.sequence[:nb_positions]
-        positions = overlapped_fragment.positions[:nb_positions]
+        sequence = overlapped_fragment.sequence[:-nb_positions]
+        positions = overlapped_fragment.positions[:-nb_positions]
         span = [overlapped_fragment.span[0], overlapped_fragment.span[1] - nb_positions]
-        donor_locations = overlapped_fragment.donor_locations[:nb_positions]
+        donor_locations = overlapped_fragment.donor_locations[:-nb_positions]
 
     new_fragment.sequence = sequence
     new_fragment.size = len(sequence)
