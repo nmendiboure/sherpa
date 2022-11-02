@@ -1,6 +1,5 @@
 import numpy as np
 from typing import Dict
-from collections import OrderedDict
 
 from simulation.genome import Filament, Fragment
 from utils.tools import varange, find_nearest
@@ -114,7 +113,7 @@ class RAD54(object):
     def placement(self,
                   sequence_length: int,
                   space: int = 16,
-                  endpoint: bool = False):
+                  endpoint: bool = True):
         available_rad54 = self.nb_rad54
         available_rdh54 = self.nb_rdh54
         if endpoint:
@@ -144,11 +143,9 @@ class RAD54(object):
             positions.append(new_location)
             to_place -= 1
 
+        positions.sort(reverse=True)
         proteins = np.random.permutation(np.concatenate([np.repeat('RAD54', available_rad54),
                                                          np.repeat('RDH54', available_rdh54)]))
 
-        for (pos, prot) in zip(sorted(positions), proteins):
+        for (pos, prot) in zip(positions, proteins):
             self.positions[pos] = prot
-
-
-

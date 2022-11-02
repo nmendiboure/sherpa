@@ -33,145 +33,124 @@ def tethering(rad51: RAD51,
               mismatches_threshold: int | float,
               pattern_size: int = 8) -> RAD51:
     new_rad51 = copy.deepcopy(rad51)
-    candidates = [f for f in rad51.fragments.values() if f.uid in np.random.permutation(rad51.extendable)]
-    if len(candidates) == 0:
+    extendable = [f for f in rad51.fragments.values() if f.uid in np.random.permutation(rad51.extendable)]
+    if len(extendable) == 0:
         return new_rad51
+    rad54_positions = list(rad54.positions.keys())
+    filament_seq = filament.sequence
+    for ii_pos in range(len(rad54_positions)-1):
+        ranking = {}
+        pos1 = rad54_positions[ii_pos]
+        if rad54.positions[pos1] == 'RDH54':
+            continue
+        pos2 = rad54_positions[ii_pos+1]
+        candidates = [f for f in extendable if pos2 <= f.uid and f.uid + f.size <= pos1]
+        if len(candidates) == 0:
+            continue
+        for fragment in candidates:
+            new_fragment = copy.deepcopy(fragment)
+            fragment_uid = fragment.uid
+            fragment_positions = fragment.positions
+            donor_chr_id, donor_chr_seq, donor_direction, donor_pos, donor_bin = \
+                fragment.get_donor_information(genome=genome)
+            filament_seq = filament.sequence
 
-    for fragment in candidates:
-        new_fragment = copy.deepcopy(fragment)
-        current_uid = fragment.uid
-        current_positions = fragment.positions
-        donor_chr_id, donor_chr_seq, donor_direction, donor_pos, donor_bin = \
-            fragment.get_donor_information(genome=genome)
+            subfilament = Segment(positions=np.arange(pos2, pos1 + 1),
+                                  sequence=filament_seq[pos2:pos1 + 1],
+                                  sequence_left=filament_seq[pos2:fragment.span[0]],
+                                  sequence_right=filament_seq[fragment.span[1]:pos1 + 1])
 
-        boundaries = set_extension_boundaries(current_fragment=fragment,
-                                              current_pos=current_positions,
-                                              rad51=new_rad51,
-                                              rad54=rad54)
+            subdonor_start = donor_pos - (fragment.span[0] - pos2)
+            if subdonor_start == '':
+                subdonor_start = 0
+            subdonor_end = donor_pos + (pos1 - fragment.span[0])
+            subdonor = Segment(positions=np.arange(subdonor_start, subdonor_end + 1),
+                               sequence=donor_chr_seq[subdonor_start:subdonor_end + 1],
+                               sequence_left=donor_chr_seq[subdonor_start:donor_pos],
+                               sequence_right=donor_chr_seq[donor_pos + pattern_size:subdonor_end + 1])
 
-        filament_seq = filament.sequence
+            if len(subfilament.sequence_left) != len(subdonor.sequence_left):
+                if subfilament.sequence_left == '' or subdonor.sequence_left == '':
+                    if subfilament.sequence_left == '':
+                        if subfilament.positions[0] == 0:
+                            subfilament.sequence_left = ''
+                            subdonor.sequence_left = ''
+                        else:
+                            subfilament.sequence_left = filament.sequence[0:fragment.span[0]]
+                            subdonor.sequence_left = donor_chr_seq[donor_pos - len(subfilament.sequence_left):donor_pos]
 
-        subfilament = Segment(positions=np.arange(boundaries[0], boundaries[1] + 1),
-                              sequence=filament_seq[boundaries[0]:boundaries[1] + 1],
-                              sequence_left=filament_seq[boundaries[0]:fragment.span[0]],
-                              sequence_right=filament_seq[fragment.span[1]:boundaries[1] + 1])
+                    elif subdonor.sequence_left == '':
+                        if donor_pos == 0:
+                            subfilament.sequence_left = ''
+                            subdonor.sequence_left = ''
+                        else:
+                            subdonor.sequence_left = donor_chr_seq[0:donor_pos]
+                            subfilament.sequence_left = \
+                                filament.sequence[fragment.span[0]-len(subdonor.sequence_left):fragment.span[0]]
 
-        subdonor_start = donor_pos - (fragment.span[0] - boundaries[0])
-        if subdonor_start == '':
-            subdonor_start = 0
-        subdonor_end = donor_pos + (boundaries[1] - fragment.span[0])
-        subdonor = Segment(positions=np.arange(subdonor_start, subdonor_end + 1),
-                           sequence=donor_chr_seq[subdonor_start:subdonor_end + 1],
-                           sequence_left=donor_chr_seq[subdonor_start:donor_pos],
-                           sequence_right=donor_chr_seq[donor_pos + pattern_size:subdonor_end + 1])
-        del subdonor_start, subdonor_end
+                elif len(subfilament.sequence_left) < len(subdonor.sequence_left):
+                    subdonor.sequence_left = donor_chr_seq[donor_pos - len(subfilament.sequence_left):donor_pos]
+                elif len(subdonor.sequence_left) < len(subfilament.sequence_left):
+                    subfilament.sequence_left = \
+                        filament.sequence[fragment.span[0] - len(subdonor.sequence_left):fragment.span[0]]
 
-        if len(subfilament.sequence_left) != len(subdonor.sequence_left):
-            if len(subfilament.sequence_left) < len(subdonor.sequence_left):
-                subdonor.sequence_left = donor_chr_seq[donor_pos - len(subfilament.sequence_left):donor_pos]
-            elif len(subdonor.sequence_left) < len(subfilament.sequence_left):
-                subfilament.sequence_left = \
-                    filament.sequence[fragment.span[0] - len(subdonor.sequence_left):fragment.span[0]]
+            if len(subfilament.sequence_right) != len(subdonor.sequence_right):
+                if subfilament.sequence_right == '' or subdonor.sequence_right == '':
+                    if subfilament.sequence_right == '':
+                        if fragment.span[1] == filament.length-1:
+                            subfilament.sequence_right = ''
+                            subdonor.sequence_right = ''
+                        else:
+                            subfilament.sequence_right = filament.sequence[fragment.span[1] + 1:filament.length]
+                            subdonor.sequence_right = \
+                                donor_chr_seq[donor_pos + fragment.size:
+                                              donor_pos + fragment.size + len(subfilament.sequence_right)]
 
-        if len(subfilament.sequence_right) != len(subdonor.sequence_right):
-            if len(subfilament.sequence_right) < len(subdonor.sequence_right):
-                subdonor.sequence_right = \
-                    donor_chr_seq[donor_pos + fragment.size:donor_pos + len(subfilament.sequence_right)]
-            elif len(subdonor.sequence_right) < len(subfilament.sequence_right):
-                subfilament.sequence_right = \
-                    filament.sequence[fragment.span[1]:fragment.span[1] + len(subdonor.sequence_right)]
+                    elif subdonor.sequence_right == '':
+                        if donor_pos + fragment.size == len(donor_chr_seq) - 1:
+                            subfilament.sequence_right = ''
+                            subdonor.sequence_right = ''
+                        else:
+                            subdonor.sequence_right = donor_chr_seq[donor_pos + fragment.size:len(donor_chr_seq)]
+                            subfilament.sequence_right = \
+                                filament.sequence[fragment.span[1]:fragment.span[1] + len(subdonor.sequence_right)]
 
-        new_fragment_positions, new_fragment_mismatches, donor_positions = \
-            extend_microhomology(subfilament=subfilament,
-                                 subdonor=subdonor,
-                                 fragment=fragment,
-                                 donor_position=donor_pos,
-                                 pattern_size=pattern_size,
-                                 mismatches_threshold=mismatches_threshold)
+                if len(subfilament.sequence_right) < len(subdonor.sequence_right):
+                    subdonor.sequence_right =\
+                        donor_chr_seq[
+                            donor_pos + fragment.size:donor_pos + fragment.size + len(subfilament.sequence_right)]
+                elif len(subdonor.sequence_right) < len(subfilament.sequence_right):
+                    subfilament.sequence_right = \
+                        filament.sequence[fragment.span[1]:fragment.span[1] + len(subdonor.sequence_right)]
 
-        complete_donor_positions = \
-            [donor_chr_id + '_' + donor_direction + '_' + str(donor_positions[i]) for i in range(len(donor_positions))]
+            new_fragment_positions, new_fragment_mismatches, donor_positions = \
+                extend_microhomology(subfilament=subfilament,
+                                     subdonor=subdonor,
+                                     fragment=fragment,
+                                     donor_position=donor_pos,
+                                     pattern_size=pattern_size,
+                                     mismatches_threshold=mismatches_threshold)
 
-        identities = np.array(np.repeat('homology', len(new_fragment_positions)), dtype='<U12')
-        heterologies = np.where(np.isin(new_fragment_positions, new_fragment_mismatches))[0]
-        identities[heterologies] = 'heterology'
-
-        donor_type = np.array(np.repeat('dispersed', len(new_fragment_positions)), dtype='<U12')
-        if boundaries[0] in rad54.positions:
-            if new_fragment_positions[0] == boundaries[0] and new_fragment_positions[-1] == boundaries[1]:
-                donor_type = np.array(np.repeat('potential', len(new_fragment_positions)), dtype='<U12')
-            elif new_fragment_positions[0] == boundaries[0] or new_fragment_positions[-1] == boundaries[1]:
-                donor_type = np.array(np.repeat('partial', len(new_fragment_positions)), dtype='<U12')
-        elif new_fragment_positions[-1] == boundaries[1]:
-            donor_type = np.array(np.repeat('partial', len(new_fragment_positions)), dtype='<U12')
-
-        overlapped_fragments_dict = dict(Counter(new_rad51.bound_uid[new_fragment_positions]))
-        overlapped_fragments_list = np.asarray(list(overlapped_fragments_dict.keys()))
-        ignore = np.where((overlapped_fragments_list == -1) | (overlapped_fragments_list == current_uid))[0]
-        overlapped_fragments_list = np.delete(overlapped_fragments_list, ignore)
-        if len(overlapped_fragments_list) > 0:
-            for op in overlapped_fragments_list:
-                new_rad51.microhomologies = \
-                    np.delete(new_rad51.microhomologies, np.where(new_rad51.microhomologies == op)[0])
-                new_rad51.extendable = \
-                    np.delete(new_rad51.extendable, np.where(new_rad51.extendable == op)[0])
-
-                new_overlapped_fragment = manage_overalapped_fragment(overlapped_fragment=new_rad51.fragments[op],
-                                                                      invading_fragment=fragment,
-                                                                      nb_positions=overlapped_fragments_dict[op])
-                new_rad51.fragments[op] = new_overlapped_fragment
-
-        new_fragment.positions = new_fragment_positions
-        new_fragment.span = [new_fragment_positions[0], new_fragment_positions[-1]]
-        new_fragment.size = len(new_fragment_positions)
-        new_fragment.sequence = filament.sequence[new_fragment.span[0]:new_fragment.span[-1]+1]
-        new_fragment.mismatches_positions = np.append(new_fragment.mismatches_positions, new_fragment_mismatches)
-        new_fragment.donor_locations = complete_donor_positions
-        new_fragment.donor_type = donor_type[0]
-        if new_fragment.donor_type == 'potential':
+            complete_donor_positions = \
+                [donor_chr_id+'_'+donor_direction + '_'+str(donor_positions[i]) for i in range(len(donor_positions))]
+            new_fragment.positions = new_fragment_positions
+            new_fragment.span = [new_fragment_positions[0], new_fragment_positions[-1]]
+            new_fragment.size = len(new_fragment_positions)
+            new_fragment.sequence = filament.sequence[new_fragment.span[0]:new_fragment.span[-1]+1]
+            new_fragment.mismatches_positions = np.append(new_fragment.mismatches_positions, new_fragment_mismatches)
+            new_fragment.donor_locations = complete_donor_positions
+            if new_fragment.span[1] == pos1 and new_fragment.span[0] == pos2:
+                new_fragment.donor_type = 'potential'
+            elif new_fragment.span[1] == pos1 and new_fragment.span[0] != pos2:
+                new_fragment.donor_type = 'partial'
+            else:
+                new_fragment.donor_type = 'dispersed'
             new_fragment.extendable = 'no'
-        else:
-            new_fragment.extendable = 'yes'
-        new_rad51.fragments[current_uid] = new_fragment
 
-        new_rad51.bound_status[new_fragment_positions] = 'yes'
-        new_rad51.bound_type[new_fragment_positions] = identities
-        new_rad51.bound_uid[new_fragment_positions] = current_uid
-        new_rad51.donor_bin[new_fragment_positions] = donor_bin
-        new_rad51.donor_type[new_fragment_positions] = donor_type
-
+            ranking[new_fragment.uid] = {'fragment': new_fragment,
+                                         'score': new_fragment.size,
+                                         'type': new_fragment.donor_type}
     return new_rad51
-
-
-""""
-#####################################################################
-#######                  SET EXTENSION BOUNDARIES             #######
-#####################################################################
-"""
-
-
-def set_extension_boundaries(current_pos: list | np.ndarray,
-                             current_fragment: Fragment,
-                             rad51: RAD51,
-                             rad54: RAD54) -> list[int]:
-    boundaries = [
-        find_nearest(array=rad54.positions,
-                     key=current_pos[0],
-                     mode='lower',
-                     _max=len(current_fragment.positions)),
-        find_nearest(array=np.concatenate([rad54.positions]),
-                     key=current_pos[-1],
-                     mode='upper',
-                     _max=len(rad51.positions))
-    ]
-    if len(np.where(rad51.donor_type != 'dispersed')[0]) > 0:
-        competition_donor_left = find_nearest(array=np.where(rad51.donor_type != 'dispersed')[0],
-                                              key=current_pos[0],
-                                              mode='lower',
-                                              _max=len(rad51.positions))
-        if competition_donor_left > boundaries[0]:
-            boundaries[0] = competition_donor_left
-    return boundaries
 
 
 """"
