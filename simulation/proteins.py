@@ -1,6 +1,6 @@
 import numpy as np
 from typing import Dict
-
+from collections import OrderedDict
 from simulation.genome import Filament, Fragment
 from utils.tools import varange
 
@@ -134,6 +134,7 @@ class RAD54(object):
             self.positions[new_location] = 'RDH54'
             available_rdh54 -= 1
 
+        self.positions = dict(OrderedDict(sorted(self.positions.items())))
 
 
 
