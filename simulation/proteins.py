@@ -107,7 +107,6 @@ class RAD54(object):
         self.nb_rad54 = nb_rad54
         self.nb_rdh54 = nb_rdh54
         self.positions = {}
-        self.spans_status = {}
         self.invasion_status = np.zeros([], dtype=int)
         self.invasion_size = np.zeros([], dtype=int)
 
@@ -148,11 +147,3 @@ class RAD54(object):
 
         if endpoint:
             self.positions[sequence_length - 1] = 'RAD54'
-
-        for ii_pos in range(len(positions)-1):
-            pos1 = positions[ii_pos]
-            pos2 = positions[ii_pos+1]
-            if self.positions[pos1] == 'RDH54' and self.positions[pos2] == 'RDH54':
-                continue
-            else:
-                self.spans_status[(pos1, pos2)] = {}
