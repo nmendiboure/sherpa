@@ -34,7 +34,7 @@ def tethering(rad51: RAD51,
                          maxi=len(rad51.positions))
         ]
 
-        if rad54.positions[bds[0]] == 'RDH54' and rad54.positions[bds[1]] == 'RDH54':
+        if bds[0] != 0 and rad54.positions[bds[0]] == 'RDH54' and rad54.positions[bds[1]] == 'RDH54':
             continue
 
         new_fragment = copy.deepcopy(fragment)
@@ -129,6 +129,11 @@ def tethering(rad51: RAD51,
                 else:
                     overlapped_fragments[bound_uid] = [fragment_pos_left]
 
+        new_fragment.positions = np.append(new_positions_left[::-1], new_fragment.positions)
+        new_fragment.donor_locations = np.append(donor_positions_left[::-1], new_fragment.donor_locations)
+        new_fragment.mismatches_positions = np.append(mismatches_positions_left[::-1],
+                                                      new_fragment.mismatches_positions)
+
         for op in overlapped_fragments.keys():
             op_pos = overlapped_fragments[op]
             pos_to_remove = np.where(np.isin(new_rad51.fragments[op].positions, op_pos))[0]
@@ -141,23 +146,35 @@ def tethering(rad51: RAD51,
             new_rad51.fragments[op].span = [new_rad51.fragments[op].positions[0],
                                             new_rad51.fragments[op].positions[-1]]
 
-            pass
-
-        new_fragment.positions = np.append(new_positions_left[::-1], new_fragment.positions)
-        new_fragment.donor_locations = np.append(donor_positions_left[::-1], new_fragment.donor_locations)
-        new_fragment.mismatches_positions = np.append(mismatches_positions_left[::-1],
-                                                      new_fragment.mismatches_positions)
-
         if new_fragment.size != fragment.size:
+            donor_type = 'dispersed'
+            tmp0 = '_'
+            tmp1 = '_'
+            if new_fragment.span[0] == bds[0]:
+                if rad54.positions[bds[0]] == 'RAD54':
+                    tmp0 = 'rad54'
+                elif rad54.positions[bds[0]] == 'RDH54':
+                    tmp0 = 'rdh54'
+
+            if new_fragment.span[1] == bds[1]:
+                if rad54.positions[bds[1]] == 'RAD54':
+                    tmp1 = 'rad54'
+                elif rad54.positions[bds[1]] == 'RDH54':
+                    tmp1 = 'rdh54'
+
+            if tmp0 + tmp1 == 'rad54rad54' or tmp0 + tmp1 == 'rdh54rad54' or tmp0 + tmp1 == 'rad54rdh54':
+                donor_type = 'potential'
+            if tmp0 + tmp1 == '_rad54' or tmp0 + tmp1 == 'rad54_':
+                donor_type = 'partial'
+
+            new_fragment.donor_type = donor_type
             new_rad51.fragments[fragment.uid] = new_fragment
+
             new_rad51.bound_status[new_fragment.positions] = 'yes'
             new_rad51.bound_uid[new_fragment.positions] = fragment.uid
             new_rad51.donor_type[new_fragment.positions] = new_fragment.donor_type
             new_rad51.donor_bin[new_fragment.positions] = new_fragment.donor_bins
-
             new_rad51.bound_type[new_fragment.positions] = 'homology'
             new_rad51.bound_type[new_fragment.mismatches_positions] = 'heterology'
 
     return new_rad51
-
-
