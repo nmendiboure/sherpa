@@ -211,12 +211,12 @@ if __name__ == '__main__':
                     #####################################################################
                     """
 
-                    occupied_rad51, occupied_rad54 = tethering(rad51=occupied_rad51,
-                                                               rad54=occupied_rad54,
-                                                               filament=filament,
-                                                               genome=yeast_genome,
-                                                               mismatches_threshold=sim_protocol.mismatches,
-                                                               pattern_size=8)
+                    occupied_rad51 = tethering(rad51=occupied_rad51,
+                                               rad54=occupied_rad54,
+                                               filament=filament,
+                                               genome=yeast_genome,
+                                               mismatches_threshold=sim_protocol.mismatches,
+                                               pattern_size=8)
 
                 """"
                 #####################################################################
