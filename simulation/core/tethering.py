@@ -84,7 +84,6 @@ def tethering(rad51: RAD51,
                 else:
                     overlapped_fragments[bound_uid] = [fragment_pos_right]
 
-
         #   Extend left side
         mismatches_counter = 0
         fragment_pos_left = fragment.span[0]
@@ -129,6 +128,20 @@ def tethering(rad51: RAD51,
                     overlapped_fragments[bound_uid].append(fragment_pos_left)
                 else:
                     overlapped_fragments[bound_uid] = [fragment_pos_left]
+
+        for op in overlapped_fragments.keys():
+            op_pos = overlapped_fragments[op]
+            pos_to_remove = np.where(np.isin(new_rad51.fragments[op].positions, op_pos))[0]
+            mm_to_remove = np.where(np.isin(new_rad51.fragments[op].mismatches_positions, op_pos))[0]
+            new_rad51.fragments[op].positions = np.delete(new_rad51.fragments[op].positions, pos_to_remove)
+            new_rad51.fragments[op].mismatches_positions = np.delete(new_rad51.fragments[op].mismatches_positions,
+                                                                     mm_to_remove)
+            new_rad51.fragments[op].donor_locations = np.delete(new_rad51.fragments[op].donor_locations, pos_to_remove)
+            new_rad51.fragments[op].size -= len(pos_to_remove)
+            new_rad51.fragments[op].span = [new_rad51.fragments[op].positions[0],
+                                            new_rad51.fragments[op].positions[-1]]
+
+            pass
 
         new_fragment.positions = np.append(new_positions_left[::-1], new_fragment.positions)
         new_fragment.donor_locations = np.append(donor_positions_left[::-1], new_fragment.donor_locations)
