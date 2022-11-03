@@ -1,11 +1,10 @@
 import numpy as np
 import copy
 from typing import Tuple, Optional
-from collections import Counter
 
 from simulation.proteins import RAD51, RAD54
 from simulation.genome import Filament, Genome, Fragment
-from utils.tools import find_nearest, is_debug
+from utils.tools import is_debug
 
 
 class Segment(object):
@@ -31,37 +30,40 @@ def tethering(rad51: RAD51,
               filament: Filament,
               genome: Genome,
               mismatches_threshold: int | float,
-              pattern_size: int = 8) -> RAD51:
+              pattern_size: int = 8) -> Tuple[RAD51, RAD54]:
     new_rad51 = copy.deepcopy(rad51)
+    new_rad54 = copy.deepcopy(rad54)
     extendable = [f for f in rad51.fragments.values() if f.uid in np.random.permutation(rad51.extendable)]
     if len(extendable) == 0:
-        return new_rad51
-    rad54_positions = list(rad54.positions.keys())
+        return new_rad51, new_rad54
+
     filament_seq = filament.sequence
-    for sw in rad54.span['3to5']:
-        ranking = {}
-        pos1 = sw[0]
-        pos2 = sw[1]
-        candidates = [f for f in extendable if pos2 <= f.uid and f.uid + f.size <= pos1]
+    for sp in rad54.spans_status.keys():
+        pos1 = sp[0]
+        pos2 = sp[1]
+        ranking = rad54.spans_status[sp]
+        candidates = [f for f in extendable if pos1 <= np.median(f.positions) <= pos2 or pos1 <= f.uid <= pos2]
         if len(candidates) == 0:
             continue
         for fragment in candidates:
+            boundaries = [sp[0], sp[1]]
+            if fragment.span[0] < sp[0]:
+                boundaries[0] = fragment.span[0]
+            elif fragment.span[1] > sp[1]:
+                boundaries[1] = fragment.span[1]
+            
             new_fragment = copy.deepcopy(fragment)
-            fragment_uid = fragment.uid
-            fragment_positions = fragment.positions
             donor_chr_id, donor_chr_seq, donor_direction, donor_pos, donor_bin = \
                 fragment.get_donor_information(genome=genome)
-            filament_seq = filament.sequence
+            subfilament = Segment(positions=np.arange(pos1, pos2 + 1),
+                                  sequence=filament_seq[pos1:pos2 + 1],
+                                  sequence_left=filament_seq[pos1:fragment.span[0]],
+                                  sequence_right=filament_seq[fragment.span[1]:pos2 + 1])
 
-            subfilament = Segment(positions=np.arange(pos2, pos1 + 1),
-                                  sequence=filament_seq[pos2:pos1 + 1],
-                                  sequence_left=filament_seq[pos2:fragment.span[0]],
-                                  sequence_right=filament_seq[fragment.span[1]:pos1 + 1])
-
-            subdonor_start = donor_pos - (fragment.span[0] - pos2)
+            subdonor_start = donor_pos - (fragment.span[0] - pos1)
             if subdonor_start == '':
                 subdonor_start = 0
-            subdonor_end = donor_pos + (pos1 - fragment.span[0])
+            subdonor_end = donor_pos + (pos2 - fragment.span[0])
             subdonor = Segment(positions=np.arange(subdonor_start, subdonor_end + 1),
                                sequence=donor_chr_seq[subdonor_start:subdonor_end + 1],
                                sequence_left=donor_chr_seq[subdonor_start:donor_pos],
@@ -121,7 +123,7 @@ def tethering(rad51: RAD51,
                     subfilament.sequence_right = \
                         filament.sequence[fragment.span[1]:fragment.span[1] + len(subdonor.sequence_right)]
 
-            new_fragment_positions, new_fragment_mismatches, donor_positions = \
+            new_fragment_span, new_fragment_mismatches, donor_positions = \
                 extend_microhomology(subfilament=subfilament,
                                      subdonor=subdonor,
                                      fragment=fragment,
@@ -131,24 +133,32 @@ def tethering(rad51: RAD51,
 
             complete_donor_positions = \
                 [donor_chr_id+'_'+donor_direction + '_'+str(donor_positions[i]) for i in range(len(donor_positions))]
-            new_fragment.positions = new_fragment_positions
-            new_fragment.span = [new_fragment_positions[0], new_fragment_positions[-1]]
-            new_fragment.size = len(new_fragment_positions)
-            new_fragment.sequence = filament.sequence[new_fragment.span[0]:new_fragment.span[-1]+1]
+
+            new_fragment.span = new_fragment_span
+            new_fragment.positions = np.arange(np.min([new_fragment_span[0], boundaries[0]]),
+                                               np.max([new_fragment_span[1], boundaries[1]]))
+
+            new_fragment.size = len(new_fragment.positions)
+            new_fragment.sequence = filament.sequence[new_fragment.span[0]:new_fragment.span[1]+1]
             new_fragment.mismatches_positions = np.append(new_fragment.mismatches_positions, new_fragment_mismatches)
             new_fragment.donor_locations = complete_donor_positions
-            if new_fragment.span[1] == pos1 and new_fragment.span[0] == pos2:
+
+            if new_fragment.span[0] == pos1 and new_fragment.span[1] == pos2:
                 new_fragment.donor_type = 'potential'
-            elif new_fragment.span[1] == pos1 and new_fragment.span[0] != pos2:
-                new_fragment.donor_type = 'partial'
+            elif new_fragment.span[0] == pos1 or new_fragment.span[1] == pos2:
+                if new_fragment.span[0] == pos1 and rad54.positions[pos1] == 'RAD54':
+                    new_fragment.donor_type = 'partial'
+                if new_fragment.span[1] == pos2 and rad54.positions[pos2] == 'RAD54':
+                    new_fragment.donor_type = 'partial'
             else:
                 new_fragment.donor_type = 'dispersed'
             new_fragment.extendable = 'no'
-
             ranking[new_fragment.uid] = {'fragment': new_fragment,
                                          'score': new_fragment.size,
                                          'type': new_fragment.donor_type}
-    return new_rad51
+
+        rad54.spans_status[sp] = ranking
+    return new_rad51, new_rad54
 
 
 """"
@@ -175,14 +185,13 @@ def extend_microhomology(subfilament: Segment,
             mismatches_counter = 0
         if f != d:
             mismatches_counter += 1
+            mismatches_pos_right = np.append(mismatches_pos_right, fragment.span[1] + ii_r)
+            growing_filament_sequence_right += f
+            growing_donor_sequence_right += d
+            growing_filament_sequence_pos_right.append(fragment.span[1] + ii_r)
+            growing_donor_pos_right.append(donor_position + 8 + ii_r)
             if mismatches_counter > mismatches_threshold:
                 break
-            else:
-                mismatches_pos_right = np.append(mismatches_pos_right, fragment.span[1] + ii_r)
-                growing_filament_sequence_right += f
-                growing_donor_sequence_right += d
-                growing_filament_sequence_pos_right.append(fragment.span[1] + ii_r)
-                growing_donor_pos_right.append(donor_position + 8 + ii_r)
         else:
             growing_filament_sequence_right += f
             growing_donor_sequence_right += d
@@ -199,14 +208,13 @@ def extend_microhomology(subfilament: Segment,
             mismatches_counter = 0
         if f != d:
             mismatches_counter += 1
+            mismatches_pos_left = np.append(mismatches_pos_left, fragment.span[0] - ii_l - 1)
+            growing_filament_sequence_left += f
+            growing_donor_sequence_left += d
+            growing_filament_sequence_pos_left.append(fragment.span[0] - ii_l - 1)
+            growing_donor_pos_left.append(donor_position - ii_l - 1)
             if mismatches_counter > mismatches_threshold:
                 break
-            else:
-                mismatches_pos_left = np.append(mismatches_pos_left, fragment.span[0] - ii_l - 1)
-                growing_filament_sequence_left += f
-                growing_donor_sequence_left += d
-                growing_filament_sequence_pos_left.append(fragment.span[0] - ii_l - 1)
-                growing_donor_pos_left.append(donor_position - ii_l - 1)
         else:
             growing_filament_sequence_left += f
             growing_donor_sequence_left += d
@@ -234,6 +242,7 @@ def extend_microhomology(subfilament: Segment,
         donor_end_pos = growing_donor_pos_right[-1]
 
     fragment_positions = np.arange(fragment_start_pos, fragment_end_pos, 1)
+    fragment_span = [fragment_positions[0], fragment_positions[-1]]
 
     fragment_mismatches = np.array([], dtype=int)
     if mismatches_threshold > 0:
@@ -243,7 +252,7 @@ def extend_microhomology(subfilament: Segment,
         donor_sequence = growing_donor_sequence_left + fragment_sequence + growing_donor_sequence_right
 
     donor_positions = np.arange(donor_start_pos, donor_end_pos, 1)
-    return fragment_positions, fragment_mismatches, donor_positions
+    return fragment_span, fragment_mismatches, donor_positions
 
 
 """"

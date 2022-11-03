@@ -78,8 +78,8 @@ if __name__ == '__main__':
                             ke1=0,
                             ke2=0,
                             nb_rad54=8,
-                            nb_rdh54=2,
-                            mismatches=2)
+                            nb_rdh54=3,
+                            mismatches=3)
 
     np.random.seed(sim_protocol.seed)
     c_pbar, f_pbar, t_pbar, n_pbar = (range(0) for _ in range(4))
@@ -211,12 +211,12 @@ if __name__ == '__main__':
                     #####################################################################
                     """
 
-                    occupied_rad51 = tethering(rad51=occupied_rad51,
-                                               rad54=occupied_rad54,
-                                               filament=filament,
-                                               genome=yeast_genome,
-                                               mismatches_threshold=sim_protocol.mismatches,
-                                               pattern_size=8)
+                    occupied_rad51, occupied_rad54 = tethering(rad51=occupied_rad51,
+                                                               rad54=occupied_rad54,
+                                                               filament=filament,
+                                                               genome=yeast_genome,
+                                                               mismatches_threshold=sim_protocol.mismatches,
+                                                               pattern_size=8)
 
                 """"
                 #####################################################################
