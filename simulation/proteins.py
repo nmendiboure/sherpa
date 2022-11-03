@@ -107,6 +107,7 @@ class RAD54(object):
         self.nb_rad54 = nb_rad54
         self.nb_rdh54 = nb_rdh54
         self.positions = {}
+        self.span = {'5to3': [], '3to5': []}
         self.invasion_status = np.zeros([], dtype=int)
         self.invasion_size = np.zeros([], dtype=int)
 
@@ -143,9 +144,23 @@ class RAD54(object):
             positions.append(new_location)
             to_place -= 1
 
-        positions.sort(reverse=True)
         proteins = np.random.permutation(np.concatenate([np.repeat('RAD54', available_rad54),
                                                          np.repeat('RDH54', available_rdh54)]))
-
+        positions.sort(reverse=False)
         for (pos, prot) in zip(positions, proteins):
             self.positions[pos] = prot
+
+        for ii53 in range(len(positions)-1):
+            pos1 = positions[ii53]
+            if self.positions[pos1] == 'RDH54':
+                continue
+            pos2 = positions[ii53+1]
+            self.span['5to3'].append((pos1, pos2))
+
+        positions.sort(reverse=True)
+        for ii35 in range(len(positions)-1):
+            pos1 = positions[ii35]
+            if self.positions[pos1] == 'RDH54':
+                continue
+            pos2 = positions[ii35+1]
+            self.span['3to5'].append((pos1, pos2))
