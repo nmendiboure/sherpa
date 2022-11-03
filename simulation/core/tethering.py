@@ -38,12 +38,10 @@ def tethering(rad51: RAD51,
         return new_rad51
     rad54_positions = list(rad54.positions.keys())
     filament_seq = filament.sequence
-    for ii_pos in range(len(rad54_positions)-1):
+    for sw in rad54.span['3to5']:
         ranking = {}
-        pos1 = rad54_positions[ii_pos]
-        if rad54.positions[pos1] == 'RDH54':
-            continue
-        pos2 = rad54_positions[ii_pos+1]
+        pos1 = sw[0]
+        pos2 = sw[1]
         candidates = [f for f in extendable if pos2 <= f.uid and f.uid + f.size <= pos1]
         if len(candidates) == 0:
             continue
