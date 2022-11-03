@@ -107,20 +107,16 @@ class RAD54(object):
         self.nb_rad54 = nb_rad54
         self.nb_rdh54 = nb_rdh54
         self.positions = {}
-        self.span = {'5to3': [], '3to5': []}
+        self.spans_status = {}
         self.invasion_status = np.zeros([], dtype=int)
         self.invasion_size = np.zeros([], dtype=int)
 
     def placement(self,
                   sequence_length: int,
                   space: int = 16,
-                  endpoint: bool = True):
+                  endpoint: bool = False):
         available_rad54 = self.nb_rad54
         available_rdh54 = self.nb_rdh54
-        if endpoint:
-            self.positions[sequence_length-1] = 'RAD54'
-            available_rad54 -= 1
-
         positions = []
         to_place = available_rad54 + available_rdh54
         while to_place > 0:
@@ -150,17 +146,13 @@ class RAD54(object):
         for (pos, prot) in zip(positions, proteins):
             self.positions[pos] = prot
 
-        for ii53 in range(len(positions)-1):
-            pos1 = positions[ii53]
-            if self.positions[pos1] == 'RDH54':
-                continue
-            pos2 = positions[ii53+1]
-            self.span['5to3'].append((pos1, pos2))
+        if endpoint:
+            self.positions[sequence_length - 1] = 'RAD54'
 
-        positions.sort(reverse=True)
-        for ii35 in range(len(positions)-1):
-            pos1 = positions[ii35]
-            if self.positions[pos1] == 'RDH54':
+        for ii_pos in range(len(positions)-1):
+            pos1 = positions[ii_pos]
+            pos2 = positions[ii_pos+1]
+            if self.positions[pos1] == 'RDH54' and self.positions[pos2] == 'RDH54':
                 continue
-            pos2 = positions[ii35+1]
-            self.span['3to5'].append((pos1, pos2))
+            else:
+                self.spans_status[(pos1, pos2)] = {}
