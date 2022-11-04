@@ -34,10 +34,11 @@ def heatmap(finput: str,
             foutput: str,
             filter: int | float = 0,
             dpi: int = 300,
-            cmap: Optional[Union[str, list]] = 'crest'):
+            cmap: Optional[Union[str, list]] = 'crest',
+            figsize: Optional[tuple] = (36, 20),):
 
     df = pd.read_csv(finput, header=0, sep='\t')
-    plt.figure(figsize=(36, 20))
+    plt.figure(figsize=figsize)
     df[df <= filter] = np.nan
     # sns.color_palette("mako", as_cmap=True)
     sns.heatmap(df, cmap=cmap)
