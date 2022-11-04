@@ -14,8 +14,6 @@ class RAD51(object):
         """
         self.state = state
         self.positions = np.arange(filament.length)
-        self.microhomologies = np.array([], dtype=int)
-        self.extendable = np.array([], dtype=int)
         self.fragments: Dict[int: Fragment] = {}
         self.bound_status = np.array(np.repeat('no', len(self.positions)), dtype='<U6')
         self.bound_type = np.array(np.repeat('heterology', len(self.positions)), dtype='<U12')
@@ -53,18 +51,18 @@ class RAD51(object):
                     return 1
                 case 8:
                     return koff
-                case y if y in range(9, 11):
+                case y if y in range(9, 12):
+                    return koff / 1.5
+                case y if y in range(12, 15):
                     return koff / 2
-                case y if y in range(11, 24):
+                case y if y in range(15, 18):
+                    return koff / 3
+                case y if y in range(18, 24):
                     return koff / 4
                 case y if y in range(24, 40):
                     return koff / 8
-                case y if y in range(40, 60):
-                    return koff / 16
-                case y if y in range(60, 80):
-                    return koff / 100
                 case _:
-                    return koff / 1000
+                    return koff / 100
 
         to_remove = []
         for fragment in self.fragments.values():
@@ -82,8 +80,6 @@ class RAD51(object):
         if len(to_remove) > 0:
             for uid in to_remove:
                 positions = self.fragments[uid].positions
-                self.microhomologies = np.delete(self.microhomologies, np.where(self.microhomologies == uid)[0])
-                self.extendable = np.delete(self.extendable, np.where(self.extendable == uid)[0])
                 self.bound_status[positions] = 'no'
                 self.bound_type[positions] = 'heterology'
                 self.bound_uid[positions] = -1
