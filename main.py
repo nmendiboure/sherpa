@@ -71,16 +71,16 @@ if __name__ == '__main__':
     ##########################################################################################################
     """
     sim_protocol = Protocol(progressbar=True,
-                            seed=23,
-                            num_time_step=700,
-                            nb_cells=5,
-                            kon=0.8,
-                            koff1=0.2,
+                            seed=1999,
+                            num_time_step=1000,
+                            nb_cells=20,
+                            kon=0.9,
+                            koff1=0.3,
                             koff2=0.000,
                             ke1=0,
                             ke2=0,
                             nb_rad54=8,
-                            nb_rdh54=3,
+                            nb_rdh54=2,
                             mismatches=2)
 
     np.random.seed(sim_protocol.seed)
@@ -351,7 +351,8 @@ if __name__ == '__main__':
                 foutput=dir_plot + '/heatmap_contact_bins_' + str(f_uid) + '.jpg',
                 filter=(1 + 0.001*int(f_uid))/sim_protocol.nb_cells,
                 dpi=300,
-                cmap='crest')
+                cmap='crest',
+                figsize=(44, 22))
 
     if sim_protocol.progressbar:
         n_pbar.close()
