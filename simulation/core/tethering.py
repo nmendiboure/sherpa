@@ -5,7 +5,6 @@ from simulation.proteins import RAD51, RAD54
 from simulation.genome import Filament, Genome
 from utils.tools import find_nearest
 
-
 """
 #####################################################################
 #######               MICROHOMOLOGIES TETHERING               #######
@@ -34,12 +33,12 @@ def tethering(rad51: RAD51,
             find_nearest(array=list(rad54.positions.keys()),
                          key=fragment.uid,
                          mode='upper',
-                         maxi=len(rad51.positions)-1)
+                         maxi=len(rad51.positions) - 1)
         ]
 
         if bds[0] != 0 and rad54.positions[bds[0]] == 'RDH54':
             continue
-        if bds[1] != filament.length-1 and rad54.positions[bds[1]] == 'RDH54':
+        if bds[1] != filament.length - 1 and rad54.positions[bds[1]] == 'RDH54':
             continue
 
         new_fragment = copy.deepcopy(fragment)
@@ -57,7 +56,7 @@ def tethering(rad51: RAD51,
             fragment_pos_right += 1
             current_donor_pos_right += 1
             dummy_counter += 1
-            if fragment_pos_right == bds[1]+1:
+            if fragment_pos_right == bds[1] + 1:
                 break
             if fragment_pos_right >= filament.length:
                 break
@@ -80,7 +79,8 @@ def tethering(rad51: RAD51,
             new_fragment.span[1] = fragment_pos_right
             new_fragment.positions = np.append(new_fragment.positions, fragment_pos_right)
             new_fragment.donor_locations = np.append(new_fragment.donor_locations,
-                                                     donor_chr_id+'_'+donor_direction+'_'+str(current_donor_pos_right))
+                                                     donor_chr_id + '_' + donor_direction + '_' + str(
+                                                         current_donor_pos_right))
             #   case of overlaps
             bound_uid = new_rad51.bound_uid[fragment_pos_right]
             if bound_uid != -1:
@@ -101,7 +101,7 @@ def tethering(rad51: RAD51,
             fragment_pos_left -= 1
             current_donor_pos_left -= 1
             dummy_counter += 1
-            if fragment_pos_left == bds[0]-1:
+            if fragment_pos_left == bds[0] - 1:
                 break
             if fragment_pos_left == -1:
                 break
@@ -124,7 +124,7 @@ def tethering(rad51: RAD51,
             new_fragment.span[0] = fragment_pos_left
             new_positions_left = np.append(new_positions_left, fragment_pos_left)
             donor_positions_left = np.append(donor_positions_left,
-                                             donor_chr_id+'_'+donor_direction+'_'+str(current_donor_pos_left))
+                                             donor_chr_id + '_' + donor_direction + '_' + str(current_donor_pos_left))
 
             #   case of overlaps
             bound_uid = new_rad51.bound_uid[fragment_pos_left]
@@ -153,14 +153,14 @@ def tethering(rad51: RAD51,
                 new_rad51.fragments[op].donor_locations = np.delete(new_rad51.fragments[op].donor_locations,
                                                                     pos_to_remove)
                 new_rad51.fragments[op].size -= len(pos_to_remove)
-
                 new_rad51.fragments[op].span = [new_rad51.fragments[op].positions[0],
                                                 new_rad51.fragments[op].positions[-1]]
 
         if new_fragment.size != fragment.size:
             donor_type = 'dispersed'
-            tmp0 = '_'
-            tmp1 = '_'
+            tmp0 = ''
+            tmp1 = ''
+            tmpi = ''
             if new_fragment.span[0] == bds[0]:
                 if bds[0] == 0:
                     tmp0 = '0'
@@ -170,7 +170,7 @@ def tethering(rad51: RAD51,
                     tmp0 = 'rdh54'
 
             if new_fragment.span[1] == bds[1]:
-                if bds[1] == filament.length-1:
+                if bds[1] == filament.length - 1:
                     if bds[1] in list(rad54.positions.keys()):
                         tmp1 = 'rad54'
                     else:
@@ -180,12 +180,23 @@ def tethering(rad51: RAD51,
                 elif rad54.positions[bds[1]] == 'RDH54':
                     tmp1 = 'rdh54'
 
-            potentials = ('rad54rad54', 'rdh54rad54', 'rad54rdh54', '0rad54', 'rad54end')
-            partials = ('_rad54', 'rad54_')
+            for pos, prot in rad54.positions.items():
+                if new_fragment.span[0] < pos < new_fragment.span[1]:
+                    if prot == 'RAD54':
+                        tmpi = 'rad54'
+                    elif prot == 'RDH54':
+                        tmpi = 'rdh54'
+                    break
 
-            if tmp0 + tmp1 in potentials:
+            potentials = ['0end', '0rad54', '0rad54end', '0rad54rad54', '0rad54rdh54', '0rdh54rad54', 'rad54end',
+                          'rad54rad54', 'rad54rad54end', 'rad54rad54rad54', 'rad54rad54rdh54', 'rad54rdh54',
+                          'rad54rdh54end', 'rad54rdh54rad54', 'rad54rdh54rdh54', 'rdh54rad54', 'rdh54rad54end',
+                          'rdh54rad54rad54', 'rdh54rad54rdh54', 'rdh54rdh54rad54']
+            partials = ['rad54']
+
+            if tmp0 + tmpi + tmp1 in potentials:
                 donor_type = 'potential'
-            if tmp0 + tmp1 in partials:
+            if tmp0 + tmpi + tmp1 in partials:
                 donor_type = 'partial'
 
             new_fragment.donor_type = donor_type
