@@ -4,7 +4,6 @@ from typing import Optional
 
 from simulation.proteins import RAD51
 from simulation.genome import Filament, Genome, Fragment
-from utils.alignments import hamming_distance
 
 """
 #########################################################################################################
@@ -122,84 +121,65 @@ def is_extendable(rad51: RAD51,
 
     new_rad51 = copy.deepcopy(rad51)
     extendable = np.array([], dtype=int)
-    current_uid = 0
-    
+
     for fragment in rad51.fragments.values():
         if fragment.extendable == 'yes' or fragment.invaded == 'yes' or fragment.donor_type == 'potential':
             continue
 
-        current_uid = fragment.uid
-        fragment_size = fragment.size
-        fragment_span = fragment.span
-        fragment_sequence = fragment.sequence
-        filament_left = filament.sequence[fragment_span[0] - extendable_size:fragment_span[0]]
-        filament_right = filament.sequence[fragment_span[1] + 1:fragment_span[1] + 1 + extendable_size]
+        donor_chr_id, donor_chr_seq, donor_direction, donor_pos, donor_bin = \
+            fragment.get_donor_information(genome=genome)
 
-        donor_chr_id, donor_chr_seq, donor_direction, \
-            donor_pos, donor_bin = fragment.get_donor_information(genome=genome)
-        donor_left = donor_chr_seq[donor_pos - extendable_size:donor_pos]
-        donor_right = donor_chr_seq[donor_pos + fragment_size:donor_pos + fragment_size + extendable_size]
+        #   check right side
+        mismatches_counter = 0
+        fragment_pos_right = fragment.span[1]
+        current_donor_pos_right = donor_pos + fragment.size
+        nb_pos_counter = 0
+        while True:
+            fragment_pos_right += 1
+            current_donor_pos_right += 1
+            nb_pos_counter += 1
+            if nb_pos_counter > extendable_size:
+                break
+            if fragment_pos_right == filament.length:
+                break
+            if current_donor_pos_right == len(donor_chr_seq):
+                break
+            f = filament.sequence[fragment_pos_right]
+            d = donor_chr_seq[current_donor_pos_right]
+            if f != d:
+                mismatches_counter += 1
+                if mismatches_counter > mismatches_threshold:
+                    break
 
-        if len(filament_left) != len(donor_left):
-            if filament_left == '' or donor_left == '':
-                if filament_left == '':
-                    if fragment_span[0] == 0:
-                        filament_left = ''
-                        donor_left = ''
-                    else:
-                        filament_left = filament.sequence[0:fragment_span[0]]
-                        donor_left = donor_chr_seq[donor_pos - len(filament_left):donor_pos]
-
-                elif donor_left == '':
-                    if donor_pos == 0:
-                        filament_left = ''
-                        donor_left = ''
-                    else:
-                        donor_left = donor_chr_seq[0:donor_pos]
-                        filament_left = filament.sequence[fragment_span[0] - len(donor_left):fragment_span[0]]
-
-            elif len(filament_left) < len(donor_left):
-                donor_left = donor_chr_seq[donor_pos - len(filament_left):donor_pos]
-
-            elif len(donor_left) < len(filament_left):
-                filament_left = filament.sequence[fragment_span[0] - len(donor_left):fragment_span[0]]
-
-        if len(filament_right) != len(donor_right):
-            if filament_right == '' or donor_right == '':
-                if filament_right == '':
-                    if fragment_span[1] == filament.length-1:
-                        filament_right = ''
-                        donor_right = ''
-                    else:
-                        filament_right = filament.sequence[fragment_span[1]+1:filament.length]
-                        donor_right = donor_chr_seq[donor_pos + fragment_size:donor_pos + fragment_size + len(filament_right)]
-
-                elif donor_right == '':
-                    if donor_pos + fragment_size == len(donor_chr_seq)-1:
-                        filament_right = ''
-                        donor_right = ''
-                    else:
-                        donor_right = donor_chr_seq[donor_pos + fragment_size:len(donor_chr_seq)]
-                        filament_right = filament.sequence[fragment_span[1]:fragment_span[1] + len(donor_right)]
-
-            elif len(filament_right) < len(donor_right):
-                donor_right = donor_chr_seq[
-                              donor_pos + fragment_size:donor_pos + fragment_size + len(filament_right)]
-
-            elif len(donor_right) < len(filament_right):
-                filament_right = filament.sequence[fragment_span[1]:fragment_span[1] + len(donor_right)]
-
-        fragment_filament = filament_left + fragment_sequence + filament_right
-        fragment_donor = donor_left + fragment_sequence + donor_right
-
-        if hamming_distance(fragment_filament, fragment_donor) > mismatches_threshold:
+        if mismatches_counter > mismatches_threshold:
             continue
-        else:
-            extendable = np.append(extendable, fragment.uid)
-            new_rad51.fragments[current_uid].extendable = 'yes'
+
+        #   check left side
+        fragment_pos_left = fragment.span[0]
+        current_donor_pos_left = donor_pos
+        nb_pos_counter = 0
+        while True:
+            fragment_pos_left -= 1
+            current_donor_pos_left -= 1
+            nb_pos_counter += 1
+            if nb_pos_counter > extendable_size:
+                break
+            if fragment_pos_left == -1:
+                break
+            if current_donor_pos_left == -1:
+                break
+            f = filament.sequence[fragment_pos_left]
+            d = donor_chr_seq[current_donor_pos_left]
+            if f != d:
+                mismatches_counter += 1
+                if mismatches_counter > mismatches_threshold:
+                    break
+        if mismatches_counter > mismatches_threshold:
+            continue
+        extendable = np.append(extendable, fragment.uid)
+        new_rad51.fragments[fragment.uid].extendable = 'yes'
 
     new_rad51.extendable = extendable
-
     return new_rad51
 
 
