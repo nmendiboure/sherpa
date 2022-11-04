@@ -6,14 +6,16 @@ import os
 import shutil
 from tqdm.auto import tqdm
 from time import sleep
+from collections import Counter
 
 from utils.tools import is_debug
 from utils.preprocess import contacts_bins_format
+from simulation.plots import simple_plot, heatmap
 from simulation.core.core import genome_wide_sei, is_extendable
 from simulation.core.tethering import tethering
 from simulation.proteins import RAD51, RAD54
 from simulation.genome import Genome, Filament, MicroHomology
-from simulation.experiment import Protocol, PopTimeSeries, ContactBins
+from simulation.experiment import Protocol, PopTimeSeries, ContactBins, BindingTimeSeries
 
 """
 ##########################################################################################################
@@ -26,23 +28,23 @@ with open('./data/LYS2/Pickle/yeast_genome_object.pickle', 'rb') as file0:
     if yeast_genome.__class__ == Genome:
         print('Pickle : Successful importation of the Yeast genome')
 
-with open('./data/LYS2/Pickle/L500_filament_object.pickle', 'rb') as file1:
-    L500 = pickle.load(file1)
-    if L500.__class__ == Filament and L500.microhomologies[0].__class__ == MicroHomology:
-        print('Pickle : Successful importation of L500 filament')
+# with open('./data/LYS2/Pickle/L500_filament_object.pickle', 'rb') as file1:
+#     L500 = pickle.load(file1)
+#     if L500.__class__ == Filament and L500.microhomologies[0].__class__ == MicroHomology:
+#         print('Pickle : Successful importation of L500 filament')
 
 # with open('./data/LYS2/Pickle/L_filament_object.pickle', 'rb') as file2:
 #     L = pickle.load(file2)
 #     if L.__class__ == Filament and L.microhomologies[0].__class__ == MicroHomology:
 #         print('Pickle : Successful importation of L filament')
-#
-# with open('./data/LYS2/Pickle/LY_filament_object.pickle', 'rb') as file3:
-#     LY = pickle.load(file3)
-#     if LY.__class__ == Filament and LY.microhomologies[0].__class__ == MicroHomology:
-#         print('Pickle : Successful importation of LY filament')
 
-filaments_list = [L500]
-filaments_uid = [L500.uid]
+with open('./data/LYS2/Pickle/LY_filament_object.pickle', 'rb') as file3:
+    LY = pickle.load(file3)
+    if LY.__class__ == Filament and LY.microhomologies[0].__class__ == MicroHomology:
+        print('Pickle : Successful importation of LY filament')
+
+filaments_list = [LY]
+filaments_uid = [LY.uid]
 
 contact_bin_matrix, bins_to_idx, bins_to_freq = contacts_bins_format(
     hic_contacts="./data/LYS2/LeftDSB_contacts_100000_110000_10kb.tsv",
@@ -69,11 +71,11 @@ if __name__ == '__main__':
     ##########################################################################################################
     """
     sim_protocol = Protocol(progressbar=True,
-                            seed=7,
-                            num_time_step=5000,
-                            nb_cells=1,
-                            kon=0.9,
-                            koff1=0.4,
+                            seed=23,
+                            num_time_step=2000,
+                            nb_cells=10,
+                            kon=0.8,
+                            koff1=0.2,
                             koff2=0.000,
                             ke1=0,
                             ke2=0,
@@ -126,8 +128,7 @@ if __name__ == '__main__':
 
     pop_time_series = PopTimeSeries(timepoints=sim_protocol.num_time_step,
                                     lengths=filaments_uid,
-                                    prob_detect_all={},
-                                    prob_detect_zip={})
+                                    prob_detect={})
 
     chromosome_contacts = ContactBins(timepoints=sim_protocol.num_time_step,
                                       bins=list(bins_to_idx.keys()),
@@ -135,8 +136,7 @@ if __name__ == '__main__':
                                       contacts={})
 
     for ll in filaments_uid:
-        pop_time_series.prob_detect_all[ll] = np.zeros(sim_protocol.num_time_step)
-        pop_time_series.prob_detect_zip[ll] = np.zeros(sim_protocol.num_time_step)
+        pop_time_series.prob_detect[ll] = np.zeros(sim_protocol.num_time_step)
         chromosome_contacts.contacts[ll] = np.zeros([sim_protocol.num_time_step, len(bins_to_idx)], dtype=float)
 
     celltracker = 0
@@ -185,6 +185,16 @@ if __name__ == '__main__':
     """ --- FOR EACH CELL --- """
 
     for cell in range(sim_protocol.nb_cells):
+        sc_binding_ts = BindingTimeSeries(timepoints=sim_protocol.num_time_step,
+                                          lengths=filaments_uid,
+                                          bound={},
+                                          heterologies={})  # Over the course of an invasion round
+
+        for ll in filaments_uid:
+            sc_binding_ts.bound[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
+            sc_binding_ts.heterologies[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
+
+
         """ --- FOR EACH FRAGMENT --- """
         if sim_protocol.progressbar:
             f_pbar.reset()
@@ -246,9 +256,40 @@ if __name__ == '__main__':
 
                 """"
                 #####################################################################
+                #######              PROBABILITY OF DETECTION                 #######
+                #####################################################################
+                """
+                prob_detection = 0
+                if occupied_rad51.state != 'unbound':
+                    prob_detection = len(np.where(occupied_rad51.bound_type == 'homology')[0])
+                    prob_detection /= 500
+                if prob_detection > 1:
+                    prob_detection = 1
+                pop_time_series.prob_detect[filament.uid][t] += prob_detection
+
+                """"
+                #####################################################################
+                #######           CHROMOSOME CONTACT BINS DATAFRAME           #######
+                #####################################################################
+                """
+                if occupied_rad51.state != 'unbound':
+                    current_contacts = Counter(occupied_rad51.donor_bin)
+                    for ctc in list(current_contacts.keys()):
+                        if ctc != 'null':
+                            ctc_idx = bins_to_idx[ctc]
+                            chromosome_contacts.contacts[filament.uid][t][ctc_idx] += current_contacts[ctc]
+
+                """"
+                #####################################################################
                 #######                      RECORDING DATA                   #######
                 #####################################################################
                 """
+
+                if saver < 10:
+                    occupancies = np.where(occupied_rad51.bound_status == 'yes')[0]
+                    sc_binding_ts.bound[filament.uid][t] = len(occupancies)
+                    sc_binding_ts.heterologies[filament.uid][t] = \
+                        len(np.where(occupied_rad51.bound_type[occupancies] == 'heterology')[0])
 
                 if sim_protocol.progressbar:
                     if t % 10 == 0:
@@ -273,40 +314,44 @@ if __name__ == '__main__':
         #######                   SIMULATION PLOTS                    #######
         #####################################################################
         """
+        df_sc_binding_ts = sc_binding_ts.to_pandas()
+        df_sc_binding_ts.to_csv(dir_ts + '/timeseries_' + simu_id + '_cell_' + str(cell) + '.csv', sep='\t')
 
-    # # go next cell
-    # df_pop_time_series = pop_time_series.to_pandas()
-    # df_pop_time_series = df_pop_time_series.round({'prob_detect_all': 4, 'prob_detect_zip': 4})
-    # df_pop_time_series.to_csv(dir_simu + '/population_timeseries' + '.csv', sep='\t')
-    #
-    # simple_plot(x=np.arange(sim_protocol.num_time_step),
-    #             y=np.asarray(list(pop_time_series.prob_detect_all.values())),
-    #             labels=['500', '1000', '2000'],
-    #             title='Aggregated time series for all homologies',
-    #             xlab='time (no. unit)',
-    #             ylab='Probability of detection',
-    #             figsize=(16, 12),
-    #             export_name=dir_plot + '/population_timeseries' + '_homologies')
-    #
-    # simple_plot(x=np.arange(sim_protocol.num_time_step),
-    #             y=np.asarray(list(pop_time_series.prob_detect_zip.values())),
-    #             labels=['500', '1000', '2000'],
-    #             title='Aggregated time series for zipped homologies only',
-    #             xlab='time (no. unit)',
-    #             ylab='Probability of detection',
-    #             figsize=(16, 12),
-    #             export_name=dir_plot + '/population_timeseries' + '_invasion')
-    #
-    # for f_uid in filaments_uid:
-    #     chromosome_contacts.contacts[f_uid] = np.divide(chromosome_contacts.contacts[f_uid], sim_protocol.nb_cells)
-    #     df_chromosome_contacts = chromosome_contacts.to_pandas(f_uid)
-    #     df_chromosome_contacts.to_csv(dir_simu + '/contact_bins_' + str(f_uid)+'.csv', sep='\t', index=False)
-    #
-    #     heatmap(finput=dir_simu + '/contact_bins_' + str(f_uid)+'.csv',
-    #             foutput=dir_plot + '/heatmap_contact_bins_' + str(f_uid) + '.jpg',
-    #             filter=(1 + 0.001*int(f_uid))/sim_protocol.nb_cells,
-    #             dpi=300,
-    #             cmap='crest')
+        if saver < 10:
+            """ --- single cell timeseries plots --- """
+            simple_plot(x=np.arange(sim_protocol.num_time_step),
+                        y=np.asarray(list(sc_binding_ts.heterologies.values())),
+                        xlab='time (no. unit)',
+                        ylab='heterologies (nts)',
+                        labels=['500', '1000', '2000'],
+                        figsize=(16, 12),
+                        export_name=dir_plot + '/heterologies_' + str(cell) + '.png')
+            saver += 1
+
+    # go next cell
+    df_pop_time_series = pop_time_series.to_pandas()
+    df_pop_time_series = df_pop_time_series.round({'prob_detect': 4})
+    df_pop_time_series.to_csv(dir_simu + '/population_timeseries' + '.csv', sep='\t')
+
+    simple_plot(x=np.arange(sim_protocol.num_time_step),
+                y=np.asarray(list(pop_time_series.prob_detect.values())),
+                labels=['500', '1000', '2000'],
+                title='Aggregated time series for homologies',
+                xlab='time (no. unit)',
+                ylab='Probability of detection',
+                figsize=(16, 12),
+                export_name=dir_plot + '/population_timeseries' + '_homologies')
+
+    for f_uid in filaments_uid:
+        chromosome_contacts.contacts[f_uid] = np.divide(chromosome_contacts.contacts[f_uid], sim_protocol.nb_cells)
+        df_chromosome_contacts = chromosome_contacts.to_pandas(f_uid)
+        df_chromosome_contacts.to_csv(dir_simu + '/contact_bins_' + str(f_uid)+'.csv', sep='\t', index=False)
+
+        heatmap(finput=dir_simu + '/contact_bins_' + str(f_uid)+'.csv',
+                foutput=dir_plot + '/heatmap_contact_bins_' + str(f_uid) + '.jpg',
+                filter=(1 + 0.001*int(f_uid))/sim_protocol.nb_cells,
+                dpi=300,
+                cmap='crest')
 
     if sim_protocol.progressbar:
         n_pbar.close()
