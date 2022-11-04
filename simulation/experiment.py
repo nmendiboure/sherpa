@@ -24,15 +24,13 @@ class Protocol(object):
 class PopTimeSeries(object):
     timepoints: int
     lengths: list[str | int | float]
-    prob_detect_all:  dict[str, list[float] | np.ndarray]
-    prob_detect_zip:  dict[str, list[float] | np.ndarray]
+    prob_detect:  dict[str, list[float] | np.ndarray]
 
     def to_pandas(self) -> pd.DataFrame:
         df = pd.DataFrame(
             {'timepoint': np.tile(np.arange(self.timepoints, dtype=int), len(self.lengths)),
              'length': np.repeat(self.lengths, self.timepoints),
-             'prob_detect_all': np.concatenate([self.prob_detect_all[f] for f in self.lengths]),
-             'prob_detect_zip': np.concatenate([self.prob_detect_zip[f] for f in self.lengths])}
+             'prob_detect': np.concatenate([self.prob_detect[f] for f in self.lengths])}
         )
 
         return df
