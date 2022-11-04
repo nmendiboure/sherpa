@@ -37,7 +37,9 @@ def tethering(rad51: RAD51,
                          maxi=len(rad51.positions)-1)
         ]
 
-        if bds[0] != 0 and rad54.positions[bds[0]] == 'RDH54' and rad54.positions[bds[1]] == 'RDH54':
+        if bds[0] != 0 and rad54.positions[bds[0]] == 'RDH54':
+            continue
+        if bds[1] != filament.length-1 and rad54.positions[bds[1]] == 'RDH54':
             continue
 
         new_fragment = copy.deepcopy(fragment)
