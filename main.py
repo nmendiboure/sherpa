@@ -79,7 +79,7 @@ if __name__ == '__main__':
                             ke2=0,
                             nb_rad54=8,
                             nb_rdh54=3,
-                            mismatches=3)
+                            mismatches=2)
 
     np.random.seed(sim_protocol.seed)
     c_pbar, f_pbar, t_pbar, n_pbar = (range(0) for _ in range(4))
