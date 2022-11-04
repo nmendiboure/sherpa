@@ -16,7 +16,7 @@ class RAD51(object):
         self.positions = np.arange(filament.length)
         self.fragments: Dict[int: Fragment] = {}
         self.bound_status = np.array(np.repeat('no', len(self.positions)), dtype='<U6')
-        self.bound_type = np.array(np.repeat('heterology', len(self.positions)), dtype='<U12')
+        self.bound_type = np.array(np.repeat('null', len(self.positions)), dtype='<U12')
         self.bound_uid = np.array(np.repeat(-1, len(self.positions)), dtype=int)
         self.invasion_status = np.array(np.repeat('no', len(self.positions)), dtype='<U6')
         self.donor_bin = np.array(np.repeat('null', len(self.positions)), dtype='<U22')
