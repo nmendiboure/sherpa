@@ -81,9 +81,10 @@ def genome_wide_sei(rad51: RAD51,
         # if no one match has a good enough probability Kon to be binding site ;
         return new_rad51
 
-    remove = np.where(np.isin(rad51.microhomologies, matches))[0]
-    matches = np.delete(matches, remove)
-    new_rad51.microhomologies = np.append(rad51.microhomologies, matches)
+    remove = np.where(np.isin(matches, np.unique(rad51.bound_uid)))[0]
+    if len(remove) > 0:
+        matches = np.delete(matches, remove)
+        identities = np.delete(identities, remove)
 
     for ii_match, match in enumerate(matches):
         match_cover = np.arange(match, match + 8)
@@ -120,8 +121,6 @@ def is_extendable(rad51: RAD51,
                   extendable_size: int) -> RAD51:
 
     new_rad51 = copy.deepcopy(rad51)
-    extendable = np.array([], dtype=int)
-
     for fragment in rad51.fragments.values():
         if fragment.extendable == 'yes' or fragment.invaded == 'yes' or fragment.donor_type == 'potential':
             continue
@@ -176,10 +175,8 @@ def is_extendable(rad51: RAD51,
                     break
         if mismatches_counter > mismatches_threshold:
             continue
-        extendable = np.append(extendable, fragment.uid)
-        new_rad51.fragments[fragment.uid].extendable = 'yes'
 
-    new_rad51.extendable = extendable
+        new_rad51.fragments[fragment.uid].extendable = 'yes'
     return new_rad51
 
 
@@ -188,4 +185,3 @@ def is_extendable(rad51: RAD51,
 #######          INVASION / ZIPPING / DLOOP FORMATION         #######
 #####################################################################
 """
-

@@ -20,9 +20,12 @@ def tethering(rad51: RAD51,
               mismatches_threshold: int | float,
               pattern_size: int = 8) -> RAD51:
     new_rad51 = copy.deepcopy(rad51)
-    extendable = [f for f in rad51.fragments.values() if f.uid in np.random.permutation(rad51.extendable)]
+    extendable = [f for f in rad51.fragments.values() if f.extendable == 'yes']
+    extendable = np.random.permutation(extendable)
     if len(extendable) == 0:
         return new_rad51
+    if len(extendable) > 1:
+        extendable = np.random.permutation(extendable)
     for fragment in extendable:
         bds = [
             find_nearest(array=list(rad54.positions.keys()),
@@ -31,7 +34,7 @@ def tethering(rad51: RAD51,
             find_nearest(array=list(rad54.positions.keys()),
                          key=fragment.uid,
                          mode='upper',
-                         maxi=len(rad51.positions))
+                         maxi=len(rad51.positions)-1)
         ]
 
         if bds[0] != 0 and rad54.positions[bds[0]] == 'RDH54' and rad54.positions[bds[1]] == 'RDH54':
