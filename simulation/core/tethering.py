@@ -59,9 +59,9 @@ def tethering(rad51: RAD51,
             dummy_counter += 1
             if fragment_pos_right == bds[1]+1:
                 break
-            if fragment_pos_right == filament.length:
+            if fragment_pos_right >= filament.length:
                 break
-            if current_donor_pos_right == len(donor_chr_seq):
+            if current_donor_pos_right >= len(donor_chr_seq):
                 break
             if rad51.donor_type[fragment_pos_right] not in ['null', 'dispersed']:
                 break

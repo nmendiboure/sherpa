@@ -139,9 +139,9 @@ def is_extendable(rad51: RAD51,
             nb_pos_counter += 1
             if nb_pos_counter > extendable_size:
                 break
-            if fragment_pos_right == filament.length:
+            if fragment_pos_right >= filament.length:
                 break
-            if current_donor_pos_right == len(donor_chr_seq):
+            if current_donor_pos_right >= len(donor_chr_seq):
                 break
             f = filament.sequence[fragment_pos_right]
             d = donor_chr_seq[current_donor_pos_right]
