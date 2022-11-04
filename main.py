@@ -72,8 +72,8 @@ if __name__ == '__main__':
     """
     sim_protocol = Protocol(progressbar=True,
                             seed=23,
-                            num_time_step=2000,
-                            nb_cells=10,
+                            num_time_step=700,
+                            nb_cells=5,
                             kon=0.8,
                             koff1=0.2,
                             koff2=0.000,
@@ -261,7 +261,7 @@ if __name__ == '__main__':
                 """
                 prob_detection = 0
                 if occupied_rad51.state != 'unbound':
-                    prob_detection = len(np.where(occupied_rad51.bound_type == 'homology')[0])
+                    prob_detection = len(np.where(occupied_rad51.donor_type == 'potential')[0])
                     prob_detection /= 500
                 if prob_detection > 1:
                     prob_detection = 1
@@ -323,7 +323,7 @@ if __name__ == '__main__':
                         y=np.asarray(list(sc_binding_ts.heterologies.values())),
                         xlab='time (no. unit)',
                         ylab='heterologies (nts)',
-                        labels=['500', '1000', '2000'],
+                        labels=filaments_uid,
                         figsize=(16, 12),
                         export_name=dir_plot + '/heterologies_' + str(cell) + '.png')
             saver += 1
@@ -335,7 +335,7 @@ if __name__ == '__main__':
 
     simple_plot(x=np.arange(sim_protocol.num_time_step),
                 y=np.asarray(list(pop_time_series.prob_detect.values())),
-                labels=['500', '1000', '2000'],
+                labels=filaments_uid,
                 title='Aggregated time series for homologies',
                 xlab='time (no. unit)',
                 ylab='Probability of detection',

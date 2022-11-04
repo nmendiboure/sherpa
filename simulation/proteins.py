@@ -52,24 +52,25 @@ class RAD51(object):
                 case 8:
                     return koff
                 case y if y in range(9, 12):
-                    return koff / 1.5
-                case y if y in range(12, 15):
                     return koff / 2
-                case y if y in range(15, 18):
-                    return koff / 3
-                case y if y in range(18, 24):
+                case y if y in range(12, 15):
                     return koff / 4
-                case y if y in range(24, 40):
+                case y if y in range(15, 18):
                     return koff / 8
-                case _:
+                case y if y in range(18, 28):
+                    return koff / 16
+                case y if y in range(28, 48):
                     return koff / 100
+                case _:
+                    return koff / 1000
 
         to_remove = []
         for fragment in self.fragments.values():
             if fragment.invaded == 'yes':
                 continue
             this_fragment_uid = fragment.uid
-            this_fragment_koff1 = compute_koff1(koff=koff1, x=fragment.size)
+            nb_homologies = fragment.size - len(fragment.mismatches_positions)
+            this_fragment_koff1 = compute_koff1(koff=koff1, x=nb_homologies)
 
             yy = np.random.choice([True, False], size=1,  replace=True,
                                   p=[this_fragment_koff1, 1 - this_fragment_koff1])[0]
