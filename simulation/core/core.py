@@ -1,8 +1,8 @@
 import numpy as np
 import copy
-from typing import Optional
+from typing import Optional, Tuple
 
-from simulation.proteins import RAD51
+from simulation.proteins import RAD51, RAD54
 from simulation.genome import Filament, Genome, Fragment
 
 """
@@ -185,3 +185,21 @@ def is_extendable(rad51: RAD51,
 #######          INVASION / ZIPPING / DLOOP FORMATION         #######
 #####################################################################
 """
+
+
+def invasion(rad51: RAD51,
+             rad54: RAD54) -> Tuple[RAD51, RAD54]:
+
+    new_rad51 = copy.deepcopy(rad51)
+    new_rad54 = copy.deepcopy(rad54)
+    if len(np.where((rad51.donor_type == 'potential') | (rad51.donor_type == 'partial'))[0]) == 0:
+        return new_rad51, new_rad54
+
+    for ii_item, (pos, prot) in enumerate(new_rad54.positions.items()):
+        if rad51.donor_type[0] == 'potential' and ii_item == 0 and prot == 'RAD54':
+            pass
+        if rad51.donor_type[pos] == 'potential':
+            pass
+        elif rad51.donor_type[pos] == 'partial':
+            pass
+    return new_rad51, new_rad54
