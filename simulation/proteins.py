@@ -1,7 +1,7 @@
 import numpy as np
-from typing import Dict
+from typing import Dict, List
 
-from simulation.genome import Filament, Fragment
+from simulation.genome import Filament, Fragment, Dloop
 from utils.tools import varange, find_nearest
 
 
@@ -104,14 +104,15 @@ class RAD54(object):
         self.nb_rad54 = nb_rad54
         self.nb_rdh54 = nb_rdh54
         self.positions = {}
-        self.invasion_status = np.zeros([], dtype=int)
-        self.invasion_size = np.zeros([], dtype=int)
+        self.dloops: List[Dloop]
 
     def placement(self,
                   sequence_length: int,
                   space: int = 16,
-                  endpoint: bool = False):
+                  endpoint: bool = True):
         available_rad54 = self.nb_rad54
+        if endpoint:
+            available_rad54 -= 1
         available_rdh54 = self.nb_rdh54
         positions = []
         to_place = available_rad54 + available_rdh54
