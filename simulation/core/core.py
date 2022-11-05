@@ -3,7 +3,7 @@ import copy
 from typing import Optional, Tuple
 
 from simulation.proteins import RAD51, RAD54
-from simulation.genome import Filament, Genome, Fragment
+from simulation.genome import Filament, Genome, Fragment, Dloop
 
 """
 #########################################################################################################
@@ -119,7 +119,6 @@ def is_extendable(rad51: RAD51,
                   genome: Genome,
                   mismatches_threshold: int,
                   extendable_size: int) -> RAD51:
-
     new_rad51 = copy.deepcopy(rad51)
     for fragment in rad51.fragments.values():
         if fragment.extendable == 'yes' or fragment.extendable == 'nomore':
@@ -191,17 +190,86 @@ def is_extendable(rad51: RAD51,
 
 def invasion(rad51: RAD51,
              rad54: RAD54) -> Tuple[RAD51, RAD54]:
-
     new_rad51 = copy.deepcopy(rad51)
     new_rad54 = copy.deepcopy(rad54)
     if len(np.where((rad51.donor_type == 'potential') | (rad51.donor_type == 'partial'))[0]) == 0:
         return new_rad51, new_rad54
 
+    zipped = [dloop.uid for dloop in rad54.dloops]
     for ii_item, (pos, prot) in enumerate(new_rad54.positions.items()):
-        if rad51.donor_type[0] == 'potential' and ii_item == 0 and prot == 'RAD54':
-            pass
+        if pos in zipped:
+            continue
+
         if rad51.donor_type[pos] == 'potential':
-            pass
+            fragment_uid = rad51.bound_uid[pos]
+            fragment_positions = new_rad51.fragments[fragment_uid].positions
+            if prot == 'RAD54':
+                new_dloop = Dloop()
+                new_dloop.uid = pos
+                span = []
+                comp = ''
+                if ii_item == len(rad54.positions) - 1:
+                    span = [0, pos]
+                    comp = '0_rad54'
+                elif list(rad54.positions.values())[ii_item + 1] == 'RAD54':
+                    span = [list(rad54.positions.keys())[ii_item + 1], pos]
+                    comp = 'rad54_rad54'
+                elif list(rad54.positions.values())[ii_item + 1] == 'RDH54':
+                    span = [list(rad54.positions.keys())[ii_item + 1], pos]
+                    comp = 'rdh54_rad54'
+
+                new_dloop.span = span
+                new_dloop.comp = comp
+                new_dloop.size = new_dloop.span[1] - new_dloop.span[0] + 1
+                new_dloop.type = 'potential'
+                new_dloop.fragment_uid = fragment_uid
+
+                new_rad54.dloops.append(new_dloop)
+                new_rad51.fragments[fragment_uid].invaded = 'yes'
+                new_rad51.invasion_status[span[0]:span[1] + 1] = 'yes'
+
+                if not np.array_equal(np.arange(span[0], span[1] + 1), fragment_positions):
+                    pos_to_remove = [x for x in fragment_positions if x not in np.arange(span[0], span[1] + 1)]
+                    idx_to_remove = np.where(np.isin(new_rad51.fragments[fragment_uid].positions, pos_to_remove))[0]
+                    new_rad51.fragments[fragment_uid].positions = \
+                        np.delete(new_rad51.fragments[fragment_uid].positions, idx_to_remove)
+
+
+                continue
+
         elif rad51.donor_type[pos] == 'partial':
-            pass
+            fragment_uid = rad51.bound_uid[pos]
+            fragment_positions = new_rad51.fragments[fragment_uid].positions
+            if prot == 'RAD54':
+                new_dloop = Dloop()
+                new_dloop.uid = pos
+                span = [rad51.fragments[fragment_uid].span[0], pos]
+                new_dloop.span = span
+                new_dloop.comp = 'mm_rad54'
+                new_dloop.size = span[1] - span[0] + 1
+                new_dloop.type = 'partial'
+                new_dloop.fragment_uid = fragment_uid
+
+                new_rad54.dloops.append(new_dloop)
+                new_rad51.fragments[fragment_uid].invaded = 'yes'
+                new_rad51.invasion_status[span[0]:span[1] + 1] = 'yes'
+
+                if not np.array_equal(np.arange(span[0], span[1] + 1), fragment_positions):
+                    pos_to_remove = [x for x in fragment_positions if x not in np.arange(span[0], span[1] + 1)]
+                    idx_to_remove = np.where(np.isin(new_rad51.fragments[fragment_uid].positions, pos_to_remove))[0]
+                    kept_positions = np.delete(new_rad51.fragments[fragment_uid].positions, idx_to_remove)
+                    new_rad51.fragments[fragment_uid].positions = kept_positions
+
+                    new_rad51.bound_status[pos_to_remove] = 'no'
+                    new_rad51.bound_type[pos_to_remove] = 'null'
+                    new_rad51.bound_uid[pos_to_remove] = -1
+                    new_rad51.donor_bin[pos_to_remove] = 'null'
+
+                    new_rad51.fragments[fragment_uid].span = np.array([kept_positions[0], kept_positions[-1]])
+                    new_rad51.fragments[fragment_uid].sequence = new_rad51.fragments[fragment_uid].sequence[new_rad51.fragments[fragment_uid].span[0], new_rad51.fragments[fragment_uid].span[1]+1]
+                    new_rad51.fragments[fragment_uid].donor_locations = np.delete(new_rad51.fragments[fragment_uid].donor_locations, idx_to_remove)
+                    new_rad51.fragments[fragment_uid].donor_bins = 'null'
+
+                continue
+
     return new_rad51, new_rad54

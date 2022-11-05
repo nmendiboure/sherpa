@@ -11,7 +11,7 @@ from collections import Counter
 from utils.tools import is_debug
 from utils.preprocess import contacts_bins_format
 from simulation.plots import simple_plot, heatmap
-from simulation.core.core import genome_wide_sei, is_extendable
+from simulation.core.core import genome_wide_sei, is_extendable, invasion
 from simulation.core.tethering import tethering
 from simulation.proteins import RAD51, RAD54
 from simulation.genome import Genome, Filament, MicroHomology
@@ -72,8 +72,8 @@ if __name__ == '__main__':
     """
     sim_protocol = Protocol(progressbar=True,
                             seed=1999,
-                            num_time_step=1000,
-                            nb_cells=20,
+                            num_time_step=2500,
+                            nb_cells=50,
                             kon=0.9,
                             koff1=0.3,
                             koff2=0.000,
@@ -88,7 +88,7 @@ if __name__ == '__main__':
     if is_debug() and sim_protocol.progressbar is True:
         sim_protocol.progressbar = False
 
-    """"
+    """
     #####################################################################
     #######                BUILDING DIRECTORY                     #######
     #####################################################################
@@ -120,7 +120,7 @@ if __name__ == '__main__':
     if not os.path.exists(dir_plot):
         os.makedirs(dir_plot)
 
-    """"
+    """
     #####################################################################
     #######                 CREATE RECORDING OBJECTS              #######
     #####################################################################
@@ -142,7 +142,7 @@ if __name__ == '__main__':
     celltracker = 0
     saver = 0  # Create a variable, "saver", that keeps track of how many individual simulations you want to save ;
 
-    """"
+    """
     #####################################################################
     #######                 PROGRESS BARS TQDM                    #######
     #####################################################################
@@ -177,7 +177,7 @@ if __name__ == '__main__':
                       colour='red',
                       bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
 
-    """"
+    """
     #####################################################################
     #######                 START SIMULATION                      #######
     #####################################################################
@@ -194,13 +194,12 @@ if __name__ == '__main__':
             sc_binding_ts.bound[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
             sc_binding_ts.heterologies[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
 
-
         """ --- FOR EACH FRAGMENT --- """
         if sim_protocol.progressbar:
             f_pbar.reset()
         for filament in filaments_list:
 
-            """"
+            """
             #####################################################################
             #######           INITIALIZE NUCLEO FILAMENT PROTEINS         #######
             #####################################################################
@@ -215,7 +214,7 @@ if __name__ == '__main__':
                 t_pbar.reset()
             for t in range(sim_protocol.num_time_step):
                 if occupied_rad51.state != 'unbound':
-                    """"
+                    """
                     #####################################################################
                     #######           TETHERING / MICRO-HOMOLOGIZER               #######
                     #####################################################################
@@ -228,7 +227,7 @@ if __name__ == '__main__':
                                                mismatches_threshold=sim_protocol.mismatches,
                                                pattern_size=8)
 
-                """"
+                """
                 #####################################################################
                 #######           GENOME WIDE SEARCH OF HOMOLOGIES            #######
                 #####################################################################
@@ -246,7 +245,7 @@ if __name__ == '__main__':
                                                mismatches_threshold=sim_protocol.mismatches,
                                                extendable_size=3)
 
-                """"
+                """
                 #####################################################################
                 #######           MICROHOMOLOGY DISRUPTIONS - KOFF1           #######
                 #####################################################################
@@ -254,7 +253,15 @@ if __name__ == '__main__':
 
                 occupied_rad51.fragment_disruption(koff1=sim_protocol.koff1)
 
-                """"
+                """
+                #####################################################################
+                #######          GENOME INVASION / DLOOP FORMATION            #######
+                #####################################################################
+                """
+
+                occupied_rad51, occupied_rad54 = invasion(rad51=occupied_rad51, rad54=occupied_rad54)
+
+                """
                 #####################################################################
                 #######              PROBABILITY OF DETECTION                 #######
                 #####################################################################
@@ -279,7 +286,7 @@ if __name__ == '__main__':
                             ctc_idx = bins_to_idx[ctc]
                             chromosome_contacts.contacts[filament.uid][t][ctc_idx] += current_contacts[ctc]
 
-                """"
+                """
                 #####################################################################
                 #######                      RECORDING DATA                   #######
                 #####################################################################
@@ -309,7 +316,7 @@ if __name__ == '__main__':
 
         celltracker = celltracker + 1
 
-        """"
+        """
         #####################################################################
         #######                   SIMULATION PLOTS                    #######
         #####################################################################
