@@ -190,7 +190,7 @@ class Fragment(object):
 class Dloop(object):
     def __init__(self):
         self.fragment_uid: int = 0
-        self.rad54_uid: int = 0
+        self.uid: int = 0
         self.span = List[int]
         self.size: int = 0
         self.type: str = 'null'

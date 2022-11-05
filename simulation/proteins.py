@@ -104,17 +104,22 @@ class RAD54(object):
         self.nb_rad54 = nb_rad54
         self.nb_rdh54 = nb_rdh54
         self.positions = {}
-        self.dloops: List[Dloop]
+        self.dloops: List[Dloop] = []
 
     def placement(self,
                   sequence_length: int,
                   space: int = 16,
                   endpoint: bool = True):
+        positions = []
+        proteins = []
         available_rad54 = self.nb_rad54
         if endpoint:
             available_rad54 -= 1
+            positions.append(sequence_length - 1)
+            proteins.append('RAD54')
+
         available_rdh54 = self.nb_rdh54
-        positions = []
+
         to_place = available_rad54 + available_rdh54
         while to_place > 0:
             new_location = int(np.random.uniform(0, sequence_length))
@@ -137,11 +142,11 @@ class RAD54(object):
             positions.append(new_location)
             to_place -= 1
 
-        proteins = np.random.permutation(np.concatenate([np.repeat('RAD54', available_rad54),
-                                                         np.repeat('RDH54', available_rdh54)]))
-        positions.sort(reverse=False)
+        proteins = np.append(proteins,
+                             np.random.permutation(np.concatenate([np.repeat('RAD54', available_rad54),
+                                                                   np.repeat('RDH54', available_rdh54)])))
+
+        positions.sort(reverse=True)
         for (pos, prot) in zip(positions, proteins):
             self.positions[pos] = prot
 
-        if endpoint:
-            self.positions[sequence_length - 1] = 'RAD54'
