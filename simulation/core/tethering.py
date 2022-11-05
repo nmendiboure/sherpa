@@ -48,7 +48,7 @@ def tethering(rad51: RAD51,
         overlapped_fragments = {}
 
         #   Extend right side
-        mismatches_counter = 0
+        mismatches_counter_left = 0
         fragment_pos_right = fragment.span[1]
         current_donor_pos_right = donor_pos + fragment.size
         dummy_counter = 0
@@ -69,8 +69,8 @@ def tethering(rad51: RAD51,
             f = filament.sequence[fragment_pos_right]
             d = donor_chr_seq[current_donor_pos_right]
             if f != d:
-                mismatches_counter += 1
-                if mismatches_counter > mismatches_threshold:
+                mismatches_counter_left += 1
+                if mismatches_counter_left > mismatches_threshold:
                     break
                 else:
                     new_fragment.mismatches_positions = np.append(new_fragment.mismatches_positions, fragment_pos_right)
@@ -90,7 +90,7 @@ def tethering(rad51: RAD51,
                     overlapped_fragments[bound_uid] = [fragment_pos_right]
 
         #   Extend left side
-        mismatches_counter = 0
+        mismatches_counter_right = 0
         fragment_pos_left = fragment.span[0]
         new_positions_left = np.array([], dtype=int)
         current_donor_pos_left = donor_pos
@@ -114,8 +114,8 @@ def tethering(rad51: RAD51,
             f = filament.sequence[fragment_pos_left]
             d = donor_chr_seq[current_donor_pos_left]
             if f != d:
-                mismatches_counter += 1
-                if mismatches_counter > mismatches_threshold:
+                mismatches_counter_right += 1
+                if mismatches_counter_right > mismatches_threshold:
                     break
                 else:
                     mismatches_positions_left = np.append(mismatches_positions_left, fragment_pos_left)
@@ -134,10 +134,8 @@ def tethering(rad51: RAD51,
                 else:
                     overlapped_fragments[bound_uid] = [fragment_pos_left]
 
-        new_fragment.positions = np.append(new_positions_left[::-1], new_fragment.positions)
-        new_fragment.donor_locations = np.append(donor_positions_left[::-1], new_fragment.donor_locations)
-        new_fragment.mismatches_positions = np.append(mismatches_positions_left[::-1],
-                                                      new_fragment.mismatches_positions)
+        if mismatches_counter_left > mismatches_threshold and mismatches_counter_right > mismatches_threshold:
+            new_fragment.extendable = 'nomore'
 
         for op in overlapped_fragments.keys():
             op_pos = overlapped_fragments[op]
@@ -155,6 +153,11 @@ def tethering(rad51: RAD51,
                 new_rad51.fragments[op].size -= len(pos_to_remove)
                 new_rad51.fragments[op].span = [new_rad51.fragments[op].positions[0],
                                                 new_rad51.fragments[op].positions[-1]]
+
+        new_fragment.positions = np.append(new_positions_left[::-1], new_fragment.positions)
+        new_fragment.donor_locations = np.append(donor_positions_left[::-1], new_fragment.donor_locations)
+        new_fragment.mismatches_positions = np.append(mismatches_positions_left[::-1],
+                                                      new_fragment.mismatches_positions)
 
         if new_fragment.size != fragment.size:
             donor_type = 'dispersed'

@@ -122,7 +122,9 @@ def is_extendable(rad51: RAD51,
 
     new_rad51 = copy.deepcopy(rad51)
     for fragment in rad51.fragments.values():
-        if fragment.extendable == 'yes' or fragment.invaded == 'yes' or fragment.donor_type == 'potential':
+        if fragment.extendable == 'yes' or fragment.extendable == 'nomore':
+            continue
+        if fragment.invaded == 'yes' or fragment.donor_type == 'potential':
             continue
 
         donor_chr_id, donor_chr_seq, donor_direction, donor_pos, donor_bin = \
