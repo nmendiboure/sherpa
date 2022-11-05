@@ -1,7 +1,7 @@
 import re
 import pickle
 import numpy as np
-from typing import Optional, Tuple
+from typing import Optional, Tuple, List
 from Bio.SeqIO.FastaIO import FastaIterator
 
 from utils.tools import reverse_complement, choose_random_value_dict
@@ -185,6 +185,16 @@ class Fragment(object):
         elif donor_direction == '3to5':
             donor_chr_seq = reverse_complement(genome.chr_sequences[donor_chr_id])
         return donor_chr_id, donor_chr_seq, donor_direction, donor_pos, donor_bin
+
+
+class Dloop(object):
+    def __init__(self):
+        self.fragment_uid: int = 0
+        self.rad54_uid: int = 0
+        self.span = List[int]
+        self.size: int = 0
+        self.type: str = 'null'
+        self.comp: str = 'null'
 
 
 if __name__ == '__main__':
