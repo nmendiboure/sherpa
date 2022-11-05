@@ -199,6 +199,7 @@ def tethering(rad51: RAD51,
 
             if tmp0 + tmpi + tmp1 in potentials:
                 donor_type = 'potential'
+                new_fragment.extendable = 'nomore'
             if tmp0 + tmpi + tmp1 in partials:
                 donor_type = 'partial'
 
