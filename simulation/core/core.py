@@ -231,9 +231,25 @@ def invasion(rad51: RAD51,
                 if not np.array_equal(np.arange(span[0], span[1] + 1), fragment_positions):
                     pos_to_remove = [x for x in fragment_positions if x not in np.arange(span[0], span[1] + 1)]
                     idx_to_remove = np.where(np.isin(new_rad51.fragments[fragment_uid].positions, pos_to_remove))[0]
-                    new_rad51.fragments[fragment_uid].positions = \
-                        np.delete(new_rad51.fragments[fragment_uid].positions, idx_to_remove)
+                    kept_positions = np.delete(new_rad51.fragments[fragment_uid].positions, idx_to_remove)
+                    new_rad51.fragments[fragment_uid].positions = kept_positions
 
+                    new_rad51.bound_status[pos_to_remove] = 'no'
+                    new_rad51.bound_type[pos_to_remove] = 'null'
+                    new_rad51.bound_uid[pos_to_remove] = -1
+                    new_rad51.donor_bin[pos_to_remove] = 'null'
+
+                    new_rad51.fragments[fragment_uid].span = np.array([kept_positions[0], kept_positions[-1]])
+                    if 0 in idx_to_remove:
+                        new_rad51.fragments[fragment_uid].sequence = \
+                            new_rad51.fragments[fragment_uid].sequence[idx_to_remove[-1] + 1:]
+                    else:
+                        new_rad51.fragments[fragment_uid].sequence = \
+                            new_rad51.fragments[fragment_uid].sequence[:idx_to_remove[0]]
+
+                    new_rad51.fragments[fragment_uid].donor_locations = \
+                        np.delete(new_rad51.fragments[fragment_uid].donor_locations, idx_to_remove)
+                    new_rad51.fragments[fragment_uid].donor_bins = 'null'
 
                 continue
 
@@ -266,8 +282,15 @@ def invasion(rad51: RAD51,
                     new_rad51.donor_bin[pos_to_remove] = 'null'
 
                     new_rad51.fragments[fragment_uid].span = np.array([kept_positions[0], kept_positions[-1]])
-                    new_rad51.fragments[fragment_uid].sequence = new_rad51.fragments[fragment_uid].sequence[new_rad51.fragments[fragment_uid].span[0], new_rad51.fragments[fragment_uid].span[1]+1]
-                    new_rad51.fragments[fragment_uid].donor_locations = np.delete(new_rad51.fragments[fragment_uid].donor_locations, idx_to_remove)
+                    if 0 in idx_to_remove:
+                        new_rad51.fragments[fragment_uid].sequence = \
+                            new_rad51.fragments[fragment_uid].sequence[idx_to_remove[-1]+1:]
+                    else:
+                        new_rad51.fragments[fragment_uid].sequence = \
+                            new_rad51.fragments[fragment_uid].sequence[:idx_to_remove[0]]
+
+                    new_rad51.fragments[fragment_uid].donor_locations = \
+                        np.delete(new_rad51.fragments[fragment_uid].donor_locations, idx_to_remove)
                     new_rad51.fragments[fragment_uid].donor_bins = 'null'
 
                 continue
