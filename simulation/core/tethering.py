@@ -21,6 +21,7 @@ def tethering(rad51: RAD51,
     new_rad51 = copy.deepcopy(rad51)
     extendable = [f for f in rad51.fragments.values() if f.extendable == 'yes']
     extendable = np.random.permutation(extendable)
+    rad_and_rdh_pos = np.asarray(list(rad54.positions.keys()))
     if len(extendable) == 0:
         return new_rad51
     if len(extendable) > 1:
@@ -36,10 +37,10 @@ def tethering(rad51: RAD51,
                          maxi=len(rad51.positions) - 1)
         ]
 
-        if bds[0] != 0 and rad54.positions[bds[0]] == 'RDH54':
-            continue
-        if bds[1] != filament.length - 1 and rad54.positions[bds[1]] == 'RDH54':
-            continue
+        # if bds[0] != 0 and rad54.positions[bds[0]] == 'RDH54':
+        #     continue
+        # if bds[1] != filament.length - 1 and rad54.positions[bds[1]] == 'RDH54':
+        #     continue
 
         new_fragment = copy.deepcopy(fragment)
         donor_chr_id, donor_chr_seq, donor_direction, donor_pos, donor_bin = \
@@ -56,9 +57,13 @@ def tethering(rad51: RAD51,
             fragment_pos_right += 1
             current_donor_pos_right += 1
             dummy_counter += 1
-            if fragment_pos_right == bds[1] + 1:
-                break
-            if fragment_pos_right >= filament.length:
+            if bds[1] == filament.length-1 and bds[1] in rad_and_rdh_pos:
+                if fragment_pos_right >= bds[1]:
+                    break
+            elif bds[1] == filament.length-1 and bds[1] not in rad_and_rdh_pos:
+                if fragment_pos_right >= filament.length:
+                    break
+            if fragment_pos_right >= bds[1]:
                 break
             if current_donor_pos_right >= len(donor_chr_seq):
                 break
@@ -101,11 +106,15 @@ def tethering(rad51: RAD51,
             fragment_pos_left -= 1
             current_donor_pos_left -= 1
             dummy_counter += 1
-            if fragment_pos_left == bds[0] - 1:
+            if bds[0] != 0 and fragment_pos_left <= bds[0]:
                 break
-            if fragment_pos_left == -1:
-                break
-            if current_donor_pos_left == -1:
+            elif bds[0] == 0 and 0 in rad_and_rdh_pos:
+                if fragment_pos_left <= bds[0]:
+                    break
+            elif bds[0] == 0 and 0 not in rad_and_rdh_pos:
+                if fragment_pos_left <= -1:
+                    break
+            if current_donor_pos_left <= -1:
                 break
             if rad51.donor_type[fragment_pos_left] not in ['null', 'dispersed']:
                 break
@@ -163,14 +172,21 @@ def tethering(rad51: RAD51,
             donor_type = 'dispersed'
             tmp0 = ''
             tmp1 = ''
-            tmpi = ''
+
+            if bds[0] in rad_and_rdh_pos:
+                bds[0] += 1
+            if bds[1] in rad_and_rdh_pos:
+                bds[1] -= 1
+
             if new_fragment.span[0] == bds[0]:
                 if bds[0] == 0:
                     tmp0 = '0'
-                elif rad54.positions[bds[0]] == 'RAD54':
+                elif rad54.positions[bds[0]-1] == 'RAD54':
                     tmp0 = 'rad54'
-                elif rad54.positions[bds[0]] == 'RDH54':
+                elif rad54.positions[bds[0]-1] == 'RDH54':
                     tmp0 = 'rdh54'
+            else:
+                tmp0 = 'mm'
 
             if new_fragment.span[1] == bds[1]:
                 if bds[1] == filament.length - 1:
@@ -178,29 +194,20 @@ def tethering(rad51: RAD51,
                         tmp1 = 'rad54'
                     else:
                         tmp1 = 'end'
-                elif rad54.positions[bds[1]] == 'RAD54':
+                elif rad54.positions[bds[1]+1] == 'RAD54':
                     tmp1 = 'rad54'
-                elif rad54.positions[bds[1]] == 'RDH54':
+                elif rad54.positions[bds[1]+1] == 'RDH54':
                     tmp1 = 'rdh54'
+            else:
+                tmp1 = 'mm'
 
-            for pos, prot in rad54.positions.items():
-                if new_fragment.span[0] < pos < new_fragment.span[1]:
-                    if prot == 'RAD54':
-                        tmpi = 'rad54'
-                    elif prot == 'RDH54':
-                        tmpi = 'rdh54'
-                    break
+            potentials = ['0rad54', 'rad54rad54', 'rdh54rad54']
+            partials = ['mmrad54']
 
-            potentials = ['0end', '0rad54', '0rad54end', '0rad54rad54', '0rad54rdh54', '0rdh54rad54', 'rad54end',
-                          'rad54rad54', 'rad54rad54end', 'rad54rad54rad54', 'rad54rad54rdh54', 'rad54rdh54',
-                          'rad54rdh54end', 'rad54rdh54rad54', 'rad54rdh54rdh54', 'rdh54rad54', 'rdh54rad54end',
-                          'rdh54rad54rad54', 'rdh54rad54rdh54', 'rdh54rdh54rad54']
-            partials = ['rad54']
-
-            if tmp0 + tmpi + tmp1 in potentials:
+            if tmp0 + tmp1 in potentials:
                 donor_type = 'potential'
                 new_fragment.extendable = 'nomore'
-            if tmp0 + tmpi + tmp1 in partials:
+            if tmp0 + tmp1 in partials:
                 donor_type = 'partial'
 
             new_fragment.donor_type = donor_type
