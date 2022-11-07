@@ -11,7 +11,7 @@ from collections import Counter
 from utils.tools import is_debug
 from utils.preprocess import contacts_bins_format
 from simulation.plots import simple_plot, heatmap
-from simulation.core.core import genome_wide_sei, is_extendable, invasion
+from simulation.core.core import genome_wide_sei, is_extendable, invasion, dloop_disruption
 from simulation.core.tethering import tethering
 from simulation.proteins import RAD51, RAD54
 from simulation.genome import Genome, Filament, MicroHomology
@@ -62,17 +62,17 @@ if __name__ == '__main__':
     ##########################################################################################################
     """
     sim_protocol = Protocol(progressbar=True,
-                            seed=1999,
-                            num_time_step=2700,
-                            nb_cells=10,
+                            seed=10,
+                            num_time_step=1200,
+                            nb_cells=32,
                             kon=0.8,
-                            koff1=0.3,
-                            koff2=0.000,
+                            koff1=0.2,
+                            koff2=0.1,
                             ke1=0,
                             ke2=0,
                             nb_rad54=8,
                             nb_rdh54=2,
-                            mismatches=2)
+                            mismatches=4)
 
     np.random.seed(sim_protocol.seed)
     c_pbar, f_pbar, t_pbar, n_pbar = (range(0) for _ in range(4))
@@ -252,6 +252,9 @@ if __name__ == '__main__':
                 """
 
                 occupied_rad51, occupied_rad54 = invasion(rad51=occupied_rad51, rad54=occupied_rad54)
+                occupied_rad51, occupied_rad54 = dloop_disruption(rad51=occupied_rad51,
+                                                                  rad54=occupied_rad54,
+                                                                  koff2=sim_protocol.koff2)
 
                 """
                 #####################################################################
