@@ -238,3 +238,52 @@ def invasion(rad51: RAD51,
         new_rad54.dloops.append(new_dloop)
 
     return new_rad51, new_rad54
+
+
+""""
+#####################################################################
+#######               KOFF2 / DLOOP DISRUPTION                #######
+#####################################################################
+"""
+
+
+def dloop_disruption(rad51: RAD51,
+                     rad54: RAD54,
+                     koff2: int | float) -> Tuple[RAD51, RAD54]:
+
+    new_rad51 = copy.deepcopy(rad51)
+    new_rad54 = copy.deepcopy(rad54)
+
+    to_remove = []
+
+    def compute_koff2(koff, x):
+        match x:
+            case y if y <= 8:
+                return 1
+            case y if 8 < y <= 16:
+                return koff
+            case y if 16 < y <= 24:
+                return koff / 2
+            case y if 24 < y <= 32:
+                return koff / 4
+            case y if 32 < y < 64:
+                return koff / 16
+            case y if y > 64:
+                return koff / 256
+
+    for ii_dlp, dloop in enumerate(rad54.dloops):
+        this_dloop_koff2 = compute_koff2(koff=koff2, x=dloop.size)
+        zipped_fragment_uid = dloop.fragment_uid
+        dloop_positions = np.arange(dloop.span[0], dloop.span[1])
+        yy = np.random.choice([True, False], size=1, replace=True, p=[this_dloop_koff2, 1 - this_dloop_koff2])[0]
+        if yy:
+            to_remove.append(dloop.uid)
+            new_rad54.dloops.pop(ii_dlp)
+            new_rad51.bound_status[dloop_positions] = 'no'
+            new_rad51.bound_type[dloop_positions] = 'null'
+            new_rad51.bound_uid[dloop_positions] = -1
+            new_rad51.donor_bin[dloop_positions] = 'null'
+            new_rad51.donor_type[dloop_positions] = 'null'
+            del new_rad51.fragments[zipped_fragment_uid]
+
+    return new_rad51, new_rad54
