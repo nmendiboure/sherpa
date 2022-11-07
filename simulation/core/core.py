@@ -264,7 +264,7 @@ def dloop_disruption(rad51: RAD51,
                 return koff / 2
             case y if 24 < y <= 32:
                 return koff / 4
-            case y if 32 < y < 64:
+            case y if 32 < y <= 64:
                 return koff / 8
             case y if y > 64:
                 return koff / 16
