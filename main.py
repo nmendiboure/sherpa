@@ -233,6 +233,7 @@ if __name__ == '__main__':
                 #####################################################################
                 """
                 occupied_rad51 = genome_wide_sei(rad51=occupied_rad51,
+                                                 rad54=occupied_rad54,
                                                  initial_binding_tries=sei_bindings_tries,
                                                  filament=filament,
                                                  kon=sim_protocol.kon,

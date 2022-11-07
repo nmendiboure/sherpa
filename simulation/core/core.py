@@ -19,6 +19,7 @@ from simulation.genome import Filament, Genome, Fragment, Dloop
 
 
 def genome_wide_sei(rad51: RAD51,
+                    rad54: RAD54,
                     initial_binding_tries: int,
                     filament: Filament,
                     kon: int | float,
@@ -26,7 +27,8 @@ def genome_wide_sei(rad51: RAD51,
                     idx_to_bins: Optional[dict]) -> RAD51:
     new_rad51 = copy.deepcopy(rad51)
     # don't let those already occupied be chosen
-    open_sites = rad51.find_occupancies(filament=filament)  # indexes of unoccupied sites
+    open_sites = rad51.find_occupancies(filament=filament,
+                                        rad54_and_rdh=list(rad54.positions.keys()))
 
     if len(open_sites) == 0:  # if all the sites are occupied
         return new_rad51

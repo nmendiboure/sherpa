@@ -22,20 +22,29 @@ class RAD51(object):
         self.donor_bin = np.array(np.repeat('null', len(self.positions)), dtype='<U22')
         self.donor_type = np.array(np.repeat('null', len(self.positions)), dtype='<U12')
 
-    def find_occupancies(self, filament: Filament) -> np.array:
+    def find_occupancies(self,
+                         filament: Filament,
+                         rad54_and_rdh: List[int]) -> np.array:
         indices = np.arange(filament.length - 7)
         if self.state == "unbound":
             return indices
 
         occupied_pos = self.get_all_fragments_positions()
         first_fragments_pos = np.array([], dtype=int)
+        last_fragments_pos = np.array([], dtype=int)
         for p in occupied_pos:
             if len(p) > 1:
                 first_fragments_pos = np.append(first_fragments_pos, p[0])
+                last_fragments_pos = np.append(last_fragments_pos, p[-1])
             else:
                 first_fragments_pos = np.append(first_fragments_pos, p)
-        rm = varange(first_fragments_pos, 7)
-        rm = np.unique(np.concatenate([rm, np.concatenate(occupied_pos)], dtype=int))
+
+        rm1 = np.concatenate(occupied_pos)
+        rm2 = varange(first_fragments_pos, 7)
+        rm3 = varange(last_fragments_pos, 7)
+        rm4 = varange(np.asarray(rad54_and_rdh), 7)
+
+        rm = np.unique(np.concatenate([rm1, rm2, rm3, rm4], dtype=int))
         rm = rm[np.where((rm >= 0) & (rm < len(indices)))[0]]
 
         if len(rm) == len(indices):
@@ -149,4 +158,3 @@ class RAD54(object):
         positions.sort(reverse=True)
         for (pos, prot) in zip(positions, proteins):
             self.positions[pos] = prot
-
