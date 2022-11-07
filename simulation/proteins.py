@@ -2,7 +2,7 @@ import numpy as np
 from typing import Dict, List
 
 from simulation.genome import Filament, Fragment, Dloop
-from utils.tools import varange, find_nearest
+from utils.tools import varange
 
 
 class RAD51(object):
@@ -117,7 +117,6 @@ class RAD54(object):
 
     def placement(self,
                   sequence_length: int,
-                  space: int = 16,
                   endpoint: bool = True):
         positions = []
         proteins = []
@@ -132,24 +131,11 @@ class RAD54(object):
         to_place = available_rad54 + available_rdh54
         while to_place > 0:
             new_location = int(np.random.uniform(0, sequence_length))
-            if len(positions) > 0:
-                closest_protein_low = find_nearest(array=positions,
-                                                   key=new_location,
-                                                   mode='lower')
-                closest_protein_up = find_nearest(array=positions,
-                                                  key=new_location,
-                                                  mode='upper',
-                                                  maxi=sequence_length-1)
-
-                if new_location in positions:
-                    continue
-                elif new_location - closest_protein_low <= space:
-                    continue
-                elif closest_protein_up - new_location <= space:
-                    continue
-
-            positions.append(new_location)
-            to_place -= 1
+            if new_location in positions:
+                continue
+            else:
+                positions.append(new_location)
+                to_place -= 1
 
         proteins = np.append(proteins,
                              np.random.permutation(np.concatenate([np.repeat('RAD54', available_rad54),
