@@ -260,7 +260,7 @@ if __name__ == '__main__':
                 #####################################################################
                 """
 
-                # occupied_rad51, occupied_rad54 = invasion(rad51=occupied_rad51, rad54=occupied_rad54)
+                occupied_rad51, occupied_rad54 = invasion(rad51=occupied_rad51, rad54=occupied_rad54)
 
                 """
                 #####################################################################

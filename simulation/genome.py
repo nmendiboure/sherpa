@@ -188,13 +188,14 @@ class Fragment(object):
 
 
 class Dloop(object):
-    def __init__(self):
+    def __init__(self, uid):
         self.fragment_uid: int = 0
-        self.uid: int = 0
+        self.uid: int = uid
         self.span = List[int]
         self.size: int = 0
         self.type: str = 'null'
         self.comp: str = 'null'
+        self.donor_locations: List[str] = []
 
 
 if __name__ == '__main__':
