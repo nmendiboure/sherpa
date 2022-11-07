@@ -112,8 +112,8 @@ class RAD54(object):
 
         self.nb_rad54 = nb_rad54
         self.nb_rdh54 = nb_rdh54
-        self.positions = {}
-        self.dloops: List[Dloop] = []
+        self.positions: Dict[int: str] = {}
+        self.dloops: Dict[int: Dloop] = {}
 
     def placement(self,
                   sequence_length: int,
