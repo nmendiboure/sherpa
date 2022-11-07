@@ -2,6 +2,7 @@ import pandas as pd
 import numpy as np
 import seaborn as sns
 import matplotlib.pyplot as plt
+from matplotlib.colors import LogNorm
 from typing import Union, Optional
 
 
@@ -30,24 +31,28 @@ def simple_plot(x: Union[np.ndarray, list],
         fig.savefig(export_name + '.png')
 
 
-def heatmap(finput: str,
-            foutput: str,
-            filter: int | float = 0,
-            dpi: int = 300,
+def heatmap(f_input: str,
+            f_output: str,
+            sieve: int | float = 0,
+            log_norm: bool = True,
+            dpi: int = 200,
             cmap: Optional[Union[str, list]] = 'crest',
-            figsize: Optional[tuple] = (36, 20),):
+            fig_size: Optional[tuple] = (50, 20),):
 
-    df = pd.read_csv(finput, header=0, sep='\t')
-    plt.figure(figsize=figsize)
-    df[df <= filter] = np.nan
+    df = pd.read_csv(f_input, header=0, sep='\t')
+    plt.figure(figsize=fig_size)
+    df[df <= sieve] = np.nan
     # sns.color_palette("mako", as_cmap=True)
-    sns.heatmap(df, cmap=cmap)
-    plt.savefig(foutput, dpi=dpi)
+    if log_norm:
+        sns.heatmap(df, cmap=cmap, norm=LogNorm())
+    else:
+        sns.heatmap(df, cmap=cmap)
+    plt.savefig(f_output, dpi=dpi)
     plt.close()
 
 
 if __name__ == '__main__':
-    dir_plot = '../data/records/600_50_0.8_0.4_0.1_4_400'
-    heatmap(finput=dir_plot + '/contact_bins_2000.csv',
-            foutput=dir_plot + '/plots/heatmap_contact_bins_2000.jpg',
-            filter=2/50)
+    dir_plot = '../data/records/2700_50_0.8_0.3_0.0'
+    heatmap(f_input=dir_plot + '/contact_bins_2000.csv',
+            f_output=dir_plot + '/plots/heatmap_contact_bins_2000.jpg',
+            sieve=1.05/50)

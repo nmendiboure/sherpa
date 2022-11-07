@@ -28,18 +28,9 @@ with open('./data/LYS2/Pickle/yeast_genome_object.pickle', 'rb') as file0:
     if yeast_genome.__class__ == Genome:
         print('Pickle : Successful importation of the Yeast genome')
 
-# with open('./data/LYS2/Pickle/L500_filament_object.pickle', 'rb') as file1:
-#     L500 = pickle.load(file1)
-#     if L500.__class__ == Filament and L500.microhomologies[0].__class__ == MicroHomology:
-#         print('Pickle : Successful importation of L500 filament')
 
-# with open('./data/LYS2/Pickle/L_filament_object.pickle', 'rb') as file2:
-#     L = pickle.load(file2)
-#     if L.__class__ == Filament and L.microhomologies[0].__class__ == MicroHomology:
-#         print('Pickle : Successful importation of L filament')
-
-with open('./data/LYS2/Pickle/LY_filament_object.pickle', 'rb') as file3:
-    LY = pickle.load(file3)
+with open('./data/LYS2/Pickle/LY_filament_object.pickle', 'rb') as file1:
+    LY = pickle.load(file1)
     if LY.__class__ == Filament and LY.microhomologies[0].__class__ == MicroHomology:
         print('Pickle : Successful importation of LY filament')
 
@@ -72,8 +63,8 @@ if __name__ == '__main__':
     """
     sim_protocol = Protocol(progressbar=True,
                             seed=1999,
-                            num_time_step=300,
-                            nb_cells=20,
+                            num_time_step=2700,
+                            nb_cells=10,
                             kon=0.8,
                             koff1=0.3,
                             koff2=0.000,
@@ -355,12 +346,13 @@ if __name__ == '__main__':
         df_chromosome_contacts = chromosome_contacts.to_pandas(f_uid)
         df_chromosome_contacts.to_csv(dir_simu + '/contact_bins_' + str(f_uid)+'.csv', sep='\t', index=False)
 
-        heatmap(finput=dir_simu + '/contact_bins_' + str(f_uid)+'.csv',
-                foutput=dir_plot + '/heatmap_contact_bins_' + str(f_uid) + '.jpg',
-                filter=(1 + 0.001*int(f_uid))/sim_protocol.nb_cells,
-                dpi=300,
+        heatmap(f_input=dir_simu + '/contact_bins_' + str(f_uid)+'.csv',
+                f_output=dir_plot + '/heatmap_contact_bins_' + str(f_uid) + '.jpg',
+                sieve=(1 + 0.001*int(f_uid))/sim_protocol.nb_cells,
+                dpi=200,
+                log_norm=True,
                 cmap='crest',
-                figsize=(44, 22))
+                fig_size=(44, 22))
 
     if sim_protocol.progressbar:
         n_pbar.close()
