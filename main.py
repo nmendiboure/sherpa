@@ -72,9 +72,9 @@ if __name__ == '__main__':
     """
     sim_protocol = Protocol(progressbar=True,
                             seed=1999,
-                            num_time_step=2500,
-                            nb_cells=50,
-                            kon=0.9,
+                            num_time_step=300,
+                            nb_cells=20,
+                            kon=0.8,
                             koff1=0.3,
                             koff2=0.000,
                             ke1=0,

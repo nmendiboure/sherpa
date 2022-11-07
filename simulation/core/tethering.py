@@ -70,7 +70,7 @@ def tethering(rad51: RAD51,
             if rad51.donor_type[fragment_pos_right] not in ['null', 'dispersed']:
                 break
             if dummy_counter % pattern_size == 0:
-                mismatches_counter = 0
+                mismatches_counter_left = 0
             f = filament.sequence[fragment_pos_right]
             d = donor_chr_seq[current_donor_pos_right]
             if f != d:
@@ -119,7 +119,7 @@ def tethering(rad51: RAD51,
             if rad51.donor_type[fragment_pos_left] not in ['null', 'dispersed']:
                 break
             if dummy_counter % pattern_size == 0:
-                mismatches_counter = 0
+                mismatches_counter_right = 0
             f = filament.sequence[fragment_pos_left]
             d = donor_chr_seq[current_donor_pos_left]
             if f != d:

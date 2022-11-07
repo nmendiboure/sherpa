@@ -212,11 +212,16 @@ def invasion(rad51: RAD51,
         current_fragment = rad51.fragments[current_fragment_uid]
         current_fragment_pos = current_fragment.positions
         if rad51.donor_type[pos-1] == 'potential':
-            new_dloop.span = [rad_rdh_positions[ii_item+1], pos]
+            if ii_item == len(rad_rdh_positions)-1:
+                new_dloop.span = [0, pos]
+                new_dloop.comp = '0' + prot
+            else:
+                new_dloop.span = [rad_rdh_positions[ii_item + 1], pos]
+                new_dloop.comp = rad_rdh_id[ii_item + 1] + prot
             new_dloop.type = 'potential'
             new_dloop.size = new_dloop.span[1] - new_dloop.span[0] + 1
             new_dloop.fragment_uid = current_fragment_uid
-            new_dloop.comp = [rad_rdh_id[ii_item+1], prot]
+
             new_dloop.donor_locations = [current_fragment.donor_locations[0], current_fragment.donor_locations[-1]]
 
         elif rad51.donor_type[pos-1] == 'partial':
@@ -224,7 +229,7 @@ def invasion(rad51: RAD51,
             new_dloop.type = 'partial'
             new_dloop.size = new_dloop.span[1] - new_dloop.span[0] + 1
             new_dloop.fragment_uid = current_fragment_uid
-            new_dloop.comp = ['mm', prot]
+            new_dloop.comp = 'mm' + prot
             new_rad51.fragments[current_fragment_uid].extendable = 'nomore'
             new_dloop.donor_locations = [current_fragment.donor_locations[0], current_fragment.donor_locations[-1]]
 
