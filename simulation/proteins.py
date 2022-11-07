@@ -91,7 +91,7 @@ class RAD51(object):
             for uid in to_remove:
                 positions = self.fragments[uid].positions
                 self.bound_status[positions] = 'no'
-                self.bound_type[positions] = 'heterology'
+                self.bound_type[positions] = 'null'
                 self.bound_uid[positions] = -1
                 self.donor_bin[positions] = 'null'
                 self.donor_type[positions] = 'null'
