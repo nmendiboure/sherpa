@@ -24,6 +24,11 @@ from simulation.experiment import Protocol, PopTimeSeries, ContactBins, BindingT
 ##########################################################################################################
 """
 
+#   If Filament and Genome object have already been generated in the preprocessing main function
+#   you can import the outputs of these preprocessing as binary stored object called 'pickle'.
+#   Otherwise, it is Highly recommended to go in the utils.preprocess file and generate these files
+#   before running this main script.
+
 with open('./data/LYS2/Pickle/yeast_genome_object.pickle', 'rb') as file0:
     yeast_genome = pickle.load(file0)
     if yeast_genome.__class__ == Genome:
@@ -38,10 +43,21 @@ with open('./data/LYS2/Pickle/LY_filament_object.pickle', 'rb') as file1:
 filaments_list = [LY]
 filaments_uid = [LY.uid]
 
+#   Load contact matrix which has also been preprocessed.
+#   It is a concatenation of 1) Hi-C contact matrix between DSB break site and other bins in the genome
+#   and 2) the number of occurrence for each microhomologies of the filament
+#   in the genome wide (generally segment of 8 nts)
+
 contact_bin_matrix, bins_to_idx, bins_to_freq = contacts_bins_format(
     hic_contacts="./data/LYS2/LeftDSB_contacts_100000_110000_10kb.tsv",
     mh_bins_occurrences="./data/LYS2/microhomologies_bins_occurrences.csv",
     bin_size=10000)
+
+#   We have three dictionaries :
+#   bins_to_idx : for instance 'chr1_0_10000' -> 0, 'chr1_10000_1_20000' -> 1 etc ..
+#   bins_to_freq : the contact frequency between the filament and the genome bins
+#       for instance : 'chr1_0_10000' -> 0.000239, 'chr1_10000_1_20000' -> 0.0000596
+#   idx_to_bins : bins_to_idx but keys become values and values become keys
 idx_to_bins = {v: k for k, v in bins_to_idx.items()}
 
 
@@ -62,6 +78,9 @@ if __name__ == '__main__':
     #######                                      PARAMETERS                                            #######
     ##########################################################################################################
     """
+    #   Define all parameters uses in the simulation such as probabilities, number of time steps etc ...
+    #   All parameters are stored into a Protocol object
+
     sim_protocol = Protocol(progressbar=True,
                             seed=7091999,
                             num_time_step=2600,
@@ -75,7 +94,12 @@ if __name__ == '__main__':
                             nb_rdh54=3,
                             mismatches=3)
 
+    #   Choose a random seed, if None, the randoms process with changes at each running time
+    #   If the seed is fixed, every running try will be the same (very useful for debugging)
     np.random.seed(sim_protocol.seed)
+
+    #   Initialize the progressbars
+    #   Disable the progressbar if the simulation is running in debug mode
     c_pbar, f_pbar, t_pbar, n_pbar = (range(0) for _ in range(4))
     if is_debug() and sim_protocol.progressbar is True:
         sim_protocol.progressbar = False
@@ -86,15 +110,19 @@ if __name__ == '__main__':
     #####################################################################
     """
 
+    #   Construct all the needed directories to stored data and results
+    #   By default the name / id of the simulation is the concatenation
+    #   of its main parameters values
     dir_rec = './data/records/'
     if not os.path.exists(dir_rec):
         os.makedirs(dir_rec)
 
-    simu_id = '{0}_{1}_{2}_{3}_{4}'.format(str(sim_protocol.num_time_step),
-                                           str(sim_protocol.nb_cells),
-                                           str(sim_protocol.kon),
-                                           str(sim_protocol.koff1),
-                                           str(sim_protocol.koff2))
+    simu_id = '{0}_{1}_{2}_{3}_{4}_{5}'.format(str(sim_protocol.num_time_step),
+                                               str(sim_protocol.nb_cells),
+                                               str(sim_protocol.kon),
+                                               str(sim_protocol.koff1),
+                                               str(sim_protocol.koff2),
+                                               str(sim_protocol.mismatches))
 
     dir_simu = dir_rec + simu_id
     dir_ts = dir_simu + '/timeseries'
@@ -117,7 +145,8 @@ if __name__ == '__main__':
     #######                 CREATE RECORDING OBJECTS              #######
     #####################################################################
     """
-
+    #   Initialize PopTimeSeries object for aggregated individual trajectories
+    #   Initialize ContactBins object to stored contact between filament and bins over time
     pop_time_series = PopTimeSeries(timepoints=sim_protocol.num_time_step,
                                     lengths=filaments_uid,
                                     prob_detect={})
@@ -127,6 +156,8 @@ if __name__ == '__main__':
                                       lengths=filaments_uid,
                                       contacts={})
 
+    #   Proper creation and separation of data stored for each filament,
+    #   if we are running the script for multiple filament
     for ll in filaments_uid:
         pop_time_series.prob_detect[ll] = np.zeros(sim_protocol.num_time_step)
         chromosome_contacts.contacts[ll] = np.zeros([sim_protocol.num_time_step, len(bins_to_idx)], dtype=float)
@@ -141,6 +172,7 @@ if __name__ == '__main__':
     """
 
     if sim_protocol.progressbar:
+        #  Whole simulation Progressbar
         n_pbar = tqdm(total=sim_protocol.nb_cells * len(filaments_list) * sim_protocol.num_time_step,
                       position=0,
                       desc='Simulation',
@@ -148,6 +180,7 @@ if __name__ == '__main__':
                       colour='yellow',
                       bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
 
+        #  Cell Progressbar
         c_pbar = tqdm(total=sim_protocol.nb_cells,
                       position=1,
                       desc='Cell',
@@ -155,6 +188,7 @@ if __name__ == '__main__':
                       colour='green',
                       bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
 
+        #  Filament Progressbar
         f_pbar = tqdm(total=len(filaments_list),
                       position=2,
                       desc='Filament',
@@ -162,6 +196,7 @@ if __name__ == '__main__':
                       colour='blue',
                       bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
 
+        #  Time step Progressbar
         t_pbar = tqdm(total=sim_protocol.num_time_step,
                       position=3,
                       desc='Time point',
@@ -174,13 +209,21 @@ if __name__ == '__main__':
     #######                 START SIMULATION                      #######
     #####################################################################
     """
-    """ --- FOR EACH CELL --- """
+    #   The simulation is in the form :
+    #       for each cell in cells:
+    #           for each filament in filaments:
+    #               for t in timestep:
+    #                   run
 
+    """ --- FOR EACH CELL --- """
     for cell in range(sim_protocol.nb_cells):
+        #   Initialize a BindingTimeSeries to record for a certain number of cell,
+        #   their individual trajectories, such as number of homologies/hetetologies
+        #   or average length of dloop size etc ...
         sc_binding_ts = BindingTimeSeries(timepoints=sim_protocol.num_time_step,
                                           lengths=filaments_uid,
                                           bound={},
-                                          heterologies={})  # Over the course of an invasion round
+                                          heterologies={})
 
         for ll in filaments_uid:
             sc_binding_ts.bound[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
@@ -196,9 +239,18 @@ if __name__ == '__main__':
             #######           INITIALIZE NUCLEO FILAMENT PROTEINS         #######
             #####################################################################
             """
+
+            #   sei = single end invasion
+            #   sei_binding_tries: number of possible microhomologies ( of 8 nts) we can plit our filament of size N
             sei_bindings_tries = np.int64(np.floor((filament.length - 7) / 8))
+
+            #   Created RAD51 object that stores a lot of information concerning the filament and its contacts
+            #   Created a RAD54 that contains in fact both information concerning RAD54 and RDH54, and
+            #   information about formed Dloop
             occupied_rad51 = RAD51(filament=filament)
             occupied_rad54 = RAD54(nb_rad54=sim_protocol.nb_rad54, nb_rdh54=sim_protocol.nb_rdh54)
+
+            #   All the rad54 and rdh54 have to placed randomly along the filament
             occupied_rad54.placement(filament.length)
 
             """ --- FOR EACH TIME STEP --- """
@@ -211,7 +263,10 @@ if __name__ == '__main__':
                     #######           TETHERING / MICRO-HOMOLOGIZER               #######
                     #####################################################################
                     """
-
+                    #   If the filament shares homology somewhere in the genome,
+                    #   it will try to extend the fragment that is already bound to form bigger and stronger fragment
+                    #   This will only work if the fragment has been previously classified as
+                    #       extendable by the 'is_extendable' function
                     occupied_rad51 = tethering(rad51=occupied_rad51,
                                                rad54=occupied_rad54,
                                                filament=filament,
@@ -224,6 +279,7 @@ if __name__ == '__main__':
                 #######           GENOME WIDE SEARCH OF HOMOLOGIES            #######
                 #####################################################################
                 """
+                #   Search for every free site on the filament if we can bind another microhomology
                 occupied_rad51 = genome_wide_sei(rad51=occupied_rad51,
                                                  rad54=occupied_rad54,
                                                  initial_binding_tries=sei_bindings_tries,
@@ -232,6 +288,9 @@ if __name__ == '__main__':
                                                  bins_matrix=contact_bin_matrix,
                                                  idx_to_bins=idx_to_bins)
 
+                #   For each new bound microhomologies, we look if they are extendable, at least for pattern of
+                #       x (parameters 'extendable_size') nts at both right and left of the newly bound microhomologies
+                #   We are allowing a certain number of mismatches
                 occupied_rad51 = is_extendable(rad51=occupied_rad51,
                                                filament=filament,
                                                genome=yeast_genome,
@@ -244,6 +303,10 @@ if __name__ == '__main__':
                 #####################################################################
                 """
 
+                #   As there is a probability of association called Kon into the function genome_wide_sei,
+                #   there is also a probability of dissociation called Koff  (1)
+                #   This probability changes according the size of the bound fragment and the number
+                #   of homologies that it contains.
                 occupied_rad51 = fragment_disruption(rad51=occupied_rad51,
                                                      koff1=sim_protocol.koff1)
 
@@ -252,8 +315,19 @@ if __name__ == '__main__':
                 #######      GENOME INVASION / DLOOP FORMATION  /  KOFF2      #######
                 #####################################################################
                 """
-
+                #   When we get a longer enough fragment bound to the filament and that this one is
+                #   'touching' a rad54, motor protein, it will trigger the formation of a dloop.
+                #   For the moment there is few rules:
+                #       - Only rad54 can move
+                #       - rad54 only move from 3' to 5'
+                #       - rad54 movement are stopped if it encounters a rdh54, another rad54,
+                #           or a too high number of mismatches
                 occupied_rad51, occupied_rad54 = invasion(rad51=occupied_rad51, rad54=occupied_rad54)
+
+                #   In the same way we have koff (1) to disrupt and regulates microhomologies binding and fragment
+                #   extensions, we now have koff (2) which acts similar but only over the dloop, also called zipped
+                #   fragment, because there are stronger, and thus it's harder to disrupt than no zipped fragment.
+                #   Generally, koff2 << koff1
                 occupied_rad51, occupied_rad54 = dloop_disruption(rad51=occupied_rad51,
                                                                   rad54=occupied_rad54,
                                                                   koff2=sim_protocol.koff2)
@@ -263,9 +337,12 @@ if __name__ == '__main__':
                 #######              PROBABILITY OF DETECTION                 #######
                 #####################################################################
                 """
+                #   probability of detection, as attribute of the PopTimeSeries object,
+                #   makes the links with the experimental results of DLC and maybe DLE
+                #   We arbitrary choose a crosslink density of 500 nts
                 prob_detection = 0
                 if occupied_rad51.state != 'unbound':
-                    prob_detection = len(np.where(occupied_rad51.donor_type == 'potential')[0])
+                    prob_detection = len(np.where(occupied_rad51.invasion_status == 'yes')[0])
                     prob_detection /= 500
                 if prob_detection > 1:
                     prob_detection = 1
@@ -288,6 +365,17 @@ if __name__ == '__main__':
                 #######       PROBABILITY OF STARTING EXTENSION    / KE1-2    #######
                 #####################################################################
                 """
+
+                #   If there is a dloop at the very end of the filament, i.e, a terminal dloop,
+                #   There is a probability KE1 to interupt the homology search process and start to mend the filament at
+                #   its end
+
+                #   If the end of the filament isn't zipped or doesn't belong t a dloop, we still look if there are no
+                #   other dloop formed in front of the end, i.e, internal dloop.
+                #   If it is the case, there is a probability KE2 to interupt the homology search process
+                #   and start to mend the filament at this specific internal site
+                #   In that case, remaining part of the filament beyond the selected dloop are cut and the filament is
+                #   elongated over its donor
 
                 extension_site = trigger_extension(rad54=occupied_rad54,
                                                    ke1=sim_protocol.ke1,
