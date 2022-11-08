@@ -240,3 +240,33 @@ def invasion(rad51: RAD51,
     return new_rad51, new_rad54
 
 
+""""
+#####################################################################
+#######           PROBABILITY OF STARTING EXTENSION           #######
+#####################################################################
+"""
+
+
+def trigger_extension(ke1: int | float,
+                      ke2: int | float,
+                      rad54: RAD54) -> dict:
+    cut_site = {}
+    zipped = [uid for uid in list(rad54.dloops.keys())]
+    if len(zipped) == 0:
+        return cut_site
+
+    if ke1 == ke2 == 0:
+        return cut_site
+
+    last_rad54 = list(rad54.positions.keys())[0]
+    if last_rad54 in zipped and ke1 > 0:
+        yke1 = np.random.uniform(0, 1)
+        if yke1 < ke1:
+            cut_site[last_rad54] = 'terminal'
+    elif ke2 > 0:
+        current_dloop = np.random.choice(zipped)
+        yke2 = np.random.uniform(0, 1)
+        if yke2 < ke2:
+            cut_site[current_dloop.uid] = 'internal'
+
+    return cut_site

@@ -11,7 +11,7 @@ from collections import Counter
 from utils.tools import is_debug
 from utils.preprocess import contacts_bins_format
 from simulation.plots import simple_plot, heatmap
-from simulation.core.core import genome_wide_sei, is_extendable, invasion
+from simulation.core.core import genome_wide_sei, is_extendable, invasion, trigger_extension
 from simulation.core.tethering import tethering
 from simulation.core.disruption import fragment_disruption, dloop_disruption
 from simulation.proteins import RAD51, RAD54
@@ -63,16 +63,16 @@ if __name__ == '__main__':
     ##########################################################################################################
     """
     sim_protocol = Protocol(progressbar=True,
-                            seed=1999,
-                            num_time_step=2400,
-                            nb_cells=50,
+                            seed=7091999,
+                            num_time_step=2600,
+                            nb_cells=65,
                             kon=0.8,
                             koff1=0.2,
                             koff2=0.005,
-                            ke1=0,
-                            ke2=0,
+                            ke1=0.001,
+                            ke2=0.0001,
                             nb_rad54=8,
-                            nb_rdh54=2,
+                            nb_rdh54=3,
                             mismatches=3)
 
     np.random.seed(sim_protocol.seed)
@@ -285,11 +285,24 @@ if __name__ == '__main__':
 
                 """
                 #####################################################################
+                #######       PROBABILITY OF STARTING EXTENSION    / KE1-2    #######
+                #####################################################################
+                """
+
+                extension_site = trigger_extension(rad54=occupied_rad54,
+                                                   ke1=sim_protocol.ke1,
+                                                   ke2=sim_protocol.ke2)
+
+                if len(extension_site) > 0:
+                    break
+
+                """
+                #####################################################################
                 #######                      RECORDING DATA                   #######
                 #####################################################################
                 """
 
-                if saver < 10:
+                if saver < 16:
                     occupancies = np.where(occupied_rad51.bound_status == 'yes')[0]
                     sc_binding_ts.bound[filament.uid][t] = len(occupancies)
                     sc_binding_ts.heterologies[filament.uid][t] = \
@@ -321,14 +334,14 @@ if __name__ == '__main__':
         df_sc_binding_ts = sc_binding_ts.to_pandas()
         df_sc_binding_ts.to_csv(dir_ts + '/timeseries_' + simu_id + '_cell_' + str(cell) + '.csv', sep='\t')
 
-        if saver < 10:
+        if saver < 16:
             """ --- single cell timeseries plots --- """
             simple_plot(x=np.arange(sim_protocol.num_time_step),
                         y=np.asarray(list(sc_binding_ts.heterologies.values())),
                         xlab='time (no. unit)',
                         ylab='heterologies (nts)',
                         labels=filaments_uid,
-                        figsize=(20, 12),
+                        figsize=(22, 12),
                         export_name=dir_plot + '/heterologies_' + str(cell) + '.png')
             saver += 1
 
@@ -343,7 +356,7 @@ if __name__ == '__main__':
                 title='Aggregated time series for homologies',
                 xlab='time (no. unit)',
                 ylab='Probability of detection',
-                figsize=(20, 12),
+                figsize=(22, 12),
                 export_name=dir_plot + '/population_timeseries' + '_homologies')
 
     for f_uid in filaments_uid:
