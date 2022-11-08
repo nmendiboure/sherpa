@@ -25,26 +25,32 @@ def genome_wide_sei(rad51: RAD51,
                     kon: int | float,
                     bins_matrix: Optional[np.ndarray],
                     idx_to_bins: Optional[dict]) -> RAD51:
+    #   Deepcopy of rad51 object to not affect the original
     new_rad51 = copy.deepcopy(rad51)
-    # don't let those already occupied be chosen
+
+    #   Find on the filament the sites that have not been bound to a DNA molecule
+    #   Don't let those already occupied be chosen
     open_sites = rad51.find_occupancies(filament=filament,
                                         rad54_and_rdh=list(rad54.positions.keys()))
 
-    if len(open_sites) == 0:  # if all the sites are occupied
+    #   If all the sites are occupied
+    if len(open_sites) == 0:
         return new_rad51
 
+    #   Declare empty np.ndarray
     matches = np.array([], dtype=int)
     bins = np.array([], dtype='<U22')
     donor_locations = np.array([], dtype='<U16')
 
     for binding_try in range(initial_binding_tries):
         if len(open_sites) == 1:
-            # if there is only one available site,the last remaining site appends the vector matches
+            # If there is only one available site,the last remaining site appends the vector matches
             current_match = open_sites[0]
 
         else:
-            # We draw a site among those available which will be matched with an MH according to the respective
-            # probabilities of the MHs :
+            #   We draw a site at random among those available
+            #   which will be matched with an MH according to :
+            #       1) the probability for the filament to contact a bin
 
             probs1 = \
                 filament.mh_probabilities[open_sites] / np.sum(filament.mh_probabilities[open_sites])
