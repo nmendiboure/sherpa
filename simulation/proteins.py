@@ -53,50 +53,6 @@ class RAD51(object):
             new_indices = np.delete(indices, rm)
         return new_indices
 
-    def fragment_disruption(self, koff1: float):
-        def compute_koff1(koff: float, x: int) -> float:
-            match x:
-                case y if y in range(0, 8):
-                    return 1
-                case 8:
-                    return koff
-                case y if y in range(9, 12):
-                    return koff / 2
-                case y if y in range(12, 15):
-                    return koff / 4
-                case y if y in range(15, 18):
-                    return koff / 8
-                case y if y in range(18, 28):
-                    return koff / 16
-                case y if y in range(28, 48):
-                    return koff / 100
-                case _:
-                    return koff / 1000
-
-        to_remove = []
-        for fragment in self.fragments.values():
-            if fragment.invaded == 'yes':
-                continue
-            this_fragment_uid = fragment.uid
-            nb_homologies = fragment.size - len(fragment.mismatches_positions)
-            this_fragment_koff1 = compute_koff1(koff=koff1, x=nb_homologies)
-
-            yy = np.random.choice([True, False], size=1,  replace=True,
-                                  p=[this_fragment_koff1, 1 - this_fragment_koff1])[0]
-
-            if yy:
-                to_remove.append(this_fragment_uid)
-
-        if len(to_remove) > 0:
-            for uid in to_remove:
-                positions = self.fragments[uid].positions
-                self.bound_status[positions] = 'no'
-                self.bound_type[positions] = 'null'
-                self.bound_uid[positions] = -1
-                self.donor_bin[positions] = 'null'
-                self.donor_type[positions] = 'null'
-                del self.fragments[uid]
-
     def get_all_fragments_positions(self):
         pos = []
         for fragment in self.fragments.values():

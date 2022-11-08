@@ -11,8 +11,9 @@ from collections import Counter
 from utils.tools import is_debug
 from utils.preprocess import contacts_bins_format
 from simulation.plots import simple_plot, heatmap
-from simulation.core.core import genome_wide_sei, is_extendable, invasion, dloop_disruption
+from simulation.core.core import genome_wide_sei, is_extendable, invasion
 from simulation.core.tethering import tethering
+from simulation.core.disruption import fragment_disruption, dloop_disruption
 from simulation.proteins import RAD51, RAD54
 from simulation.genome import Genome, Filament, MicroHomology
 from simulation.experiment import Protocol, PopTimeSeries, ContactBins, BindingTimeSeries
@@ -62,17 +63,17 @@ if __name__ == '__main__':
     ##########################################################################################################
     """
     sim_protocol = Protocol(progressbar=True,
-                            seed=10,
-                            num_time_step=1200,
-                            nb_cells=32,
+                            seed=1999,
+                            num_time_step=2400,
+                            nb_cells=50,
                             kon=0.8,
                             koff1=0.2,
-                            koff2=0.1,
+                            koff2=0.005,
                             ke1=0,
                             ke2=0,
                             nb_rad54=8,
                             nb_rdh54=2,
-                            mismatches=4)
+                            mismatches=3)
 
     np.random.seed(sim_protocol.seed)
     c_pbar, f_pbar, t_pbar, n_pbar = (range(0) for _ in range(4))
@@ -243,11 +244,12 @@ if __name__ == '__main__':
                 #####################################################################
                 """
 
-                occupied_rad51.fragment_disruption(koff1=sim_protocol.koff1)
+                occupied_rad51 = fragment_disruption(rad51=occupied_rad51,
+                                                     koff1=sim_protocol.koff1)
 
                 """
                 #####################################################################
-                #######          GENOME INVASION / DLOOP FORMATION            #######
+                #######      GENOME INVASION / DLOOP FORMATION  /  KOFF2      #######
                 #####################################################################
                 """
 
@@ -326,7 +328,7 @@ if __name__ == '__main__':
                         xlab='time (no. unit)',
                         ylab='heterologies (nts)',
                         labels=filaments_uid,
-                        figsize=(16, 12),
+                        figsize=(20, 12),
                         export_name=dir_plot + '/heterologies_' + str(cell) + '.png')
             saver += 1
 
@@ -341,7 +343,7 @@ if __name__ == '__main__':
                 title='Aggregated time series for homologies',
                 xlab='time (no. unit)',
                 ylab='Probability of detection',
-                figsize=(16, 12),
+                figsize=(20, 12),
                 export_name=dir_plot + '/population_timeseries' + '_homologies')
 
     for f_uid in filaments_uid:
