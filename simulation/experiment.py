@@ -54,13 +54,15 @@ class BindingTimeSeries(object):
     lengths: list[str | int | float]
     bound: dict[str, list[float] | np.ndarray]
     heterologies: dict[str, list[float] | np.ndarray]
+    homologies: dict[str, list[float] | np.ndarray]
 
     def to_pandas(self) -> pd.DataFrame:
         df = pd.DataFrame(
             {'timepoint': np.tile(np.arange(self.timepoints, dtype=int), len(self.lengths)),
              'length': np.repeat(self.lengths, self.timepoints),
              'bound': np.concatenate([self.bound[f] for f in self.lengths]),
-             'heterologies': np.concatenate([self.heterologies[f] for f in self.lengths])}
+             'heterologies': np.concatenate([self.heterologies[f] for f in self.lengths]),
+             'homologies': np.concatenate([self.homologies[f] for f in self.lengths])}
         )
 
         return df

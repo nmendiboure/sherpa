@@ -82,14 +82,14 @@ if __name__ == '__main__':
     #   All parameters are stored into a Protocol object
 
     sim_protocol = Protocol(progressbar=True,
-                            seed=7091999,
-                            num_time_step=2400,
-                            nb_cells=50,
+                            seed=71,
+                            num_time_step=100,
+                            nb_cells=10,
                             kon=0.8,
                             koff1=0.2,
                             koff2=0.005,
-                            ke1=0.0001,
-                            ke2=0.00001,
+                            ke1=0.0002,
+                            ke2=0.00002,
                             nb_rad54=8,
                             nb_rdh54=2,
                             mismatches=2)
@@ -217,17 +217,23 @@ if __name__ == '__main__':
 
     """ --- FOR EACH CELL --- """
     for cell in range(sim_protocol.nb_cells):
+        cell_dir_plot = dir_plot + '/' + str(celltracker)
+        if not os.path.exists(cell_dir_plot):
+            os.makedirs(cell_dir_plot)
+
         #   Initialize a BindingTimeSeries to record for a certain number of cell,
         #   their individual trajectories, such as number of homologies/hetetologies
         #   or average length of dloop size etc ...
         sc_binding_ts = BindingTimeSeries(timepoints=sim_protocol.num_time_step,
                                           lengths=filaments_uid,
                                           bound={},
-                                          heterologies={})
+                                          heterologies={},
+                                          homologies={})
 
         for ll in filaments_uid:
             sc_binding_ts.bound[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
             sc_binding_ts.heterologies[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
+            sc_binding_ts.homologies[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
 
         """ --- FOR EACH FRAGMENT --- """
         if sim_protocol.progressbar:
@@ -343,7 +349,7 @@ if __name__ == '__main__':
                 prob_detection = 0
                 if occupied_rad51.state != 'unbound':
                     prob_detection = len(np.where(occupied_rad51.invasion_status == 'yes')[0])
-                    prob_detection /= 500
+                    prob_detection /= 800
                 if prob_detection > 1:
                     prob_detection = 1
                 pop_time_series.prob_detect[filament.uid][t] += prob_detection
@@ -388,18 +394,19 @@ if __name__ == '__main__':
                         sleep(0.0001)
                     break
 
-
                 """
                 #####################################################################
                 #######                      RECORDING DATA                   #######
                 #####################################################################
                 """
 
-                if saver < 16:
+                if saver < 9:
                     occupancies = np.where(occupied_rad51.bound_status == 'yes')[0]
                     sc_binding_ts.bound[filament.uid][t] = len(occupancies)
                     sc_binding_ts.heterologies[filament.uid][t] = \
                         len(np.where(occupied_rad51.bound_type[occupancies] == 'heterology')[0])
+                    sc_binding_ts.homologies[filament.uid][t] = \
+                        len(np.where(occupied_rad51.bound_type[occupancies] == 'homology')[0])
 
                 if sim_protocol.progressbar:
                     if t % 10 == 0:
@@ -427,15 +434,31 @@ if __name__ == '__main__':
         df_sc_binding_ts = sc_binding_ts.to_pandas()
         df_sc_binding_ts.to_csv(dir_ts + '/timeseries_' + simu_id + '_cell_' + str(cell) + '.csv', sep='\t')
 
-        if saver < 16:
+        if saver < 9:
             """ --- single cell timeseries plots --- """
+            simple_plot(x=np.arange(sim_protocol.num_time_step),
+                        y=np.asarray(list(sc_binding_ts.bound.values())),
+                        xlab='time (no. unit)',
+                        ylab='bounds (nts)',
+                        labels=filaments_uid,
+                        figsize=(22, 12),
+                        export_name=cell_dir_plot + '/bounds_' + str(cell) + '.png')
+
             simple_plot(x=np.arange(sim_protocol.num_time_step),
                         y=np.asarray(list(sc_binding_ts.heterologies.values())),
                         xlab='time (no. unit)',
                         ylab='heterologies (nts)',
                         labels=filaments_uid,
                         figsize=(22, 12),
-                        export_name=dir_plot + '/heterologies_' + str(cell) + '.png')
+                        export_name=cell_dir_plot + '/heterologies_' + str(cell) + '.png')
+
+            simple_plot(x=np.arange(sim_protocol.num_time_step),
+                        y=np.asarray(list(sc_binding_ts.homologies.values())),
+                        xlab='time (no. unit)',
+                        ylab='homologies (nts)',
+                        labels=filaments_uid,
+                        figsize=(22, 12),
+                        export_name=cell_dir_plot + '/homologies_' + str(cell) + '.png')
             saver += 1
 
     # go next cell
