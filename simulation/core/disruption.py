@@ -119,10 +119,14 @@ def dloop_disruption(rad51: RAD51,
             case y if y > 64:
                 return koff / 16
 
-    for ii_dlp, (dlp_uid, dloop) in enumerate(rad54.dloops.items()):
+    if len(rad54.dloops) == 0:
+        return new_rad51, new_rad54
+
+    for ii_dlp, (dlp_uid, dloop) in enumerate(list(rad54.dloops.items())):
         this_dloop_koff2 = compute_koff2(koff=koff2, x=dloop.size)
         zipped_fragment_uid = dloop.fragment_uid
-        dloop_positions = np.arange(dloop.span[0], dloop.span[1])
+        dloop_positions = np.arange(dloop.span[0], dloop.span[1]+1)
+
         #   Draw at random a float between [0, 1[ with uniform low
         yy = np.random.choice([True, False], size=1, replace=True, p=[this_dloop_koff2, 1 - this_dloop_koff2])[0]
         if yy:

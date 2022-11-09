@@ -300,7 +300,6 @@ def invasion(rad51: RAD51,
         new_dloop = Dloop(uid=pos)
         current_fragment_uid = rad51.bound_uid[pos-1]
         current_fragment = rad51.fragments[current_fragment_uid]
-        current_fragment_pos = current_fragment.positions
         #   'potential' means that we succeed to extend a fragment/microhomology to its nearest 3' rad54
         #   and its nearest other rad54 or rdh54 on its 5'
         if rad51.donor_type[pos-1] == 'potential':
@@ -308,10 +307,10 @@ def invasion(rad51: RAD51,
             #   comp defined the nature of the current dloop,
             #   for example 0-rad54, rad54-rad54, rdh54-rad54 for potential fragments
             if ii_item == len(rad_rdh_positions)-1:
-                new_dloop.span = [0, pos]
+                new_dloop.span = [0, current_fragment.span[1]]
                 new_dloop.comp = '0' + prot
             else:
-                new_dloop.span = [rad_rdh_positions[ii_item + 1], pos]
+                new_dloop.span = [current_fragment.span[0], current_fragment.span[1]]
                 new_dloop.comp = rad_rdh_id[ii_item + 1] + prot
             new_dloop.type = 'potential'
             new_dloop.size = new_dloop.span[1] - new_dloop.span[0] + 1
@@ -323,7 +322,7 @@ def invasion(rad51: RAD51,
         #   but not toward its nearest rad/rdh54 on 5'. Instead, we extended it until a mismatch position,
         #   so the dloop cannot be fill full
         elif rad51.donor_type[pos-1] == 'partial':
-            new_dloop.span = [current_fragment.span[0], pos]
+            new_dloop.span = [current_fragment.span[0], current_fragment.span[1]]
             new_dloop.type = 'partial'
             new_dloop.size = new_dloop.span[1] - new_dloop.span[0] + 1
             new_dloop.fragment_uid = current_fragment_uid
@@ -333,7 +332,7 @@ def invasion(rad51: RAD51,
 
         #   Just keep up to date the rad51 and rad54 occupancies
         new_rad51.fragments[current_fragment_uid].invaded = 'yes'
-        new_rad51.invasion_status[current_fragment_pos] = 'yes'
+        new_rad51.invasion_status[current_fragment.positions] = 'yes'
         new_rad54.dloops[pos] = new_dloop
 
     return new_rad51, new_rad54

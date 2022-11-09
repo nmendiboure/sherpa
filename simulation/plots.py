@@ -29,6 +29,7 @@ def simple_plot(x: Union[np.ndarray, list],
         fig.show()
     if export_name is not None:
         fig.savefig(export_name + '.png')
+    plt.close()
 
 
 def heatmap(f_input: str,
