@@ -11,7 +11,21 @@ class RAD51(object):
                  state='unbound'):
         """
         Constructor init method
+        :param filament: Filament object, current invading filament, example : LY
+        :param state: initial state of the filament, by default 'unbound'
         """
+        #   state : 'bound' or 'unbound', if there are or not microhomologies bound to the filament
+        #   positions : range of position (0, len(filament)
+        #   fragment : list of Fragment object
+        #       fragment are either newly bound microhomology, zipped dloop, or microhomology that have been extended
+        #       a little more
+        #   bound_status : is the position x bound to something in the genome, 'yes' or 'no' generally
+        #   bound_uid : uid of the fragment or mh bound at the positions x
+        #   bound_type : is the filament bound to a homology or a heterology for the position x
+        #   invasion_status : is the positions x part of dloop or zipped fragment, 'yes' or 'no' generally
+        #   donor_bin : bin of the donor bound to the position x
+        #   donor_type : is the donor bound to the position x a dispersed one, partial or potential (cf tethering)
+
         self.state = state
         self.positions = np.arange(filament.length)
         self.fragments: Dict[int: Fragment] = {}
@@ -24,12 +38,26 @@ class RAD51(object):
 
     def find_occupancies(self,
                          filament: Filament,
-                         rad54_and_rdh: List[int]) -> np.array:
-        indices = np.arange(filament.length - 7)
+                         rad54_and_rdh: List[int],
+                         microhomology_size: int = 8) -> np.array:
+        """
+        :param filament: Filament object, current invading filament, example : LY
+        :param rad54_and_rdh: list, positions of rad54 and rdh54 placed on the filament
+        :param microhomology_size: int, size of microhomologies
+        :return: np.ndarray, indices of free site, not already bound to something
+        """
+
+        #   start + n = end
+        n = microhomology_size - 1
+        #   Get all possible sites of microhomology
+        indices = np.arange(filament.length - n)
         if self.state == "unbound":
             return indices
 
+        #   Get al occupied sites, in the for of list[fragment_positions]
         occupied_pos = self.get_all_fragments_positions()
+        #   For each fragment positions, take into account the n positions before the first one
+        #   For each fragment positions, take into account the n positions after the last one
         first_fragments_pos = np.array([], dtype=int)
         last_fragments_pos = np.array([], dtype=int)
         for p in occupied_pos:
@@ -39,33 +67,48 @@ class RAD51(object):
             else:
                 first_fragments_pos = np.append(first_fragments_pos, p)
 
+        #   Compute all the position either already occupied either that can not be occupied because to close to a
+        #   microhomology (risk of overlapping)
         rm1 = np.concatenate(occupied_pos)
-        rm2 = varange(first_fragments_pos, 7)
-        rm3 = varange(last_fragments_pos, 7)
-        rm4 = varange(np.asarray(rad54_and_rdh), 7)
+        rm2 = varange(first_fragments_pos, n)
+        rm3 = varange(last_fragments_pos, n)
+        rm4 = varange(np.asarray(rad54_and_rdh), n)
 
+        #   Remove duplication, sort and keep only positive indices
         rm = np.unique(np.concatenate([rm1, rm2, rm3, rm4], dtype=int))
         rm = rm[np.where((rm >= 0) & (rm < len(indices)))[0]]
 
         if len(rm) == len(indices):
             return np.array([], dtype=int)
         else:
+            #   only keep what is not already occupied
             new_indices = np.delete(indices, rm)
         return new_indices
 
     def get_all_fragments_positions(self):
+        """
+        :return: a list of all fragment positions
+        """
         pos = []
         for fragment in self.fragments.values():
             pos.append(fragment.positions)
         return pos
 
     def get_all_fragments_uids(self):
+        """
+        :return: list containing all fragments unique identifier (uid)
+        """
         return list(self.fragments.keys())
 
 
 class RAD54(object):
     def __init__(self, nb_rad54: int, nb_rdh54: int):
 
+        #   nb_rad54 : number of rad54 to place on the filament
+        #   nb_rdh54 : number of rdh54 to place on the filament
+        #   positions : dict containing as key all the position of proteins,
+        #       and as values if there are either rad54 or rdh54
+        #   dloop : list of Dloop objects, containing all formed dloop information
         self.nb_rad54 = nb_rad54
         self.nb_rdh54 = nb_rdh54
         self.positions: Dict[int: str] = {}
@@ -74,6 +117,10 @@ class RAD54(object):
     def placement(self,
                   sequence_length: int,
                   endpoint: bool = True):
+        """
+        :param sequence_length: int, len of the filament's sequence
+        :param endpoint: bool, if you want to force the placement a rad54 at the end of the filament (in 3')
+        """
         positions = []
         proteins = []
         available_rad54 = self.nb_rad54
@@ -87,6 +134,7 @@ class RAD54(object):
         to_place = available_rad54 + available_rdh54
         while to_place > 0:
             new_location = int(np.random.uniform(0, sequence_length))
+            #   if new_location is already into the positions, restart the draw
             if new_location in positions:
                 continue
             else:
