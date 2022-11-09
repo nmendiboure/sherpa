@@ -12,8 +12,21 @@ from simulation.proteins import RAD51, RAD54
 """
 
 
-def fragment_disruption(rad51: RAD51, koff1: float):
+def fragment_disruption(rad51: RAD51, koff1: float) -> RAD51:
+    """
+    :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
+    :param koff1: float, basal dissociation probability for microhomology and fragment
+    :return: a rad51 object without fragment or mh that have been disrupted
+    """
     def compute_koff1(koff: float, x: int) -> float:
+        """
+        :param koff: float, koff1
+        :param x: int, size of current fragment
+        :return: int, a weighted koff1 according to the number of homology
+        """
+        #   Higher is the size and the number of homology that composes the fragment
+        #   Lower will be the koff1 probability
+        #   According to Qi et al. Cell 2015
         match x:
             case y if y in range(0, 8):
                 return 1
@@ -32,6 +45,7 @@ def fragment_disruption(rad51: RAD51, koff1: float):
             case _:
                 return koff / 1000
 
+    #   Deepcopy of rad51 object
     new_rad51 = copy.deepcopy(rad51)
     to_remove = []
     for fragment in rad51.fragments.values():
@@ -41,6 +55,8 @@ def fragment_disruption(rad51: RAD51, koff1: float):
         nb_homologies = fragment.size - len(fragment.mismatches_positions)
         this_fragment_koff1 = compute_koff1(koff=koff1, x=nb_homologies)
 
+        #   Draw at random a float (yy) between [0,1[ according to a uniform low
+        #   if yy is lower than koff1, then there is dissociation of the filament
         yy = np.random.choice([True, False], size=1,  replace=True,
                               p=[this_fragment_koff1, 1 - this_fragment_koff1])[0]
 
@@ -71,10 +87,24 @@ def dloop_disruption(rad51: RAD51,
                      rad54: RAD54,
                      koff2: int | float) -> Tuple[RAD51, RAD54]:
 
+    """
+    :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
+    :param rad54: RAD54 object, contains information about the motor rad54 and paralogous rdh54, and formed dloops
+    :param koff2: float, basal dissociation probability for dloops
+    :return: tuple of RAD51 and RAD54
+    """
+
+    #   Deepcopy
     new_rad51 = copy.deepcopy(rad51)
     new_rad54 = copy.deepcopy(rad54)
 
     def compute_koff2(koff, x):
+        """
+        :param koff: float, koff2
+        :param x: int, size of the dloop
+        :return: float, weighted koff2 according to the size of Dloop
+        """
+        #   Higher is the size of the Dloop lower will be the koff2 probability
         match x:
             case y if y <= 8:
                 return 1
@@ -93,6 +123,7 @@ def dloop_disruption(rad51: RAD51,
         this_dloop_koff2 = compute_koff2(koff=koff2, x=dloop.size)
         zipped_fragment_uid = dloop.fragment_uid
         dloop_positions = np.arange(dloop.span[0], dloop.span[1])
+        #   Draw at random a float between [0, 1[ with uniform low
         yy = np.random.choice([True, False], size=1, replace=True, p=[this_dloop_koff2, 1 - this_dloop_koff2])[0]
         if yy:
             new_rad51.bound_status[dloop_positions] = 'no'
