@@ -83,16 +83,16 @@ if __name__ == '__main__':
 
     sim_protocol = Protocol(progressbar=True,
                             seed=7091999,
-                            num_time_step=2600,
-                            nb_cells=65,
+                            num_time_step=2400,
+                            nb_cells=50,
                             kon=0.8,
                             koff1=0.2,
                             koff2=0.005,
-                            ke1=0.001,
-                            ke2=0.0001,
+                            ke1=0.0001,
+                            ke2=0.00001,
                             nb_rad54=8,
-                            nb_rdh54=3,
-                            mismatches=3)
+                            nb_rdh54=2,
+                            mismatches=2)
 
     #   Choose a random seed, if None, the randoms process with changes at each running time
     #   If the seed is fixed, every running try will be the same (very useful for debugging)
@@ -382,7 +382,12 @@ if __name__ == '__main__':
                                                    ke2=sim_protocol.ke2)
 
                 if len(extension_site) > 0:
+                    if sim_protocol.progressbar:
+                        n_pbar.update(sim_protocol.num_time_step - t)
+                        t_pbar.update(sim_protocol.num_time_step - t)
+                        sleep(0.0001)
                     break
+
 
                 """
                 #####################################################################

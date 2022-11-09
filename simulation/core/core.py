@@ -379,6 +379,6 @@ def trigger_extension(ke1: int | float,
         current_dloop = np.random.choice(zipped)
         yke2 = np.random.uniform(0, 1)
         if yke2 < ke2:
-            cut_site[current_dloop.uid] = 'internal'
+            cut_site[current_dloop] = 'internal'
 
     return cut_site
