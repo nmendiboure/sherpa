@@ -35,13 +35,23 @@ with open('./data/LYS2/Pickle/yeast_genome_object.pickle', 'rb') as file0:
         print('Pickle : Successful importation of the Yeast genome')
 
 
-with open('./data/LYS2/Pickle/L500_filament_object.pickle', 'rb') as file1:
-    L500 = pickle.load(file1)
-    if L500.__class__ == Filament and L500.microhomologies[0].__class__ == MicroHomology:
-        print('Pickle : Successful importation of L500 filament')
+# with open('./data/LYS2/Pickle/L500_filament_object.pickle', 'rb') as file1:
+#     L500 = pickle.load(file1)
+#     if L500.__class__ == Filament and L500.microhomologies[0].__class__ == MicroHomology:
+#         print('Pickle : Successful importation of L500 filament')
+# 
+# filaments_list = [L500]
+# filaments_uid = [L500.uid]
 
-filaments_list = [L500]
-filaments_uid = [L500.uid]
+
+with open('./data/LYS2/Pickle/LY_filament_object.pickle', 'rb') as file1:
+    LY = pickle.load(file1)
+    if LY.__class__ == Filament and LY.microhomologies[0].__class__ == MicroHomology:
+        print('Pickle : Successful importation of LY filament')
+
+filaments_list = [LY]
+filaments_uid = [LY.uid]
+
 
 #   Load contact matrix which has also been preprocessed.
 #   It is a concatenation of 1) Hi-C contact matrix between DSB break site and other bins in the genome
