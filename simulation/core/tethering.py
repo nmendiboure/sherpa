@@ -18,15 +18,35 @@ def tethering(rad51: RAD51,
               genome: Genome,
               mismatches_threshold: int | float,
               pattern_size: int = 8) -> RAD51:
+    """
+    :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
+    :param rad54: RAD54 object, contains information about the motor rad54 and paralogous rdh54, and formed dloops
+    :param filament: Filament object, contains current filament identity, length, sequence, and microhomologies
+    :param genome: Genome object, contains the yeast_genome sequences per chromosome
+    :param mismatches_threshold: int, the maximum number of mismatches allowed for the extendable fragment
+    :param pattern_size: int, size of pattern at which the mismatches counter will be set to 0,
+        generally equal the length of microhomologies
+    :return: RAD51 object, with information about the newly extended fragment
+    """
+
+    #   Deepcopy of rad51
     new_rad51 = copy.deepcopy(rad51)
+
+    #   Set a list with only extendable fragment, from the is_extendable function
     extendable = [f for f in rad51.fragments.values() if f.extendable == 'yes']
-    extendable = np.random.permutation(extendable)
+    #   Set a list of all positions of rad/rdh54
     rad_and_rdh_pos = np.asarray(list(rad54.positions.keys()))
+    #   If no fragment are extendable, just go back to the main, return a not modified rad51 object
     if len(extendable) == 0:
         return new_rad51
+    #  Make a random permutation of all the fragments so that they will be extended in a random order
     if len(extendable) > 1:
         extendable = np.random.permutation(extendable)
     for fragment in extendable:
+        #   bds for Boundaries, i.e., start and stop, or min and max positions of the fragment that will be extended
+        #   the min pos will be located on 5', if is either the nearest rad4 or the nearest rdh54.
+        #   It is the same for the max position, located in 3' of the candidate fragment, rad54 or rdh54
+        #   To sum up, our fragment will be confined between two rad54, or two rdh54, or between a rad54 and a rdh54
         bds = [
             find_nearest(array=list(rad54.positions.keys()),
                          key=fragment.uid,
@@ -36,14 +56,16 @@ def tethering(rad51: RAD51,
                          mode='upper',
                          maxi=len(rad51.positions) - 1)
         ]
-
+        #   Deep copy of the current candidate fragment
         new_fragment = copy.deepcopy(fragment)
+        #   split fragment's attribute donor_location in multiple variables
+        #   for instance : 'chr5_5to3_12123' -> 'chr5', '5to3', '12123', 'chr5_10000_20000'
         donor_chr_id, donor_chr_seq, donor_direction, donor_pos, donor_bin = \
             fragment.get_donor_information(genome=genome)
 
         overlapped_fragments = {}
 
-        #   Extend right side
+        #   Extend right side of the fragment
         mismatches_counter_left = 0
         fragment_pos_right = fragment.span[1]
         current_donor_pos_right = donor_pos + fragment.size
@@ -89,7 +111,7 @@ def tethering(rad51: RAD51,
                 else:
                     overlapped_fragments[bound_uid] = [fragment_pos_right]
 
-        #   Extend left side
+        #   Extend left side of the fragment
         mismatches_counter_right = 0
         fragment_pos_left = fragment.span[0]
         new_positions_left = np.array([], dtype=int)
