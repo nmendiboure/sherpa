@@ -141,7 +141,7 @@ def genome_wide_sei(rad51: RAD51,
         new_fragment.positions = match_cover
         new_fragment.span = np.array([match_cover[0], match_cover[-1]])
         new_fragment.donor_locations = match_donor_positions
-        new_fragment.donor_bins = bins[ii_match]
+        new_fragment.donor_bin = bins[ii_match]
         new_rad51.fragments[match_uid] = new_fragment
 
     return new_rad51
@@ -317,6 +317,7 @@ def invasion(rad51: RAD51,
             new_dloop.fragment_uid = current_fragment_uid
 
             new_dloop.donor_locations = [current_fragment.donor_locations[0], current_fragment.donor_locations[-1]]
+            new_dloop.donor_bin = current_fragment.donor_bin
 
         #   'partial' means that we succeed to extend a fragment/microhomology to its nearest 3' rad54
         #   but not toward its nearest rad/rdh54 on 5'. Instead, we extended it until a mismatch position,
@@ -329,6 +330,7 @@ def invasion(rad51: RAD51,
             new_dloop.comp = 'mm' + prot
             new_rad51.fragments[current_fragment_uid].extendable = 'nomore'
             new_dloop.donor_locations = [current_fragment.donor_locations[0], current_fragment.donor_locations[-1]]
+            new_dloop.donor_bin = current_fragment.donor_bin
 
         #   Just keep up to date the rad51 and rad54 occupancies
         new_rad51.fragments[current_fragment_uid].invaded = 'yes'

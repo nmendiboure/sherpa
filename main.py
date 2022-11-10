@@ -372,7 +372,6 @@ if __name__ == '__main__':
                         if ctc != 'null':
                             ctc_idx = bins_to_idx[ctc]
                             chromosome_contacts.contacts[filament.uid][t][ctc_idx] += current_contacts[ctc]
-
                 """
                 #####################################################################
                 #######       PROBABILITY OF STARTING EXTENSION    / KE1-2    #######

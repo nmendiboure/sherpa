@@ -245,7 +245,7 @@ class Fragment(object):
         #       heterologous, ie the corresponding nucleotide is not the same on filament than on the donor
         #   donor_locations : list, contains all the positions, strand and chromosome of the DNA molecule or donor
         #           with which the fragment is associated
-        #   donor_bins : str, contains chromosomal bin regions where the fragment is associated with in the genome
+        #   donor_bin : str, contains chromosomal bin regions where the fragment is associated with in the genome
         #   donor_type : str, says if the DNA molecule associated to our fragment is good enough to be considered
         #       as a potential donor, for recombination
         #   extendable : str, 'yes' or 'no' or 'nomore' generally, says if the fragment is extendable
@@ -259,7 +259,7 @@ class Fragment(object):
         self.span = np.array([], dtype=int)
         self.mismatches_positions = np.array([], dtype=int)
         self.donor_locations = np.array([], dtype=int)
-        self.donor_bins = 'null'
+        self.donor_bin = 'null'
         self.donor_type = 'null'
         self.extendable = 'no'
         self.invaded = 'no'
@@ -274,7 +274,7 @@ class Fragment(object):
         #   Allow to split a string like 'chr5_5to3_56003' into 'chr5' + '5to3' + '56003' + 'chr5_50000_60000'
         #   And get the sequence of the host chromosome
         donor_location = self.donor_locations
-        donor_bin = self.donor_bins
+        donor_bin = self.donor_bin
         donor_chr_id, donor_direction, donor_pos = donor_location[0].split('_')
         donor_pos = int(donor_pos)
         donor_chr_seq = ''
@@ -305,6 +305,7 @@ class Dloop(object):
         self.type: str = 'null'
         self.comp: str = 'null'
         self.donor_locations: List[str] = []
+        self.donor_bin: List[str] = []
 
 
 if __name__ == '__main__':

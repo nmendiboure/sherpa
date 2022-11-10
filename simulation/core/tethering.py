@@ -283,7 +283,7 @@ def tethering(rad51: RAD51,
             new_rad51.bound_status[new_fragment.positions] = 'yes'
             new_rad51.bound_uid[new_fragment.positions] = fragment.uid
             new_rad51.donor_type[new_fragment.positions] = new_fragment.donor_type
-            new_rad51.donor_bin[new_fragment.positions] = new_fragment.donor_bins
+            new_rad51.donor_bin[new_fragment.positions] = new_fragment.donor_bin
             new_rad51.bound_type[new_fragment.positions] = 'homology'
             new_rad51.bound_type[new_fragment.mismatches_positions] = 'heterology'
 
