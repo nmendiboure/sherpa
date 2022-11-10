@@ -443,29 +443,32 @@ if __name__ == '__main__':
 
         if saver < 9:
             """ --- single cell timeseries plots --- """
+            #   Plot the total number of bounds on the filament over time
             simple_plot(x=np.arange(sim_protocol.num_time_step),
                         y=np.asarray(list(sc_binding_ts.bound.values())),
                         xlab='time (no. unit)',
                         ylab='bounds (nts)',
                         labels=filaments_uid,
                         figsize=(22, 12),
-                        export_name=dir_plot + '/total_bounds_cell_' + str(cell) + '.png')
+                        export_name=dir_plot + '/bounds_cell_#' + str(cell) + '.png')
 
+            #   Plot the number of heterologies over time
             simple_plot(x=np.arange(sim_protocol.num_time_step),
                         y=np.asarray(list(sc_binding_ts.heterologies.values())),
                         xlab='time (no. unit)',
                         ylab='heterologies (nts)',
                         labels=filaments_uid,
                         figsize=(22, 12),
-                        export_name=dir_plot + '/heterologies_cell_' + str(cell) + '.png')
+                        export_name=dir_plot + '/heterologies_cell_#' + str(cell) + '.png')
 
+            #   Plot the number of homologies over time
             simple_plot(x=np.arange(sim_protocol.num_time_step),
                         y=np.asarray(list(sc_binding_ts.homologies.values())),
                         xlab='time (no. unit)',
                         ylab='homologies (nts)',
                         labels=filaments_uid,
                         figsize=(22, 12),
-                        export_name=dir_plot + '/homologies_cell_' + str(cell) + '.png')
+                        export_name=dir_plot + '/homologies_cell_#' + str(cell) + '.png')
             saver += 1
 
     # go next cell

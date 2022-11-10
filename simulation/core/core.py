@@ -86,7 +86,7 @@ def genome_wide_sei(rad51: RAD51,
             current_match_contact_freq[bins_encounters_idx] / np.sum(current_match_contact_freq[bins_encounters_idx])
 
         current_bin = np.random.choice(candidate_bins, replace=False, p=probs2)
-        current_match_exact_location = current_microhomology.get_location_within_bin(current_bin)
+        current_match_exact_location = current_microhomology.choose_location_within_bin(current_bin)
 
         #   Thus we have for the current match, a bin location and an exact donor position
         bins = np.append(bins, current_bin)
