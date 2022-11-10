@@ -16,7 +16,7 @@ from simulation.core.tethering import tethering
 from simulation.core.disruption import fragment_disruption, dloop_disruption
 from simulation.proteins import RAD51, RAD54
 from simulation.genome import Genome, Filament, MicroHomology
-from simulation.experiment import Protocol, PopTimeSeries, ContactBins, BindingTimeSeries
+from simulation.experiment import Protocol, PopTimeSeries, ContactBins, BindingTimeSeries, DLoopCapture
 
 """
 ##########################################################################################################
@@ -166,6 +166,10 @@ if __name__ == '__main__':
                                       bins=list(bins_to_idx.keys()),
                                       lengths=filaments_uid,
                                       contacts={})
+
+    dloop_stats = DLoopCapture(timepoints=sim_protocol.num_time_step,
+                               cells=sim_protocol.nb_cells,
+                               bins=list(bins_to_idx.keys()))
 
     #   Proper creation and separation of data stored for each filament,
     #   if we are running the script for multiple filament
@@ -372,6 +376,20 @@ if __name__ == '__main__':
                         if ctc != 'null':
                             ctc_idx = bins_to_idx[ctc]
                             chromosome_contacts.contacts[filament.uid][t][ctc_idx] += current_contacts[ctc]
+
+                """"
+                #####################################################################
+                #######                     DLOOP STATISTICS                  #######
+                #####################################################################
+                """
+
+                if len(occupied_rad54.dloops) > 0:
+                    dloop_bins_freq = dict(Counter(
+                        [dlp.bin for dlp in list(occupied_rad54.dloops.values())]
+                    ))
+                    for b, freq in dloop_bins_freq.items():
+                        dloop_stats.bins_counter_cells[b, cell] += freq
+
                 """
                 #####################################################################
                 #######       PROBABILITY OF STARTING EXTENSION    / KE1-2    #######

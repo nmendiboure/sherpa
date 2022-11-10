@@ -48,6 +48,17 @@ class ContactBins(object):
         return df
 
 
+class DLoopCapture(object):
+    def __init__(self,
+                 timepoints: int,
+                 cells: int,
+                 bins: list | np.ndarray):
+
+        self.timepoints: int = timepoints
+        self.cells: int = cells
+        self.bins: list | np.ndarray = bins
+        self.bins_counter_cells: np.ndarray = np.zeros((len(self.bins), self.cells))
+
 @dataclass
 class BindingTimeSeries(object):
     timepoints: int
