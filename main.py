@@ -8,7 +8,7 @@ from tqdm.auto import tqdm
 from time import sleep
 from collections import Counter
 
-from utils.tools import is_debug
+from utils.tools import is_debug, save_logfile
 from utils.preprocess import contacts_bins_format
 from simulation.plots import simple_plot, heatmap
 from simulation.core.core import genome_wide_sei, is_extendable, invasion, trigger_extension
@@ -92,8 +92,8 @@ if __name__ == '__main__':
     #   All parameters are stored into a Protocol object
     sim_protocol = Protocol(progressbar=True,
                             seed=7,
-                            num_time_step=800,
-                            nb_cells=60,
+                            num_time_step=2400,
+                            nb_cells=3,
                             kon=0.9,
                             koff1=0.2,
                             koff2=0.005,
@@ -148,6 +148,8 @@ if __name__ == '__main__':
 
     if not os.path.exists(dir_plot):
         os.makedirs(dir_plot)
+
+    save_logfile(path=dir_simu, protocol=sim_protocol)
 
     """
     #####################################################################
@@ -226,10 +228,6 @@ if __name__ == '__main__':
 
     """ --- FOR EACH CELL --- """
     for cell in range(sim_protocol.nb_cells):
-        cell_dir_plot = dir_plot + '/' + str(celltracker)
-        if not os.path.exists(cell_dir_plot):
-            os.makedirs(cell_dir_plot)
-
         #   Initialize a BindingTimeSeries to record for a certain number of cell,
         #   their individual trajectories, such as number of homologies/hetetologies
         #   or average length of dloop size etc ...
@@ -451,7 +449,7 @@ if __name__ == '__main__':
                         ylab='bounds (nts)',
                         labels=filaments_uid,
                         figsize=(22, 12),
-                        export_name=cell_dir_plot + '/bounds_' + str(cell) + '.png')
+                        export_name=dir_plot + '/total_bounds_cell_' + str(cell) + '.png')
 
             simple_plot(x=np.arange(sim_protocol.num_time_step),
                         y=np.asarray(list(sc_binding_ts.heterologies.values())),
@@ -459,7 +457,7 @@ if __name__ == '__main__':
                         ylab='heterologies (nts)',
                         labels=filaments_uid,
                         figsize=(22, 12),
-                        export_name=cell_dir_plot + '/heterologies_' + str(cell) + '.png')
+                        export_name=dir_plot + '/heterologies_cell_' + str(cell) + '.png')
 
             simple_plot(x=np.arange(sim_protocol.num_time_step),
                         y=np.asarray(list(sc_binding_ts.homologies.values())),
@@ -467,7 +465,7 @@ if __name__ == '__main__':
                         ylab='homologies (nts)',
                         labels=filaments_uid,
                         figsize=(22, 12),
-                        export_name=cell_dir_plot + '/homologies_' + str(cell) + '.png')
+                        export_name=dir_plot + '/homologies_cell_' + str(cell) + '.png')
             saver += 1
 
     # go next cell
