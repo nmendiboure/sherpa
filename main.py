@@ -385,10 +385,11 @@ if __name__ == '__main__':
 
                 if len(occupied_rad54.dloops) > 0:
                     dloop_bins_freq = dict(Counter(
-                        [dlp.bin for dlp in list(occupied_rad54.dloops.values())]
+                        [dlp.donor_bin for dlp in list(occupied_rad54.dloops.values())]
                     ))
-                    for b, freq in dloop_bins_freq.items():
-                        dloop_stats.bins_counter_cells[b, cell] += freq
+                    for bn, freq in dloop_bins_freq.items():
+                        idx = bins_to_idx[bn]
+                        dloop_stats.bins_counter_cells[idx, cell] += freq
 
                 """
                 #####################################################################

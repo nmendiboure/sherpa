@@ -57,7 +57,7 @@ class DLoopCapture(object):
         self.timepoints: int = timepoints
         self.cells: int = cells
         self.bins: list | np.ndarray = bins
-        self.bins_counter_cells: np.ndarray = np.zeros((len(self.bins), self.cells))
+        self.bins_counter_cells: np.ndarray = np.zeros((len(self.bins), self.cells), dtype=int)
 
 @dataclass
 class BindingTimeSeries(object):
