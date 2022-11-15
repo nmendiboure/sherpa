@@ -101,7 +101,8 @@ if __name__ == '__main__':
                             ke2=0.00005,
                             nb_rad54=8,
                             nb_rdh54=2,
-                            mismatches=2)
+                            mismatches=2,
+                            crosslink_density=800)
 
     #   Choose a random seed, if None, the randoms process with changes at each running time
     #   If the seed is fixed, every running try will be the same (very useful for debugging)
@@ -360,7 +361,7 @@ if __name__ == '__main__':
                 prob_detection = 0
                 if occupied_rad51.state != 'unbound':
                     prob_detection = len(np.where(occupied_rad51.invasion_status == 'yes')[0])
-                    prob_detection /= 800
+                    prob_detection /= sim_protocol.crosslink_density
                 if prob_detection > 1:
                     prob_detection = 1
                 pop_time_series.prob_detect[filament.uid][t] += prob_detection
