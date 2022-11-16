@@ -60,7 +60,7 @@ def boxplot(data: pd.DataFrame,
             fig_size: tuple = (38, 16),
             sieve: int = 0,
             dpi: int = 200,
-            x_lab_rotation: int = 30):
+            x_lab_rotation: int = 90):
 
     plt.figure(figsize=fig_size)
     data[data <= sieve] = np.nan
