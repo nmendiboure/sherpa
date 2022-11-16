@@ -10,20 +10,20 @@ def simple_plot(x: Union[np.ndarray, list],
                 y: Union[np.ndarray, list],
                 labels: Optional[list],
                 title: Optional[str] = None,
-                xlab: Optional[str] = None,
-                ylab: Optional[str] = None,
-                figsize: Optional[tuple] = None,
+                x_lab: Optional[str] = None,
+                y_lab: Optional[str] = None,
+                fig_size: Optional[tuple] = None,
                 show: Optional[bool] = False,
                 export_name: Optional[str] = None
                 ):
 
-    fig = plt.figure(figsize=figsize)
+    fig = plt.figure(figsize=fig_size)
     for ll in range(y.shape[0]):
         plt.plot(x, y[ll], label=labels[ll])
 
     plt.title(title)
-    plt.xlabel(xlab)
-    plt.ylabel(ylab)
+    plt.xlabel(x_lab)
+    plt.ylabel(y_lab)
     plt.legend()
     if show:
         fig.show()
