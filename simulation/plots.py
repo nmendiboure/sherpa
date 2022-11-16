@@ -38,17 +38,35 @@ def heatmap(f_input: str,
             log_norm: bool = True,
             dpi: int = 200,
             cmap: Optional[Union[str, list]] = 'crest',
-            fig_size: Optional[tuple] = (50, 20),):
+            fig_size: Optional[tuple] = (50, 20),
+            x_lab_rotation: int = 90):
 
     df = pd.read_csv(f_input, header=0, sep='\t')
     plt.figure(figsize=fig_size)
     df[df <= sieve] = np.nan
     # sns.color_palette("mako", as_cmap=True)
     if log_norm:
-        sns.heatmap(df, cmap=cmap, norm=LogNorm())
+        ax = sns.heatmap(df, cmap=cmap, norm=LogNorm())
     else:
-        sns.heatmap(df, cmap=cmap)
+        ax = sns.heatmap(df, cmap=cmap)
+    ax.set_xticklabels(ax.get_xticklabels(), rotation=x_lab_rotation)
     plt.savefig(f_output, dpi=dpi)
+    plt.close()
+
+
+def boxplot(data: pd.DataFrame,
+            save_name: str,
+            title: str,
+            fig_size: tuple = (38, 16),
+            sieve: int = 0,
+            dpi: int = 200,
+            x_lab_rotation: int = 30):
+
+    plt.figure(figsize=fig_size)
+    data[data <= sieve] = np.nan
+    ax = sns.boxplot(data=data)
+    ax.set_xticklabels(ax.get_xticklabels(), rotation=x_lab_rotation)
+    plt.savefig(save_name, dpi=dpi)
     plt.close()
 
 
