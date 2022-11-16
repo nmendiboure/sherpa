@@ -40,7 +40,7 @@ with open('./data/LYS2/Pickle/yeast_genome_object.pickle', 'rb') as file0:
 #     L500 = pickle.load(file1)
 #     if L500.__class__ == Filament and L500.microhomologies[0].__class__ == MicroHomology:
 #         print('Pickle : Successful importation of L500 filament')
-# 
+#
 # filaments_list = [L500]
 # filaments_uid = [L500.uid]
 
@@ -83,6 +83,7 @@ idx_to_bins = {v: k for k, v in bins_to_idx.items()}
 """
 
 if __name__ == '__main__':
+    profiler = False
 
     """
     ##########################################################################################################
@@ -93,8 +94,8 @@ if __name__ == '__main__':
     #   All parameters are stored into a Protocol object
     sim_protocol = Protocol(progressbar=True,
                             seed=7,
-                            num_time_step=10,
-                            nb_cells=8,
+                            num_time_step=1200,
+                            nb_cells=1,
                             kon=0.8,
                             koff1=0.2,
                             koff2=0.005,
@@ -104,6 +105,11 @@ if __name__ == '__main__':
                             nb_rdh54=2,
                             mismatches=2,
                             crosslink_density=800)
+
+    if profiler:
+        import cProfile
+        profiler = cProfile.Profile()
+        profiler.enable()
 
     #   Choose a random seed, if None, the randoms process with changes at each running time
     #   If the seed is fixed, every running try will be the same (very useful for debugging)
@@ -491,6 +497,11 @@ if __name__ == '__main__':
             saver += 1
 
     # go next cell
+
+    if profiler:
+        profiler.disable()
+        profiler.dump_stats(dir_simu + "/simu.prof")
+
     df_pop_time_series = pop_time_series.to_pandas()
     df_pop_time_series = df_pop_time_series.round({'prob_detect': 4})
     df_pop_time_series.to_csv(dir_simu + '/population_timeseries' + '.csv', sep='\t')
