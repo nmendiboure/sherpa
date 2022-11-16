@@ -4,6 +4,7 @@ import numpy as np
 import pickle
 import os
 import shutil
+import subprocess
 from tqdm.auto import tqdm
 from time import sleep
 from collections import Counter
@@ -134,6 +135,11 @@ if __name__ == '__main__':
     dir_rec = './data/records/'
     if not os.path.exists(dir_rec):
         os.makedirs(dir_rec)
+
+    if not os.path.exists('./data/yeast-genome/'):
+        bashCommand = "tar jxvf ./yeast-genome.tar.bz2 -C ./data/"
+        process = subprocess.Popen(bashCommand.split(), stdout=subprocess.PIPE)
+        output, error = process.communicate()
 
     simu_id = '{0}_{1}_{2}_{3}_{4}_{5}'.format(str(sim_protocol.num_time_step),
                                                str(sim_protocol.nb_cells),
@@ -406,12 +412,12 @@ if __name__ == '__main__':
                 """
 
                 #   If there is a dloop at the very end of the filament, i.e, a terminal dloop,
-                #   There is a probability KE1 to interupt the homology search process and start to mend the filament at
-                #   its end
+                #   There is a probability KE1 to interrupt the homology search process and start
+                #   to mend the filament at its end
 
                 #   If the end of the filament isn't zipped or doesn't belong t a dloop, we still look if there are no
                 #   other dloop formed in front of the end, i.e, internal dloop.
-                #   If it is the case, there is a probability KE2 to interupt the homology search process
+                #   If it is the case, there is a probability KE2 to interrupt the homology search process
                 #   and start to mend the filament at this specific internal site
                 #   In that case, remaining part of the filament beyond the selected dloop are cut and the filament is
                 #   elongated over its donor
