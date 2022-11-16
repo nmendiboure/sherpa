@@ -54,6 +54,10 @@ class PopTimeSeries(object):
     lengths: list[str | int | float]
     prob_detect:  dict[str, list[float] | np.ndarray]
 
+    def initialisation(self):
+        for uid in self.lengths:
+            self.prob_detect[uid] = np.zeros(self.timepoints)
+
     def to_pandas(self) -> pd.DataFrame:
         df = pd.DataFrame(
             {'timepoint': np.tile(np.arange(self.timepoints, dtype=int), len(self.lengths)),
@@ -63,28 +67,26 @@ class PopTimeSeries(object):
         return df
 
 
-@dataclass
 class ContactBins(object):
-    timepoints: int
-    bins: list | np.ndarray
-    lengths: list[str | int | float]
-    contacts: dict[str, np.ndarray]
+    def __init__(self,
+                 timepoints: int,
+                 bins: list | np.ndarray,
+                 cells: int, lengths: list | np.ndarray):
+        self.timepoints: timepoints = 0
+        self.bins: bins = []
+        self.cells: cells = 0
+        self.lengths: lengths = []
+        self.contacts: dict[str, np.ndarray] = {}
+        self.dloop_counter: dict[str, np.ndarray] = {}
+
+    def initialisation(self):
+        for uid in self.lengths:
+            self.dloop_counter[uid] = np.ndarray = np.zeros((len(self.bins), self.cells), dtype=int)
+            self.contacts[uid] = np.zeros([self.timepoints, len(self.bins)], dtype=float)
 
     def to_pandas(self, fragment_uid) -> pd.DataFrame:
         df = pd.DataFrame(self.contacts[fragment_uid], columns=self.bins)
         return df
-
-
-class DLoopCapture(object):
-    def __init__(self,
-                 timepoints: int,
-                 cells: int,
-                 bins: list | np.ndarray):
-
-        self.timepoints: int = timepoints
-        self.cells: int = cells
-        self.bins: list | np.ndarray = bins
-        self.bins_counter_cells: np.ndarray = np.zeros((len(self.bins), self.cells), dtype=int)
 
 
 @dataclass
