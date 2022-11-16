@@ -16,7 +16,7 @@ from simulation.core.tethering import tethering
 from simulation.core.disruption import fragment_disruption, dloop_disruption
 from simulation.proteins import RAD51, RAD54
 from simulation.genome import Genome, Filament, MicroHomology
-from simulation.experiment import Protocol, PopTimeSeries, ContactBins, BindingTimeSeries, DLoopCapture
+from simulation.experiment import Protocol, PopTimeSeries, ContactBins, BindingTimeSeries
 
 """
 ##########################################################################################################
@@ -165,21 +165,18 @@ if __name__ == '__main__':
 
     chromosome_contacts = ContactBins(timepoints=sim_protocol.num_time_step,
                                       bins=list(bins_to_idx.keys()),
-                                      lengths=filaments_uid,
-                                      contacts={})
-
-    dloop_stats = DLoopCapture(timepoints=sim_protocol.num_time_step,
-                               cells=sim_protocol.nb_cells,
-                               bins=list(bins_to_idx.keys()))
+                                      cells=sim_protocol.nb_cells,
+                                      lengths=filaments_uid)
 
     #   Proper creation and separation of data stored for each filament,
     #   if we are running the script for multiple filament
-    for ll in filaments_uid:
-        pop_time_series.prob_detect[ll] = np.zeros(sim_protocol.num_time_step)
-        chromosome_contacts.contacts[ll] = np.zeros([sim_protocol.num_time_step, len(bins_to_idx)], dtype=float)
+    chromosome_contacts.initialisation()
+    pop_time_series.initialisation()
 
+    #   Create a variable "celltracker" to track the id of the current cell
+    #   Create a variable "saver", that keeps track of how many individual simulations you want to save ;
     celltracker = 0
-    saver = 0  # Create a variable, "saver", that keeps track of how many individual simulations you want to save ;
+    saver = 0
 
     """
     #####################################################################
@@ -378,19 +375,15 @@ if __name__ == '__main__':
                             ctc_idx = bins_to_idx[ctc]
                             chromosome_contacts.contacts[filament.uid][t][ctc_idx] += current_contacts[ctc]
 
-                """"
-                #####################################################################
-                #######                     DLOOP STATISTICS                  #######
-                #####################################################################
-                """
-
-                if len(occupied_rad54.dloops) > 0:
-                    dloop_bins_freq = dict(Counter(
-                        [dlp.donor_bin for dlp in list(occupied_rad54.dloops.values())]
-                    ))
-                    for bn, freq in dloop_bins_freq.items():
-                        idx = bins_to_idx[bn]
-                        dloop_stats.bins_counter_cells[idx, cell] += freq
+                    if len(occupied_rad54.dloops) > 0:
+                        dloop_bins_freq = dict(Counter(
+                            [dlp.donor_bin for dlp in list(occupied_rad54.dloops.values())]
+                        ))
+                        for bn, freq in dloop_bins_freq.items():
+                            idx = bins_to_idx[bn]
+                            current_count = chromosome_contacts.dloop_counter[filament.uid][idx, cell]
+                            if current_count < freq:
+                                chromosome_contacts.dloop_counter[filament.uid][idx, cell] += freq - current_contacts
 
                 """
                 #####################################################################
