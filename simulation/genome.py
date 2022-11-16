@@ -48,8 +48,8 @@ class Genome(object):
         :param path: str, path for the output file
         """
         #   Save to Genome object as a binary file called pickle
-        fname = path + self.name + '_genome_object.pickle'
-        with open(fname, 'wb') as file:
+        file_name = path + self.name + '_genome_object.pickle'
+        with open(file_name, 'wb') as file:
             pickle.dump(self, file)
 
 
@@ -81,7 +81,7 @@ class Filament(object):
 
     def split_filament_microhomologies(self, microhomology_size: int):
         """
-        :param microhomology_size: int, number of nts that composes a microhomology sequence
+        param microhomology_size: int, number of nts that composes a microhomology sequence
         """
 
         #   Split the filament sequence in microhomologies of size x
@@ -116,8 +116,8 @@ class Filament(object):
 
     def to_pickle(self, path):
         #   Export the Filament object into a binary pickle object
-        fname = path + self.name + '_filament_object.pickle'
-        with open(fname, 'wb') as file:
+        file_name = path + self.name + '_filament_object.pickle'
+        with open(file_name, 'wb') as file:
             pickle.dump(self, file)
 
 
@@ -140,64 +140,52 @@ class MicroHomology(object):
         self.genome_freq: int = 0
         self.chr_freq: dict = {}
         self.bins_freq: dict = {}
-        self.chr_locations: dict = {}
+        self.bins_locations: dict = {}
 
     def compute_frequencies_and_occurrences(self, genome: Genome, bin_size: int):
         """
         :param genome: Genome, genome of the donor
         :param bin_size: int, bins are regular range of chromosomal regions
         """
-
-        #   Compute the frequency  of apparition for a Microhomology of size x in :
-        #       1) the whole genome
-        #       2) per chromosome
-        #       3) per bin per chromosome
-        #   Then look at the positions of occurrences for each chromosome
-        #   Initialize genome, chromosomes and bins counters
-        #   Initialize chromosome locations for each occurrence of the microhomology
         genome_count = 0
         chr_count = {}
         bins_count = {}
-        chr_locations = {}
+        bins_locations = {}
         print('MicroHomology :', self.uid, self.sequence)
-        #   For each chromosome
         for ii_chr in genome.chr_sequences.keys():
             chr_counter = 0
             seq = genome.chr_sequences[ii_chr]['5to3']
             rc_seq = genome.chr_sequences[ii_chr]['3to5']
-            pos = np.asarray([m.start() for m in re.finditer(pattern=r'(?=('+self.sequence+'))', string=seq)])
-            rc_pos = np.asarray([m.start() for m in re.finditer(pattern=r'(?=('+self.sequence+'))', string=rc_seq)])
-            chr_locations[ii_chr] = {'5to3': pos, '3to5': rc_pos}
-            chr_counter += len(pos) + len(rc_pos)
-            chr_count[ii_chr] = chr_counter
-            genome_count += chr_counter
             nb_bins = len(seq) // bin_size + 1
-            #   For each bin
             for ii_bin in range(0, nb_bins, 1):
-                bin_counter = 0
                 start = ii_bin * bin_size
                 stop = (ii_bin + 1) * bin_size
                 bin_id = ii_chr + '_' + str(start) + '_' + str(stop)
-                bin_seq = seq[start:(stop+8)]
-                bin_rcseq = rc_seq[start:(stop+8)]
-                bin_counter += len(re.findall(pattern=r'(?=('+self.sequence+'))', string=bin_seq))
-                bin_counter += len(re.findall(pattern=r'(?=('+self.sequence+'))', string=bin_rcseq))
-                bins_count[bin_id] = bin_counter
+                bin_seq = seq[start:stop + 8]
+                bin_rc_seq = rc_seq[start:stop + 8]
+                pos = [m.start() for m in re.finditer(pattern=r'(?=('+self.sequence+'))', string=bin_seq)]
+                rc_pos = [m.start() for m in re.finditer(pattern=r'(?=('+self.sequence+'))', string=bin_rc_seq)]
+                bin_counter = len(pos) + len(rc_pos)
+                if bin_counter > 0:
+                    bins_locations[bin_id] = {'5to3': pos, '3to5': rc_pos}
+                    bins_count[bin_id] = bin_counter
+                    chr_counter += bin_counter
+            genome_count += chr_counter
 
         bins_count = {k: v for k, v in bins_count.items() if v > 0}
+        bins_locations = {k: v for k, v in bins_locations.items() if len(v) > 0}
         #   Stored the results as Microhomology self attributes
         self.genome_freq = genome_count
         self.chr_freq = chr_count
         self.bins_freq = bins_count
-        self.chr_locations = chr_locations
+        self.bins_locations = bins_locations
 
     def choose_location_within_bin(self, current_bin: str):
         """
-        :param current_bin: str, a specific bin in the form 'chr2_10000_20000'
+        param current_bin: str, a specific bin in the form 'chr2_10000_20000'
         :return str, location of the donor, in the form 'chr_strand_positions',
             e.g, 'chr2_5to3_10080' for the 10000 - 20000 th bin in the chromosome 2, positive strand
         """
-
         #   When a microhomology matches in a specific chromosome bin,
         #   it may (rare cases)  appear multiple time within it.
         #   Thus, this function will choose randomly at which exact position in a bin, the
@@ -207,9 +195,8 @@ class MicroHomology(object):
         else:
             all_candidates = {}
             chr_id, bin_start, bin_end = current_bin.split('_')
-            bin_positions = np.arange(int(bin_start), int(bin_end)+8)
-            candidates_5_to_3 = np.intersect1d(self.chr_locations[chr_id]['5to3'], bin_positions)
-            candidates_3_to_5 = np.intersect1d(self.chr_locations[chr_id]['3to5'], bin_positions)
+            candidates_5_to_3 = list(self.bins_locations[current_bin]['5to3'].values)
+            candidates_3_to_5 = list(self.bins_locations[current_bin]['3to5'].values)
             for pos in candidates_5_to_3:
                 all_candidates['5to3'] = pos
             for rc_pos in candidates_3_to_5:
@@ -220,8 +207,8 @@ class MicroHomology(object):
 
     def to_pickle(self, path):
         #   Save the Microhomology object as pickle binary file
-        fname = path + self.sequence + '_microhomology_object.pickle'
-        with open(fname, 'wb') as file:
+        file_name = path + self.sequence + '_microhomology_object.pickle'
+        with open(file_name, 'wb') as file:
             pickle.dump(self, file)
 
 
@@ -326,17 +313,17 @@ if __name__ == '__main__':
         seq2000, seq1000, seq500 = f.readlines()
     f.close()
 
-    seq2000 = str.lower(seq2000.split('\n')[0])
-    LY = Filament(sequence=seq2000, name='LY', uid='2000')
-    LY.split_filament_microhomologies(microhomology_size=8)
-    LY.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
-    LY.to_pickle(path='../data/LYS2/Pickle/')
-
-    seq1000 = str.lower(seq1000.split('\n')[0])
-    L = Filament(sequence=seq1000, name='L', uid='1000')
-    L.split_filament_microhomologies(microhomology_size=8)
-    L.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
-    L.to_pickle(path='../data/LYS2/Pickle/')
+    # seq2000 = str.lower(seq2000.split('\n')[0])
+    # LY = Filament(sequence=seq2000, name='LY', uid='2000')
+    # LY.split_filament_microhomologies(microhomology_size=8)
+    # LY.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
+    # LY.to_pickle(path='../data/LYS2/Pickle/')
+    #
+    # seq1000 = str.lower(seq1000.split('\n')[0])
+    # L = Filament(sequence=seq1000, name='L', uid='1000')
+    # L.split_filament_microhomologies(microhomology_size=8)
+    # L.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
+    # L.to_pickle(path='../data/LYS2/Pickle/')
 
     seq500 = str.lower(seq500.split('\n')[0])
     L500 = Filament(sequence=seq500, name='L500', uid='500')
@@ -344,6 +331,6 @@ if __name__ == '__main__':
     L500.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
     L500.to_pickle(path='../data/LYS2/Pickle/')
 
-    del f, seq2000, seq1000, seq500, L500, L, LY, yeast_genome
+    # del f, seq2000, seq1000, seq500, L500, L, LY, yeast_genome
 
     print("--- DONE ---")
