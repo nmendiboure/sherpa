@@ -1,7 +1,6 @@
 from dataclasses import dataclass
 import numpy as np
 import pandas as pd
-from typing import Tuple
 
 
 @dataclass
@@ -68,28 +67,44 @@ class PopTimeSeries(object):
         return df
 
 
-class ContactBins(object):
+class FilamentContactBins(object):
     def __init__(self,
                  timepoints: int,
                  bins: list | np.ndarray,
+                 lengths: list | np.ndarray):
+        self.timepoints = timepoints
+        self.bins = bins
+        self.lengths = lengths
+        self.contacts: dict[str, np.ndarray] = {}
+
+    def initialisation(self):
+        for uid in self.lengths:
+            self.contacts[uid] = np.zeros([self.timepoints, len(self.bins)], dtype=float)
+
+    def to_pandas(self, fragment_uid) -> pd.DataFrame:
+        df1 = pd.DataFrame(self.contacts[fragment_uid], columns=self.bins)
+        return df1
+
+
+class DloopContactBins(object):
+    def __init__(self,
+                 bins: list | np.ndarray,
                  lengths: list | np.ndarray,
                  cells: int):
-        self.timepoints = timepoints
         self.bins = bins
         self.cells = cells
         self.lengths = lengths
-        self.contacts: dict[str, np.ndarray] = {}
         self.dloop_counter: dict[str, np.ndarray] = {}
 
     def initialisation(self):
         for uid in self.lengths:
             self.dloop_counter[uid] = np.zeros((self.cells, len(self.bins)), dtype=int)
-            self.contacts[uid] = np.zeros([self.timepoints, len(self.bins)], dtype=float)
 
-    def to_pandas(self, fragment_uid) -> Tuple[pd.DataFrame, pd.DataFrame]:
-        df1 = pd.DataFrame(self.contacts[fragment_uid], columns=self.bins)
-        df2 = pd.DataFrame(self.dloop_counter[fragment_uid], columns=self.bins)
-        return df1, df2
+    def to_pandas(self, fragment_uid) -> pd.DataFrame:
+        df = pd.DataFrame(self.dloop_counter[fragment_uid], columns=self.bins)
+        #   Only keep columns that are not null
+        df = df.loc[:, (df != 0).any(axis=0)]
+        return df
 
 
 @dataclass
