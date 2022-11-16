@@ -10,13 +10,14 @@ from collections import Counter
 
 from utils.tools import is_debug, save_logfile
 from utils.preprocess import contacts_bins_format
-from simulation.plots import simple_plot, heatmap
+from simulation.plots import simple_plot, heatmap, boxplot
 from simulation.core.core import genome_wide_sei, is_extendable, invasion, trigger_extension
 from simulation.core.tethering import tethering
 from simulation.core.disruption import fragment_disruption, dloop_disruption
 from simulation.proteins import RAD51, RAD54
 from simulation.genome import Genome, Filament, MicroHomology
-from simulation.experiment import Protocol, PopTimeSeries, ContactBins, BindingTimeSeries
+from simulation.experiment import Protocol, PopTimeSeries, BindingTimeSeries,\
+    FilamentContactBins, DloopContactBins
 
 """
 ##########################################################################################################
@@ -92,8 +93,8 @@ if __name__ == '__main__':
     #   All parameters are stored into a Protocol object
     sim_protocol = Protocol(progressbar=True,
                             seed=7,
-                            num_time_step=600,
-                            nb_cells=1,
+                            num_time_step=10,
+                            nb_cells=8,
                             kon=0.8,
                             koff1=0.2,
                             koff2=0.005,
@@ -158,19 +159,23 @@ if __name__ == '__main__':
     #####################################################################
     """
     #   Initialize PopTimeSeries object for aggregated individual trajectories
-    #   Initialize ContactBins object to stored contact between filament and bins over time
+    #   Initialize FilamentContactBins object to stored contact between filament and bins over time
     pop_time_series = PopTimeSeries(timepoints=sim_protocol.num_time_step,
                                     lengths=filaments_uid,
                                     prob_detect={})
 
-    chromosome_contacts = ContactBins(timepoints=sim_protocol.num_time_step,
-                                      bins=list(bins_to_idx.keys()),
+    filament_contacts = FilamentContactBins(timepoints=sim_protocol.num_time_step,
+                                            bins=list(bins_to_idx.keys()),
+                                            lengths=filaments_uid)
+
+    dloop_contacts = DloopContactBins(bins=list(bins_to_idx.keys()),
                                       cells=sim_protocol.nb_cells,
                                       lengths=filaments_uid)
-
+    
     #   Proper creation and separation of data stored for each filament,
     #   if we are running the script for multiple filament
-    chromosome_contacts.initialisation()
+    filament_contacts.initialisation()
+    dloop_contacts.initialisation()
     pop_time_series.initialisation()
 
     #   Create a variable "celltracker" to track the id of the current cell
@@ -375,17 +380,17 @@ if __name__ == '__main__':
                     for ctc in list(current_contacts.keys()):
                         if ctc != 'null':
                             ctc_idx = bins_to_idx[ctc]
-                            chromosome_contacts.contacts[filament.uid][t][ctc_idx] += current_contacts[ctc]
+                            filament_contacts.contacts[filament.uid][t][ctc_idx] += current_contacts[ctc]
 
-                    # if len(occupied_rad54.dloops) > 0:
-                    #     dloop_bins_freq = dict(Counter(
-                    #         [dlp.donor_bin for dlp in list(occupied_rad54.dloops.values())]
-                    #     ))
-                    #     for bn, freq in dloop_bins_freq.items():
-                    #         idx = bins_to_idx[bn]
-                    #         current_contacts = chromosome_contacts.dloop_counter[filament.uid][cell, idx]
-                    #         if current_contacts < freq:
-                    #             chromosome_contacts.dloop_counter[filament.uid][cell, idx] += freq - current_contacts
+                    if len(occupied_rad54.dloops) > 0:
+                        new_dloop_bins = []
+                        for dlp in list(occupied_rad54.dloops.values()):
+                            if dlp.creation_time == t:
+                                new_dloop_bins.append(dlp.donor_bin)
+                        new_dloop_bins_freq = dict(Counter(new_dloop_bins))
+                        for bn, freq in new_dloop_bins_freq.items():
+                            idx = bins_to_idx[bn]
+                            dloop_contacts.dloop_counter[filament.uid][cell, idx] += freq
 
                 """
                 #####################################################################
@@ -500,17 +505,23 @@ if __name__ == '__main__':
                 export_name=dir_plot + '/population_timeseries' + '_homologies')
 
     for f_uid in filaments_uid:
-        chromosome_contacts.contacts[f_uid] = np.divide(chromosome_contacts.contacts[f_uid], sim_protocol.nb_cells)
-        df_chromosome_contacts, _ = chromosome_contacts.to_pandas(f_uid)
-        df_chromosome_contacts.to_csv(dir_simu + '/contact_bins_' + str(f_uid)+'.csv', sep='\t', index=False)
+        filament_contacts.contacts[f_uid] = np.divide(filament_contacts.contacts[f_uid], sim_protocol.nb_cells)
+        df_filament_contacts = filament_contacts.to_pandas(f_uid)
+        df_filament_contacts.to_csv(dir_simu + '/filament_contact_bins_' + str(f_uid)+'.csv', sep='\t', index=False)
 
-        heatmap(f_input=dir_simu + '/contact_bins_' + str(f_uid)+'.csv',
-                f_output=dir_plot + '/heatmap_contact_bins_' + str(f_uid) + '.jpg',
+        heatmap(f_input=dir_simu + '/filament_contact_bins_' + str(f_uid)+'.csv',
+                f_output=dir_plot + '/heatmap_filament_contact_bins_' + str(f_uid) + '.jpg',
                 sieve=(1 + 0.001*int(f_uid))/sim_protocol.nb_cells,
                 dpi=200,
                 log_norm=True,
                 cmap='crest',
                 fig_size=(44, 22))
+
+        df_dloop_contacts = dloop_contacts.to_pandas(f_uid)
+        df_dloop_contacts.to_csv(dir_simu + '/dloop_contact_bins_' + str(f_uid)+'.csv', sep='\t', index=False)
+        boxplot(data=df_dloop_contacts,
+                save_name=dir_plot + '/boxplot_dloop_contact_bins_' + str(f_uid) + '.jpg',
+                title='Number of dloops formed for each chromosome bin')
 
     if sim_protocol.progressbar:
         n_pbar.close()
