@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 import numpy as np
 import pandas as pd
+from typing import Tuple
 
 
 @dataclass
@@ -82,12 +83,13 @@ class ContactBins(object):
 
     def initialisation(self):
         for uid in self.lengths:
-            self.dloop_counter[uid] = np.zeros((len(self.bins), self.cells), dtype=int)
+            self.dloop_counter[uid] = np.zeros((self.cells, len(self.bins)), dtype=int)
             self.contacts[uid] = np.zeros([self.timepoints, len(self.bins)], dtype=float)
 
-    def to_pandas(self, fragment_uid) -> pd.DataFrame:
-        df = pd.DataFrame(self.contacts[fragment_uid], columns=self.bins)
-        return df
+    def to_pandas(self, fragment_uid) -> Tuple[pd.DataFrame, pd.DataFrame]:
+        df1 = pd.DataFrame(self.contacts[fragment_uid], columns=self.bins)
+        df2 = pd.DataFrame(self.dloop_counter[fragment_uid], columns=self.bins)
+        return df1, df2
 
 
 @dataclass

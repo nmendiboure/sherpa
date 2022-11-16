@@ -92,13 +92,13 @@ if __name__ == '__main__':
     #   All parameters are stored into a Protocol object
     sim_protocol = Protocol(progressbar=True,
                             seed=7,
-                            num_time_step=2400,
-                            nb_cells=3,
-                            kon=0.9,
+                            num_time_step=600,
+                            nb_cells=1,
+                            kon=0.8,
                             koff1=0.2,
                             koff2=0.005,
-                            ke1=0.0005,
-                            ke2=0.00005,
+                            ke1=0.000,
+                            ke2=0.0000,
                             nb_rad54=8,
                             nb_rdh54=2,
                             mismatches=2,
@@ -337,7 +337,9 @@ if __name__ == '__main__':
                 #       - rad54 only move from 3' to 5'
                 #       - rad54 movement are stopped if it encounters a rdh54, another rad54,
                 #           or a too high number of mismatches
-                occupied_rad51, occupied_rad54 = invasion(rad51=occupied_rad51, rad54=occupied_rad54)
+                occupied_rad51, occupied_rad54 = invasion(rad51=occupied_rad51,
+                                                          rad54=occupied_rad54,
+                                                          current_timestep=t)
 
                 #   In the same way we have koff (1) to disrupt and regulates microhomologies binding and fragment
                 #   extensions, we now have koff (2) which acts similar but only over the dloop, also called zipped
@@ -375,15 +377,15 @@ if __name__ == '__main__':
                             ctc_idx = bins_to_idx[ctc]
                             chromosome_contacts.contacts[filament.uid][t][ctc_idx] += current_contacts[ctc]
 
-                    if len(occupied_rad54.dloops) > 0:
-                        dloop_bins_freq = dict(Counter(
-                            [dlp.donor_bin for dlp in list(occupied_rad54.dloops.values())]
-                        ))
-                        for bn, freq in dloop_bins_freq.items():
-                            idx = bins_to_idx[bn]
-                            current_count = chromosome_contacts.dloop_counter[filament.uid][idx, cell]
-                            if current_count < freq:
-                                chromosome_contacts.dloop_counter[filament.uid][idx, cell] += freq - current_contacts
+                    # if len(occupied_rad54.dloops) > 0:
+                    #     dloop_bins_freq = dict(Counter(
+                    #         [dlp.donor_bin for dlp in list(occupied_rad54.dloops.values())]
+                    #     ))
+                    #     for bn, freq in dloop_bins_freq.items():
+                    #         idx = bins_to_idx[bn]
+                    #         current_contacts = chromosome_contacts.dloop_counter[filament.uid][cell, idx]
+                    #         if current_contacts < freq:
+                    #             chromosome_contacts.dloop_counter[filament.uid][cell, idx] += freq - current_contacts
 
                 """
                 #####################################################################
@@ -458,28 +460,28 @@ if __name__ == '__main__':
             #   Plot the total number of bounds on the filament over time
             simple_plot(x=np.arange(sim_protocol.num_time_step),
                         y=np.asarray(list(sc_binding_ts.bound.values())),
-                        xlab='time (no. unit)',
-                        ylab='bounds (nts)',
+                        x_lab='time (no. unit)',
+                        y_lab='bounds (nts)',
                         labels=filaments_uid,
-                        figsize=(22, 12),
+                        fig_size=(22, 12),
                         export_name=dir_plot + '/bounds_cell_#' + str(cell) + '.png')
 
             #   Plot the number of heterologies over time
             simple_plot(x=np.arange(sim_protocol.num_time_step),
                         y=np.asarray(list(sc_binding_ts.heterologies.values())),
-                        xlab='time (no. unit)',
-                        ylab='heterologies (nts)',
+                        x_lab='time (no. unit)',
+                        y_lab='heterologies (nts)',
                         labels=filaments_uid,
-                        figsize=(22, 12),
+                        fig_size=(22, 12),
                         export_name=dir_plot + '/heterologies_cell_#' + str(cell) + '.png')
 
             #   Plot the number of homologies over time
             simple_plot(x=np.arange(sim_protocol.num_time_step),
                         y=np.asarray(list(sc_binding_ts.homologies.values())),
-                        xlab='time (no. unit)',
-                        ylab='homologies (nts)',
+                        x_lab='time (no. unit)',
+                        y_lab='homologies (nts)',
                         labels=filaments_uid,
-                        figsize=(22, 12),
+                        fig_size=(22, 12),
                         export_name=dir_plot + '/homologies_cell_#' + str(cell) + '.png')
             saver += 1
 
@@ -492,14 +494,14 @@ if __name__ == '__main__':
                 y=np.asarray(list(pop_time_series.prob_detect.values())),
                 labels=filaments_uid,
                 title='Aggregated time series for homologies',
-                xlab='time (no. unit)',
-                ylab='Probability of detection',
-                figsize=(22, 12),
+                x_lab='time (no. unit)',
+                y_lab='Probability of detection',
+                fig_size=(22, 12),
                 export_name=dir_plot + '/population_timeseries' + '_homologies')
 
     for f_uid in filaments_uid:
         chromosome_contacts.contacts[f_uid] = np.divide(chromosome_contacts.contacts[f_uid], sim_protocol.nb_cells)
-        df_chromosome_contacts = chromosome_contacts.to_pandas(f_uid)
+        df_chromosome_contacts, _ = chromosome_contacts.to_pandas(f_uid)
         df_chromosome_contacts.to_csv(dir_simu + '/contact_bins_' + str(f_uid)+'.csv', sep='\t', index=False)
 
         heatmap(f_input=dir_simu + '/contact_bins_' + str(f_uid)+'.csv',

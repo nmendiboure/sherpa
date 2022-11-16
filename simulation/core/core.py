@@ -259,7 +259,8 @@ def is_extendable(rad51: RAD51,
 
 
 def invasion(rad51: RAD51,
-             rad54: RAD54) -> Tuple[RAD51, RAD54]:
+             rad54: RAD54,
+             current_timestep: int) -> Tuple[RAD51, RAD54]:
 
     """
     :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
@@ -315,6 +316,7 @@ def invasion(rad51: RAD51,
             new_dloop.type = 'potential'
             new_dloop.size = new_dloop.span[1] - new_dloop.span[0] + 1
             new_dloop.fragment_uid = current_fragment_uid
+            new_dloop.creation_time = current_timestep
 
             new_dloop.donor_locations = [current_fragment.donor_locations[0], current_fragment.donor_locations[-1]]
             new_dloop.donor_bin = current_fragment.donor_bin
@@ -327,6 +329,7 @@ def invasion(rad51: RAD51,
             new_dloop.type = 'partial'
             new_dloop.size = new_dloop.span[1] - new_dloop.span[0] + 1
             new_dloop.fragment_uid = current_fragment_uid
+            new_dloop.creation_time = current_timestep
             new_dloop.comp = 'mm' + prot
             new_rad51.fragments[current_fragment_uid].extendable = 'nomore'
             new_dloop.donor_locations = [current_fragment.donor_locations[0], current_fragment.donor_locations[-1]]

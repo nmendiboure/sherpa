@@ -299,6 +299,7 @@ class Dloop(object):
         #   comp : str, compositions of the dloop, such as 'rad54rad54', or '0rad54' or 'mmrad54' or 'rdh54rad54' etc.
         #   donor_locations : list, contains all the positions of the donor associated in that dloop
         self.fragment_uid: int = 0
+        self.creation_time: int = 0
         self.uid: int = uid
         self.span = List[int]
         self.size: int = 0
