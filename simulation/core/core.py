@@ -1,5 +1,5 @@
 import numpy as np
-import copy
+import pickle
 from typing import Optional, Tuple
 
 from simulation.proteins import RAD51, RAD54
@@ -38,7 +38,7 @@ def genome_wide_sei(rad51: RAD51,
         with new association and occupancies on the filament
     """
     #   Deepcopy of rad51 object to not affect the original
-    new_rad51 = copy.deepcopy(rad51)
+    new_rad51 = pickle.loads(pickle.dumps(rad51))
 
     #   Find on the filament the sites that have not been bound to a DNA molecule
     #   Don't let those already occupied be chosen
@@ -171,7 +171,7 @@ def is_extendable(rad51: RAD51,
     """
 
     #   Deepcopy of rad51 object to not affect the original
-    new_rad51 = copy.deepcopy(rad51)
+    new_rad51 = pickle.loads(pickle.dumps(rad51))
 
     #   For each fragment in those we have bound to our filament
     #   We look is the current fragment has already been classified previously as extendable or if
@@ -270,8 +270,8 @@ def invasion(rad51: RAD51,
     """
 
     #   Deepcopy of rad51 and rad54 to not affect the original ones
-    new_rad51 = copy.deepcopy(rad51)
-    new_rad54 = copy.deepcopy(rad54)
+    new_rad51 = pickle.loads(pickle.dumps(rad51))
+    new_rad54 = pickle.loads(pickle.dumps(rad54))
     #   get the pos of all rad54/rdh as a list instead of a dict
     rad_rdh_positions = np.asarray(list(rad54.positions.keys()))
     #   get the nature of all protein ('rad54' or 'rdh54') as a list instead of a dict

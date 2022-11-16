@@ -1,5 +1,5 @@
 import numpy as np
-import copy
+import pickle
 from typing import Tuple
 
 from simulation.proteins import RAD51, RAD54
@@ -46,7 +46,8 @@ def fragment_disruption(rad51: RAD51, koff1: float) -> RAD51:
                 return koff / 1000
 
     #   Deepcopy of rad51 object
-    new_rad51 = copy.deepcopy(rad51)
+    new_rad51 = pickle.loads(pickle.dumps(rad51))
+
     to_remove = []
     for fragment in rad51.fragments.values():
         if fragment.invaded == 'yes':
@@ -95,8 +96,8 @@ def dloop_disruption(rad51: RAD51,
     """
 
     #   Deepcopy
-    new_rad51 = copy.deepcopy(rad51)
-    new_rad54 = copy.deepcopy(rad54)
+    new_rad51 = pickle.loads(pickle.dumps(rad51))
+    new_rad54 = pickle.loads(pickle.dumps(rad54))
 
     def compute_koff2(koff, x):
         """

@@ -1,5 +1,5 @@
 import numpy as np
-import copy
+import pickle
 
 from simulation.proteins import RAD51, RAD54
 from simulation.genome import Filament, Genome
@@ -30,8 +30,7 @@ def tethering(rad51: RAD51,
     """
 
     #   Deepcopy of rad51
-    new_rad51 = copy.deepcopy(rad51)
-
+    new_rad51 = pickle.loads(pickle.dumps(rad51))
     #   Set a list with only extendable fragment, from the is_extendable function
     extendable = [f for f in rad51.fragments.values() if f.extendable == 'yes']
     #   Set a list of all positions of rad/rdh54
@@ -57,7 +56,7 @@ def tethering(rad51: RAD51,
                          maxi=len(rad51.positions) - 1)
         ]
         #   Deep copy of the current candidate fragment
-        new_fragment = copy.deepcopy(fragment)
+        new_fragment = pickle.loads(pickle.dumps(fragment))
         #   split fragment's attribute donor_location in multiple variables
         #   for instance : 'chr5_5to3_12123' -> 'chr5', '5to3', '12123', 'chr5_10000_20000'
         donor_chr_id, donor_chr_seq, donor_direction, donor_pos, donor_bin = \

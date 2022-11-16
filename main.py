@@ -83,7 +83,7 @@ idx_to_bins = {v: k for k, v in bins_to_idx.items()}
 """
 
 if __name__ == '__main__':
-    profiler = False
+    profiler = True
 
     """
     ##########################################################################################################
@@ -106,11 +106,6 @@ if __name__ == '__main__':
                             mismatches=2,
                             crosslink_density=800)
 
-    if profiler:
-        import cProfile
-        profiler = cProfile.Profile()
-        profiler.enable()
-
     #   Choose a random seed, if None, the randoms process with changes at each running time
     #   If the seed is fixed, every running try will be the same (very useful for debugging)
     np.random.seed(sim_protocol.seed)
@@ -120,6 +115,12 @@ if __name__ == '__main__':
     c_pbar, f_pbar, t_pbar, n_pbar = (range(0) for _ in range(4))
     if is_debug() and sim_protocol.progressbar is True:
         sim_protocol.progressbar = False
+        profiler = False
+
+    if profiler:
+        import cProfile
+        profiler = cProfile.Profile()
+        profiler.enable()
 
     """
     #####################################################################
@@ -500,7 +501,7 @@ if __name__ == '__main__':
 
     if profiler:
         profiler.disable()
-        profiler.dump_stats(dir_simu + "/simu.prof")
+        profiler.dump_stats(simu_id + '.prof')
 
     df_pop_time_series = pop_time_series.to_pandas()
     df_pop_time_series = df_pop_time_series.round({'prob_detect': 4})
