@@ -165,8 +165,8 @@ class MicroHomology(object):
             chr_counter = 0
             seq = genome.chr_sequences[ii_chr]['5to3']
             rc_seq = genome.chr_sequences[ii_chr]['3to5']
-            pos = [m.start() for m in re.finditer(pattern=r'(?=('+self.sequence+'))', string=seq)]
-            rc_pos = [m.start() for m in re.finditer(pattern=r'(?=('+self.sequence+'))', string=rc_seq)]
+            pos = np.asarray([m.start() for m in re.finditer(pattern=r'(?=('+self.sequence+'))', string=seq)])
+            rc_pos = np.asarray([m.start() for m in re.finditer(pattern=r'(?=('+self.sequence+'))', string=rc_seq)])
             chr_locations[ii_chr] = {'5to3': pos, '3to5': rc_pos}
             chr_counter += len(pos) + len(rc_pos)
             chr_count[ii_chr] = chr_counter
@@ -208,8 +208,8 @@ class MicroHomology(object):
             all_candidates = {}
             chr_id, bin_start, bin_end = current_bin.split('_')
             bin_positions = np.arange(int(bin_start), int(bin_end)+8)
-            candidates_5_to_3 = [c for c in self.chr_locations[chr_id]['5to3'] if c in bin_positions]
-            candidates_3_to_5 = [c for c in self.chr_locations[chr_id]['3to5'] if c in bin_positions]
+            candidates_5_to_3 = np.intersect1d(self.chr_locations[chr_id]['5to3'], bin_positions)
+            candidates_3_to_5 = np.intersect1d(self.chr_locations[chr_id]['3to5'], bin_positions)
             for pos in candidates_5_to_3:
                 all_candidates['5to3'] = pos
             for rc_pos in candidates_3_to_5:
@@ -316,35 +316,35 @@ if __name__ == '__main__':
     yeast_genome.import_chr_sequences('../data/yeast-genome/S288c-R64-2-1-v2014/Genome_S288c.fa')
     yeast_genome.to_pickle(path='../data/LYS2/Pickle/')
 
-    """"
-    #####################################################################
-    #######              PREPARE THE FILAMENT(S)                  #######
-    #####################################################################
-    """
-
-    with open('../data/LYS2/sequences.txt', 'r') as f:
-        seq2000, seq1000, seq500 = f.readlines()
-    f.close()
-
-    seq2000 = str.lower(seq2000.split('\n')[0])
-    LY = Filament(sequence=seq2000, name='LY', uid='2000')
-    LY.split_filament_microhomologies(microhomology_size=8)
-    LY.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
-    LY.to_pickle(path='../data/LYS2/Pickle/')
-
-    seq1000 = str.lower(seq1000.split('\n')[0])
-    L = Filament(sequence=seq1000, name='L', uid='1000')
-    L.split_filament_microhomologies(microhomology_size=8)
-    L.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
-    L.to_pickle(path='../data/LYS2/Pickle/')
-
-    seq500 = str.lower(seq500.split('\n')[0])
-    L500 = Filament(sequence=seq500, name='L500', uid='500')
-    L500.split_filament_microhomologies(microhomology_size=8)
-    L500.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
-    L500.to_pickle(path='../data/LYS2/Pickle/')
-
-    del f, seq2000, seq1000, seq500, L500, L, LY, yeast_genome
+    # """"
+    # #####################################################################
+    # #######              PREPARE THE FILAMENT(S)                  #######
+    # #####################################################################
+    # """
+    #
+    # with open('../data/LYS2/sequences.txt', 'r') as f:
+    #     seq2000, seq1000, seq500 = f.readlines()
+    # f.close()
+    #
+    # seq2000 = str.lower(seq2000.split('\n')[0])
+    # LY = Filament(sequence=seq2000, name='LY', uid='2000')
+    # LY.split_filament_microhomologies(microhomology_size=8)
+    # LY.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
+    # LY.to_pickle(path='../data/LYS2/Pickle/')
+    #
+    # seq1000 = str.lower(seq1000.split('\n')[0])
+    # L = Filament(sequence=seq1000, name='L', uid='1000')
+    # L.split_filament_microhomologies(microhomology_size=8)
+    # L.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
+    # L.to_pickle(path='../data/LYS2/Pickle/')
+    #
+    # seq500 = str.lower(seq500.split('\n')[0])
+    # L500 = Filament(sequence=seq500, name='L500', uid='500')
+    # L500.split_filament_microhomologies(microhomology_size=8)
+    # L500.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
+    # L500.to_pickle(path='../data/LYS2/Pickle/')
+    #
+    # del f, seq2000, seq1000, seq500, L500, L, LY, yeast_genome
 
     # mh = MicroHomology(sequence='aagaaaaa', uid=1921)
     # mh.compute_frequencies_and_occurrences(genome=yeast_genome, bin_size=10000)
