@@ -71,17 +71,18 @@ class ContactBins(object):
     def __init__(self,
                  timepoints: int,
                  bins: list | np.ndarray,
-                 cells: int, lengths: list | np.ndarray):
-        self.timepoints: timepoints = 0
-        self.bins: bins = []
-        self.cells: cells = 0
-        self.lengths: lengths = []
+                 lengths: list | np.ndarray,
+                 cells: int):
+        self.timepoints = timepoints
+        self.bins = bins
+        self.cells = cells
+        self.lengths = lengths
         self.contacts: dict[str, np.ndarray] = {}
         self.dloop_counter: dict[str, np.ndarray] = {}
 
     def initialisation(self):
         for uid in self.lengths:
-            self.dloop_counter[uid] = np.ndarray = np.zeros((len(self.bins), self.cells), dtype=int)
+            self.dloop_counter[uid] = np.zeros((len(self.bins), self.cells), dtype=int)
             self.contacts[uid] = np.zeros([self.timepoints, len(self.bins)], dtype=float)
 
     def to_pandas(self, fragment_uid) -> pd.DataFrame:
