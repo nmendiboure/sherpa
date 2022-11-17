@@ -1,6 +1,4 @@
 import re
-import random
-import time
 from Bio.SeqIO.FastaIO import FastaIterator
 from Bio.Seq import Seq
 
@@ -8,11 +6,6 @@ from Bio.Seq import Seq
 def reverse_complement(sequence: str) -> str:
     my_sequence = Seq(sequence)
     return str(my_sequence.reverse_complement())
-
-
-path = '../../data/yeast-genome/S288c-R64-2-1-v2014/Genome_S288c.fa'
-sequences = 'ATGACTAACGAAAAGGTCTGGATAGAGAAGTTGGATAATCCAACTCTTTCAGTGTTACCACATGACTTTTTACGCCCACAATCTTTAT'.lower()
-micro_size = 8
 
 
 def read_genome_fasta(path: str):
@@ -24,16 +17,17 @@ def read_genome_fasta(path: str):
         rc_seq = reverse_complement(seq)
         chr_sequences[chr_id] = {'5to3': seq, '3to5': rc_seq}
     genome.close()
+    return chr_sequences
 
 
 def create_micro_sequences(sequence: str, micro_size: int):
 
     micro_sequences = []
     start = micro_size - 1
-    for i in range(start, len(sequences), 1):
-        current_mh_seq = sequences[i - start:i + 1]
-        current_mh_uid = i - start
+    for i in range(start, len(sequence), 1):
+        current_mh_seq = sequence[i - start:i + 1]
         micro_sequences.append(current_mh_seq)
+    return micro_sequences
 
 
 def pattern_matching(chr_sequences: dict, micro_sequences: list):
@@ -60,42 +54,8 @@ def pattern_matching(chr_sequences: dict, micro_sequences: list):
                                           'locations chromosomes': chr_locations}
 
 
-def compare(r1, r2, microseq_len: int, test_condition=1):
-    # condition 1: make microseqs/indexes from longer sequence and search against shorter
-    # condition 2: use regex to find position of microseq in reference sequence
-    # condition 3: use regex to find position of microseq in reference sequence after verifying
-    # if microseq in reference strain
-    start_time = time.time()
-    if test_condition == 1:
-        r1, r2 = r2, r1
-    # assemble dictionary containing microsequences and index positions
-    microseq_di = {}
-    for i in range(len(r1)-microseq_len):
-        microseq = r1[i:i+microseq_len]
-        if microseq not in microseq_di:
-            microseq_di[microseq] = []
-        microseq_di[microseq].append([i, i + microseq_len])
-    # mark for deletion
-    for microseq in microseq_di:
-        # condition 2
-        if test_condition == 2:
-            microseq_di[microseq] = [m.start() for m in re.finditer(pattern=r'(?=('+microseq+'))', string=r2)]
-        elif microseq not in r2:
-            microseq_di[microseq] = []
-        # condition 3
-        elif test_condition == 3:
-            microseq_di[microseq] = [m.start() for m in re.finditer(pattern=r'(?=('+microseq+'))', string=r2)]
-    print(time.time() - start_time) # run time
-    # delete and return
-    return {x: y for x, y in microseq_di.items() if y != []}
-
-
-r_short = "".join([random.choices(["A", "T", "G", "C"])[0] for x in range(2069)])
-r_long = "".join([random.choices(["A", "T", "G", "C"])[0] for y in range(1000000)])
-
-len(compare(r_short, r_long, 8, test_condition=1).keys())
-len(compare(r_short, r_long, 8, test_condition=2).keys())
-len(compare(r_short, r_long, 8, test_condition=3).keys())
+chromosomes_sequences = read_genome_fasta('../../data/yeast-genome/S288c-R64-2-1-v2014/Genome_S288c.fa')
+sequence = 'ATGACTAACGAAAAGGTCTGGATAGAGAAGTTGGATAATCCAACTCTTTCAGTGTTACCACATGACTTTTTACGCCCACAATCTTTAT'.lower()
 
 print('DONE')
 
