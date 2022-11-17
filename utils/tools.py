@@ -1,8 +1,7 @@
 import sys
-import _pickle as cpickle
-import bz2
+import pickle
 import numpy as np
-from typing import Optional
+from typing import Optional, Any
 from Bio.Seq import Seq
 
 from simulation.experiment import Protocol
@@ -27,10 +26,17 @@ def varange(x: np.ndarray, n) -> np.ndarray:
     return res
 
 
-def decompress_pickle(file: str):
-    data = bz2.BZ2File(file, 'rb')
-    data = cpickle.load(data)
+def load_pickle(path: str):
+    output = open(path, 'rb')
+    data = pickle.load(output)
+    output.close()
     return data
+
+
+def dump_pickle(file: Any, path: str):
+    output = open(path, 'wb')
+    pickle.dump(file, output, protocol=pickle.HIGHEST_PROTOCOL)
+    output.close()
 
 
 def find_nearest(array: list | np.ndarray,

@@ -1,11 +1,9 @@
 import re
-import bz2
-import _pickle as cpickle
 import numpy as np
 from typing import Optional, Tuple, List
 from Bio.SeqIO.FastaIO import FastaIterator
 
-from utils.tools import reverse_complement, choose_random_value_dict
+from utils.tools import reverse_complement, choose_random_value_dict, dump_pickle
 
 
 class Genome(object):
@@ -50,8 +48,7 @@ class Genome(object):
         """
         #   Save to Genome object as a binary file called pickle
         file_name = path + self.name + '_genome_object.pickle'
-        with bz2.BZ2File(file_name + '.pbz2', 'wb') as file:
-            cpickle.dump(self, file)
+        dump_pickle(self, file_name)
 
 
 class Filament(object):
@@ -118,8 +115,7 @@ class Filament(object):
     def to_pickle(self, path):
         #   Export the Filament object into a binary pickle object
         file_name = path + self.name + '_filament_object.pickle'
-        with bz2.BZ2File(file_name + '.pbz2', 'wb') as file:
-            cpickle.dump(self, file)
+        dump_pickle(self, file_name)
 
 
 class MicroHomology(object):
@@ -209,8 +205,7 @@ class MicroHomology(object):
     def to_pickle(self, path):
         #   Save the Microhomology object as pickle binary file
         file_name = path + self.sequence + '_microhomology_object.pickle'
-        with bz2.BZ2File(file_name + '.pbz2', 'wb') as file:
-            cpickle.dump(self, file)
+        dump_pickle(self, file_name)
 
 
 class Fragment(object):
@@ -320,17 +315,17 @@ if __name__ == '__main__':
     LY.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
     LY.to_pickle(path='../data/LYS2/Pickle/')
 
-    seq1000 = str.lower(seq1000.split('\n')[0])
-    L = Filament(sequence=seq1000, name='L', uid='1000')
-    L.split_filament_microhomologies(microhomology_size=8)
-    L.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
-    L.to_pickle(path='../data/LYS2/Pickle/')
-
-    seq500 = str.lower(seq500.split('\n')[0])
-    L500 = Filament(sequence=seq500, name='L500', uid='500')
-    L500.split_filament_microhomologies(microhomology_size=8)
-    L500.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
-    L500.to_pickle(path='../data/LYS2/Pickle/')
+    # seq1000 = str.lower(seq1000.split('\n')[0])
+    # L = Filament(sequence=seq1000, name='L', uid='1000')
+    # L.split_filament_microhomologies(microhomology_size=8)
+    # L.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
+    # L.to_pickle(path='../data/LYS2/Pickle/')
+    #
+    # seq500 = str.lower(seq500.split('\n')[0])
+    # L500 = Filament(sequence=seq500, name='L500', uid='500')
+    # L500.split_filament_microhomologies(microhomology_size=8)
+    # L500.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
+    # L500.to_pickle(path='../data/LYS2/Pickle/')
 
     # del f, seq2000, seq1000, seq500, L500, L, LY, yeast_genome
 

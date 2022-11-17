@@ -8,7 +8,7 @@ from tqdm.auto import tqdm
 from time import sleep
 from collections import Counter
 
-from utils.tools import is_debug, save_logfile, decompress_pickle
+from utils.tools import is_debug, save_logfile, load_pickle
 from utils.preprocess import contacts_bins_format
 from simulation.plots import simple_plot, heatmap, boxplot
 from simulation.core.core import genome_wide_sei, is_extendable, invasion, trigger_extension
@@ -25,9 +25,9 @@ from simulation.experiment import Protocol, PopTimeSeries, BindingTimeSeries,\
 ##########################################################################################################
 """
 
-yeast_genome = decompress_pickle('./data/LYS2/Pickle/yeast_genome_object.pickle.pbz2')
+yeast_genome = load_pickle('./data/LYS2/Pickle/yeast_genome_object.pickle')
 print('Pickle : Successful importation of the Yeast genome')
-LY = decompress_pickle('./data/LYS2/Pickle/LY_filament_object.pickle.pbz2')
+LY = load_pickle('./data/LYS2/Pickle/LY_filament_object.pickle')
 print('Pickle : Successful importation of LY filament')
 
 
@@ -64,7 +64,7 @@ idx_to_bins = {v: k for k, v in bins_to_idx.items()}
 """
 
 if __name__ == '__main__':
-    profiler = True
+    profiler = False
 
     """
     ##########################################################################################################
