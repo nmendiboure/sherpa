@@ -175,7 +175,7 @@ if __name__ == '__main__':
 
     #   Create a variable "celltracker" to track the id of the current cell
     #   Create a variable "saver", that keeps track of how many individual simulations you want to save ;
-    saver = 10
+    saver = 6
 
     """
     #####################################################################

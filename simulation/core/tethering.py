@@ -38,9 +38,7 @@ def tethering(rad51: RAD51,
     #   If no fragment are extendable, just go back to the main, return a not modified rad51 object
     if len(extendable) == 0:
         return new_rad51
-    #  Make a random permutation of all the fragments so that they will be extended in a random order
-    if len(extendable) > 1:
-        extendable = np.random.permutation(extendable)
+
     for fragment in extendable:
         #   bds for Boundaries, i.e., start and stop, or min and max positions of the fragment that will be extended
         #   the min pos will be located on 5', if is either the nearest rad4 or the nearest rdh54.
