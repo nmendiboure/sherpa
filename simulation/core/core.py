@@ -119,12 +119,6 @@ def genome_wide_sei(rad51: RAD51,
         # if no one match has a good enough probability Kon to be binding site ;
         return new_rad51
 
-    #   Remove what is already stored in the RAD51 object to prevent duplicates
-    remove = np.where(np.isin(matches, np.unique(rad51.bound_uid)))[0]
-    if len(remove) > 0:
-        matches = np.delete(matches, remove)
-        identities = np.delete(identities, remove)
-
     #   Keep up to date the filament constitution and the rad51 occupancies
     for ii_match, match in enumerate(matches):
         match_cover = np.arange(match, match + 8)
@@ -186,6 +180,9 @@ def is_extendable(rad51: RAD51,
             continue
         if fragment.invaded == 'yes' or fragment.donor_type == 'potential':
             continue
+
+        if fragment.donor_bin == 'chr2_330000_340000' or fragment.donor_bin == 'chr2_340000_350000':
+            pass
 
         #   split fragment's attribute donor_location in multiple variables
         #   for instance : 'chr5_5to3_12123' -> 'chr5', '5to3', '12123', 'chr5_10000_20000'

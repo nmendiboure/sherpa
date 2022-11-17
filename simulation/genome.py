@@ -169,8 +169,6 @@ class MicroHomology(object):
                     chr_counter += bin_counter
             genome_count += chr_counter
 
-        bins_count = {k: v for k, v in bins_count.items() if v > 0}
-        bins_locations = {k: v for k, v in bins_locations.items() if len(v) > 0}
         #   Stored the results as Microhomology self attributes
         self.genome_freq = genome_count
         self.chr_freq = chr_count
@@ -305,16 +303,16 @@ if __name__ == '__main__':
     #####################################################################
     """
 
-    with open('../data/LYS2/sequences.txt', 'r') as f:
-        seq2000, seq1000, seq500 = f.readlines()
-    f.close()
-
-    seq2000 = str.lower(seq2000.split('\n')[0])
-    LY = Filament(sequence=seq2000, name='LY', uid='2000')
-    LY.split_filament_microhomologies(microhomology_size=8)
-    LY.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
-    LY.to_pickle(path='../data/LYS2/Pickle/')
-
+    # with open('../data/LYS2/sequences.txt', 'r') as f:
+    #     seq2000, seq1000, seq500 = f.readlines()
+    # f.close()
+    #
+    # seq2000 = str.lower(seq2000.split('\n')[0])
+    # LY = Filament(sequence=seq2000, name='LY', uid='2000')
+    # LY.split_filament_microhomologies(microhomology_size=8)
+    # LY.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
+    # LY.to_pickle(path='../data/LYS2/Pickle/')
+    #
     # seq1000 = str.lower(seq1000.split('\n')[0])
     # L = Filament(sequence=seq1000, name='L', uid='1000')
     # L.split_filament_microhomologies(microhomology_size=8)

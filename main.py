@@ -79,16 +79,16 @@ if __name__ == '__main__':
     sim_protocol = Protocol(progressbar=True,
                             seed=7,
                             num_time_step=2000,
-                            nb_cells=10,
-                            kon=0.8,
-                            koff1=0.2,
+                            nb_cells=12,
+                            kon=0.9,
+                            koff1=0.4,
                             koff2=0.005,
-                            ke1=0.0005,
-                            ke2=0.00005,
+                            ke1=0.000,
+                            ke2=0.000,
                             nb_rad54=8,
                             nb_rdh54=2,
-                            mismatches=2,
-                            crosslink_density=750)
+                            mismatches=1,
+                            crosslink_density=500)
 
     #   Choose a random seed, if None, the randoms process with changes at each running time
     #   If the seed is fixed, every running try will be the same (very useful for debugging)
