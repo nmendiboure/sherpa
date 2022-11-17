@@ -45,17 +45,17 @@ def compute_microhomologies_bins_occurrences(microhologies_list: list,
         bins_count = []
         print('MicroHomology :', ii_micro, micro)
         for ii_chr in genome.chr_sequences.keys():
-            seq = genome.chr_sequences[ii_chr]
-            rc_seq = reverse_complement(sequence=seq)
+            seq = genome.chr_sequences[ii_chr]['5to3']
+            rc_seq = genome.chr_sequences[ii_chr]['3to5']
             nb_bins = len(seq) // bin_size + 1
             for ii_bin in range(0, nb_bins, 1):
                 bin_counter = 0
                 start = ii_bin * bin_size
                 stop = (ii_bin + 1) * bin_size
                 bin_seq = seq[start:stop + 8]
-                bin_rcseq = rc_seq[start:stop + 8]
+                bin_rc_seq = rc_seq[start:stop + 8]
                 bin_counter += len(re.findall(pattern=r'(?=('+micro+'))', string=bin_seq))
-                bin_counter += len(re.findall(pattern=r'(?=('+micro+'))', string=bin_rcseq))
+                bin_counter += len(re.findall(pattern=r'(?=('+micro+'))', string=bin_rc_seq))
                 bins_count.append(bin_counter)
                 if ii_micro == 0:
                     bins_names.append(ii_chr + '_' + str(start) + '_' + str(stop))
