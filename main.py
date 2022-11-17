@@ -1,7 +1,6 @@
 #! /usr/bin/env python3
 
 import numpy as np
-import pickle
 import os
 import shutil
 import subprocess
@@ -9,7 +8,7 @@ from tqdm.auto import tqdm
 from time import sleep
 from collections import Counter
 
-from utils.tools import is_debug, save_logfile
+from utils.tools import is_debug, save_logfile, decompress_pickle
 from utils.preprocess import contacts_bins_format
 from simulation.plots import simple_plot, heatmap, boxplot
 from simulation.core.core import genome_wide_sei, is_extendable, invasion, trigger_extension
@@ -26,30 +25,11 @@ from simulation.experiment import Protocol, PopTimeSeries, BindingTimeSeries,\
 ##########################################################################################################
 """
 
-#   If Filament and Genome object have already been generated in the preprocessing main function
-#   you can import the outputs of these preprocessing as binary stored object called 'pickle'.
-#   Otherwise, it is Highly recommended to go in the utils.preprocess file and generate these files
-#   before running this main script.
+yeast_genome = decompress_pickle('./data/LYS2/Pickle/yeast_genome_object.pickle.pbz2')
+print('Pickle : Successful importation of the Yeast genome')
+LY = decompress_pickle('./data/LYS2/Pickle/LY_filament_object.pickle.pbz2')
+print('Pickle : Successful importation of LY filament')
 
-with open('./data/LYS2/Pickle/yeast_genome_object.pickle', 'rb') as file0:
-    yeast_genome = pickle.load(file0)
-    if yeast_genome.__class__ == Genome:
-        print('Pickle : Successful importation of the Yeast genome')
-
-
-# with open('./data/LYS2/Pickle/L500_filament_object.pickle', 'rb') as file1:
-#     L500 = pickle.load(file1)
-#     if L500.__class__ == Filament and L500.microhomologies[0].__class__ == MicroHomology:
-#         print('Pickle : Successful importation of L500 filament')
-#
-# filaments_list = [L500]
-# filaments_uid = [L500.uid]
-
-
-with open('./data/LYS2/Pickle/LY_filament_object.pickle', 'rb') as file1:
-    LY = pickle.load(file1)
-    if LY.__class__ == Filament and LY.microhomologies[0].__class__ == MicroHomology:
-        print('Pickle : Successful importation of LY filament')
 
 filaments_list = [LY]
 filaments_uid = [LY.uid]
