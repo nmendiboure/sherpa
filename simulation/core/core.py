@@ -265,6 +265,7 @@ def invasion(rad51: RAD51,
     """
     :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
     :param rad54: RAD54 object, contains information about the motor rad54 and paralogous rdh54, and formed dloops
+    :param current_timestep, int, contains the current timestep of the simulation
     :return: tuple of RAD51 and RAD54, each of RAD object containing information about newly formed dloop,
         and invaded fragments
     """
