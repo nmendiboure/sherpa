@@ -95,8 +95,8 @@ def dloop_disruption(rad51: RAD51,
     """
 
     #   Deepcopy
-    new_rad51 = pickle.loads(pickle.dumps(rad51, protocol=-1))
-    new_rad54 = pickle.loads(pickle.dumps(rad54, protocol=-1))
+    new_rad51 = pickle.loads(pickle.dumps(rad51))
+    new_rad54 = pickle.loads(pickle.dumps(rad54))
 
     def compute_koff2(koff, x):
         """
