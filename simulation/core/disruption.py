@@ -1,7 +1,4 @@
 import numpy as np
-import pickle
-from typing import Tuple
-
 from simulation.proteins import RAD51, RAD54
 
 
@@ -12,7 +9,7 @@ from simulation.proteins import RAD51, RAD54
 """
 
 
-def fragment_disruption(rad51: RAD51, koff1: float) -> RAD51:
+def fragment_disruption(rad51: RAD51, koff1: float):
     """
     :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
     :param koff1: float, basal dissociation probability for microhomology and fragment
@@ -45,11 +42,9 @@ def fragment_disruption(rad51: RAD51, koff1: float) -> RAD51:
             case _:
                 return koff / 1000
 
-    #   Deepcopy of rad51 object
-    new_rad51 = pickle.loads(pickle.dumps(rad51))
-
+    fragments_list = rad51.fragments.values()
     to_remove = []
-    for fragment in rad51.fragments.values():
+    for fragment in fragments_list:
         if fragment.invaded == 'yes':
             continue
         this_fragment_uid = fragment.uid
@@ -66,17 +61,15 @@ def fragment_disruption(rad51: RAD51, koff1: float) -> RAD51:
 
     if len(to_remove) > 0:
         for uid in to_remove:
-            positions = new_rad51.fragments[uid].positions
-            new_rad51.bound_status[positions] = 'no'
-            new_rad51.bound_type[positions] = 'null'
-            new_rad51.bound_uid[positions] = -1
-            new_rad51.donor_bin[positions] = 'null'
-            new_rad51.donor_type[positions] = 'null'
-            del new_rad51.fragments[uid]
+            positions = rad51.fragments[uid].positions
+            rad51.bound_status[positions] = 'no'
+            rad51.bound_type[positions] = 'null'
+            rad51.bound_uid[positions] = -1
+            rad51.donor_bin[positions] = 'null'
+            rad51.donor_type[positions] = 'null'
+            del rad51.fragments[uid]
 
-    return new_rad51
-            
-            
+
 """"
 #####################################################################
 #######               KOFF2 / DLOOP DISRUPTION                #######
@@ -86,7 +79,7 @@ def fragment_disruption(rad51: RAD51, koff1: float) -> RAD51:
 
 def dloop_disruption(rad51: RAD51,
                      rad54: RAD54,
-                     koff2: int | float) -> Tuple[RAD51, RAD54]:
+                     koff2: int | float):
 
     """
     :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
@@ -94,10 +87,6 @@ def dloop_disruption(rad51: RAD51,
     :param koff2: float, basal dissociation probability for dloops
     :return: tuple of RAD51 and RAD54
     """
-
-    #   Deepcopy
-    new_rad51 = pickle.loads(pickle.dumps(rad51))
-    new_rad54 = pickle.loads(pickle.dumps(rad54))
 
     def compute_koff2(koff, x):
         """
@@ -120,10 +109,11 @@ def dloop_disruption(rad51: RAD51,
             case y if y > 64:
                 return koff / 16
 
+    dloops_items_list = list(rad54.dloops.items())
     if len(rad54.dloops) == 0:
-        return new_rad51, new_rad54
+        return None
 
-    for ii_dlp, (dlp_uid, dloop) in enumerate(list(rad54.dloops.items())):
+    for ii_dlp, (dlp_uid, dloop) in enumerate(dloops_items_list):
         this_dloop_koff2 = compute_koff2(koff=koff2, x=dloop.size)
         zipped_fragment_uid = dloop.fragment_uid
         dloop_positions = np.arange(dloop.span[0], dloop.span[1]+1)
@@ -131,12 +121,10 @@ def dloop_disruption(rad51: RAD51,
         #   Draw at random a float between [0, 1[ with uniform low
         yy = np.random.choice([True, False], size=1, replace=True, p=[this_dloop_koff2, 1 - this_dloop_koff2])[0]
         if yy:
-            new_rad51.bound_status[dloop_positions] = 'no'
-            new_rad51.bound_type[dloop_positions] = 'null'
-            new_rad51.bound_uid[dloop_positions] = -1
-            new_rad51.donor_bin[dloop_positions] = 'null'
-            new_rad51.donor_type[dloop_positions] = 'null'
-            del new_rad51.fragments[zipped_fragment_uid]
-            del new_rad54.dloops[dlp_uid]
-
-    return new_rad51, new_rad54
+            rad51.bound_status[dloop_positions] = 'no'
+            rad51.bound_type[dloop_positions] = 'null'
+            rad51.bound_uid[dloop_positions] = -1
+            rad51.donor_bin[dloop_positions] = 'null'
+            rad51.donor_type[dloop_positions] = 'null'
+            del rad51.fragments[zipped_fragment_uid]
+            del rad54.dloops[dlp_uid]
