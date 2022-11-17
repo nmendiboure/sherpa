@@ -4,6 +4,7 @@ import numpy as np
 import os
 import shutil
 import subprocess
+import cProfile
 from tqdm.auto import tqdm
 from time import sleep
 from collections import Counter
@@ -77,8 +78,8 @@ if __name__ == '__main__':
     #   All parameters are stored into a Protocol object
     sim_protocol = Protocol(progressbar=True,
                             seed=7,
-                            num_time_step=2400,
-                            nb_cells=50,
+                            num_time_step=2000,
+                            nb_cells=10,
                             kon=0.8,
                             koff1=0.2,
                             koff2=0.005,
@@ -101,7 +102,6 @@ if __name__ == '__main__':
         profiler = False
 
     if profiler:
-        import cProfile
         profiler = cProfile.Profile()
         profiler.enable()
 
@@ -321,8 +321,8 @@ if __name__ == '__main__':
                 #   there is also a probability of dissociation called Koff  (1)
                 #   This probability changes according the size of the bound fragment and the number
                 #   of homologies that it contains.
-                fragment_disruption(rad51=occupied_rad51, koff1=sim_protocol.koff1)
-
+                occupied_rad51 = fragment_disruption(rad51=occupied_rad51,
+                                                     koff1=sim_protocol.koff1)
                 """
                 #####################################################################
                 #######      GENOME INVASION / DLOOP FORMATION  /  KOFF2      #######
@@ -343,8 +343,9 @@ if __name__ == '__main__':
                 #   extensions, we now have koff (2) which acts similar but only over the dloop, also called zipped
                 #   fragment, because there are stronger, and thus it's harder to disrupt than no zipped fragment.
                 #   Generally, koff2 << koff1
-                dloop_disruption(rad51=occupied_rad51, rad54=occupied_rad54, koff2=sim_protocol.koff2)
-
+                occupied_rad51, occupied_rad54 = dloop_disruption(rad51=occupied_rad51,
+                                                                  rad54=occupied_rad54,
+                                                                  koff2=sim_protocol.koff2)
                 """
                 #####################################################################
                 #######              PROBABILITY OF DETECTION                 #######
@@ -477,10 +478,8 @@ if __name__ == '__main__':
                         labels=filaments_uid,
                         fig_size=(22, 12),
                         export_name=dir_plot + '/homologies_cell_#' + str(cell) + '.png')
-            saver += 1
 
     # go next cell
-
     if profiler:
         profiler.disable()
         profiler.dump_stats(simu_id + '.prof')
