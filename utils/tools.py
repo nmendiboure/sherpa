@@ -1,4 +1,6 @@
 import sys
+import _pickle as cpickle
+import bz2
 import numpy as np
 from typing import Optional
 from Bio.Seq import Seq
@@ -23,6 +25,12 @@ def varange(x: np.ndarray, n) -> np.ndarray:
     res = x[:, None] + np.arange(-n, n+1)
     res = np.concatenate(res)
     return res
+
+
+def decompress_pickle(file: str):
+    data = bz2.BZ2File(file, 'rb')
+    data = cpickle.load(data)
+    return data
 
 
 def find_nearest(array: list | np.ndarray,
