@@ -39,7 +39,6 @@ class Genome(object):
             rc_seq = tools.reverse_complement(seq)
             chr_sequences[chr_id] = {'5to3': seq, '3to5': rc_seq}
         genome.close()
-
         self.chr_sequences = chr_sequences
 
     def to_pickle(self, path: str):
@@ -196,8 +195,11 @@ class MicroHomology(object):
                 all_candidates['5to3'] = pos
             for rc_pos in candidates_3_to_5:
                 all_candidates['3to5'] = rc_pos
-            chosen_location = tools.choose_random_value_dict(all_candidates)
-            res = chr_id + '_' + list(chosen_location.keys())[0] + '_' + str(list(chosen_location.values())[0])
+
+            bin_location = np.random.choice(list(all_candidates.values()))
+            strand_direction = tools.get_key_from_value(all_candidates, bin_location)
+            chr_location = str(int(bin_start) + bin_location)
+            res = chr_id + '_' + strand_direction + '_' + chr_location
             return res
 
     def to_pickle(self, path):

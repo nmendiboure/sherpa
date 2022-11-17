@@ -78,8 +78,8 @@ if __name__ == '__main__':
     #   All parameters are stored into a Protocol object
     sim_protocol = Protocol(progressbar=True,
                             seed=7,
-                            num_time_step=2000,
-                            nb_cells=12,
+                            num_time_step=1000,
+                            nb_cells=10,
                             kon=0.9,
                             koff1=0.4,
                             koff2=0.005,
