@@ -3,7 +3,7 @@ import numpy as np
 from typing import Optional, Tuple, List
 from Bio.SeqIO.FastaIO import FastaIterator
 
-from utils.tools import reverse_complement, choose_random_value_dict, dump_pickle
+import utils.tools as tools
 
 
 class Genome(object):
@@ -36,7 +36,7 @@ class Genome(object):
         for record in FastaIterator(genome):
             chr_id = record.id
             seq = str(record.seq).lower()
-            rc_seq = reverse_complement(seq)
+            rc_seq = tools.reverse_complement(seq)
             chr_sequences[chr_id] = {'5to3': seq, '3to5': rc_seq}
         genome.close()
 
@@ -48,7 +48,7 @@ class Genome(object):
         """
         #   Save to Genome object as a binary file called pickle
         file_name = path + self.name + '_genome_object.pickle'
-        dump_pickle(self, file_name)
+        tools.dump_pickle(self, file_name)
 
 
 class Filament(object):
@@ -115,7 +115,7 @@ class Filament(object):
     def to_pickle(self, path):
         #   Export the Filament object into a binary pickle object
         file_name = path + self.name + '_filament_object.pickle'
-        dump_pickle(self, file_name)
+        tools.dump_pickle(self, file_name)
 
 
 class MicroHomology(object):
@@ -198,14 +198,14 @@ class MicroHomology(object):
                 all_candidates['5to3'] = pos
             for rc_pos in candidates_3_to_5:
                 all_candidates['3to5'] = rc_pos
-            chosen_location = choose_random_value_dict(all_candidates)
+            chosen_location = tools.choose_random_value_dict(all_candidates)
             res = chr_id + '_' + list(chosen_location.keys())[0] + '_' + str(list(chosen_location.values())[0])
             return res
 
     def to_pickle(self, path):
         #   Save the Microhomology object as pickle binary file
         file_name = path + self.sequence + '_microhomology_object.pickle'
-        dump_pickle(self, file_name)
+        tools.dump_pickle(self, file_name)
 
 
 class Fragment(object):
