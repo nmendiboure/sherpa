@@ -11,7 +11,7 @@ from simulation.proteins import RAD51, RAD54
 """
 
 
-def fragment_disruption(rad51: RAD51, koff1: float) -> RAD51:
+def fragment_disruption(rad51: RAD51, rad54: RAD54, koff1: float) -> RAD51:
     """
     :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
     :param koff1: float, basal dissociation probability for microhomology and fragment
@@ -53,6 +53,8 @@ def fragment_disruption(rad51: RAD51, koff1: float) -> RAD51:
         if fragment.invaded == 'yes':
             continue
         this_fragment_uid = fragment.uid
+        if this_fragment_uid in [dlp.fragment_uid for dlp in rad54.dloops.values()]:
+            pass
         nb_homologies = fragment.size - len(fragment.mismatches_positions)
         this_fragment_koff1 = compute_koff1(koff=koff1, x=nb_homologies)
 
