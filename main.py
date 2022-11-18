@@ -78,13 +78,13 @@ if __name__ == '__main__':
     #   All parameters are stored into a Protocol object
     sim_protocol = Protocol(progressbar=True,
                             seed=7,
-                            num_time_step=3200,
-                            nb_cells=50,
+                            num_time_step=1200,
+                            nb_cells=5,
                             kon=0.9,
                             koff1=0.25,
                             koff2=0.005,
-                            ke1=0.0002,
-                            ke2=0.00001,
+                            ke1=0.000,
+                            ke2=0.000,
                             nb_rad54=8,
                             nb_rdh54=2,
                             mismatches=3,
@@ -261,7 +261,7 @@ if __name__ == '__main__':
             #   Created RAD51 object that stores a lot of information concerning the filament and its contacts
             #   Created a RAD54 that contains in fact both information concerning RAD54 and RDH54, and
             #   information about formed Dloop
-            occupied_rad51 = RAD51(filament=filament)
+            occupied_rad51 = RAD51()
             occupied_rad54 = RAD54(nb_rad54=sim_protocol.nb_rad54, nb_rdh54=sim_protocol.nb_rdh54)
 
             #   All the rad54 and rdh54 have to placed randomly along the filament
@@ -271,7 +271,7 @@ if __name__ == '__main__':
             if sim_protocol.progressbar:
                 t_pbar.reset()
             for t in range(sim_protocol.num_time_step):
-                if occupied_rad51.state != 'unbound':
+                if len(occupied_rad51.fragments) > 0:
                     """
                     #####################################################################
                     #######           TETHERING / MICRO-HOMOLOGIZER               #######
@@ -321,7 +321,7 @@ if __name__ == '__main__':
                 #   there is also a probability of dissociation called Koff  (1)
                 #   This probability changes according the size of the bound fragment and the number
                 #   of homologies that it contains.
-                occupied_rad51 = fragment_disruption(rad51=occupied_rad51, rad54 = occupied_rad54,
+                occupied_rad51 = fragment_disruption(rad51=occupied_rad51,
                                                      koff1=sim_protocol.koff1)
                 """
                 #####################################################################
@@ -343,9 +343,9 @@ if __name__ == '__main__':
                 #   extensions, we now have koff (2) which acts similar but only over the dloop, also called zipped
                 #   fragment, because there are stronger, and thus it's harder to disrupt than no zipped fragment.
                 #   Generally, koff2 << koff1
-                # occupied_rad51, occupied_rad54 = dloop_disruption(rad51=occupied_rad51,
-                #                                                   rad54=occupied_rad54,
-                #                                                   koff2=sim_protocol.koff2)
+                occupied_rad51, occupied_rad54 = dloop_disruption(rad51=occupied_rad51,
+                                                                  rad54=occupied_rad54,
+                                                                  koff2=sim_protocol.koff2)
                 """
                 #####################################################################
                 #######              PROBABILITY OF DETECTION                 #######
@@ -354,9 +354,8 @@ if __name__ == '__main__':
                 #   probability of detection, as attribute of the PopTimeSeries object,
                 #   makes the links with the experimental results of DLC and maybe DLE
                 #   We arbitrary choose a crosslink density of 500 nts
-                prob_detection = 0
-                if occupied_rad51.state != 'unbound':
-                    prob_detection = len(np.where(occupied_rad51.invasion_status == 'yes')[0])
+                prob_detection = occupied_rad54.count_invaded_nts()
+                if prob_detection > 0:
                     prob_detection /= sim_protocol.crosslink_density
                 if prob_detection > 1:
                     prob_detection = 1
@@ -367,8 +366,8 @@ if __name__ == '__main__':
                 #######           CHROMOSOME CONTACT BINS DATAFRAME           #######
                 #####################################################################
                 """
-                if occupied_rad51.state != 'unbound':
-                    current_contacts = Counter(occupied_rad51.donor_bin)
+                current_contacts = occupied_rad51.get_contact_bins()
+                if len(current_contacts) > 0:
                     for ctc in list(current_contacts.keys()):
                         if ctc != 'null':
                             ctc_idx = bins_to_idx[ctc]
@@ -419,12 +418,10 @@ if __name__ == '__main__':
                 """
 
                 if cell < saver:
-                    occupancies = np.where(occupied_rad51.bound_status == 'yes')[0]
-                    sc_binding_ts.bound[filament.uid][t] = len(occupancies)
-                    sc_binding_ts.heterologies[filament.uid][t] = \
-                        len(np.where(occupied_rad51.bound_type[occupancies] == 'heterology')[0])
-                    sc_binding_ts.homologies[filament.uid][t] = \
-                        len(np.where(occupied_rad51.bound_type[occupancies] == 'homology')[0])
+                    occupancies, heterologies, homologies = occupied_rad51.get_binding_stats()
+                    sc_binding_ts.bound[filament.uid][t] = occupancies
+                    sc_binding_ts.heterologies[filament.uid][t] = heterologies
+                    sc_binding_ts.homologies[filament.uid][t] = homologies
 
                 if sim_protocol.progressbar:
                     if t % 10 == 0:

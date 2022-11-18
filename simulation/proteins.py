@@ -6,14 +6,7 @@ from utils.tools import varange
 
 
 class RAD51(object):
-    def __init__(self,
-                 filament: Filament,
-                 state='unbound'):
-        """
-        Constructor init method
-        :param filament: Filament object, current invading filament, example : LY
-        :param state: initial state of the filament, by default 'unbound'
-        """
+    def __init__(self,):
         #   state : 'bound' or 'unbound', if there are or not microhomologies bound to the filament
         #   positions : range of position (0, len(filament)
         #   fragment : list of Fragment object
@@ -26,15 +19,7 @@ class RAD51(object):
         #   donor_bin : bin of the donor bound to the position x
         #   donor_type : is the donor bound to the position x a dispersed one, partial or potential (cf tethering)
 
-        self.state = state
-        self.positions = np.arange(filament.length)
         self.fragments: Dict[int: Fragment] = {}
-        self.bound_status = np.array(np.repeat('no', len(self.positions)), dtype='<U6')
-        self.bound_type = np.array(np.repeat('null', len(self.positions)), dtype='<U12')
-        self.bound_uid = np.array(np.repeat(-1, len(self.positions)), dtype=int)
-        self.invasion_status = np.array(np.repeat('no', len(self.positions)), dtype='<U6')
-        self.donor_bin = np.array(np.repeat('null', len(self.positions)), dtype='<U22')
-        self.donor_type = np.array(np.repeat('null', len(self.positions)), dtype='<U12')
 
     def find_occupancies(self,
                          filament: Filament,
@@ -101,6 +86,25 @@ class RAD51(object):
         """
         return list(self.fragments.keys())
 
+    def get_contact_bins(self):
+        bins = {}
+        for fragment in self.fragments.values():
+            if fragment.donor_bin not in bins:
+                bins[fragment.donor_bin] = fragment.size
+            else:
+                bins[fragment.donor_bin] += fragment.size
+        return bins
+
+    def get_binding_stats(self):
+        bounds = 0
+        homologies = 0
+        heterologies = 0
+        for fragment in self.fragments.values():
+            bounds += fragment.size
+            heterologies += len(fragment.mismatches_positions)
+        homologies = bounds - heterologies
+        return bounds, heterologies, homologies
+
 
 class RAD54(object):
     def __init__(self, nb_rad54: int, nb_rdh54: int):
@@ -149,3 +153,9 @@ class RAD54(object):
         positions.sort(reverse=True)
         for (pos, prot) in zip(positions, proteins):
             self.positions[pos] = prot
+
+    def count_invaded_nts(self):
+        counter = 0
+        for dloop in self.dloops.values():
+            counter += dloop.size
+        return counter

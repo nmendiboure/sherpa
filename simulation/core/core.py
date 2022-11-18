@@ -125,11 +125,6 @@ def genome_wide_sei(rad51: RAD51,
         chr_id, direction, pos = donor_locations[ii_match].split('_')
         match_donor_positions = [chr_id + '_' + direction + '_' + str(int(pos) + i) for i in range(8)]
         match_uid = filament.microhomologies[match].uid
-        new_rad51.state = 'bound'
-        new_rad51.bound_status[match_cover] = 'yes'
-        new_rad51.bound_type[match_cover] = identities[ii_match]
-        new_rad51.bound_uid[match_cover] = match_uid
-        new_rad51.donor_bin[match_cover] = bins[ii_match]
 
         new_fragment = Fragment(sequence=filament.mh_sequences[match], uid=match_uid)
         new_fragment.positions = match_cover
@@ -267,51 +262,32 @@ def invasion(rad51: RAD51,
     #   Deepcopy of rad51 and rad54 to not affect the original ones
     new_rad51 = pickle.loads(pickle.dumps(rad51))
     new_rad54 = pickle.loads(pickle.dumps(rad54))
-    #   get the pos of all rad54/rdh as a list instead of a dict
-    rad_rdh_positions = np.asarray(list(rad54.positions.keys()))
-    #   get the nature of all protein ('rad54' or 'rdh54') as a list instead of a dict
-    rad_rdh_id = np.asarray(list(rad54.positions.values()))
-    #   First check if we have something to bound, otherwise it isn't worth to trying to form any dloop ...
-    if len(np.where((rad51.donor_type == 'potential') | (rad51.donor_type == 'partial'))[0]) == 0:
+
+    zippable = []
+    for fragment in rad51.fragments.values():
+        if fragment.invaded == 'yes':
+            continue
+        if fragment.donor_type in ['potential', 'partial']:
+            zippable.append(fragment)
+    if len(zippable) == 0:
         return new_rad51, new_rad54
-    #   Fetch the rad54 that are already involved in an existing dloop
-    zipped = [uid for uid in list(rad54.dloops.keys())]
-    for ii_item, (pos, prot) in enumerate(zip(rad_rdh_positions, rad_rdh_id)):
-        #   go next if the current rad54 already belongs to a formed dloop
-        if pos in zipped:
-            continue
-        #   We cannot zip further (in the 3' to 5' sense) than the first position.
-        if pos == 0:
-            continue
-        #   We cannot invade if the current rad54 does not belong to fragment which has a potential or a partial
-        #       part of homology sharing with a donor
-        if rad51.donor_type[pos-1] not in ['potential', 'partial']:
-            continue
-        #   Create a Dloop object
-        #   For remember, they are some rules to form a Dloop :
-        #       1) only rad54 may move, and only in the 3' to 5' direction on the filament
-        #       2) rad54 is stopped by a too high number of mismatches (decided in the tethering step),
-        #       i.e., heterology that make the fragment too weak to invade the donor
 
-        new_dloop = Dloop(uid=pos)
-        current_fragment_uid = rad51.bound_uid[pos-1]
-        current_fragment = rad51.fragments[current_fragment_uid]
-        #   'potential' means that we succeed to extend a fragment/microhomology to its nearest 3' rad54
-        #   and its nearest other rad54 or rdh54 on its 5'
+    for fragment in zippable:
+        current_rad54 = fragment.span[1]+1
+        new_dloop = Dloop(uid=current_rad54)
 
-        new_dloop.comp = current_fragment.ends_type
-        new_dloop.span = [current_fragment.span[0], current_fragment.span[1]]
-        new_dloop.type = current_fragment.donor_type
+        new_dloop.comp = fragment.ends_type
+        new_dloop.span = [fragment.span[0], fragment.span[1]]
+        new_dloop.type = fragment.donor_type
         new_dloop.size = new_dloop.span[1] - new_dloop.span[0] + 1
-        new_dloop.fragment_uid = current_fragment_uid
+        new_dloop.fragment_uid = fragment.uid
         new_dloop.creation_time = current_timestep
-        new_dloop.donor_locations = [current_fragment.donor_locations[0], current_fragment.donor_locations[-1]]
-        new_dloop.donor_bin = current_fragment.donor_bin
+        new_dloop.donor_locations = [fragment.donor_locations[0], fragment.donor_locations[-1]]
+        new_dloop.donor_bin = fragment.donor_bin
 
         #   Just keep up to date the rad51 and rad54 occupancies
-        new_rad51.fragments[current_fragment_uid].invaded = 'yes'
-        new_rad51.invasion_status[current_fragment.positions] = 'yes'
-        new_rad54.dloops[pos] = new_dloop
+        new_rad51.fragments[fragment.uid].invaded = 'yes'
+        new_rad54.dloops[current_rad54] = new_dloop
 
     return new_rad51, new_rad54
 

@@ -51,7 +51,7 @@ def tethering(rad51: RAD51,
             find_nearest(array=list(rad54.positions.keys()),
                          key=fragment.uid,
                          mode='upper',
-                         maxi=len(rad51.positions) - 1)
+                         maxi=filament.length - 1)
         ]
         #   Deep copy of the current candidate fragment
         new_fragment = pickle.loads(pickle.dumps(fragment))
@@ -64,7 +64,6 @@ def tethering(rad51: RAD51,
         #   When a fragment is going to be extended, during its elongation, it may overlap another fragment or
         #   microhomology in place. Thus, we need to store the positions and the uid of all fragment that may have
         #   been overlapped or entirely replace by others.
-        overlapped_fragments = {}
 
         """
         #####################################################################
@@ -183,14 +182,6 @@ def tethering(rad51: RAD51,
             donor_locations_left = donor_chr_id + '_' + donor_direction + '_' + str(current_donor_pos_left)
             donor_positions_left = np.append(donor_positions_left, donor_locations_left)
 
-            #   Case of overlaps
-            bound_uid = new_rad51.bound_uid[fragment_pos_left]
-            if bound_uid != -1:
-                if bound_uid in overlapped_fragments:
-                    overlapped_fragments[bound_uid].append(fragment_pos_left)
-                else:
-                    overlapped_fragments[bound_uid] = [fragment_pos_left]
-
         #   If the mismatches counter in left and mismatches counter in right are above threshold,
         #   the fragment become un-extendable forever, so 'nomore'
         if mismatches_counter_left > mismatches_threshold and mismatches_counter_right > mismatches_threshold:
@@ -258,13 +249,5 @@ def tethering(rad51: RAD51,
             new_fragment.ends_type = fragment_ends
             new_fragment.donor_type = donor_type
             new_rad51.fragments[fragment.uid] = new_fragment
-
-            #   Update the rad51 object
-            new_rad51.bound_status[new_fragment.positions] = 'yes'
-            new_rad51.bound_uid[new_fragment.positions] = new_fragment.uid
-            new_rad51.donor_type[new_fragment.positions] = new_fragment.donor_type
-            new_rad51.donor_bin[new_fragment.positions] = new_fragment.donor_bin
-            new_rad51.bound_type[new_fragment.positions] = 'homology'
-            new_rad51.bound_type[new_fragment.mismatches_positions] = 'heterology'
 
     return new_rad51
