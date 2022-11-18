@@ -285,7 +285,7 @@ def invasion(rad51: RAD51,
             continue
         #   We cannot invade if the current rad54 does not belong to fragment which has a potential or a partial
         #       part of homology sharing with a donor
-        if rad51.donor_type[pos-1] in ['dispersed', 'null']:
+        if rad51.donor_type[pos-1] not in ['potential', 'partial']:
             continue
         #   Create a Dloop object
         #   For remember, they are some rules to form a Dloop :
@@ -298,37 +298,15 @@ def invasion(rad51: RAD51,
         current_fragment = rad51.fragments[current_fragment_uid]
         #   'potential' means that we succeed to extend a fragment/microhomology to its nearest 3' rad54
         #   and its nearest other rad54 or rdh54 on its 5'
-        if rad51.donor_type[pos-1] == 'potential':
-            #   span defined the windows of the zipped fragment, i.e, first and last positions of the dloop
-            #   comp defined the nature of the current dloop,
-            #   for example 0-rad54, rad54-rad54, rdh54-rad54 for potential fragments
-            if ii_item == len(rad_rdh_positions)-1:
-                new_dloop.span = [0, current_fragment.span[1]]
-                new_dloop.comp = '0' + prot
-            else:
-                new_dloop.span = [current_fragment.span[0], current_fragment.span[1]]
-                new_dloop.comp = rad_rdh_id[ii_item + 1] + prot
-            new_dloop.type = 'potential'
-            new_dloop.size = new_dloop.span[1] - new_dloop.span[0] + 1
-            new_dloop.fragment_uid = current_fragment_uid
-            new_dloop.creation_time = current_timestep
 
-            new_dloop.donor_locations = [current_fragment.donor_locations[0], current_fragment.donor_locations[-1]]
-            new_dloop.donor_bin = current_fragment.donor_bin
-
-        #   'partial' means that we succeed to extend a fragment/microhomology to its nearest 3' rad54
-        #   but not toward its nearest rad/rdh54 on 5'. Instead, we extended it until a mismatch position,
-        #   so the dloop cannot be fill full
-        elif rad51.donor_type[pos-1] == 'partial':
-            new_dloop.span = [current_fragment.span[0], current_fragment.span[1]]
-            new_dloop.type = 'partial'
-            new_dloop.size = new_dloop.span[1] - new_dloop.span[0] + 1
-            new_dloop.fragment_uid = current_fragment_uid
-            new_dloop.creation_time = current_timestep
-            new_dloop.comp = 'mm' + prot
-            new_rad51.fragments[current_fragment_uid].extendable = 'nomore'
-            new_dloop.donor_locations = [current_fragment.donor_locations[0], current_fragment.donor_locations[-1]]
-            new_dloop.donor_bin = current_fragment.donor_bin
+        new_dloop.comp = current_fragment.ends_type
+        new_dloop.span = [current_fragment.span[0], current_fragment.span[1]]
+        new_dloop.type = current_fragment.donor_type
+        new_dloop.size = new_dloop.span[1] - new_dloop.span[0] + 1
+        new_dloop.fragment_uid = current_fragment_uid
+        new_dloop.creation_time = current_timestep
+        new_dloop.donor_locations = [current_fragment.donor_locations[0], current_fragment.donor_locations[-1]]
+        new_dloop.donor_bin = current_fragment.donor_bin
 
         #   Just keep up to date the rad51 and rad54 occupancies
         new_rad51.fragments[current_fragment_uid].invaded = 'yes'
