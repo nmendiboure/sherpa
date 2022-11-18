@@ -255,6 +255,7 @@ def tethering(rad51: RAD51,
                 donor_type = 'dispersed'
 
             new_fragment.extendable = 'nomore'
+            new_fragment.ends_type = fragment_ends
             new_fragment.donor_type = donor_type
             new_rad51.fragments[fragment.uid] = new_fragment
 

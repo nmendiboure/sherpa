@@ -241,6 +241,7 @@ class Fragment(object):
         self.donor_locations = np.array([], dtype=int)
         self.donor_bin = 'null'
         self.donor_type = 'null'
+        self.ends_type = 'null'
         self.extendable = 'no'
         self.invaded = 'no'
 
