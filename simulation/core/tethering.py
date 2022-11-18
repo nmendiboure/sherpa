@@ -201,6 +201,12 @@ def tethering(rad51: RAD51,
         new_fragment.mismatches_positions = np.append(mismatches_positions_left[::-1],
                                                       new_fragment.mismatches_positions)
 
+        """
+        #####################################################################
+        #######           DEAL WITH OVERLAPPED FRAGMENTS              #######
+        #####################################################################
+        """
+
         fragments_to_check_overlapping = pickle.loads(pickle.dumps(new_rad51.fragments))
         for f in fragments_to_check_overlapping:
             op_fragment = new_rad51.fragments[f]
@@ -222,6 +228,13 @@ def tethering(rad51: RAD51,
                     new_rad51.fragments[f].size -= len(pos_to_remove)
                     new_rad51.fragments[f].span = [new_rad51.fragments[f].positions[0],
                                                    new_rad51.fragments[f].positions[-1]]
+
+        """
+        #####################################################################
+        #######      DETERMINE THE NATURE OF THE NEW FRAGMENT       #######
+        #####################################################################
+        """
+
         #   Now look if our extended fragment is :
         #       1) 'dispersed' : none of its extremities reach a boundaries (rad54/rdh54)
         #       2) 'partial' : the fragment succeed to be extended until at least its 3' extremity,
@@ -232,7 +245,6 @@ def tethering(rad51: RAD51,
 
         potentials = ['0__rad54', 'rad54__rad54', 'rdh54__rad54']
         partials = ['mm__rad54', 'donor_0__rad54']
-        donor_type = ''
         if new_fragment.size != fragment.size:
             fragment_ends = stop_left + '__' + stop_right
             if fragment_ends in potentials:
