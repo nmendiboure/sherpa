@@ -66,6 +66,11 @@ def tethering(rad51: RAD51,
         #   been overlapped or entirely replace by others.
         overlapped_fragments = {}
 
+        """
+        #####################################################################
+        #######          Extend right side of the fragment            #######
+        #####################################################################
+        """
         #   Extend right side of the fragment
         #   counter the number of mismatches on left side
         mismatches_counter_right = 0
@@ -75,30 +80,29 @@ def tethering(rad51: RAD51,
         current_donor_pos_right = donor_pos + fragment.size
         #   Just another counter
         dummy_counter = 0
+        #   the nature of the end of extension on right side of the fragment
+        stop_right = ''
         while True:
             fragment_pos_right += 1
             current_donor_pos_right += 1
             dummy_counter += 1
-            #   Case we are at the very end of the filament
-            #   If that end is a rad54 pos, then stop extension
-            if bds[1] == filament.length-1 and bds[1] in rad_and_rdh_pos:
-                if fragment_pos_right >= bds[1]:
-                    break
-            #   If that end isn't a rad54/rdh54 positions, stop anyway
-            elif bds[1] == filament.length-1 and bds[1] not in rad_and_rdh_pos:
-                if fragment_pos_right >= filament.length:
-                    break
-            #   Stop extension if we have reached 3' limit, i.e., a rad54 or a rdh54
             if fragment_pos_right >= bds[1]:
+                #   If that end is a rad54 or rdh54 pos, then stop extension
+                if bds[1] in rad_and_rdh_pos:
+                    if rad54.positions[bds[1]] == 'RAD54':
+                        stop_right = 'rad54'
+                    elif rad54.positions[bds[1]] == 'RDH54':
+                        stop_right = 'rdh54'
+                #   Case we are at the very end of the filament
+                elif bds[1] not in rad_and_rdh_pos:
+                    stop_right = 'filament_end'
                 break
-            #   Stop extension if we have reached the last possible of donor's chromosome sequence
+
+            #   Stop extension if we have reached the end of donor's chromosome sequence
             if current_donor_pos_right >= len(donor_chr_seq):
+                stop_right = 'donor_end'
                 break
-            #   Stop extension the extended fragment encounters another extended fragment
-            #   that is a potential or a partial donor.
-            #   Otherwise, if it s a dispersed fragment or microhomology, simply overlap it
-            if rad51.donor_type[fragment_pos_right] not in ['null', 'dispersed']:
-                break
+
             if dummy_counter % pattern_size == 0:
                 mismatches_counter_right = 0
             f = filament.sequence[fragment_pos_right]
@@ -108,6 +112,7 @@ def tethering(rad51: RAD51,
                 mismatches_counter_right += 1
                 #   Break extension if too much mismatches of right side
                 if mismatches_counter_right > mismatches_threshold:
+                    stop_right = 'mm'
                     break
                 else:
                     new_fragment.mismatches_positions = np.append(new_fragment.mismatches_positions, fragment_pos_right)
@@ -115,19 +120,14 @@ def tethering(rad51: RAD51,
             new_fragment.size += 1
             new_fragment.span[1] = fragment_pos_right
             new_fragment.positions = np.append(new_fragment.positions, fragment_pos_right)
-            new_fragment.donor_locations = np.append(new_fragment.donor_locations,
-                                                     donor_chr_id + '_' + donor_direction + '_' + str(
-                                                         current_donor_pos_right))
-            #   If latest right nucleotide extension overwrite an existing fragment nucleotide
-            #   Catch the uid of fragment that have been overlapped by current one, and stored its positions
-            bound_uid = new_rad51.bound_uid[fragment_pos_right]
-            if bound_uid != -1:
-                if bound_uid in list(overlapped_fragments.keys()):
-                    overlapped_fragments[bound_uid].append(fragment_pos_right)
-                else:
-                    overlapped_fragments[bound_uid] = [fragment_pos_right]
+            donor_locations_right = donor_chr_id + '_' + donor_direction + '_' + str(current_donor_pos_right)
+            new_fragment.donor_locations = np.append(new_fragment.donor_locations, donor_locations_right)
 
-        #   Extend left side of the fragment
+        """
+        #####################################################################
+        #######          Extend left side of the fragment             #######
+        #####################################################################
+        """
         #   Mismatches counter for the left side
         mismatches_counter_left = 0
         #   Start the extension from the first position of the current fragment, and go toward 5' direction
@@ -142,29 +142,27 @@ def tethering(rad51: RAD51,
         mismatches_positions_left = np.array([], dtype=int)
         #   Just another counter
         dummy_counter = 0
+        #   the nature of the end of extension on left side of the fragment
+        stop_left = ''
         while True:
             fragment_pos_left -= 1
             current_donor_pos_left -= 1
             dummy_counter += 1
-            #   Stop extension if we exceed the limit in 5'
-            if bds[0] != 0 and fragment_pos_left <= bds[0]:
+            if fragment_pos_left <= bds[0]:
+                if bds[0] in rad_and_rdh_pos:
+                    if rad54.positions[bds[0]] == 'RAD54':
+                        stop_left = 'rad54'
+                    elif rad54.positions[bds[0]] == 'RDH54':
+                        stop_left = 'rdh54'
+                elif bds[0] not in rad_and_rdh_pos:
+                    stop_left = '0'
                 break
-            #   Stop if we reached the pos 0 and that this pos is in fact a rad54/rdh54
-            elif bds[0] == 0 and 0 in rad_and_rdh_pos:
-                if fragment_pos_left <= bds[0]:
-                    break
-            #   Stop anyway if we exceed the pos 0 of the filament
-            elif bds[0] == 0 and 0 not in rad_and_rdh_pos:
-                if fragment_pos_left <= -1:
-                    break
+
             #   Stop if we exceed the pos 0 of the donor
             if current_donor_pos_left <= -1:
+                stop_left = 'donor_0'
                 break
-            #   Stop if the extended fragment encounters another extended fragment that is classified as potential
-            #   or partial according to the donor it is bound to.
-            #   Otherwise, overlap it.
-            if rad51.donor_type[fragment_pos_left] not in ['null', 'dispersed']:
-                break
+
             if dummy_counter % pattern_size == 0:
                 mismatches_counter_left = 0
             f = filament.sequence[fragment_pos_left]
@@ -174,6 +172,7 @@ def tethering(rad51: RAD51,
                 mismatches_counter_left += 1
                 #   Stop if too high number of mm
                 if mismatches_counter_left > mismatches_threshold:
+                    stop_left = 'mm'
                     break
                 else:
                     mismatches_positions_left = np.append(mismatches_positions_left, fragment_pos_left)
@@ -181,13 +180,13 @@ def tethering(rad51: RAD51,
             new_fragment.size += 1
             new_fragment.span[0] = fragment_pos_left
             new_positions_left = np.append(new_positions_left, fragment_pos_left)
-            donor_positions_left = np.append(donor_positions_left,
-                                             donor_chr_id + '_' + donor_direction + '_' + str(current_donor_pos_left))
+            donor_locations_left = donor_chr_id + '_' + donor_direction + '_' + str(current_donor_pos_left)
+            donor_positions_left = np.append(donor_positions_left, donor_locations_left)
 
             #   Case of overlaps
             bound_uid = new_rad51.bound_uid[fragment_pos_left]
             if bound_uid != -1:
-                if bound_uid in list(overlapped_fragments.keys()):
+                if bound_uid in overlapped_fragments:
                     overlapped_fragments[bound_uid].append(fragment_pos_left)
                 else:
                     overlapped_fragments[bound_uid] = [fragment_pos_left]
@@ -197,33 +196,32 @@ def tethering(rad51: RAD51,
         if mismatches_counter_left > mismatches_threshold and mismatches_counter_right > mismatches_threshold:
             new_fragment.extendable = 'nomore'
 
-        #   Keep up to date all fragment that may hab=ve been overlapped, partially or entirely .
-        for op in overlapped_fragments.keys():
-            op_pos = overlapped_fragments[op]
-            pos_to_remove = np.where(np.isin(new_rad51.fragments[op].positions, op_pos))[0]
-            mm_to_remove = np.where(np.isin(new_rad51.fragments[op].mismatches_positions, op_pos))[0]
-            #   Change fragment object attributes
-            #   If entirely overlapped, just remove it from fragment list in rad51 object
-            if len(pos_to_remove) == new_rad51.fragments[op].size:
-                del new_rad51.fragments[op]
-
-            else:
-                #   Else remove overlapped positions, change size and span.
-                #   Do the same for its donor locations
-                new_rad51.fragments[op].positions = np.delete(new_rad51.fragments[op].positions, pos_to_remove)
-                new_rad51.fragments[op].mismatches_positions = np.delete(new_rad51.fragments[op].mismatches_positions,
-                                                                         mm_to_remove)
-                new_rad51.fragments[op].donor_locations = np.delete(new_rad51.fragments[op].donor_locations,
-                                                                    pos_to_remove)
-                new_rad51.fragments[op].size -= len(pos_to_remove)
-                new_rad51.fragments[op].span = [new_rad51.fragments[op].positions[0],
-                                                new_rad51.fragments[op].positions[-1]]
-
         new_fragment.positions = np.append(new_positions_left[::-1], new_fragment.positions)
         new_fragment.donor_locations = np.append(donor_positions_left[::-1], new_fragment.donor_locations)
         new_fragment.mismatches_positions = np.append(mismatches_positions_left[::-1],
                                                       new_fragment.mismatches_positions)
 
+        fragments_to_check_overlapping = pickle.loads(pickle.dumps(new_rad51.fragments))
+        for f in fragments_to_check_overlapping:
+            op_fragment = new_rad51.fragments[f]
+            if op_fragment.uid == fragment.uid:
+                continue
+            position_op = np.intersect1d(new_fragment.positions, op_fragment.positions)
+            if len(position_op) > 0:
+                if len(position_op) == op_fragment.size:
+                    del new_rad51.fragments[f]
+                else:
+                    pos_to_remove = np.where(np.isin(op_fragment.positions, position_op))[0]
+                    mm_to_remove = np.where(np.isin(op_fragment.mismatches_positions, position_op))[0]
+
+                    new_rad51.fragments[f].positions = np.delete(new_rad51.fragments[f].positions, pos_to_remove)
+                    new_rad51.fragments[f].mismatches_positions = np.delete(new_rad51.fragments[f].mismatches_positions,
+                                                                            mm_to_remove)
+                    new_rad51.fragments[f].donor_locations = np.delete(new_rad51.fragments[f].donor_locations,
+                                                                       pos_to_remove)
+                    new_rad51.fragments[f].size -= len(pos_to_remove)
+                    new_rad51.fragments[f].span = [new_rad51.fragments[f].positions[0],
+                                                   new_rad51.fragments[f].positions[-1]]
         #   Now look if our extended fragment is :
         #       1) 'dispersed' : none of its extremities reach a boundaries (rad54/rdh54)
         #       2) 'partial' : the fragment succeed to be extended until at least its 3' extremity,
@@ -231,54 +229,26 @@ def tethering(rad51: RAD51,
         #           mismatch at 5' side, so a partial dloop donor
         #       3) 'potential' : the fragment has been extended between a rad54 on 3' side and a rad54 or a rdh54 on 5'
         #                side. The donor has thus a good potential to be the unique template to mend dsb.
+
+        potentials = ['0__rad54', 'rad54__rad54', 'rdh54__rad54']
+        partials = ['mm__rad54', 'donor_0__rad54']
+        donor_type = ''
         if new_fragment.size != fragment.size:
-            donor_type = 'dispersed'
-            tmp0 = ''
-            tmp1 = ''
-
-            if bds[0] in rad_and_rdh_pos:
-                bds[0] += 1
-            if bds[1] in rad_and_rdh_pos:
-                bds[1] -= 1
-
-            if new_fragment.span[0] == bds[0]:
-                if bds[0] == 0:
-                    tmp0 = '0'
-                elif rad54.positions[bds[0]-1] == 'RAD54':
-                    tmp0 = 'rad54'
-                elif rad54.positions[bds[0]-1] == 'RDH54':
-                    tmp0 = 'rdh54'
-            else:
-                tmp0 = 'mm'
-
-            if new_fragment.span[1] == bds[1]:
-                if bds[1] == filament.length - 1:
-                    if bds[1] in list(rad54.positions.keys()):
-                        tmp1 = 'rad54'
-                    else:
-                        tmp1 = 'end'
-                elif rad54.positions[bds[1]+1] == 'RAD54':
-                    tmp1 = 'rad54'
-                elif rad54.positions[bds[1]+1] == 'RDH54':
-                    tmp1 = 'rdh54'
-            else:
-                tmp1 = 'mm'
-
-            potentials = ['0rad54', 'rad54rad54', 'rdh54rad54']
-            partials = ['mmrad54']
-
-            if tmp0 + tmp1 in potentials:
+            fragment_ends = stop_left + '__' + stop_right
+            if fragment_ends in potentials:
                 donor_type = 'potential'
-                new_fragment.extendable = 'nomore'
-            if tmp0 + tmp1 in partials:
+            elif fragment_ends in partials:
                 donor_type = 'partial'
+            else:
+                donor_type = 'dispersed'
 
+            new_fragment.extendable = 'nomore'
             new_fragment.donor_type = donor_type
             new_rad51.fragments[fragment.uid] = new_fragment
 
             #   Update the rad51 object
             new_rad51.bound_status[new_fragment.positions] = 'yes'
-            new_rad51.bound_uid[new_fragment.positions] = fragment.uid
+            new_rad51.bound_uid[new_fragment.positions] = new_fragment.uid
             new_rad51.donor_type[new_fragment.positions] = new_fragment.donor_type
             new_rad51.donor_bin[new_fragment.positions] = new_fragment.donor_bin
             new_rad51.bound_type[new_fragment.positions] = 'homology'
