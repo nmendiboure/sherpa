@@ -33,6 +33,9 @@ def tethering(rad51: RAD51,
     new_rad51 = pickle.loads(pickle.dumps(rad51))
     #   Set a list with only extendable fragment, from the is_extendable function
     extendable = [f for f in rad51.fragments.values() if f.extendable == 'yes']
+
+    #   Get already zipped fragments list
+    invaded_pos = rad54.get_invaded_nts()
     #   Set a list of all positions of rad/rdh54
     rad_and_rdh_pos = np.asarray(list(rad54.positions.keys()))
     #   If no fragment are extendable, just go back to the main, return a not modified rad51 object
@@ -96,7 +99,10 @@ def tethering(rad51: RAD51,
                 elif bds[1] not in rad_and_rdh_pos:
                     stop_right = 'filament_end'
                 break
-
+            #   Case we encounter a zipped nucleotide
+            if fragment_pos_right in invaded_pos:
+                stop_right = 'zip'
+                break
             #   Stop extension if we have reached the end of donor's chromosome sequence
             if current_donor_pos_right >= len(donor_chr_seq):
                 stop_right = 'donor_end'
@@ -156,7 +162,10 @@ def tethering(rad51: RAD51,
                 elif bds[0] not in rad_and_rdh_pos:
                     stop_left = '0'
                 break
-
+            #   Case we encounter a zipped nucleotide
+            if fragment_pos_left in invaded_pos:
+                stop_left = 'zip'
+                break
             #   Stop if we exceed the pos 0 of the donor
             if current_donor_pos_left <= -1:
                 stop_left = 'donor_0'
@@ -236,6 +245,7 @@ def tethering(rad51: RAD51,
 
         potentials = ['0__rad54', 'rad54__rad54', 'rdh54__rad54']
         partials = ['mm__rad54', 'donor_0__rad54']
+        discontinued = ['zip__rad54', 'rad54__zip', 'mm__zip', 'rdh54__zip']
         if new_fragment.size != fragment.size:
             fragment_ends = stop_left + '__' + stop_right
             if fragment_ends in potentials:
@@ -245,7 +255,10 @@ def tethering(rad51: RAD51,
             else:
                 donor_type = 'dispersed'
 
-            new_fragment.extendable = 'nomore'
+            if fragment_ends in discontinued:
+                new_fragment.extendable = 'yes'
+            else:
+                new_fragment.extendable = 'nomore'
             new_fragment.ends_type = fragment_ends
             new_fragment.donor_type = donor_type
             new_rad51.fragments[fragment.uid] = new_fragment

@@ -77,17 +77,17 @@ if __name__ == '__main__':
     #   Define all parameters uses in the simulation such as probabilities, number of time steps etc ...
     #   All parameters are stored into a Protocol object
     sim_protocol = Protocol(progressbar=True,
-                            seed=7,
-                            num_time_step=1200,
-                            nb_cells=5,
-                            kon=0.9,
-                            koff1=0.25,
+                            seed=18,
+                            num_time_step=3200,
+                            nb_cells=40,
+                            kon=0.8,
+                            koff1=0.1,
                             koff2=0.005,
-                            ke1=0.000,
-                            ke2=0.000,
+                            ke1=0.00002,
+                            ke2=0.000001,
                             nb_rad54=8,
                             nb_rdh54=2,
-                            mismatches=3,
+                            mismatches=2,
                             crosslink_density=600)
 
     #   Choose a random seed, if None, the randoms process with changes at each running time

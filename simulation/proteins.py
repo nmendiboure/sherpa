@@ -159,3 +159,12 @@ class RAD54(object):
         for dloop in self.dloops.values():
             counter += dloop.size
         return counter
+
+    def get_invaded_nts(self):
+        invaded_pos = []
+        if len(self.dloops) == 0:
+            return invaded_pos
+        for dloop in self.dloops.values():
+            invaded_pos.append(np.arange(dloop.span[0], dloop.span[1]+1))
+        invaded_pos = np.concatenate(invaded_pos)
+        return invaded_pos
