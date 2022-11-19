@@ -21,6 +21,7 @@ from simulation.genome import Filament, Genome, Fragment, Dloop
 def genome_wide_sei(rad51: RAD51,
                     rad54: RAD54,
                     initial_binding_tries: int,
+                    current_timestep: int,
                     filament: Filament,
                     kon: int | float,
                     bins_matrix: Optional[np.ndarray],
@@ -30,6 +31,7 @@ def genome_wide_sei(rad51: RAD51,
     :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
     :param rad54: RAD54 object, contains information about the motor rad54 and paralogous rdh54, and formed dloops
     :param initial_binding_tries: int, maximum number of combination of binding sites
+    :param current_timestep: int, timestep to save the creation time for the fragments
     :param filament: Filament object, contains current filament identity, length, sequence, and microhomologies
     :param kon: int or float, probability of association for a microhomology when the filament is sharing homology
     :param bins_matrix: np.ndarray, matrix of contacts weighted for each possible microhomology in the filament
@@ -111,10 +113,6 @@ def genome_wide_sei(rad51: RAD51,
     bins = bins[successes]
     donor_locations = donor_locations[successes]
 
-    #   Bound microhomology are considered as homologous, at least for a while ;
-    #   Later, if we try to extend them they may become more and more heterologous because we're on the wrong donor ...
-    identities = np.repeat('homology', len(matches))
-
     if len(matches) == 0:
         # if no one match has a good enough probability Kon to be binding site ;
         return new_rad51
@@ -128,6 +126,7 @@ def genome_wide_sei(rad51: RAD51,
 
         new_fragment = Fragment(sequence=filament.mh_sequences[match], uid=match_uid)
         new_fragment.positions = match_cover
+        new_fragment.creation_time = current_timestep
         new_fragment.span = np.array([match_cover[0], match_cover[-1]])
         new_fragment.donor_locations = match_donor_positions
         new_fragment.donor_bin = bins[ii_match]

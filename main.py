@@ -78,11 +78,11 @@ if __name__ == '__main__':
     #   All parameters are stored into a Protocol object
     sim_protocol = Protocol(progressbar=True,
                             seed=18,
-                            num_time_step=3200,
-                            nb_cells=40,
+                            num_time_step=4200,
+                            nb_cells=60,
                             kon=0.8,
                             koff1=0.1,
-                            koff2=0.005,
+                            koff2=0.01,
                             ke1=0.00002,
                             ke2=0.000001,
                             nb_rad54=8,
@@ -296,6 +296,7 @@ if __name__ == '__main__':
                 #   Search for every free site on the filament if we can bind another microhomology
                 occupied_rad51 = genome_wide_sei(rad51=occupied_rad51,
                                                  rad54=occupied_rad54,
+                                                 current_timestep=t,
                                                  initial_binding_tries=sei_bindings_tries,
                                                  filament=filament,
                                                  kon=sim_protocol.kon,

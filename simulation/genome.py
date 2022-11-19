@@ -239,6 +239,7 @@ class Fragment(object):
         self.span = np.array([], dtype=int)
         self.mismatches_positions = np.array([], dtype=int)
         self.donor_locations = np.array([], dtype=int)
+        self.creation_time = 0
         self.donor_bin = 'null'
         self.donor_type = 'null'
         self.ends_type = 'null'
