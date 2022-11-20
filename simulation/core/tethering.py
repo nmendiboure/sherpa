@@ -33,6 +33,10 @@ def tethering(rad51: RAD51,
     new_rad51 = pickle.loads(pickle.dumps(rad51))
     #   Set a list with only extendable fragment, from the is_extendable function
     extendable = [f for f in rad51.fragments.values() if f.extendable == 'yes']
+    #   if an extendable fragment becomes overlapped, it is basically removed from the list of fragments
+    #   but cannot be removed of the extendable list because we are looping on this one.
+    #   Thus, extendable list will contain the uid of fragment in extendable list that cannot not be extended anymore
+    extendable_blacklist = []
 
     #   Get already zipped fragments list
     invaded_pos = rad54.get_invaded_nts()
@@ -43,6 +47,10 @@ def tethering(rad51: RAD51,
         return new_rad51
 
     for fragment in extendable:
+        #   Check if the current fragment is not blacklisted because of overlapping
+        if fragment.uid in extendable_blacklist:
+            continue
+
         #   bds for Boundaries, i.e., start and stop, or min and max positions of the fragment that will be extended
         #   the min pos will be located on 5', if is either the nearest rad4 or the nearest rdh54.
         #   It is the same for the max position, located in 3' of the candidate fragment, rad54 or rdh54
@@ -191,10 +199,6 @@ def tethering(rad51: RAD51,
             donor_locations_left = donor_chr_id + '_' + donor_direction + '_' + str(current_donor_pos_left)
             donor_positions_left = np.append(donor_positions_left, donor_locations_left)
 
-        #   If the mismatches counter in left and mismatches counter in right are above threshold,
-        #   the fragment become un-extendable forever, so 'nomore'
-        if mismatches_counter_left > mismatches_threshold and mismatches_counter_right > mismatches_threshold:
-            new_fragment.extendable = 'nomore'
 
         new_fragment.positions = np.append(new_positions_left[::-1], new_fragment.positions)
         new_fragment.donor_locations = np.append(donor_positions_left[::-1], new_fragment.donor_locations)
@@ -208,26 +212,32 @@ def tethering(rad51: RAD51,
         """
 
         fragments_to_check_overlapping = pickle.loads(pickle.dumps(new_rad51.fragments))
-        for f in fragments_to_check_overlapping:
-            op_fragment = new_rad51.fragments[f]
+        for f_op in fragments_to_check_overlapping:
+            op_fragment = new_rad51.fragments[f_op]
             if op_fragment.uid == fragment.uid:
                 continue
             position_op = np.intersect1d(new_fragment.positions, op_fragment.positions)
             if len(position_op) > 0:
+                for f_extend in extendable:
+                    if f_extend.uid == f_op:
+                        extendable_blacklist.append(f_op)
+
                 if len(position_op) == op_fragment.size:
-                    del new_rad51.fragments[f]
+                    del new_rad51.fragments[f_op]
+
                 else:
                     pos_to_remove = np.where(np.isin(op_fragment.positions, position_op))[0]
                     mm_to_remove = np.where(np.isin(op_fragment.mismatches_positions, position_op))[0]
 
-                    new_rad51.fragments[f].positions = np.delete(new_rad51.fragments[f].positions, pos_to_remove)
-                    new_rad51.fragments[f].mismatches_positions = np.delete(new_rad51.fragments[f].mismatches_positions,
-                                                                            mm_to_remove)
-                    new_rad51.fragments[f].donor_locations = np.delete(new_rad51.fragments[f].donor_locations,
-                                                                       pos_to_remove)
-                    new_rad51.fragments[f].size -= len(pos_to_remove)
-                    new_rad51.fragments[f].span = [new_rad51.fragments[f].positions[0],
-                                                   new_rad51.fragments[f].positions[-1]]
+                    new_rad51.fragments[f_op].positions = \
+                        np.delete(new_rad51.fragments[f_op].positions, pos_to_remove)
+                    new_rad51.fragments[f_op].mismatches_positions = \
+                        np.delete(new_rad51.fragments[f_op].mismatches_positions, mm_to_remove)
+                    new_rad51.fragments[f_op].donor_locations = \
+                        np.delete(new_rad51.fragments[f_op].donor_locations, pos_to_remove)
+                    new_rad51.fragments[f_op].span = \
+                        [new_rad51.fragments[f_op].positions[0], new_rad51.fragments[f_op].positions[-1]]
+                    new_rad51.fragments[f_op].size -= len(pos_to_remove)
 
         """
         #####################################################################
@@ -246,21 +256,20 @@ def tethering(rad51: RAD51,
         potentials = ['0__rad54', 'rad54__rad54', 'rdh54__rad54']
         partials = ['mm__rad54', 'donor_0__rad54']
         discontinued = ['zip__rad54', 'rad54__zip', 'mm__zip', 'rdh54__zip']
-        if new_fragment.size != fragment.size:
-            fragment_ends = stop_left + '__' + stop_right
-            if fragment_ends in potentials:
-                donor_type = 'potential'
-            elif fragment_ends in partials:
-                donor_type = 'partial'
-            else:
-                donor_type = 'dispersed'
+        fragment_ends = stop_left + '__' + stop_right
+        if fragment_ends in potentials:
+            donor_type = 'potential'
+        elif fragment_ends in partials:
+            donor_type = 'partial'
+        else:
+            donor_type = 'dispersed'
 
-            if fragment_ends in discontinued:
-                new_fragment.extendable = 'yes'
-            else:
-                new_fragment.extendable = 'nomore'
-            new_fragment.ends_type = fragment_ends
-            new_fragment.donor_type = donor_type
-            new_rad51.fragments[fragment.uid] = new_fragment
+        if fragment_ends in discontinued:
+            new_fragment.extendable = 'yes'
+        else:
+            new_fragment.extendable = 'nomore'
+        new_fragment.ends_type = fragment_ends
+        new_fragment.donor_type = donor_type
+        new_rad51.fragments[fragment.uid] = new_fragment
 
     return new_rad51
