@@ -78,14 +78,14 @@ if __name__ == '__main__':
     #   All parameters are stored into a Protocol object
     sim_protocol = Protocol(progressbar=True,
                             seed=16,
-                            num_time_step=1200,
-                            nb_cells=13,
+                            num_time_step=3200,
+                            nb_cells=30,
                             kon=0.8,
-                            koff1=0.06,
-                            koff2=0.005,
+                            koff1=0.1,
+                            koff2=0.05,
                             ke1=0.00001,
                             ke2=0.00001,
-                            nb_rad54=9,
+                            nb_rad54=8,
                             nb_rdh54=2,
                             mismatches=(2, 2),
                             crosslink_density=500)
@@ -305,7 +305,7 @@ if __name__ == '__main__':
                                                filament=filament,
                                                genome=yeast_genome,
                                                mismatches_threshold=1,
-                                               extendable_size=4)
+                                               extendable_size=5)
 
                 """
                 #####################################################################
@@ -447,6 +447,7 @@ if __name__ == '__main__':
                         y=np.asarray(list(sc_binding_ts.bound.values())),
                         x_lab='time (no. unit)',
                         y_lab='bounds (nts)',
+                        y_lim=(0, np.max(list(sc_binding_ts.bound.values()))+10),
                         labels=filaments_uid,
                         fig_size=(22, 12),
                         export_name=dir_plot + '/bounds_cell_#' + str(cell) + '.png')
@@ -456,6 +457,7 @@ if __name__ == '__main__':
                         y=np.asarray(list(sc_binding_ts.heterologies.values())),
                         x_lab='time (no. unit)',
                         y_lab='heterologies (nts)',
+                        y_lim=(0, np.max(list(sc_binding_ts.heterologies.values()))+10),
                         labels=filaments_uid,
                         fig_size=(22, 12),
                         export_name=dir_plot + '/heterologies_cell_#' + str(cell) + '.png')
@@ -465,6 +467,7 @@ if __name__ == '__main__':
                         y=np.asarray(list(sc_binding_ts.homologies.values())),
                         x_lab='time (no. unit)',
                         y_lab='homologies (nts)',
+                        y_lim=(0, np.max(list(sc_binding_ts.homologies.values()))+10),
                         labels=filaments_uid,
                         fig_size=(22, 12),
                         export_name=dir_plot + '/homologies_cell_#' + str(cell) + '.png')
@@ -512,8 +515,7 @@ if __name__ == '__main__':
                 save_name=dir_plot + '/barplot_dloop_average_size_bins_' + str(f_uid) + '.jpg',
                 title='Average size of dloops formed for each chromosome bin',
                 xlab='bins',
-                ylab='average_size',
-                x_lab_rotation=0)
+                ylab='average_size')
 
     if sim_protocol.progressbar:
         n_pbar.close()

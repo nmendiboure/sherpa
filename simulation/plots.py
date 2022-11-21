@@ -3,15 +3,17 @@ import numpy as np
 import seaborn as sns
 import matplotlib.pyplot as plt
 from matplotlib.colors import LogNorm
-from typing import Union, Optional
+from typing import Optional, Tuple
 
 
-def simple_plot(x: Union[np.ndarray, list],
-                y: Union[np.ndarray, list],
+def simple_plot(x: np.ndarray | list,
+                y: np.ndarray | list,
                 labels: Optional[list],
                 title: Optional[str] = None,
                 x_lab: Optional[str] = None,
                 y_lab: Optional[str] = None,
+                x_lim: Optional[Tuple[int, int]] = None,
+                y_lim: Optional[Tuple[int, int]] = None,
                 fig_size: Optional[tuple] = None,
                 show: Optional[bool] = False,
                 export_name: Optional[str] = None
@@ -24,6 +26,8 @@ def simple_plot(x: Union[np.ndarray, list],
     plt.title(title)
     plt.xlabel(x_lab)
     plt.ylabel(y_lab)
+    plt.xlim(x_lim)
+    plt.ylim(y_lim)
     plt.legend()
     if show:
         fig.show()
@@ -37,7 +41,7 @@ def heatmap(f_input: str,
             sieve: int | float = 0,
             log_norm: bool = True,
             dpi: int = 200,
-            cmap: Optional[Union[str, list]] = 'crest',
+            cmap: Optional[str | list] = 'crest',
             fig_size: Optional[tuple] = (50, 20),
             x_lab_rotation: int = 90):
 
