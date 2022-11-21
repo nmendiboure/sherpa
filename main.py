@@ -78,11 +78,11 @@ if __name__ == '__main__':
     #   All parameters are stored into a Protocol object
     sim_protocol = Protocol(progressbar=True,
                             seed=16,
-                            num_time_step=400,
-                            nb_cells=2,
+                            num_time_step=1200,
+                            nb_cells=13,
                             kon=0.8,
-                            koff1=0.2,
-                            koff2=0.01,
+                            koff1=0.06,
+                            koff2=0.005,
                             ke1=0.00001,
                             ke2=0.00001,
                             nb_rad54=9,
@@ -301,7 +301,6 @@ if __name__ == '__main__':
 
                 #   For each new bound microhomologies, we look if they are extendable, at least for pattern of
                 #       x (parameters 'extendable_size') nts at both right and left of the newly bound microhomologies
-                #   We are allowing a certain number of mismatches
                 occupied_rad51 = is_extendable(rad51=occupied_rad51,
                                                filament=filament,
                                                genome=yeast_genome,
@@ -506,8 +505,7 @@ if __name__ == '__main__':
                 save_name=dir_plot + '/barplot_dloop_contacts_bins_' + str(f_uid) + '.jpg',
                 title='Number of dloops formed for each chromosome bin',
                 xlab='bins',
-                ylab='contacts',
-                sieve=round(0.1*sim_protocol.nb_cells))
+                ylab='contacts')
 
         df_average_dloop_size_bins = dloop_contacts.get_average_dloop_size_per_bin(f_uid)
         barplot(data=df_average_dloop_size_bins,
