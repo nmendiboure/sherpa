@@ -11,7 +11,7 @@ from collections import Counter
 
 import utils.tools as tools
 from utils.preprocess import contacts_bins_format
-from simulation.plots import simple_plot, heatmap, boxplot
+from simulation.plots import simple_plot, heatmap, barplot
 from simulation.core.core import genome_wide_sei, is_extendable, invasion, trigger_extension
 from simulation.core.tethering import tethering
 from simulation.core.disruption import fragment_disruption, dloop_disruption
@@ -78,13 +78,13 @@ if __name__ == '__main__':
     #   All parameters are stored into a Protocol object
     sim_protocol = Protocol(progressbar=True,
                             seed=18,
-                            num_time_step=4200,
-                            nb_cells=60,
+                            num_time_step=300,
+                            nb_cells=10,
                             kon=0.8,
                             koff1=0.1,
                             koff2=0.01,
-                            ke1=0.00002,
-                            ke2=0.000001,
+                            ke1=0.00001,
+                            ke2=0.00001,
                             nb_rad54=8,
                             nb_rdh54=2,
                             mismatches=2,
@@ -509,9 +509,10 @@ if __name__ == '__main__':
                 cmap='crest',
                 fig_size=(44, 22))
 
+        df_sum_contact_bins = dloop_contacts.sum_bins_contacts(f_uid)
         df_dloop_contacts = dloop_contacts.to_pandas(f_uid)
         df_dloop_contacts.to_csv(dir_simu + '/dloop_contact_bins_' + str(f_uid)+'.csv', sep='\t', index=False)
-        boxplot(data=df_dloop_contacts,
+        barplot(data=df_sum_contact_bins,
                 save_name=dir_plot + '/boxplot_dloop_contact_bins_' + str(f_uid) + '.jpg',
                 title='Number of dloops formed for each chromosome bin')
 

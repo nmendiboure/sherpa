@@ -102,10 +102,16 @@ class DloopContactBins(object):
 
     def to_pandas(self, fragment_uid) -> pd.DataFrame:
         df = pd.DataFrame(self.dloop_counter[fragment_uid], columns=self.bins)
-        #   Only keep columns that are not null
-        df = df.loc[:, (df != 0).any(axis=0)]
         return df
 
+    def sum_bins_contacts(self, fragment_uid):
+        dloop_per_bin = {}
+        for ii_b, b in enumerate(self.bins):
+            count = self.dloop_counter[fragment_uid][:, ii_b].sum()
+            dloop_per_bin[b] = count
+        df = pd.DataFrame(dloop_per_bin.items(), columns=['bins', 'contacts'])
+        df['chromosomes'] = [this_bin.split('_')[0] for this_bin in df['bins']]
+        return df
 
 @dataclass
 class BindingTimeSeries(object):

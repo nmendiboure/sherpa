@@ -54,17 +54,18 @@ def heatmap(f_input: str,
     plt.close()
 
 
-def boxplot(data: pd.DataFrame,
+def barplot(data: pd.DataFrame,
             save_name: str,
             title: str,
-            fig_size: tuple = (38, 16),
-            sieve: int = 0,
+            fig_size: tuple = (50, 22),
+            sieve: Optional[int] = 0,
             dpi: int = 200,
             x_lab_rotation: int = 90):
 
     plt.figure(figsize=fig_size)
-    data[data <= sieve] = np.nan
-    ax = sns.boxplot(data=data)
+    if sieve is not None:
+        data = data.loc[data['contacts'] != sieve]
+    ax = sns.barplot(data=data, x='bins', y='contacts', hue='chromosomes')
     ax.set_xticklabels(ax.get_xticklabels(), rotation=x_lab_rotation)
     plt.savefig(save_name, dpi=dpi)
     plt.close()
