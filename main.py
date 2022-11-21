@@ -34,6 +34,8 @@ if LY.__class__ == Filament and LY.microhomologies[0].__class__ == MicroHomology
     print('Pickle : Successful importation of LY filament')
 
 
+lys2_pos = np.array(['chr2_3to5_'+str(p) for p in np.arange(339258, 343437)], dtype='<U18')
+lys2_bins = np.array(['chr2_330000_340000', 'chr2_340000_350000'], dtype='<U22')
 filaments_list = [LY]
 filaments_uid = [LY.uid]
 
@@ -411,7 +413,7 @@ if __name__ == '__main__':
                 """
 
                 if cell < saver:
-                    occupancies, heterologies, homologies = occupied_rad51.get_binding_stats()
+                    occupancies, heterologies, homologies = occupied_rad51.get_binding_stats(lys2_pos, lys2_bins)
                     sc_binding_ts.bound[filament.uid][t] = occupancies
                     sc_binding_ts.heterologies[filament.uid][t] = heterologies
                     sc_binding_ts.homologies[filament.uid][t] = homologies

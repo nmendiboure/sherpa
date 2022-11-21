@@ -95,14 +95,18 @@ class RAD51(object):
                 bins[fragment.donor_bin] += fragment.size
         return bins
 
-    def get_binding_stats(self):
+    def get_binding_stats(self,
+                          expected_donor_pos: list | np.ndarray,
+                          expected_donor_bins: list | np.ndarray):
         bounds = 0
         homologies = 0
-        heterologies = 0
         for fragment in self.fragments.values():
             bounds += fragment.size
-            heterologies += len(fragment.mismatches_positions)
-        homologies = bounds - heterologies
+            if fragment.donor_bin in expected_donor_bins:
+                intercept = np.intersect1d(expected_donor_pos, fragment.donor_locations)
+                if len(intercept) > 0:
+                    homologies += fragment.size
+        heterologies = bounds - homologies
         return bounds, heterologies, homologies
 
 
