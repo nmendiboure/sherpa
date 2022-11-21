@@ -1,5 +1,6 @@
 import numpy as np
 import pickle
+from typing import Tuple
 
 from simulation.proteins import RAD51, RAD54
 from simulation.genome import Filament, Genome
@@ -16,18 +17,22 @@ def tethering(rad51: RAD51,
               rad54: RAD54,
               filament: Filament,
               genome: Genome,
-              mismatches_threshold: int | float,
+              mismatches: Tuple[int, int],
               pattern_size: int = 8) -> RAD51:
     """
     :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
     :param rad54: RAD54 object, contains information about the motor rad54 and paralogous rdh54, and formed dloops
     :param filament: Filament object, contains current filament identity, length, sequence, and microhomologies
     :param genome: Genome object, contains the yeast_genome sequences per chromosome
-    :param mismatches_threshold: int, the maximum number of mismatches allowed for the extendable fragment
+    :param mismatches: tuple(int, int), [0] number of maximum allowed mismatches per elongation / tethering
+                            [1] number of consecutive mismatches allowed per elongation / tethering
     :param pattern_size: int, size of pattern at which the mismatches counter will be set to 0,
         generally equal the length of microhomologies
     :return: RAD51 object, with information about the newly extended fragment
     """
+
+    mm_threshold = mismatches[0]
+    max_consecutive_mm = mismatches[1]
 
     #   Deepcopy of rad51
     new_rad51 = pickle.loads(pickle.dumps(rad51))
@@ -84,6 +89,7 @@ def tethering(rad51: RAD51,
         #   Extend right side of the fragment
         #   counter the number of mismatches on left side
         mismatches_counter_right = 0
+        consecutive_mm_counter_right = 0
         #   start extension after the last position on 3' end of current fragment
         fragment_pos_right = fragment.span[1]
         #   set the good extension position for the donor
@@ -123,12 +129,18 @@ def tethering(rad51: RAD51,
             #   Compare nucleotide-wise
             if f != d:
                 mismatches_counter_right += 1
+                consecutive_mm_counter_right += 1
                 #   Break extension if too much mismatches of right side
-                if mismatches_counter_right > mismatches_threshold:
+                if mismatches_counter_right > mm_threshold:
+                    stop_right = 'mm'
+                    break
+                elif consecutive_mm_counter_right >= max_consecutive_mm:
                     stop_right = 'mm'
                     break
                 else:
                     new_fragment.mismatches_positions = np.append(new_fragment.mismatches_positions, fragment_pos_right)
+            else:
+                consecutive_mm_counter_right = 0
             new_fragment.sequence += f
             new_fragment.size += 1
             new_fragment.span[1] = fragment_pos_right
@@ -143,6 +155,7 @@ def tethering(rad51: RAD51,
         """
         #   Mismatches counter for the left side
         mismatches_counter_left = 0
+        consecutive_mm_counter_left = 0
         #   Start the extension from the first position of the current fragment, and go toward 5' direction
         fragment_pos_left = fragment.span[0]
         #   Initialize intermediate np.array to stored growing left extension for the fragment on the filament
@@ -186,19 +199,24 @@ def tethering(rad51: RAD51,
             #   Comparison seq of donor with seq of filament
             if f != d:
                 mismatches_counter_left += 1
+                consecutive_mm_counter_left += 1
                 #   Stop if too high number of mm
-                if mismatches_counter_left > mismatches_threshold:
+                if mismatches_counter_left > mm_threshold:
+                    stop_left = 'mm'
+                    break
+                elif consecutive_mm_counter_left >= max_consecutive_mm:
                     stop_left = 'mm'
                     break
                 else:
                     mismatches_positions_left = np.append(mismatches_positions_left, fragment_pos_left)
+            else:
+                consecutive_mm_counter_left = 0
             new_fragment.sequence = f + new_fragment.sequence
             new_fragment.size += 1
             new_fragment.span[0] = fragment_pos_left
             new_positions_left = np.append(new_positions_left, fragment_pos_left)
             donor_locations_left = donor_chr_id + '_' + donor_direction + '_' + str(current_donor_pos_left)
             donor_positions_left = np.append(donor_positions_left, donor_locations_left)
-
 
         new_fragment.positions = np.append(new_positions_left[::-1], new_fragment.positions)
         new_fragment.donor_locations = np.append(donor_positions_left[::-1], new_fragment.donor_locations)

@@ -181,7 +181,7 @@ def is_extendable(rad51: RAD51,
             fragment.get_donor_information(genome=genome)
 
         #   Check first if the right side of the fragment is extendable
-        mismatches_counter = 0
+        mismatches_counter_right = 0
         fragment_pos_right = fragment.span[1]
         current_donor_pos_right = donor_pos + fragment.size
         nb_pos_counter = 0
@@ -201,15 +201,15 @@ def is_extendable(rad51: RAD51,
             f = filament.sequence[fragment_pos_right]
             d = donor_chr_seq[current_donor_pos_right]
             if f != d:
-                mismatches_counter += 1
-                if mismatches_counter > mismatches_threshold:
+                mismatches_counter_right += 1
+                if mismatches_counter_right > mismatches_threshold:
                     break
-
-        if mismatches_counter > mismatches_threshold:
+        if mismatches_counter_right > mismatches_threshold:
             continue
 
         #   If the number of mismatches for the right side is below the threshold
         #   then check also the left side of the fragment
+        mismatches_counter_left = 0
         fragment_pos_left = fragment.span[0]
         current_donor_pos_left = donor_pos
         nb_pos_counter = 0
@@ -228,10 +228,10 @@ def is_extendable(rad51: RAD51,
             f = filament.sequence[fragment_pos_left]
             d = donor_chr_seq[current_donor_pos_left]
             if f != d:
-                mismatches_counter += 1
-                if mismatches_counter > mismatches_threshold:
+                mismatches_counter_left += 1
+                if mismatches_counter_left > mismatches_threshold:
                     break
-        if mismatches_counter > mismatches_threshold:
+        if mismatches_counter_left > mismatches_threshold:
             continue
 
         #   Finally if the fragment is extendable at both side, it will become 'extendable' (self attribute)

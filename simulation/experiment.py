@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Tuple
 import numpy as np
 import pandas as pd
 
@@ -22,7 +23,8 @@ class Protocol(object):
     #   ke2 : float, probability of starting extension upon at an internal dloop
     #   nb_rad54 : int, number of rad54 to place on the filament
     #   nb_rdh54 : int, number of rdh54 to place on the filament
-    #   mismatches : int, number of maximum allowed mismatches per elongation / tethering
+    #   mismatches : tuple(int, int), [0] number of maximum allowed mismatches per elongation / tethering
+    #                                 [1] number of consecutive mismatches allowed per elongation / tethering
     #   crosslink_density : int, number of needed nucleotides to see dloops being formed
 
     progressbar: bool
@@ -36,7 +38,7 @@ class Protocol(object):
     ke2: float | int
     nb_rad54: int
     nb_rdh54: int
-    mismatches: int | float
+    mismatches: Tuple[int, int]
     crosslink_density: int = 500
 
 
@@ -112,6 +114,7 @@ class DloopContactBins(object):
         df = pd.DataFrame(dloop_per_bin.items(), columns=['bins', 'contacts'])
         df['chromosomes'] = [this_bin.split('_')[0] for this_bin in df['bins']]
         return df
+
 
 @dataclass
 class BindingTimeSeries(object):
