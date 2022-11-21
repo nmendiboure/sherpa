@@ -7,7 +7,6 @@ import subprocess
 import cProfile
 from tqdm.auto import tqdm
 from time import sleep
-from collections import Counter
 from datetime import datetime
 
 import utils.tools as tools
@@ -79,8 +78,8 @@ if __name__ == '__main__':
     #   All parameters are stored into a Protocol object
     sim_protocol = Protocol(progressbar=True,
                             seed=16,
-                            num_time_step=2400,
-                            nb_cells=23,
+                            num_time_step=400,
+                            nb_cells=2,
                             kon=0.8,
                             koff1=0.2,
                             koff2=0.01,
@@ -372,14 +371,11 @@ if __name__ == '__main__':
                             filament_contacts.contacts[filament.uid][t][ctc_idx] += current_contacts[ctc]
 
                     if len(occupied_rad54.dloops) > 0:
-                        new_dloop_bins = []
                         for dlp in list(occupied_rad54.dloops.values()):
                             if dlp.creation_time == t:
-                                new_dloop_bins.append(dlp.donor_bin)
-                        new_dloop_bins_freq = dict(Counter(new_dloop_bins))
-                        for bn, freq in new_dloop_bins_freq.items():
-                            idx = bins_to_idx[bn]
-                            dloop_contacts.dloop_counter[filament.uid][cell, idx] += freq
+                                idx = bins_to_idx[dlp.donor_bin]
+                                dloop_contacts.dloop_counter[filament.uid][cell, idx] += 1
+                                dloop_contacts.dloop_size[filament.uid][dlp.donor_bin].append(dlp.size)
 
                 """
                 #####################################################################
@@ -506,12 +502,20 @@ if __name__ == '__main__':
                 fig_size=(44, 22))
 
         df_sum_contact_bins = dloop_contacts.sum_bins_contacts(f_uid)
-        df_dloop_contacts = dloop_contacts.to_pandas(f_uid)
-        df_dloop_contacts.to_csv(dir_simu + '/dloop_contacts_bins_' + str(f_uid)+'.csv', sep='\t', index=False)
         barplot(data=df_sum_contact_bins,
                 save_name=dir_plot + '/barplot_dloop_contacts_bins_' + str(f_uid) + '.jpg',
                 title='Number of dloops formed for each chromosome bin',
-                sieve=round(1+0.1*sim_protocol.nb_cells))
+                xlab='bins',
+                ylab='contacts',
+                sieve=round(0.1*sim_protocol.nb_cells))
+
+        df_average_dloop_size_bins = dloop_contacts.get_average_dloop_size_per_bin(f_uid)
+        barplot(data=df_average_dloop_size_bins,
+                save_name=dir_plot + '/barplot_dloop_average_size_bins_' + str(f_uid) + '.jpg',
+                title='Average size of dloops formed for each chromosome bin',
+                xlab='bins',
+                ylab='average_size',
+                x_lab_rotation=0)
 
     if sim_protocol.progressbar:
         n_pbar.close()
