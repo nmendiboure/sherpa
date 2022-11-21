@@ -1,3 +1,4 @@
+import math
 import pandas as pd
 import numpy as np
 import seaborn as sns
@@ -39,7 +40,7 @@ def simple_plot(x: np.ndarray | list,
 def heatmap(f_input: str,
             f_output: str,
             sieve: int | float = 0,
-            log_norm: bool = True,
+            log_scale: bool = True,
             dpi: int = 200,
             cmap: Optional[str | list] = 'crest',
             fig_size: Optional[tuple] = (50, 20),
@@ -49,8 +50,14 @@ def heatmap(f_input: str,
     plt.figure(figsize=fig_size)
     df[df <= sieve] = np.nan
     # sns.color_palette("mako", as_cmap=True)
-    if log_norm:
-        ax = sns.heatmap(df, cmap=cmap, norm=LogNorm())
+    if log_scale:
+        log_norm = LogNorm(vmin=df.min().min(), vmax=df.max().max())
+        cbar_ticks = [math.pow(10, i) for i in range(math.floor(math.log10(df.min().min())),
+                                                     1 + math.ceil(math.log10(df.max().max())))]
+        ax = sns.heatmap(df,
+                         cmap=cmap,
+                         norm=log_norm,
+                         cbar_kws={'ticks': cbar_ticks})
     else:
         ax = sns.heatmap(df, cmap=cmap)
     ax.set_xticklabels(ax.get_xticklabels(), rotation=x_lab_rotation)

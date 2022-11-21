@@ -80,11 +80,11 @@ if __name__ == '__main__':
     #   All parameters are stored into a Protocol object
     sim_protocol = Protocol(progressbar=True,
                             seed=16,
-                            num_time_step=3200,
+                            num_time_step=3000,
                             nb_cells=30,
-                            kon=0.8,
-                            koff1=0.1,
-                            koff2=0.05,
+                            kon=0.9,
+                            koff1=0.2,
+                            koff2=0.1,
                             ke1=0.00001,
                             ke2=0.00001,
                             nb_rad54=8,
@@ -307,7 +307,7 @@ if __name__ == '__main__':
                                                filament=filament,
                                                genome=yeast_genome,
                                                mismatches_threshold=1,
-                                               extendable_size=5)
+                                               extendable_size=3)
 
                 """
                 #####################################################################
@@ -501,7 +501,7 @@ if __name__ == '__main__':
                 f_output=dir_plot + '/heatmap_filament_contact_bins_' + str(f_uid) + '.jpg',
                 sieve=(1 + 0.001*int(f_uid))/sim_protocol.nb_cells,
                 dpi=200,
-                log_norm=True,
+                log_scale=True,
                 cmap='crest',
                 fig_size=(44, 22))
 
