@@ -8,6 +8,7 @@ import cProfile
 from tqdm.auto import tqdm
 from time import sleep
 from collections import Counter
+from datetime import datetime
 
 import utils.tools as tools
 from utils.preprocess import contacts_bins_format
@@ -77,18 +78,18 @@ if __name__ == '__main__':
     #   Define all parameters uses in the simulation such as probabilities, number of time steps etc ...
     #   All parameters are stored into a Protocol object
     sim_protocol = Protocol(progressbar=True,
-                            seed=18,
-                            num_time_step=300,
-                            nb_cells=10,
+                            seed=16,
+                            num_time_step=2400,
+                            nb_cells=23,
                             kon=0.8,
-                            koff1=0.1,
+                            koff1=0.2,
                             koff2=0.01,
                             ke1=0.00001,
                             ke2=0.00001,
-                            nb_rad54=8,
+                            nb_rad54=9,
                             nb_rdh54=2,
-                            mismatches=2,
-                            crosslink_density=600)
+                            mismatches=(2, 2),
+                            crosslink_density=500)
 
     #   Choose a random seed, if None, the randoms process with changes at each running time
     #   If the seed is fixed, every running try will be the same (very useful for debugging)
@@ -123,12 +124,7 @@ if __name__ == '__main__':
         process = subprocess.Popen(bashCommand.split(), stdout=subprocess.PIPE)
         output, error = process.communicate()
 
-    simu_id = '{0}_{1}_{2}_{3}_{4}_{5}'.format(str(sim_protocol.num_time_step),
-                                               str(sim_protocol.nb_cells),
-                                               str(sim_protocol.kon),
-                                               str(sim_protocol.koff1),
-                                               str(sim_protocol.koff2),
-                                               str(sim_protocol.mismatches))
+    simu_id = '-'.join(str(datetime.now()).split(' '))
 
     dir_simu = dir_rec + simu_id
     dir_ts = dir_simu + '/timeseries'
@@ -285,7 +281,7 @@ if __name__ == '__main__':
                                                rad54=occupied_rad54,
                                                filament=filament,
                                                genome=yeast_genome,
-                                               mismatches_threshold=sim_protocol.mismatches,
+                                               mismatches=sim_protocol.mismatches,
                                                pattern_size=8)
 
                 """
@@ -310,8 +306,8 @@ if __name__ == '__main__':
                 occupied_rad51 = is_extendable(rad51=occupied_rad51,
                                                filament=filament,
                                                genome=yeast_genome,
-                                               mismatches_threshold=sim_protocol.mismatches,
-                                               extendable_size=3)
+                                               mismatches_threshold=1,
+                                               extendable_size=4)
 
                 """
                 #####################################################################
@@ -511,10 +507,11 @@ if __name__ == '__main__':
 
         df_sum_contact_bins = dloop_contacts.sum_bins_contacts(f_uid)
         df_dloop_contacts = dloop_contacts.to_pandas(f_uid)
-        df_dloop_contacts.to_csv(dir_simu + '/dloop_contact_bins_' + str(f_uid)+'.csv', sep='\t', index=False)
+        df_dloop_contacts.to_csv(dir_simu + '/dloop_contacts_bins_' + str(f_uid)+'.csv', sep='\t', index=False)
         barplot(data=df_sum_contact_bins,
-                save_name=dir_plot + '/boxplot_dloop_contact_bins_' + str(f_uid) + '.jpg',
-                title='Number of dloops formed for each chromosome bin')
+                save_name=dir_plot + '/barplot_dloop_contacts_bins_' + str(f_uid) + '.jpg',
+                title='Number of dloops formed for each chromosome bin',
+                sieve=round(1+0.1*sim_protocol.nb_cells))
 
     if sim_protocol.progressbar:
         n_pbar.close()
