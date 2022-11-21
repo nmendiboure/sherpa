@@ -92,36 +92,14 @@ def dloop_disruption(rad51: RAD51,
     new_rad51 = pickle.loads(pickle.dumps(rad51))
     new_rad54 = pickle.loads(pickle.dumps(rad54))
 
-    def compute_koff2(koff, x):
-        """
-        :param koff: float, koff2
-        :param x: int, size of the dloop
-        :return: float, weighted koff2 according to the size of Dloop
-        """
-        #   Higher is the size of the Dloop lower will be the koff2 probability
-        match x:
-            case y if y <= 8:
-                return 1
-            case y if 8 < y <= 16:
-                return koff
-            case y if 16 < y <= 24:
-                return koff / 2
-            case y if 24 < y <= 32:
-                return koff / 4
-            case y if 32 < y <= 64:
-                return koff / 8
-            case y if y > 64:
-                return koff / 16
-
     if len(rad54.dloops) == 0:
         return new_rad51, new_rad54
 
     for ii_dlp, (dlp_uid, dloop) in enumerate(list(rad54.dloops.items())):
-        this_dloop_koff2 = compute_koff2(koff=koff2, x=dloop.size)
         zipped_fragment_uid = dloop.fragment_uid
 
         #   Draw at random a float between [0, 1[ with uniform low
-        yy = np.random.choice([True, False], size=1, replace=True, p=[this_dloop_koff2, 1 - this_dloop_koff2])[0]
+        yy = np.random.choice([True, False], size=1, replace=True, p=[koff2, 1 - koff2])[0]
         if yy:
             del new_rad51.fragments[zipped_fragment_uid]
             del new_rad54.dloops[dlp_uid]
