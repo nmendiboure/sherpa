@@ -1,4 +1,3 @@
-import copy
 import os
 import re
 import pickle
@@ -10,28 +9,27 @@ from simulation.genome import Genome, Filament, MicroHomology
 
 def contacts_bins_format(hic_contacts: str,
                          mh_bins_occurrences: str,
-                         bin_size: int) -> Tuple[np.ndarray, dict, dict]:
+                         bin_size: int) -> Tuple[np.ndarray, dict]:
 
-    df_mh_bins_occurrences = pd.read_csv(mh_bins_occurrences, header=0)
-    sequences_bins = np.array([col for col in df_mh_bins_occurrences.columns][1:], dtype='<U22')
-    df_contacts_per_bin = pd.read_csv(hic_contacts, sep="\t", header=0)
-    df_contacts_per_bin = df_contacts_per_bin.rename(columns={df_contacts_per_bin.columns[-1]: "frequency"})
-    frequencies = df_contacts_per_bin['frequency'].values
-    contacts_bins = []
+    df_mh_bins_occurrences = pd.read_csv(mh_bins_occurrences, index_col=0)
+    bins_list_1 = np.array([col for col in df_mh_bins_occurrences.columns][1:], dtype='<U22')
 
-    for i in range(df_contacts_per_bin.shape[0]):
-        current_bin = str(df_contacts_per_bin.iloc[i, 0]) + "_" +  \
-              str(df_contacts_per_bin.iloc[i, 1]) + "_" + \
-              str(df_contacts_per_bin.iloc[i, 1] + bin_size)
+    df_hic_contacts_per_bin = pd.read_csv(hic_contacts, sep="\t", header=0)
+    df_hic_contacts_per_bin = df_hic_contacts_per_bin.rename(columns={df_hic_contacts_per_bin.columns[-1]: "frequency"})
+    bins_list_2 = []
+
+    for i in range(df_hic_contacts_per_bin.shape[0]):
+        current_bin = str(df_hic_contacts_per_bin.iloc[i, 0]) + "_" +  \
+              str(df_hic_contacts_per_bin.iloc[i, 1]) + "_" + \
+              str(df_hic_contacts_per_bin.iloc[i, 1] + bin_size)
         contacts_bins.append(current_bin)
 
     to_remove = np.where(~np.isin(sequences_bins, contacts_bins))[0]
     new_microhomologies_bins_occurrences = df_mh_bins_occurrences.drop(columns=sequences_bins[to_remove])
     bins_to_ids = {k: v for v, k in enumerate(np.delete(sequences_bins, to_remove))}
-    bins_to_freq = dict(zip(contacts_bins, frequencies))
     contacts_bins_matrix = \
-        new_microhomologies_bins_occurrences.iloc[:, 1:].to_numpy() * df_contacts_per_bin['frequency'].values
-    return contacts_bins_matrix, bins_to_ids, bins_to_freq
+        new_microhomologies_bins_occurrences.iloc[:, 1:].to_numpy() * df_hic_contacts_per_bin['frequency'].values
+    return contacts_bins_matrix, bins_to_ids
 
 
 def compute_microhomologies_bins_occurrences(microhomologies_list: list,
