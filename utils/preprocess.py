@@ -22,14 +22,13 @@ def contacts_bins_format(hic_contacts: str,
         current_bin = str(df_hic_contacts_per_bin.iloc[i, 0]) + "_" +  \
               str(df_hic_contacts_per_bin.iloc[i, 1]) + "_" + \
               str(df_hic_contacts_per_bin.iloc[i, 1] + bin_size)
-        contacts_bins.append(current_bin)
+        bins_list_2.append(current_bin)
 
-    to_remove = np.where(~np.isin(sequences_bins, contacts_bins))[0]
-    new_microhomologies_bins_occurrences = df_mh_bins_occurrences.drop(columns=sequences_bins[to_remove])
-    bins_to_ids = {k: v for v, k in enumerate(np.delete(sequences_bins, to_remove))}
+    to_remove = np.where(~np.isin(bins_list_1, bins_list_2))[0]
+    new_microhomologies_bins_occurrences = df_mh_bins_occurrences.drop(columns=bins_list_1[to_remove])
     contacts_bins_matrix = \
         new_microhomologies_bins_occurrences.iloc[:, 1:].to_numpy() * df_hic_contacts_per_bin['frequency'].values
-    return contacts_bins_matrix, bins_to_ids
+    return contacts_bins_matrix
 
 
 def compute_microhomologies_bins_occurrences(microhomologies_list: list,
