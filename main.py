@@ -337,6 +337,7 @@ if __name__ == '__main__':
                 #           or a too high number of mismatches
                 occupied_rad51, occupied_rad54 = invasion(rad51=occupied_rad51,
                                                           rad54=occupied_rad54,
+                                                          meps=16,
                                                           current_timestep=t)
 
                 #   In the same way we have koff (1) to disrupt and regulates microhomologies binding and fragment

@@ -248,11 +248,13 @@ def pre_extension(rad51: RAD51,
 
 def invasion(rad51: RAD51,
              rad54: RAD54,
+             meps: int,
              current_timestep: int) -> Tuple[RAD51, RAD54]:
 
     """
     :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
     :param rad54: RAD54 object, contains information about the motor rad54 and paralogous rdh54, and formed dloops
+    :param meps: int, Minimal Efficient Processing Segment, i.e., basal number of nts to form a dloop
     :param current_timestep, int, contains the current timestep of the simulation
     :return: tuple of RAD51 and RAD54, each of RAD object containing information about newly formed dloop,
         and invaded fragments
@@ -267,7 +269,8 @@ def invasion(rad51: RAD51,
         if fragment.invaded == 'yes':
             continue
         if fragment.donor_type in ['potential', 'partial']:
-            zippable.append(fragment)
+            if fragment.size > meps:
+                zippable.append(fragment)
     if len(zippable) == 0:
         return new_rad51, new_rad54
 
