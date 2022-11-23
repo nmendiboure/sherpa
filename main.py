@@ -80,8 +80,8 @@ if __name__ == '__main__':
     #   All parameters are stored into a Protocol object
     sim_protocol = Protocol(progressbar=True,
                             seed=16,
-                            num_time_step=3000,
-                            nb_cells=30,
+                            num_time_step=300,
+                            nb_cells=1,
                             kon=0.9,
                             koff1=0.2,
                             koff2=0.1,
@@ -98,7 +98,7 @@ if __name__ == '__main__':
 
     #   Initialize the progressbars
     #   Disable the progressbar if the simulation is running in debug mode
-    c_pbar, f_pbar, t_pbar, n_pbar = (range(0) for _ in range(4))
+    c_pbar, f_pbar, t_pbar, n_pbar, p_pbar = (None for _ in range(5))
     if tools.is_debug() and sim_protocol.progressbar is True:
         sim_protocol.progressbar = False
         profiler = False
@@ -421,22 +421,23 @@ if __name__ == '__main__':
                 if sim_protocol.progressbar:
                     if t % 10 == 0:
                         t_pbar.update(10)
-                        sleep(0.0001)
+                        sleep(1e-4)
                     n_pbar.update(1)
+                    sleep(1e-8)
 
             # go next time step
             if sim_protocol.progressbar:
                 f_pbar.update(1)
-                sleep(0.001)
+                sleep(1e-4)
 
         # go next filament
         if sim_protocol.progressbar:
             c_pbar.update(1)
-            sleep(0.01)
+            sleep(1e-4)
 
         """
         #####################################################################
-        #######                   SIMULATION PLOTS                    #######
+        #######             SIMULATION SINGLE PLOTS                   #######
         #####################################################################
         """
         df_sc_binding_ts = sc_binding_ts.to_pandas()
@@ -479,6 +480,28 @@ if __name__ == '__main__':
         profiler.disable()
         profiler.dump_stats(simu_id + '.prof')
 
+    if sim_protocol.progressbar:
+        n_pbar.close()
+        c_pbar.close()
+        f_pbar.close()
+        t_pbar.close()
+
+    """
+    #####################################################################
+    #######             SIMULATION AGGREGATED PLOTS               #######
+    #####################################################################
+    """
+    print('\n')
+    print(' -- Simulation output processing -- ')
+    print('\n')
+    #  Plots step Progressbar
+    p_pbar = tqdm(total=3 * len(filaments_list) + 1,
+                  position=0,
+                  desc='Plot',
+                  leave=True,
+                  colour='magenta',
+                  bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
+
     df_pop_time_series = pop_time_series.to_pandas()
     df_pop_time_series = df_pop_time_series.round({'prob_detect': 4})
     df_pop_time_series.to_csv(dir_simu + '/population_timeseries' + '.csv', sep='\t')
@@ -491,6 +514,10 @@ if __name__ == '__main__':
                 y_lab='Probability of detection',
                 fig_size=(22, 12),
                 export_name=dir_plot + '/population_timeseries' + '_homologies')
+
+    if sim_protocol.progressbar:
+        p_pbar.update(1)
+        sleep(1e-4)
 
     for f_uid in filaments_uid:
         filament_contacts.contacts[f_uid] = np.divide(filament_contacts.contacts[f_uid], sim_protocol.nb_cells)
@@ -505,12 +532,20 @@ if __name__ == '__main__':
                 cmap='crest',
                 fig_size=(44, 22))
 
+        if sim_protocol.progressbar:
+            p_pbar.update(1)
+            sleep(0.001)
+
         df_sum_contact_bins = dloop_contacts.sum_bins_contacts(f_uid)
         barplot(data=df_sum_contact_bins,
                 save_name=dir_plot + '/barplot_dloop_contacts_bins_' + str(f_uid) + '.jpg',
                 title='Number of dloops formed for each chromosome bin',
                 xlab='bins',
                 ylab='contacts')
+
+        if sim_protocol.progressbar:
+            p_pbar.update(1)
+            sleep(0.001)
 
         df_average_dloop_size_bins = dloop_contacts.get_average_dloop_size_per_bin(f_uid)
         barplot(data=df_average_dloop_size_bins,
@@ -519,11 +554,12 @@ if __name__ == '__main__':
                 xlab='bins',
                 ylab='average_size')
 
+        if sim_protocol.progressbar:
+            p_pbar.update(1)
+            sleep(0.001)
+
     if sim_protocol.progressbar:
-        n_pbar.close()
-        c_pbar.close()
-        f_pbar.close()
-        t_pbar.close()
+        p_pbar.close()
 
     print('\n')
     print('JOB DONE')
