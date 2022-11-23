@@ -79,18 +79,18 @@ if __name__ == '__main__':
     #   Define all parameters uses in the simulation such as probabilities, number of time steps etc ...
     #   All parameters are stored into a Protocol object
     sim_protocol = Protocol(progressbar=True,
-                            seed=16,
-                            num_time_step=300,
-                            nb_cells=1,
+                            seed=23,
+                            num_time_step=2600,
+                            nb_cells=30,
                             kon=0.9,
                             koff1=0.2,
                             koff2=0.1,
-                            ke1=0.00001,
-                            ke2=0.00001,
+                            ke1=0.001,
+                            ke2=0.001,
                             nb_rad54=8,
                             nb_rdh54=2,
                             mismatches=(2, 2),
-                            crosslink_density=500)
+                            crosslink_density=800)
 
     #   Choose a random seed, if None, the randoms process with changes at each running time
     #   If the seed is fixed, every running try will be the same (very useful for debugging)
@@ -174,6 +174,8 @@ if __name__ == '__main__':
     #   Create a variable "saver", that keeps track of how many individual simulations you want to save ;
     saver = 6
 
+    microhomology_size = 8
+
     """
     #####################################################################
     #######                 PROGRESS BARS TQDM                    #######
@@ -253,7 +255,7 @@ if __name__ == '__main__':
 
             #   sei = single end invasion
             #   sei_binding_tries: number of possible microhomologies ( of 8 nts) we can plit our filament of size N
-            sei_bindings_tries = np.int64(np.floor((filament.length - 7) / 8))
+            sei_bindings_tries = np.int64(np.floor((filament.length - 7) / microhomology_size))
 
             #   Created RAD51 object that stores a lot of information concerning the filament and its contacts
             #   Created a RAD54 that contains in fact both information concerning RAD54 and RDH54, and
@@ -352,9 +354,8 @@ if __name__ == '__main__':
                 #   probability of detection, as attribute of the PopTimeSeries object,
                 #   makes the links with the experimental results of DLC and maybe DLE
                 #   We arbitrary choose a crosslink density of 500 nts
-                prob_detection = occupied_rad54.count_invaded_nts()
-                if prob_detection > 0:
-                    prob_detection /= sim_protocol.crosslink_density
+                occupancies, heterologies, homologies = occupied_rad51.get_binding_stats(lys2_pos, lys2_bins)
+                prob_detection = homologies / sim_protocol.crosslink_density
                 if prob_detection > 1:
                     prob_detection = 1
                 pop_time_series.prob_detect[filament.uid][t] += prob_detection
@@ -413,7 +414,6 @@ if __name__ == '__main__':
                 """
 
                 if cell < saver:
-                    occupancies, heterologies, homologies = occupied_rad51.get_binding_stats(lys2_pos, lys2_bins)
                     sc_binding_ts.bound[filament.uid][t] = occupancies
                     sc_binding_ts.heterologies[filament.uid][t] = heterologies
                     sc_binding_ts.homologies[filament.uid][t] = homologies

@@ -90,9 +90,9 @@ class RAD51(object):
         bins = {}
         for fragment in self.fragments.values():
             if fragment.donor_bin not in bins:
-                bins[fragment.donor_bin] = fragment.size
+                bins[fragment.donor_bin] = 1
             else:
-                bins[fragment.donor_bin] += fragment.size
+                bins[fragment.donor_bin] += 1
         return bins
 
     def get_binding_stats(self,
