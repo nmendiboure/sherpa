@@ -12,8 +12,8 @@ from datetime import datetime
 import utils.tools as tools
 from utils.preprocess import contacts_bins_format
 from simulation.plots import simple_plot, heatmap, barplot
-from simulation.core.core import genome_wide_sei, is_extendable, invasion, trigger_extension
-from simulation.core.tethering import tethering
+from simulation.core.core import genome_wide_sei, pre_extension, invasion, trigger_extension
+from simulation.core.tethering import extension
 from simulation.core.disruption import fragment_disruption, dloop_disruption
 from simulation.proteins import RAD51, RAD54
 from simulation.genome import Genome, Filament, MicroHomology
@@ -279,8 +279,8 @@ if __name__ == '__main__':
                     #   If the filament shares homology somewhere in the genome,
                     #   it will try to extend the fragment that is already bound to form bigger and stronger fragment
                     #   This will only work if the fragment has been previously classified as
-                    #       extendable by the 'is_extendable' function
-                    occupied_rad51 = tethering(rad51=occupied_rad51,
+                    #       extendable by the 'pre_extension' function
+                    occupied_rad51 = extension(rad51=occupied_rad51,
                                                rad54=occupied_rad54,
                                                filament=filament,
                                                genome=yeast_genome,
@@ -305,7 +305,7 @@ if __name__ == '__main__':
 
                 #   For each new bound microhomologies, we look if they are extendable, at least for pattern of
                 #       x (parameters 'extendable_size') nts at both right and left of the newly bound microhomologies
-                occupied_rad51 = is_extendable(rad51=occupied_rad51,
+                occupied_rad51 = pre_extension(rad51=occupied_rad51,
                                                filament=filament,
                                                genome=yeast_genome,
                                                mismatches_threshold=1,
@@ -528,7 +528,7 @@ if __name__ == '__main__':
                 f_output=dir_plot + '/heatmap_filament_contact_bins_' + str(f_uid) + '.jpg',
                 sieve=(1 + 0.001*int(f_uid))/sim_protocol.nb_cells,
                 dpi=200,
-                log_scale=True,
+                log_scale=False,
                 cmap='crest',
                 fig_size=(44, 22))
 

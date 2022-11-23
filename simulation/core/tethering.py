@@ -13,7 +13,7 @@ from utils.tools import find_nearest
 """
 
 
-def tethering(rad51: RAD51,
+def extension(rad51: RAD51,
               rad54: RAD54,
               filament: Filament,
               genome: Genome,

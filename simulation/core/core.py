@@ -142,7 +142,7 @@ def genome_wide_sei(rad51: RAD51,
 """
 
 
-def is_extendable(rad51: RAD51,
+def pre_extension(rad51: RAD51,
                   filament: Filament,
                   genome: Genome,
                   mismatches_threshold: int,
