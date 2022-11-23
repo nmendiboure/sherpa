@@ -3,7 +3,7 @@ import re
 import pickle
 import numpy as np
 import pandas as pd
-from typing import Tuple, Optional
+from typing import Optional, Tuple
 from simulation.genome import Genome, Filament, MicroHomology
 
 
@@ -28,7 +28,8 @@ def contacts_bins_format(hic_contacts: str,
     new_microhomologies_bins_occurrences = df_mh_bins_occurrences.drop(columns=bins_list_1[to_remove])
     contacts_bins_matrix = \
         new_microhomologies_bins_occurrences.iloc[:, 1:].to_numpy() * df_hic_contacts_per_bin['frequency'].values
-    return contacts_bins_matrix
+    bins_to_ids = {k: v for v, k in enumerate(bins_list_2)}
+    return contacts_bins_matrix, bins_to_ids
 
 
 def compute_microhomologies_bins_occurrences(microhomologies_list: list,
@@ -92,19 +93,22 @@ def shift_contact_bins_start_end_position(file: str, y: int, output: str):
 
 
 if __name__ == '__main__':
-    # with open('../data/LYS2/Pickle/yeast_genome_object.pickle', 'rb') as file1:
-    #     yeast_genome = pickle.load(file1)
-    # with open('../data/LYS2/Pickle/LY_filament_object.pickle', 'rb') as file2:
-    #     LY = pickle.load(file2)
-    #     if LY.__class__ == Filament and LY.microhomologies[0].__class__ == MicroHomology:
-    #         print('Pickle : Successful importation of LY filament')
-    #
+    with open('../data/LYS2/Pickle/yeast_genome_object.pickle', 'rb') as file1:
+        yeast_genome = pickle.load(file1)
+    with open('../data/LYS2/Pickle/LY_filament_object.pickle', 'rb') as file2:
+        LY = pickle.load(file2)
+        if LY.__class__ == Filament and LY.microhomologies[0].__class__ == MicroHomology:
+            print('Pickle : Successful importation of LY filament')
+
     # output_dir = '../data/LYS2/'
     # compute_microhomologies_bins_occurrences(microhomologies_list=LY.mh_sequences,
     #                                          genome=yeast_genome,
     #                                          bin_size=10000,
     #                                          out_dir=output_dir)
-
-    compute_microhomologies_bins_proba(out_dir='../data/LYS2/')
+    #
+    # compute_microhomologies_bins_proba(out_dir='../data/LYS2/')
+    contacts_bins_format(hic_contacts="../data/LYS2/LeftDSB_contacts_100000_110000_10kb.tsv",
+                         mh_bins_occurrences="../data/LYS2/microhomologies_bins_occurrences.csv",
+                         bin_size=10000)
 
     print('--- Done ---')

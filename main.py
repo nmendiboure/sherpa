@@ -45,7 +45,7 @@ filaments_uid = [LY.uid]
 #   and 2) the number of occurrence for each microhomologies of the filament
 #   in the genome wide (generally segment of 8 nts)
 
-contact_bin_matrix, bins_to_idx, bins_to_freq = contacts_bins_format(
+contact_bin_matrix, bins_to_idx = contacts_bins_format(
     hic_contacts="./data/LYS2/LeftDSB_contacts_100000_110000_10kb.tsv",
     mh_bins_occurrences="./data/LYS2/microhomologies_bins_occurrences.csv",
     bin_size=10000)
