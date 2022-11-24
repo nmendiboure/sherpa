@@ -75,6 +75,9 @@ idx_to_bins = {v: k for k, v in bins_to_idx.items()}
 
 if __name__ == '__main__':
     profiler = False
+    progressbar = True
+    saver = 6
+    microhomology_size = 8
 
     """
     ##########################################################################################################
@@ -83,10 +86,9 @@ if __name__ == '__main__':
     """
     #   Define all parameters uses in the simulation such as probabilities, number of time steps etc ...
     #   All parameters are stored into a Protocol object
-    sim_protocol = Protocol(progressbar=True,
-                            seed=23,
-                            num_time_step=100,
-                            nb_cells=3,
+    sim_protocol = Protocol(seed=23,
+                            num_time_step=1400,
+                            nb_cells=1,
                             kon=0.9,
                             koff1=0.2,
                             koff2=0.1,
@@ -104,8 +106,8 @@ if __name__ == '__main__':
     #   Initialize the progressbars
     #   Disable the progressbar if the simulation is running in debug mode
     c_pbar, f_pbar, t_pbar, n_pbar, p_pbar = (None for _ in range(5))
-    if tools.is_debug() and sim_protocol.progressbar is True:
-        sim_protocol.progressbar = False
+    if tools.is_debug() and progressbar is True:
+        progressbar = False
         profiler = False
 
     if profiler:
@@ -144,18 +146,13 @@ if __name__ == '__main__':
     dloop_contacts.initialisation()
     pop_time_series.initialisation()
 
-    #   Create a variable "celltracker" to track the id of the current cell
-    #   Create a variable "saver", that keeps track of how many individual simulations you want to save ;
-    saver = 6
-    microhomology_size = 8
-
     """
     #####################################################################
     #######                 PROGRESS BARS TQDM                    #######
     #####################################################################
     """
 
-    if sim_protocol.progressbar:
+    if progressbar:
         #  Whole simulation Progressbar
         n_pbar = tqdm(total=sim_protocol.nb_cells * len(filaments_list) * sim_protocol.num_time_step,
                       position=0,
@@ -216,7 +213,7 @@ if __name__ == '__main__':
             sc_binding_ts.homologies[ll] = np.zeros(sim_protocol.num_time_step, dtype=int)
 
         """ --- FOR EACH FRAGMENT --- """
-        if sim_protocol.progressbar:
+        if progressbar:
             f_pbar.reset()
         for filament in filaments_list:
 
@@ -240,7 +237,7 @@ if __name__ == '__main__':
             occupied_rad54.placement(filament.length)
 
             """ --- FOR EACH TIME STEP --- """
-            if sim_protocol.progressbar:
+            if progressbar:
                 t_pbar.reset()
             for t in range(sim_protocol.num_time_step):
                 if len(occupied_rad51.fragments) > 0:
@@ -375,7 +372,7 @@ if __name__ == '__main__':
                                                    ke2=sim_protocol.ke2)
 
                 if len(extension_site) > 0:
-                    if sim_protocol.progressbar:
+                    if progressbar:
                         n_pbar.update(sim_protocol.num_time_step - t)
                         t_pbar.update(sim_protocol.num_time_step - t)
                         sleep(1e-5)
@@ -391,7 +388,7 @@ if __name__ == '__main__':
                 sc_binding_ts.heterologies[filament.uid][t] = heterologies
                 sc_binding_ts.homologies[filament.uid][t] = homologies
 
-                if sim_protocol.progressbar:
+                if progressbar:
                     if t % 10 == 0:
                         t_pbar.update(10)
                         sleep(1e-6)
@@ -399,12 +396,12 @@ if __name__ == '__main__':
                     sleep(1e-8)
 
             # go next time step
-            if sim_protocol.progressbar:
+            if progressbar:
                 f_pbar.update(1)
                 sleep(1e-4)
 
         # go next filament
-        if sim_protocol.progressbar:
+        if progressbar:
             c_pbar.update(1)
             sleep(1e-4)
 
@@ -434,7 +431,7 @@ if __name__ == '__main__':
         profiler.disable()
         profiler.dump_stats(simu_id + '.prof')
 
-    if sim_protocol.progressbar:
+    if progressbar:
         n_pbar.close()
         c_pbar.close()
         f_pbar.close()
@@ -448,13 +445,14 @@ if __name__ == '__main__':
     print('\n')
     print(' -- Simulation output processing -- ')
     print('\n')
-    #  Plots step Progressbar
-    p_pbar = tqdm(total=3 * len(filaments_list) + 1,
-                  position=0,
-                  desc='Plot',
-                  leave=True,
-                  colour='magenta',
-                  bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
+    if progressbar:
+        #  Plots step Progressbar
+        p_pbar = tqdm(total=3 * len(filaments_list) + 1,
+                      position=0,
+                      desc='Plot',
+                      leave=True,
+                      colour='magenta',
+                      bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
 
     df_pop_time_series = pop_time_series.to_pandas()
     df_pop_time_series = df_pop_time_series.round({'prob_detect': 4})
@@ -464,7 +462,7 @@ if __name__ == '__main__':
                                           dir_plot=dir_plot,
                                           labels=filaments_uid)
 
-    if sim_protocol.progressbar:
+    if progressbar:
         p_pbar.update(1)
         sleep(1e-4)
 
@@ -477,22 +475,23 @@ if __name__ == '__main__':
                               dir_plot=dir_plot,
                               filament_uid=f_uid)
 
-        if sim_protocol.progressbar:
+        if progressbar:
             p_pbar.update(1)
             sleep(1e-4)
 
-        df_sum_contact_bins = dloop_contacts.sum_bins_contacts(f_uid)
-        df_average_dloop_size_bins = dloop_contacts.get_average_dloop_size_per_bin(f_uid)
-        plot_dloops_stats(df_count=df_sum_contact_bins,
-                          df_size=df_average_dloop_size_bins,
-                          dir_plot=dir_plot,
-                          filament_uid=f_uid)
+        if np.max(dloop_contacts.dloop_counter[f_uid]) > 0:
+            df_sum_contact_bins = dloop_contacts.sum_bins_contacts(f_uid)
+            df_average_dloop_size_bins = dloop_contacts.get_average_dloop_size_per_bin(f_uid)
+            plot_dloops_stats(df_count=df_sum_contact_bins,
+                              df_size=df_average_dloop_size_bins,
+                              dir_plot=dir_plot,
+                              filament_uid=f_uid)
 
-        if sim_protocol.progressbar:
+        if progressbar:
             p_pbar.update(2)
             sleep(1e-4)
 
-    if sim_protocol.progressbar:
+    if progressbar:
         p_pbar.close()
 
     print('\n')

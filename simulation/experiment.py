@@ -11,7 +11,6 @@ class Protocol(object):
     all the parameters that a simulation needs to run properly.
     """
 
-    #   progressbar : bool, the choice to display or not a progressbar while the script is running
     #   seed : int, fix the seed for random draw, very useful for debug mode. Set as None if no seed
     #   num_time_step : int, number of timestep / iteration the simulation will go through.
     #   nb_cells : int, number of cell replicates (to generation a population)
@@ -27,7 +26,6 @@ class Protocol(object):
     #                                 [1] number of consecutive mismatches allowed per elongation / tethering
     #   crosslink_density : int, number of needed nucleotides to see dloops being formed
 
-    progressbar: bool
     seed: float | int | None
     num_time_step: int
     nb_cells: int
