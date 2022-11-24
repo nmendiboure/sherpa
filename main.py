@@ -74,7 +74,7 @@ idx_to_bins = {v: k for k, v in bins_to_idx.items()}
 """
 
 if __name__ == '__main__':
-    profiler = False
+    profiler = True
     progressbar = True
     saver = 6
     microhomology_size = 8

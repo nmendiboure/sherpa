@@ -1,4 +1,5 @@
 import numpy as np
+import random as rnd
 import pickle
 from typing import Tuple
 
@@ -58,8 +59,7 @@ def fragment_disruption(rad51: RAD51, koff1: float) -> RAD51:
 
         #   Draw at random a float (yy) between [0,1[ according to a uniform low
         #   if yy is lower than koff1, then there is dissociation of the filament
-        yy = np.random.choice([True, False], size=1, replace=True,
-                              p=[this_fragment_koff1, 1 - this_fragment_koff1])[0]
+        yy = rnd.choices([True, False], weights=[this_fragment_koff1, 1 - this_fragment_koff1])[0]
 
         if yy:
             to_remove.append(this_fragment_uid)
@@ -99,7 +99,7 @@ def dloop_disruption(rad51: RAD51,
         zipped_fragment_uid = dloop.fragment_uid
 
         #   Draw at random a float between [0, 1[ with uniform low
-        yy = np.random.choice([True, False], size=1, replace=True, p=[koff2, 1 - koff2])[0]
+        yy = rnd.choices([True, False], weights=[koff2, 1 - koff2])[0]
         if yy:
             del new_rad51.fragments[zipped_fragment_uid]
             del new_rad54.dloops[dlp_uid]

@@ -1,5 +1,6 @@
 import re
 import numpy as np
+import random as rnd
 from typing import Optional, Tuple, List
 from Bio.SeqIO.FastaIO import FastaIterator
 
@@ -196,7 +197,8 @@ class MicroHomology(object):
             for rc_pos in candidates_3_to_5:
                 all_candidates['3to5'] = rc_pos
 
-            bin_location = np.random.choice(list(all_candidates.values()))
+            bin_location = rnd.choice(list(all_candidates.values()))
+
             strand_direction = tools.get_key_from_value(all_candidates, bin_location)
             chr_location = str(int(bin_start) + bin_location)
             res = chr_id + '_' + strand_direction + '_' + chr_location

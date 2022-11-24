@@ -1,4 +1,5 @@
 import numpy as np
+import random as rnd
 import pickle
 from typing import Optional, Tuple
 
@@ -71,9 +72,7 @@ def genome_wide_sei(rad51: RAD51,
             #       1) the probability for the filament to contact a specific bin
             #       2) the number of occurrence a microhomology occurs in that specific bin
 
-            probs1 = \
-                filament.mh_probabilities[open_sites] / np.sum(filament.mh_probabilities[open_sites])
-            current_match = np.random.choice(open_sites, size=1, replace=False, p=probs1)[0]
+            current_match = rnd.choices(open_sites, weights=filament.mh_probabilities[open_sites])[0]
 
         matches = np.append(matches, current_match)
         current_microhomology = filament.microhomologies[current_match]
@@ -84,10 +83,8 @@ def genome_wide_sei(rad51: RAD51,
         candidate_bins = [idx_to_bins[x] for x in bins_encounters_idx]
         #   To draw a bin at random, we weight the random choice by the number of occurrences of the
         #       microhomology in each bin + the contact frequency of filament in each bin
-        probs2 = \
-            current_match_contact_freq[bins_encounters_idx] / np.sum(current_match_contact_freq[bins_encounters_idx])
 
-        current_bin = np.random.choice(candidate_bins, replace=False, p=probs2)
+        current_bin = rnd.choices(candidate_bins, weights=current_match_contact_freq[bins_encounters_idx])[0]
         current_match_exact_location = current_microhomology.choose_location_within_bin(current_bin)
 
         #   Thus we have for the current match, a bin location and an exact donor position
@@ -106,7 +103,7 @@ def genome_wide_sei(rad51: RAD51,
 
     #   Choose if/which binds; successes : list of sample position among the matches where the probability of
     #   association is good enough to have a bound.
-    successes = np.random.choice([True, False], replace=True, size=len(matches), p=[kon, 1 - kon])
+    successes = rnd.choices([True, False], weights=[kon, 1 - kon], k=len(matches))
 
     #   Only keep what is successful
     matches = matches[successes]
