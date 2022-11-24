@@ -41,7 +41,7 @@ def genome_wide_sei(rad51: RAD51,
         with new association and occupancies on the filament
     """
     #   Deepcopy of rad51 object to not affect the original
-    new_rad51 = copy.copy(rad51)
+    new_rad51 = copy.deepcopy(rad51)
 
     #   Find on the filament the sites that have not been bound to a DNA molecule
     #   Don't let those already occupied be chosen
@@ -156,7 +156,7 @@ def pre_extension(rad51: RAD51,
     """
 
     #   Deepcopy of rad51 object to not affect the original
-    new_rad51 = copy.copy(rad51)
+    new_rad51 = copy.deepcopy(rad51)
 
     #   For each fragment in those we have bound to our filament
     #   We look is the current fragment has already been classified previously as extendable or if
@@ -258,8 +258,8 @@ def dloop_formation(rad51: RAD51,
     """
 
     #   Deepcopy of rad51 and rad54 to not affect the original ones
-    new_rad51 = copy.copy(rad51)
-    new_rad54 = copy.copy(rad54)
+    new_rad51 = copy.deepcopy(rad51)
+    new_rad54 = copy.deepcopy(rad54)
 
     zippable = []
     for fragment in rad51.fragments.values():

@@ -3,7 +3,7 @@ import copy
 from typing import Tuple
 
 from simulation.proteins import RAD51, RAD54
-from simulation.genome import Filament, Genome
+from simulation.genome import Filament, Genome, Fragment
 from utils.tools import find_nearest
 
 """
@@ -35,7 +35,7 @@ def extension(rad51: RAD51,
     max_consecutive_mm = mismatches[1]
 
     #   Deepcopy of rad51
-    new_rad51 = copy.copy(rad51)
+    new_rad51 = copy.deepcopy(rad51)
     #   Set a list with only extendable fragment, from the is_extendable function
     extendable = [f for f in rad51.fragments.values() if f.extendable == 'yes']
     #   if an extendable fragment becomes overlapped, it is basically removed from the list of fragments
@@ -70,7 +70,7 @@ def extension(rad51: RAD51,
                          maxi=filament.length - 1)
         ]
         #   Deep copy of the current candidate fragment
-        new_fragment = copy.copy(fragment)
+        new_fragment = copy.deepcopy(fragment)
         #   split fragment's attribute donor_location in multiple variables
         #   for instance : 'chr5_5to3_12123' -> 'chr5', '5to3', '12123', 'chr5_10000_20000'
         donor_chr_id, donor_chr_seq, donor_direction, donor_pos, donor_bin = \
@@ -229,33 +229,10 @@ def extension(rad51: RAD51,
         #####################################################################
         """
 
-        fragments_to_check_overlapping = copy.copy(new_rad51.fragments)
-        for f_op in fragments_to_check_overlapping:
-            op_fragment = new_rad51.fragments[f_op]
-            if op_fragment.uid == fragment.uid:
-                continue
-            position_op = list(set(new_fragment.positions).intersection(op_fragment.positions))
-            if len(position_op) > 0:
-                for f_extend in extendable:
-                    if f_extend.uid == f_op:
-                        extendable_blacklist.append(f_op)
-
-                if len(position_op) == op_fragment.size:
-                    del new_rad51.fragments[f_op]
-
-                else:
-                    pos_to_remove = np.where(np.isin(op_fragment.positions, position_op))[0]
-                    mm_to_remove = np.where(np.isin(op_fragment.mismatches_positions, position_op))[0]
-
-                    new_rad51.fragments[f_op].positions = \
-                        np.delete(new_rad51.fragments[f_op].positions, pos_to_remove)
-                    new_rad51.fragments[f_op].mismatches_positions = \
-                        np.delete(new_rad51.fragments[f_op].mismatches_positions, mm_to_remove)
-                    new_rad51.fragments[f_op].donor_locations = \
-                        np.delete(new_rad51.fragments[f_op].donor_locations, pos_to_remove)
-                    new_rad51.fragments[f_op].span = \
-                        [new_rad51.fragments[f_op].positions[0], new_rad51.fragments[f_op].positions[-1]]
-                    new_rad51.fragments[f_op].size -= len(pos_to_remove)
+        new_rad51.fragments, extendable_blacklist = check_overlapped_fragments(current_fragment=new_fragment,
+                                                                               fragments_list=new_rad51.fragments,
+                                                                               extendable=extendable,
+                                                                               blacklist=extendable_blacklist)
 
         """
         #####################################################################
@@ -291,3 +268,44 @@ def extension(rad51: RAD51,
         new_rad51.fragments[fragment.uid] = new_fragment
 
     return new_rad51
+
+
+def check_overlapped_fragments(current_fragment: Fragment, 
+                               fragments_list: dict,
+                               extendable: list,
+                               blacklist: list):
+
+    fragments_to_check_overlapping = copy.copy(fragments_list)
+    new_fragments_list = copy.deepcopy(fragments_list)
+    for fragment_to_check in fragments_to_check_overlapping.values():
+        if fragment_to_check.uid == current_fragment.uid:
+            continue
+        overlapped_pos = list(set(current_fragment.positions).intersection(fragment_to_check.positions))
+        if len(overlapped_pos) > 0:
+            for f_extend in extendable:
+                if f_extend.uid == fragment_to_check:
+                    blacklist.append(fragment_to_check.uid)
+
+            if len(overlapped_pos) == fragment_to_check.size:
+                del new_fragments_list[fragment_to_check.uid]
+
+            else:
+                pos_to_remove = np.where(np.isin(fragment_to_check.positions, overlapped_pos))[0]
+                mm_to_remove = np.where(np.isin(fragment_to_check.mismatches_positions, overlapped_pos))[0]
+
+                new_fragments_list[fragment_to_check.uid].positions = \
+                    np.delete(new_fragments_list[fragment_to_check.uid].positions, pos_to_remove)
+
+                new_fragments_list[fragment_to_check.uid].mismatches_positions = \
+                    np.delete(new_fragments_list[fragment_to_check.uid].mismatches_positions, mm_to_remove)
+
+                new_fragments_list[fragment_to_check.uid].donor_locations = \
+                    np.delete(new_fragments_list[fragment_to_check.uid].donor_locations, pos_to_remove)
+
+                new_fragments_list[fragment_to_check.uid].span = \
+                    [new_fragments_list[fragment_to_check.uid].positions[0],
+                     new_fragments_list[fragment_to_check.uid].positions[-1]]
+
+                new_fragments_list[fragment_to_check.uid].size -= len(pos_to_remove)
+
+    return new_fragments_list, blacklist

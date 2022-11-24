@@ -47,7 +47,7 @@ def fragment_disruption(rad51: RAD51, koff1: float) -> RAD51:
                 return koff / 1000
 
     #   Deepcopy of rad51 object
-    new_rad51 = copy.copy(rad51)
+    new_rad51 = copy.deepcopy(rad51)
 
     to_remove = []
     for fragment in rad51.fragments.values():
@@ -89,8 +89,8 @@ def dloop_disruption(rad51: RAD51,
     """
 
     #   Deepcopy
-    new_rad51 = copy.copy(rad51)
-    new_rad54 = copy.copy(rad54)
+    new_rad51 = copy.deepcopy(rad51)
+    new_rad54 = copy.deepcopy(rad54)
 
     if len(rad54.dloops) == 0:
         return new_rad51, new_rad54
