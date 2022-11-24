@@ -300,23 +300,23 @@ class Dloop(object):
         self.fragment_uid: int = 0
         self.creation_time: int = 0
         self.uid: int = uid
-        self.span = List[int] = []
+        self.span: np.ndarray = np.array([0, 0], dtype=int)
         self.size: int = 0
         self.type: str = 'null'
         self.comp: str = 'null'
-        self.donor_locations: List[str] = []
-        self.donor_bin: List[str] = []
+        self.donor_locations: np.ndarray = np.array(['', ''], dtype='<U20')
+        self.donor_bin: str = 'null'
 
     def deepcopy(self):
         copy_object = Dloop(uid=self.uid)
         copy_object.fragment_uid = self.fragment_uid
         copy_object.creation_time = self.creation_time
-        copy_object.span = [elt for elt in self.span]
+        copy_object.span = np.array(self.span, copy=True)
         copy_object.size = self.size
         copy_object.type = self.type
         copy_object.comp = self.comp
-        copy_object.donor_locations = [elt for elt in self.donor_locations]
-        copy_object.donor_bin = [elt for elt in self.donor_bin]
+        copy_object.donor_locations = np.array(self.donor_locations, copy=True)
+        copy_object.donor_bin = self.donor_bin
         return copy_object
 
 
