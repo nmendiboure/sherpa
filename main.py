@@ -88,8 +88,8 @@ if __name__ == '__main__':
     #   Define all parameters uses in the simulation such as probabilities, number of time steps etc ...
     #   All parameters are stored into a Protocol object
     sim_protocol = Protocol(seed=23,
-                            num_time_step=1400,
-                            nb_cells=1,
+                            num_time_step=2400,
+                            nb_cells=10,
                             kon=0.9,
                             koff1=0.2,
                             koff2=0.1,
@@ -309,7 +309,7 @@ if __name__ == '__main__':
                 #           or a too high number of mismatches
                 occupied_rad51, occupied_rad54 = invasion(rad51=occupied_rad51,
                                                           rad54=occupied_rad54,
-                                                          meps=16,
+                                                          meps=19,
                                                           current_timestep=t)
 
                 #   In the same way we have koff (1) to disrupt and regulates microhomologies binding and fragment
