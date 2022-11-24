@@ -2,6 +2,7 @@
 
 #   Python standard libraries
 import numpy as np
+import random
 import cProfile
 from tqdm.auto import tqdm
 from time import sleep
@@ -102,6 +103,7 @@ if __name__ == '__main__':
     #   Choose a random seed, if None, the randoms process with changes at each running time
     #   If the seed is fixed, every running try will be the same (very useful for debugging)
     np.random.seed(sim_protocol.seed)
+    random.seed(sim_protocol.seed)
 
     #   Initialize the progressbars
     #   Disable the progressbar if the simulation is running in debug mode
