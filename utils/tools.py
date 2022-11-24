@@ -74,23 +74,6 @@ def reverse_complement(sequence: str) -> str:
     return str(seq.reverse_complement())
 
 
-def save_logfile(path: str, protocol: Protocol):
-    log = open(path + "/log.txt", "w")
-    log.write('SIMULATION PARAMETERS LOGFILE \n\n')
-    log.write('seed : ' + str(protocol.seed) + '\n')
-    log.write('nb time steps : ' + str(protocol.num_time_step) + '\n')
-    log.write('nb cells : ' + str(protocol.nb_cells) + '\n')
-    log.write('kon : ' + str(protocol.kon) + '\n')
-    log.write('koff1 : ' + str(protocol.koff1) + '\n')
-    log.write('koff2 : ' + str(protocol.koff2) + '\n')
-    log.write('ke1 : ' + str(protocol.ke1) + '\n')
-    log.write('ke2 : ' + str(protocol.ke2) + '\n')
-    log.write('nb RAD54 : ' + str(protocol.nb_rad54) + '\n')
-    log.write('nb RDH54 : ' + str(protocol.nb_rdh54) + '\n')
-    log.write('allowed mismatches : ' + str(protocol.mismatches) + '\n')
-    log.close()
-
-
 if __name__ == '__main__':
     my_array = np.array([10, 20, 30, 40])
     print(varange(my_array, 2))

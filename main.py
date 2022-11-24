@@ -1,20 +1,23 @@
 #! /usr/bin/env python3
 
+#   Python standard libraries
 import numpy as np
-import os
-import shutil
-import subprocess
 import cProfile
 from tqdm.auto import tqdm
 from time import sleep
-from datetime import datetime
 
+#   Utils
 import utils.tools as tools
+import utils.records as records
 from utils.preprocess import contacts_bins_format
+
+#   Plots
 from plots.trajectories import plot_simulation_individual_timeseries, plot_simulation_aggregated_timeseries
 from plots.contacts import plot_contacts_heatmap
 from plots.dloops import plot_dloops_stats
-from simulation.core.core import genome_wide_sei, pre_extension, invasion, trigger_extension
+
+#   Simulation
+from simulation.core.invasion import genome_wide_sei, pre_extension, invasion, trigger_extension
 from simulation.core.tethering import extension
 from simulation.core.disruption import fragment_disruption, dloop_disruption
 from simulation.proteins import RAD51, RAD54
@@ -111,41 +114,10 @@ if __name__ == '__main__':
 
     """
     #####################################################################
-    #######                BUILDING DIRECTORY                     #######
+    #######                 BUILDING SIMU DIRECTORY              #######
     #####################################################################
     """
-
-    #   Construct all the needed directories to stored data and results
-    #   By default the name / id of the simulation is the concatenation
-    #   of its main parameters values
-    dir_rec = './data/records/'
-    if not os.path.exists(dir_rec):
-        os.makedirs(dir_rec)
-
-    if not os.path.exists('./data/yeast-genome/'):
-        bashCommand = "tar jxvf ./yeast-genome.tar.bz2 -C ./data/"
-        process = subprocess.Popen(bashCommand.split(), stdout=subprocess.PIPE)
-        output, error = process.communicate()
-
-    simu_id = '-'.join(str(datetime.now()).split(' '))
-
-    dir_simu = dir_rec + simu_id
-    dir_ts = dir_simu + '/timeseries'
-    dir_plot = dir_simu + '/plots'
-
-    if not os.path.exists(dir_simu):
-        os.makedirs(dir_simu)
-    else:
-        shutil.rmtree(dir_simu)
-        os.makedirs(dir_simu)
-
-    if not os.path.exists(dir_ts):
-        os.makedirs(dir_ts)
-
-    if not os.path.exists(dir_plot):
-        os.makedirs(dir_plot)
-
-    tools.save_logfile(path=dir_simu, protocol=sim_protocol)
+    simu_id, dir_simu, dir_ts, dir_plot = records.build_recording_dir(protocol=sim_protocol)
 
     """
     #####################################################################
@@ -175,7 +147,6 @@ if __name__ == '__main__':
     #   Create a variable "celltracker" to track the id of the current cell
     #   Create a variable "saver", that keeps track of how many individual simulations you want to save ;
     saver = 6
-
     microhomology_size = 8
 
     """
@@ -275,7 +246,7 @@ if __name__ == '__main__':
                 if len(occupied_rad51.fragments) > 0:
                     """
                     #####################################################################
-                    #######           TETHERING / MICRO-HOMOLOGIZER               #######
+                    #######           EXTEND FRAGMENTS THAT ARE EXTENDABLE        #######
                     #####################################################################
                     """
                     #   If the filament shares homology somewhere in the genome,
@@ -407,7 +378,7 @@ if __name__ == '__main__':
                     if sim_protocol.progressbar:
                         n_pbar.update(sim_protocol.num_time_step - t)
                         t_pbar.update(sim_protocol.num_time_step - t)
-                        sleep(0.0001)
+                        sleep(1e-5)
                     break
 
                 """
@@ -423,7 +394,7 @@ if __name__ == '__main__':
                 if sim_protocol.progressbar:
                     if t % 10 == 0:
                         t_pbar.update(10)
-                        sleep(1e-4)
+                        sleep(1e-6)
                     n_pbar.update(1)
                     sleep(1e-8)
 
@@ -436,6 +407,12 @@ if __name__ == '__main__':
         if sim_protocol.progressbar:
             c_pbar.update(1)
             sleep(1e-4)
+
+        """
+        ##########################################################################################################
+        #######                                         PLOTS                                              #######
+        ##########################################################################################################
+        """
 
         """
         #####################################################################
