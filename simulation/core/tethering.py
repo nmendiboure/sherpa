@@ -70,7 +70,7 @@ def extension(rad51: RAD51,
                          maxi=filament.length - 1)
         ]
         #   Deep copy of the current candidate fragment
-        new_fragment = copy.deepcopy(fragment)
+        new_fragment = fragment.deepcopy()
         #   split fragment's attribute donor_location in multiple variables
         #   for instance : 'chr5_5to3_12123' -> 'chr5', '5to3', '12123', 'chr5_10000_20000'
         donor_chr_id, donor_chr_seq, donor_direction, donor_pos, donor_bin = \
