@@ -18,7 +18,7 @@ from plots.contacts import plot_contacts_heatmap
 from plots.dloops import plot_dloops_stats
 
 #   Simulation
-from simulation.core.invasion import genome_wide_sei, pre_extension, invasion, trigger_extension
+from simulation.core.invasion import genome_wide_sei, pre_extension, dloop_formation, trigger_extension
 from simulation.core.tethering import extension
 from simulation.core.disruption import fragment_disruption, dloop_disruption
 from simulation.proteins import RAD51, RAD54
@@ -88,8 +88,8 @@ if __name__ == '__main__':
     #   Define all parameters uses in the simulation such as probabilities, number of time steps etc ...
     #   All parameters are stored into a Protocol object
     sim_protocol = Protocol(seed=23,
-                            num_time_step=2400,
-                            nb_cells=10,
+                            num_time_step=1400,
+                            nb_cells=1,
                             kon=0.9,
                             koff1=0.2,
                             koff2=0.1,
@@ -307,10 +307,10 @@ if __name__ == '__main__':
                 #       - rad54 only move from 3' to 5'
                 #       - rad54 movement are stopped if it encounters a rdh54, another rad54,
                 #           or a too high number of mismatches
-                occupied_rad51, occupied_rad54 = invasion(rad51=occupied_rad51,
-                                                          rad54=occupied_rad54,
-                                                          meps=19,
-                                                          current_timestep=t)
+                occupied_rad51, occupied_rad54 = dloop_formation(rad51=occupied_rad51,
+                                                                 rad54=occupied_rad54,
+                                                                 meps=19,
+                                                                 current_timestep=t)
 
                 #   In the same way we have koff (1) to disrupt and regulates microhomologies binding and fragment
                 #   extensions, we now have koff (2) which acts similar but only over the dloop, also called zipped

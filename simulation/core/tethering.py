@@ -234,7 +234,7 @@ def extension(rad51: RAD51,
             op_fragment = new_rad51.fragments[f_op]
             if op_fragment.uid == fragment.uid:
                 continue
-            position_op = np.intersect1d(new_fragment.positions, op_fragment.positions)
+            position_op = list(set(new_fragment.positions).intersection(op_fragment.positions))
             if len(position_op) > 0:
                 for f_extend in extendable:
                     if f_extend.uid == f_op:

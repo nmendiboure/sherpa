@@ -79,12 +79,12 @@ def genome_wide_sei(rad51: RAD51,
         current_match_contact_freq = bins_matrix[current_match, :]
 
         #   Now for the current match we want to check every bin in which this microhomology may be present
-        bins_encounters_idx = np.where(current_match_contact_freq > 0)[0]
-        candidate_bins = [idx_to_bins[x] for x in bins_encounters_idx]
+        encountered_bins_idx = np.where(current_match_contact_freq > 0)[0]
+        candidate_bins = [idx_to_bins[x] for x in encountered_bins_idx]
         #   To draw a bin at random, we weight the random choice by the number of occurrences of the
         #       microhomology in each bin + the contact frequency of filament in each bin
 
-        current_bin = rnd.choices(candidate_bins, weights=current_match_contact_freq[bins_encounters_idx])[0]
+        current_bin = rnd.choices(candidate_bins, weights=current_match_contact_freq[encountered_bins_idx])[0]
         current_match_exact_location = current_microhomology.choose_location_within_bin(current_bin)
 
         #   Thus we have for the current match, a bin location and an exact donor position
@@ -243,10 +243,10 @@ def pre_extension(rad51: RAD51,
 """
 
 
-def invasion(rad51: RAD51,
-             rad54: RAD54,
-             meps: int,
-             current_timestep: int) -> Tuple[RAD51, RAD54]:
+def dloop_formation(rad51: RAD51,
+                    rad54: RAD54,
+                    meps: int,
+                    current_timestep: int) -> Tuple[RAD51, RAD54]:
 
     """
     :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies

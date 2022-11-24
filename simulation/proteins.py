@@ -105,8 +105,7 @@ class RAD51(object):
         for fragment in self.fragments.values():
             bounds += fragment.size
             if fragment.donor_bin in expected_donor_bins:
-                intercept = np.intersect1d(expected_donor_pos, fragment.donor_locations)
-                if len(intercept) > 0:
+                if fragment.donor_locations[0] in expected_donor_pos:
                     homologies += fragment.size
         heterologies = bounds - homologies
         return bounds, heterologies, homologies
