@@ -1,5 +1,5 @@
 import numpy as np
-import pickle
+import copy
 from typing import Tuple
 
 from simulation.proteins import RAD51, RAD54
@@ -35,7 +35,7 @@ def extension(rad51: RAD51,
     max_consecutive_mm = mismatches[1]
 
     #   Deepcopy of rad51
-    new_rad51 = pickle.loads(pickle.dumps(rad51))
+    new_rad51 = copy.copy(rad51)
     #   Set a list with only extendable fragment, from the is_extendable function
     extendable = [f for f in rad51.fragments.values() if f.extendable == 'yes']
     #   if an extendable fragment becomes overlapped, it is basically removed from the list of fragments
@@ -70,7 +70,7 @@ def extension(rad51: RAD51,
                          maxi=filament.length - 1)
         ]
         #   Deep copy of the current candidate fragment
-        new_fragment = pickle.loads(pickle.dumps(fragment))
+        new_fragment = copy.copy(fragment)
         #   split fragment's attribute donor_location in multiple variables
         #   for instance : 'chr5_5to3_12123' -> 'chr5', '5to3', '12123', 'chr5_10000_20000'
         donor_chr_id, donor_chr_seq, donor_direction, donor_pos, donor_bin = \
@@ -229,7 +229,7 @@ def extension(rad51: RAD51,
         #####################################################################
         """
 
-        fragments_to_check_overlapping = pickle.loads(pickle.dumps(new_rad51.fragments))
+        fragments_to_check_overlapping = copy.copy(new_rad51.fragments)
         for f_op in fragments_to_check_overlapping:
             op_fragment = new_rad51.fragments[f_op]
             if op_fragment.uid == fragment.uid:
