@@ -37,22 +37,14 @@ class RAD51(object):
         #   Get all possible sites of microhomology
         indices = np.arange(filament.length - n)
         #   Get al occupied sites, in the for of list[fragment_positions]
-        occupied_pos = self.get_all_fragments_positions()
         #   For each fragment positions, take into account the n positions before the first one
         #   For each fragment positions, take into account the n positions after the last one
-        first_fragments_pos = np.array([], dtype=int)
-        last_fragments_pos = np.array([], dtype=int)
-        for p in occupied_pos:
-            if len(p) > 1:
-                first_fragments_pos = np.append(first_fragments_pos, p[0])
-                last_fragments_pos = np.append(last_fragments_pos, p[-1])
-            else:
-                first_fragments_pos = np.append(first_fragments_pos, p)
+        occupied_pos, first_fragments_pos, last_fragments_pos = self.get_all_fragments_positions(length=len(indices))
 
         #   Compute all the position either already occupied either that can not be occupied because to close to a
         #   microhomology (risk of overlapping)
         if len(occupied_pos) > 0:
-            rm1 = np.concatenate(occupied_pos)
+            rm1 = occupied_pos
             rm2 = varange(first_fragments_pos, n)
             rm3 = varange(last_fragments_pos, n)
         else:
@@ -71,14 +63,24 @@ class RAD51(object):
             new_indices = np.delete(indices, rm)
         return new_indices
 
-    def get_all_fragments_positions(self):
+    def get_all_fragments_positions(self, length: int):
         """
         :return: a list of all fragment positions
         """
-        pos = []
+        pos = np.repeat(-1, length)
+        first_pos = np.repeat(-1, length)
+        last_pos = np.repeat(-1, length)
+        idx = 0
         for fragment in self.fragments.values():
-            pos.append(fragment.positions)
-        return pos
+            pos[idx:idx+fragment.size] = fragment.positions
+            first_pos[idx] = fragment.positions[0]
+            last_pos[idx] = fragment.positions[-1]
+            idx += fragment.size
+
+        pos = pos[pos >= 0]
+        first_pos = first_pos[first_pos >= 0]
+        last_pos = last_pos[last_pos >= 0]
+        return pos, first_pos, last_pos
 
     def get_all_fragments_uids(self):
         """
