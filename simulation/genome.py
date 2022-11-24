@@ -248,6 +248,21 @@ class Fragment(object):
         self.extendable = 'no'
         self.invaded = 'no'
 
+    def deepcopy(self):
+        copy_object = Fragment(sequence=self.sequence, uid=self.uid)
+        copy_object.size = self.size
+        copy_object.positions = np.array(self.positions, copy=True)
+        copy_object.span = np.array(self.span, copy=True)
+        copy_object.mismatches_positions = np.array(self.mismatches_positions, copy=True)
+        copy_object.donor_locations = np.array(self.donor_locations, copy=True)
+        copy_object.creation_time = self.creation_time
+        copy_object.donor_bin = self.donor_bin
+        copy_object.donor_type = self.donor_type
+        copy_object.ends_type = self.ends_type
+        copy_object.extendable = self.extendable
+        copy_object.invaded = self.invaded
+        return copy_object
+
     def get_donor_information(self, genome: Genome) -> Tuple:
         """
         :param genome: Genome, genome of the donor
@@ -285,12 +300,24 @@ class Dloop(object):
         self.fragment_uid: int = 0
         self.creation_time: int = 0
         self.uid: int = uid
-        self.span = List[int]
+        self.span = List[int] = []
         self.size: int = 0
         self.type: str = 'null'
         self.comp: str = 'null'
         self.donor_locations: List[str] = []
         self.donor_bin: List[str] = []
+
+    def deepcopy(self):
+        copy_object = Dloop(uid=self.uid)
+        copy_object.fragment_uid = self.fragment_uid
+        copy_object.creation_time = self.creation_time
+        copy_object.span = [elt for elt in self.span]
+        copy_object.size = self.size
+        copy_object.type = self.type
+        copy_object.comp = self.comp
+        copy_object.donor_locations = [elt for elt in self.donor_locations]
+        copy_object.donor_bin = [elt for elt in self.donor_bin]
+        return copy_object
 
 
 if __name__ == '__main__':

@@ -21,6 +21,13 @@ class RAD51(object):
 
         self.fragments: Dict[int: Fragment] = {}
 
+    def deepcopy(self):
+        copy_object = RAD51()
+        copy_object.fragments = {}
+        for uid, fragment in self.fragments.items():
+            copy_object.fragments[uid] = fragment.deepcopy()
+        return copy_object
+
     def find_occupancies(self,
                          filament: Filament,
                          rad54_and_rdh: List[int],
@@ -123,6 +130,14 @@ class RAD54(object):
         self.nb_rdh54 = nb_rdh54
         self.positions: Dict[int: str] = {}
         self.dloops: Dict[int: Dloop] = {}
+
+    def deepcopy(self):
+        copy_object = RAD54(nb_rad54=self.nb_rad54, nb_rdh54=self.nb_rdh54)
+        copy_object.positions = {k: v for k, v in self.positions.items()}
+        copy_object.dloops = {}
+        for uid, dlp in self.dloops.items():
+            copy_object.dloops[uid] = dlp.deepcopy()
+        return copy_object
 
     def placement(self,
                   sequence_length: int,

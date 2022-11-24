@@ -35,7 +35,7 @@ def extension(rad51: RAD51,
     max_consecutive_mm = mismatches[1]
 
     #   Deepcopy of rad51
-    new_rad51 = copy.deepcopy(rad51)
+    new_rad51 = rad51.deepcopy()
     #   Set a list with only extendable fragment, from the is_extendable function
     extendable = [f for f in rad51.fragments.values() if f.extendable == 'yes']
     #   if an extendable fragment becomes overlapped, it is basically removed from the list of fragments
@@ -230,7 +230,7 @@ def extension(rad51: RAD51,
         """
 
         new_rad51.fragments, extendable_blacklist = check_overlapped_fragments(current_fragment=new_fragment,
-                                                                               fragments_list=new_rad51.fragments,
+                                                                               rad51=new_rad51,
                                                                                extendable=extendable,
                                                                                blacklist=extendable_blacklist)
 
@@ -271,12 +271,12 @@ def extension(rad51: RAD51,
 
 
 def check_overlapped_fragments(current_fragment: Fragment, 
-                               fragments_list: dict,
+                               rad51: RAD51,
                                extendable: list,
                                blacklist: list):
 
-    fragments_to_check_overlapping = copy.copy(fragments_list)
-    new_fragments_list = copy.deepcopy(fragments_list)
+    fragments_to_check_overlapping = copy.copy(rad51.fragments)
+    new_fragments_list = rad51.deepcopy().fragments
     for fragment_to_check in fragments_to_check_overlapping.values():
         if fragment_to_check.uid == current_fragment.uid:
             continue
