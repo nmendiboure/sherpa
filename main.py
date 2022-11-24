@@ -11,7 +11,9 @@ from datetime import datetime
 
 import utils.tools as tools
 from utils.preprocess import contacts_bins_format
-from simulation.plots import simple_plot, heatmap, barplot
+from plots.trajectories import plot_simulation_individual_timeseries, plot_simulation_aggregated_timeseries
+from plots.contacts import plot_contacts_heatmap
+from plots.dloops import plot_dloops_stats
 from simulation.core.core import genome_wide_sei, pre_extension, invasion, trigger_extension
 from simulation.core.tethering import extension
 from simulation.core.disruption import fragment_disruption, dloop_disruption
@@ -80,8 +82,8 @@ if __name__ == '__main__':
     #   All parameters are stored into a Protocol object
     sim_protocol = Protocol(progressbar=True,
                             seed=23,
-                            num_time_step=2600,
-                            nb_cells=30,
+                            num_time_step=100,
+                            nb_cells=3,
                             kon=0.9,
                             koff1=0.2,
                             koff2=0.1,
@@ -414,10 +416,9 @@ if __name__ == '__main__':
                 #####################################################################
                 """
 
-                if cell < saver:
-                    sc_binding_ts.bound[filament.uid][t] = occupancies
-                    sc_binding_ts.heterologies[filament.uid][t] = heterologies
-                    sc_binding_ts.homologies[filament.uid][t] = homologies
+                sc_binding_ts.bound[filament.uid][t] = occupancies
+                sc_binding_ts.heterologies[filament.uid][t] = heterologies
+                sc_binding_ts.homologies[filament.uid][t] = homologies
 
                 if sim_protocol.progressbar:
                     if t % 10 == 0:
@@ -446,36 +447,11 @@ if __name__ == '__main__':
 
         if cell < saver:
             """ --- single cell timeseries plots --- """
-            #   Plot the total number of bounds on the filament over time
-            simple_plot(x=np.arange(sim_protocol.num_time_step),
-                        y=np.asarray(list(sc_binding_ts.bound.values())),
-                        x_lab='time (no. unit)',
-                        y_lab='bounds (nts)',
-                        y_lim=(0, np.max(list(sc_binding_ts.bound.values()))+10),
-                        labels=filaments_uid,
-                        fig_size=(22, 12),
-                        export_name=dir_plot + '/bounds_cell_#' + str(cell) + '.png')
-
-            #   Plot the number of heterologies over time
-            simple_plot(x=np.arange(sim_protocol.num_time_step),
-                        y=np.asarray(list(sc_binding_ts.heterologies.values())),
-                        x_lab='time (no. unit)',
-                        y_lab='heterologies (nts)',
-                        y_lim=(0, np.max(list(sc_binding_ts.heterologies.values()))+10),
-                        labels=filaments_uid,
-                        fig_size=(22, 12),
-                        export_name=dir_plot + '/heterologies_cell_#' + str(cell) + '.png')
-
-            #   Plot the number of homologies over time
-            simple_plot(x=np.arange(sim_protocol.num_time_step),
-                        y=np.asarray(list(sc_binding_ts.homologies.values())),
-                        x_lab='time (no. unit)',
-                        y_lab='homologies (nts)',
-                        y_lim=(0, np.max(list(sc_binding_ts.homologies.values()))+10),
-                        labels=filaments_uid,
-                        fig_size=(22, 12),
-                        export_name=dir_plot + '/homologies_cell_#' + str(cell) + '.png')
-
+            plot_simulation_individual_timeseries(single_cell_timeseries=sc_binding_ts,
+                                                  timepoints=sim_protocol.num_time_step,
+                                                  cell_id=cell,
+                                                  labels=filaments_uid,
+                                                  dir_plot=dir_plot)
     # go next cell
     if profiler:
         profiler.disable()
@@ -506,15 +482,10 @@ if __name__ == '__main__':
     df_pop_time_series = pop_time_series.to_pandas()
     df_pop_time_series = df_pop_time_series.round({'prob_detect': 4})
     df_pop_time_series.to_csv(dir_simu + '/population_timeseries' + '.csv', sep='\t')
-
-    simple_plot(x=np.arange(sim_protocol.num_time_step),
-                y=np.asarray(list(pop_time_series.prob_detect.values())),
-                labels=filaments_uid,
-                title='Aggregated time series for homologies',
-                x_lab='time (no. unit)',
-                y_lab='Probability of detection',
-                fig_size=(22, 12),
-                export_name=dir_plot + '/population_timeseries' + '_homologies')
+    plot_simulation_aggregated_timeseries(timepoints=sim_protocol.num_time_step,
+                                          poptimeseries=pop_time_series,
+                                          dir_plot=dir_plot,
+                                          labels=filaments_uid)
 
     if sim_protocol.progressbar:
         p_pbar.update(1)
@@ -524,40 +495,25 @@ if __name__ == '__main__':
         filament_contacts.contacts[f_uid] = np.divide(filament_contacts.contacts[f_uid], sim_protocol.nb_cells)
         df_filament_contacts = filament_contacts.to_pandas(f_uid)
         df_filament_contacts.to_csv(dir_simu + '/filament_contact_bins_' + str(f_uid)+'.csv', sep='\t', index=False)
-
-        heatmap(f_input=dir_simu + '/filament_contact_bins_' + str(f_uid)+'.csv',
-                f_output=dir_plot + '/heatmap_filament_contact_bins_' + str(f_uid) + '.jpg',
-                sieve=(1 + 0.001*int(f_uid))/sim_protocol.nb_cells,
-                dpi=200,
-                log_scale=False,
-                cmap='crest',
-                fig_size=(44, 22))
+        plot_contacts_heatmap(df=df_filament_contacts,
+                              sieve=0,
+                              dir_plot=dir_plot,
+                              filament_uid=f_uid)
 
         if sim_protocol.progressbar:
             p_pbar.update(1)
-            sleep(0.001)
+            sleep(1e-4)
 
         df_sum_contact_bins = dloop_contacts.sum_bins_contacts(f_uid)
-        barplot(data=df_sum_contact_bins,
-                save_name=dir_plot + '/barplot_dloop_contacts_bins_' + str(f_uid) + '.jpg',
-                title='Number of dloops formed for each chromosome bin',
-                xlab='bins',
-                ylab='contacts')
-
-        if sim_protocol.progressbar:
-            p_pbar.update(1)
-            sleep(0.001)
-
         df_average_dloop_size_bins = dloop_contacts.get_average_dloop_size_per_bin(f_uid)
-        barplot(data=df_average_dloop_size_bins,
-                save_name=dir_plot + '/barplot_dloop_average_size_bins_' + str(f_uid) + '.jpg',
-                title='Average size of dloops formed for each chromosome bin',
-                xlab='bins',
-                ylab='average_size')
+        plot_dloops_stats(df_count=df_sum_contact_bins,
+                          df_size=df_average_dloop_size_bins,
+                          dir_plot=dir_plot,
+                          filament_uid=f_uid)
 
         if sim_protocol.progressbar:
-            p_pbar.update(1)
-            sleep(0.001)
+            p_pbar.update(2)
+            sleep(1e-4)
 
     if sim_protocol.progressbar:
         p_pbar.close()
