@@ -275,12 +275,14 @@ def dloop_formation(rad51: RAD51,
         new_dloop = Dloop(uid=current_rad54)
 
         new_dloop.comp = fragment.ends_type
-        new_dloop.span = [fragment.span[0], fragment.span[1]]
+        new_dloop.span[0] = fragment.span[0]
+        new_dloop.span[1] = fragment.span[1]
         new_dloop.type = fragment.donor_type
         new_dloop.size = new_dloop.span[1] - new_dloop.span[0] + 1
         new_dloop.fragment_uid = fragment.uid
         new_dloop.creation_time = current_timestep
-        new_dloop.donor_locations = [fragment.donor_locations[0], fragment.donor_locations[-1]]
+        new_dloop.donor_locations[0] = fragment.donor_locations[0]
+        new_dloop.donor_locations[0] = fragment.donor_locations[-1]
         new_dloop.donor_bin = fragment.donor_bin
 
         #   Just keep up to date the rad51 and rad54 occupancies
