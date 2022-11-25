@@ -15,9 +15,9 @@ from simulation.experiment import Batch, SimProtocol, PopTimeSeries, \
     BindingTimeSeries, FilamentContactBins, DloopContactBins
 
 """
-##########################################################################################################
-#######                                     IMPORT DATA                                            #######
-##########################################################################################################
+################################################################################################
+#######                                   IMPORT DATA                                    #######
+################################################################################################
 """
 
 yeast_genome = simu.utils.tools.load_pickle('./data/LYS2/Pickle/yeast_genome_object.pickle')
@@ -53,20 +53,9 @@ idx_to_bins = {v: k for k, v in bins_to_idx.items()}
 
 
 """
-##########################################################################################################
-##########################################################################################################
-####### #######                                                                            ####### ####### 
-#######                                     RUN SIMULATION                                         #######
-####### #######                                                                            ####### ####### 
-##########################################################################################################
-##########################################################################################################
-"""
-
-
-"""
-##########################################################################################################
-#######                                      PARAMETERS                                            #######
-##########################################################################################################
+##################################################################################################
+#######                           PARAMETERS: USER INPUTS                                  #######
+##################################################################################################
 """
 seed = 7
 timepoints = 600
@@ -81,9 +70,8 @@ if simu.utils.tools.is_debug():
     progressbar = False
     profiler = False
 
-sim_protocol = SimProtocol(kon=0.9, koff1=0.1, koff2=0.05,
-                           ke1=0.005, ke2=0.005, nb_rad54=8,
-                           nb_rdh54=2, mismatches=(2, 2))
+sim_protocol = SimProtocol(kon=0.9, koff1=0.1, koff2=0.05, ke1=0.005, ke2=0.005,
+                           nb_rad54=8, nb_rdh54=2, mismatches=(2, 2))
 
 sim_batch = Batch(simulations=[sim_protocol])
 dir_batch = records.build_batch_dir(timepoints=timepoints,
@@ -97,20 +85,30 @@ np.random.seed(seed)
 random.seed(seed)
 
 
-#   Initialize the progressbars
 #   Disable the progressbar if the simulation is running in debug mode
-c_pbar, f_pbar, t_pbar, n_pbar, p_pbar = (None for _ in range(5))
 if simu.utils.tools.is_debug() and progressbar is True:
     progressbar = False
     profiler = False
-    
+
+
+"""
+#################################################################################################
+#################################################################################################
+####### #######                                                                   ####### ####### 
+#######                                    RUN SIMULATION                                 #######
+####### #######                                                                   ####### ####### 
+#################################################################################################
+#################################################################################################
+"""
+
 
 if __name__ == '__main__':
-    if profiler:
-        profiler = cProfile.Profile()
-        profiler.enable()
-
     for sim_protocol in sim_batch.simulations:
+        #   Start profiler if the user set it as True
+        if profiler:
+            profiler = cProfile.Profile()
+            profiler.enable()
+
         #   for each simulation in batch
         """
         #####################################################################
@@ -119,7 +117,6 @@ if __name__ == '__main__':
         """
         simu_id, dir_simu, dir_ts, dir_plot = records.build_simu_dir(dir_batch=dir_batch,
                                                                      protocol=sim_protocol)
-
 
         """
         #####################################################################
@@ -152,7 +149,8 @@ if __name__ == '__main__':
         #######                 PROGRESS BARS TQDM                    #######
         #####################################################################
         """
-
+        #   Initialize the progressbars
+        c_pbar, f_pbar, t_pbar, n_pbar, p_pbar = (None for _ in range(5))
         if progressbar:
             #  Whole simulation Progressbar
             n_pbar = tqdm(total=nb_cells * len(filaments_list) * timepoints,
@@ -401,20 +399,20 @@ if __name__ == '__main__':
                         n_pbar.update(1)
                         sleep(1e-8)
 
-                # go next time step
+                #   go next time step
                 if progressbar:
                     f_pbar.update(1)
                     sleep(1e-4)
 
-            # go next filament
+            #   go next filament
             if progressbar:
                 c_pbar.update(1)
                 sleep(1e-4)
 
             """
-            #################################################################################################
-            #######                                   PLOTS                                           #######
-            #################################################################################################
+            ################################################################################
+            #######                             PLOTS                                #######
+            ################################################################################
             """
 
             """
@@ -432,10 +430,11 @@ if __name__ == '__main__':
                                                                  cell_id=cell,
                                                                  labels=filaments_uid,
                                                                  dir_plot=dir_plot)
-        # go next cell
+        #   go next cell
+        #   End
         if profiler:
             profiler.disable()
-            profiler.dump_stats(simu_id + '.prof')
+            profiler.dump_stats(dir_batch + simu_id + '.prof')
 
         if progressbar:
             n_pbar.close()
@@ -509,6 +508,8 @@ if __name__ == '__main__':
 
         if progressbar:
             p_pbar.close()
+
+    #   Go next simulation
 
     print('\n')
     print('JOB DONE')
