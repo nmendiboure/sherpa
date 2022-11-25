@@ -1,13 +1,11 @@
 #! /usr/bin/env python3
 
-#   Python standard libraries
 import numpy as np
 import random
 import cProfile
 from tqdm.auto import tqdm
 from time import sleep
 
-#
 import simulation as simu
 import simulation.utils.records as records
 from simulation.utils.preprocess import contacts_bins_format
