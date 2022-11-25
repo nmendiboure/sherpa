@@ -3,15 +3,22 @@ import shutil
 import subprocess
 from datetime import datetime
 
-from simulation.experiment import Protocol
+from simulation.experiment import SimProtocol
 
 
-def save_logfile(path: str, protocol: Protocol):
+def save_logfile(path: str,
+                 protocol: SimProtocol,
+                 timepoints: int,
+                 seed: int | None,
+                 nb_cells: int,
+                 crosslink_density: int):
     log = open(path + "/log.txt", "w")
     log.write('SIMULATION PARAMETERS LOGFILE \n\n')
-    log.write('seed : ' + str(protocol.seed) + '\n')
-    log.write('nb time steps : ' + str(protocol.num_time_step) + '\n')
-    log.write('nb cells : ' + str(protocol.nb_cells) + '\n')
+    log.write('seed : ' + str(seed) + '\n')
+    log.write('timepoints : ' + str(timepoints) + '\n')
+    log.write('nb cells : ' + str(nb_cells) + '\n')
+    log.write('crosslink density : ' + str(crosslink_density) + '\n')
+
     log.write('kon : ' + str(protocol.kon) + '\n')
     log.write('koff1 : ' + str(protocol.koff1) + '\n')
     log.write('koff2 : ' + str(protocol.koff2) + '\n')
@@ -23,7 +30,7 @@ def save_logfile(path: str, protocol: Protocol):
     log.close()
 
 
-def build_recording_dir(protocol: Protocol):
+def build_recording_dir():
     #   Construct all the needed directories to stored data and results
     #   By default the name / id of the simulation is the concatenation
     #   of its main parameters values
@@ -52,6 +59,5 @@ def build_recording_dir(protocol: Protocol):
 
     if not os.path.exists(dir_plot):
         os.makedirs(dir_plot)
-    save_logfile(path=dir_simu, protocol=protocol)
 
     return simu_id, dir_simu, dir_ts, dir_plot

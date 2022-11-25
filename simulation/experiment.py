@@ -6,15 +6,11 @@ from typing import List
 
 
 @dataclass
-class Protocol(object):
+class SimProtocol(object):
     """
-    This allows to initialize a simulation specific protocol. A protocol will contain
-    all the parameters that a simulation needs to run properly.
+    This allows to initialize a simulation specific protocol.
+    That protocol will contain all the parameters that a simulation needs to run properly.
     """
-
-    #   seed : int, fix the seed for random draw, very useful for debug mode. Set as None if no seed
-    #   num_time_step : int, number of timestep / iteration the simulation will go through.
-    #   nb_cells : int, number of cell replicates (to generation a population)
     #   kon : float, probability of association for a micro-homology
     #   koff1 : float, probability of dissociation for a bound fragment
     #   koff2 : float, probability of disruption for a dloop / macro homology / zipped - fragment
@@ -25,11 +21,7 @@ class Protocol(object):
     #   nb_rdh54 : int, number of rdh54 to place on the filament
     #   mismatches : tuple(int, int), [0] number of maximum allowed mismatches per elongation / tethering
     #                                 [1] number of consecutive mismatches allowed per elongation / tethering
-    #   crosslink_density : int, number of needed nucleotides to see dloops being formed
 
-    seed: float | int | None
-    num_time_step: int
-    nb_cells: int
     kon: float | int
     koff1: float | int
     koff2: float | int
@@ -38,23 +30,15 @@ class Protocol(object):
     nb_rad54: int
     nb_rdh54: int
     mismatches: Tuple[int, int]
-    crosslink_density: int = 500
 
 
+@dataclass
 class Batch(object):
     """
     A batch contains multiple simulation protocols
     """
-    def __init__(self, protocols: List[Protocol],
-                 seed: int,
-                 timepoints: int,
-                 nb_cells: int,
-                 crosslink_density: int):
-        self.protocols: protocols
-        self.seed = seed
-        self.num_time_step = timepoints
-        self.nb_cells = nb_cells
-        self.crosslink_density = crosslink_density
+    #   simulations : list of SimProtocol, to run multiple simulations
+    simulations: List[SimProtocol]
 
 
 @dataclass

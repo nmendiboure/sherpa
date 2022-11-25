@@ -4,8 +4,6 @@ import numpy as np
 from typing import Optional, Any
 from Bio.Seq import Seq
 
-from simulation.experiment import Protocol
-
 
 def is_debug() -> bool:
     gettrace = getattr(sys, 'gettrace', None)
