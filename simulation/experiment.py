@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from typing import Tuple
 import numpy as np
 import pandas as pd
+from typing import List
 
 
 @dataclass
@@ -38,6 +39,22 @@ class Protocol(object):
     nb_rdh54: int
     mismatches: Tuple[int, int]
     crosslink_density: int = 500
+
+
+class Batch(object):
+    """
+    A batch contains multiple simulation protocols
+    """
+    def __init__(self, protocols: List[Protocol],
+                 seed: int,
+                 timepoints: int,
+                 nb_cells: int,
+                 crosslink_density: int):
+        self.protocols: protocols
+        self.seed = seed
+        self.num_time_step = timepoints
+        self.nb_cells = nb_cells
+        self.crosslink_density = crosslink_density
 
 
 @dataclass
