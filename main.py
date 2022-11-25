@@ -8,14 +8,14 @@ from tqdm.auto import tqdm
 from time import sleep
 
 #   Utils
-import utils.tools as tools
-import utils.records as records
-from utils.preprocess import contacts_bins_format
+import simulation.utils.tools as tools
+import simulation.utils.records as records
+from simulation.utils.preprocess import contacts_bins_format
 
 #   Plots
-from plots.trajectories import plot_simulation_individual_timeseries, plot_simulation_aggregated_timeseries
-from plots.contacts import plot_contacts_heatmap
-from plots.dloops import plot_dloops_stats
+from simulation.plots.trajectories import plot_simulation_individual_timeseries, plot_simulation_aggregated_timeseries
+from simulation.plots.contacts import plot_contacts_heatmap
+from simulation.plots.dloops import plot_dloops_stats
 
 #   Simulation
 from simulation.core.invasion import genome_wide_sei, pre_extension, dloop_formation, trigger_extension

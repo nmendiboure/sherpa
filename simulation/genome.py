@@ -4,7 +4,7 @@ import random as rnd
 from typing import Optional, Tuple, List
 from Bio.SeqIO.FastaIO import FastaIterator
 
-import utils.tools as tools
+import simulation.utils.tools as tools
 
 
 class Genome(object):

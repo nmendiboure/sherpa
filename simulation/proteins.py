@@ -2,7 +2,7 @@ import numpy as np
 from typing import Dict, List
 
 from simulation.genome import Filament, Fragment, Dloop
-from utils.tools import varange
+from simulation.utils.tools import varange
 
 
 class RAD51(object):

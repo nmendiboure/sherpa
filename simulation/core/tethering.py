@@ -4,7 +4,7 @@ from typing import Tuple
 
 from simulation.proteins import RAD51, RAD54
 from simulation.genome import Filament, Genome, Fragment
-from utils.tools import find_nearest
+from simulation.utils.tools import find_nearest
 
 """
 #####################################################################
