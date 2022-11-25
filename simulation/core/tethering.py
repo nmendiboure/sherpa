@@ -2,9 +2,9 @@ import numpy as np
 import copy
 from typing import Tuple
 
+import simulation as simu
 from simulation.proteins import RAD51, RAD54
 from simulation.genome import Filament, Genome, Fragment
-from simulation.utils.tools import find_nearest
 
 """
 #####################################################################
@@ -61,13 +61,13 @@ def extension(rad51: RAD51,
         #   It is the same for the max position, located in 3' of the candidate fragment, rad54 or rdh54
         #   To sum up, our fragment will be confined between two rad54, or two rdh54, or between a rad54 and a rdh54
         bds = [
-            find_nearest(array=list(rad54.positions.keys()),
-                         key=fragment.uid,
-                         mode='lower'),
-            find_nearest(array=list(rad54.positions.keys()),
-                         key=fragment.uid,
-                         mode='upper',
-                         maxi=filament.length - 1)
+            simu.utils.find_nearest(array=list(rad54.positions.keys()),
+                                    key=fragment.uid,
+                                    mode='lower'),
+            simu.utils.find_nearest(array=list(rad54.positions.keys()),
+                                    key=fragment.uid,
+                                    mode='upper',
+                                    maxi=filament.length - 1)
         ]
         #   Deep copy of the current candidate fragment
         new_fragment = fragment.deepcopy()

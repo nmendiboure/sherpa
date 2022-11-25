@@ -1,8 +1,8 @@
 import numpy as np
 from typing import Dict, List
 
+import simulation as simu
 from simulation.genome import Filament, Fragment, Dloop
-from simulation.utils.tools import varange
 
 
 class RAD51(object):
@@ -52,12 +52,12 @@ class RAD51(object):
         #   microhomology (risk of overlapping)
         if len(occupied_pos) > 0:
             rm1 = occupied_pos
-            rm2 = varange(first_fragments_pos, n)
-            rm3 = varange(last_fragments_pos, n)
+            rm2 = simu.utils.varange(first_fragments_pos, n)
+            rm3 = simu.utils.varange(last_fragments_pos, n)
         else:
             rm1, rm2, rm3 = [np.array([], dtype=int) for _ in range(3)]
 
-        rm4 = varange(np.asarray(rad54_and_rdh), n)
+        rm4 = simu.utils.varange(np.asarray(rad54_and_rdh), n)
 
         #   Remove duplication, sort and keep only positive indices
         rm = np.unique(np.concatenate([rm1, rm2, rm3, rm4], dtype=int))
@@ -188,4 +188,3 @@ class RAD54(object):
             invaded_pos.append(np.arange(dloop.span[0], dloop.span[1]+1))
         invaded_pos = np.concatenate(invaded_pos)
         return invaded_pos
-
