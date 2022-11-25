@@ -86,6 +86,10 @@ sim_protocol = SimProtocol(kon=0.9, koff1=0.1, koff2=0.05,
                            nb_rdh54=2, mismatches=(2, 2))
 
 sim_batch = Batch(simulations=[sim_protocol])
+dir_batch = records.build_batch_dir(timepoints=timepoints,
+                                    seed=seed,
+                                    nb_cells=nb_cells,
+                                    crosslink_density=crosslink_density)
 
 #   Choose a random seed, if None, the randoms process with changes at each running time
 #   If the seed is fixed, every running try will be the same (very useful for debugging)
@@ -113,13 +117,9 @@ if __name__ == '__main__':
         #######                 BUILDING SIMU DIRECTORY              #######
         #####################################################################
         """
-        simu_id, dir_simu, dir_ts, dir_plot = records.build_recording_dir()
-        records.save_logfile(path=dir_simu,
-                             protocol=sim_protocol,
-                             timepoints=timepoints,
-                             seed=seed,
-                             nb_cells=nb_cells,
-                             crosslink_density=crosslink_density)
+        simu_id, dir_simu, dir_ts, dir_plot = records.build_simu_dir(dir_batch=dir_batch,
+                                                                     protocol=sim_protocol)
+
 
         """
         #####################################################################
