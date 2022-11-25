@@ -32,17 +32,3 @@ def heatmap(df: pd.DataFrame,
     ax.set_xticklabels(ax.get_xticklabels(), rotation=x_lab_rotation)
     plt.savefig(save_name, dpi=dpi)
     plt.close()
-
-
-def plot_contacts_heatmap(df: pd.DataFrame,
-                          sieve: int | float,
-                          dir_plot,
-                          filament_uid):
-
-    heatmap(df=df,
-            save_name=dir_plot + '/heatmap_filament_contact_bins_' + str(filament_uid) + '.jpg',
-            sieve=sieve,
-            dpi=200,
-            log_scale=False,
-            cmap='crest',
-            fig_size=(44, 22))

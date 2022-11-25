@@ -105,20 +105,23 @@ class FilamentContactBins(object):
 
 class DloopContactBins(object):
     def __init__(self,
+                 timepoints: int,
                  bins: list | np.ndarray,
                  lengths: list | np.ndarray,
                  cells: int):
+        self.timepoints = timepoints
         self.bins = bins
-
         self.cells = cells
         self.lengths = lengths
         self.dloop_counter: dict[str, np.ndarray] = {}
         self.dloop_size: dict[str, dict[str, list]] = {}
+        self.contacts: dict[str, np.ndarray] = {}
 
     def initialisation(self):
         for uid in self.lengths:
             self.dloop_counter[uid] = np.zeros((self.cells, len(self.bins)), dtype=int)
             self.dloop_size[uid] = {b: [] for b in self.bins}
+            self.contacts[uid] = np.zeros([self.timepoints, len(self.bins)], dtype=float)
 
     def sum_bins_contacts(self, fragment_uid):
         dloop_per_bin = {}
@@ -137,6 +140,10 @@ class DloopContactBins(object):
         df = pd.DataFrame(average_dloop_size_per_bin.items(), columns=['bins', 'average_size'])
         df['chromosomes'] = [this_bin.split('_')[0] for this_bin in df['bins']]
         return df
+
+    def contacts_bins_to_pandas(self, fragment_uid):
+        df1 = pd.DataFrame(self.contacts[fragment_uid], columns=self.bins)
+        return df1
 
 
 @dataclass

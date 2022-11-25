@@ -188,3 +188,4 @@ class RAD54(object):
             invaded_pos.append(np.arange(dloop.span[0], dloop.span[1]+1))
         invaded_pos = np.concatenate(invaded_pos)
         return invaded_pos
+

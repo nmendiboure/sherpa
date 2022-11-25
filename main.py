@@ -14,7 +14,7 @@ from simulation.utils.preprocess import contacts_bins_format
 
 #   Plots
 from simulation.plots.trajectories import plot_simulation_individual_timeseries, plot_simulation_aggregated_timeseries
-from simulation.plots.contacts import plot_contacts_heatmap
+from simulation.plots.contacts import heatmap
 from simulation.plots.dloops import plot_dloops_stats
 
 #   Simulation
@@ -87,14 +87,14 @@ if __name__ == '__main__':
     """
     #   Define all parameters uses in the simulation such as probabilities, number of time steps etc ...
     #   All parameters are stored into a Protocol object
-    sim_protocol = Protocol(seed=26103,
-                            num_time_step=4500,
-                            nb_cells=52,
-                            kon=0.8,
-                            koff1=0.4,
-                            koff2=0.2,
-                            ke1=0.01,
-                            ke2=0.01,
+    sim_protocol = Protocol(seed=7,
+                            num_time_step=4400,
+                            nb_cells=70,
+                            kon=0.9,
+                            koff1=0.1,
+                            koff2=0.05,
+                            ke1=0.005,
+                            ke2=0.005,
                             nb_rad54=8,
                             nb_rdh54=2,
                             mismatches=(2, 2),
@@ -138,7 +138,8 @@ if __name__ == '__main__':
                                             bins=list(bins_to_idx.keys()),
                                             lengths=filaments_uid)
 
-    dloop_contacts = DloopContactBins(bins=list(bins_to_idx.keys()),
+    dloop_contacts = DloopContactBins(timepoints=sim_protocol.num_time_step,
+                                      bins=list(bins_to_idx.keys()),
                                       cells=sim_protocol.nb_cells,
                                       lengths=filaments_uid)
     
@@ -281,7 +282,7 @@ if __name__ == '__main__':
                                                filament=filament,
                                                genome=yeast_genome,
                                                mismatches_threshold=1,
-                                               extendable_size=4)
+                                               extendable_size=3)
 
                 """
                 #####################################################################
@@ -309,7 +310,7 @@ if __name__ == '__main__':
                 #           or a too high number of mismatches
                 occupied_rad51, occupied_rad54 = dloop_formation(rad51=occupied_rad51,
                                                                  rad54=occupied_rad54,
-                                                                 meps=18,
+                                                                 meps=16,
                                                                  current_timestep=t)
 
                 #   In the same way we have koff (1) to disrupt and regulates microhomologies binding and fragment
@@ -338,20 +339,20 @@ if __name__ == '__main__':
                 #######           CHROMOSOME CONTACT BINS DATAFRAME           #######
                 #####################################################################
                 """
-                current_contacts = occupied_rad51.get_contact_bins()
-                if len(current_contacts) > 0:
-                    for ctc in list(current_contacts.keys()):
+                current_filament_contacts = occupied_rad51.get_contact_bins()
+                if len(current_filament_contacts) > 0:
+                    for ctc in list(current_filament_contacts.keys()):
                         if ctc != 'null':
                             ctc_idx = bins_to_idx[ctc]
-                            filament_contacts.contacts[filament.uid][t][ctc_idx] += current_contacts[ctc]
+                            filament_contacts.contacts[filament.uid][t][ctc_idx] += current_filament_contacts[ctc]
 
                     if len(occupied_rad54.dloops) > 0:
                         for dlp in list(occupied_rad54.dloops.values()):
+                            ctc_idx = bins_to_idx[dlp.donor_bin]
                             if dlp.creation_time == t:
-                                idx = bins_to_idx[dlp.donor_bin]
-                                dloop_contacts.dloop_counter[filament.uid][cell, idx] += 1
+                                dloop_contacts.dloop_counter[filament.uid][cell, ctc_idx] += 1
                                 dloop_contacts.dloop_size[filament.uid][dlp.donor_bin].append(dlp.size)
-
+                            dloop_contacts.contacts[filament.uid][t][ctc_idx] += dlp.size
                 """
                 #####################################################################
                 #######       PROBABILITY OF STARTING EXTENSION    / KE1-2    #######
@@ -449,7 +450,7 @@ if __name__ == '__main__':
     print('\n')
     if progressbar:
         #  Plots step Progressbar
-        p_pbar = tqdm(total=3 * len(filaments_list) + 1,
+        p_pbar = tqdm(total=4*len(filaments_list)+1,
                       position=0,
                       desc='Plot',
                       leave=True,
@@ -468,14 +469,26 @@ if __name__ == '__main__':
         p_pbar.update(1)
         sleep(1e-4)
 
+    sieve = 0
+    if sim_protocol.nb_cells > 20:
+        sieve = 1 + 0.01 * sim_protocol.nb_cells
     for f_uid in filaments_uid:
         filament_contacts.contacts[f_uid] = np.divide(filament_contacts.contacts[f_uid], sim_protocol.nb_cells)
         df_filament_contacts = filament_contacts.to_pandas(f_uid)
         df_filament_contacts.to_csv(dir_simu + '/filament_contact_bins_' + str(f_uid)+'.csv', sep='\t', index=False)
-        plot_contacts_heatmap(df=df_filament_contacts,
-                              sieve=0,
-                              dir_plot=dir_plot,
-                              filament_uid=f_uid)
+        heatmap(df=df_filament_contacts,
+                save_name=dir_plot + '/heatmap_filament_contact_bins_' + str(f_uid) + '.jpg',
+                sieve=sieve, dpi=200, log_scale=False, cmap='crest', fig_size=(44, 22))
+
+        if progressbar:
+            p_pbar.update(1)
+            sleep(1e-4)
+
+        dloop_contacts.contacts[f_uid] = np.divide(dloop_contacts.contacts[f_uid], sim_protocol.nb_cells)
+        df_dloop_contacts = dloop_contacts.contacts_bins_to_pandas(f_uid)
+        heatmap(df=df_dloop_contacts,
+                save_name=dir_plot + '/heatmap_dloop_contact_bins_' + str(f_uid) + '.jpg',
+                sieve=sieve, dpi=200, log_scale=False, cmap='crest', fig_size=(44, 22))
 
         if progressbar:
             p_pbar.update(1)
