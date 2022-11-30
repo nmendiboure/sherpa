@@ -2,9 +2,9 @@ import numpy as np
 import copy
 from typing import Tuple
 
-import simulation as simu
-from simulation.proteins import RAD51, RAD54
-from simulation.genome import Filament, Genome, Fragment
+import src.simulation as simu
+from src.simulation.proteins import RAD51, RAD54
+from src.simulation.genome import Filament, Genome, Fragment
 
 """
 #####################################################################

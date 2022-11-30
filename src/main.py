@@ -6,12 +6,12 @@ import random
 from tqdm.auto import tqdm
 from time import sleep
 
-import simulation as simu
-import simulation.utils.records as records
-from simulation.utils.preprocess import contacts_bins_format
-from simulation.proteins import RAD51, RAD54
-from simulation.genome import Genome, Filament, MicroHomology
-from simulation.experiment import Batch, SimProtocol, PopTimeSeries, \
+import src.simulation as simu
+import src.simulation.utils.records as records
+from src.simulation.utils.preprocess import contacts_bins_format
+from src.simulation.proteins import RAD51, RAD54
+from src.simulation.genome import Genome, Filament, MicroHomology
+from src.simulation.experiment import Batch, SimProtocol, PopTimeSeries, \
     BindingTimeSeries, FilamentContactBins, DloopContactBins
 
 """

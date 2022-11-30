@@ -2,8 +2,8 @@ import numpy as np
 import random as rnd
 from typing import Optional, Tuple
 
-from simulation.proteins import RAD51, RAD54
-from simulation.genome import Filament, Genome, Fragment, Dloop
+from src.simulation.proteins import RAD51, RAD54
+from src.simulation.genome import Filament, Genome, Fragment, Dloop
 
 """
 #########################################################################################################

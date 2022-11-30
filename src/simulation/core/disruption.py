@@ -1,7 +1,7 @@
 import random as rnd
 from typing import Tuple
 
-from simulation.proteins import RAD51, RAD54
+from src.simulation.proteins import RAD51, RAD54
 
 """"
 #####################################################################

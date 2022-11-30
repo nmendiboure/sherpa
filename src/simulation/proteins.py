@@ -1,8 +1,8 @@
 import numpy as np
 from typing import Dict, List
 
-import simulation as simu
-from simulation.genome import Filament, Fragment, Dloop
+import src.simulation as simu
+from src.simulation.genome import Filament, Fragment, Dloop
 
 
 class RAD51(object):
