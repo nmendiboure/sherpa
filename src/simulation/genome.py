@@ -328,7 +328,7 @@ if __name__ == '__main__':
     """
     yeast_genome = Genome(name='yeast', read_format='fasta', description='S288c-R64-2-1-v2014')
     yeast_genome.import_chr_sequences('../data/yeast-genome/S288c-R64-2-1-v2014/Genome_S288c.fa')
-    yeast_genome.to_pickle(path='../../data/LYS2/Pickle/')
+    yeast_genome.to_pickle(path='../../data/lys2/pickle/')
 
     """"
     #####################################################################
@@ -336,7 +336,7 @@ if __name__ == '__main__':
     #####################################################################
     """
 
-    # with open('../data/LYS2/sequences.txt', 'r') as f:
+    # with open('../data/lys2/sequences.txt', 'r') as f:
     #     seq2000, seq1000, seq500 = f.readlines()
     # f.close()
     #
@@ -344,19 +344,19 @@ if __name__ == '__main__':
     # LY = Filament(sequence=seq2000, name='LY', uid='2000')
     # LY.split_filament_microhomologies(microhomology_size=8)
     # LY.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
-    # LY.to_pickle(path='../data/LYS2/Pickle/')
+    # LY.to_pickle(path='../data/lys2/pickle/')
     #
     # seq1000 = str.lower(seq1000.split('\n')[0])
     # L = Filament(sequence=seq1000, name='L', uid='1000')
     # L.split_filament_microhomologies(microhomology_size=8)
     # L.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
-    # L.to_pickle(path='../data/LYS2/Pickle/')
+    # L.to_pickle(path='../data/lys2/pickle/')
     #
     # seq500 = str.lower(seq500.split('\n')[0])
     # L500 = Filament(sequence=seq500, name='L500', uid='500')
     # L500.split_filament_microhomologies(microhomology_size=8)
     # L500.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
-    # L500.to_pickle(path='../data/LYS2/Pickle/')
+    # L500.to_pickle(path='../data/lys2/pickle/')
 
     # del f, seq2000, seq1000, seq500, L500, L, LY, yeast_genome
 

@@ -20,13 +20,13 @@ from src.simulation.experiment import Batch, SimProtocol, PopTimeSeries, \
 ################################################################################################
 """
 
-data_dir = '../data/LYS2/'
-yeast_genome = simu.utils.tools.load_pickle(data_dir + 'Pickle/yeast_genome_object.pickle')
+data_dir = '../data/lys2/'
+yeast_genome = simu.utils.tools.load_pickle(data_dir + 'pickle/yeast_genome_object.pickle')
 if yeast_genome.__class__ == Genome:
-    print('Pickle : Successful importation of the Yeast genome')
-LY = simu.utils.tools.load_pickle(data_dir + 'Pickle/LY_filament_object.pickle')
+    print('pickle : Successful importation of the Yeast genome')
+LY = simu.utils.tools.load_pickle(data_dir + 'pickle/LY_filament_object.pickle')
 if LY.__class__ == Filament and LY.microhomologies[0].__class__ == MicroHomology:
-    print('Pickle : Successful importation of LY filament')
+    print('pickle : Successful importation of LY filament')
 
 
 lys2_pos = np.array(['chr2_3to5_'+str(p) for p in np.arange(339258, 343437)], dtype='<U18')
@@ -58,8 +58,8 @@ idx_to_bins = {v: k for k, v in bins_to_idx.items()}
 #######                           PARAMETERS: USER INPUTS                                  #######
 ##################################################################################################
 """
-seed = 7
-timepoints = 600
+seed = 771
+timepoints = 1400
 nb_cells = 1
 crosslink_density = 800
 microhomology_size = 8
