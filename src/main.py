@@ -1,4 +1,4 @@
-#!/home/$USER/miniconda3/envs/modeling/bin/python3
+#!/usr/bin/env  python3
 
 import numpy as np
 import cProfile
