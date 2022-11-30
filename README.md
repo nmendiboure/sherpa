@@ -32,23 +32,9 @@ Weekly the **experimental** branch is merged into the **dev** branch, and monthl
 Release versions with tags will be available.
 
 # Use
-To run the simulation, run the script `main.py`. \
-Within the `main.py` you will have to define a **Protocole** that contains all the parameters : \ 
 
-1. mode : "bins" | "no_bins".
-2. progressbar : if you want to display progress bars. TRUE | FALSE.
-3. seed : seed for random draw. 
-4. num_time_step : length of one simulation in time steps.
-5. nb_cells : how many cells to simulate, replicates.
-6. kon : binding probabilities for every binding try.
-7. koff1 : dissociation probabilities for each bound particle.
-8. koff2 :dissociation probabilities for each invaded fragment.
-9. ke1 : extension probability for terminal D-loop.
-10. ke2 : extension probability for internal D-loop.
-11. nb_rad54 : number of RAD54 nucleo-proteins.
-12. nb_rdh54 : number of RDH54 nucleo-proteins.
-13. mismatches : number of mismatches allowed
-14. crosslink_density : number of nts we need to associate with in vitro data
+#TODO: Description of how to create a batch with simulation within it. \
+#TODO: Description of each parameters of the batch/simulation.
 
 # Results
 Results are stored in a `data` folder. \
