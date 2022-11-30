@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+# -*-coding:Utf-8 -*
+
+import setuptools
+
+with open("README.md", "r") as fh:
+    long_description = fh.read()
+
+setuptools.setup(
+    name="dna_repair",
+    version="1.0-alpha4",
+    package_dir={"": "src"},
+    packages=setuptools.find_packages(where="src"),
+    install_requires=[
+        'pandas', 'numpy', 'matplotlib', 'seaborn', 'biopython', 'tqdm',
+    ],
+    author="Nicolas Mendiboure",
+    author_email="nicolas.mendiboure@ens-lyon.fr",
+    description="A model that simulates the homology search step during "
+                "homologous recombination of double strand break",
+    long_description=long_description,
+    long_description_content_type="text/markdown",
+    url="https://github.com/neonicoo/dna_repair",
+    classifiers=[
+        "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+        "Programming Language :: Python :: 3.10",
+        "Operating System :: Linux : Ubuntu / Debian / Fedora",
+    ],
+)
