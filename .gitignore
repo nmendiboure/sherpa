@@ -1,7 +1,10 @@
 
 # dir
 
-data/records
+data/records/
+data/yeast-genome/
+data/lys2/pickle/*.pickle
+.idea/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
