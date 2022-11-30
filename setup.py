@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/home/$USER/miniconda3/envs/modeling/bin/python3
 # -*-coding:Utf-8 -*
 
 import setuptools
