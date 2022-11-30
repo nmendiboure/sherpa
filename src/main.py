@@ -20,10 +20,11 @@ from simulation.experiment import Batch, SimProtocol, PopTimeSeries, \
 ################################################################################################
 """
 
-yeast_genome = simu.utils.tools.load_pickle('./data/LYS2/Pickle/yeast_genome_object.pickle')
+data_dir = '../data/LYS2/'
+yeast_genome = simu.utils.tools.load_pickle(data_dir + 'Pickle/yeast_genome_object.pickle')
 if yeast_genome.__class__ == Genome:
     print('Pickle : Successful importation of the Yeast genome')
-LY = simu.utils.tools.load_pickle('./data/LYS2/Pickle/LY_filament_object.pickle')
+LY = simu.utils.tools.load_pickle(data_dir + 'Pickle/LY_filament_object.pickle')
 if LY.__class__ == Filament and LY.microhomologies[0].__class__ == MicroHomology:
     print('Pickle : Successful importation of LY filament')
 
@@ -40,8 +41,8 @@ filaments_uid = [LY.uid]
 #   in the genome wide (generally segment of 8 nts)
 
 contact_bin_matrix, bins_to_idx = contacts_bins_format(
-    hic_contacts="./data/LYS2/LeftDSB_contacts_100000_110000_10kb.tsv",
-    mh_bins_occurrences="./data/LYS2/microhomologies_bins_occurrences.csv",
+    hic_contacts=data_dir + "LeftDSB_contacts_100000_110000_10kb.tsv",
+    mh_bins_occurrences=data_dir + "microhomologies_bins_occurrences.csv",
     bin_size=10000)
 
 #   We have three dictionaries :
