@@ -91,13 +91,6 @@ dir_batch = records.build_batch_dir(timepoints=timepoints,
 np.random.seed(seed)
 random.seed(seed)
 
-
-#   Disable the progressbar if the simulation is running in debug mode
-if tools.is_debug() and progressbar is True:
-    progressbar = False
-    profiler = False
-
-
 """
 #################################################################################################
 #################################################################################################
@@ -248,6 +241,12 @@ if __name__ == '__main__':
                 if progressbar:
                     t_pbar.reset()
                 for t in range(timepoints):
+                    """    
+                    #####################################################################
+                    #######     CORE:      SEARCH / INVADE / DISRUPT / REPEAT     #######
+                    #####################################################################
+                    """
+
                     occupied_rad51, occupied_rad54 = homology_search(occupied_rad51=occupied_rad51,
                                                                      occupied_rad54=occupied_rad54,
                                                                      filament=filament,
