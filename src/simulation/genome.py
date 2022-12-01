@@ -4,7 +4,7 @@ import random as rnd
 from typing import Optional, Tuple, List
 from Bio.SeqIO.FastaIO import FastaIterator
 
-import src.simulation as simu
+import src.simulation.utils.tools as tools
 
 
 class Genome(object):
@@ -37,7 +37,7 @@ class Genome(object):
         for record in FastaIterator(genome):
             chr_id = record.id
             seq = str(record.seq).lower()
-            rc_seq = simu.utils.tools.reverse_complement(seq)
+            rc_seq = tools.reverse_complement(seq)
             chr_sequences[chr_id] = {'5to3': seq, '3to5': rc_seq}
         genome.close()
         self.chr_sequences = chr_sequences
@@ -48,7 +48,7 @@ class Genome(object):
         """
         #   Save to Genome object as a binary file called pickle
         file_name = path + self.name + '_genome_object.pickle'
-        simu.utils.tools.dump_pickle(self, file_name)
+        tools.dump_pickle(self, file_name)
 
 
 class Filament(object):
@@ -115,7 +115,7 @@ class Filament(object):
     def to_pickle(self, path):
         #   Export the Filament object into a binary pickle object
         file_name = path + self.name + '_filament_object.pickle'
-        simu.utils.tools.dump_pickle(self, file_name)
+        tools.dump_pickle(self, file_name)
 
 
 class MicroHomology(object):
@@ -199,7 +199,7 @@ class MicroHomology(object):
 
             bin_location = rnd.choice(list(all_candidates.values()))
 
-            strand_direction = simu.utils.tools.get_key_from_value(all_candidates, bin_location)
+            strand_direction = tools.get_key_from_value(all_candidates, bin_location)
             chr_location = str(int(bin_start) + bin_location)
             res = chr_id + '_' + strand_direction + '_' + chr_location
             return res
@@ -207,7 +207,7 @@ class MicroHomology(object):
     def to_pickle(self, path):
         #   Save the Microhomology object as pickle binary file
         file_name = path + self.sequence + '_microhomology_object.pickle'
-        simu.utils.tools.dump_pickle(self, file_name)
+        tools.dump_pickle(self, file_name)
 
 
 class Fragment(object):
