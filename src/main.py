@@ -6,9 +6,15 @@ import random
 from tqdm.auto import tqdm
 from time import sleep
 
-import src.simulation as simu
+import src.simulation.utils.tools as tools
 import src.simulation.utils.records as records
-from src.simulation.utils.preprocess import contacts_bins_format
+import src.simulation.utils.preprocess as preprocess
+
+from src.simulation.core.core import homology_search
+from src.simulation.core.invasion import trigger_extension
+
+import src.simulation.plots as plots
+
 from src.simulation.proteins import RAD51, RAD54
 from src.simulation.genome import Genome, Filament, MicroHomology
 from src.simulation.experiment import Batch, SimProtocol, PopTimeSeries, \
@@ -21,10 +27,10 @@ from src.simulation.experiment import Batch, SimProtocol, PopTimeSeries, \
 """
 
 data_dir = '../data/lys2/'
-yeast_genome = simu.utils.tools.load_pickle(data_dir + 'pickle/yeast_genome_object.pickle')
+yeast_genome = tools.load_pickle(data_dir + 'pickle/yeast_genome_object.pickle')
 if yeast_genome.__class__ == Genome:
     print('pickle : Successful importation of the Yeast genome')
-LY = simu.utils.tools.load_pickle(data_dir + 'pickle/LY_filament_object.pickle')
+LY = tools.load_pickle(data_dir + 'pickle/LY_filament_object.pickle')
 if LY.__class__ == Filament and LY.microhomologies[0].__class__ == MicroHomology:
     print('pickle : Successful importation of LY filament')
 
@@ -40,7 +46,7 @@ filaments_uid = [LY.uid]
 #   and 2) the number of occurrence for each microhomologies of the filament
 #   in the genome wide (generally segment of 8 nts)
 
-contact_bin_matrix, bins_to_idx = contacts_bins_format(
+contact_bin_matrix, bins_to_idx = preprocess.contacts_bins_format(
     hic_contacts=data_dir + "LeftDSB_contacts_100000_110000_10kb.tsv",
     mh_bins_occurrences=data_dir + "microhomologies_bins_occurrences.csv",
     bin_size=10000)
@@ -67,7 +73,7 @@ singlecell_saver = 6
 profiler = False
 progressbar = True
 
-if simu.utils.tools.is_debug():
+if tools.is_debug():
     progressbar = False
     profiler = False
 
@@ -87,7 +93,7 @@ random.seed(seed)
 
 
 #   Disable the progressbar if the simulation is running in debug mode
-if simu.utils.tools.is_debug() and progressbar is True:
+if tools.is_debug() and progressbar is True:
     progressbar = False
     profiler = False
 
@@ -242,86 +248,16 @@ if __name__ == '__main__':
                 if progressbar:
                     t_pbar.reset()
                 for t in range(timepoints):
-                    if len(occupied_rad51.fragments) > 0:
-                        """
-                        #####################################################################
-                        #######           EXTEND FRAGMENTS THAT ARE EXTENDABLE        #######
-                        #####################################################################
-                        """
-                        #   If the filament shares homology somewhere in the genome,
-                        #   it will try to extend the fragment that is already bound
-                        #   to form bigger and stronger fragment
-                        #   This will only work if the fragment has been previously classified as
-                        #       extendable by the 'pre_extension' function
-                        occupied_rad51 = simu.core.extension(rad51=occupied_rad51,
-                                                             rad54=occupied_rad54,
-                                                             filament=filament,
-                                                             genome=yeast_genome,
-                                                             mismatches=sim_protocol.mismatches,
-                                                             pattern_size=8)
+                    occupied_rad51, occupied_rad54 = homology_search(occupied_rad51=occupied_rad51,
+                                                                     occupied_rad54=occupied_rad54,
+                                                                     filament=filament,
+                                                                     yeast_genome=yeast_genome,
+                                                                     contact_bin_matrix=contact_bin_matrix,
+                                                                     idx_to_bins=idx_to_bins,
+                                                                     sim_protocol=sim_protocol,
+                                                                     sei_bindings_tries=sei_bindings_tries,
+                                                                     t=t)
 
-                    """
-                    #####################################################################
-                    #######           GENOME WIDE SEARCH OF HOMOLOGIES            #######
-                    #####################################################################
-                    """
-
-                    #   Search for every free site on the filament if we can bind another microhomology
-                    occupied_rad51 = simu.core.genome_wide_sei(rad51=occupied_rad51,
-                                                               rad54=occupied_rad54,
-                                                               current_timestep=t,
-                                                               initial_binding_tries=sei_bindings_tries,
-                                                               filament=filament,
-                                                               kon=sim_protocol.kon,
-                                                               bins_matrix=contact_bin_matrix,
-                                                               idx_to_bins=idx_to_bins)
-
-                    #   For each new bound microhomologies, we look if they are extendable, at least for pattern of
-                    #       x (parameters 'extendable_size') nts at both right
-                    #       and left of the newly bound microhomologies
-                    occupied_rad51 = simu.core.pre_extension(rad51=occupied_rad51,
-                                                             filament=filament,
-                                                             genome=yeast_genome,
-                                                             mismatches_threshold=1,
-                                                             extendable_size=3)
-
-                    """
-                    #####################################################################
-                    #######           MICROHOMOLOGY DISRUPTIONS - KOFF1           #######
-                    #####################################################################
-                    """
-
-                    #   As there is a probability of association called Kon into the function genome_wide_sei,
-                    #   there is also a probability of dissociation called Koff  (1)
-                    #   This probability changes according the size of the bound fragment and the number
-                    #   of homologies that it contains.
-                    occupied_rad51 = simu.core.fragment_disruption(rad51=occupied_rad51,
-                                                                   koff1=sim_protocol.koff1)
-                    """
-                    #####################################################################
-                    #######      GENOME INVASION / DLOOP FORMATION  /  KOFF2      #######
-                    #####################################################################
-                    """
-                    #   When we get a longer enough fragment bound to the filament and that this one is
-                    #   'touching' a rad54, motor protein, it will trigger the formation of a dloop.
-                    #   For the moment there is few rules:
-                    #       - Only rad54 can move
-                    #       - rad54 only move from 3' to 5'
-                    #       - rad54 movement are stopped if it encounters a rdh54, another rad54,
-                    #           or a too high number of mismatches
-                    occupied_rad51, occupied_rad54 = simu.core.dloop_formation(rad51=occupied_rad51,
-                                                                               rad54=occupied_rad54,
-                                                                               meps=16,
-                                                                               current_timestep=t)
-
-                    #   In the same way we have koff (1) to disrupt and regulates microhomologies binding
-                    #   and fragment extensions, we now have koff (2) which acts similar but only over the dloop,
-                    #   also called zipped fragment, because there are stronger, and thus it's harder to disrupt
-                    #   than no zipped fragment.
-                    #   Generally, koff2 << koff1
-                    occupied_rad51, occupied_rad54 = simu.core.dloop_disruption(rad51=occupied_rad51,
-                                                                                rad54=occupied_rad54,
-                                                                                koff2=sim_protocol.koff2)
                     """    
                     #####################################################################
                     #######              PROBABILITY OF DETECTION                 #######
@@ -372,9 +308,9 @@ if __name__ == '__main__':
                     #   In that case, remaining parts of the filament beyond the selected dloop
                     #   are cut and the filament is elongated over its donor
 
-                    extension_site = simu.core.trigger_extension(rad54=occupied_rad54,
-                                                                 ke1=sim_protocol.ke1,
-                                                                 ke2=sim_protocol.ke2)
+                    extension_site = trigger_extension(rad54=occupied_rad54,
+                                                       ke1=sim_protocol.ke1,
+                                                       ke2=sim_protocol.ke2)
 
                     if len(extension_site) > 0:
                         if progressbar:
@@ -426,11 +362,11 @@ if __name__ == '__main__':
 
             if cell < singlecell_saver:
                 """ --- single cell timeseries plots --- """
-                simu.plots.plot_simulation_individual_timeseries(single_cell_timeseries=sc_binding_ts,
-                                                                 timepoints=timepoints,
-                                                                 cell_id=cell,
-                                                                 labels=filaments_uid,
-                                                                 dir_plot=dir_plot)
+                plots.plot_simulation_individual_timeseries(single_cell_timeseries=sc_binding_ts,
+                                                            timepoints=timepoints,
+                                                            cell_id=cell,
+                                                            labels=filaments_uid,
+                                                            dir_plot=dir_plot)
         #   go next cell
         #   End
         if profiler:
@@ -463,10 +399,10 @@ if __name__ == '__main__':
         df_pop_time_series = pop_time_series.to_pandas()
         df_pop_time_series = df_pop_time_series.round({'prob_detect': 4})
         df_pop_time_series.to_csv(dir_simu + '/population_timeseries' + '.csv', sep='\t')
-        simu.plots.plot_simulation_aggregated_timeseries(timepoints=timepoints,
-                                                         poptimeseries=pop_time_series,
-                                                         dir_plot=dir_plot,
-                                                         labels=filaments_uid)
+        plots.plot_simulation_aggregated_timeseries(timepoints=timepoints,
+                                                    poptimeseries=pop_time_series,
+                                                    dir_plot=dir_plot,
+                                                    labels=filaments_uid)
 
         if progressbar:
             p_pbar.update(1)
@@ -477,9 +413,9 @@ if __name__ == '__main__':
             df_filament_contacts = filament_contacts.to_pandas(f_uid)
             df_filament_contacts.to_csv(dir_simu + '/filament_contact_bins_' + str(f_uid)+'.csv',
                                         sep='\t', index=False)
-            simu.plots.heatmap(df=df_filament_contacts,
-                               save_name=dir_plot + '/heatmap_filament_contact_bins_' + str(f_uid) + '.jpg',
-                               sieve=0, dpi=200, log_scale=False, cmap='crest', fig_size=(44, 22))
+            plots.heatmap(df=df_filament_contacts,
+                          save_name=dir_plot + '/heatmap_filament_contact_bins_' + str(f_uid) + '.jpg',
+                          sieve=0, dpi=200, log_scale=False, cmap='crest', fig_size=(44, 22))
 
             if progressbar:
                 p_pbar.update(1)
@@ -487,9 +423,9 @@ if __name__ == '__main__':
 
             dloop_contacts.contacts[f_uid] = np.divide(dloop_contacts.contacts[f_uid], nb_cells)
             df_dloop_contacts = dloop_contacts.contacts_bins_to_pandas(f_uid)
-            simu.plots.heatmap(df=df_dloop_contacts,
-                               save_name=dir_plot + '/heatmap_dloop_contact_bins_' + str(f_uid) + '.jpg',
-                               sieve=0, dpi=200, log_scale=False, cmap='crest', fig_size=(44, 22))
+            plots.heatmap(df=df_dloop_contacts,
+                          save_name=dir_plot + '/heatmap_dloop_contact_bins_' + str(f_uid) + '.jpg',
+                          sieve=0, dpi=200, log_scale=False, cmap='crest', fig_size=(44, 22))
 
             if progressbar:
                 p_pbar.update(1)
@@ -498,10 +434,10 @@ if __name__ == '__main__':
             if np.max(dloop_contacts.dloop_counter[f_uid]) > 0:
                 df_sum_contact_bins = dloop_contacts.sum_bins_contacts(f_uid)
                 df_average_dloop_size_bins = dloop_contacts.get_average_dloop_size_per_bin(f_uid)
-                simu.plots.plot_dloops_stats(df_count=df_sum_contact_bins,
-                                             df_size=df_average_dloop_size_bins,
-                                             dir_plot=dir_plot,
-                                             filament_uid=f_uid)
+                plots.dloops.plot_dloops_stats(df_count=df_sum_contact_bins,
+                                               df_size=df_average_dloop_size_bins,
+                                               dir_plot=dir_plot,
+                                               filament_uid=f_uid)
 
             if progressbar:
                 p_pbar.update(2)
