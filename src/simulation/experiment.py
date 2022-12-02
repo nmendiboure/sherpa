@@ -37,17 +37,8 @@ class Batch(object):
     A batch contains multiple simulation protocols
     """
     #   simulations : list of SimProtocol, to run multiple simulations
-    def __init__(self):
-        self.simulations: List[SimProtocol]
-
-        self.seed: int
-        self.timepoints: int
-        self.nb_cells: int
-        self.crosslink_density: int
-        self.microhomology_size: int
-        self.singlecell_saver: int
-        self.profiler: bool
-        self.progressbar: bool
+    def __init__(self, list_sim_protocols: List[SimProtocol]):
+        self.simulations = list_sim_protocols
 
 
 @dataclass

@@ -80,7 +80,7 @@ if tools.is_debug():
 sim_protocol = SimProtocol(kon=0.9, koff1=0.1, koff2=0.05, ke1=0.005, ke2=0.005,
                            nb_rad54=8, nb_rdh54=2, mismatches=(2, 2))
 
-sim_batch = Batch(simulations=[sim_protocol])
+sim_batch = Batch(list_sim_protocols=[sim_protocol])
 dir_batch = records.build_batch_dir(timepoints=timepoints,
                                     seed=seed,
                                     nb_cells=nb_cells,
