@@ -8,7 +8,7 @@ from time import sleep
 
 import src.simulation.utils.tools as tools
 import src.simulation.utils.records as records
-import src.simulation.utils.preprocess as preprocess
+import src.simulation.preprocess.hic as preprocess
 
 from src.simulation.core.core import homology_search
 from src.simulation.core.invasion import trigger_extension
