@@ -22,20 +22,3 @@ def barplot(data: pd.DataFrame,
     plt.savefig(save_name, dpi=dpi)
     plt.close()
 
-
-def plot_dloops_stats(df_count: pd.DataFrame,
-                      df_size: pd.DataFrame,
-                      dir_plot: str,
-                      filament_uid: str):
-
-    barplot(data=df_count,
-            save_name=dir_plot + '/barplot_dloop_contacts_bins_' + str(filament_uid) + '.jpg',
-            title='Number of dloops formed for each chromosome bin',
-            xlab='bins',
-            ylab='contacts')
-
-    barplot(data=df_size,
-            save_name=dir_plot + '/barplot_dloop_average_size_bins_' + str(filament_uid) + '.jpg',
-            title='Average size of dloops formed for each chromosome bin',
-            xlab='bins',
-            ylab='average_size')

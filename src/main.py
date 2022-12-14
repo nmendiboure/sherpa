@@ -34,12 +34,10 @@ LY = tools.load_pickle(data_dir + 'pickle/LY_filament_object.pickle')
 if LY.__class__ == Filament and LY.microhomologies[0].__class__ == MicroHomology:
     print('pickle : Successful importation of LY filament')
 
-
-lys2_pos = np.array(['chr2_3to5_'+str(p) for p in np.arange(339258, 343437)], dtype='<U18')
+lys2_pos = np.array(['chr2_3to5_' + str(p) for p in np.arange(339258, 343437)], dtype='<U18')
 lys2_bins = np.array(['chr2_330000_340000', 'chr2_340000_350000'], dtype='<U22')
 filaments_list = [LY]
 filaments_uid = [LY.uid]
-
 
 #   Load contact matrix which has also been preprocessed.
 #   It is a concatenation of 1) Hi-C contact matrix between DSB break site and other bins in the genome
@@ -57,7 +55,6 @@ contact_bin_matrix, bins_to_idx = preprocess.contacts_bins_format(
 #       for instance : 'chr1_0_10000' -> 0.000239, 'chr1_10000_1_20000' -> 0.0000596
 #   idx_to_bins : bins_to_idx but keys become values and values become keys
 idx_to_bins = {v: k for k, v in bins_to_idx.items()}
-
 
 """
 ##################################################################################################
@@ -100,7 +97,6 @@ random.seed(seed)
 #################################################################################################
 #################################################################################################
 """
-
 
 if __name__ == '__main__':
     for sim_protocol in sim_batch.simulations:
@@ -388,7 +384,7 @@ if __name__ == '__main__':
         print('\n')
         if progressbar:
             #  Plots step Progressbar
-            p_pbar = tqdm(total=4*len(filaments_list)+1,
+            p_pbar = tqdm(total=4 * len(filaments_list) + 1,
                           position=0,
                           desc='Plot',
                           leave=True,
@@ -410,7 +406,7 @@ if __name__ == '__main__':
         for f_uid in filaments_uid:
             filament_contacts.contacts[f_uid] = np.divide(filament_contacts.contacts[f_uid], nb_cells)
             df_filament_contacts = filament_contacts.to_pandas(f_uid)
-            df_filament_contacts.to_csv(dir_simu + '/filament_contact_bins_' + str(f_uid)+'.csv',
+            df_filament_contacts.to_csv(dir_simu + '/filament_contact_bins_' + str(f_uid) + '.csv',
                                         sep='\t', index=False)
             plots.heatmap(df=df_filament_contacts,
                           save_name=dir_plot + '/heatmap_filament_contact_bins_' + str(f_uid) + '.jpg',
@@ -433,14 +429,25 @@ if __name__ == '__main__':
             if np.max(dloop_contacts.dloop_counter[f_uid]) > 0:
                 df_sum_contact_bins = dloop_contacts.sum_bins_contacts(f_uid)
                 df_average_dloop_size_bins = dloop_contacts.get_average_dloop_size_per_bin(f_uid)
-                plots.dloops.plot_dloops_stats(df_count=df_sum_contact_bins,
-                                               df_size=df_average_dloop_size_bins,
-                                               dir_plot=dir_plot,
-                                               filament_uid=f_uid)
 
-            if progressbar:
-                p_pbar.update(2)
-                sleep(1e-4)
+                plots.dloops.barplot(data=df_sum_contact_bins,
+                                     save_name=dir_plot + '/barplot_dloop_contacts_bins_' + str(f_uid) + '.jpg',
+                                     title='Number of dloops formed for each chromosome bin',
+                                     xlab='bins',
+                                     ylab='contacts')
+                if progressbar:
+                    p_pbar.update(1)
+                    sleep(1e-4)
+
+                plots.dloops.barplot(data=df_average_dloop_size_bins,
+                                     save_name=dir_plot + '/barplot_dloop_average_size_bins_' + str(f_uid) + '.jpg',
+                                     title='Average size of dloops formed for each chromosome bin',
+                                     xlab='bins',
+                                     ylab='average_size')
+
+                if progressbar:
+                    p_pbar.update(1)
+                    sleep(1e-4)
 
         if progressbar:
             p_pbar.close()
