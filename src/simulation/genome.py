@@ -148,7 +148,9 @@ class MicroHomology(object):
         chr_count = {}
         bins_count = {}
         bins_locations = {}
-        print('MicroHomology :', self.uid, self.sequence)
+        pattern = re.compile(r'(?=('+self.sequence+'))')
+        if self.uid % 10 == 0:
+            print('MicroHomology :', self.uid, self.sequence)
         for ii_chr in genome.chr_sequences.keys():
             chr_counter = 0
             seq = genome.chr_sequences[ii_chr]['5to3']
@@ -160,13 +162,17 @@ class MicroHomology(object):
                 bin_id = ii_chr + '_' + str(start) + '_' + str(stop)
                 bin_seq = seq[start:stop + 8]
                 bin_rc_seq = rc_seq[start:stop + 8]
-                pos = [m.start() for m in re.finditer(pattern=r'(?=('+self.sequence+'))', string=bin_seq)]
-                rc_pos = [m.start() for m in re.finditer(pattern=r'(?=('+self.sequence+'))', string=bin_rc_seq)]
+
+                pos = [m.start() for m in re.finditer(pattern=pattern, string=bin_seq)]
+                rc_pos = [m.start() for m in re.finditer(pattern=pattern, string=bin_rc_seq)]
+
                 bin_counter = len(pos) + len(rc_pos)
                 if bin_counter > 0:
                     bins_locations[bin_id] = {'5to3': pos, '3to5': rc_pos}
                     bins_count[bin_id] = bin_counter
                     chr_counter += bin_counter
+
+            chr_count[ii_chr] = chr_counter
             genome_count += chr_counter
 
         #   Stored the results as Microhomology self attributes
@@ -327,7 +333,7 @@ if __name__ == '__main__':
     #####################################################################
     """
     yeast_genome = Genome(name='yeast', read_format='fasta', description='S288c-R64-2-1-v2014')
-    yeast_genome.import_chr_sequences('../data/yeast-genome/S288c-R64-2-1-v2014/Genome_S288c.fa')
+    yeast_genome.import_chr_sequences('../../data/yeast-genome/S288c-R64-2-1-v2014/Genome_S288c.fa')
     yeast_genome.to_pickle(path='../../data/lys2/pickle/')
 
     """"
@@ -336,15 +342,16 @@ if __name__ == '__main__':
     #####################################################################
     """
 
-    # with open('../data/lys2/sequences.txt', 'r') as f:
-    #     seq2000, seq1000, seq500 = f.readlines()
-    # f.close()
-    #
-    # seq2000 = str.lower(seq2000.split('\n')[0])
-    # LY = Filament(sequence=seq2000, name='LY', uid='2000')
-    # LY.split_filament_microhomologies(microhomology_size=8)
-    # LY.compute_microhomologies_attributes(genome=yeast_genome, bin_size=10000)
-    # LY.to_pickle(path='../data/lys2/pickle/')
+    with open('../../data/lys2/sequences.txt', 'r') as f:
+        seq2000, seq1000, seq500 = f.readlines()
+    f.close()
+
+    seq2000 = str.lower(seq2000.split('\n')[0])
+    LY = Filament(sequence=seq2000, name='LY', uid='2000')
+    LY.split_filament_microhomologies(microhomology_size=8)
+    LY.compute_microhomologies_attributes(genome=yeast_genome, bin_size=20000)
+    LY.to_pickle(path='../../data/lys2/pickle/')
+
     #
     # seq1000 = str.lower(seq1000.split('\n')[0])
     # L = Filament(sequence=seq1000, name='L', uid='1000')
