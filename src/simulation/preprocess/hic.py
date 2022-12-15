@@ -4,7 +4,9 @@ import pickle
 import numpy as np
 import pandas as pd
 from typing import Optional, Tuple
-from src.simulation.genome import Genome, Filament, MicroHomology
+from simulation.classes.genome import Genome
+from simulation.classes.filament import Filament
+from src.simulation.classes.microhomology import MicroHomology
 
 
 def contacts_bins_format(hic_contacts: str,

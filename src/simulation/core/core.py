@@ -3,9 +3,10 @@ from typing import Tuple
 
 import src.simulation.core as core
 
-from src.simulation.proteins import RAD51, RAD54
-from src.simulation.genome import Genome, Filament
-from src.simulation.experiment import SimProtocol
+from simulation.classes.proteins import RAD51, RAD54
+from simulation.classes.genome import Genome
+from simulation.classes.filament import Filament
+from simulation.classes.experiment import SimProtocol
 
 
 def homology_search(occupied_rad51: RAD51,

@@ -3,8 +3,10 @@ import copy
 from typing import Tuple
 
 import src.simulation.utils.tools as tools
-from src.simulation.proteins import RAD51, RAD54
-from src.simulation.genome import Filament, Genome, Fragment
+from simulation.classes.proteins import RAD51, RAD54
+from simulation.classes.genome import Genome
+from simulation.classes.filament import Filament
+from src.simulation.classes.fragment import Fragment
 
 """
 #####################################################################
@@ -62,12 +64,12 @@ def extension(rad51: RAD51,
         #   To sum up, our fragment will be confined between two rad54, or two rdh54, or between a rad54 and a rdh54
         bds = [
             tools.find_nearest(array=list(rad54.positions.keys()),
-                                    key=fragment.uid,
-                                    mode='lower'),
+                               key=fragment.uid,
+                               mode='lower'),
             tools.find_nearest(array=list(rad54.positions.keys()),
-                                    key=fragment.uid,
-                                    mode='upper',
-                                    maxi=filament.length - 1)
+                               key=fragment.uid,
+                               mode='upper',
+                               maxi=filament.length - 1)
         ]
         #   Deep copy of the current candidate fragment
         new_fragment = fragment.deepcopy()

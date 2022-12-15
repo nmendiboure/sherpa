@@ -15,9 +15,12 @@ from src.simulation.core.invasion import trigger_extension
 
 import src.simulation.plots as plots
 
-from src.simulation.proteins import RAD51, RAD54
-from src.simulation.genome import Genome, Filament, MicroHomology
-from src.simulation.experiment import Batch, SimProtocol, PopTimeSeries, \
+from simulation.classes.proteins import RAD51, RAD54
+from simulation.classes.genome import Genome
+from simulation.classes.filament import Filament
+from simulation.classes.microhomology import MicroHomology
+
+from simulation.classes.experiment import Batch, SimProtocol, PopTimeSeries, \
     BindingTimeSeries, FilamentContactBins, DloopContactBins
 
 """

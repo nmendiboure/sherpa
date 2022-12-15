@@ -3,7 +3,7 @@ import shutil
 import subprocess
 from datetime import datetime
 
-from src.simulation.experiment import SimProtocol
+from simulation.classes.experiment import SimProtocol
 
 
 def save_batch_logfile(path: str,
