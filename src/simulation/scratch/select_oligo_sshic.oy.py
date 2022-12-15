@@ -20,7 +20,7 @@ def split_formatted_dataframe(df0: pd.DataFrame):
 
 
 if __name__ == "__main__":
-    path = './data/AD162_S288c_DSB_LY_Capture_artificial_cutsite_PCRdupkept_q30_ssHiC_frequencies_matrix.tsv'
+    path = './data/AD241_S288c_DSB_LY_Capture_artificial_cutsite_PCRdupkept_q30_ssHiC_frequencies_matrix.tsv'
     df_formatted = pd.read_csv(path, sep='\t', index_col=0)
     df_info, df_freq = split_formatted_dataframe(df_formatted)
 
@@ -35,6 +35,6 @@ if __name__ == "__main__":
 
     new_df = new_df[new_df['chrom'].isin(['chr'+str(i) for i in range(1, 17)])]
 
-    new_df.to_csv('../../../data/lys2/AD162_PCRdupkept_ssHiC_freq_20kb.tsv', sep='\t')
+    new_df.to_csv('../../../data/lys2/AD241_PCRdupkept_ssHiC_freq_20kb.tsv', sep='\t')
 
     print('--- DONE ---')
