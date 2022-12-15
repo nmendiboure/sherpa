@@ -30,7 +30,8 @@ def save_simu_logfile(path: str, protocol: SimProtocol):
     log.write('ke2 : ' + str(protocol.ke2) + '\n')
     log.write('nb RAD54 : ' + str(protocol.nb_rad54) + '\n')
     log.write('nb RDH54 : ' + str(protocol.nb_rdh54) + '\n')
-    log.write('allowed mismatches : ' + str(protocol.mismatches) + '\n')
+    log.write('allowed max mismatches : ' + str(protocol.threshold_mismatches) + '\n')
+    log.write('allowed consecutive mismatches : ' + str(protocol.consecutive_mismatches) + '\n')
     log.close()
 
 

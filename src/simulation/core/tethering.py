@@ -1,6 +1,5 @@
 import numpy as np
 import copy
-from typing import Tuple
 
 import src.simulation.utils.tools as tools
 from simulation.classes.proteins import RAD51, RAD54
@@ -19,22 +18,23 @@ def extension(rad51: RAD51,
               rad54: RAD54,
               filament: Filament,
               genome: Genome,
-              mismatches: Tuple[int, int],
+              cutoff_mm: int,
+              consec_mm: int,
               pattern_size: int = 8) -> RAD51:
     """
     :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
     :param rad54: RAD54 object, contains information about the motor rad54 and paralogous rdh54, and formed dloops
     :param filament: Filament object, contains current filament identity, length, sequence, and microhomologies
     :param genome: Genome object, contains the yeast_genome sequences per chromosome
-    :param mismatches: tuple(int, int), [0] number of maximum allowed mismatches per elongation / tethering
-                            [1] number of consecutive mismatches allowed per elongation / tethering
+    :param cutoff_mm: int, number of maximum allowed mismatches per elongation / tethering
+    :param consec_mm: int, number of consecutive mismatches allowed per elongation / tethering
     :param pattern_size: int, size of pattern at which the mismatches counter will be set to 0,
         generally equal the length of microhomologies
     :return: RAD51 object, with information about the newly extended fragment
     """
 
-    mm_threshold = mismatches[0]
-    max_consecutive_mm = mismatches[1]
+    mm_threshold = cutoff_mm
+    max_consecutive_mm = consec_mm
 
     #   Deepcopy of rad51
     new_rad51 = rad51.deepcopy()

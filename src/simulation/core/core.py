@@ -34,7 +34,8 @@ def homology_search(occupied_rad51: RAD51,
                                         rad54=occupied_rad54,
                                         filament=filament,
                                         genome=yeast_genome,
-                                        mismatches=sim_protocol.mismatches,
+                                        cutoff_mm=sim_protocol.threshold_mismatches,
+                                        consec_mm=sim_protocol.consecutive_mismatches,
                                         pattern_size=8)
 
     """
