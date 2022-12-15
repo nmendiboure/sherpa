@@ -144,35 +144,36 @@ class MicroHomology(object):
         :param genome: Genome, genome of the donor
         :param bin_size: int, bins are regular range of chromosomal regions
         """
+
         genome_count = 0
         chr_count = {}
         bins_count = {}
         bins_locations = {}
-        pattern = re.compile(r'(?=('+self.sequence+'))')
+        pattern = re.compile(r'(?=(' + self.sequence + '))')
         if self.uid % 10 == 0:
             print('MicroHomology :', self.uid, self.sequence)
-        for ii_chr in genome.chr_sequences.keys():
+
+        for chr_name, chr_sequences in genome.chr_sequences.items():
             chr_counter = 0
-            seq = genome.chr_sequences[ii_chr]['5to3']
-            rc_seq = genome.chr_sequences[ii_chr]['3to5']
-            nb_bins = len(seq) // bin_size + 1
-            for ii_bin in range(0, nb_bins, 1):
+            nb_bins = len(chr_sequences["5to3"]) // bin_size + 1
+
+            for ii_bin in range(nb_bins):
                 start = ii_bin * bin_size
                 stop = (ii_bin + 1) * bin_size
-                bin_id = ii_chr + '_' + str(start) + '_' + str(stop)
-                bin_seq = seq[start:stop + 8]
-                bin_rc_seq = rc_seq[start:stop + 8]
+                bin_id = f"{chr_name}_{start}_{stop}"
+                bin_seq = chr_sequences["5to3"][start:stop + 8]
+                bin_rc_seq = chr_sequences["3to5"][start:stop + 8]
 
-                pos = [m.start() for m in re.finditer(pattern=pattern, string=bin_seq)]
-                rc_pos = [m.start() for m in re.finditer(pattern=pattern, string=bin_rc_seq)]
+                pos = [m.start() for m in re.finditer(pattern, bin_seq)]
+                rc_pos = [m.start() for m in re.finditer(pattern, bin_rc_seq)]
 
                 bin_counter = len(pos) + len(rc_pos)
                 if bin_counter > 0:
-                    bins_locations[bin_id] = {'5to3': pos, '3to5': rc_pos}
+                    bins_locations[bin_id] = {"5to3": pos, "3to5": rc_pos}
                     bins_count[bin_id] = bin_counter
                     chr_counter += bin_counter
 
-            chr_count[ii_chr] = chr_counter
+            chr_count[chr_name] = chr_counter
             genome_count += chr_counter
 
         #   Stored the results as Microhomology self attributes
