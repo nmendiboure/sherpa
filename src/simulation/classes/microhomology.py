@@ -25,10 +25,12 @@ class MicroHomology(object):
         self.bins_freq: dict = {}
         self.bins_locations: dict = {}
 
-    def compute_frequencies_and_occurrences(self, genome: Genome, bin_size: int):
+    def compute_frequencies_and_occurrences(self, genome: Genome, bin_size: int, mode: str):
         """
         :param genome: Genome, genome of the donor
         :param bin_size: int, bins are regular range of chromosomal regions
+        :param mode: str, if the Filament function that called this function
+            was run in parallel or in sequential mode
         """
 
         genome_count = 0
@@ -36,7 +38,8 @@ class MicroHomology(object):
         bins_count = {}
         bins_locations = {}
         pattern = re.compile(r'(?=(' + self.sequence + '))')
-        if self.uid % 10 == 0:
+
+        if self.uid % 100 == 0:
             print('MicroHomology :', self.uid, self.sequence)
 
         for chr_name, chr_sequences in genome.chr_sequences.items():
@@ -62,11 +65,18 @@ class MicroHomology(object):
             chr_count[chr_name] = chr_counter
             genome_count += chr_counter
 
-        #   Stored the results as Microhomology self attributes
-        self.genome_freq = genome_count
-        self.chr_freq = chr_count
-        self.bins_freq = bins_count
-        self.bins_locations = bins_locations
+        if mode == 'sequential' or mode == 's':
+            #   Store the results as Microhomology self attributes (sequential way)
+            self.genome_freq = genome_count
+            self.chr_freq = chr_count
+            self.bins_freq = bins_count
+            self.bins_locations = bins_locations
+
+        elif mode == 'parallel' or mode == 'p':
+            #   Store the results in a tuple that will be returned
+            #   in order to set the MicroHomology self attributes in a further function
+            #   (parallel way)
+            return self.uid, genome_count, chr_count, bins_count, bins_locations
 
     def choose_location_within_bin(self, current_bin: str):
         """
