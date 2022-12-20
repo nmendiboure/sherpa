@@ -15,10 +15,9 @@ from src.simulation.core.invasion import trigger_extension
 
 import src.simulation.plots as plots
 
-from simulation.classes.proteins import RAD51, RAD54
-from simulation.classes.genome import Genome
-from simulation.classes.filament import Filament
-from simulation.classes.microhomology import MicroHomology
+from src.simulation.classes.proteins import RAD51, RAD54
+from src.simulation.classes.genome import Genome
+from src.simulation.classes.filament import Filament
 
 from simulation.classes.experiment import Batch, SimProtocol, PopTimeSeries, \
     BindingTimeSeries, FilamentContactBins, DloopContactBins
@@ -31,10 +30,10 @@ from simulation.classes.experiment import Batch, SimProtocol, PopTimeSeries, \
 
 data_dir = '../data/lys2/'
 yeast_genome = tools.load_pickle(data_dir + 'pickle/yeast_genome_object.pickle')
-if yeast_genome.__class__ == Genome:
+if isinstance(yeast_genome, Genome):
     print('pickle : Successful importation of the Yeast genome')
 LY = tools.load_pickle(data_dir + 'pickle/LY_filament_object.pickle')
-if LY.__class__ == Filament and LY.microhomologies[0].__class__ == MicroHomology:
+if isinstance(LY, Filament):
     print('pickle : Successful importation of LY filament')
 
 lys2_pos = np.array(['chr2_3to5_' + str(p) for p in np.arange(339258, 343437)], dtype='<U18')
