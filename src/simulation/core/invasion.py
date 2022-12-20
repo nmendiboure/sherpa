@@ -5,8 +5,8 @@ from typing import Optional, Tuple
 from simulation.classes.proteins import RAD51, RAD54
 from simulation.classes.genome import Genome
 from simulation.classes.filament import Filament
-from src.simulation.classes.fragment import Fragment
-from src.simulation.classes.dloop import Dloop
+from simulation.classes.fragment import Fragment
+from simulation.classes.dloop import Dloop
 
 """
 #########################################################################################################
@@ -247,7 +247,7 @@ def pre_extension(rad51: RAD51,
 
 def dloop_formation(rad51: RAD51,
                     rad54: RAD54,
-                    meps: int,
+                    meps: int | None,
                     current_timestep: int) -> Tuple[RAD51, RAD54]:
 
     """
@@ -268,8 +268,12 @@ def dloop_formation(rad51: RAD51,
         if fragment.invaded == 'yes':
             continue
         if fragment.donor_type in ['potential', 'partial']:
-            if fragment.size > meps:
+            if meps is not None:
+                if fragment.size > meps:
+                    zippable.append(fragment)
+            else:
                 zippable.append(fragment)
+
     if len(zippable) == 0:
         return new_rad51, new_rad54
 

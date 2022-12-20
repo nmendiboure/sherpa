@@ -6,18 +6,18 @@ import random
 from tqdm.auto import tqdm
 from time import sleep
 
-import src.simulation.utils.tools as tools
-import src.simulation.utils.records as records
-import src.simulation.preprocess.hic_contacts_map as hic
+import simulation.utils.tools as tools
+import simulation.utils.records as records
+import simulation.preprocess.hic_contacts_map as hic
 
-from src.simulation.core.core import homology_search
-from src.simulation.core.invasion import trigger_extension
+from simulation.core.core import homology_search
+from simulation.core.invasion import trigger_extension
 
-import src.simulation.plots as plots
+import simulation.plots as plots
 
-from src.simulation.classes.proteins import RAD51, RAD54
-from src.simulation.classes.genome import Genome
-from src.simulation.classes.filament import Filament
+from simulation.classes.proteins import RAD51, RAD54
+from simulation.classes.genome import Genome
+from simulation.classes.filament import Filament
 
 from simulation.classes.experiment import Batch, SimProtocol, PopTimeSeries, \
     BindingTimeSeries, FilamentContactBins, DloopContactBins
@@ -63,9 +63,9 @@ idx_to_bins = {v: k for k, v in bins_to_idx.items()}
 #######                           PARAMETERS: USER INPUTS                                  #######
 ##################################################################################################
 """
-seed = 771
-timepoints = 1400
-nb_cells = 1
+seed = 230718
+timepoints = 4400
+nb_cells = 50
 crosslink_density = 800
 microhomology_size = 8
 singlecell_saver = 6
@@ -76,7 +76,7 @@ if tools.is_debug():
     progressbar = False
     profiler = False
 
-sim_protocol = SimProtocol(kon=0.9, koff1=0.1, koff2=0.05, ke1=0.005, ke2=0.005,
+sim_protocol = SimProtocol(kon=0.9, koff1=0.1, koff2=0.05, ke1=0.000, ke2=0.000,
                            nb_rad54=8, nb_rdh54=2, threshold_mismatches=2, consecutive_mismatches=2)
 
 sim_batch = Batch()

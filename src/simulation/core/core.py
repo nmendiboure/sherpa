@@ -1,7 +1,7 @@
 import numpy as np
 from typing import Tuple
 
-import src.simulation.core as core
+import simulation.core as core
 
 from simulation.classes.proteins import RAD51, RAD54
 from simulation.classes.genome import Genome
@@ -89,7 +89,7 @@ def homology_search(occupied_rad51: RAD51,
     #           or a too high number of mismatches
     occupied_rad51, occupied_rad54 = core.dloop_formation(rad51=occupied_rad51,
                                                           rad54=occupied_rad54,
-                                                          meps=16,
+                                                          meps=None,
                                                           current_timestep=t)
 
     #   In the same way we have koff (1) to disrupt and regulates microhomologies binding
