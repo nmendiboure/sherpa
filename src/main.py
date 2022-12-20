@@ -36,8 +36,11 @@ LY = tools.load_pickle(data_dir + 'pickle/LY_filament_object.pickle')
 if isinstance(LY, Filament):
     print('pickle : Successful importation of LY filament')
 
+#   Expected donor (LYS2) information / location
 lys2_pos = np.array(['chr2_3to5_' + str(p) for p in np.arange(339258, 343437)], dtype='<U18')
-lys2_bins = np.array(['chr2_330000_340000', 'chr2_340000_350000'], dtype='<U22')
+#   set according to the size of bins used in contact maps
+lys2_bins = np.array(['chr2_320000_340000', 'chr2_340000_360000'], dtype='<U22')
+
 filaments_list = [LY]
 filaments_uid = [LY.uid]
 
@@ -65,7 +68,7 @@ idx_to_bins = {v: k for k, v in bins_to_idx.items()}
 """
 seed = 230718
 timepoints = 4400
-nb_cells = 50
+nb_cells = 1
 crosslink_density = 800
 microhomology_size = 8
 singlecell_saver = 6
@@ -433,20 +436,23 @@ if __name__ == '__main__':
                 df_sum_contact_bins = dloop_contacts.sum_bins_contacts(f_uid)
                 df_average_dloop_size_bins = dloop_contacts.get_average_dloop_size_per_bin(f_uid)
 
-                plots.dloops.barplot(data=df_sum_contact_bins,
-                                     save_name=dir_plot + '/barplot_dloop_contacts_bins_' + str(f_uid) + '.jpg',
-                                     title='Number of dloops formed for each chromosome bin',
-                                     xlab='bins',
-                                     ylab='contacts')
+                plots.barplot(
+                    data=df_sum_contact_bins,
+                    save_name=dir_plot + '/barplot_dloop_contacts_bins_' + str(f_uid) + '.jpg',
+                    title='Number of dloops formed for each chromosome bin',
+                    xlab='bins',
+                    ylab='contacts')
+
                 if progressbar:
                     p_pbar.update(1)
                     sleep(1e-4)
 
-                plots.dloops.barplot(data=df_average_dloop_size_bins,
-                                     save_name=dir_plot + '/barplot_dloop_average_size_bins_' + str(f_uid) + '.jpg',
-                                     title='Average size of dloops formed for each chromosome bin',
-                                     xlab='bins',
-                                     ylab='average_size')
+                plots.barplot(
+                    data=df_average_dloop_size_bins,
+                    save_name=dir_plot + '/barplot_dloop_average_size_bins_' + str(f_uid) + '.jpg',
+                    title='Average size of dloops formed for each chromosome bin',
+                    xlab='bins',
+                    ylab='average_size')
 
                 if progressbar:
                     p_pbar.update(1)
