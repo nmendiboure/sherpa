@@ -8,7 +8,7 @@ from time import sleep
 
 import src.simulation.utils.tools as tools
 import src.simulation.utils.records as records
-import src.simulation.preprocess.hic as preprocess
+import src.simulation.preprocess.hic_contacts_map as hic
 
 from src.simulation.core.core import homology_search
 from src.simulation.core.invasion import trigger_extension
@@ -46,7 +46,7 @@ filaments_uid = [LY.uid]
 #   and 2) the number of occurrence for each microhomologies of the filament
 #   in the genome wide (generally segment of 8 nts)
 
-contact_bin_matrix, bins_to_idx = preprocess.contacts_bins_format(
+contact_bin_matrix, bins_to_idx = hic.contacts_bins_format(
     hic_contacts=data_dir + "AD241_PCRdupkept_ssHiC_freq_20kb.tsv",
     mh_bins_occurrences=data_dir + "microhomologies_20kb_occurrences.csv",
     bin_size=20000)
