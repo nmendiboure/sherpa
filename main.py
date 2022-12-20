@@ -18,7 +18,6 @@ import plots as plots
 from classes.proteins import RAD51, RAD54
 from classes.genome import Genome
 from classes.filament import Filament
-from classes.microhomology import MicroHomology
 
 from classes.experiment import Batch, SimProtocol, PopTimeSeries, \
     BindingTimeSeries, FilamentContactBins, DloopContactBins
