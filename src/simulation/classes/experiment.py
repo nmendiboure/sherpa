@@ -29,7 +29,7 @@ class SimProtocol(object):
     nb_rad54: int
     nb_rdh54: int
     threshold_mismatches: int
-    consecutive_mismatches : int
+    consecutive_mismatches: int
 
 
 class Batch(object):
