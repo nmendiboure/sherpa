@@ -6,20 +6,21 @@ import random
 from tqdm.auto import tqdm
 from time import sleep
 
-import simulation.utils.tools as tools
-import simulation.utils.records as records
-import simulation.preprocess.hic_contacts_map as hic
+import utils.tools as tools
+import utils.records as records
+import preprocess.hic_contacts_map as hic
 
-from simulation.core.core import homology_search
-from simulation.core.invasion import trigger_extension
+from core.core import homology_search
+from core.invasion import trigger_extension
 
-import simulation.plots as plots
+import plots as plots
 
-from simulation.classes.proteins import RAD51, RAD54
-from simulation.classes.genome import Genome
-from simulation.classes.filament import Filament
+from classes.proteins import RAD51, RAD54
+from classes.genome import Genome
+from classes.filament import Filament
+from classes.microhomology import MicroHomology
 
-from simulation.classes.experiment import Batch, SimProtocol, PopTimeSeries, \
+from classes.experiment import Batch, SimProtocol, PopTimeSeries, \
     BindingTimeSeries, FilamentContactBins, DloopContactBins
 
 """
@@ -28,7 +29,7 @@ from simulation.classes.experiment import Batch, SimProtocol, PopTimeSeries, \
 ################################################################################################
 """
 
-data_dir = '../data/lys2/'
+data_dir = '/home/nicolas/Documents/Projects/dna_repair/data/lys2/'
 yeast_genome = tools.load_pickle(data_dir + 'pickle/yeast_genome_object.pickle')
 if isinstance(yeast_genome, Genome):
     print('pickle : Successful importation of the Yeast genome')
@@ -67,7 +68,7 @@ idx_to_bins = {v: k for k, v in bins_to_idx.items()}
 ##################################################################################################
 """
 seed = 230718
-timepoints = 4400
+timepoints = 1400
 nb_cells = 1
 crosslink_density = 800
 microhomology_size = 8

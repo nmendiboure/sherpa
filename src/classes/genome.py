@@ -1,7 +1,7 @@
 from typing import Optional
 from Bio.SeqIO.FastaIO import FastaIterator
 
-import src.simulation.utils.tools as tools
+import utils.tools as tools
 
 
 class Genome(object):

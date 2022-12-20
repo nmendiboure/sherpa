@@ -20,7 +20,7 @@ def split_formatted_dataframe(df0: pd.DataFrame):
 
 
 if __name__ == "__main__":
-    contacts_path = './data/AD241_S288c_DSB_LY_Capture_artificial_cutsite_PCRdupkept_q30_ssHiC_contacts_matrix.tsv'
+    contacts_path = 'data/AD241_S288c_DSB_LY_Capture_artificial_cutsite_PCRdupkept_q30_ssHiC_contacts_matrix.tsv'
     df_formatted = pd.read_csv(contacts_path, sep='\t', index_col=0)
     df_info, df_contacts = split_formatted_dataframe(df_formatted)
 

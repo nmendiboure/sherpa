@@ -1,12 +1,12 @@
 import numpy as np
 from typing import Tuple
 
-import src.simulation.core as core
+import core as core
 
-from src.simulation.classes.proteins import RAD51, RAD54
-from src.simulation.classes.genome import Genome
-from src.simulation.classes.filament import Filament
-from src.simulation.classes.experiment import SimProtocol
+from classes.proteins import RAD51, RAD54
+from classes.genome import Genome
+from classes.filament import Filament
+from classes.experiment import SimProtocol
 
 
 def homology_search(occupied_rad51: RAD51,

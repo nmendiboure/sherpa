@@ -1,7 +1,6 @@
 import numpy as np
 from typing import Tuple
-
-from src.simulation.classes.genome import Genome
+from classes.genome import Genome
 
 
 class Fragment(object):

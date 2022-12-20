@@ -4,9 +4,9 @@ import pickle
 import numpy as np
 import pandas as pd
 from typing import Tuple
-from src.simulation.classes.genome import Genome
-from src.simulation.classes.filament import Filament
-from src.simulation.classes.microhomology import MicroHomology
+from classes.genome import Genome
+from classes.filament import Filament
+from classes.microhomology import MicroHomology
 
 
 def contacts_bins_format(hic_contacts: str,
@@ -94,14 +94,14 @@ def shift_contact_bins_start_end_position(file: str, y: int, output: str):
 
 
 if __name__ == '__main__':
-    with open('../../../data/lys2/pickle/yeast_genome_object.pickle', 'rb') as file1:
+    with open('../../data/lys2/pickle/yeast_genome_object.pickle', 'rb') as file1:
         yeast_genome = pickle.load(file1)
-    with open('../../../data/lys2/pickle/LY_filament_object.pickle', 'rb') as file2:
+    with open('../../data/lys2/pickle/LY_filament_object.pickle', 'rb') as file2:
         LY = pickle.load(file2)
         if LY.__class__ == Filament and LY.microhomologies[0].__class__ == MicroHomology:
             print('pickle : Successful importation of LY filament')
 
-    output_dir = '../../../data/lys2/'
+    output_dir = '../../data/lys2/'
     # compute_microhomologies_bins_occurrences(microhomologies_list=LY.mh_sequences,
     #                                          genome=yeast_genome,
     #                                          bin_size=20000,

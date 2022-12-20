@@ -1,0 +1,5 @@
+# __init__.py
+
+from .hic_contacts_map import contacts_bins_format
+from .hic_contacts_map import compute_microhomologies_bins_occurrences
+from .hic_contacts_map import compute_microhomologies_bins_proba

@@ -1,7 +1,7 @@
 import re
 import random as rnd
-import src.simulation.utils.tools as tools
-from src.simulation.classes.genome import Genome
+import utils.tools as tools
+from classes.genome import Genome
 
 
 class MicroHomology(object):

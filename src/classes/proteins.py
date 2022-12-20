@@ -1,11 +1,11 @@
 import numpy as np
 from typing import Dict, List
 
-import src.simulation.utils.tools as tools
+import utils.tools as tools
 
-from src.simulation.classes.filament import Filament
-from src.simulation.classes.fragment import Fragment
-from src.simulation.classes.dloop import Dloop
+from classes.filament import Filament
+from classes.fragment import Fragment
+from classes.dloop import Dloop
 
 
 class RAD51(object):

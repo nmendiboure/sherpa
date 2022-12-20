@@ -54,7 +54,7 @@ def pattern_matching(chr_sequences: dict, micro_sequences: list):
                                           'locations chromosomes': chr_locations}
 
 
-chromosomes_sequences = read_genome_fasta('../../../data/yeast-genome/S288c-R64-2-1-v2014/Genome_S288c.fa')
+chromosomes_sequences = read_genome_fasta('../../data/yeast-genome/S288c-R64-2-1-v2014/Genome_S288c.fa')
 sequence = 'ATGACTAACGAAAAGGTCTGGATAGAGAAGTTGGATAATCCAACTCTTTCAGTGTTACCACATGACTTTTTACGCCCACAATCTTTAT'.lower()
 
 print('DONE')

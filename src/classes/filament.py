@@ -1,8 +1,8 @@
 import numpy as np
 from typing import Optional, List
-import simulation.utils.tools as tools
-from simulation.classes.genome import Genome
-from simulation.classes.microhomology import MicroHomology
+import utils.tools as tools
+from classes.genome import Genome
+from classes.microhomology import MicroHomology
 
 import concurrent.futures
 

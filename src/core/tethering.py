@@ -1,11 +1,11 @@
 import numpy as np
 import copy
 
-import src.simulation.utils.tools as tools
-from simulation.classes.proteins import RAD51, RAD54
-from simulation.classes.genome import Genome
-from simulation.classes.filament import Filament
-from src.simulation.classes.fragment import Fragment
+import utils.tools as tools
+from classes.proteins import RAD51, RAD54
+from classes.genome import Genome
+from classes.filament import Filament
+from classes.fragment import Fragment
 
 """
 #####################################################################
