@@ -47,9 +47,9 @@ filaments_uid = [LY.uid]
 #   in the genome wide (generally segment of 8 nts)
 
 contact_bin_matrix, bins_to_idx = preprocess.contacts_bins_format(
-    hic_contacts=data_dir + "LeftDSB_contacts_100000_110000_10kb.tsv",
-    mh_bins_occurrences=data_dir + "microhomologies_bins_occurrences.csv",
-    bin_size=10000)
+    hic_contacts=data_dir + "AD241_PCRdupkept_ssHiC_freq_20kb.tsv",
+    mh_bins_occurrences=data_dir + "microhomologies_20kb_occurrences.csv",
+    bin_size=20000)
 
 #   We have three dictionaries :
 #   bins_to_idx : for instance 'chr1_0_10000' -> 0, 'chr1_10000_1_20000' -> 1 etc ..

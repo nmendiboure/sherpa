@@ -3,9 +3,9 @@ import re
 import pickle
 import numpy as np
 import pandas as pd
-from typing import Optional, Tuple
-from simulation.classes.genome import Genome
-from simulation.classes.filament import Filament
+from typing import Tuple
+from src.simulation.classes.genome import Genome
+from src.simulation.classes.filament import Filament
 from src.simulation.classes.microhomology import MicroHomology
 
 
@@ -17,7 +17,6 @@ def contacts_bins_format(hic_contacts: str,
     bins_list_1 = np.array([col for col in df_mh_bins_occurrences.columns][1:], dtype='<U22')
 
     df_hic_contacts_per_bin = pd.read_csv(hic_contacts, sep="\t", header=0)
-    df_hic_contacts_per_bin = df_hic_contacts_per_bin.rename(columns={df_hic_contacts_per_bin.columns[-1]: "frequency"})
     bins_list_2 = []
 
     for i in range(df_hic_contacts_per_bin.shape[0]):
@@ -29,7 +28,7 @@ def contacts_bins_format(hic_contacts: str,
     to_remove = np.where(~np.isin(bins_list_1, bins_list_2))[0]
     new_microhomologies_bins_occurrences = df_mh_bins_occurrences.drop(columns=bins_list_1[to_remove])
     contacts_bins_matrix = \
-        new_microhomologies_bins_occurrences.iloc[:, 1:].to_numpy() * df_hic_contacts_per_bin['frequency'].values
+        new_microhomologies_bins_occurrences.iloc[:, 1:].to_numpy() * df_hic_contacts_per_bin['frequencies'].values
     bins_to_ids = {k: v for v, k in enumerate(bins_list_2)}
     return contacts_bins_matrix, bins_to_ids
 
@@ -37,7 +36,7 @@ def contacts_bins_format(hic_contacts: str,
 def compute_microhomologies_bins_occurrences(microhomologies_list: list,
                                              genome: Genome,
                                              bin_size: int,
-                                             out_dir: Optional[str] = None):
+                                             filename: str):
     res = []
     bins_names = []
     for ii_micro, micro in enumerate(microhomologies_list):
@@ -64,11 +63,11 @@ def compute_microhomologies_bins_occurrences(microhomologies_list: list,
     df = pd.DataFrame(np.asarray(res), columns=bins_names)
     df.insert(loc=0, column='sequences', value=np.asarray(microhomologies_list))
     df.set_index('sequences')
-    df.to_csv(out_dir + 'microhomologies_bins_occurrences.csv')
+    df.to_csv(filename)
 
 
 def compute_microhomologies_bins_proba(out_dir: str):
-    df = pd.read_csv(out_dir + 'microhomologies_bins_occurrences.csv', index_col=0)
+    df = pd.read_csv(out_dir + 'microhomologies_10kb_occurrences.csv', index_col=0)
     proba = df.iloc[:, 1:].to_numpy(dtype=float)
     for i in range(proba.shape[0]):
         proba[i, :] = np.round(proba[i, :] / np.sum(proba[i, :]), 5)
@@ -102,15 +101,16 @@ if __name__ == '__main__':
         if LY.__class__ == Filament and LY.microhomologies[0].__class__ == MicroHomology:
             print('pickle : Successful importation of LY filament')
 
-    # output_dir = '../data/lys2/'
+    output_dir = '../../../data/lys2/'
     # compute_microhomologies_bins_occurrences(microhomologies_list=LY.mh_sequences,
     #                                          genome=yeast_genome,
-    #                                          bin_size=10000,
-    #                                          out_dir=output_dir)
+    #                                          bin_size=20000,
+    #                                          filename=output_dir+'microhomologies_20kb_occurrences.csv')
     #
-    # compute_microhomologies_bins_proba(out_dir='../data/lys2/')
-    contacts_bins_format(hic_contacts="../data/lys2/LeftDSB_contacts_100000_110000_10kb.tsv",
-                         mh_bins_occurrences="../data/lys2/microhomologies_bins_occurrences.csv",
-                         bin_size=10000)
+    # compute_microhomologies_bins_proba(out_dir=output_dir)
+    contact_bin_matrix, bins_to_idx = \
+        contacts_bins_format(hic_contacts="../../../data/lys2/AD241_PCRdupkept_ssHiC_freq_20kb.tsv",
+                             mh_bins_occurrences="../../../data/lys2/microhomologies_20kb_occurrences.csv",
+                             bin_size=20000)
 
     print('--- Done ---')
