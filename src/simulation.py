@@ -36,6 +36,7 @@ from classes.experiment import Batch,  PopTimeSeries, \
 
 def run(
         sim_batch: Batch,
+        dir_data: str,
         yeast_genome: Genome,
         filaments_list: List[Filament],
         filaments_uid: List[int | str],
@@ -48,7 +49,7 @@ def run(
     seed, timepoints, nb_cells, crosslink_density, microhomology_size, \
         singlecell_saver, profiler, progressbar = sim_batch.get_params()
 
-    dir_batch = records.build_batch_dir(mybatch=sim_batch)
+    dir_batch = records.build_batch_dir(mybatch=sim_batch, dir_data=dir_data)
 
     #   Choose a random seed, if None, the randoms process with changes at each running time
     #   If the seed is fixed, every running try will be the same (very useful for debugging)

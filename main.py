@@ -18,11 +18,11 @@ if __name__ == '__main__':
     """
 
     cwd = os.getcwd()
-    data_dir = cwd + '/data/lys2/'
-    yeast_genome = tools.load_pickle(data_dir + 'pickle/yeast_genome_object.pickle')
+    data_dir = cwd + '/data/'
+    yeast_genome = tools.load_pickle(data_dir + 'lys2/pickle/yeast_genome_object.pickle')
     if isinstance(yeast_genome, Genome):
         print('pickle : Successful importation of the Yeast genome')
-    LY = tools.load_pickle(data_dir + 'pickle/LY_filament_object.pickle')
+    LY = tools.load_pickle(data_dir + 'lys2/pickle/LY_filament_object.pickle')
     if isinstance(LY, Filament):
         print('pickle : Successful importation of LY filament')
 
@@ -40,8 +40,8 @@ if __name__ == '__main__':
     #   in the genome wide (generally segment of 8 nts)
 
     contact_bin_matrix, bins_to_idx = hic.contacts_bins_format(
-        hic_contacts=data_dir + "AD241_PCRdupkept_ssHiC_freq_20kb.tsv",
-        mh_bins_occurrences=data_dir + "microhomologies_20kb_occurrences.csv",
+        hic_contacts=data_dir + "lys2/AD241_PCRdupkept_ssHiC_freq_20kb.tsv",
+        mh_bins_occurrences=data_dir + "lys2/microhomologies_20kb_occurrences.csv",
         bin_size=20000)
 
     #   We have three dictionaries :
@@ -85,6 +85,7 @@ if __name__ == '__main__':
     sim_batch.simulations.append(sim_protocol)
 
     run(sim_batch=sim_batch,
+        dir_data=data_dir,
         yeast_genome=yeast_genome,
         filaments_list=filaments_list,
         filaments_uid=filaments_uid,
