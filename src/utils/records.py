@@ -3,21 +3,18 @@ import shutil
 import subprocess
 from datetime import datetime
 
-from classes.experiment import SimProtocol
+from classes.experiment import SimProtocol, Batch
 
 
 def save_batch_logfile(path: str,
-                       timepoints: int,
-                       seed: int | None,
-                       nb_cells: int,
-                       crosslink_density: int):
+                       mybatch: Batch):
 
     log = open(path + "/log.txt", "w")
     log.write('BATCH PARAMETERS LOGFILE \n\n')
-    log.write('seed : ' + str(seed) + '\n')
-    log.write('timepoints : ' + str(timepoints) + '\n')
-    log.write('nb cells : ' + str(nb_cells) + '\n')
-    log.write('crosslink density : ' + str(crosslink_density) + '\n')
+    log.write('seed : ' + str(mybatch.seed) + '\n')
+    log.write('timepoints : ' + str(mybatch.timepoints) + '\n')
+    log.write('nb cells : ' + str(mybatch.nb_cells) + '\n')
+    log.write('crosslink density : ' + str(mybatch.crosslink_density) + '\n')
 
 
 def save_simu_logfile(path: str, protocol: SimProtocol):
@@ -41,7 +38,7 @@ def uncompress_genome(path: str):
         subprocess.Popen(bash_command.split(), stdout=subprocess.PIPE)
 
 
-def build_batch_dir(timepoints: int, seed: int | None, nb_cells: int, crosslink_density: int):
+def build_batch_dir(mybatch: Batch):
 
     uncompress_genome('./data/yeast-genome/')
 
@@ -59,10 +56,7 @@ def build_batch_dir(timepoints: int, seed: int | None, nb_cells: int, crosslink_
         os.makedirs(dir_batch)
 
     save_batch_logfile(path=dir_batch,
-                       timepoints=timepoints,
-                       seed=seed,
-                       nb_cells=nb_cells,
-                       crosslink_density=crosslink_density)
+                       mybatch=mybatch)
 
     return dir_batch
 
