@@ -1,5 +1,6 @@
 #!/usr/bin/env  python3
 
+import os
 import numpy as np
 import cProfile
 import random
@@ -29,7 +30,8 @@ from classes.experiment import Batch, SimProtocol, PopTimeSeries, \
 ################################################################################################
 """
 
-data_dir = '/home/nicolas/Documents/Projects/dna_repair/data/lys2/'
+cwd = os.getcwd()
+data_dir = cwd + '/data/lys2/'
 yeast_genome = tools.load_pickle(data_dir + 'pickle/yeast_genome_object.pickle')
 if isinstance(yeast_genome, Genome):
     print('pickle : Successful importation of the Yeast genome')
