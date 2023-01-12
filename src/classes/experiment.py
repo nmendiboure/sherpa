@@ -28,6 +28,7 @@ class SimProtocol(object):
     ke2: float | int
     nb_rad54: int
     nb_rdh54: int
+    rad54_fp: int
     threshold_mismatches: int
     consecutive_mismatches: int
 

@@ -31,10 +31,11 @@ class RAD51(object):
             copy_object.fragments[uid] = fragment.deepcopy()
         return copy_object
 
-    def find_occupancies(self,
-                         filament: Filament,
-                         rad54_and_rdh: List[int],
-                         microhomology_size: int = 8) -> np.array:
+    def find_occupancies(
+            self,
+            filament: Filament,
+            rad54_and_rdh: List[int],
+            microhomology_size: int = 8) -> np.array:
         """
         :param filament: Filament object, current invading filament, example : LY
         :param rad54_and_rdh: list, positions of rad54 and rdh54 placed on the filament
@@ -107,9 +108,10 @@ class RAD51(object):
                 bins[fragment.donor_bin] += 1
         return bins
 
-    def get_binding_stats(self,
-                          expected_donor_pos: list | np.ndarray,
-                          expected_donor_bins: list | np.ndarray):
+    def get_binding_stats(
+            self,
+            expected_donor_pos: list | np.ndarray,
+            expected_donor_bins: list | np.ndarray):
         bounds = 0
         homologies = 0
         for fragment in self.fragments.values():
@@ -122,7 +124,11 @@ class RAD51(object):
 
 
 class RAD54(object):
-    def __init__(self, nb_rad54: int, nb_rdh54: int):
+    def __init__(
+            self,
+            nb_rad54: int,
+            nb_rdh54: int,
+            rad54_footprint: int):
 
         #   nb_rad54 : number of rad54 to place on the filament
         #   nb_rdh54 : number of rdh54 to place on the filament
@@ -131,11 +137,16 @@ class RAD54(object):
         #   dloop : list of Dloop objects, containing all formed dloop information
         self.nb_rad54 = nb_rad54
         self.nb_rdh54 = nb_rdh54
+        self.rad54_fp = rad54_footprint
         self.positions: Dict[int: str] = {}
         self.dloops: Dict[int: Dloop] = {}
 
     def deepcopy(self):
-        copy_object = RAD54(nb_rad54=self.nb_rad54, nb_rdh54=self.nb_rdh54)
+        copy_object = RAD54(
+            nb_rad54=self.nb_rad54,
+            nb_rdh54=self.nb_rdh54,
+            rad54_footprint=self.rad54_fp)
+
         copy_object.positions = {k: v for k, v in self.positions.items()}
         copy_object.dloops = {}
         for uid, dlp in self.dloops.items():
