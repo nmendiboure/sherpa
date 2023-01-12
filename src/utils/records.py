@@ -1,6 +1,6 @@
 import os
 import shutil
-import subprocess
+import tarfile
 from datetime import datetime
 
 from classes.experiment import SimProtocol, Batch
@@ -33,19 +33,21 @@ def save_simu_logfile(path: str, protocol: SimProtocol):
 
 
 def uncompress_genome(path: str):
-    if not os.path.exists(path):
-        bash_command = "tar jxvf ./data/yeast-genome.tar.bz2 -C ../data/"
-        subprocess.Popen(bash_command.split(), stdout=subprocess.PIPE)
+    if not os.path.exists(path + 'yeast-genome/'):
+        tar = tarfile.open(path + 'yeast-genome.tar.bz2', 'r:bz2')
+        tar.extractall(path=path)
+        tar.close()
 
 
-def build_batch_dir(mybatch: Batch):
+def build_batch_dir(mybatch: Batch,
+                    dir_data: str):
 
-    uncompress_genome('./data/yeast-genome/')
+    uncompress_genome(dir_data)
 
     now = datetime.now()
     dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
 
-    dir_rec = '../data/records/'
+    dir_rec = dir_data + 'records/'
     batch_id = 'Batch__'+dt_string
     dir_batch = dir_rec + batch_id + '/'
 
