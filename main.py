@@ -3,7 +3,7 @@
 import os
 import numpy as np
 
-from simulation import run
+import simulation as sim
 import utils.tools as tools
 import preprocess.hic_contacts_map as hic
 from classes.genome import Genome
@@ -79,12 +79,14 @@ if __name__ == '__main__':
         ke2=0.000,
         nb_rad54=8,
         nb_rdh54=2,
+        rad54_fp=15,
         threshold_mismatches=2,
         consecutive_mismatches=2)
 
     sim_batch.simulations.append(sim_protocol)
 
-    run(sim_batch=sim_batch,
+    sim.run(
+        sim_batch=sim_batch,
         yeast_genome=yeast_genome,
         filaments_list=filaments_list,
         filaments_uid=filaments_uid,

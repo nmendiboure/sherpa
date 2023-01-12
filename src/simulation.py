@@ -69,8 +69,9 @@ def run(
         #######                 BUILDING SIMU DIRECTORY              #######
         #####################################################################
         """
-        simu_id, dir_simu, dir_ts, dir_plot = records.build_simu_dir(dir_batch=dir_batch,
-                                                                     protocol=sim_protocol)
+        simu_id, dir_simu, dir_ts, dir_plot = records.build_simu_dir(
+            dir_batch=dir_batch,
+            protocol=sim_protocol)
 
         """
         #####################################################################
@@ -79,18 +80,21 @@ def run(
         """
         #   Initialize PopTimeSeries object for aggregated individual trajectories
         #   Initialize FilamentContactBins object to stored contact between filament and bins over time
-        pop_time_series = PopTimeSeries(timepoints=timepoints,
-                                        lengths=filaments_uid,
-                                        prob_detect={})
+        pop_time_series = PopTimeSeries(
+            timepoints=timepoints,
+            lengths=filaments_uid,
+            prob_detect={})
 
-        filament_contacts = FilamentContactBins(timepoints=timepoints,
-                                                bins=list(bins_to_idx.keys()),
-                                                lengths=filaments_uid)
+        filament_contacts = FilamentContactBins(
+            timepoints=timepoints,
+            bins=list(bins_to_idx.keys()),
+            lengths=filaments_uid)
 
-        dloop_contacts = DloopContactBins(timepoints=timepoints,
-                                          bins=list(bins_to_idx.keys()),
-                                          cells=nb_cells,
-                                          lengths=filaments_uid)
+        dloop_contacts = DloopContactBins(
+            timepoints=timepoints,
+            bins=list(bins_to_idx.keys()),
+            cells=nb_cells,
+            lengths=filaments_uid)
 
         #   Proper creation and separation of data stored for each filament,
         #   if we are running the script for multiple filament
@@ -107,36 +111,40 @@ def run(
         c_pbar, f_pbar, t_pbar, n_pbar, p_pbar = (None for _ in range(5))
         if progressbar:
             #  Whole simulation Progressbar
-            n_pbar = tqdm(total=nb_cells * len(filaments_list) * timepoints,
-                          position=0,
-                          desc='Simulation',
-                          leave=True,
-                          colour='yellow',
-                          bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
+            n_pbar = tqdm(
+                total=nb_cells * len(filaments_list) * timepoints,
+                position=0,
+                desc='Simulation',
+                leave=True,
+                colour='yellow',
+                bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
 
             #  Cell Progressbar
-            c_pbar = tqdm(total=nb_cells,
-                          position=1,
-                          desc='Cell',
-                          leave=True,
-                          colour='green',
-                          bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
+            c_pbar = tqdm(
+                total=nb_cells,
+                position=1,
+                desc='Cell',
+                leave=True,
+                colour='green',
+                bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
 
             #  Filament Progressbar
-            f_pbar = tqdm(total=len(filaments_list),
-                          position=2,
-                          desc='Filament',
-                          leave=True,
-                          colour='blue',
-                          bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
+            f_pbar = tqdm(
+                total=len(filaments_list),
+                position=2,
+                desc='Filament',
+                leave=True,
+                colour='blue',
+                bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
 
             #  Time step Progressbar
-            t_pbar = tqdm(total=timepoints,
-                          position=3,
-                          desc='Time point',
-                          leave=True,
-                          colour='red',
-                          bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
+            t_pbar = tqdm(
+                total=timepoints,
+                position=3,
+                desc='Time point',
+                leave=True,
+                colour='red',
+                bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
 
         """
         #####################################################################
@@ -154,11 +162,12 @@ def run(
             #   Initialize a BindingTimeSeries to record for a certain number of cell,
             #   their individual trajectories, such as number of homologies/hetetologies
             #   or average length of dloop size etc ...
-            sc_binding_ts = BindingTimeSeries(timepoints=timepoints,
-                                              lengths=filaments_uid,
-                                              bound={},
-                                              heterologies={},
-                                              homologies={})
+            sc_binding_ts = BindingTimeSeries(
+                timepoints=timepoints,
+                lengths=filaments_uid,
+                bound={},
+                heterologies={},
+                homologies={})
 
             for ll in filaments_uid:
                 sc_binding_ts.bound[ll] = np.zeros(timepoints, dtype=int)
@@ -186,7 +195,10 @@ def run(
                 #   Created a RAD54 that contains in fact both information concerning RAD54 and RDH54, and
                 #   information about formed Dloop
                 occupied_rad51 = RAD51()
-                occupied_rad54 = RAD54(nb_rad54=sim_protocol.nb_rad54, nb_rdh54=sim_protocol.nb_rdh54)
+                occupied_rad54 = RAD54(
+                    nb_rad54=sim_protocol.nb_rad54,
+                    nb_rdh54=sim_protocol.nb_rdh54,
+                    rad54_footprint=sim_protocol.rad54_fp)
 
                 #   All the rad54 and rdh54 have to placed randomly along the filament
                 occupied_rad54.placement(filament.length)
@@ -334,9 +346,10 @@ def run(
                     #   In that case, remaining parts of the filament beyond the selected dloop
                     #   are cut and the filament is elongated over its donor
 
-                    extension_site = trigger_extension(rad54=occupied_rad54,
-                                                       ke1=sim_protocol.ke1,
-                                                       ke2=sim_protocol.ke2)
+                    extension_site = trigger_extension(
+                        rad54=occupied_rad54,
+                        ke1=sim_protocol.ke1,
+                        ke2=sim_protocol.ke2)
 
                     if len(extension_site) > 0:
                         if progressbar:
@@ -388,11 +401,12 @@ def run(
 
             if cell < singlecell_saver:
                 """ --- single cell timeseries plots --- """
-                plots.plot_simulation_individual_timeseries(single_cell_timeseries=sc_binding_ts,
-                                                            timepoints=timepoints,
-                                                            cell_id=cell,
-                                                            labels=filaments_uid,
-                                                            dir_plot=dir_plot)
+                plots.plot_simulation_individual_timeseries(
+                    single_cell_timeseries=sc_binding_ts,
+                    timepoints=timepoints,
+                    cell_id=cell,
+                    labels=filaments_uid,
+                    dir_plot=dir_plot)
         #   go next cell
         #   End
         if profiler:
@@ -415,20 +429,22 @@ def run(
         print('\n')
         if progressbar:
             #  Plots step Progressbar
-            p_pbar = tqdm(total=4 * len(filaments_list) + 1,
-                          position=0,
-                          desc='Plot',
-                          leave=True,
-                          colour='magenta',
-                          bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
+            p_pbar = tqdm(
+                total=4 * len(filaments_list) + 1,
+                position=0,
+                desc='Plot',
+                leave=True,
+                colour='magenta',
+                bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
 
         df_pop_time_series = pop_time_series.to_pandas()
         df_pop_time_series = df_pop_time_series.round({'prob_detect': 4})
         df_pop_time_series.to_csv(dir_simu + '/population_timeseries' + '.csv', sep='\t')
-        plots.plot_simulation_aggregated_timeseries(timepoints=timepoints,
-                                                    poptimeseries=pop_time_series,
-                                                    dir_plot=dir_plot,
-                                                    labels=filaments_uid)
+        plots.plot_simulation_aggregated_timeseries(
+            timepoints=timepoints,
+            poptimeseries=pop_time_series,
+            dir_plot=dir_plot,
+            labels=filaments_uid)
 
         if progressbar:
             p_pbar.update(1)
@@ -437,11 +453,13 @@ def run(
         for f_uid in filaments_uid:
             filament_contacts.contacts[f_uid] = np.divide(filament_contacts.contacts[f_uid], nb_cells)
             df_filament_contacts = filament_contacts.to_pandas(f_uid)
-            df_filament_contacts.to_csv(dir_simu + '/filament_contact_bins_' + str(f_uid) + '.csv',
-                                        sep='\t', index=False)
-            plots.heatmap(df=df_filament_contacts,
-                          save_name=dir_plot + '/heatmap_filament_contact_bins_' + str(f_uid) + '.jpg',
-                          sieve=0, dpi=200, log_scale=False, cmap='crest', fig_size=(44, 22))
+            df_filament_contacts.to_csv(
+                dir_simu + '/filament_contact_bins_' + str(f_uid) + '.csv',
+                sep='\t', index=False)
+            plots.heatmap(
+                df=df_filament_contacts,
+                save_name=dir_plot + '/heatmap_filament_contact_bins_' + str(f_uid) + '.jpg',
+                sieve=0, dpi=200, log_scale=False, cmap='crest', fig_size=(44, 22))
 
             if progressbar:
                 p_pbar.update(1)
@@ -449,9 +467,10 @@ def run(
 
             dloop_contacts.contacts[f_uid] = np.divide(dloop_contacts.contacts[f_uid], nb_cells)
             df_dloop_contacts = dloop_contacts.contacts_bins_to_pandas(f_uid)
-            plots.heatmap(df=df_dloop_contacts,
-                          save_name=dir_plot + '/heatmap_dloop_contact_bins_' + str(f_uid) + '.jpg',
-                          sieve=0, dpi=200, log_scale=False, cmap='crest', fig_size=(44, 22))
+            plots.heatmap(
+                df=df_dloop_contacts,
+                save_name=dir_plot + '/heatmap_dloop_contact_bins_' + str(f_uid) + '.jpg',
+                sieve=0, dpi=200, log_scale=False, cmap='crest', fig_size=(44, 22))
 
             if progressbar:
                 p_pbar.update(1)
