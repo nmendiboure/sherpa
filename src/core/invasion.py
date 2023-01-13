@@ -301,8 +301,7 @@ def dloop_formation(rad51: RAD51,
         new_dloop.size = new_dloop.span[1] - new_dloop.span[0] + 1
         new_dloop.fragment_uid = fragment.uid
         new_dloop.creation_time = current_timestep
-        new_dloop.donor_locations[0] = fragment.donor_locations[0]
-        new_dloop.donor_locations[0] = fragment.donor_locations[-1]
+        new_dloop.donor_positions = fragment.donor_locations
         new_dloop.donor_bin = fragment.donor_bin
 
         #   Just keep up to date the rad51 and rad54 occupancies
@@ -321,37 +320,50 @@ def dloop_formation(rad51: RAD51,
 
 def trigger_extension(ke1: int | float,
                       ke2: int | float,
+                      current_timestep: int,
                       rad54: RAD54) -> dict:
     """
     :param ke1: int or float, probability to stop the homology search if we have a terminal dloop
     :param ke2: int or float, probability to stop the homology search if we have an internal dloop
+    :param current_timestep, int, contains the current timestep of the simulation
     :param rad54: RAD54 object, contains information about the motor rad54 and paralogous rdh54, and formed dloops
     :return: dict with the position of starting recombination as key and if it is internal or terminal as value
     """
-    cut_site = {}
+
+    dle = {}
+
     #   Fetch the rad54 that involved in an existing dloop
     zipped = [uid for uid in list(rad54.dloops.keys())]
     #   If not dloop are formed, return an empty dict, so no homology search trigger
     if len(zipped) == 0:
-        return cut_site
+        return dle
 
     #   Idem if the user put null values for ke1 and ke2
     if ke1 == ke2 == 0:
-        return cut_site
+        return dle
 
     #   If last rad54 (at the terminal position of filament) is making a dloop
     #   then try ke1
     last_rad54 = list(rad54.positions.keys())[0]
     if last_rad54 in zipped and ke1 > 0:
+        last_dloop = rad54.dloops[last_rad54]
         yke1 = np.random.uniform(0, 1)
         if yke1 < ke1:
-            cut_site[last_rad54] = 'terminal'
+            dle['type'] = 'terminal'
+            dle['start'] = last_rad54
+            dle['donor_bin'] = last_dloop.donor_bin
+            dle['dloop_size'] = last_dloop.size
+
     #   Elif the terminal rad54 does not form dloop, but another internal rad54 does
     #   then try ke2
     elif ke2 > 0:
-        current_dloop = np.random.choice(zipped)
+        chosen_rad54 = np.random.choice(zipped)
+        chosen_dloop = rad54.dloops[chosen_rad54]
         yke2 = np.random.uniform(0, 1)
         if yke2 < ke2:
-            cut_site[current_dloop] = 'internal'
+            dle['type'] = 'internal'
+            dle['start'] = chosen_dloop.span[1]
+            dle['donor_bin'] = chosen_dloop.donor_bin
+            dle['dloop_size'] = chosen_dloop.size
 
-    return cut_site
+    return dle

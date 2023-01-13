@@ -347,12 +347,13 @@ def run(
                     #   In that case, remaining parts of the filament beyond the selected dloop
                     #   are cut and the filament is elongated over its donor
 
-                    extension_site = trigger_extension(
+                    recombination = trigger_extension(
                         rad54=occupied_rad54,
+                        current_timestep=t,
                         ke1=sim_protocol.ke1,
                         ke2=sim_protocol.ke2)
 
-                    if len(extension_site) > 0:
+                    if len(recombination) > 0:
                         if progressbar:
                             n_pbar.update(timepoints - t)
                             t_pbar.update(timepoints - t)

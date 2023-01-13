@@ -13,7 +13,7 @@ class Dloop(object):
         #   type : str, says if the dloop is complete, i.e., rad54 to rad54 or rad54 to rdh54, called 'potential' donor
         #       of if the dloop is not finished, like rad54 to a mismatch, called 'partial' donor
         #   comp : str, compositions of the dloop, such as 'rad54rad54', or '0rad54' or 'mmrad54' or 'rdh54rad54' etc.
-        #   donor_locations : list, contains all the positions of the donor associated in that dloop
+        #   donor_positions : list, contains all the positions of the donor associated in that dloop
         self.fragment_uid: int = 0
         self.creation_time: int = 0
         self.uid: int = uid
@@ -21,7 +21,7 @@ class Dloop(object):
         self.size: int = 0
         self.type: str = 'null'
         self.comp: str = 'null'
-        self.donor_locations: np.ndarray = np.array(['', ''], dtype='<U20')
+        self.donor_positions: np.ndarray = np.array([], dtype='<U24')
         self.donor_bin: str = 'null'
 
     def deepcopy(self):
@@ -32,6 +32,6 @@ class Dloop(object):
         copy_object.size = self.size
         copy_object.type = self.type
         copy_object.comp = self.comp
-        copy_object.donor_locations = np.array(self.donor_locations, copy=True)
+        copy_object.donor_positions = np.array(self.donor_positions, copy=True)
         copy_object.donor_bin = self.donor_bin
         return copy_object

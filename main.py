@@ -59,9 +59,9 @@ if __name__ == '__main__':
     sim_batch = Batch()
 
     sim_batch.seed = 230718
-    sim_batch.timepoints = 1400
+    sim_batch.timepoints = 5000
     sim_batch.nb_cells = 1
-    sim_batch.crosslink_density = 800
+    sim_batch.crosslink_density = 500
     sim_batch.microhomology_size = 8
     sim_batch.singlecell_saver = 6
     sim_batch.profiler = False
@@ -72,11 +72,11 @@ if __name__ == '__main__':
         sim_batch.profiler = False
 
     sim_protocol = SimProtocol(
-        kon=0.9,
+        kon=0.8,
         koff1=0.1,
         koff2=0.05,
-        ke1=0.000,
-        ke2=0.000,
+        ke1=0.001,
+        ke2=0.001,
         nb_rad54=8,
         nb_rdh54=2,
         rad54_fp=15,
