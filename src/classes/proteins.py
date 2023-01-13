@@ -45,19 +45,22 @@ class RAD51(object):
 
         #   start + n = end
         n = microhomology_size - 1
+        #   Minimum space between two MHs
+        s = 3
         #   Get all possible sites of microhomology
         indices = np.arange(filament.length - n)
         #   Get al occupied sites, in the for of list[fragment_positions]
         #   For each fragment positions, take into account the n positions before the first one
         #   For each fragment positions, take into account the n positions after the last one
-        occupied_pos, first_fragments_pos, last_fragments_pos = self.get_all_fragments_positions(length=len(indices))
+        occupied_pos, first_fragments_pos, last_fragments_pos = \
+            self.get_all_fragments_positions(length=len(indices))
 
         #   Compute all the position either already occupied either that can not be occupied because to close to a
         #   microhomology (risk of overlapping)
         if len(occupied_pos) > 0:
             rm1 = occupied_pos
-            rm2 = tools.varange(first_fragments_pos, n)
-            rm3 = tools.varange(last_fragments_pos, n)
+            rm2 = tools.varange(first_fragments_pos, n+s)
+            rm3 = tools.varange(last_fragments_pos, n+s)
         else:
             rm1, rm2, rm3 = [np.array([], dtype=int) for _ in range(3)]
 
