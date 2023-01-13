@@ -63,6 +63,7 @@ class Batch(object):
                     ke2=row['ke1'],
                     nb_rad54=int(row['nb_rad54']),
                     nb_rdh54=int(row['nb_rdh54']),
+                    rad54_fp=row['rad54_footprint'],
                     threshold_mismatches=int(row['cutoff_mm']),
                     consecutive_mismatches=int(row['consec_mm']))
             )
