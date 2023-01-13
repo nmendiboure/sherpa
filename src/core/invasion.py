@@ -107,7 +107,7 @@ def genome_wide_sei(rad51: RAD51,
         #   we have to remove from the index the 7 positions upstream and downstream of the match.
 
         open_sites = np.setdiff1d(
-            open_sites, np.arange(current_match + (7 + min_mh_gaps),
+            open_sites, np.arange(current_match - (7 + min_mh_gaps),
                                   current_match + (8 + min_mh_gaps))
         )
 
