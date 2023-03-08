@@ -80,7 +80,7 @@ def genome_wide_sei(rad51: RAD51,
 
             current_match = rnd.choices(
                 open_sites,
-                weights=filament.mh_probabilities[open_sites])[0]
+                weights=filament.micro_probabilities[open_sites])[0]
 
         matches = np.append(matches, current_match)
         current_microhomology = filament.microhomologies[current_match]
@@ -136,7 +136,7 @@ def genome_wide_sei(rad51: RAD51,
         match_donor_positions = [chr_id + '_' + direction + '_' + str(int(pos) + i) for i in range(8)]
         match_uid = filament.microhomologies[match].uid
 
-        new_fragment = Fragment(sequence=filament.mh_sequences[match], uid=match_uid)
+        new_fragment = Fragment(sequence=filament.micro_sequences[match], uid=match_uid)
         new_fragment.positions = match_cover
         new_fragment.creation_time = current_timestep
         new_fragment.span = np.array([match_cover[0], match_cover[-1]])
@@ -318,10 +318,12 @@ def dloop_formation(rad51: RAD51,
 """
 
 
-def trigger_extension(ke1: int | float,
-                      ke2: int | float,
-                      current_timestep: int,
-                      rad54: RAD54) -> dict:
+def trigger_extension(
+        ke1: int | float,
+        ke2: int | float,
+        current_timestep: int,
+        rad54: RAD54
+) -> dict:
     """
     :param ke1: int or float, probability to stop the homology search if we have a terminal dloop
     :param ke2: int or float, probability to stop the homology search if we have an internal dloop
