@@ -1,11 +1,12 @@
-import re
 import random as rnd
+from Bio.Seq import Seq
 import utils.tools as tools
+import utils.regex as bioreg
 from classes.genome import Genome
 
 
 class MicroHomology(object):
-    def __init__(self, sequence: str, uid: str | int):
+    def __init__(self, sequence: Seq, uid: str | int):
         """
         :param sequence: str, sequence of the microhomology
         :param uid : str | int, unique identifier of the microhomology
@@ -18,34 +19,25 @@ class MicroHomology(object):
         #       Actually, it is the position of the first microhomology's nucleotide occurrence in the chromosome
         #       In the form 'chr2_5to3_10080', where '5to3' or '3to5' correspond to the positive or negative strand
         #           for the microhomology that matches at this place : chromosome 2, positive strand, positions 10080
-        self.sequence: str = sequence.lower()
+        self.sequence: Seq = sequence.lower()
         self.uid: str | int = uid
         self.genome_freq: int = 0
         self.chr_freq: dict = {}
         self.bins_freq: dict = {}
         self.bins_locations: dict = {}
 
-    def compute_frequencies_and_occurrences(self, genome: Genome, bin_size: int, mode: str):
+    def compute_frequencies_and_occurrences(self, genome: Genome, bin_size: int):
         """
         :param genome: Genome, genome of the donor
-        :param bin_size: int, bins are regular range of chromosomal regions
-        :param mode: str, if the Filament function that called this function
-            was run in parallel or in sequential mode
+        :param bin_size: int, bins are regular range of chromosomal region
         """
-
         genome_count = 0
-        chr_count = {}
-        bins_count = {}
-        bins_locations = {}
-        pattern = re.compile(r'(?=(' + self.sequence + '))')
-
-        if self.uid % 100 == 0:
-            print('MicroHomology :', self.uid, self.sequence)
-
+        chr_count: dict[str, int] = {}
+        bins_count: dict[str, int] = {}
+        bins_locations: dict[str, dict[str, list[int]]] = {}
         for chr_name, chr_sequences in genome.chr_sequences.items():
             chr_counter = 0
             nb_bins = len(chr_sequences["5to3"]) // bin_size + 1
-
             for ii_bin in range(nb_bins):
                 start = ii_bin * bin_size
                 stop = (ii_bin + 1) * bin_size
@@ -53,9 +45,8 @@ class MicroHomology(object):
                 bin_seq = chr_sequences["5to3"][start:stop + 8]
                 bin_rc_seq = chr_sequences["3to5"][start:stop + 8]
 
-                pos = [m.start() for m in re.finditer(pattern, bin_seq)]
-                rc_pos = [m.start() for m in re.finditer(pattern, bin_rc_seq)]
-
+                pos = bioreg.find_kmers_index(bin_seq, self.sequence)
+                rc_pos = bioreg.find_kmers_index(bin_rc_seq, self.sequence)
                 bin_counter = len(pos) + len(rc_pos)
                 if bin_counter > 0:
                     bins_locations[bin_id] = {"5to3": pos, "3to5": rc_pos}
@@ -65,18 +56,10 @@ class MicroHomology(object):
             chr_count[chr_name] = chr_counter
             genome_count += chr_counter
 
-        if mode == 'sequential' or mode == 's':
-            #   Store the results as Microhomology self attributes (sequential way)
-            self.genome_freq = genome_count
-            self.chr_freq = chr_count
-            self.bins_freq = bins_count
-            self.bins_locations = bins_locations
-
-        elif mode == 'parallel' or mode == 'p':
-            #   Store the results in a tuple that will be returned
-            #   in order to set the MicroHomology self attributes in a further function
-            #   (parallel way)
-            return self.uid, genome_count, chr_count, bins_count, bins_locations
+        self.genome_freq = genome_count
+        self.chr_freq = chr_count
+        self.bins_freq = bins_count
+        self.bins_locations = bins_locations
 
     def choose_location_within_bin(self, current_bin: str):
         """

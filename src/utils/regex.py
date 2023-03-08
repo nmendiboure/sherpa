@@ -10,20 +10,30 @@ def reverse_complement(sequence: Seq | str) -> Seq:
     return sequence.reverse_complement()
 
 
-def generate_kmers(sequence: Seq, kmer_size: int) -> set[Seq]:
+def generate_kmers_set(sequence: Seq, kmer_size: int) -> set[Seq]:
+    #   set to avoid duplicates
     return {
         Seq(sequence[i: i + kmer_size]) for i in range(len(sequence) - kmer_size + 1)
     }
 
 
-def generate_kmers_original(sequence: Seq, kmer_size: int) -> list[Seq]:
+def generate_kmers_dict(sequence: Seq, kmer_size: int) -> dict[int, Seq]:
+    #   dict [id : Seq]
+    #   duplicates are kept
+    return {
+        i: Seq(sequence[i: i + kmer_size]) for i in range(len(sequence) - kmer_size + 1)
+    }
+
+
+def generate_kmers_original(sequence: Seq, kmer_size: int, dupkeep: bool = False) -> list[Seq]:
     kmers: list[Seq] = []
     start = kmer_size - 1
     for i in range(start, len(sequence), 1):
         current_micro_seq = Seq(sequence[i - start: i + 1])
         # We had to add this check to avoid the duplication of k-mers
-        if current_micro_seq not in kmers:
-            kmers.append(current_micro_seq)
+        if dupkeep:
+            if current_micro_seq not in kmers:
+                kmers.append(current_micro_seq)
     return kmers
 
 
@@ -72,42 +82,3 @@ def find_kmers_index(sequence: Seq, kmer: Seq) -> list[int]:
         pass
     return positions
 
-
-if __name__ == "__main__":
-    # Load the big fasta file
-    chr_sequences = load_fasta(
-        "../../data/yeast-genome/S288c-R64-2-1-v2014/Genome_S288c.fa"
-    )
-
-    # Generate the micro-sequences
-    micro_size = 8
-    sequences = Seq(
-        "ATGACTAACGAAAAGGTCTGGATAGAGAAGTTGGATAATCCAACTCTTTCAGTGTTACCACATGACTTTTTACGCCCACAATCTTTAT"
-    ).lower()
-
-    micro_sequences = generate_kmers(sequences, micro_size)
-
-    # Actual calculus
-    genome_count = 0
-    chr_count: dict[str, int] = {}
-    chr_locations: dict[str, dict[str, list[int]]] = {}
-    micro_fragment_stats: dict[
-        int, dict[str, int | dict[str, int] | dict[str, dict[str, list[int]]]]
-    ] = {}
-
-    for ii_micro, micro_seq in enumerate(micro_sequences):
-        for chr_counter, (chromosome, contents) in enumerate(chr_sequences.items()):
-            pos = find_kmers_find(contents["5to3"], micro_seq)
-            rc_pos = find_kmers_find(contents["3to5"], micro_seq)
-            chr_locations[chromosome] = {"5to3": pos, "3to5": rc_pos}
-            chr_counter += len(pos) + len(rc_pos)
-            chr_count[chromosome] = chr_counter
-            genome_count += chr_counter
-
-        micro_fragment_stats[ii_micro] = {
-            "occurrences genome": genome_count,
-            "occurrences chromosomes": chr_count,
-            "locations chromosomes": chr_locations,
-        }
-
-    print('done')

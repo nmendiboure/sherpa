@@ -1,10 +1,9 @@
 import numpy as np
 from typing import Optional, List
+from Bio.Seq import Seq
 import utils.tools as tools
 from classes.genome import Genome
 from classes.microhomology import MicroHomology
-
-import concurrent.futures
 
 
 class Filament(object):
@@ -29,65 +28,50 @@ class Filament(object):
         self.length: int = len(self.sequence)
         self.name: str = name
         self.microhomologies: List[MicroHomology] = []
-        self.mh_sequences: List[str] = []
-        self.mh_occurrences: List[int] = []
-        self.mh_probabilities: List[int] | np.ndarray = []
+        self.micro_sequences: List[str] = []
+        self.micro_occurrences: List[int] = []
+        self.micro_probabilities: List[int] | np.ndarray = []
 
-    def split_filament_microhomologies(self, microhomology_size: int):
+    def split_filament_microhomologies(self, kmer_size: int):
         """
         param microhomology_size: int, number of nts that composes a microhomology sequence
         """
 
         #   Split the filament sequence in microhomologies of size x
         #   A fragment of size N will have (N - 7)/x possible microhomologies
+
         microhomologies_list = []
         microhomologies_sequences = []
-        seq = self.sequence
-        start = microhomology_size - 1
-        for i in range(start, len(seq), 1):
-            current_mh_seq = seq[i - start:i + 1].lower()
-            current_mh_uid = i - start
-            microhomologies_sequences.append(current_mh_seq)
-            microhomologies_list.append(MicroHomology(sequence=current_mh_seq, uid=current_mh_uid))
-        self.mh_sequences = microhomologies_sequences
+        for i in range(self.length - kmer_size + 1):
+            micro_seq = Seq(self.sequence[i: i + kmer_size])
+            microhomologies_sequences.append(micro_seq)
+            microhomologies_list.append(MicroHomology(sequence=micro_seq, uid=i))
+        self.micro_sequences = microhomologies_sequences
         self.microhomologies = microhomologies_list
 
-    def compute_microhomologies_attributes(self, genome: Genome, bin_size: int, mode: str):
+    def compute_microhomologies_attributes(
+            self,
+            genome: Genome,
+            bin_size: int,
+            verbose: Optional[bool] = True
+    ):
         """
         :param genome: Genome, genome of the donor
-        :param bin_size: int, bins are regular range of chromosomal regions
-        :param mode: str, if the function has to be run in parallel or in sequential mode
+        :param bin_size: int, bins are regular range of chromosomal region
+        :param verbose: bool, to get more prints during operations
         """
 
         #   For each microhomology, compute its attributes such as occurrences in genome, per chromosome,
         #       chromosome locations etc ...
-        mh_occurrences = []
-        if mode == 'parallel' or mode == 'p':
-            with concurrent.futures.ProcessPoolExecutor() as executor:
-                futures = [executor.submit(
-                    mh.compute_frequencies_and_occurrences, genome, bin_size, mode=mode
-                ) for mh in self.microhomologies]
-                concurrent.futures.wait(futures)
-
-            results = [f.result() for f in futures]
-
-            for mh, result in zip(self.microhomologies, results):
-                if mh.uid == result[0]:
-                    mh.genome_freq = result[1]
-                    mh.chr_freq = result[2]
-                    mh.bins_freq = result[3]
-                    mh.bins_locations = result[4]
-                    mh_occurrences.append(mh.genome_freq)
-                else:
-                    raise ValueError("The object identifier does not match the result")
-        elif mode == 'sequential' or mode == 's':
-            for mh in self.microhomologies:
-                mh.compute_frequencies_and_occurrences(genome=genome, bin_size=bin_size, mode=mode)
-                mh_occurrences.append(mh.genome_freq)
-
-        mh_probs = mh_occurrences / np.sum(mh_occurrences)
-        self.mh_occurrences = mh_occurrences
-        self.mh_probabilities = mh_probs
+        micro_occurrences = []
+        for micro in self.microhomologies:
+            micro.compute_frequencies_and_occurrences(genome=genome, bin_size=bin_size)
+            micro_occurrences.append(micro.genome_freq)
+            if verbose:
+                print(micro.uid)
+        mh_probs = micro_occurrences / np.sum(micro_occurrences)
+        self.micro_occurrences = micro_occurrences
+        self.micro_probabilities = mh_probs
 
     def to_pickle(self, path):
         #   Export the Filament object into a binary pickle object
