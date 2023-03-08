@@ -2,7 +2,6 @@ import sys
 import pickle
 import numpy as np
 from typing import Optional, Any
-from Bio.Seq import Seq
 
 
 def is_debug() -> bool:
@@ -65,11 +64,6 @@ def get_key_from_value(d, val):
         return keys[0]
     else:
         return None
-
-
-def reverse_complement(sequence: str) -> str:
-    seq = Seq(sequence)
-    return str(seq.reverse_complement())
 
 
 if __name__ == '__main__':

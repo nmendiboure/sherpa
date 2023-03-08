@@ -1,7 +1,6 @@
 from typing import Optional
 from Bio.SeqIO.FastaIO import FastaIterator
-
-import utils.tools as tools
+from utils.regex import reverse_complement
 
 
 class Genome(object):
@@ -34,7 +33,7 @@ class Genome(object):
         for record in FastaIterator(genome):
             chr_id = record.id
             seq = str(record.seq).lower()
-            rc_seq = tools.reverse_complement(seq)
+            rc_seq = reverse_complement(seq)
             chr_sequences[chr_id] = {'5to3': seq, '3to5': rc_seq}
         genome.close()
         self.chr_sequences = chr_sequences

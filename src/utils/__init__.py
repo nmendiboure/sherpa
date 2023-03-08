@@ -1,5 +1,4 @@
 # __init__.py
-from .tools import reverse_complement
 from .tools import get_key_from_value
 from .tools import is_debug
 from .tools import varange
