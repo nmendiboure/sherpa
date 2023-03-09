@@ -51,7 +51,7 @@ def genome_wide_sei(
     #   Don't let those already occupied be chosen
     open_sites = rad51.find_occupancies(
         filament=filament,
-        rad54_and_rdh=list(rad54.positions.keys()))
+        rad54_and_rdh=list(rad54.uid.keys()))
 
     #   If all the sites are occupied
     if len(open_sites) == 0:
@@ -352,7 +352,7 @@ def trigger_extension(
 
     #   If last rad54 (at the terminal position of filament) is making a dloop
     #   then try ke1
-    last_rad54 = list(rad54.positions.keys())[0]
+    last_rad54 = list(rad54.uid.keys())[0]
     if last_rad54 in zipped and ke1 > 0:
         last_dloop = rad54.dloops[last_rad54]
         yke1 = np.random.uniform(0, 1)

@@ -143,7 +143,8 @@ class OccupancyRAD54(object):
         self.nb_rad54 = nb_rad54
         self.nb_rdh54 = nb_rdh54
         self.rad54_footprint = rad54_footprint
-        self.positions: Dict[int: str] = {}
+        self.uid: Dict[int: str] = {}
+        self.positions: np.ndarray = np.array([], dtype=int)
         self.dloops: Dict[int: Dloop] = {}
 
     def deepcopy(self):
@@ -152,7 +153,8 @@ class OccupancyRAD54(object):
             nb_rdh54=self.nb_rdh54,
             rad54_footprint=self.rad54_footprint)
 
-        copy_object.positions = {k: v for k, v in self.positions.items()}
+        copy_object.uid = {k: v for k, v in self.uid.items()}
+        copy_object.positions = np.array(self.positions, copy=True)
         copy_object.dloops = {}
         for uid, dlp in self.dloops.items():
             copy_object.dloops[uid] = dlp.deepcopy()
@@ -171,79 +173,34 @@ class OccupancyRAD54(object):
         indices = np.arange(sequence_length)
         footprint = self.rad54_footprint
 
-        positions_rad54 = set()
-        rad54_to_place = self.nb_rad54
+        positions = set()
+        to_place = self.nb_rad54 + self.nb_rdh54
 
         if endpoint:
-            positions_rad54.update(list(range(sequence_length - footprint, sequence_length)))
-            rad54_to_place -= 1
+            positions.update(list(range(sequence_length - footprint, sequence_length)))
+            to_place -= 1
 
-        while rad54_to_place > 0:
+        while to_place > 0:
             start_index = random.randint(0, len(indices) - footprint)
             end_index = start_index + footprint
-            if any(start_index <= pos < end_index for pos in positions_rad54):
+            if any(start_index <= pos < end_index for pos in positions):
                 continue
-            positions_rad54.update(list(range(start_index, end_index)))
-            rad54_to_place -= 1
+            positions.update(list(range(start_index, end_index)))
+            to_place -= 1
 
-        positions_rad54 = sorted(positions_rad54)
-        positions_lists = [positions_rad54[i:i + 15] for i in range(0, len(positions_rad54), 15)]
+        positions = sorted(positions)
+        positions_lists = [positions[i:i + footprint] for i in range(0, len(positions), footprint)]
 
-        pass
+        if endpoint:
+            proteins_type = ['RAD54'] * (self.nb_rad54-1) + ['RDH54'] * self.nb_rdh54
+            random.shuffle(proteins_type)
+            proteins_type.append('RAD54')
+        else:
+            proteins_type = ['RAD54']*self.nb_rad54 + ['RDH54']*self.nb_rdh54
+            random.shuffle(proteins_type)
 
-        # indices = np.arange(sequence_length)
-        # footprint = self.rad54_footprint
-        # stretches = []
-        # for i in range(len(indices) - footprint + 1):
-        #     stretches.append(indices[i: i+footprint])
-        #
-        # positions_rad54 = []
-        # rad54_to_place = self.nb_rad54
-        # if endpoint:
-        #     rad54_to_place -= 1
-        #     positions_rad54.append(stretches[-1])
-        #     stretches = stretches[:(len(stretches) - footprint)]
-        #
-        # while rad54_to_place > 0:
-        #     yy = random.randint(0, len(stretches)-1)
-        #     positions_rad54.append(stretches[yy])
-        #     stretches = stretches[: (yy - footprint)] + stretches[(yy + footprint):]
-        #     rad54_to_place -= 1
-
-
-
-
-        # positions = []
-        # proteins = []
-        # available_rad54 = self.nb_rad54
-        # if endpoint:
-        #     available_rad54 -= 1
-        #     positions.append(sequence_length - 1)
-        #     proteins.append('RAD54')
-        #
-        # available_rdh54 = self.nb_rdh54
-        #
-        # to_place = available_rad54 + available_rdh54
-        # while to_place > 0:
-        #     new_location = int(np.random.uniform(0, sequence_length))
-        #     #   if new_location is already into the positions, restart the draw
-        #     if new_location in positions:
-        #         continue
-        #     else:
-        #         positions.append(new_location)
-        #         to_place -= 1
-        #
-        # proteins = np.append(proteins,
-        #                      np.random.permutation(
-        #                          np.concatenate([
-        #                              np.repeat('RAD54', available_rad54),
-        #                              np.repeat('RDH54', available_rdh54)
-        #                          ])
-        #                      ))
-        #
-        # positions.sort(reverse=True)
-        # for (pos, prot) in zip(positions, proteins):
-        #     self.positions[pos] = prot
+        self.positions = np.array(positions_lists)
+        self.uid = {pos[0]: prot for (pos, prot) in zip(positions_lists, proteins_type)}
 
     def count_invaded_nts(self):
         counter = 0

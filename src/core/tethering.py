@@ -50,7 +50,7 @@ def extension(
     #   Get already zipped fragments list
     invaded_pos = rad54.get_invaded_nts()
     #   Set a list of all positions of rad/rdh54
-    rad_and_rdh_pos = np.asarray(list(rad54.positions.keys()))
+    rad_and_rdh_pos = np.asarray(list(rad54.uid.keys()))
     #   If no fragment are extendable, just go back to the main, return a not modified rad51 object
     if len(extendable) == 0:
         return new_rad51
@@ -65,10 +65,10 @@ def extension(
         #   It is the same for the max position, located in 3' of the candidate fragment, rad54 or rdh54
         #   To sum up, our fragment will be confined between two rad54, or two rdh54, or between a rad54 and a rdh54
         bds = [
-            tools.find_nearest(array=list(rad54.positions.keys()),
+            tools.find_nearest(array=list(rad54.uid.keys()),
                                key=fragment.uid,
                                mode='lower'),
-            tools.find_nearest(array=list(rad54.positions.keys()),
+            tools.find_nearest(array=list(rad54.uid.keys()),
                                key=fragment.uid,
                                mode='upper',
                                maxi=filament.length - 1)
@@ -109,9 +109,9 @@ def extension(
             if fragment_pos_right >= bds[1]:
                 #   If that end is a rad54 or rdh54 pos, then stop extension
                 if bds[1] in rad_and_rdh_pos:
-                    if rad54.positions[bds[1]] == 'RAD54':
+                    if rad54.uid[bds[1]] == 'RAD54':
                         stop_right = 'rad54'
-                    elif rad54.positions[bds[1]] == 'RDH54':
+                    elif rad54.uid[bds[1]] == 'RDH54':
                         stop_right = 'rdh54'
                 #   Case we are at the very end of the filament
                 elif bds[1] not in rad_and_rdh_pos:
@@ -180,9 +180,9 @@ def extension(
             dummy_counter += 1
             if fragment_pos_left <= bds[0]:
                 if bds[0] in rad_and_rdh_pos:
-                    if rad54.positions[bds[0]] == 'RAD54':
+                    if rad54.uid[bds[0]] == 'RAD54':
                         stop_left = 'rad54'
-                    elif rad54.positions[bds[0]] == 'RDH54':
+                    elif rad54.uid[bds[0]] == 'RDH54':
                         stop_left = 'rdh54'
                 elif bds[0] not in rad_and_rdh_pos:
                     stop_left = '0'
