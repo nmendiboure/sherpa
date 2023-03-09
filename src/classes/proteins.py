@@ -1,3 +1,5 @@
+import random
+
 import numpy as np
 from typing import Dict, List
 
@@ -9,7 +11,7 @@ from classes.dloop import Dloop
 
 
 class RAD51(object):
-    def __init__(self,):
+    def __init__(self):
         #   state : 'bound' or 'unbound', if there are or not microhomologies bound to the filament
         #   positions : range of position (0, len(filament)
         #   fragment : list of Fragment object
@@ -59,8 +61,8 @@ class RAD51(object):
         #   microhomology (risk of overlapping)
         if len(occupied_pos) > 0:
             rm1 = occupied_pos
-            rm2 = tools.varange(first_fragments_pos, n+s)
-            rm3 = tools.varange(last_fragments_pos, n+s)
+            rm2 = tools.varange(first_fragments_pos, n + s)
+            rm3 = tools.varange(last_fragments_pos, n + s)
         else:
             rm1, rm2, rm3 = [np.array([], dtype=int) for _ in range(3)]
 
@@ -86,7 +88,7 @@ class RAD51(object):
         last_pos = np.repeat(-1, length)
         idx = 0
         for fragment in self.fragments.values():
-            pos[idx:idx+fragment.size] = fragment.positions
+            pos[idx:idx + fragment.size] = fragment.positions
             first_pos[idx] = fragment.positions[0]
             last_pos[idx] = fragment.positions[-1]
             idx += fragment.size
@@ -140,7 +142,7 @@ class RAD54(object):
         #   dloop : list of Dloop objects, containing all formed dloop information
         self.nb_rad54 = nb_rad54
         self.nb_rdh54 = nb_rdh54
-        self.rad54_fp = rad54_footprint
+        self.rad54_footprint = rad54_footprint
         self.positions: Dict[int: str] = {}
         self.dloops: Dict[int: Dloop] = {}
 
@@ -148,7 +150,7 @@ class RAD54(object):
         copy_object = RAD54(
             nb_rad54=self.nb_rad54,
             nb_rdh54=self.nb_rdh54,
-            rad54_footprint=self.rad54_fp)
+            rad54_footprint=self.rad54_footprint)
 
         copy_object.positions = {k: v for k, v in self.positions.items()}
         copy_object.dloops = {}
@@ -156,40 +158,92 @@ class RAD54(object):
             copy_object.dloops[uid] = dlp.deepcopy()
         return copy_object
 
-    def placement(self,
-                  sequence_length: int,
-                  endpoint: bool = True):
+    def placement(
+            self,
+            sequence_length: int,
+            endpoint: bool = True
+    ):
         """
         :param sequence_length: int, len of the filament's sequence
         :param endpoint: bool, if you want to force the placement a rad54 at the end of the filament (in 3')
         """
-        positions = []
-        proteins = []
-        available_rad54 = self.nb_rad54
+
+        indices = np.arange(sequence_length)
+        footprint = self.rad54_footprint
+
+        positions_rad54 = set()
+        rad54_to_place = self.nb_rad54
+
         if endpoint:
-            available_rad54 -= 1
-            positions.append(sequence_length - 1)
-            proteins.append('RAD54')
+            positions_rad54.update(list(range(sequence_length - footprint, sequence_length)))
+            rad54_to_place -= 1
 
-        available_rdh54 = self.nb_rdh54
-
-        to_place = available_rad54 + available_rdh54
-        while to_place > 0:
-            new_location = int(np.random.uniform(0, sequence_length))
-            #   if new_location is already into the positions, restart the draw
-            if new_location in positions:
+        while rad54_to_place > 0:
+            start_index = random.randint(0, len(indices) - footprint)
+            end_index = start_index + footprint
+            if any(start_index <= pos < end_index for pos in positions_rad54):
                 continue
-            else:
-                positions.append(new_location)
-                to_place -= 1
+            positions_rad54.update(list(range(start_index, end_index)))
+            rad54_to_place -= 1
 
-        proteins = np.append(proteins,
-                             np.random.permutation(np.concatenate([np.repeat('RAD54', available_rad54),
-                                                                   np.repeat('RDH54', available_rdh54)])))
+        positions_rad54 = sorted(positions_rad54)
+        positions_lists = [positions_rad54[i:i + 15] for i in range(0, len(positions_rad54), 15)]
 
-        positions.sort(reverse=True)
-        for (pos, prot) in zip(positions, proteins):
-            self.positions[pos] = prot
+        pass
+
+        # indices = np.arange(sequence_length)
+        # footprint = self.rad54_footprint
+        # stretches = []
+        # for i in range(len(indices) - footprint + 1):
+        #     stretches.append(indices[i: i+footprint])
+        #
+        # positions_rad54 = []
+        # rad54_to_place = self.nb_rad54
+        # if endpoint:
+        #     rad54_to_place -= 1
+        #     positions_rad54.append(stretches[-1])
+        #     stretches = stretches[:(len(stretches) - footprint)]
+        #
+        # while rad54_to_place > 0:
+        #     yy = random.randint(0, len(stretches)-1)
+        #     positions_rad54.append(stretches[yy])
+        #     stretches = stretches[: (yy - footprint)] + stretches[(yy + footprint):]
+        #     rad54_to_place -= 1
+
+
+
+
+        # positions = []
+        # proteins = []
+        # available_rad54 = self.nb_rad54
+        # if endpoint:
+        #     available_rad54 -= 1
+        #     positions.append(sequence_length - 1)
+        #     proteins.append('RAD54')
+        #
+        # available_rdh54 = self.nb_rdh54
+        #
+        # to_place = available_rad54 + available_rdh54
+        # while to_place > 0:
+        #     new_location = int(np.random.uniform(0, sequence_length))
+        #     #   if new_location is already into the positions, restart the draw
+        #     if new_location in positions:
+        #         continue
+        #     else:
+        #         positions.append(new_location)
+        #         to_place -= 1
+        #
+        # proteins = np.append(proteins,
+        #                      np.random.permutation(
+        #                          np.concatenate([
+        #                              np.repeat('RAD54', available_rad54),
+        #                              np.repeat('RDH54', available_rdh54)
+        #                          ])
+        #                      ))
+        #
+        # positions.sort(reverse=True)
+        # for (pos, prot) in zip(positions, proteins):
+        #     self.positions[pos] = prot
 
     def count_invaded_nts(self):
         counter = 0
@@ -202,6 +256,6 @@ class RAD54(object):
         if len(self.dloops) == 0:
             return invaded_pos
         for dloop in self.dloops.values():
-            invaded_pos.append(np.arange(dloop.span[0], dloop.span[1]+1))
+            invaded_pos.append(np.arange(dloop.span[0], dloop.span[1] + 1))
         invaded_pos = np.concatenate(invaded_pos)
         return invaded_pos
