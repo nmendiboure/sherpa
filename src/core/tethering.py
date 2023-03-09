@@ -2,7 +2,7 @@ import numpy as np
 import copy
 
 import utils.tools as tools
-from classes.proteins import RAD51, RAD54
+from classes.proteins import OccupancyRAD51, OccupancyRAD54
 from classes.genome import Genome
 from classes.filament import Filament
 from classes.fragment import Fragment
@@ -14,13 +14,15 @@ from classes.fragment import Fragment
 """
 
 
-def extension(rad51: RAD51,
-              rad54: RAD54,
-              filament: Filament,
-              genome: Genome,
-              cutoff_mm: int,
-              consec_mm: int,
-              pattern_size: int = 8) -> RAD51:
+def extension(
+        rad51: OccupancyRAD51,
+        rad54: OccupancyRAD54,
+        filament: Filament,
+        genome: Genome,
+        cutoff_mm: int,
+        consec_mm: int,
+        pattern_size: int = 8
+) -> OccupancyRAD51:
     """
     :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
     :param rad54: RAD54 object, contains information about the motor rad54 and paralogous rdh54, and formed dloops
@@ -272,10 +274,11 @@ def extension(rad51: RAD51,
     return new_rad51
 
 
-def check_overlapped_fragments(current_fragment: Fragment, 
-                               rad51: RAD51,
-                               extendable: list,
-                               blacklist: list):
+def check_overlapped_fragments(
+        current_fragment: Fragment,
+        rad51: OccupancyRAD51,
+        extendable: list,
+        blacklist: list):
 
     fragments_to_check_overlapping = copy.copy(rad51.fragments)
     new_fragments_list = rad51.deepcopy().fragments

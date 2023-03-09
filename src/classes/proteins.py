@@ -10,7 +10,7 @@ from classes.fragment import Fragment
 from classes.dloop import Dloop
 
 
-class RAD51(object):
+class OccupancyRAD51(object):
     def __init__(self):
         #   state : 'bound' or 'unbound', if there are or not microhomologies bound to the filament
         #   positions : range of position (0, len(filament)
@@ -27,7 +27,7 @@ class RAD51(object):
         self.fragments: Dict[int: Fragment] = {}
 
     def deepcopy(self):
-        copy_object = RAD51()
+        copy_object = OccupancyRAD51()
         copy_object.fragments = {}
         for uid, fragment in self.fragments.items():
             copy_object.fragments[uid] = fragment.deepcopy()
@@ -128,7 +128,7 @@ class RAD51(object):
         return bounds, heterologies, homologies
 
 
-class RAD54(object):
+class OccupancyRAD54(object):
     def __init__(
             self,
             nb_rad54: int,
@@ -147,7 +147,7 @@ class RAD54(object):
         self.dloops: Dict[int: Dloop] = {}
 
     def deepcopy(self):
-        copy_object = RAD54(
+        copy_object = OccupancyRAD54(
             nb_rad54=self.nb_rad54,
             nb_rdh54=self.nb_rdh54,
             rad54_footprint=self.rad54_footprint)

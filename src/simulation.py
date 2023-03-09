@@ -15,7 +15,7 @@ from core.disruption import fragment_disruption, dloop_disruption
 
 import plots as plots
 
-from classes.proteins import RAD51, RAD54
+from classes.proteins import OccupancyRAD51, OccupancyRAD54
 from classes.genome import Genome
 from classes.filament import Filament
 
@@ -195,8 +195,8 @@ def run(
                 #   and its contacts.
                 #   Created a RAD54 that contains in fact both information concerning RAD54 and RDH54, and
                 #   information about formed Dloop
-                occupied_rad51 = RAD51()
-                occupied_rad54 = RAD54(
+                occupied_rad51 = OccupancyRAD51()
+                occupied_rad54 = OccupancyRAD54(
                     nb_rad54=sim_protocol.nb_rad54,
                     nb_rdh54=sim_protocol.nb_rdh54,
                     rad54_footprint=sim_protocol.rad54_fp)

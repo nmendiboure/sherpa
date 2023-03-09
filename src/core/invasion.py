@@ -2,7 +2,7 @@ import numpy as np
 import random as rnd
 from typing import Optional, Tuple
 
-from classes.proteins import RAD51, RAD54
+from classes.proteins import OccupancyRAD51, OccupancyRAD54
 from classes.genome import Genome
 from classes.filament import Filament
 from classes.fragment import Fragment
@@ -21,14 +21,16 @@ from classes.dloop import Dloop
 """
 
 
-def genome_wide_sei(rad51: RAD51,
-                    rad54: RAD54,
-                    initial_binding_tries: int,
-                    current_timestep: int,
-                    filament: Filament,
-                    kon: int | float,
-                    bins_matrix: Optional[np.ndarray],
-                    idx_to_bins: Optional[dict]) -> RAD51:
+def genome_wide_sei(
+        rad51: OccupancyRAD51,
+        rad54: OccupancyRAD54,
+        initial_binding_tries: int,
+        current_timestep: int,
+        filament: Filament,
+        kon: int | float,
+        bins_matrix: Optional[np.ndarray],
+        idx_to_bins: Optional[dict]
+) -> OccupancyRAD51:
 
     """
     :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
@@ -154,11 +156,13 @@ def genome_wide_sei(rad51: RAD51,
 """
 
 
-def pre_extension(rad51: RAD51,
-                  filament: Filament,
-                  genome: Genome,
-                  mismatches_threshold: int,
-                  extendable_size: int) -> RAD51:
+def pre_extension(
+        rad51: OccupancyRAD51,
+        filament: Filament,
+        genome: Genome,
+        mismatches_threshold: int,
+        extendable_size: int
+) -> OccupancyRAD51:
 
     """
     :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
@@ -258,10 +262,12 @@ def pre_extension(rad51: RAD51,
 """
 
 
-def dloop_formation(rad51: RAD51,
-                    rad54: RAD54,
-                    meps: int | None,
-                    current_timestep: int) -> Tuple[RAD51, RAD54]:
+def dloop_formation(
+        rad51: OccupancyRAD51,
+        rad54: OccupancyRAD54,
+        meps: int | None,
+        current_timestep: int
+) -> Tuple[OccupancyRAD51, OccupancyRAD54]:
 
     """
     :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
@@ -322,7 +328,7 @@ def trigger_extension(
         ke1: int | float,
         ke2: int | float,
         current_timestep: int,
-        rad54: RAD54
+        rad54: OccupancyRAD54
 ) -> dict:
     """
     :param ke1: int or float, probability to stop the homology search if we have a terminal dloop

@@ -1,7 +1,7 @@
 import random as rnd
 from typing import Tuple
 
-from classes.proteins import RAD51, RAD54
+from classes.proteins import OccupancyRAD51, OccupancyRAD54
 
 """"
 #####################################################################
@@ -10,7 +10,7 @@ from classes.proteins import RAD51, RAD54
 """
 
 
-def fragment_disruption(rad51: RAD51, koff1: float) -> RAD51:
+def fragment_disruption(rad51: OccupancyRAD51, koff1: float) -> OccupancyRAD51:
     """
     :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
     :param koff1: float, basal dissociation probability for microhomology and fragment
@@ -76,9 +76,9 @@ def fragment_disruption(rad51: RAD51, koff1: float) -> RAD51:
 """
 
 
-def dloop_disruption(rad51: RAD51,
-                     rad54: RAD54,
-                     koff2: int | float) -> Tuple[RAD51, RAD54]:
+def dloop_disruption(rad51: OccupancyRAD51,
+                     rad54: OccupancyRAD54,
+                     koff2: int | float) -> Tuple[OccupancyRAD51, OccupancyRAD54]:
     """
     :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
     :param rad54: RAD54 object, contains information about the motor rad54 and paralogous rdh54, and formed dloops
