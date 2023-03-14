@@ -19,8 +19,7 @@ def is_debug() -> bool:
 
 def varange(x: np.ndarray, n) -> np.ndarray:
     res = x[:, None] + np.arange(-n, n+1)
-    res = np.concatenate(res)
-    return res
+    return res.ravel()
 
 
 def load_pickle(path: str):

@@ -2,7 +2,8 @@ import numpy as np
 import random as rnd
 from typing import Optional, Tuple
 
-from classes.proteins import OccupancyRAD51, OccupancyRAD54
+from classes.rad51 import OccupancyRAD51
+from classes.rad54 import OccupancyRAD54
 from classes.genome import Genome
 from classes.filament import Filament
 from classes.fragment import Fragment
@@ -47,6 +48,9 @@ def genome_wide_sei(
     #   Deepcopy of rad51 object to not affect the original
     new_rad51 = rad51.deepcopy()
 
+    rad54_occupied_sites = rad54.find_occupancies(
+        filament=filament,
+        microhomology_size=8)
     #   Find on the filament the sites that have not been bound to a DNA molecule
     #   Don't let those already occupied be chosen
     open_sites = rad51.find_occupancies(

@@ -2,7 +2,8 @@ import numpy as np
 import copy
 
 import utils.tools as tools
-from classes.proteins import OccupancyRAD51, OccupancyRAD54
+from classes.rad51 import OccupancyRAD51
+from classes.rad54 import OccupancyRAD54
 from classes.genome import Genome
 from classes.filament import Filament
 from classes.fragment import Fragment
@@ -42,6 +43,10 @@ def extension(
     new_rad51 = rad51.deepcopy()
     #   Set a list with only extendable fragment, from the is_extendable function
     extendable = [f for f in rad51.fragments.values() if f.extendable == 'yes']
+    #   If no fragment are extendable, just go back to the main, return a not modified rad51 object
+    if len(extendable) == 0:
+        return new_rad51
+
     #   if an extendable fragment becomes overlapped, it is basically removed from the list of fragments
     #   but cannot be removed of the extendable list because we are looping on this one.
     #   Thus, extendable list will contain the uid of fragment in extendable list that cannot not be extended anymore
@@ -50,11 +55,8 @@ def extension(
     #   Get already zipped fragments list
     invaded_pos = rad54.get_invaded_nts()
     #   Set a list of all positions of rad/rdh54
-    rad_and_rdh_pos = np.asarray(list(rad54.uid.keys()))
-    #   If no fragment are extendable, just go back to the main, return a not modified rad51 object
-    if len(extendable) == 0:
-        return new_rad51
-
+    rad_and_rdh_pos_first = rad54.positions[:, 0]
+    rad_and_rdh_pos_last = rad54.positions[:, -1]
     for fragment in extendable:
         #   Check if the current fragment is not blacklisted because of overlapping
         if fragment.uid in extendable_blacklist:
@@ -65,10 +67,10 @@ def extension(
         #   It is the same for the max position, located in 3' of the candidate fragment, rad54 or rdh54
         #   To sum up, our fragment will be confined between two rad54, or two rdh54, or between a rad54 and a rdh54
         bds = [
-            tools.find_nearest(array=list(rad54.uid.keys()),
+            tools.find_nearest(array=rad_and_rdh_pos_last,
                                key=fragment.uid,
                                mode='lower'),
-            tools.find_nearest(array=list(rad54.uid.keys()),
+            tools.find_nearest(array=rad_and_rdh_pos_last,
                                key=fragment.uid,
                                mode='upper',
                                maxi=filament.length - 1)
@@ -108,13 +110,13 @@ def extension(
             dummy_counter += 1
             if fragment_pos_right >= bds[1]:
                 #   If that end is a rad54 or rdh54 pos, then stop extension
-                if bds[1] in rad_and_rdh_pos:
+                if bds[1] in rad_and_rdh_pos_last:
                     if rad54.uid[bds[1]] == 'RAD54':
                         stop_right = 'rad54'
                     elif rad54.uid[bds[1]] == 'RDH54':
                         stop_right = 'rdh54'
                 #   Case we are at the very end of the filament
-                elif bds[1] not in rad_and_rdh_pos:
+                elif bds[1] not in rad_and_rdh_pos_last:
                     stop_right = 'filament_end'
                 break
             #   Case we encounter a zipped nucleotide
@@ -179,12 +181,12 @@ def extension(
             current_donor_pos_left -= 1
             dummy_counter += 1
             if fragment_pos_left <= bds[0]:
-                if bds[0] in rad_and_rdh_pos:
+                if bds[0] in rad_and_rdh_pos_last:
                     if rad54.uid[bds[0]] == 'RAD54':
                         stop_left = 'rad54'
                     elif rad54.uid[bds[0]] == 'RDH54':
                         stop_left = 'rdh54'
-                elif bds[0] not in rad_and_rdh_pos:
+                elif bds[0] not in rad_and_rdh_pos_last:
                     stop_left = '0'
                 break
             #   Case we encounter a zipped nucleotide
@@ -233,10 +235,11 @@ def extension(
         #####################################################################
         """
 
-        new_rad51.fragments, extendable_blacklist = check_overlapped_fragments(current_fragment=new_fragment,
-                                                                               rad51=new_rad51,
-                                                                               extendable=extendable,
-                                                                               blacklist=extendable_blacklist)
+        new_rad51.fragments, extendable_blacklist = check_overlapped_fragments(
+            current_fragment=new_fragment,
+            rad51=new_rad51,
+            extendable=extendable,
+            blacklist=extendable_blacklist)
 
         """
         #####################################################################

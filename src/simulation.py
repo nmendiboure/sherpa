@@ -15,7 +15,8 @@ from core.disruption import fragment_disruption, dloop_disruption
 
 import plots as plots
 
-from classes.proteins import OccupancyRAD51, OccupancyRAD54
+from classes.rad51 import OccupancyRAD51
+from classes.rad54 import OccupancyRAD54
 from classes.genome import Genome
 from classes.filament import Filament
 
