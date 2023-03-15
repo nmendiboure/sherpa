@@ -204,6 +204,7 @@ def run(
 
                 #   All the rad54 and rdh54 have to placed randomly along the filament
                 occupied_rad54.placement(filament.length)
+                occupied_rad54.find_occupancies(filament=filament, microhomology_size=8)
 
                 """ --- FOR EACH TIME STEP --- """
                 if progressbar:

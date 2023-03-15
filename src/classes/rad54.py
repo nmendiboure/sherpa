@@ -26,6 +26,7 @@ class OccupancyRAD54(object):
         self.rad54_footprint = rad54_footprint
         self.uid: Dict[int: str] = {}
         self.positions: np.ndarray = np.array([], dtype=int)
+        self.occupancies: set = set()
         self.dloops: Dict[int: Dloop] = {}
 
     def deepcopy(self):
@@ -85,10 +86,7 @@ class OccupancyRAD54(object):
 
     def find_occupancies(self, filament: Filament, microhomology_size: int):
         n = microhomology_size - 1
-        indices = set(np.arange(filament.length - n))
-        rm = set(tools.varange(self.positions.ravel(), n))
-        new_indices = np.array(list(indices-rm), dtype=int)
-        return new_indices
+        self.occupancies = set(tools.varange(self.positions.ravel(), n))
 
     def count_invaded_nts(self):
         counter = 0
