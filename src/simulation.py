@@ -200,7 +200,8 @@ def run(
                 occupied_rad54 = OccupancyRAD54(
                     nb_rad54=sim_protocol.nb_rad54,
                     nb_rdh54=sim_protocol.nb_rdh54,
-                    rad54_footprint=sim_protocol.rad54_fp)
+                    size=sim_protocol.rad54_size,
+                    footprint=sim_protocol.rad54_fp)
 
                 #   All the rad54 and rdh54 have to placed randomly along the filament
                 occupied_rad54.placement(filament.length)
@@ -286,7 +287,6 @@ def run(
                     occupied_rad51, occupied_rad54 = dloop_formation(
                         rad51=occupied_rad51,
                         rad54=occupied_rad54,
-                        meps=None,
                         current_timestep=t)
 
                     #   In the same way we have koff (1) to disrupt and regulates microhomologies binding

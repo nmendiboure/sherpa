@@ -266,14 +266,12 @@ def pre_extension(
 def dloop_formation(
         rad51: OccupancyRAD51,
         rad54: OccupancyRAD54,
-        meps: int | None,
         current_timestep: int
 ) -> Tuple[OccupancyRAD51, OccupancyRAD54]:
 
     """
     :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
     :param rad54: RAD54 object, contains information about the motor rad54 and paralogous rdh54, and formed dloops
-    :param meps: int, Minimal Efficient Processing Segment, i.e., basal number of nts to form a dloop
     :param current_timestep, int, contains the current timestep of the simulation
     :return: tuple of RAD51 and RAD54, each of RAD object containing information about newly formed dloop,
         and invaded fragments
@@ -288,9 +286,10 @@ def dloop_formation(
         if fragment.invaded == 'yes':
             continue
         if fragment.donor_type in ['potential', 'partial']:
-            if meps is not None:
-                if fragment.size > meps:
-                    zippable.append(fragment)
+            rad54_mask = fragment.positions[-rad54.size:]
+            rad54_mismatches = [m for m in fragment.mismatches_positions if m in rad54_mask]
+            if any(np.diff(rad54_mismatches) < rad54.footprint):
+                continue
             else:
                 zippable.append(fragment)
 

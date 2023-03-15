@@ -111,7 +111,7 @@ def extension(
             fragment_pos_right += 1
             current_donor_pos_right += 1
             dummy_counter += 1
-            if fragment_pos_right >= bds[1]:
+            if fragment_pos_right > bds[1]:
                 #   If that end is a rad54 or rdh54 pos, then stop extension
                 if bds[1] in rad_and_rdh_pos_last:
                     if rad54.uid[bds[1]] == 'RAD54':
@@ -192,10 +192,6 @@ def extension(
                 elif bds[0] not in rad_and_rdh_pos_last:
                     stop_left = '0'
                 break
-            #   Case we encounter a zipped nucleotide
-            if fragment_pos_left in invaded_pos:
-                stop_left = 'zip'
-                break
             #   Stop if we exceed the pos 0 of the donor
             if current_donor_pos_left <= -1:
                 stop_left = 'donor_0'
@@ -260,7 +256,7 @@ def extension(
 
         potentials = ['0__rad54', 'rad54__rad54', 'rdh54__rad54']
         partials = ['mm__rad54', 'donor_0__rad54']
-        discontinued = ['zip__rad54', 'rad54__zip', 'mm__zip', 'rdh54__zip']
+        discontinued = ['rad54__zip', 'mm__zip', 'rdh54__zip']
         fragment_ends = stop_left + '__' + stop_right
         if fragment_ends in potentials:
             donor_type = 'potential'

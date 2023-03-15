@@ -28,6 +28,7 @@ class SimProtocol(object):
     ke2: float | int
     nb_rad54: int
     nb_rdh54: int
+    rad54_size: int
     rad54_fp: int
     threshold_mismatches: int
     consecutive_mismatches: int
@@ -63,6 +64,7 @@ class Batch(object):
                     ke2=row['ke1'],
                     nb_rad54=int(row['nb_rad54']),
                     nb_rdh54=int(row['nb_rdh54']),
+                    rad54_size=row['rad54_size'],
                     rad54_fp=row['rad54_footprint'],
                     threshold_mismatches=int(row['cutoff_mm']),
                     consecutive_mismatches=int(row['consec_mm']))

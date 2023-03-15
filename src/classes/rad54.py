@@ -13,7 +13,8 @@ class OccupancyRAD54(object):
             self,
             nb_rad54: int,
             nb_rdh54: int,
-            rad54_footprint: int):
+            size: int,
+            footprint: int):
 
         #   nb_rad54 : number of rad54 to place on the filament
         #   nb_rdh54 : number of rdh54 to place on the filament
@@ -22,7 +23,12 @@ class OccupancyRAD54(object):
         #   dloop : list of Dloop objects, containing all formed dloop information
         self.nb_rad54 = nb_rad54
         self.nb_rdh54 = nb_rdh54
-        self.rad54_footprint = rad54_footprint
+        if size == 0:
+            size = 1
+        self.size = size
+        if footprint <= size:
+            footprint = 1
+        self.footprint = footprint
         self.uid: Dict[int: str] = {}
         self.positions: np.ndarray = np.array([], dtype=int)
         self.occupancies: set = set()
@@ -32,7 +38,8 @@ class OccupancyRAD54(object):
         copy_object = OccupancyRAD54(
             nb_rad54=self.nb_rad54,
             nb_rdh54=self.nb_rdh54,
-            rad54_footprint=self.rad54_footprint)
+            size=self.size,
+            footprint=self.footprint)
 
         copy_object.uid = {k: v for k, v in self.uid.items()}
         copy_object.positions = np.array(self.positions, copy=True)
@@ -53,25 +60,23 @@ class OccupancyRAD54(object):
         """
 
         indices = np.arange(sequence_length)
-        footprint = self.rad54_footprint
-
         positions = set()
         to_place = self.nb_rad54 + self.nb_rdh54
 
         if endpoint:
-            positions.update(list(range(sequence_length - footprint, sequence_length)))
+            positions.update(list(range(sequence_length - self.size, sequence_length)))
             to_place -= 1
 
         while to_place > 0:
-            start_index = random.randint(0, len(indices) - footprint)
-            end_index = start_index + footprint
+            start_index = random.randint(0, len(indices) - self.size)
+            end_index = start_index + self.size
             if any(start_index <= pos < end_index for pos in positions):
                 continue
             positions.update(list(range(start_index, end_index)))
             to_place -= 1
 
         positions = sorted(positions)
-        positions_lists = [positions[i:i + footprint] for i in range(0, len(positions), footprint)]
+        positions_lists = [positions[i:i + self.size] for i in range(0, len(positions), self.size)]
 
         if endpoint:
             proteins_type = ['RAD54'] * (self.nb_rad54-1) + ['RDH54'] * self.nb_rdh54
