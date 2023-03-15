@@ -3,8 +3,7 @@ import random
 import numpy as np
 from typing import Dict
 
-import utils.tools as tools
-
+from utils.tools import varange
 from classes.filament import Filament
 from classes.dloop import Dloop
 
@@ -37,6 +36,7 @@ class OccupancyRAD54(object):
 
         copy_object.uid = {k: v for k, v in self.uid.items()}
         copy_object.positions = np.array(self.positions, copy=True)
+        copy_object.occupancies = self.occupancies.copy()
         copy_object.dloops = {}
         for uid, dlp in self.dloops.items():
             copy_object.dloops[uid] = dlp.deepcopy()
@@ -86,7 +86,7 @@ class OccupancyRAD54(object):
 
     def find_occupancies(self, filament: Filament, microhomology_size: int):
         n = microhomology_size - 1
-        self.occupancies = set(tools.varange(self.positions.ravel(), n))
+        self.occupancies = set(varange(self.positions.ravel(), n))
 
     def count_invaded_nts(self):
         counter = 0
