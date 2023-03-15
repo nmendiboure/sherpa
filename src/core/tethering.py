@@ -92,6 +92,9 @@ def extension(
         #######          Extend right side of the fragment            #######
         #####################################################################
         """
+
+        if fragment.uid == 473:
+            pass
         #   Extend right side of the fragment
         #   counter the number of mismatches on left side
         mismatches_counter_right = 0
@@ -99,7 +102,7 @@ def extension(
         #   start extension after the last position on 3' end of current fragment
         fragment_pos_right = fragment.span[1]
         #   set the good extension position for the donor
-        current_donor_pos_right = donor_pos + fragment.size
+        current_donor_pos_right = donor_pos + fragment.size - 1
         #   Just another counter
         dummy_counter = 0
         #   the nature of the end of extension on right side of the fragment
