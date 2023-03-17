@@ -19,9 +19,8 @@ from classes.rad51 import OccupancyRAD51
 from classes.rad54 import OccupancyRAD54
 from classes.genome import Genome
 from classes.filament import Filament
-
-from classes.experiment import Batch,  PopTimeSeries, \
-    BindingTimeSeries, FilamentContactBins, DloopContactBins
+from classes.batch import Batch
+from classes.experiment import PopTimeSeries, BindingTimeSeries, FilamentContactBins, DloopContactBins
 
 
 """

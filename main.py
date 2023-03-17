@@ -8,7 +8,8 @@ import utils.tools as tools
 import preprocess.hic_contacts_map as hic
 from classes.genome import Genome
 from classes.filament import Filament
-from classes.experiment import Batch, SimProtocol
+from classes.batch import Batch
+from classes.simulation import Simu
 
 if __name__ == '__main__':
     """
@@ -59,7 +60,7 @@ if __name__ == '__main__':
     sim_batch = Batch()
 
     sim_batch.seed = 759
-    sim_batch.timepoints = 4400
+    sim_batch.timepoints = 4000
     sim_batch.nb_cells = 20
     sim_batch.crosslink_density = 500
     sim_batch.microhomology_size = 8
@@ -71,16 +72,16 @@ if __name__ == '__main__':
         sim_batch.progressbar = False
         sim_batch.profiler = False
 
-    sim_protocol = SimProtocol(
+    sim_protocol = Simu(
         kon=0.8,
         koff1=0.1,
         koff2=0.02,
-        ke1=0.0001,
-        ke2=0.0001,
+        ke1=0.00001,
+        ke2=0.00001,
         nb_rad54=9,
         nb_rdh54=2,
         rad54_size=15,
-        rad54_fp=5,
+        rad54_fp=6,
         threshold_mismatches=4,
         consecutive_mismatches=4)
 

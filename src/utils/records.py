@@ -3,11 +3,14 @@ import shutil
 import tarfile
 from datetime import datetime
 
-from classes.experiment import SimProtocol, Batch
+from classes.batch import Batch
+from classes.simulation import Simu
 
 
-def save_batch_logfile(path: str,
-                       mybatch: Batch):
+def save_batch_logfile(
+        path: str,
+        mybatch: Batch
+):
 
     log = open(path + "/log.txt", "w")
     log.write('BATCH PARAMETERS LOGFILE \n\n')
@@ -17,7 +20,10 @@ def save_batch_logfile(path: str,
     log.write('crosslink density : ' + str(mybatch.crosslink_density) + '\n')
 
 
-def save_simu_logfile(path: str, protocol: SimProtocol):
+def save_simu_logfile(
+        path: str,
+        protocol: Simu
+):
     log = open(path + "/log.txt", "w")
     log.write('SIMULATION PARAMETERS LOGFILE \n\n')
     log.write('kon : ' + str(protocol.kon) + '\n')
@@ -48,7 +54,7 @@ def build_batch_dir(mybatch: Batch,
     dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
 
     dir_rec = dir_data + 'records/'
-    batch_id = 'Batch__'+dt_string
+    batch_id = 'Batch--'+dt_string
     dir_batch = dir_rec + batch_id + '/'
 
     if not os.path.exists(dir_batch):
@@ -63,14 +69,14 @@ def build_batch_dir(mybatch: Batch,
     return dir_batch
 
 
-def build_simu_dir(dir_batch: str, protocol: SimProtocol):
+def build_simu_dir(dir_batch: str, protocol: Simu):
     #   Construct all the needed directories to stored data and results
     #   By default the name / id of the simulation is the concatenation
     #   of its main parameters values
 
     now = datetime.now()
-    dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
-    simu_id = 'Simu__' + dt_string
+    dt_string = now.strftime("%H:%M:%S")
+    simu_id = 'simu--' + dt_string
 
     dir_simu = dir_batch + simu_id
     dir_ts = dir_simu + '/timeseries'
