@@ -9,8 +9,8 @@ from typing import List
 
 import utils.records as records
 
-from core.invasion import genome_wide_sei, pre_extension, dloop_formation, trigger_extension
-from core.extension import zippering
+from core.invasion import genome_wide_sei, dloop_formation, trigger_extension
+from core.extension import pre_extension, zippering
 from core.disruption import fragment_disruption, dloop_disruption
 
 import plots as plots
@@ -351,7 +351,6 @@ def run(
 
                     recombination = trigger_extension(
                         rad54=occupied_rad54,
-                        current_timestep=t,
                         ke1=sim_protocol.ke1,
                         ke2=sim_protocol.ke2)
 

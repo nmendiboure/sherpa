@@ -8,6 +8,113 @@ from classes.genome import Genome
 from classes.filament import Filament
 from classes.fragment import Fragment
 
+
+""""
+#####################################################################
+#######              EXTENDABLE MICROHOMOLOGIES               #######
+#####################################################################
+"""
+
+
+def pre_extension(
+        rad51: OccupancyRAD51,
+        filament: Filament,
+        genome: Genome,
+        mismatches_threshold: int,
+        extendable_size: int
+) -> OccupancyRAD51:
+
+    """
+    :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
+    :param filament: Filament object, contains current filament identity, length, sequence, and microhomologies
+    :param genome: Genome object, contains the yeast_genome sequences per chromosome
+    :param mismatches_threshold: int, the maximum number of mismatches allowed for the extendable fragment
+    :param extendable_size: int, number of nucleotides we want to check their homology at both sides of each bound
+        fragment or microhomology
+    :return: RAD51 object, with information about the extendability of newly bound fragments/microhomologies
+    """
+
+    #   Deepcopy of rad51 object to not affect the original
+    new_rad51 = rad51.deepcopy()
+
+    #   For each fragment in those we have bound to our filament
+    #   We look is the current fragment has already been classified previously as extendable or if
+    #   at the opposite it is no more extendable because of too high number of mismatches during tethering step
+
+    #   For remember, a Fragment corresponds to a part of the invading filament that shares homology with a DNA
+    #   molecule somewhere in the genome and which is bound to it.
+    #   A microhomology is thus a fragment, and a fragment can be extended or not according to the quality of its donor
+
+    for fragment in rad51.fragments.values():
+        if fragment.extendable == 'yes' or fragment.extendable == 'nomore':
+            continue
+        if fragment.invaded == 'yes' or fragment.donor_type == 'potential':
+            continue
+
+        #   split fragment's attribute donor_location in multiple variables
+        #   for instance : 'chr5_5to3_12123' -> 'chr5', '5to3', '12123', 'chr5_10000_20000'
+        donor_chr_id, donor_chr_seq, donor_direction, donor_pos, donor_bin = \
+            fragment.get_donor_information(genome=genome)
+
+        #   Check first if the right side of the fragment is extendable
+        mismatches_counter_right = 0
+        fragment_pos_right = fragment.span[1]
+        current_donor_pos_right = donor_pos + fragment.size
+        nb_pos_counter = 0
+        while True:
+            fragment_pos_right += 1
+            current_donor_pos_right += 1
+            nb_pos_counter += 1
+            #   Stop checking after reaching the wanted extendable size
+            if nb_pos_counter > extendable_size:
+                break
+            #   Stop checking if we exceed the length of the filament (simply no more nts to check with)
+            if fragment_pos_right >= filament.length:
+                break
+            #   Idem but for the donor, stop checking if we have exceeded the donor chromosome sequence length
+            if current_donor_pos_right >= len(donor_chr_seq):
+                break
+            f = filament.sequence[fragment_pos_right]
+            d = donor_chr_seq[current_donor_pos_right]
+            if f != d:
+                mismatches_counter_right += 1
+                if mismatches_counter_right > mismatches_threshold:
+                    break
+        if mismatches_counter_right > mismatches_threshold:
+            continue
+
+        #   If the number of mismatches for the right side is below the threshold
+        #   then check also the left side of the fragment
+        mismatches_counter_left = 0
+        fragment_pos_left = fragment.span[0]
+        current_donor_pos_left = donor_pos
+        nb_pos_counter = 0
+        while True:
+            fragment_pos_left -= 1
+            current_donor_pos_left -= 1
+            nb_pos_counter += 1
+            if nb_pos_counter > extendable_size:
+                break
+            #   Stop checking if we are below the first position (generally 0) of the filament
+            if fragment_pos_left == -1:
+                break
+            #   Idem but for the donor chromosome sequence, stop checking if we are below the first position
+            if current_donor_pos_left == -1:
+                break
+            f = filament.sequence[fragment_pos_left]
+            d = donor_chr_seq[current_donor_pos_left]
+            if f != d:
+                mismatches_counter_left += 1
+                if mismatches_counter_left > mismatches_threshold:
+                    break
+        if mismatches_counter_left > mismatches_threshold:
+            continue
+
+        #   Finally if the fragment is extendable at both side, it will become 'extendable' (self attribute)
+        new_rad51.fragments[fragment.uid].extendable = 'yes'
+    return new_rad51
+
+
 """
 #####################################################################
 #######               MICROHOMOLOGIES TETHERING               #######
