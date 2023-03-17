@@ -9,32 +9,32 @@ from classes.simulation import Simu
 
 def save_batch_logfile(
         path: str,
-        mybatch: Batch
+        batch: Batch
 ):
 
     log = open(path + "/log.txt", "w")
     log.write('BATCH PARAMETERS LOGFILE \n\n')
-    log.write('seed : ' + str(mybatch.seed) + '\n')
-    log.write('timepoints : ' + str(mybatch.timepoints) + '\n')
-    log.write('nb cells : ' + str(mybatch.nb_cells) + '\n')
-    log.write('crosslink density : ' + str(mybatch.crosslink_density) + '\n')
+    log.write('seed : ' + str(batch.protocol.seed) + '\n')
+    log.write('timepoints : ' + str(batch.protocol.timepoints) + '\n')
+    log.write('nb cells : ' + str(batch.protocol.nb_cells) + '\n')
+    log.write('crosslink density : ' + str(batch.protocol.crosslink_density) + '\n')
 
 
 def save_simu_logfile(
         path: str,
-        protocol: Simu
+        simulation: Simu
 ):
     log = open(path + "/log.txt", "w")
     log.write('SIMULATION PARAMETERS LOGFILE \n\n')
-    log.write('kon : ' + str(protocol.kon) + '\n')
-    log.write('koff1 : ' + str(protocol.koff1) + '\n')
-    log.write('koff2 : ' + str(protocol.koff2) + '\n')
-    log.write('ke1 : ' + str(protocol.ke1) + '\n')
-    log.write('ke2 : ' + str(protocol.ke2) + '\n')
-    log.write('nb RAD54 : ' + str(protocol.nb_rad54) + '\n')
-    log.write('nb RDH54 : ' + str(protocol.nb_rdh54) + '\n')
-    log.write('allowed max mismatches : ' + str(protocol.threshold_mismatches) + '\n')
-    log.write('allowed consecutive mismatches : ' + str(protocol.consecutive_mismatches) + '\n')
+    log.write('kon : ' + str(simulation.protocol.kon) + '\n')
+    log.write('koff1 : ' + str(simulation.protocol.koff1) + '\n')
+    log.write('koff2 : ' + str(simulation.protocol.koff2) + '\n')
+    log.write('ke1 : ' + str(simulation.protocol.ke1) + '\n')
+    log.write('ke2 : ' + str(simulation.protocol.ke2) + '\n')
+    log.write('nb RAD54 : ' + str(simulation.protocol.nb_rad54) + '\n')
+    log.write('nb RDH54 : ' + str(simulation.protocol.nb_rdh54) + '\n')
+    log.write('allowed max mismatches : ' + str(simulation.protocol.threshold_mismatches) + '\n')
+    log.write('allowed consecutive mismatches : ' + str(simulation.protocol.consecutive_mismatches) + '\n')
     log.close()
 
 
@@ -45,8 +45,10 @@ def uncompress_genome(path: str):
         tar.close()
 
 
-def build_batch_dir(mybatch: Batch,
-                    dir_data: str):
+def build_batch_dir(
+        batch: Batch,
+        dir_data: str
+):
 
     uncompress_genome(dir_data)
 
@@ -63,13 +65,18 @@ def build_batch_dir(mybatch: Batch,
         shutil.rmtree(dir_batch)
         os.makedirs(dir_batch)
 
-    save_batch_logfile(path=dir_batch,
-                       mybatch=mybatch)
+    save_batch_logfile(
+        path=dir_batch,
+        batch=batch
+    )
 
     return dir_batch
 
 
-def build_simu_dir(dir_batch: str, protocol: Simu):
+def build_simu_dir(
+        dir_batch: str,
+        simulation: Simu
+):
     #   Construct all the needed directories to stored data and results
     #   By default the name / id of the simulation is the concatenation
     #   of its main parameters values
@@ -94,6 +101,6 @@ def build_simu_dir(dir_batch: str, protocol: Simu):
     if not os.path.exists(dir_plot):
         os.makedirs(dir_plot)
 
-    save_simu_logfile(path=dir_simu, protocol=protocol)
+    save_simu_logfile(path=dir_simu, simulation=simulation)
 
     return simu_id, dir_simu, dir_ts, dir_plot

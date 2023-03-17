@@ -47,14 +47,14 @@ def run(
 ):
 
     seed, timepoints, nb_cells, crosslink_density, microhomology_size, \
-        singlecell_saver, profiler, progressbar = sim_batch.get_params()
+        singlecell_saver, profiler, progressbar = sim_batch.protocol.get_params()
 
-    dir_batch = records.build_batch_dir(mybatch=sim_batch, dir_data=dir_data)
+    dir_batch = records.build_batch_dir(batch=sim_batch, dir_data=dir_data)
 
     #   Choose a random seed, if None, the randoms process with changes at each running time
     #   If the seed is fixed, every running try will be the same (very useful for debugging)
-    np.random.seed(sim_batch.seed)
-    random.seed(sim_batch.seed)
+    np.random.seed(sim_batch.protocol.seed)
+    random.seed(sim_batch.protocol.seed)
 
     idx_to_bins = {v: k for k, v in bins_to_idx.items()}
 
@@ -72,7 +72,7 @@ def run(
         """
         simu_id, dir_simu, dir_ts, dir_plot = records.build_simu_dir(
             dir_batch=dir_batch,
-            protocol=sim_protocol)
+            simulation=sim_protocol)
 
         """
         #####################################################################
@@ -197,10 +197,10 @@ def run(
                 #   information about formed Dloop
                 occupied_rad51 = OccupancyRAD51()
                 occupied_rad54 = OccupancyRAD54(
-                    nb_rad54=sim_protocol.nb_rad54,
-                    nb_rdh54=sim_protocol.nb_rdh54,
-                    size=sim_protocol.rad54_size,
-                    footprint=sim_protocol.rad54_fp)
+                    nb_rad54=sim_protocol.protocol.nb_rad54,
+                    nb_rdh54=sim_protocol.protocol.nb_rdh54,
+                    size=sim_protocol.protocol.rad54_size,
+                    footprint=sim_protocol.protocol.rad54_fp)
 
                 #   All the rad54 and rdh54 have to placed randomly along the filament
                 occupied_rad54.placement(filament.length)
@@ -227,8 +227,8 @@ def run(
                             rad54=occupied_rad54,
                             filament=filament,
                             genome=yeast_genome,
-                            cutoff_mm=sim_protocol.threshold_mismatches,
-                            consec_mm=sim_protocol.consecutive_mismatches,
+                            cutoff_mm=sim_protocol.protocol.threshold_mismatches,
+                            consec_mm=sim_protocol.protocol.consecutive_mismatches,
                             pattern_size=8)
 
                     """
@@ -244,7 +244,7 @@ def run(
                         current_timestep=t,
                         initial_binding_tries=sei_bindings_tries,
                         filament=filament,
-                        kon=sim_protocol.kon,
+                        kon=sim_protocol.protocol.kon,
                         bins_matrix=contact_bin_matrix,
                         idx_to_bins=idx_to_bins)
 
@@ -270,7 +270,7 @@ def run(
                     #   of homologies that it contains.
                     occupied_rad51 = fragment_disruption(
                         rad51=occupied_rad51,
-                        koff1=sim_protocol.koff1)
+                        koff1=sim_protocol.protocol.koff1)
                     """
                     #####################################################################
                     #######      GENOME INVASION / DLOOP FORMATION  /  KOFF2      #######
@@ -296,7 +296,7 @@ def run(
                     occupied_rad51, occupied_rad54 = dloop_disruption(
                         rad51=occupied_rad51,
                         rad54=occupied_rad54,
-                        koff2=sim_protocol.koff2)
+                        koff2=sim_protocol.protocol.koff2)
 
                     """    
                     #####################################################################
@@ -350,8 +350,8 @@ def run(
 
                     recombination = trigger_extension(
                         rad54=occupied_rad54,
-                        ke1=sim_protocol.ke1,
-                        ke2=sim_protocol.ke2)
+                        ke1=sim_protocol.protocol.ke1,
+                        ke2=sim_protocol.protocol.ke2)
 
                     if len(recombination) > 0:
                         if progressbar:

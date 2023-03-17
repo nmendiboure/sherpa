@@ -3,13 +3,16 @@
 import os
 import numpy as np
 
-import simulation as sim
+import system
 import utils.tools as tools
 import preprocess.hic_contacts_map as hic
 from classes.genome import Genome
 from classes.filament import Filament
+
 from classes.batch import Batch
 from classes.simulation import Simu
+from classes.batch import Protocol as BProtocol
+from classes.simulation import Protocol as SProtocol
 
 if __name__ == '__main__':
     """
@@ -57,38 +60,39 @@ if __name__ == '__main__':
     #######                           PARAMETERS: USER INPUTS                                  #######
     ##################################################################################################
     """
-    sim_batch = Batch()
-
-    sim_batch.seed = 759
-    sim_batch.timepoints = 4000
-    sim_batch.nb_cells = 20
-    sim_batch.crosslink_density = 500
-    sim_batch.microhomology_size = 8
-    sim_batch.singlecell_saver = 6
-    sim_batch.profiler = False
-    sim_batch.progressbar = True
-
+    batch = Batch()
+    batch_protocol = BProtocol()
+    batch_protocol.seed = 759
+    batch_protocol.timepoints = 3600
+    batch_protocol.nb_cells = 26
+    batch_protocol.crosslink_density = 500
+    batch_protocol.microhomology_size = 8
+    batch_protocol.singlecell_saver = 6
+    batch_protocol.profiler = False
+    batch_protocol.progressbar = True
     if tools.is_debug():
-        sim_batch.progressbar = False
-        sim_batch.profiler = False
+        batch_protocol.progressbar = False
+        batch_protocol.profiler = False
+    batch.protocol = batch_protocol
 
-    sim_protocol = Simu(
-        kon=0.8,
-        koff1=0.1,
-        koff2=0.02,
-        ke1=0.00001,
-        ke2=0.00001,
-        nb_rad54=9,
-        nb_rdh54=2,
-        rad54_size=15,
-        rad54_fp=6,
-        threshold_mismatches=4,
-        consecutive_mismatches=4)
+    simu = Simu()
+    simu_protocol = SProtocol()
+    simu_protocol.kon = 0.8
+    simu_protocol.koff1 = 0.2
+    simu_protocol.koff2 = 0.02
+    simu_protocol.ke1 = 0.000001
+    simu_protocol.ke2 = 0.000001
+    simu_protocol.nb_rad54 = 9
+    simu_protocol.nb_rdh54 = 2
+    simu_protocol.rad54_size = 15
+    simu_protocol.rad54_fp = 6
+    simu_protocol.threshold_mismatches = 4
+    simu_protocol.consecutive_mismatches = 4
+    simu.protocol = simu_protocol
+    batch.simulations.append(simu)
 
-    sim_batch.simulations.append(sim_protocol)
-
-    sim.run(
-        sim_batch=sim_batch,
+    system.run(
+        sim_batch=batch,
         dir_data=data_dir,
         yeast_genome=yeast_genome,
         filaments_list=filaments_list,
@@ -96,4 +100,5 @@ if __name__ == '__main__':
         contact_bin_matrix=contact_bin_matrix,
         bins_to_idx=bins_to_idx,
         lys2_pos=lys2_pos,
-        lys2_bins=lys2_bins)
+        lys2_bins=lys2_bins
+    )

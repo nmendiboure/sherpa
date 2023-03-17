@@ -1,8 +1,4 @@
-from dataclasses import dataclass
-
-
-@dataclass
-class Simu(object):
+class Protocol(object):
     """
     This allows to initialize a simulation specific protocol.
     That protocol will contain all the parameters that a simulation needs to run properly.
@@ -17,17 +13,22 @@ class Simu(object):
     #   nb_rdh54 : int, number of rdh54 to place on the filament
     #   mismatches : tuple(int, int), [0] number of maximum allowed mismatches per elongation / tethering
     #                                 [1] number of consecutive mismatches allowed per elongation / tethering
+    def __init__(self):
+        self.kon: float | int = 0.
+        self.koff1: float | int = 0.
+        self.koff2: float | int = 0.
+        self.ke1: float | int = 0.
+        self.ke2: float | int = 0.
+        self.nb_rad54: int = 0
+        self.nb_rdh54: int = 0
+        self.rad54_size: int = 0
+        self.rad54_fp: int = 0
+        self.threshold_mismatches: int = 0
+        self.consecutive_mismatches: int = 0
 
-    kon: float | int
-    koff1: float | int
-    koff2: float | int
-    ke1: float | int
-    ke2: float | int
-    nb_rad54: int
-    nb_rdh54: int
-    rad54_size: int
-    rad54_fp: int
-    threshold_mismatches: int
-    consecutive_mismatches: int
+
+class Simu(object):
+    def __init__(self):
+        self.protocol: Protocol = Protocol()
 
 
