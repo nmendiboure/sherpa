@@ -10,7 +10,7 @@ from typing import List
 import utils.records as records
 
 from core.invasion import genome_wide_sei, pre_extension, dloop_formation, trigger_extension
-from core.tethering import extension
+from core.extension import zippering
 from core.disruption import fragment_disruption, dloop_disruption
 
 import plots as plots
@@ -223,7 +223,7 @@ def run(
                         #   to form bigger and stronger fragment
                         #   This will only work if the fragment has been previously classified as
                         #       extendable by the 'pre_extension' function
-                        occupied_rad51 = extension(
+                        occupied_rad51 = zippering(
                             rad51=occupied_rad51,
                             rad54=occupied_rad54,
                             filament=filament,

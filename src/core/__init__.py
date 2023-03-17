@@ -1,6 +1,6 @@
 # __init__.py
 
-from .tethering import extension
+from .extension import extension
 from .disruption import dloop_disruption
 from .disruption import fragment_disruption
 from .invasion import genome_wide_sei

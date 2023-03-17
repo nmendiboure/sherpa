@@ -15,7 +15,7 @@ from classes.fragment import Fragment
 """
 
 
-def extension(
+def zippering(
         rad51: OccupancyRAD51,
         rad54: OccupancyRAD54,
         filament: Filament,
