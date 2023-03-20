@@ -92,7 +92,7 @@ if __name__ == '__main__':
     batch.simulations.append(simu)
 
     system.run(
-        sim_batch=batch,
+        batch=batch,
         dir_data=data_dir,
         yeast_genome=yeast_genome,
         filaments_list=filaments_list,
