@@ -2,20 +2,21 @@ import numpy as np
 import random
 
 from typing import List
-from .protocol import SimuProtocol
-from .filament import Filament
-from .genome import Genome
-from .donor import Donor
+
+import classes.protocol as protocol
+import classes.filament as filament
+import classes.genome as genome
+import classes.donor as donor
 
 import preprocess.hic_contacts_map as hic
 
 
 class Simu(object):
     def __init__(self):
-        self.protocol: SimuProtocol = SimuProtocol()
-        self.filaments: List[Filament] = []
-        self.genome: Genome = Genome(name='', read_format='')
-        self.donor: Donor = Donor(name='', positions=[], bins=[])
+        self.protocol: protocol.SimuProtocol = protocol.SimuProtocol()
+        self.filaments: List[filament.Filament] = []
+        self.genome: genome.Genome = genome.Genome(name='', read_format='')
+        self.donor: donor.Donor = donor.Donor(name='', positions=[], bins=[])
         self.contacts_bins: dict = {}
 
     def set_seed(self):

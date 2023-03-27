@@ -1,7 +1,7 @@
-import pandas as pd
 from typing import List
-from .protocol import GlobalProtocol
-from .simulation import Simu
+
+import classes.protocol as protocol
+import classes.simulation as simulation
 
 
 class Batch(object):
@@ -11,8 +11,8 @@ class Batch(object):
 
     #   simulations : list of Simu, to run multiple simulations
     def __init__(self):
-        self.simulations: List[Simu] = []
-        self.protocol: GlobalProtocol = GlobalProtocol()
+        self.simulations: List[simulation.Simu] = []
+        self.protocol: protocol.GlobalProtocol = protocol.GlobalProtocol()
 
 
     #   TODO : need a remake, maybe in the Simu classe directly

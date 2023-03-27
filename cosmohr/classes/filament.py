@@ -2,8 +2,9 @@ import numpy as np
 from typing import Optional, List
 from Bio.Seq import Seq
 import utils.tools as tools
-from classes.genome import Genome
-from classes.microhomology import MicroHomology
+
+import classes.genome as genome
+import classes.microhomology as microhomology
 
 
 class Filament(object):
@@ -27,7 +28,7 @@ class Filament(object):
         self.uid: str | int = uid
         self.length: int = len(self.sequence)
         self.name: str = name
-        self.microhomologies: List[MicroHomology] = []
+        self.microhomologies: List[microhomology.MicroHomology] = []
         self.micro_sequences: List[str] = []
         self.micro_occurrences: List[int] = []
         self.micro_probabilities: List[int] | np.ndarray = []
@@ -45,13 +46,13 @@ class Filament(object):
         for i in range(self.length - kmer_size + 1):
             micro_seq = Seq(self.sequence[i: i + kmer_size])
             microhomologies_sequences.append(micro_seq)
-            microhomologies_list.append(MicroHomology(sequence=micro_seq, uid=i))
+            microhomologies_list.append(microhomology.MicroHomology(sequence=micro_seq, uid=i))
         self.micro_sequences = microhomologies_sequences
         self.microhomologies = microhomologies_list
 
     def compute_microhomologies_attributes(
             self,
-            genome: Genome,
+            genome: genome.Genome,
             bin_size: int,
             verbose: Optional[bool] = True
     ):

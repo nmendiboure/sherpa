@@ -9,10 +9,9 @@ import preprocess.hic_contacts_map as hic
 from classes.genome import Genome
 from classes.filament import Filament
 
-from classes.batch import Batch
-from classes.simulation import Simu
-from classes.batch import GlobalProtocol
-from classes.simulation import SimuProtocol
+import classes.batch as batch
+import classes.simulation as simulation
+import classes.protocol as protocol
 
 if __name__ == '__main__':
     """
@@ -59,8 +58,8 @@ if __name__ == '__main__':
     #######                           PARAMETERS: USER INPUTS                                  #######
     ##################################################################################################
     """
-    batch = Batch()
-    batch_protocol = GlobalProtocol()
+    batch = batch.Batch()
+    batch_protocol = protocol.GlobalProtocol()
     batch_protocol.seed = 759
     batch_protocol.timepoints = 3600
     batch_protocol.nb_cells = 26
@@ -74,8 +73,8 @@ if __name__ == '__main__':
         batch_protocol.profiler = False
     batch.protocol = batch_protocol
 
-    simu = Simu()
-    simu_protocol = SimuProtocol()
+    simu = simulation.Simu()
+    simu_protocol = protocol.SimuProtocol()
     simu_protocol.kon = 0.8
     simu_protocol.koff1 = 0.2
     simu_protocol.koff2 = 0.02

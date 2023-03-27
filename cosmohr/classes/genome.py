@@ -1,7 +1,10 @@
 from typing import Optional
 from Bio.SeqIO.FastaIO import FastaIterator
+
 import utils.tools as tools
 import utils.regex as bioreg
+
+import json
 
 
 class Genome(object):
@@ -46,3 +49,7 @@ class Genome(object):
         #   Save to Genome object as a binary file called pickle
         file_name = path + self.name + '_genome_object.pickle'
         tools.dump_pickle(self, file_name)
+
+    def to_json(self, path: str):
+        with open(path, 'w') as f:
+            json.dump(self.__dict__, f)

@@ -2,7 +2,7 @@ import random as rnd
 from Bio.Seq import Seq
 import utils.tools as tools
 import utils.regex as bioreg
-from classes.genome import Genome
+import classes.genome as genome
 
 
 class MicroHomology(object):
@@ -26,7 +26,7 @@ class MicroHomology(object):
         self.bins_freq: dict = {}
         self.bins_locations: dict = {}
 
-    def compute_frequencies_and_occurrences(self, genome: Genome, bin_size: int):
+    def compute_frequencies_and_occurrences(self, genome: genome.Genome, bin_size: int):
         """
         :param genome: Genome, genome of the donor
         :param bin_size: int, bins are regular range of chromosomal region
