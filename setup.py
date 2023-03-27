@@ -9,8 +9,8 @@ with open("README.md", "r") as fh:
 setuptools.setup(
     name="dna_repair",
     version="1.0-alpha4",
-    package_dir={"": "src"},
-    packages=setuptools.find_packages(where="src"),
+    package_dir={"": "cosmohr"},
+    packages=setuptools.find_packages(where="cosmohr"),
     install_requires=[
         'pandas', 'numpy', 'matplotlib', 'seaborn', 'biopython', 'tqdm',
     ],
