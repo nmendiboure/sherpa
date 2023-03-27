@@ -9,28 +9,25 @@ from classes.filament import Filament
 from classes.microhomology import MicroHomology
 
 
-def contacts_bins_format(hic_contacts: str,
-                         mh_bins_occurrences: str,
-                         bin_size: int) -> Tuple[np.ndarray, dict]:
+def contacts_bins_format(
+        hic_contacts: str,
+        mh_bins_occurrences: str
+) -> Tuple[np.ndarray, dict]:
 
-    df_mh_bins_occurrences = pd.read_csv(mh_bins_occurrences, index_col=0)
-    bins_list_1 = np.array([col for col in df_mh_bins_occurrences.columns][1:], dtype='<U22')
+    df1 = pd.read_csv(mh_bins_occurrences, sep=',')
+    df2 = pd.read_csv(hic_contacts, sep="\t", header=0)
+    df2.insert(0, 'bins', df2['chrom'] + '_' + df2['start_pos'].astype(str) + '_' + df2['end_pos'].astype(str))
 
-    df_hic_contacts_per_bin = pd.read_csv(hic_contacts, sep="\t", header=0)
-    bins_list_2 = []
-
-    for i in range(df_hic_contacts_per_bin.shape[0]):
-        current_bin = str(df_hic_contacts_per_bin.iloc[i, 0]) + "_" +  \
-              str(df_hic_contacts_per_bin.iloc[i, 1]) + "_" + \
-              str(df_hic_contacts_per_bin.iloc[i, 1] + bin_size)
-        bins_list_2.append(current_bin)
+    bins_list_1 = df1.columns[1:].values
+    bins_list_2 = df2['bins'].values
 
     to_remove = np.where(~np.isin(bins_list_1, bins_list_2))[0]
-    new_microhomologies_bins_occurrences = df_mh_bins_occurrences.drop(columns=bins_list_1[to_remove])
-    contacts_bins_matrix = \
-        new_microhomologies_bins_occurrences.iloc[:, 1:].to_numpy() * df_hic_contacts_per_bin['frequencies'].values
+    if len(to_remove) > 0:
+        df1 = df1.drop(columns=bins_list_1[to_remove])
+
+    contacts_bins_mat = df1.iloc[:, 1:].to_numpy() * df2['frequencies'].to_numpy()
     bins_to_ids = {k: v for v, k in enumerate(bins_list_2)}
-    return contacts_bins_matrix, bins_to_ids
+    return contacts_bins_mat, bins_to_ids
 
 
 def compute_microhomologies_bins_occurrences(microhomologies_list: list,

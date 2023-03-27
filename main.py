@@ -11,8 +11,8 @@ from classes.filament import Filament
 
 from classes.batch import Batch
 from classes.simulation import Simu
-from classes.batch import Protocol as BProtocol
-from classes.simulation import Protocol as SProtocol
+from classes.batch import GlobalProtocol
+from classes.simulation import SimuProtocol
 
 if __name__ == '__main__':
     """
@@ -45,8 +45,7 @@ if __name__ == '__main__':
 
     contact_bin_matrix, bins_to_idx = hic.contacts_bins_format(
         hic_contacts=data_dir + "lys2/AD241_PCRdupkept_ssHiC_freq_20kb.tsv",
-        mh_bins_occurrences=data_dir + "lys2/microhomologies_20kb_occurrences.csv",
-        bin_size=20000)
+        mh_bins_occurrences=data_dir + "lys2/microhomologies_20kb_occurrences.csv")
 
     #   We have three dictionaries :
     #   bins_to_idx : for instance 'chr1_0_10000' -> 0, 'chr1_10000_1_20000' -> 1 etc ..
@@ -61,7 +60,7 @@ if __name__ == '__main__':
     ##################################################################################################
     """
     batch = Batch()
-    batch_protocol = BProtocol()
+    batch_protocol = GlobalProtocol()
     batch_protocol.seed = 759
     batch_protocol.timepoints = 3600
     batch_protocol.nb_cells = 26
@@ -76,7 +75,7 @@ if __name__ == '__main__':
     batch.protocol = batch_protocol
 
     simu = Simu()
-    simu_protocol = SProtocol()
+    simu_protocol = SimuProtocol()
     simu_protocol.kon = 0.8
     simu_protocol.koff1 = 0.2
     simu_protocol.koff2 = 0.02
