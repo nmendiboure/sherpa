@@ -3,20 +3,20 @@ import random
 
 from typing import List
 
-import classes.protocol as protocol
-import classes.filament as filament
-import classes.genome as genome
-import classes.donor as donor
-
+from classes.genome import Genome
+from classes.filament import Filament
+from classes.donor import Donor
+from classes.protocol import SimuProtocol
 import preprocess.hic_contacts_map as hic
 
 
 class Simu(object):
+
     def __init__(self):
-        self.protocol: protocol.SimuProtocol = protocol.SimuProtocol()
-        self.filaments: List[filament.Filament] = []
-        self.genome: genome.Genome = genome.Genome(name='', read_format='')
-        self.donor: donor.Donor = donor.Donor(name='', positions=[], bins=[])
+        self.protocol: SimuProtocol = SimuProtocol()
+        self.filaments: List[Filament] = []
+        self.genome: Genome = Genome(name='', read_format='')
+        self.donors: List[Donor] = []
         self.contacts_bins: dict = {}
 
     def set_seed(self):
@@ -25,16 +25,36 @@ class Simu(object):
         np.random.seed(self.protocol.seed)
         random.seed(self.protocol.seed)
 
+    def add_donor(self, new_donor: Donor):
+        self.donors.append(new_donor)
+
+    def add_filament(self, new_filament: Filament):
+        self.filaments.append(new_filament)
+
     def make_contact_bins(
             self,
-            bin_size: int,
             path_to_hic_map: str,
             path_to_micro_occurrence_per_bin: str
     ):
+        #   Load contact matrix which has also been preprocessed.
+        #   It is a concatenation of 1) Hi-C contact matrix between DSB break site and other bins in the genome
+        #   and 2) the number of occurrence for each microhomologies of the filament
+        #   in the genome wide (generally segment of 8 nts)
+        contact_bin_matrix, bins_to_idx = hic.contacts_bins_format(
+            hic_contacts=path_to_hic_map,
+            mh_bins_occurrences=path_to_micro_occurrence_per_bin)
 
-        pass
+        #   bins_to_idx : for instance 'chr1_0_10000' -> 0, 'chr1_10000_1_20000' -> 1 etc ..
+        #   idx_to_bins : bins_to_idx but keys become values and values become keys
+        idx_to_bins = {v: k for k, v in bins_to_idx.items()}
+
+        self.contacts_bins['matrix'] = contact_bin_matrix
+        self.contacts_bins['bins_to_idx'] = bins_to_idx
+        self.contacts_bins['idx_to_bins'] = idx_to_bins
 
     def init(self):
+        self.set_seed()
+
         pass
 
 

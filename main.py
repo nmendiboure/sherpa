@@ -8,56 +8,17 @@ import utils.tools as tools
 import preprocess.hic_contacts_map as hic
 from classes.genome import Genome
 from classes.filament import Filament
+from classes.donor import Donor
 
 import classes.batch as batch
 import classes.simulation as simulation
 import classes.protocol as protocol
 
 if __name__ == '__main__':
-    """
-    ################################################################################################
-    #######                                   IMPORT DATA                                    #######
-    ################################################################################################
-    """
-
     cwd = os.getcwd()
     data_dir = cwd + '/data/'
-    yeast_genome = tools.load_pickle(data_dir + 'lys2/pickle/yeast_genome_object.pickle')
-    if isinstance(yeast_genome, Genome):
-        print('pickle : Successful importation of the Yeast genome')
-    LY = tools.load_pickle(data_dir + 'lys2/pickle/LY_filament_object.pickle')
-    if isinstance(LY, Filament):
-        print('pickle : Successful importation of LY filament')
 
-    #   Expected donor (LYS2) information / location
-    lys2_pos = np.array(['chr2_3to5_' + str(p) for p in np.arange(339258, 343437)], dtype='<U18')
-    #   set according to the size of bins used in contact maps
-    lys2_bins = np.array(['chr2_320000_340000', 'chr2_340000_360000'], dtype='<U22')
-
-    filaments_list = [LY]
-    filaments_uid = [LY.uid]
-
-    #   Load contact matrix which has also been preprocessed.
-    #   It is a concatenation of 1) Hi-C contact matrix between DSB break site and other bins in the genome
-    #   and 2) the number of occurrence for each microhomologies of the filament
-    #   in the genome wide (generally segment of 8 nts)
-
-    contact_bin_matrix, bins_to_idx = hic.contacts_bins_format(
-        hic_contacts=data_dir + "lys2/AD241_PCRdupkept_ssHiC_freq_20kb.tsv",
-        mh_bins_occurrences=data_dir + "lys2/microhomologies_20kb_occurrences.csv")
-
-    #   We have three dictionaries :
-    #   bins_to_idx : for instance 'chr1_0_10000' -> 0, 'chr1_10000_1_20000' -> 1 etc ..
-    #   bins_to_freq : the contact frequency between the filament and the genome bins
-    #       for instance : 'chr1_0_10000' -> 0.000239, 'chr1_10000_1_20000' -> 0.0000596
-    #   idx_to_bins : bins_to_idx but keys become values and values become keys
-    idx_to_bins = {v: k for k, v in bins_to_idx.items()}
-
-    """
-    ##################################################################################################
-    #######                           PARAMETERS: USER INPUTS                                  #######
-    ##################################################################################################
-    """
+    #   CREATING BATCH
     batch = batch.Batch()
     batch_protocol = protocol.GlobalProtocol()
     batch_protocol.seed = 759
@@ -73,6 +34,7 @@ if __name__ == '__main__':
         batch_protocol.profiler = False
     batch.protocol = batch_protocol
 
+    #   CREATING SIMULATION
     simu = simulation.Simu()
     simu_protocol = protocol.SimuProtocol()
     simu_protocol.kon = 0.8
@@ -87,16 +49,26 @@ if __name__ == '__main__':
     simu_protocol.threshold_mismatches = 4
     simu_protocol.consecutive_mismatches = 4
     simu.protocol = simu_protocol
-    batch.simulations.append(simu)
 
-    system.run(
-        batch=batch,
-        dir_data=data_dir,
-        yeast_genome=yeast_genome,
-        filaments_list=filaments_list,
-        filaments_uid=filaments_uid,
-        contact_bin_matrix=contact_bin_matrix,
-        bins_to_idx=bins_to_idx,
-        lys2_pos=lys2_pos,
-        lys2_bins=lys2_bins
+    yeast_genome = tools.load_pickle(data_dir + 'lys2/pickle/yeast_genome_object.pickle')
+    if isinstance(yeast_genome, Genome):
+        print('pickle : Successful importation of the Yeast genome')
+        simu.genome = yeast_genome
+    LY = tools.load_pickle(data_dir + 'lys2/pickle/LY_filament_object.pickle')
+    if isinstance(LY, Filament):
+        print('pickle : Successful importation of LY filament')
+        simu.add_filament(LY)
+
+    #   Expected donor (LYS2) information / location
+    lys2 = Donor(
+        name='lys2',
+        positions=np.array(['chr2_3to5_' + str(p) for p in np.arange(339258, 343437)], dtype='<U18'),
+        bins=np.array(['chr2_320000_340000', 'chr2_340000_360000'], dtype='<U22')
     )
+
+    simu.add_donor(lys2)
+    simu.make_contact_bins(
+        path_to_hic_map=data_dir+"lys2/AD241_PCRdupkept_ssHiC_freq_20kb.tsv",
+        path_to_micro_occurrence_per_bin=data_dir+"lys2/microhomologies_20kb_occurrences.csv")
+
+    batch.simulations.append(simu)
