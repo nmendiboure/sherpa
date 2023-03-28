@@ -31,6 +31,7 @@ if __name__ == '__main__':
         batch_protocol.profiler = False
     batch.protocol = batch_protocol
     batch.dirs['cwd'] = cwd
+    batch.build_dirs()
 
     #   CREATING SIMULATION
     simu = simulation.Simu()
@@ -69,7 +70,5 @@ if __name__ == '__main__':
         path_to_hic_map=cwd+"/data/lys2/AD241_PCRdupkept_ssHiC_freq_20kb.tsv",
         path_to_micro_occurrence_per_bin=cwd+"/data/lys2/microhomologies_20kb_occurrences.csv")
 
-    batch.simulations.append(simu)
-    batch.build_dirs()
-
+    batch.add_simu(simu)
     pass

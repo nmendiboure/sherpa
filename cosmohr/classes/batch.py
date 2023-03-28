@@ -17,6 +17,11 @@ class Batch(object):
         self.dirs: dict = {}
         self.protocol: protocol.GlobalProtocol = protocol.GlobalProtocol()
 
+    def add_simu(self, new_simu: simulation.Simu):
+        new_simu.dirs = self.dirs
+        new_simu.build_dirs()
+        self.simulations.append(new_simu)
+
     def make_logfile(self):
         log_path = os.path.join(self.dirs['batch'], "log.txt")
         log = open(log_path, "w")
