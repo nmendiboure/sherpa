@@ -1,78 +1,113 @@
-#!/usr/bin/env  python3
-
+import os
+import shutil
 import numpy as np
 import cProfile
-import random
 from tqdm.auto import tqdm
 from time import sleep
-from typing import List
+from typing import List, Dict
+from datetime import datetime
 
-import utils.records as records
+import preprocess.hic_contacts_map as hic
+import plots as plots
 
 from core.invasion import genome_wide_sei, dloop_formation, trigger_extension
 from core.extension import pre_extension, zippering
 from core.disruption import fragment_disruption, dloop_disruption
 
-import plots as plots
-
 from classes.rad51 import OccupancyRAD51
 from classes.rad54 import OccupancyRAD54
 from classes.genome import Genome
 from classes.filament import Filament
-from classes.batch import Batch
-from classes.experiment import PopTimeSeries, BindingTimeSeries, FilamentContactBins, DloopContactBins
+from classes.donor import Donor
+from system.protocol import SimuProtocol
+from system.experiment import PopTimeSeries, BindingTimeSeries, FilamentContactBins, DloopContactBins
 
 
-"""
-#################################################################################################
-#################################################################################################
-####### #######                                                                   ####### ####### 
-#######                                    RUN SIMULATION                                 #######
-####### #######                                                                   ####### ####### 
-#################################################################################################
-#################################################################################################
-"""
+class Simu(object):
 
+    def __init__(self):
+        self.uid = ''
+        self.protocol: SimuProtocol = SimuProtocol()
+        self.filaments: List[Filament] = []
+        self.genome: Genome = Genome(name='', read_format='')
+        self.donors: Dict[str, Donor] = {}
+        self.contacts_bins: dict = {}
+        self.dirs: dict = {}
 
-def run(
-        batch: Batch,
-        dir_data: str,
-        yeast_genome: Genome,
-        filaments_list: List[Filament],
-        filaments_uid: List[int | str],
-        contact_bin_matrix: np.ndarray,
-        bins_to_idx: dict,
-        lys2_pos: np.ndarray[int],
-        lys2_bins: np.ndarray[str]
-):
+    def add_donor(self, new_donor: Donor):
+        key = new_donor.name.upper()
+        self.donors[key] = new_donor
 
-    seed, timepoints, nb_cells, crosslink_density, microhomology_size, \
-        singlecell_saver, profiler, progressbar = batch.protocol.get_params()
+    def add_filament(self, new_filament: Filament):
+        self.filaments.append(new_filament)
 
-    dir_batch = records.build_batch_dir(batch=batch, dir_data=dir_data)
+    def make_logfile(self):
+        log_path = os.path.join(self.dirs['simu'], "log.txt")
+        log = open(log_path, "w")
+        log.write('SIMULATION PARAMETERS LOGFILE \n\n')
+        log.write('kon : ' + str(self.protocol.kon) + '\n')
+        log.write('koff1 : ' + str(self.protocol.koff1) + '\n')
+        log.write('koff2 : ' + str(self.protocol.koff2) + '\n')
+        log.write('ke1 : ' + str(self.protocol.ke1) + '\n')
+        log.write('ke2 : ' + str(self.protocol.ke2) + '\n')
+        log.write('nb RAD54 : ' + str(self.protocol.nb_rad54) + '\n')
+        log.write('nb RDH54 : ' + str(self.protocol.nb_rdh54) + '\n')
+        log.write('allowed max mismatches : ' + str(self.protocol.threshold_mismatches) + '\n')
+        log.write('allowed consecutive mismatches : ' + str(self.protocol.consecutive_mismatches) + '\n')
+        log.close()
 
-    #   Choose a random seed, if None, the randoms process with changes at each running time
-    #   If the seed is fixed, every running try will be the same (very useful for debugging)
-    np.random.seed(batch.protocol.seed)
-    random.seed(batch.protocol.seed)
+    def build_dirs(self):
+        #   Construct all the needed directories to stored data and results
+        #   By default the name / id of the simulation is the concatenation
+        #   of its main parameters values
+        now = datetime.now()
+        self.uid = 'simu--' + now.strftime("%H:%M:%S")
+        self.dirs['simu'] = os.path.join(self.dirs['batch'], self.uid)
+        self.dirs['timeseries'] = os.path.join(self.dirs['simu'], 'timeseries')
+        self.dirs['plots'] = os.path.join(self.dirs['simu'], 'plots')
 
-    idx_to_bins = {v: k for k, v in bins_to_idx.items()}
+        if not os.path.exists(self.dirs['simu']):
+            os.makedirs(self.dirs['simu'])
+        else:
+            shutil.rmtree(self.dirs['simu'])
+            os.makedirs(self.dirs['simu'])
+        os.makedirs(self.dirs['timeseries'])
+        os.makedirs(self.dirs['plots'])
+        self.make_logfile()
 
-    for simu in batch.simulations:
+    def make_contact_bins(
+            self,
+            path_to_hic_map: str,
+            path_to_micro_occurrence_per_bin: str
+    ):
+        #   Load contact matrix which has also been preprocessed.
+        #   It is a concatenation of 1) Hi-C contact matrix between DSB break site and other bins in the genome
+        #   and 2) the number of occurrence for each microhomologies of the filament
+        #   in the genome wide (generally segment of 8 nts)
+        contact_bin_matrix, bins_to_idx = hic.contacts_bins_format(
+            hic_contacts=path_to_hic_map,
+            mh_bins_occurrences=path_to_micro_occurrence_per_bin)
+
+        #   bins_to_idx : for instance 'chr1_0_10000' -> 0, 'chr1_10000_1_20000' -> 1 etc ..
+        #   idx_to_bins : bins_to_idx but keys become values and values become keys
+        idx_to_bins = {v: k for k, v in bins_to_idx.items()}
+
+        self.contacts_bins['matrix'] = contact_bin_matrix
+        self.contacts_bins['bins_to_idx'] = bins_to_idx
+        self.contacts_bins['idx_to_bins'] = idx_to_bins
+
+    def run(self):
+        cells = self.protocol.nb_cells
+        timepoints = self.protocol.timepoints
+        profiler = None
+        progressbar = self.protocol.progressbar
+        microhomology_size = self.protocol.microhomology_size
+        filaments_uid = [flt.uid for flt in self.filaments]
+
         #   Start profiler if the user set it as True
-        if profiler:
+        if self.protocol.profiler:
             profiler = cProfile.Profile()
             profiler.enable()
-
-        #   for each simulation in batch
-        """
-        #####################################################################
-        #######                 BUILDING SIMU DIRECTORY              #######
-        #####################################################################
-        """
-        simu_id, dir_simu, dir_ts, dir_plot = records.build_simu_dir(
-            dir_batch=dir_batch,
-            simulation=simu)
 
         """
         #####################################################################
@@ -82,19 +117,19 @@ def run(
         #   Initialize PopTimeSeries object for aggregated individual trajectories
         #   Initialize FilamentContactBins object to stored contact between filament and bins over time
         pop_time_series = PopTimeSeries(
-            timepoints=timepoints,
+            timepoints=self.protocol.timepoints,
             lengths=filaments_uid,
             prob_detect={})
 
         filament_contacts = FilamentContactBins(
             timepoints=timepoints,
-            bins=list(bins_to_idx.keys()),
+            bins=list(self.contacts_bins['bins_to_idx'].keys()),
             lengths=filaments_uid)
 
         dloop_contacts = DloopContactBins(
             timepoints=timepoints,
-            bins=list(bins_to_idx.keys()),
-            cells=nb_cells,
+            bins=list(self.contacts_bins['bins_to_idx'].keys()),
+            cells=cells,
             lengths=filaments_uid)
 
         #   Proper creation and separation of data stored for each filament,
@@ -113,7 +148,7 @@ def run(
         if progressbar:
             #  Whole simulation Progressbar
             n_pbar = tqdm(
-                total=nb_cells * len(filaments_list) * timepoints,
+                total=cells * len(self.filaments) * timepoints,
                 position=0,
                 desc='Simulation',
                 leave=True,
@@ -122,7 +157,7 @@ def run(
 
             #  Cell Progressbar
             c_pbar = tqdm(
-                total=nb_cells,
+                total=cells,
                 position=1,
                 desc='Cell',
                 leave=True,
@@ -131,7 +166,7 @@ def run(
 
             #  Filament Progressbar
             f_pbar = tqdm(
-                total=len(filaments_list),
+                total=len(self.filaments),
                 position=2,
                 desc='Filament',
                 leave=True,
@@ -148,18 +183,15 @@ def run(
                 bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
 
         """
-        #####################################################################
-        #######                 START SIMULATION                      #######
-        #####################################################################
+        #################################################################################################
+        ####### #######                                                                   ####### ####### 
+        #######                                  START SIMULATION                                 #######
+        ####### #######                                                                   ####### ####### 
+        #################################################################################################
         """
-        #   The simulation is in the form :
-        #       for each cell in cells:
-        #           for each filament in filaments:
-        #               for t in timestep:
-        #                   run
 
         """ --- FOR EACH CELL --- """
-        for cell in range(nb_cells):
+        for cell in range(cells):
             #   Initialize a BindingTimeSeries to record for a certain number of cell,
             #   their individual trajectories, such as number of homologies/hetetologies
             #   or average length of dloop size etc ...
@@ -178,7 +210,7 @@ def run(
             """ --- FOR EACH FRAGMENT --- """
             if progressbar:
                 f_pbar.reset()
-            for filament in filaments_list:
+            for filament in self.filaments:
 
                 """
                 #####################################################################
@@ -197,10 +229,10 @@ def run(
                 #   information about formed Dloop
                 occupied_rad51 = OccupancyRAD51()
                 occupied_rad54 = OccupancyRAD54(
-                    nb_rad54=simu.protocol.nb_rad54,
-                    nb_rdh54=simu.protocol.nb_rdh54,
-                    size=simu.protocol.rad54_size,
-                    footprint=simu.protocol.rad54_fp)
+                    nb_rad54=self.protocol.nb_rad54,
+                    nb_rdh54=self.protocol.nb_rdh54,
+                    size=self.protocol.rad54_size,
+                    footprint=self.protocol.rad54_fp)
 
                 #   All the rad54 and rdh54 have to placed randomly along the filament
                 occupied_rad54.placement(filament.length)
@@ -210,7 +242,6 @@ def run(
                 if progressbar:
                     t_pbar.reset()
                 for t in range(timepoints):
-
                     if len(occupied_rad51.fragments) > 0:
                         """
                         #####################################################################
@@ -226,9 +257,9 @@ def run(
                             rad51=occupied_rad51,
                             rad54=occupied_rad54,
                             filament=filament,
-                            genome=yeast_genome,
-                            cutoff_mm=simu.protocol.threshold_mismatches,
-                            consec_mm=simu.protocol.consecutive_mismatches,
+                            genome=self.genome,
+                            cutoff_mm=self.protocol.threshold_mismatches,
+                            consec_mm=self.protocol.consecutive_mismatches,
                             pattern_size=8)
 
                     """
@@ -244,9 +275,9 @@ def run(
                         current_timestep=t,
                         initial_binding_tries=sei_bindings_tries,
                         filament=filament,
-                        kon=simu.protocol.kon,
-                        bins_matrix=contact_bin_matrix,
-                        idx_to_bins=idx_to_bins)
+                        kon=self.protocol.kon,
+                        bins_matrix=self.contacts_bins['matrix'],
+                        idx_to_bins=self.contacts_bins['idx_to_bins'])
 
                     #   For each new bound microhomologies, we look if they are extendable, at least for pattern of
                     #       x (parameters 'extendable_size') nts at both right
@@ -254,7 +285,7 @@ def run(
                     occupied_rad51 = pre_extension(
                         rad51=occupied_rad51,
                         filament=filament,
-                        genome=yeast_genome,
+                        genome=self.genome,
                         mismatches_threshold=1,
                         extendable_size=3)
 
@@ -270,7 +301,7 @@ def run(
                     #   of homologies that it contains.
                     occupied_rad51 = fragment_disruption(
                         rad51=occupied_rad51,
-                        koff1=simu.protocol.koff1)
+                        koff1=self.protocol.koff1)
                     """
                     #####################################################################
                     #######      GENOME INVASION / DLOOP FORMATION  /  KOFF2      #######
@@ -296,18 +327,21 @@ def run(
                     occupied_rad51, occupied_rad54 = dloop_disruption(
                         rad51=occupied_rad51,
                         rad54=occupied_rad54,
-                        koff2=simu.protocol.koff2)
+                        koff2=self.protocol.koff2)
 
                     """    
                     #####################################################################
                     #######              PROBABILITY OF DETECTION                 #######
                     #####################################################################
                     """
+                    #   TODO : anticipate the case where we have more than one donor
+
                     #   probability of detection, as attribute of the PopTimeSeries object,
                     #   makes the links with the experimental results of DLC and maybe DLE
                     #   We arbitrary choose a crosslink density of 500 nts
-                    occupancies, heterologies, homologies = occupied_rad51.get_binding_stats(lys2_pos, lys2_bins)
-                    prob_detection = homologies / crosslink_density
+                    occupancies, heterologies, homologies = occupied_rad51.get_binding_stats(
+                        self.donors['LYS2'].positions, self.donors['LYS2'].positions)
+                    prob_detection = homologies / self.protocol.crosslink_density
                     if prob_detection > 1:
                         prob_detection = 1
                     pop_time_series.prob_detect[filament.uid][t] += prob_detection
@@ -321,12 +355,12 @@ def run(
                     if len(current_filament_contacts) > 0:
                         for ctc in list(current_filament_contacts.keys()):
                             if ctc != 'null':
-                                ctc_idx = bins_to_idx[ctc]
+                                ctc_idx = self.contacts_bins['bins_to_idx'][ctc]
                                 filament_contacts.contacts[filament.uid][t][ctc_idx] += current_filament_contacts[ctc]
 
                         if len(occupied_rad54.dloops) > 0:
                             for dlp in list(occupied_rad54.dloops.values()):
-                                ctc_idx = bins_to_idx[dlp.donor_bin]
+                                ctc_idx = self.contacts_bins['bins_to_idx'][dlp.donor_bin]
                                 if dlp.creation_time == t:
                                     dloop_contacts.dloop_counter[filament.uid][cell, ctc_idx] += 1
                                     dloop_contacts.dloop_size[filament.uid][dlp.donor_bin].append(dlp.size)
@@ -350,8 +384,8 @@ def run(
 
                     recombination = trigger_extension(
                         rad54=occupied_rad54,
-                        ke1=simu.protocol.ke1,
-                        ke2=simu.protocol.ke2)
+                        ke1=self.protocol.ke1,
+                        ke2=self.protocol.ke2)
 
                     if len(recombination) > 0:
                         if progressbar:
@@ -399,21 +433,22 @@ def run(
             #####################################################################
             """
             df_sc_binding_ts = sc_binding_ts.to_pandas()
-            df_sc_binding_ts.to_csv(dir_ts + '/timeseries_' + simu_id + '_cell_' + str(cell) + '.csv', sep='\t')
+            df_sc_binding_ts.to_csv(
+                os.path.join(self.dirs['timeseries'], 'timeseries_'+self.uid+'_cell_'+str(cell)+'.csv'), sep='\t')
 
-            if cell < singlecell_saver:
+            if cell < self.protocol.singlecell_saver:
                 """ --- single cell timeseries plots --- """
                 plots.plot_simulation_individual_timeseries(
                     single_cell_timeseries=sc_binding_ts,
                     timepoints=timepoints,
                     cell_id=cell,
                     labels=filaments_uid,
-                    dir_plot=dir_plot)
+                    dir_plot=self.dirs['plots'])
         #   go next cell
         #   End
-        if profiler:
+        if self.protocol.profiler:
             profiler.disable()
-            profiler.dump_stats(dir_batch + simu_id + '.prof')
+            profiler.dump_stats(os.path.join(self.dirs['simu'], self.uid+'.prof'))
 
         if progressbar:
             n_pbar.close()
@@ -432,7 +467,7 @@ def run(
         if progressbar:
             #  Plots step Progressbar
             p_pbar = tqdm(
-                total=4 * len(filaments_list) + 1,
+                total=4 * len(self.filaments) + 1,
                 position=0,
                 desc='Plot',
                 leave=True,
@@ -441,11 +476,12 @@ def run(
 
         df_pop_time_series = pop_time_series.to_pandas()
         df_pop_time_series = df_pop_time_series.round({'prob_detect': 4})
-        df_pop_time_series.to_csv(dir_simu + '/population_timeseries' + '.csv', sep='\t')
+
+        df_pop_time_series.to_csv(os.path.join(self.dirs['simu'], 'population_timeseries.csv'), sep='\t')
         plots.plot_simulation_aggregated_timeseries(
             timepoints=timepoints,
             poptimeseries=pop_time_series,
-            dir_plot=dir_plot,
+            dir_plot=self.dirs['plots'],
             labels=filaments_uid)
 
         if progressbar:
@@ -453,25 +489,24 @@ def run(
             sleep(1e-4)
 
         for f_uid in filaments_uid:
-            filament_contacts.contacts[f_uid] = np.divide(filament_contacts.contacts[f_uid], nb_cells)
+            filament_contacts.contacts[f_uid] = np.divide(filament_contacts.contacts[f_uid], cells)
             df_filament_contacts = filament_contacts.to_pandas(f_uid)
             df_filament_contacts.to_csv(
-                dir_simu + '/filament_contact_bins_' + str(f_uid) + '.csv',
-                sep='\t', index=False)
+                os.path.join(self.dirs['simu'], 'filament_contact_bins_'+str(f_uid)+'.csv'), sep='\t', index=False)
             plots.heatmap(
                 df=df_filament_contacts,
-                save_name=dir_plot + '/heatmap_filament_contact_bins_' + str(f_uid) + '.jpg',
+                save_name=os.path.join(self.dirs['plots'], 'heatmap_filament_contact_bins_'+str(f_uid)+'.jpg'),
                 sieve=0, dpi=200, log_scale=False, cmap='crest', fig_size=(44, 22))
 
             if progressbar:
                 p_pbar.update(1)
                 sleep(1e-4)
 
-            dloop_contacts.contacts[f_uid] = np.divide(dloop_contacts.contacts[f_uid], nb_cells)
+            dloop_contacts.contacts[f_uid] = np.divide(dloop_contacts.contacts[f_uid], cells)
             df_dloop_contacts = dloop_contacts.contacts_bins_to_pandas(f_uid)
             plots.heatmap(
                 df=df_dloop_contacts,
-                save_name=dir_plot + '/heatmap_dloop_contact_bins_' + str(f_uid) + '.jpg',
+                save_name=os.path.join(self.dirs['plots'], 'heatmap_dloop_contact_bins_'+str(f_uid)+'.jpg'),
                 sieve=0, dpi=200, log_scale=False, cmap='crest', fig_size=(44, 22))
 
             if progressbar:
@@ -484,7 +519,7 @@ def run(
 
                 plots.barplot(
                     data=df_sum_contact_bins,
-                    save_name=dir_plot + '/barplot_dloop_contacts_bins_' + str(f_uid) + '.jpg',
+                    save_name=os.path.join(self.dirs['plots'], 'barplot_dloop_contacts_bins_'+str(f_uid)+'.jpg'),
                     title='Number of dloops formed for each chromosome bin',
                     xlab='bins',
                     ylab='contacts')
@@ -495,7 +530,7 @@ def run(
 
                 plots.barplot(
                     data=df_average_dloop_size_bins,
-                    save_name=dir_plot + '/barplot_dloop_average_size_bins_' + str(f_uid) + '.jpg',
+                    save_name=os.path.join(self.dirs['plots'], 'barplot_dloop_average_size_bins_'+str(f_uid)+'.jpg'),
                     title='Average size of dloops formed for each chromosome bin',
                     xlab='bins',
                     ylab='average_size')
@@ -506,8 +541,3 @@ def run(
 
         if progressbar:
             p_pbar.close()
-
-    #   Go next simulation
-    print('\n')
-    print('JOB DONE')
-    print('\n')

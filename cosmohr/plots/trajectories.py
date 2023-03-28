@@ -2,7 +2,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from typing import Optional, Tuple
 
-from classes.experiment import PopTimeSeries, BindingTimeSeries
+from system.experiment import PopTimeSeries, BindingTimeSeries
 
 
 def traj_plot(x: np.ndarray,

@@ -7,10 +7,11 @@ import utils.tools as tools
 from classes.genome import Genome
 from classes.filament import Filament
 from classes.donor import Donor
+import system.protocol as protocol
 
-import classes.batch as batch
-import classes.simulation as simulation
-import classes.protocol as protocol
+
+import system.batch as batch
+import system.simulation as simulation
 
 if __name__ == '__main__':
     cwd = os.getcwd()
@@ -19,8 +20,8 @@ if __name__ == '__main__':
     batch = batch.Batch()
     batch_protocol = protocol.GlobalProtocol()
     batch_protocol.seed = 759
-    batch_protocol.timepoints = 3600
-    batch_protocol.nb_cells = 26
+    batch_protocol.timepoints = 1400
+    batch_protocol.nb_cells = 1
     batch_protocol.crosslink_density = 500
     batch_protocol.microhomology_size = 8
     batch_protocol.singlecell_saver = 6
@@ -71,4 +72,4 @@ if __name__ == '__main__':
         path_to_micro_occurrence_per_bin=cwd+"/data/lys2/microhomologies_20kb_occurrences.csv")
 
     batch.add_simu(simu)
-    pass
+    batch.run()

@@ -1,9 +1,11 @@
 import os
 import shutil
+import numpy as np
+import random
 from typing import List
 from datetime import datetime
-import classes.protocol as protocol
-import classes.simulation as simulation
+import system.protocol as protocol
+import system.simulation as simulation
 
 
 class Batch(object):
@@ -19,8 +21,16 @@ class Batch(object):
 
     def add_simu(self, new_simu: simulation.Simu):
         new_simu.dirs = self.dirs
+        for setting, value in self.protocol.__dict__.items():
+            new_simu.protocol.__dict__[setting] = value
         new_simu.build_dirs()
         self.simulations.append(new_simu)
+
+    def set_seed(self):
+        #   Choose a random seed, if None, the randoms process with changes at each running time
+        #   If the seed is fixed, every running try will be the same (very useful for debugging)
+        np.random.seed(self.protocol.seed)
+        random.seed(self.protocol.seed)
 
     def make_logfile(self):
         log_path = os.path.join(self.dirs['batch'], "log.txt")
@@ -49,6 +59,12 @@ class Batch(object):
             simu.dirs = self.dirs
             simu.build_dirs()
         self.make_logfile()
+
+    def run(self):
+        self.set_seed()
+        for simu in self.simulations:
+            simu.run()
+
 
     #   TODO : need a remake, maybe in the Simu classe directly
     # def set_from_file(self, path: str):
