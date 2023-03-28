@@ -1,4 +1,6 @@
+import os
 import sys
+import tarfile
 import pickle
 import numpy as np
 from typing import Optional, Any
@@ -64,6 +66,12 @@ def get_key_from_value(d, val):
     else:
         return None
 
+
+def uncompress_genome(path: str):
+    if not os.path.exists(path + 'yeast-genome/'):
+        tar = tarfile.open(path + 'yeast-genome.tar.bz2', 'r:bz2')
+        tar.extractall(path=path)
+        tar.close()
 
 if __name__ == '__main__':
     my_array = np.array([10, 20, 30, 40])

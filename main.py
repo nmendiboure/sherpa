@@ -3,9 +3,7 @@
 import os
 import numpy as np
 
-import system
 import utils.tools as tools
-import preprocess.hic_contacts_map as hic
 from classes.genome import Genome
 from classes.filament import Filament
 from classes.donor import Donor
@@ -16,7 +14,6 @@ import classes.protocol as protocol
 
 if __name__ == '__main__':
     cwd = os.getcwd()
-    data_dir = cwd + '/data/'
 
     #   CREATING BATCH
     batch = batch.Batch()
@@ -33,6 +30,7 @@ if __name__ == '__main__':
         batch_protocol.progressbar = False
         batch_protocol.profiler = False
     batch.protocol = batch_protocol
+    batch.dirs['cwd'] = cwd
 
     #   CREATING SIMULATION
     simu = simulation.Simu()
@@ -50,11 +48,11 @@ if __name__ == '__main__':
     simu_protocol.consecutive_mismatches = 4
     simu.protocol = simu_protocol
 
-    yeast_genome = tools.load_pickle(data_dir + 'lys2/pickle/yeast_genome_object.pickle')
+    yeast_genome = tools.load_pickle(cwd+'/data/lys2/pickle/yeast_genome_object.pickle')
     if isinstance(yeast_genome, Genome):
         print('pickle : Successful importation of the Yeast genome')
         simu.genome = yeast_genome
-    LY = tools.load_pickle(data_dir + 'lys2/pickle/LY_filament_object.pickle')
+    LY = tools.load_pickle(cwd+'/data/lys2/pickle/LY_filament_object.pickle')
     if isinstance(LY, Filament):
         print('pickle : Successful importation of LY filament')
         simu.add_filament(LY)
@@ -68,7 +66,10 @@ if __name__ == '__main__':
 
     simu.add_donor(lys2)
     simu.make_contact_bins(
-        path_to_hic_map=data_dir+"lys2/AD241_PCRdupkept_ssHiC_freq_20kb.tsv",
-        path_to_micro_occurrence_per_bin=data_dir+"lys2/microhomologies_20kb_occurrences.csv")
+        path_to_hic_map=cwd+"/data/lys2/AD241_PCRdupkept_ssHiC_freq_20kb.tsv",
+        path_to_micro_occurrence_per_bin=cwd+"/data/lys2/microhomologies_20kb_occurrences.csv")
 
     batch.simulations.append(simu)
+    batch.build_dirs()
+
+    pass
