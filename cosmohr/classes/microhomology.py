@@ -74,24 +74,20 @@ class MicroHomology(object):
         #   it may (rare cases)  appear multiple time within it.
         #   Thus, this function will choose randomly at which exact position in a bin, the
         #   microhomology is matching the donor.
-        if current_bin not in self.bins_freq.keys():
-            return None
-        else:
-            all_candidates = {}
-            chr_id, bin_start, bin_end = current_bin.split('_')
-            candidates_5_to_3 = self.bins_locations[current_bin]['5to3']
-            candidates_3_to_5 = self.bins_locations[current_bin]['3to5']
-            for pos in candidates_5_to_3:
-                all_candidates['5to3'] = pos
-            for rc_pos in candidates_3_to_5:
-                all_candidates['3to5'] = rc_pos
 
-            bin_location = rnd.choice(list(all_candidates.values()))
+        all_candidates = {}
+        chr_id, bin_start, bin_end = current_bin.split('_')
+        candidates_5_to_3 = self.bins_locations[current_bin]['5to3']
+        candidates_3_to_5 = self.bins_locations[current_bin]['3to5']
 
-            strand_direction = tools.get_key_from_value(all_candidates, bin_location)
-            chr_location = str(int(bin_start) + bin_location)
-            res = chr_id + '_' + strand_direction + '_' + chr_location
-            return res
+        for direction, positions in {"5to3": candidates_5_to_3, "3to5": candidates_3_to_5}.items():
+            for pos in positions:
+                all_candidates[direction] = pos
+
+        bin_location = rnd.choice(list(all_candidates.values()))
+        strand_direction = tools.get_key_from_value(all_candidates, bin_location)
+        chr_location = str(int(bin_start) + bin_location)
+        return f"{chr_id}_{strand_direction}_{chr_location}"
 
     def dump_pickle(self, path: str):
         #   Export the MicroHomology object into a binary pickle object

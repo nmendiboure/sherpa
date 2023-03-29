@@ -46,11 +46,10 @@ def find_nearest(array: list | np.ndarray,
 
 
 def get_key_from_value(d, val):
-    keys = [k for k, v in d.items() if v == val]
-    if keys:
-        return keys[0]
-    else:
-        return None
+    for k, v in d.items():
+        if v == val:
+            return k
+    return None
 
 
 def uncompress_genome(path: str):
