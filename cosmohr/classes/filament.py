@@ -1,7 +1,9 @@
+import os
+import pickle
+
 import numpy as np
 from typing import Optional, List
 from Bio.Seq import Seq
-import utils.tools as tools
 
 import classes.genome as genome
 import classes.microhomology as microhomology
@@ -29,9 +31,9 @@ class Filament(object):
         self.length: int = len(self.sequence)
         self.name: str = name
         self.microhomologies: List[microhomology.MicroHomology] = []
-        self.micro_sequences: List[str] = []
-        self.micro_occurrences: List[int] = []
-        self.micro_probabilities: List[int] | np.ndarray = []
+        self.micro_sequences: List[str] | np.array = []
+        self.micro_occurrences: List[int] | np.array = []
+        self.micro_probabilities: List[int] | np.array = []
 
     def split_filament_microhomologies(self, kmer_size: int):
         """
@@ -74,7 +76,18 @@ class Filament(object):
         self.micro_occurrences = micro_occurrences
         self.micro_probabilities = mh_probs
 
-    def to_pickle(self, path):
+    def dump_pickle(self, path: str):
         #   Export the Filament object into a binary pickle object
-        file_name = path + self.name + '_filament_object.pickle'
-        tools.dump_pickle(self, file_name)
+        output_dir = os.path.dirname(path)
+        os.makedirs(output_dir, exist_ok=True)
+        output = open(path, 'wb')
+        pickle.dump(self, output, protocol=pickle.HIGHEST_PROTOCOL)
+        output.close()
+
+    @staticmethod
+    def load_pickle(path: str):
+        output = open(path, 'rb')
+        filament = pickle.load(output)
+        output.close()
+        return filament
+

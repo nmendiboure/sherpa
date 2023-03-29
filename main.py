@@ -50,14 +50,12 @@ if __name__ == '__main__':
     simu_protocol.consecutive_mismatches = 4
     simu.protocol = simu_protocol
 
-    yeast_genome = tools.load_pickle(cwd+'/data/lys2/pickle/yeast_genome_object.pickle')
-    if isinstance(yeast_genome, Genome):
-        print('pickle : Successful importation of the Yeast genome')
-        simu.genome = yeast_genome
-    LY = tools.load_pickle(cwd+'/data/lys2/pickle/LY_filament_object.pickle')
-    if isinstance(LY, Filament):
-        print('pickle : Successful importation of LY filament')
-        simu.add_filament(LY)
+    yeast_genome = Genome.load_pickle(cwd+'/data/lys2/pickle/yeast_genome_object.pickle')
+    print('pickle : Successful importation of the Yeast genome')
+    simu.genome = yeast_genome
+    LY = Filament.load_pickle(cwd+'/data/lys2/pickle/LY_filament_object.pickle')
+    print('pickle : Successful importation of LY filament')
+    simu.add_filament(LY)
 
     #   Expected donor (LYS2) information / location
     lys2 = Donor(

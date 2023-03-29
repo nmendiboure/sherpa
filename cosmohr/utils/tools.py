@@ -1,9 +1,8 @@
 import os
 import sys
 import tarfile
-import pickle
 import numpy as np
-from typing import Optional, Any
+from typing import Optional
 
 
 def is_debug() -> bool:
@@ -22,19 +21,6 @@ def is_debug() -> bool:
 def varange(x: np.ndarray, n) -> np.ndarray:
     res = x[:, None] + np.arange(-n, n+1)
     return res.ravel()
-
-
-def load_pickle(path: str):
-    output = open(path, 'rb')
-    data = pickle.load(output)
-    output.close()
-    return data
-
-
-def dump_pickle(file: Any, path: str):
-    output = open(path, 'wb')
-    pickle.dump(file, output, protocol=pickle.HIGHEST_PROTOCOL)
-    output.close()
 
 
 def find_nearest(array: list | np.ndarray,

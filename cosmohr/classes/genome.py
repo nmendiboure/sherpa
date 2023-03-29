@@ -1,7 +1,8 @@
+import os
+import pickle
 from typing import Optional
 from Bio.SeqIO.FastaIO import FastaIterator
 
-import utils.tools as tools
 import utils.regex as bioreg
 
 
@@ -40,10 +41,17 @@ class Genome(object):
         genome.close()
         self.chr_sequences = chr_sequences
 
-    def to_pickle(self, path: str):
-        """
-        :param path: str, path for the output file
-        """
-        #   Save to Genome object as a binary file called pickle
-        file_name = path + self.name + '_genome_object.pickle'
-        tools.dump_pickle(self, file_name)
+    def dump_pickle(self, path: str):
+        #   Export the Genome object into a binary pickle object
+        output_dir = os.path.dirname(path)
+        os.makedirs(output_dir, exist_ok=True)
+        output = open(path, 'wb')
+        pickle.dump(self, output, protocol=pickle.HIGHEST_PROTOCOL)
+        output.close()
+
+    @staticmethod
+    def load_pickle(path: str):
+        output = open(path, 'rb')
+        filament = pickle.load(output)
+        output.close()
+        return filament
