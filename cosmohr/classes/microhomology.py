@@ -26,35 +26,32 @@ class MicroHomology(object):
         self.uid: str | int = uid
         self.genome_count: int = 0
         self.chr_count: dict = {}
-        self.chr_bins: dict = {}
+        self.chr_bins_pos: dict = {}
 
-    def compute_frequencies_and_occurrences(self, genome: genome.Genome, bin_size: int):
+    def compute_frequencies_and_occurrences(self, ref_genome: genome.Genome, bin_size: int):
         """
-        :param genome: Genome, genome of the donor
+        :param ref_genome: Genome, genome of the donor
         :param bin_size: int, bins are regular range of chromosomal region
         """
-        chr_bins_tree = {}
+        chr_bins_pos = {}
         genome_count = 0
         chr_count: dict[str, int] = {}
-        for chr_name, chr_sequences in genome.chr_sequences.items():
+        for chr_name, chr_sequences in ref_genome.chr_sequences.items():
             chr_counter = 0
-            nb_bins = len(chr_sequences["5to3"]) // bin_size + 1
-            if chr_name not in chr_bins_tree:
-                chr_bins_tree[chr_name] = {}
+            nb_bins = len(chr_sequences[0]) // bin_size + 1
+            if chr_name not in chr_bins_pos:
+                chr_bins_pos[chr_name] = {}
             for ii_bin in range(nb_bins):
                 start = ii_bin * bin_size
                 stop = (ii_bin + 1) * bin_size
-                bin_seq = chr_sequences["5to3"][start:stop + 8]
-                bin_rc_seq = chr_sequences["3to5"][start:stop + 8]
+                bin_seq = chr_sequences[0][start:stop + 8]
+                bin_rc_seq = chr_sequences[1][start:stop + 8]
 
                 pos = bioreg.find_kmers_index(bin_seq, self.sequence)
                 rc_pos = bioreg.find_kmers_index(bin_rc_seq, self.sequence)
                 bin_counter = len(pos) + len(rc_pos)
                 if bin_counter > 0:
-                    chr_bins_tree[chr_name][start] = {
-                        'N': bin_counter,
-                        'pos': {"5to3": pos, "3to5": rc_pos}
-                    }
+                    chr_bins_pos[chr_name][start] = (pos, rc_pos)
                     chr_counter += bin_counter
 
             chr_count[chr_name] = chr_counter
@@ -62,7 +59,7 @@ class MicroHomology(object):
 
         self.genome_count = genome_count
         self.chr_count = chr_count
-        self.chr_bins = chr_bins_tree
+        self.chr_bins_pos = chr_bins_pos
 
     def choose_location_within_bin(self, current_bin: str):
         """
@@ -77,8 +74,8 @@ class MicroHomology(object):
 
         all_candidates = {}
         chr_id, bin_start, bin_end = current_bin.split('_')
-        candidates_5_to_3 = self.chr_bins[chr_id][int(bin_start)]['pos']['5to3']
-        candidates_3_to_5 = self.chr_bins[chr_id][int(bin_start)]['pos']['3to5']
+        candidates_5_to_3 = self.chr_bins_pos[chr_id][int(bin_start)][0]
+        candidates_3_to_5 = self.chr_bins_pos[chr_id][int(bin_start)][1]
 
         for direction, positions in {"5to3": candidates_5_to_3, "3to5": candidates_3_to_5}.items():
             for pos in positions:

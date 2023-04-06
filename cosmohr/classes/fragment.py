@@ -71,7 +71,7 @@ class Fragment(object):
         donor_pos = int(donor_pos)
         donor_chr_seq = ''
         if donor_direction == '5to3':
-            donor_chr_seq = genome.chr_sequences[donor_chr_id]['5to3']
+            donor_chr_seq = genome.chr_sequences[donor_chr_id][0]
         elif donor_direction == '3to5':
-            donor_chr_seq = genome.chr_sequences[donor_chr_id]['3to5']
+            donor_chr_seq = genome.chr_sequences[donor_chr_id][1]
         return donor_chr_id, donor_chr_seq, donor_direction, donor_pos, donor_bin

@@ -68,7 +68,7 @@ class Filament(object):
         #       chromosome locations etc ...
         micro_occurrences = []
         for micro in self.microhomologies:
-            micro.compute_frequencies_and_occurrences(genome=genome, bin_size=bin_size)
+            micro.compute_frequencies_and_occurrences(ref_genome=genome, bin_size=bin_size)
             micro_occurrences.append(micro.genome_count)
             if verbose:
                 print(micro.uid)
