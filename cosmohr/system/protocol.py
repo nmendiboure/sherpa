@@ -3,6 +3,7 @@ class GlobalProtocol(object):
         self.seed: int = 0
         self.timepoints: int = 0
         self.nb_cells: int = 0
+        self.bins_size: int = 0
         self.crosslink_density: int = 0
         self.microhomology_size: int = 0
         self.singlecell_saver: int = 0
