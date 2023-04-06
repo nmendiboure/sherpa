@@ -340,7 +340,7 @@ class Simu(object):
                     #   makes the links with the experimental results of DLC and maybe DLE
                     #   We arbitrary choose a crosslink density of 500 nts
                     occupancies, heterologies, homologies = occupied_rad51.get_binding_stats(
-                        self.donors['LYS2'].positions, self.donors['LYS2'].positions)
+                        self.donors['LYS2'].positions, self.donors['LYS2'].bins)
                     prob_detection = homologies / self.protocol.crosslink_density
                     if prob_detection > 1:
                         prob_detection = 1
