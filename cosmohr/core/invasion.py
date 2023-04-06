@@ -57,16 +57,11 @@ def genome_wide_sei(
     if len(open_sites) == 0:
         return new_rad51
 
-    #   Declare empty np.ndarray :
+    #   Declare empty lists :
     #       matches : contains all the sites on the filament that will be bound to a microhomology
     #       bins : contains the donor bin (e.g 'chr2_50000_60000') for each match
     #       donor_locations : contains the exact donor location, ie : chromosome number + strand + positions
     #           for instance 'chr2_3to5_56984'
-
-    # matches = np.array([], dtype=int)
-    # bins = np.array([], dtype='<U22')
-    # donor_locations = np.array([], dtype='<U16')
-
     matches = []
     bins = []
     donor_locations = []
@@ -89,19 +84,30 @@ def genome_wide_sei(
                 open_sites,
                 weights=filament.micro_probabilities[open_sites])[0]
 
+        #   Now for the current match we want to check every bin in which this microhomology may be present
+
         current_microhomology = filament.microhomologies[current_match]
         current_match_contact_freq = bins_matrix[current_match, :]
         encountered_bins_idx = np.where(current_match_contact_freq > 0)[0]
         candidate_bins = [idx_to_bins[x] for x in encountered_bins_idx]
+
+        #   To draw a bin at random, we weight the random choice by the number of occurrences of the
+        #       microhomology in each bin + the contact frequency of filament in each bin
 
         current_bin = rnd.choices(
             candidate_bins,
             weights=current_match_contact_freq[encountered_bins_idx])[0]
         current_match_exact_location = current_microhomology.choose_location_within_bin(current_bin)
 
+        #   Thus we have for the current match, a bin location and an exact donor position
         matches.append(current_match)
         bins.append(current_bin)
         donor_locations.append(current_match_exact_location)
+
+        #   Where there is a match with an MH, we consider that the site concerned is no longer available,
+        #   we remove it from the index open.sites;
+        #   To be sure that the next matches will not overlap with the previous ones,
+        #   we have to remove from the index the 7 positions upstream and downstream of the match.
 
         open_sites = np.setdiff1d(
             open_sites, np.arange(current_match - (7 + min_mh_gaps),
@@ -111,57 +117,13 @@ def genome_wide_sei(
         if len(open_sites) == 0:
             break
 
-    #     matches = np.append(matches, current_match)
-    #     current_microhomology = filament.microhomologies[current_match]
-    #     current_match_contact_freq = bins_matrix[current_match, :]
-    #
-    #     #   Now for the current match we want to check every bin in which this microhomology may be present
-    #     encountered_bins_idx = np.where(current_match_contact_freq > 0)[0]
-    #     candidate_bins = [idx_to_bins[x] for x in encountered_bins_idx]
-    #     #   To draw a bin at random, we weight the random choice by the number of occurrences of the
-    #     #       microhomology in each bin + the contact frequency of filament in each bin
-    #
-    #     current_bin = rnd.choices(
-    #         candidate_bins,
-    #         weights=current_match_contact_freq[encountered_bins_idx])[0]
-    #     current_match_exact_location = current_microhomology.choose_location_within_bin(current_bin)
-    #
-    #     #   Thus we have for the current match, a bin location and an exact donor position
-    #     bins = np.append(bins, current_bin)
-    #     donor_locations = np.append(donor_locations, current_match_exact_location)
-    #
-    #     #   Where there is a match with an MH, we consider that the site concerned is no longer available,
-    #     #   we remove it from the index open.sites;
-    #     #   To be sure that the next matches will not overlap with the previous ones,
-    #     #   we have to remove from the index the 7 positions upstream and downstream of the match.
-    #
-    #     open_sites = np.setdiff1d(
-    #         open_sites, np.arange(current_match - (7 + min_mh_gaps),
-    #                               current_match + (8 + min_mh_gaps))
-    #     )
-    #
-    #     if len(open_sites) == 0:
-    #         break
-    #
-    # #   Choose if/which binds; successes : list of sample position among the matches where the probability of
-    # #   association is good enough to have a bound.
-    # successes = rnd.choices(
-    #     [True, False],
-    #     weights=[kon, 1 - kon], k=len(matches))
-    #
-    # #   Only keep what is successful
-    # matches = matches[successes]
-    # bins = bins[successes]
-    # donor_locations = donor_locations[successes]
-    #
-    # if len(matches) == 0:
-    #     # if no one match has a good enough probability Kon to be binding site ;
-    #     return new_rad51
+    #   Choose if/which binds; successes : list of sample position among the matches where the probability of
+    #   association is good enough to have a bound.
 
     successes = rnd.choices(
         [True, False],
         weights=[kon, 1 - kon], k=len(matches))
-
+    #   Only keep what is successful
     matches = [match for success, match in zip(successes, matches) if success]
     bins = [bin_ for success, bin_ in zip(successes, bins) if success]
     donor_locations = [loc for success, loc in zip(successes, donor_locations) if success]
