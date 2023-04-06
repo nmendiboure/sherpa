@@ -1,6 +1,6 @@
 import numpy as np
 import random as rnd
-from typing import Optional, Tuple
+from typing import Tuple
 
 from classes.rad51 import OccupancyRAD51
 from classes.rad54 import OccupancyRAD54
@@ -28,8 +28,8 @@ def genome_wide_sei(
         current_timestep: int,
         filament: Filament,
         kon: int | float,
-        bins_matrix: Optional[np.ndarray],
-        idx_to_bins: Optional[dict]
+        bins_matrix: np.ndarray,
+        idx_to_bins: dict
 ) -> OccupancyRAD51:
 
     """

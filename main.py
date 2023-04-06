@@ -21,6 +21,7 @@ if __name__ == '__main__':
     batch_protocol = protocol.GlobalProtocol()
     batch_protocol.seed = 759
     batch_protocol.timepoints = 1400
+    batch_protocol.bins_size = 20000
     batch_protocol.nb_cells = 1
     batch_protocol.crosslink_density = 500
     batch_protocol.microhomology_size = 8
