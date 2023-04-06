@@ -1,4 +1,3 @@
-import os
 import numpy as np
 import matplotlib.pyplot as plt
 
@@ -57,15 +56,15 @@ if __name__ == '__main__':
     LY.compute_microhomologies_attributes(genome=yeast_genome, bin_size=20000)
     LY.dump_pickle(path='../../data/lys2/pickle/LY_filament_object.pickle')
 
-    L = Filament(sequence=seq1000, name='L', uid='1000')
-    L.split_filament_microhomologies(kmer_size=8)
-    L.compute_microhomologies_attributes(genome=yeast_genome, bin_size=20000)
-    L.dump_pickle(path='../../data/lys2/pickle/L_filament_object.pickle')
-
-    L500 = Filament(sequence=seq500, name='L500', uid='500')
-    L500.split_filament_microhomologies(kmer_size=8)
-    L500.compute_microhomologies_attributes(genome=yeast_genome, bin_size=20000)
-    L500.dump_pickle(path='../../data/lys2/pickle/L500_filament_object.pickle')
+    # L = Filament(sequence=seq1000, name='L', uid='1000')
+    # L.split_filament_microhomologies(kmer_size=8)
+    # L.compute_microhomologies_attributes(genome=yeast_genome, bin_size=20000)
+    # L.dump_pickle(path='../../data/lys2/pickle/L_filament_object.pickle')
+    #
+    # L500 = Filament(sequence=seq500, name='L500', uid='500')
+    # L500.split_filament_microhomologies(kmer_size=8)
+    # L500.compute_microhomologies_attributes(genome=yeast_genome, bin_size=20000)
+    # L500.dump_pickle(path='../../data/lys2/pickle/L500_filament_object.pickle')
 
 else:
     LY = Filament.load_pickle('../../data/lys2/pickle/LY_filament_object.pickle')
