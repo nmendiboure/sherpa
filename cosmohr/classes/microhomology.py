@@ -51,6 +51,7 @@ class MicroHomology(object):
                 rc_pos = bioreg.find_kmers_index(bin_rc_seq, self.sequence)
                 bin_counter = len(pos) + len(rc_pos)
                 if bin_counter > 0:
+                    #   tuple : (5to3 positions, 3to5 positions)
                     chr_bins_pos[chr_name][start] = (pos, rc_pos)
                     chr_counter += bin_counter
 
