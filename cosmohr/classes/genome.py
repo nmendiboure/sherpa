@@ -37,7 +37,7 @@ class Genome(object):
             chr_id = record.id
             seq = record.seq.lower()
             rc_seq = bioreg.reverse_complement(seq)
-            chr_sequences[chr_id] = {'5to3': seq, '3to5': rc_seq}
+            chr_sequences[chr_id] = (seq, rc_seq)
         genome.close()
         self.chr_sequences = chr_sequences
 
