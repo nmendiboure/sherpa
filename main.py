@@ -20,9 +20,9 @@ if __name__ == '__main__':
     batch = batch.Batch()
     batch_protocol = protocol.GlobalProtocol()
     batch_protocol.seed = 759
-    batch_protocol.timepoints = 1400
+    batch_protocol.timepoints = 3400
     batch_protocol.bins_size = 20000
-    batch_protocol.nb_cells = 1
+    batch_protocol.nb_cells = 10
     batch_protocol.crosslink_density = 500
     batch_protocol.microhomology_size = 8
     batch_protocol.singlecell_saver = 6
@@ -45,8 +45,8 @@ if __name__ == '__main__':
     simu_protocol.ke2 = 0.000001
     simu_protocol.nb_rad54 = 9
     simu_protocol.nb_rdh54 = 2
-    simu_protocol.rad54_size = 15
-    simu_protocol.rad54_footprint = 6
+    simu_protocol.rad54_size = 30
+    simu_protocol.rad54_footprint = 12
     simu_protocol.threshold_mismatches = 4
     simu_protocol.consecutive_mismatches = 4
     simu.protocol = simu_protocol
