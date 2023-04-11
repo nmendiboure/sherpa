@@ -52,6 +52,8 @@ class Simu(object):
         log.write('ke2 : ' + str(self.protocol.ke2) + '\n')
         log.write('nb RAD54 : ' + str(self.protocol.nb_rad54) + '\n')
         log.write('nb RDH54 : ' + str(self.protocol.nb_rdh54) + '\n')
+        log.write('RAD54 size : ' + str(self.protocol.rad54_size) + '\n')
+        log.write('RAD54 footprint : ' + str(self.protocol.rad54_footprint) + '\n')
         log.write('allowed max mismatches : ' + str(self.protocol.threshold_mismatches) + '\n')
         log.write('allowed consecutive mismatches : ' + str(self.protocol.consecutive_mismatches) + '\n')
         log.close()
@@ -232,7 +234,7 @@ class Simu(object):
                     nb_rad54=self.protocol.nb_rad54,
                     nb_rdh54=self.protocol.nb_rdh54,
                     size=self.protocol.rad54_size,
-                    footprint=self.protocol.rad54_fp)
+                    footprint=self.protocol.rad54_footprint)
 
                 #   All the rad54 and rdh54 have to placed randomly along the filament
                 occupied_rad54.placement(filament.length)

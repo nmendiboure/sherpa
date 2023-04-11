@@ -46,7 +46,7 @@ if __name__ == '__main__':
     simu_protocol.nb_rad54 = 9
     simu_protocol.nb_rdh54 = 2
     simu_protocol.rad54_size = 15
-    simu_protocol.rad54_fp = 6
+    simu_protocol.rad54_footprint = 6
     simu_protocol.threshold_mismatches = 4
     simu_protocol.consecutive_mismatches = 4
     simu.protocol = simu_protocol

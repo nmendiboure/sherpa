@@ -48,6 +48,6 @@ class SimuProtocol(GlobalProtocol):
         self.nb_rad54: int = 0
         self.nb_rdh54: int = 0
         self.rad54_size: int = 0
-        self.rad54_fp: int = 0
+        self.rad54_footprint: int = 0
         self.threshold_mismatches: int = 0
         self.consecutive_mismatches: int = 0
