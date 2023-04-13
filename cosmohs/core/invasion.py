@@ -174,8 +174,10 @@ def dloop_formation(
             continue
         if fragment.donor_type in ['potential', 'partial']:
             rad54_mask = fragment.positions[-rad54.size:]
-            rad54_mismatches = [m for m in fragment.mismatches_positions if m in rad54_mask]
-            if any(np.diff(rad54_mismatches) < rad54.footprint):
+            rad54_inner_mismatches = [m for m in fragment.mismatches_positions if m in rad54_mask]
+            if len(rad54_inner_mismatches) == 1 and rad54.footprint <= 1:
+                continue
+            elif any(np.diff(rad54_inner_mismatches) <= rad54.footprint):
                 continue
             else:
                 zippable.append(fragment)
