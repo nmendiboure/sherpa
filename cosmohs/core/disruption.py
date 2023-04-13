@@ -1,5 +1,4 @@
 import random as rnd
-from typing import Tuple
 
 from classes.rad51 import OccupancyRAD51
 from classes.rad54 import OccupancyRAD54
@@ -77,9 +76,11 @@ def fragment_disruption(rad51: OccupancyRAD51, koff1: float) -> OccupancyRAD51:
 """
 
 
-def dloop_disruption(rad51: OccupancyRAD51,
-                     rad54: OccupancyRAD54,
-                     koff2: int | float) -> Tuple[OccupancyRAD51, OccupancyRAD54]:
+def dloop_disruption(
+        rad51: OccupancyRAD51,
+        rad54: OccupancyRAD54,
+        koff2: int | float
+):
     """
     :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
     :param rad54: RAD54 object, contains information about the motor rad54 and paralogous rdh54, and formed dloops
@@ -87,12 +88,8 @@ def dloop_disruption(rad51: OccupancyRAD51,
     :return: tuple of RAD51 and RAD54
     """
 
-    #   Deepcopy
-    new_rad51 = rad51.deepcopy()
-    new_rad54 = rad54.deepcopy()
-
     if len(rad54.dloops) == 0:
-        return new_rad51, new_rad54
+        return
 
     for ii_dlp, (dlp_uid, dloop) in enumerate(list(rad54.dloops.items())):
         zipped_fragment_uid = dloop.fragment_uid
@@ -100,7 +97,5 @@ def dloop_disruption(rad51: OccupancyRAD51,
         #   Draw at random a float between [0, 1[ with uniform low
         yy = rnd.choices([True, False], weights=[koff2, 1 - koff2])[0]
         if yy:
-            del new_rad51.fragments[zipped_fragment_uid]
-            del new_rad54.dloops[dlp_uid]
-
-    return new_rad51, new_rad54
+            del rad51.fragments[zipped_fragment_uid]
+            del rad54.dloops[dlp_uid]

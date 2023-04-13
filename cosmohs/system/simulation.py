@@ -316,7 +316,7 @@ class Simu(object):
                     #       - rad54 only move from 3' to 5'
                     #       - rad54 movement are stopped if it encounters a rdh54, another rad54,
                     #           or a too high number of mismatches
-                    occupied_rad51, occupied_rad54 = dloop_formation(
+                    dloop_formation(
                         rad51=occupied_rad51,
                         rad54=occupied_rad54,
                         current_timestep=t)
@@ -326,7 +326,7 @@ class Simu(object):
                     #   also called zipped fragment, because there are stronger, and thus it's harder to disrupt
                     #   than no zipped fragment.
                     #   Generally, koff2 << koff1
-                    occupied_rad51, occupied_rad54 = dloop_disruption(
+                    dloop_disruption(
                         rad51=occupied_rad51,
                         rad54=occupied_rad54,
                         koff2=self.protocol.koff2)

@@ -1,6 +1,5 @@
 import numpy as np
 import random as rnd
-from typing import Tuple
 
 from classes.rad51 import OccupancyRAD51
 from classes.rad54 import OccupancyRAD54
@@ -162,7 +161,7 @@ def dloop_formation(
         rad51: OccupancyRAD51,
         rad54: OccupancyRAD54,
         current_timestep: int
-) -> Tuple[OccupancyRAD51, OccupancyRAD54]:
+):
 
     """
     :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
@@ -171,10 +170,6 @@ def dloop_formation(
     :return: tuple of RAD51 and RAD54, each of RAD object containing information about newly formed dloop,
         and invaded fragments
     """
-
-    #   Deepcopy of rad51 and rad54 to not affect the original ones
-    new_rad51 = rad51.deepcopy()
-    new_rad54 = rad54.deepcopy()
 
     zippable = []
     for fragment in rad51.fragments.values():
@@ -189,7 +184,7 @@ def dloop_formation(
                 zippable.append(fragment)
 
     if len(zippable) == 0:
-        return new_rad51, new_rad54
+        return
 
     for fragment in zippable:
         current_rad54 = fragment.span[1]+1
@@ -206,10 +201,8 @@ def dloop_formation(
         new_dloop.donor_bin = fragment.donor_bin
 
         #   Just keep up to date the rad51 and rad54 occupancies
-        new_rad51.fragments[fragment.uid].invaded = 'yes'
-        new_rad54.dloops[current_rad54] = new_dloop
-
-    return new_rad51, new_rad54
+        rad51.fragments[fragment.uid].invaded = 'yes'
+        rad54.dloops[current_rad54] = new_dloop
 
 
 """"
