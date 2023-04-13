@@ -105,12 +105,8 @@ def genome_wide_sei(
         #   To be sure that the next matches will not overlap with the previous ones,
         #   we have to remove from the index the 7 positions upstream and downstream of the match.
 
-        # open_sites = np.setdiff1d(
-        #     open_sites, np.arange(current_match - (7 + min_mh_gaps),
-        #                           current_match + (8 + min_mh_gaps))
-        # )
-
-        no_more_free_sites = set(range(current_match - (7 + min_mh_gaps), current_match + (8 + min_mh_gaps)))
+        no_more_free_sites = set(range(current_match - (7 + min_mh_gaps),
+                                       current_match + (8 + min_mh_gaps)))
         open_sites -= no_more_free_sites
 
         if len(open_sites) == 0:
