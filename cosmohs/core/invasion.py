@@ -29,7 +29,7 @@ def genome_wide_sei(
         kon: int | float,
         bins_matrix: np.ndarray,
         idx_to_bins: dict
-) -> OccupancyRAD51:
+):
 
     """
     :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
@@ -43,8 +43,6 @@ def genome_wide_sei(
     :return: RAD51 object, a modified copy of the given one in argument,
         with new association and occupancies on the filament
     """
-    #   Deepcopy of rad51 object to not affect the original
-    new_rad51 = rad51.deepcopy()
 
     #   Find on the filament the sites that have not been bound to a DNA molecule
     #   Don't let those already occupied be chosen
@@ -54,7 +52,7 @@ def genome_wide_sei(
 
     #   If all the sites are occupied
     if len(open_sites) == 0:
-        return new_rad51
+        return
 
     #   Declare empty lists :
     #       matches : contains all the sites on the filament that will be bound to a microhomology
@@ -130,7 +128,7 @@ def genome_wide_sei(
     donor_locations = [loc for success, loc in zip(successes, donor_locations) if success]
 
     if len(matches) == 0:
-        return new_rad51
+        return
 
     #   Keep up to date the filament constitution and the rad51 occupancies
     for ii_match, match in enumerate(matches):
@@ -145,9 +143,8 @@ def genome_wide_sei(
         new_fragment.span = np.array([match_cover[0], match_cover[-1]])
         new_fragment.donor_locations = match_donor_positions
         new_fragment.donor_bin = bins[ii_match]
-        new_rad51.fragments[match_uid] = new_fragment
+        rad51.fragments[match_uid] = new_fragment
 
-    return new_rad51
 
 
 """"

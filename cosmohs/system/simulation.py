@@ -271,7 +271,7 @@ class Simu(object):
                     """
 
                     #   Search for every free site on the filament if we can bind another microhomology
-                    occupied_rad51 = genome_wide_sei(
+                    genome_wide_sei(
                         rad51=occupied_rad51,
                         rad54=occupied_rad54,
                         current_timestep=t,
