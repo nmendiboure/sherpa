@@ -255,7 +255,7 @@ class Simu(object):
                         #   to form bigger and stronger fragment
                         #   This will only work if the fragment has been previously classified as
                         #       extendable by the 'pre_extension' function
-                        occupied_rad51 = zippering(
+                        zippering(
                             rad51=occupied_rad51,
                             rad54=occupied_rad54,
                             filament=filament,

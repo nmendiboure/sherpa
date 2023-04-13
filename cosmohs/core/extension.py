@@ -1,5 +1,5 @@
 import numpy as np
-
+import copy
 import utils.tools as tools
 from classes.rad51 import OccupancyRAD51
 from classes.rad54 import OccupancyRAD54
@@ -125,7 +125,7 @@ def zippering(
         cutoff_mm: int,
         consec_mm: int,
         pattern_size: int = 8
-) -> OccupancyRAD51:
+):
     """
     :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
     :param rad54: RAD54 object, contains information about the motor rad54 and paralogous rdh54, and formed dloops
@@ -141,13 +141,11 @@ def zippering(
     mm_threshold = cutoff_mm
     max_consecutive_mm = consec_mm
 
-    #   Deepcopy of rad51
-    new_rad51 = rad51.deepcopy()
     #   Set a list with only extendable fragment, from the is_extendable function
     extendable = [f for f in rad51.fragments.values() if f.extendable == 'yes']
     #   If no fragment are extendable, just go back to the main, return a not modified rad51 object
     if len(extendable) == 0:
-        return new_rad51
+        return
 
     #   if an extendable fragment becomes overlapped, it is basically removed from the list of fragments
     #   but cannot be removed of the extendable list because we are looping on this one.
@@ -336,9 +334,9 @@ def zippering(
         #####################################################################
         """
 
-        new_rad51.fragments, extendable_blacklist = check_overlapped_fragments(
+        check_overlapped_fragments(
             current_fragment=new_fragment,
-            rad51=new_rad51,
+            rad51=rad51,
             extendable=extendable,
             blacklist=extendable_blacklist)
 
@@ -373,19 +371,18 @@ def zippering(
             new_fragment.extendable = 'nomore'
         new_fragment.ends_type = fragment_ends
         new_fragment.donor_type = donor_type
-        new_rad51.fragments[fragment.uid] = new_fragment
-
-    return new_rad51
+        rad51.fragments[fragment.uid] = new_fragment
 
 
 def check_overlapped_fragments(
         current_fragment: Fragment,
         rad51: OccupancyRAD51,
         extendable: list,
-        blacklist: list):
+        blacklist: list
+):
 
     fragments_to_check_overlapping = rad51.fragments
-    new_fragments_list = rad51.deepcopy().fragments
+    all_fragments_list = copy.copy(rad51.fragments)
     for fragment_to_check in fragments_to_check_overlapping.values():
         if fragment_to_check.uid == current_fragment.uid:
             continue
@@ -396,25 +393,23 @@ def check_overlapped_fragments(
                     blacklist.append(fragment_to_check.uid)
 
             if len(overlapped_pos) == fragment_to_check.size:
-                del new_fragments_list[fragment_to_check.uid]
+                del all_fragments_list[fragment_to_check.uid]
 
             else:
                 pos_to_remove = np.where(np.isin(fragment_to_check.positions, overlapped_pos))[0]
                 mm_to_remove = np.where(np.isin(fragment_to_check.mismatches_positions, overlapped_pos))[0]
 
-                new_fragments_list[fragment_to_check.uid].positions = \
-                    np.delete(new_fragments_list[fragment_to_check.uid].positions, pos_to_remove)
+                all_fragments_list[fragment_to_check.uid].positions = \
+                    np.delete(all_fragments_list[fragment_to_check.uid].positions, pos_to_remove)
 
-                new_fragments_list[fragment_to_check.uid].mismatches_positions = \
-                    np.delete(new_fragments_list[fragment_to_check.uid].mismatches_positions, mm_to_remove)
+                all_fragments_list[fragment_to_check.uid].mismatches_positions = \
+                    np.delete(all_fragments_list[fragment_to_check.uid].mismatches_positions, mm_to_remove)
 
-                new_fragments_list[fragment_to_check.uid].donor_locations = \
-                    np.delete(new_fragments_list[fragment_to_check.uid].donor_locations, pos_to_remove)
+                all_fragments_list[fragment_to_check.uid].donor_locations = \
+                    np.delete(all_fragments_list[fragment_to_check.uid].donor_locations, pos_to_remove)
 
-                new_fragments_list[fragment_to_check.uid].span = \
-                    [new_fragments_list[fragment_to_check.uid].positions[0],
-                     new_fragments_list[fragment_to_check.uid].positions[-1]]
+                all_fragments_list[fragment_to_check.uid].span = \
+                    [all_fragments_list[fragment_to_check.uid].positions[0],
+                     all_fragments_list[fragment_to_check.uid].positions[-1]]
 
-                new_fragments_list[fragment_to_check.uid].size -= len(pos_to_remove)
-
-    return new_fragments_list, blacklist
+                all_fragments_list[fragment_to_check.uid].size -= len(pos_to_remove)
