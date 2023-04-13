@@ -2,15 +2,26 @@
 # -*-coding:Utf-8 -*
 
 import setuptools
+from Cython.Build import cythonize
+import numpy as np
 
 with open("README.md", "r") as fh:
     long_description = fh.read()
 
+cython_extension = setuptools.Extension(
+    'cosmohs.cython.utils',
+    sources=['cosmohs/cython/utils.pyx'],
+    include_dirs=[np.get_include()],
+    extra_compile_args=['-O3', '-Wall'],
+)
+
 setuptools.setup(
     name="dna_repair",
-    version="1.0-alpha4",
-    package_dir={"": "cosmohs"},
+    version="1.0.1",
+    package_dir={"cosmohs": "cosmohs"},
     packages=setuptools.find_packages(where="cosmohs"),
+    ext_modules=cythonize(cython_extension),
+    zip_safe=False,
     install_requires=[
         'pandas', 'numpy', 'matplotlib', 'seaborn', 'biopython', 'tqdm',
     ],
