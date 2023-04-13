@@ -49,7 +49,7 @@ def genome_wide_sei(
 
     #   Find on the filament the sites that have not been bound to a DNA molecule
     #   Don't let those already occupied be chosen
-    open_sites = rad51.find_occupancies(
+    open_sites: set = rad51.find_occupancies(
         filament=filament,
         rad54_occupancies=rad54.occupancies)
 
@@ -72,7 +72,7 @@ def genome_wide_sei(
     for binding_try in range(initial_binding_tries):
         if len(open_sites) == 1:
             # If there is only one available site,the last remaining site appends the vector matches
-            current_match = open_sites[0]
+            current_match = list(open_sites)[0]
 
         else:
             #   We draw a site at random among those available
@@ -80,9 +80,8 @@ def genome_wide_sei(
             #       1) the probability for the filament to contact a specific bin
             #       2) the number of occurrence a microhomology occurs in that specific bin
 
-            current_match = rnd.choices(
-                open_sites,
-                weights=filament.micro_probabilities[open_sites])[0]
+            weights = filament.micro_probabilities[list(open_sites)]
+            current_match = rnd.choices(list(open_sites), weights=weights)[0]
 
         #   Now for the current match we want to check every bin in which this microhomology may be present
 
@@ -109,10 +108,13 @@ def genome_wide_sei(
         #   To be sure that the next matches will not overlap with the previous ones,
         #   we have to remove from the index the 7 positions upstream and downstream of the match.
 
-        open_sites = np.setdiff1d(
-            open_sites, np.arange(current_match - (7 + min_mh_gaps),
-                                  current_match + (8 + min_mh_gaps))
-        )
+        # open_sites = np.setdiff1d(
+        #     open_sites, np.arange(current_match - (7 + min_mh_gaps),
+        #                           current_match + (8 + min_mh_gaps))
+        # )
+
+        no_more_free_sites = set(range(current_match - (7 + min_mh_gaps), current_match + (8 + min_mh_gaps)))
+        open_sites -= no_more_free_sites
 
         if len(open_sites) == 0:
             break

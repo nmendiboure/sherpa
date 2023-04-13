@@ -35,7 +35,7 @@ class OccupancyRAD51(object):
             filament: Filament,
             rad54_occupancies: set,
             microhomology_size: int = 8
-    ) -> np.array:
+    ) -> set:
         """
         :param filament: Filament object, current invading filament, example : LY
         :param rad54_occupancies: list, positions of rad54 and rdh54 placed on the filament
@@ -76,7 +76,7 @@ class OccupancyRAD51(object):
         rm4 = rad54_occupancies
         rm.update(rm4)
         new_indices = indices - rm
-        return np.array(list(new_indices), dtype=int)
+        return new_indices
 
     def get_contact_bins(self):
         bins = {}

@@ -20,13 +20,13 @@ if __name__ == '__main__':
     batch = batch.Batch()
     batch_protocol = protocol.GlobalProtocol()
     batch_protocol.seed = 759
-    batch_protocol.timepoints = 3400
+    batch_protocol.timepoints = 2200
     batch_protocol.bins_size = 20000
-    batch_protocol.nb_cells = 10
+    batch_protocol.nb_cells = 1
     batch_protocol.crosslink_density = 500
     batch_protocol.microhomology_size = 8
     batch_protocol.singlecell_saver = 6
-    batch_protocol.profiler = False
+    batch_protocol.profiler = True
     batch_protocol.progressbar = True
     if tools.is_debug():
         batch_protocol.progressbar = False
