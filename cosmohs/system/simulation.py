@@ -301,7 +301,7 @@ class Simu(object):
                     #   there is also a probability of dissociation called Koff  (1)
                     #   This probability changes according the size of the bound fragment and the number
                     #   of homologies that it contains.
-                    occupied_rad51 = fragment_disruption(
+                    fragment_disruption(
                         rad51=occupied_rad51,
                         koff1=self.protocol.koff1)
                     """

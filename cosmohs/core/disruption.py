@@ -10,7 +10,10 @@ from classes.rad54 import OccupancyRAD54
 """
 
 
-def fragment_disruption(rad51: OccupancyRAD51, koff1: float) -> OccupancyRAD51:
+def fragment_disruption(
+        rad51: OccupancyRAD51,
+        koff1: float
+):
     """
     :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
     :param koff1: float, basal dissociation probability for microhomology and fragment
@@ -44,9 +47,6 @@ def fragment_disruption(rad51: OccupancyRAD51, koff1: float) -> OccupancyRAD51:
             case _:
                 return koff / 1000
 
-    #   Deepcopy of rad51 object
-    new_rad51 = rad51.deepcopy()
-
     to_remove = []
     for fragment in rad51.fragments.values():
         if fragment.invaded == 'yes':
@@ -64,9 +64,7 @@ def fragment_disruption(rad51: OccupancyRAD51, koff1: float) -> OccupancyRAD51:
 
     if len(to_remove) > 0:
         for uid in to_remove:
-            del new_rad51.fragments[uid]
-
-    return new_rad51
+            del rad51.fragments[uid]
 
 
 """"
