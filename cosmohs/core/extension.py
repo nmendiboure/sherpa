@@ -21,7 +21,7 @@ def pre_extension(
         genome: Genome,
         mismatches_threshold: int,
         extendable_size: int
-) -> OccupancyRAD51:
+):
 
     """
     :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
@@ -32,9 +32,6 @@ def pre_extension(
         fragment or microhomology
     :return: RAD51 object, with information about the extendability of newly bound fragments/microhomologies
     """
-
-    #   Deepcopy of rad51 object to not affect the original
-    new_rad51 = rad51.deepcopy()
 
     #   For each fragment in those we have bound to our filament
     #   We look is the current fragment has already been classified previously as extendable or if
@@ -110,8 +107,7 @@ def pre_extension(
             continue
 
         #   Finally if the fragment is extendable at both side, it will become 'extendable' (self attribute)
-        new_rad51.fragments[fragment.uid].extendable = 'yes'
-    return new_rad51
+        rad51.fragments[fragment.uid].extendable = 'yes'
 
 
 """

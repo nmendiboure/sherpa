@@ -284,7 +284,7 @@ class Simu(object):
                     #   For each new bound microhomologies, we look if they are extendable, at least for pattern of
                     #       x (parameters 'extendable_size') nts at both right
                     #       and left of the newly bound microhomologies
-                    occupied_rad51 = pre_extension(
+                    pre_extension(
                         rad51=occupied_rad51,
                         filament=filament,
                         genome=self.genome,
