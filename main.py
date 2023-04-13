@@ -45,10 +45,10 @@ if __name__ == '__main__':
     simu_protocol.ke2 = 0.000001
     simu_protocol.nb_rad54 = 9
     simu_protocol.nb_rdh54 = 2
-    simu_protocol.rad54_size = 30
-    simu_protocol.rad54_footprint = 12
-    simu_protocol.threshold_mismatches = 4
-    simu_protocol.consecutive_mismatches = 4
+    simu_protocol.rad54_size = 15
+    simu_protocol.rad54_footprint = 6
+    simu_protocol.threshold_mismatches = 2
+    simu_protocol.consecutive_mismatches = 2
     simu.protocol = simu_protocol
 
     yeast_genome = Genome.load_pickle(cwd+'/data/lys2/pickle/yeast_genome_object.pickle')

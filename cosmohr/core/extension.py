@@ -1,5 +1,4 @@
 import numpy as np
-import copy
 
 import utils.tools as tools
 from classes.rad51 import OccupancyRAD51
@@ -389,7 +388,7 @@ def check_overlapped_fragments(
         extendable: list,
         blacklist: list):
 
-    fragments_to_check_overlapping = copy.copy(rad51.fragments)
+    fragments_to_check_overlapping = rad51.fragments
     new_fragments_list = rad51.deepcopy().fragments
     for fragment_to_check in fragments_to_check_overlapping.values():
         if fragment_to_check.uid == current_fragment.uid:
@@ -397,7 +396,7 @@ def check_overlapped_fragments(
         overlapped_pos = list(set(current_fragment.positions).intersection(fragment_to_check.positions))
         if len(overlapped_pos) > 0:
             for f_extend in extendable:
-                if f_extend.uid == fragment_to_check:
+                if f_extend.uid == fragment_to_check.uid:
                     blacklist.append(fragment_to_check.uid)
 
             if len(overlapped_pos) == fragment_to_check.size:

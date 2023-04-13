@@ -26,7 +26,7 @@ class OccupancyRAD54(object):
         if size == 0:
             size = 1
         self.size = size
-        if footprint <= size:
+        if size <= footprint:
             footprint = 1
         self.footprint = footprint
         self.uid: Dict[int: str] = {}

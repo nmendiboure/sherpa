@@ -55,6 +55,7 @@ class OccupancyRAD51(object):
         #   For each fragment positions, take into account the n positions before the first one
         #   For each fragment positions, take into account the n positions after the last one
         occupied_pos = set()
+        #   TODO : problem with np.empty , random values inside array
         first_fragments_pos = np.empty(len(self.fragments), dtype=int)
         last_fragments_pos = np.empty(len(self.fragments), dtype=int)
         for i, fragment in enumerate(self.fragments.values()):
