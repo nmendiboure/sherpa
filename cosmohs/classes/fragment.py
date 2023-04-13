@@ -1,5 +1,4 @@
-import numpy as np
-from typing import Tuple
+from typing import Tuple, List
 from classes.genome import Genome
 
 
@@ -30,10 +29,10 @@ class Fragment(object):
         self.sequence = sequence
         self.uid = uid
         self.size = len(self.sequence)
-        self.positions = np.array([], dtype=int)
-        self.span = np.array([], dtype=int)
-        self.mismatches_positions = np.array([], dtype=int)
-        self.donor_locations = np.array([], dtype=int)
+        self.positions: List = []
+        self.span: List = []
+        self.mismatches_positions: List = []
+        self.donor_locations: List = []
         self.creation_time = 0
         self.donor_bin = 'null'
         self.donor_type = 'null'
@@ -44,10 +43,10 @@ class Fragment(object):
     def deepcopy(self):
         copy_object = Fragment(sequence=self.sequence, uid=self.uid)
         copy_object.size = self.size
-        copy_object.positions = np.array(self.positions, copy=True)
-        copy_object.span = np.array(self.span, copy=True)
-        copy_object.mismatches_positions = np.array(self.mismatches_positions, copy=True)
-        copy_object.donor_locations = np.array(self.donor_locations, copy=True)
+        copy_object.positions = [pos for pos in self.positions]
+        copy_object.span = [span for span in self.span]
+        copy_object.mismatches_positions = [mm for mm in self.mismatches_positions]
+        copy_object.donor_locations = [donor_loc for donor_loc in self.donor_locations]
         copy_object.creation_time = self.creation_time
         copy_object.donor_bin = self.donor_bin
         copy_object.donor_type = self.donor_type
