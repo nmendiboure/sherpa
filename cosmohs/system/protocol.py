@@ -1,4 +1,22 @@
 class GlobalProtocol(object):
+    """
+    This allows to initialize a batch protocol.
+    A batch is an object that contains one or multiple simulations.
+    Each simulation has its own protocol with specific parameters set.
+    But all the simulation are sharing common parameter like the number of cells or timepoints (o be comparable).
+    That's why we define a batch with a global protocol before assigning simulation.
+
+    """
+    #   seed : int or None, seed to set for random precesses
+    #   timepoints : int, number of total timepoints per cell per simulation
+    #   nb_cells : int, number of cells that run the same simulation, acts as replicates.
+    #   bins_size : int, size of bins for contacts hic/sshic map (1000, 10000, 20000 ...)
+    #   crosslink_density : int, density of the crosslink
+    #   microhomology_size : int, size of a microhomology
+    #   singlecell_saver : int, number of cell to save the plot individually (the first n cells)
+    #   profiler: bool, turn on if you want to generate a prof file to see resources consumption
+    #   progressbar : bool, turn on if you want to make appear progress bar for the simulation.
+
     def __init__(self):
         self.seed: int = 0
         self.timepoints: int = 0
