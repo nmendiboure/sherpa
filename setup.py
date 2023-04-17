@@ -8,6 +8,7 @@ import numpy as np
 with open("README.md", "r") as fh:
     long_description = fh.read()
 
+#   to compile : python3 setup.py build_ext --inplace
 cython_extension = setuptools.Extension(
     'cosmohs.cython.utils',
     sources=['cosmohs/cython/utils.pyx'],
