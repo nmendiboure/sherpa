@@ -16,6 +16,10 @@ __pycache__/
 
 # Distribution / packaging
 .Python
+cython/*.so
+cython/*.c
+cython/*.cpp
+
 build/
 develop-eggs/
 dist/
