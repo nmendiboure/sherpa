@@ -19,10 +19,10 @@ if __name__ == '__main__':
     #   CREATING BATCH
     batch = batch.Batch()
     batch_protocol = protocol.GlobalProtocol()
-    batch_protocol.seed = 2323
-    batch_protocol.timepoints = 2600
+    batch_protocol.seed = 242425
+    batch_protocol.timepoints = 50000
     batch_protocol.bins_size = 20000
-    batch_protocol.nb_cells = 1
+    batch_protocol.nb_cells = 100
     batch_protocol.crosslink_density = 500
     batch_protocol.microhomology_size = 8
     batch_protocol.singlecell_saver = 6
@@ -38,17 +38,17 @@ if __name__ == '__main__':
     #   CREATING SIMULATION
     simu = simulation.Simu()
     simu_protocol = protocol.SimuProtocol()
-    simu_protocol.kon = 0.8
-    simu_protocol.koff1 = 0.2
-    simu_protocol.koff2 = 0.02
+    simu_protocol.kon = 0.05
+    simu_protocol.koff1 = 0.02
+    simu_protocol.koff2 = 0.001
     simu_protocol.ke1 = 0.000001
     simu_protocol.ke2 = 0.000001
     simu_protocol.nb_rad54 = 8
     simu_protocol.nb_rdh54 = 2
-    simu_protocol.rad54_footprint = 15
-    simu_protocol.rad54_tolerance = 5
-    simu_protocol.threshold_mismatches = 6
-    simu_protocol.consecutive_mismatches = 6
+    simu_protocol.rad54_footprint = 8
+    simu_protocol.rad54_tolerance = 4
+    simu_protocol.threshold_mismatches = 2
+    simu_protocol.consecutive_mismatches = 2
     simu.protocol = simu_protocol
 
     yeast_genome = Genome.load_pickle(cwd+'/data/lys2/pickle/yeast_genome_object.pickle')
