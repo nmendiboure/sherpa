@@ -36,16 +36,16 @@ class MicroHomology(object):
         chr_bins_pos = {}
         genome_count = 0
         chr_count: dict[str, int] = {}
-        for chr_name, chr_sequences in ref_genome.chr_sequences.items():
+        for chr_name, chr_sequence in ref_genome.chr_sequences.items():
             chr_counter = 0
-            nb_bins = len(chr_sequences[0]) // bin_size + 1
+            nb_bins = len(chr_sequence[0]) // bin_size + 1
             if chr_name not in chr_bins_pos:
                 chr_bins_pos[chr_name] = {}
             for ii_bin in range(nb_bins):
                 start = ii_bin * bin_size
                 stop = (ii_bin + 1) * bin_size
-                bin_seq = chr_sequences[0][start:stop + 8]
-                bin_rc_seq = chr_sequences[1][start:stop + 8]
+                bin_seq = chr_sequence[0][start:stop + 8]
+                bin_rc_seq = chr_sequence[1][start:stop + 8]
 
                 pos = bioreg.find_kmers_index(bin_seq, self.sequence)
                 rc_pos = bioreg.find_kmers_index(bin_rc_seq, self.sequence)
