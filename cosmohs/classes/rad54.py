@@ -3,8 +3,7 @@ import random
 import numpy as np
 from typing import Dict
 
-from utils.tools import varange
-from classes.filament import Filament
+from cosmohs.cython.utils import cy_varange
 from classes.dloop import Dloop
 
 
@@ -13,8 +12,8 @@ class OccupancyRAD54(object):
             self,
             nb_rad54: int,
             nb_rdh54: int,
-            size: int,
-            footprint: int):
+            footprint: int,
+            tolerance: int):
 
         #   nb_rad54 : number of rad54 to place on the filament
         #   nb_rdh54 : number of rdh54 to place on the filament
@@ -23,12 +22,12 @@ class OccupancyRAD54(object):
         #   dloop : list of Dloop objects, containing all formed dloop information
         self.nb_rad54 = nb_rad54
         self.nb_rdh54 = nb_rdh54
-        if size == 0:
-            size = 1
-        self.size = size
-        if size <= footprint:
+        if footprint == 0:
             footprint = 1
         self.footprint = footprint
+        if footprint <= tolerance:
+            tolerance = 1
+        self.tolerance = tolerance
         self.uid: Dict[int: str] = {}
         self.positions: np.ndarray = np.array([], dtype=int)
         self.occupancies: set = set()
@@ -38,8 +37,8 @@ class OccupancyRAD54(object):
         copy_object = OccupancyRAD54(
             nb_rad54=self.nb_rad54,
             nb_rdh54=self.nb_rdh54,
-            size=self.size,
-            footprint=self.footprint)
+            footprint=self.footprint,
+            tolerance=self.tolerance)
 
         copy_object.uid = {k: v for k, v in self.uid.items()}
         copy_object.positions = np.array(self.positions, copy=True)
@@ -64,19 +63,19 @@ class OccupancyRAD54(object):
         to_place = self.nb_rad54 + self.nb_rdh54
 
         if endpoint:
-            positions.update(list(range(sequence_length - self.size, sequence_length)))
+            positions.update(list(range(sequence_length - self.footprint, sequence_length)))
             to_place -= 1
 
         while to_place > 0:
-            start_index = random.randint(0, len(indices) - self.size)
-            end_index = start_index + self.size
+            start_index = random.randint(0, len(indices) - self.footprint)
+            end_index = start_index + self.footprint
             if any(start_index <= pos < end_index for pos in positions):
                 continue
             positions.update(list(range(start_index, end_index)))
             to_place -= 1
 
         positions = sorted(positions)
-        positions_lists = [positions[i:i + self.size] for i in range(0, len(positions), self.size)]
+        positions_lists = [positions[i:i + self.footprint] for i in range(0, len(positions), self.footprint)]
 
         if endpoint:
             proteins_type = ['RAD54'] * (self.nb_rad54-1) + ['RDH54'] * self.nb_rdh54
@@ -89,9 +88,9 @@ class OccupancyRAD54(object):
         self.positions = np.array(positions_lists)
         self.uid = {pos[-1]: prot for (pos, prot) in zip(positions_lists, proteins_type)}
 
-    def find_occupancies(self, filament: Filament, microhomology_size: int):
+    def find_occupancies(self, microhomology_size: int):
         n = microhomology_size - 1
-        self.occupancies = set(varange(self.positions.ravel(), n))
+        self.occupancies = set(cy_varange(self.positions.ravel(), n))
 
     def count_invaded_nts(self):
         counter = 0

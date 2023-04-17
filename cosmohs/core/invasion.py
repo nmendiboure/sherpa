@@ -142,7 +142,6 @@ def genome_wide_sei(
         rad51.fragments[match_uid] = new_fragment
 
 
-
 """"
 #####################################################################
 #######          INVASION / ZIPPING / DLOOP FORMATION         #######
@@ -169,11 +168,11 @@ def dloop_formation(
         if fragment.invaded == 'yes':
             continue
         if fragment.donor_type in ['potential', 'partial']:
-            rad54_mask = fragment.positions[-rad54.size:]
+            rad54_mask = fragment.positions[-rad54.footprint:]
             rad54_inner_mismatches = [m for m in fragment.mismatches_positions if m in rad54_mask]
-            if len(rad54_inner_mismatches) == 1 and rad54.footprint <= 1:
+            if len(rad54_inner_mismatches) == 1 and rad54.tolerance <= 1:
                 continue
-            elif any(np.diff(rad54_inner_mismatches) <= rad54.footprint):
+            elif any(np.diff(rad54_inner_mismatches) <= rad54.tolerance):
                 continue
             else:
                 zippable.append(fragment)

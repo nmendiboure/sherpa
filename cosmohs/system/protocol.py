@@ -47,7 +47,7 @@ class SimuProtocol(GlobalProtocol):
         self.ke2: float | int = 0.
         self.nb_rad54: int = 0
         self.nb_rdh54: int = 0
-        self.rad54_size: int = 0
         self.rad54_footprint: int = 0
+        self.rad54_tolerance: int = 0
         self.threshold_mismatches: int = 0
         self.consecutive_mismatches: int = 0
