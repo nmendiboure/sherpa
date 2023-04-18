@@ -2,10 +2,12 @@ import numpy as np
 
 
 class Donor(object):
-    def __init__(self,
-                 name: str,
-                 positions: list | np.ndarray,
-                 bins: list | np.ndarray):
+    def __init__(
+            self,
+            name: str,
+            positions: list,
+            bins: list
+    ):
 
         self.name = name
         self.positions = positions

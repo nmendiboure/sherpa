@@ -44,7 +44,7 @@ if __name__ == '__main__':
 
     LY: Filament = Filament.load_pickle(cwd + '/data/pickle/LY.fil')
     print(f'Pickle : Successful importation of LY filament ({LY.length} bp)')
-    LY.make_contacts_bins(data_dir=batch.dirs["data"],binning=batch.protocol.bins_size)
+    LY.make_contacts_bins(data_dir=batch.dirs["data"], binning=batch.protocol.bins_size)
     simu.add_filament(LY)
 
     simu_protocol = protocol.SimuProtocol()
@@ -64,8 +64,8 @@ if __name__ == '__main__':
     #   Expected donor (LYS2) information / location
     lys2 = Donor(
         name='lys2',
-        positions=np.array(['chr2_3to5_' + str(p) for p in np.arange(339258, 343437)], dtype='<U18'),
-        bins=np.array(['chr2_320000_340000', 'chr2_340000_360000'], dtype='<U22')
+        positions=['chr2_3to5_' + str(p) for p in np.arange(339258, 343437)],
+        bins=['chr2_320000_340000', 'chr2_340000_360000']
     )
 
     simu.add_donor(lys2)
