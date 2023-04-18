@@ -42,8 +42,7 @@ if __name__ == '__main__':
         raise ImportError("Genome class is not defined. "
                           "Make sure you have imported the appropriate library")
 
-
-    with open('../../data/lys2/sequences.txt', 'r') as f:
+    with open('../../data/inputs/sequences.txt', 'r') as f:
         seq2000, seq1000, seq500 = f.readlines()
     f.close()
 
