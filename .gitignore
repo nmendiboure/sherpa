@@ -1,8 +1,6 @@
 
 # dir
 
-data/inputs/*.tsv
-
 data/records/
 data/yeast-genome/
 data/pickle/*.pickle
