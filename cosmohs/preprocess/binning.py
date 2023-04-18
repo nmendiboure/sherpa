@@ -94,8 +94,8 @@ def contacts_bins_format(
     elif len(to_remove2) > 0:
         df2 = df2.drop(to_remove2, axis=0)
 
-    np_contacts = df1.iloc[:, 1:].to_numpy() * df2['frequencies'].to_numpy()
-    df3: pd.DataFrame = pd.DataFrame(np_contacts)
+    np_contacts: np.ndarray = df1.iloc[:, 1:].to_numpy() * df2['frequencies'].to_numpy()
+    df3: pd.DataFrame = pd.DataFrame(np_contacts.round(decimals=6))
     df3.columns = df2['bins_names']
     df3.insert(0, 'sequences', df1['sequences'])
 
