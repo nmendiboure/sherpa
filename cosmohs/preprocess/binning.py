@@ -9,6 +9,8 @@ from classes.filament import Filament
 from classes.microhomology import MicroHomology
 
 
+
+
 def contacts_bins_format(
         hic_contacts: str,
         mh_bins_occurrences: str
@@ -75,20 +77,6 @@ def compute_microhomologies_bins_proba(out_dir: str):
     df2.to_csv(out_dir + 'microhomologies_bins_probabilities.csv')
 
 
-def shift_contact_bins_start_end_position(file: str, y: int, output: str):
-    df = pd.read_table(file, header=0, sep="\t")
-    for i in range(len(df)):
-        df.iloc[i, 1] += y
-        df.iloc[i, 2] += y
-
-    if not os.path.exists(output):
-        os.makedirs(output)
-
-    file2save = file.split("/")
-    file2save = output + str((file2save[-1]).split(".")[0]) + ".csv"
-
-    df.to_csv(file2save, index=False)
-
 
 if __name__ == '__main__':
     with open('../../data/pickle/yeast_genome_object.pickle', 'rb') as file1:
@@ -107,7 +95,5 @@ if __name__ == '__main__':
     # compute_microhomologies_bins_proba(out_dir=output_dir)
     contact_bin_matrix, bins_to_idx = \
         contacts_bins_format(hic_contacts="../../../data/lys2/AD241_PCRdupkept_ssHiC_freq_20kb.tsv",
-                             mh_bins_occurrences="../../../data/lys2/microhomologies_20kb_occurrences.csv",
-                             bin_size=20000)
-
+                             mh_bins_occurrences="../../../data/lys2/microhomologies_20kb_occurrences.csv")
     print('--- Done ---')
