@@ -34,7 +34,7 @@ def microhomologies_distribution_boxplot(
 
 
 if __name__ == '__main__':
-    yeast_genome = Genome.load_pickle('../../data/lys2/pickle/yeast_genome_object.pickle')
+    yeast_genome = Genome.load_pickle('../../data/pickle/yeast_genome_object.pickle')
     try:
         if not isinstance(yeast_genome, Genome):
             raise TypeError("The imported object is not of type 'Genome'")
@@ -54,20 +54,20 @@ if __name__ == '__main__':
     LY = Filament(sequence=seq2000, name='LY', uid='2000')
     LY.split_filament_microhomologies(kmer_size=8)
     LY.compute_microhomologies_attributes(genome=yeast_genome, bin_size=20000)
-    LY.dump_pickle(output_dir='../../data/lys2/pickle/')
+    LY.dump_pickle(output_dir='../../data/pickle/')
 
     L = Filament(sequence=seq1000, name='L', uid='1000')
     L.split_filament_microhomologies(kmer_size=8)
     L.compute_microhomologies_attributes(genome=yeast_genome, bin_size=20000)
-    L.dump_pickle(output_dir='../../data/lys2/pickle/')
+    L.dump_pickle(output_dir='../../data/pickle/')
 
     L500 = Filament(sequence=seq500, name='L500', uid='500')
     L500.split_filament_microhomologies(kmer_size=8)
     L500.compute_microhomologies_attributes(genome=yeast_genome, bin_size=20000)
-    L500.dump_pickle(output_dir='../../data/lys2/pickle/')
+    L500.dump_pickle(output_dir='../../data/pickle/')
 
 else:
-    LY = Filament.load_pickle('../../data/lys2/pickle/LY.fil')
+    LY = Filament.load_pickle('../../data/pickle/LY.fil')
     try:
         if not isinstance(LY, Filament):
             raise TypeError("The imported object is not of type 'Filament'")

@@ -91,9 +91,9 @@ def shift_contact_bins_start_end_position(file: str, y: int, output: str):
 
 
 if __name__ == '__main__':
-    with open('../../data/lys2/pickle/yeast_genome_object.pickle', 'rb') as file1:
+    with open('../../data/pickle/yeast_genome_object.pickle', 'rb') as file1:
         yeast_genome = pickle.load(file1)
-    with open('../../data/lys2/pickle/LY_filament_object.pickle', 'rb') as file2:
+    with open('../../data/pickle/LY_filament_object.pickle', 'rb') as file2:
         LY = pickle.load(file2)
         if LY.__class__ == Filament and LY.microhomologies[0].__class__ == MicroHomology:
             print('pickle : Successful importation of LY filament')

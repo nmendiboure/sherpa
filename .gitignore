@@ -3,9 +3,9 @@
 
 data/records/
 data/yeast-genome/
-data/lys2/pickle/*.pickle
-data/lys2/pickle/*.fil
-data/lys2/pickle/*.gnm
+data/pickle/*.pickle
+data/pickle/*.fil
+data/pickle/*.gnm
 
 cosmohs/cython/*.so
 cosmohs/cython/*.c

@@ -16,6 +16,12 @@ import system.simulation as simulation
 if __name__ == '__main__':
     cwd = os.getcwd()
 
+    yeast_genome = Genome.load_pickle(cwd+'/data/pickle/yeast.gnm')
+    print('Pickle : Successful importation of yeast genome')
+
+    LY = Filament.load_pickle(cwd+'/data/pickle/LY.fil')
+    print(f'Pickle : Successful importation of LY filament ({LY.length} bp)')
+
     #   CREATING BATCH
     batch = batch.Batch()
     batch_protocol = protocol.GlobalProtocol()
@@ -37,6 +43,9 @@ if __name__ == '__main__':
 
     #   CREATING SIMULATION
     simu = simulation.Simu()
+    simu.genome = yeast_genome
+    simu.add_filament(LY)
+
     simu_protocol = protocol.SimuProtocol()
     simu_protocol.kon = 0.05
     simu_protocol.koff1 = 0.02
@@ -50,13 +59,6 @@ if __name__ == '__main__':
     simu_protocol.threshold_mismatches = 2
     simu_protocol.consecutive_mismatches = 2
     simu.protocol = simu_protocol
-
-    yeast_genome = Genome.load_pickle(cwd+'/data/lys2/pickle/yeast.gnm')
-    print('pickle : Successful importation of the Yeast genome')
-    simu.genome = yeast_genome
-    LY = Filament.load_pickle(cwd+'/data/lys2/pickle/LY.fil')
-    print('pickle : Successful importation of LY filament')
-    simu.add_filament(LY)
 
     #   Expected donor (LYS2) information / location
     lys2 = Donor(
