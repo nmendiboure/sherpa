@@ -1,7 +1,7 @@
 
 # dir
 
-data/*.tsv
+data/inputs/*.tsv
 
 data/records/
 data/yeast-genome/
