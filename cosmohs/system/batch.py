@@ -1,11 +1,13 @@
 import os
 import shutil
 import numpy as np
+import pandas as pd
 import random
 from typing import List
 from datetime import datetime
 import system.protocol as protocol
 import system.simulation as simulation
+import utils.tools as tools
 
 
 class Batch(object):
@@ -65,23 +67,24 @@ class Batch(object):
         for simu in self.simulations:
             simu.run()
 
+    @staticmethod
+    def read_from_file(path):
+        df = pd.read_csv(path, sep=tools.detect_delimiter(path), index_col=0)
+        simu_protocol_list: List[protocol.SimuProtocol] = []
+        for index, row in df.iterrows():
+            new_simu_protocol = protocol.SimuProtocol()
+            new_simu_protocol.kon = row['kon']
+            new_simu_protocol.koff1 = row['koff1']
+            new_simu_protocol.koff2 = row['koff2']
+            new_simu_protocol.ke1 = row['ke1']
+            new_simu_protocol.ke2 = row['ke1']
+            new_simu_protocol.nb_rad54 = int(row['nb_rad54'])
+            new_simu_protocol.nb_rdh54 = int(row['nb_rdh54'])
+            new_simu_protocol.rad54_footprint = row['rad54_footprint']
+            new_simu_protocol.rad54_tolerance = row['rad54_tolerance']
+            new_simu_protocol.threshold_mismatches = int(row['cutoff_mm'])
+            new_simu_protocol.consecutive_mismatches = int(row['consecutive_mm'])
 
-    #   TODO : need a remake, maybe in the Simu classe directly
-    # def set_from_file(self, path: str):
-    #     df = pd.read_csv(path, sep=',', index_col=0)
-    #     for index, row in df.iterrows():
-    #         self.simulations.append(
-    #             Simu(
-    #                 kon=row['kon'],
-    #                 koff1=row['koff1'],
-    #                 koff2=row['koff2'],
-    #                 ke1=row['ke1'],
-    #                 ke2=row['ke1'],
-    #                 nb_rad54=int(row['nb_rad54']),
-    #                 nb_rdh54=int(row['nb_rdh54']),
-    #                 rad54_size=row['rad54_size'],
-    #                 rad54_fp=row['rad54_footprint'],
-    #                 threshold_mismatches=int(row['cutoff_mm']),
-    #                 consecutive_mismatches=int(row['consec_mm']))
-    #         )
-    #
+            simu_protocol_list.append(new_simu_protocol)
+        return simu_protocol_list
+
