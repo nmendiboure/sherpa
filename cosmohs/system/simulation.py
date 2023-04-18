@@ -7,7 +7,7 @@ from time import sleep
 from typing import List, Dict
 from datetime import datetime
 
-import preprocess.hic_contacts_map as hic
+import preprocess.binning
 import plots as plots
 
 from core.invasion import genome_wide_sei, dloop_formation, trigger_extension
@@ -86,7 +86,7 @@ class Simu(object):
         #   It is a concatenation of 1) Hi-C contact matrix between DSB break site and other bins in the genome
         #   and 2) the number of occurrence for each microhomologies of the filament
         #   in the genome wide (generally segment of 8 nts)
-        contact_bin_matrix, bins_to_idx = hic.contacts_bins_format(
+        contact_bin_matrix, bins_to_idx = preprocess.binning.contacts_bins_format(
             hic_contacts=path_to_hic_map,
             mh_bins_occurrences=path_to_micro_occurrence_per_bin)
 
