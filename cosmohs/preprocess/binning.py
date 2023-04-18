@@ -2,9 +2,8 @@ import os
 import numpy as np
 import pandas as pd
 from typing import List, Optional
-from utils.tools import detect_delimiter, sort_by_chr
-from classes.genome import Genome
-from classes.filament import Filament
+from utils.tools import detect_delimiter, sort_by_chr, split_chr_in_bins
+import classes.microhomology as mh
 
 #   Set as None to avoid SettingWithCopyWarning
 pd.options.mode.chained_assignment = None
@@ -43,15 +42,10 @@ def merge_sshic_binned_contacts(
 
 def compute_micro_occurrences_per_bin(
         microhomologies_list: list,
-        genome: Genome,
         bin_size: int,
         output_dir: str
 ):
-    chr_bins = []
-    for chrom, seqs in genome.chr_sequences.items():
-        nb_bins = len(seqs[0]) // bin_size + 1
-        for bbin in range(nb_bins):
-            chr_bins.append(chrom + '_' + str(bbin*bin_size) + '_' + str((bbin+1)*bin_size))
+    chr_bins = split_chr_in_bins(20000)
 
     res = {}
     sequences = []
@@ -99,15 +93,14 @@ def contacts_bins_format(
     df3.insert(0, 'sequences', df1['sequences'])
 
     df3.to_csv(
-        os.path.join(output_dir, f"mh_contacts_bins_{bin_size//1000}kb.tsv"), sep='\t', index=False
+        os.path.join(output_dir, f"microhomologies_bins_proba_{bin_size//1000}kb.tsv"), sep='\t', index=False
     )
 
 
 def main(
         data_dir: str,
         binning: int,
-        filament: Optional[Filament] = None,
-        genome: Optional[Genome] = None
+        microhomologies: Optional[List[mh.MicroHomology]] = None,
 ):
     tables_dir = os.path.join(data_dir, 'inputs')
     sshic_dir = os.path.join(tables_dir, 'sshic')
@@ -122,8 +115,7 @@ def main(
 
     if f"microhomologies_occurrences_{binning//1000}kb.tsv" not in tables_dir:
         compute_micro_occurrences_per_bin(
-            microhomologies_list=filament.microhomologies,
-            genome=genome,
+            microhomologies_list=microhomologies,
             bin_size=binning,
             output_dir=tables_dir
         )

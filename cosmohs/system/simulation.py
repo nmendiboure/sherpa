@@ -1,7 +1,6 @@
 import os
 import shutil
 import numpy as np
-import pandas as pd
 import cProfile
 
 from tqdm.auto import tqdm
@@ -10,7 +9,7 @@ from typing import List, Dict
 from datetime import datetime
 
 import plots as plots
-import preprocess.binning
+import utils.tools as tools
 
 from core.invasion import genome_wide_sei, dloop_formation, trigger_extension
 from core.extension import pre_extension, zippering
@@ -33,7 +32,6 @@ class Simu(object):
         self.filaments: List[Filament] = []
         self.genome: Genome = Genome(name='', read_format='')
         self.donors: Dict[str, Donor] = {}
-        self.contacts_bins: dict = {}
         self.dirs: dict = {}
 
     def add_donor(self, new_donor: Donor):
@@ -79,36 +77,6 @@ class Simu(object):
         os.makedirs(self.dirs['plots'])
         self.make_logfile()
 
-    def make_contact_bins(
-            self,
-            data_dir: str,
-            binning: int
-    ):
-
-        #   Load contact matrix which has also been preprocessed.
-        #   It is a concatenation of 1) Hi-C contact matrix between DSB break site and other bins in the genome
-        #   and 2) the number of occurrence for each microhomologies of the filament
-        #   in the genome wide (generally segment of 8 nts)
-        path_to_contacts_bins_table = os.path.join(data_dir, f"inputs/mh_contacts_bins_{binning//1000}kb.tsv")
-        if os.path.exists(path_to_contacts_bins_table):
-            df_contacts: pd.DataFrame = pd.read_table(path_to_contacts_bins_table, sep='\t')
-        else:
-            preprocess.binning.main(
-                data_dir=data_dir,
-                binning=binning
-            )
-            df_contacts: pd.DataFrame = pd.read_table(path_to_contacts_bins_table, sep='\t')
-        df_contacts.drop(columns="sequences", inplace=True)
-        contact_bin_matrix: np.ndarray = df_contacts.to_numpy()
-        #   idx_to_bins : bins_to_idx but keys become values and values become keys
-        #   bins_to_idx : for instance 'chr1_0_10000' -> 0, 'chr1_10000_1_20000' -> 1 etc ..
-        idx_to_bins: dict = {k: v for k, v in enumerate(df_contacts.columns)}
-        bins_to_idx: dict = {v: k for k, v in idx_to_bins.items()}
-
-        self.contacts_bins['matrix'] = contact_bin_matrix
-        self.contacts_bins['bins_to_idx'] = bins_to_idx
-        self.contacts_bins['idx_to_bins'] = idx_to_bins
-
     def run(self):
         cells = self.protocol.nb_cells
         timepoints = self.protocol.timepoints
@@ -116,6 +84,7 @@ class Simu(object):
         progressbar = self.protocol.progressbar
         microhomology_size = self.protocol.microhomology_size
         filaments_uid = [flt.uid for flt in self.filaments]
+        bins = tools.split_chr_in_bins(self.protocol.bins_size)
 
         #   Start profiler if the user set it as True
         if self.protocol.profiler:
@@ -136,12 +105,12 @@ class Simu(object):
 
         filament_contacts = FilamentContactBins(
             timepoints=timepoints,
-            bins=list(self.contacts_bins['bins_to_idx'].keys()),
+            bins=bins,
             lengths=filaments_uid)
 
         dloop_contacts = DloopContactBins(
             timepoints=timepoints,
-            bins=list(self.contacts_bins['bins_to_idx'].keys()),
+            bins=bins,
             cells=cells,
             lengths=filaments_uid)
 
@@ -289,8 +258,8 @@ class Simu(object):
                         initial_binding_tries=sei_bindings_tries,
                         filament=filament,
                         kon=self.protocol.kon,
-                        bins_matrix=self.contacts_bins['matrix'],
-                        idx_to_bins=self.contacts_bins['idx_to_bins'])
+                        bins_matrix=filament.contacts_bins['matrix'],
+                        idx_to_bins=filament.contacts_bins['idx_to_bins'])
 
                     #   For each new bound microhomologies, we look if they are extendable, at least for pattern of
                     #       x (parameters 'extendable_size') nts at both right
@@ -368,12 +337,12 @@ class Simu(object):
                     if len(current_filament_contacts) > 0:
                         for ctc in list(current_filament_contacts.keys()):
                             if ctc != 'null':
-                                ctc_idx = self.contacts_bins['bins_to_idx'][ctc]
+                                ctc_idx = filament.contacts_bins['bins_to_idx'][ctc]
                                 filament_contacts.contacts[filament.uid][t][ctc_idx] += current_filament_contacts[ctc]
 
                         if len(occupied_rad54.dloops) > 0:
                             for dlp in list(occupied_rad54.dloops.values()):
-                                ctc_idx = self.contacts_bins['bins_to_idx'][dlp.donor_bin]
+                                ctc_idx = filament.contacts_bins['bins_to_idx'][dlp.donor_bin]
                                 if dlp.creation_time == t:
                                     dloop_contacts.dloop_counter[filament.uid][cell, ctc_idx] += 1
                                     dloop_contacts.dloop_size[filament.uid][dlp.donor_bin].append(dlp.size)

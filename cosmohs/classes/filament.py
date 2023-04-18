@@ -2,9 +2,12 @@ import os
 import pickle
 
 import numpy as np
+import pandas as pd
+
 from typing import Optional, List
 from Bio.Seq import Seq
 
+import preprocess.binning
 import classes.genome as genome
 import classes.microhomology as microhomology
 
@@ -34,6 +37,7 @@ class Filament(object):
         self.micro_sequences: List[str] | np.array = []
         self.micro_occurrences: List[int] | np.array = []
         self.micro_probabilities: List[int] | np.array = []
+        self.contacts_bins: dict = {}
 
     def split_filament_microhomologies(self, kmer_size: int):
         """
@@ -75,6 +79,39 @@ class Filament(object):
         mh_probs = micro_occurrences / np.sum(micro_occurrences)
         self.micro_occurrences = micro_occurrences
         self.micro_probabilities = mh_probs
+
+    def make_contacts_bins(
+            self,
+            data_dir: str,
+            binning: int
+    ):
+
+        #   Load contact matrix which has also been preprocessed.
+        #   It is a concatenation of 1) Hi-C contact matrix between DSB break site and other bins in the genome
+        #   and 2) the number of occurrence for each microhomologies of the filament
+        #   in the genome wide (generally segment of 8 nts)
+        path_to_contacts_bins_table = os.path.join(
+            data_dir, f"inputs/microhomologies_bins_proba_{binning//1000}kb.tsv")
+        if os.path.exists(path_to_contacts_bins_table):
+            df_contacts: pd.DataFrame = pd.read_table(path_to_contacts_bins_table, sep='\t')
+        else:
+            preprocess.binning.main(
+                data_dir=data_dir,
+                binning=binning,
+                microhomologies=self.microhomologies
+            )
+            df_contacts: pd.DataFrame = pd.read_table(path_to_contacts_bins_table, sep='\t')
+        df_contacts.drop(columns="sequences", inplace=True)
+        contact_bin_matrix: np.ndarray = df_contacts.to_numpy()
+
+        #   idx_to_bins : bins_to_idx but keys become values and values become keys
+        #   bins_to_idx : for instance 'chr1_0_10000' -> 0, 'chr1_10000_1_20000' -> 1 etc ..
+        idx_to_bins: dict = {k: v for k, v in enumerate(df_contacts.columns)}
+        bins_to_idx: dict = {v: k for k, v in idx_to_bins.items()}
+
+        self.contacts_bins['matrix'] = contact_bin_matrix
+        self.contacts_bins['bins_to_idx'] = bins_to_idx
+        self.contacts_bins['idx_to_bins'] = idx_to_bins
 
     def dump_pickle(self, output_dir: str):
         #   Export the Filament object into a binary pickle object

@@ -16,23 +16,17 @@ import system.simulation as simulation
 if __name__ == '__main__':
     cwd = os.getcwd()
 
-    yeast_genome: Genome = Genome.load_pickle(cwd+'/data/pickle/yeast.gnm')
-    print('Pickle : Successful importation of yeast genome')
-
-    LY: Filament = Filament.load_pickle(cwd+'/data/pickle/LY.fil')
-    print(f'Pickle : Successful importation of LY filament ({LY.length} bp)')
-
     #   CREATING BATCH
     batch = batch.Batch()
     batch_protocol = protocol.GlobalProtocol()
-    batch_protocol.seed = 759
-    batch_protocol.timepoints = 2600
+    batch_protocol.seed = 23
+    batch_protocol.timepoints = 3600
     batch_protocol.bins_size = 20000
     batch_protocol.nb_cells = 1
     batch_protocol.crosslink_density = 500
     batch_protocol.microhomology_size = 8
-    batch_protocol.singlecell_saver = 6
-    batch_protocol.profiler = False
+    batch_protocol.singlecell_saver = 5
+    batch_protocol.profiler = True
     batch_protocol.progressbar = True
     if tools.is_debug():
         batch_protocol.progressbar = False
@@ -43,13 +37,20 @@ if __name__ == '__main__':
 
     #   CREATING SIMULATION
     simu = simulation.Simu()
+
+    yeast_genome: Genome = Genome.load_pickle(cwd + '/data/pickle/yeast.gnm')
+    print('Pickle : Successful importation of yeast genome')
     simu.genome = yeast_genome
+
+    LY: Filament = Filament.load_pickle(cwd + '/data/pickle/LY.fil')
+    print(f'Pickle : Successful importation of LY filament ({LY.length} bp)')
+    LY.make_contacts_bins(data_dir=batch.dirs["data"],binning=batch.protocol.bins_size)
     simu.add_filament(LY)
 
     simu_protocol = protocol.SimuProtocol()
-    simu_protocol.kon = 0.8
-    simu_protocol.koff1 = 0.2
-    simu_protocol.koff2 = 0.05
+    simu_protocol.kon = 0.08
+    simu_protocol.koff1 = 0.02
+    simu_protocol.koff2 = 0.01
     simu_protocol.ke1 = 0.000001
     simu_protocol.ke2 = 0.000001
     simu_protocol.nb_rad54 = 8
@@ -67,7 +68,6 @@ if __name__ == '__main__':
         bins=np.array(['chr2_320000_340000', 'chr2_340000_360000'], dtype='<U22')
     )
 
-    simu.make_contact_bins(data_dir=batch.dirs["data"], binning=batch.protocol.bins_size)
     simu.add_donor(lys2)
     batch.add_simu(simu)
     batch.run()
