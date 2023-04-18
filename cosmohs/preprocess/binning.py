@@ -5,7 +5,6 @@ from typing import List, Optional
 from utils.tools import detect_delimiter, sort_by_chr
 from classes.genome import Genome
 from classes.filament import Filament
-from classes.microhomology import MicroHomology
 
 #   Set as None to avoid SettingWithCopyWarning
 pd.options.mode.chained_assignment = None
@@ -107,14 +106,11 @@ def contacts_bins_format(
 def main(
         data_dir: str,
         binning: int,
+        filament: Optional[Filament] = None,
+        genome: Optional[Genome] = None
 ):
     tables_dir = os.path.join(data_dir, 'inputs')
     sshic_dir = os.path.join(tables_dir, 'sshic')
-    pickle_dir = os.path.join(data_dir, 'pickle')
-
-    yeast_genome: Genome = Genome.load_pickle(os.path.join(pickle_dir, 'yeast.gnm'))
-    LY: Filament = Filament.load_pickle(os.path.join(pickle_dir, 'LY.fil'))
-    micro_list: List[MicroHomology] = LY.microhomologies
 
     sshic_files = os.listdir(sshic_dir)
     if f"LeftDSB_sshic_contacts_{binning//1000}kb.tsv" not in sshic_files:
@@ -126,8 +122,8 @@ def main(
 
     if f"microhomologies_occurrences_{binning//1000}kb.tsv" not in tables_dir:
         compute_micro_occurrences_per_bin(
-            microhomologies_list=micro_list,
-            genome=yeast_genome,
+            microhomologies_list=filament.microhomologies,
+            genome=genome,
             bin_size=binning,
             output_dir=tables_dir
         )
@@ -136,7 +132,7 @@ def main(
         hic_contacts=os.path.join(sshic_dir, f"LeftDSB_sshic_contacts_{binning//1000}kb.tsv"),
         mh_bins_occurrences=os.path.join(tables_dir, f"microhomologies_occurrences_{binning//1000}kb.tsv"),
         bin_size=binning,
-        output_dir="../../data/inputs/"
+        output_dir=tables_dir
     )
 
 

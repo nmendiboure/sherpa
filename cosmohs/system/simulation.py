@@ -1,14 +1,16 @@
 import os
 import shutil
 import numpy as np
+import pandas as pd
 import cProfile
+
 from tqdm.auto import tqdm
 from time import sleep
 from typing import List, Dict
 from datetime import datetime
 
-import preprocess.binning
 import plots as plots
+import preprocess.binning
 
 from core.invasion import genome_wide_sei, dloop_formation, trigger_extension
 from core.extension import pre_extension, zippering
@@ -79,20 +81,29 @@ class Simu(object):
 
     def make_contact_bins(
             self,
-            path_to_hic_map: str,
-            path_to_micro_occurrence_per_bin: str
+            data_dir: str,
+            binning: int
     ):
+
         #   Load contact matrix which has also been preprocessed.
         #   It is a concatenation of 1) Hi-C contact matrix between DSB break site and other bins in the genome
         #   and 2) the number of occurrence for each microhomologies of the filament
         #   in the genome wide (generally segment of 8 nts)
-        contact_bin_matrix, bins_to_idx = preprocess.binning.contacts_bins_format(
-            hic_contacts=path_to_hic_map,
-            mh_bins_occurrences=path_to_micro_occurrence_per_bin)
-
-        #   bins_to_idx : for instance 'chr1_0_10000' -> 0, 'chr1_10000_1_20000' -> 1 etc ..
+        path_to_contacts_bins_table = os.path.join(data_dir, f"inputs/mh_contacts_bins_{binning//1000}kb.tsv")
+        if os.path.exists(path_to_contacts_bins_table):
+            df_contacts: pd.DataFrame = pd.read_table(path_to_contacts_bins_table, sep='\t')
+        else:
+            preprocess.binning.main(
+                data_dir=data_dir,
+                binning=binning
+            )
+            df_contacts: pd.DataFrame = pd.read_table(path_to_contacts_bins_table, sep='\t')
+        df_contacts.drop(columns="sequences", inplace=True)
+        contact_bin_matrix: np.ndarray = df_contacts.to_numpy()
         #   idx_to_bins : bins_to_idx but keys become values and values become keys
-        idx_to_bins = {v: k for k, v in bins_to_idx.items()}
+        #   bins_to_idx : for instance 'chr1_0_10000' -> 0, 'chr1_10000_1_20000' -> 1 etc ..
+        idx_to_bins: dict = {k: v for k, v in enumerate(df_contacts.columns)}
+        bins_to_idx: dict = {v: k for k, v in idx_to_bins.items()}
 
         self.contacts_bins['matrix'] = contact_bin_matrix
         self.contacts_bins['bins_to_idx'] = bins_to_idx
