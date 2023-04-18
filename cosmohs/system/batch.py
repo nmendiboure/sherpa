@@ -42,6 +42,8 @@ class Batch(object):
         log.write('timepoints : ' + str(self.protocol.timepoints) + '\n')
         log.write('nb cells : ' + str(self.protocol.nb_cells) + '\n')
         log.write('crosslink density : ' + str(self.protocol.crosslink_density) + '\n')
+        log.write('binning size : ' + str(self.protocol.bins_size) + '\n')
+        log.write('microhomologies length : ' + str(self.protocol.microhomology_size) + '\n')
         log.close()
 
     def build_dirs(self):
