@@ -51,10 +51,10 @@ if __name__ == '__main__':
     simu_protocol.consecutive_mismatches = 2
     simu.protocol = simu_protocol
 
-    yeast_genome = Genome.load_pickle(cwd+'/data/lys2/pickle/yeast_genome_object.pickle')
+    yeast_genome = Genome.load_pickle(cwd+'/data/lys2/pickle/yeast.gnm')
     print('pickle : Successful importation of the Yeast genome')
     simu.genome = yeast_genome
-    LY = Filament.load_pickle(cwd+'/data/lys2/pickle/LY_filament_object.pickle')
+    LY = Filament.load_pickle(cwd+'/data/lys2/pickle/LY.fil')
     print('pickle : Successful importation of LY filament')
     simu.add_filament(LY)
 

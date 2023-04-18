@@ -41,10 +41,10 @@ class Genome(object):
         genome.close()
         self.chr_sequences = chr_sequences
 
-    def dump_pickle(self, path: str):
+    def dump_pickle(self, output_dir: str):
         #   Export the Genome object into a binary pickle object
-        output_dir = os.path.dirname(path)
         os.makedirs(output_dir, exist_ok=True)
+        path = os.path.join(output_dir, self.name+'.gnm')
         output = open(path, 'wb')
         pickle.dump(self, output, protocol=pickle.HIGHEST_PROTOCOL)
         output.close()

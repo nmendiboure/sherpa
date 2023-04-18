@@ -76,10 +76,10 @@ class Filament(object):
         self.micro_occurrences = micro_occurrences
         self.micro_probabilities = mh_probs
 
-    def dump_pickle(self, path: str):
+    def dump_pickle(self, output_dir: str):
         #   Export the Filament object into a binary pickle object
-        output_dir = os.path.dirname(path)
         os.makedirs(output_dir, exist_ok=True)
+        path = os.path.join(output_dir, self.name+'.fil')
         output = open(path, 'wb')
         pickle.dump(self, output, protocol=pickle.HIGHEST_PROTOCOL)
         output.close()
