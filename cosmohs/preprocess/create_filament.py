@@ -34,7 +34,7 @@ def microhomologies_distribution_boxplot(
 
 
 if __name__ == '__main__':
-    yeast_genome = Genome.load_pickle('../../data/pickle/yeast_genome_object.pickle')
+    yeast_genome = Genome.load_pickle('../../data/pickle/yeast.gnm')
     try:
         if not isinstance(yeast_genome, Genome):
             raise TypeError("The imported object is not of type 'Genome'")
