@@ -30,7 +30,7 @@ def create_micro_sequences(sequence: str, micro_size: int):
     return micro_sequences
 
 
-def pattern_matching(chr_sequences: dict, micro_sequences: list):
+def pattern_searching(chr_sequences: dict, micro_sequences: list):
     genome_count = 0
     chr_count = {}
     chr_locations = {}
