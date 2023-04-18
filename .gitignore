@@ -4,6 +4,13 @@
 data/records/
 data/yeast-genome/
 data/lys2/pickle/*.pickle
+data/lys2/pickle/*.fil
+data/lys2/pickle/*.gnm
+
+cosmohs/cython/*.so
+cosmohs/cython/*.c
+cosmohs/cython/*.cpp
+
 .idea/
 
 # Byte-compiled / optimized / DLL files
@@ -16,10 +23,6 @@ __pycache__/
 
 # Distribution / packaging
 .Python
-
-cosmohs/cython/*.so
-cosmohs/cython/*.c
-cosmohs/cython/*.cpp
 
 build/
 develop-eggs/
