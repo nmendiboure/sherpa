@@ -58,12 +58,12 @@ class Filament(object):
 
     def compute_microhomologies_attributes(
             self,
-            genome: genome.Genome,
+            my_genome: genome.Genome,
             bin_size: int,
             verbose: Optional[bool] = True
     ):
         """
-        :param genome: Genome, genome of the donor
+        :param my_genome: Genome, genome of the donor
         :param bin_size: int, bins are regular range of chromosomal region
         :param verbose: bool, to get more prints during operations
         """
@@ -72,7 +72,7 @@ class Filament(object):
         #       chromosome locations etc ...
         micro_occurrences = []
         for micro in self.microhomologies:
-            micro.compute_frequencies_and_occurrences(ref_genome=genome, bin_size=bin_size)
+            micro.compute_frequencies_and_occurrences(ref_genome=my_genome, bin_size=bin_size)
             micro_occurrences.append(micro.genome_count)
             if verbose:
                 print(micro.uid)
@@ -127,4 +127,3 @@ class Filament(object):
         filament = pickle.load(output)
         output.close()
         return filament
-
