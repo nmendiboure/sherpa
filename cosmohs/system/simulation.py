@@ -6,7 +6,6 @@ import cProfile
 from tqdm.auto import tqdm
 from time import sleep
 from typing import List, Dict
-from datetime import datetime
 
 import plots as plots
 import utils.tools as tools
@@ -25,14 +24,17 @@ from system.experiment import PopTimeSeries, BindingTimeSeries, FilamentContactB
 
 
 class Simu(object):
+    next_id = 0
 
     def __init__(self):
-        self.uid = ''
+        self.uid = "simu_"+str(Simu.next_id)
         self.protocol: SimuProtocol = SimuProtocol()
         self.filaments: List[Filament] = []
         self.genome: Genome = Genome(name='', read_format='')
         self.donors: Dict[str, Donor] = {}
         self.dirs: dict = {}
+
+        Simu.next_id += 1
 
     def add_donor(self, new_donor: Donor):
         key = new_donor.name.upper()
@@ -50,20 +52,23 @@ class Simu(object):
         log.write('koff2 : ' + str(self.protocol.koff2) + '\n')
         log.write('ke1 : ' + str(self.protocol.ke1) + '\n')
         log.write('ke2 : ' + str(self.protocol.ke2) + '\n')
-        log.write('nb RAD54 : ' + str(self.protocol.nb_rad54) + '\n')
-        log.write('nb RDH54 : ' + str(self.protocol.nb_rdh54) + '\n')
+        log.write('RAD54 proportion : ' + str(self.protocol.prop_rad54) + '\n')
+        log.write('RDH54 proportion : ' + str(self.protocol.prop_rdh54) + '\n')
         log.write('RAD54 footprint : ' + str(self.protocol.rad54_footprint) + '\n')
         log.write('RAD54 tolerance : ' + str(self.protocol.rad54_tolerance) + '\n')
         log.write('allowed max mismatches : ' + str(self.protocol.threshold_mismatches) + '\n')
-        log.write('allowed consecutive mismatches : ' + str(self.protocol.consecutive_mismatches) + '\n')
+        log.write('allowed consecutive mismatches : ' + str(self.protocol.consecutive_mismatches) + '\n\n')
+
+        #   Filaments information :
+        log.write('NUCLEO PROTEIN FILAMENT(S) \n\n')
+        for filament in self.filaments:
+            log.write(f"Filament {filament.name} with {filament.uid} and length {filament.length} bp")
         log.close()
 
     def build_dirs(self):
         #   Construct all the needed directories to stored data and results
         #   By default the name / id of the simulation is the concatenation
         #   of its main parameters values
-        now = datetime.now()
-        self.uid = 'simu--' + now.strftime("%H:%M:%S")
         self.dirs['simu'] = os.path.join(self.dirs['batch'], self.uid)
         self.dirs['timeseries'] = os.path.join(self.dirs['simu'], 'timeseries')
         self.dirs['plots'] = os.path.join(self.dirs['simu'], 'plots')
@@ -210,9 +215,13 @@ class Simu(object):
                 #   Created a RAD54 that contains in fact both information concerning RAD54 and RDH54, and
                 #   information about formed Dloop
                 occupied_rad51 = OccupancyRAD51()
+
+                nb_rad54 = int(self.protocol.prop_rad54 * filament.length)
+                nb_rdh54 = int(self.protocol.prop_rdh54 * filament.length)
+
                 occupied_rad54 = OccupancyRAD54(
-                    nb_rad54=self.protocol.nb_rad54,
-                    nb_rdh54=self.protocol.nb_rdh54,
+                    nb_rad54=nb_rad54,
+                    nb_rdh54=nb_rdh54,
                     footprint=self.protocol.rad54_footprint,
                     tolerance=self.protocol.rad54_tolerance)
 

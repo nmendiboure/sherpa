@@ -80,8 +80,8 @@ class Batch(object):
             new_simu_protocol.koff2 = row['koff2']
             new_simu_protocol.ke1 = row['ke1']
             new_simu_protocol.ke2 = row['ke1']
-            new_simu_protocol.nb_rad54 = int(row['nb_rad54'])
-            new_simu_protocol.nb_rdh54 = int(row['nb_rdh54'])
+            new_simu_protocol.prop_rad54 = int(row['prop_rad54'])
+            new_simu_protocol.prop_rdh54 = int(row['prop_rdh54'])
             new_simu_protocol.rad54_footprint = row['rad54_footprint']
             new_simu_protocol.rad54_tolerance = row['rad54_tolerance']
             new_simu_protocol.threshold_mismatches = int(row['cutoff_mm'])

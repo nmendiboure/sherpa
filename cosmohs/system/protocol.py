@@ -52,19 +52,19 @@ class SimuProtocol(GlobalProtocol):
     #          (actually all three represent the same thing)
     #   ke1 : float, probability of starting extension upon at a terminal dloop
     #   ke2 : float, probability of starting extension upon at an internal dloop
-    #   nb_rad54 : int, number of rad54 to place on the filament
-    #   nb_rdh54 : int, number of rdh54 to place on the filament
+    #   prop_rad54 : float, fraction of rad54 along the NPF, e.g. 1 rad54 for 400 nt
+    #   nb_rdh54 : float, fraction of rdh54 along the NPF, e.g. 1 rdh54 for 1000 nt
     #   threshold_mismatches: int,  number of maximum allowed mismatches per elongation / tethering
     #   consecutive_mismatches : int,  number of consecutive mismatches allowed per elongation / tethering
     def __init__(self):
         super().__init__()
-        self.kon: float | int = 0.
-        self.koff1: float | int = 0.
-        self.koff2: float | int = 0.
-        self.ke1: float | int = 0.
-        self.ke2: float | int = 0.
-        self.nb_rad54: int = 0
-        self.nb_rdh54: int = 0
+        self.kon: float = 0.
+        self.koff1: float = 0.
+        self.koff2: float = 0.
+        self.ke1: float = 0.
+        self.ke2: float = 0.
+        self.prop_rad54: float = 0.
+        self.prop_rdh54: float = 0.
         self.rad54_footprint: int = 0
         self.rad54_tolerance: int = 0
         self.threshold_mismatches: int = 0
