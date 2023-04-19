@@ -7,7 +7,6 @@ import pandas as pd
 from typing import Optional, List
 from Bio.Seq import Seq
 
-import preprocess.binning
 import classes.genome as genome
 import classes.microhomology as microhomology
 
@@ -95,6 +94,7 @@ class Filament(object):
         if os.path.exists(path_to_contacts_bins_table):
             df_contacts: pd.DataFrame = pd.read_table(path_to_contacts_bins_table, sep='\t')
         else:
+            import preprocess.binning
             preprocess.binning.main(
                 data_dir=data_dir,
                 binning=binning,

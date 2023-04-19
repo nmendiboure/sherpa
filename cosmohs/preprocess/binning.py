@@ -116,7 +116,7 @@ def main(
             probes_to_keep=['18605', '18611', '18614', '18589']
         )
 
-    if f"microhomologies_occurrences_{binning//1000}kb.tsv" not in tables_dir:
+    if not os.path.exists(os.path.join(tables_dir, f"{filament_name}_mh_occurrences_{binning//1000}kb.tsv")):
         compute_micro_occurrences_per_bin(
             microhomologies_list=microhomologies,
             bin_size=binning,
