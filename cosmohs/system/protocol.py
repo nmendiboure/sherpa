@@ -1,3 +1,5 @@
+import utils.tools as tools
+
 class GlobalProtocol(object):
     """
     This allows to initialize a batch protocol.
@@ -20,6 +22,7 @@ class GlobalProtocol(object):
     def __init__(self):
         self.seed: int = 0
         self.timepoints: int = 0
+        self.threads: int = 0
         self.nb_cells: int = 0
         self.bins_size: int = 0
         self.crosslink_density: int = 0
@@ -27,6 +30,11 @@ class GlobalProtocol(object):
         self.singlecell_saver: int = 0
         self.profiler: bool = False
         self.progressbar: bool = False
+
+    def checking(self):
+        if tools.is_debug() or self.threads > 1:
+            self.progressbar = False
+            self.profiler = False
 
     def get_params(self):
         return (

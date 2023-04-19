@@ -22,18 +22,18 @@ if __name__ == '__main__':
     batch_protocol.seed = 23
     batch_protocol.timepoints = 3600
     batch_protocol.bins_size = 20000
-    batch_protocol.nb_cells = 2
+    batch_protocol.nb_cells = 1
+    batch_protocol.threads = 1
     batch_protocol.crosslink_density = 500
     batch_protocol.microhomology_size = 8
     batch_protocol.singlecell_saver = 5
     batch_protocol.profiler = False
     batch_protocol.progressbar = True
-    if tools.is_debug():
-        batch_protocol.progressbar = False
-        batch_protocol.profiler = False
     batch.protocol = batch_protocol
+    batch.protocol.checking()
     batch.dirs['cwd'] = cwd
     batch.build_dirs()
+    print(batch.uid)
 
     #   CREATING SIMULATION
     simu = simulation.Simu()

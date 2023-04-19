@@ -5,6 +5,8 @@ import pandas as pd
 import random
 from typing import List
 from datetime import datetime
+import concurrent.futures
+
 import system.protocol as protocol
 import system.simulation as simulation
 import utils.tools as tools
@@ -17,6 +19,9 @@ class Batch(object):
 
     #   simulations : list of Simu, to run multiple simulations
     def __init__(self):
+        now = datetime.now()
+        dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
+        self.uid = 'Batch--' + dt_string
         self.simulations: List[simulation.Simu] = []
         self.dirs: dict = {}
         self.protocol: protocol.GlobalProtocol = protocol.GlobalProtocol()
@@ -40,6 +45,7 @@ class Batch(object):
         log.write('BATCH PARAMETERS LOGFILE \n\n')
         log.write('seed : ' + str(self.protocol.seed) + '\n')
         log.write('timepoints : ' + str(self.protocol.timepoints) + '\n')
+        log.write('threads : ' + str(self.protocol.threads) + '\n')
         log.write('nb cells : ' + str(self.protocol.nb_cells) + '\n')
         log.write('crosslink density : ' + str(self.protocol.crosslink_density) + '\n')
         log.write('binning size : ' + str(self.protocol.bins_size) + '\n')
@@ -49,10 +55,7 @@ class Batch(object):
     def build_dirs(self):
         self.dirs['data'] = os.path.join(self.dirs['cwd'], 'data')
         self.dirs['records'] = os.path.join(self.dirs['data'], 'records')
-        now = datetime.now()
-        dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
-        batch_id = 'Batch--' + dt_string
-        self.dirs['batch'] = os.path.join(self.dirs['records'], batch_id)
+        self.dirs['batch'] = os.path.join(self.dirs['records'], self.uid)
         if not os.path.exists(self.dirs['batch']):
             os.makedirs(self.dirs['batch'])
         else:
@@ -66,8 +69,16 @@ class Batch(object):
 
     def run(self):
         self.set_seed()
-        for simu in self.simulations:
+
+        def run_simulation(simu: simulation.Simu):
             simu.run()
+
+        if self.protocol.threads > 1:
+            with concurrent.futures.ProcessPoolExecutor(max_workers=self.protocol.threads) as executor:
+                executor.map(run_simulation, self.simulations)
+        else:
+            for sim in self.simulations:
+                sim.run()
 
     @staticmethod
     def read_from_file(path):
