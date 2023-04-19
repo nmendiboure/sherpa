@@ -91,13 +91,14 @@ class Filament(object):
         #   and 2) the number of occurrence for each microhomologies of the filament
         #   in the genome wide (generally segment of 8 nts)
         path_to_contacts_bins_table = os.path.join(
-            data_dir, f"inputs/microhomologies_bins_proba_{binning//1000}kb.tsv")
+            data_dir, f"inputs/{self.name}_mh_bins_proba_{binning//1000}kb.tsv")
         if os.path.exists(path_to_contacts_bins_table):
             df_contacts: pd.DataFrame = pd.read_table(path_to_contacts_bins_table, sep='\t')
         else:
             preprocess.binning.main(
                 data_dir=data_dir,
                 binning=binning,
+                filament_name=self.name,
                 microhomologies=self.microhomologies
             )
             df_contacts: pd.DataFrame = pd.read_table(path_to_contacts_bins_table, sep='\t')

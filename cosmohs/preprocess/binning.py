@@ -43,6 +43,7 @@ def merge_sshic_binned_contacts(
 def compute_micro_occurrences_per_bin(
         microhomologies_list: list,
         bin_size: int,
+        filament_name: str,
         output_dir: str
 ):
     chr_bins = split_chr_in_bins(20000)
@@ -63,13 +64,14 @@ def compute_micro_occurrences_per_bin(
     df.columns = chr_bins
     df.insert(loc=0, column='sequences', value=np.asarray(sequences))
     df.set_index('sequences')
-    df.to_csv(os.path.join(output_dir, f"microhomologies_occurrences_{bin_size//1000}kb.tsv"), sep='\t', index=False)
+    df.to_csv(os.path.join(output_dir, f"{filament_name}_mh_occurrences_{bin_size//1000}kb.tsv"), sep='\t', index=False)
 
 
 def contacts_bins_format(
         hic_contacts: str,
         mh_bins_occurrences: str,
         bin_size: int,
+        filament_name: str,
         output_dir: str
 ):
 
@@ -93,13 +95,14 @@ def contacts_bins_format(
     df3.insert(0, 'sequences', df1['sequences'])
 
     df3.to_csv(
-        os.path.join(output_dir, f"microhomologies_bins_proba_{bin_size//1000}kb.tsv"), sep='\t', index=False
+        os.path.join(output_dir, f"{filament_name}_mh_bins_proba_{bin_size//1000}kb.tsv"), sep='\t', index=False
     )
 
 
 def main(
         data_dir: str,
         binning: int,
+        filament_name: str,
         microhomologies: Optional[List[mh.MicroHomology]] = None,
 ):
     tables_dir = os.path.join(data_dir, 'inputs')
@@ -117,18 +120,20 @@ def main(
         compute_micro_occurrences_per_bin(
             microhomologies_list=microhomologies,
             bin_size=binning,
+            filament_name=filament_name,
             output_dir=tables_dir
         )
 
     contacts_bins_format(
         hic_contacts=os.path.join(sshic_dir, f"LeftDSB_sshic_contacts_{binning//1000}kb.tsv"),
-        mh_bins_occurrences=os.path.join(tables_dir, f"microhomologies_occurrences_{binning//1000}kb.tsv"),
+        mh_bins_occurrences=os.path.join(tables_dir, f"{filament_name}_mh_occurrences_{binning//1000}kb.tsv"),
         bin_size=binning,
+        filament_name=filament_name,
         output_dir=tables_dir
     )
 
 
 if __name__ == '__main__':
 
-    main(data_dir="../../data/", binning=20000)
+    main(data_dir="../../data/", binning=20000, filament_name='LY')
     print('--- Done ---')
