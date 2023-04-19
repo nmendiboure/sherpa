@@ -131,9 +131,3 @@ def main(
         filament_name=filament_name,
         output_dir=tables_dir
     )
-
-
-if __name__ == '__main__':
-
-    main(data_dir="../../data/", binning=20000, filament_name='LY')
-    print('--- Done ---')
