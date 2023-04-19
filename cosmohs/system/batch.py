@@ -82,7 +82,7 @@ class Batch(object):
 
     @staticmethod
     def read_from_file(path):
-        df = pd.read_csv(path, sep=tools.detect_delimiter(path), index_col=0)
+        df = pd.read_csv(path, sep=tools.detect_delimiter(path))
         simu_protocol_list: List[protocol.SimuProtocol] = []
         for index, row in df.iterrows():
             new_simu_protocol = protocol.SimuProtocol()
