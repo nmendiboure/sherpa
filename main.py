@@ -3,7 +3,6 @@
 import os
 import numpy as np
 
-import utils.tools as tools
 from classes.genome import Genome
 from classes.filament import Filament
 from classes.donor import Donor
