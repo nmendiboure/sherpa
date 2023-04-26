@@ -1,5 +1,4 @@
 import numpy as np
-import copy
 import utils.tools as tools
 from classes.rad51 import OccupancyRAD51
 from classes.rad54 import OccupancyRAD54
@@ -451,36 +450,29 @@ def check_overlapped_fragments(
     prevent it from being extended in the future.
 
     """
+    current_fragment_positions = set(current_fragment.positions)
 
-    fragments_to_check_overlapping = rad51.fragments
-    all_fragments_list = copy.copy(rad51.fragments)
-    for fragment_to_check in fragments_to_check_overlapping.values():
+    for fragment_to_check in list(rad51.fragments.values()):
         if fragment_to_check.uid == current_fragment.uid:
             continue
-        overlapped_pos = list(set(current_fragment.positions).intersection(fragment_to_check.positions))
-        if len(overlapped_pos) > 0:
+
+        overlapped_pos = current_fragment_positions.intersection(fragment_to_check.positions)
+        if overlapped_pos:
             for f_extend in extendable:
                 if f_extend.uid == fragment_to_check.uid:
                     blacklist.append(fragment_to_check.uid)
+                    break
 
             if len(overlapped_pos) == fragment_to_check.size:
-                del all_fragments_list[fragment_to_check.uid]
+                del rad51.fragments[fragment_to_check.uid]
 
             else:
-                pos_to_remove = np.where(np.isin(fragment_to_check.positions, overlapped_pos))[0]
-                mm_to_remove = np.where(np.isin(fragment_to_check.mismatches_positions, overlapped_pos))[0]
-
-                all_fragments_list[fragment_to_check.uid].positions = \
-                    np.delete(all_fragments_list[fragment_to_check.uid].positions, pos_to_remove)
-
-                all_fragments_list[fragment_to_check.uid].mismatches_positions = \
-                    np.delete(all_fragments_list[fragment_to_check.uid].mismatches_positions, mm_to_remove)
-
-                all_fragments_list[fragment_to_check.uid].donor_locations = \
-                    np.delete(all_fragments_list[fragment_to_check.uid].donor_locations, pos_to_remove)
-
-                all_fragments_list[fragment_to_check.uid].span = \
-                    [all_fragments_list[fragment_to_check.uid].positions[0],
-                     all_fragments_list[fragment_to_check.uid].positions[-1]]
-
-                all_fragments_list[fragment_to_check.uid].size -= len(pos_to_remove)
+                overlapped_pos_list = list(overlapped_pos)
+                fragment_to_check.positions = \
+                    [pos for pos in fragment_to_check.positions if pos not in overlapped_pos_list]
+                fragment_to_check.mismatches_positions = \
+                    [pos for pos in fragment_to_check.mismatches_positions if pos not in overlapped_pos_list]
+                fragment_to_check.donor_locations = \
+                    [pos for pos in fragment_to_check.donor_locations if pos not in overlapped_pos_list]
+                fragment_to_check.span = [fragment_to_check.positions[0], fragment_to_check.positions[-1]]
+                fragment_to_check.size -= len(overlapped_pos_list)
