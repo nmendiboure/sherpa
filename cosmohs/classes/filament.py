@@ -12,24 +12,53 @@ import classes.microhomology as microhomology
 
 
 class Filament(object):
-    def __init__(self,
-                 sequence: str,
-                 uid: Optional[int | str],
-                 name: str):
-        """
-        :param sequence: str, DNA sequence of the invading filament
-        :param uid: int | str, unique identifier of the filament
-        :param name: str, name of the filament
-        """
+    """
+    A class representing a filament section bound to a DNA molecule in the genome.
 
-        #   length : int, total length of the filament sequence
-        #   microhomologies: list, contains all microhomologies present of the filament, each as Microhomology object,
-        #       with their own attributes
-        #   mh.sequences : list,  sequences of all microhomologies
-        #   mh_occurrences : list, number of occurrences in the genome for each microhomology
-        #   mh_probabilities : list, probability of to be chosen for each microhomology
+    Parameters
+    ----------
+    sequence : str
+        DNA sequence of the invading filament.
+    name : str
+        Name of the filament.
+
+    Attributes
+    ----------
+    sequence : str
+        DNA sequence of the invading filament.
+    length : int
+        Total length of the filament sequence.
+    name : str
+        Name of the filament.
+    microhomologies : List[microhomology.MicroHomology]
+        List containing all microhomologies present in the filament, each as a Microhomology object,
+        with their own attributes.
+    micro_sequences : List[str] or np.array
+        List of sequences of all microhomologies.
+    micro_occurrences : List[int] or np.array
+        List of number of occurrences in the genome for each microhomology.
+    micro_probabilities : List[int] or np.array
+        List of probabilities of being chosen for each microhomology.
+    contacts_bins : dict
+        Dictionary containing information about the contact bins.
+
+    Methods
+    -------
+    split_filament_microhomologies(kmer_size: int)
+        Split the filament sequence in microhomologies of size kmer_size.
+    compute_microhomologies_attributes(my_genome: genome.Genome, bin_size: int, verbose: Optional[bool] = True)
+        Compute attributes for each microhomology, such as occurrences in genome,
+        per chromosome, chromosome locations, etc.
+    make_contacts_bins(data_dir: str, binning: int)
+        Create contact bins based on the provided data directory and binning.
+    dump_pickle(output_dir: str)
+        Export the Filament object into a binary pickle object.
+    load_pickle(path: str)
+        Load a Filament object from a binary pickle object.
+    """
+
+    def __init__(self, sequence: str, name: str):
         self.sequence: str = sequence
-        self.uid: str | int = uid
         self.length: int = len(self.sequence)
         self.name: str = name
         self.microhomologies: List[microhomology.MicroHomology] = []
@@ -40,12 +69,13 @@ class Filament(object):
 
     def split_filament_microhomologies(self, kmer_size: int):
         """
-        param microhomology_size: int, number of nts that composes a microhomology sequence
+        Split the filament sequence in microhomologies of size kmer_size.
+
+        Parameters
+        ----------
+        kmer_size : int
+            Number of nucleotides that compose a microhomology sequence.
         """
-
-        #   Split the filament sequence in microhomologies of size x
-        #   A fragment of size N will have (N - 7)/x possible microhomologies
-
         microhomologies_list = []
         microhomologies_sequences = []
         for i in range(self.length - kmer_size + 1):
@@ -62,13 +92,19 @@ class Filament(object):
             verbose: Optional[bool] = True
     ):
         """
-        :param my_genome: Genome, genome of the donor
-        :param bin_size: int, bins are regular range of chromosomal region
-        :param verbose: bool, to get more prints during operations
+        Compute attributes for each microhomology, such as occurrences in genome, per chromosome,
+        chromosome locations, etc.
+
+        Parameters
+        ----------
+        my_genome : Genome
+            Genome of the donor.
+        bin_size : int
+            Bins are regular ranges of chromosomal regions.
+        verbose : bool, optional
+            To get more prints during operations.
         """
 
-        #   For each microhomology, compute its attributes such as occurrences in genome, per chromosome,
-        #       chromosome locations etc ...
         micro_occurrences = []
         for micro in self.microhomologies:
             micro.compute_frequencies_and_occurrences(ref_genome=my_genome, bin_size=bin_size)
@@ -84,11 +120,17 @@ class Filament(object):
             data_dir: str,
             binning: int
     ):
+        """
+        Create contact bins based on the provided data directory and binning.
 
-        #   Load contact matrix which has also been preprocessed.
-        #   It is a concatenation of 1) Hi-C contact matrix between DSB break site and other bins in the genome
-        #   and 2) the number of occurrence for each microhomologies of the filament
-        #   in the genome wide (generally segment of 8 nts)
+        Parameters
+        ----------
+        data_dir : str
+            Path to the data directory.
+        binning : int
+            Bins are regular ranges of chromosomal regions.
+        """
+
         path_to_contacts_bins_table = os.path.join(
             data_dir, f"inputs/{self.name}_mh_bins_proba_{binning//1000}kb.tsv")
         if os.path.exists(path_to_contacts_bins_table):
@@ -115,7 +157,14 @@ class Filament(object):
         self.contacts_bins['idx_to_bins'] = idx_to_bins
 
     def dump_pickle(self, output_dir: str):
-        #   Export the Filament object into a binary pickle object
+        """
+        Export the Filament object into a binary pickle object.
+
+        Parameters
+        ----------
+        output_dir : str
+            Path to the output directory.
+        """
         os.makedirs(output_dir, exist_ok=True)
         path = os.path.join(output_dir, self.name+'.fil')
         output = open(path, 'wb')
@@ -124,6 +173,19 @@ class Filament(object):
 
     @staticmethod
     def load_pickle(path: str):
+        """
+        Load a Filament object from a binary pickle object.
+
+        Parameters
+        ----------
+        path : str
+            Path to the binary pickle object.
+
+        Returns
+        -------
+        filament : Filament
+            Loaded Filament object from the binary pickle object.
+        """
         output = open(path, 'rb')
         filament = pickle.load(output)
         output.close()
