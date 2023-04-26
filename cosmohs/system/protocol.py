@@ -1,23 +1,36 @@
 import utils.tools as tools
 
+
 class GlobalProtocol(object):
     """
-    This allows to initialize a batch protocol.
-    A batch is an object that contains one or multiple simulations.
-    Each simulation has its own protocol with specific parameters set.
-    But all the simulation are sharing common parameter like the number of cells or timepoints (o be comparable).
-    That's why we define a batch with a global protocol before assigning simulation.
+    Initialize a batch protocol.
 
+    A batch is an object that contains one or multiple simulations. Each simulation has its own
+    protocol with specific parameters set. But all the simulations are sharing common parameters
+    like the number of cells or timepoints to be comparable. That's why we define a batch with
+    a global protocol before assigning simulations.
+
+    Attributes
+    ----------
+    seed : int or None
+        Seed to set for random processes.
+    timepoints : int
+        Number of total timepoints per cell per simulation.
+    nb_cells : int
+        Number of cells that run the same simulation, acts as replicates.
+    bins_size : int
+        Size of bins for contacts hic/sshic map (1000, 10000, 20000 ...).
+    crosslink_density : int
+        Density of the crosslink.
+    microhomology_size : int
+        Size of a microhomology.
+    singlecell_saver : int
+        Number of cells to save the plot individually (the first n cells).
+    profiler : bool
+        Turn on if you want to generate a prof file to see resources consumption.
+    progressbar : bool
+        Turn on if you want to make progress bar appear for the simulation.
     """
-    #   seed : int or None, seed to set for random precesses
-    #   timepoints : int, number of total timepoints per cell per simulation
-    #   nb_cells : int, number of cells that run the same simulation, acts as replicates.
-    #   bins_size : int, size of bins for contacts hic/sshic map (1000, 10000, 20000 ...)
-    #   crosslink_density : int, density of the crosslink
-    #   microhomology_size : int, size of a microhomology
-    #   singlecell_saver : int, number of cell to save the plot individually (the first n cells)
-    #   profiler: bool, turn on if you want to generate a prof file to see resources consumption
-    #   progressbar : bool, turn on if you want to make appear progress bar for the simulation.
 
     def __init__(self):
         self.seed: int = 0
@@ -53,17 +66,29 @@ class SimuProtocol(GlobalProtocol):
     """
     This allows to initialize a simulation specific protocol.
     That protocol will contain all the parameters that a simulation needs to run properly.
+
+    Attributes
+    ----------
+    kon : float
+        Probability of association for a micro-homology.
+    koff1 : float
+        Probability of dissociation for a bound fragment.
+    koff2 : float
+        Probability of disruption for a dloop/macro homology/zipped-fragment.
+    ke1 : float
+        Probability of starting extension upon a terminal dloop.
+    ke2 : float
+        Probability of starting extension upon an internal dloop.
+    prop_rad54 : float
+        Fraction of rad54 along the NPF, e.g. 1 rad54 for 400 nt.
+    prop_rdh54 : float
+        Fraction of rdh54 along the NPF, e.g. 1 rdh54 for 1000 nt.
+    threshold_mismatches: int
+        Maximum number of allowed mismatches per elongation/tethering.
+    consecutive_mismatches : int
+        Number of consecutive mismatches allowed per elongation/tethering.
     """
-    #   kon : float, probability of association for a micro-homology
-    #   koff1 : float, probability of dissociation for a bound fragment
-    #   koff2 : float, probability of disruption for a dloop / macro homology / zipped - fragment
-    #          (actually all three represent the same thing)
-    #   ke1 : float, probability of starting extension upon at a terminal dloop
-    #   ke2 : float, probability of starting extension upon at an internal dloop
-    #   prop_rad54 : float, fraction of rad54 along the NPF, e.g. 1 rad54 for 400 nt
-    #   nb_rdh54 : float, fraction of rdh54 along the NPF, e.g. 1 rdh54 for 1000 nt
-    #   threshold_mismatches: int,  number of maximum allowed mismatches per elongation / tethering
-    #   consecutive_mismatches : int,  number of consecutive mismatches allowed per elongation / tethering
+
     def __init__(self):
         super().__init__()
         self.kon: float = 0.

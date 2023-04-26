@@ -24,22 +24,30 @@ def pre_extension(
 ):
 
     """
-    :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
-    :param filament: Filament object, contains current filament identity, length, sequence, and microhomologies
-    :param genome: Genome object, contains the yeast_genome sequences per chromosome
-    :param mismatches_threshold: int, the maximum number of mismatches allowed for the extendable fragment
-    :param extendable_size: int, number of nucleotides we want to check their homology at both sides of each bound
-        fragment or microhomology
-    :return: RAD51 object, with information about the extendability of newly bound fragments/microhomologies
+        Check the extendability of newly bound fragments/microhomologies based on their homology with the genome.
+
+        Parameters
+        ----------
+        rad51 : OccupancyRAD51 object
+            Contains information about formed fragments, bound microhomologies, and NFP occupancies.
+        filament : Filament object
+            Contains current filament identity, length, sequence, and microhomologies.
+        genome : Genome object
+            Contains the yeast_genome sequences per chromosome.
+        mismatches_threshold : int
+            Maximum number of mismatches allowed for the extendable fragment.
+        extendable_size : int
+            Number of nucleotides to check homology at both sides of each bound fragment or microhomology.
+
+        Notes
+        -----
+        For each fragment that is bound to the filament, this function checks if the fragment
+        has already been classified as extendable or not. If a fragment is not extendable,
+        it means that the fragment has too many mismatches during tethering.
+        A Fragment is a part of the invading filament that shares homology with a DNA molecule somewhere in the genome
+        and is bound to it. A microhomology is a type of fragment that can be extended
+        or not depending on the quality of its donor.
     """
-
-    #   For each fragment in those we have bound to our filament
-    #   We look is the current fragment has already been classified previously as extendable or if
-    #   at the opposite it is no more extendable because of too high number of mismatches during tethering step
-
-    #   For remember, a Fragment corresponds to a part of the invading filament that shares homology with a DNA
-    #   molecule somewhere in the genome and which is bound to it.
-    #   A microhomology is thus a fragment, and a fragment can be extended or not according to the quality of its donor
 
     for fragment in rad51.fragments.values():
         if fragment.extendable == 'yes' or fragment.extendable == 'nomore':
@@ -127,15 +135,47 @@ def zippering(
         pattern_size: int = 8
 ):
     """
-    :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
-    :param rad54: RAD54 object, contains information about the motor rad54 and paralogous rdh54, and formed dloops
-    :param filament: Filament object, contains current filament identity, length, sequence, and microhomologies
-    :param genome: Genome object, contains the yeast_genome sequences per chromosome
-    :param cutoff_mm: int, number of maximum allowed mismatches per elongation / tethering
-    :param consec_mm: int, number of consecutive mismatches allowed per elongation / tethering
-    :param pattern_size: int, size of pattern at which the mismatches counter will be set to 0,
-        generally equal the length of microhomologies
-    :return: RAD51 object, with information about the newly extended fragment
+    Extends extendable fragments in the given RAD51 object using information from
+    RAD54 and the provided genome sequence. Only fragments that are not overlapped
+    by another bound fragment or microhomology and are considered extendable based
+    on their donor quality and number of mismatches allowed for elongation are
+    considered. The extension is performed in both the 5' and 3' direction.
+
+    Parameters
+    ----------
+    rad51 : OccupancyRAD51 Object
+        Contains information about bound fragments, bound microhomologies,
+        and NFP occupancies
+    rad54 : OccupancyRAD54 Object
+        Contains information about the motor RAD54 and paralogous RDH54,
+        and the formed D-loops
+    filament : Filament Object
+        Contains object containing information about the current filament identity, length,
+        sequence, and microhomologies
+    genome : Genome Object
+        Contains object containing the yeast genome sequences per chromosome
+    cutoff_mm : int
+        The maximum number of mismatches allowed for elongation/tethering of a fragment
+    consec_mm : int
+        The maximum number of consecutive mismatches allowed for elongation/tethering of a fragment
+    pattern_size : int, optional
+        The size of pattern at which the mismatches counter will be set to 0, generally equal
+        to the length of microhomologies
+
+    Returns
+    -------
+    None
+        The function modifies the input RAD51 object in place by extending the appropriate
+        fragments.
+
+    Notes
+    -----
+    - The extendable fragments are determined using the `is_extendable` function.
+    - A fragment is a part of the invading filament that shares homology with a DNA molecule
+      somewhere in the genome and which is bound to it.
+    - A microhomology is a fragment, and a fragment can be extended or not according to the quality
+      of its donor.
+
     """
 
     mm_threshold = cutoff_mm
@@ -323,10 +363,12 @@ def zippering(
             donor_locations_left = donor_chr_id + '_' + donor_direction + '_' + str(current_donor_pos_left)
             donor_positions_left = np.append(donor_positions_left, donor_locations_left)
 
-        new_fragment.positions = np.append(new_positions_left[::-1], new_fragment.positions)
-        new_fragment.donor_locations = np.append(donor_positions_left[::-1], new_fragment.donor_locations)
-        new_fragment.mismatches_positions = np.append(mismatches_positions_left[::-1],
-                                                      new_fragment.mismatches_positions)
+        new_fragment.positions = np.append(
+            new_positions_left[::-1], new_fragment.positions)
+        new_fragment.donor_locations = np.append(
+            donor_positions_left[::-1], new_fragment.donor_locations)
+        new_fragment.mismatches_positions = np.append(
+            mismatches_positions_left[::-1], new_fragment.mismatches_positions)
 
         """
         #####################################################################
@@ -380,6 +422,35 @@ def check_overlapped_fragments(
         extendable: list,
         blacklist: list
 ):
+
+    """
+    Parameters
+    ----------
+    current_fragment : Fragment
+        The current fragment being extended.
+    rad51 : OccupancyRAD51
+        Contains information about formed fragments, bound microhomologies, and NFP occupancies.
+    extendable : list
+        A list of fragments that are currently extendable.
+    blacklist : list
+        A list of UIDs of fragments that have been replaced.
+
+    Returns
+    -------
+    None
+
+    Notes
+    -----
+    This function checks for overlaps between the `current_fragment` and all previously formed fragments
+    in `rad51.fragments`. If an overlap is detected, the relevant attributes of the overlapping fragment(s) are updated.
+    Specifically, if an overlapping fragment is completely overlapped by the `current_fragment`, it is deleted from
+    the `rad51.fragments` dictionary. Otherwise, the overlapping positions and mismatches are removed from the
+    fragment's attributes, and the fragment's `span` and `size` attributes are updated accordingly.
+
+    Additionally, if the overlapping fragment is in the `extendable` list, it is added to the `blacklist` list to
+    prevent it from being extended in the future.
+
+    """
 
     fragments_to_check_overlapping = rad51.fragments
     all_fragments_list = copy.copy(rad51.fragments)

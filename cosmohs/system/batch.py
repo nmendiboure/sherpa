@@ -15,10 +15,39 @@ import utils.tools as tools
 class Batch(object):
     """
     A batch contains multiple simulation protocols
+
+    Attributes
+    ----------
+    uid : str
+        Unique ID of the batch, containing a timestamp.
+    simulations : List[simulation.Simu]
+        List of simulations contained in the batch.
+    dirs : dict
+        Dictionary containing directory paths for the batch and its simulations.
+    protocol : protocol.GlobalProtocol
+        Global protocol for the batch.
+
+    Methods
+    -------
+    add_simu(new_simu: simulation.Simu)
+        Add a simulation to the batch and update its directory.
+    set_seed()
+        Set the random seed for the batch.
+    make_logfile()
+        Create a logfile of the batch parameters.
+    build_dirs()
+        Build the directory structure for the batch and its simulations.
+    run()
+        Run the simulations in the batch.
+    read_from_file(path)
+        Read a CSV file and create a list of SimuProtocols based on its contents.
     """
 
-    #   simulations : list of Simu, to run multiple simulations
     def __init__(self):
+        """
+        Initialize the Batch object with a timestamp-based UID, empty simulations list,
+        empty directories dictionary, and a global protocol.
+        """
         now = datetime.now()
         dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
         self.uid = 'Batch--' + dt_string
@@ -27,6 +56,14 @@ class Batch(object):
         self.protocol: protocol.GlobalProtocol = protocol.GlobalProtocol()
 
     def add_simu(self, new_simu: simulation.Simu):
+        """
+        Add a simulation to the batch and update its directory.
+
+        Parameters
+        ----------
+        new_simu : simulation.Simu
+            Simulation object to be added to the batch.
+        """
         new_simu.dirs = self.dirs
         for setting, value in self.protocol.__dict__.items():
             new_simu.protocol.__dict__[setting] = value
@@ -34,12 +71,17 @@ class Batch(object):
         self.simulations.append(new_simu)
 
     def set_seed(self):
-        #   Choose a random seed, if None, the randoms process with changes at each running time
-        #   If the seed is fixed, every running try will be the same (very useful for debugging)
+        """
+        Set the random seed for the batch, either a fixed seed or a random seed.
+        """
         np.random.seed(self.protocol.seed)
         random.seed(self.protocol.seed)
 
     def make_logfile(self):
+        """
+        Create a logfile of the batch parameters, including seed, timepoints, threads,
+        number of cells, crosslink density, binning size, and microhomologies length.
+        """
         log_path = os.path.join(self.dirs['batch'], "log.txt")
         log = open(log_path, "w")
         log.write('BATCH PARAMETERS LOGFILE \n\n')
@@ -53,6 +95,9 @@ class Batch(object):
         log.close()
 
     def build_dirs(self):
+        """
+        Build the directory structure for the batch and its simulations.
+        """
         self.dirs['data'] = os.path.join(self.dirs['cwd'], 'data')
         self.dirs['records'] = os.path.join(self.dirs['data'], 'records')
         self.dirs['batch'] = os.path.join(self.dirs['records'], self.uid)
@@ -68,6 +113,14 @@ class Batch(object):
         self.make_logfile()
 
     def run(self):
+        """
+        Run all simulations in the batch.
+
+        Returns
+        -------
+        None
+        """
+
         self.set_seed()
 
         def run_simulation(simu: simulation.Simu):
@@ -82,6 +135,19 @@ class Batch(object):
 
     @staticmethod
     def read_from_file(path):
+        """
+        Read batch parameters from a CSV file.
+
+        Parameters
+        ----------
+        path : str
+            Path to the CSV file.
+
+        Returns
+        -------
+        List[protocol.SimuProtocol]
+            A list of simulation protocols, one for each row in the CSV file.
+        """
         df = pd.read_csv(path, sep=tools.detect_delimiter(path))
         simu_protocol_list: List[protocol.SimuProtocol] = []
         for index, row in df.iterrows():
