@@ -3,29 +3,64 @@ from classes.genome import Genome
 
 
 class Fragment(object):
+    """
+    A class representing a fragment section of a filament bound to a DNA molecule in the genome.
+
+    Attributes
+    ----------
+    sequence : str
+        Sequence of the fragment.
+    uid : int
+        Unique identifier of the fragment.
+    size : int
+        Length of the sequence.
+    positions : List[int]
+        List containing all the positions of the fragment on the filament.
+    span : List[int]
+        List containing the first and last position of the fragment on the filament.
+    mismatches_positions : List[int]
+        List of positions in the fragment where the corresponding nucleotide
+        is not the same on the filament as on the donor.
+    donor_locations : List[str]
+        List containing all the positions, strands,
+        and chromosomes of the DNA molecule or donor with which the fragment is associated.
+    creation_time : int
+        Creation time of the fragment.
+    donor_bin : str
+        Chromosomal bin regions where the fragment is associated with in the genome.
+    donor_type : str
+        Indicates if the DNA molecule associated with the fragment is
+        considered as a potential donor for recombination.
+    ends_type : str
+        Type of ends of the fragment.
+    extendable : str
+        Indicates if the fragment is extendable at both ends of its sequence ('yes', 'no', or 'nomore').
+    invaded : str
+        Indicates if the fragment has been zipped, i.e.,
+        if a RAD54 has formed a D-loop on this filament ('yes' or 'no').
+
+    Methods
+    -------
+    __init__(sequence: str, uid: int)
+        Initialize a new Fragment object.
+    deepcopy() -> Fragment
+        Create a deep copy of the current Fragment object.
+    get_donor_information(genome: Genome) -> Tuple
+        Get donor information for the current fragment.
+    """
+
     def __init__(self, sequence, uid):
         """
-        :param sequence: str, sequence of the fragment
-        :param uid: int, unique identifier of the fragment
-        """
-        #   A fragment is a section of the filament that has been bound to a DNA molecule, maybe a donor
-        #   maybe not, somewhere in the genome.
-        #   A microhomology is thus a fragment, and in fact the fragment uid will be the same as the microhomolgy uid
-        #   Then a fragment is a microhomology that may have been extended / elongated (cf tethering), or not
+        Initialize a new Fragment object.
 
-        #   positions : list, contains all the position of the fragment on the filament
-        #   span : list, contains the first and last position of the fragment on the filament
-        #   mismatches_positions : list, among the position of the fragment, which ones, if there are, are
-        #       heterologous, ie the corresponding nucleotide is not the same on filament than on the donor
-        #   donor_locations : list, contains all the positions, strand and chromosome of the DNA molecule or donor
-        #           with which the fragment is associated
-        #   donor_bin : str, contains chromosomal bin regions where the fragment is associated with in the genome
-        #   donor_type : str, says if the DNA molecule associated to our fragment is good enough to be considered
-        #       as a potential donor, for recombination
-        #   extendable : str, 'yes' or 'no' or 'nomore' generally, says if the fragment is extendable
-        #       at both of its sequence (5' and 3'), cf is_extendable function in core
-        #   invaded : str, 'yes' or 'no' generally, says if the fragment has been zipped, i.e., if a rad54 has formed
-        #       a Dloop on this filament
+        Parameters
+        ----------
+        sequence : str
+            Sequence of the fragment.
+        uid : int
+            Unique identifier of the fragment.
+        """
+
         self.sequence = sequence
         self.uid = uid
         self.size = len(self.sequence)
@@ -41,6 +76,14 @@ class Fragment(object):
         self.invaded = 'no'
 
     def deepcopy(self):
+        """
+        Create a deep copy of the current Fragment object.
+
+        Returns
+        -------
+        Fragment
+            A new Fragment object with the same attributes as the current object.
+        """
         copy_object = Fragment(sequence=self.sequence, uid=self.uid)
         copy_object.size = self.size
         copy_object.positions = [pos for pos in self.positions]
@@ -57,13 +100,25 @@ class Fragment(object):
 
     def get_donor_information(self, genome: Genome) -> Tuple:
         """
-        :param genome: Genome, genome of the donor
-        :return: tuple, contains chromosome number, chromosome dna sequence, strand sense, position of match
-            and bin of match
+        Get donor information for the current fragment.
+
+        Parameters
+        ----------
+        genome : Genome
+            Genome of the donor.
+
+        Returns
+        -------
+        tuple
+            Tuple containing chromosome number, chromosome DNA sequence, strand sense,
+            position of match, and bin of match.
+
+        Notes
+        ______
+            Allow to split a string like 'chr5_5to3_56003' into 'chr5' + '5to3' + '56003' + 'chr5_50000_60000'
+            And get the sequence of the host chromosome
         """
 
-        #   Allow to split a string like 'chr5_5to3_56003' into 'chr5' + '5to3' + '56003' + 'chr5_50000_60000'
-        #   And get the sequence of the host chromosome
         donor_location = self.donor_locations
         donor_bin = self.donor_bin
         donor_chr_id, donor_direction, donor_pos = donor_location[0].split('_')
