@@ -14,6 +14,22 @@ def merge_sshic_binned_contacts(
         bins_size: int,
         probes_to_keep: Optional[List[str]] = None,
 ):
+    """
+    Merge and average SSHiC binned contacts.
+
+    Parameters
+    ----------
+    inputs_dir : str
+        Path to the directory containing the SSHiC files.
+    bins_size : int
+        Size of the bins for averaging.
+    probes_to_keep : Optional[List[str]], default=None
+        List of probes to keep in the output dataframe. If None, all probes will be used.
+
+    Returns
+    -------
+    None
+    """
     samples = os.listdir(inputs_dir)
     df_merged: pd.DataFrame = pd.DataFrame()
     for samp in samples:
@@ -46,6 +62,24 @@ def compute_micro_occurrences_per_bin(
         filament_name: str,
         output_dir: str
 ):
+    """
+    Compute microhomology occurrences per bin.
+
+    Parameters
+    ----------
+    microhomologies_list : list
+        A list of microhomology objects.
+    bin_size : int
+        Size of the bins.
+    filament_name : str
+        Name of the filament.
+    output_dir : str
+        Path to the output directory.
+
+    Returns
+    -------
+    None
+    """
     chr_bins = split_chr_in_bins(20000)
 
     res = {}
@@ -74,6 +108,26 @@ def contacts_bins_format(
         filament_name: str,
         output_dir: str
 ):
+    """
+    Format contacts and bins data.
+
+    Parameters
+    ----------
+    hic_contacts : str
+        Path to the HiC contacts file.
+    mh_bins_occurrences : str
+        Path to the microhomology bins occurrences file.
+    bin_size : int
+        Size of the bins.
+    filament_name : str
+        Name of the filament.
+    output_dir : str
+        Path to the output directory.
+
+    Returns
+    -------
+    None
+    """
 
     df1: pd.DataFrame = pd.read_csv(mh_bins_occurrences, sep='\t')
     df2: pd.DataFrame = pd.read_csv(hic_contacts, sep="\t", header=0)
@@ -105,6 +159,24 @@ def main(
         filament_name: str,
         microhomologies: Optional[List[mh.MicroHomology]] = None,
 ):
+    """
+    Main function to process HiC contacts and microhomology data.
+
+    Parameters
+    ----------
+    data_dir : str
+        Path to the data directory.
+    binning : int
+        Size of the bins for averaging.
+    filament_name : str
+        Name of the filament.
+    microhomologies : Optional[List[mh.MicroHomology]], default=None
+        List of microhomology objects. If None, default microhomologies will be used.
+
+    Returns
+    -------
+    None
+    """
     tables_dir = os.path.join(data_dir, 'inputs')
     sshic_dir = os.path.join(tables_dir, 'sshic')
 
