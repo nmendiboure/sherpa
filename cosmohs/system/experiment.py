@@ -14,7 +14,7 @@ class PopTimeSeries(object):
     #   lengths : list, contains length of filaments
     #   prob_detect : int, probability to detect homology or dloop according to a given crosslink density
     timepoints: int
-    lengths: list[str | int | float]
+    lengths: list[str]
     prob_detect: dict[str, list[float] | np.ndarray]
 
     def initialisation(self):
@@ -109,10 +109,3 @@ class BindingTimeSeries(object):
              'homologies': np.concatenate([self.homologies[f] for f in self.lengths])}
         )
         return df
-
-
-if __name__ == '__main__':
-    mybatch = Batch()
-    mybatch.set_from_file('../../../data/protocols/single_protocol.csv')
-
-    print('Well done')
