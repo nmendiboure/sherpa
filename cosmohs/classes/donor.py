@@ -1,6 +1,3 @@
-import numpy as np
-
-
 class Donor(object):
     def __init__(
             self,
@@ -14,4 +11,3 @@ class Donor(object):
         self.bins = bins
         self.sequence: str = ''
         self.description: str = ''
-
