@@ -15,20 +15,46 @@ def fragment_disruption(
         koff1: float
 ):
     """
-    :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
-    :param koff1: float, basal dissociation probability for microhomology and fragment
-    :return: a rad51 object without fragment or mh that have been disrupted
+    Remove fragments and microhomologies from a RAD51 object that have been
+    disrupted based on the koff1 probability.
+
+    Parameters
+    ----------
+    rad51 : OccupancyRAD51
+        RAD51 object containing information on formed fragments,
+        bound microhomologies, and NFP occupancies.
+    koff1 : float
+        Basal dissociation probability for microhomology and fragment.
+
+    Returns
+    -------
+    None
+        This function directly modifies the rad51 object in place.
     """
 
     def compute_koff1(koff: float, x: int) -> float:
         """
-        :param koff: float, koff1
-        :param x: int, size of current fragment
-        :return: int, a weighted koff1 according to the number of homology
+        Calculate a weighted koff1 value based on the number of homologies.
+
+        Parameters
+        ----------
+        koff : float
+            koff1 value.
+        x : int
+            Size of the current fragment.
+
+        Returns
+        -------
+        float
+            Weighted koff1 value according to the number of homologies.
+
+        Notes
+        ______
+            Higher is the size and the number of homology that composes the fragment
+            Lower will be the koff1 probability
+            According to Qi et al. Cell 2015
         """
-        #   Higher is the size and the number of homology that composes the fragment
-        #   Lower will be the koff1 probability
-        #   According to Qi et al. Cell 2015
+
         match x:
             case y if y in range(0, 8):
                 return 1
@@ -80,10 +106,23 @@ def dloop_disruption(
         koff2: int | float
 ):
     """
-    :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
-    :param rad54: RAD54 object, contains information about the motor rad54 and paralogous rdh54, and formed dloops
-    :param koff2: float, basal dissociation probability for dloops
-    :return: tuple of RAD51 and RAD54
+    Disrupt dloops in RAD51 and RAD54 objects based on the koff2 probability.
+
+    Parameters
+    ----------
+    rad51 : OccupancyRAD51
+        RAD51 object containing information on formed fragments,
+        bound microhomologies, and NFP occupancies.
+    rad54 : OccupancyRAD54
+        RAD54 object containing information about rad54 motor,
+        paralogous rdh54, and formed dloops.
+    koff2 : int | float
+        Basal dissociation probability for dloops.
+
+    Returns
+    -------
+    None
+        This function directly modifies the rad51 and rad54 objects in place.
     """
 
     if len(rad54.dloops) == 0:
