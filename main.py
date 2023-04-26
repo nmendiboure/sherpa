@@ -19,9 +19,9 @@ if __name__ == '__main__':
     batch = batch.Batch()
     batch_protocol = protocol.GlobalProtocol()
     batch_protocol.seed = 23
-    batch_protocol.timepoints = 3600
+    batch_protocol.timepoints = 1500
     batch_protocol.bins_size = 20000
-    batch_protocol.nb_cells = 1
+    batch_protocol.nb_cells = 10
     batch_protocol.threads = 1
     batch_protocol.crosslink_density = 500
     batch_protocol.microhomology_size = 8
@@ -45,6 +45,16 @@ if __name__ == '__main__':
     print(f'Pickle : Successful importation of LY filament ({LY.length} bp)')
     LY.make_contacts_bins(data_dir=batch.dirs["data"], binning=batch.protocol.bins_size)
     simu.add_filament(LY)
+
+    L: Filament = Filament.load_pickle(cwd + '/data/pickle/L.fil')
+    print(f'Pickle : Successful importation of L filament ({L.length} bp)')
+    L.make_contacts_bins(data_dir=batch.dirs["data"], binning=batch.protocol.bins_size)
+    simu.add_filament(L)
+
+    L500: Filament = Filament.load_pickle(cwd + '/data/pickle/L500.fil')
+    print(f'Pickle : Successful importation of L500 filament ({L500.length} bp)')
+    L500.make_contacts_bins(data_dir=batch.dirs["data"], binning=batch.protocol.bins_size)
+    simu.add_filament(L500)
 
     simu_protocol = protocol.SimuProtocol()
     simu_protocol.kon = 0.9
