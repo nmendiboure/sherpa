@@ -26,7 +26,7 @@ def genome_wide_sei(
         initial_binding_tries: int,
         current_timestep: int,
         filament: Filament,
-        kon: int | float,
+        kon: float,
         bins_matrix: np.ndarray,
         idx_to_bins: dict
 ):
@@ -47,7 +47,7 @@ def genome_wide_sei(
     current_timestep : int
         Timestep to save the creation time for the fragments.
     filament : Filament
-        Filament object containing current filament identity, length,
+        A filament object containing current filament identity, length,
         sequence, and microhomologies.
     kon : int | float
         Association probability for a microhomology when the filament
