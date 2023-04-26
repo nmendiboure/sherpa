@@ -8,6 +8,28 @@ from classes.dloop import Dloop
 
 
 class OccupancyRAD54(object):
+    """
+    Class representing RAD54 and RDH54 protein occupancy on a DNA filament.
+
+    Attributes
+    ----------
+    nb_rad54 : int
+        Number of RAD54 proteins to place on the filament.
+    nb_rdh54 : int
+        Number of RDH54 proteins to place on the filament.
+    footprint : int
+        Footprint size of the proteins on the filament.
+    tolerance : int
+        Tolerance for protein positioning, ensuring they don't overlap.
+    uid : Dict[int, str]
+        Dictionary with protein positions as keys and their types (RAD54 or RDH54) as values.
+    positions : np.ndarray
+        Numpy array of protein positions on the filament.
+    occupancies : set
+        A set of filament positions with protein occupancy.
+    dloops : Dict[int, Dloop]
+        Dictionary containing Dloop objects with their unique identifiers as keys.
+    """
     def __init__(
             self,
             nb_rad54: int,
@@ -15,11 +37,6 @@ class OccupancyRAD54(object):
             footprint: int,
             tolerance: int):
 
-        #   nb_rad54 : number of rad54 to place on the filament
-        #   nb_rdh54 : number of rdh54 to place on the filament
-        #   positions : dict containing as key all the position of proteins,
-        #       and as values if there are either rad54 or rdh54
-        #   dloop : list of Dloop objects, containing all formed dloop information
         self.nb_rad54 = nb_rad54
         self.nb_rdh54 = nb_rdh54
         if footprint == 0:
@@ -34,6 +51,14 @@ class OccupancyRAD54(object):
         self.dloops: Dict[int: Dloop] = {}
 
     def deepcopy(self):
+        """
+        Create a deep copy of the OccupancyRAD54 object.
+
+        Returns
+        -------
+        OccupancyRAD54
+            A deep copy of the OccupancyRAD54 object.
+        """
         copy_object = OccupancyRAD54(
             nb_rad54=self.nb_rad54,
             nb_rdh54=self.nb_rdh54,
@@ -54,8 +79,14 @@ class OccupancyRAD54(object):
             endpoint: bool = True
     ):
         """
-        :param sequence_length: int, len of the filament's sequence
-        :param endpoint: bool, if you want to force the placement a rad54 at the end of the filament (in 3')
+        Randomly place RAD54 and RDH54 proteins on the filament.
+
+        Parameters
+        ----------
+        sequence_length : int
+            Length of the filament's sequence.
+        endpoint : bool, optional
+            Whether to force placement of a RAD54 at the 3' end of the filament (default is True).
         """
 
         indices = np.arange(sequence_length)
@@ -89,16 +120,40 @@ class OccupancyRAD54(object):
         self.uid = {pos[-1]: prot for (pos, prot) in zip(positions_lists, proteins_type)}
 
     def find_occupancies(self, microhomology_size: int):
+        """
+        Identify the occupied positions on the filament.
+
+        Parameters
+        ----------
+        microhomology_size : int
+            Microhomology size threshold.
+        """
         n = microhomology_size - 1
         self.occupancies = set(cy_varange(self.positions.ravel(), n))
 
     def count_invaded_nts(self):
+        """
+        Count the number of invaded nucleotides.
+
+        Returns
+        -------
+        int
+            The total number of invaded nucleotides.
+        """
         counter = 0
         for dloop in self.dloops.values():
             counter += dloop.size
         return counter
 
     def get_invaded_nts(self):
+        """
+        Get the positions of invaded nucleotides.
+
+        Returns
+        -------
+        list
+            A list containing the positions of invaded nucleotides.
+        """
         invaded_pos = []
         if len(self.dloops) == 0:
             return invaded_pos

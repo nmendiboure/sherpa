@@ -8,22 +8,26 @@ from classes.fragment import Fragment
 
 
 class OccupancyRAD51(object):
-    def __init__(self):
-        #   state : 'bound' or 'unbound', if there are or not microhomologies bound to the filament
-        #   positions : range of position (0, len(filament)
-        #   fragment : list of Fragment object
-        #       fragment are either newly bound microhomology, zipped dloop, or microhomology that have been extended
-        #       a little more
-        #   bound_status : is the position x bound to something in the genome, 'yes' or 'no' generally
-        #   bound_uid : uid of the fragment or mh bound at the positions x
-        #   bound_type : is the filament bound to a homology or a heterology for the position x
-        #   invasion_status : is the positions x part of dloop or zipped fragment, 'yes' or 'no' generally
-        #   donor_bin : bin of the donor bound to the position x
-        #   donor_type : is the donor bound to the position x a dispersed one, partial or potential (cf tethering)
+    """
+    Class representing RAD51 protein occupancy and microhomology binding on a DNA filament.
 
+    Attributes
+    ----------
+    fragments : Dict[int, Fragment]
+        Dictionary containing Fragment objects with their unique identifiers as keys.
+    """
+    def __init__(self):
         self.fragments: Dict[int: Fragment] = {}
 
     def deepcopy(self):
+        """
+        Create a deep copy of the OccupancyRAD51 object.
+
+        Returns
+        -------
+        OccupancyRAD51
+            A deep copy of the OccupancyRAD51 object.
+        """
         copy_object = OccupancyRAD51()
         copy_object.fragments = {}
         for uid, fragment in self.fragments.items():
@@ -37,10 +41,21 @@ class OccupancyRAD51(object):
             microhomology_size: int = 8
     ) -> set:
         """
-        :param filament: Filament object, current invading filament, example : LY
-        :param rad54_occupancies: list, positions of rad54 and rdh54 placed on the filament
-        :param microhomology_size: int, size of microhomologies
-        :return: np.ndarray, indices of free site, not already bound to something
+        Identify the free sites on the filament for microhomology binding.
+
+        Parameters
+        ----------
+        filament : Filament
+            The current invading filament, e.g. LY.
+        rad54_occupancies : set
+            A Set containing positions of RAD54 and RDH54 proteins placed on the filament.
+        microhomology_size : int, optional
+            The size of microhomologies (default is 8).
+
+        Returns
+        -------
+        set
+            Set of indices for free sites on the filament, not already bound to something.
         """
 
         #   start + n = end
@@ -79,6 +94,14 @@ class OccupancyRAD51(object):
         return new_indices
 
     def get_contact_bins(self):
+        """
+        Count the number of contacts for each donor bin.
+
+        Returns
+        -------
+        dict
+            Dictionary containing donor bins as keys and the number of contacts as values.
+        """
         bins = {}
         for fragment in self.fragments.values():
             if fragment.donor_bin not in bins:
@@ -92,6 +115,21 @@ class OccupancyRAD51(object):
             expected_donor_pos: list | np.ndarray,
             expected_donor_bins: list | np.ndarray
     ):
+        """
+        Calculate the number of bound, heterologous, and homologous nucleotides.
+
+        Parameters
+        ----------
+        expected_donor_pos : list | np.ndarray
+            List or numpy array of expected donor positions.
+        expected_donor_bins : list | np.ndarray
+            List or numpy array of expected donor bins.
+
+        Returns
+        -------
+        tuple
+            A tuple containing the number of bound, heterologous, and homologous nucleotides.
+        """
         bounds = 0
         homologies = 0
         for fragment in self.fragments.values():
