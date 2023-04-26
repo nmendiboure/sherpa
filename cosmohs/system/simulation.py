@@ -476,7 +476,7 @@ class Simu(object):
             df_sc_binding_ts.to_csv(
                 os.path.join(self.dirs['timeseries'], 'timeseries_'+self.uid+'_cell_'+str(cell)+'.csv'), sep='\t')
 
-            if cell < self.protocol.singlecell_saver:
+            if self.protocol.make_plots:
                 """ --- single cell timeseries plots --- """
                 plots.plot_simulation_individual_timeseries(
                     single_cell_timeseries=sc_binding_ts,

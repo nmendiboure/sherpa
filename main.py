@@ -25,7 +25,7 @@ if __name__ == '__main__':
     batch_protocol.threads = 1
     batch_protocol.crosslink_density = 500
     batch_protocol.microhomology_size = 8
-    batch_protocol.singlecell_saver = 5
+    batch_protocol.make_plots = True
     batch_protocol.profiler = False
     batch_protocol.progressbar = True
     batch.protocol = batch_protocol

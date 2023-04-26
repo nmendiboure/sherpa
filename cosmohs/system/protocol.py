@@ -24,7 +24,7 @@ class GlobalProtocol(object):
         Density of the crosslink.
     microhomology_size : int
         Size of a microhomology.
-    singlecell_saver : int
+    make_plots : bool
         Number of cells to save the plot individually (the first n cells).
     profiler : bool
         Turn on if you want to generate a prof file to see resources consumption.
@@ -40,26 +40,18 @@ class GlobalProtocol(object):
         self.bins_size: int = 0
         self.crosslink_density: int = 0
         self.microhomology_size: int = 0
-        self.singlecell_saver: int = 0
+        self.make_plots: bool = True
         self.profiler: bool = False
         self.progressbar: bool = False
 
     def checking(self):
+        """
+        Set the progress bars and the profiler on False if they were enable,
+        and if we run simulations in parallel or if we are in debug mode
+        """
         if tools.is_debug() or self.threads > 1:
             self.progressbar = False
             self.profiler = False
-
-    def get_params(self):
-        return (
-            self.seed,
-            self.timepoints,
-            self.nb_cells,
-            self.crosslink_density,
-            self.microhomology_size,
-            self.singlecell_saver,
-            self.profiler,
-            self.progressbar
-        )
 
 
 class SimuProtocol(GlobalProtocol):
