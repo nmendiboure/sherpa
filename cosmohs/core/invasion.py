@@ -30,20 +30,38 @@ def genome_wide_sei(
         bins_matrix: np.ndarray,
         idx_to_bins: dict
 ):
-
     """
-    :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
-    :param rad54: RAD54 object, contains information about the motor rad54 and paralogous rdh54, and formed dloops
-    :param initial_binding_tries: int, maximum number of combination of binding sites
-    :param current_timestep: int, timestep to save the creation time for the fragments
-    :param filament: Filament object, contains current filament identity, length, sequence, and microhomologies
-    :param kon: int or float, probability of association for a microhomology when the filament is sharing homology
-    :param bins_matrix: np.ndarray, matrix of contacts weighted for each possible microhomology in the filament
-    :param idx_to_bins: dict, keys are index and values correspond to genome bins
-    :return: RAD51 object, a modified copy of the given one in argument,
-        with new association and occupancies on the filament
-    """
+    Search and find microhomologies (MH) for a given filament based on
+    association probability (kon) and genomic bin contact information.
 
+    Parameters
+    ----------
+    rad51 : OccupancyRAD51
+        RAD51 object containing information on formed fragments,
+        bound microhomologies, and NFP occupancies.
+    rad54 : OccupancyRAD54
+        RAD54 object containing information about rad54 motor,
+        paralogous rdh54, and formed dloops.
+    initial_binding_tries : int
+        Maximum number of binding site combinations.
+    current_timestep : int
+        Timestep to save the creation time for the fragments.
+    filament : Filament
+        Filament object containing current filament identity, length,
+        sequence, and microhomologies.
+    kon : int | float
+        Association probability for a microhomology when the filament
+        is sharing homology.
+    bins_matrix : np.ndarray
+        Matrix of contacts weighted for each possible microhomology in the filament.
+    idx_to_bins : dict
+        Dictionary where keys are index and values correspond to genome bins.
+
+    Returns
+    -------
+    None
+        The OccupancyRAD51 given as input is directly modified with new association and occupancies on the filament.
+    """
     #   Find on the filament the sites that have not been bound to a DNA molecule
     #   Don't let those already occupied be chosen
     open_sites: set = rad51.find_occupancies(
@@ -156,11 +174,24 @@ def dloop_formation(
 ):
 
     """
-    :param rad51: RAD51 object, contains information of formed fragments, bound microhomologies and NFP occupancies
-    :param rad54: RAD54 object, contains information about the motor rad54 and paralogous rdh54, and formed dloops
-    :param current_timestep, int, contains the current timestep of the simulation
-    :return: tuple of RAD51 and RAD54, each of RAD object containing information about newly formed dloop,
-        and invaded fragments
+    Determine dloop formation based on the properties of RAD51 fragments
+    and RAD54 object.
+
+    Parameters
+    ----------
+    rad51 : OccupancyRAD51
+        RAD51 object containing information on formed fragments,
+        bound microhomologies, and NFP occupancies.
+    rad54 : OccupancyRAD54
+        RAD54 object containing information about rad54 motor,
+        paralogous rdh54, and formed dloops.
+    current_timestep : int
+        Current timestep of the simulation.
+
+    Returns
+    -------
+    None
+        original rad51 and rad54 are directly modified
     """
 
     zippable = []
@@ -212,10 +243,24 @@ def trigger_extension(
         rad54: OccupancyRAD54
 ) -> dict:
     """
-    :param ke1: int or float, probability to stop the homology search if we have a terminal dloop
-    :param ke2: int or float, probability to stop the homology search if we have an internal dloop
-    :param rad54: RAD54 object, contains information about the motor rad54 and paralogous rdh54, and formed dloops
-    :return: dict with the position of starting recombination as key and if it is internal or terminal as value
+    Determine the probability of starting an extension based on the given
+    probabilities (ke1, ke2) and the properties of RAD54 object.
+
+    Parameters
+    ----------
+    ke1 : int | float
+        Probability to stop the homology search if we have a terminal dloop.
+    ke2 : int | float
+        Probability to stop the homology search if we have an internal dloop.
+    rad54 : OccupancyRAD54
+        RAD54 object containing information about rad54 motor,
+        paralogous rdh54, and formed dloops.
+
+    Returns
+    -------
+    dict
+        A dictionary with the position of starting recombination as key and
+        if it is internal or terminal as value.
     """
 
     dle = {}
