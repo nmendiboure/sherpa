@@ -154,7 +154,7 @@ def genome_wide_sei(
         new_fragment = Fragment(sequence=filament.micro_sequences[match], uid=match_uid)
         new_fragment.positions = match_cover
         new_fragment.creation_time = current_timestep
-        new_fragment.span = np.array([match_cover[0], match_cover[-1]])
+        new_fragment.span = [match_cover[0], match_cover[-1]]
         new_fragment.donor_locations = match_donor_positions
         new_fragment.donor_bin = bins[ii_match]
         rad51.fragments[match_uid] = new_fragment
@@ -216,8 +216,7 @@ def dloop_formation(
         new_dloop = Dloop(uid=current_rad54)
 
         new_dloop.comp = fragment.ends_type
-        new_dloop.span[0] = fragment.span[0]
-        new_dloop.span[1] = fragment.span[1]
+        new_dloop.span = fragment.span
         new_dloop.type = fragment.donor_type
         new_dloop.size = new_dloop.span[1] - new_dloop.span[0] + 1
         new_dloop.fragment_uid = fragment.uid

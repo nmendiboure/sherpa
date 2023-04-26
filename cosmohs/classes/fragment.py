@@ -29,10 +29,10 @@ class Fragment(object):
         self.sequence = sequence
         self.uid = uid
         self.size = len(self.sequence)
-        self.positions: List = []
-        self.span: List = []
-        self.mismatches_positions: List = []
-        self.donor_locations: List = []
+        self.positions: List[int] = []
+        self.span: List[int] = []
+        self.mismatches_positions: List[int] = []
+        self.donor_locations: List[str] = []
         self.creation_time = 0
         self.donor_bin = 'null'
         self.donor_type = 'null'
