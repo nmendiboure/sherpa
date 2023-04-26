@@ -1,4 +1,4 @@
-import numpy as np
+from typing import List
 
 
 class Dloop(object):
@@ -14,7 +14,7 @@ class Dloop(object):
             unique identifier of the fragment that is involved in that Dloop
         creation_time: int
             time point recorded at which the dloop has been created
-        span : numpy.ndarray
+        span : list
             first and last position of the dloop, generally also first and last position of the fragment
         size : int
             length of the dloop, i.e., number of zipped positions
@@ -23,7 +23,7 @@ class Dloop(object):
             of if the dloop is not finished, like rad54 to a mismatch, called 'partial' donor
         comp : str
             compositions of the dloop, such as 'rad54rad54', or '0rad54' or 'mmrad54' or 'rdh54rad54' etc.
-        donor_positions : numpy.ndarray
+        donor_positions : list
             contains all the positions of the donor associated in that dloop
         donor_bin : str
             bin in which donor_positions belongs to
@@ -37,11 +37,11 @@ class Dloop(object):
         self.fragment_uid: int = 0
         self.creation_time: int = 0
         self.uid: int = uid
-        self.span: np.ndarray = np.array([0, 0], dtype=int)
+        self.span: List[int] = []
         self.size: int = 0
         self.type: str = 'null'
         self.comp: str = 'null'
-        self.donor_positions: np.ndarray = np.array([], dtype='<U24')
+        self.donor_positions: List[str] = []
         self.donor_bin: str = 'null'
 
     def deepcopy(self):
@@ -51,10 +51,10 @@ class Dloop(object):
         copy_object = Dloop(uid=self.uid)
         copy_object.fragment_uid = self.fragment_uid
         copy_object.creation_time = self.creation_time
-        copy_object.span = np.array(self.span, copy=True)
+        copy_object.span = [span for span in self.span]
         copy_object.size = self.size
         copy_object.type = self.type
         copy_object.comp = self.comp
-        copy_object.donor_positions = np.array(self.donor_positions, copy=True)
+        copy_object.donor_positions = [donor_pos for donor_pos in self.donor_positions]
         copy_object.donor_bin = self.donor_bin
         return copy_object
