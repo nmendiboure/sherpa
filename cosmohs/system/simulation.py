@@ -24,6 +24,28 @@ from system.experiment import PopTimeSeries, BindingTimeSeries, FilamentContactB
 
 
 class Simu(object):
+    """
+    Initialize a new `Simu` object.
+
+    Attributes:
+    -----------
+    uid : str
+        Unique identifier for the simulation.
+    protocol : SimuProtocol
+        Simulation protocol object.
+    filaments : list of Filament objects
+        List of nucleo-protein filaments (NPF).
+    genome : Genome object
+        Reference genome object.
+    donors : dict
+        Dictionary of donor objects.
+    dirs : dict
+        Dictionary of directories to store data and results.
+
+    """
+
+    #   Every time an object simulation is created, the next_id take one incrementation
+    #   It will determine the uid of the simulation
     next_id = 0
 
     def __init__(self):
@@ -37,13 +59,34 @@ class Simu(object):
         Simu.next_id += 1
 
     def add_donor(self, new_donor: Donor):
+        """
+        Add a new donor to the simulation.
+
+        Parameters:
+        -----------
+        new_donor : Donor object
+            Donor object to be added.
+
+        """
         key = new_donor.name.upper()
         self.donors[key] = new_donor
 
     def add_filament(self, new_filament: Filament):
+        """
+        Add a new filament (npf) to the simulation.
+
+        Parameters:
+        -----------
+        new_filament: Filament object
+            Filament (NPF) object to be added.
+
+        """
         self.filaments.append(new_filament)
 
     def make_logfile(self):
+        """
+        Create a logfile of the simulation parameters inside the simulation directory
+        """
         log_path = os.path.join(self.dirs['simu'], "log.txt")
         log = open(log_path, "w")
         log.write('SIMULATION PARAMETERS LOGFILE \n\n')
@@ -66,9 +109,12 @@ class Simu(object):
         log.close()
 
     def build_dirs(self):
-        #   Construct all the needed directories to stored data and results
-        #   By default the name / id of the simulation is the concatenation
-        #   of its main parameters values
+        """
+        Construct all the needed directories to stored data and results
+        By default the name / id of the simulation is the concatenation
+        of its main parameters values
+        """
+
         self.dirs['simu'] = os.path.join(self.dirs['batch'], self.uid)
         self.dirs['timeseries'] = os.path.join(self.dirs['simu'], 'timeseries')
         self.dirs['plots'] = os.path.join(self.dirs['simu'], 'plots')
@@ -83,6 +129,9 @@ class Simu(object):
         self.make_logfile()
 
     def run(self):
+        """
+        Run the simulation
+        """
         cells = self.protocol.nb_cells
         timepoints = self.protocol.timepoints
         profiler = None

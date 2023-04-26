@@ -7,6 +7,24 @@ import utils.regex as bioreg
 
 
 class Genome(object):
+    """
+    Class representing a genome and its sequences.
+
+    Parameters
+    ----------
+    name : str
+        Name of the Genome object, for instance: 'yeast genome'.
+    read_format : str
+        The format of file containing sequences (fasta, fastq etc ...).
+    description : str, optional
+        Additional information about this genome.
+
+    Attributes
+    ----------
+    chr_sequences : dict
+        DNA sequence per chromosome.
+
+    """
     def __init__(
             self,
             name: str,
@@ -14,12 +32,6 @@ class Genome(object):
             description: Optional[str] = None
     ):
 
-        """
-        :param name: str, name of the Genome object, for instance : 'yeast genome'
-        :param read_format: str, the format of file containing sequences (fasta, fastq etc ...)
-        :param description: str, additional information about this genome
-        """
-        #   chr_sequence : dict, DNA sequence per chromosome
         self.name = name
         self.description = description
         self.read_format = read_format
@@ -27,10 +39,16 @@ class Genome(object):
 
     def import_chr_sequences(self, path: str):
         """
-        :param path: str, path to the reads
+        Import the sequence of the genome and store them into a dict.
+
+        Keys are the chromosomes and values are the sequences.
+
+        Parameters
+        ----------
+        path : str
+            Path to the reads.
+
         """
-        #   Import the sequence of the genome and store them into a dict
-        #   Keys are the chromosomes and values are the sequences
         genome = open(path, "r")
         chr_sequences = {}
         for record in FastaIterator(genome):
@@ -42,7 +60,15 @@ class Genome(object):
         self.chr_sequences = chr_sequences
 
     def dump_pickle(self, output_dir: str):
-        #   Export the Genome object into a binary pickle object
+        """
+        Export the Genome object into a binary pickle object.
+
+        Parameters
+        ----------
+        output_dir : str
+            Directory path to store the pickle file.
+
+        """
         os.makedirs(output_dir, exist_ok=True)
         path = os.path.join(output_dir, self.name+'.gnm')
         output = open(path, 'wb')
@@ -51,7 +77,21 @@ class Genome(object):
 
     @staticmethod
     def load_pickle(path: str):
+        """
+        Load a Genome object from a binary pickle file.
+
+        Parameters
+        ----------
+        path : str
+            Path to the binary pickle file.
+
+        Returns
+        -------
+        Genome
+            The loaded Genome object.
+
+        """
         output = open(path, 'rb')
-        filament = pickle.load(output)
+        genome: Genome = pickle.load(output)
         output.close()
-        return filament
+        return genome
