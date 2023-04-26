@@ -4,16 +4,36 @@ import numpy as np
 class Dloop(object):
     def __init__(self, uid):
         """
-        :param uid: int, unique identifier of the Dloop object, generally is the position of the translocating rad54
+        A class representing a D-loop structure formed during homologous recombination.
+
+        Attributes:
+        -----------
+        uid: int
+            unique identifier of the Dloop object, generally is the position of the translocating rad54
+        fragment_uid : int
+            unique identifier of the fragment that is involved in that Dloop
+        creation_time: int
+            time point recorded at which the dloop has been created
+        span : numpy.ndarray
+            first and last position of the dloop, generally also first and last position of the fragment
+        size : int
+            length of the dloop, i.e., number of zipped positions
+        type : str
+            Says if the dloop is complete, i.e., rad54 to rad54 or rad54 to rdh54, called 'potential' donor
+            of if the dloop is not finished, like rad54 to a mismatch, called 'partial' donor
+        comp : str
+            compositions of the dloop, such as 'rad54rad54', or '0rad54' or 'mmrad54' or 'rdh54rad54' etc.
+        donor_positions : numpy.ndarray
+            contains all the positions of the donor associated in that dloop
+        donor_bin : str
+            bin in which donor_positions belongs to
+
+        Methods:
+        ________
+        deepcopy():
+            Returns a copy of the current Dloop object.
         """
 
-        #   fragment_uid : int, unique identifier of the fragment that is involved in that Dloop
-        #   span : list, first and last position of the dloop, generally also first and last position of the fragment
-        #   size : int, length of the dloop, i.e., number of zipped positions
-        #   type : str, says if the dloop is complete, i.e., rad54 to rad54 or rad54 to rdh54, called 'potential' donor
-        #       of if the dloop is not finished, like rad54 to a mismatch, called 'partial' donor
-        #   comp : str, compositions of the dloop, such as 'rad54rad54', or '0rad54' or 'mmrad54' or 'rdh54rad54' etc.
-        #   donor_positions : list, contains all the positions of the donor associated in that dloop
         self.fragment_uid: int = 0
         self.creation_time: int = 0
         self.uid: int = uid
@@ -25,6 +45,9 @@ class Dloop(object):
         self.donor_bin: str = 'null'
 
     def deepcopy(self):
+        """
+        Returns a copy of the current Dloop object.
+        """
         copy_object = Dloop(uid=self.uid)
         copy_object.fragment_uid = self.fragment_uid
         copy_object.creation_time = self.creation_time

@@ -9,19 +9,48 @@ import classes.genome as genome
 
 
 class MicroHomology(object):
-    def __init__(self, sequence: Seq, uid: str | int):
-        """
-        :param sequence: str, sequence of the microhomology
-        :param uid : str | int, unique identifier of the microhomology
-        """
+    """
+    This class represents a microhomology sequence and its frequency of occurrence in a reference genome.
 
-        #   genome_freq : int, number of occurrences in the whole genome
-        #   chr_freq : dict, number of occurrence per chromosome
-        #   bins_freq : dict, number of occurrence per bin
-        #   chr_location : dict, exact position of the microhomology for each chromosome.
-        #       Actually, it is the position of the first microhomology's nucleotide occurrence in the chromosome
-        #       In the form 'chr2_5to3_10080', where '5to3' or '3to5' correspond to the positive or negative strand
-        #           for the microhomology that matches at this place : chromosome 2, positive strand, positions 10080
+
+    Attributes
+    ----------
+    sequence : Seq
+        The sequence of the microhomology.
+    uid : int
+        The unique identifier of the microhomology.
+    genome_count : int
+        The number of occurrences of the microhomology in the whole genome.
+    chr_count : dict
+        The number of occurrences of the microhomology per chromosome.
+    chr_bins_pos : dict
+        The exact position of the microhomology for each chromosome.
+        Actually, it is the position of the first microhomology's nucleotide occurrence in the chromosome.
+        In the form 'chr2_5to3_10080', where '5to3' or '3to5' correspond to the positive or negative strand
+        for the microhomology that matches at this place: chromosome 2, positive strand, positions 10080.
+
+    Methods
+    --------
+    compute_frequencies_and_occurrences(ref_genome, bin_size)
+        Compute the frequency and occurrences of the microhomology in a reference genome.
+    choose_location_within_bin(current_bin)
+        Choose the exact position in a bin where the microhomology is matching the donor.
+    dump_pickle(path)
+        Export the MicroHomology object into a binary pickle object.
+    load_pickle(path)
+        Load a MicroHomology object from a binary pickle object.
+
+    """
+
+    def __init__(self, sequence: Seq, uid: int):
+        """
+        Parameters:
+        ______________
+        sequence: str
+            wished sequence of the microhomology
+        uid : int,
+            wished unique identifier of the microhomology
+        """
         self.sequence: Seq = sequence.lower()
         self.uid: str | int = uid
         self.genome_count: int = 0
@@ -30,8 +59,16 @@ class MicroHomology(object):
 
     def compute_frequencies_and_occurrences(self, ref_genome: genome.Genome, bin_size: int):
         """
-        :param ref_genome: Genome, genome of the donor
-        :param bin_size: int, bins are regular range of chromosomal region
+        Parameters:
+        ______________
+        ref_genome: Genome object
+            genome of the donor
+        bin_size: int
+            bins are regular range of chromosomal region. size of bin in bp (e.g. 1000, 10000, 20000...)
+
+        Returns
+        -------
+        None
         """
         chr_bins_pos = {}
         genome_count = 0
@@ -64,14 +101,24 @@ class MicroHomology(object):
 
     def choose_location_within_bin(self, current_bin: str):
         """
-        param current_bin: str, a specific bin in the form 'chr2_10000_20000'
-        :return str, location of the donor, in the form 'chr_strand_positions',
-            e.g, 'chr2_5to3_10080' for the 10000 - 20000 th bin in the chromosome 2, positive strand
+        Select a random location within a given chromosome bin where the microhomology sequence is present.
+
+        Parameters
+        ----------
+        current_bin : str
+            The chromosome bin in the form 'chr2_10000_20000'.
+
+        Returns
+        -------
+        str
+            Location of the donor in the form 'chr_strand_positions', where `chr` is the chromosome ID,
+            `strand` is '5to3' or '3to5', and `positions` is the position of the microhomology on the chromosome.
+
+        Notes
+        -----
+        When a microhomology matches in a specific chromosome bin, it may appear multiple times within it.
+        This function randomly chooses at which exact position in a bin the microhomology matches the donor.
         """
-        #   When a microhomology matches in a specific chromosome bin,
-        #   it may (rare cases)  appear multiple time within it.
-        #   Thus, this function will choose randomly at which exact position in a bin, the
-        #   microhomology is matching the donor.
 
         all_candidates = {}
         chr_id, bin_start, bin_end = current_bin.split('_')
@@ -88,7 +135,18 @@ class MicroHomology(object):
         return f"{chr_id}_{strand_direction}_{chr_location}"
 
     def dump_pickle(self, path: str):
-        #   Export the MicroHomology object into a binary pickle object
+        """
+        Export the MicroHomology object into a binary pickle object.
+
+        Parameters
+        ----------
+        path : str
+            The path of the output pickle file.
+
+        Returns
+        -------
+        None
+        """
         output_dir = os.path.dirname(path)
         os.makedirs(output_dir, exist_ok=True)
         output = open(path, 'wb')
@@ -97,7 +155,20 @@ class MicroHomology(object):
 
     @staticmethod
     def load_pickle(path: str):
+        """
+        Load a MicroHomology object from a binary pickle file.
+
+        Parameters
+        ----------
+        path : str
+            The path of the input pickle file.
+
+        Returns
+        -------
+        MicroHomology
+            The loaded MicroHomology object.
+        """
         output = open(path, 'rb')
-        filament = pickle.load(output)
+        microhomology: MicroHomology = pickle.load(output)
         output.close()
-        return filament
+        return microhomology
