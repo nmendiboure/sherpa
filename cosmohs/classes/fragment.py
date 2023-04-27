@@ -21,11 +21,15 @@ class Fragment(object):
     mismatches_positions : List[int]
         List of positions in the fragment where the corresponding nucleotide
         is not the same on the filament as on the donor.
-    donor_locations : List[str]
-        List containing all the positions, strands,
-        and chromosomes of the DNA molecule or donor with which the fragment is associated.
+    donor_positions : List[int]
+        List containing all the chromosomal positions for the donor with which the fragment is associated.
+        Refer to donor_chr and donor_strand to know the chr and the direction of the strand
     creation_time : int
         Creation time of the fragment.
+    donor_chr : str
+        Chromosome where the fragment is associated with in the genome.
+    donor_strand : str
+        negative strand (3to5) or positive strand (5to3) of the donor
     donor_bin : str
         Chromosomal bin regions where the fragment is associated with in the genome.
     donor_type : str
@@ -45,8 +49,6 @@ class Fragment(object):
         Initialize a new Fragment object.
     deepcopy() -> Fragment
         Create a deep copy of the current Fragment object.
-    get_donor_information(genome: Genome) -> Tuple
-        Get donor information for the current fragment.
     """
 
     def __init__(self, sequence, uid):
@@ -67,8 +69,10 @@ class Fragment(object):
         self.positions: List[int] = []
         self.span: List[int] = []
         self.mismatches_positions: List[int] = []
-        self.donor_locations: List[str] = []
+        self.donor_positions: List[int] = []
         self.creation_time = 0
+        self.donor_chr = 'null'
+        self.donor_strand = 'null'
         self.donor_bin = 'null'
         self.donor_type = 'null'
         self.ends_type = 'null'
@@ -89,8 +93,10 @@ class Fragment(object):
         copy_object.positions = [pos for pos in self.positions]
         copy_object.span = [span for span in self.span]
         copy_object.mismatches_positions = [mm for mm in self.mismatches_positions]
-        copy_object.donor_locations = [donor_loc for donor_loc in self.donor_locations]
+        copy_object.donor_positions = [dpos for dpos in self.donor_positions]
         copy_object.creation_time = self.creation_time
+        copy_object.donor_chr = self.donor_chr
+        copy_object.donor_strand = self.donor_strand
         copy_object.donor_bin = self.donor_bin
         copy_object.donor_type = self.donor_type
         copy_object.ends_type = self.ends_type
@@ -98,34 +104,3 @@ class Fragment(object):
         copy_object.invaded = self.invaded
         return copy_object
 
-    def get_donor_information(self, genome: Genome) -> Tuple:
-        """
-        Get donor information for the current fragment.
-
-        Parameters
-        ----------
-        genome : Genome
-            Genome of the donor.
-
-        Returns
-        -------
-        tuple
-            Tuple containing chromosome number, chromosome DNA sequence, strand sense,
-            position of match, and bin of match.
-
-        Notes
-        ______
-            Allow to split a string like 'chr5_5to3_56003' into 'chr5' + '5to3' + '56003' + 'chr5_50000_60000'
-            And get the sequence of the host chromosome
-        """
-
-        donor_location = self.donor_locations
-        donor_bin = self.donor_bin
-        donor_chr_id, donor_direction, donor_pos = donor_location[0].split('_')
-        donor_pos = int(donor_pos)
-        donor_chr_seq = ''
-        if donor_direction == '5to3':
-            donor_chr_seq = genome.chr_sequences[donor_chr_id][0]
-        elif donor_direction == '3to5':
-            donor_chr_seq = genome.chr_sequences[donor_chr_id][1]
-        return donor_chr_id, donor_chr_seq, donor_direction, donor_pos, donor_bin
