@@ -12,7 +12,7 @@ def dloop_bins_barplot(
     if plot_type not in ['count', 'avg_size']:
         raise ValueError("plot_type must be either 'count' or 'avg_size'.")
 
-    file_prefix = "dloops_bins_contacts_count" if plot_type == 'count' else "dloops_bins_avg_size"
+    file_prefix = "dloops_bins_count" if plot_type == 'count' else "dloops_bins_avg_size"
     yaxis_title = 'Count' if plot_type == 'count' else 'Average Size'
 
     files = [f for f in os.listdir(inputs_dir) if file_prefix in f]
