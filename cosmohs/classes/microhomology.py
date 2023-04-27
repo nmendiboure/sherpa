@@ -130,9 +130,10 @@ class MicroHomology(object):
                 all_candidates[direction] = pos
 
         bin_location = rnd.choice(list(all_candidates.values()))
-        strand_direction = tools.get_key_from_value(all_candidates, bin_location)
-        chr_location = str(int(bin_start) + bin_location)
-        return f"{chr_id}_{strand_direction}_{chr_location}"
+        strand = tools.get_key_from_value(all_candidates, bin_location)
+        location = int(bin_start) + bin_location
+        chrom = chr_id
+        return chrom, strand, location
 
     def dump_pickle(self, path: str):
         """
