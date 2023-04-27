@@ -1,4 +1,4 @@
-import numpy as np
+from typing import List
 import utils.tools as tools
 from classes.rad51 import OccupancyRAD51
 from classes.rad54 import OccupancyRAD54
@@ -54,10 +54,15 @@ def pre_extension(
         if fragment.invaded == 'yes' or fragment.donor_type == 'potential':
             continue
 
-        #   split fragment's attribute donor_location in multiple variables
-        #   for instance : 'chr5_5to3_12123' -> 'chr5', '5to3', '12123', 'chr5_10000_20000'
-        donor_chr_id, donor_chr_seq, donor_direction, donor_pos, donor_bin = \
-            fragment.get_donor_information(genome=genome)
+        donor_chr_id = fragment.donor_chr
+        donor_chr_seq = ""
+        donor_direction = fragment.donor_strand
+        donor_pos = fragment.donor_positions[0]
+        donor_bin = fragment.donor_bin
+        if donor_direction == '5to3':
+            donor_chr_seq = genome.chr_sequences[donor_chr_id][0]
+        elif donor_direction == '3to5':
+            donor_chr_seq = genome.chr_sequences[donor_chr_id][1]
 
         #   Check first if the right side of the fragment is extendable
         mismatches_counter_right = 0
@@ -216,10 +221,16 @@ def zippering(
         ]
         #   Deep copy of the current candidate fragment
         new_fragment = fragment.deepcopy()
-        #   split fragment's attribute donor_location in multiple variables
-        #   for instance : 'chr5_5to3_12123' -> 'chr5', '5to3', '12123', 'chr5_10000_20000'
-        donor_chr_id, donor_chr_seq, donor_direction, donor_pos, donor_bin = \
-            fragment.get_donor_information(genome=genome)
+
+        donor_chr_id = fragment.donor_chr
+        donor_chr_seq = ""
+        donor_direction = fragment.donor_strand
+        donor_pos = fragment.donor_positions[0]
+        donor_bin = fragment.donor_bin
+        if donor_direction == '5to3':
+            donor_chr_seq = genome.chr_sequences[donor_chr_id][0]
+        elif donor_direction == '3to5':
+            donor_chr_seq = genome.chr_sequences[donor_chr_id][1]
 
         #   Initialize a dict to store overlapped fragments
         #   When a fragment is going to be extended, during its elongation, it may overlap another fragment or
@@ -286,15 +297,14 @@ def zippering(
                     stop_right = 'mm'
                     break
                 else:
-                    new_fragment.mismatches_positions = np.append(new_fragment.mismatches_positions, fragment_pos_right)
+                    new_fragment.mismatches_positions.append(fragment_pos_right)
             else:
                 consecutive_mm_counter_right = 0
             new_fragment.sequence += f
             new_fragment.size += 1
             new_fragment.span[1] = fragment_pos_right
-            new_fragment.positions = np.append(new_fragment.positions, fragment_pos_right)
-            donor_locations_right = donor_chr_id + '_' + donor_direction + '_' + str(current_donor_pos_right)
-            new_fragment.donor_locations = np.append(new_fragment.donor_locations, donor_locations_right)
+            new_fragment.positions.append(fragment_pos_right)
+            new_fragment.donor_positions.append(current_donor_pos_right)
 
         """
         #####################################################################
@@ -307,13 +317,13 @@ def zippering(
         #   Start the extension from the first position of the current fragment, and go toward 5' direction
         fragment_pos_left = fragment.span[0]
         #   Initialize intermediate np.array to stored growing left extension for the fragment on the filament
-        new_positions_left = np.array([], dtype=int)
+        new_positions_left: List[int] = []
         #   Set the first position of the donor
         current_donor_pos_left = donor_pos
         #   Initialize intermediate np.array to stored growing left extension but for the donor
-        donor_positions_left = np.array([], dtype=int)
+        donor_positions_left: List[int] = []
         #   Initialize intermediate np.array to stored mismatches for left extension
-        mismatches_positions_left = np.array([], dtype=int)
+        mismatches_positions_left: List[int] = []
         #   Just another counter
         dummy_counter = 0
         #   the nature of the end of extension on left side of the fragment
@@ -352,22 +362,19 @@ def zippering(
                     stop_left = 'mm'
                     break
                 else:
-                    mismatches_positions_left = np.append(mismatches_positions_left, fragment_pos_left)
+                    mismatches_positions_left.append(fragment_pos_left)
             else:
                 consecutive_mm_counter_left = 0
             new_fragment.sequence = f + new_fragment.sequence
             new_fragment.size += 1
             new_fragment.span[0] = fragment_pos_left
-            new_positions_left = np.append(new_positions_left, fragment_pos_left)
+            new_positions_left.append(fragment_pos_left)
             donor_locations_left = donor_chr_id + '_' + donor_direction + '_' + str(current_donor_pos_left)
-            donor_positions_left = np.append(donor_positions_left, donor_locations_left)
+            donor_positions_left.append(donor_locations_left)
 
-        new_fragment.positions = np.append(
-            new_positions_left[::-1], new_fragment.positions)
-        new_fragment.donor_locations = np.append(
-            donor_positions_left[::-1], new_fragment.donor_locations)
-        new_fragment.mismatches_positions = np.append(
-            mismatches_positions_left[::-1], new_fragment.mismatches_positions)
+        new_fragment.positions = new_positions_left[::-1] + new_fragment.positions
+        new_fragment.donor_locations = donor_positions_left[::-1] + new_fragment.donor_positions
+        new_fragment.mismatches_positions = mismatches_positions_left[::-1] + new_fragment.mismatches_positions
 
         """
         #####################################################################
@@ -473,6 +480,6 @@ def check_overlapped_fragments(
                 fragment_to_check.mismatches_positions = \
                     [pos for pos in fragment_to_check.mismatches_positions if pos not in overlapped_pos_list]
                 fragment_to_check.donor_locations = \
-                    [pos for pos in fragment_to_check.donor_locations if pos not in overlapped_pos_list]
+                    [pos for pos in fragment_to_check.donor_positions if pos not in overlapped_pos_list]
                 fragment_to_check.span = [fragment_to_check.positions[0], fragment_to_check.positions[-1]]
                 fragment_to_check.size -= len(overlapped_pos_list)

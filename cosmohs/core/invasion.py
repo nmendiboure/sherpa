@@ -79,7 +79,9 @@ def genome_wide_sei(
     #           for instance 'chr2_3to5_56984'
     matches = []
     bins = []
-    donor_locations = []
+    donor_chr = []
+    donor_strand = []
+    donor_pos = []
 
     #   minimum distance between two MHs
     min_mh_gaps = 3
@@ -111,12 +113,15 @@ def genome_wide_sei(
         current_bin = rnd.choices(
             candidate_bins,
             weights=current_match_contact_freq[encountered_bins_idx])[0]
-        current_match_exact_location = current_microhomology.choose_location_within_bin(current_bin)
+        current_match_chr, current_match_strand, current_match_pos = \
+            current_microhomology.choose_location_within_bin(current_bin)
 
         #   Thus we have for the current match, a bin location and an exact donor position
         matches.append(current_match)
         bins.append(current_bin)
-        donor_locations.append(current_match_exact_location)
+        donor_chr.append(current_match_chr)
+        donor_strand.append(current_match_strand)
+        donor_pos.append(current_match_pos)
 
         #   Where there is a match with an MH, we consider that the site concerned is no longer available,
         #   we remove it from the index open.sites;
@@ -139,23 +144,25 @@ def genome_wide_sei(
     #   Only keep what is successful
     matches = [match for success, match in zip(successes, matches) if success]
     bins = [bin_ for success, bin_ in zip(successes, bins) if success]
-    donor_locations = [loc for success, loc in zip(successes, donor_locations) if success]
+    donor_chr = [ch for success, ch in zip(successes, donor_chr) if success]
+    donor_strand = [st for success, st in zip(successes, donor_strand) if success]
+    donor_pos = [pos for success, pos in zip(successes, donor_pos) if success]
 
     if len(matches) == 0:
         return
 
     #   Keep up to date the filament constitution and the rad51 occupancies
     for ii_match, match in enumerate(matches):
-        match_cover = np.arange(match, match + 8)
-        chr_id, direction, pos = donor_locations[ii_match].split('_')
-        match_donor_positions = [chr_id + '_' + direction + '_' + str(int(pos) + i) for i in range(8)]
+        match_cover = list(range(match, match + 8))
         match_uid = filament.microhomologies[match].uid
 
         new_fragment = Fragment(sequence=filament.micro_sequences[match], uid=match_uid)
         new_fragment.positions = match_cover
         new_fragment.creation_time = current_timestep
         new_fragment.span = [match_cover[0], match_cover[-1]]
-        new_fragment.donor_locations = match_donor_positions
+        new_fragment.donor_positions = [donor_pos[ii_match] + i for i in range(8)]
+        new_fragment.donor_chr = donor_chr[ii_match]
+        new_fragment.donor_strand = donor_strand[ii_match]
         new_fragment.donor_bin = bins[ii_match]
         rad51.fragments[match_uid] = new_fragment
 

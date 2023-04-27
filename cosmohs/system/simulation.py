@@ -67,8 +67,7 @@ class Simu(object):
             Donor object to be added.
 
         """
-        key = new_donor.name.upper()
-        self.donors[key] = new_donor
+        self.donors[new_donor.name] = new_donor
 
     def add_filament(self, new_filament: Filament):
         """
@@ -380,8 +379,7 @@ class Simu(object):
                     #   probability of detection, as attribute of the PopTimeSeries object,
                     #   makes the links with the experimental results of DLC and maybe DLE
                     #   We arbitrary choose a crosslink density of 500 nts
-                    occupancies, heterologies, homologies = occupied_rad51.get_binding_stats(
-                        self.donors['LYS2'].positions, self.donors['LYS2'].bins)
+                    occupancies, heterologies, homologies = occupied_rad51.get_binding_stats(self.donors["lys2"])
                     prob_detection = homologies / self.protocol.crosslink_density
                     if prob_detection > 1:
                         prob_detection = 1
