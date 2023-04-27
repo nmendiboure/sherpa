@@ -3,7 +3,7 @@ import shutil
 import numpy as np
 import pandas as pd
 import random
-from typing import List
+from typing import List, Optional
 from datetime import datetime
 import concurrent.futures
 
@@ -43,14 +43,23 @@ class Batch(object):
         Read a CSV file and create a list of SimuProtocols based on its contents.
     """
 
-    def __init__(self):
+    def __init__(self, name: Optional[str] = None):
         """
         Initialize the Batch object with a timestamp-based UID, empty simulations list,
         empty directories dictionary, and a global protocol.
+
+        Parameters
+        ___________
+        name: str
+            name the user want to give to the batch. Optional, if None, take the date of creation as name.
         """
-        now = datetime.now()
-        dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
-        self.uid = 'Batch--' + dt_string
+
+        if not name:
+            now = datetime.now()
+            dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
+            self.uid: str = 'Batch--' + dt_string
+        else:
+            self.uid: str = name
         self.simulations: List[simulation.Simu] = []
         self.dirs: dict = {}
         self.protocol: protocol.GlobalProtocol = protocol.GlobalProtocol()
