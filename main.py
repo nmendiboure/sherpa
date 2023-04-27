@@ -16,7 +16,7 @@ if __name__ == '__main__':
     cwd = os.getcwd()
 
     #   CREATING BATCH
-    batch = batch.Batch()
+    batch = batch.Batch(name="test")
     batch_protocol = protocol.GlobalProtocol()
     batch_protocol.seed = 23
     batch_protocol.timepoints = 1500
@@ -32,7 +32,7 @@ if __name__ == '__main__':
     batch.protocol.checking()
     batch.dirs['cwd'] = cwd
     batch.build_dirs()
-    print(batch.uid)
+    print(f"Batch : {batch.uid}")
 
     #   CREATING SIMULATION
     simu = simulation.Simu()

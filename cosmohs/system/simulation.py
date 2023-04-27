@@ -104,7 +104,7 @@ class Simu(object):
         #   Filaments information :
         log.write('NUCLEO PROTEIN FILAMENT(S) \n\n')
         for filament in self.filaments:
-            log.write(f"Filament {filament.name} with {filament.uid} and length {filament.length} bp")
+            log.write(f"Filament {filament.name} and length {filament.length} bp")
         log.close()
 
     def build_dirs(self):
