@@ -307,59 +307,111 @@ def dloop_contacts_heatmap(
         fig.write_image(os.path.join(outputs_dir, mat+"_heatmap.png"))
 
 
+def dloop_bins_count_barplot(
+        inputs_dir: str,
+        outputs_dir: str,
+        sieve: float = 0.
+):
+    bins_contacts_count_files = [f for f in os.listdir(inputs_dir) if "dloops_bins_contacts_count" in f]
+    bins_contacts_count_dict = {
+        file.split(".")[0]: pd.read_csv(os.path.join(inputs_dir, file), sep='\t')
+        for file in bins_contacts_count_files
+    }
+
+    chr_colors = ['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#7f7f7f',
+                  '#bcbd22', '#17becf', '#aec7e8', '#ffbb78', '#98df8a', '#ff9896', '#c5b0d5', '#c49c94']
+
+    for file, df in bins_contacts_count_dict.items():
+        f_name = file.split("_")[0]
+        df = df.loc[df["contacts"] > sieve]
+
+        fig = go.Figure()
+        for i in range(1, 17):
+            chr_df = df[df['bins'].str.startswith(f'chr{i}_')]
+            if not chr_df.empty:
+                fig.add_trace(
+                    go.Bar(
+                        x=chr_df['bins'],
+                        y=chr_df['contacts'],
+                        name=f'chr{i}',
+                        marker_color=chr_colors[i-1]))
+
+        fig.update_layout(
+            title=f'{f_name} dloops make per bin count',
+            xaxis_title='Bins',
+            yaxis_title='Count',
+            barmode='group')
+        fig.write_image(os.path.join(outputs_dir, f'{f_name}_bins_contacts_count.png'))
+
+
+def dloop_bins_avg_size_barplot(
+        inputs_dir: str,
+        outputs_dir: str,
+        sieve: float = 0.
+):
+    bins_avg_size_files = [f for f in os.listdir(inputs_dir) if "dloops_bins_avg_size" in f]
+    bins_avg_size_dict = {
+        file.split(".")[0]: pd.read_csv(os.path.join(inputs_dir, file), sep='\t')
+        for file in bins_avg_size_files
+    }
+
+    chr_colors = ['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#7f7f7f',
+                  '#bcbd22', '#17becf', '#aec7e8', '#ffbb78', '#98df8a', '#ff9896', '#c5b0d5', '#c49c94']
+
+    for file, df in bins_avg_size_dict.items():
+        f_name = file.split("_")[0]
+        df = df.loc[df["average_size"] > sieve]
+
+        fig = go.Figure()
+        for i in range(1, 17):
+            chr_df = df[df['bins'].str.startswith(f'chr{i}_')]
+            if not chr_df.empty:
+                fig.add_trace(
+                    go.Bar(
+                        x=chr_df['bins'],
+                        y=chr_df['average_size'],
+                        name=f'chr{i}',
+                        marker_color=chr_colors[i-1]))
+
+        fig.update_layout(
+            title=f'{f_name} Average size of dloops made per bin',
+            xaxis_title='Bins',
+            yaxis_title='Average Size',
+            barmode='group')
+        fig.write_image(os.path.join(outputs_dir, f'{f_name}_bins_avg_size.png'))
+
+
 if __name__ == "__main__":
 
-    plot_timeseries_trajectories(
-        timeseries_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/Batch--2023-04-26--17:17:21/simu_0/timeseries",
-        plots_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/Batch--2023-04-26--17:17:21/simu_0/plots",
-        lengths=["LY", "L", "L500"],
-        how_many=2
+    # plot_timeseries_trajectories(
+    #     timeseries_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/timeseries",
+    #     plots_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/plots",
+    #     lengths=["LY", "L", "L500"],
+    #     how_many=2
+    # )
+    #
+    # filament_contacts_heatmap(
+    #     inputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0",
+    #     outputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/plots"
+    # )
+    #
+    # dloop_contacts_heatmap(
+    #     inputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0",
+    #     outputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/plots"
+    # )
+    #
+    # plot_population_timeseries(
+    #     input_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0",
+    #     output_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/plots",
+    #     lengths=["LY", "L", "L500"]
+    # )
+
+    dloop_bins_count_barplot(
+        inputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0",
+        outputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/plots"
     )
 
-    filament_contacts_heatmap(
-        inputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/Batch--2023-04-26--17:17:21/simu_0",
-        outputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/Batch--2023-04-26--17:17:21/simu_0/plots"
+    dloop_bins_avg_size_barplot(
+        inputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0",
+        outputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/plots"
     )
-
-    dloop_contacts_heatmap(
-        inputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/Batch--2023-04-26--17:17:21/simu_0",
-        outputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/Batch--2023-04-26--17:17:21/simu_0/plots"
-    )
-
-    plot_population_timeseries(
-        input_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/Batch--2023-04-26--17:17:21/simu_0",
-        output_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/Batch--2023-04-26--17:17:21/simu_0/plots",
-        lengths=["LY", "L", "L500"]
-    )
-
-
-#         plots.barplot(
-#             data=df_sum_contact_bins,
-#             save_name=os.path.join(self.dirs['plots'], 'barplot_dloop_contacts_bins_' + str(f_uid) + '.jpg'),
-#             title='Number of dloops formed for each chromosome bin',
-#             xlab='bins',
-#             ylab='contacts')
-
-#         plots.barplot(
-#             data=df_average_dloop_size_bins,
-#             save_name=os.path.join(self.dirs['plots'], 'barplot_dloop_average_size_bins_' + str(f_uid) + '.jpg'),
-#             title='Average size of dloops formed for each chromosome bin',
-#             xlab='bins',
-#             ylab='average_size')
-#
-# def dloop_barplot(
-#         data: pd.DataFrame,
-#         save_name: str,
-#         xlab: str,
-#         ylab: str,
-#         width: int = 1000,
-#         height: int = 400,
-#         sieve: Optional[int] = 0
-# ):
-#
-#     if sieve is not None:
-#         data = data[data.iloc[:, 1] > sieve]
-#
-#     fig = px.bar(data_frame=data, x=xlab, y=ylab, color='chromosomes')
-#     fig.update_layout(width=width, height=height)
-#     fig.write_image(save_name)
