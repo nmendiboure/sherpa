@@ -5,6 +5,7 @@ from cosmohs.cython.utils import cy_varange
 
 from classes.filament import Filament
 from classes.fragment import Fragment
+from classes.donor import Donor
 
 
 class OccupancyRAD51(object):
@@ -110,20 +111,14 @@ class OccupancyRAD51(object):
                 bins[fragment.donor_bin] += 1
         return bins
 
-    def get_binding_stats(
-            self,
-            expected_donor_pos: list | np.ndarray,
-            expected_donor_bins: list | np.ndarray
-    ):
+    def get_binding_stats(self, donor: Donor):
         """
         Calculate the number of bound, heterologous, and homologous nucleotides.
 
         Parameters
         ----------
-        expected_donor_pos : list | np.ndarray
-            List or numpy array of expected donor positions.
-        expected_donor_bins : list | np.ndarray
-            List or numpy array of expected donor bins.
+        donor : Donor Object
+            contains the information (chr, strand, positions of the donor)
 
         Returns
         -------
@@ -134,8 +129,9 @@ class OccupancyRAD51(object):
         homologies = 0
         for fragment in self.fragments.values():
             bounds += fragment.size
-            if fragment.donor_bin in expected_donor_bins:
-                if fragment.donor_locations[0] in expected_donor_pos:
-                    homologies += fragment.size
+            if fragment.donor_chr == donor.chr and fragment.donor_strand == donor.strand:
+                if fragment.donor_bin in donor.bins:
+                    if fragment.positions[0] in donor.positions:
+                        homologies += fragment.size
         heterologies = bounds - homologies
         return bounds, heterologies, homologies
