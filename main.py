@@ -16,10 +16,10 @@ if __name__ == '__main__':
     cwd = os.getcwd()
 
     #   CREATING BATCH
-    batch = batch.Batch(name="test")
+    batch = batch.Batch(name="test1")
     batch_protocol = protocol.GlobalProtocol()
-    batch_protocol.seed = 23
-    batch_protocol.timepoints = 1500
+    batch_protocol.seed = 79
+    batch_protocol.timepoints = 2200
     batch_protocol.bins_size = 20000
     batch_protocol.nb_cells = 10
     batch_protocol.threads = 1
