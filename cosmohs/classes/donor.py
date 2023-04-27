@@ -2,6 +2,27 @@ from typing import List
 
 
 class Donor(object):
+    """
+    A class representing a donor sequence in the genome.
+
+    Attributes
+    ----------
+    name : str
+        Name of the donor.
+    chr : str
+        Chromosome the donor belongs to.
+    strand : str
+        DNA strand ('5to3' or '3to5') the donor is located on.
+    positions : list of int
+        List of chromosomal positions of the donor.
+    bins : list of int
+        List of bin numbers associated with the donor.
+    sequence : str
+        DNA sequence of the donor.
+    description : str
+        Description of the donor.
+    """
+
     def __init__(
             self,
             name: str,
@@ -10,6 +31,22 @@ class Donor(object):
             positions: list,
             bins: list
     ):
+        """
+        Initialize a Donor object with the given parameters.
+
+        Parameters
+        ----------
+        name : str
+            Name of the donor.
+        chromosome : str
+            Chromosome the donor belongs to.
+        strand : str
+            DNA strand ('5to3' or '3to5') the donor is located on.
+        positions : list of int
+            List of chromosomal positions of the donor.
+        bins : list of int
+            List of bin numbers associated with the donor.
+        """
 
         self.name: str = name
         self.chr: str = chromosome
