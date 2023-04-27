@@ -74,8 +74,7 @@ class DloopContactBins(object):
         for ii_b, b in enumerate(self.bins):
             count = self.dloop_counter[fragment_uid][:, ii_b].sum()
             dloop_per_bin[b] = count
-        df = pd.DataFrame(dloop_per_bin.items(), columns=['bins', 'contacts'])
-        df['chromosomes'] = [this_bin.split('_')[0] for this_bin in df['bins']]
+        df = pd.DataFrame(dloop_per_bin.items(), columns=['bins', 'count'])
         return df
 
     def get_average_dloop_size_per_bin(self, fragment_uid):
@@ -83,8 +82,7 @@ class DloopContactBins(object):
         for ii_b, b in enumerate(self.bins):
             if len(self.dloop_size[fragment_uid][b]) > 0:
                 average_dloop_size_per_bin[b] = np.average(self.dloop_size[fragment_uid][b])
-        df = pd.DataFrame(average_dloop_size_per_bin.items(), columns=['bins', 'average_size'])
-        df['chromosomes'] = [this_bin.split('_')[0] for this_bin in df['bins']]
+        df = pd.DataFrame(average_dloop_size_per_bin.items(), columns=['bins', 'avg_size'])
         return df
 
     def contacts_bins_to_pandas(self, fragment_uid):
