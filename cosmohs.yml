@@ -58,6 +58,7 @@ dependencies:
   - jinja2=3.1.2=pyhd8ed1ab_1
   - jsonpatch=1.32=pyhd8ed1ab_0
   - jsonpointer=2.0=py_0
+  - kaleido-core=0.2.1=h3644ca4_0
   - keyutils=1.6.1=h166bdaf_0
   - kiwisolver=1.4.4=py311h4dd048b_1
   - krb5=1.20.1=h81ceb04_0
@@ -122,6 +123,7 @@ dependencies:
   - lzo=2.10=h516909a_1000
   - mamba=1.4.2=py311h3072747_0
   - markupsafe=2.1.2=py311h2582759_0
+  - mathjax=2.7.7=ha770c72_3
   - matplotlib=3.7.1=py311h38be061_0
   - matplotlib-base=3.7.1=py311h8597a09_0
   - mpg123=1.31.3=hcb278e6_0
@@ -163,6 +165,7 @@ dependencies:
   - pysocks=1.7.1=pyha2e5f31_6
   - python=3.11.3=h2755cc3_0_cpython
   - python-dateutil=2.8.2=pyhd8ed1ab_0
+  - python-kaleido=0.2.1=pyhd8ed1ab_0
   - python-libarchive-c=4.0=py311h38be061_2
   - python-tzdata=2023.3=pyhd8ed1ab_0
   - python_abi=3.11=3_cp311
@@ -184,6 +187,7 @@ dependencies:
   - six=1.16.0=pyh6c4a22f_0
   - snakeviz=2.2.0=pyhd8ed1ab_0
   - soupsieve=2.3.2.post1=pyhd8ed1ab_0
+  - sqlite=3.40.0=h4ff8645_1
   - statsmodels=0.13.5=py311h4c7f6c3_2
   - tenacity=8.2.2=pyhd8ed1ab_0
   - tk=8.6.12=h27826a3_0
