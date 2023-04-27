@@ -369,11 +369,10 @@ def zippering(
             new_fragment.size += 1
             new_fragment.span[0] = fragment_pos_left
             new_positions_left.append(fragment_pos_left)
-            donor_locations_left = donor_chr_id + '_' + donor_direction + '_' + str(current_donor_pos_left)
-            donor_positions_left.append(donor_locations_left)
+            donor_positions_left.append(current_donor_pos_left)
 
         new_fragment.positions = new_positions_left[::-1] + new_fragment.positions
-        new_fragment.donor_locations = donor_positions_left[::-1] + new_fragment.donor_positions
+        new_fragment.donor_positions = donor_positions_left[::-1] + new_fragment.donor_positions
         new_fragment.mismatches_positions = mismatches_positions_left[::-1] + new_fragment.mismatches_positions
 
         """
