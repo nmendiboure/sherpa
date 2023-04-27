@@ -24,7 +24,8 @@ setuptools.setup(
     ext_modules=cythonize(cython_extension),
     zip_safe=False,
     install_requires=[
-        'pandas', 'numpy', 'matplotlib', 'seaborn', 'biopython', 'tqdm',
+        'pandas', 'numpy', 'matplotlib', 'seaborn',
+        'biopython', 'tqdm', 'plotly', 'cython',
     ],
     author="Nicolas Mendiboure",
     author_email="nicolas.mendiboure@ens-lyon.fr",
