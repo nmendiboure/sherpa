@@ -127,6 +127,13 @@ class Batch(object):
         self.make_logfile()
 
     def plot(self):
+        """
+        Make all the post-process plots for each simulation
+
+        Returns
+        -------
+        None
+        """
         for sim in self.simulations:
             traj.plot_timeseries(
                 inputs_dir=sim.dirs["timeseries"], outputs_dir=sim.dirs["plots"], plot_type="trajectories")
