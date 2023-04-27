@@ -9,6 +9,11 @@ import concurrent.futures
 
 import system.protocol as protocol
 import system.simulation as simulation
+
+import postprocess.trajectories as traj
+import postprocess.barplot as bar
+import postprocess.heatmap as heat
+
 import utils.tools as tools
 
 
@@ -121,6 +126,21 @@ class Batch(object):
             simu.build_dirs()
         self.make_logfile()
 
+    def plot(self):
+        for sim in self.simulations:
+            traj.plot_timeseries(
+                inputs_dir=sim.dirs["timeseries"], outputs_dir=sim.dirs["plots"], plot_type="trajectories")
+            traj.plot_timeseries(
+                inputs_dir=sim.dirs["simu"], outputs_dir=sim.dirs["plots"], plot_type="population")
+            heat.contacts_heatmap(
+                inputs_dir=sim.dirs["bins"], outputs_dir=sim.dirs["plots"], contact_type="filament")
+            heat.contacts_heatmap(
+                inputs_dir=sim.dirs["bins"], outputs_dir=sim.dirs["plots"], contact_type="dloop")
+            bar.dloop_bins_barplot(
+                inputs_dir=sim.dirs["bins"], outputs_dir=sim.dirs["plots"], plot_type="count")
+            bar.dloop_bins_barplot(
+                inputs_dir=sim.dirs["bins"], outputs_dir=sim.dirs["plots"], plot_type="avg_size")
+
     def run(self):
         """
         Run all simulations in the batch.
@@ -141,6 +161,9 @@ class Batch(object):
         else:
             for sim in self.simulations:
                 sim.run()
+
+        if self.protocol.make_plots:
+            self.plot()
 
     @staticmethod
     def read_from_file(path):

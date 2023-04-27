@@ -116,6 +116,7 @@ class Simu(object):
 
         self.dirs['simu'] = os.path.join(self.dirs['batch'], self.uid)
         self.dirs['timeseries'] = os.path.join(self.dirs['simu'], 'timeseries')
+        self.dirs['bins'] = os.path.join(self.dirs['simu'], 'bins')
         self.dirs['plots'] = os.path.join(self.dirs['simu'], 'plots')
 
         if not os.path.exists(self.dirs['simu']):
@@ -124,6 +125,7 @@ class Simu(object):
             shutil.rmtree(self.dirs['simu'])
             os.makedirs(self.dirs['simu'])
         os.makedirs(self.dirs['timeseries'])
+        os.makedirs(self.dirs['bins'])
         os.makedirs(self.dirs['plots'])
         self.make_logfile()
 
@@ -503,17 +505,17 @@ class Simu(object):
             filament_contacts.contacts[f_uid] = np.divide(filament_contacts.contacts[f_uid], cells)
             df_filament_contacts = filament_contacts.to_pandas(f_uid)
             df_filament_contacts.to_csv(
-                os.path.join(self.dirs['simu'], f"{f_uid}_filament_bins_contacts_matrix.tsv"), sep='\t', index=False)
+                os.path.join(self.dirs['bins'], f"{f_uid}_filament_bins_contacts_matrix.tsv"), sep='\t', index=False)
 
             dloop_contacts.contacts[f_uid] = np.divide(dloop_contacts.contacts[f_uid], cells)
             df_dloop_contacts = dloop_contacts.contacts_bins_to_pandas(f_uid)
             df_dloop_contacts.to_csv(
-                os.path.join(self.dirs['simu'], f"{f_uid}_dloops_bins_contacts_matrix.tsv"), sep='\t', index=False)
+                os.path.join(self.dirs['bins'], f"{f_uid}_dloops_bins_contacts_matrix.tsv"), sep='\t', index=False)
 
             if np.max(dloop_contacts.dloop_counter[f_uid]) > 0:
                 df_dloop_bins_sum = dloop_contacts.sum_bins_contacts(f_uid)
                 df_dloop_bins_avg_size = dloop_contacts.get_average_dloop_size_per_bin(f_uid)
                 df_dloop_bins_sum.to_csv(
-                    os.path.join(self.dirs['simu'], f"{f_uid}_dloops_bins_contacts_count.tsv"), sep='\t', index=False)
+                    os.path.join(self.dirs['bins'], f"{f_uid}_dloops_bins_count.tsv"), sep='\t', index=False)
                 df_dloop_bins_avg_size.to_csv(
-                    os.path.join(self.dirs['simu'], f"{f_uid}_dloops_bins_avg_size.tsv"), sep='\t', index=False)
+                    os.path.join(self.dirs['bins'], f"{f_uid}_dloops_bins_avg_size.tsv"), sep='\t', index=False)
