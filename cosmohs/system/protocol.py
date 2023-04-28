@@ -53,6 +53,9 @@ class GlobalProtocol(object):
             self.progressbar = False
             self.profiler = False
 
+        if self.profiler:
+            self.make_plots = False
+
 
 class SimuProtocol(GlobalProtocol):
     """
