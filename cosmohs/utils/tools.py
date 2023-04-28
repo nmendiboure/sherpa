@@ -24,11 +24,14 @@ def varange(x: np.ndarray, n) -> np.ndarray:
     return res.ravel()
 
 
-def find_nearest(array: list | np.ndarray,
-                 key: int | float,
-                 mode: str,
-                 maxi: Optional[int] = 10000,
-                 mini: Optional[int] = 0,) -> int | float:
+def find_nearest(
+        array: list | np.ndarray,
+        key: int | float,
+        mode: str,
+        maxi: Optional[int] = 10000,
+        mini: Optional[int] = 0
+) -> int | float:
+
     array = np.asarray(array)
     if mode == 'upper':
         # the smallest element of array GREATER than key
