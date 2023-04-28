@@ -48,13 +48,12 @@ class Simu(object):
     next_id = 0
 
     def __init__(self):
-        self.uid = "simu_"+str(Simu.next_id)
+        self.uid = "simu_" + str(Simu.next_id)
         self.protocol: SimuProtocol = SimuProtocol()
         self.filaments: List[Filament] = []
         self.genome: Genome = Genome(name='', read_format='')
         self.donors: Dict[str, Donor] = {}
-        self.dirs: dict = {}
-
+        self.dirs: Dict[str] = {}
         Simu.next_id += 1
 
     def add_donor(self, new_donor: Donor):
