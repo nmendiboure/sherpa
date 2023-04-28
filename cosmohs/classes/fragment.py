@@ -1,5 +1,4 @@
 from typing import Tuple, List
-from classes.genome import Genome
 
 
 class Fragment(object):
