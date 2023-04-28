@@ -94,7 +94,6 @@ class Simu(object):
         log.write('ke1 : ' + str(self.protocol.ke1) + '\n')
         log.write('ke2 : ' + str(self.protocol.ke2) + '\n')
         log.write('RAD54 proportion : ' + str(self.protocol.prop_rad54) + '\n')
-        log.write('RDH54 proportion : ' + str(self.protocol.prop_rdh54) + '\n')
         log.write('RAD54 footprint : ' + str(self.protocol.rad54_footprint) + '\n')
         log.write('RAD54 tolerance : ' + str(self.protocol.rad54_tolerance) + '\n')
         log.write('allowed max mismatches : ' + str(self.protocol.threshold_mismatches) + '\n')
@@ -265,18 +264,13 @@ class Simu(object):
                 #   information about formed Dloop
                 occupied_rad51 = OccupancyRAD51()
 
-                nb_rad54 = int(self.protocol.prop_rad54 * filament.length)
-                nb_rdh54 = int(self.protocol.prop_rdh54 * filament.length)
-
                 occupied_rad54 = OccupancyRAD54(
-                    nb_rad54=nb_rad54,
-                    nb_rdh54=nb_rdh54,
+                    nb_rad54=int(self.protocol.prop_rad54 * filament.length),
                     footprint=self.protocol.rad54_footprint,
                     tolerance=self.protocol.rad54_tolerance)
 
                 #   All the rad54 and rdh54 have to placed randomly along the filament
-                occupied_rad54.placement(filament.length)
-                occupied_rad54.find_occupancies(microhomology_size=8)
+                occupied_rad54.placement(filament.length, microhomology_size=microhomology_size)
 
                 """ --- FOR EACH TIME STEP --- """
                 if progressbar:

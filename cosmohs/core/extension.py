@@ -199,8 +199,8 @@ def zippering(
     #   Get already zipped fragments list
     invaded_pos = rad54.get_invaded_nts()
     #   Set a list of all positions of rad/rdh54
-    rad_and_rdh_pos_first = rad54.positions[:, 0]
-    rad_and_rdh_pos_last = rad54.positions[:, -1]
+    rad_first_pos = rad54.positions[:, 0]
+    rad_last_pos = rad54.positions[:, -1]
     for fragment in extendable:
         #   Check if the current fragment is not blacklisted because of overlapping
         if fragment.uid in extendable_blacklist:
@@ -211,10 +211,10 @@ def zippering(
         #   It is the same for the max position, located in 3' of the candidate fragment, rad54 or rdh54
         #   To sum up, our fragment will be confined between two rad54, or two rdh54, or between a rad54 and a rdh54
         bds = [
-            tools.find_nearest(array=rad_and_rdh_pos_last,
+            tools.find_nearest(array=rad_last_pos,
                                key=fragment.uid,
                                mode='lower'),
-            tools.find_nearest(array=rad_and_rdh_pos_last,
+            tools.find_nearest(array=rad_last_pos,
                                key=fragment.uid,
                                mode='upper',
                                maxi=filament.length - 1)
@@ -263,13 +263,10 @@ def zippering(
             dummy_counter += 1
             if fragment_pos_right > bds[1]:
                 #   If that end is a rad54 or rdh54 pos, then stop extension
-                if bds[1] in rad_and_rdh_pos_last:
-                    if rad54.uid[bds[1]] == 'RAD54':
-                        stop_right = 'rad54'
-                    elif rad54.uid[bds[1]] == 'RDH54':
-                        stop_right = 'rdh54'
+                if bds[1] in rad_last_pos:
+                    stop_right = 'rad54'
                 #   Case we are at the very end of the filament
-                elif bds[1] not in rad_and_rdh_pos_last:
+                elif bds[1] not in rad_last_pos:
                     stop_right = 'filament_end'
                 break
             #   Case we encounter a zipped nucleotide
@@ -333,12 +330,9 @@ def zippering(
             current_donor_pos_left -= 1
             dummy_counter += 1
             if fragment_pos_left <= bds[0]:
-                if bds[0] in rad_and_rdh_pos_last:
-                    if rad54.uid[bds[0]] == 'RAD54':
-                        stop_left = 'rad54'
-                    elif rad54.uid[bds[0]] == 'RDH54':
-                        stop_left = 'rdh54'
-                elif bds[0] not in rad_and_rdh_pos_last:
+                if bds[0] in rad_last_pos:
+                    stop_left = 'rad54'
+                elif bds[0] not in rad_last_pos:
                     stop_left = '0'
                 break
             #   Stop if we exceed the pos 0 of the donor
@@ -401,9 +395,9 @@ def zippering(
         #       3) 'potential' : the fragment has been extended between a rad54 on 3' side and a rad54 or a rdh54 on 5'
         #                side. The donor has thus a good potential to be the unique template to mend dsb.
 
-        potentials = ['0__rad54', 'rad54__rad54', 'rdh54__rad54']
+        potentials = ['0__rad54', 'rad54__rad54']
         partials = ['mm__rad54', 'donor_0__rad54']
-        discontinued = ['rad54__zip', 'mm__zip', 'rdh54__zip']
+        discontinued = ['rad54__zip', 'mm__zip']
         fragment_ends = stop_left + '__' + stop_right
         if fragment_ends in potentials:
             donor_type = 'potential'

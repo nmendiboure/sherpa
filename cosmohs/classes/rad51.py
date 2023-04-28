@@ -1,8 +1,8 @@
 import numpy as np
 from typing import Dict
 
-from cosmohs.cython.utils import cy_varange
 
+from utils.tools import varange
 from classes.filament import Filament
 from classes.fragment import Fragment
 from classes.donor import Donor
@@ -71,7 +71,7 @@ class OccupancyRAD51(object):
         #   For each fragment positions, take into account the n positions before the first one
         #   For each fragment positions, take into account the n positions after the last one
         occupied_pos = set()
-        first_fragments_pos: np.ndarray[np.int_t] = np.empty(len(self.fragments), dtype=int)
+        first_fragments_pos: np.ndarray = np.empty(len(self.fragments), dtype=int)
         last_fragments_pos: np.ndarray = np.empty(len(self.fragments), dtype=int)
         for i, fragment in enumerate(self.fragments.values()):
             positions = fragment.positions
@@ -83,8 +83,8 @@ class OccupancyRAD51(object):
         #   microhomology (risk of overlapping)
         if len(occupied_pos) > 0:
             rm1 = occupied_pos
-            rm2 = set(cy_varange(first_fragments_pos, n + s))
-            rm3 = set(cy_varange(last_fragments_pos, n + s))
+            rm2 = set(varange(first_fragments_pos, n + s))
+            rm3 = set(varange(last_fragments_pos, n + s))
             rm.update(rm1)
             rm.update(rm2)
             rm.update(rm3)

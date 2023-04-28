@@ -283,7 +283,7 @@ def trigger_extension(
 
     #   If last rad54 (at the terminal position of filament) is making a dloop
     #   then try ke1
-    last_rad54 = list(rad54.uid.keys())[0]
+    last_rad54 = rad54.positions[-1, -1]
     if last_rad54 in zipped and ke1 > 0:
         last_dloop = rad54.dloops[last_rad54]
         yke1 = np.random.uniform(0, 1)
