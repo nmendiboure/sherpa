@@ -286,7 +286,6 @@ class Simu(object):
                         filament=filament,
                         kon=self.protocol.kon,
                         bins_matrix=filament.contacts_bins['matrix'],
-                        idx_to_bins=filament.contacts_bins['idx_to_bins']
                     )
 
                     #   For each new bound microhomologies, we look if they are extendable, at least for pattern of

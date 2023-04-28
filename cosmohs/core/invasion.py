@@ -26,7 +26,6 @@ def genome_wide_sei(
         filament: Filament,
         kon: float,
         bins_matrix: np.ndarray,
-        idx_to_bins: dict
 ):
     """
     Search and find microhomologies (MH) for a given filament based on
@@ -49,8 +48,6 @@ def genome_wide_sei(
         is sharing homology.
     bins_matrix : np.ndarray
         Matrix of contacts weighted for each possible microhomology in the filament.
-    idx_to_bins : dict
-        Dictionary where keys are index and values correspond to genome bins.
 
     Returns
     -------
