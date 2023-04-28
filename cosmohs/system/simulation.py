@@ -18,7 +18,8 @@ from classes.genome import Genome
 from classes.filament import Filament
 from classes.donor import Donor
 from system.protocol import SimuProtocol
-from system.experiment import PopTimeSeries, BindingTimeSeries, FilamentContactBins, DloopContactBins
+from system.experiment import PopTimeSeries, BindingTimeSeries, \
+    FilamentContactBins, DloopContactBins, FilamentFootprint
 
 
 class Simu(object):
@@ -113,6 +114,7 @@ class Simu(object):
 
         self.dirs['simu'] = os.path.join(self.dirs['batch'], self.uid)
         self.dirs['timeseries'] = os.path.join(self.dirs['simu'], 'timeseries')
+        self.dirs['footprints'] = os.path.join(self.dirs['simu'], 'footprints')
         self.dirs['bins'] = os.path.join(self.dirs['simu'], 'bins')
         self.dirs['plots'] = os.path.join(self.dirs['simu'], 'plots')
 
@@ -122,6 +124,7 @@ class Simu(object):
             shutil.rmtree(self.dirs['simu'])
             os.makedirs(self.dirs['simu'])
         os.makedirs(self.dirs['timeseries'])
+        os.makedirs(self.dirs['footprints'])
         os.makedirs(self.dirs['bins'])
         os.makedirs(self.dirs['plots'])
         self.make_logfile()
@@ -135,7 +138,7 @@ class Simu(object):
         profiler = None
         progressbar = self.protocol.progressbar
         microhomology_size = self.protocol.microhomology_size
-        filaments_name = [flt.name for flt in self.filaments]
+        filaments_names = [flt.name for flt in self.filaments]
         bins = tools.split_chr_in_bins(self.protocol.bins_size)
 
         #   Start profiler if the user set it as True
@@ -150,27 +153,9 @@ class Simu(object):
         """
         #   Initialize PopTimeSeries object for aggregated individual trajectories
         #   Initialize FilamentContactBins object to stored contact between filament and bins over time
-        pop_time_series = PopTimeSeries(
-            timepoints=self.protocol.timepoints,
-            lengths=filaments_name,
-            prob_detect={})
-
-        filament_contacts = FilamentContactBins(
-            timepoints=timepoints,
-            bins=bins,
-            lengths=filaments_name)
-
-        dloop_contacts = DloopContactBins(
-            timepoints=timepoints,
-            bins=bins,
-            cells=cells,
-            lengths=filaments_name)
-
-        #   Proper creation and separation of data stored for each filament,
-        #   if we are running the script for multiple filament
-        filament_contacts.initialisation()
-        dloop_contacts.initialisation()
-        pop_time_series.initialisation()
+        pop_time_series = PopTimeSeries(timepoints=timepoints, filaments=filaments_names,)
+        filament_contacts = FilamentContactBins(timepoints=timepoints, bins=bins, filaments=filaments_names)
+        dloop_contacts = DloopContactBins(timepoints=timepoints, bins=bins, nb_cells=cells, filaments=filaments_names)
 
         """
         #####################################################################
@@ -229,17 +214,7 @@ class Simu(object):
             #   Initialize a BindingTimeSeries to record for a certain number of cell,
             #   their individual trajectories, such as number of homologies/hetetologies
             #   or average length of dloop size etc ...
-            sc_binding_ts = BindingTimeSeries(
-                timepoints=timepoints,
-                lengths=filaments_name,
-                bound={},
-                heterologies={},
-                homologies={})
-
-            for ll in filaments_name:
-                sc_binding_ts.bound[ll] = np.zeros(timepoints, dtype=int)
-                sc_binding_ts.heterologies[ll] = np.zeros(timepoints, dtype=int)
-                sc_binding_ts.homologies[ll] = np.zeros(timepoints, dtype=int)
+            sc_binding_ts = BindingTimeSeries(timepoints=timepoints, filaments=filaments_names)
 
             """ --- FOR EACH FRAGMENT --- """
             if progressbar:
@@ -271,6 +246,8 @@ class Simu(object):
 
                 #   All the rad54 have to placed randomly along the filament
                 occupied_npf.place_rad54()
+
+                filament_fp = FilamentFootprint(timepoints=timepoints, length=filament.length)
 
                 """ --- FOR EACH TIME STEP --- """
                 if progressbar:
@@ -365,7 +342,9 @@ class Simu(object):
                     #   probability of detection, as attribute of the PopTimeSeries object,
                     #   makes the links with the experimental results of DLC and maybe DLE
                     #   We arbitrary choose a crosslink density of 500 nts
-                    occupancies, heterologies, homologies = occupied_npf.get_binding_stats(self.donors["lys2"])
+                    occupied_npf.get_occupancy_states(donor=self.donors["lys2"])
+                    filament_fp.state[t] = occupied_npf.occupancy_state
+                    occupancies, heterologies, homologies = occupied_npf.get_binding_stats()
                     prob_detection = homologies / self.protocol.crosslink_density
                     if prob_detection > 1:
                         prob_detection = 1
@@ -432,13 +411,14 @@ class Simu(object):
                             sleep(1e-6)
                         n_pbar.update(1)
                         sleep(1e-8)
+                    #   go next time step
 
-                #   go next time step
+                filament_fp.to_csv(os.path.join(self.dirs["footprints"], f"{filament.name}_footprint_cell_{cell}.tsv"))
                 if progressbar:
                     f_pbar.update(1)
                     sleep(1e-4)
+                #   go next filament
 
-            #   go next filament
             if progressbar:
                 c_pbar.update(1)
                 sleep(1e-4)
@@ -456,8 +436,8 @@ class Simu(object):
             """
             df_sc_binding_ts = sc_binding_ts.to_pandas()
             df_sc_binding_ts.to_csv(os.path.join(self.dirs['timeseries'], f"timeseries_cell_{cell}.tsv"), sep='\t')
+            #   go next cell
 
-        #   go next cell
         #   End
         if self.protocol.profiler:
             profiler.disable()
@@ -482,7 +462,7 @@ class Simu(object):
         df_pop_time_series = df_pop_time_series.round({'prob_detect': 4})
         df_pop_time_series.to_csv(os.path.join(self.dirs['simu'], 'population_timeseries.csv'), sep='\t')
 
-        for f_uid in filaments_name:
+        for f_uid in filaments_names:
             filament_contacts.contacts[f_uid] = np.divide(filament_contacts.contacts[f_uid], cells)
             df_filament_contacts = filament_contacts.to_pandas(f_uid)
             df_filament_contacts.to_csv(

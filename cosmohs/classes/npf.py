@@ -50,6 +50,7 @@ class OccupancyNPF(object):
         self.dloops: Dict[int: Dloop] = {}
         self.length: int = length
         self.microhomology_size: int = micro_size
+        self.occupancy_state: np.ndarray = np.zeros(length, dtype=int)
         self.nb_rad54 = nb_rad54
         self.rad54_positions: np.ndarray = np.array([], dtype=int)
         self.forbidden_sites: set = set()
@@ -155,32 +156,33 @@ class OccupancyNPF(object):
                 bins[fragment.donor_bin] += 1
         return bins
 
-    def get_binding_stats(self, donor: Donor):
+    def get_binding_stats(self):
         """
         Calculate the number of bound, heterologous, and homologous nucleotides.
-
-        Parameters
-        ----------
-        donor : Donor Object
-            contains the information (chr, strand, positions of the donor)
 
         Returns
         -------
         tuple
             A tuple containing the number of bound, heterologous, and homologous nucleotides.
         """
-        bounds = 0
-        homologies = 0
-        for fragment in self.fragments.values():
-            bounds += fragment.size
-            if fragment.donor_chr == donor.chr and \
-                    fragment.donor_strand == donor.strand and \
-                    fragment.donor_bin in donor.bins:
-
-                if fragment.donor_positions[0] in donor.positions:
-                    homologies += fragment.size
-        heterologies = bounds - homologies
+        bounds = np.count_nonzero(self.occupancy_state)
+        heterologies = np.count_nonzero(np.logical_or(self.occupancy_state == 1, self.occupancy_state == 3))
+        homologies = np.count_nonzero(np.logical_or(self.occupancy_state == 2, self.occupancy_state == 4))
         return bounds, heterologies, homologies
+
+    def get_occupancy_states(self, donor: Donor):
+        self.occupancy_state = np.zeros(self.length, dtype=int)
+        occupancy_mapping = {(False, False): 1, (True, False): 2, (False, True): 3, (True, True): 4}
+
+        for fragment in self.fragments.values():
+            is_homologous = (fragment.donor_chr == donor.chr
+                             and fragment.donor_strand == donor.strand
+                             and fragment.donor_bin in donor.bins
+                             and fragment.donor_positions[0] in donor.positions)
+
+            is_invaded = fragment.invaded == "yes"
+            occupancy_key = (is_homologous, is_invaded)
+            self.occupancy_state[list(fragment.positions)] = occupancy_mapping[occupancy_key]
 
     """
     ########################
