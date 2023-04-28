@@ -24,13 +24,13 @@ def plot_timeseries(
         raise ValueError("Invalid plot_type. Choose either 'trajectories' or 'population'.")
 
     for ts, df in timeseries_dict.items():
-        filament_names = df["length"].unique()
+        filament_names = df["filament"].unique()
         if plot_type == "trajectories":
             fig1 = go.Figure()
             fig2 = go.Figure()
             fig3 = go.Figure()
             for length, color in zip(filament_names, ['green', 'red', 'blue']):
-                filtered_df = df[df['length'] == length]
+                filtered_df = df[df['filament'] == length]
                 fig1.add_trace(
                     go.Scatter(
                         x=filtered_df['timepoint'],
@@ -86,9 +86,9 @@ def plot_timeseries(
         elif plot_type == "population":
 
             fig = go.Figure()
-            filament_names = df["length"].unique()
+            filament_names = df["filament"].unique()
             for length, color in zip(filament_names, ['green', 'red', 'blue']):
-                filtered_df = df[df['length'] == length]
+                filtered_df = df[df['filament'] == length]
                 fig.add_trace(
                     go.Scatter(
                         x=filtered_df['timepoint'],
