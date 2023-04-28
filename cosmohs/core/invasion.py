@@ -96,9 +96,10 @@ def genome_wide_sei(
         #   Now for the current match we want to check every bin in which this microhomology may be present
 
         current_microhomology = filament.microhomologies[current_match]
+
         current_match_contact_freq = bins_matrix[current_match, :]
-        encountered_bins_idx = np.where(current_match_contact_freq > 0)[0]
-        candidate_bins = [idx_to_bins[x] for x in encountered_bins_idx]
+        encountered_bins_idx = list(current_microhomology.encountered_bins.keys())
+        candidate_bins = list(current_microhomology.encountered_bins.values())
 
         #   To draw a bin at random, we weight the random choice by the number of occurrences of the
         #       microhomology in each bin + the contact frequency of filament in each bin
