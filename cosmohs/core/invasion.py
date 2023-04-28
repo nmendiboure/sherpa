@@ -1,8 +1,7 @@
 import numpy as np
 import random as rnd
 
-from classes.rad51 import OccupancyRAD51
-from classes.rad54 import OccupancyRAD54
+from classes.npf import OccupancyNPF
 from classes.filament import Filament
 from classes.fragment import Fragment
 from classes.dloop import Dloop
@@ -21,8 +20,7 @@ from classes.dloop import Dloop
 
 
 def genome_wide_sei(
-        rad51: OccupancyRAD51,
-        rad54: OccupancyRAD54,
+        npf: OccupancyNPF,
         initial_binding_tries: int,
         current_timestep: int,
         filament: Filament,
@@ -36,11 +34,9 @@ def genome_wide_sei(
 
     Parameters
     ----------
-    rad51 : OccupancyRAD51
-        RAD51 object containing information on formed fragments,
-        bound microhomologies, and NFP occupancies.
-    rad54 : OccupancyRAD54
-        RAD54 object containing information about rad54 motor
+    npf : OccupancyNPF Object
+        Contains information about bound fragments, bound microhomologies, and NFP occupancies
+        Contains also information about the motor RAD54, and the formed D-loops
     initial_binding_tries : int
         Maximum number of binding site combinations.
     current_timestep : int
@@ -63,9 +59,7 @@ def genome_wide_sei(
     """
     #   Find on the filament the sites that have not been bound to a DNA molecule
     #   Don't let those already occupied be chosen
-    open_sites: set = rad51.find_occupancies(
-        filament=filament,
-        rad54_occupancies=rad54.occupancies)
+    open_sites: set = npf.find_open_sites()
 
     #   If all the sites are occupied
     if len(open_sites) == 0:
@@ -150,7 +144,7 @@ def genome_wide_sei(
     if len(matches) == 0:
         return
 
-    #   Keep up to date the filament constitution and the rad51 occupancies
+    #   Keep up to date the filament constitution and the npf occupancies
     for ii_match, match in enumerate(matches):
         match_cover = list(range(match, match + 8))
         match_uid = filament.microhomologies[match].uid
@@ -163,7 +157,7 @@ def genome_wide_sei(
         new_fragment.donor_chr = donor_chr[ii_match]
         new_fragment.donor_strand = donor_strand[ii_match]
         new_fragment.donor_bin = bins[ii_match]
-        rad51.fragments[match_uid] = new_fragment
+        npf.fragments[match_uid] = new_fragment
 
 
 """"
@@ -173,42 +167,35 @@ def genome_wide_sei(
 """
 
 
-def dloop_formation(
-        rad51: OccupancyRAD51,
-        rad54: OccupancyRAD54,
-        current_timestep: int
-):
+def dloop_formation(npf: OccupancyNPF, current_timestep: int):
 
     """
-    Determine dloop formation based on the properties of RAD51 fragments
-    and RAD54 object.
+    Determine dloop formation based on the properties of OccupancyNPF object.
 
     Parameters
     ----------
-    rad51 : OccupancyRAD51
-        RAD51 object containing information on formed fragments,
-        bound microhomologies, and NFP occupancies.
-    rad54 : OccupancyRAD54
-        RAD54 object containing information about rad54 motor
+    npf : OccupancyNPF Object
+        Contains information about bound fragments, bound microhomologies, and NFP occupancies
+        Contains also information about the motor RAD54, and the formed D-loops
     current_timestep : int
         Current timestep of the simulation.
 
     Returns
     -------
     None
-        original rad51 and rad54 are directly modified
+        original npf and rad54 are directly modified
     """
 
     zippable = []
-    for fragment in rad51.fragments.values():
+    for fragment in npf.fragments.values():
         if fragment.invaded == 'yes':
             continue
         if fragment.donor_type in ['potential', 'partial']:
-            rad54_mask = fragment.positions[-rad54.footprint:]
+            rad54_mask = fragment.positions[-npf.rad54_footprint:]
             rad54_inner_mismatches = [m for m in fragment.mismatches_positions if m in rad54_mask]
-            if len(rad54_inner_mismatches) == 1 and rad54.tolerance <= 1:
+            if len(rad54_inner_mismatches) == 1 and npf.rad54_tolerance <= 1:
                 continue
-            elif any(np.diff(rad54_inner_mismatches) <= rad54.tolerance):
+            elif any(np.diff(rad54_inner_mismatches) <= npf.rad54_tolerance):
                 continue
             else:
                 zippable.append(fragment)
@@ -229,9 +216,9 @@ def dloop_formation(
         new_dloop.donor_positions = fragment.donor_positions
         new_dloop.donor_bin = fragment.donor_bin
 
-        #   Just keep up to date the rad51 and rad54 occupancies
-        rad51.fragments[fragment.uid].invaded = 'yes'
-        rad54.dloops[current_rad54] = new_dloop
+        #   Just keep up to date the npf and rad54 occupancies
+        npf.fragments[fragment.uid].invaded = 'yes'
+        npf.dloops[current_rad54] = new_dloop
 
 
 """"
@@ -241,23 +228,20 @@ def dloop_formation(
 """
 
 
-def trigger_extension(
-        ke1: int | float,
-        ke2: int | float,
-        rad54: OccupancyRAD54
-) -> dict:
+def trigger_extension(ke1: float, ke2: float, npf: OccupancyNPF) -> dict:
     """
     Determine the probability of starting an extension based on the given
-    probabilities (ke1, ke2) and the properties of RAD54 object.
+    probabilities (ke1, ke2) and the properties of NPF object.
 
     Parameters
     ----------
-    ke1 : int | float
+    ke1 : float
         Probability to stop the homology search if we have a terminal dloop.
-    ke2 : int | float
+    ke2 : float
         Probability to stop the homology search if we have an internal dloop.
-    rad54 : OccupancyRAD54
-        RAD54 object containing information about rad54 motor, and formed dloops.
+    npf : OccupancyNPF Object
+        Contains information about bound fragments, bound microhomologies, and NFP occupancies
+        Contains also information about the motor RAD54, and the formed D-loops
 
     Returns
     -------
@@ -269,7 +253,7 @@ def trigger_extension(
     dle = {}
 
     #   Fetch the rad54 that involved in an existing dloop
-    zipped = [uid for uid in list(rad54.dloops.keys())]
+    zipped = [uid for uid in list(npf.dloops.keys())]
     #   If not dloop are formed, return an empty dict, so no homology search trigger
     if len(zipped) == 0:
         return dle
@@ -280,9 +264,9 @@ def trigger_extension(
 
     #   If last rad54 (at the terminal position of filament) is making a dloop
     #   then try ke1
-    last_rad54 = rad54.positions[-1, -1]
+    last_rad54 = npf.rad54_positions[-1, -1]
     if last_rad54 in zipped and ke1 > 0:
-        last_dloop = rad54.dloops[last_rad54]
+        last_dloop = npf.dloops[last_rad54]
         yke1 = np.random.uniform(0, 1)
         if yke1 < ke1:
             dle['type'] = 'terminal'
@@ -294,7 +278,7 @@ def trigger_extension(
     #   then try ke2
     elif ke2 > 0:
         chosen_rad54 = np.random.choice(zipped)
-        chosen_dloop = rad54.dloops[chosen_rad54]
+        chosen_dloop = npf.dloops[chosen_rad54]
         yke2 = np.random.uniform(0, 1)
         if yke2 < ke2:
             dle['type'] = 'internal'

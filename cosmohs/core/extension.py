@@ -1,7 +1,6 @@
 from typing import List
 import utils.tools as tools
-from classes.rad51 import OccupancyRAD51
-from classes.rad54 import OccupancyRAD54
+from classes.npf import OccupancyNPF
 from classes.genome import Genome
 from classes.filament import Filament
 from classes.fragment import Fragment
@@ -15,7 +14,7 @@ from classes.fragment import Fragment
 
 
 def pre_extension(
-        rad51: OccupancyRAD51,
+        npf: OccupancyNPF,
         filament: Filament,
         genome: Genome,
         mismatches_threshold: int,
@@ -27,8 +26,9 @@ def pre_extension(
 
         Parameters
         ----------
-        rad51 : OccupancyRAD51 object
-            Contains information about formed fragments, bound microhomologies, and NFP occupancies.
+        npf : OccupancyNPF Object
+            Contains information about bound fragments, bound microhomologies, and NFP occupancies
+            Contains also information about the motor RAD54, and the formed D-loops
         filament : Filament object
             Contains current filament identity, length, sequence, and microhomologies.
         genome : Genome object
@@ -48,7 +48,7 @@ def pre_extension(
         or not depending on the quality of its donor.
     """
 
-    for fragment in rad51.fragments.values():
+    for fragment in npf.fragments.values():
         if fragment.extendable == 'yes' or fragment.extendable == 'nomore':
             continue
         if fragment.invaded == 'yes' or fragment.donor_type == 'potential':
@@ -58,7 +58,6 @@ def pre_extension(
         donor_chr_seq = ""
         donor_direction = fragment.donor_strand
         donor_pos = fragment.donor_positions[0]
-        donor_bin = fragment.donor_bin
         if donor_direction == '5to3':
             donor_chr_seq = genome.chr_sequences[donor_chr_id][0]
         elif donor_direction == '3to5':
@@ -119,7 +118,7 @@ def pre_extension(
             continue
 
         #   Finally if the fragment is extendable at both side, it will become 'extendable' (self attribute)
-        rad51.fragments[fragment.uid].extendable = 'yes'
+        npf.fragments[fragment.uid].extendable = 'yes'
 
 
 """
@@ -130,8 +129,7 @@ def pre_extension(
 
 
 def zippering(
-        rad51: OccupancyRAD51,
-        rad54: OccupancyRAD54,
+        npf: OccupancyNPF,
         filament: Filament,
         genome: Genome,
         cutoff_mm: int,
@@ -139,20 +137,17 @@ def zippering(
         pattern_size: int = 8
 ):
     """
-    Extends extendable fragments in the given RAD51 object using information from
-    RAD54 and the provided genome sequence. Only fragments that are not overlapped
-    by another bound fragment or microhomology and are considered extendable based
-    on their donor quality and number of mismatches allowed for elongation are
-    considered. The extension is performed in both the 5' and 3' direction.
+    Extends extendable fragments in the given NPF object and the provided genome sequence.
+    Only fragments that are not overlapped by another bound fragment or microhomology
+    and are considered extendable based on their donor quality and number
+    of mismatches allowed for elongation are considered.
+    The extension is performed in both the 5' and 3' direction.
 
     Parameters
     ----------
-    rad51 : OccupancyRAD51 Object
-        Contains information about bound fragments, bound microhomologies,
-        and NFP occupancies
-    rad54 : OccupancyRAD54 Object
-        Contains information about the motor RAD54,
-        and the formed D-loops
+    npf : OccupancyNPF Object
+        Contains information about bound fragments, bound microhomologies, and NFP occupancies
+        Contains also information about the motor RAD54, and the formed D-loops
     filament : Filament Object
         Contains object containing information about the current filament identity, length,
         sequence, and microhomologies
@@ -169,7 +164,7 @@ def zippering(
     Returns
     -------
     None
-        The function modifies the input RAD51 object in place by extending the appropriate
+        The function modifies the input NPF object in place by extending the appropriate
         fragments.
 
     Notes
@@ -186,7 +181,7 @@ def zippering(
     max_consecutive_mm = consec_mm
 
     #   Set a list with only extendable fragment, from the is_extendable function
-    extendable = [f for f in rad51.fragments.values() if f.extendable == 'yes']
+    extendable = [f for f in npf.fragments.values() if f.extendable == 'yes']
     #   If no fragment are extendable, just go back to the main, return a not modified rad51 object
     if len(extendable) == 0:
         return
@@ -197,24 +192,23 @@ def zippering(
     extendable_blacklist = []
 
     #   Get already zipped fragments list
-    invaded_pos = rad54.get_invaded_nts()
-    #   Set a list of all positions of rad54
-    rad_first_pos = rad54.positions[:, 0]
-    rad_last_pos = rad54.positions[:, -1]
+    invaded_pos = npf.get_invaded_nts()
+    #   Set a list of all positions of npf
+    rad54_last_pos_array = npf.rad54_positions[:, -1]
     for fragment in extendable:
         #   Check if the current fragment is not blacklisted because of overlapping
         if fragment.uid in extendable_blacklist:
             continue
 
-        #   bds for Boundaries, i.e., start and stop, or min and max positions of the fragment that will be extended
-        #   the min pos will be located on 5', if is either the nearest rad4
-        #   It is the same for the max position, located in 3' of the candidate fragment, rad54
-        #   To sum up, our fragment will be confined between two rad54
+        #   bds for Boundaries, i.e., start and stop, or min and max positions of the fragment that will be extended.
+        #   The min pos will be located on 5', it will be the nearest RAD54
+        #   It is the same for the max position, located in 3' of the candidate fragment, nearest RAD54 on 3'
+        #   To sum up, our fragment will be confined between two RAD54
         bds = [
-            tools.find_nearest(array=rad_last_pos,
+            tools.find_nearest(array=rad54_last_pos_array,
                                key=fragment.uid,
                                mode='lower'),
-            tools.find_nearest(array=rad_last_pos,
+            tools.find_nearest(array=rad54_last_pos_array,
                                key=fragment.uid,
                                mode='upper',
                                maxi=filament.length - 1)
@@ -226,7 +220,6 @@ def zippering(
         donor_chr_seq = ""
         donor_direction = fragment.donor_strand
         donor_pos = fragment.donor_positions[0]
-        donor_bin = fragment.donor_bin
         if donor_direction == '5to3':
             donor_chr_seq = genome.chr_sequences[donor_chr_id][0]
         elif donor_direction == '3to5':
@@ -263,10 +256,10 @@ def zippering(
             dummy_counter += 1
             if fragment_pos_right > bds[1]:
                 #   If that end is a rad54, then stop extension
-                if bds[1] in rad_last_pos:
+                if bds[1] in rad54_last_pos_array:
                     stop_right = 'rad54'
                 #   Case we are at the very end of the filament
-                elif bds[1] not in rad_last_pos:
+                elif bds[1] not in rad54_last_pos_array:
                     stop_right = 'filament_end'
                 break
             #   Case we encounter a zipped nucleotide
@@ -330,9 +323,9 @@ def zippering(
             current_donor_pos_left -= 1
             dummy_counter += 1
             if fragment_pos_left <= bds[0]:
-                if bds[0] in rad_last_pos:
+                if bds[0] in rad54_last_pos_array:
                     stop_left = 'rad54'
-                elif bds[0] not in rad_last_pos:
+                elif bds[0] not in rad54_last_pos_array:
                     stop_left = '0'
                 break
             #   Stop if we exceed the pos 0 of the donor
@@ -377,7 +370,7 @@ def zippering(
 
         check_overlapped_fragments(
             current_fragment=new_fragment,
-            rad51=rad51,
+            npf=npf,
             extendable=extendable,
             blacklist=extendable_blacklist)
 
@@ -412,12 +405,12 @@ def zippering(
             new_fragment.extendable = 'nomore'
         new_fragment.ends_type = fragment_ends
         new_fragment.donor_type = donor_type
-        rad51.fragments[fragment.uid] = new_fragment
+        npf.fragments[fragment.uid] = new_fragment
 
 
 def check_overlapped_fragments(
         current_fragment: Fragment,
-        rad51: OccupancyRAD51,
+        npf: OccupancyNPF,
         extendable: list,
         blacklist: list
 ):
@@ -427,7 +420,7 @@ def check_overlapped_fragments(
     ----------
     current_fragment : Fragment
         The current fragment being extended.
-    rad51 : OccupancyRAD51
+    npf : OccupancyNPF
         Contains information about formed fragments, bound microhomologies, and NFP occupancies.
     extendable : list
         A list of fragments that are currently extendable.
@@ -441,9 +434,9 @@ def check_overlapped_fragments(
     Notes
     -----
     This function checks for overlaps between the `current_fragment` and all previously formed fragments
-    in `rad51.fragments`. If an overlap is detected, the relevant attributes of the overlapping fragment(s) are updated.
+    in `npf.fragments`. If an overlap is detected, the relevant attributes of the overlapping fragment(s) are updated.
     Specifically, if an overlapping fragment is completely overlapped by the `current_fragment`, it is deleted from
-    the `rad51.fragments` dictionary. Otherwise, the overlapping positions and mismatches are removed from the
+    the `npf.fragments` dictionary. Otherwise, the overlapping positions and mismatches are removed from the
     fragment's attributes, and the fragment's `span` and `size` attributes are updated accordingly.
 
     Additionally, if the overlapping fragment is in the `extendable` list, it is added to the `blacklist` list to
@@ -452,7 +445,7 @@ def check_overlapped_fragments(
     """
     current_fragment_positions = set(current_fragment.positions)
 
-    for fragment_to_check in list(rad51.fragments.values()):
+    for fragment_to_check in list(npf.fragments.values()):
         if fragment_to_check.uid == current_fragment.uid:
             continue
 
@@ -464,7 +457,7 @@ def check_overlapped_fragments(
                     break
 
             if len(overlapped_pos) == fragment_to_check.size:
-                del rad51.fragments[fragment_to_check.uid]
+                del npf.fragments[fragment_to_check.uid]
 
             else:
                 overlapped_pos_list = list(overlapped_pos)

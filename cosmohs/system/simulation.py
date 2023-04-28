@@ -13,8 +13,7 @@ from core.invasion import genome_wide_sei, dloop_formation, trigger_extension
 from core.extension import pre_extension, zippering
 from core.disruption import fragment_disruption, dloop_disruption
 
-from classes.rad51 import OccupancyRAD51
-from classes.rad54 import OccupancyRAD54
+from classes.npf import OccupancyNPF
 from classes.genome import Genome
 from classes.filament import Filament
 from classes.donor import Donor
@@ -262,21 +261,22 @@ class Simu(object):
                 #   and its contacts.
                 #   Created a RAD54 that contains information concerning RAD54
                 #   information about formed Dloop
-                occupied_rad51 = OccupancyRAD51()
-
-                occupied_rad54 = OccupancyRAD54(
+                occupied_npf = OccupancyNPF(
+                    length=filament.length,
+                    micro_size=microhomology_size,
                     nb_rad54=int(self.protocol.prop_rad54 * filament.length),
-                    footprint=self.protocol.rad54_footprint,
-                    tolerance=self.protocol.rad54_tolerance)
+                    rad54_footprint=self.protocol.rad54_footprint,
+                    rad54_tolerance=self.protocol.rad54_tolerance
+                )
 
                 #   All the rad54 have to placed randomly along the filament
-                occupied_rad54.placement(filament.length, microhomology_size=microhomology_size)
+                occupied_npf.place_rad54()
 
                 """ --- FOR EACH TIME STEP --- """
                 if progressbar:
                     t_pbar.reset()
                 for t in range(timepoints):
-                    if len(occupied_rad51.fragments) > 0:
+                    if len(occupied_npf.fragments) > 0:
                         """
                         #####################################################################
                         #######           EXTEND FRAGMENTS THAT ARE EXTENDABLE        #######
@@ -288,13 +288,13 @@ class Simu(object):
                         #   This will only work if the fragment has been previously classified as
                         #       extendable by the 'pre_extension' function
                         zippering(
-                            rad51=occupied_rad51,
-                            rad54=occupied_rad54,
+                            npf=occupied_npf,
                             filament=filament,
                             genome=self.genome,
                             cutoff_mm=self.protocol.threshold_mismatches,
                             consec_mm=self.protocol.consecutive_mismatches,
-                            pattern_size=8)
+                            pattern_size=8
+                        )
 
                     """
                     #####################################################################
@@ -304,20 +304,20 @@ class Simu(object):
 
                     #   Search for every free site on the filament if we can bind another microhomology
                     genome_wide_sei(
-                        rad51=occupied_rad51,
-                        rad54=occupied_rad54,
+                        npf=occupied_npf,
                         current_timestep=t,
                         initial_binding_tries=sei_bindings_tries,
                         filament=filament,
                         kon=self.protocol.kon,
                         bins_matrix=filament.contacts_bins['matrix'],
-                        idx_to_bins=filament.contacts_bins['idx_to_bins'])
+                        idx_to_bins=filament.contacts_bins['idx_to_bins']
+                    )
 
                     #   For each new bound microhomologies, we look if they are extendable, at least for pattern of
                     #       x (parameters 'extendable_size') nts at both right
                     #       and left of the newly bound microhomologies
                     pre_extension(
-                        rad51=occupied_rad51,
+                        npf=occupied_npf,
                         filament=filament,
                         genome=self.genome,
                         mismatches_threshold=1,
@@ -333,9 +333,7 @@ class Simu(object):
                     #   there is also a probability of dissociation called Koff  (1)
                     #   This probability changes according the size of the bound fragment and the number
                     #   of homologies that it contains.
-                    fragment_disruption(
-                        rad51=occupied_rad51,
-                        koff1=self.protocol.koff1)
+                    fragment_disruption(npf=occupied_npf, koff1=self.protocol.koff1)
                     """
                     #####################################################################
                     #######      GENOME INVASION / DLOOP FORMATION  /  KOFF2      #######
@@ -348,10 +346,7 @@ class Simu(object):
                     #       - rad54 only move from 3' to 5'
                     #       - rad54 movement are stopped if it encounters another rad54,
                     #           or a too high number of mismatches
-                    dloop_formation(
-                        rad51=occupied_rad51,
-                        rad54=occupied_rad54,
-                        current_timestep=t)
+                    dloop_formation(npf=occupied_npf, current_timestep=t)
 
                     #   In the same way we have koff (1) to disrupt and regulates microhomologies binding
                     #   and fragment extensions, we now have koff (2) which acts similar but only over the dloop,
@@ -359,10 +354,7 @@ class Simu(object):
                     #   than no zipped fragment.
                     #   Generally, koff2 << koff1
 
-                    dloop_disruption(
-                        rad51=occupied_rad51,
-                        rad54=occupied_rad54,
-                        koff2=self.protocol.koff2)
+                    dloop_disruption(npf=occupied_npf, koff2=self.protocol.koff2)
 
                     """    
                     #####################################################################
@@ -373,7 +365,7 @@ class Simu(object):
                     #   probability of detection, as attribute of the PopTimeSeries object,
                     #   makes the links with the experimental results of DLC and maybe DLE
                     #   We arbitrary choose a crosslink density of 500 nts
-                    occupancies, heterologies, homologies = occupied_rad51.get_binding_stats(self.donors["lys2"])
+                    occupancies, heterologies, homologies = occupied_npf.get_binding_stats(self.donors["lys2"])
                     prob_detection = homologies / self.protocol.crosslink_density
                     if prob_detection > 1:
                         prob_detection = 1
@@ -388,15 +380,15 @@ class Simu(object):
                     #######           CHROMOSOME CONTACT BINS DATAFRAME           #######
                     #####################################################################
                     """
-                    current_filament_contacts = occupied_rad51.get_contact_bins()
+                    current_filament_contacts = occupied_npf.get_contact_bins()
                     if len(current_filament_contacts) > 0:
                         for ctc in list(current_filament_contacts.keys()):
                             if ctc != 'null':
                                 ctc_idx = filament.contacts_bins['bins_to_idx'][ctc]
                                 filament_contacts.contacts[filament.name][t][ctc_idx] += current_filament_contacts[ctc]
 
-                        if len(occupied_rad54.dloops) > 0:
-                            for dlp in list(occupied_rad54.dloops.values()):
+                        if len(occupied_npf.dloops) > 0:
+                            for dlp in list(occupied_npf.dloops.values()):
                                 ctc_idx = filament.contacts_bins['bins_to_idx'][dlp.donor_bin]
                                 if dlp.creation_time == t:
                                     dloop_contacts.dloop_counter[filament.name][cell, ctc_idx] += 1
@@ -419,10 +411,7 @@ class Simu(object):
                     #   In that case, remaining parts of the filament beyond the selected dloop
                     #   are cut and the filament is elongated over its donor
 
-                    recombination = trigger_extension(
-                        rad54=occupied_rad54,
-                        ke1=self.protocol.ke1,
-                        ke2=self.protocol.ke2)
+                    recombination = trigger_extension(npf=occupied_npf, ke1=self.protocol.ke1, ke2=self.protocol.ke2)
 
                     if len(recombination) > 0:
                         if progressbar:

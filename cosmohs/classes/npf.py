@@ -2,14 +2,18 @@ import numpy as np
 import random
 from typing import Dict
 
-from cosmohs.cython.utils import cy_varange
-from classes.filament import Filament
+from utils.tools import varange
 from classes.fragment import Fragment
 from classes.dloop import Dloop
+from classes.donor import Donor
 
 
-class OccupanciesNPF(object):
+class OccupancyNPF(object):
     """
+    _____________________________
+    NPF : Nucleo Protein Filament
+    _____________________________
+
     Class representing RAD51, RAD54 protein occupancy and microhomology binding on a DNA filament.
 
     Attributes
@@ -18,29 +22,32 @@ class OccupanciesNPF(object):
         Dictionary containing Fragment objects with their unique identifiers as keys.
     dloops : Dict[int, Dloop]
         Dictionary containing Dloop objects with their unique identifiers as keys.
-    rad54_uid : Dict[int, str]
-        Dictionary with protein positions as keys and their types (RAD51, RAD54) as values.
-    rad54_positions : np.ndarray
-        Numpy array of protein positions on the filament.
+    length: int
+        length of the filament (in bp)
     nb_rad54 : int
         Number of RAD54 proteins to place on the filament.
-
     rad54_footprint : int
         Footprint size of the proteins on the filament.
+    rad54_positions : np.ndarray
+        Numpy array of protein positions on the filament.
     rad54_tolerance : int
-        Tolerance for protein positioning, ensuring they don't overlap.
+        Tolerance of mismatches allowed inside a rad54.
+        Generally, in the form of 1 mismatch allowed avery n nts
     """
     def __init__(
             self,
-            nb_rad54: int = 0,
+            length: int,
+            micro_size: int,
+            nb_rad54: int,
             rad54_footprint: int = 0,
-            rad54_tolerance: int = 0):
+            rad54_tolerance: int = 0
+    ):
 
         self.fragments: Dict[int: Fragment] = {}
-
         self.dloops: Dict[int: Dloop] = {}
+        self.length: int = length
+        self.microhomology_size: int = micro_size
         self.nb_rad54 = nb_rad54
-        self.rad54_uid: Dict[int: str] = {}
         self.rad54_positions: np.ndarray = np.array([], dtype=int)
         if rad54_footprint == 0:
             rad54_footprint = 1
@@ -48,3 +55,186 @@ class OccupanciesNPF(object):
         if rad54_footprint <= rad54_tolerance:
             rad54_tolerance = 1
         self.rad54_tolerance = rad54_tolerance
+
+    def deepcopy(self):
+        """
+        Create a deep copy of the OccupancyNPF object.
+
+        Returns
+        -------
+        OccupancyRAD54
+            A deep copy of the OccupancyNPF object.
+        """
+        copy_object = OccupancyNPF(
+            length=self.length,
+            micro_size=self.microhomology_size,
+            nb_rad54=self.nb_rad54,
+            rad54_footprint=self.rad54_footprint,
+            rad54_tolerance=self.rad54_tolerance
+        )
+
+        copy_object.fragments = {}
+        copy_object.dloops = {}
+        for uid, fragment in self.fragments.items():
+            copy_object.fragments[uid] = fragment.deepcopy()
+        for uid, dlp in self.dloops.items():
+            copy_object.dloops[uid] = dlp.deepcopy()
+        copy_object.positions = np.array(self.rad54_positions, copy=True)
+        return copy_object
+
+    """
+    ########################
+    RAD51 related functions
+    ########################
+    """
+
+    def find_open_sites(self) -> set:
+
+        """
+        Identify the free sites on the filament for microhomology binding.
+        Returns
+        -------
+        set
+            Set of indices for free sites on the filament, not already bound to something.
+        """
+
+        #   start + n = end
+        n = self.microhomology_size - 1
+        #   Minimum space between two MHs
+        s = 3
+        #   Get all possible sites of microhomology
+        indices = set(np.arange(self.length - n))
+        rm = set()
+
+        #   Get al occupied sites, in the for of list[fragment_positions]
+        #   For each fragment positions, take into account the n positions before the first one
+        #   For each fragment positions, take into account the n positions after the last one
+        occupied_pos = set()
+        first_fragments_pos: np.ndarray = np.empty(len(self.fragments), dtype=int)
+        last_fragments_pos: np.ndarray = np.empty(len(self.fragments), dtype=int)
+        for i, fragment in enumerate(self.fragments.values()):
+            positions = fragment.positions
+            occupied_pos.update(positions)
+            first_fragments_pos[i] = positions[0]
+            last_fragments_pos[i] = positions[-1]
+
+        #   Compute all the position either already occupied either that can not be occupied because to close to a
+        #   microhomology (risk of overlapping)
+        if len(occupied_pos) > 0:
+            rm1 = occupied_pos
+            rm2 = set(varange(first_fragments_pos, n + s))
+            rm3 = set(varange(last_fragments_pos, n + s))
+            rm.update(rm1)
+            rm.update(rm2)
+            rm.update(rm3)
+
+        rm4 = set(varange(self.rad54_positions.ravel(), n))
+        rm.update(rm4)
+        new_indices = indices - rm
+        return new_indices
+
+    def get_contact_bins(self):
+        """
+        Count the number of contacts for each donor bin.
+
+        Returns
+        -------
+        dict
+            Dictionary containing donor bins as keys and the number of contacts as values.
+        """
+        bins = {}
+        for fragment in self.fragments.values():
+            if fragment.donor_bin not in bins:
+                bins[fragment.donor_bin] = 1
+            else:
+                bins[fragment.donor_bin] += 1
+        return bins
+
+    def get_binding_stats(self, donor: Donor):
+        """
+        Calculate the number of bound, heterologous, and homologous nucleotides.
+
+        Parameters
+        ----------
+        donor : Donor Object
+            contains the information (chr, strand, positions of the donor)
+
+        Returns
+        -------
+        tuple
+            A tuple containing the number of bound, heterologous, and homologous nucleotides.
+        """
+        bounds = 0
+        homologies = 0
+        for fragment in self.fragments.values():
+            bounds += fragment.size
+            if fragment.donor_chr == donor.chr and \
+                    fragment.donor_strand == donor.strand and \
+                    fragment.donor_bin in donor.bins:
+
+                if fragment.donor_positions[0] in donor.positions:
+                    homologies += fragment.size
+        heterologies = bounds - homologies
+        return bounds, heterologies, homologies
+
+    """
+    ########################
+    RAD54 related functions
+    ########################
+    """
+    def place_rad54(self):
+        """
+        Randomly place RAD54 proteins on the filament.
+        """
+
+        positions = np.zeros((self.nb_rad54, self.rad54_footprint), dtype=int)
+        current_rad54 = 0  # -1 to account for forced RAD54 placement
+        occupied_positions = set()
+
+        # Force placement of a RAD54 at the 3' end of the filament
+        rad54_positions = np.arange(self.length - self.rad54_footprint, self.length)
+        positions[current_rad54] = rad54_positions
+        occupied_positions.update(rad54_positions)
+        current_rad54 += 1
+
+        while current_rad54 < self.nb_rad54:
+            start_index = random.randint(0, self.length - self.rad54_footprint)
+            end_index = start_index + self.rad54_footprint
+            new_positions = np.arange(start_index, end_index)
+            if not occupied_positions.intersection(new_positions):
+                positions[current_rad54] = new_positions
+                occupied_positions.update(new_positions)
+                current_rad54 += 1
+
+        self.rad54_positions = positions[np.argsort(positions[:, 0])]
+
+    def count_invaded_nts(self):
+        """
+        Count the number of invaded nucleotides.
+
+        Returns
+        -------
+        int
+            The total number of invaded nucleotides.
+        """
+        counter = 0
+        for dloop in self.dloops.values():
+            counter += dloop.size
+        return counter
+
+    def get_invaded_nts(self):
+        """
+        Get the positions of invaded nucleotides.
+
+        Returns
+        -------
+        list
+            A list containing the positions of invaded nucleotides.
+        """
+        invaded_pos = []
+        if len(self.dloops) == 0:
+            return invaded_pos
+        for dloop in self.dloops.values():
+            invaded_pos.append(np.arange(dloop.span[0], dloop.span[1] + 1))
+        invaded_pos = np.concatenate(invaded_pos)
+        return invaded_pos

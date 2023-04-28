@@ -1,7 +1,5 @@
 import random as rnd
-
-from classes.rad51 import OccupancyRAD51
-from classes.rad54 import OccupancyRAD54
+from classes.npf import OccupancyNPF
 
 """"
 #####################################################################
@@ -10,19 +8,16 @@ from classes.rad54 import OccupancyRAD54
 """
 
 
-def fragment_disruption(
-        rad51: OccupancyRAD51,
-        koff1: float
-):
+def fragment_disruption(npf: OccupancyNPF, koff1: float):
     """
     Remove fragments and microhomologies from a RAD51 object that have been
     disrupted based on the koff1 probability.
 
     Parameters
     ----------
-    rad51 : OccupancyRAD51
-        RAD51 object containing information on formed fragments,
-        bound microhomologies, and NFP occupancies.
+    npf : OccupancyNPF Object
+        Contains information about bound fragments, bound microhomologies, and NFP occupancies
+        Contains also information about the motor RAD54, and the formed D-loops
     koff1 : float
         Basal dissociation probability for microhomology and fragment.
 
@@ -74,7 +69,7 @@ def fragment_disruption(
                 return koff / 1000
 
     to_remove = []
-    for fragment in rad51.fragments.values():
+    for fragment in npf.fragments.values():
         if fragment.invaded == 'yes':
             continue
         this_fragment_uid = fragment.uid
@@ -90,7 +85,7 @@ def fragment_disruption(
 
     if len(to_remove) > 0:
         for uid in to_remove:
-            del rad51.fragments[uid]
+            del npf.fragments[uid]
 
 
 """"
@@ -100,21 +95,15 @@ def fragment_disruption(
 """
 
 
-def dloop_disruption(
-        rad51: OccupancyRAD51,
-        rad54: OccupancyRAD54,
-        koff2: int | float
-):
+def dloop_disruption(npf: OccupancyNPF, koff2: int | float):
     """
     Disrupt dloops in RAD51 and RAD54 objects based on the koff2 probability.
 
     Parameters
     ----------
-    rad51 : OccupancyRAD51
-        RAD51 object containing information on formed fragments,
-        bound microhomologies, and NFP occupancies.
-    rad54 : OccupancyRAD54
-        RAD54 object containing information about rad54 motor
+    npf : OccupancyNPF Object
+        Contains information about bound fragments, bound microhomologies, and NFP occupancies
+        Contains also information about the motor RAD54, and the formed D-loops
     koff2 : int | float
         Basal dissociation probability for dloops.
 
@@ -124,14 +113,14 @@ def dloop_disruption(
         This function directly modifies the rad51 and rad54 objects in place.
     """
 
-    if len(rad54.dloops) == 0:
+    if len(npf.dloops) == 0:
         return
 
-    for ii_dlp, (dlp_uid, dloop) in enumerate(list(rad54.dloops.items())):
+    for ii_dlp, (dlp_uid, dloop) in enumerate(list(npf.dloops.items())):
         zipped_fragment_uid = dloop.fragment_uid
 
         #   Draw at random a float between [0, 1[ with uniform low
         yy = rnd.choices([True, False], weights=[koff2, 1 - koff2])[0]
         if yy:
-            del rad51.fragments[zipped_fragment_uid]
-            del rad54.dloops[dlp_uid]
+            del npf.fragments[zipped_fragment_uid]
+            del npf.dloops[dlp_uid]

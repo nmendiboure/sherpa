@@ -19,7 +19,7 @@ if __name__ == '__main__':
     batch = batch.Batch(name="test")
     batch_protocol = protocol.GlobalProtocol()
     batch_protocol.seed = 79
-    batch_protocol.timepoints = 3600
+    batch_protocol.timepoints = 36000
     batch_protocol.bins_size = 20000
     batch_protocol.nb_cells = 1
     batch_protocol.threads = 1
