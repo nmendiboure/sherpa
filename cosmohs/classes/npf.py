@@ -26,10 +26,13 @@ class OccupancyNPF(object):
         length of the filament (in bp)
     nb_rad54 : int
         Number of RAD54 proteins to place on the filament.
-    rad54_footprint : int
-        Footprint size of the proteins on the filament.
     rad54_positions : np.ndarray
         Numpy array of protein positions on the filament.
+    forbidden_sites: set
+        contains positions of newly placed rad54, and around them
+        where microhomologies cannot bound (it prevents from overlapping).
+    rad54_footprint : int
+        Footprint size of the proteins on the filament.
     rad54_tolerance : int
         Tolerance of mismatches allowed inside a rad54.
         Generally, in the form of 1 mismatch allowed avery n nts
@@ -49,6 +52,7 @@ class OccupancyNPF(object):
         self.microhomology_size: int = micro_size
         self.nb_rad54 = nb_rad54
         self.rad54_positions: np.ndarray = np.array([], dtype=int)
+        self.forbidden_sites: set = set()
         if rad54_footprint == 0:
             rad54_footprint = 1
         self.rad54_footprint = rad54_footprint
@@ -80,6 +84,7 @@ class OccupancyNPF(object):
         for uid, dlp in self.dloops.items():
             copy_object.dloops[uid] = dlp.deepcopy()
         copy_object.positions = np.array(self.rad54_positions, copy=True)
+        copy_object.forbidden_sites = self.forbidden_sites.copy()
         return copy_object
 
     """
@@ -128,7 +133,7 @@ class OccupancyNPF(object):
             rm.update(rm2)
             rm.update(rm3)
 
-        rm4 = set(varange(self.rad54_positions.ravel(), n))
+        rm4 = self.forbidden_sites
         rm.update(rm4)
         new_indices = indices - rm
         return new_indices
@@ -207,6 +212,7 @@ class OccupancyNPF(object):
                 current_rad54 += 1
 
         self.rad54_positions = positions[np.argsort(positions[:, 0])]
+        self.forbidden_sites = set(varange(self.rad54_positions.ravel(), self.microhomology_size-1))
 
     def count_invaded_nts(self):
         """
