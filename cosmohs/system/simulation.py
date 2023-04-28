@@ -438,15 +438,15 @@ class Simu(object):
             #   go next cell
 
         #   End
-        if self.protocol.profiler:
-            profiler.disable()
-            profiler.dump_stats(os.path.join(self.dirs['simu'], self.uid+'.prof'))
-
         if progressbar:
             n_pbar.close()
             c_pbar.close()
             f_pbar.close()
             t_pbar.close()
+
+        if self.protocol.profiler:
+            profiler.disable()
+            profiler.dump_stats(os.path.join(self.dirs['simu'], self.uid+'.prof'))
 
         """
         #####################################################################
