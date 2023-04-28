@@ -129,9 +129,11 @@ class OccupancyRAD51(object):
         homologies = 0
         for fragment in self.fragments.values():
             bounds += fragment.size
-            if fragment.donor_chr == donor.chr and fragment.donor_strand == donor.strand:
-                if fragment.donor_bin in donor.bins:
-                    if fragment.positions[0] in donor.positions:
-                        homologies += fragment.size
+            if fragment.donor_chr == donor.chr and \
+                    fragment.donor_strand == donor.strand and \
+                    fragment.donor_bin in donor.bins:
+
+                if fragment.donor_positions[0] in donor.positions:
+                    homologies += fragment.size
         heterologies = bounds - homologies
         return bounds, heterologies, homologies
