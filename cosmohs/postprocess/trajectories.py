@@ -66,14 +66,14 @@ def plot_timeseries(
                 height=1200
             )
             fig2.update_layout(
-                title=dict(text="Filament bounds over time by Length of NPF", font=dict(size=18)),
+                title=dict(text="Filament heterologies over time by Length of NPF", font=dict(size=18)),
                 xaxis_title=dict(text="Time (no. unit)", font=dict(size=18)),
                 yaxis_title=dict(text="Heterologies (nts)", font=dict(size=18)),
                 width=2000,
                 height=1200
             )
             fig3.update_layout(
-                title=dict(text="Filament bounds over time by Length of NPF", font=dict(size=18)),
+                title=dict(text="Filament homologies over time by Length of NPF", font=dict(size=18)),
                 xaxis_title=dict(text="Time (no. unit)", font=dict(size=18)),
                 yaxis_title=dict(text="Homologies (nts)", font=dict(size=18)),
                 width=2000,
