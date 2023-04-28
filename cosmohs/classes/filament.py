@@ -33,11 +33,11 @@ class Filament(object):
     microhomologies : List[microhomology.MicroHomology]
         List containing all microhomologies present in the filament, each as a Microhomology object,
         with their own attributes.
-    micro_sequences : List[str] or np.array
+    micro_sequences : List[str]
         List of sequences of all microhomologies.
-    micro_occurrences : List[int] or np.array
+    micro_occurrences : List[int]
         List of number of occurrences in the genome for each microhomology.
-    micro_probabilities : List[int] or np.array
+    micro_probabilities : List[int]
         List of probabilities of being chosen for each microhomology.
     contacts_bins : dict
         Dictionary containing information about the contact bins.
@@ -62,9 +62,9 @@ class Filament(object):
         self.length: int = len(self.sequence)
         self.name: str = name
         self.microhomologies: List[microhomology.MicroHomology] = []
-        self.micro_sequences: List[str] | np.array = []
-        self.micro_occurrences: List[int] | np.array = []
-        self.micro_probabilities: List[int] | np.array = []
+        self.micro_sequences: List[str] = []
+        self.micro_occurrences: List[int] = []
+        self.micro_probabilities: List[int] = []
         self.contacts_bins: dict = {}
 
     def split_filament_microhomologies(self, kmer_size: int):
