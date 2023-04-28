@@ -7,8 +7,6 @@ from classes.genome import Genome
 from classes.filament import Filament
 from classes.donor import Donor
 import system.protocol as protocol
-
-
 import system.batch as batch
 import system.simulation as simulation
 
@@ -19,8 +17,8 @@ if __name__ == '__main__':
     batch = batch.Batch(name="test")
     batch_protocol = protocol.GlobalProtocol()
     batch_protocol.seed = 79
-    batch_protocol.timepoints = 36000
-    batch_protocol.bins_size = 20000
+    batch_protocol.timepoints = 4000
+    batch_protocol.bins_size = 20*10**3
     batch_protocol.nb_cells = 1
     batch_protocol.threads = 1
     batch_protocol.crosslink_density = 500
