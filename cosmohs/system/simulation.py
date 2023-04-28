@@ -341,9 +341,10 @@ class Simu(object):
                     #   probability of detection, as attribute of the PopTimeSeries object,
                     #   makes the links with the experimental results of DLC and maybe DLE
                     #   We arbitrary choose a crosslink density of 500 nts
-                    occupied_npf.get_occupancy_states(donor=self.donors["lys2"])
+                    occupancies, heterologies, homologies, current_filament_contacts = \
+                        occupied_npf.get_binding_states(donor=self.donors["lys2"])
+
                     filament_fp.state[t] = occupied_npf.occupancy_state
-                    occupancies, heterologies, homologies = occupied_npf.get_binding_stats()
                     prob_detection = homologies / self.protocol.crosslink_density
                     if prob_detection > 1:
                         prob_detection = 1
@@ -358,7 +359,6 @@ class Simu(object):
                     #######           CHROMOSOME CONTACT BINS DATAFRAME           #######
                     #####################################################################
                     """
-                    current_filament_contacts = occupied_npf.get_contact_bins()
                     if len(current_filament_contacts) > 0:
                         for ctc in list(current_filament_contacts.keys()):
                             if ctc != 'null':

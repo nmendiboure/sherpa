@@ -139,42 +139,34 @@ class OccupancyNPF(object):
         new_indices = indices - rm
         return new_indices
 
-    def get_contact_bins(self):
+    def get_binding_states(self, donor: Donor):
         """
-        Count the number of contacts for each donor bin.
-
-        Returns
-        -------
-        dict
-            Dictionary containing donor bins as keys and the number of contacts as values.
-        """
-        bins = {}
-        for fragment in self.fragments.values():
-            if fragment.donor_bin not in bins:
-                bins[fragment.donor_bin] = 1
-            else:
-                bins[fragment.donor_bin] += 1
-        return bins
-
-    def get_binding_stats(self):
-        """
+        Count the number of contacts in every genome bins.
         Calculate the number of bound, heterologous, and homologous nucleotides.
+        Get the state of the filament for each nucleotide to see the dynamic along timepoints:
+            0 : free site
+            1 : heterologous but not invaded (no dloop at this point)
+            2 : homologous but not invade
+            3 : heterologous and invaded
+            4 : homologous and invaded
 
         Returns
         -------
-        tuple
-            A tuple containing the number of bound, heterologous, and homologous nucleotides.
+        Tuple
+            bound : int,
+            heterologous : int,
+            homologous : int,
+            bins_contacts : Dict
         """
-        bounds = np.count_nonzero(self.occupancy_state)
-        heterologies = np.count_nonzero(np.logical_or(self.occupancy_state == 1, self.occupancy_state == 3))
-        homologies = np.count_nonzero(np.logical_or(self.occupancy_state == 2, self.occupancy_state == 4))
-        return bounds, heterologies, homologies
-
-    def get_occupancy_states(self, donor: Donor):
         self.occupancy_state = np.zeros(self.length, dtype=int)
         occupancy_mapping = {(False, False): 1, (True, False): 2, (False, True): 3, (True, True): 4}
 
+        bins_contacts = {}
         for fragment in self.fragments.values():
+            if fragment.donor_bin not in bins_contacts:
+                bins_contacts[fragment.donor_bin] = 1
+            else:
+                bins_contacts[fragment.donor_bin] += 1
             is_homologous = (fragment.donor_chr == donor.chr
                              and fragment.donor_strand == donor.strand
                              and fragment.donor_bin in donor.bins
@@ -183,6 +175,12 @@ class OccupancyNPF(object):
             is_invaded = fragment.invaded == "yes"
             occupancy_key = (is_homologous, is_invaded)
             self.occupancy_state[list(fragment.positions)] = occupancy_mapping[occupancy_key]
+
+        bounds = np.count_nonzero(self.occupancy_state)
+        heterologies = np.count_nonzero(np.logical_or(self.occupancy_state == 1, self.occupancy_state == 3))
+        homologies = np.count_nonzero(np.logical_or(self.occupancy_state == 2, self.occupancy_state == 4))
+
+        return bounds, heterologies, homologies, bins_contacts
 
     """
     ########################
