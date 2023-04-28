@@ -17,11 +17,12 @@ class OccupancyRAD54(object):
     footprint : int
         Footprint size of the proteins on the filament.
     tolerance : int
-        Tolerance for protein positioning, ensuring they don't overlap.
+        Tolerance of mismatches allowed inside a rad54.
+        Generally, in the form of 1 mismatch allowed avery n nts
     positions : np.ndarray
         Numpy array of protein positions on the filament.
     occupancies : set
-        A set of filament positions with protein occupancy.
+        A set of filament positions where microhomology cannot bound because of the position of RAD54.
     dloops : Dict[int, Dloop]
         Dictionary containing Dloop objects with their unique identifiers as keys.
     """
