@@ -156,6 +156,13 @@ class Filament(object):
         self.contacts_bins['bins_to_idx'] = bins_to_idx
         self.contacts_bins['idx_to_bins'] = idx_to_bins
 
+        #   Compute the attribute MicroHomology.encountered_bins
+        for mh in self.microhomologies:
+            for chrom in mh.chr_bins_pos.keys():
+                for binn in mh.chr_bins_pos[chrom].keys():
+                    bin_name = f"{chrom}_{binn}_{binn + binning}"
+                    mh.encountered_bins[bins_to_idx[bin_name]] = bin_name
+
     def dump_pickle(self, output_dir: str):
         """
         Export the Filament object into a binary pickle object.
