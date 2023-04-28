@@ -10,7 +10,7 @@ from classes.dloop import Dloop
 
 class OccupanciesNPF(object):
     """
-    Class representing RAD51, RAD54 and RDH54 protein occupancy and microhomology binding on a DNA filament.
+    Class representing RAD51, RAD54 protein occupancy and microhomology binding on a DNA filament.
 
     Attributes
     ----------
@@ -19,13 +19,12 @@ class OccupanciesNPF(object):
     dloops : Dict[int, Dloop]
         Dictionary containing Dloop objects with their unique identifiers as keys.
     rad54_uid : Dict[int, str]
-        Dictionary with protein positions as keys and their types (RAD51, RAD54 or RDH54) as values.
+        Dictionary with protein positions as keys and their types (RAD51, RAD54) as values.
     rad54_positions : np.ndarray
         Numpy array of protein positions on the filament.
     nb_rad54 : int
         Number of RAD54 proteins to place on the filament.
-    nb_rdh54 : int
-        Number of RDH54 proteins to place on the filament.
+
     rad54_footprint : int
         Footprint size of the proteins on the filament.
     rad54_tolerance : int
@@ -34,7 +33,6 @@ class OccupanciesNPF(object):
     def __init__(
             self,
             nb_rad54: int = 0,
-            nb_rdh54: int = 0,
             rad54_footprint: int = 0,
             rad54_tolerance: int = 0):
 
@@ -42,7 +40,6 @@ class OccupanciesNPF(object):
 
         self.dloops: Dict[int: Dloop] = {}
         self.nb_rad54 = nb_rad54
-        self.nb_rdh54 = nb_rdh54
         self.rad54_uid: Dict[int: str] = {}
         self.rad54_positions: np.ndarray = np.array([], dtype=int)
         if rad54_footprint == 0:

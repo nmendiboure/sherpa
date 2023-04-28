@@ -114,8 +114,7 @@ def dloop_disruption(
         RAD51 object containing information on formed fragments,
         bound microhomologies, and NFP occupancies.
     rad54 : OccupancyRAD54
-        RAD54 object containing information about rad54 motor,
-        paralogous rdh54, and formed dloops.
+        RAD54 object containing information about rad54 motor
     koff2 : int | float
         Basal dissociation probability for dloops.
 

@@ -151,7 +151,7 @@ def zippering(
         Contains information about bound fragments, bound microhomologies,
         and NFP occupancies
     rad54 : OccupancyRAD54 Object
-        Contains information about the motor RAD54 and paralogous RDH54,
+        Contains information about the motor RAD54,
         and the formed D-loops
     filament : Filament Object
         Contains object containing information about the current filament identity, length,
@@ -198,7 +198,7 @@ def zippering(
 
     #   Get already zipped fragments list
     invaded_pos = rad54.get_invaded_nts()
-    #   Set a list of all positions of rad/rdh54
+    #   Set a list of all positions of rad54
     rad_first_pos = rad54.positions[:, 0]
     rad_last_pos = rad54.positions[:, -1]
     for fragment in extendable:
@@ -207,9 +207,9 @@ def zippering(
             continue
 
         #   bds for Boundaries, i.e., start and stop, or min and max positions of the fragment that will be extended
-        #   the min pos will be located on 5', if is either the nearest rad4 or the nearest rdh54.
-        #   It is the same for the max position, located in 3' of the candidate fragment, rad54 or rdh54
-        #   To sum up, our fragment will be confined between two rad54, or two rdh54, or between a rad54 and a rdh54
+        #   the min pos will be located on 5', if is either the nearest rad4
+        #   It is the same for the max position, located in 3' of the candidate fragment, rad54
+        #   To sum up, our fragment will be confined between two rad54
         bds = [
             tools.find_nearest(array=rad_last_pos,
                                key=fragment.uid,
@@ -262,7 +262,7 @@ def zippering(
             current_donor_pos_right += 1
             dummy_counter += 1
             if fragment_pos_right > bds[1]:
-                #   If that end is a rad54 or rdh54 pos, then stop extension
+                #   If that end is a rad54, then stop extension
                 if bds[1] in rad_last_pos:
                     stop_right = 'rad54'
                 #   Case we are at the very end of the filament
@@ -388,11 +388,11 @@ def zippering(
         """
 
         #   Now look if our extended fragment is :
-        #       1) 'dispersed' : none of its extremities reach a boundaries (rad54/rdh54)
+        #       1) 'dispersed' : none of its extremities reach a boundaries (rad54)
         #       2) 'partial' : the fragment succeed to be extended until at least its 3' extremity,
         #           moreover this one is a rad54. Thus, the rad54 on 3' will translocate toward the last
         #           mismatch at 5' side, so a partial dloop donor
-        #       3) 'potential' : the fragment has been extended between a rad54 on 3' side and a rad54 or a rdh54 on 5'
+        #       3) 'potential' : the fragment has been extended between a rad54 on 3' side and a rad54 on 5'
         #                side. The donor has thus a good potential to be the unique template to mend dsb.
 
         potentials = ['0__rad54', 'rad54__rad54']

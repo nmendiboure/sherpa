@@ -63,7 +63,6 @@ if __name__ == '__main__':
     simu_protocol.ke1 = 0.000001
     simu_protocol.ke2 = 0.000001
     simu_protocol.prop_rad54 = 1/250
-    simu_protocol.prop_rdh54 = 1/1000
     simu_protocol.rad54_footprint = 5
     simu_protocol.rad54_tolerance = 2
     simu_protocol.threshold_mismatches = 2

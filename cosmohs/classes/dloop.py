@@ -19,10 +19,10 @@ class Dloop(object):
         size : int
             length of the dloop, i.e., number of zipped positions
         type : str
-            Says if the dloop is complete, i.e., rad54 to rad54 or rad54 to rdh54, called 'potential' donor
+            Says if the dloop is complete, i.e., rad54 to rad54, called 'potential' donor
             of if the dloop is not finished, like rad54 to a mismatch, called 'partial' donor
         comp : str
-            compositions of the dloop, such as 'rad54rad54', or '0rad54' or 'mmrad54' or 'rdh54rad54' etc.
+            compositions of the dloop, such as 'rad54rad54', or '0rad54' or 'mmrad54' etc.
         donor_positions : list
             contains all the positions of the donor associated in that dloop
         donor_bin : str

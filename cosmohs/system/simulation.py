@@ -260,7 +260,7 @@ class Simu(object):
 
                 #   Created RAD51 object that stores a lot of information concerning the filament
                 #   and its contacts.
-                #   Created a RAD54 that contains in fact both information concerning RAD54 and RDH54, and
+                #   Created a RAD54 that contains information concerning RAD54
                 #   information about formed Dloop
                 occupied_rad51 = OccupancyRAD51()
 
@@ -269,7 +269,7 @@ class Simu(object):
                     footprint=self.protocol.rad54_footprint,
                     tolerance=self.protocol.rad54_tolerance)
 
-                #   All the rad54 and rdh54 have to placed randomly along the filament
+                #   All the rad54 have to placed randomly along the filament
                 occupied_rad54.placement(filament.length, microhomology_size=microhomology_size)
 
                 """ --- FOR EACH TIME STEP --- """
@@ -346,7 +346,7 @@ class Simu(object):
                     #   For the moment there is few rules:
                     #       - Only rad54 can move
                     #       - rad54 only move from 3' to 5'
-                    #       - rad54 movement are stopped if it encounters a rdh54, another rad54,
+                    #       - rad54 movement are stopped if it encounters another rad54,
                     #           or a too high number of mismatches
                     dloop_formation(
                         rad51=occupied_rad51,

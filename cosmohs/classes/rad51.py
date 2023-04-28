@@ -49,7 +49,7 @@ class OccupancyRAD51(object):
         filament : Filament
             The current invading filament, e.g. LY.
         rad54_occupancies : set
-            A Set containing positions of RAD54 and RDH54 proteins placed on the filament.
+            A Set containing positions of RAD54 proteins placed on the filament.
         microhomology_size : int, optional
             The size of microhomologies (default is 8).
 

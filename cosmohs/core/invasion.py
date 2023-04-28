@@ -40,8 +40,7 @@ def genome_wide_sei(
         RAD51 object containing information on formed fragments,
         bound microhomologies, and NFP occupancies.
     rad54 : OccupancyRAD54
-        RAD54 object containing information about rad54 motor,
-        paralogous rdh54, and formed dloops.
+        RAD54 object containing information about rad54 motor
     initial_binding_tries : int
         Maximum number of binding site combinations.
     current_timestep : int
@@ -190,8 +189,7 @@ def dloop_formation(
         RAD51 object containing information on formed fragments,
         bound microhomologies, and NFP occupancies.
     rad54 : OccupancyRAD54
-        RAD54 object containing information about rad54 motor,
-        paralogous rdh54, and formed dloops.
+        RAD54 object containing information about rad54 motor
     current_timestep : int
         Current timestep of the simulation.
 
@@ -259,8 +257,7 @@ def trigger_extension(
     ke2 : int | float
         Probability to stop the homology search if we have an internal dloop.
     rad54 : OccupancyRAD54
-        RAD54 object containing information about rad54 motor,
-        paralogous rdh54, and formed dloops.
+        RAD54 object containing information about rad54 motor, and formed dloops.
 
     Returns
     -------
