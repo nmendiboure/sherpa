@@ -86,7 +86,10 @@ class Simu(object):
         """
         log_path = os.path.join(self.dirs['simu'], "log.txt")
         log = open(log_path, "w")
-        log.write('SIMULATION PARAMETERS LOGFILE \n\n')
+        log.write('############################# \n')
+        log.write('SIMULATION PARAMETERS LOGFILE \n')
+        log.write('############################# \n\n')
+
         log.write('kon : ' + str(self.protocol.kon) + '\n')
         log.write('koff1 : ' + str(self.protocol.koff1) + '\n')
         log.write('koff2 : ' + str(self.protocol.koff2) + '\n')
@@ -99,7 +102,10 @@ class Simu(object):
         log.write('allowed consecutive mismatches : ' + str(self.protocol.consecutive_mismatches) + '\n\n')
 
         #   Filaments information :
-        log.write('NUCLEO PROTEIN FILAMENT(S) \n\n')
+        log.write('########################## \n')
+        log.write('NUCLEO PROTEIN FILAMENT(S) \n')
+        log.write('########################## \n\n')
+
         for filament in self.filaments:
             log.write(f"Filament {filament.name} and length {filament.length} bp")
         log.close()
