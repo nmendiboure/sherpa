@@ -193,8 +193,9 @@ def zippering(
 
     #   Get already zipped fragments list
     invaded_pos = npf.get_invaded_nts()
-    #   Set a list of all positions of npf
-    rad54_last_pos_array = npf.rad54_positions[:, -1]
+    #   Set a list of all positions rad54
+    #   if rad54_footprint > 1, take the last position for each one
+    rad54_pos = npf.rad54_positions[:, -1]
     for fragment in extendable:
         #   Check if the current fragment is not blacklisted because of overlapping
         if fragment.uid in extendable_blacklist:
@@ -204,18 +205,23 @@ def zippering(
         #   The min pos will be located on 5', it will be the nearest RAD54
         #   It is the same for the max position, located in 3' of the candidate fragment, nearest RAD54 on 3'
         #   To sum up, our fragment will be confined between two RAD54
-        nearest_boundaries = [
-            tools.find_nearest(array=rad54_last_pos_array,
-                               key=fragment.uid,
-                               mode='lower'),
-            tools.find_nearest(array=rad54_last_pos_array,
-                               key=fragment.uid,
-                               mode='upper',
-                               maxi=filament.length - 1)
-        ]
+        boundary_left = tools.find_nearest(array=rad54_pos, key=fragment.uid, mode='lower', mini=0)
+        boundary_right = tools.find_nearest(array=rad54_pos, key=fragment.uid, mode='upper', maxi=filament.length-1)
+
+        #  if left boundaries is position 0 of the filament,
+        #  with the following while loop as it is,
+        #  if the boundary 0 is not a rad54, then to take it into account and not stop at the pos 1
+        #  we stop just before reaching the pos -1 (which does not exist)
+        if boundary_left == 0 and boundary_left not in rad54_pos:
+            boundary_left -= 1
+
+        nearest_boundaries: dict = {
+            boundary_left: "rad54" if boundary_left in rad54_pos else "0",
+            boundary_right: "rad54" if boundary_right in rad54_pos else "filament_end",
+        }
+
         #   Deep copy of the current candidate fragment
         new_fragment = fragment.deepcopy()
-
         donor_chr_id = fragment.donor_chr
         donor_chr_seq = ""
         donor_direction = fragment.donor_strand
@@ -246,19 +252,12 @@ def zippering(
         current_donor_pos_right = donor_pos + fragment.size - 1
         #   Just another counter
         dummy_counter = 0
-        #   the nature of the end of extension on right side of the fragment
-        stop_right = ''
         while True:
             fragment_pos_right += 1
             current_donor_pos_right += 1
             dummy_counter += 1
-            if fragment_pos_right > nearest_boundaries[1]:
-                #   If that end is a rad54, then stop extension
-                if nearest_boundaries[1] in rad54_last_pos_array:
-                    stop_right = 'rad54'
-                #   Case we are at the very end of the filament
-                elif nearest_boundaries[1] not in rad54_last_pos_array:
-                    stop_right = 'filament_end'
+            if fragment_pos_right > boundary_right:
+                stop_right = nearest_boundaries[boundary_right]
                 break
             #   Case we encounter a zipped nucleotide
             if fragment_pos_right in invaded_pos:
@@ -314,18 +313,13 @@ def zippering(
         mismatches_positions_left: List[int] = []
         #   Just another counter
         dummy_counter = 0
-        #   the nature of the end of extension on left side of the fragment
-        stop_left = ''
 
         while True:
             fragment_pos_left -= 1
             current_donor_pos_left -= 1
             dummy_counter += 1
-            if fragment_pos_left <= nearest_boundaries[0]:
-                if nearest_boundaries[0] in rad54_last_pos_array:
-                    stop_left = 'rad54'
-                elif nearest_boundaries[0] not in rad54_last_pos_array:
-                    stop_left = '0'
+            if fragment_pos_left <= boundary_left:
+                stop_left = nearest_boundaries[boundary_left]
                 break
             #   Stop if we exceed the pos 0 of the donor
             if current_donor_pos_left <= -1:
