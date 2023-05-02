@@ -200,11 +200,11 @@ def zippering(
         if fragment.uid in extendable_blacklist:
             continue
 
-        #   bds for Boundaries, i.e., start and stop, or min and max positions of the fragment that will be extended.
+        #   nearest_boundaries: , i.e., start and stop, or min and max positions of the fragment that will be extended.
         #   The min pos will be located on 5', it will be the nearest RAD54
         #   It is the same for the max position, located in 3' of the candidate fragment, nearest RAD54 on 3'
         #   To sum up, our fragment will be confined between two RAD54
-        bds = [
+        nearest_boundaries = [
             tools.find_nearest(array=rad54_last_pos_array,
                                key=fragment.uid,
                                mode='lower'),
@@ -236,8 +236,6 @@ def zippering(
         #####################################################################
         """
 
-        if fragment.uid == 473:
-            pass
         #   Extend right side of the fragment
         #   counter the number of mismatches on left side
         mismatches_counter_right = 0
@@ -254,12 +252,12 @@ def zippering(
             fragment_pos_right += 1
             current_donor_pos_right += 1
             dummy_counter += 1
-            if fragment_pos_right > bds[1]:
+            if fragment_pos_right > nearest_boundaries[1]:
                 #   If that end is a rad54, then stop extension
-                if bds[1] in rad54_last_pos_array:
+                if nearest_boundaries[1] in rad54_last_pos_array:
                     stop_right = 'rad54'
                 #   Case we are at the very end of the filament
-                elif bds[1] not in rad54_last_pos_array:
+                elif nearest_boundaries[1] not in rad54_last_pos_array:
                     stop_right = 'filament_end'
                 break
             #   Case we encounter a zipped nucleotide
@@ -318,14 +316,15 @@ def zippering(
         dummy_counter = 0
         #   the nature of the end of extension on left side of the fragment
         stop_left = ''
+
         while True:
             fragment_pos_left -= 1
             current_donor_pos_left -= 1
             dummy_counter += 1
-            if fragment_pos_left <= bds[0]:
-                if bds[0] in rad54_last_pos_array:
+            if fragment_pos_left <= nearest_boundaries[0]:
+                if nearest_boundaries[0] in rad54_last_pos_array:
                     stop_left = 'rad54'
-                elif bds[0] not in rad54_last_pos_array:
+                elif nearest_boundaries[0] not in rad54_last_pos_array:
                     stop_left = '0'
                 break
             #   Stop if we exceed the pos 0 of the donor
