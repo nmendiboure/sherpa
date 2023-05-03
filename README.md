@@ -3,7 +3,7 @@
 
 Maintainer : MENDIBOURE Nicolas, PhD Student
 
-# COSMOSH : COmputational Stochastic MOdeling for Homology Search
+# COSMOHS : COmputational Stochastic MOdeling for Homology Search
 **This is a computational framework of the process of homology search during recombinational repair of DNA double-strand break in the budding yeast _S. Cerevisiae_**
 
 # ABOUT THIS REPO
