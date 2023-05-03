@@ -300,5 +300,9 @@ class FilamentFootprint(object):
         """
         self.state: np.ndarray = np.zeros((timepoints, length), dtype=np.int16)
 
-    def to_csv(self, path: str):
-        np.savetxt(path, self.state, delimiter="\t", fmt='%d')
+    def save(self, path: str, compressed: bool = True):
+        if compressed:
+            np.savez_compressed(path, data=self.state)
+        else:
+            np.savetxt(path, self.state, delimiter="\t", fmt='%d')
+

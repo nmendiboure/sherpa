@@ -417,7 +417,8 @@ class Simu(object):
                         sleep(1e-8)
                     #   go next time step
 
-                filament_fp.to_csv(os.path.join(self.dirs["footprints"], f"{filament.name}_footprint_cell_{cell}.tsv"))
+                filament_fp.save(os.path.join(self.dirs["footprints"], f"{filament.name}_footprint_cell_{cell}.npz"),
+                                 compressed=True)
                 if progressbar:
                     f_pbar.update(1)
                     sleep(1e-4)
