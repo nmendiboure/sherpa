@@ -17,9 +17,9 @@ if __name__ == '__main__':
     batch = batch.Batch(name="mybatch")
     batch_protocol = protocol.GlobalProtocol()
     batch_protocol.seed = 720
-    batch_protocol.timepoints = 2400
+    batch_protocol.timepoints = 4400
     batch_protocol.bins_size = 20*10**3
-    batch_protocol.nb_cells = 80
+    batch_protocol.nb_cells = 1
     batch_protocol.threads = 1
     batch_protocol.crosslink_density = 500
     batch_protocol.microhomology_size = 8
@@ -55,12 +55,13 @@ if __name__ == '__main__':
     # simu.add_filament(L500)
 
     simu_protocol = protocol.SimuProtocol()
-    simu_protocol.kon = 0.2
-    simu_protocol.koff1 = 0.02
-    simu_protocol.koff2 = 0.005
+    simu_protocol.kon = 0.9
+    simu_protocol.koff1 = 0.2
+    simu_protocol.koff2 = 0.05
     simu_protocol.ke1 = 0.000001
     simu_protocol.ke2 = 0.000001
-    simu_protocol.prop_rad54 = 1/200
+    simu_protocol.prop_rad54 = 1/250
+    simu_protocol.prop_rdh54 = 1/1000
     simu_protocol.rad54_footprint = 5
     simu_protocol.rad54_tolerance = 2
     simu_protocol.threshold_mismatches = 2

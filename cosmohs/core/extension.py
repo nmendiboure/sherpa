@@ -1,4 +1,7 @@
 from typing import List
+
+import numpy as np
+
 import utils.tools as tools
 from classes.npf import OccupancyNPF
 from classes.genome import Genome
@@ -193,20 +196,24 @@ def zippering(
 
     #   Get already zipped fragments list
     invaded_pos = npf.get_invaded_nts()
-    #   Set a list of all positions rad54
+
+    #   Set a list of all positions rad54 and positions of rdh54
     #   if rad54_footprint > 1, take the last position for each one
     rad54_pos = npf.rad54_positions[:, -1]
+    rdh54_pos = npf.rdh54_positions[:, -1]
+    rad_rdh54_pos = npf.rad54_rdh54_positions[:, -1]
+
     for fragment in extendable:
         #   Check if the current fragment is not blacklisted because of overlapping
         if fragment.uid in extendable_blacklist:
             continue
 
         #   nearest_boundaries: , i.e., start and stop, or min and max positions of the fragment that will be extended.
-        #   The min pos will be located on 5', it will be the nearest RAD54
-        #   It is the same for the max position, located in 3' of the candidate fragment, nearest RAD54 on 3'
-        #   To sum up, our fragment will be confined between two RAD54
-        boundary_left = tools.find_nearest(array=rad54_pos, key=fragment.uid, mode='lower', mini=0)
-        boundary_right = tools.find_nearest(array=rad54_pos, key=fragment.uid, mode='upper', maxi=filament.length-1)
+        #   the min pos will be located on 5', if is either the nearest rad4 or the nearest rdh54.
+        #   It is the same for the max position, located in 3' of the candidate fragment, rad54 or rdh54
+        #   To sum up, our fragment will be confined between two rad54, or two rdh54, or between a rad54 and a rdh54
+        boundary_left = tools.find_nearest(array=rad_rdh54_pos, key=fragment.uid, mode='lower', mini=0)
+        boundary_right = tools.find_nearest(array=rad_rdh54_pos, key=fragment.uid, mode='upper', maxi=filament.length-1)
 
         #  if left boundaries is position 0 of the filament,
         #  with the following while loop as it is,
@@ -215,9 +222,11 @@ def zippering(
         if boundary_left == 0 and boundary_left not in rad54_pos:
             boundary_left -= 1
 
-        nearest_boundaries: dict = {
-            boundary_left: "rad54" if boundary_left in rad54_pos else "0",
-            boundary_right: "rad54" if boundary_right in rad54_pos else "filament_end",
+        nearest_boundaries = {
+            boundary_left: "rad54"
+            if boundary_left in rad54_pos else "rdh54" if boundary_left in rdh54_pos else "0",
+            boundary_right: "rad54"
+            if boundary_right in rad54_pos else "rdh54" if boundary_right in rdh54_pos else "filament_end",
         }
 
         #   Deep copy of the current candidate fragment
@@ -374,16 +383,16 @@ def zippering(
         """
 
         #   Now look if our extended fragment is :
-        #       1) 'dispersed' : none of its extremities reach a boundaries (rad54)
+        #       1) 'dispersed' : none of its extremities reach a boundaries (rad54/rdh54)
         #       2) 'partial' : the fragment succeed to be extended until at least its 3' extremity,
         #           moreover this one is a rad54. Thus, the rad54 on 3' will translocate toward the last
         #           mismatch at 5' side, so a partial dloop donor
-        #       3) 'potential' : the fragment has been extended between a rad54 on 3' side and a rad54 on 5'
+        #       3) 'potential' : the fragment has been extended between a rad54 on 3' side and a rad54 or a rdh54 on 5'
         #                side. The donor has thus a good potential to be the unique template to mend dsb.
 
-        potentials = ['0__rad54', 'rad54__rad54']
+        potentials = ['0__rad54', 'rad54__rad54', 'rdh54__rad54']
         partials = ['mm__rad54', 'donor_0__rad54']
-        discontinued = ['rad54__zip', 'mm__zip']
+        discontinued = ['rad54__zip', 'mm__zip', 'rdh54__zip']
         fragment_ends = stop_left + '__' + stop_right
         if fragment_ends in potentials:
             donor_type = 'potential'

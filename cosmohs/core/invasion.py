@@ -87,7 +87,7 @@ def genome_wide_sei(
             #       1) the probability for the filament to contact a specific bin
             #       2) the number of occurrence a microhomology occurs in that specific bin
 
-            weights = filament.micro_probabilities[list(open_sites)]
+            weights = [filament.micro_probabilities[x] for x in open_sites]
             current_match = rnd.choices(list(open_sites), weights=weights)[0]
 
         #   Now for the current match we want to check every bin in which this microhomology may be present
@@ -202,7 +202,7 @@ def dloop_formation(npf: OccupancyNPF, current_timestep: int):
         return
 
     for fragment in zippable:
-        current_rad54 = fragment.span[1]+1
+        current_rad54 = fragment.span[1]
         new_dloop = Dloop(uid=current_rad54)
 
         new_dloop.comp = fragment.ends_type

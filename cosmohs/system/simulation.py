@@ -96,6 +96,7 @@ class Simu(object):
         log.write('ke1 : ' + str(self.protocol.ke1) + '\n')
         log.write('ke2 : ' + str(self.protocol.ke2) + '\n')
         log.write('RAD54 proportion : ' + str(self.protocol.prop_rad54) + '\n')
+        log.write('RDH54 proportion : ' + str(self.protocol.prop_rdh54) + '\n')
         log.write('RAD54 footprint : ' + str(self.protocol.rad54_footprint) + '\n')
         log.write('RAD54 tolerance : ' + str(self.protocol.rad54_tolerance) + '\n')
         log.write('allowed max mismatches : ' + str(self.protocol.threshold_mismatches) + '\n')
@@ -245,12 +246,13 @@ class Simu(object):
                     length=filament.length,
                     micro_size=microhomology_size,
                     nb_rad54=int(self.protocol.prop_rad54 * filament.length),
+                    nb_rdh54=int(self.protocol.prop_rdh54 * filament.length),
                     rad54_footprint=self.protocol.rad54_footprint,
                     rad54_tolerance=self.protocol.rad54_tolerance
                 )
 
                 #   All the rad54 have to placed randomly along the filament
-                occupied_npf.place_rad54()
+                occupied_npf.place_rad54_rdh54()
 
                 filament_fp = FilamentFootprint(timepoints=timepoints, length=filament.length)
 

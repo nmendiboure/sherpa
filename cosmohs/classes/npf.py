@@ -26,8 +26,14 @@ class OccupancyNPF(object):
         length of the filament (in bp)
     nb_rad54 : int
         Number of RAD54 proteins to place on the filament.
+    nb_rdh54 : int
+        Number of RDH54 proteins to place on the filament.
     rad54_positions : np.ndarray
-        Numpy array of protein positions on the filament.
+        Numpy array of RAD54 protein positions on the filament.
+    rad54_positions : np.ndarray
+        Numpy array of RDH54 protein positions on the filament.
+    rad54_rdh54_positions: np.ndarray
+        Numpy array of RAD54 and RDH54 protein positions on the filament, in ascending order.
     forbidden_sites: set
         contains positions of newly placed rad54, and around them
         where microhomologies cannot bound (it prevents from overlapping).
@@ -42,6 +48,7 @@ class OccupancyNPF(object):
             length: int,
             micro_size: int,
             nb_rad54: int,
+            nb_rdh54: int,
             rad54_footprint: int = 0,
             rad54_tolerance: int = 0
     ):
@@ -51,8 +58,10 @@ class OccupancyNPF(object):
         self.length: int = length
         self.microhomology_size: int = micro_size
         self.occupancy_state: np.ndarray = np.zeros(length, dtype=int)
-        self.nb_rad54 = nb_rad54
+        self.nb_rad54: int = nb_rad54
+        self.nb_rdh54: int = nb_rdh54
         self.rad54_positions: np.ndarray = np.array([], dtype=int)
+        self.rdh54_positions: np.ndarray = np.array([], dtype=int)
         self.forbidden_sites: set = set()
         if rad54_footprint == 0:
             rad54_footprint = 1
@@ -74,6 +83,7 @@ class OccupancyNPF(object):
             length=self.length,
             micro_size=self.microhomology_size,
             nb_rad54=self.nb_rad54,
+            nb_rdh54=self.nb_rdh54,
             rad54_footprint=self.rad54_footprint,
             rad54_tolerance=self.rad54_tolerance
         )
@@ -84,7 +94,9 @@ class OccupancyNPF(object):
             copy_object.fragments[uid] = fragment.deepcopy()
         for uid, dlp in self.dloops.items():
             copy_object.dloops[uid] = dlp.deepcopy()
-        copy_object.positions = np.array(self.rad54_positions, copy=True)
+        copy_object.rad54_rdh54_positions = np.array(self.rad54_rdh54_positions, copy=True)
+        copy_object.rad54_positions = np.array(self.rad54_positions, copy=True)
+        copy_object.rdh54_positions = np.array(self.rdh54_positions, copy=True)
         copy_object.forbidden_sites = self.forbidden_sites.copy()
         return copy_object
 
@@ -187,32 +199,42 @@ class OccupancyNPF(object):
     RAD54 related functions
     ########################
     """
-    def place_rad54(self):
+    def place_rad54_rdh54(self):
         """
-        Randomly place RAD54 proteins on the filament.
+        Randomly place RAD54 and RDH54 proteins on the filament.
         """
 
-        positions = np.zeros((self.nb_rad54, self.rad54_footprint), dtype=int)
-        current_rad54 = 0  # -1 to account for forced RAD54 placement
+        to_place = self.nb_rad54+self.nb_rdh54
+        positions = np.zeros((to_place, self.rad54_footprint), dtype=int)
+        current_prot_id = 0
         occupied_positions = set()
 
         # Force placement of a RAD54 at the 3' end of the filament
-        rad54_positions = np.arange(self.length - self.rad54_footprint, self.length)
-        positions[current_rad54] = rad54_positions
-        occupied_positions.update(rad54_positions)
-        current_rad54 += 1
+        current_prot_positions = np.arange(self.length - self.rad54_footprint, self.length)
+        positions[current_prot_id] = current_prot_positions
+        occupied_positions.update(current_prot_positions)
+        current_prot_id += 1
 
-        while current_rad54 < self.nb_rad54:
+        while current_prot_id < to_place:
             start_index = random.randint(0, self.length - self.rad54_footprint)
             end_index = start_index + self.rad54_footprint
             new_positions = np.arange(start_index, end_index)
             if not occupied_positions.intersection(new_positions):
-                positions[current_rad54] = new_positions
+                positions[current_prot_id] = new_positions
                 occupied_positions.update(new_positions)
-                current_rad54 += 1
+                current_prot_id += 1
 
-        self.rad54_positions = positions[np.argsort(positions[:, 0])]
-        self.forbidden_sites = set(varange(self.rad54_positions.ravel(), self.microhomology_size-1))
+        positions = positions[np.argsort(positions[:, 0])]
+        chosen_rdh54 = np.random.choice(range(to_place-1), size=self.nb_rdh54, replace=False)
+        rdh54_positions = positions[chosen_rdh54, :]
+        rdh54_positions = rdh54_positions[np.argsort(rdh54_positions[:, 0])]
+        rad54_positions = np.delete(positions, chosen_rdh54, axis=0)
+
+        self.rad54_rdh54_positions = positions
+        self.rad54_positions = rad54_positions
+        self.rdh54_positions = rdh54_positions
+
+        self.forbidden_sites = set(varange(positions.ravel(), self.microhomology_size-1))
 
     def count_invaded_nts(self):
         """

@@ -76,6 +76,8 @@ class SimuProtocol(GlobalProtocol):
         Probability of starting extension upon an internal dloop.
     prop_rad54 : float
         Fraction of rad54 along the NPF, e.g. 1 rad54 for 400 nt.
+    prop_rdh54 : float
+        Fraction of rdh54 along the NPF, e.g. 1 rdh54 for 1000 nt.
     threshold_mismatches: int
         Maximum number of allowed mismatches per elongation/tethering.
     consecutive_mismatches : int
@@ -90,6 +92,7 @@ class SimuProtocol(GlobalProtocol):
         self.ke1: float = 0.
         self.ke2: float = 0.
         self.prop_rad54: float = 0.
+        self.prop_rdh54: float = 0.
         self.rad54_footprint: int = 0
         self.rad54_tolerance: int = 0
         self.threshold_mismatches: int = 0
