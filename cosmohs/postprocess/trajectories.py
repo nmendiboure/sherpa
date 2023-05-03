@@ -1,4 +1,5 @@
 import os
+import re
 import pandas as pd
 import plotly.graph_objs as go
 
@@ -10,7 +11,12 @@ def plot_timeseries(
         how_many: int = 10
 ):
     if plot_type == "trajectories":
-        timeseries_files = sorted(os.listdir(inputs_dir))[:how_many]
+        pattern = re.compile(r'timeseries_cell_(\d+)\.tsv')
+        timeseries_files = os.listdir(inputs_dir)
+        timeseries_files = [f for f in timeseries_files if pattern.match(f)]
+        timeseries_files = sorted(timeseries_files, key=lambda f: int(pattern.match(f).group(1)))
+        timeseries_files = timeseries_files[:how_many]
+
         timeseries_dict = {
             file.split(".")[0]: pd.read_csv(os.path.join(inputs_dir, file), sep='\t', index_col=0)
             for file in timeseries_files
