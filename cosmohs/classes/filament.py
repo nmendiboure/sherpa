@@ -111,9 +111,8 @@ class Filament(object):
             micro_occurrences.append(micro.genome_count)
             if verbose:
                 print(micro.uid)
-        mh_probs = micro_occurrences / np.sum(micro_occurrences)
         self.micro_occurrences = micro_occurrences
-        self.micro_probabilities = mh_probs
+        self.micro_probabilities = [x / sum(micro_occurrences) for x in micro_occurrences]
 
     def make_contacts_bins(
             self,
