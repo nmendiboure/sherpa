@@ -19,8 +19,11 @@ if __name__ == '__main__':
     seq1000 = str.lower(seq1000.split('\n')[0])
     seq500 = str.lower(seq500.split('\n')[0])
 
+    print("LY \n")
     filament.Filament.create_filament(yeast_genome, seq2000, "LY", 20000, 8, "../../data/pickle/")
+    print("L \n")
     filament.Filament.create_filament(yeast_genome, seq1000, "L", 20000, 8, "../../data/pickle/")
+    print("L500 \n")
     filament.Filament.create_filament(yeast_genome, seq500, "L500", 20000, 8, "../../data/pickle/")
 
     print("--- DONE ---")
