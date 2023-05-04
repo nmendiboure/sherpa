@@ -3,8 +3,6 @@
 import os
 import numpy as np
 
-from classes.genome import Genome
-from classes.filament import Filament
 from classes.donor import Donor
 import system.protocol as protocol
 import system.batch as batch
@@ -13,8 +11,18 @@ import system.simulation as simulation
 if __name__ == '__main__':
     cwd = os.getcwd()
 
+    #   Expected donor (LYS2) information / location
+    lys2 = Donor(
+        name='lys2',
+        chromosome='chr2',
+        strand="3to5",
+        positions=[p for p in np.arange(339258, 343437)],
+        bins=['chr2_320000_340000', 'chr2_340000_360000']
+    )
+
     #   CREATING BATCH
     batch = batch.Batch(name="mybatch")
+    print(f"Batch : {batch.uid}")
     batch_protocol = protocol.GlobalProtocol()
     batch_protocol.seed = 999
     batch_protocol.timepoints = 3600
@@ -30,29 +38,11 @@ if __name__ == '__main__':
     batch.protocol.checking()
     batch.dirs['cwd'] = cwd
     batch.build_dirs()
-    print(f"Batch : {batch.uid}")
+    batch.add_donor(lys2)
+    batch.load_pickle_objects()
 
     #   CREATING SIMULATION
     simu = simulation.Simu()
-
-    yeast_genome: Genome = Genome.load_pickle(cwd + '/data/pickle/yeast.gnm')
-    print('Pickle : Successful importation of yeast genome')
-
-    LY: Filament = Filament.load_pickle(cwd + '/data/pickle/LY.fil')
-    print(f'Pickle : Successful importation of LY filament ({LY.length} bp)')
-    LY.make_contacts_bins(data_dir=batch.dirs["data"], binning=batch.protocol.bins_size)
-
-    L: Filament = Filament.load_pickle(cwd + '/data/pickle/L.fil')
-    print(f'Pickle : Successful importation of L filament ({L.length} bp)')
-    L.make_contacts_bins(data_dir=batch.dirs["data"], binning=batch.protocol.bins_size)
-
-    L500: Filament = Filament.load_pickle(cwd + '/data/pickle/L500.fil')
-    print(f'Pickle : Successful importation of L500 filament ({L500.length} bp)')
-    L500.make_contacts_bins(data_dir=batch.dirs["data"], binning=batch.protocol.bins_size)
-
-    batch.genome = yeast_genome
-    batch.add_filament(LY, L, L500)
-
     simu_protocol = protocol.SimuProtocol()
     simu_protocol.kon = 0.5
     simu_protocol.koff1 = 0.1
@@ -67,15 +57,5 @@ if __name__ == '__main__':
     simu_protocol.consecutive_mismatches = 2
     simu.protocol = simu_protocol
 
-    #   Expected donor (LYS2) information / location
-    lys2 = Donor(
-        name='lys2',
-        chromosome='chr2',
-        strand="3to5",
-        positions=[p for p in np.arange(339258, 343437)],
-        bins=['chr2_320000_340000', 'chr2_340000_360000']
-    )
-
-    batch.add_donor(lys2)
     batch.add_simu(simu)
     batch.run()
