@@ -4,6 +4,9 @@ import pickle
 import numpy as np
 import pandas as pd
 
+import plotly.graph_objs as go
+from plotly.subplots import make_subplots
+
 from typing import Optional, List
 from Bio.Seq import Seq
 
@@ -41,20 +44,6 @@ class Filament(object):
         List of probabilities of being chosen for each microhomology.
     contacts_bins : dict
         Dictionary containing information about the contact bins.
-
-    Methods
-    -------
-    split_filament_microhomologies(kmer_size: int)
-        Split the filament sequence in microhomologies of size kmer_size.
-    compute_microhomologies_attributes(my_genome: genome.Genome, bin_size: int, verbose: Optional[bool] = True)
-        Compute attributes for each microhomology, such as occurrences in genome,
-        per chromosome, chromosome locations, etc.
-    make_contacts_bins(data_dir: str, binning: int)
-        Create contact bins based on the provided data directory and binning.
-    dump_pickle(output_dir: str)
-        Export the Filament object into a binary pickle object.
-    load_pickle(path: str)
-        Load a Filament object from a binary pickle object.
     """
 
     def __init__(self, sequence: str, name: str):
@@ -196,3 +185,50 @@ class Filament(object):
         filament = pickle.load(output)
         output.close()
         return filament
+
+    def microhomologies_distribution_scatter(self):
+        occ = self.micro_occurrences
+        uid = np.arange(len(occ))
+        micro_size = len(self.microhomologies[0].sequence)
+
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(
+            x=uid, y=occ, mode='markers', marker=dict(size=3)))
+        fig.update_layout(
+            title="Microhomologies of size {0} occurrence's distribution in the whole genome".format(micro_size),
+            xaxis_title="UID of microhomologies",
+            yaxis_title="Number of occurrences in the genome")
+        fig.show()
+
+    def microhomologies_distribution_boxplot(self):
+        micro_size = len(self.microhomologies[0].sequence)
+
+        fig = make_subplots(rows=1, cols=1)
+        fig.add_trace(go.Box(y=self.micro_occurrences, name='S.Cerevisiae'), row=1, col=1)
+        fig.update_layout(
+            title="Microhomologies of size {0} occurrence's distribution in the whole genome".format(micro_size),
+            xaxis_title="",
+            yaxis_title="Number of occurrence in the genome",
+            yaxis_type="log")
+        fig.show()
+
+    @staticmethod
+    def create_filament(
+            ref_genome: genome.Genome,
+            sequence: str,
+            name: str,
+            binning: int,
+            microhomology_size: int,
+            output_dir: str,
+            verbose: bool = False,
+            plot: bool = False
+    ):
+
+        my_filament = Filament(sequence=sequence, name=name)
+        my_filament.split_filament_microhomologies(kmer_size=microhomology_size)
+        my_filament.compute_microhomologies_attributes(my_genome=ref_genome, bin_size=binning, verbose=verbose)
+        my_filament.dump_pickle(output_dir=output_dir)
+
+        if plot:
+            my_filament.microhomologies_distribution_scatter()
+            my_filament.microhomologies_distribution_boxplot()
