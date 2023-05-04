@@ -221,10 +221,12 @@ class Filament(object):
             microhomology_size: int,
             output_dir: str,
             verbose: bool = False,
-            plot: bool = False
+            plot: bool = False,
+            void: bool = True
+
     ):
 
-        my_filament = Filament(sequence=sequence, name=name)
+        my_filament: Filament = Filament(sequence=sequence, name=name)
         my_filament.split_filament_microhomologies(kmer_size=microhomology_size)
         my_filament.compute_microhomologies_attributes(my_genome=ref_genome, bin_size=binning, verbose=verbose)
         my_filament.dump_pickle(output_dir=output_dir)
@@ -232,3 +234,8 @@ class Filament(object):
         if plot:
             my_filament.microhomologies_distribution_scatter()
             my_filament.microhomologies_distribution_boxplot()
+
+        if not void:
+            return my_filament
+        else:
+            return

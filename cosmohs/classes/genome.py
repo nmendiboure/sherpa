@@ -102,8 +102,14 @@ class Genome(object):
             file_path: str,
             read_format: str,
             desc: str,
-            output_dir
+            output_dir,
+            void: bool = True
     ):
-        my_genome = Genome(name=name, read_format=read_format, description=desc)
+        my_genome: Genome = Genome(name=name, read_format=read_format, description=desc)
         my_genome.import_chr_sequences(file_path)
         my_genome.dump_pickle(output_dir=output_dir)
+
+        if not void:
+            return my_genome
+        else:
+            return
