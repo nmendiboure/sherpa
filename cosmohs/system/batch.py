@@ -199,7 +199,7 @@ class Batch(object):
         if self.protocol.make_plots:
             self.plot()
 
-    def load_pickle_objects(self):
+    def load_pickle_objects(self, only_filaments: Optional[List[str]] = None):
         if not os.path.exists(self.dirs["pickle"]):
             raise ValueError(f"Directory '{self.dirs['pickle']}' does not exist.")
 
@@ -209,6 +209,9 @@ class Batch(object):
         my_genome: genome.Genome = genome.Genome.load_pickle(os.path.join(self.dirs["pickle"], genome_file))
         print(f"Pickle : Successful importation of {my_genome.name} genome")
         self.genome = my_genome
+
+        if only_filaments is not None:
+            filament_files = [f for f in filament_files if any(name in f for name in only_filaments)]
 
         for file in filament_files:
             my_filament: filament.Filament = filament.Filament.load_pickle(os.path.join(self.dirs["pickle"], file))
