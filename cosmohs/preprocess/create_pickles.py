@@ -2,15 +2,14 @@ import classes.genome as genome
 import classes.filament as filament
 
 if __name__ == '__main__':
-    genome.Genome.create_genome_object(
+    yeast_genome = genome.Genome.create_genome_object(
         name="yeast",
         file_path="../../data/yeast-genome/S288c-R64-2-1-v2014/Genome_S288c.fa",
         read_format="fasta",
         desc="S288c-R64-2-1-v2014",
-        output_dir="../../data/pickle/"
+        output_dir="../../data/pickle/",
+        void=False
     )
-
-    yeast_genome = genome.Genome.load_pickle('../../data/pickle/yeast.gnm')
 
     with open('../../data/inputs/sequences.txt', 'r') as f:
         seq2000, seq1000, seq500 = f.readlines()
