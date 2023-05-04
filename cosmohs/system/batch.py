@@ -7,6 +7,8 @@ from typing import List, Optional
 from datetime import datetime
 import concurrent.futures
 
+import classes.genome as genome
+import classes.filament as filament
 import system.protocol as protocol
 import system.simulation as simulation
 
@@ -27,6 +29,10 @@ class Batch(object):
         Unique ID of the batch, containing a timestamp.
     simulations : List[simulation.Simu]
         List of simulations contained in the batch.
+    filaments : list of Filament objects
+        List of nucleo-protein filaments (NPF).
+    genome : Genome object
+        Reference genome object.
     dirs : dict
         Dictionary containing directory paths for the batch and its simulations.
     protocol : protocol.GlobalProtocol
@@ -34,6 +40,8 @@ class Batch(object):
 
     Methods
     -------
+    add_filament(*new_filaments: filament.Filament)
+        Add a new filament to the batch
     add_simu(new_simu: simulation.Simu)
         Add a simulation to the batch and update its directory.
     set_seed()
@@ -66,8 +74,23 @@ class Batch(object):
         else:
             self.uid: str = name
         self.simulations: List[simulation.Simu] = []
+        self.filaments: List[filament.Filament] = []
+        self.genome: genome.Genome = genome.Genome(name='', read_format='')
         self.dirs: dict = {}
         self.protocol: protocol.GlobalProtocol = protocol.GlobalProtocol()
+
+    def add_filament(self, *new_filaments: filament.Filament):
+        """
+        Add one or more filament (npf) objects to the batch.
+
+        Parameters:
+        -----------
+        *new_filaments: Filament object(s)
+            One or more Filament (NPF) objects to be added.
+
+        """
+        for new_filament in new_filaments:
+            self.filaments.append(new_filament)
 
     def add_simu(self, new_simu: simulation.Simu):
         """
@@ -81,6 +104,8 @@ class Batch(object):
         new_simu.dirs = self.dirs
         for setting, value in self.protocol.__dict__.items():
             new_simu.protocol.__dict__[setting] = value
+        new_simu.filaments = self.filaments
+        new_simu.genome = self.genome
         new_simu.build_dirs()
         self.simulations.append(new_simu)
 

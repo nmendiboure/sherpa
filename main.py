@@ -16,8 +16,8 @@ if __name__ == '__main__':
     #   CREATING BATCH
     batch = batch.Batch(name="mybatch")
     batch_protocol = protocol.GlobalProtocol()
-    batch_protocol.seed = 720
-    batch_protocol.timepoints = 4400
+    batch_protocol.seed = 999
+    batch_protocol.timepoints = 3600
     batch_protocol.bins_size = 20*10**3
     batch_protocol.nb_cells = 1
     batch_protocol.threads = 1
@@ -37,27 +37,26 @@ if __name__ == '__main__':
 
     yeast_genome: Genome = Genome.load_pickle(cwd + '/data/pickle/yeast.gnm')
     print('Pickle : Successful importation of yeast genome')
-    simu.genome = yeast_genome
 
     LY: Filament = Filament.load_pickle(cwd + '/data/pickle/LY.fil')
     print(f'Pickle : Successful importation of LY filament ({LY.length} bp)')
     LY.make_contacts_bins(data_dir=batch.dirs["data"], binning=batch.protocol.bins_size)
-    simu.add_filament(LY)
 
-    # L: Filament = Filament.load_pickle(cwd + '/data/pickle/L.fil')
-    # print(f'Pickle : Successful importation of L filament ({L.length} bp)')
-    # L.make_contacts_bins(data_dir=batch.dirs["data"], binning=batch.protocol.bins_size)
-    # simu.add_filament(L)
-    #
-    # L500: Filament = Filament.load_pickle(cwd + '/data/pickle/L500.fil')
-    # print(f'Pickle : Successful importation of L500 filament ({L500.length} bp)')
-    # L500.make_contacts_bins(data_dir=batch.dirs["data"], binning=batch.protocol.bins_size)
-    # simu.add_filament(L500)
+    L: Filament = Filament.load_pickle(cwd + '/data/pickle/L.fil')
+    print(f'Pickle : Successful importation of L filament ({L.length} bp)')
+    L.make_contacts_bins(data_dir=batch.dirs["data"], binning=batch.protocol.bins_size)
+
+    L500: Filament = Filament.load_pickle(cwd + '/data/pickle/L500.fil')
+    print(f'Pickle : Successful importation of L500 filament ({L500.length} bp)')
+    L500.make_contacts_bins(data_dir=batch.dirs["data"], binning=batch.protocol.bins_size)
+
+    batch.genome = yeast_genome
+    batch.add_filament(LY, L, L500)
 
     simu_protocol = protocol.SimuProtocol()
-    simu_protocol.kon = 0.9
-    simu_protocol.koff1 = 0.2
-    simu_protocol.koff2 = 0.05
+    simu_protocol.kon = 0.5
+    simu_protocol.koff1 = 0.1
+    simu_protocol.koff2 = 0.025
     simu_protocol.ke1 = 0.000001
     simu_protocol.ke2 = 0.000001
     simu_protocol.prop_rad54 = 1/250

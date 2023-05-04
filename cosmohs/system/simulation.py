@@ -68,18 +68,6 @@ class Simu(object):
         """
         self.donors[new_donor.name] = new_donor
 
-    def add_filament(self, new_filament: Filament):
-        """
-        Add a new filament (npf) to the simulation.
-
-        Parameters:
-        -----------
-        new_filament: Filament object
-            Filament (NPF) object to be added.
-
-        """
-        self.filaments.append(new_filament)
-
     def make_logfile(self):
         """
         Create a logfile of the simulation parameters inside the simulation directory
