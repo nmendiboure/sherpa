@@ -11,7 +11,6 @@ if __name__ == "__main__":
         outputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/mybatch/simu_0/plots"
     )
 
-
     # traj.plot_timeseries(
     #     inputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/timeseries",
     #     outputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/plots",

@@ -11,6 +11,21 @@ def load_data(file_path):
     return data["matrix"], data["rad54"], data["rdh54"]
 
 
+def get_protein_scatter_data(proteins_positions, y_value, colors):
+    non_zero_indices = np.nonzero(proteins_positions)[0]
+    x_data = non_zero_indices
+    y_data = np.full(len(non_zero_indices), y_value)
+    colors_data = [colors[pos] for pos in proteins_positions[non_zero_indices]]
+
+    return go.Scatter(
+        x=x_data,
+        y=y_data,
+        mode='markers',
+        marker=dict(color=colors_data, size=10),
+        showlegend=False
+    )
+
+
 def filament_view(inputs_dir: str, outputs_dir: str, how_many: int = 10):
     data_dict: dict = defaultdict(list)
 
@@ -32,8 +47,8 @@ def filament_view(inputs_dir: str, outputs_dir: str, how_many: int = 10):
         }
 
     for filament in data_dict:
-        for ii_mat, mat in enumerate(data_dict[filament]["matrix"]):
-            colors = {
+        for ii_cell, mat in enumerate(data_dict[filament]["matrix"]):
+            colors_heatmap = {
                 0: 'rgb(240,240,240)',
                 1: 'rgb(135,206,235)',
                 2: 'rgb(144,238,144)',
@@ -41,28 +56,44 @@ def filament_view(inputs_dir: str, outputs_dir: str, how_many: int = 10):
                 4: 'rgb(0,100,0)'
             }
 
+            colors_rad54_rdh54 = {
+                5: 'rgb(178,34,34)',
+                6: 'rgb(255,127,80)'
+            }
+
             heatmap_data = go.Heatmap(
                 z=mat,
-                colorscale=[[i / 4, c] for i, c in colors.items()],
+                colorscale=[[i / 4, c] for i, c in colors_heatmap.items()],
                 showscale=False
             )
 
-            fig = go.Figure(data=[heatmap_data])
-            fig['layout']['yaxis']['autorange'] = "reversed"
+            rad54_pos = data_dict[filament]['rad54'][ii_cell]
+            rdh54_pos = data_dict[filament]['rdh54'][ii_cell]
+            rad54_rdh54_positions = np.zeros(mat.shape[1], dtype="int16")
+            rad54_rdh54_positions[rad54_pos.ravel()] = 5
+            rad54_rdh54_positions[rdh54_pos.ravel()] = 6
+
+            protein_scatter = get_protein_scatter_data(rad54_rdh54_positions, 20, colors_rad54_rdh54)
+            fig = go.Figure(data=[heatmap_data, protein_scatter])
+            w, h = 2100, 950
             fig.update_layout(
                 title='Position state evolution over time',
                 xaxis_title='Position',
                 yaxis_title='Time',
-                width=2100,
-                height=950,
-                margin=dict(l=60, r=50, t=75, b=50)
+                width=w,
+                height=h,
+                margin=dict(l=60, r=50, t=100, b=50)
             )
 
-            legend_x, legend_y = 0.5, 1.04
+            fig.update_xaxes(range=[0, mat.shape[1]])
+            fig.update_yaxes(range=[mat.shape[0], 0])
+
+            legend_x, legend_y = 0.3, 1.04
             square_size = 0.015
             gap = 0.03
 
-            for i, (state, color) in enumerate(colors.items()):
+            all_colors = colors_heatmap | colors_rad54_rdh54
+            for i, (state, color) in enumerate(all_colors.items()):
                 fig.add_shape(type="rect",
                               x0=legend_x + i * (square_size + gap + 0.05),
                               x1=legend_x + square_size + i * (square_size + gap + 0.05),
@@ -86,9 +117,11 @@ def filament_view(inputs_dir: str, outputs_dir: str, how_many: int = 10):
                                          1: "Heterologous, not invaded",
                                          2: "Homologous, not invaded",
                                          3: "Heterologous, invaded",
-                                         4: "Homologous, invaded"}[state],
+                                         4: "Homologous, invaded",
+                                         5: "RAD54",
+                                         6: "RDH54"}[state],
                                    showarrow=False,
                                    xanchor="left",
                                    font=dict(size=14, family="Arial Bold"))
 
-            fig.write_image(os.path.join(outputs_dir, f"{filament}_occupancy_view_cell_{ii_mat}.png"))
+            fig.write_image(os.path.join(outputs_dir, f"{filament}_occupancy_view_cell_{ii_cell}.png"))
