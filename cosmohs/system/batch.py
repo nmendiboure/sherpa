@@ -220,7 +220,7 @@ class Batch(object):
             self.add_filaments(my_filament)
 
     @staticmethod
-    def read_from_file(path):
+    def read_simu_protocol_from_file(path):
         """
         Read batch parameters from a CSV file.
 
