@@ -40,23 +40,6 @@ class Batch(object):
         Dictionary containing directory paths for the batch and its simulations.
     protocol : protocol.GlobalProtocol
         Global protocol for the batch.
-
-    Methods
-    -------
-    add_filament(*new_filaments: filament.Filament)
-        Add a new filament to the batch
-    add_simu(new_simu: simulation.Simu)
-        Add a simulation to the batch and update its directory.
-    set_seed()
-        Set the random seed for the batch.
-    make_logfile()
-        Create a logfile of the batch parameters.
-    build_dirs()
-        Build the directory structure for the batch and its simulations.
-    run()
-        Run the simulations in the batch.
-    read_from_file(path)
-        Read a CSV file and create a list of SimuProtocols based on its contents.
     """
 
     def __init__(self, name: Optional[str] = None):
@@ -83,7 +66,7 @@ class Batch(object):
         self.dirs: dict = {}
         self.protocol: protocol.GlobalProtocol = protocol.GlobalProtocol()
 
-    def add_filament(self, *new_filaments: filament.Filament):
+    def add_filaments(self, *new_filaments: filament.Filament):
         """
         Add one or more filament (npf) objects to the batch.
 
@@ -156,6 +139,7 @@ class Batch(object):
         Build the directory structure for the batch and its simulations.
         """
         self.dirs['data'] = os.path.join(self.dirs['cwd'], 'data')
+        self.dirs['pickle'] = os.path.join(self.dirs['data'], 'pickle')
         self.dirs['records'] = os.path.join(self.dirs['data'], 'records')
         self.dirs['batch'] = os.path.join(self.dirs['records'], self.uid)
         if not os.path.exists(self.dirs['batch']):
@@ -215,6 +199,23 @@ class Batch(object):
         if self.protocol.make_plots:
             self.plot()
 
+    def load_pickle_objects(self):
+        if not os.path.exists(self.dirs["pickle"]):
+            raise ValueError(f"Directory '{self.dirs['pickle']}' does not exist.")
+
+        genome_file = [f for f in os.listdir(self.dirs["pickle"]) if f.endswith('.gnm')][0]
+        filament_files = [f for f in os.listdir(self.dirs["pickle"]) if f.endswith('.fil')]
+
+        my_genome: genome.Genome = genome.Genome.load_pickle(os.path.join(self.dirs["pickle"], genome_file))
+        print(f"Pickle : Successful importation of {my_genome.name} genome")
+        self.genome = my_genome
+
+        for file in filament_files:
+            my_filament: filament.Filament = filament.Filament.load_pickle(os.path.join(self.dirs["pickle"], file))
+            print(f"Pickle : Successful importation of {my_filament.name} filament ({my_filament.length} bp)")
+            my_filament.make_contacts_bins(data_dir=self.dirs["data"], binning=self.protocol.bins_size)
+            self.add_filaments(my_filament)
+
     @staticmethod
     def read_from_file(path):
         """
@@ -248,4 +249,3 @@ class Batch(object):
 
             simu_protocol_list.append(new_simu_protocol)
         return simu_protocol_list
-
