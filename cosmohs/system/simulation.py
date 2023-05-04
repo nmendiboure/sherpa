@@ -19,7 +19,7 @@ from classes.filament import Filament
 from classes.donor import Donor
 from system.protocol import SimuProtocol
 from system.experiment import PopTimeSeries, BindingTimeSeries, \
-    FilamentContactBins, DloopContactBins, FilamentFootprint
+    FilamentContactBins, DloopContactBins
 
 
 class Simu(object):
@@ -230,7 +230,7 @@ class Simu(object):
                 #   All the rad54 have to placed randomly along the filament
                 occupied_npf.place_rad54_rdh54()
 
-                filament_fp = FilamentFootprint(timepoints=timepoints, length=filament.length)
+                filament_footprint: np.ndarray = np.zeros((timepoints, filament.length), dtype=np.int16)
 
                 """ --- FOR EACH TIME STEP --- """
                 if progressbar:
@@ -327,7 +327,7 @@ class Simu(object):
                     occupancies, heterologies, homologies, current_filament_contacts = \
                         occupied_npf.get_binding_states(donor=self.donors["lys2"])
 
-                    filament_fp.state[t] = occupied_npf.occupancy_state
+                    filament_footprint[t] = occupied_npf.occupancy_state
                     prob_detection = homologies / self.protocol.crosslink_density
                     if prob_detection > 1:
                         prob_detection = 1
@@ -395,8 +395,11 @@ class Simu(object):
                         sleep(1e-8)
                     #   go next time step
 
-                filament_fp.save(os.path.join(self.dirs["footprints"], f"{filament.name}_footprint_cell_{cell}.npz"),
-                                 compressed=True)
+                np.savez_compressed(os.path.join(self.dirs["footprints"], f"{filament.name}_footprint_cell_{cell}.npz"),
+                                    matrix=filament_footprint,
+                                    rad54=occupied_npf.rad54_positions,
+                                    rdh54=occupied_npf.rdh54_positions)
+
                 if progressbar:
                     f_pbar.update(1)
                     sleep(1e-4)

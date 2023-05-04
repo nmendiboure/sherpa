@@ -278,31 +278,3 @@ class BindingTimeSeries(object):
              'homologies': np.concatenate([self.homologies[f] for f in self.filaments])
             })
         return df
-
-
-class FilamentFootprint(object):
-    """
-    A class used to represent the filament footprint.
-
-    Attributes
-    ----------
-    state : np.ndarray
-        A numpy array containing the state of the filament footprint over time.
-    """
-    def __init__(self, timepoints: int, length: int):
-        """
-        Parameters
-        ----------
-        timepoints : int
-            The number of timepoints in the simulation.
-        length : int
-            The length of the filament.
-        """
-        self.state: np.ndarray = np.zeros((timepoints, length), dtype=np.int16)
-
-    def save(self, path: str, compressed: bool = True):
-        if compressed:
-            np.savez_compressed(path, data=self.state)
-        else:
-            np.savetxt(path, self.state, delimiter="\t", fmt='%d')
-
