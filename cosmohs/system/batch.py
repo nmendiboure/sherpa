@@ -199,14 +199,21 @@ class Batch(object):
         if self.protocol.make_plots:
             self.plot()
 
-    def load_pickle_objects(self, only_filaments: Optional[List[str]] = None):
-        if not os.path.exists(self.dirs["pickle"]):
-            raise ValueError(f"Directory '{self.dirs['pickle']}' does not exist.")
+    def load_pickle_objects(
+            self,
+            pickles_dir: Optional[str] = None,
+            only_filaments: Optional[List[str]] = None
+    ):
+        if not pickles_dir:
+            pickles_dir = self.dirs['pickle']
 
-        genome_file = [f for f in os.listdir(self.dirs["pickle"]) if f.endswith('.gnm')][0]
-        filament_files = [f for f in os.listdir(self.dirs["pickle"]) if f.endswith('.fil')]
+        if not os.path.exists(pickles_dir):
+            raise ValueError(f"Directory '{pickles_dir}' does not exist.")
 
-        my_genome: genome.Genome = genome.Genome.load_pickle(os.path.join(self.dirs["pickle"], genome_file))
+        genome_file = [f for f in os.listdir(pickles_dir) if f.endswith('.gnm')][0]
+        filament_files = [f for f in os.listdir(pickles_dir) if f.endswith('.fil')]
+
+        my_genome: genome.Genome = genome.Genome.load_pickle(os.path.join(pickles_dir, genome_file))
         print(f"Pickle : Successful importation of {my_genome.name} genome")
         self.genome = my_genome
 
@@ -214,7 +221,7 @@ class Batch(object):
             filament_files = [f for f in filament_files if any(name in f for name in only_filaments)]
 
         for file in filament_files:
-            my_filament: filament.Filament = filament.Filament.load_pickle(os.path.join(self.dirs["pickle"], file))
+            my_filament: filament.Filament = filament.Filament.load_pickle(os.path.join(pickles_dir, file))
             print(f"Pickle : Successful importation of {my_filament.name} filament ({my_filament.length} bp)")
             my_filament.make_contacts_bins(data_dir=self.dirs["data"], binning=self.protocol.bins_size)
             self.add_filaments(my_filament)
