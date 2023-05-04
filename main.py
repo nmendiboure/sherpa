@@ -76,6 +76,6 @@ if __name__ == '__main__':
         bins=['chr2_320000_340000', 'chr2_340000_360000']
     )
 
-    simu.add_donor(lys2)
+    batch.add_donor(lys2)
     batch.add_simu(simu)
     batch.run()

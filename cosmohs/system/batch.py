@@ -3,12 +3,13 @@ import shutil
 import numpy as np
 import pandas as pd
 import random
-from typing import List, Optional
+from typing import List, Optional, Dict
 from datetime import datetime
 import concurrent.futures
 
 import classes.genome as genome
 import classes.filament as filament
+import classes.donor as donor
 import system.protocol as protocol
 import system.simulation as simulation
 
@@ -33,6 +34,8 @@ class Batch(object):
         List of nucleo-protein filaments (NPF).
     genome : Genome object
         Reference genome object.
+    donors : dict
+        Dictionary of donor object(s)
     dirs : dict
         Dictionary containing directory paths for the batch and its simulations.
     protocol : protocol.GlobalProtocol
@@ -76,6 +79,7 @@ class Batch(object):
         self.simulations: List[simulation.Simu] = []
         self.filaments: List[filament.Filament] = []
         self.genome: genome.Genome = genome.Genome(name='', read_format='')
+        self.donors: Dict[str, donor.Donor] = {}
         self.dirs: dict = {}
         self.protocol: protocol.GlobalProtocol = protocol.GlobalProtocol()
 
@@ -92,6 +96,19 @@ class Batch(object):
         for new_filament in new_filaments:
             self.filaments.append(new_filament)
 
+    def add_donor(self, *new_donors: donor.Donor):
+        """
+        Add one or more donor to the simulation.
+
+        Parameters:
+        -----------
+        *new_donor : Donor object
+           One or more Donor object to be added.
+
+        """
+        for new_donor in new_donors:
+            self.donors[new_donor.name] = new_donor
+
     def add_simu(self, new_simu: simulation.Simu):
         """
         Add a simulation to the batch and update its directory.
@@ -106,6 +123,7 @@ class Batch(object):
             new_simu.protocol.__dict__[setting] = value
         new_simu.filaments = self.filaments
         new_simu.genome = self.genome
+        new_simu.donors = self.donors
         new_simu.build_dirs()
         self.simulations.append(new_simu)
 

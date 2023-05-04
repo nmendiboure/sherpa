@@ -37,7 +37,7 @@ class Simu(object):
     genome : Genome object
         Reference genome object.
     donors : dict
-        Dictionary of donor objects.
+        Dictionary of donor object(s).
     dirs : dict
         Dictionary of directories to store data and results.
 
@@ -55,18 +55,6 @@ class Simu(object):
         self.donors: Dict[str, Donor] = {}
         self.dirs: Dict[str] = {}
         Simu.next_id += 1
-
-    def add_donor(self, new_donor: Donor):
-        """
-        Add a new donor to the simulation.
-
-        Parameters:
-        -----------
-        new_donor : Donor object
-            Donor object to be added.
-
-        """
-        self.donors[new_donor.name] = new_donor
 
     def make_logfile(self):
         """
