@@ -1,11 +1,12 @@
 import postprocess.trajectories as traj
-import postprocess.barplot as barp
+import postprocess.barplot as bar
 import postprocess.heatmap as heat
+import postprocess.footprint as fp
 
 
 if __name__ == "__main__":
 
-    traj.filament_view(
+    fp.filament_view(
         inputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/mybatch/simu_0/footprints",
         outputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/mybatch/simu_0/plots"
     )
