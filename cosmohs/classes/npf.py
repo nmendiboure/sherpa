@@ -60,6 +60,7 @@ class OccupancyNPF(object):
         self.occupancy_state: np.ndarray = np.zeros(length, dtype=int)
         self.nb_rad54: int = nb_rad54
         self.nb_rdh54: int = nb_rdh54
+        self.rad54_rdh54_positions: np.ndarray = np.array([], dtype=int)
         self.rad54_positions: np.ndarray = np.array([], dtype=int)
         self.rdh54_positions: np.ndarray = np.array([], dtype=int)
         self.forbidden_sites: set = set()
