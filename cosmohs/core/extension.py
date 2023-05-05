@@ -1,7 +1,5 @@
 from typing import List
 
-import numpy as np
-
 import utils.tools as tools
 from classes.npf import OccupancyNPF
 from classes.genome import Genome
@@ -53,8 +51,6 @@ def pre_extension(
 
     for fragment in npf.fragments.values():
         if fragment.extendable == 'yes' or fragment.extendable == 'nomore':
-            continue
-        if fragment.invaded == 'yes' or fragment.donor_type == 'potential':
             continue
 
         donor_chr_id = fragment.donor_chr
