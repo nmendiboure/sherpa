@@ -105,10 +105,18 @@ class Simu(object):
         else:
             shutil.rmtree(self.dirs['simu'])
             os.makedirs(self.dirs['simu'])
+        #   making tables and text results directories
         os.makedirs(self.dirs['timeseries'])
         os.makedirs(self.dirs['footprints'])
         os.makedirs(self.dirs['bins'])
+
+        #   making plots directories
         os.makedirs(self.dirs['plots'])
+        os.makedirs(os.path.join(self.dirs['plots'], "trajectories"))
+        os.makedirs(os.path.join(self.dirs['plots'], "heatmaps"))
+        os.makedirs(os.path.join(self.dirs['plots'], "footprints"))
+        os.makedirs(os.path.join(self.dirs['plots'], "barplots"))
+
         self.make_logfile()
 
     def run(self):
