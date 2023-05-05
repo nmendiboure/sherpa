@@ -88,7 +88,7 @@ def contacts_heatmap(
         fig['layout']['yaxis']['autorange'] = "reversed"
 
         fig.update_layout(
-            title=dict(text=f"{f_name} filament contacts per chromosome bins over time", font=dict(size=42)),
+            title=dict(text=f"{f_name} {contact_type} contacts per chromosome bins over time", font=dict(size=42)),
             yaxis_title=dict(text="Time (no. unit)", font=dict(size=36)),
             xaxis=dict(
                 showticklabels=False,
