@@ -16,6 +16,7 @@ import system.simulation as simulation
 import postprocess.trajectories as traj
 import postprocess.barplot as bar
 import postprocess.heatmap as heat
+import postprocess.footprint as fp
 
 import utils.tools as tools
 
@@ -163,17 +164,32 @@ class Batch(object):
         """
         for sim in self.simulations:
             traj.plot_timeseries(
-                inputs_dir=sim.dirs["timeseries"], outputs_dir=sim.dirs["plots"], plot_type="trajectories")
+                inputs_dir=sim.dirs["timeseries"],
+                outputs_dir=os.path.join(sim.dirs['plots'], "trajectories"),
+                plot_type="trajectories")
             traj.plot_timeseries(
-                inputs_dir=sim.dirs["simu"], outputs_dir=sim.dirs["plots"], plot_type="population")
+                inputs_dir=sim.dirs["simu"],
+                outputs_dir=os.path.join(sim.dirs['plots'], "trajectories"),
+                plot_type="population")
             heat.contacts_heatmap(
-                inputs_dir=sim.dirs["bins"], outputs_dir=sim.dirs["plots"], contact_type="filament")
+                inputs_dir=sim.dirs["bins"],
+                outputs_dir=os.path.join(sim.dirs['plots'], "heatmaps"),
+                contact_type="filament")
             heat.contacts_heatmap(
-                inputs_dir=sim.dirs["bins"], outputs_dir=sim.dirs["plots"], contact_type="dloop")
+                inputs_dir=sim.dirs["bins"],
+                outputs_dir=os.path.join(sim.dirs['plots'], "heatmaps"),
+                contact_type="dloop")
             bar.dloop_bins_barplot(
-                inputs_dir=sim.dirs["bins"], outputs_dir=sim.dirs["plots"], plot_type="count")
+                inputs_dir=sim.dirs["bins"],
+                outputs_dir=os.path.join(sim.dirs['plots'], "barplots"),
+                plot_type="count")
             bar.dloop_bins_barplot(
-                inputs_dir=sim.dirs["bins"], outputs_dir=sim.dirs["plots"], plot_type="avg_size")
+                inputs_dir=sim.dirs["bins"],
+                outputs_dir=os.path.join(sim.dirs['plots'], "barplots"),
+                plot_type="avg_size")
+            fp.filament_view(
+                inputs_dir=sim.dirs["footprints"],
+                outputs_dir=os.path.join(sim.dirs['plots'], "footprints"))
 
     def run(self):
         """
@@ -250,8 +266,8 @@ class Batch(object):
             new_simu_protocol.koff2 = row['koff2']
             new_simu_protocol.ke1 = row['ke1']
             new_simu_protocol.ke2 = row['ke1']
-            new_simu_protocol.prop_rad54 = int(row['prop_rad54'])
-            new_simu_protocol.prop_rdh54 = int(row['prop_rdh54'])
+            new_simu_protocol.prop_rad54 = row['prop_rad54']
+            new_simu_protocol.prop_rdh54 = row['prop_rdh54']
             new_simu_protocol.rad54_footprint = row['rad54_footprint']
             new_simu_protocol.rad54_tolerance = row['rad54_tolerance']
             new_simu_protocol.threshold_mismatches = int(row['cutoff_mm'])
