@@ -6,6 +6,8 @@ from utils.tools import varange
 from classes.fragment import Fragment
 from classes.dloop import Dloop
 from classes.donor import Donor
+from system.global_vars import GlobalVars
+from system.experiment import FilamentRecordStats
 
 
 class OccupancyNPF(object):
@@ -58,6 +60,7 @@ class OccupancyNPF(object):
         self.length: int = length
         self.microhomology_size: int = micro_size
         self.occupancy_state: np.ndarray = np.zeros(length, dtype=int)
+        # self.records: FilamentRecordStats = FilamentRecordStats()
         self.nb_rad54: int = nb_rad54
         self.nb_rdh54: int = nb_rdh54
         self.rad54_rdh54_positions: np.ndarray = np.array([], dtype=int)
@@ -70,6 +73,8 @@ class OccupancyNPF(object):
         if rad54_footprint <= rad54_tolerance:
             rad54_tolerance = 1
         self.rad54_tolerance = rad54_tolerance
+
+        self.global_vars = GlobalVars()
 
     def deepcopy(self):
         """

@@ -17,6 +17,7 @@ from classes.npf import OccupancyNPF
 from classes.genome import Genome
 from classes.filament import Filament
 from classes.donor import Donor
+from system.global_vars import GlobalVars
 from system.protocol import SimuProtocol
 from system.experiment import PopTimeSeries, BindingTimeSeries, \
     FilamentContactBins, DloopContactBins
@@ -237,13 +238,15 @@ class Simu(object):
 
                 #   All the rad54 have to placed randomly along the filament
                 occupied_npf.place_rad54_rdh54()
-
                 filament_footprint: np.ndarray = np.zeros((timepoints, filament.length), dtype=np.int16)
+
+                global_vars = GlobalVars()
 
                 """ --- FOR EACH TIME STEP --- """
                 if progressbar:
                     t_pbar.reset()
                 for t in range(timepoints):
+                    global_vars.timepoint = t
                     if len(occupied_npf.fragments) > 0:
                         """
                         #####################################################################
@@ -273,7 +276,6 @@ class Simu(object):
                     #   Search for every free site on the filament if we can bind another microhomology
                     genome_wide_sei(
                         npf=occupied_npf,
-                        current_timestep=t,
                         initial_binding_tries=sei_bindings_tries,
                         filament=filament,
                         kon=self.protocol.kon,
@@ -313,7 +315,7 @@ class Simu(object):
                     #       - rad54 only move from 3' to 5'
                     #       - rad54 movement are stopped if it encounters another rad54,
                     #           or a too high number of mismatches
-                    dloop_formation(npf=occupied_npf, current_timestep=t)
+                    dloop_formation(npf=occupied_npf)
 
                     #   In the same way we have koff (1) to disrupt and regulates microhomologies binding
                     #   and fragment extensions, we now have koff (2) which acts similar but only over the dloop,

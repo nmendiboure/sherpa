@@ -22,7 +22,6 @@ from classes.dloop import Dloop
 def genome_wide_sei(
         npf: OccupancyNPF,
         initial_binding_tries: int,
-        current_timestep: int,
         filament: Filament,
         kon: float,
         bins_matrix: np.ndarray,
@@ -38,8 +37,6 @@ def genome_wide_sei(
         Contains also information about the motor RAD54, and the formed D-loops
     initial_binding_tries : int
         Maximum number of binding site combinations.
-    current_timestep : int
-        Timestep to save the creation time for the fragments.
     filament : Filament
         A filament object containing current filament identity, length,
         sequence, and microhomologies.
@@ -149,7 +146,7 @@ def genome_wide_sei(
 
         new_fragment = Fragment(sequence=filament.micro_sequences[match], uid=match_uid)
         new_fragment.positions = match_cover
-        new_fragment.creation_time = current_timestep
+        new_fragment.creation_time = npf.global_vars.timepoint
         new_fragment.span = [match_cover[0], match_cover[-1]]
         new_fragment.donor_positions = [donor_pos[ii_match] + i for i in range(8)]
         new_fragment.donor_chr = donor_chr[ii_match]
@@ -165,7 +162,7 @@ def genome_wide_sei(
 """
 
 
-def dloop_formation(npf: OccupancyNPF, current_timestep: int):
+def dloop_formation(npf: OccupancyNPF):
 
     """
     Determine dloop formation based on the properties of OccupancyNPF object.
@@ -175,9 +172,6 @@ def dloop_formation(npf: OccupancyNPF, current_timestep: int):
     npf : OccupancyNPF Object
         Contains information about bound fragments, bound microhomologies, and NFP occupancies
         Contains also information about the motor RAD54, and the formed D-loops
-    current_timestep : int
-        Current timestep of the simulation.
-
     Returns
     -------
     None
@@ -210,7 +204,7 @@ def dloop_formation(npf: OccupancyNPF, current_timestep: int):
         new_dloop.type = fragment.donor_type
         new_dloop.size = new_dloop.span[1] - new_dloop.span[0] + 1
         new_dloop.fragment_uid = fragment.uid
-        new_dloop.creation_time = current_timestep
+        new_dloop.creation_time = npf.global_vars.timepoint
         new_dloop.donor_positions = fragment.donor_positions
         new_dloop.donor_bin = fragment.donor_bin
 
