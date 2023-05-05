@@ -3,6 +3,65 @@ import pandas as pd
 from typing import List, Dict
 
 
+class BindingTimeSeries(object):
+    """
+    A class used to represent the binding time series data.
+
+    Attributes
+    ___________
+
+    timepoints : int
+    The number of timepoints in the simulation.
+    filaments : List[str]
+        A list containing the identifiers of the filaments.
+    bound : Dict[str, np.ndarray]
+        A dictionary containing the bound status data for each filament.
+    heterologies : Dict[str, np.ndarray]
+        A dictionary containing the heterologies data for each filament.
+    homologies : Dict[str, np.ndarray]
+        A dictionary containing the homologies data for each filament.
+
+    Methods
+    -------
+    to_pandas()
+        Converts the binding time series data into a pandas DataFrame.
+    """
+    def __init__(self, timepoints: int, filaments: List[str]):
+        """
+        Parameters
+        ----------
+        timepoints : int
+            The number of timepoints in the simulation.
+        filaments : List[str]
+            A list containing the identifiers of the filaments.
+        """
+        self.timepoints: int = timepoints
+        self.filaments: List[str] = filaments
+        self.bound: Dict[str, np.ndarray] = {fl: np.zeros(timepoints, dtype=int) for fl in filaments}
+        self.heterologies: Dict[str, np.ndarray] = {fl: np.zeros(timepoints, dtype=int) for fl in filaments}
+        self.homologies: Dict[str, np.ndarray] = {fl: np.zeros(timepoints, dtype=int) for fl in filaments}
+
+    def to_pandas(self) -> pd.DataFrame:
+        """
+        Converts the binding time series data into a pandas DataFrame.
+
+        Returns
+        -------
+        pd.DataFrame
+            A pandas DataFrame containing the binding time series data.
+        """
+
+        df = pd.DataFrame(
+            {
+             'timepoint': np.tile(np.arange(self.timepoints, dtype=int), len(self.filaments)),
+             'filament': np.repeat(self.filaments, self.timepoints),
+             'bound': np.concatenate([self.bound[f] for f in self.filaments]),
+             'heterologies': np.concatenate([self.heterologies[f] for f in self.filaments]),
+             'homologies': np.concatenate([self.homologies[f] for f in self.filaments])
+            })
+        return df
+
+
 class PopTimeSeries(object):
     """
     A class used to represent a population timeseries where individual cell trajectories are aggregated and compared
@@ -221,60 +280,27 @@ class DloopContactBins(object):
         return df1
 
 
-class BindingTimeSeries(object):
-    """
-    A class used to represent the binding time series data.
+class FilamentRecordStats(object):
+    def __init__(self):
 
-    Attributes
-    ___________
+        self.first_passage_time: int = -1
+        self.ten_percents_homologous_time: int = -1
+        self.twenty_percents_homologous_time: int = -1
+        self.nb_associations: int = 0
+        self.nb_homologous_association: int = 0
 
-    timepoints : int
-    The number of timepoints in the simulation.
-    filaments : List[str]
-        A list containing the identifiers of the filaments.
-    bound : Dict[str, np.ndarray]
-        A dictionary containing the bound status data for each filament.
-    heterologies : Dict[str, np.ndarray]
-        A dictionary containing the heterologies data for each filament.
-    homologies : Dict[str, np.ndarray]
-        A dictionary containing the homologies data for each filament.
+        self.first_dloop_time: int = -1
+        self.first_dloop_on_donor_time: int = -1
+        self.nb_dloops: int = 0
+        self.nb_dloops_on_donor: int = 0
 
-    Methods
-    -------
-    to_pandas()
-        Converts the binding time series data into a pandas DataFrame.
-    """
-    def __init__(self, timepoints: int, filaments: List[str]):
-        """
-        Parameters
-        ----------
-        timepoints : int
-            The number of timepoints in the simulation.
-        filaments : List[str]
-            A list containing the identifiers of the filaments.
-        """
-        self.timepoints: int = timepoints
-        self.filaments: List[str] = filaments
-        self.bound: Dict[str, np.ndarray] = {fl: np.zeros(timepoints, dtype=int) for fl in filaments}
-        self.heterologies: Dict[str, np.ndarray] = {fl: np.zeros(timepoints, dtype=int) for fl in filaments}
-        self.homologies: Dict[str, np.ndarray] = {fl: np.zeros(timepoints, dtype=int) for fl in filaments}
+        self.koff1_disruptions_count: int = 0
+        self.koff1_disruptions_size: int = 0
+        self.koff2_disruptions_count: int = 0
 
-    def to_pandas(self) -> pd.DataFrame:
-        """
-        Converts the binding time series data into a pandas DataFrame.
+        self.recombination_start_time: int = -1
+        self.recombination_location: int = -1
+        self.recombination_donor_location: str = ""
+        self.recombination_type: str = ""
 
-        Returns
-        -------
-        pd.DataFrame
-            A pandas DataFrame containing the binding time series data.
-        """
 
-        df = pd.DataFrame(
-            {
-             'timepoint': np.tile(np.arange(self.timepoints, dtype=int), len(self.filaments)),
-             'filament': np.repeat(self.filaments, self.timepoints),
-             'bound': np.concatenate([self.bound[f] for f in self.filaments]),
-             'heterologies': np.concatenate([self.heterologies[f] for f in self.filaments]),
-             'homologies': np.concatenate([self.homologies[f] for f in self.filaments])
-            })
-        return df

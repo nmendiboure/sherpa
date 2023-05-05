@@ -60,7 +60,7 @@ class OccupancyNPF(object):
         self.length: int = length
         self.microhomology_size: int = micro_size
         self.occupancy_state: np.ndarray = np.zeros(length, dtype=int)
-        # self.records: FilamentRecordStats = FilamentRecordStats()
+        self.records: FilamentRecordStats = FilamentRecordStats()
         self.nb_rad54: int = nb_rad54
         self.nb_rdh54: int = nb_rdh54
         self.rad54_rdh54_positions: np.ndarray = np.array([], dtype=int)
@@ -176,7 +176,7 @@ class OccupancyNPF(object):
             homologous : int,
             bins_contacts : Dict
         """
-        self.occupancy_state = np.zeros(self.length, dtype=int)
+        self.occupancy_state = np.zeros(self.length, dtype=np.int8)
         occupancy_mapping = {(False, False): 1, (True, False): 2, (False, True): 3, (True, True): 4}
 
         bins_contacts = {}

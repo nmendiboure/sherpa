@@ -238,7 +238,7 @@ class Simu(object):
 
                 #   All the rad54 have to placed randomly along the filament
                 occupied_npf.place_rad54_rdh54()
-                filament_footprint: np.ndarray = np.zeros((timepoints, filament.length), dtype=np.int16)
+                filament_footprint: np.ndarray = np.zeros((timepoints, filament.length), dtype=np.int8)
 
                 global_vars = GlobalVars()
 
