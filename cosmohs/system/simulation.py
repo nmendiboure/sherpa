@@ -3,6 +3,7 @@ import shutil
 import numpy as np
 import cProfile
 
+import pandas as pd
 from tqdm.auto import tqdm
 from time import sleep
 from typing import List, Dict
@@ -41,7 +42,9 @@ class Simu(object):
         Dictionary of donor object(s).
     dirs : dict
         Dictionary of directories to store data and results.
-
+    records: dict[filament_name : pd.Dataframe]
+        for each filament, save all kind of capture records
+        like number of association/dissociation, number of dloops etc ...
     """
 
     #   Every time an object simulation is created, the next_id take one incrementation
@@ -54,7 +57,8 @@ class Simu(object):
         self.filaments: List[Filament] = []
         self.genome: Genome = Genome(name='', read_format='')
         self.donors: Dict[str, Donor] = {}
-        self.dirs: Dict[str] = {}
+        self.dirs: Dict[str, str] = {}
+        self.records: Dict[str, pd.DataFrame] = {}
         Simu.next_id += 1
 
     def make_logfile(self):
@@ -147,6 +151,11 @@ class Simu(object):
         pop_time_series = PopTimeSeries(timepoints=timepoints, filaments=filaments_names,)
         filament_contacts = FilamentContactBins(timepoints=timepoints, bins=bins, filaments=filaments_names)
         dloop_contacts = DloopContactBins(timepoints=timepoints, bins=bins, nb_cells=cells, filaments=filaments_names)
+
+        #   initiate the attribute "records" that will contain dataframe for each filament.
+        #   each dataframe will have as many row as there are cell in the simulations
+
+        self.records = {flt: pd.DataFrame() for flt in filaments_names}
 
         """
         #####################################################################
@@ -278,6 +287,7 @@ class Simu(object):
                         npf=occupied_npf,
                         initial_binding_tries=sei_bindings_tries,
                         filament=filament,
+                        donor=self.donors["lys2"],
                         kon=self.protocol.kon,
                         bins_matrix=filament.contacts_bins['matrix'],
                     )
@@ -315,7 +325,7 @@ class Simu(object):
                     #       - rad54 only move from 3' to 5'
                     #       - rad54 movement are stopped if it encounters another rad54,
                     #           or a too high number of mismatches
-                    dloop_formation(npf=occupied_npf)
+                    dloop_formation(npf=occupied_npf, donor=self.donors["lys2"])
 
                     #   In the same way we have koff (1) to disrupt and regulates microhomologies binding
                     #   and fragment extensions, we now have koff (2) which acts similar but only over the dloop,
@@ -382,9 +392,7 @@ class Simu(object):
                     #   In that case, remaining parts of the filament beyond the selected dloop
                     #   are cut and the filament is elongated over its donor
 
-                    recombination = trigger_extension(npf=occupied_npf, ke1=self.protocol.ke1, ke2=self.protocol.ke2)
-
-                    if len(recombination) > 0:
+                    if trigger_extension(npf=occupied_npf, ke1=self.protocol.ke1, ke2=self.protocol.ke2):
                         if progressbar:
                             n_pbar.update(timepoints - t)
                             t_pbar.update(timepoints - t)
@@ -400,9 +408,7 @@ class Simu(object):
                     if progressbar:
                         if t % 10 == 0:
                             t_pbar.update(10)
-                            sleep(1e-6)
                         n_pbar.update(1)
-                        sleep(1e-8)
                     #   go next time step
 
                 np.savez_compressed(os.path.join(self.dirs["footprints"], f"{filament.name}_footprint_cell_{cell}.npz"),
@@ -410,14 +416,17 @@ class Simu(object):
                                     rad54=occupied_npf.rad54_positions,
                                     rdh54=occupied_npf.rdh54_positions)
 
+                self.records[filament.name] = pd.concat((self.records[filament.name],
+                                                         occupied_npf.records.to_pandas()))
+
                 if progressbar:
                     f_pbar.update(1)
-                    sleep(1e-4)
+                    sleep(1e-5)
                 #   go next filament
 
             if progressbar:
                 c_pbar.update(1)
-                sleep(1e-4)
+                sleep(1e-5)
 
             """
             ################################################################################

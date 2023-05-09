@@ -25,9 +25,9 @@ if __name__ == '__main__':
     print(f"Batch : {batch.uid}")
     batch_protocol = protocol.GlobalProtocol()
     batch_protocol.seed = 999
-    batch_protocol.timepoints = 8000
+    batch_protocol.timepoints = 1400
     batch_protocol.bins_size = 20*10**3
-    batch_protocol.nb_cells = 1
+    batch_protocol.nb_cells = 3
     batch_protocol.threads = 1
     batch_protocol.crosslink_density = 500
     batch_protocol.microhomology_size = 8
@@ -39,7 +39,9 @@ if __name__ == '__main__':
     batch.dirs['cwd'] = cwd
     batch.build_dirs()
     batch.add_donor(lys2)
-    batch.load_pickle_objects(only_filaments=["LY"])
+    # batch.load_pickle_objects(only_filaments=["LY"])
+    batch.load_pickle_objects()
+
 
     #   CREATING SIMULATION
     simu = simulation.Simu()

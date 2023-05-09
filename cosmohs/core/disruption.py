@@ -85,6 +85,8 @@ def fragment_disruption(npf: OccupancyNPF, koff1: float):
 
     if len(to_remove) > 0:
         for uid in to_remove:
+            npf.records.koff1_disruptions_count += 1
+            npf.records.koff1_disruptions_size += npf.fragments[uid].size
             del npf.fragments[uid]
 
 
@@ -122,5 +124,6 @@ def dloop_disruption(npf: OccupancyNPF, koff2: int | float):
         #   Draw at random a float between [0, 1[ with uniform low
         yy = rnd.choices([True, False], weights=[koff2, 1 - koff2])[0]
         if yy:
+            npf.records.koff2_disruptions_count += 1
             del npf.fragments[zipped_fragment_uid]
             del npf.dloops[dlp_uid]

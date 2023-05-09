@@ -283,25 +283,52 @@ class DloopContactBins(object):
 class FilamentRecordStats(object):
     def __init__(self):
 
-        self.first_passage_time: int = -1
         self.ten_percents_homologous_time: int = -1
         self.twentyfive_percents_homologous_time: int = -1
-        self.nb_associations: int = 0
-        self.nb_homologous_association: int = 0
+        self.matches_count: int = 0
+        self.homologous_matches_count: int = 0
 
         self.first_dloop_time: int = -1
-        self.first_dloop_on_donor_time: int = -1
-        self.nb_dloops: int = 0
-        self.nb_dloops_on_donor: int = 0
+        self.first_homologous_dloop_time: int = -1
+        self.dloops_count: int = 0
+        self.homologous_dloops_count: int = 0
+        self.homologous_dloops_size: int = 0
 
         self.koff1_disruptions_count: int = 0
         self.koff1_disruptions_size: int = 0
         self.koff2_disruptions_count: int = 0
 
         self.recombination_start_time: int = -1
-        self.recombination_location: int = -1
+        self.recombination_filament_location: int = -1
         self.recombination_invasion_size: int = 0
         self.recombination_donor_location: str = ""
         self.recombination_type: str = ""
 
+    def to_pandas(self):
+        data = [{
+            "associations_count": self.matches_count,
+            "homologous_associations_count": self.homologous_matches_count,
+            "ten_percents_homologous_timepoint": self.ten_percents_homologous_time,
+            "twentyfive_percents_homologous_timepoint": self.twentyfive_percents_homologous_time,
+            "dloops_count": self.dloops_count,
+            "homologous_dloops_count": self.homologous_dloops_count,
+            "homologous_dloops_size": self.homologous_dloops_size,
+            "first_dloop_formation_timepoint": self.first_dloop_time,
+            "first_homologous_dloop_formation_timepoint": self.first_homologous_dloop_time,
+            "koff1_disruptions_count": self.koff1_disruptions_count,
+            "koff1_disruption_average_size": self.koff1_disruptions_size / self.koff1_disruptions_count,
+            "koff2_disruptions_count": self.koff2_disruptions_count,
 
+            "recombination_starting_timepoint": self.recombination_start_time
+            if self.recombination_start_time != -1 else np.nan,
+            "recombination_filament_location": self.recombination_filament_location
+            if self.recombination_start_time != -1 else np.nan,
+            "recombination_donor_location": self.recombination_donor_location
+            if self.recombination_start_time != -1 else np.nan,
+            "recombination_type": self.recombination_type
+            if self.recombination_start_time != -1 else np.nan,
+            "recombination_invasion_size": self.recombination_invasion_size
+            if self.recombination_start_time != -1 else np.nan,
+        }]
+
+        return pd.DataFrame(data)

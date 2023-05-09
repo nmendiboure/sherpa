@@ -198,6 +198,14 @@ class OccupancyNPF(object):
         heterologies = np.count_nonzero(np.logical_or(self.occupancy_state == 1, self.occupancy_state == 3))
         homologies = np.count_nonzero(np.logical_or(self.occupancy_state == 2, self.occupancy_state == 4))
 
+        #   Look at the homology percentage on the filament
+        homology_percentage = (homologies / self.length) * 100
+        if homology_percentage >= 10:
+            if self.records.ten_percents_homologous_time == -1:
+                self.records.ten_percents_homologous_time = self.global_vars.timepoint
+            if homology_percentage >= 25 and self.records.twentyfive_percents_homologous_time == -1:
+                self.records.twentyfive_percents_homologous_time = self.global_vars.timepoint
+
         return bounds, heterologies, homologies, bins_contacts
 
     """
