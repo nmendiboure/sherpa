@@ -1,8 +1,6 @@
 import numpy as np
 import random as rnd
 
-
-from classes.npf import OccupancyNPF
 from classes.filament import Filament
 from classes.fragment import Fragment
 from classes.dloop import Dloop
@@ -22,7 +20,6 @@ from classes.donor import Donor
 
 
 def genome_wide_sei(
-        npf: OccupancyNPF,
         initial_binding_tries: int,
         filament: Filament,
         donor: Donor,
@@ -35,9 +32,6 @@ def genome_wide_sei(
 
     Parameters
     ----------
-    npf : OccupancyNPF Object
-        Contains information about bound fragments, bound microhomologies, and NFP occupancies
-        Contains also information about the motor RAD54, and the formed D-loops
     initial_binding_tries : int
         Maximum number of binding site combinations.
     filament : Filament Object
@@ -58,7 +52,7 @@ def genome_wide_sei(
     """
     #   Find on the filament the sites that have not been bound to a DNA molecule
     #   Don't let those already occupied be chosen
-    open_sites: set = npf.find_open_sites()
+    open_sites: set = filament.find_open_sites()
 
     #   If all the sites are occupied
     if len(open_sites) == 0:
@@ -144,30 +138,30 @@ def genome_wide_sei(
     if len(matches) == 0:
         return
 
-    #   Keep up to date the filament constitution and the npf occupancies
+    #   Keep up to date the filament constitution and the filament occupancies
     for ii_match, match in enumerate(matches):
         match_cover = list(range(match, match + 8))
         match_uid = filament.microhomologies[match].uid
 
         new_fragment = Fragment(sequence=filament.micro_sequences[match], uid=match_uid)
         new_fragment.positions = match_cover
-        new_fragment.creation_time = npf.global_vars.timepoint
+        new_fragment.creation_time = filament.global_vars.timepoint
         new_fragment.span = [match_cover[0], match_cover[-1]]
         new_fragment.donor_positions = [donor_pos[ii_match] + i for i in range(8)]
         new_fragment.donor_chr = donor_chr[ii_match]
         new_fragment.donor_strand = donor_strand[ii_match]
         new_fragment.donor_bin = bins[ii_match]
-        npf.fragments[match_uid] = new_fragment
+        filament.fragments[match_uid] = new_fragment
 
         #   Count the associations made on the donor
         if (new_fragment.donor_chr == donor.chr
                 and new_fragment.donor_strand == donor.strand
                 and new_fragment.donor_bin in donor.bins
                 and new_fragment.donor_positions[0] in donor.positions):
-            npf.records.homologous_matches_count += 1
+            filament.records.homologous_matches_count += 1
 
         #   Count the overall associations made
-        npf.records.matches_count += 1
+        filament.records.matches_count += 1
 
 
 """"
@@ -177,34 +171,34 @@ def genome_wide_sei(
 """
 
 
-def dloop_formation(npf: OccupancyNPF, donor: Donor):
+def dloop_formation(filament: Filament, donor: Donor):
 
     """
-    Determine dloop formation based on the properties of OccupancyNPF object.
+    Engage dloop formation based on the properties of Filament object.
 
     Parameters
     ----------
-    npf : OccupancyNPF Object
-        Contains information about bound fragments, bound microhomologies, and NFP occupancies
-        Contains also information about the motor RAD54, and the formed D-loops
+    filament : Filament Object
+        A filament object containing current filament identity, length,
+        sequence, and microhomologies.
     donor : Donor Object
         Contains information about the expected donor (name, location, sequence etc ... )
     Returns
     -------
     None
-        original npf and rad54 are directly modified
+        original filament is directly modified
     """
 
     zippable = []
-    for fragment in npf.fragments.values():
+    for fragment in filament.fragments.values():
         if fragment.invaded == 'yes':
             continue
         if fragment.donor_type in ['potential', 'partial']:
-            rad54_mask = fragment.positions[-npf.rad54_footprint:]
+            rad54_mask = fragment.positions[-filament.rad54_footprint:]
             rad54_inner_mismatches = [m for m in fragment.mismatches_positions if m in rad54_mask]
-            if len(rad54_inner_mismatches) == 1 and npf.rad54_tolerance <= 1:
+            if len(rad54_inner_mismatches) == 1 and filament.rad54_tolerance <= 1:
                 continue
-            elif any(np.diff(rad54_inner_mismatches) <= npf.rad54_tolerance):
+            elif any(np.diff(rad54_inner_mismatches) <= filament.rad54_tolerance):
                 continue
             else:
                 zippable.append(fragment)
@@ -221,13 +215,13 @@ def dloop_formation(npf: OccupancyNPF, donor: Donor):
         new_dloop.type = fragment.donor_type
         new_dloop.size = new_dloop.span[1] - new_dloop.span[0] + 1
         new_dloop.fragment_uid = fragment.uid
-        new_dloop.creation_time = npf.global_vars.timepoint
+        new_dloop.creation_time = filament.global_vars.timepoint
         new_dloop.donor_positions = fragment.donor_positions
         new_dloop.donor_bin = fragment.donor_bin
 
-        #   Just keep up to date the npf and rad54 occupancies
-        npf.fragments[fragment.uid].invaded = 'yes'
-        npf.dloops[current_rad54] = new_dloop
+        #   Just keep up to date the filament occupancies
+        filament.fragments[fragment.uid].invaded = 'yes'
+        filament.dloops[current_rad54] = new_dloop
 
         #   Count the number of formed dloop on the expected donor
         #   and record the first time a dloop is made with it
@@ -235,15 +229,15 @@ def dloop_formation(npf: OccupancyNPF, donor: Donor):
                 and fragment.donor_strand == donor.strand
                 and fragment.donor_bin in donor.bins
                 and fragment.donor_positions[0] in donor.positions):
-            npf.records.homologous_dloops_count += 1
-            npf.records.homologous_dloops_size += new_dloop.size
-            if npf.records.first_homologous_dloop_time == -1:
-                npf.records.first_homologous_dloop_time = npf.global_vars.timepoint
+            filament.records.homologous_dloops_count += 1
+            filament.records.homologous_dloops_size += new_dloop.size
+            if filament.records.first_homologous_dloop_time == -1:
+                filament.records.first_homologous_dloop_time = filament.global_vars.timepoint
         #   Count the number of overall formed dloop
         #   and record the first time a dloop is made
-        npf.records.dloops_count += 1
-        if npf.records.first_dloop_time == -1:
-            npf.records.first_dloop_time = npf.global_vars.timepoint
+        filament.records.dloops_count += 1
+        if filament.records.first_dloop_time == -1:
+            filament.records.first_dloop_time = filament.global_vars.timepoint
 
 
 """"
@@ -253,10 +247,10 @@ def dloop_formation(npf: OccupancyNPF, donor: Donor):
 """
 
 
-def trigger_extension(ke1: float, ke2: float, npf: OccupancyNPF) -> bool:
+def trigger_extension(ke1: float, ke2: float, filament: Filament) -> bool:
     """
     Determine the probability of starting an extension based on the given
-    probabilities (ke1, ke2) and the properties of NPF object.
+    probabilities (ke1, ke2) and the properties of Filament object.
 
     Parameters
     ----------
@@ -264,9 +258,9 @@ def trigger_extension(ke1: float, ke2: float, npf: OccupancyNPF) -> bool:
         Probability to stop the homology search if we have a terminal dloop.
     ke2 : float
         Probability to stop the homology search if we have an internal dloop.
-    npf : OccupancyNPF Object
-        Contains information about bound fragments, bound microhomologies, and NFP occupancies
-        Contains also information about the motor RAD54, and the formed D-loops
+    filament : Filament Object
+        A filament object containing current filament identity, length,
+        sequence, and microhomologies.
 
     Returns
     -------
@@ -276,7 +270,7 @@ def trigger_extension(ke1: float, ke2: float, npf: OccupancyNPF) -> bool:
     """
 
     #   Fetch the rad54 that involved in an existing dloop
-    zipped = [uid for uid in list(npf.dloops.keys())]
+    zipped = [uid for uid in list(filament.dloops.keys())]
     #   If not dloop are formed, return an empty dict, so no homology search trigger
     if len(zipped) == 0:
         return False
@@ -287,30 +281,30 @@ def trigger_extension(ke1: float, ke2: float, npf: OccupancyNPF) -> bool:
 
     #   If last rad54 (at the terminal position of filament) is making a dloop
     #   then try ke1
-    last_rad54 = npf.rad54_positions[-1, -1]
+    last_rad54 = filament.rad54_positions[-1, -1]
     if last_rad54 in zipped and ke1 > 0:
-        last_dloop = npf.dloops[last_rad54]
+        last_dloop = filament.dloops[last_rad54]
         yke1 = np.random.uniform(0, 1)
         if yke1 < ke1:
-            npf.records.recombination_start_time = npf.global_vars.timepoint
-            npf.records.recombination_filament_location = last_dloop.span[1]
-            npf.records.recombination_invasion_size = last_dloop.size
-            npf.records.recombination_donor_location = last_dloop.donor_bin
-            npf.records.recombination_type = "terminal"
+            filament.records.recombination_start_time = filament.global_vars.timepoint
+            filament.records.recombination_filament_location = last_dloop.span[1]
+            filament.records.recombination_invasion_size = last_dloop.size
+            filament.records.recombination_donor_location = last_dloop.donor_bin
+            filament.records.recombination_type = "terminal"
             return True
 
     #   if the terminal rad54 does not form dloop, but another internal rad54 does
     #   then try ke2
     if ke2 > 0:
         chosen_rad54 = np.random.choice(zipped)
-        chosen_dloop = npf.dloops[chosen_rad54]
+        chosen_dloop = filament.dloops[chosen_rad54]
         yke2 = np.random.uniform(0, 1)
         if yke2 < ke2:
-            npf.records.recombination_start_time = npf.global_vars.timepoint
-            npf.records.recombination_filament_location = chosen_dloop.span[1]
-            npf.records.recombination_invasion_size = chosen_dloop.size
-            npf.records.recombination_donor_location = chosen_dloop.donor_bin
-            npf.records.recombination_type = "internal"
+            filament.records.recombination_start_time = filament.global_vars.timepoint
+            filament.records.recombination_filament_location = chosen_dloop.span[1]
+            filament.records.recombination_invasion_size = chosen_dloop.size
+            filament.records.recombination_donor_location = chosen_dloop.donor_bin
+            filament.records.recombination_type = "internal"
             return True
 
     return False

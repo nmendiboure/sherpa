@@ -280,7 +280,7 @@ class DloopContactBins(object):
         return df1
 
 
-class FilamentRecordStats(object):
+class FilamentRecordData(object):
     def __init__(self):
 
         self.ten_percents_homologous_time: int = -1

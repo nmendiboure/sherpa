@@ -1,7 +1,6 @@
 from typing import List
 
 import utils.tools as tools
-from classes.npf import OccupancyNPF
 from classes.genome import Genome
 from classes.filament import Filament
 from classes.fragment import Fragment
@@ -15,7 +14,6 @@ from classes.fragment import Fragment
 
 
 def pre_extension(
-        npf: OccupancyNPF,
         filament: Filament,
         genome: Genome,
         mismatches_threshold: int,
@@ -27,9 +25,6 @@ def pre_extension(
 
         Parameters
         ----------
-        npf : OccupancyNPF Object
-            Contains information about bound fragments, bound microhomologies, and NFP occupancies
-            Contains also information about the motor RAD54, and the formed D-loops
         filament : Filament object
             Contains current filament identity, length, sequence, and microhomologies.
         genome : Genome object
@@ -49,7 +44,7 @@ def pre_extension(
         or not depending on the quality of its donor.
     """
 
-    for fragment in npf.fragments.values():
+    for fragment in filament.fragments.values():
         if fragment.extendable == 'yes' or fragment.extendable == 'nomore':
             continue
 
@@ -117,7 +112,7 @@ def pre_extension(
             continue
 
         #   Finally if the fragment is extendable at both side, it will become 'extendable' (self attribute)
-        npf.fragments[fragment.uid].extendable = 'yes'
+        filament.fragments[fragment.uid].extendable = 'yes'
 
 
 """
@@ -128,7 +123,6 @@ def pre_extension(
 
 
 def zippering(
-        npf: OccupancyNPF,
         filament: Filament,
         genome: Genome,
         cutoff_mm: int,
@@ -136,7 +130,7 @@ def zippering(
         pattern_size: int = 8
 ):
     """
-    Extends extendable fragments in the given NPF object and the provided genome sequence.
+    Extends extendable fragments in the given Filament object and the provided genome sequence.
     Only fragments that are not overlapped by another bound fragment or microhomology
     and are considered extendable based on their donor quality and number
     of mismatches allowed for elongation are considered.
@@ -144,9 +138,6 @@ def zippering(
 
     Parameters
     ----------
-    npf : OccupancyNPF Object
-        Contains information about bound fragments, bound microhomologies, and NFP occupancies
-        Contains also information about the motor RAD54, and the formed D-loops
     filament : Filament Object
         Contains object containing information about the current filament identity, length,
         sequence, and microhomologies
@@ -163,7 +154,7 @@ def zippering(
     Returns
     -------
     None
-        The function modifies the input NPF object in place by extending the appropriate
+        The function modifies the input Filament object in place by extending the appropriate
         fragments.
 
     Notes
@@ -180,7 +171,7 @@ def zippering(
     max_consecutive_mm = consec_mm
 
     #   Set a list with only extendable fragment, from the is_extendable function
-    extendable = [f for f in npf.fragments.values() if f.extendable == 'yes']
+    extendable = [f for f in filament.fragments.values() if f.extendable == 'yes']
     #   If no fragment are extendable, just go back to the main, return a not modified rad51 object
     if len(extendable) == 0:
         return
@@ -191,13 +182,13 @@ def zippering(
     extendable_blacklist = []
 
     #   Get already zipped fragments list
-    invaded_pos = npf.get_invaded_nts()
+    invaded_pos = filament.get_invaded_nts()
 
     #   Set a list of all positions rad54 and positions of rdh54
     #   if rad54_footprint > 1, take the last position for each one
-    rad54_pos = npf.rad54_positions[:, -1]
-    rdh54_pos = npf.rdh54_positions[:, -1]
-    rad_rdh54_pos = npf.rad54_rdh54_positions[:, -1]
+    rad54_pos = filament.rad54_positions[:, -1]
+    rdh54_pos = filament.rdh54_positions[:, -1]
+    rad_rdh54_pos = filament.rad54_rdh54_positions[:, -1]
 
     for fragment in extendable:
         #   Check if the current fragment is not blacklisted because of overlapping
@@ -368,7 +359,7 @@ def zippering(
 
         check_overlapped_fragments(
             current_fragment=new_fragment,
-            npf=npf,
+            filament=filament,
             extendable=extendable,
             blacklist=extendable_blacklist)
 
@@ -403,12 +394,12 @@ def zippering(
             new_fragment.extendable = 'nomore'
         new_fragment.ends_type = fragment_ends
         new_fragment.donor_type = donor_type
-        npf.fragments[fragment.uid] = new_fragment
+        filament.fragments[fragment.uid] = new_fragment
 
 
 def check_overlapped_fragments(
         current_fragment: Fragment,
-        npf: OccupancyNPF,
+        filament: Filament,
         extendable: list,
         blacklist: list
 ):
@@ -418,8 +409,9 @@ def check_overlapped_fragments(
     ----------
     current_fragment : Fragment
         The current fragment being extended.
-    npf : OccupancyNPF
-        Contains information about formed fragments, bound microhomologies, and NFP occupancies.
+    filament : Filament Object
+        A filament object containing current filament identity, length,
+        sequence, and microhomologies.
     extendable : list
         A list of fragments that are currently extendable.
     blacklist : list
@@ -432,9 +424,10 @@ def check_overlapped_fragments(
     Notes
     -----
     This function checks for overlaps between the `current_fragment` and all previously formed fragments
-    in `npf.fragments`. If an overlap is detected, the relevant attributes of the overlapping fragment(s) are updated.
+    in `filament.fragments`. If an overlap is detected,
+    the relevant attributes of the overlapping fragment(s) are updated.
     Specifically, if an overlapping fragment is completely overlapped by the `current_fragment`, it is deleted from
-    the `npf.fragments` dictionary. Otherwise, the overlapping positions and mismatches are removed from the
+    the `filament.fragments` dictionary. Otherwise, the overlapping positions and mismatches are removed from the
     fragment's attributes, and the fragment's `span` and `size` attributes are updated accordingly.
 
     Additionally, if the overlapping fragment is in the `extendable` list, it is added to the `blacklist` list to
@@ -443,7 +436,7 @@ def check_overlapped_fragments(
     """
     current_fragment_positions = set(current_fragment.positions)
 
-    for fragment_to_check in list(npf.fragments.values()):
+    for fragment_to_check in list(filament.fragments.values()):
         if fragment_to_check.uid == current_fragment.uid:
             continue
 
@@ -455,7 +448,7 @@ def check_overlapped_fragments(
                     break
 
             if len(overlapped_pos) == fragment_to_check.size:
-                del npf.fragments[fragment_to_check.uid]
+                del filament.fragments[fragment_to_check.uid]
 
             else:
                 overlapped_pos_list = list(overlapped_pos)

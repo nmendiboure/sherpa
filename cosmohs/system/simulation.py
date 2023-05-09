@@ -14,7 +14,6 @@ from core.invasion import genome_wide_sei, dloop_formation, trigger_extension
 from core.extension import pre_extension, zippering
 from core.disruption import fragment_disruption, dloop_disruption
 
-from classes.npf import OccupancyNPF
 from classes.genome import Genome
 from classes.filament import Filament
 from classes.donor import Donor
@@ -232,21 +231,18 @@ class Simu(object):
                 #   we can plit our filament of size N
                 sei_bindings_tries = np.int64(np.floor((filament.length - 7) / microhomology_size))
 
-                #   Created RAD51 object that stores a lot of information concerning the filament
-                #   and its contacts.
-                #   Created a RAD54 that contains information concerning RAD54
-                #   information about formed Dloop
-                occupied_npf = OccupancyNPF(
-                    length=filament.length,
-                    micro_size=microhomology_size,
-                    nb_rad54=int(self.protocol.prop_rad54 * filament.length),
-                    nb_rdh54=int(self.protocol.prop_rdh54 * filament.length),
-                    rad54_footprint=self.protocol.rad54_footprint,
-                    rad54_tolerance=self.protocol.rad54_tolerance
-                )
+                #   clear the filament occupancies attributes from previous run (dloops, fragments, RAD54 pos etc ...)
+                #   set new number of rad54 and rdh54 proportionally to the length of the nucleo filament
+                #   place them randomly
+                #   check if there is no confusion such as null footprint and footprint lower than tolerance
+                filament.clear_occupancies()
+                filament.nb_rad54 = int(self.protocol.prop_rad54 * filament.length)
+                filament.nb_rdh54 = int(self.protocol.prop_rdh54 * filament.length)
+                filament.rad54_footprint = self.protocol.rad54_footprint
+                filament.rad54_tolerance = self.protocol.rad54_tolerance
+                filament.check_rad54_footprint()
+                filament.place_rad54_rdh54()
 
-                #   All the rad54 have to placed randomly along the filament
-                occupied_npf.place_rad54_rdh54()
                 filament_footprint: np.ndarray = np.zeros((timepoints, filament.length), dtype=np.int8)
 
                 global_vars = GlobalVars()
@@ -256,7 +252,7 @@ class Simu(object):
                     t_pbar.reset()
                 for t in range(timepoints):
                     global_vars.timepoint = t
-                    if len(occupied_npf.fragments) > 0:
+                    if len(filament.fragments) > 0:
                         """
                         #####################################################################
                         #######           EXTEND FRAGMENTS THAT ARE EXTENDABLE        #######
@@ -268,7 +264,6 @@ class Simu(object):
                         #   This will only work if the fragment has been previously classified as
                         #       extendable by the 'pre_extension' function
                         zippering(
-                            npf=occupied_npf,
                             filament=filament,
                             genome=self.genome,
                             cutoff_mm=self.protocol.threshold_mismatches,
@@ -284,7 +279,6 @@ class Simu(object):
 
                     #   Search for every free site on the filament if we can bind another microhomology
                     genome_wide_sei(
-                        npf=occupied_npf,
                         initial_binding_tries=sei_bindings_tries,
                         filament=filament,
                         donor=self.donors["lys2"],
@@ -296,7 +290,6 @@ class Simu(object):
                     #       x (parameters 'extendable_size') nts at both right
                     #       and left of the newly bound microhomologies
                     pre_extension(
-                        npf=occupied_npf,
                         filament=filament,
                         genome=self.genome,
                         mismatches_threshold=1,
@@ -312,7 +305,7 @@ class Simu(object):
                     #   there is also a probability of dissociation called Koff  (1)
                     #   This probability changes according the size of the bound fragment and the number
                     #   of homologies that it contains.
-                    fragment_disruption(npf=occupied_npf, koff1=self.protocol.koff1)
+                    fragment_disruption(filament=filament, koff1=self.protocol.koff1)
                     """
                     #####################################################################
                     #######      GENOME INVASION / DLOOP FORMATION  /  KOFF2      #######
@@ -325,7 +318,7 @@ class Simu(object):
                     #       - rad54 only move from 3' to 5'
                     #       - rad54 movement are stopped if it encounters another rad54,
                     #           or a too high number of mismatches
-                    dloop_formation(npf=occupied_npf, donor=self.donors["lys2"])
+                    dloop_formation(filament=filament, donor=self.donors["lys2"])
 
                     #   In the same way we have koff (1) to disrupt and regulates microhomologies binding
                     #   and fragment extensions, we now have koff (2) which acts similar but only over the dloop,
@@ -333,7 +326,7 @@ class Simu(object):
                     #   than no zipped fragment.
                     #   Generally, koff2 << koff1
 
-                    dloop_disruption(npf=occupied_npf, koff2=self.protocol.koff2)
+                    dloop_disruption(filament=filament, koff2=self.protocol.koff2)
 
                     """    
                     #####################################################################
@@ -345,9 +338,9 @@ class Simu(object):
                     #   makes the links with the experimental results of DLC and maybe DLE
                     #   We arbitrary choose a crosslink density of 500 nts
                     occupancies, heterologies, homologies, current_filament_contacts = \
-                        occupied_npf.get_binding_states(donor=self.donors["lys2"])
+                        filament.get_binding_states(donor=self.donors["lys2"])
 
-                    filament_footprint[t] = occupied_npf.occupancy_state
+                    filament_footprint[t] = filament.occupancy_state
                     prob_detection = homologies / self.protocol.crosslink_density
                     if prob_detection > 1:
                         prob_detection = 1
@@ -368,8 +361,8 @@ class Simu(object):
                                 ctc_idx = filament.contacts_bins['bins_to_idx'][ctc]
                                 filament_contacts.contacts[filament.name][t][ctc_idx] += current_filament_contacts[ctc]
 
-                        if len(occupied_npf.dloops) > 0:
-                            for dlp in list(occupied_npf.dloops.values()):
+                        if len(filament.dloops) > 0:
+                            for dlp in list(filament.dloops.values()):
                                 ctc_idx = filament.contacts_bins['bins_to_idx'][dlp.donor_bin]
                                 if dlp.creation_time == t:
                                     dloop_contacts.dloop_counter[filament.name][cell, ctc_idx] += 1
@@ -392,7 +385,7 @@ class Simu(object):
                     #   In that case, remaining parts of the filament beyond the selected dloop
                     #   are cut and the filament is elongated over its donor
 
-                    if trigger_extension(npf=occupied_npf, ke1=self.protocol.ke1, ke2=self.protocol.ke2):
+                    if trigger_extension(filament=filament, ke1=self.protocol.ke1, ke2=self.protocol.ke2):
                         if progressbar:
                             n_pbar.update(timepoints - t)
                             t_pbar.update(timepoints - t)
@@ -413,11 +406,10 @@ class Simu(object):
 
                 np.savez_compressed(os.path.join(self.dirs["footprints"], f"{filament.name}_footprint_cell_{cell}.npz"),
                                     matrix=filament_footprint,
-                                    rad54=occupied_npf.rad54_positions,
-                                    rdh54=occupied_npf.rdh54_positions)
+                                    rad54=filament.rad54_positions,
+                                    rdh54=filament.rdh54_positions)
 
-                self.records[filament.name] = pd.concat((self.records[filament.name],
-                                                         occupied_npf.records.to_pandas()))
+                self.records[filament.name] = pd.concat((self.records[filament.name], filament.records.to_pandas()))
 
                 if progressbar:
                     f_pbar.update(1)

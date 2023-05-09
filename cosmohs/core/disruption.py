@@ -1,5 +1,5 @@
-import random as rnd
-from classes.npf import OccupancyNPF
+import random
+from classes.filament import Filament
 
 """"
 #####################################################################
@@ -8,16 +8,16 @@ from classes.npf import OccupancyNPF
 """
 
 
-def fragment_disruption(npf: OccupancyNPF, koff1: float):
+def fragment_disruption(filament: Filament, koff1: float):
     """
     Remove fragments and microhomologies from a RAD51 object that have been
     disrupted based on the koff1 probability.
 
     Parameters
     ----------
-    npf : OccupancyNPF Object
-        Contains information about bound fragments, bound microhomologies, and NFP occupancies
-        Contains also information about the motor RAD54, and the formed D-loops
+    filament : Filament Object
+        A filament object containing current filament identity, length,
+        sequence, and microhomologies.
     koff1 : float
         Basal dissociation probability for microhomology and fragment.
 
@@ -69,7 +69,7 @@ def fragment_disruption(npf: OccupancyNPF, koff1: float):
                 return koff / 1000
 
     to_remove = []
-    for fragment in npf.fragments.values():
+    for fragment in filament.fragments.values():
         if fragment.invaded == 'yes':
             continue
         this_fragment_uid = fragment.uid
@@ -78,16 +78,16 @@ def fragment_disruption(npf: OccupancyNPF, koff1: float):
 
         #   Draw at random a float (yy) between [0,1[ according to a uniform low
         #   if yy is lower than koff1, then there is dissociation of the filament
-        yy = rnd.choices([True, False], weights=[this_fragment_koff1, 1 - this_fragment_koff1])[0]
+        yy = random.choices([True, False], weights=[this_fragment_koff1, 1 - this_fragment_koff1])[0]
 
         if yy:
             to_remove.append(this_fragment_uid)
 
     if len(to_remove) > 0:
         for uid in to_remove:
-            npf.records.koff1_disruptions_count += 1
-            npf.records.koff1_disruptions_size += npf.fragments[uid].size
-            del npf.fragments[uid]
+            filament.records.koff1_disruptions_count += 1
+            filament.records.koff1_disruptions_size += filament.fragments[uid].size
+            del filament.fragments[uid]
 
 
 """"
@@ -97,15 +97,15 @@ def fragment_disruption(npf: OccupancyNPF, koff1: float):
 """
 
 
-def dloop_disruption(npf: OccupancyNPF, koff2: int | float):
+def dloop_disruption(filament: Filament, koff2: int | float):
     """
     Disrupt dloops in RAD51 and RAD54 objects based on the koff2 probability.
 
     Parameters
     ----------
-    npf : OccupancyNPF Object
-        Contains information about bound fragments, bound microhomologies, and NFP occupancies
-        Contains also information about the motor RAD54, and the formed D-loops
+    filament : Filament Object
+        A filament object containing current filament identity, length,
+        sequence, and microhomologies.
     koff2 : int | float
         Basal dissociation probability for dloops.
 
@@ -115,15 +115,15 @@ def dloop_disruption(npf: OccupancyNPF, koff2: int | float):
         This function directly modifies the rad51 and rad54 objects in place.
     """
 
-    if len(npf.dloops) == 0:
+    if len(filament.dloops) == 0:
         return
 
-    for ii_dlp, (dlp_uid, dloop) in enumerate(list(npf.dloops.items())):
+    for ii_dlp, (dlp_uid, dloop) in enumerate(list(filament.dloops.items())):
         zipped_fragment_uid = dloop.fragment_uid
 
         #   Draw at random a float between [0, 1[ with uniform low
-        yy = rnd.choices([True, False], weights=[koff2, 1 - koff2])[0]
+        yy = random.choices([True, False], weights=[koff2, 1 - koff2])[0]
         if yy:
-            npf.records.koff2_disruptions_count += 1
-            del npf.fragments[zipped_fragment_uid]
-            del npf.dloops[dlp_uid]
+            filament.records.koff2_disruptions_count += 1
+            del filament.fragments[zipped_fragment_uid]
+            del filament.dloops[dlp_uid]
