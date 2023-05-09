@@ -101,6 +101,7 @@ class Simu(object):
         self.dirs['simu'] = os.path.join(self.dirs['batch'], self.uid)
         self.dirs['timeseries'] = os.path.join(self.dirs['simu'], 'timeseries')
         self.dirs['footprints'] = os.path.join(self.dirs['simu'], 'footprints')
+        self.dirs['captures'] = os.path.join(self.dirs['simu'], 'capture')
         self.dirs['bins'] = os.path.join(self.dirs['simu'], 'bins')
         self.dirs['plots'] = os.path.join(self.dirs['simu'], 'plots')
 
@@ -112,9 +113,10 @@ class Simu(object):
         #   making tables and text results directories
         os.makedirs(self.dirs['timeseries'])
         os.makedirs(self.dirs['footprints'])
+        os.makedirs(self.dirs['captures'])
         os.makedirs(self.dirs['bins'])
 
-        #   making plots directories
+        #   making plots directories and subdirectories
         os.makedirs(self.dirs['plots'])
         os.makedirs(os.path.join(self.dirs['plots'], "trajectories"))
         os.makedirs(os.path.join(self.dirs['plots'], "heatmaps"))
@@ -462,7 +464,7 @@ class Simu(object):
 
         for f_uid in filaments_names:
             self.records[f_uid].to_csv(
-                os.path.join(self.dirs["simu"], f"{f_uid}_recorded_data.tsv"), sep='\t', index=False)
+                os.path.join(self.dirs["captures"], f"{f_uid}_recorded_data.tsv"), sep='\t', index=False)
 
             filament_contacts.contacts[f_uid] = np.divide(filament_contacts.contacts[f_uid], cells)
             df_filament_contacts = filament_contacts.to_pandas(f_uid)
