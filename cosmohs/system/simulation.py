@@ -386,6 +386,7 @@ class Simu(object):
                     #   are cut and the filament is elongated over its donor
 
                     if trigger_extension(filament=filament, ke1=self.protocol.ke1, ke2=self.protocol.ke2):
+                        filament_footprint = filament_footprint[:t+1, :]
                         if progressbar:
                             n_pbar.update(timepoints - t)
                             t_pbar.update(timepoints - t)
@@ -457,9 +458,12 @@ class Simu(object):
 
         df_pop_time_series = pop_time_series.to_pandas()
         df_pop_time_series = df_pop_time_series.round({'prob_detect': 4})
-        df_pop_time_series.to_csv(os.path.join(self.dirs['simu'], 'population_timeseries.csv'), sep='\t')
+        df_pop_time_series.to_csv(os.path.join(self.dirs["simu"], "population_timeseries.tsv"), sep='\t')
 
         for f_uid in filaments_names:
+            self.records[f_uid].to_csv(
+                os.path.join(self.dirs["simu"], f"{f_uid}_recorded_data.tsv"), sep='\t', index=False)
+
             filament_contacts.contacts[f_uid] = np.divide(filament_contacts.contacts[f_uid], cells)
             df_filament_contacts = filament_contacts.to_pandas(f_uid)
             df_filament_contacts.to_csv(

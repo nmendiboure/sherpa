@@ -231,12 +231,12 @@ def dloop_formation(filament: Filament, donor: Donor):
                 and fragment.donor_positions[0] in donor.positions):
             filament.records.homologous_dloops_count += 1
             filament.records.homologous_dloops_size += new_dloop.size
-            if filament.records.first_homologous_dloop_time == -1:
+            if np.isnan(filament.records.first_homologous_dloop_time):
                 filament.records.first_homologous_dloop_time = filament.global_vars.timepoint
         #   Count the number of overall formed dloop
         #   and record the first time a dloop is made
         filament.records.dloops_count += 1
-        if filament.records.first_dloop_time == -1:
+        if np.isnan(filament.records.first_dloop_time):
             filament.records.first_dloop_time = filament.global_vars.timepoint
 
 

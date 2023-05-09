@@ -399,9 +399,9 @@ class Filament(object):
         #   Look at the homology percentage on the filament
         homology_percentage = (homologies / self.length) * 100
         if homology_percentage >= 10:
-            if self.records.ten_percents_homologous_time == -1:
+            if np.isnan(self.records.ten_percents_homologous_time):
                 self.records.ten_percents_homologous_time = self.global_vars.timepoint
-            if homology_percentage >= 25 and self.records.twentyfive_percents_homologous_time == -1:
+            if homology_percentage >= 25 and np.isnan(self.records.twentyfive_percents_homologous_time):
                 self.records.twentyfive_percents_homologous_time = self.global_vars.timepoint
 
         return bounds, heterologies, homologies, bins_contacts
