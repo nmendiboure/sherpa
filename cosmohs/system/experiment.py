@@ -312,7 +312,7 @@ class FilamentRecordData(object):
             "twentyfive_percents_homologous_timepoint": self.twentyfive_percents_homologous_time,
             "dloops_count": self.dloops_count,
             "homologous_dloops_count": self.homologous_dloops_count,
-            "homologous_dloops_size": self.homologous_dloops_size,
+            "homologous_dloops_size": self.homologous_dloops_size / self.homologous_dloops_count,
             "first_dloop_formation_timepoint": self.first_dloop_time,
             "first_homologous_dloop_formation_timepoint": self.first_homologous_dloop_time,
             "koff1_disruptions_count": self.koff1_disruptions_count,
