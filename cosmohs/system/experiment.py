@@ -285,7 +285,7 @@ class FilamentRecordStats(object):
 
         self.first_passage_time: int = -1
         self.ten_percents_homologous_time: int = -1
-        self.twenty_percents_homologous_time: int = -1
+        self.twentyfive_percents_homologous_time: int = -1
         self.nb_associations: int = 0
         self.nb_homologous_association: int = 0
 
@@ -300,6 +300,7 @@ class FilamentRecordStats(object):
 
         self.recombination_start_time: int = -1
         self.recombination_location: int = -1
+        self.recombination_invasion_size: int = 0
         self.recombination_donor_location: str = ""
         self.recombination_type: str = ""
 
