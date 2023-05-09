@@ -67,6 +67,10 @@ class Batch(object):
         self.dirs: dict = {}
         self.protocol: protocol.GlobalProtocol = protocol.GlobalProtocol()
 
+    def add_protocol(self, new_protocol: protocol.GlobalProtocol):
+        new_protocol.checking()
+        self.protocol = new_protocol
+
     def add_filaments(self, *new_filaments: filament.Filament):
         """
         Add one or more filament (npf) objects to the batch.
