@@ -305,6 +305,13 @@ class FilamentRecordData(object):
         self.recombination_type: str = ""
 
     def to_pandas(self):
+        average_koff1_disruptions_size = 0
+        if self.koff1_disruptions_count > 0:
+            average_koff1_disruptions_size = round(self.koff1_disruptions_size / self.koff1_disruptions_count, 4)
+        average_homologous_dloops_size = 0
+        if self.homologous_dloops_count > 0:
+            average_homologous_dloops_size = round(self.homologous_dloops_size / self.homologous_dloops_count, 4)
+
         data = [{
             "associations_count": self.matches_count,
             "homologous_associations_count": self.homologous_matches_count,
@@ -312,11 +319,11 @@ class FilamentRecordData(object):
             "twentyfive_percents_homologous_timepoint": self.twentyfive_percents_homologous_time,
             "dloops_count": self.dloops_count,
             "homologous_dloops_count": self.homologous_dloops_count,
-            "homologous_dloops_size": round(self.homologous_dloops_size / self.homologous_dloops_count, 5),
+            "homologous_dloops_average_size": average_homologous_dloops_size,
             "first_dloop_formation_timepoint": self.first_dloop_time,
             "first_homologous_dloop_formation_timepoint": self.first_homologous_dloop_time,
             "koff1_disruptions_count": self.koff1_disruptions_count,
-            "koff1_disruption_average_size": round(self.koff1_disruptions_size / self.koff1_disruptions_count, 5),
+            "koff1_disruption_average_size": average_koff1_disruptions_size,
             "koff2_disruptions_count": self.koff2_disruptions_count,
 
             "recombination_starting_timepoint": self.recombination_start_time
