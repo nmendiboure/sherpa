@@ -291,6 +291,7 @@ class FilamentRecordData(object):
         self.first_dloop_time: int = np.nan
         self.first_homologous_dloop_time: int = np.nan
         self.dloops_count: int = 0
+        self.heterologous_dloops_size: int = 0
         self.homologous_dloops_count: int = 0
         self.homologous_dloops_size: int = 0
 
@@ -300,17 +301,23 @@ class FilamentRecordData(object):
 
         self.recombination_start_time: int = np.nan
         self.recombination_filament_location: int = 0
-        self.recombination_invasion_size: int = 0
         self.recombination_donor_location: str = ""
         self.recombination_type: str = ""
 
     def to_pandas(self):
         average_koff1_disruptions_size = 0
         if self.koff1_disruptions_count > 0:
-            average_koff1_disruptions_size = round(self.koff1_disruptions_size / self.koff1_disruptions_count, 4)
+            average_koff1_disruptions_size = round(self.koff1_disruptions_size / self.koff1_disruptions_count, 2)
+
         average_homologous_dloops_size = 0
         if self.homologous_dloops_count > 0:
-            average_homologous_dloops_size = round(self.homologous_dloops_size / self.homologous_dloops_count, 4)
+            average_homologous_dloops_size = round(self.homologous_dloops_size / self.homologous_dloops_count, 2)
+
+        average_heterologous_dloops_size = 0
+        if self.dloops_count - self.homologous_dloops_count > 0:
+            average_heterologous_dloops_size = round(
+                self.heterologous_dloops_size / (self.dloops_count - self.homologous_dloops_count)
+            )
 
         data = [{
             "associations_count": self.matches_count,
@@ -320,6 +327,7 @@ class FilamentRecordData(object):
             "dloops_count": self.dloops_count,
             "homologous_dloops_count": self.homologous_dloops_count,
             "homologous_dloops_average_size": average_homologous_dloops_size,
+            "heterologous_dloops_average_size": average_heterologous_dloops_size,
             "first_dloop_formation_timepoint": self.first_dloop_time,
             "first_homologous_dloop_formation_timepoint": self.first_homologous_dloop_time,
             "koff1_disruptions_count": self.koff1_disruptions_count,
@@ -333,9 +341,7 @@ class FilamentRecordData(object):
             "recombination_donor_location": self.recombination_donor_location
             if ~np.isnan(self.recombination_start_time) else np.nan,
             "recombination_type": self.recombination_type
-            if ~np.isnan(self.recombination_start_time) else np.nan,
-            "recombination_invasion_size": self.recombination_invasion_size
-            if ~np.isnan(self.recombination_start_time) else np.nan,
+            if ~np.isnan(self.recombination_start_time) else np.nan
         }]
 
         return pd.DataFrame(data)

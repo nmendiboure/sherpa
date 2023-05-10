@@ -223,6 +223,9 @@ def dloop_formation(filament: Filament, donor: Donor):
         filament.fragments[fragment.uid].invaded = 'yes'
         filament.dloops[current_rad54] = new_dloop
 
+        #   Count the number of overall formed dloop
+        filament.records.dloops_count += 1
+
         #   Count the number of formed dloop on the expected donor
         #   and record the first time a dloop is made with it
         if (fragment.donor_chr == donor.chr
@@ -233,9 +236,10 @@ def dloop_formation(filament: Filament, donor: Donor):
             filament.records.homologous_dloops_size += new_dloop.size
             if np.isnan(filament.records.first_homologous_dloop_time):
                 filament.records.first_homologous_dloop_time = filament.global_vars.timepoint
-        #   Count the number of overall formed dloop
+        else:
+            filament.records.heterologous_dloops_size += new_dloop.size
+
         #   and record the first time a dloop is made
-        filament.records.dloops_count += 1
         if np.isnan(filament.records.first_dloop_time):
             filament.records.first_dloop_time = filament.global_vars.timepoint
 
@@ -288,7 +292,6 @@ def trigger_extension(ke1: float, ke2: float, filament: Filament) -> bool:
         if yke1 < ke1:
             filament.records.recombination_start_time = filament.global_vars.timepoint
             filament.records.recombination_filament_location = last_dloop.span[1]
-            filament.records.recombination_invasion_size = last_dloop.size
             filament.records.recombination_donor_location = last_dloop.donor_bin
             filament.records.recombination_type = "terminal"
             return True
@@ -302,7 +305,6 @@ def trigger_extension(ke1: float, ke2: float, filament: Filament) -> bool:
         if yke2 < ke2:
             filament.records.recombination_start_time = filament.global_vars.timepoint
             filament.records.recombination_filament_location = chosen_dloop.span[1]
-            filament.records.recombination_invasion_size = chosen_dloop.size
             filament.records.recombination_donor_location = chosen_dloop.donor_bin
             filament.records.recombination_type = "internal"
             return True
