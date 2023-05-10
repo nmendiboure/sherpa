@@ -101,7 +101,7 @@ class Simu(object):
         self.dirs['simu'] = os.path.join(self.dirs['batch'], self.uid)
         self.dirs['timeseries'] = os.path.join(self.dirs['simu'], 'timeseries')
         self.dirs['footprints'] = os.path.join(self.dirs['simu'], 'footprints')
-        self.dirs['captures'] = os.path.join(self.dirs['simu'], 'capture')
+        self.dirs['captures'] = os.path.join(self.dirs['simu'], 'captures')
         self.dirs['bins'] = os.path.join(self.dirs['simu'], 'bins')
         self.dirs['plots'] = os.path.join(self.dirs['simu'], 'plots')
 
