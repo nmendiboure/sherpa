@@ -20,6 +20,14 @@ if __name__ == '__main__':
         bins=['chr2_320000_340000', 'chr2_340000_360000']
     )
 
+    can1 = Donor(
+        name='can1',
+        chromosome='chr5',
+        strand="5to3",
+        positions=[p for p in np.arange(33026, 35095)],
+        bins=['chr5_20000_40000']
+    )
+
     #   CREATING BATCH
     batch = batch.Batch(name="mybatch")
     print(batch)
@@ -38,9 +46,9 @@ if __name__ == '__main__':
     batch.protocol.checking()
     batch.dirs['cwd'] = cwd
     batch.build_dirs()
-    batch.add_donor(lys2)
-    # batch.load_pickle_objects(only_filaments=["LY"])
-    batch.load_pickle_objects()
+    batch.add_donors(lys2, can1)
+    batch.load_binary_genome("S288c_can1")
+    batch.load_binary_filaments("LY", "L", "L500")
 
     #   CREATING SIMULATION
     simu = simulation.Simu()

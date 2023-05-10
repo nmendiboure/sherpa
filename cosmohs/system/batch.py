@@ -238,29 +238,21 @@ class Batch(object):
         print(f"\n{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}")
         print("--- DONE ---")
 
-    def load_pickle_objects(
-            self,
-            pickles_dir: Optional[str] = None,
-            only_filaments: Optional[List[str]] = None
-    ):
-        if not pickles_dir:
-            pickles_dir = self.dirs['pickle']
+    def load_binary_genome(self, genome_name: str):
+        genome_pickle_path = os.path.join(self.dirs['pickle'], genome_name + ".gnm")
+        if not os.path.exists(genome_pickle_path):
+            raise ValueError(f"file '{genome_pickle_path}' does not exist.")
 
-        if not os.path.exists(pickles_dir):
-            raise ValueError(f"Directory '{pickles_dir}' does not exist.")
-
-        genome_file = [f for f in os.listdir(pickles_dir) if f.endswith('.gnm')][0]
-        filament_files = [f for f in os.listdir(pickles_dir) if f.endswith('.fil')]
-
-        my_genome: genome.Genome = genome.Genome.load_pickle(os.path.join(pickles_dir, genome_file))
+        my_genome: genome.Genome = genome.Genome.load_pickle(genome_pickle_path)
         print(f"Pickle : Successful importation of {my_genome.name} genome")
         self.genome = my_genome
 
-        if only_filaments is not None:
-            filament_files = [f for f in filament_files if any(name in f for name in only_filaments)]
-
-        for file in filament_files:
-            my_filament: filament.Filament = filament.Filament.load_pickle(os.path.join(pickles_dir, file))
+    def load_binary_filaments(self, *filament_names: str):
+        for f_name in filament_names:
+            filament_pickle_path = os.path.join(self.dirs['pickle'], f_name + ".fil")
+            if not os.path.exists(filament_pickle_path):
+                raise ValueError(f"file '{filament_pickle_path}' does not exist.")
+            my_filament: filament.Filament = filament.Filament.load_pickle(filament_pickle_path)
             print(f"Pickle : Successful importation of {my_filament.name} filament ({my_filament.length} bp)")
             my_filament.make_contacts_bins(data_dir=self.dirs["data"], binning=self.protocol.bins_size)
             self.add_filaments(my_filament)
