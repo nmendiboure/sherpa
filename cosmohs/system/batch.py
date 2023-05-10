@@ -89,7 +89,7 @@ class Batch(object):
         for new_filament in new_filaments:
             self.filaments.append(new_filament)
 
-    def add_donor(self, *new_donors: donor.Donor):
+    def add_donors(self, *new_donors: donor.Donor):
         """
         Add one or more donor to the simulation.
 
