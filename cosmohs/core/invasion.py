@@ -1,5 +1,6 @@
 import numpy as np
 import random as rnd
+from typing import List
 
 from classes.filament import Filament
 from classes.fragment import Fragment
@@ -22,7 +23,7 @@ from classes.donor import Donor
 def genome_wide_sei(
         initial_binding_tries: int,
         filament: Filament,
-        donor: Donor,
+        donors: List[Donor],
         kon: float,
         bins_matrix: np.ndarray,
 ):
@@ -37,8 +38,8 @@ def genome_wide_sei(
     filament : Filament Object
         A filament object containing current filament identity, length,
         sequence, and microhomologies.
-    donor : Donor Object
-        Contains information about the expected donor (name, location, sequence etc ... )
+    donors : List of Donor Objects
+        Contains information about all the expected donors (name, location, sequence etc ... )
     kon : int | float
         Association probability for a microhomology when the filament
         is sharing homology.
@@ -153,12 +154,14 @@ def genome_wide_sei(
         new_fragment.donor_bin = bins[ii_match]
         filament.fragments[match_uid] = new_fragment
 
-        #   Count the associations made on the donor
-        if (new_fragment.donor_chr == donor.chr
-                and new_fragment.donor_strand == donor.strand
-                and new_fragment.donor_bin in donor.bins
-                and new_fragment.donor_positions[0] in donor.positions):
-            filament.records.homologous_matches_count += 1
+        #   Count the associations made on the donor(s)
+        for donor in donors:
+            if (new_fragment.donor_chr == donor.chr
+                    and new_fragment.donor_strand == donor.strand
+                    and new_fragment.donor_bin in donor.bins
+                    and new_fragment.donor_positions[0] in donor.positions):
+                filament.records.homologous_matches_count += 1
+                break
 
         #   Count the overall associations made
         filament.records.matches_count += 1
@@ -171,7 +174,7 @@ def genome_wide_sei(
 """
 
 
-def dloop_formation(filament: Filament, donor: Donor):
+def dloop_formation(filament: Filament, donors: List[Donor]):
 
     """
     Engage dloop formation based on the properties of Filament object.
@@ -181,8 +184,8 @@ def dloop_formation(filament: Filament, donor: Donor):
     filament : Filament Object
         A filament object containing current filament identity, length,
         sequence, and microhomologies.
-    donor : Donor Object
-        Contains information about the expected donor (name, location, sequence etc ... )
+    donors : List of Donor Objects
+        Contains information about all the expected donors (name, location, sequence etc ... )
     Returns
     -------
     None
@@ -228,14 +231,20 @@ def dloop_formation(filament: Filament, donor: Donor):
 
         #   Count the number of formed dloop on the expected donor
         #   and record the first time a dloop is made with it
-        if (fragment.donor_chr == donor.chr
-                and fragment.donor_strand == donor.strand
-                and fragment.donor_bin in donor.bins
-                and fragment.donor_positions[0] in donor.positions):
-            filament.records.homologous_dloops_count += 1
-            filament.records.homologous_dloops_size += new_dloop.size
-            if np.isnan(filament.records.first_homologous_dloop_time):
-                filament.records.first_homologous_dloop_time = filament.global_vars.timepoint
+
+        is_homologous = False
+        for donor in donors:
+            is_homologous = (fragment.donor_chr == donor.chr
+                             and fragment.donor_strand == donor.strand
+                             and fragment.donor_bin in donor.bins
+                             and fragment.donor_positions[0] in donor.positions)
+            if is_homologous:
+                filament.records.homologous_dloops_count += 1
+                filament.records.homologous_dloops_size += new_dloop.size
+                break
+
+        if np.isnan(filament.records.first_homologous_dloop_time) and is_homologous:
+            filament.records.first_homologous_dloop_time = filament.global_vars.timepoint
         else:
             filament.records.heterologous_dloops_size += new_dloop.size
 

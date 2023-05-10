@@ -65,7 +65,7 @@ class Batch(object):
         self.simulations: List[simulation.Simu] = []
         self.filaments: List[filament.Filament] = []
         self.genome: genome.Genome = genome.Genome(name='', read_format='')
-        self.donors: Dict[str, donor.Donor] = {}
+        self.donors: List[donor.Donor] = []
         self.dirs: dict = {}
         self.protocol: protocol.GlobalProtocol = protocol.GlobalProtocol()
 
@@ -100,7 +100,7 @@ class Batch(object):
 
         """
         for new_donor in new_donors:
-            self.donors[new_donor.name] = new_donor
+            self.donors.append(new_donor)
 
     def add_simu(self, new_simu: simulation.Simu):
         """
@@ -149,7 +149,7 @@ class Batch(object):
         Build the directory structure for the batch and its simulations.
         """
         self.dirs['data'] = os.path.join(self.dirs['cwd'], 'data')
-        self.dirs['pickle'] = os.path.join(self.dirs['data'], 'pickle')
+        self.dirs['pickles'] = os.path.join(self.dirs['data'], 'pickles')
         self.dirs['records'] = os.path.join(self.dirs['data'], 'records')
         self.dirs['batch'] = os.path.join(self.dirs['records'], self.uid)
         if not os.path.exists(self.dirs['batch']):
@@ -239,7 +239,7 @@ class Batch(object):
         print("--- DONE ---")
 
     def load_binary_genome(self, genome_name: str):
-        genome_pickle_path = os.path.join(self.dirs['pickle'], genome_name + ".gnm")
+        genome_pickle_path = os.path.join(self.dirs['pickles'], genome_name + ".gnm")
         if not os.path.exists(genome_pickle_path):
             raise ValueError(f"file '{genome_pickle_path}' does not exist.")
 
@@ -249,7 +249,7 @@ class Batch(object):
 
     def load_binary_filaments(self, *filament_names: str):
         for f_name in filament_names:
-            filament_pickle_path = os.path.join(self.dirs['pickle'], f_name + ".fil")
+            filament_pickle_path = os.path.join(self.dirs['pickles'], f_name + ".fil")
             if not os.path.exists(filament_pickle_path):
                 raise ValueError(f"file '{filament_pickle_path}' does not exist.")
             my_filament: filament.Filament = filament.Filament.load_pickle(filament_pickle_path)

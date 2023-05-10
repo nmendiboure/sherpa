@@ -355,7 +355,7 @@ class Filament(object):
         new_indices = indices - rm
         return new_indices
 
-    def get_binding_states(self, donor: Donor):
+    def get_binding_states(self, donors: List[Donor]):
         """
         Count the number of contacts in every genome bins.
         Calculate the number of bound, heterologous, and homologous nucleotides.
@@ -383,10 +383,15 @@ class Filament(object):
                 bins_contacts[fragment.donor_bin] = 1
             else:
                 bins_contacts[fragment.donor_bin] += 1
-            is_homologous = (fragment.donor_chr == donor.chr
-                             and fragment.donor_strand == donor.strand
-                             and fragment.donor_bin in donor.bins
-                             and fragment.donor_positions[0] in donor.positions)
+
+            is_homologous = False
+            for donor in donors:
+                is_homologous = (fragment.donor_chr == donor.chr
+                                 and fragment.donor_strand == donor.strand
+                                 and fragment.donor_bin in donor.bins
+                                 and fragment.donor_positions[0] in donor.positions)
+                if is_homologous:
+                    break
 
             is_invaded = fragment.invaded == "yes"
             occupancy_key = (is_homologous, is_invaded)

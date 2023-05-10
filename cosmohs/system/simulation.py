@@ -55,7 +55,7 @@ class Simu(object):
         self.protocol: SimuProtocol = SimuProtocol()
         self.filaments: List[Filament] = []
         self.genome: Genome = Genome(name='', read_format='')
-        self.donors: Dict[str, Donor] = {}
+        self.donors: List[Donor] = []
         self.dirs: Dict[str, str] = {}
         self.records: Dict[str, pd.DataFrame] = {}
         Simu.next_id += 1
@@ -284,7 +284,7 @@ class Simu(object):
                     genome_wide_sei(
                         initial_binding_tries=sei_bindings_tries,
                         filament=filament,
-                        donor=self.donors["lys2"],
+                        donors=self.donors,
                         kon=self.protocol.kon,
                         bins_matrix=filament.contacts_bins['matrix'],
                     )
@@ -321,7 +321,7 @@ class Simu(object):
                     #       - rad54 only move from 3' to 5'
                     #       - rad54 movement are stopped if it encounters another rad54,
                     #           or a too high number of mismatches
-                    dloop_formation(filament=filament, donor=self.donors["lys2"])
+                    dloop_formation(filament=filament, donors=self.donors)
 
                     #   In the same way we have koff (1) to disrupt and regulates microhomologies binding
                     #   and fragment extensions, we now have koff (2) which acts similar but only over the dloop,
@@ -341,7 +341,7 @@ class Simu(object):
                     #   makes the links with the experimental results of DLC and maybe DLE
                     #   We arbitrary choose a crosslink density of 500 nts
                     occupancies, heterologies, homologies, current_filament_contacts = \
-                        filament.get_binding_states(donor=self.donors["lys2"])
+                        filament.get_binding_states(self.donors)
 
                     filament_footprint[t] = filament.occupancy_state
                     prob_detection = homologies / self.protocol.crosslink_density

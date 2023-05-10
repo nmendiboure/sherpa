@@ -33,9 +33,9 @@ if __name__ == '__main__':
     print(batch)
     batch_protocol = protocol.GlobalProtocol()
     batch_protocol.seed = 999
-    batch_protocol.timepoints = 1600
+    batch_protocol.timepoints = 2600
     batch_protocol.bins_size = 20*10**3
-    batch_protocol.nb_cells = 3
+    batch_protocol.nb_cells = 16
     batch_protocol.threads = 1
     batch_protocol.crosslink_density = 500
     batch_protocol.microhomology_size = 8
@@ -48,7 +48,7 @@ if __name__ == '__main__':
     batch.build_dirs()
     batch.add_donors(lys2, can1)
     batch.load_binary_genome("S288c_can1")
-    batch.load_binary_filaments("LY", "L", "L500")
+    batch.load_binary_filaments("LY")
 
     #   CREATING SIMULATION
     simu = simulation.Simu()
