@@ -1,11 +1,9 @@
 import numpy as np
 import random as rnd
-from typing import List
 
 from classes.filament import Filament
 from classes.fragment import Fragment
 from classes.dloop import Dloop
-from classes.donor import Donor
 
 """
 #########################################################################################################
@@ -23,7 +21,6 @@ from classes.donor import Donor
 def genome_wide_sei(
         initial_binding_tries: int,
         filament: Filament,
-        donors: List[Donor],
         kon: float,
         bins_matrix: np.ndarray,
 ):
@@ -38,8 +35,6 @@ def genome_wide_sei(
     filament : Filament Object
         A filament object containing current filament identity, length,
         sequence, and microhomologies.
-    donors : List of Donor Objects
-        Contains information about all the expected donors (name, location, sequence etc ... )
     kon : int | float
         Association probability for a microhomology when the filament
         is sharing homology.
@@ -155,7 +150,7 @@ def genome_wide_sei(
         filament.fragments[match_uid] = new_fragment
 
         #   Count the associations made on the donor(s)
-        for donor in donors:
+        for donor in filament.donors:
             if (new_fragment.donor_chr == donor.chr
                     and new_fragment.donor_strand == donor.strand
                     and new_fragment.donor_bin in donor.bins
@@ -174,7 +169,7 @@ def genome_wide_sei(
 """
 
 
-def dloop_formation(filament: Filament, donors: List[Donor]):
+def dloop_formation(filament: Filament):
 
     """
     Engage dloop formation based on the properties of Filament object.
@@ -184,8 +179,6 @@ def dloop_formation(filament: Filament, donors: List[Donor]):
     filament : Filament Object
         A filament object containing current filament identity, length,
         sequence, and microhomologies.
-    donors : List of Donor Objects
-        Contains information about all the expected donors (name, location, sequence etc ... )
     Returns
     -------
     None
@@ -233,7 +226,7 @@ def dloop_formation(filament: Filament, donors: List[Donor]):
         #   and record the first time a dloop is made with it
 
         is_homologous = False
-        for donor in donors:
+        for donor in filament.donors:
             is_homologous = (fragment.donor_chr == donor.chr
                              and fragment.donor_strand == donor.strand
                              and fragment.donor_bin in donor.bins

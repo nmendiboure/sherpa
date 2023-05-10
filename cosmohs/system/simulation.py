@@ -16,7 +16,6 @@ from core.disruption import fragment_disruption, dloop_disruption
 
 from classes.genome import Genome
 from classes.filament import Filament
-from classes.donor import Donor
 from system.global_vars import GlobalVars
 from system.protocol import SimuProtocol
 from system.experiment import PopTimeSeries, BindingTimeSeries, \
@@ -37,8 +36,6 @@ class Simu(object):
         List of nucleo-protein filaments (NPF).
     genome : Genome object
         Reference genome object.
-    donors : dict
-        Dictionary of donor object(s).
     dirs : dict
         Dictionary of directories to store data and results.
     records: dict[filament_name : pd.Dataframe]
@@ -55,7 +52,6 @@ class Simu(object):
         self.protocol: SimuProtocol = SimuProtocol()
         self.filaments: List[Filament] = []
         self.genome: Genome = Genome(name='', read_format='')
-        self.donors: List[Donor] = []
         self.dirs: Dict[str, str] = {}
         self.records: Dict[str, pd.DataFrame] = {}
         Simu.next_id += 1
@@ -284,7 +280,6 @@ class Simu(object):
                     genome_wide_sei(
                         initial_binding_tries=sei_bindings_tries,
                         filament=filament,
-                        donors=self.donors,
                         kon=self.protocol.kon,
                         bins_matrix=filament.contacts_bins['matrix'],
                     )
@@ -321,7 +316,7 @@ class Simu(object):
                     #       - rad54 only move from 3' to 5'
                     #       - rad54 movement are stopped if it encounters another rad54,
                     #           or a too high number of mismatches
-                    dloop_formation(filament=filament, donors=self.donors)
+                    dloop_formation(filament=filament)
 
                     #   In the same way we have koff (1) to disrupt and regulates microhomologies binding
                     #   and fragment extensions, we now have koff (2) which acts similar but only over the dloop,
@@ -340,8 +335,7 @@ class Simu(object):
                     #   probability of detection, as attribute of the PopTimeSeries object,
                     #   makes the links with the experimental results of DLC and maybe DLE
                     #   We arbitrary choose a crosslink density of 500 nts
-                    occupancies, heterologies, homologies, current_filament_contacts = \
-                        filament.get_binding_states(self.donors)
+                    occupancies, heterologies, homologies, current_filament_contacts = filament.get_binding_states()
 
                     filament_footprint[t] = filament.occupancy_state
                     prob_detection = homologies / self.protocol.crosslink_density

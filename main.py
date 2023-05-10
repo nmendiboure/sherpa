@@ -11,23 +11,6 @@ import system.simulation as simulation
 if __name__ == '__main__':
     cwd = os.getcwd()
 
-    #   Expected donor (LYS2) information / location
-    lys2 = Donor(
-        name='lys2',
-        chromosome='chr2',
-        strand="3to5",
-        positions=[p for p in np.arange(339258, 343437)],
-        bins=['chr2_320000_340000', 'chr2_340000_360000']
-    )
-
-    can1 = Donor(
-        name='can1',
-        chromosome='chr5',
-        strand="5to3",
-        positions=[p for p in np.arange(33026, 35095)],
-        bins=['chr5_20000_40000']
-    )
-
     #   CREATING BATCH
     batch = batch.Batch(name="mybatch")
     print(batch)
@@ -46,7 +29,6 @@ if __name__ == '__main__':
     batch.protocol.checking()
     batch.dirs['cwd'] = cwd
     batch.build_dirs()
-    batch.add_donors(lys2, can1)
     batch.load_binary_genome("S288c_can1")
     batch.load_binary_filaments("LY")
 
