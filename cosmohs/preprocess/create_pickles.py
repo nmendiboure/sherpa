@@ -4,7 +4,7 @@ import classes.filament as filament
 if __name__ == '__main__':
     yeast_genome = genome.Genome.create_genome_object(
         name="yeast",
-        file_path="../../data/yeast-genome/S288c-R64-2-1-v2014/Genome_S288c.fa",
+        file_path="../../data/inputs/genomes/S288c/Genome_S288c.fa",
         read_format="fasta",
         desc="S288c-R64-2-1-v2014",
         output_dir="../../data/pickle/",
