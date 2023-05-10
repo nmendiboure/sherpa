@@ -3,6 +3,7 @@ import shutil
 import numpy as np
 import pandas as pd
 import random
+from tqdm.auto import tqdm
 from typing import List, Optional, Dict
 from datetime import datetime
 import concurrent.futures
@@ -60,12 +61,16 @@ class Batch(object):
             self.uid: str = 'Batch--' + dt_string
         else:
             self.uid: str = name
+
         self.simulations: List[simulation.Simu] = []
         self.filaments: List[filament.Filament] = []
         self.genome: genome.Genome = genome.Genome(name='', read_format='')
         self.donors: Dict[str, donor.Donor] = {}
         self.dirs: dict = {}
         self.protocol: protocol.GlobalProtocol = protocol.GlobalProtocol()
+
+    def __str__(self):
+        return f"Batch : {self.uid}\n"
 
     def add_protocol(self, new_protocol: protocol.GlobalProtocol):
         new_protocol.checking()
@@ -166,34 +171,46 @@ class Batch(object):
         -------
         None
         """
+
+        def call_plot_func(func, in_dir, out_dir, p_type=None, c_type=None):
+            kwargs = {}
+            if p_type:
+                kwargs["plot_type"] = p_type
+            if c_type:
+                kwargs["contact_type"] = c_type
+
+            func(inputs_dir=in_dir, outputs_dir=out_dir, **kwargs)
+
+        plot_functions = [
+            (traj.plot_timeseries, "timeseries", "trajectories", "trajectories", None),
+            (traj.plot_timeseries, "simu", "trajectories", "population", None),
+            (heat.contacts_heatmap, "bins", "heatmaps", None, "filament"),
+            (heat.contacts_heatmap, "bins", "heatmaps", None, "dloop"),
+            (bar.dloop_bins_barplot, "bins", "barplots", "count", None),
+            (bar.dloop_bins_barplot, "bins", "barplots", "avg_size", None),
+            (fp.filament_view, "footprints", "footprints", None, None),
+        ]
+
         for sim in self.simulations:
-            traj.plot_timeseries(
-                inputs_dir=sim.dirs["timeseries"],
-                outputs_dir=os.path.join(sim.dirs['plots'], "trajectories"),
-                plot_type="trajectories")
-            traj.plot_timeseries(
-                inputs_dir=sim.dirs["simu"],
-                outputs_dir=os.path.join(sim.dirs['plots'], "trajectories"),
-                plot_type="population")
-            heat.contacts_heatmap(
-                inputs_dir=sim.dirs["bins"],
-                outputs_dir=os.path.join(sim.dirs['plots'], "heatmaps"),
-                contact_type="filament")
-            heat.contacts_heatmap(
-                inputs_dir=sim.dirs["bins"],
-                outputs_dir=os.path.join(sim.dirs['plots'], "heatmaps"),
-                contact_type="dloop")
-            bar.dloop_bins_barplot(
-                inputs_dir=sim.dirs["bins"],
-                outputs_dir=os.path.join(sim.dirs['plots'], "barplots"),
-                plot_type="count")
-            bar.dloop_bins_barplot(
-                inputs_dir=sim.dirs["bins"],
-                outputs_dir=os.path.join(sim.dirs['plots'], "barplots"),
-                plot_type="avg_size")
-            fp.filament_view(
-                inputs_dir=sim.dirs["footprints"],
-                outputs_dir=os.path.join(sim.dirs['plots'], "footprints"))
+            print(f"Making plots for simulation {sim.uid} \n")
+            plots_dir = sim.dirs['plots']
+
+            progress = self.protocol.progressbar
+
+            pbar = None
+            if progress:
+                pbar = tqdm(total=len(plot_functions), desc='Plot', colour='magenta',
+                            bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
+
+            for plot_func, input_dir_key, output_subdir, plot_type, contact_type in plot_functions:
+                input_dir = sim.dirs[input_dir_key]
+                output_dir = os.path.join(plots_dir, output_subdir)
+                call_plot_func(plot_func, input_dir, output_dir, plot_type, contact_type)
+                if progress:
+                    pbar.update(1)
+
+            if progress:
+                pbar.close()
 
     def run(self):
         """
@@ -203,7 +220,6 @@ class Batch(object):
         -------
         None
         """
-
         self.set_seed()
 
         def run_simulation(simu: simulation.Simu):
@@ -218,6 +234,9 @@ class Batch(object):
 
         if self.protocol.make_plots:
             self.plot()
+
+        print(f"\n{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}")
+        print("--- DONE ---")
 
     def load_pickle_objects(
             self,
