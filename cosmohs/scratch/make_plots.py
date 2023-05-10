@@ -35,13 +35,13 @@ if __name__ == "__main__":
         contact_type="dloop"
     )
 
-    barp.dloop_bins_barplot(
+    bar.dloop_bins_barplot(
         inputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0",
         outputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/plots",
         plot_type="count"
     )
 
-    barp.dloop_bins_barplot(
+    bar.dloop_bins_barplot(
         inputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0",
         outputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/plots",
         plot_type="avg_size"
