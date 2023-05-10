@@ -1,9 +1,6 @@
 #!/usr/bin/env  python3
 
 import os
-import numpy as np
-
-from classes.donor import Donor
 import system.protocol as protocol
 import system.batch as batch
 import system.simulation as simulation
