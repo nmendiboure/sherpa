@@ -42,6 +42,8 @@ class Filament(object):
     microhomologies : List[microhomology.MicroHomology]
         List containing all microhomologies present in the filament, each as a Microhomology object,
         with their own attributes.
+    donors : List
+        A list of donor object(s) containing positions, name, bin information.
     micro_sequences : List[str]
         List of sequences of all microhomologies.
     micro_occurrences : List[int]
@@ -82,6 +84,7 @@ class Filament(object):
         self.name: str = name
         self.microhomology_size: int = micro_size
         self.microhomologies: List[microhomology.MicroHomology] = []
+        self.donors: List[Donor] = []
         self.micro_sequences: List[str] = []
         self.micro_occurrences: List[int] = []
         self.micro_probabilities: List[int] = []
@@ -124,6 +127,19 @@ class Filament(object):
     Filament & Microhomologies related functions
     #############################################
     """
+
+    def add_donors(self, *new_donors: Donor):
+        """
+        Add one or more donor to the filament.
+
+        Parameters:
+        -----------
+        *new_donor : Donor object
+           One or more Donor object to be added.
+
+        """
+        for new_donor in new_donors:
+            self.donors.append(new_donor)
 
     def split_filament_microhomologies(self):
         """
@@ -276,34 +292,6 @@ class Filament(object):
             yaxis_type="log")
         fig.show()
 
-    @staticmethod
-    def create_filament(
-            ref_genome: genome.Genome,
-            sequence: str,
-            name: str,
-            binning: int,
-            microhomology_size: int,
-            output_dir: str,
-            verbose: bool = False,
-            plot: bool = False,
-            void: bool = True
-
-    ):
-
-        my_filament: Filament = Filament(sequence=sequence, name=name, micro_size=microhomology_size)
-        my_filament.split_filament_microhomologies()
-        my_filament.compute_microhomologies_attributes(my_genome=ref_genome, bin_size=binning, verbose=verbose)
-        my_filament.dump_pickle(output_dir=output_dir)
-
-        if plot:
-            my_filament.microhomologies_distribution_scatter()
-            my_filament.microhomologies_distribution_boxplot()
-
-        if not void:
-            return my_filament
-        else:
-            return
-
     """
     ####################################
     RAD51 occupancies related functions
@@ -355,7 +343,7 @@ class Filament(object):
         new_indices = indices - rm
         return new_indices
 
-    def get_binding_states(self, donors: List[Donor]):
+    def get_binding_states(self):
         """
         Count the number of contacts in every genome bins.
         Calculate the number of bound, heterologous, and homologous nucleotides.
@@ -385,7 +373,7 @@ class Filament(object):
                 bins_contacts[fragment.donor_bin] += 1
 
             is_homologous = False
-            for donor in donors:
+            for donor in self.donors:
                 is_homologous = (fragment.donor_chr == donor.chr
                                  and fragment.donor_strand == donor.strand
                                  and fragment.donor_bin in donor.bins
