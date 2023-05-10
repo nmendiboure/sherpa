@@ -1,3 +1,4 @@
+import pandas as pd
 import classes.genome as genome
 import classes.filament as filament
 
@@ -11,13 +12,12 @@ if __name__ == '__main__':
         void=False
     )
 
-    with open('../../data/inputs/sequences.txt', 'r') as f:
-        seq2000, seq1000, seq500 = f.readlines()
-    f.close()
+    df: pd.DataFrame = pd.read_csv("../../data/inputs/sequences.tsv", sep="\t")
+    dict_seq = df.set_index("name")["sequence"].to_dict()
 
-    seq2000 = str.lower(seq2000.split('\n')[0])
-    seq1000 = str.lower(seq1000.split('\n')[0])
-    seq500 = str.lower(seq500.split('\n')[0])
+    seq2000 = str.lower(dict_seq["LY"]).split('\n')[0]
+    seq1000 = str.lower(dict_seq["L"]).split('\n')[0]
+    seq500 = str.lower(dict_seq["L500"]).split('\n')[0]
 
     print("LY \n")
     filament.Filament.create_filament(yeast_genome, seq2000, "LY", 20000, 8, "../../data/pickle/")
