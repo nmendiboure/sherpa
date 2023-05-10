@@ -2,10 +2,14 @@
 # dir
 
 data/records/
-data/yeast-genome/
 data/pickle/*.pickle
 data/pickle/*.fil
 data/pickle/*.gnm
+
+data/inputs/**
+data/inputs/*.*
+!data/inputs/*.zip
+!data/inputs/*.tar.gz
 
 cosmohs/cython/*.so
 cosmohs/cython/*.c
