@@ -6,10 +6,10 @@ data/pickle/*.pickle
 data/pickle/*.fil
 data/pickle/*.gnm
 
-data/inputs/**
-data/inputs/*.*
-!data/inputs/*.zip
-!data/inputs/*.tar.gz
+data/inputs/genomes/**
+data/inputs/genomes/*.*
+!data/inputs/genomes/*.zip
+!data/inputs/genomes/*.tar.gz
 
 cosmohs/cython/*.so
 cosmohs/cython/*.c
