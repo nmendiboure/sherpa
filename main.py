@@ -22,10 +22,10 @@ if __name__ == '__main__':
 
     #   CREATING BATCH
     batch = batch.Batch(name="mybatch")
-    print(f"Batch : {batch.uid}")
+    print(batch)
     batch_protocol = protocol.GlobalProtocol()
     batch_protocol.seed = 999
-    batch_protocol.timepoints = 1400
+    batch_protocol.timepoints = 1600
     batch_protocol.bins_size = 20*10**3
     batch_protocol.nb_cells = 3
     batch_protocol.threads = 1
