@@ -129,6 +129,7 @@ class Simu(object):
         """
         Run the simulation
         """
+        print(f"\nRunning simulation {self.uid}\n")
         cells = self.protocol.nb_cells
         timepoints = self.protocol.timepoints
         profiler = None
