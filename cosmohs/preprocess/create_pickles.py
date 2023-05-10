@@ -5,6 +5,7 @@ import classes.genome as genome
 import classes.filament as filament
 
 if __name__ == '__main__':
+    pickles_dir = "../../data/pickles/"
 
     """
     ###############
@@ -38,7 +39,7 @@ if __name__ == '__main__':
         description="S288c-R64-2-1-v2014 modified with 2 donor for LY : LYS2 on chr2 and CAN1 on chr5")
 
     s288c_can1.import_chr_sequences("../../data/inputs/genomes/S288c-CAN1/Genome_S288c_CAN1.fa")
-    s288c_can1.dump_pickle(output_dir="../../data/pickles/")
+    s288c_can1.dump_pickle(pickles_dir)
 
     """
     ###############
@@ -57,7 +58,7 @@ if __name__ == '__main__':
     LY.split_filament_microhomologies()
     LY.add_donors(lys2, can1)
     LY.compute_microhomologies_attributes(my_genome=s288c_can1, bin_size=20000)
-    LY.dump_pickle(output_dir="../../data/pickles/")
+    LY.dump_pickle(pickles_dir)
     LY.microhomologies_distribution_scatter()
     LY.microhomologies_distribution_boxplot()
 
@@ -66,7 +67,7 @@ if __name__ == '__main__':
     L.split_filament_microhomologies()
     L.add_donors(lys2, can1)
     L.compute_microhomologies_attributes(my_genome=s288c_can1, bin_size=20000)
-    L.dump_pickle(output_dir="../../data/pickles/")
+    L.dump_pickle(pickles_dir)
     L.microhomologies_distribution_scatter()
     L.microhomologies_distribution_boxplot()
 
@@ -75,7 +76,7 @@ if __name__ == '__main__':
     L500.split_filament_microhomologies()
     L500.add_donors(lys2, can1)
     L500.compute_microhomologies_attributes(my_genome=s288c_can1, bin_size=20000)
-    L500.dump_pickle(output_dir="../../data/pickles/")
+    L500.dump_pickle(pickles_dir)
     L500.microhomologies_distribution_scatter()
     L500.microhomologies_distribution_boxplot()
 
