@@ -1,31 +1,56 @@
+import joblib
 import pandas as pd
 import numpy as np
-from collections import defaultdict
 from joblib import Parallel, delayed
 
 import classes.genome as genome
+from utils.regex import find_kmers_index
 
 
-if __name__ == '__main__':
-    pickles_dir = "../../data/pickles/"
-    kmer_size = 8
-    bin_size = 20000
+def process_kmer(ref_genome, ii_kmer, kmer, bin_size):
+    print(f"kmer #{ii_kmer} : {kmer}")
+    chr_bins_pos = {}
+    genome_count = 0
+    chr_count: dict[str, int] = {}
+    encountered_bins = []
+    for chr_name, chr_sequence in ref_genome.chr_sequences.items():
+        chr_counter = 0
+        nb_bins = len(chr_sequence[0]) // bin_size + 1
+        if chr_name not in chr_bins_pos:
+            chr_bins_pos[chr_name] = {}
+        for ii_bin in range(nb_bins):
+            start = ii_bin * bin_size
+            stop = (ii_bin + 1) * bin_size
+            bin_seq = chr_sequence[0][start:stop + 8]
+            bin_rc_seq = chr_sequence[1][start:stop + 8]
 
-    """
-    ###############
-    GENOME
-    ###############
-    """
-    s288c_can1: genome.Genome = genome.Genome(
-        name="S288c_can1",
-        read_format="fasta",
-        description="S288c-R64-2-1-v2014 modified with 2 donor for LY : LYS2 on chr2 and CAN1 on chr5")
-    s288c_can1.import_chr_sequences("../../data/inputs/genomes/S288c-CAN1/Genome_S288c_CAN1.fa")
+            pos = find_kmers_index(bin_seq, kmer)
+            rc_pos = find_kmers_index(bin_rc_seq, kmer)
+            bin_counter = len(pos) + len(rc_pos)
+            if bin_counter > 0:
+                #   tuple : (5to3 positions, 3to5 positions)
+                chr_bins_pos[chr_name][start] = (pos, rc_pos)
+                chr_counter += bin_counter
+                encountered_bins.append(f"{chr_name}_{start}_{stop}")
 
-    haystack = s288c_can1.split_sequences_into_kmers(kmer_size)
+        chr_count[chr_name] = chr_counter
+        genome_count += chr_counter
+
+    kmer_attributes = {kmer: {
+        "genome_count": genome_count,
+        "chr_count": chr_count,
+        "chr_bins_pos": chr_bins_pos,
+        "encountered_bins": encountered_bins
+        }
+    }
+
+    return kmer_attributes
+
+
+def main(reference_genome: genome.Genome, path_to_filaments_seq: str,  binning: int, kmer_size: int, threads: int,):
 
     # Importing the dataframe and creating the dictionary remain the same.
-    df: pd.DataFrame = pd.read_csv("../../data/inputs/sequences.tsv", sep="\t")
+    df: pd.DataFrame = pd.read_csv(path_to_filaments_seq, sep="\t")
     dict_seq = df.set_index("name")["sequence"].to_dict()
 
     # Creating the needles set remains the same.
@@ -33,33 +58,27 @@ if __name__ == '__main__':
     for filament, seq in dict_seq.items():
         needles.update(str.lower(seq[i: i + kmer_size]) for i in range(len(seq) - kmer_size + 1))
 
-    def process_kmer(ii_kmer, kmer):
-        print(f"kmer #{ii_kmer} : {kmer}")
-        local_index_dict = defaultdict(lambda: defaultdict(lambda: defaultdict(lambda: ([], []))))
+    needles: list = list(needles)[:100]
+    if threads != 1:
+        if threads > joblib.cpu_count():
+            threads = -1
+        results = Parallel(n_jobs=threads)(delayed(process_kmer)(reference_genome, ii_kmer, kmer, binning)
+                                           for ii_kmer, kmer in enumerate(needles))
+        merged_results = {}
+        for res_dict in results:
+            merged_results.update(res_dict)
+    else:
+        merged_results = {}
+        for ii_kmer, kmer in enumerate(needles):
+            merged_results.update(process_kmer(ii_kmer, kmer, binning))
 
-        for chrom, strands in haystack.items():
-            forward_indices = np.where(np.isin(strands[0], kmer))[0]
-            reverse_indices = np.where(np.isin(strands[1], kmer))[0]
+    sorted_results = dict(sorted(merged_results.items(), key=lambda x: x[0].lower()))
+    return sorted_results
 
-            for strand_idx, indices in enumerate([forward_indices, reverse_indices]):
-                binned_quotients = indices // bin_size * bin_size
-                binned_remainders = indices % bin_size
 
-                for bin_quot, bin_rem in zip(binned_quotients, binned_remainders):
-                    local_index_dict[kmer][chrom][bin_quot][strand_idx].append(bin_rem)
+if __name__ == '__main__':
 
-        return local_index_dict
-
-    # Parallelization of the operation using joblib library.
-    results = Parallel(n_jobs=-1)(delayed(process_kmer)(ii_kmer, kmer) for ii_kmer, kmer in enumerate(list(needles)[:1000]))
-
-    # Merge the results
-    index_dict = defaultdict(lambda: defaultdict(lambda: defaultdict(lambda: ([], []))))
-    for local_index_dict in results:
-        for kmer, chrom_dict in local_index_dict.items():
-            for chrom, bin_dict in chrom_dict.items():
-                for bin_quot, bin_vals in bin_dict.items():
-                    for strand_idx, rem_list in enumerate(bin_vals):
-                        index_dict[kmer][chrom][bin_quot][strand_idx].extend(rem_list)
+    my_genome = genome.Genome("S288c_can1", "../../data/inputs/genomes/S288c-CAN1/Genome_S288c_CAN1.fa")
+    microhomology_dict = main(my_genome, "../../data/inputs/sequences.tsv", 20000, 8, 16)
 
     pass
