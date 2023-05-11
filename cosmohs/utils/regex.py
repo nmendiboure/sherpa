@@ -10,26 +10,33 @@ def reverse_complement(sequence: Seq | str) -> Seq:
     return sequence.reverse_complement()
 
 
-def generate_kmers_set(sequence: Seq, kmer_size: int) -> set[Seq]:
+def generate_kmers_set(sequence: Seq | str, kmer_size: int) -> set[Seq | str]:
     #   set to avoid duplicates
-    return {
-        Seq(sequence[i: i + kmer_size]) for i in range(len(sequence) - kmer_size + 1)
-    }
+    if isinstance(sequence, str):
+        return {sequence[i: i + kmer_size] for i in range(len(sequence) - kmer_size + 1)}
+
+    elif isinstance(sequence, Seq):
+        return {Seq(sequence[i: i + kmer_size]) for i in range(len(sequence) - kmer_size + 1)}
 
 
-def generate_kmers_dict(sequence: Seq, kmer_size: int) -> dict[int, Seq]:
+def generate_kmers_dict(sequence: Seq | str, kmer_size: int) -> dict[int, Seq | str]:
     #   dict [id : Seq]
     #   duplicates are kept
-    return {
-        i: Seq(sequence[i: i + kmer_size]) for i in range(len(sequence) - kmer_size + 1)
-    }
+    if isinstance(sequence, str):
+        return {i: sequence[i: i + kmer_size] for i in range(len(sequence) - kmer_size + 1)}
+
+    elif isinstance(sequence, Seq):
+        return {i: Seq(sequence[i: i + kmer_size]) for i in range(len(sequence) - kmer_size + 1)}
 
 
-def generate_kmers_original(sequence: Seq, kmer_size: int, dupkeep: bool = False) -> list[Seq]:
-    kmers: list[Seq] = []
+def generate_kmers_original(sequence: Seq | str, kmer_size: int, dupkeep: bool = False) -> list[Seq | str]:
+    kmers: list[Seq | str] = []
     start = kmer_size - 1
     for i in range(start, len(sequence), 1):
-        current_micro_seq = Seq(sequence[i - start: i + 1])
+        if isinstance(sequence, Seq):
+            current_micro_seq = Seq(sequence[i - start: i + 1])
+        else:
+            current_micro_seq = sequence[i - start: i + 1]
         # We had to add this check to avoid the duplication of k-mers
         if dupkeep:
             if current_micro_seq not in kmers:
@@ -46,7 +53,7 @@ def load_fasta(fasta_file: str) -> dict[str, dict[str, Seq]]:
     return fasta_dict
 
 
-def find_kmers_original(sequence: Seq, kmer: Seq) -> list[int]:
+def find_kmers_original(sequence: Seq | str, kmer: Seq | str) -> list[int]:
     positions = [
         m.start()
         for m in re.finditer(
@@ -56,7 +63,7 @@ def find_kmers_original(sequence: Seq, kmer: Seq) -> list[int]:
     return positions
 
 
-def find_kmers_find(sequence: Seq, kmer: Seq) -> list[int]:
+def find_kmers_find(sequence: Seq | str, kmer: Seq | str) -> list[int]:
     current = 0
     positions: list[int] = []
     while current < len(sequence):
@@ -68,7 +75,7 @@ def find_kmers_find(sequence: Seq, kmer: Seq) -> list[int]:
     return positions
 
 
-def find_kmers_index(sequence: Seq, kmer: Seq) -> list[int]:
+def find_kmers_index(sequence: Seq | str, kmer: Seq | str) -> list[int]:
     positions: list[int] = []
     current = 0
     try:
