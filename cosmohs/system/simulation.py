@@ -51,7 +51,7 @@ class Simu(object):
         self.uid = "simu_" + str(Simu.next_id)
         self.protocol: SimuProtocol = SimuProtocol()
         self.filaments: List[Filament] = []
-        self.genome: Genome = Genome(name='', read_format='')
+        self.genome: Genome = Genome()
         self.dirs: Dict[str, str] = {}
         self.records: Dict[str, pd.DataFrame] = {}
         Simu.next_id += 1
