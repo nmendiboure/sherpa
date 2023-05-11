@@ -1,6 +1,6 @@
 import joblib
+import pickle
 import pandas as pd
-import numpy as np
 from joblib import Parallel, delayed
 
 import classes.genome as genome
@@ -9,25 +9,36 @@ from utils.regex import find_kmers_index
 
 def process_kmer(ref_genome, ii_kmer, kmer, bin_size):
     print(f"kmer #{ii_kmer} : {kmer}")
-    chr_positions: dict = {}
-    chr_count: dict = {}
+    chr_bins_pos = {}
     genome_count = 0
+    chr_count: dict[str, int] = {}
+    encountered_bins = []
     for chr_name, chr_sequence in ref_genome.chr_sequences.items():
+        chr_counter = 0
         nb_bins = len(chr_sequence[0]) // bin_size + 1
-        forward, reverse = chr_sequence
-        forward_pos = find_kmers_index(forward, kmer)
-        reverse_pos = find_kmers_index(reverse, kmer)
+        if chr_name not in chr_bins_pos:
+            chr_bins_pos[chr_name] = {}
+        for ii_bin in range(nb_bins):
+            start = ii_bin * bin_size
+            stop = (ii_bin + 1) * bin_size
+            bin_seq = chr_sequence[0][start:stop + 8]
+            bin_rc_seq = chr_sequence[1][start:stop + 8]
 
-        counter = len(forward_pos) + len(reverse_pos)
-        if counter > 0:
-            chr_positions[chr_name] = (forward_pos, reverse_pos)
-            chr_count[chr_name] = counter
-            genome_count += counter
+            pos = find_kmers_index(bin_seq, kmer)
+            rc_pos = find_kmers_index(bin_rc_seq, kmer)
+            bin_counter = len(pos) + len(rc_pos)
+            if bin_counter > 0:
+                #   tuple : (5to3 positions, 3to5 positions)
+                chr_bins_pos[chr_name][start] = (pos, rc_pos)
+                chr_counter += bin_counter
+
+        chr_count[chr_name] = chr_counter
+        genome_count += chr_counter
 
     kmer_attributes = {kmer: {
         "genome_count": genome_count,
         "chr_count": chr_count,
-        "chr_positions": chr_positions,
+        "chr_bins_pos": chr_bins_pos,
         }
     }
 
@@ -66,11 +77,8 @@ def main(reference_genome: genome.Genome, path_to_filaments_seq: str,  binning: 
 if __name__ == '__main__':
 
     my_genome = genome.Genome("S288c_can1", "../../data/inputs/genomes/S288c-CAN1/Genome_S288c_CAN1.fa")
-    microhomology_dict = main(my_genome, "../../data/inputs/sequences.tsv", 20000, 8, 16)
+    pre_load_dict = main(my_genome, "../../data/inputs/sequences.tsv", 20000, 8, 16)
 
-    chr_bins_positions = {}
-    for kmer in microhomology_dict:
-        for chr_pos in microhomology_dict[kmer]["chr_positions"]:
-            forward, reverse = chr_pos
-
-    pass
+    output = open("../../data/inputs/prebinned_index.pkl", 'wb')
+    pickle.dump(pre_load_dict, output, protocol=pickle.HIGHEST_PROTOCOL)
+    output.close()
