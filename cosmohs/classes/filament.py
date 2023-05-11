@@ -4,12 +4,10 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objs as go
 from plotly.subplots import make_subplots
-from typing import Optional, List, Dict
-from Bio.Seq import Seq
+from typing import List, Dict
 
 from utils.tools import varange
 
-import classes.genome as genome
 from classes.fragment import Fragment
 import classes.microhomology as microhomology
 from classes.dloop import Dloop
@@ -127,60 +125,27 @@ class Filament(object):
     #############################################
     """
 
-    def add_donors(self, *new_donors: Donor):
-        """
-        Add one or more donor to the filament.
-
-        Parameters:
-        -----------
-        *new_donor : Donor object
-           One or more Donor object to be added.
-
-        """
-        for new_donor in new_donors:
-            self.donors.append(new_donor)
-
-    def split_filament_microhomologies(self):
-        """
-        Split the filament sequence in microhomologies of size kmer_size.
-        """
+    def make_microhomologies(self, prebinned_index: dict, binning: int):
         microhomologies_list = []
         microhomologies_sequences = []
+        microhomologies_occurrences = []
+
         for i in range(self.length - self.microhomology_size + 1):
-            micro_seq = Seq(self.sequence[i: i + self.microhomology_size])
+            micro_seq = str.lower(self.sequence[i: i + self.microhomology_size])
             microhomologies_sequences.append(micro_seq)
-            microhomologies_list.append(microhomology.MicroHomology(sequence=micro_seq, uid=i))
+            new_micro = microhomology.MicroHomology(sequence=micro_seq, uid=i)
+
+            new_micro.genome_count = prebinned_index[micro_seq]["genome_count"]
+            new_micro.chr_count = prebinned_index[micro_seq]["chr_count"]
+            new_micro.chr_bins_pos = prebinned_index[micro_seq]["chr_bins_pos"]
+            microhomologies_occurrences.append(new_micro.genome_count)
+
+            microhomologies_list.append(new_micro)
+
         self.micro_sequences = microhomologies_sequences
         self.microhomologies = microhomologies_list
-
-    def compute_microhomologies_attributes(
-            self,
-            my_genome: genome.Genome,
-            bin_size: int,
-            verbose: Optional[bool] = True
-    ):
-        """
-        Compute attributes for each microhomology, such as occurrences in genome, per chromosome,
-        chromosome locations, etc.
-
-        Parameters
-        ----------
-        my_genome : Genome
-            Genome of the donor.
-        bin_size : int
-            Bins are regular ranges of chromosomal regions.
-        verbose : bool, optional
-            To get more prints during operations.
-        """
-
-        micro_occurrences = []
-        for micro in self.microhomologies:
-            micro.compute_frequencies_and_occurrences(ref_genome=my_genome, bin_size=bin_size)
-            micro_occurrences.append(micro.genome_count)
-            if verbose:
-                print(micro.uid)
-        self.micro_occurrences = micro_occurrences
-        self.micro_probabilities = [x / sum(micro_occurrences) for x in micro_occurrences]
+        self.micro_occurrences = microhomologies_occurrences
+        self.micro_probabilities = [x / sum(microhomologies_occurrences) for x in microhomologies_occurrences]
 
     def make_contacts_bins(
             self,
