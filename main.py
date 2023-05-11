@@ -19,9 +19,9 @@ if __name__ == '__main__':
     print(batch)
     batch_protocol = protocol.GlobalProtocol()
     batch_protocol.seed = 999
-    batch_protocol.timepoints = 4400
+    batch_protocol.timepoints = 2100
     batch_protocol.bins_size = 20*10**3
-    batch_protocol.nb_cells = 10
+    batch_protocol.nb_cells = 3
     batch_protocol.threads = 1
     batch_protocol.crosslink_density = 500
     batch_protocol.microhomology_size = 8
@@ -37,17 +37,17 @@ if __name__ == '__main__':
 
     batch.create_filaments(
         os.path.join(batch.dirs['inputs'], "sequences.tsv"),
-        os.path.join(batch.dirs['inputs'], "prebinned_index.pkl"))
+        os.path.join(batch.dirs['inputs'], "prebinned_index.pkl"), ["L"])
     batch.add_donors(lys2, can1)
 
     #   CREATING SIMULATION
     simu = simulation.Simu()
     simu_protocol = protocol.SimuProtocol()
-    simu_protocol.kon = 0.6
+    simu_protocol.kon = 0.5
     simu_protocol.koff1 = 0.1
-    simu_protocol.koff2 = 0.0002
-    simu_protocol.ke1 = 0.00002
-    simu_protocol.ke2 = 0.00001
+    simu_protocol.koff2 = 0.005
+    simu_protocol.ke1 = 0.0001
+    simu_protocol.ke2 = 0.0001
     simu_protocol.prop_rad54 = 1/250
     simu_protocol.prop_rdh54 = 1/1000
     simu_protocol.rad54_footprint = 5
