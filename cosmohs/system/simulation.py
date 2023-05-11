@@ -84,7 +84,15 @@ class Simu(object):
         log.write('########################## \n\n')
 
         for filament in self.filaments:
-            log.write(f"Filament {filament.name} and length {filament.length} bp")
+            log.write(f"Filament {filament.name} of length {filament.length} bp \n")
+        log.write("\n")
+
+        log.write('########################## \n')
+        log.write('EXPECTED DONOR(S) \n')
+        log.write('########################## \n\n')
+        for don in self.filaments[0].donors:
+            log.write(f"Donor {don.name}  located on chr {don.chr} on {don.strand} "
+                      f"from {don.positions[0]} to {don.positions[-1]} \n")
         log.close()
 
     def build_dirs(self):
