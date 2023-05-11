@@ -1,7 +1,6 @@
 import pandas as pd
 import numpy as np
 import classes.genome as genome
-from collections import defaultdict, deque
 
 if __name__ == '__main__':
     pickles_dir = "../../data/pickles/"
@@ -28,15 +27,19 @@ if __name__ == '__main__':
     for filament, seq in dict_seq.items():
         needles.update(str.lower(seq[i: i + kmer_size]) for i in range(len(seq) - kmer_size + 1))
 
-    index_dict = defaultdict(lambda: defaultdict(lambda: defaultdict(lambda: (deque(), deque()))))
+    index_dict = {}
     for ii_kmer, kmer in enumerate(needles):
         print(f"kmer #{ii_kmer} : {kmer}")
+        index_dict[kmer] = {}
         for chrom, strands in haystack.items():
+            index_dict[kmer][chrom] = {}
             forward_index = np.where(np.isin(strands[0], kmer))[0]
             forward_index_binned_quotient = forward_index // bin_size * bin_size
             forward_index_binned_remainder = forward_index % bin_size
 
             for f_bin, f_rem in zip(forward_index_binned_quotient, forward_index_binned_remainder):
+                if f_bin not in index_dict[kmer][chrom]:
+                    index_dict[kmer][chrom][f_bin] = ([], [])
                 index_dict[kmer][chrom][f_bin][0].append(f_rem)
 
             reverse_index = np.where(np.isin(strands[1], kmer))[0]
@@ -44,8 +47,8 @@ if __name__ == '__main__':
             reverse_index_binned_remainder = reverse_index % bin_size
 
             for r_bin, r_rem in zip(reverse_index_binned_quotient, reverse_index_binned_remainder):
+                if r_bin not in index_dict[kmer][chrom]:
+                    index_dict[kmer][chrom][r_bin] = ([], [])
                 index_dict[kmer][chrom][r_bin][1].append(r_rem)
 
     pass
-
-
