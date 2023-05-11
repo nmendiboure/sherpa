@@ -265,7 +265,7 @@ class Batch(object):
         input_file = open(prebinned_index_path, 'rb')
         prebinned_index = pickle.load(input_file)
         input_file.close()
-        print(f"Successful read prebinned microhomologies index pickle.")
+        print(f"Pickle : Successful read prebinned microhomologies index.")
 
         if filament_names is None:
             filament_names = list(dict_filament.keys())
@@ -277,7 +277,7 @@ class Batch(object):
             new_filament.make_contacts_bins(data_dir=self.dirs["data"], binning=self.protocol.bins_size)
             self.add_filaments(new_filament)
             print(f"Filament {name} of length {new_filament.length} bp "
-                  f"has been successfully created and added to the batch")
+                  f"has been created and added to the batch")
 
     @staticmethod
     def read_simu_protocol_from_file(path):
