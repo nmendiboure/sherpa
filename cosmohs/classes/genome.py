@@ -24,14 +24,15 @@ class Genome(object):
     def __init__(
             self,
             name: str,
-            fasta_input: str,
             description: Optional[str] = None
     ):
 
         self.name = name
         self.description = description
+        self.chr_sequences: dict = {}
 
-        genome = open(fasta_input, "r")
+    def read_file(self, path: str):
+        genome = open(path, "r")
         chr_sequences = {}
         for record in FastaIterator(genome):
             chr_id = record.id
@@ -39,4 +40,4 @@ class Genome(object):
             rc_seq = bioreg.reverse_complement(seq)
             chr_sequences[chr_id] = (str(seq), str(rc_seq))
         genome.close()
-        self.chr_sequences: dict = chr_sequences
+        self.chr_sequences = chr_sequences

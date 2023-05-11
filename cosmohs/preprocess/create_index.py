@@ -12,7 +12,6 @@ def process_kmer(ref_genome, ii_kmer, kmer, bin_size):
     chr_bins_pos = {}
     genome_count = 0
     chr_count: dict[str, int] = {}
-    encountered_bins = []
     for chr_name, chr_sequence in ref_genome.chr_sequences.items():
         chr_counter = 0
         nb_bins = len(chr_sequence[0]) // bin_size + 1
@@ -76,7 +75,8 @@ def main(reference_genome: genome.Genome, path_to_filaments_seq: str,  binning: 
 
 if __name__ == '__main__':
 
-    my_genome = genome.Genome("S288c_can1", "../../data/inputs/genomes/S288c-CAN1/Genome_S288c_CAN1.fa")
+    my_genome = genome.Genome("S288c_can1")
+    my_genome.read_file("../../data/inputs/genomes/S288c-CAN1/Genome_S288c_CAN1.fa")
     pre_load_dict = main(my_genome, "../../data/inputs/sequences.tsv", 20000, 8, 16)
 
     output = open("../../data/inputs/prebinned_index.pkl", 'wb')
