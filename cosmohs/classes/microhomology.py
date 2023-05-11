@@ -1,6 +1,3 @@
-import os
-import pickle
-
 import random as rnd
 from Bio.Seq import Seq
 import utils.tools as tools
@@ -137,42 +134,3 @@ class MicroHomology(object):
         location = int(bin_start) + bin_location
         chrom = chr_id
         return chrom, strand, location
-
-    def dump_pickle(self, path: str):
-        """
-        Export the MicroHomology object into a binary pickle object.
-
-        Parameters
-        ----------
-        path : str
-            The path of the output pickle file.
-
-        Returns
-        -------
-        None
-        """
-        output_dir = os.path.dirname(path)
-        os.makedirs(output_dir, exist_ok=True)
-        output = open(path, 'wb')
-        pickle.dump(self, output, protocol=pickle.HIGHEST_PROTOCOL)
-        output.close()
-
-    @staticmethod
-    def load_pickle(path: str):
-        """
-        Load a MicroHomology object from a binary pickle file.
-
-        Parameters
-        ----------
-        path : str
-            The path of the input pickle file.
-
-        Returns
-        -------
-        MicroHomology
-            The loaded MicroHomology object.
-        """
-        output = open(path, 'rb')
-        microhomology: MicroHomology = pickle.load(output)
-        output.close()
-        return microhomology

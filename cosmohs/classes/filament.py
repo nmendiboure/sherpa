@@ -1,5 +1,4 @@
 import os
-import pickle
 import random
 import numpy as np
 import pandas as pd
@@ -230,41 +229,6 @@ class Filament(object):
                 for binn in mh.chr_bins_pos[chrom].keys():
                     bin_name = f"{chrom}_{binn}_{binn + binning}"
                     mh.encountered_bins[bins_to_idx[bin_name]] = bin_name
-
-    def dump_pickle(self, output_dir: str):
-        """
-        Export the Filament object into a binary pickle object.
-
-        Parameters
-        ----------
-        output_dir : str
-            Path to the output directory.
-        """
-        os.makedirs(output_dir, exist_ok=True)
-        path = os.path.join(output_dir, self.name+'.fil')
-        output = open(path, 'wb')
-        pickle.dump(self, output, protocol=pickle.HIGHEST_PROTOCOL)
-        output.close()
-
-    @staticmethod
-    def load_pickle(path: str):
-        """
-        Load a Filament object from a binary pickle object.
-
-        Parameters
-        ----------
-        path : str
-            Path to the binary pickle object.
-
-        Returns
-        -------
-        filament : Filament
-            Loaded Filament object from the binary pickle object.
-        """
-        output = open(path, 'rb')
-        filament = pickle.load(output)
-        output.close()
-        return filament
 
     def microhomologies_distribution_scatter(self):
         occ = self.micro_occurrences
