@@ -97,8 +97,8 @@ class Batch(object):
 
         """
 
-        for filam in self.filaments:
-            filam.donors = [don for don in new_donors]
+        for fil in self.filaments:
+            fil.donors = [don for don in new_donors]
 
     def add_simu(self, new_simu: simulation.Simu):
         """
@@ -276,7 +276,8 @@ class Batch(object):
             new_filament.make_microhomologies(prebinned_index=prebinned_index, binning=self.protocol.bins_size)
             new_filament.make_contacts_bins(data_dir=self.dirs["data"], binning=self.protocol.bins_size)
             self.add_filaments(new_filament)
-            print(f"Filament {name} has been successfully created and added to the batch")
+            print(f"Filament {name} of length {new_filament.length} bp "
+                  f"has been successfully created and added to the batch")
 
     @staticmethod
     def read_simu_protocol_from_file(path):
