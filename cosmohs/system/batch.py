@@ -250,7 +250,7 @@ class Batch(object):
             sequences_path: str,
             prebinned_index_path: str,
             filament_names: Optional[List[str]] = None
-        ):
+    ):
         # Importing the dataframe and creating the dictionary remain the same.
         if not os.path.exists(sequences_path):
             raise ValueError(f"file '{sequences_path}' does not exist.")
@@ -271,8 +271,9 @@ class Batch(object):
             filament_names = list(dict_filament.keys())
 
         for name in filament_names:
+            seq = dict_filament[name].lower()
             new_filament: filament.Filament = \
-                filament.Filament(sequence=dict_filament[name], name=name, micro_size=self.protocol.microhomology_size)
+                filament.Filament(sequence=seq, name=name, micro_size=self.protocol.microhomology_size)
             new_filament.make_microhomologies(prebinned_index=prebinned_index, binning=self.protocol.bins_size)
             new_filament.make_contacts_bins(data_dir=self.dirs["data"], binning=self.protocol.bins_size)
             self.add_filaments(new_filament)

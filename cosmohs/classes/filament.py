@@ -76,7 +76,7 @@ class Filament(object):
     """
 
     def __init__(self, sequence: str, name: str, micro_size: int):
-        self.sequence: str = sequence
+        self.sequence: str = sequence.lower()
         self.length: int = len(self.sequence)
         self.name: str = name
         self.microhomology_size: int = micro_size
