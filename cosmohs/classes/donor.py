@@ -53,5 +53,3 @@ class Donor(object):
         self.strand: str = strand
         self.positions: List[int] = positions
         self.bins: List[int] = bins
-        self.sequence: str = ''
-        self.description: str = ''
