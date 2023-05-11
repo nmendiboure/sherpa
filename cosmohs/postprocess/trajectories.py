@@ -2,6 +2,16 @@ import os
 import re
 import pandas as pd
 import plotly.graph_objs as go
+import seaborn as sns
+
+
+def generate_colors(n):
+    colors_in_rgb = sns.color_palette("hls", n)
+    plotly_colors = []
+    for color in colors_in_rgb:
+        scaled_color = [int(x * 255) for x in color]
+        plotly_colors.append('rgb({0}, {1}, {2})'.format(*scaled_color))
+    return plotly_colors
 
 
 def plot_timeseries(
@@ -31,18 +41,19 @@ def plot_timeseries(
 
     for ts, df in timeseries_dict.items():
         filament_names = df["filament"].unique()
+        colors = generate_colors(n=len(filament_names))
         if plot_type == "trajectories":
             fig1 = go.Figure()
             fig2 = go.Figure()
             fig3 = go.Figure()
-            for length, color in zip(filament_names, ['green', 'red', 'blue']):
-                filtered_df = df[df['filament'] == length]
+            for name, color in zip(filament_names, colors):
+                filtered_df = df[df['filament'] == name]
                 fig1.add_trace(
                     go.Scatter(
                         x=filtered_df['timepoint'],
                         y=filtered_df['bound'],
                         mode='lines',
-                        name=f'Length: {length}',
+                        name=f'Filament: {name}',
                         line=dict(color=color))
                 )
 
@@ -51,7 +62,7 @@ def plot_timeseries(
                         x=filtered_df['timepoint'],
                         y=filtered_df['heterologies'],
                         mode='lines',
-                        name=f'Length: {length}',
+                        name=f'Filament: {name}',
                         line=dict(color=color))
                 )
 
@@ -60,7 +71,7 @@ def plot_timeseries(
                         x=filtered_df['timepoint'],
                         y=filtered_df['homologies'],
                         mode='lines',
-                        name=f'Length: {length}',
+                        name=f'Filament: {name}',
                         line=dict(color=color))
                 )
 
@@ -93,14 +104,15 @@ def plot_timeseries(
 
             fig = go.Figure()
             filament_names = df["filament"].unique()
-            for length, color in zip(filament_names, ['green', 'red', 'blue']):
-                filtered_df = df[df['filament'] == length]
+            colors = generate_colors(n=len(filament_names))
+            for name, color in zip(filament_names, colors):
+                filtered_df = df[df['filament'] == name]
                 fig.add_trace(
                     go.Scatter(
                         x=filtered_df['timepoint'],
                         y=filtered_df['prob_detect'],
                         mode='lines',
-                        name=f'Length: {length}',
+                        name=f'Filament: {name}',
                         line=dict(color=color))
                 )
 
