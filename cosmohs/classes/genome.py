@@ -23,7 +23,7 @@ class Genome(object):
     """
     def __init__(
             self,
-            name: str,
+            name: Optional[str] = None,
             description: Optional[str] = None
     ):
 
