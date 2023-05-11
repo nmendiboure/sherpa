@@ -1,7 +1,7 @@
-import os
-import pickle
+import numpy as np
 from typing import Optional
 from Bio.SeqIO.FastaIO import FastaIterator
+from more_itertools import sliding_window
 
 import utils.regex as bioreg
 
@@ -55,43 +55,34 @@ class Genome(object):
             chr_id = record.id
             seq = record.seq.lower()
             rc_seq = bioreg.reverse_complement(seq)
-            chr_sequences[chr_id] = (seq, rc_seq)
+            chr_sequences[chr_id] = (str(seq), str(rc_seq))
         genome.close()
         self.chr_sequences = chr_sequences
 
-    def dump_pickle(self, output_dir: str):
+    def split_sequences_into_kmers(self, kmer_size):
         """
-        Export the Genome object into a binary pickle object.
+        Splits sequences into kmers.
 
         Parameters
         ----------
-        output_dir : str
-            Directory path to store the pickle file.
-
-        """
-        os.makedirs(output_dir, exist_ok=True)
-        path = os.path.join(output_dir, self.name+'.gnm')
-        output = open(path, 'wb')
-        pickle.dump(self, output, protocol=pickle.HIGHEST_PROTOCOL)
-        output.close()
-
-    @staticmethod
-    def load_pickle(path: str):
-        """
-        Load a Genome object from a binary pickle file.
-
-        Parameters
-        ----------
-        path : str
-            Path to the binary pickle file.
+        kmer_size : int
+            Size of the kmer.
 
         Returns
         -------
-        Genome
-            The loaded Genome object.
-
+        dict
+            A dictionary with chromosome names as keys and generators that yield kmers as values.
         """
-        output = open(path, 'rb')
-        genome: Genome = pickle.load(output)
-        output.close()
-        return genome
+        haystack = {}
+        for chrom, strands in self.chr_sequences.items():
+            forward, reverse = strands
+            split_forward_array = np.empty(len(forward)-kmer_size+1, dtype=f"<U{kmer_size+1}")
+            split_reverse_array = np.empty(len(reverse)-kmer_size+1, dtype=f"<U{kmer_size+1}")
+
+            for i in range(len(forward) - kmer_size + 1):
+                split_forward_array[i] = forward[i: i + kmer_size]
+                split_reverse_array[i] = reverse[i: i + kmer_size]
+
+            haystack[chrom] = (split_forward_array, split_reverse_array)
+
+        return haystack
