@@ -1,7 +1,5 @@
-import numpy as np
 from typing import Optional
 from Bio.SeqIO.FastaIO import FastaIterator
-from more_itertools import sliding_window
 
 import utils.regex as bioreg
 
@@ -58,31 +56,3 @@ class Genome(object):
             chr_sequences[chr_id] = (str(seq), str(rc_seq))
         genome.close()
         self.chr_sequences = chr_sequences
-
-    def split_sequences_into_kmers(self, kmer_size):
-        """
-        Splits sequences into kmers.
-
-        Parameters
-        ----------
-        kmer_size : int
-            Size of the kmer.
-
-        Returns
-        -------
-        dict
-            A dictionary with chromosome names as keys and generators that yield kmers as values.
-        """
-        haystack = {}
-        for chrom, strands in self.chr_sequences.items():
-            forward, reverse = strands
-            split_forward_array = np.empty(len(forward)-kmer_size+1, dtype=f"<U{kmer_size+1}")
-            split_reverse_array = np.empty(len(reverse)-kmer_size+1, dtype=f"<U{kmer_size+1}")
-
-            for i in range(len(forward) - kmer_size + 1):
-                split_forward_array[i] = forward[i: i + kmer_size]
-                split_reverse_array[i] = reverse[i: i + kmer_size]
-
-            haystack[chrom] = (split_forward_array, split_reverse_array)
-
-        return haystack
