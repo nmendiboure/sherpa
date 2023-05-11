@@ -3,6 +3,7 @@ import shutil
 import numpy as np
 import pandas as pd
 import random
+import pickle
 from tqdm.auto import tqdm
 from typing import List, Optional
 from datetime import datetime
@@ -10,6 +11,7 @@ import concurrent.futures
 
 import classes.genome as genome
 import classes.filament as filament
+import classes.donor as donor
 import system.protocol as protocol
 import system.simulation as simulation
 
@@ -61,7 +63,7 @@ class Batch(object):
 
         self.simulations: List[simulation.Simu] = []
         self.filaments: List[filament.Filament] = []
-        self.genome: genome.Genome = genome.Genome(name='', read_format='')
+        self.genome: genome.Genome = genome.Genome(name='')
         self.dirs: dict = {}
         self.protocol: protocol.GlobalProtocol = protocol.GlobalProtocol()
 
@@ -72,7 +74,7 @@ class Batch(object):
         new_protocol.checking()
         self.protocol = new_protocol
 
-    def add_filaments(self, *new_filaments: filament.Filament):
+    def add_filaments(self, new_filament: filament.Filament):
         """
         Add one or more filament (npf) objects to the batch.
 
@@ -82,8 +84,21 @@ class Batch(object):
             One or more Filament (NPF) objects to be added.
 
         """
-        for new_filament in new_filaments:
-            self.filaments.append(new_filament)
+        self.filaments.append(new_filament)
+
+    def add_donors(self, *new_donors: donor.Donor):
+        """
+        Add one or more donor to the filament.
+
+        Parameters:
+        -----------
+        *new_donor : Donor object
+           One or more Donor object to be added.
+
+        """
+
+        for filam in self.filaments:
+            filam.donors = [don for don in new_donors]
 
     def add_simu(self, new_simu: simulation.Simu):
         """
@@ -131,7 +146,8 @@ class Batch(object):
         Build the directory structure for the batch and its simulations.
         """
         self.dirs['data'] = os.path.join(self.dirs['cwd'], 'data')
-        self.dirs['pickles'] = os.path.join(self.dirs['data'], 'pickles')
+        self.dirs['inputs'] = os.path.join(self.dirs['data'], 'inputs')
+        self.dirs['genomes'] = os.path.join(self.dirs['inputs'], 'genomes')
         self.dirs['records'] = os.path.join(self.dirs['data'], 'records')
         self.dirs['batch'] = os.path.join(self.dirs['records'], self.uid)
         if not os.path.exists(self.dirs['batch']):
@@ -220,24 +236,47 @@ class Batch(object):
         print(f"\n{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}")
         print("--- DONE ---")
 
-    def load_binary_genome(self, genome_name: str):
-        genome_pickle_path = os.path.join(self.dirs['pickles'], genome_name + ".gnm")
-        if not os.path.exists(genome_pickle_path):
-            raise ValueError(f"file '{genome_pickle_path}' does not exist.")
+    def create_genome(self, name: str, path: str, desc: str):
+        if not os.path.exists(path):
+            raise ValueError(f"file '{path}' does not exist.")
 
-        my_genome: genome.Genome = genome.Genome.load_pickle(genome_pickle_path)
-        print(f"Pickle : Successful importation of {my_genome.name} genome")
+        my_genome: genome.Genome = genome.Genome(name=name, description=desc)
+        my_genome.read_file(path)
+        print(f"Successful creation of {my_genome.name} genome")
         self.genome = my_genome
 
-    def load_binary_filaments(self, *filament_names: str):
-        for f_name in filament_names:
-            filament_pickle_path = os.path.join(self.dirs['pickles'], f_name + ".fil")
-            if not os.path.exists(filament_pickle_path):
-                raise ValueError(f"file '{filament_pickle_path}' does not exist.")
-            my_filament: filament.Filament = filament.Filament.load_pickle(filament_pickle_path)
-            print(f"Pickle : Successful importation of {my_filament.name} filament ({my_filament.length} bp)")
-            my_filament.make_contacts_bins(data_dir=self.dirs["data"], binning=self.protocol.bins_size)
-            self.add_filaments(my_filament)
+    def create_filaments(
+            self,
+            sequences_path: str,
+            prebinned_index_path: str,
+            filament_names: Optional[List[str]] = None
+        ):
+        # Importing the dataframe and creating the dictionary remain the same.
+        if not os.path.exists(sequences_path):
+            raise ValueError(f"file '{sequences_path}' does not exist.")
+        if not os.path.exists(prebinned_index_path):
+            raise ValueError(f"file '{prebinned_index_path}' does not exist.")
+
+        df: pd.DataFrame = pd.read_csv(sequences_path, sep="\t")
+        dict_filament = df.set_index("name")["sequence"].to_dict()
+        print(f"Successful read filament sequences file.")
+        print(f"Filaments : {', '.join([f for f in dict_filament])}")
+
+        input_file = open(prebinned_index_path, 'rb')
+        prebinned_index = pickle.load(input_file)
+        input_file.close()
+        print(f"Successful read prebinned microhomologies index pickle.")
+
+        if filament_names is None:
+            filament_names = list(dict_filament.keys())
+
+        for name in filament_names:
+            new_filament: filament.Filament = \
+                filament.Filament(sequence=dict_filament[name], name=name, micro_size=self.protocol.microhomology_size)
+            new_filament.make_microhomologies(prebinned_index=prebinned_index, binning=self.protocol.bins_size)
+            new_filament.make_contacts_bins(data_dir=self.dirs["data"], binning=self.protocol.bins_size)
+            self.add_filaments(new_filament)
+            print(f"Filament {name} has been successfully created and added to the batch")
 
     @staticmethod
     def read_simu_protocol_from_file(path):
