@@ -1,8 +1,6 @@
 import random as rnd
 from Bio.Seq import Seq
 import utils.tools as tools
-import utils.regex as bioreg
-import classes.genome as genome
 
 
 class MicroHomology(object):
@@ -27,21 +25,9 @@ class MicroHomology(object):
         for the microhomology that matches at this place: chromosome 2, positive strand, positions 10080.
     encountered_bins : dict
         contains all the bins_index : bins_names where the microhomology appears
-
-    Methods
-    --------
-    compute_frequencies_and_occurrences(ref_genome, bin_size)
-        Compute the frequency and occurrences of the microhomology in a reference genome.
-    choose_location_within_bin(current_bin)
-        Choose the exact position in a bin where the microhomology is matching the donor.
-    dump_pickle(path)
-        Export the MicroHomology object into a binary pickle object.
-    load_pickle(path)
-        Load a MicroHomology object from a binary pickle object.
-
     """
 
-    def __init__(self, sequence: Seq, uid: int):
+    def __init__(self, sequence: str, uid: int):
         """
         Parameters:
         ______________
@@ -50,54 +36,12 @@ class MicroHomology(object):
         uid : int,
             wished unique identifier of the microhomology
         """
-        self.sequence: Seq = sequence.lower()
+        self.sequence: str = str.lower(sequence)
         self.uid: str | int = uid
         self.genome_count: int = 0
         self.chr_count: dict = {}
         self.chr_bins_pos: dict = {}
         self.encountered_bins: dict = {}
-
-    def compute_frequencies_and_occurrences(self, ref_genome: genome.Genome, bin_size: int):
-        """
-        Parameters:
-        ______________
-        ref_genome: Genome object
-            genome of the donor
-        bin_size: int
-            bins are regular range of chromosomal region. size of bin in bp (e.g. 1000, 10000, 20000...)
-
-        Returns
-        -------
-        None
-        """
-        chr_bins_pos = {}
-        genome_count = 0
-        chr_count: dict[str, int] = {}
-        for chr_name, chr_sequence in ref_genome.chr_sequences.items():
-            chr_counter = 0
-            nb_bins = len(chr_sequence[0]) // bin_size + 1
-            if chr_name not in chr_bins_pos:
-                chr_bins_pos[chr_name] = {}
-            for ii_bin in range(nb_bins):
-                start = ii_bin * bin_size
-                stop = (ii_bin + 1) * bin_size
-                bin_seq = chr_sequence[0][start:stop + 8]
-                bin_rc_seq = chr_sequence[1][start:stop + 8]
-
-                pos = bioreg.find_kmers_index(bin_seq, self.sequence)
-                rc_pos = bioreg.find_kmers_index(bin_rc_seq, self.sequence)
-                bin_counter = len(pos) + len(rc_pos)
-                if bin_counter > 0:
-                    #   tuple : (5to3 positions, 3to5 positions)
-                    chr_bins_pos[chr_name][start] = (pos, rc_pos)
-                    chr_counter += bin_counter
-
-            chr_count[chr_name] = chr_counter
-            genome_count += chr_counter
-
-        self.genome_count = genome_count
-        self.chr_count = chr_count
-        self.chr_bins_pos = chr_bins_pos
 
     def choose_location_within_bin(self, current_bin: str):
         """
