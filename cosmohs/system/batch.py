@@ -99,9 +99,8 @@ class Batch(object):
            One or more Donor object to be added.
 
         """
-
-        for fil in self.filaments:
-            fil.donors = [don for don in new_donors]
+        for don in new_donors:
+            self.donors.append(don)
 
     def add_simu(self, new_simu: simulation.Simu):
         """
