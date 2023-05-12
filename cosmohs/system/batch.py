@@ -37,6 +37,8 @@ class Batch(object):
         List of nucleo-protein filaments (NPF).
     genome : Genome object
         Reference genome object.
+    donors : List
+        A list of donor object(s) containing positions, name, bin information.
     dirs : dict
         Dictionary containing directory paths for the batch and its simulations.
     protocol : protocol.GlobalProtocol
@@ -64,6 +66,7 @@ class Batch(object):
         self.simulations: List[simulation.Simu] = []
         self.filaments: List[filament.Filament] = []
         self.genome: genome.Genome = genome.Genome(name='')
+        self.donors: List[donor.Donor] = []
         self.dirs: dict = {}
         self.protocol: protocol.GlobalProtocol = protocol.GlobalProtocol()
 
@@ -114,6 +117,7 @@ class Batch(object):
             new_simu.protocol.__dict__[setting] = value
         new_simu.filaments = self.filaments
         new_simu.genome = self.genome
+        new_simu.donors = self.donors
         new_simu.build_dirs()
         self.simulations.append(new_simu)
 
@@ -274,7 +278,7 @@ class Batch(object):
             seq = dict_filament[name].lower()
             new_filament: filament.Filament = \
                 filament.Filament(sequence=seq, name=name, micro_size=self.protocol.microhomology_size)
-            new_filament.make_microhomologies(prebinned_index=prebinned_index, binning=self.protocol.bins_size)
+            new_filament.make_microhomologies(prebinned_index=prebinned_index)
             new_filament.make_contacts_bins(data_dir=self.dirs["data"], binning=self.protocol.bins_size)
             self.add_filaments(new_filament)
             print(f"Filament {name} of length {new_filament.length} bp "

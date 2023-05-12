@@ -9,9 +9,9 @@ from typing import List, Dict
 from utils.tools import varange
 
 from classes.fragment import Fragment
+from classes.donor import Donor
 import classes.microhomology as microhomology
 from classes.dloop import Dloop
-from classes.donor import Donor
 from system.experiment import FilamentRecordData
 
 from system.global_vars import GlobalVars
@@ -39,8 +39,6 @@ class Filament(object):
     microhomologies : List[microhomology.MicroHomology]
         List containing all microhomologies present in the filament, each as a Microhomology object,
         with their own attributes.
-    donors : List
-        A list of donor object(s) containing positions, name, bin information.
     micro_sequences : List[str]
         List of sequences of all microhomologies.
     micro_occurrences : List[int]
@@ -81,7 +79,6 @@ class Filament(object):
         self.name: str = name
         self.microhomology_size: int = micro_size
         self.microhomologies: List[microhomology.MicroHomology] = []
-        self.donors: List[Donor] = []
         self.micro_sequences: List[str] = []
         self.micro_occurrences: List[int] = []
         self.micro_probabilities: List[int] = []
@@ -125,7 +122,7 @@ class Filament(object):
     #############################################
     """
 
-    def make_microhomologies(self, prebinned_index: dict, binning: int):
+    def make_microhomologies(self, prebinned_index: dict):
         microhomologies_list = []
         microhomologies_sequences = []
         microhomologies_occurrences = []
@@ -272,7 +269,7 @@ class Filament(object):
         new_indices = indices - rm
         return new_indices
 
-    def get_binding_states(self):
+    def get_binding_states(self, donors: List[Donor]):
         """
         Count the number of contacts in every genome bins.
         Calculate the number of bound, heterologous, and homologous nucleotides.
@@ -302,7 +299,7 @@ class Filament(object):
                 bins_contacts[fragment.donor_bin] += 1
 
             is_homologous = False
-            for donor in self.donors:
+            for donor in donors:
                 is_homologous = (fragment.donor_chr == donor.chr
                                  and fragment.donor_strand == donor.strand
                                  and fragment.donor_bin in donor.bins

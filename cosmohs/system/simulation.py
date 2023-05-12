@@ -15,6 +15,7 @@ from core.extension import pre_extension, zippering
 from core.disruption import fragment_disruption, dloop_disruption
 
 from classes.genome import Genome
+from classes.donor import Donor
 from classes.filament import Filament
 from system.global_vars import GlobalVars
 from system.protocol import SimuProtocol
@@ -36,6 +37,8 @@ class Simu(object):
         List of nucleo-protein filaments (NPF).
     genome : Genome object
         Reference genome object.
+    donors : List
+        A list of donor object(s) containing positions, name, bin information.
     dirs : dict
         Dictionary of directories to store data and results.
     records: dict[filament_name : pd.Dataframe]
@@ -52,6 +55,7 @@ class Simu(object):
         self.protocol: SimuProtocol = SimuProtocol()
         self.filaments: List[Filament] = []
         self.genome: Genome = Genome()
+        self.donors: List[Donor] = []
         self.dirs: Dict[str, str] = {}
         self.records: Dict[str, pd.DataFrame] = {}
         Simu.next_id += 1
@@ -90,7 +94,7 @@ class Simu(object):
         log.write('########################## \n')
         log.write('EXPECTED DONOR(S) \n')
         log.write('########################## \n\n')
-        for don in self.filaments[0].donors:
+        for don in self.donors:
             log.write(f"Donor {don.name}  located on chr {don.chr} on {don.strand} "
                       f"from {don.positions[0]} to {don.positions[-1]} \n")
         log.close()
@@ -288,6 +292,7 @@ class Simu(object):
                     genome_wide_sei(
                         initial_binding_tries=sei_bindings_tries,
                         filament=filament,
+                        donors=self.donors,
                         kon=self.protocol.kon,
                         bins_matrix=filament.contacts_bins['matrix'],
                     )
@@ -324,7 +329,7 @@ class Simu(object):
                     #       - rad54 only move from 3' to 5'
                     #       - rad54 movement are stopped if it encounters another rad54,
                     #           or a too high number of mismatches
-                    dloop_formation(filament=filament)
+                    dloop_formation(filament=filament, donors=self.donors)
 
                     #   In the same way we have koff (1) to disrupt and regulates microhomologies binding
                     #   and fragment extensions, we now have koff (2) which acts similar but only over the dloop,
@@ -339,11 +344,11 @@ class Simu(object):
                     #######              PROBABILITY OF DETECTION                 #######
                     #####################################################################
                     """
-                    #   TODO : anticipate the case where we have more than one donor
                     #   probability of detection, as attribute of the PopTimeSeries object,
                     #   makes the links with the experimental results of DLC and maybe DLE
                     #   We arbitrary choose a crosslink density of 500 nts
-                    occupancies, heterologies, homologies, current_filament_contacts = filament.get_binding_states()
+                    occupancies, heterologies, homologies, current_filament_contacts = \
+                        filament.get_binding_states(donors=self.donors)
 
                     filament_footprint[t] = filament.occupancy_state
                     prob_detection = homologies / self.protocol.crosslink_density
