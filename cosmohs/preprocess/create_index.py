@@ -76,7 +76,7 @@ def main(reference_genome: genome.Genome, path_to_filaments_seq: str,  binning: 
 if __name__ == '__main__':
 
     my_genome = genome.Genome("S288c")
-    my_genome.read_file("../../data/inputs/genomes/S288c/Genome_S288c.fa")
+    my_genome.read_file("../../data/inputs/Genome_S288c.fa")
     pre_load_dict = main(my_genome, "../../data/inputs/sequences.tsv", 20000, 8, 16)
 
     output = open("../../data/inputs/prebinned_index_S288c.pkl", 'wb')
