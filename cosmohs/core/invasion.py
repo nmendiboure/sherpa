@@ -231,20 +231,21 @@ def dloop_formation(filament: Filament, donors: List[Donor]):
 
         #   Count the number of formed dloop on the expected donor
         #   and record the first time a dloop is made with it
-
-        is_homologous = False
         for donor in donors:
-            is_homologous = (fragment.donor_chr == donor.chr
-                             and fragment.donor_strand == donor.strand
-                             and fragment.donor_bin in donor.bins
-                             and fragment.donor_positions[0] in donor.positions)
-            if is_homologous:
+            if (fragment.donor_chr == donor.chr
+                    and fragment.donor_strand == donor.strand
+                    and fragment.donor_bin in donor.bins
+                    and fragment.donor_positions[0] in donor.positions):
+
                 filament.records.homologous_dloops_count += 1
                 filament.records.homologous_dloops_size += new_dloop.size
+
+                if np.isnan(filament.records.first_homologous_dloop_time):
+                    filament.records.first_homologous_dloop_time = filament.global_vars.timepoint
                 break
 
-        if np.isnan(filament.records.first_homologous_dloop_time) and is_homologous:
-            filament.records.first_homologous_dloop_time = filament.global_vars.timepoint
+        # Here, the else after the for loop is executed only if the for loop ended normally
+        # without encountering a break. This is a unique and useful feature of Python that is not often used.
         else:
             filament.records.heterologous_dloops_size += new_dloop.size
 
