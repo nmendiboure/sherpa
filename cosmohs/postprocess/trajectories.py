@@ -20,6 +20,9 @@ def plot_timeseries(
         plot_type: str,
         how_many: int = 10
 ):
+    w = 3200
+    h = 1700
+    s = 1.17
     if plot_type == "trajectories":
         pattern = re.compile(r'timeseries_cell_(\d+)\.tsv')
         timeseries_files = os.listdir(inputs_dir)
@@ -76,30 +79,48 @@ def plot_timeseries(
                 )
 
             fig1.update_layout(
-                title=dict(text="Filament bounds over time by Length of NPF", font=dict(size=18)),
-                xaxis_title=dict(text="Time (no. unit)", font=dict(size=18)),
-                yaxis_title=dict(text="Bounds (nts)", font=dict(size=18)),
-                width=2000,
-                height=1200
+                title=dict(text="Filament bounds over time by NPF", font=dict(size=24)),
+                xaxis_title=dict(text="Time (no. unit)", font=dict(size=22)),
+                yaxis_title=dict(text="Bounds (nts)", font=dict(size=22)),
+                xaxis=dict(
+                    tickfont=dict(size=18)
+                ),
+                yaxis=dict(
+                    tickfont=dict(size=18)
+                ),
+                width=w,
+                height=h
             )
             fig2.update_layout(
-                title=dict(text="Filament heterologies over time by Length of NPF", font=dict(size=18)),
-                xaxis_title=dict(text="Time (no. unit)", font=dict(size=18)),
-                yaxis_title=dict(text="Heterologies (nts)", font=dict(size=18)),
-                width=2000,
-                height=1200
+                title=dict(text="Filament heterologies over time by  NPF", font=dict(size=24)),
+                xaxis_title=dict(text="Time (no. unit)", font=dict(size=22)),
+                yaxis_title=dict(text="Heterologies (nts)", font=dict(size=22)),
+                xaxis=dict(
+                    tickfont=dict(size=18)
+                ),
+                yaxis=dict(
+                    tickfont=dict(size=18)
+                ),
+                width=w,
+                height=h
             )
             fig3.update_layout(
-                title=dict(text="Filament homologies over time by Length of NPF", font=dict(size=18)),
-                xaxis_title=dict(text="Time (no. unit)", font=dict(size=18)),
-                yaxis_title=dict(text="Homologies (nts)", font=dict(size=18)),
-                width=2000,
-                height=1200
+                title=dict(text="Filament homologies over time by  NPF", font=dict(size=24)),
+                xaxis_title=dict(text="Time (no. unit)", font=dict(size=22)),
+                yaxis_title=dict(text="Homologies (nts)", font=dict(size=22)),
+                xaxis=dict(
+                    tickfont=dict(size=18)
+                ),
+                yaxis=dict(
+                    tickfont=dict(size=18)
+                ),
+                width=w,
+                height=h
             )
 
-            fig1.write_image(os.path.join(outputs_dir, ts+"_bounds.png"))
-            fig2.write_image(os.path.join(outputs_dir, ts+"_heterologies.png"))
-            fig3.write_image(os.path.join(outputs_dir, ts+"_homologies.png"))
+            fig1.write_image(os.path.join(outputs_dir, ts+"_bounds.png"), scale=s)
+            fig2.write_image(os.path.join(outputs_dir, ts+"_heterologies.png"), scale=s)
+            fig3.write_image(os.path.join(outputs_dir, ts+"_homologies.png"), scale=s)
         elif plot_type == "population":
 
             fig = go.Figure()
@@ -118,9 +139,18 @@ def plot_timeseries(
 
             fig.update_layout(
                 title=dict(text="Aggregated timeseries for homologies, probability of experimental \n "
-                                "detection according to crosslink density", font=dict(size=18)),
-                xaxis_title=dict(text="Time (no. unit)", font=dict(size=18)),
-                yaxis_title=dict(text="Probability of detection", font=dict(size=18)),
-                width=2000,
-                height=1200)
-            fig.write_image(os.path.join(outputs_dir, "population_timeseries.png"))
+                                "detection according to crosslink density", font=dict(size=24)),
+                xaxis_title=dict(text="Time (no. unit)", font=dict(size=22)),
+                yaxis_title=dict(text="Probability of detection", font=dict(size=22)),
+                xaxis=dict(
+                    tickfont=dict(size=18)
+                ),
+                yaxis=dict(
+                    tickfont=dict(size=18)
+                ),
+                legend=dict(
+                    font=dict(size=24)
+                ),
+                width=w,
+                height=h)
+            fig.write_image(os.path.join(outputs_dir, "population_timeseries.png"), scale=s)
