@@ -2,14 +2,9 @@
 # dir
 
 data/records/
-data/pickle/*.pickle
-data/pickle/*.fil
-data/pickle/*.gnm
+data/inputs/tables/
 
-data/inputs/genomes/**
-data/inputs/genomes/*.*
-!data/inputs/genomes/*.zip
-!data/inputs/genomes/*.tar.gz
+data/inputs/*.pkl
 
 cosmohs/cython/*.so
 cosmohs/cython/*.c
