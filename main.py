@@ -33,7 +33,7 @@ if __name__ == '__main__':
     batch.add_protocol(batch_protocol)
     batch.dirs['cwd'] = cwd
     batch.build_dirs()
-    batch.create_genome(genome_name, os.path.join(batch.dirs["inputs"], f"Genome_{genome_name}.fa"), "")
+    batch.create_genome(genome_name,  f"Genome_{genome_name}.fa", "")
     batch.create_filaments(
         os.path.join(batch.dirs['inputs'], "sequences.tsv"),
         os.path.join(batch.dirs['inputs'], f"prebinned_index_{genome_name}.pkl"))
