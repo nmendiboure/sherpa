@@ -316,8 +316,7 @@ class FilamentRecordData(object):
         average_heterologous_dloops_size = 0
         if self.dloops_count - self.homologous_dloops_count > 0:
             average_heterologous_dloops_size = round(
-                self.heterologous_dloops_size / (self.dloops_count - self.homologous_dloops_count)
-            )
+                self.heterologous_dloops_size / (self.dloops_count - self.homologous_dloops_count), 2)
 
         data = [{
             "associations_count": self.matches_count,
