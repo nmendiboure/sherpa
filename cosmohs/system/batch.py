@@ -150,14 +150,19 @@ class Batch(object):
         """
         self.dirs['data'] = os.path.join(self.dirs['cwd'], 'data')
         self.dirs['inputs'] = os.path.join(self.dirs['data'], 'inputs')
-        self.dirs['genomes'] = os.path.join(self.dirs['inputs'], 'genomes')
         self.dirs['records'] = os.path.join(self.dirs['data'], 'records')
+
+        self.dirs['tables'] = os.path.join(self.dirs['inputs'], 'tables')
         self.dirs['batch'] = os.path.join(self.dirs['records'], self.uid)
         if not os.path.exists(self.dirs['batch']):
             os.makedirs(self.dirs['batch'])
         else:
             shutil.rmtree(self.dirs['batch'])
             os.makedirs(self.dirs['batch'])
+
+        os.makedirs(self.dirs['inputs'], exist_ok=True)
+        os.makedirs(self.dirs['tables'], exist_ok=True)
+        os.makedirs(self.dirs['records'], exist_ok=True)
 
         for simu in self.simulations:
             simu.dirs = self.dirs
@@ -278,7 +283,11 @@ class Batch(object):
             new_filament: filament.Filament = \
                 filament.Filament(sequence=seq, name=name, micro_size=self.protocol.microhomology_size)
             new_filament.make_microhomologies(prebinned_index=prebinned_index)
-            new_filament.make_contacts_bins(data_dir=self.dirs["data"], binning=self.protocol.bins_size)
+            new_filament.make_contacts_bins(
+                genome_name=self.genome.name,
+                inputs_dir=self.dirs["inputs"],
+                binning=self.protocol.bins_size
+            )
             self.add_filaments(new_filament)
             print(f"Filament {name} of length {new_filament.length} bp "
                   f"has been created and added to the batch")

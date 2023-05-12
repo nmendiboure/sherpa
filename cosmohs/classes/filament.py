@@ -146,7 +146,8 @@ class Filament(object):
 
     def make_contacts_bins(
             self,
-            data_dir: str,
+            genome_name: str,
+            inputs_dir: str,
             binning: int
     ):
         """
@@ -154,20 +155,23 @@ class Filament(object):
 
         Parameters
         ----------
-        data_dir : str
-            Path to the data directory.
+        genome_name : str
+            name of the genome used as reference to search homologies
+        inputs_dir : str
+            Path to the cache directory.
         binning : int
             Bins are regular ranges of chromosomal regions.
         """
 
         path_to_contacts_bins_table = os.path.join(
-            data_dir, f"inputs/{self.name}_mh_bins_proba_{binning//1000}kb.tsv")
+            inputs_dir, f"tables/{self.name}_{genome_name}_mh_bins_proba_{binning//1000}kb.tsv")
         if os.path.exists(path_to_contacts_bins_table):
             df_contacts: pd.DataFrame = pd.read_table(path_to_contacts_bins_table, sep='\t')
         else:
             import preprocess.binning
             preprocess.binning.main(
-                data_dir=data_dir,
+                data_dir=inputs_dir,
+                genome_name=genome_name,
                 binning=binning,
                 filament_name=self.name,
                 microhomologies=self.microhomologies

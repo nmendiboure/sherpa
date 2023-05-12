@@ -58,6 +58,7 @@ def merge_sshic_binned_contacts(
 
 def compute_micro_occurrences_per_bin(
         microhomologies_list: list,
+        genome_name: str,
         bin_size: int,
         filament_name: str,
         output_dir: str
@@ -69,6 +70,8 @@ def compute_micro_occurrences_per_bin(
     ----------
     microhomologies_list : list
         A list of microhomology objects.
+    genome_name : str
+        name of the genome used as reference to search homologies
     bin_size : int
         Size of the bins.
     filament_name : str
@@ -98,12 +101,14 @@ def compute_micro_occurrences_per_bin(
     df.columns = chr_bins
     df.insert(loc=0, column='sequences', value=np.asarray(sequences))
     df.set_index('sequences')
-    df.to_csv(os.path.join(output_dir, f"{filament_name}_mh_occurrences_{bin_size//1000}kb.tsv"), sep='\t', index=False)
+    df.to_csv(os.path.join(output_dir, f"{filament_name}_{genome_name}_mh_occurrences_{bin_size//1000}kb.tsv"),
+              sep='\t', index=False)
 
 
 def contacts_bins_format(
         hic_contacts: str,
         mh_bins_occurrences: str,
+        genome_name: str,
         bin_size: int,
         filament_name: str,
         output_dir: str
@@ -117,6 +122,8 @@ def contacts_bins_format(
         Path to the HiC contacts file.
     mh_bins_occurrences : str
         Path to the microhomology bins occurrences file.
+    genome_name : str
+        name of the genome used as reference to search homologies
     bin_size : int
         Size of the bins.
     filament_name : str
@@ -149,12 +156,14 @@ def contacts_bins_format(
     df3.insert(0, 'sequences', df1['sequences'])
 
     df3.to_csv(
-        os.path.join(output_dir, f"{filament_name}_mh_bins_proba_{bin_size//1000}kb.tsv"), sep='\t', index=False
+        os.path.join(output_dir, f"{filament_name}_{genome_name}_mh_bins_proba_{bin_size//1000}kb.tsv"),
+        sep='\t', index=False
     )
 
 
 def main(
         data_dir: str,
+        genome_name: str,
         binning: int,
         filament_name: str,
         microhomologies: Optional[List[mh.MicroHomology]] = None,
@@ -166,6 +175,8 @@ def main(
     ----------
     data_dir : str
         Path to the data directory.
+    genome_name : str
+        name of the genome used as reference to search homologies
     binning : int
         Size of the bins for averaging.
     filament_name : str
@@ -177,8 +188,8 @@ def main(
     -------
     None
     """
-    tables_dir = os.path.join(data_dir, 'inputs')
-    sshic_dir = os.path.join(tables_dir, 'sshic')
+    tables_dir = os.path.join(data_dir, 'tables')
+    sshic_dir = os.path.join(data_dir, 'sshic')
 
     sshic_files = os.listdir(sshic_dir)
     if f"LeftDSB_sshic_contacts_{binning//1000}kb.tsv" not in sshic_files:
@@ -188,9 +199,11 @@ def main(
             probes_to_keep=['18605', '18611', '18614', '18589']
         )
 
-    if not os.path.exists(os.path.join(tables_dir, f"{filament_name}_mh_occurrences_{binning//1000}kb.tsv")):
+    micro_occurrences_tables = f"{filament_name}_{genome_name}_mh_occurrences_{binning//1000}kb.tsv"
+    if not os.path.exists(os.path.join(tables_dir, micro_occurrences_tables)):
         compute_micro_occurrences_per_bin(
             microhomologies_list=microhomologies,
+            genome_name=genome_name,
             bin_size=binning,
             filament_name=filament_name,
             output_dir=tables_dir
@@ -198,7 +211,8 @@ def main(
 
     contacts_bins_format(
         hic_contacts=os.path.join(sshic_dir, f"LeftDSB_sshic_contacts_{binning//1000}kb.tsv"),
-        mh_bins_occurrences=os.path.join(tables_dir, f"{filament_name}_mh_occurrences_{binning//1000}kb.tsv"),
+        mh_bins_occurrences=os.path.join(tables_dir, micro_occurrences_tables),
+        genome_name=genome_name,
         bin_size=binning,
         filament_name=filament_name,
         output_dir=tables_dir
