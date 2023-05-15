@@ -244,7 +244,6 @@ class Filament(object):
         s = 3
         #   Get all possible sites of microhomology
         indices = set(np.arange(self.length - n))
-        rm = set()
 
         #   Get al occupied sites, in the for of list[fragment_positions]
         #   For each fragment positions, take into account the n positions before the first one
