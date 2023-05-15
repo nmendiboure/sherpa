@@ -260,17 +260,12 @@ class Filament(object):
 
         #   Compute all the position either already occupied either that can not be occupied because to close to a
         #   microhomology (risk of overlapping)
-        if len(occupied_pos) > 0:
-            rm1 = occupied_pos
-            rm2 = set(varange(first_fragments_pos, n + s))
-            rm3 = set(varange(last_fragments_pos, n + s))
-            rm.update(rm1)
-            rm.update(rm2)
-            rm.update(rm3)
-
-        rm4 = self.forbidden_sites
-        rm.update(rm4)
-        new_indices = indices - rm
+        rm = occupied_pos.union(
+            set(varange(first_fragments_pos, n + s)),
+            set(varange(last_fragments_pos, n + s))
+        )
+        rm.update(self.forbidden_sites)
+        new_indices = indices.difference(rm)
         return new_indices
 
     def get_binding_states(self, donors: List[Donor]):
