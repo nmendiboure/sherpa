@@ -1,6 +1,5 @@
-import random as rnd
+import random
 from Bio.Seq import Seq
-import utils.tools as tools
 
 
 class MicroHomology(object):
@@ -64,17 +63,18 @@ class MicroHomology(object):
         This function randomly chooses at which exact position in a bin the microhomology matches the donor.
         """
 
-        all_candidates = {}
         chr_id, bin_start, bin_end = current_bin.split('_')
         candidates_5_to_3 = self.chr_bins_pos[chr_id][int(bin_start)][0]
         candidates_3_to_5 = self.chr_bins_pos[chr_id][int(bin_start)][1]
 
-        for direction, positions in {"5to3": candidates_5_to_3, "3to5": candidates_3_to_5}.items():
-            for pos in positions:
-                all_candidates[direction] = pos
+        all_candidates = candidates_5_to_3 + candidates_3_to_5
+        bin_location = random.choice(all_candidates)
 
-        bin_location = rnd.choice(list(all_candidates.values()))
-        strand = tools.get_key_from_value(all_candidates, bin_location)
+        if bin_location in candidates_5_to_3:
+            strand = '5to3'
+        else:
+            strand = '3to5'
+
         location = int(bin_start) + bin_location
         chrom = chr_id
         return chrom, strand, location

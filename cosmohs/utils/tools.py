@@ -49,13 +49,6 @@ def find_nearest(
         return array[(np.abs(array - key)).argmin()]
 
 
-def get_key_from_value(d, val):
-    for k, v in d.items():
-        if v == val:
-            return k
-    return None
-
-
 def uncompress_genome(path: str):
     if not os.path.exists(path + 'yeast-genome/'):
         tar = tarfile.open(path + 'yeast-genome.tar.bz2', 'r:bz2')
