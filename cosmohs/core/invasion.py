@@ -21,7 +21,6 @@ from classes.dloop import Dloop
 
 
 def genome_wide_sei(
-        initial_binding_tries: int,
         filament: Filament,
         donors: List[Donor],
         kon: float,
@@ -33,8 +32,6 @@ def genome_wide_sei(
 
     Parameters
     ----------
-    initial_binding_tries : int
-        Maximum number of binding site combinations.
     filament : Filament Object
         A filament object containing current filament identity, length,
         sequence, and microhomologies.
@@ -73,7 +70,8 @@ def genome_wide_sei(
     #   minimum distance between two MHs
     min_mh_gaps = 3
 
-    for binding_try in range(initial_binding_tries):
+    # for binding_try in range(initial_binding_tries):
+    while len(open_sites) > 0:
         if len(open_sites) == 1:
             # If there is only one available site,the last remaining site appends the vector matches
             current_match = list(open_sites)[0]

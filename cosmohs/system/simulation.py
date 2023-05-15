@@ -237,11 +237,6 @@ class Simu(object):
                 #####################################################################
                 """
 
-                #   sei = single end invasion
-                #   sei_binding_tries: number of possible microhomologies ( of 8 nts)
-                #   we can plit our filament of size N
-                sei_bindings_tries = np.int64(np.floor((filament.length - 7) / microhomology_size))
-
                 #   clear the filament occupancies attributes from previous run (dloops, fragments, RAD54 pos etc ...)
                 #   set new number of rad54 and rdh54 proportionally to the length of the nucleo filament
                 #   place them randomly
