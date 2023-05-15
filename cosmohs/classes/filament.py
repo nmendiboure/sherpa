@@ -228,7 +228,7 @@ class Filament(object):
     ####################################
     """
 
-    def find_open_sites(self) -> set:
+    def find_open_sites(self) -> dict:
 
         """
         Identify the free sites on the filament for microhomology binding.
@@ -265,7 +265,11 @@ class Filament(object):
         )
         rm.update(self.forbidden_sites)
         new_indices = indices.difference(rm)
-        return new_indices
+
+        #   add weight for each site to be chosen according to
+        #   its probability in genome occurrence in res final results variable
+        res = {x: self.micro_probabilities[x] for x in new_indices}
+        return res
 
     def get_binding_states(self, donors: List[Donor]):
         """
