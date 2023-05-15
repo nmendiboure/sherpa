@@ -50,7 +50,7 @@ def genome_wide_sei(
     """
     #   Find on the filament the sites that have not been bound to a DNA molecule
     #   Don't let those already occupied be chosen
-    open_sites: set = filament.find_open_sites()
+    open_sites: dict = filament.find_open_sites()
 
     #   If all the sites are occupied
     if not open_sites:
@@ -67,10 +67,9 @@ def genome_wide_sei(
     donor_strand = []
     donor_pos = []
 
-    #   minimum distance between two MHs
-    min_mh_gaps = 3
+    #   minimum distance between two microhomologies
+    gaps = 3
 
-    # for binding_try in range(initial_binding_tries):
     while open_sites:
         if len(open_sites) == 1:
             # If there is only one available site,the last remaining site appends the vector matches
@@ -80,8 +79,7 @@ def genome_wide_sei(
             #   which will be matched with an MH according to :
             #       1) the probability for the filament to contact a specific bin
             #       2) the number of occurrence a microhomology occurs in that specific bin
-            weights = [filament.micro_probabilities[x] for x in open_sites]
-            current_match = random.choices(list(open_sites), weights=weights)[0]
+            current_match = random.choices(list(open_sites), weights=list(open_sites.values()))[0]
 
         #   Now for the current match we want to check every bin in which this microhomology may be present
         current_microhomology = filament.microhomologies[current_match]
@@ -108,17 +106,17 @@ def genome_wide_sei(
         #   we remove it from the index open.sites;
         #   To be sure that the next matches will not overlap with the previous ones,
         #   we have to remove from the index the 7 positions upstream and downstream of the match.
-        no_more_free_sites = set(range(current_match - (7 + min_mh_gaps), current_match + (8 + min_mh_gaps)))
-        open_sites -= no_more_free_sites
+        sites_to_remove = set(range(current_match - (7 + gaps), current_match + (8 + gaps)))
+        for site in sites_to_remove:
+            open_sites.pop(site, None)
 
         if not open_sites:
             break
 
     #   Choose if/which binds; successes : list of sample position among the matches where the probability of
     #   association is good enough to have a bound.
-    successes = random.choices(
-        [True, False],
-        weights=[kon, 1 - kon], k=len(matches))
+    successes = random.choices([True, False], weights=[kon, 1 - kon], k=len(matches))
+
     #   Only keep what is successful
     matches = [match for success, match in zip(successes, matches) if success]
     bins = [bin_ for success, bin_ in zip(successes, bins) if success]
