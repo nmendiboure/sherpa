@@ -17,18 +17,18 @@ if __name__ == '__main__':
 
     cwd = os.getcwd()
     #   CREATING BATCH
-    batch = batch.Batch(name="mybatch3")
+    batch = batch.Batch(name="profile2")
     print(batch)
     batch_protocol = protocol.GlobalProtocol()
     batch_protocol.seed = 999
-    batch_protocol.timepoints = 5400
+    batch_protocol.timepoints = 6600
     batch_protocol.bins_size = 20*10**3
-    batch_protocol.nb_cells = 6
+    batch_protocol.nb_cells = 1
     batch_protocol.threads = 1
     batch_protocol.crosslink_density = 500
     batch_protocol.microhomology_size = 8
     batch_protocol.make_plots = True
-    batch_protocol.profiler = False
+    batch_protocol.profiler = True
     batch_protocol.progressbar = True
     batch.add_protocol(batch_protocol)
     batch.dirs['cwd'] = cwd
@@ -36,17 +36,18 @@ if __name__ == '__main__':
     batch.create_genome(genome_name,  f"Genome_{genome_name}.fa", "")
     batch.create_filaments(
         os.path.join(batch.dirs['inputs'], "sequences.tsv"),
-        os.path.join(batch.dirs['inputs'], f"prebinned_index_{genome_name}.pkl"), ["Ty1LTR-LY"])
+        os.path.join(batch.dirs['inputs'], f"prebinned_index_{genome_name}.pkl"),
+        ["LY"])
     batch.add_donors(lys2)
 
     #   CREATING SIMULATION
     simu = simulation.Simu()
     simu_protocol = protocol.SimuProtocol()
-    simu_protocol.kon = 0.6
-    simu_protocol.koff1 = 0.1
+    simu_protocol.kon = 0.8
+    simu_protocol.koff1 = 0.4
     simu_protocol.koff2 = 0.0075
-    simu_protocol.ke1 = 0.00115
-    simu_protocol.ke2 = 0.00115
+    simu_protocol.ke1 = 0.00000000115
+    simu_protocol.ke2 = 0.00000000115
     simu_protocol.prop_rad54 = 1/180
     simu_protocol.prop_rdh54 = 1/660
     simu_protocol.rad54_footprint = 10
