@@ -1,5 +1,5 @@
 import numpy as np
-import random as rnd
+import random
 from typing import List
 
 from classes.filament import Filament
@@ -80,22 +80,18 @@ def genome_wide_sei(
             #   which will be matched with an MH according to :
             #       1) the probability for the filament to contact a specific bin
             #       2) the number of occurrence a microhomology occurs in that specific bin
-
             weights = [filament.micro_probabilities[x] for x in open_sites]
-            current_match = rnd.choices(list(open_sites), weights=weights)[0]
+            current_match = random.choices(list(open_sites), weights=weights)[0]
 
         #   Now for the current match we want to check every bin in which this microhomology may be present
-
         current_microhomology = filament.microhomologies[current_match]
-
         current_match_contact_freq = bins_matrix[current_match, :]
         encountered_bins_idx = list(current_microhomology.encountered_bins.keys())
         candidate_bins = list(current_microhomology.encountered_bins.values())
 
         #   To draw a bin at random, we weight the random choice by the number of occurrences of the
         #       microhomology in each bin + the contact frequency of filament in each bin
-
-        current_bin = rnd.choices(
+        current_bin = random.choices(
             candidate_bins,
             weights=current_match_contact_freq[encountered_bins_idx])[0]
         current_match_chr, current_match_strand, current_match_pos = \
@@ -112,7 +108,6 @@ def genome_wide_sei(
         #   we remove it from the index open.sites;
         #   To be sure that the next matches will not overlap with the previous ones,
         #   we have to remove from the index the 7 positions upstream and downstream of the match.
-
         no_more_free_sites = set(range(current_match - (7 + min_mh_gaps), current_match + (8 + min_mh_gaps)))
         open_sites -= no_more_free_sites
 
@@ -121,8 +116,7 @@ def genome_wide_sei(
 
     #   Choose if/which binds; successes : list of sample position among the matches where the probability of
     #   association is good enough to have a bound.
-
-    successes = rnd.choices(
+    successes = random.choices(
         [True, False],
         weights=[kon, 1 - kon], k=len(matches))
     #   Only keep what is successful
