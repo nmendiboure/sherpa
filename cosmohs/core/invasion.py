@@ -1,5 +1,7 @@
 import numpy as np
 import random
+import bisect
+import itertools
 from typing import List
 
 from classes.filament import Filament
@@ -12,6 +14,76 @@ from classes.dloop import Dloop
 #######                                 CORE FUNCTIONS                                            #######
 #########################################################################################################
 """
+
+""""
+#####################################################################
+#######                TOOLS - UTILS FUNCTIONS                #######
+#####################################################################
+"""
+
+
+def weighted_choice(choices, weights):
+    """
+    Selects a single element from `choices` based on the corresponding `weights`.
+
+    Parameters
+    ----------
+    choices : list
+        List of elements to choose from.
+    weights : list
+        Contains weights for each element in `choices`. Elements with higher weights
+        are more likely to be selected.
+
+    Returns
+    -------
+    element
+        A randomly selected element from `choices`.
+
+    """
+    cum_weights = list(itertools.accumulate(weights))
+    x = random.random() * cum_weights[-1]
+    return choices[bisect.bisect(cum_weights, x)]
+
+
+def generate_choices(kon, length):
+    """
+    Generates a sequence of boolean values based on a given probability.
+
+    Parameters
+    ----------
+    kon : float
+        Probability of generating `True`.
+    length : int
+        Number of boolean values to generate.
+
+    Yields
+    ------
+    bool
+        `True` with probability `kon`, `False` otherwise.
+    """
+    for _ in range(length):
+        yield random.random() < kon
+
+
+def filter_lists(choices, *lists):
+    """
+    Filters multiple lists based on a sequence of boolean values.
+
+    Parameters
+    ----------
+    choices : iterable
+        An iterable of boolean values.
+    *lists : list
+        One or more lists to filter.
+
+    Returns
+    -------
+    list of lists
+        A list containing the filtered lists. Each filtered list only includes
+        the elements corresponding to `True` in `choices`.
+    """
+    return [[x for success, x in zip(choices, list_) if success] for list_ in lists]
+
 
 """"
 #####################################################################
@@ -79,7 +151,8 @@ def genome_wide_sei(
             #   which will be matched with an MH according to :
             #       1) the probability for the filament to contact a specific bin
             #       2) the number of occurrence a microhomology occurs in that specific bin
-            current_match = random.choices(list(open_sites), weights=list(open_sites.values()))[0]
+
+            current_match = weighted_choice(list(open_sites.keys()), list(open_sites.values()))
 
         #   Now for the current match we want to check every bin in which this microhomology may be present
         current_microhomology = filament.microhomologies[current_match]
@@ -89,9 +162,8 @@ def genome_wide_sei(
 
         #   To draw a bin at random, we weight the random choice by the number of occurrences of the
         #       microhomology in each bin + the contact frequency of filament in each bin
-        current_bin = random.choices(
-            candidate_bins,
-            weights=current_match_contact_freq[encountered_bins_idx])[0]
+        current_bin = weighted_choice(candidate_bins, current_match_contact_freq[encountered_bins_idx])
+
         current_match_chr, current_match_strand, current_match_pos = \
             current_microhomology.choose_location_within_bin(current_bin)
 
@@ -115,14 +187,9 @@ def genome_wide_sei(
 
     #   Choose if/which binds; successes : list of sample position among the matches where the probability of
     #   association is good enough to have a bound.
-    successes = random.choices([True, False], weights=[kon, 1 - kon], k=len(matches))
-
-    #   Only keep what is successful
-    matches = [match for success, match in zip(successes, matches) if success]
-    bins = [bin_ for success, bin_ in zip(successes, bins) if success]
-    donor_chr = [ch for success, ch in zip(successes, donor_chr) if success]
-    donor_strand = [st for success, st in zip(successes, donor_strand) if success]
-    donor_pos = [pos for success, pos in zip(successes, donor_pos) if success]
+    successes = list(generate_choices(kon, len(matches)))
+    matches, bins, donor_chr, donor_strand, donor_pos = \
+        filter_lists(successes, matches, bins, donor_chr, donor_strand, donor_pos)
 
     if len(matches) == 0:
         return
