@@ -53,7 +53,7 @@ def genome_wide_sei(
     open_sites: set = filament.find_open_sites()
 
     #   If all the sites are occupied
-    if len(open_sites) == 0:
+    if not open_sites:
         return
 
     #   Declare empty lists :
@@ -71,11 +71,10 @@ def genome_wide_sei(
     min_mh_gaps = 3
 
     # for binding_try in range(initial_binding_tries):
-    while len(open_sites) > 0:
+    while open_sites:
         if len(open_sites) == 1:
             # If there is only one available site,the last remaining site appends the vector matches
-            current_match = list(open_sites)[0]
-
+            current_match = next(iter(open_sites))
         else:
             #   We draw a site at random among those available
             #   which will be matched with an MH according to :
@@ -114,11 +113,10 @@ def genome_wide_sei(
         #   To be sure that the next matches will not overlap with the previous ones,
         #   we have to remove from the index the 7 positions upstream and downstream of the match.
 
-        no_more_free_sites = set(range(current_match - (7 + min_mh_gaps),
-                                       current_match + (8 + min_mh_gaps)))
+        no_more_free_sites = set(range(current_match - (7 + min_mh_gaps), current_match + (8 + min_mh_gaps)))
         open_sites -= no_more_free_sites
 
-        if len(open_sites) == 0:
+        if not open_sites:
             break
 
     #   Choose if/which binds; successes : list of sample position among the matches where the probability of
