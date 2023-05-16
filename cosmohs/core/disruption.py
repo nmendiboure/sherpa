@@ -64,9 +64,9 @@ def fragment_disruption(filament: Filament, koff1: float):
             case y if y in range(18, 28):
                 return koff / 16
             case y if y in range(28, 48):
-                return koff / 100
+                return koff / 32
             case _:
-                return koff / 1000
+                return koff / 100
 
     to_remove = []
     for fragment in filament.fragments.values():
@@ -74,13 +74,10 @@ def fragment_disruption(filament: Filament, koff1: float):
             continue
         this_fragment_uid = fragment.uid
         nb_homologies = fragment.size - len(fragment.mismatches_positions)
-        this_fragment_koff1 = compute_koff1(koff=koff1, x=nb_homologies)
+        weighted_koff1 = compute_koff1(koff=koff1, x=nb_homologies)
 
-        #   Draw at random a float (yy) between [0,1[ according to a uniform low
-        #   if yy is lower than koff1, then there is dissociation of the filament
-        yy = random.choices([True, False], weights=[this_fragment_koff1, 1 - this_fragment_koff1])[0]
-
-        if yy:
+        #   Draw at random a float between [0, 1[ with uniform low
+        if random.random() < weighted_koff1:
             to_remove.append(this_fragment_uid)
 
     if len(to_remove) > 0:
@@ -115,15 +112,54 @@ def dloop_disruption(filament: Filament, koff2: int | float):
         This function directly modifies the rad51 and rad54 objects in place.
     """
 
-    if len(filament.dloops) == 0:
+    def compute_koff2(koff: float, x: int) -> float:
+        """
+        Calculate a weighted koff1 value based on the size of the dloop.
+
+        Parameters
+        ----------
+        koff : float
+            koff1 value.
+        x : int
+            Size of the current fragment.
+
+        Returns
+        -------
+        float
+            Weighted koff1 value according to the number of homologies.
+
+        Notes
+        ______
+            Higher is the size and the number of homology that composes the fragment
+            Lower will be the koff1 probability
+            According to Qi et al. Cell 2015
+        """
+
+        match x:
+            case y if y in range(9, 24):
+                return koff
+            case y if y in range(25, 48):
+                return koff / 2
+            case y if y in range(49, 96):
+                return koff / 4
+            case y if y in range(97, 152):
+                return koff / 8
+            case y if y in range(153, 256):
+                return koff / 16
+            case y if y in range(257, 352):
+                return koff / 32
+            case _:
+                return koff / 100
+
+    if not filament.dloops:
         return
 
     for ii_dlp, (dlp_uid, dloop) in enumerate(list(filament.dloops.items())):
         zipped_fragment_uid = dloop.fragment_uid
+        weighted_koff2 = compute_koff2(koff2, dloop.size)
 
         #   Draw at random a float between [0, 1[ with uniform low
-        yy = random.choices([True, False], weights=[koff2, 1 - koff2])[0]
-        if yy:
+        if random.random() < weighted_koff2:
             filament.records.koff2_disruptions_count += 1
             del filament.fragments[zipped_fragment_uid]
             del filament.dloops[dlp_uid]
