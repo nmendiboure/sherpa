@@ -120,11 +120,11 @@ class Filament(object):
     """
 
     def make_microhomologies(self, prebinned_index: dict):
-        nb_microhomologies = self.length - self.microhomology_size + 1
+        nb_mh_sites = self.length - self.microhomology_size + 1
         microhomologies_list: List = []
-        microhomologies_occurrences: np.ndarray = np.zeros(nb_microhomologies, dtype=np.float64)
+        microhomologies_occurrences: np.ndarray = np.zeros(nb_mh_sites, dtype=np.float64)
 
-        for i in range(self.length - self.microhomology_size + 1):
+        for i in range(nb_mh_sites):
             micro_seq = str.lower(self.sequence[i: i + self.microhomology_size])
             new_micro = microhomology.MicroHomology(sequence=micro_seq, uid=i)
 
