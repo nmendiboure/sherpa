@@ -1,7 +1,6 @@
 import numpy as np
 import random
 import bisect
-import itertools
 from typing import List
 
 from classes.filament import Filament
@@ -40,7 +39,6 @@ def weighted_choice(choices, weights):
         A randomly selected element from `choices`.
 
     """
-    # cum_weights = list(itertools.accumulate(weights))
     cum_weights = np.cumsum(weights)
     x = random.random() * cum_weights[-1]
     return choices[bisect.bisect(cum_weights, x)]
