@@ -39,10 +39,10 @@ class Filament(object):
     microhomologies : List[microhomology.MicroHomology]
         List containing all microhomologies present in the filament, each as a Microhomology object,
         with their own attributes.
-    micro_occurrences : List[int]
-        List of number of occurrences in the genome for each microhomology.
-    micro_probabilities : List[int]
-        List of probabilities of being chosen for each microhomology.
+    micro_occurrences : np.ndarray
+        Array of number of occurrences in the genome for each microhomology.
+    micro_probabilities : np.ndarray
+        Array of probabilities of being chosen for each microhomology.
     contacts_bins : dict
         Dictionary containing information about the contact bins.
     fragments : Dict[int, Fragment]
@@ -77,8 +77,8 @@ class Filament(object):
         self.name: str = name
         self.microhomology_size: int = micro_size
         self.microhomologies: List[microhomology.MicroHomology] = []
-        self.micro_occurrences: List[int] = []
-        self.micro_probabilities: List[int] = []
+        self.micro_occurrences: np.ndarray = np.zeros(self.length - self.microhomology_size + 1, dtype=np.int64)
+        self.micro_probabilities: np.ndarray = np.zeros(self.length - self.microhomology_size + 1, dtype=np.float64)
         self.contacts_bins: dict = {}
 
         self.fragments: Dict[int: Fragment] = {}
@@ -120,8 +120,9 @@ class Filament(object):
     """
 
     def make_microhomologies(self, prebinned_index: dict):
-        microhomologies_list = []
-        microhomologies_occurrences = []
+        nb_microhomologies = self.length - self.microhomology_size + 1
+        microhomologies_list: List = []
+        microhomologies_occurrences: np.ndarray = np.zeros(nb_microhomologies, dtype=np.float64)
 
         for i in range(self.length - self.microhomology_size + 1):
             micro_seq = str.lower(self.sequence[i: i + self.microhomology_size])
@@ -130,13 +131,13 @@ class Filament(object):
             new_micro.genome_count = prebinned_index[micro_seq]["genome_count"]
             new_micro.chr_count = prebinned_index[micro_seq]["chr_count"]
             new_micro.chr_bins_pos = prebinned_index[micro_seq]["chr_bins_pos"]
-            microhomologies_occurrences.append(new_micro.genome_count)
+            microhomologies_occurrences[i] = new_micro.genome_count
 
             microhomologies_list.append(new_micro)
 
         self.microhomologies = microhomologies_list
         self.micro_occurrences = microhomologies_occurrences
-        self.micro_probabilities = [x / sum(microhomologies_occurrences) for x in microhomologies_occurrences]
+        self.micro_probabilities = np.divide(microhomologies_occurrences, np.sum(microhomologies_occurrences))
 
     def make_contacts_bins(
             self,
