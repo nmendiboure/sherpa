@@ -40,7 +40,8 @@ def weighted_choice(choices, weights):
         A randomly selected element from `choices`.
 
     """
-    cum_weights = list(itertools.accumulate(weights))
+    # cum_weights = list(itertools.accumulate(weights))
+    cum_weights = np.cumsum(weights)
     x = random.random() * cum_weights[-1]
     return choices[bisect.bisect(cum_weights, x)]
 
@@ -198,8 +199,9 @@ def genome_wide_sei(
     for ii_match, match in enumerate(matches):
         match_cover = list(range(match, match + 8))
         match_uid = filament.microhomologies[match].uid
+        match_seq = filament.microhomologies[match].sequence
 
-        new_fragment = Fragment(sequence=filament.micro_sequences[match], uid=match_uid)
+        new_fragment = Fragment(sequence=match_seq, uid=match_uid)
         new_fragment.positions = match_cover
         new_fragment.creation_time = filament.global_vars.timepoint
         new_fragment.span = [match_cover[0], match_cover[-1]]

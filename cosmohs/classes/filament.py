@@ -39,8 +39,6 @@ class Filament(object):
     microhomologies : List[microhomology.MicroHomology]
         List containing all microhomologies present in the filament, each as a Microhomology object,
         with their own attributes.
-    micro_sequences : List[str]
-        List of sequences of all microhomologies.
     micro_occurrences : List[int]
         List of number of occurrences in the genome for each microhomology.
     micro_probabilities : List[int]
@@ -79,7 +77,6 @@ class Filament(object):
         self.name: str = name
         self.microhomology_size: int = micro_size
         self.microhomologies: List[microhomology.MicroHomology] = []
-        self.micro_sequences: List[str] = []
         self.micro_occurrences: List[int] = []
         self.micro_probabilities: List[int] = []
         self.contacts_bins: dict = {}
@@ -124,12 +121,10 @@ class Filament(object):
 
     def make_microhomologies(self, prebinned_index: dict):
         microhomologies_list = []
-        microhomologies_sequences = []
         microhomologies_occurrences = []
 
         for i in range(self.length - self.microhomology_size + 1):
             micro_seq = str.lower(self.sequence[i: i + self.microhomology_size])
-            microhomologies_sequences.append(micro_seq)
             new_micro = microhomology.MicroHomology(sequence=micro_seq, uid=i)
 
             new_micro.genome_count = prebinned_index[micro_seq]["genome_count"]
@@ -139,7 +134,6 @@ class Filament(object):
 
             microhomologies_list.append(new_micro)
 
-        self.micro_sequences = microhomologies_sequences
         self.microhomologies = microhomologies_list
         self.micro_occurrences = microhomologies_occurrences
         self.micro_probabilities = [x / sum(microhomologies_occurrences) for x in microhomologies_occurrences]
