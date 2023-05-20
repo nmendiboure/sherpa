@@ -1,4 +1,5 @@
 import random
+from graphviz import Digraph
 
 
 class Node:
@@ -102,10 +103,56 @@ class WeightedBinaryTree:
             rand_weight = random.uniform(0, self.root.weight)
             return self._get_random_key(self.root, rand_weight)
 
+    def generate_dot(self, node=None, dot=None, parent=None):
+        """Generate the DOT representation of the tree."""
+        if node is None:
+            node = self.root
+
+        if dot is None:
+            dot = Digraph()
+            dot.attr('node', shape='circle', fontsize='32', style='filled')
+
+        if node.active:
+            dot.node(str(node.key), label=str(node.key), fontsize='48', fillcolor='lightblue', fontcolor='black')
+        else:
+            dot.node(str(node.key), label=str(node.key), fontsize='48', fillcolor='coral', fontcolor='black')
+
+        if parent is not None:
+            dot.edge(str(parent.key), str(node.key))
+
+        if node.left:
+            dot = self.generate_dot(node.left, dot, node)
+
+        if node.right:
+            dot = self.generate_dot(node.right, dot, node)
+
+        return dot
+
+    def visualize_tree(self):
+        """Visualize the pyramid-shaped tree using Graphviz."""
+        dot = self.generate_dot()
+        dot.attr(rankdir='UD')  # Layout the tree from top to bottom
+        dot.attr(size='1000')  # Adjust the size attribute to zoom in on the graph
+        dot.view()
+
 
 if __name__ == "__main__":
     tree = WeightedBinaryTree()
-    weights_list = [random.uniform(0, 0.0001) for _ in range(2000)]
+    weights_list = [random.uniform(0, 0.0001) for _ in range(100)]
     tree.build_tree(weights_list)
 
-    print(tree.get_random_key())
+    tree.deactivate(0)
+    tree.deactivate(10)
+    tree.deactivate(20)
+    tree.deactivate(30)
+    tree.deactivate(40)
+    tree.deactivate(50)
+    tree.deactivate(60)
+    tree.deactivate(70)
+    tree.deactivate(80)
+    tree.deactivate(90)
+    tree.deactivate(99)
+
+    # print(tree.get_random_key())
+
+    tree.visualize_tree()
