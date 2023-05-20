@@ -137,7 +137,7 @@ class WeightedBinaryTree:
         dot = self.generate_dot()
         dot.attr(rankdir='UD')  # Layout the tree from top to bottom
         dot.attr(size='1000')  # Adjust the size attribute to zoom in on the graph
-        dot.view()
+        # dot.view()
 
 
 if __name__ == "__main__":
