@@ -154,7 +154,7 @@ class WeightedBinaryTree:
         dot = self.generate_dot()
         dot.attr(rankdir='UD')  # Layout the tree from top to bottom
         dot.attr(size='1000')  # Adjust the size attribute to zoom in on the graph
-        # dot.view()
+        dot.view()
 
 
 if __name__ == "__main__":
@@ -163,6 +163,6 @@ if __name__ == "__main__":
     tree.build_tree(weights_list)
 
     tree.deactivate(10, 22, 55, 69, 45, 14, 35, 456, 789, 1456, 1458, 125, 478, 2, 3, 5, 1451)
-    # print(tree.get_random_key())
+    print(tree.get_random_key())
 
-    tree.visualize_tree()
+    # tree.visualize_tree()
