@@ -158,10 +158,12 @@ class Filament(object):
             Bins are regular ranges of chromosomal regions.
         """
 
-        path_to_contacts_bins_table = os.path.join(
-            inputs_dir, f"tables/{self.name}_{genome_name}_mh_bins_proba_{binning//1000}kb.tsv")
-        if os.path.exists(path_to_contacts_bins_table):
-            df_contacts: pd.DataFrame = pd.read_table(path_to_contacts_bins_table, sep='\t')
+        contacts_bins_cum_weights_path = os.path.join(
+            inputs_dir, f"tables/{self.name}_{genome_name}_mh_bins_cum_weights_{binning//1000}kb.tsv")
+
+        if os.path.exists(contacts_bins_cum_weights_path):
+            df_weighted_contacts: pd.DataFrame = pd.read_table(contacts_bins_cum_weights_path, sep='\t')
+
         else:
             import preprocess.binning
             preprocess.binning.main(
@@ -171,25 +173,18 @@ class Filament(object):
                 filament_name=self.name,
                 microhomologies=self.microhomologies
             )
-            df_contacts: pd.DataFrame = pd.read_table(path_to_contacts_bins_table, sep='\t')
-        df_contacts.drop(columns="sequences", inplace=True)
-        contact_bin_matrix: np.ndarray = df_contacts.to_numpy()
+            df_weighted_contacts: pd.DataFrame = pd.read_table(contacts_bins_cum_weights_path, sep='\t')
+        df_weighted_contacts.drop(columns="sequences", inplace=True)
+        contact_bin_matrix: np.ndarray = df_weighted_contacts.to_numpy()
 
         #   idx_to_bins : bins_to_idx but keys become values and values become keys
         #   bins_to_idx : for instance 'chr1_0_10000' -> 0, 'chr1_10000_1_20000' -> 1 etc ..
-        idx_to_bins: dict = {k: v for k, v in enumerate(df_contacts.columns)}
+        idx_to_bins: dict = {k: v for k, v in enumerate(df_weighted_contacts.columns)}
         bins_to_idx: dict = {v: k for k, v in idx_to_bins.items()}
 
-        self.contacts_bins['matrix'] = contact_bin_matrix
+        self.contacts_bins['cum_weights'] = contact_bin_matrix
         self.contacts_bins['bins_to_idx'] = bins_to_idx
         self.contacts_bins['idx_to_bins'] = idx_to_bins
-
-        #   Compute the attribute MicroHomology.encountered_bins
-        for mh in self.microhomologies:
-            for chrom in mh.chr_bins_pos.keys():
-                for binn in mh.chr_bins_pos[chrom].keys():
-                    bin_name = f"{chrom}_{binn}_{binn + binning}"
-                    mh.encountered_bins[bins_to_idx[bin_name]] = bin_name
 
     def microhomologies_distribution_scatter(self):
         occ = self.micro_occurrences
@@ -223,7 +218,7 @@ class Filament(object):
     ####################################
     """
 
-    def find_open_sites(self) -> dict:
+    def find_open_sites(self) -> Dict[int, float]:
 
         """
         Identify the free sites on the filament for microhomology binding.
@@ -263,7 +258,7 @@ class Filament(object):
 
         #   add weight for each site to be chosen according to
         #   its probability in genome occurrence in res final results variable
-        res = {x: self.micro_probabilities[x] for x in new_indices}
+        res: Dict[int, float] = {x: self.micro_probabilities[x] for x in new_indices}
         return res
 
     def get_binding_states(self, donors: List[Donor]):

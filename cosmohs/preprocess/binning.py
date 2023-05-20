@@ -153,10 +153,18 @@ def contacts_bins_format(
     np_contacts: np.ndarray = df1.iloc[:, 1:].to_numpy() * df2['frequencies'].to_numpy()
     df3: pd.DataFrame = pd.DataFrame(np_contacts.round(decimals=6))
     df3.columns = df2['bins_names']
+
+    df4 = df3.cumsum(axis=1)
     df3.insert(0, 'sequences', df1['sequences'])
+    df4.insert(0, 'sequences', df1['sequences'])
 
     df3.to_csv(
-        os.path.join(output_dir, f"{filament_name}_{genome_name}_mh_bins_proba_{bin_size//1000}kb.tsv"),
+        os.path.join(output_dir, f"{filament_name}_{genome_name}_mh_bins_weights_{bin_size//1000}kb.tsv"),
+        sep='\t', index=False
+    )
+
+    df4.to_csv(
+        os.path.join(output_dir, f"{filament_name}_{genome_name}_mh_bins_cum_weights_{bin_size//1000}kb.tsv"),
         sep='\t', index=False
     )
 

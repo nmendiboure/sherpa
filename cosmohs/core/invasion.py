@@ -1,7 +1,7 @@
 import numpy as np
 import random
 import bisect
-from typing import List
+from typing import List, Dict
 
 from classes.filament import Filament
 from classes.fragment import Fragment
@@ -21,7 +21,7 @@ from classes.dloop import Dloop
 """
 
 
-def weighted_choice(choices, weights):
+def weighted_choice(choices: list, weights: list | np.ndarray, make_cumsum=True):
     """
     Selects a single element from `choices` based on the corresponding `weights`.
 
@@ -32,6 +32,9 @@ def weighted_choice(choices, weights):
     weights : list
         Contains weights for each element in `choices`. Elements with higher weights
         are more likely to be selected.
+    make_cumsum: bool
+        if true, it means that the weights list is not a cum weighted list
+        and then need to compute the cumsum
 
     Returns
     -------
@@ -39,7 +42,12 @@ def weighted_choice(choices, weights):
         A randomly selected element from `choices`.
 
     """
-    cum_weights = np.cumsum(weights)
+
+    if make_cumsum:
+        cum_weights = np.cumsum(weights)
+    else:
+        cum_weights = weights
+
     x = random.random() * cum_weights[-1]
     return choices[bisect.bisect(cum_weights, x)]
 
@@ -95,7 +103,6 @@ def genome_wide_sei(
         filament: Filament,
         donors: List[Donor],
         kon: float,
-        bins_matrix: np.ndarray,
 ):
     """
     Search and find microhomologies (MH) for a given filament based on
@@ -111,8 +118,6 @@ def genome_wide_sei(
     kon : int | float
         Association probability for a microhomology when the filament
         is sharing homology.
-    bins_matrix : np.ndarray
-        Matrix of contacts weighted for each possible microhomology in the filament.
 
     Returns
     -------
@@ -121,7 +126,7 @@ def genome_wide_sei(
     """
     #   Find on the filament the sites that have not been bound to a DNA molecule
     #   Don't let those already occupied be chosen
-    open_sites: dict = filament.find_open_sites()
+    open_sites: Dict[int, float] = filament.find_open_sites()
 
     #   If all the sites are occupied
     if not open_sites:
@@ -155,13 +160,11 @@ def genome_wide_sei(
 
         #   Now for the current match we want to check every bin in which this microhomology may be present
         current_microhomology = filament.microhomologies[current_match]
-        current_match_contact_freq = bins_matrix[current_match, :]
-        encountered_bins_idx = list(current_microhomology.encountered_bins.keys())
-        candidate_bins = list(current_microhomology.encountered_bins.values())
-
-        #   To draw a bin at random, we weight the random choice by the number of occurrences of the
-        #       microhomology in each bin + the contact frequency of filament in each bin
-        current_bin = weighted_choice(candidate_bins, current_match_contact_freq[encountered_bins_idx])
+        current_bin = weighted_choice(
+            list(filament.contacts_bins["bins_to_idx"].keys()),
+            filament.contacts_bins["cum_weights"][current_match, :],
+            make_cumsum=False
+        )
 
         current_match_chr, current_match_strand, current_match_pos = \
             current_microhomology.choose_location_within_bin(current_bin)
