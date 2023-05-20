@@ -1,0 +1,114 @@
+import random
+
+
+class Node:
+    def __init__(self, new_key, new_value, left=None, right=None, parent=None):
+        """Constructor for Node."""
+        self.key = new_key  # unique identifier for node
+        self.value = new_value  # weight associated with node
+        self.active = True  # status of node (active / inactive)
+        self.weight = new_value  # overall weight of node (own value + children's weight)
+        self.parent = parent  # parent node reference
+        self.left = left  # left child node reference
+        self.right = right  # right child node reference
+
+
+class WeightedBinaryTree:
+    def __init__(self):
+        """Constructor for WeightedBinaryTree."""
+        self.root = None  # root node reference
+
+    def insert(self, new_key, new_value):
+        """Public method to insert a new node."""
+        if self.root is None:  # if tree is empty
+            self.root = Node(new_key, new_value)
+        else:  # if tree is not empty
+            self._insert(self.root, new_key, new_value)
+
+    def _insert(self, node, new_key, new_value):
+        """Private method to find the correct location and insert the node."""
+        if new_key < node.key:  # if new_key of new node is less, insert into left subtree
+            if node.left is None:  # if left child does not exist
+                node.left = Node(new_key, new_value, parent=node)
+                self._update_weights(node.left)
+            else:
+                self._insert(node.left, new_key, new_value)
+        else:  # if new_key of new node is greater or equal, insert into right subtree
+            if node.right is None:  # if right child does not exist
+                node.right = Node(new_key, new_value, parent=node)
+                self._update_weights(node.right)
+            else:
+                self._insert(node.right, new_key, new_value)
+
+    def _update_weights(self, node):
+        """Private method to update the weights after a node has been inserted."""
+        while node:  # traverse upwards to root
+            node.weight = (node.value if node.active else 0) + \
+                          (node.left.weight if node.left else 0) + \
+                          (node.right.weight if node.right else 0)
+            node = node.parent  # go to parent node
+
+    def deactivate(self, new_key):
+        """Public method to deactivate a node."""
+        node = self._find(self.root, new_key)
+        if node:
+            node.active = False
+            self._update_weights(node)
+
+    def activate(self, new_key):
+        """Public method to activate a node."""
+        node = self._find(self.root, new_key)
+        if node:
+            node.active = True
+            self._update_weights(node)
+
+    def _find(self, node, new_key):
+        """Private method to find a node by its new_key."""
+        if node is None:  # base case - node not found
+            return None
+        if new_key < node.key:  # new_key is less than node's new_key
+            return self._find(node.left, new_key)
+        elif new_key > node.key:  # new_key is greater than node's new_key
+            return self._find(node.right, new_key)
+        else:  # new_key is equal to node's new_key
+            return node
+
+    def _get_random_key(self, node, rand):
+        """Private method to find a random node based on its weight."""
+        if node is None:  # base case - node not found
+            return None
+
+        left_weight = node.left.weight if node.left else 0
+        if rand < left_weight:  # rand lies within the weight of left subtree
+            return self._get_random_key(node.left, rand)
+        else:
+            rand -= left_weight  # reduce rand by the weight of left subtree
+            if node.active and rand < node.value:  # rand lies within node's weight
+                return node.key
+            else:  # rand lies within the weight of right subtree
+                return self._get_random_key(node.right, rand - (node.value if node.active else 0))
+
+    def get_random_key(self):
+        """Public method to return a random node new_key."""
+        if self.root is None or self.root.weight == 0:  # if tree is empty or no active node exists
+            return None
+        else:
+            rand_weight = random.uniform(0, self.root.weight)
+            return self._get_random_key(self.root, rand_weight)
+
+
+if __name__ == "__main__":
+    tree = WeightedBinaryTree()
+
+    weights = [random.uniform(0, 0.0001) for _ in range(2000)]
+    keys_and_weights = list(enumerate(weights))
+    random.shuffle(keys_and_weights)  # Mix the keys and weights
+
+    for key, weight in keys_and_weights:
+        tree.insert(key, weight)
+
+    print(tree.get_random_key())
+
+
+
+
