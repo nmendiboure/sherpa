@@ -18,6 +18,12 @@ class WeightedBinaryTree:
         """Constructor for WeightedBinaryTree."""
         self.root = None  # root node reference
 
+    def build_tree(self, weights):
+        keys_and_weights = list(enumerate(weights))
+        random.shuffle(keys_and_weights)  # Shuffle keys and weights
+        for key, weight in keys_and_weights:
+            self.insert(key, weight)
+
     def insert(self, new_key, new_value):
         """Public method to insert a new node."""
         if self.root is None:  # if tree is empty
@@ -99,16 +105,7 @@ class WeightedBinaryTree:
 
 if __name__ == "__main__":
     tree = WeightedBinaryTree()
-
-    weights = [random.uniform(0, 0.0001) for _ in range(2000)]
-    keys_and_weights = list(enumerate(weights))
-    random.shuffle(keys_and_weights)  # Mix the keys and weights
-
-    for key, weight in keys_and_weights:
-        tree.insert(key, weight)
+    weights_list = [random.uniform(0, 0.0001) for _ in range(2000)]
+    tree.build_tree(weights_list)
 
     print(tree.get_random_key())
-
-
-
-
