@@ -55,28 +55,32 @@ class WeightedBinaryTree:
                           (node.right.weight if node.right else 0)
             node = node.parent  # go to parent node
 
-    def deactivate(self, new_key):
-        """Public method to deactivate a node."""
-        node = self._find(self.root, new_key)
-        if node:
+    def deactivate(self, *keys):
+        """Public method to deactivate one or more nodes."""
+        for key in keys:
+            node = self._find(self.root, key)
+            if not node:
+                raise ValueError(f"Node with key {key} not found.")
             node.active = False
             self._update_weights(node)
 
-    def activate(self, new_key):
-        """Public method to activate a node."""
-        node = self._find(self.root, new_key)
-        if node:
+    def activate(self, *keys):
+        """Public method to activate one or more nodes."""
+        for key in keys:
+            node = self._find(self.root, key)
+            if not node:
+                raise ValueError(f"Node with key {key} not found.")
             node.active = True
             self._update_weights(node)
 
-    def _find(self, node, new_key):
+    def _find(self, node, key_):
         """Private method to find a node by its new_key."""
         if node is None:  # base case - node not found
             return None
-        if new_key < node.key:  # new_key is less than node's new_key
-            return self._find(node.left, new_key)
-        elif new_key > node.key:  # new_key is greater than node's new_key
-            return self._find(node.right, new_key)
+        if key_ < node.key:  # new_key is less than node's new_key
+            return self._find(node.left, key_)
+        elif key_ > node.key:  # new_key is greater than node's new_key
+            return self._find(node.right, key_)
         else:  # new_key is equal to node's new_key
             return node
 
@@ -138,21 +142,10 @@ class WeightedBinaryTree:
 
 if __name__ == "__main__":
     tree = WeightedBinaryTree()
-    weights_list = [random.uniform(0, 0.0001) for _ in range(100)]
+    weights_list = [random.uniform(0, 0.0001) for _ in range(2000)]
     tree.build_tree(weights_list)
 
-    tree.deactivate(0)
-    tree.deactivate(10)
-    tree.deactivate(20)
-    tree.deactivate(30)
-    tree.deactivate(40)
-    tree.deactivate(50)
-    tree.deactivate(60)
-    tree.deactivate(70)
-    tree.deactivate(80)
-    tree.deactivate(90)
-    tree.deactivate(99)
-
+    tree.deactivate(10, 22, 55, 69, 45, 14, 35, 456, 789, 1456, 1458, 125, 478, 2, 3, 5, 1451)
     # print(tree.get_random_key())
 
     tree.visualize_tree()
