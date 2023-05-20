@@ -8,7 +8,6 @@ from typing import List, Dict
 
 from utils.tools import varange
 
-from system.fenwick import FenwickTree
 from classes.fragment import Fragment
 from classes.donor import Donor
 from classes.microhomology import MicroHomology
@@ -81,7 +80,6 @@ class Filament(object):
         self.microhomologies: List[MicroHomology] = []
         self.micro_occurrences: np.ndarray = np.zeros(self.nb_sites, dtype=np.int64)
         self.micro_probabilities: np.ndarray = np.zeros(self.nb_sites, dtype=np.float64)
-        self.fenwick_tree = FenwickTree(self.nb_sites)
         self.contacts_bins: dict = {}
 
         self.fragments: Dict[int: Fragment] = {}
@@ -140,9 +138,6 @@ class Filament(object):
         self.microhomologies = microhomologies_list
         self.micro_occurrences = microhomologies_occurrences
         self.micro_probabilities = np.divide(microhomologies_occurrences, np.sum(microhomologies_occurrences))
-
-        for s in range(self.nb_sites):
-            self.fenwick_tree.update(s, self.micro_probabilities[s])
 
     def make_contacts_bins(
             self,
@@ -363,9 +358,6 @@ class Filament(object):
         self.rdh54_positions = rdh54_positions
 
         self.forbidden_sites = set(varange(positions.ravel(), self.microhomology_size-1))
-        for fs in self.forbidden_sites:
-            if fs < self.nb_sites:
-                self.fenwick_tree.update(fs, -self.micro_probabilities[fs])
 
     def count_invaded_nts(self):
         """
