@@ -8,9 +8,10 @@ from typing import List, Dict
 
 from utils.tools import varange
 
+from system.fenwick import FenwickTree
 from classes.fragment import Fragment
 from classes.donor import Donor
-import classes.microhomology as microhomology
+from classes.microhomology import MicroHomology
 from classes.dloop import Dloop
 from system.experiment import FilamentRecordData
 
@@ -76,9 +77,11 @@ class Filament(object):
         self.length: int = len(self.sequence)
         self.name: str = name
         self.microhomology_size: int = micro_size
-        self.microhomologies: List[microhomology.MicroHomology] = []
-        self.micro_occurrences: np.ndarray = np.zeros(self.length - self.microhomology_size + 1, dtype=np.int64)
-        self.micro_probabilities: np.ndarray = np.zeros(self.length - self.microhomology_size + 1, dtype=np.float64)
+        self.nb_sites = self.length - self.microhomology_size + 1
+        self.microhomologies: List[MicroHomology] = []
+        self.micro_occurrences: np.ndarray = np.zeros(self.nb_sites, dtype=np.int64)
+        self.micro_probabilities: np.ndarray = np.zeros(self.nb_sites, dtype=np.float64)
+        self.fenwick_tree = FenwickTree(self.nb_sites)
         self.contacts_bins: dict = {}
 
         self.fragments: Dict[int: Fragment] = {}
@@ -120,13 +123,12 @@ class Filament(object):
     """
 
     def make_microhomologies(self, prebinned_index: dict):
-        nb_mh_sites = self.length - self.microhomology_size + 1
         microhomologies_list: List = []
-        microhomologies_occurrences: np.ndarray = np.zeros(nb_mh_sites, dtype=np.float64)
+        microhomologies_occurrences: np.ndarray = np.zeros(self.nb_sites, dtype=np.float64)
 
-        for i in range(nb_mh_sites):
+        for i in range(self.nb_sites):
             micro_seq = str.lower(self.sequence[i: i + self.microhomology_size])
-            new_micro = microhomology.MicroHomology(sequence=micro_seq, uid=i)
+            new_micro = MicroHomology(sequence=micro_seq, uid=i)
 
             new_micro.genome_count = prebinned_index[micro_seq]["genome_count"]
             new_micro.chr_count = prebinned_index[micro_seq]["chr_count"]
@@ -138,6 +140,9 @@ class Filament(object):
         self.microhomologies = microhomologies_list
         self.micro_occurrences = microhomologies_occurrences
         self.micro_probabilities = np.divide(microhomologies_occurrences, np.sum(microhomologies_occurrences))
+
+        for s in range(self.nb_sites):
+            self.fenwick_tree.update(s, self.micro_probabilities[s])
 
     def make_contacts_bins(
             self,
@@ -358,6 +363,9 @@ class Filament(object):
         self.rdh54_positions = rdh54_positions
 
         self.forbidden_sites = set(varange(positions.ravel(), self.microhomology_size-1))
+        for fs in self.forbidden_sites:
+            if fs < self.nb_sites:
+                self.fenwick_tree.update(fs, -self.micro_probabilities[fs])
 
     def count_invaded_nts(self):
         """
