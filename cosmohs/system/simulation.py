@@ -142,7 +142,6 @@ class Simu(object):
         timepoints = self.protocol.timepoints
         profiler = None
         progressbar = self.protocol.progressbar
-        microhomology_size = self.protocol.microhomology_size
         filaments_names = [flt.name for flt in self.filaments]
         bins = tools.split_chr_in_bins(self.protocol.bins_size)
 
@@ -288,7 +287,6 @@ class Simu(object):
                         filament=filament,
                         donors=self.donors,
                         kon=self.protocol.kon,
-                        bins_matrix=filament.contacts_bins['matrix'],
                     )
 
                     #   For each new bound microhomologies, we look if they are extendable, at least for pattern of
