@@ -22,8 +22,6 @@ class MicroHomology(object):
         Actually, it is the position of the first microhomology's nucleotide occurrence in the chromosome.
         In the form 'chr2_5to3_10080', where '5to3' or '3to5' correspond to the positive or negative strand
         for the microhomology that matches at this place: chromosome 2, positive strand, positions 10080.
-    encountered_bins : dict
-        contains all the bins_index : bins_names where the microhomology appears
     """
 
     def __init__(self, sequence: str, uid: int):
@@ -40,7 +38,6 @@ class MicroHomology(object):
         self.genome_count: int = 0
         self.chr_count: dict = {}
         self.chr_bins_pos: dict = {}
-        self.encountered_bins: dict = {}
 
     def choose_location_within_bin(self, current_bin: str):
         """
