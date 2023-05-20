@@ -107,6 +107,23 @@ class WeightedBinaryTree:
             rand_weight = random.uniform(0, self.root.weight)
             return self._get_random_key(self.root, rand_weight)
 
+    def full_deactivated(self):
+        """Check if all nodes in the tree are deactivated."""
+        return all(not node.active for node in self._traverse_in_order())
+
+    def _traverse_in_order(self, node=None):
+        """Traverse the tree in-order and yield nodes."""
+        if node is None:
+            node = self.root
+
+        if node.left:
+            yield from self._traverse_in_order(node.left)
+
+        yield node
+
+        if node.right:
+            yield from self._traverse_in_order(node.right)
+
     def generate_dot(self, node=None, dot=None, parent=None):
         """Generate the DOT representation of the tree."""
         if node is None:
