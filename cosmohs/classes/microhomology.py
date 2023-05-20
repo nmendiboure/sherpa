@@ -68,7 +68,8 @@ class MicroHomology(object):
         candidates_3_to_5 = self.chr_bins_pos[chr_id][int(bin_start)][1]
 
         all_candidates = candidates_5_to_3 + candidates_3_to_5
-        bin_location = random.choice(all_candidates)
+        random_index = random.randint(0, len(all_candidates) - 1)
+        bin_location = all_candidates[random_index]
 
         if bin_location in candidates_5_to_3:
             strand = '5to3'
