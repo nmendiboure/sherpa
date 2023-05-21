@@ -18,6 +18,7 @@ class WeightedBinaryTree:
     def __init__(self):
         """Constructor for WeightedBinaryTree."""
         self.root = None  # root node reference
+        self.active_count = 0
 
     def build_tree(self, weights):
         keys_and_weights = list(enumerate(weights))
@@ -31,6 +32,7 @@ class WeightedBinaryTree:
             self.root = Node(new_key, new_value)
         else:  # if tree is not empty
             self._insert(self.root, new_key, new_value)
+        self.active_count += 1
 
     def _insert(self, node, new_key, new_value):
         """Private method to find the correct location and insert the node."""
@@ -64,6 +66,8 @@ class WeightedBinaryTree:
             node.active = False
             self._update_weights(node)
 
+            self.active_count -= 1
+
     def activate(self, *keys):
         """Public method to activate one or more nodes."""
         for key in keys:
@@ -72,6 +76,8 @@ class WeightedBinaryTree:
                 raise ValueError(f"Node with key {key} not found.")
             node.active = True
             self._update_weights(node)
+
+            self.active_count += 1
 
     def _find(self, node, key_):
         """Private method to find a node by its new_key."""
@@ -106,23 +112,6 @@ class WeightedBinaryTree:
         else:
             rand_weight = random.uniform(0, self.root.weight)
             return self._get_random_key(self.root, rand_weight)
-
-    def full_deactivated(self):
-        """Check if all nodes in the tree are deactivated."""
-        return all(not node.active for node in self._traverse_in_order())
-
-    def _traverse_in_order(self, node=None):
-        """Traverse the tree in-order and yield nodes."""
-        if node is None:
-            node = self.root
-
-        if node.left:
-            yield from self._traverse_in_order(node.left)
-
-        yield node
-
-        if node.right:
-            yield from self._traverse_in_order(node.right)
 
     def generate_dot(self, node=None, dot=None, parent=None):
         """Generate the DOT representation of the tree."""
