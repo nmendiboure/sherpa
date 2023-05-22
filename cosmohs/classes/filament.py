@@ -304,8 +304,6 @@ class Filament(object):
             is_invaded = fragment.invaded == "yes"
             occupancy_key = (is_homologous, is_invaded)
 
-            if occupancy_key == (True, True):
-                pass
             self.occupancy_state[list(fragment.positions)] = occupancy_mapping[occupancy_key]
 
         bounds = np.count_nonzero(self.occupancy_state)
