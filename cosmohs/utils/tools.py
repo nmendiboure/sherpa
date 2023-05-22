@@ -19,10 +19,17 @@ def is_debug() -> bool:
             return True
 
 
-def varange(x: np.ndarray, n) -> np.ndarray:
-    res = x[:, None] + np.arange(-n, n+1)
-    return res.ravel()
-
+def varange(x, n):
+    if isinstance(x, np.ndarray):
+        res = x[:, None] + np.arange(-n, n+1)
+        return res.ravel()
+    elif isinstance(x, list):
+        res = []
+        for i in x:
+            res.extend(range(i - n, i + n + 1))
+        return res
+    else:
+        raise TypeError('x must be a numpy ndarray or a python list')
 
 def find_nearest(
         array: list | np.ndarray,
