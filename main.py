@@ -21,14 +21,14 @@ if __name__ == '__main__':
     print(batch)
     batch_protocol = protocol.GlobalProtocol()
     batch_protocol.seed = 999
-    batch_protocol.timepoints = 10000
+    batch_protocol.timepoints = 6600
     batch_protocol.bins_size = 20*10**3
-    batch_protocol.nb_cells = 10
+    batch_protocol.nb_cells = 1
     batch_protocol.threads = 1
     batch_protocol.crosslink_density = 500
     batch_protocol.microhomology_size = 8
     batch_protocol.make_plots = True
-    batch_protocol.profiler = False
+    batch_protocol.profiler = True
     batch_protocol.progressbar = True
     batch.add_protocol(batch_protocol)
     batch.dirs['cwd'] = cwd
