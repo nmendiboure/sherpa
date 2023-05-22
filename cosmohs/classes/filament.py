@@ -292,15 +292,20 @@ class Filament(object):
 
             is_homologous = False
             for donor in donors:
-                is_homologous = (fragment.donor_chr == donor.chr
-                                 and fragment.donor_strand == donor.strand
-                                 and fragment.donor_bin in donor.bins
-                                 and fragment.donor_positions[0] in donor.positions)
+                is_homologous = (
+                        fragment.donor_chr == donor.chr
+                        and fragment.donor_strand == donor.strand
+                        and fragment.donor_bin in donor.bins
+                        and fragment.donor_positions[0] in donor.positions
+                )
                 if is_homologous:
                     break
 
             is_invaded = fragment.invaded == "yes"
             occupancy_key = (is_homologous, is_invaded)
+
+            if occupancy_key == (True, True):
+                pass
             self.occupancy_state[list(fragment.positions)] = occupancy_mapping[occupancy_key]
 
         bounds = np.count_nonzero(self.occupancy_state)

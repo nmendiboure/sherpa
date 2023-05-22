@@ -3,11 +3,12 @@ import pickle
 import pandas as pd
 from joblib import Parallel, delayed
 
-import classes.genome as genome
+from classes.genome import Genome
 from utils.regex import find_kmers_index
+from utils.tools import reverse_chr_bin_and_pos
 
 
-def process_kmer(ref_genome, ii_kmer, kmer, bin_size):
+def process_kmer(genome, ii_kmer, kmer, bin_size):
     print(f"kmer #{ii_kmer} : {kmer}")
 
     chr_bins_pos = {}
@@ -15,33 +16,37 @@ def process_kmer(ref_genome, ii_kmer, kmer, bin_size):
     chr_count = {}
 
     # Iterate over chromosome sequences in reference genome
-    for chr_name, chr_sequence in ref_genome.chr_sequences.items():
+    for chr_name, chr_sequence in genome.chr_sequences.items():
         chr_counter = 0
         nb_bins = len(chr_sequence[0]) // bin_size + 1
         chr_bins_pos[chr_name] = {}
 
         # Divide each chromosome sequence into bins and process them
         for ii_bin in range(nb_bins):
-            watson_start = ii_bin * bin_size
-            watson_stop = (ii_bin + 1) * bin_size
+            bin_start = ii_bin * bin_size
+            bin_stop = (ii_bin + 1) * bin_size
 
-            bin_seq = chr_sequence[0][watson_start:watson_stop + 8]
-            bin_rc_seq = chr_sequence[1][watson_start:watson_stop + 8]
+            watson_seq = chr_sequence[0][bin_start:bin_stop + 8]
+            watson_positions = find_kmers_index(watson_seq, kmer)
 
-            pos = find_kmers_index(bin_seq, kmer)
-            rc_pos = find_kmers_index(bin_rc_seq, kmer)
-            bin_counter = len(pos) + len(rc_pos)
-            crick_to_watson_start = ((ref_genome.chr_lengths[chr_name] // bin_size + 1) * bin_size) - watson_stop
+            if len(watson_positions) > 0:
+                chr_bins_pos[chr_name].setdefault(bin_start, ([], []))
+                chr_bins_pos[chr_name][bin_start][0].extend(watson_positions)
 
-            if bin_counter > 0:
-                # Assign or append the kmers found in the bin sequence
-                chr_bins_pos[chr_name].setdefault(watson_start, ([], []))
-                chr_bins_pos[chr_name][watson_start][0].extend(pos)
+            crick_seq = chr_sequence[1][bin_start:bin_stop + 8]
+            crick_positions = find_kmers_index(crick_seq, kmer)
+            if len(crick_positions) > 0:
+                for ck in crick_positions:
+                    ck_to_wt_bin, ck_to_wt_pos = reverse_chr_bin_and_pos(
+                        chr_len=genome.chr_lengths[chr_name],
+                        current_bin=bin_start,
+                        current_bin_pos=ck,
+                        bin_size=bin_size
+                    )
+                    chr_bins_pos[chr_name].setdefault(ck_to_wt_bin, ([], []))
+                    chr_bins_pos[chr_name][ck_to_wt_bin][1].append(ck_to_wt_pos)
 
-                chr_bins_pos[chr_name].setdefault(crick_to_watson_start, ([], []))
-                chr_bins_pos[chr_name][crick_to_watson_start][1].extend(rc_pos)
-
-                chr_counter += bin_counter
+            chr_counter += len(watson_positions) + len(crick_positions)
 
         chr_count[chr_name] = chr_counter
         genome_count += chr_counter
@@ -56,7 +61,7 @@ def process_kmer(ref_genome, ii_kmer, kmer, bin_size):
     return kmer_attributes
 
 
-def main(reference_genome: genome.Genome, path_to_filaments_seq: str,  binning: int, kmer_size: int, threads: int,):
+def main(reference_genome: Genome, path_to_filaments_seq: str,  binning: int, kmer_size: int, threads: int,):
 
     # Importing the dataframe and creating the dictionary remain the same.
     df: pd.DataFrame = pd.read_csv(path_to_filaments_seq, sep="\t")
@@ -92,7 +97,7 @@ if __name__ == '__main__':
     else:
         threads = 16
 
-    my_genome = genome.Genome("S288c")
+    my_genome = Genome("S288c")
     my_genome.read_file("../../data/inputs/Genome_S288c.fa")
     pre_load_dict = main(my_genome, "../../data/inputs/sequences.tsv", 20000, 8, threads)
 

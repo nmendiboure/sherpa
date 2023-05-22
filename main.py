@@ -8,27 +8,20 @@ import classes.donor as donor
 
 if __name__ == '__main__':
     genome_name = "S288c"
-    lys2 = donor.Donor(name='lys2', chromosome='chr2', strand="3to5",
-                       positions=list(range(339258, 343437)),
-                       bins=['chr2_320000_340000', 'chr2_340000_360000'])
-
-    can1 = donor.Donor(name='can1', chromosome='chr5', strand="5to3",
-                       positions=list(range(33026, 35095)), bins=['chr5_20000_40000'])
-
     cwd = os.getcwd()
     #   CREATING BATCH
     batch = batch.Batch(name="profile2")
     print(batch)
     batch_protocol = protocol.GlobalProtocol()
     batch_protocol.seed = 999
-    batch_protocol.timepoints = 6600
+    batch_protocol.timepoints = 5600
     batch_protocol.bins_size = 20*10**3
-    batch_protocol.nb_cells = 1
+    batch_protocol.nb_cells = 3
     batch_protocol.threads = 1
     batch_protocol.crosslink_density = 500
     batch_protocol.microhomology_size = 8
     batch_protocol.make_plots = True
-    batch_protocol.profiler = True
+    batch_protocol.profiler = False
     batch_protocol.progressbar = True
     batch.add_protocol(batch_protocol)
     batch.dirs['cwd'] = cwd
@@ -38,6 +31,10 @@ if __name__ == '__main__':
         os.path.join(batch.dirs['inputs'], "sequences.tsv"),
         os.path.join(batch.dirs['inputs'], f"prebinned_index_{genome_name}.pkl"),
         ["LY"])
+
+    lys2 = donor.Donor('lys2', batch.genome, 'chr2', '3to5', list(range(339258, 341327)), batch_protocol.bins_size)
+    can1 = donor.Donor('can1', batch.genome, 'chr5', '5to3', list(range(33026, 35095)), batch_protocol.bins_size)
+
     batch.add_donors(lys2)
 
     #   CREATING SIMULATION

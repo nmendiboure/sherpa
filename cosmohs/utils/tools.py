@@ -105,6 +105,13 @@ def split_chr_in_bins(bin_size: int):
     return chr_bins
 
 
+def reverse_chr_bin_and_pos(chr_len, current_bin, current_bin_pos, bin_size):
+    new_pos = chr_len - (current_bin + current_bin_pos)
+    new_bin = new_pos // bin_size * bin_size
+    new_bin_pos = new_pos - new_bin
+    return new_bin, new_bin_pos
+
+
 if __name__ == '__main__':
     my_array = np.array([10, 20, 30, 40])
     print(varange(my_array, 2))

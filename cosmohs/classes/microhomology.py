@@ -1,6 +1,9 @@
 import random
 from Bio.Seq import Seq
 
+from classes.genome import Genome
+from utils.tools import reverse_chr_bin_and_pos
+
 
 class MicroHomology(object):
     """
@@ -39,30 +42,15 @@ class MicroHomology(object):
         self.chr_count: dict = {}
         self.chr_bins_pos: dict = {}
 
-    def choose_location_within_bin(self, current_bin: str):
-        """
-        Select a random location within a given chromosome bin where the microhomology sequence is present.
-
-        Parameters
-        ----------
-        current_bin : str
-            The chromosome bin in the form 'chr2_10000_20000'.
-
-        Returns
-        -------
-        str
-            Location of the donor in the form 'chr_strand_positions', where `chr` is the chromosome ID,
-            `strand` is '5to3' or '3to5', and `positions` is the position of the microhomology on the chromosome.
-
-        Notes
-        -----
-        When a microhomology matches in a specific chromosome bin, it may appear multiple times within it.
-        This function randomly chooses at which exact position in a bin the microhomology matches the donor.
-        """
+    def choose_location_within_bin(self, genome: Genome, current_bin: str):
 
         chr_id, bin_start, bin_end = current_bin.split('_')
-        candidates_5_to_3 = self.chr_bins_pos[chr_id][int(bin_start)][0]
-        candidates_3_to_5 = self.chr_bins_pos[chr_id][int(bin_start)][1]
+        bin_start = int(bin_start)
+        bin_end = int(bin_end)
+        bin_size = bin_end - bin_start
+
+        candidates_5_to_3 = self.chr_bins_pos[chr_id][bin_start][0]
+        candidates_3_to_5 = self.chr_bins_pos[chr_id][bin_start][1]
 
         all_candidates = candidates_5_to_3 + candidates_3_to_5
         random_index = random.randint(0, len(all_candidates) - 1)
@@ -70,9 +58,17 @@ class MicroHomology(object):
 
         if bin_location in candidates_5_to_3:
             strand = '5to3'
+            location = bin_start + bin_location
         else:
             strand = '3to5'
+            wt_to_ck_bin, wt_to_ck_pos = reverse_chr_bin_and_pos(
+                chr_len=genome.chr_lengths[chr_id],
+                current_bin=bin_start,
+                current_bin_pos=bin_location,
+                bin_size=bin_size
+            )
 
-        location = int(bin_start) + bin_location
+            location = wt_to_ck_bin + wt_to_ck_pos
+
         chrom = chr_id
         return chrom, strand, location

@@ -284,6 +284,7 @@ class Simu(object):
 
                     #   Search for every free site on the filament if we can bind another microhomology
                     genome_wide_sei(
+                        genome=self.genome,
                         filament=filament,
                         donors=self.donors,
                         kon=self.protocol.kon,

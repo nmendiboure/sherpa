@@ -5,6 +5,7 @@ from typing import List, Dict
 
 from classes.filament import Filament
 from classes.fragment import Fragment
+from classes.genome import Genome
 from classes.donor import Donor
 from classes.dloop import Dloop
 
@@ -100,6 +101,7 @@ def filter_lists(choices, *lists):
 
 
 def genome_wide_sei(
+        genome: Genome,
         filament: Filament,
         donors: List[Donor],
         kon: float,
@@ -110,6 +112,8 @@ def genome_wide_sei(
 
     Parameters
     ----------
+    genome:
+        reference genome with forward and reverse sequence for each chr
     filament : Filament Object
         A filament object containing current filament identity, length,
         sequence, and microhomologies.
@@ -166,8 +170,8 @@ def genome_wide_sei(
             make_cumsum=False
         )
 
-        current_match_chr, current_match_strand, current_match_pos = \
-            current_microhomology.choose_location_within_bin(current_bin)
+        current_match_info = current_microhomology.choose_location_within_bin(genome=genome, current_bin=current_bin)
+        current_match_chr, current_match_strand, current_match_pos = current_match_info
 
         #   Thus we have for the current match, a bin location and an exact donor position
         matches.append(current_match)
