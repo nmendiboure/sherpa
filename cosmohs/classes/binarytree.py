@@ -8,6 +8,7 @@ class Node:
         self.key = new_key  # unique identifier for node
         self.value = new_value  # weight associated with node
         self.active = True  # status of node (active / inactive)
+        self.permanent_deactivated = False  # Permanent deactivation, cannot be activated anymore
         self.weight = new_value  # overall weight of node (own value + children's weight)
         self.parent = parent  # parent node reference
         self.left = left  # left child node reference
@@ -19,7 +20,7 @@ class WeightedBinaryTree:
         """Constructor for WeightedBinaryTree."""
         self.root = None  # root node reference
         self.active_count = 0
-        self.node_keys_list = []
+        self.nodes = {}
 
     def build_tree(self, weights):
         keys_and_weights = list(enumerate(weights))
@@ -31,16 +32,18 @@ class WeightedBinaryTree:
         """Public method to insert a new node."""
         if self.root is None:  # if tree is empty
             self.root = Node(new_key, new_value)
+            self.nodes[new_key] = self.root
         else:  # if tree is not empty
             self._insert(self.root, new_key, new_value)
         self.active_count += 1
-        self.node_keys_list.append(new_key)
 
     def _insert(self, node, new_key, new_value):
         """Private method to find the correct location and insert the node."""
         if new_key < node.key:  # if new_key of new node is less, insert into left subtree
             if node.left is None:  # if left child does not exist
                 node.left = Node(new_key, new_value, parent=node)
+                self.nodes[new_key] = node.left
+
                 self._update_weights(node.left)
             else:
                 self._insert(node.left, new_key, new_value)
@@ -48,6 +51,7 @@ class WeightedBinaryTree:
             if node.right is None:  # if right child does not exist
                 node.right = Node(new_key, new_value, parent=node)
                 self._update_weights(node.right)
+                self.nodes[new_key] = node.right
             else:
                 self._insert(node.right, new_key, new_value)
 
@@ -59,38 +63,37 @@ class WeightedBinaryTree:
                           (node.right.weight if node.right else 0)
             node = node.parent  # go to parent node
 
-    def deactivate(self, *keys):
+    def deactivate(self, *keys, permanent=False):
         """Public method to deactivate one or more nodes."""
         for key in keys:
-            node = self._find(self.root, key)
+            if key not in self.nodes:
+                continue
+            node = self.nodes[key]
             if not node:
                 raise ValueError(f"Node with key {key} not found.")
-            node.active = False
-            self._update_weights(node)
-
-            self.active_count -= 1
+            if not node.active:
+                continue
+            else:
+                node.active = False
+                if permanent:
+                    node.permanent_deactivated = True
+                self._update_weights(node)
+                self.active_count -= 1
 
     def activate(self, *keys):
         """Public method to activate one or more nodes."""
         for key in keys:
-            node = self._find(self.root, key)
+            if key not in self.nodes:
+                continue
+            node = self.nodes[key]
             if not node:
                 raise ValueError(f"Node with key {key} not found.")
-            node.active = True
-            self._update_weights(node)
-
-            self.active_count += 1
-
-    def _find(self, node, key_):
-        """Private method to find a node by its new_key."""
-        if node is None:  # base case - node not found
-            return None
-        if key_ < node.key:  # new_key is less than node's new_key
-            return self._find(node.left, key_)
-        elif key_ > node.key:  # new_key is greater than node's new_key
-            return self._find(node.right, key_)
-        else:  # new_key is equal to node's new_key
-            return node
+            if node.active or node.permanent_deactivated:  # Check if node is permanently deactivated
+                continue
+            else:
+                node.active = True
+                self._update_weights(node)
+                self.active_count += 1
 
     def _get_random_key(self, node, rand):
         """Private method to find a random node based on its weight."""
@@ -150,10 +153,10 @@ class WeightedBinaryTree:
 
 if __name__ == "__main__":
     tree = WeightedBinaryTree()
-    weights_list = [random.uniform(0, 0.0001) for _ in range(2000)]
+    weights_list = [random.uniform(0, 0.0001) for _ in range(100)]
     tree.build_tree(weights_list)
 
-    tree.deactivate(10, 22, 55, 69, 45, 14, 35, 456, 789, 1456, 1458, 125, 478, 2, 3, 5, 1451)
+    tree.deactivate(*range(10, 100), permanent=True)
     print(tree.get_random_key())
 
     # tree.visualize_tree()
