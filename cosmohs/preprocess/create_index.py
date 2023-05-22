@@ -9,26 +9,38 @@ from utils.regex import find_kmers_index
 
 def process_kmer(ref_genome, ii_kmer, kmer, bin_size):
     print(f"kmer #{ii_kmer} : {kmer}")
+
     chr_bins_pos = {}
     genome_count = 0
-    chr_count: dict[str, int] = {}
+    chr_count = {}
+
+    # Iterate over chromosome sequences in reference genome
     for chr_name, chr_sequence in ref_genome.chr_sequences.items():
         chr_counter = 0
         nb_bins = len(chr_sequence[0]) // bin_size + 1
-        if chr_name not in chr_bins_pos:
-            chr_bins_pos[chr_name] = {}
+        chr_bins_pos[chr_name] = {}
+
+        # Divide each chromosome sequence into bins and process them
         for ii_bin in range(nb_bins):
-            start = ii_bin * bin_size
-            stop = (ii_bin + 1) * bin_size
-            bin_seq = chr_sequence[0][start:stop + 8]
-            bin_rc_seq = chr_sequence[1][start:stop + 8]
+            watson_start = ii_bin * bin_size
+            watson_stop = (ii_bin + 1) * bin_size
+
+            bin_seq = chr_sequence[0][watson_start:watson_stop + 8]
+            bin_rc_seq = chr_sequence[1][watson_start:watson_stop + 8]
 
             pos = find_kmers_index(bin_seq, kmer)
             rc_pos = find_kmers_index(bin_rc_seq, kmer)
             bin_counter = len(pos) + len(rc_pos)
+            crick_to_watson_start = ((ref_genome.chr_lengths[chr_name] // bin_size + 1) * bin_size) - watson_stop
+
             if bin_counter > 0:
-                #   tuple : (5to3 positions, 3to5 positions)
-                chr_bins_pos[chr_name][start] = (pos, rc_pos)
+                # Assign or append the kmers found in the bin sequence
+                chr_bins_pos[chr_name].setdefault(watson_start, ([], []))
+                chr_bins_pos[chr_name][watson_start][0].extend(pos)
+
+                chr_bins_pos[chr_name].setdefault(crick_to_watson_start, ([], []))
+                chr_bins_pos[chr_name][crick_to_watson_start][1].extend(rc_pos)
+
                 chr_counter += bin_counter
 
         chr_count[chr_name] = chr_counter
@@ -74,10 +86,15 @@ def main(reference_genome: genome.Genome, path_to_filaments_seq: str,  binning: 
 
 
 if __name__ == '__main__':
+    from utils.tools import is_debug
+    if is_debug():
+        threads = 1
+    else:
+        threads = 16
 
     my_genome = genome.Genome("S288c")
     my_genome.read_file("../../data/inputs/Genome_S288c.fa")
-    pre_load_dict = main(my_genome, "../../data/inputs/sequences.tsv", 20000, 8, 16)
+    pre_load_dict = main(my_genome, "../../data/inputs/sequences.tsv", 20000, 8, threads)
 
     output = open("../../data/inputs/prebinned_index_S288c.pkl", 'wb')
     pickle.dump(pre_load_dict, output, protocol=pickle.HIGHEST_PROTOCOL)

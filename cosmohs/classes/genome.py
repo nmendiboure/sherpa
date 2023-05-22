@@ -30,6 +30,7 @@ class Genome(object):
         self.name = name
         self.description = description
         self.chr_sequences: dict = {}
+        self.chr_lengths: dict = {}
 
     def read_file(self, path: str):
         genome = open(path, "r")
@@ -37,6 +38,7 @@ class Genome(object):
         for record in FastaIterator(genome):
             chr_id = record.id
             seq = record.seq.lower()
+            self.chr_lengths[chr_id] = len(seq)
             rc_seq = bioreg.reverse_complement(seq)
             chr_sequences[chr_id] = (str(seq), str(rc_seq))
         genome.close()
