@@ -19,6 +19,7 @@ class WeightedBinaryTree:
         """Constructor for WeightedBinaryTree."""
         self.root = None  # root node reference
         self.active_count = 0
+        self.node_keys_list = []
 
     def build_tree(self, weights):
         keys_and_weights = list(enumerate(weights))
@@ -33,6 +34,7 @@ class WeightedBinaryTree:
         else:  # if tree is not empty
             self._insert(self.root, new_key, new_value)
         self.active_count += 1
+        self.node_keys_list.append(new_key)
 
     def _insert(self, node, new_key, new_value):
         """Private method to find the correct location and insert the node."""
