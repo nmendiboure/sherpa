@@ -76,6 +76,8 @@ class Filament(object):
         #   Private
         self._length: int = len(sequence)
         self._nb_sites = self._length - micro_size + 1
+        self._sites: set = set(np.arange(self._length - micro_size + 1))
+        self._microhomology_size: int = micro_size
         self._inter_mh_gap: int = 3  # Minimum space between two MHs
         self._forbidden_sites: set = set()
         self._global_vars = GlobalVars()
@@ -83,7 +85,6 @@ class Filament(object):
         #   Public
         self.sequence: str = sequence.lower()
         self.name: str = name
-        self.microhomology_size: int = micro_size
         self.microhomologies: List[MicroHomology] = []
         self.micro_occurrences: np.ndarray = np.zeros(self._nb_sites, dtype=np.int64)
         self.micro_probabilities: np.ndarray = np.zeros(self._nb_sites, dtype=np.float64)
@@ -107,6 +108,14 @@ class Filament(object):
     @property
     def time(self):
         return self._global_vars.timepoint
+
+    @property
+    def indices(self):
+        return self._sites
+
+    @property
+    def microsize(self):
+        return self._microhomology_size
 
     def check_rad54_footprint(self):
         if self.rad54_footprint == 0:
@@ -136,7 +145,7 @@ class Filament(object):
         microhomologies_occurrences: np.ndarray = np.zeros(self._nb_sites, dtype=np.float64)
 
         for i in range(self._nb_sites):
-            micro_seq = str.lower(self.sequence[i: i + self.microhomology_size])
+            micro_seq = str.lower(self.sequence[i: i + self.microsize])
             new_micro = MicroHomology(sequence=micro_seq, uid=i)
 
             new_micro.genome_count = prebinned_index[micro_seq]["genome_count"]
@@ -239,9 +248,7 @@ class Filament(object):
             Set of indices for free sites on the filament, not already bound to something.
         """
 
-        n = self.microhomology_size - 1 + self._inter_mh_gap
-        #   Get all possible sites of microhomology
-        indices = set(np.arange(self._length - n))
+        n = self.microsize - 1 + self._inter_mh_gap
 
         #   Get al occupied sites, in the for of list[fragment_positions]
         #   For each fragment positions, take into account the n positions before the first one
@@ -262,7 +269,7 @@ class Filament(object):
             set(varange(last_fragments_pos, n))
         )
         rm.update(self._forbidden_sites)
-        new_indices = indices.difference(rm)
+        new_indices = self.indices.difference(rm)
 
         #   add weight for each site to be chosen according to
         #   its probability in genome occurrence in res final results variable
@@ -368,7 +375,7 @@ class Filament(object):
         self.rad54_positions = rad54_positions
         self.rdh54_positions = rdh54_positions
 
-        self._forbidden_sites = set(varange(positions.ravel(), self.microhomology_size-1))
+        self._forbidden_sites = set(varange(positions.ravel(), self.microsize - 1))
 
     def count_invaded_nts(self):
         """
