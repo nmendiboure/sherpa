@@ -14,14 +14,14 @@ if __name__ == '__main__':
     print(batch)
     batch_protocol = protocol.GlobalProtocol()
     batch_protocol.seed = 999
-    batch_protocol.timepoints = 6600
+    batch_protocol.timepoints = 13600
     batch_protocol.bins_size = 20*10**3
-    batch_protocol.nb_cells = 1
+    batch_protocol.nb_cells = 54
     batch_protocol.threads = 1
     batch_protocol.crosslink_density = 500
     batch_protocol.microhomology_size = 8
     batch_protocol.make_plots = True
-    batch_protocol.profiler = True
+    batch_protocol.profiler = False
     batch_protocol.progressbar = True
     batch.add_protocol(batch_protocol)
     batch.dirs['cwd'] = cwd
@@ -30,7 +30,7 @@ if __name__ == '__main__':
     batch.create_filaments(
         os.path.join(batch.dirs['inputs'], "sequences.tsv"),
         os.path.join(batch.dirs['inputs'], f"prebinned_index_{genome_name}.pkl"),
-        ["LY"])
+        ["LY", "Ty1LTR-LY", "L500", "L", "LY65x32"])
 
     #   Creation of the donors
     #   we need to give the range or slice of positions the donor takes on its chromosome
@@ -47,10 +47,10 @@ if __name__ == '__main__':
     simu_protocol.kon = 0.8
     simu_protocol.koff1 = 0.4
     simu_protocol.koff2 = 0.0075
-    simu_protocol.ke1 = 0.00000000115
-    simu_protocol.ke2 = 0.00000000115
-    simu_protocol.prop_rad54 = 1/180
-    simu_protocol.prop_rdh54 = 1/660
+    simu_protocol.ke1 = 0.0002
+    simu_protocol.ke2 = 0.0002
+    simu_protocol.prop_rad54 = 1/250
+    simu_protocol.prop_rdh54 = 1/800
     simu_protocol.rad54_footprint = 10
     simu_protocol.rad54_tolerance = 5
     simu_protocol.threshold_mismatches = 3
