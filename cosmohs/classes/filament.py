@@ -254,26 +254,23 @@ class Filament(object):
         #   For each fragment positions, take into account the n positions before the first one
         #   For each fragment positions, take into account the n positions after the last one
         occupied_pos = set()
-        first_fragments_pos: np.ndarray = np.empty(len(self.fragments), dtype=int)
-        last_fragments_pos: np.ndarray = np.empty(len(self.fragments), dtype=int)
-        for i, fragment in enumerate(self.fragments.values()):
-            positions = fragment.positions
-            occupied_pos.update(positions)
-            first_fragments_pos[i] = positions[0]
-            last_fragments_pos[i] = positions[-1]
+        first_fragments_pos = [fragment.positions[0] for fragment in self.fragments.values()]
+        last_fragments_pos = [fragment.positions[-1] for fragment in self.fragments.values()]
+
+        for fragment in self.fragments.values():
+            occupied_pos.update(fragment.positions)
 
         #   Compute all the position either already occupied either that can not be occupied because to close to a
         #   microhomology (risk of overlapping)
         rm = occupied_pos.union(
             set(varange(first_fragments_pos, n)),
-            set(varange(last_fragments_pos, n))
-        )
-        rm.update(self._forbidden_sites)
-        new_indices = self.indices.difference(rm)
+            set(varange(last_fragments_pos, n)),
+            self._forbidden_sites)
 
+        new_indices = self.indices.difference(rm)
         #   add weight for each site to be chosen according to
         #   its probability in genome occurrence in res final results variable
-        res: Dict[int, float] = {x: self.micro_probabilities[x] for x in new_indices}
+        res = {x: self.micro_probabilities[x] for x in new_indices}
         return res
 
     def get_binding_states(self, donors: List[Donor]):
