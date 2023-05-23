@@ -76,7 +76,7 @@ class Filament(object):
         #   Private
         self._length: int = len(sequence)
         self._nb_sites = self._length - micro_size + 1
-        self._sites: set = set(np.arange(self._length - micro_size + 1))
+        self._sites: set = set(np.arange(self._nb_sites))
         self._microhomology_size: int = micro_size
         self._inter_mh_gap: int = 3  # Minimum space between two MHs
         self._forbidden_sites: set = set()
