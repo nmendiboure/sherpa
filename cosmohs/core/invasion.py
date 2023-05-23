@@ -208,7 +208,7 @@ def genome_wide_sei(
 
         new_fragment = Fragment(sequence=match_seq, uid=match_uid)
         new_fragment.positions = match_cover
-        new_fragment.creation_time = filament.global_vars.timepoint
+        new_fragment.creation_time = filament.time
         new_fragment.span = [match_cover[0], match_cover[-1]]
         new_fragment.donor_positions = [donor_pos[ii_match] + i for i in range(8)]
         new_fragment.donor_chr = donor_chr[ii_match]
@@ -280,7 +280,7 @@ def dloop_formation(filament: Filament, donors: List[Donor]):
         new_dloop.type = fragment.donor_type
         new_dloop.size = new_dloop.span[1] - new_dloop.span[0] + 1
         new_dloop.fragment_uid = fragment.uid
-        new_dloop.creation_time = filament.global_vars.timepoint
+        new_dloop.creation_time = filament.time
         new_dloop.donor_positions = fragment.donor_positions
         new_dloop.donor_bin = fragment.donor_bin
 
@@ -303,7 +303,7 @@ def dloop_formation(filament: Filament, donors: List[Donor]):
                 filament.records.homologous_dloops_size += new_dloop.size
 
                 if np.isnan(filament.records.first_homologous_dloop_time):
-                    filament.records.first_homologous_dloop_time = filament.global_vars.timepoint
+                    filament.records.first_homologous_dloop_time = filament.time
                 break
 
         # Here, the else after the for loop is executed only if the for loop ended normally
@@ -313,7 +313,7 @@ def dloop_formation(filament: Filament, donors: List[Donor]):
 
         #   and record the first time a dloop is made
         if np.isnan(filament.records.first_dloop_time):
-            filament.records.first_dloop_time = filament.global_vars.timepoint
+            filament.records.first_dloop_time = filament.time
 
 
 """"
@@ -362,7 +362,7 @@ def trigger_extension(ke1: float, ke2: float, filament: Filament) -> bool:
         last_dloop = filament.dloops[last_rad54]
         yke1 = np.random.uniform(0, 1)
         if yke1 < ke1:
-            filament.records.recombination_start_time = filament.global_vars.timepoint
+            filament.records.recombination_start_time = filament.time
             filament.records.recombination_filament_location = last_dloop.span[1]
             filament.records.recombination_donor_location = last_dloop.donor_bin
             filament.records.recombination_type = "terminal"
@@ -375,7 +375,7 @@ def trigger_extension(ke1: float, ke2: float, filament: Filament) -> bool:
         chosen_dloop = filament.dloops[chosen_rad54]
         yke2 = np.random.uniform(0, 1)
         if yke2 < ke2:
-            filament.records.recombination_start_time = filament.global_vars.timepoint
+            filament.records.recombination_start_time = filament.time
             filament.records.recombination_filament_location = chosen_dloop.span[1]
             filament.records.recombination_donor_location = chosen_dloop.donor_bin
             filament.records.recombination_type = "internal"

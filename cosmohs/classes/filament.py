@@ -32,7 +32,7 @@ class Filament(object):
     ----------
     sequence : str
         DNA sequence of the invading filament.
-    length : int
+    _length : int
         Total length of the filament sequence.
     name : str
         Name of the filament.
@@ -49,7 +49,7 @@ class Filament(object):
         Dictionary containing Fragment objects with their unique identifiers as keys.
     dloops : Dict[int, Dloop]
         Dictionary containing Dloop objects with their unique identifiers as keys.
-    length: int
+    _length: int
         length of the filament (in bp)
     nb_rad54 : int
         Number of RAD54 proteins to place on the filament.
@@ -61,7 +61,7 @@ class Filament(object):
         Numpy array of RDH54 protein positions on the filament.
     rad54_rdh54_positions: np.ndarray
         Numpy array of RAD54 and RDH54 protein positions on the filament, in ascending order.
-    forbidden_sites: set
+    _forbidden_sites: set
         contains positions of newly placed rad54, and around them
         where microhomologies cannot bound (it prevents from overlapping).
     rad54_footprint : int
@@ -72,30 +72,41 @@ class Filament(object):
     """
 
     def __init__(self, sequence: str, name: str, micro_size: int):
+
+        #   Private
+        self._length: int = len(sequence)
+        self._nb_sites = self._length - micro_size + 1
+        self._inter_mh_gap: int = 3  # Minimum space between two MHs
+        self._forbidden_sites: set = set()
+        self._global_vars = GlobalVars()
+
+        #   Public
         self.sequence: str = sequence.lower()
-        self.length: int = len(self.sequence)
         self.name: str = name
         self.microhomology_size: int = micro_size
-        self.nb_sites = self.length - self.microhomology_size + 1
         self.microhomologies: List[MicroHomology] = []
-        self.micro_occurrences: np.ndarray = np.zeros(self.nb_sites, dtype=np.int64)
-        self.micro_probabilities: np.ndarray = np.zeros(self.nb_sites, dtype=np.float64)
+        self.micro_occurrences: np.ndarray = np.zeros(self._nb_sites, dtype=np.int64)
+        self.micro_probabilities: np.ndarray = np.zeros(self._nb_sites, dtype=np.float64)
         self.contacts_bins: dict = {}
-
         self.fragments: Dict[int: Fragment] = {}
         self.dloops: Dict[int: Dloop] = {}
-        self.occupancy_state: np.ndarray = np.zeros(self.length, dtype=int)
+        self.occupancy_state: np.ndarray = np.zeros(self._length, dtype=int)
         self.records: FilamentRecordData = FilamentRecordData()
         self.nb_rad54: int = 0
         self.nb_rdh54: int = 0
         self.rad54_rdh54_positions: np.ndarray = np.array([], dtype=int)
         self.rad54_positions: np.ndarray = np.array([], dtype=int)
         self.rdh54_positions: np.ndarray = np.array([], dtype=int)
-        self.forbidden_sites: set = set()
         self.rad54_footprint = 0
         self.rad54_tolerance = 0
 
-        self.global_vars = GlobalVars()
+    @property
+    def length(self):
+        return self._length
+
+    @property
+    def time(self):
+        return self._global_vars.timepoint
 
     def check_rad54_footprint(self):
         if self.rad54_footprint == 0:
@@ -106,7 +117,7 @@ class Filament(object):
     def clear_occupancies(self):
         self.fragments = {}
         self.dloops = {}
-        self.occupancy_state = np.zeros(self.length, dtype=int)
+        self.occupancy_state = np.zeros(self._length, dtype=int)
         self.records = FilamentRecordData()
         self.nb_rad54 = 0
         self.nb_rdh54 = 0
@@ -122,9 +133,9 @@ class Filament(object):
 
     def make_microhomologies(self, prebinned_index: dict):
         microhomologies_list: List = []
-        microhomologies_occurrences: np.ndarray = np.zeros(self.nb_sites, dtype=np.float64)
+        microhomologies_occurrences: np.ndarray = np.zeros(self._nb_sites, dtype=np.float64)
 
-        for i in range(self.nb_sites):
+        for i in range(self._nb_sites):
             micro_seq = str.lower(self.sequence[i: i + self.microhomology_size])
             new_micro = MicroHomology(sequence=micro_seq, uid=i)
 
@@ -228,12 +239,9 @@ class Filament(object):
             Set of indices for free sites on the filament, not already bound to something.
         """
 
-        #   start + n = end
-        n = self.microhomology_size - 1
-        #   Minimum space between two MHs
-        s = 3
+        n = self.microhomology_size - 1 + self._inter_mh_gap
         #   Get all possible sites of microhomology
-        indices = set(np.arange(self.length - n))
+        indices = set(np.arange(self._length - n))
 
         #   Get al occupied sites, in the for of list[fragment_positions]
         #   For each fragment positions, take into account the n positions before the first one
@@ -250,10 +258,10 @@ class Filament(object):
         #   Compute all the position either already occupied either that can not be occupied because to close to a
         #   microhomology (risk of overlapping)
         rm = occupied_pos.union(
-            set(varange(first_fragments_pos, n + s)),
-            set(varange(last_fragments_pos, n + s))
+            set(varange(first_fragments_pos, n)),
+            set(varange(last_fragments_pos, n))
         )
-        rm.update(self.forbidden_sites)
+        rm.update(self._forbidden_sites)
         new_indices = indices.difference(rm)
 
         #   add weight for each site to be chosen according to
@@ -280,7 +288,7 @@ class Filament(object):
             homologous : int,
             bins_contacts : Dict
         """
-        self.occupancy_state = np.zeros(self.length, dtype=np.int8)
+        self.occupancy_state = np.zeros(self._length, dtype=np.int8)
         occupancy_mapping = {(False, False): 1, (True, False): 2, (False, True): 3, (True, True): 4}
 
         bins_contacts = {}
@@ -311,12 +319,12 @@ class Filament(object):
         homologies = np.count_nonzero(np.logical_or(self.occupancy_state == 2, self.occupancy_state == 4))
 
         #   Look at the homology percentage on the filament
-        homology_percentage = (homologies / self.length) * 100
+        homology_percentage = (homologies / self._length) * 100
         if homology_percentage >= 10:
             if np.isnan(self.records.ten_percents_homologous_time):
-                self.records.ten_percents_homologous_time = self.global_vars.timepoint
+                self.records.ten_percents_homologous_time = self.time
             if homology_percentage >= 25 and np.isnan(self.records.twentyfive_percents_homologous_time):
-                self.records.twentyfive_percents_homologous_time = self.global_vars.timepoint
+                self.records.twentyfive_percents_homologous_time = self.time
 
         return bounds, heterologies, homologies, bins_contacts
 
@@ -336,13 +344,13 @@ class Filament(object):
         occupied_positions = set()
 
         # Force placement of a RAD54 at the 3' end of the filament
-        current_prot_positions = np.arange(self.length - self.rad54_footprint, self.length)
+        current_prot_positions = np.arange(self._length - self.rad54_footprint, self._length)
         positions[current_prot_id] = current_prot_positions
         occupied_positions.update(current_prot_positions)
         current_prot_id += 1
 
         while current_prot_id < to_place:
-            start_index = random.randint(0, self.length - self.rad54_footprint)
+            start_index = random.randint(0, self._length - self.rad54_footprint)
             end_index = start_index + self.rad54_footprint
             new_positions = np.arange(start_index, end_index)
             if not occupied_positions.intersection(new_positions):
@@ -360,7 +368,7 @@ class Filament(object):
         self.rad54_positions = rad54_positions
         self.rdh54_positions = rdh54_positions
 
-        self.forbidden_sites = set(varange(positions.ravel(), self.microhomology_size-1))
+        self._forbidden_sites = set(varange(positions.ravel(), self.microhomology_size-1))
 
     def count_invaded_nts(self):
         """
