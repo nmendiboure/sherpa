@@ -285,19 +285,21 @@ class FilamentRecordData(object):
 
         self.ten_percents_homologous_time: int = np.nan
         self.twentyfive_percents_homologous_time: int = np.nan
+        self.fifty_percents_homologous_time: int = np.nan
         self.matches_count: int = 0
         self.homologous_matches_count: int = 0
 
         self.first_dloop_time: int = np.nan
         self.first_homologous_dloop_time: int = np.nan
         self.dloops_count: int = 0
-        self.heterologous_dloops_size: int = 0
+        self.heterologous_dloops_cum_size: int = 0
         self.homologous_dloops_count: int = 0
-        self.homologous_dloops_size: int = 0
+        self.homologous_dloops_cum_size: int = 0
 
         self.koff1_disruptions_count: int = 0
-        self.koff1_disruptions_size: int = 0
+        self.koff1_disruptions_cum_size: int = 0
         self.koff2_disruptions_count: int = 0
+        self.koff2_disruptions_cum_size: int = 0
 
         self.recombination_start_time: int = np.nan
         self.recombination_filament_location: int = 0
@@ -307,22 +309,27 @@ class FilamentRecordData(object):
     def to_pandas(self):
         average_koff1_disruptions_size = 0
         if self.koff1_disruptions_count > 0:
-            average_koff1_disruptions_size = round(self.koff1_disruptions_size / self.koff1_disruptions_count, 2)
+            average_koff1_disruptions_size = round(self.koff1_disruptions_cum_size / self.koff1_disruptions_count, 2)
+
+        average_koff2_disruptions_size = 0
+        if self.koff2_disruptions_count > 0:
+            average_koff2_disruptions_size = round(self.koff2_disruptions_cum_size / self.koff2_disruptions_count, 2)
 
         average_homologous_dloops_size = 0
         if self.homologous_dloops_count > 0:
-            average_homologous_dloops_size = round(self.homologous_dloops_size / self.homologous_dloops_count, 2)
+            average_homologous_dloops_size = round(self.homologous_dloops_cum_size / self.homologous_dloops_count, 2)
 
         average_heterologous_dloops_size = 0
         if self.dloops_count - self.homologous_dloops_count > 0:
             average_heterologous_dloops_size = \
-                round(self.heterologous_dloops_size / (self.dloops_count - self.homologous_dloops_count), 2)
+                round(self.heterologous_dloops_cum_size / (self.dloops_count - self.homologous_dloops_count), 2)
 
         data = [{
             "associations_count": self.matches_count,
             "homologous_associations_count": self.homologous_matches_count,
             "ten_percents_homologous_timepoint": self.ten_percents_homologous_time,
             "twentyfive_percents_homologous_timepoint": self.twentyfive_percents_homologous_time,
+            "fifty_percents_homologous_timepoint": self.fifty_percents_homologous_time,
             "dloops_count": self.dloops_count,
             "homologous_dloops_count": self.homologous_dloops_count,
             "homologous_dloops_average_size": average_homologous_dloops_size,
@@ -332,6 +339,7 @@ class FilamentRecordData(object):
             "koff1_disruptions_count": self.koff1_disruptions_count,
             "koff1_disruption_average_size": average_koff1_disruptions_size,
             "koff2_disruptions_count": self.koff2_disruptions_count,
+            "koff2_disruption_average_size": average_koff2_disruptions_size,
 
             "recombination_starting_timepoint": self.recombination_start_time
             if ~np.isnan(self.recombination_start_time) else np.nan,

@@ -83,7 +83,7 @@ def fragment_disruption(filament: Filament, koff1: float):
     if len(to_remove) > 0:
         for uid in to_remove:
             filament.records.koff1_disruptions_count += 1
-            filament.records.koff1_disruptions_size += filament.fragments[uid].size
+            filament.records.koff1_disruptions_cum_size += filament.fragments[uid].size
             del filament.fragments[uid]
 
 
@@ -161,5 +161,6 @@ def dloop_disruption(filament: Filament, koff2: int | float):
         #   Draw at random a float between [0, 1[ with uniform low
         if random.random() < weighted_koff2:
             filament.records.koff2_disruptions_count += 1
+            filament.records.koff2_disruptions_cum_size += filament.dloops[dlp_uid].size
             del filament.fragments[zipped_fragment_uid]
             del filament.dloops[dlp_uid]
