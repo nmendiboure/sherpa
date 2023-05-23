@@ -148,7 +148,7 @@ def genome_wide_sei(
     donor_pos = []
 
     #   minimum distance between two microhomologies
-    gaps = 3
+    n = filament.microsize + filament.spacing - 1
 
     while open_sites:
         if len(open_sites) == 1:
@@ -184,7 +184,7 @@ def genome_wide_sei(
         #   we remove it from the index open.sites;
         #   To be sure that the next matches will not overlap with the previous ones,
         #   we have to remove from the index the 7 positions upstream and downstream of the match.
-        sites_to_remove = set(range(current_match - (7 + gaps), current_match + (8 + gaps)))
+        sites_to_remove = range(current_match - n, current_match + n + 1)
         for site in sites_to_remove:
             open_sites.pop(site, None)
 

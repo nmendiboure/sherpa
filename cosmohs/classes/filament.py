@@ -117,6 +117,10 @@ class Filament(object):
     def microsize(self):
         return self._microhomology_size
 
+    @property
+    def spacing(self):
+        return self._inter_mh_gap
+
     def check_rad54_footprint(self):
         if self.rad54_footprint == 0:
             self.rad54_footprint = 1
