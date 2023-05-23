@@ -31,6 +31,7 @@ def varange(x, n):
     else:
         raise TypeError('x must be a numpy ndarray or a python list')
 
+
 def find_nearest(
         array: list | np.ndarray,
         key: int | float,
