@@ -1,4 +1,5 @@
 import os
+from os.path import join
 import re
 import pandas as pd
 import plotly.graph_objs as go
@@ -31,13 +32,13 @@ def plot_timeseries(
         timeseries_files = timeseries_files[:how_many]
 
         timeseries_dict = {
-            file.split(".")[0]: pd.read_csv(os.path.join(inputs_dir, file), sep='\t', index_col=0)
+            file.split(".")[0]: pd.read_csv(join(inputs_dir, file), sep='\t', index_col=0)
             for file in timeseries_files
         }
     elif plot_type == "population":
         popu_file = [f for f in os.listdir(inputs_dir) if "population" in f][0]
         timeseries_dict = {
-            popu_file.split(".")[0]: pd.read_csv(os.path.join(inputs_dir, popu_file), sep='\t', index_col=0)
+            popu_file.split(".")[0]: pd.read_csv(join(inputs_dir, popu_file), sep='\t', index_col=0)
         }
     else:
         raise ValueError("Invalid plot_type. Choose either 'trajectories' or 'population'.")
@@ -118,9 +119,9 @@ def plot_timeseries(
                 height=h
             )
 
-            fig1.write_image(os.path.join(outputs_dir, ts+"_bounds.png"), scale=s)
-            fig2.write_image(os.path.join(outputs_dir, ts+"_heterologies.png"), scale=s)
-            fig3.write_image(os.path.join(outputs_dir, ts+"_homologies.png"), scale=s)
+            fig1.write_image(join(outputs_dir, ts+"_bounds.png"), scale=s)
+            fig2.write_image(join(outputs_dir, ts+"_heterologies.png"), scale=s)
+            fig3.write_image(join(outputs_dir, ts+"_homologies.png"), scale=s)
         elif plot_type == "population":
 
             fig = go.Figure()
@@ -153,4 +154,4 @@ def plot_timeseries(
                 ),
                 width=w,
                 height=h)
-            fig.write_image(os.path.join(outputs_dir, "population_timeseries.png"), scale=s)
+            fig.write_image(join(outputs_dir, "population_timeseries.png"), scale=s)
