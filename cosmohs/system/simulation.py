@@ -61,7 +61,7 @@ class Simu(object):
         self.records: Dict[str, pd.DataFrame] = {}
         Simu.next_id += 1
 
-    def make_logfile(self):
+    def _make_logfile(self):
         """
         Create a logfile of the simulation parameters inside the simulation directory
         """
@@ -132,7 +132,7 @@ class Simu(object):
         os.makedirs(os.path.join(self.dirs['plots'], "footprints"))
         os.makedirs(os.path.join(self.dirs['plots'], "barplots"))
 
-        self.make_logfile()
+        self._make_logfile()
 
     def run(self):
         """

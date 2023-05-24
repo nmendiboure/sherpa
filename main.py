@@ -40,9 +40,9 @@ if __name__ == '__main__':
     #   kon, koff1, koff2, ke1, ke2, prop_rad54, prop_rdh54, rad54_footprint,
     #   rad54_tolerance, threshold_mismatches, consecutive_mismatches
     simu_0 = Simu((0.8, 0.4, 0.0075, 0.0002, 0.0002, 1/250, 1/800, 10, 5, 3, 2))
-    simu_1 = Simu((0.9, 0.3, 0.0085, 0.00002, 0.00002, 1/200, 1/600, 10, 5, 3, 2))
-    simu_2 = Simu((0.9, 0.6, 0.025, 0.000002, 0.000002, 1/200, 1/680, 1, 1, 3, 3))
-    simu_3 = Simu((0.4, 0.5, 0.05, 0.00005, 0.00005, 1/400, 1/900, 1, 1, 2, 2))
+    # simu_1 = Simu((0.9, 0.3, 0.0085, 0.00002, 0.00002, 1/200, 1/600, 10, 5, 3, 2))
+    # simu_2 = Simu((0.9, 0.6, 0.025, 0.000002, 0.000002, 1/200, 1/680, 1, 1, 3, 3))
+    # simu_3 = Simu((0.4, 0.5, 0.05, 0.00005, 0.00005, 1/400, 1/900, 1, 1, 2, 2))
 
-    batch.add_simus(simu_0, simu_1, simu_2, simu_3)
+    batch.add_simus(simu_0)
     batch.run()

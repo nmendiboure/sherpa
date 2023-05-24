@@ -76,7 +76,7 @@ class Batch(object):
         if not cwd:
             raise ValueError(f"Please specify the working directory")
         else:
-            self.build_dirs(cwd)
+            self._build_dirs(cwd)
 
     def __str__(self):
         return f"Batch : {self.uid}\n"
@@ -150,7 +150,7 @@ class Batch(object):
         log.write('microhomologies length : ' + str(self.protocol.microsize) + '\n')
         log.close()
 
-    def build_dirs(self, cwd: str):
+    def _build_dirs(self, cwd: str):
         """
         Build the directory structure for the batch and its simulations.
         """
