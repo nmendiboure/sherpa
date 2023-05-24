@@ -1,4 +1,5 @@
 import os
+from os.path import join
 import shutil
 import numpy as np
 import cProfile
@@ -21,6 +22,8 @@ from system.global_vars import GlobalVars
 from system.protocol import SimuProtocol
 from system.experiment import PopTimeSeries, BindingTimeSeries, \
     FilamentContactBins, DloopContactBins
+
+from postprocess.summary import make_summary
 
 
 class Simu(object):
@@ -65,7 +68,7 @@ class Simu(object):
         """
         Create a logfile of the simulation parameters inside the simulation directory
         """
-        log_path = os.path.join(self.dirs['simu'], "log.txt")
+        log_path = join(self.dirs['simu'], "log.txt")
         log = open(log_path, "w")
         log.write('############################# \n')
         log.write('SIMULATION PARAMETERS LOGFILE \n')
@@ -107,12 +110,12 @@ class Simu(object):
         of its main parameters values
         """
 
-        self.dirs['simu'] = os.path.join(self.dirs['batch'], self.uid)
-        self.dirs['timeseries'] = os.path.join(self.dirs['simu'], 'timeseries')
-        self.dirs['footprints'] = os.path.join(self.dirs['simu'], 'footprints')
-        self.dirs['captures'] = os.path.join(self.dirs['simu'], 'captures')
-        self.dirs['bins'] = os.path.join(self.dirs['simu'], 'bins')
-        self.dirs['plots'] = os.path.join(self.dirs['simu'], 'plots')
+        self.dirs['simu'] = join(self.dirs['batch'], self.uid)
+        self.dirs['timeseries'] = join(self.dirs['simu'], 'timeseries')
+        self.dirs['footprints'] = join(self.dirs['simu'], 'footprints')
+        self.dirs['captures'] = join(self.dirs['simu'], 'captures')
+        self.dirs['bins'] = join(self.dirs['simu'], 'bins')
+        self.dirs['plots'] = join(self.dirs['simu'], 'plots')
 
         if not os.path.exists(self.dirs['simu']):
             os.makedirs(self.dirs['simu'])
@@ -127,10 +130,10 @@ class Simu(object):
 
         #   making plots directories and subdirectories
         os.makedirs(self.dirs['plots'])
-        os.makedirs(os.path.join(self.dirs['plots'], "trajectories"))
-        os.makedirs(os.path.join(self.dirs['plots'], "heatmaps"))
-        os.makedirs(os.path.join(self.dirs['plots'], "footprints"))
-        os.makedirs(os.path.join(self.dirs['plots'], "barplots"))
+        os.makedirs(join(self.dirs['plots'], "trajectories"))
+        os.makedirs(join(self.dirs['plots'], "heatmaps"))
+        os.makedirs(join(self.dirs['plots'], "footprints"))
+        os.makedirs(join(self.dirs['plots'], "barplots"))
 
         self._make_logfile()
 
@@ -389,7 +392,12 @@ class Simu(object):
                     #   In that case, remaining parts of the filament beyond the selected dloop
                     #   are cut and the filament is elongated over its donor
 
-                    if trigger_extension(filament=filament, ke1=self.protocol.ke1, ke2=self.protocol.ke2):
+                    if trigger_extension(
+                            filament=filament,
+                            ke1=self.protocol.ke1,
+                            ke2=self.protocol.ke2,
+                            donors=self.donors
+                    ):
                         filament_footprint = filament_footprint[:t+1, :]
                         if progressbar:
                             n_pbar.update(timepoints - t)
@@ -409,7 +417,7 @@ class Simu(object):
                         n_pbar.update(1)
                     #   go next time step
 
-                np.savez_compressed(os.path.join(self.dirs["footprints"], f"{filament.name}_footprint_cell_{cell}.npz"),
+                np.savez_compressed(join(self.dirs["footprints"], f"{filament.name}_footprint_cell_{cell}.npz"),
                                     matrix=filament_footprint,
                                     rad54=filament.rad54_positions,
                                     rdh54=filament.rdh54_positions)
@@ -437,7 +445,7 @@ class Simu(object):
             #####################################################################
             """
             df_sc_binding_ts = sc_binding_ts.to_pandas()
-            df_sc_binding_ts.to_csv(os.path.join(self.dirs['timeseries'], f"timeseries_cell_{cell}.tsv"), sep='\t')
+            df_sc_binding_ts.to_csv(join(self.dirs['timeseries'], f"timeseries_cell_{cell}.tsv"), sep='\t')
             #   go next cell
 
         #   End
@@ -449,7 +457,7 @@ class Simu(object):
 
         if self.protocol.profiler:
             profiler.disable()
-            profiler.dump_stats(os.path.join(self.dirs['simu'], self.uid+'.prof'))
+            profiler.dump_stats(join(self.dirs['simu'], self.uid+'.prof'))
 
         """
         #####################################################################
@@ -459,28 +467,30 @@ class Simu(object):
         print(f"Simulation {self.uid} output processing ")
         df_pop_time_series = pop_time_series.to_pandas()
         df_pop_time_series = df_pop_time_series.round({'prob_detect': 4})
-        df_pop_time_series.to_csv(os.path.join(self.dirs["simu"], "population_timeseries.tsv"), sep='\t')
+        df_pop_time_series.to_csv(join(self.dirs["simu"], "population_timeseries.tsv"), sep='\t')
+
+        make_summary(self.records, output_dir=self.dirs["captures"])
 
         for f_uid in filaments_names:
             self.records[f_uid].to_csv(
-                os.path.join(self.dirs["captures"], f"{f_uid}_recorded_data.tsv"), sep='\t', index=False)
+                join(self.dirs["captures"], f"{f_uid}_recorded_data.tsv"), sep='\t', index=False)
 
             filament_contacts.contacts[f_uid] = np.divide(filament_contacts.contacts[f_uid], cells)
             df_filament_contacts = filament_contacts.to_pandas(f_uid)
             df_filament_contacts.to_csv(
-                os.path.join(self.dirs['bins'], f"{f_uid}_filament_bins_contacts_matrix.tsv"), sep='\t', index=False)
+                join(self.dirs['bins'], f"{f_uid}_filament_bins_contacts_matrix.tsv"), sep='\t', index=False)
 
             dloop_contacts.contacts[f_uid] = np.divide(dloop_contacts.contacts[f_uid], cells)
             df_dloop_contacts = dloop_contacts.contacts_bins_to_pandas(f_uid)
             df_dloop_contacts.to_csv(
-                os.path.join(self.dirs['bins'], f"{f_uid}_dloops_bins_contacts_matrix.tsv"), sep='\t', index=False)
+                join(self.dirs['bins'], f"{f_uid}_dloops_bins_contacts_matrix.tsv"), sep='\t', index=False)
 
             if np.max(dloop_contacts.dloop_counter[f_uid]) > 0:
                 df_dloop_bins_sum = dloop_contacts.sum_bins_contacts(f_uid)
                 df_dloop_bins_avg_size = dloop_contacts.get_average_dloop_size_per_bin(f_uid)
                 df_dloop_bins_sum.to_csv(
-                    os.path.join(self.dirs['bins'], f"{f_uid}_dloops_bins_count.tsv"), sep='\t', index=False)
+                    join(self.dirs['bins'], f"{f_uid}_dloops_bins_count.tsv"), sep='\t', index=False)
                 df_dloop_bins_avg_size.to_csv(
-                    os.path.join(self.dirs['bins'], f"{f_uid}_dloops_bins_avg_size.tsv"), sep='\t', index=False)
+                    join(self.dirs['bins'], f"{f_uid}_dloops_bins_avg_size.tsv"), sep='\t', index=False)
 
         print(f"Simulation {self.uid} Done ")
