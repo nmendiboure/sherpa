@@ -1,4 +1,5 @@
 import os
+from os.path import join
 import random
 import numpy as np
 import pandas as pd
@@ -182,7 +183,7 @@ class Filament(object):
             Bins are regular ranges of chromosomal regions.
         """
 
-        contacts_bins_cum_weights_path = os.path.join(
+        contacts_bins_cum_weights_path = join(
             inputs_dir, f"tables/{self.name}_{genome_name}_mh_bins_cum_weights_{binning//1000}kb.tsv")
 
         if os.path.exists(contacts_bins_cum_weights_path):
