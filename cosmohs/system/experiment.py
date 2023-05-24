@@ -303,26 +303,33 @@ class FilamentRecordData(object):
 
         self.recombination_start_time: int = np.nan
         self.recombination_filament_location: int = 0
-        self.recombination_donor_location: str = ""
+        self.recombination_donor_type: str = ""
         self.recombination_type: str = ""
 
     def to_pandas(self):
-        average_koff1_disruptions_size = 0
+        average_koff1_disruptions_size = np.nan
         if self.koff1_disruptions_count > 0:
             average_koff1_disruptions_size = round(self.koff1_disruptions_cum_size / self.koff1_disruptions_count, 2)
 
-        average_koff2_disruptions_size = 0
+        average_koff2_disruptions_size = np.nan
         if self.koff2_disruptions_count > 0:
             average_koff2_disruptions_size = round(self.koff2_disruptions_cum_size / self.koff2_disruptions_count, 2)
 
-        average_homologous_dloops_size = 0
+        average_homologous_dloops_size = np.nan
         if self.homologous_dloops_count > 0:
             average_homologous_dloops_size = round(self.homologous_dloops_cum_size / self.homologous_dloops_count, 2)
 
-        average_heterologous_dloops_size = 0
+        average_heterologous_dloops_size = np.nan
         if self.dloops_count - self.homologous_dloops_count > 0:
             average_heterologous_dloops_size = \
                 round(self.heterologous_dloops_cum_size / (self.dloops_count - self.homologous_dloops_count), 2)
+
+        if np.isnan(self.ten_percents_homologous_time):
+            self.ten_percents_homologous_time = 0
+        if np.isnan(self.twentyfive_percents_homologous_time):
+            self.twentyfive_percents_homologous_time = 0
+        if np.isnan(self.fifty_percents_homologous_time):
+            self.fifty_percents_homologous_time = 0
 
         data = [{
             "associations_count": self.matches_count,
@@ -345,7 +352,7 @@ class FilamentRecordData(object):
             if ~np.isnan(self.recombination_start_time) else np.nan,
             "recombination_filament_location": self.recombination_filament_location
             if ~np.isnan(self.recombination_start_time) else np.nan,
-            "recombination_donor_location": self.recombination_donor_location
+            "recombination_donor_type": self.recombination_donor_type
             if ~np.isnan(self.recombination_start_time) else np.nan,
             "recombination_type": self.recombination_type
             if ~np.isnan(self.recombination_start_time) else np.nan
