@@ -10,7 +10,9 @@ from classes.donor import Donor
 if __name__ == '__main__':
     genome_name = "S288c"
     cwd = os.getcwd()
-    #   CREATING BATCH
+    """
+    CREATING BATCH
+    """
     #   Order to give parameters :
     #   seed, timepoint, threads,  nb_cells, bins_size, crosslink_density,
     #   microhomology_size, make_plo, profiler, progressbar
@@ -21,7 +23,9 @@ if __name__ == '__main__':
         os.path.join(batch.dirs['inputs'], "sequences.tsv"),
         os.path.join(batch.dirs['inputs'], f"prebinned_index_{genome_name}.pkl"),
         ["LY"])
-    #   Creation of the donors
+    """
+    CREATING DONOR(S)
+    """
     #   we need to give the range or slice of positions the donor takes on its chromosome
     #   the positions must be entered from 5' to 3', even if the donor is located on the crock (3' to 5') strand
     #   the constructor will automatically make the conversion of positions and bin according to the strand direction
@@ -29,7 +33,9 @@ if __name__ == '__main__':
     can1 = Donor('can1', batch.genome, 'chr5', '5to3', list(range(33026, 35095)), batch.protocol.binsize)
     batch.add_donors(lys2)
 
-    #   CREATING SIMULATION
+    """
+    CREATING SIMULATION(S)
+    """
     #   Order to give parameters :
     #   kon, koff1, koff2, ke1, ke2, prop_rad54, prop_rdh54, rad54_footprint,
     #   rad54_tolerance, threshold_mismatches, consecutive_mismatches
