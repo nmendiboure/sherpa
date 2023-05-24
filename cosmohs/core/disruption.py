@@ -50,41 +50,38 @@ def fragment_disruption(filament: Filament, koff1: float):
             According to Qi et al. Cell 2015
         """
 
-        match x:
-            case y if y in range(0, 8):
-                return 1
-            case 8:
-                return koff
-            case y if y in range(9, 12):
-                return koff / 2
-            case y if y in range(12, 15):
-                return koff / 4
-            case y if y in range(15, 18):
-                return koff / 8
-            case y if y in range(18, 28):
-                return koff / 16
-            case y if y in range(28, 48):
-                return koff / 32
-            case _:
-                return koff / 100
+        if x < 8:
+            return 1
+        elif x == 8:
+            return koff
+        elif x < 12:
+            return koff / 2
+        elif x < 15:
+            return koff / 4
+        elif x < 18:
+            return koff / 8
+        elif x < 28:
+            return koff / 16
+        elif x < 48:
+            return koff / 32
+        else:
+            return koff / 100
 
-    to_remove = []
-    for fragment in filament.fragments.values():
+    fragments_to_remove = []
+    for uid, fragment in list(filament.fragments.items()):
         if fragment.invaded == 'yes':
             continue
-        this_fragment_uid = fragment.uid
         nb_homologies = fragment.size - len(fragment.mismatches_positions)
         weighted_koff1 = compute_koff1(koff=koff1, x=nb_homologies)
 
-        #   Draw at random a float between [0, 1[ with uniform low
+        # Draw at random a float between [0, 1[ with uniform low
         if random.random() < weighted_koff1:
-            to_remove.append(this_fragment_uid)
-
-    if len(to_remove) > 0:
-        for uid in to_remove:
+            fragments_to_remove.append(uid)
             filament.records.koff1_disruptions_count += 1
-            filament.records.koff1_disruptions_cum_size += filament.fragments[uid].size
-            del filament.fragments[uid]
+            filament.records.koff1_disruptions_cum_size += fragment.size
+
+    for uid in fragments_to_remove:
+        filament.fragments.pop(uid)
 
 
 """"
@@ -135,21 +132,20 @@ def dloop_disruption(filament: Filament, koff2: int | float):
             According to Qi et al. Cell 2015
         """
 
-        match x:
-            case y if y in range(9, 24):
-                return koff
-            case y if y in range(25, 48):
-                return koff / 2
-            case y if y in range(49, 96):
-                return koff / 4
-            case y if y in range(97, 152):
-                return koff / 8
-            case y if y in range(153, 256):
-                return koff / 16
-            case y if y in range(257, 352):
-                return koff / 32
-            case _:
-                return koff / 100
+        if 9 <= x < 24:
+            return koff
+        elif 25 <= x < 48:
+            return koff / 2
+        elif 49 <= x < 96:
+            return koff / 4
+        elif 97 <= x < 152:
+            return koff / 8
+        elif 153 <= x < 256:
+            return koff / 16
+        elif 257 <= x < 352:
+            return koff / 32
+        else:
+            return koff / 100
 
     if not filament.dloops:
         return
