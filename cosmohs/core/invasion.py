@@ -323,7 +323,7 @@ def dloop_formation(filament: Filament, donors: List[Donor]):
 """
 
 
-def trigger_extension(ke1: float, ke2: float, filament: Filament) -> bool:
+def trigger_extension(ke1: float, ke2: float, filament: Filament, donors: List[Donor]) -> bool:
     """
     Determine the probability of starting an extension based on the given
     probabilities (ke1, ke2) and the properties of Filament object.
@@ -337,6 +337,8 @@ def trigger_extension(ke1: float, ke2: float, filament: Filament) -> bool:
     filament : Filament Object
         A filament object containing current filament identity, length,
         sequence, and microhomologies.
+    donors : List
+        A list of donor object(s) containing positions, name, bin information.
 
     Returns
     -------
@@ -345,39 +347,38 @@ def trigger_extension(ke1: float, ke2: float, filament: Filament) -> bool:
         and the recombination process has been engaged
     """
 
-    #   Fetch the rad54 that involved in an existing dloop
-    zipped = [uid for uid in list(filament.dloops.keys())]
-    #   If not dloop are formed, return an empty dict, so no homology search trigger
-    if len(zipped) == 0:
-        return False
-
-    #   Idem if the user put null values for ke1 and ke2
-    if ke1 == ke2 == 0:
+    dloops_keys = filament.dloops.keys()
+    # Short-circuiting
+    if not dloops_keys or (ke1 == ke2 == 0):
         return False
 
     #   If last rad54 (at the terminal position of filament) is making a dloop
     #   then try ke1
     last_rad54 = filament.rad54_positions[-1, -1]
-    if last_rad54 in zipped and ke1 > 0:
+    if last_rad54 in dloops_keys and ke1 > 0:
         last_dloop = filament.dloops[last_rad54]
         yke1 = np.random.uniform(0, 1)
         if yke1 < ke1:
             filament.records.recombination_start_time = filament.time
             filament.records.recombination_filament_location = last_dloop.span[1]
-            filament.records.recombination_donor_location = last_dloop.donor_bin
+            filament.records.recombination_donor_type = "homologous" if any(
+                last_dloop.donor_bin in don.bins for don in donors) else "heterologous"
+
             filament.records.recombination_type = "terminal"
             return True
 
     #   if the terminal rad54 does not form dloop, but another internal rad54 does
     #   then try ke2
     if ke2 > 0:
-        chosen_rad54 = np.random.choice(zipped)
+        chosen_rad54 = np.random.choice(list(dloops_keys))
         chosen_dloop = filament.dloops[chosen_rad54]
         yke2 = np.random.uniform(0, 1)
         if yke2 < ke2:
             filament.records.recombination_start_time = filament.time
             filament.records.recombination_filament_location = chosen_dloop.span[1]
-            filament.records.recombination_donor_location = chosen_dloop.donor_bin
+            filament.records.recombination_donor_type = "homologous" if any(
+                chosen_dloop.donor_bin in don.bins for don in donors) else "heterologous"
+
             filament.records.recombination_type = "internal"
             return True
 
