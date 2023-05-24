@@ -17,13 +17,13 @@ if __name__ == '__main__':
         make_plot, profiler, progressbar
     """
 
-    batch = Batch(params=(999, 10000, 1, 1, 20000, 500, 8, True, False, True), name="test", cwd=cwd)
+    batch = Batch(params=(999, 10000, 1, 30, 20000, 500, 8, True, False, True), name="test2", cwd=cwd)
     print(batch)
     batch.create_genome(genome_name,  f"Genome_{genome_name}.fa", "")
     batch.create_filaments(
         join(batch.dirs['inputs'], "sequences.tsv"),
         join(batch.dirs['inputs'], f"prebinned_index_{genome_name}.pkl"),
-        ["LY"])
+        ["LY", "L", "L500", "Ty1LTR-LY"])
 
     """
     CREATING DONOR(S)
@@ -45,10 +45,6 @@ if __name__ == '__main__':
         threshold_mismatches, consecutive_mismatches
     """
 
-    simu_0 = Simu((0.8, 0.4, 0.0075, 0.000000002, 0.000000002, 1/250, 1/800, 10, 5, 3, 2))
-    # simu_1 = Simu((0.9, 0.3, 0.0085, 0.00002, 0.00002, 1/200, 1/600, 10, 5, 3, 2))
-    # simu_2 = Simu((0.9, 0.6, 0.025, 0.000002, 0.000002, 1/200, 1/680, 1, 1, 3, 3))
-    # simu_3 = Simu((0.4, 0.5, 0.05, 0.00005, 0.00005, 1/400, 1/900, 1, 1, 2, 2))
-
-    batch.add_simus(simu_0)
+    simu = Simu((0.8, 0.4, 0.0055, 0.0000115, 0.0000115, 1/200, 1/600, 10, 5, 3, 2))
+    batch.add_simus(simu)
     batch.run()
