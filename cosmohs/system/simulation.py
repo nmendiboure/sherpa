@@ -6,7 +6,7 @@ import cProfile
 import pandas as pd
 from tqdm.auto import tqdm
 from time import sleep
-from typing import List, Dict
+from typing import List, Dict, Tuple
 
 import utils.tools as tools
 
@@ -50,9 +50,10 @@ class Simu(object):
     #   It will determine the uid of the simulation
     next_id = 0
 
-    def __init__(self):
+    def __init__(self, params: Tuple):
         self.uid = "simu_" + str(Simu.next_id)
         self.protocol: SimuProtocol = SimuProtocol()
+        self.protocol.build(*params)
         self.filaments: List[Filament] = []
         self.genome: Genome = Genome()
         self.donors: List[Donor] = []
@@ -79,8 +80,8 @@ class Simu(object):
         log.write('RDH54 proportion : ' + str(self.protocol.prop_rdh54) + '\n')
         log.write('RAD54 footprint : ' + str(self.protocol.rad54_footprint) + '\n')
         log.write('RAD54 tolerance : ' + str(self.protocol.rad54_tolerance) + '\n')
-        log.write('allowed max mismatches : ' + str(self.protocol.threshold_mismatches) + '\n')
-        log.write('allowed consecutive mismatches : ' + str(self.protocol.consecutive_mismatches) + '\n\n')
+        log.write('allowed max mismatches : ' + str(self.protocol.mm_threshold) + '\n')
+        log.write('allowed consecutive mismatches : ' + str(self.protocol.mm_consecutive) + '\n\n')
 
         #   Filaments information :
         log.write('########################## \n')
@@ -137,13 +138,13 @@ class Simu(object):
         """
         Run the simulation
         """
-        print(f"\nRunning simulation {self.uid}\n")
-        cells = self.protocol.nb_cells
+        print(f"Running simulation {self.uid}")
+        cells = self.protocol.cells
         timepoints = self.protocol.timepoints
         profiler = None
         progressbar = self.protocol.progressbar
         filaments_names = [flt.name for flt in self.filaments]
-        bins = tools.split_chr_in_bins(self.protocol.bins_size)
+        bins = tools.split_chr_in_bins(self.protocol.binsize)
 
         #   Start profiler if the user set it as True
         if self.protocol.profiler:
@@ -271,8 +272,8 @@ class Simu(object):
                         zippering(
                             filament=filament,
                             genome=self.genome,
-                            cutoff_mm=self.protocol.threshold_mismatches,
-                            consec_mm=self.protocol.consecutive_mismatches,
+                            cutoff_mm=self.protocol.mm_threshold,
+                            consec_mm=self.protocol.mm_consecutive,
                             pattern_size=8
                         )
 
@@ -455,10 +456,7 @@ class Simu(object):
         #######             SIMULATION  POST PROCESS                  #######
         #####################################################################
         """
-        print('\n')
-        print(' -- Simulation output processing -- ')
-        print('\n')
-
+        print(f"Simulation {self.uid} output processing ")
         df_pop_time_series = pop_time_series.to_pandas()
         df_pop_time_series = df_pop_time_series.round({'prob_detect': 4})
         df_pop_time_series.to_csv(os.path.join(self.dirs["simu"], "population_timeseries.tsv"), sep='\t')
@@ -484,3 +482,5 @@ class Simu(object):
                     os.path.join(self.dirs['bins'], f"{f_uid}_dloops_bins_count.tsv"), sep='\t', index=False)
                 df_dloop_bins_avg_size.to_csv(
                     os.path.join(self.dirs['bins'], f"{f_uid}_dloops_bins_avg_size.tsv"), sep='\t', index=False)
+
+        print(f"Simulation {self.uid} Done ")

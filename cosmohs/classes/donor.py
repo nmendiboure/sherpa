@@ -30,7 +30,7 @@ class Donor(object):
             chromosome: str,
             strand: str,
             positions: list,
-            bin_size: list
+            bin_size: int
     ):
 
         self.name: str = name

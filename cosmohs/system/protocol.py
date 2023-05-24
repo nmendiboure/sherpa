@@ -2,54 +2,155 @@ import utils.tools as tools
 
 
 class GlobalProtocol(object):
-    """
-    Initialize a batch protocol.
-
-    A batch is an object that contains one or multiple simulations. Each simulation has its own
-    protocol with specific parameters set. But all the simulations are sharing common parameters
-    like the number of cells or timepoints to be comparable. That's why we define a batch with
-    a global protocol before assigning simulations.
-
-    Attributes
-    ----------
-    seed : int or None
-        Seed to set for random processes.
-    timepoints : int
-        Number of total timepoints per cell per simulation.
-    nb_cells : int
-        Number of cells that run the same simulation, acts as replicates.
-    bins_size : int
-        Size of bins for contacts hic/sshic map (1000, 10000, 20000 ...).
-    crosslink_density : int
-        Density of the crosslink.
-    microhomology_size : int
-        Size of a microhomology.
-    make_plots : bool
-        Number of cells to save the plot individually (the first n cells).
-    profiler : bool
-        Turn on if you want to generate a prof file to see resources consumption.
-    progressbar : bool
-        Turn on if you want to make progress bar appear for the simulation.
-    """
+    """Class for the global simulation protocol."""
 
     def __init__(self):
-        self.seed: int = 0
-        self.timepoints: int = 0
-        self.threads: int = 0
-        self.nb_cells: int = 0
-        self.bins_size: int = 0
-        self.crosslink_density: int = 0
-        self.microhomology_size: int = 0
-        self.make_plots: bool = True
-        self.profiler: bool = False
-        self.progressbar: bool = False
+        self._seed = 0
+        self._timepoints = 0
+        self._threads = 0
+        self._nb_cells = 0
+        self._bins_size = 0
+        self._crosslink_density = 0
+        self._microhomology_size = 0
+        self._make_plots = True
+        self._profiler = False
+        self._progressbar = False
 
-    def checking(self):
+    @property
+    def seed(self) -> int:
+        """Gets the seed value."""
+        return self._seed
+
+    @seed.setter
+    def seed(self, value: int):
+        """Sets the seed value."""
+        if not isinstance(value, int):
+            raise TypeError("Seed must be an integer")
+        if value < 0:
+            raise ValueError("Seed cannot be negative")
+        self._seed = value
+
+    @property
+    def timepoints(self) -> int:
+        return self._timepoints
+
+    @timepoints.setter
+    def timepoints(self, value: int):
+        if not isinstance(value, int):
+            raise TypeError("Timepoints must be an integer")
+        if value < 0:
+            raise ValueError("Timepoints cannot be negative")
+        self._timepoints = value
+
+    @property
+    def cpu(self) -> int:
+        return self._threads
+
+    @cpu.setter
+    def cpu(self, value: int):
+        if not isinstance(value, int):
+            raise TypeError("CPU must be an integer")
+        if value < 0:
+            raise ValueError("CPU cannot be negative")
+        self._threads = value
+
+    @property
+    def cells(self) -> int:
+        return self._nb_cells
+
+    @cells.setter
+    def cells(self, value: int):
+        if not isinstance(value, int):
+            raise TypeError("Cells must be an integer")
+        if value < 0:
+            raise ValueError("Cells cannot be negative")
+        self._nb_cells = value
+
+    @property
+    def binsize(self) -> int:
+        return self._bins_size
+
+    @binsize.setter
+    def binsize(self, value: int):
+        if not isinstance(value, int):
+            raise TypeError("Bin size must be an integer")
+        if value < 0:
+            raise ValueError("Bin size cannot be negative")
+        self._bins_size = value
+
+    @property
+    def crosslink_density(self) -> int:
+        return self._crosslink_density
+
+    @crosslink_density.setter
+    def crosslink_density(self, value: int):
+        if not isinstance(value, int):
+            raise TypeError("Crosslink density must be an integer")
+        if value < 0:
+            raise ValueError("Crosslink density cannot be negative")
+        self._crosslink_density = value
+
+    @property
+    def microsize(self) -> int:
+        return self._microhomology_size
+
+    @microsize.setter
+    def microsize(self, value: int):
+        if not isinstance(value, int):
+            raise TypeError("Microsize must be an integer")
+        if value < 0:
+            raise ValueError("Microsize cannot be negative")
+        self._microhomology_size = value
+
+    @property
+    def make_plots(self) -> bool:
+        return self._make_plots
+
+    @make_plots.setter
+    def make_plots(self, value: bool):
+        if not isinstance(value, bool):
+            raise TypeError("Make_plots must be a boolean")
+        self._make_plots = value
+
+    @property
+    def profiler(self) -> bool:
+        return self._profiler
+
+    @profiler.setter
+    def profiler(self, value: bool):
+        if not isinstance(value, bool):
+            raise TypeError("Profiler must be a boolean")
+        self._profiler = value
+
+    @property
+    def progressbar(self) -> bool:
+        return self._progressbar
+
+    @progressbar.setter
+    def progressbar(self, value: bool):
+        if not isinstance(value, bool):
+            raise TypeError("Progressbar must be a boolean")
+        self._progressbar = value
+
+    def build(self, *params):
+        self._build(*params)
+
+    def _build(self, *params):
+        attributes = [attr for attr in vars(self) if not callable(getattr(self, attr)) and not attr.startswith("__")]
+        if len(params) != len(attributes):
+            raise ValueError(f"Protocol parameters must be same length as protocol attributes ({len(attributes)})")
+
+        for attribute, value in zip(attributes, params):
+            setattr(self, attribute, value)
+
+        self._checking()
+
+    def _checking(self):
         """
         Set the progress bars and the profiler on False if they were enable,
         and if we run simulations in parallel or if we are in debug mode
         """
-        if tools.is_debug() or self.threads > 1:
+        if tools.is_debug() or self._threads > 1:
             self.progressbar = False
             self.profiler = False
 
@@ -58,42 +159,148 @@ class GlobalProtocol(object):
 
 
 class SimuProtocol(GlobalProtocol):
-    """
-    This allows to initialize a simulation specific protocol.
-    That protocol will contain all the parameters that a simulation needs to run properly.
-
-    Attributes
-    ----------
-    kon : float
-        Probability of association for a micro-homology.
-    koff1 : float
-        Probability of dissociation for a bound fragment.
-    koff2 : float
-        Probability of disruption for a dloop/macro homology/zipped-fragment.
-    ke1 : float
-        Probability of starting extension upon a terminal dloop.
-    ke2 : float
-        Probability of starting extension upon an internal dloop.
-    prop_rad54 : float
-        Fraction of rad54 along the NPF, e.g. 1 rad54 for 400 nt.
-    prop_rdh54 : float
-        Fraction of rdh54 along the NPF, e.g. 1 rdh54 for 1000 nt.
-    threshold_mismatches: int
-        Maximum number of allowed mismatches per elongation/tethering.
-    consecutive_mismatches : int
-        Number of consecutive mismatches allowed per elongation/tethering.
-    """
+    """Class for the simulation protocol."""
 
     def __init__(self):
         super().__init__()
-        self.kon: float = 0.
-        self.koff1: float = 0.
-        self.koff2: float = 0.
-        self.ke1: float = 0.
-        self.ke2: float = 0.
-        self.prop_rad54: float = 0.
-        self.prop_rdh54: float = 0.
-        self.rad54_footprint: int = 0
-        self.rad54_tolerance: int = 0
-        self.threshold_mismatches: int = 0
-        self.consecutive_mismatches: int = 0
+        self._kon = 0.
+        self._koff1 = 0.
+        self._koff2 = 0.
+        self._ke1 = 0.
+        self._ke2 = 0.
+        self._prop_rad54 = 0.
+        self._prop_rdh54 = 0.
+        self._rad54_footprint = 0
+        self._rad54_tolerance = 0
+        self._threshold_mismatches = 0
+        self._consecutive_mismatches = 0
+
+    @property
+    def kon(self) -> float:
+        return self._kon
+
+    @kon.setter
+    def kon(self, value: float):
+        if not isinstance(value, float):
+            raise TypeError("kon must be a float")
+        self._kon = value
+
+    @property
+    def koff1(self) -> float:
+        return self._koff1
+
+    @koff1.setter
+    def koff1(self, value: float):
+        if not isinstance(value, float):
+            raise TypeError("koff1 must be a float")
+        self._koff1 = value
+
+    @property
+    def koff2(self) -> float:
+        return self._koff2
+
+    @koff2.setter
+    def koff2(self, value: float):
+        if not isinstance(value, float):
+            raise TypeError("koff2 must be a float")
+        self._koff2 = value
+
+    @property
+    def ke1(self) -> float:
+        return self._ke1
+
+    @ke1.setter
+    def ke1(self, value: float):
+        if not isinstance(value, float):
+            raise TypeError("ke1 must be a float")
+        self._ke1 = value
+
+    @property
+    def ke2(self) -> float:
+        return self._ke2
+
+    @ke2.setter
+    def ke2(self, value: float):
+        if not isinstance(value, float):
+            raise TypeError("ke2 must be a float")
+        self._ke2 = value
+
+    @property
+    def prop_rad54(self) -> float:
+        return self._prop_rad54
+
+    @prop_rad54.setter
+    def prop_rad54(self, value: float):
+        if not isinstance(value, float):
+            raise TypeError("prop_rad54 must be a float")
+        self._prop_rad54 = value
+
+    @property
+    def prop_rdh54(self) -> float:
+        return self._prop_rdh54
+
+    @prop_rdh54.setter
+    def prop_rdh54(self, value: float):
+        if not isinstance(value, float):
+            raise TypeError("prop_rdh54 must be a float")
+        self._prop_rdh54 = value
+
+    @property
+    def rad54_footprint(self) -> int:
+        return self._rad54_footprint
+
+    @rad54_footprint.setter
+    def rad54_footprint(self, value: int):
+        if not isinstance(value, int):
+            raise TypeError("rad54_footprint must be an integer")
+        if value < 0:
+            raise ValueError("rad54_footprint cannot be negative")
+        self._rad54_footprint = value
+
+    @property
+    def rad54_tolerance(self) -> int:
+        return self._rad54_tolerance
+
+    @rad54_tolerance.setter
+    def rad54_tolerance(self, value: int):
+        if not isinstance(value, int):
+            raise TypeError("rad54_tolerance must be an integer")
+        if value < 0:
+            raise ValueError("rad54_tolerance cannot be negative")
+        self._rad54_tolerance = value
+
+    @property
+    def mm_threshold(self) -> int:
+        return self._threshold_mismatches
+
+    @mm_threshold.setter
+    def mm_threshold(self, value: int):
+        if not isinstance(value, int):
+            raise TypeError("mm_threshold must be an integer")
+        if value < 0:
+            raise ValueError("mm_threshold cannot be negative")
+        self._threshold_mismatches = value
+
+    @property
+    def mm_consecutive(self) -> int:
+        return self._consecutive_mismatches
+
+    @mm_consecutive.setter
+    def mm_consecutive(self, value: int):
+        if not isinstance(value, int):
+            raise TypeError("mm_consecutive must be an integer")
+        if value < 0:
+            raise ValueError("mm_consecutive cannot be negative")
+        self._consecutive_mismatches = value
+
+    def build(self, *params):
+        self._build(*params)
+
+    def _build(self, *params):
+        attributes = [attr for attr in vars(SimuProtocol) if not callable(getattr(self, attr))
+                      and not attr.startswith("__")]
+        if len(params) != len(attributes):
+            raise ValueError(f"Protocol parameters must be same length as protocol attributes ({len(attributes)})")
+
+        for attribute, value in zip(attributes, params):
+            setattr(self, attribute, value)

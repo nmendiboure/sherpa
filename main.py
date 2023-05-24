@@ -1,61 +1,42 @@
 #!/usr/bin/env  python3
 
 import os
-import system.protocol as protocol
-import system.batch as batch
-import system.simulation as simulation
-import classes.donor as donor
+
+from system.batch import Batch
+from system.simulation import Simu
+from classes.donor import Donor
+
 
 if __name__ == '__main__':
     genome_name = "S288c"
     cwd = os.getcwd()
     #   CREATING BATCH
-    batch = batch.Batch(name="profile2")
+    #   Order to give parameters :
+    #   seed, timepoint, threads,  nb_cells, bins_size, crosslink_density,
+    #   microhomology_size, make_plo, profiler, progressbar
+    batch = Batch(params=(999, 10000, 4, 1, 20000, 500, 8, True, False, True), name="test", cwd=cwd)
     print(batch)
-    batch_protocol = protocol.GlobalProtocol()
-    batch_protocol.seed = 999
-    batch_protocol.timepoints = 13600
-    batch_protocol.bins_size = 20*10**3
-    batch_protocol.nb_cells = 54
-    batch_protocol.threads = 1
-    batch_protocol.crosslink_density = 500
-    batch_protocol.microhomology_size = 8
-    batch_protocol.make_plots = True
-    batch_protocol.profiler = False
-    batch_protocol.progressbar = True
-    batch.add_protocol(batch_protocol)
-    batch.dirs['cwd'] = cwd
-    batch.build_dirs()
     batch.create_genome(genome_name,  f"Genome_{genome_name}.fa", "")
     batch.create_filaments(
         os.path.join(batch.dirs['inputs'], "sequences.tsv"),
         os.path.join(batch.dirs['inputs'], f"prebinned_index_{genome_name}.pkl"),
-        ["LY", "Ty1LTR-LY", "L500", "L", "LY65x32"])
-
+        ["LY"])
     #   Creation of the donors
     #   we need to give the range or slice of positions the donor takes on its chromosome
     #   the positions must be entered from 5' to 3', even if the donor is located on the crock (3' to 5') strand
     #   the constructor will automatically make the conversion of positions and bin according to the strand direction
-    lys2 = donor.Donor('lys2', batch.genome, 'chr2', '3to5', list(range(339258, 341327)), batch_protocol.bins_size)
-    can1 = donor.Donor('can1', batch.genome, 'chr5', '5to3', list(range(33026, 35095)), batch_protocol.bins_size)
-
+    lys2 = Donor('lys2', batch.genome, 'chr2', '3to5', list(range(339258, 341327)), batch.protocol.binsize)
+    can1 = Donor('can1', batch.genome, 'chr5', '5to3', list(range(33026, 35095)), batch.protocol.binsize)
     batch.add_donors(lys2)
 
     #   CREATING SIMULATION
-    simu = simulation.Simu()
-    simu_protocol = protocol.SimuProtocol()
-    simu_protocol.kon = 0.8
-    simu_protocol.koff1 = 0.4
-    simu_protocol.koff2 = 0.0075
-    simu_protocol.ke1 = 0.0002
-    simu_protocol.ke2 = 0.0002
-    simu_protocol.prop_rad54 = 1/250
-    simu_protocol.prop_rdh54 = 1/800
-    simu_protocol.rad54_footprint = 10
-    simu_protocol.rad54_tolerance = 5
-    simu_protocol.threshold_mismatches = 3
-    simu_protocol.consecutive_mismatches = 2
-    simu.protocol = simu_protocol
+    #   Order to give parameters :
+    #   kon, koff1, koff2, ke1, ke2, prop_rad54, prop_rdh54, rad54_footprint,
+    #   rad54_tolerance, threshold_mismatches, consecutive_mismatches
+    simu_0 = Simu((0.8, 0.4, 0.0075, 0.0002, 0.0002, 1/250, 1/800, 10, 5, 3, 2))
+    simu_1 = Simu((0.9, 0.3, 0.0085, 0.00002, 0.00002, 1/200, 1/600, 10, 5, 3, 2))
+    simu_2 = Simu((0.9, 0.6, 0.025, 0.000002, 0.000002, 1/200, 1/680, 1, 1, 3, 3))
+    simu_3 = Simu((0.4, 0.5, 0.05, 0.00005, 0.00005, 1/400, 1/900, 1, 1, 2, 2))
 
-    batch.add_simu(simu)
+    batch.add_simus(simu_0, simu_1, simu_2, simu_3)
     batch.run()
