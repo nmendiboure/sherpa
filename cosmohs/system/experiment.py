@@ -112,11 +112,11 @@ class FilamentContactBins(object):
 
     Attributes
     ----------
-    timepoints : int
+    _timepoints : int
         The number of timepoints in the simulation.
-    bins : List[str]
+    _bins : List[str]
         A list containing the identifiers of the bins.
-    filaments : List[str]
+    _filaments : List[str]
         A list containing the identifiers of the filaments.
     contacts : Dict[str, np.ndarray]
         A dictionary containing the contact data for each filament.
@@ -132,11 +132,11 @@ class FilamentContactBins(object):
             bins: List[str],
             filaments: List[str]
     ):
-        self.timepoints: int = timepoints
-        self.bins: List[str] = bins
-        self.filaments: List[str] = filaments
+        self._timepoints: int = timepoints
+        self._bins: List[str] = bins
+        self._filaments: List[str] = filaments
         self.contacts: Dict[str, np.ndarray] = \
-            {fl: np.zeros([self.timepoints, len(self.bins)], dtype=float) for fl in filaments}
+            {fl: np.zeros([self._timepoints, len(self._bins)], dtype=float) for fl in filaments}
 
     def to_pandas(self, fragment_uid) -> pd.DataFrame:
         """
@@ -152,7 +152,7 @@ class FilamentContactBins(object):
         pd.DataFrame
             A pandas DataFrame containing the contact bins data for the specified fragment_uid.
         """
-        df1 = pd.DataFrame(self.contacts[fragment_uid], columns=self.bins)
+        df1 = pd.DataFrame(self.contacts[fragment_uid], columns=self._bins)
         return df1
 
 
@@ -162,13 +162,13 @@ class DloopContactBins(object):
 
     Attributes
     ----------
-    timepoints : int
+    _timepoints : int
         The number of timepoints in the simulation.
-    bins : List[str]
+    _bins : List[str]
         A list containing the identifiers of the bins.
-    filaments : List[str]
+    _filaments : List[str]
         A list containing the identifiers of the filaments.
-    cells : int
+    _cells : int
         The number of cells in the simulation.
     dloop_counter : Dict[str, np.ndarray]
         A dictionary containing the dloop counter data for each filament.
@@ -206,19 +206,22 @@ class DloopContactBins(object):
         nb_cells: int
             Total number of cells (replicates) in the simulation
         """
-        self.timepoints: int = timepoints
-        self.bins: List[str] = bins
-        self.cells: int = nb_cells
-        self.filaments: List[str] = filaments
+        self._timepoints: int = timepoints
+        self._bins: List[str] = bins
+        self._cells: int = nb_cells
+        self._filaments: List[str] = filaments
         
         self.dloop_counter: Dict[str, np.ndarray] = \
-            {fl: np.zeros((self.cells, len(self.bins)), dtype=int) for fl in filaments}
+            {fl: np.zeros((self._cells, len(self._bins)), dtype=int) for fl in filaments}
         
         self.dloop_size: Dict[str, Dict[str, List]] = \
-            {fl: {b: [] for b in self.bins} for fl in filaments}
+            {fl: {b: [] for b in self._bins} for fl in filaments}
         
         self.contacts: Dict[str, np.ndarray] = \
-            {fl: np.zeros([self.timepoints, len(self.bins)], dtype=float) for fl in filaments}
+            {fl: np.zeros([self._timepoints, len(self._bins)], dtype=float) for fl in filaments}
+
+        self.mir: Dict[str, np.ndarray] = \
+            {fl: np.zeros([len(self._bins), len(self._bins)], dtype=float) for fl in filaments}
 
     def sum_bins_contacts(self, fragment_uid):
         """
@@ -235,7 +238,7 @@ class DloopContactBins(object):
             A pandas DataFrame containing the total dloop count per bin for the specified fragment_uid.
         """
         dloop_per_bin = {}
-        for ii_b, b in enumerate(self.bins):
+        for ii_b, b in enumerate(self._bins):
             count = self.dloop_counter[fragment_uid][:, ii_b].sum()
             dloop_per_bin[b] = count
         df = pd.DataFrame(dloop_per_bin.items(), columns=['bins', 'count'])
@@ -256,7 +259,7 @@ class DloopContactBins(object):
             A pandas DataFrame containing the average dloop size per bin for the specified fragment_uid.
         """
         average_dloop_size_per_bin = {}
-        for ii_b, b in enumerate(self.bins):
+        for ii_b, b in enumerate(self._bins):
             if len(self.dloop_size[fragment_uid][b]) > 0:
                 average_dloop_size_per_bin[b] = np.average(self.dloop_size[fragment_uid][b])
         df = pd.DataFrame(average_dloop_size_per_bin.items(), columns=['bins', 'avg_size'])
@@ -276,7 +279,7 @@ class DloopContactBins(object):
         pd.DataFrame
             A pandas DataFrame containing the contact bins data for the specified fragment_uid.
         """
-        df1 = pd.DataFrame(self.contacts[fragment_uid], columns=self.bins)
+        df1 = pd.DataFrame(self.contacts[fragment_uid], columns=self._bins)
         return df1
 
 
