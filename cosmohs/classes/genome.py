@@ -27,10 +27,18 @@ class Genome(object):
             description: Optional[str] = None
     ):
 
-        self.name = name
-        self.description = description
+        self._name = name
+        self._description = description
         self.chr_sequences: dict = {}
         self.chr_lengths: dict = {}
+
+    @property
+    def name(self):
+        return self._name
+
+    @property
+    def desc(self):
+        return self._description
 
     def read_file(self, path: str):
         genome = open(path, "r")
