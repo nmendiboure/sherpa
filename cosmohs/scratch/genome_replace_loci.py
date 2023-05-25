@@ -4,7 +4,7 @@ from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
 
 fasta_file = "../../data/inputs/genomes/S288c-CAN1/Genome_S288c.fa"
-output_file = "../../data/inputs/genomes/S288c-CAN1/Genome_S288c_CAN1.fa"
+output_file = "../../data/inputs/genomes/S288c-CAN1/Genome_S288c-CAN1.fa"
 
 df: pd.DataFrame = pd.read_csv("../../data/inputs/sequences.tsv", sep="\t")
 LY = df.set_index("name")["sequence"].to_dict()["LY"]
