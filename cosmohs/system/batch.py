@@ -284,7 +284,6 @@ class Batch(object):
             self,
             sshic_contacts_path: str,
             sequences_path: str,
-            prebinned_index_path: str,
             filament_names: Optional[List[str] | Tuple[str]] = None,
             verbose: bool = False
     ):
@@ -300,6 +299,7 @@ class Batch(object):
                 print(f"Successful read filament sequences file.")
                 print(f"Available filaments : {', '.join([f for f in dict_filament])}")
 
+        prebinned_index_path = join(self.dirs["inputs"], f"prebinned_index_{self.genome.name}.pkl")
         if not os.path.exists(prebinned_index_path):
             indexing.main(genome=self.genome, df_sequences=df, binning=self.protocol.binsize,
                           kmer_size=self.protocol.microsize, cpu=cpu_count(), output_file=prebinned_index_path)

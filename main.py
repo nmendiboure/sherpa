@@ -25,7 +25,6 @@ if __name__ == '__main__':
     batch.create_filaments(
         join(batch.dirs['inputs'], "sshic/LeftDSB_sshic_contacts_20kb.tsv"),
         join(batch.dirs['inputs'], "sequences.tsv"),
-        join(batch.dirs['inputs'], f"prebinned_index_{genome_name}.pkl"),
         ["LY"])
 
     """
