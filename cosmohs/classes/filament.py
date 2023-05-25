@@ -383,36 +383,4 @@ class Filament(object):
         self.rad54_rdh54_positions = positions
         self.rad54_positions = rad54_positions
         self.rdh54_positions = rdh54_positions
-
         self._forbidden_sites = set(varange(positions.ravel(), self.microsize - 1))
-
-    def count_invaded_nts(self):
-        """
-        Count the number of invaded nucleotides.
-
-        Returns
-        -------
-        int
-            The total number of invaded nucleotides.
-        """
-        counter = 0
-        for dloop in self.dloops.values():
-            counter += dloop.size
-        return counter
-
-    def get_invaded_nts(self):
-        """
-        Get the positions of invaded nucleotides.
-
-        Returns
-        -------
-        list
-            A list containing the positions of invaded nucleotides.
-        """
-        invaded_pos = []
-        if len(self.dloops) == 0:
-            return invaded_pos
-        for dloop in self.dloops.values():
-            invaded_pos.append(np.arange(dloop.span[0], dloop.span[1] + 1))
-        invaded_pos = np.concatenate(invaded_pos)
-        return invaded_pos
