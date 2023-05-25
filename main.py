@@ -10,6 +10,7 @@ from classes.donor import Donor
 if __name__ == '__main__':
     genome_name = "S288c"
     cwd = os.getcwd()
+
     """
     CREATING BATCH
     Order to give parameters :
@@ -17,13 +18,15 @@ if __name__ == '__main__':
         make_plot, profiler, progressbar
     """
 
-    batch = Batch(params=(999, 10000, 1, 30, 20000, 500, 8, True, False, True), name="test2", cwd=cwd)
+    batch = Batch(params=(999, 10000, 1, 1, 20000, 500, 8, True, False, True), name="test2")
+    batch.mkdir(cwd=cwd, clear_cache=False)
     print(batch)
     batch.create_genome(genome_name,  f"Genome_{genome_name}.fa", "")
     batch.create_filaments(
+        join(batch.dirs['inputs'], "sshic/LeftDSB_sshic_contacts_20kb.tsv"),
         join(batch.dirs['inputs'], "sequences.tsv"),
         join(batch.dirs['inputs'], f"prebinned_index_{genome_name}.pkl"),
-        ["LY", "L", "L500", "Ty1LTR-LY"])
+        ["LY"])
 
     """
     CREATING DONOR(S)

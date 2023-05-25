@@ -1,8 +1,5 @@
-import os
-from os.path import join
 import random
 import numpy as np
-import pandas as pd
 import plotly.graph_objs as go
 from plotly.subplots import make_subplots
 from typing import List, Dict
@@ -163,53 +160,6 @@ class Filament(object):
         self.microhomologies = microhomologies_list
         self.micro_occurrences = microhomologies_occurrences
         self.micro_probabilities = np.divide(microhomologies_occurrences, np.sum(microhomologies_occurrences))
-
-    def make_contacts_bins(
-            self,
-            genome_name: str,
-            inputs_dir: str,
-            binning: int
-    ):
-        """
-        Create contact bins based on the provided data directory and binning.
-
-        Parameters
-        ----------
-        genome_name : str
-            name of the genome used as reference to search homologies
-        inputs_dir : str
-            Path to the cache directory.
-        binning : int
-            Bins are regular ranges of chromosomal regions.
-        """
-
-        contacts_bins_cum_weights_path = join(
-            inputs_dir, f"tables/{self.name}_{genome_name}_mh_bins_cum_weights_{binning//1000}kb.tsv")
-
-        if os.path.exists(contacts_bins_cum_weights_path):
-            df_weighted_contacts: pd.DataFrame = pd.read_table(contacts_bins_cum_weights_path, sep='\t')
-
-        else:
-            import preprocess.binning
-            preprocess.binning.main(
-                data_dir=inputs_dir,
-                genome_name=genome_name,
-                binning=binning,
-                filament_name=self.name,
-                microhomologies=self.microhomologies
-            )
-            df_weighted_contacts: pd.DataFrame = pd.read_table(contacts_bins_cum_weights_path, sep='\t')
-        df_weighted_contacts.drop(columns="sequences", inplace=True)
-        contact_bin_matrix: np.ndarray = df_weighted_contacts.to_numpy()
-
-        #   idx_to_bins : bins_to_idx but keys become values and values become keys
-        #   bins_to_idx : for instance 'chr1_0_10000' -> 0, 'chr1_10000_1_20000' -> 1 etc ..
-        idx_to_bins: dict = {k: v for k, v in enumerate(df_weighted_contacts.columns)}
-        bins_to_idx: dict = {v: k for k, v in idx_to_bins.items()}
-
-        self.contacts_bins['cum_weights'] = contact_bin_matrix
-        self.contacts_bins['bins_to_idx'] = bins_to_idx
-        self.contacts_bins['idx_to_bins'] = idx_to_bins
 
     def microhomologies_distribution_scatter(self):
         occ = self.micro_occurrences
