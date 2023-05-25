@@ -21,7 +21,7 @@ from classes.filament import Filament
 from system.global_vars import GlobalVars
 from system.protocol import SimuProtocol
 from system.experiment import PopTimeSeries, BindingTimeSeries, \
-    FilamentContactBins, DloopContactBins
+    FilamentContacts, DloopContacts
 
 from postprocess.summary import make_summary
 
@@ -160,10 +160,10 @@ class Simu(object):
         #####################################################################
         """
         #   Initialize PopTimeSeries object for aggregated individual trajectories
-        #   Initialize FilamentContactBins object to stored contact between filament and bins over time
+        #   Initialize FilamentContacts object to stored contact between filament and bins over time
         pop_time_series = PopTimeSeries(timepoints=timepoints, filaments=filaments_names,)
-        filament_contacts = FilamentContactBins(timepoints=timepoints, bins=bins, filaments=filaments_names)
-        dloop_contacts = DloopContactBins(timepoints=timepoints, bins=bins, nb_cells=cells, filaments=filaments_names)
+        filament_contacts = FilamentContacts(timepoints=timepoints, bins=bins, filaments=filaments_names)
+        dloop_contacts = DloopContacts(timepoints=timepoints, bins=bins, nb_cells=cells, filaments=filaments_names)
 
         #   initiate the attribute "records" that will contain dataframe for each filament.
         #   each dataframe will have as many row as there are cell in the simulations
@@ -362,19 +362,25 @@ class Simu(object):
                     #######           CHROMOSOME CONTACT BINS DATAFRAME           #######
                     #####################################################################
                     """
-                    if len(current_filament_contacts) > 0:
-                        for ctc in list(current_filament_contacts.keys()):
-                            if ctc != 'null':
-                                ctc_idx = filament.contacts_bins['bins_to_idx'][ctc]
-                                filament_contacts.contacts[filament.name][t][ctc_idx] += current_filament_contacts[ctc]
+                    filament_contacts_keys = [key for key in current_filament_contacts.keys() if key != 'null']
+                    if filament_contacts_keys:
+                        bins_to_idx = filament.contacts_bins['bins_to_idx']
+                        filament_name = filament.name
 
-                        if len(filament.dloops) > 0:
-                            for dlp in list(filament.dloops.values()):
-                                ctc_idx = filament.contacts_bins['bins_to_idx'][dlp.donor_bin]
+                        for fil_contact in filament_contacts_keys:
+                            fil_contact_idx = bins_to_idx[fil_contact]
+                            filament_contacts.contacts[filament_name][t][fil_contact_idx] += \
+                                current_filament_contacts[fil_contact]
+
+                        if filament.dloops:
+                            dloops = filament.dloops.values()
+                            for dlp in dloops:
+                                dlp_contact_idx = bins_to_idx[dlp.donor_bin]
                                 if dlp.creation_time == t:
-                                    dloop_contacts.dloop_counter[filament.name][cell, ctc_idx] += 1
-                                    dloop_contacts.dloop_size[filament.name][dlp.donor_bin].append(dlp.size)
-                                dloop_contacts.contacts[filament.name][t][ctc_idx] += dlp.size
+                                    dloop_contacts.dloop_counter[filament_name][cell, dlp_contact_idx] += 1
+                                    dloop_contacts.dloop_size[filament_name][dlp.donor_bin].append(dlp.size)
+                                dloop_contacts.contacts[filament_name][t][dlp_contact_idx] += dlp.size
+
                     """
                     #####################################################################
                     #######       PROBABILITY OF STARTING EXTENSION    / KE1-2    #######

@@ -106,7 +106,7 @@ class PopTimeSeries(object):
         return df
 
 
-class FilamentContactBins(object):
+class FilamentContacts(object):
     """
     A class used to represent the filament contact bins.
 
@@ -156,7 +156,7 @@ class FilamentContactBins(object):
         return df1
 
 
-class DloopContactBins(object):
+class DloopContacts(object):
     """
     A class used to represent the dloop contact bins.
 
@@ -219,9 +219,6 @@ class DloopContactBins(object):
         
         self.contacts: Dict[str, np.ndarray] = \
             {fl: np.zeros([self._timepoints, len(self._bins)], dtype=float) for fl in filaments}
-
-        self.mir: Dict[str, np.ndarray] = \
-            {fl: np.zeros([len(self._bins), len(self._bins)], dtype=float) for fl in filaments}
 
     def sum_bins_contacts(self, fragment_uid):
         """
