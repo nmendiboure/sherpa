@@ -53,7 +53,7 @@ class Batch(object):
         Global protocol for the batch.
     """
 
-    def __init__(self, params: Tuple, name: Optional[str] = None):
+    def __init__(self, params: dict, name: Optional[str] = None):
         """
         Initialize the Batch object with a timestamp-based UID, empty simulations list,
         empty directories dictionary, and a global protocol.
@@ -77,7 +77,7 @@ class Batch(object):
         self.donors: List[donor.Donor] = []
         self.dirs: dict = {}
         self.protocol: protocol.GlobalProtocol = protocol.GlobalProtocol()
-        self.protocol.build(*params)
+        self.protocol.build(**params)
 
     def __str__(self):
         return f"Batch : {self.uid}\n"

@@ -12,7 +12,7 @@ def main(
         genome_name: str,
         sshic_contacts_path: str,
         sequences_path: str,
-        batch_params: list | tuple,
+        batch_params: dict,
         simulation_params_list: list,
 ):
     batch = Batch(params=batch_params, name="test2")
@@ -25,8 +25,8 @@ def main(
     can1 = Donor('can1', batch.genome, 'chr5', '5to3', list(range(33026, 35095)), batch.protocol.binsize)
     batch.add_donors(lys2)
 
-    for params_set in simulation_params_list:
-        simu = Simu((0.8, 0.4, 0.0055, 0.0000115, 0.0000115, 1 / 200, 1 / 600, 10, 5, 3, 2))
+    for params_dict in simulation_params_list:
+        simu = Simu(params_dict)
         batch.add_simus(simu)
     batch.run()
 
@@ -68,11 +68,23 @@ if __name__ == '__main__':
     #   kon, koff1, koff2, ke1, ke2, prop_rad54, prop_rdh54, rad54_footprint,
     #   rad54_tolerance, threshold_mismatches, consecutive_mismatches
     simu_protocols = [
-        (0.9, 0.5, 0.0055, 0.0000115, 0.0000115, 1 / 200, 1 / 600, 1, 0, 3, 2),
-        (0.6, 0.3, 0.0055, 0.0000115, 0.0000115, 1 / 200, 1 / 600, 9, 4, 3, 3),
-        (0.8, 0.4, 0.0055, 0.0000115, 0.0000115, 1 / 200, 1 / 600, 11, 5, 3, 2),
-        (0.8, 0.4, 0.025, 0.00005, 0.00005, 1 / 200, 1 / 600, 10, 5, 2, 2),
-        (0.8, 0.4, 0.01, 0.000225, 0.000225, 1 / 220, 1 / 660, 15, 3, 3, 3),
+        dict(kon=0.8, koff1=0.4, koff2=0.0055, ke1=0.0000115, ke2=0.0000115, prop_rad54=1/200,
+             prop_rdh54=1/600, rad54_footprint=10, rad54_tolerance=3, mm_threshold=3, mm_consecutive=2),
+
+        dict(kon=0.9, koff1=0.5, koff2=0.0055, ke1=0.0000115, ke2=0.0000115, prop_rad54=1 / 200,
+             prop_rdh54=1 / 600, rad54_footprint=10, rad54_tolerance=3, mm_threshold=3, mm_consecutive=2),
+
+        dict(kon=0.6, koff1=0.3, koff2=0.0055, ke1=0.0000215, ke2=0.0000115, prop_rad54=1 / 200,
+             prop_rdh54=1 / 600, rad54_footprint=9, rad54_tolerance=4, mm_threshold=3, mm_consecutive=3),
+
+        dict(kon=0.8, koff1=0.4, koff2=0.0055, ke1=0.0000215, ke2=0.0000115, prop_rad54=1 / 200,
+             prop_rdh54=1 / 600, rad54_footprint=10, rad54_tolerance=3, mm_threshold=3, mm_consecutive=2),
+
+        dict(kon=0.8, koff1=0.4, koff2=0.025, ke1=0.0005, ke2=0.0000115, prop_rad54=1 / 200,
+             prop_rdh54=1 / 600, rad54_footprint=11, rad54_tolerance=5, mm_threshold=2, mm_consecutive=2),
+
+        dict(kon=0.8, koff1=0.4, koff2=0.01, ke1=0.0005, ke2=0.0000115, prop_rad54=1 / 200,
+             prop_rdh54=1 / 600, rad54_footprint=10, rad54_tolerance=3, mm_threshold=3, mm_consecutive=3)
     ]
 
     profiler = False if len(simu_protocols) > 1 else True
@@ -80,8 +92,10 @@ if __name__ == '__main__':
 
     #   seed, timepoint, threads,  nb_cells, bins_size, crosslink_density, microhomology_size,
     #   make_plot, profiler, progressbar
-    batch_protocol = (args.seed, args.tp, args.cpu, args.cells, args.binsize,
-                      args.crosslink, args.kmersize, args.plot, profiler, progressbar)
+
+    batch_protocol = dict(
+        seed=args.seed, timepoints=args.tp, cpu=args.cpu, cells=args.cells, binsize=args.binsize,
+        make_plots=args.plot, profiler=profiler, progressbar=progressbar)
 
     main(args.data, args.genome, args.hic, args.sequences, batch_protocol, simu_protocols)
 

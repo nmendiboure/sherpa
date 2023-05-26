@@ -13,12 +13,12 @@ if __name__ == '__main__':
 
     """
     CREATING BATCH
-    Order to give parameters :
-        - seed, timepoint, threads,  nb_cells, bins_size, crosslink_density, microhomology_size, 
-        make_plot, profiler, progressbar
     """
 
-    batch = Batch(params=(999, 10000, 1, 1, 20000, 500, 8, True, False, True), name="test2")
+    batch_params = dict(
+        seed=1999, timepoints=10000, cpu=1, cells=1, binsize=20000, make_plots=True, profiler=False, progressbar=True)
+
+    batch = Batch(params=batch_params, name="test2")
     batch.mkdir(cwd=cwd, clear_cache=False)
     print(batch)
     batch.create_genome(genome_name,  f"Genome_{genome_name}.fa", "")
@@ -47,6 +47,9 @@ if __name__ == '__main__':
         threshold_mismatches, consecutive_mismatches
     """
 
-    simu = Simu((0.8, 0.4, 0.0055, 0.0000115, 0.0000115, 1/200, 1/600, 10, 5, 3, 2))
+    simu_params = dict(kon=0.8, koff1=0.4, koff2=0.0055, ke1=0.0000115, ke2=0.0000115, prop_rad54=1/200,
+                       prop_rdh54=1/600, rad54_footprint=10, rad54_tolerance=3, mm_threshold=3, mm_consecutive=2)
+
+    simu = Simu(simu_params)
     batch.add_simus(simu)
     batch.run()

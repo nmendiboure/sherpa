@@ -7,7 +7,7 @@ import cProfile
 import pandas as pd
 from tqdm.auto import tqdm
 from time import sleep
-from typing import List, Dict, Tuple
+from typing import List, Dict
 
 import utils.tools as tools
 
@@ -53,10 +53,10 @@ class Simu(object):
     #   It will determine the uid of the simulation
     next_id = 0
 
-    def __init__(self, params: Tuple):
+    def __init__(self, params: Dict):
         self.uid = "simu_" + str(Simu.next_id)
         self.protocol: SimuProtocol = SimuProtocol()
-        self.protocol.build(*params)
+        self.protocol.build(**params)
         self.filaments: List[Filament] = []
         self.genome: Genome = Genome()
         self.donors: List[Donor] = []

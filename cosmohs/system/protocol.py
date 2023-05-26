@@ -10,8 +10,8 @@ class GlobalProtocol(object):
         self._threads = 0
         self._nb_cells = 0
         self._bins_size = 0
-        self._crosslink_density = 0
-        self._microhomology_size = 0
+        self._crosslink_density = 500
+        self._microhomology_size = 8
         self._make_plots = True
         self._profiler = False
         self._progressbar = False
@@ -132,17 +132,12 @@ class GlobalProtocol(object):
             raise TypeError("Progressbar must be a boolean")
         self._progressbar = value
 
-    def build(self, *params):
-        self._build(*params)
+    def build(self, **params):
+        self._build(**params)
 
-    def _build(self, *params):
-        attributes = [attr for attr in vars(self) if not callable(getattr(self, attr)) and not attr.startswith("__")]
-        if len(params) != len(attributes):
-            raise ValueError(f"Protocol parameters must be same length as protocol attributes ({len(attributes)})")
-
-        for attribute, value in zip(attributes, params):
-            setattr(self, attribute, value)
-
+    def _build(self, **kwargs):
+        for attr, value in kwargs.items():
+            setattr(self, attr, value)
         self._checking()
 
     def _checking(self):
@@ -293,14 +288,9 @@ class SimuProtocol(GlobalProtocol):
             raise ValueError("mm_consecutive cannot be negative")
         self._consecutive_mismatches = value
 
-    def build(self, *params):
-        self._build(*params)
+    def build(self, **params):
+        self._build(**params)
 
-    def _build(self, *params):
-        attributes = [attr for attr in vars(SimuProtocol) if not callable(getattr(self, attr))
-                      and not attr.startswith("__")]
-        if len(params) != len(attributes):
-            raise ValueError(f"Protocol parameters must be same length as protocol attributes ({len(attributes)})")
-
-        for attribute, value in zip(attributes, params):
-            setattr(self, attribute, value)
+    def _build(self, **kwargs):
+        for attr, value in kwargs.items():
+            setattr(self, attr, value)
