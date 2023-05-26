@@ -7,6 +7,7 @@ import cProfile
 import pandas as pd
 from tqdm.auto import tqdm
 from time import sleep
+from datetime import datetime
 from typing import List, Dict
 
 import utils.tools as tools
@@ -122,7 +123,10 @@ class Simu(object):
         """
         Run the simulation
         """
-        print(f"Running simulation {self.uid}")
+        print(f"Running simulation {self.uid}\n")
+        now = datetime.now()
+        dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
+        print(f"{dt_string}")
         cells = self.protocol.cells
         timepoints = self.protocol.timepoints
         profiler = None
@@ -481,3 +485,6 @@ class Simu(object):
                     join(self.dirs['bins'], f"{f_uid}_dloops_bins_avg_size.tsv"), sep='\t', index=False)
 
         print(f"Simulation {self.uid} Done ")
+        now = datetime.now()
+        dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
+        print(f"{dt_string}")
