@@ -325,10 +325,14 @@ class Filament(object):
                 current_prot_id += 1
 
         positions = positions[np.argsort(positions[:, 0])]
-        chosen_rdh54 = np.random.choice(range(to_place-1), size=self.nb_rdh54, replace=False)
-        rdh54_positions = positions[chosen_rdh54, :]
-        rdh54_positions = rdh54_positions[np.argsort(rdh54_positions[:, 0])]
-        rad54_positions = np.delete(positions, chosen_rdh54, axis=0)
+        if to_place > 1:
+            chosen_rdh54 = np.random.choice(range(to_place-1), size=self.nb_rdh54, replace=False)
+            rdh54_positions = positions[chosen_rdh54, :]
+            rdh54_positions = rdh54_positions[np.argsort(rdh54_positions[:, 0])]
+            rad54_positions = np.delete(positions, chosen_rdh54, axis=0)
+        else:
+            rdh54_positions = np.array([], dtype=int)
+            rad54_positions = positions
 
         self.rad54_rdh54_positions = positions
         self.rad54_positions = rad54_positions

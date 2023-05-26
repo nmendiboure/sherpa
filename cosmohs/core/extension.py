@@ -1,5 +1,7 @@
 from typing import List
 
+import numpy as np
+
 import utils.tools as tools
 from classes.genome import Genome
 from classes.filament import Filament
@@ -186,9 +188,13 @@ def zippering(
 
     #   Set a list of all positions rad54 and positions of rdh54
     #   if rad54_footprint > 1, take the last position for each one
-    rad54_pos = filament.rad54_positions[:, -1]
-    rdh54_pos = filament.rdh54_positions[:, -1]
-    rad_rdh54_pos = filament.rad54_rdh54_positions[:, -1]
+    rad54_pos, rdh54_pos, rad_rdh54_pos = [np.array([]) for _ in range(3)]
+    if len(filament.rad54_rdh54_positions[:, -1]) > 0:
+        if len(filament.rad54_positions) > 0:
+            rad54_pos = filament.rad54_positions[:, -1]
+        if len(filament.rdh54_positions):
+            rdh54_pos = filament.rdh54_positions[:, -1]
+        rad_rdh54_pos = filament.rad54_rdh54_positions[:, -1]
 
     for fragment in extendable:
         #   Check if the current fragment is not blacklisted because of overlapping
@@ -199,8 +205,12 @@ def zippering(
         #   the min pos will be located on 5', if is either the nearest rad4 or the nearest rdh54.
         #   It is the same for the max position, located in 3' of the candidate fragment, rad54 or rdh54
         #   To sum up, our fragment will be confined between two rad54, or two rdh54, or between a rad54 and a rdh54
-        boundary_left = tools.find_nearest(array=rad_rdh54_pos, key=fragment.uid, mode='lower', mini=0)
-        boundary_right = tools.find_nearest(array=rad_rdh54_pos, key=fragment.uid, mode='upper', maxi=filament.length-1)
+        boundary_left = 0
+        boundary_right = filament.length-1
+        if len(rad_rdh54_pos):
+            boundary_left = tools.find_nearest(array=rad_rdh54_pos, key=fragment.uid, mode='lower', mini=0)
+            boundary_right = tools.find_nearest(
+                array=rad_rdh54_pos, key=fragment.uid, mode='upper', maxi=filament.length-1)
 
         #  if left boundaries is position 0 of the filament,
         #  with the following while loop as it is,
