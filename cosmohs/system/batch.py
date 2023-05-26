@@ -282,7 +282,7 @@ class Batch(object):
         """
         self._set_seed()
 
-        print(self.protocol.cpu)
+        print("CPU Count : ", self.protocol.cpu)
         if self.protocol.cpu > 1:
             with concurrent.futures.ProcessPoolExecutor(max_workers=self.protocol.cpu) as executor:
                 executor.map(run_simulation, self.simulations)
