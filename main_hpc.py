@@ -43,8 +43,6 @@ if __name__ == '__main__':
     --cpu 8
     --cells 100
     --binsize 20000
-    --crosslink 500
-    --kmersize 8
     --plot
     """
 
@@ -60,9 +58,7 @@ if __name__ == '__main__':
     parser.add_argument("--cpu", type=int, required=True)
     parser.add_argument("--cells", type=int, required=True)
     parser.add_argument("--binsize", type=int, required=True)
-    parser.add_argument("--crosslink", type=int, required=True)
-    parser.add_argument("--kmersize", type=int, required=True)
-    parser.add_argument("--plot", type=bool, required=True)
+    parser.add_argument("--plot", action='store_true', required=True)
     args = parser.parse_args()
 
     #   kon, koff1, koff2, ke1, ke2, prop_rad54, prop_rdh54, rad54_footprint,
@@ -71,24 +67,24 @@ if __name__ == '__main__':
         dict(kon=0.8, koff1=0.4, koff2=0.0055, ke1=0.0000115, ke2=0.0000115, prop_rad54=1/200,
              prop_rdh54=1/600, rad54_footprint=10, rad54_tolerance=3, mm_threshold=3, mm_consecutive=2),
 
-        dict(kon=0.9, koff1=0.5, koff2=0.0055, ke1=0.0000115, ke2=0.0000115, prop_rad54=1 / 200,
-             prop_rdh54=1 / 600, rad54_footprint=10, rad54_tolerance=3, mm_threshold=3, mm_consecutive=2),
-
-        dict(kon=0.6, koff1=0.3, koff2=0.0055, ke1=0.0000215, ke2=0.0000115, prop_rad54=1 / 200,
-             prop_rdh54=1 / 600, rad54_footprint=9, rad54_tolerance=4, mm_threshold=3, mm_consecutive=3),
-
-        dict(kon=0.8, koff1=0.4, koff2=0.0055, ke1=0.0000215, ke2=0.0000115, prop_rad54=1 / 200,
-             prop_rdh54=1 / 600, rad54_footprint=10, rad54_tolerance=3, mm_threshold=3, mm_consecutive=2),
-
-        dict(kon=0.8, koff1=0.4, koff2=0.025, ke1=0.0005, ke2=0.0000115, prop_rad54=1 / 200,
-             prop_rdh54=1 / 600, rad54_footprint=11, rad54_tolerance=5, mm_threshold=2, mm_consecutive=2),
-
-        dict(kon=0.8, koff1=0.4, koff2=0.01, ke1=0.0005, ke2=0.0000115, prop_rad54=1 / 200,
-             prop_rdh54=1 / 600, rad54_footprint=10, rad54_tolerance=3, mm_threshold=3, mm_consecutive=3)
+        # dict(kon=0.9, koff1=0.5, koff2=0.0055, ke1=0.0000115, ke2=0.0000115, prop_rad54=1 / 200,
+        #      prop_rdh54=1 / 600, rad54_footprint=10, rad54_tolerance=3, mm_threshold=3, mm_consecutive=2),
+        #
+        # dict(kon=0.6, koff1=0.3, koff2=0.0055, ke1=0.0000215, ke2=0.0000115, prop_rad54=1 / 200,
+        #      prop_rdh54=1 / 600, rad54_footprint=9, rad54_tolerance=4, mm_threshold=3, mm_consecutive=3),
+        #
+        # dict(kon=0.8, koff1=0.4, koff2=0.0055, ke1=0.0000215, ke2=0.0000115, prop_rad54=1 / 200,
+        #      prop_rdh54=1 / 600, rad54_footprint=10, rad54_tolerance=3, mm_threshold=3, mm_consecutive=2),
+        #
+        # dict(kon=0.8, koff1=0.4, koff2=0.025, ke1=0.0005, ke2=0.0000115, prop_rad54=1 / 200,
+        #      prop_rdh54=1 / 600, rad54_footprint=11, rad54_tolerance=5, mm_threshold=2, mm_consecutive=2),
+        #
+        # dict(kon=0.8, koff1=0.4, koff2=0.01, ke1=0.0005, ke2=0.0000115, prop_rad54=1 / 200,
+        #      prop_rdh54=1 / 600, rad54_footprint=10, rad54_tolerance=3, mm_threshold=3, mm_consecutive=3)
     ]
 
-    profiler = False if len(simu_protocols) > 1 else True
-    progressbar = False if len(simu_protocols) > 1 else True
+    profiler = False
+    progressbar = True
 
     #   seed, timepoint, threads,  nb_cells, bins_size, crosslink_density, microhomology_size,
     #   make_plot, profiler, progressbar
