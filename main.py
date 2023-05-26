@@ -21,7 +21,7 @@ if __name__ == '__main__':
     """
 
     batch_params = dict(
-        seed=1999, timepoints=10000, cpu=args.cpu, cells=1, binsize=20000, make_plots=True, profiler=False, progressbar=True)
+        seed=1999, timepoints=3000, cpu=args.cpu, cells=1, binsize=20000, make_plots=True, profiler=False, progressbar=True)
 
     batch = Batch(params=batch_params, name="batch0")
     batch.mkdir(cwd=cwd, clear_cache=False)
@@ -29,7 +29,8 @@ if __name__ == '__main__':
     batch.create_genome(genome_name,  f"Genome_{genome_name}.fa", "")
     batch.create_filaments(
         join(batch.dirs['inputs'], "sshic/LeftDSB_sshic_contacts_20kb.tsv"),
-        join(batch.dirs['inputs'], "sequences.tsv"))
+        join(batch.dirs['inputs'], "sequences.tsv"),
+        ["LY", "L", "L500"])
 
     """
     CREATING DONOR(S)
