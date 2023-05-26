@@ -21,7 +21,7 @@ if __name__ == '__main__':
     """
 
     batch_params = dict(
-        seed=1999, timepoints=3000, cpu=args.cpu, cells=1, binsize=20000,
+        seed=1999, timepoints=6600, cpu=args.cpu, cells=10, binsize=20000,
         make_plots=False, profiler=False, progressbar=True)
 
     batch = Batch(params=batch_params, name="batch0")
