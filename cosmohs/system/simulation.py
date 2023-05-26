@@ -70,9 +70,7 @@ class Simu(object):
         """
         log_path = join(self.dirs['simu'], "log.txt")
         log = open(log_path, "w")
-        log.write('############################# \n')
         log.write('SIMULATION PARAMETERS LOGFILE \n')
-        log.write('############################# \n\n')
 
         log.write('kon : ' + str(self.protocol.kon) + '\n')
         log.write('koff1 : ' + str(self.protocol.koff1) + '\n')
@@ -85,23 +83,6 @@ class Simu(object):
         log.write('RAD54 tolerance : ' + str(self.protocol.rad54_tolerance) + '\n')
         log.write('allowed max mismatches : ' + str(self.protocol.mm_threshold) + '\n')
         log.write('allowed consecutive mismatches : ' + str(self.protocol.mm_consecutive) + '\n\n')
-
-        #   Filaments information :
-        log.write('########################## \n')
-        log.write('NUCLEO PROTEIN FILAMENT(S) \n')
-        log.write('########################## \n\n')
-
-        for filament in self.filaments:
-            log.write(f"Filament {filament.name} of length {filament.length} bp \n")
-        log.write("\n")
-
-        log.write('########################## \n')
-        log.write('EXPECTED DONOR(S) \n')
-        log.write('########################## \n\n')
-        for don in self.donors:
-            log.write(f"Donor {don.name}  located on chr {don.chr} on {don.strand} "
-                      f"from {don.positions[0]} to {don.positions[-1]} \n")
-        log.close()
 
     def build_dirs(self):
         """

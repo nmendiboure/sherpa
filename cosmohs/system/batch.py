@@ -106,6 +106,7 @@ class Batch(object):
         """
         for don in new_donors:
             self.donors.append(don)
+        self._make_logfile(2)
 
     def add_simus(self, *new_simus: simulation.Simu):
         """
@@ -134,22 +135,46 @@ class Batch(object):
         np.random.seed(self.protocol.seed)
         random.seed(self.protocol.seed)
 
-    def _make_logfile(self):
+    def _make_logfile(self, level: int):
         """
         Create a logfile of the batch parameters, including seed, timepoints, threads,
         number of cells, crosslink density, binning size, and microhomologies length.
         """
         log_path = os.path.join(self.dirs['batch'], "log.txt")
-        log = open(log_path, "w")
-        log.write('BATCH PARAMETERS LOGFILE \n\n')
-        log.write('seed : ' + str(self.protocol.seed) + '\n')
-        log.write('timepoints : ' + str(self.protocol.timepoints) + '\n')
-        log.write('threads : ' + str(self.protocol.cpu) + '\n')
-        log.write('nb cells : ' + str(self.protocol.cells) + '\n')
-        log.write('crosslink density : ' + str(self.protocol.crosslink_density) + '\n')
-        log.write('binning size : ' + str(self.protocol.binsize) + '\n')
-        log.write('microhomologies length : ' + str(self.protocol.microsize) + '\n')
-        log.close()
+        if level == 0:
+            with open(log_path, "w") as log:
+                log.write('BATCH PARAMETERS : \n')
+                log.write('seed : ' + str(self.protocol.seed) + '\n')
+                log.write('timepoints : ' + str(self.protocol.timepoints) + '\n')
+                log.write('threads : ' + str(self.protocol.cpu) + '\n')
+                log.write('nb cells : ' + str(self.protocol.cells) + '\n')
+                log.write('crosslink density : ' + str(self.protocol.crosslink_density) + '\n')
+                log.write('binning size : ' + str(self.protocol.binsize) + '\n')
+                log.write('microhomologies length : ' + str(self.protocol.microsize) + '\n')
+                log.write('\n')
+
+        elif level == 1:
+            with open(log_path, "a") as log:
+                log.write('GENOME \n')
+                log.write(f"{self.genome.name}" '\n')
+                if self.genome.desc != "":
+                    log.write(f"{self.genome.desc}" '\n')
+                    log.write('\n')
+
+        elif level == 2:
+            with open(log_path, "a") as log:
+                log.write('EXPECTED DONOR(S) : \n')
+                for don in self.donors:
+                    log.write(f"Donor {don.name}  located on chr {don.chr} on {don.strand} "
+                              f"from {don.positions[0]} to {don.positions[-1]} \n")
+                log.write("\n")
+
+        elif level == 3:
+            with open(log_path, "a") as log:
+                log.write('NUCLEO PROTEIN FILAMENT(S) : \n')
+                for fil in self.filaments:
+                    log.write(f"Filament {fil.name} of length {fil.length} bp \n")
+                log.write("\n")
 
     def _build_dirs(self, cwd: str, data_dir: Optional[str] = None):
         """
@@ -178,7 +203,7 @@ class Batch(object):
         for simu in self.simulations:
             simu.dirs = self.dirs
             simu.build_dirs()
-        self._make_logfile()
+        self._make_logfile(0)
 
     def _plot(self):
         """
@@ -279,6 +304,7 @@ class Batch(object):
         my_genome.read_file(path)
         print(f"Successful creation of {my_genome.name} genome")
         self.genome = my_genome
+        self._make_logfile(1)
 
     def create_filaments(
             self,
@@ -352,3 +378,5 @@ class Batch(object):
 
             print(f"Filament {name} of length {new_filament.length} bp "
                   f"has been created and added to the batch")
+
+        self._make_logfile(3)

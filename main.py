@@ -18,14 +18,13 @@ if __name__ == '__main__':
     batch_params = dict(
         seed=1999, timepoints=10000, cpu=1, cells=1, binsize=20000, make_plots=True, profiler=False, progressbar=True)
 
-    batch = Batch(params=batch_params, name="test2")
+    batch = Batch(params=batch_params, name="batch0")
     batch.mkdir(cwd=cwd, clear_cache=False)
     print(batch)
     batch.create_genome(genome_name,  f"Genome_{genome_name}.fa", "")
     batch.create_filaments(
         join(batch.dirs['inputs'], "sshic/LeftDSB_sshic_contacts_20kb.tsv"),
-        join(batch.dirs['inputs'], "sequences.tsv"),
-        ["LY"])
+        join(batch.dirs['inputs'], "sequences.tsv"))
 
     """
     CREATING DONOR(S)
@@ -47,8 +46,8 @@ if __name__ == '__main__':
         threshold_mismatches, consecutive_mismatches
     """
 
-    simu_params = dict(kon=0.8, koff1=0.4, koff2=0.0055, ke1=0.0000115, ke2=0.0000115, prop_rad54=1/200,
-                       prop_rdh54=1/600, rad54_footprint=10, rad54_tolerance=3, mm_threshold=3, mm_consecutive=2)
+    simu_params = dict(kon=0.8, koff1=0.4, koff2=0.005, ke1=0.0000025, ke2=0.0000025, prop_rad54=1/260,
+                       prop_rdh54=1/720, rad54_footprint=15, rad54_tolerance=3, mm_threshold=3, mm_consecutive=2)
 
     simu = Simu(simu_params)
     batch.add_simus(simu)
