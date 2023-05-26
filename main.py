@@ -1,6 +1,7 @@
 #!/usr/bin/env  python3
 
 import os
+import argparse
 from os.path import join
 from system.batch import Batch
 from system.simulation import Simu
@@ -11,12 +12,16 @@ if __name__ == '__main__':
     genome_name = "S288c"
     cwd = os.getcwd()
 
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--cpu', type=int, default=1, help='Number of CPUs to use (default: 1)')
+    args = parser.parse_args()
+
     """
     CREATING BATCH
     """
 
     batch_params = dict(
-        seed=1999, timepoints=10000, cpu=1, cells=1, binsize=20000, make_plots=True, profiler=False, progressbar=True)
+        seed=1999, timepoints=10000, cpu=args.cpu, cells=1, binsize=20000, make_plots=True, profiler=False, progressbar=True)
 
     batch = Batch(params=batch_params, name="batch0")
     batch.mkdir(cwd=cwd, clear_cache=False)
@@ -46,9 +51,13 @@ if __name__ == '__main__':
         threshold_mismatches, consecutive_mismatches
     """
 
-    simu_params = dict(kon=0.8, koff1=0.4, koff2=0.005, ke1=0.0000025, ke2=0.0000025, prop_rad54=1/260,
+    simu_params0 = dict(kon=0.8, koff1=0.4, koff2=0.005, ke1=0.0000025, ke2=0.0000025, prop_rad54=1/260,
                        prop_rdh54=1/720, rad54_footprint=15, rad54_tolerance=3, mm_threshold=3, mm_consecutive=2)
 
-    simu = Simu(simu_params)
-    batch.add_simus(simu)
+    simu_params1 = dict(kon=0.9, koff1=0.2, koff2=0.008, ke1=0.0001, ke2=0.0001, prop_rad54=1/260,
+                       prop_rdh54=1/720, rad54_footprint=15, rad54_tolerance=3, mm_threshold=3, mm_consecutive=2)
+
+    simu0 = Simu(simu_params0)
+    simu1 = Simu(simu_params1)
+    batch.add_simus(simu0, simu1)
     batch.run()
