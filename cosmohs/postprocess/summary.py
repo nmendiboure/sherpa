@@ -6,7 +6,7 @@ from typing import List, Dict
 
 def nanstat(col: List | np.array | pd.Series, func):
     if col.notnull().any():
-        return func(col)
+        return np.round(func(col), 2)
     else:
         return np.nan
 
@@ -39,13 +39,13 @@ def make_summary(simulation_records: Dict[str, pd.DataFrame], output_dir: str):
 
         df_mean.loc[i, :] = [
             fil,
-            np.mean(records.iloc[:, 0]),  # associations count
-            np.mean(records.iloc[:, 1]),  # homologous associations count
+            np.round(np.mean(records.iloc[:, 0]), 2),  # associations count
+            np.round(np.mean(records.iloc[:, 1]), 2),  # homologous associations count
             nanstat(records.iloc[:, 2], np.nanmean),  # 10% homologous timepoint
             nanstat(records.iloc[:, 3], np.nanmean),  # 25% homologous timepoint
             nanstat(records.iloc[:, 4], np.nanmean),  # 50% homologous timepoint
-            np.mean(records.iloc[:, 5]),  # dloops count
-            np.mean(records.iloc[:, 6]),  # homologous dloops count
+            np.round(np.mean(records.iloc[:, 5]), 2),  # dloops count
+            np.round(np.mean(records.iloc[:, 6]), 2),  # homologous dloops count
             nanstat(records.iloc[:, 7], np.nanmean),  # homologous dloops size
             nanstat(records.iloc[:, 8], np.nanmean),  # heterologous dloops size
             nanstat(records.iloc[:, 9], np.nanmean),  # 1st dloop timepoint
@@ -59,13 +59,13 @@ def make_summary(simulation_records: Dict[str, pd.DataFrame], output_dir: str):
 
         df_median.loc[i, :] = [
             fil,
-            np.median(records.iloc[:, 0]),
-            np.median(records.iloc[:, 1]),
+            np.round(np.median(records.iloc[:, 0]), 2),
+            np.round(np.median(records.iloc[:, 1]), 2),
             nanstat(records.iloc[:, 2], np.nanmedian),
             nanstat(records.iloc[:, 3], np.nanmedian),
             nanstat(records.iloc[:, 4], np.nanmedian),
-            np.median(records.iloc[:, 5]),
-            np.median(records.iloc[:, 6]),
+            np.round(np.median(records.iloc[:, 5]), 2),
+            np.round(np.median(records.iloc[:, 6]), 2),
             nanstat(records.iloc[:, 7], np.nanmedian),
             nanstat(records.iloc[:, 8], np.nanmedian),
             nanstat(records.iloc[:, 9], np.nanmedian),
@@ -79,13 +79,13 @@ def make_summary(simulation_records: Dict[str, pd.DataFrame], output_dir: str):
 
         df_std.loc[i, :] = [
             fil,
-            np.std(records.iloc[:, 0]),
-            np.std(records.iloc[:, 1]),
+            np.round(np.std(records.iloc[:, 0]), 2),
+            np.round(np.std(records.iloc[:, 1]), 2),
             nanstat(records.iloc[:, 2], np.nanstd),
             nanstat(records.iloc[:, 3], np.nanstd),
             nanstat(records.iloc[:, 4], np.nanstd),
-            np.std(records.iloc[:, 5]),
-            np.std(records.iloc[:, 6]),
+            np.round(np.std(records.iloc[:, 5]), 2),
+            np.round(np.std(records.iloc[:, 6]), 2),
             nanstat(records.iloc[:, 7], np.nanstd),
             nanstat(records.iloc[:, 8], np.nanstd),
             nanstat(records.iloc[:, 9], np.nanstd),
