@@ -159,7 +159,7 @@ class Batch(object):
                 log.write(f"{self.genome.name}" '\n')
                 if self.genome.desc != "":
                     log.write(f"{self.genome.desc}" '\n')
-                    log.write('\n')
+                log.write('\n')
 
         elif level == 2:
             with open(log_path, "a") as log:
