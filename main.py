@@ -31,7 +31,7 @@ if __name__ == '__main__':
     batch.create_filaments(
         join(batch.dirs['inputs'], "sshic/LeftDSB_sshic_contacts_20kb.tsv"),
         join(batch.dirs['inputs'], "sequences.tsv"),
-        ["Ty1LTR-LY"])
+        ["Ty1LTR-LY", "LY"])
 
     """
     CREATING DONOR(S)

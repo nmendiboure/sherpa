@@ -1,6 +1,7 @@
 import random
 import numpy as np
 import plotly.graph_objs as go
+from os.path import join
 from plotly.subplots import make_subplots
 from typing import List, Dict
 
@@ -161,32 +162,44 @@ class Filament(object):
         self.micro_occurrences = microhomologies_occurrences
         self.micro_probabilities = np.divide(microhomologies_occurrences, np.sum(microhomologies_occurrences))
 
-    def microhomologies_distribution_scatter(self):
+    def microhomologies_distribution_scatter(self, output_dir: str):
         occ = self.micro_occurrences
         uid = np.arange(len(occ))
-        micro_size = len(self.microhomologies[0].sequence)
+        micro_size = self.microsize
 
         fig = go.Figure()
         fig.add_trace(go.Scatter(
-            x=uid, y=occ, mode='markers', marker=dict(size=3)))
+            x=uid, y=occ, mode='markers', marker=dict(size=4)))
         fig.update_layout(
-            title="Microhomologies of size {0} occurrence's distribution in the whole genome".format(micro_size),
-            xaxis_title="UID of microhomologies",
-            yaxis_title="Number of occurrences in the genome")
-        fig.show()
+            title=f"Microhomologies of size {micro_size} occurrence's distribution in the whole genome",
+            xaxis_title="Microhomology's position",
+            yaxis_title="Number of occurrences in the genome",
+            xaxis_showgrid=False,
+            yaxis_showgrid=False,
+            height=600,
+            width=1400)
 
-    def microhomologies_distribution_boxplot(self):
-        micro_size = len(self.microhomologies[0].sequence)
+        fig.write_image(join(output_dir, f"{self.name}_MH_genome_occ_scatterplot.png"))
+
+    def microhomologies_distribution_boxplot(self, output_dir):
+        micro_size = self.microsize
 
         fig = make_subplots(rows=1, cols=1)
-        fig.add_trace(go.Box(y=self.micro_occurrences, name='S.Cerevisiae'), row=1, col=1)
+        fig.add_trace(go.Box(y=self.micro_occurrences, name='S.Cerevisiae S288c'), row=1, col=1)
         fig.update_layout(
-            title="Microhomologies of size {0} occurrence's distribution in the whole genome".format(micro_size),
+            title=f"Microhomologies of size {micro_size} occurrence's distribution in the whole genome",
             xaxis_title="",
             yaxis_title="Number of occurrence in the genome",
-            yaxis_type="log")
-        fig.show()
+            yaxis_type="log",
+            yaxis=dict(
+                tickfont=dict(size=16)
+            ),
+            xaxis_showgrid=False,
+            yaxis_showgrid=False,
+            height=1200,
+            width=800)
 
+        fig.write_image(join(output_dir, f"{self.name}_MH_genome_occ_boxplot.png"))
     """
     ####################################
     RAD51 occupancies related functions
