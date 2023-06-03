@@ -13,43 +13,20 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--cpu', type=int, default=1, help='Number of CPUs to use (default: 1)')
     args = parser.parse_args()
-
-    """
-    CREATING BATCH
-    """
-
     batch_params = dict(
         seed=9998, timepoints=5600, cpu=args.cpu, cells=100, binsize=20000,
         make_plots=True, profiler=False, progressbar=True)
 
     batch = Batch(params=batch_params, name="Ty1LTR-LY")
     batch.mkdir(cwd=wd, clear_cache=False)
-    print(batch)
     batch.create_genome(genome_name, f"Genome_{genome_name}.fa", "")
     batch.create_filaments(
         join(batch.dirs['inputs'], "sshic/LeftDSB_sshic_contacts_20kb.tsv"),
         join(batch.dirs['inputs'], "sequences.tsv"),
         ["LY", "Ty1LTR-LY"])
 
-    """
-    CREATING DONOR(S)
-
-    we need to give the range or slice of positions the donor takes on its chromosome
-    the positions must be entered from 5' to 3', even if the donor is located on the crock (3' to 5') strand
-    the constructor will automatically make the conversion of positions and bin according to the strand direction
-    """
-
     lys2 = Donor('lys2', batch.genome, 'chr2', '3to5', list(range(339258, 341327)), batch.protocol.binsize)
-    can1 = Donor('can1', batch.genome, 'chr5', '5to3', list(range(33026, 35095)), batch.protocol.binsize)
     batch.add_donors(lys2)
-
-    """
-    CREATING SIMULATION(S)
-
-    Order to give parameters :
-        - kon, koff1, koff2, ke1, ke2, prop_rad54, prop_rdh54, rad54_footprint, rad54_tolerance, 
-        threshold_mismatches, consecutive_mismatches
-    """
 
     simu_params_list = [
         dict(kon=0.8, koff1=0.3, koff2=0.005, ke1=0.000025, ke2=0.000025, prop_rad54=1 / 300,
