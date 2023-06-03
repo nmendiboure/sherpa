@@ -9,14 +9,14 @@ from classes.donor import Donor
 if __name__ == '__main__':
     genome_name = "S288c"
     wd = "/home/nicolas/Documents/Projects/dna_repair"
-    sshic_contacts = join(wd, "inputs/sshic/LeftDSB_sshic_contacts_20kb.tsv")
-    filaments_sequences = join(wd, "inputs/sequences.tsv")
+    sshic_contacts = join(wd, "data/inputs/sshic/LeftDSB_sshic_contacts_20kb.tsv")
+    filaments_sequences = join(wd, "data/inputs/sequences.tsv")
 
     parser = argparse.ArgumentParser()
     parser.add_argument('--cpu', type=int, default=1, help='Number of CPUs to use (default: 1)')
     args = parser.parse_args()
     batch_params = dict(
-        seed=999, timepoints=5600, cpu=args.cpu, cells=100, binsize=20000,
+        seed=999, timepoints=6600, cpu=args.cpu, cells=120, binsize=20000,
         make_plots=True, profiler=False, progressbar=True)
 
     batch = Batch(params=batch_params, name="LY")

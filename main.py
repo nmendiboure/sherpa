@@ -31,7 +31,7 @@ if __name__ == '__main__':
     batch.create_filaments(
         join(batch.dirs['inputs'], "sshic/LeftDSB_sshic_contacts_20kb.tsv"),
         join(batch.dirs['inputs'], "sequences.tsv"),
-        ["Ty1LTR-LY", "LY"])
+        ["LY"])
 
     """
     CREATING DONOR(S)
@@ -56,20 +56,6 @@ if __name__ == '__main__':
     simu_params_list = [
         dict(kon=0.8, koff1=0.4, koff2=0.005, ke1=0.0000025, ke2=0.0000025, prop_rad54=1/200,
              prop_rdh54=1/600, rad54_footprint=8, rad54_tolerance=2, mm_threshold=3, mm_consecutive=3),
-        # dict(kon=0.9, koff1=0.2, koff2=0.008, ke1=0.0001, ke2=0.0001, prop_rad54=1/260,
-        #      prop_rdh54=1/720, rad54_footprint=15, rad54_tolerance=3, mm_threshold=3, mm_consecutive=2),
-        # dict(kon=0.1, koff1=0.2, koff2=0.02, ke1=0.0001, ke2=0.0001, prop_rad54=1 / 400,
-        #      prop_rdh54=1 / 720, rad54_footprint=15, rad54_tolerance=3, mm_threshold=3, mm_consecutive=2),
-        # dict(kon=0.7, koff1=0.7, koff2=0.008, ke1=0.0001, ke2=0.0001, prop_rad54=1 / 260,
-        #      prop_rdh54=1 / 720, rad54_footprint=15, rad54_tolerance=3, mm_threshold=3, mm_consecutive=2),
-        # dict(kon=0.3, koff1=0.9, koff2=0.008, ke1=0.0001, ke2=0.0001, prop_rad54=1 / 260,
-        #      prop_rdh54=1 / 720, rad54_footprint=15, rad54_tolerance=3, mm_threshold=3, mm_consecutive=2),
-        # dict(kon=0.9, koff1=0.8, koff2=0.008, ke1=0.000001, ke2=0.000001, prop_rad54=1 / 260,
-        #      prop_rdh54=1 / 720, rad54_footprint=15, rad54_tolerance=3, mm_threshold=3, mm_consecutive=2),
-        # dict(kon=0.9, koff1=0.18, koff2=0.01, ke1=0.000001, ke2=0.000001, prop_rad54=1 / 330,
-        #      prop_rdh54=1 / 320, rad54_footprint=10, rad54_tolerance=2, mm_threshold=3, mm_consecutive=3),
-        # dict(kon=0.755, koff1=0.2, koff2=0.000008, ke1=0.0001, ke2=0.0001, prop_rad54=1 / 260,
-        #      prop_rdh54=1 / 720, rad54_footprint=15, rad54_tolerance=3, mm_threshold=3, mm_consecutive=3)
         ]
 
     for simu_params in simu_params_list:
