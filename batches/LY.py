@@ -19,7 +19,7 @@ if __name__ == '__main__':
     """
 
     batch_params = dict(
-        seed=9998, timepoints=5600, cpu=args.cpu, cells=80, binsize=20000,
+        seed=9998, timepoints=5600, cpu=args.cpu, cells=100, binsize=20000,
         make_plots=True, profiler=False, progressbar=True)
 
     batch = Batch(params=batch_params, name="LY")
