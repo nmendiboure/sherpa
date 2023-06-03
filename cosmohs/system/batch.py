@@ -296,7 +296,7 @@ class Batch(object):
         print(f"\n{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}")
         print("--- DONE ---")
 
-    def create_genome(self, name: str, fasta_file: str, desc: str):
+    def create_genome(self, name: str, fasta_file: str, desc: Optional[str] = None):
         path = os.path.join(self.dirs["inputs"], fasta_file)
         if not os.path.exists(path):
             raise ValueError(f"file '{path}' does not exist.")
