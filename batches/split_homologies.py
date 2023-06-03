@@ -9,22 +9,22 @@ from classes.donor import Donor
 if __name__ == '__main__':
     genome_name = "S288c"
     wd = "/home/nicolas/Documents/Projects/dna_repair"
+    sshic_contacts = join(wd, "inputs/sshic/LeftDSB_sshic_contacts_20kb.tsv")
+    filaments_sequences = join(wd, "inputs/sequences.tsv")
 
     parser = argparse.ArgumentParser()
     parser.add_argument('--cpu', type=int, default=1, help='Number of CPUs to use (default: 1)')
     args = parser.parse_args()
 
     batch_params = dict(
-        seed=999, timepoints=6600, cpu=args.cpu, cells=100, binsize=20000,
+        seed=2999, timepoints=6600, cpu=args.cpu, cells=100, binsize=20000,
         make_plots=True, profiler=False, progressbar=True)
 
     batch = Batch(params=batch_params, name="split-homologies")
     batch.mkdir(cwd=wd, clear_cache=False)
-    batch.create_genome(genome_name, f"Genome_{genome_name}.fa", "")
-    batch.create_filaments(
-        join(batch.dirs['inputs'], "sshic/LeftDSB_sshic_contacts_20kb.tsv"),
-        join(batch.dirs['inputs'], "sequences.tsv"),
-        ["LY", "LY1040x2", "LY520x4", "LY260x8", "LY130x16", "LY65x32"])
+    batch.create_genome(genome_name, f"Genome_{genome_name}.fa")
+    batch.create_filaments(sshic_contacts, filaments_sequences,
+                           ["LY", "LY1040x2", "LY520x4", "LY260x8", "LY130x16", "LY65x32"])
 
     lys2 = Donor('lys2', batch.genome, 'chr2', '3to5', list(range(339258, 341327)), batch.protocol.binsize)
     batch.add_donors(lys2)
