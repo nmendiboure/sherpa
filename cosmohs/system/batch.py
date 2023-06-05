@@ -225,7 +225,7 @@ class Batch(object):
 
         plot_functions = [
             (traj.plot_timeseries, "timeseries", "trajectories", "trajectories", None),
-            (traj.plot_timeseries, "simu", "trajectories", "population", None),
+            (traj.plot_timeseries, "timeseries", "trajectories", "population", None),
             (heat.contacts_heatmap, "bins", "heatmaps", None, "filament"),
             (heat.contacts_heatmap, "bins", "heatmaps", None, "dloop"),
             (bar.dloop_bins_barplot, "bins", "barplots", "count", None),

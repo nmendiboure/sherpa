@@ -458,7 +458,7 @@ class Simu(object):
         print(f"Simulation {self.uid} output processing ")
         df_pop_time_series = pop_time_series.to_pandas()
         df_pop_time_series = df_pop_time_series.round({'prob_detect': 4})
-        df_pop_time_series.to_csv(join(self.dirs["simu"], "population_timeseries.tsv"), sep='\t')
+        df_pop_time_series.to_csv(join(self.dirs["timeseries"], "population_timeseries.tsv"), sep='\t')
 
         make_summary(self.records, output_dir=self.dirs["captures"])
 
