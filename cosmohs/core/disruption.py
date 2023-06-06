@@ -82,6 +82,8 @@ def fragment_disruption(filament: Filament, koff1: float):
 
     for uid in fragments_to_remove:
         filament.fragments.pop(uid)
+        filament.fragments_to_extend.pop(uid, None)
+        filament.fragments_to_zip.pop(uid, None)
 
 
 """"

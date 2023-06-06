@@ -132,6 +132,9 @@ def genome_wide_sei(
     #   Don't let those already occupied be chosen
     open_sites: Dict[int, float] = filament.find_open_sites()
 
+    #   nascent_fragments that will be formed at this time point
+    filament.nascent_fragments = {}
+
     #   If all the sites are occupied
     if not open_sites:
         return
@@ -215,6 +218,7 @@ def genome_wide_sei(
         new_fragment.donor_strand = donor_strand[ii_match]
         new_fragment.donor_bin = bins[ii_match]
         filament.fragments[match_uid] = new_fragment
+        filament.nascent_fragments[match_uid] = new_fragment
 
         #   Count the associations made on the donor(s)
         for donor in donors:
@@ -254,23 +258,7 @@ def dloop_formation(filament: Filament, donors: List[Donor]):
         original filament is directly modified
     """
 
-    zippable = []
-    for fragment in filament.fragments.values():
-        if fragment.invaded == 'yes':
-            continue
-        if fragment.donor_type in ['potential', 'partial']:
-            rad54_mask = fragment.positions[-filament.rad54_footprint:]
-            rad54_inner_mismatches = [m for m in fragment.mismatches_positions if m in rad54_mask]
-            if len(rad54_inner_mismatches) == 1 and filament.rad54_tolerance <= 1:
-                continue
-            elif any(np.diff(rad54_inner_mismatches) <= filament.rad54_tolerance):
-                continue
-            else:
-                zippable.append(fragment)
-
-    if len(zippable) == 0:
-        return
-
+    zippable = [f for f in filament.fragments_to_zip.values()]
     for fragment in zippable:
         current_rad54 = fragment.span[1]
         new_dloop = Dloop(uid=current_rad54)
@@ -314,6 +302,8 @@ def dloop_formation(filament: Filament, donors: List[Donor]):
         #   and record the first time a dloop is made
         if np.isnan(filament.records.first_dloop_time):
             filament.records.first_dloop_time = filament.time
+
+        filament.fragments_to_zip.pop(fragment.uid)
 
 
 """"

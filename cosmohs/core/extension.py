@@ -46,9 +46,7 @@ def pre_extension(
         or not depending on the quality of its donor.
     """
 
-    for fragment in filament.fragments.values():
-        if fragment.extendable == 'yes' or fragment.extendable == 'nomore':
-            continue
+    for fragment in filament.nascent_fragments.values():
 
         donor_chr_id = fragment.donor_chr
         donor_chr_seq = ""
@@ -114,7 +112,9 @@ def pre_extension(
             continue
 
         #   Finally if the fragment is extendable at both side, it will become 'extendable' (self attribute)
+
         filament.fragments[fragment.uid].extendable = 'yes'
+        filament.fragments_to_extend[fragment.uid] = fragment
 
 
 """
@@ -173,7 +173,7 @@ def zippering(
     max_consecutive_mm = consec_mm
 
     #   Set a list with only extendable fragment, from the is_extendable function
-    extendable = [f for f in filament.fragments.values() if f.extendable == 'yes']
+    extendable = [f for f in filament.fragments_to_extend.values()]
     #   If no fragment are extendable, just go back to the main, return a not modified rad51 object
     if len(extendable) == 0:
         return
@@ -406,6 +406,18 @@ def zippering(
         new_fragment.donor_type = donor_type
         filament.fragments[fragment.uid] = new_fragment
 
+        if new_fragment.donor_type in ['potential', 'partial']:
+            rad54_mask = new_fragment.positions[-filament.rad54_footprint:]
+            rad54_inner_mismatches = [m for m in new_fragment.mismatches_positions if m in rad54_mask]
+            if len(rad54_inner_mismatches) == 1 and filament.rad54_tolerance <= 1:
+                continue
+            elif any(np.diff(rad54_inner_mismatches) <= filament.rad54_tolerance):
+                continue
+            else:
+                filament.fragments_to_zip[fragment.uid] = new_fragment
+
+        filament.fragments_to_extend.pop(fragment.uid)
+
 
 def check_overlapped_fragments(
         current_fragment: Fragment,
@@ -455,10 +467,12 @@ def check_overlapped_fragments(
             for f_extend in extendable:
                 if f_extend.uid == fragment_to_check.uid:
                     blacklist.append(fragment_to_check.uid)
+                    filament.fragments_to_extend.pop(fragment_to_check.uid, None)
                     break
 
             if len(overlapped_pos) == fragment_to_check.size:
-                del filament.fragments[fragment_to_check.uid]
+                filament.fragments.pop(fragment_to_check.uid)
+                filament.fragments_to_zip.pop(fragment_to_check.uid, None)
 
             else:
                 overlapped_pos_list = list(overlapped_pos)

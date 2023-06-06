@@ -17,58 +17,6 @@ from system.global_vars import GlobalVars
 
 
 class Filament(object):
-    """
-    A class representing a filament section bound to a DNA molecule in the genome.
-
-    Parameters
-    ----------
-    sequence : str
-        DNA sequence of the invading filament.
-    name : str
-        Name of the filament.
-
-    Attributes
-    ----------
-    sequence : str
-        DNA sequence of the invading filament.
-    _length : int
-        Total length of the filament sequence.
-    name : str
-        Name of the filament.
-    microhomologies : List[microhomology.MicroHomology]
-        List containing all microhomologies present in the filament, each as a Microhomology object,
-        with their own attributes.
-    micro_occurrences : np.ndarray
-        Array of number of occurrences in the genome for each microhomology.
-    micro_probabilities : np.ndarray
-        Array of probabilities of being chosen for each microhomology.
-    contacts_bins : dict
-        Dictionary containing information about the contact bins.
-    fragments : Dict[int, Fragment]
-        Dictionary containing Fragment objects with their unique identifiers as keys.
-    dloops : Dict[int, Dloop]
-        Dictionary containing Dloop objects with their unique identifiers as keys.
-    _length: int
-        length of the filament (in bp)
-    nb_rad54 : int
-        Number of RAD54 proteins to place on the filament.
-    nb_rdh54 : int
-        Number of RDH54 proteins to place on the filament.
-    rad54_positions : np.ndarray
-        Numpy array of RAD54 protein positions on the filament.
-    rad54_positions : np.ndarray
-        Numpy array of RDH54 protein positions on the filament.
-    rad54_rdh54_positions: np.ndarray
-        Numpy array of RAD54 and RDH54 protein positions on the filament, in ascending order.
-    _forbidden_sites: set
-        contains positions of newly placed rad54, and around them
-        where microhomologies cannot bound (it prevents from overlapping).
-    rad54_footprint : int
-        Footprint size of the proteins on the filament.
-    rad54_tolerance : int
-        Tolerance of mismatches allowed inside a rad54.
-        Generally, in the form of 1 mismatch allowed avery n nts
-    """
 
     def __init__(self, sequence: str, name: str, micro_size: int):
 
@@ -89,6 +37,9 @@ class Filament(object):
         self.micro_probabilities: np.ndarray = np.zeros(self._nb_sites, dtype=np.float64)
         self.contacts_bins: dict = {}
         self.fragments: Dict[int: Fragment] = {}
+        self.nascent_fragments: Dict[int: Fragment] = {}
+        self.fragments_to_extend: Dict[int: Fragment] = {}
+        self.fragments_to_zip: Dict[int: Fragment] = {}
         self.dloops: Dict[int: Dloop] = {}
         self.occupancy_state: np.ndarray = np.zeros(self._length, dtype=int)
         self.records: FilamentRecordData = FilamentRecordData()
