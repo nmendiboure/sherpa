@@ -112,8 +112,6 @@ def pre_extension(
             continue
 
         #   Finally if the fragment is extendable at both side, it will become 'extendable' (self attribute)
-
-        filament.fragments[fragment.uid].extendable = 'yes'
         filament.fragments_to_extend[fragment.uid] = fragment
 
 
@@ -397,10 +395,7 @@ def zippering(
         else:
             donor_type = 'dispersed'
 
-        if fragment_ends in discontinued:
-            fragment.extendable = 'yes'
-        else:
-            fragment.extendable = 'nomore'
+        if fragment_ends not in discontinued:
             filament.fragments_to_extend.pop(fragment.uid)
 
         fragment.ends_type = fragment_ends

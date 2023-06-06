@@ -17,7 +17,6 @@ class Fragment(object):
         self.donor_bin = 'null'
         self.donor_type = 'null'
         self.ends_type = 'null'
-        self.extendable = 'no'
 
 
 class Dloop(object):
