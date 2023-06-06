@@ -227,7 +227,6 @@ def zippering(
         }
 
         #   Deep copy of the current candidate fragment
-        new_fragment = fragment.deepcopy()
         donor_chr_id = fragment.donor_chr
         donor_chr_seq = ""
         donor_direction = fragment.donor_strand
@@ -290,14 +289,14 @@ def zippering(
                     stop_right = 'mm'
                     break
                 else:
-                    new_fragment.mismatches_positions.append(fragment_pos_right)
+                    fragment.mismatches_positions.append(fragment_pos_right)
             else:
                 consecutive_mm_counter_right = 0
-            new_fragment.sequence += f
-            new_fragment.size += 1
-            new_fragment.span[1] = fragment_pos_right
-            new_fragment.positions.append(fragment_pos_right)
-            new_fragment.donor_positions.append(current_donor_pos_right)
+            fragment.sequence += f
+            fragment.size += 1
+            fragment.span[1] = fragment_pos_right
+            fragment.positions.append(fragment_pos_right)
+            fragment.donor_positions.append(current_donor_pos_right)
 
         """
         #####################################################################
@@ -351,15 +350,15 @@ def zippering(
                     mismatches_positions_left.append(fragment_pos_left)
             else:
                 consecutive_mm_counter_left = 0
-            new_fragment.sequence = f + new_fragment.sequence
-            new_fragment.size += 1
-            new_fragment.span[0] = fragment_pos_left
+            fragment.sequence = f + fragment.sequence
+            fragment.size += 1
+            fragment.span[0] = fragment_pos_left
             new_positions_left.append(fragment_pos_left)
             donor_positions_left.append(current_donor_pos_left)
 
-        new_fragment.positions = new_positions_left[::-1] + new_fragment.positions
-        new_fragment.donor_positions = donor_positions_left[::-1] + new_fragment.donor_positions
-        new_fragment.mismatches_positions = mismatches_positions_left[::-1] + new_fragment.mismatches_positions
+        fragment.positions = new_positions_left[::-1] + fragment.positions
+        fragment.donor_positions = donor_positions_left[::-1] + fragment.donor_positions
+        fragment.mismatches_positions = mismatches_positions_left[::-1] + fragment.mismatches_positions
 
         """
         #####################################################################
@@ -368,7 +367,7 @@ def zippering(
         """
 
         check_overlapped_fragments(
-            current_fragment=new_fragment,
+            current_fragment=fragment,
             filament=filament,
             extendable=extendable,
             blacklist=extendable_blacklist)
@@ -399,24 +398,23 @@ def zippering(
             donor_type = 'dispersed'
 
         if fragment_ends in discontinued:
-            new_fragment.extendable = 'yes'
+            fragment.extendable = 'yes'
         else:
-            new_fragment.extendable = 'nomore'
-        new_fragment.ends_type = fragment_ends
-        new_fragment.donor_type = donor_type
-        filament.fragments[fragment.uid] = new_fragment
+            fragment.extendable = 'nomore'
+            filament.fragments_to_extend.pop(fragment.uid)
 
-        if new_fragment.donor_type in ['potential', 'partial']:
-            rad54_mask = new_fragment.positions[-filament.rad54_footprint:]
-            rad54_inner_mismatches = [m for m in new_fragment.mismatches_positions if m in rad54_mask]
+        fragment.ends_type = fragment_ends
+        fragment.donor_type = donor_type
+
+        if fragment.donor_type in ['potential', 'partial']:
+            rad54_mask = fragment.positions[-filament.rad54_footprint:]
+            rad54_inner_mismatches = [m for m in fragment.mismatches_positions if m in rad54_mask]
             if len(rad54_inner_mismatches) == 1 and filament.rad54_tolerance <= 1:
                 continue
             elif any(np.diff(rad54_inner_mismatches) <= filament.rad54_tolerance):
                 continue
             else:
-                filament.fragments_to_zip[fragment.uid] = new_fragment
-
-        filament.fragments_to_extend.pop(fragment.uid)
+                filament.fragments_to_zip[fragment.uid] = fragment
 
 
 def check_overlapped_fragments(

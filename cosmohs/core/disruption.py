@@ -69,8 +69,6 @@ def fragment_disruption(filament: Filament, koff1: float):
 
     fragments_to_remove = []
     for uid, fragment in list(filament.fragments.items()):
-        if fragment.invaded == 'yes':
-            continue
         nb_homologies = fragment.size - len(fragment.mismatches_positions)
         weighted_koff1 = compute_koff1(koff=koff1, x=nb_homologies)
 
@@ -153,12 +151,10 @@ def dloop_disruption(filament: Filament, koff2: int | float):
         return
 
     for ii_dlp, (dlp_uid, dloop) in enumerate(list(filament.dloops.items())):
-        zipped_fragment_uid = dloop.fragment_uid
         weighted_koff2 = compute_koff2(koff2, dloop.size)
 
         #   Draw at random a float between [0, 1[ with uniform low
         if random.random() < weighted_koff2:
             filament.records.koff2_disruptions_count += 1
             filament.records.koff2_disruptions_cum_size += filament.dloops[dlp_uid].size
-            del filament.fragments[zipped_fragment_uid]
-            del filament.dloops[dlp_uid]
+            filament.dloops.pop(dlp_uid)

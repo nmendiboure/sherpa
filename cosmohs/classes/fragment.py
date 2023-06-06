@@ -1,66 +1,8 @@
-from typing import Tuple, List
+from typing import List
 
 
 class Fragment(object):
-    """
-    A class representing a fragment section of a filament bound to a DNA molecule in the genome.
-
-    Attributes
-    ----------
-    sequence : str
-        Sequence of the fragment.
-    uid : int
-        Unique identifier of the fragment.
-    size : int
-        Length of the sequence.
-    positions : List[int]
-        List containing all the positions of the fragment on the filament.
-    span : List[int]
-        List containing the first and last position of the fragment on the filament.
-    mismatches_positions : List[int]
-        List of positions in the fragment where the corresponding nucleotide
-        is not the same on the filament as on the donor.
-    donor_positions : List[int]
-        List containing all the chromosomal positions for the donor with which the fragment is associated.
-        Refer to donor_chr and donor_strand to know the chr and the direction of the strand
-    creation_time : int
-        Creation time of the fragment.
-    donor_chr : str
-        Chromosome where the fragment is associated with in the genome.
-    donor_strand : str
-        negative strand (3to5) or positive strand (5to3) of the donor
-    donor_bin : str
-        Chromosomal bin regions where the fragment is associated with in the genome.
-    donor_type : str
-        Indicates if the DNA molecule associated with the fragment is
-        considered as a potential donor for recombination.
-    ends_type : str
-        Type of ends of the fragment.
-    extendable : str
-        Indicates if the fragment is extendable at both ends of its sequence ('yes', 'no', or 'nomore').
-    invaded : str
-        Indicates if the fragment has been zipped, i.e.,
-        if a RAD54 has formed a D-loop on this filament ('yes' or 'no').
-
-    Methods
-    -------
-    __init__(sequence: str, uid: int)
-        Initialize a new Fragment object.
-    deepcopy() -> Fragment
-        Create a deep copy of the current Fragment object.
-    """
-
     def __init__(self, sequence, uid):
-        """
-        Initialize a new Fragment object.
-
-        Parameters
-        ----------
-        sequence : str
-            Sequence of the fragment.
-        uid : int
-            Unique identifier of the fragment.
-        """
 
         self.sequence = sequence
         self.uid = uid
@@ -76,30 +18,19 @@ class Fragment(object):
         self.donor_type = 'null'
         self.ends_type = 'null'
         self.extendable = 'no'
-        self.invaded = 'no'
 
-    def deepcopy(self):
-        """
-        Create a deep copy of the current Fragment object.
 
-        Returns
-        -------
-        Fragment
-            A new Fragment object with the same attributes as the current object.
-        """
-        copy_object = Fragment(sequence=self.sequence, uid=self.uid)
-        copy_object.size = self.size
-        copy_object.positions = [pos for pos in self.positions]
-        copy_object.span = [span for span in self.span]
-        copy_object.mismatches_positions = [mm for mm in self.mismatches_positions]
-        copy_object.donor_positions = [dpos for dpos in self.donor_positions]
-        copy_object.creation_time = self.creation_time
-        copy_object.donor_chr = self.donor_chr
-        copy_object.donor_strand = self.donor_strand
-        copy_object.donor_bin = self.donor_bin
-        copy_object.donor_type = self.donor_type
-        copy_object.ends_type = self.ends_type
-        copy_object.extendable = self.extendable
-        copy_object.invaded = self.invaded
-        return copy_object
+class Dloop(object):
+    def __init__(self, fragment: Fragment, time: int):
+
+        self.creation_time: int = time
+        self.uid: int = fragment.span[1]
+        self.span: List[int] = fragment.span
+        self.size: int = fragment.size
+        self.comp: str = fragment.ends_type
+        self.positions: List[int] = fragment.positions
+        self.donor_positions: List[int] = fragment.donor_positions
+        self.donor_chr: str = fragment.donor_chr
+        self.donor_strand: str = fragment.donor_strand
+        self.donor_bin: str = fragment.donor_bin
 

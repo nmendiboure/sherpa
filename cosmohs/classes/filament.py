@@ -4,13 +4,13 @@ import plotly.graph_objs as go
 from os.path import join
 from plotly.subplots import make_subplots
 from typing import List, Dict
+from collections import defaultdict
 
 from utils.tools import varange
 
-from classes.fragment import Fragment
+from classes.fragment import Fragment, Dloop
 from classes.donor import Donor
 from classes.microhomology import MicroHomology
-from classes.dloop import Dloop
 from system.experiment import FilamentRecordData
 
 from system.global_vars import GlobalVars
@@ -79,6 +79,9 @@ class Filament(object):
 
     def clear_occupancies(self):
         self.fragments = {}
+        self.fragments_to_extend = {}
+        self.nascent_fragments = {}
+        self.fragments_to_zip = {}
         self.dloops = {}
         self.occupancy_state = np.zeros(self._length, dtype=int)
         self.records = FilamentRecordData()
@@ -176,14 +179,21 @@ class Filament(object):
         first_fragments_pos = [fragment.positions[0] for fragment in self.fragments.values()]
         last_fragments_pos = [fragment.positions[-1] for fragment in self.fragments.values()]
 
+        first_dloops_pos = [dloop.span[0] for dloop in self.dloops.values()]
+        last_dloops_pos = [dloop.span[1] for dloop in self.dloops.values()]
+
         for fragment in self.fragments.values():
             occupied_pos.update(fragment.positions)
+        for dloop in self.dloops.values():
+            occupied_pos.update(dloop.positions)
 
         #   Compute all the position either already occupied either that can not be occupied because to close to a
         #   microhomology (risk of overlapping)
         rm = occupied_pos.union(
             set(varange(first_fragments_pos, n)),
             set(varange(last_fragments_pos, n)),
+            set(varange(first_dloops_pos, n)),
+            set(varange(last_dloops_pos, n)),
             self._forbidden_sites)
 
         new_indices = self.indices.difference(rm)
@@ -213,35 +223,46 @@ class Filament(object):
         """
         self.occupancy_state = np.zeros(self._length, dtype=np.int8)
         occupancy_mapping = {(False, False): 1, (True, False): 2, (False, True): 3, (True, True): 4}
+        # Use default dict with int as the default value type
+        bins_contacts = defaultdict(int)
 
-        bins_contacts = {}
         for fragment in self.fragments.values():
-            if fragment.donor_bin not in bins_contacts:
-                bins_contacts[fragment.donor_bin] = 1
-            else:
-                bins_contacts[fragment.donor_bin] += 1
-
             is_homologous = False
             for donor in donors:
-                is_homologous = (
+                if (
                         fragment.donor_chr == donor.chr
                         and fragment.donor_strand == donor.strand
                         and fragment.donor_bin in donor.bins
                         and fragment.donor_positions[0] in donor.positions
-                )
-                if is_homologous:
+                ):
+                    is_homologous = True
                     break
 
-            is_invaded = fragment.invaded == "yes"
-            occupancy_key = (is_homologous, is_invaded)
-
+            occupancy_key = (is_homologous, False)
             self.occupancy_state[list(fragment.positions)] = occupancy_mapping[occupancy_key]
+            bins_contacts[fragment.donor_bin] += 1  # Increment the count
 
-        bounds = np.count_nonzero(self.occupancy_state)
-        heterologies = np.count_nonzero(np.logical_or(self.occupancy_state == 1, self.occupancy_state == 3))
-        homologies = np.count_nonzero(np.logical_or(self.occupancy_state == 2, self.occupancy_state == 4))
+        for dloop in self.dloops.values():
+            is_homologous = False
+            for donor in donors:
+                if (
+                        dloop.donor_chr == donor.chr
+                        and dloop.donor_strand == donor.strand
+                        and dloop.donor_bin in donor.bins
+                        and dloop.donor_positions[0] in donor.positions
+                ):
+                    is_homologous = True
+                    break
 
-        #   Look at the homology percentage on the filament
+            occupancy_key = (is_homologous, True)
+            self.occupancy_state[list(dloop.positions)] = occupancy_mapping[occupancy_key]
+            bins_contacts[dloop.donor_bin] += 1  # Increment the count
+
+        bounds = np.sum(self.occupancy_state != 0)
+        heterologies = np.sum(np.logical_or(self.occupancy_state == 1, self.occupancy_state == 3))
+        homologies = np.sum(np.logical_or(self.occupancy_state == 2, self.occupancy_state == 4))
+
+        # Look at the homology percentage on the filament
         homology_percentage = (homologies / self._length) * 100
 
         if homology_percentage >= 10:
@@ -256,7 +277,7 @@ class Filament(object):
                     if np.isnan(self.records.fifty_percents_homologous_time):
                         self.records.fifty_percents_homologous_time = self.time
 
-        return bounds, heterologies, homologies, bins_contacts
+        return bounds, heterologies, homologies, dict(bins_contacts)
 
     """
     ##################################

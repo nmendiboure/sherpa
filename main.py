@@ -21,10 +21,10 @@ if __name__ == '__main__':
     """
 
     batch_params = dict(
-        seed=999, timepoints=10000, cpu=args.cpu, cells=125, binsize=20000,
+        seed=999, timepoints=10000, cpu=args.cpu, cells=1, binsize=20000,
         make_plots=True, profiler=False, progressbar=True)
 
-    batch = Batch(params=batch_params, name="batch2")
+    batch = Batch(params=batch_params, name="batch3")
     batch.mkdir(cwd=cwd, clear_cache=False)
     print(batch)
     batch.create_genome(genome_name,  f"Genome_{genome_name}.fa", "")
@@ -54,7 +54,7 @@ if __name__ == '__main__':
     """
 
     simu_params_list = [
-        dict(kon=0.9, koff1=0.5, koff2=0.005, ke1=0.0000025, ke2=0.0000025, prop_rad54=1/200,
+        dict(kon=0.9, koff1=0.4, koff2=0.005, ke1=0.0000025, ke2=0.0000025, prop_rad54=1/200,
              prop_rdh54=1/600, rad54_footprint=8, rad54_tolerance=2, mm_threshold=3, mm_consecutive=3),
         ]
 

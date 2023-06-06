@@ -4,10 +4,9 @@ import bisect
 from typing import List, Dict
 
 from classes.filament import Filament
-from classes.fragment import Fragment
+from classes.fragment import Fragment, Dloop
 from classes.genome import Genome
 from classes.donor import Donor
-from classes.dloop import Dloop
 
 """
 #########################################################################################################
@@ -261,19 +260,15 @@ def dloop_formation(filament: Filament, donors: List[Donor]):
     zippable = [f for f in filament.fragments_to_zip.values()]
     for fragment in zippable:
         current_rad54 = fragment.span[1]
-        new_dloop = Dloop(uid=current_rad54)
+        new_dloop = Dloop(fragment, filament.time)
 
-        new_dloop.comp = fragment.ends_type
-        new_dloop.span = fragment.span
-        new_dloop.type = fragment.donor_type
-        new_dloop.size = new_dloop.span[1] - new_dloop.span[0] + 1
-        new_dloop.fragment_uid = fragment.uid
-        new_dloop.creation_time = filament.time
-        new_dloop.donor_positions = fragment.donor_positions
-        new_dloop.donor_bin = fragment.donor_bin
+        # if filament.dloops:
+        #     for dloop in filament.dloops.values():
+        #         if dloop.span[0] == new_dloop.span[1] + 1:
+        #             pass
+        #         elif dloop.span[1] == new_dloop.span[0] - 1:
+        #             pass
 
-        #   Just keep up to date the filament occupancies
-        filament.fragments[fragment.uid].invaded = 'yes'
         filament.dloops[current_rad54] = new_dloop
 
         #   Count the number of overall formed dloop
@@ -282,10 +277,12 @@ def dloop_formation(filament: Filament, donors: List[Donor]):
         #   Count the number of formed dloop on the expected donor
         #   and record the first time a dloop is made with it
         for donor in donors:
-            if (fragment.donor_chr == donor.chr
+            if (
+                    fragment.donor_chr == donor.chr
                     and fragment.donor_strand == donor.strand
                     and fragment.donor_bin in donor.bins
-                    and fragment.donor_positions[0] in donor.positions):
+                    and fragment.donor_positions[0] in donor.positions
+            ):
 
                 filament.records.homologous_dloops_count += 1
                 filament.records.homologous_dloops_cum_size += new_dloop.size
@@ -303,6 +300,7 @@ def dloop_formation(filament: Filament, donors: List[Donor]):
         if np.isnan(filament.records.first_dloop_time):
             filament.records.first_dloop_time = filament.time
 
+        filament.fragments.pop(fragment.uid)
         filament.fragments_to_zip.pop(fragment.uid)
 
 

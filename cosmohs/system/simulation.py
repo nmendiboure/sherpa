@@ -246,7 +246,7 @@ class Simu(object):
                     t_pbar.reset()
                 for t in range(timepoints):
                     global_vars.timepoint = t
-                    if len(filament.fragments) > 0:
+                    if filament.fragments:
                         """
                         #####################################################################
                         #######           EXTEND FRAGMENTS THAT ARE EXTENDABLE        #######
