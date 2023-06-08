@@ -6,8 +6,6 @@ from plotly.subplots import make_subplots
 from typing import List, Dict
 from collections import defaultdict
 
-from utils.tools import varange
-
 from classes.fragment import Fragment, Dloop
 from classes.donor import Donor
 from classes.microhomology import MicroHomology
@@ -170,33 +168,23 @@ class Filament(object):
             Set of indices for free sites on the filament, not already bound to something.
         """
 
-        n = self.microsize - 1 + self._inter_mh_gap
+        n = self.microsize - 1
+        s = self._inter_mh_gap
 
-        #   Get al occupied sites, in the for of list[fragment_positions]
-        #   For each fragment positions, take into account the n positions before the first one
-        #   For each fragment positions, take into account the n positions after the last one
         occupied_pos = set()
-        first_fragments_pos = [fragment.positions[0] for fragment in self.fragments.values()]
-        last_fragments_pos = [fragment.positions[-1] for fragment in self.fragments.values()]
-
-        first_dloops_pos = [dloop.span[0] for dloop in self.dloops.values()]
-        last_dloops_pos = [dloop.span[1] for dloop in self.dloops.values()]
-
         for fragment in self.fragments.values():
             occupied_pos.update(fragment.positions)
+            occupied_pos.update(range(fragment.span[0] - n - s, fragment.span[0]))
+            occupied_pos.update(range(fragment.span[1] + 1, fragment.span[1] + 1 + s))
+
+        # Add positions of d-loops and their surrounding positions to occupied_pos
         for dloop in self.dloops.values():
             occupied_pos.update(dloop.positions)
+            occupied_pos.update(range(dloop.span[0] - n - s, dloop.span[0]))
+            occupied_pos.update(range(dloop.span[1] + 1, dloop.span[1] + 1 + s))
 
-        #   Compute all the position either already occupied either that can not be occupied because to close to a
-        #   microhomology (risk of overlapping)
-        rm = occupied_pos.union(
-            set(varange(first_fragments_pos, n)),
-            set(varange(last_fragments_pos, n)),
-            set(varange(first_dloops_pos, n)),
-            set(varange(last_dloops_pos, n)),
-            self._forbidden_sites)
+        new_indices = self.indices - (occupied_pos | self._forbidden_sites)
 
-        new_indices = self.indices.difference(rm)
         #   add weight for each site to be chosen according to
         #   its probability in genome occurrence in res final results variable
         res = {x: self.micro_probabilities[x] for x in new_indices}
@@ -322,7 +310,11 @@ class Filament(object):
         self.rad54_rdh54_positions = positions
         self.rad54_positions = rad54_positions
         self.rdh54_positions = rdh54_positions
-        self._forbidden_sites = set(varange(positions.ravel(), self.microsize - 1))
+
+        self._forbidden_sites = set(positions.ravel())
+        for p in positions[:, 0]:
+            for j in range(p - (self.microsize - 1), p):
+                self._forbidden_sites.add(j)
 
     def count_invaded_nts(self):
         """
