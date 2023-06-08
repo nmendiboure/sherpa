@@ -221,10 +221,12 @@ def genome_wide_sei(
 
         #   Count the associations made on the donor(s)
         for donor in donors:
-            if (new_fragment.donor_chr == donor.chr
+            if (
+                    new_fragment.donor_chr == donor.chr
                     and new_fragment.donor_strand == donor.strand
                     and new_fragment.donor_bin in donor.bins
-                    and new_fragment.donor_positions[0] in donor.positions):
+                    and new_fragment.donor_positions[0] in donor.positions
+            ):
                 filament.records.homologous_matches_count += 1
                 break
 

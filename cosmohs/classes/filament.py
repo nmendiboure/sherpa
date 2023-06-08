@@ -239,7 +239,7 @@ class Filament(object):
                     break
 
             occupancy_key = (is_homologous, False)
-            self.occupancy_state[list(fragment.positions)] = occupancy_mapping[occupancy_key]
+            self.occupancy_state[fragment.positions] = occupancy_mapping[occupancy_key]
             bins_contacts[fragment.donor_bin] += 1  # Increment the count
 
         for dloop in self.dloops.values():
@@ -255,7 +255,7 @@ class Filament(object):
                     break
 
             occupancy_key = (is_homologous, True)
-            self.occupancy_state[list(dloop.positions)] = occupancy_mapping[occupancy_key]
+            self.occupancy_state[dloop.positions] = occupancy_mapping[occupancy_key]
             bins_contacts[dloop.donor_bin] += 1  # Increment the count
 
         bounds = np.sum(self.occupancy_state != 0)

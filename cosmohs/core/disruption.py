@@ -68,20 +68,20 @@ def fragment_disruption(filament: Filament, koff1: float):
             return koff / 100
 
     fragments_to_remove = []
-    for uid, fragment in list(filament.fragments.items()):
+    for fragment in filament.fragments.values():
         nb_homologies = fragment.size - len(fragment.mismatches_positions)
         weighted_koff1 = compute_koff1(koff=koff1, x=nb_homologies)
 
         # Draw at random a float between [0, 1[ with uniform low
         if random.random() < weighted_koff1:
-            fragments_to_remove.append(uid)
-            filament.records.koff1_disruptions_count += 1
-            filament.records.koff1_disruptions_cum_size += fragment.size
+            fragments_to_remove.append(fragment)
 
-    for uid in fragments_to_remove:
-        filament.fragments.pop(uid)
-        filament.fragments_to_extend.pop(uid, None)
-        filament.fragments_to_zip.pop(uid, None)
+    for fragment in fragments_to_remove:
+        filament.records.koff1_disruptions_count += 1
+        filament.records.koff1_disruptions_cum_size += fragment.size
+        filament.fragments.pop(fragment.uid)
+        filament.fragments_to_extend.pop(fragment.uid, None)
+        filament.fragments_to_zip.pop(fragment.uid, None)
 
 
 """"
@@ -150,11 +150,16 @@ def dloop_disruption(filament: Filament, koff2: int | float):
     if not filament.dloops:
         return
 
-    for ii_dlp, (dlp_uid, dloop) in enumerate(list(filament.dloops.items())):
+    dloops_to_remove = []
+    for dloop in filament.dloops.values():
         weighted_koff2 = compute_koff2(koff2, dloop.size)
 
         #   Draw at random a float between [0, 1[ with uniform low
         if random.random() < weighted_koff2:
+            dloops_to_remove.append(dloop)
+
+    if len(dloops_to_remove) > 0:
+        for dloop in dloops_to_remove:
             filament.records.koff2_disruptions_count += 1
-            filament.records.koff2_disruptions_cum_size += filament.dloops[dlp_uid].size
-            filament.dloops.pop(dlp_uid)
+            filament.records.koff2_disruptions_cum_size += filament.dloops[dloop.uid].size
+            filament.dloops.pop(dloop.uid)
