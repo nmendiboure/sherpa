@@ -1,4 +1,5 @@
 import numpy as np
+import numba as nb
 import random
 import bisect
 from typing import List, Dict
@@ -44,7 +45,7 @@ def weighted_choice(choices: list, weights: list | np.ndarray, make_cumsum=True)
     """
 
     if make_cumsum:
-        cum_weights = np.cumsum(weights)
+        cum_weights = np_cumsum_numba(weights)
     else:
         cum_weights = weights
 
@@ -90,6 +91,16 @@ def filter_lists(choices, *lists):
         the elements corresponding to `True` in `choices`.
     """
     return [[x for success, x in zip(choices, list_) if success] for list_ in lists]
+
+
+@nb.njit
+def np_cumsum_numba(arr):
+    n = arr.shape[0]
+    result = np.zeros(n, dtype=np.float64)
+    result[0] = arr[0]
+    for i in range(1, n):
+        result[i] = result[i-1] + arr[i]
+    return result
 
 
 """"
@@ -162,7 +173,9 @@ def genome_wide_sei(
             #       1) the probability for the filament to contact a specific bin
             #       2) the number of occurrence a microhomology occurs in that specific bin
 
-            current_match = weighted_choice(list(open_sites.keys()), list(open_sites.values()))
+            choices = list(open_sites.keys())
+            weights = np.fromiter(open_sites.values(), dtype=np.float64)
+            current_match = weighted_choice(choices, weights)
 
         #   Now for the current match we want to check every bin in which this microhomology may be present
         current_microhomology = filament.microhomologies[current_match]
