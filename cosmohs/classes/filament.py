@@ -158,8 +158,7 @@ class Filament(object):
     ####################################
     """
 
-    def find_open_sites(self) -> Dict[int, float]:
-
+    def find_open_sites(self) -> set:
         """
         Identify the free sites on the filament for microhomology binding.
         Returns
@@ -172,23 +171,21 @@ class Filament(object):
         s = self._inter_mh_gap
 
         occupied_pos = set()
+
+        def update_occupied_positions(positions, span):
+            occupied_pos.update(positions)
+            occupied_pos.update(range(span[0] - n - s, span[0]))
+            occupied_pos.update(range(span[1] + 1, span[1] + 1 + s))
+
         for fragment in self.fragments.values():
-            occupied_pos.update(fragment.positions)
-            occupied_pos.update(range(fragment.span[0] - n - s, fragment.span[0]))
-            occupied_pos.update(range(fragment.span[1] + 1, fragment.span[1] + 1 + s))
+            update_occupied_positions(fragment.positions, fragment.span)
 
         # Add positions of d-loops and their surrounding positions to occupied_pos
         for dloop in self.dloops.values():
-            occupied_pos.update(dloop.positions)
-            occupied_pos.update(range(dloop.span[0] - n - s, dloop.span[0]))
-            occupied_pos.update(range(dloop.span[1] + 1, dloop.span[1] + 1 + s))
+            update_occupied_positions(dloop.positions, dloop.span)
 
-        new_indices = self.indices - (occupied_pos | self._forbidden_sites)
-
-        #   add weight for each site to be chosen according to
-        #   its probability in genome occurrence in res final results variable
-        res = {x: self.micro_probabilities[x] for x in new_indices}
-        return res
+        res = self.indices - (occupied_pos | self._forbidden_sites)
+        return set(res)
 
     def get_binding_states(self, donors: List[Donor]):
         """

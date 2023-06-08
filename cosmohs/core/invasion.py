@@ -2,7 +2,7 @@ import numpy as np
 import numba as nb
 import random
 import bisect
-from typing import List, Dict
+from typing import List
 
 from classes.filament import Filament
 from classes.fragment import Fragment, Dloop
@@ -140,7 +140,7 @@ def genome_wide_sei(
     """
     #   Find on the filament the sites that have not been bound to a DNA molecule
     #   Don't let those already occupied be chosen
-    open_sites: Dict[int, float] = filament.find_open_sites()
+    open_sites: set = filament.find_open_sites()
 
     #   nascent_fragments that will be formed at this time point
     filament.nascent_fragments = {}
@@ -173,8 +173,8 @@ def genome_wide_sei(
             #       1) the probability for the filament to contact a specific bin
             #       2) the number of occurrence a microhomology occurs in that specific bin
 
-            choices = list(open_sites.keys())
-            weights = np.fromiter(open_sites.values(), dtype=np.float64)
+            choices = list(open_sites)
+            weights = filament.micro_probabilities[choices]
             current_match = weighted_choice(choices, weights)
 
         #   Now for the current match we want to check every bin in which this microhomology may be present
@@ -200,8 +200,7 @@ def genome_wide_sei(
         #   To be sure that the next matches will not overlap with the previous ones,
         #   we have to remove from the index the 7 positions upstream and downstream of the match.
         sites_to_remove = range(current_match - n, current_match + n + 1)
-        for site in sites_to_remove:
-            open_sites.pop(site, None)
+        open_sites -= set(sites_to_remove)
 
         if not open_sites:
             break
