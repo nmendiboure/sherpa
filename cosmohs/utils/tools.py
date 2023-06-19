@@ -109,5 +109,4 @@ def reverse_chr_bin_and_pos(chr_len, current_bin, current_bin_pos, bin_size):
 
 if __name__ == '__main__':
     my_array = np.array([10, 20, 30, 40])
-    print(varange(my_array, 2))
     print("debug mode : " + str(is_debug()))
