@@ -11,12 +11,12 @@ class Fragment(object):
         self.span: List[int] = []
         self.mismatches_positions: List[int] = []
         self.donor_positions: List[int] = []
+        self.ends: List[str] = []
         self.creation_time = 0
         self.donor_chr = 'null'
         self.donor_strand = 'null'
         self.donor_bin = 'null'
         self.donor_type = 'null'
-        self.ends_type = 'null'
 
 
 class Dloop(object):
@@ -26,7 +26,7 @@ class Dloop(object):
         self.uid: int = fragment.span[1]
         self.span: List[int] = fragment.span
         self.size: int = fragment.size
-        self.comp: str = fragment.ends_type
+        self.ends: List[str] = []
         self.positions: List[int] = fragment.positions
         self.donor_positions: List[int] = fragment.donor_positions
         self.donor_chr: str = fragment.donor_chr

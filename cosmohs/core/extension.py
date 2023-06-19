@@ -398,7 +398,7 @@ def zippering(
         if fragment_ends not in discontinued:
             filament.fragments_to_extend.pop(fragment.uid)
 
-        fragment.ends_type = fragment_ends
+        fragment.ends = [stop_left, stop_right]
         fragment.donor_type = donor_type
 
         if fragment.donor_type in ['potential', 'partial']:
