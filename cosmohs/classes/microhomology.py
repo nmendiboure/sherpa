@@ -43,7 +43,6 @@ class MicroHomology(object):
         self.chr_bins_pos: dict = {}
 
     def choose_location_within_bin(self, genome: Genome, current_bin: str):
-
         chr_id, bin_start, bin_end = current_bin.split('_')
         bin_start = int(bin_start)
         bin_end = int(bin_end)
@@ -53,9 +52,8 @@ class MicroHomology(object):
         candidates_3_to_5 = self.chr_bins_pos[chr_id][bin_start][1]
 
         all_candidates = candidates_5_to_3 + candidates_3_to_5
-        random_index = random.randint(0, len(all_candidates) - 1)
+        random_index = random.randrange(len(all_candidates))
         bin_location = all_candidates[random_index]
-
         if bin_location in candidates_5_to_3:
             strand = '5to3'
             location = bin_start + bin_location
@@ -67,8 +65,8 @@ class MicroHomology(object):
                 current_bin_pos=bin_location,
                 bin_size=bin_size
             )
-
             location = wt_to_ck_bin + wt_to_ck_pos
 
         chrom = chr_id
         return chrom, strand, location
+
