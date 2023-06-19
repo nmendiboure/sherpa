@@ -274,14 +274,30 @@ def dloop_formation(filament: Filament, donors: List[Donor]):
     zippable = [f for f in filament.fragments_to_zip.values()]
     for fragment in zippable:
         current_rad54 = fragment.span[1]
-        new_dloop = Dloop(fragment, filament.time)
+        new_dloop = Dloop(filament.time)
+        new_dloop.create_from_fragment(fragment)
 
-        # if filament.dloops:
-        #     for dloop in filament.dloops.values():
-        #         if dloop.span[0] == new_dloop.span[1] + 1:
-        #             pass
-        #         elif dloop.span[1] == new_dloop.span[0] - 1:
-        #             pass
+        if filament.dloops:
+            for dloop in filament.dloops.values():
+                if (
+                        dloop.span[0] == new_dloop.span[1] + 1
+                        and dloop.donor_positions[0] == new_dloop.donor_positions[-1] + 1
+                        and dloop.donor_chr == new_dloop.donor_chr
+                        and dloop.donor_strand == new_dloop.donor_strand
+                ):
+                    mega_dloop = Dloop(filament.time)
+                    mega_dloop.create_from_dloops(dloop1=new_dloop, dloop2=dloop)
+                    pass
+
+                elif (
+                        dloop.span[1] == new_dloop.span[0] - 1
+                        and dloop.donor_positions[-1] == new_dloop.donor_positions[0] - 1
+                        and dloop.donor_chr == new_dloop.donor_chr
+                        and dloop.donor_strand == new_dloop.donor_strand
+                ):
+                    mega_dloop = Dloop(filament.time)
+                    mega_dloop.create_from_dloops(dloop1=dloop, dloop2=new_dloop)
+                    pass
 
         filament.dloops[current_rad54] = new_dloop
 
