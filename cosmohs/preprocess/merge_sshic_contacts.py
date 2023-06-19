@@ -126,7 +126,7 @@ def merge_contacts(
 
 if __name__ == '__main__':
     merge_contacts(
-        inputs_dir="../../data/inputs/sshic",
+        inputs_dir="../../data/inputs/sshic/donor_free",
         bins_size=20000,
         probes_to_keep=['18605', '18611', '18614', '18589'],
     )
