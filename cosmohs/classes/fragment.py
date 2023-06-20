@@ -47,16 +47,29 @@ class Dloop(object):
         self.donor_bin: str = fragment.donor_bin
 
     def create_from_dloops(self, dloop1: 'Dloop', dloop2: 'Dloop'):
-        self.inception |= {dloop1, dloop2}
-        self.inception |= \
-            (dloop1.inception if dloop1.inception else set()) | (dloop2.inception if dloop2.inception else set())
+        if any([dloop1.inception, dloop2.inception]):
+            self.inception = dloop1.inception.union(dloop2.inception)
+        else:
+            self.inception = {dloop1, dloop2}
 
         self.uid: int = dloop2.uid
         self.span: List[int] = [dloop1.span[0], dloop2.span[1]]
-        self.size: int = dloop1.size + dloop2.size
+        self.size: int = self.span[1] - self.span[0] + 1
         self.ends: List[str] = [dloop1.ends[0], dloop2.ends[1]]
         self.positions: List[int] = dloop1.positions + dloop2.positions
         self.donor_positions: List[int] = dloop1.donor_positions + dloop2.donor_positions
         self.donor_chr: str = dloop1.donor_chr
         self.donor_strand: str = dloop1.donor_strand
         self.donor_bin: str = dloop1.donor_bin
+
+    def is_adjacent(self, other: 'Dloop') -> int:
+        """
+        Check if two dloops are adjacent to each other on the filament and on the donor.
+        """
+        if self.donor_chr == other.donor_chr and self.donor_strand == other.donor_strand:
+            if self.span[1] == other.span[0] - 1 and self.donor_positions[-1] == other.donor_positions[0] - 1:
+                return 1
+            elif self.span[0] == other.span[1] + 1 and self.donor_positions[0] == other.donor_positions[-1] + 1:
+                return 2
+
+        return 0
