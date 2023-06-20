@@ -271,60 +271,122 @@ def dloop_formation(filament: Filament, donors: List[Donor]):
         original filament is directly modified
     """
 
-    zippable = [f for f in filament.fragments_to_zip.values()]
+    #  As we can not dynamically modify a dict while iterating over it,
+    #  we create a list of the dloops to remove
+    #  and list of mega_dloops to add
+    mega_dloops = []
+    dloops_to_remove = []
+
+    zippable = list(filament.fragments_to_zip.values())
     for fragment in zippable:
         current_rad54 = fragment.span[1]
         new_dloop = Dloop(filament.time)
+        #  We create a new dloop from the fragment
+        #  Actually, we just copy the fragment attributes to the new_dloop object
+        #  Note that we can also create a new_dloop from two dloops, to give a "merged" dloop or "mega_dloop"
         new_dloop.create_from_fragment(fragment)
 
-        if filament.dloops:
-            for dloop in filament.dloops.values():
-                if (
-                        dloop.span[0] == new_dloop.span[1] + 1
-                        and dloop.donor_positions[0] == new_dloop.donor_positions[-1] + 1
-                        and dloop.donor_chr == new_dloop.donor_chr
-                        and dloop.donor_strand == new_dloop.donor_strand
-                ):
-                    mega_dloop = Dloop(filament.time)
-                    mega_dloop.create_from_dloops(dloop1=new_dloop, dloop2=dloop)
-                    pass
-
-                elif (
-                        dloop.span[1] == new_dloop.span[0] - 1
-                        and dloop.donor_positions[-1] == new_dloop.donor_positions[0] - 1
-                        and dloop.donor_chr == new_dloop.donor_chr
-                        and dloop.donor_strand == new_dloop.donor_strand
-                ):
-                    mega_dloop = Dloop(filament.time)
-                    mega_dloop.create_from_dloops(dloop1=dloop, dloop2=new_dloop)
-                    pass
-
-        filament.dloops[current_rad54] = new_dloop
-
-        #   Count the number of overall formed dloop
-        filament.records.dloops_count += 1
-
-        #   Count the number of formed dloop on the expected donor
-        #   and record the first time a dloop is made with it
-        for donor in donors:
+        #   if the new_dloop as adjacent with an existing, we merge them into a "mega_dloop"
+        #   and remove the old dloop from the filament.dloops dict
+        for dloop in filament.dloops.values():
             if (
-                    fragment.donor_chr == donor.chr
-                    and fragment.donor_strand == donor.strand
-                    and fragment.donor_bin in donor.bins
-                    and fragment.donor_positions[0] in donor.positions
+                    # if the new_dloop is adjacent with the current existing dloop
+                    # if the new_dloop is located just before the current existing dloop (on the 5' end)
+                    # if they share the same donor
+                    dloop.span[0] == new_dloop.span[1] + 1
+                    and dloop.donor_positions[0] == new_dloop.donor_positions[-1] + 1
+                    and dloop.donor_chr == new_dloop.donor_chr
+                    and dloop.donor_strand == new_dloop.donor_strand
             ):
+                #   We create a new mega_dloop from the two dloops
+                mega_dloop = Dloop(filament.time)
+                mega_dloop.create_from_dloops(dloop1=new_dloop, dloop2=dloop)
+                #   We add the new mega_dloop to the list of mega_dloops to add later
+                mega_dloops.append(mega_dloop)
+                #   We add the old dloop now contained in the mega_dloop to the list of dloops to remove
+                dloops_to_remove.append(dloop)
 
-                filament.records.homologous_dloops_count += 1
-                filament.records.homologous_dloops_cum_size += new_dloop.size
+            if (
+                    # if the new_dloop is adjacent with the current existing dloop
+                    # if the new_dloop is located just after the current existing dloop (on the 3' end)
+                    # if they share the same donor
+                    dloop.span[1] == new_dloop.span[0] - 1
+                    and dloop.donor_positions[-1] == new_dloop.donor_positions[0] - 1
+                    and dloop.donor_chr == new_dloop.donor_chr
+                    and dloop.donor_strand == new_dloop.donor_strand
+            ):
+                # we do the same as above, but we switch the order of the dloops
+                mega_dloop = Dloop(filament.time)
+                mega_dloop.create_from_dloops(dloop1=dloop, dloop2=new_dloop)
+                mega_dloops.append(mega_dloop)
+                dloops_to_remove.append(dloop)
+
+        # if the two mega_dloops are overlapping on the position of the new_dloop object
+        # special case where the new_dloop is located just before an existing dloop (5' end)
+        #  and thus form a 1st mega_dloop. But then, the new_dloop is also adjacent to another
+        #  existing dloop (3' end) and thus form a 2nd mega_dloop. The 1st and 2nd mega_dloops
+        #  are overlapping on the position of the new_dloop
+        # in other words, the new_dloop is adjacent to two existing dloops, we have to merge them
+        if len(mega_dloops) > 1:
+            # same as for the dloops, we create a list of mega_dloops to remove if there are any
+            mega_dloops_to_remove = []
+            for i in range(len(mega_dloops)):
+                if mega_dloops[i] not in mega_dloops_to_remove:
+                    for j in range(i + 1, len(mega_dloops)):
+                        if mega_dloops[j] not in mega_dloops_to_remove:
+                            if new_dloop in mega_dloops[i].inception and new_dloop in mega_dloops[j].inception:
+                                merged_mega_dloop = Dloop(filament.time)
+                                if mega_dloops[i].span[0] <= mega_dloops[j].span[0] <= mega_dloops[i].span[1]:
+                                    merged_mega_dloop.create_from_dloops(dloop1=mega_dloops[i], dloop2=mega_dloops[j])
+                                elif mega_dloops[j].span[0] <= mega_dloops[i].span[0] <= mega_dloops[j].span[1]:
+                                    merged_mega_dloop.create_from_dloops(dloop1=mega_dloops[j], dloop2=mega_dloops[i])
+
+                                #   its like a mega_dloop of mega_dloops
+                                mega_dloops_to_remove.append(mega_dloops[i])
+                                mega_dloops_to_remove.append(mega_dloops[j])
+                                mega_dloops.append(merged_mega_dloop)
+            for dloop in mega_dloops_to_remove:
+                mega_dloops.remove(dloop)
+
+        if len(dloops_to_remove) > 0:
+            for dloop in dloops_to_remove:
+                filament.dloops.pop(dloop.span[1])
+            filament.dloops.update({dloop.span[1]: dloop for dloop in mega_dloops})
+            for donor in donors:
+                if (
+                        fragment.donor_chr == donor.chr
+                        and fragment.donor_strand == donor.strand
+                        and fragment.donor_bin in donor.bins
+                        and fragment.donor_positions[0] in donor.positions
+                ):
+                    filament.records.homologous_dloops_cum_size += new_dloop.size
+        else:
+
+            filament.dloops[current_rad54] = new_dloop
+            #   Count the number of overall formed dloop
+            filament.records.dloops_count += 1
+
+            #   Count the number of formed dloop on the expected donor
+            #   and record the first time a dloop is made with it
+            for donor in donors:
+                if (
+                        fragment.donor_chr == donor.chr
+                        and fragment.donor_strand == donor.strand
+                        and fragment.donor_bin in donor.bins
+                        and fragment.donor_positions[0] in donor.positions
+                ):
+
+                    filament.records.homologous_dloops_count += 1
+                    filament.records.homologous_dloops_cum_size += new_dloop.size
 
                 if np.isnan(filament.records.first_homologous_dloop_time):
                     filament.records.first_homologous_dloop_time = filament.time
                 break
 
-        # Here, the else after the for loop is executed only if the for loop ended normally
-        # without encountering a break. This is a unique and useful feature of Python that is not often used.
-        else:
-            filament.records.heterologous_dloops_cum_size += new_dloop.size
+            # Here, the else after the for loop is executed only if the for loop ended normally
+            # without encountering a break. This is a unique and useful feature of Python that is not often used.
+            else:
+                filament.records.heterologous_dloops_cum_size += new_dloop.size
 
         #   and record the first time a dloop is made
         if np.isnan(filament.records.first_dloop_time):
