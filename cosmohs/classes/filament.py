@@ -16,6 +16,13 @@ from system.global_vars import GlobalVars
 
 class Filament(object):
 
+    """
+    A filament represents the flanking sequences of a DSB.
+    It is actually a nucleo protein filament (NPF) composed of RAD51 and RPA.
+    Some RAD54 and RDH54 (RAD54 paralog) proteins are also present.
+
+    """
+
     def __init__(self, sequence: str, name: str, micro_size: int):
 
         #   Private
@@ -25,6 +32,7 @@ class Filament(object):
         self._microhomology_size: int = micro_size
         self._inter_mh_gap: int = 3  # Minimum space between two MHs
         self._forbidden_sites: set = set()
+        # Class GlobalVars is a singleton that contains global variables, namely the current timepoint
         self._global_vars = GlobalVars()
 
         #   Public
