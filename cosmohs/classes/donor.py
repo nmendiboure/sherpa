@@ -1,6 +1,7 @@
-from typing import List
+from typing import List, Any
 
 import classes.genome as gnm
+import classes.fragment as frg
 import utils.tools as tl
 
 
@@ -54,3 +55,17 @@ class Donor(object):
                 ]
 
         self.bins: List[str] = list(map(lambda x: f"{chromosome}_{x}_{x+bin_size}", bins))
+
+    def __str__(self):
+        return f"{self.name} on {self.chr}:{self.strand}, positions: {self.positions[0]}:{self.positions[-1]}"
+
+    def is_matched(self, candidate: frg.Fragment | frg.Dloop):
+        if (
+                candidate.donor_chr == self.chr
+                and candidate.donor_strand == self.strand
+                and candidate.donor_bin in self.bins
+                and candidate.donor_positions[0] in self.positions
+        ):
+            return True
+        else:
+            return False
