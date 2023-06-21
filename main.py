@@ -17,7 +17,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
 
     batch_params = dict(
-        seed=7999, timepoints=10000, cpu=args.cpu, cells=1, binsize=20000,
+        seed=999, timepoints=10000, cpu=args.cpu, cells=1, binsize=20000,
         make_plots=True, profiler=False, progressbar=True)
 
     batch = Batch(params=batch_params, name="batch")
@@ -35,7 +35,7 @@ if __name__ == '__main__':
 
     simu_params_list = [
         dict(kon=0.9, koff1=0.4, koff2=0.05, ke1=0.0000125, ke2=0.0000125, prop_rad54=1/200,
-             prop_rdh54=0/600, rad54_footprint=15, rad54_tolerance=4, mm_threshold=3, mm_consecutive=3),
+             prop_rdh54=1/600, rad54_footprint=15, rad54_tolerance=4, mm_threshold=2, mm_consecutive=2),
         ]
 
     for simu_params in simu_params_list:
