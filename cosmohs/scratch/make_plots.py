@@ -7,8 +7,8 @@ import postprocess.footprint as fp
 if __name__ == "__main__":
 
     fp.filament_view(
-        inputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/mybatch/simu_0/footprints",
-        outputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/mybatch/simu_0/plots"
+        inputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/footprints",
+        outputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/plots"
     )
 
     traj.plot_timeseries(

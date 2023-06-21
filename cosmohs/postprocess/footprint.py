@@ -48,13 +48,15 @@ def filament_view(inputs_dir: str, outputs_dir: str, how_many: int = 10):
 
     for filament in data_dict:
         for ii_cell, mat in enumerate(data_dict[filament]["matrix"]):
-            colors_heatmap = {
+            colors_heatmap_full = {
                 0: 'rgb(240,240,240)',
                 1: 'rgb(135,206,235)',
                 2: 'rgb(144,238,144)',
                 3: 'rgb(0,0,200)',
                 4: 'rgb(0,100,0)'
             }
+
+            colors_heatmap = {k: v for k, v in colors_heatmap_full.items() if k in np.unique(mat)}
 
             colors_rad54_rdh54 = {
                 5: 'rgb(178,34,34)',
@@ -63,7 +65,7 @@ def filament_view(inputs_dir: str, outputs_dir: str, how_many: int = 10):
 
             heatmap_data = go.Heatmap(
                 z=mat,
-                colorscale=[[i / 4, c] for i, c in colors_heatmap.items()],
+                colorscale=[[i / np.max(mat), c] for i, c in colors_heatmap.items()],
                 showscale=False
             )
 
