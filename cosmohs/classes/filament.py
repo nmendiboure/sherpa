@@ -341,13 +341,7 @@ class Filament(object):
 
         Returns
         -------
-        list
-            A list containing the positions of invaded nucleotides.
+        set
+            A set containing the positions of invaded nucleotides.
         """
-        invaded_pos = []
-        if len(self.dloops) == 0:
-            return invaded_pos
-        for dloop in self.dloops.values():
-            invaded_pos.append(np.arange(dloop.span[0], dloop.span[1] + 1))
-        invaded_pos = np.concatenate(invaded_pos)
-        return invaded_pos
+        return {pos for dloop in self.dloops.values() for pos in range(dloop.span[0], dloop.span[1] + 1)}
