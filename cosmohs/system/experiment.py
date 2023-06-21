@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import classes.donor as don
 from typing import List, Dict
 
 
@@ -83,12 +84,13 @@ class PopTimeSeries(object):
         Converts the population timeseries data into a pandas DataFrame.
 
     """
-    def __init__(self, timepoints: int, filaments: List[str]):
-        self.timepoints: int = timepoints
-        self.filaments: List[str] = filaments
-        self.prob_detect: Dict[str, np.ndarray] = {fl: np.zeros(self.timepoints) for fl in filaments}
+    def __init__(self, timepoints: int, filaments: List[str], donors: List[don.Donor]):
+        self._timepoints: int = timepoints
+        self._filaments: List[str] = filaments
+        self.prob_detect: Dict[str, Dict[str, np.ndarray]] = \
+            {donor.name: {fl: np.zeros(timepoints) for fl in filaments} for donor in donors}
 
-    def to_pandas(self) -> pd.DataFrame:
+    def to_pandas(self, donor: str) -> pd.DataFrame:
         """
         Converts the population timeseries data into a pandas DataFrame.
 
@@ -99,9 +101,9 @@ class PopTimeSeries(object):
         """
         df = pd.DataFrame(
             {
-             'timepoint': np.tile(np.arange(self.timepoints, dtype=int), len(self.filaments)),
-             'filament': np.repeat(self.filaments, self.timepoints),
-             'prob_detect': np.concatenate([self.prob_detect[f] for f in self.filaments])
+             'timepoint': np.tile(np.arange(self._timepoints, dtype=int), len(self._filaments)),
+             'filament': np.repeat(self._filaments, self._timepoints),
+             'prob_detect': np.concatenate([self.prob_detect[donor][f] for f in self._filaments])
             })
         return df
 
