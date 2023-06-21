@@ -326,6 +326,8 @@ def dloop_formation(filament: Filament, donors: List[Donor]):
                                 mega_dloops_to_remove.append(mega_dloops[j])
                                 mega_dloops.append(merged_mega_dloop)
             for dloop in mega_dloops_to_remove:
+                #  it is necessary to remove 1 to the list of homologous_dloops_count when we merge two mega_dloops
+                #  to not count the same dloop twice, and not bias the dloop average size at the end of the simulation
                 for donor in donors:
                     if donor.is_matched(new_dloop):
                         filament.records.homologous_dloops_count -= 1
@@ -333,6 +335,8 @@ def dloop_formation(filament: Filament, donors: List[Donor]):
                     filament.records.dloops_count -= 1
                 mega_dloops.remove(dloop)
 
+        # if the list dloops_to_remove is not empty
+        # it means that the new_dloop is adjacent to at least one existing dloop
         if len(dloops_to_remove) > 0:
             #   we remove the dloop that have been merged into a mega_dloop
             for dloop in dloops_to_remove:
