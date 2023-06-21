@@ -4,12 +4,11 @@ import plotly.graph_objs as go
 from os.path import join
 from plotly.subplots import make_subplots
 from typing import List, Dict
-from collections import defaultdict
 
+import system.experiment as exp
 from classes.fragment import Fragment, Dloop
 from classes.donor import Donor
 from classes.microhomology import MicroHomology
-from system.experiment import FilamentRecordData
 
 from system.global_vars import GlobalVars
 
@@ -48,7 +47,7 @@ class Filament(object):
         self.fragments_to_zip: Dict[int: Fragment] = {}
         self.dloops: Dict[int: Dloop] = {}
         self.occupancy_state: np.ndarray = np.zeros(self._length, dtype=int)
-        self.records: FilamentRecordData = FilamentRecordData()
+        self.records: exp.FilamentRecordData = exp.FilamentRecordData()
         self.nb_rad54: int = 0
         self.nb_rdh54: int = 0
         self.rad54_rdh54_positions: np.ndarray = np.array([], dtype=int)
@@ -64,6 +63,10 @@ class Filament(object):
     @property
     def time(self):
         return self._global_vars.timepoint
+
+    @property
+    def cell(self):
+        return self._global_vars.cell
 
     @property
     def indices(self):
@@ -90,7 +93,7 @@ class Filament(object):
         self.fragments_to_zip = {}
         self.dloops = {}
         self.occupancy_state = np.zeros(self._length, dtype=int)
-        self.records = FilamentRecordData()
+        self.records = exp.FilamentRecordData()
         self.nb_rad54 = 0
         self.nb_rdh54 = 0
         self.rad54_rdh54_positions = np.array([], dtype=int)
@@ -195,7 +198,27 @@ class Filament(object):
         res = self.indices - (occupied_pos | self._forbidden_sites)
         return set(res)
 
-    def get_binding_states(self, donors: List[Donor]):
+    def homology_percentage(self, homologies: int):
+        # Look at the homology percentage on the filament
+        homology_percentage = (homologies / self._length) * 100
+        if homology_percentage >= 10:
+            if np.isnan(self.records.ten_percents_homologous_time):
+                self.records.ten_percents_homologous_time = self.time
+            if homology_percentage >= 25:
+                if np.isnan(self.records.twentyfive_percents_homologous_time):
+                    self.records.twentyfive_percents_homologous_time = self.time
+                if homology_percentage >= 50:
+                    if np.isnan(self.records.fifty_percents_homologous_time):
+                        self.records.fifty_percents_homologous_time = self.time
+
+    def get_binding_states(
+            self,
+            donors: List[Donor],
+            pop_timeseries: exp.PopTimeSeries,
+            binding_timeseries: exp.BindingTimeSeries,
+            filament_contacts: exp.FilamentContacts,
+            dloop_contacts: exp.DloopContacts
+    ):
         """
         Count the number of contacts in every genome bins.
         Calculate the number of bound, heterologous, and homologous nucleotides.
@@ -205,20 +228,14 @@ class Filament(object):
             2 : homologous but not invade
             3 : heterologous and invaded
             4 : homologous and invaded
-
-        Returns
-        -------
-        Tuple
-            bound : int,
-            heterologous : int,
-            homologous : int,
-            bins_contacts : Dict
         """
+
         self.occupancy_state = np.zeros(self._length, dtype=np.int8)
         occupancy_mapping = {(False, False): 1, (True, False): 2, (False, True): 3, (True, True): 4}
         # Use default dict with int as the default value type
-        bins_contacts = defaultdict(int)
+        bins_to_idx = self.contacts_bins['bins_to_idx']
 
+        #   For each fragment, compute binding state and update occupancy state
         for fragment in self.fragments.values():
             is_homologous = False
             for donor in donors:
@@ -228,39 +245,33 @@ class Filament(object):
 
             occupancy_key = (is_homologous, False)
             self.occupancy_state[fragment.positions] = occupancy_mapping[occupancy_key]
-            bins_contacts[fragment.donor_bin] += 1  # Increment the count
+            fragment_bin_idx = bins_to_idx[fragment.donor_bin]
+            filament_contacts.contacts[self.name][self.time][fragment_bin_idx] += 1
 
+        #   For each dloop (zipped fragment)
         for dloop in self.dloops.values():
             is_homologous = False
             for donor in donors:
                 if donor.is_matched(dloop):
                     is_homologous = True
+                    pop_timeseries.prob_detect[donor.name][self.name][self.time] += dloop.size
                     break
 
             occupancy_key = (is_homologous, True)
             self.occupancy_state[dloop.positions] = occupancy_mapping[occupancy_key]
-            bins_contacts[dloop.donor_bin] += 1  # Increment the count
+            dloop_bin_idx = bins_to_idx[dloop.donor_bin]
+            if dloop.creation_time == self.time:
+                dloop_contacts.dloop_counter[self.name][self.cell, dloop_bin_idx] += 1
+                dloop_contacts.dloop_size[self.name][dloop.donor_bin].append(dloop.size)
+            dloop_contacts.contacts[self.name][self.time][dloop_bin_idx] += dloop.size
 
-        bounds = np.sum(self.occupancy_state != 0)
+        # Update the binding timeseries
         heterologies = np.sum(np.logical_or(self.occupancy_state == 1, self.occupancy_state == 3))
         homologies = np.sum(np.logical_or(self.occupancy_state == 2, self.occupancy_state == 4))
-
-        # Look at the homology percentage on the filament
-        homology_percentage = (homologies / self._length) * 100
-
-        if homology_percentage >= 10:
-            if np.isnan(self.records.ten_percents_homologous_time):
-                self.records.ten_percents_homologous_time = self.time
-
-            if homology_percentage >= 25:
-                if np.isnan(self.records.twentyfive_percents_homologous_time):
-                    self.records.twentyfive_percents_homologous_time = self.time
-
-                if homology_percentage >= 50:
-                    if np.isnan(self.records.fifty_percents_homologous_time):
-                        self.records.fifty_percents_homologous_time = self.time
-
-        return bounds, heterologies, homologies, dict(bins_contacts)
+        binding_timeseries.heterologies[self.name][self.time] = heterologies
+        binding_timeseries.homologies[self.name][self.time] = homologies
+        binding_timeseries.bound[self.name][self.time] = heterologies + homologies
+        self.homology_percentage(int(homologies))
 
     """
     ##################################

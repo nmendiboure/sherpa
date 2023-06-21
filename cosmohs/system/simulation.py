@@ -21,8 +21,7 @@ from classes.donor import Donor
 from classes.filament import Filament
 from system.global_vars import GlobalVars
 from system.protocol import SimuProtocol
-from system.experiment import PopTimeSeries, BindingTimeSeries, \
-    FilamentContacts, DloopContacts
+import system.experiment as exp
 
 from postprocess.summary import make_summary
 
@@ -123,6 +122,8 @@ class Simu(object):
         """
         Run the simulation
         """
+        global_vars = GlobalVars()
+
         print(f"Running simulation {self.uid}\n")
         now = datetime.now()
         dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
@@ -146,9 +147,9 @@ class Simu(object):
         """
         #   Initialize PopTimeSeries object for aggregated individual trajectories
         #   Initialize FilamentContacts object to stored contact between filament and bins over time
-        pop_time_series = PopTimeSeries(timepoints=timepoints, filaments=filaments_names,)
-        filament_contacts = FilamentContacts(timepoints=timepoints, bins=bins, filaments=filaments_names)
-        dloop_contacts = DloopContacts(timepoints=timepoints, bins=bins, nb_cells=cells, filaments=filaments_names)
+        pop_time_series = exp.PopTimeSeries(timepoints=timepoints, filaments=filaments_names, donors=self.donors)
+        filament_contacts = exp.FilamentContacts(timepoints=timepoints, bins=bins, filaments=filaments_names)
+        dloop_contacts = exp.DloopContacts(timepoints=timepoints, bins=bins, nb_cells=cells, filaments=filaments_names)
 
         #   initiate the attribute "records" that will contain dataframe for each filament.
         #   each dataframe will have as many row as there are cell in the simulations
@@ -212,8 +213,8 @@ class Simu(object):
             #   Initialize a BindingTimeSeries to record for a certain number of cell,
             #   their individual trajectories, such as number of homologies/hetetologies
             #   or average length of dloop size etc ...
-            sc_binding_ts = BindingTimeSeries(timepoints=timepoints, filaments=filaments_names)
-
+            sc_binding_ts = exp.BindingTimeSeries(timepoints=timepoints, filaments=filaments_names)
+            global_vars.cell = cell
             """ --- FOR EACH FRAGMENT --- """
             if progressbar:
                 f_pbar.reset()
@@ -239,11 +240,11 @@ class Simu(object):
 
                 filament_footprint: np.ndarray = np.zeros((timepoints, filament.length), dtype=np.int8)
 
-                global_vars = GlobalVars()
-
                 """ --- FOR EACH TIME STEP --- """
                 if progressbar:
                     t_pbar.reset()
+
+                global_vars.timepoint = 0
                 for t in range(timepoints):
                     global_vars.timepoint = t
                     if filament.fragments:
@@ -329,42 +330,21 @@ class Simu(object):
                     #   probability of detection, as attribute of the PopTimeSeries object,
                     #   makes the links with the experimental results of DLC and maybe DLE
                     #   We arbitrary choose a crosslink density of 500 nts
-                    occupancies, heterologies, homologies, current_filament_contacts = \
-                        filament.get_binding_states(donors=self.donors)
+                    filament.get_binding_states(
+                        donors=self.donors,
+                        pop_timeseries=pop_time_series,
+                        binding_timeseries=sc_binding_ts,
+                        filament_contacts=filament_contacts,
+                        dloop_contacts=dloop_contacts,
+                    )
+
+                    for donor in self.donors:
+                        prob_detection = pop_time_series.prob_detect[donor.name][filament.name][t]
+                        prob_detection /= self.protocol.crosslink_density
+                        prob_detection = 1 if prob_detection > 1 else prob_detection
+                        pop_time_series.prob_detect[donor.name][filament.name][t] = prob_detection
 
                     filament_footprint[t] = filament.occupancy_state
-                    prob_detection = homologies / self.protocol.crosslink_density
-                    if prob_detection > 1:
-                        prob_detection = 1
-                    pop_time_series.prob_detect[filament.name][t] += prob_detection
-
-                    sc_binding_ts.bound[filament.name][t] = occupancies
-                    sc_binding_ts.heterologies[filament.name][t] = heterologies
-                    sc_binding_ts.homologies[filament.name][t] = homologies
-
-                    """"
-                    #####################################################################
-                    #######           CHROMOSOME CONTACT BINS DATAFRAME           #######
-                    #####################################################################
-                    """
-                    filament_contacts_keys = [key for key in current_filament_contacts.keys() if key != 'null']
-                    if filament_contacts_keys:
-                        bins_to_idx = filament.contacts_bins['bins_to_idx']
-                        filament_name = filament.name
-
-                        for fil_contact in filament_contacts_keys:
-                            fil_contact_idx = bins_to_idx[fil_contact]
-                            filament_contacts.contacts[filament_name][t][fil_contact_idx] += \
-                                current_filament_contacts[fil_contact]
-
-                        if filament.dloops:
-                            dloops = filament.dloops.values()
-                            for dlp in dloops:
-                                dlp_contact_idx = bins_to_idx[dlp.donor_bin]
-                                if dlp.creation_time == t:
-                                    dloop_contacts.dloop_counter[filament_name][cell, dlp_contact_idx] += 1
-                                    dloop_contacts.dloop_size[filament_name][dlp.donor_bin].append(dlp.size)
-                                dloop_contacts.contacts[filament_name][t][dlp_contact_idx] += dlp.size
 
                     """
                     #####################################################################
@@ -456,9 +436,11 @@ class Simu(object):
         #####################################################################
         """
         print(f"Simulation {self.uid} output processing ")
-        df_pop_time_series = pop_time_series.to_pandas()
-        df_pop_time_series = df_pop_time_series.round({'prob_detect': 4})
-        df_pop_time_series.to_csv(join(self.dirs["timeseries"], "population_timeseries.tsv"), sep='\t')
+        for donor in self.donors:
+            df_pop_time_series = pop_time_series.to_pandas(donor.name)
+            df_pop_time_series = df_pop_time_series.round({'prob_detect': 6})
+            df_pop_time_series.to_csv(
+                join(self.dirs["timeseries"], f"{donor.name.upper()}_DLC_aggregated.tsv"), sep='\t')
 
         make_summary(self.records, output_dir=self.dirs["captures"])
 
