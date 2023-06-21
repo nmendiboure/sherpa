@@ -336,13 +336,8 @@ class Simu(object):
                         binding_timeseries=sc_binding_ts,
                         filament_contacts=filament_contacts,
                         dloop_contacts=dloop_contacts,
+                        cross_linking=self.protocol.crosslink_density
                     )
-
-                    for donor in self.donors:
-                        prob_detection = pop_time_series.prob_detect[donor.name][filament.name][t]
-                        prob_detection /= self.protocol.crosslink_density
-                        prob_detection = 1 if prob_detection > 1 else prob_detection
-                        pop_time_series.prob_detect[donor.name][filament.name][t] = prob_detection
 
                     filament_footprint[t] = filament.occupancy_state
 

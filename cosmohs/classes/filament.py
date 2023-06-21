@@ -4,6 +4,7 @@ import plotly.graph_objs as go
 from os.path import join
 from plotly.subplots import make_subplots
 from typing import List, Dict
+from collections import defaultdict
 
 import system.experiment as exp
 from classes.fragment import Fragment, Dloop
@@ -217,7 +218,8 @@ class Filament(object):
             pop_timeseries: exp.PopTimeSeries,
             binding_timeseries: exp.BindingTimeSeries,
             filament_contacts: exp.FilamentContacts,
-            dloop_contacts: exp.DloopContacts
+            dloop_contacts: exp.DloopContacts,
+            cross_linking: int
     ):
         """
         Count the number of contacts in every genome bins.
@@ -234,6 +236,7 @@ class Filament(object):
         occupancy_mapping = {(False, False): 1, (True, False): 2, (False, True): 3, (True, True): 4}
         # Use default dict with int as the default value type
         bins_to_idx = self.contacts_bins['bins_to_idx']
+        prob_detect = defaultdict(int)
 
         #   For each fragment, compute binding state and update occupancy state
         for fragment in self.fragments.values():
@@ -254,7 +257,7 @@ class Filament(object):
             for donor in donors:
                 if donor.is_matched(dloop):
                     is_homologous = True
-                    pop_timeseries.prob_detect[donor.name][self.name][self.time] += dloop.size
+                    prob_detect[donor.name] += dloop.size / cross_linking
                     break
 
             occupancy_key = (is_homologous, True)
@@ -264,6 +267,10 @@ class Filament(object):
                 dloop_contacts.dloop_counter[self.name][self.cell, dloop_bin_idx] += 1
                 dloop_contacts.dloop_size[self.name][dloop.donor_bin].append(dloop.size)
             dloop_contacts.contacts[self.name][self.time][dloop_bin_idx] += dloop.size
+
+        for don, prob in prob_detect.items():
+            prob = 1 if prob > 1 else prob
+            pop_timeseries.prob_detect[don][self.name][self.time] += prob
 
         # Update the binding timeseries
         heterologies = np.sum(np.logical_or(self.occupancy_state == 1, self.occupancy_state == 3))
