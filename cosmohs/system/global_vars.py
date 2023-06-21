@@ -35,4 +35,5 @@ class GlobalVars:
             cls._instance = super().__new__(cls)
             # Initialize the global variable 'timepoint'
             cls._instance.timepoint = 0
+            cls._instance.cell = 0
         return cls._instance
