@@ -36,9 +36,9 @@ def plot_timeseries(
             for file in timeseries_files
         }
     elif plot_type == "population":
-        aggregated_files = [f for f in os.listdir(inputs_dir) if "aggregated" in f][0]
+        aggregated_files = [f for f in os.listdir(inputs_dir) if "aggregated" in f]
         timeseries_dict = {
-            aggregated_files.split("_")[0]: pd.read_csv(join(inputs_dir, aggregated_files), sep='\t', index_col=0)
+            file.split("_")[0]: pd.read_csv(join(inputs_dir, file), sep='\t', index_col=0) for file in aggregated_files
         }
     else:
         raise ValueError("Invalid plot_type. Choose either 'trajectories' or 'population'.")
