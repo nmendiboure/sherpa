@@ -18,8 +18,8 @@ if __name__ == "__main__":
     )
 
     traj.plot_timeseries(
-        inputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/",
-        outputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/plots",
+        inputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/timeseries",
+        outputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/plots/trajectories",
         plot_type="population"
     )
 

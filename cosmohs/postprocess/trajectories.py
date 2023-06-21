@@ -36,14 +36,14 @@ def plot_timeseries(
             for file in timeseries_files
         }
     elif plot_type == "population":
-        popu_file = [f for f in os.listdir(inputs_dir) if "population" in f][0]
+        aggregated_files = [f for f in os.listdir(inputs_dir) if "aggregated" in f][0]
         timeseries_dict = {
-            popu_file.split(".")[0]: pd.read_csv(join(inputs_dir, popu_file), sep='\t', index_col=0)
+            aggregated_files.split("_")[0]: pd.read_csv(join(inputs_dir, aggregated_files), sep='\t', index_col=0)
         }
     else:
         raise ValueError("Invalid plot_type. Choose either 'trajectories' or 'population'.")
 
-    for ts, df in timeseries_dict.items():
+    for key, df in timeseries_dict.items():
         filament_names = df["filament"].unique()
         colors = generate_colors(n=len(filament_names))
         if plot_type == "trajectories":
@@ -119,9 +119,9 @@ def plot_timeseries(
                 height=h
             )
 
-            fig1.write_image(join(outputs_dir, ts+"_bounds.png"), scale=s)
-            fig2.write_image(join(outputs_dir, ts+"_heterologies.png"), scale=s)
-            fig3.write_image(join(outputs_dir, ts+"_homologies.png"), scale=s)
+            fig1.write_image(join(outputs_dir, key+"_bounds.png"), scale=s)
+            fig2.write_image(join(outputs_dir, key+"_heterologies.png"), scale=s)
+            fig3.write_image(join(outputs_dir, key+"_homologies.png"), scale=s)
         elif plot_type == "population":
 
             fig = go.Figure()
@@ -139,7 +139,7 @@ def plot_timeseries(
                 )
 
             fig.update_layout(
-                title=dict(text="Aggregated timeseries for homologies, probability of experimental \n "
+                title=dict(text=f"Aggregated Dloop Capture on {key}, probability of experimental\n "
                                 "detection according to crosslink density", font=dict(size=24)),
                 xaxis_title=dict(text="Time (no. unit)", font=dict(size=22)),
                 yaxis_title=dict(text="Probability of detection", font=dict(size=22)),
@@ -154,4 +154,4 @@ def plot_timeseries(
                 ),
                 width=w,
                 height=h)
-            fig.write_image(join(outputs_dir, "population_timeseries.png"), scale=s)
+            fig.write_image(join(outputs_dir, f"{key}_DLC_aggregated.png"), scale=s)
