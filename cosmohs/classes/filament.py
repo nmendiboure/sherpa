@@ -222,12 +222,7 @@ class Filament(object):
         for fragment in self.fragments.values():
             is_homologous = False
             for donor in donors:
-                if (
-                        fragment.donor_chr == donor.chr
-                        and fragment.donor_strand == donor.strand
-                        and fragment.donor_bin in donor.bins
-                        and fragment.donor_positions[0] in donor.positions
-                ):
+                if donor.is_matched(fragment):
                     is_homologous = True
                     break
 
@@ -238,12 +233,7 @@ class Filament(object):
         for dloop in self.dloops.values():
             is_homologous = False
             for donor in donors:
-                if (
-                        dloop.donor_chr == donor.chr
-                        and dloop.donor_strand == donor.strand
-                        and dloop.donor_bin in donor.bins
-                        and dloop.donor_positions[0] in donor.positions
-                ):
+                if donor.is_matched(dloop):
                     is_homologous = True
                     break
 
