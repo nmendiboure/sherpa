@@ -376,7 +376,6 @@ class Batch(object):
             new_filament.contacts_bins['idx_to_bins'] = idx_to_bins
 
             new_filament.microhomologies_distribution_scatter(self.dirs["batch"])
-            # new_filament.microhomologies_distribution_boxplot(self.dirs["batch"])
             self.add_filaments(new_filament)
 
             print(f"Filament {name} of length {new_filament.length} bp "

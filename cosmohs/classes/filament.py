@@ -130,6 +130,8 @@ class Filament(object):
         occ = self.micro_occurrences
         uid = np.arange(len(occ))
         micro_size = self.microsize
+        mean_val = np.mean(occ)
+        median_val = np.median(occ)
 
         fig = go.Figure()
         fig.add_trace(go.Scatter(
@@ -139,6 +141,15 @@ class Filament(object):
             marker=dict(size=3),
             line=dict(color='dodgerblue', width=1),
         ))
+        fig.add_shape(type="line",
+                      x0=0, y0=mean_val, x1=len(occ), y1=mean_val,
+                      line=dict(color='red', width=1.5, dash='dash'),
+                      name="mean")
+        fig.add_shape(type="line",
+                      x0=0, y0=median_val, x1=len(occ), y1=median_val,
+                      line=dict(color='green', width=1.5, dash='dash'),
+                      name="median")
+
         fig.update_layout(
             title=f"Microhomologies of size {micro_size} occurrence's distribution in the whole genome",
             xaxis_title="Microhomology's position",
@@ -156,28 +167,17 @@ class Filament(object):
             plot_bgcolor='rgba(0,0,0,0)',
             width=1600,
             height=700,
+            legend=dict(
+                x=0.02,
+                y=0.98,
+                bgcolor='rgba(255, 255, 255, 0.7)',
+                bordercolor='black',
+                borderwidth=1
+            )
         )
         fig.write_image(f"{output_dir}/microhomologies_distribution.png")
 
-    def microhomologies_distribution_boxplot(self, output_dir):
-        micro_size = self.microsize
 
-        fig = make_subplots(rows=1, cols=1)
-        fig.add_trace(go.Box(y=self.micro_occurrences, name='S.Cerevisiae S288c'), row=1, col=1)
-        fig.update_layout(
-            title=f"Microhomologies of size {micro_size} occurrence's distribution in the whole genome",
-            xaxis_title="",
-            yaxis_title="Number of occurrence in the genome",
-            yaxis_type="log",
-            yaxis=dict(
-                tickfont=dict(size=16)
-            ),
-            xaxis_showgrid=False,
-            yaxis_showgrid=False,
-            height=1200,
-            width=800)
-
-        fig.write_image(join(output_dir, f"{self.name}_MH_genome_occ_boxplot.png"))
     """
     ####################################
     RAD51 occupancies related functions
