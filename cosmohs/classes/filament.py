@@ -133,17 +133,31 @@ class Filament(object):
 
         fig = go.Figure()
         fig.add_trace(go.Scatter(
-            x=uid, y=occ, mode='markers', marker=dict(size=4)))
+            x=uid,
+            y=occ,
+            mode='lines+markers',
+            marker=dict(size=3),
+            line=dict(color='dodgerblue', width=1),
+        ))
         fig.update_layout(
             title=f"Microhomologies of size {micro_size} occurrence's distribution in the whole genome",
             xaxis_title="Microhomology's position",
             yaxis_title="Number of occurrences in the genome",
-            xaxis_showgrid=False,
-            yaxis_showgrid=False,
-            height=600,
-            width=1400)
-
-        fig.write_image(join(output_dir, f"{self.name}_MH_genome_occ_scatterplot.png"))
+            xaxis=dict(
+                showgrid=False,
+                linecolor='black',
+                zeroline=False,
+            ),
+            yaxis=dict(
+                showgrid=False,
+                linecolor='black',
+                zeroline=False,
+            ),
+            plot_bgcolor='rgba(0,0,0,0)',
+            width=1600,
+            height=700,
+        )
+        fig.write_image(f"{output_dir}/microhomologies_distribution.png")
 
     def microhomologies_distribution_boxplot(self, output_dir):
         micro_size = self.microsize
