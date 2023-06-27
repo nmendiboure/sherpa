@@ -1,8 +1,6 @@
 import random
 import numpy as np
 import plotly.graph_objs as go
-from os.path import join
-from plotly.subplots import make_subplots
 from typing import List, Dict
 from collections import defaultdict
 
@@ -126,7 +124,7 @@ class Filament(object):
         self.micro_occurrences = microhomologies_occurrences
         self.micro_probabilities = np.divide(microhomologies_occurrences, np.sum(microhomologies_occurrences))
 
-    def microhomologies_distribution_scatter(self, output_dir: str):
+    def microhomologies_distribution_scatter(self, output_dir: str, mean: bool = True, median: bool = True):
         occ = self.micro_occurrences
         uid = np.arange(len(occ))
         micro_size = self.microsize
@@ -140,15 +138,42 @@ class Filament(object):
             mode='lines+markers',
             marker=dict(size=3),
             line=dict(color='dodgerblue', width=1),
+            name="Data"
         ))
-        fig.add_shape(type="line",
-                      x0=0, y0=mean_val, x1=len(occ), y1=mean_val,
-                      line=dict(color='red', width=1.5, dash='dash'),
-                      name="mean")
-        fig.add_shape(type="line",
-                      x0=0, y0=median_val, x1=len(occ), y1=median_val,
-                      line=dict(color='green', width=1.5, dash='dash'),
-                      name="median")
+
+        annotations = []
+        if mean:
+            fig.add_shape(type="line",
+                          x0=0, y0=mean_val, x1=len(occ), y1=mean_val,
+                          line=dict(color='red', width=1.5, dash='dash'),
+                          name="mean")
+            annotations.append(
+                dict(
+                    x=len(occ) + 50,
+                    y=mean_val,
+                    xref="x",
+                    yref="y",
+                    text="mean",
+                    showarrow=False,
+                    font=dict(color="red")
+                )
+            )
+        if median:
+            fig.add_shape(type="line",
+                          x0=0, y0=median_val, x1=len(occ), y1=median_val,
+                          line=dict(color='green', width=1.5, dash='dash'),
+                          name="median")
+            annotations.append(
+                dict(
+                    x=len(occ) + 50,
+                    y=median_val,
+                    xref="x",
+                    yref="y",
+                    text="median",
+                    showarrow=False,
+                    font=dict(color="green")
+                )
+            )
 
         fig.update_layout(
             title=f"Microhomologies of size {micro_size} occurrence's distribution in the whole genome",
@@ -165,18 +190,20 @@ class Filament(object):
                 zeroline=False,
             ),
             plot_bgcolor='rgba(0,0,0,0)',
-            width=1600,
-            height=700,
+            width=1200,
+            height=600,
             legend=dict(
-                x=0.02,
-                y=0.98,
+                x=1.02,
+                y=1,
                 bgcolor='rgba(255, 255, 255, 0.7)',
                 bordercolor='black',
-                borderwidth=1
-            )
+                borderwidth=1,
+                orientation="v",
+                traceorder="normal"
+            ),
+            annotations=annotations
         )
         fig.write_image(f"{output_dir}/microhomologies_distribution.png")
-
 
     """
     ####################################
