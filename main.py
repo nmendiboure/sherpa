@@ -17,7 +17,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
 
     batch_params = dict(
-        seed=999, timepoints=1000, cpu=args.cpu, cells=1, binsize=20000,
+        seed=999, timepoints=10000, cpu=args.cpu, cells=1, binsize=20000,
         make_plots=True, profiler=False, progressbar=True)
 
     batch = Batch(params=batch_params, name="batch")
