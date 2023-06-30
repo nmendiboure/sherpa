@@ -21,7 +21,7 @@ if __name__ == '__main__':
         make_plots=True, profiler=False, progressbar=True)
 
     batch = Batch(params=batch_params, name="batch")
-    batch.mkdir(cwd=cwd, clear_cache=False)
+    batch.mkdir(cwd=cwd, clear_cache=True)
     print(batch)
     batch.create_genome(genome_name,  f"Genome_{genome_name}.fa", "")
     batch.create_filaments(
