@@ -34,7 +34,7 @@ if __name__ == '__main__':
     batch.add_donors(lys2)
 
     simu_params_list = []
-    koff1_values = [0, 0.01, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+    koff1_values = [0.0, 0.01, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
     for koff1 in koff1_values:
         simu_params_list.append({
             'kon': 0.9,
