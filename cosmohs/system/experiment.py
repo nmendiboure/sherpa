@@ -70,9 +70,9 @@ class PopTimeSeries(object):
 
     Attributes
     ----------
-    timepoints : int
+    _timepoints : int
         The number of timepoints in the simulation.
-    filaments : List[str]
+    _filaments : List[str]
         A list containing the identifiers of the filaments.
     prob_detect : Dict[str, np.ndarray]
         A dictionary containing the probability to detect homology or dloop according to a given crosslink density
