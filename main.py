@@ -4,7 +4,6 @@ import os
 import argparse
 from os.path import join
 from system.batch import Batch
-from system.simulation import Simu
 from classes.donor import Donor
 
 
@@ -21,7 +20,7 @@ if __name__ == '__main__':
         make_plots=True, profiler=False, progressbar=True)
 
     batch = Batch(params=batch_params, name="batch")
-    batch.mkdir(cwd=cwd, clear_cache=True)
+    batch.mkdir(cwd=cwd, clear_cache=False)
     print(batch)
     batch.create_genome(genome_name,  f"Genome_{genome_name}.fa", "")
     batch.create_filaments(
@@ -35,10 +34,8 @@ if __name__ == '__main__':
 
     simu_params_list = [
         dict(kon=0.9, koff1=0.4, koff2=0.05, ke1=0.0000125, ke2=0.0000125, prop_rad54=1/200,
-             prop_rdh54=1/600, rad54_footprint=15, rad54_tolerance=4, mm_threshold=2, mm_consecutive=2),
+             prop_rdh54=1/600, rad54_footprint=15, rad54_tolerance=4, mm_threshold=2, mm_consecutive=2)
         ]
 
-    for simu_params in simu_params_list:
-        new_simu = Simu(simu_params)
-        batch.add_simus(new_simu)
+    batch.create_simulations(simu_params_list)
     batch.run()

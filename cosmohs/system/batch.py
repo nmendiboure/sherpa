@@ -108,25 +108,24 @@ class Batch(object):
             self.donors.append(don)
         self._make_logfile(2)
 
-    def add_simus(self, *new_simus: simulation.Simu):
+    def create_simulations(self, simu_params: List[dict]):
         """
         Add a simulation to the batch and update its directory.
-
-        Parameters
-        ----------
-        new_simus : simulation.Simu
-            One or more Simulation object(s) to be added to the batch.
         """
-
-        for simu in new_simus:
-            simu.dirs = {name: path for name, path in self.dirs.items()}
+        df_simus = pd.DataFrame()
+        for params in simu_params:
+            new_simu = simulation.Simu(params)
+            new_simu.dirs = {name: path for name, path in self.dirs.items()}
             for setting, value in self.protocol.__dict__.items():
-                simu.protocol.__dict__[setting] = value
-            simu.filaments = self.filaments
-            simu.genome = self.genome
-            simu.donors = self.donors
-            simu.build_dirs()
-            self.simulations.append(simu)
+                new_simu.protocol.__dict__[setting] = value
+            new_simu.filaments = self.filaments
+            new_simu.genome = self.genome
+            new_simu.donors = self.donors
+            new_simu.build_dirs()
+            self.simulations.append(new_simu)
+
+            df_simus = pd.concat((df_simus, pd.DataFrame({"simu_ID": [new_simu.uid], **params})), ignore_index=True)
+        df_simus.to_csv(os.path.join(self.dirs['batch'], "parameters_space.tsv"), sep='\t', index=False)
 
     def _set_seed(self):
         """
