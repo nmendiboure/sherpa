@@ -1,11 +1,13 @@
 import os
 from os.path import join
 import shutil
+import json
 import glob
 import numpy as np
 import pandas as pd
 import random
 import pickle
+import itertools
 from tqdm.auto import tqdm
 from typing import List, Optional, Tuple
 from datetime import datetime
@@ -53,7 +55,7 @@ class Batch(object):
         Global protocol for the batch.
     """
 
-    def __init__(self, params: dict, name: Optional[str] = None):
+    def __init__(self, cwd: str, json_path: str, clean_cache: bool = False):
         """
         Initialize the Batch object with a timestamp-based UID, empty simulations list,
         empty directories dictionary, and a global protocol.
@@ -64,75 +66,20 @@ class Batch(object):
             name the user want to give to the batch. Optional, if None, take the date of creation as name.
         """
 
-        if not name:
-            now = datetime.now()
-            dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
-            self.uid: str = 'Batch--' + dt_string
-        else:
-            self.uid: str = name
-
+        self.uid = ""
         self.simulations: List[simulation.Simu] = []
         self.filaments: List[filament.Filament] = []
         self.genome: genome.Genome = genome.Genome(name='')
         self.donors: List[donor.Donor] = []
         self.dirs: dict = {}
         self.protocol: protocol.GlobalProtocol = protocol.GlobalProtocol()
-        self.protocol.build(**params)
+
+        print(self)
+        self._build_dirs(cwd, clean=clean_cache)
+        self._create_from_json(json_path)
 
     def __str__(self):
         return f"Batch : {self.uid}\n"
-
-    def add_filaments(self, new_filament: filament.Filament):
-        """
-        Add one or more filament (npf) objects to the batch.
-
-        Parameters:
-        -----------
-        *new_filaments: Filament object(s)
-            One or more Filament (NPF) objects to be added.
-
-        """
-        self.filaments.append(new_filament)
-
-    def add_donors(self, *new_donors: donor.Donor):
-        """
-        Add one or more donor to the filament.
-
-        Parameters:
-        -----------
-        *new_donor : Donor object
-           One or more Donor object to be added.
-
-        """
-        for don in new_donors:
-            self.donors.append(don)
-        self._make_logfile(2)
-
-    def create_simulations(self, simu_params: List[dict]):
-        """
-        Add a simulation to the batch and update its directory.
-        """
-        df_simus = pd.DataFrame()
-        for params in simu_params:
-            new_simu = simulation.Simu(params)
-            new_simu.dirs = {name: path for name, path in self.dirs.items()}
-            for setting, value in self.protocol.__dict__.items():
-                new_simu.protocol.__dict__[setting] = value
-            new_simu.filaments = self.filaments
-            new_simu.genome = self.genome
-            new_simu.donors = self.donors
-            new_simu.build_dirs()
-            self.simulations.append(new_simu)
-
-            df_simus = pd.concat((df_simus, pd.DataFrame({"simu_ID": [new_simu.uid], **params})), ignore_index=True)
-        df_simus.to_csv(os.path.join(self.dirs['batch'], "parameters_space.tsv"), sep='\t', index=False)
-
-    def _set_seed(self):
-        """
-        Set the random seed for the batch, either a fixed seed or a random seed.
-        """
-        np.random.seed(self.protocol.seed)
-        random.seed(self.protocol.seed)
 
     def _make_logfile(self, level: int):
         """
@@ -175,15 +122,15 @@ class Batch(object):
                     log.write(f"Filament {fil.name} of length {fil.length} bp \n")
                 log.write("\n")
 
-    def _build_dirs(self, cwd: str, data_dir: Optional[str] = None):
+    def _build_dirs(self, cwd: str, clean: Optional[bool] = False):
         """
         Build the directory structure for the batch and its simulations.
         """
+        if not cwd:
+            raise ValueError(f"Please specify the working directory")
+
         self.dirs["cwd"] = cwd
-        if data_dir:
-            self.dirs["data"] = data_dir
-        else:
-            self.dirs['data'] = join(self.dirs['cwd'], 'data')
+        self.dirs['data'] = join(self.dirs['cwd'], 'data')
         if not os.path.exists(self.dirs["data"]):
             raise ValueError(f"The data directory doesn't exist")
 
@@ -199,10 +146,181 @@ class Batch(object):
         os.makedirs(self.dirs['inputs'], exist_ok=True)
         os.makedirs(self.dirs['records'], exist_ok=True)
 
+        if clean:
+            tables_dir = os.path.join(self.dirs['inputs'], 'tables')
+            shutil.rmtree(tables_dir, ignore_errors=True)
+            pickles = glob.glob(os.path.join(self.dirs['inputs'], '*.pkl'))
+            [os.remove(pkl) for pkl in pickles]
+
         for simu in self.simulations:
             simu.dirs = self.dirs
             simu.build_dirs()
         self._make_logfile(0)
+
+    def _create_from_json(self, json_path: str):
+        # Load the configuration file
+        with open(json_path, 'r') as file:
+            config = json.load(file)
+        batch = config["batch"]
+        batch_params = batch["params"]
+        genome_name = config["genome"]["name"]
+        genome_desc = config["genome"]["description"]
+        hic_path = config['paths']['hic_contacts']
+        sequences_path = config['paths']['sequences']
+        filaments = config["filaments"]
+        donors = config["donors"]
+        simu = config['simu']
+        simu_mode = simu['mode']
+        simu_params = simu['params']
+
+        self.uid = batch['name']
+        self.protocol.build(**batch_params)
+        self._set_seed()
+        self._add_genome(genome_name, f"Genome_{genome_name}.fa", genome_desc)
+        self._add_filaments(hic_contacts_path=hic_path, sequences_path=sequences_path, filament_names=filaments)
+        for don in donors:
+            d_name = don["name"]
+            d_chr = don["chr"]
+            d_strand = don["strand"]
+            d_pos = list(range(don["loci"][0], don["loci"][1]))
+            self._add_donors(donor.Donor(d_name, self.genome, d_chr, d_strand, d_pos, self.protocol.binsize))
+
+        if simu_mode == "combo":
+            keys = list(simu_params.keys())
+            values = list(simu_params.values())
+            simulation_sets = [dict(zip(keys, combo)) for combo in itertools.product(*values)]
+        else:
+            simulation_sets = simu_params
+        self._add_simulations(simulation_sets)
+
+    def _set_seed(self):
+        """
+        Set the random seed for the batch, either a fixed seed or a random seed.
+        """
+        np.random.seed(self.protocol.seed)
+        random.seed(self.protocol.seed)
+
+    def _add_genome(self, name: str, fasta_file: str, desc: Optional[str] = None):
+        path = os.path.join(self.dirs["inputs"], fasta_file)
+        if not os.path.exists(path):
+            raise ValueError(f"file '{path}' does not exist.")
+
+        my_genome: genome.Genome = genome.Genome(name=name, description=desc)
+        my_genome.read_file(path)
+        print(f"Successful creation of {my_genome.name} genome")
+        self.genome = my_genome
+        self._make_logfile(1)
+
+    def _add_filaments(
+            self,
+            hic_contacts_path: str,
+            sequences_path: str,
+            filament_names: Optional[List[str] | Tuple[str]] = None,
+            verbose: bool = False
+    ):
+        # Importing the dataframe and creating the dictionary remain the same.
+        hic_contacts_path = join(self.dirs["inputs"], hic_contacts_path)
+        sequences_path = join(self.dirs["inputs"], sequences_path)
+        if not os.path.exists(hic_contacts_path):
+            raise ValueError(f"file '{hic_contacts_path}' does not exist.")
+        if not os.path.exists(sequences_path):
+            raise ValueError(f"file '{sequences_path}' does not exist.")
+        else:
+            df: pd.DataFrame = pd.read_csv(sequences_path, sep="\t")
+            dict_filament = df.set_index("name")["sequence"].to_dict()
+            if verbose:
+                print(f"Successful read filament sequences file.")
+                print(f"Available filaments : {', '.join([f for f in dict_filament])}")
+
+        prebinned_index_path = join(self.dirs["inputs"], f"prebinned_index_{self.genome.name}.pkl")
+        if not os.path.exists(prebinned_index_path):
+            indexing.main(genome=self.genome, df_sequences=df, binning=self.protocol.binsize,
+                          kmer_size=self.protocol.microsize, cpu=cpu_count(), output_file=prebinned_index_path)
+
+        with open(prebinned_index_path, 'rb') as pickle_file:
+            prebinned_index = pickle.load(pickle_file)
+
+        if verbose:
+            print(f"Pickle : Successful read prebinned microhomologies index.")
+            print("Creating Filament : ...")
+
+        tables_dir = join(self.dirs["inputs"], "tables")
+        os.makedirs(tables_dir, exist_ok=True)
+        bin_suffix = f"{self.protocol.binsize // 1000}kb"
+
+        filament_names = filament_names or dict_filament.keys()
+        for name in filament_names:
+            seq = dict_filament[name].lower()
+            new_filament = filament.Filament(sequence=seq, name=name, micro_size=self.protocol.microsize)
+            new_filament.make_microhomologies(prebinned_index=prebinned_index)
+
+            contacts_bins_cum_weights_path = os.path.join(
+                tables_dir, f"{new_filament.name}_{self.genome.name}_mh_bins_cum_weights_{bin_suffix}.tsv"
+            )
+
+            if not os.path.exists(contacts_bins_cum_weights_path):
+                binning.main(
+                    data_dir=self.dirs["inputs"],
+                    hic_contacts=hic_contacts_path,
+                    genome_name=self.genome.name,
+                    binning=self.protocol.binsize,
+                    filament_name=new_filament.name,
+                    microhomologies=new_filament.microhomologies
+                )
+
+            df_weighted_contacts: pd.DataFrame = pd.read_table(contacts_bins_cum_weights_path, sep='\t')
+            df_weighted_contacts.drop(columns="sequences", inplace=True)
+            contact_bin_matrix: np.ndarray = df_weighted_contacts.to_numpy()
+
+            #   idx_to_bins : bins_to_idx but keys become values and values become keys
+            #   bins_to_idx : for instance 'chr1_0_10000' -> 0, 'chr1_10000_1_20000' -> 1 etc ..
+            idx_to_bins: dict = {k: v for k, v in enumerate(df_weighted_contacts.columns)}
+            bins_to_idx: dict = {v: k for k, v in idx_to_bins.items()}
+
+            new_filament.contacts_bins['cum_weights'] = contact_bin_matrix
+            new_filament.contacts_bins['bins_to_idx'] = bins_to_idx
+            new_filament.contacts_bins['idx_to_bins'] = idx_to_bins
+
+            new_filament.microhomologies_distribution_scatter(self.dirs["batch"])
+            self.filaments.append(new_filament)
+
+            print(f"Filament {name} of length {new_filament.length} bp "
+                  f"has been created and added to the batch")
+
+        self._make_logfile(3)
+
+    def _add_donors(self, *new_donors: donor.Donor):
+        """
+        Add one or more donor to the filament.
+
+        Parameters:
+        -----------
+        *new_donor : Donor object
+           One or more Donor object to be added.
+
+        """
+        for don in new_donors:
+            self.donors.append(don)
+        self._make_logfile(2)
+
+    def _add_simulations(self, simu_params: List[dict]):
+        """
+        Add a simulation to the batch and update its directory.
+        """
+        df_simus = pd.DataFrame()
+        for params in simu_params:
+            new_simu = simulation.Simu(params)
+            new_simu.dirs = {name: path for name, path in self.dirs.items()}
+            for setting, value in self.protocol.__dict__.items():
+                new_simu.protocol.__dict__[setting] = value
+            new_simu.filaments = self.filaments
+            new_simu.genome = self.genome
+            new_simu.donors = self.donors
+            new_simu.build_dirs()
+            self.simulations.append(new_simu)
+
+            df_simus = pd.concat((df_simus, pd.DataFrame({"simu_ID": [new_simu.uid], **params})), ignore_index=True)
+        df_simus.to_csv(os.path.join(self.dirs['batch'], "parameters_space.tsv"), sep='\t', index=False)
 
     def _plot(self):
         """
@@ -253,24 +371,6 @@ class Batch(object):
             if progress:
                 pbar.close()
 
-    def mkdir(
-            self,
-            cwd: str,
-            data: Optional[str] = None,
-            clear_cache: Optional[bool] = False
-    ):
-
-        if not cwd:
-            raise ValueError(f"Please specify the working directory")
-        else:
-            self._build_dirs(cwd, data)
-
-        if clear_cache:
-            tables_dir = os.path.join(self.dirs['inputs'], 'tables')
-            shutil.rmtree(tables_dir, ignore_errors=True)
-            pickles = glob.glob(os.path.join(self.dirs['inputs'], '*.pkl'))
-            [os.remove(pkl) for pkl in pickles]
-
     def run(self):
         """
         Run all simulations in the batch.
@@ -279,7 +379,6 @@ class Batch(object):
         -------
         None
         """
-        self._set_seed()
 
         print("CPU Count : ", self.protocol.cpu)
         if self.protocol.cpu > 1:
@@ -294,90 +393,3 @@ class Batch(object):
 
         print(f"\n{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}")
         print("--- DONE ---")
-
-    def create_genome(self, name: str, fasta_file: str, desc: Optional[str] = None):
-        path = os.path.join(self.dirs["inputs"], fasta_file)
-        if not os.path.exists(path):
-            raise ValueError(f"file '{path}' does not exist.")
-
-        my_genome: genome.Genome = genome.Genome(name=name, description=desc)
-        my_genome.read_file(path)
-        print(f"Successful creation of {my_genome.name} genome")
-        self.genome = my_genome
-        self._make_logfile(1)
-
-    def create_filaments(
-            self,
-            sshic_contacts_path: str,
-            sequences_path: str,
-            filament_names: Optional[List[str] | Tuple[str]] = None,
-            verbose: bool = False
-    ):
-        # Importing the dataframe and creating the dictionary remain the same.
-        if not os.path.exists(sshic_contacts_path):
-            raise ValueError(f"file '{sshic_contacts_path}' does not exist.")
-        if not os.path.exists(sequences_path):
-            raise ValueError(f"file '{sequences_path}' does not exist.")
-        else:
-            df: pd.DataFrame = pd.read_csv(sequences_path, sep="\t")
-            dict_filament = df.set_index("name")["sequence"].to_dict()
-            if verbose:
-                print(f"Successful read filament sequences file.")
-                print(f"Available filaments : {', '.join([f for f in dict_filament])}")
-
-        prebinned_index_path = join(self.dirs["inputs"], f"prebinned_index_{self.genome.name}.pkl")
-        if not os.path.exists(prebinned_index_path):
-            indexing.main(genome=self.genome, df_sequences=df, binning=self.protocol.binsize,
-                          kmer_size=self.protocol.microsize, cpu=cpu_count(), output_file=prebinned_index_path)
-
-        with open(prebinned_index_path, 'rb') as pickle_file:
-            prebinned_index = pickle.load(pickle_file)
-
-        if verbose:
-            print(f"Pickle : Successful read prebinned microhomologies index.")
-            print("Creating Filament : ...")
-
-        tables_dir = join(self.dirs["inputs"], "tables")
-        os.makedirs(tables_dir, exist_ok=True)
-        bin_suffix = f"{self.protocol.binsize // 1000}kb"
-
-        filament_names = filament_names or dict_filament.keys()
-        for name in filament_names:
-            seq = dict_filament[name].lower()
-            new_filament = filament.Filament(sequence=seq, name=name, micro_size=self.protocol.microsize)
-            new_filament.make_microhomologies(prebinned_index=prebinned_index)
-
-            contacts_bins_cum_weights_path = os.path.join(
-                tables_dir, f"{new_filament.name}_{self.genome.name}_mh_bins_cum_weights_{bin_suffix}.tsv"
-            )
-
-            if not os.path.exists(contacts_bins_cum_weights_path):
-                binning.main(
-                    data_dir=self.dirs["inputs"],
-                    hic_contacts=sshic_contacts_path,
-                    genome_name=self.genome.name,
-                    binning=self.protocol.binsize,
-                    filament_name=new_filament.name,
-                    microhomologies=new_filament.microhomologies
-                )
-
-            df_weighted_contacts: pd.DataFrame = pd.read_table(contacts_bins_cum_weights_path, sep='\t')
-            df_weighted_contacts.drop(columns="sequences", inplace=True)
-            contact_bin_matrix: np.ndarray = df_weighted_contacts.to_numpy()
-
-            #   idx_to_bins : bins_to_idx but keys become values and values become keys
-            #   bins_to_idx : for instance 'chr1_0_10000' -> 0, 'chr1_10000_1_20000' -> 1 etc ..
-            idx_to_bins: dict = {k: v for k, v in enumerate(df_weighted_contacts.columns)}
-            bins_to_idx: dict = {v: k for k, v in idx_to_bins.items()}
-
-            new_filament.contacts_bins['cum_weights'] = contact_bin_matrix
-            new_filament.contacts_bins['bins_to_idx'] = bins_to_idx
-            new_filament.contacts_bins['idx_to_bins'] = idx_to_bins
-
-            new_filament.microhomologies_distribution_scatter(self.dirs["batch"])
-            self.add_filaments(new_filament)
-
-            print(f"Filament {name} of length {new_filament.length} bp "
-                  f"has been created and added to the batch")
-
-        self._make_logfile(3)

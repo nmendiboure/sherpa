@@ -1,0 +1,51 @@
+{
+  "batch": {
+    "name": "koff2-sensitivity",
+    "params": {
+      "seed": 999,
+      "timepoints": 10000,
+      "cpu": 1,
+      "cells": 1,
+      "binsize": 20000,
+      "make_plots": true,
+      "profiler": false,
+      "progressbar": true
+    }
+  },
+  "genome": {
+    "name": "S288c",
+    "description": "S288c reference genome"
+    },
+  "paths": {
+    "hic_contacts": "sshic/donor_free/LeftDSB_sshic_contacts_20kb.tsv",
+    "sequences": "sequences.tsv"
+  },
+  "filaments": ["LY"],
+  "donors": [
+    {
+      "name": "lys2",
+      "chr": "chr2",
+      "strand": "3to5",
+      "loci": [339258, 341327]
+    }
+  ],
+  "simu": {
+    "mode": "combo",
+    "params":
+      {
+        "kon": [0.9],
+        "koff1": [0.4],
+        "koff2": [0.0, 0.00005, 0.0005, 0.00075, 0.001, 0.0025, 0.005, 0.0075, 0.01, 0.025, 0.05, 0.075, 0.1],
+        "ke1": [0.00001],
+        "ke2": [0.00001],
+        "prop_rad54": [0.00333333333],
+        "prop_rdh54": [0.00166666667],
+        "rad54_footprint": [15],
+        "rad54_tolerance": [4],
+        "mm_threshold": [3],
+        "mm_consecutive": [2]
+      }
+  }
+}
+
+

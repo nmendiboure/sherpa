@@ -1,11 +1,11 @@
 {
   "batch": {
     "name": "kon-sensitivity",
-    "cpu": 1,
     "params": {
       "seed": 999,
-      "timepoints": 14400,
-      "cells": 120,
+      "timepoints": 10000,
+      "cpu": 1,
+      "cells": 1,
       "binsize": 20000,
       "make_plots": true,
       "profiler": false,
@@ -29,22 +29,22 @@
       "loci": [339258, 341327]
     }
   ],
-  "simus": {
-    "params": [
+  "simu": {
+    "mode": "combo",
+    "params":
       {
-        "kon_values": 0.9,
-        "koff1": 0.4,
-        "koff2": 0.05,
-        "ke1": 0.00001,
-        "ke2": 0.00001,
-        "prop_rad54": 0.00333333333,
-        "prop_rdh54": 0.00166666667,
-        "rad54_footprint": 15,
-        "rad54_tolerance": 4,
-        "mm_threshold": 3,
-        "mm_consecutive": 2
+        "kon": [0.9],
+        "koff1": [0.4],
+        "koff2": [0.05],
+        "ke1": [0.00001],
+        "ke2": [0.00001],
+        "prop_rad54": [0.00333333333],
+        "prop_rdh54": [0.00166666667],
+        "rad54_footprint": [15],
+        "rad54_tolerance": [4],
+        "mm_threshold": [3],
+        "mm_consecutive": [2]
       }
-    ]
   }
 }
 
