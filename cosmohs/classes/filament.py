@@ -203,7 +203,7 @@ class Filament(object):
             ),
             annotations=annotations
         )
-        fig.write_image(f"{output_dir}/microhomologies_distribution.png")
+        fig.write_image(f"{output_dir}/{self.name}_microhomologies_distribution.png")
 
     """
     ####################################
