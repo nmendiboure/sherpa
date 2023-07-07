@@ -1,6 +1,7 @@
 import random
 import numpy as np
 import plotly.graph_objs as go
+from time import time
 from typing import List, Dict
 from collections import defaultdict
 
@@ -342,7 +343,12 @@ class Filament(object):
         occupied_positions.update(current_prot_positions)
         current_prot_id += 1
 
+        # Set a maximum time for the loop (in seconds)
+        max_loop_time = 10
+        start_loop = time()
         while current_prot_id < to_place:
+            if time() - start_loop > max_loop_time:
+                break
             start_index = random.randint(0, self._length - self.rad54_footprint)
             end_index = start_index + self.rad54_footprint
             new_positions = np.arange(start_index, end_index)
@@ -351,15 +357,37 @@ class Filament(object):
                 occupied_positions.update(new_positions)
                 current_prot_id += 1
 
-        positions = positions[np.argsort(positions[:, 0])]
-        if to_place > 1:
-            chosen_rdh54 = np.random.choice(range(to_place-1), size=self.nb_rdh54, replace=False)
-            rdh54_positions = positions[chosen_rdh54, :]
+        if current_prot_id < to_place:
+            print("Could not place all RAD54 and RDH54 proteins on the filament.")
+            percent_rad54 = self.nb_rad54 / to_place
+            percent_rdh54 = self.nb_rdh54 / to_place
+
+            # Determine how many of each protein type to place
+            nb_placed = current_prot_id
+            nb_rad54_placed = int(nb_placed * percent_rad54)
+            nb_rdh54_placed = nb_placed - nb_rad54_placed  # To ensure total adds up to nb_placed
+
+            positions = positions[:nb_placed, :]
+            positions = positions[np.argsort(positions[:, 0])]
+
+            # Now choose nb_rad54_placed and nb_rdh54_placed positions randomly from the placed positions
+            all_positions = np.arange(nb_placed)
+            rad54_positions_chosen = np.random.choice(all_positions, size=nb_rad54_placed, replace=False)
+            rdh54_positions_chosen = np.setdiff1d(all_positions, rad54_positions_chosen)
+
+            rad54_positions = positions[rad54_positions_chosen, :]
+            rdh54_positions = positions[rdh54_positions_chosen, :]
+
+            # Sort by first column
+            rad54_positions = rad54_positions[np.argsort(rad54_positions[:, 0])]
             rdh54_positions = rdh54_positions[np.argsort(rdh54_positions[:, 0])]
-            rad54_positions = np.delete(positions, chosen_rdh54, axis=0)
+
         else:
-            rdh54_positions = np.array([], dtype=int)
-            rad54_positions = positions
+            positions = positions[np.argsort(positions[:, 0])]
+            rad54_positions = positions[:self.nb_rad54, :]
+            rdh54_positions = positions[self.nb_rad54:, :]
+            rad54_positions = rad54_positions[np.argsort(rad54_positions[:, 0])]
+            rdh54_positions = rdh54_positions[np.argsort(rdh54_positions[:, 0])]
 
         self.rad54_rdh54_positions = positions
         self.rad54_positions = rad54_positions
