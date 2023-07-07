@@ -1,6 +1,5 @@
 {
   "batch": {
-    "name": "kon-sensitivity",
     "params": {
       "seed": 999,
       "timepoints": 10000,

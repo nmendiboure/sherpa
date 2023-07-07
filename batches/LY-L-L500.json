@@ -1,6 +1,5 @@
 {
   "batch": {
-    "name": "LY-L-L500",
     "params": {
       "seed": 999,
       "timepoints": 14400,

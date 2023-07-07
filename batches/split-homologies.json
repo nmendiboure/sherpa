@@ -1,6 +1,5 @@
 {
   "batch": {
-    "name": "split-homologies",
     "params": {
       "seed": 999,
       "timepoints": 14400,

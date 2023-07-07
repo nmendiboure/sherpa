@@ -7,5 +7,5 @@ from system.batch import Batch
 if __name__ == '__main__':
     cwd = os.getcwd()
 
-    batch = Batch(cwd=cwd, json_path='./batches/LY-L-L500.json')
+    batch = Batch(name='LY-L-L500', cwd=cwd, json_path='./batches/LY-L-L500.json', clean_cache=False)
     batch.run()

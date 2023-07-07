@@ -55,7 +55,7 @@ class Batch(object):
         Global protocol for the batch.
     """
 
-    def __init__(self, cwd: str, json_path: str, clean_cache: bool = False):
+    def __init__(self, name: str, cwd: str, json_path: str, clean_cache: bool = False):
         """
         Initialize the Batch object with a timestamp-based UID, empty simulations list,
         empty directories dictionary, and a global protocol.
@@ -66,7 +66,7 @@ class Batch(object):
             name the user want to give to the batch. Optional, if None, take the date of creation as name.
         """
 
-        self.uid = ""
+        self.uid = name
         self.simulations: List[simulation.Simu] = []
         self.filaments: List[filament.Filament] = []
         self.genome: genome.Genome = genome.Genome(name='')
@@ -173,7 +173,6 @@ class Batch(object):
         simu_mode = simu['mode']
         simu_params = simu['params']
 
-        self.uid = batch['name']
         self.protocol.build(**batch_params)
         self._set_seed()
         self._add_genome(genome_name, f"Genome_{genome_name}.fa", genome_desc)

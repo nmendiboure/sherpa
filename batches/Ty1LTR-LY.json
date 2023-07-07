@@ -1,6 +1,5 @@
 {
   "batch": {
-    "name": "Ty1LTR-LY",
     "params": {
       "seed": 999,
       "timepoints": 14400,

@@ -1,6 +1,5 @@
 {
   "batch": {
-    "name": "koff1-sensitivity",
     "params": {
       "seed": 999,
       "timepoints": 10000,

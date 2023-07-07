@@ -1,6 +1,5 @@
 {
   "batch": {
-    "name": "LYS2-CAN1",
     "params": {
       "seed": 999,
       "timepoints": 14400,
