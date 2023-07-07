@@ -365,7 +365,6 @@ class Filament(object):
             # Determine how many of each protein type to place
             nb_placed = current_prot_id
             nb_rad54_placed = int(nb_placed * percent_rad54)
-            nb_rdh54_placed = nb_placed - nb_rad54_placed  # To ensure total adds up to nb_placed
 
             positions = positions[:nb_placed, :]
             positions = positions[np.argsort(positions[:, 0])]
