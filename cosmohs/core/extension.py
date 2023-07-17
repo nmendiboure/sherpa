@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 
 import numpy as np
 
@@ -125,9 +125,10 @@ def pre_extension(
 def zippering(
         filament: Filament,
         genome: Genome,
-        cutoff_mm: int,
-        consec_mm: int,
-        pattern_size: int = 8
+        alpha: Optional[int] = None,
+        beta: Optional[float] = None,
+        n_triplet: int = 3,
+        n_contiguous: int = 3
 ):
     """
     Extends extendable fragments in the given Filament object and the provided genome sequence.
@@ -143,13 +144,14 @@ def zippering(
         sequence, and microhomologies
     genome : Genome Object
         Contains object containing the yeast genome sequences per chromosome
-    cutoff_mm : int
-        The maximum number of mismatches allowed for elongation/tethering of a fragment
-    consec_mm : int
-        The maximum number of consecutive mismatches allowed for elongation/tethering of a fragment
-    pattern_size : int, optional
-        The size of pattern at which the mismatches counter will be set to 0, generally equal
-        to the length of microhomologies
+    alpha : int
+        allows 1 mismatch every alpha bp.
+    beta : float
+        allows beta percent of mismatches over the length of the current extending fragment
+    n_triplet : int
+        The maximum number of mismatches allowed per triplet (group of 3 nts)
+    n_contiguous : int
+        The maximum number of contiguous mismatches allowed for elongation/tethering of a fragment
 
     Returns
     -------
@@ -166,9 +168,8 @@ def zippering(
       of its donor.
 
     """
-
-    mm_threshold = cutoff_mm
-    max_consecutive_mm = consec_mm
+    if alpha and beta:
+        raise ValueError("Only one of alpha or beta can be specified.")
 
     #   Set a list with only extendable fragment, from the is_extendable function
     extendable = [f for f in filament.fragments_to_extend.values()]
@@ -246,19 +247,28 @@ def zippering(
         """
 
         #   Extend right side of the fragment
-        #   counter the number of mismatches on left side
-        mismatches_counter_right = 0
-        consecutive_mm_counter_right = 0
+        m_triplet_r = 0
+        m_contiguous_r = 0
+        m_alpha_r = 0
+
         #   start extension after the last position on 3' end of current fragment
         fragment_pos_right = fragment.span[1]
         #   set the good extension position for the donor
         current_donor_pos_right = donor_pos + fragment.size - 1
+
         #   Just another counter
-        dummy_counter = 0
+        triplet_counter = 0
+        contiguous_counter = 0
+
+        if alpha:
+            alpha_counter = 0
+        else:
+            alpha_counter = None
+
         while True:
             fragment_pos_right += 1
             current_donor_pos_right += 1
-            dummy_counter += 1
+            triplet_counter += 1
             if fragment_pos_right > boundary_right:
                 stop_right = nearest_boundaries[boundary_right]
                 break
@@ -271,25 +281,33 @@ def zippering(
                 stop_right = 'donor_end'
                 break
 
-            if dummy_counter % pattern_size == 0:
-                mismatches_counter_right = 0
+            if triplet_counter % 3 == 0:
+                m_triplet_r = 0
+            if alpha:
+                if alpha_counter % 3 == 0:
+                    m_alpha_r = 0
+
             f = filament.sequence[fragment_pos_right]
             d = donor_chr_seq[current_donor_pos_right]
             #   Compare nucleotide-wise
             if f != d:
-                mismatches_counter_right += 1
-                consecutive_mm_counter_right += 1
-                #   Break extension if too much mismatches of right side
-                if mismatches_counter_right > mm_threshold:
+                m_triplet_r += 1
+                m_contiguous_r += 1
+                if alpha:
+                    m_alpha_r += 1
+                    if m_alpha_r > 1:
+                        stop_right = 'mm'
+                        break
+                elif m_contiguous_r >= n_contiguous:
                     stop_right = 'mm'
                     break
-                elif consecutive_mm_counter_right >= max_consecutive_mm:
+                elif m_triplet_r >= n_triplet:
                     stop_right = 'mm'
                     break
                 else:
                     fragment.mismatches_positions.append(fragment_pos_right)
             else:
-                consecutive_mm_counter_right = 0
+                m_contiguous_r = 0
             fragment.sequence += f
             fragment.size += 1
             fragment.span[1] = fragment_pos_right
@@ -329,7 +347,7 @@ def zippering(
                 stop_left = 'donor_0'
                 break
 
-            if dummy_counter % pattern_size == 0:
+            if dummy_counter % 3 == 0:
                 mismatches_counter_left = 0
             f = filament.sequence[fragment_pos_left]
             d = donor_chr_seq[current_donor_pos_left]
@@ -341,7 +359,7 @@ def zippering(
                 if mismatches_counter_left > mm_threshold:
                     stop_left = 'mm'
                     break
-                elif consecutive_mm_counter_left >= max_consecutive_mm:
+                elif consecutive_mm_counter_left >= n_contiguous:
                     stop_left = 'mm'
                     break
                 else:
