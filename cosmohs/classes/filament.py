@@ -332,20 +332,16 @@ class Filament(object):
         Randomly place RAD54 and RDH54 proteins on the filament.
         """
 
-        to_place = self.nb_rad54+self.nb_rdh54
-        positions = np.zeros((to_place, self.rad54_footprint), dtype=int)
-        current_prot_id = 0
-        occupied_positions = set()
-
         # Force placement of a RAD54 at the 3' end of the filament
-        current_prot_positions = np.arange(self._length - self.rad54_footprint, self._length)
-        positions[current_prot_id] = current_prot_positions
-        occupied_positions.update(current_prot_positions)
-        current_prot_id += 1
+        to_place = self.nb_rad54 + self.nb_rdh54 - 1
+        rad54_3_prime = np.arange(self._length - self.rad54_footprint, self._length)
+        positions = np.zeros((to_place, self.rad54_footprint), dtype=int)
+        occupied_positions = set(rad54_3_prime)
 
         # Set a maximum time for the loop (in seconds)
         max_loop_time = 10
         start_loop = time()
+        current_prot_id = 0
         while current_prot_id < to_place:
             if time() - start_loop > max_loop_time:
                 break
@@ -359,34 +355,27 @@ class Filament(object):
 
         if current_prot_id < to_place:
             print("Could not place all RAD54 and RDH54 proteins on the filament.")
-            percent_rad54 = self.nb_rad54 / to_place
-            percent_rdh54 = self.nb_rdh54 / to_place
+            percent_rad54 = (self.nb_rad54 - 1) / to_place
 
             # Determine how many of each protein type to place
             nb_placed = current_prot_id
             nb_rad54_placed = int(nb_placed * percent_rad54)
-
             positions = positions[:nb_placed, :]
-            positions = positions[np.argsort(positions[:, 0])]
-
-            # Now choose nb_rad54_placed and nb_rdh54_placed positions randomly from the placed positions
-            all_positions = np.arange(nb_placed)
-            rad54_positions_chosen = np.random.choice(all_positions, size=nb_rad54_placed, replace=False)
-            rdh54_positions_chosen = np.setdiff1d(all_positions, rad54_positions_chosen)
-
-            rad54_positions = positions[rad54_positions_chosen, :]
-            rdh54_positions = positions[rdh54_positions_chosen, :]
-
-            # Sort by first column
-            rad54_positions = rad54_positions[np.argsort(rad54_positions[:, 0])]
-            rdh54_positions = rdh54_positions[np.argsort(rdh54_positions[:, 0])]
 
         else:
-            positions = positions[np.argsort(positions[:, 0])]
-            rad54_positions = positions[:self.nb_rad54, :]
-            rdh54_positions = positions[self.nb_rad54:, :]
-            rad54_positions = rad54_positions[np.argsort(rad54_positions[:, 0])]
-            rdh54_positions = rdh54_positions[np.argsort(rdh54_positions[:, 0])]
+            nb_rad54_placed = self.nb_rad54 - 1
+
+        rad54_positions = positions[:nb_rad54_placed, :]
+        rdh54_positions = positions[nb_rad54_placed:, :]
+
+        # Add the 3' RAD54 positions
+        positions = np.vstack((positions, rad54_3_prime))
+        rad54_positions = np.vstack((rad54_positions, rad54_3_prime))
+
+        # Sort by first column
+        positions = positions[np.argsort(positions[:, 0])]
+        rad54_positions = rad54_positions[np.argsort(rad54_positions[:, 0])]
+        rdh54_positions = rdh54_positions[np.argsort(rdh54_positions[:, 0])]
 
         self.rad54_rdh54_positions = positions
         self.rad54_positions = rad54_positions
