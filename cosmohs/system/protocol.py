@@ -167,8 +167,11 @@ class SimuProtocol(GlobalProtocol):
         self._prop_rdh54 = 0.
         self._rad54_footprint = 0
         self._rad54_tolerance = 0
-        self._threshold_mismatches = 0
-        self._consecutive_mismatches = 0
+        self._n_alpha = 0
+        self._l_alpha = 0
+        self._beta = 0
+        self._n_triplet = 0
+        self._n_contiguous = 0
 
     @property
     def kon(self) -> float:
@@ -265,28 +268,64 @@ class SimuProtocol(GlobalProtocol):
         self._rad54_tolerance = value
 
     @property
-    def mm_threshold(self) -> int:
-        return self._threshold_mismatches
+    def n_alpha(self) -> int:
+        return self._n_alpha
 
-    @mm_threshold.setter
-    def mm_threshold(self, value: int):
+    @n_alpha.setter
+    def n_alpha(self, value: int):
         if not isinstance(value, int):
-            raise TypeError("mm_threshold must be an integer")
+            raise TypeError("n_alpha must be an integer")
         if value < 0:
-            raise ValueError("mm_threshold cannot be negative")
-        self._threshold_mismatches = value
+            raise ValueError("n_alpha cannot be negative")
+        self._n_alpha = value
+    
+    @property
+    def l_alpha(self) -> int:
+        return self._l_alpha
+
+    @l_alpha.setter
+    def l_alpha(self, value: int):
+        if not isinstance(value, int):
+            raise TypeError("l_alpha must be an integer")
+        if value < 0:
+            raise ValueError("l_alpha cannot be negative")
+        self._l_alpha = value
+        
+    @property
+    def beta(self) -> float:
+        return self._beta
+
+    @beta.setter
+    def beta(self, value: float):
+        if not isinstance(value, float):
+            raise TypeError("beta must be a float")
+        if value < 0:
+            raise ValueError("beta cannot be negative")
+        self._beta = value
 
     @property
-    def mm_consecutive(self) -> int:
-        return self._consecutive_mismatches
+    def n_triplet(self) -> int:
+        return self._n_triplet
 
-    @mm_consecutive.setter
-    def mm_consecutive(self, value: int):
+    @n_triplet.setter
+    def n_triplet(self, value: int):
         if not isinstance(value, int):
-            raise TypeError("mm_consecutive must be an integer")
+            raise TypeError("n_triplet must be an integer")
         if value < 0:
-            raise ValueError("mm_consecutive cannot be negative")
-        self._consecutive_mismatches = value
+            raise ValueError("n_triplet cannot be negative")
+        self._n_triplet = value
+
+    @property
+    def n_contiguous(self) -> int:
+        return self._n_contiguous
+
+    @n_contiguous.setter
+    def n_contiguous(self, value: int):
+        if not isinstance(value, int):
+            raise TypeError("n_contiguous must be an integer")
+        if value < 0:
+            raise ValueError("n_contiguous cannot be negative")
+        self._n_contiguous = value
 
     def build(self, **params):
         self._build(**params)
