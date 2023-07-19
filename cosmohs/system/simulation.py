@@ -13,7 +13,7 @@ from typing import List, Dict
 import utils.tools as tools
 
 from core.invasion import genome_wide_sei, dloop_formation, trigger_extension
-from core.extension import pre_extension, zippering
+from core.extension import triplet_checking, zippering
 from core.disruption import fragment_disruption, dloop_disruption
 
 from classes.genome import Genome
@@ -282,7 +282,7 @@ class Simu(object):
                     #   For each new bound microhomologies, we look if they are extendable, at least for pattern of
                     #       x (parameters 'extendable_size') nts at both right
                     #       and left of the newly bound microhomologies
-                    pre_extension(
+                    triplet_checking(
                         filament=filament,
                         genome=self.genome,
                         n_triplet=self.protocol.n_triplet,

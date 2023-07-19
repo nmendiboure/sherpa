@@ -15,7 +15,7 @@ from classes.fragment import Fragment
 """
 
 
-def pre_extension(
+def triplet_checking(
         filament: Filament,
         genome: Genome,
         n_triplet: int,
