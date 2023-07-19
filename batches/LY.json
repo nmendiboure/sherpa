@@ -32,7 +32,7 @@
     "mode": "",
     "params":[
       {
-        "kon": 0.9,
+        "kon": 0.8,
         "koff1": 0.4,
         "koff2": 0.05,
         "ke1": 0.00001,
@@ -40,10 +40,7 @@
         "prop_rad54": 0.00333333333,
         "prop_rdh54": 0.00166666667,
         "rad54_footprint": 15,
-        "rad54_tolerance": 4,
-        "n_alpha": 1,
-        "l_alpha": 6,
-        "beta": 1.0,
+        "rad54_alpha": 6,
         "n_triplet": 1,
         "n_contiguous": 1
       }

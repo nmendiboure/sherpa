@@ -80,9 +80,7 @@ class Simu(object):
         log.write('RAD54 proportion : ' + str(self.protocol.prop_rad54) + '\n')
         log.write('RDH54 proportion : ' + str(self.protocol.prop_rdh54) + '\n')
         log.write('RAD54 footprint : ' + str(self.protocol.rad54_footprint) + '\n')
-        log.write('RAD54 tolerance : ' + str(self.protocol.rad54_tolerance) + '\n')
-        log.write(f"allowed {self.protocol.n_alpha} mismatches  every {self.protocol.l_alpha}" + '\n')
-        log.write(f"percentage of mismatches allowed : {self.protocol.beta * 100}" + '\n')
+        log.write(f"RAD54 tolerance : 1 / {self.protocol.rad54_alpha} \n")
         log.write('allowed max mismatches per triplet of RAD51 : ' + str(self.protocol.n_triplet) + '\n')
         log.write('allowed contiguous: ' + str(self.protocol.n_contiguous) + '\n\n')
 
@@ -236,7 +234,7 @@ class Simu(object):
                 filament.nb_rad54 = int(self.protocol.prop_rad54 * filament.length)
                 filament.nb_rdh54 = int(self.protocol.prop_rdh54 * filament.length)
                 filament.rad54_footprint = self.protocol.rad54_footprint
-                filament.rad54_tolerance = self.protocol.rad54_tolerance
+                filament.rad54_alpha = self.protocol.rad54_alpha
                 filament.check_rad54_footprint()
                 filament.place_rad54_rdh54()
 
@@ -263,9 +261,6 @@ class Simu(object):
                         zippering(
                             filament=filament,
                             genome=self.genome,
-                            n_alpha=self.protocol.n_alpha,
-                            l_alpha=self.protocol.l_alpha,
-                            beta=self.protocol.beta,
                             n_triplet=self.protocol.n_triplet,
                             n_contiguous=self.protocol.n_contiguous,
                         )
@@ -290,8 +285,8 @@ class Simu(object):
                     pre_extension(
                         filament=filament,
                         genome=self.genome,
-                        mismatches_threshold=1,
-                        extendable_size=3)
+                        n_triplet=self.protocol.n_triplet,
+                    )
 
                     """
                     #####################################################################

@@ -46,7 +46,7 @@
         "prop_rad54": 0.00333333333,
         "prop_rdh54": 0.00166666667,
         "rad54_footprint": 15,
-        "rad54_tolerance": 4,
+        "rad54_alpha": 4,
         "mm_threshold": 3,
         "mm_consecutive": 2
       }

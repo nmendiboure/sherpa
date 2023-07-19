@@ -54,7 +54,7 @@ class Filament(object):
         self.rad54_positions: np.ndarray = np.array([], dtype=int)
         self.rdh54_positions: np.ndarray = np.array([], dtype=int)
         self.rad54_footprint = 0
-        self.rad54_tolerance = 0
+        self.rad54_alpha = 0
 
     @property
     def length(self):
@@ -83,8 +83,8 @@ class Filament(object):
     def check_rad54_footprint(self):
         if self.rad54_footprint == 0:
             self.rad54_footprint = 1
-        if self.rad54_footprint <= self.rad54_tolerance:
-            self.rad54_tolerance = 1
+        if self.rad54_footprint <= self.rad54_alpha:
+            self.rad54_alpha = 1
 
     def clear_occupancies(self):
         self.fragments = {}
