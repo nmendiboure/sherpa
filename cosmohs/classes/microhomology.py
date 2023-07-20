@@ -55,7 +55,7 @@ class MicroHomology(object):
         if len(all_candidates) == 1:
             index = 0
         else:
-            index = random.randrange(len(all_candidates))
+            index = int(random.random() * len(all_candidates))
         bin_location = all_candidates[index]
         if bin_location in candidates_5_to_3:
             strand = '5to3'

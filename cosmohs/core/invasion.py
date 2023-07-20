@@ -101,7 +101,7 @@ def genome_wide_sei(
             donor_strand.append(current_match_strand)
             donor_pos.append(current_match_pos)
             sites_to_remove = set(range(current_match - n, current_match + n + 1))
-            open_sites = [site for site in open_sites if site not in sites_to_remove]
+            open_sites = list(set(open_sites) - sites_to_remove)
         else:
             continue
 
