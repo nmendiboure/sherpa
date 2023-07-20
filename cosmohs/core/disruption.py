@@ -8,6 +8,88 @@ from classes.filament import Filament
 """
 
 
+def compute_koff1(koff: float, x: int) -> float:
+    """
+    Calculate a weighted koff1 value based on the number of homologies.
+
+    Parameters
+    ----------
+    koff : float
+        koff1 value.
+    x : int
+        Size of the current fragment.
+
+    Returns
+    -------
+    float
+        Weighted koff1 value according to the number of homologies.
+
+    Notes
+    ______
+        Higher is the size and the number of homology that composes the fragment
+        Lower will be the koff1 probability
+        According to Qi et al. Cell 2015
+    """
+
+    if x < 8:
+        return 1
+    elif x == 8:
+        return koff
+    elif x == 9:
+        return koff / 2
+    elif x <= 12:
+        return koff / 4
+    elif x <= 15:
+        return koff / 8
+    elif x <= 18:
+        return koff / 16
+    elif x <= 21:
+        return koff / 32
+    elif x <= 24:
+        return koff / 64
+    else:
+        return koff / 128
+
+
+def compute_koff2(koff: float, x: int) -> float:
+    """
+    Calculate a weighted koff1 value based on the size of the dloop.
+
+    Parameters
+    ----------
+    koff : float
+        koff1 value.
+    x : int
+        Size of the current fragment.
+
+    Returns
+    -------
+    float
+        Weighted koff1 value according to the number of homologies.
+
+    Notes
+    ______
+        Higher is the size and the number of homology that composes the fragment
+        Lower will be the koff1 probability
+        According to Qi et al. Cell 2015
+    """
+
+    if 9 <= x < 24:
+        return koff
+    elif 25 <= x < 48:
+        return koff / 2
+    elif 49 <= x < 96:
+        return koff / 4
+    elif 97 <= x < 152:
+        return koff / 8
+    elif 153 <= x < 256:
+        return koff / 16
+    elif 257 <= x < 352:
+        return koff / 32
+    else:
+        return koff / 100
+
+
 def fragment_disruption(filament: Filament, koff1: float):
     """
     Remove fragments and microhomologies from a RAD51 object that have been
@@ -26,46 +108,6 @@ def fragment_disruption(filament: Filament, koff1: float):
     None
         This function directly modifies the rad51 object in place.
     """
-
-    def compute_koff1(koff: float, x: int) -> float:
-        """
-        Calculate a weighted koff1 value based on the number of homologies.
-
-        Parameters
-        ----------
-        koff : float
-            koff1 value.
-        x : int
-            Size of the current fragment.
-
-        Returns
-        -------
-        float
-            Weighted koff1 value according to the number of homologies.
-
-        Notes
-        ______
-            Higher is the size and the number of homology that composes the fragment
-            Lower will be the koff1 probability
-            According to Qi et al. Cell 2015
-        """
-
-        if x < 8:
-            return 1
-        elif x == 8:
-            return koff
-        elif x < 12:
-            return koff / 2
-        elif x < 15:
-            return koff / 4
-        elif x < 18:
-            return koff / 8
-        elif x < 28:
-            return koff / 16
-        elif x < 48:
-            return koff / 32
-        else:
-            return koff / 100
 
     fragments_to_remove = []
     for fragment in filament.fragments.values():
@@ -108,44 +150,6 @@ def dloop_disruption(filament: Filament, koff2: int | float):
     None
         This function directly modifies the rad51 and rad54 objects in place.
     """
-
-    def compute_koff2(koff: float, x: int) -> float:
-        """
-        Calculate a weighted koff1 value based on the size of the dloop.
-
-        Parameters
-        ----------
-        koff : float
-            koff1 value.
-        x : int
-            Size of the current fragment.
-
-        Returns
-        -------
-        float
-            Weighted koff1 value according to the number of homologies.
-
-        Notes
-        ______
-            Higher is the size and the number of homology that composes the fragment
-            Lower will be the koff1 probability
-            According to Qi et al. Cell 2015
-        """
-
-        if 9 <= x < 24:
-            return koff
-        elif 25 <= x < 48:
-            return koff / 2
-        elif 49 <= x < 96:
-            return koff / 4
-        elif 97 <= x < 152:
-            return koff / 8
-        elif 153 <= x < 256:
-            return koff / 16
-        elif 257 <= x < 352:
-            return koff / 32
-        else:
-            return koff / 100
 
     if not filament.dloops:
         return
