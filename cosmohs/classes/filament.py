@@ -211,7 +211,7 @@ class Filament(object):
     ####################################
     """
 
-    def find_open_sites(self) -> set:
+    def find_open_sites(self) -> list:
         """
         Identify the free sites on the filament for microhomology binding.
         Returns
@@ -238,7 +238,7 @@ class Filament(object):
             update_occupied_positions(dloop.positions, dloop.span)
 
         res = self.indices - (occupied_pos | self._forbidden_sites)
-        return set(res)
+        return list(res)
 
     def homology_percentage(self, homologies: int):
         # Look at the homology percentage on the filament

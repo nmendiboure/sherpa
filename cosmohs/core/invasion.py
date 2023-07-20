@@ -1,5 +1,4 @@
 import numpy as np
-import numba as nb
 import random
 import bisect
 from typing import List
@@ -14,93 +13,6 @@ from classes.donor import Donor
 #######                                 CORE FUNCTIONS                                            #######
 #########################################################################################################
 """
-
-""""
-#####################################################################
-#######                TOOLS - UTILS FUNCTIONS                #######
-#####################################################################
-"""
-
-
-def weighted_choice(choices: list, weights: list | np.ndarray, make_cumsum=True):
-    """
-    Selects a single element from `choices` based on the corresponding `weights`.
-
-    Parameters
-    ----------
-    choices : list
-        List of elements to choose from.
-    weights : list
-        Contains weights for each element in `choices`. Elements with higher weights
-        are more likely to be selected.
-    make_cumsum: bool
-        if true, it means that the weights list is not a cum weighted list
-        and then need to compute the cumsum
-
-    Returns
-    -------
-    element
-        A randomly selected element from `choices`.
-
-    """
-
-    if make_cumsum:
-        cum_weights = np_cumsum_numba(weights)
-    else:
-        cum_weights = weights
-
-    x = random.random() * cum_weights[-1]
-    return choices[bisect.bisect(cum_weights, x)]
-
-
-def generate_choices(kon, length):
-    """
-    Generates a sequence of boolean values based on a given probability.
-
-    Parameters
-    ----------
-    kon : float
-        Probability of generating `True`.
-    length : int
-        Number of boolean values to generate.
-
-    Yields
-    ------
-    bool
-        `True` with probability `kon`, `False` otherwise.
-    """
-    for _ in range(length):
-        yield random.random() < kon
-
-
-def filter_lists(choices, *lists):
-    """
-    Filters multiple lists based on a sequence of boolean values.
-
-    Parameters
-    ----------
-    choices : iterable
-        An iterable of boolean values.
-    *lists : list
-        One or more lists to filter.
-
-    Returns
-    -------
-    list of lists
-        A list containing the filtered lists. Each filtered list only includes
-        the elements corresponding to `True` in `choices`.
-    """
-    return [[x for success, x in zip(choices, list_) if success] for list_ in lists]
-
-
-@nb.njit
-def np_cumsum_numba(arr):
-    n = arr.shape[0]
-    result = np.zeros(n, dtype=np.float64)
-    result[0] = arr[0]
-    for i in range(1, n):
-        result[i] = result[i-1] + arr[i]
-    return result
 
 
 """"
@@ -140,7 +52,7 @@ def genome_wide_sei(
     """
     #   Find on the filament the sites that have not been bound to a DNA molecule
     #   Don't let those already occupied be chosen
-    open_sites: set = filament.find_open_sites()
+    open_sites = filament.find_open_sites()
 
     #   nascent_fragments that will be formed at this time point
     filament.nascent_fragments = {}
@@ -162,61 +74,40 @@ def genome_wide_sei(
 
     #   minimum distance between two microhomologies
     n = filament.microsize + filament.spacing - 1
-
-    while open_sites:
-        if len(open_sites) == 1:
-            # If there is only one available site,the last remaining site appends the vector matches
-            current_match = next(iter(open_sites))
-        else:
-            #   We draw a site at random among those available
-            #   which will be matched with an MH according to :
-            #       1) the probability for the filament to contact a specific bin
-            #       2) the number of occurrence a microhomology occurs in that specific bin
-
-            choices = list(open_sites)
-            weights = filament.micro_probabilities[choices]
-            current_match = weighted_choice(choices, weights)
-
-        #   Now for the current match we want to check every bin in which this microhomology may be present
-        current_microhomology = filament.microhomologies[current_match]
-        current_bin = weighted_choice(
-            list(filament.contacts_bins["bins_to_idx"].keys()),
-            filament.contacts_bins["cum_weights"][current_match, :],
-            make_cumsum=False
-        )
-
-        current_match_info = current_microhomology.choose_location_within_bin(genome=genome, current_bin=current_bin)
-        current_match_chr, current_match_strand, current_match_pos = current_match_info
-
-        #   Thus we have for the current match, a bin location and an exact donor position
-        matches.append(current_match)
-        bins.append(current_bin)
-        donor_chr.append(current_match_chr)
-        donor_strand.append(current_match_strand)
-        donor_pos.append(current_match_pos)
-
-        #   Where there is a match with an MH, we consider that the site concerned is no longer available,
-        #   we remove it from the index open.sites;
-        #   To be sure that the next matches will not overlap with the previous ones,
-        #   we have to remove from the index the 7 positions upstream and downstream of the match.
-        sites_to_remove = range(current_match - n, current_match + n + 1)
-        open_sites -= set(sites_to_remove)
-
+    bins_to_idx_list = list(filament.contacts_bins["bins_to_idx"].keys())
+    bins_cum_weights = filament.contacts_bins["cum_weights"]
+    initial_binding_tries = int(len(open_sites) / filament.microsize)
+    for bd in range(initial_binding_tries):
         if not open_sites:
             break
+        elif len(open_sites) == 1:
+            current_match = next(iter(open_sites))
+        else:
+            index = random.random() * len(open_sites)
+            current_match = open_sites[int(index)]
 
-    #   Choose if/which binds; successes : list of sample position among the matches where the probability of
-    #   association is good enough to have a bound.
-    successes = list(generate_choices(kon, len(matches)))
-    matches, bins, donor_chr, donor_strand, donor_pos = \
-        filter_lists(successes, matches, bins, donor_chr, donor_strand, donor_pos)
+        kon_ = kon * filament.micro_probabilities[current_match]
+        if random.random() < kon_:
+            current_microhomology = filament.microhomologies[current_match]
+            x = random.random() * bins_cum_weights[current_match, :][-1]
+            current_bin = bins_to_idx_list[bisect.bisect(bins_cum_weights[current_match, :], x)]
 
-    if len(matches) == 0:
-        return
+            current_match_info = \
+                current_microhomology.choose_location_within_bin(genome=genome, current_bin=current_bin)
+            current_match_chr, current_match_strand, current_match_pos = current_match_info
+            matches.append(current_match)
+            bins.append(current_bin)
+            donor_chr.append(current_match_chr)
+            donor_strand.append(current_match_strand)
+            donor_pos.append(current_match_pos)
+            sites_to_remove = set(range(current_match - n, current_match + n + 1))
+            open_sites = [site for site in open_sites if site not in sites_to_remove]
+        else:
+            continue
 
     #   Keep up to date the filament constitution and the filament occupancies
     for ii_match, match in enumerate(matches):
-        match_cover = list(range(match, match + 8))
+        match_cover = [m for m in range(match, match+8)]
         match_uid = filament.microhomologies[match].uid
         match_seq = filament.microhomologies[match].sequence
 

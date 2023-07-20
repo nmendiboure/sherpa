@@ -7,7 +7,7 @@
       "cells": 1,
       "binsize": 20000,
       "make_plots": true,
-      "profiler": false,
+      "profiler": true,
       "progressbar": true
     }
   },
@@ -32,7 +32,7 @@
     "mode": "",
     "params":[
       {
-        "kon": 0.8,
+        "kon": 0.9,
         "koff1": 0.4,
         "koff2": 0.05,
         "ke1": 0.00001,
