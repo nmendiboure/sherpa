@@ -42,7 +42,7 @@ class MicroHomology(object):
         self.chr_count: dict = {}
         self.chr_bins_pos: dict = {}
 
-    def choose_location_within_bin(self, genome: Genome, current_bin: str):
+    def set_location(self, genome: Genome, current_bin: str):
         chr_id, bin_start, bin_end = current_bin.split('_')
         bin_start = int(bin_start)
         bin_end = int(bin_end)

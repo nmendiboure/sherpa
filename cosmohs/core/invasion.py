@@ -92,8 +92,7 @@ def genome_wide_sei(
             x = random.random() * bins_cum_weights[current_match, :][-1]
             current_bin = bins_to_idx_list[bisect.bisect(bins_cum_weights[current_match, :], x)]
 
-            current_match_info = \
-                current_microhomology.choose_location_within_bin(genome=genome, current_bin=current_bin)
+            current_match_info = current_microhomology.set_location(genome=genome, current_bin=current_bin)
             current_match_chr, current_match_strand, current_match_pos = current_match_info
             matches.append(current_match)
             bins.append(current_bin)
