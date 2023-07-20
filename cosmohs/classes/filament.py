@@ -123,7 +123,6 @@ class Filament(object):
 
         self.microhomologies = microhomologies_list
         self.micro_occurrences = microhomologies_occurrences
-        self.micro_probabilities = np.divide(microhomologies_occurrences, np.sum(microhomologies_occurrences))
 
     def microhomologies_distribution_scatter(self, output_dir: str, mean: bool = True, median: bool = True):
         occ = self.micro_occurrences

@@ -280,6 +280,9 @@ class Batch(object):
             new_filament.contacts_bins['bins_to_idx'] = bins_to_idx
             new_filament.contacts_bins['idx_to_bins'] = idx_to_bins
 
+            new_filament.micro_probabilities = new_filament.contacts_bins['cum_weights'][:, -1]
+            new_filament.micro_probabilities /= new_filament.micro_probabilities.sum()
+
             new_filament.microhomologies_distribution_scatter(self.dirs["batch"])
             self.filaments.append(new_filament)
 
