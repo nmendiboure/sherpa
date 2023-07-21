@@ -111,11 +111,8 @@ class Simu(object):
 
         #   making plots directories and subdirectories
         os.makedirs(self.dirs['plots'])
-        os.makedirs(join(self.dirs['plots'], "trajectories"))
-        os.makedirs(join(self.dirs['plots'], "heatmaps"))
-        os.makedirs(join(self.dirs['plots'], "footprints"))
-        os.makedirs(join(self.dirs['plots'], "barplots"))
-
+        for p in self.protocol.plots:
+            os.makedirs(join(self.dirs['plots'], p))
         self._make_logfile()
 
     def run(self):

@@ -12,7 +12,7 @@ class GlobalProtocol(object):
         self._bins_size = 0
         self._crosslink_density = 500
         self._microhomology_size = 8
-        self._make_plots = True
+        self._plots = []
         self._profiler = False
         self._progressbar = False
 
@@ -103,14 +103,16 @@ class GlobalProtocol(object):
         self._microhomology_size = value
 
     @property
-    def make_plots(self) -> bool:
-        return self._make_plots
+    def plots(self) -> list:
+        return self._plots
 
-    @make_plots.setter
-    def make_plots(self, value: bool):
-        if not isinstance(value, bool):
-            raise TypeError("Make_plots must be a boolean")
-        self._make_plots = value
+    @plots.setter
+    def plots(self, args):
+        for arg in args:
+            if not isinstance(arg, str):
+                raise TypeError("plots arguments must be string")
+            if arg not in self._plots:
+                self._plots.append(arg)
 
     @property
     def profiler(self) -> bool:

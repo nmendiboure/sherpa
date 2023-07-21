@@ -343,14 +343,16 @@ class Batch(object):
             func(inputs_dir=in_dir, outputs_dir=out_dir, **kwargs)
 
         plot_functions = [
-            (traj.plot_timeseries, "timeseries", "trajectories", "trajectories", None),
-            (traj.plot_timeseries, "timeseries", "trajectories", "population", None),
-            (heat.contacts_heatmap, "bins", "heatmaps", None, "filament"),
-            (heat.contacts_heatmap, "bins", "heatmaps", None, "dloop"),
-            (bar.dloop_bins_barplot, "bins", "barplots", "count", None),
-            (bar.dloop_bins_barplot, "bins", "barplots", "avg_size", None),
-            (fp.filament_view, "footprints", "footprints", None, None),
+            (traj.plot_timeseries, "timeseries", "trajectories", "trajectories", None, "trajectories"),
+            (traj.plot_timeseries, "timeseries", "trajectories", "population", None, "trajectories"),
+            (heat.contacts_heatmap, "bins", "heatmaps", None, "filament", "heatmaps"),
+            (heat.contacts_heatmap, "bins", "heatmaps", None, "dloop", "heatmaps"),
+            (bar.dloop_bins_barplot, "bins", "barplots", "count", None, "barplots"),
+            (bar.dloop_bins_barplot, "bins", "barplots", "avg_size", None, "barplots"),
+            (fp.filament_view, "footprints", "footprints", None, None, "footprints"),
         ]
+
+        plot_functions = [func for func in plot_functions if func[-1] in self.protocol.plots]
 
         for sim in self.simulations:
             print(f"Making plots for simulation {sim.uid} \n")
@@ -363,7 +365,7 @@ class Batch(object):
                 pbar = tqdm(total=len(plot_functions), desc='Plot', colour='magenta',
                             bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
 
-            for plot_func, input_dir_key, output_subdir, plot_type, contact_type in plot_functions:
+            for plot_func, input_dir_key, output_subdir, plot_type, contact_type, plot_key in plot_functions:
                 input_dir = sim.dirs[input_dir_key]
                 output_dir = join(plots_dir, output_subdir)
                 call_plot_func(plot_func, input_dir, output_dir, plot_type, contact_type)
@@ -390,8 +392,7 @@ class Batch(object):
             for sim in self.simulations:
                 sim.run()
 
-        if self.protocol.make_plots:
-            self._plot()
+        self._plot()
 
         print(f"\n{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}")
         print("--- DONE ---")
