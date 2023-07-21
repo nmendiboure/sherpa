@@ -4,7 +4,7 @@
       "seed": 999,
       "timepoints": 100000,
       "cpu": 1,
-      "cells": 10,
+      "cells": 300,
       "binsize": 20000,
       "profiler": false,
       "progressbar": true,
@@ -32,15 +32,15 @@
     "mode": "",
     "params":[
       {
-        "kon": 1.0,
+        "kon": 0.9,
         "koff1": 0.2,
         "koff2": 0.05,
         "ke1": 0.00003,
         "ke2": 0.00003,
-        "prop_rad54": 0.00333333333,
-        "prop_rdh54": 0.00166666667,
-        "rad54_footprint": 5,
-        "rad54_alpha": 4,
+        "prop_rad54": 0.005,
+        "prop_rdh54": 0.00125,
+        "rad54_footprint": 12,
+        "rad54_alpha": 3,
         "n_triplet": 2,
         "n_contiguous": 0
       }
