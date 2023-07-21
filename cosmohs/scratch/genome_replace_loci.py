@@ -1,7 +1,6 @@
 import pandas as pd
 from Bio import SeqIO
 from Bio.Seq import Seq
-from Bio.SeqRecord import SeqRecord
 
 fasta_file = "../../data/inputs/genomes/S288c-CAN1/Genome_S288c.fa"
 output_file = "../../data/inputs/genomes/S288c-CAN1/Genome_S288c-CAN1.fa"
