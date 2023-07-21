@@ -24,14 +24,14 @@ if __name__ == "__main__":
     )
 
     heat.contacts_heatmap(
-        inputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0",
-        outputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/plots",
+        inputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/bins",
+        outputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/plots/heatmaps",
         contact_type="filament"
     )
 
     heat.contacts_heatmap(
-        inputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0",
-        outputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/plots",
+        inputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/bins",
+        outputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/plots/heatmaps",
         contact_type="dloop"
     )
 
