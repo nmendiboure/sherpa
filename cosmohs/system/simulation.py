@@ -442,12 +442,10 @@ class Simu(object):
             self.records[f_uid].to_csv(
                 join(self.dirs["captures"], f"{f_uid}_recorded_data.tsv"), sep='\t', index=False)
 
-            filament_contacts.contacts[f_uid] = np.divide(filament_contacts.contacts[f_uid], cells)
             df_filament_contacts = filament_contacts.to_pandas(f_uid)
             df_filament_contacts.to_csv(
                 join(self.dirs['bins'], f"{f_uid}_filament_bins_contacts_matrix.tsv"), sep='\t', index=False)
 
-            dloop_contacts.contacts[f_uid] = np.divide(dloop_contacts.contacts[f_uid], cells)
             df_dloop_contacts = dloop_contacts.contacts_bins_to_pandas(f_uid)
             df_dloop_contacts.to_csv(
                 join(self.dirs['bins'], f"{f_uid}_dloops_bins_contacts_matrix.tsv"), sep='\t', index=False)
