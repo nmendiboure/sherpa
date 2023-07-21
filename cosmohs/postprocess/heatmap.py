@@ -99,17 +99,17 @@ def contacts_heatmap(
                 tickmode="array",
                 tickvals=chr_ticks_pos,
                 ticktext=[f"chr{i + 1}" for i in chr_ticks],
-                tickfont=dict(size=24)
+                tickfont=dict(size=16)
             ),
             yaxis=dict(
-                tickfont=dict(size=22)
+                tickfont=dict(size=15)
             ),
             yaxis2=dict(
                 showticklabels=False,
             ),
             xaxis_showgrid=False,
             yaxis_showgrid=False,
-            width=4400,
-            height=2100)
+            width=2900,
+            height=1400)
 
         fig.write_image(os.path.join(outputs_dir, f"{mat}_heatmap.png"))
