@@ -237,7 +237,6 @@ def zippering(
 
         #   Mismatches counter for the right side
         m_triplet = 0
-        m_contiguous = 0
 
         #   start extension after the last position on 3' end of current fragment
         fragment_pos_right = fragment.span[1]
@@ -275,14 +274,11 @@ def zippering(
                     stop_right = 'mm'
                     break
 
-                if n_contiguous:
-                    m_contiguous += 1
-                    if m_contiguous > n_contiguous:
-                        stop_right = 'mm'
-                        break
+                if all(fragment_pos_right - i in fragment.mismatches_positions for i in range(1, n_contiguous + 2)):
+                    stop_right = 'mm'
+                    break
+
                 fragment.mismatches_positions.append(fragment_pos_right)
-            else:
-                m_contiguous = 0
 
             fragment.sequence += f
             fragment.size += 1
@@ -335,14 +331,11 @@ def zippering(
                     stop_left = 'mm'
                     break
 
-                if n_contiguous:
-                    m_contiguous += 1
-                    if m_contiguous > n_contiguous:
-                        stop_left = 'mm'
-                        break
+                if all(fragment_pos_left + i in mismatches_positions_left for i in range(1, n_contiguous + 2)):
+                    stop_left = 'mm'
+                    break
+
                 mismatches_positions_left.append(fragment_pos_left)
-            else:
-                m_contiguous = 0
 
             fragment.sequence = f + fragment.sequence
             fragment.size += 1
