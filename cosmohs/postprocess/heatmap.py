@@ -17,7 +17,7 @@ def contacts_heatmap(
     if contact_type == "filament":
         file_pattern = "filament_bins_contacts_matrix"
         if color_scale is None:
-            color_scale = "Mint"
+            color_scale = "Aggrnyl"
     elif contact_type == "dloop":
         file_pattern = "dloops_bins_contacts_matrix"
         if color_scale is None:
