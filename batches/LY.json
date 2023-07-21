@@ -4,11 +4,11 @@
       "seed": 999,
       "timepoints": 100000,
       "cpu": 1,
-      "cells": 1,
+      "cells": 10,
       "binsize": 20000,
-      "make_plots": true,
       "profiler": false,
-      "progressbar": true
+      "progressbar": true,
+      "plots": ["trajectories", "heatmaps", "barplots"]
     }
   },
   "genome": {
@@ -40,9 +40,9 @@
         "prop_rad54": 0.00333333333,
         "prop_rdh54": 0.00166666667,
         "rad54_footprint": 5,
-        "rad54_alpha": 6,
-        "n_triplet": 1,
-        "n_contiguous": 1
+        "rad54_alpha": 4,
+        "n_triplet": 2,
+        "n_contiguous": 0
       }
     ]
   }
