@@ -290,7 +290,7 @@ class Filament(object):
             occupancy_key = (is_homologous, False)
             self.occupancy_state[fragment.positions] = occupancy_mapping[occupancy_key]
             fragment_bin_idx = bins_to_idx[fragment.donor_bin]
-            filament_contacts.contacts[self.name][self.time][fragment_bin_idx] += 1
+            filament_contacts.contacts[self.name][self.time][fragment_bin_idx] += fragment.size
 
         #   For each dloop (zipped fragment)
         for dloop in self.dloops.values():
@@ -308,6 +308,7 @@ class Filament(object):
                 dloop_contacts.dloop_counter[self.name][self.cell, dloop_bin_idx] += 1
                 dloop_contacts.dloop_size[self.name][dloop.donor_bin].append(dloop.size)
             dloop_contacts.contacts[self.name][self.time][dloop_bin_idx] += dloop.size
+            filament_contacts.contacts[self.name][self.time][dloop_bin_idx] += dloop.size
 
         for don, prob in prob_detect.items():
             prob = 1 if prob > 1 else prob
