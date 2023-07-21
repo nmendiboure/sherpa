@@ -440,10 +440,14 @@ class Simu(object):
                 join(self.dirs["captures"], f"{f_uid}_recorded_data.tsv"), sep='\t', index=False)
 
             df_filament_contacts = filament_contacts.to_pandas(f_uid)
+            df_dloop_contacts = dloop_contacts.contacts_bins_to_pandas(f_uid)
+            if timepoints * len(bins) > 1e7:
+                df_filament_contacts = df_filament_contacts.iloc[::10, :]
+                df_dloop_contacts = df_dloop_contacts.iloc[::10, :]
+
             df_filament_contacts.to_csv(
                 join(self.dirs['bins'], f"{f_uid}_filament_bins_contacts_matrix.tsv"), sep='\t', index=False)
 
-            df_dloop_contacts = dloop_contacts.contacts_bins_to_pandas(f_uid)
             df_dloop_contacts.to_csv(
                 join(self.dirs['bins'], f"{f_uid}_dloops_bins_contacts_matrix.tsv"), sep='\t', index=False)
 
