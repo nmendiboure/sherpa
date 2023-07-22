@@ -76,7 +76,7 @@ def genome_wide_sei(
     n = filament.microsize + filament.spacing - 1
     bins_to_idx_list = list(filament.contacts_bins["bins_to_idx"].keys())
     bins_cum_weights = filament.contacts_bins["cum_weights"]
-    initial_binding_tries = int(len(open_sites) / filament.microsize)
+    initial_binding_tries = len(open_sites)
     for bd in range(initial_binding_tries):
         if not open_sites:
             break
