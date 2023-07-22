@@ -14,8 +14,8 @@ The R code is no more available in this repository, browse first commit if you w
 In an effort to re-use this code for my PhD in bioinformatics and modeling, I decided to re-write it in python 3. I'm more comfortable with this language and I'm convinced that this one will allow a better flexibility and ease of adding new features thanks to its numerous libraries. Moreover I plan to optimize it in term of performance in order to parallelize it on a computing cluster and launch several simulations at the same time. 
 
 # ENVS
-The best to do is to install the conda environment given on this repo called `cosmohs.yml` with the following command : \
- `conda env create -f cosmohs.yml`
+The best to do is to install the conda environment given on this repo called `requirements.yml` with the following command : \
+ `conda env create -f requirements.yml`
 
 Libraries that are used in that model :
 - numpy 
