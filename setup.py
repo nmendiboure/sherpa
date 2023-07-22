@@ -2,8 +2,6 @@
 # -*-coding:Utf-8 -*
 
 import setuptools
-from Cython.Build import cythonize
-import numpy as np
 
 with open("README.md", "r") as fh:
     long_description = fh.read()
@@ -17,7 +15,7 @@ setuptools.setup(
     zip_safe=False,
     install_requires=[
         'pandas', 'numpy', 'matplotlib', 'seaborn',
-        'biopython', 'tqdm', 'plotly', 'cython',
+        'biopython', 'tqdm', 'plotly'
     ],
     author="Nicolas Mendiboure",
     author_email="nicolas.mendiboure@ens-lyon.fr",
