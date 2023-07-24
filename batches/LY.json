@@ -2,9 +2,9 @@
   "batch": {
     "params": {
       "seed": 999,
-      "timepoints": 100000,
+      "timepoints": 10000,
       "cpu": 1,
-      "cells": 300,
+      "cells": 1,
       "binsize": 20000,
       "profiler": false,
       "progressbar": true,
@@ -32,8 +32,8 @@
     "mode": "",
     "params":[
       {
-        "kon": 0.9,
-        "koff1": 0.2,
+        "kon": 10.0,
+        "koff1": 0.01,
         "koff2": 0.05,
         "ke1": 0.00003,
         "ke2": 0.00003,

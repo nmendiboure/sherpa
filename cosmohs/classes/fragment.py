@@ -11,7 +11,7 @@ class Fragment(object):
         self.span: List[int] = []
         self.mismatches_positions: List[int] = []
         self.donor_positions: List[int] = []
-        self.ends: List[str] = []
+        self.edges: List[str] = []
         self.creation_time = 0
         self.donor_chr = 'null'
         self.donor_strand = 'null'
@@ -26,7 +26,7 @@ class Dloop(object):
         self.uid: int = 0
         self.span: List[int] = []
         self.size: int = 0
-        self.ends: List[str] = []
+        self.edges: List[str] = []
         self.positions: List[int] = []
         self.donor_positions: List[int] = []
         self.donor_chr: str = ""
@@ -39,7 +39,7 @@ class Dloop(object):
         self.uid: int = fragment.span[1]
         self.span: List[int] = fragment.span
         self.size: int = fragment.size
-        self.ends: List[str] = fragment.ends
+        self.edges: List[str] = fragment.edges
         self.positions: List[int] = fragment.positions
         self.donor_positions: List[int] = fragment.donor_positions
         self.donor_chr: str = fragment.donor_chr
@@ -55,7 +55,7 @@ class Dloop(object):
         self.uid: int = dloop2.uid
         self.span: List[int] = [dloop1.span[0], dloop2.span[1]]
         self.size: int = self.span[1] - self.span[0] + 1
-        self.ends: List[str] = [dloop1.ends[0], dloop2.ends[1]]
+        self.edges: List[str] = [dloop1.edges[0], dloop2.edges[1]]
         self.positions: List[int] = dloop1.positions + dloop2.positions
         self.donor_positions: List[int] = dloop1.donor_positions + dloop2.donor_positions
         self.donor_chr: str = dloop1.donor_chr
