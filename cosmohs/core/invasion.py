@@ -62,12 +62,6 @@ def genome_wide_sei(
     if not open_sites_set:
         return
 
-    #   Declare empty lists :
-    #       matches : contains all the sites on the filament that will be bound to a microhomology
-    #       bins : contains the donor bin (e.g 'chr2_50000_60000') for each match
-    #       donor_locations : contains the exact donor location, ie : chromosome number + strand + positions
-    #           for instance 'chr2_3to5_56984'
-
     #   minimum distance between two microhomologies
     n = filament.microsize + filament.spacing + 1
     bins_to_idx_list = list(filament.contacts_bins["bins_to_idx"].keys())
