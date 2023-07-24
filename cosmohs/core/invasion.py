@@ -114,7 +114,7 @@ def genome_wide_sei(
             filament.records.matches_count += 1
 
             sites_to_remove = set(range(match - n, match + n + 1))
-            open_sites = tuple(set(open_sites) - sites_to_remove)
+            open_sites = list(set(open_sites) - sites_to_remove)
 
         else:
             continue
