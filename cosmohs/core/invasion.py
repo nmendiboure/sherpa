@@ -116,7 +116,7 @@ def genome_wide_sei(
 
             sites_to_remove = set(range(match - n, match + n + 1))
             open_sites_set -= sites_to_remove
-            # open_sites_list = list(open_sites_set)
+            open_sites_list = list(open_sites_set)
 
         else:
             continue
