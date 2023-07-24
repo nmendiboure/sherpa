@@ -58,7 +58,7 @@ class Dloop(object):
         self.uid: int = dloop2.uid
         self.start: int = dloop1.start
         self.end: int = dloop2.end
-        self.size: int = self.start - self.end + 1
+        self.size: int = self.end - self.start + 1
         self.edges: List[str] = [dloop1.edges[0], dloop2.edges[1]]
         self.positions: List[int] = dloop1.positions + dloop2.positions
         self.donor_positions: List[int] = dloop1.donor_positions + dloop2.donor_positions
