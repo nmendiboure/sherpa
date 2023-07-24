@@ -113,7 +113,8 @@ def genome_wide_sei(
         new_fragment = Fragment(sequence=match_seq, uid=match_uid)
         new_fragment.positions = match_cover
         new_fragment.creation_time = filament.time
-        new_fragment.span = [match_cover[0], match_cover[-1]]
+        new_fragment.start = match
+        new_fragment.end = match + filament.microsize - 1
         new_fragment.donor_positions = [donor_pos[ii_match] + i for i in range(8)]
         new_fragment.donor_chr = donor_chr[ii_match]
         new_fragment.donor_strand = donor_strand[ii_match]
@@ -164,7 +165,7 @@ def dloop_formation(filament: Filament, donors: List[Donor]):
 
     zippable = list(filament.fragments_to_zip.values())
     for fragment in zippable:
-        current_rad54 = fragment.span[1]
+        current_rad54 = fragment.end
         new_dloop = Dloop(filament.time)
         #  We create a new dloop from the fragment
         #  Actually, we just copy the fragment attributes to the new_dloop object
@@ -206,9 +207,9 @@ def dloop_formation(filament: Filament, donors: List[Donor]):
                         if mega_dloops[j] not in mega_dloops_to_remove:
                             if new_dloop in mega_dloops[i].inception and new_dloop in mega_dloops[j].inception:
                                 merged_mega_dloop = Dloop(filament.time)
-                                if mega_dloops[i].span[0] <= mega_dloops[j].span[0] <= mega_dloops[i].span[1]:
+                                if mega_dloops[i].start <= mega_dloops[j].start <= mega_dloops[i].end:
                                     merged_mega_dloop.create_from_dloops(dloop1=mega_dloops[i], dloop2=mega_dloops[j])
-                                elif mega_dloops[j].span[0] <= mega_dloops[i].span[0] <= mega_dloops[j].span[1]:
+                                elif mega_dloops[j].start <= mega_dloops[i].start <= mega_dloops[j].end:
                                     merged_mega_dloop.create_from_dloops(dloop1=mega_dloops[j], dloop2=mega_dloops[i])
 
                                 #   its like a mega_dloop of mega_dloops
@@ -230,8 +231,8 @@ def dloop_formation(filament: Filament, donors: List[Donor]):
         if len(dloops_to_remove) > 0:
             #   we remove the dloop that have been merged into a mega_dloop
             for dloop in dloops_to_remove:
-                filament.dloops.pop(dloop.span[1])
-            filament.dloops.update({dloop.span[1]: dloop for dloop in mega_dloops})
+                filament.dloops.pop(dloop.end)
+            filament.dloops.update({dloop.end: dloop for dloop in mega_dloops})
 
             for donor in donors:
                 if donor.is_matched(new_dloop):
@@ -311,7 +312,7 @@ def trigger_extension(ke1: float, ke2: float, filament: Filament, donors: List[D
         yke1 = np.random.uniform(0, 1)
         if yke1 < ke1:
             filament.records.recombination_start_time = filament.time
-            filament.records.recombination_filament_location = last_dloop.span[1]
+            filament.records.recombination_filament_location = last_dloop.end
             filament.records.recombination_donor_type = "homologous" if any(
                 last_dloop.donor_bin in don.bins for don in donors) else "heterologous"
 
@@ -326,7 +327,7 @@ def trigger_extension(ke1: float, ke2: float, filament: Filament, donors: List[D
         yke2 = np.random.uniform(0, 1)
         if yke2 < ke2:
             filament.records.recombination_start_time = filament.time
-            filament.records.recombination_filament_location = chosen_dloop.span[1]
+            filament.records.recombination_filament_location = chosen_dloop.end
             filament.records.recombination_donor_type = "homologous" if any(
                 chosen_dloop.donor_bin in don.bins for don in donors) else "heterologous"
 

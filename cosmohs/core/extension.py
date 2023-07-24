@@ -56,7 +56,7 @@ def triplet_checking(
 
         #   Check first if the right side of the fragment is extendable
         mismatches_counter_right = 0
-        fragment_pos_right = fragment.span[1]
+        fragment_pos_right = fragment.end
         current_donor_pos_right = donor_pos + fragment.size
         pos_counter = 0
         while True:
@@ -84,7 +84,7 @@ def triplet_checking(
         #   If the number of mismatches for the right side is below the threshold
         #   then check also the left side of the fragment
         mismatches_counter_left = 0
-        fragment_pos_left = fragment.span[0]
+        fragment_pos_left = fragment.start
         current_donor_pos_left = donor_pos
         pos_counter = 0
         while True:
@@ -239,7 +239,7 @@ def zippering(
         m_triplet = 0
 
         #   start extension after the last position on 3' end of current fragment
-        fragment_pos_right = fragment.span[1]
+        fragment_pos_right = fragment.end
         #   set the good extension position for the donor
         current_donor_pos_right = donor_pos + fragment.size - 1
 
@@ -282,7 +282,7 @@ def zippering(
 
             fragment.sequence += f
             fragment.size += 1
-            fragment.span[1] = fragment_pos_right
+            fragment.end = fragment_pos_right
             fragment.positions.append(fragment_pos_right)
             fragment.donor_positions.append(current_donor_pos_right)
 
@@ -294,7 +294,7 @@ def zippering(
         #   Mismatches counter for the left side
 
         #   Start the extension from the first position of the current fragment, and go toward 5' direction
-        fragment_pos_left = fragment.span[0]
+        fragment_pos_left = fragment.start
         #   Initialize intermediate np.array to stored growing left extension for the fragment on the filament
         new_positions_left: List[int] = []
         #   Set the first position of the donor
@@ -339,7 +339,7 @@ def zippering(
 
             fragment.sequence = f + fragment.sequence
             fragment.size += 1
-            fragment.span[0] = fragment_pos_left
+            fragment.start = fragment_pos_left
             new_positions_left.append(fragment_pos_left)
             donor_positions_left.append(current_donor_pos_left)
 
@@ -431,7 +431,7 @@ def check_overlapped_fragments(
     the relevant attributes of the overlapping fragment(s) are updated.
     Specifically, if an overlapping fragment is completely overlapped by the `current_fragment`, it is deleted from
     the `filament.fragments` dictionary. Otherwise, the overlapping positions and mismatches are removed from the
-    fragment's attributes, and the fragment's `span` and `size` attributes are updated accordingly.
+    fragment's attributes, and the fragment's `start/end` and `size` attributes are updated accordingly.
 
     Additionally, if the overlapping fragment is in the `extendable` list, it is added to the `blacklist` list to
     prevent it from being extended in the future.
@@ -463,5 +463,6 @@ def check_overlapped_fragments(
                     [pos for pos in fragment_to_check.mismatches_positions if pos not in overlapped_pos_list]
                 fragment_to_check.donor_locations = \
                     [pos for pos in fragment_to_check.donor_positions if pos not in overlapped_pos_list]
-                fragment_to_check.span = [fragment_to_check.positions[0], fragment_to_check.positions[-1]]
+                fragment_to_check.start = fragment_to_check.positions[0]
+                fragment_to_check.end = fragment_to_check.positions[-1]
                 fragment_to_check.size -= len(overlapped_pos_list)

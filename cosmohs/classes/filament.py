@@ -231,16 +231,16 @@ class Filament(object):
 
         occupied_pos = set()
 
-        def update_occupied_positions(positions, span):
+        def update_occupied_positions(positions, start):
             occupied_pos.update(positions)
-            occupied_pos.update(range(span[0] - n, span[0]))
+            occupied_pos.update(range(start - n, start))
 
         for fragment in self.fragments.values():
-            update_occupied_positions(fragment.positions, fragment.span)
+            update_occupied_positions(fragment.positions, fragment.start)
 
         # Add positions of d-loops and their surrounding positions to occupied_pos
         for dloop in self.dloops.values():
-            update_occupied_positions(dloop.positions, dloop.span)
+            update_occupied_positions(dloop.positions, dloop.start)
 
         res = self.indices - (occupied_pos | self._proteins_locked_sites)
         return list(res)
@@ -414,4 +414,4 @@ class Filament(object):
         set
             A set containing the positions of invaded nucleotides.
         """
-        return {pos for dloop in self.dloops.values() for pos in range(dloop.span[0], dloop.span[1] + 1)}
+        return {pos for dloop in self.dloops.values() for pos in range(dloop.start, dloop.end + 1)}

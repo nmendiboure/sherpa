@@ -8,7 +8,8 @@ class Fragment(object):
         self.uid = uid
         self.size = len(self.sequence)
         self.positions: List[int] = []
-        self.span: List[int] = []
+        self.start: int = 0
+        self.end: int = 0
         self.mismatches_positions: List[int] = []
         self.donor_positions: List[int] = []
         self.edges: List[str] = []
@@ -24,7 +25,8 @@ class Dloop(object):
 
         self.creation_time: int = time
         self.uid: int = 0
-        self.span: List[int] = []
+        self.start: int = 0
+        self.end: int = 0
         self.size: int = 0
         self.edges: List[str] = []
         self.positions: List[int] = []
@@ -36,8 +38,9 @@ class Dloop(object):
         self.inception: Set[Dloop] = set()
 
     def create_from_fragment(self, fragment: Fragment):
-        self.uid: int = fragment.span[1]
-        self.span: List[int] = fragment.span
+        self.uid: int = fragment.end
+        self.start: int = fragment.start
+        self.end: int = fragment.end
         self.size: int = fragment.size
         self.edges: List[str] = fragment.edges
         self.positions: List[int] = fragment.positions
@@ -53,8 +56,9 @@ class Dloop(object):
             self.inception = {dloop1, dloop2}
 
         self.uid: int = dloop2.uid
-        self.span: List[int] = [dloop1.span[0], dloop2.span[1]]
-        self.size: int = self.span[1] - self.span[0] + 1
+        self.start: int = dloop1.start
+        self.end: int = dloop2.end
+        self.size: int = self.start - self.end + 1
         self.edges: List[str] = [dloop1.edges[0], dloop2.edges[1]]
         self.positions: List[int] = dloop1.positions + dloop2.positions
         self.donor_positions: List[int] = dloop1.donor_positions + dloop2.donor_positions
@@ -67,9 +71,9 @@ class Dloop(object):
         Check if two dloops are adjacent to each other on the filament and on the donor.
         """
         if self.donor_chr == other.donor_chr and self.donor_strand == other.donor_strand:
-            if self.span[1] == other.span[0] - 1 and self.donor_positions[-1] == other.donor_positions[0] - 1:
+            if self.end == other.start - 1 and self.donor_positions[-1] == other.donor_positions[0] - 1:
                 return 1
-            elif self.span[0] == other.span[1] + 1 and self.donor_positions[0] == other.donor_positions[-1] + 1:
+            elif self.start == other.end + 1 and self.donor_positions[0] == other.donor_positions[-1] + 1:
                 return 2
 
         return 0
