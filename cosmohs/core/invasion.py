@@ -52,13 +52,14 @@ def genome_wide_sei(
     """
     #   Find on the filament the sites that have not been bound to a DNA molecule
     #   Don't let those already occupied be chosen
-    open_sites = filament.find_open_sites()
+    open_sites_set = filament.find_open_sites()
+    open_sites_list = list(open_sites_set)
 
     #   nascent_fragments that will be formed at this time point
     filament.nascent_fragments = {}
 
     #   If all the sites are occupied
-    if not open_sites:
+    if not open_sites_set:
         return
 
     #   Declare empty lists :
@@ -71,15 +72,15 @@ def genome_wide_sei(
     n = filament.microsize + filament.spacing + 1
     bins_to_idx_list = list(filament.contacts_bins["bins_to_idx"].keys())
     bins_cum_weights = filament.contacts_bins["cum_weights"]
-    initial_binding_tries = len(open_sites)
+    initial_binding_tries = len(open_sites_set)
     for bd in range(initial_binding_tries):
-        if not open_sites:
+        if not open_sites_set:
             break
-        elif len(open_sites) == 1:
-            match = next(iter(open_sites))
+        elif len(open_sites_set) == 1:
+            match = next(iter(open_sites_set))
         else:
-            index = random.random() * len(open_sites)
-            match = open_sites[int(index)]
+            index = random.random() * len(open_sites_set)
+            match = open_sites_list[int(index)]
 
         kon_ = kon * filament.micro_probabilities[match]
         if random.random() < kon_:
@@ -114,7 +115,8 @@ def genome_wide_sei(
             filament.records.matches_count += 1
 
             sites_to_remove = set(range(match - n, match + n + 1))
-            open_sites = list(set(open_sites) - sites_to_remove)
+            open_sites_set -= sites_to_remove
+            # open_sites_list = list(open_sites_set)
 
         else:
             continue

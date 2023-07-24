@@ -218,7 +218,7 @@ class Filament(object):
     ####################################
     """
 
-    def find_open_sites(self) -> list:
+    def find_open_sites(self) -> set:
         """
         Identify the free sites on the filament for microhomology binding.
         Returns
@@ -228,7 +228,6 @@ class Filament(object):
         """
 
         n = self.microsize - 1
-
         occupied_pos = set()
 
         def update_occupied_positions(positions, start):
@@ -243,7 +242,7 @@ class Filament(object):
             update_occupied_positions(dloop.positions, dloop.start)
 
         res = self.indices - (occupied_pos | self._proteins_locked_sites)
-        return list(res)
+        return res
 
     def homology_percentage(self, homologies: int):
         # Look at the homology percentage on the filament
