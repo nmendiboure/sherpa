@@ -63,14 +63,14 @@ def genome_wide_sei(
         return
 
     #   minimum distance between two microhomologies
-    n = filament.microsize + filament.spacing + 1
+    n = filament.microsize + filament.spacing - 1
     bins_to_idx_list = list(filament.contacts_bins["bins_to_idx"].keys())
     bins_cum_weights = filament.contacts_bins["cum_weights"]
 
     spacing = np.diff(open_sites_list)
     overlapping_sites = np.sum(spacing == 1)
     non_overlapping_sites = np.sum(spacing > n)
-    overlapping_groups = overlapping_sites // n
+    overlapping_groups = overlapping_sites // (n+1)
     initial_binding_tries = non_overlapping_sites + overlapping_groups
 
     for bd in range(initial_binding_tries):
