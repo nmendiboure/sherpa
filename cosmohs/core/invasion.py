@@ -66,11 +66,6 @@ def genome_wide_sei(
     #       bins : contains the donor bin (e.g 'chr2_50000_60000') for each match
     #       donor_locations : contains the exact donor location, ie : chromosome number + strand + positions
     #           for instance 'chr2_3to5_56984'
-    matches = []
-    bins = []
-    donor_chr = []
-    donor_strand = []
-    donor_pos = []
 
     #   minimum distance between two microhomologies
     n = filament.microsize + filament.spacing + 1
@@ -117,6 +112,9 @@ def genome_wide_sei(
 
             #   Count the overall associations made
             filament.records.matches_count += 1
+
+            sites_to_remove = set(range(match - n, match + n + 1))
+            open_sites = tuple(set(open_sites) - sites_to_remove)
 
         else:
             continue
