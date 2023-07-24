@@ -73,7 +73,7 @@ def genome_wide_sei(
     donor_pos = []
 
     #   minimum distance between two microhomologies
-    n = filament.microsize + filament.spacing - 1
+    n = filament.microsize + filament.spacing + 1
     bins_to_idx_list = list(filament.contacts_bins["bins_to_idx"].keys())
     bins_cum_weights = filament.contacts_bins["cum_weights"]
     initial_binding_tries = len(open_sites)

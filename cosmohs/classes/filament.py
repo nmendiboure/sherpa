@@ -24,30 +24,37 @@ class Filament(object):
 
     def __init__(self, sequence: str, name: str, micro_size: int):
 
-        #   Private
-        self._length: int = len(sequence)
-        self._nb_sites = self._length - micro_size + 1
-        self._sites: set = set(np.arange(self._nb_sites))
-        self._microhomology_size: int = micro_size
-        self._inter_mh_gap: int = 3  # Minimum space between two MHs
-        self._forbidden_sites: set = set()
         # Class GlobalVars is a singleton that contains global variables, namely the current timepoint
         self._global_vars = GlobalVars()
 
-        #   Public
+        # Filament related attributes
+        self._length: int = len(sequence)
         self.sequence: str = sequence.lower()
         self.name: str = name
-        self.microhomologies: List[MicroHomology] = []
-        self.micro_occurrences: np.ndarray = np.zeros(self._nb_sites, dtype=np.int64)
-        self.micro_probabilities: np.ndarray = np.zeros(self._nb_sites, dtype=np.float64)
         self.contacts_bins: dict = {}
+        self.occupancy_state: np.ndarray = np.zeros(self._length, dtype=int)
+        self.records: exp.FilamentRecordData = exp.FilamentRecordData()
+
+        # sites related attributes
+        self._nb_sites = self._length - micro_size + 1
+        self._sites: set = set(np.arange(self._nb_sites))
+        self._proteins_locked_sites: set = set()
+
+        # fragments and dloops related attributes
         self.fragments: Dict[int: Fragment] = {}
         self.nascent_fragments: Dict[int: Fragment] = {}
         self.fragments_to_extend: Dict[int: Fragment] = {}
         self.fragments_to_zip: Dict[int: Fragment] = {}
         self.dloops: Dict[int: Dloop] = {}
-        self.occupancy_state: np.ndarray = np.zeros(self._length, dtype=int)
-        self.records: exp.FilamentRecordData = exp.FilamentRecordData()
+
+        # MHs related attributes
+        self._microhomology_size: int = micro_size
+        self.mh_spacings: int = 3
+        self.microhomologies: List[MicroHomology] = []
+        self.micro_occurrences: np.ndarray = np.zeros(self._nb_sites, dtype=np.int64)
+        self.micro_probabilities: np.ndarray = np.zeros(self._nb_sites, dtype=np.float64)
+
+        # RAD54 & RDH54 related attributes
         self.nb_rad54: int = 0
         self.nb_rdh54: int = 0
         self.rad54_rdh54_positions: np.ndarray = np.array([], dtype=int)
@@ -78,7 +85,7 @@ class Filament(object):
 
     @property
     def spacing(self):
-        return self._inter_mh_gap
+        return self.mh_spacings
 
     def check_rad54_footprint(self):
         if self.rad54_footprint == 0:
@@ -221,14 +228,12 @@ class Filament(object):
         """
 
         n = self.microsize - 1
-        s = self._inter_mh_gap
 
         occupied_pos = set()
 
         def update_occupied_positions(positions, span):
             occupied_pos.update(positions)
-            occupied_pos.update(range(span[0] - n - s, span[0]))
-            occupied_pos.update(range(span[1] + 1, span[1] + 1 + s))
+            occupied_pos.update(range(span[0] - n, span[0]))
 
         for fragment in self.fragments.values():
             update_occupied_positions(fragment.positions, fragment.span)
@@ -237,7 +242,7 @@ class Filament(object):
         for dloop in self.dloops.values():
             update_occupied_positions(dloop.positions, dloop.span)
 
-        res = self.indices - (occupied_pos | self._forbidden_sites)
+        res = self.indices - (occupied_pos | self._proteins_locked_sites)
         return list(res)
 
     def homology_percentage(self, homologies: int):
@@ -381,10 +386,10 @@ class Filament(object):
         self.rad54_positions = rad54_positions
         self.rdh54_positions = rdh54_positions
 
-        self._forbidden_sites = set(positions.ravel())
+        self._proteins_locked_sites = set(positions.ravel())
         for p in positions[:, 0]:
             for j in range(p - (self.microsize - 1), p):
-                self._forbidden_sites.add(j)
+                self._proteins_locked_sites.add(j)
 
     def count_invaded_nts(self):
         """
