@@ -70,7 +70,8 @@ def genome_wide_sei(
     spacing = np.diff(open_sites_list)
     overlapping_sites = np.sum(spacing == 1)
     non_overlapping_sites = np.sum(spacing > n)
-    overlapping_groups = overlapping_sites // (n+1)
+    overlapping_groups = 1 if overlapping_sites <= n else overlapping_sites // (n + 1) \
+        if overlapping_sites >= n + 1 else 0
     initial_binding_tries = non_overlapping_sites + overlapping_groups
 
     for bd in range(initial_binding_tries):
