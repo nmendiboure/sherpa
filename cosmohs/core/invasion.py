@@ -81,55 +81,45 @@ def genome_wide_sei(
         if not open_sites:
             break
         elif len(open_sites) == 1:
-            current_match = next(iter(open_sites))
+            match = next(iter(open_sites))
         else:
             index = random.random() * len(open_sites)
-            current_match = open_sites[int(index)]
+            match = open_sites[int(index)]
 
-        kon_ = kon * filament.micro_probabilities[current_match]
+        kon_ = kon * filament.micro_probabilities[match]
         if random.random() < kon_:
-            current_microhomology = filament.microhomologies[current_match]
-            x = random.random() * bins_cum_weights[current_match, :][-1]
-            current_bin = bins_to_idx_list[bisect.bisect(bins_cum_weights[current_match, :], x)]
+            microhomology = filament.microhomologies[match]
+            x = random.random() * bins_cum_weights[match, :][-1]
+            match_bin = bins_to_idx_list[bisect.bisect(bins_cum_weights[match, :], x)]
 
-            current_match_info = current_microhomology.set_location(genome=genome, current_bin=current_bin)
-            current_match_chr, current_match_strand, current_match_pos = current_match_info
-            matches.append(current_match)
-            bins.append(current_bin)
-            donor_chr.append(current_match_chr)
-            donor_strand.append(current_match_strand)
-            donor_pos.append(current_match_pos)
-            sites_to_remove = set(range(current_match - n, current_match + n + 1))
-            open_sites = list(set(open_sites) - sites_to_remove)
+            match_info = microhomology.set_location(genome=genome, current_bin=match_bin)
+            match_chr, match_strand, match_pos = match_info
+            match_seq = filament.microhomologies[match].sequence
+
+            new_fragment = Fragment(sequence=match_seq, uid=match)
+            new_fragment.positions = [m for m in range(match, match + 8)]
+            new_fragment.creation_time = filament.time
+            new_fragment.start = match
+            new_fragment.end = match + filament.microsize - 1
+            new_fragment.donor_positions = [match_pos + i for i in range(8)]
+            new_fragment.donor_chr = match_chr
+            new_fragment.donor_strand = match_strand
+            new_fragment.donor_bin = match_bin
+
+            filament.fragments[match] = new_fragment
+            filament.nascent_fragments[match] = new_fragment
+
+            #   Count the associations made on the donor(s)
+            for donor in donors:
+                if donor.is_matched(new_fragment):
+                    filament.records.homologous_matches_count += 1
+                    break
+
+            #   Count the overall associations made
+            filament.records.matches_count += 1
+
         else:
             continue
-
-    #   Keep up to date the filament constitution and the filament occupancies
-    for ii_match, match in enumerate(matches):
-        match_cover = [m for m in range(match, match+8)]
-        match_uid = filament.microhomologies[match].uid
-        match_seq = filament.microhomologies[match].sequence
-
-        new_fragment = Fragment(sequence=match_seq, uid=match_uid)
-        new_fragment.positions = match_cover
-        new_fragment.creation_time = filament.time
-        new_fragment.start = match
-        new_fragment.end = match + filament.microsize - 1
-        new_fragment.donor_positions = [donor_pos[ii_match] + i for i in range(8)]
-        new_fragment.donor_chr = donor_chr[ii_match]
-        new_fragment.donor_strand = donor_strand[ii_match]
-        new_fragment.donor_bin = bins[ii_match]
-        filament.fragments[match_uid] = new_fragment
-        filament.nascent_fragments[match_uid] = new_fragment
-
-        #   Count the associations made on the donor(s)
-        for donor in donors:
-            if donor.is_matched(new_fragment):
-                filament.records.homologous_matches_count += 1
-                break
-
-        #   Count the overall associations made
-        filament.records.matches_count += 1
 
 
 """"
