@@ -66,7 +66,13 @@ def genome_wide_sei(
     n = filament.microsize + filament.spacing + 1
     bins_to_idx_list = list(filament.contacts_bins["bins_to_idx"].keys())
     bins_cum_weights = filament.contacts_bins["cum_weights"]
-    initial_binding_tries = len(open_sites_set)
+
+    spacing = np.diff(open_sites_list)
+    overlapping_sites = np.sum(spacing == 1)
+    non_overlapping_sites = np.sum(spacing > n)
+    overlapping_groups = overlapping_sites // n
+    initial_binding_tries = non_overlapping_sites + overlapping_groups
+
     for bd in range(initial_binding_tries):
         if not open_sites_set:
             break
@@ -110,7 +116,7 @@ def genome_wide_sei(
 
             sites_to_remove = set(range(match - n, match + n + 1))
             open_sites_set -= sites_to_remove
-            open_sites_list = list(open_sites_set)
+            open_sites_list = sorted(open_sites_set)
 
         else:
             continue
