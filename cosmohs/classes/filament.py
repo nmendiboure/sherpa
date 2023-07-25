@@ -224,17 +224,19 @@ class Filament(object):
         occupancy = np.zeros(self._nb_sites, dtype=np.int8)
         occupancy[self._proteins_locked_sites] = 1
 
-        for fragment in self.fragments.values():
-            start = max(0, fragment.start - n)
-            end = min(self._nb_sites, fragment.end + 1)
-            occupancy[start: end] = 1
+        if self.fragments:
+            for fragment in self.fragments.values():
+                start = max(0, fragment.start - n)
+                end = fragment.end + 1
+                occupancy[start: end] = 1
 
-        for dloop in self.dloops.values():
-            start = max(0, dloop.start - n)
-            end = min(self._nb_sites, dloop.end + 1)
-            occupancy[start: end] = 1
+        if self.dloops:
+            for dloop in self.dloops.values():
+                start = max(0, dloop.start - n)
+                end = dloop.end + 1
+                occupancy[start: end] = 1
 
-        free_sites = np.where(occupancy == 0)[0].astype(np.int32)
+        free_sites = np.where(occupancy == 0)[0]
         return free_sites
 
     def homology_percentage(self, homologies: int):
