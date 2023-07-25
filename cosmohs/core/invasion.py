@@ -23,20 +23,20 @@ from classes.donor import Donor
 
 
 def draw_sites(
-        open_sites_list: list | np.ndarray,
+        open_sites: list,
         probabilities: np.ndarray,
         kon: float,
         s: int
 
 ) -> List[int]:
 
-    open_sites_set = set(open_sites_list)
+    open_sites_set = set(open_sites)
     matches = []
     #   If all the sites are occupied
     if not open_sites_set:
         return matches
 
-    spacing = np.diff(open_sites_list)
+    spacing = np.diff(open_sites)
     overlapping_sites = np.sum(spacing == 1)
     non_overlapping_sites = np.sum(spacing > s)
     if overlapping_sites <= s:
@@ -53,14 +53,14 @@ def draw_sites(
             match = next(iter(open_sites_set))
         else:
             index = random.random() * len(open_sites_set)
-            match = open_sites_list[int(index)]
+            match = open_sites[int(index)]
 
         kon_ = kon * probabilities[match]
         if random.random() < kon_:
             matches.append(match)
             sites_to_remove = set(range(match - s, match + s + 1))
             open_sites_set -= sites_to_remove
-            open_sites_list = list(open_sites_set)
+            open_sites = list(open_sites_set)
         else:
             continue
 
@@ -102,22 +102,18 @@ def genome_wide_sei(
     #   nascent_fragments that will be formed at this time point
     filament.nascent_fragments = {}
 
-    #   If all the sites are occupied
-    if not open_sites_list:
-        return
-
-    #   minimum distance between two microhomologies
-    bins_to_idx_list = list(filament.contacts_bins["bins_to_idx"].keys())
-    bins_cum_weights = filament.contacts_bins["cum_weights"]
-
     matches = draw_sites(
-        open_sites_list=open_sites_list,
+        open_sites=open_sites_list,
         probabilities=filament.micro_probabilities,
         kon=kon,
         s=filament.microsize + filament.spacing - 1
     )
 
-    if not matches:
+    #   minimum distance between two microhomologies
+    bins_to_idx_list = list(filament.contacts_bins["bins_to_idx"].keys())
+    bins_cum_weights = filament.contacts_bins["cum_weights"]
+
+    if len(matches) == 0:
         return
 
     for match in matches:
