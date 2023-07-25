@@ -42,26 +42,22 @@ def draw_sites(
     overlapping_sites = np.sum(spacing == 1)
     non_overlapping_sites = np.sum(spacing > s)
 
-    if overlapping_sites <= s:
-        overlapping_groups = 1
-    elif overlapping_sites >= s + 1:
-        overlapping_groups = overlapping_sites // (s + 1)
-    else:
+    if overlapping_sites == 0:
         overlapping_groups = 0
+    elif overlapping_sites <= s:
+        overlapping_groups = 1
+    else:
+        overlapping_groups = overlapping_sites // (s + 1)
 
     initial_binding_tries = non_overlapping_sites + overlapping_groups
     mask = np.ones(open_sites.size, dtype=np.bool_)
-    kon_array = kon * probabilities
+    kon_weights = kon * probabilities
     for _ in range(initial_binding_tries):
         if open_sites.size == 0:
             break
-        elif open_sites.size == 1:
-            match = open_sites[0]
-        else:
-            index = int(np.random.random() * open_sites.size)
-            match = open_sites[index]
 
-        if np.random.random() < kon_array[match]:
+        match = np.random.choice(open_sites)
+        if np.random.random() < kon_weights[match]:
             matches[match_count] = match
             match_count += 1
             mask &= np.abs(open_sites - match) > s
@@ -74,6 +70,7 @@ def genome_wide_sei(
         filament: Filament,
         donors: List[Donor],
         kon: float,
+
 ):
     """
     Search and find microhomologies (MH) for a given filament based on
@@ -88,7 +85,7 @@ def genome_wide_sei(
         sequence, and microhomologies.
     donors : List
         A list of donor object(s) containing positions, name, bin information.
-    kon : int | float
+    kon : float
         Association probability for a microhomology when the filament
         is sharing homology.
 
