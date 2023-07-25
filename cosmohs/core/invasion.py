@@ -50,8 +50,8 @@ def draw_sites(
         overlapping_groups = 0
 
     initial_binding_tries = non_overlapping_sites + overlapping_groups
+    mask = np.ones(open_sites.size, dtype=np.bool_)
     kon_array = kon * probabilities
-
     for _ in range(initial_binding_tries):
         if open_sites.size == 0:
             break
@@ -64,10 +64,7 @@ def draw_sites(
         if np.random.random() < kon_array[match]:
             matches[match_count] = match
             match_count += 1
-            mask = np.abs(open_sites - match) > s
-            open_sites = open_sites[mask]
-        else:
-            continue
+            mask &= np.abs(open_sites - match) > s
 
     return matches[:match_count]
 
