@@ -1,4 +1,5 @@
 import random
+import array
 import numpy as np
 import plotly.graph_objs as go
 from time import time
@@ -37,8 +38,8 @@ class Filament(object):
 
         # sites related attributes
         self._nb_sites = self._length - micro_size + 1
-        self._sites: set = set(np.arange(self._nb_sites))
-        self._proteins_locked_sites: set = set()
+        self._sites: np.array = np.arange(self._nb_sites, dtype=np.int16)
+        self._proteins_locked_sites: np.array = np.array([], dtype=np.int16)
 
         # fragments and dloops related attributes
         self.fragments: Dict[int: Fragment] = {}
@@ -218,31 +219,23 @@ class Filament(object):
     ####################################
     """
 
-    def find_open_sites(self) -> List[int]:
-        """
-        Identify the free sites on the filament for microhomology binding.
-        Returns
-        -------
-        set
-            Set of indices for free sites on the filament, not already bound to something.
-        """
-
+    def find_open_sites(self) -> np.array:
         n = self.microsize - 1
-        occupied_pos = set()
-
-        def update_occupied_positions(positions, start):
-            occupied_pos.update(positions)
-            occupied_pos.update(range(start - n, start))
+        occupancy = np.zeros(self._nb_sites, dtype=np.int8)
+        occupancy[self._proteins_locked_sites] = 1
 
         for fragment in self.fragments.values():
-            update_occupied_positions(fragment.positions, fragment.start)
+            start = max(0, fragment.start - n)
+            end = min(self._nb_sites, fragment.end + 1)
+            occupancy[start: end] = 1
 
-        # Add positions of d-loops and their surrounding positions to occupied_pos
         for dloop in self.dloops.values():
-            update_occupied_positions(dloop.positions, dloop.start)
+            start = max(0, dloop.start - n)
+            end = min(self._nb_sites, dloop.end + 1)
+            occupancy[start: end] = 1
 
-        res = self.indices - (occupied_pos | self._proteins_locked_sites)
-        return sorted(res)
+        free_sites = np.where(occupancy == 0)[0].astype(np.int32)
+        return free_sites
 
     def homology_percentage(self, homologies: int):
         # Look at the homology percentage on the filament
@@ -385,10 +378,14 @@ class Filament(object):
         self.rad54_positions = rad54_positions
         self.rdh54_positions = rdh54_positions
 
-        self._proteins_locked_sites = set(positions.ravel())
+        proteins_locked_sites = set(positions.ravel())
         for p in positions[:, 0]:
             for j in range(p - (self.microsize - 1), p):
-                self._proteins_locked_sites.add(j)
+                proteins_locked_sites.add(j)
+        self._proteins_locked_sites = np.array(sorted(proteins_locked_sites))
+        mask = np.isin(self._proteins_locked_sites, self.indices)
+        self._proteins_locked_sites = self._proteins_locked_sites[mask]
+
 
     def count_invaded_nts(self):
         """
