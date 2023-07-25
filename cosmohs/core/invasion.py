@@ -23,14 +23,14 @@ from classes.donor import Donor
 
 
 def draw_sites(
-        open_sites_set: set,
+        open_sites_list: list | np.ndarray,
         probabilities: np.ndarray,
         kon: float,
         s: int
 
 ) -> List[int]:
 
-    open_sites_list = sorted(open_sites_set)
+    open_sites_set = set(open_sites_list)
     matches = []
     #   If all the sites are occupied
     if not open_sites_set:
@@ -97,13 +97,13 @@ def genome_wide_sei(
     """
     #   Find on the filament the sites that have not been bound to a DNA molecule
     #   Don't let those already occupied be chosen
-    open_sites_set: set = filament.find_open_sites()
+    open_sites_list: List[int] = filament.find_open_sites()
 
     #   nascent_fragments that will be formed at this time point
     filament.nascent_fragments = {}
 
     #   If all the sites are occupied
-    if not open_sites_set:
+    if not open_sites_list:
         return
 
     #   minimum distance between two microhomologies
@@ -111,7 +111,7 @@ def genome_wide_sei(
     bins_cum_weights = filament.contacts_bins["cum_weights"]
 
     matches = draw_sites(
-        open_sites_set=open_sites_set,
+        open_sites_list=open_sites_list,
         probabilities=filament.micro_probabilities,
         kon=kon,
         s=filament.microsize + filament.spacing - 1
