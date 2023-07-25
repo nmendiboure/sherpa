@@ -22,6 +22,51 @@ from classes.donor import Donor
 """
 
 
+def draw_sites(
+        open_sites_set: set,
+        probabilities: np.ndarray,
+        kon: float,
+        s: int
+
+) -> List[int]:
+
+    open_sites_list = sorted(open_sites_set)
+    matches = []
+    #   If all the sites are occupied
+    if not open_sites_set:
+        return matches
+
+    spacing = np.diff(open_sites_list)
+    overlapping_sites = np.sum(spacing == 1)
+    non_overlapping_sites = np.sum(spacing > s)
+    if overlapping_sites <= s:
+        overlapping_groups = 1
+    elif overlapping_sites >= s + 1:
+        overlapping_groups = overlapping_sites // (s + 1)
+    else:
+        overlapping_groups = 0
+    initial_binding_tries = non_overlapping_sites + overlapping_groups
+    for bd in range(initial_binding_tries):
+        if not open_sites_set:
+            break
+        elif len(open_sites_set) == 1:
+            match = next(iter(open_sites_set))
+        else:
+            index = random.random() * len(open_sites_set)
+            match = open_sites_list[int(index)]
+
+        kon_ = kon * probabilities[match]
+        if random.random() < kon_:
+            matches.append(match)
+            sites_to_remove = set(range(match - s, match + s + 1))
+            open_sites_set -= sites_to_remove
+            open_sites_list = list(open_sites_set)
+        else:
+            continue
+
+    return matches
+
+
 def genome_wide_sei(
         genome: Genome,
         filament: Filament,
@@ -52,8 +97,7 @@ def genome_wide_sei(
     """
     #   Find on the filament the sites that have not been bound to a DNA molecule
     #   Don't let those already occupied be chosen
-    open_sites_set = filament.find_open_sites()
-    open_sites_list = sorted(open_sites_set)
+    open_sites_set: set = filament.find_open_sites()
 
     #   nascent_fragments that will be formed at this time point
     filament.nascent_fragments = {}
@@ -63,64 +107,49 @@ def genome_wide_sei(
         return
 
     #   minimum distance between two microhomologies
-    n = filament.microsize + filament.spacing - 1
     bins_to_idx_list = list(filament.contacts_bins["bins_to_idx"].keys())
     bins_cum_weights = filament.contacts_bins["cum_weights"]
 
-    spacing = np.diff(open_sites_list)
-    overlapping_sites = np.sum(spacing == 1)
-    non_overlapping_sites = np.sum(spacing > n)
-    overlapping_groups = 1 if overlapping_sites <= n else overlapping_sites // (n + 1) \
-        if overlapping_sites >= n + 1 else 0
-    initial_binding_tries = non_overlapping_sites + overlapping_groups
+    matches = draw_sites(
+        open_sites_set=open_sites_set,
+        probabilities=filament.micro_probabilities,
+        kon=kon,
+        s=filament.microsize + filament.spacing - 1
+    )
 
-    for bd in range(initial_binding_tries):
-        if not open_sites_set:
-            break
-        elif len(open_sites_set) == 1:
-            match = next(iter(open_sites_set))
-        else:
-            index = random.random() * len(open_sites_set)
-            match = open_sites_list[int(index)]
+    if not matches:
+        return
 
-        kon_ = kon * filament.micro_probabilities[match]
-        if random.random() < kon_:
-            microhomology = filament.microhomologies[match]
-            x = random.random() * bins_cum_weights[match, :][-1]
-            match_bin = bins_to_idx_list[bisect.bisect(bins_cum_weights[match, :], x)]
+    for match in matches:
+        microhomology = filament.microhomologies[match]
+        x = random.random() * bins_cum_weights[match, :][-1]
+        match_bin = bins_to_idx_list[bisect.bisect(bins_cum_weights[match, :], x)]
 
-            match_info = microhomology.set_location(genome=genome, current_bin=match_bin)
-            match_chr, match_strand, match_pos = match_info
-            match_seq = filament.microhomologies[match].sequence
+        match_info = microhomology.set_location(genome=genome, current_bin=match_bin)
+        match_chr, match_strand, match_pos = match_info
+        match_seq = filament.microhomologies[match].sequence
 
-            new_fragment = Fragment(sequence=match_seq, uid=match)
-            new_fragment.positions = [m for m in range(match, match + 8)]
-            new_fragment.creation_time = filament.time
-            new_fragment.start = match
-            new_fragment.end = match + filament.microsize - 1
-            new_fragment.donor_positions = [match_pos + i for i in range(8)]
-            new_fragment.donor_chr = match_chr
-            new_fragment.donor_strand = match_strand
-            new_fragment.donor_bin = match_bin
+        new_fragment = Fragment(sequence=match_seq, uid=match)
+        new_fragment.positions = [m for m in range(match, match + 8)]
+        new_fragment.creation_time = filament.time
+        new_fragment.start = match
+        new_fragment.end = match + filament.microsize - 1
+        new_fragment.donor_positions = [match_pos + i for i in range(8)]
+        new_fragment.donor_chr = match_chr
+        new_fragment.donor_strand = match_strand
+        new_fragment.donor_bin = match_bin
 
-            filament.fragments[match] = new_fragment
-            filament.nascent_fragments[match] = new_fragment
+        filament.fragments[match] = new_fragment
+        filament.nascent_fragments[match] = new_fragment
 
-            #   Count the associations made on the donor(s)
-            for donor in donors:
-                if donor.is_matched(new_fragment):
-                    filament.records.homologous_matches_count += 1
-                    break
+        #   Count the associations made on the donor(s)
+        for donor in donors:
+            if donor.is_matched(new_fragment):
+                filament.records.homologous_matches_count += 1
+                break
 
-            #   Count the overall associations made
-            filament.records.matches_count += 1
-
-            sites_to_remove = set(range(match - n, match + n + 1))
-            open_sites_set -= sites_to_remove
-            open_sites_list = list(open_sites_set)
-
-        else:
-            continue
+        #   Count the overall associations made
+        filament.records.matches_count += 1
 
 
 """"
