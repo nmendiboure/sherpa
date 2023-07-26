@@ -24,6 +24,7 @@ from classes.donor import Donor
 """
 
 
+@numba.njit
 def draw_sites(
         open_sites: np.ndarray,
         probabilities: np.ndarray,
@@ -33,7 +34,6 @@ def draw_sites(
 
     matches = np.zeros(open_sites.size, dtype=np.int32)
     match_count = 0
-
     if open_sites.size == 0:
         return matches[:match_count]
 
@@ -47,7 +47,6 @@ def draw_sites(
         overlapping_groups = 1
     else:
         overlapping_groups = overlapping_sites // (s + 1)
-
     initial_binding_tries = non_overlapping_sites + overlapping_groups
     mask = np.ones(open_sites.size, dtype=np.bool_)
     kon_weights = kon * probabilities
@@ -57,9 +56,9 @@ def draw_sites(
         elif open_sites.size == 1:
             match = open_sites[0]
         else:
-            index = int(np.random.random() * open_sites.size)
+            index = int(random.random() * open_sites.size)
             match = open_sites[index]
-        if np.random.random() < kon_weights[match]:
+        if random.random() < kon_weights[match]:
             matches[match_count] = match
             match_count += 1
             mask &= np.abs(open_sites - match) > s
