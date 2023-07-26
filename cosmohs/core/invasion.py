@@ -28,10 +28,12 @@ from classes.donor import Donor
 def draw_sites(
         open_sites: np.ndarray,
         probabilities: np.ndarray,
+        seed: int,
         kon: float,
         s: int
 ) -> np.ndarray:
 
+    random.seed(seed)
     matches = np.zeros(open_sites.size, dtype=np.int32)
     match_count = 0
     if open_sites.size == 0:
@@ -105,6 +107,7 @@ def genome_wide_sei(
     matches = draw_sites(
         open_sites=open_sites,
         probabilities=filament.micro_probabilities,
+        seed=int(random.random() * 1e6),
         kon=kon,
         s=filament.microsize + filament.spacing - 1
     )

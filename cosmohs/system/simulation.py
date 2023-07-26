@@ -108,13 +108,16 @@ class Simu(object):
         os.makedirs(self.dirs['timeseries'])
         os.makedirs(self.dirs['captures'])
         os.makedirs(self.dirs['bins'])
-        if self.protocol.footprint:
-            os.makedirs(self.dirs['footprints'])
 
         #   making plots directories and subdirectories
         os.makedirs(self.dirs['plots'])
         for p in self.protocol.plots:
             os.makedirs(join(self.dirs['plots'], p))
+
+        if self.protocol.footprint:
+            os.makedirs(self.dirs['footprints'])
+            os.makedirs(join(self.dirs['plots'], "footprints"))
+
         self._make_logfile()
 
     def run(self):
