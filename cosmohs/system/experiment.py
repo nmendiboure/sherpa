@@ -27,7 +27,7 @@ class BindingTimeSeries(object):
     to_pandas()
         Converts the binding time series data into a pandas DataFrame.
     """
-    def __init__(self, timepoints: int, filaments: List[str]):
+    def __init__(self, timepoints: int, timestep: int, filaments: List[str]):
         """
         Parameters
         ----------
@@ -36,11 +36,12 @@ class BindingTimeSeries(object):
         filaments : List[str]
             A list containing the identifiers of the filaments.
         """
-        self.timepoints: int = timepoints
-        self.filaments: List[str] = filaments
-        self.bound: Dict[str, np.ndarray] = {fl: np.zeros(timepoints, dtype=int) for fl in filaments}
-        self.heterologies: Dict[str, np.ndarray] = {fl: np.zeros(timepoints, dtype=int) for fl in filaments}
-        self.homologies: Dict[str, np.ndarray] = {fl: np.zeros(timepoints, dtype=int) for fl in filaments}
+        self._timepoints: int = timepoints
+        self._timestep: int = timestep
+        self._filaments: List[str] = filaments
+        self.bound: Dict[str, np.ndarray] = {fl: np.zeros(timepoints // timestep, dtype=int) for fl in filaments}
+        self.heterologies: Dict[str, np.ndarray] = {fl: np.zeros(timepoints // timestep, dtype=int) for fl in filaments}
+        self.homologies: Dict[str, np.ndarray] = {fl: np.zeros(timepoints // timestep, dtype=int) for fl in filaments}
 
     def to_pandas(self) -> pd.DataFrame:
         """
@@ -54,11 +55,11 @@ class BindingTimeSeries(object):
 
         df = pd.DataFrame(
             {
-             'timepoint': np.tile(np.arange(self.timepoints, dtype=int), len(self.filaments)),
-             'filament': np.repeat(self.filaments, self.timepoints),
-             'bound': np.concatenate([self.bound[f] for f in self.filaments]),
-             'heterologies': np.concatenate([self.heterologies[f] for f in self.filaments]),
-             'homologies': np.concatenate([self.homologies[f] for f in self.filaments])
+             'timepoint': np.tile(np.arange(0, self._timepoints, self._timestep, dtype=int), len(self._filaments)),
+             'filament': np.repeat(self._filaments, self._timepoints // self._timestep),
+             'bound': np.concatenate([self.bound[f] for f in self._filaments]),
+             'heterologies': np.concatenate([self.heterologies[f] for f in self._filaments]),
+             'homologies': np.concatenate([self.homologies[f] for f in self._filaments])
             })
         return df
 
@@ -84,11 +85,12 @@ class PopTimeSeries(object):
         Converts the population timeseries data into a pandas DataFrame.
 
     """
-    def __init__(self, timepoints: int, filaments: List[str], donors: List[don.Donor]):
+    def __init__(self, timepoints: int, timestep: int, filaments: List[str], donors: List[don.Donor]):
         self._timepoints: int = timepoints
+        self._timestep: int = timestep
         self._filaments: List[str] = filaments
         self.prob_detect: Dict[str, Dict[str, np.ndarray]] = \
-            {donor.name: {fl: np.zeros(timepoints) for fl in filaments} for donor in donors}
+            {donor.name: {fl: np.zeros(timepoints // timestep) for fl in filaments} for donor in donors}
 
     def to_pandas(self, donor: str) -> pd.DataFrame:
         """
@@ -99,11 +101,12 @@ class PopTimeSeries(object):
         pd.DataFrame
             A pandas DataFrame containing the population timeseries data.
         """
+
         df = pd.DataFrame(
             {
-             'timepoint': np.tile(np.arange(self._timepoints, dtype=int), len(self._filaments)),
-             'filament': np.repeat(self._filaments, self._timepoints),
-             'prob_detect': np.concatenate([self.prob_detect[donor][f] for f in self._filaments])
+                'timepoint': np.tile(np.arange(0, self._timepoints, self._timestep, dtype=int), len(self._filaments)),
+                'filament': np.repeat(self._filaments, self._timepoints // self._timestep),
+                'prob_detect': np.concatenate([self.prob_detect[donor][f] for f in self._filaments])
             })
         return df
 
@@ -131,14 +134,16 @@ class FilamentContacts(object):
     def __init__(
             self,
             timepoints: int,
+            timestep: int,
             bins: List[str],
             filaments: List[str]
     ):
         self._timepoints: int = timepoints
+        self._timestep: int = timestep
         self._bins: List[str] = bins
         self._filaments: List[str] = filaments
         self.contacts: Dict[str, np.ndarray] = \
-            {fl: np.zeros([self._timepoints, len(self._bins)], dtype=float) for fl in filaments}
+            {fl: np.zeros([timepoints // timestep, len(self._bins)], dtype=float) for fl in filaments}
 
     def to_pandas(self, fragment_uid) -> pd.DataFrame:
         """
@@ -154,8 +159,9 @@ class FilamentContacts(object):
         pd.DataFrame
             A pandas DataFrame containing the contact bins data for the specified fragment_uid.
         """
-        df1 = pd.DataFrame(self.contacts[fragment_uid], columns=self._bins)
-        return df1
+        df = pd.DataFrame(self.contacts[fragment_uid], columns=self._bins)
+        df.index = np.arange(0, self._timepoints, self._timestep)
+        return df
 
 
 class DloopContacts(object):
@@ -192,6 +198,7 @@ class DloopContacts(object):
     def __init__(
             self,
             timepoints: int,
+            timestep: int,
             bins: List[str],
             filaments: List[str],
             nb_cells: int
@@ -209,6 +216,7 @@ class DloopContacts(object):
             Total number of cells (replicates) in the simulation
         """
         self._timepoints: int = timepoints
+        self._timestep: int = timestep
         self._bins: List[str] = bins
         self._cells: int = nb_cells
         self._filaments: List[str] = filaments
@@ -220,7 +228,7 @@ class DloopContacts(object):
             {fl: {b: [] for b in self._bins} for fl in filaments}
         
         self.contacts: Dict[str, np.ndarray] = \
-            {fl: np.zeros([self._timepoints, len(self._bins)], dtype=float) for fl in filaments}
+            {fl: np.zeros([timepoints // timestep, len(self._bins)], dtype=float) for fl in filaments}
 
     def sum_bins_contacts(self, fragment_uid):
         """
@@ -278,8 +286,9 @@ class DloopContacts(object):
         pd.DataFrame
             A pandas DataFrame containing the contact bins data for the specified fragment_uid.
         """
-        df1 = pd.DataFrame(self.contacts[fragment_uid], columns=self._bins)
-        return df1
+        df = pd.DataFrame(self.contacts[fragment_uid], columns=self._bins)
+        df.index = np.arange(0, self._timepoints, self._timestep)
+        return df
 
 
 class FilamentRecordData(object):

@@ -94,6 +94,7 @@ class Simu(object):
         self.dirs['simu'] = join(self.dirs['batch'], self.uid)
         self.dirs['timeseries'] = join(self.dirs['simu'], 'timeseries')
         self.dirs['footprints'] = join(self.dirs['simu'], 'footprints')
+
         self.dirs['captures'] = join(self.dirs['simu'], 'captures')
         self.dirs['bins'] = join(self.dirs['simu'], 'bins')
         self.dirs['plots'] = join(self.dirs['simu'], 'plots')
@@ -105,9 +106,10 @@ class Simu(object):
             os.makedirs(self.dirs['simu'])
         #   making tables and text results directories
         os.makedirs(self.dirs['timeseries'])
-        os.makedirs(self.dirs['footprints'])
         os.makedirs(self.dirs['captures'])
         os.makedirs(self.dirs['bins'])
+        if self.protocol.footprint:
+            os.makedirs(self.dirs['footprints'])
 
         #   making plots directories and subdirectories
         os.makedirs(self.dirs['plots'])
@@ -127,9 +129,10 @@ class Simu(object):
         print(f"{dt_string}")
         cells = self.protocol.cells
         timepoints = self.protocol.timepoints
+        timestep = self.protocol.timestep_capture
         profiler = None
         progressbar = self.protocol.progressbar
-        filaments_names = [flt.name for flt in self.filaments]
+        filaments = [flt.name for flt in self.filaments]
         bins = tools.split_chr_in_bins(self.protocol.binsize)
 
         #   Start profiler if the user set it as True
@@ -144,14 +147,17 @@ class Simu(object):
         """
         #   Initialize PopTimeSeries object for aggregated individual trajectories
         #   Initialize FilamentContacts object to stored contact between filament and bins over time
-        pop_time_series = exp.PopTimeSeries(timepoints=timepoints, filaments=filaments_names, donors=self.donors)
-        filament_contacts = exp.FilamentContacts(timepoints=timepoints, bins=bins, filaments=filaments_names)
-        dloop_contacts = exp.DloopContacts(timepoints=timepoints, bins=bins, nb_cells=cells, filaments=filaments_names)
+        pop_time_series = exp.PopTimeSeries(
+            timepoints=timepoints, timestep=timestep, filaments=filaments, donors=self.donors)
+        invasion_mat = exp.FilamentContacts(
+            timepoints=timepoints, timestep=timestep, bins=bins, filaments=filaments)
+        dloop_mat = exp.DloopContacts(
+            timepoints=timepoints, timestep=timestep, bins=bins, filaments=filaments, nb_cells=cells)
 
         #   initiate the attribute "records" that will contain dataframe for each filament.
         #   each dataframe will have as many row as there are cell in the simulations
 
-        self.records = {flt: pd.DataFrame() for flt in filaments_names}
+        self.records = {flt: pd.DataFrame() for flt in filaments}
 
         """
         #####################################################################
@@ -210,7 +216,7 @@ class Simu(object):
             #   Initialize a BindingTimeSeries to record for a certain number of cell,
             #   their individual trajectories, such as number of homologies/hetetologies
             #   or average length of dloop size etc ...
-            sc_binding_ts = exp.BindingTimeSeries(timepoints=timepoints, filaments=filaments_names)
+            sc_binding_ts = exp.BindingTimeSeries(timepoints=timepoints, timestep=timestep, filaments=filaments)
             global_vars.cell = cell
             """ --- FOR EACH FRAGMENT --- """
             if progressbar:
@@ -235,7 +241,10 @@ class Simu(object):
                 filament.check_rad54_footprint()
                 filament.place_rad54_rdh54()
 
-                filament_footprint: np.ndarray = np.zeros((timepoints, filament.length), dtype=np.int8)
+                # TODO: use footprint with timestep
+                filament_footprint: np.ndarray = np.array([], dtype=np.int8)
+                if self.protocol.footprint:
+                    filament_footprint: np.ndarray = np.zeros((timepoints, filament.length), dtype=np.int8)
 
                 """ --- FOR EACH TIME STEP --- """
                 if progressbar:
@@ -326,16 +335,19 @@ class Simu(object):
                     #   probability of detection, as attribute of the PopTimeSeries object,
                     #   makes the links with the experimental results of DLC and maybe DLE
                     #   We arbitrary choose a crosslink density of 500 nts
+
                     filament.get_binding_states(
+                        timestep=timestep,
                         donors=self.donors,
                         pop_timeseries=pop_time_series,
                         binding_timeseries=sc_binding_ts,
-                        filament_contacts=filament_contacts,
-                        dloop_contacts=dloop_contacts,
+                        invasion_mat=invasion_mat,
+                        dloop_mat=dloop_mat,
                         cross_linking=self.protocol.crosslink_density
                     )
 
-                    filament_footprint[t] = filament.occupancy_state
+                    if self.protocol.footprint:
+                        filament_footprint[t] = filament.occupancy_state
 
                     """
                     #####################################################################
@@ -379,10 +391,12 @@ class Simu(object):
                         n_pbar.update(1)
                     #   go next time step
 
-                np.savez_compressed(join(self.dirs["footprints"], f"{filament.name}_footprint_cell_{cell}.npz"),
-                                    matrix=filament_footprint,
-                                    rad54=filament.rad54_positions,
-                                    rdh54=filament.rdh54_positions)
+                if self.protocol.footprint:
+                    np.savez_compressed(
+                        join(self.dirs["footprints"], f"{filament.name}_footprint_cell_{cell}.npz"),
+                        matrix=filament_footprint,
+                        rad54=filament.rad54_positions,
+                        rdh54=filament.rdh54_positions)
 
                 self.records[filament.name] = pd.concat((self.records[filament.name], filament.records.to_pandas()))
 
@@ -435,25 +449,22 @@ class Simu(object):
 
         make_summary(self.records, output_dir=self.dirs["captures"])
 
-        for f_uid in filaments_names:
+        for f_uid in filaments:
             self.records[f_uid].to_csv(
                 join(self.dirs["captures"], f"{f_uid}_recorded_data.tsv"), sep='\t', index=False)
 
-            df_filament_contacts = filament_contacts.to_pandas(f_uid)
-            df_dloop_contacts = dloop_contacts.contacts_bins_to_pandas(f_uid)
-            if timepoints * len(bins) > 1e7:
-                df_filament_contacts = df_filament_contacts.iloc[::10, :]
-                df_dloop_contacts = df_dloop_contacts.iloc[::10, :]
+            df_invasion_mat = invasion_mat.to_pandas(f_uid)
+            df_dloop_mat = dloop_mat.contacts_bins_to_pandas(f_uid)
 
-            df_filament_contacts.to_csv(
-                join(self.dirs['bins'], f"{f_uid}_filament_bins_contacts_matrix.tsv"), sep='\t', index=False)
+            df_invasion_mat.to_csv(
+                join(self.dirs['bins'], f"{f_uid}_filament_bins_contacts_matrix.tsv"), sep='\t', index=True)
 
-            df_dloop_contacts.to_csv(
-                join(self.dirs['bins'], f"{f_uid}_dloops_bins_contacts_matrix.tsv"), sep='\t', index=False)
+            df_dloop_mat.to_csv(
+                join(self.dirs['bins'], f"{f_uid}_dloops_bins_contacts_matrix.tsv"), sep='\t', index=True)
 
-            if np.max(dloop_contacts.dloop_counter[f_uid]) > 0:
-                df_dloop_bins_sum = dloop_contacts.sum_bins_contacts(f_uid)
-                df_dloop_bins_avg_size = dloop_contacts.get_average_dloop_size_per_bin(f_uid)
+            if np.max(dloop_mat.dloop_counter[f_uid]) > 0:
+                df_dloop_bins_sum = dloop_mat.sum_bins_contacts(f_uid)
+                df_dloop_bins_avg_size = dloop_mat.get_average_dloop_size_per_bin(f_uid)
                 df_dloop_bins_sum.to_csv(
                     join(self.dirs['bins'], f"{f_uid}_dloops_bins_count.tsv"), sep='\t', index=False)
                 df_dloop_bins_avg_size.to_csv(

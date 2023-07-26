@@ -27,7 +27,7 @@ def contacts_heatmap(
 
     contacts_bins_files = [f for f in os.listdir(inputs_dir) if file_pattern in f]
     contacts_bins_dict = {
-        file.split(".")[0]: pd.read_csv(os.path.join(inputs_dir, file), sep='\t')
+        file.split(".")[0]: pd.read_csv(os.path.join(inputs_dir, file), sep='\t', index_col=0)
         for file in contacts_bins_files
     }
 

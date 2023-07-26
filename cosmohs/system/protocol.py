@@ -7,6 +7,7 @@ class GlobalProtocol(object):
     def __init__(self):
         self._seed = 0
         self._timepoints = 0
+        self._timestep_capture = 10
         self._threads = 0
         self._nb_cells = 0
         self._bins_size = 0
@@ -15,6 +16,7 @@ class GlobalProtocol(object):
         self._plots = []
         self._profiler = False
         self._progressbar = False
+        self._footprint = False
 
     @property
     def seed(self) -> int:
@@ -41,6 +43,18 @@ class GlobalProtocol(object):
         if value < 0:
             raise ValueError("Timepoints cannot be negative")
         self._timepoints = value
+
+    @property
+    def timestep_capture(self) -> int:
+        return self._timestep_capture
+
+    @timestep_capture.setter
+    def timestep_capture(self, value: int):
+        if not isinstance(value, int):
+            raise TypeError("Time capture must be an integer")
+        if value < 1:
+            raise ValueError("Time capture cannot be null or negative")
+        self._timestep_capture = value
 
     @property
     def cpu(self) -> int:
@@ -134,6 +148,16 @@ class GlobalProtocol(object):
             raise TypeError("Progressbar must be a boolean")
         self._progressbar = value
 
+    @property
+    def footprint(self) -> bool:
+        return self._footprint
+
+    @footprint.setter
+    def footprint(self, value: bool):
+        if not isinstance(value, bool):
+            raise TypeError("Footprint must be a boolean")
+        self._footprint = value
+
     def build(self, **params):
         self._build(**params)
 
@@ -153,6 +177,10 @@ class GlobalProtocol(object):
 
         if self.profiler:
             self.make_plots = False
+
+        if self.timestep_capture != 1:
+            if self.timestep_capture <= 0:
+                self.timestep_capture = 1
 
 
 class SimuProtocol(GlobalProtocol):
