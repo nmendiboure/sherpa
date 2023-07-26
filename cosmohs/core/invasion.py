@@ -24,7 +24,6 @@ from classes.donor import Donor
 """
 
 
-@numba.njit
 def draw_sites(
         open_sites: np.ndarray,
         probabilities: np.ndarray,
@@ -55,8 +54,11 @@ def draw_sites(
     for _ in range(initial_binding_tries):
         if open_sites.size == 0:
             break
-
-        match = np.random.choice(open_sites)
+        elif open_sites.size == 1:
+            match = open_sites[0]
+        else:
+            index = int(np.random.random() * open_sites.size)
+            match = open_sites[index]
         if np.random.random() < kon_weights[match]:
             matches[match_count] = match
             match_count += 1
