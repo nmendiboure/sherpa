@@ -3,11 +3,13 @@
     "params": {
       "seed": 999,
       "timepoints": 100000,
+      "timestep_capture": 10,
       "cpu": 1,
       "cells": 1,
       "binsize": 20000,
       "profiler": false,
       "progressbar": true,
+      "footprint": false,
       "plots": ["trajectories", "heatmaps", "barplots"]
     }
   },
