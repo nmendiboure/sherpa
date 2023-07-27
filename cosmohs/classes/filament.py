@@ -14,15 +14,83 @@ from system.global_vars import GlobalVars
 
 
 class Filament(object):
+    """
+    Represents the flanking sequences of a DSB.
+
+    A filament is a nucleo protein filament (NPF) composed of RAD51 and RPA. Some RAD54 and RDH54 (RAD54 paralog)
+    proteins are also present.
+
+    Attributes
+    ----------
+    _global_vars: object
+        A singleton object of the GlobalVars class that contains global variables.
+    _length: int
+        Length of the filament.
+    sequence: str
+        Sequence of the filament in lowercase.
+    name: str
+        Name of the filament.
+    contacts_bins: dict
+        Dictionary to store contact bins.
+    occupancy_state: numpy.ndarray
+        Array to represent occupancy state.
+    records: exp.FilamentRecordData
+        Data related to filament records.
+    _nb_sites: int
+        Number of sites in the filament.
+    _sites: numpy.ndarray
+        Array to store the sites of the filament.
+    _proteins_locked_sites: numpy.ndarray
+        Array to store the sites where proteins are locked.
+    fragments: dict
+        Dictionary to store fragments of the filament.
+    nascent_fragments: dict
+        Dictionary to store nascent fragments of the filament.
+    fragments_to_extend: dict
+        Dictionary to store fragments to extend.
+    fragments_to_zip: dict
+        Dictionary to store fragments to zip.
+    dloops: dict
+        Dictionary to store D-loops.
+    _microhomology_size: int
+        Size of the microhomology.
+    mh_spacings: int
+        Spacings in microhomology.
+    microhomologies: list
+        A list to store microhomologies.
+    micro_occurrences: numpy.ndarray
+        Array to store occurrences of microhomologies.
+    micro_probabilities: numpy.ndarray
+        Array to store probabilities of microhomologies.
+    nb_rad54: int
+        Number of RAD54 proteins.
+    nb_rdh54: int
+        Number of RDH54 proteins.
+    rad54_rdh54_positions: numpy.ndarray
+        Array to store positions of RAD54 and RDH54 proteins.
+    rad54_positions: numpy.ndarray
+        Array to store positions of RAD54 proteins.
+    rdh54_positions: numpy.ndarray
+        Array to store positions of RDH54 proteins.
+    rad54_footprint: int
+        Footprint (size in bp) of RAD54.
+    rad54_alpha: int
+        alpha is 1 / x bp mismatch allowed inside a RAD54 to trigger dloop formation.
 
     """
-    A filament represents the flanking sequences of a DSB.
-    It is actually a nucleo protein filament (NPF) composed of RAD51 and RPA.
-    Some RAD54 and RDH54 (RAD54 paralog) proteins are also present.
-
-    """
-
     def __init__(self, sequence: str, name: str, micro_size: int):
+        """
+        Constructs all the necessary attributes for the filament object.
+
+        Parameters
+        ----------
+        sequence: str
+            Sequence of the filament.
+        name: str
+            Name of the filament.
+        micro_size: int
+            Size of the microhomology.
+        """
 
         # Class GlobalVars is a singleton that contains global variables, namely the current timepoint
         self._global_vars = GlobalVars()
@@ -88,12 +156,23 @@ class Filament(object):
         return self.mh_spacings
 
     def check_rad54_footprint(self):
+        """
+        Check if RAD54 footprint is less than or equal to RAD54 alpha.
+        If the footprint is zero, it's set to 1. If the footprint is less than or equal to alpha,
+        alpha is set to 1. This function helps maintain the stability of the filament.
+        """
         if self.rad54_footprint == 0:
             self.rad54_footprint = 1
         if self.rad54_footprint <= self.rad54_alpha:
-            self.rad54_alpha = 1
+            self.rad54_alpha = self.rad54_footprint - 1
 
     def clear_occupancies(self):
+        """
+        Clear all the occupancy related attributes of the filament.
+        The filament attributes reset include the fragment dictionaries, occupancy state,
+        record data, RAD54 and RDH54 counts and positions.
+        """
+
         self.fragments = {}
         self.fragments_to_extend = {}
         self.nascent_fragments = {}
@@ -114,6 +193,15 @@ class Filament(object):
     """
 
     def make_microhomologies(self, prebinned_index: dict):
+        """
+        Generate a list of MicroHomology objects based on the given prebinned_index and update
+        the microhomologies occurrences array.
+
+        Parameters
+        ----------
+        prebinned_index : dict
+            The dictionary containing the prebinned indices for the microhomologies.
+        """
         microhomologies_list: List = []
         microhomologies_occurrences: np.ndarray = np.zeros(self._nb_sites, dtype=np.float64)
 
@@ -132,6 +220,19 @@ class Filament(object):
         self.micro_occurrences = microhomologies_occurrences
 
     def microhomologies_distribution_scatter(self, output_dir: str, mean: bool = True, median: bool = True):
+        """
+        Create a scatter plot of the distribution of microhomologies and save it to a file.
+
+        Parameters
+        ----------
+        output_dir : str
+            The directory to save the plot.
+        mean : bool, optional
+            If True, mean line is drawn on the plot.
+        median : bool, optional
+            If True, median line is drawn on the plot.
+        """
+
         occ = self.micro_occurrences
         uid = np.arange(len(occ))
         micro_size = self.microsize
@@ -219,6 +320,16 @@ class Filament(object):
     """
 
     def find_open_sites(self) -> np.array:
+        """
+        Find open sites on the filament. An open site is a site that is neither occupied
+        by a protein nor a fragment nor a D-loop.
+
+        Returns
+        -------
+        free_sites : np.array
+            An array of the indices of the open sites.
+        """
+
         n = self.microsize + self.mh_spacings - 1
         occupancy = np.zeros(self._nb_sites, dtype=np.int8)
         occupancy[self._proteins_locked_sites] = 1
@@ -239,7 +350,14 @@ class Filament(object):
         return free_sites
 
     def homology_percentage(self, homologies: int):
-        # Look at the homology percentage on the filament
+        """
+        Calculate and record the percentage of homologies at different levels.
+
+        Parameters
+        ----------
+        homologies : int
+            The number of homologies.
+        """
         homology_percentage = (homologies / self._length) * 100
         if homology_percentage >= 10:
             if np.isnan(self.records.ten_percents_homologous_time):
@@ -262,8 +380,31 @@ class Filament(object):
             cross_linking: int
     ):
         """
-        Count the number of contacts in every genome bins.
+        Update the filament occupancy state and contact matrices based on the current state
+        of fragments and D-loops. Count the number of contacts in every genome bins.
         Calculate the number of bound, heterologous, and homologous nucleotides.
+        This involves updating the binding states of proteins
+        and fragments and updating the contacts between proteins and fragments.
+
+        Parameters
+        ----------
+        timestep : int
+            The current timestep.
+        donors : list
+            The list of Donor objects.
+        pop_timeseries : exp.PopTimeSeries
+            The time series of the population.
+        binding_timeseries : exp.BindingTimeSeries
+            The time series of the binding states.
+        invasion_mat : exp.FilamentContacts
+            The contact matrix of the filament.
+        dloop_mat : exp.DloopContacts
+            The D-loop contact matrix of the filament.
+        cross_linking : int
+            The cross_linking parameter.
+
+        Notes
+        -----
         Get the state of the filament for each nucleotide to see the dynamic along timepoints:
             0 : free site
             1 : heterologous but not invaded (no dloop at this point)
@@ -271,6 +412,7 @@ class Filament(object):
             3 : heterologous and invaded
             4 : homologous and invaded
         """
+
         bins_to_idx = self.contacts_bins['bins_to_idx']
         if self.dloops:
             for dloop in self.dloops.values():
@@ -338,7 +480,16 @@ class Filament(object):
     def place_rad54_rdh54(self):
         """
         Randomly place RAD54 and RDH54 proteins on the filament.
-        """
+
+        This function randomly places RAD54 and RDH54 proteins across the filament,
+        ensuring that they do not overlap and that a RAD54 protein is always at the 3' end.
+        The proteins are represented by their positions on the filament.
+
+        The function also sets the protein-occupied positions in `_proteins_locked_sites` attribute
+        by considering the size of the proteins, in order to prevent overlapping of other proteins and D-loops.
+
+        If the method fails to place all proteins on the filament within a given time limit,
+        it places as many as it can and updates the attributes accordingly.        """
 
         # Force placement of a RAD54 at the 3' end of the filament
         to_place = self.nb_rad54 + self.nb_rdh54 - 1
