@@ -74,6 +74,8 @@ class Batch(object):
         self.dirs: dict = {}
         self.protocol: protocol.GlobalProtocol = protocol.GlobalProtocol()
 
+        simulation.next_id = 0
+
         print(self)
         self._build_dirs(cwd, clean=clean_cache)
         self._create_from_json(json_path)
@@ -310,8 +312,8 @@ class Batch(object):
         Add a simulation to the batch and update its directory.
         """
         df_simus = pd.DataFrame()
-        for params in simu_params:
-            new_simu = simulation.Simu(params)
+        for uid, params in enumerate(simu_params):
+            new_simu = simulation.Simu(params, uid)
             new_simu.dirs = {name: path for name, path in self.dirs.items()}
             for setting, value in self.protocol.__dict__.items():
                 new_simu.protocol.__dict__[setting] = value

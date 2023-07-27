@@ -49,12 +49,8 @@ class Simu(object):
         like number of association/dissociation, number of dloops etc ...
     """
 
-    #   Every time an object simulation is created, the next_id take one incrementation
-    #   It will determine the uid of the simulation
-    next_id = 0
-
-    def __init__(self, params: Dict):
-        self.uid = "simu_" + str(Simu.next_id)
+    def __init__(self, params: Dict, uid: int | str):
+        self.uid = "simu_" + str(uid)
         self.protocol: SimuProtocol = SimuProtocol()
         self.protocol.build(**params)
         self.filaments: List[Filament] = []
@@ -62,7 +58,6 @@ class Simu(object):
         self.donors: List[Donor] = []
         self.dirs: Dict[str, str] = {}
         self.records: Dict[str, pd.DataFrame] = {}
-        Simu.next_id += 1
 
     def _make_logfile(self):
         """
