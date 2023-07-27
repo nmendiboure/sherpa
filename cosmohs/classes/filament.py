@@ -219,7 +219,7 @@ class Filament(object):
     """
 
     def find_open_sites(self) -> np.array:
-        n = self.microsize - 1
+        n = self.microsize + self.mh_spacings - 1
         occupancy = np.zeros(self._nb_sites, dtype=np.int8)
         occupancy[self._proteins_locked_sites] = 1
 
@@ -396,7 +396,6 @@ class Filament(object):
         self._proteins_locked_sites = np.array(sorted(proteins_locked_sites))
         mask = np.isin(self._proteins_locked_sites, self.indices)
         self._proteins_locked_sites = self._proteins_locked_sites[mask]
-
 
     def count_invaded_nts(self):
         """

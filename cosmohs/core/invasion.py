@@ -1,9 +1,8 @@
 import numpy as np
 import random
 import bisect
-from typing import List
-
-import numba
+from typing import List, Optional
+from numba import njit
 
 from classes.filament import Filament
 from classes.fragment import Fragment, Dloop
@@ -24,35 +23,34 @@ from classes.donor import Donor
 """
 
 
-@numba.njit
+@njit
 def draw_sites(
         open_sites: np.ndarray,
         probabilities: np.ndarray,
-        seed: int,
         kon: float,
-        s: int
+        n: int,
+        s: Optional[int] = None
 ) -> np.ndarray:
 
-    random.seed(seed)
+    random.seed(s)
     matches = np.zeros(open_sites.size, dtype=np.int32)
     match_count = 0
-    if open_sites.size == 0:
-        return matches[:match_count]
 
     spacing = np.diff(open_sites)
     overlapping_sites = np.sum(spacing == 1)
-    non_overlapping_sites = np.sum(spacing > s)
+    non_overlapping_sites = np.sum(spacing > n)
 
     if overlapping_sites == 0:
         overlapping_groups = 0
-    elif overlapping_sites <= s:
+    elif overlapping_sites <= n:
         overlapping_groups = 1
     else:
-        overlapping_groups = overlapping_sites // (s + 1)
+        overlapping_groups = overlapping_sites // (n + 1)
     initial_binding_tries = non_overlapping_sites + overlapping_groups
     mask = np.ones(open_sites.size, dtype=np.bool_)
     kon_weights = kon * probabilities
-    for _ in range(initial_binding_tries):
+
+    for i in range(initial_binding_tries):
         if open_sites.size == 0:
             break
         elif open_sites.size == 1:
@@ -60,10 +58,11 @@ def draw_sites(
         else:
             index = int(random.random() * open_sites.size)
             match = open_sites[index]
+
         if random.random() < kon_weights[match]:
             matches[match_count] = match
             match_count += 1
-            mask &= np.abs(open_sites - match) > s
+            mask &= np.abs(open_sites - match) > n
 
     return matches[:match_count]
 
@@ -99,7 +98,9 @@ def genome_wide_sei(
     """
     #   Find on the filament the sites that have not been bound to a DNA molecule
     #   Don't let those already occupied be chosen
-    open_sites: np.array = filament.find_open_sites()
+    open_sites: np.ndarray = filament.find_open_sites()
+    if open_sites.size == 0:
+        return
 
     #   nascent_fragments that will be formed at this time point
     filament.nascent_fragments = {}
@@ -107,17 +108,17 @@ def genome_wide_sei(
     matches = draw_sites(
         open_sites=open_sites,
         probabilities=filament.micro_probabilities,
-        seed=int(random.random() * 1e6),
         kon=kon,
-        s=filament.microsize + filament.spacing - 1
+        n=filament.microsize + filament.spacing - 1,
+        s=int(random.random() * 1e6)
     )
+
+    if len(matches) == 0:
+        return
 
     #   minimum distance between two microhomologies
     bins_to_idx_list = list(filament.contacts_bins["bins_to_idx"].keys())
     bins_cum_weights = filament.contacts_bins["cum_weights"]
-
-    if len(matches) == 0:
-        return
 
     for match in matches:
         microhomology = filament.microhomologies[match]
