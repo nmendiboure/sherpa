@@ -36,21 +36,21 @@ def draw_sites(
     matches = np.zeros(open_sites.size, dtype=np.int32)
     match_count = 0
 
-    # spacing = np.diff(open_sites)
-    # overlapping_sites = np.sum(spacing == 1)
-    # non_overlapping_sites = np.sum(spacing > n)
-    #
-    # if overlapping_sites == 0:
-    #     overlapping_groups = 0
-    # elif overlapping_sites <= n:
-    #     overlapping_groups = 1
-    # else:
-    #     overlapping_groups = overlapping_sites // (n + 1)
-    #
-    # initial_binding_tries = non_overlapping_sites + overlapping_groups
+    spacing = np.diff(open_sites)
+    overlapping_sites = np.sum(spacing == 1)
+    non_overlapping_sites = np.sum(spacing > n)
+
+    if overlapping_sites == 0:
+        overlapping_groups = 0
+    elif overlapping_sites <= n:
+        overlapping_groups = 1
+    else:
+        overlapping_groups = overlapping_sites // (n + 1)
+
+    binding_tries = non_overlapping_sites + overlapping_groups
     kon_weights = kon * probabilities
 
-    for i in range(open_sites.size):
+    for b in range(binding_tries):
         if open_sites.size == 0:
             break
         elif open_sites.size == 1:
