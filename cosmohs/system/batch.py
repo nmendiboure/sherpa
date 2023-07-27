@@ -26,7 +26,7 @@ import preprocess.binning as binning
 import postprocess.trajectories as traj
 import postprocess.barplot as bar
 import postprocess.heatmap as heat
-import postprocess.footprint as fp
+import postprocess.trace as trace
 
 
 def run_simulation(simu: simulation.Simu):
@@ -459,7 +459,7 @@ class Batch(object):
             (heat.contacts_heatmap, "bins", "heatmaps", None, "dloop", "heatmaps"),
             (bar.dloop_bins_barplot, "bins", "barplots", "count", None, "barplots"),
             (bar.dloop_bins_barplot, "bins", "barplots", "avg_size", None, "barplots"),
-            (fp.filament_view, "footprints", "footprints", None, None, "footprints"),
+            (trace.filament_view, "traces", "traces", None, None, "traces"),
         ]
 
         plot_functions = [func for func in plot_functions if func[-1] in self.protocol.plots]

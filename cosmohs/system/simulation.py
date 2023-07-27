@@ -88,7 +88,7 @@ class Simu(object):
 
         self.dirs['simu'] = join(self.dirs['batch'], self.uid)
         self.dirs['timeseries'] = join(self.dirs['simu'], 'timeseries')
-        self.dirs['footprints'] = join(self.dirs['simu'], 'footprints')
+        self.dirs['traces'] = join(self.dirs['simu'], 'traces')
 
         self.dirs['captures'] = join(self.dirs['simu'], 'captures')
         self.dirs['bins'] = join(self.dirs['simu'], 'bins')
@@ -109,9 +109,9 @@ class Simu(object):
         for p in self.protocol.plots:
             os.makedirs(join(self.dirs['plots'], p))
 
-        if self.protocol.footprint:
-            os.makedirs(self.dirs['footprints'])
-            os.makedirs(join(self.dirs['plots'], "footprints"))
+        if self.protocol.trace:
+            os.makedirs(self.dirs['traces'])
+            os.makedirs(join(self.dirs['plots'], "traces"))
 
         self._make_logfile()
 
@@ -239,10 +239,10 @@ class Simu(object):
                 filament.check_rad54_footprint()
                 filament.place_rad54_rdh54()
 
-                # TODO: use footprint with timestep
-                filament_footprint: np.ndarray = np.array([], dtype=np.int8)
-                if self.protocol.footprint:
-                    filament_footprint: np.ndarray = np.zeros((timepoints, filament.length), dtype=np.int8)
+                # TODO: use trace with timestep
+                filament_trace: np.ndarray = np.array([], dtype=np.int8)
+                if self.protocol.trace:
+                    filament_trace: np.ndarray = np.zeros((timepoints, filament.length), dtype=np.int8)
 
                 """ --- FOR EACH TIME STEP --- """
                 if progressbar:
@@ -344,8 +344,8 @@ class Simu(object):
                         cross_linking=self.protocol.crosslink_density
                     )
 
-                    if self.protocol.footprint:
-                        filament_footprint[t] = filament.occupancy_state
+                    if self.protocol.trace:
+                        filament_trace[t] = filament.occupancy_state
 
                     """
                     #####################################################################
@@ -370,8 +370,8 @@ class Simu(object):
                             ke2=self.protocol.ke2,
                             donors=self.donors
                     ):
-                        if self.protocol.footprint:
-                            filament_footprint = filament_footprint[:t+1, :]
+                        if self.protocol.trace:
+                            filament_trace = filament_trace[:t+1, :]
                         if progressbar:
                             n_pbar.update(timepoints - t)
                             t_pbar.update(timepoints - t)
@@ -390,10 +390,10 @@ class Simu(object):
                         n_pbar.update(1)
                     #   go next time step
 
-                if self.protocol.footprint:
+                if self.protocol.trace:
                     np.savez_compressed(
-                        join(self.dirs["footprints"], f"{filament.name}_footprint_cell_{cell}.npz"),
-                        matrix=filament_footprint,
+                        join(self.dirs["traces"], f"{filament.name}_trace_cell_{cell}.npz"),
+                        matrix=filament_trace,
                         rad54=filament.rad54_positions,
                         rdh54=filament.rdh54_positions)
 

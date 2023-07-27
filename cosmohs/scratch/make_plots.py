@@ -1,13 +1,13 @@
 import postprocess.trajectories as traj
 import postprocess.barplot as bar
 import postprocess.heatmap as heat
-import postprocess.footprint as fp
+import postprocess.trace as trace
 
 
 if __name__ == "__main__":
 
-    fp.filament_view(
-        inputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/footprints",
+    trace.filament_view(
+        inputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/traces",
         outputs_dir="/home/nicolas/Documents/Projects/dna_repair/data/records/test/simu_0/plots"
     )
 

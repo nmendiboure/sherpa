@@ -16,7 +16,7 @@ class GlobalProtocol(object):
         self._plots = []
         self._profiler = False
         self._progressbar = False
-        self._footprint = False
+        self._trace = False
 
     @property
     def seed(self) -> int:
@@ -149,14 +149,14 @@ class GlobalProtocol(object):
         self._progressbar = value
 
     @property
-    def footprint(self) -> bool:
-        return self._footprint
+    def trace(self) -> bool:
+        return self._trace
 
-    @footprint.setter
-    def footprint(self, value: bool):
+    @trace.setter
+    def trace(self, value: bool):
         if not isinstance(value, bool):
             raise TypeError("Footprint must be a boolean")
-        self._footprint = value
+        self._trace = value
 
     def build(self, **params):
         self._build(**params)

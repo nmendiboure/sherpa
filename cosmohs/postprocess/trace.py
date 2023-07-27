@@ -30,7 +30,7 @@ def filament_view(inputs_dir: str, outputs_dir: str, how_many: int = 10):
     data_dict: dict = defaultdict(list)
 
     for filename in os.listdir(inputs_dir):
-        match = re.match(r"(.+)_footprint_cell_(\d+)\.npz", filename)
+        match = re.match(r"(.+)_trace_cell_(\d+)\.npz", filename)
         if match:
             prefix, cell_num = match.groups()
             cell_num = int(cell_num)

@@ -9,7 +9,7 @@
       "binsize": 20000,
       "profiler": false,
       "progressbar": true,
-      "footprint": false,
+      "trace": false,
       "plots": ["trajectories", "heatmaps", "barplots"]
     }
   },
