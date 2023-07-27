@@ -2,7 +2,7 @@ import numpy as np
 import random
 import bisect
 from typing import List, Optional
-from numba import njit
+from numba import njit, prange
 
 from classes.filament import Filament
 from classes.fragment import Fragment, Dloop
@@ -36,21 +36,21 @@ def draw_sites(
     matches = np.zeros(open_sites.size, dtype=np.int32)
     match_count = 0
 
-    spacing = np.diff(open_sites)
-    overlapping_sites = np.sum(spacing == 1)
-    non_overlapping_sites = np.sum(spacing > n)
-
-    if overlapping_sites == 0:
-        overlapping_groups = 0
-    elif overlapping_sites <= n:
-        overlapping_groups = 1
-    else:
-        overlapping_groups = overlapping_sites // (n + 1)
-
-    initial_binding_tries = non_overlapping_sites + overlapping_groups
+    # spacing = np.diff(open_sites)
+    # overlapping_sites = np.sum(spacing == 1)
+    # non_overlapping_sites = np.sum(spacing > n)
+    #
+    # if overlapping_sites == 0:
+    #     overlapping_groups = 0
+    # elif overlapping_sites <= n:
+    #     overlapping_groups = 1
+    # else:
+    #     overlapping_groups = overlapping_sites // (n + 1)
+    #
+    # initial_binding_tries = non_overlapping_sites + overlapping_groups
     kon_weights = kon * probabilities
 
-    for i in range(initial_binding_tries):
+    for i in range(open_sites.size):
         if open_sites.size == 0:
             break
         elif open_sites.size == 1:
@@ -97,14 +97,15 @@ def genome_wide_sei(
     None
         The OccupancyRAD51 given as input is directly modified with new association and occupancies on the filament.
     """
+
+    #   nascent_fragments that will be formed at this time point
+    filament.nascent_fragments = {}
+
     #   Find on the filament the sites that have not been bound to a DNA molecule
     #   Don't let those already occupied be chosen
     open_sites: np.ndarray = filament.find_open_sites()
     if open_sites.size == 0:
         return
-
-    #   nascent_fragments that will be formed at this time point
-    filament.nascent_fragments = {}
 
     matches = draw_sites(
         open_sites=open_sites,

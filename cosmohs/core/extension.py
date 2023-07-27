@@ -43,8 +43,8 @@ def triplet_checking(
         or not depending on the quality of its donor.
     """
 
-    for fragment in filament.nascent_fragments.values():
-
+    pre_extendable = [f for f in filament.nascent_fragments.values()]
+    for fragment in pre_extendable:
         donor_chr_id = fragment.donor_chr
         donor_chr_seq = ""
         donor_direction = fragment.donor_strand
@@ -110,6 +110,7 @@ def triplet_checking(
 
         #   Finally if the fragment is extendable at both side, it will become 'extendable' (self attribute)
         filament.fragments_to_extend[fragment.uid] = fragment
+        filament.nascent_fragments.pop(fragment.uid, None)
 
 
 """
