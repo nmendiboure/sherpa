@@ -35,24 +35,27 @@ def run_simulation(simu: simulation.Simu):
 
 class Batch(object):
     """
-    A batch contains multiple simulation protocols
+    A batch contains multiple simulation protocols.
+
+    This object represents a batch, or a group, of simulation protocols. It contains a list of simulations and
+    provides functionality to manage and execute these simulations as a single unit.
 
     Attributes
     ----------
     uid : str
-        Unique ID of the batch, containing a timestamp.
-    simulations : List[simulation.Simu]
-        List of simulations contained in the batch.
-    filaments : list of Filament objects
-        List of nucleo-protein filaments (NPF).
-    genome : Genome object
-        Reference genome object.
-    donors : List
-        A list of donor object(s) containing positions, name, bin information.
+        The unique identifier of the batch.
+    simulations : list[simulation.Simu]
+        A list of all simulations in the batch.
+    filaments : list[filament.Filament]
+        List of nucleo-protein filaments (NPF) associated with the batch.
+    genome : genome.Genome
+         A Genome object that is used for all simulations in the batch.
+    donors : list[donor.Donor]
+        List of donor objects, containing position, name, and bin information.
     dirs : dict
-        Dictionary containing directory paths for the batch and its simulations.
+        A dictionary containing the directory paths for the batch and its simulations.
     protocol : protocol.GlobalProtocol
-        Global protocol for the batch.
+        The global protocol object for the batch.
     """
 
     def __init__(self, name: str, cwd: str, json_path: str, clean_cache: bool = False):
@@ -85,9 +88,23 @@ class Batch(object):
 
     def _make_logfile(self, level: int):
         """
-        Create a logfile of the batch parameters, including seed, timepoints, threads,
-        number of cells, crosslink density, binning size, and microhomologies length.
+        Create a logfile of the batch parameters.
+
+        Parameters
+        ----------
+        level : int
+            The logging level, where each level corresponds to a different set of information.
+
+        Notes
+        -----
+        Depending on the logging level, different parameters are logged:
+            - 0: batch parameters including seed, timepoints, threads, number of cells, crosslink density,
+                 binning size, and microhomologies length.
+            - 1: genome information.
+            - 2: expected donor information.
+            - 3: nucleo protein filament (NPF) information.
         """
+
         log_path = os.path.join(self.dirs['batch'], "log.txt")
         if level == 0:
             with open(log_path, "w") as log:
@@ -127,7 +144,22 @@ class Batch(object):
     def _build_dirs(self, cwd: str, clean: Optional[bool] = False):
         """
         Build the directory structure for the batch and its simulations.
+
+        Parameters
+        ----------
+        cwd : str
+            The current working directory.
+        clean : bool, optional
+            Whether to clean the directory structure before building.
+            If True, some old generated data  will be removed.
+            Default is False.
+
+        Raises
+        ------
+        ValueError
+            If cwd is not specified or if the data directory does not exist.
         """
+
         if not cwd:
             raise ValueError(f"Please specify the working directory")
 
@@ -160,7 +192,19 @@ class Batch(object):
         self._make_logfile(0)
 
     def _create_from_json(self, json_path: str):
-        # Load the configuration file
+        """
+        Load a configuration from a JSON file and setup the batch accordingly.
+
+        Parameters
+        ----------
+        json_path : str
+            The path to the JSON configuration file.
+
+        Raises
+        ------
+        ValueError
+            If the input file does not exist.
+        """
         with open(json_path, 'r') as file:
             config = json.load(file)
         batch = config["batch"]
@@ -197,11 +241,35 @@ class Batch(object):
     def _set_seed(self):
         """
         Set the random seed for the batch, either a fixed seed or a random seed.
+        Fixe the seed either for random from numpy or random python modules.
+
+        Notes
+        -----
+        The seed is set using the seed attribute of the protocol associated with the batch.
         """
+
         np.random.seed(self.protocol.seed)
         random.seed(self.protocol.seed)
 
     def _add_genome(self, name: str, fasta_file: str, desc: Optional[str] = None):
+        """
+        Add a genome to the batch.
+
+        Parameters
+        ----------
+        name : str
+            The name of the genome.
+        fasta_file : str
+            The name of the fasta file containing the genome.
+        desc : str, optional
+            A description of the genome.
+
+        Raises
+        ------
+        ValueError
+            If the input file does not exist.
+        """
+
         path = os.path.join(self.dirs["inputs"], fasta_file)
         if not os.path.exists(path):
             raise ValueError(f"file '{path}' does not exist.")
@@ -219,6 +287,26 @@ class Batch(object):
             filament_names: Optional[List[str] | Tuple[str]] = None,
             verbose: bool = False
     ):
+        """
+        Add filaments to the batch.
+
+        Parameters
+        ----------
+        hic_contacts_path : str
+            The path to the file containing Hi-C contacts.
+        sequences_path : str
+            The path to the file containing sequences.
+        filament_names : list or tuple of str, optional
+            The names of the filaments to add.
+        verbose : bool, optional
+            Whether to print additional debug information. Default is False.
+
+        Raises
+        ------
+        ValueError
+            If the input file does not exist.
+        """
+
         # Importing the dataframe and creating the dictionary remain the same.
         hic_contacts_path = join(self.dirs["inputs"], hic_contacts_path)
         sequences_path = join(self.dirs["inputs"], sequences_path)
@@ -295,22 +383,37 @@ class Batch(object):
 
     def _add_donors(self, *new_donors: donor.Donor):
         """
-        Add one or more donor to the filament.
+        Add one or more donors to the batch.
 
-        Parameters:
-        -----------
-        *new_donor : Donor object
-           One or more Donor object to be added.
+        Parameters
+        ----------
+        *new_donors : donor.Donor
+           The Donor objects to be added to the batch.
 
+        Notes
+        -----
+        The new donors are appended to the batch's donor list and a new logfile is made.
         """
+
         for don in new_donors:
             self.donors.append(don)
         self._make_logfile(2)
 
     def _add_simulations(self, simu_params: List[dict]):
         """
-        Add a simulation to the batch and update its directory.
+        Add simulations to the batch based on a list of parameter dictionaries.
+
+        Parameters
+        ----------
+        simu_params : List[dict]
+           A list of dictionaries, where each dictionary contains the parameters for a simulation.
+
+        Notes
+        -----
+        Each simulation's directory, protocol, filaments, genome, and donors are set to match the batch's.
+        A new directory is built for each simulation, and a dataframe of the simulations' parameters is saved.
         """
+
         df_simus = pd.DataFrame()
         for uid, params in enumerate(simu_params):
             new_simu = simulation.Simu(params, uid)
@@ -328,11 +431,16 @@ class Batch(object):
 
     def _plot(self):
         """
-        Make all the post-process plots for each simulation
+        Generate post-process plots for each simulation in the batch.
 
         Returns
         -------
         None
+
+        Notes
+        -----
+        Multiple types of plots are generated for each simulation, including time series, heatmaps, barplots,
+        and filament views. The plots are saved in each simulation's respective directory.
         """
 
         def call_plot_func(func, in_dir, out_dir, p_type=None, c_type=None):
@@ -379,13 +487,17 @@ class Batch(object):
 
     def run(self):
         """
-        Run all simulations in the batch.
+        Run all simulations in the batch, then generate post-process plots for each one.
 
         Returns
         -------
         None
-        """
 
+        Notes
+        -----
+        The simulations can be run in parallel if the protocol's cpu attribute is set to more than 1.
+        After all simulations have finished running, post-process plots are generated for each one.
+        """
         print("CPU Count : ", self.protocol.cpu)
         if self.protocol.cpu > 1:
             with concurrent.futures.ProcessPoolExecutor(max_workers=self.protocol.cpu) as executor:
