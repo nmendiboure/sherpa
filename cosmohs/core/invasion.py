@@ -2,7 +2,7 @@ import numpy as np
 import random
 import bisect
 from typing import List, Optional
-from numba import njit, prange
+from numba import njit
 
 from classes.filament import Filament
 from classes.fragment import Fragment, Dloop
@@ -46,11 +46,10 @@ def draw_sites(
         overlapping_groups = 1
     else:
         overlapping_groups = overlapping_sites // (n + 1)
-
     binding_tries = non_overlapping_sites + overlapping_groups
     kon_weights = kon * probabilities
 
-    for b in range(binding_tries):
+    for _ in range(binding_tries):
         if open_sites.size == 0:
             break
         elif open_sites.size == 1:
