@@ -370,7 +370,8 @@ class Simu(object):
                             ke2=self.protocol.ke2,
                             donors=self.donors
                     ):
-                        filament_footprint = filament_footprint[:t+1, :]
+                        if self.protocol.footprint:
+                            filament_footprint = filament_footprint[:t+1, :]
                         if progressbar:
                             n_pbar.update(timepoints - t)
                             t_pbar.update(timepoints - t)
