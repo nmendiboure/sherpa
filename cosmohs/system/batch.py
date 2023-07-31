@@ -475,12 +475,13 @@ class Batch(object):
                 pbar = tqdm(total=len(plot_functions), desc='Plot', colour='magenta',
                             bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
 
-            for plot_func, input_dir_key, output_subdir, plot_type, contact_type, plot_key in plot_functions:
-                input_dir = sim.dirs[input_dir_key]
-                output_dir = join(plots_dir, output_subdir)
-                call_plot_func(plot_func, input_dir, output_dir, plot_type, contact_type)
-                if progress:
-                    pbar.update(1)
+            if len(plot_functions) > 0:
+                for plot_func, input_dir_key, output_subdir, plot_type, contact_type, plot_key in plot_functions:
+                    input_dir = sim.dirs[input_dir_key]
+                    output_dir = join(plots_dir, output_subdir)
+                    call_plot_func(plot_func, input_dir, output_dir, plot_type, contact_type)
+                    if progress:
+                        pbar.update(1)
 
             if progress:
                 pbar.close()

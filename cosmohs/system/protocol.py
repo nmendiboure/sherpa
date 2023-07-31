@@ -176,7 +176,7 @@ class GlobalProtocol(object):
             self.profiler = False
 
         if self.profiler:
-            self._plots = False
+            self._plots = []
 
         if self.timestep_capture != 1:
             if self.timestep_capture <= 0:

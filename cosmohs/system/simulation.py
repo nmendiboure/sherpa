@@ -105,9 +105,10 @@ class Simu(object):
         os.makedirs(self.dirs['bins'])
 
         #   making plots directories and subdirectories
-        os.makedirs(self.dirs['plots'])
-        for p in self.protocol.plots:
-            os.makedirs(join(self.dirs['plots'], p))
+        if len(self.protocol.plots) > 0:
+            os.makedirs(self.dirs['plots'])
+            for p in self.protocol.plots:
+                os.makedirs(join(self.dirs['plots'], p))
 
         if self.protocol.trace:
             os.makedirs(self.dirs['traces'])
