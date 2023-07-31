@@ -23,7 +23,7 @@ from classes.donor import Donor
 """
 
 
-# @njit
+@njit
 def draw_sites(
         open_sites: np.ndarray,
         probabilities: np.ndarray,
