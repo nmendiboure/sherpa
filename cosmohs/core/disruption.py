@@ -1,4 +1,5 @@
 import random
+import numpy as np
 from classes.filament import Filament
 
 """"
@@ -6,6 +7,20 @@ from classes.filament import Filament
 #######            KOFF1 / FRAGMENT DISRUPTION                #######
 #####################################################################
 """
+
+
+def reallocate_free_sites(filament: Filament, start: int, end: int):
+    microsize = filament.microsize
+    filament.bound_sites[start: end + 1] = 0
+    #   Check to not exceed the last site
+    end = min(end, filament.bound_sites.size - 1)
+    i_values = np.arange(start - (microsize - 1), end + 1)
+    # Limit the range of i_values
+    valid_indices = np.logical_and(i_values >= 0, i_values < filament.nb_sites)
+    is_zero = filament.bound_sites[i_values] == 0
+    # Combine valid_indices with the new condition
+    valid_indices &= is_zero
+    filament.free_sites[i_values[valid_indices]] = 0
 
 
 def compute_koff1(koff: float, x: int) -> float:
@@ -125,6 +140,8 @@ def fragment_disruption(filament: Filament, koff1: float):
         filament.fragments_to_extend.pop(fragment.uid, None)
         filament.fragments_to_zip.pop(fragment.uid, None)
 
+        reallocate_free_sites(filament, fragment.start, fragment.end)
+
 
 """"
 #####################################################################
@@ -167,3 +184,5 @@ def dloop_disruption(filament: Filament, koff2: int | float):
             filament.records.koff2_disruptions_count += 1
             filament.records.koff2_disruptions_cum_size += filament.dloops[dloop.uid].size
             filament.dloops.pop(dloop.uid)
+
+            reallocate_free_sites(filament, dloop.start, dloop.end)

@@ -23,7 +23,7 @@ from classes.donor import Donor
 """
 
 
-@njit
+# @njit
 def draw_sites(
         open_sites: np.ndarray,
         probabilities: np.ndarray,
@@ -110,7 +110,7 @@ def genome_wide_sei(
         open_sites=open_sites,
         probabilities=filament.micro_probabilities,
         kon=kon,
-        n=filament.microsize + filament.spacing - 1,
+        n=filament.microsize-1,
         s=int(random.random() * 1e6)
     )
 
@@ -131,17 +131,21 @@ def genome_wide_sei(
         match_seq = filament.microhomologies[match].sequence
 
         new_fragment = Fragment(sequence=match_seq, uid=match)
-        new_fragment.positions = [m for m in range(match, match + 8)]
+        new_fragment.positions = [m for m in range(match, match + filament.microsize)]
         new_fragment.creation_time = filament.time
         new_fragment.start = match
         new_fragment.end = match + filament.microsize - 1
-        new_fragment.donor_positions = [match_pos + i for i in range(8)]
+        new_fragment.donor_positions = [match_pos + i for i in range(filament.microsize)]
         new_fragment.donor_chr = match_chr
         new_fragment.donor_strand = match_strand
         new_fragment.donor_bin = match_bin
 
         filament.fragments[match] = new_fragment
         filament.nascent_fragments[match] = new_fragment
+
+        filament.bound_sites[match: match+filament.microsize] = 1
+        start = max(0, match - (filament.microsize - 1))
+        filament.free_sites[start: match+filament.microsize] = 1
 
         #   Count the associations made on the donor(s)
         for donor in donors:

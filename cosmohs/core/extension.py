@@ -348,6 +348,11 @@ def zippering(
         fragment.donor_positions = donor_positions_left[::-1] + fragment.donor_positions
         fragment.mismatches_positions = mismatches_positions_left[::-1] + fragment.mismatches_positions
 
+        # update filament sites occupancies
+        filament.bound_sites[fragment.start: fragment.end + 1] = 1
+        start = max(0, fragment.start - (filament.microsize - 1))
+        filament.free_sites[start: fragment.end + 1] = 1
+
         """
         #####################################################################
         #######           DEAL WITH OVERLAPPED FRAGMENTS              #######

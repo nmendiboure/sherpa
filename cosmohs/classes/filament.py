@@ -41,7 +41,11 @@ class Filament(object):
     _sites: numpy.ndarray
         Array to store the sites of the filament.
     _proteins_locked_sites: numpy.ndarray
-        Array to store the sites where proteins are locked.
+        Array to store the sites where proteins -rad54 & -rdh54 are locked.
+    bound_sites: numpy.ndarray
+        all sites are represented as 0 if not bound to any DNA molecule, else 1
+    free_sites: numpy.ndarray
+        just like bound_sites, but it includes sites that need to be locked in order to avoid overlapping
     fragments: dict
         Dictionary to store fragments of the filament.
     nascent_fragments: dict
@@ -100,13 +104,15 @@ class Filament(object):
         self.sequence: str = sequence.lower()
         self.name: str = name
         self.contacts_bins: dict = {}
-        self.occupancy_state: np.array = np.zeros(self._length, dtype=np.int16)
+        self.occupancy_state: np.array = np.zeros(self._length, dtype=np.int8)
         self.records: exp.FilamentRecordData = exp.FilamentRecordData()
 
         # sites related attributes
         self._nb_sites = self._length - micro_size + 1
         self._sites: np.array = np.arange(self._nb_sites, dtype=np.int16)
         self._proteins_locked_sites: np.array = np.array([], dtype=np.int16)
+        self.bound_sites: np.array = np.zeros(self._nb_sites, dtype=np.int8)
+        self.free_sites: np.array = np.zeros(self._nb_sites, dtype=np.int8)
 
         # fragments and dloops related attributes
         self.fragments: Dict[int: Fragment] = {}
@@ -148,6 +154,10 @@ class Filament(object):
         return self._sites
 
     @property
+    def nb_sites(self):
+        return self._nb_sites
+
+    @property
     def microsize(self):
         return self._microhomology_size
 
@@ -178,7 +188,10 @@ class Filament(object):
         self.nascent_fragments = {}
         self.fragments_to_zip = {}
         self.dloops = {}
-        self.occupancy_state = np.zeros(self._length, dtype=int)
+        self.occupancy_state = np.zeros(self._length, dtype=np.int8)
+        self.bound_sites = np.zeros(self._nb_sites, dtype=np.int8)
+        self.free_sites = np.zeros(self._nb_sites, dtype=np.int8)
+        self._proteins_locked_sites: np.array = np.array([], dtype=np.int16)
         self.records = exp.FilamentRecordData()
         self.nb_rad54 = 0
         self.nb_rdh54 = 0
@@ -330,24 +343,8 @@ class Filament(object):
             An array of the indices of the open sites.
         """
 
-        n = self.microsize + self.mh_spacings - 1
-        occupancy = np.zeros(self._nb_sites, dtype=np.int8)
-        occupancy[self._proteins_locked_sites] = 1
-
-        if self.fragments:
-            for fragment in self.fragments.values():
-                start = max(0, fragment.start - n)
-                end = fragment.end + 1
-                occupancy[start: end] = 1
-
-        if self.dloops:
-            for dloop in self.dloops.values():
-                start = max(0, dloop.start - n)
-                end = dloop.end + 1
-                occupancy[start: end] = 1
-
-        free_sites = np.where(occupancy == 0)[0]
-        return free_sites
+        self.free_sites[self._proteins_locked_sites] = 1
+        return np.where(self.free_sites == 0)[0]
 
     def homology_percentage(self, homologies: int):
         """
