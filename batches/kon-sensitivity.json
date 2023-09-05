@@ -3,7 +3,7 @@
     "params": {
       "seed": 999,
       "timepoints": 100000,
-      "cpu": 20,
+      "cpu": 64,
       "cells": 1000,
       "binsize": 20000,
       "profiler": false,
