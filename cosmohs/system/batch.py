@@ -230,7 +230,7 @@ class Batch(object):
             d_pos = list(range(don["loci"][0], don["loci"][1]))
             self._add_donors(donor.Donor(d_name, self.genome, d_chr, d_strand, d_pos, self.protocol.binsize))
 
-        if simu_mode == "combo":
+        if simu_mode == "combinatorial":
             keys = list(simu_params.keys())
             values = list(simu_params.values())
             simulation_sets = [dict(zip(keys, combo)) for combo in itertools.product(*values)]
