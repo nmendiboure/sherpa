@@ -2,13 +2,14 @@
   "batch": {
     "params": {
       "seed": 999,
-      "timepoints": 10000,
-      "cpu": 1,
-      "cells": 1,
+      "timepoints": 100000,
+      "cpu": 20,
+      "cells": 1000,
       "binsize": 20000,
-      "make_plots": true,
       "profiler": false,
-      "progressbar": true
+      "progressbar": true,
+      "trace": false,
+      "plots": ["trajectories", "heatmaps", "barplots"]
     }
   },
   "genome": {
@@ -29,22 +30,26 @@
     }
   ],
   "simu": {
-    "mode": "combo",
+    "mode": "combinatorial",
     "params":
       {
-        "kon": [0.9],
-        "koff1": [0.4],
-        "koff2": [0.0, 0.00005, 0.0005, 0.00075, 0.001, 0.0025, 0.005, 0.0075, 0.01, 0.025, 0.05, 0.075, 0.1],
+        "kon": [10.0],
+        "koff1": [0.01],
+        "koff2": [0.0, 0.00001, 0.00005,
+          0.0001, 0.00025, 0.0005, 0.00075,
+          0.001, 0.002, 0.004, 0.005, 0.0075,
+          0.01, 0.025, 0.05, 0.075, 0.09,
+          0.1, 0.2, 0.4, 0.6, 0.8, 0.9
+        ],
         "ke1": [0.00001],
         "ke2": [0.00001],
-        "prop_rad54": [0.00333333333],
-        "prop_rdh54": [0.00166666667],
+        "prop_rad54": [0.003],
+        "prop_rdh54": [0.001],
         "rad54_footprint": [15],
         "rad54_alpha": [4],
-        "mm_threshold": [3],
-        "mm_consecutive": [2]
-      }
+        "n_triplet": [1],
+        "n_contiguous": [1]
+    }
   }
 }
-
 
