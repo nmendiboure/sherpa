@@ -1,6 +1,7 @@
 import os
 from os.path import join
 import shutil
+import tarfile
 import numpy as np
 import cProfile
 
@@ -115,6 +116,15 @@ class Simu(object):
             os.makedirs(join(self.dirs['plots'], "traces"))
 
         self._make_logfile()
+
+    def compress(self):
+        with tarfile.open(join(self.dirs['simu'], 'timeseries.tar.gz'), 'w:gz') as ts_tar:
+            ts_tar.add(self.dirs['timeseries'], arcname='')
+        shutil.rmtree(self.dirs['timeseries'])
+
+        with tarfile.open(join(self.dirs['simu'], 'bins.tar.gz'), 'w:gz') as bins_tar:
+            bins_tar.add(self.dirs['bins'], arcname='')
+        shutil.rmtree(self.dirs['bins'])
 
     def run(self):
         """

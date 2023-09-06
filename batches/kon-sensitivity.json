@@ -9,7 +9,8 @@
       "profiler": false,
       "progressbar": true,
       "trace": false,
-      "plots": ["trajectories", "heatmaps", "barplots"]
+      "plots": ["trajectories", "heatmaps", "barplots"],
+      "compress": true
     }
   },
   "genome": {

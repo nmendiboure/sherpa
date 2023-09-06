@@ -486,6 +486,11 @@ class Batch(object):
             if progress:
                 pbar.close()
 
+    def _compress(self):
+        if self.protocol.compress:
+            for sim in self.simulations:
+                sim.compress()
+
     def run(self):
         """
         Run all simulations in the batch, then generate post-process plots for each one.
@@ -508,6 +513,7 @@ class Batch(object):
                 sim.run()
 
         self._plot()
+        self._compress()
 
         print(f"\n{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}")
         print("--- DONE ---")

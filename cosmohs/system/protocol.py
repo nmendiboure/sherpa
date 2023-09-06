@@ -17,6 +17,7 @@ class GlobalProtocol(object):
         self._profiler = False
         self._progressbar = False
         self._trace = False
+        self._compress = True
 
     @property
     def seed(self) -> int:
@@ -155,7 +156,7 @@ class GlobalProtocol(object):
     @trace.setter
     def trace(self, value: bool):
         if not isinstance(value, bool):
-            raise TypeError("Footprint must be a boolean")
+            raise TypeError("Trace must be a boolean")
         self._trace = value
 
     def build(self, **params):
@@ -181,6 +182,16 @@ class GlobalProtocol(object):
         if self.timestep_capture != 1:
             if self.timestep_capture <= 0:
                 self.timestep_capture = 1
+
+    @property
+    def compress(self) -> bool:
+        return self._compress
+
+    @compress.setter
+    def compress(self, value: bool):
+        if not isinstance(value, bool):
+            raise TypeError("Compress must be a boolean")
+        self._compress = value
 
 
 class SimuProtocol(GlobalProtocol):
