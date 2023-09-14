@@ -2,13 +2,16 @@
   "batch": {
     "params": {
       "seed": 999,
-      "timepoints": 14400,
+      "timepoints": 6600,
+      "timestep_capture": 1,
       "cpu": 1,
-      "cells": 120,
+      "cells": 5,
       "binsize": 20000,
-      "make_plots": true,
       "profiler": false,
-      "progressbar": true
+      "progressbar": true,
+      "trace": true,
+      "plots": ["trajectories", "heatmaps", "barplots", "traces"],
+      "compress": true
     }
   },
   "genome": {
@@ -32,17 +35,17 @@
     "mode": "",
     "params":[
       {
-        "kon": 0.9,
-        "koff1": 0.4,
-        "koff2": 0.05,
-        "ke1": 0.00001,
-        "ke2": 0.00001,
-        "prop_rad54": 0.00333333333,
-        "prop_rdh54": 0.00166666667,
+        "kon": 120.0,
+        "koff1": 0.33,
+        "koff2": 0.01,
+        "ke1": 0.000001,
+        "ke2": 0.000001,
+        "prop_rad54": 0.004,
+        "prop_rdh54": 0.0015,
         "rad54_footprint": 15,
         "rad54_alpha": 4,
-        "mm_threshold": 3,
-        "mm_consecutive": 2
+        "n_triplet": 1,
+        "n_contiguous": 0
       }
     ]
   }

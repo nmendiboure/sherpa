@@ -113,7 +113,6 @@ class Simu(object):
 
         if self.protocol.trace:
             os.makedirs(self.dirs['traces'])
-            os.makedirs(join(self.dirs['plots'], "traces"))
 
         self._make_logfile()
 
