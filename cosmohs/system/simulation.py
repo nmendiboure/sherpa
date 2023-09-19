@@ -285,6 +285,8 @@ class Simu(object):
                     #####################################################################
                     """
 
+                    if cell == 0 and t == 4850:
+                        pass
                     #   Search for every free site on the filament if we can bind another microhomology
                     genome_wide_sei(
                         genome=self.genome,

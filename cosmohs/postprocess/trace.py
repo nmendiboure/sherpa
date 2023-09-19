@@ -26,7 +26,7 @@ def get_protein_scatter_data(proteins_positions, y_value, colors):
     )
 
 
-def filament_view(inputs_dir: str, outputs_dir: str, how_many: int = 10):
+def filament_view(inputs_dir: str, outputs_dir: str, how_many: int = 25):
     data_dict: dict = defaultdict(list)
 
     for filename in os.listdir(inputs_dir):

@@ -19,7 +19,7 @@ def plot_timeseries(
         inputs_dir: str,
         outputs_dir: str,
         plot_type: str,
-        how_many: int = 10
+        how_many: int = 25
 ):
     w = 3200
     h = 1700
