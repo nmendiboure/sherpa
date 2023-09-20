@@ -221,7 +221,7 @@ class Batch(object):
 
         self.protocol.build(**batch_params)
         self._set_seed()
-        self._add_genome(genome_name, f"Genome_{genome_name}.fa", genome_desc)
+        self._add_genome(genome_name, f"{genome_name}.fa", genome_desc)
         self._add_filaments(hic_contacts_path=hic_path, sequences_path=sequences_path, filament_names=filaments)
         for don in donors:
             d_name = don["name"]

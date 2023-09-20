@@ -47,8 +47,7 @@ def process_kmer(args):
             kmer_occurrences[counter] = [chr_id, 1, w_pos]
             counter += 1
         for c_pos in crick_positions:
-            w_pos = chr_lengths[chr_id] - c_pos
-            kmer_occurrences[counter] = [chr_id, -1, w_pos]
+            kmer_occurrences[counter] = [chr_id, -1, c_pos]
             counter += 1
 
     return {kmer: kmer_occurrences}
@@ -74,7 +73,7 @@ def main(k: int, cpu: int, genome_path: str, filename: str):
 
     sorted_res = dict(sorted(kmers_table.items(), key=lambda x: x[0].lower()))
 
-    with open(f"../../data/{filename}.pkl", "wb") as pickle_file:
+    with open(f"../../data/inputs/{filename}.pkl", "wb") as pickle_file:
         pickle.dump(kmers_table, pickle_file, protocol=pickle.HIGHEST_PROTOCOL)
 
 
@@ -84,5 +83,5 @@ if __name__ == '__main__':
         9: 439888, 10: 745751, 11: 666816, 12: 1078177, 13: 924431, 14: 784333, 15: 1091291, 16: 948066
     }
 
-    main(k=8, cpu=16, genome_path="../../data/inputs/Genome_S288c.fa", filename="S288c_k8")
+    main(k=8, cpu=16, genome_path="../../data/inputs/S288c.fa", filename="S288c_k8_index")
 
