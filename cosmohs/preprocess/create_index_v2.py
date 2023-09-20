@@ -176,7 +176,7 @@ def process_binning(args):
     return ii_kmer, kmer, bins_counts, kmer_bins_pos
 
 
-def main(cpu, genome_name, cwd, bins, clear = False):
+def main(cpu, genome_name, cwd, bins, clear=False):
     """
     Main function for processing genome data.
 
