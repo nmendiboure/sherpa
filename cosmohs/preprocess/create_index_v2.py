@@ -264,7 +264,9 @@ def main(cpu, genome_name, cwd, bins, clear = False):
 
         if bins:
             for b in bins:
-                if not exists(join(index_dir, f"{fil}_{gnm}_k{k}_b{b}.pkl")):
+                matrix_name = join(index_dir, f"{fil}_{gnm}_k{k}_b{b//1000}.npz")
+                pickle_name = join(index_dir, f"{fil}_{gnm}_k{k}_b{b//1000}.pkl")
+                if not exists(matrix_name) or not exists(pickle_name):
                     chr_bins_list = split_chr_in_bins(b, chr_lengths)
                     rad51_kmers_binned_index = copy.deepcopy(rad51_kmers_index)
                     kmers_binned_table = np.zeros((len(rad51_kmers_array), len(chr_bins_list)), dtype=np.int32)
@@ -278,15 +280,17 @@ def main(cpu, genome_name, cwd, bins, clear = False):
                         kmers_binned_table[ii_kmer] = bin_counts
                         rad51_kmers_binned_index[kmer] = kmer_mat_pos
 
-                    np.savez_compressed(join(tables_dir, f"{fil}_{gnm}_k{k}_b{b}_count.npz"),
+                    np.savez_compressed(join(tables_dir, f"{fil}_{gnm}_k{k}_b{b//1000}.npz"),
                                         matrix=kmers_binned_table)
 
-                    with open(join(index_dir, f"{fil}_{gnm}_k{k}_b{b}.pkl"), "wb") as pickle_file:
+                    with open(join(index_dir, f"{fil}_{gnm}_k{k}_b{b//1000}.pkl"), "wb") as pickle_file:
                         pickle.dump(rad51_kmers_binned_index, pickle_file, protocol=pickle.HIGHEST_PROTOCOL)
                 else:
                     continue
 
-        if not exists(join(index_dir, f"{fil}_{gnm}_k{k}_b0.pkl")):
+        matrix_name = join(index_dir, f"{fil}_{gnm}_k{k}_b{0}.npz")
+        pickle_name = join(index_dir, f"{fil}_{gnm}_k{k}_b{0}.pkl")
+        if not exists(matrix_name) or not exists(pickle_name):
             with open(join(index_dir, f"{fil}_{gnm}_k{k}_b0.pkl"), "wb") as pickle_file:
                 pickle.dump(rad51_kmers_index, pickle_file, protocol=pickle.HIGHEST_PROTOCOL)
         else:
@@ -294,4 +298,4 @@ def main(cpu, genome_name, cwd, bins, clear = False):
 
 
 if __name__ == '__main__':
-    main(cpu=16, genome_name="S288c", cwd=os.getcwd(), bins=[10000, 20000], clear=True)
+    main(cpu=16, genome_name="S288c", cwd=os.getcwd(), bins=[10000, 20000], clear=False)
