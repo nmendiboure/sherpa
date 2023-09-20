@@ -11,6 +11,22 @@ from utils.regex import find_kmers_index
 
 
 def split_chr_in_bins(bin_size: int, chr_sizes: dict):
+    """
+    Split chromosome sizes into bins of a specified size.
+
+    Parameters
+    ----------
+    bin_size : int
+        The size of each bin.
+    chr_sizes : dict
+        A dictionary containing chromosome sizes.
+
+    Returns
+    -------
+    list
+        A list of bin names in the format "chr{chr_id}_{start}_{end}".
+    """
+
     chr_bins = []
     for chr_id, size in chr_sizes.items():
         nb_bins = size // bin_size + 1
@@ -20,6 +36,22 @@ def split_chr_in_bins(bin_size: int, chr_sizes: dict):
 
 
 def split_sequence(sequence: str, kmer: int):
+    """
+    Split a DNA sequence into overlapping k-mers.
+
+    Parameters
+    ----------
+    sequence : str
+        The input DNA sequence.
+    kmer : int
+        The size of the k-mers.
+
+    Returns
+    -------
+    list
+        A list of k-mers extracted from the sequence.
+    """
+
     n = len(sequence) - kmer + 1
     return [sequence[i:i + kmer] for i in range(n)]
 
@@ -45,10 +77,33 @@ def generate_kmers(kmer_size: int, alphabet: str = "acgt"):
 
 
 def process_kmer(args):
+    """
+    Process k-mer occurrences in a genome sequence.
 
-    ii_k, kmer, genome, verbose = args
-    if verbose:
-        print(f"kmer #{ii_k} : {kmer}")
+    Parameters
+    ----------
+    args : tuple
+        A tuple containing (ii_k, kmer, genome) where:
+        - ii_k : int
+            The index of the k-mer.
+        - kmer : str
+            The k-mer sequence to process.
+        - genome : Genome
+            An instance of the Genome class containing chromosome sequences.
+
+    Returns
+    -------
+    tuple
+        A tuple containing (kmer, kmer_occurrences) where:
+        - kmer : str
+            The processed k-mer sequence.
+        - kmer_occurrences : numpy.ndarray
+            An array containing occurrences of the k-mer in the genome.
+    """
+
+    ii_k, kmer, genome = args
+    print(f"kmer #{ii_k} : {kmer}")
+
     genome_count = 0
     for chr_name, chr_sequence in genome.chr_sequences.items():
         watson_positions = find_kmers_index(chr_sequence[0], kmer)
@@ -69,15 +124,47 @@ def process_kmer(args):
             kmer_occurrences[counter] = [chr_id, -1, w_pos]
             counter += 1
 
-    return {kmer: kmer_occurrences}
+    return kmer, kmer_occurrences
 
 
 def process_binning(args):
-    ii_kmer, kmer, rad51_kmers_index, chr_bins, b = args
+    """
+    Perform binning of k-mer occurrences.
+
+    Parameters
+    ----------
+    args : tuple
+        A tuple containing (ii_kmer, kmer, rad51_kmers_index, chr_bins, bin_) where:
+        - ii_kmer : int
+            The index of the k-mer.
+        - kmer : str
+            The k-mer sequence to process.
+        - rad51_kmers_index : dict
+            A dictionary containing k-mer occurrences.
+        - chr_bins : list
+            A list of chromosome bins.
+        - bin_ : int
+            The bin size for binning k-mer occurrences.
+
+    Returns
+    -------
+    tuple
+        A tuple containing (ii_kmer, kmer, bins_counts, kmer_bins_pos) where:
+        - ii_kmer : int
+            The index of the k-mer.
+        - kmer : str
+            The processed k-mer sequence.
+        - bins_counts : numpy.ndarray
+            An array containing counts of the k-mer occurrences in chromosome bins.
+        - kmer_bins_pos : numpy.ndarray
+            An array containing positions of the k-mer occurrences in chromosome bins.
+    """
+
+    ii_kmer, kmer, rad51_kmers_index, chr_bins, bin_ = args
     print(f"kmer #{ii_kmer} : {kmer}")
     kmer_mat = rad51_kmers_index[kmer]
     kmer_bins_pos = np.concatenate((kmer_mat, np.zeros((kmer_mat.shape[0], 1), dtype=np.int32)), axis=1)
-    kmer_bins_pos[:, 3] = kmer_bins_pos[:, 2] // b * b
+    kmer_bins_pos[:, 3] = kmer_bins_pos[:, 2] // bin_ * bin_
 
     bins_counts = np.zeros(len(chr_bins), dtype=np.int32)
     for ii_bin, bin_name in enumerate(chr_bins):
@@ -85,21 +172,36 @@ def process_binning(args):
         current_bin = int(bin_name.split('_')[1])
         current_bin_count = np.sum((kmer_bins_pos[:, 0] == current_chr) & (kmer_bins_pos[:, 3] == current_bin))
         bins_counts[ii_bin] = current_bin_count
-
     return ii_kmer, kmer, bins_counts, kmer_bins_pos
 
 
-if __name__ == '__main__':
-    cwd = os.getcwd()
+def main(cpu, genome_name, cwd, bins):
+    """
+    Main function for processing genome data.
+
+    Parameters
+    ----------
+    cpu : int
+        Number of CPU cores to use for parallel processing.
+    genome_name : str
+        Name of the genome.
+    cwd : str
+        Current working directory.
+    bins : list
+        A list of bin sizes for chromosome splitting.
+
+    Returns
+    -------
+    None
+    """
+
     data_dir = join(dirname(dirname(cwd)), "data")
     inputs_dir = join(data_dir, "inputs")
     index_dir = join(inputs_dir, "index")
     tables_dir = join(inputs_dir, "tables")
 
     k = 8
-    gnm = "S288c"
-    cpu = 16
-    bins = [20000]
+    gnm = genome_name
 
     sequences_path = join(inputs_dir, "sequences.tsv")
     genome_path = join(inputs_dir, f"{gnm}.fa")
@@ -123,18 +225,16 @@ if __name__ == '__main__':
         cpu = min(cpu, cpu_count())
         kmers_table = {}
 
-        verbose = True
-        if cpu > 1:
-            verbose = False
         with Pool(cpu) as p:
-            results = p.map(process_kmer, [(ii_kmer, kmer, genome, verbose) for ii_kmer, kmer in enumerate(kmers)])
+            results = p.map(process_kmer, [(ii_kmer, kmer, genome) for ii_kmer, kmer in enumerate(kmers)])
 
-        for res_dict in results:
-            kmers_table.update(res_dict)
+        for kmer, kmer_occ in results:
+            kmers_table[kmer] = kmer_occ
 
-        sorted_res = dict(sorted(kmers_table.items(), key=lambda x: x[0].lower()))
+        sorted_kmers_table = dict(sorted(kmers_table.items(), key=lambda x: x[0].lower()))
+
         with open(join(index_dir, f"{gnm}_k{k}.pkl"), "wb") as pickle_file:
-            pickle.dump(kmers_table, pickle_file, protocol=pickle.HIGHEST_PROTOCOL)
+            pickle.dump(sorted_kmers_table, pickle_file, protocol=pickle.HIGHEST_PROTOCOL)
 
     with open(join(index_dir, f"{gnm}_k{k}.pkl"), 'rb') as pickle_file:
         all_kmers_index = pickle.load(pickle_file)
@@ -157,13 +257,13 @@ if __name__ == '__main__':
 
         if bins:
             for b in bins:
-                chr_bins = split_chr_in_bins(b, chr_lengths)
+                chr_bins_list = split_chr_in_bins(b, chr_lengths)
                 rad51_kmers_binned_index = copy.deepcopy(rad51_kmers_index)
-                kmers_binned_table = np.zeros((len(rad51_kmers_array), len(chr_bins)), dtype=np.int32)
+                kmers_binned_table = np.zeros((len(rad51_kmers_array), len(chr_bins_list)), dtype=np.int32)
 
                 with Pool(cpu) as p:
                     results = p.map(process_binning,
-                                    [(ii_kmer, kmer, rad51_kmers_index, chr_bins, b) for ii_kmer, kmer in
+                                    [(ii_kmer, kmer, rad51_kmers_index, chr_bins_list, b) for ii_kmer, kmer in
                                      enumerate(rad51_kmers_array)])
 
                 for ii_kmer, kmer, bin_counts, kmer_mat_pos in results:
@@ -176,5 +276,5 @@ if __name__ == '__main__':
                     pickle.dump(rad51_kmers_binned_index, pickle_file, protocol=pickle.HIGHEST_PROTOCOL)
 
 
-
-
+if __name__ == '__main__':
+    main(cpu=16, genome_name="S288c", cwd=os.getcwd(), bins=[10000, 20000])
