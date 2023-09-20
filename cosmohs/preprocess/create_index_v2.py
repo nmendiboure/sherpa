@@ -1,11 +1,11 @@
 import os
 from os.path import join, dirname, exists
 import pickle
+import copy
 import numpy as np
 import pandas as pd
 from itertools import product
 from multiprocessing import Pool, cpu_count
-from collections import Counter
 from classes.genome import Genome
 from utils.regex import find_kmers_index
 
@@ -72,16 +72,34 @@ def process_kmer(args):
     return {kmer: kmer_occurrences}
 
 
+def process_binning(args):
+    ii_kmer, kmer, rad51_kmers_index, chr_bins, b = args
+    print(f"kmer #{ii_kmer} : {kmer}")
+    kmer_mat = rad51_kmers_index[kmer]
+    kmer_bins_pos = np.concatenate((kmer_mat, np.zeros((kmer_mat.shape[0], 1), dtype=np.int32)), axis=1)
+    kmer_bins_pos[:, 3] = kmer_bins_pos[:, 2] // b * b
+
+    bins_counts = np.zeros(len(chr_bins), dtype=np.int32)
+    for ii_bin, bin_name in enumerate(chr_bins):
+        current_chr = int(bin_name.split('_')[0][3:])
+        current_bin = int(bin_name.split('_')[1])
+        current_bin_count = np.sum((kmer_bins_pos[:, 0] == current_chr) & (kmer_bins_pos[:, 3] == current_bin))
+        bins_counts[ii_bin] = current_bin_count
+
+    return ii_kmer, kmer, bins_counts, kmer_bins_pos
+
+
 if __name__ == '__main__':
     cwd = os.getcwd()
     data_dir = join(dirname(dirname(cwd)), "data")
     inputs_dir = join(data_dir, "inputs")
     index_dir = join(inputs_dir, "index")
+    tables_dir = join(inputs_dir, "tables")
 
     k = 8
     gnm = "S288c"
     cpu = 16
-    bins = [1000, 2000]
+    bins = [20000]
 
     sequences_path = join(inputs_dir, "sequences.tsv")
     genome_path = join(inputs_dir, f"{gnm}.fa")
@@ -119,7 +137,7 @@ if __name__ == '__main__':
             pickle.dump(kmers_table, pickle_file, protocol=pickle.HIGHEST_PROTOCOL)
 
     with open(join(index_dir, f"{gnm}_k{k}.pkl"), 'rb') as pickle_file:
-        kmers_index = pickle.load(pickle_file)
+        all_kmers_index = pickle.load(pickle_file)
 
     """
     Import the sequences of the filaments and split them into kmers.
@@ -129,31 +147,34 @@ if __name__ == '__main__':
     df_seq: pd.DataFrame = pd.read_csv(sequences_path, sep="\t")
     dict_seq = df_seq.set_index("name")["sequence"].to_dict()
 
-    for f, seq in dict_seq.items():
+    for fil, seq in dict_seq.items():
         seq = seq.lower()
-        npf_kmers_array = split_sequence(seq, k)
-        npf_kmers_index = {k: kmers_index[k] for k in npf_kmers_array}
-        with open(join(index_dir, f"{f}_{gnm}_k{k}_b0.pkl"), "wb") as pickle_file:
-            pickle.dump(npf_kmers_index, pickle_file, protocol=pickle.HIGHEST_PROTOCOL)
+        rad51_kmers_array = split_sequence(seq, k)
+        rad51_kmers_index = {k: all_kmers_index[k] for k in rad51_kmers_array}
+
+        with open(join(index_dir, f"{fil}_{gnm}_k{k}_b0.pkl"), "wb") as pickle_file:
+            pickle.dump(rad51_kmers_index, pickle_file, protocol=pickle.HIGHEST_PROTOCOL)
 
         if bins:
             for b in bins:
-                rebin_kmers_index = {}
                 chr_bins = split_chr_in_bins(b, chr_lengths)
-                kmers_binned_table = np.zeros((len(npf_kmers_array), len(chr_bins)), dtype=np.int32)
+                rad51_kmers_binned_index = copy.deepcopy(rad51_kmers_index)
+                kmers_binned_table = np.zeros((len(rad51_kmers_array), len(chr_bins)), dtype=np.int32)
 
-                for ii_kmer, kmer in enumerate(npf_kmers_array):
-                    kmer_mat = kmers_index[kmer]
-                    kmer_mat_c = np.concatenate((kmer_mat, np.zeros((kmer_mat.shape[0], 1), dtype=np.int32)), axis=1)
-                    kmer_mat_c[:, 3] = kmer_mat_c[:, 2] // b * b
+                with Pool(cpu) as p:
+                    results = p.map(process_binning,
+                                    [(ii_kmer, kmer, rad51_kmers_index, chr_bins, b) for ii_kmer, kmer in
+                                     enumerate(rad51_kmers_array)])
 
-                    for ii_bin, bin_name in enumerate(chr_bins):
-                        current_chr = int(bin_name.split('_')[0][3:])
-                        current_bin = int(bin_name.split('_')[1])
-                        current_bin_count = np.sum((kmer_mat_c[:, 0] == current_chr) & (kmer_mat_c[:, 3] == current_bin))
-                        kmers_binned_table[ii_kmer, ii_bin] = current_bin_count
+                for ii_kmer, kmer, bin_counts, kmer_mat_pos in results:
+                    kmers_binned_table[ii_kmer] = bin_counts
+                    rad51_kmers_binned_index[kmer] = kmer_mat_pos
 
-                pass
+                np.savez_compressed(join(tables_dir, f"{fil}_{gnm}_k{k}_b{b}_count.npz"), matrix=kmers_binned_table)
+
+                with open(join(index_dir, f"{fil}_{gnm}_k{k}_b{b}.pkl"), "wb") as pickle_file:
+                    pickle.dump(rad51_kmers_binned_index, pickle_file, protocol=pickle.HIGHEST_PROTOCOL)
+
 
 
 
