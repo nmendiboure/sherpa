@@ -1,9 +1,17 @@
+import os
+from os.path import join, dirname
 import pickle
 import numpy as np
+import pandas as pd
 from itertools import product
 from multiprocessing import Pool, cpu_count
 from classes.genome import Genome
 from utils.regex import find_kmers_index
+
+
+def split_sequence(sequence: str, kmer: int):
+    n = len(sequence) - kmer + 1
+    return sorted([sequence[i:i + kmer] for i in range(n)])
 
 
 def generate_kmers(kmer_size: int, alphabet: str = "acgt"):
@@ -53,10 +61,11 @@ def process_kmer(args):
     return {kmer: kmer_occurrences}
 
 
-def main(k: int, cpu: int, genome_path: str, filename: str):
+def create_kmer_index(k: int, cpu: int, inputs_path: str, genome_name: str, filename: str):
 
-    genome = Genome("S288c")
-    genome.read_file(genome_path)
+    print(f"Creating kmer index table: {gnm}_k{k}.pkl \n")
+    genome = Genome(genome_name)
+    genome.read_file(join(inputs_path, f"{genome_name}.fa"))
 
     kmers = generate_kmers(k)
     cpu = min(cpu, cpu_count())
@@ -72,16 +81,47 @@ def main(k: int, cpu: int, genome_path: str, filename: str):
         kmers_table.update(res_dict)
 
     sorted_res = dict(sorted(kmers_table.items(), key=lambda x: x[0].lower()))
-
-    with open(f"../../data/inputs/{filename}.pkl", "wb") as pickle_file:
+    with open(join(inputs_path, "index", f"{filename}.pkl"), "wb") as pickle_file:
         pickle.dump(kmers_table, pickle_file, protocol=pickle.HIGHEST_PROTOCOL)
+    del pickle_file
+    return sorted_res
 
 
 if __name__ == '__main__':
+    cwd = os.getcwd()
+    data_dir = join(dirname(dirname(cwd)), "data")
+    inputs_dir = join(data_dir, "inputs")
+    index_dir = join(inputs_dir, "index")
+
+    k = 8
+    gnm = "S288c"
+    threads = 16
+    sequences_path = join(inputs_dir, "sequences.tsv")
+
     chr_lengths = {
         1: 230218, 2: 813184, 3: 316620, 4: 1531933, 5: 576874, 6: 270161, 7: 1090940, 8: 562643,
         9: 439888, 10: 745751, 11: 666816, 12: 1078177, 13: 924431, 14: 784333, 15: 1091291, 16: 948066
     }
 
-    main(k=8, cpu=16, genome_path="../../data/inputs/S288c.fa", filename="S288c_k8_index")
+    if os.path.exists(f"../../data/inputs/index/{gnm}_k{k}.pkl"):
+        print(f"Index file already exists: {gnm}_k{k}.pkl")
+
+        with open(join(index_dir, "S288c_k8.pkl"), 'rb') as pickle_file:
+            kmers_index = pickle.load(pickle_file)
+    else:
+        kmers_index = create_kmer_index(k=k, cpu=threads, inputs_path=inputs_dir, genome_name=gnm, filename=f"{gnm}_k{k}")
+
+    if not os.path.exists(sequences_path):
+        raise ValueError(f"file '{sequences_path}' does not exist.")
+    else:
+        df: pd.DataFrame = pd.read_csv(sequences_path, sep="\t")
+        dict_filament = df.set_index("name")["sequence"].to_dict()
+        del df
+
+    for f, seq in dict_filament.items():
+        seq = seq.lower()
+        filament_kmers_array = split_sequence(seq, k)
+        filament_kmers_index = {k: kmers_index[k] for k in filament_kmers_array}
+        with open(join(index_dir, f"{f}_{gnm}_k{k}.pkl"), "wb") as pickle_file:
+            pickle.dump(filament_kmers_index, pickle_file, protocol=pickle.HIGHEST_PROTOCOL)
 
