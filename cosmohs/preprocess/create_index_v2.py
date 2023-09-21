@@ -176,6 +176,10 @@ def process_binning(args):
     return ii_kmer, kmer, bins_counts, kmer_bins_pos
 
 
+def create_kmers_proba():
+    pass
+
+
 def main(cpu, genome_name, cwd, bins, clear=False):
     """
     Main function for processing genome data.
@@ -235,16 +239,12 @@ def main(cpu, genome_name, cwd, bins, clear=False):
 
         kmers = generate_kmers(k)
         cpu = min(cpu, cpu_count())
-        kmers_table = {}
 
         with Pool(cpu) as p:
             results = p.map(process_kmer, [(ii_kmer, kmer, genome) for ii_kmer, kmer in enumerate(kmers)])
 
-        for kmer, kmer_occ in results:
-            kmers_table[kmer] = kmer_occ
-
+        kmers_table = {kmer: kmer_occ for kmer, kmer_occ in results}
         sorted_kmers_table = dict(sorted(kmers_table.items(), key=lambda x: x[0].lower()))
-
         with open(join(index_dir, f"{gnm}_k{k}.pkl"), "wb") as pickle_file:
             pickle.dump(sorted_kmers_table, pickle_file, protocol=pickle.HIGHEST_PROTOCOL)
 
