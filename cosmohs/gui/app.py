@@ -10,6 +10,7 @@ import dash_bootstrap_components as dbc
 from dash import html, dcc
 from dash.dependencies import Input, Output, State
 
+import preprocess.create_index as idx
 from utils.regex import find_kmers_index
 from classes.genome import Genome
 
@@ -47,42 +48,10 @@ def uploaded_files():
     return files
 
 
-def generate_kmers(kmer_size: int, alphabet: str = "acgt"):
-    kmers_list = product(alphabet, repeat=kmer_size)
-    return [''.join(kmer) for kmer in kmers_list]
-
-
-def process_kmer(args):
-    ii_k, kmer, genome = args
-    print(f"kmer #{ii_k} : {kmer}")
-
-    genome_count = 0
-    for chr_name, chr_sequence in genome.chr_sequences.items():
-        watson_positions = find_kmers_index(chr_sequence[0], kmer)
-        crick_positions = find_kmers_index(chr_sequence[1], kmer)
-        genome_count += len(watson_positions) + len(crick_positions)
-
-    counter = 0
-    kmer_occurrences = np.zeros((genome_count, 3), dtype=np.int32)
-    for chr_name, chr_sequence in genome.chr_sequences.items():
-        chr_id = int(chr_name[3:])
-        watson_positions = find_kmers_index(chr_sequence[0], kmer)
-        crick_positions = find_kmers_index(chr_sequence[1], kmer)
-        for w_pos in watson_positions:
-            kmer_occurrences[counter] = [chr_id, 1, w_pos]
-            counter += 1
-        for c_pos in crick_positions:
-            w_pos = len(chr_sequence[0]) - c_pos
-            kmer_occurrences[counter] = [chr_id, -1, w_pos]
-            counter += 1
-
-    return kmer, kmer_occurrences
-
-
 app.layout = dbc.Container([
     dbc.Row(
         dbc.Col(
-            html.H1('CoSMoHS : Computational Stochastic Modelling for Homology Search'),
+            html.H1('Micro-Homologies Manager'),
             width={'size': 10},
             style={'text-align': 'center', 'margin-top': '50px', 'margin-bottom': '50px'}
         )
@@ -164,7 +133,7 @@ app.layout = dbc.Container([
                             dcc.Dropdown(
                                 id='genome-dropdown',
                                 options=[],
-                                value=[],
+                                value=None,
                                 placeholder="Select genome fasta",
                                 multi=False
                             )
@@ -237,24 +206,27 @@ def update_cache_folder(uploaded_filenames, uploaded_file_contents, n_clicks):
 
 
 @app.callback(
-    Output('kmer-index-output', 'children'),
+    [Output('kmer-indexing-button', 'n_clicks'),
+     Output('kmer-index-output', 'children')],
     Input('kmer-indexing-button', 'n_clicks'),
     [State('genome-dropdown', 'value'),
      State('kmer-size-slider', 'value'),
      State('cpu-dropdown', 'value')]
 )
-def index_kmer_genome(n_clicks, genome_file, k, cpu):
+def kmer_index_genome(n_clicks, genome_file, k, cpu):
 
     if n_clicks == 0 or n_clicks is None:
-        return ""
+        return 0, ""
     if genome_file is None:
-        return "Please select a valid genome fasta file."
+        return 0, "Please select a valid genome fasta file."
 
     gnm_name = os.path.basename(genome_file).split(".")[0]
     kmers_index_name = f"{gnm_name}_k{k}.pkl"
     kmers_index_path = join(INDEX_DIRECTORY, kmers_index_name)
-    if exists(kmers_index_path):
-        return f"kmers index '{kmers_index_name}' already exists. Click again to overwrite."
+
+    if n_clicks == 1:
+        if exists(kmers_index_path):
+            return n_clicks, f"kmers index '{kmers_index_name}' already exists. Click again to overwrite."
 
     genome = Genome(gnm_name)
     genome.read_file(genome_file)
@@ -262,16 +234,16 @@ def index_kmer_genome(n_clicks, genome_file, k, cpu):
     if not exists(INDEX_DIRECTORY):
         os.makedirs(INDEX_DIRECTORY)
 
-    kmers = generate_kmers(k)
+    kmers = idx.generate_kmers(k)
     with Pool(cpu) as p:
-        results = p.map(process_kmer, [(ii_kmer, kmer, genome) for ii_kmer, kmer in enumerate(kmers)])
+        results = p.map(idx.process_kmer, [(ii_kmer, kmer, genome) for ii_kmer, kmer in enumerate(kmers)])
 
     kmers_table = {kmer: kmer_occ for kmer, kmer_occ in results}
     sorted_kmers_table = dict(sorted(kmers_table.items(), key=lambda x: x[0].lower()))
     with open(kmers_index_path, "wb") as pickle_file:
         pickle.dump(sorted_kmers_table, pickle_file, protocol=pickle.HIGHEST_PROTOCOL)
 
-    return f"Kmers index {kmers_index_name} successfully created."
+    return 0, f"Kmers index {kmers_index_name} successfully created."
 
 
 if __name__ == '__main__':

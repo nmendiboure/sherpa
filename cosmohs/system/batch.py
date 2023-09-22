@@ -20,7 +20,7 @@ import classes.donor as donor
 import system.protocol as protocol
 import system.simulation as simulation
 
-import preprocess.create_index as indexing
+import preprocess.create_index_old as indexing
 import preprocess.binning as binning
 
 import postprocess.trajectories as traj
