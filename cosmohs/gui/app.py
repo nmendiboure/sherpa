@@ -85,13 +85,14 @@ app.layout = dbc.Container([
         ], style={'margin-top': '35px', 'margin-bottom': '0px', 'margin-left': '40px'}),
     ]),
 
+    # CARD 1
     dbc.Row([
         dbc.Col([
             dbc.Card([
                 dbc.CardHeader(
                     dbc.Row([
                         dbc.Col([
-                            html.Label('Kmer index (genome wide)', style={'font-size': '16px'}),
+                            html.Label('Kmers index (genome wide)', style={'font-size': '16px'}),
                         ], width=3),
 
                         dbc.Col([
@@ -160,6 +161,84 @@ app.layout = dbc.Container([
                     dbc.Row([
                         dbc.Col([
                             html.Div(id='kmer-index-output', style={'font-size': '14px'}),
+                        ], style={'margin-top': '20px'}),
+                    ]),
+                ]),
+            ]),
+        ]),
+    ], style={'margin-bottom': '50px'}),
+
+    # CARD 2
+    dbc.Row([
+        dbc.Col([
+            dbc.Card([
+                dbc.CardHeader(
+                    dbc.Row([
+                        dbc.Col([
+                            html.Label('Kmers index (Nucleo Protein Filament)', style={'font-size': '16px'}),
+                        ], width=4),
+
+                        dbc.Col([
+                            html.Button(
+                                id="kmer-npf-sampling-button",
+                                children="Submit",
+                                style={
+                                    "background-color": "#2f99c0",
+                                    "color": "#fff",
+                                    "border": "none",
+                                    "padding": "5px 5px",
+                                    "font-size": "16px",
+                                    "border-radius": "3px",
+                                    "cursor": "pointer",
+                                    "width": "100%",
+                                }
+                            )
+                        ], width={'size': 1, 'offset': 7}),
+                    ])
+                ),
+
+                dbc.CardBody([
+                    dbc.Row([
+                        dbc.Col([
+                            html.Label("Select a binning size :", style={'margin-bottom': '10px'}),
+                            dcc.Slider(
+                                id='binning-slider',
+                                min=0,
+                                max=100,
+                                step=1,
+                                value=10,
+                                marks={i: str(i) for i in range(0, 101, 10)},
+                                included=False,
+                            ),
+                        ], width=4),
+
+                        dbc.Col([
+                            html.Label("Select a full kmers index file (.pkl) :", style={'margin-bottom': '10px'}),
+                            dcc.Dropdown(
+                                id='full-kmer-index-dropdown',
+                                options=[{'label': pk, 'value': join(INDEX_DIRECTORY, pk)}
+                                         for pk in os.listdir(INDEX_DIRECTORY)],
+                                value=None,
+                                placeholder="Select a full kmers index (.pkl)",
+                                multi=False
+                            )
+                        ], width=3, style={'margin-left': '20px'}),
+
+                        dbc.Col([
+                            html.Label("Specify CPU numbers :", style={'margin-bottom': '10px'}),
+                            dcc.Dropdown(
+                                id='cpu-dropdown-2',
+                                options=list(map(lambda x: {'label': x, 'value': x}, range(1, cpu_count() + 1))),
+                                value=1,
+                                placeholder="cpu count",
+                                multi=False
+                            )
+                        ], width=3, style={'margin-left': '20px'}),
+                    ]),
+
+                    dbc.Row([
+                        dbc.Col([
+                            html.Div(id='binning-slider-output', style={'font-size': '14px'}),
                         ], style={'margin-top': '20px'}),
                     ]),
                 ]),
