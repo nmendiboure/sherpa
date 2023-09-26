@@ -200,16 +200,22 @@ def compute_full_kmers_index(genome_path: str, k: int, cpu: int, index_dir: str,
         pickle.dump(full_kmers_index_sorted, pickle_file, protocol=pickle.HIGHEST_PROTOCOL)
 
 
-def compute_sub_kmers_index(f: str, seq: str, index_dir: str, full_kmers_index_name: str):
-    with open(join(index_dir, full_kmers_index_name), 'rb') as pickle_file:
+def compute_sub_kmers_index(f: str, seq: str, full_kmers_path: str):
+    index_dir = dirname(full_kmers_path)
+    filament_index_dir = join(index_dir, f)
+    if not exists(filament_index_dir):
+        os.makedirs(filament_index_dir)
+
+    with open(join(index_dir, full_kmers_index_path), 'rb') as pickle_file:
         full_kmers_index = pickle.load(pickle_file)
 
-    gnm = full_kmers_index_name.split('_')[0]
-    k = int(full_kmers_index_name.split('_')[1].split('.')[0][1:])
+    full_kmers_name = full_kmers_index_path.split('/')[-1]
+    gnm = full_kmers_name.split('_')[0]
+    k = int(full_kmers_name.split('_')[1].split('.')[0][1:])
     seq = seq.lower()
     sub_kmers_list = split_sequence(seq, k)
     sub_kmers_index = {k: full_kmers_index[k] for k in sub_kmers_list}
-    pickle_name = join(index_dir, f"{f}_{gnm}_k{k}.pkl")
+    pickle_name = join(filament_index_dir, f"{f}_{gnm}_k{k}.pkl")
     with open(pickle_name, "wb") as pickle_file:
         pickle.dump(sub_kmers_index, pickle_file, protocol=pickle.HIGHEST_PROTOCOL)
 
@@ -218,7 +224,7 @@ def compute_sub_kmer_binning(
         chr_sizes: dict,
         index_dir: str,
         matrix_dir: str,
-        sub_kmers_index_name: str,
+        sub_kmers_name: str,
         b: int,
         cpu: int
 ):
@@ -229,8 +235,8 @@ def compute_sub_kmer_binning(
     chr_bins_list = list(split_chr_in_bins(b, chr_sizes))
     cpu = min(cpu, cpu_count())
 
-    binned_file_prefix = sub_kmers_index_name.split('.')[0]
-    with open(join(index_dir, sub_kmers_index_name), 'rb') as pickle_file:
+    binned_file_prefix = sub_kmers_name.split('.')[0]
+    with open(join(index_dir, sub_kmers_name), 'rb') as pickle_file:
         sub_kmers_index = pickle.load(pickle_file)
 
     sub_kmers_list = list(sub_kmers_index.keys())
@@ -252,11 +258,50 @@ def compute_sub_kmer_binning(
         matrix_path,
         matrix=sub_kmers_binned_table,
         sequences=np.array(sub_kmers_list, dtype='<U8'),
-        bins=np.array(chr_bins_list, dtype='<U16')
+        bins=np.array(chr_bins_list, dtype='<U32')
     )
 
     with open(pickle_path, "wb") as pickle_file:
         pickle.dump(sub_kmers_binned_index, pickle_file, protocol=pickle.HIGHEST_PROTOCOL)
+
+
+def create_probability_matrix(
+        kmers_binned_mat_name: str,
+        sshic_contacts_name: str,
+        sshic_dir: str,
+        matrix_dir: str,
+        bins_size: int,
+):
+    filament_name = kmers_binned_mat_name.split('_')[0]
+    gnm_name = kmers_binned_mat_name.split('_')[1]
+    k_size = int(kmers_binned_mat_name.split('_')[2].split('.')[0][1:])
+
+    sshic_path = join(sshic_dir, sshic_contacts_name)
+    kmers_load = np.load(join(matrix_dir, kmers_binned_mat_name))
+    kmers_list = kmers_load["sequences"]
+    kmers_matrix = kmers_load["matrix"]
+    kmers_bins = kmers_load["bins"]
+
+    df_sshic = pd.read_csv(sshic_path, sep=detect_delimiter(sshic_path))
+    sshic_freq_mat = df_sshic["frequencies"].to_numpy()
+    sshic_freq_mat = np.round(sshic_freq_mat, 6)
+    weight_mat = kmers_matrix * sshic_freq_mat
+    cumweight_mat = np.cumsum(weight_mat, axis=1)
+
+    outputs_prefix = f"{filament_name}_{gnm_name}_k{k_size}_{bins_size//1000}kb"
+    np.savez_compressed(
+        join(matrix_dir, f"{outputs_prefix}_weights.npz"),
+        matrix=weight_mat,
+        sequences=kmers_list,
+        bins=kmers_bins
+    )
+
+    np.savez_compressed(
+        join(matrix_dir, f"{outputs_prefix}_cum_weights.npz"),
+        matrix=cumweight_mat,
+        sequences=kmers_list,
+        bins=kmers_bins
+    )
 
 
 if __name__ == '__main__':
@@ -269,7 +314,7 @@ if __name__ == '__main__':
     genome_name = "S288c"
     kmer_size = 8
     sequences_path = join(inputs_folder, "sequences.tsv")
-    sshic_samples_dir = join(inputs_folder, "sshic/donor_free")
+    sshic_folder = join(inputs_folder, "sshic/donor_free")
     probes_to_keep = ['18605', '18611', '18614', '18589']
 
     bins_list = [10000, 20000]
@@ -294,33 +339,44 @@ if __name__ == '__main__':
     df_seq: pd.DataFrame = pd.read_csv(sequences_path, sep="\t")
     dict_seq = df_seq.set_index("name")["sequence"].to_dict()
 
+    for bin_ in bins_list:
+        if not exists(join(sshic_folder, f"donor_free_merged_{bin_//1000}kb.tsv")):
+            merge_contacts(
+                inputs_dir=sshic_folder,
+                bins_size=bin_,
+                probes_to_keep=probes_to_keep,
+                excluded_chromosomes=["2_micron", "chr_artificial", "mitochondrion"],
+                output_name=f"donor_free_merged_{bin_//1000}kb.tsv"
+            )
+
     for filament, sequence in dict_seq.items():
+        fil_index_folder = join(index_folder, filament)
+        fil_matrix_folder = join(matrix_folder, filament)
         sub_kmer_index_prefix = f"{filament}_{genome_name}_k{kmer_size}"
-        if not exists(join(index_folder, f"{sub_kmer_index_prefix}.pkl")):
+
+        if not exists(join(fil_index_folder, f"{sub_kmer_index_prefix}.pkl")):
             compute_sub_kmers_index(
                 f=filament,
                 seq=sequence,
-                index_dir=index_folder,
-                full_kmers_index_name=full_kmers_index_name
+                full_kmers_path=full_kmers_index_path
             )
-            for bin_ in bins_list:
-                if not exists(join(matrix_folder, f"{sub_kmer_index_prefix}_{bin_//1000}kb.npz")):
-                    compute_sub_kmer_binning(
-                        chr_sizes=chr_lengths_dict,
-                        index_dir=index_folder,
-                        matrix_dir=matrix_folder,
-                        sub_kmers_index_name=f"{sub_kmer_index_prefix}.pkl",
-                        b=bin_,
-                        cpu=threads
-                    )
 
-    if not exists(join(sshic_samples_dir, "donor_free_merged_20kb.tsv")):
-        merge_contacts(
-            inputs_dir=sshic_samples_dir,
-            bins_size=20000,
-            probes_to_keep=probes_to_keep,
-            excluded_chromosomes=["2_micron", "chr_artificial", "mitochondrion"],
-            output_name="donor_free_merged_20kb.tsv"
-        )
+        for bin_ in bins_list:
+            if not exists(join(fil_matrix_folder, f"{sub_kmer_index_prefix}_{bin_//1000}kb.npz")):
+                compute_sub_kmer_binning(
+                    chr_sizes=chr_lengths_dict,
+                    index_dir=fil_index_folder,
+                    matrix_dir=fil_matrix_folder,
+                    sub_kmers_name=f"{sub_kmer_index_prefix}.pkl",
+                    b=bin_,
+                    cpu=threads
+                )
 
-
+            if not exists(join(fil_matrix_folder, f"{sub_kmer_index_prefix}_{bin_//1000}kb_weights.npz")):
+                create_probability_matrix(
+                    kmers_binned_mat_name=f"{sub_kmer_index_prefix}_{bin_//1000}kb.npz",
+                    sshic_contacts_name=f"donor_free_merged_{bin_//1000}kb.tsv",
+                    sshic_dir=sshic_folder,
+                    matrix_dir=fil_matrix_folder,
+                    bins_size=bin_
+                )
