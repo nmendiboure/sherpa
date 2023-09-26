@@ -1,5 +1,4 @@
 import os
-import shutil
 from os.path import join, dirname, exists
 import pickle
 import copy
@@ -11,7 +10,7 @@ from classes.genome import Genome
 from utils.regex import find_kmers_index
 
 
-def split_chr_in_bins(bin_size: int, chr_sizes: dict):
+def split_chr_in_bins(bin_size: int, chr_sizes: dict) -> list:
     """
     Split chromosome sizes into bins of a specified size.
 
@@ -36,13 +35,13 @@ def split_chr_in_bins(bin_size: int, chr_sizes: dict):
     return chr_bins
 
 
-def split_sequence(sequence: str, kmer: int):
+def split_sequence(seq: str, kmer: int):
     """
     Split a DNA sequence into overlapping k-mers.
 
     Parameters
     ----------
-    sequence : str
+    seq : str
         The input DNA sequence.
     kmer : int
         The size of the k-mers.
@@ -53,8 +52,8 @@ def split_sequence(sequence: str, kmer: int):
         A list of k-mers extracted from the sequence.
     """
 
-    n = len(sequence) - kmer + 1
-    return [sequence[i:i + kmer] for i in range(n)]
+    n = len(seq) - kmer + 1
+    return [seq[i:i + kmer] for i in range(n)]
 
 
 def generate_kmers(kmer_size: int, alphabet: str = "acgt"):
@@ -161,11 +160,11 @@ def process_binning(args):
             An array containing positions of the k-mer occurrences in chromosome bins.
     """
 
-    ii_kmer, kmer, rad51_kmers_index, chr_bins, bin_ = args
+    ii_kmer, kmer, sub_kmers_index, chr_bins, b = args
     print(f"kmer #{ii_kmer} : {kmer}")
-    kmer_mat = rad51_kmers_index[kmer]
+    kmer_mat = sub_kmers_index[kmer]
     kmer_bins_pos = np.concatenate((kmer_mat, np.zeros((kmer_mat.shape[0], 1), dtype=np.int32)), axis=1)
-    kmer_bins_pos[:, 3] = kmer_bins_pos[:, 2] // bin_ * bin_
+    kmer_bins_pos[:, 3] = kmer_bins_pos[:, 2] // b * b
 
     bins_counts = np.zeros(len(chr_bins), dtype=np.int32)
     for ii_bin, bin_name in enumerate(chr_bins):
@@ -176,121 +175,135 @@ def process_binning(args):
     return ii_kmer, kmer, bins_counts, kmer_bins_pos
 
 
-def main(cpu, genome_name, cwd, bins_list, clear=False):
-    """
-    Main function for processing genome data.
-
-    Parameters
-    ----------
-    cpu : int
-        Number of CPU cores to use for parallel processing.
-    genome_name : str
-        Name of the genome.
-    cwd : str
-        Current working directory.
-    bins_list : list
-        A list of bin sizes for chromosome splitting.
-    clear: bool
-        clear already generated files (matrix npz and pkl files)
-
-    Returns
-    -------
-    None
-    """
-
-    data_dir = join(dirname(dirname(cwd)), "data")
-    inputs_dir = join(data_dir, "inputs")
-    index_dir = join(inputs_dir, "index")
-    matrix_dir = join(inputs_dir, "matrix")
-
-    if clear:
-        shutil.rmtree(matrix_dir, ignore_errors=True)
-        shutil.rmtree(index_dir, ignore_errors=True)
+def compute_full_kmers_index(genome_path: str, k: int, cpu: int, index_dir: str, output_name: str):
+    print(f"Creating kmer index table: {output_name} \n")
+    print(f"{4 ** k} kmers \n")
 
     if not exists(index_dir):
         os.makedirs(index_dir)
+
+    genome_name = genome_path.split('/')[-1].split('.')[0]
+    genome = Genome(genome_name)
+    genome.read_file(genome_path)
+
+    full_kmers_list = generate_kmers(k)
+    cpu = min(cpu, cpu_count())
+    with Pool(cpu) as p:
+        results = p.map(process_kmer, [(ii_kmer, kmer, genome) for ii_kmer, kmer in enumerate(full_kmers_list)])
+
+    full_kmers_index = {kmer: kmer_occ for kmer, kmer_occ in results}
+    full_kmers_index_sorted = dict(sorted(full_kmers_index.items(), key=lambda x: x[0].lower()))
+    with open(join(index_dir, f"{output_name}"), "wb") as pickle_file:
+        pickle.dump(full_kmers_index_sorted, pickle_file, protocol=pickle.HIGHEST_PROTOCOL)
+
+
+def compute_sub_kmers_index(f: str, seq: str, index_dir: str, full_kmers_index_name: str):
+    with open(join(index_dir, full_kmers_index_name), 'rb') as pickle_file:
+        full_kmers_index = pickle.load(pickle_file)
+
+    gnm = full_kmers_index_name.split('_')[0]
+    k = int(full_kmers_index_name.split('_')[1].split('.')[0][1:])
+    seq = seq.lower()
+    sub_kmers_list = split_sequence(seq, k)
+    sub_kmers_index = {k: full_kmers_index[k] for k in sub_kmers_list}
+    pickle_name = join(index_dir, f"{f}_{gnm}_k{k}.pkl")
+    with open(pickle_name, "wb") as pickle_file:
+        pickle.dump(sub_kmers_index, pickle_file, protocol=pickle.HIGHEST_PROTOCOL)
+
+
+def compute_sub_kmer_binning(
+        chr_sizes: dict,
+        index_dir: str,
+        matrix_dir: str,
+        sub_kmers_index_name: str,
+        b: int,
+        cpu: int
+):
+
     if not exists(matrix_dir):
         os.makedirs(matrix_dir)
 
-    k = 8
-    gnm = genome_name
+    chr_bins_list = list(split_chr_in_bins(b, chr_sizes))
+    cpu = min(cpu, cpu_count())
 
-    sequences_path = join(inputs_dir, "sequences.tsv")
-    genome_path = join(inputs_dir, f"{gnm}.fa")
-    full_kmers_index_path = join(index_dir, f"{gnm}_k{k}.pkl")
+    binned_file_prefix = sub_kmers_index_name.split('.')[0]
+    with open(join(index_dir, sub_kmers_index_name), 'rb') as pickle_file:
+        sub_kmers_index = pickle.load(pickle_file)
 
-    chr_lengths = {
+    sub_kmers_list = list(sub_kmers_index.keys())
+
+    matrix_path = join(matrix_dir, f"{binned_file_prefix}_{b//1000}kb.npz")
+    pickle_path = join(index_dir, f"{binned_file_prefix}_{b//1000}kb.pkl")
+    sub_kmers_binned_index = copy.deepcopy(sub_kmers_index)
+    sub_kmers_binned_table = np.zeros((len(sub_kmers_list), len(chr_bins_list)), dtype=np.int32)
+
+    with (Pool(cpu) as p):
+        results = p.map(process_binning, [(ii_kmer, kmer, sub_kmers_index, chr_bins_list, b)
+                                          for ii_kmer, kmer in enumerate(sub_kmers_list)])
+
+    for ii_kmer, kmer, bin_counts, kmer_mat_pos in results:
+        sub_kmers_binned_table[ii_kmer] = bin_counts
+        sub_kmers_binned_index[kmer] = kmer_mat_pos
+
+    np.savez_compressed(
+        matrix_path,
+        matrix=sub_kmers_binned_table,
+        sequences=np.array(sub_kmers_list, dtype='<U8'),
+        bins=np.array(chr_bins_list, dtype='<U16')
+    )
+
+    with open(pickle_path, "wb") as pickle_file:
+        pickle.dump(sub_kmers_binned_index, pickle_file, protocol=pickle.HIGHEST_PROTOCOL)
+
+
+if __name__ == '__main__':
+
+    cwd = os.getcwd()
+    data_folder = join(dirname(dirname(cwd)), "data")
+    inputs_folder = join(data_folder, "inputs")
+    index_folder = join(inputs_folder, "index")
+    matrix_folder = join(inputs_folder, "matrix")
+    threads = 16
+    genome_name = "S288c"
+    kmer_size = 8
+    sequences_path = join(inputs_folder, "sequences.tsv")
+    bins_list = [10000, 20000]
+    chr_lengths_dict = {
         1: 230218, 2: 813184, 3: 316620, 4: 1531933, 5: 576874, 6: 270161, 7: 1090940, 8: 562643,
         9: 439888, 10: 745751, 11: 666816, 12: 1078177, 13: 924431, 14: 784333, 15: 1091291, 16: 948066
     }
 
-    # Compute occurrences for all (4**k) kmer in the genome.
-    # Store the index as pickle file
-
+    genome_path = join(inputs_folder, f"{genome_name}.fa")
+    full_kmers_index_name = f"{genome_name}_k{kmer_size}.pkl"
+    full_kmers_index_path = join(index_folder, full_kmers_index_name)
     if not exists(full_kmers_index_path):
-        print(f"Creating kmer index table: {gnm}_k{k}.pkl \n")
-        print(f"{4**k} kmers \n")
-        genome = Genome(gnm)
-        genome.read_file(genome_path)
+        compute_full_kmers_index(
+            genome_path=genome_path,
+            k=kmer_size,
+            cpu=threads,
+            index_dir=index_folder,
+            output_name=full_kmers_index_name
+        )
 
-        full_kmers_list = generate_kmers(k)
-        cpu = min(cpu, cpu_count())
-        with Pool(cpu) as p:
-            results = p.map(process_kmer, [(ii_kmer, kmer, genome) for ii_kmer, kmer in enumerate(full_kmers_list)])
-
-        full_kmers_index = {kmer: kmer_occ for kmer, kmer_occ in results}
-        full_kmers_index_sorted = dict(sorted(full_kmers_index.items(), key=lambda x: x[0].lower()))
-        with open(join(index_dir, f"{gnm}_k{k}.pkl"), "wb") as pickle_file:
-            pickle.dump(full_kmers_index_sorted, pickle_file, protocol=pickle.HIGHEST_PROTOCOL)
-
-    with open(join(index_dir, f"{gnm}_k{k}.pkl"), 'rb') as pickle_file:
-        full_kmers_index = pickle.load(pickle_file)
-
-    # Import the sequences of the filaments and split them into kmers.
-    # For each kmer, rebin the occurrences.
     df_seq: pd.DataFrame = pd.read_csv(sequences_path, sep="\t")
     dict_seq = df_seq.set_index("name")["sequence"].to_dict()
 
-    for fil, seq in dict_seq.items():
-        #  "0kb" the highest resolution. No binning
-        seq = seq.lower()
-        sub_kmers_list = split_sequence(seq, k)
-        sub_kmers_index = {k: full_kmers_index[k] for k in sub_kmers_list}
-        pickle_name = join(index_dir, f"{fil}_{gnm}_k{k}.pkl")
-        if not exists(pickle_name):
-            with open(join(index_dir, f"{fil}_{gnm}_k{k}.pkl"), "wb") as pickle_file:
-                pickle.dump(sub_kmers_index, pickle_file, protocol=pickle.HIGHEST_PROTOCOL)
-
-        if bins_list:
+    for filament, sequence in dict_seq.items():
+        sub_kmer_index_prefix = f"{filament}_{genome_name}_k{kmer_size}"
+        if not exists(join(index_folder, f"{sub_kmer_index_prefix}.pkl")):
+            compute_sub_kmers_index(
+                f=filament,
+                seq=sequence,
+                index_dir=index_folder,
+                full_kmers_index_name=full_kmers_index_name
+            )
             for bin_ in bins_list:
-                chr_bins_list = split_chr_in_bins(bin_, chr_lengths)
-                matrix_name = join(matrix_dir, f"{fil}_{gnm}_k{k}_{bin_//1000}kb.npz")
-                pickle_name = join(index_dir, f"{fil}_{gnm}_k{k}_{bin_//1000}kb.pkl")
-                if not exists(matrix_name) or not exists(pickle_name):
-                    sub_kmers_binned_index = copy.deepcopy(sub_kmers_index)
-                    sub_kmers_binned_table = np.zeros((len(sub_kmers_list), len(chr_bins_list)), dtype=np.int32)
-
-                    with (Pool(cpu) as p):
-                        results = p.map(
-                            process_binning,
-                            [(ii_kmer, kmer, sub_kmers_index, chr_bins_list, bin_)
-                             for ii_kmer, kmer in enumerate(sub_kmers_list)])
-
-                    for ii_kmer, kmer, bin_counts, kmer_mat_pos in results:
-                        sub_kmers_binned_table[ii_kmer] = bin_counts
-                        sub_kmers_binned_index[kmer] = kmer_mat_pos
-
-                    np.savez_compressed(matrix_name, matrix=sub_kmers_binned_table)
-                    with open(pickle_name, "wb") as pickle_file:
-                        pickle.dump(sub_kmers_binned_index, pickle_file, protocol=pickle.HIGHEST_PROTOCOL)
-
-
-if __name__ == '__main__':
-    cwd = os.getcwd()
-    main(
-        cpu=16,
-        genome_name="S288c",
-        cwd=cwd,
-        bins_list=[10000, 20000],
-        clear=False
-    )
+                if not exists(join(matrix_folder, f"{sub_kmer_index_prefix}_{bin_//1000}kb.npz")):
+                    compute_sub_kmer_binning(
+                        chr_sizes=chr_lengths_dict,
+                        index_dir=index_folder,
+                        matrix_dir=matrix_folder,
+                        sub_kmers_index_name=f"{sub_kmer_index_prefix}.pkl",
+                        b=bin_,
+                        cpu=threads
+                    )
