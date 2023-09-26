@@ -274,7 +274,8 @@ if __name__ == '__main__':
     }
 
     genome_path = join(inputs_folder, f"{genome_name}.fa")
-    full_kmers_index_name = f"{genome_name}_k{kmer_size}.pkl"
+    full_kmers_index_prefix = f"{genome_name}_k{kmer_size}"
+    full_kmers_index_name = f"{full_kmers_index_prefix}.pkl"
     full_kmers_index_path = join(index_folder, full_kmers_index_name)
     if not exists(full_kmers_index_path):
         compute_full_kmers_index(
