@@ -3,6 +3,9 @@
 
 data/records/
 data/inputs/tables/
+data/inputs/matrix/
+data/inputs/index/
+
 
 data/inputs/*.pkl
 
