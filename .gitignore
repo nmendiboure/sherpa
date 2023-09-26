@@ -8,6 +8,7 @@ data/inputs/index/
 
 
 data/inputs/*.pkl
+data/inputs/*.png
 
 cosmohs/cython/*.so
 cosmohs/cython/*.c
