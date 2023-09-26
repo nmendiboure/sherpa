@@ -12,7 +12,6 @@ from utils.regex import find_kmers_index
 from utils.tools import detect_delimiter
 
 
-
 def split_chr_in_bins(bin_size: int, chr_sizes: dict) -> list:
     """
     Split chromosome sizes into bins of a specified size.
@@ -164,7 +163,6 @@ def process_binning(args):
     """
 
     ii_kmer, kmer, sub_kmers_index, chr_bins, b = args
-    print(f"kmer #{ii_kmer} : {kmer}")
     kmer_mat = sub_kmers_index[kmer]
     kmer_bins_pos = np.concatenate((kmer_mat, np.zeros((kmer_mat.shape[0], 1), dtype=np.int32)), axis=1)
     kmer_bins_pos[:, 3] = kmer_bins_pos[:, 2] // b * b
@@ -258,7 +256,7 @@ def compute_sub_kmer_binning(
         matrix_path,
         matrix=sub_kmers_binned_table,
         sequences=np.array(sub_kmers_list, dtype='<U8'),
-        bins=np.array(chr_bins_list, dtype='<U32')
+        bins=np.array(chr_bins_list, dtype='<U22')
     )
 
     with open(pickle_path, "wb") as pickle_file:
@@ -284,9 +282,11 @@ def create_probability_matrix(
 
     df_sshic = pd.read_csv(sshic_path, sep=detect_delimiter(sshic_path))
     sshic_freq_mat = df_sshic["frequencies"].to_numpy()
-    sshic_freq_mat = np.round(sshic_freq_mat, 6)
     weight_mat = kmers_matrix * sshic_freq_mat
-    cumweight_mat = np.cumsum(weight_mat, axis=1)
+    cum_weight_mat = np.cumsum(weight_mat, axis=1)
+
+    weight_mat = np.round(weight_mat, decimals=5).astype(np.float16)
+    cum_weight_mat = np.round(cum_weight_mat, decimals=5).astype(np.float16)
 
     outputs_prefix = f"{filament_name}_{gnm_name}_k{k_size}_{bins_size//1000}kb"
     np.savez_compressed(
@@ -298,7 +298,7 @@ def create_probability_matrix(
 
     np.savez_compressed(
         join(matrix_dir, f"{outputs_prefix}_cum_weights.npz"),
-        matrix=cumweight_mat,
+        matrix=cum_weight_mat,
         sequences=kmers_list,
         bins=kmers_bins
     )
