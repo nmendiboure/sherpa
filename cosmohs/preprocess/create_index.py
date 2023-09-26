@@ -7,7 +7,10 @@ import pandas as pd
 from itertools import product
 from multiprocessing import Pool, cpu_count
 from classes.genome import Genome
+from sshic_manager import merge_contacts
 from utils.regex import find_kmers_index
+from utils.tools import detect_delimiter
+
 
 
 def split_chr_in_bins(bin_size: int, chr_sizes: dict) -> list:
@@ -257,7 +260,6 @@ def compute_sub_kmer_binning(
 
 
 if __name__ == '__main__':
-
     cwd = os.getcwd()
     data_folder = join(dirname(dirname(cwd)), "data")
     inputs_folder = join(data_folder, "inputs")
@@ -267,6 +269,9 @@ if __name__ == '__main__':
     genome_name = "S288c"
     kmer_size = 8
     sequences_path = join(inputs_folder, "sequences.tsv")
+    sshic_samples_dir = join(inputs_folder, "sshic/donor_free")
+    probes_to_keep = ['18605', '18611', '18614', '18589']
+
     bins_list = [10000, 20000]
     chr_lengths_dict = {
         1: 230218, 2: 813184, 3: 316620, 4: 1531933, 5: 576874, 6: 270161, 7: 1090940, 8: 562643,
@@ -308,3 +313,14 @@ if __name__ == '__main__':
                         b=bin_,
                         cpu=threads
                     )
+
+    if not exists(join(sshic_samples_dir, "donor_free_merged_20kb.tsv")):
+        merge_contacts(
+            inputs_dir=sshic_samples_dir,
+            bins_size=20000,
+            probes_to_keep=probes_to_keep,
+            excluded_chromosomes=["2_micron", "chr_artificial", "mitochondrion"],
+            output_name="donor_free_merged_20kb.tsv"
+        )
+
+
