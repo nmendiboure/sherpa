@@ -176,16 +176,16 @@ def process_binning(args):
     return ii_kmer, kmer, bins_counts, kmer_mat_binned
 
 
-def compute_full_kmers_index(genome_path: str, k: int, cpu: int, index_dir: str, output_name: str):
+def compute_full_kmers_index(gnm_path: str, k: int, cpu: int, index_dir: str, output_name: str):
     print(f"Creating kmer index table: {output_name} \n")
     print(f"{4 ** k} kmers \n")
 
     if not exists(index_dir):
         os.makedirs(index_dir)
 
-    genome_name = genome_path.split('/')[-1].split('.')[0]
-    genome = Genome(genome_name)
-    genome.read_file(genome_path)
+    gnm_name = gnm_path.split('/')[-1].split('.')[0]
+    genome = Genome(gnm_name)
+    genome.read_file(gnm_path)
 
     full_kmers_list = generate_kmers(k)
     cpu = min(cpu, cpu_count())
@@ -303,6 +303,8 @@ def create_probability_matrix(
     weight_mat = kmers_matrix * sshic_freq_mat
     cum_weight_mat = np.cumsum(weight_mat, axis=1)
 
+    weight_mat = np.round(weight_mat, decimals=10)
+    cum_weight_mat = np.round(cum_weight_mat, decimals=10)
     outputs_prefix = f"{filament_name}_{gnm_name}_k{k_size}_{bins_size//1000}kb"
     np.savez_compressed(
         join(matrix_dir, f"{outputs_prefix}_weights.npz"),
@@ -345,7 +347,7 @@ if __name__ == '__main__':
     full_kmers_index_path = join(index_folder, full_kmers_index_name)
     if not exists(full_kmers_index_path):
         compute_full_kmers_index(
-            genome_path=genome_path,
+            gnm_path=genome_path,
             k=kmer_size,
             cpu=threads,
             index_dir=index_folder,
