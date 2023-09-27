@@ -44,8 +44,6 @@ class MicroHomology(object):
         chrom, bin_start, bin_end = current_bin.split('_')
         chr_id = int(chrom[3:])
         bin_start = int(bin_start)
-        bin_end = int(bin_end)
-        bin_size = bin_end - bin_start
 
         all_candidates = subset_index(self.index, chr_id, bin_start)
         if len(all_candidates) == 1:
