@@ -216,21 +216,14 @@ class Filament(object):
             The dictionary containing the prebinned indices for the microhomologies.
         """
         microhomologies_list: List = []
-        microhomologies_occurrences: np.ndarray = np.zeros(self._nb_sites, dtype=np.float64)
-
         for i in range(self._nb_sites):
-            micro_seq = str.lower(self.sequence[i: i + self.microsize])
-            new_micro = MicroHomology(sequence=micro_seq, uid=i)
-
-            new_micro.genome_count = prebinned_index[micro_seq]["genome_count"]
-            new_micro.chr_count = prebinned_index[micro_seq]["chr_count"]
-            new_micro.chr_bins_pos = prebinned_index[micro_seq]["chr_bins_pos"]
-            microhomologies_occurrences[i] = new_micro.genome_count
-
+            kmer = str.lower(self.sequence[i: i + self.microsize])
+            new_micro = MicroHomology(sequence=kmer, uid=i)
+            new_micro.genome_count = prebinned_index[kmer].shape[0]
+            new_micro.index = prebinned_index[kmer]
+            self.micro_occurrences[i] = new_micro.genome_count
             microhomologies_list.append(new_micro)
-
         self.microhomologies = microhomologies_list
-        self.micro_occurrences = microhomologies_occurrences
 
     def microhomologies_distribution_scatter(self, output_dir: str, mean: bool = True, median: bool = True):
         """
