@@ -9,19 +9,15 @@ import random
 import pickle
 import itertools
 from tqdm.auto import tqdm
-from typing import List, Optional, Tuple
+from typing import List, Optional
 from datetime import datetime
 import concurrent.futures
-from joblib import cpu_count
 
 import classes.genome as genome
 import classes.filament as filament
 import classes.donor as donor
 import system.protocol as protocol
 import system.simulation as simulation
-
-import preprocess.create_index_old as indexing
-import preprocess.binning as binning
 
 import postprocess.trajectories as traj
 import postprocess.barplot as bar
@@ -278,11 +274,7 @@ class Batch(object):
         self.genome = my_genome
         self._make_logfile(1)
 
-    def _add_filaments(
-            self,
-            filaments: dict,
-            verbose: bool = False
-    ):
+    def _add_filaments(self, filaments: dict):
         """
         Add filaments to the batch.
 
@@ -290,8 +282,6 @@ class Batch(object):
         ----------
         filaments : list or tuple of str, optional
             The names of the filaments to add.
-        verbose : bool, optional
-            Whether to print additional debug information. Default is False.
 
         Raises
         ------
