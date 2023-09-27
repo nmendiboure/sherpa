@@ -143,10 +143,6 @@ def genome_wide_sei(
         filament.fragments[match] = new_fragment
         filament.nascent_fragments[match] = new_fragment
 
-        filament.bound_sites[match: match+filament.microsize] = 1
-        start = max(0, match - (filament.microsize - 1))
-        filament.free_sites[start: match+filament.microsize] = 1
-
         #   Count the associations made on the donor(s)
         for donor in donors:
             if donor.is_matched(new_fragment):
