@@ -14,7 +14,7 @@ from typing import List, Dict
 import utils.tools as tools
 
 from core.invasion import genome_wide_sei, dloop_formation, trigger_extension
-from core.extension import triplet_checking, zippering
+from core.elongation import triplet_checking, zippering
 from core.disruption import fragment_disruption, dloop_disruption
 
 from classes.genome import Genome
