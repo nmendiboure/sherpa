@@ -5,7 +5,7 @@
       "timepoints": 10000,
       "timestep_capture": 1,
       "cpu": 1,
-      "cells": 10,
+      "cells": 1,
       "binsize": 20000,
       "profiler": false,
       "progressbar": true,
@@ -40,12 +40,12 @@
         "koff2": 0.05,
         "ke1": 1e-05,
         "ke2": 1e-05,
-        "prop_rad54": 0.004,
-        "prop_rdh54": 0.0015,
-        "rad54_footprint": 1,
-        "rad54_alpha": 1,
+        "prop_rad54": 0.003,
+        "prop_rdh54": 0.001,
+        "rad54_footprint": 30,
+        "rad54_alpha": 6,
         "n_triplet": 1,
-        "n_contiguous": 1
+        "n_contiguous": 0
       }
     ]
   }
