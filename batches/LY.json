@@ -2,15 +2,15 @@
   "batch": {
     "params": {
       "seed": 999,
-      "timepoints": 100000,
+      "timepoints": 10000,
       "timestep_capture": 10,
       "cpu": 1,
       "cells": 1,
       "binsize": 20000,
       "profiler": false,
       "progressbar": true,
-      "trace": false,
-      "plots": ["trajectories", "heatmaps", "barplots"],
+      "single_plots": 10,
+      "plots": ["trajectories", "heatmaps", "barplots", "traces"],
       "compress": true
     }
   },

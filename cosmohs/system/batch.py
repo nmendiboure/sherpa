@@ -8,7 +8,6 @@ import pandas as pd
 import random
 import pickle
 import itertools
-from tqdm.auto import tqdm
 from typing import List, Optional
 from datetime import datetime
 import concurrent.futures
@@ -18,11 +17,6 @@ import classes.filament as filament
 import classes.donor as donor
 import system.protocol as protocol
 import system.simulation as simulation
-
-import postprocess.trajectories as traj
-import postprocess.barplot as bar
-import postprocess.heatmap as heat
-import postprocess.trace as trace
 
 
 def run_simulation(simu: simulation.Simu):
@@ -374,68 +368,6 @@ class Batch(object):
             df_simus = pd.concat((df_simus, pd.DataFrame({"simu_ID": [new_simu.uid], **params})), ignore_index=True)
         df_simus.to_csv(os.path.join(self.dirs['batch'], "parameters_space.tsv"), sep='\t', index=False)
 
-    def _plot(self):
-        """
-        Generate post-process plots for each simulation in the batch.
-
-        Returns
-        -------
-        None
-
-        Notes
-        -----
-        Multiple types of plots are generated for each simulation, including time series, heatmaps, barplots,
-        and filament views. The plots are saved in each simulation's respective directory.
-        """
-
-        def call_plot_func(func, in_dir, out_dir, p_type=None, c_type=None):
-            kwargs = {}
-            if p_type:
-                kwargs["plot_type"] = p_type
-            if c_type:
-                kwargs["contact_type"] = c_type
-
-            func(inputs_dir=in_dir, outputs_dir=out_dir, **kwargs)
-
-        plot_functions = [
-            (traj.plot_timeseries, "timeseries", "trajectories", "trajectories", None, "trajectories"),
-            (traj.plot_timeseries, "timeseries", "trajectories", "population", None, "trajectories"),
-            (heat.contacts_heatmap, "bins", "heatmaps", None, "filament", "heatmaps"),
-            (heat.contacts_heatmap, "bins", "heatmaps", None, "dloop", "heatmaps"),
-            (bar.dloop_bins_barplot, "bins", "barplots", "count", None, "barplots"),
-            (bar.dloop_bins_barplot, "bins", "barplots", "avg_size", None, "barplots"),
-            (trace.filament_view, "traces", "traces", None, None, "traces"),
-        ]
-
-        plot_functions = [func for func in plot_functions if func[-1] in self.protocol.plots]
-
-        for sim in self.simulations:
-            print(f"Making plots for simulation {sim.uid} \n")
-            plots_dir = sim.dirs['plots']
-
-            progress = self.protocol.progressbar
-
-            pbar = None
-            if progress:
-                pbar = tqdm(total=len(plot_functions), desc='Plot', colour='magenta',
-                            bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
-
-            if len(plot_functions) > 0:
-                for plot_func, input_dir_key, output_subdir, plot_type, contact_type, plot_key in plot_functions:
-                    input_dir = sim.dirs[input_dir_key]
-                    output_dir = join(plots_dir, output_subdir)
-                    call_plot_func(plot_func, input_dir, output_dir, plot_type, contact_type)
-                    if progress:
-                        pbar.update(1)
-
-            if progress:
-                pbar.close()
-
-    def _compress(self):
-        if self.protocol.compress:
-            for sim in self.simulations:
-                sim.compress()
-
     def run(self):
         """
         Run all simulations in the batch, then generate post-process plots for each one.
@@ -456,9 +388,6 @@ class Batch(object):
         else:
             for sim in self.simulations:
                 sim.run()
-
-        self._plot()
-        self._compress()
 
         print(f"\n{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}")
         print("--- DONE ---")

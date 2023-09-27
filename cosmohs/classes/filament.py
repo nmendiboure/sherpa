@@ -362,7 +362,7 @@ class Filament(object):
 
     def get_binding_states(
             self,
-            timestep: int,
+            t: int,
             donors: List[Donor],
             pop_timeseries: exp.PopTimeSeries,
             binding_timeseries: exp.BindingTimeSeries,
@@ -379,8 +379,8 @@ class Filament(object):
 
         Parameters
         ----------
-        timestep : int
-            The current timestep.
+        t : int
+            timepoint modulo the timestep for records object (to prevent index out of range).
         donors : list
             The list of Donor objects.
         pop_timeseries : exp.PopTimeSeries
@@ -405,63 +405,50 @@ class Filament(object):
         """
 
         bins_to_idx = self.contacts_bins['bins_to_idx']
-        if self.dloops:
-            for dloop in self.dloops.values():
-                if dloop.creation_time == self.time:
-                    dloop_bin_idx = bins_to_idx[dloop.donor_bin]
-                    dloop_mat.dloop_counter[self.name][self.cell, dloop_bin_idx] += 1
-                    dloop_mat.dloop_size[self.name][dloop.donor_bin].append(dloop.size)
+        self.occupancy_state = np.zeros(self._length, dtype=np.int8)
+        occupancy_mapping = {(False, False): 1, (True, False): 2, (False, True): 3, (True, True): 4}
+        # Use default dict with int as the default value type
+        prob_detect = defaultdict(int)
 
-        if self.time % timestep == 0:
-            # time record
-            time_rc = self.time // timestep
-            self.occupancy_state = np.zeros(self._length, dtype=np.int8)
-            occupancy_mapping = {(False, False): 1, (True, False): 2, (False, True): 3, (True, True): 4}
-            # Use default dict with int as the default value type
-            prob_detect = defaultdict(int)
+        #   For each fragment, compute binding state and update occupancy state
+        for fragment in self.fragments.values():
+            is_homologous = False
+            for donor in donors:
+                if donor.is_matched(fragment):
+                    is_homologous = True
+                    break
 
-            #   For each fragment, compute binding state and update occupancy state
-            for fragment in self.fragments.values():
-                is_homologous = False
-                for donor in donors:
-                    if donor.is_matched(fragment):
-                        is_homologous = True
-                        break
+            occupancy_key = (is_homologous, False)
+            self.occupancy_state[fragment.positions] = occupancy_mapping[occupancy_key]
+            fragment_bin_idx = bins_to_idx[fragment.donor_bin]
+            invasion_mat.contacts[self.name][t][fragment_bin_idx] += fragment.size
 
-                occupancy_key = (is_homologous, False)
-                self.occupancy_state[fragment.positions] = occupancy_mapping[occupancy_key]
-                fragment_bin_idx = bins_to_idx[fragment.donor_bin]
-                invasion_mat.contacts[self.name][time_rc][fragment_bin_idx] += fragment.size
+        #   For each dloop (zipped fragment)
+        for dloop in self.dloops.values():
+            is_homologous = False
+            for donor in donors:
+                if donor.is_matched(dloop):
+                    is_homologous = True
+                    prob_detect[donor.name] += dloop.size / cross_linking
+                    break
 
-            #   For each dloop (zipped fragment)
-            for dloop in self.dloops.values():
-                is_homologous = False
-                for donor in donors:
-                    if donor.is_matched(dloop):
-                        is_homologous = True
-                        prob_detect[donor.name] += dloop.size / cross_linking
-                        break
+            occupancy_key = (is_homologous, True)
+            self.occupancy_state[dloop.positions] = occupancy_mapping[occupancy_key]
+            dloop_bin_idx = bins_to_idx[dloop.donor_bin]
+            dloop_mat.contacts[self.name][t][dloop_bin_idx] += dloop.size
+            invasion_mat.contacts[self.name][t][dloop_bin_idx] += dloop.size
 
-                occupancy_key = (is_homologous, True)
-                self.occupancy_state[dloop.positions] = occupancy_mapping[occupancy_key]
-                dloop_bin_idx = bins_to_idx[dloop.donor_bin]
-                if dloop.creation_time == time_rc:
-                    dloop_mat.dloop_counter[self.name][self.cell, dloop_bin_idx] += 1
-                    dloop_mat.dloop_size[self.name][dloop.donor_bin].append(dloop.size)
-                dloop_mat.contacts[self.name][time_rc][dloop_bin_idx] += dloop.size
-                invasion_mat.contacts[self.name][time_rc][dloop_bin_idx] += dloop.size
+        for don, prob in prob_detect.items():
+            prob = 1 if prob > 1 else prob
+            pop_timeseries.prob_detect[don][self.name][t] += prob
 
-            for don, prob in prob_detect.items():
-                prob = 1 if prob > 1 else prob
-                pop_timeseries.prob_detect[don][self.name][time_rc] += prob
-
-            # Update the binding timeseries
-            heterologies = np.sum(np.logical_or(self.occupancy_state == 1, self.occupancy_state == 3))
-            homologies = np.sum(np.logical_or(self.occupancy_state == 2, self.occupancy_state == 4))
-            binding_timeseries.heterologies[self.name][time_rc] = heterologies
-            binding_timeseries.homologies[self.name][time_rc] = homologies
-            binding_timeseries.bound[self.name][time_rc] = heterologies + homologies
-            self.homology_percentage(int(homologies))
+        # Update the binding timeseries
+        heterologies = np.sum(np.logical_or(self.occupancy_state == 1, self.occupancy_state == 3))
+        homologies = np.sum(np.logical_or(self.occupancy_state == 2, self.occupancy_state == 4))
+        binding_timeseries.heterologies[self.name][t] = heterologies
+        binding_timeseries.homologies[self.name][t] = homologies
+        binding_timeseries.bound[self.name][t] = heterologies + homologies
+        self.homology_percentage(int(homologies))
 
     """
     ##################################

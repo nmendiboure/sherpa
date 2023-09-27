@@ -16,8 +16,8 @@ class GlobalProtocol(object):
         self._plots = []
         self._profiler = False
         self._progressbar = False
-        self._trace = False
         self._compress = True
+        self._single_plots = 0
 
     @property
     def seed(self) -> int:
@@ -149,16 +149,6 @@ class GlobalProtocol(object):
             raise TypeError("Progressbar must be a boolean")
         self._progressbar = value
 
-    @property
-    def trace(self) -> bool:
-        return self._trace
-
-    @trace.setter
-    def trace(self, value: bool):
-        if not isinstance(value, bool):
-            raise TypeError("Trace must be a boolean")
-        self._trace = value
-
     def build(self, **params):
         self._build(**params)
 
@@ -192,6 +182,18 @@ class GlobalProtocol(object):
         if not isinstance(value, bool):
             raise TypeError("Compress must be a boolean")
         self._compress = value
+
+    @property
+    def single_plots(self) -> int:
+        return self._single_plots
+
+    @single_plots.setter
+    def single_plots(self, value: int):
+        if not isinstance(value, int):
+            raise TypeError("Single plots must be an integer")
+        if value < 0:
+            raise ValueError("Single plots cannot be negative")
+        self._single_plots = value
 
 
 class SimuProtocol(GlobalProtocol):
