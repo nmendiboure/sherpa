@@ -321,41 +321,47 @@ def create_probability_matrix(
     )
 
 
-if __name__ == '__main__':
-    cwd = os.getcwd()
-    data_folder = join(dirname(dirname(cwd)), "data")
-    inputs_folder = join(data_folder, "inputs")
-    index_folder = join(inputs_folder, "index")
-    matrix_folder = join(inputs_folder, "matrix")
-    threads = 16
-    genome_name = "S288c"
-    kmer_size = 8
-    sequences_path = join(inputs_folder, "sequences.tsv")
-    sshic_folder = join(inputs_folder, "sshic/donor_free")
-    probes_to_keep = ['18605', '18611', '18614', '18589']
+def main(
+        genome_name: str,
+        working_dir: str,
+        kmer_size: int,
+        bins_list: list,
+        sequences_name: str,
+        sshic_name: str,
+        probes_to_keep: list,
+        cpu: int
+):
 
-    bins_list = [10000, 20000]
     chr_lengths_dict = {
         1: 230218, 2: 813184, 3: 316620, 4: 1531933, 5: 576874, 6: 270161, 7: 1090940, 8: 562643,
         9: 439888, 10: 745751, 11: 666816, 12: 1078177, 13: 924431, 14: 784333, 15: 1091291, 16: 948066
     }
+
+    cpu = min(cpu, cpu_count())
+    data_folder = join(dirname(dirname(working_dir)), "data")
+    inputs_folder = join(data_folder, "inputs")
+    index_folder = join(inputs_folder, "index")
+    matrix_folder = join(inputs_folder, "matrix")
+    sshic_folder = join(inputs_folder, "sshic", sshic_name)
+
+    genome_path = join(inputs_folder, f"{genome_name}.fa")
+    sequences_path = join(inputs_folder, sequences_name)
     df_seq: pd.DataFrame = pd.read_csv(sequences_path, sep="\t")
     dict_seq = df_seq.set_index("name")["sequence"].to_dict()
 
-    genome_path = join(inputs_folder, f"{genome_name}.fa")
     full_kmers_index_name = f"{genome_name}_k{kmer_size}.pkl"
     full_kmers_index_path = join(index_folder, full_kmers_index_name)
     if not exists(full_kmers_index_path):
         compute_full_kmers_index(
             gnm_path=genome_path,
             k=kmer_size,
-            cpu=threads,
+            cpu=cpu,
             index_dir=index_folder,
             output_name=full_kmers_index_name
         )
 
     for bin_ in bins_list:
-        if not exists(join(sshic_folder, f"donor_free_merged_{bin_//1000}kb.tsv")):
+        if not exists(join(sshic_folder, f"{sshic_name}_merged_{bin_//1000}kb.tsv")):
             merge_contacts(
                 inputs_dir=sshic_folder,
                 bins_size=bin_,
@@ -371,7 +377,7 @@ if __name__ == '__main__':
                 matrix_dir=matrix_folder,
                 full_kmers_name=full_kmers_index_name,
                 b=bin_,
-                cpu=threads
+                cpu=cpu
             )
 
     for filament, sequence in dict_seq.items():
@@ -390,5 +396,21 @@ if __name__ == '__main__':
                 create_probability_matrix(
                     bins_size=bn,
                     kmers_mat_path=join(matrix_folder, filament, f"{sub_kmers_prefix}.npz"),
-                    sshic_path=join(sshic_folder, f"donor_free_merged_{bn//1000}kb.tsv")
+                    sshic_path=join(sshic_folder, f"{sshic_name}_merged_{bn//1000}kb.tsv")
                 )
+
+
+if __name__ == '__main__':
+
+    main(
+        genome_name="S288c",
+        working_dir=os.getcwd(),
+        kmer_size=8,
+        cpu=16,
+        bins_list=[10000, 20000],
+        sequences_name="Rad51-filaments.tsv",
+        sshic_name="donor_free",
+        probes_to_keep=['18605', '18611', '18614', '18589'],
+    )
+
+
