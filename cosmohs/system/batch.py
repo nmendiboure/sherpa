@@ -292,11 +292,13 @@ class Batch(object):
             kmers_index_path = join(index_dir, fil, f"{prefix}.pkl")
             kmers_cum_weights_path = join(matrix_dir, fil, f"{prefix}_cum_weights.npz")
             if not exists(kmers_index_path):
-                raise ValueError(f"file '{kmers_index_path}' does not exist.")
+                raise ValueError(f"file '{kmers_index_path}' does not exist."
+                                 f"You need to create and the index file (.pkl).")
             with open(kmers_index_path, 'rb') as pickle_file:
                 kmers_index = pickle.load(pickle_file)
             if not exists(kmers_cum_weights_path):
-                raise ValueError(f"file '{kmers_cum_weights_path}' does not exist.")
+                raise ValueError(f"file '{kmers_cum_weights_path}' does not exist."
+                                 f"You need to create the weight matrix (.npz).")
 
             kmers_npz = np.load(kmers_cum_weights_path)
             kmers_cum_weights = kmers_npz['matrix']
