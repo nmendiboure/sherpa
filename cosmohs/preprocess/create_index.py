@@ -7,9 +7,10 @@ import pandas as pd
 from itertools import product
 from multiprocessing import Pool, cpu_count
 from classes.genome import Genome
-from sshic_manager import merge_contacts
 from utils.regex import find_kmers_index
 from utils.tools import detect_delimiter
+
+from .sshic_manager import merge_contacts
 
 
 def split_chr_in_bins(bin_size: int, chr_sizes: dict) -> list:
