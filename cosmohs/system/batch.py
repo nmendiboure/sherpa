@@ -2,7 +2,6 @@ import os
 from os.path import join, exists
 import shutil
 import json
-import glob
 import numpy as np
 import pandas as pd
 import random
@@ -171,10 +170,10 @@ class Batch(object):
         os.makedirs(self.dirs['records'], exist_ok=True)
 
         if clean:
-            tables_dir = os.path.join(self.dirs['inputs'], 'tables')
-            shutil.rmtree(tables_dir, ignore_errors=True)
-            pickles = glob.glob(os.path.join(self.dirs['inputs'], '*.pkl'))
-            [os.remove(pkl) for pkl in pickles]
+            index_dir = os.path.join(self.dirs['inputs'], 'index')
+            matrix_dir = os.path.join(self.dirs['inputs'], 'matrix')
+            shutil.rmtree(index_dir, ignore_errors=True)
+            shutil.rmtree(matrix_dir, ignore_errors=True)
 
         for simu in self.simulations:
             simu.dirs = self.dirs
@@ -183,7 +182,7 @@ class Batch(object):
 
     def _create_from_json(self, json_path: str):
         """
-        Load a configuration from a JSON file and setup the batch accordingly.
+        Load a configuration from a JSON file and set up the batch accordingly.
 
         Parameters
         ----------
@@ -292,13 +291,16 @@ class Batch(object):
             kmers_index_path = join(index_dir, fil, f"{prefix}.pkl")
             kmers_cum_weights_path = join(matrix_dir, fil, f"{prefix}_cum_weights.npz")
             if not exists(kmers_index_path):
-                raise ValueError(f"file '{kmers_index_path}' does not exist."
-                                 f"You need to create and the index file (.pkl).")
+                raise ValueError(f"file '{kmers_index_path}' does not exist.\n"
+                                 f"You need to create the index file (.pkl). \n"
+                                 f"See preprocess/create_index.py")
+
             with open(kmers_index_path, 'rb') as pickle_file:
                 kmers_index = pickle.load(pickle_file)
             if not exists(kmers_cum_weights_path):
-                raise ValueError(f"file '{kmers_cum_weights_path}' does not exist."
-                                 f"You need to create the weight matrix (.npz).")
+                raise ValueError(f"file '{kmers_cum_weights_path}' does not exist.\n"
+                                 f"You need to create the weight matrix (.npz). \n"
+                                 f"See preprocess/create_index.py")
 
             kmers_npz = np.load(kmers_cum_weights_path)
             kmers_cum_weights = kmers_npz['matrix']
