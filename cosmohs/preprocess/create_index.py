@@ -10,7 +10,7 @@ from classes.genome import Genome
 from utils.regex import find_kmers_index
 from utils.tools import detect_delimiter
 
-from .sshic_manager import merge_contacts
+from sshic_manager import format_contacts
 
 
 def split_chr_in_bins(bin_size: int, chr_sizes: dict) -> list:
@@ -138,28 +138,28 @@ def process_binning(args):
     ----------
     args : tuple
         A tuple containing (ii_kmer, kmer, rad51_kmers_index, chr_bins, bin_) where:
-        - ii_kmer : int
+        - ii_kmer: int
             The index of the k-mer.
-        - kmer : str
+        - kmer: str
             The k-mer sequence to process.
-        - rad51_kmers_index : dict
+        - rad51_kmers_index: dict
             A dictionary containing k-mer occurrences.
-        - chr_bins : list
+        - chr_bins: list
             A list of chromosome bins.
-        - bin_ : int
+        - bin_: int
             The bin size for binning k-mer occurrences.
 
     Returns
     -------
     tuple
         A tuple containing (ii_kmer, kmer, bins_counts, kmer_bins_pos) where:
-        - ii_kmer : int
+        - ii_kmer: int
             The index of the k-mer.
-        - kmer : str
+        - kmer: str
             The processed k-mer sequence.
-        - bins_counts : numpy.ndarray
+        - bins_counts: numpy.ndarray
             An array containing counts of the k-mer occurrences in chromosome bins.
-        - kmer_bins_pos : numpy.ndarray
+        - kmer_bins_pos: numpy.ndarray
             An array containing positions of the k-mer occurrences in chromosome bins.
     """
     ii_kmer, kmer, kmers_index, chr_bins, b = args
@@ -234,7 +234,7 @@ def compute_full_kmers_binning(
         kmers_binned_mat[ii_kmer] = bin_counts
         kmers_binned_index[kmer] = kmer_mat_pos
 
-    kmers_binned_mat_norm = kmers_binned_mat / np.sum(kmers_binned_mat, axis=0)
+    kmers_binned_mat_norm = kmers_binned_mat / kmers_binned_mat.sum()
     np.savez_compressed(
         join(matrix_dir, f"{binned_file_prefix}_{b//1000}kb.npz"),
         matrix=kmers_binned_mat_norm,
@@ -328,7 +328,8 @@ def main(
         kmer_size: int,
         bins_list: list,
         sequences_name: str,
-        sshic_name: str,
+        sshic_samples: list,
+        sshic_refined_name: str,
         probes_to_keep: list,
         cpu: int
 ):
@@ -343,7 +344,7 @@ def main(
     inputs_folder = join(data_folder, "inputs")
     index_folder = join(inputs_folder, "index")
     matrix_folder = join(inputs_folder, "matrix")
-    sshic_folder = join(inputs_folder, "sshic", sshic_name)
+    sshic_folder = join(inputs_folder, "sshic")
 
     genome_path = join(inputs_folder, f"{genome_name}.fa")
     sequences_path = join(inputs_folder, sequences_name)
@@ -361,23 +362,24 @@ def main(
             output_name=full_kmers_index_name
         )
 
-    for bin_ in bins_list:
-        if not exists(join(sshic_folder, f"{sshic_name}_merged_{bin_//1000}kb.tsv")):
-            merge_contacts(
+    for bn in bins_list:
+        if not exists(join(sshic_folder, sshic_refined_name)):
+            format_contacts(
                 inputs_dir=sshic_folder,
-                bins_size=bin_,
+                samples=sshic_samples,
+                bins_size=bn,
                 probes_to_keep=probes_to_keep,
                 excluded_chromosomes=["2_micron", "chr_artificial", "mitochondrion"],
-                output_name=f"donor_free_merged_{bin_//1000}kb.tsv"
+                output_name=f"{sshic_refined_name}_{bn//1000}kb.tsv"
             )
 
-        if not exists(join(matrix_folder, f"{genome_name}_k{kmer_size}_{bin_//1000}kb.npz")):
+        if not exists(join(matrix_folder, f"{genome_name}_k{kmer_size}_{bn//1000}kb.npz")):
             compute_full_kmers_binning(
                 chr_sizes=chr_lengths_dict,
                 index_dir=index_folder,
                 matrix_dir=matrix_folder,
                 full_kmers_name=full_kmers_index_name,
-                b=bin_,
+                b=bn,
                 cpu=cpu
             )
 
@@ -397,7 +399,7 @@ def main(
                 create_probability_matrix(
                     bins_size=bn,
                     kmers_mat_path=join(matrix_folder, filament, f"{sub_kmers_prefix}.npz"),
-                    sshic_path=join(sshic_folder, f"{sshic_name}_merged_{bn//1000}kb.tsv")
+                    sshic_path=join(sshic_folder, f"{sshic_refined_name}_{bn//1000}kb.tsv")
                 )
 
 
@@ -410,7 +412,8 @@ if __name__ == '__main__':
         cpu=16,
         bins_list=[10000, 20000],
         sequences_name="Rad51-filaments.tsv",
-        sshic_name="donor_free",
+        sshic_samples=["AD403_frequencies.tsv"],
+        sshic_refined_name="AD403_refined",
         probes_to_keep=['18605', '18611', '18614', '18589'],
     )
 

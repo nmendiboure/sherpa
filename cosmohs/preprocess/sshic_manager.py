@@ -136,8 +136,9 @@ def display_sshic_contacts(df: pd.DataFrame):
     fig.write_image("../../data/inputs/sshic_contacts_distribution.png")
 
 
-def merge_contacts(
+def format_contacts(
         inputs_dir: str,
+        samples: List[str],
         bins_size: int,
         probes_to_keep: List[str],
         excluded_chromosomes: List[str] = None,
@@ -150,20 +151,21 @@ def merge_contacts(
     ----------
     inputs_dir : str
         Path to the directory containing the SSHiC files.
+    samples: List[str]
+        List of samples to merge
     bins_size : int
         Size of the bins for averaging.
-    probes_to_keep : Optional[List[str]], default=None
+    probes_to_keep: Optional[List[str]], default=None
         List of probes to keep in the output dataframe. If None, all probes will be used.
-    excluded_chromosomes : Optional[List[str]], default=None
+    excluded_chromosomes: Optional[List[str]], default=None
         List of chromosomes to exclude from the output dataframe. If None, no chromosomes will be excluded.
-    output_name : Optional[str], default=None
+    output_name: Optional[str], default=None
         Name of the output file. If None, the output file will be named after the samples and the probes.
     Returns
     -------
     None
     """
 
-    samples = [s for s in os.listdir(inputs_dir) if "_merged_" not in s]
     samples_df_list = {}
     for samp in samples:
         samp_id = samp.split("/")[-1].split("_")[0]
@@ -194,10 +196,10 @@ def merge_contacts(
 
 
 if __name__ == '__main__':
-    merge_contacts(
-        inputs_dir="../../data/inputs/sshic/donor_free",
+    format_contacts(
+        inputs_dir="../../data/inputs/sshic/",
+        samples=["AD403_frequencies.tsv"],
         bins_size=20000,
         probes_to_keep=['18605', '18611', '18614', '18589'],
-        excluded_chromosomes=["2_micron", "chr_artificial", "mitochondrion"],
-        output_name="donor_free_merged_20kb.tsv"
+        excluded_chromosomes=["2_micron", "chr_artificial", "mitochondrion"]
     )
