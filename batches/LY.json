@@ -2,7 +2,7 @@
   "batch": {
     "params": {
       "seed": 999,
-      "timepoints": 10000,
+      "timepoints": 100000,
       "timestep_capture": 10,
       "cpu": 1,
       "cells": 1,
@@ -33,9 +33,9 @@
     "mode": "",
     "params":[
       {
-        "kon": 100.0,
-        "koff1": 0.1,
-        "koff2": 0.05,
+        "kon": 10000.0,
+        "koff1": 0.01,
+        "koff2": 0.001,
         "ke1": 1e-05,
         "ke2": 1e-05,
         "prop_rad54": 0.003,
