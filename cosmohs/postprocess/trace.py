@@ -26,7 +26,7 @@ def get_protein_scatter_data(proteins_positions, y_value, colors):
     )
 
 
-def filament_view(inputs_dir: str, outputs_dir: str, how_many: int = 10):
+def filament_view(inputs_dir: str, outputs_dir: str, timestep=1, how_many: int = 25):
     data_dict: dict = defaultdict(list)
 
     for filename in os.listdir(inputs_dir):
@@ -87,8 +87,16 @@ def filament_view(inputs_dir: str, outputs_dir: str, how_many: int = 10):
                 margin=dict(l=60, r=50, t=100, b=50)
             )
 
-            fig.update_xaxes(range=[0, mat.shape[1]])
-            fig.update_yaxes(range=[mat.shape[0], 0])
+            fig.update_xaxes(range=[0, mat.shape[1]], tickfont=dict(size=12))
+            y_range = [mat.shape[0], 0]
+            y_tickvals = np.arange(0, mat.shape[0], 100)[::-1]
+            y_ticktext = np.array([str(i*timestep) for i in y_tickvals])
+            fig.update_yaxes(
+                range=y_range,
+                tickmode='array',
+                tickvals=y_tickvals,
+                ticktext=y_ticktext,
+                tickfont=dict(size=12))
 
             legend_x, legend_y = 0.3, 1.04
             square_size = 0.015

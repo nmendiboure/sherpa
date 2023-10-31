@@ -9,20 +9,18 @@
       "binsize": 20000,
       "profiler": false,
       "progressbar": true,
-      "trace": false,
-      "plots": ["trajectories", "heatmaps", "barplots"],
+      "single_plots": 10,
+      "plots": ["trajectories", "heatmaps", "barplots", "traces"],
       "compress": true
     }
   },
   "genome": {
     "name": "S288c",
     "description": "S288c reference genome"
-    },
-  "paths": {
-    "hic_contacts": "sshic/donor_free/LeftDSB_sshic_contacts_20kb.tsv",
-    "sequences": "sequences.tsv"
   },
-  "filaments": ["LY"],
+  "filaments": {
+    "LY": "atgactaacgaaaaggtctggatagagaagttggataatccaactctttcagtgttaccacatgactttttacgcccacaacaagaaccttatacgaaacaagctacatattcgttacagctacctcagctcgatgtgcctcatgatagtttttctaacaaatacgctgtcgctttgagtgtatgggctgcattgatatatagagtaaccggtgacgatgatattgttctttatattgcgaataacaaaatcttaagattcaatattcaaccaacgtggtcatttaatgagctgtattctacaattaacaatgagttgaacaagctcaattctattgaggccaatttttcctttgacgagctagctgaaaaaattcaaagttgccaagatctggaaaggacccctcagttgttccgtttggcctttttggaaaaccaagatttcaaattagacgagttcaagcatcatttagtggactttgctttgaatttggataccagtaataatgcgcatgttttgaacttaatttataacagcttactgtattcgaatgaaagagtaaccattgttgcggaccaatttactcaatatttgactgctgcgctaagcgatccatccaattgcataactaaaatctctctgatcaccgcatcatccaaggatagtttacctgatccaactaagaacttgggctggtgcgatttcgtggggtgtattcacgacattttccaggacaatgctgaagccttcccagagagaacctgtgttgtggagactccaacactaaattccgacaagtcccgttctttcacttatcgcgacatcaaccgcacttctaacatagttgcccattatttgattaaaacaggtatcaaaagaggtgatgtagtgatgatctattcttctaggggtgtggatttgatggtatgtgtgatgggtgtcttgaaagccggcgcaaccttttcagttatcgaccctgcatatcccccagccagacaaaccatttacttaggtgttgctaaaccacgtgggttgattgttattagagctgctggacaattggatcaactagtagaagattacatcaatgatgaattggagattgtttcaagaatcaattccatcgctattcaagaaaatggtaccattgaaggtggcaaattggacaatggcgaggatgttttggctccatatgatcactacaaagacaccagaacaggtgttgtagttggaccagattccaacccaaccctatctttcacatctggttccgaaggtattcctaagggtgttcttggtagacatttttccttggcttattatttcaattggatgtccaaaaggttcaacttaacagaaaatgataaattcacaatgctgagcggtattgcacatgatccaattcaaagagatatgtttacaccattatttttaggtgcccaattgtatgtccctactcaagatgatattggtacaccgggccgtttagcggaatggatgagtaagtatggttgcacagttacccatttaacacctgccatgggtcaattacttactgcccaagctactacaccattccctaagttacatcatgcgttctttgtgggtgacattttaacaaaacgtgattgtctgaggttacaaaccttggcagaaaattgccgtattgttaatatgtacggtaccactgaaacacagcgtgcagtttcttatttcgaagttaaatcaaaaaatgacgatccaaactttttgaaaaaattgaaagatgtcatgcctgctggtaaaggtatgttgaacgttcagctactagttgttaacaggaacgatcgtactcaaatatgtggtattggcgaaataggtgagatttatgttcgtgcaggtggtttggccgaaggttatagaggattaccagaattgaataaagaaaaatttgtgaacaactggtttgttgaaaaagatcactggaattatttggataaggataatggtgaaccttggagacaattctggttaggtccaagagatagattgtacagaacgggtgatttaggtcgttatctaccaaacgg"
+  },
   "donors": [
     {
       "name": "lys2",
@@ -35,9 +33,9 @@
     "mode": "",
     "params":[
       {
-        "kon": 100.0,
-        "koff1": 0.1,
-        "koff2": 0.05,
+        "kon": 10000.0,
+        "koff1": 0.01,
+        "koff2": 0.001,
         "ke1": 1e-05,
         "ke2": 1e-05,
         "prop_rad54": 0.003,

@@ -14,7 +14,7 @@ from typing import List, Dict
 import utils.tools as tools
 
 from core.invasion import genome_wide_sei, dloop_formation, trigger_extension
-from core.extension import triplet_checking, zippering
+from core.elongation import triplet_checking, zippering
 from core.disruption import fragment_disruption, dloop_disruption
 
 from classes.genome import Genome
@@ -25,6 +25,11 @@ from system.protocol import SimuProtocol
 import system.experiment as exp
 
 from postprocess.summary import make_summary
+
+import postprocess.trajectories as traj
+import postprocess.barplot as bar
+import postprocess.heatmap as heat
+import postprocess.trace as trace
 
 
 class Simu(object):
@@ -37,16 +42,16 @@ class Simu(object):
         Unique identifier for the simulation.
     protocol : SimuProtocol
         Simulation protocol object.
-    filaments : list of Filament objects
-        List of nucleo-protein filaments (NPF).
-    genome : Genome object
-        Reference genome object.
+    filaments: list of Filament objects
+        List of nucleoprotein filaments (NPF).
+    genome: Genome object
+        Reference genome.
     donors : List
         A list of donor object(s) containing positions, name, bin information.
     dirs : dict
         Dictionary of directories to store data and results.
-    records: dict[filament_name : pd.Dataframe]
-        for each filament, save all kind of capture records
+    records: dict[filament_name: pd.Dataframe]
+        for each filament, save all kinds of capture records
         like number of association/dissociation, number of dloops etc ...
     """
 
@@ -111,12 +116,10 @@ class Simu(object):
             for p in self.protocol.plots:
                 os.makedirs(join(self.dirs['plots'], p))
 
-        if self.protocol.trace:
-            os.makedirs(self.dirs['traces'])
-
+        os.makedirs(self.dirs['traces'])
         self._make_logfile()
 
-    def compress(self):
+    def _compress(self):
         with tarfile.open(join(self.dirs['simu'], 'timeseries.tar.gz'), 'w:gz') as ts_tar:
             ts_tar.add(self.dirs['timeseries'], arcname='')
         shutil.rmtree(self.dirs['timeseries'])
@@ -124,6 +127,30 @@ class Simu(object):
         with tarfile.open(join(self.dirs['simu'], 'bins.tar.gz'), 'w:gz') as bins_tar:
             bins_tar.add(self.dirs['bins'], arcname='')
         shutil.rmtree(self.dirs['bins'])
+
+    def _plot(self):
+        if len(self.protocol.plots) == 0:
+            return
+
+        ts_folder = self.dirs["timeseries"]
+        ts_plots = join(self.dirs["plots"], "trajectories")
+        bins_folder = self.dirs["bins"]
+        hm_plots = join(self.dirs["plots"], "heatmaps")
+        tr_folder = self.dirs["traces"]
+        tr_plots = join(self.dirs["plots"], "traces")
+        bar_plots = join(self.dirs["plots"], "barplots")
+        print(f"Simulation {self.uid} plotting ")
+        if "trajectories" in self.protocol.plots:
+            traj.plot_timeseries(ts_folder, ts_plots, "trajectories", self.protocol.single_plots)
+            traj.plot_timeseries(ts_folder, ts_plots, "population")
+        if "heatmaps" in self.protocol.plots:
+            heat.contacts_heatmap(bins_folder, hm_plots, "filament")
+            heat.contacts_heatmap(bins_folder, hm_plots, "dloop")
+        if "barplots" in self.protocol.plots:
+            bar.dloop_bins_barplot(bins_folder, bar_plots, "count")
+            bar.dloop_bins_barplot(bins_folder, bar_plots, "avg_size")
+        if "traces" in self.protocol.plots:
+            trace.filament_view(tr_folder, tr_plots, self.protocol.timestep_capture, self.protocol.single_plots)
 
     def run(self):
         """
@@ -163,7 +190,7 @@ class Simu(object):
             timepoints=timepoints, timestep=timestep, bins=bins, filaments=filaments, nb_cells=cells)
 
         #   initiate the attribute "records" that will contain dataframe for each filament.
-        #   each dataframe will have as many row as there are cell in the simulations
+        #   each dataframe will have as many rows as there is cell in the simulations
 
         self.records = {flt: pd.DataFrame() for flt in filaments}
 
@@ -249,10 +276,7 @@ class Simu(object):
                 filament.check_rad54_footprint()
                 filament.place_rad54_rdh54()
 
-                # TODO: use trace with timestep
-                filament_trace: np.ndarray = np.array([], dtype=np.int8)
-                if self.protocol.trace:
-                    filament_trace: np.ndarray = np.zeros((timepoints, filament.length), dtype=np.int8)
+                filament_trace: np.ndarray = np.zeros((timepoints // timestep, filament.length), dtype=np.int8)
 
                 """ --- FOR EACH TIME STEP --- """
                 if progressbar:
@@ -325,7 +349,7 @@ class Simu(object):
                     #       - rad54 only move from 3' to 5'
                     #       - rad54 movement are stopped if it encounters another rad54,
                     #           or a too high number of mismatches
-                    dloop_formation(filament=filament, donors=self.donors)
+                    dloop_formation(filament=filament, donors=self.donors, dloop_mat=dloop_mat)
 
                     #   In the same way we have koff (1) to disrupt and regulates microhomologies binding
                     #   and fragment extensions, we now have koff (2) which acts similar but only over the dloop,
@@ -344,18 +368,19 @@ class Simu(object):
                     #   makes the links with the experimental results of DLC and maybe DLE
                     #   We arbitrary choose a crosslink density of 500 nts
 
-                    filament.get_binding_states(
-                        timestep=timestep,
-                        donors=self.donors,
-                        pop_timeseries=pop_time_series,
-                        binding_timeseries=sc_binding_ts,
-                        invasion_mat=invasion_mat,
-                        dloop_mat=dloop_mat,
-                        cross_linking=self.protocol.crosslink_density
-                    )
+                    if t % timestep == 0:
+                        time_record = t // timestep
+                        filament.get_binding_states(
+                            t=time_record,
+                            donors=self.donors,
+                            pop_timeseries=pop_time_series,
+                            binding_timeseries=sc_binding_ts,
+                            invasion_mat=invasion_mat,
+                            dloop_mat=dloop_mat,
+                            cross_linking=self.protocol.crosslink_density
+                        )
 
-                    if self.protocol.trace:
-                        filament_trace[t] = filament.occupancy_state
+                        filament_trace[time_record] = filament.occupancy_state
 
                     """
                     #####################################################################
@@ -380,8 +405,8 @@ class Simu(object):
                             ke2=self.protocol.ke2,
                             donors=self.donors
                     ):
-                        if self.protocol.trace:
-                            filament_trace = filament_trace[:t+1, :]
+                        time_record = t // timestep
+                        filament_trace = filament_trace[:time_record+1, :]
                         if progressbar:
                             n_pbar.update(timepoints - t)
                             t_pbar.update(timepoints - t)
@@ -400,12 +425,12 @@ class Simu(object):
                         n_pbar.update(1)
                     #   go next time step
 
-                if self.protocol.trace:
-                    np.savez_compressed(
-                        join(self.dirs["traces"], f"{filament.name}_trace_cell_{cell}.npz"),
-                        matrix=filament_trace,
-                        rad54=filament.rad54_positions,
-                        rdh54=filament.rdh54_positions)
+                np.savez_compressed(
+                    join(self.dirs["traces"], f"{filament.name}_trace_cell_{cell}.npz"),
+                    matrix=filament_trace,
+                    rad54=filament.rad54_positions,
+                    rdh54=filament.rdh54_positions
+                )
 
                 self.records[filament.name] = pd.concat((self.records[filament.name], filament.records.to_pandas()))
 
@@ -478,6 +503,9 @@ class Simu(object):
                     join(self.dirs['bins'], f"{f_uid}_dloops_bins_count.tsv"), sep='\t', index=False)
                 df_dloop_bins_avg_size.to_csv(
                     join(self.dirs['bins'], f"{f_uid}_dloops_bins_avg_size.tsv"), sep='\t', index=False)
+
+        self._plot()
+        self._compress()
 
         print(f"Simulation {self.uid} Done ")
         now = datetime.now()

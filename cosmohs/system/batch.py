@@ -1,32 +1,21 @@
 import os
-from os.path import join
+from os.path import join, exists
 import shutil
 import json
-import glob
 import numpy as np
 import pandas as pd
 import random
 import pickle
 import itertools
-from tqdm.auto import tqdm
-from typing import List, Optional, Tuple
+from typing import List, Optional
 from datetime import datetime
 import concurrent.futures
-from joblib import cpu_count
 
 import classes.genome as genome
 import classes.filament as filament
 import classes.donor as donor
 import system.protocol as protocol
 import system.simulation as simulation
-
-import preprocess.create_index as indexing
-import preprocess.binning as binning
-
-import postprocess.trajectories as traj
-import postprocess.barplot as bar
-import postprocess.heatmap as heat
-import postprocess.trace as trace
 
 
 def run_simulation(simu: simulation.Simu):
@@ -181,10 +170,10 @@ class Batch(object):
         os.makedirs(self.dirs['records'], exist_ok=True)
 
         if clean:
-            tables_dir = os.path.join(self.dirs['inputs'], 'tables')
-            shutil.rmtree(tables_dir, ignore_errors=True)
-            pickles = glob.glob(os.path.join(self.dirs['inputs'], '*.pkl'))
-            [os.remove(pkl) for pkl in pickles]
+            index_dir = os.path.join(self.dirs['inputs'], 'index')
+            matrix_dir = os.path.join(self.dirs['inputs'], 'matrix')
+            shutil.rmtree(index_dir, ignore_errors=True)
+            shutil.rmtree(matrix_dir, ignore_errors=True)
 
         for simu in self.simulations:
             simu.dirs = self.dirs
@@ -193,7 +182,7 @@ class Batch(object):
 
     def _create_from_json(self, json_path: str):
         """
-        Load a configuration from a JSON file and setup the batch accordingly.
+        Load a configuration from a JSON file and set up the batch accordingly.
 
         Parameters
         ----------
@@ -211,8 +200,6 @@ class Batch(object):
         batch_params = batch["params"]
         genome_name = config["genome"]["name"]
         genome_desc = config["genome"]["description"]
-        hic_path = config['paths']['hic_contacts']
-        sequences_path = config['paths']['sequences']
         filaments = config["filaments"]
         donors = config["donors"]
         simu = config['simu']
@@ -221,8 +208,8 @@ class Batch(object):
 
         self.protocol.build(**batch_params)
         self._set_seed()
-        self._add_genome(genome_name, f"Genome_{genome_name}.fa", genome_desc)
-        self._add_filaments(hic_contacts_path=hic_path, sequences_path=sequences_path, filament_names=filaments)
+        self._add_genome(genome_name, f"{genome_name}.fa", genome_desc)
+        self._add_filaments(filaments=filaments)
         for don in donors:
             d_name = don["name"]
             d_chr = don["chr"]
@@ -280,26 +267,14 @@ class Batch(object):
         self.genome = my_genome
         self._make_logfile(1)
 
-    def _add_filaments(
-            self,
-            hic_contacts_path: str,
-            sequences_path: str,
-            filament_names: Optional[List[str] | Tuple[str]] = None,
-            verbose: bool = False
-    ):
+    def _add_filaments(self, filaments: dict):
         """
         Add filaments to the batch.
 
         Parameters
         ----------
-        hic_contacts_path : str
-            The path to the file containing Hi-C contacts.
-        sequences_path : str
-            The path to the file containing sequences.
-        filament_names : list or tuple of str, optional
+        filaments : list or tuple of str, optional
             The names of the filaments to add.
-        verbose : bool, optional
-            Whether to print additional debug information. Default is False.
 
         Raises
         ------
@@ -308,76 +283,44 @@ class Batch(object):
         """
 
         # Importing the dataframe and creating the dictionary remain the same.
-        hic_contacts_path = join(self.dirs["inputs"], hic_contacts_path)
-        sequences_path = join(self.dirs["inputs"], sequences_path)
-        if not os.path.exists(hic_contacts_path):
-            raise ValueError(f"file '{hic_contacts_path}' does not exist.")
-        if not os.path.exists(sequences_path):
-            raise ValueError(f"file '{sequences_path}' does not exist.")
-        else:
-            df: pd.DataFrame = pd.read_csv(sequences_path, sep="\t")
-            dict_filament = df.set_index("name")["sequence"].to_dict()
-            if verbose:
-                print(f"Successful read filament sequences file.")
-                print(f"Available filaments : {', '.join([f for f in dict_filament])}")
 
-        prebinned_index_path = join(self.dirs["inputs"], f"prebinned_index_{self.genome.name}.pkl")
-        if not os.path.exists(prebinned_index_path):
-            indexing.main(genome=self.genome, df_sequences=df, binning=self.protocol.binsize,
-                          kmer_size=self.protocol.microsize, cpu=cpu_count(), output_file=prebinned_index_path)
+        index_dir = join(self.dirs["inputs"], "index")
+        matrix_dir = join(self.dirs["inputs"], "matrix")
+        for fil, seq in filaments.items():
+            prefix = f"{fil}_{self.genome.name}_k{self.protocol.microsize}_{self.protocol.binsize // 1000}kb"
+            kmers_index_path = join(index_dir, fil, f"{prefix}.pkl")
+            kmers_cum_weights_path = join(matrix_dir, fil, f"{prefix}_cum_weights.npz")
+            if not exists(kmers_index_path):
+                raise ValueError(f"file '{kmers_index_path}' does not exist.\n"
+                                 f"You need to create the index file (.pkl). \n"
+                                 f"See preprocess/create_index.py")
 
-        with open(prebinned_index_path, 'rb') as pickle_file:
-            prebinned_index = pickle.load(pickle_file)
+            with open(kmers_index_path, 'rb') as pickle_file:
+                kmers_index = pickle.load(pickle_file)
+            if not exists(kmers_cum_weights_path):
+                raise ValueError(f"file '{kmers_cum_weights_path}' does not exist.\n"
+                                 f"You need to create the weight matrix (.npz). \n"
+                                 f"See preprocess/create_index.py")
 
-        if verbose:
-            print(f"Pickle : Successful read prebinned microhomologies index.")
-            print("Creating Filament : ...")
+            kmers_npz = np.load(kmers_cum_weights_path)
+            kmers_cum_weights = kmers_npz['matrix']
+            bins = list(kmers_npz['bins'])
 
-        tables_dir = join(self.dirs["inputs"], "tables")
-        os.makedirs(tables_dir, exist_ok=True)
-        bin_suffix = f"{self.protocol.binsize // 1000}kb"
-
-        filament_names = filament_names or dict_filament.keys()
-        for name in filament_names:
-            seq = dict_filament[name].lower()
-            new_filament = filament.Filament(sequence=seq, name=name, micro_size=self.protocol.microsize)
-            new_filament.make_microhomologies(prebinned_index=prebinned_index)
-
-            contacts_bins_cum_weights_path = os.path.join(
-                tables_dir, f"{new_filament.name}_{self.genome.name}_mh_bins_cum_weights_{bin_suffix}.tsv"
-            )
-
-            if not os.path.exists(contacts_bins_cum_weights_path):
-                binning.main(
-                    data_dir=self.dirs["inputs"],
-                    hic_contacts=hic_contacts_path,
-                    genome_name=self.genome.name,
-                    binning=self.protocol.binsize,
-                    filament_name=new_filament.name,
-                    microhomologies=new_filament.microhomologies
-                )
-
-            df_weighted_contacts: pd.DataFrame = pd.read_table(contacts_bins_cum_weights_path, sep='\t')
-            df_weighted_contacts.drop(columns="sequences", inplace=True)
-            contact_bin_matrix: np.ndarray = df_weighted_contacts.to_numpy()
-
-            #   idx_to_bins : bins_to_idx but keys become values and values become keys
-            #   bins_to_idx : for instance 'chr1_0_10000' -> 0, 'chr1_10000_1_20000' -> 1 etc ..
-            idx_to_bins: dict = {k: v for k, v in enumerate(df_weighted_contacts.columns)}
+            idx_to_bins: dict = {k: v for k, v in enumerate(bins)}
             bins_to_idx: dict = {v: k for k, v in idx_to_bins.items()}
 
-            new_filament.contacts_bins['cum_weights'] = contact_bin_matrix
+            new_filament = filament.Filament(sequence=seq, name=fil, micro_size=self.protocol.microsize)
+            new_filament.make_microhomologies(prebinned_index=kmers_index)
+            new_filament.contacts_bins['cum_weights'] = kmers_cum_weights
             new_filament.contacts_bins['bins_to_idx'] = bins_to_idx
             new_filament.contacts_bins['idx_to_bins'] = idx_to_bins
 
             new_filament.micro_probabilities = new_filament.contacts_bins['cum_weights'][:, -1].copy()
-            new_filament.micro_probabilities /= new_filament.micro_probabilities.sum()
-
-            new_filament.microhomologies_distribution_scatter(self.dirs["batch"])
+            new_filament.microhomologies_distribution_scatter(self.dirs['batch'])
             self.filaments.append(new_filament)
 
-            print(f"Filament {name} of length {new_filament.length} bp "
-                  f"has been created and added to the batch")
+            print(f"Filament {fil} of length {new_filament.length} bp")
+            print(f"has been created and added to the batch")
 
         self._make_logfile(3)
 
@@ -429,68 +372,6 @@ class Batch(object):
             df_simus = pd.concat((df_simus, pd.DataFrame({"simu_ID": [new_simu.uid], **params})), ignore_index=True)
         df_simus.to_csv(os.path.join(self.dirs['batch'], "parameters_space.tsv"), sep='\t', index=False)
 
-    def _plot(self):
-        """
-        Generate post-process plots for each simulation in the batch.
-
-        Returns
-        -------
-        None
-
-        Notes
-        -----
-        Multiple types of plots are generated for each simulation, including time series, heatmaps, barplots,
-        and filament views. The plots are saved in each simulation's respective directory.
-        """
-
-        def call_plot_func(func, in_dir, out_dir, p_type=None, c_type=None):
-            kwargs = {}
-            if p_type:
-                kwargs["plot_type"] = p_type
-            if c_type:
-                kwargs["contact_type"] = c_type
-
-            func(inputs_dir=in_dir, outputs_dir=out_dir, **kwargs)
-
-        plot_functions = [
-            (traj.plot_timeseries, "timeseries", "trajectories", "trajectories", None, "trajectories"),
-            (traj.plot_timeseries, "timeseries", "trajectories", "population", None, "trajectories"),
-            (heat.contacts_heatmap, "bins", "heatmaps", None, "filament", "heatmaps"),
-            (heat.contacts_heatmap, "bins", "heatmaps", None, "dloop", "heatmaps"),
-            (bar.dloop_bins_barplot, "bins", "barplots", "count", None, "barplots"),
-            (bar.dloop_bins_barplot, "bins", "barplots", "avg_size", None, "barplots"),
-            (trace.filament_view, "traces", "traces", None, None, "traces"),
-        ]
-
-        plot_functions = [func for func in plot_functions if func[-1] in self.protocol.plots]
-
-        for sim in self.simulations:
-            print(f"Making plots for simulation {sim.uid} \n")
-            plots_dir = sim.dirs['plots']
-
-            progress = self.protocol.progressbar
-
-            pbar = None
-            if progress:
-                pbar = tqdm(total=len(plot_functions), desc='Plot', colour='magenta',
-                            bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
-
-            if len(plot_functions) > 0:
-                for plot_func, input_dir_key, output_subdir, plot_type, contact_type, plot_key in plot_functions:
-                    input_dir = sim.dirs[input_dir_key]
-                    output_dir = join(plots_dir, output_subdir)
-                    call_plot_func(plot_func, input_dir, output_dir, plot_type, contact_type)
-                    if progress:
-                        pbar.update(1)
-
-            if progress:
-                pbar.close()
-
-    def _compress(self):
-        if self.protocol.compress:
-            for sim in self.simulations:
-                sim.compress()
-
     def run(self):
         """
         Run all simulations in the batch, then generate post-process plots for each one.
@@ -511,9 +392,6 @@ class Batch(object):
         else:
             for sim in self.simulations:
                 sim.run()
-
-        self._plot()
-        self._compress()
 
         print(f"\n{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}")
         print("--- DONE ---")

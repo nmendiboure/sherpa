@@ -1,8 +1,14 @@
 import random
+import numpy as np
+from numba import njit
 from Bio.Seq import Seq
 
 from classes.genome import Genome
-from utils.tools import reverse_chr_bin_and_pos
+
+
+@njit
+def subset_index(array, chr_id,  bin_id):
+    return array[(array[:, 0] == chr_id) & (array[:, 3] == bin_id)]
 
 
 class MicroHomology(object):
@@ -18,13 +24,6 @@ class MicroHomology(object):
         The unique identifier of the microhomology.
     genome_count : int
         The number of occurrences of the microhomology in the whole genome.
-    chr_count : dict
-        The number of occurrences of the microhomology per chromosome.
-    chr_bins_pos : dict
-        The exact position of the microhomology for each chromosome.
-        Actually, it is the position of the first microhomology's nucleotide occurrence in the chromosome.
-        In the form 'chr2_5to3_10080', where '5to3' or '3to5' correspond to the positive or negative strand
-        for the microhomology that matches at this place: chromosome 2, positive strand, positions 10080.
     """
 
     def __init__(self, sequence: str, uid: int):
@@ -39,37 +38,26 @@ class MicroHomology(object):
         self.sequence: str = str.lower(sequence)
         self.uid: str | int = uid
         self.genome_count: int = 0
-        self.chr_count: dict = {}
-        self.chr_bins_pos: dict = {}
+        self.index: np.array = np.array([], dtype=int)
 
     def set_location(self, genome: Genome, current_bin: str):
-        chr_id, bin_start, bin_end = current_bin.split('_')
+        chrom, bin_start, bin_end = current_bin.split('_')
+        chr_id = int(chrom[3:])
         bin_start = int(bin_start)
-        bin_end = int(bin_end)
-        bin_size = bin_end - bin_start
 
-        candidates_5_to_3 = self.chr_bins_pos[chr_id][bin_start][0]
-        candidates_3_to_5 = self.chr_bins_pos[chr_id][bin_start][1]
-
-        all_candidates = candidates_5_to_3 + candidates_3_to_5
+        all_candidates = subset_index(self.index, chr_id, bin_start)
         if len(all_candidates) == 1:
             index = 0
         else:
             index = int(random.random() * len(all_candidates))
-        bin_location = all_candidates[index]
-        if bin_location in candidates_5_to_3:
+
+        row = all_candidates[index]
+        if row[1] == 1:
             strand = '5to3'
-            location = bin_start + bin_location
+            position = row[2]
+
         else:
             strand = '3to5'
-            wt_to_ck_bin, wt_to_ck_pos = reverse_chr_bin_and_pos(
-                chr_len=genome.chr_lengths[chr_id],
-                current_bin=bin_start,
-                current_bin_pos=bin_location,
-                bin_size=bin_size
-            )
-            location = wt_to_ck_bin + wt_to_ck_pos
+            position = genome.chr_lengths[chrom] - row[2]
 
-        chrom = chr_id
-        return chrom, strand, location
-
+        return chrom, strand, position

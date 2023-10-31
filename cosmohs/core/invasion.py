@@ -4,6 +4,7 @@ import bisect
 from typing import List, Optional
 from numba import njit
 
+import system.experiment as exp
 from classes.filament import Filament
 from classes.fragment import Fragment, Dloop
 from classes.genome import Genome
@@ -143,10 +144,6 @@ def genome_wide_sei(
         filament.fragments[match] = new_fragment
         filament.nascent_fragments[match] = new_fragment
 
-        filament.bound_sites[match: match+filament.microsize] = 1
-        start = max(0, match - (filament.microsize - 1))
-        filament.free_sites[start: match+filament.microsize] = 1
-
         #   Count the associations made on the donor(s)
         for donor in donors:
             if donor.is_matched(new_fragment):
@@ -164,7 +161,7 @@ def genome_wide_sei(
 """
 
 
-def dloop_formation(filament: Filament, donors: List[Donor]):
+def dloop_formation(filament: Filament, donors: List[Donor], dloop_mat: exp.DloopContacts):
 
     """
     Engage dloop formation based on the properties of Filament object.
@@ -176,6 +173,8 @@ def dloop_formation(filament: Filament, donors: List[Donor]):
         sequence, and microhomologies.
     donors : List
         A list of donor object(s) containing positions, name, bin information.
+    dloop_mat : exp.DloopContacts
+            The D-loop contact matrix of the filament.
     Returns
     -------
     None
@@ -288,6 +287,14 @@ def dloop_formation(filament: Filament, donors: List[Donor]):
         #   and record the first time a dloop is made
         if np.isnan(filament.records.first_dloop_time):
             filament.records.first_dloop_time = filament.time
+
+        #  update the dloop contact matrix (count and size of dloops)
+        bins_to_idx = filament.contacts_bins['bins_to_idx']
+        for dloop in filament.dloops.values():
+            if dloop.creation_time == filament.time:
+                dloop_bin_idx = bins_to_idx[dloop.donor_bin]
+                dloop_mat.dloop_counter[filament.name][filament.cell, dloop_bin_idx] += 1
+                dloop_mat.dloop_size[filament.name][dloop.donor_bin].append(dloop.size)
 
         filament.fragments.pop(fragment.uid)
         filament.fragments_to_zip.pop(fragment.uid)
