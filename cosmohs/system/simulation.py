@@ -42,16 +42,16 @@ class Simu(object):
         Unique identifier for the simulation.
     protocol : SimuProtocol
         Simulation protocol object.
-    filaments : list of Filament objects
-        List of nucleo-protein filaments (NPF).
-    genome : Genome object
-        Reference genome object.
+    filaments: list of Filament objects
+        List of nucleoprotein filaments (NPF).
+    genome: Genome object
+        Reference genome.
     donors : List
         A list of donor object(s) containing positions, name, bin information.
     dirs : dict
         Dictionary of directories to store data and results.
-    records: dict[filament_name : pd.Dataframe]
-        for each filament, save all kind of capture records
+    records: dict[filament_name: pd.Dataframe]
+        for each filament, save all kinds of capture records
         like number of association/dissociation, number of dloops etc ...
     """
 
@@ -135,7 +135,7 @@ class Simu(object):
         ts_folder = self.dirs["timeseries"]
         ts_plots = join(self.dirs["plots"], "trajectories")
         bins_folder = self.dirs["bins"]
-        hm_plots = join(self.dirs["plots"], "heatmap")
+        hm_plots = join(self.dirs["plots"], "heatmaps")
         tr_folder = self.dirs["traces"]
         tr_plots = join(self.dirs["plots"], "traces")
         bar_plots = join(self.dirs["plots"], "barplots")
@@ -143,7 +143,7 @@ class Simu(object):
         if "trajectories" in self.protocol.plots:
             traj.plot_timeseries(ts_folder, ts_plots, "trajectories", self.protocol.single_plots)
             traj.plot_timeseries(ts_folder, ts_plots, "population")
-        if "heatmap" in self.protocol.plots:
+        if "heatmaps" in self.protocol.plots:
             heat.contacts_heatmap(bins_folder, hm_plots, "filament")
             heat.contacts_heatmap(bins_folder, hm_plots, "dloop")
         if "barplots" in self.protocol.plots:
@@ -190,7 +190,7 @@ class Simu(object):
             timepoints=timepoints, timestep=timestep, bins=bins, filaments=filaments, nb_cells=cells)
 
         #   initiate the attribute "records" that will contain dataframe for each filament.
-        #   each dataframe will have as many row as there are cell in the simulations
+        #   each dataframe will have as many rows as there is cell in the simulations
 
         self.records = {flt: pd.DataFrame() for flt in filaments}
 
