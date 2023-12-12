@@ -4,6 +4,8 @@ import plotly.graph_objs as go
 from time import time
 from typing import List, Dict
 from collections import defaultdict
+from numba import njit
+
 
 import system.experiment as exp
 from classes.fragment import Fragment, Dloop
@@ -316,6 +318,66 @@ class Filament(object):
     RAD51 occupancies related functions
     ####################################
     """
+
+    def get_total_trials(self, n: int, a: int, b: int, c: int):
+        """
+        Calculate the total number of trials per time point.
+        h_free : maximum number of binding trials on the whole filament
+        h_bound : number of bound micro-homologies (extended or not)
+        h_dloop : number of D-loops on the whole filament.
+
+        The stoichiometric coefficients a, b, c are used according to the number of possible outcomes for state :
+
+        a. free site (h_free) -> 1 pathway : can bind, zip and form a dloop
+        b. bound site (h_bound) -> 1 pathway can be dissociated (koff1)
+        c. dloop (h_dloop) -> 2 pathways : can be dissociated (koff2) or trigger the recombination (ke1/ke2)
+
+        Parameters
+        ----------
+        n: int
+            The size of the micro-homology (or size-1 generally).
+        a: int
+            stoichiometric coefficient of free sites.
+        b: int
+            stoichiometric coefficient of bound sites.
+        c:
+            stoichiometric coefficient of D-loops.
+
+        """
+        h_free = Filament.get_binding_trials(self.find_open_sites(), n)
+        h_bound = len(self.fragments)
+        h_dloop = len(self.dloops)
+        h_trials = a * h_free + b * h_bound + c * h_dloop
+        return h_trials, h_free, h_bound, h_dloop
+
+    @staticmethod
+    @njit
+    def get_binding_trials(open_sites: np.ndarray, n: int):
+        """
+        Calculate the number of binding tries for a given set of open sites.
+        Parameters
+        ----------
+        open_sites: numpy.ndarray
+            The array of open sites (where the filament is not yet bound).
+        n: int
+            The size of the micro-homology.
+
+        Returns
+        -------
+
+        """
+        spacing = np.diff(open_sites)
+        overlapping_sites = np.sum(spacing == 1)
+        non_overlapping_sites = np.sum(spacing > n)
+
+        if overlapping_sites == 0:
+            overlapping_groups = 0
+        elif overlapping_sites <= n:
+            overlapping_groups = 1
+        else:
+            overlapping_groups = overlapping_sites // (n + 1)
+        binding_tries = non_overlapping_sites + overlapping_groups
+        return binding_tries
 
     def find_open_sites(self) -> np.array:
         """

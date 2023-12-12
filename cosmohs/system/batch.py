@@ -1,6 +1,7 @@
 import os
 from os.path import join, exists
 import shutil
+import math
 import json
 import numpy as np
 import pandas as pd
@@ -315,7 +316,9 @@ class Batch(object):
             new_filament.contacts_bins['bins_to_idx'] = bins_to_idx
             new_filament.contacts_bins['idx_to_bins'] = idx_to_bins
 
-            new_filament.micro_probabilities = new_filament.contacts_bins['cum_weights'][:, -1].copy()
+            mh_prob = new_filament.contacts_bins['cum_weights'][:, -1].copy()
+            k_boost = math.floor(math.log10(1/max(mh_prob)))
+            new_filament.micro_probabilities = mh_prob * 10**k_boost
             new_filament.microhomologies_distribution_scatter(self.dirs['batch'])
             self.filaments.append(new_filament)
 

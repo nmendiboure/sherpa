@@ -33,11 +33,11 @@
     "mode": "",
     "params":[
       {
-        "kon": 10000.0,
+        "kon": 0.01,
         "koff1": 0.01,
         "koff2": 0.001,
-        "ke1": 1e-05,
-        "ke2": 1e-05,
+        "ke1": 1e-06,
+        "ke2": 1e-06,
         "prop_rad54": 0.003,
         "prop_rdh54": 0.001,
         "rad54_footprint": 30,

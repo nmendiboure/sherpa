@@ -27,6 +27,7 @@ from classes.donor import Donor
 @njit
 def draw_sites(
         open_sites: np.ndarray,
+        binding_tries: int,
         probabilities: np.ndarray,
         kon: float,
         n: int,
@@ -37,17 +38,18 @@ def draw_sites(
     matches = np.zeros(open_sites.size, dtype=np.int32)
     match_count = 0
 
-    spacing = np.diff(open_sites)
-    overlapping_sites = np.sum(spacing == 1)
-    non_overlapping_sites = np.sum(spacing > n)
+    # spacing = np.diff(open_sites)
+    # overlapping_sites = np.sum(spacing == 1)
+    # non_overlapping_sites = np.sum(spacing > n)
+    #
+    # if overlapping_sites == 0:
+    #     overlapping_groups = 0
+    # elif overlapping_sites <= n:
+    #     overlapping_groups = 1
+    # else:
+    #     overlapping_groups = overlapping_sites // (n + 1)
+    # binding_tries = non_overlapping_sites + overlapping_groups
 
-    if overlapping_sites == 0:
-        overlapping_groups = 0
-    elif overlapping_sites <= n:
-        overlapping_groups = 1
-    else:
-        overlapping_groups = overlapping_sites // (n + 1)
-    binding_tries = non_overlapping_sites + overlapping_groups
     kon_weights = kon * probabilities
 
     for _ in range(binding_tries):
@@ -72,8 +74,7 @@ def genome_wide_sei(
         genome: Genome,
         filament: Filament,
         donors: List[Donor],
-        kon: float,
-
+        kon: float
 ):
     """
     Search and find microhomologies (MH) for a given filament based on
@@ -107,11 +108,14 @@ def genome_wide_sei(
     if open_sites.size == 0:
         return
 
+    n = filament.microsize - 1
+    b_tries = Filament.get_binding_trials(open_sites, n)
     matches = draw_sites(
         open_sites=open_sites,
+        binding_tries=b_tries,
         probabilities=filament.micro_probabilities,
         kon=kon,
-        n=filament.microsize-1,
+        n=n,
         s=int(random.random() * 1e6)
     )
 

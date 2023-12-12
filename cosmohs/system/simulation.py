@@ -2,6 +2,7 @@ import os
 from os.path import join
 import shutil
 import tarfile
+import random
 import numpy as np
 import cProfile
 
@@ -43,7 +44,7 @@ class Simu(object):
     protocol : SimuProtocol
         Simulation protocol object.
     filaments: list of Filament objects
-        List of nucleoprotein filaments (NPF).
+        List of nucleo-protein filaments (NPF).
     genome: Genome object
         Reference genome.
     donors : List
@@ -87,7 +88,7 @@ class Simu(object):
 
     def build_dirs(self):
         """
-        Construct all the needed directories to stored data and results
+        Construct all the needed directories to store data and results
         By default the name / id of the simulation is the concatenation
         of its main parameters values
         """
@@ -165,6 +166,7 @@ class Simu(object):
         cells = self.protocol.cells
         timepoints = self.protocol.timepoints
         timestep = self.protocol.timestep_capture
+        m_size = self.protocol.microsize
         profiler = None
         progressbar = self.protocol.progressbar
         filaments = [flt.name for flt in self.filaments]
@@ -248,8 +250,8 @@ class Simu(object):
 
         """ --- FOR EACH CELL --- """
         for cell in range(cells):
-            #   Initialize a BindingTimeSeries to record for a certain number of cell,
-            #   their individual trajectories, such as number of homologies/hetetologies
+            #   Initialize a BindingTimeSeries to record for a certain number of cells,
+            #   their individual trajectories, such as number of homologies/heterologies
             #   or average length of dloop size etc ...
             sc_binding_ts = exp.BindingTimeSeries(timepoints=timepoints, timestep=timestep, filaments=filaments)
             global_vars.cell = cell
@@ -264,7 +266,7 @@ class Simu(object):
                 #####################################################################
                 """
 
-                #   clear the filament occupancies attributes from previous run (dloops, fragments, RAD54 pos etc ...)
+                #   clear the filament occupancies attribute from previous run (dloops, fragments, RAD54 pos etc ...)
                 #   set new number of rad54 and rdh54 proportionally to the length of the nucleo filament
                 #   place them randomly
                 #   check if there is no confusion such as null footprint and footprint lower than tolerance
@@ -283,8 +285,27 @@ class Simu(object):
                     t_pbar.reset()
 
                 global_vars.timepoint = 0
+                
+                h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(m_size-1, 1, 1, 2)
+                for h in range(h_trials):
+                    rr = random.random()
+                    if rr < h_free / h_trials:
+                        # genome_wide_sei + zipping + dloop_formation
+                        pass
+                    elif rr < (h_free + h_bound) / h_trials:
+                        # koff1
+                        pass
+                    elif rr < (h_free + h_bound + h_dloop) / h_trials:
+                        # koff2
+                        pass
+                    else:
+                        # ke1 + ke2
+                        pass
+                    h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(m_size - 1, 1, 1, 2)
+
                 for t in range(timepoints):
                     global_vars.timepoint = t
+
                     if filament.fragments:
                         """
                         #####################################################################
@@ -292,10 +313,10 @@ class Simu(object):
                         #####################################################################
                         """
                         #   If the filament shares homology somewhere in the genome,
-                        #   it will try to extend the fragment that is already bound
+                        #   it will try to extend the fragment already bound
                         #   to form bigger and stronger fragment
                         #   This will only work if the fragment has been previously classified as
-                        #       extendable by the 'pre_extension' function
+                        #   extendable by the 'pre_extension' function
                         zippering(
                             filament=filament,
                             genome=self.genome,
@@ -309,7 +330,7 @@ class Simu(object):
                     #####################################################################
                     """
 
-                    #   Search for every free site on the filament if we can bind another microhomology
+                    #   Search for every free site on the filament if we can bind another micro-homology
                     genome_wide_sei(
                         genome=self.genome,
                         filament=filament,
@@ -317,9 +338,9 @@ class Simu(object):
                         kon=self.protocol.kon,
                     )
 
-                    #   For each new bound microhomologies, we look if they are extendable, at least for pattern of
+                    #   For each new bound micro-homology, we look if they are extendable, at least for pattern of
                     #       x (parameters 'extendable_size') nts at both right
-                    #       and left of the newly bound microhomologies
+                    #       and left of the newly bound micro-homologies
                     triplet_checking(
                         filament=filament,
                         genome=self.genome,
@@ -333,8 +354,9 @@ class Simu(object):
                     """
 
                     #   As there is a probability of association called Kon into the function genome_wide_sei,
-                    #   there is also a probability of dissociation called Koff  (1)
-                    #   This probability changes according the size of the bound fragment and the number
+                    #   there is also a probability of dissociation called Koff (1)
+                    #   This probability changes,
+                    #   according the size of the bound fragment and the number
                     #   of homologies that it contains.
                     fragment_disruption(filament=filament, koff1=self.protocol.koff1)
                     """
@@ -342,12 +364,12 @@ class Simu(object):
                     #######      GENOME INVASION / DLOOP FORMATION  /  KOFF2      #######
                     #####################################################################
                     """
-                    #   When we get a longer enough fragment bound to the filament and that this one is
+                    #   When we get longer enough fragments bound to the filament and that this one is
                     #   'touching' a rad54, motor protein, it will trigger the formation of a dloop.
-                    #   For the moment there is few rules:
+                    #   For the moment there are few rules:
                     #       - Only rad54 can move
                     #       - rad54 only move from 3' to 5'
-                    #       - rad54 movement are stopped if it encounters another rad54,
+                    #       - rad54 movement is stopped if it encounters another rad54,
                     #           or a too high number of mismatches
                     dloop_formation(filament=filament, donors=self.donors, dloop_mat=dloop_mat)
 
@@ -388,12 +410,12 @@ class Simu(object):
                     #####################################################################
                     """
 
-                    #   If there is a dloop at the very end of the filament, i.e, a terminal dloop,
+                    #   If there is a dloop at the very end of the filament, i.e., a terminal dloop,
                     #   There is a probability KE1 to interrupt the homology search process and start
                     #   to mend the filament at its end
 
                     #   If the end of the filament isn't zipped or doesn't belong t a dloop,
-                    #   we still look if there are no other dloop formed in front of the end, i.e, internal dloop.
+                    #   we still look if there are no other dloop formed in front of the end, i.e., internal dloop.
                     #   If it is the case, there is a probability KE2 to interrupt the homology search process
                     #   and start to mend the filament at this specific internal site
                     #   In that case, remaining parts of the filament beyond the selected dloop
