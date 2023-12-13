@@ -293,7 +293,7 @@ def zippering(
         #####################################################################
         """
         #   Mismatches counter for the left side
-
+        m_triplet = 0
         #   Start the extension from the first position of the current fragment, and go toward 5' direction
         fragment_pos_left = fragment.start
         #   Initialize intermediate np.array to stored growing left extension for the fragment on the filament
@@ -439,32 +439,32 @@ def check_overlapped_fragments(
     prevent it from being extended in the future.
 
     """
-    current_fragment_positions = set(current_fragment.positions)
 
-    for fragment_to_check in list(filament.fragments.values()):
-        if fragment_to_check.uid == current_fragment.uid:
+    frag_a = current_fragment
+    frag_a_pos = set(frag_a.positions)
+    for frag_b in list(filament.fragments.values()):
+        if frag_a.uid == frag_b.uid:
             continue
 
-        overlapped_pos = current_fragment_positions.intersection(fragment_to_check.positions)
+        overlapped_pos = frag_a_pos.intersection(frag_b.positions)
         if overlapped_pos:
             for f_extend in extendable:
-                if f_extend.uid == fragment_to_check.uid:
-                    blacklist.append(fragment_to_check.uid)
-                    filament.fragments_to_extend.pop(fragment_to_check.uid, None)
+                if f_extend.uid == frag_b.uid:
+                    blacklist.append(frag_b.uid)
+                    filament.fragments_to_extend.pop(frag_b.uid, None)
                     break
 
-            if len(overlapped_pos) == fragment_to_check.size:
-                filament.fragments.pop(fragment_to_check.uid)
-                filament.fragments_to_zip.pop(fragment_to_check.uid, None)
+            if len(overlapped_pos) == frag_b.size:
+                filament.fragments.pop(frag_b.uid)
+                filament.fragments_to_zip.pop(frag_b.uid, None)
 
             else:
                 overlapped_pos_list = list(overlapped_pos)
-                fragment_to_check.positions = \
-                    [pos for pos in fragment_to_check.positions if pos not in overlapped_pos_list]
-                fragment_to_check.mismatches_positions = \
-                    [pos for pos in fragment_to_check.mismatches_positions if pos not in overlapped_pos_list]
-                fragment_to_check.donor_locations = \
-                    [pos for pos in fragment_to_check.donor_positions if pos not in overlapped_pos_list]
-                fragment_to_check.start = fragment_to_check.positions[0]
-                fragment_to_check.end = fragment_to_check.positions[-1]
-                fragment_to_check.size -= len(overlapped_pos_list)
+                idx = [frag_b.positions.index(pos) for pos in overlapped_pos_list]
+                frag_b.positions = [pos for pos in frag_b.positions if pos not in overlapped_pos_list]
+                frag_b.mismatches_positions = \
+                    [pos for pos in frag_b.mismatches_positions if pos not in overlapped_pos_list]
+                frag_b.donor_positions = [pos for i, pos in enumerate(frag_b.donor_positions) if i not in idx]
+                frag_b.start = frag_b.positions[0]
+                frag_b.end = frag_b.positions[-1]
+                frag_b.size -= len(overlapped_pos_list)
