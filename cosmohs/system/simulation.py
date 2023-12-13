@@ -18,6 +18,8 @@ from core.invasion import genome_wide_sei, dloop_formation, trigger_extension
 from core.elongation import triplet_checking, zippering
 from core.disruption import fragment_disruption, dloop_disruption
 
+from core.core import invasion
+
 from classes.genome import Genome
 from classes.donor import Donor
 from classes.filament import Filament
@@ -287,108 +289,34 @@ class Simu(object):
                 global_vars.timepoint = 0
                 
                 h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(m_size-1, 1, 1, 2)
-                for h in range(h_trials):
-                    rr = random.random()
-                    if rr < h_free / h_trials:
-                        # genome_wide_sei + zipping + dloop_formation
-                        pass
-                    elif rr < (h_free + h_bound) / h_trials:
-                        # koff1
-                        pass
-                    elif rr < (h_free + h_bound + h_dloop) / h_trials:
-                        # koff2
-                        pass
-                    else:
-                        # ke1 + ke2
-                        pass
-                    h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(m_size - 1, 1, 1, 2)
-
+                recomb = False
                 for t in range(timepoints):
-                    global_vars.timepoint = t
+                    for h in range(h_trials):
+                        rr = random.random()
+                        if rr < h_free / h_trials:
+                            invasion(
+                                genome=self.genome,
+                                filament=filament,
+                                donors=self.donors,
+                                dloop_mat=dloop_mat,
+                                kon=self.protocol.kon,
+                                n_triplet=self.protocol.n_triplet,
+                                n_contiguous=self.protocol.n_contiguous
+                            )
+                        elif rr < (h_free + h_bound) / h_trials:
+                            fragment_disruption(filament=filament, koff1=self.protocol.koff1)
+                        elif rr < (h_free + h_bound + h_dloop) / h_trials:
+                            dloop_formation(filament=filament, donors=self.donors, dloop_mat=dloop_mat)
+                        else:
+                            recomb = trigger_extension(
+                                filament=filament,
+                                ke1=self.protocol.ke1,
+                                ke2=self.protocol.ke2,
+                                donors=self.donors
+                            )
+                            if recomb:
+                                break
 
-                    if filament.fragments:
-                        """
-                        #####################################################################
-                        #######           EXTEND FRAGMENTS THAT ARE EXTENDABLE        #######
-                        #####################################################################
-                        """
-                        #   If the filament shares homology somewhere in the genome,
-                        #   it will try to extend the fragment already bound
-                        #   to form bigger and stronger fragment
-                        #   This will only work if the fragment has been previously classified as
-                        #   extendable by the 'pre_extension' function
-                        zippering(
-                            filament=filament,
-                            genome=self.genome,
-                            n_triplet=self.protocol.n_triplet,
-                            n_contiguous=self.protocol.n_contiguous,
-                        )
-
-                    """
-                    #####################################################################
-                    #######           GENOME WIDE SEARCH OF HOMOLOGIES            #######
-                    #####################################################################
-                    """
-
-                    #   Search for every free site on the filament if we can bind another micro-homology
-                    genome_wide_sei(
-                        genome=self.genome,
-                        filament=filament,
-                        donors=self.donors,
-                        kon=self.protocol.kon,
-                    )
-
-                    #   For each new bound micro-homology, we look if they are extendable, at least for pattern of
-                    #       x (parameters 'extendable_size') nts at both right
-                    #       and left of the newly bound micro-homologies
-                    triplet_checking(
-                        filament=filament,
-                        genome=self.genome,
-                        n_triplet=self.protocol.n_triplet,
-                    )
-
-                    """
-                    #####################################################################
-                    #######           MICROHOMOLOGY DISRUPTIONS - KOFF1           #######
-                    #####################################################################
-                    """
-
-                    #   As there is a probability of association called Kon into the function genome_wide_sei,
-                    #   there is also a probability of dissociation called Koff (1)
-                    #   This probability changes,
-                    #   according the size of the bound fragment and the number
-                    #   of homologies that it contains.
-                    fragment_disruption(filament=filament, koff1=self.protocol.koff1)
-                    """
-                    #####################################################################
-                    #######      GENOME INVASION / DLOOP FORMATION  /  KOFF2      #######
-                    #####################################################################
-                    """
-                    #   When we get longer enough fragments bound to the filament and that this one is
-                    #   'touching' a rad54, motor protein, it will trigger the formation of a dloop.
-                    #   For the moment there are few rules:
-                    #       - Only rad54 can move
-                    #       - rad54 only move from 3' to 5'
-                    #       - rad54 movement is stopped if it encounters another rad54,
-                    #           or a too high number of mismatches
-                    dloop_formation(filament=filament, donors=self.donors, dloop_mat=dloop_mat)
-
-                    #   In the same way we have koff (1) to disrupt and regulates microhomologies binding
-                    #   and fragment extensions, we now have koff (2) which acts similar but only over the dloop,
-                    #   also called zipped fragment, because there are stronger, and thus it's harder to disrupt
-                    #   than no zipped fragment.
-                    #   Generally, koff2 << koff1
-
-                    dloop_disruption(filament=filament, koff2=self.protocol.koff2)
-
-                    """    
-                    #####################################################################
-                    #######              PROBABILITY OF DETECTION                 #######
-                    #####################################################################
-                    """
-                    #   probability of detection, as attribute of the PopTimeSeries object,
-                    #   makes the links with the experimental results of DLC and maybe DLE
-                    #   We arbitrary choose a crosslink density of 500 nts
 
                     if t % timestep == 0:
                         time_record = t // timestep
@@ -404,48 +332,166 @@ class Simu(object):
 
                         filament_trace[time_record] = filament.occupancy_state
 
-                    """
-                    #####################################################################
-                    #######       PROBABILITY OF STARTING EXTENSION    / KE1-2    #######
-                    #####################################################################
-                    """
-
-                    #   If there is a dloop at the very end of the filament, i.e., a terminal dloop,
-                    #   There is a probability KE1 to interrupt the homology search process and start
-                    #   to mend the filament at its end
-
-                    #   If the end of the filament isn't zipped or doesn't belong t a dloop,
-                    #   we still look if there are no other dloop formed in front of the end, i.e., internal dloop.
-                    #   If it is the case, there is a probability KE2 to interrupt the homology search process
-                    #   and start to mend the filament at this specific internal site
-                    #   In that case, remaining parts of the filament beyond the selected dloop
-                    #   are cut and the filament is elongated over its donor
-
-                    if trigger_extension(
-                            filament=filament,
-                            ke1=self.protocol.ke1,
-                            ke2=self.protocol.ke2,
-                            donors=self.donors
-                    ):
+                    if recomb:
                         time_record = t // timestep
-                        filament_trace = filament_trace[:time_record+1, :]
+                        filament_trace = filament_trace[:time_record + 1, :]
                         if progressbar:
                             n_pbar.update(timepoints - t)
                             t_pbar.update(timepoints - t)
                             sleep(1e-5)
                         break
 
-                    """
-                    #####################################################################
-                    #######                      RECORDING DATA                   #######
-                    #####################################################################
-                    """
-
                     if progressbar:
                         if t % 10 == 0:
                             t_pbar.update(10)
                         n_pbar.update(1)
                     #   go next time step
+
+                    h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(m_size - 1, 1, 1, 2)
+
+                # for t in range(timepoints):
+                #     global_vars.timepoint = t
+                #
+                #     if filament.fragments:
+                #         """
+                #         #####################################################################
+                #         #######           EXTEND FRAGMENTS THAT ARE EXTENDABLE        #######
+                #         #####################################################################
+                #         """
+                #         #   If the filament shares homology somewhere in the genome,
+                #         #   it will try to extend the fragment already bound
+                #         #   to form bigger and stronger fragment
+                #         #   This will only work if the fragment has been previously classified as
+                #         #   extendable by the 'pre_extension' function
+                #         zippering(
+                #             filament=filament,
+                #             genome=self.genome,
+                #             n_triplet=self.protocol.n_triplet,
+                #             n_contiguous=self.protocol.n_contiguous,
+                #         )
+                #
+                #     """
+                #     #####################################################################
+                #     #######           GENOME WIDE SEARCH OF HOMOLOGIES            #######
+                #     #####################################################################
+                #     """
+                #
+                #     #   Search for every free site on the filament if we can bind another micro-homology
+                #     genome_wide_sei(
+                #         genome=self.genome,
+                #         filament=filament,
+                #         donors=self.donors,
+                #         kon=self.protocol.kon,
+                #     )
+                #
+                #     #   For each new bound micro-homology, we look if they are extendable, at least for pattern of
+                #     #       x (parameters 'extendable_size') nts at both right
+                #     #       and left of the newly bound micro-homologies
+                #     triplet_checking(
+                #         filament=filament,
+                #         genome=self.genome,
+                #         n_triplet=self.protocol.n_triplet,
+                #     )
+                #
+                #     """
+                #     #####################################################################
+                #     #######           MICROHOMOLOGY DISRUPTIONS - KOFF1           #######
+                #     #####################################################################
+                #     """
+                #
+                #     #   As there is a probability of association called Kon into the function genome_wide_sei,
+                #     #   there is also a probability of dissociation called Koff (1)
+                #     #   This probability changes,
+                #     #   according the size of the bound fragment and the number
+                #     #   of homologies that it contains.
+                #     fragment_disruption(filament=filament, koff1=self.protocol.koff1)
+                #     """
+                #     #####################################################################
+                #     #######      GENOME INVASION / DLOOP FORMATION  /  KOFF2      #######
+                #     #####################################################################
+                #     """
+                #     #   When we get longer enough fragments bound to the filament and that this one is
+                #     #   'touching' a rad54, motor protein, it will trigger the formation of a dloop.
+                #     #   For the moment there are few rules:
+                #     #       - Only rad54 can move
+                #     #       - rad54 only move from 3' to 5'
+                #     #       - rad54 movement is stopped if it encounters another rad54,
+                #     #           or a too high number of mismatches
+                #     dloop_formation(filament=filament, donors=self.donors, dloop_mat=dloop_mat)
+                #
+                #     #   In the same way we have koff (1) to disrupt and regulates microhomologies binding
+                #     #   and fragment extensions, we now have koff (2) which acts similar but only over the dloop,
+                #     #   also called zipped fragment, because there are stronger, and thus it's harder to disrupt
+                #     #   than no zipped fragment.
+                #     #   Generally, koff2 << koff1
+                #
+                #     dloop_disruption(filament=filament, koff2=self.protocol.koff2)
+                #
+                #     """
+                #     #####################################################################
+                #     #######              PROBABILITY OF DETECTION                 #######
+                #     #####################################################################
+                #     """
+                #     #   probability of detection, as attribute of the PopTimeSeries object,
+                #     #   makes the links with the experimental results of DLC and maybe DLE
+                #     #   We arbitrary choose a crosslink density of 500 nts
+                #
+                #     if t % timestep == 0:
+                #         time_record = t // timestep
+                #         filament.get_binding_states(
+                #             t=time_record,
+                #             donors=self.donors,
+                #             pop_timeseries=pop_time_series,
+                #             binding_timeseries=sc_binding_ts,
+                #             invasion_mat=invasion_mat,
+                #             dloop_mat=dloop_mat,
+                #             cross_linking=self.protocol.crosslink_density
+                #         )
+                #
+                #         filament_trace[time_record] = filament.occupancy_state
+                #
+                #     """
+                #     #####################################################################
+                #     #######       PROBABILITY OF STARTING EXTENSION    / KE1-2    #######
+                #     #####################################################################
+                #     """
+                #
+                #     #   If there is a dloop at the very end of the filament, i.e., a terminal dloop,
+                #     #   There is a probability KE1 to interrupt the homology search process and start
+                #     #   to mend the filament at its end
+                #
+                #     #   If the end of the filament isn't zipped or doesn't belong t a dloop,
+                #     #   we still look if there are no other dloop formed in front of the end, i.e., internal dloop.
+                #     #   If it is the case, there is a probability KE2 to interrupt the homology search process
+                #     #   and start to mend the filament at this specific internal site
+                #     #   In that case, remaining parts of the filament beyond the selected dloop
+                #     #   are cut and the filament is elongated over its donor
+                #
+                #     if trigger_extension(
+                #             filament=filament,
+                #             ke1=self.protocol.ke1,
+                #             ke2=self.protocol.ke2,
+                #             donors=self.donors
+                #     ):
+                #         time_record = t // timestep
+                #         filament_trace = filament_trace[:time_record+1, :]
+                #         if progressbar:
+                #             n_pbar.update(timepoints - t)
+                #             t_pbar.update(timepoints - t)
+                #             sleep(1e-5)
+                #         break
+                #
+                #     """
+                #     #####################################################################
+                #     #######                      RECORDING DATA                   #######
+                #     #####################################################################
+                #     """
+                #
+                #     if progressbar:
+                #         if t % 10 == 0:
+                #             t_pbar.update(10)
+                #         n_pbar.update(1)
+                #     #   go next time step
 
                 np.savez_compressed(
                     join(self.dirs["traces"], f"{filament.name}_trace_cell_{cell}.npz"),
