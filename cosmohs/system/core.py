@@ -33,7 +33,7 @@ def invasion(
     ##################################################
     """
 
-    open_sites: np.ndarray = filament.find_open_sites()
+    open_sites: np.ndarray = filament.sites[filament.open_sites]
     if open_sites.size == 0:
         return
 
@@ -214,6 +214,7 @@ def invasion(
     
     frag_a = fragment
     frag_a_pos = set(fragment.positions)
+    frag_to_remove = []
     for frag_b in list(filament.fragments.values()):
         if frag_a.uid == frag_b.uid:
             continue
@@ -221,9 +222,7 @@ def invasion(
         overlapped_pos = frag_a_pos.intersection(frag_b.positions)
         if overlapped_pos:
             if len(overlapped_pos) == frag_b.size:
-                filament.fragments.pop(frag_b.uid)
-                filament.fragments_to_zip.pop(frag_b.uid, None)
-
+                frag_to_remove.append(frag_b)
             else:
                 overlapped_pos_list = list(overlapped_pos)
                 idx = [frag_b.positions.index(pos) for pos in overlapped_pos_list]
@@ -235,6 +234,13 @@ def invasion(
                 frag_b.end = frag_b.positions[-1]
                 frag_b.size -= len(overlapped_pos_list)
 
+    for frag in frag_to_remove:
+        filament.fragments.pop(frag.uid)
+        filament.occupied_sites[frag.positions] = 0
+        held_sites = [p for p in range(frag.start - 7, frag.start) if not filament.occupied_sites[p]]
+        held_sites += [q for q in frag.positions if q in filament.sites]
+        filament.open_sites[held_sites] = 1
+
     for donor in donors:
         if donor.is_matched(fragment):
             filament.records.homologous_matches_count += 1
@@ -242,6 +248,11 @@ def invasion(
 
     filament.records.matches_count += 1
     filament.fragments[match] = fragment
+
+    to_hold = [p for p in range(fragment.start-7, fragment.start)]
+    to_hold += [q for q in fragment.positions if q in filament.sites]
+    filament.occupied_sites[fragment.positions] = 1
+    filament.open_sites[to_hold] = 0
 
     go_dloop = False
     if stop_right == "rad54":
@@ -371,13 +382,15 @@ def invasion(
             dloop_mat.dloop_size[filament.name][dloop.donor_bin].append(dloop.size)
 
     filament.fragments.pop(fragment.uid)
-    filament.fragments_to_zip.pop(fragment.uid)
+
 
 """"
 ###########################################################
 #######      PROBABILITY OF STARTING EXTENSION      #######
 ###########################################################
 """
+
+
 def trigger_extension(ke1: float, ke2: float, filament: Filament, donors: List[Donor]) -> bool:
 
     """
@@ -561,6 +574,11 @@ def fragment_disruption(filament: Filament, koff1: float):
         filament.records.koff1_disruptions_cum_size += fragment.size
         filament.fragments.pop(fragment.uid)
 
+        filament.occupied_sites[fragment.positions] = 0
+        held_sites = [p for p in range(fragment.start - 7, fragment.start) if not filament.occupied_sites[p]]
+        held_sites += [q for q in fragment.positions if q in filament.sites]
+        filament.open_sites[held_sites] = 1
+
 
 """"
 #####################################################################
@@ -597,3 +615,7 @@ def dloop_disruption(filament: Filament, koff2: int | float):
         filament.records.koff2_disruptions_cum_size += filament.dloops[dloop.uid].size
         filament.dloops.pop(dloop.uid)
 
+        filament.occupied_sites[dloop.positions] = 0
+        held_sites = [p for p in range(dloop.start - 7, dloop.start) if not filament.occupied_sites[p]]
+        held_sites += [q for q in dloop.positions if q in filament.sites]
+        filament.open_sites[held_sites] = 1

@@ -104,6 +104,9 @@ class Filament(object):
         self._sites: np.array = np.arange(self._nb_sites, dtype=np.int16)
         self._proteins_locked_sites: np.array = np.array([], dtype=np.int16)
 
+        self.occupied_sites: np.array = np.zeros(self._length, dtype=bool)
+        self.open_sites: np.array = np.ones(self._nb_sites, dtype=bool)
+
         # fragments and dloops related attributes
         self.fragments: Dict[int: Fragment] = {}
         self.dloops: Dict[int: Dloop] = {}
@@ -137,7 +140,7 @@ class Filament(object):
         return self._global_vars.cell
 
     @property
-    def indices(self):
+    def sites(self):
         return self._sites
 
     @property
@@ -171,12 +174,10 @@ class Filament(object):
         """
 
         self.fragments = {}
-        self.fragments_to_extend = {}
-        self.nascent_fragments = {}
-        self.fragments_to_zip = {}
         self.dloops = {}
         self.occupancy_state = np.zeros(self._length, dtype=np.int8)
-        self._proteins_locked_sites: np.array = np.array([], dtype=np.int16)
+        self.occupied_sites: np.array = np.zeros(self._length, dtype=bool)
+        self.open_sites: np.array = np.ones(self._nb_sites, dtype=bool)
         self.records = exp.FilamentRecordData()
         self.nb_rad54 = 0
         self.nb_rdh54 = 0
@@ -186,7 +187,7 @@ class Filament(object):
 
     """
     #############################################
-    Filament & Microhomologies related functions
+    Filament & Micro-homologies related functions
     #############################################
     """
 
@@ -335,7 +336,8 @@ class Filament(object):
             stoichiometric coefficient of D-loops.
 
         """
-        h_free = Filament.get_binding_trials(self.find_open_sites(), n)
+        open_sites = self.sites[self.open_sites]
+        h_free = Filament.get_binding_trials(open_sites, n)
         h_bound = len(self.fragments)
         h_dloop = len(self.dloops)
         h_trials = a * h_free + b * h_bound + c * h_dloop
@@ -575,9 +577,13 @@ class Filament(object):
         for p in positions[:, 0]:
             for j in range(p - (self.microsize - 1), p):
                 proteins_locked_sites.add(j)
-        self._proteins_locked_sites = np.array(sorted(proteins_locked_sites))
-        mask = np.isin(self._proteins_locked_sites, self.indices)
-        self._proteins_locked_sites = self._proteins_locked_sites[mask]
+
+        proteins_locked_sites = np.array(sorted(proteins_locked_sites))
+        mask = np.isin(proteins_locked_sites, self.sites)
+        proteins_locked_sites = proteins_locked_sites[mask]
+
+        self.occupied_sites[positions.ravel()] = 1
+        self.open_sites[proteins_locked_sites] = 0
 
     def count_invaded_nts(self):
         """

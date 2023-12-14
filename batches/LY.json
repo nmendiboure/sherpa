@@ -2,12 +2,12 @@
   "batch": {
     "params": {
       "seed": 999,
-      "timepoints": 6000,
+      "timepoints": 20000,
       "timestep_capture": 10,
       "cpu": 1,
-      "cells": 1,
+      "cells": 5,
       "binsize": 20000,
-      "profiler": true,
+      "profiler": false,
       "progressbar": true,
       "single_plots": 10,
       "plots": ["trajectories", "heatmaps", "barplots", "traces"],
@@ -33,7 +33,7 @@
     "mode": "",
     "params":[
       {
-        "kon": 0.01,
+        "kon": 0.1,
         "koff1": 0.01,
         "koff2": 0.001,
         "ke1": 1e-06,
