@@ -131,7 +131,7 @@ def invasion(
             break
 
         if triplet_counter % 3 == 0:
-            m_triplet = 0
+            mm_triplet = 0
 
         f = filament.sequence[fragment_pos_right]
         d = donor_chr_seq[current_donor_pos_right]
@@ -180,7 +180,7 @@ def invasion(
             break
 
         if triplet_counter % 3 == 0:
-            m_triplet = 0
+            mm_triplet = 0
 
         f = filament.sequence[fragment_pos_left]
         d = donor_chr_seq[current_donor_pos_left]
@@ -290,10 +290,10 @@ def invasion(
             mega_dloops.append(mega_dloop)
             dloops_to_remove.append(dloop)
 
-    # if the two mega_dloops are overlapping on the position of the new_dloop object
+    # If the two mega_dloops are overlapping on the position of the new_dloop object,
     # special case where the new_dloop is located just before an existing dloop (5' end)
     #  and thus form a 1st mega_dloop. But then, the new_dloop is also adjacent to another
-    #  existing dloop (3' end) and thus form a 2nd mega_dloop. The 1st and 2nd mega_dloops
+    #  existing dloop (3' end) and thus forms a 2nd mega_dloop. The 1st and 2nd mega_dloops
     #  are overlapping on the position of the new_dloop
     # in other words, the new_dloop is adjacent to two existing dloops, we have to merge them
     if len(mega_dloops) > 1:
@@ -324,7 +324,7 @@ def invasion(
                 filament.records.dloops_count -= 1
             mega_dloops.remove(dloop)
 
-    # if the list dloops_to_remove is not empty
+    # if the list dloops_to_remove is not empty,
     # it means that the new_dloop is adjacent to at least one existing dloop
     if len(dloops_to_remove) > 0:
         #   we remove the dloop that have been merged into a mega_dloop
@@ -372,5 +372,3 @@ def invasion(
 
     filament.fragments.pop(fragment.uid)
     filament.fragments_to_zip.pop(fragment.uid)
-
-
