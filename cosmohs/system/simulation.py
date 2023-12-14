@@ -13,12 +13,7 @@ from datetime import datetime
 from typing import List, Dict
 
 import utils.tools as tools
-
-from core.invasion import genome_wide_sei, dloop_formation, trigger_extension
-from core.elongation import triplet_checking, zippering
-from core.disruption import fragment_disruption, dloop_disruption
-
-from core.core import invasion
+import system.core as core
 
 from classes.genome import Genome
 from classes.donor import Donor
@@ -294,7 +289,7 @@ class Simu(object):
                     for h in range(h_trials):
                         rr = random.random()
                         if rr < h_free / h_trials:
-                            invasion(
+                            core.invasion(
                                 genome=self.genome,
                                 filament=filament,
                                 donors=self.donors,
@@ -304,11 +299,11 @@ class Simu(object):
                                 n_contiguous=self.protocol.n_contiguous
                             )
                         elif rr < (h_free + h_bound) / h_trials:
-                            fragment_disruption(filament=filament, koff1=self.protocol.koff1)
+                            core.fragment_disruption(filament=filament, koff1=self.protocol.koff1)
                         elif rr < (h_free + h_bound + h_dloop) / h_trials:
-                            dloop_formation(filament=filament, donors=self.donors, dloop_mat=dloop_mat)
+                            core.dloop_disruption(filament=filament, koff2=self.protocol.koff2)
                         else:
-                            recomb = trigger_extension(
+                            recomb = core.trigger_extension(
                                 filament=filament,
                                 ke1=self.protocol.ke1,
                                 ke2=self.protocol.ke2,
@@ -316,7 +311,6 @@ class Simu(object):
                             )
                             if recomb:
                                 break
-
 
                     if t % timestep == 0:
                         time_record = t // timestep
