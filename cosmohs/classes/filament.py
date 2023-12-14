@@ -46,12 +46,6 @@ class Filament(object):
         Array to store the sites where proteins -rad54 & -rdh54 are locked.
     fragments: dict
         Dictionary to store fragments of the filament.
-    nascent_fragments: dict
-        Dictionary to store nascent fragments of the filament.
-    fragments_to_extend: dict
-        Dictionary to store fragments to extend.
-    fragments_to_zip: dict
-        Dictionary to store fragments to zip.
     dloops: dict
         Dictionary to store D-loops.
     _microhomology_size: int
@@ -112,9 +106,6 @@ class Filament(object):
 
         # fragments and dloops related attributes
         self.fragments: Dict[int: Fragment] = {}
-        self.nascent_fragments: Dict[int: Fragment] = {}
-        self.fragments_to_extend: Dict[int: Fragment] = {}
-        self.fragments_to_zip: Dict[int: Fragment] = {}
         self.dloops: Dict[int: Dloop] = {}
 
         # MHs related attributes
