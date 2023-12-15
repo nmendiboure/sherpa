@@ -4,8 +4,6 @@ import plotly.graph_objs as go
 from time import time
 from typing import List, Dict
 from collections import defaultdict
-from numba import njit
-
 
 import system.experiment as exp
 from classes.fragment import Fragment, Dloop
@@ -342,7 +340,6 @@ class Filament(object):
         return h_trials, h_free, h_bound, h_dloop
 
     @staticmethod
-    @njit
     def get_binding_trials(open_sites: np.ndarray, n: int):
         """
         Calculate the number of binding tries for a given set of open sites.

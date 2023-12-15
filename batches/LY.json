@@ -2,7 +2,7 @@
   "batch": {
     "params": {
       "seed": 999,
-      "timepoints": 20000,
+      "timepoints": 40000,
       "timestep_capture": 10,
       "cpu": 1,
       "cells": 1,

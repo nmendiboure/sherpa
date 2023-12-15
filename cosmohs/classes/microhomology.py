@@ -1,12 +1,10 @@
 import random
 import numpy as np
-from numba import njit
 from Bio.Seq import Seq
 
 from classes.genome import Genome
 
 
-@njit
 def subset_index(array, chr_id,  bin_id):
     return array[(array[:, 0] == chr_id) & (array[:, 3] == bin_id)]
 
