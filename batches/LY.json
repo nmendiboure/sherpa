@@ -5,7 +5,7 @@
       "timepoints": 20000,
       "timestep_capture": 10,
       "cpu": 1,
-      "cells": 5,
+      "cells": 1,
       "binsize": 20000,
       "profiler": false,
       "progressbar": true,
