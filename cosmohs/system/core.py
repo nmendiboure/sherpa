@@ -11,22 +11,7 @@ from classes.donor import Donor
 import utils.tools as tools
 
 
-def invasion(
-        genome: Genome,
-        filament: Filament,
-        donors: List[Donor],
-        dloop_mat: exp.DloopContacts,
-        kon: float,
-        n_triplet: int,
-        n_contiguous: int,
-) -> None:
-
-    """
-    Parameters
-    Returns
-    -------
-    """
-
+def kmer_sampling(genome: Genome, filament: Filament, kon: float) -> Fragment | None:
     """
     ##################################################
     #######   GENOME WIDE SEARCH KMER SEEDING  #######
@@ -40,6 +25,7 @@ def invasion(
     index = int(random.random() * open_sites.size)
     match = open_sites[index]
     proba = kon * filament.micro_probabilities[match]
+
     if random.random() >= proba:
         return
 
@@ -63,6 +49,54 @@ def invasion(
     fragment.donor_strand = match_strand
     fragment.donor_bin = match_bin
 
+    return fragment
+
+
+def check_for_overlaps(filament: Filament, fragment: Fragment):
+    """
+    ####################################
+    #####    CHECK FOR OVERLAPS    #####
+    ####################################
+    """
+
+    frag_a = fragment
+    frag_a_pos = set(fragment.positions)
+    frag_to_remove = []
+    for frag_b in list(filament.fragments.values()):
+        if frag_a.uid == frag_b.uid:
+            continue
+
+        overlapped_pos = frag_a_pos.intersection(frag_b.positions)
+        if overlapped_pos:
+            if len(overlapped_pos) == frag_b.size:
+                frag_to_remove.append(frag_b)
+            else:
+                overlapped_pos_list = list(overlapped_pos)
+                idx = [frag_b.positions.index(pos) for pos in overlapped_pos_list]
+                frag_b.positions = [pos for pos in frag_b.positions if pos not in overlapped_pos_list]
+                frag_b.mismatches_positions = \
+                    [pos for pos in frag_b.mismatches_positions if pos not in overlapped_pos_list]
+                frag_b.donor_positions = [pos for i, pos in enumerate(frag_b.donor_positions) if i not in idx]
+                frag_b.start = frag_b.positions[0]
+                frag_b.end = frag_b.positions[-1]
+                frag_b.size -= len(overlapped_pos_list)
+
+    for frag in frag_to_remove:
+        filament.fragments.pop(frag.uid)
+        filament.occupied_sites[frag.positions] = 0
+        held_sites = [p for p in range(frag.start - 7, frag.start) if not filament.occupied_sites[p]]
+        held_sites += [q for q in frag.positions if q in filament.sites]
+        filament.open_sites[held_sites] = 1
+
+
+def extension(
+        genome: Genome,
+        filament: Filament,
+        donors: List[Donor],
+        fragment: Fragment,
+        n_triplet: int,
+        n_contiguous: int
+):
     """
     ##################################################
     ###########     KMER ELONGATION       ############
@@ -115,6 +149,7 @@ def invasion(
     current_donor_pos_right = donor_pos + fragment.size - 1
 
     triplet_counter = 0
+    first_right = True
     while True:
         fragment_pos_right += 1
         current_donor_pos_right += 1
@@ -136,6 +171,10 @@ def invasion(
         f = filament.sequence[fragment_pos_right]
         d = donor_chr_seq[current_donor_pos_right]
         if f != d:
+            if first_right:
+                stop_right = 'mm'
+                break
+
             mm_triplet += 1
             if mm_triplet > n_triplet:
                 stop_right = 'mm'
@@ -147,6 +186,7 @@ def invasion(
 
             fragment.mismatches_positions.append(fragment_pos_right)
 
+        first_right = False
         fragment.sequence += f
         fragment.size += 1
         fragment.end = fragment_pos_right
@@ -167,6 +207,7 @@ def invasion(
     mismatches_positions_left: list = []
 
     triplet_counter = 0
+    first_left = True
     while True:
         fragment_pos_left -= 1
         current_donor_pos_left -= 1
@@ -185,6 +226,10 @@ def invasion(
         f = filament.sequence[fragment_pos_left]
         d = donor_chr_seq[current_donor_pos_left]
         if f != d:
+            if first_left:
+                stop_left = 'mm'
+                break
+
             mm_triplet += 1
             if mm_triplet > n_triplet:
                 stop_left = 'mm'
@@ -196,6 +241,7 @@ def invasion(
 
             mismatches_positions_left.append(fragment_pos_left)
 
+        first_left = False
         fragment.sequence = f + fragment.sequence
         fragment.size += 1
         fragment.start = fragment_pos_left
@@ -206,65 +252,24 @@ def invasion(
     fragment.donor_positions = donor_positions_left[::-1] + fragment.donor_positions
     fragment.mismatches_positions = mismatches_positions_left[::-1] + fragment.mismatches_positions
 
-    """
-    ####################################
-    #####    CHECK FOR OVERLAPS    #####
-    ####################################
-    """
-    
-    frag_a = fragment
-    frag_a_pos = set(fragment.positions)
-    frag_to_remove = []
-    for frag_b in list(filament.fragments.values()):
-        if frag_a.uid == frag_b.uid:
-            continue
-
-        overlapped_pos = frag_a_pos.intersection(frag_b.positions)
-        if overlapped_pos:
-            if len(overlapped_pos) == frag_b.size:
-                frag_to_remove.append(frag_b)
-            else:
-                overlapped_pos_list = list(overlapped_pos)
-                idx = [frag_b.positions.index(pos) for pos in overlapped_pos_list]
-                frag_b.positions = [pos for pos in frag_b.positions if pos not in overlapped_pos_list]
-                frag_b.mismatches_positions = \
-                    [pos for pos in frag_b.mismatches_positions if pos not in overlapped_pos_list]
-                frag_b.donor_positions = [pos for i, pos in enumerate(frag_b.donor_positions) if i not in idx]
-                frag_b.start = frag_b.positions[0]
-                frag_b.end = frag_b.positions[-1]
-                frag_b.size -= len(overlapped_pos_list)
-
-    for frag in frag_to_remove:
-        filament.fragments.pop(frag.uid)
-        filament.occupied_sites[frag.positions] = 0
-        held_sites = [p for p in range(frag.start - 7, frag.start) if not filament.occupied_sites[p]]
-        held_sites += [q for q in frag.positions if q in filament.sites]
-        filament.open_sites[held_sites] = 1
+    check_for_overlaps(filament=filament, fragment=fragment)
 
     for donor in donors:
         if donor.is_matched(fragment):
             filament.records.homologous_matches_count += 1
             break
 
+    fragment.edges = [stop_left, stop_right]
     filament.records.matches_count += 1
-    filament.fragments[match] = fragment
+    filament.update(fragment, "add")
 
-    to_hold = [p for p in range(fragment.start-7, fragment.start)]
-    to_hold += [q for q in fragment.positions if q in filament.sites]
-    filament.occupied_sites[fragment.positions] = 1
-    filament.open_sites[to_hold] = 0
 
-    go_dloop = False
-    if stop_right == "rad54":
-        rad54_mask = fragment.positions[-filament.rad54_footprint:]
-        rad54_inner_mismatches = [m for m in fragment.mismatches_positions if m in rad54_mask]
-        if np.any(np.diff(rad54_inner_mismatches) <= filament.rad54_alpha):
-            return
-        go_dloop = True
-
-    if not go_dloop:
-        return
-
+def dloop_formation(
+        filament: Filament,
+        fragment: Fragment,
+        donors: List[Donor],
+        dloop_mat: exp.DloopContacts
+):
     """
     ####################################
     #####     D-LOOP FORMATION     #####
@@ -382,6 +387,45 @@ def invasion(
             dloop_mat.dloop_size[filament.name][dloop.donor_bin].append(dloop.size)
 
     filament.fragments.pop(fragment.uid)
+
+
+def invasion(
+        genome: Genome,
+        filament: Filament,
+        donors: List[Donor],
+        dloop_mat: exp.DloopContacts,
+        kon: float,
+        n_triplet: int,
+        n_contiguous: int,
+):
+
+    """
+    Parameters
+    Returns
+    -------
+    """
+
+    fragment = kmer_sampling(genome=genome, filament=filament, kon=kon)
+    if not fragment:
+        return
+
+    extension(
+        genome=genome, filament=filament, donors=donors,
+        fragment=fragment, n_triplet=n_triplet, n_contiguous=n_contiguous
+    )
+
+    go_dloop = False
+    if fragment.edges[1] == "rad54":
+        rad54_mask = fragment.positions[-filament.rad54_footprint:]
+        rad54_inner_mismatches = [m for m in fragment.mismatches_positions if m in rad54_mask]
+        if np.any(np.diff(rad54_inner_mismatches) <= filament.rad54_alpha):
+            return
+        go_dloop = True
+
+    if not go_dloop:
+        return
+    else:
+        dloop_formation(filament=filament, fragment=fragment, donors=donors, dloop_mat=dloop_mat)
 
 
 """"
@@ -572,12 +616,8 @@ def fragment_disruption(filament: Filament, koff1: float):
     if random.random() < weighted_koff1:
         filament.records.koff1_disruptions_count += 1
         filament.records.koff1_disruptions_cum_size += fragment.size
-        filament.fragments.pop(fragment.uid)
 
-        filament.occupied_sites[fragment.positions] = 0
-        held_sites = [p for p in range(fragment.start - 7, fragment.start) if not filament.occupied_sites[p]]
-        held_sites += [q for q in fragment.positions if q in filament.sites]
-        filament.open_sites[held_sites] = 1
+        filament.update(fragment, "pop")
 
 
 """"
@@ -613,9 +653,5 @@ def dloop_disruption(filament: Filament, koff2: int | float):
     if random.random() < weighted_koff2:
         filament.records.koff2_disruptions_count += 1
         filament.records.koff2_disruptions_cum_size += filament.dloops[dloop.uid].size
-        filament.dloops.pop(dloop.uid)
 
-        filament.occupied_sites[dloop.positions] = 0
-        held_sites = [p for p in range(dloop.start - 7, dloop.start) if not filament.occupied_sites[p]]
-        held_sites += [q for q in dloop.positions if q in filament.sites]
-        filament.open_sites[held_sites] = 1
+        filament.update(dloop, "pop")

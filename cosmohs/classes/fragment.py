@@ -17,7 +17,6 @@ class Fragment(object):
         self.donor_chr = 'null'
         self.donor_strand = 'null'
         self.donor_bin = 'null'
-        self.donor_type = 'null'
 
 
 class Dloop(object):

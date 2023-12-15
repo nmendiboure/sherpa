@@ -395,6 +395,28 @@ class Filament(object):
         free_sites = np.where(occupancy == 0)[0]
         return free_sites
 
+    def update(self, segment: Fragment | Dloop, action: str):
+        n = self.microsize - 1
+        sites = [p for p in range(segment.start - 7, segment.start)]
+        sites += [po for po in segment.positions if po in self.sites]
+        positions = segment.positions
+        if action == "add":
+            if isinstance(segment, Fragment):
+                self.fragments[segment.uid] = segment
+            elif isinstance(segment, Dloop):
+                self.dloops[segment.uid] = segment
+            self.occupied_sites[positions] = 1
+            self.open_sites[sites] = 0
+        elif action == "pop":
+            positions = [pos for pos in positions if pos in self.rad54_rdh54_positions]
+            sites = [s for s in sites if s in self.rad54_rdh54_positions]
+            if isinstance(segment, Fragment):
+                self.fragments.pop(segment.uid)
+            elif isinstance(segment, Dloop):
+                self.dloops.pop(segment.uid)
+            self.occupied_sites[positions] = 0
+            self.open_sites[sites] = 1
+
     def homology_percentage(self, homologies: int):
         """
         Calculate and record the percentage of homologies at different levels.
