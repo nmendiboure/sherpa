@@ -83,8 +83,8 @@ def check_for_overlaps(filament: Filament, fragment: Fragment):
 
     for frag in frag_to_remove:
         filament.fragments.pop(frag.uid)
-        filament.occupied_sites[frag.positions] = 0
-        held_sites = [p for p in range(frag.start - 7, frag.start) if not filament.occupied_sites[p]]
+        filament.occupied_nts[frag.positions] = 0
+        held_sites = [p for p in range(frag.start - 7, frag.start) if not filament.occupied_nts[p]]
         held_sites += [q for q in frag.positions if q in filament.sites]
         filament.open_sites[held_sites] = 1
 
@@ -104,20 +104,20 @@ def extension(
     """
 
     invaded_pos = filament.get_invaded_nts()
-    rad54_pos, rdh54_pos, rad_rdh54_pos = [np.array([]) for _ in range(3)]
+    rad54_pos, rdh54_pos, both_pos = [np.array([]) for _ in range(3)]
     if len(filament.rad54_rdh54_positions[:, -1]) > 0:
+        both_pos = filament.rad54_rdh54_positions[:, -1]
         if len(filament.rad54_positions) > 0:
             rad54_pos = filament.rad54_positions[:, -1]
         if len(filament.rdh54_positions):
             rdh54_pos = filament.rdh54_positions[:, -1]
-        rad_rdh54_pos = filament.rad54_rdh54_positions[:, -1]
 
     boundary_left = 0
     boundary_right = filament.length - 1
-    if len(rad_rdh54_pos):
-        boundary_left = tools.find_nearest(array=rad_rdh54_pos, key=fragment.uid, mode='lower', mini=0)
+    if len(both_pos):
+        boundary_left = tools.find_nearest(array=both_pos, key=fragment.uid, mode='lower', mini=0)
         boundary_right = tools.find_nearest(
-            array=rad_rdh54_pos, key=fragment.uid, mode='upper', maxi=filament.length - 1)
+            array=both_pos, key=fragment.uid, mode='upper', maxi=filament.length - 1)
 
     if boundary_left == 0 and boundary_left not in rad54_pos:
         boundary_left -= 1
@@ -505,7 +505,7 @@ def trigger_extension(ke1: float, ke2: float, filament: Filament, donors: List[D
 """
 
 
-def compute_koff1(koff: float, x: int) -> float:
+def compute_koff1(koff: float, x: int):
     """
     Calculate a weighted koff1 value based on the number of homologies.
 
@@ -548,7 +548,7 @@ def compute_koff1(koff: float, x: int) -> float:
         return koff / 128
 
 
-def compute_koff2(koff: float, x: int) -> float:
+def compute_koff2(koff: float, x: int):
     """
     Calculate a weighted koff1 value based on the size of the dloop.
 
@@ -587,71 +587,46 @@ def compute_koff2(koff: float, x: int) -> float:
         return koff / 100
 
 
-def fragment_disruption(filament: Filament, koff1: float):
+def disruption(filament: Filament, koff: float, koff_type: int):
     """
-    Remove fragments and micro-homologies from a RAD51 object that have been
-    disrupted based on the koff1 probability.
+    Disrupt either fragments or dloops in RAD51 objects based on the given probability.
 
     Parameters
     ----------
     filament : Filament Object
         A filament object containing current filament identity, length,
-        sequence, and micro-homologies.
-    koff1 : float
-        Basal dissociation probability for micro-homology and fragment.
+        sequence, micro-homologies, and dloops.
+    koff : float
+        Basal dissociation probability.
+    koff_type : int
+        Type of koff to perform (1 for 'fragment' or 2 for 'dloop').
     """
 
-    if not filament.fragments:
-        return
-    elif len(filament.fragments) == 1:
-        fragment = list(filament.fragments.values())[0]
+    if koff_type == 1:
+        elements = filament.fragments
+        compute_koff = compute_koff1
+        record_attr = 'koff1_disruptions'
+    elif koff_type == 2:
+        elements = filament.dloops
+        compute_koff = compute_koff2
+        record_attr = 'koff2_disruptions'
     else:
-        index = int(random.random() * len(filament.fragments))
-        fragment = list(filament.fragments.values())[index]
+        raise ValueError("Invalid disruption type. Choose 1 or 2.")
 
-    nb_homologies = fragment.size - len(fragment.mismatches_positions)
-    weighted_koff1 = compute_koff1(koff=koff1, x=nb_homologies)
-
-    # Draw at random a float between [0, 1[ with uniform low
-    if random.random() < weighted_koff1:
-        filament.records.koff1_disruptions_count += 1
-        filament.records.koff1_disruptions_cum_size += fragment.size
-
-        filament.update(fragment, "pop")
-
-
-""""
-#####################################################################
-#######               KOFF2 / DLOOP DISRUPTION                #######
-#####################################################################
-"""
-
-
-def dloop_disruption(filament: Filament, koff2: int | float):
-    """
-    Disrupt dloops in RAD51 and RAD54 objects based on the koff2 probability.
-
-    Parameters
-    ----------
-    filament : Filament Object
-        A filament object containing current filament identity, length,
-        sequence, and micro-homologies.
-    koff2 : int | float
-        Basal dissociation probability for dloops.
-    """
-
-    if not filament.dloops:
+    if not elements:
         return
-    elif len(filament.dloops) == 1:
-        dloop = list(filament.dloops.values())[0]
-    else:
-        index = int(random.random() * len(filament.dloops))
-        dloop = list(filament.dloops.values())[index]
 
-    weighted_koff2 = compute_koff2(koff2, dloop.size)
-    #   Draw at random a float between [0, 1[ with uniform low
-    if random.random() < weighted_koff2:
-        filament.records.koff2_disruptions_count += 1
-        filament.records.koff2_disruptions_cum_size += filament.dloops[dloop.uid].size
+    index = int(random.random() * len(elements))
+    element = list(elements.values())[index]
 
-        filament.update(dloop, "pop")
+    weighted_koff = compute_koff(koff, element.size)
+
+    if random.random() < weighted_koff:
+        current_count = getattr(filament.records, record_attr + '_count')
+        current_cum_size = getattr(filament.records, record_attr + '_cum_size')
+
+        setattr(filament.records, record_attr + '_count', current_count + 1)
+        setattr(filament.records, record_attr + '_cum_size', current_cum_size + element.size)
+
+        filament.update(element, "pop")
+

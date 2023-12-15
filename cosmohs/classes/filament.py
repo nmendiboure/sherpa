@@ -42,8 +42,6 @@ class Filament(object):
         Number of sites in the filament.
     _sites: numpy.ndarray
         Array to store the sites of the filament.
-    _proteins_locked_sites: numpy.ndarray
-        Array to store the sites where proteins -rad54 & -rdh54 are locked.
     fragments: dict
         Dictionary to store fragments of the filament.
     dloops: dict
@@ -102,9 +100,9 @@ class Filament(object):
         # sites related attributes
         self._nb_sites = self._length - micro_size + 1
         self._sites: np.array = np.arange(self._nb_sites, dtype=np.int16)
-        self._proteins_locked_sites: np.array = np.array([], dtype=np.int16)
+        self._locked_sites: np.array = np.array([], dtype=np.int16)
 
-        self.occupied_sites: np.array = np.zeros(self._length, dtype=bool)
+        self.occupied_nts: np.array = np.zeros(self._length, dtype=bool)
         self.open_sites: np.array = np.ones(self._nb_sites, dtype=bool)
 
         # fragments and dloops related attributes
@@ -176,7 +174,7 @@ class Filament(object):
         self.fragments = {}
         self.dloops = {}
         self.occupancy_state = np.zeros(self._length, dtype=np.int8)
-        self.occupied_sites: np.array = np.zeros(self._length, dtype=bool)
+        self.occupied_nts: np.array = np.zeros(self._length, dtype=bool)
         self.open_sites: np.array = np.ones(self._nb_sites, dtype=bool)
         self.records = exp.FilamentRecordData()
         self.nb_rad54 = 0
@@ -372,50 +370,33 @@ class Filament(object):
         binding_tries = non_overlapping_sites + overlapping_groups
         return binding_tries
 
-    def find_open_sites(self) -> np.array:
-        """
-        Find open sites on the filament. An open site is a site that is neither occupied
-        by a protein nor a fragment nor a D-loop.
-        """
-
-        n = self.microsize - 1
-        occupancy = np.zeros(self._nb_sites, dtype=np.int8)
-        occupancy[self._proteins_locked_sites] = 1
-
-        for fragment in self.fragments.values():
-            start = max(0, fragment.start - n)
-            end = fragment.end + 1
-            occupancy[start: end] = 1
-
-        for dloop in self.dloops.values():
-            start = max(0, dloop.start - n)
-            end = dloop.end + 1
-            occupancy[start: end] = 1
-
-        free_sites = np.where(occupancy == 0)[0]
-        return free_sites
-
     def update(self, segment: Fragment | Dloop, action: str):
         n = self.microsize - 1
-        sites = [p for p in range(segment.start - 7, segment.start)]
-        sites += [po for po in segment.positions if po in self.sites]
         positions = segment.positions
         if action == "add":
             if isinstance(segment, Fragment):
                 self.fragments[segment.uid] = segment
             elif isinstance(segment, Dloop):
                 self.dloops[segment.uid] = segment
-            self.occupied_sites[positions] = 1
+
+            sites = [p for p in range(segment.start - n, segment.start)] + positions
+            sites = [s for s in sites if s in self.sites]
+            self.occupied_nts[positions] = 1
             self.open_sites[sites] = 0
+
         elif action == "pop":
-            positions = [pos for pos in positions if pos in self.rad54_rdh54_positions]
-            sites = [s for s in sites if s in self.rad54_rdh54_positions]
             if isinstance(segment, Fragment):
                 self.fragments.pop(segment.uid)
             elif isinstance(segment, Dloop):
                 self.dloops.pop(segment.uid)
-            self.occupied_sites[positions] = 0
+
+            sites = [p for p in range(segment.start - n, segment.start) if not self.occupied_nts[p]] + positions
+            sites = [s for s in sites if s not in self._locked_sites and s in self.sites]
+            self.occupied_nts[positions] = 0
             self.open_sites[sites] = 1
+
+        else:
+            raise ValueError("Invalid action: choose between 'add' or 'pop'")
 
     def homology_percentage(self, homologies: int):
         """
@@ -595,17 +576,16 @@ class Filament(object):
         self.rad54_positions = rad54_positions
         self.rdh54_positions = rdh54_positions
 
-        proteins_locked_sites = set(positions.ravel())
+        locked_sites = set(positions.ravel())
         for p in positions[:, 0]:
             for j in range(p - (self.microsize - 1), p):
-                proteins_locked_sites.add(j)
+                locked_sites.add(j)
+        locked_sites = np.array(sorted(locked_sites))
+        mask = np.isin(locked_sites, self.sites)
 
-        proteins_locked_sites = np.array(sorted(proteins_locked_sites))
-        mask = np.isin(proteins_locked_sites, self.sites)
-        proteins_locked_sites = proteins_locked_sites[mask]
-
-        self.occupied_sites[positions.ravel()] = 1
-        self.open_sites[proteins_locked_sites] = 0
+        locked_sites = locked_sites[mask]
+        self._locked_sites = locked_sites
+        self.open_sites[locked_sites] = 0
 
     def count_invaded_nts(self):
         """

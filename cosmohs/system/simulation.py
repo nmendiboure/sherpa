@@ -299,9 +299,9 @@ class Simu(object):
                                 n_contiguous=self.protocol.n_contiguous
                             )
                         elif rr < (h_free + h_bound) / h_trials:
-                            core.fragment_disruption(filament=filament, koff1=self.protocol.koff1)
+                            core.disruption(filament=filament, koff=self.protocol.koff1, koff_type=1)
                         elif rr < (h_free + h_bound + h_dloop) / h_trials:
-                            core.dloop_disruption(filament=filament, koff2=self.protocol.koff2)
+                            core.disruption(filament=filament, koff=self.protocol.koff2, koff_type=2)
                         else:
                             recomb = core.trigger_extension(
                                 filament=filament,
