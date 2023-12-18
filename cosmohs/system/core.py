@@ -18,15 +18,17 @@ def kmer_sampling(genome: Genome, filament: Filament, kon: float) -> Fragment | 
     ##################################################
     """
 
+    if random.random() >= kon:
+        return
+
     open_sites: np.ndarray = filament.sites[filament.open_sites]
     if open_sites.size == 0:
         return
 
     index = int(random.random() * open_sites.size)
     match = open_sites[index]
-    proba = kon * filament.micro_probabilities[match]
 
-    if random.random() >= proba:
+    if random.random() >= filament.micro_probabilities[match]:
         return
 
     kmer = filament.microhomologies[match]
