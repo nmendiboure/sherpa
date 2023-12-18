@@ -2,10 +2,10 @@
   "batch": {
     "params": {
       "seed": 999,
-      "timepoints": 100000,
+      "timepoints": 50000,
       "timestep_capture": 10,
       "cpu": 1,
-      "cells": 1,
+      "cells": 10,
       "binsize": 20000,
       "profiler": false,
       "progressbar": true,
@@ -38,15 +38,15 @@
     "mode": "",
     "params":[
       {
-        "kon": 120.0,
-        "koff1": 0.33,
-        "koff2": 0.01,
+        "kon": 0.01,
+        "koff1": 0.01,
+        "koff2": 0.001,
         "ke1": 0.000001,
         "ke2": 0.000001,
         "prop_rad54": 0.003,
         "prop_rdh54": 0.001,
         "rad54_footprint": 30,
-        "rad54_alpha": 5,
+        "rad54_alpha": 4,
         "n_triplet": 1,
         "n_contiguous": 1
       }
