@@ -1,4 +1,4 @@
-from typing import List, Any
+from typing import List
 
 import classes.genome as gnm
 import classes.fragment as frg

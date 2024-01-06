@@ -28,10 +28,10 @@ def kmer_sampling(genome: Genome, filament: Filament, kon: float) -> Fragment | 
     index = int(random.random() * open_sites.size)
     match = open_sites[index]
 
-    if random.random() >= filament.micro_probabilities[match]:
+    if random.random() >= filament.kmers_proba[match]:
         return
 
-    kmer = filament.microhomologies[match]
+    kmer = filament.kmers[match]
     bins_to_idx_list = list(filament.contacts_bins["bins_to_idx"].keys())
     bins_cum_weights = filament.contacts_bins["cum_weights"]
 
@@ -39,14 +39,14 @@ def kmer_sampling(genome: Genome, filament: Filament, kon: float) -> Fragment | 
     match_bin = bins_to_idx_list[bisect.bisect(bins_cum_weights[match, :], x)]
     match_info = kmer.set_location(genome=genome, current_bin=match_bin)
     match_chr, match_strand, match_pos = match_info
-    match_seq = filament.microhomologies[match].sequence
+    match_seq = filament.kmers[match].sequence
 
     fragment = Fragment(sequence=match_seq, uid=match)
-    fragment.positions = [m for m in range(match, match + filament.microsize)]
+    fragment.positions = [m for m in range(match, match + filament.ksize)]
     fragment.creation_time = filament.time
     fragment.start = match
-    fragment.end = match + filament.microsize - 1
-    fragment.donor_positions = [match_pos + i for i in range(filament.microsize)]
+    fragment.end = match + filament.ksize - 1
+    fragment.donor_positions = [match_pos + i for i in range(filament.ksize)]
     fragment.donor_chr = match_chr
     fragment.donor_strand = match_strand
     fragment.donor_bin = match_bin

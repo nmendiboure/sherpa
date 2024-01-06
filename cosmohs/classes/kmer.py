@@ -9,19 +9,19 @@ def subset_index(array, chr_id,  bin_id):
     return array[(array[:, 0] == chr_id) & (array[:, 3] == bin_id)]
 
 
-class MicroHomology(object):
+class Kmer(object):
     """
-    This class represents a microhomology sequence and its frequency of occurrence in a reference genome.
+    This class represents a kmer sequence and its frequency of occurrence in a reference genome.
 
 
     Attributes
     ----------
     sequence : Seq
-        The sequence of the microhomology.
+        The sequence of the kmer.
     uid : int
-        The unique identifier of the microhomology.
+        The unique identifier of the kmer.
     genome_count : int
-        The number of occurrences of the microhomology in the whole genome.
+        The number of occurrences of the kmer in the whole genome.
     """
 
     def __init__(self, sequence: str, uid: int):
@@ -29,9 +29,9 @@ class MicroHomology(object):
         Parameters:
         ______________
         sequence: str
-            wished sequence of the microhomology
+            wished sequence of the kmer
         uid : int,
-            wished unique identifier of the microhomology
+            wished unique identifier of the kmer
         """
         self.sequence: str = str.lower(sequence)
         self.uid: str | int = uid

@@ -8,7 +8,7 @@ from collections import defaultdict
 import system.experiment as exp
 from classes.fragment import Fragment, Dloop
 from classes.donor import Donor
-from classes.microhomology import MicroHomology
+from classes.kmer import Kmer
 
 from system.global_vars import GlobalVars
 
@@ -44,16 +44,14 @@ class Filament(object):
         Dictionary to store fragments of the filament.
     dloops: dict
         Dictionary to store D-loops.
-    _microhomology_size: int
-        Size of the microhomology.
-    mh_spacings: int
-        Spacings in microhomology.
-    microhomologies: list
-        A list to store microhomologies.
-    micro_occurrences: numpy.ndarray
-        Array to store occurrences of microhomologies.
-    micro_probabilities: numpy.ndarray
-        Array to store probabilities of microhomologies.
+    _ksize: int
+        Size of the kmer.
+    kmers: list
+        A list to store kmers.
+    kmers_occ: numpy.ndarray
+        Array to store occurrences of kmers.
+    kmers_proba: numpy.ndarray
+        Array to store probabilities of kmers.
     nb_rad54: int
         Number of RAD54 proteins.
     nb_rdh54: int
@@ -70,7 +68,7 @@ class Filament(object):
         alpha is 1 / x bp mismatch allowed inside a RAD54 to trigger dloop formation.
 
     """
-    def __init__(self, sequence: str, name: str, micro_size: int):
+    def __init__(self, sequence: str, name: str, ksize: int):
         """
         Constructs all the necessary attributes for the filament object.
 
@@ -80,8 +78,8 @@ class Filament(object):
             Sequence of the filament.
         name: str
             Name of the filament.
-        micro_size: int
-            Size of the microhomology.
+        ksize: int
+            Size of the kmer.
         """
 
         # Class GlobalVars is a singleton that contains global variables, namely the current timepoint
@@ -96,7 +94,7 @@ class Filament(object):
         self.records: exp.FilamentRecordData = exp.FilamentRecordData()
 
         # sites related attributes
-        self._nb_sites = self._length - micro_size + 1
+        self._nb_sites = self._length - ksize + 1
         self._sites: np.array = np.arange(self._nb_sites, dtype=np.int16)
         self._locked_sites: np.array = np.array([], dtype=np.int16)
 
@@ -108,11 +106,10 @@ class Filament(object):
         self.dloops: Dict[int: Dloop] = {}
 
         # MHs related attributes
-        self._microhomology_size: int = micro_size
-        self.mh_spacings: int = 3
-        self.microhomologies: List[MicroHomology] = []
-        self.micro_occurrences: np.ndarray = np.zeros(self._nb_sites, dtype=np.int64)
-        self.micro_probabilities: np.ndarray = np.zeros(self._nb_sites, dtype=np.float64)
+        self._ksize: int = ksize
+        self.kmers: List[Kmer] = []
+        self.kmers_occ: np.ndarray = np.zeros(self._nb_sites, dtype=np.int64)
+        self.kmers_proba: np.ndarray = np.zeros(self._nb_sites, dtype=np.float64)
 
         # RAD54 & RDH54 related attributes
         self.nb_rad54: int = 0
@@ -144,12 +141,8 @@ class Filament(object):
         return self._nb_sites
 
     @property
-    def microsize(self):
-        return self._microhomology_size
-
-    @property
-    def spacing(self):
-        return self.mh_spacings
+    def ksize(self):
+        return self._ksize
 
     def check_rad54_footprint(self):
         """
@@ -187,29 +180,29 @@ class Filament(object):
     #############################################
     """
 
-    def make_microhomologies(self, prebinned_index: dict):
+    def make_kmers(self, prebinned_index: dict):
         """
-        Generate a list of MicroHomology objects based on the given prebinned_index and update
-        the microhomologies occurrences array.
+        Generate a list of kmer objects based on the given prebinned_index and update
+        the kmers occurrences array.
 
         Parameters
         ----------
         prebinned_index : dict
-            The dictionary containing the prebinned indices for the microhomologies.
+            The dictionary containing the prebinned indices for the kmers.
         """
-        microhomologies_list: List = []
+        kmers_list: List = []
         for i in range(self._nb_sites):
-            kmer = str.lower(self.sequence[i: i + self.microsize])
-            new_micro = MicroHomology(sequence=kmer, uid=i)
+            kmer = str.lower(self.sequence[i: i + self.ksize])
+            new_micro = Kmer(sequence=kmer, uid=i)
             new_micro.genome_count = prebinned_index[kmer].shape[0]
             new_micro.index = prebinned_index[kmer]
-            self.micro_occurrences[i] = new_micro.genome_count
-            microhomologies_list.append(new_micro)
-        self.microhomologies = microhomologies_list
+            self.kmers_occ[i] = new_micro.genome_count
+            kmers_list.append(new_micro)
+        self.kmers = kmers_list
 
-    def microhomologies_distribution_scatter(self, output_dir: str, mean: bool = True, median: bool = True):
+    def kmers_distribution_scatter(self, output_dir: str, mean: bool = True, median: bool = True):
         """
-        Create a scatter plot of the distribution of microhomologies and save it to a file.
+        Create a scatter plot of the distribution of kmers and save it to a file.
 
         Parameters
         ----------
@@ -221,9 +214,9 @@ class Filament(object):
             If True, median line is drawn on the plot.
         """
 
-        occ = self.micro_occurrences
+        occ = self.kmers_occ
         uid = np.arange(len(occ))
-        micro_size = self.microsize
+        micro_size = self.ksize
         mean_val = np.mean(occ)
         median_val = np.median(occ)
 
@@ -272,8 +265,8 @@ class Filament(object):
             )
 
         fig.update_layout(
-            title=f"Microhomologies of size {micro_size} occurrence's distribution in the whole genome",
-            xaxis_title="Microhomology's position",
+            title=f"kmers of size {micro_size} occurrence's distribution in the whole genome",
+            xaxis_title="kmer's position",
             yaxis_title="Number of occurrences in the genome",
             xaxis=dict(
                 showgrid=False,
@@ -299,7 +292,7 @@ class Filament(object):
             ),
             annotations=annotations
         )
-        fig.write_image(f"{output_dir}/{self.name}_microhomologies_distribution.png")
+        fig.write_image(f"{output_dir}/{self.name}_kmers_distribution.png")
 
     """
     ####################################
@@ -368,7 +361,7 @@ class Filament(object):
         return binding_tries
 
     def update(self, segment: Fragment | Dloop, action: str):
-        n = self.microsize - 1
+        n = self.ksize - 1
         positions = segment.positions
         if action == "add":
             if isinstance(segment, Fragment):
