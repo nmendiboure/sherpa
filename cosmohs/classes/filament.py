@@ -568,7 +568,7 @@ class Filament(object):
 
         locked_sites = set(positions.ravel())
         for p in positions[:, 0]:
-            for j in range(p - (self.microsize - 1), p):
+            for j in range(p - (self.ksize - 1), p):
                 locked_sites.add(j)
         locked_sites = np.array(sorted(locked_sites))
         mask = np.isin(locked_sites, self.sites)

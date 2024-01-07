@@ -318,7 +318,7 @@ class Batch(object):
 
             mh_prob = new_filament.contacts_bins['cum_weights'][:, -1].copy()
             k_boost = math.floor(math.log10(1/max(mh_prob)))
-            new_filament.micro_probabilities = mh_prob * 10**k_boost
+            new_filament.kmers_proba = mh_prob * 10**k_boost
             new_filament.kmers_distribution_scatter(self.dirs['batch'])
             self.filaments.append(new_filament)
 
