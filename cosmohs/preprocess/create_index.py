@@ -12,6 +12,7 @@ from utils.tools import detect_delimiter
 
 from sshic_manager import format_contacts
 
+# TODO : rewrite everything
 
 def split_chr_in_bins(bin_size: int, chr_sizes: dict) -> list:
     """
@@ -234,10 +235,9 @@ def compute_full_kmers_binning(
         kmers_binned_mat[ii_kmer] = bin_counts
         kmers_binned_index[kmer] = kmer_mat_pos
 
-    kmers_binned_mat_norm = kmers_binned_mat / kmers_binned_mat.sum()
     np.savez_compressed(
         join(matrix_dir, f"{binned_file_prefix}_{b//1000}kb.npz"),
-        matrix=kmers_binned_mat_norm,
+        matrix=kmers_binned_mat,
         sequences=np.array(kmers_list, dtype='<U8'),
         bins=np.array(chr_bins_list, dtype='<U22')
     )
@@ -302,14 +302,13 @@ def create_probability_matrix(
     df_sshic = pd.read_csv(sshic_path, sep=detect_delimiter(sshic_path))
     sshic_freq_mat = df_sshic["frequencies"].to_numpy()
     weight_mat = kmers_matrix * sshic_freq_mat
-    cum_weight_mat = np.cumsum(weight_mat, axis=1)
+    weight_mat_norm = weight_mat / weight_mat.sum()
 
-    weight_mat = np.round(weight_mat, decimals=10)
-    cum_weight_mat = np.round(cum_weight_mat, decimals=10)
+    cum_weight_mat = np.cumsum(weight_mat_norm, axis=1)
     outputs_prefix = f"{filament_name}_{gnm_name}_k{k_size}_{bins_size//1000}kb"
     np.savez_compressed(
         join(matrix_dir, f"{outputs_prefix}_weights.npz"),
-        matrix=weight_mat,
+        matrix=weight_mat_norm,
         sequences=kmers_list,
         bins=kmers_bins
     )
@@ -410,11 +409,20 @@ if __name__ == '__main__':
         working_dir=os.getcwd(),
         kmer_size=8,
         cpu=16,
-        bins_list=[10000, 20000],
+        bins_list=[20000],
         sequences_name="Rad51-filaments.tsv",
         sshic_samples=["AD403_frequencies.tsv"],
         sshic_refined_name="AD403_refined",
         probes_to_keep=['18605', '18611', '18614', '18589'],
     )
+
+    testMat = np.load("../../data/inputs/matrix/S288c_k8_20kb.npz")
+    Mat = testMat["matrix"]
+    hic = pd.read_csv("../../data/inputs/sshic/AD403_refined_20kb.tsv", sep="\t")["frequencies"].to_numpy()
+    Mat2 = Mat * hic
+    Mat2_norm = Mat2 / Mat2.sum()
+    cumMat = np.cumsum(Mat2_norm, axis=1)
+
+    pass
 
 
