@@ -85,7 +85,7 @@ def count_all_kmers(kmers_occ: dict, chr_bins: list, binning: int, hic: pd.DataF
     if cpu > 1:
         with Pool(cpu) as p:
             results = p.map(kmer_bin_count, args)
-            kmers_counts = {kmer: counts for kmer, counts in zip(kmers_occ.keys(), results)}
+            kmers_counts = {kmer: counts for kmer, counts in results}
             kmers_counts = dict(sorted(kmers_counts.items(), key=lambda x: x[0].lower()))
     else:
         kmers_counts = {}
@@ -118,10 +118,10 @@ def extract_sub_mat(mat: np.ndarray, kmers_list: list, sub_kmers_list: list):
 
 
 def main():
-    cpu = cpu_count()
+    cpu = 16
     bin_size = 20000
     kmer_size = 8
-    kmers_list = sorted(generate_kmers(kmer_size, "acgt"))[:100]
+    kmers_list = sorted(generate_kmers(kmer_size, "acgt"))
     
     # paths
     cwd = os.getcwd()
@@ -130,6 +130,10 @@ def main():
     index_dir = join(inputs_dir, "index")
     matrix_dir = join(inputs_dir, "matrix")
     sshic_dir = join(inputs_dir, "sshic")
+    if not exists(index_dir):
+        os.mkdir(index_dir)
+    if not exists(matrix_dir):
+        os.mkdir(matrix_dir)
 
     # genome
     genome = Genome("S288c")
@@ -139,17 +143,25 @@ def main():
         9: 439888, 10: 745751, 11: 666816, 12: 1078177, 13: 924431, 14: 784333, 15: 1091291, 16: 948066
     }
     chr_bins = split_chr_in_bins(bin_size, chr_info)
-    df_hic = pd.read_csv(join(sshic_dir, "AD403_refined_20kb.tsv"), sep="\t")
+    df_hic = pd.read_csv(join(sshic_dir, "AD403_20kb.tsv"), sep="\t")
 
     # filaments
     df_seq: pd.DataFrame = pd.read_csv(join(inputs_dir, "Rad51-filaments.tsv"), sep="\t")
     dict_seq = df_seq.set_index("name")["sequence"].to_dict()
 
     # index kmers
-    kmers_occ = index_all_kmers(genome, kmers_list, bin_size, cpu=cpu)
+    if exists(join(index_dir, "kmersIndex20kb.pkl")):
+        with open(join(index_dir, "kmersIndex20kb.pkl"), "rb") as f:
+            kmers_occ = pickle.load(f)
+    else:
+        kmers_occ = index_all_kmers(genome, kmers_list, bin_size, cpu=cpu)
 
     # binned kmers matrix
-    kmers_mat = count_all_kmers(kmers_occ, chr_bins, bin_size, df_hic, cpu=cpu)
+    if exists(join(matrix_dir, "kmersMat20kb.pkl")):
+        with open(join(matrix_dir, "kmersMat20kb.pkl"), "rb") as f:
+            kmers_mat = pickle.load(f)
+    else:
+        kmers_mat = count_all_kmers(kmers_occ, chr_bins, bin_size, df_hic, cpu=cpu)
 
     # extract sub matrix & save
     for fil in df_seq["name"]:
