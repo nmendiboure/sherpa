@@ -148,15 +148,23 @@ def main():
     # index kmers
     kmers_occ = index_all_kmers(genome, kmers_list, bin_size, cpu=cpu)
 
-    # count kmers
-    kmers_counts = count_all_kmers(kmers_occ, chr_bins, bin_size, df_hic, cpu=cpu)
+    # binned kmers matrix
+    kmers_mat = count_all_kmers(kmers_occ, chr_bins, bin_size, df_hic, cpu=cpu)
 
-    # extract sub matrix
+    # extract sub matrix & save
     for fil in df_seq["name"]:
         sub_kmers_list = split_sequence(dict_seq[fil], kmer_size)
         sub_kmers_occ = extract_sub_index(kmers_occ, sub_kmers_list)
-        sub_kmers_counts = extract_sub_mat(kmers_counts, kmers_list, sub_kmers_list)
+        sub_kmers_mat = extract_sub_mat(kmers_mat, kmers_list, sub_kmers_list)
+        with open(join(index_dir, f"{fil}_kmersIndex20kb.pkl"), "wb") as f:
+            pickle.dump(sub_kmers_occ, f)
+        np.savez_compressed(join(matrix_dir, f"{fil}_kmersMat20kb.npz"), mat=sub_kmers_mat)
 
+    with open(join(index_dir, "kmersIndex20kb.pkl"), "wb") as f:
+        pickle.dump(kmers_occ, f)
+
+    with open(join(matrix_dir, "kmersMat20kb.pkl"), "wb") as f:
+        pickle.dump(kmers_mat, f)
 
 
 if __name__ == '__main__':
