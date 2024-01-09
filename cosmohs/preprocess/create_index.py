@@ -398,7 +398,7 @@ def main(
                 create_probability_matrix(
                     bins_size=bn,
                     kmers_mat_path=join(matrix_folder, filament, f"{sub_kmers_prefix}.npz"),
-                    sshic_path=join(sshic_folder, f"{sshic_refined_name}_{bn//1000}kb.tsv")
+                    sshic_path=join(sshic_folder, f"{sshic_refined_name}")
                 )
 
 
@@ -411,14 +411,14 @@ if __name__ == '__main__':
         cpu=16,
         bins_list=[20000],
         sequences_name="Rad51-filaments.tsv",
-        sshic_samples=["AD403_frequencies.tsv"],
-        sshic_refined_name="AD403_refined",
+        sshic_samples=["AD403.tsv"],
+        sshic_refined_name="AD403_20kb.tsv",
         probes_to_keep=['18605', '18611', '18614', '18589'],
     )
 
     testMat = np.load("../../data/inputs/matrix/S288c_k8_20kb.npz")
     Mat = testMat["matrix"]
-    hic = pd.read_csv("../../data/inputs/sshic/AD403_refined_20kb.tsv", sep="\t")["frequencies"].to_numpy()
+    hic = pd.read_csv("../../data/inputs/sshic/AD403_20kb.tsv", sep="\t")["frequencies"].to_numpy()
     Mat2 = Mat * hic
     Mat2_norm = Mat2 / Mat2.sum()
     cumMat = np.cumsum(Mat2_norm, axis=1)
