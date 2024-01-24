@@ -18,7 +18,7 @@ import system.core as core
 from classes.genome import Genome
 from classes.donor import Donor
 from classes.filament import Filament
-from system.global_vars import GlobalVars
+from classes.singleton import GlobalVars
 from system.protocol import SimuProtocol
 import system.experiment as exp
 
