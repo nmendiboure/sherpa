@@ -24,7 +24,7 @@ class Filament(object):
         self.__contacts_matrix: np.ndarray = np.array([], dtype=np.int64)
         self.__nb_sites = self.__length - ksize + 1
         self.__sites_array: np.array = np.arange(self.__nb_sites)
-        self.__sites__set: Set[int] = set(self.__sites_array)
+        self.__sites_set: Set[int] = set(self.__sites_array)
         self.__locked_sites: Set[int] = set()
         
         self.__occupied_nts: np.array = np.zeros(self.__length, dtype=bool)
