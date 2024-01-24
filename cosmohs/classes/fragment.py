@@ -1,78 +1,167 @@
-from typing import List, Set
+from typing import List, Set, Optional
 
 
-class Fragment(object):
-    def __init__(self, sequence, uid):
+class Fragment:
+    def __init__(self, uid: Optional[int] = None, sequence: str = "", creation_time: Optional[int] = None) -> None:
+        self.__uid: int = uid if uid is not None else 0
+        self.__creation_time: int = creation_time if creation_time is not None else 0
+        self.__size: int = 0
+        self.__start: int = 0
+        self.__end: int = 0
+        self.__positions: List[int] = []
+        self.__mismatches: Set[int] = set()
 
-        self.sequence = sequence
-        self.uid = uid
-        self.size = len(self.sequence)
-        self.positions: List[int] = []
-        self.start: int = 0
-        self.end: int = 0
-        self.mismatches_positions: List[int] = []
-        self.donor_positions: List[int] = []
-        self.edges: List[str] = []
-        self.creation_time = 0
-        self.donor_chr = 'null'
-        self.donor_strand = 'null'
-        self.donor_bin = 'null'
+        self.__sequence: str = sequence
+        self.__edge5prime: str = ""
+        self.__edge3prime: str = ""
 
+        self.__donor_chr: int = 0
+        self.__donor_strand: int = 0
+        self.__donor_start: int = 0
+        self.__donor_end: int = 0
+        self.__donor_bin: int = 0
+        self.__donor_positions: List[int] = []
 
-class Dloop(object):
-    def __init__(self, time: int):
+    """
+    #############################
+    ##### Inline getters ########
+    #############################
+    """
 
-        self.creation_time: int = time
-        self.uid: int = 0
-        self.start: int = 0
-        self.end: int = 0
-        self.size: int = 0
-        self.edges: List[str] = []
-        self.positions: List[int] = []
-        self.donor_positions: List[int] = []
-        self.donor_chr: str = ""
-        self.donor_strand: str = ""
-        self.donor_bin: str = ""
+    @property
+    def uid(self) -> int:
+        return self.__uid
 
-        self.inception: Set[Dloop] = set()
+    @property
+    def creation_time(self) -> int:
+        return self.__creation_time
 
-    def create_from_fragment(self, fragment: Fragment):
-        self.uid: int = fragment.end
-        self.start: int = fragment.start
-        self.end: int = fragment.end
-        self.size: int = fragment.size
-        self.edges: List[str] = fragment.edges
-        self.positions: List[int] = fragment.positions
-        self.donor_positions: List[int] = fragment.donor_positions
-        self.donor_chr: str = fragment.donor_chr
-        self.donor_strand: str = fragment.donor_strand
-        self.donor_bin: str = fragment.donor_bin
+    @property
+    def donor_bin(self) -> int:
+        return self.__donor_bin
 
-    def create_from_dloops(self, dloop1: 'Dloop', dloop2: 'Dloop'):
-        if any([dloop1.inception, dloop2.inception]):
-            self.inception = dloop1.inception.union(dloop2.inception)
-        else:
-            self.inception = {dloop1, dloop2}
+    @property
+    def donor_chr(self) -> int:
+        return self.__donor_chr
 
-        self.uid: int = dloop2.uid
-        self.start: int = dloop1.start
-        self.end: int = dloop2.end
-        self.size: int = self.end - self.start + 1
-        self.edges: List[str] = [dloop1.edges[0], dloop2.edges[1]]
-        self.positions: List[int] = dloop1.positions + dloop2.positions
-        self.donor_positions: List[int] = dloop1.donor_positions + dloop2.donor_positions
-        self.donor_chr: str = dloop1.donor_chr
-        self.donor_strand: str = dloop1.donor_strand
-        self.donor_bin: str = dloop1.donor_bin
+    @property
+    def donor_end(self) -> int:
+        return self.__donor_end
 
-    def is_adjacent(self, other: 'Dloop') -> int:
-        """
-        Check if two dloops are adjacent to each other on the filament and on the donor.
-        """
-        if self.donor_chr == other.donor_chr and self.donor_strand == other.donor_strand:
-            if self.end == other.start - 1 and self.donor_positions[-1] == other.donor_positions[0] - 1:
-                return 1
-            elif self.start == other.end + 1 and self.donor_positions[0] == other.donor_positions[-1] + 1:
-                return 2
+    @property
+    def donor_positions(self) -> List[int]:
+        return self.__donor_positions
 
-        return 0
+    @property
+    def donor_start(self) -> int:
+        return self.__donor_start
+
+    @property
+    def donor_strand(self) -> int:
+        return self.__donor_strand
+
+    @property
+    def edge_5_prime(self) -> str:
+        return self.__edge5prime
+
+    @property
+    def edge_3_prime(self) -> str:
+        return self.__edge3prime
+
+    @property
+    def end(self) -> int:
+        return self.__end
+
+    @property
+    def mismatches(self) -> Set[int]:
+        return self.__mismatches
+
+    @property
+    def positions(self) -> List[int]:
+        return self.__positions
+
+    @property
+    def sequence(self) -> str:
+        return self.__sequence
+
+    @property
+    def size(self) -> int:
+        return self.__size
+
+    @property
+    def start(self) -> int:
+        return self.__start
+
+    """
+    #############################
+    ##### Inline setters ########
+    #############################
+    """
+
+    @uid.setter
+    def uid(self, uid: int) -> None:
+        self.__uid = uid
+
+    @creation_time.setter
+    def creation_time(self, time: int) -> None:
+        self.__creation_time = time
+
+    @donor_bin.setter
+    def donor_bin(self, bin: int) -> None:
+        self.__donor_bin = bin
+
+    @donor_chr.setter
+    def donor_chr(self, chr: int) -> None:
+        self.__donor_chr = chr
+
+    @donor_end.setter
+    def donor_end(self, end: int) -> None:
+        self.__donor_end = end
+
+    @donor_positions.setter
+    def donor_positions(self, positions: List[int]) -> None:
+        self.__donor_positions = positions
+
+    @donor_start.setter
+    def donor_start(self, start: int) -> None:
+        self.__donor_start = start
+
+    @donor_strand.setter
+    def donor_strand(self, strand: int) -> None:
+        self.__donor_strand = strand
+
+    @edge_5_prime.setter
+    def edge_5_prime(self, edge: str) -> None:
+        self.__edge5prime = edge
+
+    @edge_3_prime.setter
+    def edge_3_prime(self, edge: str) -> None:
+        self.__edge3prime = edge
+
+    @end.setter
+    def end(self, end: int) -> None:
+        self.__end = end
+
+    @mismatches.setter
+    def mismatches(self, mismatches: Set[int]) -> None:
+        self.__mismatches = mismatches
+
+    @positions.setter
+    def positions(self, positions: List[int]) -> None:
+        self.__positions = positions
+
+    @sequence.setter
+    def sequence(self, sequence: str) -> None:
+        self.__sequence = sequence
+
+    @size.setter
+    def size(self, size: int) -> None:
+        self.__size = size
+
+    @start.setter
+    def start(self, start: int) -> None:
+        self.__start = start
+
+    # Methods with type hints
+    def add_mismatches(self, mismatch: int) -> None:
+        self.__mismatches.add(mismatch)

@@ -6,7 +6,8 @@ from typing import List, Dict
 from collections import defaultdict
 
 import system.experiment as exp
-from classes.fragment import Fragment, Dloop
+from classes.fragment import Fragment
+from classes.dloop import Dloop
 from classes.donor import Donor
 from classes.kmer import Kmer
 

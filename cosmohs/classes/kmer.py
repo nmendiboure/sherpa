@@ -1,61 +1,89 @@
 import random
 import numpy as np
-from Bio.Seq import Seq
+from typing import Optional, Tuple
 
 from classes.genome import Genome
 
 
-def subset_index(array, chr_id,  bin_id):
-    return array[(array[:, 0] == chr_id) & (array[:, 3] == bin_id)]
-
-
 class Kmer(object):
+    def __init__(self, sequence: str, uid: int, matrix: Optional[np.array] = None):
+
+        self.__uid: str | int = uid
+        self.__sequence: str = str.lower(sequence)
+        self.__size: int = len(sequence)
+        self.__genome_count: int = matrix.shape[0] if matrix is not None else 0
+        self.__matrix: np.array = matrix
+
     """
-    This class represents a kmer sequence and its frequency of occurrence in a reference genome.
-
-
-    Attributes
-    ----------
-    sequence : Seq
-        The sequence of the kmer.
-    uid : int
-        The unique identifier of the kmer.
-    genome_count : int
-        The number of occurrences of the kmer in the whole genome.
+    #############################
+    ##### Inline getters ########
+    #############################
     """
 
-    def __init__(self, sequence: str, uid: int):
-        """
-        Parameters:
-        ______________
-        sequence: str
-            wished sequence of the kmer
-        uid : int,
-            wished unique identifier of the kmer
-        """
-        self.sequence: str = str.lower(sequence)
-        self.uid: str | int = uid
-        self.genome_count: int = 0
-        self.index: np.array = np.array([], dtype=int)
+    @property
+    def uid(self) -> str | int:
+        return self.__uid
 
-    def set_location(self, genome: Genome, current_bin: str):
-        chrom, bin_start, bin_end = current_bin.split('_')
-        chr_id = int(chrom[3:])
-        bin_start = int(bin_start)
+    @property
+    def sequence(self) -> str:
+        return self.__sequence
 
-        all_candidates = subset_index(self.index, chr_id, bin_start)
+    @property
+    def size(self) -> int:
+        return self.__size
+
+    @property
+    def genome_count(self) -> int:
+        return self.__genome_count
+
+    @property
+    def matrix(self) -> np.array:
+        return self.__matrix
+
+    """
+    #############################
+    ##### Inline setters ########
+    #############################
+    """
+
+    @uid.setter
+    def uid(self, uid: str | int) -> None:
+        self.__uid = uid
+
+    @sequence.setter
+    def sequence(self, sequence: str) -> None:
+        self.__sequence = sequence
+
+    @size.setter
+    def size(self, size: int) -> None:
+        self.__size = size
+
+    @genome_count.setter
+    def genome_count(self, genome_count: int) -> None:
+        self.__genome_count = genome_count
+
+    @matrix.setter
+    def matrix(self, matrix: np.array) -> None:
+        self.__matrix = matrix
+
+    """
+    #############################
+    ######### Methods ############
+    #############################
+    """
+
+    def compute_locus(self, genome: Genome, chr_id: int, bin_id: int) -> Tuple[int, int]:
+
+        all_candidates = self.__matrix[(self.__matrix[:, 0] == chr_id) & (self.__matrix[:, 3] == bin_id)]
         if len(all_candidates) == 1:
             index = 0
         else:
             index = int(random.random() * len(all_candidates))
 
         row = all_candidates[index]
-        if row[1] == 1:
-            strand = '5to3'
-            position = row[2]
+        strand = row[1]
+        pos = row[2]
+        if strand == -1:
+            pos = genome.chr_sizes[chr_id] - pos + self.size
 
-        else:
-            strand = '3to5'
-            position = genome.chr_lengths[chrom] - row[2]
-
-        return chrom, strand, position
+        return strand, pos

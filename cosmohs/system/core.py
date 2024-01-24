@@ -5,7 +5,8 @@ from typing import List
 
 import system.experiment as exp
 from classes.filament import Filament
-from classes.fragment import Fragment, Dloop
+from classes.fragment import Fragment
+from classes.dloop import Dloop
 from classes.genome import Genome
 from classes.donor import Donor
 import utils.tools as tools
