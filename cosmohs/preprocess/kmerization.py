@@ -1,7 +1,6 @@
 import os
 from os.path import join, dirname, exists
 import pickle
-import copy
 import numpy as np
 import pandas as pd
 from itertools import product
