@@ -11,6 +11,7 @@ from utils.tools import detect_delimiter
 
 from sshic_manager import format_contacts
 
+
 def split_chr_in_bins(bin_size: int, chr_sizes: dict) -> list:
     chr_bins = []
     for chr_id, size in chr_sizes.items():
@@ -19,9 +20,11 @@ def split_chr_in_bins(bin_size: int, chr_sizes: dict) -> list:
             chr_bins.append(f"chr{chr_id}_{bin_*bin_size}_{(bin_ + 1) * bin_size}")
     return chr_bins
 
+
 def split_sequence(seq: str, kmer: int):
     n = len(seq) - kmer + 1
     return [seq[i:i + kmer].lower() for i in range(n)]
+
 
 def generate_kmers(kmer_size: int, alphabet: str = "acgt"):
     kmers_list = product(alphabet, repeat=kmer_size)
