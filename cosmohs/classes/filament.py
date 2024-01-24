@@ -2,148 +2,81 @@ import random
 import numpy as np
 import plotly.graph_objs as go
 from time import time
-from typing import List, Dict
+from typing import List, Dict, Set
 from collections import defaultdict
 
 import system.experiment as exp
-from classes.fragment import Fragment
-from classes.dloop import Dloop
-from classes.donor import Donor
-from classes.kmer import Kmer
+import classes.fragment as fgt
+import classes.dloop as dlp
+import classes.donor as don
+import classes.kmer as kmr
 
-from system.global_vars import GlobalVars
+from classes.singleton import Singleton
 
 
 class Filament(object):
-    """
-    Represents the flanking sequences of a DSB.
+    def __init__(self, name: str, sequence: str, ksize: int):
 
-    A filament is a nucleo protein filament (NPF) composed of RAD51 and RPA. Some RAD54 and RDH54 (RAD54 paralog)
-    proteins are also present.
+        self.__name: str = name
+        self.__sequence: str = sequence.lower()
+        self.__length: int = len(sequence)
 
-    Attributes
-    ----------
-    _global_vars: object
-        A singleton object of the GlobalVars class that contains global variables.
-    _length: int
-        Length of the filament.
-    sequence: str
-        Sequence of the filament in lowercase.
-    name: str
-        Name of the filament.
-    contacts_bins: dict
-        Dictionary to store contact bins.
-    occupancy_state: numpy.ndarray
-        Array to represent occupancy state.
-    records: exp.FilamentRecordData
-        Data related to filament records.
-    _nb_sites: int
-        Number of sites in the filament.
-    _sites: numpy.ndarray
-        Array to store the sites of the filament.
-    fragments: dict
-        Dictionary to store fragments of the filament.
-    dloops: dict
-        Dictionary to store D-loops.
-    _ksize: int
-        Size of the kmer.
-    kmers: list
-        A list to store kmers.
-    kmers_occ: numpy.ndarray
-        Array to store occurrences of kmers.
-    kmers_proba: numpy.ndarray
-        Array to store probabilities of kmers.
-    nb_rad54: int
-        Number of RAD54 proteins.
-    nb_rdh54: int
-        Number of RDH54 proteins.
-    rad54_rdh54_positions: numpy.ndarray
-        Array to store positions of RAD54 and RDH54 proteins.
-    rad54_positions: numpy.ndarray
-        Array to store positions of RAD54 proteins.
-    rdh54_positions: numpy.ndarray
-        Array to store positions of RDH54 proteins.
-    rad54_footprint: int
-        Footprint (size in bp) of RAD54.
-    rad54_alpha: int
-        alpha is 1 / x bp mismatch allowed inside a RAD54 to trigger dloop formation.
+        self.__contacts_matrix: np.ndarray = np.array([], dtype=np.int64)
+        self.__nb_sites = self.__length - ksize + 1
+        self.__sites_array: np.array = np.arange(self.__nb_sites)
+        self.__sites__set: Set[int] = set(self.__sites_array)
+        self.__locked_sites: Set[int] = set()
+        
+        self.__occupied_nts: np.array = np.zeros(self.__length, dtype=bool)
+        self.__open_sites: np.array = np.ones(self.__nb_sites, dtype=bool)
+        self.__occupancy_state: np.array = np.zeros(self.__length, dtype=np.int8)
+        
+        self.__ksize: int = ksize
+        self.__kmers: List[kmr.Kmer] = []
+        self.__kmers_occ: np.ndarray = np.zeros(self.__nb_sites, dtype=np.int64)
+        self.__kmers_proba: np.ndarray = np.zeros(self.__nb_sites, dtype=np.float64)
+        self.__fragments: Dict[int: fgt.Fragment] = {}
+        self.__dloops: Dict[int: dlp.Dloop] = {}
+
+        self.__nb_rad54: int = 0
+        self.__nb_rdh54: int = 0
+        self.__rad54_footprint = 0
+        self.__rad54_alpha = 0
+        self.__prot54_matrix: np.ndarray = np.array([], dtype=int)
+        self.__rad54_matrix: np.ndarray = np.array([], dtype=int)
+        self.__rdh54_matrix: np.ndarray = np.array([], dtype=int)
+        
+        self.__prot54_vector: np.array = np.array([], dtype=int)
+        self.__rad54_vector: np.array = np.array([], dtype=int)
+        self.__rdh54_vector: np.array = np.array([], dtype=int)
+        
+        self.__timeseries: exp.FilamentRecordData = exp.FilamentRecordData()
 
     """
-    def __init__(self, sequence: str, name: str, ksize: int):
-        """
-        Constructs all the necessary attributes for the filament object.
-
-        Parameters
-        ----------
-        sequence: str
-            Sequence of the filament.
-        name: str
-            Name of the filament.
-        ksize: int
-            Size of the kmer.
-        """
-
-        # Class GlobalVars is a singleton that contains global variables, namely the current timepoint
-        self._global_vars = GlobalVars()
-
-        # Filament related attributes
-        self._length: int = len(sequence)
-        self.sequence: str = sequence.lower()
-        self.name: str = name
-        self.contacts_bins: dict = {}
-        self.occupancy_state: np.array = np.zeros(self._length, dtype=np.int8)
-        self.records: exp.FilamentRecordData = exp.FilamentRecordData()
-
-        # sites related attributes
-        self._nb_sites = self._length - ksize + 1
-        self._sites: np.array = np.arange(self._nb_sites, dtype=np.int16)
-        self._locked_sites: np.array = np.array([], dtype=np.int16)
-
-        self.occupied_nts: np.array = np.zeros(self._length, dtype=bool)
-        self.open_sites: np.array = np.ones(self._nb_sites, dtype=bool)
-
-        # fragments and dloops related attributes
-        self.fragments: Dict[int: Fragment] = {}
-        self.dloops: Dict[int: Dloop] = {}
-
-        # MHs related attributes
-        self._ksize: int = ksize
-        self.kmers: List[Kmer] = []
-        self.kmers_occ: np.ndarray = np.zeros(self._nb_sites, dtype=np.int64)
-        self.kmers_proba: np.ndarray = np.zeros(self._nb_sites, dtype=np.float64)
-
-        # RAD54 & RDH54 related attributes
-        self.nb_rad54: int = 0
-        self.nb_rdh54: int = 0
-        self.rad54_rdh54_positions: np.ndarray = np.array([], dtype=int)
-        self.rad54_positions: np.ndarray = np.array([], dtype=int)
-        self.rdh54_positions: np.ndarray = np.array([], dtype=int)
-        self.rad54_footprint = 0
-        self.rad54_alpha = 0
+    #############################
+    ##### Inline getters ########
+    #############################
+    """
 
     @property
-    def length(self):
-        return self._length
+    def time(self) -> int:
+        return Singleton().get_timepoint()
 
-    @property
-    def time(self):
-        return self._global_vars.timepoint
+    #TODO : to implement on the fly
 
-    @property
-    def cell(self):
-        return self._global_vars.cell
+    """
+    #############################
+    ##### Inline setters ########
+    #############################
+    """
 
-    @property
-    def sites(self):
-        return self._sites
-
-    @property
-    def nb_sites(self):
-        return self._nb_sites
-
-    @property
-    def ksize(self):
-        return self._ksize
+    # TODO : to implement on the fly
+    
+    """
+    #############################
+    ######## Methods ############
+    #############################
+    """
 
     def check_rad54_footprint(self):
         """
@@ -151,55 +84,58 @@ class Filament(object):
         If the footprint is zero, it's set to 1. If the footprint is less than or equal to alpha,
         alpha is set to 1. This function helps maintain the stability of the filament.
         """
-        if self.rad54_footprint == 0:
-            self.rad54_footprint = 1
-        if self.rad54_footprint <= self.rad54_alpha:
-            self.rad54_alpha = self.rad54_footprint - 1
+        if self.__rad54_footprint == 0:
+            self.__rad54_footprint = 1
+        if self.__rad54_footprint <= self.__rad54_alpha:
+            self.__rad54_alpha = self.__rad54_footprint - 1
 
     def clear_occupancies(self):
         """
-        Clear all the occupancy related attributes of the filament.
+        Clear all the occupancy-related attributes of the filament.
         The filament attributes reset include the fragment dictionaries, occupancy state,
         record data, RAD54 and RDH54 counts and positions.
         """
 
-        self.fragments = {}
-        self.dloops = {}
-        self.occupancy_state = np.zeros(self._length, dtype=np.int8)
-        self.occupied_nts: np.array = np.zeros(self._length, dtype=bool)
-        self.open_sites: np.array = np.ones(self._nb_sites, dtype=bool)
-        self.records = exp.FilamentRecordData()
-        self.nb_rad54 = 0
-        self.nb_rdh54 = 0
-        self.rad54_rdh54_positions = np.array([], dtype=int)
-        self.rad54_positions = np.array([], dtype=int)
-        self.rdh54_positions = np.array([], dtype=int)
-
+        self.__fragments = {}
+        self.__dloops = {}
+        self.__occupancy_state = np.zeros(self.__length, dtype=np.int8)
+        self.__occupied_nts: np.array = np.zeros(self.__length, dtype=bool)
+        self.__open_sites: np.array = np.ones(self.__nb_sites, dtype=bool)
+        self.__timeseries = exp.FilamentRecordData()
+        self.__nb_rad54 = 0
+        self.__nb_rdh54 = 0
+        self.__prot54_matrix = np.array([], dtype=int)
+        self.__prot54_vector = np.array([], dtype=int)
+        self.__rad54_matrix = np.array([], dtype=int)
+        self.__rdh54_matrix = np.array([], dtype=int)
+        self.__rad54_vector = np.array([], dtype=int)
+        self.__rdh54_vector = np.array([], dtype=int)
+    
     """
     #############################################
     Filament & Micro-homologies related functions
     #############################################
     """
 
-    def make_kmers(self, prebinned_index: dict):
+    def make_kmers(self, index: Dict[str, np.ndarray]):
         """
         Generate a list of kmer objects based on the given prebinned_index and update
         the kmers occurrences array.
 
         Parameters
         ----------
-        prebinned_index : dict
+        index : dict
             The dictionary containing the prebinned indices for the kmers.
         """
         kmers_list: List = []
-        for i in range(self._nb_sites):
-            kmer = str.lower(self.sequence[i: i + self.ksize])
-            new_micro = Kmer(sequence=kmer, uid=i)
-            new_micro.genome_count = prebinned_index[kmer].shape[0]
-            new_micro.index = prebinned_index[kmer]
-            self.kmers_occ[i] = new_micro.genome_count
+        for i in range(self.__nb_sites):
+            kmer = str.lower(self.__sequence[i: i + self.__ksize])
+            new_micro = kmr.Kmer(sequence=kmer, uid=i)
+            new_micro.genome_count = index[kmer].shape[0]
+            new_micro.index = index[kmer]
+            self.__kmers_occ[i] = new_micro.genome_count
             kmers_list.append(new_micro)
-        self.kmers = kmers_list
+        self.__kmers = kmers_list
 
     def kmers_distribution_scatter(self, output_dir: str, mean: bool = True, median: bool = True):
         """
@@ -215,9 +151,9 @@ class Filament(object):
             If True, median line is drawn on the plot.
         """
 
-        occ = self.kmers_occ
+        occ = self.__kmers_occ
         uid = np.arange(len(occ))
-        micro_size = self.ksize
+        micro_size = self.__ksize
         mean_val = np.mean(occ)
         median_val = np.median(occ)
 
@@ -293,7 +229,7 @@ class Filament(object):
             ),
             annotations=annotations
         )
-        fig.write_image(f"{output_dir}/{self.name}_kmers_distribution.png")
+        fig.write_image(f"{output_dir}/{self.__name}_kmers_distribution.png")
 
     """
     ####################################
@@ -326,10 +262,10 @@ class Filament(object):
             stoichiometric coefficient of D-loops.
 
         """
-        open_sites = self.sites[self.open_sites]
+        open_sites = self.__sites[self.__open_sites]
         h_free = Filament.get_binding_trials(open_sites, n)
-        h_bound = len(self.fragments)
-        h_dloop = len(self.dloops)
+        h_bound = len(self.__fragments)
+        h_dloop = len(self.__dloops)
         h_trials = a * h_free + b * h_bound + c * h_dloop
         return h_trials, h_free, h_bound, h_dloop
 
@@ -361,30 +297,30 @@ class Filament(object):
         binding_tries = non_overlapping_sites + overlapping_groups
         return binding_tries
 
-    def update(self, segment: Fragment | Dloop, action: str):
-        n = self.ksize - 1
+    def update(self, segment: fgt.Fragment | dlp.Dloop, action: str):
+        n = self.__ksize - 1
         positions = segment.positions
         if action == "add":
-            if isinstance(segment, Fragment):
-                self.fragments[segment.uid] = segment
-            elif isinstance(segment, Dloop):
-                self.dloops[segment.uid] = segment
+            if isinstance(segment, fgt.Fragment):
+                self.__fragments[segment.uid] = segment
+            elif isinstance(segment, dlp.Dloop):
+                self.__dloops[segment.uid] = segment
 
             sites = [p for p in range(segment.start - n, segment.start)] + positions
-            sites = [s for s in sites if s in self.sites]
-            self.occupied_nts[positions] = 1
-            self.open_sites[sites] = 0
+            sites = [s for s in sites if s in self.__sites]
+            self.__occupied_nts[positions] = 1
+            self.__open_sites[sites] = 0
 
         elif action == "pop":
-            if isinstance(segment, Fragment):
-                self.fragments.pop(segment.uid)
-            elif isinstance(segment, Dloop):
-                self.dloops.pop(segment.uid)
+            if isinstance(segment, fgt.Fragment):
+                self.__fragments.pop(segment.uid)
+            elif isinstance(segment, dlp.Dloop):
+                self.__dloops.pop(segment.uid)
 
-            sites = [p for p in range(segment.start - n, segment.start) if not self.occupied_nts[p]] + positions
-            sites = [s for s in sites if s not in self._locked_sites and s in self.sites]
-            self.occupied_nts[positions] = 0
-            self.open_sites[sites] = 1
+            sites = [p for p in range(segment.start - n, segment.start) if not self.__occupied_nts[p]] + positions
+            sites = [s for s in sites if s not in self.__locked_sites and s in self.__sites]
+            self.__occupied_nts[positions] = 0
+            self.__open_sites[sites] = 1
 
         else:
             raise ValueError("Invalid action: choose between 'add' or 'pop'")
@@ -398,21 +334,21 @@ class Filament(object):
         homologies : int
             The number of homologies.
         """
-        homology_percentage = (homologies / self._length) * 100
+        homology_percentage = (homologies / self.__length) * 100
         if homology_percentage >= 10:
-            if np.isnan(self.records.ten_percents_homologous_time):
-                self.records.ten_percents_homologous_time = self.time
+            if np.isnan(self.__timeseries.ten_percents_homologous_time):
+                self.__timeseries.ten_percents_homologous_time = self.time
             if homology_percentage >= 25:
-                if np.isnan(self.records.twentyfive_percents_homologous_time):
-                    self.records.twentyfive_percents_homologous_time = self.time
+                if np.isnan(self.__timeseries.twentyfive_percents_homologous_time):
+                    self.__timeseries.twentyfive_percents_homologous_time = self.time
                 if homology_percentage >= 50:
-                    if np.isnan(self.records.fifty_percents_homologous_time):
-                        self.records.fifty_percents_homologous_time = self.time
+                    if np.isnan(self.__timeseries.fifty_percents_homologous_time):
+                        self.__timeseries.fifty_percents_homologous_time = self.time
 
     def get_binding_states(
             self,
             t: int,
-            donors: List[Donor],
+            donors: List[don.Donor],
             pop_timeseries: exp.PopTimeSeries,
             binding_timeseries: exp.BindingTimeSeries,
             invasion_mat: exp.FilamentContacts,
@@ -454,13 +390,13 @@ class Filament(object):
         """
 
         bins_to_idx = self.contacts_bins['bins_to_idx']
-        self.occupancy_state = np.zeros(self._length, dtype=np.int8)
+        self.__occupancy_state = np.zeros(self.__length, dtype=np.int8)
         occupancy_mapping = {(False, False): 1, (True, False): 2, (False, True): 3, (True, True): 4}
         # Use default dict with int as the default value type
         prob_detect = defaultdict(int)
 
         #   For each fragment, compute binding state and update occupancy state
-        for fragment in self.fragments.values():
+        for fragment in self.__fragments.values():
             is_homologous = False
             for donor in donors:
                 if donor.is_matched(fragment):
@@ -468,12 +404,12 @@ class Filament(object):
                     break
 
             occupancy_key = (is_homologous, False)
-            self.occupancy_state[fragment.positions] = occupancy_mapping[occupancy_key]
+            self.__occupancy_state[fragment.positions] = occupancy_mapping[occupancy_key]
             fragment_bin_idx = bins_to_idx[fragment.donor_bin]
-            invasion_mat.contacts[self.name][t][fragment_bin_idx] += fragment.size
+            invasion_mat.contacts[self.__name][t][fragment_bin_idx] += fragment.size
 
         #   For each dloop (zipped fragment)
-        for dloop in self.dloops.values():
+        for dloop in self.__dloops.values():
             is_homologous = False
             for donor in donors:
                 if donor.is_matched(dloop):
@@ -482,21 +418,21 @@ class Filament(object):
                     break
 
             occupancy_key = (is_homologous, True)
-            self.occupancy_state[dloop.positions] = occupancy_mapping[occupancy_key]
+            self.__occupancy_state[dloop.positions] = occupancy_mapping[occupancy_key]
             dloop_bin_idx = bins_to_idx[dloop.donor_bin]
-            dloop_mat.contacts[self.name][t][dloop_bin_idx] += dloop.size
-            invasion_mat.contacts[self.name][t][dloop_bin_idx] += dloop.size
+            dloop_mat.contacts[self.__name][t][dloop_bin_idx] += dloop.size
+            invasion_mat.contacts[self.__name][t][dloop_bin_idx] += dloop.size
 
-        for don, prob in prob_detect.items():
+        for donor, prob in prob_detect.items():
             prob = 1 if prob > 1 else prob
-            pop_timeseries.prob_detect[don][self.name][t] += prob
+            pop_timeseries.prob_detect[donor][self.__name][t] += prob
 
         # Update the binding timeseries
-        heterologies = np.sum(np.logical_or(self.occupancy_state == 1, self.occupancy_state == 3))
-        homologies = np.sum(np.logical_or(self.occupancy_state == 2, self.occupancy_state == 4))
-        binding_timeseries.heterologies[self.name][t] = heterologies
-        binding_timeseries.homologies[self.name][t] = homologies
-        binding_timeseries.bound[self.name][t] = heterologies + homologies
+        heterologies = np.sum(np.logical_or(self.__occupancy_state == 1, self.__occupancy_state == 3))
+        homologies = np.sum(np.logical_or(self.__occupancy_state == 2, self.__occupancy_state == 4))
+        binding_timeseries.heterologies[self.__name][t] = heterologies
+        binding_timeseries.homologies[self.__name][t] = homologies
+        binding_timeseries.bound[self.__name][t] = heterologies + homologies
         self.homology_percentage(int(homologies))
 
     """
@@ -519,9 +455,9 @@ class Filament(object):
         it places as many as it can and updates the attributes accordingly.        """
 
         # Force placement of a RAD54 at the 3' end of the filament
-        to_place = self.nb_rad54 + self.nb_rdh54 - 1
-        rad54_3_prime = np.arange(self._length - self.rad54_footprint, self._length)
-        positions = np.zeros((to_place, self.rad54_footprint), dtype=int)
+        to_place = self.__nb_rad54 + self.__nb_rdh54 - 1
+        rad54_3_prime = np.arange(self.__length - self.__rad54_footprint, self.__length)
+        positions = np.zeros((to_place, self.__rad54_footprint), dtype=int)
         occupied_positions = set(rad54_3_prime)
 
         # Set a maximum time for the loop (in seconds)
@@ -531,8 +467,8 @@ class Filament(object):
         while current_prot_id < to_place:
             if time() - start_loop > max_loop_time:
                 break
-            start_index = random.randint(0, self._length - self.rad54_footprint)
-            end_index = start_index + self.rad54_footprint
+            start_index = random.randint(0, self.__length - self.__rad54_footprint)
+            end_index = start_index + self.__rad54_footprint
             new_positions = np.arange(start_index, end_index)
             if not occupied_positions.intersection(new_positions):
                 positions[current_prot_id] = new_positions
@@ -541,7 +477,7 @@ class Filament(object):
 
         if current_prot_id < to_place:
             print("Could not place all RAD54 and RDH54 proteins on the filament.")
-            percent_rad54 = (self.nb_rad54 - 1) / to_place
+            percent_rad54 = (self.__nb_rad54 - 1) / to_place
 
             # Determine how many of each protein type to place
             nb_placed = current_prot_id
@@ -549,7 +485,7 @@ class Filament(object):
             positions = positions[:nb_placed, :]
 
         else:
-            nb_rad54_placed = self.nb_rad54 - 1
+            nb_rad54_placed = self.__nb_rad54 - 1
 
         rad54_positions = positions[:nb_rad54_placed, :]
         rdh54_positions = positions[nb_rad54_placed:, :]
@@ -569,14 +505,14 @@ class Filament(object):
 
         locked_sites = set(positions.ravel())
         for p in positions[:, 0]:
-            for j in range(p - (self.ksize - 1), p):
+            for j in range(p - (self.__ksize - 1), p):
                 locked_sites.add(j)
         locked_sites = np.array(sorted(locked_sites))
-        mask = np.isin(locked_sites, self.sites)
+        mask = np.isin(locked_sites, self.__sites)
 
         locked_sites = locked_sites[mask]
-        self._locked_sites = locked_sites
-        self.open_sites[locked_sites] = 0
+        self.__locked_sites = locked_sites
+        self.__open_sites[locked_sites] = 0
 
     def count_invaded_nts(self):
         """
@@ -588,7 +524,7 @@ class Filament(object):
             The total number of invaded nucleotides.
         """
         counter = 0
-        for dloop in self.dloops.values():
+        for dloop in self.__dloops.values():
             counter += dloop.size
         return counter
 
@@ -601,4 +537,4 @@ class Filament(object):
         set
             A set containing the positions of invaded nucleotides.
         """
-        return {pos for dloop in self.dloops.values() for pos in range(dloop.start, dloop.end + 1)}
+        return {pos for dloop in self.__dloops.values() for pos in range(dloop.start, dloop.end + 1)}
