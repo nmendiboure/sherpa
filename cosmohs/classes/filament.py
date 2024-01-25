@@ -191,6 +191,30 @@ class Filament(object):
     #############################
     """
 
+    @name.setter
+    def name(self, name: str) -> None:
+        self._name = name
+
+    @sequence.setter
+    def sequence(self, sequence: str) -> None:
+        self._sequence = sequence
+
+    @size.setter
+    def size(self, size: int) -> None:
+        self._size = size
+
+    @matrix.setter
+    def matrix(self, matrix: np.ndarray) -> None:
+        self._cumulative_sum_matrix = matrix
+
+    @ksize.setter
+    def ksize(self, ksize: int) -> None:
+        self._ksize = ksize
+
+    @timeseries.setter
+    def timeseries(self, timeseries: Timeseries) -> None:
+        self._timeseries = timeseries
+
     """
     #############################
     ######## Methods ############

@@ -332,8 +332,6 @@ class Simu(object):
                 sleep(1e-10)
 
 
-
-
         # """ --- FOR EACH CELL --- """
         # for cell in range(cells):
         #     #   Initialize a BindingTimeSeries to record for a certain number of cells,
