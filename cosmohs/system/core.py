@@ -395,14 +395,7 @@ def dloop_formation(
     filament.pop_fragment(fragment)
 
 
-def invasion(
-        genome: Genome,
-        filament: Filament,
-        donors: List[Donor],
-        kon: float,
-        n_triplet: int,
-        n_contiguous: int,
-):
+def invasion(genome: Genome, filament: Filament, donors: List[Donor], kon: float, n_triplet: int, n_contiguous: int):
 
     """
     Parameters
@@ -508,23 +501,24 @@ def fragment_disruption(filament: Filament, koff1: float):
     if not filament.fragments:
         return
 
-    if koff1 < 8:
+    index: int = int(random.random() * len(filament.fragments))
+    fragment = list(filament.fragments.values())[index]
+    f_size: int = fragment.size
+
+    if f_size < 8:
         koff1 = 1
-    elif koff1 == 8:
+    elif f_size == 8:
         koff1 = koff1
-    elif koff1 == 9:
+    elif f_size == 9:
         koff1 /= 2
-    elif koff1 <= 12:
+    elif f_size <= 12:
         koff1 /= 4
-    elif koff1 <= 15:
+    elif f_size <= 15:
         koff1 /= 8
-    elif koff1 <= 18:
+    elif f_size <= 18:
         koff1 /= 16
     else:
         koff1 /= 256
-
-    index: int = int(random.random() * len(filament.fragments))
-    fragment = list(filament.fragments.values())[index]
 
     if random.random() < koff1:
         filament.records.data["koff1_disruptions_count"] += 1
@@ -537,23 +531,22 @@ def dloop_disruption(filament: Filament, koff2: float):
     if not filament.dloops:
         return
 
-    if 9 <= koff2 < 24:
-        koff2 = koff2
-    elif 25 <= koff2 < 48:
-        koff2 /= 2
-    elif 49 <= koff2 < 96:
-        koff2 /= 4
-    elif 97 <= koff2 < 152:
-        koff2 /= 8
-    elif 153 <= koff2 < 256:
-        koff2 /= 16
-    elif 257 <= koff2 < 352:
-        koff2 /= 32
-    else:
-        koff2 /= 100
-
     index: int = int(random.random() * len(filament.fragments))
     dloop = list(filament.dloops.values())[index]
+    d_size: int = dloop.size
+
+    if 9 <= d_size < 24:
+        koff2 = koff2
+    elif 25 <= d_size < 48:
+        koff2 /= 2
+    elif 49 <= d_size < 96:
+        koff2 /= 4
+    elif 97 <= d_size < 152:
+        koff2 /= 8
+    elif 153 <= d_size < 256:
+        koff2 /= 32
+    else:
+        koff2 /= 256
 
     if random.random() < koff2:
         filament.records.data["koff2_disruptions_count"] += 1

@@ -274,8 +274,8 @@ class Simu(object):
                 if progressbar:
                     t_pbar.reset()
 
-                h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
                 recombination = False
+                h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
 
                 for t in range(n_timepoints):
                     singleton.set_timepoint(t)
@@ -330,7 +330,6 @@ class Simu(object):
             if progressbar:
                 f_pbar.update(1)
                 sleep(1e-10)
-
 
         # """ --- FOR EACH CELL --- """
         # for cell in range(cells):
