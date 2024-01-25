@@ -262,8 +262,8 @@ def extension(genome: Genome, filament: Filament, donors: List[Donor],
             filament.records.data["homologous_matches_count"] += 1
             break
 
-    fragment.edge_3_prime = closest_stop_type['3']
-    fragment.edge_5_prime = closest_stop_type['5']
+    fragment.edge_3_prime = stop_right
+    fragment.edge_5_prime = stop_left
     filament.records.data["matches_count"] += 1
     filament.add_fragment(fragment)
 
@@ -389,8 +389,8 @@ def dloop_formation(
     for dloop in filament.dloops.values():
         if dloop.creation_time == filament.time:
             dloop_bin_idx: int = bins_to_idx[f"{dloop.donor_chr}:{dloop.donor_bin}"]
-            # dloop_mat.dloop_counter[filament.name][filament.cell, dloop_bin_idx] += 1
-            # dloop_mat.dloop_size[filament.name][dloop.donor_bin].append(dloop.size)
+            filament.timeseries.dloops_count[dloop_bin_idx] += 1
+            filament.timeseries.dloops_sizes[dloop_bin_idx] += dloop.size
 
     filament.pop_fragment(fragment)
 

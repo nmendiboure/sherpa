@@ -296,8 +296,8 @@ class Simu(object):
                                 break
 
                     if recombination:
-                        time_record = t // timestep_capture
-                        # filament_trace = filament_trace[:time_record + 1, :]
+                        time_stop = t // timestep_capture
+                        filament.timeseries.occupancy_state = filament.timeseries.occupancy_state[:time_stop + 1, :]
 
                         if progressbar:
                             n_pbar.update(n_timepoints - t)
@@ -311,7 +311,6 @@ class Simu(object):
                         n_pbar.update(1)
 
                     h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
-
                     #   go next time step
 
 

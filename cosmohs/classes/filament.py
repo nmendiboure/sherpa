@@ -105,7 +105,6 @@ class Filament(object):
     def ksize(self) -> int:
         return self._ksize
 
-
     @property
     def fragments(self) -> Dict[int, Fragment]:
         return self._fragments
@@ -177,6 +176,10 @@ class Filament(object):
     @property
     def sites_set(self) -> Set[int]:
         return self._sites_set
+
+    @property
+    def timeseries(self) -> Timeseries:
+        return self._timeseries
 
     @property
     def records(self) -> RecordsData:

@@ -11,31 +11,31 @@ class Timeseries(object):
         return cls(n_tp=1, ts=1, n_cells=1, size=1, donors_names=[], bins_names=[])
 
     def __init__(self, n_tp: int, ts: int, n_cells: int, size: int, donors_names: List[str], bins_names: List[str]):
-        self.__n_timepoints: int = n_tp
-        self.__timestep_capture: int = ts
-        self.__n_cells: int = n_cells
-        self.__filament_size: int = size
-        self.__donors_names: List[str] = donors_names
-        self.__bins_names: List[str] = bins_names
+        self._n_timepoints: int = n_tp
+        self._timestep_capture: int = ts
+        self._n_cells: int = n_cells
+        self._filament_size: int = size
+        self._donors_names: List[str] = donors_names
+        self._bins_names: List[str] = bins_names
 
-        self.__binding_matrix: np.ndarray = np.zeros(
-            (self.__n_cells, self.__n_timepoints // self.__timestep_capture), dtype=int)
-        self.__heterologies_matrix: np.ndarray = np.zeros(
-            (self.__n_cells, self.__n_timepoints // self.__timestep_capture), dtype=int)
-        self.__homologies_matrix: np.ndarray = np.zeros(
-            (self.__n_cells, self.__n_timepoints // self.__timestep_capture), dtype=int)
-        self.__population_timeseries: np.ndarray = np.zeros(
-            (len(self.__donors_names), self.__n_timepoints // self.__timestep_capture), dtype=int)
-        self.__occupancy_states: np.ndarray = np.zeros(
-            (self.__n_timepoints // self.__timestep_capture, self.__filament_size), dtype=int)
-        self.__bins_contacts_all: np.ndarray = np.zeros(
-            (len(self.__bins_names), self.__n_timepoints // self.__timestep_capture), dtype=int)
-        self.__bins_contacts_dloops: np.ndarray = np.zeros(
-            (len(self.__bins_names), self.__n_timepoints // self.__timestep_capture), dtype=int)
-        self.__dloop_sizes: np.ndarray = np.zeros(
-            (self.__n_timepoints // self.__timestep_capture, len(self.__bins_names)), dtype=int)
-        self.__dloop_count: np.ndarray = np.zeros(
-            (self.__n_timepoints // self.__timestep_capture, len(self.__bins_names)), dtype=int)
+        self._binding_matrix: np.ndarray = np.zeros(
+            (self._n_cells, self._n_timepoints // self._timestep_capture), dtype=int)
+        self._heterologies_matrix: np.ndarray = np.zeros(
+            (self._n_cells, self._n_timepoints // self._timestep_capture), dtype=int)
+        self._homologies_matrix: np.ndarray = np.zeros(
+            (self._n_cells, self._n_timepoints // self._timestep_capture), dtype=int)
+        self._population_timeseries: np.ndarray = np.zeros(
+            (len(self._donors_names), self._n_timepoints // self._timestep_capture), dtype=int)
+        self._occupancy_states: np.ndarray = np.zeros(
+            (self._n_timepoints // self._timestep_capture, self._filament_size), dtype=int)
+        self._bins_contacts_all: np.ndarray = np.zeros(
+            (len(self._bins_names), self._n_timepoints // self._timestep_capture), dtype=int)
+        self._bins_contacts_dloops: np.ndarray = np.zeros(
+            (len(self._bins_names), self._n_timepoints // self._timestep_capture), dtype=int)
+        self._dloops_sizes: np.ndarray = np.zeros(
+            (self._n_timepoints // self._timestep_capture, len(self._bins_names)), dtype=int)
+        self._dloops_count: np.ndarray = np.zeros(
+            (self._n_timepoints // self._timestep_capture, len(self._bins_names)), dtype=int)
 
     """
     #############################
@@ -45,39 +45,81 @@ class Timeseries(object):
 
     @property
     def binding(self) -> np.ndarray:
-        return self.__binding_matrix
+        return self._binding_matrix
 
     @property
     def heterologies(self) -> np.ndarray:
-        return self.__heterologies_matrix
+        return self._heterologies_matrix
 
     @property
     def homologies(self) -> np.ndarray:
-        return self.__homologies_matrix
+        return self._homologies_matrix
 
     @property
     def poptimeseries(self) -> np.ndarray:
-        return self.__population_timeseries
+        return self._population_timeseries
 
     @property
     def occupancy_state(self) -> np.ndarray:
-        return self.__occupancy_states
+        return self._occupancy_states
 
     @property
     def bins_contacts_all(self) -> np.ndarray:
-        return self.__bins_contacts_all
+        return self._bins_contacts_all
 
     @property
     def bins_contacts_dloops(self) -> np.ndarray:
-        return self.__bins_contacts_dloops
+        return self._bins_contacts_dloops
 
     @property
-    def dloop_sizes(self) -> np.ndarray:
-        return self.__dloop_sizes
+    def dloops_sizes(self) -> np.ndarray:
+        return self._dloops_sizes
 
     @property
-    def dloop_count(self) -> np.ndarray:
-        return self.__dloop_count
+    def dloops_count(self) -> np.ndarray:
+        return self._dloops_count
+    
+    """
+    #############################
+    #### Properties setters #####
+    #############################
+    """
+    
+    @binding.setter
+    def binding(self, value: np.ndarray) -> None:
+        self._binding_matrix = value
+        
+    @heterologies.setter
+    def heterologies(self, value: np.ndarray) -> None:
+        self._heterologies_matrix = value
+        
+    @homologies.setter
+    def homologies(self, value: np.ndarray) -> None:
+        self._homologies_matrix = value
+        
+    @poptimeseries.setter
+    def poptimeseries(self, value: np.ndarray) -> None:
+        self._population_timeseries = value
+        
+    @occupancy_state.setter
+    def occupancy_state(self, value: np.ndarray) -> None:
+        self._occupancy_states = value
+        
+    @bins_contacts_all.setter
+    def bins_contacts_all(self, value: np.ndarray) -> None:
+        self._bins_contacts_all = value
+        
+    @bins_contacts_dloops.setter
+    def bins_contacts_dloops(self, value: np.ndarray) -> None:
+        self._bins_contacts_dloops = value
+        
+    @dloops_sizes.setter
+    def dloops_sizes(self, value: np.ndarray) -> None:
+        self._dloops_sizes = value
+        
+    @dloops_count.setter
+    def dloops_count(self, value: np.ndarray) -> None:
+        self._dloops_count = value
 
     """
     #############################
@@ -86,6 +128,6 @@ class Timeseries(object):
     """
 
     def reset_occupancy(self) -> None:
-        self.__occupancy_states = np.zeros(
-            (self.__n_timepoints // self.__timestep_capture, self.__filament_size), dtype=int)
+        self._occupancy_states = np.zeros(
+            (self._n_timepoints // self._timestep_capture, self._filament_size), dtype=int)
 
