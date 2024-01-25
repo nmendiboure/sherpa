@@ -5,7 +5,7 @@ import plotly.graph_objs as go
 from time import time
 from copy import deepcopy
 from typing import List, Dict, Set, Optional, Tuple
-
+from collections import defaultdict
 
 from classes.kmer import Kmer
 from classes.genome import Genome
@@ -58,7 +58,7 @@ class Filament(object):
         self._rdh54_array: np.array = np.array([], dtype=int)
         
         self._timeseries: Timeseries = Timeseries.default()
-        self._records_data: RecordsData = RecordsData.default()
+        self._records: RecordsData = RecordsData.default()
 
     def __deepcopy__(self, memo):
         cls = self.__class__
@@ -82,8 +82,8 @@ class Filament(object):
         return Singleton().get_timepoint()
 
     @property
-    def cells(self) -> int:
-        return Singleton().get_cells()
+    def cell(self) -> int:
+        return Singleton().get_cell()
 
     @property
     def name(self) -> str:
@@ -183,7 +183,7 @@ class Filament(object):
 
     @property
     def records(self) -> RecordsData:
-        return self._records_data
+        return self._records
 
     """
     #############################
@@ -497,101 +497,86 @@ class Filament(object):
         """
         homology_percentage = (homologies / self._size) * 100
         if homology_percentage >= 10:
-            if np.isnan(self._timeseries.ten_percents_homologous_time):
-                self._timeseries.ten_percents_homologous_time = self.time
+            if np.isnan(self._records.data["ten_percents_homologous_time"]):
+                self._records.data["ten_percents_homologous_time"] = self.time
             if homology_percentage >= 25:
-                if np.isnan(self._timeseries.twentyfive_percents_homologous_time):
-                    self._timeseries.twentyfive_percents_homologous_time = self.time
+                if np.isnan(self.records.data["twentyfive_percents_homologous_time"]):
+                    self.records.data["twentyfive_percents_homologous_time"] = self.time
                 if homology_percentage >= 50:
-                    if np.isnan(self._timeseries.fifty_percents_homologous_time):
-                        self._timeseries.fifty_percents_homologous_time = self.time
+                    if np.isnan(self._records.data["fifty_percents_homologous_time"]):
+                        self._records.data["fifty_percents_homologous_time"] = self.time
 
-    # def get_binding_states(
-    #         self,
-    #         t: int,
-    #         genome: Genome,
-    #         donors: List[Donor],
-    #         cross_linking: int
-    # ):
-    #     """
-    #     Update the filament occupancy state and contact matrices based on the current state
-    #     of fragments and D-loops. Count the number of contacts in every genome bins.
-    #     Calculate the number of bound, heterologous, and homologous nucleotides.
-    #     This involves updating the binding states of proteins
-    #     and fragments and updating the contacts between proteins and fragments.
-    #
-    #     Parameters
-    #     ----------
-    #     t : int
-    #         timepoint modulo the timestep for records object (to prevent index out of range).
-    #     donors : list
-    #         The list of Donor objects.
-    #     pop_timeseries : exp.PopTimeSeries
-    #         The time series of the population.
-    #     binding_timeseries : exp.BindingTimeSeries
-    #         The time series of the binding states.
-    #     invasion_mat : exp.FilamentContacts
-    #         The contact matrix of the filament.
-    #     dloop_mat : exp.DloopContacts
-    #         The D-loop contact matrix of the filament.
-    #     cross_linking : int
-    #         The cross_linking parameter.
-    #
-    #     Notes
-    #     -----
-    #     Get the state of the filament for each nucleotide to see the dynamic along timepoints:
-    #         0 : free site
-    #         1 : heterologous but not invaded (no dloop at this point)
-    #         2 : homologous but not invade
-    #         3 : heterologous and invaded
-    #         4 : homologous and invaded
-    #     """
-    #
-    #     bins_to_idx = genome.bins_to_idx
-    #     self._occupancy_state = np.zeros(self._size, dtype=np.int8)
-    #     occupancy_mapping = {(False, False): 1, (True, False): 2, (False, True): 3, (True, True): 4}
-    #     # Use default dict with int as the default value type
-    #     prob_detect = defaultdict(int)
-    #
-    #     #   For each fragment, compute binding state and update occupancy state
-    #     for fragment in self._fragments.values():
-    #         is_homologous = False
-    #         for donor in donors:
-    #             if donor.is_matched(fragment):
-    #                 is_homologous = True
-    #                 break
-    #
-    #         occupancy_key = (is_homologous, False)
-    #         self._occupancy_state[fragment.positions] = occupancy_mapping[occupancy_key]
-    #         fragment_bin_idx = bins_to_idx[fragment.donor_bin]
-    #         invasion_mat.contacts[self._name][t][fragment_bin_idx] += fragment.size
-    #
-    #     #   For each dloop (zipped fragment)
-    #     for dloop in self._dloops.values():
-    #         is_homologous = False
-    #         for donor in donors:
-    #             if donor.is_matched(dloop):
-    #                 is_homologous = True
-    #                 prob_detect[donor.name] += dloop.size / cross_linking
-    #                 break
-    #
-    #         occupancy_key = (is_homologous, True)
-    #         self._occupancy_state[dloop.positions] = occupancy_mapping[occupancy_key]
-    #         dloop_bin_idx = bins_to_idx[dloop.donor_bin]
-    #         dloop_mat.contacts[self._name][t][dloop_bin_idx] += dloop.size
-    #         invasion_mat.contacts[self._name][t][dloop_bin_idx] += dloop.size
-    #
-    #     for donor, prob in prob_detect.items():
-    #         prob = 1 if prob > 1 else prob
-    #         pop_timeseries.prob_detect[donor][self._name][t] += prob
-    #
-    #     # Update the binding timeseries
-    #     heterologies = np.sum(np.logical_or(self._occupancy_state == 1, self._occupancy_state == 3))
-    #     homologies = np.sum(np.logical_or(self._occupancy_state == 2, self._occupancy_state == 4))
-    #     binding_timeseries.heterologies[self._name][t] = heterologies
-    #     binding_timeseries.homologies[self._name][t] = homologies
-    #     binding_timeseries.bound[self._name][t] = heterologies + homologies
-    #     self.homology_percentage(int(homologies))
+    def update_capture(self, t: int, genome: Genome, donors: List[Donor], cross_linking: int):
+        """
+        Update the filament occupancy state and contact matrices based on the current state
+        of fragments and D-loops. Count the number of contacts in every genome bins.
+        Calculate the number of bound, heterologous, and homologous nucleotides.
+        This involves updating the binding states of proteins
+        and fragments and updating the contacts between proteins and fragments.
+
+        Parameters
+
+        Notes
+        -----
+        Get the state of the filament for each nucleotide to see the dynamic along timepoints:
+            0 : free site
+            1 : heterologous but not invaded (no dloop at this point)
+            2 : homologous but not invade
+            3 : heterologous and invaded
+            4 : homologous and invaded
+        """
+
+        bins_to_idx: Dict[str, int] = genome.bins_to_idx
+        occupancy_mapping: Dict[Tuple[bool, bool], int] = {
+            (False, False): 1, (True, False): 2, (False, True): 3, (True, True): 4}
+
+        # Use default dict with int as the default value type
+        prob_detect: Dict = defaultdict(int)
+
+        #   For each fragment, compute binding state and update occupancy state
+        for fragment in self._fragments.values():
+            is_homologous = False
+            for donor in donors:
+                if donor.is_matched(fragment):
+                    is_homologous = True
+                    break
+
+            occupancy_key: Tuple[bool, bool] = (is_homologous, False)
+            self._timeseries.occupancy_state[t, fragment.positions] = occupancy_mapping[occupancy_key]
+            fragment_bin_idx: int = bins_to_idx[f"{fragment.donor_chr}:{fragment.donor_bin}"]
+            self._timeseries.bins_contacts_all[fragment_bin_idx][t] += fragment.size
+
+        #   For each dloop (zipped fragment)
+        for dloop in self._dloops.values():
+            is_homologous = False
+            for donor in donors:
+                if donor.is_matched(dloop):
+                    is_homologous = True
+                    prob_detect[donor.name] += dloop.size / cross_linking
+                    break
+
+            occupancy_key: Tuple[bool, bool] = (is_homologous, True)
+            self._timeseries.occupancy_state[t, dloop.positions] = occupancy_mapping[occupancy_key]
+            dloop_bin_idx = bins_to_idx[f"{dloop.donor_chr}:{dloop.donor_bin}"]
+            self._timeseries.bins_contacts_dloops[dloop_bin_idx][t] += dloop.size
+            self._timeseries.bins_contacts_all[dloop_bin_idx][t] += dloop.size
+
+        for ii_d, (donor, prob) in enumerate(prob_detect.items()):
+            prob = 1 if prob > 1 else prob
+            self._timeseries.poptimeseries[ii_d][t] += prob
+
+        # Update the binding timeseries
+        n_heterologies = np.sum(np.logical_or(
+            self._timeseries.occupancy_state[t] == 1, self._timeseries.occupancy_state[t] == 3))
+        n_homologies = np.sum(np.logical_or(
+            self._timeseries.occupancy_state[t] == 2, self._timeseries.occupancy_state[t] == 4))
+        n_bindings = n_heterologies + n_homologies
+
+        self._timeseries.heterologies[self.cell][t] = n_heterologies
+        self._timeseries.homologies[self.cell][t] = n_homologies
+        self._timeseries.binding[self.cell][t] = n_bindings
+
+        self.homology_percentage(n_homologies)
 
     """
     ##################################

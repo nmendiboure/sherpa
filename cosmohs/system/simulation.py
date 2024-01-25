@@ -295,6 +295,11 @@ class Simu(object):
                             if recombination:
                                 break
 
+                    if t % timestep_capture == 0:
+                        time_record = t // timestep_capture
+                        filament.update_capture(t=time_record, donors=self._donors, genome=self._genome,
+                                                cross_linking=self._protocol.crosslink_density)
+
                     if recombination:
                         time_stop = t // timestep_capture
                         filament.timeseries.occupancy_state = filament.timeseries.occupancy_state[:time_stop + 1, :]
@@ -302,7 +307,7 @@ class Simu(object):
                         if progressbar:
                             n_pbar.update(n_timepoints - t)
                             t_pbar.update(n_timepoints - t)
-                            sleep(1e-5)
+                            sleep(1e-10)
                         break
 
                     if progressbar:
@@ -312,6 +317,21 @@ class Simu(object):
 
                     h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
                     #   go next time step
+
+                if progressbar:
+                    c_pbar.update(1)
+                    sleep(1e-10)
+
+                np.savez_compressed(
+                    join(self._dirs["traces"], f"{filament.name}_trace_{cell}.npz"),
+                    matrix=filament.timeseries.occupancy_state,
+                    rad54=filament.rad54_matrix, rdh54=filament.rdh54_matrix)
+
+            if progressbar:
+                f_pbar.update(1)
+                sleep(1e-10)
+
+
 
 
         # """ --- FOR EACH CELL --- """
