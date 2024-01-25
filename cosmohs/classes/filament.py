@@ -19,17 +19,17 @@ class Filament(object):
 
         self.__name: str = name
         self.__sequence: str = sequence.lower()
-        self.__length: int = len(sequence)
+        self.__size: int = len(sequence)
 
         self.__contacts_matrix: np.ndarray = np.array([], dtype=np.int64)
-        self.__nb_sites = self.__length - ksize + 1
+        self.__nb_sites = self.__size - ksize + 1
         self.__sites_array: np.array = np.arange(self.__nb_sites)
         self.__sites_set: Set[int] = set(self.__sites_array)
         self.__locked_sites: Set[int] = set()
         
-        self.__occupied_nts: np.array = np.zeros(self.__length, dtype=bool)
+        self.__occupied_nts: np.array = np.zeros(self.__size, dtype=bool)
         self.__open_sites: np.array = np.ones(self.__nb_sites, dtype=bool)
-        self.__occupancy_state: np.array = np.zeros(self.__length, dtype=np.int8)
+        self.__occupancy_state: np.array = np.zeros(self.__size, dtype=np.int8)
         
         self.__ksize: int = ksize
         self.__kmers: List[kmr.Kmer] = []
@@ -54,7 +54,7 @@ class Filament(object):
 
     """
     #############################
-    ##### Inline getters ########
+    #### Properties getters #####
     #############################
     """
 
@@ -66,7 +66,7 @@ class Filament(object):
 
     """
     #############################
-    ##### Inline setters ########
+    #### Properties setters #####
     #############################
     """
 
@@ -98,8 +98,8 @@ class Filament(object):
 
         self.__fragments = {}
         self.__dloops = {}
-        self.__occupancy_state = np.zeros(self.__length, dtype=np.int8)
-        self.__occupied_nts: np.array = np.zeros(self.__length, dtype=bool)
+        self.__occupancy_state = np.zeros(self.__size, dtype=np.int8)
+        self.__occupied_nts: np.array = np.zeros(self.__size, dtype=bool)
         self.__open_sites: np.array = np.ones(self.__nb_sites, dtype=bool)
         self.__timeseries = exp.FilamentRecordData()
         self.__nb_rad54 = 0
@@ -262,7 +262,7 @@ class Filament(object):
             stoichiometric coefficient of D-loops.
 
         """
-        open_sites = self.__sites[self.__open_sites]
+        open_sites = self.__sites_array[self.__open_sites]
         h_free = Filament.get_binding_trials(open_sites, n)
         h_bound = len(self.__fragments)
         h_dloop = len(self.__dloops)
@@ -307,7 +307,7 @@ class Filament(object):
                 self.__dloops[segment.uid] = segment
 
             sites = [p for p in range(segment.start - n, segment.start)] + positions
-            sites = [s for s in sites if s in self.__sites]
+            sites = [s for s in sites if s in self.__sites_array]
             self.__occupied_nts[positions] = 1
             self.__open_sites[sites] = 0
 
@@ -318,7 +318,7 @@ class Filament(object):
                 self.__dloops.pop(segment.uid)
 
             sites = [p for p in range(segment.start - n, segment.start) if not self.__occupied_nts[p]] + positions
-            sites = [s for s in sites if s not in self.__locked_sites and s in self.__sites]
+            sites = [s for s in sites if s not in self.__locked_sites and s in self.__sites_array]
             self.__occupied_nts[positions] = 0
             self.__open_sites[sites] = 1
 
@@ -334,7 +334,7 @@ class Filament(object):
         homologies : int
             The number of homologies.
         """
-        homology_percentage = (homologies / self.__length) * 100
+        homology_percentage = (homologies / self.__size) * 100
         if homology_percentage >= 10:
             if np.isnan(self.__timeseries.ten_percents_homologous_time):
                 self.__timeseries.ten_percents_homologous_time = self.time
@@ -390,7 +390,7 @@ class Filament(object):
         """
 
         bins_to_idx = self.contacts_bins['bins_to_idx']
-        self.__occupancy_state = np.zeros(self.__length, dtype=np.int8)
+        self.__occupancy_state = np.zeros(self.__size, dtype=np.int8)
         occupancy_mapping = {(False, False): 1, (True, False): 2, (False, True): 3, (True, True): 4}
         # Use default dict with int as the default value type
         prob_detect = defaultdict(int)
@@ -456,7 +456,7 @@ class Filament(object):
 
         # Force placement of a RAD54 at the 3' end of the filament
         to_place = self.__nb_rad54 + self.__nb_rdh54 - 1
-        rad54_3_prime = np.arange(self.__length - self.__rad54_footprint, self.__length)
+        rad54_3_prime = np.arange(self.__size - self.__rad54_footprint, self.__size)
         positions = np.zeros((to_place, self.__rad54_footprint), dtype=int)
         occupied_positions = set(rad54_3_prime)
 
@@ -467,7 +467,7 @@ class Filament(object):
         while current_prot_id < to_place:
             if time() - start_loop > max_loop_time:
                 break
-            start_index = random.randint(0, self.__length - self.__rad54_footprint)
+            start_index = random.randint(0, self.__size - self.__rad54_footprint)
             end_index = start_index + self.__rad54_footprint
             new_positions = np.arange(start_index, end_index)
             if not occupied_positions.intersection(new_positions):
@@ -508,7 +508,7 @@ class Filament(object):
             for j in range(p - (self.__ksize - 1), p):
                 locked_sites.add(j)
         locked_sites = np.array(sorted(locked_sites))
-        mask = np.isin(locked_sites, self.__sites)
+        mask = np.isin(locked_sites, self.__sites_array)
 
         locked_sites = locked_sites[mask]
         self.__locked_sites = locked_sites

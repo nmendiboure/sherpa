@@ -18,7 +18,7 @@ class Genome(object):
 
     """
     #############################
-    ##### Inline getters ########
+    #### Properties getters #####
     #############################
     """
 
@@ -56,7 +56,7 @@ class Genome(object):
 
     """
     #############################
-    ##### Inline setters ########
+    #### Properties setters #####
     #############################
     """
 
