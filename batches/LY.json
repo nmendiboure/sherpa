@@ -16,21 +16,26 @@
   },
   "genome": {
     "name": "S288c",
-    "description": "S288c reference genome"
+    "description": "S288c reference genome",
+    "fasta": "/home/nicolas/Documents/Projects/dna_repair/data/inputs/S288c.fa"
   },
   "filaments": {
-    "LY": "atgactaacgaaaaggtctggatagagaagttggataatccaactctttcagtgttaccacatgactttttacgcccacaacaagaaccttatacgaaacaagctacatattcgttacagctacctcagctcgatgtgcctcatgatagtttttctaacaaatacgctgtcgctttgagtgtatgggctgcattgatatatagagtaaccggtgacgatgatattgttctttatattgcgaataacaaaatcttaagattcaatattcaaccaacgtggtcatttaatgagctgtattctacaattaacaatgagttgaacaagctcaattctattgaggccaatttttcctttgacgagctagctgaaaaaattcaaagttgccaagatctggaaaggacccctcagttgttccgtttggcctttttggaaaaccaagatttcaaattagacgagttcaagcatcatttagtggactttgctttgaatttggataccagtaataatgcgcatgttttgaacttaatttataacagcttactgtattcgaatgaaagagtaaccattgttgcggaccaatttactcaatatttgactgctgcgctaagcgatccatccaattgcataactaaaatctctctgatcaccgcatcatccaaggatagtttacctgatccaactaagaacttgggctggtgcgatttcgtggggtgtattcacgacattttccaggacaatgctgaagccttcccagagagaacctgtgttgtggagactccaacactaaattccgacaagtcccgttctttcacttatcgcgacatcaaccgcacttctaacatagttgcccattatttgattaaaacaggtatcaaaagaggtgatgtagtgatgatctattcttctaggggtgtggatttgatggtatgtgtgatgggtgtcttgaaagccggcgcaaccttttcagttatcgaccctgcatatcccccagccagacaaaccatttacttaggtgttgctaaaccacgtgggttgattgttattagagctgctggacaattggatcaactagtagaagattacatcaatgatgaattggagattgtttcaagaatcaattccatcgctattcaagaaaatggtaccattgaaggtggcaaattggacaatggcgaggatgttttggctccatatgatcactacaaagacaccagaacaggtgttgtagttggaccagattccaacccaaccctatctttcacatctggttccgaaggtattcctaagggtgttcttggtagacatttttccttggcttattatttcaattggatgtccaaaaggttcaacttaacagaaaatgataaattcacaatgctgagcggtattgcacatgatccaattcaaagagatatgtttacaccattatttttaggtgcccaattgtatgtccctactcaagatgatattggtacaccgggccgtttagcggaatggatgagtaagtatggttgcacagttacccatttaacacctgccatgggtcaattacttactgcccaagctactacaccattccctaagttacatcatgcgttctttgtgggtgacattttaacaaaacgtgattgtctgaggttacaaaccttggcagaaaattgccgtattgttaatatgtacggtaccactgaaacacagcgtgcagtttcttatttcgaagttaaatcaaaaaatgacgatccaaactttttgaaaaaattgaaagatgtcatgcctgctggtaaaggtatgttgaacgttcagctactagttgttaacaggaacgatcgtactcaaatatgtggtattggcgaaataggtgagatttatgttcgtgcaggtggtttggccgaaggttatagaggattaccagaattgaataaagaaaaatttgtgaacaactggtttgttgaaaaagatcactggaattatttggataaggataatggtgaaccttggagacaattctggttaggtccaagagatagattgtacagaacgggtgatttaggtcgttatctaccaaacgg"
+    "selection": ["LY"],
+    "sequences_path": "/home/nicolas/Documents/Projects/dna_repair/data/inputs/filaments_sequences.json",
+    "matrix_dir": "/home/nicolas/Documents/Projects/dna_repair/data/inputs/matrix",
+    "index_dir": "/home/nicolas/Documents/Projects/dna_repair/data/inputs/index"
   },
   "donors": [
     {
       "name": "lys2",
-      "chr": "chr2",
-      "strand": "3to5",
-      "loci": [339258, 341327]
+      "chr": 2,
+      "strand": -1,
+      "start": 339258,
+      "end": 341327
     }
   ],
   "simu": {
-    "mode": "",
+    "mode": "sequential",
     "params":[
       {
         "kon": 0.01,

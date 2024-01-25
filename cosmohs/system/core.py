@@ -1,15 +1,13 @@
 import numpy as np
 import random
 import bisect
-from typing import List
+from typing import List, Dict
 
-import system.experiment as exp
 from classes.filament import Filament
 from classes.fragment import Fragment
 from classes.dloop import Dloop
 from classes.genome import Genome
 from classes.donor import Donor
-import utils.tools as tools
 
 
 def kmer_sampling(genome: Genome, filament: Filament, kon: float) -> Fragment | None:
@@ -22,37 +20,55 @@ def kmer_sampling(genome: Genome, filament: Filament, kon: float) -> Fragment | 
     if random.random() >= kon:
         return
 
-    open_sites: np.ndarray = filament.sites[filament.open_sites]
+    open_sites: np.ndarray = filament.sites_array[filament.open_sites]
     if open_sites.size == 0:
         return
 
-    index = int(random.random() * open_sites.size)
-    match = open_sites[index]
+    index: int = int(random.random() * open_sites.size)
+    match: int = open_sites[index]
 
     if random.random() >= filament.kmers_proba[match]:
         return
 
     kmer = filament.kmers[match]
-    bins_to_idx_list = list(filament.contacts_bins["bins_to_idx"].keys())
-    bins_cum_weights = filament.contacts_bins["cum_weights"]
+    bins_names: List[str] = genome.bins_names
+    bins_cum_weights = filament.matrix
 
     x = random.random() * bins_cum_weights[match, :][-1]
-    match_bin = bins_to_idx_list[bisect.bisect(bins_cum_weights[match, :], x)]
-    match_info = kmer.set_location(genome=genome, current_bin=match_bin)
-    match_chr, match_strand, match_pos = match_info
-    match_seq = filament.kmers[match].sequence
+    bin_: str = bins_names[bisect.bisect(bins_cum_weights[match, :], x)]
+    donor_chr = int(bin_.split(":")[0])
+    donor_bin = int(bin_.split(":")[1])
+    donor_strand, donor_start = kmer.compute_locus(genome=genome, chr_id=donor_chr, bin_id=donor_bin)
 
-    fragment = Fragment(sequence=match_seq, uid=match)
-    fragment.positions = [m for m in range(match, match + filament.ksize)]
+    match_seq = filament.kmers[match].sequence
+    fragment = Fragment(uid=match, sequence=match_seq, )
     fragment.creation_time = filament.time
     fragment.start = match
     fragment.end = match + filament.ksize - 1
-    fragment.donor_positions = [match_pos + i for i in range(filament.ksize)]
-    fragment.donor_chr = match_chr
-    fragment.donor_strand = match_strand
-    fragment.donor_bin = match_bin
+    fragment.size = filament.ksize
+    fragment.positions = [m for m in range(match, match + filament.ksize)]
+    fragment.donor_chr = donor_chr
+    fragment.donor_strand = donor_strand
+    fragment.donor_bin = donor_bin
+    fragment.donor_start = donor_start
+    fragment.donor_end = donor_start + filament.ksize - 1
+    fragment.donor_positions = [donor_start + i for i in range(filament.ksize)]
 
     return fragment
+
+
+def find_closest_lower(array: np.ndarray, value: int) -> int:
+    if value <= np.min(array):
+        return 0
+    else:
+        return array[array < value].max()
+
+
+def find_closest_upper(array: np.ndarray, value: int) -> int:
+    if value >= np.max(array):
+        return 10**5
+    else:
+        return array[array > value].min()
 
 
 def check_for_overlaps(filament: Filament, fragment: Fragment):
@@ -77,79 +93,65 @@ def check_for_overlaps(filament: Filament, fragment: Fragment):
                 overlapped_pos_list = list(overlapped_pos)
                 idx = [frag_b.positions.index(pos) for pos in overlapped_pos_list]
                 frag_b.positions = [pos for pos in frag_b.positions if pos not in overlapped_pos_list]
-                frag_b.mismatches_positions = \
-                    [pos for pos in frag_b.mismatches_positions if pos not in overlapped_pos_list]
+                frag_b.mismatches = [pos for pos in frag_b.mismatches if pos not in overlapped_pos_list]
                 frag_b.donor_positions = [pos for i, pos in enumerate(frag_b.donor_positions) if i not in idx]
                 frag_b.start = frag_b.positions[0]
                 frag_b.end = frag_b.positions[-1]
                 frag_b.size -= len(overlapped_pos_list)
 
     for frag in frag_to_remove:
-        filament.fragments.pop(frag.uid)
+        filament.pop_fragment(frag)
         filament.occupied_nts[frag.positions] = 0
         held_sites = [p for p in range(frag.start - 7, frag.start) if not filament.occupied_nts[p]]
-        held_sites += [q for q in frag.positions if q in filament.sites]
+        held_sites += [q for q in frag.positions if q in filament.sites_array]
         filament.open_sites[held_sites] = 1
 
 
-def extension(
-        genome: Genome,
-        filament: Filament,
-        donors: List[Donor],
-        fragment: Fragment,
-        n_triplet: int,
-        n_contiguous: int
-):
+def extension(genome: Genome, filament: Filament, donors: List[Donor],
+              fragment: Fragment, n_triplet: int, n_contiguous: int):
+
     """
     ##################################################
     ###########     KMER ELONGATION       ############
     ##################################################
     """
 
-    invaded_pos = filament.get_invaded_nts()
-    rad54_pos, rdh54_pos, both_pos = [np.array([]) for _ in range(3)]
-    if len(filament.rad54_rdh54_positions[:, -1]) > 0:
-        both_pos = filament.rad54_rdh54_positions[:, -1]
-        if len(filament.rad54_positions) > 0:
-            rad54_pos = filament.rad54_positions[:, -1]
-        if len(filament.rdh54_positions):
-            rdh54_pos = filament.rdh54_positions[:, -1]
-
-    boundary_left = 0
-    boundary_right = filament.length - 1
-    if len(both_pos):
-        boundary_left = tools.find_nearest(array=both_pos, key=fragment.uid, mode='lower', mini=0)
-        boundary_right = tools.find_nearest(
-            array=both_pos, key=fragment.uid, mode='upper', maxi=filament.length - 1)
-
-    if boundary_left == 0 and boundary_left not in rad54_pos:
-        boundary_left -= 1
-
-    nearest_boundaries = {
-        boundary_left: "rad54"
-        if boundary_left in rad54_pos else "rdh54" if boundary_left in rdh54_pos else "0",
-        boundary_right: "rad54"
-        if boundary_right in rad54_pos else "rdh54" if boundary_right in rdh54_pos else "filament_end",
+    invaded_positions = filament.get_zipped_nts()
+    rad54_array = filament.rad54_array
+    rdh54_array = filament.rdh54_array
+    prot54_array = filament.prot54_array
+    
+    closest_stop_idx: Dict[str, int] = {
+        '5': find_closest_lower(array=prot54_array, value=fragment.uid) if len(prot54_array) else 0,
+        '3': find_closest_upper(array=rad54_array, value=fragment.uid) if len(prot54_array) else filament.size - 1
     }
 
-    donor_chr_id = fragment.donor_chr
-    donor_chr_seq = ""
-    donor_direction = fragment.donor_strand
-    donor_pos = fragment.donor_positions[0]
-    if donor_direction == '5to3':
-        donor_chr_seq = genome.chr_sequences[donor_chr_id][0]
-    elif donor_direction == '3to5':
-        donor_chr_seq = genome.chr_sequences[donor_chr_id][1]
+    if closest_stop_idx['5'] == 0 and closest_stop_idx['5'] not in rad54_array:
+        closest_stop_idx['5'] = -1
+        
+    closest_stop_type: Dict[str, str] = {
+        '5' : 'rad54'
+        if closest_stop_idx['5'] in rad54_array else 'rdh54' if closest_stop_idx['5'] in rdh54_array else '0',
+        '3' : 'rad54'
+        if closest_stop_idx['3'] in rad54_array else 'rdh54' if closest_stop_idx['3'] in rdh54_array else 'filament_end'
+    }
+
+    donor_chr: int = fragment.donor_chr
+    donor_chr_seq: str = ""
+    donor_strand: int = fragment.donor_strand
+    donor_start: int = fragment.donor_start
+    donor_chr_seq = genome.chr_sequences[donor_chr][donor_strand]
+
 
     """
     ####################################
-    #####   RIGHT SIDE EXTENSION   #####
+    ####  RIGHT SIDE EXTENSION  (3') ###
     ####################################
     """
 
     mm_triplet = 0
     fragment_pos_right = fragment.end
-    current_donor_pos_right = donor_pos + fragment.size - 1
+    current_donor_pos_right = donor_start + fragment.size - 1
 
     triplet_counter = 0
     first_right = True
@@ -158,10 +160,10 @@ def extension(
         current_donor_pos_right += 1
         triplet_counter += 1
 
-        if fragment_pos_right > boundary_right:
-            stop_right = nearest_boundaries[boundary_right]
+        if fragment_pos_right > closest_stop_idx['3']:
+            stop_right = closest_stop_type['3']
             break
-        if fragment_pos_right in invaded_pos:
+        if fragment_pos_right in invaded_positions:
             stop_right = 'zip'
             break
         if current_donor_pos_right >= len(donor_chr_seq):
@@ -175,19 +177,19 @@ def extension(
         d = donor_chr_seq[current_donor_pos_right]
         if f != d:
             if first_right:
-                stop_right = 'mm'
+                stop_right = 'mismatch'
                 break
 
             mm_triplet += 1
             if mm_triplet > n_triplet:
-                stop_right = 'mm'
+                stop_right = 'mismatch'
                 break
 
-            if all(fragment_pos_right - i in fragment.mismatches_positions for i in range(1, n_contiguous + 2)):
-                stop_right = 'mm'
+            if all(fragment_pos_right - i in fragment.mismatches for i in range(1, n_contiguous + 2)):
+                stop_right = 'mismatch'
                 break
 
-            fragment.mismatches_positions.append(fragment_pos_right)
+            fragment.mismatches.add(fragment_pos_right)
 
         first_right = False
         fragment.sequence += f
@@ -205,9 +207,8 @@ def extension(
     mm_triplet = 0
     fragment_pos_left = fragment.start
     new_positions_left: list = []
-    current_donor_pos_left = donor_pos
+    current_donor_pos_left = donor_start
     donor_positions_left: list = []
-    mismatches_positions_left: list = []
 
     triplet_counter = 0
     first_left = True
@@ -216,8 +217,8 @@ def extension(
         current_donor_pos_left -= 1
         triplet_counter += 1
 
-        if fragment_pos_left <= boundary_left:
-            stop_left = nearest_boundaries[boundary_left]
+        if fragment_pos_left <= closest_stop_idx['5']:
+            stop_left = closest_stop_type['5']
             break
         if current_donor_pos_left <= -1:
             stop_left = 'donor_0'
@@ -230,19 +231,19 @@ def extension(
         d = donor_chr_seq[current_donor_pos_left]
         if f != d:
             if first_left:
-                stop_left = 'mm'
+                stop_left = 'mismatch'
                 break
 
             mm_triplet += 1
             if mm_triplet > n_triplet:
-                stop_left = 'mm'
+                stop_left = 'mismatch'
                 break
 
-            if all(fragment_pos_left + i in mismatches_positions_left for i in range(1, n_contiguous + 2)):
-                stop_left = 'mm'
+            if all(fragment_pos_left + i in fragment.mismatches for i in range(1, n_contiguous + 2)):
+                stop_left = 'mismatch'
                 break
 
-            mismatches_positions_left.append(fragment_pos_left)
+            fragment.mismatches.add(fragment_pos_left)
 
         first_left = False
         fragment.sequence = f + fragment.sequence
@@ -253,25 +254,25 @@ def extension(
 
     fragment.positions = new_positions_left[::-1] + fragment.positions
     fragment.donor_positions = donor_positions_left[::-1] + fragment.donor_positions
-    fragment.mismatches_positions = mismatches_positions_left[::-1] + fragment.mismatches_positions
 
     check_for_overlaps(filament=filament, fragment=fragment)
 
     for donor in donors:
         if donor.is_matched(fragment):
-            filament.records.homologous_matches_count += 1
+            filament.records.data["homologous_matches_count"] += 1
             break
 
-    fragment.edges = [stop_left, stop_right]
-    filament.records.matches_count += 1
-    filament.update(fragment, "add")
+    fragment.edge_3_prime = closest_stop_type['3']
+    fragment.edge_5_prime = closest_stop_type['5']
+    filament.records.data["matches_count"] += 1
+    filament.add_fragment(fragment)
 
 
 def dloop_formation(
+        genome: Genome,
         filament: Filament,
         fragment: Fragment,
-        donors: List[Donor],
-        dloop_mat: exp.DloopContacts
+        donors: List[Donor]
 ):
     """
     ####################################
@@ -287,7 +288,7 @@ def dloop_formation(
     #  We create a new dloop from the fragment
     #  Actually, we just copy the fragment attributes to the new_dloop object
     #  Note that we can also create a new_dloop from two dloops, to give a "merged" dloop or "mega_dloop"
-    new_dloop.create_from_fragment(fragment)
+    new_dloop.from_fragment(fragment)
 
     for dloop in filament.dloops.values():
         adjacent = dloop.is_adjacent(new_dloop)
@@ -299,10 +300,10 @@ def dloop_formation(
             mega_dloop = Dloop(filament.time)
             if adjacent == 1:
                 #   if the new_dloop is located just after the current existing dloop (on the 3' end)
-                mega_dloop.create_from_dloops(dloop1=dloop, dloop2=new_dloop)
+                mega_dloop.from_dloops(dloopA=dloop, dloopB=new_dloop, time=filament.time)
             elif adjacent == 2:
                 #  if the new_dloop is located just before the current existing dloop (on the 5' end)
-                mega_dloop.create_from_dloops(dloop1=new_dloop, dloop2=dloop)
+                mega_dloop.from_dloops(dloopA=new_dloop, dloopB=dloop, time=filament.time)
 
             #   We add the new mega_dloop to the list of mega_dloops to add later
             #   We add the old dloop now contained in the mega_dloop to the list of dloops to remove later
@@ -325,9 +326,11 @@ def dloop_formation(
                         if new_dloop in mega_dloops[i].inception and new_dloop in mega_dloops[j].inception:
                             merged_mega_dloop = Dloop(filament.time)
                             if mega_dloops[i].start <= mega_dloops[j].start <= mega_dloops[i].end:
-                                merged_mega_dloop.create_from_dloops(dloop1=mega_dloops[i], dloop2=mega_dloops[j])
+                                merged_mega_dloop.from_dloops(
+                                    dloopA=mega_dloops[i], dloopB=mega_dloops[j], time=filament.time)
                             elif mega_dloops[j].start <= mega_dloops[i].start <= mega_dloops[j].end:
-                                merged_mega_dloop.create_from_dloops(dloop1=mega_dloops[j], dloop2=mega_dloops[i])
+                                merged_mega_dloop.from_dloops(
+                                    dloopA=mega_dloops[j], dloopB=mega_dloops[i], time=filament.time)
 
                             #   its like a mega_dloop of mega_dloops
                             mega_dloops_to_remove.append(mega_dloops[i])
@@ -338,9 +341,9 @@ def dloop_formation(
             #  to not count the same dloop twice, and not bias the dloop average size at the end of the simulation
             for donor in donors:
                 if donor.is_matched(new_dloop):
-                    filament.records.homologous_dloops_count -= 1
+                    filament.records.data["homologous_dloops_count"] -= 1
             else:
-                filament.records.dloops_count -= 1
+                filament.records.data["dloops_count"] -= 1
             mega_dloops.remove(dloop)
 
     # if the list dloops_to_remove is not empty,
@@ -353,20 +356,20 @@ def dloop_formation(
 
         for donor in donors:
             if donor.is_matched(new_dloop):
-                filament.records.homologous_dloops_cum_size += new_dloop.size
+                filament.records.data["homologous_dloops_cum_size"] += new_dloop.size
     else:
 
         #   if the new_dloop is not adjacent to any existing dloop, we add it to the filament.dloops dict
         filament.dloops[current_rad54] = new_dloop
         #   Count the number of overall formed dloop
-        filament.records.dloops_count += 1
+        filament.records.data["dloops_count"] += 1
 
         #   Count the number of formed dloop on the expected donor
         #   and record the first time a dloop is made with it
         for donor in donors:
             if donor.is_matched(new_dloop):
-                filament.records.homologous_dloops_count += 1
-                filament.records.homologous_dloops_cum_size += new_dloop.size
+                filament.records.data["homologous_dloops_count"] += 1
+                filament.records.data["homologous_dloops_cum_size"] += new_dloop.size
 
             if np.isnan(filament.records.first_homologous_dloop_time):
                 filament.records.first_homologous_dloop_time = filament.time
@@ -375,28 +378,27 @@ def dloop_formation(
         # Here, the else after the for loop is executed only if the for loop ended normally
         # without encountering a break. This is a unique and useful feature of Python that is not often used.
         else:
-            filament.records.heterologous_dloops_cum_size += new_dloop.size
+            filament.records.data["heterologous_dloops_cum_size"] += new_dloop.size
 
     #   and record the first time a dloop is made
     if np.isnan(filament.records.first_dloop_time):
         filament.records.first_dloop_time = filament.time
 
     #  update the dloop contact matrix (count and size of dloops)
-    bins_to_idx = filament.contacts_bins['bins_to_idx']
+    bins_to_idx = genome.bins_to_idx
     for dloop in filament.dloops.values():
         if dloop.creation_time == filament.time:
-            dloop_bin_idx = bins_to_idx[dloop.donor_bin]
-            dloop_mat.dloop_counter[filament.name][filament.cell, dloop_bin_idx] += 1
-            dloop_mat.dloop_size[filament.name][dloop.donor_bin].append(dloop.size)
+            dloop_bin_idx: int = bins_to_idx[f"{dloop.donor_chr}:{dloop.donor_bin}"]
+            # dloop_mat.dloop_counter[filament.name][filament.cell, dloop_bin_idx] += 1
+            # dloop_mat.dloop_size[filament.name][dloop.donor_bin].append(dloop.size)
 
-    filament.fragments.pop(fragment.uid)
+    filament.pop_fragment(fragment)
 
 
 def invasion(
         genome: Genome,
         filament: Filament,
         donors: List[Donor],
-        dloop_mat: exp.DloopContacts,
         kon: float,
         n_triplet: int,
         n_contiguous: int,
@@ -418,9 +420,9 @@ def invasion(
     )
 
     go_dloop = False
-    if fragment.edges[1] == "rad54":
+    if fragment.edge_3_prime[1] == "rad54":
         rad54_mask = fragment.positions[-filament.rad54_footprint:]
-        rad54_inner_mismatches = [m for m in fragment.mismatches_positions if m in rad54_mask]
+        rad54_inner_mismatches = [m for m in fragment.mismatches if m in rad54_mask]
         if np.any(np.diff(rad54_inner_mismatches) <= filament.rad54_alpha):
             return
         go_dloop = True
@@ -428,7 +430,7 @@ def invasion(
     if not go_dloop:
         return
     else:
-        dloop_formation(filament=filament, fragment=fragment, donors=donors, dloop_mat=dloop_mat)
+        dloop_formation(filament=filament, fragment=fragment, donors=donors, genome=genome)
 
 
 """"
@@ -470,7 +472,7 @@ def trigger_extension(ke1: float, ke2: float, filament: Filament, donors: List[D
 
     #   If last rad54 (at the terminal position of filament) is making a dloop
     #   then try ke1
-    last_rad54 = filament.rad54_positions[-1, -1]
+    last_rad54: int = filament.rad54_array[-1]
     if last_rad54 in dloops_keys and ke1 > 0:
         last_dloop = filament.dloops[last_rad54]
         yke1 = np.random.uniform(0, 1)
@@ -478,7 +480,7 @@ def trigger_extension(ke1: float, ke2: float, filament: Filament, donors: List[D
             filament.records.recombination_start_time = filament.time
             filament.records.recombination_filament_location = last_dloop.end
             filament.records.recombination_donor_type = "homologous" if any(
-                last_dloop.donor_bin in don.bins for don in donors) else "heterologous"
+                last_dloop.donor_bin in donor.bins for donor in donors) else "heterologous"
 
             filament.records.recombination_type = "terminal"
             return True
@@ -493,7 +495,7 @@ def trigger_extension(ke1: float, ke2: float, filament: Filament, donors: List[D
             filament.records.recombination_start_time = filament.time
             filament.records.recombination_filament_location = chosen_dloop.end
             filament.records.recombination_donor_type = "homologous" if any(
-                chosen_dloop.donor_bin in don.bins for don in donors) else "heterologous"
+                chosen_dloop.donor_bin in donor.bins for donor in donors) else "heterologous"
 
             filament.records.recombination_type = "internal"
             return True
@@ -501,135 +503,59 @@ def trigger_extension(ke1: float, ke2: float, filament: Filament, donors: List[D
     return False
 
 
-""""
-#####################################################################
-#######            KOFF1 / FRAGMENT DISRUPTION                #######
-#####################################################################
-"""
+def fragment_disruption(filament: Filament, koff1: float):
 
-
-def compute_koff1(koff: float, x: int):
-    """
-    Calculate a weighted koff1 value based on the number of homologies.
-
-    Parameters
-    ----------
-    koff : float
-        koff1 value.
-    x : int
-        Size of the current fragment.
-
-    Returns
-    -------
-    float
-        Weighted koff1 value according to the number of homologies.
-
-    Notes
-    ______
-        Higher is the size and the number of homologies that composes the fragment
-        Lower will be the koff1 probability
-        According to Qi et al. Cell 2015
-    """
-
-    if x < 8:
-        return 1
-    elif x == 8:
-        return koff
-    elif x == 9:
-        return koff / 2
-    elif x <= 12:
-        return koff / 4
-    elif x <= 15:
-        return koff / 8
-    elif x <= 18:
-        return koff / 16
-    elif x <= 21:
-        return koff / 32
-    elif x <= 24:
-        return koff / 64
-    else:
-        return koff / 128
-
-
-def compute_koff2(koff: float, x: int):
-    """
-    Calculate a weighted koff1 value based on the size of the dloop.
-
-    Parameters
-    ----------
-    koff : float
-        koff1 value.
-    x : int
-        Size of the current fragment.
-
-    Returns
-    -------
-    float
-        Weighted koff1 value according to the number of homologies.
-
-    Notes
-    ______
-        Higher is the size and the number of homologies that composes the fragment
-        Lower will be the koff1 probability
-        According to Qi et al. Cell 2015
-    """
-
-    if 9 <= x < 24:
-        return koff
-    elif 25 <= x < 48:
-        return koff / 2
-    elif 49 <= x < 96:
-        return koff / 4
-    elif 97 <= x < 152:
-        return koff / 8
-    elif 153 <= x < 256:
-        return koff / 16
-    elif 257 <= x < 352:
-        return koff / 32
-    else:
-        return koff / 100
-
-
-def disruption(filament: Filament, koff: float, koff_type: int):
-    """
-    Disrupt either fragments or dloops in RAD51 objects based on the given probability.
-
-    Parameters
-    ----------
-    filament : Filament Object
-        A filament object containing current filament identity, length,
-        sequence, micro-homologies, and dloops.
-    koff : float
-        Basal dissociation probability.
-    koff_type : int
-        Type of koff to perform (1 for 'fragment' or 2 for 'dloop').
-    """
-
-    if koff_type == 1:
-        elements = filament.fragments
-        compute_koff = compute_koff1
-        record_attr = 'koff1_disruptions'
-    elif koff_type == 2:
-        elements = filament.dloops
-        compute_koff = compute_koff2
-        record_attr = 'koff2_disruptions'
-    else:
-        raise ValueError("Invalid disruption type. Choose 1 or 2.")
-
-    if not elements:
+    if not filament.fragments:
         return
 
-    index = int(random.random() * len(elements))
-    element = list(elements.values())[index]
+    if koff1 < 8:
+        koff1 = 1
+    elif koff1 == 8:
+        koff1 = koff1
+    elif koff1 == 9:
+        koff1 /= 2
+    elif koff1 <= 12:
+        koff1 /= 4
+    elif koff1 <= 15:
+        koff1 /= 8
+    elif koff1 <= 18:
+        koff1 /= 16
+    else:
+        koff1 /= 256
 
-    weighted_koff = compute_koff(koff, element.size)
+    index: int = int(random.random() * len(filament.fragments))
+    fragment = list(filament.fragments.values())[index]
 
-    if random.random() < weighted_koff:
-        current_count = getattr(filament.records, record_attr + '_count')
-        current_cum_size = getattr(filament.records, record_attr + '_cum_size')
+    if random.random() < koff1:
+        filament.records.data["koff1_disruptions_count"] += 1
+        filament.records.data["koff1_disruptions_cum_size"] += fragment.size
+        filament.pop_fragment(fragment)
+        
+        
+def dloop_disruption(filament: Filament, koff2: float):
 
-        setattr(filament.records, record_attr + '_count', current_count + 1)
-        setattr(filament.records, record_attr + '_cum_size', current_cum_size + element.size)
+    if not filament.dloops:
+        return
 
-        filament.update(element, "pop")
+    if 9 <= koff2 < 24:
+        koff2 = koff2
+    elif 25 <= koff2 < 48:
+        koff2 /= 2
+    elif 49 <= koff2 < 96:
+        koff2 /= 4
+    elif 97 <= koff2 < 152:
+        koff2 /= 8
+    elif 153 <= koff2 < 256:
+        koff2 /= 16
+    elif 257 <= koff2 < 352:
+        koff2 /= 32
+    else:
+        koff2 /= 100
 
+    index: int = int(random.random() * len(filament.fragments))
+    dloop = list(filament.dloops.values())[index]
+
+    if random.random() < koff2:
+        filament.records.data["koff2_disruptions_count"] += 1
+        filament.records.data["koff2_disruptions_cum_size"] += dloop.size
+        filament.pop_dloop(dloop)

@@ -1,12 +1,12 @@
-from fragment import Fragment
+from classes.fragment import Fragment
 from typing import List
 
 
 class Dloop(Fragment):
     def __init__(self, time: int, sequence: str = "", uid: int = 0) -> None:
         super().__init__(uid, sequence, time)
-        self.__creation_time: int = time
-        self.__inception: List[Dloop] = []
+        self._creation_time: int = time
+        self._inception: List[Dloop] = []
 
     @classmethod
     def from_fragment(cls, fragment: Fragment) -> 'Dloop':
@@ -35,11 +35,11 @@ class Dloop(Fragment):
 
     @property
     def creation_time(self) -> int:
-        return self.__creation_time
+        return self._creation_time
 
     @property
     def inception(self) -> List['Dloop']:
-        return self.__inception
+        return self._inception
 
     def is_adjacent(self, other: 'Dloop') -> int:
         """

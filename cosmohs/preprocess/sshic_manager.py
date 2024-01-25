@@ -1,4 +1,4 @@
-import os
+from os.path import join, dirname, exists
 import pandas as pd
 import numpy as np
 import plotly.graph_objs as go
@@ -136,70 +136,44 @@ def display_sshic_contacts(df: pd.DataFrame):
     fig.write_image("../../data/inputs/sshic_contacts_distribution.png")
 
 
-def format_contacts(
-        inputs_dir: str,
-        samples: List[str],
+def main(
+        input_path: str,
         bins_size: int,
-        probes_to_keep: List[str],
+        output_name: str,
+        probes_to_keep: List[str] = None,
         excluded_chromosomes: List[str] = None,
-        output_name: str = None
+
 ):
-    """
-    Merge and average SSHiC binned contacts.
 
-    Parameters
-    ----------
-    inputs_dir : str
-        Path to the directory containing the SSHiC files.
-    samples: List[str]
-        List of samples to merge
-    bins_size : int
-        Size of the bins for averaging.
-    probes_to_keep: Optional[List[str]], default=None
-        List of probes to keep in the output dataframe. If None, all probes will be used.
-    excluded_chromosomes: Optional[List[str]], default=None
-        List of chromosomes to exclude from the output dataframe. If None, no chromosomes will be excluded.
-    output_name: Optional[str], default=None
-        Name of the output file. If None, the output file will be named after the samples and the probes.
-    Returns
-    -------
-    None
-    """
+    if not exists(input_path):
+        raise FileNotFoundError(f"Input file {input_path} not found.")
 
-    samples_df_list = {}
-    for samp in samples:
-        samp_id = samp.split("/")[-1].split("_")[0]
-        samp_path = os.path.join(inputs_dir, samp)
-        df_unbinned: pd.DataFrame = pd.read_csv(samp_path, sep=detect_delimiter(samp_path))
-        df_unbinned = df_unbinned[["chr", "start", "sizes"] + probes_to_keep]
-        df_binned = rebin_contacts(df_unbinned, bin_size=bins_size)
-        samples_df_list[samp_id] = df_binned
+    filename: str = input_path.split("/")[-1]
+    filedir: str = dirname(input_path)
+    samp_id: str = filename.split("_")[0]
+    df_unbinned: pd.DataFrame = pd.read_csv(input_path, sep=detect_delimiter(input_path))
+    df_unbinned: pd.DataFrame = df_unbinned[["chr", "start", "sizes"] + probes_to_keep]
+    df_binned: pd.DataFrame = rebin_contacts(df_unbinned, bin_size=bins_size)
 
-    df_merged: pd.DataFrame = pd.concat(samples_df_list)
-    df_merged = df_merged.groupby(by=["chr", "chr_bins", "genome_bins"], as_index=False).mean(numeric_only=True)
-    df_merged = sort_by_chr(df_merged, 'chr_bins')
-    df_merged = df_merged[~df_merged["chr"].isin(excluded_chromosomes)]
+    df_binned = df_binned.groupby(by=["chr", "chr_bins", "genome_bins"], as_index=False).mean(numeric_only=True)
+    df_binned = sort_by_chr(df_binned, 'chr_bins')
+    df_binned = df_binned[~df_binned["chr"].isin(excluded_chromosomes)]
 
-    df_freq = df_merged[["chr", "genome_bins", "chr_bins"]]
+    df_freq = df_binned[["chr", "genome_bins", "chr_bins"]]
     df_freq.rename(columns={'chr_bins': 'start_bins'}, inplace=True)
     df_freq['end_bins'] = df_freq['start_bins'] + bins_size
     df_freq[['start_bins', 'end_bins']] = df_freq[['start_bins', 'end_bins']].astype('int32')
-    df_freq['frequencies'] = df_merged[probes_to_keep].sum(axis=1, numeric_only=True)
+    df_freq['frequencies'] = df_binned[probes_to_keep].sum(axis=1, numeric_only=True)
 
-    if output_name is None:
-        output_name = ("-".join(list(samples_df_list.keys())) + "_" +
-                       "-".join(probes_to_keep) +
-                       f"_merged_{bins_size//1000}kb.tsv")
-
-    df_freq.to_csv(os.path.join(inputs_dir, output_name), sep='\t', index=False)
+    df_freq.to_csv(join(filedir, output_name), sep='\t', index=False)
     display_sshic_contacts(df=df_freq)
 
 
 if __name__ == '__main__':
-    format_contacts(
-        inputs_dir="../../data/inputs/sshic/",
-        samples=["AD403_frequencies.tsv"],
+    main(
+        input_path="../../data/inputs/sshic/AD403_frequencies.tsv",
         bins_size=20000,
+        output_name="AD403_20kb.tsv",
         probes_to_keep=['18605', '18611', '18614', '18589'],
         excluded_chromosomes=["2_micron", "chr_artificial", "mitochondrion"]
     )

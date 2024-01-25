@@ -22,6 +22,10 @@ class Donor:
         donor.strand = strand
         return donor
 
+    @classmethod
+    def default(cls) -> 'Donor':
+        return cls()
+
     @property
     def name(self) -> str:
         return self.__name
@@ -46,9 +50,32 @@ class Donor:
     def strand(self, value: int) -> None:
         self.__strand = value
 
-    # Other properties and setters for start, end, positions, and bins
+    @property
+    def bins(self) -> List[str]:
+        return self.__bins
 
-    def set_positions(self, positions: List[int], bin_size: int, genome: g.Genome, k_size: int) -> None:
+    @property
+    def start(self) -> int:
+        return self.__start
+
+    @start.setter
+    def start(self, value: int) -> None:
+        self.__start = value
+
+    @property
+    def end(self) -> int:
+        return self.__end
+
+    @end.setter
+    def end(self, value: int) -> None:
+        self.__end = value
+
+    @property
+    def positions(self) -> List[int]:
+        return self.__positions
+
+    def set_positions(self, bin_size: int, genome: g.Genome, k_size: int) -> None:
+        positions: List[int] = [p for p in range(self.__start, self.__end)]
         if self.__strand == 1:
             self.__positions = positions
         elif self.__strand == -1:

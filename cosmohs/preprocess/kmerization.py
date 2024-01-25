@@ -7,9 +7,8 @@ from itertools import product
 from multiprocessing import Pool, cpu_count
 from classes.genome import Genome
 from utils.regex import find_kmers_index
-from utils.tools import detect_delimiter
 
-from sshic_manager import format_contacts
+import sshic_manager
 
 
 def split_chr_in_bins(bin_size: int, chr_sizes: dict) -> list:
@@ -119,11 +118,9 @@ def extract_sub_mat(mat: np.ndarray, kmers_list: list, sub_kmers_list: list):
     return sub_mat
 
 
-def main():
-    cpu = 16
-    bin_size = 20000
-    kmer_size = 8
-    kmers_list = sorted(generate_kmers(kmer_size, "acgt"))
+def main(n_threads: int, ksize: int, genome_path: str, hic_path: str, filaments_path: str, bin_size: int):
+    cpu = n_threads
+    kmers_list = sorted(generate_kmers(ksize, "acgt"))
     
     # paths
     cwd = os.getcwd()
@@ -138,16 +135,23 @@ def main():
         os.mkdir(matrix_dir)
 
     # genome
-    genome = Genome("S288c")
-    genome.read_file(join(inputs_dir, "S288c.fa"))
+    genome_name = genome_path.split("/")[-1].split(".")[0]
+    genome = Genome(genome_name)
+    genome.read_fasta(genome_path)
+
     chr_info = {
         1: 230218, 2: 813184, 3: 316620, 4: 1531933, 5: 576874, 6: 270161, 7: 1090940, 8: 562643,
         9: 439888, 10: 745751, 11: 666816, 12: 1078177, 13: 924431, 14: 784333, 15: 1091291, 16: 948066
     }
-    chr_bins = split_chr_in_bins(bin_size, chr_info)
-    df_hic = pd.read_csv(join(sshic_dir, "AD403_20kb.tsv"), sep="\t")
 
-    # filaments
+    chr_bins = split_chr_in_bins(bin_size, chr_info)
+
+    if not exists(hic_path):
+        raise FileNotFoundError(f"{hic_path} not found")
+    df_hic = pd.read_csv(hic_path, sep="\t")
+
+    if not exists(filaments_path):
+        raise FileNotFoundError(f"{filaments_path} not found")
     df_seq: pd.DataFrame = pd.read_csv(join(inputs_dir, "Rad51-filaments.tsv"), sep="\t")
     dict_seq = df_seq.set_index("name")["sequence"].to_dict()
 
@@ -167,7 +171,7 @@ def main():
 
     # extract sub matrix & save
     for fil in df_seq["name"]:
-        sub_kmers_list = split_sequence(dict_seq[fil], kmer_size)
+        sub_kmers_list = split_sequence(dict_seq[fil], ksize)
         sub_kmers_occ = extract_sub_index(kmers_occ, sub_kmers_list)
         sub_kmers_mat = extract_sub_mat(kmers_mat, kmers_list, sub_kmers_list)
         with open(join(index_dir, f"{fil}_kmersIndex20kb.pkl"), "wb") as f:
@@ -182,4 +186,7 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    main(n_threads=14, ksize=8, genome_path="../../data/inputs/S288c.fa",
+         hic_path="../../data/inputs/sshic/AD403_20kb.tsv",
+         filaments_path="../../data/inputs/Rad51-filaments.tsv",
+         bin_size=20000)

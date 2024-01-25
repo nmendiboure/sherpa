@@ -3,7 +3,6 @@ import sys
 import tarfile
 import numpy as np
 import pandas as pd
-from typing import Optional
 
 
 def is_debug() -> bool:
@@ -17,31 +16,6 @@ def is_debug() -> bool:
             return False
         else:
             return True
-
-
-def find_nearest(
-        array: list | np.ndarray,
-        key: int | float,
-        mode: str,
-        maxi: Optional[int] = 10000,
-        mini: Optional[int] = 0
-) -> int | float:
-
-    array = np.asarray(array)
-    if mode == 'upper':
-        # the smallest element of array GREATER than key
-        if key >= np.max(array):
-            return maxi
-        else:
-            return array[array > key].min()
-    elif mode == 'lower':
-        # the largest element of array LESS than key
-        if key <= np.min(array):
-            return mini
-        else:
-            return array[array < key].max()
-    else:
-        return array[(np.abs(array - key)).argmin()]
 
 
 def uncompress_genome(path: str):
@@ -96,13 +70,6 @@ def split_chr_in_bins(bin_size: int):
         for bbin in range(nb_bins):
             chr_bins.append(chrom + '_' + str(bbin*bin_size) + '_' + str((bbin+1)*bin_size))
     return chr_bins
-
-
-def reverse_chr_bin_and_pos(chr_len, current_bin, current_bin_pos, bin_size):
-    new_pos = chr_len - (current_bin + current_bin_pos)
-    new_bin = new_pos // bin_size * bin_size
-    new_bin_pos = new_pos - new_bin
-    return new_bin, new_bin_pos
 
 
 if __name__ == '__main__':
