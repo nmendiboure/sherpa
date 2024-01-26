@@ -322,10 +322,11 @@ class Simu(object):
                     c_pbar.update(1)
                     sleep(1e-10)
 
-                np.savez_compressed(
-                    join(self._dirs["traces"], f"{filament.name}_trace_{cell}.npz"),
-                    matrix=filament.timeseries.occupancy_state,
-                    rad54=filament.rad54_matrix, rdh54=filament.rdh54_matrix)
+                filament.save("occupancy_state", join(self._dirs["traces"]),
+                              rad54=filament.rad54_matrix, rdh54=filament.rdh54_matrix)
+
+            filament.save("timeseries", self._dirs["timeseries"], donors=donors_names)
+            filament.save("bins", self._dirs["bins"])
 
             if progressbar:
                 f_pbar.update(1)

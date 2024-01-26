@@ -221,6 +221,28 @@ class Filament(object):
     #############################
     """
 
+    def save(self, attr: str, dir: str, **kwargs) -> None:
+        if attr == "timeseries":
+            self._timeseries.save(attr="bindings", path=f"{dir}/{self._name}_bindings_matrix.npz")
+            self._timeseries.save(attr="heterologies", path=f"{dir}/{self._name}_heterologies_matrix.npz")
+            self._timeseries.save(attr="homologies", path=f"{dir}/{self._name}_homologies_matrix.npz")
+            self._timeseries.save(attr="poptimeseries", path=f"{dir}/{self._name}_poptimeseries_matrix.npz", **kwargs)
+
+        elif attr == "occupancy_state" or attr == "trace":
+            self._timeseries.save(
+                attr="occupancy_state", path=f"{dir}/{self._name}_trace_matrix_{self.cell}.npz", **kwargs)
+
+        elif attr == "bins" or attr == "bins_contacts":
+            self._timeseries.save(
+                attr="bins_contacts_all", path=f"{dir}/{self._name}_bins_contacts_all_matrix.npz")
+            self._timeseries.save(
+                attr="bins_contacts_dloops", path=f"{dir}/{self._name}_bins_contacts_dloops_matrix.npz")
+            self._timeseries.save(attr="dloops_sizes", path=f"{dir}/{self._name}_dloops_sizes_matrix.npz")
+            self._timeseries.save(attr="dloops_count", path=f"{dir}/{self._name}_dloops_count_matrix.npz")
+
+        elif attr == "records":
+            pass
+
     def set_proteins(self, nb_rad54: int | float, nb_rdh54: int | float, rad54_footprint: int, rad54_alpha: int):
         if isinstance(nb_rad54, float):
             nb_rad54 = math.floor(nb_rad54 * self._size)
@@ -598,7 +620,7 @@ class Filament(object):
 
         self._timeseries.heterologies[self.cell][t] = n_heterologies
         self._timeseries.homologies[self.cell][t] = n_homologies
-        self._timeseries.binding[self.cell][t] = n_bindings
+        self._timeseries.bindings[self.cell][t] = n_bindings
 
         self.homology_percentage(n_homologies)
 

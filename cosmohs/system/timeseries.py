@@ -1,7 +1,5 @@
 import numpy as np
-import pandas as pd
-
-from typing import List, Optional, Tuple
+from typing import List
 
 
 class Timeseries(object):
@@ -18,7 +16,7 @@ class Timeseries(object):
         self._donors_names: List[str] = donors_names
         self._bins_names: List[str] = bins_names
 
-        self._binding_matrix: np.ndarray = np.zeros(
+        self._bindings_matrix: np.ndarray = np.zeros(
             (self._n_cells, self._n_timepoints // self._timestep_capture), dtype=int)
         self._heterologies_matrix: np.ndarray = np.zeros(
             (self._n_cells, self._n_timepoints // self._timestep_capture), dtype=int)
@@ -44,8 +42,8 @@ class Timeseries(object):
     """
 
     @property
-    def binding(self) -> np.ndarray:
-        return self._binding_matrix
+    def bindings(self) -> np.ndarray:
+        return self._bindings_matrix
 
     @property
     def heterologies(self) -> np.ndarray:
@@ -85,9 +83,9 @@ class Timeseries(object):
     #############################
     """
     
-    @binding.setter
-    def binding(self, value: np.ndarray) -> None:
-        self._binding_matrix = value
+    @bindings.setter
+    def bindings(self, value: np.ndarray) -> None:
+        self._bindings_matrix = value
         
     @heterologies.setter
     def heterologies(self, value: np.ndarray) -> None:
@@ -130,4 +128,12 @@ class Timeseries(object):
     def reset_occupancy(self) -> None:
         self._occupancy_states = np.zeros(
             (self._n_timepoints // self._timestep_capture, self._filament_size), dtype=int)
+
+    def save(self, attr: str, path: str, **kwargs) -> None:
+        if not hasattr(self, attr):
+            raise AttributeError(f"Timeseries object has no attribute {attr}")
+
+        np.savez_compressed(path, getattr(self, attr), **kwargs)
+
+
 
