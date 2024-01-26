@@ -113,7 +113,7 @@ class Simu(object):
         self._dirs['timeseries'] = join(self._dirs['simu'], 'timeseries')
         self._dirs['traces'] = join(self._dirs['simu'], 'traces')
 
-        self._dirs['captures'] = join(self._dirs['simu'], 'captures')
+        self._dirs['records'] = join(self._dirs['simu'], 'records')
         self._dirs['bins'] = join(self._dirs['simu'], 'bins')
         self._dirs['plots'] = join(self._dirs['simu'], 'plots')
 
@@ -124,7 +124,7 @@ class Simu(object):
             os.makedirs(self._dirs['simu'])
         #   making tables and text results directories
         os.makedirs(self._dirs['timeseries'])
-        os.makedirs(self._dirs['captures'])
+        os.makedirs(self._dirs['records'])
         os.makedirs(self._dirs['bins'])
 
         #   making plots directories and subdirectories
@@ -149,25 +149,10 @@ class Simu(object):
         if len(self._protocol.plots) == 0:
             return
 
-        ts_folder = self._dirs["timeseries"]
-        ts_plots = join(self._dirs["plots"], "trajectories")
-        bins_folder = self._dirs["bins"]
-        hm_plots = join(self._dirs["plots"], "heatmaps")
-        tr_folder = self._dirs["traces"]
-        tr_plots = join(self._dirs["plots"], "traces")
-        bar_plots = join(self._dirs["plots"], "barplots")
         print(f"Simulation {self._uid} plotting ")
         if "trajectories" in self._protocol.plots:
-            traj.plot_timeseries(ts_folder, ts_plots, "trajectories", self._protocol.single_plots)
-            traj.plot_timeseries(ts_folder, ts_plots, "population")
-        if "heatmaps" in self._protocol.plots:
-            heat.contacts_heatmap(bins_folder, hm_plots, "filament")
-            heat.contacts_heatmap(bins_folder, hm_plots, "dloop")
-        if "barplots" in self._protocol.plots:
-            bar.dloop_bins_barplot(bins_folder, bar_plots, "count")
-            bar.dloop_bins_barplot(bins_folder, bar_plots, "avg_size")
-        if "traces" in self._protocol.plots:
-            trace.filament_view(tr_folder, tr_plots, self._protocol.timestep_capture, self._protocol.single_plots)
+            for filament in self._filaments:
+                filament.plot("timeseries", self._dirs["plots"], self._protocol.single_plots)
 
     def run(self):
         """
@@ -327,10 +312,30 @@ class Simu(object):
 
             filament.save("timeseries", self._dirs["timeseries"], donors=donors_names)
             filament.save("bins", self._dirs["bins"])
+            filament.save("records", self._dirs["records"])
 
             if progressbar:
                 f_pbar.update(1)
                 sleep(1e-10)
+
+        if progressbar:
+            n_pbar.close()
+            c_pbar.close()
+            f_pbar.close()
+            t_pbar.close()
+
+        if self._protocol.profiler:
+            profiler.disable()
+            profiler.dump_stats(join(self._dirs['simu'], self._uid+'.prof'))
+
+        self._plot()
+        self._compress()
+
+        print(f"Simulation {self._uid} Done ")
+        now = datetime.now()
+        dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
+        print(f"{dt_string}")
+
 
         # """ --- FOR EACH CELL --- """
         # for cell in range(cells):
@@ -486,11 +491,11 @@ class Simu(object):
         # #     df_pop_time_series.to_csv(
         # #         join(self._dirs["timeseries"], f"{donor.name.upper()}_DLC_aggregated.tsv"), sep='\t')
         # #
-        # # make_summary(self.records, output_dir=self._dirs["captures"])
+        # # make_summary(self.records, output_dir=self._dirs["records"])
         # #
         # # for f_uid in filaments:
         # #     self.records[f_uid].to_csv(
-        # #         join(self._dirs["captures"], f"{f_uid}_recorded_data.tsv"), sep='\t', index=False)
+        # #         join(self._dirs["records"], f"{f_uid}_recorded_data.tsv"), sep='\t', index=False)
         # #
         # #     df_invasion_mat = invasion_mat.to_pandas(f_uid)
         # #     df_dloop_mat = dloop_mat.contacts_bins_to_pandas(f_uid)

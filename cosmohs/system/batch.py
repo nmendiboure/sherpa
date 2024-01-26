@@ -155,8 +155,8 @@ class Batch(object):
             raise ValueError(f"The data directory doesn't exist")
 
         self._dirs['inputs'] = join(self._dirs['data'], 'inputs')
-        self._dirs['records'] = join(self._dirs['data'], 'records')
-        self._dirs['batch'] = join(self._dirs['records'], self._uid)
+        self._dirs['outputs'] = join(self._dirs['data'], 'outputs')
+        self._dirs['batch'] = join(self._dirs['outputs'], self._uid)
         if not os.path.exists(self._dirs['batch']):
             os.makedirs(self._dirs['batch'])
         else:
@@ -164,7 +164,7 @@ class Batch(object):
             os.makedirs(self._dirs['batch'])
 
         os.makedirs(self._dirs['inputs'], exist_ok=True)
-        os.makedirs(self._dirs['records'], exist_ok=True)
+        os.makedirs(self._dirs['outputs'], exist_ok=True)
 
         if clean:
             index_dir = os.path.join(self._dirs['inputs'], 'index')

@@ -223,10 +223,10 @@ class Filament(object):
 
     def save(self, attr: str, dir: str, **kwargs) -> None:
         if attr == "timeseries":
-            self._timeseries.save(attr="bindings", path=f"{dir}/{self._name}_bindings_matrix.npz")
-            self._timeseries.save(attr="heterologies", path=f"{dir}/{self._name}_heterologies_matrix.npz")
-            self._timeseries.save(attr="homologies", path=f"{dir}/{self._name}_homologies_matrix.npz")
-            self._timeseries.save(attr="poptimeseries", path=f"{dir}/{self._name}_poptimeseries_matrix.npz", **kwargs)
+            self._timeseries.save(attr="associations", path=f"{dir}/{self._name}_associations_timeseries_matrix.npz")
+            self._timeseries.save(attr="heterologies", path=f"{dir}/{self._name}_heterologies_timeseries_matrix.npz")
+            self._timeseries.save(attr="homologies", path=f"{dir}/{self._name}_homologies_timeseries_matrix.npz")
+            self._timeseries.save(attr="aggregated_series", path=f"{dir}/{self._name}_aggregates_matrix.npz", **kwargs)
 
         elif attr == "occupancy_state" or attr == "trace":
             self._timeseries.save(
@@ -241,7 +241,28 @@ class Filament(object):
             self._timeseries.save(attr="dloops_count", path=f"{dir}/{self._name}_dloops_count_matrix.npz")
 
         elif attr == "records":
-            pass
+            self._records.save(path=f"{dir}/{self._name}_records.tsv")
+
+    def plot(self, attr: str, plots_dir: str, n_plots: Optional[int] = 10, **kwargs) -> None:
+        if attr == "timeseries":
+            self._timeseries.plot_trajectory(attr="associations", plots_dir=plots_dir, n_plots=n_plots)
+            self._timeseries.plot_trajectory(attr="heterologies", plots_dir=plots_dir, n_plots=n_plots)
+            self._timeseries.plot_trajectory(attr="homologies", plots_dir=plots_dir, n_plots=n_plots)
+
+        elif attr == "occupancy_state" or attr == "trace":
+            self._timeseries.plot(
+                attr="occupancy_state", path=f"{dir}/{self._name}_trace_{self.cell}.png", **kwargs)
+
+        elif attr == "bins" or attr == "bins_contacts":
+            self._timeseries.plot(
+                attr="bins_contacts_all", path=f"{dir}/{self._name}_bins_contacts_all.png")
+            self._timeseries.plot(
+                attr="bins_contacts_dloops", path=f"{dir}/{self._name}_bins_contacts_dloops.png")
+            self._timeseries.plot(attr="dloops_sizes", path=f"{dir}/{self._name}_dloops_sizes.png")
+            self._timeseries.plot(attr="dloops_count", path=f"{dir}/{self._name}_dloops_count.png")
+
+        elif attr == "records":
+            self._records.plot(path=f"{dir}/{self._name}_records.png")
 
     def set_proteins(self, nb_rad54: int | float, nb_rdh54: int | float, rad54_footprint: int, rad54_alpha: int):
         if isinstance(nb_rad54, float):
@@ -270,8 +291,8 @@ class Filament(object):
                         donors_names: List[str], bins_names: List[str]) -> None:
 
         self._timeseries = Timeseries(
-            n_tp=n_tp, ts=timestep_capture, n_cells=n_cells, size=self._size,
-            donors_names=donors_names, bins_names=bins_names)
+            n_tp=n_tp, ts=timestep_capture, n_cells=n_cells, name=self._name,
+            size=self._size, donors_names=donors_names, bins_names=bins_names)
 
     def reset_cell(self):
         """
@@ -609,18 +630,18 @@ class Filament(object):
 
         for ii_d, (donor, prob) in enumerate(prob_detect.items()):
             prob = 1 if prob > 1 else prob
-            self._timeseries.poptimeseries[ii_d][t] += prob
+            self._timeseries.aggregated_series[ii_d][t] += prob
 
         # Update the binding timeseries
         n_heterologies = np.sum(np.logical_or(
             self._timeseries.occupancy_state[t] == 1, self._timeseries.occupancy_state[t] == 3))
         n_homologies = np.sum(np.logical_or(
             self._timeseries.occupancy_state[t] == 2, self._timeseries.occupancy_state[t] == 4))
-        n_bindings = n_heterologies + n_homologies
+        n_associations = n_heterologies + n_homologies
 
         self._timeseries.heterologies[self.cell][t] = n_heterologies
         self._timeseries.homologies[self.cell][t] = n_homologies
-        self._timeseries.bindings[self.cell][t] = n_bindings
+        self._timeseries.associations[self.cell][t] = n_associations
 
         self.homology_percentage(n_homologies)
 
