@@ -1,14 +1,13 @@
 import os
 from os.path import join, dirname, exists
 import pickle
+import json
 import numpy as np
 import pandas as pd
 from itertools import product
-from multiprocessing import Pool, cpu_count
+from multiprocessing import Pool
 from classes.genome import Genome
 from utils.regex import find_kmers_index
-
-import sshic_manager
 
 
 def split_chr_in_bins(bin_size: int, chr_sizes: dict) -> list:
@@ -31,31 +30,34 @@ def generate_kmers(kmer_size: int, alphabet: str = "acgt"):
 
 
 def index_kmer(args):
-    ii_k, kmer, genome, binning = args
+    ii_k, kmer, ksize, genome, binning = args
     genome_count = 0
     kmer_occ = []
-    for chr_name, chr_sequence in genome.chr_sequences.items():
-        chr_id = int(chr_name[3:])
-        watson_positions = find_kmers_index(chr_sequence[0], kmer)
-        crick_positions = find_kmers_index(chr_sequence[1], kmer)
+    for chr_id, chr_sequence in genome.chr_sequences.items():
+        watson_positions = find_kmers_index(chr_sequence[1], kmer)
+        crick_positions = find_kmers_index(chr_sequence[-1], kmer)
         genome_count += len(watson_positions) + len(crick_positions)
         for w_pos in watson_positions:
             binn = w_pos // binning * binning
             kmer_occ.append([chr_id, 1, w_pos, binn])
         for c_pos in crick_positions:
-            w_pos = len(chr_sequence[0]) - c_pos
+            # bins need to be in the same order as the watson strand
+            # we need to reverse the crick position
+            # WATSON_START = CHR_SIZE - (CRICK_START + KSIZE)
+            # CRICK_START = CHR_SIZE - WATSON_START + KSIZE
+            w_pos = len(chr_sequence[1]) - c_pos - ksize
             binn = w_pos // binning * binning
-            kmer_occ.append([chr_id, -1, w_pos, binn])
+            kmer_occ.append([chr_id, -1, c_pos, binn])
 
     kmer_occ = np.array(kmer_occ, dtype=np.int64)
     return kmer, kmer_occ
 
 
-def index_all_kmers(genome: Genome, kmers: list,  binning: int, cpu: int = 1):
-    args = [(ii_k, kmer, genome, binning) for ii_k, kmer in enumerate(kmers)]
+def index_all_kmers(genome: Genome, kmers: list, ksize: int, binning: int, cpu: int = 1):
+    args = [(ii_k, kmer, ksize, genome, binning) for ii_k, kmer in enumerate(kmers)]
     if cpu > 1:
         with Pool(cpu) as p:
-            results = kmers_occ = p.map(index_kmer, args)
+            results = p.map(index_kmer, args)
             kmers_occ = {kmer: occ for kmer, occ in results}
             kmers_occ = dict(sorted(kmers_occ.items(), key=lambda x: x[0].lower()))
     else:
@@ -152,15 +154,15 @@ def main(n_threads: int, ksize: int, genome_path: str, hic_path: str, filaments_
 
     if not exists(filaments_path):
         raise FileNotFoundError(f"{filaments_path} not found")
-    df_seq: pd.DataFrame = pd.read_csv(join(inputs_dir, "Rad51-filaments.tsv"), sep="\t")
-    dict_seq = df_seq.set_index("name")["sequence"].to_dict()
 
+    with open(filaments_path, "r") as f:
+        filaments_dict_seq = json.load(f)
     # index kmers
     if exists(join(index_dir, "kmersIndex20kb.pkl")):
         with open(join(index_dir, "kmersIndex20kb.pkl"), "rb") as f:
             kmers_occ = pickle.load(f)
     else:
-        kmers_occ = index_all_kmers(genome, kmers_list, bin_size, cpu=cpu)
+        kmers_occ = index_all_kmers(genome, kmers_list, ksize, bin_size, cpu=cpu)
 
     # binned kmers matrix
     if exists(join(matrix_dir, "kmersMat20kb.pkl")):
@@ -170,13 +172,13 @@ def main(n_threads: int, ksize: int, genome_path: str, hic_path: str, filaments_
         kmers_mat = count_all_kmers(kmers_occ, chr_bins, bin_size, df_hic, cpu=cpu)
 
     # extract sub matrix & save
-    for fil in df_seq["name"]:
-        sub_kmers_list = split_sequence(dict_seq[fil], ksize)
+    for name, seq in filaments_dict_seq.items():
+        sub_kmers_list = split_sequence(seq, ksize)
         sub_kmers_occ = extract_sub_index(kmers_occ, sub_kmers_list)
         sub_kmers_mat = extract_sub_mat(kmers_mat, kmers_list, sub_kmers_list)
-        with open(join(index_dir, f"{fil}_kmersIndex20kb.pkl"), "wb") as f:
+        with open(join(index_dir, f"{name}_kmersIndex20kb.pkl"), "wb") as f:
             pickle.dump(sub_kmers_occ, f)
-        np.savez_compressed(join(matrix_dir, f"{fil}_kmersMat20kb.npz"), mat=sub_kmers_mat)
+        np.savez_compressed(join(matrix_dir, f"{name}_kmersMat20kb.npz"), mat=sub_kmers_mat)
 
     with open(join(index_dir, "kmersIndex20kb.pkl"), "wb") as f:
         pickle.dump(kmers_occ, f)
@@ -188,5 +190,5 @@ def main(n_threads: int, ksize: int, genome_path: str, hic_path: str, filaments_
 if __name__ == '__main__':
     main(n_threads=14, ksize=8, genome_path="../../data/inputs/S288c.fa",
          hic_path="../../data/inputs/sshic/AD403_20kb.tsv",
-         filaments_path="../../data/inputs/Rad51-filaments.tsv",
+         filaments_path="../../data/inputs/filaments_sequences.json",
          bin_size=20000)

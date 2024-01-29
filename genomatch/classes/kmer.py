@@ -72,7 +72,7 @@ class Kmer(object):
     #############################
     """
 
-    def compute_locus(self, genome: Genome, chr_id: int, bin_id: int) -> Tuple[int, int]:
+    def compute_locus(self, chr_id: int, bin_id: int) -> Tuple[int, int]:
 
         all_candidates = self._matrix[(self._matrix[:, 0] == chr_id) & (self._matrix[:, 3] == bin_id)]
         if len(all_candidates) == 1:
@@ -83,7 +83,5 @@ class Kmer(object):
         row = all_candidates[index]
         strand = row[1]
         pos = row[2]
-        if strand == -1:
-            pos = genome.chr_sizes[chr_id] - pos + self.size
 
         return strand, pos

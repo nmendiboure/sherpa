@@ -38,7 +38,7 @@ def kmer_sampling(genome: Genome, filament: Filament, kon: float) -> Fragment | 
     bin_: str = bins_names[bisect.bisect(bins_cum_weights[match, :], x)]
     donor_chr = int(bin_.split(":")[0])
     donor_bin = int(bin_.split(":")[1])
-    donor_strand, donor_start = kmer.compute_locus(genome=genome, chr_id=donor_chr, bin_id=donor_bin)
+    donor_strand, donor_start = kmer.compute_locus(chr_id=donor_chr, bin_id=donor_bin)
 
     match_seq = filament.kmers[match].sequence
     fragment = Fragment(uid=match, sequence=match_seq, )
@@ -141,7 +141,6 @@ def extension(genome: Genome, filament: Filament, donors: List[Donor],
     donor_strand: int = fragment.donor_strand
     donor_start: int = fragment.donor_start
     donor_chr_seq = genome.chr_sequences[donor_chr][donor_strand]
-
 
     """
     ####################################
@@ -517,8 +516,10 @@ def fragment_disruption(filament: Filament, koff1: float):
         koff1 /= 8
     elif f_size <= 18:
         koff1 /= 16
+    elif f_size <= 21:
+        koff1 /= 32
     else:
-        koff1 /= 256
+        koff1 /= 64
 
     if random.random() < koff1:
         filament.records.data["koff1_disruptions_count"] += 1
@@ -546,7 +547,7 @@ def dloop_disruption(filament: Filament, koff2: float):
     elif 153 <= d_size < 256:
         koff2 /= 32
     else:
-        koff2 /= 256
+        koff2 /= 64
 
     if random.random() < koff2:
         filament.records.data["koff2_disruptions_count"] += 1

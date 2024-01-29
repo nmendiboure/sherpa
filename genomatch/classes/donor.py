@@ -7,13 +7,13 @@ import classes.dloop as d
 
 class Donor:
     def __init__(self, name: str = "") -> None:
-        self.__name = name
-        self.__chr = 0
-        self.__strand = 0
-        self.__start = 0
-        self.__end = 0
-        self.__positions: List[int] = []
-        self.__bins: List[str] = ["", ""]
+        self._name = name
+        self._chr = 0
+        self._strand = 0
+        self._start = 0
+        self._end = 0
+        self._positions: List[int] = []
+        self._bins: List[int] = []
 
     @classmethod
     def with_chr_and_strand(cls, name: str, chr_id: int, strand: int) -> 'Donor':
@@ -28,69 +28,69 @@ class Donor:
 
     @property
     def name(self) -> str:
-        return self.__name
+        return self._name
 
     @name.setter
     def name(self, value: str) -> None:
-        self.__name = value
+        self._name = value
 
     @property
     def chr(self) -> int:
-        return self.__chr
+        return self._chr
 
     @chr.setter
     def chr(self, value: int) -> None:
-        self.__chr = value
+        self._chr = value
 
     @property
     def strand(self) -> int:
-        return self.__strand
+        return self._strand
 
     @strand.setter
     def strand(self, value: int) -> None:
-        self.__strand = value
+        self._strand = value
 
     @property
-    def bins(self) -> List[str]:
-        return self.__bins
+    def bins(self) -> List[int]:
+        return self._bins
 
     @property
     def start(self) -> int:
-        return self.__start
+        return self._start
 
     @start.setter
     def start(self, value: int) -> None:
-        self.__start = value
+        self._start = value
 
     @property
     def end(self) -> int:
-        return self.__end
+        return self._end
 
     @end.setter
     def end(self, value: int) -> None:
-        self.__end = value
+        self._end = value
 
     @property
     def positions(self) -> List[int]:
-        return self.__positions
+        return self._positions
 
     def set_positions(self, bin_size: int, genome: g.Genome, k_size: int) -> None:
-        positions: List[int] = [p for p in range(self.__start, self.__end)]
-        if self.__strand == 1:
-            self.__positions = positions
-        elif self.__strand == -1:
-            self.__positions = [genome.chr_sizes[self.__chr] - p - k_size for p in positions]
+        self._positions: List[int] = [p for p in range(self._start, self._end + 1)]
 
-        self.__start = self.__positions[0]
-        self.__end = self.__positions[-1]
-        self.__bins[0] = f"{self.__chr}:{self.__start // bin_size * bin_size}"
-        self.__bins[1] = f"{self.__chr}:{self.__end // bin_size * bin_size}"
+        if self._strand == 1:
+            self._bins: List[int] = [self._start // bin_size * bin_size, self._end // bin_size * bin_size]
+
+        elif self._strand == -1:
+            reversed_positions = [genome.chr_sizes[self._chr] - p - k_size for p in self._positions]
+            reversed_start = reversed_positions[0]
+            reversed_end = reversed_positions[-1]
+            self._bins = [reversed_start // bin_size * bin_size, reversed_end // bin_size * bin_size]
 
     def is_matched(self, obj: f.Fragment) -> bool:
         if isinstance(obj, (f.Fragment, d.Dloop)):
             return (
-                self.__chr == obj.donor_chr and
-                self.__strand == obj.donor_strand and
-                obj.donor_positions[0] in self.__positions
+                self._chr == obj.donor_chr and
+                self._strand == obj.donor_strand and
+                obj.donor_positions[0] in self._positions
             )
         return False

@@ -320,7 +320,7 @@ class Timeseries(object):
                                xanchor="left",
                                font=dict(size=14, family="Arial Bold"))
 
-        fig.write_image(outputs_path, scale=s, format='png')
+        fig.write_image(outputs_path, format='png')
 
     def bins_heatmap(self, plots_dir: str, contact_type: str, color_scale: str,
                      sieve: Optional[float] = 0., log_scale: Optional[bool] = False):

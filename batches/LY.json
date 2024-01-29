@@ -2,10 +2,10 @@
   "batch": {
     "params": {
       "seed": 999,
-      "timepoints": 26000,
+      "timepoints": 100000,
       "timestep_capture": 10,
       "cpu": 1,
-      "cells": 3,
+      "cells": 5,
       "binsize": 20000,
       "profiler": false,
       "progressbar": true,
@@ -31,15 +31,15 @@
       "chr": 2,
       "strand": -1,
       "start": 339258,
-      "end": 341327
+      "end": 341326
     }
   ],
   "simu": {
     "mode": "sequential",
     "params":[
       {
-        "kon": 0.01,
-        "koff1": 0.001,
+        "kon": 0.1,
+        "koff1": 0.01,
         "koff2": 0.0001,
         "ke1": 1e-06,
         "ke2": 1e-06,
