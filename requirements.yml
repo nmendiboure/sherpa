@@ -21,7 +21,10 @@ dependencies:
   - aws-crt-cpp=0.26.0=h04327c0_8
   - aws-sdk-cpp=1.11.210=hba3e011_10
   - beautifulsoup4=4.12.3=pyha770c72_0
+  - biopython=1.83=py311h459d7ec_0
   - boltons=23.1.1=pyhd8ed1ab_0
+  - brotli=1.1.0=hd590300_1
+  - brotli-bin=1.1.0=hd590300_1
   - brotli-python=1.1.0=py311hb755f60_1
   - bzip2=1.0.8=hd590300_5
   - c-ares=1.26.0=hd590300_0
@@ -38,13 +41,17 @@ dependencies:
   - conda-libmamba-solver=23.12.0=pyhd8ed1ab_0
   - conda-package-handling=2.2.0=pyh38be061_0
   - conda-package-streaming=0.9.0=pyhd8ed1ab_0
+  - contourpy=1.2.0=py311h9547e67_0
   - cryptography=41.0.7=py311hcb13ee4_1
+  - cycler=0.12.1=pyhd8ed1ab_0
   - decorator=5.1.1=pyhd8ed1ab_0
   - distro=1.9.0=pyhd8ed1ab_0
   - exceptiongroup=1.2.0=pyhd8ed1ab_2
   - executing=2.0.1=pyhd8ed1ab_0
   - filelock=3.13.1=pyhd8ed1ab_0
   - fmt=10.2.1=h00ab1b0_0
+  - fonttools=4.47.2=py311h459d7ec_0
+  - freetype=2.12.1=h267a509_2
   - gflags=2.2.2=he1b5a44_1004
   - glob2=0.7=py_0
   - glog=0.6.0=h6f12383_0
@@ -60,8 +67,11 @@ dependencies:
   - jsonschema=4.21.1=pyhd8ed1ab_0
   - jsonschema-specifications=2023.12.1=pyhd8ed1ab_0
   - keyutils=1.6.1=h166bdaf_0
+  - kiwisolver=1.4.5=py311h9547e67_1
   - krb5=1.21.2=h659d440_0
+  - lcms2=2.16=hb7c19ff_0
   - ld_impl_linux-64=2.40=h41732ed_0
+  - lerc=4.0.0=h27087fc_0
   - libabseil=20230802.1=cxx17_h59595ed_0
   - libarchive=3.7.2=h2aa1ff5_1
   - libarrow=14.0.2=h84dd17c_2_cpu
@@ -78,6 +88,7 @@ dependencies:
   - libcblas=3.9.0=21_linux64_openblas
   - libcrc32c=1.1.2=h9c3ff4c_0
   - libcurl=8.5.0=hca28451_0
+  - libdeflate=1.19=hd590300_0
   - libedit=3.1.20191231=he28a2e2_2
   - libev=4.33=hd590300_2
   - libevent=2.1.12=hf998b51_1
@@ -90,6 +101,7 @@ dependencies:
   - libgoogle-cloud=2.12.0=h5206363_4
   - libgrpc=1.59.3=hd6c4280_0
   - libiconv=1.17=hd590300_2
+  - libjpeg-turbo=3.0.0=hd590300_1
   - liblapack=3.9.0=21_linux64_openblas
   - liblief=0.12.3=h27087fc_0
   - libllvm15=15.0.7=hb3ce162_4
@@ -101,6 +113,7 @@ dependencies:
   - libnuma=2.0.16=h0b41bf4_1
   - libopenblas=0.3.26=pthreads_h413a1c8_0
   - libparquet=14.0.2=h352af49_2_cpu
+  - libpng=1.6.39=h753d276_0
   - libprotobuf=4.24.4=hf27288f_0
   - libre2-11=2023.06.02=h7a70373_0
   - libsolv=0.7.27=hfc55251_0
@@ -108,8 +121,11 @@ dependencies:
   - libssh2=1.11.0=h0841786_0
   - libstdcxx-ng=13.2.0=h7e041cc_4
   - libthrift=0.19.0=hb90f79a_1
+  - libtiff=4.6.0=ha9c0a0a_2
   - libutf8proc=2.8.0=h166bdaf_0
   - libuuid=2.38.1=h0b41bf4_0
+  - libwebp-base=1.3.2=hd590300_0
+  - libxcb=1.15=h0b41bf4_0
   - libxcrypt=4.4.36=hd590300_1
   - libxml2=2.12.4=h232c23b_1
   - libzlib=1.2.13=hd590300_5
@@ -117,26 +133,34 @@ dependencies:
   - lzo=2.10=h516909a_1000
   - mamba=1.5.6=py311h3072747_0
   - markupsafe=2.1.4=py311h459d7ec_0
+  - matplotlib-base=3.8.2=py311h54ef318_0
   - matplotlib-inline=0.1.6=pyhd8ed1ab_0
   - menuinst=2.0.2=py311h38be061_0
   - more-itertools=10.2.0=pyhd8ed1ab_0
+  - munkres=1.1.4=pyh9f0ad1d_0
   - ncurses=6.4=h59595ed_2
   - numpy=1.26.3=py311h64a7726_0
+  - openjpeg=2.5.0=h488ebb8_3
   - openssl=3.2.0=hd590300_1
   - orc=1.9.2=h4b38347_0
   - packaging=23.2=pyhd8ed1ab_0
+  - pandas=2.2.0=py311h320fe9a_0
   - parso=0.8.3=pyhd8ed1ab_0
   - patch=2.7.6=h7f98852_1002
   - patchelf=0.17.2=h58526e2_0
+  - patsy=0.5.6=pyhd8ed1ab_0
   - pexpect=4.9.0=pyhd8ed1ab_0
   - pickleshare=0.7.5=py_1003
+  - pillow=10.2.0=py311ha6c5da5_0
   - pip=23.3.2=pyhd8ed1ab_0
   - pkginfo=1.9.6=pyhd8ed1ab_0
   - pkgutil-resolve-name=1.3.10=pyhd8ed1ab_1
   - platformdirs=4.1.0=pyhd8ed1ab_0
+  - plotly=5.18.0=pyhd8ed1ab_0
   - pluggy=1.4.0=pyhd8ed1ab_0
   - prompt-toolkit=3.0.42=pyha770c72_0
   - psutil=5.9.8=py311h459d7ec_0
+  - pthread-stubs=0.4=h36c2ea0_1001
   - ptyprocess=0.7.0=pyhd3deb0d_0
   - pure_eval=0.2.2=pyhd8ed1ab_0
   - py-lief=0.12.3=py311ha362b79_0
@@ -146,9 +170,12 @@ dependencies:
   - pycparser=2.21=pyhd8ed1ab_0
   - pygments=2.17.2=pyhd8ed1ab_0
   - pyopenssl=23.3.0=pyhd8ed1ab_0
+  - pyparsing=3.1.1=pyhd8ed1ab_0
   - pysocks=1.7.1=pyha2e5f31_6
   - python=3.11.7=hab00c5b_1_cpython
+  - python-dateutil=2.8.2=pyhd8ed1ab_0
   - python-libarchive-c=5.0=py311h38be061_2
+  - python-tzdata=2023.4=pyhd8ed1ab_0
   - python_abi=3.11=4_cp311
   - pytz=2023.4=pyhd8ed1ab_0
   - pyyaml=6.0.1=py311h459d7ec_1
@@ -165,11 +192,16 @@ dependencies:
   - ruamel.yaml.clib=0.2.7=py311h459d7ec_2
   - ruamel_yaml=0.15.80=py311h459d7ec_1009
   - s2n=1.4.1=h06160fa_0
+  - scipy=1.12.0=py311h64a7726_2
+  - seaborn=0.13.2=hd8ed1ab_0
+  - seaborn-base=0.13.2=pyhd8ed1ab_0
   - setuptools=69.0.3=pyhd8ed1ab_0
   - six=1.16.0=pyh6c4a22f_0
   - snappy=1.1.10=h9fff704_0
   - soupsieve=2.5=pyhd8ed1ab_1
   - stack_data=0.6.2=pyhd8ed1ab_0
+  - statsmodels=0.14.1=py311h1f0f07a_0
+  - tenacity=8.2.3=pyhd8ed1ab_0
   - tk=8.6.13=noxft_h4845f30_101
   - tomli=2.0.1=pyhd8ed1ab_0
   - toolz=0.12.1=pyhd8ed1ab_0
@@ -182,10 +214,14 @@ dependencies:
   - urllib3=2.1.0=pyhd8ed1ab_0
   - wcwidth=0.2.13=pyhd8ed1ab_0
   - wheel=0.42.0=pyhd8ed1ab_0
+  - xorg-libxau=1.0.11=hd590300_0
+  - xorg-libxdmcp=1.1.3=h7f98852_0
   - xz=5.2.6=h166bdaf_0
   - yaml=0.2.5=h7f98852_2
   - yaml-cpp=0.8.0=h59595ed_0
   - zipp=3.17.0=pyhd8ed1ab_0
   - zstandard=0.22.0=py311haa97af0_0
   - zstd=1.5.5=hfc55251_0
+  - pip:
+      - kaleido==0.2.1
 prefix: /home/nicolas/miniforge3/envs/genomatch
