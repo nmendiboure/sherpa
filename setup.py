@@ -10,8 +10,8 @@ with open("README.md", "r") as fh:
 setuptools.setup(
     name="dna_repair",
     version="1.0.1",
-    package_dir={"cosmohs": "cosmohs"},
-    packages=setuptools.find_packages(where="cosmohs"),
+    package_dir={"genomatch": "genomatch"},
+    packages=setuptools.find_packages(where="genomatch"),
     zip_safe=False,
     install_requires=[
         'pandas', 'numpy', 'matplotlib', 'seaborn',

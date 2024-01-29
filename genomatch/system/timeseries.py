@@ -16,7 +16,7 @@ class Timeseries(object):
 
     @classmethod
     def default(cls):
-        return cls(n_tp=1, ts=1, n_cells=1, size=1, donors_names=[], bins_names=[])
+        return cls(n_tp=1, ts=1, n_cells=1, name="", size=1, donors_names=[], bins_names=[])
 
     def __init__(self, n_tp: int, ts: int, n_cells: int, name: str, size: int, donors_names: List[str], bins_names: List[str]):
         self._n_timepoints: int = n_tp
