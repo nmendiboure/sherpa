@@ -3,16 +3,13 @@ from os.path import join
 import shutil
 import tarfile
 import random
-import numpy as np
 import cProfile
 
-import pandas as pd
 from tqdm.auto import tqdm
 from time import sleep
 from datetime import datetime
 from typing import List, Dict
 
-import utils.tools as tools
 import system.core as core
 
 from classes.genome import Genome
@@ -20,12 +17,6 @@ from classes.donor import Donor
 from classes.filament import Filament
 from classes.singleton import Singleton
 from system.protocol import SimuProtocol
-
-
-import postprocess.trajectories as traj
-import postprocess.barplot as bar
-import postprocess.heatmap as heat
-import postprocess.trace as trace
 
 
 class Simu(object):
@@ -128,10 +119,12 @@ class Simu(object):
         os.makedirs(self._dirs['bins'])
 
         #   making plots directories and subdirectories
-        if len(self._protocol.plots) > 0:
+        if self._protocol.plot > 0:
             os.makedirs(self._dirs['plots'])
-            for p in self._protocol.plots:
-                os.makedirs(join(self._dirs['plots'], p))
+            os.makedirs(join(self._dirs['plots'], "trajectories"))
+            os.makedirs(join(self._dirs['plots'], "heatmaps"))
+            os.makedirs(join(self._dirs['plots'], "barplots"))
+            os.makedirs(join(self._dirs['plots'], "traces"))
 
         os.makedirs(self._dirs['traces'])
         self._make_logfile()
@@ -146,13 +139,14 @@ class Simu(object):
         shutil.rmtree(self._dirs['bins'])
 
     def _plot(self):
-        if len(self._protocol.plots) == 0:
+        if not self._protocol.plot:
             return
 
-        print(f"Simulation {self._uid} plotting ")
-        if "trajectories" in self._protocol.plots:
-            for filament in self._filaments:
-                filament.plot("timeseries", self._dirs["plots"], self._protocol.single_plots)
+        for filament in self._filaments:
+            filament.plot("timeseries", self._dirs["plots"], self._protocol.single_plots)
+
+        for filament in self._filaments:
+            filament.plot("bins", self._dirs["plots"])
 
     def run(self):
         """
@@ -303,12 +297,13 @@ class Simu(object):
                     h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
                     #   go next time step
 
+                filament.save("occupancy_state", join(self._dirs["traces"]))
+                if cell < self._protocol.single_plots and self._protocol.plot:
+                    filament.plot("occupancy_state", join(self._dirs["plots"]), cell=cell)
+
                 if progressbar:
                     c_pbar.update(1)
                     sleep(1e-10)
-
-                filament.save("occupancy_state", join(self._dirs["traces"]),
-                              rad54=filament.rad54_matrix, rdh54=filament.rdh54_matrix)
 
             filament.save("timeseries", self._dirs["timeseries"], donors=donors_names)
             filament.save("bins", self._dirs["bins"])

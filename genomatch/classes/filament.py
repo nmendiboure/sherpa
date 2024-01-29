@@ -228,10 +228,6 @@ class Filament(object):
             self._timeseries.save(attr="homologies", path=f"{dir}/{self._name}_homologies_timeseries_matrix.npz")
             self._timeseries.save(attr="aggregated_series", path=f"{dir}/{self._name}_aggregates_matrix.npz", **kwargs)
 
-        elif attr == "occupancy_state" or attr == "trace":
-            self._timeseries.save(
-                attr="occupancy_state", path=f"{dir}/{self._name}_trace_matrix_{self.cell}.npz", **kwargs)
-
         elif attr == "bins" or attr == "bins_contacts":
             self._timeseries.save(
                 attr="bins_contacts_all", path=f"{dir}/{self._name}_bins_contacts_all_matrix.npz")
@@ -243,26 +239,26 @@ class Filament(object):
         elif attr == "records":
             self._records.save(path=f"{dir}/{self._name}_records.tsv")
 
-    def plot(self, attr: str, plots_dir: str, n_plots: Optional[int] = 10, **kwargs) -> None:
+        elif attr == "occupancy_state" or attr == "trace":
+            self._timeseries.save(attr="occupancy_state", path=f"{dir}/{self._name}_trace_matrix.npz",
+                rad54=self._rad54_array, rdh54=self._rdh54_array)
+
+    def plot(self, attr: str, plots_dir: str, cell: Optional[int] = 0, n_plots: Optional[int] = 10, **kwargs) -> None:
         if attr == "timeseries":
             self._timeseries.plot_trajectory(attr="associations", plots_dir=plots_dir, n_plots=n_plots)
             self._timeseries.plot_trajectory(attr="heterologies", plots_dir=plots_dir, n_plots=n_plots)
             self._timeseries.plot_trajectory(attr="homologies", plots_dir=plots_dir, n_plots=n_plots)
+            self._timeseries.plot_aggregate(plots_dir=plots_dir)
 
         elif attr == "occupancy_state" or attr == "trace":
-            self._timeseries.plot(
-                attr="occupancy_state", path=f"{dir}/{self._name}_trace_{self.cell}.png", **kwargs)
+            self._timeseries.plot_occupancy_states(
+                plots_dir=plots_dir, cell=cell,
+                rad54_positions=self._rad54_array, rdh54_positions=self._rdh54_array)
 
         elif attr == "bins" or attr == "bins_contacts":
-            self._timeseries.plot(
-                attr="bins_contacts_all", path=f"{dir}/{self._name}_bins_contacts_all.png")
-            self._timeseries.plot(
-                attr="bins_contacts_dloops", path=f"{dir}/{self._name}_bins_contacts_dloops.png")
-            self._timeseries.plot(attr="dloops_sizes", path=f"{dir}/{self._name}_dloops_sizes.png")
-            self._timeseries.plot(attr="dloops_count", path=f"{dir}/{self._name}_dloops_count.png")
-
-        elif attr == "records":
-            self._records.plot(path=f"{dir}/{self._name}_records.png")
+            self._timeseries.bins_heatmap(plots_dir=plots_dir, contact_type="all", color_scale="Aggrnyl")
+            self._timeseries.bins_heatmap(plots_dir=plots_dir, contact_type="dloop", color_scale="Oryel")
+            self._timeseries.dloops_barplots(plots_dir=plots_dir)
 
     def set_proteins(self, nb_rad54: int | float, nb_rdh54: int | float, rad54_footprint: int, rad54_alpha: int):
         if isinstance(nb_rad54, float):
@@ -593,6 +589,7 @@ class Filament(object):
             4 : homologous and invaded
         """
 
+        c = self.cell
         bins_to_idx: Dict[str, int] = genome.bins_to_idx
         occupancy_mapping: Dict[Tuple[bool, bool], int] = {
             (False, False): 1, (True, False): 2, (False, True): 3, (True, True): 4}
@@ -611,7 +608,7 @@ class Filament(object):
             occupancy_key: Tuple[bool, bool] = (is_homologous, False)
             self._timeseries.occupancy_state[t, fragment.positions] = occupancy_mapping[occupancy_key]
             fragment_bin_idx: int = bins_to_idx[f"{fragment.donor_chr}:{fragment.donor_bin}"]
-            self._timeseries.bins_contacts_all[fragment_bin_idx][t] += fragment.size
+            self._timeseries.bins_contacts_all[t][fragment_bin_idx] += fragment.size
 
         #   For each dloop (zipped fragment)
         for dloop in self._dloops.values():
@@ -625,8 +622,8 @@ class Filament(object):
             occupancy_key: Tuple[bool, bool] = (is_homologous, True)
             self._timeseries.occupancy_state[t, dloop.positions] = occupancy_mapping[occupancy_key]
             dloop_bin_idx = bins_to_idx[f"{dloop.donor_chr}:{dloop.donor_bin}"]
-            self._timeseries.bins_contacts_dloops[dloop_bin_idx][t] += dloop.size
-            self._timeseries.bins_contacts_all[dloop_bin_idx][t] += dloop.size
+            self._timeseries.bins_contacts_dloops[t][dloop_bin_idx] += dloop.size
+            self._timeseries.bins_contacts_all[t][dloop_bin_idx] += dloop.size
 
         for ii_d, (donor, prob) in enumerate(prob_detect.items()):
             prob = 1 if prob > 1 else prob
@@ -639,9 +636,9 @@ class Filament(object):
             self._timeseries.occupancy_state[t] == 2, self._timeseries.occupancy_state[t] == 4))
         n_associations = n_heterologies + n_homologies
 
-        self._timeseries.heterologies[self.cell][t] = n_heterologies
-        self._timeseries.homologies[self.cell][t] = n_homologies
-        self._timeseries.associations[self.cell][t] = n_associations
+        self._timeseries.heterologies[c][t] = n_heterologies
+        self._timeseries.homologies[c][t] = n_homologies
+        self._timeseries.associations[c][t] = n_associations
 
         self.homology_percentage(n_homologies)
 

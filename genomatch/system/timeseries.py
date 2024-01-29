@@ -1,12 +1,6 @@
-import re
 import numpy as np
-import pandas as pd
-from os import listdir
 from os.path import join
 from plotly.subplots import make_subplots
-from collections import defaultdict
-from itertools import islice
-
 import plotly.graph_objs as go
 
 from typing import List, Optional
@@ -35,16 +29,17 @@ class Timeseries(object):
             (self._n_cells, self._n_timepoints // self._timestep_capture), dtype=int)
         self._population_timeseries: np.ndarray = np.zeros(
             (len(self._donors_names), self._n_timepoints // self._timestep_capture), dtype=int)
-        self._occupancy_states: np.ndarray = np.zeros(
-            (self._n_timepoints // self._timestep_capture, self._filament_size), dtype=int)
         self._bins_contacts_all: np.ndarray = np.zeros(
-            (len(self._bins_names), self._n_timepoints // self._timestep_capture), dtype=int)
+            (self._n_timepoints // self._timestep_capture, len(self._bins_names)), dtype=int)
         self._bins_contacts_dloops: np.ndarray = np.zeros(
-            (len(self._bins_names), self._n_timepoints // self._timestep_capture), dtype=int)
+            (self._n_timepoints // self._timestep_capture, len(self._bins_names)), dtype=int)
         self._dloops_sizes: np.ndarray = np.zeros(
             (self._n_timepoints // self._timestep_capture, len(self._bins_names)), dtype=int)
         self._dloops_count: np.ndarray = np.zeros(
             (self._n_timepoints // self._timestep_capture, len(self._bins_names)), dtype=int)
+
+        self._occupancy_states: np.ndarray = np.zeros(
+            (self._n_timepoints // self._timestep_capture, self._filament_size), dtype=int)
 
     """
     #############################
@@ -69,10 +64,6 @@ class Timeseries(object):
         return self._population_timeseries
 
     @property
-    def occupancy_state(self) -> np.ndarray:
-        return self._occupancy_states
-
-    @property
     def bins_contacts_all(self) -> np.ndarray:
         return self._bins_contacts_all
 
@@ -87,7 +78,11 @@ class Timeseries(object):
     @property
     def dloops_count(self) -> np.ndarray:
         return self._dloops_count
-    
+
+    @property
+    def occupancy_state(self) -> np.ndarray:
+        return self._occupancy_states
+
     """
     #############################
     #### Properties setters #####
@@ -110,10 +105,6 @@ class Timeseries(object):
     def aggregated_series(self, value: np.ndarray) -> None:
         self._population_timeseries = value
 
-    @occupancy_state.setter
-    def occupancy_state(self, value: np.ndarray) -> None:
-        self._occupancy_states = value
-        
     @bins_contacts_all.setter
     def bins_contacts_all(self, value: np.ndarray) -> None:
         self._bins_contacts_all = value
@@ -130,21 +121,25 @@ class Timeseries(object):
     def dloops_count(self, value: np.ndarray) -> None:
         self._dloops_count = value
 
+    @occupancy_state.setter
+    def occupancy_state(self, value: np.ndarray) -> None:
+        self._occupancy_states = value
+
     """
     #############################
     ########## Methods ##########
     #############################
     """
 
-    def reset_occupancy(self) -> None:
-        self._occupancy_states = np.zeros(
-            (self._n_timepoints // self._timestep_capture, self._filament_size), dtype=int)
-
     def save(self, attr: str, path: str, **kwargs) -> None:
         if not hasattr(self, attr):
             raise AttributeError(f"Timeseries object has no attribute {attr}")
 
         np.savez_compressed(path, matrix=getattr(self, attr), **kwargs)
+
+    def reset_occupancy(self) -> None:
+        self._occupancy_states = np.zeros(
+            (self._n_timepoints // self._timestep_capture, self._filament_size), dtype=int)
 
     """
     ############################
@@ -163,7 +158,7 @@ class Timeseries(object):
         w = 3200
         h = 1700
         s = 1.17
-        outputs_path = join(plots_dir, "trajectories") + f"{attr}.png"
+        output_path = join(plots_dir, "trajectories", f"{attr}.png")
 
         for i, row in enumerate(matrix):
             fig = go.Figure()
@@ -179,7 +174,7 @@ class Timeseries(object):
             fig.update_layout(
                 title=dict(text=f"Trajectory of {self._filament_name}, cell {i}", font=dict(size=24)),
                 xaxis_title=dict(text="Time (no. unit)", font=dict(size=22)),
-                yaxis_title=dict(text="NPFs", font=dict(size=22)),
+                yaxis_title=dict(text=f"{attr} count", font=dict(size=22)),
                 xaxis=dict(
                     tickfont=dict(size=18)
                 ),
@@ -190,237 +185,290 @@ class Timeseries(object):
                 height=h
             )
 
-            fig.write_image(outputs_path, scale=s, format='png')
+            fig.write_image(output_path, scale=s, format='png')
 
-    def plot_aggregate(self):
-        pass
+    def plot_aggregate(self, plots_dir: str):
+        matrix: np.ndarray = self._population_timeseries
+        output_path = join(plots_dir, "trajectories")
+        w = 3200
+        h = 1700
+        s = 1.17
 
-    def contacts_heatmap(self, inputs_dir: str, outputs_dir: str, contact_type: str, sieve: float = 0., log_scale: bool = False, color_scale: str = None):
-
-        if contact_type == "filament":
-            file_pattern = "filament_bins_contacts_matrix"
-            if color_scale is None:
-                color_scale = "Aggrnyl"
-        elif contact_type == "dloop":
-            file_pattern = "dloops_bins_contacts_matrix"
-            if color_scale is None:
-                color_scale = "Oryel"
-        else:
-            raise ValueError("Invalid contact_type. Choose either 'filament' or 'dloop'.")
-
-        contacts_bins_files = [f for f in listdir(inputs_dir) if file_pattern in f]
-        contacts_bins_dict = {
-            file.split(".")[0]: pd.read_csv(join(inputs_dir, file), sep='\t', index_col=0)
-            for file in contacts_bins_files
-        }
-
-        chr_colors = ['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#7f7f7f',
-                      '#bcbd22', '#17becf', '#aec7e8', '#ffbb78', '#98df8a', '#ff9896', '#c5b0d5', '#c49c94']
-
-        for mat, df in contacts_bins_dict.items():
-            f_name = mat.split("_")[0]
-            df[df <= sieve] = np.nan
-            if log_scale:
-                z_min = df.min().min()
-                z_max = df.max().max()
-                z = np.log10(df.to_numpy())
-            else:
-                z_min = None
-                z_max = None
-                z = df.to_numpy()
-
-            fig = make_subplots(rows=2, cols=1, row_heights=[0.97, 0.03],
-                                vertical_spacing=0.02, specs=[[{'type': 'heatmap'}], [{'type': 'bar'}]])
-
-            heatmap = go.Heatmap(
-                z=z,
-                x=df.columns.values,
-                y=df.index.values,
-                colorscale=color_scale,
-                zmin=z_min,
-                zmax=z_max,
-                showscale=True
+        for ii_d, donor in enumerate(self._donors_names):
+            output_path = join(output_path, f"{donor}_aggregated.png")
+            fig = go.Figure()
+            fig.add_trace(
+                go.Scatter(
+                    x=np.arange(matrix.shape[1]),
+                    y=matrix[ii_d, :],
+                    mode='lines',
+                    name=donor
+                )
             )
-
-            x_colors = []
-            chr_ticks = []
-            chr_ticks_pos = []
-            prev_chr = None
-            chr_start = 0
-            for i, col in enumerate(df.columns):
-                chr_num = int(col.split("_")[0][3:]) - 1
-                x_colors.append(chr_colors[chr_num % len(chr_colors)])
-                if prev_chr != chr_num:
-                    if prev_chr is not None:
-                        chr_ticks_pos.append((i + chr_start) / 2)
-                    chr_ticks.append(chr_num)
-                    chr_start = i
-                    prev_chr = chr_num
-            chr_ticks_pos.append((len(df.columns) + chr_start) / 2)
-
-            color_bar = go.Bar(
-                x=df.columns,
-                y=[1] * len(df.columns),
-                marker=dict(color=x_colors, line=dict(width=0)),
-                showlegend=False,
-                hoverinfo='none'
-            )
-
-            fig.add_trace(heatmap, row=1, col=1)
-            fig.add_trace(color_bar, row=2, col=1)
-            fig['layout']['yaxis']['autorange'] = "reversed"
 
             fig.update_layout(
-                title=dict(text=f"{f_name} {contact_type} contacts per chromosome bins over time", font=dict(size=42)),
-                yaxis_title=dict(text="Time (no. unit)", font=dict(size=36)),
+                title=dict(text=f"Aggregated Dloop Capture on {donor} for {self._filament_name}, "
+                                f"probability of experimental\n detection according to crosslink density",
+                           font=dict(size=22)),
+                xaxis_title=dict(text="Time (no. unit)", font=dict(size=22)),
+                yaxis_title=dict(text="Probability of detection", font=dict(size=22)),
                 xaxis=dict(
-                    showticklabels=False,
-                    tickvals=chr_ticks_pos,
-                    ticktext=[f"chr{i + 1}" for i in chr_ticks]
-                ),
-                xaxis2=dict(
-                    tickmode="array",
-                    tickvals=chr_ticks_pos,
-                    ticktext=[f"chr{i + 1}" for i in chr_ticks],
-                    tickfont=dict(size=16)
+                    tickfont=dict(size=18)
                 ),
                 yaxis=dict(
-                    tickfont=dict(size=15)
+                    tickfont=dict(size=18)
                 ),
-                yaxis2=dict(
-                    showticklabels=False,
-                ),
-                xaxis_showgrid=False,
-                yaxis_showgrid=False,
-                width=2900,
-                height=1400)
+                width=w,
+                height=h
+            )
 
-            fig.write_image(join(outputs_dir, f"{mat}_heatmap.png"))
+            fig.write_image(output_path, scale=s, format='png')
 
-    def load_data(self, file_path):
-        data = np.load(file_path)
-        return data["matrix"], data["rad54"], data["rdh54"]
+    def plot_occupancy_states(self, plots_dir: str, cell: int,  **kwargs):
 
-    def get_protein_scatter_data(self, proteins_positions, y_value, colors):
-        non_zero_indices = np.nonzero(proteins_positions)[0]
-        x_data = non_zero_indices
-        y_data = np.full(len(non_zero_indices), y_value)
-        colors_data = [colors[pos] for pos in proteins_positions[non_zero_indices]]
+        w, h, s = 2100, 950, 1.17
+        rad54_positions = kwargs.get("rad54_positions", np.array([]))
+        rdh54_positions = kwargs.get("rdh54_positions", np.array([]))
+        mat = self._occupancy_states
 
-        return go.Scatter(
-            x=x_data,
-            y=y_data,
-            mode='markers',
-            marker=dict(color=colors_data, size=10),
-            showlegend=False
+        prot54_positions = np.zeros(mat.shape[1], dtype="int16")
+        prot54_positions[rad54_positions.ravel()] = 5
+        prot54_positions[rdh54_positions.ravel()] = 6
+
+        outputs_path = join(plots_dir, "traces", f"{self._filament_name}_occupancy_states_{cell}.png")
+        colors_mat_all = {
+            0: 'rgb(240,240,240)',
+            1: 'rgb(135,206,235)',
+            2: 'rgb(144,238,144)',
+            3: 'rgb(0,0,200)',
+            4: 'rgb(0,100,0)'
+        }
+        colors_prot54 = {
+            5: 'rgb(178,34,34)',
+            6: 'rgb(255,127,80)'
+        }
+
+        colors_mat = {k: v for k, v in colors_mat_all.items() if k in np.unique(mat)}
+        heatmap_data = go.Heatmap(
+            z=mat,
+            colorscale=[[i / np.max(mat), c] for i, c in colors_mat.items()],
+            showscale=False
         )
 
-    def filament_view(self, inputs_dir: str, outputs_dir: str, timestep=1, how_many: int = 25):
-        data_dict: dict = defaultdict(list)
+        non_zero_indices = np.nonzero(prot54_positions)[0]
+        x_data = non_zero_indices
+        y_data = np.full(len(non_zero_indices), 20)
+        colors_data = [colors_prot54[pos] for pos in prot54_positions[non_zero_indices]]
 
-        for filename in listdir(inputs_dir):
-            match = re.match(r"(.+)_trace_cell_(\d+)\.npz", filename)
-            if match:
-                prefix, cell_num = match.groups()
-                cell_num = int(cell_num)
-                data_dict[prefix].append((filename, cell_num))
+        prot54_scatter = go.Scatter(
+            x=x_data, y=y_data, mode='markers', marker=dict(color=colors_data, size=10), showlegend=False)
 
-        for prefix, file_list in data_dict.items():
-            file_list.sort(key=lambda x: x[1])
-            matrices, rad54s, rdh54s = \
-                zip(*[self.load_data(join(inputs_dir, f[0])) for f in islice(file_list, how_many)])
-            data_dict[prefix] = {
-                "matrix": list(matrices),
-                "rad54": list(rad54s),
-                "rdh54": list(rdh54s)
-            }
+        fig = go.Figure(data=[heatmap_data, prot54_scatter])
+        fig.update_layout(
+            title='Position state evolution over time',
+            xaxis_title='Position',
+            yaxis_title='Time',
+            width=w,
+            height=h,
+            margin=dict(l=60, r=50, t=100, b=50)
+        )
 
-        for filament in data_dict:
-            for ii_cell, mat in enumerate(data_dict[filament]["matrix"]):
-                colors_heatmap_full = {
-                    0: 'rgb(240,240,240)',
-                    1: 'rgb(135,206,235)',
-                    2: 'rgb(144,238,144)',
-                    3: 'rgb(0,0,200)',
-                    4: 'rgb(0,100,0)'
-                }
+        fig.update_xaxes(range=[0, mat.shape[1]], tickfont=dict(size=12))
+        y_range = [mat.shape[0], 0]
+        y_tickvals = np.arange(0, mat.shape[0], 100)[::-1]
+        y_ticktext = np.array([str(i * self._timestep_capture) for i in y_tickvals])
+        fig.update_yaxes(
+            range=y_range,
+            tickmode='array',
+            tickvals=y_tickvals,
+            ticktext=y_ticktext,
+            tickfont=dict(size=12))
 
-                colors_heatmap = {k: v for k, v in colors_heatmap_full.items() if k in np.unique(mat)}
+        legend_x, legend_y = 0.3, 1.04
+        square_size = 0.015
+        gap = 0.03
 
-                colors_rad54_rdh54 = {
-                    5: 'rgb(178,34,34)',
-                    6: 'rgb(255,127,80)'
-                }
+        all_colors = colors_mat | colors_prot54
+        for i, (state, color) in enumerate(all_colors.items()):
+            fig.add_shape(type="rect",
+                          x0=legend_x + i * (square_size + gap + 0.05),
+                          x1=legend_x + square_size + i * (square_size + gap + 0.05),
+                          y0=legend_y, y1=legend_y + square_size,
+                          xref="paper", yref="paper",
+                          fillcolor=color,
+                          line=dict(width=0))
 
-                heatmap_data = go.Heatmap(
-                    z=mat,
-                    colorscale=[[i / np.max(mat), c] for i, c in colors_heatmap.items()],
-                    showscale=False
-                )
+            fig.add_shape(type="rect",
+                          x0=legend_x + i * (square_size + gap + 0.05),
+                          x1=legend_x + square_size + i * (square_size + gap + 0.05),
+                          y0=legend_y, y1=legend_y + square_size,
+                          xref="paper", yref="paper",
+                          fillcolor=color,
+                          line=dict(color="black", width=1))
 
-                rad54_pos = data_dict[filament]['rad54'][ii_cell]
-                rdh54_pos = data_dict[filament]['rdh54'][ii_cell]
-                rad54_rdh54_positions = np.zeros(mat.shape[1], dtype="int16")
-                rad54_rdh54_positions[rad54_pos.ravel()] = 5
-                rad54_rdh54_positions[rdh54_pos.ravel()] = 6
+            fig.add_annotation(x=legend_x + i * (square_size + gap + 0.05),
+                               y=legend_y,
+                               xref="paper", yref="paper",
+                               text={0: "Free site",
+                                     1: "Heterologous, not invaded",
+                                     2: "Homologous, not invaded",
+                                     3: "Heterologous, invaded",
+                                     4: "Homologous, invaded",
+                                     5: "RAD54",
+                                     6: "RDH54"}[state],
+                               showarrow=False,
+                               xanchor="left",
+                               font=dict(size=14, family="Arial Bold"))
 
-                protein_scatter = self.get_protein_scatter_data(rad54_rdh54_positions, 20, colors_rad54_rdh54)
-                fig = go.Figure(data=[heatmap_data, protein_scatter])
-                w, h = 2100, 950
-                fig.update_layout(
-                    title='Position state evolution over time',
-                    xaxis_title='Position',
-                    yaxis_title='Time',
-                    width=w,
-                    height=h,
-                    margin=dict(l=60, r=50, t=100, b=50)
-                )
+        fig.write_image(outputs_path, scale=s, format='png')
 
-                fig.update_xaxes(range=[0, mat.shape[1]], tickfont=dict(size=12))
-                y_range = [mat.shape[0], 0]
-                y_tickvals = np.arange(0, mat.shape[0], 100)[::-1]
-                y_ticktext = np.array([str(i * timestep) for i in y_tickvals])
-                fig.update_yaxes(
-                    range=y_range,
-                    tickmode='array',
-                    tickvals=y_tickvals,
-                    ticktext=y_ticktext,
-                    tickfont=dict(size=12))
+    def bins_heatmap(self, plots_dir: str, contact_type: str, color_scale: str,
+                     sieve: Optional[float] = 0., log_scale: Optional[bool] = False):
 
-                legend_x, legend_y = 0.3, 1.04
-                square_size = 0.015
-                gap = 0.03
+        s = 1.17
+        if contact_type == "all":
+            file_pattern = "filament_bins_contacts_matrix"
+            matrix = self._bins_contacts_all
+            output_path = join(plots_dir, "heatmaps", f"{self._filament_name}_bins_contacts_all.png")
 
-                all_colors = colors_heatmap | colors_rad54_rdh54
-                for i, (state, color) in enumerate(all_colors.items()):
-                    fig.add_shape(type="rect",
-                                  x0=legend_x + i * (square_size + gap + 0.05),
-                                  x1=legend_x + square_size + i * (square_size + gap + 0.05),
-                                  y0=legend_y, y1=legend_y + square_size,
-                                  xref="paper", yref="paper",
-                                  fillcolor=color,
-                                  line=dict(width=0))
+        elif contact_type == "dloop":
+            file_pattern = "dloops_bins_contacts_matrix"
+            matrix = self._bins_contacts_dloops
+            output_path = join(plots_dir, "heatmaps", f"{self._filament_name}_bins_contacts_dloops.png")
 
-                    fig.add_shape(type="rect",
-                                  x0=legend_x + i * (square_size + gap + 0.05),
-                                  x1=legend_x + square_size + i * (square_size + gap + 0.05),
-                                  y0=legend_y, y1=legend_y + square_size,
-                                  xref="paper", yref="paper",
-                                  fillcolor=color,
-                                  line=dict(color="black", width=1))
+        else:
+            raise ValueError("Invalid contact_type. Choose either 'all' or 'dloop'.")
 
-                    fig.add_annotation(x=legend_x + i * (square_size + gap + 0.05),
-                                       y=legend_y,
-                                       xref="paper", yref="paper",
-                                       text={0: "Free site",
-                                             1: "Heterologous, not invaded",
-                                             2: "Homologous, not invaded",
-                                             3: "Heterologous, invaded",
-                                             4: "Homologous, invaded",
-                                             5: "RAD54",
-                                             6: "RDH54"}[state],
-                                       showarrow=False,
-                                       xanchor="left",
-                                       font=dict(size=14, family="Arial Bold"))
+        matrix = matrix.astype(float)
 
-                fig.write_image(join(outputs_dir, f"{filament}_occupancy_view_cell_{ii_cell}.png"))
+        chr_colors = [
+            '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#7f7f7f',
+            '#bcbd22', '#17becf', '#aec7e8', '#ffbb78', '#98df8a', '#ff9896', '#c5b0d5', '#c49c94']
+
+        f_name = self._filament_name
+        matrix[matrix <= sieve] = np.nan
+        z = matrix
+        if log_scale:
+            z_min = matrix.min().min()
+            z_max = matrix.max().max()
+            z = np.log10(matrix)
+        else:
+            z_min = None
+            z_max = None
+
+        x = self._bins_names
+        y = np.arange(0, self._n_timepoints, self._timestep_capture)
+        fig = make_subplots(
+            rows=2, cols=1, row_heights=[0.97, 0.03], vertical_spacing=0.02,
+            specs=[[{'type': 'heatmap'}], [{'type': 'bar'}]])
+
+        heatmap = go.Heatmap(z=z, x=x, y=y, colorscale=color_scale, zmin=z_min, zmax=z_max, showscale=True)
+
+        x_colors = []
+        chr_ticks = []
+        chr_ticks_pos = []
+        prev_chr = None
+        chr_start = 0
+
+        for iib_, b in enumerate(self._bins_names):
+            chr_num = int(b.split(":")[0]) - 1
+            x_colors.append(chr_colors[chr_num % len(chr_colors)])
+            if prev_chr != chr_num:
+                if prev_chr is not None:
+                    chr_ticks_pos.append((iib_ + chr_start) / 2)
+                chr_ticks.append(chr_num)
+                chr_start = iib_
+                prev_chr = chr_num
+        chr_ticks_pos.append((len(self._bins_names) + chr_start) / 2)
+
+        color_bar = go.Bar(
+            x=self._bins_names,
+            y=[1] * len(self._bins_names),
+            marker=dict(color=x_colors, line=dict(width=0)),
+            showlegend=False,
+            hoverinfo='none'
+        )
+
+        fig.add_trace(heatmap, row=1, col=1)
+        fig.add_trace(color_bar, row=2, col=1)
+        fig['layout']['yaxis']['autorange'] = "reversed"
+
+        fig.update_layout(
+            title=dict(text=f"{f_name} {contact_type} contacts per chromosome bins over time", font=dict(size=42)),
+            yaxis_title=dict(text="Time (no. unit)", font=dict(size=36)),
+            xaxis=dict(
+                showticklabels=False,
+                tickvals=chr_ticks_pos,
+                ticktext=[f"chr{i + 1}" for i in chr_ticks]
+            ),
+            xaxis2=dict(
+                tickmode="array",
+                tickvals=chr_ticks_pos,
+                ticktext=[f"chr{i + 1}" for i in chr_ticks],
+                tickfont=dict(size=16)
+            ),
+            yaxis=dict(
+                tickfont=dict(size=15)
+            ),
+            yaxis2=dict(
+                showticklabels=False,
+            ),
+            xaxis_showgrid=False,
+            yaxis_showgrid=False,
+            width=2900,
+            height=1400)
+
+        fig.write_image(output_path, scale=s, format='png')
+
+    def dloops_barplots(self, plots_dir: str, sieve: Optional[float] = 0.):
+        w, h, s = 2200, 1100, 1.17
+        chr_colors = [
+            '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#7f7f7f',
+            '#bcbd22', '#17becf', '#aec7e8', '#ffbb78', '#98df8a', '#ff9896', '#c5b0d5', '#c49c94']
+
+        counts = self._dloops_count.astype(float)
+        sizes = self._dloops_sizes.astype(float)
+        counts[counts <= sieve] = np.nan
+        sizes[sizes <= sieve] = np.nan
+
+        fig1 = go.Figure()
+        fig2 = go.Figure()
+
+        output_path1 = join(plots_dir, "barplots", f"{self._filament_name}_dloops_count.png")
+        output_path2 = join(plots_dir, "barplots", f"{self._filament_name}_dloops_avg_size.png")
+
+        for ii_b, bin_ in enumerate(self._bins_names):
+            if counts[:, ii_b].sum() > 0:
+                ii_c = int(bin_.split(":")[0]) - 1
+                fig1.add_trace(
+                    go.Bar(
+                        x=np.arange(0, self._n_timepoints, self._timestep_capture),
+                        y=counts[:, ii_b],
+                        name=bin_,
+                        marker_color=chr_colors[ii_c % len(chr_colors)]))
+
+                fig2.add_trace(
+                    go.Bar(
+                        x=np.arange(0, self._n_timepoints, self._timestep_capture),
+                        y=sizes[:, ii_b],
+                        name=bin_,
+                        marker_color=chr_colors[ii_c % len(chr_colors)]))
+
+        fig1.update_layout(
+            title=f'{self._filament_name} count of dloops made per bin',
+            xaxis_title='Bins',
+            yaxis_title="Count",
+            barmode='group',
+            height=h,
+            width=w)
+
+        fig2.update_layout(
+            title=f'{self._filament_name} average size of dloops made per bin',
+            xaxis_title='Bins',
+            yaxis_title="avg size (bp)",
+            barmode='group',
+            height=h,
+            width=w)
+
+        fig1.write_image(output_path1, scale=s, format='png')
+        fig2.write_image(output_path2, scale=s, format='png')
