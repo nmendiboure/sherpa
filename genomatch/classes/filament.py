@@ -253,7 +253,7 @@ class Filament(object):
         elif attr == "occupancy_state" or attr == "trace":
             self._timeseries.plot_occupancy_states(
                 plots_dir=plots_dir, cell=cell,
-                rad54_positions=self._rad54_array, rdh54_positions=self._rdh54_array)
+                rad54_positions=self._rad54_matrix, rdh54_positions=self._rdh54_matrix)
 
         elif attr == "bins" or attr == "bins_contacts":
             self._timeseries.bins_heatmap(plots_dir=plots_dir, contact_type="all", color_scale="Aggrnyl")

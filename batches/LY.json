@@ -38,7 +38,7 @@
     "mode": "sequential",
     "params":[
       {
-        "kon": 0.1,
+        "kon": 0.01,
         "koff1": 0.001,
         "koff2": 0.0001,
         "ke1": 1e-06,
