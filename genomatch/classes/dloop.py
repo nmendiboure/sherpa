@@ -3,19 +3,26 @@ from typing import List
 
 
 class Dloop(Fragment):
-    def __init__(self, time: int, sequence: str = "", uid: int = 0) -> None:
-        super().__init__(uid, sequence, time)
+    def __init__(self, time: int = 0):
+        super().__init__()
+
         self._creation_time: int = time
         self._inception: List[Dloop] = []
 
     @classmethod
-    def from_fragment(cls, fragment: Fragment) -> 'Dloop':
-        return cls(fragment.creation_time, fragment.sequence, fragment.uid)
+    def from_fragment(cls, fragment: Fragment, time: int) -> 'Dloop':
+        new_dloop = cls()
+        for attr, value in fragment.__dict__.items():
+            setattr(new_dloop, attr, value)
+
+        new_dloop._creation_time = time
+        return new_dloop
 
     @classmethod
     def from_dloops(cls, dloopA: 'Dloop', dloopB: 'Dloop', time: int) -> 'Dloop':
-        new_dloop = cls(time)
+        new_dloop = cls()
         new_dloop.set_attributes_from_dloops(dloopA, dloopB)
+        new_dloop._creation_time = time
         return new_dloop
 
     def set_attributes_from_dloops(self, dloopA: 'Dloop', dloopB: 'Dloop') -> None:
@@ -28,6 +35,8 @@ class Dloop(Fragment):
         self.donor_chr = dloopA.donor_chr
         self.donor_strand = dloopA.donor_strand
         self.donor_bin = dloopA.donor_bin
+        self.donor_start = dloopA.donor_start
+        self.donor_end = dloopB.donor_end
         self.donor_positions = dloopA.donor_positions + dloopB.donor_positions
         self.size = dloopA.size + dloopB.size
         self.edge_5_prime = dloopA.edge_5_prime

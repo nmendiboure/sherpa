@@ -2,7 +2,7 @@ from typing import List, Set, Optional
 
 
 class Fragment:
-    def __init__(self, uid: Optional[int] = None, sequence: str = "", creation_time: Optional[int] = None) -> None:
+    def __init__(self, uid: Optional[int] = None, sequence: str = "", creation_time: Optional[int] = None):
         self._uid: int = uid if uid is not None else 0
         self._creation_time: int = creation_time if creation_time is not None else 0
         self._size: int = 0
@@ -21,6 +21,10 @@ class Fragment:
         self._donor_end: int = 0
         self._donor_bin: int = 0
         self._donor_positions: List[int] = []
+
+    @classmethod
+    def default(cls) -> 'Fragment':
+        return cls()
 
     """
     #############################

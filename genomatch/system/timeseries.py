@@ -226,7 +226,7 @@ class Timeseries(object):
 
     def plot_occupancy_states(self, plots_dir: str, cell: int,  **kwargs):
 
-        w, h, s = 2100, 950, 1.17
+        w, h, s = 1750, 800, 1.17
         rad54_positions = kwargs.get("rad54_positions", np.array([]))
         rdh54_positions = kwargs.get("rdh54_positions", np.array([]))
         mat = self._occupancy_states
