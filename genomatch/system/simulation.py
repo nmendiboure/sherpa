@@ -22,74 +22,50 @@ from system.protocol import SimuProtocol
 class Simu(object):
 
     def __init__(self, params: Dict, uid: int | str):
-        self._uid = "simu_" + str(uid)
-        self._protocol: SimuProtocol = SimuProtocol()
-        self._protocol.build(**params)
-        self._filaments: List[Filament] = []
-        self._genome: Genome = Genome.default()
-        self._donors: List[Donor] = []
-        self._dirs: Dict[str, str] = {}
-
-    @property
-    def uid(self) -> str:
-        return self._uid
-
-    @property
-    def protocol(self) -> SimuProtocol:
-        return self._protocol
-
-    @property
-    def genome(self) -> Genome:
-        return self._genome
-
-    @property
-    def donors(self) -> List[Donor]:
-        return self._donors
-
-    @property
-    def filaments(self) -> List[Filament]:
-        return self._filaments
-
-    @property
-    def dirs(self) -> Dict[str, str]:
-        return self._dirs
+        self.uid = "simu_" + str(uid)
+        self.protocol: SimuProtocol = SimuProtocol()
+        self.protocol.build(**params)
+        self.filaments: List[Filament] = []
+        self.genome: Genome = Genome.default()
+        self.donors: List[Donor] = []
+        self.dirs: Dict[str, str] = {}
 
     def set_genome(self, genome: Genome):
         if not isinstance(genome, Genome):
             raise TypeError("Genome must be a Genome object")
-        self._genome = genome
+        self.genome = genome
 
     def set_donors(self, args):
         for arg in args:
             if not isinstance(arg, Donor):
                 raise TypeError("Donor must be a Donor object")
-            self._donors.append(arg)
+            self.donors.append(arg)
 
     def set_filaments(self, args):
         for arg in args:
             if not isinstance(arg, Filament):
                 raise TypeError("Filament must be a Filament object")
-            self._filaments.append(arg)
+            self.filaments.append(arg)
 
-    def _make_logfile(self):
+    def make_logfile(self):
         """
         Create a logfile of the simulation parameters inside the simulation directory
         """
-        log_path = join(self._dirs['simu'], "log.txt")
+        log_path = join(self.dirs['simu'], "log.txt")
         log = open(log_path, "w")
         log.write('SIMULATION PARAMETERS LOGFILE \n')
 
-        log.write('kon : ' + str(self._protocol.kon) + '\n')
-        log.write('koff1 : ' + str(self._protocol.koff1) + '\n')
-        log.write('koff2 : ' + str(self._protocol.koff2) + '\n')
-        log.write('ke1 : ' + str(self._protocol.ke1) + '\n')
-        log.write('ke2 : ' + str(self._protocol.ke2) + '\n')
-        log.write('RAD54 proportion : ' + str(self._protocol.prop_rad54) + '\n')
-        log.write('RDH54 proportion : ' + str(self._protocol.prop_rdh54) + '\n')
-        log.write('RAD54 footprint : ' + str(self._protocol.rad54_footprint) + '\n')
-        log.write(f"RAD54 tolerance : 1 / {self._protocol.rad54_alpha} \n")
-        log.write('allowed max mismatches per triplet of RAD51 : ' + str(self._protocol.n_triplet) + '\n')
-        log.write('allowed contiguous: ' + str(self._protocol.n_contiguous) + '\n\n')
+        log.write('kon : ' + str(self.protocol.kon) + '\n')
+        log.write('koff1 : ' + str(self.protocol.koff1) + '\n')
+        log.write('koff2 : ' + str(self.protocol.koff2) + '\n')
+        log.write('ke1 : ' + str(self.protocol.ke1) + '\n')
+        log.write('ke2 : ' + str(self.protocol.ke2) + '\n')
+        log.write('RAD54 proportion : ' + str(self.protocol.prop_rad54) + '\n')
+        log.write('RDH54 proportion : ' + str(self.protocol.prop_rdh54) + '\n')
+        log.write('RAD54 footprint : ' + str(self.protocol.rad54_footprint) + '\n')
+        log.write(f"RAD54 tolerance : 1 / {self.protocol.rad54_alpha} \n")
+        log.write('allowed max mismatches per triplet of RAD51 : ' + str(self.protocol.n_triplet) + '\n')
+        log.write('allowed contiguous: ' + str(self.protocol.n_contiguous) + '\n\n')
 
     def build_dirs(self, batch_dirs: Dict[str, str]):
         """
@@ -98,55 +74,55 @@ class Simu(object):
         of its main parameters values
         """
 
-        self._dirs = {name: path for name, path in batch_dirs.items()}
+        self.dirs = {name: path for name, path in batch_dirs.items()}
 
-        self._dirs['simu'] = join(self._dirs['batch'], self._uid)
-        self._dirs['timeseries'] = join(self._dirs['simu'], 'timeseries')
-        self._dirs['traces'] = join(self._dirs['simu'], 'traces')
+        self.dirs['simu'] = join(self.dirs['batch'], self.uid)
+        self.dirs['timeseries'] = join(self.dirs['simu'], 'timeseries')
+        self.dirs['traces'] = join(self.dirs['simu'], 'traces')
 
-        self._dirs['records'] = join(self._dirs['simu'], 'records')
-        self._dirs['bins'] = join(self._dirs['simu'], 'bins')
-        self._dirs['plots'] = join(self._dirs['simu'], 'plots')
+        self.dirs['records'] = join(self.dirs['simu'], 'records')
+        self.dirs['bins'] = join(self.dirs['simu'], 'bins')
+        self.dirs['plots'] = join(self.dirs['simu'], 'plots')
 
-        if not os.path.exists(self._dirs['simu']):
-            os.makedirs(self._dirs['simu'])
+        if not os.path.exists(self.dirs['simu']):
+            os.makedirs(self.dirs['simu'])
         else:
-            shutil.rmtree(self._dirs['simu'])
-            os.makedirs(self._dirs['simu'])
+            shutil.rmtree(self.dirs['simu'])
+            os.makedirs(self.dirs['simu'])
         #   making tables and text results directories
-        os.makedirs(self._dirs['timeseries'])
-        os.makedirs(self._dirs['records'])
-        os.makedirs(self._dirs['bins'])
+        os.makedirs(self.dirs['timeseries'])
+        os.makedirs(self.dirs['records'])
+        os.makedirs(self.dirs['bins'])
 
         #   making plots directories and subdirectories
-        if self._protocol.plot > 0:
-            os.makedirs(self._dirs['plots'])
-            os.makedirs(join(self._dirs['plots'], "trajectories"))
-            os.makedirs(join(self._dirs['plots'], "heatmaps"))
-            os.makedirs(join(self._dirs['plots'], "barplots"))
-            os.makedirs(join(self._dirs['plots'], "traces"))
+        if self.protocol.plot > 0:
+            os.makedirs(self.dirs['plots'])
+            os.makedirs(join(self.dirs['plots'], "trajectories"))
+            os.makedirs(join(self.dirs['plots'], "heatmaps"))
+            os.makedirs(join(self.dirs['plots'], "barplots"))
+            os.makedirs(join(self.dirs['plots'], "traces"))
 
-        os.makedirs(self._dirs['traces'])
-        self._make_logfile()
+        os.makedirs(self.dirs['traces'])
+        self.make_logfile()
 
-    def _compress(self):
-        with tarfile.open(join(self._dirs['simu'], 'timeseries.tar.gz'), 'w:gz') as ts_tar:
-            ts_tar.add(self._dirs['timeseries'], arcname='')
-        shutil.rmtree(self._dirs['timeseries'])
+    def compress(self):
+        with tarfile.open(join(self.dirs['simu'], 'timeseries.tar.gz'), 'w:gz') as ts_tar:
+            ts_tar.add(self.dirs['timeseries'], arcname='')
+        shutil.rmtree(self.dirs['timeseries'])
 
-        with tarfile.open(join(self._dirs['simu'], 'bins.tar.gz'), 'w:gz') as bins_tar:
-            bins_tar.add(self._dirs['bins'], arcname='')
-        shutil.rmtree(self._dirs['bins'])
+        with tarfile.open(join(self.dirs['simu'], 'bins.tar.gz'), 'w:gz') as bins_tar:
+            bins_tar.add(self.dirs['bins'], arcname='')
+        shutil.rmtree(self.dirs['bins'])
 
-    def _plot(self):
-        if not self._protocol.plot:
+    def plot(self):
+        if not self.protocol.plot:
             return
 
-        for filament in self._filaments:
-            filament.plot("timeseries", self._dirs["plots"], self._protocol.single_plots)
+        for filament in self.filaments:
+            filament.plot("timeseries", self.dirs["plots"], self.protocol.n_plots)
 
-        for filament in self._filaments:
-            filament.plot("bins", self._dirs["plots"])
+        for filament in self.filaments:
+            filament.plot("bins", self.dirs["plots"])
 
     def run(self):
         """
@@ -154,7 +130,7 @@ class Simu(object):
         """
         singleton = Singleton()
 
-        print(f"Running simulation {self._uid}\n")
+        print(f"Running simulation {self.uid}\n")
         now = datetime.now()
         dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
         print(f"{dt_string}")
@@ -163,16 +139,16 @@ class Simu(object):
         Alias
         """
 
-        n_cells: int = self._protocol.cells
-        n_timepoints: int = self._protocol.timepoints
-        timestep_capture: int = self._protocol.timestep_capture
-        progressbar: bool = self._protocol.progressbar
-        donors_names = [d.name for d in self._donors]
+        n_cells: int = self.protocol.n_cells
+        n_timepoints: int = self.protocol.n_timepoints
+        timestep_capture: int = self.protocol.timestep_capture
+        progressbar: bool = self.protocol.progressbar
+        donors_names = [d.name for d in self.donors]
         bins_names = self.genome.bins_names
 
         #   Start profiler if the user set it as True
         profiler = None
-        if self._protocol.profiler:
+        if self.protocol.profiler:
             profiler = cProfile.Profile()
             profiler.enable()
 
@@ -186,7 +162,7 @@ class Simu(object):
         if progressbar:
             #  Whole simulation Progressbar
             n_pbar = tqdm(
-                total=n_cells * len(self._filaments) * n_timepoints,
+                total=n_cells * len(self.filaments) * n_timepoints,
                 position=0,
                 desc='Simulation',
                 leave=True,
@@ -204,7 +180,7 @@ class Simu(object):
 
             #  Filament Progressbar
             f_pbar = tqdm(
-                total=len(self._filaments),
+                total=len(self.filaments),
                 position=2,
                 desc='Filament',
                 leave=True,
@@ -231,7 +207,7 @@ class Simu(object):
         """ 
         --- FOR EACH FILAMENT --- 
         """
-        for filament in self._filaments:
+        for filament in self.filaments:
 
             if progressbar:
                 c_pbar.reset()
@@ -243,8 +219,8 @@ class Simu(object):
                 singleton.set_cell(cell)
                 filament.reset_cell()
                 filament.init_timeseries(n_timepoints, timestep_capture, n_cells, donors_names, bins_names)
-                filament.set_proteins(self._protocol.prop_rad54, self._protocol.prop_rdh54,
-                                      self._protocol.rad54_footprint, self._protocol.rad54_alpha)
+                filament.set_proteins(self.protocol.prop_rad54, self.protocol.prop_rdh54,
+                                      self.protocol.rad54_footprint, self.protocol.rad54_alpha)
 
                 """
                 --- FOR EACH TIMEPOINT ---
@@ -262,22 +238,22 @@ class Simu(object):
                         rr = random.random()
                         if rr < h_free / h_trials:
                             core.invasion(
-                                genome=self._genome, filament=filament, donors=self._donors, kon=self._protocol.kon,
-                                n_triplet=self._protocol.n_triplet, n_contiguous=self._protocol.n_contiguous)
+                                genome=self.genome, filament=filament, donors=self.donors, kon=self.protocol.kon,
+                                n_triplet=self.protocol.n_triplet, n_contiguous=self.protocol.n_contiguous)
                         elif rr < (h_free + h_bound) / h_trials:
-                            core.fragment_disruption(filament=filament, koff1=self._protocol.koff1)
+                            core.fragment_disruption(filament=filament, koff1=self.protocol.koff1)
                         elif rr < (h_free + h_bound + h_dloop) / h_trials:
-                            core.dloop_disruption(filament=filament, koff2=self._protocol.koff2)
+                            core.dloop_disruption(filament=filament, koff2=self.protocol.koff2)
                         else:
                             recombination = core.trigger_extension(
-                                filament=filament, ke1=self._protocol.ke1, ke2=self._protocol.ke2, donors=self._donors)
+                                filament=filament, ke1=self.protocol.ke1, ke2=self.protocol.ke2, donors=self.donors)
                             if recombination:
                                 break
 
                     if t % timestep_capture == 0:
                         time_record = t // timestep_capture
-                        filament.update_capture(t=time_record, donors=self._donors, genome=self._genome,
-                                                cross_linking=self._protocol.crosslink_density)
+                        filament.update_capture(t=time_record, donors=self.donors, genome=self.genome,
+                                                cross_linking=self.protocol.crosslink_density)
 
                     if recombination:
                         time_stop = t // timestep_capture
@@ -297,17 +273,17 @@ class Simu(object):
                     h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
                     #   go next time step
 
-                filament.save("occupancy_states", join(self._dirs["traces"]))
-                if cell < self._protocol.single_plots and self._protocol.plot:
-                    filament.plot("occupancy_states", join(self._dirs["plots"]), cell=cell)
+                filament.save("occupancy_states", join(self.dirs["traces"]))
+                if cell < self.protocol.n_plots and self.protocol.plot:
+                    filament.plot("occupancy_states", join(self.dirs["plots"]), cell=cell)
 
                 if progressbar:
                     c_pbar.update(1)
                     sleep(1e-10)
 
-            filament.save("timeseries", self._dirs["timeseries"], donors=donors_names)
-            filament.save("bins", self._dirs["bins"])
-            filament.save("records", self._dirs["records"])
+            filament.save("timeseries", self.dirs["timeseries"], donors=donors_names)
+            filament.save("bins", self.dirs["bins"])
+            filament.save("records", self.dirs["records"])
 
             if progressbar:
                 f_pbar.update(1)
@@ -319,14 +295,14 @@ class Simu(object):
             f_pbar.close()
             t_pbar.close()
 
-        self._plot()
-        self._compress()
+        self.plot()
+        self.compress()
 
-        if self._protocol.profiler:
+        if self.protocol.profiler:
             profiler.disable()
-            profiler.dump_stats(join(self._dirs['simu'], self._uid+'.prof'))
+            profiler.dump_stats(join(self.dirs['simu'], self.uid+'.prof'))
 
-        print(f"Simulation {self._uid} Done ")
+        print(f"Simulation {self.uid} Done ")
         now = datetime.now()
         dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
         print(f"{dt_string}")
