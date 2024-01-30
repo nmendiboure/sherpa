@@ -9,7 +9,7 @@
       "binsize": 20000,
       "profiler": false,
       "progressbar": true,
-      "n_plots": 0,
+      "n_plots": 10,
       "plot": true,
       "compress": true
     }

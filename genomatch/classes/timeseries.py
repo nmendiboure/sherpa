@@ -46,11 +46,9 @@ class Timeseries(object):
         self.bins_contacts_dloops: np.ndarray = np.zeros(
             (self.n_timepoints // self.timestep_capture, len(self.bins_names)), dtype=int)
 
-        self.dloops_sizes: np.ndarray = np.zeros(
-            (self.n_timepoints // self.timestep_capture, len(self.bins_names)), dtype=float)
+        self.dloops_sizes: np.ndarray = np.zeros(len(self.bins_names), dtype=float)
 
-        self.dloops_count: np.ndarray = np.zeros(
-            (self.n_timepoints // self.timestep_capture, len(self.bins_names)), dtype=float)
+        self.dloops_count: np.ndarray = np.zeros(len(self.bins_names), dtype=float)
 
         self.occupancy_states: np.ndarray = np.zeros(
             (self.n_timepoints // self.timestep_capture, self.filament_size), dtype=int)

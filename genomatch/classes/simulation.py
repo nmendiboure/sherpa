@@ -216,13 +216,14 @@ class Simu(object):
             if progressbar:
                 c_pbar.reset()
 
+            filament.init_timeseries(n_timepoints, timestep_capture, n_cells, donors_names, bins_names)
+
             """ 
             --- FOR EACH CELL --- 
             """
             for cell in range(n_cells):
                 singleton.set_cell(cell)
                 filament.reset_cell()
-                filament.init_timeseries(n_timepoints, timestep_capture, n_cells, donors_names, bins_names)
                 filament.set_proteins(self.protocol.prop_rad54, self.protocol.prop_rdh54,
                                       self.protocol.rad54_footprint, self.protocol.rad54_alpha)
 
