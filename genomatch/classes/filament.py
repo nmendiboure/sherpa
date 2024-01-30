@@ -13,7 +13,6 @@ from classes.fragment import Fragment
 from classes.dloop import Dloop
 from classes.donor import Donor
 from classes.timeseries import Timeseries
-from classes.records import RecordsData
 from classes.singleton import Singleton
 
 
@@ -56,7 +55,7 @@ class Filament(object):
         self.rdh54_array: np.array = np.array([], dtype=int)
         
         self.timeseries: Timeseries = Timeseries.default()
-        self.records: RecordsData = RecordsData.default()
+        self.records_data: Dict[str, float | int | str] = {}
 
     def __deepcopy__(self, memo):
         cls = self.__class__
@@ -106,9 +105,6 @@ class Filament(object):
 
             self.timeseries.save(attr="dloops_sizes", path=f"{dir}/{self.name}_dloops_sizes_matrix.npz")
             self.timeseries.save(attr="dloops_count", path=f"{dir}/{self.name}_dloops_count_matrix.npz")
-
-        elif attr == "records":
-            self.records.save(path=f"{dir}/{self.name}_records.tsv")
 
         elif attr == "occupancy_states" or attr == "trace":
             self.timeseries.save(attr="occupancy_states", path=f"{dir}/{self.name}_trace_matrix.npz",
@@ -160,6 +156,30 @@ class Filament(object):
         self.timeseries = Timeseries(
             n_tp=n_tp, ts=timestep_capture, n_cells=n_cells, name=self.name,
             size=self.size, donors_names=donors_names, bins_names=bins_names)
+        
+    def init_records(self) -> None:
+        self.records_data["associations_count"] = 0
+        self.records_data["associations_homologous_count"] = 0
+        self.records_data["10%_homologous_timepoint"] = np.nan
+        self.records_data["25%_homologous_timepoint"] = np.nan
+        self.records_data["50%_homologous_timepoint"] = np.nan
+
+        self.records_data["dloops_count"] = 0
+        self.records_data["dloops_homologous_count"] = 0
+        self.records_data["1st_dloop_timepoint"] = np.nan
+        self.records_data["1st_dloop_homologous_timepoint"] = np.nan
+        self.records_data["dloops_heterologous_total_size"] = 0
+        self.records_data["dloops_homologous_total_size"] = 0
+
+        self.records_data["koff1_disruptions_count"] = 0
+        self.records_data["koff2_disruptions_count"] = 0
+        self.records_data["koff1_disruptions_total_size"] = 0
+        self.records_data["koff2_disruptions_total_size"] = 0
+
+        self.records_data["recombination_trigger_timepoint"] = np.nan
+        self.records_data["recombination_filament_location"] = np.nan
+        self.records_data["recombination_donor_type"] = ""
+        self.records_data["recombination_type"] = ""
 
     def reset_cell(self):
         """
@@ -176,6 +196,7 @@ class Filament(object):
         self.occupied_nts: np.array = np.zeros(self.size, dtype=bool)
         self.open_sites: np.array = np.ones(self.nb_sites, dtype=bool)
         self.timeseries.reset_occupancy()
+        self.init_records()
         self.prot54_matrix = np.array([], dtype=int)
         self.prot54_array = np.array([], dtype=int)
         self.rad54_matrix = np.array([], dtype=int)
@@ -421,14 +442,14 @@ class Filament(object):
         """
         homology_percentage = (homologies / self.size) * 100
         if homology_percentage >= 10:
-            if np.isnan(self.records.data["ten_percents_homologous_time"]):
-                self.records.data["ten_percents_homologous_time"] = self.time
+            if np.isnan(self.records_data["10%_homologous_timepoint"]):
+                self.records_data["10%_homologous_timepoint"] = self.time
             if homology_percentage >= 25:
-                if np.isnan(self.records.data["twentyfive_percents_homologous_time"]):
-                    self.records.data["twentyfive_percents_homologous_time"] = self.time
+                if np.isnan(self.records_data["25%_homologous_timepoint"]):
+                    self.records_data["25%_homologous_timepoint"] = self.time
                 if homology_percentage >= 50:
-                    if np.isnan(self.records.data["fifty_percents_homologous_time"]):
-                        self.records.data["fifty_percents_homologous_time"] = self.time
+                    if np.isnan(self.records_data["50%_homologous_timepoint"]):
+                        self.records_data["50%_homologous_timepoint"] = self.time
 
     def update_capture(self, t: int, genome: Genome, donors: List[Donor], cross_linking: int):
         """

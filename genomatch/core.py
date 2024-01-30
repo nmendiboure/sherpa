@@ -257,12 +257,12 @@ def extension(genome: Genome, filament: Filament, donors: List[Donor],
 
     for donor in donors:
         if donor.is_matched(fragment):
-            filament.records.data["homologous_matches_count"] += 1
+            filament.records_data["associations_homologous_count"] += 1
             break
 
     fragment.edge3prime = stop_right
     fragment.edge5prime = stop_left
-    filament.records.data["matches_count"] += 1
+    filament.records_data["associations_count"] += 1
     filament.add_fragment(fragment)
 
 
@@ -287,20 +287,20 @@ def dloop_formation(genome: Genome, filament: Filament, fragment: Fragment, dono
     #   and record the first time a dloop is made with it
     for donor in donors:
         if donor.is_matched(new_dloop):
-            filament.records.data["homologous_dloops_count"] += 1
-            filament.records.data["homologous_dloops_cum_size"] += new_dloop.size
+            filament.records_data["dloops_homologous_count"] += 1
+            filament.records_data["dloops_homologous_total_size"] += new_dloop.size
 
-        if np.isnan(filament.records.data["first_homologous_dloop_time"]):
-            filament.records.data["first_homologous_dloop_time"] = filament.time
+        if np.isnan(filament.records_data["1st_dloop_homologous_timepoint"]):
+            filament.records_data["1st_dloop_homologous_timepoint"] = filament.time
         break
 
     # Here, the else after the for loop is executed only if the for loop ended normally
     else:
-        filament.records.data["heterologous_dloops_cum_size"] += new_dloop.size
+        filament.records_data["dloops_heterologous_total_size"] += new_dloop.size
 
     #   and record the first time a dloop is made
-    if np.isnan(filament.records.data["first_dloop_time"]):
-        filament.records.data["first_dloop_time"] = filament.time
+    if np.isnan(filament.records_data["1st_dloop_timepoint"]):
+        filament.records_data["1st_dloop_timepoint"] = filament.time
 
     #  update the dloop contact matrix (count and size of dloops)
     bins_to_idx = genome.bins_to_idx
@@ -387,27 +387,24 @@ def trigger_extension(ke1: float, ke2: float, filament: Filament, donors: List[D
         last_dloop = filament.dloops[last_rad54]
         yke1 = np.random.uniform(0, 1)
         if yke1 < ke1:
-            filament.records.recombination_start_time = filament.time
-            filament.records.recombination_filament_location = last_dloop.end
-            filament.records.recombination_donor_type = "homologous" if any(
+            filament.records_data["recombination_trigger_timepoint"] = filament.time
+            filament.records_data["recombination_filament_location"] = last_dloop.end
+            filament.records_data["recombination_donor_type"] = "homologous" if any(
                 last_dloop.donor_bin in donor.bins for donor in donors) else "heterologous"
-
-            filament.records.recombination_type = "terminal"
+            filament.records_data["recombination_type"] = "terminal"
             return True
 
-    #   if the terminal rad54 does not form dloop, but another internal rad54 does
-    #   then try ke2
+    #   if the terminal rad54 does not form dloop, but another internal rad54 does then try ke2
     if ke2 > 0:
         chosen_rad54 = np.random.choice(list(dloops_keys))
         chosen_dloop = filament.dloops[chosen_rad54]
         yke2 = np.random.uniform(0, 1)
         if yke2 < ke2:
-            filament.records.recombination_start_time = filament.time
-            filament.records.recombination_filament_location = chosen_dloop.end
-            filament.records.recombination_donor_type = "homologous" if any(
+            filament.records_data["recombination_trigger_timepoint"] = filament.time
+            filament.records_data["recombination_filament_location"] = chosen_dloop.end
+            filament.records_data["recombination_donor_type"] = "homologous" if any(
                 chosen_dloop.donor_bin in donor.bins for donor in donors) else "heterologous"
-
-            filament.records.recombination_type = "internal"
+            filament.records_data["recombination_type"] = "internal"
             return True
 
     return False
@@ -440,8 +437,8 @@ def fragment_disruption(filament: Filament, koff1: float):
         koff1 /= 64
 
     if random.random() < koff1:
-        filament.records.data["koff1_disruptions_count"] += 1
-        filament.records.data["koff1_disruptions_cum_size"] += fragment.size
+        filament.records_data["koff1_disruptions_count"] += 1
+        filament.records_data["koff1_disruptions_total_size"] += fragment.size
         filament.pop_fragment(fragment)
         
         
@@ -468,6 +465,6 @@ def dloop_disruption(filament: Filament, koff2: float):
         koff2 /= 64
 
     if random.random() < koff2:
-        filament.records.data["koff2_disruptions_count"] += 1
-        filament.records.data["koff2_disruptions_cum_size"] += dloop.size
+        filament.records_data["koff2_disruptions_count"] += 1
+        filament.records_data["koff2_disruptions_total_size"] += dloop.size
         filament.pop_dloop(dloop)

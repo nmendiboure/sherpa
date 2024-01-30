@@ -17,6 +17,7 @@ from classes.donor import Donor
 from classes.filament import Filament
 from classes.singleton import Singleton
 from classes.protocol import SimuProtocol
+from classes.records import SimuRecordsData
 
 
 class Simu(object):
@@ -144,7 +145,10 @@ class Simu(object):
         timestep_capture: int = self.protocol.timestep_capture
         progressbar: bool = self.protocol.progressbar
         donors_names = [d.name for d in self.donors]
+        filaments_names = [f.name for f in self.filaments]
         bins_names = self.genome.bins_names
+
+        simu_records: SimuRecordsData = SimuRecordsData(filaments_names, n_cells)
 
         #   Start profiler if the user set it as True
         profiler = None
@@ -283,7 +287,7 @@ class Simu(object):
 
             filament.save("timeseries", self.dirs["timeseries"], donors=donors_names)
             filament.save("bins", self.dirs["bins"])
-            filament.save("records", self.dirs["records"])
+            simu_records.update(filament=filament.name, cell=filament.cell, data=filament.records_data)
 
             if progressbar:
                 f_pbar.update(1)
@@ -295,6 +299,7 @@ class Simu(object):
             f_pbar.close()
             t_pbar.close()
 
+        simu_records.save(self.dirs['records'])
         self.plot()
         self.compress()
 

@@ -2,15 +2,15 @@
   "batch": {
     "params": {
       "seed": 999,
-      "n_timepoints": 40000,
+      "n_timepoints": 1000,
       "timestep_capture": 10,
       "n_cpu": 1,
-      "n_cells": 1,
+      "n_cells": 2,
       "binsize": 20000,
       "profiler": false,
       "progressbar": true,
       "n_plots": 10,
-      "plot": true,
+      "plot": false,
       "compress": true
     }
   },
