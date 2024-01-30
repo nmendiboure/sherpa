@@ -20,7 +20,7 @@ def kmer_sampling(genome: Genome, filament: Filament, kon: float) -> Fragment | 
     if random.random() >= kon:
         return
 
-    open_sites: np.ndarray = filament.sites_array[filament.open_sites]
+    open_sites: np.ndarray = filament.sites[filament.open_sites]
     if open_sites.size == 0:
         return
 
@@ -103,7 +103,7 @@ def check_for_overlaps(filament: Filament, fragment: Fragment):
         filament.pop_fragment(frag)
         filament.occupied_nts[frag.positions] = 0
         held_sites = [p for p in range(frag.start - 7, frag.start) if not filament.occupied_nts[p]]
-        held_sites += [q for q in frag.positions if q in filament.sites_array]
+        held_sites += [q for q in frag.positions if q in filament.sites]
         filament.open_sites[held_sites] = 1
 
 
@@ -260,8 +260,8 @@ def extension(genome: Genome, filament: Filament, donors: List[Donor],
             filament.records.data["homologous_matches_count"] += 1
             break
 
-    fragment.edge_3_prime = stop_right
-    fragment.edge_5_prime = stop_left
+    fragment.edge3prime = stop_right
+    fragment.edge5prime = stop_left
     filament.records.data["matches_count"] += 1
     filament.add_fragment(fragment)
 
@@ -330,7 +330,7 @@ def invasion(genome: Genome, filament: Filament, donors: List[Donor], kon: float
     )
 
     go_dloop = False
-    if fragment.edge_3_prime == "rad54":
+    if fragment.edge3prime == "rad54":
         rad54_mask = fragment.positions[-filament.rad54_footprint:]
         rad54_inner_mismatches = [m for m in fragment.mismatches if m in rad54_mask]
         if np.any(np.diff(rad54_inner_mismatches) <= filament.rad54_alpha):
