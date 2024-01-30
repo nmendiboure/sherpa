@@ -36,9 +36,8 @@ class Filament(object):
         self.rad54_alpha = 0
         
         self.cumulative_sum_matrix: np.ndarray = np.array([], dtype=np.int64)
-        self.sites_array: np.array = np.arange(self.nb_sites)
-        self.sites_set: Set[int] = set(self.sites_array)
-        self.locked_sites: Set[int] = set()
+        self.sites: np.array = np.arange(self.nb_sites)
+        self.locked_sites: np.array = np.array([], dtype=int)
         self.occupied_nts: np.array = np.zeros(self.size, dtype=bool)
         self.open_sites: np.array = np.ones(self.nb_sites, dtype=bool)
 
@@ -111,18 +110,18 @@ class Filament(object):
         elif attr == "records":
             self.records.save(path=f"{dir}/{self.name}_records.tsv")
 
-        elif attr == "occupancy_state" or attr == "trace":
-            self.timeseries.save(attr="occupancy_state", path=f"{dir}/{self.name}_trace_matrix.npz",
+        elif attr == "occupancy_states" or attr == "trace":
+            self.timeseries.save(attr="occupancy_states", path=f"{dir}/{self.name}_trace_matrix.npz",
                                  rad54=self.rad54_array, rdh54=self.rdh54_array)
 
     def plot(self, attr: str, plots_dir: str, cell: Optional[int] = 0, n_plots: Optional[int] = 10, **kwargs) -> None:
         if attr == "timeseries":
-            self.timeseries.plot_trajectory(attr="associations", plots_dir=plots_dir, n_plots=n_plots)
-            self.timeseries.plot_trajectory(attr="heterologies", plots_dir=plots_dir, n_plots=n_plots)
-            self.timeseries.plot_trajectory(attr="homologies", plots_dir=plots_dir, n_plots=n_plots)
+            self.timeseries.plot_trajectory(attr="associations_matrix", plots_dir=plots_dir, n_plots=n_plots)
+            self.timeseries.plot_trajectory(attr="heterologies_matrix", plots_dir=plots_dir, n_plots=n_plots)
+            self.timeseries.plot_trajectory(attr="homologies_matrix", plots_dir=plots_dir, n_plots=n_plots)
             self.timeseries.plot_aggregate(plots_dir=plots_dir)
 
-        elif attr == "occupancy_state" or attr == "trace":
+        elif attr == "occupancy_states" or attr == "trace":
             self.timeseries.plot_occupancy_states(
                 plots_dir=plots_dir, cell=cell,
                 rad54_positions=self.rad54_matrix, rdh54_positions=self.rdh54_matrix)
@@ -335,7 +334,7 @@ class Filament(object):
         """
         n = self.ksize - 1
 
-        open_sites = self.sites_array[self.open_sites]
+        open_sites = self.sites[self.open_sites]
         h_free = Filament.get_binding_trials(open_sites, n)
         h_bound = len(self.fragments)
         h_dloop = len(self.dloops)
@@ -373,52 +372,41 @@ class Filament(object):
     def add_fragment(self, fragment: Fragment) -> None:
         n = self.ksize - 1
         positions = fragment.positions
-        if isinstance(fragment, Fragment):
-            self.fragments[fragment.uid] = fragment
-        else:
-            raise ValueError("Invalid fragment type, must be Fragment")
+        self.fragments[fragment.uid] = fragment
 
         sites = [p for p in range(fragment.start - n, fragment.start)] + positions
-        sites = [s for s in sites if s in self.sites_array]
+        sites = [s for s in sites if s in self.sites]
         self.occupied_nts[positions] = 1
         self.open_sites[sites] = 0
 
     def pop_fragment(self, fragment: Fragment) -> None:
         n = self.ksize - 1
         positions = fragment.positions
-        if isinstance(fragment, Fragment):
-            self.fragments.pop(fragment.uid)
-        else:
-            raise ValueError("Invalid fragment type, must be Fragment")
+        self.fragments.pop(fragment.uid)
 
         sites = [p for p in range(fragment.start - n, fragment.start) if not self.occupied_nts[p]] + positions
-        sites = [s for s in sites if s not in self.locked_sites and s in self.sites_array]
+        sites = [s for s in sites if s not in self.locked_sites and s in self.sites]
         self.occupied_nts[positions] = 0
         self.open_sites[sites] = 1
+
 
     def add_dloop(self, dloop: Dloop) -> None:
         n = self.ksize - 1
         positions = dloop.positions
-        if isinstance(dloop, Dloop):
-            self.dloops[dloop.uid] = dloop
-        else:
-            raise ValueError("Invalid dloop type, must be Dloop")
+        self.dloops[dloop.uid] = dloop
 
         sites = [p for p in range(dloop.start - n, dloop.start)] + positions
-        sites = [s for s in sites if s in self.sites_array]
+        sites = [s for s in sites if s in self.sites]
         self.occupied_nts[positions] = 1
         self.open_sites[sites] = 0
 
     def pop_dloop(self, dloop: Dloop) -> None:
         n = self.ksize - 1
         positions = dloop.positions
-        if isinstance(dloop, Dloop):
-            self.dloops.pop(dloop.uid)
-        else:
-            raise ValueError("Invalid dloop type, must be Dloop")
+        self.dloops.pop(dloop.uid)
 
         sites = [p for p in range(dloop.start - n, dloop.start) if not self.occupied_nts[p]] + positions
-        sites = [s for s in sites if s not in self.locked_sites and s in self.sites_array]
+        sites = [s for s in sites if s not in self.locked_sites and s in self.sites]
         self.occupied_nts[positions] = 0
         self.open_sites[sites] = 1
 
@@ -590,11 +578,11 @@ class Filament(object):
         for p in positions[:, 0]:
             for j in range(p - (self.ksize - 1), p):
                 locked_sites.add(j)
-                
-        locked_sites = locked_sites.intersection(self.sites_set)
-        
-        self.locked_sites = locked_sites
-        self.open_sites[list(locked_sites)] = 0
+
+        locked_sites = locked_sites.intersection(set(self.sites))
+
+        self.locked_sites = np.array(list(locked_sites), dtype=int)
+        self.open_sites[self.locked_sites] = 0
 
     def count_zipped_nts(self):
         """
