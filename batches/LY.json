@@ -7,10 +7,10 @@
       "n_cpu": 1,
       "n_cells": 1,
       "binsize": 20000,
-      "profiler": true,
+      "profiler": false,
       "progressbar": true,
       "n_plots": 10,
-      "plot": false,
+      "plot": true,
       "compress": true
     }
   },
