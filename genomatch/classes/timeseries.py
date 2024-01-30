@@ -2,6 +2,8 @@ import numpy as np
 from os.path import join
 from plotly.subplots import make_subplots
 import plotly.graph_objs as go
+import seaborn as sns
+import matplotlib.pyplot as plt
 
 from typing import List, Optional
 
@@ -157,8 +159,7 @@ class Timeseries(object):
 
             fig.write_image(output_path, format="png")
 
-    def plot_occupancy_states(self, plots_dir: str, cell: int,  **kwargs):
-
+    def plot_occupancy_states(self, plots_dir: str, cell: int, **kwargs):
         rad54_positions = kwargs.get("rad54_positions", np.array([]))
         rdh54_positions = kwargs.get("rdh54_positions", np.array([]))
         mat = self.occupancy_states
@@ -170,90 +171,58 @@ class Timeseries(object):
         output_path = join(plots_dir, "traces", f"{self.filament_name}_occupancy_states_{cell}.png")
 
         colors_mat_all = {
-            0: 'rgb(240,240,240)',
-            1: 'rgb(135,206,235)',
-            2: 'rgb(144,238,144)',
-            3: 'rgb(0,0,200)',
-            4: 'rgb(0,100,0)'
-        }
-        colors_prot54 = {
-            5: 'rgb(178,34,34)',
-            6: 'rgb(255,127,80)'
+            0: 'whitesmoke',
+            1: 'lightskyblue',
+            2: 'lightgreen',
+            3: 'blue',
+            4: 'green',
+            5: 'firebrick',  # RAD54
+            6: 'coral'  # RDH54
         }
 
-        colors_mat = {k: v for k, v in colors_mat_all.items() if k in np.unique(mat)}
-        heatmap_data = go.Heatmap(
-            z=mat,
-            colorscale=[[i / np.max(mat), c] for i, c in colors_mat.items()],
-            showscale=False
-        )
+        # Create a custom colormap
+        unique_states = np.unique(mat)
+        cmap = sns.color_palette([colors_mat_all[i] for i in unique_states])
+        norm = plt.Normalize(vmin=min(unique_states), vmax=max(unique_states))
 
+        plt.figure(figsize=(self.width / 80, self.height / 90))
+        sns.heatmap(mat, cmap=cmap, norm=norm, cbar=False)
+
+        # Scatter plot for RAD54 and RDH54 positions
         non_zero_indices = np.nonzero(prot54_positions)[0]
-        x_data = non_zero_indices
-        y_data = np.full(len(non_zero_indices), 20)
-        colors_data = [colors_prot54[pos] for pos in prot54_positions[non_zero_indices]]
+        colors_data = [colors_mat_all[pos] for pos in prot54_positions[non_zero_indices]]
+        plt.scatter(non_zero_indices, np.full(len(non_zero_indices), 10), c=colors_data, s=50, edgecolor='none')
 
-        prot54_scatter = go.Scatter(
-            x=x_data, y=y_data, mode='markers', marker=dict(color=colors_data, size=10), showlegend=False)
+        plt.title('Position state evolution over time')
+        plt.xlabel('Position')
+        plt.ylabel('Time')
+        plt.xticks(fontsize=10)
+        plt.yticks(fontsize=10)
 
-        fig = go.Figure(data=[heatmap_data, prot54_scatter])
-        fig.update_layout(
-            title='Position state evolution over time',
-            xaxis_title='Position',
-            yaxis_title='Time',
-            width=self.width,
-            height=self.height,
-            margin=dict(l=60, r=50, t=100, b=50)
-        )
-
-        fig.update_xaxes(range=[0, mat.shape[1]], tickfont=dict(size=12))
-        y_range = [mat.shape[0], 0]
+        # Adjust y-axis range and labels
+        plt.ylim(mat.shape[0], 0)
+        x_tickvals = np.arange(0, mat.shape[1], 50)
+        x_ticklabels = x_tickvals * self.timestep_capture
         y_tickvals = np.arange(0, mat.shape[0], 100)[::-1]
-        y_ticktext = np.array([str(i * self.timestep_capture) for i in y_tickvals])
-        fig.update_yaxes(
-            range=y_range,
-            tickmode='array',
-            tickvals=y_tickvals,
-            ticktext=y_ticktext,
-            tickfont=dict(size=12))
+        y_ticklabels = [str(i * self.timestep_capture) for i in y_tickvals]
+        plt.xticks(ticks=x_tickvals, labels=x_ticklabels)
+        plt.yticks(ticks=y_tickvals, labels=y_ticklabels)
 
-        legend_x, legend_y = 0.3, 1.04
-        square_size = 0.015
-        gap = 0.03
+        # Legend
+        for i, (state, color) in enumerate(colors_mat_all.items()):
+            plt.scatter([], [], color=color, label="{0}: {1}".format(state, {
+                0: "Free site",
+                1: "Heterologous, not invaded",
+                2: "Homologous, not invaded",
+                3: "Heterologous, invaded",
+                4: "Homologous, invaded",
+                5: "RAD54",
+                6: "RDH54"
+            }[state]))
+        plt.legend(loc='upper center', bbox_to_anchor=(0.5, 1.12), ncol=3, fontsize=9, frameon=False, columnspacing=1.0)
 
-        all_colors = colors_mat | colors_prot54
-        for i, (state, color) in enumerate(all_colors.items()):
-            fig.add_shape(type="rect",
-                          x0=legend_x + i * (square_size + gap + 0.05),
-                          x1=legend_x + square_size + i * (square_size + gap + 0.05),
-                          y0=legend_y, y1=legend_y + square_size,
-                          xref="paper", yref="paper",
-                          fillcolor=color,
-                          line=dict(width=0))
-
-            fig.add_shape(type="rect",
-                          x0=legend_x + i * (square_size + gap + 0.05),
-                          x1=legend_x + square_size + i * (square_size + gap + 0.05),
-                          y0=legend_y, y1=legend_y + square_size,
-                          xref="paper", yref="paper",
-                          fillcolor=color,
-                          line=dict(color="black", width=1))
-
-            fig.add_annotation(x=legend_x + i * (square_size + gap + 0.05),
-                               y=legend_y,
-                               xref="paper", yref="paper",
-                               text={0: "Free site",
-                                     1: "Heterologous, not invaded",
-                                     2: "Homologous, not invaded",
-                                     3: "Heterologous, invaded",
-                                     4: "Homologous, invaded",
-                                     5: "RAD54",
-                                     6: "RDH54"}[state],
-                               showarrow=False,
-                               xanchor="left",
-                               font=dict(size=14, family="Arial Bold"))
-
-        fig.write_image(output_path, format="png")
+        plt.savefig(output_path, format='png')
+        plt.close()
 
     def bins_heatmap(self, plots_dir: str, contact_type: str, color_scale: str,
                      sieve: Optional[float] = 0., log_scale: Optional[bool] = False):
