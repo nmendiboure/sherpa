@@ -25,40 +25,41 @@ class Filament(object):
 
     def __init__(self, name: str, sequence: str, ksize: int):
 
+        # private :
         self._name: str = name
         self._sequence: str = sequence.lower()
         self._size: int = len(sequence)
-
-        self._cumulative_sum_matrix: np.ndarray = np.array([], dtype=np.int64)
         self._nb_sites = self._size - ksize + 1
-        self._sites_array: np.array = np.arange(self._nb_sites)
-        self._sites_set: Set[int] = set(self._sites_array)
-        self._locked_sites: Set[int] = set()
-        
-        self._occupied_nts: np.array = np.zeros(self._size, dtype=bool)
-        self._open_sites: np.array = np.ones(self._nb_sites, dtype=bool)
-
-        self._ksize: int = ksize
-        self._kmers: List[Kmer] = []
-        self._kmers_occ: np.ndarray = np.zeros(self._nb_sites, dtype=np.int64)
-        self._kmers_proba: np.ndarray = np.zeros(self._nb_sites, dtype=np.float64)
-        self._fragments: Dict[int: Fragment] = {}
-        self._dloops: Dict[int: Dloop] = {}
-
+        self._ksize: int = ksize        
         self._nb_rad54: int = 0
         self._nb_rdh54: int = 0
         self._rad54_footprint = 0
         self._rad54_alpha = 0
-        self._prot54_matrix: np.ndarray = np.array([], dtype=int)
-        self._rad54_matrix: np.ndarray = np.array([], dtype=int)
-        self._rdh54_matrix: np.ndarray = np.array([], dtype=int)
         
-        self._prot54_array: np.array = np.array([], dtype=int)
-        self._rad54_array: np.array = np.array([], dtype=int)
-        self._rdh54_array: np.array = np.array([], dtype=int)
+        # public :
+        self.cumulative_sum_matrix: np.ndarray = np.array([], dtype=np.int64)
+        self.sites_array: np.array = np.arange(self._nb_sites)
+        self.sites_set: Set[int] = set(self.sites_array)
+        self.locked_sites: Set[int] = set()
+        self.occupied_nts: np.array = np.zeros(self._size, dtype=bool)
+        self.open_sites: np.array = np.ones(self._nb_sites, dtype=bool)
+
+        self.kmers: List[Kmer] = []
+        self.kmers_occ: np.ndarray = np.zeros(self._nb_sites, dtype=np.int64)
+        self.kmers_proba: np.ndarray = np.zeros(self._nb_sites, dtype=np.float64)
+        self.fragments: Dict[int: Fragment] = {}
+        self.dloops: Dict[int: Dloop] = {}
+
+        self.prot54_matrix: np.ndarray = np.array([], dtype=int)
+        self.rad54_matrix: np.ndarray = np.array([], dtype=int)
+        self.rdh54_matrix: np.ndarray = np.array([], dtype=int)
         
-        self._timeseries: Timeseries = Timeseries.default()
-        self._records: RecordsData = RecordsData.default()
+        self.prot54_array: np.array = np.array([], dtype=int)
+        self.rad54_array: np.array = np.array([], dtype=int)
+        self.rdh54_array: np.array = np.array([], dtype=int)
+        
+        self.timeseries: Timeseries = Timeseries.default()
+        self.records: RecordsData = RecordsData.default()
 
     def __deepcopy__(self, memo):
         cls = self.__class__
@@ -98,28 +99,8 @@ class Filament(object):
         return self._size
 
     @property
-    def matrix(self) -> np.ndarray:
-        return self._cumulative_sum_matrix
-    
-    @property
     def ksize(self) -> int:
         return self._ksize
-
-    @property
-    def fragments(self) -> Dict[int, Fragment]:
-        return self._fragments
-
-    @property
-    def dloops(self) -> Dict[int, Dloop]:
-        return self._dloops
-
-    @property
-    def kmers(self) -> List[Kmer]:
-        return self._kmers
-
-    @property
-    def kmers_proba(self) -> np.ndarray:
-        return self._kmers_proba
 
     @property
     def nb_rad54(self) -> int:
@@ -137,53 +118,6 @@ class Filament(object):
     def rad54_alpha(self) -> int:
         return self._rad54_alpha   
         
-    @property
-    def rad54_matrix(self) -> np.ndarray:
-        return self._rad54_matrix
-    
-    @property
-    def rdh54_matrix(self) -> np.ndarray:
-        return self._rdh54_matrix
-    
-    @property
-    def prot54_matrix(self) -> np.ndarray:
-        return self._prot54_matrix
-    
-    @property
-    def rad54_array(self) -> np.ndarray:
-        return self._rad54_array
-    
-    @property
-    def rdh54_array(self) -> np.ndarray:
-        return self._rdh54_array
-    
-    @property
-    def prot54_array(self) -> np.ndarray:
-        return self._prot54_array
-
-    @property
-    def occupied_nts(self) -> np.ndarray:
-        return self._occupied_nts
-
-    @property
-    def open_sites(self) -> np.ndarray:
-        return self._open_sites
-
-    @property
-    def sites_array(self) -> np.ndarray:
-        return self._sites_array
-
-    @property
-    def sites_set(self) -> Set[int]:
-        return self._sites_set
-
-    @property
-    def timeseries(self) -> Timeseries:
-        return self._timeseries
-
-    @property
-    def records(self) -> RecordsData:
-        return self._records
 
     """
     #############################
@@ -202,18 +136,11 @@ class Filament(object):
     @size.setter
     def size(self, size: int) -> None:
         self._size = size
-
-    @matrix.setter
-    def matrix(self, matrix: np.ndarray) -> None:
-        self._cumulative_sum_matrix = matrix
-
+   
     @ksize.setter
     def ksize(self, ksize: int) -> None:
         self._ksize = ksize
 
-    @timeseries.setter
-    def timeseries(self, timeseries: Timeseries) -> None:
-        self._timeseries = timeseries
 
     """
     #############################
@@ -223,42 +150,51 @@ class Filament(object):
 
     def save(self, attr: str, dir: str, **kwargs) -> None:
         if attr == "timeseries":
-            self._timeseries.save(attr="associations", path=f"{dir}/{self._name}_associations_timeseries_matrix.npz")
-            self._timeseries.save(attr="heterologies", path=f"{dir}/{self._name}_heterologies_timeseries_matrix.npz")
-            self._timeseries.save(attr="homologies", path=f"{dir}/{self._name}_homologies_timeseries_matrix.npz")
-            self._timeseries.save(attr="aggregated_series", path=f"{dir}/{self._name}_aggregates_matrix.npz", **kwargs)
+            self.timeseries.save(
+                attr="associations_matrix", path=f"{dir}/{self._name}_associations_timeseries_matrix.npz")
+
+            self.timeseries.save(
+                attr="heterologies_matrix", path=f"{dir}/{self._name}_heterologies_timeseries_matrix.npz")
+
+            self.timeseries.save(
+                attr="homologies_matrix", path=f"{dir}/{self._name}_homologies_timeseries_matrix.npz")
+
+            self.timeseries.save(
+                attr="population_timeseries", path=f"{dir}/{self._name}_aggregates_matrix.npz", **kwargs)
 
         elif attr == "bins" or attr == "bins_contacts":
-            self._timeseries.save(
+            self.timeseries.save(
                 attr="bins_contacts_all", path=f"{dir}/{self._name}_bins_contacts_all_matrix.npz")
-            self._timeseries.save(
+
+            self.timeseries.save(
                 attr="bins_contacts_dloops", path=f"{dir}/{self._name}_bins_contacts_dloops_matrix.npz")
-            self._timeseries.save(attr="dloops_sizes", path=f"{dir}/{self._name}_dloops_sizes_matrix.npz")
-            self._timeseries.save(attr="dloops_count", path=f"{dir}/{self._name}_dloops_count_matrix.npz")
+
+            self.timeseries.save(attr="dloops_sizes", path=f"{dir}/{self._name}_dloops_sizes_matrix.npz")
+            self.timeseries.save(attr="dloops_count", path=f"{dir}/{self._name}_dloops_count_matrix.npz")
 
         elif attr == "records":
-            self._records.save(path=f"{dir}/{self._name}_records.tsv")
+            self.records.save(path=f"{dir}/{self._name}_records.tsv")
 
         elif attr == "occupancy_state" or attr == "trace":
-            self._timeseries.save(attr="occupancy_state", path=f"{dir}/{self._name}_trace_matrix.npz",
-                rad54=self._rad54_array, rdh54=self._rdh54_array)
+            self.timeseries.save(attr="occupancy_state", path=f"{dir}/{self._name}_trace_matrix.npz",
+                rad54=self.rad54_array, rdh54=self.rdh54_array)
 
     def plot(self, attr: str, plots_dir: str, cell: Optional[int] = 0, n_plots: Optional[int] = 10, **kwargs) -> None:
         if attr == "timeseries":
-            self._timeseries.plot_trajectory(attr="associations", plots_dir=plots_dir, n_plots=n_plots)
-            self._timeseries.plot_trajectory(attr="heterologies", plots_dir=plots_dir, n_plots=n_plots)
-            self._timeseries.plot_trajectory(attr="homologies", plots_dir=plots_dir, n_plots=n_plots)
-            self._timeseries.plot_aggregate(plots_dir=plots_dir)
+            self.timeseries.plot_trajectory(attr="associations", plots_dir=plots_dir, n_plots=n_plots)
+            self.timeseries.plot_trajectory(attr="heterologies", plots_dir=plots_dir, n_plots=n_plots)
+            self.timeseries.plot_trajectory(attr="homologies", plots_dir=plots_dir, n_plots=n_plots)
+            self.timeseries.plot_aggregate(plots_dir=plots_dir)
 
         elif attr == "occupancy_state" or attr == "trace":
-            self._timeseries.plot_occupancy_states(
+            self.timeseries.plot_occupancy_states(
                 plots_dir=plots_dir, cell=cell,
-                rad54_positions=self._rad54_matrix, rdh54_positions=self._rdh54_matrix)
+                rad54_positions=self.rad54_matrix, rdh54_positions=self.rdh54_matrix)
 
         elif attr == "bins" or attr == "bins_contacts":
-            self._timeseries.bins_heatmap(plots_dir=plots_dir, contact_type="all", color_scale="Aggrnyl")
-            self._timeseries.bins_heatmap(plots_dir=plots_dir, contact_type="dloop", color_scale="Oryel")
-            self._timeseries.dloops_barplots(plots_dir=plots_dir)
+            self.timeseries.bins_heatmap(plots_dir=plots_dir, contact_type="all", color_scale="Aggrnyl")
+            self.timeseries.bins_heatmap(plots_dir=plots_dir, contact_type="dloop", color_scale="Oryel")
+            self.timeseries.dloops_barplots(plots_dir=plots_dir)
 
     def set_proteins(self, nb_rad54: int | float, nb_rdh54: int | float, rad54_footprint: int, rad54_alpha: int):
         if isinstance(nb_rad54, float):
@@ -286,7 +222,7 @@ class Filament(object):
     def init_timeseries(self, n_tp: int, timestep_capture: int, n_cells,
                         donors_names: List[str], bins_names: List[str]) -> None:
 
-        self._timeseries = Timeseries(
+        self.timeseries = Timeseries(
             n_tp=n_tp, ts=timestep_capture, n_cells=n_cells, name=self._name,
             size=self._size, donors_names=donors_names, bins_names=bins_names)
 
@@ -297,19 +233,20 @@ class Filament(object):
         record data, RAD54 and RDH54 counts and positions.
         """
 
-        self._fragments = {}
-        self._dloops = {}
-        self._occupied_nts: np.array = np.zeros(self._size, dtype=bool)
-        self._open_sites: np.array = np.ones(self._nb_sites, dtype=bool)
-        self._timeseries.reset_occupancy()
+        self.fragments = {}
+        self.dloops = {}
         self._nb_rad54 = 0
         self._nb_rdh54 = 0
-        self._prot54_matrix = np.array([], dtype=int)
-        self._prot54_array = np.array([], dtype=int)
-        self._rad54_matrix = np.array([], dtype=int)
-        self._rdh54_matrix = np.array([], dtype=int)
-        self._rad54_array = np.array([], dtype=int)
-        self._rdh54_array = np.array([], dtype=int)
+
+        self.occupied_nts: np.array = np.zeros(self._size, dtype=bool)
+        self.open_sites: np.array = np.ones(self._nb_sites, dtype=bool)
+        self.timeseries.reset_occupancy()
+        self.prot54_matrix = np.array([], dtype=int)
+        self.prot54_array = np.array([], dtype=int)
+        self.rad54_matrix = np.array([], dtype=int)
+        self.rdh54_matrix = np.array([], dtype=int)
+        self.rad54_array = np.array([], dtype=int)
+        self.rdh54_array = np.array([], dtype=int)
     
     """
     #############################################
@@ -325,14 +262,14 @@ class Filament(object):
             new_kmer: Kmer = Kmer(sequence=kmer_seq, uid=i)
             new_kmer.genome_count = index[kmer_seq].shape[0]
             new_kmer.matrix = index[kmer_seq]
-            self._kmers_occ[i] = new_kmer.genome_count
+            self.kmers_occ[i] = new_kmer.genome_count
             kmers_list.append(new_kmer)
-        self._kmers = kmers_list
-        self._cumulative_sum_matrix = matrix
-        kmers_proba = self._cumulative_sum_matrix[:, 1].copy()
+        self.kmers = kmers_list
+        self.cumulative_sum_matrix = matrix
+        kmers_proba = self.cumulative_sum_matrix[:, 1].copy()
         k_boost = math.floor(math.log10(1/max(kmers_proba)))
         kmers_proba = np.power(10, k_boost) * kmers_proba
-        self._kmers_proba = kmers_proba
+        self.kmers_proba = kmers_proba
 
         if plot_dir is not None:
             self.kmers_distribution_scatter(plot_dir)
@@ -351,7 +288,7 @@ class Filament(object):
             If True, median line is drawn on the plot.
         """
 
-        occ = self._kmers_occ
+        occ = self.kmers_occ
         uid = np.arange(len(occ))
         micro_size = self._ksize
         mean_val = np.mean(occ)
@@ -462,10 +399,10 @@ class Filament(object):
         """
         n = self._ksize - 1
 
-        open_sites = self._sites_array[self._open_sites]
+        open_sites = self.sites_array[self.open_sites]
         h_free = Filament.get_binding_trials(open_sites, n)
-        h_bound = len(self._fragments)
-        h_dloop = len(self._dloops)
+        h_bound = len(self.fragments)
+        h_dloop = len(self.dloops)
         h_trials = a * h_free + b * h_bound + c * h_dloop
         return h_trials, h_free, h_bound, h_dloop
 
@@ -501,53 +438,53 @@ class Filament(object):
         n = self._ksize - 1
         positions = fragment.positions
         if isinstance(fragment, Fragment):
-            self._fragments[fragment.uid] = fragment
+            self.fragments[fragment.uid] = fragment
         else:
             raise ValueError("Invalid fragment type, must be Fragment")
 
         sites = [p for p in range(fragment.start - n, fragment.start)] + positions
-        sites = [s for s in sites if s in self._sites_array]
-        self._occupied_nts[positions] = 1
-        self._open_sites[sites] = 0
+        sites = [s for s in sites if s in self.sites_array]
+        self.occupied_nts[positions] = 1
+        self.open_sites[sites] = 0
 
     def pop_fragment(self, fragment: Fragment) -> None:
         n = self._ksize - 1
         positions = fragment.positions
         if isinstance(fragment, Fragment):
-            self._fragments.pop(fragment.uid)
+            self.fragments.pop(fragment.uid)
         else:
             raise ValueError("Invalid fragment type, must be Fragment")
 
-        sites = [p for p in range(fragment.start - n, fragment.start) if not self._occupied_nts[p]] + positions
-        sites = [s for s in sites if s not in self._locked_sites and s in self._sites_array]
-        self._occupied_nts[positions] = 0
-        self._open_sites[sites] = 1
+        sites = [p for p in range(fragment.start - n, fragment.start) if not self.occupied_nts[p]] + positions
+        sites = [s for s in sites if s not in self.locked_sites and s in self.sites_array]
+        self.occupied_nts[positions] = 0
+        self.open_sites[sites] = 1
 
     def add_dloop(self, dloop: Dloop) -> None:
         n = self._ksize - 1
         positions = dloop.positions
         if isinstance(dloop, Dloop):
-            self._dloops[dloop.uid] = dloop
+            self.dloops[dloop.uid] = dloop
         else:
             raise ValueError("Invalid dloop type, must be Dloop")
 
         sites = [p for p in range(dloop.start - n, dloop.start)] + positions
-        sites = [s for s in sites if s in self._sites_array]
-        self._occupied_nts[positions] = 1
-        self._open_sites[sites] = 0
+        sites = [s for s in sites if s in self.sites_array]
+        self.occupied_nts[positions] = 1
+        self.open_sites[sites] = 0
 
     def pop_dloop(self, dloop: Dloop) -> None:
         n = self._ksize - 1
         positions = dloop.positions
         if isinstance(dloop, Dloop):
-            self._dloops.pop(dloop.uid)
+            self.dloops.pop(dloop.uid)
         else:
             raise ValueError("Invalid dloop type, must be Dloop")
 
-        sites = [p for p in range(dloop.start - n, dloop.start) if not self._occupied_nts[p]] + positions
-        sites = [s for s in sites if s not in self._locked_sites and s in self._sites_array]
-        self._occupied_nts[positions] = 0
-        self._open_sites[sites] = 1
+        sites = [p for p in range(dloop.start - n, dloop.start) if not self.occupied_nts[p]] + positions
+        sites = [s for s in sites if s not in self.locked_sites and s in self.sites_array]
+        self.occupied_nts[positions] = 0
+        self.open_sites[sites] = 1
 
     def homology_percentage(self, homologies: int):
         """
@@ -560,14 +497,14 @@ class Filament(object):
         """
         homology_percentage = (homologies / self._size) * 100
         if homology_percentage >= 10:
-            if np.isnan(self._records.data["ten_percents_homologous_time"]):
-                self._records.data["ten_percents_homologous_time"] = self.time
+            if np.isnan(self.records.data["ten_percents_homologous_time"]):
+                self.records.data["ten_percents_homologous_time"] = self.time
             if homology_percentage >= 25:
                 if np.isnan(self.records.data["twentyfive_percents_homologous_time"]):
                     self.records.data["twentyfive_percents_homologous_time"] = self.time
                 if homology_percentage >= 50:
-                    if np.isnan(self._records.data["fifty_percents_homologous_time"]):
-                        self._records.data["fifty_percents_homologous_time"] = self.time
+                    if np.isnan(self.records.data["fifty_percents_homologous_time"]):
+                        self.records.data["fifty_percents_homologous_time"] = self.time
 
     def update_capture(self, t: int, genome: Genome, donors: List[Donor], cross_linking: int):
         """
@@ -598,7 +535,7 @@ class Filament(object):
         prob_detect: Dict = defaultdict(int)
 
         #   For each fragment, compute binding state and update occupancy state
-        for fragment in self._fragments.values():
+        for fragment in self.fragments.values():
             is_homologous = False
             for donor in donors:
                 if donor.is_matched(fragment):
@@ -606,12 +543,12 @@ class Filament(object):
                     break
 
             occupancy_key: Tuple[bool, bool] = (is_homologous, False)
-            self._timeseries.occupancy_state[t, fragment.positions] = occupancy_mapping[occupancy_key]
+            self.timeseries.occupancy_states[t, fragment.positions] = occupancy_mapping[occupancy_key]
             fragment_bin_idx: int = bins_to_idx[f"{fragment.donor_chr}:{fragment.donor_bin}"]
-            self._timeseries.bins_contacts_all[t][fragment_bin_idx] += fragment.size
+            self.timeseries.bins_contacts_all[t][fragment_bin_idx] += fragment.size
 
         #   For each dloop (zipped fragment)
-        for dloop in self._dloops.values():
+        for dloop in self.dloops.values():
             is_homologous = False
             for donor in donors:
                 if donor.is_matched(dloop):
@@ -620,25 +557,25 @@ class Filament(object):
                     break
 
             occupancy_key: Tuple[bool, bool] = (is_homologous, True)
-            self._timeseries.occupancy_state[t, dloop.positions] = occupancy_mapping[occupancy_key]
+            self.timeseries.occupancy_states[t, dloop.positions] = occupancy_mapping[occupancy_key]
             dloop_bin_idx = bins_to_idx[f"{dloop.donor_chr}:{dloop.donor_bin}"]
-            self._timeseries.bins_contacts_dloops[t][dloop_bin_idx] += dloop.size
-            self._timeseries.bins_contacts_all[t][dloop_bin_idx] += dloop.size
+            self.timeseries.bins_contacts_dloops[t][dloop_bin_idx] += dloop.size
+            self.timeseries.bins_contacts_all[t][dloop_bin_idx] += dloop.size
 
         for ii_d, (donor, prob) in enumerate(prob_detect.items()):
             prob = 1 if prob > 1 else prob
-            self._timeseries.aggregated_series[ii_d][t] += prob
+            self.timeseries.population_timeseries[ii_d][t] += prob
 
         # Update the binding timeseries
         n_heterologies = np.sum(np.logical_or(
-            self._timeseries.occupancy_state[t] == 1, self._timeseries.occupancy_state[t] == 3))
+            self.timeseries.occupancy_states[t] == 1, self.timeseries.occupancy_states[t] == 3))
         n_homologies = np.sum(np.logical_or(
-            self._timeseries.occupancy_state[t] == 2, self._timeseries.occupancy_state[t] == 4))
+            self.timeseries.occupancy_states[t] == 2, self.timeseries.occupancy_states[t] == 4))
         n_associations = n_heterologies + n_homologies
 
-        self._timeseries.heterologies[c][t] = n_heterologies
-        self._timeseries.homologies[c][t] = n_homologies
-        self._timeseries.associations[c][t] = n_associations
+        self.timeseries.heterologies_matrix[c][t] = n_heterologies
+        self.timeseries.homologies_matrix[c][t] = n_homologies
+        self.timeseries.associations_matrix[c][t] = n_associations
 
         self.homology_percentage(n_homologies)
 
@@ -706,22 +643,22 @@ class Filament(object):
         rad54_positions = rad54_positions[np.argsort(rad54_positions[:, 0])]
         rdh54_positions = rdh54_positions[np.argsort(rdh54_positions[:, 0])]
 
-        self._prot54_matrix = positions
-        self._prot54_array = positions[:, -1]
-        self._rad54_matrix = rad54_positions
-        self._rad54_array = rad54_positions[:, -1]
-        self._rdh54_matrix = rdh54_positions
-        self._rdh54_array = rdh54_positions[:, -1]
+        self.prot54_matrix = positions
+        self.prot54_array = positions[:, -1]
+        self.rad54_matrix = rad54_positions
+        self.rad54_array = rad54_positions[:, -1]
+        self.rdh54_matrix = rdh54_positions
+        self.rdh54_array = rdh54_positions[:, -1]
         
         locked_sites: Set[int] = set(positions.ravel())
         for p in positions[:, 0]:
             for j in range(p - (self._ksize - 1), p):
                 locked_sites.add(j)
                 
-        locked_sites = locked_sites.intersection(self._sites_set)
+        locked_sites = locked_sites.intersection(self.sites_set)
         
-        self._locked_sites = locked_sites
-        self._open_sites[list(locked_sites)] = 0
+        self.locked_sites = locked_sites
+        self.open_sites[list(locked_sites)] = 0
 
     def count_zipped_nts(self):
         """
@@ -733,7 +670,7 @@ class Filament(object):
             The total number of invaded nucleotides.
         """
         counter = 0
-        for dloop in self._dloops.values():
+        for dloop in self.dloops.values():
             counter += dloop.size
         return counter
 
@@ -746,4 +683,4 @@ class Filament(object):
         set
             A set containing the positions of invaded nucleotides.
         """
-        return {pos for dloop in self._dloops.values() for pos in range(dloop.start, dloop.end + 1)}
+        return {pos for dloop in self.dloops.values() for pos in range(dloop.start, dloop.end + 1)}

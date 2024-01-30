@@ -13,42 +13,44 @@ class Timeseries(object):
         return cls(n_tp=1, ts=1, n_cells=1, name="", size=1, donors_names=[], bins_names=[])
 
     def __init__(self, n_tp: int, ts: int, n_cells: int, name: str, size: int, donors_names: List[str], bins_names: List[str]):
+        # private :
         self._n_timepoints: int = n_tp
         self._timestep_capture: int = ts
         self._n_cells: int = n_cells
         self._filament_name: str = name
         self._filament_size: int = size
-        self._donors_names: List[str] = donors_names
-        self._bins_names: List[str] = bins_names
+        self.donors_names: List[str] = donors_names
+        self.bins_names: List[str] = bins_names
 
         self._width: int = 1920
         self._height: int = 1080
 
-        self._associations_matrix: np.ndarray = np.zeros(
+        # public :
+        self.associations_matrix: np.ndarray = np.zeros(
             (self._n_cells, self._n_timepoints // self._timestep_capture), dtype=int)
 
-        self._heterologies_matrix: np.ndarray = np.zeros(
+        self.heterologies_matrix: np.ndarray = np.zeros(
             (self._n_cells, self._n_timepoints // self._timestep_capture), dtype=int)
 
-        self._homologies_matrix: np.ndarray = np.zeros(
+        self.homologies_matrix: np.ndarray = np.zeros(
             (self._n_cells, self._n_timepoints // self._timestep_capture), dtype=int)
 
-        self._population_timeseries: np.ndarray = np.zeros(
-            (len(self._donors_names), self._n_timepoints // self._timestep_capture), dtype=float)
+        self.population_timeseries: np.ndarray = np.zeros(
+            (len(self.donors_names), self._n_timepoints // self._timestep_capture), dtype=float)
 
-        self._bins_contacts_all: np.ndarray = np.zeros(
-            (self._n_timepoints // self._timestep_capture, len(self._bins_names)), dtype=int)
+        self.bins_contacts_all: np.ndarray = np.zeros(
+            (self._n_timepoints // self._timestep_capture, len(self.bins_names)), dtype=int)
 
-        self._bins_contacts_dloops: np.ndarray = np.zeros(
-            (self._n_timepoints // self._timestep_capture, len(self._bins_names)), dtype=int)
+        self.bins_contacts_dloops: np.ndarray = np.zeros(
+            (self._n_timepoints // self._timestep_capture, len(self.bins_names)), dtype=int)
 
-        self._dloops_sizes: np.ndarray = np.zeros(
-            (self._n_timepoints // self._timestep_capture, len(self._bins_names)), dtype=float)
+        self.dloops_sizes: np.ndarray = np.zeros(
+            (self._n_timepoints // self._timestep_capture, len(self.bins_names)), dtype=float)
 
-        self._dloops_count: np.ndarray = np.zeros(
-            (self._n_timepoints // self._timestep_capture, len(self._bins_names)), dtype=float)
+        self.dloops_count: np.ndarray = np.zeros(
+            (self._n_timepoints // self._timestep_capture, len(self.bins_names)), dtype=float)
 
-        self._occupancy_states: np.ndarray = np.zeros(
+        self.occupancy_states: np.ndarray = np.zeros(
             (self._n_timepoints // self._timestep_capture, self._filament_size), dtype=int)
 
     """
@@ -57,83 +59,12 @@ class Timeseries(object):
     #############################
     """
 
-    @property
-    def associations(self) -> np.ndarray:
-        return self._associations_matrix
-
-    @property
-    def heterologies(self) -> np.ndarray:
-        return self._heterologies_matrix
-
-    @property
-    def homologies(self) -> np.ndarray:
-        return self._homologies_matrix
-
-    @property
-    def aggregated_series(self) -> np.ndarray:
-        return self._population_timeseries
-
-    @property
-    def bins_contacts_all(self) -> np.ndarray:
-        return self._bins_contacts_all
-
-    @property
-    def bins_contacts_dloops(self) -> np.ndarray:
-        return self._bins_contacts_dloops
-
-    @property
-    def dloops_sizes(self) -> np.ndarray:
-        return self._dloops_sizes
-
-    @property
-    def dloops_count(self) -> np.ndarray:
-        return self._dloops_count
-
-    @property
-    def occupancy_state(self) -> np.ndarray:
-        return self._occupancy_states
-
     """
     #############################
     #### Properties setters #####
     #############################
     """
-    
-    @associations.setter
-    def associations(self, value: np.ndarray) -> None:
-        self._associations_matrix = value
-        
-    @heterologies.setter
-    def heterologies(self, value: np.ndarray) -> None:
-        self._heterologies_matrix = value
-        
-    @homologies.setter
-    def homologies(self, value: np.ndarray) -> None:
-        self._homologies_matrix = value
-        
-    @aggregated_series.setter
-    def aggregated_series(self, value: np.ndarray) -> None:
-        self._population_timeseries = value
 
-    @bins_contacts_all.setter
-    def bins_contacts_all(self, value: np.ndarray) -> None:
-        self._bins_contacts_all = value
-        
-    @bins_contacts_dloops.setter
-    def bins_contacts_dloops(self, value: np.ndarray) -> None:
-        self._bins_contacts_dloops = value
-        
-    @dloops_sizes.setter
-    def dloops_sizes(self, value: np.ndarray) -> None:
-        self._dloops_sizes = value
-        
-    @dloops_count.setter
-    def dloops_count(self, value: np.ndarray) -> None:
-        self._dloops_count = value
-
-    @occupancy_state.setter
-    def occupancy_state(self, value: np.ndarray) -> None:
-        self._occupancy_states = value
 
     """
     #############################
@@ -165,7 +96,7 @@ class Timeseries(object):
         np.savez_compressed(path, matrix=getattr(self, attr), **kwargs)
 
     def reset_occupancy(self) -> None:
-        self._occupancy_states = np.zeros(
+        self.occupancy_states = np.zeros(
             (self._n_timepoints // self._timestep_capture, self._filament_size), dtype=int)
 
     """
@@ -214,10 +145,10 @@ class Timeseries(object):
                 include_plotlyjs='cdn', include_mathjax='cdn', full_html=False)
 
     def plot_aggregate(self, plots_dir: str):
-        matrix: np.ndarray = self._population_timeseries
+        matrix: np.ndarray = self.population_timeseries
         output_path = join(plots_dir, "trajectories")
 
-        for ii_d, donor in enumerate(self._donors_names):
+        for ii_d, donor in enumerate(self.donors_names):
             output_path = join(output_path, f"{self._filament_name}_on_{donor}_aggregated.html")
             fig = go.Figure()
             fig.add_trace(
@@ -252,7 +183,7 @@ class Timeseries(object):
 
         rad54_positions = kwargs.get("rad54_positions", np.array([]))
         rdh54_positions = kwargs.get("rdh54_positions", np.array([]))
-        mat = self._occupancy_states
+        mat = self.occupancy_states
 
         prot54_positions = np.zeros(mat.shape[1], dtype="int16")
         prot54_positions[rad54_positions.ravel()] = 5
@@ -352,12 +283,12 @@ class Timeseries(object):
 
         if contact_type == "all":
             file_pattern = "filament_bins_contacts_matrix"
-            matrix = self._bins_contacts_all
+            matrix = self.bins_contacts_all
             output_path = join(plots_dir, "heatmaps", f"{self._filament_name}_bins_contacts_all.html")
 
         elif contact_type == "dloop":
             file_pattern = "dloops_bins_contacts_matrix"
-            matrix = self._bins_contacts_dloops
+            matrix = self.bins_contacts_dloops
             output_path = join(plots_dir, "heatmaps", f"{self._filament_name}_bins_contacts_dloops.html")
 
         else:
@@ -380,7 +311,7 @@ class Timeseries(object):
             z_min = None
             z_max = None
 
-        x = self._bins_names
+        x = self.bins_names
         y = np.arange(0, self._n_timepoints, self._timestep_capture)
         fig = make_subplots(
             rows=2, cols=1, row_heights=[0.97, 0.03], vertical_spacing=0.02,
@@ -394,7 +325,7 @@ class Timeseries(object):
         prev_chr = None
         chr_start = 0
 
-        for iib_, b in enumerate(self._bins_names):
+        for iib_, b in enumerate(self.bins_names):
             chr_num = int(b.split(":")[0]) - 1
             x_colors.append(chr_colors[chr_num % len(chr_colors)])
             if prev_chr != chr_num:
@@ -403,11 +334,11 @@ class Timeseries(object):
                 chr_ticks.append(chr_num)
                 chr_start = iib_
                 prev_chr = chr_num
-        chr_ticks_pos.append((len(self._bins_names) + chr_start) / 2)
+        chr_ticks_pos.append((len(self.bins_names) + chr_start) / 2)
 
         color_bar = go.Bar(
-            x=self._bins_names,
-            y=[1] * len(self._bins_names),
+            x=self.bins_names,
+            y=[1] * len(self.bins_names),
             marker=dict(color=x_colors, line=dict(width=0)),
             showlegend=False,
             hoverinfo='none'
@@ -450,8 +381,8 @@ class Timeseries(object):
             '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#7f7f7f',
             '#bcbd22', '#17becf', '#aec7e8', '#ffbb78', '#98df8a', '#ff9896', '#c5b0d5', '#c49c94']
 
-        counts = self._dloops_count.astype(float)
-        sizes = self._dloops_sizes.astype(float)
+        counts = self.dloops_count.astype(float)
+        sizes = self.dloops_sizes.astype(float)
         counts[counts <= sieve] = np.nan
         sizes[sizes <= sieve] = np.nan
 
@@ -461,7 +392,7 @@ class Timeseries(object):
         output_path1 = join(plots_dir, "barplots", f"{self._filament_name}_dloops_count.html")
         output_path2 = join(plots_dir, "barplots", f"{self._filament_name}_dloops_avg_size.html")
 
-        for ii_b, bin_ in enumerate(self._bins_names):
+        for ii_b, bin_ in enumerate(self.bins_names):
             if counts[:, ii_b].sum() > 0:
                 ii_c = int(bin_.split(":")[0]) - 1
                 fig1.add_trace(

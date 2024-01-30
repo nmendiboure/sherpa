@@ -11,14 +11,17 @@ class Genome(object):
         return cls(name="")
 
     def __init__(self, name: str, description: Optional[str] = None, binsize: Optional[int] = None):
+        # private :
         self._name: str = name
         self._description: str = description
         self._binsize: int = binsize
-        self._chr_sizes: Dict[int, int] = {}
-        self._chr_sequences: Dict[int, Dict[int, str]] = {}
-        self._bins_names: List[str] = []
-        self._idx_to_bins: Dict[int, str] = {}
-        self._bins_to_idx: Dict[str, int] = {}
+
+        #public :
+        self.chr_sizes: Dict[int, int] = {}
+        self.chr_sequences: Dict[int, Dict[int, str]] = {}
+        self.bins_names: List[str] = []
+        self.idx_to_bins: Dict[int, str] = {}
+        self.bins_to_idx: Dict[str, int] = {}
 
     """
     #############################
@@ -38,26 +41,6 @@ class Genome(object):
     def binsize(self) -> int:
         return self._binsize
 
-    @property
-    def chr_sizes(self) -> Dict[int, int]:
-        return self._chr_sizes
-
-    @property
-    def chr_sequences(self) -> Dict[int, Dict[int, str]]:
-        return self._chr_sequences
-
-    @property
-    def bins_names(self) -> List[str]:
-        return self._bins_names
-
-    @property
-    def idx_to_bins(self) -> Dict[int, str]:
-        return self._idx_to_bins
-
-    @property
-    def bins_to_idx(self) -> Dict[str, int]:
-        return self._bins_to_idx
-
     """
     #############################
     #### Properties setters #####
@@ -75,7 +58,6 @@ class Genome(object):
     @binsize.setter
     def binsize(self, binsize: int) -> None:
         self._binsize = binsize
-
 
     """
     #############################
@@ -103,13 +85,13 @@ class Genome(object):
         if self._binsize is None:
             raise ValueError("Binsize must be set before splitting the genome in bins.")
         bin_counter: int = 0
-        for chr_id, size in self._chr_sizes.items():
+        for chr_id, size in self.chr_sizes.items():
             nb_bins = size // self._binsize + 1
             for bin_ in range(nb_bins):
                 bin_name = f"{chr_id}:{bin_*self.binsize}"
-                self._bins_names.append(bin_name)
-                self._idx_to_bins[bin_counter] = bin_name
-                self._bins_to_idx[bin_name] = bin_counter
+                self.bins_names.append(bin_name)
+                self.idx_to_bins[bin_counter] = bin_name
+                self.bins_to_idx[bin_name] = bin_counter
                 bin_counter += 1
 
     def read_fasta(self, path: str):
@@ -122,10 +104,10 @@ class Genome(object):
             rc_seq = Genome.reverse_complement(seq)
             chr_sequences[chr_id] = {1: str(seq), -1: str(rc_seq)}
 
-            self._chr_sizes[chr_id] = len(seq)
+            self.chr_sizes[chr_id] = len(seq)
 
         genome_file.close()
-        self._chr_sequences = chr_sequences
+        self.chr_sequences = chr_sequences
 
 
 if __name__ == "__main__":

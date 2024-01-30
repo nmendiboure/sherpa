@@ -32,7 +32,7 @@ def kmer_sampling(genome: Genome, filament: Filament, kon: float) -> Fragment | 
 
     kmer = filament.kmers[match]
     bins_names: List[str] = genome.bins_names
-    bins_cum_weights = filament.matrix
+    bins_cum_weights = filament.cumulative_sum_matrix
 
     x = random.random() * bins_cum_weights[match, :][-1]
     bin_: str = bins_names[bisect.bisect(bins_cum_weights[match, :], x)]

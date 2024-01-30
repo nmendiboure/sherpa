@@ -3,13 +3,13 @@ from typing import List, Set, Optional
 
 class Fragment:
     def __init__(self, uid: Optional[int] = None, sequence: str = "", creation_time: Optional[int] = None):
+
+        # private :
         self._uid: int = uid if uid is not None else 0
         self._creation_time: int = creation_time if creation_time is not None else 0
         self._size: int = 0
         self._start: int = 0
         self._end: int = 0
-        self._positions: List[int] = []
-        self._mismatches: Set[int] = set()
 
         self._sequence: str = sequence
         self._edge5prime: str = ""
@@ -20,7 +20,11 @@ class Fragment:
         self._donor_start: int = 0
         self._donor_end: int = 0
         self._donor_bin: int = 0
-        self._donor_positions: List[int] = []
+
+        # public :
+        self.positions: List[int] = []
+        self.mismatches: Set[int] = set()
+        self.donor_positions: List[int] = []
 
     @classmethod
     def default(cls) -> 'Fragment':
@@ -53,10 +57,6 @@ class Fragment:
         return self._donor_end
 
     @property
-    def donor_positions(self) -> List[int]:
-        return self._donor_positions
-
-    @property
     def donor_start(self) -> int:
         return self._donor_start
 
@@ -75,14 +75,6 @@ class Fragment:
     @property
     def end(self) -> int:
         return self._end
-
-    @property
-    def mismatches(self) -> Set[int]:
-        return self._mismatches
-
-    @property
-    def positions(self) -> List[int]:
-        return self._positions
 
     @property
     def sequence(self) -> str:
@@ -122,10 +114,6 @@ class Fragment:
     def donor_end(self, end: int) -> None:
         self._donor_end = end
 
-    @donor_positions.setter
-    def donor_positions(self, positions: List[int]) -> None:
-        self._donor_positions = positions
-
     @donor_start.setter
     def donor_start(self, start: int) -> None:
         self._donor_start = start
@@ -146,14 +134,6 @@ class Fragment:
     def end(self, end: int) -> None:
         self._end = end
 
-    @mismatches.setter
-    def mismatches(self, mismatches: Set[int]) -> None:
-        self._mismatches = mismatches
-
-    @positions.setter
-    def positions(self, positions: List[int]) -> None:
-        self._positions = positions
-
     @sequence.setter
     def sequence(self, sequence: str) -> None:
         self._sequence = sequence
@@ -168,4 +148,4 @@ class Fragment:
 
     # Methods with type hints
     def add_mismatches(self, mismatch: int) -> None:
-        self._mismatches.add(mismatch)
+        self.mismatches.add(mismatch)
