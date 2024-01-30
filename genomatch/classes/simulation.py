@@ -278,6 +278,7 @@ class Simu(object):
                     #   go next time step
 
                 filament.save("occupancy_states", join(self.dirs["traces"]))
+                simu_records.update(filament=filament.name, cell=filament.cell, data=filament.records_data)
                 if cell < self.protocol.n_plots and self.protocol.plot:
                     filament.plot("occupancy_states", join(self.dirs["plots"]), cell=cell)
 
@@ -287,7 +288,6 @@ class Simu(object):
 
             filament.save("timeseries", self.dirs["timeseries"], donors=donors_names)
             filament.save("bins", self.dirs["bins"])
-            simu_records.update(filament=filament.name, cell=filament.cell, data=filament.records_data)
 
             if progressbar:
                 f_pbar.update(1)

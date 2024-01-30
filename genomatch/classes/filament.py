@@ -178,8 +178,8 @@ class Filament(object):
 
         self.records_data["recombination_trigger_timepoint"] = np.nan
         self.records_data["recombination_filament_location"] = np.nan
-        self.records_data["recombination_donor_type"] = ""
-        self.records_data["recombination_type"] = ""
+        self.records_data["recombination_donor_type"] = np.nan
+        self.records_data["recombination_type"] = np.nan
 
     def reset_cell(self):
         """
@@ -409,7 +409,6 @@ class Filament(object):
         sites = [s for s in sites if s not in self.locked_sites and s in self.sites]
         self.occupied_nts[positions] = 0
         self.open_sites[sites] = 1
-
 
     def add_dloop(self, dloop: Dloop) -> None:
         n = self.ksize - 1

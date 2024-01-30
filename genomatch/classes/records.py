@@ -21,15 +21,11 @@ class SimuRecordsData(object):
                 "dloops_homologous_count",
                 "1st_dloop_timepoint",
                 "1st_dloop_homologous_timepoint",
-                "dloops_heterologous_total_size",
-                "dloops_homologous_total_size",
                 "dloops_heterologous_average_size",
                 "dloops_homologous_average_size",
 
                 "koff1_disruptions_count",
                 "koff2_disruptions_count",
-                "koff1_disruptions_total_size",
-                "koff2_disruptions_total_size",
                 "koff1_disruptions_average_size",
                 "koff2_disruptions_average_size",
 
@@ -74,7 +70,8 @@ class SimuRecordsData(object):
 
     def save(self, output_dir: str) -> None:
         for filament, df in self.data.items():
-            df.to_csv(join(output_dir, f"{filament}_records.tsv"), sep="\t", index=False)
+            df_t = df.transpose()
+            df_t.to_csv(join(output_dir, f"{filament}_records.tsv"), sep="\t", index=True, header=True)
         self.make_summary(output_dir)
 
     @staticmethod
@@ -173,19 +170,24 @@ class SimuRecordsData(object):
             df_std.loc[i, "koff2_disruptions_average_size"] = self.nanstat(data.loc[:, "koff2_disruptions_average_size"], np.nanstd)
             df_std.loc[i, "recombination_trigger_timepoint"] = self.nanstat(data.loc[:, "recombination_trigger_timepoint"], np.nanstd)
 
-            if pd.isna(data.iloc[:, 17]).all():
-                recombination = [0., 0., 0., 0.]
+            if pd.isna(data.loc[:, "recombination_donor_type"]).all():
+                recombination = [fil, 0., 0., 0.]
             else:
                 recombination = [
                     fil,
-                    sum(data.iloc[:, "recombination_donor_type"] == "homologous") / sum(~pd.isna(data.iloc[:, "recombination_donor_type"])) * 100,
-                    sum(data.iloc[:, "recombination_type"] == "internal") / sum(~pd.isna(data.iloc[:, "recombination_type"])) * 100,
-                    sum(data.iloc[:, "recombination_type"] == "terminal") / sum(~pd.isna(data.iloc[:, "recombination_type"])) * 100
+                    sum(data.loc[:, "recombination_donor_type"] == "homologous") / sum(~pd.isna(data.loc[:, "recombination_donor_type"])) * 100,
+                    sum(data.loc[:, "recombination_type"] == "internal") / sum(~pd.isna(data.loc[:, "recombination_type"])) * 100,
+                    sum(data.loc[:, "recombination_type"] == "terminal") / sum(~pd.isna(data.loc[:, "recombination_type"])) * 100
                 ]
 
             df_recombination.loc[i, :] = recombination
 
-        df_mean.to_csv(join(output_dir, "filaments_mean_captures.tsv"), sep='\t', index=False)
-        df_median.to_csv(join(output_dir, "filaments_median_captures.tsv"), sep='\t', index=False)
-        df_std.to_csv(join(output_dir, "filaments_std_captures.tsv"), sep='\t', index=False)
-        df_recombination.to_csv(join(output_dir, "filaments_recombination_captures.tsv"), sep='\t', index=False)
+        df_mean_t = df_mean.transpose()
+        df_median_t = df_median.transpose()
+        df_std_t = df_std.transpose()
+        df_recombination_t = df_recombination.transpose()
+
+        df_mean_t.to_csv(join(output_dir, "summary_mean_captures.tsv"), sep='\t', index=True, header=False)
+        df_median_t.to_csv(join(output_dir, "summary_median_captures.tsv"), sep='\t', index=True, header=False)
+        df_std_t.to_csv(join(output_dir, "summary_std_captures.tsv"), sep='\t', index=True, header=False)
+        df_recombination_t.to_csv(join(output_dir, "summary_recombination_captures.tsv"), sep='\t', index=True, header=False)

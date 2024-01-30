@@ -283,8 +283,9 @@ def dloop_formation(genome: Genome, filament: Filament, fragment: Fragment, dono
 
     new_dloop = Dloop.from_fragment(fragment, filament.time)
 
-    #   Count the number of formed dloop on the expected donor
-    #   and record the first time a dloop is made with it
+    """
+    recording dloop information
+    """
     for donor in donors:
         if donor.is_matched(new_dloop):
             filament.records_data["dloops_homologous_count"] += 1
@@ -302,12 +303,15 @@ def dloop_formation(genome: Genome, filament: Filament, fragment: Fragment, dono
     if np.isnan(filament.records_data["1st_dloop_timepoint"]):
         filament.records_data["1st_dloop_timepoint"] = filament.time
 
+    filament.records_data["dloops_count"] += 1
+
     #  update the dloop contact matrix (count and size of dloops)
     bins_to_idx = genome.bins_to_idx
     dloop_bin_idx: int = bins_to_idx[f"{new_dloop.donor_chr}:{new_dloop.donor_bin}"]
     filament.timeseries.dloops_count[dloop_bin_idx] += 1
     filament.timeseries.dloops_sizes[dloop_bin_idx] += new_dloop.size
 
+    #  update filament occupancy
     filament.pop_fragment(fragment)
     filament.add_dloop(new_dloop)
 
@@ -364,7 +368,7 @@ def trigger_extension(ke1: float, ke2: float, filament: Filament, donors: List[D
         Probability to stop the homology search if we have an internal dloop.
     filament : Filament Object
         A filament object containing current filament identity, length,
-        sequence, and microhomologies.
+        sequence, and kmer.
     donors : List
         A list of donor object(s) containing positions, name, bin information.
 
