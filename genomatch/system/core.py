@@ -120,10 +120,10 @@ def extension(genome: Genome, filament: Filament, donors: List[Donor],
     rad54_array: np.array = filament.rad54_array
     rdh54_array: np.array = filament.rdh54_array
     prot54_array: np.array = filament.prot54_array
-    
+
     closest_stop_idx: Dict[str, int] = {
         '5': find_closest_lower(array=prot54_array, value=fragment.uid) if len(prot54_array) else 0,
-        '3': find_closest_upper(array=rad54_array, value=fragment.uid) if len(prot54_array) else filament.size - 1
+        '3': find_closest_upper(array=prot54_array, value=fragment.uid) if len(prot54_array) else filament.size - 1
     }
 
     if closest_stop_idx['5'] == 0 and closest_stop_idx['5'] not in rad54_array:
@@ -266,12 +266,7 @@ def extension(genome: Genome, filament: Filament, donors: List[Donor],
     filament.add_fragment(fragment)
 
 
-def dloop_formation(
-        genome: Genome,
-        filament: Filament,
-        fragment: Fragment,
-        donors: List[Donor]
-):
+def dloop_formation(genome: Genome, filament: Filament, fragment: Fragment, donors: List[Donor]):
     """
     ####################################
     #####     D-LOOP FORMATION     #####
@@ -288,97 +283,20 @@ def dloop_formation(
 
     new_dloop = Dloop.from_fragment(fragment, filament.time)
 
-    for dloop in filament.dloops.values():
-        adjacent = dloop.is_adjacent(new_dloop)
-        if adjacent == 0:
-            continue
-        else:
-            #   if the new_dloop as adjacent with an existing, we merge them into a "mega_dloop"
-            #   and remove the old dloop from the filament.dloops dict
-            if adjacent == 1:
-                #   if the new_dloop is located just after the current existing dloop (on the 3' end)
-                big_dloop = Dloop.from_dloops(dloopA=dloop, dloopB=new_dloop, time=filament.time)
-                mega_dloops.append(big_dloop)
-            elif adjacent == 2:
-                #  if the new_dloop is located just before the current existing dloop (on the 5' end)
-                big_dloop = Dloop.from_dloops(dloopA=new_dloop, dloopB=dloop, time=filament.time)
-                mega_dloops.append(big_dloop)
-            else:
-                continue
+    #   Count the number of formed dloop on the expected donor
+    #   and record the first time a dloop is made with it
+    for donor in donors:
+        if donor.is_matched(new_dloop):
+            filament.records.data["homologous_dloops_count"] += 1
+            filament.records.data["homologous_dloops_cum_size"] += new_dloop.size
 
-            #   We add the new mega_dloop to the list of mega_dloops to add later
-            #   We add the old dloop now contained in the mega_dloop to the list of dloops to remove later
-            dloops_to_remove.append(dloop)
+        if np.isnan(filament.records.data["first_homologous_dloop_time"]):
+            filament.records.data["first_homologous_dloop_time"] = filament.time
+        break
 
-    # If the two mega_dloops are overlapping on the position of the new_dloop object,
-    # special case where the new_dloop is located just before an existing dloop (5' end)
-    #  and thus form a 1st mega_dloop. But then, the new_dloop is also adjacent to another
-    #  existing dloop (3' end) and thus forms a 2nd mega_dloop. The 1st and 2nd mega_dloops
-    #  are overlapping on the position of the new_dloop
-    # in other words, the new_dloop is adjacent to two existing dloops, we have to merge them
-    if len(mega_dloops) > 1:
-        # same as for the dloops, we create a list of mega_dloops to remove if there are any
-        mega_dloops_to_remove = []
-        for i in range(len(mega_dloops)):
-            if mega_dloops[i] not in mega_dloops_to_remove:
-                for j in range(i + 1, len(mega_dloops)):
-                    if mega_dloops[j] not in mega_dloops_to_remove:
-                        if new_dloop in mega_dloops[i].inception and new_dloop in mega_dloops[j].inception:
-                            merged_mega_dloop = Dloop(filament.time)
-                            if mega_dloops[i].start <= mega_dloops[j].start <= mega_dloops[i].end:
-                                merged_mega_dloop.from_dloops(
-                                    dloopA=mega_dloops[i], dloopB=mega_dloops[j], time=filament.time)
-                            elif mega_dloops[j].start <= mega_dloops[i].start <= mega_dloops[j].end:
-                                merged_mega_dloop.from_dloops(
-                                    dloopA=mega_dloops[j], dloopB=mega_dloops[i], time=filament.time)
-
-                            #   its like a mega_dloop of mega_dloops
-                            mega_dloops_to_remove.append(mega_dloops[i])
-                            mega_dloops_to_remove.append(mega_dloops[j])
-                            mega_dloops.append(merged_mega_dloop)
-        for dloop in mega_dloops_to_remove:
-            #  it is necessary to remove 1 to the list of homologous_dloops_count when we merge two mega_dloops
-            #  to not count the same dloop twice, and not bias the dloop average size at the end of the simulation
-            for donor in donors:
-                if donor.is_matched(new_dloop):
-                    filament.records.data["homologous_dloops_count"] -= 1
-            else:
-                filament.records.data["dloops_count"] -= 1
-            mega_dloops.remove(dloop)
-
-    # if the list dloops_to_remove is not empty,
-    # it means that the new_dloop is adjacent to at least one existing dloop
-    if len(dloops_to_remove) > 0:
-        #   we remove the dloop that have been merged into a mega_dloop
-        for dloop in dloops_to_remove:
-            filament.dloops.pop(dloop.end)
-        filament.dloops.update({dloop.end: dloop for dloop in mega_dloops})
-
-        for donor in donors:
-            if donor.is_matched(new_dloop):
-                filament.records.data["homologous_dloops_cum_size"] += new_dloop.size
+    # Here, the else after the for loop is executed only if the for loop ended normally
     else:
-
-        #   if the new_dloop is not adjacent to any existing dloop, we add it to the filament.dloops dict
-        filament.dloops[current_rad54] = new_dloop
-        #   Count the number of overall formed dloop
-        filament.records.data["dloops_count"] += 1
-
-        #   Count the number of formed dloop on the expected donor
-        #   and record the first time a dloop is made with it
-        for donor in donors:
-            if donor.is_matched(new_dloop):
-                filament.records.data["homologous_dloops_count"] += 1
-                filament.records.data["homologous_dloops_cum_size"] += new_dloop.size
-
-            if np.isnan(filament.records.data["first_homologous_dloop_time"]):
-                filament.records.data["first_homologous_dloop_time"] = filament.time
-            break
-
-        # Here, the else after the for loop is executed only if the for loop ended normally
-        # without encountering a break. This is a unique and useful feature of Python that is not often used.
-        else:
-            filament.records.data["heterologous_dloops_cum_size"] += new_dloop.size
+        filament.records.data["heterologous_dloops_cum_size"] += new_dloop.size
 
     #   and record the first time a dloop is made
     if np.isnan(filament.records.data["first_dloop_time"]):
@@ -386,13 +304,12 @@ def dloop_formation(
 
     #  update the dloop contact matrix (count and size of dloops)
     bins_to_idx = genome.bins_to_idx
-    for dloop in filament.dloops.values():
-        if dloop.creation_time == filament.time:
-            dloop_bin_idx: int = bins_to_idx[f"{dloop.donor_chr}:{dloop.donor_bin}"]
-            filament.timeseries.dloops_count[dloop_bin_idx] += 1
-            filament.timeseries.dloops_sizes[dloop_bin_idx] += dloop.size
+    dloop_bin_idx: int = bins_to_idx[f"{new_dloop.donor_chr}:{new_dloop.donor_bin}"]
+    filament.timeseries.dloops_count[dloop_bin_idx] += 1
+    filament.timeseries.dloops_sizes[dloop_bin_idx] += new_dloop.size
 
     filament.pop_fragment(fragment)
+    filament.add_dloop(new_dloop)
 
 
 def invasion(genome: Genome, filament: Filament, donors: List[Donor], kon: float, n_triplet: int, n_contiguous: int):

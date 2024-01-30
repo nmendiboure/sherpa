@@ -319,12 +319,12 @@ class Simu(object):
             f_pbar.close()
             t_pbar.close()
 
+        self._plot()
+        self._compress()
+
         if self._protocol.profiler:
             profiler.disable()
             profiler.dump_stats(join(self._dirs['simu'], self._uid+'.prof'))
-
-        self._plot()
-        self._compress()
 
         print(f"Simulation {self._uid} Done ")
         now = datetime.now()

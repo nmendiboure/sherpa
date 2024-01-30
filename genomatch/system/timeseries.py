@@ -21,22 +21,32 @@ class Timeseries(object):
         self._donors_names: List[str] = donors_names
         self._bins_names: List[str] = bins_names
 
+        self._width: int = 1920
+        self._height: int = 1080
+
         self._associations_matrix: np.ndarray = np.zeros(
             (self._n_cells, self._n_timepoints // self._timestep_capture), dtype=int)
+
         self._heterologies_matrix: np.ndarray = np.zeros(
             (self._n_cells, self._n_timepoints // self._timestep_capture), dtype=int)
+
         self._homologies_matrix: np.ndarray = np.zeros(
             (self._n_cells, self._n_timepoints // self._timestep_capture), dtype=int)
+
         self._population_timeseries: np.ndarray = np.zeros(
-            (len(self._donors_names), self._n_timepoints // self._timestep_capture), dtype=int)
+            (len(self._donors_names), self._n_timepoints // self._timestep_capture), dtype=float)
+
         self._bins_contacts_all: np.ndarray = np.zeros(
             (self._n_timepoints // self._timestep_capture, len(self._bins_names)), dtype=int)
+
         self._bins_contacts_dloops: np.ndarray = np.zeros(
             (self._n_timepoints // self._timestep_capture, len(self._bins_names)), dtype=int)
+
         self._dloops_sizes: np.ndarray = np.zeros(
-            (self._n_timepoints // self._timestep_capture, len(self._bins_names)), dtype=int)
+            (self._n_timepoints // self._timestep_capture, len(self._bins_names)), dtype=float)
+
         self._dloops_count: np.ndarray = np.zeros(
-            (self._n_timepoints // self._timestep_capture, len(self._bins_names)), dtype=int)
+            (self._n_timepoints // self._timestep_capture, len(self._bins_names)), dtype=float)
 
         self._occupancy_states: np.ndarray = np.zeros(
             (self._n_timepoints // self._timestep_capture, self._filament_size), dtype=int)
@@ -131,6 +141,23 @@ class Timeseries(object):
     #############################
     """
 
+    def set_resolution(self, quality: Optional[str], width: Optional[int], height: Optional[int]) -> None:
+        if quality is not None:
+            if quality == "low":
+                self._width = 1366
+                self._height = 768
+            elif quality == "medium":
+                self._width = 1600
+                self._height = 900
+            elif quality == "high":
+                self._width = 1920
+                self._height = 1080
+        else:
+            if width is not None:
+                self._width = width
+            if height is not None:
+                self._height = height
+
     def save(self, attr: str, path: str, **kwargs) -> None:
         if not hasattr(self, attr):
             raise AttributeError(f"Timeseries object has no attribute {attr}")
@@ -155,12 +182,9 @@ class Timeseries(object):
         matrix = getattr(self, attr)
         matrix = matrix[:n_plots, :]
 
-        w = 3200
-        h = 1700
-        s = 1.17
-        output_path = join(plots_dir, "trajectories", f"{attr}.png")
-
         for i, row in enumerate(matrix):
+            output_path = join(plots_dir, "trajectories", f"{self._filament_name}_{attr}_{i}.html")
+
             fig = go.Figure()
             fig.add_trace(
                 go.Scatter(
@@ -181,21 +205,20 @@ class Timeseries(object):
                 yaxis=dict(
                     tickfont=dict(size=18)
                 ),
-                width=w,
-                height=h
+                width=self._width,
+                height=self._height
             )
 
-            fig.write_image(output_path, scale=s, format='png')
+            fig.write_html(
+                output_path, auto_open=False,
+                include_plotlyjs='cdn', include_mathjax='cdn', full_html=False)
 
     def plot_aggregate(self, plots_dir: str):
         matrix: np.ndarray = self._population_timeseries
         output_path = join(plots_dir, "trajectories")
-        w = 3200
-        h = 1700
-        s = 1.17
 
         for ii_d, donor in enumerate(self._donors_names):
-            output_path = join(output_path, f"{donor}_aggregated.png")
+            output_path = join(output_path, f"{self._filament_name}_on_{donor}_aggregated.html")
             fig = go.Figure()
             fig.add_trace(
                 go.Scatter(
@@ -218,15 +241,15 @@ class Timeseries(object):
                 yaxis=dict(
                     tickfont=dict(size=18)
                 ),
-                width=w,
-                height=h
+                width=self._width,
+                height=self._height
             )
 
-            fig.write_image(output_path, scale=s, format='png')
+            fig.write_html(
+                output_path, auto_open=False, include_plotlyjs='cdn', include_mathjax='cdn', full_html=False)
 
     def plot_occupancy_states(self, plots_dir: str, cell: int,  **kwargs):
 
-        w, h, s = 1750, 800, 1.17
         rad54_positions = kwargs.get("rad54_positions", np.array([]))
         rdh54_positions = kwargs.get("rdh54_positions", np.array([]))
         mat = self._occupancy_states
@@ -235,7 +258,8 @@ class Timeseries(object):
         prot54_positions[rad54_positions.ravel()] = 5
         prot54_positions[rdh54_positions.ravel()] = 6
 
-        outputs_path = join(plots_dir, "traces", f"{self._filament_name}_occupancy_states_{cell}.png")
+        output_path = join(plots_dir, "traces", f"{self._filament_name}_occupancy_states_{cell}.html")
+
         colors_mat_all = {
             0: 'rgb(240,240,240)',
             1: 'rgb(135,206,235)',
@@ -268,8 +292,8 @@ class Timeseries(object):
             title='Position state evolution over time',
             xaxis_title='Position',
             yaxis_title='Time',
-            width=w,
-            height=h,
+            width=self._width,
+            height=self._height,
             margin=dict(l=60, r=50, t=100, b=50)
         )
 
@@ -320,21 +344,21 @@ class Timeseries(object):
                                xanchor="left",
                                font=dict(size=14, family="Arial Bold"))
 
-        fig.write_image(outputs_path, format='png')
+        fig.write_html(
+            output_path, auto_open=False, include_plotlyjs='cdn', include_mathjax='cdn', full_html=False)
 
     def bins_heatmap(self, plots_dir: str, contact_type: str, color_scale: str,
                      sieve: Optional[float] = 0., log_scale: Optional[bool] = False):
 
-        s = 1.17
         if contact_type == "all":
             file_pattern = "filament_bins_contacts_matrix"
             matrix = self._bins_contacts_all
-            output_path = join(plots_dir, "heatmaps", f"{self._filament_name}_bins_contacts_all.png")
+            output_path = join(plots_dir, "heatmaps", f"{self._filament_name}_bins_contacts_all.html")
 
         elif contact_type == "dloop":
             file_pattern = "dloops_bins_contacts_matrix"
             matrix = self._bins_contacts_dloops
-            output_path = join(plots_dir, "heatmaps", f"{self._filament_name}_bins_contacts_dloops.png")
+            output_path = join(plots_dir, "heatmaps", f"{self._filament_name}_bins_contacts_dloops.html")
 
         else:
             raise ValueError("Invalid contact_type. Choose either 'all' or 'dloop'.")
@@ -415,13 +439,13 @@ class Timeseries(object):
             ),
             xaxis_showgrid=False,
             yaxis_showgrid=False,
-            width=2900,
-            height=1400)
+            width=self._width,
+            height=self._height,)
 
-        fig.write_image(output_path, scale=s, format='png')
+        fig.write_html(
+            output_path, auto_open=False, include_plotlyjs='cdn', include_mathjax='cdn', full_html=False)
 
     def dloops_barplots(self, plots_dir: str, sieve: Optional[float] = 0.):
-        w, h, s = 2200, 1100, 1.17
         chr_colors = [
             '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#7f7f7f',
             '#bcbd22', '#17becf', '#aec7e8', '#ffbb78', '#98df8a', '#ff9896', '#c5b0d5', '#c49c94']
@@ -434,8 +458,8 @@ class Timeseries(object):
         fig1 = go.Figure()
         fig2 = go.Figure()
 
-        output_path1 = join(plots_dir, "barplots", f"{self._filament_name}_dloops_count.png")
-        output_path2 = join(plots_dir, "barplots", f"{self._filament_name}_dloops_avg_size.png")
+        output_path1 = join(plots_dir, "barplots", f"{self._filament_name}_dloops_count.html")
+        output_path2 = join(plots_dir, "barplots", f"{self._filament_name}_dloops_avg_size.html")
 
         for ii_b, bin_ in enumerate(self._bins_names):
             if counts[:, ii_b].sum() > 0:
@@ -459,16 +483,18 @@ class Timeseries(object):
             xaxis_title='Bins',
             yaxis_title="Count",
             barmode='group',
-            height=h,
-            width=w)
+            height=self._height,
+            width=self._width)
 
         fig2.update_layout(
             title=f'{self._filament_name} average size of dloops made per bin',
             xaxis_title='Bins',
             yaxis_title="avg size (bp)",
             barmode='group',
-            height=h,
-            width=w)
+            height=self._height,
+            width=self._width)
 
-        fig1.write_image(output_path1, scale=s, format='png')
-        fig2.write_image(output_path2, scale=s, format='png')
+        fig1.write_html(
+            output_path1, auto_open=False, include_plotlyjs='cdn', include_mathjax='cdn', full_html=False)
+        fig2.write_html(
+            output_path2, auto_open=False, include_plotlyjs='cdn', include_mathjax='cdn', full_html=False)
