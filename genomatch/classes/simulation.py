@@ -10,13 +10,13 @@ from time import sleep
 from datetime import datetime
 from typing import List, Dict
 
-import system.core as core
+import core as core
 
 from classes.genome import Genome
 from classes.donor import Donor
 from classes.filament import Filament
 from classes.singleton import Singleton
-from system.protocol import SimuProtocol
+from classes.protocol import SimuProtocol
 
 
 class Simu(object):

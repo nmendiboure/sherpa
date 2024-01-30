@@ -15,8 +15,8 @@ import concurrent.futures
 import classes.genome as genome
 import classes.filament as filament
 import classes.donor as donor
-import system.protocol as protocol
-import system.simulation as simulation
+import classes.protocol as protocol
+import classes.simulation as simulation
 
 
 def run_simulation(simu: simulation.Simu):

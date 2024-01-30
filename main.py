@@ -2,7 +2,7 @@
 
 import os
 import argparse
-from system.batch import Batch
+from classes.batch import Batch
 
 
 if __name__ == '__main__':

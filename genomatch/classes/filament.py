@@ -12,8 +12,8 @@ from classes.genome import Genome
 from classes.fragment import Fragment
 from classes.dloop import Dloop
 from classes.donor import Donor
-from system.timeseries import Timeseries
-from system.records import RecordsData
+from classes.timeseries import Timeseries
+from classes.records import RecordsData
 from classes.singleton import Singleton
 
 
