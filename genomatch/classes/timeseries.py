@@ -326,8 +326,12 @@ class Timeseries(object):
 
         counts = self.dloops_count.astype(float)
         sizes = self.dloops_sizes.astype(float)
-        counts[counts <= sieve] = np.nan
-        sizes[sizes <= sieve] = np.nan
+
+        valid_indices = np.where(counts > sieve)[0]
+        counts = counts[valid_indices]
+        sizes = sizes[valid_indices]
+        bins = np.array(self.bins_names)[valid_indices]
+        avg_sizes = sizes / counts
 
         fig1 = go.Figure()
         fig2 = go.Figure()
@@ -335,22 +339,28 @@ class Timeseries(object):
         output_path1 = join(plots_dir, "barplots", f"{self.filament_name}_dloops_count.png")
         output_path2 = join(plots_dir, "barplots", f"{self.filament_name}_dloops_avg_size.png")
 
-        for ii_b, bin_ in enumerate(self.bins_names):
-            if counts[:, ii_b].sum() > 0:
-                ii_c = int(bin_.split(":")[0]) - 1
-                fig1.add_trace(
-                    go.Bar(
-                        x=np.arange(0, self.n_timepoints, self.timestep_capture),
-                        y=counts[:, ii_b],
-                        name=bin_,
-                        marker_color=chr_colors[ii_c % len(chr_colors)]))
+        legend_added = {}
+        for c, s, b in zip(counts, avg_sizes, bins):
+            chromosome = int(b.split(":")[0])
+            chr_color = chr_colors[chromosome - 1 % len(chr_colors)]
+            show_legend = chromosome not in legend_added
+            legend_added[chromosome] = True
 
-                fig2.add_trace(
-                    go.Bar(
-                        x=np.arange(0, self.n_timepoints, self.timestep_capture),
-                        y=sizes[:, ii_b],
-                        name=bin_,
-                        marker_color=chr_colors[ii_c % len(chr_colors)]))
+            fig1.add_trace(
+                go.Bar(
+                    x=[b],
+                    y=[c],
+                    name=f'chr{chromosome}',
+                    marker_color=chr_color,
+                    showlegend=show_legend))
+
+            fig2.add_trace(
+                go.Bar(
+                    x=[b],
+                    y=[s],
+                    name=f'chr{chromosome}',
+                    marker_color=chr_color,
+                    showlegend=show_legend))
 
         fig1.update_layout(
             title=f'{self.filament_name} count of dloops made per bin',
