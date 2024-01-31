@@ -1,9 +1,10 @@
 import numpy as np
+import pickle
 from os.path import join
 from plotly.subplots import make_subplots
 import plotly.graph_objs as go
 
-from typing import List, Optional
+from typing import List, Optional, Dict
 
 
 class Timeseries(object):
@@ -44,16 +45,17 @@ class Timeseries(object):
         self.bins_contacts_dloops: np.ndarray = np.zeros(
             (self.n_timepoints // self.timestep_capture, len(self.bins_names)), dtype=int)
 
-        self.dloops_sizes: np.ndarray = np.zeros(len(self.bins_names), dtype=float)
-
-        self.dloops_count: np.ndarray = np.zeros(len(self.bins_names), dtype=float)
+        self.dloops_sizes: Dict[str, List[int]] = {b: [] for b in self.bins_names}
 
         self.occupancy_states: np.ndarray = np.zeros(
             (self.n_timepoints // self.timestep_capture, self.filament_size), dtype=int)
 
     def set_resolution(self, quality: Optional[str], width: Optional[int], height: Optional[int]) -> None:
         if quality is not None:
-            if quality == "low":
+            if quality == "very_low":
+                self.width = 1024
+                self.height = 576
+            elif quality == "low":
                 self.width = 1366
                 self.height = 768
             elif quality == "medium":
@@ -72,7 +74,13 @@ class Timeseries(object):
         if not hasattr(self, attr):
             raise AttributeError(f"Timeseries object has no attribute {attr}")
 
-        np.savez_compressed(path, matrix=getattr(self, attr), **kwargs)
+        if not isinstance(getattr(self, attr), np.ndarray):
+            # use pickle
+            with open(path, "wb") as f:
+                pickle.dump(getattr(self, attr), f, **kwargs)
+        else:
+            # use numpy
+            np.savez_compressed(path, matrix=getattr(self, attr), **kwargs)
 
     def reset_occupancy(self) -> None:
         self.occupancy_states = np.zeros(
@@ -257,12 +265,10 @@ class Timeseries(object):
                      sieve: Optional[float] = 0., log_scale: Optional[bool] = False):
 
         if contact_type == "all":
-            file_pattern = "filament_bins_contacts_matrix"
             matrix = self.bins_contacts_all
             output_path = join(plots_dir, "heatmaps", f"{self.filament_name}_bins_contacts_all.png")
 
         elif contact_type == "dloop":
-            file_pattern = "dloops_bins_contacts_matrix"
             matrix = self.bins_contacts_dloops
             output_path = join(plots_dir, "heatmaps", f"{self.filament_name}_bins_contacts_dloops.png")
 
@@ -351,63 +357,56 @@ class Timeseries(object):
         fig.write_image(output_path, format="png")
 
     def dloops_barplots(self, plots_dir: str, sieve: Optional[float] = 0.):
+        # Define chromosome colors
         chr_colors = [
-            '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#7f7f7f',
-            '#bcbd22', '#17becf', '#aec7e8', '#ffbb78', '#98df8a', '#ff9896', '#c5b0d5', '#c49c94']
+            '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b',
+            '#e377c2', '#7f7f7f', '#bcbd22', '#17becf', '#aec7e8', '#ffbb78',
+            '#98df8a', '#ff9896', '#c5b0d5', '#c49c94']
 
-        counts = self.dloops_count.astype(float)
-        sizes = self.dloops_sizes.astype(float)
+        sizes: Dict[str, List[int]] = {k: sorted(v) for k, v in self.dloops_sizes.items() if len(v) > 0}
+        output_path = join(plots_dir, "barplots", f"{self.filament_name}_dloops_sizes.png")
 
-        valid_indices = np.where(counts > sieve)[0]
-        counts = counts[valid_indices]
-        sizes = sizes[valid_indices]
-        bins = np.array(self.bins_names)[valid_indices]
-        avg_sizes = sizes / counts
-
-        fig1 = go.Figure()
-        fig2 = go.Figure()
-
-        output_path1 = join(plots_dir, "barplots", f"{self.filament_name}_dloops_count.png")
-        output_path2 = join(plots_dir, "barplots", f"{self.filament_name}_dloops_avg_size.png")
+        # Initialize the figure
+        fig = go.Figure()
 
         legend_added = {}
-        for c, s, b in zip(counts, avg_sizes, bins):
-            chromosome = int(b.split(":")[0])
+        for bin_, size_list in sizes.items():
+            chromosome = int(bin_.split(":")[0])
             chr_color = chr_colors[chromosome - 1 % len(chr_colors)]
             show_legend = chromosome not in legend_added
-            legend_added[chromosome] = True
 
-            fig1.add_trace(
-                go.Bar(
-                    x=[b],
-                    y=[c],
-                    name=f'chr{chromosome}',
-                    marker_color=chr_color,
-                    showlegend=show_legend))
+            total_dloops = len(size_list)
+            avg_size = sum(size_list) / total_dloops if total_dloops else 0
+            text_annotation = f"{total_dloops}<br>{avg_size:.2f}"
 
-            fig2.add_trace(
-                go.Bar(
-                    x=[b],
-                    y=[s],
-                    name=f'chr{chromosome}',
-                    marker_color=chr_color,
-                    showlegend=show_legend))
+            # For each size in a bin, add a bar to the plot
+            for i, size in enumerate(size_list):
+                fig.add_trace(
+                    go.Bar(
+                        x=[bin_],
+                        y=[size],
+                        marker_color=chr_color,
+                        name=f"chr{chromosome}",
+                        showlegend=show_legend,
+                        offsetgroup=bin_,
+                        base=sum(size_list[:i]),
+                        text=text_annotation if i == len(size_list) - 1 else "",
+                        textposition="outside",
+                        textfont=dict(size=13)
+                    )
+                )
+                if show_legend:
+                    legend_added[chromosome] = True
+                    show_legend = False
 
-        fig1.update_layout(
-            title=f'{self.filament_name} count of dloops made per bin',
-            xaxis_title='Bins',
-            yaxis_title="Count",
-            barmode='group',
-            height=self.height,
-            width=self.width)
+        fig.update_layout(
+            barmode='stack',
+            title=f"Sizes of dLoops by Bin for {self.filament_name}",
+            xaxis_title="Bin",
+            yaxis_title="DLoop Size",
+            legend_title="Chromosome",
+            width=self.width,
+            height=self.height
+        )
 
-        fig2.update_layout(
-            title=f'{self.filament_name} average size of dloops made per bin',
-            xaxis_title='Bins',
-            yaxis_title="avg size (bp)",
-            barmode='group',
-            height=self.height,
-            width=self.width)
-
-        fig1.write_image(output_path1, format="png")
-        fig2.write_image(output_path2, format="png")
+        fig.write_image(output_path, scale=1.77, format="png")

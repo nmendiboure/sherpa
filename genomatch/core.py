@@ -305,11 +305,9 @@ def dloop_formation(genome: Genome, filament: Filament, fragment: Fragment, dono
 
     filament.records_data["dloops_count"] += 1
 
-    #  update the dloop contact matrix (count and size of dloops)
-    bins_to_idx = genome.bins_to_idx
-    dloop_bin_idx: int = bins_to_idx[f"{new_dloop.donor_chr}:{new_dloop.donor_bin}"]
-    filament.timeseries.dloops_count[dloop_bin_idx] += 1
-    filament.timeseries.dloops_sizes[dloop_bin_idx] += new_dloop.size
+    #  update the dloops size counter per bin
+    dloop_bin = f"{new_dloop.donor_chr}:{new_dloop.donor_bin}"
+    filament.timeseries.dloops_sizes[dloop_bin].append(new_dloop.size)
 
     #  update filament occupancy
     filament.pop_fragment(fragment)

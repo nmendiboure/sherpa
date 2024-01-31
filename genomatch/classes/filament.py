@@ -103,8 +103,7 @@ class Filament(object):
             self.timeseries.save(
                 attr="bins_contacts_dloops", path=f"{dir}/{self.name}_bins_contacts_dloops_matrix.npz")
 
-            self.timeseries.save(attr="dloops_sizes", path=f"{dir}/{self.name}_dloops_sizes_matrix.npz")
-            self.timeseries.save(attr="dloops_count", path=f"{dir}/{self.name}_dloops_count_matrix.npz")
+            self.timeseries.save(attr="dloops_sizes", path=f"{dir}/{self.name}_dloops_sizes_per_bin.pkl")
 
         elif attr == "occupancy_states" or attr == "trace":
             self.timeseries.save(attr="occupancy_states", path=f"{dir}/{self.name}_trace_matrix.npz",
