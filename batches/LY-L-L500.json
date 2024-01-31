@@ -2,47 +2,53 @@
   "batch": {
     "params": {
       "seed": 999,
-      "timepoints": 14400,
-      "cpu": 1,
-      "cells": 120,
+      "n_timepoints": 60000,
+      "timestep_capture": 50,
+      "n_cpu": 1,
+      "n_cells": 5,
       "binsize": 20000,
-      "make_plots": true,
       "profiler": false,
-      "progressbar": true
+      "progressbar": true,
+      "n_plots": 3,
+      "plot": true,
+      "compress": false
     }
   },
   "genome": {
     "name": "S288c",
-    "description": "S288c reference genome"
-    },
-  "paths": {
-    "hic_contacts": "sshic/donor_free/LeftDSB_sshic_contacts_20kb.tsv",
-    "sequences": "sequences.tsv"
+    "description": "S288c reference genome",
+    "fasta": "/home/nicolas/Documents/Projects/dna_repair/data/inputs/S288c.fa"
   },
-  "filaments": ["LY", "L", "L500"],
+  "filaments": {
+    "selection": ["LY", "L", "L500"],
+    "sequences_path": "/home/nicolas/Documents/Projects/dna_repair/data/inputs/filaments_sequences.json",
+    "matrix_dir": "/home/nicolas/Documents/Projects/dna_repair/data/inputs/matrix",
+    "index_dir": "/home/nicolas/Documents/Projects/dna_repair/data/inputs/index"
+  },
   "donors": [
     {
       "name": "lys2",
-      "chr": "chr2",
-      "strand": "3to5",
-      "loci": [339258, 341327]
+      "chr": 2,
+      "strand": -1,
+      "start": 339258,
+      "end": 341326
     }
   ],
   "simu": {
-    "mode": "",
+    "mode": "sequential",
     "params":[
       {
-        "kon": 0.9,
-        "koff1": 0.4,
-        "koff2": 0.05,
-        "ke1": 0.00001,
-        "ke2": 0.00001,
-        "prop_rad54": 0.00333333333,
-        "prop_rdh54": 0.00166666667,
-        "rad54_footprint": 15,
-        "rad54_alpha": 4,
-        "mm_threshold": 3,
-        "mm_consecutive": 2
+        "kon": 0.01,
+        "koff1": 0.001,
+        "koff2": 0.001,
+        "ke1": 1e-06,
+        "ke2": 1e-06,
+        "prop_rad54": 0.004,
+        "prop_rdh54": 0.001,
+        "rad54_footprint": 30,
+        "rad54_alpha": 5,
+        "n_triplet": 1,
+        "n_contiguous": 1
       }
     ]
   }
