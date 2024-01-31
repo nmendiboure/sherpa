@@ -5,7 +5,7 @@
       "n_timepoints": 60000,
       "timestep_capture": 50,
       "n_cpu": 1,
-      "n_cells": 2,
+      "n_cells": 5,
       "binsize": 20000,
       "profiler": false,
       "progressbar": true,
@@ -45,10 +45,10 @@
         "ke2": 1e-06,
         "prop_rad54": 0.004,
         "prop_rdh54": 0.001,
-        "rad54_footprint": 1,
-        "rad54_alpha": 1,
-        "n_triplet": 5,
-        "n_contiguous": 5
+        "rad54_footprint": 30,
+        "rad54_alpha": 5,
+        "n_triplet": 1,
+        "n_contiguous": 1
       }
     ]
   }
