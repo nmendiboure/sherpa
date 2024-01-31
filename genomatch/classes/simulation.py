@@ -107,6 +107,8 @@ class Simu(object):
         self.make_logfile()
 
     def compress(self):
+        if not self.protocol.compress:
+            return
         with tarfile.open(join(self.dirs['simu'], 'timeseries.tar.gz'), 'w:gz') as ts_tar:
             ts_tar.add(self.dirs['timeseries'], arcname='')
         shutil.rmtree(self.dirs['timeseries'])
