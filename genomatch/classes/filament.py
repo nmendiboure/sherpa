@@ -172,8 +172,6 @@ class Filament(object):
 
         self.records_data["koff1_disruptions_count"] = 0
         self.records_data["koff2_disruptions_count"] = 0
-        self.records_data["koff1_disruptions_total_size"] = 0
-        self.records_data["koff2_disruptions_total_size"] = 0
 
         self.records_data["recombination_trigger_timepoint"] = np.nan
         self.records_data["recombination_filament_location"] = np.nan
@@ -352,42 +350,14 @@ class Filament(object):
             stoichiometric coefficient of D-loops.
 
         """
-        n = self.ksize - 1
-
+        k = self.ksize
         open_sites = self.sites[self.open_sites]
-        h_free = Filament.get_binding_trials(open_sites, n)
+
+        h_free = len(open_sites) // k + k
         h_bound = len(self.fragments)
         h_dloop = len(self.dloops)
         h_trials = a * h_free + b * h_bound + c * h_dloop
         return h_trials, h_free, h_bound, h_dloop
-
-    @staticmethod
-    def get_binding_trials(open_sites: np.ndarray, n: int):
-        """
-        Calculate the number of binding tries for a given set of open sites.
-        Parameters
-        ----------
-        open_sites: numpy.ndarray
-            The array of open sites (where the filament is not yet bound).
-        n: int
-            The size of the micro-homology.
-
-        Returns
-        -------
-
-        """
-        spacing = np.diff(open_sites)
-        overlapping_sites = np.sum(spacing == 1)
-        non_overlapping_sites = np.sum(spacing > n)
-
-        if overlapping_sites == 0:
-            overlapping_groups = 0
-        elif overlapping_sites <= n:
-            overlapping_groups = 1
-        else:
-            overlapping_groups = overlapping_sites // (n + 1)
-        binding_tries = non_overlapping_sites + overlapping_groups
-        return binding_tries
 
     def add_fragment(self, fragment: Fragment) -> None:
         n = self.ksize - 1

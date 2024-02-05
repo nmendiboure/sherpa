@@ -26,8 +26,6 @@ class SimuRecordsData(object):
 
                 "koff1_disruptions_count",
                 "koff2_disruptions_count",
-                "koff1_disruptions_average_size",
-                "koff2_disruptions_average_size",
 
                 "recombination_trigger_timepoint",
                 "recombination_filament_location",
@@ -38,16 +36,6 @@ class SimuRecordsData(object):
     def update(self, filament: str, cell: int, data: Dict[str, Any]) -> None:
         for key, value in data.items():
             self.data[filament].loc[cell, key] = value
-
-        if data["koff1_disruptions_count"] > 0:
-            self.data[filament].loc[cell, "koff1_disruptions_average_size"] = (
-                round(self.data[filament].loc[cell, "koff1_disruptions_total_size"] /
-                      self.data[filament].loc[cell, "koff1_disruptions_count"], 3))
-
-        if data["koff2_disruptions_count"] > 0:
-            self.data[filament].loc[cell, "koff2_disruptions_average_size"] = (
-                round(self.data[filament].loc[cell, "koff2_disruptions_total_size"] /
-                      self.data[filament].loc[cell, "koff2_disruptions_count"], 3))
 
         if data["dloops_homologous_count"] > 0:
             self.data[filament].loc[cell, "dloops_homologous_average_size"] = (
@@ -96,8 +84,6 @@ class SimuRecordsData(object):
             "dloops_homologous_average_size",
             "koff1_disruptions_count",
             "koff2_disruptions_count",
-            "koff1_disruptions_average_size",
-            "koff2_disruptions_average_size",
             "recombination_trigger_timepoint",
         ]
 
@@ -132,8 +118,6 @@ class SimuRecordsData(object):
             df_mean.loc[i, "dloops_homologous_average_size"] = self.nanstat(data.loc[:, "dloops_homologous_average_size"], np.nanmean)
             df_mean.loc[i, "koff1_disruptions_count"] = self.nanstat(data.loc[:, "koff1_disruptions_count"], np.nanmean)
             df_mean.loc[i, "koff2_disruptions_count"] = self.nanstat(data.loc[:, "koff2_disruptions_count"], np.nanmean)
-            df_mean.loc[i, "koff1_disruptions_average_size"] = self.nanstat(data.loc[:, "koff1_disruptions_average_size"], np.nanmean)
-            df_mean.loc[i, "koff2_disruptions_average_size"] = self.nanstat(data.loc[:, "koff2_disruptions_average_size"], np.nanmean)
             df_mean.loc[i, "recombination_trigger_timepoint"] = self.nanstat(data.loc[:, "recombination_trigger_timepoint"], np.nanmean)
 
             df_median.loc[i, "filament"] = fil
@@ -149,8 +133,6 @@ class SimuRecordsData(object):
             df_median.loc[i, "dloops_homologous_average_size"] = self.nanstat(data.loc[:, "dloops_homologous_average_size"], np.nanmedian)
             df_median.loc[i, "koff1_disruptions_count"] = self.nanstat(data.loc[:, "koff1_disruptions_count"], np.nanmedian)
             df_median.loc[i, "koff2_disruptions_count"] = self.nanstat(data.loc[:, "koff2_disruptions_count"], np.nanmedian)
-            df_median.loc[i, "koff1_disruptions_average_size"] = self.nanstat(data.loc[:, "koff1_disruptions_average_size"], np.nanmedian)
-            df_median.loc[i, "koff2_disruptions_average_size"] = self.nanstat(data.loc[:, "koff2_disruptions_average_size"], np.nanmedian)
             df_median.loc[i, "recombination_trigger_timepoint"] = self.nanstat(data.loc[:, "recombination_trigger_timepoint"], np.nanmedian)
 
             df_std.loc[i, "filament"] = fil
@@ -166,8 +148,6 @@ class SimuRecordsData(object):
             df_std.loc[i, "dloops_homologous_average_size"] = self.nanstat(data.loc[:, "dloops_homologous_average_size"], np.nanstd)
             df_std.loc[i, "koff1_disruptions_count"] = self.nanstat(data.loc[:, "koff1_disruptions_count"], np.nanstd)
             df_std.loc[i, "koff2_disruptions_count"] = self.nanstat(data.loc[:, "koff2_disruptions_count"], np.nanstd)
-            df_std.loc[i, "koff1_disruptions_average_size"] = self.nanstat(data.loc[:, "koff1_disruptions_average_size"], np.nanstd)
-            df_std.loc[i, "koff2_disruptions_average_size"] = self.nanstat(data.loc[:, "koff2_disruptions_average_size"], np.nanstd)
             df_std.loc[i, "recombination_trigger_timepoint"] = self.nanstat(data.loc[:, "recombination_trigger_timepoint"], np.nanstd)
 
             if pd.isna(data.loc[:, "recombination_donor_type"]).all():

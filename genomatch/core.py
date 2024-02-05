@@ -419,28 +419,13 @@ def fragment_disruption(filament: Filament, koff1: float):
 
     index: int = int(random.random() * len(filament.fragments))
     fragment = list(filament.fragments.values())[index]
-    f_size: int = fragment.size
 
-    if f_size < 8:
-        koff1 = 1
-    elif f_size == 8:
-        koff1 = koff1
-    elif f_size == 9:
-        koff1 /= 2
-    elif f_size <= 12:
-        koff1 /= 4
-    elif f_size <= 15:
-        koff1 /= 8
-    elif f_size <= 18:
-        koff1 /= 16
-    elif f_size <= 21:
-        koff1 /= 32
-    else:
-        koff1 /= 64
+    size = fragment.size
+
+    adjusted_koff1 = {8: 1, 9: 1/2, 10: 1/2, 11: 1/2, 12: 1/4, 13: 1/4, 14: 1/4, 15: 1/8, 16: 1/8, 17: 1/8}
+    koff1 = adjusted_koff1.get(size, koff1) if koff1 < 18 else koff1 / 16
 
     if random.random() < koff1:
-        filament.records_data["koff1_disruptions_count"] += 1
-        filament.records_data["koff1_disruptions_total_size"] += fragment.size
         filament.pop_fragment(fragment)
         
         
@@ -451,22 +436,6 @@ def dloop_disruption(filament: Filament, koff2: float):
 
     index: int = int(random.random() * len(filament.dloops))
     dloop = list(filament.dloops.values())[index]
-    d_size: int = dloop.size
-
-    if 9 <= d_size < 24:
-        koff2 = koff2
-    elif 25 <= d_size < 48:
-        koff2 /= 2
-    elif 49 <= d_size < 96:
-        koff2 /= 4
-    elif 97 <= d_size < 152:
-        koff2 /= 8
-    elif 153 <= d_size < 256:
-        koff2 /= 32
-    else:
-        koff2 /= 64
 
     if random.random() < koff2:
-        filament.records_data["koff2_disruptions_count"] += 1
-        filament.records_data["koff2_disruptions_total_size"] += dloop.size
         filament.pop_dloop(dloop)

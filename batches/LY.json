@@ -2,10 +2,10 @@
   "batch": {
     "params": {
       "seed": 999,
-      "n_timepoints": 60000,
+      "n_timepoints": 100000,
       "timestep_capture": 50,
       "n_cpu": 1,
-      "n_cells": 5,
+      "n_cells": 1,
       "binsize": 20000,
       "profiler": false,
       "progressbar": true,
@@ -39,7 +39,7 @@
     "params":[
       {
         "kon": 0.01,
-        "koff1": 0.001,
+        "koff1": 0.06,
         "koff2": 0.001,
         "ke1": 1e-06,
         "ke2": 1e-06,
