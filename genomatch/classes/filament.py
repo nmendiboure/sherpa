@@ -351,9 +351,11 @@ class Filament(object):
 
         """
         k = self.ksize
+        # correction factor for the number of free sites (to be adjusted)
+        f = 2 * k
         open_sites = self.sites[self.open_sites]
 
-        h_free = len(open_sites) // k + k
+        h_free = len(open_sites) // k + f
         h_bound = len(self.fragments)
         h_dloop = len(self.dloops)
         h_trials = a * h_free + b * h_bound + c * h_dloop
