@@ -1,5 +1,6 @@
 import math
 import random
+import numba
 import numpy as np
 import plotly.graph_objs as go
 from time import time
@@ -348,18 +349,28 @@ class Filament(object):
             stoichiometric coefficient of bound sites.
         c:
             stoichiometric coefficient of D-loops.
-
+n_
         """
-        k = self.ksize
-        # correction factor for the number of free sites (to be adjusted)
-        f = 2 * k
-        open_sites = self.sites[self.open_sites]
+        n_free = self.__get_n_free_sites(self.open_sites, self.sites, self.ksize)
+        n_bound = len(self.fragments)
+        n_dloop = len(self.dloops)
+        n_trials = a * n_free + b * n_bound + c * n_dloop
+        return n_trials, n_free, n_bound, n_dloop
 
-        h_free = len(open_sites) // k + f
-        h_bound = len(self.fragments)
-        h_dloop = len(self.dloops)
-        h_trials = a * h_free + b * h_bound + c * h_dloop
-        return h_trials, h_free, h_bound, h_dloop
+    @staticmethod
+    @numba.njit
+    def __get_n_free_sites(open_sites_bool: np.array, sites_array: np.array, ksize: int,) -> int:
+        sites = sites_array[open_sites_bool]
+        spacing = np.diff(sites)
+        overlapping_sites = np.sum(spacing == 1)
+        non_overlapping_sites = np.sum(spacing > ksize - 1)
+        if overlapping_sites == 0:
+            overlapping_groups = 0
+        elif overlapping_sites < ksize:
+            overlapping_groups = 1
+        else:
+            overlapping_groups = overlapping_sites // ksize
+        return non_overlapping_sites + overlapping_groups
 
     def add_fragment(self, fragment: Fragment) -> None:
         n = self.ksize - 1
