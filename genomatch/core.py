@@ -423,7 +423,7 @@ def fragment_disruption(filament: Filament, koff1: float):
     size = fragment.size
 
     adjusted_koff1 = {8: 1, 9: 1/2, 10: 1/2, 11: 1/2, 12: 1/4, 13: 1/4, 14: 1/4, 15: 1/8, 16: 1/8, 17: 1/8}
-    koff1 = adjusted_koff1.get(size, koff1) if koff1 < 18 else koff1 / 16
+    koff1 = koff1 * adjusted_koff1.get(size, koff1) if koff1 < 18 else koff1 / 16
 
     if random.random() < koff1:
         filament.pop_fragment(fragment)
