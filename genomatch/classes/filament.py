@@ -377,40 +377,40 @@ n_
         positions = fragment.positions
         self.fragments[fragment.uid] = fragment
 
-        sites = [p for p in range(fragment.start - n, fragment.start)] + positions
-        sites = [s for s in sites if s in self.sites]
+        sites_to_lock = [p for p in range(fragment.start - n, fragment.end + 1)]
+        sites_to_lock = [s for s in sites_to_lock if s in self.sites]
         self.occupied_nts[positions] = 1
-        self.open_sites[sites] = 0
+        self.open_sites[sites_to_lock] = 0
 
     def pop_fragment(self, fragment: Fragment) -> None:
         n = self.ksize - 1
         positions = fragment.positions
         self.fragments.pop(fragment.uid)
 
-        sites = [p for p in range(fragment.start - n, fragment.start) if not self.occupied_nts[p]] + positions
-        sites = [s for s in sites if s not in self.locked_sites and s in self.sites]
+        site_to_unlock = [p for p in range(fragment.start - n, fragment.start) if not self.occupied_nts[p]] + positions
+        site_to_unlock = [s for s in site_to_unlock if s not in self.locked_sites and s in self.sites]
         self.occupied_nts[positions] = 0
-        self.open_sites[sites] = 1
+        self.open_sites[site_to_unlock] = 1
 
     def add_dloop(self, dloop: Dloop) -> None:
         n = self.ksize - 1
         positions = dloop.positions
         self.dloops[dloop.uid] = dloop
 
-        sites = [p for p in range(dloop.start - n, dloop.start)] + positions
-        sites = [s for s in sites if s in self.sites]
+        sites_to_lock = [p for p in range(dloop.start - n, dloop.end+1)]
+        sites_to_lock = [s for s in sites_to_lock if s in self.sites]
         self.occupied_nts[positions] = 1
-        self.open_sites[sites] = 0
+        self.open_sites[sites_to_lock] = 0
 
     def pop_dloop(self, dloop: Dloop) -> None:
         n = self.ksize - 1
         positions = dloop.positions
         self.dloops.pop(dloop.uid)
 
-        sites = [p for p in range(dloop.start - n, dloop.start) if not self.occupied_nts[p]] + positions
-        sites = [s for s in sites if s not in self.locked_sites and s in self.sites]
+        site_to_unlock = [p for p in range(dloop.start - n, dloop.start) if not self.occupied_nts[p]] + positions
+        site_to_unlock = [s for s in site_to_unlock if s not in self.locked_sites and s in self.sites]
         self.occupied_nts[positions] = 0
-        self.open_sites[sites] = 1
+        self.open_sites[site_to_unlock] = 1
 
     def homology_percentage(self, homologies: int):
         """
