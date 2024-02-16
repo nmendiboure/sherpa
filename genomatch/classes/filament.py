@@ -324,28 +324,30 @@ class Filament(object):
     ####################################
     """
 
-    def find_open_sites(self) -> np.array:
+    def get_open_sites(self) -> np.array:
         """
         Find open sites on the filament.
         An open site is a site that is neither occupied
         by a protein nor a fragment nor a D-loop.
         """
+        starts_array = np.array([f.start for f in self.fragments.values()] + [d.start for d in self.dloops.values()])
+        ends_array = np.array([f.end for f in self.fragments.values()] + [d.end for d in self.dloops.values()])
+        return self.__get_open_sites(self.nb_sites, self.ksize, self.prot54_locked_sites, starts_array, ends_array)
 
-        n = self.ksize - 1
-        occupancy = np.zeros(self.nb_sites, dtype=np.int8)
-        occupancy[self.prot54_locked_sites] = 1
+    @staticmethod
+    @numba.njit
+    def __get_open_sites(
+            n_sites: int, ksize: int, locked_sites: np.array, starts_array: np.array, ends_array: np.array) -> np.array:
+        n = ksize - 1
+        occupancy: np.array = np.zeros(n_sites, dtype=np.int8)
+        occupancy[locked_sites] = 1
 
-        for fragment in self.fragments.values():
-            start = max(0, fragment.start - n)
-            end = fragment.end + 1
-            occupancy[start: end] = 1
+        adjusted_starts = np.maximum(starts_array - n, 0)
+        adjusted_ends = np.minimum(ends_array + 1, n_sites)
+        for start, end in zip(adjusted_starts, adjusted_ends):
+            occupancy[start:end] = 1
 
-        for dloop in self.dloops.values():
-            start = max(0, dloop.start - n)
-            end = dloop.end + 1
-            occupancy[start: end] = 1
-
-        free_sites = np.where(occupancy == 0)[0]
+        free_sites = np.nonzero(occupancy == 0)[0]
         return free_sites
 
     def get_total_trials(self, a: int, b: int, c: int) -> Tuple[int, int, int, int]:
@@ -371,7 +373,7 @@ class Filament(object):
             stoichiometric coefficient of D-loops.
 n_
         """
-        open_sites = self.find_open_sites()
+        open_sites = self.get_open_sites()
         n_free = self.__get_n_free_sites(open_sites, self.sites, self.ksize)
         n_bound = len(self.fragments)
         n_dloop = len(self.dloops)
@@ -564,7 +566,6 @@ n_
 
         locked_sites = locked_sites.intersection(set(self.sites))
         self.prot54_locked_sites = np.array(list(locked_sites), dtype=int)
-
 
     def count_zipped_nts(self):
         """

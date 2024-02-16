@@ -20,7 +20,7 @@ def kmer_sampling(genome: Genome, filament: Filament, kon: float) -> Fragment | 
     if random.random() >= kon:
         return
 
-    open_sites: np.array = filament.find_open_sites()
+    open_sites: np.array = filament.get_open_sites()
     if open_sites.size == 0:
         return
 
