@@ -20,7 +20,7 @@ def kmer_sampling(genome: Genome, filament: Filament, kon: float) -> Fragment | 
     if random.random() >= kon:
         return
 
-    open_sites: np.ndarray = filament.sites[filament.open_sites]
+    open_sites: np.array = filament.find_open_sites()
     if open_sites.size == 0:
         return
 
@@ -100,11 +100,7 @@ def check_for_overlaps(filament: Filament, fragment: Fragment):
                 frag_b.size -= len(overlapped_pos_list)
 
     for frag in frag_to_remove:
-        filament.pop_fragment(frag)
-        filament.occupied_nts[frag.positions] = 0
-        held_sites = [p for p in range(frag.start - 7, frag.start) if not filament.occupied_nts[p]]
-        held_sites += [q for q in frag.positions if q in filament.sites]
-        filament.open_sites[held_sites] = 1
+        filament.fragments.pop(frag.uid)
 
 
 def extension(genome: Genome, filament: Filament, donors: List[Donor],
@@ -263,20 +259,19 @@ def extension(genome: Genome, filament: Filament, donors: List[Donor],
     fragment.edge3prime = stop_right
     fragment.edge5prime = stop_left
     filament.records_data["associations_count"] += 1
-    filament.add_fragment(fragment)
+
+    filament.fragments[fragment.uid] = fragment
+
+
+"""
+####################################
+#####     D-LOOP FORMATION     #####
+####################################
+"""
 
 
 def dloop_formation(genome: Genome, filament: Filament, fragment: Fragment, donors: List[Donor]):
-    """
-    ####################################
-    #####     D-LOOP FORMATION     #####
-    ####################################
-    """
 
-    mega_dloops = []
-    dloops_to_remove = []
-
-    current_rad54 = fragment.end
     #  We create a new dloop from the fragment
     #  Actually, we just copy the fragment attributes to the new_dloop object
     #  Note that we can also create a new_dloop from two dloops, to give a "merged" dloop or "mega_dloop"
@@ -310,8 +305,8 @@ def dloop_formation(genome: Genome, filament: Filament, fragment: Fragment, dono
     filament.timeseries.dloops_sizes[dloop_bin].append(new_dloop.size)
 
     #  update filament occupancy
-    filament.pop_fragment(fragment)
-    filament.add_dloop(new_dloop)
+    filament.fragments.pop(fragment.uid)
+    filament.dloops[new_dloop.uid] = new_dloop
 
 
 def invasion(genome: Genome, filament: Filament, donors: List[Donor], kon: float, n_triplet: int, n_contiguous: int):
@@ -426,7 +421,7 @@ def fragment_disruption(filament: Filament, koff1: float):
     koff1 = koff1 * adjusted_koff1.get(size, koff1) if koff1 < 18 else koff1 / 16
 
     if random.random() < koff1:
-        filament.pop_fragment(fragment)
+        filament.fragments.pop(fragment.uid)
         
         
 def dloop_disruption(filament: Filament, koff2: float):
@@ -438,4 +433,4 @@ def dloop_disruption(filament: Filament, koff2: float):
     dloop = list(filament.dloops.values())[index]
 
     if random.random() < koff2:
-        filament.pop_dloop(dloop)
+        filament.dloops.pop(dloop.uid)

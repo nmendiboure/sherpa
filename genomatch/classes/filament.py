@@ -37,9 +37,7 @@ class Filament(object):
         
         self.cumulative_sum_matrix: np.ndarray = np.array([], dtype=np.int64)
         self.sites: np.array = np.arange(self.nb_sites)
-        self.locked_sites: np.array = np.array([], dtype=int)
-        self.occupied_nts: np.array = np.zeros(self.size, dtype=bool)
-        self.open_sites: np.array = np.ones(self.nb_sites, dtype=bool)
+        self.prot54_locked_sites: np.array = np.array([], dtype=int)
 
         self.kmers: List[Kmer] = []
         self.kmers_occ: np.ndarray = np.zeros(self.nb_sites, dtype=np.int64)
@@ -191,8 +189,6 @@ class Filament(object):
         self.nb_rad54 = 0
         self.nb_rdh54 = 0
 
-        self.occupied_nts: np.array = np.zeros(self.size, dtype=bool)
-        self.open_sites: np.array = np.ones(self.nb_sites, dtype=bool)
         self.timeseries.reset_occupancy()
         self.init_records()
         self.prot54_matrix = np.array([], dtype=int)
@@ -328,6 +324,30 @@ class Filament(object):
     ####################################
     """
 
+    def find_open_sites(self) -> np.array:
+        """
+        Find open sites on the filament.
+        An open site is a site that is neither occupied
+        by a protein nor a fragment nor a D-loop.
+        """
+
+        n = self.ksize - 1
+        occupancy = np.zeros(self.nb_sites, dtype=np.int8)
+        occupancy[self.prot54_locked_sites] = 1
+
+        for fragment in self.fragments.values():
+            start = max(0, fragment.start - n)
+            end = fragment.end + 1
+            occupancy[start: end] = 1
+
+        for dloop in self.dloops.values():
+            start = max(0, dloop.start - n)
+            end = dloop.end + 1
+            occupancy[start: end] = 1
+
+        free_sites = np.where(occupancy == 0)[0]
+        return free_sites
+
     def get_total_trials(self, a: int, b: int, c: int) -> Tuple[int, int, int, int]:
         """
         Calculate the total number of trials per time point.
@@ -351,7 +371,8 @@ class Filament(object):
             stoichiometric coefficient of D-loops.
 n_
         """
-        n_free = self.__get_n_free_sites(self.open_sites, self.sites, self.ksize)
+        open_sites = self.find_open_sites()
+        n_free = self.__get_n_free_sites(open_sites, self.sites, self.ksize)
         n_bound = len(self.fragments)
         n_dloop = len(self.dloops)
         n_trials = a * n_free + b * n_bound + c * n_dloop
@@ -371,46 +392,6 @@ n_
         else:
             overlapping_groups = overlapping_sites // ksize
         return non_overlapping_sites + overlapping_groups
-
-    def add_fragment(self, fragment: Fragment) -> None:
-        n = self.ksize - 1
-        positions = fragment.positions
-        self.fragments[fragment.uid] = fragment
-
-        sites_to_lock = [p for p in range(fragment.start - n, fragment.end + 1)]
-        sites_to_lock = [s for s in sites_to_lock if s in self.sites]
-        self.occupied_nts[positions] = 1
-        self.open_sites[sites_to_lock] = 0
-
-    def pop_fragment(self, fragment: Fragment) -> None:
-        n = self.ksize - 1
-        positions = fragment.positions
-        self.fragments.pop(fragment.uid)
-
-        site_to_unlock = [p for p in range(fragment.start - n, fragment.start) if not self.occupied_nts[p]] + positions
-        site_to_unlock = [s for s in site_to_unlock if s not in self.locked_sites and s in self.sites]
-        self.occupied_nts[positions] = 0
-        self.open_sites[site_to_unlock] = 1
-
-    def add_dloop(self, dloop: Dloop) -> None:
-        n = self.ksize - 1
-        positions = dloop.positions
-        self.dloops[dloop.uid] = dloop
-
-        sites_to_lock = [p for p in range(dloop.start - n, dloop.end+1)]
-        sites_to_lock = [s for s in sites_to_lock if s in self.sites]
-        self.occupied_nts[positions] = 1
-        self.open_sites[sites_to_lock] = 0
-
-    def pop_dloop(self, dloop: Dloop) -> None:
-        n = self.ksize - 1
-        positions = dloop.positions
-        self.dloops.pop(dloop.uid)
-
-        site_to_unlock = [p for p in range(dloop.start - n, dloop.start) if not self.occupied_nts[p]] + positions
-        site_to_unlock = [s for s in site_to_unlock if s not in self.locked_sites and s in self.sites]
-        self.occupied_nts[positions] = 0
-        self.open_sites[site_to_unlock] = 1
 
     def homology_percentage(self, homologies: int):
         """
@@ -582,9 +563,8 @@ n_
                 locked_sites.add(j)
 
         locked_sites = locked_sites.intersection(set(self.sites))
+        self.prot54_locked_sites = np.array(list(locked_sites), dtype=int)
 
-        self.locked_sites = np.array(list(locked_sites), dtype=int)
-        self.open_sites[self.locked_sites] = 0
 
     def count_zipped_nts(self):
         """
