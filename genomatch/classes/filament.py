@@ -28,7 +28,7 @@ class Filament(object):
         self.name: str = name
         self.sequence: str = sequence.lower()
         self.size: int = len(sequence)
-        self.nb_sites = self.size - ksize + 1
+        self.n_sites = self.size - ksize + 1
         self.ksize: int = ksize        
         self.nb_rad54: int = 0
         self.nb_rdh54: int = 0
@@ -36,12 +36,12 @@ class Filament(object):
         self.rad54_alpha = 0
         
         self.cumulative_sum_matrix: np.ndarray = np.array([], dtype=np.int64)
-        self.sites: np.array = np.arange(self.nb_sites)
+        self.sites: np.array = np.arange(self.n_sites)
         self.prot54_locked_sites: np.array = np.array([], dtype=int)
 
         self.kmers: List[Kmer] = []
-        self.kmers_occ: np.ndarray = np.zeros(self.nb_sites, dtype=np.int64)
-        self.kmers_proba: np.ndarray = np.zeros(self.nb_sites, dtype=np.float64)
+        self.kmers_occ: np.ndarray = np.zeros(self.n_sites, dtype=np.int64)
+        self.kmers_proba: np.ndarray = np.zeros(self.n_sites, dtype=np.float64)
         self.fragments: Dict[int: Fragment] = {}
         self.dloops: Dict[int: Dloop] = {}
 
@@ -207,7 +207,7 @@ class Filament(object):
     def init_kmers(self, index: Dict[str, np.ndarray], matrix: np.ndarray, plot_dir: Optional[str] = None):
 
         kmers_list: List = []
-        for i in range(self.nb_sites):
+        for i in range(self.n_sites):
             kmer_seq: str = str.lower(self.sequence[i: i + self.ksize])
             new_kmer: Kmer = Kmer(sequence=kmer_seq, uid=i)
             new_kmer.genome_count = index[kmer_seq].shape[0]
@@ -332,7 +332,7 @@ class Filament(object):
         """
         starts_array = np.array([f.start for f in self.fragments.values()] + [d.start for d in self.dloops.values()])
         ends_array = np.array([f.end for f in self.fragments.values()] + [d.end for d in self.dloops.values()])
-        return self.__get_open_sites(self.nb_sites, self.ksize, self.prot54_locked_sites, starts_array, ends_array)
+        return self.__get_open_sites(self.n_sites, self.ksize, self.prot54_locked_sites, starts_array, ends_array)
 
     @staticmethod
     @numba.njit
