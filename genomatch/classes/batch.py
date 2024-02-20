@@ -262,7 +262,7 @@ class Batch(object):
 
         df_simus = pd.DataFrame()
         for uid, params in enumerate(simu_params):
-            new_simu: simulation.Simu = simulation.Simu(params, uid)
+            new_simu: simulation.Simu = simulation.Simu(params)
             for setting, value in self.protocol.__dict__.items():
                 new_simu.protocol.__dict__[setting] = value
 
