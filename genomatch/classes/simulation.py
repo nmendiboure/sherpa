@@ -263,9 +263,6 @@ class Simu(object):
                                                 cross_linking=self.protocol.crosslink_density)
 
                     if recombination:
-                        time_stop = t // timestep_capture
-                        filament.timeseries.occupancy_state = filament.timeseries.occupancy_state[:time_stop + 1, :]
-
                         if progressbar:
                             n_pbar.update(n_timepoints - t)
                             t_pbar.update(n_timepoints - t)
