@@ -146,7 +146,6 @@ def sshic_format(input_path: str, bins_size: int, output_name: str,
 
     filename: str = input_path.split("/")[-1]
     filedir: str = dirname(input_path)
-    samp_id: str = filename.split("_")[0]
     df_unbinned: pd.DataFrame = pd.read_csv(input_path, sep=detect_delimiter(input_path))
     df_unbinned: pd.DataFrame = df_unbinned[["chr", "start", "sizes"] + probes_to_keep]
     df_binned: pd.DataFrame = rebin_contacts(df_unbinned, bin_size=bins_size)
@@ -281,11 +280,10 @@ def main(n_threads: int, ksize: int, genome_path: str, hic_path: str, filaments_
     
     # paths
     cwd = os.getcwd()
-    data_dir = join(dirname(dirname(cwd)), "data")
+    data_dir = join(dirname(cwd), "data")
     inputs_dir = join(data_dir, "inputs")
     index_dir = join(inputs_dir, "index")
     matrix_dir = join(inputs_dir, "matrix")
-    sshic_dir = join(inputs_dir, "sshic")
     if not exists(index_dir):
         os.mkdir(index_dir)
     if not exists(matrix_dir):
