@@ -25,9 +25,8 @@ def run_simulation(simu: simulation.Simu):
 
 class Batch(object):
 
-    def __init__(self, name: str, cwd: str, json_path: str, clean_cache: bool = False):
-        
-        self.uid = name
+    def __init__(self, cwd: str, json_path: str, clean_cache: bool = False):
+        self.uid = f"{json_path.split('/')[-1].split('.')[0]}--{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}"
         self.simulations: List[simulation.Simu] = []
         self.filaments: List[filament.Filament] = []
         self.genome: genome.Genome = genome.Genome(name='')
@@ -164,7 +163,6 @@ class Batch(object):
             config = json.load(file)
         batch = config["batch"]
         batch_params = batch["params"]
-
         self.protocol.build(**batch_params)
         np.random.seed(self.protocol.seed)
         random.seed(self.protocol.seed)
@@ -264,7 +262,7 @@ class Batch(object):
 
         df_simus = pd.DataFrame()
         for uid, params in enumerate(simu_params):
-            new_simu: simulation.Simu = simulation.Simu(params, uid)
+            new_simu: simulation.Simu = simulation.Simu(params)
             for setting, value in self.protocol.__dict__.items():
                 new_simu.protocol.__dict__[setting] = value
 

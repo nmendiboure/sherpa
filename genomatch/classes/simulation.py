@@ -10,8 +10,7 @@ from time import sleep
 from datetime import datetime
 from typing import List, Dict
 
-import core as core
-
+import core
 from classes.genome import Genome
 from classes.donor import Donor
 from classes.filament import Filament
@@ -22,14 +21,15 @@ from classes.records import SimuRecordsData
 
 class Simu(object):
 
-    def __init__(self, params: Dict, uid: int | str):
-        self.uid = "simu_" + str(uid)
+    def __init__(self, params: Dict):
         self.protocol: SimuProtocol = SimuProtocol()
         self.protocol.build(**params)
         self.filaments: List[Filament] = []
         self.genome: Genome = Genome.default()
         self.donors: List[Donor] = []
         self.dirs: Dict[str, str] = {}
+
+        self.uid = self.protocol.create_uid()
 
     def set_genome(self, genome: Genome):
         if not isinstance(genome, Genome):
@@ -263,9 +263,6 @@ class Simu(object):
                                                 cross_linking=self.protocol.crosslink_density)
 
                     if recombination:
-                        time_stop = t // timestep_capture
-                        filament.timeseries.occupancy_state = filament.timeseries.occupancy_state[:time_stop + 1, :]
-
                         if progressbar:
                             n_pbar.update(n_timepoints - t)
                             t_pbar.update(n_timepoints - t)

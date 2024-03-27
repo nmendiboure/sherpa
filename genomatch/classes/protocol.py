@@ -64,3 +64,18 @@ class SimuProtocol(GlobalProtocol):
     def _build(self, **kwargs):
         for attr, value in kwargs.items():
             setattr(self, attr, value)
+
+    def create_uid(self):
+        return (
+            f"{self.kon:.1e}_"
+            f"{self.koff1:.1e}_"
+            f"{self.koff2:.1e}_"
+            f"{self.ke1:.1e}_"
+            f"{self.ke2:.1e}_"
+            f"{self.prop_rad54:.1e}_"
+            f"{self.prop_rdh54:.1e}_"
+            f"{self.rad54_footprint}_"
+            f"{self.rad54_alpha}_"
+            f"{self.n_triplet}_"
+            f"{self.n_contiguous}"
+        )

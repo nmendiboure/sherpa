@@ -44,6 +44,7 @@ class Donor:
             return (
                 self.chr == obj.donor_chr and
                 self.strand == obj.donor_strand and
+                obj.donor_bin in self.bins and
                 obj.donor_positions[0] in self.positions
             )
         return False

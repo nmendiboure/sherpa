@@ -372,37 +372,24 @@ def trigger_extension(ke1: float, ke2: float, filament: Filament, donors: List[D
         and the recombination process has been engaged
     """
 
-    dloops_keys = filament.dloops.keys()
-    # Short-circuiting
-    if not dloops_keys or (ke1 == ke2 == 0):
+    if not filament.dloops or (ke1 == ke2 == 0.):
         return False
 
-    #   If last rad54 (at the terminal position of filament) is making a dloop
-    #   then try ke1
-    last_rad54: int = filament.rad54_array[-1]
-    if last_rad54 in dloops_keys and ke1 > 0:
-        last_dloop = filament.dloops[last_rad54]
-        yke1 = np.random.uniform(0, 1)
-        if yke1 < ke1:
-            filament.records_data["recombination_trigger_timepoint"] = filament.time
-            filament.records_data["recombination_filament_location"] = last_dloop.end
-            filament.records_data["recombination_donor_type"] = "homologous" if any(
-                last_dloop.donor_bin in donor.bins for donor in donors) else "heterologous"
-            filament.records_data["recombination_type"] = "terminal"
-            return True
+    key = random.choice(list(filament.dloops.keys()))
+    dloop = filament.dloops[key]
 
-    #   if the terminal rad54 does not form dloop, but another internal rad54 does then try ke2
-    if ke2 > 0:
-        chosen_rad54 = np.random.choice(list(dloops_keys))
-        chosen_dloop = filament.dloops[chosen_rad54]
-        yke2 = np.random.uniform(0, 1)
-        if yke2 < ke2:
-            filament.records_data["recombination_trigger_timepoint"] = filament.time
-            filament.records_data["recombination_filament_location"] = chosen_dloop.end
-            filament.records_data["recombination_donor_type"] = "homologous" if any(
-                chosen_dloop.donor_bin in donor.bins for donor in donors) else "heterologous"
-            filament.records_data["recombination_type"] = "internal"
-            return True
+    recombination_type = "terminal" if dloop.end == filament.size - 1 else "internal"
+    ke = ke1 if recombination_type == "terminal" else ke2
+
+    if random.random() < ke:
+        donor_type = "homologous" if any(donor.is_matched(dloop) for donor in donors) else "heterologous"
+        filament.records_data.update({
+            "recombination_trigger_timepoint": filament.time,
+            "recombination_filament_location": dloop.end,
+            "recombination_donor_type": donor_type,
+            "recombination_type": recombination_type,
+        })
+        return True
 
     return False
 
