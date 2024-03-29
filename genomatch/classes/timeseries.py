@@ -147,7 +147,7 @@ class Timeseries(object):
 
             fig.update_layout(
                 title=dict(text=f"Aggregated Dloop Capture on {donor} for {self.filament_name}, "
-                                f"probability of experimental\n detection according to crosslink density",
+                                f"probability of experimental detection according to crosslink density",
                            font=dict(size=22)),
                 xaxis_title=dict(text="Time (no. unit)", font=dict(size=22)),
                 yaxis_title=dict(text="Probability of detection", font=dict(size=22)),
@@ -173,7 +173,7 @@ class Timeseries(object):
         prot54_positions[rad54_positions.ravel()] = 5
         prot54_positions[rdh54_positions.ravel()] = 6
 
-        output_path = join(plots_dir, "traces", f"{self.filament_name}_occupancy_states_{cell}.png")
+        output_path = join(plots_dir, "kymographes", f"{self.filament_name}_occupancy_states_{cell}.png")
 
         colors_mat_all = {
             0: 'rgb(240,240,240)',
@@ -357,6 +357,8 @@ class Timeseries(object):
         fig.write_image(output_path, format="png")
 
     def dloops_barplots(self, plots_dir: str, sieve: Optional[float] = 0.):
+        # TODO : find a better and clearer representation
+
         # Define chromosome colors
         chr_colors = [
             '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b',
@@ -401,9 +403,9 @@ class Timeseries(object):
 
         fig.update_layout(
             barmode='stack',
-            title=f"Sizes of dLoops by Bin for {self.filament_name}",
+            title=f"Sizes of D-loops by Bin for {self.filament_name}",
             xaxis_title="Bin",
-            yaxis_title="DLoop Size",
+            yaxis_title="Cumulative size of D-loops",
             legend_title="Chromosome",
             width=self.width,
             height=self.height

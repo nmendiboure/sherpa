@@ -217,9 +217,9 @@ class Batch(object):
         if filament_selection != "all":
             filaments_seq = {name: seq for name, seq in filaments_seq.items() if name in filament_selection}
 
-        for name, seq in filaments_seq.items():
-            index_path: str = join(filament_index_dir, f"{name}_kmersIndex{bin_suffix}.pkl")
-            matrix_path: str = join(filament_matrix_dir, f"{name}_kmersMat{bin_suffix}.npz")
+        for fil, seq in filaments_seq.items():
+            index_path: str = join(filament_index_dir, f"{fil}_{genome_name}_kmersIndex{bin_suffix}.pkl")
+            matrix_path: str = join(filament_matrix_dir, f"{fil}_{genome_name}_kmersMat{bin_suffix}.npz")
             if not exists(index_path):
                 raise ValueError(
                     f"file '{index_path}' does not exist.\n"  f"You need to create the index file (.pkl). \n" 
@@ -238,11 +238,11 @@ class Batch(object):
             kmers_npz = np.load(matrix_path)
             kmers_matrix = kmers_npz['mat']
 
-            new_filament = filament.Filament(sequence=seq, name=name, ksize=self.protocol.ksize)
+            new_filament = filament.Filament(sequence=seq, name=fil, ksize=self.protocol.ksize)
             new_filament.init_kmers(index=kmers_index, matrix=kmers_matrix, plot_dir=self.dirs['batch'])
             self.filaments.append(new_filament)
 
-            print(f"Filament {name} of length {new_filament.size} bp")
+            print(f"Filament {fil} of length {new_filament.size} bp")
             print(f"has been created and added to the batch")
 
         self.make_logfile(3)

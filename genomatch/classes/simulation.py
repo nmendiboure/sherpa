@@ -79,7 +79,7 @@ class Simu(object):
 
         self.dirs['simu'] = join(self.dirs['batch'], self.uid)
         self.dirs['timeseries'] = join(self.dirs['simu'], 'timeseries')
-        self.dirs['traces'] = join(self.dirs['simu'], 'traces')
+        self.dirs['kymographes'] = join(self.dirs['simu'], 'kymographes')
 
         self.dirs['records'] = join(self.dirs['simu'], 'records')
         self.dirs['bins'] = join(self.dirs['simu'], 'bins')
@@ -101,9 +101,9 @@ class Simu(object):
             os.makedirs(join(self.dirs['plots'], "trajectories"))
             os.makedirs(join(self.dirs['plots'], "heatmaps"))
             os.makedirs(join(self.dirs['plots'], "barplots"))
-            os.makedirs(join(self.dirs['plots'], "traces"))
+            os.makedirs(join(self.dirs['plots'], "kymographes"))
 
-        os.makedirs(self.dirs['traces'])
+        os.makedirs(self.dirs['kymographes'])
         self.make_logfile()
 
     def compress(self):
@@ -277,7 +277,7 @@ class Simu(object):
                     h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
                     #   go next time step
 
-                filament.save("occupancy_states", join(self.dirs["traces"]))
+                filament.save("occupancy_states", join(self.dirs["kymographes"]))
                 simu_records.update(filament=filament.name, cell=filament.cell, data=filament.records_data)
                 if cell < self.protocol.n_plots and self.protocol.plot:
                     filament.plot("occupancy_states", join(self.dirs["plots"]), cell=cell)
