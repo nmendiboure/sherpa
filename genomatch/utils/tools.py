@@ -18,13 +18,6 @@ def is_debug() -> bool:
             return True
 
 
-def uncompress_genome(path: str):
-    if not os.path.exists(path + 'yeast-genome/'):
-        tar = tarfile.open(path + 'yeast-genome.tar.bz2', 'r:bz2')
-        tar.extractall(path=path)
-        tar.close()
-
-
 def detect_delimiter(path: str):
     with open(path, 'r') as file:
         contents = file.read()
@@ -56,20 +49,6 @@ def sort_by_chr(
     df.index = range(len(df))
 
     return df
-
-
-def split_chr_in_bins(bin_size: int):
-    chr_bins = []
-    chr_sizes = {"chr1": 230218, "chr2": 813184, "chr3": 316620, "chr4": 1531933, "chr5": 576874,
-                 "chr6": 270161, "chr7": 1090940, "chr8": 562643, "chr9": 439888, "chr10": 745751,
-                 "chr11": 666816, "chr12": 1078177, "chr13": 924431, "chr14": 784333, "chr15": 1091291,
-                 "chr16": 948066}
-
-    for chrom, size in chr_sizes.items():
-        nb_bins = size // bin_size + 1
-        for bbin in range(nb_bins):
-            chr_bins.append(chrom + '_' + str(bbin*bin_size) + '_' + str((bbin+1)*bin_size))
-    return chr_bins
 
 
 if __name__ == '__main__':
