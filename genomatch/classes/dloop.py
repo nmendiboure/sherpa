@@ -1,4 +1,4 @@
-from classes.fragment import Fragment
+from genomatch.classes.fragment import Fragment
 from typing import List
 
 

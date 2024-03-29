@@ -10,7 +10,7 @@ from itertools import product
 from multiprocessing import Pool
 from typing import List
 
-from classes.genome import Genome
+from genomatch.classes.genome import Genome
 from utils.regex import find_kmers_index
 from utils.tools import sort_by_chr, detect_delimiter
 
