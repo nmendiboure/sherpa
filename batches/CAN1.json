@@ -1,0 +1,57 @@
+{
+  "batch": {
+    "params": {
+      "seed": 999,
+      "n_timepoints": 100000,
+      "timestep_capture": 10,
+      "n_cpu": 1,
+      "n_cells": 50,
+      "binsize": 20000,
+      "profiler": false,
+      "progressbar": true,
+      "n_plots": 10,
+      "plot": true,
+      "compress": false
+    }
+  },
+  "genome": {
+    "name": "S288c-Can1",
+    "description": "S288c reference genome with donor LY seq in Can1 locus",
+    "fasta": "/home/nicolas/Documents/Projects/dna_repair/data/inputs/S288c-Can1.fa"
+  },
+  "filaments": {
+    "selection": ["LY"],
+    "sequences_path": "/home/nicolas/Documents/Projects/dna_repair/data/inputs/filaments_sequences.json",
+    "matrix_dir": "/home/nicolas/Documents/Projects/dna_repair/data/inputs/matrix",
+    "index_dir": "/home/nicolas/Documents/Projects/dna_repair/data/inputs/index"
+  },
+  "donors": [
+    {
+      "name": "can1",
+      "chr": 5,
+      "strand": 1,
+      "start": 33026,
+      "end": 35095
+    }
+  ],
+  "simu": {
+    "mode": "sequential",
+    "params":[
+      {
+        "kon": 0.001,
+        "koff1": 0.1,
+        "koff2": 0.01,
+        "ke1": 1e-05,
+        "ke2": 1e-05,
+        "prop_rad54": 0.003,
+        "prop_rdh54": 0.002,
+        "rad54_footprint": 30,
+        "rad54_alpha": 3,
+        "n_triplet": 1,
+        "n_contiguous": 1
+      }
+    ]
+  }
+}
+
+
