@@ -138,7 +138,7 @@ class Timeseries(object):
             fig = go.Figure()
             fig.add_trace(
                 go.Scatter(
-                    x=np.arange(matrix.shape[1]),
+                    x=np.arange(matrix.shape[1]) * self.timestep_capture,
                     y=matrix[ii_d, :],
                     mode='lines',
                     name=donor

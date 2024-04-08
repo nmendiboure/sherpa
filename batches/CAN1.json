@@ -1,11 +1,11 @@
 {
   "batch": {
     "params": {
-      "seed": 999,
-      "n_timepoints": 100000,
-      "timestep_capture": 10,
+      "seed": 1999,
+      "n_timepoints": 1000000,
+      "timestep_capture": 1000,
       "n_cpu": 1,
-      "n_cells": 50,
+      "n_cells": 100,
       "binsize": 20000,
       "profiler": false,
       "progressbar": true,
@@ -27,7 +27,7 @@
   },
   "donors": [
     {
-      "name": "can1",
+      "name": "CAN1",
       "chr": 5,
       "strand": 1,
       "start": 33026,
@@ -40,9 +40,9 @@
       {
         "kon": 0.001,
         "koff1": 0.1,
-        "koff2": 0.01,
-        "ke1": 1e-05,
-        "ke2": 1e-05,
+        "koff2": 0.001,
+        "ke1": 1e-06,
+        "ke2": 1e-06,
         "prop_rad54": 0.003,
         "prop_rdh54": 0.002,
         "rad54_footprint": 30,
