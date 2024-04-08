@@ -11,8 +11,8 @@ from multiprocessing import Pool
 from typing import List
 
 from genomatch.classes.genome import Genome
-from utils.regex import find_kmers_index
-from utils.tools import sort_by_chr, detect_delimiter
+from genomatch.utils.regex import find_kmers_index
+from genomatch.utils.tools import sort_by_chr, detect_delimiter
 
 
 def build_bins_from_genome(bin_size: int):

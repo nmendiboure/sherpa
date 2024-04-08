@@ -270,7 +270,7 @@ def extension(genome: Genome, filament: Filament, donors: List[Donor],
 """
 
 
-def dloop_formation(genome: Genome, filament: Filament, fragment: Fragment, donors: List[Donor]):
+def dloop_formation(filament: Filament, fragment: Fragment, donors: List[Donor]):
 
     #  We create a new dloop from the fragment
     #  Actually, we just copy the fragment attributes to the new_dloop object
@@ -337,7 +337,7 @@ def invasion(genome: Genome, filament: Filament, donors: List[Donor], kon: float
     if not go_dloop:
         return
     else:
-        dloop_formation(filament=filament, fragment=fragment, donors=donors, genome=genome)
+        dloop_formation(filament=filament, fragment=fragment, donors=donors)
 
 
 """"
