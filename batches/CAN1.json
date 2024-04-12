@@ -2,8 +2,8 @@
   "batch": {
     "params": {
       "seed": 1999,
-      "n_timepoints": 1000000,
-      "timestep_capture": 1000,
+      "n_timepoints": 500000,
+      "timestep_capture": 100,
       "n_cpu": 1,
       "n_cells": 100,
       "binsize": 20000,
@@ -40,9 +40,9 @@
       {
         "kon": 0.001,
         "koff1": 0.1,
-        "koff2": 0.001,
-        "ke1": 1e-06,
-        "ke2": 1e-06,
+        "koff2": 0.004,
+        "ke1": 1e-04,
+        "ke2": 1e-04,
         "prop_rad54": 0.003,
         "prop_rdh54": 0.002,
         "rad54_footprint": 30,
