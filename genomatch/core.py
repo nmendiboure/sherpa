@@ -70,7 +70,7 @@ def find_closest_upper(array: np.ndarray, value: int) -> int:
         return array[array > value].min()
 
 
-def check_for_overlaps(filament: fl.Filament, fragment: fg.Fragment):
+def check_for_overlaps(filament: fl.Filament, fragment: fg.Fragment) -> None:
     """
     ####################################
     #####    CHECK FOR OVERLAPS    #####
@@ -275,7 +275,7 @@ def extension(
 """
 
 
-def dloop_formation(filament: fl.Filament, fragment: fg.Fragment, donors: list[do.Donor]):
+def dloop_formation(filament: fl.Filament, fragment: fg.Fragment, donors: list[do.Donor]) -> None:
 
     #  We create a new dloop from the fragment
     #  Actually, we just copy the fragment attributes to the new_dloop object
@@ -334,8 +334,12 @@ def invasion(
         return
 
     extension(
-        genome=genome, filament=filament, donors=donors,
-        fragment=fragment, n_triplet=n_triplet, n_contiguous=n_contiguous
+        genome=genome,
+        filament=filament,
+        donors=donors,
+        fragment=fragment,
+        n_triplet=n_triplet,
+        n_contiguous=n_contiguous
     )
 
     go_dloop = False
@@ -426,6 +430,7 @@ def fragment_disruption(filament: fl.Filament, koff1: float) -> None:
 
     if random.random() < koff1:
         filament.fragments.pop(fragment.uid)
+        filament.records_data["koff1_disruptions_count"] += 1
         
         
 def dloop_disruption(filament: fl.Filament, koff2: float) -> None:
@@ -438,3 +443,4 @@ def dloop_disruption(filament: fl.Filament, koff2: float) -> None:
 
     if random.random() < koff2:
         filament.dloops.pop(dloop.uid)
+        filament.records_data["koff2_disruptions_count"] += 1
