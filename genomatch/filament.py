@@ -66,17 +66,6 @@ class Filament(object):
         self.kmers_occ: np.ndarray = np.zeros(self.n_sites, dtype=np.int64)
         self.kmers_proba: np.ndarray = np.zeros(self.n_sites, dtype=np.float64)
 
-    def __deepcopy__(self, memo):
-        cls = self.__class__
-        result = cls.__new__(cls)
-        memo[id(self)] = result
-        for k, v in self.__dict__.items():
-            if k == "_Filament__records_data":
-                setattr(result, k, deepcopy(v, memo))
-            else:
-                setattr(result, k, deepcopy(v, memo))
-        return result
-
     @property
     def cell(self) -> int:
         return sg.Singleton().get_cell()
