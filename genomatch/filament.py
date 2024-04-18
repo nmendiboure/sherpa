@@ -8,13 +8,13 @@ from copy import deepcopy
 from typing import List, Dict, Set, Optional, Tuple
 from collections import defaultdict
 
-from genomatch.kmer import Kmer
-from genomatch.genome import Genome
-from genomatch.fragment import Fragment
-from genomatch.dloop import Dloop
-from genomatch.donor import Donor
-from genomatch.timeseries import Timeseries
-from genomatch.singleton import Singleton
+import genomatch.singleton as sg
+import genomatch.timeseries as ts
+import genomatch.genome as gn
+import genomatch.fragment as fg
+import genomatch.dloop as dl
+import genomatch.donor as do
+import genomatch.kmer as km
 
 
 class Filament(object):
@@ -39,11 +39,11 @@ class Filament(object):
         self.sites: np.array = np.arange(self.n_sites)
         self.prot54_locked_sites: np.array = np.array([], dtype=int)
 
-        self.kmers: List[Kmer] = []
+        self.kmers: List[km.Kmer] = []
         self.kmers_occ: np.ndarray = np.zeros(self.n_sites, dtype=np.int64)
         self.kmers_proba: np.ndarray = np.zeros(self.n_sites, dtype=np.float64)
-        self.fragments: Dict[int: Fragment] = {}
-        self.dloops: Dict[int: Dloop] = {}
+        self.fragments: Dict[int: fg.Fragment] = {}
+        self.dloops: Dict[int: dl.Dloop] = {}
 
         self.prot54_matrix: np.ndarray = np.array([], dtype=int)
         self.rad54_matrix: np.ndarray = np.array([], dtype=int)
@@ -53,7 +53,7 @@ class Filament(object):
         self.rad54_array: np.array = np.array([], dtype=int)
         self.rdh54_array: np.array = np.array([], dtype=int)
         
-        self.timeseries: Timeseries = Timeseries.default()
+        self.timeseries: ts.Timeseries = ts.Timeseries.default()
         self.records_data: Dict[str, float | int | str] = {}
 
     def __deepcopy__(self, memo):
@@ -69,11 +69,11 @@ class Filament(object):
 
     @property
     def cell(self) -> int:
-        return Singleton().get_cell()
+        return sg.Singleton().get_cell()
 
     @property
     def time(self) -> int:
-        return Singleton().get_timepoint()
+        return sg.Singleton().get_timepoint()
 
     """
     #############################
@@ -108,7 +108,15 @@ class Filament(object):
             self.timeseries.save(attr="occupancy_states", path=f"{dir}/{self.name}_trace_matrix.npz",
                                  rad54=self.rad54_array, rdh54=self.rdh54_array)
 
-    def plot(self, attr: str, plots_dir: str, cell: Optional[int] = 0, n_plots: Optional[int] = 10, **kwargs) -> None:
+    def plot(
+            self,
+            attr: str,
+            plots_dir: str,
+            cell: Optional[int] = 0,
+            n_plots: Optional[int] = 10,
+            **kwargs
+    ) -> None:
+
         if attr == "timeseries":
             self.timeseries.plot_trajectory(attr="associations_matrix", plots_dir=plots_dir, n_plots=n_plots)
             self.timeseries.plot_trajectory(attr="heterologies_matrix", plots_dir=plots_dir, n_plots=n_plots)
@@ -151,7 +159,7 @@ class Filament(object):
     def init_timeseries(self, n_tp: int, timestep_capture: int, n_cells,
                         donors_names: List[str], bins_names: List[str]) -> None:
 
-        self.timeseries = Timeseries(
+        self.timeseries = ts.Timeseries(
             n_tp=n_tp, ts=timestep_capture, n_cells=n_cells, name=self.name,
             size=self.size, donors_names=donors_names, bins_names=bins_names)
         
@@ -204,12 +212,17 @@ class Filament(object):
     #############################################
     """
 
-    def init_kmers(self, index: Dict[str, np.ndarray], matrix: np.ndarray, plot_dir: Optional[str] = None):
+    def init_kmers(
+            self,
+            index: Dict[str, np.ndarray],
+            matrix: np.ndarray,
+            plot_dir: Optional[str] = None
+    ) -> None:
 
         kmers_list: List = []
         for i in range(self.n_sites):
             kmer_seq: str = str.lower(self.sequence[i: i + self.ksize])
-            new_kmer: Kmer = Kmer(sequence=kmer_seq, uid=i)
+            new_kmer: km.Kmer = km.Kmer(sequence=kmer_seq, uid=i)
             new_kmer.genome_count = index[kmer_seq].shape[0]
             new_kmer.matrix = index[kmer_seq]
             self.kmers_occ[i] = new_kmer.genome_count
@@ -224,7 +237,13 @@ class Filament(object):
         if plot_dir is not None:
             self.kmers_distribution_scatter(plot_dir)
         
-    def kmers_distribution_scatter(self, output_dir: str, mean: bool = True, median: bool = True):
+    def kmers_distribution_scatter(
+            self,
+            output_dir: str,
+            mean: bool = True,
+            median: bool = True
+    )-> None:
+
         """
         Create a scatter plot of the distribution of kmers and save it to a file.
 
@@ -337,7 +356,13 @@ class Filament(object):
     @staticmethod
     @numba.njit
     def __get_open_sites(
-            n_sites: int, ksize: int, locked_sites: np.array, starts_array: np.array, ends_array: np.array) -> np.array:
+            n_sites: int,
+            ksize: int,
+            locked_sites: np.array,
+            starts_array: np.array,
+            ends_array: np.array
+    ) -> np.array:
+
         n = ksize - 1
         occupancy: np.array = np.zeros(n_sites, dtype=np.int8)
         occupancy[locked_sites] = 1
@@ -382,7 +407,12 @@ n_
 
     @staticmethod
     @numba.njit
-    def __get_n_free_sites(open_sites_bool: np.array, sites_array: np.array, ksize: int,) -> int:
+    def __get_n_free_sites(
+            open_sites_bool: np.array,
+            sites_array: np.array,
+            ksize: int
+    ) -> int:
+
         sites = sites_array[open_sites_bool]
         spacing = np.diff(sites)
         overlapping_sites = np.sum(spacing == 1)
@@ -415,7 +445,14 @@ n_
                     if np.isnan(self.records_data["50%_homologous_timepoint"]):
                         self.records_data["50%_homologous_timepoint"] = self.time
 
-    def update_capture(self, t: int, genome: Genome, donors: List[Donor], cross_linking: int):
+    def update_capture(
+            self,
+            t: int,
+            genome: gn.Genome,
+            donors: List[do.Donor],
+            cross_linking: int
+    ) -> None:
+
         """
         Update the filament occupancy state and contact matrices based on the current state
         of fragments and D-loops. Count the number of contacts in every genome bins.

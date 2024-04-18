@@ -3,14 +3,14 @@ import random
 import bisect
 from typing import List, Dict
 
-from genomatch.filament import Filament
-from genomatch.fragment import Fragment
-from genomatch.dloop import Dloop
-from genomatch.genome import Genome
-from genomatch.donor import Donor
+import genomatch.genome as gn
+import genomatch.filament as fl
+import genomatch.fragment as fg
+import genomatch.dloop as dl
+import genomatch.donor as do
 
 
-def kmer_sampling(genome: Genome, filament: Filament, kon: float) -> Fragment | None:
+def kmer_sampling(genome: gn.Genome, filament: fl.Filament, kon: float) -> fg.Fragment | None:
     """
     ##################################################
     #######   GENOME WIDE SEARCH KMER SEEDING  #######
@@ -41,7 +41,7 @@ def kmer_sampling(genome: Genome, filament: Filament, kon: float) -> Fragment | 
     donor_strand, donor_start = kmer.compute_locus(chr_id=donor_chr, bin_id=donor_bin)
 
     match_seq = filament.kmers[match].sequence
-    fragment = Fragment(uid=match, sequence=match_seq, )
+    fragment = fg.Fragment(uid=match, sequence=match_seq, )
     fragment.creation_time = filament.time
     fragment.start = match
     fragment.end = match + filament.ksize - 1
@@ -71,7 +71,7 @@ def find_closest_upper(array: np.ndarray, value: int) -> int:
         return array[array > value].min()
 
 
-def check_for_overlaps(filament: Filament, fragment: Fragment):
+def check_for_overlaps(filament: fl.Filament, fragment: fg.Fragment):
     """
     ####################################
     #####    CHECK FOR OVERLAPS    #####
@@ -103,8 +103,14 @@ def check_for_overlaps(filament: Filament, fragment: Fragment):
         filament.fragments.pop(frag.uid)
 
 
-def extension(genome: Genome, filament: Filament, donors: List[Donor],
-              fragment: Fragment, n_triplet: int, n_contiguous: int):
+def extension(
+        genome: gn.Genome, 
+        filament: fl.Filament,
+        donors: List[do.Donor],
+        fragment: fg.Fragment,
+        n_triplet: int, 
+        n_contiguous: int
+) -> None:
 
     """
     ##################################################
@@ -270,13 +276,13 @@ def extension(genome: Genome, filament: Filament, donors: List[Donor],
 """
 
 
-def dloop_formation(filament: Filament, fragment: Fragment, donors: List[Donor]):
+def dloop_formation(filament: fl.Filament, fragment: fg.Fragment, donors: List[do.Donor]):
 
     #  We create a new dloop from the fragment
     #  Actually, we just copy the fragment attributes to the new_dloop object
     #  Note that we can also create a new_dloop from two dloops, to give a "merged" dloop or "mega_dloop"
 
-    new_dloop = Dloop.from_fragment(fragment, filament.time)
+    new_dloop = dl.Dloop.from_fragment(fragment, filament.time)
 
     """
     recording dloop information
@@ -309,7 +315,14 @@ def dloop_formation(filament: Filament, fragment: Fragment, donors: List[Donor])
     filament.dloops[new_dloop.uid] = new_dloop
 
 
-def invasion(genome: Genome, filament: Filament, donors: List[Donor], kon: float, n_triplet: int, n_contiguous: int):
+def invasion(
+        genome: gn.Genome,
+        filament: fl.Filament,
+        donors: List[do.Donor],
+        kon: float,
+        n_triplet: int,
+        n_contiguous: int
+) -> None:
 
     """
     Parameters
@@ -347,11 +360,16 @@ def invasion(genome: Genome, filament: Filament, donors: List[Donor], kon: float
 """
 
 
-def trigger_extension(ke1: float, ke2: float, filament: Filament, donors: List[Donor]) -> bool:
+def trigger_extension(
+        ke1: float,
+        ke2: float,
+        filament: fl.Filament,
+        donors: List[do.Donor]
+) -> bool:
 
     """
     Determine the probability of starting an extension based on the given
-    probabilities (ke1, ke2) and the properties of Filament object.
+    probabilities (ke1, ke2) and the properties of fl.Filament object.
 
     Parameters
     ----------
@@ -359,7 +377,7 @@ def trigger_extension(ke1: float, ke2: float, filament: Filament, donors: List[D
         Probability to stop the homology search if we have a terminal dloop.
     ke2 : float
         Probability to stop the homology search if we have an internal dloop.
-    filament : Filament Object
+    filament : fl.Filament Object
         A filament object containing current filament identity, length,
         sequence, and kmer.
     donors : List
@@ -394,7 +412,7 @@ def trigger_extension(ke1: float, ke2: float, filament: Filament, donors: List[D
     return False
 
 
-def fragment_disruption(filament: Filament, koff1: float):
+def fragment_disruption(filament: fl.Filament, koff1: float) -> None:
 
     if not filament.fragments:
         return
@@ -411,7 +429,7 @@ def fragment_disruption(filament: Filament, koff1: float):
         filament.fragments.pop(fragment.uid)
         
         
-def dloop_disruption(filament: Filament, koff2: float):
+def dloop_disruption(filament: fl.Filament, koff2: float) -> None:
 
     if not filament.dloops:
         return

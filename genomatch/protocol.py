@@ -1,4 +1,4 @@
-import genomatch.tools as tools
+import genomatch.utils as tools
 
 class GlobalProtocol(object):
     """Class for the global simulation protocol."""

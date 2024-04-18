@@ -10,9 +10,9 @@ from itertools import product
 from multiprocessing import Pool
 from typing import List
 
-from genomatch.genome import Genome
-from genomatch.regex import find_kmers_index
-from genomatch.tools import sort_by_chr, detect_delimiter
+import genomatch.genome as gn
+import genomatch.regex as regex
+import genomatch.utils as utils
 
 
 def build_bins_from_genome(bin_size: int):
@@ -65,7 +65,7 @@ def rebin_contacts(df_unbinned: pd.DataFrame, bin_size: int):
     df_binned_contacts.drop(columns=["start_bin", "end_bin"], inplace=True)
 
     df_binned_contacts = df_binned_contacts.groupby(["chr", "chr_bins"]).sum().reset_index()
-    df_binned_contacts = sort_by_chr(df_binned_contacts, 'chr_bins')
+    df_binned_contacts = utils.sort_by_chr(df_binned_contacts, 'chr_bins')
     df_binned_contacts = pd.merge(df_binned_template, df_binned_contacts,  on=['chr', 'chr_bins'], how='left')
     df_binned_contacts.drop(columns=["start", "end", "sizes"], inplace=True)
     df_binned_contacts.fillna(0, inplace=True)
@@ -145,12 +145,12 @@ def sshic_format(input_path: str, bins_size: int, output_name: str,
 
     filename: str = input_path.split("/")[-1]
     filedir: str = dirname(input_path)
-    df_unbinned: pd.DataFrame = pd.read_csv(input_path, sep=detect_delimiter(input_path))
+    df_unbinned: pd.DataFrame = pd.read_csv(input_path, sep=utils.detect_delimiter(input_path))
     df_unbinned: pd.DataFrame = df_unbinned[["chr", "start", "sizes"] + probes_to_keep]
     df_binned: pd.DataFrame = rebin_contacts(df_unbinned, bin_size=bins_size)
 
     df_binned = df_binned.groupby(by=["chr", "chr_bins", "genome_bins"], as_index=False).mean(numeric_only=True)
-    df_binned = sort_by_chr(df_binned, 'chr_bins')
+    df_binned = utils.sort_by_chr(df_binned, 'chr_bins')
     df_binned = df_binned[~df_binned["chr"].isin(excluded_chromosomes)]
 
     df_freq = df_binned[["chr", "genome_bins", "chr_bins"]]
@@ -187,8 +187,8 @@ def index_kmer(args):
     genome_count = 0
     kmer_occ = []
     for chr_id, chr_sequence in genome.chr_sequences.items():
-        watson_positions = find_kmers_index(chr_sequence[1], kmer)
-        crick_positions = find_kmers_index(chr_sequence[-1], kmer)
+        watson_positions = regex.find_kmers_index(chr_sequence[1], kmer)
+        crick_positions = regex.find_kmers_index(chr_sequence[-1], kmer)
         genome_count += len(watson_positions) + len(crick_positions)
         for w_pos in watson_positions:
             binn = w_pos // binning * binning
@@ -206,7 +206,7 @@ def index_kmer(args):
     return kmer, kmer_occ
 
 
-def index_all_kmers(genome: Genome, kmers: list, ksize: int, binning: int, cpu: int = 1):
+def index_all_kmers(genome: gn.Genome, kmers: list, ksize: int, binning: int, cpu: int = 1):
     args = [(ii_k, kmer, ksize, genome, binning) for ii_k, kmer in enumerate(kmers)]
     if cpu > 1:
         with Pool(cpu) as p:
@@ -290,7 +290,7 @@ def main(n_threads: int, ksize: int, genome_path: str, hic_path: str, filaments_
 
     # genome
     genome_name = genome_path.split("/")[-1].split(".")[0]
-    genome = Genome(genome_name)
+    genome = gn.Genome(genome_name)
     genome.read_fasta(genome_path)
 
     chr_info = {
