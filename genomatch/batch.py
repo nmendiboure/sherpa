@@ -8,7 +8,6 @@ import pandas as pd
 import random
 import pickle
 import itertools
-from typing import List, Optional, Dict
 from datetime import datetime
 import concurrent.futures
 
@@ -27,10 +26,10 @@ class Batch(object):
 
     def __init__(self, cwd: str, json_path: str, clean_cache: bool = False):
         self.uid = f"{json_path.split('/')[-1].split('.')[0]}--{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}"
-        self.simulations: List[simulation.Simu] = []
-        self.filaments: List[filament.Filament] = []
+        self.simulations: list[simulation.Simu] = []
+        self.filaments: list[filament.Filament] = []
         self.genome: genome.Genome = genome.Genome(name='')
-        self.donors: List[donor.Donor] = []
+        self.donors: list[donor.Donor] = []
         self.dirs: dict = {}
         self.protocol: protocol.GlobalProtocol = protocol.GlobalProtocol()
 
@@ -98,7 +97,7 @@ class Batch(object):
                     log.write(f"Filament {fil.name} of length {fil.size} bp \n")
                 log.write("\n")
 
-    def build_dirs(self, cwd: str, clean: Optional[bool] = False):
+    def build_dirs(self, cwd: str, clean: bool = False):
         """
         Build the directory structure for the batch and its simulations.
 
@@ -212,7 +211,7 @@ class Batch(object):
             raise ValueError(f"file '{filaments_seq_path}' does not exist.")
 
         with open(filaments_seq_path, 'r') as file:
-            filaments_seq: Dict[str, str] = json.load(file)
+            filaments_seq: dict[str, str] = json.load(file)
 
         if filament_selection != "all":
             filaments_seq = {name: seq for name, seq in filaments_seq.items() if name in filament_selection}

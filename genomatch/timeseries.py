@@ -4,7 +4,6 @@ from os.path import join
 from plotly.subplots import make_subplots
 import plotly.graph_objs as go
 
-from typing import List, Optional, Dict
 
 
 class Timeseries(object):
@@ -13,15 +12,15 @@ class Timeseries(object):
     def default(cls):
         return cls(n_tp=1, ts=1, n_cells=1, name="", size=1, donors_names=[], bins_names=[])
 
-    def __init__(self, n_tp: int, ts: int, n_cells: int, name: str, size: int, donors_names: List[str], bins_names: List[str]):
+    def __init__(self, n_tp: int, ts: int, n_cells: int, name: str, size: int, donors_names: list[str], bins_names: list[str]):
         # private :
         self.n_timepoints: int = n_tp
         self.timestep_capture: int = ts
         self.n_cells: int = n_cells
         self.filament_name: str = name
         self.filament_size: int = size
-        self.donors_names: List[str] = donors_names
-        self.bins_names: List[str] = bins_names
+        self.donors_names: list[str] = donors_names
+        self.bins_names: list[str] = bins_names
 
         self.width: int = 1920
         self.height: int = 1080
@@ -45,12 +44,12 @@ class Timeseries(object):
         self.bins_contacts_dloops: np.ndarray = np.zeros(
             (self.n_timepoints // self.timestep_capture, len(self.bins_names)), dtype=int)
 
-        self.dloops_sizes: Dict[str, List[int]] = {b: [] for b in self.bins_names}
+        self.dloops_sizes: dict[str, list[int]] = {b: [] for b in self.bins_names}
 
         self.occupancy_states: np.ndarray = np.zeros(
             (self.n_timepoints // self.timestep_capture, self.filament_size), dtype=int)
 
-    def set_resolution(self, quality: Optional[str], width: Optional[int], height: Optional[int]) -> None:
+    def set_resolution(self, quality: str, width: int, height: int) -> None:
         if quality is not None:
             if quality == "very_low":
                 self.width = 1024
@@ -92,7 +91,7 @@ class Timeseries(object):
     ############################
     """
 
-    def plot_trajectory(self, attr: str, plots_dir: str, n_plots: Optional[int] = 10):
+    def plot_trajectory(self, attr: str, plots_dir: str, n_plots: int = 10) -> None:
 
         if not hasattr(self, attr):
             raise AttributeError(f"Timeseries object has no attribute {attr}")
@@ -261,8 +260,14 @@ class Timeseries(object):
 
         fig.write_image(output_path, format="png")
 
-    def bins_heatmap(self, plots_dir: str, contact_type: str, color_scale: str,
-                     sieve: Optional[float] = 0., log_scale: Optional[bool] = False):
+    def bins_heatmap(
+            self,
+            plots_dir: str,
+            contact_type: str,
+            color_scale: str,
+            sieve: float = 0.,
+            log_scale: bool = False
+    ) -> None:
 
         if contact_type == "all":
             matrix = self.bins_contacts_all
@@ -356,7 +361,7 @@ class Timeseries(object):
 
         fig.write_image(output_path, format="png")
 
-    def dloops_barplots(self, plots_dir: str, sieve: Optional[float] = 0.):
+    def dloops_barplots(self, plots_dir: str, sieve: float = 0.) -> None:
         # TODO : find a better and clearer representation
 
         # Define chromosome colors
@@ -365,7 +370,7 @@ class Timeseries(object):
             '#e377c2', '#7f7f7f', '#bcbd22', '#17becf', '#aec7e8', '#ffbb78',
             '#98df8a', '#ff9896', '#c5b0d5', '#c49c94']
 
-        sizes: Dict[str, List[int]] = {k: sorted(v) for k, v in self.dloops_sizes.items() if len(v) > 0}
+        sizes: dict[str, list[int]] = {k: sorted(v) for k, v in self.dloops_sizes.items() if len(v) > 0}
         output_path = join(plots_dir, "barplots", f"{self.filament_name}_dloops_sizes.png")
 
         # Initialize the figure

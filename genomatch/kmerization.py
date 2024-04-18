@@ -8,7 +8,6 @@ import plotly.graph_objs as go
 from plotly.subplots import make_subplots
 from itertools import product
 from multiprocessing import Pool
-from typing import List
 
 import genomatch.genome as gn
 import genomatch.regex as regex
@@ -24,8 +23,8 @@ def build_bins_from_genome(bin_size: int):
         "mitochondrion": 85779, "chr_artificial": 7828
     }
 
-    chr_list = []
-    chr_bins = []
+    chr_list: list[str] = []
+    chr_bins: list[int] = []
     for c, l in chr_sizes.items():
         chr_list.append([c] * (l // bin_size + 1))
         chr_bins.append(np.arange(0, (l // bin_size + 1) * bin_size, bin_size))
@@ -138,7 +137,7 @@ def display_sshic_contacts(df: pd.DataFrame):
 
 
 def sshic_format(input_path: str, bins_size: int, output_name: str,
-                 probes_to_keep: List[str] = None, excluded_chromosomes: List[str] = None):
+                 probes_to_keep: list[str] = None, excluded_chromosomes: list[str] = None):
 
     if not exists(input_path):
         raise FileNotFoundError(f"Input file {input_path} not found.")

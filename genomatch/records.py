@@ -1,14 +1,13 @@
 import numpy as np
 import pandas as pd
 
-from typing import Dict, List, Any
 from os.path import join
 
 
 class SimuRecordsData(object):
 
-    def __init__(self, filaments_names: List[str], n_cells: int):
-        self.data: Dict[str, pd.DataFrame] = {}
+    def __init__(self, filaments_names: list[str], n_cells: int):
+        self.data: dict[str, pd.DataFrame] = {}
         for filament in filaments_names:
             self.data[filament] = pd.DataFrame(index=range(n_cells), columns=[
                 "associations_count",
@@ -33,7 +32,7 @@ class SimuRecordsData(object):
                 "recombination_type",
             ])
 
-    def update(self, filament: str, cell: int, data: Dict[str, Any]) -> None:
+    def update(self, filament: str, cell: int, data: dict[str, any]) -> None:
         for key, value in data.items():
             self.data[filament].loc[cell, key] = value
 
@@ -63,7 +62,7 @@ class SimuRecordsData(object):
         self.make_summary(output_dir)
 
     @staticmethod
-    def nanstat(col: List | np.array | pd.Series, func):
+    def nanstat(col, func):
         if col.notnull().any():
             return np.round(func(col), 2)
         else:
@@ -94,7 +93,7 @@ class SimuRecordsData(object):
             "terminal_recombination_percentage"
         ]
 
-        filaments: List[str] = list(self.data.keys())
+        filaments: list[str] = list(self.data.keys())
 
         n_filaments = len(filaments)
         df_mean: pd.DataFrame = pd.DataFrame(index=range(n_filaments), columns=columns1)

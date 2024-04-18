@@ -1,22 +1,23 @@
 import genomatch.utils as tools
 
+
 class GlobalProtocol(object):
     """Class for the global simulation protocol."""
 
     def __init__(self):
-        self.seed = 0
-        self.n_timepoints = 0
-        self.timestep_capture = 10
-        self.n_cpu = 0
-        self.n_cells = 0
-        self.binsize = 0
-        self.crosslink_density = 500
-        self.ksize = 8
-        self.plot = True
-        self.profiler = False
-        self.progressbar = False
-        self.compress = True
-        self.n_plots = 0
+        self.seed: int = 0
+        self.n_timepoints: int = 0
+        self.timestep_capture: int = 10
+        self.n_cpu: int = 0
+        self.n_cells: int = 0
+        self.binsize: int = 0
+        self.crosslink_density: int = 500
+        self.ksize: int = 8
+        self.plot: bool = True
+        self.profiler: bool = False
+        self.progressbar: bool = False
+        self.compress: bool = True
+        self.n_plots: int = 0
 
     def build(self, **params):
         self._build(**params)
@@ -28,7 +29,7 @@ class GlobalProtocol(object):
 
     def _checking(self):
         """
-        Set the progress bars and the profiler on False if they were enable,
+        set the progress bars and the profiler on False if they were enable,
         and if we run simulations in parallel or if we are in debug mode
         """
         if tools.is_debug() or self.n_cpu > 1:
@@ -48,17 +49,17 @@ class SimuProtocol(GlobalProtocol):
 
     def __init__(self):
         super().__init__()
-        self.kon = 0.
-        self.koff1 = 0.
-        self.koff2 = 0.
-        self.ke1 = 0.
-        self.ke2 = 0.
-        self.prop_rad54 = 0.
-        self.prop_rdh54 = 0.
-        self.rad54_footprint = 0
-        self.rad54_alpha = 0
-        self.n_triplet = None
-        self.n_contiguous = None
+        self.kon: float | int = 0.
+        self.koff1: float | int = 0.
+        self.koff2: float | int = 0.
+        self.ke1: float | int = 0.
+        self.ke2: float | int = 0.
+        self.prop_rad54: float | int = 0.
+        self.prop_rdh54: float | int = 0.
+        self.rad54_footprint: int = 0
+        self.rad54_alpha: int = 0
+        self.n_triplet: int = 0
+        self.n_contiguous: int = 0
 
     def _build(self, **kwargs):
         for attr, value in kwargs.items():

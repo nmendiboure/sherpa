@@ -1,7 +1,6 @@
 import numpy as np
 import random
 import bisect
-from typing import List, Dict
 
 import genomatch.genome as gn
 import genomatch.filament as fl
@@ -31,7 +30,7 @@ def kmer_sampling(genome: gn.Genome, filament: fl.Filament, kon: float) -> fg.Fr
         return
 
     kmer = filament.kmers[match]
-    bins_names: List[str] = genome.bins_names
+    bins_names: list[str] = genome.bins_names
     bins_cum_weights = filament.cumulative_sum_matrix
 
     x = random.random() * bins_cum_weights[match, :][-1]
@@ -106,7 +105,7 @@ def check_for_overlaps(filament: fl.Filament, fragment: fg.Fragment):
 def extension(
         genome: gn.Genome, 
         filament: fl.Filament,
-        donors: List[do.Donor],
+        donors: list[do.Donor],
         fragment: fg.Fragment,
         n_triplet: int, 
         n_contiguous: int
@@ -123,7 +122,7 @@ def extension(
     rdh54_array: np.array = filament.rdh54_array
     prot54_array: np.array = filament.prot54_array
 
-    closest_stop_idx: Dict[str, int] = {
+    closest_stop_idx: dict[str, int] = {
         '5': find_closest_lower(array=prot54_array, value=fragment.uid) if len(prot54_array) else 0,
         '3': find_closest_upper(array=prot54_array, value=fragment.uid) if len(prot54_array) else filament.size - 1
     }
@@ -131,7 +130,7 @@ def extension(
     if closest_stop_idx['5'] == 0 and closest_stop_idx['5'] not in rad54_array:
         closest_stop_idx['5'] = -1
         
-    closest_stop_type: Dict[str, str] = {
+    closest_stop_type: dict[str, str] = {
         '5': 'rad54'
         if closest_stop_idx['5'] in rad54_array else 'rdh54' if closest_stop_idx['5'] in rdh54_array else '0',
         '3': 'rad54'
@@ -276,7 +275,7 @@ def extension(
 """
 
 
-def dloop_formation(filament: fl.Filament, fragment: fg.Fragment, donors: List[do.Donor]):
+def dloop_formation(filament: fl.Filament, fragment: fg.Fragment, donors: list[do.Donor]):
 
     #  We create a new dloop from the fragment
     #  Actually, we just copy the fragment attributes to the new_dloop object
@@ -318,7 +317,7 @@ def dloop_formation(filament: fl.Filament, fragment: fg.Fragment, donors: List[d
 def invasion(
         genome: gn.Genome,
         filament: fl.Filament,
-        donors: List[do.Donor],
+        donors: list[do.Donor],
         kon: float,
         n_triplet: int,
         n_contiguous: int
@@ -364,7 +363,7 @@ def trigger_extension(
         ke1: float,
         ke2: float,
         filament: fl.Filament,
-        donors: List[do.Donor]
+        donors: list[do.Donor]
 ) -> bool:
 
     """
@@ -380,7 +379,7 @@ def trigger_extension(
     filament : fl.Filament Object
         A filament object containing current filament identity, length,
         sequence, and kmer.
-    donors : List
+    donors : list
         A list of donor object(s) containing positions, name, bin information.
 
     Returns

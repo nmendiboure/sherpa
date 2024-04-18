@@ -5,7 +5,6 @@ import numpy as np
 import plotly.graph_objs as go
 from time import time
 from copy import deepcopy
-from typing import List, Dict, Set, Optional, Tuple
 from collections import defaultdict
 
 import genomatch.singleton as sg
@@ -39,11 +38,11 @@ class Filament(object):
         self.sites: np.array = np.arange(self.n_sites)
         self.prot54_locked_sites: np.array = np.array([], dtype=int)
 
-        self.kmers: List[km.Kmer] = []
+        self.kmers: list[km.Kmer] = []
         self.kmers_occ: np.ndarray = np.zeros(self.n_sites, dtype=np.int64)
         self.kmers_proba: np.ndarray = np.zeros(self.n_sites, dtype=np.float64)
-        self.fragments: Dict[int: fg.Fragment] = {}
-        self.dloops: Dict[int: dl.Dloop] = {}
+        self.fragments: dict[int: fg.Fragment] = {}
+        self.dloops: dict[int: dl.Dloop] = {}
 
         self.prot54_matrix: np.ndarray = np.array([], dtype=int)
         self.rad54_matrix: np.ndarray = np.array([], dtype=int)
@@ -54,7 +53,7 @@ class Filament(object):
         self.rdh54_array: np.array = np.array([], dtype=int)
         
         self.timeseries: ts.Timeseries = ts.Timeseries.default()
-        self.records_data: Dict[str, float | int | str] = {}
+        self.records_data: dict[str, float | int | str] = {}
 
     def __deepcopy__(self, memo):
         cls = self.__class__
@@ -108,14 +107,7 @@ class Filament(object):
             self.timeseries.save(attr="occupancy_states", path=f"{dir}/{self.name}_trace_matrix.npz",
                                  rad54=self.rad54_array, rdh54=self.rdh54_array)
 
-    def plot(
-            self,
-            attr: str,
-            plots_dir: str,
-            cell: Optional[int] = 0,
-            n_plots: Optional[int] = 10,
-            **kwargs
-    ) -> None:
+    def plot(self, attr: str, plots_dir: str, cell: int = 0, n_plots: int = 10, **kwargs) -> None:
 
         if attr == "timeseries":
             self.timeseries.plot_trajectory(attr="associations_matrix", plots_dir=plots_dir, n_plots=n_plots)
@@ -157,7 +149,7 @@ class Filament(object):
             self.rad54_alpha = self.rad54_footprint - 1
 
     def init_timeseries(self, n_tp: int, timestep_capture: int, n_cells,
-                        donors_names: List[str], bins_names: List[str]) -> None:
+                        donors_names: list[str], bins_names: list[str]) -> None:
 
         self.timeseries = ts.Timeseries(
             n_tp=n_tp, ts=timestep_capture, n_cells=n_cells, name=self.name,
@@ -212,14 +204,9 @@ class Filament(object):
     #############################################
     """
 
-    def init_kmers(
-            self,
-            index: Dict[str, np.ndarray],
-            matrix: np.ndarray,
-            plot_dir: Optional[str] = None
-    ) -> None:
+    def init_kmers(self, index: dict[str, np.ndarray], matrix: np.ndarray, plot_dir: str = None) -> None:
 
-        kmers_list: List = []
+        kmers_list: list = []
         for i in range(self.n_sites):
             kmer_seq: str = str.lower(self.sequence[i: i + self.ksize])
             new_kmer: km.Kmer = km.Kmer(sequence=kmer_seq, uid=i)
@@ -375,7 +362,7 @@ class Filament(object):
         free_sites = np.nonzero(occupancy == 0)[0]
         return free_sites
 
-    def get_total_trials(self, a: int, b: int, c: int) -> Tuple[int, int, int, int]:
+    def get_total_trials(self, a: int, b: int, c: int) -> tuple[int, int, int, int]:
         """
         Calculate the total number of trials per time point.
         h_free : maximum number of binding trials on the whole filament
@@ -449,7 +436,7 @@ n_
             self,
             t: int,
             genome: gn.Genome,
-            donors: List[do.Donor],
+            donors: list[do.Donor],
             cross_linking: int
     ) -> None:
 
@@ -473,12 +460,12 @@ n_
         """
 
         c = self.cell
-        bins_to_idx: Dict[str, int] = genome.bins_to_idx
-        occupancy_mapping: Dict[Tuple[bool, bool], int] = {
+        bins_to_idx: dict[str, int] = genome.bins_to_idx
+        occupancy_mapping: dict[tuple[bool, bool], int] = {
             (False, False): 1, (True, False): 2, (False, True): 3, (True, True): 4}
 
         # Use default dict with int as the default value type
-        prob_detect: Dict = defaultdict(int)
+        prob_detect: dict = defaultdict(int)
 
         #   For each fragment, compute binding state and update occupancy state
         for fragment in self.fragments.values():
@@ -488,7 +475,7 @@ n_
                     is_homologous = True
                     break
 
-            occupancy_key: Tuple[bool, bool] = (is_homologous, False)
+            occupancy_key: tuple[bool, bool] = (is_homologous, False)
             self.timeseries.occupancy_states[t, fragment.positions] = occupancy_mapping[occupancy_key]
             fragment_bin_idx: int = bins_to_idx[f"{fragment.donor_chr}:{fragment.donor_bin}"]
             self.timeseries.bins_contacts_all[t][fragment_bin_idx] += fragment.size
@@ -502,7 +489,7 @@ n_
                     prob_detect[donor.name] += dloop.size / cross_linking
                     break
 
-            occupancy_key: Tuple[bool, bool] = (is_homologous, True)
+            occupancy_key: tuple[bool, bool] = (is_homologous, True)
             self.timeseries.occupancy_states[t, dloop.positions] = occupancy_mapping[occupancy_key]
             dloop_bin_idx = bins_to_idx[f"{dloop.donor_chr}:{dloop.donor_bin}"]
             self.timeseries.bins_contacts_dloops[t][dloop_bin_idx] += dloop.size
@@ -550,7 +537,7 @@ n_
         positions = np.zeros((to_place, self.rad54_footprint), dtype=int)
         occupied_positions = set(rad54_3_prime)
 
-        # Set a maximum time for the loop (in seconds)
+        # set a maximum time for the loop (in seconds)
         max_loop_time = 10
         start_loop = time()
         current_prot_id = 0
@@ -596,7 +583,7 @@ n_
         self.rdh54_matrix = rdh54_positions
         self.rdh54_array = rdh54_positions[:, -1]
         
-        locked_sites: Set[int] = set(positions.ravel())
+        locked_sites: set[int] = set(positions.ravel())
         for p in positions[:, 0]:
             for j in range(p - (self.ksize - 1), p):
                 locked_sites.add(j)

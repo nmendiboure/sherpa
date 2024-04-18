@@ -1,8 +1,7 @@
-from typing import List, Set, Optional
 
 
 class Fragment:
-    def __init__(self, uid: Optional[int] = None, sequence: str = "", creation_time: Optional[int] = None):
+    def __init__(self, uid: int = None, sequence: str = "", creation_time: int = None):
 
         self.uid: int = uid if uid is not None else 0
         self.creation_time: int = creation_time if creation_time is not None else 0
@@ -20,9 +19,9 @@ class Fragment:
         self.donor_end: int = 0
         self.donor_bin: int = 0
 
-        self.positions: List[int] = []
-        self.mismatches: Set[int] = set()
-        self.donor_positions: List[int] = []
+        self.positions: list[int] = []
+        self.mismatches: set[int] = set()
+        self.donor_positions: list[int] = []
 
     @classmethod
     def default(cls) -> 'Fragment':

@@ -8,7 +8,6 @@ import cProfile
 from tqdm.auto import tqdm
 from time import sleep
 from datetime import datetime
-from typing import List, Dict
 
 import genomatch.core as core
 from genomatch.genome import Genome
@@ -21,13 +20,13 @@ from genomatch.records import SimuRecordsData
 
 class Simu(object):
 
-    def __init__(self, params: Dict):
+    def __init__(self, params: dict):
         self.protocol: SimuProtocol = SimuProtocol()
         self.protocol.build(**params)
-        self.filaments: List[Filament] = []
+        self.filaments: list[Filament] = []
         self.genome: Genome = Genome.default()
-        self.donors: List[Donor] = []
-        self.dirs: Dict[str, str] = {}
+        self.donors: list[Donor] = []
+        self.dirs: dict[str, str] = {}
 
         self.uid = self.protocol.create_uid()
 
@@ -68,7 +67,7 @@ class Simu(object):
         log.write('allowed max mismatches per triplet of RAD51 : ' + str(self.protocol.n_triplet) + '\n')
         log.write('allowed contiguous: ' + str(self.protocol.n_contiguous) + '\n\n')
 
-    def build_dirs(self, batch_dirs: Dict[str, str]):
+    def build_dirs(self, batch_dirs: dict[str, str]):
         """
         Construct all the needed directories to store data and results
         By default the name / id of the simulation is the concatenation

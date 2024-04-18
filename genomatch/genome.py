@@ -1,4 +1,3 @@
-from typing import Optional, Dict, List
 
 from Bio.Seq import Seq
 from Bio.SeqIO.FastaIO import FastaIterator
@@ -10,16 +9,16 @@ class Genome(object):
     def default(cls):
         return cls(name="")
 
-    def __init__(self, name: str, description: Optional[str] = None, binsize: Optional[int] = None):
+    def __init__(self, name: str, description: str = None, binsize: int = None):
         self.name: str = name
         self.description: str = description
         self.binsize: int = binsize
 
-        self.chr_sizes: Dict[int, int] = {}
-        self.chr_sequences: Dict[int, Dict[int, str]] = {}
-        self.bins_names: List[str] = []
-        self.idx_to_bins: Dict[int, str] = {}
-        self.bins_to_idx: Dict[str, int] = {}
+        self.chr_sizes: dict[int, int] = {}
+        self.chr_sequences: dict[int, dict[int, str]] = {}
+        self.bins_names: list[str] = []
+        self.idx_to_bins: dict[int, str] = {}
+        self.bins_to_idx: dict[str, int] = {}
 
     @staticmethod
     def reverse_complement(sequence: Seq | str) -> Seq | str:
