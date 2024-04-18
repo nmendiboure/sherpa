@@ -1,9 +1,22 @@
 import sys
-import numpy as np
+import json
+import yaml
 import pandas as pd
+
+import genomatch.log as log
+
+logger = log.setup_logger()
 
 
 def is_debug() -> bool:
+    """
+    Check if the script is running in debug mode
+
+    Returns:
+    -------
+        bool: True if the script is running in debug mode, False otherwise
+    """
+
     gettrace = getattr(sys, 'gettrace', None)
 
     if gettrace is None:
@@ -16,7 +29,19 @@ def is_debug() -> bool:
             return True
 
 
-def detect_delimiter(path: str):
+def detect_delimiter(path: str) -> str:
+    """
+    Detect the delimiter of a file
+
+    Parameters:
+    ----------
+        path: str
+            Path to the file
+
+    Returns:
+    -------
+        str: Delimiter of the file
+    """
     with open(path, 'r') as file:
         contents = file.read()
     tabs = contents.count('\t')
@@ -27,10 +52,21 @@ def detect_delimiter(path: str):
         return ','
 
 
-def sort_by_chr(
-        df: pd.DataFrame,
-        *args: str,
-):
+def sort_by_chr(df: pd.DataFrame, *args: str) -> pd.DataFrame:
+    """
+    Sort a DataFrame by chromosome and other columns
+
+    Parameters:
+    ----------
+        df: pd.DataFrame
+            DataFrame to sort
+        args: str
+            Columns to sort by
+
+    Returns:
+    -------
+        pd.DataFrame: Sorted DataFrame
+    """
 
     order = ['chr1', 'chr2', 'chr3', 'chr4', 'chr5', 'chr6', 'chr7',
              'chr8', 'chr9', 'chr10', 'chr11', 'chr12', 'chr13', 'chr14',
@@ -49,6 +85,99 @@ def sort_by_chr(
     return df
 
 
-if __name__ == '__main__':
-    my_array = np.array([10, 20, 30, 40])
-    print("debug mode : " + str(is_debug()))
+def read_json(path: str) -> dict:
+    """
+    Read a json file
+
+    Parameters:
+    ----------
+        path: str
+            Path to the json file
+
+    Returns:
+    -------
+        dict: Data from the json file
+    """
+    with open(path, 'r') as file:
+        data = json.load(file)
+
+    return data
+
+
+def read_yaml(path: str) -> dict:
+    """
+    Read a yaml file
+
+    Parameters:
+    ----------
+        path: str
+            Path to the yaml file
+
+    Returns:
+    -------
+        dict: Data from the yaml file
+    """
+    with open(path, 'r') as file:
+        data = yaml.safe_load(file)
+
+    return data
+
+
+def check_simulation_mode(conf: dict) -> int:
+    """
+    Check the simulation mode configuration in the configuration file.
+
+    Parameters:
+    ----------
+        conf: dict
+            Configuration dictionary of a simulation from yaml / json file.
+
+    Returns:
+    -------
+        int: 0 if in combination mode, 1 if in no combination mode, -1 if configuration is invalid.
+    """
+
+    # Log the initial check process
+    logger.info("Checking simulation mode configuration")
+
+    # Check if 'params' key exists and its type
+    if 'params' in conf and isinstance(conf['params'], list):
+        # Assuming all elements in list should be dictionaries for no combination mode
+        if all(isinstance(item, dict) for item in conf['params']):
+            logger.info("Simulation mode: No combination mode (Each simulation has a defined parameter set)")
+            return 1
+    elif 'params' in conf and isinstance(conf['params'], dict):
+        # Check if all values in the dictionary are lists (expecting lists of values for combination mode)
+        if all(isinstance(v, list) for v in conf['params'].values()):
+            logger.info("Simulation mode: Combination mode (Combination of all parameters together)")
+            return 0
+
+    # If configurations do not match expected patterns, log an error and exit
+    logger.error("Invalid configuration. Please check the configuration file.")
+    show_configuration_examples()
+    return -1
+
+
+def show_configuration_examples():
+    """
+    Prints configuration examples for clarity.
+    """
+    logger.error("""
+    Combination mode: Combination of all parameters together.
+    Example:
+        simulations:
+            params:
+                param1: [value1, value2, ...]
+                param2: [value1, value2, ...]
+    Note: 'params' should be a DICT of LISTS in this case.
+    """)
+
+    logger.error("""
+    No combination mode: Each simulation has a defined parameter set.
+    Example:
+        simulations:
+            params:
+                - param1: unique_value
+                  param2: unique_value
+    Note: 'params' should be a LIST of DICTS in this case.
+    """)
