@@ -2,10 +2,10 @@
   "batch": {
     "params": {
       "seed": 1999,
-      "n_timepoints": 500000,
+      "n_timepoints": 100000,
       "timestep_capture": 100,
       "n_cpu": 1,
-      "n_cells": 100,
+      "n_cells": 1,
       "binsize": 20000,
       "profiler": false,
       "progressbar": true,
@@ -21,7 +21,7 @@
   },
   "filaments": {
     "selection": ["LY"],
-    "sequences_path": "data/inputs/filaments_sequences.json",
+    "sequences_path": "data/inputs/filaments-sequences.yaml",
     "matrix_dir": "data/inputs/matrix",
     "index_dir": "data/inputs/index"
   },
