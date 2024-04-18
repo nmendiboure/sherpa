@@ -49,13 +49,13 @@ class SimuProtocol(GlobalProtocol):
 
     def __init__(self):
         super().__init__()
-        self.kon: float | int = 0.
-        self.koff1: float | int = 0.
-        self.koff2: float | int = 0.
-        self.ke1: float | int = 0.
-        self.ke2: float | int = 0.
-        self.prop_rad54: float | int = 0.
-        self.prop_rdh54: float | int = 0.
+        self.kon: float = 0.
+        self.koff1: float = 0.
+        self.koff2: float = 0.
+        self.ke1: float = 0.
+        self.ke2: float = 0.
+        self.prop_rad54: float = 0.
+        self.prop_rdh54: float = 0.
         self.rad54_footprint: int = 0
         self.rad54_alpha: int = 0
         self.n_triplet: int = 0

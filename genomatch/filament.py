@@ -15,12 +15,14 @@ import genomatch.dloop as dl
 import genomatch.donor as do
 import genomatch.kmer as km
 
+DEFAULT_SEQUENCE = "CHANGE-ME-NOW!"
+
 
 class Filament(object):
 
     @classmethod
     def default(cls):
-        return cls(name="default", sequence="atcg", ksize=8)
+        return cls(name="default", sequence=DEFAULT_SEQUENCE, ksize=8)
 
     def __init__(self, name: str, sequence: str, ksize: int):
 
@@ -54,6 +56,15 @@ class Filament(object):
         
         self.timeseries: ts.Timeseries = ts.Timeseries.default()
         self.records_data: dict[str, float | int | str] = {}
+
+    def set_sequence(self, sequence: str):
+        self.sequence = sequence.lower()
+        self.size = len(sequence)
+        self.n_sites = self.size - self.ksize + 1
+
+        self.sites: np.array = np.arange(self.n_sites)
+        self.kmers_occ: np.ndarray = np.zeros(self.n_sites, dtype=np.int64)
+        self.kmers_proba: np.ndarray = np.zeros(self.n_sites, dtype=np.float64)
 
     def __deepcopy__(self, memo):
         cls = self.__class__
@@ -125,7 +136,7 @@ class Filament(object):
             self.timeseries.bins_heatmap(plots_dir=plots_dir, contact_type="dloop", color_scale="Oryel")
             self.timeseries.dloops_barplots(plots_dir=plots_dir)
 
-    def set_proteins(self, nb_rad54: int | float, nb_rdh54: int | float, rad54_footprint: int, rad54_alpha: int):
+    def set_proteins(self, nb_rad54: float, nb_rdh54: float, rad54_footprint: int, rad54_alpha: int):
         if isinstance(nb_rad54, float):
             nb_rad54 = math.floor(nb_rad54 * self.size)
         if isinstance(nb_rdh54, float):
@@ -229,7 +240,7 @@ class Filament(object):
             output_dir: str,
             mean: bool = True,
             median: bool = True
-    )-> None:
+    ) -> None:
 
         """
         Create a scatter plot of the distribution of kmers and save it to a file.

@@ -213,6 +213,8 @@ class Simu(object):
         --- FOR EACH FILAMENT --- 
         """
         for filament in self.filaments:
+            if filament.sequence == "CHANGE-ME-NOW!":
+                raise ValueError("Please change the sequence of the filament before running the simulation")
 
             if progressbar:
                 c_pbar.reset()
