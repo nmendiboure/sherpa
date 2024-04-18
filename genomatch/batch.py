@@ -2,7 +2,7 @@ import copy
 import os
 from os.path import join, exists
 import shutil
-import json
+import yaml
 import numpy as np
 import pandas as pd
 import random
@@ -16,6 +16,7 @@ import genomatch.filament as filament
 import genomatch.donor as donor
 import genomatch.protocol as protocol
 import genomatch.genomatch as simulation
+import genomatch.utils as utils
 
 
 def run_simulation(simu: simulation.Simu):
@@ -24,8 +25,8 @@ def run_simulation(simu: simulation.Simu):
 
 class Batch(object):
 
-    def __init__(self, cwd: str, json_path: str, clean_cache: bool = False):
-        self.uid = f"{json_path.split('/')[-1].split('.')[0]}--{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}"
+    def __init__(self, cwd: str, config_path: str, clean_cache: bool = False):
+        self.uid = f"{config_path.split('/')[-1].split('.')[0]}--{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}"
         self.simulations: list[simulation.Simu] = []
         self.filaments: list[filament.Filament] = []
         self.genome: genome.Genome = genome.Genome(name='')
@@ -37,7 +38,7 @@ class Batch(object):
 
         print(self)
         self.build_dirs(cwd, clean=clean_cache)
-        self.read_json(json_path)
+        self.read_config(config_path)
 
     def __str__(self):
         return f"Batch : {self.uid}\n"
@@ -144,22 +145,22 @@ class Batch(object):
 
         self.make_logfile(0)
 
-    def read_json(self, json_path: str):
-        """
-        Parameters
-        ----------
-        json_path
-
-        Returns
-        -------
-
-        """
+    def read_config(self, path: str):
 
         """
         Batch parameters
         """
-        with open(json_path, 'r') as file:
-            config = json.load(file)
+
+        if not os.path.exists(path):
+            raise ValueError(f"file '{path}' does not exist.")
+
+        if path.endswith('.yaml'):
+            config = utils.read_yaml(path)
+        elif path.endswith('.json'):
+            config = utils.read_json(path)
+        else:
+            raise ValueError(f"file '{path}' is not a valid configuration file.")
+
         batch = config["batch"]
         batch_params = batch["params"]
         self.protocol.build(**batch_params)
@@ -202,65 +203,48 @@ class Batch(object):
         """
         Filament(s) parameters
         """
-        filament_selection = config["filaments"]["selection"]
-        filaments_seq_path = config["filaments"]["sequences_path"]
-        filament_index_dir = config["filaments"]["index_dir"]
-        filament_matrix_dir = config["filaments"]["matrix_dir"]
-        bin_suffix = f"{self.protocol.binsize // 1000}kb"
-        if not os.path.exists(filaments_seq_path):
-            raise ValueError(f"file '{filaments_seq_path}' does not exist.")
+        filaments = config["filaments"]
+        for f in filaments:
+            new_filament: filament.Filament = filament.Filament.default()
+            new_filament.name = f["name"]
+            new_filament.set_sequence(f["sequence"])
 
-        with open(filaments_seq_path, 'r') as file:
-            filaments_seq: dict[str, str] = json.load(file)
-
-        if filament_selection != "all":
-            filaments_seq = {name: seq for name, seq in filaments_seq.items() if name in filament_selection}
-
-        for fil, seq in filaments_seq.items():
-            index_path: str = join(filament_index_dir, f"{fil}_{genome_name}_kmersIndex{bin_suffix}.pkl")
-            matrix_path: str = join(filament_matrix_dir, f"{fil}_{genome_name}_kmersMat{bin_suffix}.npz")
-            if not exists(index_path):
-                raise ValueError(
-                    f"file '{index_path}' does not exist.\n"  f"You need to create the index file (.pkl). \n" 
-                    f"See preprocess/kmerization.py"
-                )
+            index_path = f["index"]
+            matrix_path = f["matrix"]
+            if not os.path.exists(index_path):
+                raise ValueError(f"file '{index_path}' does not exist.")
+            if not os.path.exists(matrix_path):
+                raise ValueError(f"file '{matrix_path}' does not exist.")
 
             with open(index_path, 'rb') as pickle_file:
                 kmers_index = pickle.load(pickle_file)
-
-            if not exists(matrix_path):
-                raise ValueError(
-                    f"file '{matrix_path}' does not exist.\n" f"You need to create the weight matrix (.npz). \n"
-                    f"See preprocess/kmerization.py"
-                )
-
             kmers_npz = np.load(matrix_path)
             kmers_matrix = kmers_npz['mat']
-
-            new_filament = filament.Filament(sequence=seq, name=fil, ksize=self.protocol.ksize)
             new_filament.init_kmers(index=kmers_index, matrix=kmers_matrix, plot_dir=self.dirs['batch'])
             self.filaments.append(new_filament)
-
-            print(f"Filament {fil} of length {new_filament.size} bp")
-            print(f"has been created and added to the batch")
 
         self.make_logfile(3)
 
         """
         Simulation(s) parameters
         """
-        simu = config['simu']
-        simu_mode = simu['mode']
-        simu_params = simu['params']
-        if simu_mode == "combinatorial":
-            keys = list(simu_params.keys())
-            values = list(simu_params.values())
+        simconf = config["simulations"]
+        mode: int = utils.check_simulation_mode(simconf)
+        if mode == -1:
+            raise ValueError("Invalid simulation configuration.")
+
+        simparams = simconf["params"]
+        if mode == 0:
+            # Combinatorial mode
+            keys = list(simparams .keys())
+            values = list(simparams .values())
             simulation_sets = [dict(zip(keys, combo)) for combo in itertools.product(*values)]
         else:
-            simulation_sets = simu_params
+            # No combination mode
+            simulation_sets = simparams
 
         df_simus = pd.DataFrame()
-        for uid, params in enumerate(simu_params):
+        for uid, params in enumerate(simulation_sets):
             new_simu: simulation.Simu = simulation.Simu(params)
             for setting, value in self.protocol.__dict__.items():
                 new_simu.protocol.__dict__[setting] = value
