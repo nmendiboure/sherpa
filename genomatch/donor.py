@@ -1,8 +1,8 @@
 from typing import List
 
-import genomatch.classes.genome as g
-import genomatch.classes.fragment as f
-import genomatch.classes.dloop as d
+import genomatch.genome as g
+import genomatch.fragment as f
+import genomatch.dloop as d
 
 
 class Donor:

@@ -1,5 +1,4 @@
-from genomatch.classes.fragment import Fragment
-from typing import List
+from genomatch.fragment import Fragment
 
 
 class Dloop(Fragment):

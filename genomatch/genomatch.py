@@ -11,12 +11,12 @@ from datetime import datetime
 from typing import List, Dict
 
 import genomatch.core as core
-from genomatch.classes.genome import Genome
-from genomatch.classes.donor import Donor
-from genomatch.classes.filament import Filament
-from genomatch.classes.singleton import Singleton
-from genomatch.classes.protocol import SimuProtocol
-from genomatch.classes.records import SimuRecordsData
+from genomatch.genome import Genome
+from genomatch.donor import Donor
+from genomatch.filament import Filament
+from genomatch.singleton import Singleton
+from genomatch.protocol import SimuProtocol
+from genomatch.records import SimuRecordsData
 
 
 class Simu(object):

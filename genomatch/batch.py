@@ -12,11 +12,11 @@ from typing import List, Optional, Dict
 from datetime import datetime
 import concurrent.futures
 
-import genomatch.classes.genome as genome
-import genomatch.classes.filament as filament
-import genomatch.classes.donor as donor
-import genomatch.classes.protocol as protocol
-import genomatch.classes.simulation as simulation
+import genomatch.genome as genome
+import genomatch.filament as filament
+import genomatch.donor as donor
+import genomatch.protocol as protocol
+import genomatch.genomatch as simulation
 
 
 def run_simulation(simu: simulation.Simu):

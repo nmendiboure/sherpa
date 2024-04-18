@@ -10,9 +10,9 @@ from itertools import product
 from multiprocessing import Pool
 from typing import List
 
-from genomatch.classes.genome import Genome
-from genomatch.utils.regex import find_kmers_index
-from genomatch.utils.tools import sort_by_chr, detect_delimiter
+from genomatch.genome import Genome
+from genomatch.regex import find_kmers_index
+from genomatch.tools import sort_by_chr, detect_delimiter
 
 
 def build_bins_from_genome(bin_size: int):

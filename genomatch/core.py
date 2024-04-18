@@ -3,11 +3,11 @@ import random
 import bisect
 from typing import List, Dict
 
-from genomatch.classes.filament import Filament
-from genomatch.classes.fragment import Fragment
-from genomatch.classes.dloop import Dloop
-from genomatch.classes.genome import Genome
-from genomatch.classes.donor import Donor
+from genomatch.filament import Filament
+from genomatch.fragment import Fragment
+from genomatch.dloop import Dloop
+from genomatch.genome import Genome
+from genomatch.donor import Donor
 
 
 def kmer_sampling(genome: Genome, filament: Filament, kon: float) -> Fragment | None:

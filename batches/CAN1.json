@@ -17,13 +17,13 @@
   "genome": {
     "name": "S288c-Can1",
     "description": "S288c reference genome with donor LY seq in Can1 locus",
-    "fasta": "/home/nicolas/Documents/Projects/dna_repair/data/inputs/S288c-Can1.fa"
+    "fasta": "data/inputs/S288c-Can1.fa"
   },
   "filaments": {
     "selection": ["LY"],
-    "sequences_path": "/home/nicolas/Documents/Projects/dna_repair/data/inputs/filaments_sequences.json",
-    "matrix_dir": "/home/nicolas/Documents/Projects/dna_repair/data/inputs/matrix",
-    "index_dir": "/home/nicolas/Documents/Projects/dna_repair/data/inputs/index"
+    "sequences_path": "data/inputs/filaments_sequences.json",
+    "matrix_dir": "data/inputs/matrix",
+    "index_dir": "data/inputs/index"
   },
   "donors": [
     {

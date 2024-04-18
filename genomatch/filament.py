@@ -8,13 +8,13 @@ from copy import deepcopy
 from typing import List, Dict, Set, Optional, Tuple
 from collections import defaultdict
 
-from genomatch.classes.kmer import Kmer
-from genomatch.classes.genome import Genome
-from genomatch.classes.fragment import Fragment
-from genomatch.classes.dloop import Dloop
-from genomatch.classes.donor import Donor
-from genomatch.classes.timeseries import Timeseries
-from genomatch.classes.singleton import Singleton
+from genomatch.kmer import Kmer
+from genomatch.genome import Genome
+from genomatch.fragment import Fragment
+from genomatch.dloop import Dloop
+from genomatch.donor import Donor
+from genomatch.timeseries import Timeseries
+from genomatch.singleton import Singleton
 
 
 class Filament(object):
