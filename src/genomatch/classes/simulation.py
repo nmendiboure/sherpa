@@ -9,7 +9,7 @@ from tqdm.auto import tqdm
 from time import sleep
 from datetime import datetime
 
-from src import genomatch as core
+from src.genomatch import core
 from src.genomatch.classes.genome import Genome
 from src.genomatch.classes.donor import Donor
 from src.genomatch.classes.filament import Filament
