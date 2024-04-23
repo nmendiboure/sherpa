@@ -2,7 +2,7 @@
 
 import os
 import argparse
-from genomatch.batch import Batch
+from src.genomatch.classes.batch import Batch
 
 
 if __name__ == '__main__':

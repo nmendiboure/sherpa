@@ -9,13 +9,13 @@ from tqdm.auto import tqdm
 from time import sleep
 from datetime import datetime
 
-import genomatch.core as core
-from genomatch.genome import Genome
-from genomatch.donor import Donor
-from genomatch.filament import Filament
-from genomatch.singleton import Singleton
-from genomatch.protocol import SimuProtocol
-from genomatch.records import SimuRecordsData
+from src import genomatch as core
+from src.genomatch.classes.genome import Genome
+from src.genomatch.classes.donor import Donor
+from src.genomatch.classes.filament import Filament
+from src.genomatch.classes.singleton import Singleton
+from src.genomatch.classes.protocol import SimuProtocol
+from src.genomatch.classes.records import SimuRecordsData
 
 
 class Simu(object):

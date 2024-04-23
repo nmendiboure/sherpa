@@ -1,4 +1,4 @@
-import genomatch.utils as tools
+import src.genomatch.common.utils as tools
 
 
 class GlobalProtocol(object):

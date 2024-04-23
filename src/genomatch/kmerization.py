@@ -1,7 +1,6 @@
 import os
 from os.path import join, dirname, exists
 import pickle
-import json
 import numpy as np
 import pandas as pd
 import plotly.graph_objs as go
@@ -9,9 +8,9 @@ from plotly.subplots import make_subplots
 from itertools import product
 from multiprocessing import Pool
 
-import genomatch.genome as gn
-import genomatch.regex as regex
-import genomatch.utils as utils
+import src.genomatch.classes.genome as gn
+import src.genomatch.common.utils as utils
+import src.genomatch.common.regex as regex
 
 
 def build_bins_from_genome(bin_size: int):
@@ -278,7 +277,7 @@ def main(n_threads: int, ksize: int, genome_path: str, hic_path: str, filaments_
     
     # paths
     cwd = os.getcwd()
-    data_dir = join(dirname(cwd), "data")
+    data_dir = join(dirname(dirname(cwd)), "data")
     inputs_dir = join(data_dir, "inputs")
     index_dir = join(inputs_dir, "index")
     matrix_dir = join(inputs_dir, "matrix")
@@ -303,11 +302,8 @@ def main(n_threads: int, ksize: int, genome_path: str, hic_path: str, filaments_
         raise FileNotFoundError(f"{hic_path} not found")
     df_hic = pd.read_csv(hic_path, sep="\t")
 
-    if not exists(filaments_path):
-        raise FileNotFoundError(f"{filaments_path} not found")
+    filaments_seq = utils.read_yaml(filaments_path)
 
-    with open(filaments_path, "r") as f:
-        filaments_dict_seq = json.load(f)
     # index kmers
     if exists(join(index_dir, f"{genome_name}_kmersIndex20kb.pkl")):
         with open(join(index_dir, f"{genome_name}_kmersIndex20kb.pkl"), "rb") as f:
@@ -329,7 +325,7 @@ def main(n_threads: int, ksize: int, genome_path: str, hic_path: str, filaments_
             pickle.dump(kmers_mat, f)
 
     # extract sub matrix & save
-    for fil, seq in filaments_dict_seq.items():
+    for fil, seq in filaments_seq.items():
         sub_kmers_list = split_sequence(seq, ksize)
         sub_kmers_occ = extract_sub_index(kmers_occ, sub_kmers_list)
         sub_kmers_mat = extract_sub_mat(kmers_mat, kmers_list, sub_kmers_list)
@@ -339,7 +335,9 @@ def main(n_threads: int, ksize: int, genome_path: str, hic_path: str, filaments_
 
 
 if __name__ == '__main__':
-    main(n_threads=14, ksize=8, genome_path="../data/inputs/S288c-Can1.fa",
-         hic_path="../data/inputs/sshic/AD403_20kb.tsv",
-         filaments_path="../data/inputs/filaments_sequences.json",
-         bin_size=20000)
+    main(
+        n_threads=14, ksize=8, genome_path="../../data/inputs/S288c-Can1.fa",
+        hic_path="../../data/inputs/sshic/AD403_20kb.tsv",
+        filaments_path="../../data/inputs/filaments-sequences.yaml",
+        bin_size=20000
+    )

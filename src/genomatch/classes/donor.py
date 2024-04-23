@@ -1,6 +1,6 @@
-import genomatch.genome as g
-import genomatch.fragment as f
-import genomatch.dloop as d
+import src.genomatch.classes.fragment as f
+import src.genomatch.classes.genome as g
+import src.genomatch.classes.dloop as d
 
 
 class Donor:

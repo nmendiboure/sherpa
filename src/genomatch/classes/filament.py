@@ -4,16 +4,16 @@ import numba
 import numpy as np
 import plotly.graph_objs as go
 from time import time
-from copy import deepcopy
 from collections import defaultdict
 
-import genomatch.singleton as sg
-import genomatch.timeseries as ts
-import genomatch.genome as gn
-import genomatch.fragment as fg
-import genomatch.dloop as dl
-import genomatch.donor as do
-import genomatch.kmer as km
+import src.genomatch.classes.singleton as sg
+import src.genomatch.classes.genome as gn
+import src.genomatch.classes.donor as do
+import src.genomatch.classes.kmer as km
+import src.genomatch.classes.timeseries as ts
+import src.genomatch.classes.fragment as fg
+import src.genomatch.classes.dloop as dl
+
 
 DEFAULT_SEQUENCE = "CHANGE-ME-NOW!"
 

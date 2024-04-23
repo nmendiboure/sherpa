@@ -1,8 +1,7 @@
 import copy
 import os
-from os.path import join, exists
+from os.path import join
 import shutil
-import yaml
 import numpy as np
 import pandas as pd
 import random
@@ -11,12 +10,12 @@ import itertools
 from datetime import datetime
 import concurrent.futures
 
-import genomatch.genome as genome
-import genomatch.filament as filament
-import genomatch.donor as donor
-import genomatch.protocol as protocol
-import genomatch.genomatch as simulation
-import genomatch.utils as utils
+import src.genomatch.common.utils as utils
+import src.genomatch.classes.genome as genome
+import src.genomatch.classes.donor as donor
+import src.genomatch.classes.filament as filament
+import src.genomatch.classes.simulation as simulation
+import src.genomatch.classes.protocol as protocol
 
 
 def run_simulation(simu: simulation.Simu):

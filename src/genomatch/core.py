@@ -2,11 +2,11 @@ import numpy as np
 import random
 import bisect
 
-import genomatch.genome as gn
-import genomatch.filament as fl
-import genomatch.fragment as fg
-import genomatch.dloop as dl
-import genomatch.donor as do
+import src.genomatch.classes.genome as gn
+import src.genomatch.classes.fragment as fg
+import src.genomatch.classes.filament as fl
+import src.genomatch.classes.donor as do
+import src.genomatch.classes.dloop as dl
 
 
 def kmer_sampling(genome: gn.Genome, filament: fl.Filament, kon: float) -> fg.Fragment | None:
