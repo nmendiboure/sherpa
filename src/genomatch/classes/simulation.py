@@ -21,7 +21,6 @@ class Simu(object):
         self.protocol.build(**params)
         self.filaments: list[cl.Filament] = []
         self.genome: cl.Genome = cl.Genome.default()
-        self.kmerus: cl.Kmerus = cl.Kmerus.default()
         self.donors: list[cl.Donor] = []
         self.dirs: dict[str, str] = {}
 
@@ -31,11 +30,6 @@ class Simu(object):
         if not isinstance(genome, cl.Genome):
             raise TypeError("Genome must be a Genome object")
         self.genome = genome
-
-    def set_kmerus(self, kmerus: cl.Kmerus):
-        if not isinstance(kmerus, cl.Kmerus):
-            raise TypeError("Kmerus must be a Kmerus object")
-        self.kmerus = kmerus
 
     def set_donors(self, args):
         for arg in args:

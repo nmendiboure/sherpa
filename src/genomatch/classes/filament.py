@@ -29,32 +29,180 @@ class Filament(object):
         self.size: int = len(sequence)
         self.n_sites = self.size - ksize + 1
         self.ksize: int = ksize
-        self.sites: np.array = np.arange(self.n_sites)
+        self.sites: np.array(int) = np.arange(self.n_sites)
 
-        self.kmers: list[str] = []
+        self.kmers_list: list[str] = [str.lower(self.sequence[i: i + self.ksize]) for i in range(self.n_sites)]
+        self.kmers_occ: np.array(int) = np.zeros(self.n_sites, dtype=int)
+        self.kmers_proba: np.array(float) = np.zeros(self.n_sites, dtype=float)
+        self.kmers_mat: np.ndarray = np.array([], dtype=int)
+        self.kmers_index: dict[str, np.array] = {}
+
         self.fragments: dict[int: cl.Fragment] = {}
         self.dloops: dict[int: cl.Dloop] = {}
 
         self.nb_rad54: int = 0
         self.nb_rdh54: int = 0
-        self.rad54_footprint = 0
-        self.rad54_alpha = 0
+        self.rad54_footprint: int = 0
+        self.rad54_alpha: int = 0
 
-        self.prot54_locked_sites: np.array = np.array([], dtype=int)
+        self.prot54_locked_sites: np.array(int) = np.array([], dtype=int)
         self.prot54_matrix: np.ndarray = np.array([], dtype=int)
         self.rad54_matrix: np.ndarray = np.array([], dtype=int)
         self.rdh54_matrix: np.ndarray = np.array([], dtype=int)
-        self.prot54_array: np.array = np.array([], dtype=int)
-        self.rad54_array: np.array = np.array([], dtype=int)
-        self.rdh54_array: np.array = np.array([], dtype=int)
+        self.prot54_array: np.array(int) = np.array([], dtype=int)
+        self.rad54_array: np.array(int) = np.array([], dtype=int)
+        self.rdh54_array: np.array(int) = np.array([], dtype=int)
+
+    """
+    #############################################
+    Filament & Micro-homologies related functions
+    #############################################
+    """
+
+    def _reset_kmers_attributes(self):
+        self.kmers_list = [str.lower(self.sequence[i: i + self.ksize]) for i in range(self.n_sites)]
+        self.kmers_occ = np.zeros(self.n_sites, dtype=int)
+        self.kmers_proba = np.zeros(self.n_sites, dtype=float)
+        self.kmers_mat = np.array([], dtype=int)
+        self.kmers_index = {}
 
     def set_sequence(self, sequence: str):
         self.sequence = sequence.lower()
         self.size = len(sequence)
         self.n_sites = self.size - self.ksize + 1
         self.sites: np.array = np.arange(self.n_sites)
+        self._reset_kmers_attributes()
 
+    def set_kmers(self, kmerus: tuple[dict[str, np.array], np.array]):
+        index, matrix = kmerus
 
+        for ii_k, kmer in enumerate(self.kmers_list):
+            self.kmers_occ[ii_k] = index[kmer].shape[0]
+            self.kmers_index[kmer] = index[kmer]
+
+        all_keys = list(index.keys())
+        submatrix_index = np.array([all_keys.index(kmer) for kmer in self.kmers_list])
+        self.kmers_mat = matrix[submatrix_index]
+
+        kmers_proba = matrix[:, -1].copy()
+        k_boost = math.floor(math.log10(1/max(kmers_proba)))
+        kmers_proba = np.power(10, k_boost) * kmers_proba
+        self.kmers_proba = kmers_proba
+
+    def get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
+        if kmer not in self.kmers_index:
+            raise ValueError(f"Kmer {kmer} not found in the index.")
+
+        all_candidates = self.kmers_index[kmer][
+            (self.kmers_index[kmer][:, 0] == chr_id) &
+            (self.kmers_index[kmer][:, 3] == bin_id)
+        ]
+
+        if len(all_candidates) == 1:
+            index = 0
+        else:
+            index = int(random.random() * len(all_candidates))
+
+        row = all_candidates[index]
+        strand = row[1]
+        pos = row[2]
+
+        return strand, pos
+
+    def scatter_plot_kmers_distribution(self, output_dir: str, mean: bool = True, median: bool = True) -> None:
+
+        """
+        Create a scatter plot of the distribution of kmers and save it to a file.
+
+        Parameters
+        ----------
+        output_dir : str
+            The directory to save the plot.
+        mean : bool, optional
+            If True, mean line is drawn on the plot.
+        median : bool, optional
+            If True, median line is drawn on the plot.
+        """
+
+        occ = self.kmers_occ
+        uid = np.arange(len(occ))
+        micro_size = self.ksize
+        mean_val = np.mean(occ)
+        median_val = np.median(occ)
+
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(
+            x=uid,
+            y=occ,
+            mode='lines+markers',
+            marker=dict(size=3),
+            line=dict(color='dodgerblue', width=1),
+            name="Data"
+        ))
+
+        annotations = []
+        if mean:
+            fig.add_shape(type="line",
+                          x0=0, y0=mean_val, x1=len(occ), y1=mean_val,
+                          line=dict(color='red', width=1.5, dash='dash'),
+                          name="mean")
+            annotations.append(
+                dict(
+                    x=len(occ) + 50,
+                    y=mean_val,
+                    xref="x",
+                    yref="y",
+                    text="mean",
+                    showarrow=False,
+                    font=dict(color="red")
+                )
+            )
+        if median:
+            fig.add_shape(type="line",
+                          x0=0, y0=median_val, x1=len(occ), y1=median_val,
+                          line=dict(color='green', width=1.5, dash='dash'),
+                          name="median")
+            annotations.append(
+                dict(
+                    x=len(occ) + 50,
+                    y=median_val,
+                    xref="x",
+                    yref="y",
+                    text="median",
+                    showarrow=False,
+                    font=dict(color="green")
+                )
+            )
+
+        fig.update_layout(
+            title=f"kmers of size {micro_size} occurrence's distribution in the whole genome",
+            xaxis_title="kmer's position",
+            yaxis_title="Number of occurrences in the genome",
+            xaxis=dict(
+                showgrid=False,
+                linecolor='black',
+                zeroline=False,
+            ),
+            yaxis=dict(
+                showgrid=False,
+                linecolor='black',
+                zeroline=False,
+            ),
+            plot_bgcolor='rgba(0,0,0,0)',
+            width=1200,
+            height=600,
+            legend=dict(
+                x=1.02,
+                y=1,
+                bgcolor='rgba(255, 255, 255, 0.7)',
+                bordercolor='black',
+                borderwidth=1,
+                orientation="v",
+                traceorder="normal"
+            ),
+            annotations=annotations
+        )
+        fig.write_image(f"{output_dir}/{self.name}_kmers_distribution.png")
 
     """
     #############################
@@ -189,112 +337,7 @@ class Filament(object):
         self.rdh54_matrix = np.array([], dtype=int)
         self.rad54_array = np.array([], dtype=int)
         self.rdh54_array = np.array([], dtype=int)
-    
-    """
-    #############################################
-    Filament & Micro-homologies related functions
-    #############################################
-    """
 
-    def kmers_distribution_scatter(
-            self,
-            output_dir: str,
-            mean: bool = True,
-            median: bool = True
-    ) -> None:
-
-        """
-        Create a scatter plot of the distribution of kmers and save it to a file.
-
-        Parameters
-        ----------
-        output_dir : str
-            The directory to save the plot.
-        mean : bool, optional
-            If True, mean line is drawn on the plot.
-        median : bool, optional
-            If True, median line is drawn on the plot.
-        """
-
-        occ = self.kmers_occ
-        uid = np.arange(len(occ))
-        micro_size = self.ksize
-        mean_val = np.mean(occ)
-        median_val = np.median(occ)
-
-        fig = go.Figure()
-        fig.add_trace(go.Scatter(
-            x=uid,
-            y=occ,
-            mode='lines+markers',
-            marker=dict(size=3),
-            line=dict(color='dodgerblue', width=1),
-            name="Data"
-        ))
-
-        annotations = []
-        if mean:
-            fig.add_shape(type="line",
-                          x0=0, y0=mean_val, x1=len(occ), y1=mean_val,
-                          line=dict(color='red', width=1.5, dash='dash'),
-                          name="mean")
-            annotations.append(
-                dict(
-                    x=len(occ) + 50,
-                    y=mean_val,
-                    xref="x",
-                    yref="y",
-                    text="mean",
-                    showarrow=False,
-                    font=dict(color="red")
-                )
-            )
-        if median:
-            fig.add_shape(type="line",
-                          x0=0, y0=median_val, x1=len(occ), y1=median_val,
-                          line=dict(color='green', width=1.5, dash='dash'),
-                          name="median")
-            annotations.append(
-                dict(
-                    x=len(occ) + 50,
-                    y=median_val,
-                    xref="x",
-                    yref="y",
-                    text="median",
-                    showarrow=False,
-                    font=dict(color="green")
-                )
-            )
-
-        fig.update_layout(
-            title=f"kmers of size {micro_size} occurrence's distribution in the whole genome",
-            xaxis_title="kmer's position",
-            yaxis_title="Number of occurrences in the genome",
-            xaxis=dict(
-                showgrid=False,
-                linecolor='black',
-                zeroline=False,
-            ),
-            yaxis=dict(
-                showgrid=False,
-                linecolor='black',
-                zeroline=False,
-            ),
-            plot_bgcolor='rgba(0,0,0,0)',
-            width=1200,
-            height=600,
-            legend=dict(
-                x=1.02,
-                y=1,
-                bgcolor='rgba(255, 255, 255, 0.7)',
-                bordercolor='black',
-                borderwidth=1,
-                orientation="v",
-                traceorder="normal"
-            ),
-            annotations=annotations
-        )
-        fig.write_image(f"{output_dir}/{self.name}_kmers_distribution.png")
 
     """
     ####################################

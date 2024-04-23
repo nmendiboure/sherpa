@@ -24,7 +24,6 @@ class Batch(object):
         self.simulations: list[cl.Simu] = []
         self.filaments: list[cl.Filament] = []
         self.genome: cl.Genome = cl.Genome(name='')
-        self.kmerus: cl.Kmerus = cl.Kmerus(matrix=np.array([]), index={})
         self.donors: list[cl.Donor] = []
         self.dirs: dict = {}
         self.protocol: cl.GlobalProtocol = cl.GlobalProtocol()
@@ -202,7 +201,7 @@ class Batch(object):
             raise ValueError(f"file '{kmerus_path}' does not exist.")
 
         with open(kmerus_path, 'rb') as pickle_file:
-            self.kmerus = pickle.load(pickle_file)
+            kmerus: tuple[dict[str, np.array], np.array] = pickle.load(pickle_file)
 
         """
         Filament(s) parameters
@@ -213,6 +212,8 @@ class Batch(object):
             new_filament: cl.Filament = cl.Filament.default()
             new_filament.name = f["name"]
             new_filament.set_sequence(f["sequence"])
+            new_filament.set_kmers(kmerus)
+            new_filament.scatter_plot_kmers_distribution(self.dirs['batch'])
             self.filaments.append(new_filament)
         self.make_logfile(3)
 
@@ -241,7 +242,6 @@ class Batch(object):
                 new_simu.protocol.__dict__[setting] = value
 
             new_simu.set_genome(self.genome)
-            new_simu.set_kmerus(self.kmerus)
             new_simu.set_donors(self.donors)
             new_simu.build_dirs(self.dirs)
             new_simu.set_filaments(self.filaments)

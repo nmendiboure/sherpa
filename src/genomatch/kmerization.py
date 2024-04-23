@@ -260,7 +260,7 @@ def count_all_kmers(kmers_occ: dict, chr_bins: list, binning: int, hic: pd.DataF
     return res_mat
 
 
-def extract_sub_index(kmers_occ: dict, sub_kmers_list: list) -> dict:
+def extract_sub_index(kmers_occ: dict[str, np.array], sub_kmers_list: list[str]) -> dict:
     sub_kmers_index = {}
     for kmer in sub_kmers_list:
         if kmer in kmers_occ:
@@ -268,7 +268,7 @@ def extract_sub_index(kmers_occ: dict, sub_kmers_list: list) -> dict:
     return sub_kmers_index
 
 
-def extract_sub_mat(mat: np.ndarray, kmers_list: list, sub_kmers_list: list) -> np.ndarray:
+def extract_sub_mat(mat: np.ndarray, kmers_list: list[str], sub_kmers_list: list[str]) -> np.ndarray:
     sub_mat = np.zeros((len(sub_kmers_list), mat.shape[1]), dtype=np.float64)
     for i, kmer in enumerate(sub_kmers_list):
         if kmer in kmers_list:
@@ -276,7 +276,7 @@ def extract_sub_mat(mat: np.ndarray, kmers_list: list, sub_kmers_list: list) -> 
     return sub_mat
 
 
-def main(n_threads: int, ksize: int, genome_path: str, hic_path: str, filaments_path: str, bin_size: int) -> None:
+def main(n_threads: int, ksize: int, genome_path: str, hic_path: str, bin_size: int, force: bool) -> None:
     cpu = n_threads
     kmers_list = sorted(generate_kmers(ksize, "acgt"))
     
@@ -302,7 +302,7 @@ def main(n_threads: int, ksize: int, genome_path: str, hic_path: str, filaments_
     df_hic = pd.read_csv(hic_path, sep="\t")
 
     kmerus_path: str = join(inputs_dir, f"{genome_name}_kmerus_{bin_size // 1000}kb.pkl")
-    if exists(kmerus_path):
+    if exists(kmerus_path) and not force:
         return
 
     # index kmers
@@ -312,7 +312,7 @@ def main(n_threads: int, ksize: int, genome_path: str, hic_path: str, filaments_
     kmers_mat = count_all_kmers(kmers_occ, chr_bins, bin_size, df_hic, cpu=cpu)
 
     # create and save kmerus object
-    kmerus: cl.Kmerus = cl.Kmerus(kmers_mat, kmers_occ)
+    kmerus: tuple[dict[str, np.array], np.array] = (kmers_occ, kmers_mat)
 
     with open(kmerus_path, "wb") as f:
         pickle.dump(kmerus, f)
@@ -320,10 +320,10 @@ def main(n_threads: int, ksize: int, genome_path: str, hic_path: str, filaments_
 
 if __name__ == '__main__':
     main(
-        n_threads=14,
+        n_threads=19,
         ksize=8,
         genome_path="../../data/inputs/S288c-Can1.fa",
         hic_path="../../data/inputs/sshic/AD403_20kb.tsv",
-        filaments_path="../../data/inputs/filaments-sequences.yaml",
-        bin_size=20000
+        bin_size=20000,
+        force=True
     )

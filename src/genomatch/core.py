@@ -25,18 +25,17 @@ def kmer_sampling(genome: cl.Genome, filament: cl.Filament, kon: float, t: int) 
     if random.random() >= filament.kmers_proba[match]:
         return
 
-    kmer = filament.kmers[match]
+    kmer: str = filament.kmers_list[match]
     bins_names: list[str] = genome.bins_names
-    bins_cum_weights = filament.cumulative_sum_matrix
+    bins_cum_weights = filament.kmers_mat
 
     x = random.random() * bins_cum_weights[match, :][-1]
     bin_: str = bins_names[bisect.bisect(bins_cum_weights[match, :], x)]
     donor_chr = int(bin_.split(":")[0])
     donor_bin = int(bin_.split(":")[1])
-    donor_strand, donor_start = kmer.compute_locus(chr_id=donor_chr, bin_id=donor_bin)
+    donor_strand, donor_start = filament.get_kmer_locus(kmer, chr_id=donor_chr, bin_id=donor_bin)
 
-    match_seq = filament.kmers[match].sequence
-    fragment = cl.Fragment(uid=match, sequence=match_seq, )
+    fragment = cl.Fragment(uid=match, sequence=kmer)
     fragment.creation_time = t
     fragment.start = match
     fragment.end = match + filament.ksize - 1
@@ -253,12 +252,12 @@ def extension(
 
     for donor in donors:
         if donor.is_matched(fragment):
-            filament.records_data["associations_homologous_count"] += 1
+            # filament.records_data["associations_homologous_count"] += 1
             break
 
     fragment.edge3prime = stop_right
     fragment.edge5prime = stop_left
-    filament.records_data["associations_count"] += 1
+    # filament.records_data["associations_count"] += 1
 
     filament.fragments[fragment.uid] = fragment
 
@@ -281,28 +280,28 @@ def dloop_formation(filament: cl.Filament, fragment: cl.Fragment, donors: list[c
     """
     recording dloop information
     """
-    for donor in donors:
-        if donor.is_matched(new_dloop):
-            filament.records_data["dloops_homologous_count"] += 1
-            filament.records_data["dloops_homologous_total_size"] += new_dloop.size
-
-        if np.isnan(filament.records_data["1st_dloop_homologous_timepoint"]):
-            filament.records_data["1st_dloop_homologous_timepoint"] = time
-        break
-
-    # Here, the else after the for loop is executed only if the for loop ended normally
-    else:
-        filament.records_data["dloops_heterologous_total_size"] += new_dloop.size
-
-    #   and record the first time a dloop is made
-    if np.isnan(filament.records_data["1st_dloop_timepoint"]):
-        filament.records_data["1st_dloop_timepoint"] = time
-
-    filament.records_data["dloops_count"] += 1
-
-    #  update the dloops size counter per bin
-    dloop_bin = f"{new_dloop.donor_chr}:{new_dloop.donor_bin}"
-    filament.timeseries.dloops_sizes[dloop_bin].append(new_dloop.size)
+    # for donor in donors:
+    #     if donor.is_matched(new_dloop):
+    #         filament.records_data["dloops_homologous_count"] += 1
+    #         filament.records_data["dloops_homologous_total_size"] += new_dloop.size
+    #
+    #     if np.isnan(filament.records_data["1st_dloop_homologous_timepoint"]):
+    #         filament.records_data["1st_dloop_homologous_timepoint"] = time
+    #     break
+    #
+    # # Here, the else after the for loop is executed only if the for loop ended normally
+    # else:
+    #     filament.records_data["dloops_heterologous_total_size"] += new_dloop.size
+    #
+    # #   and record the first time a dloop is made
+    # if np.isnan(filament.records_data["1st_dloop_timepoint"]):
+    #     filament.records_data["1st_dloop_timepoint"] = time
+    #
+    # filament.records_data["dloops_count"] += 1
+    #
+    # #  update the dloops size counter per bin
+    # dloop_bin = f"{new_dloop.donor_chr}:{new_dloop.donor_bin}"
+    # filament.timeseries.dloops_sizes[dloop_bin].append(new_dloop.size)
 
     #  update filament occupancy
     filament.fragments.pop(fragment.uid)
@@ -403,12 +402,12 @@ def trigger_extension(
 
     if random.random() < ke:
         donor_type = "homologous" if any(donor.is_matched(dloop) for donor in donors) else "heterologous"
-        filament.records_data.update({
-            "recombination_trigger_timepoint": time,
-            "recombination_filament_location": dloop.end,
-            "recombination_donor_type": donor_type,
-            "recombination_type": recombination_type,
-        })
+        # filament.records_data.update({
+        #     "recombination_trigger_timepoint": time,
+        #     "recombination_filament_location": dloop.end,
+        #     "recombination_donor_type": donor_type,
+        #     "recombination_type": recombination_type,
+        # })
         return True
 
     return False
@@ -429,7 +428,7 @@ def fragment_disruption(filament: cl.Filament, koff1: float) -> None:
 
     if random.random() < koff1:
         filament.fragments.pop(fragment.uid)
-        filament.records_data["koff1_disruptions_count"] += 1
+        # filament.records_data["koff1_disruptions_count"] += 1
         
         
 def dloop_disruption(filament: cl.Filament, koff2: float) -> None:
@@ -442,4 +441,4 @@ def dloop_disruption(filament: cl.Filament, koff2: float) -> None:
 
     if random.random() < koff2:
         filament.dloops.pop(dloop.uid)
-        filament.records_data["koff2_disruptions_count"] += 1
+        # filament.records_data["koff2_disruptions_count"] += 1
