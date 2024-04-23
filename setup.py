@@ -4,32 +4,53 @@
 # To install the package, run :"
 # pip install -e ."
 
-import setuptools
 
-with open("README.md", "r") as fh:
-    long_description = fh.read()
+import setuptools
+import codecs
+
+
+CLASSIFIERS = [
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+    "Topic :: Scientific/Engineering :: System-Biology",
+    "Operating System :: Unix",
+    "Operating System :: MacOS",
+]
+
+NAME = "genomatch"
+MAJOR = 1
+MINOR = 0
+MAINTENANCE = 0
+VERSION = "{}.{}.{}".format(MAJOR, MINOR, MAINTENANCE)
+
+LICENSE = "GPLv3"
+AUTHOR = "Nicolas Mendiboure"
+AUTHOR_EMAIL = "nicolas.mendiboure@ens-lyon.fr"
+URL = "https://github.com/nmendiboure/genomatch"
+
+with codecs.open("README.md", encoding="utf-8") as f:
+    LONG_DESCRIPTION = f.read()
+
+with open("requirements.txt", "r") as f:
+    REQUIREMENTS = f.read().splitlines()
+
 
 setuptools.setup(
-    name="genomatch",
-    version="2.0",
-    author="Nicolas Mendiboure",
-    author_email="nicolas.mendiboure@ens-lyon.fr",
-    description="A model that simulates the homology search step during "
-                "homologous recombination of double strand break",
-    long_description=long_description,
-    long_description_content_type="text/markdown",
-    url="https://github.com/nmendiboure/dna_repair",
-    package_dir={"": "."},
-    packages=setuptools.find_packages(where="."),
-    install_requires=[
-        'pandas', 'numpy', 'matplotlib', 'seaborn',
-        'biopython', 'tqdm', 'plotly'
-    ],
-    classifiers=[
-        "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
-        "Programming Language :: Python :: 3.10",
-        "Operating System :: OS Independent",
-    ],
+    name=NAME,
+    version=VERSION,
+    author=AUTHOR,
+    author_email=AUTHOR_EMAIL,
+    license=LICENSE,
+    description="Stochastic and comprehensive framework to study homology search in DNA repair",
+    long_description=LONG_DESCRIPTION,
+    url=URL,
+    packages=setuptools.find_packages(),
+    include_package_data=True,
+    classifiers=CLASSIFIERS,
     python_requires='>=3.10',
+    # install_requires=REQUIREMENTS,
     zip_safe=False,
 )
