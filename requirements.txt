@@ -1,5 +1,5 @@
 biopython==1.83
-docopt
+docopt~=0.6.2
 ipython>=8.20
 matplotlib>=3.8.0
 numba>=0.54.0
@@ -11,4 +11,6 @@ kaleido==0.2.1
 seaborn>=0.13
 scipy>=1.12.0
 tqdm>=4.66
-PyYAML
+PyYAML~=6.0.1
+yaml~=0.2.5
+setuptools~=68.2.2
