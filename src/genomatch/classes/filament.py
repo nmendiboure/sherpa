@@ -216,7 +216,7 @@ class Filament(object):
             kmers_list.append(new_kmer)
         self.kmers = kmers_list
         self.cumulative_sum_matrix = matrix
-        kmers_proba = self.cumulative_sum_matrix[:, 1].copy()
+        kmers_proba = self.cumulative_sum_matrix[:, -1].copy()
         k_boost = math.floor(math.log10(1/max(kmers_proba)))
         kmers_proba = np.power(10, k_boost) * kmers_proba
         self.kmers_proba = kmers_proba
