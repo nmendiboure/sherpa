@@ -4,7 +4,7 @@ batch:
     n_timepoints: 500000
     timestep_capture: 100
     n_cpu: 1
-    n_cells: 100
+    n_cells: 1
     binsize: 20000
     profiler: false
     progressbar: true
