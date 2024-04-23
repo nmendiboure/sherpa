@@ -1,3 +1,4 @@
+import copy
 import os
 from os.path import join
 import shutil
@@ -18,7 +19,7 @@ class Simu(object):
     def __init__(self, params: dict):
         self.protocol: cl.SimuProtocol = cl.SimuProtocol()
         self.protocol.build(**params)
-        self.filaments: list[cl.AbstractFilament] = []
+        self.filaments: list[cl.Filament] = []
         self.genome: cl.Genome = cl.Genome.default()
         self.kmerus: cl.Kmerus = cl.Kmerus.default()
         self.donors: list[cl.Donor] = []
@@ -44,7 +45,7 @@ class Simu(object):
 
     def set_filaments(self, args):
         for arg in args:
-            if not isinstance(arg, cl.AbstractFilament):
+            if not isinstance(arg, cl.Filament):
                 raise TypeError("Filament must be a Filament object")
             self.filaments.append(arg)
 
@@ -117,17 +118,103 @@ class Simu(object):
             bins_tar.add(self.dirs['bins'], arcname='')
         shutil.rmtree(self.dirs['bins'])
 
-    def plot(self):
-        if not self.protocol.plot:
-            return
+    # def plot(self):
+    #     if not self.protocol.plot:
+    #         return
+    #
+    #     for filament in self.filaments:
+    #         filament.plot("timeseries", self.dirs["plots"], self.protocol.n_plots)
+    #
+    #     for filament in self.filaments:
+    #         filament.plot("bins", self.dirs["plots"])
 
-        for filament in self.filaments:
-            filament.plot("timeseries", self.dirs["plots"], self.protocol.n_plots)
+    def one_filament(self, filament: cl.Filament, cell_id: int):
 
-        for filament in self.filaments:
-            filament.plot("bins", self.dirs["plots"])
+        # ALIAS
+        n_timepoints = self.protocol.n_timepoints
+        timestep_capture = self.protocol.timestep_capture
+
+        if filament.sequence == "CHANGE-ME-NOW!":
+            raise ValueError("Please change the sequence of the filament before running the simulation")
+
+        filament.set_proteins(
+            self.protocol.prop_rad54,
+            self.protocol.prop_rdh54,
+            self.protocol.rad54_footprint,
+            self.protocol.rad54_alpha
+        )
+
+        recombination = False
+        h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
+        for t in range(n_timepoints):
+            for h in range(h_trials):
+                rr = random.random()
+                if rr < h_free / h_trials:
+                    core.invasion(
+                        genome=self.genome,
+                        filament=filament,
+                        donors=self.donors,
+                        kon=self.protocol.kon,
+                        time=t,
+                        n_triplet=self.protocol.n_triplet,
+                        n_contiguous=self.protocol.n_contiguous
+                    )
+                elif rr < (h_free + h_bound) / h_trials:
+                    core.fragment_disruption(filament=filament, koff1=self.protocol.koff1)
+                elif rr < (h_free + h_bound + h_dloop) / h_trials:
+                    core.dloop_disruption(filament=filament, koff2=self.protocol.koff2)
+                else:
+                    recombination = core.trigger_extension(
+                        filament=filament,
+                        ke1=self.protocol.ke1,
+                        ke2=self.protocol.ke2,
+                        time=t,
+                        donors=self.donors
+                    )
+                    if recombination:
+                        break
+
+            if t % timestep_capture == 0:
+                time_record = t // timestep_capture
+                filament.update_capture(
+                    t=time_record,
+                    c=cell_id,
+                    donors=self.donors,
+                    genome=self.genome,
+                    cross_linking=self.protocol.crosslink_density
+                )
+
+            if recombination:
+                break
+
+            h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
+
+        pass
+
+    def one_cell(self, c_id: int):
+        this_cell_filaments: list[cl.Filament] = [copy.deepcopy(f) for f in self.filaments]
+        for filament in this_cell_filaments:
+            self.one_filament(filament, c_id)
+
+        pass
 
     def run(self):
+        """
+        Run a simulation
+        """
+
+        print(f"Running simulation {self.uid}\n")
+        now = datetime.now()
+        dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
+        print(f"{dt_string}")
+
+        n_cells: int = self.protocol.n_cells
+        for c in range(n_cells):
+            self.one_cell(c)
+
+
+
+    def old_run(self):
         """
         Run the simulation
         """

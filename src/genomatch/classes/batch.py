@@ -1,4 +1,3 @@
-import copy
 import os
 from os.path import join
 import shutil
@@ -23,7 +22,7 @@ class Batch(object):
     def __init__(self, cwd: str, config_path: str, clean_cache: bool = False):
         self.uid = f"{config_path.split('/')[-1].split('.')[0]}--{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}"
         self.simulations: list[cl.Simu] = []
-        self.filaments: list[cl.AbstractFilament] = []
+        self.filaments: list[cl.Filament] = []
         self.genome: cl.Genome = cl.Genome(name='')
         self.kmerus: cl.Kmerus = cl.Kmerus(matrix=np.array([]), index={})
         self.donors: list[cl.Donor] = []
@@ -211,7 +210,7 @@ class Batch(object):
 
         filaments = config["filaments"]
         for f in filaments:
-            new_filament: cl.AbstractFilament = cl.AbstractFilament.default()
+            new_filament: cl.Filament = cl.Filament.default()
             new_filament.name = f["name"]
             new_filament.set_sequence(f["sequence"])
             self.filaments.append(new_filament)
@@ -245,7 +244,7 @@ class Batch(object):
             new_simu.set_kmerus(self.kmerus)
             new_simu.set_donors(self.donors)
             new_simu.build_dirs(self.dirs)
-            new_simu.set_filaments([copy.deepcopy(f) for f in self.filaments])
+            new_simu.set_filaments(self.filaments)
 
             self.simulations.append(new_simu)
             df_simus: pd.DataFrame = pd.concat(

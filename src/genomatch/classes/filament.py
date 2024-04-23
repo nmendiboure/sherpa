@@ -13,20 +13,7 @@ import genomatch.classes as cl
 DEFAULT_SEQUENCE = "CHANGE-ME-NOW!"
 
 
-class AbstractFilament(object):
-    def __init__(self, name: str, sequence: str, ksize: int):
-        self.name = name
-        self.sequence = sequence.lower()
-        self.size = len(sequence)
-        self.ksize = ksize
-        self.n_sites = self.size - ksize + 1
-        self.kmers: list[str] = [str.lower(self.sequence[i: i + self.ksize]) for i in range(self.n_sites)]
-
-    def set_sequence(self, sequence: str):
-        self.sequence = sequence.lower()
-        self.size = len(sequence)
-        self.n_sites = self.size - self.ksize + 1
-        self.kmers = [str.lower(self.sequence[i: i + self.ksize]) for i in range(self.n_sites)]
+class Filament(object):
 
     @classmethod
     def default(cls):
@@ -35,67 +22,38 @@ class AbstractFilament(object):
     def __str__(self):
         return f"Filament {self.name} with sequence and size {self.size} bp."
 
-    def __deepcopy__(self, memo):
-        if id(self) in memo:
-            return memo[id(self)]
-
-        copy_obj = type(self)(
-            name=self.name,
-            sequence=self.sequence,
-            ksize=self.ksize
-        )
-
-        memo[id(self)] = copy_obj
-        return copy_obj
-
-
-class Filament(object):
-
-    @classmethod
-    def default(cls):
-        return cls(name="default", sequence=DEFAULT_SEQUENCE, ksize=8)
-
     def __init__(self, name: str, sequence: str, ksize: int):
 
         self.name: str = name
         self.sequence: str = sequence.lower()
         self.size: int = len(sequence)
         self.n_sites = self.size - ksize + 1
-        self.ksize: int = ksize        
+        self.ksize: int = ksize
+        self.sites: np.array = np.arange(self.n_sites)
+
+        self.kmers: list[str] = []
+        self.fragments: dict[int: cl.Fragment] = {}
+        self.dloops: dict[int: cl.Dloop] = {}
+
         self.nb_rad54: int = 0
         self.nb_rdh54: int = 0
         self.rad54_footprint = 0
         self.rad54_alpha = 0
-        
-        self.cumulative_sum_matrix: np.ndarray = np.array([], dtype=np.int64)
-        self.sites: np.array = np.arange(self.n_sites)
+
         self.prot54_locked_sites: np.array = np.array([], dtype=int)
-
-        self.kmers: list[cl.Kmer] = []
-        self.kmers_occ: np.ndarray = np.zeros(self.n_sites, dtype=np.int64)
-        self.kmers_proba: np.ndarray = np.zeros(self.n_sites, dtype=np.float64)
-        self.fragments: dict[int: cl.Fragment] = {}
-        self.dloops: dict[int: cl.Dloop] = {}
-
         self.prot54_matrix: np.ndarray = np.array([], dtype=int)
         self.rad54_matrix: np.ndarray = np.array([], dtype=int)
         self.rdh54_matrix: np.ndarray = np.array([], dtype=int)
-        
         self.prot54_array: np.array = np.array([], dtype=int)
         self.rad54_array: np.array = np.array([], dtype=int)
         self.rdh54_array: np.array = np.array([], dtype=int)
-        
-        self.timeseries: cl.Timeseries = cl.Timeseries.default()
-        self.records_data: dict[str, float | int | str] = {}
 
     def set_sequence(self, sequence: str):
         self.sequence = sequence.lower()
         self.size = len(sequence)
         self.n_sites = self.size - self.ksize + 1
-
         self.sites: np.array = np.arange(self.n_sites)
-        self.kmers_occ: np.ndarray = np.zeros(self.n_sites, dtype=np.int64)
-        self.kmers_proba: np.ndarray = np.zeros(self.n_sites, dtype=np.float64)
+
 
 
     """
@@ -104,50 +62,50 @@ class Filament(object):
     #############################
     """
 
-    def save(self, attr: str, dir: str, **kwargs) -> None:
-        if attr == "timeseries":
-            self.timeseries.save(
-                attr="associations_matrix", path=f"{dir}/{self.name}_associations_timeseries_matrix.npz")
+    # def save(self, attr: str, dir: str, **kwargs) -> None:
+    #     if attr == "timeseries":
+    #         self.timeseries.save(
+    #             attr="associations_matrix", path=f"{dir}/{self.name}_associations_timeseries_matrix.npz")
+    #
+    #         self.timeseries.save(
+    #             attr="heterologies_matrix", path=f"{dir}/{self.name}_heterologies_timeseries_matrix.npz")
+    #
+    #         self.timeseries.save(
+    #             attr="homologies_matrix", path=f"{dir}/{self.name}_homologies_timeseries_matrix.npz")
+    #
+    #         self.timeseries.save(
+    #             attr="population_timeseries", path=f"{dir}/{self.name}_aggregates_matrix.npz", **kwargs)
+    #
+    #     elif attr == "bins" or attr == "bins_contacts":
+    #         self.timeseries.save(
+    #             attr="bins_contacts_all", path=f"{dir}/{self.name}_bins_contacts_all_matrix.npz")
+    #
+    #         self.timeseries.save(
+    #             attr="bins_contacts_dloops", path=f"{dir}/{self.name}_bins_contacts_dloops_matrix.npz")
+    #
+    #         self.timeseries.save(attr="dloops_sizes", path=f"{dir}/{self.name}_dloops_sizes_per_bin.pkl")
+    #
+    #     elif attr == "occupancy_states" or attr == "trace":
+    #         self.timeseries.save(attr="occupancy_states", path=f"{dir}/{self.name}_trace_matrix.npz",
+    #                              rad54=self.rad54_array, rdh54=self.rdh54_array)
 
-            self.timeseries.save(
-                attr="heterologies_matrix", path=f"{dir}/{self.name}_heterologies_timeseries_matrix.npz")
-
-            self.timeseries.save(
-                attr="homologies_matrix", path=f"{dir}/{self.name}_homologies_timeseries_matrix.npz")
-
-            self.timeseries.save(
-                attr="population_timeseries", path=f"{dir}/{self.name}_aggregates_matrix.npz", **kwargs)
-
-        elif attr == "bins" or attr == "bins_contacts":
-            self.timeseries.save(
-                attr="bins_contacts_all", path=f"{dir}/{self.name}_bins_contacts_all_matrix.npz")
-
-            self.timeseries.save(
-                attr="bins_contacts_dloops", path=f"{dir}/{self.name}_bins_contacts_dloops_matrix.npz")
-
-            self.timeseries.save(attr="dloops_sizes", path=f"{dir}/{self.name}_dloops_sizes_per_bin.pkl")
-
-        elif attr == "occupancy_states" or attr == "trace":
-            self.timeseries.save(attr="occupancy_states", path=f"{dir}/{self.name}_trace_matrix.npz",
-                                 rad54=self.rad54_array, rdh54=self.rdh54_array)
-
-    def plot(self, attr: str, plots_dir: str, cell: int = 0, n_plots: int = 10, **kwargs) -> None:
-
-        if attr == "timeseries":
-            self.timeseries.plot_trajectory(attr="associations_matrix", plots_dir=plots_dir, n_plots=n_plots)
-            self.timeseries.plot_trajectory(attr="heterologies_matrix", plots_dir=plots_dir, n_plots=n_plots)
-            self.timeseries.plot_trajectory(attr="homologies_matrix", plots_dir=plots_dir, n_plots=n_plots)
-            self.timeseries.plot_aggregate(plots_dir=plots_dir)
-
-        elif attr == "occupancy_states" or attr == "trace":
-            self.timeseries.plot_occupancy_states(
-                plots_dir=plots_dir, cell=cell,
-                rad54_positions=self.rad54_matrix, rdh54_positions=self.rdh54_matrix)
-
-        elif attr == "bins" or attr == "bins_contacts":
-            self.timeseries.bins_heatmap(plots_dir=plots_dir, contact_type="all", color_scale="Aggrnyl")
-            self.timeseries.bins_heatmap(plots_dir=plots_dir, contact_type="dloop", color_scale="Oryel")
-            self.timeseries.dloops_barplots(plots_dir=plots_dir)
+    # def plot(self, attr: str, plots_dir: str, cell: int = 0, n_plots: int = 10, **kwargs) -> None:
+    #
+    #     if attr == "timeseries":
+    #         self.timeseries.plot_trajectory(attr="associations_matrix", plots_dir=plots_dir, n_plots=n_plots)
+    #         self.timeseries.plot_trajectory(attr="heterologies_matrix", plots_dir=plots_dir, n_plots=n_plots)
+    #         self.timeseries.plot_trajectory(attr="homologies_matrix", plots_dir=plots_dir, n_plots=n_plots)
+    #         self.timeseries.plot_aggregate(plots_dir=plots_dir)
+    #
+    #     elif attr == "occupancy_states" or attr == "trace":
+    #         self.timeseries.plot_occupancy_states(
+    #             plots_dir=plots_dir, cell=cell,
+    #             rad54_positions=self.rad54_matrix, rdh54_positions=self.rdh54_matrix)
+    #
+    #     elif attr == "bins" or attr == "bins_contacts":
+    #         self.timeseries.bins_heatmap(plots_dir=plots_dir, contact_type="all", color_scale="Aggrnyl")
+    #         self.timeseries.bins_heatmap(plots_dir=plots_dir, contact_type="dloop", color_scale="Oryel")
+    #         self.timeseries.dloops_barplots(plots_dir=plots_dir)
 
     def set_proteins(self, nb_rad54: float, nb_rdh54: float, rad54_footprint: int, rad54_alpha: int):
         if isinstance(nb_rad54, float):
@@ -172,46 +130,46 @@ class Filament(object):
         if self.rad54_footprint <= self.rad54_alpha:
             self.rad54_alpha = self.rad54_footprint - 1
 
-    def init_timeseries(
-            self,
-            n_tp: int,
-            timestep_capture: int,
-            n_cells,
-            donors_names: list[str],
-            bins_names: list[str]
-    ) -> None:
-
-        self.timeseries = cl.Timeseries(
-            n_tp=n_tp,
-            ts=timestep_capture,
-            n_cells=n_cells,
-            name=self.name,
-            size=self.size,
-            donors_names=donors_names,
-            bins_names=bins_names
-        )
-        
-    def init_records(self) -> None:
-        self.records_data["associations_count"] = 0
-        self.records_data["associations_homologous_count"] = 0
-        self.records_data["10%_homologous_timepoint"] = np.nan
-        self.records_data["25%_homologous_timepoint"] = np.nan
-        self.records_data["50%_homologous_timepoint"] = np.nan
-
-        self.records_data["dloops_count"] = 0
-        self.records_data["dloops_homologous_count"] = 0
-        self.records_data["1st_dloop_timepoint"] = np.nan
-        self.records_data["1st_dloop_homologous_timepoint"] = np.nan
-        self.records_data["dloops_heterologous_total_size"] = 0
-        self.records_data["dloops_homologous_total_size"] = 0
-
-        self.records_data["koff1_disruptions_count"] = 0
-        self.records_data["koff2_disruptions_count"] = 0
-
-        self.records_data["recombination_trigger_timepoint"] = np.nan
-        self.records_data["recombination_filament_location"] = np.nan
-        self.records_data["recombination_donor_type"] = np.nan
-        self.records_data["recombination_type"] = np.nan
+    # def init_timeseries(
+    #         self,
+    #         n_tp: int,
+    #         timestep_capture: int,
+    #         n_cells,
+    #         donors_names: list[str],
+    #         bins_names: list[str]
+    # ) -> None:
+    #
+    #     self.timeseries = cl.Timeseries(
+    #         n_tp=n_tp,
+    #         ts=timestep_capture,
+    #         n_cells=n_cells,
+    #         name=self.name,
+    #         size=self.size,
+    #         donors_names=donors_names,
+    #         bins_names=bins_names
+    #     )
+    #
+    # def init_records(self) -> None:
+    #     self.records_data["associations_count"] = 0
+    #     self.records_data["associations_homologous_count"] = 0
+    #     self.records_data["10%_homologous_timepoint"] = np.nan
+    #     self.records_data["25%_homologous_timepoint"] = np.nan
+    #     self.records_data["50%_homologous_timepoint"] = np.nan
+    #
+    #     self.records_data["dloops_count"] = 0
+    #     self.records_data["dloops_homologous_count"] = 0
+    #     self.records_data["1st_dloop_timepoint"] = np.nan
+    #     self.records_data["1st_dloop_homologous_timepoint"] = np.nan
+    #     self.records_data["dloops_heterologous_total_size"] = 0
+    #     self.records_data["dloops_homologous_total_size"] = 0
+    #
+    #     self.records_data["koff1_disruptions_count"] = 0
+    #     self.records_data["koff2_disruptions_count"] = 0
+    #
+    #     self.records_data["recombination_trigger_timepoint"] = np.nan
+    #     self.records_data["recombination_filament_location"] = np.nan
+    #     self.records_data["recombination_donor_type"] = np.nan
+    #     self.records_data["recombination_type"] = np.nan
 
     def reset_cell(self):
         """
@@ -225,8 +183,6 @@ class Filament(object):
         self.nb_rad54 = 0
         self.nb_rdh54 = 0
 
-        self.timeseries.reset_occupancy()
-        self.init_records()
         self.prot54_matrix = np.array([], dtype=int)
         self.prot54_array = np.array([], dtype=int)
         self.rad54_matrix = np.array([], dtype=int)
