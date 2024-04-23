@@ -11,14 +11,10 @@ from datetime import datetime
 import concurrent.futures
 
 import genomatch.common.utils as utils
-import genomatch.classes.genome as genome
-import genomatch.classes.donor as donor
-import genomatch.classes.filament as filament
-import genomatch.classes.simulation as simulation
-import genomatch.classes.protocol as protocol
+import genomatch.classes as cl
 
 
-def run_simulation(simu: simulation.Simu):
+def run_simulation(simu: cl.Simu):
     simu.run()
 
 
@@ -26,14 +22,12 @@ class Batch(object):
 
     def __init__(self, cwd: str, config_path: str, clean_cache: bool = False):
         self.uid = f"{config_path.split('/')[-1].split('.')[0]}--{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}"
-        self.simulations: list[simulation.Simu] = []
-        self.filaments: list[filament.Filament] = []
-        self.genome: genome.Genome = genome.Genome(name='')
-        self.donors: list[donor.Donor] = []
+        self.simulations: list[cl.Simu] = []
+        self.filaments: list[cl.Filament] = []
+        self.genome: cl.Genome = cl.Genome(name='')
+        self.donors: list[cl.Donor] = []
         self.dirs: dict = {}
-        self.protocol: protocol.GlobalProtocol = protocol.GlobalProtocol()
-
-        simulation.next_id = 0
+        self.protocol: cl.GlobalProtocol = cl.GlobalProtocol()
 
         print(self)
         self.build_dirs(cwd, clean=clean_cache)
@@ -175,7 +169,7 @@ class Batch(object):
         if not os.path.exists(genome_path):
             raise ValueError(f"file '{genome_path}' does not exist.")
 
-        my_genome: genome.Genome = genome.Genome(
+        my_genome: cl.Genome = cl.Genome(
             name=genome_name, description=genome_desc, binsize=self.protocol.binsize)
         my_genome.read_fasta(genome_path)
         my_genome.split_chr_in_bins()
@@ -188,7 +182,7 @@ class Batch(object):
         """
         donors = config["donors"]
         for d in donors:
-            new_donor: donor.Donor = donor.Donor.default()
+            new_donor: cl.Donor = cl.Donor.default()
             new_donor.name = d["name"]
             new_donor.chr = d["chr"]
             new_donor.strand = d["strand"]
@@ -204,7 +198,7 @@ class Batch(object):
         """
         filaments = config["filaments"]
         for f in filaments:
-            new_filament: filament.Filament = filament.Filament.default()
+            new_filament: cl.Filament = cl.Filament.default()
             new_filament.name = f["name"]
             new_filament.set_sequence(f["sequence"])
 
@@ -244,7 +238,7 @@ class Batch(object):
 
         df_simus = pd.DataFrame()
         for uid, params in enumerate(simulation_sets):
-            new_simu: simulation.Simu = simulation.Simu(params)
+            new_simu: cl.Simu = cl.Simu(params)
             for setting, value in self.protocol.__dict__.items():
                 new_simu.protocol.__dict__[setting] = value
 
