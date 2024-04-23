@@ -18,8 +18,9 @@ class Simu(object):
     def __init__(self, params: dict):
         self.protocol: cl.SimuProtocol = cl.SimuProtocol()
         self.protocol.build(**params)
-        self.filaments: list[cl.Filament] = []
+        self.filaments: list[cl.AbstractFilament] = []
         self.genome: cl.Genome = cl.Genome.default()
+        self.kmerus: cl.Kmerus = cl.Kmerus.default()
         self.donors: list[cl.Donor] = []
         self.dirs: dict[str, str] = {}
 
@@ -30,6 +31,11 @@ class Simu(object):
             raise TypeError("Genome must be a Genome object")
         self.genome = genome
 
+    def set_kmerus(self, kmerus: cl.Kmerus):
+        if not isinstance(kmerus, cl.Kmerus):
+            raise TypeError("Kmerus must be a Kmerus object")
+        self.kmerus = kmerus
+
     def set_donors(self, args):
         for arg in args:
             if not isinstance(arg, cl.Donor):
@@ -38,7 +44,7 @@ class Simu(object):
 
     def set_filaments(self, args):
         for arg in args:
-            if not isinstance(arg, cl.Filament):
+            if not isinstance(arg, cl.AbstractFilament):
                 raise TypeError("Filament must be a Filament object")
             self.filaments.append(arg)
 
@@ -213,19 +219,19 @@ class Simu(object):
             if progressbar:
                 c_pbar.reset()
 
-            filament.init_timeseries(n_timepoints, timestep_capture, n_cells, donors_names, bins_names)
+            # filament.init_timeseries(n_timepoints, timestep_capture, n_cells, donors_names, bins_names)
 
             """ 
             --- FOR EACH CELL --- 
             """
             for cell in range(n_cells):
-                filament.reset_cell()
-                filament.set_proteins(
-                    self.protocol.prop_rad54,
-                    self.protocol.prop_rdh54,
-                    self.protocol.rad54_footprint,
-                    self.protocol.rad54_alpha
-                )
+                # filament.reset_cell()
+                # filament.set_proteins(
+                #     self.protocol.prop_rad54,
+                #     self.protocol.prop_rdh54,
+                #     self.protocol.rad54_footprint,
+                #     self.protocol.rad54_alpha
+                # )
 
                 """
                 --- FOR EACH TIMEPOINT ---

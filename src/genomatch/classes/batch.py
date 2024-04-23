@@ -23,8 +23,9 @@ class Batch(object):
     def __init__(self, cwd: str, config_path: str, clean_cache: bool = False):
         self.uid = f"{config_path.split('/')[-1].split('.')[0]}--{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}"
         self.simulations: list[cl.Simu] = []
-        self.filaments: list[cl.Filament] = []
+        self.filaments: list[cl.AbstractFilament] = []
         self.genome: cl.Genome = cl.Genome(name='')
+        self.kmerus: cl.Kmerus = cl.Kmerus(matrix=np.array([]), index={})
         self.donors: list[cl.Donor] = []
         self.dirs: dict = {}
         self.protocol: cl.GlobalProtocol = cl.GlobalProtocol()
@@ -194,28 +195,26 @@ class Batch(object):
             self.make_logfile(2)
 
         """
+        Kmerus parameters
+        """
+
+        kmerus_path = config["kmerus"]["path"]
+        if not os.path.exists(kmerus_path):
+            raise ValueError(f"file '{kmerus_path}' does not exist.")
+
+        with open(kmerus_path, 'rb') as pickle_file:
+            self.kmerus = pickle.load(pickle_file)
+
+        """
         Filament(s) parameters
         """
+
         filaments = config["filaments"]
         for f in filaments:
-            new_filament: cl.Filament = cl.Filament.default()
+            new_filament: cl.AbstractFilament = cl.AbstractFilament.default()
             new_filament.name = f["name"]
             new_filament.set_sequence(f["sequence"])
-
-            index_path = f["index"]
-            matrix_path = f["matrix"]
-            if not os.path.exists(index_path):
-                raise ValueError(f"file '{index_path}' does not exist.")
-            if not os.path.exists(matrix_path):
-                raise ValueError(f"file '{matrix_path}' does not exist.")
-
-            with open(index_path, 'rb') as pickle_file:
-                kmers_index = pickle.load(pickle_file)
-            kmers_npz = np.load(matrix_path)
-            kmers_matrix = kmers_npz['mat']
-            new_filament.init_kmers(index=kmers_index, matrix=kmers_matrix, plot_dir=self.dirs['batch'])
             self.filaments.append(new_filament)
-
         self.make_logfile(3)
 
         """
@@ -243,6 +242,7 @@ class Batch(object):
                 new_simu.protocol.__dict__[setting] = value
 
             new_simu.set_genome(self.genome)
+            new_simu.set_kmerus(self.kmerus)
             new_simu.set_donors(self.donors)
             new_simu.build_dirs(self.dirs)
             new_simu.set_filaments([copy.deepcopy(f) for f in self.filaments])

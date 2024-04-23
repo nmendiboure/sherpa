@@ -13,6 +13,42 @@ import genomatch.classes as cl
 DEFAULT_SEQUENCE = "CHANGE-ME-NOW!"
 
 
+class AbstractFilament(object):
+    def __init__(self, name: str, sequence: str, ksize: int):
+        self.name = name
+        self.sequence = sequence.lower()
+        self.size = len(sequence)
+        self.ksize = ksize
+        self.n_sites = self.size - ksize + 1
+        self.kmers: list[str] = [str.lower(self.sequence[i: i + self.ksize]) for i in range(self.n_sites)]
+
+    def set_sequence(self, sequence: str):
+        self.sequence = sequence.lower()
+        self.size = len(sequence)
+        self.n_sites = self.size - self.ksize + 1
+        self.kmers = [str.lower(self.sequence[i: i + self.ksize]) for i in range(self.n_sites)]
+
+    @classmethod
+    def default(cls):
+        return cls(name="default", sequence=DEFAULT_SEQUENCE, ksize=8)
+
+    def __str__(self):
+        return f"Filament {self.name} with sequence and size {self.size} bp."
+
+    def __deepcopy__(self, memo):
+        if id(self) in memo:
+            return memo[id(self)]
+
+        copy_obj = type(self)(
+            name=self.name,
+            sequence=self.sequence,
+            ksize=self.ksize
+        )
+
+        memo[id(self)] = copy_obj
+        return copy_obj
+
+
 class Filament(object):
 
     @classmethod
@@ -204,26 +240,6 @@ class Filament(object):
     #############################################
     """
 
-    def init_kmers(self, index: dict[str, np.ndarray], matrix: np.ndarray, plot_dir: str = None) -> None:
-
-        kmers_list: list = []
-        for i in range(self.n_sites):
-            kmer_seq: str = str.lower(self.sequence[i: i + self.ksize])
-            new_kmer: cl.Kmer = cl.Kmer(sequence=kmer_seq, uid=i)
-            new_kmer.genome_count = index[kmer_seq].shape[0]
-            new_kmer.matrix = index[kmer_seq]
-            self.kmers_occ[i] = new_kmer.genome_count
-            kmers_list.append(new_kmer)
-        self.kmers = kmers_list
-        self.cumulative_sum_matrix = matrix
-        kmers_proba = self.cumulative_sum_matrix[:, -1].copy()
-        k_boost = math.floor(math.log10(1/max(kmers_proba)))
-        kmers_proba = np.power(10, k_boost) * kmers_proba
-        self.kmers_proba = kmers_proba
-
-        if plot_dir is not None:
-            self.kmers_distribution_scatter(plot_dir)
-        
     def kmers_distribution_scatter(
             self,
             output_dir: str,

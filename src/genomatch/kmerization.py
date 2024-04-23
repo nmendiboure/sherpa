@@ -8,7 +8,7 @@ from plotly.subplots import make_subplots
 from itertools import product
 from multiprocessing import Pool
 
-import genomatch.classes.genome as gn
+import genomatch.classes as cl
 import genomatch.common.utils as utils
 import genomatch.common.regex as regex
 
@@ -135,8 +135,13 @@ def display_sshic_contacts(df: pd.DataFrame):
     fig.write_image("../../data/inputs/sshic_contacts_distribution.png")
 
 
-def sshic_format(input_path: str, bins_size: int, output_name: str,
-                 probes_to_keep: list[str] = None, excluded_chromosomes: list[str] = None):
+def sshic_format(
+        input_path: str,
+        bins_size: int,
+        output_name: str,
+        probes_to_keep: list[str] = None,
+        excluded_chromosomes: list[str] = None
+) -> None:
 
     if not exists(input_path):
         raise FileNotFoundError(f"Input file {input_path} not found.")
@@ -170,17 +175,17 @@ def split_chr_in_bins(bin_size: int, chr_sizes: dict) -> list:
     return chr_bins
 
 
-def split_sequence(seq: str, kmer: int):
+def split_sequence(seq: str, kmer: int) -> list[str]:
     n = len(seq) - kmer + 1
     return [seq[i:i + kmer].lower() for i in range(n)]
 
 
-def generate_kmers(kmer_size: int, alphabet: str = "acgt"):
+def generate_kmers(kmer_size: int, alphabet: str = "acgt") -> list[str]:
     kmers_list = product(alphabet, repeat=kmer_size)
     return [''.join(kmer) for kmer in kmers_list]
 
 
-def index_kmer(args):
+def index_kmer(args) -> tuple[str, np.ndarray]:
     ii_k, kmer, ksize, genome, binning = args
     genome_count = 0
     kmer_occ = []
@@ -204,7 +209,7 @@ def index_kmer(args):
     return kmer, kmer_occ
 
 
-def index_all_kmers(genome: gn.Genome, kmers: list, ksize: int, binning: int, cpu: int = 1):
+def index_all_kmers(genome: cl.Genome, kmers: list, ksize: int, binning: int, cpu: int = 1) -> dict:
     args = [(ii_k, kmer, ksize, genome, binning) for ii_k, kmer in enumerate(kmers)]
     if cpu > 1:
         with Pool(cpu) as p:
@@ -221,7 +226,7 @@ def index_all_kmers(genome: gn.Genome, kmers: list, ksize: int, binning: int, cp
     return kmers_occ
 
 
-def kmer_bin_count(args):
+def kmer_bin_count(args) -> tuple[str, np.ndarray]:
     chr_bins, kmer, kmer_occ, binning = args
     nb_bins = len(chr_bins)
     counts = np.zeros(nb_bins, dtype=np.int64)
@@ -234,7 +239,7 @@ def kmer_bin_count(args):
     return kmer, counts
 
 
-def count_all_kmers(kmers_occ: dict, chr_bins: list, binning: int, hic: pd.DataFrame, cpu: int = 1):
+def count_all_kmers(kmers_occ: dict, chr_bins: list, binning: int, hic: pd.DataFrame, cpu: int = 1) -> np.ndarray:
     args = [(chr_bins, kmer, kmer_occ, binning) for kmer, kmer_occ in kmers_occ.items()]
     if cpu > 1:
         with Pool(cpu) as p:
@@ -255,7 +260,7 @@ def count_all_kmers(kmers_occ: dict, chr_bins: list, binning: int, hic: pd.DataF
     return res_mat
 
 
-def extract_sub_index(kmers_occ: dict, sub_kmers_list: list):
+def extract_sub_index(kmers_occ: dict, sub_kmers_list: list) -> dict:
     sub_kmers_index = {}
     for kmer in sub_kmers_list:
         if kmer in kmers_occ:
@@ -263,7 +268,7 @@ def extract_sub_index(kmers_occ: dict, sub_kmers_list: list):
     return sub_kmers_index
 
 
-def extract_sub_mat(mat: np.ndarray, kmers_list: list, sub_kmers_list: list):
+def extract_sub_mat(mat: np.ndarray, kmers_list: list, sub_kmers_list: list) -> np.ndarray:
     sub_mat = np.zeros((len(sub_kmers_list), mat.shape[1]), dtype=np.float64)
     for i, kmer in enumerate(sub_kmers_list):
         if kmer in kmers_list:
@@ -271,7 +276,7 @@ def extract_sub_mat(mat: np.ndarray, kmers_list: list, sub_kmers_list: list):
     return sub_mat
 
 
-def main(n_threads: int, ksize: int, genome_path: str, hic_path: str, filaments_path: str, bin_size: int):
+def main(n_threads: int, ksize: int, genome_path: str, hic_path: str, filaments_path: str, bin_size: int) -> None:
     cpu = n_threads
     kmers_list = sorted(generate_kmers(ksize, "acgt"))
     
@@ -279,16 +284,10 @@ def main(n_threads: int, ksize: int, genome_path: str, hic_path: str, filaments_
     cwd = os.getcwd()
     data_dir = join(dirname(dirname(cwd)), "data")
     inputs_dir = join(data_dir, "inputs")
-    index_dir = join(inputs_dir, "index")
-    matrix_dir = join(inputs_dir, "matrix")
-    if not exists(index_dir):
-        os.mkdir(index_dir)
-    if not exists(matrix_dir):
-        os.mkdir(matrix_dir)
 
     # genome
     genome_name = genome_path.split("/")[-1].split(".")[0]
-    genome = gn.Genome(genome_name)
+    genome = cl.Genome(genome_name)
     genome.read_fasta(genome_path)
 
     chr_info = {
@@ -302,41 +301,28 @@ def main(n_threads: int, ksize: int, genome_path: str, hic_path: str, filaments_
         raise FileNotFoundError(f"{hic_path} not found")
     df_hic = pd.read_csv(hic_path, sep="\t")
 
-    filaments_seq = utils.read_yaml(filaments_path)
+    kmerus_path: str = join(inputs_dir, f"{genome_name}_kmerus_{bin_size // 1000}kb.pkl")
+    if exists(kmerus_path):
+        return
 
     # index kmers
-    if exists(join(index_dir, f"{genome_name}_kmersIndex20kb.pkl")):
-        with open(join(index_dir, f"{genome_name}_kmersIndex20kb.pkl"), "rb") as f:
-            kmers_occ = pickle.load(f)
-    else:
-        kmers_occ = index_all_kmers(genome, kmers_list, ksize, bin_size, cpu=cpu)
-
-        with open(join(index_dir, f"{genome_name}_kmersIndex20kb.pkl"), "wb") as f:
-            pickle.dump(kmers_occ, f)
+    kmers_occ = index_all_kmers(genome, kmers_list, ksize, bin_size, cpu=cpu)
 
     # binned kmers matrix
-    if exists(join(matrix_dir, f"{genome_name}_kmersMat20kb.pkl")):
-        with open(join(matrix_dir, f"{genome_name}_kmersMat20kb.pkl"), "rb") as f:
-            kmers_mat = pickle.load(f)
-    else:
-        kmers_mat = count_all_kmers(kmers_occ, chr_bins, bin_size, df_hic, cpu=cpu)
+    kmers_mat = count_all_kmers(kmers_occ, chr_bins, bin_size, df_hic, cpu=cpu)
 
-        with open(join(matrix_dir, f"{genome_name}_kmersMat20kb.pkl"), "wb") as f:
-            pickle.dump(kmers_mat, f)
+    # create and save kmerus object
+    kmerus: cl.Kmerus = cl.Kmerus(kmers_mat, kmers_occ)
 
-    # extract sub matrix & save
-    for fil, seq in filaments_seq.items():
-        sub_kmers_list = split_sequence(seq, ksize)
-        sub_kmers_occ = extract_sub_index(kmers_occ, sub_kmers_list)
-        sub_kmers_mat = extract_sub_mat(kmers_mat, kmers_list, sub_kmers_list)
-        with open(join(index_dir, f"{fil}_{genome_name}_kmersIndex20kb.pkl"), "wb") as f:
-            pickle.dump(sub_kmers_occ, f)
-        np.savez_compressed(join(matrix_dir, f"{fil}_{genome_name}_kmersMat20kb.npz"), mat=sub_kmers_mat)
+    with open(kmerus_path, "wb") as f:
+        pickle.dump(kmerus, f)
 
 
 if __name__ == '__main__':
     main(
-        n_threads=14, ksize=8, genome_path="../../data/inputs/S288c-Can1.fa",
+        n_threads=14,
+        ksize=8,
+        genome_path="../../data/inputs/S288c-Can1.fa",
         hic_path="../../data/inputs/sshic/AD403_20kb.tsv",
         filaments_path="../../data/inputs/filaments-sequences.yaml",
         bin_size=20000
