@@ -1,4 +1,4 @@
-import src.genomatch.classes.fragment as f
+import genomatch.classes.fragment as f
 
 
 class Dloop(f.Fragment):

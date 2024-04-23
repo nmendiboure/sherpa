@@ -9,41 +9,36 @@ from tqdm.auto import tqdm
 from time import sleep
 from datetime import datetime
 
-from src.genomatch import core
-from src.genomatch.classes.genome import Genome
-from src.genomatch.classes.donor import Donor
-from src.genomatch.classes.filament import Filament
-from src.genomatch.classes.singleton import Singleton
-from src.genomatch.classes.protocol import SimuProtocol
-from src.genomatch.classes.records import SimuRecordsData
+import genomatch.core as core
+import genomatch.classes as cl
 
 
 class Simu(object):
 
     def __init__(self, params: dict):
-        self.protocol: SimuProtocol = SimuProtocol()
+        self.protocol: cl.SimuProtocol = cl.SimuProtocol()
         self.protocol.build(**params)
-        self.filaments: list[Filament] = []
-        self.genome: Genome = Genome.default()
-        self.donors: list[Donor] = []
+        self.filaments: list[cl.Filament] = []
+        self.genome: cl.Genome = cl.Genome.default()
+        self.donors: list[cl.Donor] = []
         self.dirs: dict[str, str] = {}
 
         self.uid = self.protocol.create_uid()
 
-    def set_genome(self, genome: Genome):
-        if not isinstance(genome, Genome):
+    def set_genome(self, genome: cl.Genome):
+        if not isinstance(genome, cl.Genome):
             raise TypeError("Genome must be a Genome object")
         self.genome = genome
 
     def set_donors(self, args):
         for arg in args:
-            if not isinstance(arg, Donor):
+            if not isinstance(arg, cl.Donor):
                 raise TypeError("Donor must be a Donor object")
             self.donors.append(arg)
 
     def set_filaments(self, args):
         for arg in args:
-            if not isinstance(arg, Filament):
+            if not isinstance(arg, cl.Filament):
                 raise TypeError("Filament must be a Filament object")
             self.filaments.append(arg)
 
@@ -130,7 +125,7 @@ class Simu(object):
         """
         Run the simulation
         """
-        singleton = Singleton()
+        singleton = cl.Singleton()
 
         print(f"Running simulation {self.uid}\n")
         now = datetime.now()
@@ -149,7 +144,7 @@ class Simu(object):
         filaments_names = [f.name for f in self.filaments]
         bins_names = self.genome.bins_names
 
-        simu_records: SimuRecordsData = SimuRecordsData(filaments_names, n_cells)
+        simu_records: cl.SimuRecordsData = cl.SimuRecordsData(filaments_names, n_cells)
 
         #   Start profiler if the user set it as True
         profiler = None

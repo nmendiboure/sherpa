@@ -2,14 +2,10 @@ import numpy as np
 import random
 import bisect
 
-import src.genomatch.classes.genome as gn
-import src.genomatch.classes.fragment as fg
-import src.genomatch.classes.filament as fl
-import src.genomatch.classes.donor as do
-import src.genomatch.classes.dloop as dl
+import genomatch.classes as cl
 
 
-def kmer_sampling(genome: gn.Genome, filament: fl.Filament, kon: float) -> fg.Fragment | None:
+def kmer_sampling(genome: cl.Genome, filament: cl.Filament, kon: float) -> cl.Fragment | None:
     """
     ##################################################
     #######   GENOME WIDE SEARCH KMER SEEDING  #######
@@ -40,7 +36,7 @@ def kmer_sampling(genome: gn.Genome, filament: fl.Filament, kon: float) -> fg.Fr
     donor_strand, donor_start = kmer.compute_locus(chr_id=donor_chr, bin_id=donor_bin)
 
     match_seq = filament.kmers[match].sequence
-    fragment = fg.Fragment(uid=match, sequence=match_seq, )
+    fragment = cl.Fragment(uid=match, sequence=match_seq, )
     fragment.creation_time = filament.time
     fragment.start = match
     fragment.end = match + filament.ksize - 1
@@ -70,7 +66,7 @@ def find_closest_upper(array: np.ndarray, value: int) -> int:
         return array[array > value].min()
 
 
-def check_for_overlaps(filament: fl.Filament, fragment: fg.Fragment) -> None:
+def check_for_overlaps(filament: cl.Filament, fragment: cl.Fragment) -> None:
     """
     ####################################
     #####    CHECK FOR OVERLAPS    #####
@@ -103,10 +99,10 @@ def check_for_overlaps(filament: fl.Filament, fragment: fg.Fragment) -> None:
 
 
 def extension(
-        genome: gn.Genome, 
-        filament: fl.Filament,
-        donors: list[do.Donor],
-        fragment: fg.Fragment,
+        genome: cl.Genome,
+        filament: cl.Filament,
+        donors: list[cl.Donor],
+        fragment: cl.Fragment,
         n_triplet: int, 
         n_contiguous: int
 ) -> None:
@@ -116,7 +112,6 @@ def extension(
     ###########     KMER ELONGATION       ############
     ##################################################
     """
-
     invaded_positions: np.array = filament.get_zipped_nts()
     rad54_array: np.array = filament.rad54_array
     rdh54_array: np.array = filament.rdh54_array
@@ -275,13 +270,13 @@ def extension(
 """
 
 
-def dloop_formation(filament: fl.Filament, fragment: fg.Fragment, donors: list[do.Donor]) -> None:
+def dloop_formation(filament: cl.Filament, fragment: cl.Fragment, donors: list[cl.Donor]) -> None:
 
     #  We create a new dloop from the fragment
     #  Actually, we just copy the fragment attributes to the new_dloop object
     #  Note that we can also create a new_dloop from two dloops, to give a "merged" dloop or "mega_dloop"
 
-    new_dloop = dl.Dloop.from_fragment(fragment, filament.time)
+    new_dloop = cl.Dloop.from_fragment(fragment, filament.time)
 
     """
     recording dloop information
@@ -315,9 +310,9 @@ def dloop_formation(filament: fl.Filament, fragment: fg.Fragment, donors: list[d
 
 
 def invasion(
-        genome: gn.Genome,
-        filament: fl.Filament,
-        donors: list[do.Donor],
+        genome: cl.Genome,
+        filament: cl.Filament,
+        donors: list[cl.Donor],
         kon: float,
         n_triplet: int,
         n_contiguous: int
@@ -366,8 +361,8 @@ def invasion(
 def trigger_extension(
         ke1: float,
         ke2: float,
-        filament: fl.Filament,
-        donors: list[do.Donor]
+        filament: cl.Filament,
+        donors: list[cl.Donor]
 ) -> bool:
 
     """
@@ -415,7 +410,7 @@ def trigger_extension(
     return False
 
 
-def fragment_disruption(filament: fl.Filament, koff1: float) -> None:
+def fragment_disruption(filament: cl.Filament, koff1: float) -> None:
 
     if not filament.fragments:
         return
@@ -433,7 +428,7 @@ def fragment_disruption(filament: fl.Filament, koff1: float) -> None:
         filament.records_data["koff1_disruptions_count"] += 1
         
         
-def dloop_disruption(filament: fl.Filament, koff2: float) -> None:
+def dloop_disruption(filament: cl.Filament, koff2: float) -> None:
 
     if not filament.dloops:
         return

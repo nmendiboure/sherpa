@@ -8,9 +8,9 @@ from plotly.subplots import make_subplots
 from itertools import product
 from multiprocessing import Pool
 
-import src.genomatch.classes.genome as gn
-import src.genomatch.common.utils as utils
-import src.genomatch.common.regex as regex
+import genomatch.classes.genome as gn
+import genomatch.common.utils as utils
+import genomatch.common.regex as regex
 
 
 def build_bins_from_genome(bin_size: int):

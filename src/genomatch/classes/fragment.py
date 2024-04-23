@@ -1,5 +1,4 @@
 
-
 class Fragment:
     def __init__(self, uid: int = None, sequence: str = "", creation_time: int = None):
 

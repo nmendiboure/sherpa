@@ -6,14 +6,8 @@ import plotly.graph_objs as go
 from time import time
 from collections import defaultdict
 
-import src.genomatch.classes.singleton as sg
-import src.genomatch.classes.genome as gn
-import src.genomatch.classes.donor as do
-import src.genomatch.classes.kmer as km
-import src.genomatch.classes.timeseries as ts
-import src.genomatch.classes.fragment as fg
-import src.genomatch.classes.dloop as dl
 
+import genomatch.classes as cl
 
 DEFAULT_SEQUENCE = "CHANGE-ME-NOW!"
 
@@ -40,11 +34,11 @@ class Filament(object):
         self.sites: np.array = np.arange(self.n_sites)
         self.prot54_locked_sites: np.array = np.array([], dtype=int)
 
-        self.kmers: list[km.Kmer] = []
+        self.kmers: list[cl.Kmer] = []
         self.kmers_occ: np.ndarray = np.zeros(self.n_sites, dtype=np.int64)
         self.kmers_proba: np.ndarray = np.zeros(self.n_sites, dtype=np.float64)
-        self.fragments: dict[int: fg.Fragment] = {}
-        self.dloops: dict[int: dl.Dloop] = {}
+        self.fragments: dict[int: cl.Fragment] = {}
+        self.dloops: dict[int: cl.Dloop] = {}
 
         self.prot54_matrix: np.ndarray = np.array([], dtype=int)
         self.rad54_matrix: np.ndarray = np.array([], dtype=int)
@@ -54,7 +48,7 @@ class Filament(object):
         self.rad54_array: np.array = np.array([], dtype=int)
         self.rdh54_array: np.array = np.array([], dtype=int)
         
-        self.timeseries: ts.Timeseries = ts.Timeseries.default()
+        self.timeseries: cl.Timeseries = cl.Timeseries.default()
         self.records_data: dict[str, float | int | str] = {}
 
     def set_sequence(self, sequence: str):
@@ -68,11 +62,11 @@ class Filament(object):
 
     @property
     def cell(self) -> int:
-        return sg.Singleton().get_cell()
+        return cl.Singleton().get_cell()
 
     @property
     def time(self) -> int:
-        return sg.Singleton().get_timepoint()
+        return cl.Singleton().get_timepoint()
 
     """
     #############################
@@ -151,7 +145,7 @@ class Filament(object):
     def init_timeseries(self, n_tp: int, timestep_capture: int, n_cells,
                         donors_names: list[str], bins_names: list[str]) -> None:
 
-        self.timeseries = ts.Timeseries(
+        self.timeseries = cl.Timeseries(
             n_tp=n_tp, ts=timestep_capture, n_cells=n_cells, name=self.name,
             size=self.size, donors_names=donors_names, bins_names=bins_names)
         
@@ -209,7 +203,7 @@ class Filament(object):
         kmers_list: list = []
         for i in range(self.n_sites):
             kmer_seq: str = str.lower(self.sequence[i: i + self.ksize])
-            new_kmer: km.Kmer = km.Kmer(sequence=kmer_seq, uid=i)
+            new_kmer: cl.Kmer = cl.Kmer(sequence=kmer_seq, uid=i)
             new_kmer.genome_count = index[kmer_seq].shape[0]
             new_kmer.matrix = index[kmer_seq]
             self.kmers_occ[i] = new_kmer.genome_count
@@ -435,8 +429,8 @@ n_
     def update_capture(
             self,
             t: int,
-            genome: gn.Genome,
-            donors: list[do.Donor],
+            genome: cl.Genome,
+            donors: list[cl.Donor],
             cross_linking: int
     ) -> None:
 
@@ -445,7 +439,7 @@ n_
         of fragments and D-loops. Count the number of contacts in every genome bins.
         Calculate the number of bound, heterologous, and homologous nucleotides.
         This involves updating the binding states of proteins
-        and fragments and updating the contacts between proteins and fragments.
+        and fragments and updating the contacts between proteins and fragmencl.
 
         Parameters
 

@@ -1,4 +1,4 @@
-import src.genomatch.common.utils as tools
+import genomatch.common.utils as utils
 
 
 class GlobalProtocol(object):
@@ -32,7 +32,7 @@ class GlobalProtocol(object):
         set the progress bars and the profiler on False if they were enable,
         and if we run simulations in parallel or if we are in debug mode
         """
-        if tools.is_debug() or self.n_cpu > 1:
+        if utils.is_debug() or self.n_cpu > 1:
             self.progressbar = False
             self.profiler = False
 

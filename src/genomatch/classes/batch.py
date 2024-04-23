@@ -10,12 +10,12 @@ import itertools
 from datetime import datetime
 import concurrent.futures
 
-import src.genomatch.common.utils as utils
-import src.genomatch.classes.genome as genome
-import src.genomatch.classes.donor as donor
-import src.genomatch.classes.filament as filament
-import src.genomatch.classes.simulation as simulation
-import src.genomatch.classes.protocol as protocol
+import genomatch.common.utils as utils
+import genomatch.classes.genome as genome
+import genomatch.classes.donor as donor
+import genomatch.classes.filament as filament
+import genomatch.classes.simulation as simulation
+import genomatch.classes.protocol as protocol
 
 
 def run_simulation(simu: simulation.Simu):
