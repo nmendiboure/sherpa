@@ -143,7 +143,7 @@ class Simu(object):
         filaments_names = [f.name for f in self.filaments]
         bins_names = self.genome.bins_names
 
-        simu_records: cl.SimuRecordsData = cl.SimuRecordsData(filaments_names, n_cells)
+        simu_records: cl.Stats = cl.Stats(filaments_names, n_cells)
 
         #   Start profiler if the user set it as True
         profiler = None
@@ -220,8 +220,12 @@ class Simu(object):
             """
             for cell in range(n_cells):
                 filament.reset_cell()
-                filament.set_proteins(self.protocol.prop_rad54, self.protocol.prop_rdh54,
-                                      self.protocol.rad54_footprint, self.protocol.rad54_alpha)
+                filament.set_proteins(
+                    self.protocol.prop_rad54,
+                    self.protocol.prop_rdh54,
+                    self.protocol.rad54_footprint,
+                    self.protocol.rad54_alpha
+                )
 
                 """
                 --- FOR EACH TIMEPOINT ---

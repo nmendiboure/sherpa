@@ -136,12 +136,24 @@ class Filament(object):
         if self.rad54_footprint <= self.rad54_alpha:
             self.rad54_alpha = self.rad54_footprint - 1
 
-    def init_timeseries(self, n_tp: int, timestep_capture: int, n_cells,
-                        donors_names: list[str], bins_names: list[str]) -> None:
+    def init_timeseries(
+            self,
+            n_tp: int,
+            timestep_capture: int,
+            n_cells,
+            donors_names: list[str],
+            bins_names: list[str]
+    ) -> None:
 
         self.timeseries = cl.Timeseries(
-            n_tp=n_tp, ts=timestep_capture, n_cells=n_cells, name=self.name,
-            size=self.size, donors_names=donors_names, bins_names=bins_names)
+            n_tp=n_tp,
+            ts=timestep_capture,
+            n_cells=n_cells,
+            name=self.name,
+            size=self.size,
+            donors_names=donors_names,
+            bins_names=bins_names
+        )
         
     def init_records(self) -> None:
         self.records_data["associations_count"] = 0

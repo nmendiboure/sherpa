@@ -5,6 +5,6 @@ from .fragment import Fragment
 from .filament import Filament
 from .kmer import Kmer
 from .protocol import GlobalProtocol, SimuProtocol
-from .records import SimuRecordsData
+from .stats import Stats
 from .simulation import Simu
 from .timeseries import Timeseries

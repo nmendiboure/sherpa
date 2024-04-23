@@ -4,7 +4,7 @@ import pandas as pd
 from os.path import join
 
 
-class SimuRecordsData(object):
+class Stats(object):
 
     def __init__(self, filaments_names: list[str], n_cells: int):
         self.data: dict[str, pd.DataFrame] = {}
