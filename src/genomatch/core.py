@@ -5,7 +5,7 @@ import bisect
 import genomatch.classes as cl
 
 
-def kmer_sampling(genome: cl.Genome, filament: cl.Filament, kon: float) -> cl.Fragment | None:
+def kmer_sampling(genome: cl.Genome, filament: cl.Filament, kon: float, t: int) -> cl.Fragment | None:
     """
     ##################################################
     #######   GENOME WIDE SEARCH KMER SEEDING  #######
@@ -37,7 +37,7 @@ def kmer_sampling(genome: cl.Genome, filament: cl.Filament, kon: float) -> cl.Fr
 
     match_seq = filament.kmers[match].sequence
     fragment = cl.Fragment(uid=match, sequence=match_seq, )
-    fragment.creation_time = filament.time
+    fragment.creation_time = t
     fragment.start = match
     fragment.end = match + filament.ksize - 1
     fragment.size = filament.ksize
@@ -270,13 +270,13 @@ def extension(
 """
 
 
-def dloop_formation(filament: cl.Filament, fragment: cl.Fragment, donors: list[cl.Donor]) -> None:
+def dloop_formation(filament: cl.Filament, fragment: cl.Fragment, donors: list[cl.Donor], time: int) -> None:
 
     #  We create a new dloop from the fragment
     #  Actually, we just copy the fragment attributes to the new_dloop object
     #  Note that we can also create a new_dloop from two dloops, to give a "merged" dloop or "mega_dloop"
 
-    new_dloop = cl.Dloop.from_fragment(fragment, filament.time)
+    new_dloop = cl.Dloop.from_fragment(fragment, time)
 
     """
     recording dloop information
@@ -287,7 +287,7 @@ def dloop_formation(filament: cl.Filament, fragment: cl.Fragment, donors: list[c
             filament.records_data["dloops_homologous_total_size"] += new_dloop.size
 
         if np.isnan(filament.records_data["1st_dloop_homologous_timepoint"]):
-            filament.records_data["1st_dloop_homologous_timepoint"] = filament.time
+            filament.records_data["1st_dloop_homologous_timepoint"] = time
         break
 
     # Here, the else after the for loop is executed only if the for loop ended normally
@@ -296,7 +296,7 @@ def dloop_formation(filament: cl.Filament, fragment: cl.Fragment, donors: list[c
 
     #   and record the first time a dloop is made
     if np.isnan(filament.records_data["1st_dloop_timepoint"]):
-        filament.records_data["1st_dloop_timepoint"] = filament.time
+        filament.records_data["1st_dloop_timepoint"] = time
 
     filament.records_data["dloops_count"] += 1
 
@@ -314,6 +314,7 @@ def invasion(
         filament: cl.Filament,
         donors: list[cl.Donor],
         kon: float,
+        time: int,
         n_triplet: int,
         n_contiguous: int
 ) -> None:
@@ -324,7 +325,7 @@ def invasion(
     -------
     """
 
-    fragment = kmer_sampling(genome=genome, filament=filament, kon=kon)
+    fragment = kmer_sampling(genome=genome, filament=filament, kon=kon, t=time)
     if not fragment:
         return
 
@@ -348,7 +349,7 @@ def invasion(
     if not go_dloop:
         return
     else:
-        dloop_formation(filament=filament, fragment=fragment, donors=donors)
+        dloop_formation(filament=filament, fragment=fragment, donors=donors, time=time)
 
 
 """"
@@ -361,6 +362,7 @@ def invasion(
 def trigger_extension(
         ke1: float,
         ke2: float,
+        time: int,
         filament: cl.Filament,
         donors: list[cl.Donor]
 ) -> bool:
@@ -375,6 +377,8 @@ def trigger_extension(
         Probability to stop the homology search if we have a terminal dloop.
     ke2 : float
         Probability to stop the homology search if we have an internal dloop.
+    time : int
+        Current timepoint of the simulation.
     filament : fl.Filament Object
         A filament object containing current filament identity, length,
         sequence, and kmer.
@@ -400,7 +404,7 @@ def trigger_extension(
     if random.random() < ke:
         donor_type = "homologous" if any(donor.is_matched(dloop) for donor in donors) else "heterologous"
         filament.records_data.update({
-            "recombination_trigger_timepoint": filament.time,
+            "recombination_trigger_timepoint": time,
             "recombination_filament_location": dloop.end,
             "recombination_donor_type": donor_type,
             "recombination_type": recombination_type,

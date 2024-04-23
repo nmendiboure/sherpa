@@ -1,9 +1,10 @@
 import math
 import random
+import time
 import numba
 import numpy as np
 import plotly.graph_objs as go
-from time import time
+
 from collections import defaultdict
 
 
@@ -60,13 +61,6 @@ class Filament(object):
         self.kmers_occ: np.ndarray = np.zeros(self.n_sites, dtype=np.int64)
         self.kmers_proba: np.ndarray = np.zeros(self.n_sites, dtype=np.float64)
 
-    @property
-    def cell(self) -> int:
-        return cl.Singleton().get_cell()
-
-    @property
-    def time(self) -> int:
-        return cl.Singleton().get_timepoint()
 
     """
     #############################
@@ -406,7 +400,7 @@ n_
             overlapping_groups = overlapping_sites // ksize
         return non_overlapping_sites + overlapping_groups
 
-    def homology_percentage(self, homologies: int):
+    def homology_percentage(self, homologies: int, t: int):
         """
         Calculate and record the percentage of homologies at different levels.
 
@@ -414,21 +408,24 @@ n_
         ----------
         homologies : int
             The number of homologies.
+        t : int
+            The current time point.
         """
         homology_percentage = (homologies / self.size) * 100
         if homology_percentage >= 10:
             if np.isnan(self.records_data["10%_homologous_timepoint"]):
-                self.records_data["10%_homologous_timepoint"] = self.time
+                self.records_data["10%_homologous_timepoint"] = t
             if homology_percentage >= 25:
                 if np.isnan(self.records_data["25%_homologous_timepoint"]):
-                    self.records_data["25%_homologous_timepoint"] = self.time
+                    self.records_data["25%_homologous_timepoint"] = t
                 if homology_percentage >= 50:
                     if np.isnan(self.records_data["50%_homologous_timepoint"]):
-                        self.records_data["50%_homologous_timepoint"] = self.time
+                        self.records_data["50%_homologous_timepoint"] = t
 
     def update_capture(
             self,
             t: int,
+            c: int,
             genome: cl.Genome,
             donors: list[cl.Donor],
             cross_linking: int
@@ -439,7 +436,7 @@ n_
         of fragments and D-loops. Count the number of contacts in every genome bins.
         Calculate the number of bound, heterologous, and homologous nucleotides.
         This involves updating the binding states of proteins
-        and fragments and updating the contacts between proteins and fragmencl.
+        and fragments and updating the contacts between proteins and fragments.
 
         Parameters
 
@@ -453,7 +450,6 @@ n_
             4 : homologous and invaded
         """
 
-        c = self.cell
         bins_to_idx: dict[str, int] = genome.bins_to_idx
         occupancy_mapping: dict[tuple[bool, bool], int] = {
             (False, False): 1, (True, False): 2, (False, True): 3, (True, True): 4}
@@ -504,7 +500,7 @@ n_
         self.timeseries.homologies_matrix[c][t] = n_homologies
         self.timeseries.associations_matrix[c][t] = n_associations
 
-        self.homology_percentage(n_homologies)
+        self.homology_percentage(n_homologies, t)
 
     """
     ##################################
@@ -533,10 +529,10 @@ n_
 
         # set a maximum time for the loop (in seconds)
         max_loop_time = 10
-        start_loop = time()
+        start_loop = time.time()
         current_prot_id = 0
         while current_prot_id < to_place:
-            if time() - start_loop > max_loop_time:
+            if time.time() - start_loop > max_loop_time:
                 break
             start_index = random.randint(0, self.size - self.rad54_footprint)
             end_index = start_index + self.rad54_footprint

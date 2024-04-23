@@ -7,5 +7,4 @@ from .kmer import Kmer
 from .protocol import GlobalProtocol, SimuProtocol
 from .records import SimuRecordsData
 from .simulation import Simu
-from .singleton import Singleton
 from .timeseries import Timeseries

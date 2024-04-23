@@ -125,7 +125,6 @@ class Simu(object):
         """
         Run the simulation
         """
-        singleton = cl.Singleton()
 
         print(f"Running simulation {self.uid}\n")
         now = datetime.now()
@@ -220,7 +219,6 @@ class Simu(object):
             --- FOR EACH CELL --- 
             """
             for cell in range(n_cells):
-                singleton.set_cell(cell)
                 filament.reset_cell()
                 filament.set_proteins(self.protocol.prop_rad54, self.protocol.prop_rdh54,
                                       self.protocol.rad54_footprint, self.protocol.rad54_alpha)
@@ -236,27 +234,42 @@ class Simu(object):
                 h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
 
                 for t in range(n_timepoints):
-                    singleton.set_timepoint(t)
                     for h in range(h_trials):
                         rr = random.random()
                         if rr < h_free / h_trials:
                             core.invasion(
-                                genome=self.genome, filament=filament, donors=self.donors, kon=self.protocol.kon,
-                                n_triplet=self.protocol.n_triplet, n_contiguous=self.protocol.n_contiguous)
+                                genome=self.genome,
+                                filament=filament,
+                                donors=self.donors,
+                                kon=self.protocol.kon,
+                                time=t,
+                                n_triplet=self.protocol.n_triplet,
+                                n_contiguous=self.protocol.n_contiguous
+                            )
                         elif rr < (h_free + h_bound) / h_trials:
                             core.fragment_disruption(filament=filament, koff1=self.protocol.koff1)
                         elif rr < (h_free + h_bound + h_dloop) / h_trials:
                             core.dloop_disruption(filament=filament, koff2=self.protocol.koff2)
                         else:
                             recombination = core.trigger_extension(
-                                filament=filament, ke1=self.protocol.ke1, ke2=self.protocol.ke2, donors=self.donors)
+                                filament=filament,
+                                ke1=self.protocol.ke1,
+                                ke2=self.protocol.ke2,
+                                time=t,
+                                donors=self.donors
+                            )
                             if recombination:
                                 break
 
                     if t % timestep_capture == 0:
                         time_record = t // timestep_capture
-                        filament.update_capture(t=time_record, donors=self.donors, genome=self.genome,
-                                                cross_linking=self.protocol.crosslink_density)
+                        filament.update_capture(
+                            t=time_record,
+                            c=cell,
+                            donors=self.donors,
+                            genome=self.genome,
+                            cross_linking=self.protocol.crosslink_density
+                        )
 
                     if recombination:
                         if progressbar:
@@ -274,7 +287,7 @@ class Simu(object):
                     #   go next time step
 
                 filament.save("occupancy_states", join(self.dirs["kymographes"]))
-                simu_records.update(filament=filament.name, cell=filament.cell, data=filament.records_data)
+                simu_records.update(filament=filament.name, cell=cell, data=filament.records_data)
                 if cell < self.protocol.n_plots and self.protocol.plot:
                     filament.plot("occupancy_states", join(self.dirs["plots"]), cell=cell)
 
