@@ -3,7 +3,7 @@ import json
 import yaml
 import pandas as pd
 
-import src.genomatch.common.log as log
+import genomatch.common.log as log
 
 logger = log.setup_logger()
 
