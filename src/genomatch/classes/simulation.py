@@ -183,8 +183,6 @@ class Simu(object):
 
             h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
 
-        pass
-
     def one_cell(self, c_id: int):
         this_cell_filaments: list[cl.Filament] = [copy.deepcopy(f) for f in self.filaments]
         for filament in this_cell_filaments:

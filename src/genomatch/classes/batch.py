@@ -1,6 +1,6 @@
 import os
+import sys
 from os.path import join
-import shutil
 import numpy as np
 import pandas as pd
 import random
@@ -11,6 +11,9 @@ import concurrent.futures
 
 import genomatch.common.utils as utils
 import genomatch.classes as cl
+import genomatch.common.log as log
+
+logger = log.logger
 
 
 def run_simulation(simu: cl.Simu):
@@ -19,7 +22,7 @@ def run_simulation(simu: cl.Simu):
 
 class Batch(object):
 
-    def __init__(self, cwd: str, config_path: str, clean_cache: bool = False):
+    def __init__(self, config_path: str, clean_cache: bool = False):
         self.uid = f"{config_path.split('/')[-1].split('.')[0]}--{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}"
         self.simulations: list[cl.Simu] = []
         self.filaments: list[cl.Filament] = []
@@ -29,7 +32,6 @@ class Batch(object):
         self.protocol: cl.GlobalProtocol = cl.GlobalProtocol()
 
         print(self)
-        self.build_dirs(cwd, clean=clean_cache)
         self.read_config(config_path)
 
     def __str__(self):
@@ -90,51 +92,27 @@ class Batch(object):
                     log.write(f"Filament {fil.name} of length {fil.size} bp \n")
                 log.write("\n")
 
-    def build_dirs(self, cwd: str, clean: bool = False):
+    def build_dirs(self, basedir: str):
         """
         Build the directory structure for the batch and its simulations.
 
         Parameters
         ----------
-        cwd : str
-            The current working directory.
-        clean : bool, optional
-            Whether to clean the directory structure before building.
-            If True, some old generated data  will be removed.
-            Default is False.
+        basedir : str
+            Data basedir where inputs and outputs directories are or will be created.
 
-        Raises
-        ------
-        ValueError
-            If cwd is not specified or if the data directory does not exist.
+        Returns
+        -------
+        None
         """
 
-        if not cwd:
+        if not basedir:
             raise ValueError(f"Please specify the working directory")
 
-        self.dirs["cwd"] = cwd
-        self.dirs['data'] = join(self.dirs['cwd'], 'data')
-        if not os.path.exists(self.dirs["data"]):
-            raise ValueError(f"The data directory doesn't exist")
-
-        self.dirs['inputs'] = join(self.dirs['data'], 'inputs')
+        self.dirs['data'] = basedir
         self.dirs['outputs'] = join(self.dirs['data'], 'outputs')
         self.dirs['batch'] = join(self.dirs['outputs'], self.uid)
-        if not os.path.exists(self.dirs['batch']):
-            os.makedirs(self.dirs['batch'])
-        else:
-            shutil.rmtree(self.dirs['batch'])
-            os.makedirs(self.dirs['batch'])
-
-        os.makedirs(self.dirs['inputs'], exist_ok=True)
-        os.makedirs(self.dirs['outputs'], exist_ok=True)
-
-        if clean:
-            index_dir = os.path.join(self.dirs['inputs'], 'index')
-            matrix_dir = os.path.join(self.dirs['inputs'], 'matrix')
-            shutil.rmtree(index_dir, ignore_errors=True)
-            shutil.rmtree(matrix_dir, ignore_errors=True)
-
+        os.makedirs(self.dirs['batch'], exist_ok=True)
         self.make_logfile(0)
 
     def read_config(self, path: str):
@@ -144,20 +122,23 @@ class Batch(object):
         """
 
         if not os.path.exists(path):
-            raise ValueError(f"file '{path}' does not exist.")
+            logger.error(f"Impossible to find the configuration file '{path}'.")
+            sys.exit(1)
 
-        if path.endswith('.yaml'):
-            config = utils.read_yaml(path)
-        elif path.endswith('.json'):
-            config = utils.read_json(path)
-        else:
-            raise ValueError(f"file '{path}' is not a valid configuration file.")
+        if not path.endswith('.yaml'):
+            logger.error(f"Please provide a valid configuration file in yaml format.")
+            sys.exit(1)
 
+        config = utils.read_yaml(path)
         batch = config["batch"]
         batch_params = batch["params"]
         self.protocol.build(**batch_params)
         np.random.seed(self.protocol.seed)
         random.seed(self.protocol.seed)
+        data_dir = config["batch"]["datadir"]
+        if not os.path.exists(data_dir):
+            raise ValueError(f"file '{data_dir}' does not exist.")
+        self.build_dirs(data_dir)
 
         """
         Genome parameters
@@ -168,8 +149,7 @@ class Batch(object):
         if not os.path.exists(genome_path):
             raise ValueError(f"file '{genome_path}' does not exist.")
 
-        my_genome: cl.Genome = cl.Genome(
-            name=genome_name, description=genome_desc, binsize=self.protocol.binsize)
+        my_genome: cl.Genome = cl.Genome(name=genome_name, description=genome_desc, binsize=self.protocol.binsize)
         my_genome.read_fasta(genome_path)
         my_genome.split_chr_in_bins()
         print(f"Successful creation of {my_genome.name} genome")
@@ -195,7 +175,6 @@ class Batch(object):
         """
         Kmerus parameters
         """
-
         kmerus_path = config["kmerus"]["path"]
         if not os.path.exists(kmerus_path):
             raise ValueError(f"file '{kmerus_path}' does not exist.")
