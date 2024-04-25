@@ -1,48 +1,91 @@
+#!/usr/bin/env python3
+# coding: utf-8
+
+"""Basic logging
+
+Basic logging setup with three main handlers (stdout, log file and optionally
+texting with the right API). By default the log file is disabled, but can be
+enabled or changed using set_file_handler.
+"""
+
 import logging
+import logging.handlers
+import requests
+import json
+
+TEXT_CREDENTIALS_DEFAULT_PATH = "text_credentials.json"
+
+CURRENT_LOG_LEVEL = logging.INFO
 
 
-def setup_logger():
+logging.captureWarnings(True)
+
+logger = logging.getLogger()
+logger.setLevel(CURRENT_LOG_LEVEL)
+
+logfile_formatter = logging.Formatter(
+    "%(asctime)s :: %(levelname)s :: %(message)s", datefmt="%Y-%m-%d,%H:%M:%S"
+)
+stdout_formatter = logging.Formatter("%(levelname)s :: %(message)s")
+text_formatter = logging.Formatter("%(message)s")
+
+# file_handler = logging.FileHandler("hicstuff.log", "a")
+
+# file_handler.setLevel(logging.INFO)
+# file_handler.setFormatter(logfile_formatter)
+# logger.addHandler(file_handler)
+
+stream_handler = logging.StreamHandler()
+stream_handler.setLevel(logging.DEBUG)
+stream_handler.setFormatter(stdout_formatter)
+logger.addHandler(stream_handler)
+
+
+def set_file_handler(log_path, formatter=logfile_formatter):
+    """Change the file handler for custom log file location"""
+
+    filehandler = logging.FileHandler(log_path, "a")
+    filehandler.setLevel(logging.INFO)
+    filehandler.setFormatter(formatter)
+    for hdlr in logger.handlers[:]:  # remove the existing file handlers
+        if isinstance(hdlr, logging.FileHandler):
+            logger.removeHandler(hdlr)
+    logger.addHandler(filehandler)  # set the new handler
+
+
+def setup_text_logging(credentials=TEXT_CREDENTIALS_DEFAULT_PATH):
+    """Setup text logging
+
+    Setup text notifications on errors with a basic API. In order for it to
+    work, a file named 'text_credentials.json' must be in the directory where
+    a command is run. The logger performs a GET request to a text notification
+    API.
+
+    Parameters
+    ----------
+    credentials : str or pathlib.Path
+        A JSON file with necessary credentials for the GET request
     """
-    Sets up a logger with distinct formatting and filtering for INFO, WARNING, and ERROR levels.
-    This function configures a highly visible and differentiated logging system to facilitate
-    easy monitoring and debugging of an application's behavior.
 
-    Returns:
-        logger (Logger): A configured logger instance with customized output formatting and level-specific handlers.
-    """
+    with open(credentials) as cred_handle:
+        cred_dict = json.load(cred_handle)
 
-    # Create a logger named 'MyLogger' and set its minimum catch level to DEBUG
-    logger = logging.getLogger('MyLogger')
-    logger.setLevel(logging.DEBUG)
+    api_service = cred_dict.pop("api_service")
 
-    # Formatters define the log message format and date format for each log level
-    formatter_info = logging.Formatter(
-        '%(asctime)s - INFO - %(message)s', datefmt='%Y-%m-%d %H:%M:%S')
-    formatter_warning = logging.Formatter(
-        '%(asctime)s - WARNING - \033[93m%(message)s\033[0m', datefmt='%Y-%m-%d %H:%M:%S')
-    formatter_error = logging.Formatter(
-        '%(asctime)s - ERROR - \033[91m%(message)s\033[0m', datefmt='%Y-%m-%d %H:%M:%S')
+    class TextHandler(logging.Handler):
+        def emit(self, record):
+            log_entry = self.format(record)
+            cred_dict["msg"] = log_entry
+            return requests.get(api_service, cred_dict)
 
-    # Handlers are responsible for dispatching the appropriate log messages to the logger's output
-    # StreamHandler outputs logs to the console, and each handler is set up for a specific log level
-    handler_info = logging.StreamHandler()
-    handler_info.setLevel(logging.INFO)
-    handler_info.setFormatter(formatter_info)
-    handler_info.addFilter(lambda record: record.levelno == logging.INFO)  # Filter to pass only INFO logs
+    sms_handler = TextHandler()
+    sms_handler.setLevel(logging.ERROR)
+    sms_handler.setFormatter(text_formatter)
 
-    handler_warning = logging.StreamHandler()
-    handler_warning.setLevel(logging.WARNING)
-    handler_warning.setFormatter(formatter_warning)
-    handler_warning.addFilter(lambda record: record.levelno == logging.WARNING)  # Filter to pass only WARNING logs
+    logger.addHandler(sms_handler)
 
-    handler_error = logging.StreamHandler()
-    handler_error.setLevel(logging.ERROR)
-    handler_error.setFormatter(formatter_error)
-    handler_error.addFilter(lambda record: record.levelno == logging.ERROR)  # Filter to pass only ERROR logs
 
-    # Add the handlers to the logger to activate them
-    logger.addHandler(handler_info)
-    logger.addHandler(handler_warning)
-    logger.addHandler(handler_error)
-
-    return logger
+try:
+    setup_text_logging(TEXT_CREDENTIALS_DEFAULT_PATH)
+except FileNotFoundError:
+    pass

@@ -5,7 +5,7 @@ import pandas as pd
 
 import genomatch.common.log as log
 
-logger = log.setup_logger()
+logger = log.logger
 
 
 def is_debug() -> bool:
