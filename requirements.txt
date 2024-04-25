@@ -12,5 +12,4 @@ seaborn>=0.13
 scipy>=1.12.0
 tqdm>=4.66
 PyYAML~=6.0.1
-yaml~=0.2.5
 setuptools~=68.2.2

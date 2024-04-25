@@ -51,7 +51,12 @@ setuptools.setup(
     packages=setuptools.find_packages(where="src"),
     include_package_data=True,
     classifiers=CLASSIFIERS,
-    python_requires='>=3.10',
-    # install_requires=REQUIREMENTS,
+    python_requires='>=3.11',
+    install_requires=REQUIREMENTS,
+    entry_points={
+        "console_scripts": [
+            "genomatch=genomatch.main:main",
+        ]
+    },
     zip_safe=False,
 )
