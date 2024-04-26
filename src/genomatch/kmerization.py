@@ -8,7 +8,7 @@ from plotly.subplots import make_subplots
 from itertools import product
 from multiprocessing import Pool
 
-import genomatch.classes as cl
+import genomatch.classes.genome as gn
 import genomatch.common.utils as utils
 import genomatch.common.regex as regex
 
@@ -209,7 +209,7 @@ def index_kmer(args) -> tuple[str, np.ndarray]:
     return kmer, kmer_occ
 
 
-def index_all_kmers(genome: cl.Genome, kmers: list, ksize: int, binning: int, cpu: int = 1) -> dict:
+def index_all_kmers(genome: gn.Genome, kmers: list, ksize: int, binning: int, cpu: int = 1) -> dict:
     args = [(ii_k, kmer, ksize, genome, binning) for ii_k, kmer in enumerate(kmers)]
     if cpu > 1:
         with Pool(cpu) as p:
@@ -287,7 +287,7 @@ def main(n_threads: int, ksize: int, genome_path: str, hic_path: str, bin_size: 
 
     # genome
     genome_name = genome_path.split("/")[-1].split(".")[0]
-    genome = cl.Genome(genome_name)
+    genome = gn.Genome(genome_name)
     genome.read_fasta(genome_path)
 
     chr_info = {

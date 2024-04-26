@@ -22,7 +22,6 @@ class Timeseries(object):
             bins_names: list[str]
     ) -> None:
 
-        # private :
         self.n_timepoints: int = n_tp
         self.timestep_capture: int = ts
         self.n_cells: int = n_cells
@@ -34,29 +33,14 @@ class Timeseries(object):
         self.width: int = 1920
         self.height: int = 1080
 
-        # public :
-        self.associations_matrix: np.ndarray = np.zeros(
-            (self.n_cells, self.n_timepoints // self.timestep_capture), dtype=int)
-
-        self.heterologies_matrix: np.ndarray = np.zeros(
-            (self.n_cells, self.n_timepoints // self.timestep_capture), dtype=int)
-
-        self.homologies_matrix: np.ndarray = np.zeros(
-            (self.n_cells, self.n_timepoints // self.timestep_capture), dtype=int)
-
-        self.population_timeseries: np.ndarray = np.zeros(
-            (len(self.donors_names), self.n_timepoints // self.timestep_capture), dtype=float)
-
-        self.bins_contacts_all: np.ndarray = np.zeros(
-            (self.n_timepoints // self.timestep_capture, len(self.bins_names)), dtype=int)
-
-        self.bins_contacts_dloops: np.ndarray = np.zeros(
-            (self.n_timepoints // self.timestep_capture, len(self.bins_names)), dtype=int)
-
-        self.dloops_sizes: dict[str, list[int]] = {b: [] for b in self.bins_names}
-
-        self.occupancy_states: np.ndarray = np.zeros(
-            (self.n_timepoints // self.timestep_capture, self.filament_size), dtype=int)
+        self.associations_matrix: np.ndarray[np.int64] = np.zeros((n_cells, n_tp // ts), dtype=int)
+        self.heterologies_matrix: np.ndarray[np.int64] = np.zeros((n_cells, n_tp // ts), dtype=int)
+        self.homologies_matrix: np.ndarray[np.int64] = np.zeros((n_cells, n_tp // ts), dtype=int)
+        self.population_timeseries: np.ndarray[np.float64] = np.zeros((len(donors_names), n_tp // ts), dtype=float)
+        self.bins_contacts_all: np.ndarray[np.int64] = np.zeros((n_tp // ts, len(bins_names)), dtype=int)
+        self.bins_contacts_dloops: np.ndarray[np.int64] = np.zeros((n_tp // ts, len(bins_names)), dtype=int)
+        self.dloops_sizes: dict[str, list[int]] = {b: [] for b in bins_names}
+        self.occupancy_states: np.ndarray[np.int64] = np.zeros((n_tp // ts, size), dtype=int)
 
     def set_resolution(self, quality: str, width: int, height: int) -> None:
         if quality is not None:

@@ -65,7 +65,7 @@ class SimuProtocol(GlobalProtocol):
         for attr, value in kwargs.items():
             setattr(self, attr, value)
 
-    def create_uid(self):
+    def create_uid(self) -> str:
         return (
             f"{self.kon:.1e}_"
             f"{self.koff1:.1e}_"

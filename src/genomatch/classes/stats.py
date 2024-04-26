@@ -1,11 +1,52 @@
 import numpy as np
 import pandas as pd
-
 from os.path import join
 
 
 class Stats(object):
 
+    @classmethod
+    def default(cls):
+        return cls()
+
+    def __init__(self, n_fil: int = 0, n_cells: int = 0):
+        self.data: dict[str, np.ndarray] = {
+            "associations_count": np.zeros((n_cells, n_fil)),
+            "associations_homologous_count": np.zeros((n_cells, n_fil)),
+            "10%_homologous_timepoint": np.full((n_cells, n_fil), np.nan),
+            "25%_homologous_timepoint": np.full((n_cells, n_fil), np.nan),
+            "50%_homologous_timepoint": np.full((n_cells, n_fil), np.nan),
+            "dloops_count": np.zeros((n_cells, n_fil)),
+            "dloops_homologous_count": np.zeros((n_cells, n_fil)),
+            "1st_dloop_timepoint": np.full((n_cells, n_fil), np.nan),
+            "1st_dloop_homologous_timepoint": np.full((n_cells, n_fil), np.nan),
+            "dloops_heterologous_average_size": np.zeros((n_cells, n_fil)),
+            "dloops_homologous_average_size": np.zeros((n_cells, n_fil)),
+            "koff1_disruptions_count": np.zeros((n_cells, n_fil)),
+            "koff2_disruptions_count": np.zeros((n_cells, n_fil)),
+            "recombination_trigger_timepoint": np.full((n_cells, n_fil), np.nan),
+            "recombination_filament_location": np.full((n_cells, n_fil), np.nan),
+            "recombination_donor_type": np.full((n_cells, n_fil), np.nan),
+            "recombination_type": np.full((n_cells, n_fil), np.nan),
+        }
+
+    def avg_one_cell(self, f_id: int, c_id: int):
+        if self.data["dloops_homologous_count"][c_id, f_id] > 0:
+            self.data["dloops_homologous_average_size"][c_id, f_id] = (
+                    round(self.data["dloops_homologous_average_size"][c_id, f_id] /
+                          self.data["dloops_homologous_count"][c_id, f_id], 3))
+
+        if self.data["dloops_count"][c_id, f_id] - self.data["dloops_homologous_count"][c_id, f_id] > 0:
+            self.data["dloops_heterologous_average_size"][c_id, f_id] = (
+                    round(self.data["dloops_heterologous_average_size"][c_id, f_id] /
+                          (self.data["dloops_count"][c_id, f_id] - self.data["dloops_homologous_count"][c_id, f_id]), 3))
+
+
+
+
+
+
+class OldStats(object):
     def __init__(self, filaments_names: list[str], n_cells: int):
         self.data: dict[str, pd.DataFrame] = {}
         for filament in filaments_names:

@@ -2,6 +2,7 @@ import sys
 import json
 import yaml
 import pandas as pd
+import numpy as np
 
 import genomatch.common.log as log
 
@@ -181,3 +182,17 @@ def show_configuration_examples():
                   param2: unique_value
     Note: 'params' should be a LIST of DICTS in this case.
     """)
+
+
+def find_closest_lower(array: np.ndarray, value: int) -> int:
+    if value <= np.min(array):
+        return 0
+    else:
+        return array[array < value].max()
+
+
+def find_closest_upper(array: np.ndarray, value: int) -> int:
+    if value >= np.max(array):
+        return 10**5
+    else:
+        return array[array > value].min()

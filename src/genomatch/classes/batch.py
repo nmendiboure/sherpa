@@ -10,13 +10,19 @@ from datetime import datetime
 import concurrent.futures
 
 import genomatch.common.utils as utils
-import genomatch.classes as cl
 import genomatch.common.log as log
+
+import genomatch.classes.simulation as sm
+import genomatch.classes.genome as gn
+import genomatch.classes.donor as dn
+import genomatch.classes.filament as fl
+import genomatch.classes.protocol as pt
+
 
 logger = log.logger
 
 
-def run_simulation(simu: cl.Simu):
+def run_simulation(simu: sm.Simu):
     simu.run()
 
 
@@ -24,12 +30,12 @@ class Batch(object):
 
     def __init__(self, config_path: str, clean_cache: bool = False):
         self.uid = f"{config_path.split('/')[-1].split('.')[0]}--{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}"
-        self.simulations: list[cl.Simu] = []
-        self.filaments: list[cl.Filament] = []
-        self.genome: cl.Genome = cl.Genome(name='')
-        self.donors: list[cl.Donor] = []
+        self.simulations: list[sm.Simu] = []
+        self.filaments: list[fl.Filament] = []
+        self.genome: gn.Genome = gn.Genome(name='')
+        self.donors: list[dn.Donor] = []
         self.dirs: dict = {}
-        self.protocol: cl.GlobalProtocol = cl.GlobalProtocol()
+        self.protocol: pt.GlobalProtocol = pt.GlobalProtocol()
 
         print(self)
         self.read_config(config_path)
@@ -56,41 +62,41 @@ class Batch(object):
             - 3: nucleo protein filament (NPF) information.
         """
 
-        log_path = os.path.join(self.dirs['batch'], "log.txt")
+        logfile_path = os.path.join(self.dirs['batch'], "logfile.txt")
         if level == 0:
-            with open(log_path, "w") as log:
-                log.write('BATCH PARAMETERS : \n')
-                log.write('seed : ' + str(self.protocol.seed) + '\n')
-                log.write('timepoints : ' + str(self.protocol.n_timepoints) + '\n')
-                log.write('threads : ' + str(self.protocol.n_cpu) + '\n')
-                log.write('nb cells : ' + str(self.protocol.n_cells) + '\n')
-                log.write('crosslink density : ' + str(self.protocol.crosslink_density) + '\n')
-                log.write('binning size : ' + str(self.protocol.binsize) + '\n')
-                log.write('microhomologies length : ' + str(self.protocol.ksize) + '\n')
-                log.write('\n')
+            with open(logfile_path, "w") as logfile:
+                logfile.write('BATCH PARAMETERS : \n')
+                logfile.write('seed : ' + str(self.protocol.seed) + '\n')
+                logfile.write('timepoints : ' + str(self.protocol.n_timepoints) + '\n')
+                logfile.write('threads : ' + str(self.protocol.n_cpu) + '\n')
+                logfile.write('nb cells : ' + str(self.protocol.n_cells) + '\n')
+                logfile.write('crosslink density : ' + str(self.protocol.crosslink_density) + '\n')
+                logfile.write('binning size : ' + str(self.protocol.binsize) + '\n')
+                logfile.write('microhomologfileies length : ' + str(self.protocol.ksize) + '\n')
+                logfile.write('\n')
 
         elif level == 1:
-            with open(log_path, "a") as log:
-                log.write('GENOME \n')
-                log.write(f"{self.genome.name}" '\n')
+            with open(logfile_path, "a") as logfile:
+                logfile.write('GENOME \n')
+                logfile.write(f"{self.genome.name}" '\n')
                 if self.genome.description != "":
-                    log.write(f"{self.genome.description}" '\n')
-                log.write('\n')
+                    logfile.write(f"{self.genome.description}" '\n')
+                logfile.write('\n')
 
         elif level == 2:
-            with open(log_path, "a") as log:
-                log.write('EXPECTED DONOR(S) : \n')
+            with open(logfile_path, "a") as logfile:
+                logfile.write('EXPECTED DONOR(S) : \n')
                 for don in self.donors:
-                    log.write(f"Donor {don.name}  located on chr {don.chr} on {don.strand} "
+                    logfile.write(f"Donor {don.name}  located on chr {don.chr} on {don.strand} "
                               f"from {don.positions[0]} to {don.positions[-1]} \n")
-                log.write("\n")
+                logfile.write("\n")
 
         elif level == 3:
-            with open(log_path, "a") as log:
-                log.write('NUCLEO PROTEIN FILAMENT(S) : \n')
+            with open(logfile_path, "a") as logfile:
+                logfile.write('NUCLEO PROTEIN FILAMENT(S) : \n')
                 for fil in self.filaments:
-                    log.write(f"Filament {fil.name} of length {fil.size} bp \n")
-                log.write("\n")
+                    logfile.write(f"Filament {fil.name} of length {fil.size} bp \n")
+                logfile.write("\n")
 
     def build_dirs(self, basedir: str):
         """
@@ -149,7 +155,7 @@ class Batch(object):
         if not os.path.exists(genome_path):
             raise ValueError(f"file '{genome_path}' does not exist.")
 
-        my_genome: cl.Genome = cl.Genome(name=genome_name, description=genome_desc, binsize=self.protocol.binsize)
+        my_genome: gn.Genome = gn.Genome(name=genome_name, description=genome_desc, binsize=self.protocol.binsize)
         my_genome.read_fasta(genome_path)
         my_genome.split_chr_in_bins()
         print(f"Successful creation of {my_genome.name} genome")
@@ -161,7 +167,7 @@ class Batch(object):
         """
         donors = config["donors"]
         for d in donors:
-            new_donor: cl.Donor = cl.Donor.default()
+            new_donor: dn.Donor = dn.Donor.default()
             new_donor.name = d["name"]
             new_donor.chr = d["chr"]
             new_donor.strand = d["strand"]
@@ -188,7 +194,7 @@ class Batch(object):
 
         filaments = config["filaments"]
         for f in filaments:
-            new_filament: cl.Filament = cl.Filament.default()
+            new_filament: fl.Filament = fl.Filament.default()
             new_filament.name = f["name"]
             new_filament.set_sequence(f["sequence"])
             new_filament.set_kmers(kmerus)
@@ -216,7 +222,7 @@ class Batch(object):
 
         df_simus = pd.DataFrame()
         for uid, params in enumerate(simulation_sets):
-            new_simu: cl.Simu = cl.Simu(params)
+            new_simu: sm.Simu = sm.Simu(params)
             for setting, value in self.protocol.__dict__.items():
                 new_simu.protocol.__dict__[setting] = value
 
