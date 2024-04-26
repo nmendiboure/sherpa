@@ -346,21 +346,31 @@ class Simu(object):
         rdh54_array: np.array = filament.rdh54_array
         prot54_array: np.array = filament.prot54_array
 
-        closest_stop_idx: dict[str, int] = {
-            '5': ut.find_closest_lower(array=prot54_array, value=fragment.uid) if len(prot54_array) else 0,
-            '3': ut.find_closest_upper(array=prot54_array, value=fragment.uid) if len(prot54_array) else filament.size - 1
-        }
+        closest_stop_idx: dict[str, int] = {}
+        if len(prot54_array):
+            closest_stop_idx['5'] = ut.find_closest_lower(array=prot54_array, value=fragment.uid)
+            closest_stop_idx['3'] = ut.find_closest_upper(array=prot54_array, value=fragment.uid)
+        else:
+            closest_stop_idx['5'] = 0
+            closest_stop_idx['3'] = filament.size - 1
 
         if closest_stop_idx['5'] == 0 and closest_stop_idx['5'] not in rad54_array:
             closest_stop_idx['5'] = -1
 
-        closest_stop_type: dict[str, str] = {
-            '5': 'rad54'
-            if closest_stop_idx['5'] in rad54_array else 'rdh54' if closest_stop_idx['5'] in rdh54_array else '0',
-            '3': 'rad54'
-            if closest_stop_idx['3'] in rad54_array else 'rdh54' if closest_stop_idx[
-                                                                        '3'] in rdh54_array else 'filament_end'
-        }
+        closest_stop_type: dict[str, str] = {}
+        if closest_stop_idx['5'] in rad54_array:
+            closest_stop_type['5'] = 'rad54'
+        elif closest_stop_idx['5'] in rdh54_array:
+            closest_stop_type['5'] = 'rdh54'
+        else:
+            closest_stop_type['5'] = '0'
+
+        if closest_stop_idx['3'] in rad54_array:
+            closest_stop_type['3'] = 'rad54'
+        elif closest_stop_idx['3'] in rdh54_array:
+            closest_stop_type['3'] = 'rdh54'
+        else:
+            closest_stop_type['3'] = 'filament_end'
 
         donor_chr: int = fragment.donor_chr
         donor_strand: int = fragment.donor_strand
