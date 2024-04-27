@@ -1,14 +1,60 @@
-#!/usr/bin/env  python3
-
-import os
-import argparse
-import genomatch.classes.batch as ba
+#! /usr/bin/env python
+# Based on Rémy Greinhofer (rgreinho) tutorial on subcommands in docopt
+# https://github.com/rgreinho/docopt-subcommands-example
 
 
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description='Run a batch of jobs.')
-    parser.add_argument('--config', type=str, default='../../scripts/CAN1.yaml', help='Path to the json file.')
-    parser.add_argument('--clean', action='store_true', default=False, help='Clean the cache.')
-    args = parser.parse_args()
-    batch = ba.Batch(config_path=args.config, clean_cache=args.clean)
-    batch.run()
+"""
+Comprehensive stochastic model to gain insight of homology search process during DSB (DNA Double Strand Break).
+The model is based on the assumption that the search process is a random walk on the DNA sequence.
+The model is able to simulate the search process of a single-stranded DNA (ssDNA), called Nucleo-Protein Filament (NPF).
+
+
+usage:
+    genomatch [-hv] <command> [<args>...]
+
+options:
+    -h, --help                  shows the help
+    -v, --version               shows the version
+
+The subcommands are:
+    kmerize                 Generate k-mers index using shhicstuff (pipeline output profile),
+                            genome of reference and seuqnece of NPF of interest.
+                            This step is crucial for memo-ization (cache) to speed up the
+                            search process main step.
+    run                     Run the main homology search process simulation using
+                            the k-mers index generated.
+
+"""
+
+from docopt import docopt
+from docopt import DocoptExit
+import genomatch.commands as cmd
+from genomatch.common.version import __version__
+
+
+def main():
+    args = docopt(__doc__, version=__version__, options_first=True)
+    # Retrieve the command to execute.
+    command_name = args.pop("<command>").capitalize()
+
+    # Retrieve the command arguments.
+    command_args = args.pop("<args>")
+    if command_args is None:
+        command_args = {}
+    # After 'popping' '<command>' and '<args>', what is left in the
+    # args dictionary are the global arguments.
+
+    # Retrieve the class from the 'commands' module.
+    try:
+        command_class = getattr(cmd, command_name)
+    except AttributeError:
+        print("Unknown command.")
+        raise DocoptExit()
+    # Create an instance of the command.
+    command = command_class(command_args, args)
+    # Execute the command.
+    command.execute()
+
+
+if __name__ == "__main__":
+    main()

@@ -9,8 +9,30 @@ from itertools import product
 from multiprocessing import Pool
 
 import genomatch.classes.genome as gn
-import genomatch.common.utils as utils
-import genomatch.common.regex as regex
+import genomatch.common.utils as ut
+import genomatch.common.regex as rg
+import genomatch.common.log as log
+
+logger = log.logger
+
+chr_16_lengths= {
+    1: 230218,
+    2: 813184,
+    3: 316620,
+    4: 1531933,
+    5: 576874,
+    6: 270161,
+    7: 1090940,
+    8: 562643,
+    9: 439888,
+    10: 745751,
+    11: 666816,
+    12: 1078177,
+    13: 924431,
+    14: 784333,
+    15: 1091291,
+    16: 948066
+}
 
 
 def build_bins_from_genome(bin_size: int):
@@ -63,14 +85,14 @@ def rebin_contacts(df_unbinned: pd.DataFrame, bin_size: int):
     df_binned_contacts.drop(columns=["start_bin", "end_bin"], inplace=True)
 
     df_binned_contacts = df_binned_contacts.groupby(["chr", "chr_bins"]).sum().reset_index()
-    df_binned_contacts = utils.sort_by_chr(df_binned_contacts, 'chr_bins')
+    df_binned_contacts = ut.sort_by_chr(df_binned_contacts, 'chr_bins')
     df_binned_contacts = pd.merge(df_binned_template, df_binned_contacts,  on=['chr', 'chr_bins'], how='left')
     df_binned_contacts.drop(columns=["start", "end", "sizes"], inplace=True)
     df_binned_contacts.fillna(0, inplace=True)
     return df_binned_contacts
 
 
-def display_sshic_contacts(df: pd.DataFrame):
+def display_sshic_contacts(df: pd.DataFrame, plot_path: str):
     chr_colors = [
         '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#7f7f7f',
         '#bcbd22', '#17becf', '#aec7e8', '#ffbb78', '#98df8a', '#ff9896', '#c5b0d5', '#c49c94'
@@ -132,28 +154,25 @@ def display_sshic_contacts(df: pd.DataFrame):
         height=660
     )
 
-    fig.write_image("../../data/inputs/sshic_contacts_distribution.png")
+    fig.write_image(plot_path)
 
 
 def sshic_format(
         input_path: str,
         bins_size: int,
-        output_name: str,
         probes_to_keep: list[str] = None,
         excluded_chromosomes: list[str] = None
-) -> None:
+) -> pd.DataFrame:
 
     if not exists(input_path):
         raise FileNotFoundError(f"Input file {input_path} not found.")
 
-    filename: str = input_path.split("/")[-1]
-    filedir: str = dirname(input_path)
-    df_unbinned: pd.DataFrame = pd.read_csv(input_path, sep=utils.detect_delimiter(input_path))
+    df_unbinned: pd.DataFrame = pd.read_csv(input_path, sep=ut.detect_delimiter(input_path))
     df_unbinned: pd.DataFrame = df_unbinned[["chr", "start", "sizes"] + probes_to_keep]
     df_binned: pd.DataFrame = rebin_contacts(df_unbinned, bin_size=bins_size)
 
     df_binned = df_binned.groupby(by=["chr", "chr_bins", "genome_bins"], as_index=False).mean(numeric_only=True)
-    df_binned = utils.sort_by_chr(df_binned, 'chr_bins')
+    df_binned = ut.sort_by_chr(df_binned, 'chr_bins')
     df_binned = df_binned[~df_binned["chr"].isin(excluded_chromosomes)]
 
     df_freq = df_binned[["chr", "genome_bins", "chr_bins"]]
@@ -162,13 +181,17 @@ def sshic_format(
     df_freq[['start_bins', 'end_bins']] = df_freq[['start_bins', 'end_bins']].astype('int32')
     df_freq['frequencies'] = df_binned[probes_to_keep].sum(axis=1, numeric_only=True)
 
-    df_freq.to_csv(join(filedir, output_name), sep='\t', index=False)
-    display_sshic_contacts(df=df_freq)
+    bin_suffix = str(bins_size // 1000) + "kb"
+
+    plot_path: str = input_path.replace(".tsv", f"_sshic_profile_{bin_suffix}_distribution.png")
+    display_sshic_contacts(df=df_freq, plot_path=plot_path)
+
+    return df_freq
 
 
-def split_chr_in_bins(bin_size: int, chr_sizes: dict) -> list:
+def split_chr_in_bins(bin_size: int) -> list:
     chr_bins = []
-    for chr_id, size in chr_sizes.items():
+    for chr_id, size in chr_16_lengths.items():
         nb_bins = size // bin_size + 1
         for bin_ in range(nb_bins):
             chr_bins.append(f"chr{chr_id}_{bin_*bin_size}_{(bin_ + 1) * bin_size}")
@@ -190,8 +213,8 @@ def index_kmer(args) -> tuple[str, np.ndarray]:
     genome_count = 0
     kmer_occ = []
     for chr_id, chr_sequence in genome.chr_sequences.items():
-        watson_positions = regex.find_kmers_index(chr_sequence[1], kmer)
-        crick_positions = regex.find_kmers_index(chr_sequence[-1], kmer)
+        watson_positions = rg.find_kmers_index(chr_sequence[1], kmer)
+        crick_positions = rg.find_kmers_index(chr_sequence[-1], kmer)
         genome_count += len(watson_positions) + len(crick_positions)
         for w_pos in watson_positions:
             binn = w_pos // binning * binning
@@ -276,54 +299,65 @@ def extract_sub_mat(mat: np.ndarray, kmers_list: list[str], sub_kmers_list: list
     return sub_mat
 
 
-def main(n_threads: int, ksize: int, genome_path: str, hic_path: str, bin_size: int, force: bool) -> None:
-    cpu = n_threads
-    kmers_list = sorted(generate_kmers(ksize, "acgt"))
-    
-    # paths
-    cwd = os.getcwd()
-    data_dir = join(dirname(dirname(cwd)), "data")
-    inputs_dir = join(data_dir, "inputs")
+def kmerize(
+        genome_path: str,
+        sshic_path: str,
+        probes: list[str],
+        ksize: int,
+        bin_size: int,
+        threads: int = 1,
+        output_dir: str = None,
+        force: bool = False
+) -> None:
 
+    logger.info("Kmerization started")
+    cpu: int = threads
+    logger.info(f"Number of threads: {cpu}")
+
+    kmers_list: list[str] = sorted(generate_kmers(ksize, "acgt"))
+    logger.info(f"Number of kmers:{4} ** {ksize} = {len(kmers_list)}")
+
+    # Imports and paths
     # genome
     genome_name = genome_path.split("/")[-1].split(".")[0]
-    genome = gn.Genome(genome_name)
+    genome: gn.Genome = gn.Genome(genome_name)
     genome.read_fasta(genome_path)
-
-    chr_info = {
-        1: 230218, 2: 813184, 3: 316620, 4: 1531933, 5: 576874, 6: 270161, 7: 1090940, 8: 562643,
-        9: 439888, 10: 745751, 11: 666816, 12: 1078177, 13: 924431, 14: 784333, 15: 1091291, 16: 948066
-    }
-
-    chr_bins = split_chr_in_bins(bin_size, chr_info)
-
-    if not exists(hic_path):
-        raise FileNotFoundError(f"{hic_path} not found")
-    df_hic = pd.read_csv(hic_path, sep="\t")
-
-    kmerus_path: str = join(inputs_dir, f"{genome_name}_kmerus_{bin_size // 1000}kb.pkl")
-    if exists(kmerus_path) and not force:
-        return
-
-    # index kmers
-    kmers_occ = index_all_kmers(genome, kmers_list, ksize, bin_size, cpu=cpu)
-
-    # binned kmers matrix
-    kmers_mat = count_all_kmers(kmers_occ, chr_bins, bin_size, df_hic, cpu=cpu)
-
-    # create and save kmerus object
-    kmerus: tuple[dict[str, np.array], np.array] = (kmers_occ, kmers_mat)
-
-    with open(kmerus_path, "wb") as f:
-        pickle.dump(kmerus, f)
+    bin_suffix = str(bin_size // 1000) + "kb"
 
 
-if __name__ == '__main__':
-    main(
-        n_threads=19,
-        ksize=8,
-        genome_path="../../data/inputs/S288c-Can1.fa",
-        hic_path="../../data/inputs/sshic/AD403_20kb.tsv",
-        bin_size=20000,
-        force=True
+    # output_dir
+    if not output_dir:
+        output_dir = join(dirname(genome_path), "kmerus")
+
+    if not exists(output_dir):
+        os.makedirs(output_dir)
+
+    # sshic contacts
+    df_sshic: pd.DataFrame = sshic_format(
+        input_path=sshic_path,
+        bins_size=bin_size,
+        probes_to_keep=probes,
+        excluded_chromosomes=["chr_artificial", "2_micron", "mitochondrion"]
     )
+    logger.info(f"ss-HiC contacts formatted for kmerization at {bin_suffix}")
+
+    chr_bins = split_chr_in_bins(bin_size)
+    logger.info(f"Number of bins: {len(chr_bins)}")
+
+    # kmerus full
+    kmerus_full_path = join(output_dir, f"{genome_name}_kmerus_{bin_suffix}.pkl")
+    if not exists(kmerus_full_path) or (exists(kmerus_full_path) and force):
+        # index kmers
+        kmers_index_full = index_all_kmers(genome, kmers_list, ksize, bin_size, cpu=cpu)
+
+        # binned kmers matrix
+        kmers_mat_full = count_all_kmers(kmers_index_full, chr_bins, bin_size, df_sshic, cpu=cpu)
+
+        # create and save kmerus object
+        kmerus_full: tuple[dict[str, np.array], np.array] = (kmers_index_full, kmers_mat_full)
+
+        with open(kmerus_full_path, "wb") as f:
+            pickle.dump(kmerus_full, f)
+        logger.info(f"Full kmerus saved at {kmerus_full_path}")
+
+    logger.info("Kmerization finished")
