@@ -85,7 +85,7 @@ class Filament(object):
         submatrix_index = np.array([all_keys.index(kmer) for kmer in self.kmers_list])
         self.kmers_mat = matrix[submatrix_index]
 
-        kmers_proba = matrix[:, -1].copy()
+        kmers_proba = self.kmers_mat[:, -1].copy()
         k_boost = math.floor(math.log10(1/max(kmers_proba)))
         kmers_proba = np.power(10, k_boost) * kmers_proba
         self.kmers_proba = kmers_proba
