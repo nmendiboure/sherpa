@@ -37,6 +37,9 @@ class Simu(object):
         self.uid: str = self.protocol.create_uid()
         self.stats: st.Stats = st.Stats.default()
 
+        self._filaments_names = []
+        self._donors_names = []
+        self._bins_names = []
         self._idx_to_filament: dict[int, str] = {}
         self._idx_to_donor: dict[int, str] = {}
         self._filament_to_idx: dict[str, int] = {}
@@ -47,6 +50,7 @@ class Simu(object):
             logger.error("Genome must be a Genome object")
             sys.exit(1)
         self.genome = genome
+        self._bins_names = list(self.genome.bins_to_idx.keys())
 
     def set_donors(self, args):
         for ii_a, arg in enumerate(args):
@@ -54,6 +58,7 @@ class Simu(object):
                 logger.error("Donor must be a Donor object")
                 sys.exit(1)
             self.donors.append(arg)
+            self._donors_names.append(arg.name)
             self._donor_to_idx[arg.name] = ii_a
             self._idx_to_donor[ii_a] = arg.name
 
@@ -63,6 +68,7 @@ class Simu(object):
                 logger.error("Filament must be a Filament object")
                 sys.exit(1)
             self.filaments.append(arg)
+            self._filaments_names.append(arg.name)
             self._filament_to_idx[arg.name] = ii_a
             self._idx_to_filament[ii_a] = arg.name
 
@@ -617,11 +623,15 @@ class Simu(object):
         ke = ke1 if recombination_type == "terminal" else ke2
 
         if random.random() < ke:
-            donor_type = "homologous" if any(donor.is_matched(dloop) for donor in self.donors) else "heterologous"
+            for donor in self.donors:
+                if donor.is_matched(dloop):
+                    self.stats.data["recombination_donor"][c, f] += donor.name
+                    break
+            else:
+                self.stats.data["recombination_donor"][c, f] += "heterologous"
+
             self.stats.data["recombination_trigger_timepoint"][c, f] = t
-            self.stats.data["recombination_filament_location"][c, f] = dloop.end
-            self.stats.data["recombination_donor_type"][c, f] = donor_type
-            self.stats.data["recombination_type"][c, f] = recombination_type
+            self.stats.data["recombination_location"][c, f] = recombination_type
             return True
         return False
 
@@ -663,7 +673,6 @@ class Simu(object):
             filament.dloops.pop(dloop.uid)
             self.stats.data["koff2_disruptions_count"][c, f] += 1
 
-
     """
     #################################################################################################
     ####### #######                                                                   ####### #######
@@ -673,20 +682,33 @@ class Simu(object):
     """
 
     def one_filament(self, filament: fl.Filament):
-
         # ALIAS
+        f = self._filament_to_idx[filament.name]
+
         n_cells = self.protocol.n_cells
+        # TODO : REIMPLEMENT TIMESERIES
+        filament.init_timeseries(
+            n_tp=self.protocol.n_timepoints,
+            timestep_capture=self.protocol.timestep_capture,
+            n_cells=self.protocol.n_cells,
+            donors_names=self._donors_names,
+            bins_names=self._bins_names
+        )
+
         for cell in range(n_cells):
             self.one_cell(filament, cell)
 
+        self.stats.save_one_filament(self.dirs["records"], filament.name)
+
     def one_cell(self, filament_read_only: fl.Filament, cell: int):
-        # Alias
+        # ALIAS
         filament = copy.deepcopy(filament_read_only)
-        n_cell: int = self.protocol.n_cells
+
+        # TODO : REIMPLEMENT TIMESERIES
+        filament.timeseries.reset_occupancy()
+
         n_timepoints: int = self.protocol.n_timepoints
         timestep_capture: int = self.protocol.timestep_capture
-        donors_names = [d.name for d in self.donors]
-        bins_names = self.genome.bins_names
         f_idx = self._filament_to_idx[filament.name]
 
         filament.set_proteins(
@@ -695,8 +717,6 @@ class Simu(object):
             self.protocol.rad54_footprint,
             self.protocol.rad54_alpha
         )
-
-        filament.init_timeseries(n_timepoints, timestep_capture, n_cell, donors_names, bins_names)
 
         recombination = False
         h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
@@ -723,7 +743,7 @@ class Simu(object):
 
             h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
 
-        self.stats.avg_one_cell(f_idx, cell)
+        self.stats.avg_dloops_sizes(f_idx, cell)
 
     def run(self):
         """
@@ -740,15 +760,19 @@ class Simu(object):
             profiler = cProfile.Profile()
             profiler.enable()
 
-        self.stats = st.Stats(len(self.filaments), n_cells=self.protocol.n_cells)
+        self.stats = st.Stats(self._filaments_names, n_cells=self.protocol.n_cells)
 
         for filament in self.filaments:
             self.one_filament(filament)
 
+        self.stats.summarize_homology_search(self.dirs["records"], aggrtype="mean")
+        self.stats.summarize_homology_search(self.dirs["records"], aggrtype="std")
+        self.stats.summarize_homology_search(self.dirs["records"], aggrtype="median")
+        self.stats.summarize_recombination(self.dirs["records"], self._donors_names)
+
         if self.protocol.profiler:
             profiler.disable()
             profiler.dump_stats(join(self.dirs['simu'], self.uid+'.prof'))
-
 
 
     #     --- FOR EACH FILAMENT ---

@@ -3,34 +3,48 @@ import pandas as pd
 from os.path import join
 
 
+def nanstat(col, func):
+    if col.notnull().any():
+        return np.round(func(col), 2)
+    else:
+        return np.nan
+
+
 class Stats(object):
 
     @classmethod
     def default(cls):
         return cls()
+    
+    def __init__(self, flt_names: list[str] = None, n_cells: int = 0):
+        if flt_names is None:
+            flt_names = []
 
-    def __init__(self, n_fil: int = 0, n_cells: int = 0):
+        self._flt_names = flt_names
+        self._flt_name_to_idx = {name: i for i, name in enumerate(flt_names)}
+        self._n_cells = n_cells
+        self._n_fil = len(flt_names)
+        
         self.data: dict[str, np.ndarray] = {
-            "associations_count": np.zeros((n_cells, n_fil)),
-            "associations_homologous_count": np.zeros((n_cells, n_fil)),
-            "10%_homologous_timepoint": np.full((n_cells, n_fil), np.nan),
-            "25%_homologous_timepoint": np.full((n_cells, n_fil), np.nan),
-            "50%_homologous_timepoint": np.full((n_cells, n_fil), np.nan),
-            "dloops_count": np.zeros((n_cells, n_fil)),
-            "dloops_homologous_count": np.zeros((n_cells, n_fil)),
-            "1st_dloop_timepoint": np.full((n_cells, n_fil), np.nan),
-            "1st_dloop_homologous_timepoint": np.full((n_cells, n_fil), np.nan),
-            "dloops_heterologous_average_size": np.zeros((n_cells, n_fil)),
-            "dloops_homologous_average_size": np.zeros((n_cells, n_fil)),
-            "koff1_disruptions_count": np.zeros((n_cells, n_fil)),
-            "koff2_disruptions_count": np.zeros((n_cells, n_fil)),
-            "recombination_trigger_timepoint": np.full((n_cells, n_fil), np.nan),
-            "recombination_filament_location": np.full((n_cells, n_fil), np.nan),
-            "recombination_donor_type": np.full((n_cells, n_fil), np.nan),
-            "recombination_type": np.full((n_cells, n_fil), np.nan),
+            "associations_count": np.zeros((n_cells, self._n_fil)),
+            "associations_homologous_count": np.zeros((n_cells, self._n_fil)),
+            "10%_homologous_timepoint": np.full((n_cells, self._n_fil), np.nan),
+            "25%_homologous_timepoint": np.full((n_cells, self._n_fil), np.nan),
+            "50%_homologous_timepoint": np.full((n_cells, self._n_fil), np.nan),
+            "dloops_count": np.zeros((n_cells, self._n_fil)),
+            "dloops_homologous_count": np.zeros((n_cells, self._n_fil)),
+            "1st_dloop_timepoint": np.full((n_cells, self._n_fil), np.nan),
+            "1st_dloop_homologous_timepoint": np.full((n_cells, self._n_fil), np.nan),
+            "dloops_heterologous_average_size": np.zeros((n_cells, self._n_fil)),
+            "dloops_homologous_average_size": np.zeros((n_cells, self._n_fil)),
+            "koff1_disruptions_count": np.zeros((n_cells, self._n_fil)),
+            "koff2_disruptions_count": np.zeros((n_cells, self._n_fil)),
+            "recombination_trigger_timepoint": np.full((n_cells, self._n_fil), np.nan),
+            "recombination_location": np.full((n_cells, self._n_fil), np.nan),
+            "recombination_donor": np.full((n_cells, self._n_fil), np.nan),
         }
 
-    def avg_one_cell(self, f_id: int, c_id: int):
+    def avg_dloops_sizes(self, f_id: int, c_id: int):
         if self.data["dloops_homologous_count"][c_id, f_id] > 0:
             self.data["dloops_homologous_average_size"][c_id, f_id] = (
                     round(self.data["dloops_homologous_average_size"][c_id, f_id] /
@@ -41,77 +55,18 @@ class Stats(object):
                     round(self.data["dloops_heterologous_average_size"][c_id, f_id] /
                           (self.data["dloops_count"][c_id, f_id] - self.data["dloops_homologous_count"][c_id, f_id]), 3))
 
+    def save_one_filament(self, output_dir: str, flt: str) -> None:
+        f_id = self._flt_name_to_idx[flt]
+        df = pd.DataFrame(columns=list(self.data.keys()))
+        for key, value in self.data.items():
+            df[key] = value[:, f_id]
 
+        df.index = list(range(self._n_cells))
+        df_t = df.transpose()
+        df_t.to_csv(join(output_dir, f"{flt}_records.tsv"), sep="\t", index=True, header=True)
 
-
-
-
-class OldStats(object):
-    def __init__(self, filaments_names: list[str], n_cells: int):
-        self.data: dict[str, pd.DataFrame] = {}
-        for filament in filaments_names:
-            self.data[filament] = pd.DataFrame(index=range(n_cells), columns=[
-                "associations_count",
-                "associations_homologous_count",
-                "10%_homologous_timepoint",
-                "25%_homologous_timepoint",
-                "50%_homologous_timepoint",
-
-                "dloops_count",
-                "dloops_homologous_count",
-                "1st_dloop_timepoint",
-                "1st_dloop_homologous_timepoint",
-                "dloops_heterologous_average_size",
-                "dloops_homologous_average_size",
-
-                "koff1_disruptions_count",
-                "koff2_disruptions_count",
-
-                "recombination_trigger_timepoint",
-                "recombination_filament_location",
-                "recombination_donor_type",
-                "recombination_type",
-            ])
-
-    def update(self, filament: str, cell: int, data: dict[str, any]) -> None:
-        for key, value in data.items():
-            self.data[filament].loc[cell, key] = value
-
-        if data["dloops_homologous_count"] > 0:
-            self.data[filament].loc[cell, "dloops_homologous_average_size"] = (
-                round(self.data[filament].loc[cell, "dloops_homologous_total_size"] /
-                      self.data[filament].loc[cell, "dloops_homologous_count"], 3))
-
-        if data["dloops_count"] - data["dloops_homologous_count"] > 0:
-            self.data[filament].loc[cell, "dloops_heterologous_average_size"] = (
-                round(self.data[filament].loc[cell, "dloops_heterologous_total_size"] /
-                      (self.data[filament].loc[cell, "dloops_count"] - self.data[filament].loc[cell, "dloops_homologous_count"]), 3))
-
-        if np.isnan(self.data[filament].loc[cell, "10%_homologous_timepoint"]):
-            self.data[filament].loc[cell, "10%_homologous_timepoint"] = 0
-
-        if np.isnan(self.data[filament].loc[cell, "25%_homologous_timepoint"]):
-            self.data[filament].loc[cell, "25%_homologous_timepoint"] = 0
-
-        if np.isnan(self.data[filament].loc[cell, "50%_homologous_timepoint"]):
-            self.data[filament].loc[cell, "50%_homologous_timepoint"] = 0
-
-    def save(self, output_dir: str) -> None:
-        for filament, df in self.data.items():
-            df_t = df.transpose()
-            df_t.to_csv(join(output_dir, f"{filament}_records.tsv"), sep="\t", index=True, header=True)
-        self.make_summary(output_dir)
-
-    @staticmethod
-    def nanstat(col, func):
-        if col.notnull().any():
-            return np.round(func(col), 2)
-        else:
-            return np.nan
-
-    def make_summary(self, output_dir: str):
-        columns1 = [
-            "filament",
+    def summarize_homology_search(self, output_dir: str, aggrtype="mean") -> None:
+        columns = [
             "associations_count",
             "10%_homologous_timepoint",
             "25%_homologous_timepoint",
@@ -124,90 +79,72 @@ class OldStats(object):
             "dloops_homologous_average_size",
             "koff1_disruptions_count",
             "koff2_disruptions_count",
-            "recombination_trigger_timepoint",
         ]
 
-        columns2 = [
-            "filament",
-            "recombination_on_donor_percentage",
-            "internal_recombination_percentage",
-            "terminal_recombination_percentage"
-        ]
+        df_summary: pd.DataFrame = pd.DataFrame(index=range(self._n_fil), columns=columns)
+        for key, value in self.data.items():
+            for ii_f, flt in enumerate(self._flt_names):
+                data = value[:, ii_f]
+                n_nan = np.sum(np.isnan(data))
+                if n_nan > 0:
+                    data = data[~np.isnan(data)]
 
-        filaments: list[str] = list(self.data.keys())
+                if len(data) == 0:
+                    continue
 
-        n_filaments = len(filaments)
-        df_mean: pd.DataFrame = pd.DataFrame(index=range(n_filaments), columns=columns1)
-        df_median: pd.DataFrame = pd.DataFrame(index=range(n_filaments), columns=columns1)
-        df_std: pd.DataFrame = pd.DataFrame(index=range(n_filaments), columns=columns1)
-        df_recombination: pd.DataFrame = pd.DataFrame(index=range(n_filaments), columns=columns2)
+                func = np.nanmean if aggrtype == "mean" else np.nanmedian if aggrtype == "median" else np.nanstd
+                agg = round(func(data), 3)
+                df_summary.loc[ii_f, key] = agg
 
-        for i, fil in enumerate(filaments):
-            data = self.data[fil]
+        df_summary_t = df_summary.transpose()
+        df_summary_t.to_csv(join(output_dir, f"summary_{aggrtype}_captures.tsv"), sep='\t', index=True, header=False)
 
-            df_mean.loc[i, "filament"] = fil
-            df_mean.loc[i, "associations_count"] = np.round(np.mean(data.loc[:, "associations_count"]), 3)
-            df_mean.loc[i, "10%_homologous_timepoint"] = self.nanstat(data.loc[:, "10%_homologous_timepoint"], np.nanmean)
-            df_mean.loc[i, "25%_homologous_timepoint"] = self.nanstat(data.loc[:, "25%_homologous_timepoint"], np.nanmean)
-            df_mean.loc[i, "50%_homologous_timepoint"] = self.nanstat(data.loc[:, "50%_homologous_timepoint"], np.nanmean)
-            df_mean.loc[i, "dloops_count"] = np.round(np.mean(data.loc[:, "dloops_count"]), 3)
-            df_mean.loc[i, "dloops_homologous_count"] = np.round(np.mean(data.loc[:, "dloops_homologous_count"]), 3)
-            df_mean.loc[i, "1st_dloop_timepoint"] = self.nanstat(data.loc[:, "1st_dloop_timepoint"], np.nanmean)
-            df_mean.loc[i, "1st_dloop_homologous_timepoint"] = self.nanstat(data.loc[:, "1st_dloop_homologous_timepoint"], np.nanmean)
-            df_mean.loc[i, "dloops_heterologous_average_size"] = self.nanstat(data.loc[:, "dloops_heterologous_average_size"], np.nanmean)
-            df_mean.loc[i, "dloops_homologous_average_size"] = self.nanstat(data.loc[:, "dloops_homologous_average_size"], np.nanmean)
-            df_mean.loc[i, "koff1_disruptions_count"] = self.nanstat(data.loc[:, "koff1_disruptions_count"], np.nanmean)
-            df_mean.loc[i, "koff2_disruptions_count"] = self.nanstat(data.loc[:, "koff2_disruptions_count"], np.nanmean)
-            df_mean.loc[i, "recombination_trigger_timepoint"] = self.nanstat(data.loc[:, "recombination_trigger_timepoint"], np.nanmean)
+    def summarize_recombination(self, output_dir: str, donors_list: list[str]) -> None:
+        columns = ["trigger_timepoint_mean", "trigger_timepoint_median"]
+        columns += ["homologous_percentage", "heterologous_percentage"]
+        columns += [f"homologous_{don}_percentage" for don in donors_list]
+        columns += [f"internal_{don}_percentage" for don in donors_list]
+        columns += [f"terminal_{don}_percentage" for don in donors_list]
 
-            df_median.loc[i, "filament"] = fil
-            df_median.loc[i, "associations_count"] = np.round(np.mean(data.loc[:, "associations_count"]), 3)
-            df_median.loc[i, "10%_homologous_timepoint"] = self.nanstat(data.loc[:, "10%_homologous_timepoint"], np.nanmedian)
-            df_median.loc[i, "25%_homologous_timepoint"] = self.nanstat(data.loc[:, "25%_homologous_timepoint"], np.nanmedian)
-            df_median.loc[i, "50%_homologous_timepoint"] = self.nanstat(data.loc[:, "50%_homologous_timepoint"], np.nanmedian)
-            df_median.loc[i, "dloops_count"] = np.round(np.mean(data.loc[:, "dloops_count"]), 3)
-            df_median.loc[i, "dloops_homologous_count"] = np.round(np.mean(data.loc[:, "dloops_homologous_count"]), 3)
-            df_median.loc[i, "1st_dloop_timepoint"] = self.nanstat(data.loc[:, "1st_dloop_timepoint"], np.nanmedian)
-            df_median.loc[i, "1st_dloop_homologous_timepoint"] = self.nanstat(data.loc[:, "1st_dloop_homologous_timepoint"], np.nanmedian)
-            df_median.loc[i, "dloops_heterologous_average_size"] = self.nanstat(data.loc[:, "dloops_heterologous_average_size"], np.nanmedian)
-            df_median.loc[i, "dloops_homologous_average_size"] = self.nanstat(data.loc[:, "dloops_homologous_average_size"], np.nanmedian)
-            df_median.loc[i, "koff1_disruptions_count"] = self.nanstat(data.loc[:, "koff1_disruptions_count"], np.nanmedian)
-            df_median.loc[i, "koff2_disruptions_count"] = self.nanstat(data.loc[:, "koff2_disruptions_count"], np.nanmedian)
-            df_median.loc[i, "recombination_trigger_timepoint"] = self.nanstat(data.loc[:, "recombination_trigger_timepoint"], np.nanmedian)
+        df_summary: pd.DataFrame = pd.DataFrame()
+        for ii_f, flt in enumerate(self._flt_names):
+            recom_tp = self.data["recombination_trigger_timepoint"][:, ii_f]
+            n_nan = np.sum(np.isnan(recom_tp))
+            if n_nan > 0:
+                recom_tp = recom_tp[~np.isnan(recom_tp)]
+            if len(recom_tp) == 0:
+                continue
+            recom_tp_mean = round(np.nanmean(recom_tp), 3)
+            recom_tp_median = round(np.nanmedian(recom_tp), 3)
+            df_summary.loc[ii_f, "trigger_timepoint_mean"] = recom_tp_mean
+            df_summary.loc[ii_f, "trigger_timepoint_median"] = recom_tp_median
 
-            df_std.loc[i, "filament"] = fil
-            df_std.loc[i, "associations_count"] = np.round(np.mean(data.loc[:, "associations_count"]), 3)
-            df_std.loc[i, "10%_homologous_timepoint"] = self.nanstat(data.loc[:, "10%_homologous_timepoint"], np.nanstd)
-            df_std.loc[i, "25%_homologous_timepoint"] = self.nanstat(data.loc[:, "25%_homologous_timepoint"], np.nanstd)
-            df_std.loc[i, "50%_homologous_timepoint"] = self.nanstat(data.loc[:, "50%_homologous_timepoint"], np.nanstd)
-            df_std.loc[i, "dloops_count"] = np.round(np.mean(data.loc[:, "dloops_count"]), 3)
-            df_std.loc[i, "dloops_homologous_count"] = np.round(np.mean(data.loc[:, "dloops_homologous_count"]), 3)
-            df_std.loc[i, "1st_dloop_timepoint"] = self.nanstat(data.loc[:, "1st_dloop_timepoint"], np.nanstd)
-            df_std.loc[i, "1st_dloop_homologous_timepoint"] = self.nanstat(data.loc[:, "1st_dloop_homologous_timepoint"], np.nanstd)
-            df_std.loc[i, "dloops_heterologous_average_size"] = self.nanstat(data.loc[:, "dloops_heterologous_average_size"], np.nanstd)
-            df_std.loc[i, "dloops_homologous_average_size"] = self.nanstat(data.loc[:, "dloops_homologous_average_size"], np.nanstd)
-            df_std.loc[i, "koff1_disruptions_count"] = self.nanstat(data.loc[:, "koff1_disruptions_count"], np.nanstd)
-            df_std.loc[i, "koff2_disruptions_count"] = self.nanstat(data.loc[:, "koff2_disruptions_count"], np.nanstd)
-            df_std.loc[i, "recombination_trigger_timepoint"] = self.nanstat(data.loc[:, "recombination_trigger_timepoint"], np.nanstd)
+            donor_type = self.data["recombination_donor"][:, ii_f]
+            locat_type = self.data["recombination_location"][:, ii_f]
 
-            if pd.isna(data.loc[:, "recombination_donor_type"]).all():
-                recombination = [fil, 0., 0., 0.]
-            else:
-                recombination = [
-                    fil,
-                    sum(data.loc[:, "recombination_donor_type"] == "homologous") / sum(~pd.isna(data.loc[:, "recombination_donor_type"])) * 100,
-                    sum(data.loc[:, "recombination_type"] == "internal") / sum(~pd.isna(data.loc[:, "recombination_type"])) * 100,
-                    sum(data.loc[:, "recombination_type"] == "terminal") / sum(~pd.isna(data.loc[:, "recombination_type"])) * 100
-                ]
+            n_homologous = np.sum(donor_type != "heterologous")
+            homologous_percentage = round(n_homologous / n_homologous * 100, 3)
+            heterologous_percentage = round(100 - homologous_percentage, 3)
+            df_summary.loc[ii_f, "homologous_percentage"] = homologous_percentage
+            df_summary.loc[ii_f, "heterologous_percentage"] = heterologous_percentage
 
-            df_recombination.loc[i, :] = recombination
+            for dn in donors_list:
+                this_donor_mask = donor_type == dn
+                n_this_donor = np.sum(this_donor_mask)
+                if n_this_donor == 0:
+                    continue
 
-        df_mean_t = df_mean.transpose()
-        df_median_t = df_median.transpose()
-        df_std_t = df_std.transpose()
-        df_recombination_t = df_recombination.transpose()
+                this_donor_percentage = n_this_donor / n_homologous * 100
+                n_internal = np.sum(locat_type == "internal")
+                internal_percentage = n_internal / n_this_donor * 100
+                terminal_percentage = 100 - internal_percentage
 
-        df_mean_t.to_csv(join(output_dir, "summary_mean_captures.tsv"), sep='\t', index=True, header=False)
-        df_median_t.to_csv(join(output_dir, "summary_median_captures.tsv"), sep='\t', index=True, header=False)
-        df_std_t.to_csv(join(output_dir, "summary_std_captures.tsv"), sep='\t', index=True, header=False)
-        df_recombination_t.to_csv(join(output_dir, "summary_recombination_captures.tsv"), sep='\t', index=True, header=False)
+                df_summary.loc[ii_f, f"homologous_{dn}_percentage"] = this_donor_percentage
+                df_summary.loc[ii_f, f"internal_{dn}_percentage"] = internal_percentage
+                df_summary.loc[ii_f, f"terminal_{dn}_percentage"] = terminal_percentage
+
+        df_summary_t = df_summary.transpose()
+        df_summary_t.to_csv(join(output_dir, "summary_recombination.tsv"), sep='\t', index=True, header=True)
+
+
+
