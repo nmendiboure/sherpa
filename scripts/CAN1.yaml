@@ -1,10 +1,10 @@
 batch:
   params:
     seed: 1999
-    n_timepoints: 50000
-    timestep_capture: 10
+    n_timepoints: 200000
+    timestep_capture: 100
     n_cpu: 1
-    n_cells: 3
+    n_cells: 20
     binsize: 20000
     profiler: false
     progressbar: true

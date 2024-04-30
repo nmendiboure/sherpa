@@ -26,22 +26,22 @@ class Stats(object):
         self._n_fil = len(flt_names)
         
         self.data: dict[str, np.ndarray] = {
-            "associations_count": np.zeros((n_cells, self._n_fil)),
-            "associations_homologous_count": np.zeros((n_cells, self._n_fil)),
-            "10%_homologous_timepoint": np.full((n_cells, self._n_fil), np.nan),
-            "25%_homologous_timepoint": np.full((n_cells, self._n_fil), np.nan),
-            "50%_homologous_timepoint": np.full((n_cells, self._n_fil), np.nan),
-            "dloops_count": np.zeros((n_cells, self._n_fil)),
-            "dloops_homologous_count": np.zeros((n_cells, self._n_fil)),
-            "1st_dloop_timepoint": np.full((n_cells, self._n_fil), np.nan),
-            "1st_dloop_homologous_timepoint": np.full((n_cells, self._n_fil), np.nan),
-            "dloops_heterologous_average_size": np.zeros((n_cells, self._n_fil)),
-            "dloops_homologous_average_size": np.zeros((n_cells, self._n_fil)),
-            "koff1_disruptions_count": np.zeros((n_cells, self._n_fil)),
-            "koff2_disruptions_count": np.zeros((n_cells, self._n_fil)),
-            "recombination_trigger_timepoint": np.full((n_cells, self._n_fil), np.nan),
-            "recombination_location": np.full((n_cells, self._n_fil), np.nan),
-            "recombination_donor": np.full((n_cells, self._n_fil), np.nan),
+            "associations_count": np.zeros((n_cells, self._n_fil), dtype=int),
+            "associations_homologous_count": np.zeros((n_cells, self._n_fil), dtype=int),
+            "10%_homologous_timepoint": np.full((n_cells, self._n_fil), -1, dtype=int),
+            "25%_homologous_timepoint": np.full((n_cells, self._n_fil), -1, dtype=int),
+            "50%_homologous_timepoint": np.full((n_cells, self._n_fil), -1, dtype=int),
+            "dloops_count": np.zeros((n_cells, self._n_fil), dtype=int),
+            "dloops_homologous_count": np.zeros((n_cells, self._n_fil), dtype=int),
+            "1st_dloop_timepoint": np.full((n_cells, self._n_fil), -1, dtype=int),
+            "1st_dloop_homologous_timepoint": np.full((n_cells, self._n_fil), -1, dtype=int),
+            "dloops_heterologous_average_size": np.zeros((n_cells, self._n_fil), dtype=float),
+            "dloops_homologous_average_size": np.zeros((n_cells, self._n_fil), dtype=float),
+            "koff1_disruptions_count": np.zeros((n_cells, self._n_fil), dtype=int),
+            "koff2_disruptions_count": np.zeros((n_cells, self._n_fil), dtype=int),
+            "recombination_trigger_timepoint": np.full((n_cells, self._n_fil), -1, dtype=int),
+            "recombination_location": np.zeros((n_cells, self._n_fil), dtype="<U12"),
+            "recombination_donor": np.zeros((n_cells, self._n_fil),  dtype="<U12"),
         }
 
     def avg_dloops_sizes(self, f_id: int, c_id: int):
@@ -60,6 +60,8 @@ class Stats(object):
         df = pd.DataFrame(columns=list(self.data.keys()))
         for key, value in self.data.items():
             df[key] = value[:, f_id]
+            if value.dtype in [int, float, np.int64, np.float64]:
+                df[key] = df[key].apply(lambda x: x if x != -1 else np.nan)
 
         df.index = list(range(self._n_cells))
         df_t = df.transpose()
@@ -83,16 +85,23 @@ class Stats(object):
 
         df_summary: pd.DataFrame = pd.DataFrame(index=range(self._n_fil), columns=columns)
         for key, value in self.data.items():
+            if key not in columns:
+                continue
             for ii_f, flt in enumerate(self._flt_names):
                 data = value[:, ii_f]
-                n_nan = np.sum(np.isnan(data))
-                if n_nan > 0:
-                    data = data[~np.isnan(data)]
+
+                if data.dtype in [int, float, np.int64, np.float64]:
+                    n_empty = np.sum(data == -1)
+                    if n_empty > 0:
+                        data = data[~data == -1]
+
+                if data.dtype in [f"<U{s}" for s in range(1, 20)]:
+                    data = data[data != ""]
 
                 if len(data) == 0:
                     continue
 
-                func = np.nanmean if aggrtype == "mean" else np.nanmedian if aggrtype == "median" else np.nanstd
+                func = np.mean if aggrtype == "mean" else np.median if aggrtype == "median" else np.std
                 agg = round(func(data), 3)
                 df_summary.loc[ii_f, key] = agg
 

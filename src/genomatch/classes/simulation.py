@@ -597,14 +597,15 @@ class Simu(object):
         if random.random() < ke:
             for donor in self.donors:
                 if donor.is_matched(dloop):
-                    self.stats.data["recombination_donor"][c, f] += donor.name
+                    self.stats.data["recombination_donor"][c, f] = donor.name
                     break
             else:
-                self.stats.data["recombination_donor"][c, f] += "heterologous"
+                self.stats.data["recombination_donor"][c, f] = "heterologous"
 
             self.stats.data["recombination_trigger_timepoint"][c, f] = t
             self.stats.data["recombination_location"][c, f] = recombination_type
             return True
+
         return False
 
     def fragment_disruption(self, filament: fl.Filament, c: int) -> None:

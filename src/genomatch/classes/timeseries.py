@@ -392,7 +392,7 @@ class Occupancy(object):
     ) -> None:
 
         # save the occupancy matrix
-        path = join(out_dir, f"{flt_name}_occupancy_matrix_cell{c_id}.npz")
+        path = join(out_dir, f"{flt_name}_occupancy_matrix_cell_{c_id}.npz")
         np.savez_compressed(path, matrix=self.mat, **kwargs)
 
     def plot(
@@ -412,7 +412,7 @@ class Occupancy(object):
         prot54_positions[rad54_positions.ravel()] = 5
         prot54_positions[rdh54_positions.ravel()] = 6
 
-        output_path = join(plot_dir, f"{flt_name}_occupancy_states_{c_id}.png")
+        output_path = join(plot_dir, f"{flt_name}_occupancy_states_cell_{c_id}.png")
 
         colors_mat_all = {
             0: 'rgb(240,240,240)',
