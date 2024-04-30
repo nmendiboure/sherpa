@@ -5,9 +5,9 @@ import numba
 import numpy as np
 import plotly.graph_objs as go
 
-import genomatch.classes.timeseries as ts
 import genomatch.classes.dloop as dl
 import genomatch.classes.fragment as fg
+import genomatch.classes.timeseries as ts
 
 DEFAULT_SEQUENCE = "CHANGE-ME-NOW!"
 
@@ -52,7 +52,8 @@ class Filament(object):
         self.rad54_array: np.array(int) = np.array([], dtype=int)
         self.rdh54_array: np.array(int) = np.array([], dtype=int)
 
-        self.timeseries: ts.Timeseries = ts.Timeseries.default()
+        self.occupancy: ts.Occupancy = ts.Occupancy.default()
+
 
     """
     #############################################
@@ -211,52 +212,6 @@ class Filament(object):
     #############################
     """
 
-
-    # def save(self, attr: str, dir: str, **kwargs) -> None:
-    #     if attr == "timeseries":
-    #         self.timeseries.save(
-    #             attr="associations_matrix", path=f"{dir}/{self.name}_associations_timeseries_matrix.npz")
-    #
-    #         self.timeseries.save(
-    #             attr="heterologies_matrix", path=f"{dir}/{self.name}_heterologies_timeseries_matrix.npz")
-    #
-    #         self.timeseries.save(
-    #             attr="homologies_matrix", path=f"{dir}/{self.name}_homologies_timeseries_matrix.npz")
-    #
-    #         self.timeseries.save(
-    #             attr="population_timeseries", path=f"{dir}/{self.name}_aggregates_matrix.npz", **kwargs)
-    #
-    #     elif attr == "bins" or attr == "bins_contacts":
-    #         self.timeseries.save(
-    #             attr="bins_contacts_all", path=f"{dir}/{self.name}_bins_contacts_all_matrix.npz")
-    #
-    #         self.timeseries.save(
-    #             attr="bins_contacts_dloops", path=f"{dir}/{self.name}_bins_contacts_dloops_matrix.npz")
-    #
-    #         self.timeseries.save(attr="dloops_sizes", path=f"{dir}/{self.name}_dloops_sizes_per_bin.pkl")
-    #
-    #     elif attr == "occupancy_states" or attr == "trace":
-    #         self.timeseries.save(attr="occupancy_states", path=f"{dir}/{self.name}_trace_matrix.npz",
-    #                              rad54=self.rad54_array, rdh54=self.rdh54_array)
-
-    # def plot(self, attr: str, plots_dir: str, cell: int = 0, n_plots: int = 10, **kwargs) -> None:
-    #
-    #     if attr == "timeseries":
-    #         self.timeseries.plot_trajectory(attr="associations_matrix", plots_dir=plots_dir, n_plots=n_plots)
-    #         self.timeseries.plot_trajectory(attr="heterologies_matrix", plots_dir=plots_dir, n_plots=n_plots)
-    #         self.timeseries.plot_trajectory(attr="homologies_matrix", plots_dir=plots_dir, n_plots=n_plots)
-    #         self.timeseries.plot_aggregate(plots_dir=plots_dir)
-    #
-    #     elif attr == "occupancy_states" or attr == "trace":
-    #         self.timeseries.plot_occupancy_states(
-    #             plots_dir=plots_dir, cell=cell,
-    #             rad54_positions=self.rad54_matrix, rdh54_positions=self.rdh54_matrix)
-    #
-    #     elif attr == "bins" or attr == "bins_contacts":
-    #         self.timeseries.bins_heatmap(plots_dir=plots_dir, contact_type="all", color_scale="Aggrnyl")
-    #         self.timeseries.bins_heatmap(plots_dir=plots_dir, contact_type="dloop", color_scale="Oryel")
-    #         self.timeseries.dloops_barplots(plots_dir=plots_dir)
-
     def set_proteins(self, nb_rad54: float, nb_rdh54: float, rad54_footprint: int, rad54_alpha: int):
         if isinstance(nb_rad54, float):
             nb_rad54 = math.floor(nb_rad54 * self.size)
@@ -279,25 +234,6 @@ class Filament(object):
             self.rad54_footprint = 1
         if self.rad54_footprint <= self.rad54_alpha:
             self.rad54_alpha = self.rad54_footprint - 1
-
-    def init_timeseries(
-            self,
-            n_tp: int,
-            timestep_capture: int,
-            n_cells,
-            donors_names: list[str],
-            bins_names: list[str]
-    ) -> None:
-
-        self.timeseries = ts.Timeseries(
-            n_tp=n_tp,
-            ts=timestep_capture,
-            n_cells=n_cells,
-            name=self.name,
-            size=self.size,
-            donors_names=donors_names,
-            bins_names=bins_names
-        )
 
     """
     ####################################

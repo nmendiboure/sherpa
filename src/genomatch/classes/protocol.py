@@ -17,7 +17,7 @@ class GlobalProtocol(object):
         self.profiler: bool = False
         self.progressbar: bool = False
         self.compress: bool = True
-        self.n_plots: int = 0
+        self.n_traj: int = 0
 
     def build(self, **params):
         self._build(**params)

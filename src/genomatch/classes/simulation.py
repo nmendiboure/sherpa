@@ -16,6 +16,7 @@ import genomatch.classes.donor as dn
 import genomatch.classes.filament as fl
 import genomatch.classes.protocol as pt
 import genomatch.classes.stats as st
+import genomatch.classes.timeseries as ts
 import genomatch.classes.fragment as fg
 import genomatch.classes.dloop as dl
 
@@ -33,17 +34,19 @@ class Simu(object):
         self.genome: gn.Genome = gn.Genome.default()
         self.donors: list[dn.Donor] = []
         self.dirs: dict[str, str] = {}
-
         self.uid: str = self.protocol.create_uid()
+
         self.stats: st.Stats = st.Stats.default()
+        self.timeseries: ts.Timeseries = ts.Timeseries.default()
 
         self._filaments_names = []
-        self._donors_names = []
-        self._bins_names = []
+        self._filaments_sizes = []
         self._idx_to_filament: dict[int, str] = {}
-        self._idx_to_donor: dict[int, str] = {}
         self._filament_to_idx: dict[str, int] = {}
+        self._donors_names = []
+        self._idx_to_donor: dict[int, str] = {}
         self._donor_to_idx: dict[str, int] = {}
+        self._bins_names = []
 
     def set_genome(self, genome: gn.Genome):
         if not isinstance(genome, gn.Genome):
@@ -71,6 +74,7 @@ class Simu(object):
             self._filaments_names.append(arg.name)
             self._filament_to_idx[arg.name] = ii_a
             self._idx_to_filament[ii_a] = arg.name
+            self._filaments_sizes.append(arg.size)
 
     def make_logfile(self):
         """
@@ -102,11 +106,7 @@ class Simu(object):
         self.dirs = {name: path for name, path in batch_dirs.items()}
 
         self.dirs['simu'] = join(self.dirs['batch'], self.uid)
-        self.dirs['timeseries'] = join(self.dirs['simu'], 'timeseries')
-        self.dirs['kymographes'] = join(self.dirs['simu'], 'kymographes')
-
         self.dirs['records'] = join(self.dirs['simu'], 'records')
-        self.dirs['bins'] = join(self.dirs['simu'], 'bins')
         self.dirs['plots'] = join(self.dirs['simu'], 'plots')
 
         if not os.path.exists(self.dirs['simu']):
@@ -116,42 +116,17 @@ class Simu(object):
             os.makedirs(self.dirs['simu'])
 
         #   making tables and text results directories
-        os.makedirs(self.dirs['timeseries'])
         os.makedirs(self.dirs['records'])
-        os.makedirs(self.dirs['bins'])
-
-        #   making plots directories and subdirectories
-        if self.protocol.plot > 0:
-            os.makedirs(self.dirs['plots'])
-            os.makedirs(join(self.dirs['plots'], "trajectories"))
-            os.makedirs(join(self.dirs['plots'], "heatmaps"))
-            os.makedirs(join(self.dirs['plots'], "barplots"))
-            os.makedirs(join(self.dirs['plots'], "kymographes"))
-
-        os.makedirs(self.dirs['kymographes'])
+        os.makedirs(self.dirs['plots'])
         self.make_logfile()
 
     def compress(self):
         if not self.protocol.compress:
             return
-        with tarfile.open(join(self.dirs['simu'], 'timeseries.tar.gz'), 'w:gz') as ts_tar:
-            ts_tar.add(self.dirs['timeseries'], arcname='')
-        shutil.rmtree(self.dirs['timeseries'])
 
-        with tarfile.open(join(self.dirs['simu'], 'bins.tar.gz'), 'w:gz') as bins_tar:
-            bins_tar.add(self.dirs['bins'], arcname='')
-        shutil.rmtree(self.dirs['bins'])
-
-    # def plot(self):
-    #     if not self.protocol.plot:
-    #         return
-    #
-    #     for filament in self.filaments:
-    #         filament.plot("timeseries", self.dirs["plots"], self.protocol.n_plots)
-    #
-    #     for filament in self.filaments:
-    #         filament.plot("bins", self.dirs["plots"])
-
+        with tarfile.open(join(self.dirs['simu'], 'records.tar.gz'), 'w:gz') as ts_tar:
+            ts_tar.add(self.dirs['records'], arcname='')
+        shutil.rmtree(self.dirs['records'])
 
 
     """
@@ -237,6 +212,8 @@ class Simu(object):
             4 : homologous and invaded
         """
 
+        f_id = self._filament_to_idx[filament.name]
+
         cross_linking: int = self.protocol.crosslink_density
         bins_to_idx: dict[str, int] = self.genome.bins_to_idx
         occupancy_mapping: dict[tuple[bool, bool], int] = {
@@ -254,9 +231,9 @@ class Simu(object):
                     break
 
             occupancy_key: tuple[bool, bool] = (is_homologous, False)
-            filament.timeseries.occupancy_states[t, fragment.positions] = occupancy_mapping[occupancy_key]
+            filament.occupancy.mat[t, fragment.positions] = occupancy_mapping[occupancy_key]
             fragment_bin_idx: int = bins_to_idx[f"{fragment.donor_chr}:{fragment.donor_bin}"]
-            filament.timeseries.bins_contacts_all[t][fragment_bin_idx] += fragment.size
+            self.timeseries.bins_contacts_all[t][fragment_bin_idx][f_id] += fragment.size
 
         #   For each dloop (zipped fragment)
         for dloop in filament.dloops.values():
@@ -268,25 +245,23 @@ class Simu(object):
                     break
 
             occupancy_key: tuple[bool, bool] = (is_homologous, True)
-            filament.timeseries.occupancy_states[t, dloop.positions] = occupancy_mapping[occupancy_key]
+            filament.occupancy.mat[t, dloop.positions] = occupancy_mapping[occupancy_key]
             dloop_bin_idx = bins_to_idx[f"{dloop.donor_chr}:{dloop.donor_bin}"]
-            filament.timeseries.bins_contacts_dloops[t][dloop_bin_idx] += dloop.size
-            filament.timeseries.bins_contacts_all[t][dloop_bin_idx] += dloop.size
+            self.timeseries.bins_contacts_dloops[t][dloop_bin_idx][f_id] += dloop.size
+            self.timeseries.bins_contacts_all[t][dloop_bin_idx][f_id] += dloop.size
 
         for ii_d, (donor, prob) in enumerate(prob_detect.items()):
             prob = 1 if prob > 1 else prob
-            filament.timeseries.population_timeseries[ii_d][t] += prob
+            self.timeseries.population_timeseries[ii_d][t][f_id] += prob
 
         # Update the binding timeseries
-        n_heterologies = np.sum(np.logical_or(
-            filament.timeseries.occupancy_states[t] == 1, filament.timeseries.occupancy_states[t] == 3))
-        n_homologies = np.sum(np.logical_or(
-            filament.timeseries.occupancy_states[t] == 2, filament.timeseries.occupancy_states[t] == 4))
+        n_heterologies = np.sum(np.logical_or(filament.occupancy.mat[t] == 1, filament.occupancy.mat[t] == 3))
+        n_homologies = np.sum(np.logical_or(filament.occupancy.mat[t] == 2, filament.occupancy.mat[t] == 4))
         n_associations = n_heterologies + n_homologies
 
-        filament.timeseries.heterologies_matrix[c][t] = n_heterologies
-        filament.timeseries.homologies_matrix[c][t] = n_homologies
-        filament.timeseries.associations_matrix[c][t] = n_associations
+        self.timeseries.heterologies_matrix[c][t][f_id] = n_heterologies
+        self.timeseries.homologies_matrix[c][t][f_id] = n_homologies
+        self.timeseries.associations_matrix[c][t][f_id] = n_associations
 
         self.homology_percentage(filament, n_homologies, t, c)
 
@@ -548,7 +523,7 @@ class Simu(object):
 
         #  update the dloops size counter per bin
         dloop_bin = f"{new_dloop.donor_chr}:{new_dloop.donor_bin}"
-        filament.timeseries.dloops_sizes[dloop_bin].append(new_dloop.size)
+        self.timeseries.dloops_sizes[filament.name][dloop_bin].append(new_dloop.size)
 
         #  update filament occupancy
         filament.fragments.pop(fragment.uid)
@@ -557,9 +532,6 @@ class Simu(object):
     def invasion(self, filament: fl.Filament, time: int, cell) -> None:
 
         """
-        Parameters
-        Returns
-        -------
         """
 
         fragment = self.kmer_sampling(filament=filament, t=time)
@@ -685,16 +657,13 @@ class Simu(object):
         # ALIAS
         f = self._filament_to_idx[filament.name]
 
-        n_cells = self.protocol.n_cells
-        # TODO : REIMPLEMENT TIMESERIES
-        filament.init_timeseries(
+        filament.occupancy = ts.Occupancy(
             n_tp=self.protocol.n_timepoints,
-            timestep_capture=self.protocol.timestep_capture,
-            n_cells=self.protocol.n_cells,
-            donors_names=self._donors_names,
-            bins_names=self._bins_names
+            ts=self.protocol.timestep_capture,
+            size=filament.size
         )
 
+        n_cells = self.protocol.n_cells
         for cell in range(n_cells):
             self.one_cell(filament, cell)
 
@@ -703,9 +672,6 @@ class Simu(object):
     def one_cell(self, filament_read_only: fl.Filament, cell: int):
         # ALIAS
         filament = copy.deepcopy(filament_read_only)
-
-        # TODO : REIMPLEMENT TIMESERIES
-        filament.timeseries.reset_occupancy()
 
         n_timepoints: int = self.protocol.n_timepoints
         timestep_capture: int = self.protocol.timestep_capture
@@ -745,6 +711,24 @@ class Simu(object):
 
         self.stats.avg_dloops_sizes(f_idx, cell)
 
+        # occupancy matrix
+        if cell < self.protocol.n_traj:
+            filament.occupancy.save(
+                out_dir=self.dirs['records'],
+                c_id=cell,
+                flt_name=filament.name,
+                rad54mat=filament.rad54_matrix,
+                rdh54mat=filament.rdh54_matrix
+            )
+
+            filament.occupancy.plot(
+                plot_dir=self.dirs['plots'],
+                c_id=cell,
+                flt_name=filament.name,
+                rad54mat=filament.rad54_matrix,
+                rdh54mat=filament.rdh54_matrix
+            )
+
     def run(self):
         """
         Run a simulation
@@ -760,6 +744,16 @@ class Simu(object):
             profiler = cProfile.Profile()
             profiler.enable()
 
+        self.timeseries = ts.Timeseries(
+            n_tp=self.protocol.n_timepoints,
+            ts=self.protocol.timestep_capture,
+            n_cells=self.protocol.n_cells,
+            filaments_names=self._filaments_names,
+            filaments_sizes=self._filaments_sizes,
+            donors_names=self._donors_names,
+            bins_names=self._bins_names
+        )
+
         self.stats = st.Stats(self._filaments_names, n_cells=self.protocol.n_cells)
 
         for filament in self.filaments:
@@ -770,104 +764,10 @@ class Simu(object):
         self.stats.summarize_homology_search(self.dirs["records"], aggrtype="median")
         self.stats.summarize_recombination(self.dirs["records"], self._donors_names)
 
+        self.timeseries.save(self.dirs['records'], n_traj=self.protocol.n_traj)
+        self.timeseries.plot_trajectories(self.dirs['plots'], n_traj=self.protocol.n_traj)
+
         if self.protocol.profiler:
             profiler.disable()
             profiler.dump_stats(join(self.dirs['simu'], self.uid+'.prof'))
 
-
-    #     --- FOR EACH FILAMENT ---
-    #     """
-    #     for filament in self.filaments:
-    #         if filament.sequence == "CHANGE-ME-NOW!":
-    #             raise ValueError("Please change the sequence of the filament before running the simulation")
-    #
-    #
-    #         # filament.init_timeseries(n_timepoints, timestep_capture, n_cells, donors_names, bins_names)
-    #
-    #         """
-    #         --- FOR EACH CELL ---
-    #         """
-    #         for cell in range(n_cells):
-    #             # filament.reset_cell()
-    #             # filament.set_proteins(
-    #             #     self.protocol.prop_rad54,
-    #             #     self.protocol.prop_rdh54,
-    #             #     self.protocol.rad54_footprint,
-    #             #     self.protocol.rad54_alpha
-    #             # )
-    #
-    #             """
-    #             --- FOR EACH TIMEPOINT ---
-    #             """
-    #
-    #             recombination = False
-    #             h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
-    #
-    #             for t in range(n_timepoints):
-    #                 for h in range(h_trials):
-    #                     rr = random.random()
-    #                     if rr < h_free / h_trials:
-    #                         invasion(
-    #                             genome=self.genome,
-    #                             filament=filament,
-    #                             donors=self.donors,
-    #                             kon=self.protocol.kon,
-    #                             time=t,
-    #                             n_triplet=self.protocol.n_triplet,
-    #                             n_contiguous=self.protocol.n_contiguous
-    #                         )
-    #                     elif rr < (h_free + h_bound) / h_trials:
-    #                         fragment_disruption(filament=filament, koff1=self.protocol.koff1)
-    #                     elif rr < (h_free + h_bound + h_dloop) / h_trials:
-    #                         core.dloop_disruption(filament=filament, koff2=self.protocol.koff2)
-    #                     else:
-    #                         recombination = core.trigger_extension(
-    #                             filament=filament,
-    #                             ke1=self.protocol.ke1,
-    #                             ke2=self.protocol.ke2,
-    #                             time=t,
-    #                             donors=self.donors
-    #                         )
-    #                         if recombination:
-    #                             break
-    #
-    #                 if t % timestep_capture == 0:
-    #                     time_record = t // timestep_capture
-    #                     filament.update_capture(
-    #                         t=time_record,
-    #                         c=cell,
-    #                         donors=self.donors,
-    #                         genome=self.genome,
-    #                         cross_linking=self.protocol.crosslink_density
-    #                     )
-    #
-    #                 if recombination:
-    #                     break
-    #
-    #
-    #
-    #                 h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
-    #                 #   go next time step
-    #
-    #             filament.save("occupancy_states", join(self.dirs["kymographes"]))
-    #             simu_records.update(filament=filament.name, cell=cell, data=filament.records_data)
-    #             if cell < self.protocol.n_plots and self.protocol.plot:
-    #                 filament.plot("occupancy_states", join(self.dirs["plots"]), cell=cell)
-    #
-    #
-    #         filament.save("timeseries", self.dirs["timeseries"], donors=donors_names)
-    #         filament.save("bins", self.dirs["bins"])
-    #
-    #
-    #     simu_records.save(self.dirs['records'])
-    #     self.plot()
-    #     self.compress()
-    #
-    #     if self.protocol.profiler:
-    #         profiler.disable()
-    #         profiler.dump_stats(join(self.dirs['simu'], self.uid+'.prof'))
-    #
-    #     print(f"Simulation {self.uid} Done ")
-    #     now = datetime.now()
-    #     dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
-    #     print(f"{dt_string}")
