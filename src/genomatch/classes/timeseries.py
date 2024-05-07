@@ -376,7 +376,7 @@ class Occupancy(object):
         self._width: int = width
         self._height: int = height
 
-        self.mat: np.ndarray[np.int64] = np.zeros((n_tp // ts, size), dtype=int)
+        self.mat: NDArray[int64] = np.zeros((n_tp // ts, size), dtype=int64)
 
     def save(
             self, out_dir: str,
