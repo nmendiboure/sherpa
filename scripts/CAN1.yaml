@@ -1,10 +1,12 @@
 batch:
+  name: CAN1
   params:
     seed: 1999
-    n_timepoints: 200000
+    n_timepoints: 20000
     timestep_capture: 100
-    n_cpu: 1
-    n_cells: 20
+    n_cpu_for_simu: 1
+    n_cpu_for_cells: 1
+    n_cells: 12
     binsize: 20000
     profiler: false
     progressbar: true

@@ -18,9 +18,6 @@ class Filament(object):
     def default(cls):
         return cls(name="default", sequence=DEFAULT_SEQUENCE, ksize=8)
 
-    def __str__(self):
-        return f"Filament {self.name} with sequence and size {self.size} bp."
-
     def __init__(self, name: str, sequence: str, ksize: int):
 
         self.name: str = name

@@ -128,7 +128,6 @@ class Simu(object):
             ts_tar.add(self.dirs['records'], arcname='')
         shutil.rmtree(self.dirs['records'])
 
-
     """
     #################################################################################################
     ####### #######                                                                   ####### #######
@@ -665,8 +664,9 @@ class Simu(object):
         )
 
         n_cells = self.protocol.n_cells
-        for cell in range(n_cells):
-            self.one_cell(filament, cell)
+        args_list = [(filament, cell) for cell in range(n_cells)]
+        for args in args_list:
+            self.one_cell(*args)
 
         self.stats.save_one_filament(self.dirs["records"], filament.name)
 

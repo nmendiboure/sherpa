@@ -45,15 +45,17 @@ class Stats(object):
         }
 
     def avg_dloops_sizes(self, f_id: int, c_id: int):
-        if self.data["dloops_homologous_count"][c_id, f_id] > 0:
-            self.data["dloops_homologous_average_size"][c_id, f_id] = (
-                    round(self.data["dloops_homologous_average_size"][c_id, f_id] /
-                          self.data["dloops_homologous_count"][c_id, f_id], 3))
+        homologous_count = self.data["dloops_homologous_count"][c_id, f_id]
+        heterologous_count = self.data["dloops_count"][c_id, f_id] - homologous_count
+        avg_homologous_size = self.data["dloops_homologous_average_size"][c_id, f_id]
+        avg_heterologous_size = self.data["dloops_heterologous_average_size"][c_id, f_id]
+        if homologous_count > 0:
+            avg_homologous_size /= homologous_count
+            self.data["dloops_homologous_average_size"][c_id, f_id] = round(float(avg_homologous_size), 3)
 
-        if self.data["dloops_count"][c_id, f_id] - self.data["dloops_homologous_count"][c_id, f_id] > 0:
-            self.data["dloops_heterologous_average_size"][c_id, f_id] = (
-                    round(self.data["dloops_heterologous_average_size"][c_id, f_id] /
-                          (self.data["dloops_count"][c_id, f_id] - self.data["dloops_homologous_count"][c_id, f_id]), 3))
+        if heterologous_count > 0:
+            avg_heterologous_size = avg_heterologous_size / heterologous_count
+            self.data["dloops_heterologous_average_size"][c_id, f_id] = round(float(avg_heterologous_size), 3)
 
     def save_one_filament(self, output_dir: str, flt: str) -> None:
         f_id = self._flt_name_to_idx[flt]

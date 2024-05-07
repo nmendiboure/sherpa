@@ -1,4 +1,9 @@
 import genomatch.common.utils as utils
+import multiprocessing as mp
+import genomatch.common.log as log
+
+logger = log.logger
+max_cpu = mp.cpu_count()
 
 
 class GlobalProtocol(object):
@@ -8,7 +13,9 @@ class GlobalProtocol(object):
         self.seed: int = 0
         self.n_timepoints: int = 0
         self.timestep_capture: int = 10
-        self.n_cpu: int = 0
+        self.n_cpu_for_simu: int = 1
+        self.n_cpu_for_cells: int = 1
+        self.n_cpu: int = 1
         self.n_cells: int = 0
         self.binsize: int = 0
         self.crosslink_density: int = 500
@@ -32,16 +39,28 @@ class GlobalProtocol(object):
         set the progress bars and the profiler on False if they were enable,
         and if we run simulations in parallel or if we are in debug mode
         """
-        if utils.is_debug() or self.n_cpu > 1:
-            self.progressbar = False
-            self.profiler = False
+        self.n_cpu = self.n_cpu_for_simu * self.n_cpu_for_cells
+        if self.n_cpu < 1:
+            logger.warning("Number of CPUs for simulation and cells must be at least 1.")
+            self.n_cpu = 1
+        elif self.n_cpu > max_cpu:
+            logger.warning(f"Number of CPUs for simulation and cells must be at most {max_cpu}.")
+            self.n_cpu = max_cpu
+            self.n_cpu_for_simu = max_cpu / 4
+            self.n_cpu_for_cells = max_cpu / self.n_cpu_for_simu
+
+        if utils.is_debug():
+            logger.warning("DEBUG MODE")
+            if self.n_cpu > 1:
+                self.profiler = False
+                self.progressbar = False
 
         if self.profiler:
+            logger.warning("CPROFILER MODE")
             self._plots = False
 
-        if self.timestep_capture != 1:
-            if self.timestep_capture <= 0:
-                self.timestep_capture = 1
+        if self.timestep_capture < 1:
+            self.timestep_capture = 1
 
 
 class SimuProtocol(GlobalProtocol):

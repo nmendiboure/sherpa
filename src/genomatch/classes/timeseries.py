@@ -1,4 +1,7 @@
 import numpy as np
+from numpy.typing import NDArray
+from numpy import int64, float64
+
 import pickle
 from os.path import join
 from plotly.subplots import make_subplots
@@ -34,21 +37,12 @@ class Timeseries(object):
         self._width: int = 1920
         self._height: int = 1080
 
-        self.associations_matrix: np.ndarray[np.int64] = np.zeros((n_cells, n_tp // ts, self._n_fil), dtype=int)
-
-        self.heterologies_matrix: np.ndarray[np.int64] = np.zeros((n_cells, n_tp // ts, self._n_fil), dtype=int)
-
-        self.homologies_matrix: np.ndarray[np.int64] = np.zeros((n_cells, n_tp // ts, self._n_fil), dtype=int)
-
-        self.population_timeseries: np.ndarray[np.float64] = (
-            np.zeros((len(donors_names), n_tp // ts, self._n_fil), dtype=float))
-
-        self.bins_contacts_all: np.ndarray[np.int64] = (
-            np.zeros((n_tp // ts, len(bins_names), self._n_fil), dtype=int))
-
-        self.bins_contacts_dloops: np.ndarray[np.int64] = (
-            np.zeros((n_tp // ts, len(bins_names), self._n_fil), dtype=int))
-
+        self.associations_matrix: NDArray[int64] = np.zeros((n_cells, n_tp // ts, self._n_fil), dtype=int64)
+        self.heterologies_matrix: NDArray[int64] = np.zeros((n_cells, n_tp // ts, self._n_fil), dtype=int64)
+        self.homologies_matrix: NDArray[int64] = np.zeros((n_cells, n_tp // ts, self._n_fil), dtype=int64)
+        self.population_timeseries: NDArray[int64] = np.zeros((len(donors_names), n_tp // ts, self._n_fil), dtype=float64)
+        self.bins_contacts_all: NDArray[int64] = np.zeros((n_tp // ts, len(bins_names), self._n_fil), dtype=int64)
+        self.bins_contacts_dloops: NDArray[int64] = np.zeros((n_tp // ts, len(bins_names), self._n_fil), dtype=int64)
         self.dloops_sizes: dict[str, dict[str, list[int]]] = {f: {b: [] for b in bins_names} for f in filaments_names}
 
     def set_resolution(self, quality: str, width: int, height: int) -> None:

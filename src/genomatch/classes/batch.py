@@ -7,7 +7,7 @@ import random
 import pickle
 import itertools
 from datetime import datetime
-import concurrent.futures
+import multiprocessing as mp
 
 import genomatch.common.utils as utils
 import genomatch.common.log as log
@@ -29,7 +29,7 @@ def run_simulation(simu: sm.Simu):
 class Batch(object):
 
     def __init__(self, config_path: str, clean_cache: bool = False):
-        self.uid = f"{config_path.split('/')[-1].split('.')[0]}--{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}"
+        self.uid = ""
         self.simulations: list[sm.Simu] = []
         self.filaments: list[fl.Filament] = []
         self.genome: gn.Genome = gn.Genome(name='')
@@ -37,7 +37,7 @@ class Batch(object):
         self.dirs: dict = {}
         self.protocol: pt.GlobalProtocol = pt.GlobalProtocol()
 
-        print(self)
+        logger.info(print(self))
         self.read_config(config_path)
 
     def __str__(self):
@@ -68,7 +68,7 @@ class Batch(object):
                 logfile.write('BATCH PARAMETERS : \n')
                 logfile.write('seed : ' + str(self.protocol.seed) + '\n')
                 logfile.write('timepoints : ' + str(self.protocol.n_timepoints) + '\n')
-                logfile.write('threads : ' + str(self.protocol.n_cpu) + '\n')
+                logfile.write('cpus : ' + str(self.protocol.n_cpu) + '\n')
                 logfile.write('nb cells : ' + str(self.protocol.n_cells) + '\n')
                 logfile.write('crosslink density : ' + str(self.protocol.crosslink_density) + '\n')
                 logfile.write('binning size : ' + str(self.protocol.binsize) + '\n')
@@ -137,6 +137,7 @@ class Batch(object):
 
         config = utils.read_yaml(path)
         batch = config["batch"]
+        self.uid = batch["name"] + "_" + datetime.now().strftime('%Y-%m-%d')
         batch_params = batch["params"]
         self.protocol.build(**batch_params)
         np.random.seed(self.protocol.seed)
@@ -158,7 +159,7 @@ class Batch(object):
         my_genome: gn.Genome = gn.Genome(name=genome_name, description=genome_desc, binsize=self.protocol.binsize)
         my_genome.read_fasta(genome_path)
         my_genome.split_chr_in_bins()
-        print(f"Successful creation of {my_genome.name} genome")
+        logger.info(f"Successful creation of {my_genome.name} genome")
         self.genome = my_genome
         self.make_logfile(1)
 
@@ -250,13 +251,17 @@ class Batch(object):
         The simulations can be run in parallel if the protocol's cpu attribute is set to more than 1.
         After all simulations have finished running, post-process plots are generated for each one.
         """
-        print("CPU Count : ", self.protocol.n_cpu)
-        if self.protocol.n_cpu > 1:
-            with concurrent.futures.ProcessPoolExecutor(max_workers=self.protocol.n_cpu) as executor:
-                executor.map(run_simulation, self.simulations)
+        logger.info(f"CPUs Count : {self.protocol.n_cpu}")
+        logger.info(f"{self.protocol.n_cpu_for_simu} CPUs for simulations")
+        logger.info(f"{self.protocol.n_cpu_for_cells} CPUs for cells")
+
+        if self.protocol.n_cpu_for_simu > 1:
+            with mp.Pool(processes=self.protocol.n_cpu) as pool:
+                pool.map(run_simulation, self.simulations)
+
         else:
             for sim in self.simulations:
                 sim.run()
 
-        print(f"\n{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}")
-        print("--- DONE ---")
+        logger.info(f"\n{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}")
+        logger.info("--- DONE ---")
