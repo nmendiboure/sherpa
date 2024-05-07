@@ -179,15 +179,15 @@ class Simu(object):
         f = self._filament_to_idx[filament.name]
 
         if homology_percentage >= 10:
-            if np.isnan(self.stats.data["10%_homologous_timepoint"][c, f]):
+            if self.stats.data["10%_homologous_timepoint"][c, f] == -1:
                 self.stats.data["10%_homologous_timepoint"][c, f] = t
 
                 if homology_percentage >= 25:
-                    if np.isnan(self.stats.data["25%_homologous_timepoint"][c, f]):
+                    if self.stats.data["25%_homologous_timepoint"][c, f] == -1:
                         self.stats.data["25%_homologous_timepoint"][c, f] = t
 
                     if homology_percentage >= 50:
-                        if np.isnan(self.stats.data["50%_homologous_timepoint"][c, f]):
+                        if self.stats.data["50%_homologous_timepoint"][c, f] == -1:
                             self.stats.data["50%_homologous_timepoint"][c, f] = t
 
     def update_records(self, t: int, c: int, filament: fl.Filament) -> None:
