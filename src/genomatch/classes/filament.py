@@ -7,7 +7,7 @@ import plotly.graph_objs as go
 
 import genomatch.classes.dloop as dl
 import genomatch.classes.fragment as fg
-import genomatch.classes.timeseries as ts
+import genomatch.classes.track as tr
 
 DEFAULT_SEQUENCE = "CHANGE-ME-NOW!"
 
@@ -49,8 +49,7 @@ class Filament(object):
         self.rad54_array: np.array(int) = np.array([], dtype=int)
         self.rdh54_array: np.array(int) = np.array([], dtype=int)
 
-        self.occupancy: ts.Occupancy = ts.Occupancy.default()
-
+        self.occupancy: tr.Occupancy = tr.Occupancy.default()
 
     """
     #############################################
