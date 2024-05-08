@@ -1,0 +1,548 @@
+"""
+#################################################################################################
+####### #######                                                                   ####### #######
+#######                            SIMULATION CORE  METHODS                               #######
+####### #######                                                                   ####### #######
+#################################################################################################
+"""
+
+
+import random
+import bisect
+import numpy as np
+from collections import defaultdict
+
+import genomatch.classes.filament as fl
+import genomatch.classes.fragment as fg
+import genomatch.classes.dloop as dl
+import genomatch.classes.track as tr
+import genomatch.classes.genome as gn
+import genomatch.classes.donor as dn
+import genomatch.common.utils as ut
+
+
+def check_for_overlaps(filament: fl.Filament, fragment: fg.Fragment) -> None:
+    """
+
+    """
+    """
+    ####################################
+    #####    CHECK FOR OVERLAPS    #####
+    ####################################
+    """
+
+    frag_a = fragment
+    frag_a_pos = set(fragment.positions)
+    frag_to_remove = []
+    for frag_b in list(filament.fragments.values()):
+        if frag_a.uid == frag_b.uid:
+            continue
+
+        overlapped_pos = frag_a_pos.intersection(frag_b.positions)
+        if overlapped_pos:
+            if len(overlapped_pos) == frag_b.size:
+                frag_to_remove.append(frag_b)
+            else:
+                overlapped_pos_list = list(overlapped_pos)
+                idx = [frag_b.positions.index(pos) for pos in overlapped_pos_list]
+                frag_b.positions = [pos for pos in frag_b.positions if pos not in overlapped_pos_list]
+                frag_b.mismatches = [pos for pos in frag_b.mismatches if pos not in overlapped_pos_list]
+                frag_b.donor_positions = [pos for i, pos in enumerate(frag_b.donor_positions) if i not in idx]
+                frag_b.start = frag_b.positions[0]
+                frag_b.end = frag_b.positions[-1]
+                frag_b.size -= len(overlapped_pos_list)
+
+    for frag in frag_to_remove:
+        filament.fragments.pop(frag.uid)
+
+
+def dloop_disruption(filament: fl.Filament, koff2: float, track: tr.SingleTrack) -> None:
+    if not filament.dloops:
+        return
+
+    index: int = int(random.random() * len(filament.dloops))
+    dloop: dl.Dloop = list(filament.dloops.values())[index]
+
+    if random.random() < koff2:
+        filament.dloops.pop(dloop.uid)
+        track.record["koff2_disruptions_count"] += 1
+
+
+def dloop_formation(
+        filament: fl.Filament,
+        fragment: fg.Fragment,
+        donors: list[dn.Donor],
+        t: int,
+        track: tr.SingleTrack
+) -> None:
+    #  We create a new dloop from the fragment
+    #  Actually, we just copy the fragment attributes to the new_dloop object
+    #  Note that we can also create a new_dloop from two dloops,
+    #  to give a "merged" dloop or "mega_dloop"
+
+    new_dloop = dl.Dloop.from_fragment(fragment, t)
+
+    """
+    recording dloop information
+    """
+    for donor in donors:
+        if donor.is_matched(new_dloop):
+            track.record["dloops_homologous_count"] += 1
+            track.record["dloops_homologous_average_size"] += new_dloop.size
+
+        if track.record["1st_dloop_homologous_timepoint"] == -1:
+            track.record["1st_dloop_homologous_timepoint"] = t
+        break
+
+    # Here, the else after the for loop is executed only if the for loop ended normally
+    else:
+        track.record["dloops_heterologous_average_size"] += new_dloop.size
+
+    #   and record the first time a dloop is made
+    if track.record["1st_dloop_timepoint"] == -1:
+        track.record["1st_dloop_timepoint"] = t
+
+    track.record["dloops_count"] += 1
+
+    #  update the dloops size counter per bin
+    # TODO : explore more precise way to record dloops informations
+    # dloop_bin = f"{new_dloop.donor_chr}:{new_dloop.donor_bin}"
+    # track.dloops_sizes[dloop_bin].append(new_dloop.size)
+
+    #  update filament occupancy
+    filament.fragments.pop(fragment.uid)
+    filament.dloops[new_dloop.uid] = new_dloop
+
+
+def extension(
+        genome: gn.Genome,
+        filament: fl.Filament,
+        fragment: fg.Fragment,
+        donors: list[dn.Donor],
+        track: tr.SingleTrack,
+        n_triplet: int,
+        n_contiguous: int
+) -> None:
+    """
+
+    """
+    """
+    ##################################################
+    ###########     KMER ELONGATION       ############
+    ##################################################
+    """
+    invaded_positions: np.array = filament.get_zipped_nts()
+    rad54_array: np.array = filament.rad54_array
+    rdh54_array: np.array = filament.rdh54_array
+    prot54_array: np.array = filament.prot54_array
+
+    closest_stop_idx: dict[str, int] = {}
+    if len(prot54_array):
+        closest_stop_idx['5'] = ut.find_closest_lower(array=prot54_array, value=fragment.uid)
+        closest_stop_idx['3'] = ut.find_closest_upper(array=prot54_array, value=fragment.uid)
+    else:
+        closest_stop_idx['5'] = 0
+        closest_stop_idx['3'] = filament.size - 1
+
+    if closest_stop_idx['5'] == 0 and closest_stop_idx['5'] not in rad54_array:
+        closest_stop_idx['5'] = -1
+
+    closest_stop_type: dict[str, str] = {}
+    if closest_stop_idx['5'] in rad54_array:
+        closest_stop_type['5'] = 'rad54'
+    elif closest_stop_idx['5'] in rdh54_array:
+        closest_stop_type['5'] = 'rdh54'
+    else:
+        closest_stop_type['5'] = '0'
+
+    if closest_stop_idx['3'] in rad54_array:
+        closest_stop_type['3'] = 'rad54'
+    elif closest_stop_idx['3'] in rdh54_array:
+        closest_stop_type['3'] = 'rdh54'
+    else:
+        closest_stop_type['3'] = 'filament_end'
+
+    donor_chr: int = fragment.donor_chr
+    donor_strand: int = fragment.donor_strand
+    donor_start: int = fragment.donor_start
+    donor_chr_seq: str = genome.chr_sequences[donor_chr][donor_strand]
+
+    """
+    ####################################
+    ####  RIGHT SIDE EXTENSION  (3') ###
+    ####################################
+    """
+
+    mm_triplet: int = 0
+    fragment_pos_right: int = fragment.end
+    current_donor_pos_right: int = donor_start + fragment.size - 1
+
+    triplet_counter: int = 0
+    first_right: bool = True
+    while True:
+        fragment_pos_right += 1
+        current_donor_pos_right += 1
+        triplet_counter += 1
+
+        if fragment_pos_right > closest_stop_idx['3']:
+            stop_right = closest_stop_type['3']
+            break
+        if fragment_pos_right in invaded_positions:
+            stop_right = 'zip'
+            break
+        if current_donor_pos_right >= len(donor_chr_seq):
+            stop_right = 'donor_end'
+            break
+
+        if triplet_counter % 3 == 0:
+            mm_triplet = 0
+
+        f = filament.sequence[fragment_pos_right]
+        d = donor_chr_seq[current_donor_pos_right]
+        if f != d:
+            if first_right:
+                stop_right = 'mismatch'
+                break
+
+            mm_triplet += 1
+            if mm_triplet > n_triplet:
+                stop_right = 'mismatch'
+                break
+
+            if all(fragment_pos_right - i in fragment.mismatches for i in range(1, n_contiguous + 2)):
+                stop_right = 'mismatch'
+                break
+
+            fragment.mismatches.add(fragment_pos_right)
+
+        first_right = False
+        fragment.sequence += f
+        fragment.size += 1
+        fragment.end = fragment_pos_right
+        fragment.positions.append(fragment_pos_right)
+        fragment.donor_positions.append(current_donor_pos_right)
+
+    """
+    ####################################
+    #####    LEFT SIDE EXTENSION   #####
+    ####################################
+    """
+
+    mm_triplet = 0
+    fragment_pos_left = fragment.start
+    new_positions_left: list = []
+    current_donor_pos_left = donor_start
+    donor_positions_left: list = []
+
+    triplet_counter = 0
+    first_left = True
+    while True:
+        fragment_pos_left -= 1
+        current_donor_pos_left -= 1
+        triplet_counter += 1
+
+        if fragment_pos_left <= closest_stop_idx['5']:
+            stop_left = closest_stop_type['5']
+            break
+        if current_donor_pos_left <= -1:
+            stop_left = 'donor_0'
+            break
+
+        if triplet_counter % 3 == 0:
+            mm_triplet = 0
+
+        f = filament.sequence[fragment_pos_left]
+        d = donor_chr_seq[current_donor_pos_left]
+        if f != d:
+            if first_left:
+                stop_left = 'mismatch'
+                break
+
+            mm_triplet += 1
+            if mm_triplet > n_triplet:
+                stop_left = 'mismatch'
+                break
+
+            if all(fragment_pos_left + i in fragment.mismatches for i in range(1, n_contiguous + 2)):
+                stop_left = 'mismatch'
+                break
+
+            fragment.mismatches.add(fragment_pos_left)
+
+        first_left = False
+        fragment.sequence = f + fragment.sequence
+        fragment.size += 1
+        fragment.start = fragment_pos_left
+        new_positions_left.append(fragment_pos_left)
+        donor_positions_left.append(current_donor_pos_left)
+
+    fragment.positions = new_positions_left[::-1] + fragment.positions
+    fragment.donor_positions = donor_positions_left[::-1] + fragment.donor_positions
+
+    check_for_overlaps(filament=filament, fragment=fragment)
+
+    for donor in donors:
+        if donor.is_matched(fragment):
+            track.record["associations_homologous_count"] += 1
+            break
+
+    fragment.edge3prime = stop_right
+    fragment.edge5prime = stop_left
+    track.record["associations_count"] += 1
+
+    filament.fragments[fragment.uid] = fragment
+
+
+def fragment_disruption(filament: fl.Filament, koff1: float, track: tr.SingleTrack) -> None:
+    if not filament.fragments:
+        return
+
+    index: int = int(random.random() * len(filament.fragments))
+    fragment = list(filament.fragments.values())[index]
+    size: int = fragment.size
+    adjusted_koff1: dict[int, float] = {
+        8: 1,
+        9: 1 / 2,
+        10: 1 / 2,
+        11: 1 / 2,
+        12: 1 / 4,
+        13: 1 / 4,
+        14: 1 / 4,
+        15: 1 / 8,
+        16: 1 / 8,
+        17: 1 / 8
+    }
+    koff1: float = koff1 * adjusted_koff1.get(size, koff1) if koff1 < 18 else koff1 / 16
+    if random.random() < koff1:
+        filament.fragments.pop(fragment.uid)
+        track.record["koff1_disruptions_count"] += 1
+
+
+def homology_percentage(filament: fl.Filament, homologies: int, t: int, track: tr.SingleTrack) -> None:
+    """
+    Calculate and record the percentage of homologies at different levels.
+    """
+    homology_percentage = (homologies / filament.size) * 100
+
+    if homology_percentage >= 10:
+        if track.record["10%_homologous_timepoint"] == -1:
+            track.record["10%_homologous_timepoint"] = t
+
+            if homology_percentage >= 25:
+                if track.record["25%_homologous_timepoint"] == -1:
+                    track.record["25%_homologous_timepoint"] = t
+
+                if homology_percentage >= 50:
+                    if track.record["50%_homologous_timepoint"] == -1:
+                        track.record["50%_homologous_timepoint"] = t
+
+
+def invasion(
+        genome: gn.Genome,
+        filament: fl.Filament,
+        donors: list[dn.Donor],
+        time: int,
+        kon: float,
+        n_triplet: int,
+        n_contiguous: int,
+        track: tr.SingleTrack
+) -> None:
+    """
+    """
+
+    fragment = kmer_sampling(genome=genome, filament=filament, t=time, kon=kon)
+    if not fragment:
+        return
+
+    extension(
+        genome=genome,
+        filament=filament,
+        fragment=fragment,
+        track=track,
+        donors=donors,
+        n_triplet=n_triplet,
+        n_contiguous=n_contiguous
+    )
+
+    go_dloop = False
+    if fragment.edge3prime == "rad54":
+        rad54_mask = fragment.positions[-filament.rad54_footprint:]
+        rad54_inner_mismatches = [m for m in fragment.mismatches if m in rad54_mask]
+        if np.any(np.diff(rad54_inner_mismatches) <= filament.rad54_alpha):
+            return
+        go_dloop = True
+
+    if not go_dloop:
+        return
+    else:
+        dloop_formation(
+            filament=filament,
+            fragment=fragment,
+            donors=donors,
+            t=time,
+            track=track
+        )
+
+
+def kmer_sampling(genome: gn.Genome, filament: fl.Filament, t: int, kon: float) -> fg.Fragment | None:
+    """
+
+    """
+    """
+    ##################################################
+    #######   GENOME WIDE SEARCH KMER SEEDING  #######
+    ##################################################
+    """
+
+    if random.random() >= kon:
+        return
+
+    open_sites: np.array = filament.get_open_sites()
+    if open_sites.size == 0:
+        return
+
+    index: int = int(random.random() * open_sites.size)
+    match: int = open_sites[index]
+
+    if random.random() >= filament.kmers_proba[match]:
+        return
+
+    kmer: str = filament.kmers_list[match]
+    bins_names: list[str] = genome.bins_names
+    bins_cum_weights = filament.kmers_mat
+
+    x = random.random() * bins_cum_weights[match, :][-1]
+    bin_: str = bins_names[bisect.bisect(bins_cum_weights[match, :], x)]
+    donor_chr = int(bin_.split(":")[0])
+    donor_bin = int(bin_.split(":")[1])
+    donor_strand, donor_start = filament.get_kmer_locus(kmer, chr_id=donor_chr, bin_id=donor_bin)
+
+    fragment = fg.Fragment(uid=match, sequence=kmer)
+    fragment.creation_time = t
+    fragment.start = match
+    fragment.end = match + filament.ksize - 1
+    fragment.size = filament.ksize
+    fragment.positions = [m for m in range(match, match + filament.ksize)]
+    fragment.donor_chr = donor_chr
+    fragment.donor_strand = donor_strand
+    fragment.donor_bin = donor_bin
+    fragment.donor_start = donor_start
+    fragment.donor_end = donor_start + filament.ksize - 1
+    fragment.donor_positions = [donor_start + i for i in range(filament.ksize)]
+
+    return fragment
+
+
+def trigger_extension(
+        filament: fl.Filament,
+        donors: list[dn.Donor],
+        t: int,
+        ke1: float,
+        ke2: float,
+        track: tr.SingleTrack) -> bool:
+    """
+    Determine the probability of starting an extension based on the given
+    probabilities (ke1, ke2) and the properties of fl.Filament object.
+    """
+
+    if not filament.dloops or (ke1 == ke2 == 0.):
+        return False
+
+    key = random.choice(list(filament.dloops.keys()))
+    dloop = filament.dloops[key]
+
+    recombination_type = "terminal" if dloop.end == filament.size - 1 else "internal"
+    ke = ke1 if recombination_type == "terminal" else ke2
+
+    if random.random() < ke:
+        for donor in donors:
+            if donor.is_matched(dloop):
+                track.record["recombination_donor"] = donor.name
+                break
+        else:
+            track.record["recombination_donor"] = "heterologous"
+
+        track.record["recombination_trigger_timepoint"] = t
+        track.record["recombination_location"] = recombination_type
+        return True
+
+    return False
+
+
+def update_records(
+        t: int,
+        genome: gn.Genome,
+        filament: fl.Filament,
+        donors: list[dn.Donor],
+        track: tr.SingleTrack,
+        crosslink_density: int = 500
+) -> None:
+    """
+    Update the filament occupancy state and contact matrices based on the current state
+    of fragments and D-loops. Count the number of contacts in every genome bins.
+    Calculate the number of bound, heterologous, and homologous nucleotides.
+    This involves updating the binding states of proteins
+    and fragments and updating the contacts between proteins and fragments.
+
+    Parameters
+
+    Notes
+    -----
+    Get the state of the filament for each nucleotide to see the dynamic along timepoints:
+        0 : free site
+        1 : heterologous but not invaded (no dloop at this point)
+        2 : homologous but not invade
+        3 : heterologous and invaded
+        4 : homologous and invaded
+    """
+
+    cross_linking: int = crosslink_density
+    bins_to_idx: dict[str, int] = genome.bins_to_idx
+    occupancy_mapping: dict[tuple[bool, bool], int] = {
+        (False, False): 1, (True, False): 2, (False, True): 3, (True, True): 4}
+
+    # Use default dict with int as the default value type
+    prob_detect: dict = defaultdict(int)
+
+    #   For each fragment, compute binding state and update occupancy state
+    for fragment in filament.fragments.values():
+        is_homologous = False
+        for donor in donors:
+            if donor.is_matched(fragment):
+                is_homologous = True
+                break
+
+        occupancy_key: tuple[bool, bool] = (is_homologous, False)
+        filament.occupancy.mat[t, fragment.positions] = occupancy_mapping[occupancy_key]
+        fragment_bin_idx: int = bins_to_idx[f"{fragment.donor_chr}:{fragment.donor_bin}"]
+        track.bins_contacts_all[t][fragment_bin_idx] += fragment.size
+
+    #   For each dloop (zipped fragment)
+    for dloop in filament.dloops.values():
+        is_homologous = False
+        for donor in donors:
+            if donor.is_matched(dloop):
+                is_homologous = True
+                prob_detect[donor.name] += dloop.size / cross_linking
+                break
+
+        occupancy_key: tuple[bool, bool] = (is_homologous, True)
+        filament.occupancy.mat[t, dloop.positions] = occupancy_mapping[occupancy_key]
+        dloop_bin_idx = bins_to_idx[f"{dloop.donor_chr}:{dloop.donor_bin}"]
+        track.bins_contacts_dloops[t][dloop_bin_idx] += dloop.size
+        track.bins_contacts_all[t][dloop_bin_idx] += dloop.size
+
+    for ii_d, (donor, prob) in enumerate(prob_detect.items()):
+        prob = 1 if prob > 1 else prob
+        track.donors_dloops[ii_d][t] += prob
+
+    # Update the binding timeseries
+    n_heterologies = np.sum(np.logical_or(filament.occupancy.mat[t] == 1, filament.occupancy.mat[t] == 3))
+    n_homologies = np.sum(np.logical_or(filament.occupancy.mat[t] == 2, filament.occupancy.mat[t] == 4))
+    n_associations = n_heterologies + n_homologies
+
+    track.heterologies[t] = n_heterologies
+    track.homologies[t] = n_homologies
+    track.associations[t] = n_associations
+
+    homology_percentage(filament, n_homologies, t, track=track)
