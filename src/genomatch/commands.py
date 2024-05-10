@@ -47,10 +47,9 @@ class Kmerize(AbstractCommand):
     in a fixed size bin.
 
     Usage:
-        kmerization -f FILAMENT -g GENOME -s SSHIC -p PROBES... [-k KSIZE] [-b BINSIZE] [-F] [-o OUTPUT] [-t THREADS]
+        kmerize -g GENOME -s SSHIC -p PROBES... [-k KSIZE] [-b BINSIZE] [-F] [-o OUTPUT] [-t THREADS]
 
     Arguments:
-        -f FILAMENT, --filament FILAMENT        Path to the filament file
         -g GENOME, --genome GENOME              Path to the genome file
         -k KSIZE, --ksize KSIZE                 Size of the k-mer [default: 8]
         -p PROBES, --probes PROBES              List of probes to keep for hic contacts
@@ -70,13 +69,11 @@ class Kmerize(AbstractCommand):
 
     def execute(self):
         check_exists(
-            self.args["--filament"],
             self.args["--genome"],
             self.args["--sshic-path"]
         )
 
         km.kmerize(
-            filament_path=self.args["--filament"],
             genome_path=self.args["--genome"],
             sshic_path=self.args["--sshic-path"],
             probes=self.args["--probes"],

@@ -15,7 +15,10 @@ import genomatch.common.log as log
 
 logger = log.logger
 
-chr_16_lengths= {
+#   Set as None to avoid SettingWithCopyWarning
+pd.options.mode.chained_assignment = None
+
+chr_16_lengths = {
     1: 230218,
     2: 813184,
     3: 316620,
@@ -324,10 +327,9 @@ def kmerize(
     genome.read_fasta(genome_path)
     bin_suffix = str(bin_size // 1000) + "kb"
 
-
     # output_dir
     if not output_dir:
-        output_dir = join(dirname(genome_path), "kmerus")
+        output_dir = join(dirname(genome_path))
 
     if not exists(output_dir):
         os.makedirs(output_dir)
@@ -361,3 +363,14 @@ def kmerize(
         logger.info(f"Full kmerus saved at {kmerus_full_path}")
 
     logger.info("Kmerization finished")
+
+    """
+    Example:
+    
+    genomatch kmerize \
+    -g /home/nicolas/Documents/data/genomatch/inputs/S288c-Can1.fa \
+    -k 8 \
+    -p 18605 -p 18611 -p 18614 -p 18589 \
+    -s /home/nicolas/Documents/data/genomatch/inputs/AD403.tsv \
+    -t 14
+    """
