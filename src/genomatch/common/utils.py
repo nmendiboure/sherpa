@@ -196,3 +196,23 @@ def find_closest_upper(array: np.ndarray, value: int) -> int:
         return 10**5
     else:
         return array[array > value].min()
+
+
+def smooth_data(data: np.ndarray, width: int) -> np.ndarray:
+    """
+    Smooth data using a moving average
+
+    Parameters:
+    ----------
+        data: np.ndarray
+            Data to smooth
+        width: int
+            Size of the window
+
+    Returns:
+    -------
+        np.ndarray: Smoothed data
+    """
+
+    window = np.ones(int(width))/float(width)
+    return np.convolve(data, window, 'same')
