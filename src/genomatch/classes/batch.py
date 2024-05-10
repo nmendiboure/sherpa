@@ -137,7 +137,7 @@ class Batch(object):
 
         config = utils.read_yaml(path)
         batch = config["batch"]
-        self.uid = batch["name"] + "_" + datetime.now().strftime('%Y-%m-%d')
+        self.uid = batch["name"] + "_" + datetime.now().strftime('%d-%m-%Y_%H-%M-%S')
         batch_params = batch["params"]
         self.protocol.build(**batch_params)
         np.random.seed(self.protocol.seed)
