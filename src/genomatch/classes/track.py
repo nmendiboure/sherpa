@@ -6,10 +6,66 @@ import plotly.graph_objs as go
 from plotly.subplots import make_subplots
 import pandas as pd
 
+import genomatch.common.utils as utils
+
 chr_colors = [
     '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#7f7f7f',
     '#bcbd22', '#17becf', '#aec7e8', '#ffbb78', '#98df8a', '#ff9896', '#c5b0d5', '#c49c94'
 ]
+
+
+def _plot_aggregated_dlc(
+        mat: NDArray[int64],
+        donors: list[str],
+        filament_name: str,
+        plots_dir: str,
+        timestep: int,
+        width: int,
+        height: int,
+        convolution: bool = False
+) -> None:
+
+    for ii_d, donor in enumerate(donors):
+        mat1d = mat[ii_d].astype(float64).copy()
+        if convolution:
+            mat1d = utils.smooth_data(mat1d, width=10)
+
+        fig = go.Figure()
+        fig.add_trace(
+            go.Scatter(
+                x=np.arange(len(mat1d)) * timestep,
+                y=mat1d,
+                mode='lines',
+                line=dict(color='darkgreen'),  # Setting the line color to dark green
+                name=donor
+            )
+        )
+
+        fig.update_layout(
+            title=dict(text=f"Aggregated Dloop Capture on {donor}, "
+                            f"probability of experimental detection according to crosslink density"
+                            f"{', convoluted ' if convolution else ''} for {filament_name}",
+                       font=dict(size=22)),
+            xaxis_title=dict(text="Time (no. unit)", font=dict(size=22)),
+            yaxis_title=dict(text="Probability of detection", font=dict(size=22)),
+            plot_bgcolor='white',  # Removing the gray background
+            xaxis=dict(
+                tickfont=dict(size=18),
+                showgrid=True,  # Adding a subtle grid
+                gridcolor='lightgray'  # Subtle grid color
+            ),
+            yaxis=dict(
+                tickfont=dict(size=18),
+                showgrid=True,  # Adding a subtle grid
+                gridcolor='lightgray'  # Subtle grid color
+            ),
+            width=width,
+            height=height
+        )
+
+        output_path = join(plots_dir, f"{filament_name}_on_{donor}_aggregated.png")
+        output_path = output_path.replace('.png', '_convoluted.png') if convolution else output_path
+        fig.write_image(output_path, format="png")
 
 
 def merge_tracks(
@@ -42,36 +98,9 @@ def merge_tracks(
 
     # TODO : save np compressed files
 
-    # Plot aggregated Dloop Capture
-    for ii_d, donor in enumerate(donors):
-        output_path = join(plots_dir, f"{filament_name}_on_{donor}_aggregated.png")
-        fig = go.Figure()
-        fig.add_trace(
-            go.Scatter(
-                x=np.arange(len(aggr_dlc[ii_d])) * timestep,
-                y=aggr_dlc[ii_d],
-                mode='lines',
-                name=donor
-            )
-        )
-
-        fig.update_layout(
-            title=dict(text=f"Aggregated Dloop Capture on {donor} for {filament_name}, "
-                            f"probability of experimental detection according to crosslink density",
-                       font=dict(size=22)),
-            xaxis_title=dict(text="Time (no. unit)", font=dict(size=22)),
-            yaxis_title=dict(text="Probability of detection", font=dict(size=22)),
-            xaxis=dict(
-                tickfont=dict(size=18)
-            ),
-            yaxis=dict(
-                tickfont=dict(size=18)
-            ),
-            width=width,
-            height=height
-        )
-
-        fig.write_image(output_path, format="png")
+    _plot_aggregated_dlc(aggr_dlc, donors, filament_name, plots_dir, timestep, width, height)
+    if len(tracks) >= 10:
+        _plot_aggregated_dlc(aggr_dlc, donors, filament_name, plots_dir, timestep, width, height, convolution=True)
 
     # PLot contacts made by bins over time, all contacts and dloops contacts only
     matrix_list = [aggr_bins_contacts_all, aggr_bins_contacts_dloops]
@@ -312,6 +341,7 @@ class SingleTrack(object):
                 x=np.arange(len(array)) * self.timestep,
                 y=array,
                 mode='lines',
+                line=dict(color='blue'),  # Setting the line color to blue
                 name=f': {name} cell {self.id}'
             )
         )
@@ -320,11 +350,16 @@ class SingleTrack(object):
             title=dict(text=f"Trajectory of {name}, cell {self.id}", font=dict(size=24)),
             xaxis_title=dict(text="Time (no. unit)", font=dict(size=22)),
             yaxis_title=dict(text=f"{attr} count", font=dict(size=22)),
+            plot_bgcolor='white',  # Removing the gray background
             xaxis=dict(
-                tickfont=dict(size=18)
+                tickfont=dict(size=18),
+                showgrid=True,  # Adding a subtle grid
+                gridcolor='lightgray'  # Subtle grid color
             ),
             yaxis=dict(
-                tickfont=dict(size=18)
+                tickfont=dict(size=18),
+                showgrid=True,  # Adding a subtle grid
+                gridcolor='lightgray'  # Subtle grid color
             ),
             width=self.width,
             height=self.height
