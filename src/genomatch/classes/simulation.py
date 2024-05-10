@@ -8,6 +8,7 @@ import sys
 import tarfile
 from os.path import join
 from datetime import datetime
+
 import multiprocessing as mp
 
 import genomatch.classes.genome as gn
@@ -22,6 +23,9 @@ logger = log.logger
 
 
 class Simu(object):
+
+    _next_id = 0
+
     def __init__(self, params: dict):
         self.protocol: pt.SimuProtocol = pt.SimuProtocol()
         self.protocol.build(**params)
@@ -29,7 +33,9 @@ class Simu(object):
         self.genome: gn.Genome = gn.Genome.default()
         self.donors: list[dn.Donor] = []
         self.dirs: dict[str, str] = {}
-        self.uid: str = self.protocol.create_uid()
+        self.name: str = self.protocol.create_uid()
+        self.id: int = Simu._next_id
+        Simu._next_id += 1
 
         self._filaments_names = []
         self._filaments_sizes = []
@@ -97,7 +103,7 @@ class Simu(object):
 
         self.dirs = {name: path for name, path in batch_dirs.items()}
 
-        self.dirs['simu'] = join(self.dirs['batch'], self.uid)
+        self.dirs['simu'] = join(self.dirs['batch'], self.name)
         self.dirs['records'] = join(self.dirs['simu'], 'records')
         self.dirs['plots'] = join(self.dirs['simu'], 'plots')
 
@@ -120,6 +126,18 @@ class Simu(object):
             ts_tar.add(self.dirs['records'], arcname='')
         shutil.rmtree(self.dirs['records'])
 
+    @staticmethod
+    def make_seed(seed: int, sim_idx: int, flt_idx: int, cell_idx: int) -> int:
+        """
+        Create a unique seed for each simulation
+        """
+        seed = seed * 1e6
+        sim_idx = sim_idx * 1e5
+        flt_idx = flt_idx * 100
+
+        unique_seed = seed + sim_idx + flt_idx + cell_idx
+        return int(unique_seed)
+
     """
     #################################################################################################
     ####### #######                                                                   ####### #######
@@ -130,8 +148,6 @@ class Simu(object):
 
     def one_filament(self, filament: fl.Filament):
         # ALIAS
-        f = self._filament_to_idx[filament.name]
-        seed = self.protocol.seed + f
 
         filament.occupancy = tr.Occupancy(
             n_tp=self.protocol.n_timepoints,
@@ -140,12 +156,12 @@ class Simu(object):
         )
 
         n_cells = self.protocol.n_cells
-        n_cpu = self.protocol.n_cpu_for_cells
-        if self.protocol.n_cpu_for_cells > 1:
+        n_cpu = self.protocol.n_cpu
+        if n_cpu > 1:
             with mp.Pool(processes=n_cpu) as pool:
                 results = pool.starmap(
                     self.one_cell,
-                    [(filament, cell, seed) for cell in range(n_cells)]
+                    [(filament, cell) for cell in range(n_cells)]
                 )
             cells_tracks: dict[int, tr.SingleTrack] = {track.id: track for track in results}
             cells_tracks = {k: cells_tracks[k] for k in sorted(cells_tracks)}
@@ -153,7 +169,7 @@ class Simu(object):
         else:
             cells_tracks: dict[int, tr.SingleTrack] = {}
             for cell in range(n_cells):
-                singletrack = self.one_cell(filament, cell, seed)
+                singletrack = self.one_cell(filament, cell)
                 cells_tracks[cell] = singletrack
 
         tr.merge_tracks(
@@ -163,17 +179,21 @@ class Simu(object):
             plots_dir=self.dirs['plots']
         )
 
-    def one_cell(self, filament_read_only: fl.Filament, cell: int, seed: int = 100) -> tr.SingleTrack:
+    def one_cell(self, filament_read_only: fl.Filament, cell: int) -> tr.SingleTrack:
         # ALIAS
         filament = copy.deepcopy(filament_read_only)
-
-        # SEED
-        seed += cell
-        random.seed(seed)
-        numpy.random.seed(seed)
-
         n_timepoints: int = self.protocol.n_timepoints
         timestep_capture: int = self.protocol.timestep_capture
+
+        # Unique SEED
+        seed = self.make_seed(
+            seed=self.protocol.seed,
+            sim_idx=self.id,
+            flt_idx=self._filament_to_idx[filament.name],
+            cell_idx=cell
+        )
+        numpy.random.seed(seed)
+        random.seed(seed)
 
         track = tr.SingleTrack(
             cell_id=cell,
@@ -269,7 +289,7 @@ class Simu(object):
         Run a simulation
         """
 
-        logger.info(f"Running simulation {self.uid}\n")
+        logger.info(f"Running simulation {self.name}\n")
         now = datetime.now()
         dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
         logger.info(f"{dt_string}")
@@ -284,5 +304,4 @@ class Simu(object):
 
         if self.protocol.profiler:
             profiler.disable()
-            profiler.dump_stats(join(self.dirs['simu'], self.uid+'.prof'))
-
+            profiler.dump_stats(join(self.dirs['simu'], self.name + '.prof'))

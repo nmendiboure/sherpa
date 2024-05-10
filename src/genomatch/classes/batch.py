@@ -3,7 +3,6 @@ import sys
 from os.path import join
 import numpy as np
 import pandas as pd
-import random
 import pickle
 import itertools
 from datetime import datetime
@@ -138,10 +137,9 @@ class Batch(object):
         config = utils.read_yaml(path)
         batch = config["batch"]
         self.uid = batch["name"] + "_" + datetime.now().strftime('%d-%m-%Y_%H-%M-%S')
+
         batch_params = batch["params"]
         self.protocol.build(**batch_params)
-        np.random.seed(self.protocol.seed)
-        random.seed(self.protocol.seed)
         data_dir = config["batch"]["datadir"]
         if not os.path.exists(data_dir):
             raise ValueError(f"file '{data_dir}' does not exist.")
@@ -234,7 +232,7 @@ class Batch(object):
 
             self.simulations.append(new_simu)
             df_simus: pd.DataFrame = pd.concat(
-                (df_simus, pd.DataFrame({"simu_ID": [new_simu.uid], **params})), ignore_index=True)
+                (df_simus, pd.DataFrame({"simu_name": [new_simu.name], **params})), ignore_index=True)
 
         df_simus.to_csv(os.path.join(self.dirs['batch'], "parameters_space.tsv"), sep='\t', index=False)
 
@@ -251,12 +249,17 @@ class Batch(object):
         The simulations can be run in parallel if the protocol's cpu attribute is set to more than 1.
         After all simulations have finished running, post-process plots are generated for each one.
         """
-        logger.info(f"CPUs Count : {self.protocol.n_cpu}")
-        logger.info(f"{self.protocol.n_cpu_for_simu} CPUs for simulations")
-        logger.info(f"{self.protocol.n_cpu_for_cells} CPUs for cells")
+        n_cpus = self.protocol.n_cpu
+        parallel_mode = self.protocol.parallel_mode
 
-        if self.protocol.n_cpu_for_simu > 1:
-            with mp.Pool(processes=self.protocol.n_cpu) as pool:
+        logger.info(f"CPUs Count : {n_cpus}")
+        logger.info("Parallel mode : " + str(parallel_mode) if n_cpus > 1 else "None")
+        logger.info(f"Number of simulations : {len(self.simulations)}")
+        logger.info(f"Number of cells per simu : {self.protocol.n_cells}")
+        logger.info(f"Number of timepoints per simu : {self.protocol.n_timepoints}")
+
+        if n_cpus > 1 and "sim" in parallel_mode:
+            with mp.Pool(processes=n_cpus) as pool:
                 pool.map(run_simulation, self.simulations)
 
         else:
