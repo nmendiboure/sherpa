@@ -2,11 +2,13 @@ import cProfile
 import copy
 import os
 import random
+import numpy
 import shutil
 import sys
 import tarfile
 from os.path import join
 from datetime import datetime
+import multiprocessing as mp
 
 import genomatch.classes.genome as gn
 import genomatch.classes.donor as dn
@@ -129,6 +131,7 @@ class Simu(object):
     def one_filament(self, filament: fl.Filament):
         # ALIAS
         f = self._filament_to_idx[filament.name]
+        seed = self.protocol.seed + f
 
         filament.occupancy = tr.Occupancy(
             n_tp=self.protocol.n_timepoints,
@@ -137,11 +140,21 @@ class Simu(object):
         )
 
         n_cells = self.protocol.n_cells
-        cells_tracks: dict[int, tr.SingleTrack] = {}
-        # TODO : multiprocessing here
-        for cell in range(n_cells):
-            singletrack = self.one_cell(filament, cell)
-            cells_tracks[cell] = singletrack
+        n_cpu = self.protocol.n_cpu_for_cells
+        if self.protocol.n_cpu_for_cells > 1:
+            with mp.Pool(processes=n_cpu) as pool:
+                results = pool.starmap(
+                    self.one_cell,
+                    [(filament, cell, seed) for cell in range(n_cells)]
+                )
+            cells_tracks: dict[int, tr.SingleTrack] = {track.id: track for track in results}
+            cells_tracks = {k: cells_tracks[k] for k in sorted(cells_tracks)}
+
+        else:
+            cells_tracks: dict[int, tr.SingleTrack] = {}
+            for cell in range(n_cells):
+                singletrack = self.one_cell(filament, cell, seed)
+                cells_tracks[cell] = singletrack
 
         tr.merge_tracks(
             tracks=cells_tracks,
@@ -150,9 +163,14 @@ class Simu(object):
             plots_dir=self.dirs['plots']
         )
 
-    def one_cell(self, filament_read_only: fl.Filament, cell: int) -> tr.SingleTrack:
+    def one_cell(self, filament_read_only: fl.Filament, cell: int, seed: int = 100) -> tr.SingleTrack:
         # ALIAS
         filament = copy.deepcopy(filament_read_only)
+
+        # SEED
+        seed += cell
+        random.seed(seed)
+        numpy.random.seed(seed)
 
         n_timepoints: int = self.protocol.n_timepoints
         timestep_capture: int = self.protocol.timestep_capture
