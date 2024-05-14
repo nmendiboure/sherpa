@@ -1,6 +1,7 @@
 import cProfile
 import copy
 import os
+import gc
 import random
 import numpy
 import shutil
@@ -282,6 +283,8 @@ class Simu(object):
         if cell < self.protocol.n_traj:
             track.plot_trajectories(self.dirs['plots'], filament.name)
 
+        del filament
+        gc.collect()
         return track
 
     def run(self):
