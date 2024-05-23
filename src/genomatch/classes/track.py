@@ -49,16 +49,8 @@ def _plot_aggregated_dlc(
             xaxis_title=dict(text="Time (no. unit)", font=dict(size=22)),
             yaxis_title=dict(text="Probability of detection", font=dict(size=22)),
             plot_bgcolor='white',  # Removing the gray background
-            xaxis=dict(
-                tickfont=dict(size=18),
-                showgrid=True,  # Adding a subtle grid
-                gridcolor='lightgray'  # Subtle grid color
-            ),
-            yaxis=dict(
-                tickfont=dict(size=18),
-                showgrid=True,  # Adding a subtle grid
-                gridcolor='lightgray'  # Subtle grid color
-            ),
+            xaxis=dict(tickfont=dict(size=18)),
+            yaxis=dict(tickfont=dict(size=18), ),
             width=width,
             height=height
         )
@@ -95,6 +87,9 @@ def merge_tracks(
         aggr_dlc += track.donors_dloops
         aggr_bins_contacts_all += track.bins_contacts_all
         aggr_bins_contacts_dloops += track.bins_contacts_dloops
+
+    # get percentage of detection
+    aggr_dlc /= n_cells
 
     # TODO : save np compressed files
 
@@ -169,12 +164,8 @@ def merge_tracks(
                 ticktext=[f"chr{i + 1}" for i in chr_ticks],
                 tickfont=dict(size=16)
             ),
-            yaxis=dict(
-                tickfont=dict(size=15)
-            ),
-            yaxis2=dict(
-                showticklabels=False,
-            ),
+            yaxis=dict(tickfont=dict(size=15)),
+            yaxis2=dict(showticklabels=False,),
             xaxis_showgrid=False,
             yaxis_showgrid=False,
             width=width,
@@ -322,13 +313,13 @@ class SingleTrack(object):
             bins_contacts_dloops=self.bins_contacts_dloops,
         )
 
-    def plot_trajectories(self, plots_dir: str, filament_name: str) -> None:
+    def plot_trajectories(self, plots_dir: str, filament_name: str, filament_size: int) -> None:
 
-        self._plot_trajectory("associations", plots_dir, filament_name)
-        self._plot_trajectory("heterologies", plots_dir, filament_name)
-        self._plot_trajectory("homologies", plots_dir, filament_name)
+        self._plot_trajectory("associations", plots_dir, filament_name, filament_size)
+        self._plot_trajectory("heterologies", plots_dir, filament_name, filament_size)
+        self._plot_trajectory("homologies", plots_dir, filament_name, filament_size)
 
-    def _plot_trajectory(self, attr: str, plots_dir: str, name: str) -> None:
+    def _plot_trajectory(self, attr: str, plots_dir: str, name: str, size) -> None:
         if not hasattr(self, attr):
             raise AttributeError(f"Timeseries object has no attribute {attr}")
 
@@ -341,7 +332,7 @@ class SingleTrack(object):
                 x=np.arange(len(array)) * self.timestep,
                 y=array,
                 mode='lines',
-                line=dict(color='blue'),  # Setting the line color to blue
+                line=dict(color='blue'),
                 name=f': {name} cell {self.id}'
             )
         )
@@ -350,17 +341,10 @@ class SingleTrack(object):
             title=dict(text=f"Trajectory of {name}, cell {self.id}", font=dict(size=24)),
             xaxis_title=dict(text="Time (no. unit)", font=dict(size=22)),
             yaxis_title=dict(text=f"{attr} count", font=dict(size=22)),
-            plot_bgcolor='white',  # Removing the gray background
-            xaxis=dict(
-                tickfont=dict(size=18),
-                showgrid=True,  # Adding a subtle grid
-                gridcolor='lightgray'  # Subtle grid color
-            ),
-            yaxis=dict(
-                tickfont=dict(size=18),
-                showgrid=True,  # Adding a subtle grid
-                gridcolor='lightgray'  # Subtle grid color
-            ),
+            plot_bgcolor='white',
+            xaxis=dict(tickfont=dict(size=18)),
+            yaxis=dict(tickfont=dict(size=18)),
+            yaxis_range=[0, size],
             width=self.width,
             height=self.height
         )
@@ -413,15 +397,15 @@ class Occupancy(object):
         output_path = join(plot_dir, f"{flt_name}_occupancy_states_cell_{c_id}.png")
 
         colors_mat_all = {
-            0: 'rgb(240,240,240)',
-            1: 'rgb(135,206,235)',
-            2: 'rgb(144,238,144)',
-            3: 'rgb(0,0,200)',
-            4: 'rgb(0,100,0)'
+            0: 'rgb(255,255,255)',  # White for free site
+            1: 'rgb(135,206,250)',  # Light blue for heterologous, not invaded
+            2: 'rgb(144,238,144)',  # Light green for homologous, not invaded
+            3: 'rgb(0,0,200)',  # Blue for heterologous, invaded
+            4: 'rgb(0,100,0)'  # Dark green for homologous, invaded
         }
         colors_prot54 = {
-            5: 'rgb(178,34,34)',
-            6: 'rgb(255,127,80)'
+            5: 'rgb(255,69,0)',  # Red for RAD54
+            6: 'rgb(255,165,0)'  # Orange for RDH54
         }
 
         colors_mat = {k: v for k, v in colors_mat_all.items() if k in np.unique(mat)}
@@ -446,7 +430,8 @@ class Occupancy(object):
             yaxis_title='Time',
             width=self._width,
             height=self._height,
-            margin=dict(l=60, r=50, t=100, b=50)
+            margin=dict(l=60, r=50, t=100, b=50),
+            plot_bgcolor='rgb(255,255,255)'
         )
 
         fig.update_xaxes(range=[0, mat.shape[1]], tickfont=dict(size=12))

@@ -281,7 +281,7 @@ class Simu(object):
         track.avg_dloops_sizes()
         track.save_matrix(self.dirs['records'], filament.name)
         if cell < self.protocol.n_traj:
-            track.plot_trajectories(self.dirs['plots'], filament.name)
+            track.plot_trajectories(self.dirs['plots'], filament.name, filament.size)
 
         del filament
         gc.collect()
