@@ -21,4 +21,4 @@ dependencies:
   - snakeviz
   - tqdm>=4.66
   - tuna
-  - yaml
+  - pyyaml
