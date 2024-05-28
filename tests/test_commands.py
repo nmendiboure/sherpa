@@ -27,6 +27,6 @@ def test_kmerize():
 
 
 def test_run():
-    args = "-i {0}".format("/home/nicolas/Documents/projects/genomatch/scripts/CAN1.yaml")
+    args = "-i {0}".format("/home/nicolas/Documents/projects/genomatch/yaml/CAN1.yaml")
     proc = cmd.Run(args.split(" "), {})
     proc.execute()
