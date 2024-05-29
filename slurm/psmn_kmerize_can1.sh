@@ -6,7 +6,7 @@
 #SBATCH --cpus-per-task=24                            # Number of CPUs per task
 #SBATCH --mem=36G                                     # Memory allocation (adjust as needed)
 #SBATCH --time=04:00:00                               # Time limit (D-HH:MM:SS, adjust as needed)
-#SBATCH --partition=Lake                              # Partition to use
+#SBATCH --partition=E5                                # Partition to use
 #SBATCH --mail-type=BEGIN,END,FAIL                    # Notifications for job start, end, and fail
 #SBATCH --mail-user=nicolas.mendiboure@ens-lyon.fr    # Change this to your email
 
@@ -38,7 +38,7 @@ echo "Running on $(nproc) CPUs"
 echo "Allocated memory: ${SLURM_MEM_PER_NODE} MB"
 
 # Run the script
-genomatch kmerize -g $INPUTDIR/S288c-Lys2.fa -s $INPUTDIR/AD403.tsv -k 8 -p 18
+genomatch kmerize -g $INPUTDIR/S288c-Lys2.fa -s $INPUTDIR/AD403.tsv -k 8 -p 18605 -p 18611 -p 18614 -p 18589 -t 24
 
 # Verify the exit status of the genomatch command
 if [ $? -ne 0 ]; then
