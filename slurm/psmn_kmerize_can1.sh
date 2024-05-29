@@ -14,7 +14,6 @@
 HOME=/home/nmendibo
 DATADIR=$HOME/Documents/data/genomatch
 INPUTDIR=$DATADIR/inputs
-OUTPUTDIR=$DATADIR/outputs
 
 # Load shell configuration and activate conda environment
 source $HOME/.zshrc
