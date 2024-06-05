@@ -3,7 +3,7 @@
 #SBATCH --output=output_%j.log                        # Standard output log (%j is replaced with the jobID)
 #SBATCH --error=error_%j.log                          # Standard error log
 #SBATCH --ntasks=1                                    # Number of tasks (processes)
-#SBATCH --cpus-per-task=128                           # Number of CPUs per task
+#SBATCH --cpus-per-task=196                           # Number of CPUs per task
 #SBATCH --mem-per-cpu=4096MB                          # Memory allocation per CPU (adjust as needed)
 #SBATCH --time=04:00:00                               # Time limit (D-HH:MM:SS, adjust as needed)
 #SBATCH --partition=fast                              # Partition to use
