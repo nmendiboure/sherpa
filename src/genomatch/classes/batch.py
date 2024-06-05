@@ -19,6 +19,7 @@ import genomatch.classes.protocol as pt
 
 
 logger = log.logger
+MAX_CPU = mp.cpu_count()
 
 
 def run_simulation(simu: sm.Simu):
@@ -27,7 +28,7 @@ def run_simulation(simu: sm.Simu):
 
 class Batch(object):
 
-    def __init__(self, config_path: str, clean_cache: bool = False):
+    def __init__(self, config_path: str, n_cpus: int = 1):
         self.uid = ""
         self.simulations: list[sm.Simu] = []
         self.filaments: list[fl.Filament] = []
@@ -35,12 +36,26 @@ class Batch(object):
         self.donors: list[dn.Donor] = []
         self.dirs: dict = {}
         self.protocol: pt.GlobalProtocol = pt.GlobalProtocol()
+        self.n_cpus = n_cpus
+
+        self._checking_cpus()
 
         logger.info(print(self))
         self.read_config(config_path)
 
     def __str__(self):
         return f"Batch : {self.uid}\n"
+
+    def _checking_cpus(self):
+        """
+        set the progress bars and the profiler on False if they were enable,
+        and if we run simulations in parallel or if we are in debug mode
+        """
+        if self.n_cpus < 1:
+            logger.warning("Number of CPUs for simulation and cells must be at least 1.")
+            self.n_cpus = 1
+        elif self.n_cpus > MAX_CPU:
+            self.n_cpus = MAX_CPU
 
     def make_logfile(self, level: int):
         """
@@ -67,7 +82,7 @@ class Batch(object):
                 logfile.write('BATCH PARAMETERS : \n')
                 logfile.write('seed : ' + str(self.protocol.seed) + '\n')
                 logfile.write('timepoints : ' + str(self.protocol.n_timepoints) + '\n')
-                logfile.write('cpus : ' + str(self.protocol.n_cpu) + '\n')
+                logfile.write('cpus : ' + str(self.n_cpus) + '\n')
                 logfile.write('nb cells : ' + str(self.protocol.n_cells) + '\n')
                 logfile.write('crosslink density : ' + str(self.protocol.crosslink_density) + '\n')
                 logfile.write('binning size : ' + str(self.protocol.binsize) + '\n')
@@ -221,7 +236,7 @@ class Batch(object):
 
         df_simus = pd.DataFrame()
         for uid, params in enumerate(simulation_sets):
-            new_simu: sm.Simu = sm.Simu(params)
+            new_simu: sm.Simu = sm.Simu(params, self.n_cpus)
             for setting, value in self.protocol.__dict__.items():
                 new_simu.protocol.__dict__[setting] = value
 
@@ -249,7 +264,7 @@ class Batch(object):
         The simulations can be run in parallel if the protocol's cpu attribute is set to more than 1.
         After all simulations have finished running, post-process plots are generated for each one.
         """
-        n_cpus = self.protocol.n_cpu
+        n_cpus = self.n_cpus
         parallel_mode = self.protocol.parallel_mode
 
         logger.info(f"CPUs Count : {n_cpus}")

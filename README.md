@@ -105,7 +105,7 @@ You firt need to fill a configuration file with the parameters of the homology s
 examples are provided in the yaml directory. 
 
 ```bash
-genomatch run -i INPUT
+genomatch run -i INPUT [-t THREADS]
 ```
 
 where INPUT is the path to the yaml file.

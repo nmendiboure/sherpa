@@ -13,7 +13,6 @@ class GlobalProtocol(object):
         self.seed: int = 0
         self.n_timepoints: int = 0
         self.timestep_capture: int = 10
-        self.n_cpu: int = 1
         self.parallel_mode: str = "cells"
         self.n_cells: int = 0
         self.binsize: int = 0
@@ -21,7 +20,6 @@ class GlobalProtocol(object):
         self.ksize: int = 8
         self.plot: bool = True
         self.profiler: bool = False
-        self.progressbar: bool = False
         self.compress: bool = True
         self.n_traj: int = 0
 
@@ -38,17 +36,9 @@ class GlobalProtocol(object):
         set the progress bars and the profiler on False if they were enable,
         and if we run simulations in parallel or if we are in debug mode
         """
-        if self.n_cpu < 1:
-            logger.warning("Number of CPUs for simulation and cells must be at least 1.")
-            self.n_cpu = 1
-        elif self.n_cpu > max_cpu:
-            self.n_cpu = max_cpu
-
         if utils.is_debug():
             logger.warning("DEBUG MODE")
-            if self.n_cpu > 1:
-                self.profiler = False
-                self.progressbar = False
+            self.profiler = False
 
         if self.profiler:
             logger.warning("CPROFILER MODE")

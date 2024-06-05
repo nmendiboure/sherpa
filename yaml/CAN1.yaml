@@ -5,11 +5,9 @@ batch:
     n_timepoints: 500000
     timestep_capture: 100
     n_cells: 500
-    n_cpu: 14
     parallel_mode: cells
     binsize: 20000
     profiler: false
-    progressbar: true
     n_traj: 10
     compress: false
   datadir: /home/nicolas/Documents/data/genomatch

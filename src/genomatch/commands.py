@@ -90,10 +90,13 @@ class Run(AbstractCommand):
     Run the main homology search process simulation using the k-mers index generated.
 
     Usage:
-        run -i INPUT
+        run -i INPUT [-t THREADS]
 
     Arguments:
-        -i INPUT, --input INPUT     Path to YAML configuration input file
+        -i INPUT, --input INPUT                 Path to YAML configuration input file
+
+    Options:
+        -t THREADS, --threads THREADS           Number of threads to use [default: 1]
     """
 
     def execute(self):
@@ -102,7 +105,8 @@ class Run(AbstractCommand):
         )
 
         confyaml = self.args["--input"]
-        batch = ba.Batch(confyaml)
+        n_cpus = int(self.args["--threads"])
+        batch = ba.Batch(confyaml, n_cpus)
         batch.run()
 
 

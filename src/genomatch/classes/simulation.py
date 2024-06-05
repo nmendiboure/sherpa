@@ -27,7 +27,7 @@ class Simu(object):
 
     _next_id = 0
 
-    def __init__(self, params: dict):
+    def __init__(self, params: dict, n_cpus: int = 1):
         self.protocol: pt.SimuProtocol = pt.SimuProtocol()
         self.protocol.build(**params)
         self.filaments: list[fl.Filament] = []
@@ -36,6 +36,7 @@ class Simu(object):
         self.dirs: dict[str, str] = {}
         self.name: str = self.protocol.create_uid()
         self.id: int = Simu._next_id
+        self.n_cpus: int = n_cpus
         Simu._next_id += 1
 
         self._filaments_names = []
@@ -157,9 +158,9 @@ class Simu(object):
         )
 
         n_cells = self.protocol.n_cells
-        n_cpu = self.protocol.n_cpu
-        if n_cpu > 1:
-            with mp.Pool(processes=n_cpu) as pool:
+        n_cpus = self.n_cpus
+        if n_cpus > 1:
+            with mp.Pool(processes=n_cpus) as pool:
                 results = pool.starmap(
                     self.one_cell,
                     [(filament, cell) for cell in range(n_cells)]
