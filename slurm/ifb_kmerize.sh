@@ -27,7 +27,7 @@ echo "Running on $(nproc) CPUs"
 echo "Allocated memory: ${SLURM_MEM_PER_NODE} MB"
 
 # Run the script
-genomatch kmerize -g $INPUTDIR/S288c-Lys2.fa -s $INPUTDIR/AD403.tsv -k 8 -p 18605 -p 18611 -p 18614 -p 18589 -t $(nproc)
+genomatch kmerize -g $INPUTDIR/S288c-Can1.fa -s $INPUTDIR/AD403.tsv -k 8 -p 18605 -p 18611 -p 18614 -p 18589 -t $(nproc)
 
 # Verify the exit status of the genomatch command
 if [ $? -ne 0 ]; then
