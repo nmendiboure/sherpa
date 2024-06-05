@@ -1,8 +1,9 @@
 
 ![strip](img/logos/strip.png)
 
-# COSMOHS : COmputational Stochastic MOdeling for Homology Search
-**This is a computational framework of the process of homology search during recombinational repair of DNA double-strand break in the budding yeast _S. Cerevisiae_**
+# GENOMATCH : Stochastic Homology Search model for homolgous recombination
+
+**A computational framework of the process of homology search during recombinational repair of DNA double-strand break in the budding yeast _S. Cerevisiae_**
 
 # ABOUT
 Genome stability is crucial for cellular organisms, and homologous recombination (HR) plays a central role 
@@ -11,22 +12,97 @@ in DNA repair and replication. HR is the primary mechanism for accurately fixing
 helps locate matching sequences within the genome for repair. Unlike other repair pathways, 
 HR ensures high-fidelity repair and preservation of genetic material. However, 
 the detailed mechanisms governing HR dynamics and regulation are not fully understood. 
-To address this, we introduce CoSMoHS, a computational framework that models and analyzes the 
-stochastic dynamics of HR. CoSMoHS aims to enhance our understanding of factors involved 
+To address this, we introduce ***genomatch***, a computational framework that models and analyzes the 
+stochastic dynamics of HR. ***Genomatch*** aims to enhance our understanding of factors involved 
 in homology search and shed light on the complex dynamics of HR.
 
-# Dependencies
-The best to do is to install the conda environment given on this repo called `requirements.yml` with the following command : \
- `conda env create -f requirements.yml`
+# INSTALLATION
+## Clone the repository
+```bash
+git clone https://github.com/nmendiboure/genomatch.git
+```
 
-Libraries that are used in that model :
-- numpy 
-- pandas
-- plotly
-- biopython
-- built-in : os, shutil, sys, typing, time
+## Conda - Mamba
+We recommand you to use a conda or mamba (conda faster version) environment to install the dependencies. 
+Please refer to either Miniconda3, Miniforge or Mambaforge for leightweight installation of conda and mamba.
 
-# Standards followed
+To install *genomatch_env*:
+
+```bash
+cd genomatch
+```
+
+```bash
+mamba env create -f environment.yml
+```
+
+```bash
+mamba activate genomatch_env
+```
+You'll ne to install the package in editable mode with the following command : 
+
+```bash
+pip install -e .
+```
+
+## DOCKER
+
+You can also use the docker image to run the code. 
+Git clone the repository, cd into the directory and run the following command:
+
+```bash
+docker build -t genomatch .
+```
+
+N.B. : You need to replace the path_to_data with the path to your data directory to be mounted in the docker container.
+
+Then you can run the docker image with the following command:
+
+```bash
+docker run -it -v /path_to_data/:/opt/genomatch/data genomatch 
+```
+
+# SINGULARITY
+
+WIP in converting the docker image to a singularity image.
+
+# SLURM
+
+Basic slurm scripts for HPC Cluster are provided in the slurm directory.
+
+
+# USAGE
+
+## Command line
+
+### Run the kmerization of the genome
+
+Kmerization is a crucial step of memoization of the genome in short tracks called k-mers. 
+It allows to store the kmerized genome in a binary file that will be used for the homology search like 
+a cache file.
+
+In brief, the kmerization of the genome is the process of breaking the genome into small pieces of size k, by 
+default 8-mers, so 4**8 = 65536 possible k-mers. For each of them we account every position in the genome where
+the k-mer is found. We record it by bin (resolution of the genome) and by strand (forward or reverse).
+It'll give us a distribution of the k-mers occurences in the genome we will then merge with the SSHIC data : contacts made
+by the ssDNA nucleo-protein filament RAD51 on the genome.
+
+```bash
+genomatch kmerize -g GENOME -s SSHIC -p PROBES... [-k KSIZE] [-b BINSIZE] [-F] [-o OUTPUT] [-t THREADS]
+```
+
+### Run the homology search
+
+You firt need to fill a configuration file with the parameters of the homology search. It is a yaml file, some 
+examples are provided in the yaml directory. 
+
+```bash
+genomatch run -i INPUT
+```
+
+where INPUT is the path to the yaml file.
+
+# STANDARDS FOLLOWED
 
 The overall code is structured according to the FAIR-BioRS guidelines using 
 [FAIRshare](https://github.com/fairdataihub/FAIRshare). 
@@ -53,18 +129,12 @@ Regularly **experimental** branch is merged into the **dev** branch, and then th
 
 ## How to cite
 
-MENDIBOURE Nicolas, cosmohs (2022), https://github.com/nmendiboure/dna_repair
+MENDIBOURE Nicolas, genomatch (2024), https://github.com/nmendiboure/genomatch
 
 
 ## Credits :
 
 **Genome mechanics team** 
-
-DJEGHMOUM Yasmina \
-DUMONT Agnès 	\
-PIAZZA Aurele \
-PIVETEAU Vinciane \
-SAVOCCO Jérôme 
 
 <div style="display: flex; flex-direction: row; align-items: center;">
   <p style="flex: 1;">We gratefully acknowledge support from the PSMN (Pôle Scientifique de Modélisation Numérique) of the ENS de Lyon for the computing resources</p>

@@ -1,4 +1,4 @@
-name: genomatch
+name: genomatch_env
 channels:
   - defaults
   - conda-forge
