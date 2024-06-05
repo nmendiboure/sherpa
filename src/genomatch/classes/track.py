@@ -169,7 +169,8 @@ def merge_tracks(
             xaxis_showgrid=False,
             yaxis_showgrid=False,
             width=width,
-            height=height
+            height=height,
+            plot_bgcolor='rgb(255,255,255)'
         )
 
         output_path = join(plots_dir, f"{filament_name}_bins_contacts_{modes[ii]}.png")
