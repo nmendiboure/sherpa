@@ -64,7 +64,15 @@ docker run -it -v /path_to_data/:/opt/genomatch/data genomatch
 
 # SINGULARITY
 
-WIP in converting the docker image to a singularity image.
+To build :
+```bash
+singularity build genomatch_ubuntu22.sif Singularity
+```
+
+To run :
+```bash
+singularity shell -B /path_to_data/:/opt/genomatch/data genomatch_ubuntu22.sif
+```
 
 # SLURM
 
