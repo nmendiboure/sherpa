@@ -4,7 +4,7 @@
 #SBATCH --error=error_%j.log                          # Standard error log
 #SBATCH --ntasks=4                                    # Number of tasks (one per node, for example)
 #SBATCH --nodes=4
-#SBATCH --cpus-per-task=4                             # Number of CPUs per task (assuming 24 CPUs per node)
+#SBATCH --cpus-per-task=25                            # Number of CPUs per task
 #SBATCH --mem-per-cpu=4096MB                          # Memory allocation per CPU
 #SBATCH --time=4-06:00:00                             # Time limit (D-HH:MM:SS, adjust as needed)
 #SBATCH --partition=long                              # Partition to use
@@ -20,6 +20,8 @@ OUTPUT=/shared/projects/genomatch/data/outputs
 
 N_THREADS=$(( ${SLURM_NTASKS} * ${SLURM_CPUS_PER_TASK} ))
 
+export NUMEXPR_MAX_THREADS=$N_THREADS
+
 source ~/.bashrc
 
 # Activate the conda environment
@@ -27,7 +29,7 @@ conda activate genomatch_env
 
 # Log some useful information
 echo "Job started on $(hostname) at $(date)"
-echo "Running on ${SLURM_CPUS_PER_TASK} CPUs"
+echo "Running on $N_THREADS CPUs"
 echo "Allocated memory: ${SLURM_MEM_PER_NODE} MB"
 
 # Run the script
