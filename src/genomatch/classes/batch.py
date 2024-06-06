@@ -19,8 +19,6 @@ import genomatch.classes.protocol as pt
 
 
 logger = log.logger
-MAX_CPU = mp.cpu_count()
-
 
 def run_simulation(simu: sm.Simu):
     simu.run()
@@ -46,8 +44,6 @@ class Batch(object):
         self.protocol: pt.GlobalProtocol = pt.GlobalProtocol()
         self.n_cpus = n_cpus
 
-        self._checking_cpus()
-
         logger.info(print(self))
         self._read_config(**dict(
             config_path=config_path,
@@ -58,17 +54,6 @@ class Batch(object):
 
     def __str__(self):
         return f"Batch : {self.uid}\n"
-
-    def _checking_cpus(self):
-        """
-        set the progress bars and the profiler on False if they were enable,
-        and if we run simulations in parallel or if we are in debug mode
-        """
-        if self.n_cpus < 1:
-            logger.warning("Number of CPUs for simulation and cells must be at least 1.")
-            self.n_cpus = 1
-        elif self.n_cpus > MAX_CPU:
-            self.n_cpus = MAX_CPU
 
     def make_logfile(self, level: int):
         """
