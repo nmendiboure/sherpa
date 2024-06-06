@@ -30,7 +30,7 @@ conda activate genomatch_env
 # Log some useful information
 echo "Job started on $(hostname) at $(date)"
 echo "Running on $N_THREADS CPUs"
-echo "Allocated memory: ${SLURM_MEM_PER_NODE} MB"
+echo "Allocated memory: ${SLURM_MEM_PER_CPU} MB"
 
 # Run the script
 genomatch run -c $CONFIG -g $GENOME -k $KMERUS -o $OUTPUT -t $N_THREADS
