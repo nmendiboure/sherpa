@@ -139,7 +139,7 @@ class Batch(object):
         None
         """
 
-        if outdir == "" or not os.path.exists(outdir):
+        if outdir == "":
             raise ValueError(f"Please specify a valid output directory.")
 
         self.dirs['outputs'] = outdir
@@ -263,8 +263,8 @@ class Batch(object):
 
             new_simu.set_genome(self.genome)
             new_simu.set_donors(self.donors)
-            new_simu.build_dirs(self.dirs)
             new_simu.set_filaments(self.filaments)
+            new_simu.dirs = self.dirs.copy()
 
             self.simulations.append(new_simu)
             df_simus: pd.DataFrame = pd.concat(

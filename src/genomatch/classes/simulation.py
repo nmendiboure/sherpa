@@ -96,14 +96,12 @@ class Simu(object):
         logfile.write('allowed max mismatches per triplet of RAD51 : ' + str(self.protocol.n_triplet) + '\n')
         logfile.write('allowed contiguous: ' + str(self.protocol.n_contiguous) + '\n\n')
 
-    def build_dirs(self, batch_dirs: dict[str, str]):
+    def _build_dirs(self):
         """
         Construct all the needed directories to store data and results
         By default the name / id of the simulation is the concatenation
         of its main parameters values
         """
-
-        self.dirs = {name: path for name, path in batch_dirs.items()}
 
         self.dirs['simu'] = join(self.dirs['batch'], self.name)
         self.dirs['records'] = join(self.dirs['simu'], 'records')
@@ -292,6 +290,8 @@ class Simu(object):
         """
         Run a simulation
         """
+
+        self._build_dirs()
 
         logger.info(f"Running simulation {self.name}\n")
         now = datetime.now()
