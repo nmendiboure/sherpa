@@ -3,7 +3,6 @@ import copy
 import os
 import gc
 import random
-import socket
 import numpy
 import shutil
 import sys
@@ -182,7 +181,7 @@ class Simu(object):
 
     def one_cell(self, filament_read_only: fl.Filament, cell: int) -> tr.SingleTrack:
         # log info of the threads running
-        logger.info(f"Running {cell} on threads {mp.current_process().name} on {socket.gethostname()}")
+        logger.info(f"Running {cell} on threads {mp.current_process().name}")
 
         # ALIAS
         filament = copy.deepcopy(filament_read_only)
