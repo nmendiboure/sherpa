@@ -101,14 +101,35 @@ genomatch kmerize -g GENOME -s SSHIC -p PROBES... [-k KSIZE] [-b BINSIZE] [-F] [
 
 ### Run the homology search
 
-You firt need to fill a configuration file with the parameters of the homology search. It is a yaml file, some 
-examples are provided in the yaml directory. 
+You first need to fill a configuration file with the parameters of the homology search. 
 
-```bash
-genomatch run -i INPUT [-t THREADS]
+```
+Run the main homology search process simulation using the k-mers index generated.
+
+Usage:
+    run -c CONFIG [-b BASEDIR] [-g GENOME] [-k KMERUS] [-o OUTPUT] [-t THREADS]
+
+Arguments:
+
+    -c CONFIG, --config CONFIG              Path to YAML configuration input file.
+    
+    -g GENOME, --genome GENOME              Path to the genome file [default: None]
+
+    -k KMERUS, --kmerus KMERUS              Path to the kmerus file [default: None]
+
+    -o OUTPUT, --output OUTPUT              Path to the output directory [default: None]
+
+Options:
+
+    -t THREADS, --threads THREADS           Number of threads to use [default: 1]
 ```
 
-where INPUT is the path to the yaml file.
+Example : 
+
+```bash
+genomatch run -c path_to_yaml -g path_to_genome.fa -k path_to_kmerus.pkl -o path_to_output_dir -t 16
+```
+
 
 # STANDARDS FOLLOWED
 

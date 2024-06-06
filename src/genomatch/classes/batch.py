@@ -28,7 +28,15 @@ def run_simulation(simu: sm.Simu):
 
 class Batch(object):
 
-    def __init__(self, config_path: str, n_cpus: int = 1):
+    def __init__(
+            self,
+            config_path: str,
+            genome_path: str = "",
+            kmerus_path: str = "",
+            outdir_path: str = "",
+            n_cpus: int = 1
+    ):
+
         self.uid = ""
         self.simulations: list[sm.Simu] = []
         self.filaments: list[fl.Filament] = []
@@ -39,9 +47,14 @@ class Batch(object):
         self.n_cpus = n_cpus
 
         self._checking_cpus()
+        self._build_dirs(outdir=outdir_path)
 
         logger.info(print(self))
-        self.read_config(config_path)
+        self._read_config(**dict(
+            config_path=config_path,
+            genome_path=genome_path,
+            kmerus_path=kmerus_path,
+        ))
 
     def __str__(self):
         return f"Batch : {self.uid}\n"
@@ -112,60 +125,62 @@ class Batch(object):
                     logfile.write(f"Filament {fil.name} of length {fil.size} bp \n")
                 logfile.write("\n")
 
-    def build_dirs(self, basedir: str):
+    def _build_dirs(self, outdir: str):
         """
         Build the directory structure for the batch and its simulations.
 
         Parameters
         ----------
-        basedir : str
-            Data basedir where inputs and outputs directories are or will be created.
+        outdir : str
+            Output basedir directory.
 
         Returns
         -------
         None
         """
 
-        if not basedir:
-            raise ValueError(f"Please specify the working directory")
+        if outdir == "" or not os.path.exists(outdir):
+            raise ValueError(f"Please specify a valid output directory.")
 
-        self.dirs['data'] = basedir
-        self.dirs['outputs'] = join(self.dirs['data'], 'outputs')
-        self.dirs['batch'] = join(self.dirs['outputs'], self.uid)
+        self.dirs['outputs'] = outdir
+        self.dirs['batch'] = join(outdir, self.uid)
         os.makedirs(self.dirs['batch'], exist_ok=True)
         self.make_logfile(0)
 
-    def read_config(self, path: str):
+    def _read_config(self, **kwargs):
 
         """
         Batch parameters
         """
 
-        if not os.path.exists(path):
-            logger.error(f"Impossible to find the configuration file '{path}'.")
+        config_path = kwargs.get('config_path', "")
+        genome_path = kwargs.get('genome_path', "")
+        kmerus_path = kwargs.get('kmerus_path', "")
+
+        if not os.path.exists(config_path):
+            logger.error(f"Impossible to find the configuration file '{config_path}'.")
             sys.exit(1)
 
-        if not path.endswith('.yaml'):
+        if not config_path.endswith('.yaml'):
             logger.error(f"Please provide a valid configuration file in yaml format.")
             sys.exit(1)
 
-        config = utils.read_yaml(path)
+        config = utils.read_yaml(config_path)
         batch = config["batch"]
         self.uid = batch["name"] + "_" + datetime.now().strftime('%d-%m-%Y_%H-%M-%S')
 
         batch_params = batch["params"]
         self.protocol.build(**batch_params)
-        data_dir = config["batch"]["datadir"]
-        if not os.path.exists(data_dir):
-            raise ValueError(f"file '{data_dir}' does not exist.")
-        self.build_dirs(data_dir)
 
         """
         Genome parameters
         """
         genome_name = config["genome"]["name"]
         genome_desc = config["genome"]["description"]
-        genome_path = config["genome"]["fasta"]
+
+        if genome_path == "" or not os.path.exists(genome_path):
+            raise ValueError(f"Please specify a valid genome file.")
+
         if not os.path.exists(genome_path):
             raise ValueError(f"file '{genome_path}' does not exist.")
 
@@ -195,7 +210,10 @@ class Batch(object):
         """
         Kmerus parameters
         """
-        kmerus_path = config["kmerus"]["path"]
+
+        if kmerus_path == "" or not os.path.exists(kmerus_path):
+            raise ValueError(f"Please specify a valid kmerus file.")
+
         if not os.path.exists(kmerus_path):
             raise ValueError(f"file '{kmerus_path}' does not exist.")
 

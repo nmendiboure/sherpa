@@ -10,15 +10,10 @@ batch:
     profiler: false
     n_traj: 10
     compress: false
-  datadir: /home/nicolas/Documents/data/genomatch
 
 genome:
   name: S288c-Can1
   description: S288c reference genome with donor LY seq in Can1 locus
-  fasta: /home/nicolas/Documents/data/genomatch/inputs/S288c-Can1.fa
-
-kmerus:
-  path: /home/nicolas/Documents/data/genomatch/inputs/S288c-Can1_kmerus_20kb.pkl
 
 filaments:
   - name: LY

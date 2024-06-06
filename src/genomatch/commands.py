@@ -9,15 +9,6 @@ import genomatch.classes.batch as ba
 logger = log.logger
 
 
-def check_exists(*args):
-    """Check if a file exists."""
-    for file_path in args:
-        if os.path.exists(file_path):
-            return
-        else:
-            logger.error(f"File {file_path} does not exist.")
-            raise FileNotFoundError(f"File {file_path} does not exist.")
-
 
 class AbstractCommand:
     """Base class for the commands"""
@@ -68,11 +59,6 @@ class Kmerize(AbstractCommand):
     """
 
     def execute(self):
-        check_exists(
-            self.args["--genome"],
-            self.args["--sshic-path"]
-        )
-
         km.kmerize(
             genome_path=self.args["--genome"],
             sshic_path=self.args["--sshic-path"],
@@ -90,23 +76,34 @@ class Run(AbstractCommand):
     Run the main homology search process simulation using the k-mers index generated.
 
     Usage:
-        run -i INPUT [-t THREADS]
+        run -c CONFIG [-g GENOME] [-k KMERUS] [-o OUTPUT] [-t THREADS]
 
     Arguments:
-        -i INPUT, --input INPUT                 Path to YAML configuration input file
+
+        -c CONFIG, --config CONFIG              Path to YAML configuration input file.
+
+        -g GENOME, --genome GENOME              Path to the genome file [default: None]
+
+        -k KMERUS, --kmerus KMERUS              Path to the kmerus file [default: None]
+
+        -o OUTPUT, --output OUTPUT              Path to the output directory [default: None]
 
     Options:
+
         -t THREADS, --threads THREADS           Number of threads to use [default: 1]
+
     """
 
     def execute(self):
-        check_exists(
-            self.args["--input"]
-        )
-
-        confyaml = self.args["--input"]
+        confyaml = self.args["--config"]
         n_cpus = int(self.args["--threads"])
-        batch = ba.Batch(confyaml, n_cpus)
+        batch = ba.Batch(
+            config_path=confyaml,
+            genome_path=self.args["--genome"],
+            kmerus_path=self.args["--kmerus"],
+            outdir_path=self.args["--output"],
+            n_cpus=n_cpus
+        )
         batch.run()
 
 
