@@ -182,8 +182,7 @@ class Simu(object):
 
     def one_cell(self, filament_read_only: fl.Filament, cell: int) -> tr.SingleTrack:
         # log info of the threads running
-        node_id = os.getenv('SLURM_NODEID', '0')
-        logger.info(f"Running {cell} on threads {mp.current_process().name} on {node_id}")
+        logger.info(f"Running {cell} on threads {mp.current_process().name} on {socket.gethostname()}")
 
         # ALIAS
         filament = copy.deepcopy(filament_read_only)
