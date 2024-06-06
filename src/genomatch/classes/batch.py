@@ -20,6 +20,7 @@ import genomatch.classes.protocol as pt
 
 logger = log.logger
 
+
 def run_simulation(simu: sm.Simu):
     simu.run()
 
@@ -271,21 +272,13 @@ class Batch(object):
         After all simulations have finished running, post-process plots are generated for each one.
         """
         n_cpus = self.n_cpus
-        parallel_mode = self.protocol.parallel_mode
-
         logger.info(f"CPUs Count : {n_cpus}")
-        logger.info("Parallel mode : " + str(parallel_mode) if n_cpus > 1 else "None")
         logger.info(f"Number of simulations : {len(self.simulations)}")
         logger.info(f"Number of cells per simu : {self.protocol.n_cells}")
         logger.info(f"Number of timepoints per simu : {self.protocol.n_timepoints}")
 
-        if n_cpus > 1 and "sim" in parallel_mode:
-            with mp.Pool(processes=n_cpus) as pool:
-                pool.map(run_simulation, self.simulations)
-
-        else:
-            for sim in self.simulations:
-                sim.run()
+        for sim in self.simulations:
+            sim.run()
 
         logger.info(f"\n{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}")
         logger.info("--- DONE ---")

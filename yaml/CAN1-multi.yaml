@@ -5,7 +5,6 @@ batch:
     n_timepoints: 1000000
     timestep_capture: 500
     n_cells: 1000
-    parallel_mode: cells
     binsize: 20000
     profiler: false
     n_traj: 10
