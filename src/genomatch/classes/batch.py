@@ -47,13 +47,13 @@ class Batch(object):
         self.n_cpus = n_cpus
 
         self._checking_cpus()
-        self._build_dirs(outdir=outdir_path)
 
         logger.info(print(self))
         self._read_config(**dict(
             config_path=config_path,
             genome_path=genome_path,
             kmerus_path=kmerus_path,
+            outdir_path=outdir_path,
         ))
 
     def __str__(self):
@@ -156,6 +156,7 @@ class Batch(object):
         config_path = kwargs.get('config_path', "")
         genome_path = kwargs.get('genome_path', "")
         kmerus_path = kwargs.get('kmerus_path', "")
+        outdir_path = kwargs.get('outdir_path', "")
 
         if not os.path.exists(config_path):
             logger.error(f"Impossible to find the configuration file '{config_path}'.")
@@ -171,6 +172,8 @@ class Batch(object):
 
         batch_params = batch["params"]
         self.protocol.build(**batch_params)
+
+        self._build_dirs(outdir_path)
 
         """
         Genome parameters

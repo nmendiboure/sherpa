@@ -1,13 +1,10 @@
-import os
 from docopt import docopt
-
 
 import genomatch.kmerization as km
 import genomatch.common.log as log
 import genomatch.classes.batch as ba
 
 logger = log.logger
-
 
 
 class AbstractCommand:
