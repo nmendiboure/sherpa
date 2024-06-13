@@ -5,20 +5,14 @@ batch:
     n_timepoints: 500000
     timestep_capture: 100
     n_cells: 500
-    parallel_mode: cells
     binsize: 20000
     profiler: false
     n_traj: 10
     compress: false
-  datadir: /home/nicolas/Documents/data/genomatch
 
 genome:
   name: S288c-Can1
   description: S288c reference genome with donor LY seq in Can1 locus
-  fasta: /home/nicolas/Documents/data/genomatch/inputs/S288c-Can1.fa
-
-kmerus:
-  path: /home/nicolas/Documents/data/genomatch/inputs/S288c-Can1_kmerus_20kb.pkl
 
 filaments:
   - name: LY
