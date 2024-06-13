@@ -362,6 +362,9 @@ def kmerize(
             pickle.dump(kmerus_full, f)
         logger.info(f"Full kmerus saved at {kmerus_full_path}")
 
+    else:
+        logger.info(f"Full kmerus already exists at {kmerus_full_path}, use --force / -F to overwrite")
+
     logger.info("Kmerization finished")
 
     """
