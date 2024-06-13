@@ -48,6 +48,8 @@ class Simu(object):
         self._donor_to_idx: dict[str, int] = {}
         self._bins_names = []
 
+        self._cells_to_plot: list[int] = []
+
     def set_genome(self, genome: gn.Genome):
         if not isinstance(genome, gn.Genome):
             logger.error("Genome must be a Genome object")
@@ -152,7 +154,8 @@ class Simu(object):
         filament.occupancy = tr.Occupancy(
             n_tp=self.protocol.n_timepoints,
             ts=self.protocol.timestep_capture,
-            size=filament.size
+            flt_size=filament.size,
+            flt_name=filament.name,
         )
 
         n_cells = self.protocol.n_cells
@@ -262,28 +265,24 @@ class Simu(object):
 
             h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
 
-        # occupancy matrix
-        if cell < self.protocol.n_traj:
+        track.avg_dloops_sizes()
+        track.save_matrix(self.dirs['records'], filament.name)
+
+        if cell in self._cells_to_plot:
+            track.plot_trajectories(self.dirs['plots'], filament.name, filament.size)
+            # occupancy matrix
             filament.occupancy.save(
-                out_dir=self.dirs['records'],
+                records_dir=self.dirs['records'],
                 c_id=cell,
-                flt_name=filament.name,
                 rad54mat=filament.rad54_matrix,
                 rdh54mat=filament.rdh54_matrix
             )
 
             filament.occupancy.plot(
+                records_dir=self.dirs['records'],
                 plot_dir=self.dirs['plots'],
                 c_id=cell,
-                flt_name=filament.name,
-                rad54mat=filament.rad54_matrix,
-                rdh54mat=filament.rdh54_matrix
             )
-
-        track.avg_dloops_sizes()
-        track.save_matrix(self.dirs['records'], filament.name)
-        if cell < self.protocol.n_traj:
-            track.plot_trajectories(self.dirs['plots'], filament.name, filament.size)
 
         del filament
         gc.collect()
@@ -293,6 +292,10 @@ class Simu(object):
         """
         Run a simulation
         """
+        self._cells_to_plot = random.sample(
+            range(self.protocol.n_cells),
+            min(self.protocol.n_traj, self.protocol.n_cells)
+        )
 
         self._build_dirs()
 
