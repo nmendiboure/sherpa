@@ -84,7 +84,7 @@ def merge_tracks(
         aggr_bins_contacts_dloops += track.bins_contacts_dloops
 
     # get percentage of detection
-    aggr_dlc /= n_cells * 100
+    aggr_dlc = aggr_dlc / n_cells * 100
 
     # save the aggregated dlc matrix
     aggr_dlc_path = join(records_dir, f"{filament_name}_aggregated_dlc.npz")
