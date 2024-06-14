@@ -2,9 +2,9 @@ batch:
   name: LYS2
   params:
     seed: 1999
-    n_timepoints: 1000000
-    timestep_capture: 1000
-    n_cells: 1000
+    n_timepoints: 500000
+    timestep_capture: 100
+    n_cells: 200
     binsize: 20000
     profiler: false
     n_traj: 10
@@ -31,8 +31,8 @@ simulations:
       koff1: 0.05
       koff2: 0.001
       ke1: 0.0001
-      ke2: 0.00005
-      prop_rad54: 0.003
+      ke2: 0.0001
+      prop_rad54: 0.002
       prop_rdh54: 0.002
       rad54_footprint: 50
       rad54_alpha: 3
