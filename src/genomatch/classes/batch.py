@@ -47,7 +47,6 @@ class Batch(object):
         rank = comm.Get_rank()
 
         if rank == 0:
-            logger.info(self)
             self._read_config(**dict(
                 config_path=config_path,
                 genome_path=genome_path,
