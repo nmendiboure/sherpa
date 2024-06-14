@@ -9,8 +9,7 @@ import sys
 import tarfile
 from os.path import join
 from datetime import datetime
-
-import multiprocessing as mp
+from mpi4py import MPI
 
 import genomatch.classes.genome as gn
 import genomatch.classes.donor as dn
@@ -27,7 +26,7 @@ class Simu(object):
 
     _next_id = 0
 
-    def __init__(self, params: dict, n_cpus: int = 1):
+    def __init__(self, params: dict):
         self.protocol: pt.SimuProtocol = pt.SimuProtocol()
         self.protocol.build(**params)
         self.filaments: list[fl.Filament] = []
@@ -36,7 +35,6 @@ class Simu(object):
         self.dirs: dict[str, str] = {}
         self.name: str = self.protocol.create_uid()
         self.id: int = Simu._next_id
-        self.n_cpus: int = n_cpus
         Simu._next_id += 1
 
         self._filaments_names = []
@@ -143,7 +141,13 @@ class Simu(object):
     """
 
     def one_filament(self, filament: fl.Filament):
-        # ALIAS
+        comm = MPI.COMM_WORLD
+        rank = comm.Get_rank()
+        size = comm.Get_size()
+
+        n_cells = self.protocol.n_cells
+        cells_per_rank = n_cells // size
+        extra_cells = n_cells % size
 
         filament.occupancy = tr.Occupancy(
             n_tp=self.protocol.n_timepoints,
@@ -152,33 +156,32 @@ class Simu(object):
             flt_name=filament.name,
         )
 
-        n_cells = self.protocol.n_cells
-        n_cpus = self.n_cpus
-        if n_cpus > 1:
-            with mp.Pool(processes=n_cpus) as pool:
-                results = pool.starmap(
-                    self.one_cell,
-                    [(filament, cell) for cell in range(n_cells)]
-                )
-            cells_tracks: dict[int, tr.SingleTrack] = {track.id: track for track in results}
-            cells_tracks = {k: cells_tracks[k] for k in sorted(cells_tracks)}
-
+        if rank < extra_cells:
+            start_cell = rank * (cells_per_rank + 1)
+            end_cell = start_cell + cells_per_rank + 1
         else:
-            cells_tracks: dict[int, tr.SingleTrack] = {}
-            for cell in range(n_cells):
-                singletrack = self.one_cell(filament, cell)
-                cells_tracks[cell] = singletrack
+            start_cell = rank * cells_per_rank + extra_cells
+            end_cell = start_cell + cells_per_rank
 
-        tr.merge_tracks(
-            tracks=cells_tracks,
-            filament_name=filament.name,
-            records_dir=self.dirs['records'],
-            plots_dir=self.dirs['plots']
-        )
+        local_cells = range(start_cell, end_cell)
+        local_tracks = {cell: self.one_cell(filament, cell) for cell in local_cells}
+        all_tracks = comm.gather(local_tracks, root=0)
+
+        if rank == 0:
+            final_tracks = {}
+            for tracks in all_tracks:
+                final_tracks.update(tracks)
+            tr.merge_tracks(
+                tracks=final_tracks,
+                filament_name=filament.name,
+                records_dir=self.dirs['records'],
+                plots_dir=self.dirs['plots']
+            )
 
     def one_cell(self, filament_read_only: fl.Filament, cell: int) -> tr.SingleTrack:
-        # log info of the threads running
-        logger.info(f"Running {cell} on threads {mp.current_process().name}")
+
+        rank = MPI.COMM_WORLD.Get_rank()
+        logger.info(f"Running cell {cell} on process {rank}")
 
         # ALIAS
         filament = copy.deepcopy(filament_read_only)
@@ -283,29 +286,39 @@ class Simu(object):
         return track
 
     def run(self):
-        """
-        Run a simulation
-        """
-        self._cells_to_plot = random.sample(
-            range(self.protocol.n_cells),
-            min(self.protocol.n_traj, self.protocol.n_cells)
-        )
+        comm = MPI.COMM_WORLD
+        rank = comm.Get_rank()
 
-        self._build_dirs()
+        if rank == 0:
+            self._cells_to_plot = random.sample(
+                range(self.protocol.n_cells),
+                min(self.protocol.n_traj, self.protocol.n_cells)
+            )
 
-        logger.info(f"Running simulation {self.name}\n")
-        now = datetime.now()
-        dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
-        logger.info(f"{dt_string}")
+            self._build_dirs()
 
-        profiler = None
-        if self.protocol.profiler:
-            profiler = cProfile.Profile()
-            profiler.enable()
+            logger.info(f"Running simulation {self.name}\n")
+            now = datetime.now()
+            dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
+            logger.info(f"{dt_string}")
+
+            profiler = None
+            if self.protocol.profiler:
+                profiler = cProfile.Profile()
+                profiler.enable()
+        else:
+            self._cells_to_plot = None
+            self.dirs = None
+            self.filaments = None
+
+        # Broadcast shared data to all processes
+        self._cells_to_plot = comm.bcast(self._cells_to_plot, root=0)
+        self.dirs = comm.bcast(self.dirs, root=0)
+        self.filaments = comm.bcast(self.filaments, root=0)
 
         for filament in self.filaments:
             self.one_filament(filament)
 
-        if self.protocol.profiler:
+        if rank == 0 and self.protocol.profiler:
             profiler.disable()
             profiler.dump_stats(join(self.dirs['simu'], self.name + '.prof'))

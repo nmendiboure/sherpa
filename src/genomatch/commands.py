@@ -1,5 +1,4 @@
 from docopt import docopt
-
 import genomatch.kmerization as km
 import genomatch.common.log as log
 import genomatch.classes.batch as ba
@@ -73,7 +72,7 @@ class Run(AbstractCommand):
     Run the main homology search process simulation using the k-mers index generated.
 
     Usage:
-        run -c CONFIG [-g GENOME] [-k KMERUS] [-o OUTPUT] [-t THREADS]
+        run -c CONFIG [-g GENOME] [-k KMERUS] [-o OUTPUT]
 
     Arguments:
 
@@ -84,22 +83,15 @@ class Run(AbstractCommand):
         -k KMERUS, --kmerus KMERUS              Path to the kmerus file [default: None]
 
         -o OUTPUT, --output OUTPUT              Path to the output directory [default: None]
-
-    Options:
-
-        -t THREADS, --threads THREADS           Number of threads to use [default: 1]
-
     """
 
     def execute(self):
         confyaml = self.args["--config"]
-        n_cpus = int(self.args["--threads"])
         batch = ba.Batch(
             config_path=confyaml,
             genome_path=self.args["--genome"],
             kmerus_path=self.args["--kmerus"],
-            outdir_path=self.args["--output"],
-            n_cpus=n_cpus
+            outdir_path=self.args["--output"]
         )
         batch.run()
 

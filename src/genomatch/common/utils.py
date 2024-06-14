@@ -1,3 +1,4 @@
+import os
 import sys
 import json
 import yaml
@@ -51,6 +52,21 @@ def detect_delimiter(path: str) -> str:
         return '\t'
     else:
         return ','
+
+
+def get_slurm_config() -> dict[str, int]:
+    n_nodes = int(os.getenv('SLURM_NNODES', 1))
+    n_tasks = int(os.getenv('SLURM_NTASKS', 1))
+    n_tasks_per_node = int(os.getenv('SLURM_NTASKS_PER_NODE', 1))
+    cpus_per_task = int(os.getenv('SLURM_CPUS_PER_TASK', 1))
+    n_total_cpus = cpus_per_task * n_tasks
+    return {
+        'n_nodes': n_nodes,
+        'n_tasks': n_tasks,
+        'n_tasks_per_node': n_tasks_per_node,
+        'cpus_per_task': cpus_per_task,
+        'n_total_cpus': n_total_cpus
+    }
 
 
 def sort_by_chr(df: pd.DataFrame, *args: str) -> pd.DataFrame:

@@ -6,7 +6,7 @@ import pandas as pd
 import pickle
 import itertools
 from datetime import datetime
-import multiprocessing as mp
+from mpi4py import MPI
 
 import genomatch.common.utils as utils
 import genomatch.common.log as log
@@ -32,8 +32,7 @@ class Batch(object):
             config_path: str,
             genome_path: str = "",
             kmerus_path: str = "",
-            outdir_path: str = "",
-            n_cpus: int = 1
+            outdir_path: str = ""
     ):
 
         self.uid = ""
@@ -43,18 +42,27 @@ class Batch(object):
         self.donors: list[dn.Donor] = []
         self.dirs: dict = {}
         self.protocol: pt.GlobalProtocol = pt.GlobalProtocol()
-        self.n_cpus = n_cpus
 
-        logger.info(print(self))
-        self._read_config(**dict(
-            config_path=config_path,
-            genome_path=genome_path,
-            kmerus_path=kmerus_path,
-            outdir_path=outdir_path,
-        ))
+        comm = MPI.COMM_WORLD
+        rank = comm.Get_rank()
 
-    def __str__(self):
-        return f"Batch : {self.uid}\n"
+        if rank == 0:
+            logger.info(self)
+            self._read_config(**dict(
+                config_path=config_path,
+                genome_path=genome_path,
+                kmerus_path=kmerus_path,
+                outdir_path=outdir_path,
+            ))
+
+        # Broadcast shared data to all processes
+        self.uid = comm.bcast(self.uid, root=0)
+        self.dirs = comm.bcast(self.dirs, root=0)
+        self.simulations = comm.bcast(self.simulations, root=0)
+        self.protocol = comm.bcast(self.protocol, root=0)
+        self.genome = comm.bcast(self.genome, root=0)
+        self.donors = comm.bcast(self.donors, root=0)
+        self.filaments = comm.bcast(self.filaments, root=0)
 
     def make_logfile(self, level: int):
         """
@@ -76,12 +84,12 @@ class Batch(object):
         """
 
         logfile_path = os.path.join(self.dirs['batch'], "logfile.txt")
+
         if level == 0:
             with open(logfile_path, "w") as logfile:
                 logfile.write('BATCH PARAMETERS : \n')
                 logfile.write('seed : ' + str(self.protocol.seed) + '\n')
                 logfile.write('timepoints : ' + str(self.protocol.n_timepoints) + '\n')
-                logfile.write('cpus : ' + str(self.n_cpus) + '\n')
                 logfile.write('nb cells : ' + str(self.protocol.n_cells) + '\n')
                 logfile.write('crosslink density : ' + str(self.protocol.crosslink_density) + '\n')
                 logfile.write('binning size : ' + str(self.protocol.binsize) + '\n')
@@ -101,7 +109,7 @@ class Batch(object):
                 logfile.write('EXPECTED DONOR(S) : \n')
                 for don in self.donors:
                     logfile.write(f"Donor {don.name}  located on chr {don.chr} on {don.strand} "
-                              f"from {don.positions[0]} to {don.positions[-1]} \n")
+                                  f"from {don.positions[0]} to {don.positions[-1]} \n")
                 logfile.write("\n")
 
         elif level == 3:
@@ -242,7 +250,7 @@ class Batch(object):
 
         df_simus = pd.DataFrame()
         for uid, params in enumerate(simulation_sets):
-            new_simu: sm.Simu = sm.Simu(params, self.n_cpus)
+            new_simu: sm.Simu = sm.Simu(params)
             for setting, value in self.protocol.__dict__.items():
                 new_simu.protocol.__dict__[setting] = value
 
@@ -270,14 +278,18 @@ class Batch(object):
         The simulations can be run in parallel if the protocol's cpu attribute is set to more than 1.
         After all simulations have finished running, post-process plots are generated for each one.
         """
-        n_cpus = self.n_cpus
-        logger.info(f"CPUs Count : {n_cpus}")
-        logger.info(f"Number of simulations : {len(self.simulations)}")
-        logger.info(f"Number of cells per simu : {self.protocol.n_cells}")
-        logger.info(f"Number of timepoints per simu : {self.protocol.n_timepoints}")
+
+        comm = MPI.COMM_WORLD
+        rank = comm.Get_rank()
+
+        if rank == 0:
+            logger.info(f"Number of simulations : {len(self.simulations)}")
+            logger.info(f"Number of cells per simu : {self.protocol.n_cells}")
+            logger.info(f"Number of timepoints per simu : {self.protocol.n_timepoints}")
 
         for sim in self.simulations:
             sim.run()
 
-        logger.info(f"\n{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}")
-        logger.info("--- DONE ---")
+        if rank == 0:
+            logger.info(f"\n{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}")
+            logger.info("--- DONE ---")
