@@ -158,7 +158,6 @@ class Batch(object):
 
         batch_params = batch["params"]
         self.protocol.build(**batch_params)
-
         self._build_dirs(outdir_path)
 
         """

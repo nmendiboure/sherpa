@@ -109,15 +109,9 @@ class Simu(object):
         self.dirs['records'] = join(self.dirs['simu'], 'records')
         self.dirs['plots'] = join(self.dirs['simu'], 'plots')
 
-        if not os.path.exists(self.dirs['simu']):
-            os.makedirs(self.dirs['simu'])
-        else:
-            shutil.rmtree(self.dirs['simu'])
-            os.makedirs(self.dirs['simu'])
-
-        #   making tables and text results directories
-        os.makedirs(self.dirs['records'])
-        os.makedirs(self.dirs['plots'])
+        os.makedirs(self.dirs['simu'], exist_ok=True)
+        os.makedirs(self.dirs['records'], exist_ok=True)
+        os.makedirs(self.dirs['plots'], exist_ok=True)
         self.make_logfile()
 
     def compress(self):
