@@ -289,6 +289,7 @@ class Simu(object):
         comm = MPI.COMM_WORLD
         rank = comm.Get_rank()
 
+        # init
         if rank == 0:
             self._cells_to_plot = random.sample(
                 range(self.protocol.n_cells),
@@ -306,6 +307,7 @@ class Simu(object):
             if self.protocol.profiler:
                 profiler = cProfile.Profile()
                 profiler.enable()
+
         else:
             self._cells_to_plot = None
             self.dirs = None
@@ -319,6 +321,11 @@ class Simu(object):
         for filament in self.filaments:
             self.one_filament(filament)
 
-        if rank == 0 and self.protocol.profiler:
-            profiler.disable()
-            profiler.dump_stats(join(self.dirs['simu'], self.name + '.prof'))
+        # Finalize
+        if rank == 0:
+            if self.protocol.profiler:
+                profiler.disable()
+                profiler.dump_stats(join(self.dirs['simu'], self.name + '.prof'))
+            if self.protocol.compress:
+                self.compress()
+
