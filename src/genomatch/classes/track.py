@@ -110,6 +110,12 @@ def merge_tracks(
         height=height, log_scale=log_scale, color_scale=color_scale, sieve=sieve
     )
 
+    plot.plot_bins_heatmap(
+        aggr_bins_mat_path=aggr_bins_contacts_dloops_path, attr="dloops", bins=bins, filament_name=filament_name,
+        plots_dir=plots_dir, timestep=timestep, timepoints=timepoints, width=width,
+        height=height, log_scale=log_scale, color_scale=color_scale, sieve=sieve
+    )
+
     # Aggregate and summarize the records
     # homology search relative data
     homology_search_cols = [
