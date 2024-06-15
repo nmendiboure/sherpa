@@ -51,7 +51,6 @@ class Kmerize(AbstractCommand):
         -F, --force                             Force the overwrite of the output file
                                                 [default: False]
         -o OUTPUT, --output OUTPUT              Path to the output file
-        -t THREADS, --threads THREADS           Number of threads to use [default: 1]
     """
 
     def execute(self):
@@ -63,7 +62,6 @@ class Kmerize(AbstractCommand):
             bin_size=int(self.args["--binsize"]),
             force=self.args["--force"],
             output_dir=self.args["--output"],
-            threads=int(self.args["--threads"]),
         )
 
 

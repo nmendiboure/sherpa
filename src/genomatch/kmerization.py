@@ -6,7 +6,8 @@ import pandas as pd
 import plotly.graph_objs as go
 from plotly.subplots import make_subplots
 from itertools import product
-from multiprocessing import Pool
+
+from mpi4py import MPI
 
 import genomatch.classes.genome as gn
 import genomatch.common.utils as ut
@@ -235,20 +236,28 @@ def index_kmer(args) -> tuple[str, np.ndarray]:
     return kmer, kmer_occ
 
 
-def index_all_kmers(genome: gn.Genome, kmers: list, ksize: int, binning: int, cpu: int = 1) -> dict:
-    args = [(ii_k, kmer, ksize, genome, binning) for ii_k, kmer in enumerate(kmers)]
-    if cpu > 1:
-        with Pool(cpu) as p:
-            results = p.map(index_kmer, args)
-            kmers_occ = {kmer: occ for kmer, occ in results}
-            kmers_occ = dict(sorted(kmers_occ.items(), key=lambda x: x[0].lower()))
-    else:
-        kmers_occ = {}
-        for arg in args:
-            kmer, kmer_occ = index_kmer(arg)
-            kmers_occ[kmer] = kmer_occ
+def index_all_kmers(genome: gn.Genome, kmers: list, ksize: int, binning: int) -> dict:
+    comm = MPI.COMM_WORLD
+    rank = comm.Get_rank()
+    size = comm.Get_size()
 
-    kmers_occ = dict(kmers_occ)
+    args = [(ii_k, kmer, ksize, genome, binning) for ii_k, kmer in enumerate(kmers)]
+    chunk_size = (len(args) + size - 1) // size  # Determine the chunk size
+
+    # Split the args list into chunks for each process
+    chunks = [args[i * chunk_size:(i + 1) * chunk_size] for i in range(size)]
+    scattered_args = comm.scatter(chunks, root=0)
+
+    local_results = [index_kmer(arg) for arg in scattered_args]
+    gathered_results = comm.gather(local_results, root=0)
+
+    if rank == 0:
+        flat_results = [item for sublist in gathered_results for item in sublist]
+        kmers_occ = {kmer: occ for kmer, occ in flat_results}
+    else:
+        kmers_occ = None
+
+    kmers_occ = comm.bcast(kmers_occ, root=0)
     return kmers_occ
 
 
@@ -265,25 +274,32 @@ def kmer_bin_count(args) -> tuple[str, np.ndarray]:
     return kmer, counts
 
 
-def count_all_kmers(kmers_occ: dict, chr_bins: list, binning: int, hic: pd.DataFrame, cpu: int = 1) -> np.ndarray:
-    args = [(chr_bins, kmer, kmer_occ, binning) for kmer, kmer_occ in kmers_occ.items()]
-    if cpu > 1:
-        with Pool(cpu) as p:
-            results = p.map(kmer_bin_count, args)
-            kmers_counts = {kmer: counts for kmer, counts in results}
-            kmers_counts = dict(sorted(kmers_counts.items(), key=lambda x: x[0].lower()))
-    else:
-        kmers_counts = {}
-        for arg in args:
-            kmer, counts = kmer_bin_count(arg)
-            kmers_counts[kmer] = counts
+def count_all_kmers(kmers_occ: dict, chr_bins: list, binning: int, hic: pd.DataFrame) -> np.ndarray:
+    comm = MPI.COMM_WORLD
+    rank = comm.Get_rank()
+    size = comm.Get_size()
 
-    mat = np.array([counts for counts in kmers_counts.values()])
-    hic_mat = hic["frequencies"].to_numpy()
-    mat2 = mat * hic_mat
-    mat3 = mat2 / np.sum(mat2)
-    res_mat = np.cumsum(mat3, axis=1)
-    return res_mat
+    args = [(chr_bins, kmer, kmer_occ, binning) for kmer, kmer_occ in kmers_occ.items()]
+    chunk_size = (len(args) + size - 1) // size  # Determine the chunk size
+
+    # Split the args list into chunks for each process
+    chunks = [args[i * chunk_size:(i + 1) * chunk_size] for i in range(size)]
+    scattered_args = comm.scatter(chunks, root=0)
+
+    local_results = [kmer_bin_count(arg) for arg in scattered_args]
+    gathered_results = comm.gather(local_results, root=0)
+
+    if rank == 0:
+        flat_results = [item for sublist in gathered_results for item in sublist]
+        kmers_counts = {kmer: counts for kmer, counts in flat_results}
+        kmers_counts = dict(sorted(kmers_counts.items(), key=lambda x: x[0].lower()))
+
+        mat = np.array([counts for counts in kmers_counts.values()])
+        hic_mat = hic["frequencies"].to_numpy()
+        mat2 = mat * hic_mat
+        mat3 = mat2 / np.sum(mat2)
+        res_mat = np.cumsum(mat3, axis=1)
+        return res_mat
 
 
 def extract_sub_index(kmers_occ: dict[str, np.array], sub_kmers_list: list[str]) -> dict:
@@ -308,72 +324,72 @@ def kmerize(
         probes: list[str],
         ksize: int,
         bin_size: int,
-        threads: int = 1,
         output_dir: str = None,
         force: bool = False
 ) -> None:
+    comm = MPI.COMM_WORLD
+    rank = comm.Get_rank()
+    size = comm.Get_size()
 
-    logger.info("Kmerization started")
-    cpu: int = threads
-    logger.info(f"Number of threads: {cpu}")
+    if rank == 0:
+        logger.info("Kmerization started")
+        logger.info(f"Number of processes: {size}")
 
-    kmers_list: list[str] = sorted(generate_kmers(ksize, "acgt"))
-    logger.info(f"Number of kmers:{4} ** {ksize} = {len(kmers_list)}")
+    kmers_list = generate_kmers(ksize, "acgt")
 
-    # Imports and paths
-    # genome
-    genome_name = genome_path.split("/")[-1].split(".")[0]
-    genome: gn.Genome = gn.Genome(genome_name)
-    genome.read_fasta(genome_path)
-    bin_suffix = str(bin_size // 1000) + "kb"
+    if rank == 0:
+        logger.info(f"Number of kmers: {4 ** ksize} = {len(kmers_list)}")
 
-    # output_dir
-    if not output_dir:
-        output_dir = join(dirname(genome_path))
+        # Imports and paths
+        genome_name = genome_path.split("/")[-1].split(".")[0]
+        genome = gn.Genome(genome_name)
+        genome.read_fasta(genome_path)
+        bin_suffix = str(bin_size // 1000) + "kb"
 
-    if not exists(output_dir):
-        os.makedirs(output_dir)
+        if not output_dir:
+            output_dir = join(dirname(genome_path))
 
-    # sshic contacts
-    df_sshic: pd.DataFrame = sshic_format(
-        input_path=sshic_path,
-        bins_size=bin_size,
-        probes_to_keep=probes,
-        excluded_chromosomes=["chr_artificial", "2_micron", "mitochondrion"]
-    )
-    logger.info(f"ss-HiC contacts formatted for kmerization at {bin_suffix}")
+        os.makedirs(output_dir, exist_ok=True)
 
-    chr_bins = split_chr_in_bins(bin_size)
-    logger.info(f"Number of bins: {len(chr_bins)}")
+        df_sshic = sshic_format(
+            input_path=sshic_path,
+            bins_size=bin_size,
+            probes_to_keep=probes,
+            excluded_chromosomes=["chr_artificial", "2_micron", "mitochondrion"]
+        )
+        logger.info(f"ss-HiC contacts formatted for kmerization at {bin_suffix}")
 
-    # kmerus full
-    kmerus_full_path = join(output_dir, f"{genome_name}_kmerus_{bin_suffix}.pkl")
-    if not exists(kmerus_full_path) or (exists(kmerus_full_path) and force):
-        # index kmers
-        kmers_index_full = index_all_kmers(genome, kmers_list, ksize, bin_size, cpu=cpu)
+        chr_bins = split_chr_in_bins(bin_size)
+        logger.info(f"Number of bins: {len(chr_bins)}")
 
-        # binned kmers matrix
-        kmers_mat_full = count_all_kmers(kmers_index_full, chr_bins, bin_size, df_sshic, cpu=cpu)
-
-        # create and save kmerus object
-        kmerus_full: tuple[dict[str, np.array], np.array] = (kmers_index_full, kmers_mat_full)
-
-        with open(kmerus_full_path, "wb") as f:
-            pickle.dump(kmerus_full, f)
-        logger.info(f"Full kmerus saved at {kmerus_full_path}")
-
+        # Broadcast the necessary data to all processes
+        broadcast_data = (genome, df_sshic, chr_bins, output_dir, genome_name, bin_suffix)
     else:
-        logger.info(f"Full kmerus already exists at {kmerus_full_path}, use --force / -F to overwrite")
+        broadcast_data = None
 
-    logger.info("Kmerization finished")
+    genome, df_sshic, chr_bins, output_dir, genome_name, bin_suffix = comm.bcast(broadcast_data, root=0)
+    kmerus_full_path = join(output_dir, f"{genome_name}_kmerus_{bin_suffix}.pkl")
 
-    """
-    Example:
-    
-    genomatch kmerize \
-    -g /home/nicolas/Documents/data/genomatch/inputs/S288c-Can1.fa \
-    -k 8 \
-    -p 18605 -p 18611 -p 18614 -p 18589 \
-    -s /home/nicolas/Documents/data/genomatch/inputs/AD403.tsv \
-    -t 14
-    """
+    if rank == 0:
+        if not exists(kmerus_full_path) or (exists(kmerus_full_path) and force):
+            need_index = True
+        else:
+            logger.info(f"Full kmerus already exists at {kmerus_full_path}, use --force / -F to overwrite")
+            need_index = False
+    else:
+        need_index = None
+
+    need_index = comm.bcast(need_index, root=0)
+
+    if need_index:
+        kmers_index_full = index_all_kmers(genome, kmers_list, ksize, bin_size)
+        kmers_mat_full = count_all_kmers(kmers_index_full, chr_bins, bin_size, df_sshic)
+        kmerus_full = (kmers_index_full, kmers_mat_full)
+
+        if rank == 0:
+            with open(kmerus_full_path, "wb") as f:
+                pickle.dump(kmerus_full, f)
+            logger.info(f"Full kmerus saved at {kmerus_full_path}")
+
+    if rank == 0:
+        logger.info("Kmerization finished")
