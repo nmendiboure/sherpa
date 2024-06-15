@@ -7,6 +7,10 @@ import numpy
 import shutil
 import sys
 import tarfile
+import pickle
+import numpy as np
+from numpy import int64, float64
+
 from os.path import join
 from datetime import datetime
 from mpi4py import MPI
@@ -18,6 +22,7 @@ import genomatch.classes.protocol as pt
 import genomatch.classes.track as tr
 import genomatch.common.log as log
 import genomatch.core as core
+import genomatch.plot as plot
 
 logger = log.logger
 
@@ -140,12 +145,18 @@ class Simu(object):
     #################################################################################################
     """
 
-    def one_filament(self, filament: fl.Filament):
+    def one_filament(self, filament: fl.Filament) -> None:
+        # ALIAS
+        n_cells = self.protocol.n_cells
+        timepoints = self.protocol.n_timepoints
+        timestep = self.protocol.timestep_capture
+        n_bins = len(self._bins_names)
+        n_donors = len(self._donors_names)
+
         comm = MPI.COMM_WORLD
         rank = comm.Get_rank()
         size = comm.Get_size()
 
-        n_cells = self.protocol.n_cells
         cells_per_rank = n_cells // size
         extra_cells = n_cells % size
 
@@ -164,21 +175,75 @@ class Simu(object):
             end_cell = start_cell + cells_per_rank
 
         local_cells = range(start_cell, end_cell)
-        local_tracks = {cell: self.one_cell(filament, cell) for cell in local_cells}
-        all_tracks = comm.gather(local_tracks, root=0)
+        for cell in local_cells:
+            self.one_cell(filament, cell)
+
+        # Synchronize all processes
+        comm.Barrier()
+
+
+        # TODO : 1 - Write an annex function to aggregate the data from all cells and plot them
+        #        2 - Optimize space ressoruce of pickle dumping (mix with npz)
+        #        3 - Use mpi for that part
+        #        4 - Allow to plot independently all the figure outside a simulation
 
         if rank == 0:
-            final_tracks = {}
-            for tracks in all_tracks:
-                final_tracks.update(tracks)
-            tr.merge_tracks(
-                tracks=final_tracks,
-                filament_name=filament.name,
-                records_dir=self.dirs['records'],
-                plots_dir=self.dirs['plots']
-            )
+            aggr_dlc: np.array(float64) = np.zeros((n_donors, timepoints // timestep), dtype=float64)
+            aggr_bins_contacts_all: np.array(int64) = np.zeros((timepoints // timestep, n_bins), dtype=int64)
+            aggr_bins_contacts_dloops: np.array(int64) = np.zeros((timepoints // timestep, n_bins), dtype=int64)
 
-    def one_cell(self, filament_read_only: fl.Filament, cell: int) -> tr.SingleTrack:
+            for n in range(n_cells):
+                pkl_track_path = join(self.dirs['records'], f"{filament.name}_track_cell_{n}.pkl")
+                pkl_track: dict[any] = np.load(pkl_track_path, allow_pickle=True)
+
+                aggr_dlc += pkl_track["donors_dloops"]
+                aggr_bins_contacts_all += pkl_track["bins_contacts_all"]
+                aggr_bins_contacts_dloops += pkl_track["bins_contacts_dloops"]
+
+                if n in self._cells_to_plot:
+                    plot.plot_trajectories(pkl_track, self.dirs['plots'])
+                    pkl_occu_path = join(self.dirs["records"], f"{filament.name}_occupancy_matrix_cell_{n}.pkl")
+                    pkl_occu = np.load(pkl_occu_path, allow_pickle=True)
+                    plot.plot_occupancy_npz(pkl_occu, self.dirs['plots'])
+                    del pkl_occu
+                del pkl_track
+
+            aggr = {
+                "dloops_dloops": aggr_dlc,
+                "bins_contacts_all": aggr_bins_contacts_all,
+                "bins_contacts_dloops": aggr_bins_contacts_dloops,
+                "filament_name": filament.name,
+                "timestep": timestep,
+                "timepoints": timepoints,
+                "bins": self._bins_names,
+                "donors": self._donors_names
+            }
+
+            with open(join(self.dirs['records'], f"{filament.name}_aggregated.pkl"), "wb") as f:
+                pickle.dump(aggr, f, pickle.HIGHEST_PROTOCOL)
+
+            for convo in [0, 10, 50]:
+                plot.plot_aggregated_dlc(
+                    mat=aggr_dlc,
+                    donors=self._donors_names,
+                    timestep=timestep,
+                    filament_name=filament.name,
+                    outdir=self.dirs['plots'],
+                    convolution=convo
+                )
+
+            for (mat, attr) in zip([aggr_bins_contacts_all, aggr_bins_contacts_dloops], ["all", "dloops"]):
+                plot.plot_bins_heatmap(
+                    mat=mat,
+                    attr=attr,
+                    bins=self._bins_names,
+                    filament_name=filament.name,
+                    plots_dir=self.dirs['plots'],
+                    timestep=timestep,
+                    timepoints=timepoints,
+                )
+
+    def one_cell(self, filament_read_only: fl.Filament, cell: int) -> None:
 
         rank = MPI.COMM_WORLD.Get_rank()
         logger.info(f"Running cell {cell} on process {rank}")
@@ -200,6 +265,8 @@ class Simu(object):
 
         track = tr.SingleTrack(
             cell_id=cell,
+            fil_name=filament.name,
+            fil_size=filament.size,
             tp=n_timepoints,
             ts=timestep_capture,
             bins=self._bins_names,
@@ -263,27 +330,20 @@ class Simu(object):
             h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
 
         track.avg_dloops_sizes()
-        track.save_matrix(self.dirs['records'], filament.name)
+        track.dump_pickle(self.dirs['records'])
 
         if cell in self._cells_to_plot:
-            track.plot_trajectories(self.dirs['plots'], filament.name, filament.size)
             # occupancy matrix
-            filament.occupancy.save(
-                records_dir=self.dirs['records'],
+            filament.occupancy.dump_pickle(
                 c_id=cell,
+                records_dir=self.dirs['records'],
                 rad54mat=filament.rad54_matrix,
                 rdh54mat=filament.rdh54_matrix
             )
 
-            filament.occupancy.plot(
-                records_dir=self.dirs['records'],
-                plot_dir=self.dirs['plots'],
-                c_id=cell,
-            )
-
         del filament
+        del track
         gc.collect()
-        return track
 
     def run(self):
         comm = MPI.COMM_WORLD

@@ -7,6 +7,7 @@ CONFIG=/home/nicolas/Documents/projects/genomatch/yaml/Lys2.yaml
 OUTDIR=/home/nicolas/Documents/data/genomatch/outputs
 
 # Activate the conda environment
+source ~/miniforge3/etc/profile.d/conda.sh
 conda activate genomatch
 
 export NUMEXPR_MAX_THREADS=20
