@@ -159,17 +159,17 @@ def plot_bins_heatmap(
     fig.write_image(output_path, format="png")
 
 
-def plot_trajectories(track_dict: dict[any], outdir: str) -> None:
+def plot_trajectories(track_npz, outdir: str) -> None:
 
-    name = track_dict["filament_name"]
-    size = track_dict["filament_size"]
-    timestep = track_dict["timestep"]
-    cell_id = track_dict["cell_id"]
+    name = track_npz["filament_name"][0]
+    size = track_npz["filament_size"][0]
+    timestep = track_npz["timestep"][0]
+    cell_id = track_npz["cell_id"][0]
 
     attr_list = ["associations", "homologies", "heterologies"]
 
     for attr in attr_list:
-        array = track_dict[attr]
+        array = track_npz[attr]
         output_path = join(outdir, f"{name}_{attr}_{cell_id}.png")
 
         fig = go.Figure()
@@ -204,10 +204,9 @@ def plot_occupancy_npz(occupancy_dict: dict[any], outdir: str) -> None:
     rad54_positions = occupancy_dict["rad54"]
     rdh54_positions = occupancy_dict["rdh54"]
 
-    flt_name = occupancy_dict["filament_name"]
-    timestep = occupancy_dict["timestep"]
-    c_id = occupancy_dict["cell_id"]
-
+    flt_name = occupancy_dict["filament_name"][0]
+    timestep = occupancy_dict["timestep"][0]
+    c_id = occupancy_dict["cell_id"][0]
 
     prot54_positions = np.zeros(mat.shape[1], dtype="int16")
     prot54_positions[rad54_positions.ravel()] = 5

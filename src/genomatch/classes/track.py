@@ -3,6 +3,7 @@ from numpy.typing import NDArray
 from numpy import int64, float64
 from os.path import join
 import pandas as pd
+import yaml
 
 import pickle
 
@@ -175,8 +176,8 @@ class SingleTrack(object):
             avg_heterologous_size = avg_heterologous_size / heterologous_count
             self.record["dloops_heterologous_average_size"] = round(float(avg_heterologous_size), 3)
 
-    def dump_pickle(self, out_dir: str) -> None:
-        path = join(out_dir, f"{self.filament_name}_track_cell_{self.id}.pkl")
+    def save(self, out_dir: str) -> None:
+        npz_path = join(out_dir, f"{self.filament_name}_track_traj_cell_{self.id}.npz")
         args = {
             "associations": self.associations,
             "heterologies": self.heterologies,
@@ -184,17 +185,21 @@ class SingleTrack(object):
             "donors_dloops": self.donors_dloops,
             "bins_contacts_all": self.bins_contacts_all,
             "bins_contacts_dloops": self.bins_contacts_dloops,
-            "filament_name": self.filament_name,
-            "filament_size": self.filament_size,
-            "cell_id": self.id,
-            "timestep": self.timestep,
-            "bins": self.bins,
-            "donors": self.donors,
-            "record": self.record
+            "filament_size": np.array([self.filament_size]),
+            "filament_name": np.array([self.filament_name]),
+            "cell_id": np.array([self.id]),
+            "timepoints": np.array([self.timepoints]),
+            "timestep": np.array([self.timestep]),
+            "bins": np.array(self.bins),
+            "donors": np.array(self.donors),
         }
 
-        with open(path, "wb") as f:
-            pickle.dump(args, f, pickle.HIGHEST_PROTOCOL)
+        np.savez_compressed(npz_path, **args)
+
+        # export records as yaml file
+        yaml_path = join(out_dir, f"{self.filament_name}_track_stats_cell_{self.id}.yaml")
+        with open(yaml_path, "w") as f:
+            yaml.dump(self.record, f, default_flow_style=False)
 
 
 class Occupancy(object):
@@ -216,20 +221,18 @@ class Occupancy(object):
 
         self.mat: NDArray[int64] = np.zeros((n_tp // ts, flt_size), dtype=int64)
 
-    def dump_pickle(self, c_id: int, records_dir: str, rad54mat: NDArray[int64], rdh54mat: NDArray[int64]) -> None:
+    def save(self, c_id: int, records_dir: str, rad54mat: NDArray[int64], rdh54mat: NDArray[int64]) -> None:
         # save the occupancy matrix
-
-        fname: str = f"{self._filament_name}_occupancy_matrix_cell_{c_id}.pkl"
-        path = join(records_dir, fname)
-        args = {
+        npz_name: str = f"{self._filament_name}_occupancy_matrix_cell_{c_id}.npz"
+        matrix = {
             "occupancy": self.mat,
             "rad54": rad54mat,
             "rdh54": rdh54mat,
-            "filament_name": self._filament_name,
-            "timestep": self._timestep_capture,
-            "cell_id": c_id
+            "filament_size": np.array([self._filament_size]),
+            "filament_name": np.array([self._filament_name]),
+            "cell_id": np.array([c_id]),
+            "timepoints": np.array([self._n_timepoints]),
+            "timestep": np.array([self._timestep_capture]),
         }
-        with open(path, "wb") as f:
-            pickle.dump(args, f, pickle.HIGHEST_PROTOCOL)
-
-
+        npz_path = join(records_dir, npz_name)
+        np.savez_compressed(npz_path, **matrix)

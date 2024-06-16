@@ -7,8 +7,9 @@ import numpy
 import shutil
 import sys
 import tarfile
-import pickle
+import yaml
 import numpy as np
+import pandas as pd
 from numpy import int64, float64
 
 from os.path import join
@@ -181,48 +182,95 @@ class Simu(object):
         # Synchronize all processes
         comm.Barrier()
 
-
-        # TODO : 1 - Write an annex function to aggregate the data from all cells and plot them
-        #        2 - Optimize space ressoruce of pickle dumping (mix with npz)
-        #        3 - Use mpi for that part
-        #        4 - Allow to plot independently all the figure outside a simulation
-
         if rank == 0:
             aggr_dlc: np.array(float64) = np.zeros((n_donors, timepoints // timestep), dtype=float64)
             aggr_bins_contacts_all: np.array(int64) = np.zeros((timepoints // timestep, n_bins), dtype=int64)
             aggr_bins_contacts_dloops: np.array(int64) = np.zeros((timepoints // timestep, n_bins), dtype=int64)
 
-            for n in range(n_cells):
-                pkl_track_path = join(self.dirs['records'], f"{filament.name}_track_cell_{n}.pkl")
-                pkl_track: dict[any] = np.load(pkl_track_path, allow_pickle=True)
+            homology_search_cols = [
+                "associations_count",
+                "10%_homologous_timepoint",
+                "25%_homologous_timepoint",
+                "50%_homologous_timepoint",
+                "dloops_count",
+                "dloops_homologous_count",
+                "1st_dloop_timepoint",
+                "1st_dloop_homologous_timepoint",
+                "dloops_heterologous_average_size",
+                "dloops_homologous_average_size",
+                "koff1_disruptions_count",
+                "koff2_disruptions_count",
+            ]
 
-                aggr_dlc += pkl_track["donors_dloops"]
-                aggr_bins_contacts_all += pkl_track["bins_contacts_all"]
-                aggr_bins_contacts_dloops += pkl_track["bins_contacts_dloops"]
+            recomb_cols = [
+                "recombination_trigger_timepoint",
+                "recombination_location",
+                "recombination_donor"
+            ]
 
-                if n in self._cells_to_plot:
-                    plot.plot_trajectories(pkl_track, self.dirs['plots'])
-                    pkl_occu_path = join(self.dirs["records"], f"{filament.name}_occupancy_matrix_cell_{n}.pkl")
-                    pkl_occu = np.load(pkl_occu_path, allow_pickle=True)
-                    plot.plot_occupancy_npz(pkl_occu, self.dirs['plots'])
-                    del pkl_occu
-                del pkl_track
+            df_stats_hs = pd.DataFrame(columns=homology_search_cols)
+            df_stats_recomb = pd.DataFrame(index=range(n_cells), columns=recomb_cols)
 
-            aggr = {
+            for c in range(n_cells):
+                # track about trajectory and occupancy
+                npz_traj_path = join(self.dirs['records'], f"{filament.name}_track_traj_cell_{c}.npz")
+                npz_traj = np.load(npz_traj_path, allow_pickle=True)
+
+                aggr_dlc += npz_traj["donors_dloops"]
+                aggr_bins_contacts_all += npz_traj["bins_contacts_all"]
+                aggr_bins_contacts_dloops += npz_traj["bins_contacts_dloops"]
+
+                if c in self._cells_to_plot:
+                    plot.plot_trajectories(npz_traj, self.dirs['plots'])
+                    npz_occu_path = join(self.dirs["records"], f"{filament.name}_occupancy_matrix_cell_{c}.npz")
+                    npz_occu = np.load(npz_occu_path, allow_pickle=True)
+                    plot.plot_occupancy_npz(npz_occu, self.dirs['plots'])
+                    del npz_occu
+                del npz_traj
+
+                # track about recombination and homology search stats
+                yaml_stats_path = join(self.dirs['records'], f"{filament.name}_track_stats_cell_{c}.yaml")
+                stats = yaml.safe_load(open(yaml_stats_path, 'r'))
+                data_stats: np.array(float) = np.zeros(len(homology_search_cols), dtype=float64)
+                for k, key in enumerate(homology_search_cols):
+                    value = stats.get(key)
+                    if value == -1:
+                        value = np.nan
+                    data_stats[k] = value
+                df_stats_hs.loc[c] = data_stats
+
+                for col in recomb_cols:
+                    if stats[col] == -1 or stats[col] == "":
+                        df_stats_recomb.loc[c, col] = np.nan
+                    else:
+                        df_stats_recomb.loc[c, col] = stats[col]
+
+            df_stats_t_hs = df_stats_hs.transpose()
+            df_stats_t_hs.to_csv(join(self.dirs["records"], f"{filament.name}_homology_search_stats.tsv"), sep="\t", index=True, header=True)
+
+            df_summary = pd.DataFrame(index=homology_search_cols, columns=["mean", "median", "std"])
+            df_summary["mean"] = df_stats_hs.mean().to_list()
+            df_summary["median"] = df_stats_hs.median().to_list()
+            df_summary["std"] = df_stats_hs.std().to_list()
+            df_summary.to_csv(join(self.dirs["records"], f"{filament.name}_homology_search_summary.tsv"), sep="\t", index=True, header=True)
+
+            df_stats_t_recomb = df_stats_recomb.transpose()
+            df_stats_t_recomb.to_csv(join(self.dirs["records"], f"{filament.name}_recombination_stats.tsv"), sep="\t", index=True, header=True)
+
+            aggr_args = {
                 "dloops_dloops": aggr_dlc,
                 "bins_contacts_all": aggr_bins_contacts_all,
                 "bins_contacts_dloops": aggr_bins_contacts_dloops,
-                "filament_name": filament.name,
-                "timestep": timestep,
-                "timepoints": timepoints,
-                "bins": self._bins_names,
-                "donors": self._donors_names
+                "filament_name": np.array([filament.name]),
+                "timestep": np.array([timestep]),
+                "timepoints": np.array([timepoints]),
+                "bins": np.array([self._bins_names]),
+                "donors": np.array([self._donors_names])
             }
 
-            with open(join(self.dirs['records'], f"{filament.name}_aggregated.pkl"), "wb") as f:
-                pickle.dump(aggr, f, pickle.HIGHEST_PROTOCOL)
+            np.savez_compressed(join(self.dirs['records'], f"{filament.name}_aggregated.npz"), **aggr_args)
 
-            for convo in [0, 10, 50]:
+            for convo in [0, 5, 10, 15]:
                 plot.plot_aggregated_dlc(
                     mat=aggr_dlc,
                     donors=self._donors_names,
@@ -330,11 +378,11 @@ class Simu(object):
             h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
 
         track.avg_dloops_sizes()
-        track.dump_pickle(self.dirs['records'])
+        track.save(self.dirs['records'])
 
         if cell in self._cells_to_plot:
             # occupancy matrix
-            filament.occupancy.dump_pickle(
+            filament.occupancy.save(
                 c_id=cell,
                 records_dir=self.dirs['records'],
                 rad54mat=filament.rad54_matrix,
