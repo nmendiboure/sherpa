@@ -1,11 +1,15 @@
 import numpy as np
-from numpy import ndarray as NDArray
-from numpy import int64, float64
+from numpy import float64
 from os.path import join
 
 from plotly import graph_objects as go
 from plotly.subplots import make_subplots
 import genomatch.common.utils as utils
+
+DEFAULT_WIDTH = 1920
+DEFAULT_HEIGHT = 1080
+DEFAULT_CONVOLUTION = 10
+DEFAULT_COLOR_SCALE = 'Viridis'
 
 
 chr_colors = [
@@ -15,18 +19,16 @@ chr_colors = [
 
 
 def plot_aggregated_dlc(
-        mat_path: str,
+        mat: np.array(float64),
         donors: list[str],
         filament_name: str,
-        plots_dir: str,
+        outdir: str,
         timestep: int,
-        width: int,
-        height: int,
-        convolution: int = 0
+        width: int = DEFAULT_WIDTH,
+        height: int = DEFAULT_HEIGHT,
+        convolution: int = DEFAULT_CONVOLUTION
 ) -> None:
 
-    npz = np.load(mat_path, allow_pickle=True)
-    mat: NDArray[int64] = npz["matrix"]
     for ii_d, donor in enumerate(donors):
         mat1d = mat[ii_d].astype(float64).copy()
         if convolution > 0:
@@ -43,11 +45,12 @@ def plot_aggregated_dlc(
             )
         )
 
+        title = f"Aggregated Dloop Capture on {donor}, probability of experimental detection over time"
+        if convolution > 0:
+            title += f", convoluted with a moving average of {convolution} points"
+
         fig.update_layout(
-            title=dict(text=f"Aggregated Dloop Capture on {donor}, "
-                            f"probability of experimental detection according to crosslink density"
-                            f"{', convoluted ' if convolution else ''} for {filament_name}",
-                       font=dict(size=22)),
+            title=dict(text=title, font=dict(size=22)),
             xaxis_title=dict(text="Time (no. unit)", font=dict(size=22)),
             yaxis_title=dict(text="Probability of detection", font=dict(size=22)),
             plot_bgcolor='white',  # Removing the gray background
@@ -57,28 +60,28 @@ def plot_aggregated_dlc(
             height=height
         )
 
-        output_path = join(plots_dir, f"{filament_name}_on_{donor}_aggregated.png")
-        output_path = output_path.replace('.png', '_convoluted.png') if convolution else output_path
+        output_path = join(outdir, f"{filament_name}_on_{donor}_aggregated.png")
+        if convolution > 0:
+            output_path = output_path.replace('.png', f'_convoluted_{convolution}.png')
         fig.write_image(output_path, format="png")
 
 
 def plot_bins_heatmap(
-        aggr_bins_mat_path: str,
+        mat: np.ndarray,
         attr: str,
         bins: list[str],
         timepoints: int,
         filament_name: str,
         plots_dir: str,
         timestep: int,
-        width: int,
-        height: int,
-        sieve: int | float,
-        log_scale: bool,
-        color_scale: str,
+        width: int = DEFAULT_WIDTH,
+        height: int = DEFAULT_HEIGHT,
+        sieve: int | float = 0.,
+        log_scale: bool = False,
+        color_scale: str = DEFAULT_COLOR_SCALE,
 ) -> None:
     # PLot contacts made by bins over time, all contacts and dloops contacts only
-    npz = np.load(aggr_bins_mat_path, allow_pickle=True)
-    mat = npz["matrix"]
+
     mat = mat.astype(float64)
     mat[mat <= sieve] = np.nan
     z = mat
@@ -156,66 +159,60 @@ def plot_bins_heatmap(
     fig.write_image(output_path, format="png")
 
 
-def plot_trajectory(
-        array: NDArray[int64],
-        timestep: int,
-        uid: int,
-        attr: str,
-        plots_dir: str,
-        name: str,
-        height: int,
-        width: int,
-        size: int
-) -> None:
+def plot_trajectories(track_npz, outdir: str) -> None:
 
-    output_path = join(plots_dir, f"{name}_{attr}_{uid}.png")
+    name = track_npz["filament_name"][0]
+    size = track_npz["filament_size"][0]
+    timestep = track_npz["timestep"][0]
+    cell_id = track_npz["cell_id"][0]
 
-    fig = go.Figure()
-    fig.add_trace(
-        go.Scatter(
-            x=np.arange(len(array)) * timestep,
-            y=array,
-            mode='lines',
-            line=dict(color='blue'),
-            name=f': {name} cell {uid}'
+    attr_list = ["associations", "homologies", "heterologies"]
+
+    for attr in attr_list:
+        array = track_npz[attr]
+        output_path = join(outdir, f"{name}_{attr}_{cell_id}.png")
+
+        fig = go.Figure()
+        fig.add_trace(
+            go.Scatter(
+                x=np.arange(len(array)) * timestep,
+                y=array,
+                mode='lines',
+                line=dict(color='blue'),
+                name=f': {name} cell {cell_id}'
+            )
         )
-    )
 
-    fig.update_layout(
-        title=dict(text=f"Trajectory of {name}, cell {uid}", font=dict(size=24)),
-        xaxis_title=dict(text="Time (no. unit)", font=dict(size=22)),
-        yaxis_title=dict(text=f"{attr} count", font=dict(size=22)),
-        plot_bgcolor='white',
-        xaxis=dict(tickfont=dict(size=18)),
-        yaxis=dict(tickfont=dict(size=18)),
-        yaxis_range=[0, size],
-        width=width,
-        height=height
-    )
+        fig.update_layout(
+            title=dict(text=f"Trajectory of {name}, cell {cell_id}", font=dict(size=24)),
+            xaxis_title=dict(text="Time (no. unit)", font=dict(size=22)),
+            yaxis_title=dict(text=f"{attr} count", font=dict(size=22)),
+            plot_bgcolor='white',
+            xaxis=dict(tickfont=dict(size=18)),
+            yaxis=dict(tickfont=dict(size=18)),
+            yaxis_range=[0, size],
+            width=DEFAULT_WIDTH,
+            height=DEFAULT_HEIGHT
+        )
 
-    fig.write_image(output_path, format="png")
+        fig.write_image(output_path, format="png")
 
 
-def plot_occupancy(
-        mat_path: str,
-        plot_dir: str,
-        flt_name: str,
-        timestep: int,
-        c_id: int,
-        height: int,
-        width: int,
-) -> None:
+def plot_occupancy_npz(occupancy_dict: dict[any], outdir: str) -> None:
 
-    npz = np.load(mat_path, allow_pickle=True)
-    mat = npz["matrix"]
-    rad54_positions = npz["rad54"]
-    rdh54_positions = npz["rdh54"]
+    mat = occupancy_dict["occupancy"]
+    rad54_positions = occupancy_dict["rad54"]
+    rdh54_positions = occupancy_dict["rdh54"]
+
+    flt_name = occupancy_dict["filament_name"][0]
+    timestep = occupancy_dict["timestep"][0]
+    c_id = occupancy_dict["cell_id"][0]
 
     prot54_positions = np.zeros(mat.shape[1], dtype="int16")
     prot54_positions[rad54_positions.ravel()] = 5
     prot54_positions[rdh54_positions.ravel()] = 6
 
-    output_path = join(plot_dir, f"{flt_name}_occupancy_states_cell_{c_id}.png")
+    output_path = join(outdir, f"{flt_name}_occupancy_states_cell_{c_id}.png")
 
     colors_mat_all = {
         0: 'rgb(255,255,255)',  # White for free site
@@ -249,8 +246,8 @@ def plot_occupancy(
         title='Position state evolution over time',
         xaxis_title='Position',
         yaxis_title='Time',
-        width=width,
-        height=height,
+        width=DEFAULT_WIDTH,
+        height=DEFAULT_HEIGHT,
         margin=dict(l=60, r=50, t=100, b=50),
         plot_bgcolor='rgb(255,255,255)'
     )
@@ -303,4 +300,3 @@ def plot_occupancy(
                            font=dict(size=14, family="Arial Bold"))
 
     fig.write_image(output_path, format="png")
-
