@@ -82,9 +82,7 @@ def dloop_formation(
 
     new_dloop = dl.Dloop.from_fragment(fragment, t)
 
-    """
-    recording dloop information
-    """
+    # recording dloop information
     for donor in donors:
         if donor.is_matched(new_dloop):
             track.record["dloops_homologous_count"] += 1
@@ -103,11 +101,6 @@ def dloop_formation(
         track.record["1st_dloop_timepoint"] = t
 
     track.record["dloops_count"] += 1
-
-    #  update the dloops size counter per bin
-    # TODO : explore more precise way to record dloops informations
-    # dloop_bin = f"{new_dloop.donor_chr}:{new_dloop.donor_bin}"
-    # track.dloops_sizes[dloop_bin].append(new_dloop.size)
 
     #  update filament occupancy
     filament.fragments.pop(fragment.uid)

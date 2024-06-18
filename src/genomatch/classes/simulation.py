@@ -23,7 +23,7 @@ import genomatch.classes.protocol as pt
 import genomatch.classes.track as tr
 import genomatch.common.log as log
 import genomatch.core as core
-import genomatch.plot as plot
+import genomatch.postprocess as pp
 
 logger = log.logger
 
@@ -181,118 +181,7 @@ class Simu(object):
 
         # Synchronize all processes
         comm.Barrier()
-
-        # TODO : refactor this part into a separate method
-        # TODO : USE MPI
-        # TODO : allow independent runs of the simulation for this part
-        if rank == 0:
-            aggr_dlc: np.array(float64) = np.zeros((n_donors, timepoints // timestep), dtype=float64)
-            aggr_bins_contacts_all: np.array(int64) = np.zeros((timepoints // timestep, n_bins), dtype=int64)
-            aggr_bins_contacts_dloops: np.array(int64) = np.zeros((timepoints // timestep, n_bins), dtype=int64)
-
-            homology_search_cols = [
-                "associations_count",
-                "10%_homologous_timepoint",
-                "25%_homologous_timepoint",
-                "50%_homologous_timepoint",
-                "dloops_count",
-                "dloops_homologous_count",
-                "1st_dloop_timepoint",
-                "1st_dloop_homologous_timepoint",
-                "dloops_heterologous_average_size",
-                "dloops_homologous_average_size",
-                "koff1_disruptions_count",
-                "koff2_disruptions_count",
-            ]
-
-            recomb_cols = [
-                "recombination_trigger_timepoint",
-                "recombination_location",
-                "recombination_donor"
-            ]
-
-            df_stats_hs = pd.DataFrame(columns=homology_search_cols)
-            df_stats_recomb = pd.DataFrame(index=range(n_cells), columns=recomb_cols)
-
-            for c in range(n_cells):
-                # track about trajectory and occupancy
-                npz_traj_path = join(self.dirs['records'], f"{filament.name}_track_traj_cell_{c}.npz")
-                npz_traj = np.load(npz_traj_path, allow_pickle=True)
-
-                aggr_dlc += npz_traj["donors_dloops"]
-                aggr_bins_contacts_all += npz_traj["bins_contacts_all"]
-                aggr_bins_contacts_dloops += npz_traj["bins_contacts_dloops"]
-
-                if c in self._cells_to_plot:
-                    plot.plot_trajectories(npz_traj, self.dirs['plots'])
-                    npz_occu_path = join(self.dirs["records"], f"{filament.name}_occupancy_matrix_cell_{c}.npz")
-                    npz_occu = np.load(npz_occu_path, allow_pickle=True)
-                    plot.plot_occupancy_npz(npz_occu, self.dirs['plots'])
-                    del npz_occu
-                del npz_traj
-
-                # track about recombination and homology search stats
-                yaml_stats_path = join(self.dirs['records'], f"{filament.name}_track_stats_cell_{c}.yaml")
-                stats = yaml.safe_load(open(yaml_stats_path, 'r'))
-                data_stats: np.array(float) = np.zeros(len(homology_search_cols), dtype=float64)
-                for k, key in enumerate(homology_search_cols):
-                    value = stats.get(key)
-                    if value == -1:
-                        value = np.nan
-                    data_stats[k] = value
-                df_stats_hs.loc[c] = data_stats
-
-                for col in recomb_cols:
-                    if stats[col] == -1 or stats[col] == "":
-                        df_stats_recomb.loc[c, col] = np.nan
-                    else:
-                        df_stats_recomb.loc[c, col] = stats[col]
-
-            df_stats_t_hs = df_stats_hs.transpose()
-            df_stats_t_hs.to_csv(join(self.dirs["records"], f"{filament.name}_homology_search_stats.tsv"), sep="\t", index=True, header=True)
-
-            df_summary = pd.DataFrame(index=homology_search_cols, columns=["mean", "median", "std"])
-            df_summary["mean"] = df_stats_hs.mean().to_list()
-            df_summary["median"] = df_stats_hs.median().to_list()
-            df_summary["std"] = df_stats_hs.std().to_list()
-            df_summary.to_csv(join(self.dirs["records"], f"{filament.name}_homology_search_summary.tsv"), sep="\t", index=True, header=True)
-
-            df_stats_t_recomb = df_stats_recomb.transpose()
-            df_stats_t_recomb.to_csv(join(self.dirs["records"], f"{filament.name}_recombination_stats.tsv"), sep="\t", index=True, header=True)
-
-            aggr_args = {
-                "dloops_dloops": aggr_dlc,
-                "bins_contacts_all": aggr_bins_contacts_all,
-                "bins_contacts_dloops": aggr_bins_contacts_dloops,
-                "filament_name": np.array([filament.name]),
-                "timestep": np.array([timestep]),
-                "timepoints": np.array([timepoints]),
-                "bins": np.array([self._bins_names]),
-                "donors": np.array([self._donors_names])
-            }
-
-            np.savez_compressed(join(self.dirs['records'], f"{filament.name}_aggregated.npz"), **aggr_args)
-
-            for convo in [0, 5, 10, 15, 20, 25]:
-                plot.plot_aggregated_dlc(
-                    mat=aggr_dlc,
-                    donors=self._donors_names,
-                    timestep=timestep,
-                    filament_name=filament.name,
-                    outdir=self.dirs['plots'],
-                    convolution=convo
-                )
-
-            for (mat, attr) in zip([aggr_bins_contacts_all, aggr_bins_contacts_dloops], ["all", "dloops"]):
-                plot.plot_bins_heatmap(
-                    mat=mat,
-                    attr=attr,
-                    bins=self._bins_names,
-                    filament_name=filament.name,
-                    plots_dir=self.dirs['plots'],
-                    timestep=timestep,
-                    timepoints=timepoints,
-                )
+        pp.aggregate_and_plot(self.dirs['records'], self.dirs['plots'])
 
     def one_cell(self, filament_read_only: fl.Filament, cell: int) -> None:
 
