@@ -12,10 +12,17 @@ DEFAULT_CONVOLUTION = 10
 DEFAULT_COLOR_SCALE = 'Viridis'
 
 
-chr_colors = [
+CHR_COLORS_HEX = [
     '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#7f7f7f',
     '#bcbd22', '#17becf', '#aec7e8', '#ffbb78', '#98df8a', '#ff9896', '#c5b0d5', '#c49c94'
 ]
+
+ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI"]
+
+
+def get_color(color, text):
+    s = '$\color{' + str(color) + '}{' + str(text) + '}$'
+    return s
 
 
 def plot_aggregated_dlc(
@@ -60,10 +67,10 @@ def plot_aggregated_dlc(
             height=height
         )
 
-        output_path = join(outdir, f"{filament_name}_on_{donor}_aggregated.png")
+        output_path = join(outdir, f"{filament_name}_on_{donor}_aggregated.pdf")
         if convolution > 0:
-            output_path = output_path.replace('.png', f'_convoluted_{convolution}.png')
-        fig.write_image(output_path, format="png")
+            output_path = output_path.replace('.pdf', f'_convoluted_{convolution}.pdf')
+        fig.write_image(output_path, format="pdf", scale=2)
 
 
 def plot_bins_heatmap(
@@ -111,7 +118,7 @@ def plot_bins_heatmap(
 
     for iib_, b in enumerate(bins):
         chr_num = int(b.split(":")[0]) - 1
-        x_colors.append(chr_colors[chr_num % len(chr_colors)])
+        x_colors.append(CHR_COLORS_HEX[chr_num % len(CHR_COLORS_HEX)])
         if prev_chr != chr_num:
             if prev_chr is not None:
                 chr_ticks_pos.append((iib_ + chr_start) / 2)
@@ -132,6 +139,9 @@ def plot_bins_heatmap(
     fig.add_trace(color_bar, row=2, col=1)
     fig['layout']['yaxis']['autorange'] = "reversed"
 
+    keys = dict(zip(ROMAN, CHR_COLORS_HEX))
+    ticktext_chr = [get_color(v, k) for k, v in keys.items()]
+
     fig.update_layout(
         title=dict(text=f"{filament_name} {attr} contacts per chromosome bins over time", font=dict(size=26)),
         yaxis_title=dict(text="Time (no. unit)", font=dict(size=24)),
@@ -143,7 +153,7 @@ def plot_bins_heatmap(
         xaxis2=dict(
             tickmode="array",
             tickvals=chr_ticks_pos,
-            ticktext=[f"chr{i + 1}" for i in chr_ticks],
+            ticktext=ticktext_chr,
             tickfont=dict(size=16)
         ),
         yaxis=dict(tickfont=dict(size=15)),
@@ -155,8 +165,8 @@ def plot_bins_heatmap(
         plot_bgcolor='rgb(255,255,255)'
     )
 
-    output_path = join(plots_dir, f"{filament_name}_bins_contacts_{attr}.png")
-    fig.write_image(output_path, format="png")
+    output_path = join(plots_dir, f"{filament_name}_bins_contacts_{attr}.pdf")
+    fig.write_image(output_path, format="pdf", scale=2)
 
 
 def plot_trajectories(track_npz, outdir: str) -> None:
@@ -170,7 +180,7 @@ def plot_trajectories(track_npz, outdir: str) -> None:
 
     for attr in attr_list:
         array = track_npz[attr]
-        output_path = join(outdir, f"{name}_{attr}_{cell_id}.png")
+        output_path = join(outdir, f"{name}_{attr}_{cell_id}.pdf")
 
         fig = go.Figure()
         fig.add_trace(
@@ -195,7 +205,7 @@ def plot_trajectories(track_npz, outdir: str) -> None:
             height=DEFAULT_HEIGHT
         )
 
-        fig.write_image(output_path, format="png")
+        fig.write_image(output_path, format="pdf", scale=2)
 
 
 def plot_occupancy_npz(occupancy_dict: dict[any], outdir: str) -> None:
@@ -212,7 +222,7 @@ def plot_occupancy_npz(occupancy_dict: dict[any], outdir: str) -> None:
     prot54_positions[rad54_positions.ravel()] = 5
     prot54_positions[rdh54_positions.ravel()] = 6
 
-    output_path = join(outdir, f"{flt_name}_occupancy_states_cell_{c_id}.png")
+    output_path = join(outdir, f"{flt_name}_occupancy_states_cell_{c_id}.pdf")
 
     colors_mat_all = {
         0: 'rgb(255,255,255)',  # White for free site
@@ -299,4 +309,4 @@ def plot_occupancy_npz(occupancy_dict: dict[any], outdir: str) -> None:
                            xanchor="left",
                            font=dict(size=14, family="Arial Bold"))
 
-    fig.write_image(output_path, format="png")
+    fig.write_image(output_path, format="pdf", scale=2)
