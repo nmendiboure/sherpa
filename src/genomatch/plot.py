@@ -52,7 +52,7 @@ def plot_aggregated_dlc(
         fig.update_layout(
             title=dict(text=title, font=dict(size=22)),
             xaxis_title=dict(text="Time (no. unit)", font=dict(size=22)),
-            yaxis_title=dict(text="Probability of detection", font=dict(size=22)),
+            yaxis_title=dict(text="Probability of detection (%)", font=dict(size=22)),
             plot_bgcolor='white',  # Removing the gray background
             xaxis=dict(tickfont=dict(size=18)),
             yaxis=dict(tickfont=dict(size=18), ),

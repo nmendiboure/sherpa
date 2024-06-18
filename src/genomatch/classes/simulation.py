@@ -182,6 +182,9 @@ class Simu(object):
         # Synchronize all processes
         comm.Barrier()
 
+        # TODO : refactor this part into a separate method
+        # TODO : USE MPI
+        # TODO : allow independent runs of the simulation for this part
         if rank == 0:
             aggr_dlc: np.array(float64) = np.zeros((n_donors, timepoints // timestep), dtype=float64)
             aggr_bins_contacts_all: np.array(int64) = np.zeros((timepoints // timestep, n_bins), dtype=int64)
@@ -270,7 +273,7 @@ class Simu(object):
 
             np.savez_compressed(join(self.dirs['records'], f"{filament.name}_aggregated.npz"), **aggr_args)
 
-            for convo in [0, 5, 10, 15]:
+            for convo in [0, 5, 10, 15, 20, 25]:
                 plot.plot_aggregated_dlc(
                     mat=aggr_dlc,
                     donors=self._donors_names,
