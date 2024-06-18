@@ -153,6 +153,6 @@ def aggregate_and_plot(records_dir: str, plots_dir: str):
 
 
 if __name__ == "__main__":
-    records_dir = "/home/nicolas/Documents/data/genomatch/outputs/LYS2_18-06-2024_10-41-10/4.0e-03_5.0e-02_8.0e-04_3.0e-04_3.0e-04_2.0e-03_2.0e-03_50_3_1_1/records"
-    plots_dir = "/home/nicolas/Documents/data/genomatch/outputs/LYS2_18-06-2024_10-41-10/4.0e-03_5.0e-02_8.0e-04_3.0e-04_3.0e-04_2.0e-03_2.0e-03_50_3_1_1/plots"
+    records_dir = "/home/nicolas/Documents/data/genomatch/outputs/LYS2_18-06-2024_17-15-54/2.0e-02_5.0e-02_1.0e-04_1.0e-05_1.0e-05_2.0e-03_2.0e-03_50_3_1_1/records"
+    plots_dir = "/home/nicolas/Documents/data/genomatch/outputs/LYS2_18-06-2024_17-15-54/2.0e-02_5.0e-02_1.0e-04_1.0e-05_1.0e-05_2.0e-03_2.0e-03_50_3_1_1/plots"
     aggregate_and_plot(records_dir, plots_dir)

@@ -226,10 +226,10 @@ def plot_occupancy_npz(occupancy_dict: dict[any], outdir: str) -> None:
 
     colors_mat_all = {
         0: 'rgb(255,255,255)',  # White for free site
-        1: 'rgb(135,206,250)',  # Light blue for heterologous, not invaded
-        2: 'rgb(144,238,144)',  # Light green for homologous, not invaded
-        3: 'rgb(0,0,200)',  # Blue for heterologous, invaded
-        4: 'rgb(0,100,0)'  # Dark green for homologous, invaded
+        1: 'rgb(10,130,200)',  # Light blue for heterologous, not invaded
+        2: 'rgb(50,200,100)',  # Light green for homologous, not invaded
+        3: 'rgb(0,0,255)',  # Blue for heterologous, invaded
+        4: 'rgb(60,120,60)'  # Dark green for homologous, invaded
     }
     colors_prot54 = {
         5: 'rgb(255,69,0)',  # Red for RAD54
@@ -253,29 +253,34 @@ def plot_occupancy_npz(occupancy_dict: dict[any], outdir: str) -> None:
 
     fig = go.Figure(data=[heatmap_data, prot54_scatter])
     fig.update_layout(
-        title='Position state evolution over time',
-        xaxis_title='Position',
-        yaxis_title='Time',
+        title=dict(text=f"Occupancy matrix of {flt_name}, cell {c_id}", font=dict(size=24)),
         width=DEFAULT_WIDTH,
         height=DEFAULT_HEIGHT,
         margin=dict(l=60, r=50, t=100, b=50),
         plot_bgcolor='rgb(255,255,255)'
     )
 
-    fig.update_xaxes(range=[0, mat.shape[1]], tickfont=dict(size=12))
+    fig.update_xaxes(
+        title=dict(text='ssDNA filament length (nt)', font=dict(size=24)),
+        range=[0, mat.shape[1]],
+        tickfont=dict(size=16)
+    )
+
     y_range = [mat.shape[0], 0]
     y_tickvals = np.arange(0, mat.shape[0], 100)[::-1]
     y_ticktext = np.array([str(i * timestep) for i in y_tickvals])
     fig.update_yaxes(
+        title=dict(text='Time (no. unit)', font=dict(size=24)),
         range=y_range,
         tickmode='array',
         tickvals=y_tickvals,
         ticktext=y_ticktext,
-        tickfont=dict(size=12))
+        tickfont=dict(size=16)
+    )
 
     legend_x, legend_y = 0.3, 1.04
-    square_size = 0.015
-    gap = 0.03
+    square_size = 0.026
+    gap = 0.04
 
     all_colors = colors_mat | colors_prot54
     for i, (state, color) in enumerate(all_colors.items()):
@@ -299,14 +304,14 @@ def plot_occupancy_npz(occupancy_dict: dict[any], outdir: str) -> None:
                            y=legend_y,
                            xref="paper", yref="paper",
                            text={0: "Free site",
-                                 1: "Heterologous, not invaded",
-                                 2: "Homologous, not invaded",
-                                 3: "Heterologous, invaded",
-                                 4: "Homologous, invaded",
+                                 1: "Heterologous",
+                                 2: "Homologous",
+                                 3: "Heterologous D-loop",
+                                 4: "Homologous D-loop",
                                  5: "RAD54",
                                  6: "RDH54"}[state],
                            showarrow=False,
                            xanchor="left",
-                           font=dict(size=14, family="Arial Bold"))
+                           font=dict(size=22, family="Arial Bold"))
 
     fig.write_image(output_path, format="pdf", scale=2)
