@@ -19,24 +19,25 @@ logger = log.logger
 #   Set as None to avoid SettingWithCopyWarning
 pd.options.mode.chained_assignment = None
 
-chr_16_lengths = {
-    1: 230218,
-    2: 813184,
-    3: 316620,
-    4: 1531933,
-    5: 576874,
-    6: 270161,
-    7: 1090940,
-    8: 562643,
-    9: 439888,
-    10: 745751,
-    11: 666816,
-    12: 1078177,
-    13: 924431,
-    14: 784333,
-    15: 1091291,
-    16: 948066
+CHR_LENGTHS = {
+    1: 230218, 2: 813184, 3: 316620, 4: 1531933, 5: 576874,
+    6: 270161, 7: 1090940, 8: 562643, 9: 439888,
+    10: 745751, 11: 666816, 12: 1078177, 13: 924431,
+    14: 784333, 15: 1091291, 16: 948066
 }
+
+DEFAULT_WIDTH = 1920
+DEFAULT_HEIGHT = 1080
+DEFAULT_CONVOLUTION = 10
+DEFAULT_COLOR_SCALE = 'Viridis'
+
+
+CHR_COLORS_HEX = [
+    '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#7f7f7f',
+    '#bcbd22', '#17becf', '#aec7e8', '#ffbb78', '#98df8a', '#ff9896', '#c5b0d5', '#c49c94'
+]
+
+ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI"]
 
 
 def build_bins_from_genome(bin_size: int):
@@ -97,10 +98,6 @@ def rebin_contacts(df_unbinned: pd.DataFrame, bin_size: int):
 
 
 def display_sshic_contacts(df: pd.DataFrame, plot_path: str):
-    chr_colors = [
-        '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#7f7f7f',
-        '#bcbd22', '#17becf', '#aec7e8', '#ffbb78', '#98df8a', '#ff9896', '#c5b0d5', '#c49c94'
-    ]
 
     # Create the subplot for both the line plot and the color bar
     fig = make_subplots(rows=2, cols=1, row_heights=[0.92, 0.03],
@@ -115,7 +112,7 @@ def display_sshic_contacts(df: pd.DataFrame, plot_path: str):
     chr_start = 0
     for i, chrom in enumerate(df["chr"]):
         chr_num = int(chrom[3:]) - 1
-        x_colors.append(chr_colors[chr_num % len(chr_colors)])
+        x_colors.append(CHR_COLORS_HEX[chr_num % len(CHR_COLORS_HEX)])
         if prev_chr != chr_num:
             if prev_chr is not None:
                 chr_ticks_pos.append(df['genome_bins'].iloc[chr_start + ((i - chr_start) // 2)])
@@ -139,13 +136,13 @@ def display_sshic_contacts(df: pd.DataFrame, plot_path: str):
     fig.update_layout(
         yaxis_title="Contact Frequencies",
         xaxis=dict(
-            tickfont=dict(size=10)
+            tickfont=dict(size=14)
         ),
         xaxis2=dict(
             tickmode="array",
             tickvals=chr_ticks_pos,
             ticktext=chr_ticks,
-            tickfont=dict(size=11)
+            tickfont=dict(size=14)
         ),
         yaxis2=dict(
             showticklabels=False,
@@ -154,8 +151,9 @@ def display_sshic_contacts(df: pd.DataFrame, plot_path: str):
         yaxis_showgrid=False,
         barmode='stack',
         hovermode='x',
-        width=1400,
-        height=660
+        width=DEFAULT_WIDTH,
+        height=DEFAULT_HEIGHT,
+        plot_bgcolor='rgb(255,255,255)'
     )
 
     fig.write_image(plot_path)
@@ -195,7 +193,7 @@ def sshic_format(
 
 def split_chr_in_bins(bin_size: int) -> list:
     chr_bins = []
-    for chr_id, size in chr_16_lengths.items():
+    for chr_id, size in CHR_LENGTHS.items():
         nb_bins = size // bin_size + 1
         for bin_ in range(nb_bins):
             chr_bins.append(f"chr{chr_id}_{bin_*bin_size}_{(bin_ + 1) * bin_size}")

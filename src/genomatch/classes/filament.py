@@ -10,6 +10,8 @@ import genomatch.classes.fragment as fg
 import genomatch.classes.track as tr
 
 DEFAULT_SEQUENCE = "CHANGE-ME-NOW!"
+DEFAULT_WIDTH = 1920
+DEFAULT_HEIGHT = 1080
 
 
 class Filament(object):
@@ -187,8 +189,8 @@ class Filament(object):
                 zeroline=False,
             ),
             plot_bgcolor='rgba(0,0,0,0)',
-            width=1200,
-            height=600,
+            width=DEFAULT_WIDTH,
+            height=DEFAULT_HEIGHT,
             legend=dict(
                 x=1.02,
                 y=1,
