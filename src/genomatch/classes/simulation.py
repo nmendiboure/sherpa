@@ -7,10 +7,6 @@ import numpy
 import shutil
 import sys
 import tarfile
-import yaml
-import numpy as np
-import pandas as pd
-from numpy import int64, float64
 
 from os.path import join
 from datetime import datetime
@@ -26,6 +22,10 @@ import genomatch.core as core
 import genomatch.postprocess as pp
 
 logger = log.logger
+
+COMM = MPI.COMM_WORLD
+RANK = COMM.Get_rank()
+SIZE = COMM.Get_size()
 
 
 class Simu(object):
@@ -147,19 +147,6 @@ class Simu(object):
     """
 
     def one_filament(self, filament: fl.Filament) -> None:
-        # ALIAS
-        n_cells = self.protocol.n_cells
-        timepoints = self.protocol.n_timepoints
-        timestep = self.protocol.timestep_capture
-        n_bins = len(self._bins_names)
-        n_donors = len(self._donors_names)
-
-        comm = MPI.COMM_WORLD
-        rank = comm.Get_rank()
-        size = comm.Get_size()
-
-        cells_per_rank = n_cells // size
-        extra_cells = n_cells % size
 
         filament.occupancy = tr.Occupancy(
             n_tp=self.protocol.n_timepoints,
@@ -168,11 +155,15 @@ class Simu(object):
             flt_name=filament.name,
         )
 
-        if rank < extra_cells:
-            start_cell = rank * (cells_per_rank + 1)
+        n_cells = self.protocol.n_cells
+        cells_per_rank = n_cells // SIZE
+        extra_cells = n_cells % SIZE
+
+        if RANK < extra_cells:
+            start_cell = RANK * (cells_per_rank + 1)
             end_cell = start_cell + cells_per_rank + 1
         else:
-            start_cell = rank * cells_per_rank + extra_cells
+            start_cell = RANK * cells_per_rank + extra_cells
             end_cell = start_cell + cells_per_rank
 
         local_cells = range(start_cell, end_cell)
@@ -180,12 +171,14 @@ class Simu(object):
             self.one_cell(filament, cell)
 
         # Synchronize all processes
-        comm.Barrier()
-        if rank == 0:
-            logger.info(f"Process {rank} finished running filament {filament.name}")
+        COMM.Barrier()
+        if RANK == 0:
+            logger.info(f"Process {RANK} :")
+            logger.info(f"Finished running filament {filament.name}")
             logger.info(f"Running post-processing on filament {filament.name}")
             logger.info(f"Aggregating and plotting data for filament {filament.name}")
-            pp.aggregate_and_plot(self.dirs['records'], self.dirs['plots'])
+
+        pp.aggregate_and_plot(self.dirs['records'], self.dirs['plots'])
 
     def one_cell(self, filament_read_only: fl.Filament, cell: int) -> None:
 
@@ -290,11 +283,8 @@ class Simu(object):
         gc.collect()
 
     def run(self):
-        comm = MPI.COMM_WORLD
-        rank = comm.Get_rank()
-
         # init
-        if rank == 0:
+        if RANK == 0:
             self._cells_to_plot = random.sample(
                 range(self.protocol.n_cells),
                 min(self.protocol.n_traj, self.protocol.n_cells)
@@ -318,18 +308,17 @@ class Simu(object):
             self.filaments = None
 
         # Broadcast shared data to all processes
-        self._cells_to_plot = comm.bcast(self._cells_to_plot, root=0)
-        self.dirs = comm.bcast(self.dirs, root=0)
-        self.filaments = comm.bcast(self.filaments, root=0)
+        self._cells_to_plot = COMM.bcast(self._cells_to_plot, root=0)
+        self.dirs = COMM.bcast(self.dirs, root=0)
+        self.filaments = COMM.bcast(self.filaments, root=0)
 
         for filament in self.filaments:
             self.one_filament(filament)
 
         # Finalize
-        if rank == 0:
+        if RANK == 0:
             if self.protocol.profiler:
                 profiler.disable()
                 profiler.dump_stats(join(self.dirs['simu'], self.name + '.prof'))
             if self.protocol.compress:
                 self.compress()
-
