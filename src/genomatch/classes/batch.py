@@ -161,7 +161,10 @@ class Batch(object):
 
         config = utils.read_yaml(config_path)
         batch = config["batch"]
-        self.uid = batch["name"] + "_" + datetime.now().strftime('%d-%m-%Y_%H-%M-%S')
+        if utils.is_debug():
+            self.uid = f"{batch['name']}_DEBUG_{datetime.now().strftime('%d-%m-%Y')}"
+        else:
+            self.uid = batch["name"] + "_" + datetime.now().strftime('%d-%m-%Y_%H-%M-%S')
 
         batch_params = batch["params"]
         self.protocol.build(**batch_params)
