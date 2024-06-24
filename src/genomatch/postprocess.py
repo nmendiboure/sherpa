@@ -1,27 +1,50 @@
-import numpy as np
-import pandas as pd
-from numpy import int64, float64
-from os.path import join
 import os
 import yaml
+import numpy as np
+import pandas as pd
+from mpi4py import MPI
+from os.path import join
 import genomatch.plot as plot
+from numpy import int64, float64
+
+COMM = MPI.COMM_WORLD
+RANK = COMM.Get_rank()
+SIZE = COMM.Get_size()
+
+HOMOLOGY_SEARCH_COLS = [
+    "associations_count",
+    "10%_homologous_timepoint",
+    "25%_homologous_timepoint",
+    "50%_homologous_timepoint",
+    "dloops_count",
+    "dloops_homologous_count",
+    "1st_dloop_timepoint",
+    "1st_dloop_homologous_timepoint",
+    "dloops_heterologous_average_size",
+    "dloops_homologous_average_size",
+    "koff1_disruptions_count",
+    "koff2_disruptions_count",
+]
+
+RECOMB_COLS = [
+    "recombination_trigger_timepoint",
+    "recombination_location",
+    "recombination_donor"
+]
 
 
-def get_information_from_records(records_dir: str) -> tuple[list[str], list[str], int, int, str, int]:
+def get_information_from_records(records_dir: str) -> tuple:
     npz_files = [f for f in sorted(os.listdir(records_dir)) if "track_traj" in f and f.endswith(".npz")]
-    if len(npz_files) == 0:
+    if not npz_files:
         raise FileNotFoundError(f"No trajectory files found in {records_dir}")
     one_npz = np.load(join(records_dir, npz_files[0]), allow_pickle=True)
-    bins_names = one_npz["bins"]
-    donors_names = one_npz["donors"]
-    timepoints = one_npz["timepoints"][0]
-    timestep = one_npz["timestep"][0]
-    filament_name = one_npz["filament_name"][0]
-    filament_size = one_npz["filament_size"][0]
-    return bins_names, donors_names, timepoints, timestep, filament_name, filament_size
+    return (
+        one_npz["bins"], one_npz["donors"], one_npz["timepoints"][0],
+        one_npz["timestep"][0], one_npz["filament_name"][0], one_npz["filament_size"][0]
+    )
 
 
-def get_all_cells_ids(records_dir: str) -> tuple[list[int], list[int]]:
+def get_all_cells_ids(records_dir: str) -> tuple:
     list_files = os.listdir(records_dir)
     yaml_files = [f for f in list_files if f.endswith(".yaml")]
     cells_list = sorted([int(f.split("_")[-1].split(".")[0]) for f in yaml_files])
@@ -30,45 +53,48 @@ def get_all_cells_ids(records_dir: str) -> tuple[list[int], list[int]]:
 
 
 def aggregate_and_plot(records_dir: str, plots_dir: str):
-    if not os.path.exists(records_dir):
-        raise FileNotFoundError(f"Records directory {records_dir} not found.")
+    if RANK == 0:
+        if not os.path.exists(records_dir):
+            raise FileNotFoundError(f"Records directory {records_dir} not found.")
 
-    bins_names, donors_names, timepoints, timestep, filament_name, filament_size = get_information_from_records(records_dir)
-    n_bins = len(bins_names)
-    n_donors = len(donors_names)
+        bins_names, donors_names, timepoints, timestep, filament_name, filament_size = get_information_from_records(
+            records_dir)
+        n_bins = len(bins_names)
+        n_donors = len(donors_names)
 
-    cells_list, single_cell_to_plot = get_all_cells_ids(records_dir)
-    n_cells = len(cells_list)
+        cells_list, single_cell_to_plot = get_all_cells_ids(records_dir)
+        n_cells = len(cells_list)
 
-    aggr_dlc: np.array(float64) = np.zeros((n_donors, timepoints // timestep), dtype=float64)
-    aggr_bins_contacts_all: np.array(int64) = np.zeros((timepoints // timestep, n_bins), dtype=int64)
-    aggr_bins_contacts_dloops: np.array(int64) = np.zeros((timepoints // timestep, n_bins), dtype=int64)
+        aggr_dlc = np.zeros((n_donors, timepoints // timestep), dtype=float64)
+        aggr_bins_contacts_all = np.zeros((timepoints // timestep, n_bins), dtype=int64)
+        aggr_bins_contacts_dloops = np.zeros((timepoints // timestep, n_bins), dtype=int64)
 
-    homology_search_cols = [
-        "associations_count",
-        "10%_homologous_timepoint",
-        "25%_homologous_timepoint",
-        "50%_homologous_timepoint",
-        "dloops_count",
-        "dloops_homologous_count",
-        "1st_dloop_timepoint",
-        "1st_dloop_homologous_timepoint",
-        "dloops_heterologous_average_size",
-        "dloops_homologous_average_size",
-        "koff1_disruptions_count",
-        "koff2_disruptions_count",
-    ]
+        df_stats_hs = pd.DataFrame(columns=HOMOLOGY_SEARCH_COLS)
+        df_stats_recomb = pd.DataFrame(index=range(n_cells), columns=RECOMB_COLS)
 
-    recomb_cols = [
-        "recombination_trigger_timepoint",
-        "recombination_location",
-        "recombination_donor"
-    ]
+    else:
+        bins_names = donors_names = cells_list = single_cell_to_plot = None
+        timepoints = timestep = filament_name = filament_size = n_bins = n_donors = n_cells = None
+        aggr_dlc = aggr_bins_contacts_all = aggr_bins_contacts_dloops = df_stats_hs = df_stats_recomb = None
 
-    df_stats_hs = pd.DataFrame(columns=homology_search_cols)
-    df_stats_recomb = pd.DataFrame(index=range(n_cells), columns=recomb_cols)
+    (bins_names, donors_names, timepoints, timestep, filament_name, filament_size,
+     n_bins, n_donors, n_cells, cells_list, single_cell_to_plot) = COMM.bcast(
+        [bins_names, donors_names, timepoints, timestep, filament_name, filament_size,
+         n_bins, n_donors, n_cells, cells_list, single_cell_to_plot], root=0)
 
-    for c in cells_list:
+    aggr_dlc = COMM.bcast(aggr_dlc, root=0)
+    aggr_bins_contacts_all = COMM.bcast(aggr_bins_contacts_all, root=0)
+    aggr_bins_contacts_dloops = COMM.bcast(aggr_bins_contacts_dloops, root=0)
+    df_stats_hs = COMM.bcast(df_stats_hs, root=0)
+    df_stats_recomb = COMM.bcast(df_stats_recomb, root=0)
+
+    cells_per_rank = n_cells // SIZE
+    extra_cells = n_cells % SIZE
+    start_cell = RANK * cells_per_rank + min(RANK, extra_cells)
+    end_cell = start_cell + cells_per_rank + (1 if RANK < extra_cells else 0)
+    local_cells = cells_list[start_cell:end_cell]
+
+    for c in local_cells:
         # track about trajectory and occupancy
         npz_traj_path = join(records_dir, f"{filament_name}_track_traj_cell_{c}.npz")
         npz_traj = np.load(npz_traj_path, allow_pickle=True)
@@ -82,77 +108,72 @@ def aggregate_and_plot(records_dir: str, plots_dir: str):
             npz_occu_path = join(records_dir, f"{filament_name}_occupancy_matrix_cell_{c}.npz")
             npz_occu = np.load(npz_occu_path, allow_pickle=True)
             plot.plot_occupancy_npz(npz_occu, plots_dir)
-            del npz_occu
-        del npz_traj
 
         # track about recombination and homology search stats
         yaml_stats_path = join(records_dir, f"{filament_name}_track_stats_cell_{c}.yaml")
-        stats = yaml.safe_load(open(yaml_stats_path, 'r'))
-        data_stats: np.array(float) = np.zeros(len(homology_search_cols), dtype=float64)
-        for k, key in enumerate(homology_search_cols):
-            value = stats.get(key)
-            if value == -1:
-                value = np.nan
-            data_stats[k] = value
+        with open(yaml_stats_path, 'r') as f:
+            stats = yaml.safe_load(f)
+
+        data_stats = [stats.get(key, np.nan) if stats.get(key) != -1 else np.nan for key in HOMOLOGY_SEARCH_COLS]
         df_stats_hs.loc[c] = data_stats
 
-        for col in recomb_cols:
-            if stats[col] == -1 or stats[col] == "":
-                df_stats_recomb.loc[c, col] = np.nan
-            else:
-                df_stats_recomb.loc[c, col] = stats[col]
+        for col in RECOMB_COLS:
+            df_stats_recomb.loc[c, col] = stats.get(col, np.nan) if stats.get(col) != -1 else np.nan
 
-    df_stats_t_hs = df_stats_hs.transpose()
-    df_stats_t_hs.to_csv(join(records_dir, f"{filament_name}_homology_search_stats.tsv"), sep="\t",
-                         index=True, header=True)
-
-    df_summary = pd.DataFrame(index=homology_search_cols, columns=["mean", "median", "std"])
-    df_summary["mean"] = df_stats_hs.mean().to_list()
-    df_summary["median"] = df_stats_hs.median().to_list()
-    df_summary["std"] = df_stats_hs.std().to_list()
-    df_summary.to_csv(join(records_dir, f"{filament_name}_homology_search_summary.tsv"), sep="\t",
-                      index=True, header=True)
-
-    df_stats_t_recomb = df_stats_recomb.transpose()
-    df_stats_t_recomb.to_csv(join(records_dir, f"{filament_name}_recombination_stats.tsv"), sep="\t",
+    # gather all the data
+    COMM.Barrier()
+    if RANK == 0:
+        df_stats_t_hs = df_stats_hs.transpose()
+        df_stats_t_hs.to_csv(join(records_dir, f"{filament_name}_homology_search_stats.tsv"), sep="\t",
                              index=True, header=True)
 
-    aggr_args = {
-        "dloops_dloops": aggr_dlc,
-        "bins_contacts_all": aggr_bins_contacts_all,
-        "bins_contacts_dloops": aggr_bins_contacts_dloops,
-        "filament_name": np.array([filament_name]),
-        "timestep": np.array([timestep]),
-        "timepoints": np.array([timepoints]),
-        "bins": np.array([bins_names]),
-        "donors": np.array([donors_names])
-    }
+        df_summary = pd.DataFrame(index=HOMOLOGY_SEARCH_COLS, columns=["mean", "median", "std"])
+        df_summary["mean"] = df_stats_hs.mean().to_list()
+        df_summary["median"] = df_stats_hs.median().to_list()
+        df_summary["std"] = df_stats_hs.std().to_list()
+        df_summary.to_csv(join(records_dir, f"{filament_name}_homology_search_summary.tsv"), sep="\t",
+                          index=True, header=True)
 
-    np.savez_compressed(join(records_dir, f"{filament_name}_aggregated.npz"), **aggr_args)
+        df_stats_t_recomb = df_stats_recomb.transpose()
+        df_stats_t_recomb.to_csv(join(records_dir, f"{filament_name}_recombination_stats.tsv"), sep="\t",
+                                 index=True, header=True)
 
-    for convo in [0, 5, 10, 15, 20, 25]:
-        plot.plot_aggregated_dlc(
-            mat=aggr_dlc,
-            donors=donors_names,
-            timestep=timestep,
-            filament_name=filament_name,
-            outdir=plots_dir,
-            convolution=convo
-        )
+        aggr_args = {
+            "dloops_dloops": aggr_dlc,
+            "bins_contacts_all": aggr_bins_contacts_all,
+            "bins_contacts_dloops": aggr_bins_contacts_dloops,
+            "filament_name": np.array([filament_name]),
+            "timestep": np.array([timestep]),
+            "timepoints": np.array([timepoints]),
+            "bins": np.array([bins_names]),
+            "donors": np.array([donors_names])
+        }
 
-    for (mat, attr) in zip([aggr_bins_contacts_all, aggr_bins_contacts_dloops], ["all", "dloops"]):
-        plot.plot_bins_heatmap(
-            mat=mat,
-            attr=attr,
-            bins=bins_names,
-            filament_name=filament_name,
-            plots_dir=plots_dir,
-            timestep=timestep,
-            timepoints=timepoints,
-        )
+        np.savez_compressed(join(records_dir, f"{filament_name}_aggregated.npz"), **aggr_args)
+
+        for convo in [0, 5, 10, 15, 20, 25]:
+            plot.plot_aggregated_dlc(
+                mat=aggr_dlc,
+                donors=donors_names,
+                timestep=timestep,
+                filament_name=filament_name,
+                outdir=plots_dir,
+                convolution=convo
+            )
+
+        for (mat, attr) in zip([aggr_bins_contacts_all, aggr_bins_contacts_dloops], ["all", "dloops"]):
+            plot.plot_bins_heatmap(
+                mat=mat,
+                attr=attr,
+                bins=bins_names,
+                filament_name=filament_name,
+                plots_dir=plots_dir,
+                timestep=timestep,
+                timepoints=timepoints,
+            )
 
 
 if __name__ == "__main__":
-    records_dir = "/home/nicolas/Documents/data/genomatch/outputs/LYS2_18-06-2024_17-15-54/2.0e-02_5.0e-02_1.0e-04_1.0e-05_1.0e-05_2.0e-03_2.0e-03_50_3_1_1/records"
-    plots_dir = "/home/nicolas/Documents/data/genomatch/outputs/LYS2_18-06-2024_17-15-54/2.0e-02_5.0e-02_1.0e-04_1.0e-05_1.0e-05_2.0e-03_2.0e-03_50_3_1_1/plots"
-    aggregate_and_plot(records_dir, plots_dir)
+    records_dir_ = "/home/nicolas/Documents/data/genomatch/outputs/LYS2_18-06-2024_17-15-54/2.0e-02_5.0e-02_1.0e-04_1.0e-05_1.0e-05_2.0e-03_2.0e-03_50_3_1_1/records"
+    plots_dir_ = "/home/nicolas/Documents/data/genomatch/outputs/LYS2_18-06-2024_17-15-54/2.0e-02_5.0e-02_1.0e-04_1.0e-05_1.0e-05_2.0e-03_2.0e-03_50_3_1_1/plots"
+    aggregate_and_plot(records_dir_, plots_dir_)
