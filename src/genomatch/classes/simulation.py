@@ -1,12 +1,12 @@
-import cProfile
-import copy
 import os
 import gc
-import random
+import sys
+import copy
 import numpy
 import shutil
-import sys
+import random
 import tarfile
+import cProfile
 
 from os.path import join
 from datetime import datetime
@@ -28,6 +28,9 @@ logger = log.logger
 COMM = MPI.COMM_WORLD
 RANK = COMM.Get_rank()
 SIZE = COMM.Get_size()
+
+DSB_CHR = 5
+DSB_SITE = 116167
 
 
 class Simu(object):
@@ -194,6 +197,9 @@ class Simu(object):
         timestep_capture: int = self.protocol.timestep_capture
         bin_hopping: int = self.protocol.hop
 
+        dsb_bin_name = str(DSB_CHR) + ':' + str(DSB_SITE // self.genome.binsize * self.genome.binsize)
+        dsb_bin_idx = self.genome.bins_to_idx[dsb_bin_name]
+
         # Unique SEED
         seed = self.make_seed(
             seed=self.protocol.seed,
@@ -224,10 +230,16 @@ class Simu(object):
         recombination = False
         h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
         for t in range(n_timepoints):
-
+            # Every bin_hopping timepoints, the filament can move to another bin
+            # and uses its HI-C map 4C like profile to weight the next contacts it will make
             if t % bin_hopping == 0:
-                # change randomly the position of the filament in the genome
-                filament.move(hic_matrix=self.hicmap)
+                if t % 2 * bin_hopping == 0:
+                    # comes back to initial dsb positions
+                    filament.move(hic_matrix=self.hicmap, destination_bin_id=dsb_bin_idx)
+                else:
+                    new_bin_idx = int(random.random() * len(self._bins_names))
+                    # change randomly the position of the filament in the genome
+                    filament.move(hic_matrix=self.hicmap, destination_bin_id=new_bin_idx)
 
             for h in range(h_trials):
                 rr = random.random()

@@ -95,14 +95,12 @@ class Filament(object):
         submatrix_index = np.array([all_keys.index(kmer) for kmer in self.kmers_list])
         self.kmers_occ_freq_matrix = kmerus["matrix"][submatrix_index, :]
 
-    def move(self, hic_matrix: np.ndarray):
-        n_bins = hic_matrix.shape[1]
-        new_bin_id = int(random.random() * n_bins)
-        if new_bin_id == self.current_bin_id:
+    def move(self, hic_matrix: np.ndarray, destination_bin_id: int):
+        if destination_bin_id == self.current_bin_id:
             return
 
-        self.current_bin_id = new_bin_id
-        hic_viewpoint = hic_matrix[new_bin_id, :]
+        self.current_bin_id = destination_bin_id
+        hic_viewpoint = hic_matrix[self.current_bin_id, :]
         self.kmers_x_hic_matrix = self.kmers_occ_freq_matrix * hic_viewpoint
         self.kmers_x_hic_cumu_matrix = np.cumsum(self.kmers_x_hic_matrix, axis=1)
 
