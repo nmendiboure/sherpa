@@ -37,6 +37,7 @@ COMM = MPI.COMM_WORLD
 RANK = COMM.Get_rank()
 SIZE = COMM.Get_size()
 
+
 def split_chr_in_bins(bin_size: int) -> list:
     chr_bins = []
     for chr_id, size in CHR_LENGTHS.items():
@@ -149,8 +150,8 @@ def normalize_scn_dense(M, iterations=50):
         sums_col = sumcols[None, :] * np.ones(sumcols.shape)[:, None]
         s[maskcols] = 1.0 * s[maskcols] / sums_col[maskcols]
 
-    s_min, s_max = s.min(), s.max()
-    s = (s - s_min) / (s_max - s_min)
+    s = (s + s.T) / 2
+
     return s
 
 
@@ -184,9 +185,15 @@ def plot_heatmap(matrix, log: bool = False):
 
 
 def kmerize(
-        genome_path: str, ksize: int, binning: str, sparse_path: str,
-        frag_path: str, info_contigs: str, output_dir: str = None,
-        force: bool = False, plot: bool = False
+        genome_path: str,
+        ksize: int,
+        binning: str,
+        sparse_path: str,
+        frag_path: str,
+        info_contigs: str,
+        output_dir: str = None,
+        force: bool = False,
+        plot: bool = False
 ) -> None:
 
     if RANK == 0:
@@ -243,6 +250,7 @@ def kmerize(
                 hic_mat = np.delete(hic_mat, index_to_remove, axis=1)
 
         normed_hic_mat = normalize_scn_dense(hic_mat)
+        normed_hic_mat = np.round(normed_hic_mat, 8)
         if plot:
             plot_heatmap(normed_hic_mat)
 
