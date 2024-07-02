@@ -34,33 +34,43 @@ class Kmerize(AbstractCommand):
     in a fixed size bin.
 
     Usage:
-        kmerize -g GENOME -s SSHIC -p PROBES... [-k KSIZE] [-b BINSIZE] [-F] [-o OUTPUT] [-t THREADS]
+        kmerize -b BINNING -c CHROM -s SPARSE -g GENOME -f FRAGS -k KSIZE [-F] [-o OUTPUT] [-P]
 
     Arguments:
-        -g GENOME, --genome GENOME              Path to the genome file
-        -k KSIZE, --ksize KSIZE                 Size of the k-mer [default: 8]
-        -p PROBES, --probes PROBES              List of probes to keep for hic contacts
-                                                (e.g., keep only the 4 best probes on left DSB side etc ..)
-        -s SSHIC, --sshic-path SSHIC            Path to the Hi-C file containing
-                                                contacts between filament and genome
+        -b BINNING, --binning BINNING               Rebin the Hi-C sparse matrix.
+                                                    Need to specify a unit among those bp|kb|Mb
+                                                    [default: 20kb]
 
+        -c CHROM, --chroms CHROM                    Path to the chromosome sizes file (info_contig)
 
+        -s SPARSE, --sparse SPARSE                  Path to the sparse matrix file (hicstuff graal output, .txt)
+
+        -g GENOME, --genome GENOME                  Path to the genome file
+
+        -f FRAGS, --frags FRAGS                     Path to the fragments file (frags.txt)
+
+        -k KSIZE, --ksize KSIZE                     Size of the k-mer [default: 8]
 
     Options:
-        -b BINSIZE, --binsize BINSIZE           Size of the bins [default: 20000]
-        -F, --force                             Force the overwrite of the output file
-                                                [default: False]
-        -o OUTPUT, --output OUTPUT              Path to the output file
+        -F, --force                                 Force the overwrite of the output file [default: False]
+
+        -o OUTPUT, --output OUTPUT                  Path to the output file
+
+        -P, --plot                                  Plot the distribution of the k-mers [default: False]
+
+
     """
 
     def execute(self):
         km.kmerize(
             genome_path=self.args["--genome"],
-            sshic_path=self.args["--sshic-path"],
-            probes=self.args["--probes"],
+            sparse_path=self.args["--sparse"],
+            frag_path=self.args["--frags"],
+            info_contigs=self.args["--chroms"],
             ksize=int(self.args["--ksize"]),
-            bin_size=int(self.args["--binsize"]),
             force=self.args["--force"],
+            binning=self.args["--binning"],
+            plot=self.args["--plot"],
             output_dir=self.args["--output"],
         )
 

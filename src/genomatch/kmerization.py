@@ -1,23 +1,25 @@
-import os
+import re
+import subprocess
 from os.path import join, dirname, exists
-import pickle
-import numpy as np
 import pandas as pd
-import plotly.graph_objs as go
-from plotly.subplots import make_subplots
+import numpy as np
+import scipy.sparse as sp
+import matplotlib.pyplot as plt
+import seaborn as sns
 from itertools import product
-
 from mpi4py import MPI
 
 import genomatch.classes.genome as gn
-import genomatch.common.utils as ut
 import genomatch.common.regex as rg
 import genomatch.common.log as log
 
 logger = log.logger
 
-#   Set as None to avoid SettingWithCopyWarning
-pd.options.mode.chained_assignment = None
+EXCLUDE_CHR = ['mitochondrion', '2_micron']
+DEFAULT_WIDTH = 1920
+DEFAULT_HEIGHT = 1080
+DEFAULT_CONVOLUTION = 10
+DEFAULT_COLOR_SCALE = 'Viridis'
 
 CHR_LENGTHS = {
     1: 230218, 2: 813184, 3: 316620, 4: 1531933, 5: 576874,
@@ -31,161 +33,9 @@ CHR_COLORS_HEX = [
     '#bcbd22', '#17becf', '#aec7e8', '#ffbb78', '#98df8a', '#ff9896', '#c5b0d5', '#c49c94'
 ]
 
-DEFAULT_WIDTH = 1920
-DEFAULT_HEIGHT = 1080
-DEFAULT_CONVOLUTION = 10
-DEFAULT_COLOR_SCALE = 'Viridis'
-
-
-def build_bins_from_genome(bin_size: int):
-
-    chr_sizes = {
-        "chr1": 230218, "chr2": 813184, "chr3": 316620, "chr4": 1531933, "chr5": 576874, "chr6": 270161,
-        "chr7": 1090940, "chr8": 562643, "chr9": 439888, "chr10": 745751, "chr11": 666816, "chr12": 1078177,
-        "chr13": 924431, "chr14": 784333, "chr15": 1091291, "chr16": 948066, "2_micron": 6318,
-        "mitochondrion": 85779, "chr_artificial": 7828
-    }
-
-    chr_list: list[str] = []
-    chr_bins: list[int] = []
-    for c, l in chr_sizes.items():
-        chr_list.append([c] * (l // bin_size + 1))
-        chr_bins.append(np.arange(0, (l // bin_size + 1) * bin_size, bin_size))
-    chr_list = np.concatenate(chr_list)
-    chr_bins = np.concatenate(chr_bins)
-    df_res = pd.DataFrame({
-        'chr': chr_list,
-        'chr_bins': chr_bins,
-        'genome_bins': np.arange(0, len(chr_bins)*bin_size, bin_size)
-    })
-    return df_res
-
-
-def rebin_contacts(df_unbinned: pd.DataFrame, bin_size: int):
-
-    df_binned_template = build_bins_from_genome(bin_size)
-    df_unbinned["end"] = df_unbinned["start"] + df_unbinned["sizes"]
-    df_unbinned["start_bin"] = df_unbinned["start"] // bin_size * bin_size
-    df_unbinned["end_bin"] = df_unbinned["end"] // bin_size * bin_size
-
-    df_cross_bins = df_unbinned[df_unbinned["start_bin"] != df_unbinned["end_bin"]].copy()
-    df_in_bin = df_unbinned.drop(df_cross_bins.index)
-    df_in_bin["chr_bins"] = df_in_bin["start_bin"]
-
-    df_cross_bins_a = df_cross_bins.copy()
-    df_cross_bins_b = df_cross_bins.copy()
-    df_cross_bins_a["chr_bins"] = df_cross_bins["start_bin"]
-    df_cross_bins_b["chr_bins"] = df_cross_bins["end_bin"]
-
-    fragments_columns = df_unbinned.filter(regex='^\d+$').columns.to_list()
-    correction_factors = (df_cross_bins_b["end"] - df_cross_bins_b["chr_bins"]) / df_cross_bins_b["sizes"]
-    for c in fragments_columns:
-        df_cross_bins_a[c] *= (1 - correction_factors)
-        df_cross_bins_b[c] *= correction_factors
-
-    df_binned_contacts = pd.concat([df_cross_bins_a, df_cross_bins_b, df_in_bin])
-    df_binned_contacts.drop(columns=["start_bin", "end_bin"], inplace=True)
-
-    df_binned_contacts = df_binned_contacts.groupby(["chr", "chr_bins"]).sum().reset_index()
-    df_binned_contacts = ut.sort_by_chr(df_binned_contacts, 'chr_bins')
-    df_binned_contacts = pd.merge(df_binned_template, df_binned_contacts,  on=['chr', 'chr_bins'], how='left')
-    df_binned_contacts.drop(columns=["start", "end", "sizes"], inplace=True)
-    df_binned_contacts.fillna(0, inplace=True)
-    return df_binned_contacts
-
-
-def display_sshic_contacts(df: pd.DataFrame, plot_path: str):
-
-    # Create the subplot for both the line plot and the color bar
-    fig = make_subplots(rows=2, cols=1, row_heights=[0.92, 0.03],
-                        vertical_spacing=0.05, specs=[[{'type': 'xy'}], [{'type': 'bar'}]])
-
-    curve = go.Scatter(x=df['genome_bins'], y=df['frequencies'], mode='lines', showlegend=False)
-
-    x_colors = []
-    chr_ticks = []
-    chr_ticks_pos = []
-    prev_chr = None
-    chr_start = 0
-    for i, chrom in enumerate(df["chr"]):
-        chr_num = int(chrom[3:]) - 1
-        x_colors.append(CHR_COLORS_HEX[chr_num % len(CHR_COLORS_HEX)])
-        if prev_chr != chr_num:
-            if prev_chr is not None:
-                chr_ticks_pos.append(df['genome_bins'].iloc[chr_start + ((i - chr_start) // 2)])
-            chr_ticks.append(f"chr{chr_num + 1}")
-            chr_start = i
-            prev_chr = chr_num
-
-    chr_ticks_pos.append(df['genome_bins'].iloc[chr_start + ((len(df["chr"]) - chr_start) // 2)])
-
-    color_bar = go.Bar(
-        x=df["genome_bins"],
-        y=[1] * len(df["chr"]),
-        marker=dict(color=x_colors, line=dict(width=0)),
-        showlegend=False,
-        hoverinfo='none'
-    )
-
-    fig.add_trace(curve, row=1, col=1)
-    fig.add_trace(color_bar, row=2, col=1)
-
-    fig.update_layout(
-        yaxis_title="Contact Frequencies",
-        xaxis=dict(
-            tickfont=dict(size=14)
-        ),
-        xaxis2=dict(
-            tickmode="array",
-            tickvals=chr_ticks_pos,
-            ticktext=chr_ticks,
-            tickfont=dict(size=14)
-        ),
-        yaxis2=dict(
-            showticklabels=False,
-        ),
-        xaxis_showgrid=False,
-        yaxis_showgrid=False,
-        barmode='stack',
-        hovermode='x',
-        width=DEFAULT_WIDTH,
-        height=DEFAULT_HEIGHT,
-        plot_bgcolor='rgb(255,255,255)'
-    )
-
-    fig.write_image(plot_path)
-
-
-def sshic_format(
-        input_path: str,
-        bins_size: int,
-        probes_to_keep: list[str] = None,
-        excluded_chromosomes: list[str] = None
-) -> pd.DataFrame:
-
-    if not exists(input_path):
-        raise FileNotFoundError(f"Input file {input_path} not found.")
-
-    df_unbinned: pd.DataFrame = pd.read_csv(input_path, sep=ut.detect_delimiter(input_path))
-    df_unbinned: pd.DataFrame = df_unbinned[["chr", "start", "sizes"] + probes_to_keep]
-    df_binned: pd.DataFrame = rebin_contacts(df_unbinned, bin_size=bins_size)
-
-    df_binned = df_binned.groupby(by=["chr", "chr_bins", "genome_bins"], as_index=False).mean(numeric_only=True)
-    df_binned = ut.sort_by_chr(df_binned, 'chr_bins')
-    df_binned = df_binned[~df_binned["chr"].isin(excluded_chromosomes)]
-
-    df_freq = df_binned[["chr", "genome_bins", "chr_bins"]]
-    df_freq.rename(columns={'chr_bins': 'start_bins'}, inplace=True)
-    df_freq['end_bins'] = df_freq['start_bins'] + bins_size
-    df_freq[['start_bins', 'end_bins']] = df_freq[['start_bins', 'end_bins']].astype('int32')
-    df_freq['frequencies'] = df_binned[probes_to_keep].sum(axis=1, numeric_only=True)
-
-    bin_suffix = str(bins_size // 1000) + "kb"
-
-    plot_path: str = input_path.replace(".tsv", f"_sshic_profile_{bin_suffix}_distribution.png")
-    display_sshic_contacts(df=df_freq, plot_path=plot_path)
-
-    return df_freq
+COMM = MPI.COMM_WORLD
+RANK = COMM.Get_rank()
+SIZE = COMM.Get_size()
 
 def split_chr_in_bins(bin_size: int) -> list:
     chr_bins = []
@@ -231,27 +81,23 @@ def index_kmer(args) -> tuple[str, np.ndarray]:
 
 
 def index_all_kmers(genome: gn.Genome, kmers: list, ksize: int, binning: int) -> dict:
-    comm = MPI.COMM_WORLD
-    rank = comm.Get_rank()
-    size = comm.Get_size()
-
     args = [(ii_k, kmer, ksize, genome, binning) for ii_k, kmer in enumerate(kmers)]
-    chunk_size = (len(args) + size - 1) // size  # Determine the chunk size
+    chunk_size = (len(args) + SIZE - 1) // SIZE  # Determine the chunk size
 
     # Split the args list into chunks for each process
-    chunks = [args[i * chunk_size:(i + 1) * chunk_size] for i in range(size)]
-    scattered_args = comm.scatter(chunks, root=0)
+    chunks = [args[i * chunk_size:(i + 1) * chunk_size] for i in range(SIZE)]
+    scattered_args = COMM.scatter(chunks, root=0)
 
     local_results = [index_kmer(arg) for arg in scattered_args]
-    gathered_results = comm.gather(local_results, root=0)
+    gathered_results = COMM.gather(local_results, root=0)
 
-    if rank == 0:
+    if RANK == 0:
         flat_results = [item for sublist in gathered_results for item in sublist]
         kmers_occ = {kmer: occ for kmer, occ in flat_results}
     else:
         kmers_occ = None
 
-    kmers_occ = comm.bcast(kmers_occ, root=0)
+    kmers_occ = COMM.bcast(kmers_occ, root=0)
     return kmers_occ
 
 
@@ -268,106 +114,188 @@ def kmer_bin_count(args) -> tuple[str, np.ndarray]:
     return kmer, counts
 
 
-def count_all_kmers(kmers_occ: dict, chr_bins: list, binning: int, hic: pd.DataFrame) -> np.ndarray:
-    comm = MPI.COMM_WORLD
-    rank = comm.Get_rank()
-    size = comm.Get_size()
-
+def count_all_kmers(kmers_occ: dict, chr_bins: list, binning: int) -> np.ndarray:
     args = [(chr_bins, kmer, kmer_occ, binning) for kmer, kmer_occ in kmers_occ.items()]
-    chunk_size = (len(args) + size - 1) // size  # Determine the chunk size
+    chunk_size = (len(args) + SIZE - 1) // SIZE  # Determine the chunk size
 
     # Split the args list into chunks for each process
-    chunks = [args[i * chunk_size:(i + 1) * chunk_size] for i in range(size)]
-    scattered_args = comm.scatter(chunks, root=0)
+    chunks = [args[i * chunk_size:(i + 1) * chunk_size] for i in range(SIZE)]
+    scattered_args = COMM.scatter(chunks, root=0)
 
     local_results = [kmer_bin_count(arg) for arg in scattered_args]
-    gathered_results = comm.gather(local_results, root=0)
+    gathered_results = COMM.gather(local_results, root=0)
 
-    if rank == 0:
+    if RANK == 0:
         flat_results = [item for sublist in gathered_results for item in sublist]
         kmers_counts = {kmer: counts for kmer, counts in flat_results}
         kmers_counts = dict(sorted(kmers_counts.items(), key=lambda x: x[0].lower()))
 
         mat = np.array([counts for counts in kmers_counts.values()])
-        hic_mat = hic["frequencies"].to_numpy()
-        mat2 = mat * hic_mat
-        mat3 = mat2 / np.sum(mat2)
-        res_mat = np.cumsum(mat3, axis=1)
-        return res_mat
+        mat = mat / np.sum(mat)
+        return mat
+
+
+def normalize_scn_dense(M, iterations=50):
+    # Sequential Component Normalization
+    s = np.array(M, np.float64)
+    for _ in range(0, iterations):
+        sumrows = s.sum(axis=1)
+        maskrows = (sumrows != 0)[:, None] * (sumrows != 0)[None, :]
+        sums_row = sumrows[:, None] * np.ones(sumrows.shape)[None, :]
+        s[maskrows] = 1.0 * s[maskrows] / sums_row[maskrows]
+
+        sumcols = s.sum(axis=0)
+        maskcols = (sumcols != 0)[:, None] * (sumcols != 0)[None, :]
+        sums_col = sumcols[None, :] * np.ones(sumcols.shape)[:, None]
+        s[maskcols] = 1.0 * s[maskcols] / sums_col[maskcols]
+
+    s_min, s_max = s.min(), s.max()
+    s = (s - s_min) / (s_max - s_min)
+    return s
+
+
+def convert_sparse_to_dense(sparse_file_path):
+    df_sparse = pd.read_csv(sparse_file_path, sep='\t', header=None)
+    df_sparse = df_sparse.astype(int)
+
+    row = df_sparse.iloc[1:, 0].astype(int).values
+    col = df_sparse.iloc[1:, 1].astype(int).values
+    data = df_sparse.iloc[1:, 2].astype(int).values
+
+    N = df_sparse.iloc[0, 0]
+
+    sparse_matrix = sp.coo_matrix((data, (row, col)), shape=(N, N))
+    dense_matrix = sparse_matrix.todense()
+    numpy_matrix = np.asarray(np.maximum(dense_matrix, dense_matrix.T))
+
+    return numpy_matrix
+
+
+def plot_heatmap(matrix, log: bool = False):
+    mat = np.log1p(matrix) if log else matrix
+    vmin, vmax = mat.min(), np.percentile(mat, 99)
+
+    plt.figure(figsize=(8, 6))
+    sns.heatmap(mat, cmap='viridis', vmin=vmin, vmax=vmax)
+    plt.title("Hi-C Map")
+    plt.xlabel("Col")
+    plt.ylabel("Row")
+    plt.show()
 
 
 def kmerize(
-        genome_path: str,
-        sshic_path: str,
-        probes: list[str],
-        ksize: int,
-        bin_size: int,
-        output_dir: str = None,
-        force: bool = False
+        genome_path: str, ksize: int, binning: str, sparse_path: str,
+        frag_path: str, info_contigs: str, output_dir: str = None,
+        force: bool = False, plot: bool = False
 ) -> None:
-    comm = MPI.COMM_WORLD
-    rank = comm.Get_rank()
-    size = comm.Get_size()
 
-    if rank == 0:
+    if RANK == 0:
         logger.info("Kmerization started")
-        logger.info(f"Number of processes: {size}")
-
-    kmers_list = generate_kmers(ksize, "acgt")
-
-    if rank == 0:
-        logger.info(f"Number of kmers: {4 ** ksize} = {len(kmers_list)}")
-
-        # Imports and paths
-        genome_name = genome_path.split("/")[-1].split(".")[0]
-        genome = gn.Genome(genome_name)
-        genome.read_fasta(genome_path)
-        bin_suffix = str(bin_size // 1000) + "kb"
+        logger.info(f"Number of processes: {SIZE}")
 
         if not output_dir:
             output_dir = join(dirname(genome_path))
 
-        os.makedirs(output_dir, exist_ok=True)
-
-        df_sshic = sshic_format(
-            input_path=sshic_path,
-            bins_size=bin_size,
-            probes_to_keep=probes,
-            excluded_chromosomes=["chr_artificial", "2_micron", "mitochondrion"]
-        )
-        logger.info(f"ss-HiC contacts formatted for kmerization at {bin_suffix}")
+        # retrieve bin size and suffix information
+        bininfo = re.match(r"(\d+)([kmb])", binning)
+        binorder = {"k": 1000, "m": 1000000, "b": 1000000000}
+        bin_size = int(bininfo.group(1)) * binorder[bininfo.group(2)]
 
         chr_bins = split_chr_in_bins(bin_size)
-        logger.info(f"Number of bins: {len(chr_bins)}")
 
-        # Broadcast the necessary data to all processes
-        broadcast_data = (genome, df_sshic, chr_bins, output_dir, genome_name, bin_suffix)
+        # Making the binning of the sparse matri²
+        binned_sparse_prefix = sparse_path.split("/")[-1].split(".")[0] + f"_{binning}"
+        binned_sparse_dir = join(dirname(sparse_path))
+        binned_sparse_file = binned_sparse_prefix + ".mat.tsv"
+        binned_sparse_path = join(binned_sparse_dir, binned_sparse_file)
+        logger.info(f"Hi-C matrix path: {binned_sparse_path}")
+        if not exists(binned_sparse_path):
+            logger.info(f"Creating Hi-C matrix at {binned_sparse_path}")
+            command = [
+                "hicstuff", "rebin",
+                sparse_path,
+                binned_sparse_prefix,
+                "-b", binning,
+                "-f", frag_path,
+                "-c", info_contigs
+            ]
+
+            command.append("-F") if force else None
+
+            try:
+                result = subprocess.run(command, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                logger.info("Command output:", result.stdout)
+                logger.error("Command error (if any):", result.stderr)
+            except subprocess.CalledProcessError as e:
+                logger.error("Command failed with error code", e.returncode)
+                logger.error("Command output:", e.stdout)
+                logger.error("Command error:", e.stderr)
+
+        hic_mat = convert_sparse_to_dense(binned_sparse_path)
+
+        if EXCLUDE_CHR:
+            # remove the excluded chromosomes
+            binned_frag_path = join(binned_sparse_dir, binned_sparse_prefix + ".frags.tsv")
+            df_frags = pd.read_csv(binned_frag_path, sep='\t', header=0)
+            index_to_remove = df_frags.loc[df_frags["chrom"].isin(EXCLUDE_CHR)].index.values
+            if len(index_to_remove) > 0:
+                hic_mat = np.delete(hic_mat, index_to_remove, axis=0)
+                hic_mat = np.delete(hic_mat, index_to_remove, axis=1)
+
+        normed_hic_mat = normalize_scn_dense(hic_mat)
+        if plot:
+            plot_heatmap(normed_hic_mat)
+
+        # Total number of kmers = 4^ksize
+        # Example : 4^8 = 65536 possible sequences
+        kmers_list = generate_kmers(ksize, "acgt")
+        logger.info(f"Number of kmers: {4 ** ksize} = {len(kmers_list)}")
+
+        # Import genome fasta
+        genome_name = genome_path.split("/")[-1].split(".")[0]
+        genome = gn.Genome(genome_name)
+        genome.read_fasta(genome_path)
+
+        # kmerus path
+        kmerus_path = join(output_dir, f"{genome_name}_kmerus_{binning}.npz")
+
+        if exists(kmerus_path) and not force:
+            logger.info(f"Kmerus already exists at {kmerus_path}, use --force / -F to overwrite")
+            return
+
+        broadcast_data = (genome, chr_bins, output_dir, genome_name, bin_size,
+                          binning, kmers_list, hic_mat, normed_hic_mat, kmerus_path)
     else:
         broadcast_data = None
 
-    genome, df_sshic, chr_bins, output_dir, genome_name, bin_suffix = comm.bcast(broadcast_data, root=0)
-    kmerus_full_path = join(output_dir, f"{genome_name}_kmerus_{bin_suffix}.pkl")
+    (genome, chr_bins, output_dir, genome_name, bin_size, binning,
+     kmers_list, hic_mat, normed_hic_mat, kmerus_path) = COMM.bcast(broadcast_data, root=0)
 
-    if rank == 0:
-        if not exists(kmerus_full_path) or (exists(kmerus_full_path) and force):
-            need_index = True
-        else:
-            logger.info(f"Full kmerus already exists at {kmerus_full_path}, use --force / -F to overwrite")
-            need_index = False
-    else:
-        need_index = None
+    kmers_list = kmers_list
+    kmers_index = index_all_kmers(genome, kmers_list, ksize, bin_size)
+    kmers_mat = count_all_kmers(kmers_index, chr_bins, bin_size)
 
-    need_index = comm.bcast(need_index, root=0)
+    # exportation
+    if RANK == 0:
+        logger.info(f"Exporting kmerus at {kmerus_path}")
+        logger.info(f"Kmerus will contains : \n"
+                    f"{len(kmers_index)} kmers.npy matrix with positions ; \n"
+                    f"matrix.npy matrix with kmers frequency per bin of shape {kmers_mat.shape} ; \n"
+                    f"Hi-C normalized matrix of shape {normed_hic_mat.shape}; \n")
 
-    if need_index:
-        kmers_index_full = index_all_kmers(genome, kmers_list, ksize, bin_size)
-        kmers_mat_full = count_all_kmers(kmers_index_full, chr_bins, bin_size, df_sshic)
-        kmerus_full = (kmers_index_full, kmers_mat_full)
-
-        if rank == 0:
-            with open(kmerus_full_path, "wb") as f:
-                pickle.dump(kmerus_full, f)
-            logger.info(f"Full kmerus saved at {kmerus_full_path}")
-
-    if rank == 0:
+        np.savez_compressed(kmerus_path, **kmers_index, matrix=kmers_mat, hic=normed_hic_mat)
         logger.info("Kmerization finished")
+
+
+if __name__ == '__main__':
+    sparse_mat_path = "/home/nicolas/Documents/data/genomatch/inputs/AD265-266/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20.txt"
+    frag_path = "/home/nicolas/Documents/data/genomatch/inputs/AD265-266/fragments_list_S288c_chr3_DpnIIHinfI.txt"
+    info_contig = "/home/nicolas/Documents/data/genomatch/inputs/AD265-266/info_contigs_S288c_chr3_DpnIIHinfI.txt"
+    genome_path = "/home/nicolas/Documents/data/genomatch/inputs/S288c-Can1.fa"
+
+    binning = '20kb'
+    kmerize(
+        genome_path=genome_path, ksize=8, binning=binning, sparse_path=sparse_mat_path,
+        frag_path=frag_path, info_contigs=info_contig, output_dir=None, force=True, plot=False
+    )
+
