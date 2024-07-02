@@ -4,6 +4,8 @@ import time
 import numba
 import numpy as np
 import plotly.graph_objs as go
+from itertools import product
+from numpy.lib.npyio import NpzFile
 
 import genomatch.classes.dloop as dl
 import genomatch.classes.fragment as fg
@@ -28,12 +30,18 @@ class Filament(object):
         self.n_sites = self.size - ksize + 1
         self.ksize: int = ksize
         self.sites: np.array(int) = np.arange(self.n_sites)
+        self.current_bin_id: int = 0
 
-        self.kmers_list: list[str] = [str.lower(self.sequence[i: i + self.ksize]) for i in range(self.n_sites)]
-        self.kmers_occ: np.array(int) = np.zeros(self.n_sites, dtype=int)
-        self.kmers_proba: np.array(float) = np.zeros(self.n_sites, dtype=float)
-        self.kmers_mat: np.ndarray = np.array([], dtype=int)
         self.kmers_index: dict[str, np.array] = {}
+        self.kmers_list: list[str] = [str.lower(self.sequence[i: i + self.ksize]) for i in range(self.n_sites)]
+        self.kmers_tot_occ: np.array(int) = np.zeros(self.n_sites, dtype=int)
+        self.kmers_occ_freq_matrix: np.ndarray = np.array([], dtype=float)
+
+        # These attributes will change every time a
+        # new locus will be randomly reached by the filament
+        self.kmers_x_hic_matrix: np.ndarray = np.array([], dtype=float)
+        self.kmers_x_hic_cumu_matrix = np.array([], dtype=float)
+        self.kmers_x_hic_proba: np.array(float) = np.zeros(self.n_sites, dtype=float)
 
         self.fragments: dict[int: fg.Fragment] = {}
         self.dloops: dict[int: dl.Dloop] = {}
@@ -60,11 +68,12 @@ class Filament(object):
     """
 
     def _reset_kmers_attributes(self):
-        self.kmers_list = [str.lower(self.sequence[i: i + self.ksize]) for i in range(self.n_sites)]
-        self.kmers_occ = np.zeros(self.n_sites, dtype=int)
-        self.kmers_proba = np.zeros(self.n_sites, dtype=float)
-        self.kmers_mat = np.array([], dtype=int)
         self.kmers_index = {}
+        self.kmers_list = [str.lower(self.sequence[i: i + self.ksize]) for i in range(self.n_sites)]
+        self.kmers_tot_occ = np.zeros(self.n_sites, dtype=int)
+        self.kmers_x_hic_matrix: np.ndarray = np.array([], dtype=float)
+        self.kmers_x_hic_cumu_matrix = np.array([], dtype=float)
+        self.kmers_x_hic_proba: np.array(float) = np.zeros(self.n_sites, dtype=float)
 
     def set_sequence(self, sequence: str):
         self.sequence = sequence.lower()
@@ -73,21 +82,33 @@ class Filament(object):
         self.sites: np.array = np.arange(self.n_sites)
         self._reset_kmers_attributes()
 
-    def set_kmers(self, kmerus: tuple[dict[str, np.array], np.array]):
-        index, matrix = kmerus
+    def set_kmers(self, kmerus: NpzFile):
+        def generate_kmers_product():
+            klist = product('atcg', repeat=self.ksize)
+            return sorted([''.join(k) for k in klist])
 
         for ii_k, kmer in enumerate(self.kmers_list):
-            self.kmers_occ[ii_k] = index[kmer].shape[0]
-            self.kmers_index[kmer] = index[kmer]
+            self.kmers_tot_occ[ii_k] = kmerus[kmer].shape[0]
+            self.kmers_index[kmer] = kmerus[kmer]
 
-        all_keys = list(index.keys())
+        all_keys = generate_kmers_product()
         submatrix_index = np.array([all_keys.index(kmer) for kmer in self.kmers_list])
-        self.kmers_mat = matrix[submatrix_index]
+        self.kmers_occ_freq_matrix = kmerus["matrix"][submatrix_index, :]
 
-        kmers_proba = self.kmers_mat[:, -1].copy()
-        k_boost = math.floor(math.log10(1/max(kmers_proba)))
-        kmers_proba = np.power(10, k_boost) * kmers_proba
-        self.kmers_proba = kmers_proba
+    def move(self, hic_matrix: np.ndarray):
+        n_bins = hic_matrix.shape[1]
+        new_bin_id = int(random.random() * n_bins)
+        if new_bin_id == self.current_bin_id:
+            return
+
+        self.current_bin_id = new_bin_id
+        hic_viewpoint = hic_matrix[new_bin_id, :]
+        self.kmers_x_hic_matrix = self.kmers_occ_freq_matrix * hic_viewpoint
+        self.kmers_x_hic_cumu_matrix = np.cumsum(self.kmers_x_hic_matrix, axis=1)
+
+        kmers_x_hic_proba = self.kmers_x_hic_cumu_matrix[:, -1].copy()
+        k_boost = math.floor(math.log10(1/max(kmers_x_hic_proba)))
+        self.kmers_x_hic_proba = np.power(10, k_boost) * kmers_x_hic_proba
 
     def get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
         if kmer not in self.kmers_index:
@@ -124,7 +145,7 @@ class Filament(object):
             If True, median line is drawn on the plot.
         """
 
-        occ = self.kmers_occ
+        occ = self.kmers_tot_occ
         uid = np.arange(len(occ))
         micro_size = self.ksize
         mean_val = np.mean(occ)

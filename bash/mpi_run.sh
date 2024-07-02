@@ -1,9 +1,9 @@
 #!/bin/bash
 
 # Set home directory and data directories
-GENOME=/home/nicolas/Documents/data/genomatch/inputs/S288c-Lys2.fa
-KMERUS=/home/nicolas/Documents/data/genomatch/inputs/S288c-Lys2_kmerus_20kb.pkl
-CONFIG=/home/nicolas/Documents/projects/genomatch/yaml/Lys2.yaml
+GENOME=/home/nicolas/Documents/data/genomatch/inputs/S288c-Can1.fa
+KMERUS=/home/nicolas/Documents/data/genomatch/inputs/S288c-Can1_kmerus_20kb.npz
+CONFIG=/home/nicolas/Documents/projects/genomatch/yaml/Can1.yaml
 OUTDIR=/home/nicolas/Documents/data/genomatch/outputs
 
 # Activate the conda environment

@@ -3,7 +3,7 @@ import sys
 from os.path import join
 import numpy as np
 import pandas as pd
-import pickle
+from numpy.lib.npyio import NpzFile
 import itertools
 from datetime import datetime
 from mpi4py import MPI
@@ -215,8 +215,8 @@ class Batch(object):
         if not os.path.exists(kmerus_path):
             raise ValueError(f"file '{kmerus_path}' does not exist.")
 
-        with open(kmerus_path, 'rb') as pickle_file:
-            kmerus: tuple[dict[str, np.array], np.array] = pickle.load(pickle_file)
+        kmerus: NpzFile = np.load(kmerus_path)
+        hicmap: np.array(float) = kmerus['hic']
 
         """
         Filament(s) parameters
@@ -260,6 +260,7 @@ class Batch(object):
             new_simu.set_donors(self.donors)
             new_simu.set_filaments(self.filaments)
             new_simu.dirs = self.dirs.copy()
+            new_simu.hicmap = hicmap
 
             self.simulations.append(new_simu)
             df_simus: pd.DataFrame = pd.concat(

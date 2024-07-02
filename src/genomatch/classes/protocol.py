@@ -58,6 +58,7 @@ class SimuProtocol(GlobalProtocol):
         self.koff2: float = 0.
         self.ke1: float = 0.
         self.ke2: float = 0.
+        self.hop: int = 0
         self.prop_rad54: float = 0.
         self.prop_rdh54: float = 0.
         self.rad54_footprint: int = 0
@@ -76,6 +77,7 @@ class SimuProtocol(GlobalProtocol):
             f"{self.koff2:.1e}_"
             f"{self.ke1:.1e}_"
             f"{self.ke2:.1e}_"
+            f"{self.hop}_"
             f"{self.prop_rad54:.1e}_"
             f"{self.prop_rdh54:.1e}_"
             f"{self.rad54_footprint}_"

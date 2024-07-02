@@ -10,6 +10,8 @@ import tarfile
 
 from os.path import join
 from datetime import datetime
+
+import numpy as np
 from mpi4py import MPI
 
 import genomatch.classes.genome as gn
@@ -41,6 +43,7 @@ class Simu(object):
         self.dirs: dict[str, str] = {}
         self.name: str = self.protocol.create_uid()
         self.id: int = Simu._next_id
+        self.hicmap: np.array = np.array([], dtype=float)
         Simu._next_id += 1
 
         self._filaments_names = []
@@ -189,6 +192,7 @@ class Simu(object):
         filament = copy.deepcopy(filament_read_only)
         n_timepoints: int = self.protocol.n_timepoints
         timestep_capture: int = self.protocol.timestep_capture
+        bin_hopping: int = self.protocol.hop
 
         # Unique SEED
         seed = self.make_seed(
@@ -220,6 +224,11 @@ class Simu(object):
         recombination = False
         h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
         for t in range(n_timepoints):
+
+            if t % bin_hopping == 0:
+                # change randomly the position of the filament in the genome
+                filament.move(hic_matrix=self.hicmap)
+
             for h in range(h_trials):
                 rr = random.random()
                 if rr < h_free / h_trials:

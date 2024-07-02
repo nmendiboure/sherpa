@@ -397,12 +397,12 @@ def kmer_sampling(genome: gn.Genome, filament: fl.Filament, t: int, kon: float) 
     index: int = int(random.random() * open_sites.size)
     match: int = open_sites[index]
 
-    if random.random() >= filament.kmers_proba[match]:
+    if random.random() >= filament.kmers_x_hic_proba[match]:
         return
 
     kmer: str = filament.kmers_list[match]
     bins_names: list[str] = genome.bins_names
-    bins_cum_weights = filament.kmers_mat
+    bins_cum_weights = filament.kmers_x_hic_cumu_matrix
 
     x = random.random() * bins_cum_weights[match, :][-1]
     bin_: str = bins_names[bisect.bisect(bins_cum_weights[match, :], x)]
