@@ -12,6 +12,7 @@ from mpi4py import MPI
 import genomatch.classes.genome as gn
 import genomatch.common.regex as rg
 import genomatch.common.log as log
+import genomatch.common.utils as ut
 
 logger = log.logger
 
@@ -132,25 +133,43 @@ def count_all_kmers(kmers_occ: dict, chr_bins: list, binning: int) -> np.ndarray
         kmers_counts = dict(sorted(kmers_counts.items(), key=lambda x: x[0].lower()))
 
         mat = np.array([counts for counts in kmers_counts.values()])
-        mat = mat / np.sum(mat)
         return mat
 
 
-def normalize_scn_dense(M, iterations=50):
+def normalize_scn(M: np.ndarray, iterations: int = 50, keep_symmetry: bool = True, round_decimals: int = None):
     # Sequential Component Normalization
     s = np.array(M, np.float64)
-    for _ in range(0, iterations):
-        sumrows = s.sum(axis=1)
-        maskrows = (sumrows != 0)[:, None] * (sumrows != 0)[None, :]
-        sums_row = sumrows[:, None] * np.ones(sumrows.shape)[None, :]
-        s[maskrows] = 1.0 * s[maskrows] / sums_row[maskrows]
 
-        sumcols = s.sum(axis=0)
-        maskcols = (sumcols != 0)[:, None] * (sumcols != 0)[None, :]
-        sums_col = sumcols[None, :] * np.ones(sumcols.shape)[:, None]
-        s[maskcols] = 1.0 * s[maskcols] / sums_col[maskcols]
+    # Normalize the matrix
+    if M.shape[0] == M.shape[1]:
+        # if the matrix is square
+        for _ in range(0, iterations):
+            sum_rows = s.sum(axis=1)
+            mask_rows = (sum_rows != 0)[:, None] * (sum_rows != 0)[None, :]
+            sums_row = sum_rows[:, None] * np.ones(sum_rows.shape)[None, :]
+            s[mask_rows] = 1.0 * s[mask_rows] / sums_row[mask_rows]
 
-    s = (s + s.T) / 2
+            sum_cols = s.sum(axis=0)
+            mask_cols = (sum_cols != 0)[:, None] * (sum_cols != 0)[None, :]
+            sums_col = sum_cols[None, :] * np.ones(sum_cols.shape)[:, None]
+            s[mask_cols] = 1.0 * s[mask_cols] / sums_col[mask_cols]
+
+    else:
+        # if the matrix is not square
+        for _ in range(0, iterations):
+            sum_rows = s.sum(axis=1)
+            mask_rows = sum_rows != 0
+            s[mask_rows] = s[mask_rows] / sum_rows[mask_rows, None]
+
+            sum_cols = s.sum(axis=0)
+            mask_cols = sum_cols != 0
+            s[:, mask_cols] = s[:, mask_cols] / sum_cols[None, mask_cols]
+
+    if keep_symmetry:
+        s = (s + s.T) / 2
+
+    if round_decimals:
+        s = np.round(s, round_decimals)
 
     return s
 
@@ -249,15 +268,14 @@ def kmerize(
                 hic_mat = np.delete(hic_mat, index_to_remove, axis=0)
                 hic_mat = np.delete(hic_mat, index_to_remove, axis=1)
 
-        normed_hic_mat = normalize_scn_dense(hic_mat)
-        normed_hic_mat = np.round(normed_hic_mat, 8)
+        normed_hic_mat = normalize_scn(hic_mat, keep_symmetry=True, round_decimals=8)
         if plot:
             plot_heatmap(normed_hic_mat)
 
         # Total number of kmers = 4^ksize
         # Example : 4^8 = 65536 possible sequences
         kmers_list = generate_kmers(ksize, "acgt")
-        logger.info(f"Number of kmers: {4 ** ksize} = {len(kmers_list)}")
+        logger.info(f"Number of kmers: {4} ** {ksize} = {len(kmers_list)}")
 
         # Import genome fasta
         genome_name = genome_path.split("/")[-1].split(".")[0]
@@ -279,9 +297,11 @@ def kmerize(
     (genome, chr_bins, output_dir, genome_name, bin_size, binning,
      kmers_list, hic_mat, normed_hic_mat, kmerus_path) = COMM.bcast(broadcast_data, root=0)
 
-    kmers_list = kmers_list
+    if ut.is_debug():
+        kmers_list = kmers_list[:100]
     kmers_index = index_all_kmers(genome, kmers_list, ksize, bin_size)
     kmers_mat = count_all_kmers(kmers_index, chr_bins, bin_size)
+    normed_kmers_mat = normalize_scn(kmers_mat, keep_symmetry=False, round_decimals=8)
 
     # exportation
     if RANK == 0:
@@ -291,7 +311,7 @@ def kmerize(
                     f"matrix.npy matrix with kmers frequency per bin of shape {kmers_mat.shape} ; \n"
                     f"Hi-C normalized matrix of shape {normed_hic_mat.shape}; \n")
 
-        np.savez_compressed(kmerus_path, **kmers_index, matrix=kmers_mat, hic=normed_hic_mat)
+        np.savez_compressed(kmerus_path, **kmers_index, matrix=normed_kmers_mat, hic=normed_hic_mat)
         logger.info("Kmerization finished")
 
 
