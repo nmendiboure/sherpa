@@ -2,9 +2,9 @@ batch:
   name: CAN1
   params:
     seed: 1999
-    n_timepoints: 500000
+    n_timepoints: 300000
     timestep_capture: 100
-    n_cells: 500
+    n_cells: 100
     binsize: 20000
     profiler: false
     n_traj: 10
@@ -27,11 +27,12 @@ donors:
 
 simulations:
   params:
-    - kon: 0.001
-      koff1: 0.1
-      koff2: 0.003
-      ke1: 0.0001
-      ke2: 0.0001
+    - kon: 0.02
+      koff1: 0.05
+      koff2: 0.002
+      ke1: 0.00001
+      ke2: 0.00001
+      hop: 100
       prop_rad54: 0.003
       prop_rdh54: 0.002
       rad54_footprint: 30
