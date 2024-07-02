@@ -26,18 +26,15 @@ CHR_LENGTHS = {
     14: 784333, 15: 1091291, 16: 948066
 }
 
-DEFAULT_WIDTH = 1920
-DEFAULT_HEIGHT = 1080
-DEFAULT_CONVOLUTION = 10
-DEFAULT_COLOR_SCALE = 'Viridis'
-
-
 CHR_COLORS_HEX = [
     '#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#7f7f7f',
     '#bcbd22', '#17becf', '#aec7e8', '#ffbb78', '#98df8a', '#ff9896', '#c5b0d5', '#c49c94'
 ]
 
-ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI"]
+DEFAULT_WIDTH = 1920
+DEFAULT_HEIGHT = 1080
+DEFAULT_CONVOLUTION = 10
+DEFAULT_COLOR_SCALE = 'Viridis'
 
 
 def build_bins_from_genome(bin_size: int):
@@ -190,7 +187,6 @@ def sshic_format(
 
     return df_freq
 
-
 def split_chr_in_bins(bin_size: int) -> list:
     chr_bins = []
     for chr_id, size in CHR_LENGTHS.items():
@@ -298,22 +294,6 @@ def count_all_kmers(kmers_occ: dict, chr_bins: list, binning: int, hic: pd.DataF
         mat3 = mat2 / np.sum(mat2)
         res_mat = np.cumsum(mat3, axis=1)
         return res_mat
-
-
-def extract_sub_index(kmers_occ: dict[str, np.array], sub_kmers_list: list[str]) -> dict:
-    sub_kmers_index = {}
-    for kmer in sub_kmers_list:
-        if kmer in kmers_occ:
-            sub_kmers_index[kmer] = kmers_occ[kmer]
-    return sub_kmers_index
-
-
-def extract_sub_mat(mat: np.ndarray, kmers_list: list[str], sub_kmers_list: list[str]) -> np.ndarray:
-    sub_mat = np.zeros((len(sub_kmers_list), mat.shape[1]), dtype=np.float64)
-    for i, kmer in enumerate(sub_kmers_list):
-        if kmer in kmers_list:
-            sub_mat[i] = mat[kmers_list.index(kmer)]
-    return sub_mat
 
 
 def kmerize(
