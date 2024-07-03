@@ -447,5 +447,3 @@ def plot_hic_map(
     output_path = join(outdir, "hic_map_normalized.pdf")
     fig.write_image(output_path, format="pdf", scale=2)
 
-    pass
-

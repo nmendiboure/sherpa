@@ -110,7 +110,7 @@ def kmer_bin_count(args) -> tuple[str, np.ndarray]:
     counts = np.zeros(nb_bins, dtype=np.int64)
     for ii_c, cb in enumerate(chr_bins):
         chr_id, bin_start = cb.split(":")
-        chr_id = int(chr_id[3:])
+        chr_id = int(chr_id)
         bin_start = int(bin_start)
         count = np.sum((kmer_occ[:, 0] == chr_id) & (kmer_occ[:, 3] == bin_start))
         counts[ii_c] = count
