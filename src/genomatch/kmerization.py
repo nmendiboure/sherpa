@@ -275,6 +275,9 @@ def kmerize(
         # Total number of kmers = 4^ksize
         # Example : 4^8 = 65536 possible sequences
         kmers_list = generate_kmers(ksize, "acgt")
+        if ut.is_debug():
+            kmers_list = kmers_list[:100]
+
         logger.info(f"Number of kmers: {4} ** {ksize} = {len(kmers_list)}")
 
         # Import genome fasta
@@ -297,14 +300,13 @@ def kmerize(
     (genome, chr_bins, output_dir, genome_name, bin_size, binning,
      kmers_list, hic_mat, normed_hic_mat, kmerus_path) = COMM.bcast(broadcast_data, root=0)
 
-    if ut.is_debug():
-        kmers_list = kmers_list[:100]
     kmers_index = index_all_kmers(genome, kmers_list, ksize, bin_size)
     kmers_mat = count_all_kmers(kmers_index, chr_bins, bin_size)
-    normed_kmers_mat = normalize_scn(kmers_mat, keep_symmetry=False, round_decimals=8)
 
     # exportation
     if RANK == 0:
+        normed_kmers_mat = normalize_scn(kmers_mat, keep_symmetry=False, round_decimals=8)
+
         logger.info(f"Exporting kmerus at {kmerus_path}")
         logger.info(f"Kmerus will contains : \n"
                     f"{len(kmers_index)} kmers.npy matrix with positions ; \n"
