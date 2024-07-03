@@ -30,7 +30,9 @@ class Filament(object):
         self.n_sites = self.size - ksize + 1
         self.ksize: int = ksize
         self.sites: np.array(int) = np.arange(self.n_sites)
+
         self.current_bin_id: int = 0
+        self.location_type: str = "proximal"
 
         self.kmers_index: dict[str, np.array] = {}
         self.kmers_list: list[str] = [str.lower(self.sequence[i: i + self.ksize]) for i in range(self.n_sites)]
@@ -95,7 +97,7 @@ class Filament(object):
         submatrix_index = np.array([all_keys.index(kmer) for kmer in self.kmers_list])
         self.kmers_occ_freq_matrix = kmerus["matrix"][submatrix_index, :]
 
-    def move(self, hic_matrix: np.ndarray, destination_bin_id: int):
+    def move(self, hic_matrix: np.ndarray, destination_bin_id: int, destination_type: str):
         if destination_bin_id == self.current_bin_id:
             return
 
@@ -107,6 +109,7 @@ class Filament(object):
         kmers_x_hic_proba = self.kmers_x_hic_cumu_matrix[:, -1].copy()
         k_boost = math.floor(math.log10(1/max(kmers_x_hic_proba)))
         self.kmers_x_hic_proba = np.power(10, k_boost) * kmers_x_hic_proba
+        self.location_type = destination_type
 
     def get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
         if kmer not in self.kmers_index:

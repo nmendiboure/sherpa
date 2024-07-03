@@ -101,6 +101,8 @@ class Simu(object):
         logfile.write('koff2 : ' + str(self.protocol.koff2) + '\n')
         logfile.write('ke1 : ' + str(self.protocol.ke1) + '\n')
         logfile.write('ke2 : ' + str(self.protocol.ke2) + '\n')
+        logfile.write('hop time : ' + str(self.protocol.distal_time) + '\n')
+        logfile.write('hop gap : ' + str(self.protocol.proximal_time) + '\n')
         logfile.write('RAD54 proportion : ' + str(self.protocol.prop_rad54) + '\n')
         logfile.write('RDH54 proportion : ' + str(self.protocol.prop_rdh54) + '\n')
         logfile.write('RAD54 footprint : ' + str(self.protocol.rad54_footprint) + '\n')
@@ -195,7 +197,8 @@ class Simu(object):
         filament = copy.deepcopy(filament_read_only)
         n_timepoints: int = self.protocol.n_timepoints
         capture_every: int = self.protocol.capture_every
-        bin_hopping: int = self.protocol.hop
+        distal_time: int = self.protocol.distal_time
+        proximal_time: int = self.protocol.proximal_time
 
         dsb_bin_name = str(DSB_CHR) + ':' + str(DSB_SITE // self.genome.binsize * self.genome.binsize)
         dsb_bin_idx = self.genome.bins_to_idx[dsb_bin_name]
@@ -230,16 +233,19 @@ class Simu(object):
         recombination = False
         h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
         for t in range(n_timepoints):
-            # Every bin_hopping timepoints, the filament can move to another bin
-            # and uses its HI-C map 4C like profile to weight the next contacts it will make
-            if t % bin_hopping == 0:
-                if t % 2 * bin_hopping == 0:
-                    # comes back to initial dsb positions
-                    filament.move(hic_matrix=self.hicmap, destination_bin_id=dsb_bin_idx)
-                else:
-                    new_bin_idx = int(random.random() * len(self._bins_names))
-                    # change randomly the position of the filament in the genome
-                    filament.move(hic_matrix=self.hicmap, destination_bin_id=new_bin_idx)
+            if t == 0:
+                # Initially the filament is located near to DSB
+                filament.move(self.hicmap, dsb_bin_idx, "proximal")
+
+            elif t % proximal_time == 0 and filament.location_type == "proximal":
+                # Move the filament to a random bin
+                new_bin_idx = int(random.random() * len(self._bins_names))
+                new_location_type = "proximal" if new_bin_idx == dsb_bin_idx else "distal"
+                filament.move(self.hicmap, new_bin_idx, new_location_type)
+
+            elif t % distal_time == 0 and filament.location_type == "distal":
+                # Move the filament back to the DSB site areas
+                filament.move(self.hicmap, dsb_bin_idx, "proximal")
 
             for h in range(h_trials):
                 rr = random.random()
