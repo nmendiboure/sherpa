@@ -95,7 +95,10 @@ class Filament(object):
 
         all_keys = generate_kmers_product()
         submatrix_index = np.array([all_keys.index(kmer) for kmer in self.kmers_list])
-        self.kmers_occ_freq_matrix = kmerus["matrix"][submatrix_index, :]
+
+        kmers_tot_occ = kmerus["matrix"][submatrix_index]
+        k_boost = math.floor(math.log10(1/kmers_tot_occ.max()))
+        self.kmers_occ_freq_matrix = kmers_tot_occ * 10**k_boost
 
     def move(self, hic_matrix: np.ndarray, destination_bin_id: int, destination_type: str):
         if destination_bin_id == self.current_bin_id:
@@ -105,10 +108,7 @@ class Filament(object):
         hic_viewpoint = hic_matrix[self.current_bin_id, :]
         self.kmers_x_hic_matrix = self.kmers_occ_freq_matrix * hic_viewpoint
         self.kmers_x_hic_cumu_matrix = np.cumsum(self.kmers_x_hic_matrix, axis=1)
-
-        kmers_x_hic_proba = self.kmers_x_hic_cumu_matrix[:, -1].copy()
-        k_boost = math.floor(math.log10(1/max(kmers_x_hic_proba)))
-        self.kmers_x_hic_proba = np.power(10, k_boost) * kmers_x_hic_proba
+        self.kmers_x_hic_proba = self.kmers_x_hic_cumu_matrix[:, -1].copy()
         self.location_type = destination_type
 
     def get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
