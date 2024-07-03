@@ -13,6 +13,7 @@ import genomatch.classes.genome as gn
 import genomatch.common.regex as rg
 import genomatch.common.log as log
 import genomatch.common.utils as ut
+from genomatch.plot import plot_hic_map
 
 logger = log.logger
 
@@ -44,7 +45,7 @@ def split_chr_in_bins(bin_size: int) -> list:
     for chr_id, size in CHR_LENGTHS.items():
         nb_bins = size // bin_size + 1
         for bin_ in range(nb_bins):
-            chr_bins.append(f"chr{chr_id}_{bin_*bin_size}_{(bin_ + 1) * bin_size}")
+            chr_bins.append(f"{chr_id}:{bin_*bin_size}")
     return chr_bins
 
 
@@ -108,7 +109,7 @@ def kmer_bin_count(args) -> tuple[str, np.ndarray]:
     nb_bins = len(chr_bins)
     counts = np.zeros(nb_bins, dtype=np.int64)
     for ii_c, cb in enumerate(chr_bins):
-        chr_id, bin_start, bin_end = cb.split("_")
+        chr_id, bin_start = cb.split(":")
         chr_id = int(chr_id[3:])
         bin_start = int(bin_start)
         count = np.sum((kmer_occ[:, 0] == chr_id) & (kmer_occ[:, 3] == bin_start))
@@ -270,7 +271,7 @@ def kmerize(
 
         normed_hic_mat = normalize_scn(hic_mat, keep_symmetry=True, round_decimals=8)
         if plot:
-            plot_heatmap(normed_hic_mat)
+            plot_hic_map(hic_mat, bins=chr_bins, log_scale=True, title="Hi-C Map", outdir=binned_sparse_dir)
 
         # Total number of kmers = 4^ksize
         # Example : 4^8 = 65536 possible sequences
@@ -326,6 +327,6 @@ if __name__ == '__main__':
     binning = '20kb'
     kmerize(
         genome_path=genome_path, ksize=8, binning=binning, sparse_path=sparse_mat_path,
-        frag_path=frag_path, info_contigs=info_contig, output_dir=None, force=True, plot=False
+        frag_path=frag_path, info_contigs=info_contig, output_dir=None, force=True, plot=True
     )
 

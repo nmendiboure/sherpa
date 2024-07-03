@@ -1,6 +1,10 @@
 import numpy as np
 from numpy import float64
+from numpy.lib.npyio import NpzFile
 from os.path import join
+import matplotlib.pyplot as plt
+import seaborn as sns
+from matplotlib.colors import LogNorm
 
 from plotly import graph_objects as go
 from plotly.subplots import make_subplots
@@ -9,7 +13,7 @@ import genomatch.common.utils as utils
 DEFAULT_WIDTH = 1920
 DEFAULT_HEIGHT = 1080
 DEFAULT_CONVOLUTION = 10
-DEFAULT_COLOR_SCALE = 'Viridis'
+DEFAULT_COLOR_SCALE = 'viridis'
 
 
 CHR_COLORS_HEX = [
@@ -157,7 +161,7 @@ def plot_bins_heatmap(
             tickfont=dict(size=16)
         ),
         yaxis=dict(tickfont=dict(size=15)),
-        yaxis2=dict(showticklabels=False, ),
+        yaxis2=dict(showticklabels=False),
         xaxis_showgrid=False,
         yaxis_showgrid=False,
         width=width,
@@ -169,7 +173,7 @@ def plot_bins_heatmap(
     fig.write_image(output_path, format="pdf", scale=2)
 
 
-def plot_trajectories(track_npz, outdir: str) -> None:
+def plot_trajectories(track_npz: NpzFile, outdir: str) -> None:
 
     name = track_npz["filament_name"][0]
     size = track_npz["filament_size"][0]
@@ -208,15 +212,15 @@ def plot_trajectories(track_npz, outdir: str) -> None:
         fig.write_image(output_path, format="pdf", scale=2)
 
 
-def plot_occupancy_npz(occupancy_dict: dict[any], outdir: str) -> None:
+def plot_occupancy(occupancy_npz: NpzFile, outdir: str) -> None:
 
-    mat = occupancy_dict["occupancy"]
-    rad54_positions = occupancy_dict["rad54"]
-    rdh54_positions = occupancy_dict["rdh54"]
+    mat = occupancy_npz["occupancy"]
+    rad54_positions = occupancy_npz["rad54"]
+    rdh54_positions = occupancy_npz["rdh54"]
 
-    flt_name = occupancy_dict["filament_name"][0]
-    capture_every = occupancy_dict["capture_every"][0]
-    c_id = occupancy_dict["cell_id"][0]
+    flt_name = occupancy_npz["filament_name"][0]
+    capture_every = occupancy_npz["capture_every"][0]
+    c_id = occupancy_npz["cell_id"][0]
 
     prot54_positions = np.zeros(mat.shape[1], dtype="int16")
     prot54_positions[rad54_positions.ravel()] = 5
@@ -315,3 +319,133 @@ def plot_occupancy_npz(occupancy_dict: dict[any], outdir: str) -> None:
                            font=dict(size=22, family="Arial Bold"))
 
     fig.write_image(output_path, format="pdf", scale=2)
+
+
+def plot_hic_map(
+        mat: np.ndarray,
+        bins: list[str],
+        title: str = "",
+        outdir: str = "",
+        log_scale: bool = False,
+        vmin: float = 0.,
+        vmax: float = None,
+        width: int = DEFAULT_HEIGHT,
+        height: int = DEFAULT_HEIGHT,
+        color_scale: str = DEFAULT_COLOR_SCALE
+) -> None:
+
+    def _log10_1p(x):
+        return np.log1p(x) / np.log(10)
+
+    z = mat.astype(np.float64)
+    if log_scale:
+        z = _log10_1p(z)
+        if vmin > 0:
+            z[z < _log10_1p(vmin)] = np.nan
+        if vmax is not None:
+            z[z > _log10_1p(vmax)] = _log10_1p(vmax)
+
+    x, y = bins, bins
+    fig = make_subplots(
+        rows=2, cols=2,
+        row_heights=[0.98, 0.02],
+        column_widths=[0.02, 0.98],
+        vertical_spacing=0.01,
+        horizontal_spacing=0.01,
+        specs=[[{'type': 'bar'}, {'type': 'heatmap'}], [{}, {'type': 'bar'}]]
+    )
+
+    heatmap = go.Heatmap(z=z, x=x, y=y, colorscale=color_scale, zmin=vmin, zmax=vmax, showscale=True)
+
+    x_colors = []
+    chr_ticks = []
+    chr_ticks_pos = []
+    prev_chr = None
+    chr_start = 0
+    n_bins = len(bins)
+
+    for iib_, b in enumerate(bins):
+        chr_num = int(b.split(":")[0]) - 1
+        x_colors.append(CHR_COLORS_HEX[chr_num % len(CHR_COLORS_HEX)])
+        if prev_chr != chr_num:
+            if prev_chr is not None:
+                chr_ticks_pos.append((iib_ + chr_start) / 2)
+            chr_ticks.append(chr_num)
+            chr_start = iib_
+            prev_chr = chr_num
+    chr_ticks_pos.append((n_bins + chr_start) / 2)
+
+    horizontal_color_bar = go.Bar(
+        x=bins,
+        y=[1] * n_bins,
+        marker=dict(color=x_colors, line=dict(width=0)),
+        showlegend=False,
+        hoverinfo='none'
+    )
+
+    vertical_color_bar = go.Bar(
+        y=bins,
+        x=[1] * n_bins,
+        marker=dict(color=x_colors, line=dict(width=0)),
+        showlegend=False,
+        hoverinfo='none',
+        orientation='h'
+    )
+
+    fig.add_trace(vertical_color_bar, row=1, col=1)
+    fig.add_trace(heatmap, row=1, col=2)
+    fig.add_trace(horizontal_color_bar, row=2, col=2)
+
+    keys = dict(zip(ROMAN, CHR_COLORS_HEX))
+    ticktext_chr = [get_color(v, k) for k, v in keys.items()]
+
+    fig.update_layout(
+        title=title,
+        width=width,
+        height=height,
+        xaxis=dict(
+            showticklabels=False
+        ),
+        yaxis=dict(
+            autorange="reversed",
+            tickmode='array',
+            tickvals=chr_ticks_pos[::-1],
+            ticktext=ticktext_chr[::-1],
+            tickfont=dict(size=14)
+        ),
+        xaxis2=dict(
+            autorange=True,
+            showticklabels=False
+        ),
+        yaxis2=dict(
+            autorange="reversed",
+            showticklabels=False
+        ),
+        xaxis4=dict(
+            tickmode='array',
+            tickvals=chr_ticks_pos,
+            ticktext=ticktext_chr,
+            tickfont=dict(size=14),
+            ticks=""
+        ),
+        yaxis4=dict(
+            showticklabels=False
+        ),
+    )
+
+    if log_scale:
+        fig.add_annotation(
+            text="Log Scale",
+            xref="paper", yref="paper",
+            x=1.02, y=0,
+            showarrow=False,
+            font=dict(size=12),
+            xanchor='left',
+            yanchor='top'
+        )
+
+    output_path = join(outdir, "hic_map_normalized.pdf")
+    fig.write_image(output_path, format="pdf", scale=2)
+
+    pass
+

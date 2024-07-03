@@ -107,7 +107,7 @@ def aggregate_and_plot(records_dir: str, plots_dir: str):
             plot.plot_trajectories(npz_traj, plots_dir)
             npz_occu_path = join(records_dir, f"{filament_name}_occupancy_matrix_cell_{c}.npz")
             npz_occu = np.load(npz_occu_path, allow_pickle=True)
-            plot.plot_occupancy_npz(npz_occu, plots_dir)
+            plot.plot_occupancy(npz_occu, plots_dir)
 
         # track about recombination and homology search stats
         yaml_stats_path = join(records_dir, f"{filament_name}_track_stats_cell_{c}.yaml")
