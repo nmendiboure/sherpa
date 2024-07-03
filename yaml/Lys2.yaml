@@ -4,7 +4,7 @@ batch:
     seed: 1999
     n_timepoints: 200000
     capture_every: 100
-    n_cells: 50
+    n_cells: 500
     binsize: 20000
     profiler: false
     n_traj: 10
@@ -27,16 +27,16 @@ donors:
 
 simulations:
   params:
-    - kon: 0.01
-      koff1: 0.01
-      koff2: 0.01
-      ke1: 0.00002
-      ke2: 0.00002
-      distal_time: 6000
-      proximal_time: 25
-      prop_rad54: 0.002
+    - kon: 0.005
+      koff1: 0.1
+      koff2: 0.05
+      ke1: 0.00005
+      ke2: 0.00005
+      distal_time: 1000
+      proximal_time: 20
+      prop_rad54: 0.003
       prop_rdh54: 0.002
-      rad54_footprint: 50
+      rad54_footprint: 60
       rad54_alpha: 3
       n_triplet: 1
       n_contiguous: 1
