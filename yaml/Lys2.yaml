@@ -4,15 +4,15 @@ batch:
     seed: 1999
     n_timepoints: 250000
     capture_every: 100
-    n_cells: 500
+    n_cells: 200
     binsize: 20000
     profiler: false
     n_traj: 10
     compress: true
 
 genome:
-  name: S288c-Can1
-  description: S288c reference genome with donor LY seq in Can1 locus
+  name: S288c-Lys2
+  description: S288c reference genome with donor LY seq in URA3 locus on chr2 (Crick strand)
 
 filaments:
   - name: LY
@@ -27,11 +27,13 @@ donors:
 
 simulations:
   params:
-    - kon: 0.01
+    - kon: 0.02
       koff1: 0.05
-      koff2: 0.0007
-      ke1: 0.00075
-      ke2: 0.00075
+      koff2: 0.002
+      ke1: 0.00002
+      ke2: 0.00002
+      distal_time: 1000
+      proximal_time: 100
       prop_rad54: 0.002
       prop_rdh54: 0.002
       rad54_footprint: 50
