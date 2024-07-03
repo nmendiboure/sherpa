@@ -12,7 +12,7 @@ class GlobalProtocol(object):
     def __init__(self):
         self.seed: int = 0
         self.n_timepoints: int = 0
-        self.timestep_capture: int = 10
+        self.capture_every: int = 10
         self.parallel_mode: str = "cells"
         self.n_cells: int = 0
         self.binsize: int = 0
@@ -44,8 +44,8 @@ class GlobalProtocol(object):
             logger.warning("CPROFILER MODE")
             self._plots = False
 
-        if self.timestep_capture < 1:
-            self.timestep_capture = 1
+        if self.capture_every < 1:
+            self.capture_every = 1
 
 
 class SimuProtocol(GlobalProtocol):

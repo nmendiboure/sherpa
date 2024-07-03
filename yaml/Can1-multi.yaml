@@ -3,7 +3,7 @@ batch:
   params:
     seed: 1999
     n_timepoints: 1000000
-    timestep_capture: 500
+    capture_every: 500
     n_cells: 1000
     binsize: 20000
     profiler: false

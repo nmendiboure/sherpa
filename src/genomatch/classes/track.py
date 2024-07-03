@@ -13,7 +13,7 @@ class SingleTrack(object):
             fil_name: str,
             fil_size: int,
             tp: int,
-            ts: int,
+            capture: int,
             bins: list[str],
             donors: list[str]
     ) -> None:
@@ -21,17 +21,17 @@ class SingleTrack(object):
         self.filament_name: str = fil_name
         self.filament_size: int = fil_size
         self.timepoints: int = tp
-        self.timestep: int = ts
+        self.capture_every: int = capture
         self.bins: list[str] = bins
         self.donors: list[str] = donors
 
-        self.associations: NDArray[int64] = np.zeros(tp // ts, dtype=int64)
-        self.heterologies: NDArray[int64] = np.zeros(tp // ts, dtype=int64)
-        self.homologies: NDArray[int64] = np.zeros(tp // ts, dtype=int64)
-        self.donors_dloops: NDArray[int64] = np.zeros((len(donors), tp // ts), dtype=float64)
+        self.associations: NDArray[int64] = np.zeros(tp // capture, dtype=int64)
+        self.heterologies: NDArray[int64] = np.zeros(tp // capture, dtype=int64)
+        self.homologies: NDArray[int64] = np.zeros(tp // capture, dtype=int64)
+        self.donors_dloops: NDArray[int64] = np.zeros((len(donors), tp // capture), dtype=float64)
         
-        self.bins_contacts_all: NDArray[int64] = np.zeros((tp // ts, len(bins)), dtype=int64)
-        self.bins_contacts_dloops: NDArray[int64] = np.zeros((tp // ts, len(bins)), dtype=int64)
+        self.bins_contacts_all: NDArray[int64] = np.zeros((tp // capture, len(bins)), dtype=int64)
+        self.bins_contacts_dloops: NDArray[int64] = np.zeros((tp // capture, len(bins)), dtype=int64)
 
         # TODO : find a way to records dloop information as matrix
 
@@ -80,7 +80,7 @@ class SingleTrack(object):
             "filament_name": np.array([self.filament_name]),
             "cell_id": np.array([self.id]),
             "timepoints": np.array([self.timepoints]),
-            "timestep": np.array([self.timestep]),
+            "capture_every": np.array([self.capture_every]),
             "bins": np.array(self.bins),
             "donors": np.array(self.donors),
         }
@@ -96,21 +96,21 @@ class SingleTrack(object):
 class Occupancy(object):
     @classmethod
     def default(cls):
-        return cls(n_tp=1, ts=1, flt_size=1, flt_name="")
+        return cls(n_tp=1, capture=1, flt_size=1, flt_name="")
 
     def __init__(
             self,
             n_tp: int,
-            ts: int,
+            capture: int,
             flt_size: int,
             flt_name: str
     ):
         self._n_timepoints: int = n_tp
-        self._timestep_capture: int = ts
+        self._capture_every: int = capture
         self._filament_size: int = flt_size
         self._filament_name: str = flt_name
 
-        self.mat: NDArray[int64] = np.zeros((n_tp // ts, flt_size), dtype=int64)
+        self.mat: NDArray[int64] = np.zeros((n_tp // capture, flt_size), dtype=int64)
 
     def save(self, c_id: int, records_dir: str, rad54mat: NDArray[int64], rdh54mat: NDArray[int64]) -> None:
         # save the occupancy matrix
@@ -123,7 +123,7 @@ class Occupancy(object):
             "filament_name": np.array([self._filament_name]),
             "cell_id": np.array([c_id]),
             "timepoints": np.array([self._n_timepoints]),
-            "timestep": np.array([self._timestep_capture]),
+            "capture_every": np.array([self._capture_every]),
         }
         npz_path = join(records_dir, npz_name)
         np.savez_compressed(npz_path, **matrix)

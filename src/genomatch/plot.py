@@ -30,7 +30,7 @@ def plot_aggregated_dlc(
         donors: list[str],
         filament_name: str,
         outdir: str,
-        timestep: int,
+        capture_every: int,
         width: int = DEFAULT_WIDTH,
         height: int = DEFAULT_HEIGHT,
         convolution: int = DEFAULT_CONVOLUTION
@@ -44,7 +44,7 @@ def plot_aggregated_dlc(
         fig = go.Figure()
         fig.add_trace(
             go.Scatter(
-                x=np.arange(len(mat1d)) * timestep,
+                x=np.arange(len(mat1d)) * capture_every,
                 y=mat1d,
                 mode='lines',
                 line=dict(color='darkgreen'),  # Setting the line color to dark green
@@ -80,7 +80,7 @@ def plot_bins_heatmap(
         timepoints: int,
         filament_name: str,
         plots_dir: str,
-        timestep: int,
+        capture_every: int,
         width: int = DEFAULT_WIDTH,
         height: int = DEFAULT_HEIGHT,
         sieve: int | float = 0.,
@@ -101,7 +101,7 @@ def plot_bins_heatmap(
         z_max = None
 
     x = bins
-    y = np.arange(0, timepoints, timestep)
+    y = np.arange(0, timepoints, capture_every)
     fig = make_subplots(
         rows=2, cols=1, row_heights=[0.97, 0.03], vertical_spacing=0.02,
         specs=[[{'type': 'heatmap'}], [{'type': 'bar'}]]
@@ -173,7 +173,7 @@ def plot_trajectories(track_npz, outdir: str) -> None:
 
     name = track_npz["filament_name"][0]
     size = track_npz["filament_size"][0]
-    timestep = track_npz["timestep"][0]
+    capture_every = track_npz["capture_every"][0]
     cell_id = track_npz["cell_id"][0]
 
     attr_list = ["associations", "homologies", "heterologies"]
@@ -185,7 +185,7 @@ def plot_trajectories(track_npz, outdir: str) -> None:
         fig = go.Figure()
         fig.add_trace(
             go.Scatter(
-                x=np.arange(len(array)) * timestep,
+                x=np.arange(len(array)) * capture_every,
                 y=array,
                 mode='lines',
                 line=dict(color='blue'),
@@ -215,7 +215,7 @@ def plot_occupancy_npz(occupancy_dict: dict[any], outdir: str) -> None:
     rdh54_positions = occupancy_dict["rdh54"]
 
     flt_name = occupancy_dict["filament_name"][0]
-    timestep = occupancy_dict["timestep"][0]
+    capture_every = occupancy_dict["capture_every"][0]
     c_id = occupancy_dict["cell_id"][0]
 
     prot54_positions = np.zeros(mat.shape[1], dtype="int16")
@@ -268,7 +268,7 @@ def plot_occupancy_npz(occupancy_dict: dict[any], outdir: str) -> None:
 
     y_range = [mat.shape[0], 0]
     y_tickvals = np.arange(0, mat.shape[0], 100)[::-1]
-    y_ticktext = np.array([str(i * timestep) for i in y_tickvals])
+    y_ticktext = np.array([str(i * capture_every) for i in y_tickvals])
     fig.update_yaxes(
         title=dict(text='Time (no. unit)', font=dict(size=24)),
         range=y_range,

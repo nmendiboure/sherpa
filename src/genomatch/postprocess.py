@@ -40,7 +40,7 @@ def get_information_from_records(records_dir: str) -> tuple:
     one_npz = np.load(join(records_dir, npz_files[0]), allow_pickle=True)
     return (
         one_npz["bins"], one_npz["donors"], one_npz["timepoints"][0],
-        one_npz["timestep"][0], one_npz["filament_name"][0], one_npz["filament_size"][0]
+        one_npz["capture_every"][0], one_npz["filament_name"][0], one_npz["filament_size"][0]
     )
 
 
@@ -57,7 +57,7 @@ def aggregate_and_plot(records_dir: str, plots_dir: str):
         if not os.path.exists(records_dir):
             raise FileNotFoundError(f"Records directory {records_dir} not found.")
 
-        bins_names, donors_names, timepoints, timestep, filament_name, filament_size = get_information_from_records(
+        bins_names, donors_names, timepoints, capture_every, filament_name, filament_size = get_information_from_records(
             records_dir)
         n_bins = len(bins_names)
         n_donors = len(donors_names)
@@ -65,21 +65,21 @@ def aggregate_and_plot(records_dir: str, plots_dir: str):
         cells_list, single_cell_to_plot = get_all_cells_ids(records_dir)
         n_cells = len(cells_list)
 
-        aggr_dlc = np.zeros((n_donors, timepoints // timestep), dtype=float64)
-        aggr_bins_contacts_all = np.zeros((timepoints // timestep, n_bins), dtype=int64)
-        aggr_bins_contacts_dloops = np.zeros((timepoints // timestep, n_bins), dtype=int64)
+        aggr_dlc = np.zeros((n_donors, timepoints // capture_every), dtype=float64)
+        aggr_bins_contacts_all = np.zeros((timepoints // capture_every, n_bins), dtype=int64)
+        aggr_bins_contacts_dloops = np.zeros((timepoints // capture_every, n_bins), dtype=int64)
 
         df_stats_hs = pd.DataFrame(columns=HOMOLOGY_SEARCH_COLS)
         df_stats_recomb = pd.DataFrame(index=range(n_cells), columns=RECOMB_COLS)
 
     else:
         bins_names = donors_names = cells_list = single_cell_to_plot = None
-        timepoints = timestep = filament_name = filament_size = n_bins = n_donors = n_cells = None
+        timepoints = capture_every = filament_name = filament_size = n_bins = n_donors = n_cells = None
         aggr_dlc = aggr_bins_contacts_all = aggr_bins_contacts_dloops = df_stats_hs = df_stats_recomb = None
 
-    (bins_names, donors_names, timepoints, timestep, filament_name, filament_size,
+    (bins_names, donors_names, timepoints, capture_every, filament_name, filament_size,
      n_bins, n_donors, n_cells, cells_list, single_cell_to_plot) = COMM.bcast(
-        [bins_names, donors_names, timepoints, timestep, filament_name, filament_size,
+        [bins_names, donors_names, timepoints, capture_every, filament_name, filament_size,
          n_bins, n_donors, n_cells, cells_list, single_cell_to_plot], root=0)
 
     aggr_dlc = COMM.bcast(aggr_dlc, root=0)
@@ -143,7 +143,7 @@ def aggregate_and_plot(records_dir: str, plots_dir: str):
             "bins_contacts_all": aggr_bins_contacts_all,
             "bins_contacts_dloops": aggr_bins_contacts_dloops,
             "filament_name": np.array([filament_name]),
-            "timestep": np.array([timestep]),
+            "capture_every": np.array([capture_every]),
             "timepoints": np.array([timepoints]),
             "bins": np.array([bins_names]),
             "donors": np.array([donors_names])
@@ -155,7 +155,7 @@ def aggregate_and_plot(records_dir: str, plots_dir: str):
             plot.plot_aggregated_dlc(
                 mat=aggr_dlc,
                 donors=donors_names,
-                timestep=timestep,
+                capture_every=capture_every,
                 filament_name=filament_name,
                 outdir=plots_dir,
                 convolution=convo
@@ -168,7 +168,7 @@ def aggregate_and_plot(records_dir: str, plots_dir: str):
                 bins=bins_names,
                 filament_name=filament_name,
                 plots_dir=plots_dir,
-                timestep=timestep,
+                capture_every=capture_every,
                 timepoints=timepoints,
             )
 

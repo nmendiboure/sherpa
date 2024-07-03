@@ -156,7 +156,7 @@ class Simu(object):
 
         filament.occupancy = tr.Occupancy(
             n_tp=self.protocol.n_timepoints,
-            ts=self.protocol.timestep_capture,
+            capture=self.protocol.capture_every,
             flt_size=filament.size,
             flt_name=filament.name,
         )
@@ -194,7 +194,7 @@ class Simu(object):
         # ALIAS
         filament = copy.deepcopy(filament_read_only)
         n_timepoints: int = self.protocol.n_timepoints
-        timestep_capture: int = self.protocol.timestep_capture
+        capture_every: int = self.protocol.capture_every
         bin_hopping: int = self.protocol.hop
 
         dsb_bin_name = str(DSB_CHR) + ':' + str(DSB_SITE // self.genome.binsize * self.genome.binsize)
@@ -215,7 +215,7 @@ class Simu(object):
             fil_name=filament.name,
             fil_size=filament.size,
             tp=n_timepoints,
-            ts=timestep_capture,
+            capture=capture_every,
             bins=self._bins_names,
             donors=self._donors_names
         )
@@ -271,8 +271,8 @@ class Simu(object):
                     if recombination:
                         break
 
-            if t % timestep_capture == 0:
-                time_record = t // timestep_capture
+            if t % capture_every == 0:
+                time_record = t // capture_every
                 core.update_records(
                     t=time_record,
                     genome=self.genome,
