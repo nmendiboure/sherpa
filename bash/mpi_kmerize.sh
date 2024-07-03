@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Set home directory and data directories
-GENOME=/home/nicolas/Documents/data/genomatch/inputs/S288c-Can1.fa
+GENOME=/home/nicolas/Documents/data/genomatch/inputs/S288c-Lys2.fa
 SPARSE=/home/nicolas/Documents/data/genomatch/inputs/AD265-266/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20.txt
 FRAGS=/home/nicolas/Documents/data/genomatch/inputs/AD265-266/fragments_list_S288c_chr3_DpnIIHinfI.txt
 CHROM=/home/nicolas/Documents/data/genomatch/inputs/AD265-266/info_contigs_S288c_chr3_DpnIIHinfI.txt
