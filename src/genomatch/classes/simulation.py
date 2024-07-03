@@ -199,6 +199,7 @@ class Simu(object):
         capture_every: int = self.protocol.capture_every
         distal_time: int = self.protocol.distal_time
         proximal_time: int = self.protocol.proximal_time
+        distal_modulo: int = distal_time + proximal_time
 
         dsb_bin_name = str(DSB_CHR) + ':' + str(DSB_SITE // self.genome.binsize * self.genome.binsize)
         dsb_bin_idx = self.genome.bins_to_idx[dsb_bin_name]
@@ -243,7 +244,7 @@ class Simu(object):
                 new_location_type = "proximal" if new_bin_idx == dsb_bin_idx else "distal"
                 filament.move(self.hicmap, new_bin_idx, new_location_type)
 
-            elif t % distal_time == 0 and filament.location_type == "distal":
+            elif t % distal_modulo == 0 and filament.location_type == "distal":
                 # Move the filament back to the DSB site areas
                 filament.move(self.hicmap, dsb_bin_idx, "proximal")
 
