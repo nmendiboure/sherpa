@@ -13,4 +13,4 @@ conda activate genomatch
 
 export NUMEXPR_MAX_THREADS=20
 
-mpiexec -n 8 genomatch kmerize -g $GENOME -s $SPARSE -f $FRAGS -c $CHROM -k $K -b 20kb -F
+mpiexec -np 8 --bind-to core --map-by core genomatch kmerize -g $GENOME -s $SPARSE -f $FRAGS -c $CHROM -k $K -b 20kb -F
