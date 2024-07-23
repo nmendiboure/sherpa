@@ -237,29 +237,38 @@ def kmerize(
         binned_sparse_path = join(binned_sparse_dir, binned_sparse_file)
         logger.info(f"Hi-C matrix path: {binned_sparse_path}")
         if not exists(binned_sparse_path):
-            logger.info(f"Creating Hi-C matrix at {binned_sparse_path}")
-            command = [
-                "hicstuff", "rebin",
-                sparse_path,
-                binned_sparse_prefix,
-                "-b", binning,
-                "-f", frag_path,
-                "-c", info_contigs
-            ]
+            logger.error(f"Hi-C binned matrix not found at {binned_sparse_path}")
+            logger.error("Please use hicstuff to create the matrix before kmerization")
+            logger.error("Use command as follow :"
+                         "hicstuff rebin <sparse_path> <binned_sparse_prefix> -b <binning> -f <frag_path> -c <info_contigs>")
+            return
 
-            command.append("-F") if force else None
-
-            try:
-                result = subprocess.run(command, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-                logger.info("Command output:", result.stdout)
-                logger.error("Command error (if any):", result.stderr)
-            except subprocess.CalledProcessError as e:
-                logger.error("Command failed with error code", e.returncode)
-                logger.error("Command output:", e.stdout)
-                logger.error("Command error:", e.stderr)
+        # TODO :need to wait for hicstuff to be updated to 3.2.4 or higher
+        #  otherwise the rebin command will fail
+        # if not exists(binned_sparse_path):
+        #     logger.info(f"Creating Hi-C matrix at {binned_sparse_path}")
+        #     command = [
+        #         "hicstuff", "rebin",
+        #         sparse_path,
+        #         binned_sparse_prefix,
+        #         "-b", binning,
+        #         "-f", frag_path,
+        #         "-c", info_contigs
+        #     ]
+        #
+        #     command.append("-F") if force else None
+        #     command_string = " ".join(command)
+        #
+        #     try:
+        #         result = subprocess.run(command, capture_output=True, text=True)
+        #         logger.info("Command output:", result.stdout)
+        #         logger.error("Command error (if any):", result.stderr)
+        #     except subprocess.CalledProcessError as e:
+        #         logger.error("Command failed with error code", e.returncode)
+        #         logger.error("Command output:", e.stdout)
+        #         logger.error("Command error:", e.stderr)
 
         hic_mat = convert_sparse_to_dense(binned_sparse_path)
-
         if EXCLUDE_CHR:
             # remove the excluded chromosomes
             binned_frag_path = join(binned_sparse_dir, binned_sparse_prefix + ".frags.tsv")
