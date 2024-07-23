@@ -2,10 +2,9 @@
 #SBATCH --job-name=genomatch_job                      # Job name
 #SBATCH --output=output_%j.log                        # Standard output log (%j is replaced with the jobID)
 #SBATCH --error=error_%j.log                          # Standard error log
-#SBATCH --nodes=16                                    # Number of nodes
-#SBATCH --ntasks=128                                  # Number of tasks per node
-#SBATCH --cpus-per-task=1                             # Number of CPUs per task
-#SBATCH --mem=128G                                    # Total memory allocation (adjust as needed)
+#SBATCH --nodes=8                                    # Number of nodes
+#SBATCH --ntasks=64                                  # Number of tasks per node
+#SBATCH --mem=32G                                    # Total memory allocation (adjust as needed)
 #SBATCH --time=04:00:00                               # Time limit (D-HH:MM:SS, adjust as needed)
 #SBATCH --partition=fast                              # Partition to use
 #SBATCH --mail-type=BEGIN,END,FAIL                    # Notifications for job start, end, and fail
