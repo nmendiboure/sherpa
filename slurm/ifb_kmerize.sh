@@ -2,8 +2,8 @@
 #SBATCH --job-name=genomatch_job                      # Job name
 #SBATCH --output=output_%j.log                        # Standard output log (%j is replaced with the jobID)
 #SBATCH --error=error_%j.log                          # Standard error log
-#SBATCH --nodes=4                                     # Number of nodes
-#SBATCH --ntasks-per-node=32                          # Number of tasks per node
+#SBATCH --nodes=16                                    # Number of nodes
+#SBATCH --ntasks=128                                  # Number of tasks per node
 #SBATCH --cpus-per-task=1                             # Number of CPUs per task
 #SBATCH --mem=128G                                    # Total memory allocation (adjust as needed)
 #SBATCH --time=04:00:00                               # Time limit (D-HH:MM:SS, adjust as needed)
@@ -34,7 +34,7 @@ echo "Running ${SLURM_TASKS_PER_NODE} tasks per node"
 echo "Allocated memory: ${SLURM_MEM_PER_NODE} MB"
 
 # Run the script
-mpiexec --bind-to core --map-by core -n ${SLURM_NTASKS} genomatch kmerize -g $GENOME -s $SPARSE -f $FRAGS -c $CHROM -k $K -b 20kb -F
+mpiexec -np 128 genomatch kmerize -g $GENOME -s $SPARSE -f $FRAGS -c $CHROM -k $K -b 20kb -F
 
 # Verify the exit status of the genomatch command
 if [ $? -ne 0 ]; then
