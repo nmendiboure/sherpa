@@ -2,25 +2,21 @@
 #SBATCH --job-name=genomatch_job                      # Job name
 #SBATCH --output=output_%j.log                        # Standard output log (%j is replaced with the jobID)
 #SBATCH --error=error_%j.log                          # Standard error log
-#SBATCH --ntasks=4                                    # Number of tasks (one per node, for example)
-#SBATCH --nodes=4                                     # Number of nodes
-#SBATCH --cpus-per-task=5                             # Number of CPUs per task
-#SBATCH --mem-per-cpu=4096MB                          # Memory allocation per CPU
-#SBATCH --time=4-06:00:00                             # Time limit (D-HH:MM:SS, adjust as needed)
+#SBATCH --ntasks=64                                   # Number of tasks (one per node, for example)
+#SBATCH --nodes=4-6                                   # Number of nodes
+#SBATCH --cpus-per-task=1                             # Number of CPUs per task
+#SBATCH --mem-per-cpu=3G                              # Memory allocation per CPU
+#SBATCH --time=6-12:00:00                             # Time limit (D-HH:MM:SS, adjust as needed)
 #SBATCH --partition=long                              # Partition to use
-#SBATCH --mail-type=BEGIN,END,FAIL                    # Notifications for job start, end, and fail
-#SBATCH --mail-user=nicolas.mendiboure@ens-lyon.fr    # Change this to your email
 
 # Set home directory and data directories
 
-CONFIG=/shared/projects/genomatch/genomatch/yaml/CAN1-multi.yaml
-GENOME=/shared/projects/genomatch/data/inputs/S288c-Can1.fa
-KMERUS=/shared/projects/genomatch/data/inputs/S288c-Can1_kmerus_20kb.pkl
+CONFIG=/shared/projects/genomatch/genomatch/yaml/Lys2-multi.yaml
+GENOME=/shared/projects/genomatch/data/inputs/S288c-Lys2.fa
+KMERUS=/shared/projects/genomatch/data/inputs/S288c-Lys2_kmerus_20kb.npz
 OUTPUT=/shared/projects/genomatch/data/outputs
 
-N_THREADS=$(( ${SLURM_NTASKS} * ${SLURM_CPUS_PER_TASK} ))
-
-export NUMEXPR_MAX_THREADS=$N_THREADS
+export NUMEXPR_MAX_THREADS=64
 
 source ~/.bashrc
 
@@ -28,12 +24,14 @@ source ~/.bashrc
 conda activate genomatch_env
 
 # Log some useful information
+# Log some useful information
 echo "Job started on $(hostname) at $(date)"
-echo "Running on $N_THREADS CPUs"
-echo "Allocated memory: ${SLURM_MEM_PER_CPU} MB"
+echo "Running on ${SLURM_NTASKS} total tasks"
+echo "Running ${SLURM_TASKS_PER_NODE} tasks per node"
+echo "Allocated memory: ${SLURM_MEM_PER_NODE} MB"
 
 # Run the script
-genomatch run -c $CONFIG -g $GENOME -k $KMERUS -o $OUTPUT -t $N_THREADS
+mpiexec --bind-to none --map-by core -n ${SLURM_NTASKS} genomatch run -g $GENOME -k $KMERUS -c $CONFIG -o $OUTDIR
 
 # Verify the exit status of the genomatch command
 if [ $? -ne 0 ]; then
