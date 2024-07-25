@@ -236,12 +236,15 @@ class Batch(object):
         Simulation(s) parameters
         """
         simconf = config["simulations"]
-        mode: int = utils.check_simulation_mode(simconf)
-        if mode == -1:
-            raise ValueError("Invalid simulation configuration.")
+        simmode: str = simconf["mode"]
+        if simmode not in ["combinatorial", "individual"]:
+            raise ValueError("Invalid simulation configuration")
 
         simparams = simconf["params"]
-        if mode == 0:
+        utils.check_simulation_mode(simparams, simmode)
+
+        if simmode == "combinatorial":
+            simparams = simparams[0]
             # Combinatorial mode
             keys = list(simparams .keys())
             values = list(simparams .values())

@@ -26,6 +26,12 @@ donors:
     end: 35095
 
 simulations:
+  # 2 modes of parameter exploration: combinatorial, individual
+  # 1. combinatorial: all combinations of parameter values are tested
+  # 2. individual: each parameters set are tested independently
+  # refer to the documentation for more details about how to fill this section
+
+  mode: individual
   params:
     - kon: 0.02
       koff1: 0.05

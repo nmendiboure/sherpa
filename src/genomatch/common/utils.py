@@ -140,64 +140,53 @@ def read_yaml(path: str) -> dict:
     return data
 
 
-def check_simulation_mode(conf: dict) -> int:
+def check_simulation_mode(params: list[any], mode: str) -> None:
     """
     Check the simulation mode configuration in the configuration file.
 
     Parameters:
     ----------
-        conf: dict
-            Configuration dictionary of a simulation from yaml / json file.
 
     Returns:
     -------
-        int: 0 if in combination mode, 1 if in no combination mode, -1 if configuration is invalid.
+        None
     """
 
     # Log the initial check process
     logger.info("Checking simulation mode configuration")
 
-    # Check if 'params' key exists and its type
-    if 'params' in conf and isinstance(conf['params'], list):
-        # Assuming all elements in list should be dictionaries for no combination mode
-        if all(isinstance(item, dict) for item in conf['params']):
-            logger.info("Simulation mode: No combination mode (Each simulation has a defined parameter set)")
-            return 1
-    elif 'params' in conf and isinstance(conf['params'], dict):
-        # Check if all values in the dictionary are lists (expecting lists of values for combination mode)
-        if all(isinstance(v, list) for v in conf['params'].values()):
-            logger.info("Simulation mode: Combination mode (Combination of all parameters together)")
-            return 0
+    if not isinstance(params, list):
+        logger.error("Invalid configuration. 'params' should be a list.")
+        sys.exit(-1)
 
-    # If configurations do not match expected patterns, log an error and exit
-    logger.error("Invalid configuration. Please check the configuration file.")
-    show_configuration_examples()
-    return -1
+    if len(params) == 0:
+        logger.error("Invalid configuration. 'params' list is empty.")
+        sys.exit(-1)
 
+    if mode == 'combinatorial':
+        if len(params) > 1:
+            logger.error("Invalid configuration. "
+                         "Combination mode should have only one parameter set.")
+            sys.exit(-1)
+        params_one = params[0]
+        if not all(isinstance(v, list) for k, v in params_one.items()):
+            logger.error("Invalid configuration. "
+                         "Combination mode should have a dictionary of key: list parameters.")
+            sys.exit(-1)
+        return
 
-def show_configuration_examples():
-    """
-    Prints configuration examples for clarity.
-    """
-    logger.error("""
-    Combination mode: Combination of all parameters together.
-    Example:
-        simulations:
-            params:
-                param1: [value1, value2, ...]
-                param2: [value1, value2, ...]
-    Note: 'params' should be a DICT of LISTS in this case.
-    """)
+    if mode == 'individual':
+        for p in params:
+            if not isinstance(p, dict):
+                logger.error("Invalid configuration. "
+                             "Individual mode should have a list of dictionaries.")
+                sys.exit(-1)
 
-    logger.error("""
-    No combination mode: Each simulation has a defined parameter set.
-    Example:
-        simulations:
-            params:
-                - param1: unique_value
-                  param2: unique_value
-    Note: 'params' should be a LIST of DICTS in this case.
-    """)
+            if not all(isinstance(v, (int, float, bool, str)) for k, v in p.items()):
+                logger.error("Invalid configuration. "
+                             "Individual mode should have a dictionary of key: one single parameter.")
+                sys.exit(-1)
+        return
 
 
 def find_closest_lower(array: np.ndarray, value: int) -> int:
