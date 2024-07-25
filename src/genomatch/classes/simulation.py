@@ -107,8 +107,7 @@ class Simu(object):
         logfile.write('RDH54 proportion : ' + str(self.protocol.prop_rdh54) + '\n')
         logfile.write('RAD54 footprint : ' + str(self.protocol.rad54_footprint) + '\n')
         logfile.write(f"RAD54 tolerance : 1 / {self.protocol.rad54_alpha} \n")
-        logfile.write('allowed max mismatches per triplet of RAD51 : ' + str(self.protocol.n_triplet) + '\n')
-        logfile.write('allowed contiguous: ' + str(self.protocol.n_contiguous) + '\n\n')
+        logfile.write('allowed max mismatches per triplet of RAD51 : ' + str(self.protocol.mm_rad51) + '\n')
 
     def _build_dirs(self):
         """
@@ -257,8 +256,7 @@ class Simu(object):
                         donors=self.donors,
                         time=t,
                         kon=self.protocol.kon,
-                        n_triplet=self.protocol.n_triplet,
-                        n_contiguous=self.protocol.n_contiguous,
+                        mm_rad51=self.protocol.mm_rad51,
                         track=track
                     )
                 elif rr < (h_free + h_bound) / h_trials:

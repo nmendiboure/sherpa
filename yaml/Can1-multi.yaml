@@ -42,5 +42,4 @@ simulations:
     prop_rdh54: [0.002]
     rad54_footprint: [60]
     rad54_alpha: [3]
-    n_triplet: [1]
-    n_contiguous: [1]
+    mm_rad51: [1]

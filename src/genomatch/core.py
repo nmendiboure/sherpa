@@ -113,16 +113,15 @@ def extension(
         fragment: fg.Fragment,
         donors: list[dn.Donor],
         track: tr.SingleTrack,
-        n_triplet: int,
-        n_contiguous: int
+        mm_rad51: int
 ) -> None:
     """
 
     """
     """
-    ##################################################
-    ###########     KMER ELONGATION       ############
-    ##################################################
+    -------------------------------------------------------------------------
+    KMER ELONGATION
+    -------------------------------------------------------------------------
     """
     invaded_positions: np.array = filament.get_zipped_nts()
     rad54_array: np.array = filament.rad54_array
@@ -161,116 +160,110 @@ def extension(
     donor_chr_seq: str = genome.chr_sequences[donor_chr][donor_strand]
 
     """
-    ####################################
-    ####  RIGHT SIDE EXTENSION  (3') ###
-    ####################################
+    -------------------------------------------------------------------------
+    RIGHT SIDE EXTENSION  (3') 
+    -------------------------------------------------------------------------
     """
-
+    
+    # determine the unfinished triplet (rad51 works in triplets)
+    # native length of micro homology is 8, which is not a multiple of 3
+    # therefore, we need to determine the unfinished triplet
+    # 1/2 chance of being 5' or 3'
+    unfinished_triplet: str = '5' if random.random() < 0.5 else '3'
+    
     mm_triplet: int = 0
-    fragment_pos_right: int = fragment.end
-    current_donor_pos_right: int = donor_start + fragment.size - 1
+    fragment_3_prime_pos: int = fragment.end
+    donor_3_prime_pos: int = donor_start + fragment.size - 1
 
-    triplet_counter: int = 0
-    first_right: bool = True
+    triplet_counter: int = 2 if unfinished_triplet == '3' else 0
     while True:
-        fragment_pos_right += 1
-        current_donor_pos_right += 1
+        fragment_3_prime_pos += 1
+        donor_3_prime_pos += 1
         triplet_counter += 1
 
-        if fragment_pos_right > closest_stop_idx['3']:
-            stop_right = closest_stop_type['3']
+        if fragment_3_prime_pos > closest_stop_idx['3']:
+            stop_3_prime = closest_stop_type['3']
             break
-        if fragment_pos_right in invaded_positions:
-            stop_right = 'zip'
+        if fragment_3_prime_pos in invaded_positions:
+            stop_3_prime = 'dloop'
             break
-        if current_donor_pos_right >= len(donor_chr_seq):
-            stop_right = 'donor_end'
+        if donor_3_prime_pos >= len(donor_chr_seq):
+            stop_3_prime = 'donor_end'
             break
 
         if triplet_counter % 3 == 0:
             mm_triplet = 0
 
-        f = filament.sequence[fragment_pos_right]
-        d = donor_chr_seq[current_donor_pos_right]
+        f = filament.sequence[fragment_3_prime_pos]
+        d = donor_chr_seq[donor_3_prime_pos]
         if f != d:
-            if first_right:
-                stop_right = 'mismatch'
-                break
 
             mm_triplet += 1
-            if mm_triplet > n_triplet:
-                stop_right = 'mismatch'
+            if mm_triplet > mm_rad51:
+                stop_3_prime = 'mismatch'
                 break
 
-            if all(fragment_pos_right - i in fragment.mismatches for i in range(1, n_contiguous + 2)):
-                stop_right = 'mismatch'
-                break
+            fragment.mismatches.add(fragment_3_prime_pos)
 
-            fragment.mismatches.add(fragment_pos_right)
-
-        first_right = False
         fragment.sequence += f
         fragment.size += 1
-        fragment.end = fragment_pos_right
-        fragment.positions.append(fragment_pos_right)
-        fragment.donor_positions.append(current_donor_pos_right)
+        fragment.end = fragment_3_prime_pos
+        fragment.positions.append(fragment_3_prime_pos)
+        fragment.donor_positions.append(donor_3_prime_pos)
 
     """
-    ####################################
-    #####    LEFT SIDE EXTENSION   #####
-    ####################################
+    -------------------------------------------------------------------------
+     LEFT SIDE EXTENSION (5') 
+    -------------------------------------------------------------------------
     """
 
     mm_triplet = 0
-    fragment_pos_left = fragment.start
-    new_positions_left: list = []
-    current_donor_pos_left = donor_start
-    donor_positions_left: list = []
+    fragment_5_prime_pos = fragment.start
+    new_positions_5_prime: list = []
+    donor_5_prime_pos = donor_start
+    donor_positions_5_prime: list = []
 
-    triplet_counter = 0
-    first_left = True
+    triplet_counter = 2 if unfinished_triplet == '5' else 0
     while True:
-        fragment_pos_left -= 1
-        current_donor_pos_left -= 1
+        fragment_5_prime_pos -= 1
+        donor_5_prime_pos -= 1
         triplet_counter += 1
 
-        if fragment_pos_left <= closest_stop_idx['5']:
-            stop_left = closest_stop_type['5']
+        if fragment_5_prime_pos <= closest_stop_idx['5']:
+            stop_5_prime = closest_stop_type['5']
             break
-        if current_donor_pos_left <= -1:
-            stop_left = 'donor_0'
+        if donor_5_prime_pos <= -1:
+            stop_5_prime = 'donor_0'
             break
 
         if triplet_counter % 3 == 0:
             mm_triplet = 0
 
-        f = filament.sequence[fragment_pos_left]
-        d = donor_chr_seq[current_donor_pos_left]
+        f = filament.sequence[fragment_5_prime_pos]
+        d = donor_chr_seq[donor_5_prime_pos]
         if f != d:
-            if first_left:
-                stop_left = 'mismatch'
-                break
 
             mm_triplet += 1
-            if mm_triplet > n_triplet:
-                stop_left = 'mismatch'
+            if mm_triplet > mm_rad51:
+                stop_5_prime = 'mismatch'
                 break
 
-            if all(fragment_pos_left + i in fragment.mismatches for i in range(1, n_contiguous + 2)):
-                stop_left = 'mismatch'
-                break
+            fragment.mismatches.add(fragment_5_prime_pos)
 
-            fragment.mismatches.add(fragment_pos_left)
-
-        first_left = False
         fragment.sequence = f + fragment.sequence
         fragment.size += 1
-        fragment.start = fragment_pos_left
-        new_positions_left.append(fragment_pos_left)
-        donor_positions_left.append(current_donor_pos_left)
+        fragment.start = fragment_5_prime_pos
+        new_positions_5_prime.append(fragment_5_prime_pos)
+        donor_positions_5_prime.append(donor_5_prime_pos)
 
-    fragment.positions = new_positions_left[::-1] + fragment.positions
-    fragment.donor_positions = donor_positions_left[::-1] + fragment.donor_positions
+    fragment.positions = new_positions_5_prime[::-1] + fragment.positions
+    fragment.donor_positions = donor_positions_5_prime[::-1] + fragment.donor_positions
+
+    """
+    -------------------------------------------------------------------------
+    FINISHING THE EXTENSION
+    -------------------------------------------------------------------------
+    """
 
     check_for_overlaps(filament=filament, fragment=fragment)
 
@@ -279,8 +272,8 @@ def extension(
             track.record["associations_homologous_count"] += 1
             break
 
-    fragment.edge3prime = stop_right
-    fragment.edge5prime = stop_left
+    fragment.edge3prime = stop_3_prime
+    fragment.edge5prime = stop_5_prime
     track.record["associations_count"] += 1
 
     filament.fragments[fragment.uid] = fragment
@@ -336,8 +329,7 @@ def invasion(
         donors: list[dn.Donor],
         time: int,
         kon: float,
-        n_triplet: int,
-        n_contiguous: int,
+        mm_rad51: int,
         track: tr.SingleTrack
 ) -> None:
     """
@@ -353,8 +345,7 @@ def invasion(
         fragment=fragment,
         track=track,
         donors=donors,
-        n_triplet=n_triplet,
-        n_contiguous=n_contiguous
+        mm_rad51=mm_rad51
     )
 
     go_dloop = False
