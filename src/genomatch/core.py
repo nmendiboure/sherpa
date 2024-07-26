@@ -510,7 +510,7 @@ def update_records(
         occupancy_key: tuple[bool, bool] = (is_homologous, False)
         filament.occupancy.mat[t, fragment.positions] = occupancy_mapping[occupancy_key]
         fragment_bin_idx: int = bins_to_idx[f"{fragment.donor_chr}:{fragment.donor_bin}"]
-        track.bins_contacts_all[t][fragment_bin_idx] += fragment.size
+        track.bins_contacts[t][fragment_bin_idx] += fragment.size
 
     #   For each dloop (zipped fragment)
     for dloop in filament.dloops.values():
@@ -524,8 +524,8 @@ def update_records(
         occupancy_key: tuple[bool, bool] = (is_homologous, True)
         filament.occupancy.mat[t, dloop.positions] = occupancy_mapping[occupancy_key]
         dloop_bin_idx = bins_to_idx[f"{dloop.donor_chr}:{dloop.donor_bin}"]
-        track.bins_contacts_dloops[t][dloop_bin_idx] += dloop.size
-        track.bins_contacts_all[t][dloop_bin_idx] += dloop.size
+        track.bins_contacts_dloops_only[t][dloop_bin_idx] += dloop.size
+        track.bins_contacts[t][dloop_bin_idx] += dloop.size
 
     for ii_d, (donor, prob) in enumerate(prob_detect.items()):
         prob = 1 if prob > 1 else prob
