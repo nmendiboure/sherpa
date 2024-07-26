@@ -163,6 +163,8 @@ class Batch(object):
         batch = config["batch"]
         if utils.is_debug():
             self.uid = f"{batch['name']}_DEBUG_{datetime.now().strftime('%d-%m-%Y')}"
+        if batch["params"]["profiler"]:
+            self.uid = f"{batch['name']}_PROFILER_{datetime.now().strftime('%d-%m-%Y')}"
         else:
             self.uid = batch["name"] + "_" + datetime.now().strftime('%d-%m-%Y_%H-%M-%S')
 

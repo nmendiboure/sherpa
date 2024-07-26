@@ -1,7 +1,6 @@
 import math
 import random
 import time
-import numba
 import numpy as np
 import plotly.graph_objs as go
 from itertools import product
@@ -271,21 +270,23 @@ class Filament(object):
         """
         starts_array = np.array([f.start for f in self.fragments.values()] + [d.start for d in self.dloops.values()])
         ends_array = np.array([f.end for f in self.fragments.values()] + [d.end for d in self.dloops.values()])
-        return self.__get_open_sites(self.n_sites, self.ksize, self.prot54_locked_sites, starts_array, ends_array)
+        return self.__get_open_sites(
+            self.n_sites, self.ksize, starts_array, ends_array, self.prot54_locked_sites
+        )
 
     @staticmethod
-    @numba.njit
     def __get_open_sites(
             n_sites: int,
             ksize: int,
-            locked_sites: np.array,
             starts_array: np.array,
-            ends_array: np.array
+            ends_array: np.array,
+            *locked_arrays
     ) -> np.array:
 
         n = ksize - 1
         occupancy: np.array = np.zeros(n_sites, dtype=np.int8)
-        occupancy[locked_sites] = 1
+        for locked_sites in locked_arrays:
+            occupancy[locked_sites] = 1
 
         adjusted_starts = np.maximum(starts_array - n, 0)
         adjusted_ends = np.minimum(ends_array + 1, n_sites)
@@ -326,7 +327,6 @@ n_
         return n_trials, n_free, n_bound, n_dloop
 
     @staticmethod
-    @numba.njit
     def __get_n_free_sites(
             open_sites_bool: np.array,
             sites_array: np.array,
