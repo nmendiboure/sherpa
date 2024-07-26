@@ -231,7 +231,7 @@ class Simu(object):
         )
 
         recombination = False
-        h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
+        h_trials, h_free, h_bound, h_dloop, h_rpa = filament.get_total_trials(1, 1, 2, 1)
         for t in range(n_timepoints):
             if t == 0:
                 # Initially the filament is located near to DSB
@@ -263,7 +263,7 @@ class Simu(object):
                     core.fragment_disruption(filament=filament, koff1=self.protocol.koff1, track=track)
                 elif rr < (h_free + h_bound + h_dloop) / h_trials:
                     core.dloop_disruption(filament=filament, koff2=self.protocol.koff2, track=track)
-                else:
+                elif rr < (h_free + h_bound + 2 * h_dloop) / h_trials:
                     recombination = core.trigger_extension(
                         filament=filament,
                         donors=self.donors,
@@ -275,6 +275,8 @@ class Simu(object):
 
                     if recombination:
                         break
+                else:
+                    core.bind_rad51_on_filament(self.protocol.kon2, filament)
 
             if t % capture_every == 0:
                 time_record = t // capture_every
@@ -290,7 +292,7 @@ class Simu(object):
             if recombination:
                 break
 
-            h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
+            h_trials, h_free, h_bound, h_dloop, h_rpa = filament.get_total_trials(1, 1, 2, 1)
 
         track.avg_dloops_sizes()
         track.save(self.dirs['records'])
