@@ -108,6 +108,15 @@ def aggregate_and_plot(records_dir: str, plots_dir: str):
             npz_occu_path = join(records_dir, f"{filament_name}_occupancy_matrix_cell_{c}.npz")
             npz_occu = np.load(npz_occu_path, allow_pickle=True)
             plot.plot_occupancy(npz_occu, plots_dir)
+            plot.plot_bins_heatmap(
+                mat=npz_traj["bins_contacts_all"],
+                attr=f"cell_{c}",
+                bins=bins_names,
+                filament_name=filament_name,
+                plots_dir=plots_dir,
+                capture_every=capture_every,
+                timepoints=timepoints
+            )
 
         # track about recombination and homology search stats
         yaml_stats_path = join(records_dir, f"{filament_name}_track_stats_cell_{c}.yaml")
@@ -161,7 +170,9 @@ def aggregate_and_plot(records_dir: str, plots_dir: str):
                 convolution=convo
             )
 
-        for (mat, attr) in zip([aggr_bins_contacts_all, aggr_bins_contacts_dloops], ["all", "dloops"]):
+        mats = [aggr_bins_contacts_all, aggr_bins_contacts_dloops]
+        attrs = ["aggregated", "dloops_only"]
+        for (mat, attr) in zip(mats, attrs):
             plot.plot_bins_heatmap(
                 mat=mat,
                 attr=attr,
@@ -169,7 +180,7 @@ def aggregate_and_plot(records_dir: str, plots_dir: str):
                 filament_name=filament_name,
                 plots_dir=plots_dir,
                 capture_every=capture_every,
-                timepoints=timepoints,
+                timepoints=timepoints
             )
 
 
