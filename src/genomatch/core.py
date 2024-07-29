@@ -22,6 +22,9 @@ import genomatch.common.utils as ut
 
 
 def bind_rad51_on_filament(kon2: float, filament: fl.Filament) -> None:
+    if not filament.rpa_sites:
+        return
+
     index = int(random.random() * len(filament.rpa_sites))
     if random.random() < kon2:
         filament.rpa_sites.pop(index)
