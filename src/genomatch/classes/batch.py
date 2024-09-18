@@ -289,11 +289,12 @@ class Batch(object):
 
         comm = MPI.COMM_WORLD
         rank = comm.Get_rank()
+        size = comm.Get_size()
 
         if rank == 0:
             logger.info(f"\n{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}")
             logger.info(f"Number of simulations : {len(self.simulations)}")
-            logger.info(f"Number of MPI processes : {self.protocol.cpu}")
+            logger.info(f"Number of MPI processes : {size}")
             logger.info(f"Number of cells per simu : {self.protocol.n_cells}")
             logger.info(f"Number of timepoints per simu : {self.protocol.n_timepoints}")
 
