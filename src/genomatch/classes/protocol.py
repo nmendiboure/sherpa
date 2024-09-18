@@ -1,3 +1,4 @@
+import hashlib
 import genomatch.common.utils as utils
 import multiprocessing as mp
 import genomatch.common.log as log
@@ -71,8 +72,8 @@ class SimuProtocol(GlobalProtocol):
         for attr, value in kwargs.items():
             setattr(self, attr, value)
 
-    def create_uid(self) -> str:
-        return (
+    def make_barcode(self) -> str:
+        params_string = (
             f"{self.kon:.1e}_"
             f"{self.kon2:.1e}_"
             f"{self.koff1:.1e}_"
@@ -87,3 +88,10 @@ class SimuProtocol(GlobalProtocol):
             f"{self.rad54_alpha}_"
             f"{self.mm_rad51}"
         )
+
+        hash_object = hashlib.sha256(params_string.encode())
+        hash_int = int(hash_object.hexdigest(), 16)
+        barcode = hash_int % 10 ** 8
+
+        return str(barcode)
+

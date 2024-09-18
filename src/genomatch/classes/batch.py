@@ -269,7 +269,7 @@ class Batch(object):
 
             self.simulations.append(new_simu)
             df_simus: pd.DataFrame = pd.concat(
-                (df_simus, pd.DataFrame({"simu_name": [new_simu.name], **params})), ignore_index=True)
+                (df_simus, pd.DataFrame({"simu_name": [new_simu.barcode], **params})), ignore_index=True)
 
         df_simus.to_csv(os.path.join(self.dirs['batch'], "parameters_space.tsv"), sep='\t', index=False)
 
@@ -291,7 +291,9 @@ class Batch(object):
         rank = comm.Get_rank()
 
         if rank == 0:
+            logger.info(f"\n{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}")
             logger.info(f"Number of simulations : {len(self.simulations)}")
+            logger.info(f"Number of MPI processes : {self.protocol.cpu}")
             logger.info(f"Number of cells per simu : {self.protocol.n_cells}")
             logger.info(f"Number of timepoints per simu : {self.protocol.n_timepoints}")
 

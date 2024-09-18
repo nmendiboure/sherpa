@@ -44,7 +44,7 @@ class Simu(object):
         self.genome: gn.Genome = gn.Genome.default()
         self.donors: list[dn.Donor] = []
         self.dirs: dict[str, str] = {}
-        self.name: str = self.protocol.create_uid()
+        self.barcode: str = self.protocol.make_barcode()
         self.id: int = Simu._next_id
         self.hicmap: np.array = np.array([], dtype=float)
         Simu._next_id += 1
@@ -116,7 +116,7 @@ class Simu(object):
         of its main parameters values
         """
 
-        self.dirs['simu'] = join(self.dirs['batch'], self.name)
+        self.dirs['simu'] = join(self.dirs['batch'], self.barcode)
         self.dirs['records'] = join(self.dirs['simu'], 'records')
         self.dirs['plots'] = join(self.dirs['simu'], 'plots')
 
@@ -320,7 +320,7 @@ class Simu(object):
 
             self._build_dirs()
 
-            logger.info(f"Running simulation {self.name}\n")
+            logger.info(f"Running simulation #{Simu._next_id} with barcode {self.barcode}\n")
             now = datetime.now()
             dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
             logger.info(f"{dt_string}")
@@ -347,6 +347,6 @@ class Simu(object):
         if RANK == 0:
             if self.protocol.profiler:
                 profiler.disable()
-                profiler.dump_stats(join(self.dirs['simu'], self.name + '.prof'))
+                profiler.dump_stats(join(self.dirs['simu'], self.barcode + '.prof'))
             if self.protocol.compress:
                 self.compress()
