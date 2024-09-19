@@ -90,7 +90,7 @@ class Run(AbstractCommand):
 
         -k KMERUS, --kmerus KMERUS              Path to the kmerus file [default: None]
 
-        -o OUTPUT, --output OUTPUT              Path to the output directory [default: None]
+        -o OUTDIR, --outdir OUTDIR              Path to the output directory [default: None]
     """
 
     def execute(self):
@@ -99,7 +99,7 @@ class Run(AbstractCommand):
             config_path=confyaml,
             genome_path=self.args["--genome"],
             kmerus_path=self.args["--kmerus"],
-            outdir_path=self.args["--output"]
+            outdir_path=self.args["--outdir"]
         )
         batch.run()
 

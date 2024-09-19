@@ -1,3 +1,4 @@
+import hashlib
 import genomatch.common.utils as utils
 import multiprocessing as mp
 import genomatch.common.log as log
@@ -47,6 +48,27 @@ class GlobalProtocol(object):
         if self.capture_every < 1:
             self.capture_every = 1
 
+    def make_barcode(self):
+        params_string = (
+            f"{self.seed}"
+            f"{self.n_timepoints}"
+            f"{self.capture_every}"
+            f"{self.parallel_mode}"
+            f"{self.n_cells}"
+            f"{self.binsize}"
+            f"{self.crosslink_density}"
+            f"{self.ksize}"
+            f"{self.plot}"
+            f"{self.profiler}"
+            f"{self.compress}"
+            f"{self.n_traj}"
+        )
+        hash_object = hashlib.sha256(params_string.encode())
+        hash_int = int(hash_object.hexdigest(), 16)
+        barcode = hash_int % 10 ** 10
+
+        return str(barcode)
+
 
 class SimuProtocol(GlobalProtocol):
     """Class for the simulation protocol."""
@@ -54,6 +76,7 @@ class SimuProtocol(GlobalProtocol):
     def __init__(self):
         super().__init__()
         self.kon: float = 0.
+        self.kon2: float = 0.
         self.koff1: float = 0.
         self.koff2: float = 0.
         self.ke1: float = 0.
@@ -64,26 +87,32 @@ class SimuProtocol(GlobalProtocol):
         self.prop_rdh54: float = 0.
         self.rad54_footprint: int = 0
         self.rad54_alpha: int = 0
-        self.n_triplet: int = 0
-        self.n_contiguous: int = 0
+        self.mm_rad51: int = 0
 
     def _build(self, **kwargs):
         for attr, value in kwargs.items():
             setattr(self, attr, value)
 
-    def create_uid(self) -> str:
-        return (
-            f"{self.kon:.1e}_"
-            f"{self.koff1:.1e}_"
-            f"{self.koff2:.1e}_"
-            f"{self.ke1:.1e}_"
-            f"{self.ke2:.1e}_"
-            f"{self.distal_time}_"
-            f"{self.proximal_time}_"
-            f"{self.prop_rad54:.1e}_"
-            f"{self.prop_rdh54:.1e}_"
-            f"{self.rad54_footprint}_"
-            f"{self.rad54_alpha}_"
-            f"{self.n_triplet}_"
-            f"{self.n_contiguous}"
+    def make_barcode(self) -> str:
+        params_string = (
+            f"{self.kon:.1e}"
+            f"{self.kon2:.1e}"
+            f"{self.koff1:.1e}"
+            f"{self.koff2:.1e}"
+            f"{self.ke1:.1e}"
+            f"{self.ke2:.1e}"
+            f"{self.distal_time}"
+            f"{self.proximal_time}"
+            f"{self.prop_rad54:.1e}"
+            f"{self.prop_rdh54:.1e}"
+            f"{self.rad54_footprint}"
+            f"{self.rad54_alpha}"
+            f"{self.mm_rad51}"
         )
+
+        hash_object = hashlib.sha256(params_string.encode())
+        hash_int = int(hash_object.hexdigest(), 16)
+        barcode = hash_int % 10 ** 10
+
+        return str(barcode)
+

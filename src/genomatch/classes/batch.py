@@ -20,6 +20,10 @@ import genomatch.classes.protocol as pt
 
 logger = log.logger
 
+COMM = MPI.COMM_WORLD
+RANK = COMM.Get_rank()
+SIZE = COMM.Get_size()
+
 
 def run_simulation(simu: sm.Simu):
     simu.run()
@@ -43,10 +47,9 @@ class Batch(object):
         self.dirs: dict = {}
         self.protocol: pt.GlobalProtocol = pt.GlobalProtocol()
 
-        comm = MPI.COMM_WORLD
-        rank = comm.Get_rank()
 
-        if rank == 0:
+
+        if RANK == 0:
             self._read_config(**dict(
                 config_path=config_path,
                 genome_path=genome_path,
@@ -55,13 +58,13 @@ class Batch(object):
             ))
 
         # Broadcast shared data to all processes
-        self.uid = comm.bcast(self.uid, root=0)
-        self.dirs = comm.bcast(self.dirs, root=0)
-        self.simulations = comm.bcast(self.simulations, root=0)
-        self.protocol = comm.bcast(self.protocol, root=0)
-        self.genome = comm.bcast(self.genome, root=0)
-        self.donors = comm.bcast(self.donors, root=0)
-        self.filaments = comm.bcast(self.filaments, root=0)
+        self.uid = COMM.bcast(self.uid, root=0)
+        self.dirs = COMM.bcast(self.dirs, root=0)
+        self.simulations = COMM.bcast(self.simulations, root=0)
+        self.protocol = COMM.bcast(self.protocol, root=0)
+        self.genome = COMM.bcast(self.genome, root=0)
+        self.donors = COMM.bcast(self.donors, root=0)
+        self.filaments = COMM.bcast(self.filaments, root=0)
 
     def make_logfile(self, level: int):
         """
@@ -161,13 +164,14 @@ class Batch(object):
 
         config = utils.read_yaml(config_path)
         batch = config["batch"]
-        if utils.is_debug():
-            self.uid = f"{batch['name']}_DEBUG_{datetime.now().strftime('%d-%m-%Y')}"
-        else:
-            self.uid = batch["name"] + "_" + datetime.now().strftime('%d-%m-%Y_%H-%M-%S')
+        name = batch["name"]
+
 
         batch_params = batch["params"]
         self.protocol.build(**batch_params)
+        barcode = self.protocol.make_barcode()
+        self.uid = name + "-" + barcode
+
         self._build_dirs(outdir_path)
 
         """
@@ -267,9 +271,9 @@ class Batch(object):
 
             self.simulations.append(new_simu)
             df_simus: pd.DataFrame = pd.concat(
-                (df_simus, pd.DataFrame({"simu_name": [new_simu.name], **params})), ignore_index=True)
+                (df_simus, pd.DataFrame({"simu_name": [new_simu.barcode], **params})), ignore_index=True)
 
-        df_simus.to_csv(os.path.join(self.dirs['batch'], "parameters_space.tsv"), sep='\t', index=False)
+        df_simus.to_csv(os.path.join(self.dirs['batch'], "parameters_space.txt"), sep='\t', index=False)
 
     def run(self):
         """
@@ -285,17 +289,16 @@ class Batch(object):
         After all simulations have finished running, post-process plots are generated for each one.
         """
 
-        comm = MPI.COMM_WORLD
-        rank = comm.Get_rank()
-
-        if rank == 0:
+        if RANK == 0:
+            logger.info(f"\n{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}")
             logger.info(f"Number of simulations : {len(self.simulations)}")
+            logger.info(f"Number of MPI process : {SIZE}")
             logger.info(f"Number of cells per simu : {self.protocol.n_cells}")
             logger.info(f"Number of timepoints per simu : {self.protocol.n_timepoints}")
 
         for sim in self.simulations:
             sim.run()
 
-        if rank == 0:
+        if RANK == 0:
             logger.info(f"\n{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}")
             logger.info("--- DONE ---")

@@ -2,9 +2,6 @@ import numpy as np
 from numpy import float64
 from numpy.lib.npyio import NpzFile
 from os.path import join
-import matplotlib.pyplot as plt
-import seaborn as sns
-from matplotlib.colors import LogNorm
 
 from plotly import graph_objects as go
 from plotly.subplots import make_subplots

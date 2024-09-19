@@ -30,8 +30,8 @@ class SingleTrack(object):
         self.homologies: NDArray[int64] = np.zeros(tp // capture, dtype=int64)
         self.donors_dloops: NDArray[int64] = np.zeros((len(donors), tp // capture), dtype=float64)
         
-        self.bins_contacts_all: NDArray[int64] = np.zeros((tp // capture, len(bins)), dtype=int64)
-        self.bins_contacts_dloops: NDArray[int64] = np.zeros((tp // capture, len(bins)), dtype=int64)
+        self.bins_contacts: NDArray[int64] = np.zeros((tp // capture, len(bins)), dtype=int64)
+        self.bins_contacts_dloops_only: NDArray[int64] = np.zeros((tp // capture, len(bins)), dtype=int64)
 
         # TODO : find a way to records dloop information as matrix
 
@@ -74,8 +74,8 @@ class SingleTrack(object):
             "heterologies": self.heterologies,
             "homologies": self.homologies,
             "donors_dloops": self.donors_dloops,
-            "bins_contacts_all": self.bins_contacts_all,
-            "bins_contacts_dloops": self.bins_contacts_dloops,
+            "bins_contacts": self.bins_contacts,
+            "bins_contacts_dloops_only": self.bins_contacts_dloops_only,
             "filament_size": np.array([self.filament_size]),
             "filament_name": np.array([self.filament_name]),
             "cell_id": np.array([self.id]),

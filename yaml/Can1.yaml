@@ -4,7 +4,7 @@ batch:
     seed: 1999
     n_timepoints: 300000
     capture_every: 100
-    n_cells: 100
+    n_cells: 1
     binsize: 20000
     profiler: false
     n_traj: 10
@@ -44,5 +44,4 @@ simulations:
       prop_rdh54: 0.002
       rad54_footprint: 30
       rad54_alpha: 3
-      n_triplet: 1
-      n_contiguous: 1
+      mm_rad51: 1

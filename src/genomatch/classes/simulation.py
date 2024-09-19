@@ -44,7 +44,7 @@ class Simu(object):
         self.genome: gn.Genome = gn.Genome.default()
         self.donors: list[dn.Donor] = []
         self.dirs: dict[str, str] = {}
-        self.name: str = self.protocol.create_uid()
+        self.barcode: str = self.protocol.make_barcode()
         self.id: int = Simu._next_id
         self.hicmap: np.array = np.array([], dtype=float)
         Simu._next_id += 1
@@ -107,8 +107,7 @@ class Simu(object):
         logfile.write('RDH54 proportion : ' + str(self.protocol.prop_rdh54) + '\n')
         logfile.write('RAD54 footprint : ' + str(self.protocol.rad54_footprint) + '\n')
         logfile.write(f"RAD54 tolerance : 1 / {self.protocol.rad54_alpha} \n")
-        logfile.write('allowed max mismatches per triplet of RAD51 : ' + str(self.protocol.n_triplet) + '\n')
-        logfile.write('allowed contiguous: ' + str(self.protocol.n_contiguous) + '\n\n')
+        logfile.write('allowed max mismatches per triplet of RAD51 : ' + str(self.protocol.mm_rad51) + '\n')
 
     def _build_dirs(self):
         """
@@ -117,7 +116,7 @@ class Simu(object):
         of its main parameters values
         """
 
-        self.dirs['simu'] = join(self.dirs['batch'], self.name)
+        self.dirs['simu'] = join(self.dirs['batch'], self.barcode)
         self.dirs['records'] = join(self.dirs['simu'], 'records')
         self.dirs['plots'] = join(self.dirs['simu'], 'plots')
 
@@ -232,7 +231,7 @@ class Simu(object):
         )
 
         recombination = False
-        h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
+        h_trials, h_free, h_bound, h_dloop, h_rpa = filament.get_total_trials(1, 1, 2, 1)
         for t in range(n_timepoints):
             if t == 0:
                 # Initially the filament is located near to DSB
@@ -257,15 +256,14 @@ class Simu(object):
                         donors=self.donors,
                         time=t,
                         kon=self.protocol.kon,
-                        n_triplet=self.protocol.n_triplet,
-                        n_contiguous=self.protocol.n_contiguous,
+                        mm_rad51=self.protocol.mm_rad51,
                         track=track
                     )
                 elif rr < (h_free + h_bound) / h_trials:
                     core.fragment_disruption(filament=filament, koff1=self.protocol.koff1, track=track)
                 elif rr < (h_free + h_bound + h_dloop) / h_trials:
                     core.dloop_disruption(filament=filament, koff2=self.protocol.koff2, track=track)
-                else:
+                elif rr < (h_free + h_bound + 2 * h_dloop) / h_trials:
                     recombination = core.trigger_extension(
                         filament=filament,
                         donors=self.donors,
@@ -277,6 +275,8 @@ class Simu(object):
 
                     if recombination:
                         break
+                else:
+                    core.bind_rad51_on_filament(self.protocol.kon2, filament)
 
             if t % capture_every == 0:
                 time_record = t // capture_every
@@ -292,7 +292,7 @@ class Simu(object):
             if recombination:
                 break
 
-            h_trials, h_free, h_bound, h_dloop = filament.get_total_trials(1, 1, 2)
+            h_trials, h_free, h_bound, h_dloop, h_rpa = filament.get_total_trials(1, 1, 2, 1)
 
         track.avg_dloops_sizes()
         track.save(self.dirs['records'])
@@ -320,7 +320,7 @@ class Simu(object):
 
             self._build_dirs()
 
-            logger.info(f"Running simulation {self.name}\n")
+            logger.info(f"Running simulation #{Simu._next_id} with barcode {self.barcode}\n")
             now = datetime.now()
             dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
             logger.info(f"{dt_string}")
@@ -347,6 +347,6 @@ class Simu(object):
         if RANK == 0:
             if self.protocol.profiler:
                 profiler.disable()
-                profiler.dump_stats(join(self.dirs['simu'], self.name + '.prof'))
+                profiler.dump_stats(join(self.dirs['simu'], self.barcode + '.prof'))
             if self.protocol.compress:
                 self.compress()

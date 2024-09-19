@@ -1,7 +1,6 @@
 import math
 import random
 import time
-import numba
 import numpy as np
 import plotly.graph_objs as go
 from itertools import product
@@ -53,6 +52,7 @@ class Filament(object):
         self.rad54_footprint: int = 0
         self.rad54_alpha: int = 0
 
+        self.rpa_sites: list[np.array] = []
         self.prot54_locked_sites: np.array(int) = np.array([], dtype=int)
         self.prot54_matrix: np.ndarray = np.array([], dtype=int)
         self.rad54_matrix: np.ndarray = np.array([], dtype=int)
@@ -271,21 +271,28 @@ class Filament(object):
         """
         starts_array = np.array([f.start for f in self.fragments.values()] + [d.start for d in self.dloops.values()])
         ends_array = np.array([f.end for f in self.fragments.values()] + [d.end for d in self.dloops.values()])
-        return self.__get_open_sites(self.n_sites, self.ksize, self.prot54_locked_sites, starts_array, ends_array)
+        return self.__get_open_sites(
+            self.n_sites,
+            self.ksize,
+            starts_array,
+            ends_array,
+            self.prot54_locked_sites,
+            *self.rpa_sites
+        )
 
     @staticmethod
-    @numba.njit
     def __get_open_sites(
             n_sites: int,
             ksize: int,
-            locked_sites: np.array,
             starts_array: np.array,
-            ends_array: np.array
+            ends_array: np.array,
+            *locked_arrays
     ) -> np.array:
 
         n = ksize - 1
         occupancy: np.array = np.zeros(n_sites, dtype=np.int8)
-        occupancy[locked_sites] = 1
+        for locked_sites in locked_arrays:
+            occupancy[locked_sites] = 1
 
         adjusted_starts = np.maximum(starts_array - n, 0)
         adjusted_ends = np.minimum(ends_array + 1, n_sites)
@@ -295,18 +302,20 @@ class Filament(object):
         free_sites = np.nonzero(occupancy == 0)[0]
         return free_sites
 
-    def get_total_trials(self, a: int, b: int, c: int) -> tuple[int, int, int, int]:
+    def get_total_trials(self, a: int, b: int, c: int, d: int) -> tuple[int, int, int, int, int]:
         """
         Calculate the total number of trials per time point.
         h_free : maximum number of binding trials on the whole filament
         h_bound : number of bound micro-homologies (extended or not)
         h_dloop : number of D-loops on the whole filament.
+        h_rpa : number of empty sites. After a dloop disruption, the site is empty until Rad51 binds again.
 
         The stoichiometric coefficients a, b, c are used according to the number of possible outcomes for state :
 
         a. free site (h_free) -> 1 pathway : can bind, zip and form a dloop
         b. bound site (h_bound) -> 1 pathway can be dissociated (koff1)
         c. dloop (h_dloop) -> 2 pathways : can be dissociated (koff2) or trigger the recombination (ke1/ke2)
+        d. rpa site (h_rpa) -> 1 pathway : can be occupied by Rad51 (kon2)
 
         Parameters
         ----------
@@ -316,17 +325,20 @@ class Filament(object):
             stoichiometric coefficient of bound sites.
         c:
             stoichiometric coefficient of D-loops.
+        d:
+            stoichiometric coefficient of rpa sites.
 n_
         """
         open_sites = self.get_open_sites()
         n_free = self.__get_n_free_sites(open_sites, self.sites, self.ksize)
         n_bound = len(self.fragments)
         n_dloop = len(self.dloops)
-        n_trials = a * n_free + b * n_bound + c * n_dloop
-        return n_trials, n_free, n_bound, n_dloop
+        n_rpa = len(self.rpa_sites)
+
+        n_trials = a * n_free + b * n_bound + c * n_dloop + d * n_rpa
+        return n_trials, n_free, n_bound, n_dloop, n_rpa
 
     @staticmethod
-    @numba.njit
     def __get_n_free_sites(
             open_sites_bool: np.array,
             sites_array: np.array,
