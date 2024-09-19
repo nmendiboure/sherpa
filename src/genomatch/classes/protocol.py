@@ -48,6 +48,27 @@ class GlobalProtocol(object):
         if self.capture_every < 1:
             self.capture_every = 1
 
+    def make_barcode(self):
+        params_string = (
+            f"{self.seed}"
+            f"{self.n_timepoints}"
+            f"{self.capture_every}"
+            f"{self.parallel_mode}"
+            f"{self.n_cells}"
+            f"{self.binsize}"
+            f"{self.crosslink_density}"
+            f"{self.ksize}"
+            f"{self.plot}"
+            f"{self.profiler}"
+            f"{self.compress}"
+            f"{self.n_traj}"
+        )
+        hash_object = hashlib.sha256(params_string.encode())
+        hash_int = int(hash_object.hexdigest(), 16)
+        barcode = hash_int % 10 ** 10
+
+        return str(barcode)
+
 
 class SimuProtocol(GlobalProtocol):
     """Class for the simulation protocol."""
@@ -74,24 +95,24 @@ class SimuProtocol(GlobalProtocol):
 
     def make_barcode(self) -> str:
         params_string = (
-            f"{self.kon:.1e}_"
-            f"{self.kon2:.1e}_"
-            f"{self.koff1:.1e}_"
-            f"{self.koff2:.1e}_"
-            f"{self.ke1:.1e}_"
-            f"{self.ke2:.1e}_"
-            f"{self.distal_time}_"
-            f"{self.proximal_time}_"
-            f"{self.prop_rad54:.1e}_"
-            f"{self.prop_rdh54:.1e}_"
-            f"{self.rad54_footprint}_"
-            f"{self.rad54_alpha}_"
+            f"{self.kon:.1e}"
+            f"{self.kon2:.1e}"
+            f"{self.koff1:.1e}"
+            f"{self.koff2:.1e}"
+            f"{self.ke1:.1e}"
+            f"{self.ke2:.1e}"
+            f"{self.distal_time}"
+            f"{self.proximal_time}"
+            f"{self.prop_rad54:.1e}"
+            f"{self.prop_rdh54:.1e}"
+            f"{self.rad54_footprint}"
+            f"{self.rad54_alpha}"
             f"{self.mm_rad51}"
         )
 
         hash_object = hashlib.sha256(params_string.encode())
         hash_int = int(hash_object.hexdigest(), 16)
-        barcode = hash_int % 10 ** 8
+        barcode = hash_int % 10 ** 10
 
         return str(barcode)
 
