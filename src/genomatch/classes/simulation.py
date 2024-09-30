@@ -92,22 +92,22 @@ class Simu(object):
         """
         Create a logfile of the simulation parameters inside the simulation directory
         """
-        logfile_path = join(self.dirs['simu'], "logfile.txt")
-        logfile = open(logfile_path, "w")
-        logfile.write('SIMULATION PARAMETERS logfileFILE \n')
 
-        logfile.write('kon : ' + str(self.protocol.kon) + '\n')
-        logfile.write('koff1 : ' + str(self.protocol.koff1) + '\n')
-        logfile.write('koff2 : ' + str(self.protocol.koff2) + '\n')
-        logfile.write('ke1 : ' + str(self.protocol.ke1) + '\n')
-        logfile.write('ke2 : ' + str(self.protocol.ke2) + '\n')
-        logfile.write('hop time : ' + str(self.protocol.distal_time) + '\n')
-        logfile.write('hop gap : ' + str(self.protocol.proximal_time) + '\n')
-        logfile.write('RAD54 proportion : ' + str(self.protocol.prop_rad54) + '\n')
-        logfile.write('RDH54 proportion : ' + str(self.protocol.prop_rdh54) + '\n')
-        logfile.write('RAD54 footprint : ' + str(self.protocol.rad54_footprint) + '\n')
-        logfile.write(f"RAD54 tolerance : 1 / {self.protocol.rad54_alpha} \n")
-        logfile.write('allowed max mismatches per triplet of RAD51 : ' + str(self.protocol.mm_rad51) + '\n')
+        simu_protocol_path = join(self.dirs['simu'], "simu-params.txt")
+        simu_protocol = open(simu_protocol_path, "w")
+
+        simu_protocol.write(f'kon\t{self.protocol.kon}\n')
+        simu_protocol.write(f'koff1\t{self.protocol.koff1}\n')
+        simu_protocol.write(f'koff2\t{self.protocol.koff2}\n')
+        simu_protocol.write(f'ke1\t{self.protocol.ke1}\n')
+        simu_protocol.write(f'ke2\t{self.protocol.ke2}\n')
+        simu_protocol.write(f'distal_time\t{self.protocol.distal_time}\n')
+        simu_protocol.write(f'proximal_time\t{self.protocol.proximal_time}\n')
+        simu_protocol.write(f'prop_rad54\t{self.protocol.prop_rad54}\n')
+        simu_protocol.write(f'prop_rdh54\t{self.protocol.prop_rdh54}\n')
+        simu_protocol.write(f'rad54_footprint\t{self.protocol.rad54_footprint}\n')
+        simu_protocol.write(f'rad54_alpha\t{self.protocol.rad54_alpha}\n')
+        simu_protocol.write(f'mm_rad51\t{self.protocol.mm_rad51}\n')
 
     def _build_dirs(self):
         """

@@ -1,6 +1,6 @@
 import os
-import sys
 from os.path import join
+import shutil
 import numpy as np
 import pandas as pd
 from numpy.lib.npyio import NpzFile
@@ -16,7 +16,6 @@ import genomatch.classes.genome as gn
 import genomatch.classes.donor as dn
 import genomatch.classes.filament as fl
 import genomatch.classes.protocol as pt
-
 
 logger = log.logger
 
@@ -66,61 +65,6 @@ class Batch(object):
         self.donors = COMM.bcast(self.donors, root=0)
         self.filaments = COMM.bcast(self.filaments, root=0)
 
-    def make_logfile(self, level: int):
-        """
-        Create a logfile of the batch parameters.
-
-        Parameters
-        ----------
-        level : int
-            The logging level, where each level corresponds to a different set of information.
-
-        Notes
-        -----
-        Depending on the logging level, different parameters are logged:
-            - 0: batch parameters including seed, timepoints, threads, number of cells, crosslink density,
-                 binning size, and microhomologies length.
-            - 1: genome information.
-            - 2: expected donor information.
-            - 3: nucleo protein filament (NPF) information.
-        """
-
-        logfile_path = os.path.join(self.dirs['batch'], "logfile.txt")
-
-        if level == 0:
-            with open(logfile_path, "w") as logfile:
-                logfile.write('BATCH PARAMETERS : \n')
-                logfile.write('seed : ' + str(self.protocol.seed) + '\n')
-                logfile.write('timepoints : ' + str(self.protocol.n_timepoints) + '\n')
-                logfile.write('nb cells : ' + str(self.protocol.n_cells) + '\n')
-                logfile.write('crosslink density : ' + str(self.protocol.crosslink_density) + '\n')
-                logfile.write('binning size : ' + str(self.protocol.binsize) + '\n')
-                logfile.write('microhomologfileies length : ' + str(self.protocol.ksize) + '\n')
-                logfile.write('\n')
-
-        elif level == 1:
-            with open(logfile_path, "a") as logfile:
-                logfile.write('GENOME \n')
-                logfile.write(f"{self.genome.name}" '\n')
-                if self.genome.description != "":
-                    logfile.write(f"{self.genome.description}" '\n')
-                logfile.write('\n')
-
-        elif level == 2:
-            with open(logfile_path, "a") as logfile:
-                logfile.write('EXPECTED DONOR(S) : \n')
-                for don in self.donors:
-                    logfile.write(f"Donor {don.name}  located on chr {don.chr} on {don.strand} "
-                                  f"from {don.positions[0]} to {don.positions[-1]} \n")
-                logfile.write("\n")
-
-        elif level == 3:
-            with open(logfile_path, "a") as logfile:
-                logfile.write('NUCLEO PROTEIN FILAMENT(S) : \n')
-                for fil in self.filaments:
-                    logfile.write(f"Filament {fil.name} of length {fil.size} bp \n")
-                logfile.write("\n")
-
     def _build_dirs(self, outdir: str):
         """
         Build the directory structure for the batch and its simulations.
@@ -141,7 +85,6 @@ class Batch(object):
         self.dirs['outputs'] = outdir
         self.dirs['batch'] = join(outdir, self.uid)
         os.makedirs(self.dirs['batch'], exist_ok=True)
-        self.make_logfile(0)
 
     def _read_config(self, **kwargs):
 
@@ -155,24 +98,24 @@ class Batch(object):
         outdir_path = kwargs.get('outdir_path', "")
 
         if not os.path.exists(config_path):
-            logger.error(f"Impossible to find the configuration file '{config_path}'.")
-            sys.exit(1)
+            raise ValueError(f"Please specify a valid configuration file.")
 
         if not config_path.endswith('.yaml'):
-            logger.error(f"Please provide a valid configuration file in yaml format.")
-            sys.exit(1)
+            raise ValueError(f"Please specify a valid YAML configuration file.")
 
         config = utils.read_yaml(config_path)
         batch = config["batch"]
         name = batch["name"]
 
-
         batch_params = batch["params"]
         self.protocol.build(**batch_params)
         barcode = self.protocol.make_barcode()
         self.uid = name + "-" + barcode
-
         self._build_dirs(outdir_path)
+
+        copy_config_path = os.path.join(self.dirs['batch'], "config.yaml")
+        shutil.copyfile(config_path, copy_config_path)
+
 
         """
         Genome parameters
@@ -191,7 +134,6 @@ class Batch(object):
         my_genome.split_chr_in_bins()
         logger.info(f"Successful creation of {my_genome.name} genome")
         self.genome = my_genome
-        self.make_logfile(1)
 
         """
         Donor(s) parameters
@@ -207,7 +149,6 @@ class Batch(object):
             new_donor.set_positions(
                 bin_size=self.protocol.binsize, genome=self.genome, k_size=self.protocol.ksize)
             self.donors.append(new_donor)
-            self.make_logfile(2)
 
         """
         Kmerus parameters
@@ -234,7 +175,6 @@ class Batch(object):
             new_filament.set_kmers(kmerus)
             new_filament.scatter_plot_kmers_distribution(self.dirs['batch'])
             self.filaments.append(new_filament)
-        self.make_logfile(3)
 
         """
         Simulation(s) parameters
@@ -271,7 +211,7 @@ class Batch(object):
 
             self.simulations.append(new_simu)
             df_simus: pd.DataFrame = pd.concat(
-                (df_simus, pd.DataFrame({"simu_name": [new_simu.barcode], **params})), ignore_index=True)
+                (df_simus, pd.DataFrame({"uid": [new_simu.barcode], **params})), ignore_index=True)
 
         df_simus.to_csv(os.path.join(self.dirs['batch'], "parameters_space.txt"), sep='\t', index=False)
 
