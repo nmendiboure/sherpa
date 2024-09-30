@@ -102,24 +102,6 @@ def sort_by_chr(df: pd.DataFrame, *args: str) -> pd.DataFrame:
     return df
 
 
-def read_json(path: str) -> dict:
-    """
-    Read a json file
-
-    Parameters:
-    ----------
-        path: str
-            Path to the json file
-
-    Returns:
-    -------
-        dict: Data from the json file
-    """
-    with open(path, 'r') as file:
-        data = json.load(file)
-
-    return data
-
 
 def read_yaml(path: str) -> dict:
     """
