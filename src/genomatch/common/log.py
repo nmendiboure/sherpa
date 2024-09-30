@@ -30,7 +30,6 @@ stdout_formatter = logging.Formatter("%(levelname)s :: %(message)s")
 text_formatter = logging.Formatter("%(message)s")
 
 # file_handler = logging.FileHandler("hicstuff.log", "a")
-
 # file_handler.setLevel(logging.INFO)
 # file_handler.setFormatter(logfile_formatter)
 # logger.addHandler(file_handler)
