@@ -2,8 +2,8 @@ batch:
   name: LYS2
   params:
     seed: 1999
-    n_timepoints: 1000000
-    capture_every: 200
+    n_timepoints: 800000
+    capture_every: 400
     n_cells: 1000
     binsize: 20000
     profiler: false
@@ -39,7 +39,7 @@ simulations:
       ke1: [0.0003]
       ke2: [0.0003]
       distal_time: [1000, 2000, 10000, 2000, 50000, 100000]
-      proximal_time: [1, 10, 20, 50, 100, 200, 500, 1000]
+      proximal_time: [1, 10, 50, 100, 200, 500, 1000]
       prop_rad54: [0.003]
       prop_rdh54: [0.001]
       rad54_footprint: [60]
