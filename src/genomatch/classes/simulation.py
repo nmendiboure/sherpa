@@ -231,7 +231,7 @@ class Simu(object):
         )
 
         recombination = False
-        h_trials, h_free, h_bound, h_dloop, h_rpa = filament.get_total_trials(1, 1, 2, 1)
+        h_trials, h_free, h_bound, h_cand, h_dloop, h_rpa = filament.get_total_trials(1, 1, 1, 2, 1)
         for t in range(n_timepoints):
             if t == 0:
                 # Initially the filament is located near to DSB
@@ -250,20 +250,35 @@ class Simu(object):
             for h in range(h_trials):
                 rr = random.random()
                 if rr < h_free / h_trials:
-                    core.invasion(
+                    core.kmer_sampling(
                         genome=self.genome,
                         filament=filament,
-                        donors=self.donors,
-                        time=t,
+                        t=t,
                         kon=self.protocol.kon,
-                        mm_rad51=self.protocol.mm_rad51,
+                        donors=self.donors,
                         track=track
                     )
+                    # core.invasion(
+                    #     genome=self.genome,
+                    #     filament=filament,
+                    #     donors=self.donors,
+                    #     time=t,
+                    #     kon=self.protocol.kon,
+                    #     mm_rad51=self.protocol.mm_rad51,
+                    #     track=track
+                    # )
+
                 elif rr < (h_free + h_bound) / h_trials:
                     core.fragment_disruption(filament=filament, koff1=self.protocol.koff1, track=track)
-                elif rr < (h_free + h_bound + h_dloop) / h_trials:
+
+                elif rr < (h_free + h_bound + h_cand) / h_trials:
+                    # TODO : rewrite all extension / re-extension / d-loop formation steps
+                    pass
+
+                elif rr < (h_free + h_bound + h_cand + h_dloop) / h_trials:
                     core.dloop_disruption(filament=filament, koff2=self.protocol.koff2, track=track)
-                elif rr < (h_free + h_bound + 2 * h_dloop) / h_trials:
+
+                elif rr < (h_free + h_bound + h_cand + 2 * h_dloop) / h_trials:
                     recombination = core.trigger_extension(
                         filament=filament,
                         donors=self.donors,
@@ -292,7 +307,7 @@ class Simu(object):
             if recombination:
                 break
 
-            h_trials, h_free, h_bound, h_dloop, h_rpa = filament.get_total_trials(1, 1, 2, 1)
+            h_trials, h_free, h_bound, h_cand, h_dloop, h_rpa = filament.get_total_trials(1, 1, 1, 2, 1)
 
         track.avg_dloops_sizes()
         track.save(self.dirs['records'])

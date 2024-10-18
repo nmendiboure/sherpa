@@ -46,6 +46,7 @@ class Filament(object):
 
         self.fragments: dict[int: fg.Fragment] = {}
         self.dloops: dict[int: dl.Dloop] = {}
+        self.candidates: list[int] = []
 
         self.nb_rad54: int = 0
         self.nb_rdh54: int = 0
@@ -302,41 +303,46 @@ class Filament(object):
         free_sites = np.nonzero(occupancy == 0)[0]
         return free_sites
 
-    def get_total_trials(self, a: int, b: int, c: int, d: int) -> tuple[int, int, int, int, int]:
+    def get_total_trials(self, a: int, b: int, c: int, d: int, e: int) -> tuple[int, int, int, int, int, int]:
         """
         Calculate the total number of trials per time point.
         h_free : maximum number of binding trials on the whole filament
         h_bound : number of bound micro-homologies (extended or not)
+        h_cand : number of candidate fragments (bound MH that can be extended or zipped)
         h_dloop : number of D-loops on the whole filament.
         h_rpa : number of empty sites. After a dloop disruption, the site is empty until Rad51 binds again.
 
         The stoichiometric coefficients a, b, c are used according to the number of possible outcomes for state :
 
-        a. free site (h_free) -> 1 pathway : can bind, zip and form a dloop
-        b. bound site (h_bound) -> 1 pathway can be dissociated (koff1)
-        c. dloop (h_dloop) -> 2 pathways : can be dissociated (koff2) or trigger the recombination (ke1/ke2)
-        d. rpa site (h_rpa) -> 1 pathway : can be occupied by Rad51 (kon2)
+        a. free site (h_free) -> 1 pathway : can bind a micro-homology (kon1)
+        b. bound site (h_bound) -> 1 pathway : can be dissociated (koff1)
+        c. candidate site (h_cand) -> 1 pathway : can be pre-extended/extended/zipped
+        d. dloop (h_dloop) -> 2 pathways : can be dissociated (koff2) or trigger the recombination (ke1/ke2)
+        e. rpa site (h_rpa) -> 1 pathway : can be occupied by Rad51 (kon2)
 
         Parameters
         ----------
         a: int
             stoichiometric coefficient of free sites.
         b: int
-            stoichiometric coefficient of bound sites.
+            stoichiometric coefficient of all bound fragments.
         c:
-            stoichiometric coefficient of D-loops.
+            stoichiometric coefficient of bound fragments that can overcome extension.
         d:
+            stoichiometric coefficient of d-loops.
+        e:
             stoichiometric coefficient of rpa sites.
-n_
         """
+
         open_sites = self.get_open_sites()
         n_free = self.__get_n_free_sites(open_sites, self.sites, self.ksize)
         n_bound = len(self.fragments)
+        n_cand = len(self.candidates)
         n_dloop = len(self.dloops)
         n_rpa = len(self.rpa_sites)
 
-        n_trials = a * n_free + b * n_bound + c * n_dloop + d * n_rpa
-        return n_trials, n_free, n_bound, n_dloop, n_rpa
+        n_trials = a * n_free + b * n_bound + c * n_cand + d * n_dloop + e * n_rpa
+        return n_trials, n_free, n_bound, n_cand, n_dloop, n_rpa
 
     @staticmethod
     def __get_n_free_sites(

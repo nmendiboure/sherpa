@@ -120,8 +120,30 @@ def dloop_formation(
     filament.fragments.pop(fragment.uid)
     filament.dloops[new_dloop.uid] = new_dloop
 
-
 def extension(
+        genome: gn.Genome,
+        filament: fl.Filament,
+        donors: list[dn.Donor],
+        track: tr.SingleTrack,
+        mm_rad51: int,
+        mm_rad54: int
+) -> None:
+
+    index: int = int(random.random() * len(filament.candidates))
+    fragment_id = filament.candidates[index]
+    fragment = filament.fragments[fragment_id]
+
+    if fragment.state == "pre-extend":
+        pass
+    elif fragment.state == "extend":
+        pass
+    elif fragment.state == "zip":
+        pass
+
+    pass
+
+
+def extension_old(
         genome: gn.Genome,
         filament: fl.Filament,
         fragment: fg.Fragment,
@@ -348,12 +370,11 @@ def invasion(
 ) -> None:
     """
     """
-
     fragment = kmer_sampling(genome=genome, filament=filament, t=time, kon=kon)
     if not fragment:
         return
 
-    extension(
+    extension_old(
         genome=genome,
         filament=filament,
         fragment=fragment,
@@ -382,7 +403,14 @@ def invasion(
         )
 
 
-def kmer_sampling(genome: gn.Genome, filament: fl.Filament, t: int, kon: float) -> fg.Fragment | None:
+def kmer_sampling(
+        genome: gn.Genome,
+        filament: fl.Filament,
+        t: int,
+        kon: float,
+        donors: list[dn.Donor],
+        track: tr.SingleTrack
+) -> None:
     """
 
     """
@@ -420,6 +448,7 @@ def kmer_sampling(genome: gn.Genome, filament: fl.Filament, t: int, kon: float) 
     fragment.start = match
     fragment.end = match + filament.ksize - 1
     fragment.size = filament.ksize
+    fragment.state = "pre-extend"
     fragment.positions = [m for m in range(match, match + filament.ksize)]
     fragment.donor_chr = donor_chr
     fragment.donor_strand = donor_strand
@@ -428,7 +457,17 @@ def kmer_sampling(genome: gn.Genome, filament: fl.Filament, t: int, kon: float) 
     fragment.donor_end = donor_start + filament.ksize - 1
     fragment.donor_positions = [donor_start + i for i in range(filament.ksize)]
 
-    return fragment
+    # update associations count (and homologous ones)
+    for donor in donors:
+        if donor.is_matched(fragment):
+            track.record["associations_homologous_count"] += 1
+            break
+    track.record["associations_count"] += 1
+
+    # add the fragment to the filament
+    filament.fragments[fragment.uid] = fragment
+    filament.candidates.append(fragment.uid)
+
 
 
 def trigger_extension(

@@ -7,6 +7,7 @@ class Fragment:
         self.size: int = 0
         self.start: int = 0
         self.end: int = 0
+        self.state: str = ""
 
         self.sequence: str = sequence
         self.edge5prime: str = ""
