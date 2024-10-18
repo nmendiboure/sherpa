@@ -427,18 +427,28 @@ def kmer_sampling(
     if open_sites.size == 0:
         return
 
-    index: int = int(random.random() * open_sites.size)
-    match: int = open_sites[index]
+    # o-----------------o
+    # Deprecated method
+    # index: int = int(random.random() * open_sites.size)
+    # match: int = open_sites[index]
+    #
+    # if random.random() >= filament.kmers_x_hic_proba[match]:
+    #     return
+    #
+    # kmer: str = filament.kmers_list[match]
 
-    if random.random() >= filament.kmers_x_hic_proba[match]:
-        return
+    # choose which kmer to use
+    kmers_weights = filament.kmers_x_hic_proba[open_sites]
+    kmers_cumu_weights = np.cumsum(kmers_weights)
+    x1 = random.random() * kmers_cumu_weights[-1]
+    match = open_sites[bisect.bisect(kmers_cumu_weights, x1)]
+    kmer = filament.kmers_list[match]
 
-    kmer: str = filament.kmers_list[match]
+    # choose the donor site (which bin/loci)
     bins_names: list[str] = genome.bins_names
-    bins_cum_weights = filament.kmers_x_hic_cumu_matrix
-
-    x = random.random() * bins_cum_weights[match, :][-1]
-    bin_: str = bins_names[bisect.bisect(bins_cum_weights[match, :], x)]
+    bins_cumu_weights = filament.kmers_x_hic_cumu_matrix
+    x2 = random.random() * bins_cumu_weights[match, :][-1]
+    bin_: str = bins_names[bisect.bisect(bins_cumu_weights[match, :], x2)]
     donor_chr = int(bin_.split(":")[0])
     donor_bin = int(bin_.split(":")[1])
     donor_strand, donor_start = filament.get_kmer_locus(kmer, chr_id=donor_chr, bin_id=donor_bin)

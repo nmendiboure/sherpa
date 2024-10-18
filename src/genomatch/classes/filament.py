@@ -109,8 +109,12 @@ class Filament(object):
 
         kmers_proba = self.kmers_x_hic_cumu_matrix[:, -1].copy()
         kmers_proba /= kmers_proba.sum()
-        k_boost = math.floor(math.log10(1/kmers_proba.max()))
-        kmers_proba *= 10 ** k_boost
+
+        # o-----------------o
+        # Deprecated code
+        # k_boost = math.floor(math.log10(1/kmers_proba.max()))
+        # kmers_proba *= 10 ** k_boost
+
         self.kmers_x_hic_proba = kmers_proba
         self.location_type = destination_type
 
