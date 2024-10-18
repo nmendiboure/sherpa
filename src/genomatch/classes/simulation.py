@@ -106,7 +106,7 @@ class Simu(object):
         simu_protocol.write(f'prop_rad54\t{self.protocol.prop_rad54}\n')
         simu_protocol.write(f'prop_rdh54\t{self.protocol.prop_rdh54}\n')
         simu_protocol.write(f'rad54_footprint\t{self.protocol.rad54_footprint}\n')
-        simu_protocol.write(f'rad54_alpha\t{self.protocol.rad54_alpha}\n')
+        simu_protocol.write(f'mm_rad54\t{self.protocol.mm_rad54}\n')
         simu_protocol.write(f'mm_rad51\t{self.protocol.mm_rad51}\n')
 
     def _build_dirs(self):
@@ -227,7 +227,7 @@ class Simu(object):
             self.protocol.prop_rad54,
             self.protocol.prop_rdh54,
             self.protocol.rad54_footprint,
-            self.protocol.rad54_alpha
+            self.protocol.mm_rad54
         )
 
         recombination = False

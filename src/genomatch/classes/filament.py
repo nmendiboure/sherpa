@@ -50,7 +50,7 @@ class Filament(object):
         self.nb_rad54: int = 0
         self.nb_rdh54: int = 0
         self.rad54_footprint: int = 0
-        self.rad54_alpha: int = 0
+        self.mm_rad54: int = 0
 
         self.rpa_sites: list[np.array] = []
         self.prot54_locked_sites: np.array(int) = np.array([], dtype=int)
@@ -234,7 +234,7 @@ class Filament(object):
     #############################
     """
 
-    def set_proteins(self, nb_rad54: float, nb_rdh54: float, rad54_footprint: int, rad54_alpha: int):
+    def set_proteins(self, nb_rad54: float, nb_rdh54: float, rad54_footprint: int, mm_rad54: int):
         if isinstance(nb_rad54, float):
             nb_rad54 = math.floor(nb_rad54 * self.size)
         if isinstance(nb_rdh54, float):
@@ -242,7 +242,7 @@ class Filament(object):
         self.nb_rad54 = nb_rad54
         self.nb_rdh54 = nb_rdh54
         self.rad54_footprint = rad54_footprint
-        self.rad54_alpha = rad54_alpha
+        self.mm_rad54 = mm_rad54
         self.check_rad54_footprint()
         self.place_prot54()
 
@@ -254,8 +254,8 @@ class Filament(object):
         """
         if self.rad54_footprint == 0:
             self.rad54_footprint = 1
-        if self.rad54_footprint <= self.rad54_alpha:
-            self.rad54_alpha = self.rad54_footprint - 1
+        if self.rad54_footprint <= self.mm_rad54:
+            self.mm_rad54 = self.rad54_footprint - 1
 
     """
     ####################################

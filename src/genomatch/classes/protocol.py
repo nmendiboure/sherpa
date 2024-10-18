@@ -86,7 +86,7 @@ class SimuProtocol(GlobalProtocol):
         self.prop_rad54: float = 0.
         self.prop_rdh54: float = 0.
         self.rad54_footprint: int = 0
-        self.rad54_alpha: int = 0
+        self.mm_rad54: int = 0
         self.mm_rad51: int = 0
 
     def _build(self, **kwargs):
@@ -106,7 +106,7 @@ class SimuProtocol(GlobalProtocol):
             f"{self.prop_rad54:.1e}"
             f"{self.prop_rdh54:.1e}"
             f"{self.rad54_footprint}"
-            f"{self.rad54_alpha}"
+            f"{self.mm_rad54}"
             f"{self.mm_rad51}"
         )
 

@@ -43,5 +43,5 @@ simulations:
       prop_rad54: [0.003]
       prop_rdh54: [0.001]
       rad54_footprint: [60]
-      rad54_alpha: [5]
+      mm_rad54: [5]
       mm_rad51: [1]
