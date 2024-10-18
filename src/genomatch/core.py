@@ -366,7 +366,7 @@ def invasion(
     if fragment.edge3prime == "rad54":
         rad54_mask = fragment.positions[-filament.rad54_footprint:]
         rad54_inner_mismatches = [m for m in fragment.mismatches if m in rad54_mask]
-        if np.any(np.diff(rad54_inner_mismatches) <= filament.rad54_alpha):
+        if len(rad54_inner_mismatches) <= filament.mm_rad54:
             return
         go_dloop = True
 
