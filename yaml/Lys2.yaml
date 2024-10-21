@@ -37,8 +37,8 @@ simulations:
       kon2: 0.001
       koff1: 0.1
       koff2: 0.05
-      ke1: 0.001
-      ke2: 0.001
+      kre1: 0.001
+      kre2: 0.001
       distal_time: 5000
       proximal_time: 20
       prop_rad54: 0.002

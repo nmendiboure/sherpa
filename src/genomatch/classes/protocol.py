@@ -79,8 +79,9 @@ class SimuProtocol(GlobalProtocol):
         self.kon2: float = 0.
         self.koff1: float = 0.
         self.koff2: float = 0.
-        self.ke1: float = 0.
-        self.ke2: float = 0.
+        self.kext: float = 0.
+        self.kre1: float = 0.
+        self.kre2: float = 0.
         self.distal_time: int = 0
         self.proximal_time: int = 0
         self.prop_rad54: float = 0.
@@ -99,8 +100,9 @@ class SimuProtocol(GlobalProtocol):
             f"{self.kon2:.1e}"
             f"{self.koff1:.1e}"
             f"{self.koff2:.1e}"
-            f"{self.ke1:.1e}"
-            f"{self.ke2:.1e}"
+            f"{self.kext:.1e}"
+            f"{self.kre1:.1e}"
+            f"{self.kre2:.1e}"
             f"{self.distal_time}"
             f"{self.proximal_time}"
             f"{self.prop_rad54:.1e}"

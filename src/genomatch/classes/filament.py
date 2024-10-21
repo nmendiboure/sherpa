@@ -320,8 +320,8 @@ class Filament(object):
 
         a. free site (h_free) -> 1 pathway : can bind a micro-homology (kon1)
         b. bound site (h_bound) -> 1 pathway : can be dissociated (koff1)
-        c. candidate site (h_cand) -> 1 pathway : can be pre-extended/extended/zipped
-        d. dloop (h_dloop) -> 2 pathways : can be dissociated (koff2) or trigger the recombination (ke1/ke2)
+        c. candidate site (h_cand) -> 1 pathway : can be extended/zipped
+        d. dloop (h_dloop) -> 2 pathways : can be dissociated (koff2) or trigger the recombination (kre1/kre2)
         e. rpa site (h_rpa) -> 1 pathway : can be occupied by Rad51 (kon2)
 
         Parameters
@@ -460,7 +460,7 @@ class Filament(object):
             counter += dloop.size
         return counter
 
-    def get_zipped_nts(self):
+    def get_zipped_nts(self) -> set[int]:
         """
         Get the positions of invaded nucleotides.
 

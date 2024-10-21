@@ -99,8 +99,8 @@ class Simu(object):
         simu_protocol.write(f'kon\t{self.protocol.kon}\n')
         simu_protocol.write(f'koff1\t{self.protocol.koff1}\n')
         simu_protocol.write(f'koff2\t{self.protocol.koff2}\n')
-        simu_protocol.write(f'ke1\t{self.protocol.ke1}\n')
-        simu_protocol.write(f'ke2\t{self.protocol.ke2}\n')
+        simu_protocol.write(f'kre1\t{self.protocol.kre1}\n')
+        simu_protocol.write(f'kre2\t{self.protocol.kre2}\n')
         simu_protocol.write(f'distal_time\t{self.protocol.distal_time}\n')
         simu_protocol.write(f'proximal_time\t{self.protocol.proximal_time}\n')
         simu_protocol.write(f'prop_rad54\t{self.protocol.prop_rad54}\n')
@@ -272,18 +272,18 @@ class Simu(object):
                     core.fragment_disruption(filament=filament, koff1=self.protocol.koff1, track=track)
 
                 elif rr < (h_free + h_bound + h_cand) / h_trials:
-                    # TODO : rewrite all extension / re-extension / d-loop formation steps
+                    # TODO : rewrite all extension or d-loop formation steps
                     pass
 
                 elif rr < (h_free + h_bound + h_cand + h_dloop) / h_trials:
                     core.dloop_disruption(filament=filament, koff2=self.protocol.koff2, track=track)
 
                 elif rr < (h_free + h_bound + h_cand + 2 * h_dloop) / h_trials:
-                    recombination = core.trigger_extension(
+                    recombination = core.recombine(
                         filament=filament,
                         donors=self.donors,
-                        ke1=self.protocol.ke1,
-                        ke2=self.protocol.ke2,
+                        kre1=self.protocol.kre1,
+                        kre2=self.protocol.kre2,
                         t=t,
                         track=track
                     )
