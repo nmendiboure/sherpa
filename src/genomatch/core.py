@@ -196,18 +196,22 @@ def extension(
         side = '3' if random.random() < 0.5 else '5'
 
         if fragment.edge3prime != "" and fragment.edge5prime != "":
-            # Cannot extend the fragment anymore
+            if fragment.edge3prime != 'dloop':
+                # means that we can't extend the fragment anymore
+                filament.extending.remove(fragment.uid)
+
+            # means that we can't extend the fragment anymore
             break
 
-        if side == '3':
+        if side == '3' and fragment.edge3prime != "":
             if fragment.edge3prime == 'dloop' and (fragment.end + 1) not in invaded_positions:
-                # Keep 'side' as '3'
                 pass
             else:
                 side = '5'
 
-        elif side == '5' and fragment.edge5prime != "":
+        if side == '5' and fragment.edge5prime != "":
             side = '3'
+
 
         """
         o-----------------------o
@@ -285,6 +289,7 @@ def extension(
                     if fragment_3_prime_pos in invaded_positions:
                         stop_3_prime = 'dloop'
                         break
+
                     if donor_3_prime_pos >= len(donor_chr_seq):
                         stop_3_prime = 'donor_end'
                         break
@@ -292,7 +297,6 @@ def extension(
                     f = filament.sequence[fragment_3_prime_pos]
                     d = donor_chr_seq[donor_3_prime_pos]
                     if f != d:
-
                         mm_triplet += 1
                         if mm_triplet > mm_rad51:
                             stop_3_prime = 'mismatch'

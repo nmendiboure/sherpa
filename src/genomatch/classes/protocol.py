@@ -1,10 +1,11 @@
 import hashlib
 import genomatch.common.utils as utils
-import multiprocessing as mp
+from mpi4py import MPI
+
 import genomatch.common.log as log
 
 logger = log.logger
-max_cpu = mp.cpu_count()
+__SIZE__ = MPI.COMM_WORLD.Get_size()
 
 
 class GlobalProtocol(object):
@@ -14,7 +15,6 @@ class GlobalProtocol(object):
         self.seed: int = 0
         self.n_timepoints: int = 0
         self.capture_every: int = 10
-        self.parallel_mode: str = "cells"
         self.n_cells: int = 0
         self.binsize: int = 0
         self.crosslink_density: int = 500
@@ -22,6 +22,7 @@ class GlobalProtocol(object):
         self.plot: bool = True
         self.profiler: bool = False
         self.compress: bool = True
+        self.taqaddum: bool = False
         self.n_traj: int = 0
 
     def build(self, **params):
@@ -45,6 +46,10 @@ class GlobalProtocol(object):
             logger.warning("CPROFILER MODE")
             self._plots = False
 
+        if __SIZE__ > 1:
+            self.taqaddum = False
+            self.profiler = False
+
         if self.capture_every < 1:
             self.capture_every = 1
 
@@ -53,7 +58,6 @@ class GlobalProtocol(object):
             f"{self.seed}"
             f"{self.n_timepoints}"
             f"{self.capture_every}"
-            f"{self.parallel_mode}"
             f"{self.n_cells}"
             f"{self.binsize}"
             f"{self.crosslink_density}"
@@ -61,6 +65,7 @@ class GlobalProtocol(object):
             f"{self.plot}"
             f"{self.profiler}"
             f"{self.compress}"
+            f"{self.taqaddum}"
             f"{self.n_traj}"
         )
         hash_object = hashlib.sha256(params_string.encode())

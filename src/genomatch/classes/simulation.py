@@ -2,6 +2,7 @@ import os
 import gc
 import sys
 import copy
+import time
 import numpy
 import shutil
 import random
@@ -10,6 +11,8 @@ import cProfile
 
 from os.path import join
 from datetime import datetime
+from tqdm.auto import tqdm
+
 
 import numpy as np
 from mpi4py import MPI
@@ -31,6 +34,7 @@ SIZE = COMM.Get_size()
 
 DSB_CHR = 5
 DSB_SITE = 116167
+
 
 
 class Simu(object):
@@ -59,6 +63,11 @@ class Simu(object):
         self._bins_names = []
 
         self._cells_to_plot: list[int] = []
+
+        self._c_bar = None
+        self._f_bar = None
+        self._t_bar = None
+        self._n_bar = None
 
     def set_genome(self, genome: gn.Genome):
         if not isinstance(genome, gn.Genome):
@@ -125,6 +134,45 @@ class Simu(object):
         os.makedirs(self.dirs['plots'], exist_ok=True)
         self.make_logfile()
 
+    def _build_tqdm(self):
+        #  Whole simulation Progressbar
+        self._n_bar = tqdm(
+            total=self.protocol.n_cells * len(self.filaments) * self.protocol.n_timepoints,
+            position=0,
+            desc='Simulation',
+            leave=True,
+            colour='yellow',
+            bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
+
+        #  Cell Progressbar
+        self._c_bar = tqdm(
+            total=self.protocol.n_cells,
+            position=1,
+            desc='Cell',
+            leave=True,
+            colour='green',
+            bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
+
+        #  Filament Progressbar
+        self._f_bar = tqdm(
+            total=len(self.filaments),
+            position=2,
+            desc='Filament',
+            leave=True,
+            colour='blue',
+            bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
+
+        #  Time step Progressbar
+        self._t_bar = tqdm(
+            total=self.protocol.n_timepoints,
+            position=3,
+            desc='Time point',
+            leave=True,
+            colour='red',
+            bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
+
+
+
     def compress(self):
         if not self.protocol.compress:
             return
@@ -174,8 +222,15 @@ class Simu(object):
             end_cell = start_cell + cells_per_rank
 
         local_cells = range(start_cell, end_cell)
+
+        if self.protocol.taqaddum:
+            self._c_bar.reset()
+
         for cell in local_cells:
             self.one_cell(filament, cell)
+            if self.protocol.taqaddum:
+                self._c_bar.update(1)
+
 
         # Synchronize all processes
         COMM.Barrier()
@@ -189,8 +244,8 @@ class Simu(object):
 
     def one_cell(self, filament_read_only: fl.Filament, cell: int) -> None:
 
-        rank = MPI.COMM_WORLD.Get_rank()
-        logger.info(f"Running cell {cell} on process {rank}")
+        if SIZE > 1 and not self.protocol.taqaddum:
+            logger.info(f"Running cell {cell} on process {RANK}")
 
         # ALIAS
         filament = copy.deepcopy(filament_read_only)
@@ -234,6 +289,9 @@ class Simu(object):
         h_trials, h_free, h_bound, h_ext, h_zip, h_dloop, h_rpa = (
             filament.get_total_trials(1, 1, 1, 1, 2, 1)
         )
+
+        if self.protocol.taqaddum:
+            self._t_bar.reset()
 
         for t in range(n_timepoints):
             p_kmer_sampling = h_free / h_trials
@@ -325,6 +383,11 @@ class Simu(object):
                 filament.get_total_trials(1, 1, 1, 1, 2, 1)
             )
 
+            if RANK == 0 and self.protocol.taqaddum and t % capture_every == 0:
+                self._t_bar.update(capture_every)
+                self._n_bar.update(capture_every)
+
+
         track.avg_dloops_sizes()
         track.save(self.dirs['records'])
 
@@ -361,6 +424,9 @@ class Simu(object):
                 profiler = cProfile.Profile()
                 profiler.enable()
 
+            if self.protocol.taqaddum:
+                self._build_tqdm()
+
         else:
             self._cells_to_plot = None
             self.dirs = None
@@ -371,13 +437,26 @@ class Simu(object):
         self.dirs = COMM.bcast(self.dirs, root=0)
         self.filaments = COMM.bcast(self.filaments, root=0)
 
+        if self.protocol.taqaddum:
+            self._f_bar.reset()
+
         for filament in self.filaments:
             self.one_filament(filament)
+            if RANK == 0 and self.protocol.taqaddum:
+                self._f_bar.update(1)
+
 
         # Finalize
         if RANK == 0:
+            if self.protocol.taqaddum:
+                self._n_bar.close()
+                self._c_bar.close()
+                self._f_bar.close()
+                self._t_bar.close()
+
             if self.protocol.profiler:
                 profiler.disable()
                 profiler.dump_stats(join(self.dirs['simu'], self.barcode + '.prof'))
+
             if self.protocol.compress:
                 self.compress()

@@ -2,13 +2,14 @@ batch:
   name: LYS2
   params:
     seed: 1999
-    n_timepoints: 300000
-    capture_every: 500
+    n_timepoints: 100000
+    capture_every: 20
     n_cells: 1
     binsize: 20000
     profiler: false
     n_traj: 10
     compress: true
+    taqaddum: true
 
 genome:
   name: S288c-Lys2
@@ -33,14 +34,14 @@ simulations:
 
   mode: individual
   params:
-    - kon: 0.0004
+    - kon: 0.0002
       kon2: 0.01
       kext: 0.9
       koff1: 0.01
       koff2: 0.05
       kre1: 0.001
       kre2: 0.001
-      distal_time: 20
+      distal_time: 2
       proximal_time: 50000
       prop_rad54: 0.002
       prop_rdh54: 0.001
