@@ -286,9 +286,7 @@ class Simu(object):
         )
 
         recombination = False
-        h_trials, h_free, h_bound, h_ext, h_zip, h_dloop, h_rpa = (
-            filament.get_total_trials(1, 1, 1, 1, 2, 1)
-        )
+        h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = filament.get_total_trials(1, 1, 1, 2, 1)
 
         if self.protocol.taqaddum:
             self._t_bar.reset()
@@ -297,9 +295,8 @@ class Simu(object):
             p_kmer_sampling = h_free / h_trials
             p_fragment_disruption = (h_free + h_bound)/ h_trials
             p_extension = (h_free + h_bound + h_ext) / h_trials
-            p_zipping = (h_free + h_bound + h_ext + h_zip) / h_trials
-            p_dloop_disruption = (h_free + h_bound + h_ext + h_zip + h_dloop) / h_trials
-            p_recombination = (h_free + h_bound + h_ext + h_zip + h_dloop * 2) / h_trials
+            p_dloop_disruption = (h_free + h_bound + h_ext + h_dloop) / h_trials
+            p_recombination = (h_free + h_bound + h_ext + h_dloop * 2) / h_trials
 
             if t == 0:
                 # Initially the filament is located near to DSB
@@ -334,17 +331,12 @@ class Simu(object):
                     core.extension(
                         genome=self.genome,
                         filament=filament,
+                        donors=self.donors,
+                        track=track,
+                        t=t,
                         k_ext=self.protocol.kext,
                         mm_rad51=self.protocol.mm_rad51,
                         mm_rad54=self.protocol.mm_rad54
-                    )
-
-                elif rr < p_zipping:
-                    core.dloop_formation(
-                        filament=filament,
-                        donors=self.donors,
-                        t=t,
-                        track=track,
                     )
 
                 elif rr < p_dloop_disruption:
@@ -379,9 +371,7 @@ class Simu(object):
             if recombination:
                 break
 
-            h_trials, h_free, h_bound, h_ext, h_zip, h_dloop, h_rpa = (
-                filament.get_total_trials(1, 1, 1, 1, 2, 1)
-            )
+            h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = filament.get_total_trials(1, 1, 1, 2, 1)
 
             if RANK == 0 and self.protocol.taqaddum and t % capture_every == 0:
                 self._t_bar.update(capture_every)
