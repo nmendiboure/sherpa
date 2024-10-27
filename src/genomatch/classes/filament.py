@@ -1,9 +1,13 @@
 import math
 import random
 import time
+from fcntl import lockf
+
 import numpy as np
 import plotly.graph_objs as go
 from itertools import product
+
+from matplotlib.animation import adjusted_figsize
 from numpy.lib.npyio import NpzFile
 
 import genomatch.classes.dloop as dl
@@ -272,38 +276,38 @@ class Filament(object):
         An open site is a site that is neither occupied
         by a protein nor a fragment nor a D-loop.
         """
-        starts_array = np.array([f.start for f in self.fragments.values()] + [d.start for d in self.dloops.values()])
-        ends_array = np.array([f.end for f in self.fragments.values()] + [d.end for d in self.dloops.values()])
-        return self.__get_open_sites(
-            self.n_sites,
-            self.ksize,
-            starts_array,
-            ends_array,
-            self.prot54_locked_sites,
-            *self.rpa_sites
-        )
 
-    @staticmethod
-    def __get_open_sites(
-            n_sites: int,
-            ksize: int,
-            starts_array: np.array,
-            ends_array: np.array,
-            *locked_arrays
-    ) -> np.array:
+        locked_arrays = [self.prot54_locked_sites, *self.rpa_sites]
 
-        n = ksize - 1
-        occupancy: np.array = np.zeros(n_sites, dtype=np.int8)
+        starts_array = []
+        ends_array = []
+        if self.fragments:
+            starts_array = [f.start for f in self.fragments.values()]
+            ends_array = [f.end for f in self.fragments.values()]
+        if self.dloops:
+            starts_array += [d.start for d in self.dloops.values()]
+            ends_array += [d.end for d in self.dloops.values()]
+
+        starts_array = np.array(starts_array, dtype=int)
+        ends_array = np.array(ends_array, dtype=int)
+
+        # s : minimal spacing between a nascent fragment and an existing one (1 Rad51 : 3 nts)
+        s = 3
+        # n : spacing required between two fragments to avoid overlapping on 5' end
+        n = self.ksize - 1
+        occupancy: np.array = np.zeros(self.n_sites, dtype=np.int8)
         for locked_sites in locked_arrays:
             occupancy[locked_sites] = 1
 
-        adjusted_starts = np.maximum(starts_array - n, 0)
-        adjusted_ends = np.minimum(ends_array + 1, n_sites)
-        for start, end in zip(adjusted_starts, adjusted_ends):
-            occupancy[start:end] = 1
+        if len(starts_array) > 0:
+            adjusted_starts = np.maximum(starts_array - n - s, 0)
+            adjusted_ends = np.minimum(ends_array + 1 + s, self.n_sites)
+            for start, end in zip(adjusted_starts, adjusted_ends):
+                occupancy[start:end] = 1
 
-        free_sites = np.nonzero(occupancy == 0)[0]
+        free_sites = np.flatnonzero(occupancy == 0)
         return free_sites
+
 
     def get_total_trials(
             self, a: int, b: int, c: int, d: int, e: int) -> tuple[int, int, int, int, int, int]:
