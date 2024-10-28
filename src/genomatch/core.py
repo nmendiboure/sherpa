@@ -26,7 +26,14 @@ def bind_rad51_on_filament(kon2: float, filament: fl.Filament) -> None:
 
     index = int(random.random() * len(filament.rpa_sites))
     if random.random() < kon2:
+        filament.occupied_sites[filament.rpa_sites[index]] = 0
+        rad54_adjusted_start = filament.rpa_sites[index][-1] - filament.rad54_footprint + 1
+        rad54_adjusted_end =  filament.rpa_sites[index][-1] + 1
+        rad54_pos = np.arange(rad54_adjusted_start, rad54_adjusted_end)
+        filament.occupied_sites[rad54_pos] = 1
+
         filament.rpa_sites.pop(index)
+
     return
 
 
@@ -369,6 +376,7 @@ def extension(
     # check whereas the fragment has been extended
     # to see if it had pass over other framgent (not zipped). And then update them
     if fragment.size > current_f_size:
+        filament.occupied_sites[fragment.start:fragment.end + 1] = 1
         check_for_overlaps(filament=filament, fragment=fragment)
 
 
@@ -397,6 +405,7 @@ def fragment_disruption(filament: fl.Filament, koff1: float, track: tr.SingleTra
     koff1: float = koff1 * adjusted_koff1.get(size, koff1) if size < 21 else koff1 * 1/6
     if random.random() < koff1:
         filament.fragments.pop(fragment.uid)
+        filament.occupied_sites[fragment.start:fragment.end + 1] = 0
         track.record["koff1_disruptions_count"] += 1
 
         if fragment.uid in filament.extending:
@@ -488,6 +497,7 @@ def kmer_sampling(
     # add the fragment to the filament
     filament.fragments[fragment.uid] = fragment
     filament.extending.append(fragment.uid)
+    filament.occupied_sites[fragment.start:fragment.end + 1] = 1
 
 
 
