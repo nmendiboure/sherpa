@@ -1,16 +1,32 @@
-import genomatch.classes.fragment as f
+class Dloop(object):
+    def __init__(
+            self,
+            start: int = 0,
+            end: int = 0,
+            roadblock: str = "",
+            creation_time: int = 0,
+            d_chr: int = 0,
+            d_strand: int = 0,
+            d_end: int = 0,
+            d_bin: int = 0
+    ):
 
+        self.uid: int = end
+        self.creation_time: int = creation_time
+        self.size: int = end - start + 1
+        self.start: int = start
+        self.end: int = end
+        self.roadblock: str = roadblock
 
-class Dloop(f.Fragment):
-    def __init__(self, time: int = 0):
-        super().__init__()
-        self.creation_time: int = time
+        self.donor_chr: int = d_chr
+        self.donor_strand: int = d_strand
+        self.donor_start: int = d_end - self.size + 1
+        self.donor_end: int = d_end
+        self.donor_bin: int = d_bin
+
+        self.positions: list[int] = list(range(start, end + 1))
+        self.donor_positions: list[int] = list(range(self.donor_start, self.donor_end + 1))
 
     @classmethod
-    def from_fragment(cls, fragment: f.Fragment, time: int) -> 'Dloop':
-        new_dloop = cls()
-        for attr, value in fragment.__dict__.items():
-            setattr(new_dloop, attr, value)
-
-        new_dloop.creation_time = time
-        return new_dloop
+    def default(cls) -> 'Dloop':
+        return cls()
