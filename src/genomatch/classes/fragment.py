@@ -9,8 +9,7 @@ class Fragment:
         self.end: int = 0
 
         self.sequence: str = sequence
-        self.edge5prime: str = ""
-        self.edge3prime: str = ""
+        self.edge: str = ""
 
         self.donor_chr: int = 0
         self.donor_strand: int = 0
@@ -19,12 +18,8 @@ class Fragment:
         self.donor_bin: int = 0
 
         self.positions: list[int] = []
-        self.mismatches: set[int] = set()
         self.donor_positions: list[int] = []
 
     @classmethod
     def default(cls) -> 'Fragment':
         return cls()
-
-    def add_mismatches(self, mismatch: int) -> None:
-        self.mismatches.add(mismatch)

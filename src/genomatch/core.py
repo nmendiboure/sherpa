@@ -17,7 +17,6 @@ import genomatch.classes.dloop as dl
 import genomatch.classes.track as tr
 import genomatch.classes.genome as gn
 import genomatch.classes.donor as dn
-import genomatch.common.utils as ut
 
 
 def bind_rad51_on_filament(kon2: float, filament: fl.Filament) -> None:
@@ -26,53 +25,9 @@ def bind_rad51_on_filament(kon2: float, filament: fl.Filament) -> None:
 
     index = int(random.random() * len(filament.rpa_sites))
     if random.random() < kon2:
-        filament.occupied_sites[filament.rpa_sites[index]] = 0
-        rad54_adjusted_start = filament.rpa_sites[index][-1] - filament.rad54_footprint + 1
-        rad54_adjusted_end =  filament.rpa_sites[index][-1] + 1
-        rad54_pos = np.arange(rad54_adjusted_start, rad54_adjusted_end)
-        filament.occupied_sites[rad54_pos] = 1
-
         filament.rpa_sites.pop(index)
 
     return
-
-
-def check_for_overlaps(filament: fl.Filament, fragment: fg.Fragment) -> None:
-    """
-
-    """
-    """
-    -------------------------------------------------------------------------
-    CHECK FOR OVERLAPS
-    -------------------------------------------------------------------------
-    """
-
-    frag_a = fragment
-    frag_a_pos = set(fragment.positions)
-    frag_to_remove = []
-    for frag_b in list(filament.fragments.values()):
-        if frag_a.uid == frag_b.uid:
-            continue
-
-        overlapped_pos = frag_a_pos.intersection(frag_b.positions)
-        if overlapped_pos:
-            if len(overlapped_pos) == frag_b.size:
-                frag_to_remove.append(frag_b)
-            else:
-                overlapped_pos_list = list(overlapped_pos)
-                idx = [frag_b.positions.index(pos) for pos in overlapped_pos_list]
-                frag_b.positions = [pos for pos in frag_b.positions if pos not in overlapped_pos_list]
-                frag_b.mismatches = [pos for pos in frag_b.mismatches if pos not in overlapped_pos_list]
-                frag_b.donor_positions = [pos for i, pos in enumerate(frag_b.donor_positions) if i not in idx]
-                frag_b.start = frag_b.positions[0]
-                frag_b.end = frag_b.positions[-1]
-                frag_b.size -= len(overlapped_pos_list)
-
-    for frag in frag_to_remove:
-        filament.fragments.pop(frag.uid)
-        if frag.uid in filament.extending:
-            filament.extending.remove(frag.uid)
-
 
 
 def dloop_disruption(filament: fl.Filament, koff2: float, track: tr.SingleTrack) -> None:
@@ -85,7 +40,7 @@ def dloop_disruption(filament: fl.Filament, koff2: float, track: tr.SingleTrack)
         n = filament.ksize + 1
         s = 3
         adjusted_start_ = max(dloop.start - n - s, 0)
-        adjusted_end_ = min(dloop.end + 1 + s, filament.n_sites)
+        adjusted_end_ = min(dloop.end + 1 + s, filament.n_kmer_sites)
         locked_rad51_sites = np.arange(adjusted_start_, adjusted_end_)
 
         filament.rpa_sites.append(locked_rad51_sites)
@@ -97,6 +52,7 @@ def dloop_formation(
         filament: fl.Filament,
         fragment: fg.Fragment,
         donors: list[dn.Donor],
+        roadblock: int,
         t: int,
         track: tr.SingleTrack
 ) -> None:
@@ -105,7 +61,18 @@ def dloop_formation(
     #  Note that we can also create a new_dloop from two dloops,
     #  to give a "merged" dloop or "mega_dloop"
 
-    new_dloop = dl.Dloop.from_fragment(fragment, t)
+    roadblock_type = "rad54" if roadblock in filament.rad54_3_prime_array else "rdh54"
+    new_dloop = dl.Dloop(
+        start=roadblock + 1,
+        end=fragment.end,
+        roadblock=roadblock_type,
+        creation_time=t,
+        d_chr=fragment.donor_chr,
+        d_strand=fragment.donor_strand,
+        d_end=fragment.donor_end,
+        d_bin=fragment.donor_bin
+    )
+
 
     # recording dloop information
     for donor in donors:
@@ -127,10 +94,22 @@ def dloop_formation(
 
     track.record["dloops_count"] += 1
 
-    #  update filament occupancy
-    filament.fragments.pop(fragment.uid)
+    ##  Update filament occupancy
+    #  add the new dloop to the filament
     filament.dloops[new_dloop.uid] = new_dloop
 
+    # remove the fragment from the filament (as it is now a dloop)
+    filament.fragments.pop(fragment.uid)
+    filament.extending.remove(fragment.uid)
+
+    # remove also all the fragments that have been
+    # ditched by the dloop formation and Rad54 translocation
+    frag_list = list(filament.fragments.keys())
+    for frag_id in frag_list:
+        if roadblock < frag_id < new_dloop.end:
+            filament.fragments.pop(frag_id)
+            if frag_id in filament.extending:
+                filament.extending.remove(frag_id)
 
 def extension(
         genome: gn.Genome,
@@ -147,9 +126,9 @@ def extension(
         return
 
     index: int = int(random.random() * len(filament.extending))
+    fragment_starts: list[int] = list(filament.fragments.keys())
     fragment_id = filament.extending[index]
     fragment = filament.fragments[fragment_id]
-    current_f_size: int = fragment.size
 
     """
     -------------------------------------------------------------------------
@@ -157,227 +136,139 @@ def extension(
     -------------------------------------------------------------------------
     """
 
-    invaded_positions: set[int] = filament.get_zipped_nts()
-    rad54_array: np.array = filament.rad54_array
-    rdh54_array: np.array = filament.rdh54_array
-    prot54_array: np.array = filament.prot54_array
-
-    closest_stop_idx: dict[str, int] = {}
-    if len(prot54_array):
-        closest_stop_idx['5'] = ut.find_closest_lower(array=prot54_array, value=fragment.uid)
-        closest_stop_idx['3'] = ut.find_closest_upper(array=prot54_array, value=fragment.uid)
-    else:
-        closest_stop_idx['5'] = 0
-        closest_stop_idx['3'] = filament.size - 1
-
-    if closest_stop_idx['5'] == 0 and closest_stop_idx['5'] not in rad54_array:
-        closest_stop_idx['5'] = -1
-
-    closest_stop_type: dict[str, str] = {}
-    if closest_stop_idx['5'] in rad54_array:
-        closest_stop_type['5'] = 'rad54'
-    elif closest_stop_idx['5'] in rdh54_array:
-        closest_stop_type['5'] = 'rdh54'
-    else:
-        closest_stop_type['5'] = '0'
-
-    if closest_stop_idx['3'] in rad54_array:
-        closest_stop_type['3'] = 'rad54'
-    elif closest_stop_idx['3'] in rdh54_array:
-        closest_stop_type['3'] = 'rdh54'
-    else:
-        closest_stop_type['3'] = 'filament_end'
-
+    rad54_5_prime: np.array = filament.rad54_5_prime_array
+    rdh54_5_prime: np.array = filament.rdh54_5_prime_array
+    prot54_3_prime: np.array = filament.prot54_3_prime_array
 
     while True:
 
-        # TODO : manage RDH54
-
         donor_chr: int = fragment.donor_chr
         donor_strand: int = fragment.donor_strand
-        donor_start: int = fragment.donor_start
         donor_chr_seq: str = genome.chr_sequences[donor_chr][donor_strand]
 
-        # if donor_chr == 2 and donor_strand == -1 and donors[0].start <= donor_start <= donors[0].end:
-        #     pass
-
-        # if fragment.size >= 21:
-        #     print(donor_chr, donor_strand, donor_start, fragment.size)
-
         # break if we can't extend the fragment anymore
-        if fragment.edge3prime != "" and fragment.edge5prime != "":
-            if fragment.edge3prime == "rad54":
-                dloop_formation(filament=filament, fragment=fragment, donors=donors, t=t, track=track)
-            filament.extending.remove(fragment.uid)
-            break
+        if fragment.edge != "":
+            if fragment.edge == "rad54":
+                rad54_index = np.where(prot54_3_prime == fragment.end)[0][0]
+                if rad54_index.size > 0:
+                    roadblock = prot54_3_prime[rad54_index - 1]
+                else:
+                    roadblock = 0
+                dloop_formation(
+                    filament=filament, fragment=fragment, roadblock=roadblock, donors=donors, t=t, track=track
+                )
+                break
+
+            elif isinstance(fragment.edge, int):
+                if fragment.edge in fragment_starts:
+                    break
+                else:
+                    fragment.edge = ""
+
+            else:
+                filament.extending.remove(fragment.uid)
+                break
 
         if random.random() >= k_ext:
             break
-
-        # choose the side to extend
-        if fragment.edge3prime != "":
-            side = '5'
-        elif fragment.edge5prime != "":
-            side = '3'
-        else:
-            side = '3' if random.random() < 0.5 else '5'
 
         """
         o-----------------------o
         3' SIDE EXTENSION (RIGHT)
         o-----------------------o
         """
-        if side == '3':
-            stop_3_prime: str = ""
-            triplet_counter: int = 0
-            if fragment.size == filament.ksize:
-                triplet_counter: int = fragment.size % 3
+        stop: str = ""
+        triplet_counter: int = 0
+        if fragment.size == filament.ksize:
+            triplet_counter: int = fragment.size % 3
 
-            recombinase: str = "rad51"
-            if fragment.end + 1 in filament.rad54_matrix:
-                recombinase = "rad54"
+        recombinase: str = "rad51"
 
-            """
-            o-----------------------o
-            RAD54 INNER EXTENSION
-            o-----------------------o
-            """
-
-            if recombinase == "rad54":
-                rad54_3_prime_pos = closest_stop_idx['3']
-                mm_counter: int = 0
-                fragment_3_prime_pos: int = fragment.end
-                donor_3_prime_pos: int = fragment.donor_end
-                while True:
-                    fragment_3_prime_pos += 1
-                    donor_3_prime_pos += 1
-                    triplet_counter += 1
-
-                    if fragment_3_prime_pos > rad54_3_prime_pos:
-                        stop_3_prime = 'rad54'
-                        break
-
-                    if donor_3_prime_pos >= len(donor_chr_seq):
-                        stop_3_prime = 'donor_end'
-                        break
-
-                    f = filament.sequence[fragment_3_prime_pos]
-                    d = donor_chr_seq[donor_3_prime_pos]
-                    if f != d:
-
-                        mm_counter += 1
-                        if mm_counter > mm_rad54:
-                            stop_3_prime = 'mismatch'
-                            break
-
-                        fragment.mismatches.add(fragment_3_prime_pos)
-
-                    fragment.sequence += f
-                    fragment.size += 1
-                    fragment.end = fragment_3_prime_pos
-                    fragment.positions.append(fragment_3_prime_pos)
-                    fragment.donor_positions.append(donor_3_prime_pos)
-
-                fragment.edge3prime = stop_3_prime
-
-            """
-            o-----------------------o
-            RAD51 TRIPLET EXTENSION
-            o-----------------------o
-            """
-            if recombinase == "rad51":
-                mm_triplet: int = 0
-                fragment_3_prime_pos: int = fragment.end
-                donor_3_prime_pos: int = fragment.donor_end
-                while triplet_counter < 3:
-                    fragment_3_prime_pos += 1
-                    donor_3_prime_pos += 1
-                    triplet_counter += 1
-
-                    if fragment_3_prime_pos in invaded_positions:
-                        stop_3_prime = 'dloop'
-                        break
-
-                    if donor_3_prime_pos >= len(donor_chr_seq):
-                        stop_3_prime = 'donor_end'
-                        break
-
-                    f = filament.sequence[fragment_3_prime_pos]
-                    d = donor_chr_seq[donor_3_prime_pos]
-                    if f != d:
-                        mm_triplet += 1
-                        if mm_triplet > mm_rad51:
-                            stop_3_prime = 'mismatch'
-                            break
-
-                        fragment.mismatches.add(fragment_3_prime_pos)
-
-                    fragment.sequence += f
-                    fragment.size += 1
-                    fragment.end = fragment_3_prime_pos
-                    fragment.donor_end = donor_3_prime_pos
-                    fragment.positions.append(fragment_3_prime_pos)
-                    fragment.donor_positions.append(donor_3_prime_pos)
-
-                fragment.edge3prime = stop_3_prime
-
-        """
-        o-----------------------o
-        5' SIDE EXTENSION (LEFT)
-        o-----------------------o
-        """
-        if side == '5':
-            stop_5_prime: str = ""
-            triplet_counter: int = 0
-            if fragment.size == filament.ksize:
-                triplet_counter: int = fragment.size % 3
-
+        # RAD51 extension
+        if recombinase == "rad51":
             mm_triplet: int = 0
-            fragment_5_prime_pos = fragment.start
-            new_positions_5_prime: list = []
-            donor_5_prime_pos = donor_start
-            donor_positions_5_prime: list = []
+            fragment_pos: int = fragment.end
+            donor_pos: int = fragment.donor_end
             while triplet_counter < 3:
-                fragment_5_prime_pos -= 1
-                donor_5_prime_pos -= 1
+                fragment_pos += 1
+                donor_pos += 1
                 triplet_counter += 1
 
-                if fragment_5_prime_pos <= closest_stop_idx['5']:
-                    stop_5_prime = closest_stop_type['5']
+                if fragment_pos in fragment_starts:
+                    stop = fragment_pos
                     break
 
-                if donor_5_prime_pos <= -1:
-                    stop_5_prime = 'donor_0'
+                if fragment_pos in rdh54_5_prime:
+                    stop = 'rdh54'
                     break
 
-                f = filament.sequence[fragment_5_prime_pos]
-                d = donor_chr_seq[donor_5_prime_pos]
+                if fragment_pos in rad54_5_prime:
+                    recombinase = "rad54"
+                    break
+
+                if donor_pos >= len(donor_chr_seq):
+                    stop = 'donor_end'
+                    break
+
+                if fragment_pos >= filament.size:
+                    stop = 'filament_end'
+                    break
+
+                f = filament.sequence[fragment_pos]
+                d = donor_chr_seq[donor_pos]
                 if f != d:
-
                     mm_triplet += 1
                     if mm_triplet > mm_rad51:
-                        stop_5_prime = 'mismatch'
+                        stop = 'mismatch'
                         break
 
-                    fragment.mismatches.add(fragment_5_prime_pos)
-
-                fragment.sequence = f + fragment.sequence
+                fragment.sequence += f
                 fragment.size += 1
-                fragment.start = fragment_5_prime_pos
-                fragment.donor_start = donor_5_prime_pos
-                new_positions_5_prime.append(fragment_5_prime_pos)
-                donor_positions_5_prime.append(donor_5_prime_pos)
+                fragment.end = fragment_pos
+                fragment.donor_end = donor_pos
+                fragment.positions.append(fragment_pos)
+                fragment.donor_positions.append(donor_pos)
 
-            fragment.edge5prime = stop_5_prime
-            fragment.positions = new_positions_5_prime[::-1] + fragment.positions
-            fragment.donor_positions = donor_positions_5_prime[::-1] + fragment.donor_positions
+            fragment.edge = stop
 
 
-    # check whereas the fragment has been extended
-    # to see if it had pass over other framgent (not zipped). And then update them
-    if fragment.size > current_f_size:
-        filament.occupied_sites[fragment.start:fragment.end + 1] = 1
-        check_for_overlaps(filament=filament, fragment=fragment)
+        # RAD54 extension
+        if recombinase == "rad54":
+            rad54_start = fragment.end + 1
+            rad54_stop = rad54_start + filament.rad54_footprint - 1
+
+            mm_counter: int = 0
+            fragment_pos: int = fragment.end
+            donor_pos: int = fragment.donor_end
+            while True:
+                fragment_pos += 1
+                donor_pos += 1
+                triplet_counter += 1
+
+                if fragment_pos > rad54_stop:
+                    stop = 'rad54'
+                    break
+
+                if donor_pos >= len(donor_chr_seq):
+                    stop = 'donor_end'
+                    break
+
+                f = filament.sequence[fragment_pos]
+                d = donor_chr_seq[donor_pos]
+                if f != d:
+                    mm_counter += 1
+                    if mm_counter > mm_rad54:
+                        stop = 'mismatch'
+                        break
+
+                fragment.sequence += f
+                fragment.size += 1
+                fragment.end = fragment_pos
+                fragment.positions.append(fragment_pos)
+                fragment.donor_positions.append(donor_pos)
+
+            fragment.edge = stop
+
 
 
 def fragment_disruption(filament: fl.Filament, koff1: float, track: tr.SingleTrack) -> None:
@@ -405,7 +296,6 @@ def fragment_disruption(filament: fl.Filament, koff1: float, track: tr.SingleTra
     koff1: float = koff1 * adjusted_koff1.get(size, koff1) if size < 21 else koff1 * 1/6
     if random.random() < koff1:
         filament.fragments.pop(fragment.uid)
-        filament.occupied_sites[fragment.start:fragment.end + 1] = 0
         track.record["koff1_disruptions_count"] += 1
 
         if fragment.uid in filament.extending:
@@ -453,6 +343,9 @@ def kmer_sampling(
     if random.random() >= kon:
         return
 
+    if t == 80:
+        pass
+
     open_sites: np.array = filament.get_open_sites()
     if open_sites.size == 0:
         return
@@ -460,6 +353,9 @@ def kmer_sampling(
     # choose a kmer (on the filament)
     index: int = int(random.random() * open_sites.size)
     match: int = open_sites[index]
+
+    if match == 382:
+        pass
 
     if random.random() >= filament.kmers_x_hic_proba[match]:
         return
@@ -497,7 +393,6 @@ def kmer_sampling(
     # add the fragment to the filament
     filament.fragments[fragment.uid] = fragment
     filament.extending.append(fragment.uid)
-    filament.occupied_sites[fragment.start:fragment.end + 1] = 1
 
 
 

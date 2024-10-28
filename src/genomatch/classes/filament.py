@@ -28,18 +28,17 @@ class Filament(object):
         self.name: str = name
         self.sequence: str = sequence.lower()
         self.size: int = len(sequence)
-        self.n_sites = self.size - ksize + 1
+        self.sites = np.arange(self.size)
         self.ksize: int = ksize
-        self.sites: np.array(int) = np.arange(self.n_sites)
-        self.sites2: np.array(int) = np.arange(self.size)
-
+        self.n_kmer_sites = self.size - ksize + 1
+        self.kmer_sites: np.array(int) = np.arange(self.n_kmer_sites)
 
         self.current_bin_id: int = 0
         self.location_type: str = "proximal"
 
         self.kmers_index: dict[str, np.array] = {}
-        self.kmers_list: list[str] = [str.lower(self.sequence[i: i + self.ksize]) for i in range(self.n_sites)]
-        self.kmers_tot_occ: np.array(int) = np.zeros(self.n_sites, dtype=int)
+        self.kmers_list: list[str] = [str.lower(self.sequence[i: i + self.ksize]) for i in range(self.n_kmer_sites)]
+        self.kmers_tot_occ: np.array(int) = np.zeros(self.n_kmer_sites, dtype=int)
         self.kmers_occ_freq_matrix: np.ndarray = np.array([], dtype=float)
 
         # These attributes will change every time a
@@ -51,7 +50,6 @@ class Filament(object):
         self.fragments: dict[int: fg.Fragment] = {}
         self.dloops: dict[int: dl.Dloop] = {}
         self.extending: list[int] = []
-        self.occupied_sites: np.array(int) = np.zeros(self.size, dtype=int)
 
         self.nb_rad54: int = 0
         self.nb_rdh54: int = 0
@@ -63,9 +61,12 @@ class Filament(object):
         self.prot54_matrix: np.ndarray = np.array([], dtype=int)
         self.rad54_matrix: np.ndarray = np.array([], dtype=int)
         self.rdh54_matrix: np.ndarray = np.array([], dtype=int)
-        self.prot54_array: np.array(int) = np.array([], dtype=int)
-        self.rad54_array: np.array(int) = np.array([], dtype=int)
-        self.rdh54_array: np.array(int) = np.array([], dtype=int)
+        self.prot54_3_prime_array: np.array(int) = np.array([], dtype=int)
+        self.prot54_5_prime_array: np.array(int) = np.array([], dtype=int)
+        self.rad54_3_prime_array: np.array(int) = np.array([], dtype=int)
+        self.rad54_5_prime_array: np.array(int) = np.array([], dtype=int)
+        self.rdh54_3_prime_array: np.array(int) = np.array([], dtype=int)
+        self.rdh54_5_prime_array: np.array(int) = np.array([], dtype=int)
 
         self.occupancy: tr.Occupancy = tr.Occupancy.default()
 
@@ -77,19 +78,18 @@ class Filament(object):
 
     def _reset_kmers_attributes(self):
         self.kmers_index = {}
-        self.kmers_list = [str.lower(self.sequence[i: i + self.ksize]) for i in range(self.n_sites)]
-        self.kmers_tot_occ = np.zeros(self.n_sites, dtype=int)
+        self.kmers_list = [str.lower(self.sequence[i: i + self.ksize]) for i in range(self.n_kmer_sites)]
+        self.kmers_tot_occ = np.zeros(self.n_kmer_sites, dtype=int)
         self.kmers_x_hic_matrix: np.ndarray = np.array([], dtype=float)
         self.kmers_x_hic_cumu_matrix = np.array([], dtype=float)
-        self.kmers_x_hic_proba: np.array(float) = np.zeros(self.n_sites, dtype=float)
+        self.kmers_x_hic_proba: np.array(float) = np.zeros(self.n_kmer_sites, dtype=float)
 
     def set_sequence(self, sequence: str):
         self.sequence = sequence.lower()
         self.size = len(sequence)
-        self.n_sites = self.size - self.ksize + 1
-        self.sites: np.array = np.arange(self.n_sites)
-        self.sites2: np.array = np.arange(self.size)
-        self.occupied_sites = np.zeros(self.size, dtype=bool)
+        self.sites = np.arange(self.size)
+        self.n_kmer_sites = self.size - self.ksize + 1
+        self.kmer_sites: np.array = np.arange(self.n_kmer_sites)
         self._reset_kmers_attributes()
 
     def set_kmers(self, kmerus: NpzFile):
@@ -280,71 +280,36 @@ class Filament(object):
         by a protein nor a fragment nor a D-loop.
         """
 
+        locked_arrays = [self.prot54_locked_sites, *self.rpa_sites]
+
+        starts_array = []
+        ends_array = []
+        if self.fragments:
+            starts_array = [f.start for f in self.fragments.values()]
+            ends_array = [f.end for f in self.fragments.values()]
+        if self.dloops:
+            starts_array += [d.start for d in self.dloops.values()]
+            ends_array += [d.end for d in self.dloops.values()]
+
+        starts_array = np.array(starts_array, dtype=int)
+        ends_array = np.array(ends_array, dtype=int)
+
         # s : minimal spacing between a nascent fragment and an existing one (1 Rad51 : 3 nts)
         s = 3
         # n : spacing required between two fragments to avoid overlapping on 5' end
         n = self.ksize - 1
+        occupancy: np.array = np.zeros(self.n_kmer_sites, dtype=np.int8)
+        for locked_sites in locked_arrays:
+            occupancy[locked_sites] = 1
 
-        # sites_state = np.zeros(self.n_sites, dtype=bool)
-        # sites_state[
-        #     np.clip(
-        #         np.hstack([
-        #             np.where(self.occupied_sites)[0] - n - s,
-        #             np.where(self.occupied_sites)[0],
-        #             np.where(self.occupied_sites)[0] + 1 + s
-        #         ])
-        #     , 0, self.n_sites-1)
-        # ] = 1
+        if len(starts_array) > 0:
+            adjusted_starts = np.maximum(starts_array - n - s, 0)
+            adjusted_ends = np.minimum(ends_array + 1 + s, self.n_kmer_sites)
+            for start, end in zip(adjusted_starts, adjusted_ends):
+                occupancy[start:end] = 1
 
-        occupied_sites = self.sites2[self.occupied_sites]
-
-        neighbor_indices = np.hstack([
-            occupied_sites - n - s,
-            occupied_sites,
-            occupied_sites + 1 + s
-        ])
-
-        # neighbor_indices = np.minimum(neighbor_indices, self.n_sites - 1)
-        # neighbor_indices = np.maximum(neighbor_indices, 0)
-
-        neighbor_indices = np.clip(neighbor_indices, 0, self.n_sites - 1)
-
-        open_sites_mask = np.zeros(self.n_sites, dtype=bool)
-        open_sites_mask[neighbor_indices] = 1
-        open_sites = self.sites[open_sites_mask == 0]
-        return open_sites
-
-
-        # locked_arrays = [self.prot54_locked_sites, *self.rpa_sites]
-        #
-        # starts_array = []
-        # ends_array = []
-        # if self.fragments:
-        #     starts_array = [f.start for f in self.fragments.values()]
-        #     ends_array = [f.end for f in self.fragments.values()]
-        # if self.dloops:
-        #     starts_array += [d.start for d in self.dloops.values()]
-        #     ends_array += [d.end for d in self.dloops.values()]
-        #
-        # starts_array = np.array(starts_array, dtype=int)
-        # ends_array = np.array(ends_array, dtype=int)
-        #
-        # # s : minimal spacing between a nascent fragment and an existing one (1 Rad51 : 3 nts)
-        # s = 3
-        # # n : spacing required between two fragments to avoid overlapping on 5' end
-        # n = self.ksize - 1
-        # occupancy: np.array = np.zeros(self.n_sites, dtype=np.int8)
-        # for locked_sites in locked_arrays:
-        #     occupancy[locked_sites] = 1
-        #
-        # if len(starts_array) > 0:
-        #     adjusted_starts = np.maximum(starts_array - n - s, 0)
-        #     adjusted_ends = np.minimum(ends_array + 1 + s, self.n_sites)
-        #     for start, end in zip(adjusted_starts, adjusted_ends):
-        #         occupancy[start:end] = 1
-        #
-        # free_sites = np.flatnonzero(occupancy == 0)
-        # return free_sites
+        free_sites = np.flatnonzero(occupancy == 0)
+        return free_sites
 
 
     def get_total_trials(
@@ -382,7 +347,7 @@ class Filament(object):
         """
 
         open_sites = self.get_open_sites()
-        n_free = self.__get_n_free_sites(open_sites, self.sites, self.ksize)
+        n_free = self.__get_n_free_sites(open_sites, self.kmer_sites, self.ksize)
         n_bound = len(self.fragments)
         n_ext = len(self.extending)
         n_dloop = len(self.dloops)
@@ -475,43 +440,21 @@ class Filament(object):
         rdh54_positions = rdh54_positions[np.argsort(rdh54_positions[:, 0])]
 
         self.prot54_matrix = positions
-        self.prot54_array = positions[:, -1]
         self.rad54_matrix = rad54_positions
-        self.rad54_array = rad54_positions[:, -1]
         self.rdh54_matrix = rdh54_positions
-        self.rdh54_array = rdh54_positions[:, -1]
 
-        self.occupied_sites[positions.ravel()] = 1
+        self.prot54_3_prime_array = positions[:, -1]
+        self.rad54_3_prime_array = rad54_positions[:, -1]
+        self.rdh54_3_prime_array = rdh54_positions[:, -1]
 
-        # locked_sites: set[int] = set(positions.ravel())
-        # for p in positions[:, 0]:
-        #     for j in range(p - (self.ksize - 1), p):
-        #         locked_sites.add(j)
-        #
-        # locked_sites = locked_sites.intersection(set(self.sites))
-        # self.prot54_locked_sites = np.array(list(locked_sites), dtype=int)
+        self.prot54_5_prime_array = positions[:, 0]
+        self.rad54_5_prime_array = rad54_positions[:, 0]
+        self.rdh54_5_prime_array = rdh54_positions[:, 0]
 
-    def count_zipped_nts(self):
-        """
-        Count the number of invaded nucleotides.
+        locked_sites: set[int] = set(positions.ravel())
+        for p in positions[:, 0]:
+            for j in range(p - (self.ksize - 1), p):
+                locked_sites.add(j)
 
-        Returns
-        -------
-        int
-            The total number of invaded nucleotides.
-        """
-        counter = 0
-        for dloop in self.dloops.values():
-            counter += dloop.size
-        return counter
-
-    def get_zipped_nts(self) -> set[int]:
-        """
-        Get the positions of invaded nucleotides.
-
-        Returns
-        -------
-        set
-            A set containing the positions of invaded nucleotides.
-        """
-        return {pos for dloop in self.dloops.values() for pos in range(dloop.start, dloop.end + 1)}
+        locked_sites = locked_sites.intersection(set(self.kmer_sites))
+        self.prot54_locked_sites = np.array(list(locked_sites), dtype=int)
