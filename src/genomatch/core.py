@@ -75,8 +75,10 @@ def dloop_disruption(filament: fl.Filament, koff2: float, track: tr.SingleTrack)
     index: int = int(random.random() * len(filament.dloops))
     dloop: dl.Dloop = list(filament.dloops.values())[index]
     if random.random() < koff2:
-        adjusted_start_ = max(dloop.start - filament.ksize + 1, 0)
-        adjusted_end_ = min(dloop.end + filament.ksize, filament.n_sites)
+        n = filament.ksize + 1
+        s = 3
+        adjusted_start_ = max(dloop.start - n - s, 0)
+        adjusted_end_ = min(dloop.end + 1 + s, filament.n_sites)
         locked_rad51_sites = np.arange(adjusted_start_, adjusted_end_)
 
         filament.rpa_sites.append(locked_rad51_sites)

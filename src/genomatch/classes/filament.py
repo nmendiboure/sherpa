@@ -1,13 +1,11 @@
 import math
 import random
 import time
-from fcntl import lockf
 
 import numpy as np
 import plotly.graph_objs as go
 from itertools import product
 
-from matplotlib.animation import adjusted_figsize
 from numpy.lib.npyio import NpzFile
 
 import genomatch.classes.dloop as dl
