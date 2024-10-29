@@ -2,7 +2,6 @@ import os
 import gc
 import sys
 import copy
-import time
 import numpy
 import shutil
 import random
