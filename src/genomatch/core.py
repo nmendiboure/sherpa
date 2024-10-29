@@ -412,7 +412,8 @@ def recombine(
     if not filament.dloops or (kre1 == kre2 == 0.):
         return False
 
-    key = random.choice(list(filament.dloops.keys()))
+    rr = int(random.random() * len(filament.dloops))
+    key = list(filament.dloops.keys())[rr]
     dloop = filament.dloops[key]
 
     recombination_type = "terminal" if dloop.end == filament.size - 1 else "internal"
