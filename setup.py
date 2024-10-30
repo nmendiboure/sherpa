@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # -*-coding:Utf-8 -*
+from importlib.metadata import version
 
 # To install the package, run :"
 # pip install -e ."
@@ -7,6 +8,8 @@
 
 import setuptools
 import codecs
+
+from src.genomatch.common.version import __version__
 
 
 CLASSIFIERS = [
@@ -21,9 +24,7 @@ CLASSIFIERS = [
 ]
 
 NAME = "genomatch"
-MAJOR = 1
-MINOR = 0
-MAINTENANCE = 0
+MAJOR, MINOR, MAINTENANCE = __version__.split(".")
 VERSION = "{}.{}.{}".format(MAJOR, MINOR, MAINTENANCE)
 
 LICENSE = "GPLv3"
