@@ -2,6 +2,7 @@ import os
 import gc
 import sys
 import copy
+import time
 import numpy
 import shutil
 import random
@@ -367,14 +368,18 @@ class Simu(object):
                     crosslink_density=self.protocol.crosslink_density
                 )
 
-            if recombination:
-                break
 
             h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = filament.get_total_trials(1, 1, 1, 2, 1)
 
-            if RANK == 0 and self.protocol.taqaddum and t % capture_every == 0:
-                self._t_bar.update(capture_every)
-                self._n_bar.update(capture_every)
+            if RANK == 0 and self.protocol.taqaddum:
+                if recombination:
+                    self._t_bar.n = n_timepoints
+                    self._n_bar.update(n_timepoints - ((t // capture_every) * capture_every) + capture_every)
+                    time.sleep(0.1)
+                    break
+                elif t % capture_every == 0:
+                    self._t_bar.update(capture_every)
+                    self._n_bar.update(capture_every)
 
 
         track.avg_dloops_sizes()
