@@ -37,12 +37,12 @@ class Donor:
             reversed_end = reversed_positions[-1]
             self.bins = [reversed_start // bin_size * bin_size, reversed_end // bin_size * bin_size]
 
-    def is_matched(self, obj: f.Fragment | d.Dloop) -> bool:
-        if isinstance(obj, (f.Fragment, d.Dloop)):
+    def is_matched(self, candidate: f.Fragment | d.Dloop) -> bool:
+        if isinstance(candidate, (f.Fragment, d.Dloop)):
             return (
-                self.chr == obj.donor_chr and
-                self.strand == obj.donor_strand and
-                obj.donor_bin in self.bins and
-                obj.donor_positions[0] in self.positions
+                self.chr == candidate.donor_chr and
+                self.strand == candidate.donor_strand and
+                candidate.donor_bin in self.bins and
+                candidate.donor_positions[0] in self.positions
             )
         return False
