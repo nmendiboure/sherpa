@@ -150,7 +150,7 @@ def extension(
         if fragment.edge != "":
             if fragment.edge == "rad54":
                 rad54_index = np.where(prot54_3_prime == fragment.end)[0][0]
-                if rad54_index.size > 0:
+                if rad54_index > 0:
                     roadblock = prot54_3_prime[rad54_index - 1]
                 else:
                     roadblock = 0
