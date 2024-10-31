@@ -63,7 +63,7 @@ def dloop_formation(
 
     roadblock_type = "rad54" if roadblock in filament.rad54_3_prime_array else "rdh54"
     new_dloop = dl.Dloop(
-        start=roadblock + 1,
+        start=roadblock,
         end=fragment.end,
         roadblock=roadblock_type,
         creation_time=t,
@@ -151,7 +151,7 @@ def extension(
             if fragment.edge == "rad54":
                 rad54_index = np.where(prot54_3_prime == fragment.end)[0][0]
                 if rad54_index > 0:
-                    roadblock = prot54_3_prime[rad54_index - 1]
+                    roadblock = prot54_3_prime[rad54_index - 1] + 1
                 else:
                     roadblock = 0
                 dloop_formation(
@@ -264,6 +264,7 @@ def extension(
                 fragment.sequence += f
                 fragment.size += 1
                 fragment.end = fragment_pos
+                fragment.donor_end = donor_pos
                 fragment.positions.append(fragment_pos)
                 fragment.donor_positions.append(donor_pos)
 
