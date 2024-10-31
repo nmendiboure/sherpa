@@ -371,15 +371,16 @@ class Simu(object):
 
             h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = filament.get_total_trials(1, 1, 1, 2, 1)
 
-            if RANK == 0 and self.protocol.taqaddum:
-                if recombination:
+            if recombination:
+                if self.protocol.taqaddum and RANK == 0:
                     self._t_bar.n = n_timepoints
                     self._n_bar.update(n_timepoints - ((t // capture_every) * capture_every) + capture_every)
                     time.sleep(0.1)
-                    break
-                elif t % capture_every == 0:
-                    self._t_bar.update(capture_every)
-                    self._n_bar.update(capture_every)
+                break
+
+            if t % capture_every == 0 and RANK == 0 and self.protocol.taqaddum:
+                self._t_bar.update(capture_every)
+                self._n_bar.update(capture_every)
 
 
         track.avg_dloops_sizes()
