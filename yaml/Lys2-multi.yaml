@@ -2,13 +2,14 @@ batch:
   name: LYS2
   params:
     seed: 1999
-    n_timepoints: 800000
-    capture_every: 400
-    n_cells: 1000
+    n_timepoints: 300000
+    capture_every: 100
+    n_cells: 1600
     binsize: 20000
     profiler: false
     n_traj: 10
     compress: true
+    taqaddum: false
 
 genome:
   name: S288c-Lys2
@@ -33,15 +34,17 @@ simulations:
 
   mode: combinatorial
   params:
-    - kon: [0.001]
-      koff1: [0.1]
-      koff2: [0.05]
-      kre1: [0.0003]
-      kre2: [0.0003]
-      distal_time: [1000, 2000, 10000, 2000, 50000, 100000]
-      proximal_time: [1, 10, 50, 100, 200, 500, 1000]
+    - kon: [0.0001, 0.0005]
+      kon2: [0.0001]
+      kext: [0.1, 0.2]
+      koff1: [0.05, 0.01]
+      koff2: [0.005]
+      kre1: [0.01]
+      kre2: [0.01]
+      distal_time: [5000, 10000, 50000]
+      proximal_time: [50, 100, 500]
       prop_rad54: [0.003]
       prop_rdh54: [0.001]
-      rad54_footprint: [60]
-      mm_rad54: [5]
-      mm_rad51: [1]
+      rad54_footprint: [15]
+      mm_rad54: [3]
+      mm_rad51: [0]
