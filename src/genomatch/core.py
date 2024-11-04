@@ -7,7 +7,6 @@
 """
 
 import random
-import bisect
 import numpy as np
 from collections import defaultdict
 
@@ -322,8 +321,6 @@ def homology_percentage(filament: fl.Filament, homologies: int, t: int, track: t
                         track.record["50%_homologous_timepoint"] = t
 
 
-
-
 def kmer_sampling(
         genome: gn.Genome,
         filament: fl.Filament,
@@ -344,29 +341,34 @@ def kmer_sampling(
     if random.random() >= kon:
         return
 
-    if t == 80:
-        pass
-
     open_sites: np.array = filament.get_open_sites()
     if open_sites.size == 0:
         return
 
+
+    # /* DEPRECATED */
     # choose a kmer (on the filament)
-    index: int = int(random.random() * open_sites.size)
-    match: int = open_sites[index]
+    # index: int = int(random.random() * open_sites.size)
+    # match: int = open_sites[index]
+    #
+    # if random.random() >= filament.kmers_x_hic_proba[match]:
+    #     return
+    # kmer: str = filament.kmers_list[match]
 
-    if match == 382:
-        pass
-
-    if random.random() >= filament.kmers_x_hic_proba[match]:
-        return
-    kmer: str = filament.kmers_list[match]
+    # choose which kmer to use
+    kmers_weights = filament.kmers_x_hic_proba[open_sites]
+    kmers_cumu_weights = np.cumsum(kmers_weights)
+    x1 = random.random() * kmers_cumu_weights[-1]
+    idx = np.searchsorted(kmers_cumu_weights, x1, side='right')
+    match = open_sites[idx]
+    kmer = filament.kmers_list[match]
 
     # choose the donor site (which bin/loci)
     bins_names: list[str] = genome.bins_names
     bins_cumu_weights = filament.kmers_x_hic_cumu_matrix
     x2 = random.random() * bins_cumu_weights[match, :][-1]
-    bin_: str = bins_names[bisect.bisect(bins_cumu_weights[match, :], x2)]
+    bin_idx = np.searchsorted(bins_cumu_weights[match, :], x2, side='right')
+    bin_ = bins_names[bin_idx]
     donor_chr = int(bin_.split(":")[0])
     donor_bin = int(bin_.split(":")[1])
     donor_strand, donor_start = filament.get_kmer_locus(kmer, chr_id=donor_chr, bin_id=donor_bin)
