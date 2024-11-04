@@ -18,10 +18,11 @@ OUTDIR=/shared/projects/genomatch/data/outputs
 
 export NUMEXPR_MAX_THREADS=64
 
-source ~/.bashrc
-
-# Activate the conda environment
+module load conda
+CONDA_ROOT=/shared/software/miniconda/
+source $CONDA_ROOT/etc/profile.d/conda.sh
 conda activate genomatch_env
+
 
 # Log some useful information
 # Log some useful information
@@ -40,3 +41,9 @@ if [ $? -ne 0 ]; then
 fi
 
 echo "Run script of homology search complete."
+
+
+
+
+
+
