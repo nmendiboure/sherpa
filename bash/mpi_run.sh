@@ -6,7 +6,7 @@ KMERUS=/home/nicolas/Documents/data/genomatch/inputs/S288c-Lys2_kmerus_20kb.npz
 CONFIG=/home/nicolas/Documents/projects/genomatch/yaml/Lys2.yaml
 OUTDIR=/home/nicolas/Documents/data/genomatch/outputs
 NUMEXPR_MAX_THREADS=20
-CPU=14
+CPU=8
 
 # Activate the conda environment
 source ~/miniforge3/etc/profile.d/conda.sh
