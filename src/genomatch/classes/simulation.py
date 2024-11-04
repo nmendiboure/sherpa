@@ -28,9 +28,15 @@ import genomatch.postprocess as pp
 
 logger = log.logger
 
+# MPI
 COMM = MPI.COMM_WORLD
 RANK = COMM.Get_rank()
 SIZE = COMM.Get_size()
+
+WORK_REQUEST = 1
+WORK = 2
+TERMINATE = 3
+
 
 DSB_CHR = 5
 DSB_SITE = 116167
@@ -211,29 +217,58 @@ class Simu(object):
         )
 
         n_cells = self.protocol.n_cells
-        cells_per_rank = n_cells // SIZE
-        extra_cells = n_cells % SIZE
+        status = MPI.Status()
 
-        if RANK < extra_cells:
-            start_cell = RANK * (cells_per_rank + 1)
-            end_cell = start_cell + cells_per_rank + 1
-        else:
-            start_cell = RANK * cells_per_rank + extra_cells
-            end_cell = start_cell + cells_per_rank
-
-        local_cells = range(start_cell, end_cell)
-
-        if self.protocol.taqaddum:
-            self._c_bar.reset()
-
-        for cell in local_cells:
-            self.one_cell(filament, cell)
+        if SIZE == 1:
+            # Single process
             if self.protocol.taqaddum:
-                self._c_bar.update(1)
+                self._c_bar.reset()
 
+            for cell in range(n_cells):
+                self.one_cell(filament, cell)
+                if self.protocol.taqaddum:
+                    self._c_bar.update(1)
+
+        else:
+            if RANK == 0:
+                # Master process
+                task_list = list(range(n_cells))
+                num_workers = SIZE - 1
+                closed_workers = 0
+
+                while closed_workers < num_workers:
+                    data = COMM.recv(source=MPI.ANY_SOURCE, tag=MPI.ANY_TAG, status=status)
+                    source = status.Get_source()
+                    tag = status.Get_tag()
+
+                    if tag == WORK_REQUEST:
+                        if task_list:
+                            next_task = task_list.pop(0)
+                            COMM.send(next_task, dest=source, tag=WORK)
+                        else:
+                            COMM.send(None, dest=source, tag=TERMINATE)
+                    elif tag == TERMINATE:
+                        closed_workers += 1
+            else:
+                # Worker processes
+                if self.protocol.taqaddum:
+                    self._c_bar.reset()
+
+                while True:
+                    COMM.send(None, dest=0, tag=WORK_REQUEST)
+                    task = COMM.recv(source=0, tag=MPI.ANY_TAG, status=status)
+                    tag = status.Get_tag()
+
+                    if tag == WORK:
+                        cell = task
+                        self.one_cell(filament, cell)
+                        if self.protocol.taqaddum:
+                            self._c_bar.update(1)
+                    elif tag == TERMINATE:
+                        COMM.send(None, dest=0, tag=TERMINATE)
+                        break
 
         # Synchronize all processes
-        COMM.Barrier()
         if RANK == 0:
             logger.info(f"Process {RANK} :")
             logger.info(f"Finished running filament {filament.name}")
@@ -242,8 +277,8 @@ class Simu(object):
 
         pp.aggregate_and_plot(self.dirs['records'], self.dirs['plots'])
 
-    def one_cell(self, filament_read_only: fl.Filament, cell: int) -> None:
 
+    def one_cell(self, filament_read_only: fl.Filament, cell: int) -> None:
         if SIZE > 1 and not self.protocol.taqaddum:
             logger.info(f"Running cell {cell} on process {RANK}")
 
