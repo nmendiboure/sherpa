@@ -2,9 +2,9 @@ batch:
   name: LYS2
   params:
     seed: 1999
-    n_timepoints: 300000
+    n_timepoints: 30000
     capture_every: 20
-    n_cells: 100
+    n_cells: 1
     binsize: 20000
     profiler: false
     n_traj: 12

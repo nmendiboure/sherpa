@@ -194,7 +194,8 @@ def aggregate_and_plot(records_dir: str, plots_dir: str):
                 filament_name=filament_name,
                 plots_dir=plots_dir,
                 capture_every=capture_every,
-                timepoints=timepoints
+                timepoints=timepoints,
+                log_scale=True if n_cells > 200 else False
             )
 
 
