@@ -118,8 +118,8 @@ class Simu(object):
         simu_protocol.write(f'kre2\t{self.protocol.kre2}\n')
         simu_protocol.write(f'distal_time\t{self.protocol.distal_time}\n')
         simu_protocol.write(f'proximal_time\t{self.protocol.proximal_time}\n')
-        simu_protocol.write(f'prop_rad54\t{self.protocol.prop_rad54}\n')
-        simu_protocol.write(f'prop_rdh54\t{self.protocol.prop_rdh54}\n')
+        simu_protocol.write(f'n_rad54\t{self.protocol.n_rad54}\n')
+        simu_protocol.write(f'n_rdh4\t{self.protocol.n_rdh4}\n')
         simu_protocol.write(f'rad54_footprint\t{self.protocol.rad54_footprint}\n')
         simu_protocol.write(f'mm_rad54\t{self.protocol.mm_rad54}\n')
         simu_protocol.write(f'mm_rad51\t{self.protocol.mm_rad51}\n')
@@ -314,8 +314,8 @@ class Simu(object):
         )
 
         filament.set_proteins(
-            self.protocol.prop_rad54,
-            self.protocol.prop_rdh54,
+            self.protocol.n_rad54,
+            self.protocol.n_rdh4,
             self.protocol.rad54_footprint,
             self.protocol.mm_rad54
         )

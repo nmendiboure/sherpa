@@ -41,8 +41,8 @@ simulations:
       kre2: 0.00001
       distal_time: 1000
       proximal_time: 100
-      prop_rad54: 0.003
-      prop_rdh54: 0.002
+      n_rad54: 0.003
+      n_rdh4: 0.002
       rad54_footprint: 30
       mm_rad54: 3
       mm_rad51: 1

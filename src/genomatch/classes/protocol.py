@@ -89,8 +89,8 @@ class SimuProtocol(GlobalProtocol):
         self.kre2: float = 0.
         self.distal_time: int = 0
         self.proximal_time: int = 0
-        self.prop_rad54: float = 0.
-        self.prop_rdh54: float = 0.
+        self.n_rad54: int | float = 0.
+        self.n_rdh4: int | float = 0.
         self.rad54_footprint: int = 0
         self.mm_rad54: int = 0
         self.mm_rad51: int = 0
@@ -110,8 +110,8 @@ class SimuProtocol(GlobalProtocol):
             f"{self.kre2:.1e}"
             f"{self.distal_time}"
             f"{self.proximal_time}"
-            f"{self.prop_rad54:.1e}"
-            f"{self.prop_rdh54:.1e}"
+            f"{self.n_rad54:.1e}"
+            f"{self.n_rdh4:.1e}"
             f"{self.rad54_footprint}"
             f"{self.mm_rad54}"
             f"{self.mm_rad51}"

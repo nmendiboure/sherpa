@@ -396,6 +396,9 @@ class Filament(object):
         it places as many as it can and updates the attributes accordingly.        """
 
         # Force placement of a RAD54 at the 3' end of the filament
+        if self.nb_rad54 == 0:
+            return
+
         to_place = self.nb_rad54 + self.nb_rdh54 - 1
         rad54_3_prime = np.arange(self.size - self.rad54_footprint, self.size)
         positions = np.zeros((to_place, self.rad54_footprint), dtype=int)
