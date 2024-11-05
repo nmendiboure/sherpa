@@ -174,7 +174,7 @@ def aggregate_and_plot(records_dir: str, plots_dir: str):
 
         np.savez_compressed(join(records_dir, f"{filament_name}_aggregated.npz"), **aggr_args)
 
-        for convo in [0, 5, 10, 15, 20, 25]:
+        for convo in [0, 5, 10, 20, 30, 40]:
             plot.plot_aggregated_dlc(
                 mat=total_aggr_dlc,
                 donors=donors_names,
