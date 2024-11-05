@@ -4,7 +4,7 @@ batch:
     seed: 1999
     n_timepoints: 300000
     capture_every: 100
-    n_cells: 1600
+    n_cells: 2400
     binsize: 20000
     profiler: false
     n_traj: 10
@@ -34,17 +34,17 @@ simulations:
 
   mode: combinatorial
   params:
-    - kon: [0.0001, 0.0005]
+    - kon: [0.0001, 0.00005, 0.00002]
       kon2: [0.0001]
-      kext: [0.1, 0.2]
-      koff1: [0.05, 0.01]
-      koff2: [0.005]
+      kext: [0.1, 0.25]
+      koff1: [0.04, 0.02, 0.01]
+      koff2: [0.01, 0.005, 0.001]
       kre1: [0.01]
       kre2: [0.01]
-      distal_time: [5000, 10000, 50000]
-      proximal_time: [50, 100, 500]
-      n_rad54: [0.003]
-      n_rdh4: [0.001]
+      distal_time: [5000, 10000]
+      proximal_time: [40, 100]
+      n_rad54: [5]
+      n_rdh4: [2]
       rad54_footprint: [15]
       mm_rad54: [3]
       mm_rad51: [0]
