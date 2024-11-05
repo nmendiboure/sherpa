@@ -268,8 +268,6 @@ class Simu(object):
                         COMM.send(None, dest=0, tag=TERMINATE)
                         break
 
-        # Synchronize all processes
-        COMM.Barrier()
         if RANK == 0:
             logger.info(f"Process {RANK} :")
             logger.info(f"Finished running filament {filament.name}")
