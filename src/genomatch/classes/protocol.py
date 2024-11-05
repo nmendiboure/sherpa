@@ -119,7 +119,7 @@ class SimuProtocol(GlobalProtocol):
 
         hash_object = hashlib.sha256(params_string.encode())
         hash_int = int(hash_object.hexdigest(), 16)
-        barcode = hash_int % 10 ** 10
+        barcode = hash_int % 10 ** 8
 
         return str(barcode)
 

@@ -211,7 +211,8 @@ class Batch(object):
 
             self.simulations.append(new_simu)
             df_simus: pd.DataFrame = pd.concat(
-                (df_simus, pd.DataFrame({"uid": [new_simu.barcode], **params})), ignore_index=True)
+                (df_simus, pd.DataFrame({"uid": [new_simu.barcode], **params})), ignore_index=True
+            ).sort_values(by="uid", ascending=True).reset_index(drop=True)
 
         df_simus.to_csv(os.path.join(self.dirs['batch'], "parameters_space.txt"), sep='\t', index=False)
 
