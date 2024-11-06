@@ -2,14 +2,15 @@ batch:
   name: LYS2
   params:
     seed: 1999
-    n_timepoints: 300000
-    capture_every: 100
-    n_cells: 2400
+    n_timepoints: 400000
+    capture_every: 200
+    n_cells: 4200
     binsize: 20000
     profiler: false
     n_traj: 10
     compress: true
     taqaddum: false
+    plot_format: png
 
 genome:
   name: S288c-Lys2
