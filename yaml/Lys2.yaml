@@ -4,12 +4,13 @@ batch:
     seed: 1999
     n_timepoints: 30000
     capture_every: 20
-    n_cells: 1
+    n_cells: 50
     binsize: 20000
     profiler: false
     n_traj: 12
     compress: true
     taqaddum: true
+    plot_format: png
 
 genome:
   name: S288c-Lys2

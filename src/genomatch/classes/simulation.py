@@ -274,7 +274,7 @@ class Simu(object):
             logger.info(f"Running post-processing on filament {filament.name}")
             logger.info(f"Aggregating and plotting data for filament {filament.name}")
 
-        pp.aggregate_and_plot(self.dirs['records'], self.dirs['plots'])
+        pp.aggregate_and_plot(self.dirs['records'], self.dirs['plots'], self.protocol.plot_format)
 
 
     def one_cell(self, filament_read_only: fl.Filament, cell: int) -> None:

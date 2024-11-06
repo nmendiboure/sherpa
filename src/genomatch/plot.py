@@ -34,7 +34,8 @@ def plot_aggregated_dlc(
         capture_every: int,
         width: int = DEFAULT_WIDTH,
         height: int = DEFAULT_HEIGHT,
-        convolution: int = DEFAULT_CONVOLUTION
+        convolution: int = DEFAULT_CONVOLUTION,
+        plot_format: str = "png"
 ) -> None:
 
     for ii_d, donor in enumerate(donors):
@@ -68,10 +69,10 @@ def plot_aggregated_dlc(
             height=height
         )
 
-        output_path = join(outdir, f"{filament_name}_on_{donor}_aggregated.pdf")
+        output_path = join(outdir, f"{filament_name}_on_{donor}_aggregated.{plot_format}")
         if convolution > 0:
-            output_path = output_path.replace('.pdf', f'_convoluted_{convolution}.pdf')
-        fig.write_image(output_path, format="pdf", scale=2)
+            output_path = output_path.replace(f'.{plot_format}', f'_convoluted_{convolution}.{plot_format}')
+        fig.write_image(output_path, format=plot_format, scale=2)
 
 
 def plot_bins_heatmap(
@@ -87,6 +88,7 @@ def plot_bins_heatmap(
         sieve: int | float = 0.,
         log_scale: bool = False,
         color_scale: str = DEFAULT_COLOR_SCALE,
+        plot_format: str = "png"
 ) -> None:
     # PLot contacts made by bins over time, all contacts and dloops contacts only
 
@@ -166,11 +168,15 @@ def plot_bins_heatmap(
         plot_bgcolor='rgb(255,255,255)'
     )
 
-    output_path = join(plots_dir, f"{filament_name}_bins_contacts_{attr}.pdf")
-    fig.write_image(output_path, format="pdf", scale=2)
+    output_path = join(plots_dir, f"{filament_name}_bins_contacts_{attr}.{plot_format}")
+    fig.write_image(output_path, format=plot_format, scale=2)
 
 
-def plot_trajectories(track_npz: NpzFile, outdir: str) -> None:
+def plot_trajectories(
+        track_npz: NpzFile,
+        outdir: str,
+        plot_format = "png"
+) -> None:
 
     name = track_npz["filament_name"][0]
     size = track_npz["filament_size"][0]
@@ -181,7 +187,7 @@ def plot_trajectories(track_npz: NpzFile, outdir: str) -> None:
 
     for attr in attr_list:
         array = track_npz[attr]
-        output_path = join(outdir, f"{name}_{attr}_{cell_id}.pdf")
+        output_path = join(outdir, f"{name}_{attr}_{cell_id}.{plot_format}")
 
         fig = go.Figure()
         fig.add_trace(
@@ -206,10 +212,14 @@ def plot_trajectories(track_npz: NpzFile, outdir: str) -> None:
             height=DEFAULT_HEIGHT
         )
 
-        fig.write_image(output_path, format="pdf", scale=2)
+        fig.write_image(output_path, format=plot_format, scale=2)
 
 
-def plot_occupancy(occupancy_npz: NpzFile, outdir: str) -> None:
+def plot_occupancy(
+        occupancy_npz: NpzFile,
+        outdir: str,
+        plot_format: str = "png"
+) -> None:
 
     mat = occupancy_npz["occupancy"]
     rad54_positions = occupancy_npz["rad54"]
@@ -223,7 +233,7 @@ def plot_occupancy(occupancy_npz: NpzFile, outdir: str) -> None:
     prot54_positions[rad54_positions.ravel()] = 5
     prot54_positions[rdh54_positions.ravel()] = 6
 
-    output_path = join(outdir, f"{flt_name}_occupancy_states_cell_{c_id}.pdf")
+    output_path = join(outdir, f"{flt_name}_occupancy_states_cell_{c_id}.{plot_format}")
 
     colors_mat_all = {
         0: 'rgb(255,255,255)',  # White for free site
@@ -315,7 +325,7 @@ def plot_occupancy(occupancy_npz: NpzFile, outdir: str) -> None:
                            xanchor="left",
                            font=dict(size=22, family="Arial Bold"))
 
-    fig.write_image(output_path, format="pdf", scale=2)
+    fig.write_image(output_path, format=plot_format, scale=2)
 
 
 def plot_hic_map(
@@ -328,7 +338,8 @@ def plot_hic_map(
         vmax: float = None,
         width: int = DEFAULT_HEIGHT,
         height: int = DEFAULT_HEIGHT,
-        color_scale: str = DEFAULT_COLOR_SCALE
+        color_scale: str = DEFAULT_COLOR_SCALE,
+        plot_format: str = "png"
 ) -> None:
 
     def _log10_1p(x):
@@ -441,6 +452,6 @@ def plot_hic_map(
             yanchor='top'
         )
 
-    output_path = join(outdir, "hic_map_normalized.pdf")
-    fig.write_image(output_path, format="pdf", scale=2)
+    output_path = join(outdir, f"hic_map_normalized.{plot_format}")
+    fig.write_image(output_path, format=plot_format, scale=2)
 

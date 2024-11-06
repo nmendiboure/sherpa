@@ -24,6 +24,7 @@ class GlobalProtocol(object):
         self.compress: bool = True
         self.taqaddum: bool = False
         self.n_traj: int = 0
+        self.plot_format: str = "png"
 
     def build(self, **params):
         self._build(**params)
@@ -52,6 +53,11 @@ class GlobalProtocol(object):
 
         if self.capture_every < 1:
             self.capture_every = 1
+
+        accepted_plot_formats = ["png", "pdf", "svg", "jpeg", "tiff", "eps"]
+        if self.plot_format not in accepted_plot_formats:
+            raise ValueError(f"Plot format {self.plot_format} not supported. ",
+                             f"Accepted formats are {accepted_plot_formats}")
 
     def make_barcode(self):
         params_string = (

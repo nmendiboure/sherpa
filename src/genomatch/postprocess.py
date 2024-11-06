@@ -57,7 +57,7 @@ def get_all_cells_ids(records_dir: str) -> tuple:
     return cells_list, single_cell_to_plot
 
 
-def aggregate_and_plot(records_dir: str, plots_dir: str):
+def aggregate_and_plot(records_dir: str, plots_dir: str, plot_format: str = "png") -> None:
     if RANK == 0:
         if not os.path.exists(records_dir):
             raise FileNotFoundError(f"Records directory {records_dir} not found.")
@@ -104,10 +104,10 @@ def aggregate_and_plot(records_dir: str, plots_dir: str):
         local_aggr_bins_contacts_dloops_only += npz_traj["bins_contacts_dloops_only"]
 
         if c in single_cell_to_plot:
-            plot.plot_trajectories(npz_traj, plots_dir)
+            plot.plot_trajectories(npz_traj, plots_dir, plot_format)
             npz_occu_path = join(records_dir, f"{filament_name}_occupancy_matrix_cell_{c}.npz")
             npz_occu = np.load(npz_occu_path, allow_pickle=True)
-            plot.plot_occupancy(npz_occu, plots_dir)
+            plot.plot_occupancy(npz_occu, plots_dir, plot_format)
             plot.plot_bins_heatmap(
                 mat=npz_traj["bins_contacts"],
                 attr=f"cell_{c}",
@@ -115,7 +115,8 @@ def aggregate_and_plot(records_dir: str, plots_dir: str):
                 filament_name=filament_name,
                 plots_dir=plots_dir,
                 capture_every=capture_every,
-                timepoints=timepoints
+                timepoints=timepoints,
+                plot_format=plot_format
             )
 
         # track about recombination and homology search stats
@@ -181,7 +182,8 @@ def aggregate_and_plot(records_dir: str, plots_dir: str):
                 capture_every=capture_every,
                 filament_name=filament_name,
                 outdir=plots_dir,
-                convolution=convo
+                convolution=convo,
+                plot_format=plot_format
             )
 
         mats = [total_aggr_bins_contacts, total_aggr_bins_contacts_dloops_only]
@@ -195,7 +197,8 @@ def aggregate_and_plot(records_dir: str, plots_dir: str):
                 plots_dir=plots_dir,
                 capture_every=capture_every,
                 timepoints=timepoints,
-                log_scale=True if n_cells > 200 else False
+                log_scale=True if n_cells > 200 else False,
+                plot_format=plot_format
             )
 
 
