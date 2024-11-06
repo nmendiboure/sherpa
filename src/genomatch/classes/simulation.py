@@ -185,7 +185,12 @@ class Simu(object):
 
         with tarfile.open(join(self.dirs['simu'], 'records.tar.gz'), 'w:gz') as ts_tar:
             ts_tar.add(self.dirs['records'], arcname='')
+
+        with tarfile.open(join(self.dirs['simu'], 'plots.tar.gz'), 'w:gz') as ts_tar:
+            ts_tar.add(self.dirs['plots'], arcname='')
+
         shutil.rmtree(self.dirs['records'])
+        shutil.rmtree(self.dirs['plots'])
 
     @staticmethod
     def make_seed(seed: int, sim_idx: int, flt_idx: int, cell_idx: int) -> int:
