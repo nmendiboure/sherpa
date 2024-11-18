@@ -8,7 +8,6 @@
 import setuptools
 import codecs
 
-from setuptools import setup, find_packages
 from distutils.util import convert_path
 
 main_ns = {}
