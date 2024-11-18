@@ -112,6 +112,8 @@ class Simu(object):
         simu_protocol = open(simu_protocol_path, "w")
 
         simu_protocol.write(f'kon\t{self.protocol.kon}\n')
+        simu_protocol.write(f'kon2\t{self.protocol.kon2}\n')
+        simu_protocol.write(f'kext\t{self.protocol.kext}\n')
         simu_protocol.write(f'koff1\t{self.protocol.koff1}\n')
         simu_protocol.write(f'koff2\t{self.protocol.koff2}\n')
         simu_protocol.write(f'kre1\t{self.protocol.kre1}\n')
