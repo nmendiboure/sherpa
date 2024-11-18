@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 # -*-coding:Utf-8 -*
-from importlib.metadata import version
 
 # To install the package, run :"
 # pip install -e ."
@@ -9,7 +8,14 @@ from importlib.metadata import version
 import setuptools
 import codecs
 
-from src.genomatch.common.version import __version__
+from setuptools import setup, find_packages
+from distutils.util import convert_path
+
+main_ns = {}
+ver_path = convert_path('src/genomatch/common/version.py')
+with open(ver_path) as ver_file:
+    exec(ver_file.read(), main_ns)
+__version__ = main_ns['__version__']
 
 
 CLASSIFIERS = [
