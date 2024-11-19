@@ -59,7 +59,6 @@ pip install -e .
 - [x] Individual and aggregated trajectory and plots
 - [ ] Add a test suite
 - [ ] Add a documentation
-- [ ] Add hicstuff step for kmerization directly in the script (simplify the process)
 - [ ] Add Dockerfile
 - [ ] Add Singularity file
 
