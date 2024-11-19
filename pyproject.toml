@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "genomatch"
-version = "1.0.0" # Remplacez par une gestion dynamique si besoin
+version = "1.0.0pre"
 description = "Stochastic and comprehensive framework to study homology search in DNA repair"
 dynamic = ["dependencies"]
 readme = "README.md"
