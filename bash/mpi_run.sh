@@ -10,8 +10,8 @@ CPU=8
 
 # Activate the conda environment
 #source ~/miniforge3/etc/profile.d/conda.sh
-#source /mnt/56659411-fe0d-40c1-862a-8e4becb9acd8/miniforge3/etc/profile.d/conda.sh
-conda activate genomatch
+source /mnt/56659411-fe0d-40c1-862a-8e4becb9acd8/miniforge3/etc/profile.d/conda.sh
+conda activate genomatch_env
 
 export NUMEXPR_MAX_THREADS=$NUMEXPR_MAX_THREADS
 
