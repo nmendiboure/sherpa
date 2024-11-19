@@ -3,6 +3,8 @@ batch:
   params:
     seed: 1999
     n_timepoints: 300000
+    exo1_speed: 4000
+    tot_time_hours: 4
     capture_every: 200
     n_cells: 4000
     binsize: 20000
@@ -37,7 +39,7 @@ simulations:
   params:
     - kon: [0.0001, 0.00005]
       kon2: [0.0001]
-      kext: [0.01, 0.05, 0.1, 0.25]
+      kext: [0.05, 0.1, 0.25, 0.5]
       koff1: [0.02, 0.01]
       koff2: [0.005, 0.002, 0.001]
       kre1: [0.02]
@@ -46,6 +48,6 @@ simulations:
       proximal_time: [80]
       n_rad54: [5]
       n_rdh4: [2]
-      rad54_footprint: [15]
+      rad54_footprint: [20]
       mm_rad54: [3]
       mm_rad51: [0]
