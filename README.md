@@ -42,37 +42,26 @@ mamba activate genomatch_env
 You'll ne to install the package in editable mode with the following command : 
 
 ```bash
+python -m build.
+```
+
+```bash
 pip install -e .
 ```
 
-## DOCKER
+# Features and remaining work:
 
-You can also use the docker image to run the code. 
-Git clone the repository, cd into the directory and run the following command:
-
-```bash
-docker build -t genomatch .
-```
-
-N.B. : You need to replace the path_to_data with the path to your data directory to be mounted in the docker container.
-
-Then you can run the docker image with the following command:
-
-```bash
-docker run -it -v /path_to_data/:/opt/genomatch/data genomatch 
-```
-
-# SINGULARITY
-
-To build :
-```bash
-singularity build genomatch_ubuntu22.sif Singularity
-```
-
-To run :
-```bash
-singularity shell -B /path_to_data/:/opt/genomatch/data genomatch_ubuntu22.sif
-```
+- [x] Kmerization of the genome
+- [x] Fast and performant way to de/serialize the kmerized genome
+- [x] Homology search using the kmerized genome (weighted k-mer index for kon)
+- [x] Parallelization of the homology search using MPI multi-cores
+- [X] Individual and averaged statistics
+- [x] Individual and aggregated trajectory and plots
+- [ ] Add a test suite
+- [ ] Add a documentation
+- [ ] Add hicstuff step for kmerization directly in the script (simplify the process)
+- [ ] Add Dockerfile
+- [ ] Add Singularity file
 
 # SLURM
 
