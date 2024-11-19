@@ -14,3 +14,4 @@ setuptools>=73.0.0
 snakeviz~=2.2.2
 tqdm~=4.67
 tuna~=0.5.11
+hicstuff @ git+https://github.com/koszullab/hicstuff.git
