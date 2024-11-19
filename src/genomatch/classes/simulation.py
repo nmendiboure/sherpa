@@ -332,18 +332,30 @@ class Simu(object):
         if self.protocol.taqaddum:
             self._t_bar.reset()
 
-        for t in range(n_timepoints):
+        t_start = core.resection(
+            n_timepoints=n_timepoints,
+            exo1_speed=self.protocol.exo1_speed,
+            tot_time_hours=self.protocol.tot_time_hours,
+            filament_size=filament.size,
+        )
+
+        t_end = n_timepoints
+
+        if self.protocol.taqaddum and RANK == 0:
+            self._t_bar.n = t_start // capture_every * capture_every
+            self._n_bar.update(t_start // capture_every * capture_every)
+
+        # Initially the filament is located near to DSB
+        filament.move(self.hicmap, dsb_bin_idx, "proximal")
+
+        for t in range(t_start, t_end):
             p_kmer_sampling = h_free / h_trials
             p_fragment_disruption = (h_free + h_bound)/ h_trials
             p_extension = (h_free + h_bound + h_ext) / h_trials
             p_dloop_disruption = (h_free + h_bound + h_ext + h_dloop) / h_trials
             p_recombination = (h_free + h_bound + h_ext + h_dloop * 2) / h_trials
 
-            if t == 0:
-                # Initially the filament is located near to DSB
-                filament.move(self.hicmap, dsb_bin_idx, "proximal")
-
-            elif t % proximal_time == 0 and filament.location_type == "proximal":
+            if t % proximal_time == 0 and filament.location_type == "proximal":
                 # Move the filament to a random bin
                 new_bin_idx = int(random.random() * len(self._bins_names))
                 new_location_type = "proximal" if new_bin_idx == dsb_bin_idx else "distal"

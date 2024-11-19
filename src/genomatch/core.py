@@ -437,6 +437,35 @@ def recombine(
     return False
 
 
+def resection(n_timepoints: int, tot_time_hours: int, filament_size: int, exo1_speed: int) -> int:
+    """
+    Determine the timepoint at which the resection process ends.
+
+    In D-loop capture (DLC) we start at timepoint 0h and capture at 2h and 4h (somtimes 6h).
+    At t=0h the filament undergoes first the DSB induction (~1/4h) and then the resection process by
+    the Exo1 enzyme. The resection process is known to be 4 kb/hour
+    but maybe faster or slower depending on the cells (stochastics).
+
+    That is why we use a normal distribution to simulate the resection process.
+    The simulation of homology search will actually start at the end of the resection process.
+    """
+
+    # 1. Calculate 1 hour in timepoints
+    # 2. Calculate the speed of the Exo1 enzyme in timepoints
+    # 3. Calculate the timepoints needed for the resection process of the filament
+    # 4. Simulate the end of the resection process using a normal distribution, with
+    #   sigma being 1/4 h for the DSB induction.
+    one_hour_timepoints = n_timepoints / tot_time_hours
+    exo1_speed_timepoints = exo1_speed / one_hour_timepoints
+    resection_timepoints = int(filament_size / exo1_speed_timepoints)
+
+    mu = resection_timepoints
+    sigma = 1/4 * one_hour_timepoints
+    resection_end = int(np.random.normal(mu, sigma))
+    return resection_end
+
+
+
 def update_records(
         t: int,
         genome: gn.Genome,

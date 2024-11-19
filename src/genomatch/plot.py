@@ -22,7 +22,7 @@ ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII
 
 
 def get_color(color, text):
-    s = '$\color{' + str(color) + '}{' + str(text) + '}$'
+    s = '$\\color{' + str(color) + '}{' + str(text) + '}$'
     return s
 
 

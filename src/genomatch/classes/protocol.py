@@ -14,6 +14,8 @@ class GlobalProtocol(object):
     def __init__(self):
         self.seed: int = 0
         self.n_timepoints: int = 0
+        self.exo1_speed: int = 0
+        self.tot_time_hours: int = 0
         self.capture_every: int = 10
         self.n_cells: int = 0
         self.binsize: int = 0
@@ -63,6 +65,8 @@ class GlobalProtocol(object):
         params_string = (
             f"{self.seed}"
             f"{self.n_timepoints}"
+            f"{self.exo1_speed}"
+            f"{self.tot_time_hours}"
             f"{self.capture_every}"
             f"{self.n_cells}"
             f"{self.binsize}"
