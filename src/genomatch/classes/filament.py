@@ -145,7 +145,6 @@ class Filament(object):
         return strand, pos
 
     def scatter_plot_kmers_distribution(self, output_dir: str, mean: bool = True, median: bool = True) -> None:
-
         """
         Create a scatter plot of the distribution of kmers and save it to a file.
 
@@ -189,7 +188,7 @@ class Filament(object):
                     yref="y",
                     text="mean",
                     showarrow=False,
-                    font=dict(color="red")
+                    font=dict(color="red", size=22)
                 )
             )
         if median:
@@ -205,23 +204,34 @@ class Filament(object):
                     yref="y",
                     text="median",
                     showarrow=False,
-                    font=dict(color="green")
+                    font=dict(color="green", size=22)
                 )
             )
 
         fig.update_layout(
-            title=f"kmers of size {micro_size} occurrence's distribution in the whole genome",
-            xaxis_title="kmer's position",
-            yaxis_title="Number of occurrences in the genome",
+            title=dict(
+                text=f"kmers of size {micro_size} occurrence's distribution in the whole genome",
+                font=dict(size=30)  # Augmentation de la taille du titre
+            ),
+            xaxis_title=dict(
+                text="kmer's position",
+                font=dict(size=26)  # Augmentation de la taille des labels d'axes
+            ),
+            yaxis_title=dict(
+                text="Number of occurrences in the genome",
+                font=dict(size=26)  # Augmentation de la taille des labels d'axes
+            ),
             xaxis=dict(
                 showgrid=False,
                 linecolor='black',
                 zeroline=False,
+                tickfont=dict(size=24)  # Taille des ticks
             ),
             yaxis=dict(
                 showgrid=False,
                 linecolor='black',
                 zeroline=False,
+                tickfont=dict(size=24)  # Taille des ticks
             ),
             plot_bgcolor='rgba(0,0,0,0)',
             width=DEFAULT_WIDTH,
@@ -233,7 +243,8 @@ class Filament(object):
                 bordercolor='black',
                 borderwidth=1,
                 orientation="v",
-                traceorder="normal"
+                traceorder="normal",
+                font=dict(size=24)
             ),
             annotations=annotations
         )
