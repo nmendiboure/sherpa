@@ -222,6 +222,9 @@ def plot_occupancy(
 ) -> None:
 
     mat = occupancy_npz["occupancy"]
+    if np.max(mat) == 0 or np.isnan(np.max(mat)):
+        return
+
     rad54_positions = occupancy_npz["rad54"]
     rdh54_positions = occupancy_npz["rdh54"]
 
