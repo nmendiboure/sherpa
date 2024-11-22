@@ -118,8 +118,8 @@ class Simu(object):
         simu_protocol.write(f'koff2\t{self.protocol.koff2}\n')
         simu_protocol.write(f'kre1\t{self.protocol.kre1}\n')
         simu_protocol.write(f'kre2\t{self.protocol.kre2}\n')
-        simu_protocol.write(f'k_dist\t{self.protocol.k_dist}\n')
-        simu_protocol.write(f'k_proxi\t{self.protocol.k_proxi}\n')
+        simu_protocol.write(f'kdist\t{self.protocol.kdist}\n')
+        simu_protocol.write(f'kproxi\t{self.protocol.kproxi}\n')
         simu_protocol.write(f'n_rad54\t{self.protocol.n_rad54}\n')
         simu_protocol.write(f'n_rdh4\t{self.protocol.n_rdh4}\n')
         simu_protocol.write(f'rad54_footprint\t{self.protocol.rad54_footprint}\n')
@@ -353,13 +353,13 @@ class Simu(object):
             p_recombination = (h_free + h_bound + h_ext + h_dloop * 2) / h_trials
 
             rx = random.random()
-            if rx < self.protocol.k_dist and filament.location_type == "proximal":
+            if rx < self.protocol.kdist and filament.location_type == "proximal":
                 # Move the filament to a random bin
                 new_bin_idx = int(random.random() * len(self._bins_names))
                 new_location_type = "proximal" if new_bin_idx == dsb_bin_idx else "distal"
                 filament.move(self.hicmap, new_bin_idx, new_location_type)
 
-            elif rx < self.protocol.k_proxi and filament.location_type == "distal":
+            elif rx < self.protocol.kproxi and filament.location_type == "distal":
                 # Move the filament back to the DSB site areas
                 filament.move(self.hicmap, dsb_bin_idx, "proximal")
 

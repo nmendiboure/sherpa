@@ -97,8 +97,8 @@ class SimuProtocol(GlobalProtocol):
         self.kext: float = 0.
         self.kre1: float = 0.
         self.kre2: float = 0.
-        self.k_dist: float = 0.
-        self.k_proxi: float = 0.
+        self.kdist: float = 0.
+        self.kproxi: float = 0.
         self.n_rad54: int | float = 0.
         self.n_rdh4: int | float = 0.
         self.rad54_footprint: int = 0
@@ -118,8 +118,8 @@ class SimuProtocol(GlobalProtocol):
             f"{self.kext:.1e}"
             f"{self.kre1:.1e}"
             f"{self.kre2:.1e}"
-            f"{self.k_dist}"
-            f"{self.k_proxi}"
+            f"{self.kdist}"
+            f"{self.kproxi}"
             f"{self.n_rad54:.1e}"
             f"{self.n_rdh4:.1e}"
             f"{self.rad54_footprint}"

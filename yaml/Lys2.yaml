@@ -44,8 +44,8 @@ simulations:
       koff2: 0.0025
       kre1: 0.02
       kre2: 0.02
-      k_dist: 0.01
-      k_proxi: 0.000125
+      kdist: 0.01
+      kproxi: 0.000125
       n_rad54: 5
       n_rdh4: 2
       rad54_footprint: 20
