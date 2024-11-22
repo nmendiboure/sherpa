@@ -44,10 +44,10 @@ simulations:
       koff2: 0.0025
       kre1: 0.02
       kre2: 0.02
-      distal_time: 8000
-      proximal_time: 100
-      n_rad54: 4
+      k_dist: 0.01
+      k_proxi: 0.000125
+      n_rad54: 5
       n_rdh4: 2
-      rad54_footprint: 15
-      mm_rad54: 2
+      rad54_footprint: 20
+      mm_rad54: 3
       mm_rad51: 0
