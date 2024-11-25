@@ -42,8 +42,7 @@ simulations:
       kext: 0.25
       koff1: 0.025
       koff2: 0.0025
-      kre1: 0.02
-      kre2: 0.02
+      kre: 0.02
       kdist: 0.01
       kproxi: 0.000125
       n_rad54: 5

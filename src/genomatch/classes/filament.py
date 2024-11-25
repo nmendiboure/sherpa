@@ -341,7 +341,7 @@ class Filament(object):
         a. free site (h_free) -> 1 pathway : can bind a micro-homology (kon1)
         b. all bound fragments / MHs (h_bound) -> 1 pathway : can be dissociated (koff1)
         c. extending fragment (h_ext) -> 1 pathway : extend as long as possible (kext)
-        d. dloop (h_dloop) -> 2 pathways : can be dissociated (koff2) or trigger the recombination (kre1/kre2)
+        d. dloop (h_dloop) -> 2 pathways : can be dissociated (koff2) or trigger the recombination (kre)
         e. rpa site (h_rpa) -> 1 pathway : can be occupied by Rad51 (kon2)
 
         Parameters

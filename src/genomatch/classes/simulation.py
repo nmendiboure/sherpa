@@ -116,8 +116,7 @@ class Simu(object):
         simu_protocol.write(f'kext\t{self.protocol.kext}\n')
         simu_protocol.write(f'koff1\t{self.protocol.koff1}\n')
         simu_protocol.write(f'koff2\t{self.protocol.koff2}\n')
-        simu_protocol.write(f'kre1\t{self.protocol.kre1}\n')
-        simu_protocol.write(f'kre2\t{self.protocol.kre2}\n')
+        simu_protocol.write(f'kre2\t{self.protocol.kre}\n')
         simu_protocol.write(f'kdist\t{self.protocol.kdist}\n')
         simu_protocol.write(f'kproxi\t{self.protocol.kproxi}\n')
         simu_protocol.write(f'n_rad54\t{self.protocol.n_rad54}\n')
@@ -397,8 +396,7 @@ class Simu(object):
                     recombination = core.recombine(
                         filament=filament,
                         donors=self.donors,
-                        kre1=self.protocol.kre1,
-                        kre2=self.protocol.kre2,
+                        kre=self.protocol.kre,
                         t=t,
                         track=track
                     )

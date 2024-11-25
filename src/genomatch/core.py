@@ -403,16 +403,15 @@ def recombine(
         filament: fl.Filament,
         donors: list[dn.Donor],
         t: int,
-        kre1: float,
-        kre2: float,
+        kre: float,
         track: tr.SingleTrack
 ) -> bool:
     """
     Determine the probability of starting an extension based on the given
-    probabilities (kre1, kre2) and the properties of fl.Filament object.
+    probability kre and the properties of fl.Filament object.
     """
 
-    if not filament.dloops or (kre1 == kre2 == 0.):
+    if not filament.dloops or kre == 0:
         return False
 
     rr = int(random.random() * len(filament.dloops))
@@ -420,9 +419,7 @@ def recombine(
     dloop = filament.dloops[key]
 
     recombination_type = "terminal" if dloop.end == filament.size - 1 else "internal"
-    ke = kre1 if recombination_type == "terminal" else kre2
-
-    if random.random() < ke:
+    if random.random() < kre:
         for donor in donors:
             if donor.is_matched(dloop):
                 track.record["recombination_donor"] = donor.name
