@@ -342,9 +342,11 @@ class Simu(object):
             self._n_bar.update(t_start // capture_every * capture_every)
 
         # Initially the filament is located near to DSB
-        filament.move(self.hicmap, dsb_bin_idx, "proximal")
+        filament.move(0, self.hicmap, dsb_bin_idx, "proximal", track)
 
         for t in range(t_start, t_end):
+            track.actions["attempts"][t] = h_trials
+
             p_kmer_sampling = h_free / h_trials
             p_fragment_disruption = (h_free + h_bound)/ h_trials
             p_extension = (h_free + h_bound + h_ext) / h_trials
@@ -356,11 +358,11 @@ class Simu(object):
                 # Move the filament to a random bin
                 new_bin_idx = int(random.random() * len(self._bins_names))
                 new_location_type = "proximal" if new_bin_idx == dsb_bin_idx else "distal"
-                filament.move(self.hicmap, new_bin_idx, new_location_type)
+                filament.move(t, self.hicmap, new_bin_idx, new_location_type, track)
 
             elif rx < self.protocol.kproxi and filament.location_type == "distal":
                 # Move the filament back to the DSB site areas
-                filament.move(self.hicmap, dsb_bin_idx, "proximal")
+                filament.move(t, self.hicmap, dsb_bin_idx, "proximal", track)
 
             for h in range(h_trials):
                 rr = random.random()
@@ -375,7 +377,12 @@ class Simu(object):
                     )
 
                 elif rr < p_fragment_disruption:
-                    core.fragment_disruption(filament=filament, koff1=self.protocol.koff1, track=track)
+                    core.fragment_disruption(
+                        filament=filament,
+                        t=t,
+                        koff1=self.protocol.koff1,
+                        track=track
+                    )
 
                 elif rr < p_extension:
                     core.extension(
@@ -390,7 +397,12 @@ class Simu(object):
                     )
 
                 elif rr < p_dloop_disruption:
-                    core.dloop_disruption(filament=filament, koff2=self.protocol.koff2, track=track)
+                    core.dloop_disruption(
+                        filament=filament,
+                        t=t,
+                        koff2=self.protocol.koff2,
+                        track=track
+                    )
 
                 elif rr < p_recombination:
                     recombination = core.recombine(
@@ -404,7 +416,12 @@ class Simu(object):
                     if recombination:
                         break
                 else:
-                    core.bind_rad51_on_filament(self.protocol.kon2, filament)
+                    core.bind_rad51_on_filament(
+                        t=t,
+                        kon2=self.protocol.kon2,
+                        filament=filament,
+                        track=track
+                    )
 
             if t % capture_every == 0:
                 time_record = t // capture_every
@@ -432,8 +449,8 @@ class Simu(object):
                 self._n_bar.update(capture_every)
 
 
-        track.avg_dloops_sizes()
-        track.save(self.dirs['records'])
+        # track.finalize_record()
+        # track.save(self.dirs['records'])
 
         if cell in self._cells_to_plot:
             # occupancy matrix

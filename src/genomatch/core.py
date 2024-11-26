@@ -8,7 +8,6 @@
 
 import random
 import numpy as np
-from collections import defaultdict
 
 import genomatch.classes.filament as fl
 import genomatch.classes.fragment as fg
@@ -18,7 +17,13 @@ import genomatch.classes.genome as gn
 import genomatch.classes.donor as dn
 
 
-def bind_rad51_on_filament(kon2: float, filament: fl.Filament) -> None:
+def bind_rad51_on_filament(
+        t: int,
+        kon2: float,
+        filament: fl.Filament,
+        track: tr.SingleTrack
+) -> None:
+
     if not filament.rpa_sites:
         return
 
@@ -26,10 +31,17 @@ def bind_rad51_on_filament(kon2: float, filament: fl.Filament) -> None:
     if random.random() < kon2:
         filament.rpa_sites.pop(index)
 
+    track.actions["success"][t] += 1
     return
 
 
-def dloop_disruption(filament: fl.Filament, koff2: float, track: tr.SingleTrack) -> None:
+def dloop_disruption(
+        filament: fl.Filament,
+        t: int,
+        koff2: float,
+        track: tr.SingleTrack
+) -> None:
+
     if not filament.dloops:
         return
 
@@ -44,7 +56,8 @@ def dloop_disruption(filament: fl.Filament, koff2: float, track: tr.SingleTrack)
 
         filament.rpa_sites.append(locked_rad51_sites)
         filament.dloops.pop(dloop.uid)
-        track.record["koff2_disruptions_count"] += 1
+        track.actions["success"][t] += 1
+        track.actions["koff2"][t] += 1
 
 
 def dloop_formation(
@@ -72,26 +85,8 @@ def dloop_formation(
         d_bin=fragment.donor_bin
     )
 
-
     # recording dloop information
-    for donor in donors:
-        if donor.is_matched(new_dloop):
-            track.record["dloops_homologous_count"] += 1
-            track.record["dloops_homologous_average_size"] += new_dloop.size
-
-        if track.record["1st_dloop_homologous_timepoint"] == -1:
-            track.record["1st_dloop_homologous_timepoint"] = t
-        break
-
-    # Here, the else after the for loop is executed only if the for loop ended normally
-    else:
-        track.record["dloops_heterologous_average_size"] += new_dloop.size
-
-    #   and record the first time a dloop is made
-    if track.record["1st_dloop_timepoint"] == -1:
-        track.record["1st_dloop_timepoint"] = t
-
-    track.record["dloops_count"] += 1
+    track.actions["dloop"][t] += 1
 
     ##  Update filament occupancy
     #  add the new dloop to the filament
@@ -140,7 +135,6 @@ def extension(
     prot54_3_prime: np.array = filament.prot54_3_prime_array
 
     while True:
-
         donor_chr: int = fragment.donor_chr
         donor_strand: int = fragment.donor_strand
         donor_chr_seq: str = genome.chr_sequences[donor_chr][donor_strand]
@@ -268,10 +262,19 @@ def extension(
                 fragment.donor_positions.append(donor_pos)
 
             fragment.edge = stop
+            track.actions["kext"][t] += 1
+
+        track.actions["success"][t] += 1
 
 
 
-def fragment_disruption(filament: fl.Filament, koff1: float, track: tr.SingleTrack) -> None:
+def fragment_disruption(
+        filament: fl.Filament,
+        t: int,
+        koff1: float,
+        track: tr.SingleTrack
+) -> None:
+
     if not filament.fragments:
         return
 
@@ -296,29 +299,34 @@ def fragment_disruption(filament: fl.Filament, koff1: float, track: tr.SingleTra
     koff1: float = koff1 * adjusted_koff1.get(size, koff1) if size < 21 else koff1 * 1/6
     if random.random() < koff1:
         filament.fragments.pop(fragment.uid)
-        track.record["koff1_disruptions_count"] += 1
-
+        track.actions["success"][t] += 1
+        track.actions["koff1"][t] += 1
         if fragment.uid in filament.extending:
             filament.extending.remove(fragment.uid)
 
 
-def homology_percentage(filament: fl.Filament, homologies: int, t: int, track: tr.SingleTrack) -> None:
-    """
-    Calculate and record the percentage of homologies at different levels.
-    """
-    homology_percentage = (homologies / filament.size) * 100
-
-    if homology_percentage >= 10:
-        if track.record["10%_homologous_timepoint"] == -1:
-            track.record["10%_homologous_timepoint"] = t
-
-            if homology_percentage >= 25:
-                if track.record["25%_homologous_timepoint"] == -1:
-                    track.record["25%_homologous_timepoint"] = t
-
-                if homology_percentage >= 50:
-                    if track.record["50%_homologous_timepoint"] == -1:
-                        track.record["50%_homologous_timepoint"] = t
+# def homology_percentage(
+#         filament: fl.Filament,
+#         homologies: int,
+#         t: int,
+#         track: tr.SingleTrack
+# ) -> None:
+#     """
+#     Calculate and record the percentage of homologies at different levels.
+#     """
+#     homology_percentage = (homologies / filament.size) * 100
+#
+#     if homology_percentage >= 10:
+#         if track.record["10%_homologous_timepoint"] == -1:
+#             track.record["10%_homologous_timepoint"] = t
+#
+#             if homology_percentage >= 25:
+#                 if track.record["25%_homologous_timepoint"] == -1:
+#                     track.record["25%_homologous_timepoint"] = t
+#
+#                 if homology_percentage >= 50:
+#                     if track.record["50%_homologous_timepoint"] == -1:
+#                         track.record["50%_homologous_timepoint"] = t
 
 
 def kmer_sampling(
@@ -387,13 +395,9 @@ def kmer_sampling(
     fragment.donor_positions = [donor_start + i for i in range(filament.ksize)]
 
     # update associations count (and homologous ones)
-    for donor in donors:
-        if donor.is_matched(fragment):
-            track.record["associations_homologous_count"] += 1
-            break
-    track.record["associations_count"] += 1
+    track.actions["success"][t] += 1
+    track.actions["kon1"][t] += 1
 
-    # add the fragment to the filament
     filament.fragments[fragment.uid] = fragment
     filament.extending.append(fragment.uid)
 
@@ -422,19 +426,24 @@ def recombine(
     if random.random() < kre:
         for donor in donors:
             if donor.is_matched(dloop):
-                track.record["recombination_donor"] = donor.name
+                track.recombination_donor = donor.name
                 break
         else:
-            track.record["recombination_donor"] = "heterologous"
+            track.recombination_donor = "heterologous"
 
-        track.record["recombination_trigger_timepoint"] = t
-        track.record["recombination_location"] = recombination_type
+        track.actions["success"][t] += 1
+        track.t_recombination = t
+        track.recombination_location = recombination_type
         return True
-
     return False
 
 
-def resection(n_timepoints: int, tot_time_hours: int, filament_size: int, exo1_speed: int) -> int:
+def resection(
+        n_timepoints: int,
+        tot_time_hours: int,
+        filament_size: int,
+        exo1_speed: int
+) -> int:
     """
     Determine the timepoint at which the resection process ends.
 
@@ -495,48 +504,44 @@ def update_records(
     occupancy_mapping: dict[tuple[bool, bool], int] = {
         (False, False): 1, (True, False): 2, (False, True): 3, (True, True): 4}
 
-    # Use default dict with int as the default value type
-    prob_detect: dict = defaultdict(int)
 
     #   For each fragment, compute binding state and update occupancy state
     for fragment in filament.fragments.values():
         is_homologous = False
         for donor in donors:
             if donor.is_matched(fragment):
+                track.trajectories[f"{donor.name}_n_associations"][t] += 1
                 is_homologous = True
                 break
 
         occupancy_key: tuple[bool, bool] = (is_homologous, False)
         filament.occupancy.mat[t, fragment.positions] = occupancy_mapping[occupancy_key]
         fragment_bin_idx: int = bins_to_idx[f"{fragment.donor_chr}:{fragment.donor_bin}"]
-        track.bins_contacts[t][fragment_bin_idx] += fragment.size
+        track.bins_contacts["all"][t][fragment_bin_idx] += fragment.size
 
     #   For each dloop (zipped fragment)
     for dloop in filament.dloops.values():
         is_homologous = False
         for donor in donors:
             if donor.is_matched(dloop):
+                track.trajectories[f"{donor.name}_n_dloops"][t] += 1
+                track.trajectories[f"{donor.name}_s_dloops"][t] += dloop.size
+                if track.trajectories[f"{donor}_DLC"][t] < 1:
+                    track.trajectories[f"{donor}_DLC"][t] += dloop.size / cross_linking
+
                 is_homologous = True
-                prob_detect[donor.name] += dloop.size / cross_linking
                 break
 
         occupancy_key: tuple[bool, bool] = (is_homologous, True)
         filament.occupancy.mat[t, dloop.positions] = occupancy_mapping[occupancy_key]
         dloop_bin_idx = bins_to_idx[f"{dloop.donor_chr}:{dloop.donor_bin}"]
-        track.bins_contacts_dloops_only[t][dloop_bin_idx] += dloop.size
-        track.bins_contacts[t][dloop_bin_idx] += dloop.size
+        track.bins_contacts["dloops"][t][dloop_bin_idx] += dloop.size
+        track.bins_contacts["all"][t][dloop_bin_idx] += dloop.size
 
-    for ii_d, (donor, prob) in enumerate(prob_detect.items()):
-        prob = 1 if prob > 1 else prob
-        track.donors_dloops[ii_d][t] += prob
 
     # Update the binding timeseries
-    n_heterologies = np.sum(np.logical_or(filament.occupancy.mat[t] == 1, filament.occupancy.mat[t] == 3))
     n_homologies = np.sum(np.logical_or(filament.occupancy.mat[t] == 2, filament.occupancy.mat[t] == 4))
+    n_heterologies = np.sum(np.logical_or(filament.occupancy.mat[t] == 1, filament.occupancy.mat[t] == 3))
     n_associations = n_heterologies + n_homologies
 
-    track.heterologies[t] = n_heterologies
-    track.homologies[t] = n_homologies
-    track.associations[t] = n_associations
-
-    homology_percentage(filament, n_homologies, t, track=track)
+    track.trajectories["n_associations"][t] = n_associations

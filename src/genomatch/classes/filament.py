@@ -105,7 +105,7 @@ class Filament(object):
         submatrix_index = np.array([all_keys.index(kmer) for kmer in self.kmers_list])
         self.kmers_occ_freq_matrix = kmerus["matrix"][submatrix_index]
 
-    def move(self, hic_matrix: np.ndarray, destination_bin_id: int, destination_type: str):
+    def move(self, t: int, hic_matrix: np.ndarray, destination_bin_id: int, destination_type: str, track: tr.SingleTrack):
         if destination_bin_id == self.current_bin_id:
             return
 
@@ -123,6 +123,11 @@ class Filament(object):
 
         self.kmers_x_hic_proba = kmers_proba
         self.location_type = destination_type
+
+        if destination_type == "proximal":
+            track.actions["mobility"][t] = 1
+        else:
+            track.actions["mobility"][t] = 2
 
     def get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
         if kmer not in self.kmers_index:
