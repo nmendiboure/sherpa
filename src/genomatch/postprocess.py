@@ -11,26 +11,26 @@ COMM = MPI.COMM_WORLD
 RANK = COMM.Get_rank()
 SIZE = COMM.Get_size()
 
-HOMOLOGY_SEARCH_COLS = [
-    "associations_count",
-    "10%_homologous_timepoint",
-    "25%_homologous_timepoint",
-    "50%_homologous_timepoint",
-    "dloops_count",
-    "dloops_homologous_count",
-    "1st_dloop_timepoint",
-    "1st_dloop_homologous_timepoint",
-    "dloops_heterologous_average_size",
-    "dloops_homologous_average_size",
-    "koff1_disruptions_count",
-    "koff2_disruptions_count",
-]
+def get_columns(attr: str, donors_names: list[str]) -> list[str]:
+    if attr == "actions":
+        return [
+            "n_kon1", "n_koff1", "n_koff2", "n_kext", "n_dloops", "n_attempts", "n_success", "n_proximal", "n_distal"
+        ]
+    elif attr == "trajectories":
+        res = ["avg_heterologous_dloop_size", "avg_homologous_dloop_size"]
+        for d in donors_names:
+            res.extend([
+                f"{d}_avg_dloop_size", f"{d}_t_10percent_homology", f"{d}_t_1st_dloop",
+                f"{d}_t_25percent_homology", f"{d}_t_50percent_homology"
+            ])
+        return res
+    elif attr == "recombination":
+        return [
+            "recombination_donor", "recombination_location", "t_recombination"
+        ]
 
-RECOMB_COLS = [
-    "recombination_trigger_timepoint",
-    "recombination_location",
-    "recombination_donor"
-]
+    else:
+        raise ValueError(f"Unknown attribute {attr}")
 
 
 def get_information_from_records(records_dir: str) -> tuple:
@@ -91,15 +91,17 @@ def aggregate_and_plot(records_dir: str, plots_dir: str, plot_format: str = "png
     local_aggr_bins_contacts_dloops_only = np.zeros((timepoints // capture_every, n_bins), dtype=int64)
 
     # Local data frames (proper to each process)
-    local_df_stats_hs = pd.DataFrame(columns=HOMOLOGY_SEARCH_COLS)
-    local_df_stats_recomb = pd.DataFrame(columns=RECOMB_COLS)
+    local_df_actions_stats = pd.DataFrame(columns=get_columns("actions", donors_names))
+    local_df_traj_stats = pd.DataFrame(columns=get_columns("trajectories", donors_names))
+    local_df_recomb_stats = pd.DataFrame(columns=get_columns("recombination", donors_names))
 
     for c in local_cells:
         # track about trajectory and occupancy
         npz_traj_path = join(records_dir, f"{filament_name}_track_traj_cell_{c}.npz")
         npz_traj = np.load(npz_traj_path, allow_pickle=True)
 
-        local_aggr_dlc += npz_traj["donors_dloops"]
+        for ii_d, d_name in enumerate(donors_names):
+            local_aggr_dlc[ii_d, :] += npz_traj[f"{d_name}_DLC"]
         local_aggr_bins_contacts += npz_traj["bins_contacts"]
         local_aggr_bins_contacts_dloops_only += npz_traj["bins_contacts_dloops_only"]
 
@@ -125,11 +127,13 @@ def aggregate_and_plot(records_dir: str, plots_dir: str, plot_format: str = "png
             stats = yaml.safe_load(f)
 
         # Homology search stats & Recombination stats (individual cells)
-        hs_data_stats = [stats.get(key, np.nan) if stats.get(key) != -1 else np.nan for key in HOMOLOGY_SEARCH_COLS]
-        recomb_data_stats = [stats.get(col, np.nan) if stats.get(col) != -1 else np.nan for col in RECOMB_COLS]
+        data_actions_stats = stats.get("actions", {})
+        data_traj_stats = stats.get("trajectories", {})
+        data_recomb_stats = stats.get("recombination", {})
 
-        local_df_stats_hs.loc[c] = hs_data_stats
-        local_df_stats_recomb.loc[c] = recomb_data_stats
+        local_df_actions_stats.loc[c] = pd.Series(data_actions_stats)
+        local_df_traj_stats.loc[c] = pd.Series(data_traj_stats)
+        local_df_recomb_stats.loc[c] = pd.Series(data_recomb_stats)
 
     COMM.Barrier()
 
@@ -143,23 +147,21 @@ def aggregate_and_plot(records_dir: str, plots_dir: str, plot_format: str = "png
     COMM.Reduce(local_aggr_bins_contacts_dloops_only, total_aggr_bins_contacts_dloops_only, op=MPI.SUM, root=0)
 
     # Gather all data frames
-    all_df_stats_hs = COMM.gather(local_df_stats_hs, root=0)
-    all_df_stats_recomb = COMM.gather(local_df_stats_recomb, root=0)
+    all_df_actions_stats = COMM.gather(local_df_actions_stats, root=0)
+    all_df_traj_stats = COMM.gather(local_df_traj_stats, root=0)
+    all_df_recomb_stats = COMM.gather(local_df_recomb_stats, root=0)
 
     if RANK == 0:
         # Concatenate data frames
-        df_stats_hs = pd.concat(all_df_stats_hs)
-        df_stats_recomb = pd.concat(all_df_stats_recomb)
+        df_stats_actions = pd.concat(all_df_actions_stats)
+        df_stats_traj = pd.concat(all_df_traj_stats)
+        df_stats_recomb = pd.concat(all_df_recomb_stats)
 
         # Process and save data frames
-        df_stats_t_hs = df_stats_hs.transpose()
-        df_stats_t_hs.to_csv(join(records_dir, f"{filament_name}_homology_search_stats.tsv"), sep="\t", index=True, header=True)
-
-        df_summary = df_stats_hs.describe().transpose()[["mean", "50%", "std"]].rename(columns={"50%": "median"})
-        df_summary.to_csv(join(records_dir, f"{filament_name}_homology_search_summary.tsv"), sep="\t", index=True, header=True)
-
-        df_stats_t_recomb = df_stats_recomb.transpose()
-        df_stats_t_recomb.to_csv(join(records_dir, f"{filament_name}_recombination_stats.tsv"), sep="\t", index=True, header=True)
+        attrs = zip([df_stats_actions, df_stats_traj, df_stats_recomb], ["actions", "trajectories", "recombination"])
+        for df, attr in attrs:
+            df = df.transpose()
+            df.to_csv(join(records_dir, f"{filament_name}_{attr}_stats.tsv"), sep="\t", index=True, header=True)
 
         # Save & plot aggregated data
         aggr_args = {

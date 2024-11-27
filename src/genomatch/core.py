@@ -304,31 +304,6 @@ def fragment_disruption(
         if fragment.uid in filament.extending:
             filament.extending.remove(fragment.uid)
 
-
-# def homology_percentage(
-#         filament: fl.Filament,
-#         homologies: int,
-#         t: int,
-#         track: tr.SingleTrack
-# ) -> None:
-#     """
-#     Calculate and record the percentage of homologies at different levels.
-#     """
-#     homology_percentage = (homologies / filament.size) * 100
-#
-#     if homology_percentage >= 10:
-#         if track.record["10%_homologous_timepoint"] == -1:
-#             track.record["10%_homologous_timepoint"] = t
-#
-#             if homology_percentage >= 25:
-#                 if track.record["25%_homologous_timepoint"] == -1:
-#                     track.record["25%_homologous_timepoint"] = t
-#
-#                 if homology_percentage >= 50:
-#                     if track.record["50%_homologous_timepoint"] == -1:
-#                         track.record["50%_homologous_timepoint"] = t
-
-
 def kmer_sampling(
         genome: gn.Genome,
         filament: fl.Filament,
@@ -510,7 +485,7 @@ def update_records(
         is_homologous = False
         for donor in donors:
             if donor.is_matched(fragment):
-                track.trajectories[f"{donor.name}_n_associations"][t] += 1
+                track.trajectories[f"{donor.name}_n_bp_associated"][t] += 1
                 is_homologous = True
                 break
 
@@ -520,17 +495,22 @@ def update_records(
         track.bins_contacts["all"][t][fragment_bin_idx] += fragment.size
 
     #   For each dloop (zipped fragment)
+    n_homologous_dloops = 0
+    n_heterologous_dloops = 0
     for dloop in filament.dloops.values():
         is_homologous = False
         for donor in donors:
             if donor.is_matched(dloop):
+                n_homologous_dloops += 1
                 track.trajectories[f"{donor.name}_n_dloops"][t] += 1
-                track.trajectories[f"{donor.name}_s_dloops"][t] += dloop.size
-                if track.trajectories[f"{donor}_DLC"][t] < 1:
-                    track.trajectories[f"{donor}_DLC"][t] += dloop.size / cross_linking
+                track.trajectories[f"{donor.name}_n_bp_dloops"][t] += dloop.size
+                if track.trajectories[f"{donor.name}_DLC"][t] < 1:
+                    track.trajectories[f"{donor.name}_DLC"][t] += dloop.size / cross_linking
 
                 is_homologous = True
                 break
+        else:
+            n_heterologous_dloops += 1
 
         occupancy_key: tuple[bool, bool] = (is_homologous, True)
         filament.occupancy.mat[t, dloop.positions] = occupancy_mapping[occupancy_key]
@@ -539,9 +519,29 @@ def update_records(
         track.bins_contacts["all"][t][dloop_bin_idx] += dloop.size
 
 
-    # Update the binding timeseries
-    n_homologies = np.sum(np.logical_or(filament.occupancy.mat[t] == 2, filament.occupancy.mat[t] == 4))
-    n_heterologies = np.sum(np.logical_or(filament.occupancy.mat[t] == 1, filament.occupancy.mat[t] == 3))
-    n_associations = n_heterologies + n_homologies
+    # Update the binding trajectories
+    n_one = np.sum(filament.occupancy.mat[t] == 1)
+    n_two = np.sum(filament.occupancy.mat[t] == 2)
+    n_three = np.sum(filament.occupancy.mat[t] == 3)
+    n_four = np.sum(filament.occupancy.mat[t] == 4)
 
-    track.trajectories["n_associations"][t] = n_associations
+    n_frags = len(filament.fragments)
+    n_dloops = len(filament.dloops)
+    n_bp_homologies = n_two + n_four
+    n_bp_heterologies = n_one + n_three
+    n_bp_dloops = n_three + n_four
+    n_bp_dloops_homologies = n_four
+    n_bp_dloops_heterologies = n_three
+    n_bp_associations = n_bp_homologies + n_bp_heterologies
+
+    track.trajectories["n_bp_associated"][t] = n_bp_associations
+    track.trajectories["n_bp_heterologous"][t] = n_bp_heterologies
+    track.trajectories["n_bp_homologous"][t] = n_bp_homologies
+    track.trajectories["n_fragments"][t] = n_frags
+    track.trajectories["n_dloops"][t] = n_dloops
+    track.trajectories["n_heterologous_dloops"][t] = n_heterologous_dloops
+    track.trajectories["n_homologous_dloops"][t] = n_homologous_dloops
+    track.trajectories["n_bp_dloops"][t] = n_bp_dloops
+    track.trajectories["n_bp_heterologous_dloops"][t] = n_bp_dloops_heterologies
+    track.trajectories["n_bp_homologous_dloops"][t] = n_bp_dloops_homologies
+

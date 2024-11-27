@@ -449,8 +449,8 @@ class Simu(object):
                 self._n_bar.update(capture_every)
 
 
-        # track.finalize_record()
-        # track.save(self.dirs['records'])
+        track.summarize()
+        track.save(self.dirs['records'])
 
         if cell in self._cells_to_plot:
             # occupancy matrix

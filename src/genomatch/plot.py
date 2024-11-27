@@ -183,7 +183,7 @@ def plot_trajectories(
     capture_every = track_npz["capture_every"][0]
     cell_id = track_npz["cell_id"][0]
 
-    attr_list = ["associations", "homologies", "heterologies"]
+    attr_list = ["n_bp_associated", "n_bp_homologous", "n_bp_heterologous"]
 
     for attr in attr_list:
         array = track_npz[attr]
