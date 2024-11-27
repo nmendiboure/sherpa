@@ -53,10 +53,10 @@ class SingleTrack(object):
         }
 
         for d in donors:
-            self.trajectories[f"{d}_n_bp_associated"] = np.zeros(tp // capture, dtype=uint32)
-            self.trajectories[f"{d}_n_dloops"] = np.zeros(tp // capture, dtype=uint16)
-            self.trajectories[f"{d}_n_bp_dloops"] = np.zeros(tp // capture, dtype=uint16)
-            self.trajectories[f"{d}_DLC"] = np.zeros(tp // capture, dtype=float64)
+            self.trajectories[f"{d}_n_bp_associated"] = np.zeros(tp, dtype=uint32)
+            self.trajectories[f"{d}_n_dloops"] = np.zeros(tp, dtype=uint16)
+            self.trajectories[f"{d}_n_bp_dloops"] = np.zeros(tp, dtype=uint16)
+            self.trajectories[f"{d}_DLC"] = np.zeros(tp, dtype=float64)
 
         ### CONTACTS HEATMAPS
         self.bins_contacts: dict[str, NDArray] = {
@@ -70,6 +70,14 @@ class SingleTrack(object):
         self.recombination_donor: str = ""
 
         self.summary: dict[str, any] = {}
+
+    def update_traj_matrix(self, t) -> None:
+        if t == 0:
+            return
+
+        for k, v in self.trajectories.items():
+            v[t] = v[t - 1]
+
 
     def summarize(self) -> None:
         ### ACTIONS
@@ -128,7 +136,7 @@ class SingleTrack(object):
                 avg_dloops_size = float(np.mean(avg_dloops_size))
 
                 trajectories_summary[f"{d}_avg_dloop_size"] = avg_dloops_size
-                trajectories_summary[f"{d}_t_1st_dloop"] = int(dloops_idx[0]) * self.capture_every
+                trajectories_summary[f"{d}_t_1st_dloop"] = int(dloops_idx[0])
 
             else:
                 trajectories_summary[f"{d}_t_1st_dloop"] = ""

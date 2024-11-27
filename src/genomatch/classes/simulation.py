@@ -346,6 +346,7 @@ class Simu(object):
 
         for t in range(t_start, t_end):
             track.actions["attempts"][t] = h_trials
+            track.update_traj_matrix(t)
 
             p_kmer_sampling = h_free / h_trials
             p_fragment_disruption = (h_free + h_bound)/ h_trials
@@ -388,9 +389,9 @@ class Simu(object):
                     core.extension(
                         genome=self.genome,
                         filament=filament,
-                        donors=self.donors,
                         track=track,
                         t=t,
+                        crosslink_d=self.protocol.crosslink_density,
                         k_ext=self.protocol.kext,
                         mm_rad51=self.protocol.mm_rad51,
                         mm_rad54=self.protocol.mm_rad54
@@ -401,6 +402,7 @@ class Simu(object):
                         filament=filament,
                         t=t,
                         koff2=self.protocol.koff2,
+                        crosslink_d=self.protocol.crosslink_density,
                         track=track
                     )
 
@@ -429,9 +431,7 @@ class Simu(object):
                     t=time_record,
                     genome=self.genome,
                     filament=filament,
-                    donors=self.donors,
                     track=track,
-                    crosslink_density=self.protocol.crosslink_density
                 )
 
 

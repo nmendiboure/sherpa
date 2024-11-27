@@ -39,6 +39,7 @@ def dloop_disruption(
         filament: fl.Filament,
         t: int,
         koff2: float,
+        crosslink_d: int,
         track: tr.SingleTrack
 ) -> None:
 
@@ -54,17 +55,34 @@ def dloop_disruption(
         adjusted_end_ = min(dloop.end + 1 + s, filament.n_kmer_sites)
         locked_rad51_sites = np.arange(adjusted_start_, adjusted_end_)
 
-        filament.rpa_sites.append(locked_rad51_sites)
-        filament.dloops.pop(dloop.uid)
+        # TRACK PART
         track.actions["success"][t] += 1
         track.actions["koff2"][t] += 1
+        track.trajectories["n_dloops"][t] -= 1
+        track.trajectories["n_bp_dloops"][t] -= dloop.size
+        track.trajectories["n_bp_associated"][t] -= dloop.size
+        if dloop.donor_name != "H":
+            track.trajectories["n_bp_homologous"][t] -= dloop.size
+            track.trajectories[f"{dloop.donor_name}_n_bp_associated"][t] -= dloop.size
+            track.trajectories[f"{dloop.donor_name}_n_dloops"][t] -= 1
+            track.trajectories[f"{dloop.donor_name}_n_bp_dloops"][t] -= dloop.size
+            track.trajectories["n_bp_homologous_dloops"][t] -= dloop.size
+            updated_dlc = track.trajectories[f"{dloop.donor_name}_n_bp_dloops"][t] / crosslink_d
+            if updated_dlc < 1:
+                track.trajectories[f"{dloop.donor_name}_DLC"][t] = updated_dlc
+        else:
+            track.trajectories["n_bp_heterologous"][t] -= dloop.size
+            track.trajectories["n_bp_heterologous_dloops"][t] -= dloop.size
+
+        filament.rpa_sites.append(locked_rad51_sites)
+        filament.dloops.pop(dloop.uid)
 
 
 def dloop_formation(
         filament: fl.Filament,
         fragment: fg.Fragment,
-        donors: list[dn.Donor],
         roadblock: int,
+        crosslink_d: int,
         t: int,
         track: tr.SingleTrack
 ) -> None:
@@ -82,15 +100,34 @@ def dloop_formation(
         d_chr=fragment.donor_chr,
         d_strand=fragment.donor_strand,
         d_end=fragment.donor_end,
-        d_bin=fragment.donor_bin
+        d_bin=fragment.donor_bin,
+        d_name=fragment.donor_name
     )
-
-    # recording dloop information
-    track.actions["dloop"][t] += 1
 
     ##  Update filament occupancy
     #  add the new dloop to the filament
     filament.dloops[new_dloop.uid] = new_dloop
+
+    #  TRACK PART
+    track.actions["dloop"][t] += 1
+    track.trajectories["n_dloops"][t] += 1
+    track.trajectories["n_fragments"][t] -= 1
+    if new_dloop.donor_name != "H":
+        # Add dloop new information
+        track.trajectories["n_homologous_dloops"][t] += 1
+        track.trajectories["n_bp_homologous_dloops"][t] += new_dloop.size
+        track.trajectories["n_bp_homologous"][t] += new_dloop.size - fragment.size
+        track.trajectories[f"{new_dloop.donor_name}_n_dloops"][t] += 1
+        track.trajectories[f"{new_dloop.donor_name}_n_bp_dloops"][t] += new_dloop.size
+        if track.trajectories[f"{new_dloop.donor_name}_DLC"][t] < 1:
+            track.trajectories[f"{new_dloop.donor_name}_DLC"][t] += new_dloop.size / crosslink_d
+
+    else:
+        # Add dloop new information
+        track.trajectories["n_heterologous_dloops"][t] += 1
+        track.trajectories["n_bp_heterologous_dloops"][t] += new_dloop.size
+        track.trajectories["n_bp_heterologous"][t] += new_dloop.size - fragment.size
+
 
     # remove the fragment from the filament (as it is now a dloop)
     filament.fragments.pop(fragment.uid)
@@ -105,13 +142,14 @@ def dloop_formation(
             if frag_id in filament.extending:
                 filament.extending.remove(frag_id)
 
+
 def extension(
         genome: gn.Genome,
         filament: fl.Filament,
-        donors: list[dn.Donor],
         track: tr.SingleTrack,
         k_ext: float,
         t: int,
+        crosslink_d: int,
         mm_rad51: int,
         mm_rad54: int
 ) -> None:
@@ -123,6 +161,7 @@ def extension(
     fragment_starts: list[int] = list(filament.fragments.keys())
     fragment_id = filament.extending[index]
     fragment = filament.fragments[fragment_id]
+    fragment_former_size = fragment.size
 
     """
     -------------------------------------------------------------------------
@@ -148,7 +187,12 @@ def extension(
                 else:
                     roadblock = 0
                 dloop_formation(
-                    filament=filament, fragment=fragment, roadblock=roadblock, donors=donors, t=t, track=track
+                    filament=filament,
+                    fragment=fragment,
+                    roadblock=roadblock,
+                    t=t,
+                    track=track,
+                    crosslink_d=crosslink_d
                 )
                 break
 
@@ -264,7 +308,14 @@ def extension(
             fragment.edge = stop
             track.actions["kext"][t] += 1
 
+        # TRACK PART
         track.actions["success"][t] += 1
+        track.trajectories["n_bp_associated"][t] += fragment.size - fragment_former_size
+        if fragment.donor_name != "H":
+            track.trajectories[f"{fragment.donor_name}_n_bp_associated"][t] += fragment.size - fragment_former_size
+            track.trajectories["n_bp_homologous"][t] += fragment.size - fragment_former_size
+        else:
+            track.trajectories["n_bp_heterologous"][t] += fragment.size - fragment_former_size
 
 
 
@@ -298,9 +349,19 @@ def fragment_disruption(
     }
     koff1: float = koff1 * adjusted_koff1.get(size, koff1) if size < 21 else koff1 * 1/6
     if random.random() < koff1:
-        filament.fragments.pop(fragment.uid)
+
+        # TRACK PART
         track.actions["success"][t] += 1
         track.actions["koff1"][t] += 1
+        track.trajectories["n_fragments"][t] -= 1
+        track.trajectories["n_bp_associated"][t] -= fragment.size
+        if fragment.donor_name != "H":
+            track.trajectories[f"{fragment.donor_name}_n_bp_associated"][t] -= fragment.size
+            track.trajectories["n_bp_homologous"][t] -= fragment.size
+        else:
+            track.trajectories["n_bp_heterologous"][t] -= fragment.size
+
+        filament.fragments.pop(fragment.uid)
         if fragment.uid in filament.extending:
             filament.extending.remove(fragment.uid)
 
@@ -369,13 +430,24 @@ def kmer_sampling(
     fragment.donor_end = donor_start + filament.ksize - 1
     fragment.donor_positions = [donor_start + i for i in range(filament.ksize)]
 
-    # update associations count (and homologous ones)
+    for donor in donors:
+        if donor.is_matched(fragment):
+            fragment.donor_name = donor.name
+
+    # TRACK PART
     track.actions["success"][t] += 1
     track.actions["kon1"][t] += 1
+    track.trajectories["n_fragments"][t] += 1
+    track.trajectories["n_bp_associated"][t] += fragment.size
+    if fragment.donor_name != "H":
+        track.trajectories[f"{fragment.donor_name}_n_bp_associated"][t] += fragment.size
+        track.trajectories["n_bp_homologous"][t] += fragment.size
+    else:
+        track.trajectories["n_bp_heterologous"][t] += fragment.size
+
 
     filament.fragments[fragment.uid] = fragment
     filament.extending.append(fragment.uid)
-
 
 
 def recombine(
@@ -451,9 +523,7 @@ def update_records(
         t: int,
         genome: gn.Genome,
         filament: fl.Filament,
-        donors: list[dn.Donor],
         track: tr.SingleTrack,
-        crosslink_density: int = 500
 ) -> None:
     """
     Update the filament occupancy state and contact matrices based on the current state
@@ -474,20 +544,15 @@ def update_records(
         4 : homologous and invaded
     """
 
-    cross_linking: int = crosslink_density
     bins_to_idx: dict[str, int] = genome.bins_to_idx
-    occupancy_mapping: dict[tuple[bool, bool], int] = {
-        (False, False): 1, (True, False): 2, (False, True): 3, (True, True): 4}
+    occupancy_mapping: dict[tuple, int] = {(False, False): 1, (True, False): 2, (False, True): 3, (True, True): 4}
 
 
     #   For each fragment, compute binding state and update occupancy state
+    is_homologous: bool = False
     for fragment in filament.fragments.values():
-        is_homologous = False
-        for donor in donors:
-            if donor.is_matched(fragment):
-                track.trajectories[f"{donor.name}_n_bp_associated"][t] += 1
-                is_homologous = True
-                break
+        if fragment.donor_name != "H":
+            is_homologous = True
 
         occupancy_key: tuple[bool, bool] = (is_homologous, False)
         filament.occupancy.mat[t, fragment.positions] = occupancy_mapping[occupancy_key]
@@ -495,53 +560,13 @@ def update_records(
         track.bins_contacts["all"][t][fragment_bin_idx] += fragment.size
 
     #   For each dloop (zipped fragment)
-    n_homologous_dloops = 0
-    n_heterologous_dloops = 0
+    is_homologous: bool = False
     for dloop in filament.dloops.values():
-        is_homologous = False
-        for donor in donors:
-            if donor.is_matched(dloop):
-                n_homologous_dloops += 1
-                track.trajectories[f"{donor.name}_n_dloops"][t] += 1
-                track.trajectories[f"{donor.name}_n_bp_dloops"][t] += dloop.size
-                if track.trajectories[f"{donor.name}_DLC"][t] < 1:
-                    track.trajectories[f"{donor.name}_DLC"][t] += dloop.size / cross_linking
-
-                is_homologous = True
-                break
-        else:
-            n_heterologous_dloops += 1
+        if dloop.donor_name != "H":
+            is_homologous = True
 
         occupancy_key: tuple[bool, bool] = (is_homologous, True)
         filament.occupancy.mat[t, dloop.positions] = occupancy_mapping[occupancy_key]
         dloop_bin_idx = bins_to_idx[f"{dloop.donor_chr}:{dloop.donor_bin}"]
         track.bins_contacts["dloops"][t][dloop_bin_idx] += dloop.size
         track.bins_contacts["all"][t][dloop_bin_idx] += dloop.size
-
-
-    # Update the binding trajectories
-    n_one = np.sum(filament.occupancy.mat[t] == 1)
-    n_two = np.sum(filament.occupancy.mat[t] == 2)
-    n_three = np.sum(filament.occupancy.mat[t] == 3)
-    n_four = np.sum(filament.occupancy.mat[t] == 4)
-
-    n_frags = len(filament.fragments)
-    n_dloops = len(filament.dloops)
-    n_bp_homologies = n_two + n_four
-    n_bp_heterologies = n_one + n_three
-    n_bp_dloops = n_three + n_four
-    n_bp_dloops_homologies = n_four
-    n_bp_dloops_heterologies = n_three
-    n_bp_associations = n_bp_homologies + n_bp_heterologies
-
-    track.trajectories["n_bp_associated"][t] = n_bp_associations
-    track.trajectories["n_bp_heterologous"][t] = n_bp_heterologies
-    track.trajectories["n_bp_homologous"][t] = n_bp_homologies
-    track.trajectories["n_fragments"][t] = n_frags
-    track.trajectories["n_dloops"][t] = n_dloops
-    track.trajectories["n_heterologous_dloops"][t] = n_heterologous_dloops
-    track.trajectories["n_homologous_dloops"][t] = n_homologous_dloops
-    track.trajectories["n_bp_dloops"][t] = n_bp_dloops
-    track.trajectories["n_bp_heterologous_dloops"][t] = n_bp_dloops_heterologies
-    track.trajectories["n_bp_homologous_dloops"][t] = n_bp_dloops_homologies
-

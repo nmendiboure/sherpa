@@ -5,7 +5,7 @@ batch:
     n_timepoints: 400000
     exo1_speed: 4000
     tot_time_hours: 4
-    capture_every: 200
+    capture_every: 100
     n_cells: 1
     binsize: 20000
     profiler: false

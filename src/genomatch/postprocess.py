@@ -86,7 +86,7 @@ def aggregate_and_plot(records_dir: str, plots_dir: str, plot_format: str = "png
     local_cells = cells_list[start_cell:end_cell]
 
     # Local data arrays (proper to each process)
-    local_aggr_dlc = np.zeros((n_donors, timepoints // capture_every), dtype=float64)
+    local_aggr_dlc = np.zeros((n_donors, timepoints), dtype=float64)
     local_aggr_bins_contacts = np.zeros((timepoints // capture_every, n_bins), dtype=int64)
     local_aggr_bins_contacts_dloops_only = np.zeros((timepoints // capture_every, n_bins), dtype=int64)
 

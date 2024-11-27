@@ -16,6 +16,7 @@ class Fragment:
         self.donor_start: int = 0
         self.donor_end: int = 0
         self.donor_bin: int = 0
+        self.donor_name: str = "H"
 
         self.positions: list[int] = []
         self.donor_positions: list[int] = []

@@ -31,7 +31,6 @@ def plot_aggregated_dlc(
         donors: list[str],
         filament_name: str,
         outdir: str,
-        capture_every: int,
         width: int = DEFAULT_WIDTH,
         height: int = DEFAULT_HEIGHT,
         convolution: int = DEFAULT_CONVOLUTION,
@@ -46,7 +45,7 @@ def plot_aggregated_dlc(
         fig = go.Figure()
         fig.add_trace(
             go.Scatter(
-                x=np.arange(len(mat1d)) * capture_every,
+                x=np.arange(len(mat1d)),
                 y=mat1d,
                 mode='lines',
                 line=dict(color='darkgreen'),  # Setting the line color to dark green
@@ -180,7 +179,6 @@ def plot_trajectories(
 
     name = track_npz["filament_name"][0]
     size = track_npz["filament_size"][0]
-    capture_every = track_npz["capture_every"][0]
     cell_id = track_npz["cell_id"][0]
 
     attr_list = ["n_bp_associated", "n_bp_homologous", "n_bp_heterologous"]
@@ -192,7 +190,7 @@ def plot_trajectories(
         fig = go.Figure()
         fig.add_trace(
             go.Scatter(
-                x=np.arange(len(array)) * capture_every,
+                x=np.arange(len(array)),
                 y=array,
                 mode='lines',
                 line=dict(color='blue'),

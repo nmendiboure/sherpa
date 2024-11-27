@@ -8,7 +8,8 @@ class Dloop(object):
             d_chr: int = 0,
             d_strand: int = 0,
             d_end: int = 0,
-            d_bin: int = 0
+            d_bin: int = 0,
+            d_name: str = "H"
     ):
 
         self.uid: int = end
@@ -23,6 +24,7 @@ class Dloop(object):
         self.donor_start: int = d_end - self.size + 1
         self.donor_end: int = d_end
         self.donor_bin: int = d_bin
+        self.donor_name: str = d_name
 
         self.positions: list[int] = list(range(start, end + 1))
         self.donor_positions: list[int] = list(range(self.donor_start, self.donor_end + 1))
