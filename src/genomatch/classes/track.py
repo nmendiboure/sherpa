@@ -1,6 +1,6 @@
 import numpy as np
 from numpy.typing import NDArray
-from numpy import float64, uint64, uint32, uint16, uint8
+from numpy import float32, uint32, uint16, uint8
 from os.path import join
 import yaml
 
@@ -28,7 +28,7 @@ class SingleTrack(object):
 
         ### ACTIONS
         self.actions: dict[str, NDArray] = {
-            "kon1": np.zeros(tp, dtype=uint32),
+            "kon1": np.zeros(tp, dtype=uint16),
             "koff1": np.zeros(tp, dtype=uint16),
             "koff2": np.zeros(tp, dtype=uint16),
             "kext": np.zeros(tp, dtype=uint16),
@@ -40,10 +40,10 @@ class SingleTrack(object):
 
         ### TRAJECTORIES
         self.trajectories: dict[str, NDArray] = {
-            "n_bp_associated": np.zeros(tp, dtype=uint32),
-            "n_bp_heterologous": np.zeros(tp, dtype=uint32),
-            "n_bp_homologous": np.zeros(tp, dtype=uint32),
-            "n_fragments": np.zeros(tp, dtype=uint32),
+            "n_bp_associated": np.zeros(tp, dtype=uint16),
+            "n_bp_heterologous": np.zeros(tp, dtype=uint16),
+            "n_bp_homologous": np.zeros(tp, dtype=uint16),
+            "n_fragments": np.zeros(tp, dtype=uint16),
             "n_dloops": np.zeros(tp, dtype=uint16),
             "n_heterologous_dloops": np.zeros(tp, dtype=uint16),
             "n_homologous_dloops": np.zeros(tp, dtype=uint16),
@@ -53,15 +53,15 @@ class SingleTrack(object):
         }
 
         for d in donors:
-            self.trajectories[f"{d}_n_bp_associated"] = np.zeros(tp, dtype=uint32)
+            self.trajectories[f"{d}_n_bp_associated"] = np.zeros(tp, dtype=uint16)
             self.trajectories[f"{d}_n_dloops"] = np.zeros(tp, dtype=uint16)
             self.trajectories[f"{d}_n_bp_dloops"] = np.zeros(tp, dtype=uint16)
-            self.trajectories[f"{d}_DLC"] = np.zeros(tp, dtype=float64)
+            self.trajectories[f"{d}_DLC"] = np.zeros(tp, dtype=float32)
 
         ### CONTACTS HEATMAPS
         self.bins_contacts: dict[str, NDArray] = {
-            "all": np.zeros((tp // capture, len(bins)), dtype=uint32),
-            "dloops": np.zeros((tp // capture, len(bins)), dtype=uint32),
+            "all": np.zeros((tp // capture, len(bins)), dtype=uint16),
+            "dloops": np.zeros((tp // capture, len(bins)), dtype=uint16),
         }
 
         ### RECOMBINATION
@@ -160,16 +160,6 @@ class SingleTrack(object):
         # export matrices as npz file (compressed)
         npz_path = join(out_dir, f"{self.filament_name}_track_traj_cell_{self.id}.npz")
         args: dict[str, NDArray] = {k: v for k, v in self.actions.items()}
-        args.update({
-            "cumu_kon1": np.cumsum(self.actions["kon1"]),
-            "cumu_koff1": np.cumsum(self.actions["koff1"]),
-            "cumu_koff2": np.cumsum(self.actions["koff2"]),
-            "cumu_kext": np.cumsum(self.actions["kext"]),
-            "cumu_dloop": np.cumsum(self.actions["dloop"]),
-            "cumu_attempts": np.cumsum(self.actions["attempts"]),
-            "cumu_success": np.cumsum(self.actions["success"]),
-        })
-
         args["bins_contacts"] = self.bins_contacts["all"]
         args["bins_contacts_dloops_only"] = self.bins_contacts["dloops"]
         args.update({
@@ -209,9 +199,9 @@ class Occupancy(object):
         self._filament_size: int = flt_size
         self._filament_name: str = flt_name
 
-        self.mat: NDArray[uint64] = np.zeros((n_tp // capture, flt_size), dtype=uint64)
+        self.mat: NDArray[uint8] = np.zeros((n_tp // capture, flt_size), dtype=uint8)
 
-    def save(self, c_id: int, records_dir: str, rad54mat: NDArray[uint64], rdh54mat: NDArray[uint64]) -> None:
+    def save(self, c_id: int, records_dir: str, rad54mat: NDArray[uint8], rdh54mat: NDArray[uint8]) -> None:
         # save the occupancy matrix
         npz_name: str = f"{self._filament_name}_occupancy_matrix_cell_{c_id}.npz"
         matrix = {

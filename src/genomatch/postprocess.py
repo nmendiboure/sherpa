@@ -5,7 +5,7 @@ import pandas as pd
 from mpi4py import MPI
 from os.path import join
 import genomatch.plot as plot
-from numpy import int64, float64
+from numpy import uint64, float64
 
 COMM = MPI.COMM_WORLD
 RANK = COMM.Get_rank()
@@ -87,8 +87,8 @@ def aggregate_and_plot(records_dir: str, plots_dir: str, plot_format: str = "png
 
     # Local data arrays (proper to each process)
     local_aggr_dlc = np.zeros((n_donors, timepoints), dtype=float64)
-    local_aggr_bins_contacts = np.zeros((timepoints // capture_every, n_bins), dtype=int64)
-    local_aggr_bins_contacts_dloops_only = np.zeros((timepoints // capture_every, n_bins), dtype=int64)
+    local_aggr_bins_contacts = np.zeros((timepoints // capture_every, n_bins), dtype=uint64)
+    local_aggr_bins_contacts_dloops_only = np.zeros((timepoints // capture_every, n_bins), dtype=uint64)
 
     # Local data frames (proper to each process)
     local_df_actions_stats = pd.DataFrame(columns=get_columns("actions", donors_names))
@@ -181,7 +181,6 @@ def aggregate_and_plot(records_dir: str, plots_dir: str, plot_format: str = "png
             plot.plot_aggregated_dlc(
                 mat=total_aggr_dlc,
                 donors=donors_names,
-                capture_every=capture_every,
                 filament_name=filament_name,
                 outdir=plots_dir,
                 convolution=convo,
