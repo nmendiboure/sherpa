@@ -26,6 +26,7 @@ class SingleTrack(object):
         self.bins: list[str] = bins
         self.donors: list[str] = donors
 
+        ### ACTIONS
         self.actions: dict[str, NDArray] = {
             "kon1": np.zeros(tp, dtype=uint32),
             "koff1": np.zeros(tp, dtype=uint16),
@@ -37,17 +38,18 @@ class SingleTrack(object):
             "mobility": np.zeros(tp, dtype=uint8),
         }
 
+        ### TRAJECTORIES
         self.trajectories: dict[str, NDArray] = {
-            "n_bp_associated": np.zeros(tp // capture, dtype=uint32),
-            "n_bp_heterologous": np.zeros(tp // capture, dtype=uint32),
-            "n_bp_homologous": np.zeros(tp // capture, dtype=uint32),
-            "n_fragments": np.zeros(tp // capture, dtype=uint32),
-            "n_dloops": np.zeros(tp // capture, dtype=uint16),
-            "n_heterologous_dloops": np.zeros(tp // capture, dtype=uint16),
-            "n_homologous_dloops": np.zeros(tp // capture, dtype=uint16),
-            "n_bp_dloops": np.zeros(tp // capture, dtype=uint16),
-            "n_bp_heterologous_dloops": np.zeros(tp // capture, dtype=uint16),
-            "n_bp_homologous_dloops": np.zeros(tp // capture, dtype=uint16),
+            "n_bp_associated": np.zeros(tp, dtype=uint32),
+            "n_bp_heterologous": np.zeros(tp, dtype=uint32),
+            "n_bp_homologous": np.zeros(tp, dtype=uint32),
+            "n_fragments": np.zeros(tp, dtype=uint32),
+            "n_dloops": np.zeros(tp, dtype=uint16),
+            "n_heterologous_dloops": np.zeros(tp, dtype=uint16),
+            "n_homologous_dloops": np.zeros(tp, dtype=uint16),
+            "n_bp_dloops": np.zeros(tp, dtype=uint16),
+            "n_bp_heterologous_dloops": np.zeros(tp, dtype=uint16),
+            "n_bp_homologous_dloops": np.zeros(tp, dtype=uint16),
         }
 
         for d in donors:
@@ -56,11 +58,13 @@ class SingleTrack(object):
             self.trajectories[f"{d}_n_bp_dloops"] = np.zeros(tp // capture, dtype=uint16)
             self.trajectories[f"{d}_DLC"] = np.zeros(tp // capture, dtype=float64)
 
+        ### CONTACTS HEATMAPS
         self.bins_contacts: dict[str, NDArray] = {
             "all": np.zeros((tp // capture, len(bins)), dtype=uint32),
             "dloops": np.zeros((tp // capture, len(bins)), dtype=uint32),
         }
 
+        ### RECOMBINATION
         self.t_recombination: int = -1
         self.recombination_location: str = ""
         self.recombination_donor: str = ""
@@ -68,6 +72,7 @@ class SingleTrack(object):
         self.summary: dict[str, any] = {}
 
     def summarize(self) -> None:
+        ### ACTIONS
         actions_summary: dict[str, any] = {
             "n_kon1": int(np.sum(self.actions["kon1"])),
             "n_koff1": int(np.sum(self.actions["koff1"])),
@@ -80,6 +85,7 @@ class SingleTrack(object):
             "n_distal": int(len(np.where(self.actions["mobility"] == 2)[0])),
         }
 
+        ### TRAJECTORIES
         trajectories_summary: dict[str, any] = {}
         for d in self.donors:
             ten_percent = np.where(self.trajectories[f"{d}_n_bp_associated"] >= 0.1 * self.filament_size)[0]
@@ -128,6 +134,7 @@ class SingleTrack(object):
                 trajectories_summary[f"{d}_t_1st_dloop"] = ""
                 trajectories_summary[f"{d}_avg_dloop_size"] = ""
 
+        ### RECOMBINATION
         recombination_summary = {
             "t_recombination": self.t_recombination if self.t_recombination != -1 else "",
             "recombination_location": self.recombination_location,
