@@ -1,6 +1,6 @@
 import numpy as np
 from numpy.typing import NDArray
-from numpy import float32, uint32, uint16, uint8
+from numpy import float32, uint16, uint8
 from os.path import join
 import yaml
 
