@@ -38,7 +38,7 @@ def plot_aggregated_dlc(
 ) -> None:
 
     for ii_d, donor in enumerate(donors):
-        mat1d = mat[ii_d].astype(float64).copy()
+        mat1d = mat[ii_d, :].copy()
         if convolution > 0:
             mat1d = utils.smooth_data(mat1d, width=convolution)
 

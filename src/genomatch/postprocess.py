@@ -105,21 +105,21 @@ def aggregate_and_plot(records_dir: str, plots_dir: str, plot_format: str = "png
         local_aggr_bins_contacts += npz_traj["bins_contacts"]
         local_aggr_bins_contacts_dloops_only += npz_traj["bins_contacts_dloops_only"]
 
-        if c in single_cell_to_plot:
-            plot.plot_trajectories(npz_traj, plots_dir, plot_format)
-            npz_occu_path = join(records_dir, f"{filament_name}_occupancy_matrix_cell_{c}.npz")
-            npz_occu = np.load(npz_occu_path, allow_pickle=True)
-            plot.plot_occupancy(npz_occu, plots_dir, plot_format)
-            plot.plot_bins_heatmap(
-                mat=npz_traj["bins_contacts"],
-                attr=f"cell_{c}",
-                bins=bins_names,
-                filament_name=filament_name,
-                plots_dir=plots_dir,
-                capture_every=capture_every,
-                timepoints=timepoints,
-                plot_format=plot_format
-            )
+        # if c in single_cell_to_plot:
+        #     plot.plot_trajectories(npz_traj, plots_dir, plot_format)
+        #     npz_occu_path = join(records_dir, f"{filament_name}_occupancy_matrix_cell_{c}.npz")
+        #     npz_occu = np.load(npz_occu_path, allow_pickle=True)
+        #     plot.plot_occupancy(npz_occu, plots_dir, plot_format)
+        #     plot.plot_bins_heatmap(
+        #         mat=npz_traj["bins_contacts"],
+        #         attr=f"cell_{c}",
+        #         bins=bins_names,
+        #         filament_name=filament_name,
+        #         plots_dir=plots_dir,
+        #         capture_every=capture_every,
+        #         timepoints=timepoints,
+        #         plot_format=plot_format
+        #     )
 
         # track about recombination and homology search stats
         yaml_stats_path = join(records_dir, f"{filament_name}_track_stats_cell_{c}.yaml")
@@ -177,7 +177,7 @@ def aggregate_and_plot(records_dir: str, plots_dir: str, plot_format: str = "png
 
         np.savez_compressed(join(records_dir, f"{filament_name}_aggregated.npz"), **aggr_args)
 
-        for convo in [0, 5, 10, 20, 30, 40]:
+        for convo in [0, 500, 1000, 2000, 3000, 4000]:
             plot.plot_aggregated_dlc(
                 mat=total_aggr_dlc,
                 donors=donors_names,
@@ -204,6 +204,6 @@ def aggregate_and_plot(records_dir: str, plots_dir: str, plot_format: str = "png
 
 
 if __name__ == "__main__":
-    records_dir_ = "/home/nicolas/Documents/data/genomatch/outputs/LYS2_18-06-2024_17-15-54/2.0e-02_5.0e-02_1.0e-04_1.0e-05_1.0e-05_2.0e-03_2.0e-03_50_3_1_1/records"
-    plots_dir_ = "/home/nicolas/Documents/data/genomatch/outputs/LYS2_18-06-2024_17-15-54/2.0e-02_5.0e-02_1.0e-04_1.0e-05_1.0e-05_2.0e-03_2.0e-03_50_3_1_1/plots"
+    records_dir_ = "/home/nicolas/Documents/data/genomatch/outputs/IFB/LYS2-5625655973/70412816/records"
+    plots_dir_ = "/home/nicolas/Documents/data/genomatch/outputs/IFB/LYS2-5625655973/70412816/plots"
     aggregate_and_plot(records_dir_, plots_dir_)
