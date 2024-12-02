@@ -109,14 +109,16 @@ def dloop_formation(
     filament.dloops[new_dloop.uid] = new_dloop
 
     #  TRACK PART
+    delta_s = new_dloop.size - fragment.size
     track.actions["dloop"][t] += 1
     track.trajectories["n_dloops"][t] += 1
     track.trajectories["n_fragments"][t] -= 1
+    track.trajectories["n_bp_associated"][t] += delta_s
     if new_dloop.donor_name != "H":
         # Add dloop new information
         track.trajectories["n_homologous_dloops"][t] += 1
         track.trajectories["n_bp_homologous_dloops"][t] += new_dloop.size
-        track.trajectories["n_bp_homologous"][t] += new_dloop.size - fragment.size
+        track.trajectories["n_bp_homologous"][t] += delta_s
         track.trajectories[f"{new_dloop.donor_name}_n_dloops"][t] += 1
         track.trajectories[f"{new_dloop.donor_name}_n_bp_dloops"][t] += new_dloop.size
         if track.trajectories[f"{new_dloop.donor_name}_DLC"][t] < 1:
@@ -126,7 +128,7 @@ def dloop_formation(
         # Add dloop new information
         track.trajectories["n_heterologous_dloops"][t] += 1
         track.trajectories["n_bp_heterologous_dloops"][t] += new_dloop.size
-        track.trajectories["n_bp_heterologous"][t] += new_dloop.size - fragment.size
+        track.trajectories["n_bp_heterologous"][t] += delta_s
 
 
     # remove the fragment from the filament (as it is now a dloop)
@@ -135,12 +137,20 @@ def dloop_formation(
 
     # remove also all the fragments that have been
     # ditched by the dloop formation and Rad54 translocation
-    frag_list = list(filament.fragments.keys())
-    for frag_id in frag_list:
-        if roadblock < frag_id < new_dloop.end:
-            filament.fragments.pop(frag_id)
-            if frag_id in filament.extending:
-                filament.extending.remove(frag_id)
+    keys, vals = list(filament.fragments.keys()), list(filament.fragments.values())
+    for frag_k, frag_v in zip(keys, vals):
+        if roadblock < frag_k < new_dloop.end:
+            filament.fragments.pop(frag_k)
+            track.trajectories["n_fragments"][t] -= 1
+            track.trajectories["n_bp_associated"][t] -= frag_v.size
+            if frag_v.donor_name != "H":
+                track.trajectories[f"{frag_v.donor_name}_n_bp_associated"][t] -= frag_v.size
+                track.trajectories["n_bp_homologous"][t] -= frag_v.size
+            else:
+                track.trajectories["n_bp_heterologous"][t] -= frag_v.size
+
+            if frag_k in filament.extending:
+                filament.extending.remove(frag_k)
 
 
 def extension(
@@ -308,14 +318,16 @@ def extension(
             fragment.edge = stop
             track.actions["kext"][t] += 1
 
-        # TRACK PART
+    # TRACK PART
+    delta_s = fragment.size - fragment_former_size
+    if delta_s > 0:
         track.actions["success"][t] += 1
-        track.trajectories["n_bp_associated"][t] += fragment.size - fragment_former_size
+        track.trajectories["n_bp_associated"][t] += delta_s
         if fragment.donor_name != "H":
-            track.trajectories[f"{fragment.donor_name}_n_bp_associated"][t] += fragment.size - fragment_former_size
-            track.trajectories["n_bp_homologous"][t] += fragment.size - fragment_former_size
+            track.trajectories[f"{fragment.donor_name}_n_bp_associated"][t] += delta_s
+            track.trajectories["n_bp_homologous"][t] += delta_s
         else:
-            track.trajectories["n_bp_heterologous"][t] += fragment.size - fragment_former_size
+            track.trajectories["n_bp_heterologous"][t] += delta_s
 
 
 
@@ -439,6 +451,11 @@ def kmer_sampling(
     track.actions["kon1"][t] += 1
     track.trajectories["n_fragments"][t] += 1
     track.trajectories["n_bp_associated"][t] += fragment.size
+
+    if track.trajectories["n_fragments"][t] < 0 or track.trajectories["n_bp_associated"][t] < 0:
+        print(t)
+
+
     if fragment.donor_name != "H":
         track.trajectories[f"{fragment.donor_name}_n_bp_associated"][t] += fragment.size
         track.trajectories["n_bp_homologous"][t] += fragment.size
