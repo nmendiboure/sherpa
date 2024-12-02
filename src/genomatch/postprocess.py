@@ -105,21 +105,21 @@ def aggregate_and_plot(records_dir: str, plots_dir: str, plot_format: str = "png
         local_aggr_bins_contacts += npz_traj["bins_contacts"]
         local_aggr_bins_contacts_dloops_only += npz_traj["bins_contacts_dloops_only"]
 
-        # if c in single_cell_to_plot:
-        #     plot.plot_trajectories(npz_traj, plots_dir, plot_format)
-        #     npz_occu_path = join(records_dir, f"{filament_name}_occupancy_matrix_cell_{c}.npz")
-        #     npz_occu = np.load(npz_occu_path, allow_pickle=True)
-        #     plot.plot_occupancy(npz_occu, plots_dir, plot_format)
-        #     plot.plot_bins_heatmap(
-        #         mat=npz_traj["bins_contacts"],
-        #         attr=f"cell_{c}",
-        #         bins=bins_names,
-        #         filament_name=filament_name,
-        #         plots_dir=plots_dir,
-        #         capture_every=capture_every,
-        #         timepoints=timepoints,
-        #         plot_format=plot_format
-        #     )
+        if c in single_cell_to_plot:
+            plot.plot_trajectories(npz_traj, plots_dir, plot_format)
+            npz_occu_path = join(records_dir, f"{filament_name}_occupancy_matrix_cell_{c}.npz")
+            npz_occu = np.load(npz_occu_path, allow_pickle=True)
+            plot.plot_occupancy(npz_occu, plots_dir, plot_format)
+            plot.plot_bins_heatmap(
+                mat=npz_traj["bins_contacts"],
+                attr=f"cell_{c}",
+                bins=bins_names,
+                filament_name=filament_name,
+                plots_dir=plots_dir,
+                capture_every=capture_every,
+                timepoints=timepoints,
+                plot_format=plot_format
+            )
 
         # track about recombination and homology search stats
         yaml_stats_path = join(records_dir, f"{filament_name}_track_stats_cell_{c}.yaml")
