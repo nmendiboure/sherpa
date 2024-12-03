@@ -566,23 +566,15 @@ def update_records(
 
 
     #   For each fragment, compute binding state and update occupancy state
-    is_homologous: bool = False
     for fragment in filament.fragments.values():
-        if fragment.donor_name != "H":
-            is_homologous = True
-
-        occupancy_key: tuple[bool, bool] = (is_homologous, False)
+        occupancy_key: tuple[bool, bool] = (fragment.donor_name != "H", False)
         filament.occupancy.mat[t, fragment.positions] = occupancy_mapping[occupancy_key]
         fragment_bin_idx: int = bins_to_idx[f"{fragment.donor_chr}:{fragment.donor_bin}"]
         track.bins_contacts["all"][t][fragment_bin_idx] += fragment.size
 
     #   For each dloop (zipped fragment)
-    is_homologous: bool = False
     for dloop in filament.dloops.values():
-        if dloop.donor_name != "H":
-            is_homologous = True
-
-        occupancy_key: tuple[bool, bool] = (is_homologous, True)
+        occupancy_key: tuple[bool, bool] = (dloop.donor_name != "H", True)
         filament.occupancy.mat[t, dloop.positions] = occupancy_mapping[occupancy_key]
         dloop_bin_idx = bins_to_idx[f"{dloop.donor_chr}:{dloop.donor_bin}"]
         track.bins_contacts["dloops"][t][dloop_bin_idx] += dloop.size
