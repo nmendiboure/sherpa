@@ -28,14 +28,14 @@ class SingleTrack(object):
 
         ### ACTIONS
         self.actions: dict[str, NDArray] = {
-            "kon1": np.zeros(tp, dtype=uint16),
-            "koff1": np.zeros(tp, dtype=uint16),
-            "koff2": np.zeros(tp, dtype=uint16),
+            "kon1": np.zeros(tp, dtype=uint8),
+            "koff1": np.zeros(tp, dtype=uint8),
+            "koff2": np.zeros(tp, dtype=uint8),
             "kext": np.zeros(tp, dtype=uint16),
-            "dloop": np.zeros(tp, dtype=uint16),
+            "dloop": np.zeros(tp, dtype=uint8),
             "attempts": np.zeros(tp, dtype=uint16),
-            "success": np.zeros(tp, dtype=uint16),
-            "mobility": np.zeros(tp, dtype=uint8),
+            "success": np.zeros(tp, dtype=uint8),
+            "mobility": np.zeros(tp, dtype=uint16),
         }
 
         ### TRAJECTORIES

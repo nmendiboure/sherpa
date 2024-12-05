@@ -124,10 +124,7 @@ class Filament(object):
         self.kmers_x_hic_proba = kmers_proba
         self.location_type = destination_type
 
-        if destination_type == "proximal":
-            track.actions["mobility"][t] = 1
-        else:
-            track.actions["mobility"][t] = 2
+        track.actions["mobility"][t] = self.current_bin_id
 
     def get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
         if kmer not in self.kmers_index:
