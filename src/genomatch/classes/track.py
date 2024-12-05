@@ -31,7 +31,7 @@ class SingleTrack(object):
             "kon1": np.zeros(tp, dtype=uint8),
             "koff1": np.zeros(tp, dtype=uint8),
             "koff2": np.zeros(tp, dtype=uint8),
-            "kext": np.zeros(tp, dtype=uint16),
+            "kext": np.zeros(tp, dtype=uint8),
             "dloop": np.zeros(tp, dtype=uint8),
             "attempts": np.zeros(tp, dtype=uint16),
             "success": np.zeros(tp, dtype=uint8),
