@@ -35,6 +35,7 @@ class SingleTrack(object):
             "dloop": np.zeros(tp, dtype=uint8),
             "attempts": np.zeros(tp, dtype=uint16),
             "success": np.zeros(tp, dtype=uint8),
+            # TODO : change mobility default zeros to something else
             "mobility": np.zeros(tp, dtype=uint16),
         }
 
