@@ -280,7 +280,12 @@ class Simu(object):
             logger.info(f"Running post-processing on filament {filament.name}")
             logger.info(f"Aggregating and plotting data for filament {filament.name}")
 
-        pp.aggregate_and_plot(self.dirs['records'], self.dirs['plots'], self.protocol.plot_format)
+        pp.aggregate_and_plot(
+            self.dirs['records'],
+            self.dirs['plots'],
+            self.protocol.plot_traj_list,
+            self.protocol.plot_format
+        )
 
 
     def one_cell(self, filament_read_only: fl.Filament, cell: int) -> None:
@@ -330,8 +335,8 @@ class Simu(object):
 
         t_start = core.resection(
             n_timepoints=n_timepoints,
-            exo1_speed=self.protocol.exo1_speed,
-            tot_time_hours=self.protocol.tot_time_hours,
+            exo1_speed_bph=self.protocol.exo1_speed_bph,
+            tot_time_h=self.protocol.tot_time_h,
             filament_size=filament.size,
         )
 

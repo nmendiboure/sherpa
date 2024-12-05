@@ -4,8 +4,9 @@ import numpy as np
 import pandas as pd
 from mpi4py import MPI
 from os.path import join
-import genomatch.plot as plot
 from numpy import uint64, float64
+
+import genomatch.plot as plot
 
 COMM = MPI.COMM_WORLD
 RANK = COMM.Get_rank()
@@ -57,7 +58,13 @@ def get_all_cells_ids(records_dir: str) -> tuple:
     return cells_list, single_cell_to_plot
 
 
-def aggregate_and_plot(records_dir: str, plots_dir: str, plot_format: str = "png") -> None:
+def aggregate_and_plot(
+        records_dir: str,
+        plots_dir: str,
+        traj_plot_list: list[str],
+        plot_format: str = "png",
+) -> None:
+
     if RANK == 0:
         if not os.path.exists(records_dir):
             raise FileNotFoundError(f"Records directory {records_dir} not found.")
@@ -106,7 +113,13 @@ def aggregate_and_plot(records_dir: str, plots_dir: str, plot_format: str = "png
         local_aggr_bins_contacts_dloops_only += npz_traj["bins_contacts_dloops_only"]
 
         if c in single_cell_to_plot:
-            plot.plot_trajectories(npz_traj, plots_dir, plot_format)
+            if traj_plot_list:
+                for traj in traj_plot_list:
+                    if traj in npz_traj:
+                        plot.plot_trajectories(npz_traj, traj, plots_dir, plot_format)
+                    else:
+                        raise ValueError(f"Trajectory {traj} not found in {npz_traj_path}")
+
             npz_occu_path = join(records_dir, f"{filament_name}_occupancy_matrix_cell_{c}.npz")
             npz_occu = np.load(npz_occu_path, allow_pickle=True)
             plot.plot_occupancy(npz_occu, plots_dir, plot_format)

@@ -219,6 +219,8 @@ def extension(
         if random.random() >= k_ext:
             break
 
+        track.actions["kext"][t] += 1
+
         """
         o-----------------------o
         3' SIDE EXTENSION (RIGHT)
@@ -316,7 +318,6 @@ def extension(
                 fragment.donor_positions.append(donor_pos)
 
             fragment.edge = stop
-            track.actions["kext"][t] += 1
 
     # TRACK PART
     delta_s = fragment.size - fragment_former_size
@@ -504,9 +505,9 @@ def recombine(
 
 def resection(
         n_timepoints: int,
-        tot_time_hours: int,
+        tot_time_h: int,
         filament_size: int,
-        exo1_speed: int
+        exo1_speed_bph: int
 ) -> int:
     """
     Determine the timepoint at which the resection process ends.
@@ -525,8 +526,8 @@ def resection(
     # 3. Calculate the timepoints needed for the resection process of the filament
     # 4. Simulate the end of the resection process using a normal distribution, with
     #   sigma being 1/4 h for the DSB induction.
-    one_hour_timepoints = n_timepoints / tot_time_hours
-    exo1_speed_timepoints = exo1_speed / one_hour_timepoints
+    one_hour_timepoints = n_timepoints / tot_time_h
+    exo1_speed_timepoints = exo1_speed_bph / one_hour_timepoints
     resection_timepoints = int(filament_size / exo1_speed_timepoints)
 
     mu = resection_timepoints

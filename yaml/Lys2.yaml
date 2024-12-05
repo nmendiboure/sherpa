@@ -2,17 +2,27 @@ batch:
   name: LYS2
   params:
     seed: 1999
-    n_timepoints: 400000
-    exo1_speed: 4000
-    tot_time_hours: 4
+    n_timepoints: 200000
+    exo1_speed_bph: 4000
+    tot_time_h: 4
     capture_every: 100
-    n_cells: 1
+    n_cells: 4
     binsize: 20000
     profiler: false
-    n_traj: 10
     compress: false
     taqaddum: true
+    n_traj: 10
     plot_format: png
+    plot_traj_list:
+      - "n_bp_associated"
+      - "n_bp_homologous"
+      - "n_bp_homologous"
+      - "kon1"
+      - "koff1"
+      - "koff2"
+      - "kext"
+      - "attempts"
+      - "success"
 
 genome:
   name: S288c-Lys2

@@ -173,6 +173,7 @@ def plot_bins_heatmap(
 
 def plot_trajectories(
         track_npz: NpzFile,
+        attr: str,
         outdir: str,
         plot_format = "png"
 ) -> None:
@@ -181,36 +182,34 @@ def plot_trajectories(
     size = track_npz["filament_size"][0]
     cell_id = track_npz["cell_id"][0]
 
-    attr_list = ["n_bp_associated", "n_bp_homologous", "n_bp_heterologous"]
+    array = track_npz[attr]
+    output_path = join(outdir, f"{name}_{attr}_{cell_id}.{plot_format}")
+    y_max = size if "n_bp" in attr else np.max(array)
 
-    for attr in attr_list:
-        array = track_npz[attr]
-        output_path = join(outdir, f"{name}_{attr}_{cell_id}.{plot_format}")
-
-        fig = go.Figure()
-        fig.add_trace(
-            go.Scatter(
-                x=np.arange(len(array)),
-                y=array,
-                mode='lines',
-                line=dict(color='blue'),
-                name=f': {name} cell {cell_id}'
-            )
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=np.arange(len(array)),
+            y=array,
+            mode='lines',
+            line=dict(color='blue'),
+            name=f': {name} cell {cell_id}'
         )
+    )
 
-        fig.update_layout(
-            title=dict(text=f"Trajectory of {name}, cell {cell_id}", font=dict(size=24)),
-            xaxis_title=dict(text="Time (no. unit)", font=dict(size=22)),
-            yaxis_title=dict(text=f"{attr} count", font=dict(size=22)),
-            plot_bgcolor='white',
-            xaxis=dict(tickfont=dict(size=18)),
-            yaxis=dict(tickfont=dict(size=18)),
-            yaxis_range=[0, size],
-            width=DEFAULT_WIDTH,
-            height=DEFAULT_HEIGHT
-        )
+    fig.update_layout(
+        title=dict(text=f"Trajectory of {name}, cell {cell_id}", font=dict(size=24)),
+        xaxis_title=dict(text="Time (no. unit)", font=dict(size=22)),
+        yaxis_title=dict(text=f"{attr} count", font=dict(size=22)),
+        plot_bgcolor='white',
+        xaxis=dict(tickfont=dict(size=18)),
+        yaxis=dict(tickfont=dict(size=18)),
+        yaxis_range=[0, y_max],
+        width=DEFAULT_WIDTH,
+        height=DEFAULT_HEIGHT
+    )
 
-        fig.write_image(output_path, format=plot_format, scale=2)
+    fig.write_image(output_path, format=plot_format, scale=2)
 
 
 def plot_occupancy(

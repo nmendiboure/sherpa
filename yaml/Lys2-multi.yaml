@@ -3,8 +3,8 @@ batch:
   params:
     seed: 1999
     n_timepoints: 300000
-    exo1_speed: 4000
-    tot_time_hours: 4
+    exo1_speed_bph: 4000
+    tot_time_h: 4
     capture_every: 200
     n_cells: 4000
     binsize: 20000
