@@ -42,7 +42,7 @@ mamba activate genomatch_env
 You'll ne to install the package in editable mode with the following command : 
 
 ```bash
-python -m build.
+python -m build .
 ```
 
 ```bash
