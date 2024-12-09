@@ -181,6 +181,13 @@ def plot_trajectories(
     name = track_npz["filament_name"][0]
     size = track_npz["filament_size"][0]
     cell_id = track_npz["cell_id"][0]
+    n_tp = track_npz["timepoints"][0]
+
+    bins_names = track_npz["bins"]
+    mobility = track_npz["mobility"]
+    mobility_tp = np.where(np.diff(mobility))[0]
+    mobility_bins_idx = mobility[mobility_tp+1]
+    mobility_bins = bins_names[mobility_bins_idx]
 
     array = track_npz[attr]
     output_path = join(outdir, f"{name}_{attr}_{cell_id}.{plot_format}")
@@ -196,6 +203,24 @@ def plot_trajectories(
             name=f': {name} cell {cell_id}'
         )
     )
+
+    for i, x_pos in enumerate(mobility_tp):
+        fig.add_shape(
+            type="line",
+            x0=x_pos, x1=x_pos,
+            y0=0, y1=y_max,
+            line=dict(color="red", width=0.4, dash="dot")
+        )
+        fig.add_annotation(
+            x=x_pos-0.003*n_tp,
+            y=y_max-0.1*y_max,
+            text=str(mobility_bins[i]),
+            showarrow=False,
+            font=dict(size=8, color="black"),
+            xanchor="center",
+            yanchor="bottom",
+            textangle=90
+        )
 
     fig.update_layout(
         title=dict(text=f"Trajectory of {name}, cell {cell_id}", font=dict(size=24)),
