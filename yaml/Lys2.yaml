@@ -6,7 +6,7 @@ batch:
     exo1_speed_bph: 4000
     tot_time_h: 4
     capture_every: 100
-    n_cells: 4
+    n_cells: 1
     binsize: 20000
     profiler: false
     compress: false
@@ -16,7 +16,7 @@ batch:
     plot_traj_list:
       - "n_bp_associated"
       - "n_bp_homologous"
-      - "n_bp_homologous"
+      - "n_bp_heterologous"
       - "kon1"
       - "koff1"
       - "koff2"

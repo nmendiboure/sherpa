@@ -317,7 +317,8 @@ class Simu(object):
             tp=n_timepoints,
             capture=capture_every,
             bins=self._bins_names,
-            donors=self._donors_names
+            donors=self._donors_names,
+            dsb_bin_idx=dsb_bin_idx
         )
 
         filament.set_proteins(

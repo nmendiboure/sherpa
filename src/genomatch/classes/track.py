@@ -15,7 +15,8 @@ class SingleTrack(object):
             tp: int,
             capture: int,
             bins: list[str],
-            donors: list[str]
+            donors: list[str],
+            dsb_bin_idx: int,
     ) -> None:
 
         self.id: int = cell_id
@@ -25,6 +26,7 @@ class SingleTrack(object):
         self.capture_every: int = capture
         self.bins: list[str] = bins
         self.donors: list[str] = donors
+        self.dsb_bin_idx: int = dsb_bin_idx
 
         ### ACTIONS
         self.actions: dict[str, NDArray] = {
@@ -35,8 +37,7 @@ class SingleTrack(object):
             "dloop": np.zeros(tp, dtype=uint8),
             "attempts": np.zeros(tp, dtype=uint16),
             "success": np.zeros(tp, dtype=uint8),
-            # TODO : change mobility default zeros to something else
-            "mobility": np.zeros(tp, dtype=uint16),
+            "mobility": np.ones(tp, dtype=uint16) * self.dsb_bin_idx,
         }
 
         ### TRAJECTORIES
@@ -78,6 +79,8 @@ class SingleTrack(object):
 
         for k, v in self.trajectories.items():
             v[t] = v[t - 1]
+
+        self.actions["mobility"][t] = self.actions["mobility"][t - 1]
 
 
     def summarize(self) -> None:
