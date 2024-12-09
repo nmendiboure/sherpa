@@ -31,20 +31,20 @@ class Kmerize(AbstractCommand):
     in a fixed size bin.
 
     Usage:
-        kmerize -b BINNING -c CHROM -s SPARSE -g GENOME -f FRAGS -k KSIZE [-F] [-o OUTPUT] [-P]
+        kmerize -b BINNING -s SPARSE -g GENOME -f FRAGS -k KSIZE [-F] [-o OUTPUT] [-P]
 
     Arguments:
         -b BINNING, --binning BINNING               Rebin the Hi-C sparse matrix.
                                                     Need to specify a unit among those bp|kb|Mb
                                                     [default: 20kb]
 
-        -c CHROM, --chroms CHROM                    Path to the chromosome sizes file (info_contig)
-
-        -s SPARSE, --sparse SPARSE                  Path to the sparse matrix file (hicstuff graal output, .txt)
+        -s SPARSE, --sparse SPARSE                  Path to the sparse binned matrix file (hicstuff graal output, .txt)
+                                                    Generated with the hicstuff rebin command
 
         -g GENOME, --genome GENOME                  Path to the genome file
 
-        -f FRAGS, --frags FRAGS                     Path to the fragments file (frags.txt)
+        -f FRAGS, --frags FRAGS                     Path to the fragments file (frags.txt) rebinned
+                                                    Generated with the hicstuff rebin command
 
         -k KSIZE, --ksize KSIZE                     Size of the k-mer [default: 8]
 
@@ -61,9 +61,8 @@ class Kmerize(AbstractCommand):
     def execute(self):
         km.kmerize(
             genome_path=self.args["--genome"],
-            sparse_path=self.args["--sparse"],
-            frag_path=self.args["--frags"],
-            info_contigs=self.args["--chroms"],
+            sparse_binned_path=self.args["--sparse"],
+            fragments_binned_path=self.args["--frags"],
             ksize=int(self.args["--ksize"]),
             force=self.args["--force"],
             binning=self.args["--binning"],

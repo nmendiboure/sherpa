@@ -1,5 +1,4 @@
 import re
-import subprocess
 from os.path import join, dirname, exists
 import pandas as pd
 import numpy as np
@@ -208,10 +207,9 @@ def kmerize(
         genome_path: str,
         ksize: int,
         binning: str,
-        sparse_path: str,
-        frag_path: str,
-        info_contigs: str,
-        output_dir: str = None,
+        sparse_binned_path: str,
+        fragments_binned_path: str,
+        output_dir: str,
         force: bool = False,
         plot: bool = False
 ) -> None:
@@ -220,67 +218,55 @@ def kmerize(
         logger.info("Kmerization started")
         logger.info(f"Number of processes: {SIZE}")
 
-        if not output_dir:
-            output_dir = join(dirname(genome_path))
-
         # retrieve bin size and suffix information
         bininfo = re.match(r"(\d+)([kmb])", binning)
         binorder = {"k": 1000, "m": 1000000, "b": 1000000000}
         bin_size = int(bininfo.group(1)) * binorder[bininfo.group(2)]
 
+        logger.info(f"Genome path: {genome_path}")
+        logger.info(f"Kmer size: {ksize}")
+        logger.info(f"Bin size: {bin_size}")
+
         chr_bins = split_chr_in_bins(bin_size)
 
         # Making the binning of the sparse matri²
-        binned_sparse_prefix = sparse_path.split("/")[-1].split(".")[0] + f"_{binning}"
-        binned_sparse_dir = join(dirname(sparse_path))
-        binned_sparse_file = binned_sparse_prefix + ".mat.tsv"
-        binned_sparse_path = join(binned_sparse_dir, binned_sparse_file)
-        logger.info(f"Hi-C matrix path: {binned_sparse_path}")
-        if not exists(binned_sparse_path):
-            logger.error(f"Hi-C binned matrix not found at {binned_sparse_path}")
+        if not exists(sparse_binned_path):
+            logger.error(f"Hi-C binned matrix not found at {sparse_binned_path}")
             logger.error("Please use hicstuff to create the matrix before kmerization")
             logger.error("Use command as follow :"
                          "hicstuff rebin <sparse_path> <binned_sparse_prefix> -b <binning> -f <frag_path> -c <info_contigs>")
             return
+        else:
+            logger.info(f"Hi-C matrix path: {sparse_binned_path}")
 
-        # TODO :need to wait for hicstuff to be updated to 3.2.4 or higher
-        #  otherwise the rebin command will fail
-        # if not exists(binned_sparse_path):
-        #     logger.info(f"Creating Hi-C matrix at {binned_sparse_path}")
-        #     command = [
-        #         "hicstuff", "rebin",
-        #         sparse_path,
-        #         binned_sparse_prefix,
-        #         "-b", binning,
-        #         "-f", frag_path,
-        #         "-c", info_contigs
-        #     ]
-        #
-        #     command.append("-F") if force else None
-        #     command_string = " ".join(command)
-        #
-        #     try:
-        #         result = subprocess.run(command, capture_output=True, text=True)
-        #         logger.info("Command output:", result.stdout)
-        #         logger.error("Command error (if any):", result.stderr)
-        #     except subprocess.CalledProcessError as e:
-        #         logger.error("Command failed with error code", e.returncode)
-        #         logger.error("Command output:", e.stdout)
-        #         logger.error("Command error:", e.stderr)
 
-        hic_mat = convert_sparse_to_dense(binned_sparse_path)
+        hic_mat = convert_sparse_to_dense(sparse_binned_path)
+        logger.info(f"Successfully converted sparse matrix to dense matrix of shape {hic_mat.shape}")
+
         if EXCLUDE_CHR:
+            logger.info(f"Excluding chromosomes: {EXCLUDE_CHR}")
             # remove the excluded chromosomes
-            binned_frag_path = join(binned_sparse_dir, binned_sparse_prefix + ".frags.tsv")
-            df_frags = pd.read_csv(binned_frag_path, sep='\t', header=0)
-            index_to_remove = df_frags.loc[df_frags["chrom"].isin(EXCLUDE_CHR)].index.values
-            if len(index_to_remove) > 0:
-                hic_mat = np.delete(hic_mat, index_to_remove, axis=0)
-                hic_mat = np.delete(hic_mat, index_to_remove, axis=1)
+            df_frags = pd.read_csv(fragments_binned_path, sep='\t', header=0)
+            indices_to_remove = df_frags.loc[df_frags["chrom"].isin(EXCLUDE_CHR)].index.values
+
+            if len(indices_to_remove) > 0:
+                # Create a mask for rows/columns to keep
+                mask = ~np.isin(np.arange(hic_mat.shape[0]), indices_to_remove)
+
+                # Apply the mask to rows and columns
+                hic_mat = hic_mat[mask, :][:, mask]
+
 
         normed_hic_mat = normalize_scn(hic_mat, keep_symmetry=True, round_decimals=8)
         if plot:
-            plot_hic_map(hic_mat, bins=chr_bins, log_scale=True, title="Hi-C Map", outdir=binned_sparse_dir)
+            logger.info("Plotting Hi-C map")
+            plot_hic_map(
+                hic_mat,
+                bins=chr_bins,
+                log_scale=True,
+                title="Hi-C Map",
+                outdir=dirname(sparse_binned_path)
+            )
 
         # Total number of kmers = 4^ksize
         # Example : 4^8 = 65536 possible sequences
@@ -328,14 +314,19 @@ def kmerize(
 
 
 if __name__ == '__main__':
-    sparse_mat_path = "/home/nicolas/Documents/data/genomatch/inputs/AD265-266/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20.txt"
-    frag_path = "/home/nicolas/Documents/data/genomatch/inputs/AD265-266/fragments_list_S288c_chr3_DpnIIHinfI.txt"
-    info_contig = "/home/nicolas/Documents/data/genomatch/inputs/AD265-266/info_contigs_S288c_chr3_DpnIIHinfI.txt"
+    binned_sparse_mat_path = "/home/nicolas/Documents/data/genomatch/inputs/AD265-266/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_20kb.mat.tsv"
+    frag_path = "/home/nicolas/Documents/data/genomatch/inputs/AD265-266/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_20kb.frags.tsv"
     genome_path = "/home/nicolas/Documents/data/genomatch/inputs/S288c-Can1.fa"
 
     binning = '20kb'
     kmerize(
-        genome_path=genome_path, ksize=8, binning=binning, sparse_path=sparse_mat_path,
-        frag_path=frag_path, info_contigs=info_contig, output_dir=None, force=True, plot=True
+        genome_path=genome_path,
+        ksize=8,
+        binning=binning,
+        sparse_binned_path=binned_sparse_mat_path,
+        fragments_binned_path=frag_path,
+        output_dir="/home/nicolas/Documents/data/genomatch/inputs/",
+        force=True,
+        plot=True
     )
 
