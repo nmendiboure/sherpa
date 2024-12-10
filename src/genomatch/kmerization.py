@@ -11,7 +11,6 @@ from mpi4py import MPI
 import genomatch.classes.genome as gn
 import genomatch.common.regex as rg
 import genomatch.common.log as log
-import genomatch.common.utils as ut
 from genomatch.plot import plot_hic_map
 
 logger = log.logger
@@ -59,6 +58,7 @@ def generate_kmers(kmer_size: int, alphabet: str = "acgt") -> list[str]:
 
 
 def index_kmer(args) -> tuple[str, np.ndarray]:
+    # logger.info(f"Indexing kmer {args[0]} -- {args[1]} -- Rank {RANK}")
     ii_k, kmer, ksize, genome, binning = args
     genome_count = 0
     kmer_occ = []
@@ -69,6 +69,7 @@ def index_kmer(args) -> tuple[str, np.ndarray]:
         for w_pos in watson_positions:
             binn = w_pos // binning * binning
             kmer_occ.append([chr_id, 1, w_pos, binn])
+
         for c_pos in crick_positions:
             # bins need to be in the same order as the watson strand
             # we need to reverse the crick position
@@ -78,7 +79,7 @@ def index_kmer(args) -> tuple[str, np.ndarray]:
             binn = w_pos // binning * binning
             kmer_occ.append([chr_id, -1, c_pos, binn])
 
-    kmer_occ = np.array(kmer_occ, dtype=np.int64)
+    kmer_occ = np.array(kmer_occ, dtype=np.int32)
     return kmer, kmer_occ
 
 
@@ -102,11 +103,10 @@ def index_all_kmers(genome: gn.Genome, kmers: list, ksize: int, binning: int) ->
     kmers_occ = COMM.bcast(kmers_occ, root=0)
     return kmers_occ
 
-
 def kmer_bin_count(args) -> tuple[str, np.ndarray]:
     chr_bins, kmer, kmer_occ, binning = args
     nb_bins = len(chr_bins)
-    counts = np.zeros(nb_bins, dtype=np.int64)
+    counts = np.zeros(nb_bins, dtype=np.int32)
     for ii_c, cb in enumerate(chr_bins):
         chr_id, bin_start = cb.split(":")
         chr_id = int(chr_id)
@@ -138,7 +138,7 @@ def count_all_kmers(kmers_occ: dict, chr_bins: list, binning: int) -> np.ndarray
 
 def normalize_scn(M: np.ndarray, iterations: int = 50, keep_symmetry: bool = True, round_decimals: int = None):
     # Sequential Component Normalization
-    s = np.array(M, np.float64)
+    s = np.array(M, np.float32)
 
     # Normalize the matrix
     if M.shape[0] == M.shape[1]:
@@ -271,14 +271,13 @@ def kmerize(
         # Total number of kmers = 4^ksize
         # Example : 4^8 = 65536 possible sequences
         kmers_list = generate_kmers(ksize, "acgt")
-        if ut.is_debug():
-            kmers_list = kmers_list[:100]
+        # kmers_list = kmers_list[:4000]
 
         logger.info(f"Number of kmers: {4} ** {ksize} = {len(kmers_list)}")
 
         # Import genome fasta
         genome_name = genome_path.split("/")[-1].split(".")[0]
-        genome = gn.Genome(genome_name)
+        genome = gn.Genome(name=genome_name, binsize=bin_size)
         genome.read_fasta(genome_path)
 
         # kmerus path

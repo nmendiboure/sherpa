@@ -31,27 +31,27 @@ class Kmerize(AbstractCommand):
     in a fixed size bin.
 
     Usage:
-        kmerize -b BINNING -s SPARSE -g GENOME -f FRAGS -k KSIZE [-F] [-o OUTPUT] [-P]
+        kmerize -b BINNING -s SPARSE -g GENOME -f FRAGS -k KSIZE -o OUTPUT [-F]  [-P]
 
     Arguments:
         -b BINNING, --binning BINNING               Rebin the Hi-C sparse matrix.
                                                     Need to specify a unit among those bp|kb|Mb
                                                     [default: 20kb]
 
-        -s SPARSE, --sparse SPARSE                  Path to the sparse binned matrix file (hicstuff graal output, .txt)
+        -f FRAGS, --frags FRAGS                     Path to the fragments file (frags.txt) rebinned
                                                     Generated with the hicstuff rebin command
 
         -g GENOME, --genome GENOME                  Path to the genome file
 
-        -f FRAGS, --frags FRAGS                     Path to the fragments file (frags.txt) rebinned
-                                                    Generated with the hicstuff rebin command
-
         -k KSIZE, --ksize KSIZE                     Size of the k-mer [default: 8]
+
+        -o OUTPUT, --output OUTPUT                  Path to the output file
+
+        -s SPARSE, --sparse SPARSE                  Path to the sparse binned matrix file (hicstuff graal output, .txt)
+                                                    Generated with the hicstuff rebin command
 
     Options:
         -F, --force                                 Force the overwrite of the output file [default: False]
-
-        -o OUTPUT, --output OUTPUT                  Path to the output file
 
         -P, --plot                                  Plot the distribution of the k-mers [default: False]
 
