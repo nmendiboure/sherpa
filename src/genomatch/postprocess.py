@@ -178,7 +178,7 @@ def aggregate_and_plot(
 
         # Save & plot aggregated data
         aggr_args = {
-            "dloops_dloops": total_aggr_dlc,
+            "aggr_dlc": total_aggr_dlc,
             "bins_contacts": total_aggr_bins_contacts,
             "bins_contacts_dloops_only": total_aggr_bins_contacts_dloops_only,
             "filament_name": np.array([filament_name]),
