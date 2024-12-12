@@ -42,10 +42,10 @@ class SingleTrack(object):
 
         ### TRAJECTORIES
         self.trajectories: dict[str, NDArray] = {
-            "n_bp_associated": np.zeros(tp, dtype=int),
-            "n_bp_heterologous": np.zeros(tp, dtype=int),
-            "n_bp_homologous": np.zeros(tp, dtype=int),
-            "n_fragments": np.zeros(tp, dtype=int),
+            "n_bp_associated": np.zeros(tp, dtype=uint16),
+            "n_bp_heterologous": np.zeros(tp, dtype=uint16),
+            "n_bp_homologous": np.zeros(tp, dtype=uint16),
+            "n_fragments": np.zeros(tp, dtype=uint16),
             "n_dloops": np.zeros(tp, dtype=uint16),
             "n_heterologous_dloops": np.zeros(tp, dtype=uint16),
             "n_homologous_dloops": np.zeros(tp, dtype=uint16),

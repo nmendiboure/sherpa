@@ -33,7 +33,7 @@ def main(npz_path: str, i_donor: int) -> None:
     print(f"Data shape: {mat.shape}, type: {type(mat)}")
 
     # Define kernel sizes for convolution
-    kernel_sizes = np.linspace(1000, 20001, 9, dtype=int)
+    kernel_sizes = np.linspace(1000, 20001, 9, dtype=np.uint32)
 
     fitting_functions = {
         "2nd_degree": (func_2nd_degree, [np.mean(mat), 1, 0.01]),

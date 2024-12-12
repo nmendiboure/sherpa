@@ -38,14 +38,14 @@ class Filament(object):
 
         self.kmers_index: dict[str, np.array] = {}
         self.kmers_list: list[str] = [str.lower(self.sequence[i: i + self.ksize]) for i in range(self.n_kmer_sites)]
-        self.kmers_tot_occ: np.array(int) = np.zeros(self.n_kmer_sites, dtype=int)
-        self.kmers_occ_freq_matrix: np.ndarray = np.array([], dtype=float)
+        self.kmers_tot_occ: np.array(int) = np.zeros(self.n_kmer_sites, dtype=np.uint32)
+        self.kmers_occ_freq_matrix: np.ndarray = np.array([], dtype=np.float32)
 
         # These attributes will change every time a
         # new locus will be randomly reached by the filament
-        self.kmers_x_hic_matrix: np.ndarray = np.array([], dtype=float)
-        self.kmers_x_hic_cumu_matrix = np.array([], dtype=float)
-        self.kmers_x_hic_proba: np.array(float) = np.zeros(self.size, dtype=bool)
+        self.kmers_x_hic_matrix: np.ndarray = np.array([], dtype=np.float32)
+        self.kmers_x_hic_cumu_matrix = np.array([], dtype=np.float32)
+        self.kmers_x_hic_proba: np.array(float) = np.zeros(self.size, dtype=np.bool)
 
         self.fragments: dict[int: fg.Fragment] = {}
         self.dloops: dict[int: dl.Dloop] = {}
@@ -57,16 +57,16 @@ class Filament(object):
         self.mm_rad54: int = 0
 
         self.rpa_sites: list[np.array] = []
-        self.prot54_locked_sites: np.array(int) = np.array([], dtype=int)
-        self.prot54_matrix: np.ndarray = np.array([], dtype=int)
-        self.rad54_matrix: np.ndarray = np.array([], dtype=int)
-        self.rdh54_matrix: np.ndarray = np.array([], dtype=int)
-        self.prot54_3_prime_array: np.array(int) = np.array([], dtype=int)
-        self.prot54_5_prime_array: np.array(int) = np.array([], dtype=int)
-        self.rad54_3_prime_array: np.array(int) = np.array([], dtype=int)
-        self.rad54_5_prime_array: np.array(int) = np.array([], dtype=int)
-        self.rdh54_3_prime_array: np.array(int) = np.array([], dtype=int)
-        self.rdh54_5_prime_array: np.array(int) = np.array([], dtype=int)
+        self.prot54_locked_sites: np.array(int) = np.array([], dtype=np.uint16)
+        self.prot54_matrix: np.ndarray = np.array([], dtype=np.uint16)
+        self.rad54_matrix: np.ndarray = np.array([], dtype=np.uint16)
+        self.rdh54_matrix: np.ndarray = np.array([], dtype=np.uint16)
+        self.prot54_3_prime_array: np.array(int) = np.array([], dtype=np.uint16)
+        self.prot54_5_prime_array: np.array(int) = np.array([], dtype=np.uint16)
+        self.rad54_3_prime_array: np.array(int) = np.array([], dtype=np.uint16)
+        self.rad54_5_prime_array: np.array(int) = np.array([], dtype=np.uint16)
+        self.rdh54_3_prime_array: np.array(int) = np.array([], dtype=np.uint16)
+        self.rdh54_5_prime_array: np.array(int) = np.array([], dtype=np.uint16)
 
         self.occupancy: tr.Occupancy = tr.Occupancy.default()
 
@@ -79,10 +79,10 @@ class Filament(object):
     def _reset_kmers_attributes(self):
         self.kmers_index = {}
         self.kmers_list = [str.lower(self.sequence[i: i + self.ksize]) for i in range(self.n_kmer_sites)]
-        self.kmers_tot_occ = np.zeros(self.n_kmer_sites, dtype=int)
-        self.kmers_x_hic_matrix: np.ndarray = np.array([], dtype=float)
-        self.kmers_x_hic_cumu_matrix = np.array([], dtype=float)
-        self.kmers_x_hic_proba: np.array(float) = np.zeros(self.n_kmer_sites, dtype=float)
+        self.kmers_tot_occ = np.zeros(self.n_kmer_sites, dtype=np.uint32)
+        self.kmers_x_hic_matrix: np.ndarray = np.array([], dtype=np.float32)
+        self.kmers_x_hic_cumu_matrix = np.array([], dtype=np.float32)
+        self.kmers_x_hic_proba: np.array(float) = np.zeros(self.n_kmer_sites, dtype=np.float32)
 
     def set_sequence(self, sequence: str):
         self.sequence = sequence.lower()
@@ -305,14 +305,14 @@ class Filament(object):
             starts_array += [d.start for d in self.dloops.values()]
             ends_array += [d.end for d in self.dloops.values()]
 
-        starts_array = np.array(starts_array, dtype=int)
-        ends_array = np.array(ends_array, dtype=int)
+        starts_array = np.array(starts_array, dtype=np.uint16)
+        ends_array = np.array(ends_array, dtype=np.uint16)
 
         # s : minimal spacing between a nascent fragment and an existing one (1 Rad51 : 3 nts)
         s = 3
         # n : spacing required between two fragments to avoid overlapping on 5' end
         n = self.ksize - 1
-        occupancy: np.array = np.zeros(self.n_kmer_sites, dtype=np.int8)
+        occupancy: np.array = np.zeros(self.n_kmer_sites, dtype=np.uint8)
         for locked_sites in locked_arrays:
             occupancy[locked_sites] = 1
 
@@ -414,7 +414,7 @@ class Filament(object):
 
         to_place = self.nb_rad54 + self.nb_rdh54 - 1
         rad54_3_prime = np.arange(self.size - self.rad54_footprint, self.size)
-        positions = np.zeros((to_place, self.rad54_footprint), dtype=int)
+        positions = np.zeros((to_place, self.rad54_footprint), dtype=np.uint16)
         occupied_positions = set(rad54_3_prime)
 
         # set a maximum time for the loop (in seconds)
