@@ -469,9 +469,16 @@ class Filament(object):
         self.rdh54_5_prime_array = rdh54_positions[:, 0]
 
         locked_sites: set[int] = set(positions.ravel())
+        # s : minimal spacing (1 Rad51 : 3 nts)
+        s = 3
+        n = self.ksize - 1
         for p in positions[:, 0]:
-            for j in range(p - (self.ksize - 1), p):
+            for j in range(p - n - s , p):
+                locked_sites.add(j)
+
+        for p in positions[:, -1]:
+            for j in range(p, p + s + 1):
                 locked_sites.add(j)
 
         locked_sites = locked_sites.intersection(set(self.kmer_sites))
-        self.prot54_locked_sites = np.array(list(locked_sites), dtype=int)
+        self.prot54_locked_sites = np.sort(np.array(list(locked_sites), dtype=np.int16))
