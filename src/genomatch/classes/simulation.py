@@ -372,6 +372,7 @@ class Simu(object):
                 filament.move(t, self.hicmap, dsb_bin_idx, "proximal", track)
 
             for h in range(h_trials):
+
                 rr = random.random()
                 if rr < p_kmer_sampling:
                     core.kmer_sampling(

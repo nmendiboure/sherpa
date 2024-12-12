@@ -305,14 +305,14 @@ class Filament(object):
             starts_array += [d.start for d in self.dloops.values()]
             ends_array += [d.end for d in self.dloops.values()]
 
-        starts_array = np.array(starts_array, dtype=np.uint16)
-        ends_array = np.array(ends_array, dtype=np.uint16)
+        starts_array = np.array(starts_array, dtype=np.int16)
+        ends_array = np.array(ends_array, dtype=np.int16)
 
         # s : minimal spacing between a nascent fragment and an existing one (1 Rad51 : 3 nts)
         s = 3
         # n : spacing required between two fragments to avoid overlapping on 5' end
         n = self.ksize - 1
-        occupancy: np.array = np.zeros(self.n_kmer_sites, dtype=np.uint8)
+        occupancy: np.array = np.zeros(self.n_kmer_sites, dtype=np.bool)
         for locked_sites in locked_arrays:
             occupancy[locked_sites] = 1
 

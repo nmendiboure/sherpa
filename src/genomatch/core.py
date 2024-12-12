@@ -453,10 +453,6 @@ def kmer_sampling(
     track.trajectories["n_fragments"][t] += 1
     track.trajectories["n_bp_associated"][t] += fragment.size
 
-    if track.trajectories["n_fragments"][t] < 0 or track.trajectories["n_bp_associated"][t] < 0:
-        print(t)
-
-
     if fragment.donor_name != "H":
         track.trajectories[f"{fragment.donor_name}_n_bp_associated"][t] += fragment.size
         track.trajectories["n_bp_homologous"][t] += fragment.size
@@ -532,7 +528,9 @@ def resection(
 
     mu = resection_timepoints
     sigma = 1/4 * one_hour_timepoints
-    resection_end = int(np.random.normal(mu, sigma))
+    resection_end = abs(int(np.random.normal(mu, sigma)))
+    if resection_end > n_timepoints:
+        resection_end = n_timepoints
     return resection_end
 
 
