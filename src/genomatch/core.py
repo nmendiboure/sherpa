@@ -109,16 +109,15 @@ def dloop_formation(
     filament.dloops[new_dloop.uid] = new_dloop
 
     #  TRACK PART
-    delta_s = new_dloop.size - fragment.size
     track.actions["dloop"][t] += 1
     track.trajectories["n_dloops"][t] += 1
     track.trajectories["n_fragments"][t] -= 1
-    track.trajectories["n_bp_associated"][t] += delta_s
+    track.trajectories["n_bp_associated"][t] += new_dloop.size
     if new_dloop.donor_name != "H":
         # Add dloop new information
         track.trajectories["n_homologous_dloops"][t] += 1
         track.trajectories["n_bp_homologous_dloops"][t] += new_dloop.size
-        track.trajectories["n_bp_homologous"][t] += delta_s
+        track.trajectories["n_bp_homologous"][t] += new_dloop.size
         track.trajectories[f"{new_dloop.donor_name}_n_dloops"][t] += 1
         track.trajectories[f"{new_dloop.donor_name}_n_bp_dloops"][t] += new_dloop.size
         if track.trajectories[f"{new_dloop.donor_name}_DLC"][t] < 1:
@@ -128,29 +127,25 @@ def dloop_formation(
         # Add dloop new information
         track.trajectories["n_heterologous_dloops"][t] += 1
         track.trajectories["n_bp_heterologous_dloops"][t] += new_dloop.size
-        track.trajectories["n_bp_heterologous"][t] += delta_s
+        track.trajectories["n_bp_heterologous"][t] += new_dloop.size
 
-
-    # remove the fragment from the filament (as it is now a dloop)
-    filament.fragments.pop(fragment.uid)
-    filament.extending.remove(fragment.uid)
-
-    # remove also all the fragments that have been
+    # remove all the fragments that have been
     # ditched by the dloop formation and Rad54 translocation
+    # it contains the fragment that have moved itself into the dloop
     keys, vals = list(filament.fragments.keys()), list(filament.fragments.values())
-    for frag_k, frag_v in zip(keys, vals):
-        if roadblock < frag_k < new_dloop.end:
-            filament.fragments.pop(frag_k)
+    for f_uid, frag in zip(keys, vals):
+        if roadblock < f_uid < new_dloop.end:
+            filament.fragments.pop(f_uid)
             track.trajectories["n_fragments"][t] -= 1
-            track.trajectories["n_bp_associated"][t] -= frag_v.size
-            if frag_v.donor_name != "H":
-                track.trajectories[f"{frag_v.donor_name}_n_bp_associated"][t] -= frag_v.size
-                track.trajectories["n_bp_homologous"][t] -= frag_v.size
+            track.trajectories["n_bp_associated"][t] -= frag.size
+            if frag.donor_name != "H":
+                track.trajectories[f"{frag.donor_name}_n_bp_associated"][t] -= frag.size
+                track.trajectories["n_bp_homologous"][t] -= frag.size
             else:
-                track.trajectories["n_bp_heterologous"][t] -= frag_v.size
+                track.trajectories["n_bp_heterologous"][t] -= frag.size
 
-            if frag_k in filament.extending:
-                filament.extending.remove(frag_k)
+            if f_uid in filament.extending:
+                filament.extending.remove(f_uid)
 
 
 def extension(
@@ -320,15 +315,18 @@ def extension(
             fragment.edge = stop
 
     # TRACK PART
-    delta_s = fragment.size - fragment_former_size
-    if delta_s > 0:
-        track.actions["success"][t] += 1
-        track.trajectories["n_bp_associated"][t] += delta_s
-        if fragment.donor_name != "H":
-            track.trajectories[f"{fragment.donor_name}_n_bp_associated"][t] += delta_s
-            track.trajectories["n_bp_homologous"][t] += delta_s
-        else:
-            track.trajectories["n_bp_heterologous"][t] += delta_s
+    if fragment.uid in filament.fragments:
+        delta_s = fragment.size - fragment_former_size
+        if delta_s > 0:
+            track.actions["success"][t] += 1
+            track.trajectories["n_bp_associated"][t] += delta_s
+            if fragment.donor_name != "H":
+                track.trajectories[f"{fragment.donor_name}_n_bp_associated"][t] += delta_s
+                track.trajectories["n_bp_homologous"][t] += delta_s
+            else:
+                track.trajectories["n_bp_heterologous"][t] += delta_s
+    else:
+        return
 
 
 
