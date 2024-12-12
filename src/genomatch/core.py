@@ -111,13 +111,13 @@ def dloop_formation(
     #  TRACK PART
     track.actions["dloop"][t] += 1
     track.trajectories["n_dloops"][t] += 1
-    track.trajectories["n_fragments"][t] -= 1
     track.trajectories["n_bp_associated"][t] += new_dloop.size
     if new_dloop.donor_name != "H":
         # Add dloop new information
         track.trajectories["n_homologous_dloops"][t] += 1
         track.trajectories["n_bp_homologous_dloops"][t] += new_dloop.size
         track.trajectories["n_bp_homologous"][t] += new_dloop.size
+        track.trajectories[f"{new_dloop.donor_name}_n_bp_associated"][t] += new_dloop.size
         track.trajectories[f"{new_dloop.donor_name}_n_dloops"][t] += 1
         track.trajectories[f"{new_dloop.donor_name}_n_bp_dloops"][t] += new_dloop.size
         if track.trajectories[f"{new_dloop.donor_name}_DLC"][t] < 1:
