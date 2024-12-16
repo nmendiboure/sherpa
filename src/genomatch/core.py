@@ -273,6 +273,13 @@ def extension(
                 fragment.positions.append(fragment_pos)
                 fragment.donor_positions.append(donor_pos)
 
+                track.trajectories["n_bp_associated"][t] += 1
+                if fragment.donor_name != "H":
+                    track.trajectories[f"{fragment.donor_name}_n_bp_associated"][t] += 1
+                    track.trajectories["n_bp_homologous"][t] += 1
+                else:
+                    track.trajectories["n_bp_heterologous"][t] += 1
+
             fragment.edge = stop
 
 
@@ -312,22 +319,16 @@ def extension(
                 fragment.positions.append(fragment_pos)
                 fragment.donor_positions.append(donor_pos)
 
+                track.trajectories["n_bp_associated"][t] += 1
+                if fragment.donor_name != "H":
+                    track.trajectories[f"{fragment.donor_name}_n_bp_associated"][t] += 1
+                    track.trajectories["n_bp_homologous"][t] += 1
+                else:
+                    track.trajectories["n_bp_heterologous"][t] += 1
+
             fragment.edge = stop
 
-    # TRACK PART
-    if fragment.uid in filament.fragments:
-        delta_s = fragment.size - fragment_former_size
-        if delta_s > 0:
-            track.actions["success"][t] += 1
-            track.trajectories["n_bp_associated"][t] += delta_s
-            if fragment.donor_name != "H":
-                track.trajectories[f"{fragment.donor_name}_n_bp_associated"][t] += delta_s
-                track.trajectories["n_bp_homologous"][t] += delta_s
-            else:
-                track.trajectories["n_bp_heterologous"][t] += delta_s
-    else:
-        return
-
+    track.actions["success"][t] += 1
 
 
 def fragment_disruption(

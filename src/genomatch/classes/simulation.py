@@ -373,6 +373,15 @@ class Simu(object):
 
             for h in range(h_trials):
 
+                # if t == 20627 and h == 134:
+                #     pass
+
+                # if sum([f.size for f in filament.fragments.values()]) + sum([d.size for d in filament.dloops.values()]) != track.trajectories["n_bp_associated"][t]:
+                #     pass
+
+                # if track.trajectories["n_bp_associated"][t] < 0:
+                #     pass
+
                 rr = random.random()
                 if rr < p_kmer_sampling:
                     core.kmer_sampling(
