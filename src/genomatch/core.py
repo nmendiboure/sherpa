@@ -416,6 +416,7 @@ def kmer_sampling(
     kmers_cumu_weights = np.cumsum(kmers_weights)
     x1 = random.random() * kmers_cumu_weights[-1]
     idx = np.searchsorted(kmers_cumu_weights, x1, side='right')
+    idx = min(int(idx), len(open_sites) - 1)
     match = open_sites[idx]
     kmer = filament.kmers_list[match]
 
@@ -424,6 +425,7 @@ def kmer_sampling(
     bins_cumu_weights = filament.kmers_x_hic_cumu_matrix
     x2 = random.random() * bins_cumu_weights[match, :][-1]
     bin_idx = np.searchsorted(bins_cumu_weights[match, :], x2, side='right')
+    bin_idx = min(int(bin_idx), len(bins_names) - 1)
     bin_ = bins_names[bin_idx]
     donor_chr = int(bin_.split(":")[0])
     donor_bin = int(bin_.split(":")[1])
