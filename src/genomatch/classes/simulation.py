@@ -36,6 +36,7 @@ SIZE = COMM.Get_size()
 WORK_REQUEST = 1
 WORK = 2
 TERMINATE = 3
+ERROR = 4
 
 
 DSB_CHR = 5
@@ -223,7 +224,7 @@ class Simu(object):
         status = MPI.Status()
 
         if SIZE == 1:
-            # Single process
+            # Single-process mode (no MPI distribution)
             # if self.protocol.taqaddum:
             #     self._c_bar.reset()
 
@@ -234,44 +235,79 @@ class Simu(object):
 
         else:
             if RANK == 0:
-                # Master process
+                # ----------------------------------------------------
+                # MASTER process: responsible for distributing the work
+                # ----------------------------------------------------
                 task_list = list(range(n_cells))
                 num_workers = SIZE - 1
                 closed_workers = 0
 
                 while closed_workers < num_workers:
+                    # The master receives a message from any worker
                     data = COMM.recv(source=MPI.ANY_SOURCE, tag=MPI.ANY_TAG, status=status)
                     source = status.Get_source()
                     tag = status.Get_tag()
 
                     if tag == WORK_REQUEST:
+                        # A worker is requesting work
                         if task_list:
+                            # Pop one cell index from the task list
                             next_task = task_list.pop(0)
                             COMM.send(next_task, dest=source, tag=WORK)
                         else:
+                            # No more tasks left: instruct the worker to terminate
                             COMM.send(None, dest=source, tag=TERMINATE)
+
                     elif tag == TERMINATE:
+                        # A worker has finished and is shutting down
                         closed_workers += 1
+
+                    elif tag == ERROR:
+                        # A worker encountered an exception
+                        logger.error(f"[MASTER] Worker {source} crashed: {data}")
+
             else:
-                # Worker processes
+                # --------------------------------------------------
+                # WORKER processes: request and process work in a loop
+                # --------------------------------------------------
                 # if self.protocol.taqaddum:
                 #     self._c_bar.reset()
 
                 while True:
-                    COMM.send(None, dest=0, tag=WORK_REQUEST)
-                    task = COMM.recv(source=0, tag=MPI.ANY_TAG, status=status)
-                    tag = status.Get_tag()
+                    try:
+                        # Send a WORK_REQUEST to the master
+                        COMM.send(None, dest=0, tag=WORK_REQUEST)
+                        # Receive either a WORK assignment or a TERMINATE command
+                        task = COMM.recv(source=0, tag=MPI.ANY_TAG, status=status)
+                        tag = status.Get_tag()
 
-                    if tag == WORK:
-                        cell = task
-                        self.one_cell(filament, cell)
-                        # if self.protocol.taqaddum:
-                        #     self._c_bar.update(1)
-                    elif tag == TERMINATE:
-                        COMM.send(None, dest=0, tag=TERMINATE)
+                        if tag == WORK:
+                            # We received a cell index to process
+                            cell = task
+                            try:
+                                self.one_cell(filament, cell)
+                                # if self.protocol.taqaddum:
+                                #     self._c_bar.update(1)
+                            except Exception as e:
+                                # If there's an error during cell processing, inform the master
+                                COMM.send(str(e), dest=0, tag=ERROR)
+                                # Break out of the loop so we don't continue requesting work
+                                break
+
+                        elif tag == TERMINATE:
+                            # The master signals that there's no more work
+                            COMM.send(None, dest=0, tag=TERMINATE)
+                            break
+
+                    except Exception as e:
+                        # Catch any other errors (MPI issues, etc.) and inform the master
+                        COMM.send(str(e), dest=0, tag=ERROR)
                         break
 
+        # Optional: synchronize all ranks here, if desired
         COMM.Barrier()
+
+        # Post-processing: only rank 0 performs this step
         if RANK == 0:
             logger.info(f"Process {RANK} :")
             logger.info(f"Finished running filament {filament.name}")
