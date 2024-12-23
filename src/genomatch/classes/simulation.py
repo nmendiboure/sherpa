@@ -2,7 +2,7 @@ import os
 import gc
 import sys
 import copy
-import time
+# import time
 import numpy
 import shutil
 import random
@@ -70,10 +70,7 @@ class Simu(object):
 
         self._cells_to_plot: list[int] = []
 
-        self._c_bar = None
-        self._f_bar = None
-        self._t_bar = None
-        self._n_bar = None
+        self._tdqm: dict[str, tqdm] = {}
 
     def set_genome(self, genome: gn.Genome):
         if not isinstance(genome, gn.Genome):
@@ -142,8 +139,8 @@ class Simu(object):
         self.make_logfile()
 
     def _build_tqdm(self):
-        #  Whole simulation Progressbar
-        self._n_bar = tqdm(
+        #  Whole simulation Progressbars
+        self._tdqm["n"] = tqdm(
             total=self.protocol.n_cells * len(self.filaments) * self.protocol.n_timepoints,
             position=0,
             desc='Simulation',
@@ -152,7 +149,7 @@ class Simu(object):
             bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
 
         #  Cell Progressbar
-        self._c_bar = tqdm(
+        self._tdqm["c"] = tqdm(
             total=self.protocol.n_cells,
             position=1,
             desc='Cell',
@@ -161,7 +158,7 @@ class Simu(object):
             bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
 
         #  Filament Progressbar
-        self._f_bar = tqdm(
+        self._tdqm["f"] = tqdm(
             total=len(self.filaments),
             position=2,
             desc='Filament',
@@ -170,14 +167,14 @@ class Simu(object):
             bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
 
         #  Time step Progressbar
-        self._t_bar = tqdm(
-            total=self.protocol.n_timepoints,
-            position=3,
-            desc='Time point',
-            leave=True,
-            colour='red',
-            bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
-
+        # self._tdqm["t"] = [tqdm(
+        #     total=self.protocol.n_timepoints,
+        #     position=3,
+        #     desc='Time point',
+        #     leave=True,
+        #     colour='red',
+        #     bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
+        # ] * (SIZE - 1)
 
 
     def compress(self):
@@ -227,13 +224,13 @@ class Simu(object):
 
         if SIZE == 1:
             # Single process
-            if self.protocol.taqaddum:
-                self._c_bar.reset()
+            # if self.protocol.taqaddum:
+            #     self._c_bar.reset()
 
             for cell in range(n_cells):
                 self.one_cell(filament, cell)
-                if self.protocol.taqaddum:
-                    self._c_bar.update(1)
+                # if self.protocol.taqaddum:
+                #     self._c_bar.update(1)
 
         else:
             if RANK == 0:
@@ -257,8 +254,8 @@ class Simu(object):
                         closed_workers += 1
             else:
                 # Worker processes
-                if self.protocol.taqaddum:
-                    self._c_bar.reset()
+                # if self.protocol.taqaddum:
+                #     self._c_bar.reset()
 
                 while True:
                     COMM.send(None, dest=0, tag=WORK_REQUEST)
@@ -268,8 +265,8 @@ class Simu(object):
                     if tag == WORK:
                         cell = task
                         self.one_cell(filament, cell)
-                        if self.protocol.taqaddum:
-                            self._c_bar.update(1)
+                        # if self.protocol.taqaddum:
+                        #     self._c_bar.update(1)
                     elif tag == TERMINATE:
                         COMM.send(None, dest=0, tag=TERMINATE)
                         break
@@ -331,8 +328,8 @@ class Simu(object):
         recombination = False
         h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = filament.get_total_trials(1, 1, 1, 2, 1)
 
-        if self.protocol.taqaddum:
-            self._t_bar.reset()
+        # if self.protocol.taqaddum:
+        #     self._t_bar.reset()
 
         t_start = core.resection(
             n_timepoints=n_timepoints,
@@ -343,9 +340,9 @@ class Simu(object):
 
         t_end = n_timepoints
 
-        if self.protocol.taqaddum and RANK == 0:
-            self._t_bar.n = t_start // capture_every * capture_every
-            self._n_bar.update(t_start // capture_every * capture_every)
+        # if self.protocol.taqaddum and RANK == 0:
+        #     self._t_bar.n = t_start // capture_every * capture_every
+        #     self._n_bar.update(t_start // capture_every * capture_every)
 
         # Initially the filament is located near to DSB
         filament.move(0, self.hicmap, dsb_bin_idx, "proximal", track)
@@ -444,15 +441,15 @@ class Simu(object):
             h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = filament.get_total_trials(1, 1, 1, 2, 1)
 
             if recombination:
-                if self.protocol.taqaddum and RANK == 0:
-                    self._t_bar.n = n_timepoints
-                    self._n_bar.update(n_timepoints - ((t // capture_every) * capture_every) + capture_every)
-                    time.sleep(0.1)
+                # if self.protocol.taqaddum and RANK == 0:
+                #     self._t_bar.n = n_timepoints
+                #     self._n_bar.update(n_timepoints - ((t // capture_every) * capture_every) + capture_every)
+                #     time.sleep(0.1)
                 break
 
-            if t % capture_every == 0 and RANK == 0 and self.protocol.taqaddum:
-                self._t_bar.update(capture_every)
-                self._n_bar.update(capture_every)
+            # if t % capture_every == 0 and RANK == 0 and self.protocol.taqaddum:
+            #     self._t_bar.update(capture_every)
+            #     self._n_bar.update(capture_every)
 
 
         track.summarize()
@@ -504,22 +501,22 @@ class Simu(object):
         self.dirs = COMM.bcast(self.dirs, root=0)
         self.filaments = COMM.bcast(self.filaments, root=0)
 
-        if self.protocol.taqaddum:
-            self._f_bar.reset()
+        # if self.protocol.taqaddum:
+        #     self._f_bar.reset()
 
         for filament in self.filaments:
             self.one_filament(filament)
-            if RANK == 0 and self.protocol.taqaddum:
-                self._f_bar.update(1)
+            # if RANK == 0 and self.protocol.taqaddum:
+            #     self._f_bar.update(1)
 
 
         # Finalize
         if RANK == 0:
-            if self.protocol.taqaddum:
-                self._n_bar.close()
-                self._c_bar.close()
-                self._f_bar.close()
-                self._t_bar.close()
+            # if self.protocol.taqaddum:
+            #     self._n_bar.close()
+            #     self._c_bar.close()
+            #     self._f_bar.close()
+            #     self._t_bar.close()
 
             if self.protocol.profiler:
                 profiler.disable()
