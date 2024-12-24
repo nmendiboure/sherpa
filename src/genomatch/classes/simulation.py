@@ -515,7 +515,7 @@ class Simu(object):
 
             self._build_dirs()
 
-            logger.info(f"Running simulation #{Simu._next_id} with barcode {self.barcode}\n")
+            logger.info(f"Running simulation #{self.id} with barcode {self.barcode}\n")
             now = datetime.now()
             dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
             logger.info(f"{dt_string}")
