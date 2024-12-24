@@ -8,6 +8,7 @@ import shutil
 import random
 import tarfile
 import cProfile
+import traceback
 
 from os.path import join
 from datetime import datetime
@@ -225,13 +226,8 @@ class Simu(object):
 
         if SIZE == 1:
             # Single-process mode (no MPI distribution)
-            # if self.protocol.taqaddum:
-            #     self._c_bar.reset()
-
             for cell in range(n_cells):
                 self.one_cell(filament, cell)
-                # if self.protocol.taqaddum:
-                #     self._c_bar.update(1)
 
         else:
             if RANK == 0:
@@ -264,15 +260,12 @@ class Simu(object):
 
                     elif tag == ERROR:
                         # A worker encountered an exception
-                        logger.error(f"[MASTER] Worker {source} crashed: {data}")
+                        logger.error(f"[MASTER] Worker {source} crashed with traceback:\n{data}")
 
             else:
                 # --------------------------------------------------
                 # WORKER processes: request and process work in a loop
                 # --------------------------------------------------
-                # if self.protocol.taqaddum:
-                #     self._c_bar.reset()
-
                 while True:
                     try:
                         # Send a WORK_REQUEST to the master
@@ -284,24 +277,17 @@ class Simu(object):
                         if tag == WORK:
                             # We received a cell index to process
                             cell = task
-                            try:
-                                self.one_cell(filament, cell)
-                                # if self.protocol.taqaddum:
-                                #     self._c_bar.update(1)
-                            except Exception as e:
-                                # If there's an error during cell processing, inform the master
-                                COMM.send(str(e), dest=0, tag=ERROR)
-                                # Break out of the loop so we don't continue requesting work
-                                break
+                            self.one_cell(filament, cell)
 
                         elif tag == TERMINATE:
                             # The master signals that there's no more work
                             COMM.send(None, dest=0, tag=TERMINATE)
                             break
 
-                    except Exception as e:
+                    except Exception:
                         # Catch any other errors (MPI issues, etc.) and inform the master
-                        COMM.send(str(e), dest=0, tag=ERROR)
+                        full_trace = traceback.format_exc()
+                        COMM.send(full_trace, dest=0, tag=ERROR)
                         break
 
         # Optional: synchronize all ranks here, if desired
