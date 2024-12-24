@@ -28,10 +28,10 @@ class Filament(object):
         self.name: str = name
         self.sequence: str = sequence.lower()
         self.size: int = len(sequence)
-        self.sites = np.arange(self.size)
+        self.sites = np.arange(self.size, dtype=np.uint16)
         self.ksize: int = ksize
         self.n_kmer_sites = self.size - ksize + 1
-        self.kmer_sites: np.array(int) = np.arange(self.n_kmer_sites)
+        self.kmer_sites: np.array(int) = np.arange(self.n_kmer_sites, dtype=np.uint16)
 
         self.current_bin_id: int = 0
         self.location_type: str = "proximal"
