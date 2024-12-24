@@ -39,12 +39,12 @@ class Filament(object):
         self.kmers_index: dict[str, np.array] = {}
         self.kmers_list: list[str] = [str.lower(self.sequence[i: i + self.ksize]) for i in range(self.n_kmer_sites)]
         self.kmers_tot_occ: np.array(int) = np.zeros(self.n_kmer_sites, dtype=np.uint32)
-        self.kmers_occ_freq_matrix: np.ndarray = np.array([], dtype=np.float32)
+        self.kmers_occ_freq_matrix: np.ndarray = np.array([], dtype=np.float64)
 
         # These attributes will change every time a
         # new locus will be randomly reached by the filament
-        self.kmers_x_hic_matrix: np.ndarray = np.array([], dtype=np.float32)
-        self.kmers_x_hic_cumu_matrix = np.array([], dtype=np.float32)
+        self.kmers_x_hic_matrix: np.ndarray = np.array([], dtype=np.float64)
+        self.kmers_x_hic_cumu_matrix = np.array([], dtype=np.float64)
         self.kmers_x_hic_proba: np.array(float) = np.zeros(self.size, dtype=np.bool)
 
         self.fragments: dict[int: fg.Fragment] = {}
@@ -80,9 +80,9 @@ class Filament(object):
         self.kmers_index = {}
         self.kmers_list = [str.lower(self.sequence[i: i + self.ksize]) for i in range(self.n_kmer_sites)]
         self.kmers_tot_occ = np.zeros(self.n_kmer_sites, dtype=np.uint32)
-        self.kmers_x_hic_matrix: np.ndarray = np.array([], dtype=np.float32)
-        self.kmers_x_hic_cumu_matrix = np.array([], dtype=np.float32)
-        self.kmers_x_hic_proba: np.array(float) = np.zeros(self.n_kmer_sites, dtype=np.float32)
+        self.kmers_x_hic_matrix: np.ndarray = np.array([], dtype=np.float64)
+        self.kmers_x_hic_cumu_matrix = np.array([], dtype=np.float64)
+        self.kmers_x_hic_proba: np.array(float) = np.zeros(self.n_kmer_sites, dtype=np.float64)
 
     def set_sequence(self, sequence: str):
         self.sequence = sequence.lower()

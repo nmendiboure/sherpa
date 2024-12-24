@@ -138,7 +138,7 @@ def count_all_kmers(kmers_occ: dict, chr_bins: list, binning: int) -> np.ndarray
 
 def normalize_scn(M: np.ndarray, iterations: int = 50, keep_symmetry: bool = True, round_decimals: int = None):
     # Sequential Component Normalization
-    s = np.array(M, np.float32)
+    s = np.array(M, np.float64)
 
     # Normalize the matrix
     if M.shape[0] == M.shape[1]:
