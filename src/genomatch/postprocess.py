@@ -61,7 +61,6 @@ def get_all_cells_ids(records_dir: str) -> tuple:
 def aggregate_and_plot(
         records_dir: str,
         plots_dir: str,
-        traj_plot_list: list[str],
         plot_format: str = "png",
 ) -> None:
 
@@ -111,28 +110,6 @@ def aggregate_and_plot(
             local_aggr_dlc[ii_d, :] += npz_traj[f"{d_name}_DLC"]
         local_aggr_bins_contacts += npz_traj["bins_contacts"]
         local_aggr_bins_contacts_dloops_only += npz_traj["bins_contacts_dloops_only"]
-
-        if c in single_cell_to_plot:
-            if traj_plot_list:
-                for traj in traj_plot_list:
-                    if traj in npz_traj:
-                        plot.plot_trajectories(npz_traj, traj, plots_dir, plot_format)
-                    else:
-                        raise ValueError(f"Trajectory {traj} not found in {npz_traj_path}")
-
-            npz_occu_path = join(records_dir, f"{filament_name}_occupancy_matrix_cell_{c}.npz")
-            npz_occu = np.load(npz_occu_path, allow_pickle=True)
-            plot.plot_occupancy(npz_occu, plots_dir, plot_format)
-            plot.plot_bins_heatmap(
-                mat=npz_traj["bins_contacts"],
-                attr=f"cell_{c}",
-                bins=bins_names,
-                filament_name=filament_name,
-                plots_dir=plots_dir,
-                capture_every=capture_every,
-                timepoints=timepoints,
-                plot_format=plot_format
-            )
 
         # track about recombination and homology search stats
         yaml_stats_path = join(records_dir, f"{filament_name}_track_stats_cell_{c}.yaml")

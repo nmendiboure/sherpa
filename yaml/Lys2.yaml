@@ -6,23 +6,14 @@ batch:
     exo1_speed_bph: 4000
     tot_time_h: 4
     capture_every: 100
-    n_cells: 1
+    n_cells: 10
     binsize: 20000
     profiler: false
     compress: false
     taqaddum: true
-    n_traj: 10
+    n_traj_cell: 10
     plot_format: png
-    plot_traj_list:
-      - "n_bp_associated"
-      - "n_bp_homologous"
-      - "n_bp_heterologous"
-      - "kon1"
-      - "koff1"
-      - "koff2"
-      - "kext"
-      - "attempts"
-      - "success"
+
 
 genome:
   name: S288c-Lys2
@@ -49,14 +40,14 @@ simulations:
   params:
     - kon: 0.0001
       kon2: 0.0001
-      kext: 0.5
+      kext: 0.6
       koff1: 0.01
       koff2: 0.001
       kre: 0.05
-      kdist: 0.00
-      kproxi: 0.0001
+      kdist: 0.01
+      kproxi: 0.0005
       n_rad54: 4
       n_rdh4: 2
       rad54_footprint: 20
-      mm_rad54: 3
+      mm_rad54: 2
       mm_rad51: 0

@@ -26,6 +26,7 @@ import genomatch.classes.track as tr
 import genomatch.common.log as log
 import genomatch.core as core
 import genomatch.postprocess as pp
+import genomatch.plot as plot
 
 logger = log.logger
 
@@ -213,6 +214,8 @@ class Simu(object):
     """
 
     def one_filament(self, filament: fl.Filament) -> None:
+        if RANK == 0:
+            logger.info(f"Scheduling filament {filament.name} for simulation")
 
         filament.occupancy = tr.Occupancy(
             n_tp=self.protocol.n_timepoints,
@@ -295,22 +298,18 @@ class Simu(object):
 
         # Post-processing: only rank 0 performs this step
         if RANK == 0:
-            logger.info(f"Process {RANK} :")
             logger.info(f"Finished running filament {filament.name}")
-            logger.info(f"Running post-processing on filament {filament.name}")
-            logger.info(f"Aggregating and plotting data for filament {filament.name}")
+            logger.info(f"Running aggregated for filament {filament.name}")
 
         pp.aggregate_and_plot(
             self.dirs['records'],
             self.dirs['plots'],
-            self.protocol.plot_traj_list,
             self.protocol.plot_format
         )
 
 
     def one_cell(self, filament_read_only: fl.Filament, cell: int) -> None:
-        if SIZE > 1 and not self.protocol.taqaddum:
-            logger.info(f"Running cell {cell} on process {RANK}")
+        logger.info(f"Process {RANK} : Started Running cell #{cell}")
 
         # ALIAS
         filament = copy.deepcopy(filament_read_only)
@@ -351,9 +350,6 @@ class Simu(object):
         recombination = False
         h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = filament.get_total_trials(1, 1, 1, 2, 1)
 
-        # if self.protocol.taqaddum:
-        #     self._t_bar.reset()
-
         t_start = core.resection(
             n_timepoints=n_timepoints,
             exo1_speed_bph=self.protocol.exo1_speed_bph,
@@ -362,10 +358,6 @@ class Simu(object):
         )
 
         t_end = n_timepoints
-
-        # if self.protocol.taqaddum and RANK == 0:
-        #     self._t_bar.n = t_start // capture_every * capture_every
-        #     self._n_bar.update(t_start // capture_every * capture_every)
 
         # Initially the filament is located near to DSB
         filament.move(0, self.hicmap, dsb_bin_idx, "proximal", track)
@@ -460,43 +452,61 @@ class Simu(object):
                     track=track,
                 )
 
-
             h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = filament.get_total_trials(1, 1, 1, 2, 1)
 
             if recombination:
-                # if self.protocol.taqaddum and RANK == 0:
-                #     self._t_bar.n = n_timepoints
-                #     self._n_bar.update(n_timepoints - ((t // capture_every) * capture_every) + capture_every)
-                #     time.sleep(0.1)
                 break
 
-            # if t % capture_every == 0 and RANK == 0 and self.protocol.taqaddum:
-            #     self._t_bar.update(capture_every)
-            #     self._n_bar.update(capture_every)
-
-
         track.summarize()
-        track.save(self.dirs['records'])
+        yaml_stat_path = join(self.dirs['records'], f"{filament.name}_track_stats_cell_{cell}.yaml")
+        npz_traj_path = join(self.dirs['records'], f"{filament.name}_track_traj_cell_{cell}.npz")
+        track.save_stat(yaml_stat_path)
+        track.save_traj(npz_traj_path)
 
         if cell in self._cells_to_plot:
+            logger.info(f"Process {RANK} : Plotting cell #{cell} trajectories")
+
+            # individual trajectory plot
+            traj_attr: list[str] = [
+                "n_bp_associated", "n_bp_homologous", "n_bp_heterologous",
+                "kon1", "koff1", "koff2", "kext", "attempts", "success"
+            ]
+            npz_traj = np.load(npz_traj_path, allow_pickle=True)
+            for attr in traj_attr:
+                plot.plot_trajectories(npz_traj, attr, self.dirs['plots'], self.protocol.plot_format)
+
             # occupancy matrix
+            occu_npz_path = join(self.dirs["records"], f"{filament.name}_occupancy_matrix_cell_{cell}.npz")
             filament.occupancy.save(
                 c_id=cell,
-                records_dir=self.dirs['records'],
+                path=occu_npz_path,
                 rad54mat=filament.rad54_matrix,
                 rdh54mat=filament.rdh54_matrix
+            )
+
+            plot.plot_occupancy(occu_npz_path, self.dirs["plots"], self.protocol.plot_format)
+            plot.plot_bins_heatmap(
+                mat=npz_traj["bins_contacts"],
+                attr=f"cell_{cell}",
+                bins=self.genome.bins_names,
+                filament_name=filament.name,
+                plots_dir=self.dirs["plots"],
+                capture_every=capture_every,
+                timepoints=n_timepoints,
+                plot_format=self.protocol.plot_format
             )
 
         del filament
         del track
         gc.collect()
+        logger.info(f"Process {RANK} : Finished running cell #{cell}")
 
     def run(self):
         # init
         if RANK == 0:
             self._cells_to_plot = random.sample(
                 range(self.protocol.n_cells),
-                min(self.protocol.n_traj, self.protocol.n_cells)
+                min(self.protocol.n_traj_cell, self.protocol.n_cells)
             )
 
             self._build_dirs()
@@ -524,23 +534,12 @@ class Simu(object):
         self.dirs = COMM.bcast(self.dirs, root=0)
         self.filaments = COMM.bcast(self.filaments, root=0)
 
-        # if self.protocol.taqaddum:
-        #     self._f_bar.reset()
-
         for filament in self.filaments:
             self.one_filament(filament)
-            # if RANK == 0 and self.protocol.taqaddum:
-            #     self._f_bar.update(1)
 
 
         # Finalize
         if RANK == 0:
-            # if self.protocol.taqaddum:
-            #     self._n_bar.close()
-            #     self._c_bar.close()
-            #     self._f_bar.close()
-            #     self._t_bar.close()
-
             if self.protocol.profiler:
                 profiler.disable()
                 profiler.dump_stats(join(self.dirs['simu'], self.barcode + '.prof'))

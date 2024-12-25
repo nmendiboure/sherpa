@@ -11,18 +11,8 @@ batch:
     profiler: false
     compress: false
     taqaddum: true
-    n_traj: 10
+    n_traj_cell: 10
     plot_format: png
-    plot_traj_list:
-      - "n_bp_associated"
-      - "n_bp_homologous"
-      - "n_bp_heterologous"
-      - "kon1"
-      - "koff1"
-      - "koff2"
-      - "kext"
-      - "attempts"
-      - "success"
 
 genome:
   name: S288c-Lys2

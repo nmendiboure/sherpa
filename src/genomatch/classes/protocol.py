@@ -25,9 +25,8 @@ class GlobalProtocol(object):
         self.profiler: bool = False
         self.compress: bool = True
         self.taqaddum: bool = False
-        self.n_traj: int = 0
+        self.n_traj_cell: int = 0
         self.plot_format: str = "png"
-        self.plot_traj_list: list[str] = []
 
     def build(self, **params):
         self._build(**params)
@@ -77,7 +76,7 @@ class GlobalProtocol(object):
             f"{self.profiler}"
             f"{self.compress}"
             f"{self.taqaddum}"
-            f"{self.n_traj}"
+            f"{self.n_traj_cell}"
         )
         hash_object = hashlib.sha256(params_string.encode())
         hash_int = int(hash_object.hexdigest(), 16)

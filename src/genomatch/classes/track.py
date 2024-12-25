@@ -160,9 +160,8 @@ class SingleTrack(object):
         }
 
 
-    def save(self, out_dir: str) -> None:
+    def save_traj(self, path: str) -> None:
         # export matrices as npz file (compressed)
-        npz_path = join(out_dir, f"{self.filament_name}_track_traj_cell_{self.id}.npz")
         args: dict[str, NDArray] = {k: v for k, v in self.actions.items()}
         args["bins_contacts"] = self.bins_contacts["all"]
         args["bins_contacts_dloops_only"] = self.bins_contacts["dloops"]
@@ -177,11 +176,11 @@ class SingleTrack(object):
         })
 
         args.update({k: v for k, v in self.trajectories.items()})
-        np.savez_compressed(npz_path, **args)
+        np.savez_compressed(path, **args)
 
+    def save_stat(self, path: str) -> None:
         # export records as yaml file
-        yaml_path = join(out_dir, f"{self.filament_name}_track_stats_cell_{self.id}.yaml")
-        with open(yaml_path, "w") as f:
+        with open(path, "w") as f:
             yaml.dump(self.summary, f, default_flow_style=False)
 
 
@@ -205,9 +204,8 @@ class Occupancy(object):
 
         self.mat: NDArray[uint8] = np.zeros((n_tp // capture, flt_size), dtype=uint8)
 
-    def save(self, c_id: int, records_dir: str, rad54mat: NDArray[uint8], rdh54mat: NDArray[uint8]) -> None:
+    def save(self, c_id: int, path: str, rad54mat: NDArray[uint8], rdh54mat: NDArray[uint8]) -> None:
         # save the occupancy matrix
-        npz_name: str = f"{self._filament_name}_occupancy_matrix_cell_{c_id}.npz"
         matrix = {
             "occupancy": self.mat,
             "rad54": rad54mat,
@@ -218,5 +216,4 @@ class Occupancy(object):
             "timepoints": np.array([self._n_timepoints]),
             "capture_every": np.array([self._capture_every]),
         }
-        npz_path = join(records_dir, npz_name)
-        np.savez_compressed(npz_path, **matrix)
+        np.savez_compressed(path, **matrix)

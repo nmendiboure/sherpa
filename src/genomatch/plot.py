@@ -172,11 +172,14 @@ def plot_bins_heatmap(
 
 
 def plot_trajectories(
-        track_npz: NpzFile,
+        track_npz: NpzFile | str,
         attr: str,
         outdir: str,
         plot_format = "png"
 ) -> None:
+
+    if isinstance(track_npz, str):
+        track_npz = np.load(track_npz, allow_pickle=True)
 
     name = track_npz["filament_name"][0]
     size = track_npz["filament_size"][0]
@@ -214,10 +217,13 @@ def plot_trajectories(
 
 
 def plot_occupancy(
-        occupancy_npz: NpzFile,
+        occupancy_npz: NpzFile | str,
         outdir: str,
         plot_format: str = "png"
 ) -> None:
+
+    if isinstance(occupancy_npz, str):
+        occupancy_npz = np.load(occupancy_npz, allow_pickle=True)
 
     mat = occupancy_npz["occupancy"]
     if np.max(mat) == 0 or np.isnan(np.max(mat)):
