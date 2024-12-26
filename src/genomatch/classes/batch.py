@@ -1,16 +1,16 @@
 import os
-from os.path import join
 import shutil
+import itertools
+import traceback
 import numpy as np
 import pandas as pd
-from numpy.lib.npyio import NpzFile
-import itertools
-from datetime import datetime
 from mpi4py import MPI
+from os.path import join
+from datetime import datetime
+from numpy.lib.npyio import NpzFile
 
 import genomatch.common.utils as utils
 import genomatch.common.log as log
-
 import genomatch.classes.simulation as sm
 import genomatch.classes.genome as gn
 import genomatch.classes.donor as dn
@@ -23,8 +23,12 @@ COMM = MPI.COMM_WORLD
 RANK = COMM.Get_rank()
 SIZE = COMM.Get_size()
 
+WORK_REQUEST = 100
+WORK = 200
+TERMINATE = 300
+ERROR = 400
 
-def run_simulation(simu: sm.Simu):
+def one_simulation(simu: sm.Simu):
     simu.run()
 
 
@@ -231,14 +235,80 @@ class Batch(object):
         """
 
         if RANK == 0:
-            logger.info(f"\n{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}")
+            logger.info(f"{datetime.now().strftime('%Y-%m-%d-%H:%M:%S')}")
             logger.info(f"Number of simulations : {len(self.simulations)}")
             logger.info(f"Number of MPI process : {SIZE}")
             logger.info(f"Number of cells per simu : {self.protocol.n_cells}")
-            logger.info(f"Number of timepoints per simu : {self.protocol.n_timepoints}")
+            logger.info(f"Number of timepoints per simu : {self.protocol.n_timepoints}\n")
 
-        for sim in self.simulations:
-            sim.run()
+        n_simu = len(self.simulations)
+        status = MPI.Status()
+
+        if SIZE == 1:
+            # Single-process mode (no MPI distribution)
+            for sim in self.simulations:
+                one_simulation(sim)
+
+        else:
+            if RANK == 0:
+                logger.info(f"Process {RANK} is the MASTER")
+                # ----------------------------------------------------
+                # MASTER process: responsible for distributing the work
+                # ----------------------------------------------------
+                task_list = list(range(n_simu))
+                num_workers = SIZE - 1
+                closed_workers = 0
+
+                while closed_workers < num_workers:
+                    # The master receives a message from any worker
+                    data = COMM.recv(source=MPI.ANY_SOURCE, tag=MPI.ANY_TAG, status=status)
+                    source = status.Get_source()
+                    tag = status.Get_tag()
+
+                    if tag == WORK_REQUEST:
+                        # A worker is requesting work
+                        if task_list:
+                            # Pop one cell index from the task list
+                            next_task = task_list.pop(0)
+                            COMM.send(next_task, dest=source, tag=WORK)
+                        else:
+                            # No more tasks left: instruct the worker to terminate
+                            COMM.send(None, dest=source, tag=TERMINATE)
+
+                    elif tag == TERMINATE:
+                        # A worker has finished and is shutting down
+                        closed_workers += 1
+
+                    elif tag == ERROR:
+                        # A worker encountered an exception
+                        logger.error(f"[MASTER] Worker {source} crashed with traceback:\n{data}")
+
+            else:
+                # --------------------------------------------------
+                # WORKER processes: request and process work in a loop
+                # --------------------------------------------------
+                while True:
+                    try:
+                        # Request work from the master
+                        COMM.send(None, dest=0, tag=WORK_REQUEST)
+                        task = COMM.recv(source=0, tag=MPI.ANY_TAG, status=status)
+                        tag = status.Get_tag()
+
+                        if tag == WORK:
+                            # Process the task
+                            one_simulation(self.simulations[task])
+                        elif tag == TERMINATE:
+                            # No more work left: terminate
+                            COMM.send(None, dest=0, tag=TERMINATE)
+                            break
+
+                    except Exception:
+                        # Catch any exception and send it back to the master
+                        error = traceback.format_exc()
+                        COMM.send(error, dest=0, tag=ERROR)
+
+        # Optional: synchronize all ranks here, if desired
+        COMM.Barrier()
 
         if RANK == 0:
             logger.info(f"\n{datetime.now().strftime('%Y-%m-%d--%H:%M:%S')}")

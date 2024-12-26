@@ -2,21 +2,16 @@ import os
 import gc
 import sys
 import copy
-# import time
-import numpy
 import shutil
 import random
 import tarfile
 import cProfile
-import traceback
-
-from os.path import join
-from datetime import datetime
-from tqdm.auto import tqdm
-
-
 import numpy as np
 from mpi4py import MPI
+from os.path import join
+from tqdm.auto import tqdm
+from datetime import datetime
+
 
 import genomatch.classes.genome as gn
 import genomatch.classes.donor as dn
@@ -35,15 +30,8 @@ COMM = MPI.COMM_WORLD
 RANK = COMM.Get_rank()
 SIZE = COMM.Get_size()
 
-WORK_REQUEST = 1
-WORK = 2
-TERMINATE = 3
-ERROR = 4
-
-
 DSB_CHR = 5
 DSB_SITE = 116167
-
 
 
 class Simu(object):
@@ -70,10 +58,8 @@ class Simu(object):
         self._idx_to_donor: dict[int, str] = {}
         self._donor_to_idx: dict[str, int] = {}
         self._bins_names = []
-
         self._cells_to_plot: list[int] = []
-
-        self._tdqm: dict[str, tqdm] = {}
+        self._tqdm: dict[str, tqdm] = {}
 
     def set_genome(self, genome: gn.Genome):
         if not isinstance(genome, gn.Genome):
@@ -143,41 +129,27 @@ class Simu(object):
 
     def _build_tqdm(self):
         #  Whole simulation Progressbars
-        self._tdqm["n"] = tqdm(
-            total=self.protocol.n_cells * len(self.filaments) * self.protocol.n_timepoints,
-            position=0,
-            desc='Simulation',
-            leave=True,
-            colour='yellow',
-            bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
+        n_tot = self.protocol.n_cells * len(self.filaments) * self.protocol.n_timepoints
+        bar_format = '{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}'
+        self._tqdm["n"] = tqdm(
+            total=n_tot, position=0, desc='Simulation', leave=True, colour='yellow', bar_format=bar_format
+        )
 
         #  Cell Progressbar
-        self._tdqm["c"] = tqdm(
-            total=self.protocol.n_cells,
-            position=1,
-            desc='Cell',
-            leave=True,
-            colour='green',
-            bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
+        self._tqdm["c"] = tqdm(
+            total=self.protocol.n_cells, position=1, desc='Cell', leave=True, colour='green', bar_format=bar_format
+        )
 
         #  Filament Progressbar
-        self._tdqm["f"] = tqdm(
-            total=len(self.filaments),
-            position=2,
-            desc='Filament',
-            leave=True,
-            colour='blue',
-            bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
+        self._tqdm["f"] = tqdm(
+            total=len(self.filaments), position=2, desc='Filament', leave=True, colour='blue', bar_format=bar_format
+        )
 
         #  Time step Progressbar
-        # self._tdqm["t"] = [tqdm(
-        #     total=self.protocol.n_timepoints,
-        #     position=3,
-        #     desc='Time point',
-        #     leave=True,
-        #     colour='red',
-        #     bar_format='{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}')
-        # ] * (SIZE - 1)
+        self._tqdm["t"] = tqdm(
+            total=self.protocol.n_timepoints, position=3, desc='Time point',
+            leave=True, colour='red', bar_format=bar_format
+        )
 
 
     def compress(self):
@@ -214,9 +186,6 @@ class Simu(object):
     """
 
     def one_filament(self, filament: fl.Filament) -> None:
-        if RANK == 0:
-            logger.info(f"Scheduling filament {filament.name} for simulation")
-
         filament.occupancy = tr.Occupancy(
             n_tp=self.protocol.n_timepoints,
             capture=self.protocol.capture_every,
@@ -224,92 +193,17 @@ class Simu(object):
             flt_name=filament.name,
         )
 
-        n_cells = self.protocol.n_cells
-        status = MPI.Status()
+        if self.protocol.taqaddum:
+            self._tqdm["c"].reset()
 
-        if SIZE == 1:
-            # Single-process mode (no MPI distribution)
-            for cell in range(n_cells):
-                self.one_cell(filament, cell)
+        for cell in range(self.protocol.n_cells):
+            self.one_cell(filament, cell)
+            if self.protocol.taqaddum:
+                self._tqdm["c"].update(1)
 
-        else:
-            if RANK == 0:
-                # ----------------------------------------------------
-                # MASTER process: responsible for distributing the work
-                # ----------------------------------------------------
-                task_list = list(range(n_cells))
-                num_workers = SIZE - 1
-                closed_workers = 0
-
-                while closed_workers < num_workers:
-                    # The master receives a message from any worker
-                    data = COMM.recv(source=MPI.ANY_SOURCE, tag=MPI.ANY_TAG, status=status)
-                    source = status.Get_source()
-                    tag = status.Get_tag()
-
-                    if tag == WORK_REQUEST:
-                        # A worker is requesting work
-                        if task_list:
-                            # Pop one cell index from the task list
-                            next_task = task_list.pop(0)
-                            COMM.send(next_task, dest=source, tag=WORK)
-                        else:
-                            # No more tasks left: instruct the worker to terminate
-                            COMM.send(None, dest=source, tag=TERMINATE)
-
-                    elif tag == TERMINATE:
-                        # A worker has finished and is shutting down
-                        closed_workers += 1
-
-                    elif tag == ERROR:
-                        # A worker encountered an exception
-                        logger.error(f"[MASTER] Worker {source} crashed with traceback:\n{data}")
-
-            else:
-                # --------------------------------------------------
-                # WORKER processes: request and process work in a loop
-                # --------------------------------------------------
-                while True:
-                    try:
-                        # Send a WORK_REQUEST to the master
-                        COMM.send(None, dest=0, tag=WORK_REQUEST)
-                        # Receive either a WORK assignment or a TERMINATE command
-                        task = COMM.recv(source=0, tag=MPI.ANY_TAG, status=status)
-                        tag = status.Get_tag()
-
-                        if tag == WORK:
-                            # We received a cell index to process
-                            cell = task
-                            self.one_cell(filament, cell)
-
-                        elif tag == TERMINATE:
-                            # The master signals that there's no more work
-                            COMM.send(None, dest=0, tag=TERMINATE)
-                            break
-
-                    except Exception:
-                        # Catch any other errors (MPI issues, etc.) and inform the master
-                        full_trace = traceback.format_exc()
-                        COMM.send(full_trace, dest=0, tag=ERROR)
-                        break
-
-        # Optional: synchronize all ranks here, if desired
-        COMM.Barrier()
-
-        # Post-processing: only rank 0 performs this step
-        if RANK == 0:
-            logger.info(f"Finished running filament {filament.name}")
-            logger.info(f"Running aggregated for filament {filament.name}")
-
-        pp.aggregate_and_plot(
-            self.dirs['records'],
-            self.dirs['plots'],
-            self.protocol.plot_format
-        )
-
+        pp.aggregate_and_plot(self.dirs['records'], self.dirs['plots'], self.protocol.plot_format)
 
     def one_cell(self, filament_read_only: fl.Filament, cell: int) -> None:
-        logger.info(f"Process {RANK} : Started Running cell #{cell}")
 
         # ALIAS
         filament = copy.deepcopy(filament_read_only)
@@ -326,7 +220,7 @@ class Simu(object):
             flt_idx=self._filament_to_idx[filament.name],
             cell_idx=cell
         )
-        numpy.random.seed(seed)
+        np.random.seed(seed)
         random.seed(seed)
 
         track = tr.SingleTrack(
@@ -358,6 +252,11 @@ class Simu(object):
         )
 
         t_end = n_timepoints
+
+        if self.protocol.taqaddum:
+            self._tqdm["t"].reset()
+            self._tqdm["t"].n =  t_start // capture_every * capture_every
+            self._tqdm["n"].update(t_start // capture_every * capture_every)
 
         # Initially the filament is located near to DSB
         filament.move(0, self.hicmap, dsb_bin_idx, "proximal", track)
@@ -451,10 +350,16 @@ class Simu(object):
                     filament=filament,
                     track=track,
                 )
+                if self.protocol.taqaddum:
+                    self._tqdm["t"].update(capture_every)
+                    self._tqdm["n"].update(capture_every)
 
             h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = filament.get_total_trials(1, 1, 1, 2, 1)
 
             if recombination:
+                if self.protocol.taqaddum:
+                    self._tqdm["t"].n = n_timepoints
+                    self._tqdm["n"].update(n_timepoints - ((t // capture_every) * capture_every) + capture_every)
                 break
 
         track.summarize()
@@ -464,8 +369,6 @@ class Simu(object):
         track.save_traj(npz_traj_path)
 
         if cell in self._cells_to_plot:
-            logger.info(f"Process {RANK} : Plotting cell #{cell} trajectories")
-
             # individual trajectory plot
             traj_attr: list[str] = [
                 "n_bp_associated", "n_bp_homologous", "n_bp_heterologous",
@@ -499,50 +402,47 @@ class Simu(object):
         del filament
         del track
         gc.collect()
-        logger.info(f"Process {RANK} : Finished running cell #{cell}")
 
     def run(self):
         # init
-        if RANK == 0:
-            self._cells_to_plot = random.sample(
-                range(self.protocol.n_cells),
-                min(self.protocol.n_traj_cell, self.protocol.n_cells)
-            )
+        self._cells_to_plot = random.sample(
+            range(self.protocol.n_cells),
+            min(self.protocol.n_traj_cell, self.protocol.n_cells)
+        )
 
-            self._build_dirs()
+        self._build_dirs()
 
-            logger.info(f"Running simulation #{self.id} with barcode {self.barcode}\n")
-            now = datetime.now()
-            dt_string = now.strftime("%Y-%m-%d--%H:%M:%S")
-            logger.info(f"{dt_string}")
+        now = datetime.now()
+        dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
+        logger.info(f"Process {RANK}: Running simulation #{self.id} with barcode {self.barcode} -- {dt_string}")
 
-            profiler = None
-            if self.protocol.profiler:
-                profiler = cProfile.Profile()
-                profiler.enable()
+        profiler = None
+        if self.protocol.profiler:
+            profiler = cProfile.Profile()
+            profiler.enable()
 
-            if self.protocol.taqaddum:
-                self._build_tqdm()
+        if self.protocol.taqaddum:
+            self._build_tqdm()
+            self._tqdm["f"].reset()
 
-        else:
-            self._cells_to_plot = None
-            self.dirs = None
-            self.filaments = None
-
-        # Broadcast shared data to all processes
-        self._cells_to_plot = COMM.bcast(self._cells_to_plot, root=0)
-        self.dirs = COMM.bcast(self.dirs, root=0)
-        self.filaments = COMM.bcast(self.filaments, root=0)
-
+        # Run the simulation, per filament, per cell
         for filament in self.filaments:
             self.one_filament(filament)
-
+            if self.protocol.taqaddum:
+                self._tqdm["f"].update(1)
 
         # Finalize
-        if RANK == 0:
-            if self.protocol.profiler:
-                profiler.disable()
-                profiler.dump_stats(join(self.dirs['simu'], self.barcode + '.prof'))
+        if self.protocol.taqaddum:
+            for key in self._tqdm.keys():
+                self._tqdm[key].close()
 
-            if self.protocol.compress:
-                self.compress()
+        if self.protocol.profiler:
+            profiler.disable()
+            profiler.dump_stats(join(self.dirs['simu'], self.barcode + '.prof'))
+
+        if self.protocol.compress:
+            self.compress()
+
+        now = datetime.now()
+        dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
+        logger.info(f"Process {RANK} : Finished simulation #{self.id} with barcode {self.barcode} -- {dt_string}")
