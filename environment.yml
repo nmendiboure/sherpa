@@ -5,5 +5,5 @@ channels:
 dependencies:
   - mpi4py=4.0.1
   - pip>=24
-  - python=3.13
+  - python=3.12
   - python-build=1.2.2.post1

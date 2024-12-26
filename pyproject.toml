@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=73.0.0", "wheel"]
+requires = ["setuptools>=74.0.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -25,7 +25,7 @@ classifiers = [
     "Operating System :: Unix",
     "Operating System :: MacOS"
 ]
-requires-python = "~=3.13"
+requires-python = "~=3.12"
 
 [project.urls]
 Homepage = "https://github.com/nmendiboure/genomatch"
