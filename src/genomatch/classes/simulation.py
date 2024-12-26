@@ -445,4 +445,4 @@ class Simu(object):
 
         now = datetime.now()
         dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
-        logger.info(f"Process {RANK} : Finished simulation #{self.id} with barcode {self.barcode} -- {dt_string}")
+        logger.info(f"Process {RANK}: Finished simulation #{self.id} with barcode {self.barcode} -- {dt_string}")
