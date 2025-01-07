@@ -11,15 +11,14 @@ from mpi4py import MPI
 from os.path import join
 from datetime import datetime
 
-
-import genomatch.classes.genome as gn
-import genomatch.classes.donor as dn
 import genomatch.classes.filament as fl
 import genomatch.classes.protocol as pt
+import genomatch.classes.genome as gn
+import genomatch.classes.donor as dn
 import genomatch.classes.track as tr
 import genomatch.common.log as log
-import genomatch.core as core
 import genomatch.postprocess as pp
+import genomatch.core as core
 import genomatch.plot as plot
 
 logger = log.logger
