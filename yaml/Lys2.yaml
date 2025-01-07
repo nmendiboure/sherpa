@@ -2,7 +2,7 @@ batch:
   name: LYS2
   params:
     seed: 1999
-    n_timepoints: 200000
+    n_timepoints: 100000
     exo1_speed_bph: 4000
     tot_time_h: 4
     capture_every: 100
@@ -57,7 +57,7 @@ simulations:
       kext: 0.6
       koff1: 0.01
       koff2: 0.001
-      kre: 0.05
+      kre: 0.0005
       kdist: 0.01
       kproxi: 0.0005
       n_rad54: 4

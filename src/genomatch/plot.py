@@ -7,9 +7,8 @@ from plotly import graph_objects as go
 from plotly.subplots import make_subplots
 import genomatch.common.utils as utils
 
-DEFAULT_WIDTH = 1800
+DEFAULT_WIDTH = 1400
 DEFAULT_HEIGHT = 1000
-DEFAULT_CONVOLUTION = 10
 DEFAULT_COLOR_SCALE = 'viridis'
 
 
@@ -33,7 +32,7 @@ def plot_aggregated_dlc(
         outdir: str,
         width: int = DEFAULT_WIDTH,
         height: int = DEFAULT_HEIGHT,
-        convolution: int = DEFAULT_CONVOLUTION,
+        convolution: int = 0,
         plot_format: str = "png"
 ) -> None:
     for ii_d, donor in enumerate(donors):
@@ -58,8 +57,8 @@ def plot_aggregated_dlc(
 
         fig.update_layout(
             title=dict(text=title, font=dict(size=32), x=0.5),
-            xaxis_title=dict(text="Time (no. unit)", font=dict(size=28), standoff=20),
-            yaxis_title=dict(text="Probability of detection (%)", font=dict(size=28), standoff=50),
+            xaxis_title=dict(text="Time (no. unit)", font=dict(size=28), standoff=25),
+            yaxis_title=dict(text="Probability of detection (%)", font=dict(size=28), standoff=25),
             plot_bgcolor='white',
             xaxis=dict(tickfont=dict(size=26), showgrid=True, gridcolor='lightgray'),
             yaxis=dict(tickfont=dict(size=26), showgrid=True, gridcolor='lightgray'),
@@ -110,7 +109,16 @@ def plot_bins_heatmap(
         specs=[[{'type': 'heatmap'}], [{'type': 'bar'}]]
     )
 
-    heatmap = go.Heatmap(z=z, x=x, y=y, colorscale=color_scale, zmin=z_min, zmax=z_max, showscale=True)
+    heatmap = go.Heatmap(
+        z=z,
+        x=x,
+        y=y,
+        colorscale=color_scale,
+        zmin=z_min,
+        zmax=z_max,
+        showscale=True,
+        colorbar=dict(tickfont=dict(size=26))
+    )
 
     x_colors = []
     chr_ticks = []
@@ -147,7 +155,7 @@ def plot_bins_heatmap(
 
     fig.update_layout(
         title=dict(text=f"{filament_name} {attr} contacts per chromosome bins over time", font=dict(size=32), x=0.5),
-        yaxis_title=dict(text="Time (no. unit)", font=dict(size=28), standoff=50),
+        yaxis_title=dict(text="Time (no. unit)", font=dict(size=28), standoff=25),
         xaxis=dict(
             showticklabels=False,
             tickvals=chr_ticks_pos,
@@ -158,7 +166,7 @@ def plot_bins_heatmap(
             tickmode="array",
             tickvals=chr_ticks_pos,
             ticktext=ticktext_chr,
-            tickfont=dict(size=26)
+            tickfont=dict(size=30)
         ),
         yaxis=dict(tickfont=dict(size=26)),
         yaxis2=dict(showticklabels=False),
@@ -206,8 +214,8 @@ def plot_trajectories(
 
     fig.update_layout(
         title=dict(text=f"Trajectory of {name}, cell {cell_id}", font=dict(size=32), x=0.5),
-        xaxis_title=dict(text="Time (no. unit)", font=dict(size=28), standoff=20),
-        yaxis_title=dict(text=f"{attr} count", font=dict(size=28), standoff=50),
+        xaxis_title=dict(text="Time (no. unit)", font=dict(size=28), standoff=25),
+        yaxis_title=dict(text=f"{attr} count", font=dict(size=28), standoff=25),
         plot_bgcolor='white',
         xaxis=dict(tickfont=dict(size=26), showgrid=True, gridcolor='lightgray'),
         yaxis=dict(tickfont=dict(size=26), showgrid=True, gridcolor='lightgray'),
@@ -274,10 +282,10 @@ def plot_occupancy(
 
     fig = go.Figure(data=[heatmap_data, prot54_scatter])
     fig.update_layout(
-        title=dict(text=f"Occupancy matrix of {flt_name}, cell {c_id}", font=dict(size=32), x=0.5),
+        title=dict(text=f"Occupancy matrix of {flt_name}, cell {c_id}", font=dict(size=32), x=0.5, y=0.99),
         width=DEFAULT_WIDTH,
         height=DEFAULT_HEIGHT,
-        margin=dict(l=100, r=60, t=150, b=80),
+        margin=dict(l=100, r=20, t=120, b=80),
         plot_bgcolor='rgb(255,255,255)'
     )
 
@@ -296,44 +304,44 @@ def plot_occupancy(
         tickmode='array',
         tickvals=y_tickvals,
         ticktext=y_ticktext,
-        tickfont=dict(size=22)
+        tickfont=dict(size=26)
     )
 
-    legend_x, legend_y = 0.2, 1.04
+    legend_x, legend_y = 0.05, 1.06
     square_size = 0.026
-    gap = 0.06
+    gap = 0.10
 
     all_colors = colors_mat | colors_prot54
     for i, (state, color) in enumerate(all_colors.items()):
         fig.add_shape(type="rect",
-                      x0=legend_x + i * (square_size + gap + 0.05),
-                      x1=legend_x + square_size + i * (square_size + gap + 0.05),
+                      x0=legend_x + i * (square_size + gap),
+                      x1=legend_x + square_size + i * (square_size + gap),
                       y0=legend_y, y1=legend_y + square_size,
                       xref="paper", yref="paper",
                       fillcolor=color,
                       line=dict(width=0))
 
         fig.add_shape(type="rect",
-                      x0=legend_x + i * (square_size + gap + 0.05),
-                      x1=legend_x + square_size + i * (square_size + gap + 0.05),
+                      x0=legend_x + i * (square_size + gap),
+                      x1=legend_x + square_size + i * (square_size + gap),
                       y0=legend_y, y1=legend_y + square_size,
                       xref="paper", yref="paper",
                       fillcolor=color,
                       line=dict(color="black", width=1))
 
-        fig.add_annotation(x=legend_x + i * (square_size + gap + 0.05),
+        fig.add_annotation(x=legend_x + i * (square_size + gap),
                            y=legend_y,
                            xref="paper", yref="paper",
                            text={0: "Free site",
                                  1: "Heterologous",
                                  2: "Homologous",
-                                 3: "Heterologous D-loop",
-                                 4: "Homologous D-loop",
+                                 3: "Hetero D-loop",
+                                 4: "Homo D-loop",
                                  5: "RAD54",
                                  6: "RDH54"}[state],
                            showarrow=False,
                            xanchor="left",
-                           font=dict(size=26, family="Arial Bold"))
+                           font=dict(size=20, family="Arial"))
 
     fig.write_image(output_path, format=plot_format, scale=1.4)
 
