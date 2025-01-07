@@ -7,8 +7,8 @@ from plotly import graph_objects as go
 from plotly.subplots import make_subplots
 import genomatch.common.utils as utils
 
-DEFAULT_WIDTH = 1920
-DEFAULT_HEIGHT = 1080
+DEFAULT_WIDTH = 1800
+DEFAULT_HEIGHT = 1000
 DEFAULT_CONVOLUTION = 10
 DEFAULT_COLOR_SCALE = 'viridis'
 
@@ -27,7 +27,7 @@ def get_color(color, text):
 
 
 def plot_aggregated_dlc(
-        mat: np.array(float64),
+        mat: np.array,
         donors: list[str],
         filament_name: str,
         outdir: str,
@@ -36,7 +36,6 @@ def plot_aggregated_dlc(
         convolution: int = DEFAULT_CONVOLUTION,
         plot_format: str = "png"
 ) -> None:
-
     for ii_d, donor in enumerate(donors):
         mat1d = mat[ii_d, :].copy()
         if convolution > 0:
@@ -48,30 +47,32 @@ def plot_aggregated_dlc(
                 x=np.arange(len(mat1d)),
                 y=mat1d,
                 mode='lines',
-                line=dict(color='darkgreen'),  # Setting the line color to dark green
+                line=dict(color='darkgreen'),
                 name=donor
             )
         )
 
         title = f"Aggregated Dloop Capture on {donor}, probability of experimental detection over time"
         if convolution > 0:
-            title += f", convoluted with a moving average of {convolution} points"
+            title += f"<br>convoluted with a moving average of {convolution} points"
 
         fig.update_layout(
-            title=dict(text=title, font=dict(size=22)),
-            xaxis_title=dict(text="Time (no. unit)", font=dict(size=22)),
-            yaxis_title=dict(text="Probability of detection (%)", font=dict(size=22)),
-            plot_bgcolor='white',  # Removing the gray background
-            xaxis=dict(tickfont=dict(size=18)),
-            yaxis=dict(tickfont=dict(size=18), ),
+            title=dict(text=title, font=dict(size=32), x=0.5),
+            xaxis_title=dict(text="Time (no. unit)", font=dict(size=28), standoff=20),
+            yaxis_title=dict(text="Probability of detection (%)", font=dict(size=28), standoff=50),
+            plot_bgcolor='white',
+            xaxis=dict(tickfont=dict(size=26), showgrid=True, gridcolor='lightgray'),
+            yaxis=dict(tickfont=dict(size=26), showgrid=True, gridcolor='lightgray'),
             width=width,
-            height=height
+            height=height,
+            margin=dict(l=100, r=100, t=100, b=100)
         )
 
-        output_path = join(outdir, f"{filament_name}_on_{donor}_aggregated.{plot_format}")
+        output_path = join(outdir, f"{filament_name}_on_{donor}_dlc_aggregated.{plot_format}")
         if convolution > 0:
             output_path = output_path.replace(f'.{plot_format}', f'_convoluted_{convolution}.{plot_format}')
         fig.write_image(output_path, format=plot_format, scale=2)
+
 
 
 def plot_bins_heatmap(
@@ -145,29 +146,31 @@ def plot_bins_heatmap(
     ticktext_chr = [get_color(v, k) for k, v in keys.items()]
 
     fig.update_layout(
-        title=dict(text=f"{filament_name} {attr} contacts per chromosome bins over time", font=dict(size=26)),
-        yaxis_title=dict(text="Time (no. unit)", font=dict(size=24)),
+        title=dict(text=f"{filament_name} {attr} contacts per chromosome bins over time", font=dict(size=32), x=0.5),
+        yaxis_title=dict(text="Time (no. unit)", font=dict(size=28), standoff=50),
         xaxis=dict(
             showticklabels=False,
             tickvals=chr_ticks_pos,
-            ticktext=[f"chr{i + 1}" for i in chr_ticks]
+            ticktext=[f"chr{i + 1}" for i in chr_ticks],
+            tickfont = dict(size=26)
         ),
         xaxis2=dict(
             tickmode="array",
             tickvals=chr_ticks_pos,
             ticktext=ticktext_chr,
-            tickfont=dict(size=16)
+            tickfont=dict(size=26)
         ),
-        yaxis=dict(tickfont=dict(size=15)),
+        yaxis=dict(tickfont=dict(size=26)),
         yaxis2=dict(showticklabels=False),
         xaxis_showgrid=False,
         yaxis_showgrid=False,
         width=width,
         height=height,
-        plot_bgcolor='rgb(255,255,255)'
+        plot_bgcolor='rgb(255,255,255)',
+        margin=dict(l=100, r=100, t=100, b=100)
     )
 
-    output_path = join(plots_dir, f"{filament_name}_bins_contacts_{attr}.{plot_format}")
+    output_path = join(plots_dir, f"{filament_name}_{attr}.{plot_format}")
     fig.write_image(output_path, format=plot_format, scale=2)
 
 
@@ -202,12 +205,12 @@ def plot_trajectories(
     )
 
     fig.update_layout(
-        title=dict(text=f"Trajectory of {name}, cell {cell_id}", font=dict(size=24)),
-        xaxis_title=dict(text="Time (no. unit)", font=dict(size=22)),
-        yaxis_title=dict(text=f"{attr} count", font=dict(size=22)),
+        title=dict(text=f"Trajectory of {name}, cell {cell_id}", font=dict(size=32), x=0.5),
+        xaxis_title=dict(text="Time (no. unit)", font=dict(size=28), standoff=20),
+        yaxis_title=dict(text=f"{attr} count", font=dict(size=28), standoff=50),
         plot_bgcolor='white',
-        xaxis=dict(tickfont=dict(size=18)),
-        yaxis=dict(tickfont=dict(size=18)),
+        xaxis=dict(tickfont=dict(size=26), showgrid=True, gridcolor='lightgray'),
+        yaxis=dict(tickfont=dict(size=26), showgrid=True, gridcolor='lightgray'),
         yaxis_range=[0, y_max],
         width=DEFAULT_WIDTH,
         height=DEFAULT_HEIGHT
@@ -271,34 +274,34 @@ def plot_occupancy(
 
     fig = go.Figure(data=[heatmap_data, prot54_scatter])
     fig.update_layout(
-        title=dict(text=f"Occupancy matrix of {flt_name}, cell {c_id}", font=dict(size=24)),
+        title=dict(text=f"Occupancy matrix of {flt_name}, cell {c_id}", font=dict(size=32), x=0.5),
         width=DEFAULT_WIDTH,
         height=DEFAULT_HEIGHT,
-        margin=dict(l=60, r=50, t=100, b=50),
+        margin=dict(l=100, r=60, t=150, b=80),
         plot_bgcolor='rgb(255,255,255)'
     )
 
     fig.update_xaxes(
-        title=dict(text='ssDNA filament length (nt)', font=dict(size=24)),
+        title=dict(text='ssDNA filament length (nt)', font=dict(size=28)),
         range=[0, mat.shape[1]],
-        tickfont=dict(size=16)
+        tickfont=dict(size=26)
     )
 
     y_range = [mat.shape[0], 0]
     y_tickvals = np.arange(0, mat.shape[0], 100)[::-1]
     y_ticktext = np.array([str(i * capture_every) for i in y_tickvals])
     fig.update_yaxes(
-        title=dict(text='Time (no. unit)', font=dict(size=24)),
+        title=dict(text='Time (no. unit)', font=dict(size=28)),
         range=y_range,
         tickmode='array',
         tickvals=y_tickvals,
         ticktext=y_ticktext,
-        tickfont=dict(size=16)
+        tickfont=dict(size=22)
     )
 
-    legend_x, legend_y = 0.3, 1.04
+    legend_x, legend_y = 0.2, 1.04
     square_size = 0.026
-    gap = 0.04
+    gap = 0.06
 
     all_colors = colors_mat | colors_prot54
     for i, (state, color) in enumerate(all_colors.items()):
@@ -330,7 +333,7 @@ def plot_occupancy(
                                  6: "RDH54"}[state],
                            showarrow=False,
                            xanchor="left",
-                           font=dict(size=22, family="Arial Bold"))
+                           font=dict(size=26, family="Arial Bold"))
 
     fig.write_image(output_path, format=plot_format, scale=2)
 

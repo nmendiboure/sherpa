@@ -9,7 +9,6 @@ import cProfile
 import numpy as np
 from mpi4py import MPI
 from os.path import join
-from tqdm.auto import tqdm
 from datetime import datetime
 
 
@@ -59,7 +58,6 @@ class Simu(object):
         self._donor_to_idx: dict[str, int] = {}
         self._bins_names = []
         self._cells_to_plot: list[int] = []
-        self._tqdm: dict[str, tqdm] = {}
 
     def set_genome(self, genome: gn.Genome):
         if not isinstance(genome, gn.Genome):
@@ -97,7 +95,7 @@ class Simu(object):
         simu_protocol_path = join(self.dirs['simu'], "simu-params.txt")
         simu_protocol = open(simu_protocol_path, "w")
 
-        simu_protocol.write(f'kon\t{self.protocol.kon}\n')
+        simu_protocol.write(f'kon\t{self.protocol.kon1}\n')
         simu_protocol.write(f'kon2\t{self.protocol.kon2}\n')
         simu_protocol.write(f'kext\t{self.protocol.kext}\n')
         simu_protocol.write(f'koff1\t{self.protocol.koff1}\n')
@@ -126,30 +124,6 @@ class Simu(object):
         os.makedirs(self.dirs['records'], exist_ok=True)
         os.makedirs(self.dirs['plots'], exist_ok=True)
         self.make_logfile()
-
-    def _build_tqdm(self):
-        #  Whole simulation Progressbars
-        n_tot = self.protocol.n_cells * len(self.filaments) * self.protocol.n_timepoints
-        bar_format = '{desc:<12}{percentage:3.0f}%|{bar:50}{r_bar}'
-        self._tqdm["n"] = tqdm(
-            total=n_tot, position=0, desc='Simulation', leave=True, colour='yellow', bar_format=bar_format
-        )
-
-        #  Cell Progressbar
-        self._tqdm["c"] = tqdm(
-            total=self.protocol.n_cells, position=1, desc='Cell', leave=True, colour='green', bar_format=bar_format
-        )
-
-        #  Filament Progressbar
-        self._tqdm["f"] = tqdm(
-            total=len(self.filaments), position=2, desc='Filament', leave=True, colour='blue', bar_format=bar_format
-        )
-
-        #  Time step Progressbar
-        self._tqdm["t"] = tqdm(
-            total=self.protocol.n_timepoints, position=3, desc='Time point',
-            leave=True, colour='red', bar_format=bar_format
-        )
 
 
     def compress(self):
@@ -193,13 +167,8 @@ class Simu(object):
             flt_name=filament.name,
         )
 
-        if self.protocol.taqaddum:
-            self._tqdm["c"].reset()
-
         for cell in range(self.protocol.n_cells):
             self.one_cell(filament, cell)
-            if self.protocol.taqaddum:
-                self._tqdm["c"].update(1)
 
         pp.aggregate_and_plot(self.dirs['records'], self.dirs['plots'], self.protocol.plot_format)
 
@@ -253,11 +222,6 @@ class Simu(object):
 
         t_end = n_timepoints
 
-        if self.protocol.taqaddum:
-            self._tqdm["t"].reset()
-            self._tqdm["t"].n =  t_start // capture_every * capture_every
-            self._tqdm["n"].update(t_start // capture_every * capture_every)
-
         # Initially the filament is located near to DSB
         filament.move(0, self.hicmap, dsb_bin_idx, "proximal", track)
 
@@ -289,7 +253,7 @@ class Simu(object):
                         genome=self.genome,
                         filament=filament,
                         t=t,
-                        kon=self.protocol.kon,
+                        kon=self.protocol.kon1,
                         donors=self.donors,
                         track=track
                     )
@@ -350,16 +314,10 @@ class Simu(object):
                     filament=filament,
                     track=track,
                 )
-                if self.protocol.taqaddum:
-                    self._tqdm["t"].update(capture_every)
-                    self._tqdm["n"].update(capture_every)
 
             h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = filament.get_total_trials(1, 1, 1, 2, 1)
 
             if recombination:
-                if self.protocol.taqaddum:
-                    self._tqdm["t"].n = n_timepoints
-                    self._tqdm["n"].update(n_timepoints - ((t // capture_every) * capture_every) + capture_every)
                 break
 
         track.summarize()
@@ -369,6 +327,8 @@ class Simu(object):
         track.save_traj(npz_traj_path)
 
         if cell in self._cells_to_plot:
+            to_plot = self.protocol.plot_types
+
             # individual trajectory plot
             traj_attr: list[str] = [
                 "n_bp_associated", "n_bp_homologous", "n_bp_heterologous",
@@ -376,7 +336,8 @@ class Simu(object):
             ]
             npz_traj = np.load(npz_traj_path, allow_pickle=True)
             for attr in traj_attr:
-                plot.plot_trajectories(npz_traj, attr, self.dirs['plots'], self.protocol.plot_format)
+                if attr in to_plot:
+                    plot.plot_trajectories(npz_traj, attr, self.dirs['plots'], self.protocol.plot_format)
 
             # occupancy matrix
             occu_npz_path = join(self.dirs["records"], f"{filament.name}_occupancy_matrix_cell_{cell}.npz")
@@ -387,17 +348,20 @@ class Simu(object):
                 rdh54mat=filament.rdh54_matrix
             )
 
-            plot.plot_occupancy(occu_npz_path, self.dirs["plots"], self.protocol.plot_format)
-            plot.plot_bins_heatmap(
-                mat=npz_traj["bins_contacts"],
-                attr=f"cell_{cell}",
-                bins=self.genome.bins_names,
-                filament_name=filament.name,
-                plots_dir=self.dirs["plots"],
-                capture_every=capture_every,
-                timepoints=n_timepoints,
-                plot_format=self.protocol.plot_format
-            )
+            if "occupancy_states_cell" in to_plot:
+                plot.plot_occupancy(occu_npz_path, self.dirs["plots"], self.protocol.plot_format)
+
+            if "bins_contacts_cell" in to_plot:
+                plot.plot_bins_heatmap(
+                    mat=npz_traj["bins_contacts"],
+                    attr=f"bins_contacts_cell_{cell}",
+                    bins=self.genome.bins_names,
+                    filament_name=filament.name,
+                    plots_dir=self.dirs["plots"],
+                    capture_every=capture_every,
+                    timepoints=n_timepoints,
+                    plot_format=self.protocol.plot_format
+                )
 
         del filament
         del track
@@ -421,21 +385,11 @@ class Simu(object):
             profiler = cProfile.Profile()
             profiler.enable()
 
-        if self.protocol.taqaddum:
-            self._build_tqdm()
-            self._tqdm["f"].reset()
-
         # Run the simulation, per filament, per cell
         for filament in self.filaments:
             self.one_filament(filament)
-            if self.protocol.taqaddum:
-                self._tqdm["f"].update(1)
 
         # Finalize
-        if self.protocol.taqaddum:
-            for key in self._tqdm.keys():
-                self._tqdm[key].close()
-
         if self.protocol.profiler:
             profiler.disable()
             profiler.dump_stats(join(self.dirs['simu'], self.barcode + '.prof'))

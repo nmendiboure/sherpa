@@ -57,7 +57,11 @@ def aggregate_and_plot(
         records_dir: str,
         plots_dir: str,
         plot_format: str = "png",
+        plots_list=None
 ) -> None:
+
+    if plots_list is None:
+        plots_list = ["bins_contacts_aggregated", "bins_contacts_dloops_aggregated", "dlc_aggregated"]
 
     if not os.path.exists(records_dir):
         raise FileNotFoundError(f"Records directory {records_dir} not found.")
@@ -114,7 +118,7 @@ def aggregate_and_plot(
     aggr_args = {
         "aggr_dlc": aggr_dlc,
         "bins_contacts": aggr_bins_contacts,
-        "bins_contacts_dloops_only": aggr_bins_contacts_dloops_only,
+        "bins_contacts_dloops_aggregated": aggr_bins_contacts_dloops_only,
         "filament_name": np.array([filament_name]),
         "capture_every": np.array([capture_every]),
         "timepoints": np.array([timepoints]),
@@ -125,32 +129,34 @@ def aggregate_and_plot(
     np.savez_compressed(join(records_dir, f"{filament_name}_aggregated.npz"), **aggr_args)
 
     for convo in [0, 500, 1000, 2000, 3000, 4000]:
-        plot.plot_aggregated_dlc(
-            mat=aggr_dlc,
-            donors=donors_names,
-            filament_name=filament_name,
-            outdir=plots_dir,
-            convolution=convo,
-            plot_format=plot_format
-        )
+        if "dlc_aggregated" in plots_list:
+            plot.plot_aggregated_dlc(
+                mat=aggr_dlc,
+                donors=donors_names,
+                filament_name=filament_name,
+                outdir=plots_dir,
+                convolution=convo,
+                plot_format=plot_format
+            )
 
     mats = [aggr_bins_contacts, aggr_bins_contacts_dloops_only]
-    attrs = ["aggregated", "dloops_only"]
+    attrs = ["bins_contacts_aggregated", "bins_contacts_dloops_aggregated"]
     for (mat, attr) in zip(mats, attrs):
-        plot.plot_bins_heatmap(
-            mat=mat,
-            attr=attr,
-            bins=bins_names,
-            filament_name=filament_name,
-            plots_dir=plots_dir,
-            capture_every=capture_every,
-            timepoints=timepoints,
-            log_scale=True if n_cells > 200 else False,
-            plot_format=plot_format
-        )
+        if attr in plots_list:
+            plot.plot_bins_heatmap(
+                mat=mat,
+                attr=attr,
+                bins=bins_names,
+                filament_name=filament_name,
+                plots_dir=plots_dir,
+                capture_every=capture_every,
+                timepoints=timepoints,
+                log_scale=True if n_cells > 200 else False,
+                plot_format=plot_format
+            )
 
 
 if __name__ == "__main__":
-    records_dir_ = "/home/nicolas/Documents/data/genomatch/outputs/IFB/LYS2-5625655973/70412816/records"
-    plots_dir_ = "/home/nicolas/Documents/data/genomatch/outputs/IFB/LYS2-5625655973/70412816/plots"
+    records_dir_ = "/mnt/56659411-fe0d-40c1-862a-8e4becb9acd8/data/genomatch/IFB/LYS2-9313110496/70412816/records"
+    plots_dir_ = "/mnt/56659411-fe0d-40c1-862a-8e4becb9acd8/data/genomatch/IFB/LYS2-9313110496/70412816/plots"
     aggregate_and_plot(records_dir_, plots_dir_)

@@ -24,9 +24,9 @@ class GlobalProtocol(object):
         self.plot: bool = True
         self.profiler: bool = False
         self.compress: bool = True
-        self.taqaddum: bool = False
         self.n_traj_cell: int = 0
         self.plot_format: str = "png"
+        self.plot_types: list[str] = []
 
     def build(self, **params):
         self._build(**params)
@@ -75,7 +75,6 @@ class GlobalProtocol(object):
             f"{self.plot}"
             f"{self.profiler}"
             f"{self.compress}"
-            f"{self.taqaddum}"
             f"{self.n_traj_cell}"
         )
         hash_object = hashlib.sha256(params_string.encode())
@@ -90,7 +89,7 @@ class SimuProtocol(GlobalProtocol):
 
     def __init__(self):
         super().__init__()
-        self.kon: float = 0.
+        self.kon1: float = 0.
         self.kon2: float = 0.
         self.koff1: float = 0.
         self.koff2: float = 0.
@@ -110,7 +109,7 @@ class SimuProtocol(GlobalProtocol):
 
     def make_barcode(self) -> str:
         params_string = (
-            f"{self.kon:.1e}"
+            f"{self.kon1:.1e}"
             f"{self.kon2:.1e}"
             f"{self.koff1:.1e}"
             f"{self.koff2:.1e}"
