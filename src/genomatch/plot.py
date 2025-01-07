@@ -71,7 +71,7 @@ def plot_aggregated_dlc(
         output_path = join(outdir, f"{filament_name}_on_{donor}_dlc_aggregated.{plot_format}")
         if convolution > 0:
             output_path = output_path.replace(f'.{plot_format}', f'_convoluted_{convolution}.{plot_format}')
-        fig.write_image(output_path, format=plot_format, scale=2)
+        fig.write_image(output_path, format=plot_format, scale=1.4)
 
 
 
@@ -171,7 +171,7 @@ def plot_bins_heatmap(
     )
 
     output_path = join(plots_dir, f"{filament_name}_{attr}.{plot_format}")
-    fig.write_image(output_path, format=plot_format, scale=2)
+    fig.write_image(output_path, format=plot_format, scale=1.4)
 
 
 def plot_trajectories(
@@ -216,7 +216,7 @@ def plot_trajectories(
         height=DEFAULT_HEIGHT
     )
 
-    fig.write_image(output_path, format=plot_format, scale=2)
+    fig.write_image(output_path, format=plot_format, scale=1.4)
 
 
 def plot_occupancy(
@@ -335,7 +335,7 @@ def plot_occupancy(
                            xanchor="left",
                            font=dict(size=26, family="Arial Bold"))
 
-    fig.write_image(output_path, format=plot_format, scale=2)
+    fig.write_image(output_path, format=plot_format, scale=1.4)
 
 
 def plot_hic_map(
