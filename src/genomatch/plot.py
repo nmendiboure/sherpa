@@ -56,15 +56,15 @@ def plot_aggregated_dlc(
             title += f"<br>convoluted with a moving average of {convolution} points"
 
         fig.update_layout(
-            title=dict(text=title, font=dict(size=32), x=0.5),
-            xaxis_title=dict(text="Time (no. unit)", font=dict(size=28), standoff=25),
-            yaxis_title=dict(text="Probability of detection (%)", font=dict(size=28), standoff=25),
+            title=dict(text=title, font=dict(size=28), x=0.5),
+            xaxis_title=dict(text="Time (no. unit)", font=dict(size=24), standoff=25),
+            yaxis_title=dict(text="Probability of detection (%)", font=dict(size=24), standoff=25),
             plot_bgcolor='white',
-            xaxis=dict(tickfont=dict(size=26), showgrid=True, gridcolor='lightgray'),
-            yaxis=dict(tickfont=dict(size=26), showgrid=True, gridcolor='lightgray'),
+            xaxis=dict(tickfont=dict(size=22), showgrid=True, gridcolor='lightgray'),
+            yaxis=dict(tickfont=dict(size=22), showgrid=True, gridcolor='lightgray'),
             width=width,
             height=height,
-            margin=dict(l=100, r=100, t=100, b=100)
+            margin=dict(l=100, r=20, t=100, b=60)
         )
 
         output_path = join(outdir, f"{filament_name}_on_{donor}_dlc_aggregated.{plot_format}")
@@ -118,7 +118,7 @@ def plot_bins_heatmap(
         zmin=z_min,
         zmax=z_max,
         showscale=True,
-        colorbar=dict(tickfont=dict(size=26), title=dict(text=colorbar_title, font=dict(size=22)))
+        colorbar=dict(tickfont=dict(size=22), title=dict(text=colorbar_title, font=dict(size=22)))
     )
 
     x_colors = []
@@ -155,28 +155,28 @@ def plot_bins_heatmap(
     ticktext_chr = [get_color(v, k) for k, v in keys.items()]
 
     fig.update_layout(
-        title=dict(text=f"{filament_name} {attr} contacts per chromosome bins over time", font=dict(size=32), x=0.5),
-        yaxis_title=dict(text="Time (no. unit)", font=dict(size=28), standoff=25),
+        title=dict(text=f"{filament_name} {attr} contacts per chromosome bins over time", font=dict(size=28), x=0.5),
+        yaxis_title=dict(text="Time (no. unit)", font=dict(size=24), standoff=25),
         xaxis=dict(
             showticklabels=False,
             tickvals=chr_ticks_pos,
             ticktext=[f"chr{i + 1}" for i in chr_ticks],
-            tickfont = dict(size=26)
+            tickfont = dict(size=22)
         ),
         xaxis2=dict(
             tickmode="array",
             tickvals=chr_ticks_pos,
             ticktext=ticktext_chr,
-            tickfont=dict(size=30)
+            tickfont=dict(size=28)
         ),
-        yaxis=dict(tickfont=dict(size=26)),
+        yaxis=dict(tickfont=dict(size=22)),
         yaxis2=dict(showticklabels=False),
         xaxis_showgrid=False,
         yaxis_showgrid=False,
         width=width,
         height=height,
         plot_bgcolor='rgb(255,255,255)',
-        margin=dict(l=100, r=100, t=100, b=100)
+        margin=dict(l=100, r=20, t=100, b=20)
     )
 
     output_path = join(plots_dir, f"{filament_name}_{attr}.{plot_format}")
@@ -214,12 +214,12 @@ def plot_trajectories(
     )
 
     fig.update_layout(
-        title=dict(text=f"Trajectory of {name}, cell {cell_id}", font=dict(size=32), x=0.5),
+        title=dict(text=f"Trajectory of {name}, cell {cell_id}", font=dict(size=28), x=0.5),
         xaxis_title=dict(text="Time (no. unit)", font=dict(size=28), standoff=25),
         yaxis_title=dict(text=f"{attr} count", font=dict(size=28), standoff=25),
         plot_bgcolor='white',
-        xaxis=dict(tickfont=dict(size=26), showgrid=True, gridcolor='lightgray'),
-        yaxis=dict(tickfont=dict(size=26), showgrid=True, gridcolor='lightgray'),
+        xaxis=dict(tickfont=dict(size=22), showgrid=True, gridcolor='lightgray'),
+        yaxis=dict(tickfont=dict(size=22), showgrid=True, gridcolor='lightgray'),
         yaxis_range=[0, y_max],
         width=DEFAULT_WIDTH,
         height=DEFAULT_HEIGHT
@@ -293,7 +293,7 @@ def plot_occupancy(
     fig.update_xaxes(
         title=dict(text='ssDNA filament length (nt)', font=dict(size=28)),
         range=[0, mat.shape[1]],
-        tickfont=dict(size=26)
+        tickfont=dict(size=22)
     )
 
     y_range = [mat.shape[0], 0]
@@ -305,7 +305,7 @@ def plot_occupancy(
         tickmode='array',
         tickvals=y_tickvals,
         ticktext=y_ticktext,
-        tickfont=dict(size=26)
+        tickfont=dict(size=18)
     )
 
     legend_x, legend_y = 0.05, 1.06
