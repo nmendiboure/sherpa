@@ -7,7 +7,7 @@ from plotly import graph_objects as go
 from plotly.subplots import make_subplots
 import genomatch.common.utils as utils
 
-DEFAULT_WIDTH = 1400
+DEFAULT_WIDTH = 1600
 DEFAULT_HEIGHT = 1000
 DEFAULT_COLOR_SCALE = 'viridis'
 
@@ -109,6 +109,7 @@ def plot_bins_heatmap(
         specs=[[{'type': 'heatmap'}], [{'type': 'bar'}]]
     )
 
+    colorbar_title = "log10(counts)" if log_scale else "counts"
     heatmap = go.Heatmap(
         z=z,
         x=x,
@@ -117,7 +118,7 @@ def plot_bins_heatmap(
         zmin=z_min,
         zmax=z_max,
         showscale=True,
-        colorbar=dict(tickfont=dict(size=26))
+        colorbar=dict(tickfont=dict(size=26), title=dict(text=colorbar_title, font=dict(size=22)))
     )
 
     x_colors = []
@@ -269,7 +270,7 @@ def plot_occupancy(
     heatmap_data = go.Heatmap(
         z=mat,
         colorscale=[[i / np.max(mat), c] for i, c in colors_mat.items()],
-        showscale=False
+        showscale=False,
     )
 
     non_zero_indices = np.nonzero(prot54_positions)[0]
