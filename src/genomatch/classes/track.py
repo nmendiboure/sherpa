@@ -165,15 +165,6 @@ class SingleTrack(object):
         args: dict[str, NDArray] = {k: v for k, v in self.actions.items()}
         args["bins_contacts"] = self.bins_contacts["all"]
         args["bins_contacts_dloops_only"] = self.bins_contacts["dloops"]
-        args.update({
-            "filament_size": np.array([self.filament_size]),
-            "filament_name": np.array([self.filament_name]),
-            "cell_id": np.array([self.id]),
-            "timepoints": np.array([self.timepoints]),
-            "capture_every": np.array([self.capture_every]),
-            "bins": np.array(self.bins),
-            "donors": np.array(self.donors),
-        })
 
         args.update({k: v for k, v in self.trajectories.items()})
         np.savez_compressed(path, **args)
