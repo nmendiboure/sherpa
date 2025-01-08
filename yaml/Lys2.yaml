@@ -6,11 +6,11 @@ batch:
     exo1_speed_bph: 4000
     tot_time_h: 4
     capture_every: 100
-    n_cells: 4
+    n_cells: 8
     binsize: 20000
     profiler: false
     compress: false
-    n_traj_cell: 10
+    n_traj_cell: 4
     plot_format: png
     plot_types:
 #      - kon1
