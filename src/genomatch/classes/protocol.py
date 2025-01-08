@@ -50,7 +50,6 @@ class GlobalProtocol(object):
             self._plots = False
 
         if __SIZE__ > 1:
-            self.taqaddum = False
             self.profiler = False
 
         if self.capture_every < 1:
