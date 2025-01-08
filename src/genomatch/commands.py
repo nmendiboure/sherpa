@@ -1,6 +1,8 @@
 from docopt import docopt
+
 import genomatch.kmerization as km
 import genomatch.classes.batch as ba
+import genomatch.aggregate as ag
 
 
 class AbstractCommand:
@@ -19,6 +21,66 @@ class AbstractCommand:
     def execute(self):
         """Execute the commands"""
         raise NotImplementedError
+
+class Aggregate(AbstractCommand):
+    """
+    TODO : description of aggregate command
+
+    Usage:
+        aggregate -b BATCH -s SIMUS_DIR... [-c CONVOLUTIONS...] [-L] [-f FORMAT] [-p PLOTS...]
+
+    Arguments:
+        -b BATCH_DIR, --batch BATCH_DIR                     Path to the batch directory
+
+        -s SIMUS_DIR, --simus SIMUS_DIR                     Path to the simu(s) directory
+
+    Options:
+
+        -c CONVOLUTIONS, --convolutions CONVOLUTIONS        Convolution sizes for DLC aggregated plots
+                                                            [default: None]
+
+        -L, --log                                           Log scale for the heatmap plots [default: True]
+
+        -f FORMAT, --format FORMAT                          Format of the plots [default: png]
+
+        -p PLOTS, --plots PLOTS                              List of plots to generate
+                                                            [default: dlc_aggregated, bins_contacts_aggregated,
+                                                            bins_contacts_dloops_aggregated]
+    """
+
+    def execute(self):
+        if self.args["--batch"] is None:
+            raise ValueError("Batch directory is required for aggregation.")
+
+        if self.args["--simus"] is None:
+            raise ValueError("Simulations directory is required for aggregation.")
+        else:
+            if len(self.args["--simus"]) == 1:
+                self.args["--simus"] = self.args["--simus"][0]
+
+        if self.args["--convolutions"] is not None:
+            convolutions = [int(c) for c in self.args["--convolutions"]]
+        else:
+            convolutions = None
+
+        if self.args["--plots"] is not None:
+            plots = self.args["--plots"]
+        else:
+            plots = ["dlc_aggregated", "bins_contacts_aggregated", "bins_contacts_dloops_aggregated"]
+
+        ag.main(
+            batch_dir=self.args["--batch"],
+            simulations=self.args["--simus"],
+            filaments="all",
+            format_=self.args["--format"],
+            convolutions=convolutions,
+            log=self.args["--log"],
+            plots=plots
+        )
+
+class Compress(AbstractCommand):
+    # TODO : description of compress command
+    pass
 
 
 class Kmerize(AbstractCommand):

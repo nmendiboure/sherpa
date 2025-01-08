@@ -17,10 +17,17 @@ options:
     -v, --version               shows the version
 
 The subcommands are:
+    aggregate               Aggregate every individual trajectory of a simulation, merge statistics files
+                            and plot aggregated trajectory with different convolution.
+
+    compress               !!  NOT IMPLEMENTED YET !! Compress the outputs (records and plots)
+                           of the simulation into tar.gz file so that it can be easily shared or archived
+
     kmerize                 Generate k-mers index using shhicstuff (pipeline output profile),
                             genome of reference and seuqnece of NPF of interest.
                             This step is crucial for memo-ization (cache) to speed up the
                             search process main step.
+
     run                     Run the main homology search process simulation using
                             the k-mers index generated.
 
