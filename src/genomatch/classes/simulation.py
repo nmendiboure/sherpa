@@ -18,7 +18,7 @@ import genomatch.classes.genome as gn
 import genomatch.classes.donor as dn
 import genomatch.classes.track as tr
 import genomatch.common.log as log
-import genomatch.postprocess as pp
+import genomatch.aggregate as pp
 import genomatch.core as core
 import genomatch.plot as plot
 
@@ -42,14 +42,14 @@ class Simu(object):
 
     _next_id = 0
 
-    def __init__(self, params: dict):
+    def __init__(self, protocol: dict, **kwargs):
         self.protocol: pt.SimuProtocol = pt.SimuProtocol()
-        self.protocol.build(**params)
+        self.protocol.build(**protocol)
         self.filaments: list[fl.Filament] = []
         self.genome: gn.Genome = gn.Genome.default()
         self.donors: list[dn.Donor] = []
-        self.dirs: dict[str, str] = {}
         self.barcode: str = self.protocol.make_barcode()
+        self.location: str = ""
         self.id: int = Simu._next_id
         self.hicmap: np.array = np.array([], dtype=float)
         Simu._next_id += 1
@@ -63,6 +63,7 @@ class Simu(object):
         self._donor_to_idx: dict[str, int] = {}
         self._bins_names = []
         self._cells_to_plot: list[int] = []
+
 
     def set_genome(self, genome: gn.Genome):
         if not isinstance(genome, gn.Genome):
@@ -92,12 +93,12 @@ class Simu(object):
             self._idx_to_filament[ii_a] = arg.name
             self._filaments_sizes.append(arg.size)
 
-    def make_logfile(self):
+    def _make_logfile(self):
         """
         Create a logfile of the simulation parameters inside the simulation directory
         """
 
-        simu_protocol_path = join(self.dirs['simu'], "simu-params.txt")
+        simu_protocol_path = join(self.location, "simu-params.txt")
         simu_protocol = open(simu_protocol_path, "w")
 
         simu_protocol.write(f'kon\t{self.protocol.kon1}\n')
@@ -114,35 +115,24 @@ class Simu(object):
         simu_protocol.write(f'mm_rad54\t{self.protocol.mm_rad54}\n')
         simu_protocol.write(f'mm_rad51\t{self.protocol.mm_rad51}\n')
 
-    def _build_dirs(self):
-        """
-        Construct all the needed directories to store data and results
-        By default the name / id of the simulation is the concatenation
-        of its main parameters values
-        """
 
-        self.dirs['simu'] = join(self.dirs['batch'], self.barcode)
-        self.dirs['records'] = join(self.dirs['simu'], 'records')
-        self.dirs['plots'] = join(self.dirs['simu'], 'plots')
-
-        os.makedirs(self.dirs['simu'], exist_ok=True)
-        os.makedirs(self.dirs['records'], exist_ok=True)
-        os.makedirs(self.dirs['plots'], exist_ok=True)
-        self.make_logfile()
-
-
-    def compress(self):
+    def compress(self, rm=True):
         if not self.protocol.compress:
             return
 
-        with tarfile.open(join(self.dirs['simu'], 'records.tar.gz'), 'w:gz') as ts_tar:
-            ts_tar.add(self.dirs['records'], arcname='')
+        for f_name in self._filaments_names:
+            records_dir = join(self.location, f_name, "records")
+            plots_dir = join(self.location, f_name, "plots")
+            with tarfile.open(join(self.location, f_name, 'records.tar.gz'), 'w:gz') as ts_tar:
+                ts_tar.add(records_dir, arcname='')
 
-        with tarfile.open(join(self.dirs['simu'], 'plots.tar.gz'), 'w:gz') as ts_tar:
-            ts_tar.add(self.dirs['plots'], arcname='')
+            with tarfile.open(join(self.location, f_name, 'plots.tar.gz'), 'w:gz') as ts_tar:
+                ts_tar.add(plots_dir, arcname='')
 
-        shutil.rmtree(self.dirs['records'])
-        shutil.rmtree(self.dirs['plots'])
+            if rm:
+                shutil.rmtree(records_dir)
+                shutil.rmtree(plots_dir)
+
 
     @staticmethod
     def make_seed(seed: int, sim_idx: int, flt_idx: int, cell_idx: int) -> int:
@@ -165,8 +155,22 @@ class Simu(object):
     """
 
     def one_filament(self, filament: fl.Filament) -> None:
+        # ALIAS
+
         if RANK == 0:
             logger.info(f"Scheduling filament {filament.name} for simulation")
+            f_dir: str = join(self.location, filament.name)
+            records_dir: str = join(f_dir, "records")
+            plots_dir: str = join(f_dir, "plots")
+
+            os.makedirs(f_dir, exist_ok=True)
+            os.makedirs(records_dir, exist_ok=True)
+            os.makedirs(plots_dir, exist_ok=True)
+        else:
+            f_dir = records_dir = plots_dir = ""
+
+        # Broadcast shared data to all processes
+        f_dir, records_dir, plots_dir = COMM.bcast((f_dir, records_dir, plots_dir), root=0)
 
         filament.occupancy = tr.Occupancy(
             n_tp=self.protocol.n_timepoints,
@@ -240,6 +244,12 @@ class Simu(object):
 
                     except Exception:
                         # Catch any other errors (MPI issues, etc.) and inform the master
+                        full_trace = (
+                            f"Simulation {self.barcode}, "
+                            f"worker {RANK} crashed with traceback:"
+                            f"\n{traceback.format_exc()}"
+                        )
+
                         full_trace = traceback.format_exc()
                         COMM.send(full_trace, dest=0, tag=ERROR)
                         break
@@ -253,9 +263,8 @@ class Simu(object):
             logger.info(f"Running aggregated for filament {filament.name}")
 
         pp.aggregate_and_plot(
-            self.dirs['records'],
-            self.dirs['plots'],
-            self.protocol.plot_format
+            simu_dir=self.location, f_name=filament.name, plot_format=self.protocol.plot_format,
+            convolutions=None, log_scale=True, plots_list=self.protocol.plot_types
         )
 
     def one_cell(self, filament_read_only: fl.Filament, cell: int) -> None:
@@ -268,6 +277,9 @@ class Simu(object):
 
         dsb_bin_name = str(DSB_CHR) + ':' + str(DSB_SITE // self.genome.binsize * self.genome.binsize)
         dsb_bin_idx = self.genome.bins_to_idx[dsb_bin_name]
+        
+        records_dir: str = join(self.location, filament.name, "records")
+        plots_dir: str = join(self.location, filament.name, "plots")
 
         # Unique SEED
         seed = self.make_seed(
@@ -408,8 +420,8 @@ class Simu(object):
                 break
 
         track.summarize()
-        yaml_stat_path = join(self.dirs['records'], f"{filament.name}_track_stats_cell_{cell}.yaml")
-        npz_traj_path = join(self.dirs['records'], f"{filament.name}_track_traj_cell_{cell}.npz")
+        yaml_stat_path = join(records_dir, f"{filament.name}_track_stats_cell_{cell}.yaml")
+        npz_traj_path = join(records_dir, f"{filament.name}_track_traj_cell_{cell}.npz")
         track.save_stat(yaml_stat_path)
         track.save_traj(npz_traj_path)
 
@@ -426,10 +438,10 @@ class Simu(object):
             npz_traj = np.load(npz_traj_path, allow_pickle=True)
             for attr in traj_attr:
                 if attr in to_plot:
-                    plot.plot_trajectories(npz_traj, attr, self.dirs['plots'], self.protocol.plot_format)
+                    plot.plot_trajectories(npz_traj, attr, plots_dir, self.protocol.plot_format)
 
             # occupancy matrix
-            occu_npz_path = join(self.dirs["records"], f"{filament.name}_occupancy_matrix_cell_{cell}.npz")
+            occu_npz_path = join(records_dir, f"{filament.name}_occupancy_matrix_cell_{cell}.npz")
             filament.occupancy.save(
                 c_id=cell,
                 path=occu_npz_path,
@@ -438,7 +450,7 @@ class Simu(object):
             )
 
             if "occupancy_states_cell" in to_plot:
-                plot.plot_occupancy(occu_npz_path, self.dirs["plots"], self.protocol.plot_format)
+                plot.plot_occupancy(occu_npz_path, plots_dir, self.protocol.plot_format)
 
             if "bins_contacts_cell" in to_plot:
                 plot.plot_bins_heatmap(
@@ -446,7 +458,7 @@ class Simu(object):
                     attr=f"bins_contacts_cell_{cell}",
                     bins=self.genome.bins_names,
                     filament_name=filament.name,
-                    plots_dir=self.dirs["plots"],
+                    plots_dir=plots_dir,
                     capture_every=capture_every,
                     timepoints=n_timepoints,
                     plot_format=self.protocol.plot_format
@@ -465,7 +477,7 @@ class Simu(object):
                 min(self.protocol.n_traj_cell, self.protocol.n_cells)
             )
 
-            self._build_dirs()
+            self._make_logfile()
             now = datetime.now()
             dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
             logger.info(f"Running simulation #{self.id} with barcode {self.barcode} -- {dt_string}")
@@ -477,12 +489,10 @@ class Simu(object):
 
         else:
             self._cells_to_plot = None
-            self.dirs = None
             self.filaments = None
 
         # Broadcast shared data to all processes
         self._cells_to_plot = COMM.bcast(self._cells_to_plot, root=0)
-        self.dirs = COMM.bcast(self.dirs, root=0)
         self.filaments = COMM.bcast(self.filaments, root=0)
 
         # Run the simulation, per filament, per cell
@@ -491,12 +501,13 @@ class Simu(object):
 
         # Finalize
         if RANK == 0:
+            if self.protocol.compress:
+                logger.info("Compressing output files")
+                self.compress(rm=True)
+
             if self.protocol.profiler:
                 profiler.disable()
-                profiler.dump_stats(join(self.dirs['simu'], self.barcode + '.prof'))
-
-            if self.protocol.compress:
-                self.compress()
+                profiler.dump_stats(join(self.location, self.barcode + '.prof'))
 
             now = datetime.now()
             dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")

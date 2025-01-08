@@ -46,10 +46,8 @@ class Batch(object):
         self.filaments: list[fl.Filament] = []
         self.genome: gn.Genome = gn.Genome(name='')
         self.donors: list[dn.Donor] = []
-        self.dirs: dict = {}
         self.protocol: pt.GlobalProtocol = pt.GlobalProtocol()
-
-
+        self.location: str = ""
 
         if RANK == 0:
             self._read_config(**dict(
@@ -61,33 +59,13 @@ class Batch(object):
 
         # Broadcast shared data to all processes
         self.uid = COMM.bcast(self.uid, root=0)
-        self.dirs = COMM.bcast(self.dirs, root=0)
         self.simulations = COMM.bcast(self.simulations, root=0)
         self.protocol = COMM.bcast(self.protocol, root=0)
         self.genome = COMM.bcast(self.genome, root=0)
         self.donors = COMM.bcast(self.donors, root=0)
         self.filaments = COMM.bcast(self.filaments, root=0)
+        self.location = COMM.bcast(self.location, root=0)
 
-    def _build_dirs(self, outdir: str):
-        """
-        Build the directory structure for the batch and its simulations.
-
-        Parameters
-        ----------
-        outdir : str
-            Output basedir directory.
-
-        Returns
-        -------
-        None
-        """
-
-        if outdir == "":
-            raise ValueError(f"Please specify a valid output directory.")
-
-        self.dirs['outputs'] = outdir
-        self.dirs['batch'] = join(outdir, self.uid)
-        os.makedirs(self.dirs['batch'], exist_ok=True)
 
     def _read_config(self, **kwargs):
 
@@ -99,6 +77,9 @@ class Batch(object):
         genome_path = kwargs.get('genome_path', "")
         kmerus_path = kwargs.get('kmerus_path', "")
         outdir_path = kwargs.get('outdir_path', "")
+
+        if outdir_path == "":
+            raise ValueError(f"Please specify a valid output directory.")
 
         if not os.path.exists(config_path):
             raise ValueError(f"Please specify a valid configuration file.")
@@ -114,9 +95,10 @@ class Batch(object):
         self.protocol.build(**batch_params)
         barcode = self.protocol.make_barcode()
         self.uid = name + "-" + barcode
-        self._build_dirs(outdir_path)
+        self.location = join(outdir_path, self.uid)
+        os.makedirs(self.location, exist_ok=True)
 
-        copy_config_path = os.path.join(self.dirs['batch'], "config.yaml")
+        copy_config_path = os.path.join(self.location, "config.yaml")
         shutil.copyfile(config_path, copy_config_path)
 
 
@@ -176,7 +158,7 @@ class Batch(object):
             new_filament.name = f["name"]
             new_filament.set_sequence(f["sequence"])
             new_filament.set_kmers(kmerus)
-            new_filament.scatter_plot_kmers_distribution(self.dirs['batch'])
+            new_filament.scatter_plot_kmers_distribution(self.location)
             self.filaments.append(new_filament)
 
         """
@@ -209,7 +191,8 @@ class Batch(object):
             new_simu.set_genome(self.genome)
             new_simu.set_donors(self.donors)
             new_simu.set_filaments(self.filaments)
-            new_simu.dirs = self.dirs.copy()
+            new_simu.location = join(self.location, new_simu.barcode)
+            os.makedirs(new_simu.location, exist_ok=True)
             new_simu.hicmap = hicmap
 
             self.simulations.append(new_simu)
@@ -217,7 +200,7 @@ class Batch(object):
                 (df_simus, pd.DataFrame({"uid": [new_simu.barcode], **params})), ignore_index=True
             ).sort_values(by="uid", ascending=True).reset_index(drop=True)
 
-        df_simus.to_csv(os.path.join(self.dirs['batch'], "parameters_space.tsv"), sep='\t', index=False)
+        df_simus.to_csv(os.path.join(self.location, "parameters_space.tsv"), sep='\t', index=False)
 
     def run(self):
         """
