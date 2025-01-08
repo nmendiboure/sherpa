@@ -28,9 +28,6 @@ def aggregate_and_plot(
     records_dir: str = join(simu_dir, f_name, "records")
     plots_dir: str = join(simu_dir, f_name, "plots")
 
-    if plots_list is None:
-        plots_list = ["bins_contacts_aggregated", "bins_contacts_dloops_aggregated", "dlc_aggregated"]
-
     if RANK == 0:
         if not os.path.exists(records_dir):
             raise FileNotFoundError(f"Records directory {records_dir} not found.")

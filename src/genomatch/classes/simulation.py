@@ -2,6 +2,7 @@ import os
 import gc
 import sys
 import copy
+import yaml
 import shutil
 import random
 import tarfile
@@ -18,7 +19,7 @@ import genomatch.classes.genome as gn
 import genomatch.classes.donor as dn
 import genomatch.classes.track as tr
 import genomatch.common.log as log
-import genomatch.aggregate as pp
+import genomatch.aggregate as agg
 import genomatch.core as core
 import genomatch.plot as plot
 
@@ -98,23 +99,16 @@ class Simu(object):
         Create a logfile of the simulation parameters inside the simulation directory
         """
 
-        simu_protocol_path = join(self.location, "simu-params.txt")
-        simu_protocol = open(simu_protocol_path, "w")
+        simu_config_path = join(self.location, "simu-info.yaml")
+        summary: dict = self.protocol.__dict__
+        summary["filaments_names"] = self._filaments_names
+        summary["filaments_sizes"] = self._filaments_sizes
+        summary["donors_names"] = self._donors_names
+        summary["genome"] = self.genome.name
+        summary["bins"] = self._bins_names
 
-        simu_protocol.write(f'kon\t{self.protocol.kon1}\n')
-        simu_protocol.write(f'kon2\t{self.protocol.kon2}\n')
-        simu_protocol.write(f'kext\t{self.protocol.kext}\n')
-        simu_protocol.write(f'koff1\t{self.protocol.koff1}\n')
-        simu_protocol.write(f'koff2\t{self.protocol.koff2}\n')
-        simu_protocol.write(f'kre2\t{self.protocol.kre}\n')
-        simu_protocol.write(f'kdist\t{self.protocol.kdist}\n')
-        simu_protocol.write(f'kproxi\t{self.protocol.kproxi}\n')
-        simu_protocol.write(f'n_rad54\t{self.protocol.n_rad54}\n')
-        simu_protocol.write(f'n_rdh4\t{self.protocol.n_rdh4}\n')
-        simu_protocol.write(f'rad54_footprint\t{self.protocol.rad54_footprint}\n')
-        simu_protocol.write(f'mm_rad54\t{self.protocol.mm_rad54}\n')
-        simu_protocol.write(f'mm_rad51\t{self.protocol.mm_rad51}\n')
-
+        with open(simu_config_path, "w") as f:
+            yaml.dump(summary, f, default_flow_style=False)
 
     def compress(self, rm=True):
         if not self.protocol.compress:
@@ -156,7 +150,6 @@ class Simu(object):
 
     def one_filament(self, filament: fl.Filament) -> None:
         # ALIAS
-
         if RANK == 0:
             logger.info(f"Scheduling filament {filament.name} for simulation")
             f_dir: str = join(self.location, filament.name)
@@ -262,9 +255,13 @@ class Simu(object):
             logger.info(f"Finished running filament {filament.name}")
             logger.info(f"Running aggregated for filament {filament.name}")
 
-        pp.aggregate_and_plot(
-            simu_dir=self.location, f_name=filament.name, plot_format=self.protocol.plot_format,
-            convolutions=None, log_scale=True, plots_list=self.protocol.plot_types
+        agg.aggregate_and_plot(
+            simu_dir=self.location,
+            f_name=filament.name,
+            plot_format=self.protocol.plot_format,
+            convolutions=None,
+            log_scale=True,
+            plots_list=self.protocol.plot_types
         )
 
     def one_cell(self, filament_read_only: fl.Filament, cell: int) -> None:
