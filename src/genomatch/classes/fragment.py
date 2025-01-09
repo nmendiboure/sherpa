@@ -19,6 +19,7 @@ class Fragment:
         self.donor_name: str = "H"
 
         self.positions: list[int] = []
+        self.mismatches: list[int] = []
         self.donor_positions: list[int] = []
 
     @classmethod

@@ -370,7 +370,7 @@ class Simu(object):
                         t=t,
                         crosslink_d=self.protocol.crosslink_density,
                         k_ext=self.protocol.kext,
-                        mm_rad51=self.protocol.mm_rad51,
+                        mm_rad51_every=self.protocol.mm_rad51_every,
                         mm_rad54=self.protocol.mm_rad54
                     )
 

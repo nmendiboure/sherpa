@@ -155,7 +155,7 @@ def extension(
         k_ext: float,
         t: int,
         crosslink_d: int,
-        mm_rad51: int,
+        mm_rad51_every: int,
         mm_rad54: int
 ) -> None:
 
@@ -166,7 +166,6 @@ def extension(
     fragment_starts: list[int] = list(filament.fragments.keys())
     fragment_id = filament.extending[index]
     fragment = filament.fragments[fragment_id]
-    fragment_former_size = fragment.size
 
     """
     -------------------------------------------------------------------------
@@ -222,6 +221,7 @@ def extension(
         o-----------------------o
         """
         stop: str = ""
+
         triplet_counter: int = 0
         if fragment.size == filament.ksize:
             triplet_counter: int = fragment.size % 3
@@ -230,7 +230,6 @@ def extension(
 
         # RAD51 extension
         if recombinase == "rad51":
-            mm_triplet: int = 0
             fragment_pos: int = fragment.end
             donor_pos: int = fragment.donor_end
             while triplet_counter < 3:
@@ -261,10 +260,15 @@ def extension(
                 f = filament.sequence[fragment_pos]
                 d = donor_chr_seq[donor_pos]
                 if f != d:
-                    mm_triplet += 1
-                    if mm_triplet > mm_rad51:
-                        stop = 'mismatch'
-                        break
+                    if len(fragment.mismatches) == 0:
+                        fragment.mismatches.append(fragment_pos)
+                    else:
+                        distance_mm = fragment_pos - fragment.mismatches[-1]
+                        if distance_mm > mm_rad51_every:
+                            fragment.mismatches.append(fragment_pos)
+                        else:
+                            stop = 'mismatch'
+                            break
 
                 fragment.sequence += f
                 fragment.size += 1
@@ -308,6 +312,7 @@ def extension(
                 d = donor_chr_seq[donor_pos]
                 if f != d:
                     mm_counter += 1
+                    fragment.mismatches.append(fragment_pos)
                     if mm_counter > mm_rad54:
                         stop = 'mismatch'
                         break

@@ -100,7 +100,7 @@ class SimuProtocol(GlobalProtocol):
         self.n_rdh4: int | float = 0.
         self.rad54_footprint: int = 0
         self.mm_rad54: int = 0
-        self.mm_rad51: int = 0
+        self.mm_rad51_every: int = 0
 
     def _build(self, **kwargs):
         for attr, value in kwargs.items():
@@ -120,7 +120,7 @@ class SimuProtocol(GlobalProtocol):
             f"{self.n_rdh4:.1e}"
             f"{self.rad54_footprint}"
             f"{self.mm_rad54}"
-            f"{self.mm_rad51}"
+            f"{self.mm_rad51_every}"
         )
 
         hash_object = hashlib.sha256(params_string.encode())

@@ -64,4 +64,4 @@ simulations:
       n_rdh4: 1
       rad54_footprint: 15
       mm_rad54: 2
-      mm_rad51: 1
+      mm_rad51_every: 5
