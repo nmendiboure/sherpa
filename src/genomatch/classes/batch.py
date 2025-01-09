@@ -192,7 +192,6 @@ class Batch(object):
             new_simu.set_donors(self.donors)
             new_simu.set_filaments(self.filaments)
             new_simu.location = join(self.location, new_simu.barcode)
-            os.makedirs(new_simu.location, exist_ok=True)
             new_simu.hicmap = hicmap
 
             self.simulations.append(new_simu)

@@ -469,6 +469,8 @@ class Simu(object):
     def run(self):
         # init
         if RANK == 0:
+            os.makedirs(self.location, exist_ok=True)
+
             self._cells_to_plot = random.sample(
                 range(self.protocol.n_cells),
                 min(self.protocol.n_traj_cell, self.protocol.n_cells)
