@@ -351,7 +351,7 @@ def plot_hic_map(
         mat: np.ndarray,
         bins: list[str],
         title: str = "",
-        outdir: str = "",
+        outpath: str = "",
         log_scale: bool = False,
         vmin: float = 0.,
         vmax: float = None,
@@ -470,7 +470,5 @@ def plot_hic_map(
             xanchor='left',
             yanchor='top'
         )
-
-    output_path = join(outdir, f"hic_map_normalized.{plot_format}")
-    fig.write_image(output_path, format=plot_format, scale=2)
+    fig.write_image(outpath, format=plot_format, scale=2)
 

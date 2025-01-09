@@ -1,12 +1,11 @@
 import re
-from os.path import join, dirname, exists
-import pandas as pd
 import numpy as np
-import scipy.sparse as sp
-import matplotlib.pyplot as plt
-import seaborn as sns
-from itertools import product
+import pandas as pd
 from mpi4py import MPI
+import scipy.sparse as sp
+from itertools import product
+from os.path import join, dirname, exists
+
 
 import genomatch.classes.genome as gn
 import genomatch.common.regex as rg
@@ -136,12 +135,12 @@ def count_all_kmers(kmers_occ: dict, chr_bins: list, binning: int) -> np.ndarray
         return mat
 
 
-def normalize_scn(M: np.ndarray, iterations: int = 50, keep_symmetry: bool = True, round_decimals: int = None):
+def normalize_scn(mat: np.ndarray, iterations: int = 50, keep_symmetry: bool = True, round_decimals: int = None):
     # Sequential Component Normalization
-    s = np.array(M, np.float64)
+    s = np.array(mat, np.float64)
 
     # Normalize the matrix
-    if M.shape[0] == M.shape[1]:
+    if mat.shape[0] == mat.shape[1]:
         # if the matrix is square
         for _ in range(0, iterations):
             sum_rows = s.sum(axis=1)
@@ -182,25 +181,13 @@ def convert_sparse_to_dense(sparse_file_path):
     col = df_sparse.iloc[1:, 1].astype(int).values
     data = df_sparse.iloc[1:, 2].astype(int).values
 
-    N = df_sparse.iloc[0, 0]
+    n = df_sparse.iloc[0, 0]
 
-    sparse_matrix = sp.coo_matrix((data, (row, col)), shape=(N, N))
+    sparse_matrix = sp.coo_matrix((data, (row, col)), shape=(n, n))
     dense_matrix = sparse_matrix.todense()
     numpy_matrix = np.asarray(np.maximum(dense_matrix, dense_matrix.T))
 
     return numpy_matrix
-
-
-def plot_heatmap(matrix, log: bool = False):
-    mat = np.log1p(matrix) if log else matrix
-    vmin, vmax = mat.min(), np.percentile(mat, 99)
-
-    plt.figure(figsize=(8, 6))
-    sns.heatmap(mat, cmap='viridis', vmin=vmin, vmax=vmax)
-    plt.title("Hi-C Map")
-    plt.xlabel("Col")
-    plt.ylabel("Row")
-    plt.show()
 
 
 def kmerize(
@@ -261,11 +248,11 @@ def kmerize(
         if plot:
             logger.info("Plotting Hi-C map")
             plot_hic_map(
-                hic_mat,
+                mat=hic_mat,
                 bins=chr_bins,
                 log_scale=True,
                 title="Hi-C Map",
-                outdir=dirname(sparse_binned_path)
+                outpath=join(dirname(sparse_binned_path), "hic_map.png")
             )
 
         # Total number of kmers = 4^ksize
@@ -310,22 +297,3 @@ def kmerize(
 
         np.savez_compressed(kmerus_path, **kmers_index, matrix=normed_kmers_mat, hic=normed_hic_mat)
         logger.info("Kmerization finished")
-
-
-if __name__ == '__main__':
-    binned_sparse_mat_path = "/home/nicolas/Documents/data/genomatch/inputs/AD265-266/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_20kb.mat.tsv"
-    frag_path = "/home/nicolas/Documents/data/genomatch/inputs/AD265-266/AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_20kb.frags.tsv"
-    genome_path = "/home/nicolas/Documents/data/genomatch/inputs/S288c-Can1.fa"
-
-    binning = '20kb'
-    kmerize(
-        genome_path=genome_path,
-        ksize=8,
-        binning=binning,
-        sparse_binned_path=binned_sparse_mat_path,
-        fragments_binned_path=frag_path,
-        output_dir="/home/nicolas/Documents/data/genomatch/inputs/",
-        force=True,
-        plot=True
-    )
-
