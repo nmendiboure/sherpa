@@ -1,7 +1,6 @@
 import numpy as np
 from numpy.typing import NDArray
-from numpy import float32, uint16, uint8
-from os.path import join
+from numpy import float32, uint32, uint16, uint8
 import yaml
 
 
@@ -35,8 +34,8 @@ class SingleTrack(object):
             "koff2": np.zeros(tp, dtype=uint8),
             "kext": np.zeros(tp, dtype=uint8),
             "dloop": np.zeros(tp, dtype=uint8),
-            "attempts": np.zeros(tp, dtype=uint16),
-            "success": np.zeros(tp, dtype=uint8),
+            "attempts": np.zeros(tp, dtype=uint32),
+            "success": np.zeros(tp, dtype=uint16),
             "mobility": np.ones(tp, dtype=uint16) * self.dsb_bin_idx,
         }
 
@@ -93,8 +92,9 @@ class SingleTrack(object):
             "n_kext": int(np.sum(self.actions["kext"])),
             "n_attempts": int(np.sum(self.actions["attempts"])),
             "n_success": int(np.sum(self.actions["success"])),
-            "n_proximal": int(len(np.where(self.actions["mobility"] == 1)[0])),
-            "n_distal": int(len(np.where(self.actions["mobility"] == 2)[0])),
+            "n_moves": len(np.where(np.diff(self.actions["mobility"]) != 0)[0]),
+            "n_tp_proximal": len(np.where(self.actions["mobility"] == self.dsb_bin_idx)[0]),
+            "n_tp_distal": len(np.where(self.actions["mobility"] != self.dsb_bin_idx)[0]),
         }
 
         ### TRAJECTORIES

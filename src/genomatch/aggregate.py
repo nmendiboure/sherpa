@@ -175,7 +175,8 @@ def get_all_cells_ids(records_dir: str) -> list[int]:
 def get_columns(attr: str, donors_names: list[str]) -> list[str]:
     if attr == "actions":
         return [
-            "n_kon1", "n_koff1", "n_koff2", "n_kext", "n_dloops", "n_attempts", "n_success", "n_proximal", "n_distal"
+            "n_kon1", "n_koff1", "n_koff2", "n_kext", "n_dloops", "n_attempts",
+            "n_success", "n_moves", "n_tp_proximal", "n_tp_distal"
         ]
     elif attr == "trajectories":
         res = ["avg_heterologous_dloop_size", "avg_homologous_dloop_size"]
