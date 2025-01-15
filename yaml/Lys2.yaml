@@ -4,9 +4,9 @@ batch:
     seed: 1999
     n_timepoints: 100000
     exo1_speed_bph: 4000
-    tot_time_h: 6
+    tot_time_h: 8
     capture_every: 100
-    n_cells: 800
+    n_cells: 500
     binsize: 20000
     profiler: false
     compress: false
@@ -52,13 +52,13 @@ simulations:
 
   mode: individual
   params:
-    - kon1: 0.0001
+    - kon1: 0.00001
       kon2: 0.0001
-      kext: 0.7
+      kext: 0.5
       koff1: 0.02
-      koff2: 0.005
+      koff2: 0.01
       kre: 0.1
-      kdist: 0.01
+      kdist: 0.025
       kproxi: 0.0005
       n_rad54: 3
       n_rdh4: 1
