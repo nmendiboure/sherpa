@@ -2,15 +2,15 @@ batch:
   name: LYS2
   params:
     seed: 1999
-    n_timepoints: 100000
+    n_timepoints: 200000
     exo1_speed_bph: 4000
     tot_time_h: 8
     capture_every: 100
-    n_cells: 500
+    n_cells: 50
     binsize: 20000
     profiler: false
     compress: false
-    n_traj_cell: 4
+    n_traj_cell: 10
     plot_format: png
     plot_types:
 #      - kon1
@@ -19,9 +19,9 @@ batch:
 #      - kext
 #      - attempts
 #      - success
-#      - n_bp_associated
+       - n_bp_associated
 #      - n_bp_heterologous
-#      - n_bp_homologous
+       - n_bp_homologous
        - occupancy_states_cell
        - bins_contacts_cell
        - bins_contacts_aggregated
@@ -52,14 +52,14 @@ simulations:
 
   mode: individual
   params:
-    - kon1: 0.00001
+    - kon1: 0.0001
       kon2: 0.0001
-      kext: 0.5
-      koff1: 0.02
+      kext: 0.7
+      koff1: 0.001
       koff2: 0.01
       kre: 0.1
-      kdist: 0.025
-      kproxi: 0.0005
+      kdist: 0.01
+      kproxi: 0.00025
       n_rad54: 3
       n_rdh4: 1
       rad54_footprint: 15

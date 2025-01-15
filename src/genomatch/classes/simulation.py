@@ -435,7 +435,16 @@ class Simu(object):
             npz_traj = np.load(npz_traj_path, allow_pickle=True)
             for attr in traj_attr:
                 if attr in to_plot:
-                    plot.plot_trajectories(npz_traj, attr, plots_dir, self.protocol.plot_format)
+                    plot.plot_trajectories(
+                        mat=npz_traj[attr],
+                        attr=attr,
+                        filament_name=filament.name,
+                        filament_size=filament.size,
+                        cell_id=cell,
+                        timepoints=n_timepoints,
+                        outdir=plots_dir,
+                        plot_format=self.protocol.plot_format
+                    )
 
             # occupancy matrix
             occu_npz_path = join(records_dir, f"{filament.name}_occupancy_matrix_cell_{cell}.npz")

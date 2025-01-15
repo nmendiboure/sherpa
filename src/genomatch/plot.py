@@ -184,37 +184,33 @@ def plot_bins_heatmap(
 
 
 def plot_trajectories(
-        track_npz: NpzFile | str,
+        mat: np.ndarray,
         attr: str,
+        timepoints: int,
+        filament_name: str,
+        filament_size: int,
+        cell_id: int,
         outdir: str,
         plot_format = "png"
 ) -> None:
 
-    if isinstance(track_npz, str):
-        track_npz = np.load(track_npz, allow_pickle=True)
 
-    name = track_npz["filament_name"][0]
-    size = track_npz["filament_size"][0]
-    cell_id = track_npz["cell_id"][0]
-    n_tp = track_npz["timepoints"][0]
-
-    array = track_npz[attr]
-    output_path = join(outdir, f"{name}_{attr}_{cell_id}.{plot_format}")
-    y_max = size if "n_bp" in attr else np.max(array)
+    output_path = join(outdir, f"{filament_name}_{attr}_{cell_id}.{plot_format}")
+    y_max = filament_size if "n_bp" in attr else np.max(max)
 
     fig = go.Figure()
     fig.add_trace(
         go.Scatter(
-            x=np.arange(len(array)),
-            y=array,
+            x=np.arange(len(mat)),
+            y=mat,
             mode='lines',
             line=dict(color='blue'),
-            name=f': {name} cell {cell_id}'
+            name=f': {filament_name} cell {cell_id}'
         )
     )
 
     fig.update_layout(
-        title=dict(text=f"Trajectory of {name}, cell {cell_id}", font=dict(size=28), x=0.5),
+        title=dict(text=f"Trajectory of {filament_name}, cell {cell_id}", font=dict(size=28), x=0.5),
         xaxis_title=dict(text="Time (no. unit)", font=dict(size=28), standoff=25),
         yaxis_title=dict(text=f"{attr} count", font=dict(size=28), standoff=25),
         plot_bgcolor='white',
