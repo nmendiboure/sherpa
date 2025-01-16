@@ -2,11 +2,11 @@ batch:
   name: LYS2
   params:
     seed: 1999
-    n_timepoints: 200000
+    n_timepoints: 120000
     exo1_speed_bph: 4000
     tot_time_h: 8
     capture_every: 100
-    n_cells: 50
+    n_cells: 2000
     binsize: 20000
     profiler: false
     compress: false
@@ -54,14 +54,14 @@ simulations:
   params:
     - kon1: 0.0001
       kon2: 0.0001
-      kext: 0.7
-      koff1: 0.001
+      kext: 0.6
+      koff1: 0.00225
       koff2: 0.01
       kre: 0.1
-      kdist: 0.01
-      kproxi: 0.00025
-      n_rad54: 3
-      n_rdh4: 1
+      kdist: 0.001
+      kproxi: 0.0005
+      n_rad54: 6
+      n_rdh4: 2
       rad54_footprint: 15
       mm_rad54: 2
-      mm_rad51_every: 5
+      mm_rad51_every: 4

@@ -9,7 +9,6 @@ def func_2nd_degree(x, *params):
 
 def func_3rd_degree(x, *params):
     return params[0] + params[1] * x + params[2] * x ** 2 + params[3] * x ** 3
-
 def func_exp(x, *params):
     # Limit the exponential argument to avoid overflow
     # Clip values to prevent overflow
@@ -106,4 +105,4 @@ def main(npz_path: str, i_donor: int) -> None:
     plt.tight_layout()
     plt.show()
 if __name__ == "__main__":
-    main("/mnt/56659411-fe0d-40c1-862a-8e4becb9acd8/data/genomatch/IFB/LYS2-9313110496/92468661/records/LY_aggregated.npz", 0)
+    main("/mnt/56659411-fe0d-40c1-862a-8e4becb9acd8/data/genomatch/IFB/LYS2-8894809884/93849376/LY/records/LY_aggregated.npz", 0)
