@@ -35,7 +35,6 @@ class SingleTrack(object):
             "kext": np.zeros(tp, dtype=uint8),
             "dloop": np.zeros(tp, dtype=uint8),
             "attempts": np.zeros(tp, dtype=uint32),
-            "success": np.zeros(tp, dtype=uint16),
             "mobility": np.ones(tp, dtype=uint16) * self.dsb_bin_idx,
         }
 
@@ -91,7 +90,6 @@ class SingleTrack(object):
             "n_dloops": int(np.sum(self.actions["dloop"])),
             "n_kext": int(np.sum(self.actions["kext"])),
             "n_attempts": int(np.sum(self.actions["attempts"])),
-            "n_success": int(np.sum(self.actions["success"])),
             "n_moves": len(np.where(np.diff(self.actions["mobility"]) != 0)[0]),
             "n_tp_proximal": len(np.where(self.actions["mobility"] == self.dsb_bin_idx)[0]),
             "n_tp_distal": len(np.where(self.actions["mobility"] != self.dsb_bin_idx)[0]),
