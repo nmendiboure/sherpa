@@ -2,15 +2,15 @@ batch:
   name: LYS2
   params:
     seed: 1999
-    n_timepoints: 120000
+    n_timepoints: 200000
     exo1_speed_bph: 4000
     tot_time_h: 8
     capture_every: 100
-    n_cells: 2000
+    n_cells: 1
     binsize: 20000
     profiler: false
     compress: false
-    n_traj_cell: 10
+    n_traj_cell: 0
     plot_format: png
     plot_types:
 #      - kon1
@@ -57,7 +57,7 @@ simulations:
       kext: 0.6
       koff1: 0.00225
       koff2: 0.01
-      kre: 0.1
+      kre: 0.0
       kdist: 0.001
       kproxi: 0.0005
       n_rad54: 6

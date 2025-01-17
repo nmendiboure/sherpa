@@ -306,9 +306,6 @@ class Simu(object):
             self.protocol.mm_rad54
         )
 
-        recombination = False
-        h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = filament.get_total_trials(1, 1, 1, 2, 1)
-
         t_start = core.resection(
             n_timepoints=n_timepoints,
             exo1_speed_bph=self.protocol.exo1_speed_bph,
@@ -320,6 +317,9 @@ class Simu(object):
 
         # Initially the filament is located near to DSB
         filament.move(0, self.hicmap, dsb_bin_idx, "proximal", track)
+        filament.update_open_sites_full()
+        h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = filament.get_total_trials(1, 1, 1, 2, 1)
+        recombination = False
 
         for t in range(t_start, t_end):
             track.actions["attempts"][t] = h_trials
@@ -395,12 +395,7 @@ class Simu(object):
                     if recombination:
                         break
                 else:
-                    core.bind_rad51_on_filament(
-                        t=t,
-                        kon2=self.protocol.kon2,
-                        filament=filament,
-                        track=track
-                    )
+                    core.bind_rad51_on_filament(kon2=self.protocol.kon2,filament=filament)
 
             if t % capture_every == 0:
                 time_record = t // capture_every
@@ -430,7 +425,7 @@ class Simu(object):
             # individual trajectory plot
             traj_attr: list[str] = [
                 "n_bp_associated", "n_bp_homologous", "n_bp_heterologous",
-                "kon1", "koff1", "koff2", "kext", "attempts", "success"
+                "kon1", "koff1", "koff2", "kext", "attempts"
             ]
             npz_traj = np.load(npz_traj_path, allow_pickle=True)
             for attr in traj_attr:

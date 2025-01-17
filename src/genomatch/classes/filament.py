@@ -1,7 +1,6 @@
 import math
 import random
 import time
-
 import numpy as np
 import plotly.graph_objs as go
 from itertools import product
@@ -32,6 +31,7 @@ class Filament(object):
         self.ksize: int = ksize
         self.n_kmer_sites = self.size - ksize + 1
         self.kmer_sites: np.array(int) = np.arange(self.n_kmer_sites, dtype=np.uint16)
+        self.open_sites: np.array(int) = np.array([], dtype=np.uint16)
 
         self.current_bin_id: int = 0
         self.location_type: str = "proximal"
@@ -286,8 +286,19 @@ class Filament(object):
     RAD51 occupancies related functions
     ####################################
     """
+    def update_open_sites_lite(self, new_pos):
+        n = self.ksize - 1
+        p1, p2 = new_pos[0], new_pos[1]
+        adjusted_start = max(p1 - n, 0)
+        adjusted_end = min(p2 + 1, self.n_kmer_sites)
+        self.open_sites[adjusted_start:adjusted_end] = 1
 
-    def get_open_sites(self) -> np.array:
+
+    def update_open_sites_full(self):
+        self.open_sites = self.get_open_sites()
+
+
+    def get_open_sites(self)-> np.array:
         """
         Find open sites on the filament.
         An open site is a site that is neither occupied
@@ -298,18 +309,13 @@ class Filament(object):
 
         starts_array = []
         ends_array = []
-        if self.fragments:
-            starts_array = [f.start for f in self.fragments.values()]
-            ends_array = [f.end for f in self.fragments.values()]
-        if self.dloops:
-            starts_array += [d.start for d in self.dloops.values()]
-            ends_array += [d.end for d in self.dloops.values()]
+        if self.fragments or self.dloops:
+            starts_array = [f.start for f in self.fragments.values()] + [d.start for d in self.dloops.values()]
+            ends_array = [f.end for f in self.fragments.values()] + [d.end for d in self.dloops.values()]
 
         starts_array = np.array(starts_array, dtype=np.int16)
         ends_array = np.array(ends_array, dtype=np.int16)
 
-        # s : minimal spacing between a nascent fragment and an existing one (1 Rad51 : 3 nts)
-        s = 3
         # n : spacing required between two fragments to avoid overlapping on 5' end
         n = self.ksize - 1
         occupancy: np.array = np.zeros(self.n_kmer_sites, dtype=np.bool)
@@ -317,8 +323,8 @@ class Filament(object):
             occupancy[locked_sites] = 1
 
         if len(starts_array) > 0:
-            adjusted_starts = np.maximum(starts_array - n - s, 0)
-            adjusted_ends = np.minimum(ends_array + 1 + s, self.n_kmer_sites)
+            adjusted_starts = np.maximum(starts_array - n, 0)
+            adjusted_ends = np.minimum(ends_array + 1, self.n_kmer_sites)
             for start, end in zip(adjusted_starts, adjusted_ends):
                 occupancy[start:end] = 1
 
@@ -360,8 +366,14 @@ class Filament(object):
             stoichiometric coefficient of rpa sites.
         """
 
-        open_sites = self.get_open_sites()
-        n_free = self.__get_n_free_sites(open_sites, self.kmer_sites, self.ksize)
+        open_sites = self.open_sites
+        # n_free is the number of kmers we can bind on the free portion of the NPF.
+        # But we need to divide it by the ksize to get the number of free possible kmers.
+        # Actually, if we had been the most precise, we should have take into account
+        # every overlapping possibilities, especially when the length of open_sites is becoming lower.
+        # But it would have take lot of compute time for a very small gain in precision (see previous commit).
+        # So n_free will remain an 'average' value of the number of kmers we can ideally bind.
+        n_free = len(open_sites) // self.ksize
         n_bound = len(self.fragments)
         n_ext = len(self.extending)
         n_dloop = len(self.dloops)
@@ -370,24 +382,6 @@ class Filament(object):
         n_trials = a * n_free + b * n_bound + c * n_ext + d * n_dloop + e * n_rpa
         return n_trials, n_free, n_bound, n_ext, n_dloop, n_rpa
 
-    @staticmethod
-    def __get_n_free_sites(
-            open_sites_bool: np.array,
-            sites_array: np.array,
-            ksize: int
-    ) -> int:
-
-        sites = sites_array[open_sites_bool]
-        spacing = np.diff(sites)
-        overlapping_sites = np.sum(spacing == 1)
-        non_overlapping_sites = np.sum(spacing > ksize - 1)
-        if overlapping_sites == 0:
-            overlapping_groups = 0
-        elif overlapping_sites < ksize:
-            overlapping_groups = 1
-        else:
-            overlapping_groups = overlapping_sites // ksize
-        return non_overlapping_sites + overlapping_groups
 
     """
     ##################################
@@ -469,15 +463,13 @@ class Filament(object):
         self.rdh54_5_prime_array = rdh54_positions[:, 0]
 
         locked_sites: set[int] = set(positions.ravel())
-        # s : minimal spacing (1 Rad51 : 3 nts)
-        s = 3
         n = self.ksize - 1
         for p in positions[:, 0]:
-            for j in range(p - n - s , p):
+            for j in range(p - n, p):
                 locked_sites.add(j)
 
         for p in positions[:, -1]:
-            for j in range(p, p + s + 1):
+            for j in range(p, p + 1):
                 locked_sites.add(j)
 
         locked_sites = locked_sites.intersection(set(self.kmer_sites))

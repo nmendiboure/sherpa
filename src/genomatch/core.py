@@ -18,10 +18,8 @@ import genomatch.classes.donor as dn
 
 
 def bind_rad51_on_filament(
-        t: int,
         kon2: float,
         filament: fl.Filament,
-        track: tr.SingleTrack
 ) -> None:
 
     if not filament.rpa_sites:
@@ -31,7 +29,8 @@ def bind_rad51_on_filament(
     if random.random() < kon2:
         filament.rpa_sites.pop(index)
 
-    track.actions["success"][t] += 1
+    # update the open sites
+    filament.update_open_sites_full()
     return
 
 
@@ -56,7 +55,6 @@ def dloop_disruption(
         locked_rad51_sites = np.arange(adjusted_start_, adjusted_end_)
 
         # TRACK PART
-        track.actions["success"][t] += 1
         track.actions["koff2"][t] += 1
         track.trajectories["n_dloops"][t] -= 1
         track.trajectories["n_bp_dloops"][t] -= dloop.size
@@ -147,6 +145,9 @@ def dloop_formation(
             if f_uid in filament.extending:
                 filament.extending.remove(f_uid)
 
+    # update the open sites
+    filament.update_open_sites_lite(new_dloop.positions)
+
 
 def extension(
         genome: gn.Genome,
@@ -166,6 +167,7 @@ def extension(
     fragment_starts: list[int] = list(filament.fragments.keys())
     fragment_id = filament.extending[index]
     fragment = filament.fragments[fragment_id]
+    fragment_initial_size = fragment.size
 
     """
     -------------------------------------------------------------------------
@@ -177,11 +179,13 @@ def extension(
     rdh54_5_prime: np.array = filament.rdh54_5_prime_array
     prot54_3_prime: np.array = filament.prot54_3_prime_array
 
-    while True:
-        donor_chr: int = fragment.donor_chr
-        donor_strand: int = fragment.donor_strand
-        donor_chr_seq: str = genome.chr_sequences[donor_chr][donor_strand]
+    donor_chr: int = fragment.donor_chr
+    donor_strand: int = fragment.donor_strand
+    donor_chr_seq: str = genome.chr_sequences[donor_chr][donor_strand]
 
+    dloop_status: bool = False
+
+    while True:
         # break if we can't extend the fragment anymore
         if fragment.edge != "":
             if fragment.edge == "rad54":
@@ -198,6 +202,7 @@ def extension(
                     track=track,
                     crosslink_d=crosslink_d
                 )
+                dloop_status = True
                 break
 
             elif isinstance(fragment.edge, int):
@@ -286,7 +291,6 @@ def extension(
 
             fragment.edge = stop
 
-
         # RAD54 extension
         if recombinase == "rad54":
             rad54_start = fragment.end + 1
@@ -333,7 +337,9 @@ def extension(
 
             fragment.edge = stop
 
-    track.actions["success"][t] += 1
+
+    if not dloop_status and fragment.size > fragment_initial_size:
+        filament.update_open_sites_lite(fragment.positions)
 
 
 def fragment_disruption(
@@ -364,11 +370,9 @@ def fragment_disruption(
         19: 1 * 1/4,
         20: 1 * 1/4
     }
-    koff1: float = koff1 * adjusted_koff1.get(size, koff1) if size < 21 else koff1 * 1/6
+    koff1: float = koff1 * adjusted_koff1[size] if size < 21 else koff1 * 1/6
     if random.random() < koff1:
-
         # TRACK PART
-        track.actions["success"][t] += 1
         track.actions["koff1"][t] += 1
         track.trajectories["n_fragments"][t] -= 1
         track.trajectories["n_bp_associated"][t] -= fragment.size
@@ -378,9 +382,15 @@ def fragment_disruption(
         else:
             track.trajectories["n_bp_heterologous"][t] -= fragment.size
 
+        # remove the fragment from the filament
         filament.fragments.pop(fragment.uid)
         if fragment.uid in filament.extending:
             filament.extending.remove(fragment.uid)
+
+        # update the open sites
+        filament.update_open_sites_full()
+
+
 
 def kmer_sampling(
         genome: gn.Genome,
@@ -402,19 +412,9 @@ def kmer_sampling(
     if random.random() >= kon:
         return
 
-    open_sites: np.array = filament.get_open_sites()
+    open_sites: np.array = filament.open_sites
     if open_sites.size == 0:
         return
-
-
-    # /* DEPRECATED */
-    # choose a kmer (on the filament)
-    # index: int = int(random.random() * open_sites.size)
-    # match: int = open_sites[index]
-    #
-    # if random.random() >= filament.kmers_x_hic_proba[match]:
-    #     return
-    # kmer: str = filament.kmers_list[match]
 
     # choose which kmer to use
     kmers_weights = filament.kmers_x_hic_proba[open_sites]
@@ -454,7 +454,6 @@ def kmer_sampling(
             fragment.donor_name = donor.name
 
     # TRACK PART
-    track.actions["success"][t] += 1
     track.actions["kon1"][t] += 1
     track.trajectories["n_fragments"][t] += 1
     track.trajectories["n_bp_associated"][t] += fragment.size
@@ -468,6 +467,8 @@ def kmer_sampling(
 
     filament.fragments[fragment.uid] = fragment
     filament.extending.append(fragment.uid)
+    # update the open sites
+    filament.update_open_sites_lite(fragment.positions)
 
 
 def recombine(
@@ -498,7 +499,6 @@ def recombine(
         else:
             track.recombination_donor = "heterologous"
 
-        track.actions["success"][t] += 1
         track.t_recombination = t
         track.recombination_location = recombination_type
         return True
