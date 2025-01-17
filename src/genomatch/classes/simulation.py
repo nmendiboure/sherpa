@@ -321,6 +321,9 @@ class Simu(object):
         h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = filament.get_total_trials(1, 1, 1, 2, 1)
         recombination = False
 
+        rd_move_array = np.random.rand(t_end - t_start + 1)
+        rd_move_idx = 0
+
         for t in range(t_start, t_end):
             track.actions["attempts"][t] = h_trials
             track.update_traj_matrix(t)
@@ -331,20 +334,24 @@ class Simu(object):
             p_dloop_disruption = (h_free + h_bound + h_ext + h_dloop) / h_trials
             p_recombination = (h_free + h_bound + h_ext + h_dloop * 2) / h_trials
 
-            rx = random.random()
-            if rx < self.protocol.kdist and filament.location_type == "proximal":
+            r1 = rd_move_array[rd_move_idx]
+            rd_move_idx += 1
+            if r1 < self.protocol.kdist and filament.location_type == "proximal":
                 # Move the filament to a random bin
                 new_bin_idx = int(random.random() * len(self._bins_names))
                 new_location_type = "proximal" if new_bin_idx == dsb_bin_idx else "distal"
                 filament.move(t, self.hicmap, new_bin_idx, new_location_type, track)
 
-            elif rx < self.protocol.kproxi and filament.location_type == "distal":
+            elif r1 < self.protocol.kproxi and filament.location_type == "distal":
                 # Move the filament back to the DSB site areas
                 filament.move(t, self.hicmap, dsb_bin_idx, "proximal", track)
 
+            rd_trial_array = np.random.rand(h_trials)
+            rd_trial_idx = 0
             for h in range(h_trials):
-                rr = random.random()
-                if rr < p_kmer_sampling:
+                r2 = rd_trial_array[rd_trial_idx]
+                rd_trial_idx += 1
+                if r2 < p_kmer_sampling:
                     core.kmer_sampling(
                         genome=self.genome,
                         filament=filament,
@@ -354,7 +361,7 @@ class Simu(object):
                         track=track
                     )
 
-                elif rr < p_fragment_disruption:
+                elif r2 < p_fragment_disruption:
                     core.fragment_disruption(
                         filament=filament,
                         t=t,
@@ -362,7 +369,7 @@ class Simu(object):
                         track=track
                     )
 
-                elif rr < p_extension:
+                elif r2 < p_extension:
                     core.extension(
                         genome=self.genome,
                         filament=filament,
@@ -374,7 +381,7 @@ class Simu(object):
                         mm_rad54=self.protocol.mm_rad54
                     )
 
-                elif rr < p_dloop_disruption:
+                elif r2 < p_dloop_disruption:
                     core.dloop_disruption(
                         filament=filament,
                         t=t,
@@ -383,7 +390,7 @@ class Simu(object):
                         track=track
                     )
 
-                elif rr < p_recombination:
+                elif r2 < p_recombination:
                     recombination = core.recombine(
                         filament=filament,
                         donors=self.donors,
