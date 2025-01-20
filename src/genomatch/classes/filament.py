@@ -15,7 +15,7 @@ import genomatch.classes.fragment as fg
 DEFAULT_SEQUENCE = "CHANGE-ME-NOW!"
 DEFAULT_WIDTH = 1920
 DEFAULT_HEIGHT = 1080
-
+RAD51_SIZE_NT = 3
 
 class Filament(object):
 
@@ -30,6 +30,7 @@ class Filament(object):
         self.size: int = len(sequence)
         self.sites = np.arange(self.size, dtype=np.uint16)
         self.ksize: int = ksize
+        self.kmer_spacing: int = RAD51_SIZE_NT - self.ksize % RAD51_SIZE_NT
         self.n_kmer_sites = self.size - ksize + 1
         self.kmer_sites: np.array(int) = np.arange(self.n_kmer_sites, dtype=np.uint16)
         self.open_sites: np.array(int) = np.array([], dtype=np.uint16)
@@ -177,52 +178,60 @@ class Filament(object):
         self.kmers_x_hic_cumu_matrix = np.array([], dtype=np.float64)
         self.kmers_x_hic_proba: np.array(float) = np.zeros(self.n_kmer_sites, dtype=np.float64)
 
-    def bind_rad51_on_filament(self, kon2: float) -> None:
+    def bind_rad51_on_filament(self) -> None:
         if not self.rpa_sites:
             return
 
-        index = int(random.random() * len(self.rpa_sites))
-        if random.random() < kon2:
-            self.rpa_sites.pop(index)
+        n_rpa_segments = len(self.rpa_sites)
+        if n_rpa_segments == 1:
+            index = 0
+        else:
+            index = int(random.random() * n_rpa_segments)
+
+        self.rpa_sites.pop(index)
 
         # update the open sites
         self.update_open_sites_full()
         return
 
-    def dloop_disruption(self, t: int, koff2: float, crosslink_d: int, track: tr.SingleTrack) -> None:
+    def dloop_disruption(self, t: int,  crosslink_d: int, track: tr.SingleTrack) -> None:
 
         if not self.dloops:
             return
 
-        index: int = int(random.random() * len(self.dloops))
+        n_dloops = len(self.dloops)
+        if n_dloops == 1:
+            index = 0
+        else:
+            index = int(random.random() * n_dloops)
+
         dloop: dl.Dloop = list(self.dloops.values())[index]
-        if random.random() < koff2:
-            n = self.ksize + 1
-            s = 3
-            adjusted_start_ = max(dloop.start - n - s, 0)
-            adjusted_end_ = min(dloop.end + 1 + s, self.n_kmer_sites)
-            locked_rad51_sites = np.arange(adjusted_start_, adjusted_end_)
+        n = self.ksize + 1
+        s = 3
+        adjusted_start_ = max(dloop.start - n - s, 0)
+        adjusted_end_ = min(dloop.end + 1 + s, self.n_kmer_sites)
+        locked_rad51_sites = np.arange(adjusted_start_, adjusted_end_)
 
-            # TRACK PART
-            track.actions["koff2"][t] += 1
-            track.trajectories["n_dloops"][t] -= 1
-            track.trajectories["n_bp_dloops"][t] -= dloop.size
-            track.trajectories["n_bp_associated"][t] -= dloop.size
-            if dloop.donor_name != "H":
-                track.trajectories["n_bp_homologous"][t] -= dloop.size
-                track.trajectories[f"{dloop.donor_name}_n_bp_associated"][t] -= dloop.size
-                track.trajectories[f"{dloop.donor_name}_n_dloops"][t] -= 1
-                track.trajectories[f"{dloop.donor_name}_n_bp_dloops"][t] -= dloop.size
-                track.trajectories["n_bp_homologous_dloops"][t] -= dloop.size
-                updated_dlc = track.trajectories[f"{dloop.donor_name}_n_bp_dloops"][t] / crosslink_d
-                if updated_dlc < 1:
-                    track.trajectories[f"{dloop.donor_name}_DLC"][t] = updated_dlc
-            else:
-                track.trajectories["n_bp_heterologous"][t] -= dloop.size
-                track.trajectories["n_bp_heterologous_dloops"][t] -= dloop.size
+        # TRACK PART
+        track.actions["koff2"][t] += 1
+        track.trajectories["n_dloops"][t] -= 1
+        track.trajectories["n_bp_dloops"][t] -= dloop.size
+        track.trajectories["n_bp_associated"][t] -= dloop.size
+        if dloop.donor_name != "H":
+            track.trajectories["n_bp_homologous"][t] -= dloop.size
+            track.trajectories[f"{dloop.donor_name}_n_bp_associated"][t] -= dloop.size
+            track.trajectories[f"{dloop.donor_name}_n_dloops"][t] -= 1
+            track.trajectories[f"{dloop.donor_name}_n_bp_dloops"][t] -= dloop.size
+            track.trajectories["n_bp_homologous_dloops"][t] -= dloop.size
+            updated_dlc = track.trajectories[f"{dloop.donor_name}_n_bp_dloops"][t] / crosslink_d
+            if updated_dlc < 1:
+                track.trajectories[f"{dloop.donor_name}_DLC"][t] = updated_dlc
+        else:
+            track.trajectories["n_bp_heterologous"][t] -= dloop.size
+            track.trajectories["n_bp_heterologous_dloops"][t] -= dloop.size
 
-            self.rpa_sites.append(locked_rad51_sites)
-            self.dloops.pop(dloop.uid)
+        self.rpa_sites.append(locked_rad51_sites)
+        self.dloops.pop(dloop.uid)
 
 
     def dloop_formation(
@@ -305,7 +314,12 @@ class Filament(object):
         if not self.extending:
             return
 
-        index: int = int(random.random() * len(self.extending))
+        n_extending: int = len(self.extending)
+        if n_extending == 1:
+            index = 0
+        else:
+            index = int(random.random() * n_extending)
+
         fragment_starts: list[int] = list(self.fragments.keys())
         fragment_id = self.extending[index]
         fragment = self.fragments[fragment_id]
@@ -481,15 +495,20 @@ class Filament(object):
         if not dloop_status and fragment.size > fragment_initial_size:
             self.update_open_sites_lite(fragment.positions)
 
-    def fragment_disruption(self, t: int, koff1: float, track: tr.SingleTrack) -> None:
+    def fragment_disruption(self, t: int, rd: float, koff1: float, track: tr.SingleTrack) -> None:
 
         if not self.fragments:
             return
 
-        index: int = int(random.random() * len(self.fragments))
+        n_fragments: int = len(self.fragments)
+        if n_fragments == 1:
+            index = 0
+        else:
+            index = int(random.random() * n_fragments)
+
         fragment = list(self.fragments.values())[index]
         size: int = fragment.size
-        adjusted_koff1: dict[int, float] = {
+        adjusted_koff1_dict: dict[int, float] = {
             8: 1,
             9: 1 * 2 / 3,
             10: 1 * 2 / 3,
@@ -504,25 +523,28 @@ class Filament(object):
             19: 1 * 1 / 4,
             20: 1 * 1 / 4
         }
-        koff1: float = koff1 * adjusted_koff1[size] if size < 21 else koff1 * 1 / 6
-        if random.random() < koff1:
-            # TRACK PART
-            track.actions["koff1"][t] += 1
-            track.trajectories["n_fragments"][t] -= 1
-            track.trajectories["n_bp_associated"][t] -= fragment.size
-            if fragment.donor_name != "H":
-                track.trajectories[f"{fragment.donor_name}_n_bp_associated"][t] -= fragment.size
-                track.trajectories["n_bp_homologous"][t] -= fragment.size
-            else:
-                track.trajectories["n_bp_heterologous"][t] -= fragment.size
+        adjusted_koff1: float = koff1 * adjusted_koff1_dict[size] if size < 21 else koff1 * 1 / 6
 
-            # remove the fragment from the filament
-            self.fragments.pop(fragment.uid)
-            if fragment.uid in self.extending:
-                self.extending.remove(fragment.uid)
+        if rd >= adjusted_koff1:
+            return
 
-            # update the open sites
-            self.update_open_sites_full()
+        # TRACK PART
+        track.actions["koff1"][t] += 1
+        track.trajectories["n_fragments"][t] -= 1
+        track.trajectories["n_bp_associated"][t] -= fragment.size
+        if fragment.donor_name != "H":
+            track.trajectories[f"{fragment.donor_name}_n_bp_associated"][t] -= fragment.size
+            track.trajectories["n_bp_homologous"][t] -= fragment.size
+        else:
+            track.trajectories["n_bp_heterologous"][t] -= fragment.size
+
+        # remove the fragment from the filament
+        self.fragments.pop(fragment.uid)
+        if fragment.uid in self.extending:
+            self.extending.remove(fragment.uid)
+
+        # update the open sites
+        self.update_open_sites_full()
 
     def get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
         if kmer not in self.kmers_index:
@@ -533,49 +555,17 @@ class Filament(object):
             (self.kmers_index[kmer][:, 3] == bin_id)
         ]
 
-        if len(all_candidates) == 1:
+        n_candidates: int = len(all_candidates)
+        if n_candidates == 1:
             index = 0
         else:
-            index = int(random.random() * len(all_candidates))
+            index = int(random.random() * n_candidates)
 
         row = all_candidates[index]
         strand = row[1]
         pos = row[2]
 
         return strand, pos
-
-    def get_open_sites(self)-> np.array:
-        """
-        Find open sites on the filament.
-        An open site is a site that is neither occupied
-        by a protein nor a fragment nor a D-loop.
-        """
-
-        locked_arrays = [self.prot54_locked_sites, *self.rpa_sites]
-
-        starts_array = []
-        ends_array = []
-        if self.fragments or self.dloops:
-            starts_array = [f.start for f in self.fragments.values()] + [d.start for d in self.dloops.values()]
-            ends_array = [f.end for f in self.fragments.values()] + [d.end for d in self.dloops.values()]
-
-        starts_array = np.array(starts_array, dtype=np.int16)
-        ends_array = np.array(ends_array, dtype=np.int16)
-
-        # n : spacing required between two fragments to avoid overlapping on 5' end
-        n = self.ksize - 1
-        occupancy: np.array = np.zeros(self.n_kmer_sites, dtype=np.bool)
-        for locked_sites in locked_arrays:
-            occupancy[locked_sites] = 1
-
-        if len(starts_array) > 0:
-            adjusted_starts = np.maximum(starts_array - n, 0)
-            adjusted_ends = np.minimum(ends_array + 1, self.n_kmer_sites)
-            for start, end in zip(adjusted_starts, adjusted_ends):
-                occupancy[start:end] = 1
-
-        free_sites = np.flatnonzero(occupancy == 0)
-        return free_sites
 
     def get_total_trials(self, a: int, b: int, c: int, d: int, e: int) -> tuple[int, int, int, int, int, int]:
 
@@ -617,7 +607,7 @@ class Filament(object):
         # every overlapping possibilities, especially when the length of open_sites is becoming lower.
         # But it would have take lot of compute time for a very small gain in precision (see previous commit).
         # So n_free will remain an 'average' value of the number of kmers we can ideally bind.
-        n_free = len(open_sites) // self.ksize
+        n_free = len(open_sites) // (self.ksize + self.kmer_spacing)
         n_bound = len(self.fragments)
         n_ext = len(self.extending)
         n_dloop = len(self.dloops)
@@ -630,7 +620,6 @@ class Filament(object):
             self,
             genome: gn.Genome,
             t: int,
-            kon: float,
             donors: list[dn.Donor],
             track: tr.SingleTrack
     ) -> None:
@@ -642,9 +631,6 @@ class Filament(object):
         GENOME WIDE SEARCH KMER SEEDING 
         -------------------------------------------------------------------------
         """
-
-        if random.random() >= kon:
-            return
 
         open_sites: np.array = self.open_sites
         if open_sites.size == 0:
@@ -728,7 +714,6 @@ class Filament(object):
             self,
             donors: list[dn.Donor],
             t: int,
-            kre: float,
             track: tr.SingleTrack
     ) -> bool:
         """
@@ -736,26 +721,29 @@ class Filament(object):
         probability kre and the properties of fl.Filament object.
         """
 
-        if not self.dloops or kre == 0:
+        if not self.dloops:
             return False
 
-        rr = int(random.random() * len(self.dloops))
-        key = list(self.dloops.keys())[rr]
+        n_dloops: int = len(self.dloops)
+        if n_dloops == 1:
+            index = 0
+        else:
+            index = int(random.random() * n_dloops)
+
+        key = list(self.dloops.keys())[index]
         dloop = self.dloops[key]
 
         recombination_type = "terminal" if dloop.end == self.size - 1 else "internal"
-        if random.random() < kre:
-            for donor in donors:
-                if donor.is_matched(dloop):
-                    track.recombination_donor = donor.name
-                    break
-            else:
-                track.recombination_donor = "heterologous"
+        for donor in donors:
+            if donor.is_matched(dloop):
+                track.recombination_donor = donor.name
+                break
+        else:
+            track.recombination_donor = "heterologous"
 
-            track.t_recombination = t
-            track.recombination_location = recombination_type
-            return True
-        return False
+        track.t_recombination = t
+        track.recombination_location = recombination_type
+        return True
 
     def resection(
             self,
@@ -931,13 +919,45 @@ class Filament(object):
         self._reset_kmers_attributes()
 
     def update_open_sites_full(self):
-        self.open_sites = self.get_open_sites()
+        """
+        Find open sites on the filament.
+        An open site is a site that is neither occupied
+        by a protein nor a fragment nor a D-loop.
+        """
+
+        locked_arrays = [self.prot54_locked_sites, *self.rpa_sites]
+
+        starts_array = []
+        ends_array = []
+        if self.fragments or self.dloops:
+            starts_array = [f.start for f in self.fragments.values()] + [d.start for d in self.dloops.values()]
+            ends_array = [f.end for f in self.fragments.values()] + [d.end for d in self.dloops.values()]
+
+        starts_array = np.array(starts_array, dtype=np.int16)
+        ends_array = np.array(ends_array, dtype=np.int16)
+
+        # n : spacing required between two fragments to avoid overlapping on 5' end
+        n = self.ksize - 1
+        s = self.kmer_spacing
+        occupancy: np.array = np.zeros(self.n_kmer_sites, dtype=np.bool)
+        for locked_sites in locked_arrays:
+            occupancy[locked_sites] = 1
+
+        if len(starts_array) > 0:
+            adjusted_starts = np.maximum(starts_array - n, 0)
+            adjusted_ends = np.minimum(ends_array + s + 1, self.n_kmer_sites)
+            for start, end in zip(adjusted_starts, adjusted_ends):
+                occupancy[start:end] = 1
+
+        free_sites = np.flatnonzero(occupancy == 0)
+        self.open_sites = free_sites
 
     def update_open_sites_lite(self, new_pos):
         n = self.ksize - 1
+        s = self.kmer_spacing
         p1, p2 = new_pos[0], new_pos[1]
         adjusted_start = max(p1 - n, 0)
-        adjusted_end = min(p2 + 1, self.n_kmer_sites)
+        adjusted_end = min(p2 + s + 1, self.n_kmer_sites)
         self.open_sites[adjusted_start:adjusted_end] = 1
 
     def update_records(

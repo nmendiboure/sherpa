@@ -13,6 +13,8 @@ from mpi4py import MPI
 from os.path import join
 from datetime import datetime
 
+from numpy import dtype
+
 import genomatch.classes.filament as fl
 import genomatch.classes.protocol as pt
 import genomatch.classes.genome as gn
@@ -345,22 +347,25 @@ class Simu(object):
                 filament.move(t, self.hicmap, dsb_bin_idx, "proximal", track)
 
             rd_trial_array = np.random.rand(h_trials)
+            rd_proba_array = np.random.rand(h_trials)
             rd_trial_idx = 0
             for h in range(h_trials):
-                r2 = rd_trial_array[rd_trial_idx]
+                r2: float = rd_trial_array[rd_trial_idx]
+                r3: float = rd_proba_array[rd_trial_idx]
                 rd_trial_idx += 1
-                if r2 < p_kmer_sampling:
+
+                if r2 < p_kmer_sampling and r3 < self.protocol.kon1:
                     filament.kmer_sampling(
                         genome=self.genome,
                         t=t,
-                        kon=self.protocol.kon1,
                         donors=self.donors,
                         track=track
                     )
 
-                elif r2 < p_fragment_disruption:
+                elif r2 < p_fragment_disruption and r3 < self.protocol.koff1:
                     filament.fragment_disruption(
                         t=t,
+                        rd=r3,
                         koff1=self.protocol.koff1,
                         track=track
                     )
@@ -376,18 +381,16 @@ class Simu(object):
                         mm_rad54=self.protocol.mm_rad54
                     )
 
-                elif r2 < p_dloop_disruption:
+                elif r2 < p_dloop_disruption and r3 < self.protocol.koff2:
                     filament.dloop_disruption(
                         t=t,
-                        koff2=self.protocol.koff2,
                         crosslink_d=self.protocol.crosslink_density,
                         track=track
                     )
 
-                elif r2 < p_recombination:
+                elif r2 < p_recombination and r3 < self.protocol.kre:
                     recombination = filament.recombine(
                         donors=self.donors,
-                        kre=self.protocol.kre,
                         t=t,
                         track=track
                     )
@@ -395,7 +398,8 @@ class Simu(object):
                     if recombination:
                         break
                 else:
-                    filament.bind_rad51_on_filament(kon2=self.protocol.kon2)
+                    if r3 < self.protocol.kon2:
+                        filament.bind_rad51_on_filament()
 
             if t % capture_every == 0:
                 time_record = t // capture_every
