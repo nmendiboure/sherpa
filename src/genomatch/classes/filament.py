@@ -1,10 +1,9 @@
 import math
-import random
 import time
+import random
 import numpy as np
-import plotly.graph_objs as go
 from itertools import product
-
+import plotly.graph_objs as go
 from numpy.lib.npyio import NpzFile
 
 import genomatch.classes.dloop as dl
@@ -70,11 +69,103 @@ class Filament(object):
 
         self.occupancy: tr.Occupancy = tr.Occupancy.default()
 
-    """
-    #############################################
-    Filament & Micro-homologies related functions
-    #############################################
-    """
+    def _check_rad54_footprint(self):
+        """
+        Check if RAD54 footprint is less than or equal to RAD54 alpha.
+        If the footprint is zero, it's set to 1. If the footprint is less than or equal to alpha,
+        alpha is set to 1. This function helps maintain the stability of the filament.
+        """
+        if self.rad54_footprint == 0:
+            self.rad54_footprint = 1
+        if self.rad54_footprint <= self.mm_rad54:
+            self.mm_rad54 = self.rad54_footprint - 1
+
+    def _place_prot54(self):
+        """
+        Randomly place RAD54 and RDH54 proteins on the filament.
+
+        This function randomly places RAD54 and RDH54 proteins across the filament,
+        ensuring that they do not overlap and that a RAD54 protein is always at the 3' end.
+        The proteins are represented by their positions on the filament.
+
+        The function also sets the protein-occupied positions in `_proteins_locked_sites` attribute
+        by considering the size of the proteins, in order to prevent overlapping of other proteins and D-loops.
+
+        If the method fails to place all proteins on the filament within a given time limit,
+        it places as many as it can and updates the attributes accordingly.        """
+
+        # Force placement of a RAD54 at the 3' end of the filament
+        if self.nb_rad54 == 0:
+            return
+
+        to_place = self.nb_rad54 + self.nb_rdh54 - 1
+        rad54_3_prime = np.arange(self.size - self.rad54_footprint, self.size)
+        positions = np.zeros((to_place, self.rad54_footprint), dtype=np.uint16)
+        occupied_positions = set(rad54_3_prime)
+
+        # set a maximum time for the loop (in seconds)
+        max_loop_time = 10
+        start_loop = time.time()
+        current_prot_id = 0
+        while current_prot_id < to_place:
+            if time.time() - start_loop > max_loop_time:
+                break
+            start_index = random.randint(0, self.size - self.rad54_footprint)
+            end_index = start_index + self.rad54_footprint
+            new_positions = np.arange(start_index, end_index)
+            if not occupied_positions.intersection(new_positions):
+                positions[current_prot_id] = new_positions
+                occupied_positions.update(new_positions)
+                current_prot_id += 1
+
+        if current_prot_id < to_place:
+            print("Could not place all RAD54 and RDH54 proteins on the filament.")
+            percent_rad54 = (self.nb_rad54 - 1) / to_place
+
+            # Determine how many of each protein type to place
+            nb_placed = current_prot_id
+            nb_rad54_placed = int(nb_placed * percent_rad54)
+            positions = positions[:nb_placed, :]
+
+        else:
+            nb_rad54_placed = self.nb_rad54 - 1
+
+        rad54_positions = positions[:nb_rad54_placed, :]
+        rdh54_positions = positions[nb_rad54_placed:, :]
+
+        # Add the 3' RAD54 positions
+        positions = np.vstack((positions, rad54_3_prime))
+        rad54_positions = np.vstack((rad54_positions, rad54_3_prime))
+
+        # Sort by first column
+        positions = positions[np.argsort(positions[:, 0])]
+        rad54_positions = rad54_positions[np.argsort(rad54_positions[:, 0])]
+        rdh54_positions = rdh54_positions[np.argsort(rdh54_positions[:, 0])]
+
+        self.prot54_matrix = positions
+        self.rad54_matrix = rad54_positions
+        self.rdh54_matrix = rdh54_positions
+
+        self.prot54_3_prime_array = positions[:, -1]
+        self.rad54_3_prime_array = rad54_positions[:, -1]
+        self.rdh54_3_prime_array = rdh54_positions[:, -1]
+
+        self.prot54_5_prime_array = positions[:, 0]
+        self.rad54_5_prime_array = rad54_positions[:, 0]
+        self.rdh54_5_prime_array = rdh54_positions[:, 0]
+
+        locked_sites: set[int] = set(positions.ravel())
+        n = self.ksize - 1
+        for p in positions[:, 0]:
+            for j in range(p - n, p):
+                locked_sites.add(j)
+
+        for p in positions[:, -1]:
+            for j in range(p, p + 1):
+                locked_sites.add(j)
+
+        locked_sites = locked_sites.intersection(set(self.kmer_sites))
+        self.prot54_locked_sites = np.sort(np.array(list(locked_sites), dtype=np.int16))
 
     def _reset_kmers_attributes(self):
         self.kmers_index = {}
@@ -84,26 +175,107 @@ class Filament(object):
         self.kmers_x_hic_cumu_matrix = np.array([], dtype=np.float64)
         self.kmers_x_hic_proba: np.array(float) = np.zeros(self.n_kmer_sites, dtype=np.float64)
 
-    def set_sequence(self, sequence: str):
-        self.sequence = sequence.lower()
-        self.size = len(sequence)
-        self.sites = np.arange(self.size)
-        self.n_kmer_sites = self.size - self.ksize + 1
-        self.kmer_sites: np.array = np.arange(self.n_kmer_sites)
-        self._reset_kmers_attributes()
+    def get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
+        if kmer not in self.kmers_index:
+            raise ValueError(f"Kmer {kmer} not found in the index.")
 
-    def set_kmers(self, kmerus: NpzFile):
-        def generate_kmers_product():
-            klist = product('atcg', repeat=self.ksize)
-            return sorted([''.join(k) for k in klist])
+        all_candidates = self.kmers_index[kmer][
+            (self.kmers_index[kmer][:, 0] == chr_id) &
+            (self.kmers_index[kmer][:, 3] == bin_id)
+        ]
 
-        for ii_k, kmer in enumerate(self.kmers_list):
-            self.kmers_tot_occ[ii_k] = kmerus[kmer].shape[0]
-            self.kmers_index[kmer] = kmerus[kmer]
+        if len(all_candidates) == 1:
+            index = 0
+        else:
+            index = int(random.random() * len(all_candidates))
 
-        all_keys = generate_kmers_product()
-        submatrix_index = np.array([all_keys.index(kmer) for kmer in self.kmers_list])
-        self.kmers_occ_freq_matrix = kmerus["matrix"][submatrix_index]
+        row = all_candidates[index]
+        strand = row[1]
+        pos = row[2]
+
+        return strand, pos
+
+    def get_open_sites(self)-> np.array:
+        """
+        Find open sites on the filament.
+        An open site is a site that is neither occupied
+        by a protein nor a fragment nor a D-loop.
+        """
+
+        locked_arrays = [self.prot54_locked_sites, *self.rpa_sites]
+
+        starts_array = []
+        ends_array = []
+        if self.fragments or self.dloops:
+            starts_array = [f.start for f in self.fragments.values()] + [d.start for d in self.dloops.values()]
+            ends_array = [f.end for f in self.fragments.values()] + [d.end for d in self.dloops.values()]
+
+        starts_array = np.array(starts_array, dtype=np.int16)
+        ends_array = np.array(ends_array, dtype=np.int16)
+
+        # n : spacing required between two fragments to avoid overlapping on 5' end
+        n = self.ksize - 1
+        occupancy: np.array = np.zeros(self.n_kmer_sites, dtype=np.bool)
+        for locked_sites in locked_arrays:
+            occupancy[locked_sites] = 1
+
+        if len(starts_array) > 0:
+            adjusted_starts = np.maximum(starts_array - n, 0)
+            adjusted_ends = np.minimum(ends_array + 1, self.n_kmer_sites)
+            for start, end in zip(adjusted_starts, adjusted_ends):
+                occupancy[start:end] = 1
+
+        free_sites = np.flatnonzero(occupancy == 0)
+        return free_sites
+
+    def get_total_trials(self, a: int, b: int, c: int, d: int, e: int) -> tuple[int, int, int, int, int, int]:
+
+        """
+        Calculate the total number of trials per time point.
+        h_free : maximum number of binding trials on the whole filament
+        h_bound : number of bound micro-homologies (extended or not)
+        h_ext : number of candidate fragments to extend
+        h_dloop : number of D-loops on the whole filament.
+        h_rpa : number of empty sites. After a dloop disruption, the site is empty until Rad51 binds again.
+
+        The stoichiometric coefficients a, b, c, d, e, f are used according
+        to the number of possible outcomes for each state :
+
+        a. free site (h_free) -> 1 pathway : can bind a micro-homology (kon1)
+        b. all bound fragments / MHs (h_bound) -> 1 pathway : can be dissociated (koff1)
+        c. extending fragment (h_ext) -> 1 pathway : extend as long as possible (kext)
+        d. dloop (h_dloop) -> 2 pathways : can be dissociated (koff2) or trigger the recombination (kre)
+        e. rpa site (h_rpa) -> 1 pathway : can be occupied by Rad51 (kon2)
+
+        Parameters
+        ----------
+        a: int
+            stoichiometric coefficient of free sites.
+        b: int
+            stoichiometric coefficient of all bound fragments.
+        c: int
+            stoichiometric coefficient of extending fragments.
+        d: int
+            stoichiometric coefficient of d-loops.
+        e: int
+            stoichiometric coefficient of rpa sites.
+        """
+
+        open_sites = self.open_sites
+        # n_free is the number of kmers we can bind on the free portion of the NPF.
+        # But we need to divide it by the ksize to get the number of free possible kmers.
+        # Actually, if we had been the most precise, we should have take into account
+        # every overlapping possibilities, especially when the length of open_sites is becoming lower.
+        # But it would have take lot of compute time for a very small gain in precision (see previous commit).
+        # So n_free will remain an 'average' value of the number of kmers we can ideally bind.
+        n_free = len(open_sites) // self.ksize
+        n_bound = len(self.fragments)
+        n_ext = len(self.extending)
+        n_dloop = len(self.dloops)
+        n_rpa = len(self.rpa_sites)
+
+        n_trials = a * n_free + b * n_bound + c * n_ext + d * n_dloop + e * n_rpa
+        return n_trials, n_free, n_bound, n_ext, n_dloop, n_rpa
 
     def move(self, t: int, hic_matrix: np.ndarray, destination_bin_id: int, destination_type: str, track: tr.SingleTrack):
         if destination_bin_id == self.current_bin_id:
@@ -125,26 +297,6 @@ class Filament(object):
         self.location_type = destination_type
 
         track.actions["mobility"][t] = self.current_bin_id
-
-    def get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
-        if kmer not in self.kmers_index:
-            raise ValueError(f"Kmer {kmer} not found in the index.")
-
-        all_candidates = self.kmers_index[kmer][
-            (self.kmers_index[kmer][:, 0] == chr_id) &
-            (self.kmers_index[kmer][:, 3] == bin_id)
-        ]
-
-        if len(all_candidates) == 1:
-            index = 0
-        else:
-            index = int(random.random() * len(all_candidates))
-
-        row = all_candidates[index]
-        strand = row[1]
-        pos = row[2]
-
-        return strand, pos
 
     def scatter_plot_kmers_distribution(self, output_dir: str, mean: bool = True, median: bool = True) -> None:
         """
@@ -252,11 +404,18 @@ class Filament(object):
         )
         fig.write_image(f"{output_dir}/{self.name}_kmers_distribution.png")
 
-    """
-    #############################
-    ######## Methods ############
-    #############################
-    """
+    def set_kmers(self, kmerus: NpzFile):
+        def generate_kmers_product():
+            klist = product('atcg', repeat=self.ksize)
+            return sorted([''.join(k) for k in klist])
+
+        for ii_k, kmer in enumerate(self.kmers_list):
+            self.kmers_tot_occ[ii_k] = kmerus[kmer].shape[0]
+            self.kmers_index[kmer] = kmerus[kmer]
+
+        all_keys = generate_kmers_product()
+        submatrix_index = np.array([all_keys.index(kmer) for kmer in self.kmers_list])
+        self.kmers_occ_freq_matrix = kmerus["matrix"][submatrix_index]
 
     def set_proteins(self, nb_rad54: float, nb_rdh54: float, rad54_footprint: int, mm_rad54: int):
         if isinstance(nb_rad54, float):
@@ -267,25 +426,20 @@ class Filament(object):
         self.nb_rdh54 = nb_rdh54
         self.rad54_footprint = rad54_footprint
         self.mm_rad54 = mm_rad54
-        self.check_rad54_footprint()
-        self.place_prot54()
+        self._check_rad54_footprint()
+        self._place_prot54()
 
-    def check_rad54_footprint(self):
-        """
-        Check if RAD54 footprint is less than or equal to RAD54 alpha.
-        If the footprint is zero, it's set to 1. If the footprint is less than or equal to alpha,
-        alpha is set to 1. This function helps maintain the stability of the filament.
-        """
-        if self.rad54_footprint == 0:
-            self.rad54_footprint = 1
-        if self.rad54_footprint <= self.mm_rad54:
-            self.mm_rad54 = self.rad54_footprint - 1
+    def set_sequence(self, sequence: str):
+        self.sequence = sequence.lower()
+        self.size = len(sequence)
+        self.sites = np.arange(self.size)
+        self.n_kmer_sites = self.size - self.ksize + 1
+        self.kmer_sites: np.array = np.arange(self.n_kmer_sites)
+        self._reset_kmers_attributes()
 
-    """
-    ####################################
-    RAD51 occupancies related functions
-    ####################################
-    """
+    def update_open_sites_full(self):
+        self.open_sites = self.get_open_sites()
+
     def update_open_sites_lite(self, new_pos):
         n = self.ksize - 1
         p1, p2 = new_pos[0], new_pos[1]
@@ -293,184 +447,3 @@ class Filament(object):
         adjusted_end = min(p2 + 1, self.n_kmer_sites)
         self.open_sites[adjusted_start:adjusted_end] = 1
 
-
-    def update_open_sites_full(self):
-        self.open_sites = self.get_open_sites()
-
-
-    def get_open_sites(self)-> np.array:
-        """
-        Find open sites on the filament.
-        An open site is a site that is neither occupied
-        by a protein nor a fragment nor a D-loop.
-        """
-
-        locked_arrays = [self.prot54_locked_sites, *self.rpa_sites]
-
-        starts_array = []
-        ends_array = []
-        if self.fragments or self.dloops:
-            starts_array = [f.start for f in self.fragments.values()] + [d.start for d in self.dloops.values()]
-            ends_array = [f.end for f in self.fragments.values()] + [d.end for d in self.dloops.values()]
-
-        starts_array = np.array(starts_array, dtype=np.int16)
-        ends_array = np.array(ends_array, dtype=np.int16)
-
-        # n : spacing required between two fragments to avoid overlapping on 5' end
-        n = self.ksize - 1
-        occupancy: np.array = np.zeros(self.n_kmer_sites, dtype=np.bool)
-        for locked_sites in locked_arrays:
-            occupancy[locked_sites] = 1
-
-        if len(starts_array) > 0:
-            adjusted_starts = np.maximum(starts_array - n, 0)
-            adjusted_ends = np.minimum(ends_array + 1, self.n_kmer_sites)
-            for start, end in zip(adjusted_starts, adjusted_ends):
-                occupancy[start:end] = 1
-
-        free_sites = np.flatnonzero(occupancy == 0)
-        return free_sites
-
-
-    def get_total_trials(
-            self, a: int, b: int, c: int, d: int, e: int) -> tuple[int, int, int, int, int, int]:
-
-        """
-        Calculate the total number of trials per time point.
-        h_free : maximum number of binding trials on the whole filament
-        h_bound : number of bound micro-homologies (extended or not)
-        h_ext : number of candidate fragments to extend
-        h_dloop : number of D-loops on the whole filament.
-        h_rpa : number of empty sites. After a dloop disruption, the site is empty until Rad51 binds again.
-
-        The stoichiometric coefficients a, b, c, d, e, f are used according
-        to the number of possible outcomes for each state :
-
-        a. free site (h_free) -> 1 pathway : can bind a micro-homology (kon1)
-        b. all bound fragments / MHs (h_bound) -> 1 pathway : can be dissociated (koff1)
-        c. extending fragment (h_ext) -> 1 pathway : extend as long as possible (kext)
-        d. dloop (h_dloop) -> 2 pathways : can be dissociated (koff2) or trigger the recombination (kre)
-        e. rpa site (h_rpa) -> 1 pathway : can be occupied by Rad51 (kon2)
-
-        Parameters
-        ----------
-        a: int
-            stoichiometric coefficient of free sites.
-        b: int
-            stoichiometric coefficient of all bound fragments.
-        c: int
-            stoichiometric coefficient of extending fragments.
-        d: int
-            stoichiometric coefficient of d-loops.
-        e: int
-            stoichiometric coefficient of rpa sites.
-        """
-
-        open_sites = self.open_sites
-        # n_free is the number of kmers we can bind on the free portion of the NPF.
-        # But we need to divide it by the ksize to get the number of free possible kmers.
-        # Actually, if we had been the most precise, we should have take into account
-        # every overlapping possibilities, especially when the length of open_sites is becoming lower.
-        # But it would have take lot of compute time for a very small gain in precision (see previous commit).
-        # So n_free will remain an 'average' value of the number of kmers we can ideally bind.
-        n_free = len(open_sites) // self.ksize
-        n_bound = len(self.fragments)
-        n_ext = len(self.extending)
-        n_dloop = len(self.dloops)
-        n_rpa = len(self.rpa_sites)
-
-        n_trials = a * n_free + b * n_bound + c * n_ext + d * n_dloop + e * n_rpa
-        return n_trials, n_free, n_bound, n_ext, n_dloop, n_rpa
-
-
-    """
-    ##################################
-    RAD54 & dloops related functions
-    ##################################
-    """
-    def place_prot54(self):
-        """
-        Randomly place RAD54 and RDH54 proteins on the filament.
-
-        This function randomly places RAD54 and RDH54 proteins across the filament,
-        ensuring that they do not overlap and that a RAD54 protein is always at the 3' end.
-        The proteins are represented by their positions on the filament.
-
-        The function also sets the protein-occupied positions in `_proteins_locked_sites` attribute
-        by considering the size of the proteins, in order to prevent overlapping of other proteins and D-loops.
-
-        If the method fails to place all proteins on the filament within a given time limit,
-        it places as many as it can and updates the attributes accordingly.        """
-
-        # Force placement of a RAD54 at the 3' end of the filament
-        if self.nb_rad54 == 0:
-            return
-
-        to_place = self.nb_rad54 + self.nb_rdh54 - 1
-        rad54_3_prime = np.arange(self.size - self.rad54_footprint, self.size)
-        positions = np.zeros((to_place, self.rad54_footprint), dtype=np.uint16)
-        occupied_positions = set(rad54_3_prime)
-
-        # set a maximum time for the loop (in seconds)
-        max_loop_time = 10
-        start_loop = time.time()
-        current_prot_id = 0
-        while current_prot_id < to_place:
-            if time.time() - start_loop > max_loop_time:
-                break
-            start_index = random.randint(0, self.size - self.rad54_footprint)
-            end_index = start_index + self.rad54_footprint
-            new_positions = np.arange(start_index, end_index)
-            if not occupied_positions.intersection(new_positions):
-                positions[current_prot_id] = new_positions
-                occupied_positions.update(new_positions)
-                current_prot_id += 1
-
-        if current_prot_id < to_place:
-            print("Could not place all RAD54 and RDH54 proteins on the filament.")
-            percent_rad54 = (self.nb_rad54 - 1) / to_place
-
-            # Determine how many of each protein type to place
-            nb_placed = current_prot_id
-            nb_rad54_placed = int(nb_placed * percent_rad54)
-            positions = positions[:nb_placed, :]
-
-        else:
-            nb_rad54_placed = self.nb_rad54 - 1
-
-        rad54_positions = positions[:nb_rad54_placed, :]
-        rdh54_positions = positions[nb_rad54_placed:, :]
-
-        # Add the 3' RAD54 positions
-        positions = np.vstack((positions, rad54_3_prime))
-        rad54_positions = np.vstack((rad54_positions, rad54_3_prime))
-
-        # Sort by first column
-        positions = positions[np.argsort(positions[:, 0])]
-        rad54_positions = rad54_positions[np.argsort(rad54_positions[:, 0])]
-        rdh54_positions = rdh54_positions[np.argsort(rdh54_positions[:, 0])]
-
-        self.prot54_matrix = positions
-        self.rad54_matrix = rad54_positions
-        self.rdh54_matrix = rdh54_positions
-
-        self.prot54_3_prime_array = positions[:, -1]
-        self.rad54_3_prime_array = rad54_positions[:, -1]
-        self.rdh54_3_prime_array = rdh54_positions[:, -1]
-
-        self.prot54_5_prime_array = positions[:, 0]
-        self.rad54_5_prime_array = rad54_positions[:, 0]
-        self.rdh54_5_prime_array = rdh54_positions[:, 0]
-
-        locked_sites: set[int] = set(positions.ravel())
-        n = self.ksize - 1
-        for p in positions[:, 0]:
-            for j in range(p - n, p):
-                locked_sites.add(j)
-
-        for p in positions[:, -1]:
-            for j in range(p, p + 1):
-                locked_sites.add(j)
-
-        locked_sites = locked_sites.intersection(set(self.kmer_sites))
-        self.prot54_locked_sites = np.sort(np.array(list(locked_sites), dtype=np.int16))
