@@ -160,7 +160,7 @@ def aggregate_and_plot(
                     plots_dir=plots_dir,
                     capture_every=capture_every,
                     timepoints=timepoints,
-                    log_scale=log_scale,
+                    log_scale=False if "dloops" in attr else log_scale,
                     plot_format=plot_format
                 )
 
