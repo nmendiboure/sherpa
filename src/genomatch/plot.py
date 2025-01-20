@@ -109,7 +109,7 @@ def plot_bins_heatmap(
         specs=[[{'type': 'heatmap'}], [{'type': 'bar'}]]
     )
 
-    colorbar_title = "log10(counts)" if log_scale else "counts"
+    colorbar_title = "log10(counts) nts" if log_scale else "counts (nts)"
     heatmap = go.Heatmap(
         z=z,
         x=x,
