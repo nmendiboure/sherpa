@@ -33,7 +33,9 @@ class Filament(object):
         self.kmer_spacing: int = RAD51_SIZE_NT - self.ksize % RAD51_SIZE_NT
         self.n_kmer_sites = self.size - ksize + 1
         self.kmer_sites: np.array(int) = np.arange(self.n_kmer_sites, dtype=np.uint16)
-        self.open_sites: np.array(int) = np.array([], dtype=np.uint16)
+
+        self._open_sites_mask: np.array(bool) = np.zeros(self.n_kmer_sites, dtype=np.bool)
+        self._open_sites: np.array(int) = np.arange(self.n_kmer_sites, dtype=np.uint16)
 
         self.current_bin_id: int = 0
         self.location_type: str = "proximal"
@@ -501,13 +503,9 @@ class Filament(object):
         if not dloop_status and fragment.size > fragment_initial_size:
             self.update_open_sites_lite(fragment.positions)
 
-    def fragment_disruption(self, t: int, koff1: float, track: tr.SingleTrack) -> None:
+    def fragment_disruption(self, t: int, r_koff1: float, koff1: float, track: tr.SingleTrack) -> None:
 
         if not self.fragments:
-            return
-
-        r_koff1 = random.random()
-        if r_koff1 >= koff1:
             return
 
         n_fragments: int = len(self.fragments)
@@ -549,9 +547,9 @@ class Filament(object):
             track.trajectories["n_bp_heterologous"][t] -= fragment.size
 
         # remove the fragment from the filament
-        self.fragments.pop(fragment.uid)
         if fragment.uid in self.extending:
             self.extending.remove(fragment.uid)
+        self.fragments.pop(fragment.uid)
 
         # update the open sites
         self.update_open_sites_full()
@@ -610,7 +608,7 @@ class Filament(object):
             stoichiometric coefficient of rpa sites.
         """
 
-        open_sites = self.open_sites
+        open_sites = self.get_open_sites()
         # n_free is the number of kmers we can bind on the free portion of the NPF.
         # But we need to divide it by the ksize to get the number of free possible kmers.
         # Actually, if we had been the most precise, we should have take into account
@@ -626,10 +624,12 @@ class Filament(object):
         n_trials = a * n_free + b * n_bound + c * n_ext + d * n_dloop + e * n_rpa
         return n_trials, n_free, n_bound, n_ext, n_dloop, n_rpa
 
+    def get_open_sites(self) -> np.array:
+        return self._open_sites
+
     def kmer_sampling(
             self,
             genome: gn.Genome,
-            kon1: float,
             t: int,
             donors: list[dn.Donor],
             track: tr.SingleTrack
@@ -643,10 +643,7 @@ class Filament(object):
         -------------------------------------------------------------------------
         """
 
-        if random.random() >= kon1:
-            return
-
-        open_sites: np.array = self.open_sites
+        open_sites: np.array = self.get_open_sites()
         if open_sites.size == 0:
             return
 
@@ -714,10 +711,6 @@ class Filament(object):
 
         kmers_proba = self.kmers_x_hic_cumu_matrix[:, -1].copy()
         kmers_proba /= kmers_proba.sum()
-
-        # /* DEPRECATED */
-        # k_boost = math.floor(math.log10(1/kmers_proba.max()))
-        # kmers_proba *= 10 ** k_boost
 
         self.kmers_x_hic_proba = kmers_proba
         self.location_type = destination_type
@@ -934,6 +927,8 @@ class Filament(object):
         self.sites = np.arange(self.size)
         self.n_kmer_sites = self.size - self.ksize + 1
         self.kmer_sites: np.array = np.arange(self.n_kmer_sites)
+        self._open_sites_mask: np.array = np.zeros(self.n_kmer_sites, dtype=np.bool)
+        self._open_sites: np.array = np.arange(self.n_kmer_sites, dtype=np.int16)
         self._reset_kmers_attributes()
 
     def update_open_sites_full(self):
@@ -957,18 +952,22 @@ class Filament(object):
         # n : spacing required between two fragments to avoid overlapping on 5' end
         n = self.ksize - 1
         s = self.kmer_spacing
+        # occupancy : bool
+        #   False / 0 -> free
+        #   True / 1 -> occupied
         occupancy: np.array = np.zeros(self.n_kmer_sites, dtype=np.bool)
         for locked_sites in locked_arrays:
-            occupancy[locked_sites] = 1
+            occupancy[locked_sites] = True
 
         if len(starts_array) > 0:
             adjusted_starts = np.maximum(starts_array - n, 0)
             adjusted_ends = np.minimum(ends_array + s + 1, self.n_kmer_sites)
             for start, end in zip(adjusted_starts, adjusted_ends):
-                occupancy[start:end] = 1
+                occupancy[start:end] = True
 
-        free_sites = np.flatnonzero(occupancy == 0)
-        self.open_sites = free_sites
+        self._open_sites_mask = ~occupancy
+        self._open_sites = self.kmer_sites[self._open_sites_mask]
+
 
     def update_open_sites_lite(self, new_pos):
         n = self.ksize - 1
@@ -976,7 +975,10 @@ class Filament(object):
         p1, p2 = new_pos[0], new_pos[1]
         adjusted_start = max(p1 - n, 0)
         adjusted_end = min(p2 + s + 1, self.n_kmer_sites)
-        self.open_sites[adjusted_start:adjusted_end] = 1
+
+        self._open_sites_mask[adjusted_start:adjusted_end] = False
+        self._open_sites = self.kmer_sites[self._open_sites_mask]
+
 
     def update_records(
             self,

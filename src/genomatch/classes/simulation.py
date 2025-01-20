@@ -13,8 +13,6 @@ from mpi4py import MPI
 from os.path import join
 from datetime import datetime
 
-from numpy import dtype
-
 import genomatch.classes.filament as fl
 import genomatch.classes.protocol as pt
 import genomatch.classes.genome as gn
@@ -321,8 +319,8 @@ class Simu(object):
         h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = filament.get_total_trials(1, 1, 1, 2, 1)
         recombination = False
 
-        rd_move_array = np.random.rand(t_end - t_start + 1)
-        rd_move_idx = 0
+        r_move_array = np.random.rand(t_end - t_start + 1)
+        r_move_idx = 0
 
         for t in range(t_start, t_end):
             track.actions["attempts"][t] = h_trials
@@ -334,8 +332,8 @@ class Simu(object):
             p_dloop_disruption = (h_free + h_bound + h_ext + h_dloop) / h_trials
             p_recombination = (h_free + h_bound + h_ext + h_dloop * 2) / h_trials
 
-            r_move = rd_move_array[rd_move_idx]
-            rd_move_idx += 1
+            r_move = r_move_array[r_move_idx]
+            r_move_idx += 1
             if r_move < self.protocol.kdist and filament.location_type == "proximal":
                 # Move the filament to a random bin
                 new_bin_idx = int(random.random() * len(self._bins_names))
@@ -346,27 +344,40 @@ class Simu(object):
                 # Move the filament back to the DSB site areas
                 filament.move(t, self.hicmap, dsb_bin_idx, "proximal", track)
 
-            rd_trial_array = np.random.rand(h_trials)
-            rd_trial_idx = 0
+            r_trial_array = np.random.rand(h_trials)
+            r_kon1_array = np.random.rand(h_trials)
+            r_koff1_array = np.random.rand(h_trials)
+
+            r_trial_idx = 0
+            r_kon1_idx = 0
+            r_koff1_idx = 0
             for h in range(h_trials):
-                r_trial = rd_trial_array[rd_trial_idx]
-                rd_trial_idx += 1
+                r_trial = r_trial_array[r_trial_idx]
+                r_trial_idx += 1
 
                 if r_trial < p_kmer_sampling:
-                    filament.kmer_sampling(
-                        genome=self.genome,
-                        t=t,
-                        kon1=self.protocol.kon1,
-                        donors=self.donors,
-                        track=track
-                    )
+                    if h_free > 0:
+                        r_kon1 = r_kon1_array[r_kon1_idx]
+                        r_kon1_idx += 1
+                        if r_kon1 < self.protocol.kon1:
+                            filament.kmer_sampling(
+                                genome=self.genome,
+                                t=t,
+                                donors=self.donors,
+                                track=track
+                            )
 
                 elif r_trial < p_fragment_disruption:
-                    filament.fragment_disruption(
-                        t=t,
-                        koff1=self.protocol.koff1,
-                        track=track
-                    )
+                    if h_bound > 0:
+                        r_koff1 = r_koff1_array[r_koff1_idx]
+                        r_koff1_idx += 1
+                        if r_koff1 < self.protocol.koff1:
+                            filament.fragment_disruption(
+                                t=t,
+                                r_koff1=r_koff1,
+                                koff1=self.protocol.koff1,
+                                track=track
+                            )
 
                 elif r_trial < p_extension:
                     filament.extension(
