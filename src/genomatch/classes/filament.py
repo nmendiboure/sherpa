@@ -178,8 +178,11 @@ class Filament(object):
         self.kmers_x_hic_cumu_matrix = np.array([], dtype=np.float64)
         self.kmers_x_hic_proba: np.array(float) = np.zeros(self.n_kmer_sites, dtype=np.float64)
 
-    def bind_rad51_on_filament(self) -> None:
+    def bind_rad51_on_filament(self, kon2: float) -> None:
         if not self.rpa_sites:
+            return
+
+        if random.random() >= kon2:
             return
 
         n_rpa_segments = len(self.rpa_sites)
@@ -194,9 +197,12 @@ class Filament(object):
         self.update_open_sites_full()
         return
 
-    def dloop_disruption(self, t: int,  crosslink_d: int, track: tr.SingleTrack) -> None:
+    def dloop_disruption(self, t: int, koff2: float, crosslink_d: int, track: tr.SingleTrack) -> None:
 
         if not self.dloops:
+            return
+
+        if random.random() >= koff2:
             return
 
         n_dloops = len(self.dloops)
@@ -495,9 +501,13 @@ class Filament(object):
         if not dloop_status and fragment.size > fragment_initial_size:
             self.update_open_sites_lite(fragment.positions)
 
-    def fragment_disruption(self, t: int, rd: float, koff1: float, track: tr.SingleTrack) -> None:
+    def fragment_disruption(self, t: int, koff1: float, track: tr.SingleTrack) -> None:
 
         if not self.fragments:
+            return
+
+        r_koff1 = random.random()
+        if r_koff1 >= koff1:
             return
 
         n_fragments: int = len(self.fragments)
@@ -525,7 +535,7 @@ class Filament(object):
         }
         adjusted_koff1: float = koff1 * adjusted_koff1_dict[size] if size < 21 else koff1 * 1 / 6
 
-        if rd >= adjusted_koff1:
+        if r_koff1 >= adjusted_koff1:
             return
 
         # TRACK PART
@@ -619,6 +629,7 @@ class Filament(object):
     def kmer_sampling(
             self,
             genome: gn.Genome,
+            kon1: float,
             t: int,
             donors: list[dn.Donor],
             track: tr.SingleTrack
@@ -631,6 +642,9 @@ class Filament(object):
         GENOME WIDE SEARCH KMER SEEDING 
         -------------------------------------------------------------------------
         """
+
+        if random.random() >= kon1:
+            return
 
         open_sites: np.array = self.open_sites
         if open_sites.size == 0:
@@ -714,6 +728,7 @@ class Filament(object):
             self,
             donors: list[dn.Donor],
             t: int,
+            kre: float,
             track: tr.SingleTrack
     ) -> bool:
         """
@@ -722,6 +737,9 @@ class Filament(object):
         """
 
         if not self.dloops:
+            return False
+
+        if random.random() >= kre:
             return False
 
         n_dloops: int = len(self.dloops)
