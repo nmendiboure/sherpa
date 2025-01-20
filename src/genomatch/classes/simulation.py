@@ -20,7 +20,6 @@ import genomatch.classes.donor as dn
 import genomatch.classes.track as tr
 import genomatch.common.log as log
 import genomatch.aggregate as agg
-import genomatch.core as core
 import genomatch.plot as plot
 
 logger = log.logger
@@ -306,11 +305,10 @@ class Simu(object):
             self.protocol.mm_rad54
         )
 
-        t_start = core.resection(
+        t_start = filament.resection(
             n_timepoints=n_timepoints,
             exo1_speed_bph=self.protocol.exo1_speed_bph,
             tot_time_h=self.protocol.tot_time_h,
-            filament_size=filament.size,
         )
 
         t_end = n_timepoints
@@ -352,9 +350,8 @@ class Simu(object):
                 r2 = rd_trial_array[rd_trial_idx]
                 rd_trial_idx += 1
                 if r2 < p_kmer_sampling:
-                    core.kmer_sampling(
+                    filament.kmer_sampling(
                         genome=self.genome,
-                        filament=filament,
                         t=t,
                         kon=self.protocol.kon1,
                         donors=self.donors,
@@ -362,17 +359,15 @@ class Simu(object):
                     )
 
                 elif r2 < p_fragment_disruption:
-                    core.fragment_disruption(
-                        filament=filament,
+                    filament.fragment_disruption(
                         t=t,
                         koff1=self.protocol.koff1,
                         track=track
                     )
 
                 elif r2 < p_extension:
-                    core.extension(
+                    filament.extension(
                         genome=self.genome,
-                        filament=filament,
                         track=track,
                         t=t,
                         crosslink_d=self.protocol.crosslink_density,
@@ -382,8 +377,7 @@ class Simu(object):
                     )
 
                 elif r2 < p_dloop_disruption:
-                    core.dloop_disruption(
-                        filament=filament,
+                    filament.dloop_disruption(
                         t=t,
                         koff2=self.protocol.koff2,
                         crosslink_d=self.protocol.crosslink_density,
@@ -391,8 +385,7 @@ class Simu(object):
                     )
 
                 elif r2 < p_recombination:
-                    recombination = core.recombine(
-                        filament=filament,
+                    recombination = filament.recombine(
                         donors=self.donors,
                         kre=self.protocol.kre,
                         t=t,
@@ -402,14 +395,13 @@ class Simu(object):
                     if recombination:
                         break
                 else:
-                    core.bind_rad51_on_filament(kon2=self.protocol.kon2,filament=filament)
+                    filament.bind_rad51_on_filament(kon2=self.protocol.kon2)
 
             if t % capture_every == 0:
                 time_record = t // capture_every
-                core.update_records(
+                filament.update_records(
                     t=time_record,
                     genome=self.genome,
-                    filament=filament,
                     track=track,
                 )
 
