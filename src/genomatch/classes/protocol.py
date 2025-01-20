@@ -43,7 +43,6 @@ class GlobalProtocol(object):
         """
         if utils.is_debug():
             logger.warning("DEBUG MODE")
-            self.profiler = False
 
         if self.profiler:
             logger.warning("CPROFILER MODE")
