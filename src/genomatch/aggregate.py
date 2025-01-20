@@ -137,7 +137,7 @@ def aggregate_and_plot(
 
         if "dlc_aggregated" in plots_list:
             if convolutions is None:
-                convolutions = [0, 500, 1000, 2500, 5000, 10000]
+                convolutions = [0, 500, 1000, 1500, 2000, 2500, 4000, 5000, 8000]
             for convo in convolutions:
                 plot.plot_aggregated_dlc(
                     mat=total_aggr_dlc,
