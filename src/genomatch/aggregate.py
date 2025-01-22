@@ -30,7 +30,6 @@ def aggregate_and_plot(
     records_dir: str = join(simu_dir, f_name, "records")
     plots_dir: str = join(simu_dir, f_name, "plots")
 
-    load_cells = False
 
     if RANK == 0:
         if not os.path.exists(records_dir):
@@ -48,10 +47,12 @@ def aggregate_and_plot(
         n_donors = len(donors_names)
         n_cells = len(cells_list)
 
+        load_cells = False
         if not os.path.exists(join(records_dir, f"{f_name}_aggregated.npz")) or force:
             load_cells = True
     else:
-        bins_names = donors_names = timepoints = capture_every = cells_list = n_bins = n_donors = n_cells = None
+        bins_names = donors_names = timepoints = capture_every = \
+            cells_list = n_bins = n_donors = n_cells = load_cells = None
 
     # Broadcast information from root to all processes
     bins_names = COMM.bcast(bins_names, root=0)
@@ -62,8 +63,9 @@ def aggregate_and_plot(
     n_bins = COMM.bcast(n_bins, root=0)
     n_donors = COMM.bcast(n_donors, root=0)
     n_cells = COMM.bcast(n_cells, root=0)
+    load_cells = COMM.bcast(load_cells, root=0)
 
-    # Load data from each cell (N cellS, multi-processing with MPi)
+    # Load data from each cell (N cellS, multi-processing with MPI)
     if load_cells:
         cells_per_rank = n_cells // SIZE
         extra_cells = n_cells % SIZE
@@ -108,7 +110,6 @@ def aggregate_and_plot(
 
         COMM.Barrier()
 
-
         # Reduce arrays with MPI.SUM (aggregate np data)
         total_aggr_dlc = np.zeros_like(local_aggr_dlc) if RANK == 0 else None
         total_aggr_bins_contacts = np.zeros_like(local_aggr_bins_contacts) if RANK == 0 else None
@@ -144,40 +145,44 @@ def aggregate_and_plot(
 
             np.savez_compressed(join(records_dir, f"{f_name}_aggregated.npz"), **aggr_args)
 
-    # Load directly aggregated data
-    aggr_npz = np.load(join(records_dir, f"{f_name}_aggregated.npz"))
-    total_aggr_dlc = aggr_npz["aggr_dlc"]
-    total_aggr_bins_contacts = aggr_npz["bins_contacts"]
-    total_aggr_bins_contacts_dloops_only = aggr_npz["bins_contacts_dloops_only"]
+    else:
+        if RANK == 0:
+            # Load directly aggregated data
+            aggr_npz = np.load(join(records_dir, f"{f_name}_aggregated.npz"))
+            total_aggr_dlc = aggr_npz["aggr_dlc"]
+            total_aggr_bins_contacts = aggr_npz["bins_contacts"]
+            total_aggr_bins_contacts_dloops_only = aggr_npz["bins_contacts_dloops_only"]
 
-    if "dlc_aggregated" in plots_list:
-        if convolutions is None:
-            convolutions = [0, 500, 1000, 1500, 2000, 2500, 4000, 5000, 8000]
-        for convo in convolutions:
-            plot.plot_aggregated_dlc(
-                mat=total_aggr_dlc,
-                donors=donors_names,
-                filament_name=f_name,
-                outdir=plots_dir,
-                convolution=convo,
-                plot_format=plot_format
-            )
 
-        mats = [total_aggr_bins_contacts, total_aggr_bins_contacts_dloops_only]
-        attrs = ["bins_contacts_aggregated", "bins_contacts_dloops_aggregated"]
-        for (mat, attr) in zip(mats, attrs):
-            if attr in plots_list:
-                plot.plot_bins_heatmap(
-                    mat=mat,
-                    attr=attr,
-                    bins=bins_names,
+    if RANK == 0:
+        if "dlc_aggregated" in plots_list:
+            if convolutions is None:
+                convolutions = [0, 500, 1000, 1500, 2000, 2500, 4000, 5000, 8000]
+            for convo in convolutions:
+                plot.plot_aggregated_dlc(
+                    mat=total_aggr_dlc,
+                    donors=donors_names,
                     filament_name=f_name,
-                    plots_dir=plots_dir,
-                    capture_every=capture_every,
-                    timepoints=timepoints,
-                    log_scale=False if "dloops" in attr else log_scale,
+                    outdir=plots_dir,
+                    convolution=convo,
                     plot_format=plot_format
                 )
+
+            mats = [total_aggr_bins_contacts, total_aggr_bins_contacts_dloops_only]
+            attrs = ["bins_contacts_aggregated", "bins_contacts_dloops_aggregated"]
+            for (mat, attr) in zip(mats, attrs):
+                if attr in plots_list:
+                    plot.plot_bins_heatmap(
+                        mat=mat,
+                        attr=attr,
+                        bins=bins_names,
+                        filament_name=f_name,
+                        plots_dir=plots_dir,
+                        capture_every=capture_every,
+                        timepoints=timepoints,
+                        log_scale=False if "dloops" in attr else log_scale,
+                        plot_format=plot_format
+                    )
 
 
 def get_all_cells_ids(records_dir: str) -> list[int]:
