@@ -406,7 +406,7 @@ class Filament(object):
                     triplet_counter += 1
 
                     if fragment_pos in fragment_starts:
-                        stop = fragment_pos
+                        stop = int(fragment_pos)
                         break
 
                     if fragment_pos in rdh54_5_prime:
@@ -972,7 +972,7 @@ class Filament(object):
     def update_open_sites_lite(self, new_pos):
         n = self.ksize - 1
         s = self.kmer_spacing
-        p1, p2 = new_pos[0], new_pos[1]
+        p1, p2 = new_pos[0], new_pos[-1]
         adjusted_start = max(p1 - n, 0)
         adjusted_end = min(p2 + s + 1, self.n_kmer_sites)
 
