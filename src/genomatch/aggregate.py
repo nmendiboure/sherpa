@@ -144,25 +144,24 @@ def aggregate_and_plot(
 
             np.savez_compressed(join(records_dir, f"{f_name}_aggregated.npz"), **aggr_args)
 
-    else:
-        # Load directly aggregated data
-        aggr_npz = np.load(join(records_dir, f"{f_name}_aggregated.npz"))
-        total_aggr_dlc = aggr_npz["aggr_dlc"]
-        total_aggr_bins_contacts = aggr_npz["bins_contacts"]
-        total_aggr_bins_contacts_dloops_only = aggr_npz["bins_contacts_dloops_only"]
+    # Load directly aggregated data
+    aggr_npz = np.load(join(records_dir, f"{f_name}_aggregated.npz"))
+    total_aggr_dlc = aggr_npz["aggr_dlc"]
+    total_aggr_bins_contacts = aggr_npz["bins_contacts"]
+    total_aggr_bins_contacts_dloops_only = aggr_npz["bins_contacts_dloops_only"]
 
-        if "dlc_aggregated" in plots_list:
-            if convolutions is None:
-                convolutions = [0, 500, 1000, 1500, 2000, 2500, 4000, 5000, 8000]
-            for convo in convolutions:
-                plot.plot_aggregated_dlc(
-                    mat=total_aggr_dlc,
-                    donors=donors_names,
-                    filament_name=f_name,
-                    outdir=plots_dir,
-                    convolution=convo,
-                    plot_format=plot_format
-                )
+    if "dlc_aggregated" in plots_list:
+        if convolutions is None:
+            convolutions = [0, 500, 1000, 1500, 2000, 2500, 4000, 5000, 8000]
+        for convo in convolutions:
+            plot.plot_aggregated_dlc(
+                mat=total_aggr_dlc,
+                donors=donors_names,
+                filament_name=f_name,
+                outdir=plots_dir,
+                convolution=convo,
+                plot_format=plot_format
+            )
 
         mats = [total_aggr_bins_contacts, total_aggr_bins_contacts_dloops_only]
         attrs = ["bins_contacts_aggregated", "bins_contacts_dloops_aggregated"]
