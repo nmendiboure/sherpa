@@ -65,7 +65,7 @@ def aggregate_and_plot(
     n_cells = COMM.bcast(n_cells, root=0)
     load_cells = COMM.bcast(load_cells, root=0)
 
-    # Load data from each cell (N cellS, multi-processing with MPI)
+    # Load data from each cell (N cells, multi-processing with MPI)
     if load_cells:
         cells_per_rank = n_cells // SIZE
         extra_cells = n_cells % SIZE
@@ -251,7 +251,7 @@ def main(
 if __name__ == "__main__":
     convolutions = [0, 500, 1000, 1500, 2000, 2500, 4000, 5000, 8000]
     plots_list = ["dlc_aggregated", "bins_contacts_aggregated", "bins_contacts_dloops_aggregated"]
-    simu_dir = "/mnt/56659411-fe0d-40c1-862a-8e4becb9acd8/data/genomatch/IFB/LYS2-275616456/31676452"
+    simu_dir = "/home/nicolas/Documents/data/genomatch/outputs/LYS2-6770159139/28736821"
     aggregate_and_plot(
         simu_dir=simu_dir,
         f_name="LY",
