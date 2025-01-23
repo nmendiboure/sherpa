@@ -316,7 +316,7 @@ class Simu(object):
         # Initially the filament is located near to DSB
         filament.move(0, self.hicmap, dsb_bin_idx, "proximal", track)
         filament.update_open_sites_full()
-        h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = filament.get_total_trials(1, 1, 1, 2, 1)
+        h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = filament.get_total_trials()
         recombination = False
 
         r_move_array = np.random.rand(t_end - t_start + 1)
@@ -419,7 +419,7 @@ class Simu(object):
                     track=track,
                 )
 
-            h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = filament.get_total_trials(1, 1, 1, 2, 1)
+            h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = filament.get_total_trials()
 
             if recombination:
                 break

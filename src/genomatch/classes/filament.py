@@ -575,7 +575,7 @@ class Filament(object):
 
         return strand, pos
 
-    def get_total_trials(self, a: int, b: int, c: int, d: int, e: int) -> tuple[int, int, int, int, int, int]:
+    def get_total_trials(self) -> tuple[int, int, int, int, int, int]:
 
         """
         Calculate the total number of trials per time point.
@@ -593,20 +593,10 @@ class Filament(object):
         c. extending fragment (h_ext) -> 1 pathway : extend as long as possible (kext)
         d. dloop (h_dloop) -> 2 pathways : can be dissociated (koff2) or trigger the recombination (kre)
         e. rpa site (h_rpa) -> 1 pathway : can be occupied by Rad51 (kon2)
-
-        Parameters
-        ----------
-        a: int
-            stoichiometric coefficient of free sites.
-        b: int
-            stoichiometric coefficient of all bound fragments.
-        c: int
-            stoichiometric coefficient of extending fragments.
-        d: int
-            stoichiometric coefficient of d-loops.
-        e: int
-            stoichiometric coefficient of rpa sites.
         """
+
+        a, b, c, d, e = 1, 1, 1, 2, 1
+
 
         open_sites = self.get_open_sites()
         # n_free is the number of kmers we can bind on the free portion of the NPF.
