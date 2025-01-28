@@ -34,15 +34,12 @@ WORK = 2
 TERMINATE = 3
 ERROR = 4
 
-DSB_CHR = 5
-DSB_SITE = 116167
-
 
 class Simu(object):
 
     _next_id = 0
 
-    def __init__(self, protocol: dict, **kwargs):
+    def __init__(self, protocol: dict):
         self.protocol: pt.SimuProtocol = pt.SimuProtocol()
         self.protocol.build(**protocol)
         self.filaments: list[fl.Filament] = []
@@ -270,9 +267,6 @@ class Simu(object):
         filament = copy.deepcopy(filament_read_only)
         n_timepoints: int = self.protocol.n_timepoints
         capture_every: int = self.protocol.capture_every
-
-        dsb_bin_name = str(DSB_CHR) + ':' + str(DSB_SITE // self.genome.binsize * self.genome.binsize)
-        dsb_bin_idx = self.genome.bins_to_idx[dsb_bin_name]
         
         records_dir: str = join(self.location, filament.name, "records")
         plots_dir: str = join(self.location, filament.name, "plots")
@@ -295,7 +289,6 @@ class Simu(object):
             capture=capture_every,
             bins=self._bins_names,
             donors=self._donors_names,
-            dsb_bin_idx=dsb_bin_idx
         )
 
         filament.set_proteins(
@@ -314,13 +307,9 @@ class Simu(object):
         t_end = n_timepoints
 
         # Initially the filament is located near to DSB
-        filament.move(0, self.hicmap, dsb_bin_idx, "proximal", track)
         filament.update_open_sites_full()
         h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = filament.get_total_trials()
         recombination = False
-
-        r_move_array = np.random.rand(t_end - t_start + 1)
-        r_move_idx = 0
 
         for t in range(t_start, t_end):
             track.actions["attempts"][t] = h_trials
@@ -331,18 +320,6 @@ class Simu(object):
             p_extension = (h_free + h_bound + h_ext) / h_trials
             p_dloop_disruption = (h_free + h_bound + h_ext + h_dloop) / h_trials
             p_recombination = (h_free + h_bound + h_ext + h_dloop * 2) / h_trials
-
-            r_move = r_move_array[r_move_idx]
-            r_move_idx += 1
-            if r_move < self.protocol.kdist and filament.location_type == "proximal":
-                # Move the filament to a random bin
-                new_bin_idx = int(random.random() * len(self._bins_names))
-                new_location_type = "proximal" if new_bin_idx == dsb_bin_idx else "distal"
-                filament.move(t, self.hicmap, new_bin_idx, new_location_type, track)
-
-            elif r_move < self.protocol.kproxi and filament.location_type == "distal":
-                # Move the filament back to the DSB site areas
-                filament.move(t, self.hicmap, dsb_bin_idx, "proximal", track)
 
             r_trial_array = np.random.rand(h_trials)
             r_kon1_array = np.random.rand(h_trials)

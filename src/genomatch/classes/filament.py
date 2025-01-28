@@ -37,9 +37,6 @@ class Filament(object):
         self._open_sites_mask: np.array(bool) = np.zeros(self.n_kmer_sites, dtype=np.bool)
         self._open_sites: np.array(int) = np.arange(self.n_kmer_sites, dtype=np.uint16)
 
-        self.current_bin_id: int = 0
-        self.location_type: str = "proximal"
-
         self.kmers_index: dict[str, np.array] = {}
         self.kmers_list: list[str] = [str.lower(self.sequence[i: i + self.ksize]) for i in range(self.n_kmer_sites)]
         self.kmers_tot_occ: np.array(int) = np.zeros(self.n_kmer_sites, dtype=np.uint32)
@@ -690,22 +687,6 @@ class Filament(object):
         # update the open sites
         self.update_open_sites_lite(fragment.positions)
 
-    def move(self, t: int, hic_matrix: np.ndarray, destination_bin_id: int, destination_type: str, track: tr.SingleTrack):
-        if destination_bin_id == self.current_bin_id:
-            return
-
-        self.current_bin_id = destination_bin_id
-        hic_viewpoint = hic_matrix[self.current_bin_id, :]
-        self.kmers_x_hic_matrix = self.kmers_occ_freq_matrix * hic_viewpoint
-        self.kmers_x_hic_cumu_matrix = np.cumsum(self.kmers_x_hic_matrix, axis=1)
-
-        kmers_proba = self.kmers_x_hic_cumu_matrix[:, -1].copy()
-        kmers_proba /= kmers_proba.sum()
-
-        self.kmers_x_hic_proba = kmers_proba
-        self.location_type = destination_type
-
-        track.actions["mobility"][t] = self.current_bin_id
 
     def recombine(
             self,
@@ -886,6 +867,21 @@ class Filament(object):
         )
         fig.write_image(f"{output_dir}/{self.name}_kmers_distribution.png")
 
+
+    def set_4c_profile(self, dsb_bin_idx: int, hicmat: np.array) -> None:
+        if hicmat.ndim == 2:
+            # hicmat is a 2D matrix
+            hic_viewpoint = hicmat[dsb_bin_idx, :]
+        else:
+            # hicmat is a 1D vector (alread a 4C profile, e.g. ssHiC (Dumont et al., 2024))
+            hic_viewpoint = hicmat
+        self.kmers_x_hic_matrix = self.kmers_occ_freq_matrix * hic_viewpoint
+        self.kmers_x_hic_cumu_matrix = np.cumsum(self.kmers_x_hic_matrix, axis=1)
+
+        kmers_proba = self.kmers_x_hic_cumu_matrix[:, -1].copy()
+        kmers_proba /= kmers_proba.sum()
+        self.kmers_x_hic_proba = kmers_proba
+
     def set_kmers(self, kmerus: NpzFile):
         def generate_kmers_product():
             klist = product('atcg', repeat=self.ksize)
@@ -911,15 +907,17 @@ class Filament(object):
         self._check_rad54_footprint()
         self._place_prot54()
 
-    def set_sequence(self, sequence: str):
+    def set_sequence(self, sequence: str) -> None:
         self.sequence = sequence.lower()
         self.size = len(sequence)
         self.sites = np.arange(self.size)
         self.n_kmer_sites = self.size - self.ksize + 1
         self.kmer_sites: np.array = np.arange(self.n_kmer_sites)
+
         self._open_sites_mask: np.array = np.zeros(self.n_kmer_sites, dtype=np.bool)
         self._open_sites: np.array = np.arange(self.n_kmer_sites, dtype=np.int16)
         self._reset_kmers_attributes()
+
 
     def update_open_sites_full(self):
         """

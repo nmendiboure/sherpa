@@ -156,9 +156,14 @@ class Batch(object):
         for f in filaments:
             new_filament: fl.Filament = fl.Filament.default()
             new_filament.name = f["name"]
+            dsb_chr, dsb_pos = f["dsb_pos"].split(":")
+            dsb_bin = dsb_chr + ":" + str(int(dsb_pos) // self.protocol.binsize * self.protocol.binsize)
+            dsb_bin_idx = self.genome.bins_to_idx[dsb_bin]
+
             new_filament.set_sequence(f["sequence"])
             new_filament.set_kmers(kmerus)
             new_filament.scatter_plot_kmers_distribution(self.location)
+            new_filament.set_4c_profile(dsb_bin_idx, hicmap)
             self.filaments.append(new_filament)
 
         """

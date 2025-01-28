@@ -14,8 +14,7 @@ class SingleTrack(object):
             tp: int,
             capture: int,
             bins: list[str],
-            donors: list[str],
-            dsb_bin_idx: int,
+            donors: list[str]
     ) -> None:
 
         self.id: int = cell_id
@@ -25,7 +24,6 @@ class SingleTrack(object):
         self.capture_every: int = capture
         self.bins: list[str] = bins
         self.donors: list[str] = donors
-        self.dsb_bin_idx: int = dsb_bin_idx
 
         ### ACTIONS
         self.actions: dict[str, NDArray] = {
@@ -35,7 +33,6 @@ class SingleTrack(object):
             "kext": np.zeros(tp, dtype=uint8),
             "dloop": np.zeros(tp, dtype=uint8),
             "attempts": np.zeros(tp, dtype=uint32),
-            "mobility": np.ones(tp, dtype=uint16) * self.dsb_bin_idx,
         }
 
         ### TRAJECTORIES
@@ -75,10 +72,17 @@ class SingleTrack(object):
         if t == 0:
             return
 
-        for k, v in self.trajectories.items():
-            v[t] = v[t - 1]
+        self.trajectories["n_bp_associated"][t] = self.trajectories["n_bp_associated"][t - 1]
+        self.trajectories["n_bp_heterologous"][t] = self.trajectories["n_bp_heterologous"][t - 1]
+        self.trajectories["n_bp_homologous"][t] = self.trajectories["n_bp_homologous"][t - 1]
+        self.trajectories["n_fragments"][t] = self.trajectories["n_fragments"][t - 1]
+        self.trajectories["n_dloops"][t] = self.trajectories["n_dloops"][t - 1]
+        self.trajectories["n_heterologous_dloops"][t] = self.trajectories["n_heterologous_dloops"][t - 1]
+        self.trajectories["n_homologous_dloops"][t] = self.trajectories["n_homologous_dloops"][t - 1]
+        self.trajectories["n_bp_dloops"][t] = self.trajectories["n_bp_dloops"][t - 1]
+        self.trajectories["n_bp_heterologous_dloops"][t] = self.trajectories["n_bp_heterologous_dloops"][t - 1]
+        self.trajectories["n_bp_homologous_dloops"][t] = self.trajectories["n_bp_homologous_dloops"][t - 1]
 
-        self.actions["mobility"][t] = self.actions["mobility"][t - 1]
 
 
     def summarize(self) -> None:
@@ -89,10 +93,7 @@ class SingleTrack(object):
             "n_koff2": int(np.sum(self.actions["koff2"])),
             "n_dloops": int(np.sum(self.actions["dloop"])),
             "n_kext": int(np.sum(self.actions["kext"])),
-            "n_attempts": int(np.sum(self.actions["attempts"])),
-            "n_moves": len(np.where(np.diff(self.actions["mobility"]) != 0)[0]),
-            "n_tp_proximal": len(np.where(self.actions["mobility"] == self.dsb_bin_idx)[0]),
-            "n_tp_distal": len(np.where(self.actions["mobility"] != self.dsb_bin_idx)[0]),
+            "n_attempts": int(np.sum(self.actions["attempts"]))
         }
 
         ### TRAJECTORIES
