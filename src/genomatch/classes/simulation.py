@@ -308,13 +308,12 @@ class Simu(object):
 
         # Initially the filament is located near to DSB
         filament.update_open_sites_full()
-        h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = filament.get_total_trials()
         recombination = False
 
         for t in range(t_start, t_end):
+            h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = filament.get_total_trials()
             track.actions["attempts"][t] = h_trials
             track.update_traj_matrix(t)
-
             p_kmer_sampling = h_free / h_trials
             p_fragment_disruption = (h_free + h_bound)/ h_trials
             p_extension = (h_free + h_bound + h_ext) / h_trials
@@ -328,6 +327,7 @@ class Simu(object):
             r_trial_idx = 0
             r_kon1_idx = 0
             r_koff1_idx = 0
+
             for h in range(h_trials):
                 r_trial = r_trial_array[r_trial_idx]
                 r_trial_idx += 1
@@ -395,8 +395,6 @@ class Simu(object):
                     genome=self.genome,
                     track=track,
                 )
-
-            h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = filament.get_total_trials()
 
             if recombination:
                 break

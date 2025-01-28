@@ -155,6 +155,9 @@ def aggregate_and_plot(
 
 
     if RANK == 0:
+        if plots_list is None or len(plots_list) == 0:
+            return
+
         if "dlc_aggregated" in plots_list:
             if convolutions is None:
                 convolutions = [0, 500, 1000, 1500, 2000, 2500, 4000, 5000, 8000]
