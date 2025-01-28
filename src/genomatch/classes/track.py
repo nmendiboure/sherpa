@@ -83,6 +83,12 @@ class SingleTrack(object):
         self.trajectories["n_bp_heterologous_dloops"][t] = self.trajectories["n_bp_heterologous_dloops"][t - 1]
         self.trajectories["n_bp_homologous_dloops"][t] = self.trajectories["n_bp_homologous_dloops"][t - 1]
 
+        for d in self.donors:
+            self.trajectories[f"{d}_n_bp_associated"][t] = self.trajectories[f"{d}_n_bp_associated"][t - 1]
+            self.trajectories[f"{d}_n_dloops"][t] = self.trajectories[f"{d}_n_bp_associated"][t - 1]
+            self.trajectories[f"{d}_n_bp_dloops"][t] = self.trajectories[f"{d}_n_bp_associated"][t - 1]
+            self.trajectories[f"{d}_DLC"][t] = self.trajectories[f"{d}_n_bp_associated"][t - 1]
+
 
 
     def summarize(self) -> None:
