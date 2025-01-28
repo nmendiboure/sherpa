@@ -1,8 +1,8 @@
 from docopt import docopt
 
 import genomatch.kmerization as km
-import genomatch.classes.batch as ba
 import genomatch.aggregate as ag
+import genomatch.classes.simulation as sm
 
 
 class AbstractCommand:
@@ -138,28 +138,31 @@ class Run(AbstractCommand):
     Run the main homology search process simulation using the k-mers index generated.
 
     Usage:
-        run -c CONFIG [-g GENOME] [-k KMERUS] [-o OUTPUT]
+        run -c CELL_ID -f FASTA -k KMERUS -o OUTPUT -y YAML
 
     Arguments:
 
-        -c CONFIG, --config CONFIG              Path to YAML configuration input file.
+        -c CELL_ID, --cell CELL_ID              Cell ID
 
-        -g GENOME, --genome GENOME              Path to the genome file [default: None]
+        -f FASTA, --fasta FASTA                 Path to the genome fasta file
 
-        -k KMERUS, --kmerus KMERUS              Path to the kmerus file [default: None]
+        -k KMERUS, --kmerus KMERUS              Path to the kmerus file
 
-        -o OUTDIR, --outdir OUTDIR              Path to the output directory [default: None]
+        -o OUTDIR, --outdir OUTDIR              Path to the output directory
+
+        -y YAML, --yaml YAML                    Path to YAML configuration input file.
+
     """
 
     def execute(self):
-        confyaml = self.args["--config"]
-        batch = ba.Batch(
-            config_path=confyaml,
-            genome_path=self.args["--genome"],
-            kmerus_path=self.args["--kmerus"],
-            outdir_path=self.args["--outdir"]
+        my_simu: sm.Simu = sm.Simu(
+            cell_id=self.args["--cell"],
+            path_to_kmerus=self.args["--kmerus"],
+            path_to_fasta=self.args["--fasta"],
+            path_to_yaml=self.args["--yaml"],
+            outdir=self.args["--outdir"]
         )
-        batch.run()
+        my_simu.run()
 
 
 

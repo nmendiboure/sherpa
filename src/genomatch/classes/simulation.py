@@ -1,25 +1,21 @@
 import os
-import gc
-import sys
-import copy
 import yaml
 import shutil
 import random
-import tarfile
+import hashlib
 import cProfile
-import traceback
 import numpy as np
 from mpi4py import MPI
 from os.path import join
 from datetime import datetime
+from numpy.lib.npyio import NpzFile
 
 import genomatch.classes.filament as fl
-import genomatch.classes.protocol as pt
 import genomatch.classes.genome as gn
 import genomatch.classes.donor as dn
 import genomatch.classes.track as tr
+import genomatch.common.utils as ut
 import genomatch.common.log as log
-import genomatch.aggregate as agg
 import genomatch.plot as plot
 
 logger = log.logger
@@ -34,286 +30,217 @@ WORK = 2
 TERMINATE = 3
 ERROR = 4
 
+def check_if_exists(path: str) -> bool:
+    return os.path.exists(path)
+
 
 class Simu(object):
 
-    _next_id = 0
+    def __init__(self, cell_id: int, path_to_yaml: str, path_to_fasta: str, path_to_kmerus: str, outdir: str):
 
-    def __init__(self, protocol: dict):
-        self.protocol: pt.SimuProtocol = pt.SimuProtocol()
-        self.protocol.build(**protocol)
-        self.filaments: list[fl.Filament] = []
+        check_if_exists(path_to_yaml)
+        check_if_exists(path_to_fasta)
+        check_if_exists(path_to_kmerus)
+
+        self.filament: fl.Filament = fl.Filament.default()
         self.genome: gn.Genome = gn.Genome.default()
         self.donors: list[dn.Donor] = []
-        self.barcode: str = self.protocol.make_barcode()
-        self.location: str = ""
-        self.id: int = Simu._next_id
-        self.hicmap: np.array = np.array([], dtype=float)
-        Simu._next_id += 1
 
-        self._filaments_names = []
-        self._filaments_sizes = []
-        self._idx_to_filament: dict[int, str] = {}
-        self._filament_to_idx: dict[str, int] = {}
-        self._donors_names = []
-        self._idx_to_donor: dict[int, str] = {}
-        self._donor_to_idx: dict[str, int] = {}
-        self._bins_names = []
-        self._cells_to_plot: list[int] = []
+        self.cell_id = int(cell_id)
+        self.hash: int = 0
+        self.location: str = outdir
 
-
-    def set_genome(self, genome: gn.Genome):
-        if not isinstance(genome, gn.Genome):
-            logger.error("Genome must be a Genome object")
-            sys.exit(1)
-        self.genome = genome
-        self._bins_names = list(self.genome.bins_to_idx.keys())
-
-    def set_donors(self, args):
-        for ii_a, arg in enumerate(args):
-            if not isinstance(arg, dn.Donor):
-                logger.error("Donor must be a Donor object")
-                sys.exit(1)
-            self.donors.append(arg)
-            self._donors_names.append(arg.name)
-            self._donor_to_idx[arg.name] = ii_a
-            self._idx_to_donor[ii_a] = arg.name
-
-    def set_filaments(self, args):
-        for ii_a, arg in enumerate(args):
-            if not isinstance(arg, fl.Filament):
-                logger.error("Filament must be a Filament object")
-                sys.exit(1)
-            self.filaments.append(arg)
-            self._filaments_names.append(arg.name)
-            self._filament_to_idx[arg.name] = ii_a
-            self._idx_to_filament[ii_a] = arg.name
-            self._filaments_sizes.append(arg.size)
-
-    def _make_logfile(self):
-        """
-        Create a logfile of the simulation parameters inside the simulation directory
-        """
-
-        simu_config_path = join(self.location, "simu-info.yaml")
-        summary: dict = self.protocol.__dict__
-        summary["filaments_names"] = self._filaments_names
-        summary["filaments_sizes"] = self._filaments_sizes
-        summary["donors_names"] = self._donors_names
-        summary["genome"] = self.genome.name
-        summary["bins"] = self._bins_names
-
-        with open(simu_config_path, "w") as f:
-            yaml.dump(summary, f, default_flow_style=False)
-
-    def compress(self, rm=True):
-        if not self.protocol.compress:
-            return
-
-        for f_name in self._filaments_names:
-            records_dir = join(self.location, f_name, "records")
-            plots_dir = join(self.location, f_name, "plots")
-            with tarfile.open(join(self.location, f_name, 'records.tar.gz'), 'w:gz') as ts_tar:
-                ts_tar.add(records_dir, arcname='')
-
-            with tarfile.open(join(self.location, f_name, 'plots.tar.gz'), 'w:gz') as ts_tar:
-                ts_tar.add(plots_dir, arcname='')
-
-            if rm:
-                shutil.rmtree(records_dir)
-                shutil.rmtree(plots_dir)
-
-
-    @staticmethod
-    def make_seed(seed: int, sim_idx: int, flt_idx: int, cell_idx: int) -> int:
-        """
-        Create a unique seed for each simulation
-        """
-        seed = seed * 1e6
-        sim_idx = sim_idx * 1e5
-        flt_idx = flt_idx * 100
-
-        unique_seed = seed + sim_idx + flt_idx + cell_idx
-        return int(unique_seed)
-
-    """
-    #################################################################################################
-    ####### #######                                                                   ####### #######
-    #######                                   SIMULATION RUN                                  #######
-    ####### #######                                                                   ####### #######
-    #################################################################################################
-    """
-
-    def one_filament(self, filament: fl.Filament) -> None:
-        # ALIAS
-        if RANK == 0:
-            logger.info(f"Scheduling filament {filament.name} for simulation")
-            f_dir: str = join(self.location, filament.name)
-            records_dir: str = join(f_dir, "records")
-            plots_dir: str = join(f_dir, "plots")
-
-            os.makedirs(f_dir, exist_ok=True)
-            os.makedirs(records_dir, exist_ok=True)
-            os.makedirs(plots_dir, exist_ok=True)
-        else:
-            f_dir = records_dir = plots_dir = ""
-
-        # Broadcast shared data to all processes
-        f_dir, records_dir, plots_dir = COMM.bcast((f_dir, records_dir, plots_dir), root=0)
-
-        filament.occupancy = tr.Occupancy(
-            n_tp=self.protocol.n_timepoints,
-            capture=self.protocol.capture_every,
-            flt_size=filament.size,
-            flt_name=filament.name,
-        )
-
-        n_cells = self.protocol.n_cells
-        status = MPI.Status()
-
-        if SIZE == 1:
-            # Single-process mode (no MPI distribution)
-            for cell in range(n_cells):
-                self.one_cell(filament, cell)
-
-        else:
-            if RANK == 0:
-                # ----------------------------------------------------
-                # MASTER process: responsible for distributing the work
-                # ----------------------------------------------------
-                task_list = list(range(n_cells))
-                num_workers = SIZE - 1
-                closed_workers = 0
-
-                while closed_workers < num_workers:
-                    # The master receives a message from any worker
-                    data = COMM.recv(source=MPI.ANY_SOURCE, tag=MPI.ANY_TAG, status=status)
-                    source = status.Get_source()
-                    tag = status.Get_tag()
-
-                    if tag == WORK_REQUEST:
-                        # A worker is requesting work
-                        if task_list:
-                            # Pop one cell index from the task list
-                            next_task = task_list.pop(0)
-                            COMM.send(next_task, dest=source, tag=WORK)
-                        else:
-                            # No more tasks left: instruct the worker to terminate
-                            COMM.send(None, dest=source, tag=TERMINATE)
-
-                    elif tag == TERMINATE:
-                        # A worker has finished and is shutting down
-                        closed_workers += 1
-
-                    elif tag == ERROR:
-                        # A worker encountered an exception
-                        logger.error(f"[MASTER] Worker {source} crashed with traceback:\n{data}")
-
-            else:
-                # --------------------------------------------------
-                # WORKER processes: request and process work in a loop
-                # --------------------------------------------------
-                while True:
-                    try:
-                        # Send a WORK_REQUEST to the master
-                        COMM.send(None, dest=0, tag=WORK_REQUEST)
-                        # Receive either a WORK assignment or a TERMINATE command
-                        task = COMM.recv(source=0, tag=MPI.ANY_TAG, status=status)
-                        tag = status.Get_tag()
-
-                        if tag == WORK:
-                            # We received a cell index to process
-                            cell = task
-                            self.one_cell(filament, cell)
-
-                        elif tag == TERMINATE:
-                            # The master signals that there's no more work
-                            COMM.send(None, dest=0, tag=TERMINATE)
-                            break
-
-                    except Exception:
-                        # Catch any other errors (MPI issues, etc.) and inform the master
-                        full_trace = (
-                            f"Simulation {self.barcode}, "
-                            f"worker {RANK} crashed with traceback:"
-                            f"\n{traceback.format_exc()}"
-                        )
-
-                        full_trace = traceback.format_exc()
-                        COMM.send(full_trace, dest=0, tag=ERROR)
-                        break
-
-        # Optional: synchronize all ranks here, if desired
-        COMM.Barrier()
-
-        # Post-processing: only rank 0 performs this step
-        if RANK == 0:
-            logger.info(f"Finished running filament {filament.name}")
-            logger.info(f"Running aggregated for filament {filament.name}")
-
-        agg.aggregate_and_plot(
-            simu_dir=self.location,
-            f_name=filament.name,
-            plot_format=self.protocol.plot_format,
-            convolutions=None,
-            log_scale=True,
-            plots_list=self.protocol.plot_types
-        )
-
-    def one_cell(self, filament_read_only: fl.Filament, cell: int) -> None:
-        logger.info(f"Process {RANK} : Started Running cell #{cell}")
-
-        # ALIAS
-        filament = copy.deepcopy(filament_read_only)
-        n_timepoints: int = self.protocol.n_timepoints
-        capture_every: int = self.protocol.capture_every
+        self.binsize: int = 0
+        self.capture_every: int = 0
+        self.crosslink_density: int = 0
+        self.exo1_speed_bph: int = 0
+        self.kre: 0.1
+        self.kon1: 0.00001
+        self.kon2: 0.0005
+        self.kext: 0.9
+        self.koff1: 0.001
+        self.koff2: 0.0
+        self.ksize: int = 8
+        self.mm_rad51_every: int = 0
+        self.mm_rad54: int = 0
+        self.n_rad54: int = 0
+        self.n_rdh4: int = 0
+        self.n_timepoints: int = 0
+        self.rad54_footprint: int = 0
+        self.seed: int = 0
+        self.tot_time_h: int = 0
         
-        records_dir: str = join(self.location, filament.name, "records")
-        plots_dir: str = join(self.location, filament.name, "plots")
+        self.plot: bool = False
+        self.plot_format: str = "png"
+        self.plot_types: list[str] = []
+        
+        self.profiler: bool = False
 
-        # Unique SEED
-        seed = self.make_seed(
-            seed=self.protocol.seed,
-            sim_idx=self.id,
-            flt_idx=self._filament_to_idx[filament.name],
-            cell_idx=cell
+        self.donors_names = []
+        self.idx_to_donor: dict[int, str] = {}
+        self.donor_to_idx: dict[str, int] = {}
+        self.bins_names = []
+
+        self._build(path_to_yaml, path_to_fasta, path_to_kmerus, outdir)
+
+    def _build(self, yaml_path: str, fasta_path: str, kmerus_path: str, outdir_path: str):
+
+        with open(yaml_path, 'r') as f:
+            data = yaml.safe_load(f)
+
+        params = data["parameters"]
+        params_string_to_hash = "".join([str(value) for value in params.values()])
+        self.hash = int(hashlib.sha256(params_string_to_hash.encode()).hexdigest(), 16) % 10 ** 10
+        self.location = join(self.location, str(self.hash))
+        if not os.path.exists(self.location):
+            os.makedirs(self.location)
+
+        # parameters
+        self.binsize = params["binsize"]
+        self.capture_every = params["capture_every"]
+        self.crosslink_density = params["crosslink_density"]
+        self.exo1_speed_bph = params["exo1_speed_bph"]
+        self.kre = params["kre"]
+        self.kon1 = params["kon1"]
+        self.kon2 = params["kon2"]
+        self.kext = params["kext"]
+        self.koff1 = params["koff1"]
+        self.koff2 = params["koff2"]
+        self.ksize = params["ksize"]
+        self.mm_rad51_every = params["mm_rad51_every"]
+        self.mm_rad54 = params["mm_rad54"]
+        self.n_rad54 = params["n_rad54"]
+        self.n_rdh4 = params["n_rdh4"]
+        self.n_timepoints = params["n_timepoints"]
+        self.rad54_footprint = params["rad54_footprint"]
+        self.seed = params["seed"]
+        self.tot_time_h = params["tot_time_h"]
+
+        # seeding
+        self.seed += self.cell_id
+        logger.info(f"Seed : {self.seed}")
+        np.random.seed(self.seed)
+        random.seed(self.seed)
+
+        # plotting
+        self.plot = data["plotting"]["plot"]
+        self.plot_format = data["plotting"]["plot_format"]
+        self.plot_types = data["plotting"]["plot_types"]
+
+        # profiler
+        self.profiler = data["profiler"]
+
+        # checking parameters coherence
+        if ut.is_debug():
+            logger.warning("DEBUGGING MODE")
+            self.profiler = False
+
+        if self.profiler:
+            logger.warning("CPROFILER MODE")
+            self.plot = False
+
+        if self.capture_every < 1:
+            self.capture_every = 1
+
+        accepted_plot_formats = ["png", "pdf", "svg", "jpeg", "tiff", "eps"]
+        if self.plot_format not in accepted_plot_formats:
+            self.plot_format = "png"
+
+        # genome
+        self.genome = gn.Genome(fasta_path=fasta_path, binsize=self.binsize)
+        self.bins_names = list(self.genome.bins_to_idx.keys())
+
+        # donors
+        donors = data["donors"]
+        for ii_d, d in enumerate(donors):
+            new_donor: dn.Donor = dn.Donor.default()
+            new_donor.name = d["name"]
+            new_donor.chr = d["chr"]
+            new_donor.strand = d["strand"]
+            new_donor.start = d["start"]
+            new_donor.end = d["end"]
+            new_donor.set_positions(bin_size=self.binsize, genome=self.genome, k_size=self.ksize)
+            self.donors.append(new_donor)
+            self.donors_names.append(new_donor.name)
+            self.donor_to_idx[new_donor.name] = ii_d
+            self.idx_to_donor[ii_d] = new_donor.name
+
+        # kmerus
+        kmerus: NpzFile = np.load(kmerus_path)
+        hicmap: np.array(float) = kmerus['hic']
+
+        # filament
+        filament_conf = data["filament"]
+        dsb_chr, dsb_pos = filament_conf["dsb_pos"].split(":")
+        dsb_bin = dsb_chr + ":" + str(int(dsb_pos) // self.binsize * self.binsize)
+        dsb_bin_idx = self.genome.bins_to_idx[dsb_bin]
+
+        self.filament = fl.Filament(
+            name=filament_conf["name"],
+            sequence=filament_conf["sequence"],
+            ksize=self.ksize,
+            n_rad54=self.n_rad54,
+            n_rdh54=self.n_rdh4,
+            rad54_fp=self.rad54_footprint,
         )
-        np.random.seed(seed)
-        random.seed(seed)
+        self.filament.set_kmers(kmerus)
+        self.filament.set_4c_profile(dsb_bin_idx=dsb_bin_idx, hicmat=hicmap)
+        self.filament.set_occupancy(n_timepoints=self.n_timepoints, every=self.capture_every)
+        if self.plot:
+            self.filament.scatter_plot_kmers_distribution(self.location)
+        logger.info(f"ssDNA Rad51 fialment {self.filament.name} of size {self.filament.size} created")
 
-        track = tr.SingleTrack(
-            cell_id=cell,
-            fil_name=filament.name,
-            fil_size=filament.size,
-            tp=n_timepoints,
-            capture=capture_every,
-            bins=self._bins_names,
-            donors=self._donors_names,
+
+        # logging files and tracability
+        copy_yaml = join(self.location, str(self.hash) + "_config.yaml")
+        if not os.path.exists(copy_yaml):
+            shutil.copy(yaml_path, copy_yaml)
+
+        bin_file = join(self.location, "bins.yaml")
+        if not os.path.exists(bin_file):
+            with open(bin_file, "w") as f:
+                yaml.dump(self.bins_names, f, default_flow_style=False)
+
+
+    def run(self):
+        if self.profiler:
+            profiler = cProfile.Profile()
+            profiler.enable()
+
+        now = datetime.now()
+        dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
+        logger.info(f"Running simulation #{self.hash}, for cell {self.cell_id} -- {dt_string}")
+
+        records_dir: str = join(self.location, "records")
+        plots_dir: str = join(self.location, "plots")
+        os.makedirs(records_dir, exist_ok=True)
+        os.makedirs(plots_dir, exist_ok=True)
+
+        tracker = tr.SingleTrack(
+            cell_id=self.cell_id,
+            fil_name=self.filament.name,
+            fil_size=self.filament.size,
+            tp=self.n_timepoints,
+            capture=self.capture_every,
+            bins=self.bins_names,
+            donors=self.donors_names,
         )
 
-        filament.set_proteins(
-            self.protocol.n_rad54,
-            self.protocol.n_rdh4,
-            self.protocol.rad54_footprint,
-            self.protocol.mm_rad54
+        t_start = self.filament.resection(
+            n_timepoints=self.n_timepoints,
+            exo1_speed_bph=self.exo1_speed_bph,
+            tot_time_h=self.tot_time_h
         )
 
-        t_start = filament.resection(
-            n_timepoints=n_timepoints,
-            exo1_speed_bph=self.protocol.exo1_speed_bph,
-            tot_time_h=self.protocol.tot_time_h,
-        )
+        t_end = self.n_timepoints
 
-        t_end = n_timepoints
-
-        # Initially the filament is located near to DSB
-        filament.update_open_sites_full()
+        self.filament.update_open_sites_full()
         recombination = False
 
         for t in range(t_start, t_end):
-            h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = filament.get_total_trials()
-            track.actions["attempts"][t] = h_trials
-            track.update_traj_matrix(t)
+            h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = self.filament.get_total_trials()
+            tracker.actions["attempts"][t] = h_trials
+            tracker.update_traj_matrix(t)
             p_kmer_sampling = h_free / h_trials
             p_fragment_disruption = (h_free + h_bound)/ h_trials
             p_extension = (h_free + h_bound + h_ext) / h_trials
@@ -336,170 +263,129 @@ class Simu(object):
                     if h_free > 0:
                         r_kon1 = r_kon1_array[r_kon1_idx]
                         r_kon1_idx += 1
-                        if r_kon1 < self.protocol.kon1:
-                            filament.kmer_sampling(
+                        if r_kon1 < self.kon1:
+                            self.filament.kmer_sampling(
                                 genome=self.genome,
                                 t=t,
                                 donors=self.donors,
-                                track=track
+                                track=tracker
                             )
 
                 elif r_trial < p_fragment_disruption:
                     if h_bound > 0:
                         r_koff1 = r_koff1_array[r_koff1_idx]
                         r_koff1_idx += 1
-                        if r_koff1 < self.protocol.koff1:
-                            filament.fragment_disruption(
+                        if r_koff1 < self.koff1:
+                            self.filament.fragment_disruption(
                                 t=t,
                                 r_koff1=r_koff1,
-                                koff1=self.protocol.koff1,
-                                track=track
+                                koff1=self.koff1,
+                                track=tracker
                             )
 
                 elif r_trial < p_extension:
-                    filament.extension(
+                    self.filament.extension(
                         genome=self.genome,
-                        track=track,
+                        track=tracker,
                         t=t,
-                        crosslink_d=self.protocol.crosslink_density,
-                        k_ext=self.protocol.kext,
-                        mm_rad51_every=self.protocol.mm_rad51_every,
-                        mm_rad54=self.protocol.mm_rad54
+                        crosslink_d=self.crosslink_density,
+                        k_ext=self.kext,
+                        mm_rad51_every=self.mm_rad51_every,
+                        mm_rad54=self.mm_rad54
                     )
 
                 elif r_trial < p_dloop_disruption:
-                    filament.dloop_disruption(
+                    self.filament.dloop_disruption(
                         t=t,
-                        koff2=self.protocol.koff2,
-                        crosslink_d=self.protocol.crosslink_density,
-                        track=track
+                        koff2=self.koff2,
+                        crosslink_d=self.crosslink_density,
+                        track=tracker
                     )
 
                 elif r_trial < p_recombination:
-                    recombination = filament.recombine(
+                    recombination = self.filament.recombine(
                         donors=self.donors,
                         t=t,
-                        kre=self.protocol.kre,
-                        track=track
+                        kre=self.kre,
+                        track=tracker
                     )
 
                     if recombination:
                         break
                 else:
-                    filament.bind_rad51_on_filament(kon2=self.protocol.kon2)
+                    self.filament.bind_rad51_on_filament(kon2=self.kon2)
 
-            if t % capture_every == 0:
-                time_record = t // capture_every
-                filament.update_records(
+            if t % self.capture_every == 0:
+                time_record = t // self.capture_every
+                self.filament.update_records(
                     t=time_record,
                     genome=self.genome,
-                    track=track,
+                    track=tracker,
                 )
 
             if recombination:
                 break
 
-        track.summarize()
-        yaml_stat_path = join(records_dir, f"{filament.name}_track_stats_cell_{cell}.yaml")
-        npz_traj_path = join(records_dir, f"{filament.name}_track_traj_cell_{cell}.npz")
-        track.save_stat(yaml_stat_path)
-        track.save_traj(npz_traj_path)
+        tracker.summarize()
+        yaml_stat_path = join(records_dir, f"{self.filament.name}_track_stats_cell_{self.cell_id}.yaml")
+        npz_traj_path = join(records_dir, f"{self.filament.name}_track_traj_cell_{self.cell_id}.npz")
+        tracker.save_stat(yaml_stat_path)
+        tracker.save_traj(npz_traj_path)
 
-        if cell in self._cells_to_plot:
-            logger.info(f"Process {RANK} : Plotting cell #{cell} trajectories")
-
-            to_plot = self.protocol.plot_types
-
+        if self.plot and len(self.plot_types) > 0:
             # individual trajectory plot
-            traj_attr: list[str] = [
+            npz_traj = np.load(npz_traj_path, allow_pickle=True)
+            _possible_plots: list[str] = [
                 "n_bp_associated", "n_bp_homologous", "n_bp_heterologous",
                 "kon1", "koff1", "koff2", "kext", "attempts"
             ]
-            npz_traj = np.load(npz_traj_path, allow_pickle=True)
-            for attr in traj_attr:
-                if attr in to_plot:
-                    plot.plot_trajectories(
-                        mat=npz_traj[attr],
-                        attr=attr,
-                        filament_name=filament.name,
-                        filament_size=filament.size,
-                        cell_id=cell,
-                        timepoints=n_timepoints,
-                        outdir=plots_dir,
-                        plot_format=self.protocol.plot_format
-                    )
 
-            # occupancy matrix
-            occu_npz_path = join(records_dir, f"{filament.name}_occupancy_matrix_cell_{cell}.npz")
-            filament.occupancy.save(
-                c_id=cell,
-                path=occu_npz_path,
-                rad54mat=filament.rad54_matrix,
-                rdh54mat=filament.rdh54_matrix
-            )
-
-            if "occupancy_states_cell" in to_plot:
-                plot.plot_occupancy(occu_npz_path, plots_dir, self.protocol.plot_format)
-
-            if "bins_contacts_cell" in to_plot:
-                plot.plot_bins_heatmap(
-                    mat=npz_traj["bins_contacts"],
-                    attr=f"bins_contacts_cell_{cell}",
-                    bins=self.genome.bins_names,
-                    filament_name=filament.name,
-                    plots_dir=plots_dir,
-                    capture_every=capture_every,
-                    timepoints=n_timepoints,
-                    plot_format=self.protocol.plot_format
+            for attr in self.plot_types:
+                if attr not in _possible_plots:
+                    continue
+                plot.plot_trajectories(
+                    mat=npz_traj[attr],
+                    attr=attr,
+                    filament_name=self.filament.name,
+                    filament_size=self.filament.size,
+                    cell_id=self.cell_id,
+                    timepoints=self.n_timepoints,
+                    outdir=plots_dir,
+                    plot_format=self.plot_format
                 )
 
-        del filament
-        del track
-        gc.collect()
-        logger.info(f"Process {RANK} : Finished running cell #{cell}")
 
-    def run(self):
-        # init
-        if RANK == 0:
-            os.makedirs(self.location, exist_ok=True)
 
-            self._cells_to_plot = random.sample(
-                range(self.protocol.n_cells),
-                min(self.protocol.n_traj_cell, self.protocol.n_cells)
+            # occupancy matrix
+            occu_npz_path = join(records_dir, f"{self.filament.name}_occupancy_matrix_cell_{self.cell_id}.npz")
+            self.filament.occupancy.save(
+                c_id=self.cell_id,
+                path=occu_npz_path,
+                rad54mat=self.filament.rad54_matrix,
+                rdh54mat=self.filament.rdh54_matrix
             )
 
-            self._make_logfile()
-            now = datetime.now()
-            dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
-            logger.info(f"Running simulation #{self.id} with barcode {self.barcode} -- {dt_string}")
+            if "occupancy_states_cell" in self.plot_types:
+                plot.plot_occupancy(occu_npz_path, plots_dir, self.plot_format)
 
-            profiler = None
-            if self.protocol.profiler:
-                profiler = cProfile.Profile()
-                profiler.enable()
 
-        else:
-            self._cells_to_plot = None
-            self.filaments = None
+            if "bins_contacts_cell" in self.plot_types:
+                plot.plot_bins_heatmap(
+                    mat=npz_traj["bins_contacts"],
+                    attr=f"bins_contacts_cell_{self.cell_id}",
+                    bins=self.genome.bins_names,
+                    filament_name=self.filament.name,
+                    plots_dir=plots_dir,
+                    capture_every=self.capture_every,
+                    timepoints=self.n_timepoints,
+                    plot_format=self.plot_format
+                )
 
-        # Broadcast shared data to all processes
-        self._cells_to_plot = COMM.bcast(self._cells_to_plot, root=0)
-        self.filaments = COMM.bcast(self.filaments, root=0)
 
-        # Run the simulation, per filament, per cell
-        for filament in self.filaments:
-            self.one_filament(filament)
+        now = datetime.now()
+        dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
+        logger.info(f"Finished simulation #{self.hash}, for cell {self.cell_id} -- {dt_string}")
 
-        # Finalize
-        if RANK == 0:
-            if self.protocol.compress:
-                logger.info("Compressing output files")
-                self.compress(rm=True)
-
-            if self.protocol.profiler:
-                profiler.disable()
-                profiler.dump_stats(join(self.location, self.barcode + '.prof'))
-
-            now = datetime.now()
-            dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
-            logger.info(f"Finished simulation #{self.id} with barcode {self.barcode} -- {dt_string}")
+        if self.profiler:
+            profiler.disable()
+            profiler.dump_stats(join(self.location, f"profiler_{self.hash}.prof"))

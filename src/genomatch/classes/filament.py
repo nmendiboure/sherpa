@@ -1,4 +1,3 @@
-import math
 import time
 import random
 import numpy as np
@@ -12,7 +11,6 @@ import genomatch.classes.track as tr
 import genomatch.classes.genome as gn
 import genomatch.classes.fragment as fg
 
-DEFAULT_SEQUENCE = "CHANGE-ME-NOW!"
 DEFAULT_WIDTH = 1920
 DEFAULT_HEIGHT = 1080
 RAD51_SIZE_NT = 3
@@ -21,9 +19,9 @@ class Filament(object):
 
     @classmethod
     def default(cls):
-        return cls(name="default", sequence=DEFAULT_SEQUENCE, ksize=8)
+        return cls(name="", sequence="", ksize=0, n_rad54=0, n_rdh54=0, rad54_fp=0)
 
-    def __init__(self, name: str, sequence: str, ksize: int):
+    def __init__(self, name: str, sequence: str, ksize: int, n_rad54: int, n_rdh54: int, rad54_fp: int):
 
         self.name: str = name
         self.sequence: str = sequence.lower()
@@ -42,8 +40,6 @@ class Filament(object):
         self.kmers_tot_occ: np.array(int) = np.zeros(self.n_kmer_sites, dtype=np.uint32)
         self.kmers_occ_freq_matrix: np.ndarray = np.array([], dtype=np.float64)
 
-        # These attributes will change every time a
-        # new locus will be randomly reached by the filament
         self.kmers_x_hic_matrix: np.ndarray = np.array([], dtype=np.float64)
         self.kmers_x_hic_cumu_matrix = np.array([], dtype=np.float64)
         self.kmers_x_hic_proba: np.array(float) = np.zeros(self.size, dtype=np.bool)
@@ -51,13 +47,13 @@ class Filament(object):
         self.fragments: dict[int: fg.Fragment] = {}
         self.dloops: dict[int: dl.Dloop] = {}
         self.extending: list[int] = []
-
-        self.nb_rad54: int = 0
-        self.nb_rdh54: int = 0
-        self.rad54_footprint: int = 0
-        self.mm_rad54: int = 0
-
         self.rpa_sites: list[np.array] = []
+
+        self.occupancy: tr.Occupancy = tr.Occupancy.default()
+
+        self.n_rad54: int = n_rad54
+        self.n_rdh54: int = n_rdh54
+        self.rad54_footprint: int = rad54_fp
         self.prot54_locked_sites: np.array(int) = np.array([], dtype=np.uint16)
         self.prot54_matrix: np.ndarray = np.array([], dtype=np.uint16)
         self.rad54_matrix: np.ndarray = np.array([], dtype=np.uint16)
@@ -69,18 +65,9 @@ class Filament(object):
         self.rdh54_3_prime_array: np.array(int) = np.array([], dtype=np.uint16)
         self.rdh54_5_prime_array: np.array(int) = np.array([], dtype=np.uint16)
 
-        self.occupancy: tr.Occupancy = tr.Occupancy.default()
-
-    def _check_rad54_footprint(self):
-        """
-        Check if RAD54 footprint is less than or equal to RAD54 alpha.
-        If the footprint is zero, it's set to 1. If the footprint is less than or equal to alpha,
-        alpha is set to 1. This function helps maintain the stability of the filament.
-        """
-        if self.rad54_footprint == 0:
+        if self.rad54_footprint <= 0:
             self.rad54_footprint = 1
-        if self.rad54_footprint <= self.mm_rad54:
-            self.mm_rad54 = self.rad54_footprint - 1
+        self._place_prot54()
 
     def _place_prot54(self):
         """
@@ -97,10 +84,10 @@ class Filament(object):
         it places as many as it can and updates the attributes accordingly.        """
 
         # Force placement of a RAD54 at the 3' end of the filament
-        if self.nb_rad54 == 0:
+        if self.n_rad54 == 0:
             return
 
-        to_place = self.nb_rad54 + self.nb_rdh54 - 1
+        to_place = self.n_rad54 + self.n_rdh54 - 1
         rad54_3_prime = np.arange(self.size - self.rad54_footprint, self.size)
         positions = np.zeros((to_place, self.rad54_footprint), dtype=np.uint16)
         occupied_positions = set(rad54_3_prime)
@@ -122,7 +109,7 @@ class Filament(object):
 
         if current_prot_id < to_place:
             print("Could not place all RAD54 and RDH54 proteins on the filament.")
-            percent_rad54 = (self.nb_rad54 - 1) / to_place
+            percent_rad54 = (self.n_rad54 - 1) / to_place
 
             # Determine how many of each protein type to place
             nb_placed = current_prot_id
@@ -130,7 +117,7 @@ class Filament(object):
             positions = positions[:nb_placed, :]
 
         else:
-            nb_rad54_placed = self.nb_rad54 - 1
+            nb_rad54_placed = self.n_rad54 - 1
 
         rad54_positions = positions[:nb_rad54_placed, :]
         rdh54_positions = positions[nb_rad54_placed:, :]
@@ -168,14 +155,6 @@ class Filament(object):
 
         locked_sites = locked_sites.intersection(set(self.kmer_sites))
         self.prot54_locked_sites = np.sort(np.array(list(locked_sites), dtype=np.int16))
-
-    def _reset_kmers_attributes(self):
-        self.kmers_index = {}
-        self.kmers_list = [str.lower(self.sequence[i: i + self.ksize]) for i in range(self.n_kmer_sites)]
-        self.kmers_tot_occ = np.zeros(self.n_kmer_sites, dtype=np.uint32)
-        self.kmers_x_hic_matrix: np.ndarray = np.array([], dtype=np.float64)
-        self.kmers_x_hic_cumu_matrix = np.array([], dtype=np.float64)
-        self.kmers_x_hic_proba: np.array(float) = np.zeros(self.n_kmer_sites, dtype=np.float64)
 
     def bind_rad51_on_filament(self, kon2: float) -> None:
         if not self.rpa_sites:
@@ -867,7 +846,6 @@ class Filament(object):
         )
         fig.write_image(f"{output_dir}/{self.name}_kmers_distribution.png")
 
-
     def set_4c_profile(self, dsb_bin_idx: int, hicmat: np.array) -> None:
         if hicmat.ndim == 2:
             # hicmat is a 2D matrix
@@ -875,6 +853,7 @@ class Filament(object):
         else:
             # hicmat is a 1D vector (alread a 4C profile, e.g. ssHiC (Dumont et al., 2024))
             hic_viewpoint = hicmat
+
         self.kmers_x_hic_matrix = self.kmers_occ_freq_matrix * hic_viewpoint
         self.kmers_x_hic_cumu_matrix = np.cumsum(self.kmers_x_hic_matrix, axis=1)
 
@@ -895,29 +874,9 @@ class Filament(object):
         submatrix_index = np.array([all_keys.index(kmer) for kmer in self.kmers_list])
         self.kmers_occ_freq_matrix = kmerus["matrix"][submatrix_index]
 
-    def set_proteins(self, nb_rad54: float, nb_rdh54: float, rad54_footprint: int, mm_rad54: int):
-        if isinstance(nb_rad54, float):
-            nb_rad54 = math.floor(nb_rad54 * self.size)
-        if isinstance(nb_rdh54, float):
-            nb_rdh54 = math.floor(nb_rdh54 * self.size)
-        self.nb_rad54 = nb_rad54
-        self.nb_rdh54 = nb_rdh54
-        self.rad54_footprint = rad54_footprint
-        self.mm_rad54 = mm_rad54
-        self._check_rad54_footprint()
-        self._place_prot54()
 
-    def set_sequence(self, sequence: str) -> None:
-        self.sequence = sequence.lower()
-        self.size = len(sequence)
-        self.sites = np.arange(self.size)
-        self.n_kmer_sites = self.size - self.ksize + 1
-        self.kmer_sites: np.array = np.arange(self.n_kmer_sites)
-
-        self._open_sites_mask: np.array = np.zeros(self.n_kmer_sites, dtype=np.bool)
-        self._open_sites: np.array = np.arange(self.n_kmer_sites, dtype=np.int16)
-        self._reset_kmers_attributes()
-
+    def set_occupancy(self, n_timepoints: int, every: int):
+        self.occupancy = tr.Occupancy(n_tp=n_timepoints, capture=every, flt_size=self.size, flt_name=self.name)
 
     def update_open_sites_full(self):
         """

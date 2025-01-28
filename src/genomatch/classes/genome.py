@@ -1,23 +1,44 @@
 from Bio.Seq import Seq
 from Bio.SeqIO.FastaIO import FastaIterator
 
+import genomatch.common.log as log
+logger = log.logger
+
 
 class Genome(object):
 
     @classmethod
     def default(cls):
-        return cls(name="")
+        return cls(fasta_path="", binsize=None)
 
-    def __init__(self, name: str, description: str = None, binsize: int = None):
-        self.name: str = name
-        self.description: str = description
-        self.binsize: int = binsize
+    def __init__(self, fasta_path: str, binsize: int = None):
 
         self.chr_sizes: dict[int, int] = {}
         self.chr_sequences: dict[int, dict[int, str]] = {}
         self.bins_names: list[str] = []
         self.idx_to_bins: dict[int, str] = {}
         self.bins_to_idx: dict[str, int] = {}
+
+        if fasta_path == "":
+            return
+
+        genome_file = open(fasta_path, "r")
+        self._name = genome_file.name.split("/")[-1].split(".")[0]
+        self._binsize = binsize
+
+        chr_sequences = {}
+        for record in FastaIterator(genome_file):
+            chr_ = record.id
+            chr_id = int(chr_[3:])
+            seq = record.seq.lower()
+            rc_seq = Genome.reverse_complement(seq)
+            chr_sequences[chr_id] = {1: str(seq), -1: str(rc_seq)}
+            self.chr_sizes[chr_id] = len(seq)
+        genome_file.close()
+        self.chr_sequences = chr_sequences
+        self.split_chr_in_bins()
+        logger.info(f"Successful creation of {self._name} genome")
+
 
     @staticmethod
     def reverse_complement(sequence: Seq | str) -> Seq | str:
@@ -30,37 +51,14 @@ class Genome(object):
             return sequence.reverse_complement()
 
     def split_chr_in_bins(self):
-        if self.binsize is None:
+        if self._binsize is None:
             raise ValueError("Binsize must be set before splitting the genome in bins.")
         bin_counter: int = 0
         for chr_id, size in self.chr_sizes.items():
-            nb_bins = size // self.binsize + 1
+            nb_bins = size // self._binsize + 1
             for bin_ in range(nb_bins):
-                bin_name = f"{chr_id}:{bin_*self.binsize}"
+                bin_name = f"{chr_id}:{bin_*self._binsize}"
                 self.bins_names.append(bin_name)
                 self.idx_to_bins[bin_counter] = bin_name
                 self.bins_to_idx[bin_name] = bin_counter
                 bin_counter += 1
-
-    def read_fasta(self, path: str):
-        genome_file = open(path, "r")
-        chr_sequences = {}
-        for record in FastaIterator(genome_file):
-            chr_ = record.id
-            chr_id = int(chr_[3:])
-            seq = record.seq.lower()
-            rc_seq = Genome.reverse_complement(seq)
-            chr_sequences[chr_id] = {1: str(seq), -1: str(rc_seq)}
-
-            self.chr_sizes[chr_id] = len(seq)
-
-        genome_file.close()
-        self.chr_sequences = chr_sequences
-
-
-if __name__ == "__main__":
-    my_genome = Genome("S288c", "Saccharomyces cerevisiae S288c", 20000)
-    my_genome.read_fasta("../../data/inputs/S288c.fa")
-    my_genome.split_chr_in_bins()
-
-    print("DONE!")
