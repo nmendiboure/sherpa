@@ -3,11 +3,11 @@ parameters:
   capture_every: 100
   crosslink_density: 500
   exo1_speed_bph: 4000
-  kre: 0.1
+  kre: 0.
   kon1: 0.0001
   kon2: 0.0005
   kext: 0.9
-  koff1: 0.01
+  koff1: 0.001
   koff2: 0.0
   ksize: 8
   mm_rad51_every: 4

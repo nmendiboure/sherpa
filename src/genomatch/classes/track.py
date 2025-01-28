@@ -1,6 +1,6 @@
 import numpy as np
 from numpy.typing import NDArray
-from numpy import float32, uint32, uint16, uint8
+from numpy import float32, uint32, uint16, int16, uint8
 import yaml
 
 
@@ -37,16 +37,16 @@ class SingleTrack(object):
 
         ### TRAJECTORIES
         self.trajectories: dict[str, NDArray] = {
-            "n_bp_associated": np.zeros(tp, dtype=uint16),
-            "n_bp_heterologous": np.zeros(tp, dtype=uint16),
-            "n_bp_homologous": np.zeros(tp, dtype=uint16),
-            "n_fragments": np.zeros(tp, dtype=uint16),
-            "n_dloops": np.zeros(tp, dtype=uint16),
-            "n_heterologous_dloops": np.zeros(tp, dtype=uint16),
-            "n_homologous_dloops": np.zeros(tp, dtype=uint16),
-            "n_bp_dloops": np.zeros(tp, dtype=uint16),
-            "n_bp_heterologous_dloops": np.zeros(tp, dtype=uint16),
-            "n_bp_homologous_dloops": np.zeros(tp, dtype=uint16),
+            "n_bp_associated": np.zeros(tp, dtype=int16),
+            "n_bp_heterologous": np.zeros(tp, dtype=int16),
+            "n_bp_homologous": np.zeros(tp, dtype=int16),
+            "n_fragments": np.zeros(tp, dtype=int16),
+            "n_dloops": np.zeros(tp, dtype=int16),
+            "n_heterologous_dloops": np.zeros(tp, dtype=int16),
+            "n_homologous_dloops": np.zeros(tp, dtype=int16),
+            "n_bp_dloops": np.zeros(tp, dtype=int16),
+            "n_bp_heterologous_dloops": np.zeros(tp, dtype=int16),
+            "n_bp_homologous_dloops": np.zeros(tp, dtype=int16),
         }
 
         for d in donors:
@@ -68,29 +68,6 @@ class SingleTrack(object):
 
         self.summary: dict[str, any] = {}
 
-    def update_traj_matrix(self, t) -> None:
-        if t == 0:
-            return
-
-        self.trajectories["n_bp_associated"][t] = self.trajectories["n_bp_associated"][t - 1]
-        self.trajectories["n_bp_heterologous"][t] = self.trajectories["n_bp_heterologous"][t - 1]
-        self.trajectories["n_bp_homologous"][t] = self.trajectories["n_bp_homologous"][t - 1]
-        self.trajectories["n_fragments"][t] = self.trajectories["n_fragments"][t - 1]
-        self.trajectories["n_dloops"][t] = self.trajectories["n_dloops"][t - 1]
-        self.trajectories["n_heterologous_dloops"][t] = self.trajectories["n_heterologous_dloops"][t - 1]
-        self.trajectories["n_homologous_dloops"][t] = self.trajectories["n_homologous_dloops"][t - 1]
-        self.trajectories["n_bp_dloops"][t] = self.trajectories["n_bp_dloops"][t - 1]
-        self.trajectories["n_bp_heterologous_dloops"][t] = self.trajectories["n_bp_heterologous_dloops"][t - 1]
-        self.trajectories["n_bp_homologous_dloops"][t] = self.trajectories["n_bp_homologous_dloops"][t - 1]
-
-        for d in self.donors:
-            self.trajectories[f"{d}_n_bp_associated"][t] = self.trajectories[f"{d}_n_bp_associated"][t - 1]
-            self.trajectories[f"{d}_n_dloops"][t] = self.trajectories[f"{d}_n_bp_associated"][t - 1]
-            self.trajectories[f"{d}_n_bp_dloops"][t] = self.trajectories[f"{d}_n_bp_associated"][t - 1]
-            self.trajectories[f"{d}_DLC"][t] = self.trajectories[f"{d}_n_bp_associated"][t - 1]
-
-
-
     def summarize(self) -> None:
         ### ACTIONS
         actions_summary: dict[str, any] = {
@@ -101,6 +78,12 @@ class SingleTrack(object):
             "n_kext": int(np.sum(self.actions["kext"])),
             "n_attempts": int(np.sum(self.actions["attempts"]))
         }
+
+        final_trajectories: dict[str, any] = {}
+        for k, v in self.trajectories.items():
+            final_trajectories[k] = np.cumsum(v)
+
+        self.trajectories = final_trajectories
 
         ### TRAJECTORIES
         trajectories_summary: dict[str, any] = {}

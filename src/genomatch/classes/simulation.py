@@ -240,7 +240,6 @@ class Simu(object):
         for t in range(t_start, t_end):
             h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = self.filament.get_total_trials()
             tracker.actions["attempts"][t] = h_trials
-            tracker.update_traj_matrix(t)
             p_kmer_sampling = h_free / h_trials
             p_fragment_disruption = (h_free + h_bound)/ h_trials
             p_extension = (h_free + h_bound + h_ext) / h_trials
