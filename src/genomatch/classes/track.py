@@ -63,7 +63,6 @@ class SingleTrack(object):
 
         ### RECOMBINATION
         self.t_recombination: int = -1
-        self.recombination_location: str = ""
         self.recombination_donor: str = ""
 
         self.summary: dict[str, any] = {}
@@ -137,7 +136,6 @@ class SingleTrack(object):
         ### RECOMBINATION
         recombination_summary = {
             "t_recombination": self.t_recombination if self.t_recombination != -1 else "",
-            "recombination_location": self.recombination_location,
             "recombination_donor": self.recombination_donor,
         }
 

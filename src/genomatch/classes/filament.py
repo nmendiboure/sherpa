@@ -87,7 +87,7 @@ class Filament(object):
         if self.n_rad54 == 0:
             return
 
-        to_place = self.n_rad54 + self.n_rdh54 - 1
+        to_place = self.n_rad54 + self.n_rdh54
         rad54_3_prime = np.arange(self.size - self.rad54_footprint, self.size)
         positions = np.zeros((to_place, self.rad54_footprint), dtype=np.uint16)
         occupied_positions = set(rad54_3_prime)
@@ -109,7 +109,7 @@ class Filament(object):
 
         if current_prot_id < to_place:
             print("Could not place all RAD54 and RDH54 proteins on the filament.")
-            percent_rad54 = (self.n_rad54 - 1) / to_place
+            percent_rad54 = self.n_rad54 / to_place
 
             # Determine how many of each protein type to place
             nb_placed = current_prot_id
@@ -117,14 +117,10 @@ class Filament(object):
             positions = positions[:nb_placed, :]
 
         else:
-            nb_rad54_placed = self.n_rad54 - 1
+            nb_rad54_placed = self.n_rad54
 
         rad54_positions = positions[:nb_rad54_placed, :]
         rdh54_positions = positions[nb_rad54_placed:, :]
-
-        # Add the 3' RAD54 positions
-        positions = np.vstack((positions, rad54_3_prime))
-        rad54_positions = np.vstack((rad54_positions, rad54_3_prime))
 
         # Sort by first column
         positions = positions[np.argsort(positions[:, 0])]
@@ -694,7 +690,6 @@ class Filament(object):
         key = list(self.dloops.keys())[index]
         dloop = self.dloops[key]
 
-        recombination_type = "terminal" if dloop.end == self.size - 1 else "internal"
         for donor in donors:
             if donor.is_matched(dloop):
                 track.recombination_donor = donor.name
@@ -703,7 +698,6 @@ class Filament(object):
             track.recombination_donor = "heterologous"
 
         track.t_recombination = t
-        track.recombination_location = recombination_type
         return True
 
     def resection(
@@ -870,8 +864,6 @@ class Filament(object):
         kmer2index = {kmer: i for i, kmer in enumerate(all_keys)}
         submatrix_index = np.array([kmer2index[kmer] for kmer in self.kmers_list])
         self.kmers_occ_freq_matrix = kmerus["matrix"][submatrix_index]
-
-
 
 
     def set_occupancy(self, n_timepoints: int, every: int):
