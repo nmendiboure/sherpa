@@ -74,7 +74,7 @@ class Simu(object):
         self.plot_format: str = "png"
         self.plot_types: list[str] = []
         
-        self.profiler: bool = False
+        self.profiler: cProfile.Profile | None = None
 
         self.donors_names = []
         self.idx_to_donor: dict[int, str] = {}
@@ -128,12 +128,13 @@ class Simu(object):
         self.plot_types = data["plotting"]["plot_types"]
 
         # profiler
-        self.profiler = data["profiler"]
+        if data["profiler"]:
+            self.profiler = cProfile.Profile()
 
         # checking parameters coherence
         if ut.is_debug():
             logger.warning("DEBUGGING MODE")
-            self.profiler = False
+            self.profiler = None
 
         if self.profiler:
             logger.warning("CPROFILER MODE")
@@ -145,6 +146,10 @@ class Simu(object):
         accepted_plot_formats = ["png", "pdf", "svg", "jpeg", "tiff", "eps"]
         if self.plot_format not in accepted_plot_formats:
             self.plot_format = "png"
+
+        # profiling start here
+        if self.profiler:
+            self.profiler.enable()
 
         # genome
         self.genome = gn.Genome(fasta_path=fasta_path, binsize=self.binsize)
@@ -204,10 +209,6 @@ class Simu(object):
 
 
     def run(self):
-        if self.profiler:
-            profiler = cProfile.Profile()
-            profiler.enable()
-
         now = datetime.now()
         dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
         logger.info(f"Running simulation #{self.hash}, for cell {self.cell_id} -- {dt_string}")
@@ -354,8 +355,6 @@ class Simu(object):
                     plot_format=self.plot_format
                 )
 
-
-
             # occupancy matrix
             occu_npz_path = join(records_dir, f"{self.filament.name}_occupancy_matrix_cell_{self.cell_id}.npz")
             self.filament.occupancy.save(
@@ -386,6 +385,7 @@ class Simu(object):
         dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
         logger.info(f"Finished simulation #{self.hash}, for cell {self.cell_id} -- {dt_string}")
 
+        # profiling end here
         if self.profiler:
-            profiler.disable()
-            profiler.dump_stats(join(self.location, f"profiler_{self.hash}.prof"))
+            self.profiler.disable()
+            self.profiler.dump_stats(join(self.location, f"profiler_{self.hash}.prof"))

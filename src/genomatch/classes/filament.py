@@ -740,14 +740,14 @@ class Filament(object):
             resection_end = n_timepoints
         return resection_end
 
-    def scatter_plot_kmers_distribution(self, path, mean: bool = True, median: bool = True) -> None:
+    def scatter_plot_kmers_distribution(self, path: str, mean: bool = True, median: bool = True) -> None:
         """
         Create a scatter plot of the distribution of kmers and save it to a file.
 
         Parameters
         ----------
-        output_dir : str
-            The directory to save the plot.
+        path : str
+            output name and path.
         mean : bool, optional
             If True, mean line is drawn on the plot.
         median : bool, optional
@@ -862,17 +862,16 @@ class Filament(object):
         self.kmers_x_hic_proba = kmers_proba
 
     def set_kmers(self, kmerus: NpzFile):
-        def generate_kmers_product():
-            klist = product('atcg', repeat=self.ksize)
-            return sorted([''.join(k) for k in klist])
-
-        for ii_k, kmer in enumerate(self.kmers_list):
-            self.kmers_tot_occ[ii_k] = kmerus[kmer].shape[0]
-            self.kmers_index[kmer] = kmerus[kmer]
-
-        all_keys = generate_kmers_product()
-        submatrix_index = np.array([all_keys.index(kmer) for kmer in self.kmers_list])
+        kmer_arrays = [kmerus[kmer] for kmer in self.kmers_list]
+        self.kmers_tot_occ = np.array([arr.shape[0] for arr in kmer_arrays], dtype=int)
+        self.kmers_index = {kmer: arr for kmer, arr in zip(self.kmers_list, kmer_arrays)}
+        all_keys = [''.join(k) for k in product('atcg', repeat=self.ksize)]
+        all_keys.sort()
+        kmer2index = {kmer: i for i, kmer in enumerate(all_keys)}
+        submatrix_index = np.array([kmer2index[kmer] for kmer in self.kmers_list])
         self.kmers_occ_freq_matrix = kmerus["matrix"][submatrix_index]
+
+
 
 
     def set_occupancy(self, n_timepoints: int, every: int):
