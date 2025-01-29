@@ -186,8 +186,9 @@ class Simu(object):
         self.filament.set_kmers(kmerus)
         self.filament.set_4c_profile(dsb_bin_idx=dsb_bin_idx, hicmat=hicmap)
         self.filament.set_occupancy(n_timepoints=self.n_timepoints, every=self.capture_every)
-        if self.plot:
-            self.filament.scatter_plot_kmers_distribution(self.location)
+        path_to_scatter_kmers_distrib = join(self.location, f"{self.filament.name}_kmers_distribution.png")
+        if self.plot and not os.path.exists(path_to_scatter_kmers_distrib):
+            self.filament.scatter_plot_kmers_distribution(path_to_scatter_kmers_distrib)
         logger.info(f"ssDNA Rad51 fialment {self.filament.name} of size {self.filament.size} created")
 
 

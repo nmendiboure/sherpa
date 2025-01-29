@@ -740,7 +740,7 @@ class Filament(object):
             resection_end = n_timepoints
         return resection_end
 
-    def scatter_plot_kmers_distribution(self, output_dir: str, mean: bool = True, median: bool = True) -> None:
+    def scatter_plot_kmers_distribution(self, path, mean: bool = True, median: bool = True) -> None:
         """
         Create a scatter plot of the distribution of kmers and save it to a file.
 
@@ -844,7 +844,7 @@ class Filament(object):
             ),
             annotations=annotations
         )
-        fig.write_image(f"{output_dir}/{self.name}_kmers_distribution.png")
+        fig.write_image(path)
 
     def set_4c_profile(self, dsb_bin_idx: int, hicmat: np.array) -> None:
         if hicmat.ndim == 2:
