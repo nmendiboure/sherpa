@@ -18,16 +18,8 @@ def is_debug() -> bool:
         bool: True if the script is running in debug mode, False otherwise
     """
 
-    gettrace = getattr(sys, 'gettrace', None)
-
-    if gettrace is None:
-        return False
-    else:
-        v = gettrace()
-        if v is None:
-            return False
-        else:
-            return True
+    _debug_ = any("pydevd" in module for module in sys.modules)
+    return _debug_
 
 
 def detect_delimiter(path: str) -> str:
