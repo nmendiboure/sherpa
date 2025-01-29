@@ -1,9 +1,19 @@
+import os
+import yaml
+import shutil
+import itertools
+from datetime import datetime
 from docopt import docopt
+from pandas.core.array_algos.transforms import shift
 
 import genomatch.kmerization as km
 import genomatch.aggregate as ag
 import genomatch.classes.simulation as sm
 
+
+def check_if_exists(path: str) -> None:
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"File not found: {path}")
 
 class AbstractCommand:
     """Base class for the commands"""
@@ -153,16 +163,62 @@ class Run(AbstractCommand):
         -y YAML, --yaml YAML                    Path to YAML configuration input file.
 
     """
+    @staticmethod
+    def create_dataset(data: dict) -> list[dict]:
+        list_datasets: list[dict] = []
+        params = data["parameters"]
+        list_params = {k: v for k, v in params.items() if isinstance(v, list)}
+        fixed_params = {k: v for k, v in params.items() if not isinstance(v, list)}
+        if list_params:
+            # Check if the YAML file contains instruction for multiple parameters sets
+            param_combinations = list(itertools.product(*list_params.values()))
+            param_keys = list(list_params.keys())
+
+            for i, combo in enumerate(param_combinations):
+                new_params = fixed_params.copy()
+                new_params.update(dict(zip(param_keys, combo)))
+                new_data = data.copy()
+                new_data["parameters"] = new_params
+                list_datasets.append(new_data)
+        else:
+            list_datasets.append(data)
+
+        return list_datasets
+
 
     def execute(self):
-        my_simu: sm.Simu = sm.Simu(
-            cell_id=self.args["--cell"],
-            path_to_kmerus=self.args["--kmerus"],
-            path_to_fasta=self.args["--fasta"],
-            path_to_yaml=self.args["--yaml"],
-            outdir=self.args["--outdir"]
-        )
-        my_simu.run()
+
+        now = datetime.now()
+        current_time = now.strftime("%Y-%m-%d-%H-%M-%S")
+
+        path_to_yaml = self.args["--yaml"]
+        path_to_fasta = self.args["--fasta"]
+        path_to_kmerus = self.args["--kmerus"]
+        path_to_outdir = self.args["--outdir"]
+
+        check_if_exists(path_to_yaml)
+        check_if_exists(path_to_fasta)
+        check_if_exists(path_to_kmerus)
+        check_if_exists(path_to_outdir)
+
+        path_to_outdir = os.path.join(path_to_outdir, current_time)
+        os.makedirs(path_to_outdir, exist_ok=True)
+        shutil.copy(path_to_yaml, path_to_outdir)
+
+        list_datasets: list[dict] = Run.create_dataset(yaml.safe_load(open(path_to_yaml)))
+
+        for ii_d, dataset in enumerate(list_datasets):
+            new_seed = dataset["parameters"]["seed"] + int(ii_d * 1e7)
+            dataset["parameters"]["seed"] = new_seed
+
+            my_simu: sm.Simu = sm.Simu(
+                cell_id=self.args["--cell"],
+                dataset=dataset,
+                path_to_kmerus=self.args["--kmerus"],
+                path_to_fasta=self.args["--fasta"],
+                outdir=path_to_outdir,
+            )
+            my_simu.run()
 
 
 

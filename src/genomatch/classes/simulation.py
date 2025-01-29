@@ -36,11 +36,7 @@ def check_if_exists(path: str) -> bool:
 
 class Simu(object):
 
-    def __init__(self, cell_id: int, path_to_yaml: str, path_to_fasta: str, path_to_kmerus: str, outdir: str):
-
-        check_if_exists(path_to_yaml)
-        check_if_exists(path_to_fasta)
-        check_if_exists(path_to_kmerus)
+    def __init__(self, cell_id: int, dataset: dict, path_to_fasta: str, path_to_kmerus: str, outdir: str):
 
         self.filament: fl.Filament = fl.Filament.default()
         self.genome: gn.Genome = gn.Genome.default()
@@ -81,14 +77,13 @@ class Simu(object):
         self.donor_to_idx: dict[str, int] = {}
         self.bins_names = []
 
-        self._build(path_to_yaml, path_to_fasta, path_to_kmerus, outdir)
+        self._build(dataset, path_to_fasta, path_to_kmerus, outdir)
 
-    def _build(self, yaml_path: str, fasta_path: str, kmerus_path: str, outdir_path: str):
+    def _build(self, dataset: dict, fasta_path: str, kmerus_path: str, outdir_path: str):
 
-        with open(yaml_path, 'r') as f:
-            data = yaml.safe_load(f)
+ 
 
-        params = data["parameters"]
+        params = dataset["parameters"]
         params_string_to_hash = "".join([str(value) for value in params.values()])
         self.hash = int(hashlib.sha256(params_string_to_hash.encode()).hexdigest(), 16) % 10 ** 10
         self.location = join(self.location, str(self.hash))
@@ -123,12 +118,12 @@ class Simu(object):
         random.seed(self.seed)
 
         # plotting
-        self.plot = data["plotting"]["plot"]
-        self.plot_format = data["plotting"]["plot_format"]
-        self.plot_types = data["plotting"]["plot_types"]
+        self.plot = dataset["plotting"]["plot"]
+        self.plot_format = dataset["plotting"]["plot_format"]
+        self.plot_types = dataset["plotting"]["plot_types"]
 
         # profiler
-        if data["profiler"]:
+        if dataset["profiler"]:
             self.profiler = cProfile.Profile()
 
         # checking parameters coherence
@@ -156,7 +151,7 @@ class Simu(object):
         self.bins_names = list(self.genome.bins_to_idx.keys())
 
         # donors
-        donors = data["donors"]
+        donors = dataset["donors"]
         for ii_d, d in enumerate(donors):
             new_donor: dn.Donor = dn.Donor.default()
             new_donor.name = d["name"]
@@ -175,7 +170,7 @@ class Simu(object):
         hicmap: np.array(float) = kmerus['hic']
 
         # filament
-        filament_conf = data["filament"]
+        filament_conf = dataset["filament"]
         dsb_chr, dsb_pos = filament_conf["dsb_pos"].split(":")
         dsb_bin = dsb_chr + ":" + str(int(dsb_pos) // self.binsize * self.binsize)
         dsb_bin_idx = self.genome.bins_to_idx[dsb_bin]
@@ -198,9 +193,11 @@ class Simu(object):
 
 
         # logging files and tracability
-        copy_yaml = join(self.location, str(self.hash) + "_config.yaml")
-        if not os.path.exists(copy_yaml):
-            shutil.copy(yaml_path, copy_yaml)
+        copy_yaml_path = join(self.location, str(self.hash) + ".yaml")
+
+        if not os.path.exists(copy_yaml_path):
+            yaml.dump(dataset, open(copy_yaml_path, "w"), default_flow_style=False)
+
 
         bin_file = join(self.location, "bins.yaml")
         if not os.path.exists(bin_file):
