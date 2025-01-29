@@ -46,51 +46,7 @@ class Simu(object):
         self.hash: int = 0
         self.location: str = outdir
 
-        self.binsize: int = 0
-        self.capture_every: int = 0
-        self.crosslink_density: int = 0
-        self.exo1_speed_bph: int = 0
-        self.kre: 0.1
-        self.kon1: 0.00001
-        self.kon2: 0.0005
-        self.kext: 0.9
-        self.koff1: 0.001
-        self.koff2: 0.0
-        self.ksize: int = 8
-        self.mm_rad51_every: int = 0
-        self.mm_rad54: int = 0
-        self.n_rad54: int = 0
-        self.n_rdh4: int = 0
-        self.n_timepoints: int = 0
-        self.rad54_footprint: int = 0
-        self.seed: int = 0
-        self.tot_time_h: int = 0
-        
-        self.plot: bool = False
-        self.plot_format: str = "png"
-        self.plot_types: list[str] = []
-        
-        self.profiler: cProfile.Profile | None = None
-
-        self.donors_names = []
-        self.idx_to_donor: dict[int, str] = {}
-        self.donor_to_idx: dict[str, int] = {}
-        self.bins_names = []
-
-        self._build(dataset, path_to_fasta, path_to_kmerus, outdir)
-
-    def _build(self, dataset: dict, fasta_path: str, kmerus_path: str, outdir_path: str):
-
- 
-
         params = dataset["parameters"]
-        params_string_to_hash = "".join([str(value) for value in params.values()])
-        self.hash = int(hashlib.sha256(params_string_to_hash.encode()).hexdigest(), 16) % 10 ** 10
-        self.location = join(self.location, str(self.hash))
-        if not os.path.exists(self.location):
-            os.makedirs(self.location)
-
-        # parameters
         self.binsize = params["binsize"]
         self.capture_every = params["capture_every"]
         self.crosslink_density = params["crosslink_density"]
@@ -108,19 +64,37 @@ class Simu(object):
         self.n_rdh4 = params["n_rdh4"]
         self.n_timepoints = params["n_timepoints"]
         self.rad54_footprint = params["rad54_footprint"]
-        self.seed = params["seed"]
         self.tot_time_h = params["tot_time_h"]
-
-        # seeding
-        self.seed += self.cell_id
-        logger.info(f"Seed : {self.seed}")
-        np.random.seed(self.seed)
-        random.seed(self.seed)
-
-        # plotting
+        self.seed = params["seed_zero"]
+        
         self.plot = dataset["plotting"]["plot"]
         self.plot_format = dataset["plotting"]["plot_format"]
         self.plot_types = dataset["plotting"]["plot_types"]
+
+        self.profiler: cProfile.Profile | None = None
+
+        self.donors_names = []
+        self.idx_to_donor: dict[int, str] = {}
+        self.donor_to_idx: dict[str, int] = {}
+        self.bins_names = []
+
+        self._build(dataset, path_to_fasta, path_to_kmerus)
+
+    def _build(self, dataset: dict, fasta_path: str, kmerus_path: str):
+
+        params = dataset["parameters"]
+        params_string_to_hash = "".join([str(value) for value in params.values()])
+        self.hash = int(hashlib.sha256(params_string_to_hash.encode()).hexdigest(), 16) % 10 ** 10
+        self.location = join(self.location, str(self.hash))
+        if not os.path.exists(self.location):
+            os.makedirs(self.location)
+
+        # seeding
+        self.seed += self.hash + self.cell_id
+        self.seed = self.seed % 2 ** 32 - 1
+        logger.info(f"Seed : {self.seed}")
+        np.random.seed(self.seed)
+        random.seed(self.seed)
 
         # profiler
         if dataset["profiler"]:

@@ -4,7 +4,6 @@ import shutil
 import itertools
 from datetime import datetime
 from docopt import docopt
-from pandas.core.array_algos.transforms import shift
 
 import genomatch.kmerization as km
 import genomatch.aggregate as ag
@@ -148,11 +147,11 @@ class Run(AbstractCommand):
     Run the main homology search process simulation using the k-mers index generated.
 
     Usage:
-        run -c CELL_ID -f FASTA -k KMERUS -o OUTPUT -y YAML
+        run  -f FASTA -k KMERUS -N CELLS -o OUTPUT -y YAML
 
     Arguments:
 
-        -c CELL_ID, --cell CELL_ID              Cell ID
+        -N CELLS, --n-cells CELLS              Number of cells to simulate (replicates)
 
         -f FASTA, --fasta FASTA                 Path to the genome fasta file
 
@@ -187,14 +186,14 @@ class Run(AbstractCommand):
 
 
     def execute(self):
-
         now = datetime.now()
-        current_time = now.strftime("%Y-%m-%d-%H-%M-%S")
+        current_time = now.strftime("%Y-%m-%d")
 
         path_to_yaml = self.args["--yaml"]
         path_to_fasta = self.args["--fasta"]
         path_to_kmerus = self.args["--kmerus"]
         path_to_outdir = self.args["--outdir"]
+        n_cells = int(self.args["--n-cells"])
 
         check_if_exists(path_to_yaml)
         check_if_exists(path_to_fasta)
@@ -205,20 +204,21 @@ class Run(AbstractCommand):
         os.makedirs(path_to_outdir, exist_ok=True)
         shutil.copy(path_to_yaml, path_to_outdir)
 
-        list_datasets: list[dict] = Run.create_dataset(yaml.safe_load(open(path_to_yaml)))
+        _DATA = yaml.safe_load(open(path_to_yaml))
+        list_datasets: list[dict] = Run.create_dataset(_DATA)
 
+         # TODO : load filament, donors, kmerus and genome here.
         for ii_d, dataset in enumerate(list_datasets):
-            new_seed = dataset["parameters"]["seed"] + int(ii_d * 1e7)
-            dataset["parameters"]["seed"] = new_seed
-
-            my_simu: sm.Simu = sm.Simu(
-                cell_id=self.args["--cell"],
-                dataset=dataset,
-                path_to_kmerus=self.args["--kmerus"],
-                path_to_fasta=self.args["--fasta"],
-                outdir=path_to_outdir,
-            )
-            my_simu.run()
+            # TODO : Multi threading / processes here
+            for c in range(n_cells):
+                my_simu: sm.Simu = sm.Simu(
+                    cell_id=c,
+                    dataset=dataset,
+                    path_to_kmerus=self.args["--kmerus"],
+                    path_to_fasta=self.args["--fasta"],
+                    outdir=path_to_outdir,
+                )
+                my_simu.run()
 
 
 

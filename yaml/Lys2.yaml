@@ -16,7 +16,7 @@ parameters:
   n_rdh4: 3
   n_timepoints: 400000
   rad54_footprint: 20
-  seed: 1999
+  seed_zero: 1999
   tot_time_h: 8
 
 profiler: false
