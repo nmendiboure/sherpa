@@ -50,9 +50,9 @@ class SingleTrack(object):
         }
 
         for d in donors:
-            self.trajectories[f"{d}_n_bp_associated"] = np.zeros(tp, dtype=uint16)
-            self.trajectories[f"{d}_n_dloops"] = np.zeros(tp, dtype=uint16)
-            self.trajectories[f"{d}_n_bp_dloops"] = np.zeros(tp, dtype=uint16)
+            self.trajectories[f"{d}_n_bp_associated"] = np.zeros(tp, dtype=int16)
+            self.trajectories[f"{d}_n_dloops"] = np.zeros(tp, dtype=int16)
+            self.trajectories[f"{d}_n_bp_dloops"] = np.zeros(tp, dtype=int16)
             self.trajectories[f"{d}_DLC"] = np.zeros(tp, dtype=float32)
 
         ### CONTACTS HEATMAPS
