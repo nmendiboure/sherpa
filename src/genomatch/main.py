@@ -30,8 +30,10 @@ The subcommands are:
 
     profile                 Profile one simulation of the homology search process.
 
-    run                     Run the main homology search process simulation using
-                            the k-mers index generated.
+    run                     Run the main homology search process simulation. Single-core version.
+
+    runmpi                  Run the main homology search process simulation using MPI (Message Passing Interface).
+                            Multi-core version.
 
 """
 

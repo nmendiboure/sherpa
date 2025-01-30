@@ -36,6 +36,29 @@ def check_if_exists(path: str) -> None:
     if not os.path.exists(path):
         raise FileNotFoundError(f"File not found: {path}")
 
+
+def create_dataset(data: dict) -> list[dict]:
+    list_datasets: list[dict] = []
+    params = data["parameters"]
+    list_params = {k: v for k, v in params.items() if isinstance(v, list)}
+    fixed_params = {k: v for k, v in params.items() if not isinstance(v, list)}
+    if list_params:
+        # Check if the YAML file contains instruction for multiple parameters sets
+        param_combinations = list(itertools.product(*list_params.values()))
+        param_keys = list(list_params.keys())
+
+        for i, combo in enumerate(param_combinations):
+            new_params = fixed_params.copy()
+            new_params.update(dict(zip(param_keys, combo)))
+            new_data = data.copy()
+            new_data["parameters"] = new_params
+            list_datasets.append(new_data)
+    else:
+        list_datasets.append(data)
+
+    return list_datasets
+
+
 class AbstractCommand:
     """Base class for the commands"""
 
@@ -238,10 +261,10 @@ class Profile(AbstractCommand):
         logger.info("END PROFILING")
 
 
-
 class Run(AbstractCommand):
     """
     Run the main homology search process simulation using the k-mers index generated.
+    Single core and original version.
 
     Usage:
         run  -f FASTA -k KMERUS -o OUTPUT -y YAML
@@ -257,27 +280,88 @@ class Run(AbstractCommand):
         -y YAML, --yaml YAML                    Path to YAML configuration input file.
 
     """
-    @staticmethod
-    def create_dataset(data: dict) -> list[dict]:
-        list_datasets: list[dict] = []
-        params = data["parameters"]
-        list_params = {k: v for k, v in params.items() if isinstance(v, list)}
-        fixed_params = {k: v for k, v in params.items() if not isinstance(v, list)}
-        if list_params:
-            # Check if the YAML file contains instruction for multiple parameters sets
-            param_combinations = list(itertools.product(*list_params.values()))
-            param_keys = list(list_params.keys())
 
-            for i, combo in enumerate(param_combinations):
-                new_params = fixed_params.copy()
-                new_params.update(dict(zip(param_keys, combo)))
-                new_data = data.copy()
-                new_data["parameters"] = new_params
-                list_datasets.append(new_data)
-        else:
-            list_datasets.append(data)
+    def execute(self):
+        now = datetime.now()
+        current_time = now.strftime("%Y-%m-%d")
 
-        return list_datasets
+        path_to_yaml = self.args["--yaml"]
+        path_to_fasta = self.args["--fasta"]
+        path_to_kmerus = self.args["--kmerus"]
+        path_to_outdir = self.args["--outdir"]
+
+        check_if_exists(path_to_yaml)
+        check_if_exists(path_to_fasta)
+        check_if_exists(path_to_kmerus)
+        check_if_exists(path_to_outdir)
+
+        path_to_outdir = os.path.join(path_to_outdir, current_time)
+        os.makedirs(path_to_outdir, exist_ok=True)
+        shutil.copy(path_to_yaml, path_to_outdir)
+
+        _DATA = yaml.safe_load(open(path_to_yaml))
+
+        list_datasets: list[dict] = create_dataset(_DATA)
+        n_cells = _DATA["parameters"]["n_cells"]
+        n_cells_to_plot = _DATA["plotting"]["n_traj"]
+        binning = _DATA["parameters"]["binsize"]
+        ksize = _DATA["parameters"]["ksize"]
+
+        kmerus: NpzFile = np.load(path_to_kmerus, allow_pickle=True)
+        hicmap: np.array(float) = kmerus['hic']
+        genome: ge.Genome = ge.Genome(path_to_fasta, binning)
+
+        # creating filament
+        flt_conf = _DATA["filament"]
+        flt_name, flt_sequence = flt_conf["name"], flt_conf["sequence"]
+        dsb_chr, dsb_pos = flt_conf["dsb_pos"].split(":")
+        dsb_bin = dsb_chr + ":" + str(int(dsb_pos) // binning * binning)
+        dsb_bin_idx = genome.bins_to_idx[dsb_bin]
+
+        filament: fl.Filament = fl.Filament(name=flt_name, sequence=flt_sequence, ksize=ksize)
+        filament.set_kmers(kmerus)
+        filament.set_4c_profile(dsb_bin_idx=dsb_bin_idx, hicmat=hicmap)
+        path_to_scatter_kmers_distrib = os.path.join(path_to_outdir, f"{filament.name}_kmers_distribution.png")
+        if not os.path.exists(path_to_scatter_kmers_distrib):
+            filament.scatter_plot_kmers_distribution(path_to_scatter_kmers_distrib)
+        logger.info(f"ssDNA Rad51 filament {filament.name} of size {filament.size} created")
+        logger.info("N replicates : %s", n_cells)
+
+        if n_cells_to_plot > n_cells:
+            n_cells_to_plot = n_cells
+        cells_to_plots = np.random.choice(n_cells, n_cells_to_plot, replace=False)
+
+        for ii_d, dataset in enumerate(list_datasets):
+            for cell in range(n_cells):
+                plot_cell = cell in cells_to_plots
+                my_simu: sm.Simu = sm.Simu(
+                    cell_id=cell, dataset=dataset, genome=genome, filament=filament,
+                    outdir=path_to_outdir, make_plot=plot_cell
+                )
+                my_simu.run()
+
+
+
+
+class Runmpi(AbstractCommand):
+    """
+    Run the simulations with MPI on the number of cells.
+    Multiprocessing using core only (MPI version).
+
+    Usage:
+        runmpi  -f FASTA -k KMERUS -o OUTPUT -y YAML
+
+    Arguments:
+
+        -f FASTA, --fasta FASTA                 Path to the genome fasta file
+
+        -k KMERUS, --kmerus KMERUS              Path to the kmerus file
+
+        -o OUTDIR, --outdir OUTDIR              Path to the output directory
+
+        -y YAML, --yaml YAML                    Path to YAML configuration input file.
+
+    """
 
 
     def execute(self):
@@ -301,7 +385,7 @@ class Run(AbstractCommand):
 
             _DATA = yaml.safe_load(open(path_to_yaml))
 
-            list_datasets: list[dict] = Run.create_dataset(_DATA)
+            list_datasets: list[dict] = create_dataset(_DATA)
             n_cells = _DATA["parameters"]["n_cells"]
             n_cells_to_plot = _DATA["plotting"]["n_traj"]
             binning = _DATA["parameters"]["binsize"]
@@ -352,84 +436,75 @@ class Run(AbstractCommand):
             # ----------------------------------------------------
 
             status = MPI.Status()
-            if SIZE == 1:
-                for cell in range(n_cells):
-                    plot_cell = cell in cells_to_plots
-                    my_simu: sm.Simu = sm.Simu(
-                        cell_id=cell, dataset=dataset, genome=genome,
-                        filament=filament, outdir=path_to_outdir, make_plot=plot_cell
-                    )
-                    my_simu.run()
+            if RANK == 0:
+                # ----------------------------------------------------
+                # MASTER process: responsible for distributing the work
+                # ----------------------------------------------------
+                task_list = list(range(n_cells))
+                num_workers = SIZE - 1
+                closed_workers = 0
+
+                while closed_workers < num_workers:
+                    # The master receives a message from any worker
+                    data = COMM.recv(source=MPI.ANY_SOURCE, tag=MPI.ANY_TAG, status=status)
+                    source = status.Get_source()
+                    tag = status.Get_tag()
+
+                    if tag == WORK_REQUEST:
+                        # A worker is requesting work
+                        if task_list:
+                            # Pop one cell index from the task list
+                            next_task = task_list.pop(0)
+                            COMM.send(next_task, dest=source, tag=WORK)
+                        else:
+                            # No more tasks left: instruct the worker to terminate
+                            COMM.send(None, dest=source, tag=TERMINATE)
+
+                    elif tag == TERMINATE:
+                        # A worker has finished and is shutting down
+                        closed_workers += 1
+
+                    elif tag == ERROR:
+                        # A worker encountered an exception
+                        logger.error(f"[MASTER] Worker {source} crashed with traceback:\n{data}")
 
             else:
-                if RANK == 0:
-                    # ----------------------------------------------------
-                    # MASTER process: responsible for distributing the work
-                    # ----------------------------------------------------
-                    task_list = list(range(n_cells))
-                    num_workers = SIZE - 1
-                    closed_workers = 0
-
-                    while closed_workers < num_workers:
-                        # The master receives a message from any worker
-                        data = COMM.recv(source=MPI.ANY_SOURCE, tag=MPI.ANY_TAG, status=status)
-                        source = status.Get_source()
+                # --------------------------------------------------
+                # WORKER processes: request and process work in a loop
+                # --------------------------------------------------
+                while True:
+                    try:
+                        # Send a WORK_REQUEST to the master
+                        COMM.send(None, dest=0, tag=WORK_REQUEST)
+                        # Receive either a WORK assignment or a TERMINATE command
+                        task = COMM.recv(source=0, tag=MPI.ANY_TAG, status=status)
                         tag = status.Get_tag()
 
-                        if tag == WORK_REQUEST:
-                            # A worker is requesting work
-                            if task_list:
-                                # Pop one cell index from the task list
-                                next_task = task_list.pop(0)
-                                COMM.send(next_task, dest=source, tag=WORK)
-                            else:
-                                # No more tasks left: instruct the worker to terminate
-                                COMM.send(None, dest=source, tag=TERMINATE)
+                        if tag == WORK:
+                            # We received a cell index to process
+                            cell = task
+                            plot_cell = cell in cells_to_plots
+                            my_simu: sm.Simu = sm.Simu(
+                                cell_id=cell, dataset=dataset, genome=genome, filament=filament,
+                                outdir=path_to_outdir, make_plot=plot_cell
+                            )
+                            my_simu.run()
 
                         elif tag == TERMINATE:
-                            # A worker has finished and is shutting down
-                            closed_workers += 1
-
-                        elif tag == ERROR:
-                            # A worker encountered an exception
-                            logger.error(f"[MASTER] Worker {source} crashed with traceback:\n{data}")
-
-                else:
-                    # --------------------------------------------------
-                    # WORKER processes: request and process work in a loop
-                    # --------------------------------------------------
-                    while True:
-                        try:
-                            # Send a WORK_REQUEST to the master
-                            COMM.send(None, dest=0, tag=WORK_REQUEST)
-                            # Receive either a WORK assignment or a TERMINATE command
-                            task = COMM.recv(source=0, tag=MPI.ANY_TAG, status=status)
-                            tag = status.Get_tag()
-
-                            if tag == WORK:
-                                # We received a cell index to process
-                                cell = task
-                                plot_cell = cell in cells_to_plots
-                                my_simu: sm.Simu = sm.Simu(
-                                    cell_id=cell, dataset=dataset, genome=genome, filament=filament,
-                                    outdir=path_to_outdir, make_plot=plot_cell
-                                )
-                                my_simu.run()
-
-                            elif tag == TERMINATE:
-                                # The master signals that there's no more work
-                                COMM.send(None, dest=0, tag=TERMINATE)
-                                break
-
-                        except Exception:
-                            # Catch any other errors (MPI issues, etc.) and inform the master
-                            full_trace = (
-                                f"worker {RANK} crashed with traceback:"
-                                f"\n{traceback.format_exc()}"
-                            )
-
-                            full_trace = traceback.format_exc()
-                            COMM.send(full_trace, dest=0, tag=ERROR)
+                            # The master signals that there's no more work
+                            COMM.send(None, dest=0, tag=TERMINATE)
                             break
 
+                    except Exception:
+                        # Catch any other errors (MPI issues, etc.) and inform the master
+                        full_trace = (
+                            f"worker {RANK} crashed with traceback:"
+                            f"\n{traceback.format_exc()}"
+                        )
+
+                        full_trace = traceback.format_exc()
+                        COMM.send(full_trace, dest=0, tag=ERROR)
+                        break
+
             COMM.Barrier()
+
