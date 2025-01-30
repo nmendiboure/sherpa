@@ -461,7 +461,7 @@ class Filament(object):
 
         return strand, pos
 
-    def get_total_trials(self) -> tuple[int, int, int, int, int, int]:
+    def get_total_trials(self, a: int, b: int, c: int, d: int, e: int) -> tuple[int, int, int, int, int, int]:
 
         """
         Calculate the total number of trials per time point.
@@ -480,8 +480,6 @@ class Filament(object):
         d. dloop (h_dloop) -> 2 pathways : can be dissociated (koff2) or trigger the recombination (kre)
         e. rpa site (h_rpa) -> 1 pathway : can be occupied by Rad51 (kon2)
         """
-
-        a, b, c, d, e = 1, 1, 1, 2, 1
 
 
         open_sites = self.get_open_sites()

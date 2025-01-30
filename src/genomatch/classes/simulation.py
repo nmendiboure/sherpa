@@ -6,6 +6,7 @@ import numpy as np
 from mpi4py import MPI
 from os.path import join
 from datetime import datetime
+from itertools import accumulate
 
 import genomatch.classes.filament as fl
 import genomatch.classes.genome as gn
@@ -36,6 +37,7 @@ class Simu(object):
 
         self.filament: fl.Filament = filament
         self.genome: gn.Genome = genome
+        self.tracker: tr.SingleTrack = tr.SingleTrack.default()
         self.donors: list[dn.Donor] = []
 
         self.cell_id = int(cell_id)
@@ -115,18 +117,32 @@ class Simu(object):
         self.filament.set_occupancy(n_timepoints=self.n_timepoints, every=self.capture_every)
         self.filament.place_prot54(n_rad54=self.n_rad54, n_rdh54=self.n_rdh4, rad54_footprint=self.rad54_footprint)
 
+        # tracker of simulation dynamics
+        self.tracker = tr.SingleTrack(
+            cell_id=self.cell_id,
+            fil_name=self.filament.name,
+            fil_size=self.filament.size,
+            tp=self.n_timepoints,
+            capture=self.capture_every,
+            bins=self.bins_names,
+            donors=self.donors_names,
+        )
+
         # logging files and tracability
         copy_yaml_path = join(self.location, str(self.hash) + ".yaml")
 
         if not os.path.exists(copy_yaml_path):
             yaml.dump(dataset, open(copy_yaml_path, "w"), default_flow_style=False)
 
-
         bin_file = join(self.location, "bins.yaml")
         if not os.path.exists(bin_file):
             with open(bin_file, "w") as f:
                 yaml.dump(self.bins_names, f, default_flow_style=False)
 
+    @staticmethod
+    def _get_trials_proportions(*args):
+        n = sum(args)
+        return [x / n for x in accumulate(args)] if n > 0 else [0] * len(args)
 
     def run(self):
         now = datetime.now()
@@ -137,16 +153,6 @@ class Simu(object):
         plots_dir: str = join(self.location, "plots")
         os.makedirs(records_dir, exist_ok=True)
         os.makedirs(plots_dir, exist_ok=True)
-
-        tracker = tr.SingleTrack(
-            cell_id=self.cell_id,
-            fil_name=self.filament.name,
-            fil_size=self.filament.size,
-            tp=self.n_timepoints,
-            capture=self.capture_every,
-            bins=self.bins_names,
-            donors=self.donors_names,
-        )
 
         t_start = self.filament.resection(
             n_timepoints=self.n_timepoints,
@@ -160,54 +166,49 @@ class Simu(object):
         recombination = False
 
         for t in range(t_start, t_end):
-            h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = self.filament.get_total_trials()
-            tracker.actions["attempts"][t] = h_trials
-            p_kmer_sampling = h_free / h_trials
-            p_fragment_disruption = (h_free + h_bound)/ h_trials
-            p_extension = (h_free + h_bound + h_ext) / h_trials
-            p_dloop_disruption = (h_free + h_bound + h_ext + h_dloop) / h_trials
-            p_recombination = (h_free + h_bound + h_ext + h_dloop * 2) / h_trials
+            a, b, c, d, e = 1, 1, 1, 2, 1
+            h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = self.filament.get_total_trials(a, b, c, d, e)
+            self.tracker.actions["attempts"][t] = h_trials
+            p1, p2, p3, p4, p5, _ = Simu._get_trials_proportions(
+                h_free, h_bound, h_ext, h_dloop, 2*h_dloop, h_rpa
+            )
 
-            r_trial_array = np.random.rand(h_trials)
-            r_kon1_array = np.random.rand(h_trials)
-            r_koff1_array = np.random.rand(h_trials)
+            rr = np.random.rand(3 * h_trials)
+            r_trial_array = rr[:h_trials]
+            r_kon1_array = rr[h_trials:2 * h_trials]
+            r_koff1_array = rr[2 * h_trials:3 * h_trials]
 
-            r_trial_idx = 0
             r_kon1_idx = 0
             r_koff1_idx = 0
 
-            for h in range(h_trials):
-                r_trial = r_trial_array[r_trial_idx]
-                r_trial_idx += 1
+            for r_trial in r_trial_array:
+                if r_trial < p1:
+                    r_kon1 = r_kon1_array[r_kon1_idx]
+                    if r_kon1 < self.kon1:
+                        self.filament.kmer_sampling(
+                            genome=self.genome,
+                            t=t,
+                            donors=self.donors,
+                            track=self.tracker
+                        )
+                    r_kon1_idx += 1
 
-                if r_trial < p_kmer_sampling:
-                    if h_free > 0:
-                        r_kon1 = r_kon1_array[r_kon1_idx]
-                        r_kon1_idx += 1
-                        if r_kon1 < self.kon1:
-                            self.filament.kmer_sampling(
-                                genome=self.genome,
-                                t=t,
-                                donors=self.donors,
-                                track=tracker
-                            )
 
-                elif r_trial < p_fragment_disruption:
-                    if h_bound > 0:
+                elif r_trial < p2:
                         r_koff1 = r_koff1_array[r_koff1_idx]
-                        r_koff1_idx += 1
                         if r_koff1 < self.koff1:
                             self.filament.fragment_disruption(
                                 t=t,
                                 r_koff1=r_koff1,
                                 koff1=self.koff1,
-                                track=tracker
+                                track=self.tracker
                             )
+                        r_koff1_idx += 1
 
-                elif r_trial < p_extension:
+                elif r_trial < p3:
                     self.filament.extension(
                         genome=self.genome,
-                        track=tracker,
+                        track=self.tracker,
                         t=t,
                         crosslink_d=self.crosslink_density,
                         k_ext=self.kext,
@@ -215,20 +216,20 @@ class Simu(object):
                         mm_rad54=self.mm_rad54
                     )
 
-                elif r_trial < p_dloop_disruption:
+                elif r_trial < p4:
                     self.filament.dloop_disruption(
                         t=t,
                         koff2=self.koff2,
                         crosslink_d=self.crosslink_density,
-                        track=tracker
+                        track=self.tracker
                     )
 
-                elif r_trial < p_recombination:
+                elif r_trial < p5:
                     recombination = self.filament.recombine(
                         donors=self.donors,
                         t=t,
                         kre=self.kre,
-                        track=tracker
+                        track=self.tracker
                     )
 
                     if recombination:
@@ -241,17 +242,17 @@ class Simu(object):
                 self.filament.update_records(
                     t=time_record,
                     genome=self.genome,
-                    track=tracker,
+                    track=self.tracker,
                 )
 
             if recombination:
                 break
 
-        tracker.summarize()
+        self.tracker.summarize()
         yaml_stat_path = join(records_dir, f"{self.filament.name}_track_stats_cell_{self.cell_id}.yaml")
         npz_traj_path = join(records_dir, f"{self.filament.name}_track_traj_cell_{self.cell_id}.npz")
-        tracker.save_stat(yaml_stat_path)
-        tracker.save_traj(npz_traj_path)
+        self.tracker.save_stat(yaml_stat_path)
+        self.tracker.save_traj(npz_traj_path)
 
         if self.plot and len(self.plot_types) > 0:
             # individual trajectory plot

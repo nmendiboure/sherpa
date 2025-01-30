@@ -5,7 +5,11 @@ import yaml
 
 
 class SingleTrack(object):
-    
+
+    @classmethod
+    def default(cls):
+        return cls(cell_id=0, fil_name="", fil_size=2000, tp=10000, capture=10, bins=[], donors=[])
+
     def __init__(
             self,
             cell_id: int,
