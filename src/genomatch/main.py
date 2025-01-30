@@ -28,6 +28,8 @@ The subcommands are:
                             This step is crucial for memo-ization (cache) to speed up the
                             search process main step.
 
+    profile                 Profile one simulation of the homology search process.
+
     run                     Run the main homology search process simulation using
                             the k-mers index generated.
 

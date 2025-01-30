@@ -2,6 +2,7 @@ import os
 import copy
 import yaml
 import shutil
+import cProfile
 import itertools
 import numpy as np
 from datetime import datetime
@@ -150,6 +151,81 @@ class Kmerize(AbstractCommand):
             output_dir=self.args["--output"],
         )
 
+class Profile(AbstractCommand):
+    """
+    Profile one simulation.
+
+    Usage:
+        profile -f FASTA -k KMERUS -o OUTPUT -y YAML
+
+    Arguments:
+        -f FASTA, --fasta FASTA                 Path to the genome fasta file
+
+        -k KMERUS, --kmerus KMERUS              Path to the kmerus file
+
+        -o OUTDIR, --outdir OUTDIR              Path to the output directory
+
+        -y YAML, --yaml YAML                    Path to YAML configuration input file.
+    """
+
+    def execute(self):
+        now = datetime.now()
+        current_time = now.strftime("%Y-%m-%d")
+        logger.info("START PROFILING")
+        _PROFILER = cProfile.Profile()
+        _PROFILER.enable()
+
+        path_to_yaml = self.args["--yaml"]
+        path_to_fasta = self.args["--fasta"]
+        path_to_kmerus = self.args["--kmerus"]
+        path_to_outdir = self.args["--outdir"]
+
+        check_if_exists(path_to_yaml)
+        check_if_exists(path_to_fasta)
+        check_if_exists(path_to_kmerus)
+        check_if_exists(path_to_outdir)
+
+        path_to_outdir = os.path.join(path_to_outdir, f"PROFILER-{current_time}")
+        os.makedirs(path_to_outdir, exist_ok=True)
+        shutil.copy(path_to_yaml, path_to_outdir)
+
+        _DATA = yaml.safe_load(open(path_to_yaml))
+        _PLOT = _DATA["plotting"]["plot"]
+
+        binning = _DATA["parameters"]["binsize"]
+        ksize = _DATA["parameters"]["ksize"]
+
+        kmerus: NpzFile = np.load(path_to_kmerus, allow_pickle=True)
+        hicmap: np.array(float) = kmerus['hic']
+        genome: ge.Genome = ge.Genome(path_to_fasta, binning)
+
+        # creating filament
+        flt_conf = _DATA["filament"]
+        flt_name, flt_sequence = flt_conf["name"], flt_conf["sequence"]
+        dsb_chr, dsb_pos = flt_conf["dsb_pos"].split(":")
+        dsb_bin = dsb_chr + ":" + str(int(dsb_pos) // binning * binning)
+        dsb_bin_idx = genome.bins_to_idx[dsb_bin]
+
+        filament: fl.Filament = fl.Filament(name=flt_name, sequence=flt_sequence, ksize=ksize)
+        filament.set_kmers(kmerus)
+        filament.set_4c_profile(dsb_bin_idx=dsb_bin_idx, hicmat=hicmap)
+        logger.info(f"ssDNA Rad51 filament {filament.name} of size {filament.size} created")
+
+        my_simu: sm.Simu = sm.Simu(
+            cell_id=0,
+            dataset=_DATA,
+            genome=genome,
+            filament=copy.deepcopy(filament),
+            outdir=path_to_outdir,
+        )
+        my_simu.run()
+
+        _PROFILER.disable()
+        _PROFILER.dump_stats(os.path.join(path_to_outdir, "profiler.stats"))
+        logger.info("END PROFILING")
+
+
+
 class Run(AbstractCommand):
     """
     Run the main homology search process simulation using the k-mers index generated.
@@ -159,7 +235,7 @@ class Run(AbstractCommand):
 
     Arguments:
 
-        -N CELLS, --n-cells CELLS              Number of cells to simulate (replicates)
+        -N CELLS, --n-cells CELLS               Number of cells to simulate (replicates)
 
         -f FASTA, --fasta FASTA                 Path to the genome fasta file
 
