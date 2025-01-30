@@ -4,7 +4,9 @@ import yaml
 import shutil
 import cProfile
 import itertools
+import traceback
 import numpy as np
+from mpi4py import MPI
 from datetime import datetime
 from docopt import docopt
 from numpy.lib.npyio import NpzFile
@@ -17,6 +19,18 @@ import genomatch.classes.genome as ge
 import genomatch.classes.filament as fl
 
 logger = log.logger
+
+
+# MPI
+COMM = MPI.COMM_WORLD
+RANK = COMM.Get_rank()
+SIZE = COMM.Get_size()
+
+WORK_REQUEST = 1
+WORK = 2
+TERMINATE = 3
+ERROR = 4
+
 
 def check_if_exists(path: str) -> None:
     if not os.path.exists(path):
@@ -190,7 +204,6 @@ class Profile(AbstractCommand):
         shutil.copy(path_to_yaml, path_to_outdir)
 
         _DATA = yaml.safe_load(open(path_to_yaml))
-        _PLOT = _DATA["plotting"]["plot"]
 
         binning = _DATA["parameters"]["binsize"]
         ksize = _DATA["parameters"]["ksize"]
@@ -231,11 +244,9 @@ class Run(AbstractCommand):
     Run the main homology search process simulation using the k-mers index generated.
 
     Usage:
-        run  -f FASTA -k KMERUS -N CELLS -o OUTPUT -y YAML
+        run  -f FASTA -k KMERUS -o OUTPUT -y YAML
 
     Arguments:
-
-        -N CELLS, --n-cells CELLS               Number of cells to simulate (replicates)
 
         -f FASTA, --fasta FASTA                 Path to the genome fasta file
 
@@ -270,60 +281,155 @@ class Run(AbstractCommand):
 
 
     def execute(self):
-        now = datetime.now()
-        current_time = now.strftime("%Y-%m-%d")
+        if RANK == 0:
+            now = datetime.now()
+            current_time = now.strftime("%Y-%m-%d")
 
-        path_to_yaml = self.args["--yaml"]
-        path_to_fasta = self.args["--fasta"]
-        path_to_kmerus = self.args["--kmerus"]
-        path_to_outdir = self.args["--outdir"]
-        n_cells = int(self.args["--n-cells"])
+            path_to_yaml = self.args["--yaml"]
+            path_to_fasta = self.args["--fasta"]
+            path_to_kmerus = self.args["--kmerus"]
+            path_to_outdir = self.args["--outdir"]
 
-        check_if_exists(path_to_yaml)
-        check_if_exists(path_to_fasta)
-        check_if_exists(path_to_kmerus)
-        check_if_exists(path_to_outdir)
+            check_if_exists(path_to_yaml)
+            check_if_exists(path_to_fasta)
+            check_if_exists(path_to_kmerus)
+            check_if_exists(path_to_outdir)
 
-        path_to_outdir = os.path.join(path_to_outdir, current_time)
-        os.makedirs(path_to_outdir, exist_ok=True)
-        shutil.copy(path_to_yaml, path_to_outdir)
+            path_to_outdir = os.path.join(path_to_outdir, current_time)
+            os.makedirs(path_to_outdir, exist_ok=True)
+            shutil.copy(path_to_yaml, path_to_outdir)
 
-        _DATA = yaml.safe_load(open(path_to_yaml))
-        _PLOT = _DATA["plotting"]["plot"]
+            _DATA = yaml.safe_load(open(path_to_yaml))
 
-        list_datasets: list[dict] = Run.create_dataset(_DATA)
-        binning = _DATA["parameters"]["binsize"]
-        ksize = _DATA["parameters"]["ksize"]
+            list_datasets: list[dict] = Run.create_dataset(_DATA)
+            n_cells = _DATA["parameters"]["n_cells"]
+            n_cells_to_plot = _DATA["plotting"]["n_traj"]
+            binning = _DATA["parameters"]["binsize"]
+            ksize = _DATA["parameters"]["ksize"]
 
-        kmerus: NpzFile = np.load(path_to_kmerus, allow_pickle=True)
-        hicmap: np.array(float) = kmerus['hic']
-        genome: ge.Genome = ge.Genome(path_to_fasta, binning)
+            kmerus: NpzFile = np.load(path_to_kmerus, allow_pickle=True)
+            hicmap: np.array(float) = kmerus['hic']
+            genome: ge.Genome = ge.Genome(path_to_fasta, binning)
 
-        # creating filament
-        flt_conf = _DATA["filament"]
-        flt_name, flt_sequence = flt_conf["name"], flt_conf["sequence"]
-        dsb_chr, dsb_pos = flt_conf["dsb_pos"].split(":")
-        dsb_bin = dsb_chr + ":" + str(int(dsb_pos) // binning * binning)
-        dsb_bin_idx = genome.bins_to_idx[dsb_bin]
+            # creating filament
+            flt_conf = _DATA["filament"]
+            flt_name, flt_sequence = flt_conf["name"], flt_conf["sequence"]
+            dsb_chr, dsb_pos = flt_conf["dsb_pos"].split(":")
+            dsb_bin = dsb_chr + ":" + str(int(dsb_pos) // binning * binning)
+            dsb_bin_idx = genome.bins_to_idx[dsb_bin]
 
-        filament: fl.Filament = fl.Filament(name=flt_name, sequence=flt_sequence, ksize=ksize)
-        filament.set_kmers(kmerus)
-        filament.set_4c_profile(dsb_bin_idx=dsb_bin_idx, hicmat=hicmap)
-        path_to_scatter_kmers_distrib = os.path.join(path_to_outdir, f"{filament.name}_kmers_distribution.png")
-        if _PLOT and not os.path.exists(path_to_scatter_kmers_distrib):
-            filament.scatter_plot_kmers_distribution(path_to_scatter_kmers_distrib)
-        logger.info(f"ssDNA Rad51 filament {filament.name} of size {filament.size} created")
+            filament: fl.Filament = fl.Filament(name=flt_name, sequence=flt_sequence, ksize=ksize)
+            filament.set_kmers(kmerus)
+            filament.set_4c_profile(dsb_bin_idx=dsb_bin_idx, hicmat=hicmap)
+            path_to_scatter_kmers_distrib = os.path.join(path_to_outdir, f"{filament.name}_kmers_distribution.png")
+            if not os.path.exists(path_to_scatter_kmers_distrib):
+                filament.scatter_plot_kmers_distribution(path_to_scatter_kmers_distrib)
+            logger.info(f"ssDNA Rad51 filament {filament.name} of size {filament.size} created")
+            logger.info("N replicates : %s", n_cells)
+
+            if n_cells_to_plot > n_cells:
+                n_cells_to_plot = n_cells
+            cells_to_plots = np.random.choice(n_cells, n_cells_to_plot, replace=False)
+
+        else:
+            list_datasets = []
+            n_cells = 0
+            cells_to_plots = []
+            genome = ge.Genome.default()
+            filament = fl.Filament.default()
+            path_to_outdir = ""
+
+        list_datasets = COMM.bcast(list_datasets, root=0)
+        n_cells = COMM.bcast(n_cells, root=0)
+        cells_to_plots = COMM.bcast(cells_to_plots, root=0)
+        genome = COMM.bcast(genome, root=0)
+        filament = COMM.bcast(filament, root=0)
+        path_to_outdir = COMM.bcast(path_to_outdir, root=0)
 
         for ii_d, dataset in enumerate(list_datasets):
-            # TODO : Multi threading / processes here
-            for c in range(n_cells):
-                my_simu: sm.Simu = sm.Simu(
-                    cell_id=c,
-                    dataset=dataset,
-                    genome=genome,
-                    filament=copy.deepcopy(filament),
-                    outdir=path_to_outdir,
-                )
-                my_simu.run()
+            # ----------------------------------------------------
+            # PARALLELIZE with MPI on the number of cells
+            # ----------------------------------------------------
 
+            status = MPI.Status()
+            if SIZE == 1:
+                for cell in range(n_cells):
+                    plot_cell = cell in cells_to_plots
+                    my_simu: sm.Simu = sm.Simu(
+                        cell_id=cell, dataset=dataset, genome=genome,
+                        filament=filament, outdir=path_to_outdir, make_plot=plot_cell
+                    )
+                    my_simu.run()
 
+            else:
+                if RANK == 0:
+                    # ----------------------------------------------------
+                    # MASTER process: responsible for distributing the work
+                    # ----------------------------------------------------
+                    task_list = list(range(n_cells))
+                    num_workers = SIZE - 1
+                    closed_workers = 0
+
+                    while closed_workers < num_workers:
+                        # The master receives a message from any worker
+                        data = COMM.recv(source=MPI.ANY_SOURCE, tag=MPI.ANY_TAG, status=status)
+                        source = status.Get_source()
+                        tag = status.Get_tag()
+
+                        if tag == WORK_REQUEST:
+                            # A worker is requesting work
+                            if task_list:
+                                # Pop one cell index from the task list
+                                next_task = task_list.pop(0)
+                                COMM.send(next_task, dest=source, tag=WORK)
+                            else:
+                                # No more tasks left: instruct the worker to terminate
+                                COMM.send(None, dest=source, tag=TERMINATE)
+
+                        elif tag == TERMINATE:
+                            # A worker has finished and is shutting down
+                            closed_workers += 1
+
+                        elif tag == ERROR:
+                            # A worker encountered an exception
+                            logger.error(f"[MASTER] Worker {source} crashed with traceback:\n{data}")
+
+                else:
+                    # --------------------------------------------------
+                    # WORKER processes: request and process work in a loop
+                    # --------------------------------------------------
+                    while True:
+                        try:
+                            # Send a WORK_REQUEST to the master
+                            COMM.send(None, dest=0, tag=WORK_REQUEST)
+                            # Receive either a WORK assignment or a TERMINATE command
+                            task = COMM.recv(source=0, tag=MPI.ANY_TAG, status=status)
+                            tag = status.Get_tag()
+
+                            if tag == WORK:
+                                # We received a cell index to process
+                                cell = task
+                                plot_cell = cell in cells_to_plots
+                                my_simu: sm.Simu = sm.Simu(
+                                    cell_id=cell, dataset=dataset, genome=genome, filament=filament,
+                                    outdir=path_to_outdir, make_plot=plot_cell
+                                )
+                                my_simu.run()
+
+                            elif tag == TERMINATE:
+                                # The master signals that there's no more work
+                                COMM.send(None, dest=0, tag=TERMINATE)
+                                break
+
+                        except Exception:
+                            # Catch any other errors (MPI issues, etc.) and inform the master
+                            full_trace = (
+                                f"worker {RANK} crashed with traceback:"
+                                f"\n{traceback.format_exc()}"
+                            )
+
+                            full_trace = traceback.format_exc()
+                            COMM.send(full_trace, dest=0, tag=ERROR)
+                            break
+
+            COMM.Barrier()

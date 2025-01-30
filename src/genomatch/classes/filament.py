@@ -599,7 +599,7 @@ class Filament(object):
             return
 
         rad54_3_prime = np.arange(self.size - self.rad54_footprint, self.size)
-        positions = np.zeros((to_place, self.rad54_footprint), dtype=np.uint16)
+        positions = np.zeros((to_place, self.rad54_footprint), dtype=np.int16)
         occupied_positions = set(rad54_3_prime)
 
         # set a maximum time for the loop (in seconds)

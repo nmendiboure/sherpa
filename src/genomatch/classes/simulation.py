@@ -1,5 +1,6 @@
 import os
 import yaml
+import copy
 import random
 import hashlib
 import numpy as np
@@ -22,10 +23,6 @@ COMM = MPI.COMM_WORLD
 RANK = COMM.Get_rank()
 SIZE = COMM.Get_size()
 
-WORK_REQUEST = 1
-WORK = 2
-TERMINATE = 3
-ERROR = 4
 
 def check_if_exists(path: str) -> bool:
     return os.path.exists(path)
@@ -33,9 +30,17 @@ def check_if_exists(path: str) -> bool:
 
 class Simu(object):
 
-    def __init__(self, cell_id: int, dataset: dict, genome: gn.Genome, filament: fl.Filament, outdir: str):
+    def __init__(
+            self,
+            cell_id: int,
+            dataset: dict,
+            genome: gn.Genome,
+            filament: fl.Filament,
+            outdir: str,
+            make_plot: bool = False
+    ):
 
-        self.filament: fl.Filament = filament
+        self.filament: fl.Filament = copy.deepcopy(filament)
         self.genome: gn.Genome = genome
         self.tracker: tr.SingleTrack = tr.SingleTrack.default()
         self.donors: list[dn.Donor] = []
@@ -65,7 +70,7 @@ class Simu(object):
         self.tot_time_h = params["tot_time_h"]
         self.seed = params["seed_zero"]
         
-        self.plot = dataset["plotting"]["plot"]
+        self.plot = make_plot
         self.plot_format = dataset["plotting"]["plot_format"]
         self.plot_types = dataset["plotting"]["plot_types"]
 
@@ -82,12 +87,11 @@ class Simu(object):
         params_string_to_hash = "".join([str(value) for value in params.values()])
         self.hash = int(hashlib.sha256(params_string_to_hash.encode()).hexdigest(), 16) % 10 ** 10
         self.location = join(self.location, str(self.hash))
-        if not os.path.exists(self.location):
-            os.makedirs(self.location)
+        os.makedirs(self.location, exist_ok=True)
 
         # seeding
-        self.seed += self.hash + self.cell_id
-        self.seed = self.seed % 2 ** 32 - 1
+        # self.seed = self.hash % 2 ** 32 - 1 + self.cell_id
+        self.seed = self.hash % 2 ** 32 - 1 + 3
         np.random.seed(self.seed)
         random.seed(self.seed)
 
@@ -147,7 +151,7 @@ class Simu(object):
     def run(self):
         now = datetime.now()
         dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
-        logger.info(f"Running simulation: {self.hash} :: SEED: {self.seed} :: CELL {self.cell_id} :: {dt_string}")
+        logger.info(f"[START] SIMU: {self.hash} :: SEED: {self.seed} :: PROCESS: {RANK} :: CELL {self.cell_id} :: {dt_string}")
 
         records_dir: str = join(self.location, "records")
         plots_dir: str = join(self.location, "plots")
@@ -304,4 +308,4 @@ class Simu(object):
 
         now = datetime.now()
         dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
-        logger.info(f"Finished simulation: {self.hash} :: SEED: {self.seed} :: CELL {self.cell_id} :: {dt_string}")
+        logger.info(f"[ END ] SIMU: {self.hash} :: SEED: {self.seed} :: PROCESS: {RANK} :: CELL {self.cell_id} :: {dt_string}")

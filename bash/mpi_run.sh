@@ -1,10 +1,11 @@
 #!/bin/bash
 
 # Set home directory and data directories
-GENOME=/home/nicolas/Documents/data/genomatch/inputs/S288c-Lys2.fa
+FASTA=/home/nicolas/Documents/data/genomatch/inputs/S288c-Lys2.fa
 KMERUS=/home/nicolas/Documents/data/genomatch/inputs/S288c-Lys2_kmerus_20kb.npz
-CONFIG=/home/nicolas/Documents/projects/genomatch/yaml/Lys2.yaml
+YAML=/home/nicolas/Documents/projects/genomatch/yaml/Lys2.yaml
 OUTDIR=/home/nicolas/Documents/data/genomatch/outputs
+
 NUMEXPR_MAX_THREADS=20
 CPU=8
 
@@ -17,4 +18,4 @@ conda activate genomatch_env
 
 export NUMEXPR_MAX_THREADS=$NUMEXPR_MAX_THREADS
 
-mpiexec --bind-to none --map-by core -n $CPU genomatch run -g $GENOME -k $KMERUS -c $CONFIG -o $OUTDIR
+mpiexec --bind-to none --map-by core -n $CPU genomatch run -f $FASTA -k $KMERUS -y $YAML -o $OUTDIR
