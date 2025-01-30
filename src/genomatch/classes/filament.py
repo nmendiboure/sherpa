@@ -15,13 +15,14 @@ DEFAULT_WIDTH = 1920
 DEFAULT_HEIGHT = 1080
 RAD51_SIZE_NT = 3
 
+
 class Filament(object):
 
     @classmethod
     def default(cls):
-        return cls(name="", sequence="", ksize=0, n_rad54=0, n_rdh54=0, rad54_fp=0)
+        return cls(name="", sequence="", ksize=0)
 
-    def __init__(self, name: str, sequence: str, ksize: int, n_rad54: int, n_rdh54: int, rad54_fp: int):
+    def __init__(self, name: str, sequence: str, ksize: int):
 
         self.name: str = name
         self.sequence: str = sequence.lower()
@@ -51,9 +52,9 @@ class Filament(object):
 
         self.occupancy: tr.Occupancy = tr.Occupancy.default()
 
-        self.n_rad54: int = n_rad54
-        self.n_rdh54: int = n_rdh54
-        self.rad54_footprint: int = rad54_fp
+        self.n_rad54: int = 0
+        self.n_rdh54: int = 0
+        self.rad54_footprint: int = 0
         self.prot54_locked_sites: np.array(int) = np.array([], dtype=np.uint16)
         self.prot54_matrix: np.ndarray = np.array([], dtype=np.uint16)
         self.rad54_matrix: np.ndarray = np.array([], dtype=np.uint16)
@@ -64,93 +65,6 @@ class Filament(object):
         self.rad54_5_prime_array: np.array(int) = np.array([], dtype=np.uint16)
         self.rdh54_3_prime_array: np.array(int) = np.array([], dtype=np.uint16)
         self.rdh54_5_prime_array: np.array(int) = np.array([], dtype=np.uint16)
-
-        if self.rad54_footprint <= 0:
-            self.rad54_footprint = 1
-        self._place_prot54()
-
-    def _place_prot54(self):
-        """
-        Randomly place RAD54 and RDH54 proteins on the filament.
-
-        This function randomly places RAD54 and RDH54 proteins across the filament,
-        ensuring that they do not overlap and that a RAD54 protein is always at the 3' end.
-        The proteins are represented by their positions on the filament.
-
-        The function also sets the protein-occupied positions in `_proteins_locked_sites` attribute
-        by considering the size of the proteins, in order to prevent overlapping of other proteins and D-loops.
-
-        If the method fails to place all proteins on the filament within a given time limit,
-        it places as many as it can and updates the attributes accordingly.        """
-
-        # Force placement of a RAD54 at the 3' end of the filament
-        if self.n_rad54 == 0:
-            return
-
-        to_place = self.n_rad54 + self.n_rdh54
-        rad54_3_prime = np.arange(self.size - self.rad54_footprint, self.size)
-        positions = np.zeros((to_place, self.rad54_footprint), dtype=np.uint16)
-        occupied_positions = set(rad54_3_prime)
-
-        # set a maximum time for the loop (in seconds)
-        max_loop_time = 10
-        start_loop = time.time()
-        current_prot_id = 0
-        while current_prot_id < to_place:
-            if time.time() - start_loop > max_loop_time:
-                break
-            start_index = random.randint(0, self.size - self.rad54_footprint)
-            end_index = start_index + self.rad54_footprint
-            new_positions = np.arange(start_index, end_index)
-            if not occupied_positions.intersection(new_positions):
-                positions[current_prot_id] = new_positions
-                occupied_positions.update(new_positions)
-                current_prot_id += 1
-
-        if current_prot_id < to_place:
-            print("Could not place all RAD54 and RDH54 proteins on the filament.")
-            percent_rad54 = self.n_rad54 / to_place
-
-            # Determine how many of each protein type to place
-            nb_placed = current_prot_id
-            nb_rad54_placed = int(nb_placed * percent_rad54)
-            positions = positions[:nb_placed, :]
-
-        else:
-            nb_rad54_placed = self.n_rad54
-
-        rad54_positions = positions[:nb_rad54_placed, :]
-        rdh54_positions = positions[nb_rad54_placed:, :]
-
-        # Sort by first column
-        positions = positions[np.argsort(positions[:, 0])]
-        rad54_positions = rad54_positions[np.argsort(rad54_positions[:, 0])]
-        rdh54_positions = rdh54_positions[np.argsort(rdh54_positions[:, 0])]
-
-        self.prot54_matrix = positions
-        self.rad54_matrix = rad54_positions
-        self.rdh54_matrix = rdh54_positions
-
-        self.prot54_3_prime_array = positions[:, -1]
-        self.rad54_3_prime_array = rad54_positions[:, -1]
-        self.rdh54_3_prime_array = rdh54_positions[:, -1]
-
-        self.prot54_5_prime_array = positions[:, 0]
-        self.rad54_5_prime_array = rad54_positions[:, 0]
-        self.rdh54_5_prime_array = rdh54_positions[:, 0]
-
-        locked_sites: set[int] = set(positions.ravel())
-        n = self.ksize - 1
-        for p in positions[:, 0]:
-            for j in range(p - n, p):
-                locked_sites.add(j)
-
-        for p in positions[:, -1]:
-            for j in range(p, p + 1):
-                locked_sites.add(j)
-
-        locked_sites = locked_sites.intersection(set(self.kmer_sites))
-        self.prot54_locked_sites = np.sort(np.array(list(locked_sites), dtype=np.int16))
 
     def bind_rad51_on_filament(self, kon2: float) -> None:
         if not self.rpa_sites:
@@ -662,6 +576,93 @@ class Filament(object):
         # update the open sites
         self.update_open_sites_lite(fragment.positions)
 
+    def place_prot54(self, n_rad54: int, n_rdh54: int, rad54_footprint: int):
+        """
+        Randomly place RAD54 and RDH54 proteins on the filament.
+
+        This function randomly places RAD54 and RDH54 proteins across the filament,
+        ensuring that they do not overlap and that a RAD54 protein is always at the 3' end.
+        The proteins are represented by their positions on the filament.
+
+        The function also sets the protein-occupied positions in `_proteins_locked_sites` attribute
+        by considering the size of the proteins, in order to prevent overlapping of other proteins and D-loops.
+
+        If the method fails to place all proteins on the filament within a given time limit,
+        it places as many as it can and updates the attributes accordingly.        """
+
+        self.n_rad54 = n_rad54
+        self.n_rdh54 = n_rdh54
+        self.rad54_footprint = rad54_footprint
+        if self.rad54_footprint <= 0:
+            self.rad54_footprint = 1
+
+        to_place = self.n_rad54 + self.n_rdh54
+        if to_place == 0:
+            return
+
+        rad54_3_prime = np.arange(self.size - self.rad54_footprint, self.size)
+        positions = np.zeros((to_place, self.rad54_footprint), dtype=np.uint16)
+        occupied_positions = set(rad54_3_prime)
+
+        # set a maximum time for the loop (in seconds)
+        max_loop_time = 10
+        start_loop = time.time()
+        current_prot_id = 0
+        while current_prot_id < to_place:
+            if time.time() - start_loop > max_loop_time:
+                break
+            start_index = random.randint(0, self.size - self.rad54_footprint)
+            end_index = start_index + self.rad54_footprint
+            new_positions = np.arange(start_index, end_index)
+            if not occupied_positions.intersection(new_positions):
+                positions[current_prot_id] = new_positions
+                occupied_positions.update(new_positions)
+                current_prot_id += 1
+
+        if current_prot_id < to_place:
+            print("Could not place all RAD54 and RDH54 proteins on the filament.")
+            percent_rad54 = self.n_rad54 / to_place
+
+            # Determine how many of each protein type to place
+            nb_placed = current_prot_id
+            nb_rad54_placed = int(nb_placed * percent_rad54)
+            positions = positions[:nb_placed, :]
+
+        else:
+            nb_rad54_placed = self.n_rad54
+
+        rad54_positions = positions[:nb_rad54_placed, :]
+        rdh54_positions = positions[nb_rad54_placed:, :]
+
+        # Sort by first column
+        positions = positions[np.argsort(positions[:, 0])]
+        rad54_positions = rad54_positions[np.argsort(rad54_positions[:, 0])]
+        rdh54_positions = rdh54_positions[np.argsort(rdh54_positions[:, 0])]
+
+        self.prot54_matrix = positions
+        self.rad54_matrix = rad54_positions
+        self.rdh54_matrix = rdh54_positions
+
+        self.prot54_3_prime_array = positions[:, -1]
+        self.rad54_3_prime_array = rad54_positions[:, -1]
+        self.rdh54_3_prime_array = rdh54_positions[:, -1]
+
+        self.prot54_5_prime_array = positions[:, 0]
+        self.rad54_5_prime_array = rad54_positions[:, 0]
+        self.rdh54_5_prime_array = rdh54_positions[:, 0]
+
+        locked_sites: set[int] = set(positions.ravel())
+        n = self.ksize - 1
+        for p in positions[:, 0]:
+            for j in range(p - n, p):
+                locked_sites.add(j)
+
+        for p in positions[:, -1]:
+            for j in range(p, p + 1):
+                locked_sites.add(j)
+
+        locked_sites = locked_sites.intersection(set(self.kmer_sites))
+        self.prot54_locked_sites = np.sort(np.array(list(locked_sites), dtype=np.int16))
 
     def recombine(
             self,
@@ -864,7 +865,6 @@ class Filament(object):
         kmer2index = {kmer: i for i, kmer in enumerate(all_keys)}
         submatrix_index = np.array([kmer2index[kmer] for kmer in self.kmers_list])
         self.kmers_occ_freq_matrix = kmerus["matrix"][submatrix_index]
-
 
     def set_occupancy(self, n_timepoints: int, every: int):
         self.occupancy = tr.Occupancy(n_tp=n_timepoints, capture=every, flt_size=self.size, flt_name=self.name)

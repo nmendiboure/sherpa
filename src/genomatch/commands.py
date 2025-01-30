@@ -1,14 +1,21 @@
 import os
+import copy
 import yaml
 import shutil
 import itertools
+import numpy as np
 from datetime import datetime
 from docopt import docopt
+from numpy.lib.npyio import NpzFile
 
 import genomatch.kmerization as km
+import genomatch.common.log as log
 import genomatch.aggregate as ag
 import genomatch.classes.simulation as sm
+import genomatch.classes.genome as ge
+import genomatch.classes.filament as fl
 
+logger = log.logger
 
 def check_if_exists(path: str) -> None:
     if not os.path.exists(path):
@@ -58,34 +65,36 @@ class Aggregate(AbstractCommand):
     """
 
     def execute(self):
-        if self.args["--batch"] is None:
-            raise ValueError("Batch directory is required for aggregation.")
-
-        if self.args["--simus"] is None:
-            raise ValueError("Simulations directory is required for aggregation.")
-        else:
-            if len(self.args["--simus"]) == 1:
-                self.args["--simus"] = self.args["--simus"][0]
-
-        if self.args["--convolutions"] is not None:
-            convolutions = [int(c) for c in self.args["--convolutions"]]
-        else:
-            convolutions = None
-
-        if self.args["--plots"] is not None:
-            plots = self.args["--plots"]
-        else:
-            plots = ["dlc_aggregated", "bins_contacts_aggregated", "bins_contacts_dloops_aggregated"]
-
-        ag.main(
-            batch_dir=self.args["--batch"],
-            simulations=self.args["--simus"],
-            filaments="all",
-            format_=self.args["--format"],
-            convolutions=convolutions,
-            log=self.args["--log"],
-            plots=plots
-        )
+        # TODO : rewrite this function
+        # if self.args["--batch"] is None:
+        #     raise ValueError("Batch directory is required for aggregation.")
+        #
+        # if self.args["--simus"] is None:
+        #     raise ValueError("Simulations directory is required for aggregation.")
+        # else:
+        #     if len(self.args["--simus"]) == 1:
+        #         self.args["--simus"] = self.args["--simus"][0]
+        #
+        # if self.args["--convolutions"] is not None:
+        #     convolutions = [int(c) for c in self.args["--convolutions"]]
+        # else:
+        #     convolutions = None
+        #
+        # if self.args["--plots"] is not None:
+        #     plots = self.args["--plots"]
+        # else:
+        #     plots = ["dlc_aggregated", "bins_contacts_aggregated", "bins_contacts_dloops_aggregated"]
+        #
+        # ag.main(
+        #     batch_dir=self.args["--batch"],
+        #     simulations=self.args["--simus"],
+        #     filaments="all",
+        #     format_=self.args["--format"],
+        #     convolutions=convolutions,
+        #     log=self.args["--log"],
+        #     plots=plots
+        # )
+        pass
 
 class Compress(AbstractCommand):
     # TODO : description of compress command
@@ -140,7 +149,6 @@ class Kmerize(AbstractCommand):
             plot=self.args["--plot"],
             output_dir=self.args["--output"],
         )
-
 
 class Run(AbstractCommand):
     """
@@ -205,20 +213,41 @@ class Run(AbstractCommand):
         shutil.copy(path_to_yaml, path_to_outdir)
 
         _DATA = yaml.safe_load(open(path_to_yaml))
-        list_datasets: list[dict] = Run.create_dataset(_DATA)
+        _PLOT = _DATA["plotting"]["plot"]
 
-         # TODO : load filament, donors, kmerus and genome here.
+        list_datasets: list[dict] = Run.create_dataset(_DATA)
+        binning = _DATA["parameters"]["binsize"]
+        ksize = _DATA["parameters"]["ksize"]
+
+        kmerus: NpzFile = np.load(path_to_kmerus, allow_pickle=True)
+        hicmap: np.array(float) = kmerus['hic']
+        genome: ge.Genome = ge.Genome(path_to_fasta, binning)
+
+        # creating filament
+        flt_conf = _DATA["filament"]
+        flt_name, flt_sequence = flt_conf["name"], flt_conf["sequence"]
+        dsb_chr, dsb_pos = flt_conf["dsb_pos"].split(":")
+        dsb_bin = dsb_chr + ":" + str(int(dsb_pos) // binning * binning)
+        dsb_bin_idx = genome.bins_to_idx[dsb_bin]
+
+        filament: fl.Filament = fl.Filament(name=flt_name, sequence=flt_sequence, ksize=ksize)
+        filament.set_kmers(kmerus)
+        filament.set_4c_profile(dsb_bin_idx=dsb_bin_idx, hicmat=hicmap)
+        path_to_scatter_kmers_distrib = os.path.join(path_to_outdir, f"{filament.name}_kmers_distribution.png")
+        if _PLOT and not os.path.exists(path_to_scatter_kmers_distrib):
+            filament.scatter_plot_kmers_distribution(path_to_scatter_kmers_distrib)
+        logger.info(f"ssDNA Rad51 filament {filament.name} of size {filament.size} created")
+
         for ii_d, dataset in enumerate(list_datasets):
             # TODO : Multi threading / processes here
             for c in range(n_cells):
                 my_simu: sm.Simu = sm.Simu(
                     cell_id=c,
                     dataset=dataset,
-                    path_to_kmerus=self.args["--kmerus"],
-                    path_to_fasta=self.args["--fasta"],
+                    genome=genome,
+                    filament=copy.deepcopy(filament),
                     outdir=path_to_outdir,
                 )
                 my_simu.run()
-
 
 

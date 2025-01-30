@@ -1,20 +1,16 @@
 import os
 import yaml
-import shutil
 import random
 import hashlib
-import cProfile
 import numpy as np
 from mpi4py import MPI
 from os.path import join
 from datetime import datetime
-from numpy.lib.npyio import NpzFile
 
 import genomatch.classes.filament as fl
 import genomatch.classes.genome as gn
 import genomatch.classes.donor as dn
 import genomatch.classes.track as tr
-import genomatch.common.utils as ut
 import genomatch.common.log as log
 import genomatch.plot as plot
 
@@ -36,10 +32,10 @@ def check_if_exists(path: str) -> bool:
 
 class Simu(object):
 
-    def __init__(self, cell_id: int, dataset: dict, path_to_fasta: str, path_to_kmerus: str, outdir: str):
+    def __init__(self, cell_id: int, dataset: dict, genome: gn.Genome, filament: fl.Filament, outdir: str):
 
-        self.filament: fl.Filament = fl.Filament.default()
-        self.genome: gn.Genome = gn.Genome.default()
+        self.filament: fl.Filament = filament
+        self.genome: gn.Genome = genome
         self.donors: list[dn.Donor] = []
 
         self.cell_id = int(cell_id)
@@ -71,16 +67,14 @@ class Simu(object):
         self.plot_format = dataset["plotting"]["plot_format"]
         self.plot_types = dataset["plotting"]["plot_types"]
 
-        self.profiler: cProfile.Profile | None = None
-
         self.donors_names = []
         self.idx_to_donor: dict[int, str] = {}
         self.donor_to_idx: dict[str, int] = {}
-        self.bins_names = []
+        self.bins_names = list(self.genome.bins_to_idx.keys())
 
-        self._build(dataset, path_to_fasta, path_to_kmerus)
+        self._build(dataset)
 
-    def _build(self, dataset: dict, fasta_path: str, kmerus_path: str):
+    def _build(self, dataset: dict):
 
         params = dataset["parameters"]
         params_string_to_hash = "".join([str(value) for value in params.values()])
@@ -92,22 +86,8 @@ class Simu(object):
         # seeding
         self.seed += self.hash + self.cell_id
         self.seed = self.seed % 2 ** 32 - 1
-        logger.info(f"Seed : {self.seed}")
         np.random.seed(self.seed)
         random.seed(self.seed)
-
-        # profiler
-        if dataset["profiler"]:
-            self.profiler = cProfile.Profile()
-
-        # checking parameters coherence
-        if ut.is_debug():
-            logger.warning("DEBUGGING MODE")
-            self.profiler = None
-
-        if self.profiler:
-            logger.warning("CPROFILER MODE")
-            self.plot = False
 
         if self.capture_every < 1:
             self.capture_every = 1
@@ -115,14 +95,6 @@ class Simu(object):
         accepted_plot_formats = ["png", "pdf", "svg", "jpeg", "tiff", "eps"]
         if self.plot_format not in accepted_plot_formats:
             self.plot_format = "png"
-
-        # profiling start here
-        if self.profiler:
-            self.profiler.enable()
-
-        # genome
-        self.genome = gn.Genome(fasta_path=fasta_path, binsize=self.binsize)
-        self.bins_names = list(self.genome.bins_to_idx.keys())
 
         # donors
         donors = dataset["donors"]
@@ -139,32 +111,9 @@ class Simu(object):
             self.donor_to_idx[new_donor.name] = ii_d
             self.idx_to_donor[ii_d] = new_donor.name
 
-        # kmerus
-        kmerus: NpzFile = np.load(kmerus_path)
-        hicmap: np.array(float) = kmerus['hic']
-
         # filament
-        filament_conf = dataset["filament"]
-        dsb_chr, dsb_pos = filament_conf["dsb_pos"].split(":")
-        dsb_bin = dsb_chr + ":" + str(int(dsb_pos) // self.binsize * self.binsize)
-        dsb_bin_idx = self.genome.bins_to_idx[dsb_bin]
-
-        self.filament = fl.Filament(
-            name=filament_conf["name"],
-            sequence=filament_conf["sequence"],
-            ksize=self.ksize,
-            n_rad54=self.n_rad54,
-            n_rdh54=self.n_rdh4,
-            rad54_fp=self.rad54_footprint,
-        )
-        self.filament.set_kmers(kmerus)
-        self.filament.set_4c_profile(dsb_bin_idx=dsb_bin_idx, hicmat=hicmap)
         self.filament.set_occupancy(n_timepoints=self.n_timepoints, every=self.capture_every)
-        path_to_scatter_kmers_distrib = join(self.location, f"{self.filament.name}_kmers_distribution.png")
-        if self.plot and not os.path.exists(path_to_scatter_kmers_distrib):
-            self.filament.scatter_plot_kmers_distribution(path_to_scatter_kmers_distrib)
-        logger.info(f"ssDNA Rad51 fialment {self.filament.name} of size {self.filament.size} created")
-
+        self.filament.place_prot54(n_rad54=self.n_rad54, n_rdh54=self.n_rdh4, rad54_footprint=self.rad54_footprint)
 
         # logging files and tracability
         copy_yaml_path = join(self.location, str(self.hash) + ".yaml")
@@ -182,7 +131,7 @@ class Simu(object):
     def run(self):
         now = datetime.now()
         dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
-        logger.info(f"Running simulation #{self.hash}, for cell {self.cell_id} -- {dt_string}")
+        logger.info(f"Running simulation: {self.hash} :: SEED: {self.seed} :: CELL {self.cell_id} :: {dt_string}")
 
         records_dir: str = join(self.location, "records")
         plots_dir: str = join(self.location, "plots")
@@ -354,9 +303,4 @@ class Simu(object):
 
         now = datetime.now()
         dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
-        logger.info(f"Finished simulation #{self.hash}, for cell {self.cell_id} -- {dt_string}")
-
-        # profiling end here
-        if self.profiler:
-            self.profiler.disable()
-            self.profiler.dump_stats(join(self.location, f"profiler_{self.hash}.prof"))
+        logger.info(f"Finished simulation: {self.hash} :: SEED: {self.seed} :: CELL {self.cell_id} :: {dt_string}")

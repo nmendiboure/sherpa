@@ -19,10 +19,9 @@ parameters:
   seed_zero: 1999
   tot_time_h: 8
 
-profiler: false
 
 plotting:
-    plot: true
+    plot: false
     plot_format: png
     plot_types:
 #      - kon1
