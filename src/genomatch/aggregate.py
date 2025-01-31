@@ -7,16 +7,17 @@ from os.path import join
 from numpy import uint64, float64
 
 import genomatch.plot as plot
+import genomatch.common.log as log
 
+logger = log.logger
 
 COMM = MPI.COMM_WORLD
 RANK = COMM.Get_rank()
 SIZE = COMM.Get_size()
 
 
-def aggregate_and_plot(
+def main(
         simu_dir: str,
-        f_name: str,
         plot_format: str = "png",
         convolutions: list[int] = None,
         log_scale: bool = True,
@@ -24,46 +25,59 @@ def aggregate_and_plot(
         force: bool = False
 ) -> None:
 
-    if f_name is None:
-        raise ValueError("Filament name is required for aggregation and plotting.")
 
-    records_dir: str = join(simu_dir, f_name, "records")
-    plots_dir: str = join(simu_dir, f_name, "plots")
-
+    records_dir: str = join(simu_dir,  "records")
+    plots_dir: str = join(simu_dir, "plots")
 
     if RANK == 0:
         if not os.path.exists(records_dir):
             raise FileNotFoundError(f"Records directory {records_dir} not found.")
 
-        with open(join(simu_dir, f"simu-info.yaml"), 'r') as f:
-            simu_info = yaml.safe_load(f)
-            bins_names = simu_info["bins"]
-            donors_names = simu_info["donors_names"]
-            timepoints = simu_info["n_timepoints"]
-            capture_every = simu_info["capture_every"]
+        simu_hash = os.path.basename(simu_dir)
+        with open(join(simu_dir, f"{simu_hash}.yaml"), 'r') as f:
+            data = yaml.safe_load(f)
+            donors_names = [d["name"] for d in data["donors"]]
+            timepoints = data["parameters"]["n_timepoints"]
+            capture_every = data["parameters"]["capture_every"]
+            filament_name = data["filament"]["name"]
+
+        with open(join(simu_dir, "bins.yaml"), 'r') as f:
+            bins_names = yaml.safe_load(f)
 
         cells_list = get_all_cells_ids(records_dir)
         n_bins = len(bins_names)
         n_donors = len(donors_names)
         n_cells = len(cells_list)
 
+        logger.info("Importing the individual trajectories")
+        logger.info(f"Found {n_cells} trajectories")
+
         load_cells = False
-        if not os.path.exists(join(records_dir, f"{f_name}_aggregated.npz")) or force:
+        if not os.path.exists(join(records_dir, f"{filament_name}_aggregated.npz")) or force:
             load_cells = True
     else:
-        bins_names = donors_names = timepoints = capture_every = \
-            cells_list = n_bins = n_donors = n_cells = load_cells = None
+        filament_name   = None
+        bins_names      = None
+        donors_names    = None
+        timepoints      = None
+        capture_every   = None
+        cells_list      = None
+        n_bins          = None
+        n_donors        = None
+        n_cells         = None
+        load_cells      = None
 
     # Broadcast information from root to all processes
-    bins_names = COMM.bcast(bins_names, root=0)
-    donors_names = COMM.bcast(donors_names, root=0)
-    timepoints = COMM.bcast(timepoints, root=0)
-    capture_every = COMM.bcast(capture_every, root=0)
-    cells_list = COMM.bcast(cells_list, root=0)
-    n_bins = COMM.bcast(n_bins, root=0)
-    n_donors = COMM.bcast(n_donors, root=0)
-    n_cells = COMM.bcast(n_cells, root=0)
-    load_cells = COMM.bcast(load_cells, root=0)
+    filament_name   = COMM.bcast(filament_name, root=0)
+    bins_names      = COMM.bcast(bins_names, root=0)
+    donors_names    = COMM.bcast(donors_names, root=0)
+    timepoints      = COMM.bcast(timepoints, root=0)
+    capture_every   = COMM.bcast(capture_every, root=0)
+    cells_list      = COMM.bcast(cells_list, root=0)
+    n_bins          = COMM.bcast(n_bins, root=0)
+    n_donors        = COMM.bcast(n_donors, root=0)
+    n_cells         = COMM.bcast(n_cells, root=0)
+    load_cells      = COMM.bcast(load_cells, root=0)
 
     # Load data from each cell (N cells, multi-processing with MPI)
     if load_cells:
@@ -85,7 +99,7 @@ def aggregate_and_plot(
 
         for c in local_cells:
             # track about trajectory and occupancy
-            npz_traj_path = join(records_dir, f"{f_name}_track_traj_cell_{c}.npz")
+            npz_traj_path = join(records_dir, f"{filament_name}_track_traj_cell_{c}.npz")
             npz_traj = np.load(npz_traj_path, allow_pickle=True)
 
             for ii_d, d_name in enumerate(donors_names):
@@ -95,7 +109,7 @@ def aggregate_and_plot(
             local_aggr_bins_contacts_dloops_only += npz_traj["bins_contacts_dloops_only"]
 
             # track about recombination and homology search stats
-            yaml_stats_path = join(records_dir, f"{f_name}_track_stats_cell_{c}.yaml")
+            yaml_stats_path = join(records_dir, f"{filament_name}_track_stats_cell_{c}.yaml")
             with open(yaml_stats_path, 'r') as f:
                 stats = yaml.safe_load(f)
 
@@ -125,6 +139,8 @@ def aggregate_and_plot(
         all_df_recomb_stats = COMM.gather(local_df_recomb_stats, root=0)
 
         if RANK == 0:
+            logger.info("Aggregating all the trajectories")
+
             # Concatenate data frames
             df_stats_actions = pd.concat(all_df_actions_stats)
             df_stats_traj = pd.concat(all_df_traj_stats)
@@ -134,7 +150,7 @@ def aggregate_and_plot(
             attrs = zip([df_stats_actions, df_stats_traj, df_stats_recomb], ["actions", "trajectories", "recombination"])
             for df, attr in attrs:
                 df = df.transpose()
-                df.to_csv(join(records_dir, f"{f_name}_{attr}_stats.tsv"), sep="\t", index=True, header=True)
+                df.to_csv(join(records_dir, f"{filament_name}_{attr}_stats.tsv"), sep="\t", index=True, header=True)
 
             # Save & plot aggregated data
             aggr_args = {
@@ -143,12 +159,13 @@ def aggregate_and_plot(
                 "bins_contacts_dloops_only": total_aggr_bins_contacts_dloops_only,
             }
 
-            np.savez_compressed(join(records_dir, f"{f_name}_aggregated.npz"), **aggr_args)
+            np.savez_compressed(join(records_dir, f"{filament_name}_aggregated.npz"), **aggr_args)
 
     else:
         if RANK == 0:
+            logger.info("Aggregated archive already exists")
             # Load directly aggregated data
-            aggr_npz = np.load(join(records_dir, f"{f_name}_aggregated.npz"))
+            aggr_npz = np.load(join(records_dir, f"{filament_name}_aggregated.npz"))
             total_aggr_dlc = aggr_npz["aggr_dlc"]
             total_aggr_bins_contacts = aggr_npz["bins_contacts"]
             total_aggr_bins_contacts_dloops_only = aggr_npz["bins_contacts_dloops_only"]
@@ -160,12 +177,13 @@ def aggregate_and_plot(
 
         if "dlc_aggregated" in plots_list:
             if convolutions is None:
-                convolutions = [0, 500, 1000, 1500, 2000, 2500, 4000, 5000, 8000]
+                convolutions = [0]
             for convo in convolutions:
+                logger.info(f"Plotting population-level DLC % with sliding window of {convo}")
                 plot.plot_aggregated_dlc(
                     mat=total_aggr_dlc,
                     donors=donors_names,
-                    filament_name=f_name,
+                    filament_name=filament_name,
                     outdir=plots_dir,
                     convolution=convo,
                     plot_format=plot_format
@@ -174,12 +192,13 @@ def aggregate_and_plot(
             mats = [total_aggr_bins_contacts, total_aggr_bins_contacts_dloops_only]
             attrs = ["bins_contacts_aggregated", "bins_contacts_dloops_aggregated"]
             for (mat, attr) in zip(mats, attrs):
+                logger.info(f"Plotting {attr}")
                 if attr in plots_list:
                     plot.plot_bins_heatmap(
                         mat=mat,
                         attr=attr,
                         bins=bins_names,
-                        filament_name=f_name,
+                        filament_name=filament_name,
                         plots_dir=plots_dir,
                         capture_every=capture_every,
                         timepoints=timepoints,
@@ -218,48 +237,15 @@ def get_columns(attr: str, donors_names: list[str]) -> list[str]:
         raise ValueError(f"Unknown attribute {attr}")
 
 
-def main(
-        batch_dir: str,
-        simulations: list[str] | str = "all",
-        filaments: list[str] | str = "all",
-        convolutions: list[int] = None,
-        log: bool = True,
-        format_: str = "png",
-        plots: list[str] = None,
-        force: bool = False
-):
-    if not os.path.exists(batch_dir):
-        raise FileNotFoundError(f"Batch directory {batch_dir} not found.")
-
-    if isinstance(simulations, str):
-        if simulations == "all":
-            simulations = [
-                join(batch_dir, d) for d in os.listdir(batch_dir) if (os.path.isdir(join(batch_dir, d)) and d.isdigit())
-            ]
-        else:
-            simulations = [simulations]
-
-    if isinstance(filaments, str):
-        if filaments == "all":
-            filaments = [f for f in os.listdir(simulations[0]) if os.path.isdir(join(simulations[0], f))]
-        else:
-            filaments = [filaments]
-
-    for s_dir in simulations:
-        for f_name in filaments:
-            aggregate_and_plot(s_dir, f_name, format_, convolutions, log, plots, force)
-
-
 
 if __name__ == "__main__":
-    convolutions = [0, 500, 1000, 1500, 2000, 2500, 4000, 5000, 8000]
-    plots_list = ["dlc_aggregated", "bins_contacts_aggregated", "bins_contacts_dloops_aggregated"]
-    simu_dir = "/home/nicolas/Documents/data/genomatch/outputs/LYS2-6770159139/28736821"
-    aggregate_and_plot(
-        simu_dir=simu_dir,
-        f_name="LY",
+    convolutions_ = [0, 500, 1000, 1500, 2000, 2500, 4000, 5000, 8000]
+    plots_list_ = ["dlc_aggregated", "bins_contacts_aggregated", "bins_contacts_dloops_aggregated"]
+    simu_dir_ = "/home/nicolas/Documents/data/genomatch/outputs/2025-01-31/8050982236"
+    main(
+        simu_dir=simu_dir_,
         plot_format="png",
-        plots_list=plots_list,
-        convolutions=convolutions,
+        plots_list=plots_list_,
+        convolutions=convolutions_,
         force=True
     )

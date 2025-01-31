@@ -20,8 +20,8 @@ The subcommands are:
     aggregate               Aggregate every individual trajectory of a simulation, merge statistics files
                             and plot aggregated trajectory with different convolution.
 
-    compress               !!  NOT IMPLEMENTED YET !! Compress the outputs (records and plots)
-                           of the simulation into tar.gz file so that it can be easily shared or archived
+    compress                Compress the outputs (records and plots)
+                            of the simulation into tar.gz file so that it can be easily shared or archived
 
     kmerize                 Generate k-mers index using shhicstuff (pipeline output profile),
                             genome of reference and seuqnece of NPF of interest.

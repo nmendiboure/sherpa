@@ -2,7 +2,6 @@ import os
 import yaml
 import copy
 import random
-import hashlib
 import numpy as np
 from mpi4py import MPI
 from os.path import join
@@ -32,6 +31,7 @@ class Simu(object):
 
     def __init__(
             self,
+            uid: int,
             cell_id: int,
             dataset: dict,
             genome: gn.Genome,
@@ -46,7 +46,7 @@ class Simu(object):
         self.donors: list[dn.Donor] = []
 
         self.cell_id = int(cell_id)
-        self.hash: int = 0
+        self.hash: int = uid
         self.location: str = outdir
 
         params = dataset["parameters"]
@@ -83,9 +83,6 @@ class Simu(object):
 
     def _build(self, dataset: dict):
 
-        params = dataset["parameters"]
-        params_string_to_hash = "".join([str(value) for value in params.values()])
-        self.hash = int(hashlib.sha256(params_string_to_hash.encode()).hexdigest(), 16) % 10 ** 10
         self.location = join(self.location, str(self.hash))
         os.makedirs(self.location, exist_ok=True)
 

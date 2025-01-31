@@ -2,6 +2,8 @@ import os
 import copy
 import yaml
 import shutil
+import hashlib
+import tarfile
 import cProfile
 import itertools
 import traceback
@@ -31,6 +33,26 @@ WORK_REQUEST = 1
 WORK = 2
 TERMINATE = 3
 ERROR = 4
+
+def compress(simdir: str, rm: bool):
+    records_dir = os.path.join(simdir, "records")
+    plots_dir = os.path.join(simdir, "plots")
+    with tarfile.open(records_dir + ".tar.gz", 'w:gz') as ts_tar:
+        ts_tar.add(records_dir, arcname='')
+
+    with tarfile.open(plots_dir + ".tar.gz", 'w:gz') as ts_tar:
+        ts_tar.add(plots_dir, arcname='')
+
+    if rm:
+        shutil.rmtree(records_dir)
+        shutil.rmtree(plots_dir)
+
+    logger.info(f"Simulation {os.path.basename(simdir)} fully compressed")
+
+def get_hash_uid(data: dict) -> int:
+    data_string = "".join([str(value) for value in data.values()])
+    uid = int(hashlib.sha256(data_string.encode()).hexdigest(), 16) % 10 ** 10
+    return uid
 
 
 def check_if_exists(path: str) -> None:
@@ -121,65 +143,78 @@ class AbstractCommand:
 
 class Aggregate(AbstractCommand):
     """
-    TODO : description of aggregate command
-
     Usage:
-        aggregate -b BATCH -s SIMUS_DIR... [-c CONVOLUTIONS...] [-L] [-f FORMAT] [-p PLOTS...]
+        aggregate -s SIMU_DIR [-c CONVOLUTIONS...] [-f FORMAT] [-p PLOTS...] [-F]
 
     Arguments:
-        -b BATCH_DIR, --batch BATCH_DIR                     Path to the batch directory
-
-        -s SIMUS_DIR, --simus SIMUS_DIR                     Path to the simu(s) directory
+        -s SIMU_DIR, --simu SIMU_DIR                        Path to the simu directory
 
     Options:
 
         -c CONVOLUTIONS, --convolutions CONVOLUTIONS        Convolution sizes for DLC aggregated plots
                                                             [default: None]
 
-        -L, --log                                           Log scale for the heatmap plots [default: True]
-
         -f FORMAT, --format FORMAT                          Format of the plots [default: png]
 
-        -p PLOTS, --plots PLOTS                              List of plots to generate
-                                                            [default: dlc_aggregated, bins_contacts_aggregated,
-                                                            bins_contacts_dloops_aggregated]
+        -F, --force                                         Force the overwrite of the output file [default: False]
+
+        -p PLOTS, --plots PLOTS                             List of plots to generate [default: None]
+                                                            options :
+                                                                -   dlc_aggregated
+                                                                -   bins_contacts_aggregated
+                                                                -   bins_contacts_dloops_aggregated
     """
 
     def execute(self):
-        # TODO : rewrite this function
-        # if self.args["--batch"] is None:
-        #     raise ValueError("Batch directory is required for aggregation.")
-        #
-        # if self.args["--simus"] is None:
-        #     raise ValueError("Simulations directory is required for aggregation.")
-        # else:
-        #     if len(self.args["--simus"]) == 1:
-        #         self.args["--simus"] = self.args["--simus"][0]
-        #
-        # if self.args["--convolutions"] is not None:
-        #     convolutions = [int(c) for c in self.args["--convolutions"]]
-        # else:
-        #     convolutions = None
-        #
-        # if self.args["--plots"] is not None:
-        #     plots = self.args["--plots"]
-        # else:
-        #     plots = ["dlc_aggregated", "bins_contacts_aggregated", "bins_contacts_dloops_aggregated"]
-        #
-        # ag.main(
-        #     batch_dir=self.args["--batch"],
-        #     simulations=self.args["--simus"],
-        #     filaments="all",
-        #     format_=self.args["--format"],
-        #     convolutions=convolutions,
-        #     log=self.args["--log"],
-        #     plots=plots
-        # )
-        pass
+        if RANK == 0:
+            if not os.path.exists(self.args["--simu"]):
+                raise FileNotFoundError(f"Directory not found: {self.args['--simu']}")
+            simu = self.args["--simu"]
+
+            if self.args["--convolutions"] is not None:
+                convolutions = [int(c) for c in self.args["--convolutions"]]
+            else:
+                convolutions = [0]
+
+            if self.args["--plots"] is not None:
+                plots_list = self.args["--plots"]
+            else:
+                plots_list = []
+
+            format_ = self.args["--format"]
+            force = self.args["--force"]
+        else:
+            simu, convolutions, plots_list, format_, force = [None] * 5
+
+        simu = COMM.bcast(simu, root=0)
+        convolutions = COMM.bcast(convolutions, root=0)
+        plots_list = COMM.bcast(plots_list, root=0)
+        format_ = COMM.bcast(format_, root=0)
+        force = COMM.bcast(force, root=0)
+
+        ag.main(simu_dir=simu, plots_list=plots_list, convolutions=convolutions, plot_format=format_, force=force)
+
 
 class Compress(AbstractCommand):
-    # TODO : description of compress command
-    pass
+    """
+    Compress the outputs of the simulation into tar.gz file so that it can be easily shared or archived
+
+    Usage:
+        compress -s SIMU_DIR [-r]
+
+    Arguments:
+        -s SIMU_DIR, --simu SIMU_DIR                        Path to the simu directory
+
+    Options:
+        -r, --remove                                        Remove the uncompressed files [default: True]
+    """
+
+    def execute(self):
+        simu_dir = self.args["--simu"]
+        rm = self.args["--remove"]
+        if not os.path.exists(simu_dir):
+            raise FileNotFoundError(f"Directory not found: {simu_dir}")
+        compress(simdir=simu_dir, rm=rm)
 
 
 class Kmerize(AbstractCommand):
@@ -254,9 +289,11 @@ class Profile(AbstractCommand):
         _PROFILER.enable()
 
         _DATA, genome, filament, path_to_outdir = prepare_simulation_data(self.args)
+        _UID = get_hash_uid(data=_DATA["parameters"])
 
         my_simu: sm.Simu = sm.Simu(
             cell_id=0,
+            uid=_UID,
             dataset=_DATA,
             genome=genome,
             filament=copy.deepcopy(filament),
@@ -274,7 +311,7 @@ class Run(AbstractCommand):
     Run the simulations with MPI on the number of cells.
 
     Usage:
-        run  -f FASTA -k KMERUS -o OUTPUT -y YAML
+        run  -f FASTA -k KMERUS -o OUTPUT -y YAML [-A] [-C]
 
     Arguments:
 
@@ -286,6 +323,10 @@ class Run(AbstractCommand):
 
         -y YAML, --yaml YAML                    Path to YAML configuration input file.
 
+    Options:
+        -A, --aggregate                         Aggregate the results of the simulation [default: True]
+
+        -C, --compress                          Compress the outputs of the simulation [default: False]
     """
 
     def execute(self):
@@ -316,19 +357,52 @@ class Run(AbstractCommand):
         path_to_outdir = COMM.bcast(path_to_outdir, root=0)
 
         for ii_d, dataset in enumerate(list_datasets):
-            if SIZE == 1:
-                for cell in range(n_cells):
-                    plot_cell = cell in cells_to_plots
-                    my_simu: sm.Simu = sm.Simu(
-                        cell_id=cell, dataset=dataset, genome=genome, filament=filament,
-                        outdir=path_to_outdir, make_plot=plot_cell
-                    )
-                    my_simu.run()
-            else:
-                self.run_with_mpi(n_cells, cells_to_plots, dataset, genome, filament, path_to_outdir)
+            uid = get_hash_uid(data=dataset["parameters"])
+            simulation_dir = os.path.join(path_to_outdir, f"{uid}")
+            Run.run_one_dataset(n_cells, cells_to_plots, dataset, uid, genome, filament, path_to_outdir)
+
+            if RANK == 0:
+                logger.info(f"Simulation {uid} done. {n_cells} all completed")
+
+            if self.args["--aggregate"]:
+                ag.main(
+                    simu_dir=simulation_dir,
+                    plots_list=[
+                        "bins_contacts_aggregated",
+                        "bins_contacts_dloops_aggregated",
+                        "dlc_aggregated"
+                    ],
+                    convolutions=[0, 250, 500, 1000, 2000, 4000, 8000],
+                    plot_format=dataset["plotting"]["plot_format"],
+                    force=True
+                )
+
+            if RANK == 0 and self.args["--compress"]:
+                compress(simdir=simulation_dir, rm=True)
+
+
 
     @staticmethod
-    def run_with_mpi(n_cells, cells_to_plots, dataset, genome, filament, path_to_outdir):
+    def run_one_dataset(n_cells, cells_to_plots, dataset, uid, genome, filament, path_to_outdir):
+        if SIZE == 1:
+            for cell in range(n_cells):
+                plot_cell = cell in cells_to_plots
+                my_simu: sm.Simu = sm.Simu(
+                    cell_id=cell,
+                    uid=uid,
+                    dataset=dataset,
+                    genome=genome,
+                    filament=filament,
+                    outdir=path_to_outdir,
+                    make_plot=plot_cell
+                )
+                my_simu.run()
+        else:
+            Run.run_with_mpi(n_cells, cells_to_plots, dataset, uid, genome, filament, path_to_outdir)
+
+
+    @staticmethod
+    def run_with_mpi(n_cells, cells_to_plots, dataset, uid, genome, filament, path_to_outdir):
         status = MPI.Status()
         if RANK == 0:
             task_list = list(range(n_cells))
@@ -364,8 +438,13 @@ class Run(AbstractCommand):
                         cell = task
                         plot_cell = cell in cells_to_plots
                         my_simu: sm.Simu = sm.Simu(
-                            cell_id=cell, dataset=dataset, genome=genome, filament=filament,
-                            outdir=path_to_outdir, make_plot=plot_cell
+                            cell_id=cell,
+                            uid=uid,
+                            dataset=dataset,
+                            genome=genome,
+                            filament=filament,
+                            outdir=path_to_outdir,
+                            make_plot=plot_cell
                         )
                         my_simu.run()
                     elif tag == TERMINATE:
