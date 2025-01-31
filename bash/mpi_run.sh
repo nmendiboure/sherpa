@@ -18,6 +18,6 @@ conda activate genomatch_env
 
 export NUMEXPR_MAX_THREADS=$NUMEXPR_MAX_THREADS
 
-mpiexec --bind-to none --map-by core -n $CPU genomatch run -f $FASTA -k $KMERUS -y $YAML -o $OUTDIR -A -C
+mpiexec --bind-to none --map-by core -n $CPU genomatch run -f $FASTA -k $KMERUS -y $YAML -o $OUTDIR -A
 
 

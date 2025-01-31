@@ -1,18 +1,18 @@
 parameters:
   binsize: 20000
-  capture_every: 100
+  capture_every: 50
   crosslink_density: 500
   exo1_speed_bph: 4000
   kre: 0.05
-  kon1: 0.00001
-  kon2: 0.0005
-  kext: 0.9
+  kon1: 0.0001
+  kon2: 0.0001
+  kext: 0.8
   koff1: 0.001
   koff2: 0.0
   ksize: 8
   mm_rad51_every: 4
   mm_rad54: 2
-  n_cells: 16
+  n_cells: 160
   n_rad54: 9
   n_rdh4: 3
   n_timepoints: 200000
@@ -21,7 +21,7 @@ parameters:
   tot_time_h: 8
 
 plotting:
-    n_traj: 5
+    n_traj: 10
     plot_format: png
     plot_types:
 #      - kon1
