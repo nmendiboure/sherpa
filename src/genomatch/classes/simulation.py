@@ -300,7 +300,8 @@ class Simu(object):
                     timepoints=self.n_timepoints,
                     plot_format=self.plot_format
                 )
-
+            logger.info(
+                f"[PLOTS] SIMU: {self.hash} :: SEED: {self.seed} :: PROCESS: {RANK} :: CELL {self.cell_id} :: {dt_string}")
 
         now = datetime.now()
         dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
