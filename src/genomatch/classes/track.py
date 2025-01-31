@@ -84,7 +84,10 @@ class SingleTrack(object):
 
         final_trajectories: dict[str, any] = {}
         for k, v in self.trajectories.items():
-            final_trajectories[k] = np.cumsum(v)
+            if self.t_recombination > -1:
+                final_trajectories[k] = np.hstack([np.cumsum(v[:self.t_recombination+1]), v[self.t_recombination+1:]])
+            else:
+                final_trajectories[k] = np.cumsum(v)
 
         self.trajectories = final_trajectories
 

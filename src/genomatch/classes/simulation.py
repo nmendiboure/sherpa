@@ -87,7 +87,8 @@ class Simu(object):
         os.makedirs(self.location, exist_ok=True)
 
         # seeding
-        self.seed = self.hash % 2 ** 32 - 1 + self.cell_id
+        _id_ = self.cell_id
+        self.seed = self.hash % 2 ** 32 - 1 + _id_
         np.random.seed(self.seed)
         random.seed(self.seed)
 
