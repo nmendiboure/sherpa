@@ -34,7 +34,7 @@ WORK = 2
 TERMINATE = 3
 ERROR = 4
 
-def compress(simdir: str, rm: bool):
+def compress(simdir: str, rm: bool = False):
     records_dir = os.path.join(simdir, "records")
     plots_dir = os.path.join(simdir, "plots")
     with tarfile.open(records_dir + ".tar.gz", 'w:gz') as ts_tar:
@@ -206,7 +206,7 @@ class Compress(AbstractCommand):
         -s SIMU_DIR, --simu SIMU_DIR                        Path to the simu directory
 
     Options:
-        -r, --remove                                        Remove the uncompressed files [default: True]
+        -r, --remove                                        Remove the uncompressed files [default: False]
     """
 
     def execute(self):
