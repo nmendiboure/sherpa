@@ -18,6 +18,7 @@ parameters:
   n_timepoints: 200000
   rad54_footprint: 20
   seed_zero: 1999
+#  force_seed: 9999
   tot_time_h: 8
 
 plotting:
@@ -47,4 +48,3 @@ donors:
     strand: -1
     start: 339258
     end: 341326
-

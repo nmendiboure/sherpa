@@ -68,8 +68,9 @@ class Simu(object):
         self.n_timepoints = params["n_timepoints"]
         self.rad54_footprint = params["rad54_footprint"]
         self.tot_time_h = params["tot_time_h"]
-        self.seed = params["seed_zero"]
-        
+        self.seed = None
+        self._seeding(params)
+
         self.plot = make_plot
         self.plot_format = dataset["plotting"]["plot_format"]
         self.plot_types = dataset["plotting"]["plot_types"]
@@ -85,12 +86,6 @@ class Simu(object):
 
         self.location = join(self.location, str(self.hash))
         os.makedirs(self.location, exist_ok=True)
-
-        # seeding
-        _id_ = self.cell_id
-        self.seed = self.hash % 2 ** 32 - 1 + _id_
-        np.random.seed(self.seed)
-        random.seed(self.seed)
 
         if self.capture_every < 1:
             self.capture_every = 1
@@ -144,6 +139,16 @@ class Simu(object):
     def _get_trials_proportions(*args):
         n = sum(args)
         return [x / n for x in accumulate(args)] if n > 0 else [0] * len(args)
+
+    def _seeding(self, parameters: dict):
+        if "force_seed" in parameters:
+            self.seed = parameters["force_seed"]
+        else:
+            seed0 = parameters["seed_zero"]
+            self.seed = seed0 + self.hash % 2 ** 32 - 1 + self.cell_id
+
+        np.random.seed(self.seed)
+        random.seed(self.seed)
 
     def run(self):
         now = datetime.now()
