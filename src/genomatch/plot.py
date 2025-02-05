@@ -1,10 +1,12 @@
+import os
 import numpy as np
 from numpy import float64
 from numpy.lib.npyio import NpzFile
 from os.path import join
-
+import matplotlib.pyplot as plt
 from plotly import graph_objects as go
 from plotly.subplots import make_subplots
+
 import genomatch.common.utils as utils
 
 DEFAULT_WIDTH = 1600
@@ -186,43 +188,29 @@ def plot_bins_heatmap(
 def plot_trajectories(
         mat: np.ndarray,
         attr: str,
-        timepoints: int,
         filament_name: str,
         filament_size: int,
         cell_id: int,
         outdir: str,
-        plot_format = "png"
+        plot_format: str = "png",
+        dpi: int = 96
 ) -> None:
 
-
-    output_path = join(outdir, f"{filament_name}_{attr}_{cell_id}.{plot_format}")
-    y_max = filament_size if "n_bp" in attr else np.max(max)
-
-    fig = go.Figure()
-    fig.add_trace(
-        go.Scatter(
-            x=np.arange(len(mat)),
-            y=mat,
-            mode='lines',
-            line=dict(color='blue'),
-            name=f': {filament_name} cell {cell_id}'
-        )
-    )
-
-    fig.update_layout(
-        title=dict(text=f"Trajectory of {filament_name}, cell {cell_id}", font=dict(size=28), x=0.5),
-        xaxis_title=dict(text="Time (no. unit)", font=dict(size=28), standoff=25),
-        yaxis_title=dict(text=f"{attr} count", font=dict(size=28), standoff=25),
-        plot_bgcolor='white',
-        xaxis=dict(tickfont=dict(size=22), showgrid=True, gridcolor='lightgray'),
-        yaxis=dict(tickfont=dict(size=22), showgrid=True, gridcolor='lightgray'),
-        yaxis_range=[0, y_max],
-        width=DEFAULT_WIDTH,
-        height=DEFAULT_HEIGHT
-    )
-
-    fig.write_image(output_path, format=plot_format, scale=1.4)
-
+    output_path = os.path.join(outdir, f"{filament_name}_{attr}_{cell_id}.{plot_format}")
+    y_max = filament_size if "n_bp" in attr else np.max(mat)
+    fig, ax = plt.subplots(figsize=(DEFAULT_WIDTH/dpi, DEFAULT_HEIGHT/dpi), dpi=dpi)
+    ax.plot(np.arange(len(mat)), mat, color='blue', label=f': {filament_name} cell {cell_id}')
+    ax.set_facecolor('white')
+    fig.patch.set_facecolor('white')
+    ax.set_title(f"Trajectory of {filament_name}, cell {cell_id}", fontsize=28, pad=20)
+    ax.set_xlabel("Time (no. unit)", fontsize=28, labelpad=25)
+    ax.set_ylabel(f"{attr} count", fontsize=28, labelpad=25)
+    ax.tick_params(axis='both', labelsize=22)
+    ax.grid(True, color='lightgray')
+    ax.set_ylim(0, y_max)
+    plt.tight_layout()
+    plt.savefig(output_path, format=plot_format)
+    plt.close()
 
 def plot_occupancy(
         occupancy_npz: NpzFile | str,

@@ -272,7 +272,6 @@ class Simu(object):
                     filament_name=self.filament.name,
                     filament_size=self.filament.size,
                     cell_id=self.cell_id,
-                    timepoints=self.n_timepoints,
                     outdir=plots_dir,
                     plot_format=self.plot_format
                 )
