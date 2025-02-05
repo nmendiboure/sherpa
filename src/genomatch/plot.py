@@ -1,9 +1,9 @@
 import os
 import numpy as np
-from numpy import float64
-from numpy.lib.npyio import NpzFile
 from os.path import join
+from numpy import float64
 import matplotlib.pyplot as plt
+from numpy.lib.npyio import NpzFile
 from plotly import graph_objects as go
 from plotly.subplots import make_subplots
 
@@ -11,6 +11,7 @@ import genomatch.common.utils as utils
 
 DEFAULT_WIDTH = 1600
 DEFAULT_HEIGHT = 1000
+DPI = 96
 DEFAULT_COLOR_SCALE = 'viridis'
 
 
@@ -28,52 +29,54 @@ def get_color(color, text):
 
 
 def plot_aggregated_dlc(
-        mat: np.array,
-        donors: list[str],
-        filament_name: str,
-        outdir: str,
-        width: int = DEFAULT_WIDTH,
-        height: int = DEFAULT_HEIGHT,
-        convolution: int = 0,
-        plot_format: str = "png"
+    mat: np.array,
+    donors: list[str],
+    filament_name: str,
+    outdir: str,
+    width: int = DEFAULT_WIDTH,
+    height: int = DEFAULT_HEIGHT,
+    convolution: int = 0,
+    plot_format: str = "png",
+    dpi: int = DPI
 ) -> None:
+
+    fig_width_in = width / dpi
+    fig_height_in = height / dpi
+
+    left_margin_px = 100
+    right_margin_px = 20
+    top_margin_px = 100
+    bottom_margin_px = 60
+
+    left_frac = left_margin_px / width
+    right_frac = 1 - (right_margin_px / width)
+    bottom_frac = bottom_margin_px / height
+    top_frac = 1 - (top_margin_px / height)
+
     for ii_d, donor in enumerate(donors):
         mat1d = mat[ii_d, :].copy()
         if convolution > 0:
             mat1d = utils.smooth_data(mat1d, width=convolution)
-
-        fig = go.Figure()
-        fig.add_trace(
-            go.Scatter(
-                x=np.arange(len(mat1d)),
-                y=mat1d,
-                mode='lines',
-                line=dict(color='darkgreen'),
-                name=donor
-            )
-        )
-
-        title = f"Aggregated Dloop Capture on {donor}, probability of experimental detection over time"
+        fig, ax = plt.subplots(figsize=(fig_width_in, fig_height_in), dpi=dpi)
+        x = np.arange(len(mat1d))
+        ax.plot(x, mat1d, color='darkgreen', label=donor)
+        title = (f"Aggregated Dloop Capture on {donor}, probability of experimental detection over time")
         if convolution > 0:
-            title += f"<br>convoluted with a moving average of {convolution} points"
-
-        fig.update_layout(
-            title=dict(text=title, font=dict(size=28), x=0.5),
-            xaxis_title=dict(text="Time (no. unit)", font=dict(size=24), standoff=25),
-            yaxis_title=dict(text="Probability of detection (%)", font=dict(size=24), standoff=25),
-            plot_bgcolor='white',
-            xaxis=dict(tickfont=dict(size=22), showgrid=True, gridcolor='lightgray'),
-            yaxis=dict(tickfont=dict(size=22), showgrid=True, gridcolor='lightgray'),
-            width=width,
-            height=height,
-            margin=dict(l=100, r=20, t=100, b=60)
-        )
-
-        output_path = join(outdir, f"{filament_name}_on_{donor}_dlc_aggregated.{plot_format}")
+            title += f"\nconvoluted with a moving average of {convolution} points"
+        ax.set_title(title, fontsize=28, pad=20)
+        ax.set_xlabel("Time (no. unit)", fontsize=24, labelpad=25)
+        ax.set_ylabel("Probability of detection (%)", fontsize=24, labelpad=25)
+        ax.tick_params(axis='both', labelsize=22)
+        ax.set_facecolor('white')
+        fig.patch.set_facecolor('white')
+        ax.grid(True, color='lightgray')
+        fig.subplots_adjust(left=left_frac, right=right_frac, top=top_frac, bottom=bottom_frac)
+        filename = f"{filament_name}_on_{donor}_dlc_aggregated.{plot_format}"
         if convolution > 0:
-            output_path = output_path.replace(f'.{plot_format}', f'_convoluted_{convolution}.{plot_format}')
-        fig.write_image(output_path, format=plot_format, scale=1.4)
-
+            filename = filename.replace(f'.{plot_format}', f'_convoluted_{convolution}.{plot_format}')
+        output_path = join(outdir, filename)
+        plt.savefig(output_path, format=plot_format, bbox_inches='tight')
+        plt.close()
 
 
 def plot_bins_heatmap(
@@ -193,7 +196,7 @@ def plot_trajectories(
         cell_id: int,
         outdir: str,
         plot_format: str = "png",
-        dpi: int = 96
+        dpi: int = DPI
 ) -> None:
 
     output_path = os.path.join(outdir, f"{filament_name}_{attr}_{cell_id}.{plot_format}")
