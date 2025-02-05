@@ -128,16 +128,20 @@ class Filament(object):
         self.dloops.pop(dloop.uid)
 
 
-    def dloop_formation(
-            self, fragment: fg.Fragment, roadblock: int, crosslink_d: int, t: int, track: tr.SingleTrack) -> None:
+    def dloop_formation(self, fragment: fg.Fragment, crosslink_d: int, t: int, track: tr.SingleTrack) -> None:
         
         #  We create a new dloop from the fragment
         #  Actually, we just copy the fragment attributes to the new_dloop object
         #  Note that we can also create a new_dloop from two dloops,
         #  to give a "merged" dloop or "mega_dloop"
+
+        rad54_index = np.where(self.prot54_3_prime_array == fragment.end)[0][0]
+        roadblock: int = self.prot54_3_prime_array[rad54_index - 1] if rad54_index > 0 else 0
         roadblock_type = "rad54" if roadblock in self.rad54_3_prime_array else "rdh54"
+
+        dloop_start = roadblock + 1
         new_dloop = dl.Dloop(
-            start=roadblock,
+            start=dloop_start,
             end=fragment.end,
             roadblock=roadblock_type,
             creation_time=t,
@@ -239,14 +243,8 @@ class Filament(object):
             # break if we can't extend the fragment anymore
             if fragment.edge != "":
                 if fragment.edge == "rad54":
-                    rad54_index = np.where(prot54_3_prime == fragment.end)[0][0]
-                    if rad54_index > 0:
-                        roadblock = prot54_3_prime[rad54_index - 1] + 1
-                    else:
-                        roadblock = 0
                     self.dloop_formation(
                         fragment=fragment,
-                        roadblock=roadblock,
                         t=t,
                         track=track,
                         crosslink_d=crosslink_d
