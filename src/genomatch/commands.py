@@ -8,6 +8,7 @@ import cProfile
 import itertools
 import traceback
 import numpy as np
+import pandas as pd
 from mpi4py import MPI
 from docopt import docopt
 from datetime import datetime
@@ -85,7 +86,7 @@ def create_dataset(data: dict) -> list[dict]:
 def prepare_simulation_data(args):
     """Common setup for Profile and Run commands"""
     now = datetime.now()
-    current_time = now.strftime("%Y-%m-%d")
+    current_time = now.strftime("%Y-%m-%d-%H-%M-%S")
 
     path_to_yaml = args["--yaml"]
     path_to_fasta = args["--fasta"]
@@ -334,9 +335,13 @@ class Run(AbstractCommand):
             _DATA, genome, filament, path_to_outdir = prepare_simulation_data(self.args)
 
             list_datasets = create_dataset(_DATA)
+            n_datasets = len(list_datasets)
             n_cells = _DATA["parameters"]["n_cells"]
             n_cells_to_plot = _DATA["plotting"]["n_traj"]
-            logger.info("N replicates : %s", n_cells)
+            logger.info("N datasets : %s", n_datasets)
+            logger.info("N replicates per dataset : %s", n_cells)
+            logger.info("N individual trajectories to plot : %s", n_cells_to_plot)
+            logger.info("N processes : %s", SIZE)
 
             path_to_scatter_kmers_distrib = os.path.join(path_to_outdir, f"{filament.name}_kmers_distribution.png")
             if not os.path.exists(path_to_scatter_kmers_distrib):
@@ -346,18 +351,31 @@ class Run(AbstractCommand):
                 n_cells_to_plot = n_cells
             cells_to_plots = np.random.choice(n_cells, n_cells_to_plot, replace=False)
 
+            list_hash = []
+            rows = []
+            for i in range(n_datasets):
+                params = list_datasets[i]["parameters"]
+                uid = get_hash_uid(data=params)
+                list_hash.append(uid)
+                row = {"uid": uid, **params}
+                rows.append(row)
+
+            df_datasets: pd.DataFrame = pd.DataFrame(rows)
+            df_datasets = df_datasets.sort_values(by="uid", ascending=True).reset_index(drop=True)
+            df_datasets.to_csv(os.path.join(path_to_outdir, "parameters-space.tsv"), sep='\t', index=False)
+
         else:
-            list_datasets, n_cells, cells_to_plots, genome, filament, path_to_outdir = [None] * 6
+            list_datasets, list_hash, n_cells, cells_to_plots, genome, filament, path_to_outdir = [None] * 7
 
         list_datasets = COMM.bcast(list_datasets, root=0)
+        list_hash = COMM.bcast(list_hash, root=0)
         n_cells = COMM.bcast(n_cells, root=0)
         cells_to_plots = COMM.bcast(cells_to_plots, root=0)
         genome = COMM.bcast(genome, root=0)
         filament = COMM.bcast(filament, root=0)
         path_to_outdir = COMM.bcast(path_to_outdir, root=0)
 
-        for ii_d, dataset in enumerate(list_datasets):
-            uid = get_hash_uid(data=dataset["parameters"])
+        for ii_d, (dataset, uid) in enumerate(zip(list_datasets, list_hash)):
             simulation_dir = os.path.join(path_to_outdir, f"{uid}")
             Run.run_one_dataset(n_cells, cells_to_plots, dataset, uid, genome, filament, path_to_outdir)
 
