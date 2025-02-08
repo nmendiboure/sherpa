@@ -129,17 +129,10 @@ class Filament(object):
 
 
     def dloop_formation(self, fragment: fg.Fragment, crosslink_d: int, t: int, track: tr.SingleTrack) -> None:
-        
-        #  We create a new dloop from the fragment
-        #  Actually, we just copy the fragment attributes to the new_dloop object
-        #  Note that we can also create a new_dloop from two dloops,
-        #  to give a "merged" dloop or "mega_dloop"
-
-        rad54_index = np.where(self.prot54_3_prime_array == fragment.end)[0][0]
-        roadblock: int = self.prot54_3_prime_array[rad54_index - 1] if rad54_index > 0 else 0
-        roadblock_type = "rad54" if roadblock in self.rad54_3_prime_array else "rdh54"
-
-        dloop_start = roadblock + 1
+        # We create a new dloop from the fragment
+        # rad54 translocation toward a roadblock
+        # (another rad54 or rdh5, or the end of the filament)
+        dloop_start, roadblock, roadblock_type = self.find_5_prime_roablock(fragment.end)
         new_dloop = dl.Dloop(
             start=dloop_start,
             end=fragment.end,
@@ -179,10 +172,10 @@ class Filament(object):
 
         # remove all the fragments that have been
         # ditched by the dloop formation and Rad54 translocation
-        # it contains the fragment that have moved itself into the dloop
+        # and removed the fragment transformed into the new dloop
         keys, vals = list(self.fragments.keys()), list(self.fragments.values())
         for f_uid, frag in zip(keys, vals):
-            if roadblock < f_uid < new_dloop.end:
+            if roadblock <= f_uid < new_dloop.end:
                 self.fragments.pop(f_uid)
                 track.trajectories["n_fragments"][t] -= 1
                 track.trajectories["n_bp_associated"][t] -= frag.size
@@ -231,7 +224,6 @@ class Filament(object):
 
         rad54_5_prime: np.array = self.rad54_5_prime_array
         rdh54_5_prime: np.array = self.rdh54_5_prime_array
-        prot54_3_prime: np.array = self.prot54_3_prime_array
 
         donor_chr: int = fragment.donor_chr
         donor_strand: int = fragment.donor_strand
@@ -386,6 +378,24 @@ class Filament(object):
 
         if not dloop_status and fragment.size > fragment_initial_size:
             self.update_open_sites_lite(fragment.positions)
+
+
+    def find_5_prime_roablock(self, fragment_end) -> tuple[int, int, str]:
+        rad54_index = np.where(self.prot54_3_prime_array == fragment_end)[0][0]
+        roadblock: int = self.prot54_3_prime_array[rad54_index - 1] if rad54_index > 0 else 0
+        if roadblock in self.rad54_3_prime_array:
+            roadblock_type = "rad54"
+        elif roadblock in self.rdh54_3_prime_array:
+            roadblock_type = "rdh54"
+        else:
+            roadblock_type = "0"
+
+        if roadblock == 0:
+            dloop_start = 0
+        else:
+            dloop_start = roadblock + 1
+
+        return dloop_start, roadblock, roadblock_type
 
     def fragment_disruption(self, t: int, r_koff1: float, koff1: float, track: tr.SingleTrack) -> None:
 
