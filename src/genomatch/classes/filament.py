@@ -10,7 +10,6 @@ import genomatch.classes.donor as dn
 import genomatch.classes.track as tr
 import genomatch.classes.genome as gn
 import genomatch.classes.fragment as fg
-import genomatch.common.utils as ut
 
 DEFAULT_WIDTH = 1920
 DEFAULT_HEIGHT = 1080
@@ -471,7 +470,6 @@ class Filament(object):
         kmers_proba = self.kmers_x_hic_matrix_cum[:, -1].copy()
         kmers_proba /= kmers_proba.sum()
         self.kmers_x_hic_proba = kmers_proba
-
 
 
     def get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
