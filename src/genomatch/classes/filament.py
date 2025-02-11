@@ -10,6 +10,7 @@ import genomatch.classes.donor as dn
 import genomatch.classes.track as tr
 import genomatch.classes.genome as gn
 import genomatch.classes.fragment as fg
+import genomatch.common.utils as ut
 
 DEFAULT_WIDTH = 1920
 DEFAULT_HEIGHT = 1080
@@ -452,7 +453,6 @@ class Filament(object):
         # update the open sites
         self.update_open_sites_full()
 
-
     def move(self, new_bin_id: int) -> None:
         if new_bin_id == self.dsb_bin_id:
             if new_bin_id == self.current_bin_id:
@@ -464,7 +464,9 @@ class Filament(object):
             self.location_type = "distal"
             self.current_bin_id = new_bin_id
             viewpoint = self.hicmap[new_bin_id, :]
-            self.kmers_x_hic_matrix_cum = np.cumsum(self.kmers_occ_freq_matrix * viewpoint, axis=1)
+
+            kmers_x_hic_matrix = self.kmers_occ_freq_matrix * viewpoint
+            self.kmers_x_hic_matrix_cum = np.cumsum(kmers_x_hic_matrix, axis=1)
 
         kmers_proba = self.kmers_x_hic_matrix_cum[:, -1].copy()
         kmers_proba /= kmers_proba.sum()
