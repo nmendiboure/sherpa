@@ -58,6 +58,8 @@ class Simu(object):
         self.kon1 = params["kon1"]
         self.kon2 = params["kon2"]
         self.kext = params["kext"]
+        self.kdist = params["kdist"]
+        self.kproxi = params["kproxi"]
         self.koff1 = params["koff1"]
         self.koff2 = params["koff2"]
         self.ksize = params["ksize"]
@@ -122,6 +124,7 @@ class Simu(object):
             capture=self.capture_every,
             bins=self.bins_names,
             donors=self.donors_names,
+            dsb_bin_id=self.filament.dsb_bin_id
         )
 
         # logging files and tracability
@@ -171,7 +174,24 @@ class Simu(object):
         self.filament.update_open_sites_full()
         recombination = False
 
+        r_move_array = np.random.rand(t_end-t_start+1)
+        r_move_idx = 0
+
         for t in range(t_start, t_end):
+            # filament mobility
+            r_move = r_move_array[r_move_idx]
+            r_move_idx += 1
+            if r_move < self.kdist and self.filament.location_type == "proximal":
+                # move the filament into another bin, distant from the dsb vicinity
+                new_bin_id = int(random.random() * len(self.bins_names))
+                self.filament.move(new_bin_id=new_bin_id)
+            elif r_move < self.kproxi and self.filament.location_type == "distal":
+                # move back the filament in the dsb vicinity bin
+                self.filament.move(new_bin_id=self.filament.dsb_bin_id)
+            # keep track of the filament location (current filament bin id)
+            self.tracker.actions["mobility"][t] = self.filament.current_bin_id
+
+            # filament actions dynamics
             a, b, c, d, e = 1, 1, 1, 2, 1
             h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = self.filament.get_total_trials(a, b, c, d, e)
             self.tracker.actions["attempts"][t] = h_trials

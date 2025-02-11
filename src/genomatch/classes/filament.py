@@ -22,7 +22,7 @@ class Filament(object):
     def default(cls):
         return cls(name="", sequence="", ksize=0)
 
-    def __init__(self, name: str, sequence: str, ksize: int):
+    def __init__(self, name: str, sequence: str, ksize: int) -> None:
 
         self.name: str = name
         self.sequence: str = sequence.lower()
@@ -36,13 +36,17 @@ class Filament(object):
         self._open_sites_mask: np.array(bool) = np.zeros(self.n_kmer_sites, dtype=np.bool)
         self._open_sites: np.array(int) = np.arange(self.n_kmer_sites, dtype=np.uint16)
 
+        self.hicmap: np.array(float) = np.zeros((500, 500), dtype=np.float64)
+        self.current_bin_id: int = 0
+        self.dsb_bin_id: int = 0
+        self.location_type: str = "proximal"
+
         self.kmers_index: dict[str, np.array] = {}
         self.kmers_list: list[str] = [str.lower(self.sequence[i: i + self.ksize]) for i in range(self.n_kmer_sites)]
         self.kmers_tot_occ: np.array(int) = np.zeros(self.n_kmer_sites, dtype=np.uint32)
         self.kmers_occ_freq_matrix: np.ndarray = np.array([], dtype=np.float64)
-
-        self.kmers_x_hic_matrix: np.ndarray = np.array([], dtype=np.float64)
-        self.kmers_x_hic_cumu_matrix = np.array([], dtype=np.float64)
+        self.kmers_x_hic_matrix_cum = np.array([], dtype=np.float64)
+        self.kmers_x_hic_matrix_cum_proximal = np.array([], dtype=np.float64)
         self.kmers_x_hic_proba: np.array(float) = np.zeros(self.size, dtype=np.bool)
 
         self.fragments: dict[int: fg.Fragment] = {}
@@ -448,6 +452,26 @@ class Filament(object):
         # update the open sites
         self.update_open_sites_full()
 
+
+    def move(self, new_bin_id: int) -> None:
+        if new_bin_id == self.dsb_bin_id:
+            if new_bin_id == self.current_bin_id:
+                return
+            else:
+                self.location_type = "proximal"
+                self.kmers_x_hic_matrix_cum = self.kmers_x_hic_matrix_cum_proximal
+        else:
+            self.location_type = "distal"
+            self.current_bin_id = new_bin_id
+            viewpoint = self.hicmap[new_bin_id, :]
+            self.kmers_x_hic_matrix_cum = np.cumsum(self.kmers_occ_freq_matrix * viewpoint, axis=1)
+
+        kmers_proba = self.kmers_x_hic_matrix_cum[:, -1].copy()
+        kmers_proba /= kmers_proba.sum()
+        self.kmers_x_hic_proba = kmers_proba
+
+
+
     def get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
         if kmer not in self.kmers_index:
             raise ValueError(f"Kmer {kmer} not found in the index.")
@@ -540,7 +564,7 @@ class Filament(object):
 
         # choose the donor site (which bin/loci)
         bins_names: list[str] = genome.bins_names
-        bins_cumu_weights = self.kmers_x_hic_cumu_matrix
+        bins_cumu_weights = self.kmers_x_hic_matrix_cum
         x2 = random.random() * bins_cumu_weights[match, :][-1]
         bin_idx = np.searchsorted(bins_cumu_weights[match, :], x2, side='right')
         bin_idx = min(int(bin_idx), len(bins_names) - 1)
@@ -847,18 +871,15 @@ class Filament(object):
         )
         fig.write_image(path)
 
-    def set_4c_profile(self, dsb_bin_idx: int, hicmat: np.array) -> None:
-        if hicmat.ndim == 2:
-            # hicmat is a 2D matrix
-            hic_viewpoint = hicmat[dsb_bin_idx, :]
-        else:
-            # hicmat is a 1D vector (alread a 4C profile, e.g. ssHiC (Dumont et al., 2024))
-            hic_viewpoint = hicmat
+    def set_dsb(self, dsb_bin_idx: int, hicmat: np.array) -> None:
+        self.dsb_bin_id = dsb_bin_idx
+        self.current_bin_id = dsb_bin_idx
+        self.hicmap = hicmat
+        viewpoint = self.hicmap[dsb_bin_idx, :]
+        self.kmers_x_hic_matrix_cum_proximal = np.cumsum(self.kmers_occ_freq_matrix * viewpoint, axis=1)
 
-        self.kmers_x_hic_matrix = self.kmers_occ_freq_matrix * hic_viewpoint
-        self.kmers_x_hic_cumu_matrix = np.cumsum(self.kmers_x_hic_matrix, axis=1)
-
-        kmers_proba = self.kmers_x_hic_cumu_matrix[:, -1].copy()
+        self.kmers_x_hic_matrix_cum = self.kmers_x_hic_matrix_cum_proximal
+        kmers_proba = self.kmers_x_hic_matrix_cum[:, -1].copy()
         kmers_proba /= kmers_proba.sum()
         self.kmers_x_hic_proba = kmers_proba
 

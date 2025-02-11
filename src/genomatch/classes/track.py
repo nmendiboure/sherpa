@@ -8,7 +8,7 @@ class SingleTrack(object):
 
     @classmethod
     def default(cls):
-        return cls(cell_id=0, fil_name="", fil_size=2000, tp=10000, capture=10, bins=[], donors=[])
+        return cls(cell_id=0, fil_name="", fil_size=2000, tp=10000, capture=10, bins=[], donors=[], dsb_bin_id=0)
 
     def __init__(
             self,
@@ -18,7 +18,8 @@ class SingleTrack(object):
             tp: int,
             capture: int,
             bins: list[str],
-            donors: list[str]
+            donors: list[str],
+            dsb_bin_id: int
     ) -> None:
 
         self.id: int = cell_id
@@ -28,6 +29,7 @@ class SingleTrack(object):
         self.capture_every: int = capture
         self.bins: list[str] = bins
         self.donors: list[str] = donors
+        self.dsb_bin_id: int = dsb_bin_id
 
         ### ACTIONS
         self.actions: dict[str, NDArray] = {
@@ -37,6 +39,7 @@ class SingleTrack(object):
             "kext": np.zeros(tp, dtype=uint8),
             "dloop": np.zeros(tp, dtype=uint8),
             "attempts": np.zeros(tp, dtype=uint32),
+            "mobility": np.ones(tp, dtype=uint16) * self.dsb_bin_id,
         }
 
         ### TRAJECTORIES
@@ -79,7 +82,10 @@ class SingleTrack(object):
             "n_koff2": int(np.sum(self.actions["koff2"])),
             "n_dloops": int(np.sum(self.actions["dloop"])),
             "n_kext": int(np.sum(self.actions["kext"])),
-            "n_attempts": int(np.sum(self.actions["attempts"]))
+            "n_attempts": int(np.sum(self.actions["attempts"])),
+            "n_moves": len(np.where(np.diff(self.actions["mobility"]) != 0)[0]),
+            "n_tp_proximal": len(np.where(self.actions["mobility"] == self.dsb_bin_id)[0]),
+            "n_tp_distal": len(np.where(self.actions["mobility"] != self.dsb_bin_id)[0]),
         }
 
         final_trajectories: dict[str, any] = {}

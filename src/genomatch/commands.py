@@ -120,7 +120,7 @@ def prepare_simulation_data(args):
 
     filament: fl.Filament = fl.Filament(name=flt_name, sequence=flt_sequence, ksize=ksize)
     filament.set_kmers(kmerus)
-    filament.set_4c_profile(dsb_bin_idx=dsb_bin_idx, hicmat=hicmap)
+    filament.set_dsb(dsb_bin_idx=dsb_bin_idx, hicmat=hicmap)
     logger.info(f"ssDNA Rad51 filament {filament.name} of size {filament.size} created")
     return _DATA, genome, filament, path_to_outdir
 
