@@ -5,17 +5,17 @@ parameters:
   exo1_speed_bph: 4000
   # force_seed: 9999
   kdist: 0.0
-  kext: 0.01
+  kext: 0.1
   koff1: 0.001
   koff2: 0.0
   kon1: 0.0001
   kon2: 0.0
   kproxi: 0.0001
-  kre: 0.1
+  kre: 0.01
   ksize: 8
   mm_rad51_every: 4
   mm_rad54: 2
-  n_cells: 1200
+  n_cells: 2200
   n_rad54: 6
   n_rdh4: 2
   n_timepoints: 100000

@@ -199,13 +199,15 @@ class Simu(object):
                 h_free, h_bound, h_ext, h_dloop, 2*h_dloop, h_rpa
             )
 
-            rr = np.random.rand(3 * h_trials)
+            rr = np.random.rand(4 * h_trials)
             r_trial_array = rr[:h_trials]
             r_kon1_array = rr[h_trials:2 * h_trials]
             r_koff1_array = rr[2 * h_trials:3 * h_trials]
+            r_kext_array = rr[3 * h_trials:4 * h_trials]
 
             r_kon1_idx = 0
             r_koff1_idx = 0
+            r_kext_idx = 0
 
             for r_trial in r_trial_array:
                 if r_trial < p1:
@@ -232,15 +234,17 @@ class Simu(object):
                         r_koff1_idx += 1
 
                 elif r_trial < p3:
-                    self.filament.extension(
-                        genome=self.genome,
-                        track=self.tracker,
-                        t=t,
-                        crosslink_d=self.crosslink_density,
-                        k_ext=self.kext,
-                        mm_rad51_every=self.mm_rad51_every,
-                        mm_rad54=self.mm_rad54
-                    )
+                    r_kext = r_kext_array[r_kext_idx]
+                    r_kext_idx += 1
+                    if r_kext < self.kext:
+                        self.filament.extension(
+                            genome=self.genome,
+                            track=self.tracker,
+                            t=t,
+                            crosslink_d=self.crosslink_density,
+                            mm_rad51_every=self.mm_rad51_every,
+                            mm_rad54=self.mm_rad54
+                        )
 
                 elif r_trial < p4:
                     self.filament.dloop_disruption(
