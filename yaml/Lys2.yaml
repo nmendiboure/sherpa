@@ -4,18 +4,18 @@ parameters:
   crosslink_density: 250
   exo1_speed_bph: 4000
   # force_seed: 9999
-  kdist: 0.01
+  kdist: 0.0
   kext: 0.01
   koff1: 0.001
-  koff2: 0.
+  koff2: 0.0
   kon1: 0.0001
-  kon2: 0.
-  kproxi: 0.00025
-  kre: 0.01
+  kon2: 0.0
+  kproxi: 0.0001
+  kre: 0.1
   ksize: 8
   mm_rad51_every: 4
   mm_rad54: 2
-  n_cells: 300
+  n_cells: 1200
   n_rad54: 6
   n_rdh4: 2
   n_timepoints: 100000
@@ -24,7 +24,7 @@ parameters:
   tot_time_h: 8
 
 plotting:
-    n_traj: 20
+    n_traj: 10
     plot_format: png
     plot_types:
 #      - kon1
