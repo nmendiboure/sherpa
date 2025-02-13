@@ -413,23 +413,7 @@ class Filament(object):
             index = int(random.random() * n_fragments)
 
         fragment = list(self.fragments.values())[index]
-        size: int = fragment.size
-        adjusted_koff1_dict: dict[int, float] = {
-            8: 1,
-            9: 1 * 2 / 3,
-            10: 1 * 2 / 3,
-            11: 1 * 2 / 3,
-            12: 1 * 1 / 2,
-            13: 1 * 1 / 2,
-            14: 1 * 1 / 2,
-            15: 1 * 1 / 3,
-            16: 1 * 1 / 3,
-            17: 1 * 1 / 3,
-            18: 1 * 1 / 4,
-            19: 1 * 1 / 4,
-            20: 1 * 1 / 4
-        }
-        adjusted_koff1: float = koff1 * adjusted_koff1_dict[size] if size < 21 else koff1 * 1 / 6
+        adjusted_koff1: float = koff1 * 1/(fragment.size / self.ksize)
 
         if r_koff1 >= adjusted_koff1:
             return
