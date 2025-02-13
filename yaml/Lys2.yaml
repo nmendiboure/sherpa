@@ -1,30 +1,30 @@
 parameters:
   binsize: 20000
-  capture_every: 50
-  crosslink_density: 500
+  capture_every: 100
+  crosslink_density: 250
   exo1_speed_bph: 4000
   # force_seed: 9999
   kdist: 0.01
-  kext: 0.8
+  kext: 0.01
   koff1: 0.001
-  koff2: 0.0
+  koff2: 0.
   kon1: 0.0001
-  kon2: 0.0001
-  kproxi: 0.0005
-  kre: 0.0
+  kon2: 0.
+  kproxi: 0.00025
+  kre: 0.01
   ksize: 8
   mm_rad51_every: 4
   mm_rad54: 2
-  n_cells: 1
-  n_rad54: 9
-  n_rdh4: 3
-  n_timepoints: 200000
+  n_cells: 300
+  n_rad54: 6
+  n_rdh4: 2
+  n_timepoints: 100000
   rad54_footprint: 20
   seed_zero: 1999
   tot_time_h: 8
 
 plotting:
-    n_traj: 10
+    n_traj: 20
     plot_format: png
     plot_types:
 #      - kon1
