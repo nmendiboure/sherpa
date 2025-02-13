@@ -390,7 +390,7 @@ class Run(AbstractCommand):
                         "bins_contacts_dloops_aggregated",
                         "dlc_aggregated"
                     ],
-                    convolutions=[0, 250, 500, 1000, 2000, 4000, 8000],
+                    convolutions=[0, 100, 250, 500, 1000, 2500],
                     plot_format=dataset["plotting"]["plot_format"],
                     force=True
                 )
