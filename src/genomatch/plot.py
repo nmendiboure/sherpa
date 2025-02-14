@@ -55,9 +55,9 @@ def plot_aggregated_dlc(
         title = (f"Aggregated Dloop Capture on {donor}, probability of experimental detection over time")
         if convolution > 0:
             title += f"\nconvoluted with a moving average of {convolution} points"
-        ax.set_title(title, fontsize=28, pad=20)
-        ax.set_xlabel("Time (no. unit)", fontsize=24, labelpad=25)
-        ax.set_ylabel("Probability of detection (%)", fontsize=24, labelpad=25)
+        ax.set_title(title, fontsize=22, pad=20)
+        ax.set_xlabel("Time (no. unit)", fontsize=20, labelpad=25)
+        ax.set_ylabel("Probability of detection (%)", fontsize=20, labelpad=25)
         ax.tick_params(axis='both', labelsize=22)
         ax.set_facecolor('white')
         fig.patch.set_facecolor('white')
@@ -198,10 +198,10 @@ def plot_trajectories(
     ax.plot(np.arange(len(mat)), mat, color='blue', label=f': {filament_name} cell {cell_id}')
     ax.set_facecolor('white')
     fig.patch.set_facecolor('white')
-    ax.set_title(f"Trajectory of {filament_name}, cell {cell_id}", fontsize=28, pad=20)
-    ax.set_xlabel("Time (no. unit)", fontsize=28, labelpad=25)
-    ax.set_ylabel(f"{attr} count", fontsize=28, labelpad=25)
-    ax.tick_params(axis='both', labelsize=22)
+    ax.set_title(f"Trajectory of {filament_name}, cell {cell_id}", fontsize=22, pad=20)
+    ax.set_xlabel("Time (no. unit)", fontsize=20, labelpad=25)
+    ax.set_ylabel(f"{attr} count", fontsize=20, labelpad=25)
+    ax.tick_params(axis='both', labelsize=18)
     ax.grid(True, color='lightgray')
     ax.set_ylim(0, y_max)
     plt.tight_layout()
@@ -364,14 +364,14 @@ def plot_occupancy(
             fancybox=True,
             shadow=False,
             ncol=len(legend_handles),  # Or a fixed number if you prefer
-            fontsize=12
+            fontsize=20
         )
 
     # Tight layout to avoid clipping
     plt.tight_layout()
 
     # Save the figure
-    plt.savefig(output_path, format=plot_format, dpi=120)
+    plt.savefig(output_path, format=plot_format, dpi=dpi)
     plt.close(fig)
 
 
