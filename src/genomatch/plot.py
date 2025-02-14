@@ -12,8 +12,10 @@ from numpy import load as np_load
 
 import genomatch.common.utils as utils
 
-DEFAULT_WIDTH = 1600
-DEFAULT_HEIGHT = 1000
+DEFAULT_WIDTH_PLOTLY = 1600
+DEFAULT_HEIGHT_PLOTLY = 1000
+DEFAULT_WIDTH_MATPLOTLIB = 22
+DEFAULT_HEIGHT_MATPLOTLIB = 14
 DPI = 96
 DEFAULT_COLOR_SCALE = 'viridis'
 
@@ -36,31 +38,18 @@ def plot_aggregated_dlc(
     donors: list[str],
     filament_name: str,
     outdir: str,
-    width: int = DEFAULT_WIDTH,
-    height: int = DEFAULT_HEIGHT,
+    width: int = DEFAULT_WIDTH_MATPLOTLIB,
+    height: int = DEFAULT_HEIGHT_MATPLOTLIB,
     convolution: int = 0,
     plot_format: str = "png",
     dpi: int = DPI
 ) -> None:
 
-    fig_width_in = width / dpi
-    fig_height_in = height / dpi
-
-    left_margin_px = 100
-    right_margin_px = 20
-    top_margin_px = 100
-    bottom_margin_px = 60
-
-    left_frac = left_margin_px / width
-    right_frac = 1 - (right_margin_px / width)
-    bottom_frac = bottom_margin_px / height
-    top_frac = 1 - (top_margin_px / height)
-
     for ii_d, donor in enumerate(donors):
         mat1d = mat[ii_d, :].copy()
         if convolution > 0:
             mat1d = utils.smooth_data(mat1d, width=convolution)
-        fig, ax = plt.subplots(figsize=(fig_width_in, fig_height_in), dpi=dpi)
+        fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
         x = np.arange(len(mat1d))
         ax.plot(x, mat1d, color='darkgreen', label=donor)
         title = (f"Aggregated Dloop Capture on {donor}, probability of experimental detection over time")
@@ -73,7 +62,6 @@ def plot_aggregated_dlc(
         ax.set_facecolor('white')
         fig.patch.set_facecolor('white')
         ax.grid(True, color='lightgray')
-        fig.subplots_adjust(left=left_frac, right=right_frac, top=top_frac, bottom=bottom_frac)
         filename = f"{filament_name}_on_{donor}_dlc_aggregated.{plot_format}"
         if convolution > 0:
             filename = filename.replace(f'.{plot_format}', f'_convoluted_{convolution}.{plot_format}')
@@ -90,8 +78,8 @@ def plot_bins_heatmap(
         filament_name: str,
         plots_dir: str,
         capture_every: int,
-        width: int = DEFAULT_WIDTH,
-        height: int = DEFAULT_HEIGHT,
+        width: int = DEFAULT_WIDTH_PLOTLY,
+        height: int = DEFAULT_HEIGHT_PLOTLY,
         sieve: int | float = 0.,
         log_scale: bool = False,
         color_scale: str = DEFAULT_COLOR_SCALE,
@@ -199,12 +187,14 @@ def plot_trajectories(
         cell_id: int,
         outdir: str,
         plot_format: str = "png",
+        width: int = DEFAULT_WIDTH_MATPLOTLIB,
+        height: int = DEFAULT_HEIGHT_MATPLOTLIB,
         dpi: int = DPI
 ) -> None:
 
     output_path = os.path.join(outdir, f"{filament_name}_{attr}_{cell_id}.{plot_format}")
     y_max = filament_size if "n_bp" in attr else np.max(mat)
-    fig, ax = plt.subplots(figsize=(DEFAULT_WIDTH/dpi, DEFAULT_HEIGHT/dpi), dpi=dpi)
+    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
     ax.plot(np.arange(len(mat)), mat, color='blue', label=f': {filament_name} cell {cell_id}')
     ax.set_facecolor('white')
     fig.patch.set_facecolor('white')
@@ -223,7 +213,9 @@ def plot_occupancy(
     occupancy_npz: NpzFile | str,
     outdir: str,
     plot_format: str = "png",
-    dpi: int = DPI
+    width: int = DEFAULT_WIDTH_MATPLOTLIB,
+    height: int = DEFAULT_HEIGHT_MATPLOTLIB,
+    dpi: int = 300
 ) -> None:
 
 
@@ -299,7 +291,7 @@ def plot_occupancy(
     norm = BoundaryNorm(boundaries, len(cmap_list))
 
     # Create the figure and axis
-    fig, ax = plt.subplots(figsize=(DEFAULT_WIDTH/dpi, DEFAULT_HEIGHT/dpi), dpi=dpi)
+    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
 
     # Show the occupancy matrix with imshow
     im = ax.imshow(
@@ -323,9 +315,9 @@ def plot_occupancy(
         ax.scatter(
             x_data, y_data,
             c=colors_data,
-            s=100,
+            s=200,
             marker='s',
-            edgecolors='none',
+            edgecolors='none'
         )
 
     # Title
@@ -392,8 +384,8 @@ def plot_hic_map(
         log_scale: bool = False,
         vmin: float = 0.,
         vmax: float = None,
-        width: int = DEFAULT_HEIGHT,
-        height: int = DEFAULT_HEIGHT,
+        width: int = DEFAULT_HEIGHT_PLOTLY,
+        height: int = DEFAULT_HEIGHT_PLOTLY,
         color_scale: str = DEFAULT_COLOR_SCALE,
         plot_format: str = "png"
 ) -> None:
