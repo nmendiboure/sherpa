@@ -1,14 +1,12 @@
 import os
 import numpy as np
 from os.path import join
-from numpy import float64
 import matplotlib.pyplot as plt
-from numpy.lib.npyio import NpzFile
-from plotly import graph_objects as go
-from plotly.subplots import make_subplots
-from matplotlib.colors import ListedColormap, BoundaryNorm
-import matplotlib.patches as mpatches
 from numpy import load as np_load
+from numpy.lib.npyio import NpzFile
+from matplotlib.colors import ListedColormap, BoundaryNorm
+from matplotlib.gridspec import GridSpec
+import matplotlib.patches as mpatches
 
 import genomatch.common.utils as utils
 
@@ -78,106 +76,121 @@ def plot_bins_heatmap(
         filament_name: str,
         plots_dir: str,
         capture_every: int,
-        width: int = DEFAULT_WIDTH_PLOTLY,
-        height: int = DEFAULT_HEIGHT_PLOTLY,
+        width: int = DEFAULT_WIDTH_MATPLOTLIB,
+        height: int = DEFAULT_HEIGHT_MATPLOTLIB,
         sieve: int | float = 0.,
         log_scale: bool = False,
-        color_scale: str = DEFAULT_COLOR_SCALE,
-        plot_format: str = "png"
+        color_scale: str = 'viridis',
+        plot_format: str = "png",
+        dpi: int = DPI
 ) -> None:
-    # PLot contacts made by bins over time, all contacts and dloops contacts only
-
-    mat = mat.astype(float64)
+    # Prepare the matrix for plotting
+    mat = mat.astype(np.float64)
     mat[mat <= sieve] = np.nan
-    z = mat
     if log_scale:
-        z_min = mat.min().min()
-        z_max = mat.max().max()
-        z = np.log10(mat)
+        with np.errstate(invalid='ignore'):
+            z = np.log10(mat)
+        colorbar_label = "log10(counts) nts"
     else:
-        z_min = None
-        z_max = None
+        z = mat
+        colorbar_label = "counts (nts)"
 
-    x = bins
-    y = np.arange(0, timepoints, capture_every)
-    fig = make_subplots(
-        rows=2, cols=1, row_heights=[0.97, 0.03], vertical_spacing=0.02,
-        specs=[[{'type': 'heatmap'}], [{'type': 'bar'}]]
+    # Determine matrix dimensions.
+    n_y, n_bins = z.shape
+
+    # Create figure and GridSpec layout.
+    fig = plt.figure(figsize=(width, height), dpi=dpi)
+    gs = GridSpec(nrows=2, ncols=1, height_ratios=[0.97, 0.03], hspace=0.02)
+    ax_heat = fig.add_subplot(gs[0])
+    ax_bar = fig.add_subplot(gs[1])
+
+    # Use an explicit extent so that both images (heatmap and chromosome bar) share [0, n_bins] in x.
+    heat_extent = [0, n_bins, n_y, 0]  # x from 0 to n_bins, y from n_y to 0 (flipped)
+    im = ax_heat.imshow(
+        z,
+        extent=heat_extent,
+        aspect='auto',
+        interpolation='none',
+        cmap=color_scale,
+        vmin=np.nanmin(z) if np.isfinite(z).all() else None,
+        vmax=np.nanmax(z) if np.isfinite(z).all() else None
     )
+    ax_heat.set_ylabel("Time (no. unit)", fontsize=24)
+    ax_heat.tick_params(axis='y', labelsize=22)
+    ax_heat.set_xticks([])
 
-    colorbar_title = "log10(counts) nts" if log_scale else "counts (nts)"
-    heatmap = go.Heatmap(
-        z=z,
-        x=x,
-        y=y,
-        colorscale=color_scale,
-        zmin=z_min,
-        zmax=z_max,
-        showscale=True,
-        colorbar=dict(tickfont=dict(size=22), title=dict(text=colorbar_title, font=dict(size=22)))
-    )
+    # Set y-axis ticks using the timepoints and capture_every.
+    y_labels = np.linspace(0, timepoints, 8, dtype=int) // capture_every * capture_every
+    y_tickpos = np.interp(y_labels, [0, timepoints], [0, n_y])
 
+    ax_heat.set_yticks(y_tickpos)
+    ax_heat.set_yticklabels(y_labels, fontsize=22)
+
+    # Add a colorbar for the heatmap.
+    cbar = fig.colorbar(im, ax=ax_heat, pad=0.01)
+    cbar.ax.tick_params(labelsize=22)
+    cbar.set_label(colorbar_label, fontsize=22)
+
+    # Process chromosome colors based on bins.
     x_colors = []
     chr_ticks = []
     chr_ticks_pos = []
     prev_chr = None
     chr_start = 0
-    n_bins = len(bins)
 
-    for iib_, b in enumerate(bins):
-        chr_num = int(b.split(":")[0]) - 1
+    for iib, b in enumerate(bins):
+        try:
+            chr_num = int(b.split(":")[0]) - 1
+        except Exception:
+            chr_num = 0
         x_colors.append(CHR_COLORS_HEX[chr_num % len(CHR_COLORS_HEX)])
-        if prev_chr != chr_num:
+        if prev_chr is None or prev_chr != chr_num:
             if prev_chr is not None:
-                chr_ticks_pos.append((iib_ + chr_start) / 2)
+                chr_ticks_pos.append((iib + chr_start) / 2)
             chr_ticks.append(chr_num)
-            chr_start = iib_
+            chr_start = iib
             prev_chr = chr_num
     chr_ticks_pos.append((n_bins + chr_start) / 2)
 
-    color_bar = go.Bar(
-        x=bins,
-        y=[1] * n_bins,
-        marker=dict(color=x_colors, line=dict(width=0)),
-        showlegend=False,
-        hoverinfo='none'
+    # Create the chromosome color bar as an image.
+    def hex_to_rgb(hex_color: str):
+        hex_color = hex_color.lstrip('#')
+        return [int(hex_color[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+
+    rgb_colors = np.array([hex_to_rgb(c) for c in x_colors]).reshape(1, n_bins, 3)
+
+    # Set extent for the color bar to exactly match the x-limits: [0, n_bins]
+    ax_bar.imshow(rgb_colors, aspect='auto', extent=[0, n_bins, 0, 1])
+    ax_bar.set_yticks([])
+
+    # Set x-axis ticks for chromosome divisions on the lower axis.
+    ax_bar.set_xticks(chr_ticks_pos)
+    tick_labels = [f"{chr_num + 1}" for chr_num in chr_ticks]
+    ax_bar.set_xticklabels(tick_labels, fontsize=16)
+    for label in ax_bar.get_xticklabels():
+        try:
+            chr_index = int(label.get_text()) - 1
+        except Exception:
+            chr_index = 0
+        label.set_color(CHR_COLORS_HEX[chr_index % len(CHR_COLORS_HEX)])
+    ax_bar.tick_params(axis='x', length=0)
+
+    # Ensure both subplots have identical x-axis limits.
+    ax_heat.set_xlim(0, n_bins)
+    ax_bar.set_xlim(0, n_bins)
+
+    # Set overall title and adjust layout.
+    plt.suptitle(
+        f"{filament_name} {attr} contacts per chromosome bins over time",
+        fontsize=28
     )
+    plt.setp(ax_heat.get_xticklabels(), visible=False)
+    plt.subplots_adjust(left=0.10, right=0.98, top=0.90, bottom=0.10)
 
-    fig.add_trace(heatmap, row=1, col=1)
-    fig.add_trace(color_bar, row=2, col=1)
-    fig['layout']['yaxis']['autorange'] = "reversed"
-
-    keys = dict(zip(ROMAN, CHR_COLORS_HEX))
-    ticktext_chr = [get_color(v, k) for k, v in keys.items()]
-
-    fig.update_layout(
-        title=dict(text=f"{filament_name} {attr} contacts per chromosome bins over time", font=dict(size=28), x=0.5),
-        yaxis_title=dict(text="Time (no. unit)", font=dict(size=24), standoff=25),
-        xaxis=dict(
-            showticklabels=False,
-            tickvals=chr_ticks_pos,
-            ticktext=[f"chr{i + 1}" for i in chr_ticks],
-            tickfont = dict(size=22)
-        ),
-        xaxis2=dict(
-            tickmode="array",
-            tickvals=chr_ticks_pos,
-            ticktext=ticktext_chr,
-            tickfont=dict(size=28)
-        ),
-        yaxis=dict(tickfont=dict(size=22)),
-        yaxis2=dict(showticklabels=False),
-        xaxis_showgrid=False,
-        yaxis_showgrid=False,
-        width=width,
-        height=height,
-        plot_bgcolor='rgb(255,255,255)',
-        margin=dict(l=100, r=20, t=100, b=20)
-    )
-
+    # Save the final figure.
     output_path = join(plots_dir, f"{filament_name}_{attr}.{plot_format}")
-    fig.write_image(output_path, format=plot_format, scale=1.4)
-
+    plt.savefig(output_path, format=plot_format, dpi=dpi)
+    plt.close(fig)
 
 def plot_trajectories(
         mat: np.ndarray,
@@ -384,8 +397,8 @@ def plot_hic_map(
         log_scale: bool = False,
         vmin: float = 0.,
         vmax: float = None,
-        width: int = DEFAULT_HEIGHT_PLOTLY,
-        height: int = DEFAULT_HEIGHT_PLOTLY,
+        width: int = DEFAULT_WIDTH_MATPLOTLIB,
+        height: int = DEFAULT_HEIGHT_MATPLOTLIB,
         color_scale: str = DEFAULT_COLOR_SCALE,
         plot_format: str = "png"
 ) -> None:
@@ -401,17 +414,9 @@ def plot_hic_map(
         if vmax is not None:
             z[z > _log10_1p(vmax)] = _log10_1p(vmax)
 
-    x, y = bins, bins
-    fig = make_subplots(
-        rows=2, cols=2,
-        row_heights=[0.98, 0.02],
-        column_widths=[0.02, 0.98],
-        vertical_spacing=0.01,
-        horizontal_spacing=0.01,
-        specs=[[{'type': 'bar'}, {'type': 'heatmap'}], [{}, {'type': 'bar'}]]
-    )
-
-    heatmap = go.Heatmap(z=z, x=x, y=y, colorscale=color_scale, zmin=vmin, zmax=vmax, showscale=True)
+    fig, ax = plt.subplots(figsize=(width, height), dpi=DPI)
+    cax = ax.matshow(z, cmap=color_scale, vmin=vmin, vmax=vmax)
+    fig.colorbar(cax)
 
     x_colors = []
     chr_ticks = []
@@ -426,78 +431,25 @@ def plot_hic_map(
         if prev_chr != chr_num:
             if prev_chr is not None:
                 chr_ticks_pos.append((iib_ + chr_start) / 2)
-            chr_ticks.append(chr_num)
+            chr_ticks.append(chr_num + 1)
             chr_start = iib_
             prev_chr = chr_num
     chr_ticks_pos.append((n_bins + chr_start) / 2)
 
-    horizontal_color_bar = go.Bar(
-        x=bins,
-        y=[1] * n_bins,
-        marker=dict(color=x_colors, line=dict(width=0)),
-        showlegend=False,
-        hoverinfo='none'
-    )
+    ax.set_xticks(chr_ticks_pos)
+    ax.set_xticklabels(chr_ticks)
+    ax.set_yticks(chr_ticks_pos)
+    ax.set_yticklabels(chr_ticks)
 
-    vertical_color_bar = go.Bar(
-        y=bins,
-        x=[1] * n_bins,
-        marker=dict(color=x_colors, line=dict(width=0)),
-        showlegend=False,
-        hoverinfo='none',
-        orientation='h'
-    )
+    for ticklabel, tickcolor in zip(ax.get_xticklabels(), x_colors[::len(x_colors) // len(ax.get_xticklabels())]):
+        ticklabel.set_color(tickcolor)
+    for ticklabel, tickcolor in zip(ax.get_yticklabels(), x_colors[::len(x_colors) // len(ax.get_yticklabels())]):
+        ticklabel.set_color(tickcolor)
 
-    fig.add_trace(vertical_color_bar, row=1, col=1)
-    fig.add_trace(heatmap, row=1, col=2)
-    fig.add_trace(horizontal_color_bar, row=2, col=2)
-
-    keys = dict(zip(ROMAN, CHR_COLORS_HEX))
-    ticktext_chr = [get_color(v, k) for k, v in keys.items()]
-
-    fig.update_layout(
-        title=title,
-        width=width,
-        height=height,
-        xaxis=dict(
-            showticklabels=False
-        ),
-        yaxis=dict(
-            autorange="reversed",
-            tickmode='array',
-            tickvals=chr_ticks_pos[::-1],
-            ticktext=ticktext_chr[::-1],
-            tickfont=dict(size=14)
-        ),
-        xaxis2=dict(
-            autorange=True,
-            showticklabels=False
-        ),
-        yaxis2=dict(
-            autorange="reversed",
-            showticklabels=False
-        ),
-        xaxis4=dict(
-            tickmode='array',
-            tickvals=chr_ticks_pos,
-            ticktext=ticktext_chr,
-            tickfont=dict(size=14),
-            ticks=""
-        ),
-        yaxis4=dict(
-            showticklabels=False
-        ),
-    )
+    ax.set_title(title)
 
     if log_scale:
-        fig.add_annotation(
-            text="Log Scale",
-            xref="paper", yref="paper",
-            x=1.02, y=0,
-            showarrow=False,
-            font=dict(size=12),
-            xanchor='left',
-            yanchor='top'
-        )
-    fig.write_image(outpath, format=plot_format, scale=2)
+        plt.figtext(0.99, 0.01, "Log Scale", horizontalalignment='right')
 
+    plt.savefig(outpath, format=plot_format, bbox_inches='tight')
+    plt.close()
