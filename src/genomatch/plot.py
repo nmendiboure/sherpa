@@ -6,6 +6,9 @@ import matplotlib.pyplot as plt
 from numpy.lib.npyio import NpzFile
 from plotly import graph_objects as go
 from plotly.subplots import make_subplots
+from matplotlib.colors import ListedColormap, BoundaryNorm
+import matplotlib.patches as mpatches
+from numpy import load as np_load
 
 import genomatch.common.utils as utils
 
@@ -215,16 +218,21 @@ def plot_trajectories(
     plt.savefig(output_path, format=plot_format)
     plt.close()
 
+
 def plot_occupancy(
-        occupancy_npz: NpzFile | str,
-        outdir: str,
-        plot_format: str = "png"
+    occupancy_npz: NpzFile | str,
+    outdir: str,
+    plot_format: str = "png",
+    dpi: int = DPI
 ) -> None:
 
+
+    # Load data from the NPZ file if a file path is provided
     if isinstance(occupancy_npz, str):
-        occupancy_npz = np.load(occupancy_npz, allow_pickle=True)
+        occupancy_npz = np_load(occupancy_npz, allow_pickle=True)
 
     mat = occupancy_npz["occupancy"]
+    # If the matrix is empty or invalid, exit early
     if np.max(mat) == 0 or np.isnan(np.max(mat)):
         return
 
@@ -235,103 +243,145 @@ def plot_occupancy(
     capture_every = occupancy_npz["capture_every"][0]
     c_id = occupancy_npz["cell_id"][0]
 
+    # Create a 1D array to mark RAD54 (5) and RDH54 (6) positions along the filament
     prot54_positions = np.zeros(mat.shape[1], dtype="int16")
     prot54_positions[rad54_positions.ravel()] = 5
     prot54_positions[rdh54_positions.ravel()] = 6
 
     output_path = join(outdir, f"{flt_name}_occupancy_states_cell_{c_id}.{plot_format}")
 
+    # Define colors for the occupancy states (0..4)
     colors_mat_all = {
-        0: 'rgb(255,255,255)',  # White for free site
-        1: 'rgb(10,130,200)',  # Light blue for heterologous, not invaded
-        2: 'rgb(50,200,100)',  # Light green for homologous, not invaded
-        3: 'rgb(0,0,255)',  # Blue for heterologous, invaded
-        4: 'rgb(60,120,60)'  # Dark green for homologous, invaded
+        0: (1.0, 1.0, 1.0),             # White: "Free site"
+        1: (10/255, 130/255, 200/255),  # Light blue: "Heterologous"
+        2: (50/255, 200/255, 100/255),  # Light green: "Homologous"
+        3: (0.0, 0.0, 1.0),             # Blue: "Hetero D-loop"
+        4: (60/255, 120/255, 60/255),   # Dark green: "Homo D-loop"
     }
+
+    # Define colors for RAD54 (5) and RDH54 (6)
     colors_prot54 = {
-        5: 'rgb(255,69,0)',  # Red for RAD54
-        6: 'rgb(255,165,0)'  # Orange for RDH54
+        5: (1.0, 69/255, 0.0),    # Orange-red: "RAD54"
+        6: (1.0, 165/255, 0.0),   # Orange: "RDH54"
     }
 
-    colors_mat = {k: v for k, v in colors_mat_all.items() if k in np.unique(mat)}
-    heatmap_data = go.Heatmap(
-        z=mat,
-        colorscale=[[i / np.max(mat), c] for i, c in colors_mat.items()],
-        showscale=False,
+    # Text labels for all states
+    labels_dict = {
+        0: "Free site",
+        1: "Heterologous",
+        2: "Homologous",
+        3: "Hetero D-loop",
+        4: "Homo D-loop",
+        5: "RAD54",
+        6: "RDH54",
+    }
+
+    # Determine which occupancy states actually appear in 'mat'
+    unique_states_mat = np.unique(mat)
+    states_mat_in_data = sorted(s for s in colors_mat_all.keys() if s in unique_states_mat)
+
+    # Determine which protein states (RAD54/RDH54) actually appear
+    unique_prot54_states = np.unique(prot54_positions)
+    states_prot54_in_data = sorted(s for s in colors_prot54.keys() if s in unique_prot54_states)
+
+    # Build a discrete colormap only for the states that appear in the matrix
+    # Example: if mat only has states [0,2,3], then states_mat_in_data = [0,2,3].
+    if len(states_mat_in_data) == 0:
+        # No valid occupancy states to display; exit to avoid errors
+        return
+
+    cmap_list = [colors_mat_all[s] for s in states_mat_in_data]
+    # Create boundaries around each integer state: [state-0.5, state+0.5]
+    boundaries = [states_mat_in_data[0] - 0.5] + \
+                 [s + 0.5 for s in states_mat_in_data]
+    # E.g., if states_mat_in_data=[0,1,2,3,4], boundaries=[-0.5,0.5,1.5,2.5,3.5,4.5]
+    cmap = ListedColormap(cmap_list)
+    norm = BoundaryNorm(boundaries, len(cmap_list))
+
+    # Create the figure and axis
+    fig, ax = plt.subplots(figsize=(DEFAULT_WIDTH/dpi, DEFAULT_HEIGHT/dpi), dpi=dpi)
+
+    # Show the occupancy matrix with imshow
+    im = ax.imshow(
+        mat,
+        cmap=cmap,
+        norm=norm,
+        origin='upper',  # so row 0 is at the top
+        aspect='auto',
+        interpolation='nearest'
     )
 
+    # Scatter plot for RAD54 / RDH54 positions
     non_zero_indices = np.nonzero(prot54_positions)[0]
-    x_data = non_zero_indices
-    y_data = np.full(len(non_zero_indices), 0)
-    colors_data = [colors_prot54[pos] for pos in prot54_positions[non_zero_indices]]
+    if len(non_zero_indices) > 0:
+        x_data = non_zero_indices
+        # y=0 means top row in the matrix coordinate system
+        y_data = np.zeros_like(x_data)
+        # Assign the correct color to each protein state
+        colors_data = [colors_prot54[pos] for pos in prot54_positions[non_zero_indices]]
+        # Plot them as squares (marker='s')
+        ax.scatter(
+            x_data, y_data,
+            c=colors_data,
+            s=100,
+            marker='s',
+            edgecolors='none',
+        )
 
-    prot54_scatter = go.Scatter(
-        x=x_data, y=y_data, mode='markers', marker=dict(color=colors_data, size=14), showlegend=False)
-
-    fig = go.Figure(data=[heatmap_data, prot54_scatter])
-    fig.update_layout(
-        title=dict(text=f"Occupancy matrix of {flt_name}, cell {c_id}", font=dict(size=32), x=0.5, y=0.99),
-        width=DEFAULT_WIDTH,
-        height=DEFAULT_HEIGHT,
-        margin=dict(l=100, r=20, t=120, b=80),
-        plot_bgcolor='rgb(255,255,255)'
+    # Title
+    ax.set_title(
+        f"Occupancy matrix of {flt_name}, cell {c_id}",
+        fontsize=20,
+        pad=20
     )
 
-    fig.update_xaxes(
-        title=dict(text='ssDNA filament length (nt)', font=dict(size=28)),
-        range=[0, mat.shape[1]],
-        tickfont=dict(size=22)
-    )
+    # X-axis settings
+    ax.set_xlim([0, mat.shape[1]])
+    ax.set_xlabel("ssDNA filament length (nt)", fontsize=16)
+    ax.tick_params(axis='x', labelsize=12)
 
-    y_range = [mat.shape[0], 0]
+    # Invert Y-axis so that 0 is at the top
+    ax.set_ylim([mat.shape[0], 0])
+    ax.set_ylabel("Time (no. unit)", fontsize=16)
+
+    # Customize Y ticks: a tick every 100 rows, reversed
     y_tickvals = np.arange(0, mat.shape[0], 100)[::-1]
-    y_ticktext = np.array([str(i * capture_every) for i in y_tickvals])
-    fig.update_yaxes(
-        title=dict(text='Time (no. unit)', font=dict(size=28)),
-        range=y_range,
-        tickmode='array',
-        tickvals=y_tickvals,
-        ticktext=y_ticktext,
-        tickfont=dict(size=18)
-    )
+    y_ticktext = [str(i * capture_every) for i in y_tickvals]
+    ax.set_yticks(y_tickvals)
+    ax.set_yticklabels(y_ticktext, fontsize=12)
 
-    legend_x, legend_y = 0.05, 1.06
-    square_size = 0.026
-    gap = 0.10
+    # Build a legend only for the states that appear in the data
+    states_all_in_data = states_mat_in_data + states_prot54_in_data
+    legend_handles = []
+    for state in states_all_in_data:
+        # Decide if it's from the occupancy map or from the protein states
+        if state in colors_mat_all:
+            color = colors_mat_all[state]
+        else:
+            color = colors_prot54[state]
+        label = labels_dict[state]
+        patch = mpatches.Patch(color=color, label=label)
+        legend_handles.append(patch)
 
-    all_colors = colors_mat | colors_prot54
-    for i, (state, color) in enumerate(all_colors.items()):
-        fig.add_shape(type="rect",
-                      x0=legend_x + i * (square_size + gap),
-                      x1=legend_x + square_size + i * (square_size + gap),
-                      y0=legend_y, y1=legend_y + square_size,
-                      xref="paper", yref="paper",
-                      fillcolor=color,
-                      line=dict(width=0))
+    if len(legend_handles) > 0:
+        # Place the legend above the plot
+        ax.legend(
+            handles=legend_handles,
+            loc='upper center',
+            bbox_to_anchor=(0.5, 1.15),
+            fancybox=True,
+            shadow=False,
+            ncol=len(legend_handles),  # Or a fixed number if you prefer
+            fontsize=12
+        )
 
-        fig.add_shape(type="rect",
-                      x0=legend_x + i * (square_size + gap),
-                      x1=legend_x + square_size + i * (square_size + gap),
-                      y0=legend_y, y1=legend_y + square_size,
-                      xref="paper", yref="paper",
-                      fillcolor=color,
-                      line=dict(color="black", width=1))
+    # Tight layout to avoid clipping
+    plt.tight_layout()
 
-        fig.add_annotation(x=legend_x + i * (square_size + gap),
-                           y=legend_y,
-                           xref="paper", yref="paper",
-                           text={0: "Free site",
-                                 1: "Heterologous",
-                                 2: "Homologous",
-                                 3: "Hetero D-loop",
-                                 4: "Homo D-loop",
-                                 5: "RAD54",
-                                 6: "RDH54"}[state],
-                           showarrow=False,
-                           xanchor="left",
-                           font=dict(size=20, family="Arial"))
+    # Save the figure
+    plt.savefig(output_path, format=plot_format, dpi=120)
+    plt.close(fig)
 
-    fig.write_image(output_path, format=plot_format, scale=1.4)
 
 
 def plot_hic_map(
