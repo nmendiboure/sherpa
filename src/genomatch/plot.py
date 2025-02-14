@@ -5,7 +5,6 @@ import matplotlib.pyplot as plt
 from numpy import load as np_load
 from numpy.lib.npyio import NpzFile
 from matplotlib.colors import ListedColormap, BoundaryNorm
-from matplotlib.gridspec import GridSpec
 import matplotlib.patches as mpatches
 
 import genomatch.common.utils as utils
@@ -84,7 +83,7 @@ def plot_bins_heatmap(
         plot_format: str = "png",
         dpi: int = DPI
 ) -> None:
-    # Prepare the matrix for plotting
+    # Prepare the matrix for plotting.
     mat = mat.astype(np.float64)
     mat[mat <= sieve] = np.nan
     if log_scale:
@@ -98,14 +97,21 @@ def plot_bins_heatmap(
     # Determine matrix dimensions.
     n_y, n_bins = z.shape
 
-    # Create figure and GridSpec layout.
+    # Create a figure with a GridSpec that reserves 95% height for the heatmap and 5% for the chromosome bar.
     fig = plt.figure(figsize=(width, height), dpi=dpi)
-    gs = GridSpec(nrows=2, ncols=1, height_ratios=[0.97, 0.03], hspace=0.02)
-    ax_heat = fig.add_subplot(gs[0])
-    ax_bar = fig.add_subplot(gs[1])
+    gs = fig.add_gridspec(nrows=2, ncols=2,
+                          width_ratios=[0.95, 0.05],
+                          height_ratios=[19, 1],  # about 95% for row0 (heatmap) and 5% for row1 (chromosome bar)
+                          hspace=0.02, wspace=0.02)
 
-    # Use an explicit extent so that both images (heatmap and chromosome bar) share [0, n_bins] in x.
-    heat_extent = [0, n_bins, n_y, 0]  # x from 0 to n_bins, y from n_y to 0 (flipped)
+    # Define axes:
+    # ax_heat: Main heatmap; ax_cbar: Colorbar for the heatmap; ax_bar: Chromosome color bar below the heatmap.
+    ax_heat = fig.add_subplot(gs[0, 0])
+    ax_cbar = fig.add_subplot(gs[0, 1])
+    ax_bar = fig.add_subplot(gs[1, 0])
+
+    # Use an explicit extent so that the heatmap image spans 0 to n_bins in the x-axis.
+    heat_extent = [0, n_bins, n_y, 0]  # x from 0 to n_bins, y reversed for proper orientation
     im = ax_heat.imshow(
         z,
         extent=heat_extent,
@@ -122,12 +128,11 @@ def plot_bins_heatmap(
     # Set y-axis ticks using the timepoints and capture_every.
     y_labels = np.linspace(0, timepoints, 8, dtype=int) // capture_every * capture_every
     y_tickpos = np.interp(y_labels, [0, timepoints], [0, n_y])
-
     ax_heat.set_yticks(y_tickpos)
     ax_heat.set_yticklabels(y_labels, fontsize=22)
 
-    # Add a colorbar for the heatmap.
-    cbar = fig.colorbar(im, ax=ax_heat, pad=0.01)
+    # Add a colorbar for the heatmap on ax_cbar.
+    cbar = fig.colorbar(im, cax=ax_cbar)
     cbar.ax.tick_params(labelsize=22)
     cbar.set_label(colorbar_label, fontsize=22)
 
@@ -159,23 +164,25 @@ def plot_bins_heatmap(
 
     rgb_colors = np.array([hex_to_rgb(c) for c in x_colors]).reshape(1, n_bins, 3)
 
-    # Set extent for the color bar to exactly match the x-limits: [0, n_bins]
+    # Display the chromosome color bar.
     ax_bar.imshow(rgb_colors, aspect='auto', extent=[0, n_bins, 0, 1])
     ax_bar.set_yticks([])
 
-    # Set x-axis ticks for chromosome divisions on the lower axis.
+    # Set x-axis ticks for chromosome divisions on ax_bar.
     ax_bar.set_xticks(chr_ticks_pos)
-    tick_labels = [f"{chr_num + 1}" for chr_num in chr_ticks]
-    ax_bar.set_xticklabels(tick_labels, fontsize=16)
-    for label in ax_bar.get_xticklabels():
+    chr_roman = [f"{ROMAN[chr_num]}" for chr_num in chr_ticks]
+
+    ax_bar.set_xticklabels(chr_roman, fontsize=22)
+    for ii_l, label in enumerate(ax_bar.get_xticklabels()):
         try:
-            chr_index = int(label.get_text()) - 1
+            chr_index =  ii_l
         except Exception:
             chr_index = 0
         label.set_color(CHR_COLORS_HEX[chr_index % len(CHR_COLORS_HEX)])
+        label.set_fontweight('bold')
     ax_bar.tick_params(axis='x', length=0)
 
-    # Ensure both subplots have identical x-axis limits.
+    # Ensure that both axes share the same x-axis limits.
     ax_heat.set_xlim(0, n_bins)
     ax_bar.set_xlim(0, n_bins)
 
@@ -184,8 +191,7 @@ def plot_bins_heatmap(
         f"{filament_name} {attr} contacts per chromosome bins over time",
         fontsize=28
     )
-    plt.setp(ax_heat.get_xticklabels(), visible=False)
-    plt.subplots_adjust(left=0.10, right=0.98, top=0.90, bottom=0.10)
+    plt.subplots_adjust(left=0.10, right=0.9, top=0.92, bottom=0.06)
 
     # Save the final figure.
     output_path = join(plots_dir, f"{filament_name}_{attr}.{plot_format}")
