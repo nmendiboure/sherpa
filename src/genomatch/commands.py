@@ -96,7 +96,8 @@ def prepare_simulation_data(args):
     check_if_exists(path_to_yaml)
     check_if_exists(path_to_fasta)
     check_if_exists(path_to_kmerus)
-    check_if_exists(path_to_outdir)
+
+    os.makedirs(path_to_outdir, exist_ok=True)
 
     path_to_outdir = os.path.join(path_to_outdir, current_time)
     os.makedirs(path_to_outdir, exist_ok=True)
@@ -120,6 +121,7 @@ def prepare_simulation_data(args):
 
     filament: fl.Filament = fl.Filament(name=flt_name, sequence=flt_sequence, ksize=ksize)
     filament.set_kmers(kmerus)
+
     filament.set_dsb(dsb_bin_idx=dsb_bin_idx, hicmat=hicmap)
     logger.info(f"ssDNA Rad51 filament {filament.name} of size {filament.size} created")
     return _DATA, genome, filament, path_to_outdir

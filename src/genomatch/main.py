@@ -24,8 +24,8 @@ The subcommands are:
                             of the simulation into tar.gz file so that it can be easily shared or archived
 
     kmerize                 Generate k-mers index using shhicstuff (pipeline output profile),
-                            genome of reference and seuqnece of NPF of interest.
-                            This step is crucial for memo-ization (cache) to speed up the
+                            genome of reference and sequence of NPF of interest.
+                            This step is crucial for memoization (cache) to speed up the
                             search process main step.
 
     profile                 Profile one simulation of the homology search process.

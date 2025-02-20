@@ -2,7 +2,6 @@ import time
 import random
 import numpy as np
 from itertools import product
-import plotly.graph_objs as go
 from numpy.lib.npyio import NpzFile
 
 import genomatch.classes.dloop as dl
@@ -10,6 +9,8 @@ import genomatch.classes.donor as dn
 import genomatch.classes.track as tr
 import genomatch.classes.genome as gn
 import genomatch.classes.fragment as fg
+import genomatch.plot as pl
+from genomatch.plot import plot_kmers_distribution
 
 DEFAULT_WIDTH = 1920
 DEFAULT_HEIGHT = 1080
@@ -765,111 +766,9 @@ class Filament(object):
             resection_end = n_timepoints
         return resection_end
 
-    def scatter_plot_kmers_distribution(self, path: str, mean: bool = True, median: bool = True) -> None:
-        """
-        Create a scatter plot of the distribution of kmers and save it to a file.
+    def scatter_plot_kmers_distribution(self, path: str) -> None:
+        plot_kmers_distribution(occurrences=self.kmers_tot_occ, outpath=path, ksize=self.ksize)
 
-        Parameters
-        ----------
-        path : str
-            output name and path.
-        mean : bool, optional
-            If True, mean line is drawn on the plot.
-        median : bool, optional
-            If True, median line is drawn on the plot.
-        """
-
-        occ = self.kmers_tot_occ
-        uid = np.arange(len(occ))
-        micro_size = self.ksize
-        mean_val = np.mean(occ)
-        median_val = np.median(occ)
-
-        fig = go.Figure()
-        fig.add_trace(go.Scatter(
-            x=uid,
-            y=occ,
-            mode='lines+markers',
-            marker=dict(size=3),
-            line=dict(color='dodgerblue', width=1),
-            name="Data"
-        ))
-
-        annotations = []
-        if mean:
-            fig.add_shape(type="line",
-                          x0=0, y0=mean_val, x1=len(occ), y1=mean_val,
-                          line=dict(color='red', width=1.5, dash='dash'),
-                          name="mean")
-            annotations.append(
-                dict(
-                    x=len(occ) + 50,
-                    y=mean_val,
-                    xref="x",
-                    yref="y",
-                    text="mean",
-                    showarrow=False,
-                    font=dict(color="red", size=22)
-                )
-            )
-        if median:
-            fig.add_shape(type="line",
-                          x0=0, y0=median_val, x1=len(occ), y1=median_val,
-                          line=dict(color='green', width=1.5, dash='dash'),
-                          name="median")
-            annotations.append(
-                dict(
-                    x=len(occ) + 50,
-                    y=median_val,
-                    xref="x",
-                    yref="y",
-                    text="median",
-                    showarrow=False,
-                    font=dict(color="green", size=22)
-                )
-            )
-
-        fig.update_layout(
-            title=dict(
-                text=f"kmers of size {micro_size} occurrence's distribution in the whole genome",
-                font=dict(size=30)  # Augmentation de la taille du titre
-            ),
-            xaxis_title=dict(
-                text="kmer's position",
-                font=dict(size=26)  # Augmentation de la taille des labels d'axes
-            ),
-            yaxis_title=dict(
-                text="Number of occurrences in the genome",
-                font=dict(size=26)  # Augmentation de la taille des labels d'axes
-            ),
-            xaxis=dict(
-                showgrid=False,
-                linecolor='black',
-                zeroline=False,
-                tickfont=dict(size=24)  # Taille des ticks
-            ),
-            yaxis=dict(
-                showgrid=False,
-                linecolor='black',
-                zeroline=False,
-                tickfont=dict(size=24)  # Taille des ticks
-            ),
-            plot_bgcolor='rgba(0,0,0,0)',
-            width=DEFAULT_WIDTH,
-            height=DEFAULT_HEIGHT,
-            legend=dict(
-                x=1.02,
-                y=1,
-                bgcolor='rgba(255, 255, 255, 0.7)',
-                bordercolor='black',
-                borderwidth=1,
-                orientation="v",
-                traceorder="normal",
-                font=dict(size=24)
-            ),
-            annotations=annotations
-        )
-        fig.write_image(path)
 
     def set_dsb(self, dsb_bin_idx: int, hicmat: np.array) -> None:
         self.dsb_bin_id = dsb_bin_idx

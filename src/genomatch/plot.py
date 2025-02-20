@@ -9,8 +9,6 @@ import matplotlib.patches as mpatches
 
 import genomatch.common.utils as utils
 
-DEFAULT_WIDTH_PLOTLY = 1600
-DEFAULT_HEIGHT_PLOTLY = 1000
 DEFAULT_WIDTH_MATPLOTLIB = 22
 DEFAULT_HEIGHT_MATPLOTLIB = 14
 DPI = 96
@@ -198,34 +196,121 @@ def plot_bins_heatmap(
     plt.savefig(output_path, format=plot_format, dpi=dpi)
     plt.close(fig)
 
-def plot_trajectories(
+
+def plot_hic_map(
         mat: np.ndarray,
-        attr: str,
-        filament_name: str,
-        filament_size: int,
-        cell_id: int,
-        outdir: str,
-        plot_format: str = "png",
+        bins: list[str],
+        title: str = "",
+        outpath: str = "",
+        log_scale: bool = False,
+        vmin: float = 0.,
+        vmax: float = None,
         width: int = DEFAULT_WIDTH_MATPLOTLIB,
         height: int = DEFAULT_HEIGHT_MATPLOTLIB,
-        dpi: int = DPI
+        color_scale: str = DEFAULT_COLOR_SCALE,
+        plot_format: str = "png"
 ) -> None:
 
-    output_path = os.path.join(outdir, f"{filament_name}_{attr}_{cell_id}.{plot_format}")
-    y_max = filament_size if "n_bp" in attr else np.max(mat)
-    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
-    ax.plot(np.arange(len(mat)), mat, color='blue', label=f': {filament_name} cell {cell_id}')
-    ax.set_facecolor('white')
-    fig.patch.set_facecolor('white')
-    ax.set_title(f"Trajectory of {filament_name}, cell {cell_id}", fontsize=22, pad=20)
-    ax.set_xlabel("Time (no. unit)", fontsize=20, labelpad=25)
-    ax.set_ylabel(f"{attr} count", fontsize=20, labelpad=25)
-    ax.tick_params(axis='both', labelsize=18)
-    ax.grid(True, color='lightgray')
-    ax.set_ylim(0, y_max)
-    plt.tight_layout()
-    plt.savefig(output_path, format=plot_format)
+    def _log10_1p(x):
+        return np.log1p(x) / np.log(10)
+
+    z = mat.astype(np.float64)
+    if log_scale:
+        z = _log10_1p(z)
+        if vmin > 0:
+            z[z < _log10_1p(vmin)] = np.nan
+        if vmax is not None:
+            z[z > _log10_1p(vmax)] = _log10_1p(vmax)
+
+    fig, ax = plt.subplots(figsize=(width, height), dpi=DPI)
+    cax = ax.matshow(z, cmap=color_scale, vmin=vmin, vmax=vmax)
+    fig.colorbar(cax)
+
+    x_colors = []
+    chr_ticks = []
+    chr_ticks_pos = []
+    prev_chr = None
+    chr_start = 0
+    n_bins = len(bins)
+
+    for iib_, b in enumerate(bins):
+        chr_num = int(b.split(":")[0]) - 1
+        x_colors.append(CHR_COLORS_HEX[chr_num % len(CHR_COLORS_HEX)])
+        if prev_chr != chr_num:
+            if prev_chr is not None:
+                chr_ticks_pos.append((iib_ + chr_start) / 2)
+            chr_ticks.append(chr_num + 1)
+            chr_start = iib_
+            prev_chr = chr_num
+    chr_ticks_pos.append((n_bins + chr_start) / 2)
+
+    ax.set_xticks(chr_ticks_pos)
+    ax.set_xticklabels(chr_ticks)
+    ax.set_yticks(chr_ticks_pos)
+    ax.set_yticklabels(chr_ticks)
+
+    for ticklabel, tickcolor in zip(ax.get_xticklabels(), x_colors[::len(x_colors) // len(ax.get_xticklabels())]):
+        ticklabel.set_color(tickcolor)
+    for ticklabel, tickcolor in zip(ax.get_yticklabels(), x_colors[::len(x_colors) // len(ax.get_yticklabels())]):
+        ticklabel.set_color(tickcolor)
+
+    ax.set_title(title)
+
+    if log_scale:
+        plt.figtext(0.99, 0.01, "Log Scale", horizontalalignment='right')
+
+    plt.savefig(outpath, format=plot_format, bbox_inches='tight')
     plt.close()
+
+
+def plot_kmers_distribution(
+        occurrences: np.array,
+        outpath: str,
+        ksize: int,
+        mean: bool = True,
+        median: bool = True
+) -> None:
+        """
+        Create a scatter plot of the distribution of kmers and save it to a file.
+        """
+
+        occ = occurrences
+        uid = np.arange(len(occ))
+        mean_val = np.mean(occ)
+        median_val = np.median(occ)
+
+        fig, ax = plt.subplots(figsize=(DEFAULT_WIDTH_MATPLOTLIB, DEFAULT_HEIGHT_MATPLOTLIB), dpi=DPI)
+
+        ax.scatter(uid, occ, s=3, color='dodgerblue', label="Data")
+        ax.plot(uid, occ, color='dodgerblue', linewidth=1)
+
+        if mean:
+            ax.axhline(y=mean_val, color='red', linestyle='--', linewidth=1.5, label='mean')
+            ax.text(len(occ) + 50, mean_val, 'mean', color='red', fontsize=22)
+
+        if median:
+            ax.axhline(y=median_val, color='green', linestyle='--', linewidth=1.5, label='median')
+            ax.text(len(occ) + 50, median_val, 'median', color='green', fontsize=22)
+
+        ax.set_title(f"kmers of size {ksize} occurrence's distribution in the whole genome", fontsize=30)
+        ax.set_xlabel("kmer's position", fontsize=26)
+        ax.set_ylabel("Number of occurrences in the genome", fontsize=26)
+
+        ax.tick_params(axis='x', labelsize=24)
+        ax.tick_params(axis='y', labelsize=24)
+
+        ax.grid(False)
+        ax.spines['top'].set_visible(False)
+        ax.spines['right'].set_visible(False)
+        ax.spines['left'].set_color('black')
+        ax.spines['bottom'].set_color('black')
+
+        ax.legend(loc='upper right', fontsize=24, frameon=True, framealpha=0.7, borderpad=1, borderaxespad=1)
+
+        fig.tight_layout()
+        fig.savefig(outpath)
+        plt.close(fig)
+
 
 
 def plot_occupancy(
@@ -395,67 +480,31 @@ def plot_occupancy(
 
 
 
-def plot_hic_map(
+def plot_trajectories(
         mat: np.ndarray,
-        bins: list[str],
-        title: str = "",
-        outpath: str = "",
-        log_scale: bool = False,
-        vmin: float = 0.,
-        vmax: float = None,
+        attr: str,
+        filament_name: str,
+        filament_size: int,
+        cell_id: int,
+        outdir: str,
+        plot_format: str = "png",
         width: int = DEFAULT_WIDTH_MATPLOTLIB,
         height: int = DEFAULT_HEIGHT_MATPLOTLIB,
-        color_scale: str = DEFAULT_COLOR_SCALE,
-        plot_format: str = "png"
+        dpi: int = DPI
 ) -> None:
 
-    def _log10_1p(x):
-        return np.log1p(x) / np.log(10)
-
-    z = mat.astype(np.float64)
-    if log_scale:
-        z = _log10_1p(z)
-        if vmin > 0:
-            z[z < _log10_1p(vmin)] = np.nan
-        if vmax is not None:
-            z[z > _log10_1p(vmax)] = _log10_1p(vmax)
-
-    fig, ax = plt.subplots(figsize=(width, height), dpi=DPI)
-    cax = ax.matshow(z, cmap=color_scale, vmin=vmin, vmax=vmax)
-    fig.colorbar(cax)
-
-    x_colors = []
-    chr_ticks = []
-    chr_ticks_pos = []
-    prev_chr = None
-    chr_start = 0
-    n_bins = len(bins)
-
-    for iib_, b in enumerate(bins):
-        chr_num = int(b.split(":")[0]) - 1
-        x_colors.append(CHR_COLORS_HEX[chr_num % len(CHR_COLORS_HEX)])
-        if prev_chr != chr_num:
-            if prev_chr is not None:
-                chr_ticks_pos.append((iib_ + chr_start) / 2)
-            chr_ticks.append(chr_num + 1)
-            chr_start = iib_
-            prev_chr = chr_num
-    chr_ticks_pos.append((n_bins + chr_start) / 2)
-
-    ax.set_xticks(chr_ticks_pos)
-    ax.set_xticklabels(chr_ticks)
-    ax.set_yticks(chr_ticks_pos)
-    ax.set_yticklabels(chr_ticks)
-
-    for ticklabel, tickcolor in zip(ax.get_xticklabels(), x_colors[::len(x_colors) // len(ax.get_xticklabels())]):
-        ticklabel.set_color(tickcolor)
-    for ticklabel, tickcolor in zip(ax.get_yticklabels(), x_colors[::len(x_colors) // len(ax.get_yticklabels())]):
-        ticklabel.set_color(tickcolor)
-
-    ax.set_title(title)
-
-    if log_scale:
-        plt.figtext(0.99, 0.01, "Log Scale", horizontalalignment='right')
-
-    plt.savefig(outpath, format=plot_format, bbox_inches='tight')
+    output_path = os.path.join(outdir, f"{filament_name}_{attr}_{cell_id}.{plot_format}")
+    y_max = filament_size if "n_bp" in attr else np.max(mat)
+    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
+    ax.plot(np.arange(len(mat)), mat, color='blue', label=f': {filament_name} cell {cell_id}')
+    ax.set_facecolor('white')
+    fig.patch.set_facecolor('white')
+    ax.set_title(f"Trajectory of {filament_name}, cell {cell_id}", fontsize=22, pad=20)
+    ax.set_xlabel("Time (no. unit)", fontsize=20, labelpad=25)
+    ax.set_ylabel(f"{attr} count", fontsize=20, labelpad=25)
+    ax.tick_params(axis='both', labelsize=18)
+    ax.grid(True, color='lightgray')
+    ax.set_ylim(0, y_max)
+    plt.tight_layout()
+    plt.savefig(output_path, format=plot_format)
     plt.close()
