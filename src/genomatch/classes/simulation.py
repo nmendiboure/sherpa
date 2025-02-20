@@ -1,19 +1,21 @@
-import os
-import yaml
+""" Simulation class for the simulation of the homology search process """
 import copy
+import os
 import random
-import numpy as np
-from mpi4py import MPI
-from os.path import join
 from datetime import datetime
 from itertools import accumulate
+from os.path import join
 
+import numpy as np
+from mpi4py import MPI
+
+import genomatch.classes.donor as dn
 import genomatch.classes.filament as fl
 import genomatch.classes.genome as gn
-import genomatch.classes.donor as dn
 import genomatch.classes.track as tr
 import genomatch.common.log as log
 import genomatch.plot as plot
+import yaml
 
 logger = log.logger
 
@@ -24,20 +26,21 @@ SIZE = COMM.Get_size()
 
 
 def check_if_exists(path: str) -> bool:
+    """ Check if a file exists """
     return os.path.exists(path)
 
 
-class Simu(object):
-
+class Simu:
+    """ Simulation class for the simulation of the homology search process """
     def __init__(
-            self,
-            uid: int,
-            cell_id: int,
-            dataset: dict,
-            genome: gn.Genome,
-            filament: fl.Filament,
-            outdir: str,
-            make_plot: bool = False
+        self,
+        uid: int,
+        cell_id: int,
+        dataset: dict,
+        genome: gn.Genome,
+        filament: fl.Filament,
+        outdir: str,
+        make_plot: bool = False,
     ):
 
         self.filament: fl.Filament = copy.deepcopy(filament)
@@ -105,15 +108,23 @@ class Simu(object):
             new_donor.strand = d["strand"]
             new_donor.start = d["start"]
             new_donor.end = d["end"]
-            new_donor.set_positions(bin_size=self.binsize, genome=self.genome, k_size=self.ksize)
+            new_donor.set_positions(
+                bin_size=self.binsize, genome=self.genome, k_size=self.ksize
+            )
             self.donors.append(new_donor)
             self.donors_names.append(new_donor.name)
             self.donor_to_idx[new_donor.name] = ii_d
             self.idx_to_donor[ii_d] = new_donor.name
 
         # filament
-        self.filament.set_occupancy(n_timepoints=self.n_timepoints, every=self.capture_every)
-        self.filament.place_prot54(n_rad54=self.n_rad54, n_rdh54=self.n_rdh4, rad54_footprint=self.rad54_footprint)
+        self.filament.set_occupancy(
+            n_timepoints=self.n_timepoints, every=self.capture_every
+        )
+        self.filament.place_prot54(
+            n_rad54=self.n_rad54,
+            n_rdh54=self.n_rdh4,
+            rad54_footprint=self.rad54_footprint,
+        )
 
         # tracker of simulation dynamics
         self.tracker = tr.SingleTrack(
@@ -124,18 +135,19 @@ class Simu(object):
             capture=self.capture_every,
             bins=self.bins_names,
             donors=self.donors_names,
-            dsb_bin_id=self.filament.dsb_bin_id
+            dsb_bin_id=self.filament.dsb_bin_id,
         )
 
         # logging files and tracability
         copy_yaml_path = join(self.location, str(self.hash) + ".yaml")
 
         if not os.path.exists(copy_yaml_path):
-            yaml.dump(dataset, open(copy_yaml_path, "w"), default_flow_style=False)
+            with open(copy_yaml_path, "w", encoding="utf-8") as file:
+                yaml.dump(dataset, file, default_flow_style=False)
 
         bin_file = join(self.location, "bins.yaml")
         if not os.path.exists(bin_file):
-            with open(bin_file, "w") as f:
+            with open(bin_file, "w", encoding="utf-8") as f:
                 yaml.dump(self.bins_names, f, default_flow_style=False)
 
     @staticmethod
@@ -148,15 +160,19 @@ class Simu(object):
             self.seed = parameters["force_seed"]
         else:
             seed0 = parameters["seed_zero"]
-            self.seed = seed0 + self.hash % 2 ** 32 - 1 + self.cell_id
+            self.seed = seed0 + self.hash % 2**32 - 1 + self.cell_id
 
         np.random.seed(self.seed)
         random.seed(self.seed)
 
     def run(self):
+        """main function to run the simulation"""
         now = datetime.now()
         dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
-        logger.info(f"[START] SIMU: {self.hash} :: SEED: {self.seed} :: PROCESS: {RANK} :: CELL {self.cell_id} :: {dt_string}")
+        logger.info(
+            "[START] SIMU: %s :: SEED: %s :: PROCESS: %s :: CELL %s :: %s",
+            self.hash, self.seed, RANK, self.cell_id, dt_string
+        )
 
         records_dir: str = join(self.location, "records")
         plots_dir: str = join(self.location, "plots")
@@ -166,7 +182,7 @@ class Simu(object):
         t_start = self.filament.resection(
             n_timepoints=self.n_timepoints,
             exo1_speed_bph=self.exo1_speed_bph,
-            tot_time_h=self.tot_time_h
+            tot_time_h=self.tot_time_h,
         )
 
         t_end = self.n_timepoints
@@ -174,7 +190,7 @@ class Simu(object):
         self.filament.update_open_sites_full()
         recombination = False
 
-        r_move_array = np.random.rand(t_end-t_start+1)
+        r_move_array = np.random.rand(t_end - t_start + 1)
         r_move_idx = 0
 
         for t in range(t_start, t_end):
@@ -193,17 +209,19 @@ class Simu(object):
 
             # filament actions dynamics
             a, b, c, d, e = 1, 1, 1, 2, 1
-            h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = self.filament.get_total_trials(a, b, c, d, e)
+            h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = (
+                self.filament.get_total_trials(a, b, c, d, e)
+            )
             self.tracker.actions["attempts"][t] = h_trials
             p1, p2, p3, p4, p5, _ = Simu._get_trials_proportions(
-                h_free, h_bound, h_ext, h_dloop, 2*h_dloop, h_rpa
+                h_free, h_bound, h_ext, h_dloop, 2 * h_dloop, h_rpa
             )
 
             rr = np.random.rand(4 * h_trials)
             r_trial_array = rr[:h_trials]
-            r_kon1_array = rr[h_trials:2 * h_trials]
-            r_koff1_array = rr[2 * h_trials:3 * h_trials]
-            r_kext_array = rr[3 * h_trials:4 * h_trials]
+            r_kon1_array = rr[h_trials : 2 * h_trials]
+            r_koff1_array = rr[2 * h_trials : 3 * h_trials]
+            r_kext_array = rr[3 * h_trials : 4 * h_trials]
 
             r_kon1_idx = 0
             r_koff1_idx = 0
@@ -217,21 +235,17 @@ class Simu(object):
                             genome=self.genome,
                             t=t,
                             donors=self.donors,
-                            track=self.tracker
+                            track=self.tracker,
                         )
                     r_kon1_idx += 1
 
-
                 elif r_trial < p2:
-                        r_koff1 = r_koff1_array[r_koff1_idx]
-                        if r_koff1 < self.koff1:
-                            self.filament.fragment_disruption(
-                                t=t,
-                                r_koff1=r_koff1,
-                                koff1=self.koff1,
-                                track=self.tracker
-                            )
-                        r_koff1_idx += 1
+                    r_koff1 = r_koff1_array[r_koff1_idx]
+                    if r_koff1 < self.koff1:
+                        self.filament.fragment_disruption(
+                            t=t, r_koff1=r_koff1, koff1=self.koff1, track=self.tracker
+                        )
+                    r_koff1_idx += 1
 
                 elif r_trial < p3:
                     r_kext = r_kext_array[r_kext_idx]
@@ -243,7 +257,7 @@ class Simu(object):
                             t=t,
                             crosslink_d=self.crosslink_density,
                             mm_rad51_every=self.mm_rad51_every,
-                            mm_rad54=self.mm_rad54
+                            mm_rad54=self.mm_rad54,
                         )
 
                 elif r_trial < p4:
@@ -251,15 +265,12 @@ class Simu(object):
                         t=t,
                         koff2=self.koff2,
                         crosslink_d=self.crosslink_density,
-                        track=self.tracker
+                        track=self.tracker,
                     )
 
                 elif r_trial < p5:
                     recombination = self.filament.recombine(
-                        donors=self.donors,
-                        t=t,
-                        kre=self.kre,
-                        track=self.tracker
+                        donors=self.donors, t=t, kre=self.kre, track=self.tracker
                     )
 
                     if recombination:
@@ -279,8 +290,12 @@ class Simu(object):
                 break
 
         self.tracker.summarize()
-        yaml_stat_path = join(records_dir, f"{self.filament.name}_track_stats_cell_{self.cell_id}.yaml")
-        npz_traj_path = join(records_dir, f"{self.filament.name}_track_traj_cell_{self.cell_id}.npz")
+        yaml_stat_path = join(
+            records_dir, f"{self.filament.name}_track_stats_cell_{self.cell_id}.yaml"
+        )
+        npz_traj_path = join(
+            records_dir, f"{self.filament.name}_track_traj_cell_{self.cell_id}.npz"
+        )
         self.tracker.save_stat(yaml_stat_path)
         self.tracker.save_traj(npz_traj_path)
 
@@ -288,8 +303,14 @@ class Simu(object):
             # individual trajectory plot
             npz_traj = np.load(npz_traj_path, allow_pickle=True)
             _possible_plots: list[str] = [
-                "n_bp_associated", "n_bp_homologous", "n_bp_heterologous",
-                "kon1", "koff1", "koff2", "kext", "attempts"
+                "n_bp_associated",
+                "n_bp_homologous",
+                "n_bp_heterologous",
+                "kon1",
+                "koff1",
+                "koff2",
+                "kext",
+                "attempts",
             ]
 
             for attr in self.plot_types:
@@ -302,21 +323,23 @@ class Simu(object):
                     filament_size=self.filament.size,
                     cell_id=self.cell_id,
                     outdir=plots_dir,
-                    plot_format=self.plot_format
+                    plot_format=self.plot_format,
                 )
 
             # occupancy matrix
-            occu_npz_path = join(records_dir, f"{self.filament.name}_occupancy_matrix_cell_{self.cell_id}.npz")
+            occu_npz_path = join(
+                records_dir,
+                f"{self.filament.name}_occupancy_matrix_cell_{self.cell_id}.npz",
+            )
             self.filament.occupancy.save(
                 c_id=self.cell_id,
                 path=occu_npz_path,
                 rad54mat=self.filament.rad54_matrix,
-                rdh54mat=self.filament.rdh54_matrix
+                rdh54mat=self.filament.rdh54_matrix,
             )
 
             if "occupancy_states_cell" in self.plot_types:
                 plot.plot_occupancy(occu_npz_path, plots_dir, self.plot_format)
-
 
             if "bins_contacts_cell" in self.plot_types:
                 plot.plot_bins_heatmap(
@@ -327,11 +350,16 @@ class Simu(object):
                     plots_dir=plots_dir,
                     capture_every=self.capture_every,
                     timepoints=self.n_timepoints,
-                    plot_format=self.plot_format
+                    plot_format=self.plot_format,
                 )
             logger.info(
-                f"[PLOTS] SIMU: {self.hash} :: SEED: {self.seed} :: PROCESS: {RANK} :: CELL {self.cell_id} :: {dt_string}")
+                "[PLOTS] SIMU: %s :: SEED: %s :: PROCESS: %s :: CELL %s :: %s",
+                self.hash, self.seed, RANK, self.cell_id, dt_string
+            )
 
         now = datetime.now()
         dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
-        logger.info(f"[ END ] SIMU: {self.hash} :: SEED: {self.seed} :: PROCESS: {RANK} :: CELL {self.cell_id} :: {dt_string}")
+        logger.info(
+            "[ END ] SIMU: %s :: SEED: %s :: PROCESS: %s :: CELL %s :: %s",
+            self.hash, self.seed, RANK, self.cell_id, dt_string
+        )

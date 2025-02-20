@@ -1,26 +1,27 @@
-import os
+""" Command line interface for the genomatch package """
 import copy
-import yaml
-import shutil
-import hashlib
-import tarfile
 import cProfile
+import hashlib
 import itertools
+import os
+import shutil
+import tarfile
 import traceback
+from datetime import datetime
+
 import numpy as np
 import pandas as pd
-from mpi4py import MPI
 from docopt import docopt
-from datetime import datetime
+from mpi4py import MPI
 from numpy.lib.npyio import NpzFile
 
-
-import genomatch.kmerization as km
-import genomatch.common.log as log
 import genomatch.aggregate as ag
-import genomatch.classes.simulation as sm
-import genomatch.classes.genome as ge
 import genomatch.classes.filament as fl
+import genomatch.classes.genome as ge
+import genomatch.classes.simulation as sm
+import genomatch.common.log as log
+import genomatch.kmerization as km
+import yaml
 
 logger = log.logger
 
@@ -36,6 +37,7 @@ TERMINATE = 3
 ERROR = 4
 
 def compress(simdir: str, rm: bool = False):
+    """Compress the outputs of the simulation into tar.gz file so that it can be easily shared or archived"""
     records_dir = os.path.join(simdir, "records")
     plots_dir = os.path.join(simdir, "plots")
     with tarfile.open(records_dir + ".tar.gz", 'w:gz') as ts_tar:
@@ -48,29 +50,32 @@ def compress(simdir: str, rm: bool = False):
         shutil.rmtree(records_dir)
         shutil.rmtree(plots_dir)
 
-    logger.info(f"Simulation {os.path.basename(simdir)} fully compressed")
+    logger.info("Simulation %s fully compressed", os.path.basename(simdir))
 
     extract_script_text = """
 #!/usr/bin/env sh
 # Extract plots compressed files (.tar.gz) in each simulation directory
-find . -type f -name "plots.tar.gz" -execdir sh -c 'mkdir -p ./plots && tar -xzvf {} -C ./plots' \;
+r'find . -type f -name "plots.tar.gz" -execdir sh -c \'mkdir -p ./plots && tar -xzvf {} -C ./plots\' \\;'
 """
-    with open(os.path.join(simdir, "extract-plots.sh"), "w") as extract_script:
+    with open(os.path.join(simdir, "extract-plots.sh"), "w", encoding="utf-8") as extract_script:
         extract_script.write(extract_script_text)
 
 
 def get_hash_uid(data: dict) -> int:
+    """Generate a unique identifier for the simulation"""
     data_string = "".join([str(value) for value in data.values()])
     uid = int(hashlib.sha256(data_string.encode()).hexdigest(), 16) % 10 ** 10
     return uid
 
 
 def check_if_exists(path: str) -> None:
+    """Check if the file exists"""
     if not os.path.exists(path):
         raise FileNotFoundError(f"File not found: {path}")
 
 
 def create_dataset(data: dict) -> list[dict]:
+    """Create a list of datasets from the YAML file"""
     list_datasets: list[dict] = []
     params = data["parameters"]
     list_params = {k: v for k, v in params.items() if isinstance(v, list)}
@@ -80,7 +85,7 @@ def create_dataset(data: dict) -> list[dict]:
         param_combinations = list(itertools.product(*list_params.values()))
         param_keys = list(list_params.keys())
 
-        for i, combo in enumerate(param_combinations):
+        for combo in param_combinations:
             new_params = fixed_params.copy()
             new_params.update(dict(zip(param_keys, combo)))
             new_data = data.copy()
@@ -112,17 +117,18 @@ def prepare_simulation_data(args):
     os.makedirs(path_to_outdir, exist_ok=True)
     shutil.copy(path_to_yaml, path_to_outdir)
 
-    _DATA = yaml.safe_load(open(path_to_yaml))
+    with open(path_to_yaml, encoding='utf-8') as yaml_file:
+        yaml_data = yaml.safe_load(yaml_file)
 
-    binning = _DATA["parameters"]["binsize"]
-    ksize = _DATA["parameters"]["ksize"]
+    binning = yaml_data["parameters"]["binsize"]
+    ksize = yaml_data["parameters"]["ksize"]
 
     kmerus: NpzFile = np.load(path_to_kmerus, allow_pickle=True)
-    hicmap: np.array(float) = kmerus['hic']
+    hicmap: np.array(float) = kmerus['hic'] # type: ignore
     genome: ge.Genome = ge.Genome(path_to_fasta, binning)
 
     # Creating filament
-    flt_conf = _DATA["filament"]
+    flt_conf = yaml_data["filament"]
     flt_name, flt_sequence = flt_conf["name"], flt_conf["sequence"]
     dsb_chr, dsb_pos = flt_conf["dsb_pos"].split(":")
     dsb_bin = dsb_chr + ":" + str(int(dsb_pos) // binning * binning)
@@ -132,8 +138,8 @@ def prepare_simulation_data(args):
     filament.set_kmers(kmerus)
 
     filament.set_dsb(dsb_bin_idx=dsb_bin_idx, hicmat=hicmap)
-    logger.info(f"ssDNA Rad51 filament {filament.name} of size {filament.size} created")
-    return _DATA, genome, filament, path_to_outdir
+    logger.info("ssDNA Rad51 filament %s of size %s created", filament.name, filament.size)
+    return yaml_data, genome, filament, path_to_outdir
 
 
 class AbstractCommand:
@@ -386,12 +392,12 @@ class Run(AbstractCommand):
         filament = COMM.bcast(filament, root=0)
         path_to_outdir = COMM.bcast(path_to_outdir, root=0)
 
-        for ii_d, (dataset, uid) in enumerate(zip(list_datasets, list_hash)):
+        for dataset, uid in zip(list_datasets, list_hash):
             simulation_dir = os.path.join(path_to_outdir, f"{uid}")
             Run.run_one_dataset(n_cells, cells_to_plots, dataset, uid, genome, filament, path_to_outdir)
 
             if RANK == 0:
-                logger.info(f"Simulation {uid} done. {n_cells} all completed")
+                logger.info("Simulation %s done. %s all completed", uid, n_cells)
 
             if self.args["--aggregate"]:
                 ag.main(
@@ -432,6 +438,7 @@ class Run(AbstractCommand):
 
     @staticmethod
     def run_with_mpi(n_cells, cells_to_plots, dataset, uid, genome, filament, path_to_outdir):
+        """Run the simulations with MPI on the number of cells."""
         status = MPI.Status()
         if RANK == 0:
             task_list = list(range(n_cells))
@@ -454,7 +461,7 @@ class Run(AbstractCommand):
                     closed_workers += 1
 
                 elif tag == ERROR:
-                    logger.error(f"[MASTER] Worker {source} crashed with traceback:\n{data}")
+                    logger.error("[MASTER] Worker %s crashed with traceback:\n%s", source, data)
 
         else:
             while True:
@@ -480,7 +487,7 @@ class Run(AbstractCommand):
                         COMM.send(None, dest=0, tag=TERMINATE)
                         break
 
-                except Exception:
+                except (RuntimeError, ValueError, TypeError):
                     full_trace = traceback.format_exc()
                     COMM.send(full_trace, dest=0, tag=ERROR)
                     break
