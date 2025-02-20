@@ -50,6 +50,15 @@ def compress(simdir: str, rm: bool = False):
 
     logger.info(f"Simulation {os.path.basename(simdir)} fully compressed")
 
+    extract_script_text = """
+#!/usr/bin/env sh
+# Extract plots compressed files (.tar.gz) in each simulation directory
+find . -type f -name "plots.tar.gz" -execdir sh -c 'mkdir -p ./plots && tar -xzvf {} -C ./plots' \;
+"""
+    with open(os.path.join(simdir, "extract-plots.sh"), "w") as extract_script:
+        extract_script.write(extract_script_text)
+
+
 def get_hash_uid(data: dict) -> int:
     data_string = "".join([str(value) for value in data.values()])
     uid = int(hashlib.sha256(data_string.encode()).hexdigest(), 16) % 10 ** 10
