@@ -1,19 +1,20 @@
 #!/bin/bash
 
 # Set home directory and data directories
-FASTA=/home/nicolas/Documents/data/genomatch/inputs/S288c-Lys2.fa
-KMERUS=/home/nicolas/Documents/data/genomatch/inputs/S288c-Lys2_kmerus_20kb.npz
-YAML=/home/nicolas/Documents/projects/genomatch/yaml/Lys2.yaml
-OUTDIR=/home/nicolas/Documents/data/genomatch/outputs
+
+DOCUMENTS=/home/adminico/Documents/
+
+FASTA=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2.fa
+KMERUS=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2_kmerus_20kb.npz
+YAML=$DOCUMENTS/projects-src/genomatch/yaml/Lys2.yaml
+OUTDIR=$DOCUMENTS/projects-data/genomatch/outputs
 
 NUMEXPR_MAX_THREADS=20
-CPU=8
+CPU=16
 
 # Activate the conda environment
 # shellcheck disable=SC1090
-#source ~/miniforge3/etc/profile.d/conda.sh
-
-source /mnt/56659411-fe0d-40c1-862a-8e4becb9acd8/miniforge3/etc/profile.d/conda.sh
+source ~/miniforge3/etc/profile.d/conda.sh
 conda activate genomatch_env
 
 export NUMEXPR_MAX_THREADS=$NUMEXPR_MAX_THREADS
