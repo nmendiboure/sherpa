@@ -1,15 +1,16 @@
-import time
 import random
-import numpy as np
+import time
 from itertools import product
+
+import numpy as np
 from numpy.lib.npyio import NpzFile
+from numpy.typing import NDArray
 
 import genomatch.classes.dloop as dl
 import genomatch.classes.donor as dn
-import genomatch.classes.track as tr
-import genomatch.classes.genome as gn
 import genomatch.classes.fragment as fg
-import genomatch.plot as pl
+import genomatch.classes.genome as gn
+import genomatch.classes.track as tr
 from genomatch.plot import plot_kmers_distribution
 
 DEFAULT_WIDTH = 1920
@@ -17,7 +18,7 @@ DEFAULT_HEIGHT = 1080
 RAD51_SIZE_NT = 3
 
 
-class Filament(object):
+class Filament:
 
     @classmethod
     def default(cls):
@@ -32,44 +33,55 @@ class Filament(object):
         self.ksize: int = ksize
         self.kmer_spacing: int = RAD51_SIZE_NT - self.ksize % RAD51_SIZE_NT
         self.n_kmer_sites = self.size - ksize + 1
-        self.kmer_sites: np.array(int) = np.arange(self.n_kmer_sites, dtype=np.uint16)
+        self.kmer_sites: NDArray[np.uint16] = np.arange(
+            self.n_kmer_sites, dtype=np.uint16
+        )
 
-        self._open_sites_mask: np.array(bool) = np.zeros(self.n_kmer_sites, dtype=np.bool)
-        self._open_sites: np.array(int) = np.arange(self.n_kmer_sites, dtype=np.uint16)
+        self._open_sites_mask: NDArray[np.bool_] = np.zeros(
+            self.n_kmer_sites, dtype=np.bool_
+        )
+        self._open_sites: NDArray[np.uint16] = np.arange(
+            self.n_kmer_sites, dtype=np.uint16
+        )
 
-        self.hicmap: np.array(float) = np.zeros((500, 500), dtype=np.float64)
+        self.hicmap: NDArray[np.float64] = np.zeros((500, 500), dtype=np.float64)
         self.current_bin_id: int = 0
         self.dsb_bin_id: int = 0
         self.location_type: str = "proximal"
 
         self.kmers_index: dict[str, np.array] = {}
-        self.kmers_list: list[str] = [str.lower(self.sequence[i: i + self.ksize]) for i in range(self.n_kmer_sites)]
-        self.kmers_tot_occ: np.array(int) = np.zeros(self.n_kmer_sites, dtype=np.uint32)
+        self.kmers_list: list[str] = [
+            str.lower(self.sequence[i : i + self.ksize])
+            for i in range(self.n_kmer_sites)
+        ]
+        self.kmers_tot_occ: NDArray[np.uint32] = np.zeros(
+            self.n_kmer_sites, dtype=np.uint32
+        )
         self.kmers_occ_freq_matrix: np.ndarray = np.array([], dtype=np.float64)
         self.kmers_x_hic_matrix_cum = np.array([], dtype=np.float64)
         self.kmers_x_hic_matrix_cum_proximal = np.array([], dtype=np.float64)
-        self.kmers_x_hic_proba: np.array(float) = np.zeros(self.size, dtype=np.bool)
+        self.kmers_x_hic_proba: NDArray[np.float64] = np.zeros(self.size, dtype=np.bool)
 
-        self.fragments: dict[int: fg.Fragment] = {}
-        self.dloops: dict[int: dl.Dloop] = {}
+        self.fragments: dict[int : fg.Fragment] = {}
+        self.dloops: dict[int : dl.Dloop] = {}
         self.extending: list[int] = []
-        self.rpa_sites: list[np.array] = []
+        self.rpa_sites: list[NDArray] = []
 
         self.occupancy: tr.Occupancy = tr.Occupancy.default()
 
         self.n_rad54: int = 0
         self.n_rdh54: int = 0
         self.rad54_footprint: int = 0
-        self.prot54_locked_sites: np.array(int) = np.array([], dtype=np.uint16)
+        self.prot54_locked_sites: NDArray[np.int16] = np.array([], dtype=np.uint16)
         self.prot54_matrix: np.ndarray = np.array([], dtype=np.uint16)
         self.rad54_matrix: np.ndarray = np.array([], dtype=np.uint16)
         self.rdh54_matrix: np.ndarray = np.array([], dtype=np.uint16)
-        self.prot54_3_prime_array: np.array(int) = np.array([], dtype=np.uint16)
-        self.prot54_5_prime_array: np.array(int) = np.array([], dtype=np.uint16)
-        self.rad54_3_prime_array: np.array(int) = np.array([], dtype=np.uint16)
-        self.rad54_5_prime_array: np.array(int) = np.array([], dtype=np.uint16)
-        self.rdh54_3_prime_array: np.array(int) = np.array([], dtype=np.uint16)
-        self.rdh54_5_prime_array: np.array(int) = np.array([], dtype=np.uint16)
+        self.prot54_3_prime_array: NDArray[np.int16] = np.array([], dtype=np.uint16)
+        self.prot54_5_prime_array: NDArray[np.int16] = np.array([], dtype=np.uint16)
+        self.rad54_3_prime_array: NDArray[np.int16] = np.array([], dtype=np.uint16)
+        self.rad54_5_prime_array: NDArray[np.int16] = np.array([], dtype=np.uint16)
+        self.rdh54_3_prime_array: NDArray[np.int16] = np.array([], dtype=np.uint16)
+        self.rdh54_5_prime_array: NDArray[np.int16] = np.array([], dtype=np.uint16)
 
     def bind_rad51_on_filament(self, kon2: float) -> None:
         if not self.rpa_sites:
@@ -90,7 +102,9 @@ class Filament(object):
         self.update_open_sites_full()
         return
 
-    def dloop_disruption(self, t: int, koff2: float, crosslink_d: int, track: tr.SingleTrack) -> None:
+    def dloop_disruption(
+        self, t: int, koff2: float, crosslink_d: int, track: tr.SingleTrack
+    ) -> None:
 
         if not self.dloops:
             return
@@ -122,7 +136,9 @@ class Filament(object):
             track.trajectories[f"{dloop.donor_name}_n_dloops"][t] -= 1
             track.trajectories[f"{dloop.donor_name}_n_bp_dloops"][t] -= dloop.size
             track.trajectories["n_bp_homologous_dloops"][t] -= dloop.size
-            updated_dlc = track.trajectories[f"{dloop.donor_name}_n_bp_dloops"][t] / crosslink_d
+            updated_dlc = (
+                track.trajectories[f"{dloop.donor_name}_n_bp_dloops"][t] / crosslink_d
+            )
             if updated_dlc < 1:
                 track.trajectories[f"{dloop.donor_name}_DLC"][t] = updated_dlc
         else:
@@ -132,12 +148,15 @@ class Filament(object):
         self.rpa_sites.append(locked_rad51_sites)
         self.dloops.pop(dloop.uid)
 
-
-    def dloop_formation(self, fragment: fg.Fragment, crosslink_d: int, t: int, track: tr.SingleTrack) -> None:
+    def dloop_formation(
+        self, fragment: fg.Fragment, crosslink_d: int, t: int, track: tr.SingleTrack
+    ) -> None:
         # We create a new dloop from the fragment
         # rad54 translocation toward a roadblock
         # (another rad54 or rdh5, or the end of the filament)
-        dloop_start, roadblock, roadblock_type = self.find_5_prime_roablock(fragment.end)
+        dloop_start, roadblock, roadblock_type = self.find_5_prime_roablock(
+            fragment.end
+        )
         new_dloop = dl.Dloop(
             start=dloop_start,
             end=fragment.end,
@@ -147,7 +166,7 @@ class Filament(object):
             d_strand=fragment.donor_strand,
             d_end=fragment.donor_end,
             d_bin=fragment.donor_bin,
-            d_name=fragment.donor_name
+            d_name=fragment.donor_name,
         )
 
         ##  Update filament occupancy
@@ -163,11 +182,17 @@ class Filament(object):
             track.trajectories["n_homologous_dloops"][t] += 1
             track.trajectories["n_bp_homologous_dloops"][t] += new_dloop.size
             track.trajectories["n_bp_homologous"][t] += new_dloop.size
-            track.trajectories[f"{new_dloop.donor_name}_n_bp_associated"][t] += new_dloop.size
+            track.trajectories[f"{new_dloop.donor_name}_n_bp_associated"][
+                t
+            ] += new_dloop.size
             track.trajectories[f"{new_dloop.donor_name}_n_dloops"][t] += 1
-            track.trajectories[f"{new_dloop.donor_name}_n_bp_dloops"][t] += new_dloop.size
+            track.trajectories[f"{new_dloop.donor_name}_n_bp_dloops"][
+                t
+            ] += new_dloop.size
             if track.trajectories[f"{new_dloop.donor_name}_DLC"][t] < 1:
-                track.trajectories[f"{new_dloop.donor_name}_DLC"][t] += new_dloop.size / crosslink_d
+                track.trajectories[f"{new_dloop.donor_name}_DLC"][t] += (
+                    new_dloop.size / crosslink_d
+                )
 
         else:
             # Add dloop new information
@@ -185,7 +210,9 @@ class Filament(object):
                 track.trajectories["n_fragments"][t] -= 1
                 track.trajectories["n_bp_associated"][t] -= frag.size
                 if frag.donor_name != "H":
-                    track.trajectories[f"{frag.donor_name}_n_bp_associated"][t] -= frag.size
+                    track.trajectories[f"{frag.donor_name}_n_bp_associated"][
+                        t
+                    ] -= frag.size
                     track.trajectories["n_bp_homologous"][t] -= frag.size
                 else:
                     track.trajectories["n_bp_heterologous"][t] -= frag.size
@@ -196,14 +223,13 @@ class Filament(object):
         # update the open sites
         self.update_open_sites_lite(new_dloop.positions)
 
-
     def extension_rad51(
-            self,
-            fragment: fg.Fragment,
-            genome: gn.Genome,
-            track: tr.SingleTrack,
-            t: int,
-            mm_rad51_every: int
+        self,
+        fragment: fg.Fragment,
+        genome: gn.Genome,
+        track: tr.SingleTrack,
+        t: int,
+        mm_rad51_every: int,
     ):
 
         stop = ""
@@ -213,7 +239,9 @@ class Filament(object):
 
         recombinase = "rad51"
         fragment_starts: list[int] = list(self.fragments.keys())
-        donor_chr_seq: str = genome.chr_sequences[fragment.donor_chr][fragment.donor_strand]
+        donor_chr_seq: str = genome.chr_sequences[fragment.donor_chr][
+            fragment.donor_strand
+        ]
         rdh54_5_prime = self.rdh54_5_prime_array
         rad54_5_prime = self.rad54_5_prime_array
 
@@ -230,7 +258,7 @@ class Filament(object):
                 break
 
             if fragment_pos in rdh54_5_prime:
-                stop = 'rdh54'
+                stop = "rdh54"
                 break
 
             if fragment_pos in rad54_5_prime:
@@ -238,11 +266,11 @@ class Filament(object):
                 break
 
             if donor_pos >= len(donor_chr_seq):
-                stop = 'donor_end'
+                stop = "donor_end"
                 break
 
             if fragment_pos >= self.size:
-                stop = 'filament_end'
+                stop = "filament_end"
                 break
 
             f = self.sequence[fragment_pos]
@@ -255,7 +283,7 @@ class Filament(object):
                     if distance_mm > mm_rad51_every:
                         fragment.mismatches.append(fragment_pos)
                     else:
-                        stop = 'mismatch'
+                        stop = "mismatch"
                         break
 
             fragment.sequence += f
@@ -275,15 +303,17 @@ class Filament(object):
         return stop, recombinase
 
     def extension_rad54(
-            self,
-            fragment: fg.Fragment,
-            genome: gn.Genome,
-            track: tr.SingleTrack,
-            t: int,
-            mm_rad54: int
+        self,
+        fragment: fg.Fragment,
+        genome: gn.Genome,
+        track: tr.SingleTrack,
+        t: int,
+        mm_rad54: int,
     ):
 
-        donor_chr_seq: str = genome.chr_sequences[fragment.donor_chr][fragment.donor_strand]
+        donor_chr_seq: str = genome.chr_sequences[fragment.donor_chr][
+            fragment.donor_strand
+        ]
         rad54_start = fragment.end + 1
         rad54_stop = rad54_start + self.rad54_footprint - 1
 
@@ -297,11 +327,11 @@ class Filament(object):
             donor_pos += 1
 
             if fragment_pos > rad54_stop:
-                stop = 'rad54'
+                stop = "rad54"
                 break
 
             if donor_pos >= len(donor_chr_seq):
-                stop = 'donor_end'
+                stop = "donor_end"
                 break
 
             f = self.sequence[fragment_pos]
@@ -310,7 +340,7 @@ class Filament(object):
                 mm_counter += 1
                 fragment.mismatches.append(fragment_pos)
                 if mm_counter > mm_rad54:
-                    stop = 'mismatch'
+                    stop = "mismatch"
                     break
 
             fragment.sequence += f
@@ -329,15 +359,14 @@ class Filament(object):
 
         return stop
 
-
     def extension(
-            self, 
-            genome: gn.Genome, 
-            track: tr.SingleTrack, 
-            t: int,
-            crosslink_d: int, 
-            mm_rad51_every: int, 
-            mm_rad54: int
+        self,
+        genome: gn.Genome,
+        track: tr.SingleTrack,
+        t: int,
+        crosslink_d: int,
+        mm_rad51_every: int,
+        mm_rad54: int,
     ) -> None:
 
         if not self.extending:
@@ -361,10 +390,7 @@ class Filament(object):
             # protein, we can start the D-loop formation
             if fragment.edge == "rad54":
                 self.dloop_formation(
-                    fragment=fragment,
-                    t=t,
-                    track=track,
-                    crosslink_d=crosslink_d
+                    fragment=fragment, t=t, track=track, crosslink_d=crosslink_d
                 )
                 return
 
@@ -387,7 +413,9 @@ class Filament(object):
         track.actions["kext"][t] += 1
 
         # 3 prime side extension (right)
-        stop, recombinase = self.extension_rad51(fragment, genome, track, t, mm_rad51_every)
+        stop, recombinase = self.extension_rad51(
+            fragment, genome, track, t, mm_rad51_every
+        )
 
         # if a Rad54 is triggered, we switch the extension to Rad54
         # Rad54 doesn't work using triplet / step. It's a one shot extension
@@ -400,10 +428,11 @@ class Filament(object):
         if fragment.size > fragment_initial_size:
             self.update_open_sites_lite(fragment.positions)
 
-
     def find_5_prime_roablock(self, fragment_end) -> tuple[int, int, str]:
         rad54_index = np.where(self.prot54_3_prime_array == fragment_end)[0][0]
-        roadblock: int = self.prot54_3_prime_array[rad54_index - 1] if rad54_index > 0 else 0
+        roadblock: int = (
+            self.prot54_3_prime_array[rad54_index - 1] if rad54_index > 0 else 0
+        )
         if roadblock in self.rad54_3_prime_array:
             roadblock_type = "rad54"
         elif roadblock in self.rdh54_3_prime_array:
@@ -418,7 +447,9 @@ class Filament(object):
 
         return dloop_start, roadblock, roadblock_type
 
-    def fragment_disruption(self, t: int, r_koff1: float, koff1: float, track: tr.SingleTrack) -> None:
+    def fragment_disruption(
+        self, t: int, r_koff1: float, koff1: float, track: tr.SingleTrack
+    ) -> None:
 
         if not self.fragments:
             return
@@ -430,7 +461,7 @@ class Filament(object):
             index = int(random.random() * n_fragments)
 
         fragment = list(self.fragments.values())[index]
-        adjusted_koff1: float = koff1 * self.ksize/fragment.size
+        adjusted_koff1: float = koff1 * self.ksize / fragment.size
 
         if r_koff1 >= adjusted_koff1:
             return
@@ -440,7 +471,9 @@ class Filament(object):
         track.trajectories["n_fragments"][t] -= 1
         track.trajectories["n_bp_associated"][t] -= fragment.size
         if fragment.donor_name != "H":
-            track.trajectories[f"{fragment.donor_name}_n_bp_associated"][t] -= fragment.size
+            track.trajectories[f"{fragment.donor_name}_n_bp_associated"][
+                t
+            ] -= fragment.size
             track.trajectories["n_bp_homologous"][t] -= fragment.size
         else:
             track.trajectories["n_bp_heterologous"][t] -= fragment.size
@@ -472,14 +505,13 @@ class Filament(object):
         kmers_proba /= kmers_proba.sum()
         self.kmers_x_hic_proba = kmers_proba
 
-
     def get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
         if kmer not in self.kmers_index:
             raise ValueError(f"Kmer {kmer} not found in the index.")
 
         all_candidates = self.kmers_index[kmer][
-            (self.kmers_index[kmer][:, 0] == chr_id) &
-            (self.kmers_index[kmer][:, 3] == bin_id)
+            (self.kmers_index[kmer][:, 0] == chr_id)
+            & (self.kmers_index[kmer][:, 3] == bin_id)
         ]
 
         n_candidates: int = len(all_candidates)
@@ -494,8 +526,9 @@ class Filament(object):
 
         return strand, pos
 
-    def get_total_trials(self, a: int, b: int, c: int, d: int, e: int) -> tuple[int, int, int, int, int, int]:
-
+    def get_total_trials(
+        self, a: int, b: int, c: int, d: int, e: int
+    ) -> tuple[int, int, int, int, int, int]:
         """
         Calculate the total number of trials per time point.
         h_free : maximum number of binding trials on the whole filament
@@ -513,7 +546,6 @@ class Filament(object):
         d. dloop (h_dloop) -> 2 pathways : can be dissociated (koff2) or trigger the recombination (kre)
         e. rpa site (h_rpa) -> 1 pathway : can be occupied by Rad51 (kon2)
         """
-
 
         open_sites = self.get_open_sites()
         # n_free is the number of kmers we can bind on the free portion of the NPF.
@@ -535,18 +567,11 @@ class Filament(object):
         return self._open_sites
 
     def kmer_sampling(
-            self,
-            genome: gn.Genome,
-            t: int,
-            donors: list[dn.Donor],
-            track: tr.SingleTrack
+        self, genome: gn.Genome, t: int, donors: list[dn.Donor], track: tr.SingleTrack
     ) -> None:
         """
-
-        """
-        """
         -------------------------------------------------------------------------
-        GENOME WIDE SEARCH KMER SEEDING 
+        GENOME WIDE SEARCH KMER SEEDING
         -------------------------------------------------------------------------
         """
 
@@ -558,7 +583,7 @@ class Filament(object):
         kmers_weights = self.kmers_x_hic_proba[open_sites]
         kmers_cumu_weights = np.cumsum(kmers_weights)
         x1 = random.random() * kmers_cumu_weights[-1]
-        idx = np.searchsorted(kmers_cumu_weights, x1, side='right')
+        idx = np.searchsorted(kmers_cumu_weights, x1, side="right")
         idx = min(int(idx), len(open_sites) - 1)
         match = open_sites[idx]
         kmer = self.kmers_list[match]
@@ -567,12 +592,14 @@ class Filament(object):
         bins_names: list[str] = genome.bins_names
         bins_cumu_weights = self.kmers_x_hic_matrix_cum
         x2 = random.random() * bins_cumu_weights[match, :][-1]
-        bin_idx = np.searchsorted(bins_cumu_weights[match, :], x2, side='right')
+        bin_idx = np.searchsorted(bins_cumu_weights[match, :], x2, side="right")
         bin_idx = min(int(bin_idx), len(bins_names) - 1)
         bin_ = bins_names[bin_idx]
         donor_chr = int(bin_.split(":")[0])
         donor_bin = int(bin_.split(":")[1])
-        donor_strand, donor_start = self.get_kmer_locus(kmer, chr_id=donor_chr, bin_id=donor_bin)
+        donor_strand, donor_start = self.get_kmer_locus(
+            kmer, chr_id=donor_chr, bin_id=donor_bin
+        )
 
         fragment = fg.Fragment(uid=match, sequence=kmer)
         fragment.creation_time = t
@@ -597,7 +624,9 @@ class Filament(object):
         track.trajectories["n_bp_associated"][t] += fragment.size
 
         if fragment.donor_name != "H":
-            track.trajectories[f"{fragment.donor_name}_n_bp_associated"][t] += fragment.size
+            track.trajectories[f"{fragment.donor_name}_n_bp_associated"][
+                t
+            ] += fragment.size
             track.trajectories["n_bp_homologous"][t] += fragment.size
         else:
             track.trajectories["n_bp_heterologous"][t] += fragment.size
@@ -619,7 +648,7 @@ class Filament(object):
         by considering the size of the proteins, in order to prevent overlapping of other proteins and D-loops.
 
         If the method fails to place all proteins on the filament within a given time limit,
-        it places as many as it can and updates the attributes accordingly.        """
+        it places as many as it can and updates the attributes accordingly."""
 
         self.n_rad54 = n_rad54
         self.n_rdh54 = n_rdh54
@@ -696,11 +725,7 @@ class Filament(object):
         self.prot54_locked_sites = np.sort(np.array(list(locked_sites), dtype=np.int16))
 
     def recombine(
-            self,
-            donors: list[dn.Donor],
-            t: int,
-            kre: float,
-            track: tr.SingleTrack
+        self, donors: list[dn.Donor], t: int, kre: float, track: tr.SingleTrack
     ) -> bool:
         """
         Determine the probability of starting an extension based on the given
@@ -732,12 +757,7 @@ class Filament(object):
         track.t_recombination = t
         return True
 
-    def resection(
-            self,
-            n_timepoints: int,
-            tot_time_h: int,
-            exo1_speed_bph: int
-    ) -> int:
+    def resection(self, n_timepoints: int, tot_time_h: int, exo1_speed_bph: int) -> int:
         """
         Determine the timepoint at which the resection process ends.
 
@@ -767,15 +787,18 @@ class Filament(object):
         return resection_end
 
     def scatter_plot_kmers_distribution(self, path: str) -> None:
-        plot_kmers_distribution(occurrences=self.kmers_tot_occ, outpath=path, ksize=self.ksize)
-
+        plot_kmers_distribution(
+            occurrences=self.kmers_tot_occ, outpath=path, ksize=self.ksize
+        )
 
     def set_dsb(self, dsb_bin_idx: int, hicmat: np.array) -> None:
         self.dsb_bin_id = dsb_bin_idx
         self.current_bin_id = dsb_bin_idx
         self.hicmap = hicmat
         viewpoint = self.hicmap[dsb_bin_idx, :]
-        self.kmers_x_hic_matrix_cum_proximal = np.cumsum(self.kmers_occ_freq_matrix * viewpoint, axis=1)
+        self.kmers_x_hic_matrix_cum_proximal = np.cumsum(
+            self.kmers_occ_freq_matrix * viewpoint, axis=1
+        )
 
         self.kmers_x_hic_matrix_cum = self.kmers_x_hic_matrix_cum_proximal
         kmers_proba = self.kmers_x_hic_matrix_cum[:, -1].copy()
@@ -785,15 +808,19 @@ class Filament(object):
     def set_kmers(self, kmerus: NpzFile):
         kmer_arrays = [kmerus[kmer] for kmer in self.kmers_list]
         self.kmers_tot_occ = np.array([arr.shape[0] for arr in kmer_arrays], dtype=int)
-        self.kmers_index = {kmer: arr for kmer, arr in zip(self.kmers_list, kmer_arrays)}
-        all_keys = [''.join(k) for k in product('atcg', repeat=self.ksize)]
+        self.kmers_index = {
+            kmer: arr for kmer, arr in zip(self.kmers_list, kmer_arrays)
+        }
+        all_keys = ["".join(k) for k in product("atcg", repeat=self.ksize)]
         all_keys.sort()
         kmer2index = {kmer: i for i, kmer in enumerate(all_keys)}
         submatrix_index = np.array([kmer2index[kmer] for kmer in self.kmers_list])
         self.kmers_occ_freq_matrix = kmerus["matrix"][submatrix_index]
 
     def set_occupancy(self, n_timepoints: int, every: int):
-        self.occupancy = tr.Occupancy(n_tp=n_timepoints, capture=every, flt_size=self.size, flt_name=self.name)
+        self.occupancy = tr.Occupancy(
+            n_tp=n_timepoints, capture=every, flt_size=self.size, flt_name=self.name
+        )
 
     def update_open_sites_full(self):
         """
@@ -807,8 +834,12 @@ class Filament(object):
         starts_array = []
         ends_array = []
         if self.fragments or self.dloops:
-            starts_array = [f.start for f in self.fragments.values()] + [d.start for d in self.dloops.values()]
-            ends_array = [f.end for f in self.fragments.values()] + [d.end for d in self.dloops.values()]
+            starts_array = [f.start for f in self.fragments.values()] + [
+                d.start for d in self.dloops.values()
+            ]
+            ends_array = [f.end for f in self.fragments.values()] + [
+                d.end for d in self.dloops.values()
+            ]
 
         starts_array = np.array(starts_array, dtype=np.int16)
         ends_array = np.array(ends_array, dtype=np.int16)
@@ -832,7 +863,6 @@ class Filament(object):
         self._open_sites_mask = ~occupancy
         self._open_sites = self.kmer_sites[self._open_sites_mask]
 
-
     def update_open_sites_lite(self, new_pos):
         n = self.ksize - 1
         s = self.kmer_spacing
@@ -843,14 +873,12 @@ class Filament(object):
         self._open_sites_mask[adjusted_start:adjusted_end] = False
         self._open_sites = self.kmer_sites[self._open_sites_mask]
 
-
     def update_records(
-            self,
-            t: int,
-            genome: gn.Genome,
-            track: tr.SingleTrack,
+        self,
+        t: int,
+        genome: gn.Genome,
+        track: tr.SingleTrack,
     ) -> None:
-        
         """
         Update the filament occupancy state and contact matrices based on the current state
         of fragments and D-loops. Count the number of contacts in every genome bins.
@@ -871,13 +899,20 @@ class Filament(object):
         """
 
         bins_to_idx: dict[str, int] = genome.bins_to_idx
-        occupancy_mapping: dict[tuple, int] = {(False, False): 1, (True, False): 2, (False, True): 3, (True, True): 4}
+        occupancy_mapping: dict[tuple, int] = {
+            (False, False): 1,
+            (True, False): 2,
+            (False, True): 3,
+            (True, True): 4,
+        }
 
         #   For each fragment, compute binding state and update occupancy state
         for fragment in self.fragments.values():
             occupancy_key: tuple[bool, bool] = (fragment.donor_name != "H", False)
             self.occupancy.mat[t, fragment.positions] = occupancy_mapping[occupancy_key]
-            fragment_bin_idx: int = bins_to_idx[f"{fragment.donor_chr}:{fragment.donor_bin}"]
+            fragment_bin_idx: int = bins_to_idx[
+                f"{fragment.donor_chr}:{fragment.donor_bin}"
+            ]
             track.bins_contacts["all"][t][fragment_bin_idx] += fragment.size
 
         #   For each dloop (zipped fragment)

@@ -22,7 +22,7 @@ class Genome(object):
         if fasta_path == "":
             return
 
-        genome_file = open(fasta_path, "r")
+        genome_file = open(fasta_path, "r", encoding="utf-8")
         self._name = genome_file.name.split("/")[-1].split(".")[0]
         self._binsize = binsize
 
@@ -37,11 +37,23 @@ class Genome(object):
         genome_file.close()
         self.chr_sequences = chr_sequences
         self.split_chr_in_bins()
-        logger.info(f"Successful creation of {self._name} genome")
+        logger.info("Successful creation of %s genome", self._name)
 
 
     @staticmethod
     def reverse_complement(sequence: Seq | str) -> Seq | str:
+        """
+        Generate the reverse complement of a given DNA sequence.
+
+        Args:
+            sequence (Seq | str): The DNA sequence to be reversed and complemented. 
+                                  It can be either a Biopython Seq object or a string.
+
+        Returns:
+            Seq | str: The reverse complement of the input sequence. 
+                       If the input was a string, the output will be a string. 
+                       If the input was a Seq object, the output will be a Seq object.
+        """
         if isinstance(sequence, str):
             sequence = Seq(sequence)
             reserse_complement = sequence.reverse_complement()
@@ -51,6 +63,18 @@ class Genome(object):
             return sequence.reverse_complement()
 
     def split_chr_in_bins(self):
+        """
+        Splits each chromosome into bins based on the specified bin size and updates the bin mappings.
+
+        This method divides each chromosome into bins of a specified size (_binsize) and generates
+        unique bin names for each bin. It then updates the following attributes:
+        - bins_names: A list of bin names.
+        - idx_to_bins: A dictionary mapping bin indices to bin names.
+        - bins_to_idx: A dictionary mapping bin names to bin indices.
+
+        Raises:
+            ValueError: If _binsize is not set before calling this method.
+        """
         if self._binsize is None:
             raise ValueError("Binsize must be set before splitting the genome in bins.")
         bin_counter: int = 0

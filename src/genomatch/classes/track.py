@@ -8,18 +8,27 @@ class SingleTrack(object):
 
     @classmethod
     def default(cls):
-        return cls(cell_id=0, fil_name="", fil_size=2000, tp=10000, capture=10, bins=[], donors=[], dsb_bin_id=0)
+        return cls(
+            cell_id=0,
+            fil_name="",
+            fil_size=2000,
+            tp=10000,
+            capture=10,
+            bins=[],
+            donors=[],
+            dsb_bin_id=0,
+        )
 
     def __init__(
-            self,
-            cell_id: int,
-            fil_name: str,
-            fil_size: int,
-            tp: int,
-            capture: int,
-            bins: list[str],
-            donors: list[str],
-            dsb_bin_id: int
+        self,
+        cell_id: int,
+        fil_name: str,
+        fil_size: int,
+        tp: int,
+        capture: int,
+        bins: list[str],
+        donors: list[str],
+        dsb_bin_id: int,
     ) -> None:
 
         self.id: int = cell_id
@@ -84,14 +93,23 @@ class SingleTrack(object):
             "n_kext": int(np.sum(self.actions["kext"])),
             "n_attempts": int(np.sum(self.actions["attempts"])),
             "n_moves": len(np.where(np.diff(self.actions["mobility"]) != 0)[0]),
-            "n_tp_proximal": len(np.where(self.actions["mobility"] == self.dsb_bin_id)[0]),
-            "n_tp_distal": len(np.where(self.actions["mobility"] != self.dsb_bin_id)[0]),
+            "n_tp_proximal": len(
+                np.where(self.actions["mobility"] == self.dsb_bin_id)[0]
+            ),
+            "n_tp_distal": len(
+                np.where(self.actions["mobility"] != self.dsb_bin_id)[0]
+            ),
         }
 
         final_trajectories: dict[str, any] = {}
         for k, v in self.trajectories.items():
             if self.t_recombination > -1:
-                final_trajectories[k] = np.hstack([np.cumsum(v[:self.t_recombination+1]), v[self.t_recombination+1:]])
+                final_trajectories[k] = np.hstack(
+                    [
+                        np.cumsum(v[: self.t_recombination + 1]),
+                        v[self.t_recombination + 1 :],
+                    ]
+                )
             else:
                 final_trajectories[k] = np.cumsum(v)
 
@@ -100,33 +118,48 @@ class SingleTrack(object):
         ### TRAJECTORIES
         trajectories_summary: dict[str, any] = {}
         for d in self.donors:
-            ten_percent = np.where(self.trajectories[f"{d}_n_bp_associated"] >= 0.1 * self.filament_size)[0]
+            ten_percent = np.where(
+                self.trajectories[f"{d}_n_bp_associated"] >= 0.1 * self.filament_size
+            )[0]
             ten_percent = int(ten_percent[0]) if ten_percent.any() else ""
             trajectories_summary[f"{d}_t_10percent_homology"] = ten_percent
 
-            twenty_five_percent = np.where(self.trajectories[f"{d}_n_bp_associated"] >= 0.25 * self.filament_size)[0]
-            twenty_five_percent = int(twenty_five_percent[0]) if twenty_five_percent.any() else ""
+            twenty_five_percent = np.where(
+                self.trajectories[f"{d}_n_bp_associated"] >= 0.25 * self.filament_size
+            )[0]
+            twenty_five_percent = (
+                int(twenty_five_percent[0]) if twenty_five_percent.any() else ""
+            )
             trajectories_summary[f"{d}_t_25percent_homology"] = twenty_five_percent
 
-            fifty_percent = np.where(self.trajectories[f"{d}_n_bp_associated"] >= 0.5 * self.filament_size)[0]
+            fifty_percent = np.where(
+                self.trajectories[f"{d}_n_bp_associated"] >= 0.5 * self.filament_size
+            )[0]
             fifty_percent = int(fifty_percent[0]) if fifty_percent.any() else ""
             trajectories_summary[f"{d}_t_50percent_homology"] = fifty_percent
 
-
         if self.trajectories["n_heterologous_dloops"].any():
             # general dloop stats
-            heterologous_dloops_idx = np.where(self.trajectories["n_heterologous_dloops"] > 0)[0]
-            avg_dloops_size = (self.trajectories["n_bp_heterologous_dloops"][heterologous_dloops_idx] /
-                               self.trajectories["n_heterologous_dloops"][heterologous_dloops_idx])
+            heterologous_dloops_idx = np.where(
+                self.trajectories["n_heterologous_dloops"] > 0
+            )[0]
+            avg_dloops_size = (
+                self.trajectories["n_bp_heterologous_dloops"][heterologous_dloops_idx]
+                / self.trajectories["n_heterologous_dloops"][heterologous_dloops_idx]
+            )
             avg_dloops_size = float(np.mean(avg_dloops_size))
             trajectories_summary["avg_heterologous_dloop_size"] = avg_dloops_size
         else:
             trajectories_summary["avg_heterologous_dloop_size"] = ""
 
         if self.trajectories["n_homologous_dloops"].any():
-            homologous_dloops_idx = np.where(self.trajectories["n_homologous_dloops"] > 0)[0]
-            avg_dloops_size = (self.trajectories["n_bp_homologous_dloops"][homologous_dloops_idx] /
-                               self.trajectories["n_homologous_dloops"][homologous_dloops_idx])
+            homologous_dloops_idx = np.where(
+                self.trajectories["n_homologous_dloops"] > 0
+            )[0]
+            avg_dloops_size = (
+                self.trajectories["n_bp_homologous_dloops"][homologous_dloops_idx]
+                / self.trajectories["n_homologous_dloops"][homologous_dloops_idx]
+            )
             avg_dloops_size = float(np.mean(avg_dloops_size))
             trajectories_summary["avg_homologous_dloop_size"] = avg_dloops_size
         else:
@@ -136,7 +169,10 @@ class SingleTrack(object):
         for d in self.donors:
             if self.trajectories[f"{d}_n_dloops"].any():
                 dloops_idx = np.where(self.trajectories[f"{d}_n_dloops"] > 0)[0]
-                avg_dloops_size = self.trajectories[f"{d}_n_bp_dloops"][dloops_idx] / self.trajectories[f"{d}_n_dloops"][dloops_idx]
+                avg_dloops_size = (
+                    self.trajectories[f"{d}_n_bp_dloops"][dloops_idx]
+                    / self.trajectories[f"{d}_n_dloops"][dloops_idx]
+                )
                 avg_dloops_size = float(np.mean(avg_dloops_size))
 
                 trajectories_summary[f"{d}_avg_dloop_size"] = avg_dloops_size
@@ -148,7 +184,9 @@ class SingleTrack(object):
 
         ### RECOMBINATION
         recombination_summary = {
-            "t_recombination": self.t_recombination if self.t_recombination != -1 else "",
+            "t_recombination": (
+                self.t_recombination if self.t_recombination != -1 else ""
+            ),
             "recombination_donor": self.recombination_donor,
         }
 
@@ -157,7 +195,6 @@ class SingleTrack(object):
             "trajectories": trajectories_summary,
             "recombination": recombination_summary,
         }
-
 
     def save_traj(self, path: str) -> None:
         # export matrices as npz file (compressed)
@@ -170,9 +207,8 @@ class SingleTrack(object):
 
     def save_stat(self, path: str) -> None:
         # export records as yaml file
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             yaml.dump(self.summary, f, default_flow_style=False)
-
 
 
 class Occupancy(object):
@@ -180,13 +216,7 @@ class Occupancy(object):
     def default(cls):
         return cls(n_tp=1, capture=1, flt_size=1, flt_name="")
 
-    def __init__(
-            self,
-            n_tp: int,
-            capture: int,
-            flt_size: int,
-            flt_name: str
-    ):
+    def __init__(self, n_tp: int, capture: int, flt_size: int, flt_name: str):
         self._n_timepoints: int = n_tp
         self._capture_every: int = capture
         self._filament_size: int = flt_size
@@ -194,7 +224,9 @@ class Occupancy(object):
 
         self.mat: NDArray[uint8] = np.zeros((n_tp // capture, flt_size), dtype=uint8)
 
-    def save(self, c_id: int, path: str, rad54mat: NDArray[uint8], rdh54mat: NDArray[uint8]) -> None:
+    def save(
+        self, c_id: int, path: str, rad54mat: NDArray[uint8], rdh54mat: NDArray[uint8]
+    ) -> None:
         # save the occupancy matrix
         matrix = {
             "occupancy": self.mat,

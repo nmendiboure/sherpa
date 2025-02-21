@@ -33,14 +33,19 @@ The subcommands are:
     run                     Run the main homology search process simulation.
 """
 
-from docopt import docopt
-from docopt import DocoptExit
+import importlib.metadata
+
+from docopt import DocoptExit, docopt
+
 import genomatch.commands as cmd
 
-import importlib.metadata
 __version__ = importlib.metadata.version("genomatch")
 
 def main():
+    """
+    Main entry point for the genomatch command.
+    """
+
     args = docopt(__doc__, version=__version__, options_first=True)
     # Retrieve the command to execute.
     command_name = args.pop("<command>").capitalize()
