@@ -1,3 +1,5 @@
+""" Track class """
+
 import numpy as np
 from numpy.typing import NDArray
 from numpy import float32, uint32, uint16, int16, uint8
@@ -5,9 +7,11 @@ import yaml
 
 
 class SingleTrack(object):
+    """SingleTrack class"""
 
     @classmethod
     def default(cls):
+        """Default constructor"""
         return cls(
             cell_id=0,
             fil_name="",
@@ -84,6 +88,7 @@ class SingleTrack(object):
         self.summary: dict[str, any] = {}
 
     def summarize(self) -> None:
+        """Summarize the simulation records"""
         ### ACTIONS
         actions_summary: dict[str, any] = {
             "n_kon1": int(np.sum(self.actions["kon1"])),
@@ -197,6 +202,8 @@ class SingleTrack(object):
         }
 
     def save_traj(self, path: str) -> None:
+        """Save the trajectories"""
+
         # export matrices as npz file (compressed)
         args: dict[str, NDArray] = {k: v for k, v in self.actions.items()}
         args["bins_contacts"] = self.bins_contacts["all"]
@@ -206,14 +213,19 @@ class SingleTrack(object):
         np.savez_compressed(path, **args)
 
     def save_stat(self, path: str) -> None:
+        """Save the summary statistics"""
+
         # export records as yaml file
         with open(path, "w", encoding="utf-8") as f:
             yaml.dump(self.summary, f, default_flow_style=False)
 
 
 class Occupancy(object):
+    """Occupancy class of the filament"""
+
     @classmethod
     def default(cls):
+        """Default constructor"""
         return cls(n_tp=1, capture=1, flt_size=1, flt_name="")
 
     def __init__(self, n_tp: int, capture: int, flt_size: int, flt_name: str):
@@ -227,6 +239,8 @@ class Occupancy(object):
     def save(
         self, c_id: int, path: str, rad54mat: NDArray[uint8], rdh54mat: NDArray[uint8]
     ) -> None:
+        """ " Save the occupancy matrix"""
+
         # save the occupancy matrix
         matrix = {
             "occupancy": self.mat,

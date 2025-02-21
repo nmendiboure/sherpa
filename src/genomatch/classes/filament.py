@@ -1,3 +1,4 @@
+""" Filament class"""
 import random
 import time
 from itertools import product
@@ -19,9 +20,11 @@ RAD51_SIZE_NT = 3
 
 
 class Filament:
+    """Filament class"""
 
     @classmethod
     def default(cls):
+        """Default constructor"""
         return cls(name="", sequence="", ksize=0)
 
     def __init__(self, name: str, sequence: str, ksize: int) -> None:
@@ -84,6 +87,8 @@ class Filament:
         self.rdh54_5_prime_array: NDArray[np.int16] = np.array([], dtype=np.uint16)
 
     def bind_rad51_on_filament(self, kon2: float) -> None:
+        """Bind Rad51 recombinases on a filament's segment after dloop disruption"""
+
         if not self.rpa_sites:
             return
 
@@ -105,6 +110,7 @@ class Filament:
     def dloop_disruption(
         self, t: int, koff2: float, crosslink_d: int, track: tr.SingleTrack
     ) -> None:
+        """ Disrupt a D-loop on the filament """
 
         if not self.dloops:
             return
@@ -151,6 +157,8 @@ class Filament:
     def dloop_formation(
         self, fragment: fg.Fragment, crosslink_d: int, t: int, track: tr.SingleTrack
     ) -> None:
+        """Form a D-loop on the filament"""
+
         # We create a new dloop from the fragment
         # rad54 translocation toward a roadblock
         # (another rad54 or rdh5, or the end of the filament)
@@ -231,6 +239,7 @@ class Filament:
         t: int,
         mm_rad51_every: int,
     ):
+        """ Extend a fragment using Rad51 proteins """
 
         stop = ""
         triplet_counter = 0
@@ -310,6 +319,7 @@ class Filament:
         t: int,
         mm_rad54: int,
     ):
+        """ Extend a fragment using Rad54 proteins """
 
         donor_chr_seq: str = genome.chr_sequences[fragment.donor_chr][
             fragment.donor_strand
@@ -368,6 +378,7 @@ class Filament:
         mm_rad51_every: int,
         mm_rad54: int,
     ) -> None:
+        """ Extend a MH or fragment on the filament """
 
         if not self.extending:
             return
@@ -429,6 +440,8 @@ class Filament:
             self.update_open_sites_lite(fragment.positions)
 
     def find_5_prime_roablock(self, fragment_end) -> tuple[int, int, str]:
+        """ Find the 5' end of the fragment to extend """
+
         rad54_index = np.where(self.prot54_3_prime_array == fragment_end)[0][0]
         roadblock: int = (
             self.prot54_3_prime_array[rad54_index - 1] if rad54_index > 0 else 0
@@ -450,6 +463,7 @@ class Filament:
     def fragment_disruption(
         self, t: int, r_koff1: float, koff1: float, track: tr.SingleTrack
     ) -> None:
+        """ Disrupt a fragment on the filament """
 
         if not self.fragments:
             return
@@ -487,6 +501,8 @@ class Filament:
         self.update_open_sites_full()
 
     def move(self, new_bin_id: int) -> None:
+        """ Move the viewpoint to a new bin """
+
         if new_bin_id == self.dsb_bin_id:
             if new_bin_id == self.current_bin_id:
                 return
@@ -506,6 +522,8 @@ class Filament:
         self.kmers_x_hic_proba = kmers_proba
 
     def get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
+        """ When multiple loci are available, choose one randomly during kmer smapling"""
+        
         if kmer not in self.kmers_index:
             raise ValueError(f"Kmer {kmer} not found in the index.")
 
@@ -564,16 +582,13 @@ class Filament:
         return n_trials, n_free, n_bound, n_ext, n_dloop, n_rpa
 
     def get_open_sites(self) -> np.array:
+        """ Get the open sites on the filament """
         return self._open_sites
 
     def kmer_sampling(
         self, genome: gn.Genome, t: int, donors: list[dn.Donor], track: tr.SingleTrack
     ) -> None:
-        """
-        -------------------------------------------------------------------------
-        GENOME WIDE SEARCH KMER SEEDING
-        -------------------------------------------------------------------------
-        """
+        """ Sample a kmer on the filament """
 
         open_sites: np.array = self.get_open_sites()
         if open_sites.size == 0:
@@ -787,11 +802,13 @@ class Filament:
         return resection_end
 
     def scatter_plot_kmers_distribution(self, path: str) -> None:
+        """ Plot the distribution of kmers on the filament """
         plot_kmers_distribution(
             occurrences=self.kmers_tot_occ, outpath=path, ksize=self.ksize
         )
 
     def set_dsb(self, dsb_bin_idx: int, hicmat: np.array) -> None:
+        """ Set the postion of the DSB on the filament """
         self.dsb_bin_id = dsb_bin_idx
         self.current_bin_id = dsb_bin_idx
         self.hicmap = hicmat
@@ -806,6 +823,7 @@ class Filament:
         self.kmers_x_hic_proba = kmers_proba
 
     def set_kmers(self, kmerus: NpzFile):
+        """ Set the kmers attributes of the filament"""
         kmer_arrays = [kmerus[kmer] for kmer in self.kmers_list]
         self.kmers_tot_occ = np.array([arr.shape[0] for arr in kmer_arrays], dtype=int)
         self.kmers_index = {
@@ -818,6 +836,7 @@ class Filament:
         self.kmers_occ_freq_matrix = kmerus["matrix"][submatrix_index]
 
     def set_occupancy(self, n_timepoints: int, every: int):
+        """ Set the occupancy attribute of the filament """
         self.occupancy = tr.Occupancy(
             n_tp=n_timepoints, capture=every, flt_size=self.size, flt_name=self.name
         )
@@ -864,6 +883,11 @@ class Filament:
         self._open_sites = self.kmer_sites[self._open_sites_mask]
 
     def update_open_sites_lite(self, new_pos):
+        """
+        Update the open sites on the filament after a new fragment or D-loop is added.
+        This method is faster than `update_open_sites_full` as it only updates the open sites
+        around the new fragment or D-loop positions.
+        """
         n = self.ksize - 1
         s = self.kmer_spacing
         p1, p2 = new_pos[0], new_pos[-1]
