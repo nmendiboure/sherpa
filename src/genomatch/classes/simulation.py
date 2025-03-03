@@ -136,6 +136,7 @@ class Simu:
             bins=self.bins_names,
             donors=self.donors_names,
             dsb_bin_id=self.filament.dsb_bin_id,
+            crosslink_density=self.crosslink_density,
         )
 
         # logging files and tracability
@@ -244,7 +245,7 @@ class Simu:
                     if r_koff1 < self.koff1:
                         self.filament.fragment_disruption(
                             t=t, r_koff1=r_koff1, koff1=self.koff1, track=self.tracker
-                        )
+                            )
                     r_koff1_idx += 1
 
                 elif r_trial < p3:
@@ -255,7 +256,6 @@ class Simu:
                             genome=self.genome,
                             track=self.tracker,
                             t=t,
-                            crosslink_d=self.crosslink_density,
                             mm_rad51_every=self.mm_rad51_every,
                             mm_rad54=self.mm_rad54,
                         )
@@ -264,7 +264,6 @@ class Simu:
                     self.filament.dloop_disruption(
                         t=t,
                         koff2=self.koff2,
-                        crosslink_d=self.crosslink_density,
                         track=self.tracker,
                     )
 

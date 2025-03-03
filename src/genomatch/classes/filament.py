@@ -107,9 +107,7 @@ class Filament:
         self.update_open_sites_full()
         return
 
-    def dloop_disruption(
-        self, t: int, koff2: float, crosslink_d: int, track: tr.SingleTrack
-    ) -> None:
+    def dloop_disruption(self, t: int, koff2: float, track: tr.SingleTrack) -> None:
         """ Disrupt a D-loop on the filament """
 
         if not self.dloops:
@@ -142,11 +140,8 @@ class Filament:
             track.trajectories[f"{dloop.donor_name}_n_dloops"][t] -= 1
             track.trajectories[f"{dloop.donor_name}_n_bp_dloops"][t] -= dloop.size
             track.trajectories["n_bp_homologous_dloops"][t] -= dloop.size
-            updated_dlc = (
-                track.trajectories[f"{dloop.donor_name}_n_bp_dloops"][t] / crosslink_d
-            )
-            if updated_dlc < 1:
-                track.trajectories[f"{dloop.donor_name}_DLC"][t] = updated_dlc
+            track.trajectories[f"{dloop.donor_name}_DLC"][t] -= dloop.size
+
         else:
             track.trajectories["n_bp_heterologous"][t] -= dloop.size
             track.trajectories["n_bp_heterologous_dloops"][t] -= dloop.size
@@ -154,9 +149,7 @@ class Filament:
         self.rpa_sites.append(locked_rad51_sites)
         self.dloops.pop(dloop.uid)
 
-    def dloop_formation(
-        self, fragment: fg.Fragment, crosslink_d: int, t: int, track: tr.SingleTrack
-    ) -> None:
+    def dloop_formation(self, fragment: fg.Fragment, t: int, track: tr.SingleTrack) -> None:
         """Form a D-loop on the filament"""
 
         # We create a new dloop from the fragment
@@ -197,10 +190,7 @@ class Filament:
             track.trajectories[f"{new_dloop.donor_name}_n_bp_dloops"][
                 t
             ] += new_dloop.size
-            if track.trajectories[f"{new_dloop.donor_name}_DLC"][t] < 1:
-                track.trajectories[f"{new_dloop.donor_name}_DLC"][t] += (
-                    new_dloop.size / crosslink_d
-                )
+            track.trajectories[f"{new_dloop.donor_name}_DLC"][t] += new_dloop.size
 
         else:
             # Add dloop new information
@@ -374,7 +364,6 @@ class Filament:
         genome: gn.Genome,
         track: tr.SingleTrack,
         t: int,
-        crosslink_d: int,
         mm_rad51_every: int,
         mm_rad54: int,
     ) -> None:
@@ -400,9 +389,7 @@ class Filament:
             # if the extension reached the 3' end its closest Rad54
             # protein, we can start the D-loop formation
             if fragment.edge == "rad54":
-                self.dloop_formation(
-                    fragment=fragment, t=t, track=track, crosslink_d=crosslink_d
-                )
+                self.dloop_formation(fragment=fragment, t=t, track=track)
                 return
 
             # if the extension is blocked by another fragment

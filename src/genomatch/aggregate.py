@@ -153,6 +153,10 @@ def main(
                 df = df.transpose()
                 df.to_csv(join(records_dir, f"{filament_name}_{attr}_stats.tsv"), sep="\t", index=True, header=True)
 
+
+            # normalize aggregated dlc matrix ( in percentage)
+            total_aggr_dlc = total_aggr_dlc / n_cells * 100
+
             # Save & plot aggregated data
             aggr_args = {
                 "aggr_dlc": total_aggr_dlc,
