@@ -56,7 +56,8 @@ class Simu:
         self.binsize = params["binsize"]
         self.capture_every = params["capture_every"]
         self.crosslink_density = params["crosslink_density"]
-        self.exo1_speed_bph = params["exo1_speed_bph"]
+        self.gamma_k = params["gamma_k"]
+        self.gamma_theta = params["gamma_theta"]
         self.kre = params["kre"]
         self.kon1 = params["kon1"]
         self.kon2 = params["kon2"]
@@ -72,7 +73,6 @@ class Simu:
         self.n_rdh4 = params["n_rdh4"]
         self.n_timepoints = params["n_timepoints"]
         self.rad54_footprint = params["rad54_footprint"]
-        self.tot_time_h = params["tot_time_h"]
         self.seed = None
         self._seeding(params)
 
@@ -180,11 +180,9 @@ class Simu:
         os.makedirs(records_dir, exist_ok=True)
         os.makedirs(plots_dir, exist_ok=True)
 
-        t_start = self.filament.resection(
-            n_timepoints=self.n_timepoints,
-            exo1_speed_bph=self.exo1_speed_bph,
-            tot_time_h=self.tot_time_h,
-        )
+        # resection modeling using gamma distribution
+        gamma_r = np.random.gamma(shape=self.gamma_k, scale=self.gamma_theta)
+        t_start = min(int(gamma_r), self.n_timepoints)
 
         t_end = self.n_timepoints
 

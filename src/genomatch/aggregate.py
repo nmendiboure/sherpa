@@ -155,7 +155,7 @@ def main(
 
 
             # normalize aggregated dlc matrix ( in percentage)
-            total_aggr_dlc = total_aggr_dlc / n_cells * 100
+            total_aggr_dlc = total_aggr_dlc / n_cells
 
             # Save & plot aggregated data
             aggr_args = {
@@ -184,11 +184,12 @@ def main(
             if convolutions is None:
                 convolutions = [0]
             for convo in convolutions:
-                logger.info("Plotting population-level DLC %% with sliding window of %d", convo)
+                logger.info("Plotting population-level DLC with sliding window of %d", convo)
                 plot.plot_aggregated_dlc(
                     mat=total_aggr_dlc,
                     donors=donors_names,
                     filament_name=filament_name,
+                    n_cells=n_cells,
                     outdir=plots_dir,
                     convolution=convo,
                     plot_format=plot_format

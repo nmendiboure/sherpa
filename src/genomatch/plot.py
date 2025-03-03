@@ -32,6 +32,7 @@ def plot_aggregated_dlc(
     mat: np.array,
     donors: list[str],
     filament_name: str,
+    n_cells: int,
     outdir: str,
     width: int = DEFAULT_WIDTH_MATPLOTLIB,
     height: int = DEFAULT_HEIGHT_MATPLOTLIB,
@@ -47,12 +48,12 @@ def plot_aggregated_dlc(
         fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
         x = np.arange(len(mat1d))
         ax.plot(x, mat1d, color='darkgreen', label=donor)
-        title = (f"Aggregated Dloop Capture on {donor}, probability of experimental detection over time")
+        title = (f"Aggregated of Dloop Capture on {donor} for {filament_name}. Proportion for {n_cells} cells")
         if convolution > 0:
             title += f"\nconvoluted with a moving average of {convolution} points"
         ax.set_title(title, fontsize=22, pad=20)
         ax.set_xlabel("Time (no. unit)", fontsize=20, labelpad=25)
-        ax.set_ylabel("Probability of detection (%)", fontsize=20, labelpad=25)
+        ax.set_ylabel("Proportion of D-loops", fontsize=20, labelpad=25)
         ax.tick_params(axis='both', labelsize=22)
         ax.set_facecolor('white')
         fig.patch.set_facecolor('white')
@@ -144,7 +145,7 @@ def plot_bins_heatmap(
     for iib, b in enumerate(bins):
         try:
             chr_num = int(b.split(":")[0]) - 1
-        except Exception:
+        except ValueError:
             chr_num = 0
         x_colors.append(CHR_COLORS_HEX[chr_num % len(CHR_COLORS_HEX)])
         if prev_chr is None or prev_chr != chr_num:
@@ -160,7 +161,7 @@ def plot_bins_heatmap(
         hex_color = hex_color.lstrip('#')
         return [int(hex_color[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
 
-    rgb_colors = np.array([hex_to_rgb(c) for c in x_colors]).reshape(1, n_bins, 3)
+    rgb_colors = np.array([hex_to_rgb(c) for c in x_colors]).reshape((1, n_bins, 3))
 
     # Display the chromosome color bar.
     ax_bar.imshow(rgb_colors, aspect='auto', extent=[0, n_bins, 0, 1])
@@ -174,7 +175,7 @@ def plot_bins_heatmap(
     for ii_l, label in enumerate(ax_bar.get_xticklabels()):
         try:
             chr_index =  ii_l
-        except Exception:
+        except ValueError:
             chr_index = 0
         label.set_color(CHR_COLORS_HEX[chr_index % len(CHR_COLORS_HEX)])
         label.set_fontweight('bold')
@@ -270,46 +271,46 @@ def plot_kmers_distribution(
         mean: bool = True,
         median: bool = True
 ) -> None:
-        """
-        Create a scatter plot of the distribution of kmers and save it to a file.
-        """
+    """
+    Create a scatter plot of the distribution of kmers and save it to a file.
+    """
 
-        occ = occurrences
-        uid = np.arange(len(occ))
-        mean_val = np.mean(occ)
-        median_val = np.median(occ)
+    occ = occurrences
+    uid = np.arange(len(occ))
+    mean_val = np.mean(occ)
+    median_val = np.median(occ)
 
-        fig, ax = plt.subplots(figsize=(DEFAULT_WIDTH_MATPLOTLIB, DEFAULT_HEIGHT_MATPLOTLIB), dpi=DPI)
+    fig, ax = plt.subplots(figsize=(DEFAULT_WIDTH_MATPLOTLIB, DEFAULT_HEIGHT_MATPLOTLIB), dpi=DPI)
 
-        ax.scatter(uid, occ, s=3, color='dodgerblue', label="Data")
-        ax.plot(uid, occ, color='dodgerblue', linewidth=1)
+    ax.scatter(uid, occ, s=3, color='dodgerblue', label="Data")
+    ax.plot(uid, occ, color='dodgerblue', linewidth=1)
 
-        if mean:
-            ax.axhline(y=mean_val, color='red', linestyle='--', linewidth=1.5, label='mean')
-            ax.text(len(occ) + 50, mean_val, 'mean', color='red', fontsize=22)
+    if mean:
+        ax.axhline(y=mean_val, color='red', linestyle='--', linewidth=1.5, label='mean')
+        ax.text(len(occ) + 50, mean_val, 'mean', color='red', fontsize=22)
 
-        if median:
-            ax.axhline(y=median_val, color='green', linestyle='--', linewidth=1.5, label='median')
-            ax.text(len(occ) + 50, median_val, 'median', color='green', fontsize=22)
+    if median:
+        ax.axhline(y=median_val, color='green', linestyle='--', linewidth=1.5, label='median')
+        ax.text(len(occ) + 50, median_val, 'median', color='green', fontsize=22)
 
-        ax.set_title(f"kmers of size {ksize} occurrence's distribution in the whole genome", fontsize=30)
-        ax.set_xlabel("kmer's position", fontsize=26)
-        ax.set_ylabel("Number of occurrences in the genome", fontsize=26)
+    ax.set_title(f"kmers of size {ksize} occurrence's distribution in the whole genome", fontsize=30)
+    ax.set_xlabel("kmer's position", fontsize=26)
+    ax.set_ylabel("Number of occurrences in the genome", fontsize=26)
 
-        ax.tick_params(axis='x', labelsize=24)
-        ax.tick_params(axis='y', labelsize=24)
+    ax.tick_params(axis='x', labelsize=24)
+    ax.tick_params(axis='y', labelsize=24)
 
-        ax.grid(False)
-        ax.spines['top'].set_visible(False)
-        ax.spines['right'].set_visible(False)
-        ax.spines['left'].set_color('black')
-        ax.spines['bottom'].set_color('black')
+    ax.grid(False)
+    ax.spines['top'].set_visible(False)
+    ax.spines['right'].set_visible(False)
+    ax.spines['left'].set_color('black')
+    ax.spines['bottom'].set_color('black')
 
-        ax.legend(loc='upper right', fontsize=24, frameon=True, framealpha=0.7, borderpad=1, borderaxespad=1)
+    ax.legend(loc='upper right', fontsize=24, frameon=True, framealpha=0.7, borderpad=1, borderaxespad=1)
 
-        fig.tight_layout()
-        fig.savefig(outpath)
-        plt.close(fig)
+    fig.tight_layout()
+    fig.savefig(outpath)
+    plt.close(fig)
 
 
 
