@@ -50,16 +50,6 @@ def compress(folder: str, rm: bool = False):
 
     logger.info("Simulation %s fully compressed", os.path.basename(folder))
 
-    extract_script_text = """
-#!/usr/bin/env sh
-# Extract plots compressed files (.tar.gz) in each simulation directory
-r'find . -type f -name "plots.tar.gz" -execdir sh -c \'mkdir -p ./plots && tar -xzvf {} -C ./plots\' \\;'
-"""
-    with open(
-        os.path.join(simdir, "extract-plots.sh"), "w", encoding="utf-8"
-    ) as extract_script:
-        extract_script.write(extract_script_text)
-
 
 def get_hashuid(data: dict) -> int:
     """Generate a unique identifier for the simulation"""
@@ -243,7 +233,7 @@ class Compress(AbstractCommand):
         rm = self.args["--remove"]
         if not os.path.exists(simu_dir):
             raise FileNotFoundError(f"Directory not found: {simu_dir}")
-        compress(simdir=simu_dir, rm=rm)
+        compress(folder=simu_dir, rm=rm)
 
 
 class Kmerize(AbstractCommand):
@@ -468,7 +458,22 @@ class Run(AbstractCommand):
 
 
                 if self.args["--compress"]:
-                    compress(simdir=simulation_dir, rm=True)
+                    compress(folder=simulation_dir, rm=True)
+
+        if RANK == 0:
+            if self.args["--compress"]:
+                extract_script_text = """
+            #!/usr/bin/env sh
+            # Extract plots compressed files (.tar.gz) in each simulation directory
+            r'find . -type f -name "plots.tar.gz" -execdir sh -c \'mkdir -p ./plots && tar -xzvf {} -C ./plots\' \\;'
+            """
+                with open(
+                    os.path.join(simulation_dir, "extract-plots.sh"), "w", encoding="utf-8"
+                ) as extract_script:
+                    extract_script.write(extract_script_text)
+
+            logger.info("[DONE] :: %s", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+
 
     @staticmethod
     def run_one_dataset(
