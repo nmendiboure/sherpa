@@ -68,8 +68,7 @@ class SingleTrack(object):
             "n_heterologous_dloops": np.zeros(tp, dtype=int16),
             "n_homologous_dloops": np.zeros(tp, dtype=int16),
             "n_bp_dloops": np.zeros(tp, dtype=int16),
-            "n_bp_heterologous_dloops": np.zeros(tp, dtype=int16),
-            "n_bp_homologous_dloops": np.zeros(tp, dtype=int16),
+            "n_bp_heterologous_dloops": np.zeros(tp, dtype=int16)
         }
 
         for d in donors:
@@ -133,75 +132,56 @@ class SingleTrack(object):
         trajectories_summary: dict[str, any] = {}
         for d in self.donors:
             # donor-specific dloop stats
-            ten_percent = np.where(
-                self.trajectories[f"{d}_n_bp_associated"] >= 0.1 * self.filament_size
-            )[0]
+            n_bp_associated = self.trajectories[f"{d}_n_bp_associated"]
+            # ten percent homology
+            ten_percent = np.where(n_bp_associated >= 0.1 * self.filament_size)[0]
             ten_percent = int(ten_percent[0]) if ten_percent.any() else ""
             trajectories_summary[f"{d}_t_10percent_homology"] = ten_percent
-
-            twenty_five_percent = np.where(
-                self.trajectories[f"{d}_n_bp_associated"] >= 0.25 * self.filament_size
-            )[0]
-            twenty_five_percent = (
-                int(twenty_five_percent[0]) if twenty_five_percent.any() else ""
-            )
+            
+            # twenty five percent homology
+            twenty_five_percent = np.where(n_bp_associated >= 0.25 * self.filament_size)[0]
+            twenty_five_percent = int(twenty_five_percent[0]) if twenty_five_percent.any() else ""
             trajectories_summary[f"{d}_t_25percent_homology"] = twenty_five_percent
-
-            fifty_percent = np.where(
-                self.trajectories[f"{d}_n_bp_associated"] >= 0.5 * self.filament_size
-            )[0]
+            
+            # fifty percent homology
+            fifty_percent = np.where(n_bp_associated >= 0.5 * self.filament_size)[0]
             fifty_percent = int(fifty_percent[0]) if fifty_percent.any() else ""
             trajectories_summary[f"{d}_t_50percent_homology"] = fifty_percent
+            dloops_idx = np.where(self.trajectories[f"{d}_n_dloops"] > 0)[0]
 
-            if self.trajectories[f"{d}_n_dloops"].any():
-                dloops_idx = np.where(self.trajectories[f"{d}_n_dloops"] > 0)[0]
-                avg_dloops_size = (
-                    self.trajectories[f"{d}_n_bp_dloops"][dloops_idx]
-                    / self.trajectories[f"{d}_n_dloops"][dloops_idx]
-                )
-                avg_dloops_size = float(np.mean(avg_dloops_size))
 
+            # homologous dloop (on donor(s)) stats
+            dloops_idx = np.where(self.trajectories[f"{d}_n_dloops"] > 0)[0]
+            if dloops_idx.any():
+                t_1st_dloop = int(dloops_idx[0])
+                dloops_size = np.unique(self.trajectories[f"{d}_n_bp_dloops"][dloops_idx])
+                avg_dloops_size = int(np.mean(dloops_size))
                 trajectories_summary[f"{d}_avg_dloop_size"] = avg_dloops_size
-                trajectories_summary[f"{d}_t_1st_dloop"] = int(dloops_idx[0])
+                trajectories_summary[f"{d}_t_1st_dloop"] = t_1st_dloop
                 
             else:
                 trajectories_summary[f"{d}_t_1st_dloop"] = ""
                 trajectories_summary[f"{d}_avg_dloop_size"] = ""
 
-        
+        # heterologous dloop stats
         if self.trajectories["n_heterologous_dloops"].any():
             # general dloop stats
-            heterologous_dloops_idx = np.where(
-                self.trajectories["n_heterologous_dloops"] > 0
-            )[0]
-            avg_dloops_size = (
-                self.trajectories["n_bp_heterologous_dloops"][heterologous_dloops_idx]
-                / self.trajectories["n_heterologous_dloops"][heterologous_dloops_idx]
-            )
-            avg_dloops_size = float(np.mean(avg_dloops_size))
+            heterologous_dloops_idx = np.where(self.trajectories["n_heterologous_dloops"] > 0)[0]
+            t_1st_dloop = int(heterologous_dloops_idx[0])
+            trajectories_summary["t_1st_heterologous_dloop"] = t_1st_dloop
+            dloops_size = np.unique(self.trajectories["n_bp_heterologous_dloops"][heterologous_dloops_idx])
+            avg_dloops_size = int(np.mean(dloops_size))
             trajectories_summary["avg_heterologous_dloop_size"] = avg_dloops_size
         else:
+            trajectories_summary["t_1st_heterologous_dloop"] = ""
             trajectories_summary["avg_heterologous_dloop_size"] = ""
-
-        if self.trajectories["n_homologous_dloops"].any():
-            homologous_dloops_idx = np.where(
-                self.trajectories["n_homologous_dloops"] > 0
-            )[0]
-            avg_dloops_size = (
-                self.trajectories["n_bp_homologous_dloops"][homologous_dloops_idx]
-                / self.trajectories["n_homologous_dloops"][homologous_dloops_idx]
-            )
-            avg_dloops_size = float(np.mean(avg_dloops_size))
-            trajectories_summary["avg_homologous_dloop_size"] = avg_dloops_size
-        else:
-            trajectories_summary["avg_homologous_dloop_size"] = ""
 
         ### RECOMBINATION
         recombination_summary = {
-            "t": (
+            "recomb_t": (
                 self.t_recombination if self.t_recombination != -1 else ""
             ),
-            "donor": self.recombination_donor,
+            "recomb_donor": self.recombination_donor,
         }
 
         self.summary = {

@@ -93,11 +93,34 @@ def main(
         local_aggr_bins_contacts = np.zeros((timepoints // capture_every, n_bins), dtype=uint64)
         local_aggr_bins_contacts_dloops_only = np.zeros((timepoints // capture_every, n_bins), dtype=uint64)
 
-        # Local data frames (proper to each process)
-        local_df_actions_stats = pd.DataFrame(columns=get_columns("actions", donors_names))
-        local_df_traj_stats = pd.DataFrame(columns=get_columns("trajectories", donors_names))
-        local_df_recomb_stats = pd.DataFrame(columns=get_columns("recombination", donors_names))
-        local_df_stats = pd.DataFrame()
+        columns = [
+            "n_kon1",
+            "n_koff1",
+            "n_koff2",
+            "n_kext",
+            "n_dloops",
+            "n_attempts",
+            "n_moves",
+            "n_tp_proximal",
+            "n_tp_distal",
+            "avg_heterologous_dloop_size",
+            "avg_homologous_dloop_size",
+        ]
+        for d in donors_names:
+            columns.extend([
+                f"{d}_avg_dloop_size",
+                f"{d}_t_10percent_homology",
+                f"{d}_t_1st_dloop",
+                f"{d}_t_25percent_homology",
+                f"{d}_t_50percent_homology",
+            ])
+
+        columns.extend([
+            "recomb_t",
+            "recomb_donor"
+        ])
+
+        local_df_stats = pd.DataFrame(columns=columns)
 
         for c in local_cells:
             # track about trajectory and occupancy
@@ -120,14 +143,9 @@ def main(
             data_traj_stats = stats.get("trajectories", {})
             data_recomb_stats = stats.get("recombination", {})
 
-            local_df_actions_stats.loc[c] = pd.Series(data_actions_stats)
-            local_df_traj_stats.loc[c] = pd.Series(data_traj_stats)
-            local_df_recomb_stats.loc[c] = pd.Series(data_recomb_stats)
+            data_all_stats = {**data_actions_stats, **data_traj_stats, **data_recomb_stats}
+            local_df_stats.loc[c] = pd.Series(data_all_stats)
 
-            # concatenate data frames
-            local_df_stats: pd.DataFrame = pd.concat([
-                local_df_actions_stats, local_df_traj_stats, local_df_recomb_stats
-            ])
 
         COMM.Barrier()
 
@@ -143,29 +161,13 @@ def main(
         # Gather the stats dataframes
         gathered_df_stats = COMM.gather(local_df_stats, root=0)
 
-        # all_df_actions_stats = COMM.gather(local_df_actions_stats, root=0)
-        # all_df_traj_stats = COMM.gather(local_df_traj_stats, root=0)
-        # all_df_recomb_stats = COMM.gather(local_df_recomb_stats, root=0)
-
         if RANK == 0:
             logger.info("Aggregating all the trajectories")
 
-            # Concatenate data frames
+            # Concatenate, transpose and save data frames
             df_stats = pd.concat(gathered_df_stats)
-            # df_stats_actions = pd.concat(all_df_actions_stats)
-            # df_stats_traj = pd.concat(all_df_traj_stats)
-            # df_stats_recomb = pd.concat(all_df_recomb_stats)
-
-            # Process and save stats dataframe
             df_stats = df_stats.transpose()
             df_stats.to_csv(join(records_dir, f"{filament_name}_stats.tsv"), sep="\t", index=True, header=True)
-
-
-            # attrs = zip([df_stats_actions, df_stats_traj, df_stats_recomb], ["actions", "trajectories", "recombination"])
-            # for df, attr in attrs:
-            #     df = df.transpose()
-            #     df.to_csv(join(records_dir, f"{filament_name}_{attr}_stats.tsv"), sep="\t", index=True, header=True)
-
 
             # normalize aggregated dlc matrix ( in percentage)
             total_aggr_dlc = total_aggr_dlc / n_cells
@@ -227,47 +229,11 @@ def main(
 
 
 def get_all_cells_ids(records_dir: str) -> list[int]:
+    """Get the list of all cells ids"""
     list_files = os.listdir(records_dir)
     yaml_files = [f for f in list_files if f.endswith(".yaml")]
     cells_list = sorted([int(f.split("_")[-1].split(".")[0]) for f in yaml_files])
     return cells_list
-
-
-def get_columns(attr: str, donors_names: list[str]) -> list[str]:
-    if attr == "actions":
-        return [
-            "n_kon1", 
-            "n_koff1", 
-            "n_koff2", 
-            "n_kext", 
-            "n_dloops",
-            "n_attempts", 
-            "n_moves",
-            "n_tp_proximal", 
-            "n_tp_distal"
-        ]
-    elif attr == "trajectories":
-        res = [
-            "avg_heterologous_dloop_size", 
-            "avg_homologous_dloop_size"
-        ]
-        for d in donors_names:
-            res.extend([
-                f"{d}_avg_dloop_size", 
-                f"{d}_t_10percent_homology", 
-                f"{d}_t_1st_dloop",
-                f"{d}_t_25percent_homology", 
-                f"{d}_t_50percent_homology"
-            ])
-        return res
-    elif attr == "recombination":
-        return [
-            "t", 
-            "donor"
-        ]
-
-    else:
-        raise ValueError(f"Unknown attribute {attr}")
 
 
 

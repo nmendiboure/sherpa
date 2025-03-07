@@ -140,7 +140,6 @@ class Filament:
             track.trajectories[f"{dloop.donor_name}_n_bp_associated"][t] -= dloop.size
             track.trajectories[f"{dloop.donor_name}_n_dloops"][t] -= 1
             track.trajectories[f"{dloop.donor_name}_n_bp_dloops"][t] -= dloop.size
-            track.trajectories["n_bp_homologous_dloops"][t] -= dloop.size
             track.trajectories[f"{dloop.donor_name}_DLC"][t] -= dloop.size
 
         else:
@@ -184,7 +183,6 @@ class Filament:
         if new_dloop.donor_name != "H":
             # Add dloop new information
             track.trajectories["n_homologous_dloops"][t] += 1
-            track.trajectories["n_bp_homologous_dloops"][t] += new_dloop.size
             track.trajectories["n_bp_homologous"][t] += new_dloop.size
             track.trajectories[f"{new_dloop.donor_name}_n_bp_associated"][
                 t
