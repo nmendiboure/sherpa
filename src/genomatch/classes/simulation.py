@@ -176,8 +176,13 @@ class Simu:
         )
 
         records_dir: str = join(self.location, "records")
+        trajs_dir: str = join(records_dir, "trajectories")
+        stats_dir: str = join(records_dir, "statistics")
+        occup_dir: str = join(records_dir, "occupancies")
         plots_dir: str = join(self.location, "plots")
-        os.makedirs(records_dir, exist_ok=True)
+        os.makedirs(trajs_dir, exist_ok=True)
+        os.makedirs(stats_dir, exist_ok=True)
+        os.makedirs(occup_dir, exist_ok=True)
         os.makedirs(plots_dir, exist_ok=True)
 
         # resection modeling using gamma distribution
@@ -288,10 +293,10 @@ class Simu:
 
         self.tracker.summarize()
         yaml_stat_path = join(
-            records_dir, f"{self.filament.name}_track_stats_cell_{self.cell_id}.yaml"
+            stats_dir, f"{self.filament.name}_track_stats_cell_{self.cell_id}.yaml"
         )
         npz_traj_path = join(
-            records_dir, f"{self.filament.name}_track_traj_cell_{self.cell_id}.npz"
+            trajs_dir, f"{self.filament.name}_track_traj_cell_{self.cell_id}.npz"
         )
         self.tracker.save_stat(yaml_stat_path)
         self.tracker.save_traj(npz_traj_path)
@@ -325,7 +330,7 @@ class Simu:
 
             # occupancy matrix
             occu_npz_path = join(
-                records_dir,
+                occup_dir,
                 f"{self.filament.name}_occupancy_matrix_cell_{self.cell_id}.npz",
             )
             self.filament.occupancy.save(

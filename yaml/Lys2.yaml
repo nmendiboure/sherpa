@@ -16,7 +16,7 @@ parameters:
   ksize: 8
   mm_rad51_every: 4
   mm_rad54: 2
-  n_cells: 1400
+  n_cells: 50
   n_rad54: 6
   n_rdh4: 2
   n_timepoints: 100000

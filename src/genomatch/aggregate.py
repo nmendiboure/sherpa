@@ -1,4 +1,13 @@
+"""
+Aggregate the individual trajectories and statistics of a simulation run
+Possible plots:
+- DLC aggregated
+- Bins contacts aggregated
+- Bins contacts dloops aggregated
+"""
+
 import os
+import re
 from os.path import join
 
 import numpy as np
@@ -28,11 +37,17 @@ def main(
 
 
     records_dir: str = join(simu_dir,  "records")
+    trajs_dir: str = join(records_dir, "trajectories")
+    stats_dir: str = join(records_dir, "statistics")
     plots_dir: str = join(simu_dir, "plots")
 
     if RANK == 0:
         if not os.path.exists(records_dir):
             raise FileNotFoundError(f"Records directory {records_dir} not found.")
+        if not os.path.exists(trajs_dir):
+            raise FileNotFoundError(f"Trajectories directory {trajs_dir} not found.")
+        if not os.path.exists(stats_dir):
+            raise FileNotFoundError(f"Statistics directory {stats_dir} not found.")
 
         simu_hash = os.path.basename(simu_dir)
         with open(join(simu_dir, f"{simu_hash}.yaml"), 'r', encoding='utf-8') as f:
@@ -41,13 +56,17 @@ def main(
             timepoints = data["parameters"]["n_timepoints"]
             capture_every = data["parameters"]["capture_every"]
             filament_name = data["filament"]["name"]
+            n_donors = len(donors_names)
+
 
         with open(join(simu_dir, "bins.yaml"), 'r', encoding='utf-8') as f:
             bins_names = yaml.safe_load(f)
+            n_bins = len(bins_names)
 
-        cells_list = get_all_cells_ids(records_dir)
-        n_bins = len(bins_names)
-        n_donors = len(donors_names)
+        all_traj_files = os.listdir(trajs_dir)
+
+        # use re to extract the cell number from the file name
+        cells_list = sorted([int(re.search(r"(\d+)", f).group(0)) for f in all_traj_files])
         n_cells = len(cells_list)
 
         logger.info("Importing the individual trajectories")
@@ -124,7 +143,7 @@ def main(
 
         for c in local_cells:
             # track about trajectory and occupancy
-            npz_traj_path = join(records_dir, f"{filament_name}_track_traj_cell_{c}.npz")
+            npz_traj_path = join(trajs_dir, f"{filament_name}_track_traj_cell_{c}.npz")
             npz_traj = np.load(npz_traj_path, allow_pickle=True)
 
             for ii_d, d_name in enumerate(donors_names):
@@ -134,7 +153,7 @@ def main(
             local_aggr_bins_contacts_dloops_only += npz_traj["bins_contacts_dloops_only"]
 
             # track about recombination and homology search stats
-            yaml_stats_path = join(records_dir, f"{filament_name}_track_stats_cell_{c}.yaml")
+            yaml_stats_path = join(stats_dir, f"{filament_name}_track_stats_cell_{c}.yaml")
             with open(yaml_stats_path, 'r', encoding='utf-8') as f:
                 stats = yaml.safe_load(f)
 
@@ -227,22 +246,12 @@ def main(
                         plot_format=plot_format
                     )
 
-
-def get_all_cells_ids(records_dir: str) -> list[int]:
-    """Get the list of all cells ids"""
-    list_files = os.listdir(records_dir)
-    yaml_files = [f for f in list_files if f.endswith(".yaml")]
-    cells_list = sorted([int(f.split("_")[-1].split(".")[0]) for f in yaml_files])
-    return cells_list
-
-
-
 if __name__ == "__main__":
     convolutions_ = [0, 500, 1000, 1500, 2000]
     plots_list_ = ["dlc_aggregated", "bins_contacts_aggregated", "bins_contacts_dloops_aggregated"]
-    simu_dir_ = "/home/adminico/Documents/projects-data/genomatch/outputs/2025-02-28-16-47-34/6526129153"
+    sim_dir = "/home/adminico/Documents/projects-data/genomatch/outputs/2025-02-28-16-47-34/6526129153"
     main(
-        simu_dir=simu_dir_,
+        simu_dir=sim_dir,
         plot_format="png",
         plots_list=plots_list_,
         convolutions=convolutions_,

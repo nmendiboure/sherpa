@@ -5,6 +5,7 @@ import cProfile
 import hashlib
 import itertools
 import os
+import re
 import shutil
 import tarfile
 import traceback
@@ -347,7 +348,7 @@ class Run(AbstractCommand):
     Run the simulations with MPI on the number of cells.
 
     Usage:
-        run  -f FASTA -k KMERUS -o OUTPUT -y YAML [-A] [-C]
+        run  -f FASTA -k KMERUS -o OUTPUT -y YAML [-A] [-C] [--keep-all-traj]
 
     Arguments:
 
@@ -363,6 +364,12 @@ class Run(AbstractCommand):
         -A, --aggregate                         Aggregate the results of the simulation [default: True]
 
         -C, --compress                          Compress the outputs of the simulation [default: False]
+
+        --keep-all-traj                         Keep all individual trajectories [default: False]
+                                                if False, only the aggregated trajectory will be kept 
+                                                and the individual trajectories that have served for 
+                                                individual plots will be removed (see yaml n_traj 
+                                                in plotting section)
     """
 
     def execute(self):
@@ -430,6 +437,9 @@ class Run(AbstractCommand):
 
         for dataset, uid in zip(listyaml_datasets, list_hash):
             simulation_dir = os.path.join(path_to_outdir, f"{uid}")
+            records_dir = os.path.join(simulation_dir, "records")
+            trajectories_dir = os.path.join(records_dir, "trajectories")
+            
             Run.run_one_dataset(
                 n_cells, cells_to_plots, dataset, uid, genome, filament, path_to_outdir
             )
@@ -449,9 +459,21 @@ class Run(AbstractCommand):
                     plot_format=dataset["plotting"]["plot_format"],
                     force=True,
                 )
+                
+            if RANK == 0:
+                logger.info("Aggregation done for %s", uid)
+                if not self.args["--keep-all-traj"]:
+                    logger.info("Removing individual trajectories")
+                    files = [
+                        f for f in os.listdir(trajectories_dir) if 
+                        int(re.search(r"(\d+)", f).group(0)) not in cells_to_plots
+                        ]
+                    for f in files:
+                        os.remove(os.path.join(trajectories_dir, f))
 
-            if RANK == 0 and self.args["--compress"]:
-                compress(simdir=simulation_dir, rm=True)
+
+                if self.args["--compress"]:
+                    compress(simdir=simulation_dir, rm=True)
 
     @staticmethod
     def run_one_dataset(
