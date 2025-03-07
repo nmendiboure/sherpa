@@ -189,10 +189,10 @@ class SingleTrack(object):
 
         ### RECOMBINATION
         recombination_summary = {
-            "t_recombination": (
+            "t": (
                 self.t_recombination if self.t_recombination != -1 else ""
             ),
-            "recombination_donor": self.recombination_donor,
+            "donor": self.recombination_donor,
         }
 
         self.summary = {
