@@ -1,13 +1,14 @@
 import os
-import yaml
+from os.path import join
+
 import numpy as np
 import pandas as pd
 from mpi4py import MPI
-from os.path import join
-from numpy import uint64, float64
+from numpy import float64, uint64
 
-import genomatch.plot as plot
 import genomatch.common.log as log
+import genomatch.plot as plot
+import yaml
 
 logger = log.logger
 
@@ -34,14 +35,14 @@ def main(
             raise FileNotFoundError(f"Records directory {records_dir} not found.")
 
         simu_hash = os.path.basename(simu_dir)
-        with open(join(simu_dir, f"{simu_hash}.yaml"), 'r') as f:
+        with open(join(simu_dir, f"{simu_hash}.yaml"), 'r', encoding='utf-8') as f:
             data = yaml.safe_load(f)
             donors_names = [d["name"] for d in data["donors"]]
             timepoints = data["parameters"]["n_timepoints"]
             capture_every = data["parameters"]["capture_every"]
             filament_name = data["filament"]["name"]
 
-        with open(join(simu_dir, "bins.yaml"), 'r') as f:
+        with open(join(simu_dir, "bins.yaml"), 'r', encoding='utf-8') as f:
             bins_names = yaml.safe_load(f)
 
         cells_list = get_all_cells_ids(records_dir)
@@ -50,7 +51,7 @@ def main(
         n_cells = len(cells_list)
 
         logger.info("Importing the individual trajectories")
-        logger.info(f"Found {n_cells} trajectories")
+        logger.info("Found %d trajectories", n_cells)
 
         load_cells = False
         if not os.path.exists(join(records_dir, f"{filament_name}_aggregated.npz")) or force:
@@ -111,7 +112,7 @@ def main(
 
             # track about recombination and homology search stats
             yaml_stats_path = join(records_dir, f"{filament_name}_track_stats_cell_{c}.yaml")
-            with open(yaml_stats_path, 'r') as f:
+            with open(yaml_stats_path, 'r', encoding='utf-8') as f:
                 stats = yaml.safe_load(f)
 
             # Homology search stats & Recombination stats (individual cells)
@@ -165,6 +166,10 @@ def main(
             #     df = df.transpose()
             #     df.to_csv(join(records_dir, f"{filament_name}_{attr}_stats.tsv"), sep="\t", index=True, header=True)
 
+
+            # normalize aggregated dlc matrix ( in percentage)
+            total_aggr_dlc = total_aggr_dlc / n_cells
+
             # Save & plot aggregated data
             aggr_args = {
                 "aggr_dlc": total_aggr_dlc,
@@ -192,11 +197,12 @@ def main(
             if convolutions is None:
                 convolutions = [0]
             for convo in convolutions:
-                logger.info(f"Plotting population-level DLC % with sliding window of {convo}")
+                logger.info("Plotting population-level DLC with sliding window of %d", convo)
                 plot.plot_aggregated_dlc(
                     mat=total_aggr_dlc,
                     donors=donors_names,
                     filament_name=filament_name,
+                    n_cells=n_cells,
                     outdir=plots_dir,
                     convolution=convo,
                     plot_format=plot_format
@@ -205,7 +211,7 @@ def main(
             mats = [total_aggr_bins_contacts, total_aggr_bins_contacts_dloops_only]
             attrs = ["bins_contacts_aggregated", "bins_contacts_dloops_aggregated"]
             for (mat, attr) in zip(mats, attrs):
-                logger.info(f"Plotting {attr}")
+                logger.info("Plotting %s", attr)
                 if attr in plots_list:
                     plot.plot_bins_heatmap(
                         mat=mat,
@@ -266,9 +272,9 @@ def get_columns(attr: str, donors_names: list[str]) -> list[str]:
 
 
 if __name__ == "__main__":
-    convolutions_ = [0, 500, 1000, 1500, 2000, 2500, 4000, 5000, 8000]
+    convolutions_ = [0, 500, 1000, 1500, 2000]
     plots_list_ = ["dlc_aggregated", "bins_contacts_aggregated", "bins_contacts_dloops_aggregated"]
-    simu_dir_ = "/home/nicolas/Documents/data/genomatch/outputs/2025-01-31/8050982236"
+    simu_dir_ = "/home/adminico/Documents/projects-data/genomatch/outputs/2025-02-28-16-47-34/6526129153"
     main(
         simu_dir=simu_dir_,
         plot_format="png",

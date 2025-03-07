@@ -1,24 +1,27 @@
 parameters:
   binsize: 20000
   capture_every: 100
-  crosslink_density: 500
-  exo1_speed_bph: 4000
-  kre: [0.001, 0.01, 0.1]
-  kon1: [0.0001, 0.00001]
-  kon2: 0.0001
-  kext: [0.1, 0.2, 0.4, 0.8, 1]
-  koff1: [0.01, 0.001, 0.0001]
-  koff2: 0.0
+  crosslink_density: 250
+  gamma_k: 4
+  gamma_theta: 6200
+  # force_seed: 9999
+  kdist: 0.01
+  kext: [0.001, 0.01, 0.05, 0.1, 0.5]
+  koff1: [0.0001, 0.001, 0.01, 0.02, 0.05]
+  koff2: [0.001, 0.01]
+  kon1: [0.0001, 0.0005, 0.001, 0.002, 0.005]
+  kon2: 0.001
+  kproxi: [0.001, 0.002, 0.004]
+  kre: [0.001, 0.01]
   ksize: 8
   mm_rad51_every: 4
   mm_rad54: 2
-  n_cells: 10000
-  n_rad54: [7]
-  n_rdh4: [2]
-  n_timepoints: 320000
+  n_cells: 2600
+  n_rad54: 6
+  n_rdh4: 2
+  n_timepoints: 100000
   rad54_footprint: 20
-  seed_zero: 2000
-  tot_time_h: 8
+  seed_zero: 1999
 
 plotting:
     n_traj: 10
@@ -47,4 +50,3 @@ donors:
     strand: -1
     start: 339258
     end: 341326
-

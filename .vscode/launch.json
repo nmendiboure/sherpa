@@ -2,8 +2,25 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Run main run Lys2",
-            "type": "python",
+            "name": "HOME main run Lys2",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "/home/nicolas/Documents/projects/genomatch/src/genomatch/main.py",
+            "console": "integratedTerminal",
+            "args": [
+                "run",
+                "-f", "/home/nicolas/Documents/data/genomatch/inputs/S288c-Lys2.fa",
+                "-k", "/home/nicolas/Documents/data/genomatch/inputs/S288c-Lys2_kmerus_20kb.npz",
+                "-y", "/home/nicolas/Documents/projects/genomatch/yaml/Lys2.yaml",
+                "-o", "/home/nicolas/Documents/data/genomatch/outputs",
+                "-A"
+            ],
+            "cwd": "/home/nicolas/Documents/projects/genomatch"
+        },
+ 
+        {
+            "name": "ENS main run Lys2",
+            "type": "debugpy",
             "request": "launch",
             "program": "/home/adminico/Documents/projects-src/genomatch/src/genomatch/main.py",
             "console": "integratedTerminal",
@@ -14,6 +31,31 @@
                 "-y", "/home/adminico/Documents/projects-src/genomatch/yaml/Lys2.yaml",
                 "-o", "/home/adminico/Documents/projects-data/genomatch/outputs",
                 "-A"
+            ],
+            "cwd": "/home/adminico/Documents/projects-src/genomatch"
+        },
+
+         
+        {
+            "name": "ENS main aggregate",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "/home/adminico/Documents/projects-src/genomatch/src/genomatch/main.py",
+            "console": "integratedTerminal",
+            "args": [
+                "aggregate",
+                "-s", "/home/adminico/Documents/projects-data/genomatch/outputs/2025-02-28-16-47-34/6526129153",
+                "-f", "png",
+                "-F", 
+                "-c", "0",
+                "-c", "100",
+                "-c", "200",
+                "-c", "500",
+                "-c", "1000",
+                "-c", "2000",
+                "-p", "dlc_aggregated",
+                "-p", "bins_contacts_aggregated",
+                "-p", "bins_contacts_dloops_aggregated",
             ],
             "cwd": "/home/adminico/Documents/projects-src/genomatch"
         },

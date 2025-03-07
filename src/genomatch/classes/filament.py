@@ -1,4 +1,5 @@
 """ Filament class"""
+
 import random
 import time
 from itertools import product
@@ -107,10 +108,8 @@ class Filament:
         self.update_open_sites_full()
         return
 
-    def dloop_disruption(
-        self, t: int, koff2: float, crosslink_d: int, track: tr.SingleTrack
-    ) -> None:
-        """ Disrupt a D-loop on the filament """
+    def dloop_disruption(self, t: int, koff2: float, track: tr.SingleTrack) -> None:
+        """Disrupt a D-loop on the filament"""
 
         if not self.dloops:
             return
@@ -142,11 +141,8 @@ class Filament:
             track.trajectories[f"{dloop.donor_name}_n_dloops"][t] -= 1
             track.trajectories[f"{dloop.donor_name}_n_bp_dloops"][t] -= dloop.size
             track.trajectories["n_bp_homologous_dloops"][t] -= dloop.size
-            updated_dlc = (
-                track.trajectories[f"{dloop.donor_name}_n_bp_dloops"][t] / crosslink_d
-            )
-            if updated_dlc < 1:
-                track.trajectories[f"{dloop.donor_name}_DLC"][t] = updated_dlc
+            track.trajectories[f"{dloop.donor_name}_DLC"][t] -= dloop.size
+
         else:
             track.trajectories["n_bp_heterologous"][t] -= dloop.size
             track.trajectories["n_bp_heterologous_dloops"][t] -= dloop.size
@@ -155,7 +151,7 @@ class Filament:
         self.dloops.pop(dloop.uid)
 
     def dloop_formation(
-        self, fragment: fg.Fragment, crosslink_d: int, t: int, track: tr.SingleTrack
+        self, fragment: fg.Fragment, t: int, track: tr.SingleTrack
     ) -> None:
         """Form a D-loop on the filament"""
 
@@ -197,10 +193,7 @@ class Filament:
             track.trajectories[f"{new_dloop.donor_name}_n_bp_dloops"][
                 t
             ] += new_dloop.size
-            if track.trajectories[f"{new_dloop.donor_name}_DLC"][t] < 1:
-                track.trajectories[f"{new_dloop.donor_name}_DLC"][t] += (
-                    new_dloop.size / crosslink_d
-                )
+            track.trajectories[f"{new_dloop.donor_name}_DLC"][t] += new_dloop.size
 
         else:
             # Add dloop new information
@@ -239,7 +232,7 @@ class Filament:
         t: int,
         mm_rad51_every: int,
     ):
-        """ Extend a fragment using Rad51 proteins """
+        """Extend a fragment using Rad51 proteins"""
 
         stop = ""
         triplet_counter = 0
@@ -319,7 +312,7 @@ class Filament:
         t: int,
         mm_rad54: int,
     ):
-        """ Extend a fragment using Rad54 proteins """
+        """Extend a fragment using Rad54 proteins"""
 
         donor_chr_seq: str = genome.chr_sequences[fragment.donor_chr][
             fragment.donor_strand
@@ -374,11 +367,10 @@ class Filament:
         genome: gn.Genome,
         track: tr.SingleTrack,
         t: int,
-        crosslink_d: int,
         mm_rad51_every: int,
         mm_rad54: int,
     ) -> None:
-        """ Extend a MH or fragment on the filament """
+        """Extend a MH or fragment on the filament"""
 
         if not self.extending:
             return
@@ -400,9 +392,7 @@ class Filament:
             # if the extension reached the 3' end its closest Rad54
             # protein, we can start the D-loop formation
             if fragment.edge == "rad54":
-                self.dloop_formation(
-                    fragment=fragment, t=t, track=track, crosslink_d=crosslink_d
-                )
+                self.dloop_formation(fragment=fragment, t=t, track=track)
                 return
 
             # if the extension is blocked by another fragment
@@ -440,7 +430,7 @@ class Filament:
             self.update_open_sites_lite(fragment.positions)
 
     def find_5_prime_roablock(self, fragment_end) -> tuple[int, int, str]:
-        """ Find the 5' end of the fragment to extend """
+        """Find the 5' end of the fragment to extend"""
 
         rad54_index = np.where(self.prot54_3_prime_array == fragment_end)[0][0]
         roadblock: int = (
@@ -463,7 +453,7 @@ class Filament:
     def fragment_disruption(
         self, t: int, r_koff1: float, koff1: float, track: tr.SingleTrack
     ) -> None:
-        """ Disrupt a fragment on the filament """
+        """Disrupt a fragment on the filament"""
 
         if not self.fragments:
             return
@@ -501,7 +491,7 @@ class Filament:
         self.update_open_sites_full()
 
     def move(self, new_bin_id: int) -> None:
-        """ Move the viewpoint to a new bin """
+        """Move the viewpoint to a new bin"""
 
         if new_bin_id == self.dsb_bin_id:
             if new_bin_id == self.current_bin_id:
@@ -522,8 +512,8 @@ class Filament:
         self.kmers_x_hic_proba = kmers_proba
 
     def get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
-        """ When multiple loci are available, choose one randomly during kmer smapling"""
-        
+        """When multiple loci are available, choose one randomly during kmer smapling"""
+
         if kmer not in self.kmers_index:
             raise ValueError(f"Kmer {kmer} not found in the index.")
 
@@ -582,13 +572,13 @@ class Filament:
         return n_trials, n_free, n_bound, n_ext, n_dloop, n_rpa
 
     def get_open_sites(self) -> np.array:
-        """ Get the open sites on the filament """
+        """Get the open sites on the filament"""
         return self._open_sites
 
     def kmer_sampling(
         self, genome: gn.Genome, t: int, donors: list[dn.Donor], track: tr.SingleTrack
     ) -> None:
-        """ Sample a kmer on the filament """
+        """Sample a kmer on the filament"""
 
         open_sites: np.array = self.get_open_sites()
         if open_sites.size == 0:
@@ -772,43 +762,14 @@ class Filament:
         track.t_recombination = t
         return True
 
-    def resection(self, n_timepoints: int, tot_time_h: int, exo1_speed_bph: int) -> int:
-        """
-        Determine the timepoint at which the resection process ends.
-
-        In D-loop capture (DLC) we start at timepoint 0h and capture at 2h and 4h (somtimes 6h).
-        At t=0h the filament undergoes first the DSB induction (~1/4h) and then the resection process by
-        the Exo1 enzyme. The resection process is known to be 4 kb/hour
-        but maybe faster or slower depending on the cells (stochastics).
-
-        That is why we use a normal distribution to simulate the resection process.
-        The simulation of homology search will actually start at the end of the resection process.
-        """
-
-        # 1. Calculate 1 hour in timepoints
-        # 2. Calculate the speed of the Exo1 enzyme in timepoints
-        # 3. Calculate the timepoints needed for the resection process of the filament
-        # 4. Simulate the end of the resection process using a normal distribution, with
-        #   sigma being 1/4 h for the DSB induction.
-        one_hour_timepoints = n_timepoints / tot_time_h
-        exo1_speed_timepoints = exo1_speed_bph / one_hour_timepoints
-        resection_timepoints = int(self.size / exo1_speed_timepoints)
-
-        mu = resection_timepoints
-        sigma = 1 / 4 * one_hour_timepoints
-        resection_end = abs(int(np.random.normal(mu, sigma)))
-        if resection_end > n_timepoints:
-            resection_end = n_timepoints
-        return resection_end
-
     def scatter_plot_kmers_distribution(self, path: str) -> None:
-        """ Plot the distribution of kmers on the filament """
+        """Plot the distribution of kmers on the filament"""
         plot_kmers_distribution(
             occurrences=self.kmers_tot_occ, outpath=path, ksize=self.ksize
         )
 
     def set_dsb(self, dsb_bin_idx: int, hicmat: np.array) -> None:
-        """ Set the postion of the DSB on the filament """
+        """Set the postion of the DSB on the filament"""
         self.dsb_bin_id = dsb_bin_idx
         self.current_bin_id = dsb_bin_idx
         self.hicmap = hicmat
@@ -823,7 +784,7 @@ class Filament:
         self.kmers_x_hic_proba = kmers_proba
 
     def set_kmers(self, kmerus: NpzFile):
-        """ Set the kmers attributes of the filament"""
+        """Set the kmers attributes of the filament"""
         kmer_arrays = [kmerus[kmer] for kmer in self.kmers_list]
         self.kmers_tot_occ = np.array([arr.shape[0] for arr in kmer_arrays], dtype=int)
         self.kmers_index = {
@@ -836,7 +797,7 @@ class Filament:
         self.kmers_occ_freq_matrix = kmerus["matrix"][submatrix_index]
 
     def set_occupancy(self, n_timepoints: int, every: int):
-        """ Set the occupancy attribute of the filament """
+        """Set the occupancy attribute of the filament"""
         self.occupancy = tr.Occupancy(
             n_tp=n_timepoints, capture=every, flt_size=self.size, flt_name=self.name
         )

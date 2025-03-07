@@ -21,6 +21,7 @@ class SingleTrack(object):
             bins=[],
             donors=[],
             dsb_bin_id=0,
+            crosslink_density=250,
         )
 
     def __init__(
@@ -33,6 +34,7 @@ class SingleTrack(object):
         bins: list[str],
         donors: list[str],
         dsb_bin_id: int,
+        crosslink_density: int,
     ) -> None:
 
         self.id: int = cell_id
@@ -43,6 +45,7 @@ class SingleTrack(object):
         self.bins: list[str] = bins
         self.donors: list[str] = donors
         self.dsb_bin_id: int = dsb_bin_id
+        self.crosslink_density: int = crosslink_density
 
         ### ACTIONS
         self.actions: dict[str, NDArray] = {
@@ -118,11 +121,18 @@ class SingleTrack(object):
             else:
                 final_trajectories[k] = np.cumsum(v)
 
+        for d in self.donors:
+            final_trajectories[f"{d}_DLC"] /= self.crosslink_density
+            one_mask = np.where(final_trajectories[f"{d}_DLC"] > 1)[0]
+            final_trajectories[f"{d}_DLC"][one_mask] = 1
+
+
         self.trajectories = final_trajectories
 
         ### TRAJECTORIES
         trajectories_summary: dict[str, any] = {}
         for d in self.donors:
+            # donor-specific dloop stats
             ten_percent = np.where(
                 self.trajectories[f"{d}_n_bp_associated"] >= 0.1 * self.filament_size
             )[0]
@@ -143,6 +153,22 @@ class SingleTrack(object):
             fifty_percent = int(fifty_percent[0]) if fifty_percent.any() else ""
             trajectories_summary[f"{d}_t_50percent_homology"] = fifty_percent
 
+            if self.trajectories[f"{d}_n_dloops"].any():
+                dloops_idx = np.where(self.trajectories[f"{d}_n_dloops"] > 0)[0]
+                avg_dloops_size = (
+                    self.trajectories[f"{d}_n_bp_dloops"][dloops_idx]
+                    / self.trajectories[f"{d}_n_dloops"][dloops_idx]
+                )
+                avg_dloops_size = float(np.mean(avg_dloops_size))
+
+                trajectories_summary[f"{d}_avg_dloop_size"] = avg_dloops_size
+                trajectories_summary[f"{d}_t_1st_dloop"] = int(dloops_idx[0])
+                
+            else:
+                trajectories_summary[f"{d}_t_1st_dloop"] = ""
+                trajectories_summary[f"{d}_avg_dloop_size"] = ""
+
+        
         if self.trajectories["n_heterologous_dloops"].any():
             # general dloop stats
             heterologous_dloops_idx = np.where(
@@ -169,23 +195,6 @@ class SingleTrack(object):
             trajectories_summary["avg_homologous_dloop_size"] = avg_dloops_size
         else:
             trajectories_summary["avg_homologous_dloop_size"] = ""
-
-        # donor-specific dloop stats
-        for d in self.donors:
-            if self.trajectories[f"{d}_n_dloops"].any():
-                dloops_idx = np.where(self.trajectories[f"{d}_n_dloops"] > 0)[0]
-                avg_dloops_size = (
-                    self.trajectories[f"{d}_n_bp_dloops"][dloops_idx]
-                    / self.trajectories[f"{d}_n_dloops"][dloops_idx]
-                )
-                avg_dloops_size = float(np.mean(avg_dloops_size))
-
-                trajectories_summary[f"{d}_avg_dloop_size"] = avg_dloops_size
-                trajectories_summary[f"{d}_t_1st_dloop"] = int(dloops_idx[0])
-
-            else:
-                trajectories_summary[f"{d}_t_1st_dloop"] = ""
-                trajectories_summary[f"{d}_avg_dloop_size"] = ""
 
         ### RECOMBINATION
         recombination_summary = {
