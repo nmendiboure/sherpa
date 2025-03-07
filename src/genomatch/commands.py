@@ -39,21 +39,16 @@ TERMINATE = 3
 ERROR = 4
 
 
-def compress(simdir: str, rm: bool = False):
+def compress(folder: str, rm: bool = False):
     """Compress the outputs of the simulation into tar.gz file so that it can be easily shared or archived"""
-    records_dir = os.path.join(simdir, "records")
-    plots_dir = os.path.join(simdir, "plots")
-    with tarfile.open(records_dir + ".tar.gz", "w:gz") as ts_tar:
-        ts_tar.add(records_dir, arcname="")
 
-    with tarfile.open(plots_dir + ".tar.gz", "w:gz") as ts_tar:
-        ts_tar.add(plots_dir, arcname="")
+    with tarfile.open(folder + ".tar.gz", "w:gz") as ts_tar:
+        ts_tar.add(folder, arcname="")
 
     if rm:
-        shutil.rmtree(records_dir)
-        shutil.rmtree(plots_dir)
+        shutil.rmtree(folder)
 
-    logger.info("Simulation %s fully compressed", os.path.basename(simdir))
+    logger.info("Simulation %s fully compressed", os.path.basename(folder))
 
     extract_script_text = """
 #!/usr/bin/env sh
