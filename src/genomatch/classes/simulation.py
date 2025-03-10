@@ -39,9 +39,11 @@ class Simu:
         dataset: dict,
         genome: gn.Genome,
         filament: fl.Filament,
-        outdir: str,
+        directories: dict[str],
         make_plot: bool = False,
     ):
+
+        self.uid = uid
 
         self.filament: fl.Filament = copy.deepcopy(filament)
         self.genome: gn.Genome = genome
@@ -49,8 +51,12 @@ class Simu:
         self.donors: list[dn.Donor] = []
 
         self.cell_id = int(cell_id)
-        self.hash: int = uid
-        self.location: str = outdir
+        self.location: str = directories["simu"]
+        self.records_dir: str = directories["records"]
+        self.trajs_dir: str = directories["trajs"]
+        self.stats_dir: str = directories["stats"]
+        self.occup_dir: str = directories["occup"]
+        self.plots_dir: str = directories["plots"]
 
         params = dataset["parameters"]
         self.binsize = params["binsize"]
@@ -89,8 +95,6 @@ class Simu:
 
     def _build(self, dataset: dict):
 
-        self.location = join(self.location, str(self.hash))
-        os.makedirs(self.location, exist_ok=True)
 
         if self.capture_every < 1:
             self.capture_every = 1
@@ -140,7 +144,7 @@ class Simu:
         )
 
         # logging files and tracability
-        copy_yaml_path = join(self.location, str(self.hash) + ".yaml")
+        copy_yaml_path = join(self.location, str(self.uid) + ".yaml")
 
         if not os.path.exists(copy_yaml_path):
             with open(copy_yaml_path, "w", encoding="utf-8") as file:
@@ -161,7 +165,7 @@ class Simu:
             self.seed = parameters["force_seed"]
         else:
             seed0 = parameters["seed_zero"]
-            self.seed = seed0 + self.hash % 2**32 - 1 + self.cell_id
+            self.seed = seed0 + self.uid % 2**32 - 1 + self.cell_id
 
         np.random.seed(self.seed)
         random.seed(self.seed)
@@ -172,18 +176,8 @@ class Simu:
         dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
         logger.info(
             "[START] SIMU: %s :: SEED: %s :: PROCESS: %s :: CELL %s :: %s",
-            self.hash, self.seed, RANK, self.cell_id, dt_string
+            self.uid, self.seed, RANK, self.cell_id, dt_string
         )
-
-        records_dir: str = join(self.location, "records")
-        trajs_dir: str = join(records_dir, "trajectories")
-        stats_dir: str = join(records_dir, "statistics")
-        occup_dir: str = join(records_dir, "occupancies")
-        plots_dir: str = join(self.location, "plots")
-        os.makedirs(trajs_dir, exist_ok=True)
-        os.makedirs(stats_dir, exist_ok=True)
-        os.makedirs(occup_dir, exist_ok=True)
-        os.makedirs(plots_dir, exist_ok=True)
 
         # resection modeling using gamma distribution
         gamma_r = np.random.gamma(shape=self.gamma_k, scale=self.gamma_theta)
@@ -293,10 +287,10 @@ class Simu:
 
         self.tracker.summarize()
         yaml_stat_path = join(
-            stats_dir, f"{self.filament.name}_track_stats_cell_{self.cell_id}.yaml"
+            self.stats_dir, f"{self.filament.name}_track_stats_cell_{self.cell_id}.yaml"
         )
         npz_traj_path = join(
-            trajs_dir, f"{self.filament.name}_track_traj_cell_{self.cell_id}.npz"
+            self.trajs_dir, f"{self.filament.name}_track_traj_cell_{self.cell_id}.npz"
         )
         self.tracker.save_stat(yaml_stat_path)
         self.tracker.save_traj(npz_traj_path)
@@ -324,13 +318,13 @@ class Simu:
                     filament_name=self.filament.name,
                     filament_size=self.filament.size,
                     cell_id=self.cell_id,
-                    outdir=plots_dir,
+                    outdir=self.plots_dir,
                     plot_format=self.plot_format,
                 )
 
             # occupancy matrix
             occu_npz_path = join(
-                occup_dir,
+                self.occup_dir,
                 f"{self.filament.name}_occupancy_matrix_cell_{self.cell_id}.npz",
             )
             self.filament.occupancy.save(
@@ -341,7 +335,7 @@ class Simu:
             )
 
             if "occupancy_states_cell" in self.plot_types:
-                plot.plot_occupancy(occu_npz_path, plots_dir, self.plot_format)
+                plot.plot_occupancy(occu_npz_path, self.plots_dir, self.plot_format)
 
             if "bins_contacts_cell" in self.plot_types:
                 plot.plot_bins_heatmap(
@@ -349,19 +343,19 @@ class Simu:
                     attr=f"bins_contacts_cell_{self.cell_id}",
                     bins=self.genome.bins_names,
                     filament_name=self.filament.name,
-                    plots_dir=plots_dir,
+                    plots_dir=self.plots_dir,
                     capture_every=self.capture_every,
                     timepoints=self.n_timepoints,
                     plot_format=self.plot_format,
                 )
             logger.info(
                 "[PLOTS] SIMU: %s :: SEED: %s :: PROCESS: %s :: CELL %s :: %s",
-                self.hash, self.seed, RANK, self.cell_id, dt_string
+                self.uid, self.seed, RANK, self.cell_id, dt_string
             )
 
         now = datetime.now()
         dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
         logger.info(
             "[ END ] SIMU: %s :: SEED: %s :: PROCESS: %s :: CELL %s :: %s",
-            self.hash, self.seed, RANK, self.cell_id, dt_string
+            self.uid, self.seed, RANK, self.cell_id, dt_string
         )

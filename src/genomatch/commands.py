@@ -1,4 +1,4 @@
-""" Command line interface for the genomatch package """
+"""Command line interface for the genomatch package"""
 
 import copy
 import cProfile
@@ -64,9 +64,9 @@ def check_if_exists(path: str) -> None:
         raise FileNotFoundError(f"File not found: {path}")
 
 
-def createyaml_dataset(data: dict) -> list[dict]:
+def create_dataset(data: dict) -> list[dict]:
     """Create a list of datasets from the YAML file"""
-    listyaml_datasets: list[dict] = []
+    list_datasets: list[dict] = []
     params = data["parameters"]
     list_params = {k: v for k, v in params.items() if isinstance(v, list)}
     fixed_params = {k: v for k, v in params.items() if not isinstance(v, list)}
@@ -78,16 +78,16 @@ def createyaml_dataset(data: dict) -> list[dict]:
         for combo in param_combinations:
             new_params = fixed_params.copy()
             new_params.update(dict(zip(param_keys, combo)))
-            newyaml_data = data.copy()
-            newyaml_data["parameters"] = new_params
-            listyaml_datasets.append(newyaml_data)
+            new_data = data.copy()
+            new_data["parameters"] = new_params
+            list_datasets.append(new_data)
     else:
-        listyaml_datasets.append(data)
+        list_datasets.append(data)
 
-    return listyaml_datasets
+    return list_datasets
 
 
-def prepare_simulationyaml_data(args):
+def prepare_simulation_data(args):
     """Common setup for Profile and Run commands"""
     now = datetime.now()
     current_time = now.strftime("%Y-%m-%d-%H-%M-%S")
@@ -108,17 +108,17 @@ def prepare_simulationyaml_data(args):
     shutil.copy(path_to_yaml, path_to_outdir)
 
     with open(path_to_yaml, encoding="utf-8") as yaml_file:
-        yamlyaml_data = yaml.safe_load(yaml_file)
+        yaml_data = yaml.safe_load(yaml_file)
 
-    binning = yamlyaml_data["parameters"]["binsize"]
-    ksize = yamlyaml_data["parameters"]["ksize"]
+    binning = yaml_data["parameters"]["binsize"]
+    ksize = yaml_data["parameters"]["ksize"]
 
     kmerus: NpzFile = np.load(path_to_kmerus, allow_pickle=True)
     hicmap: np.array(float) = kmerus["hic"]  # type: ignore
     genome: ge.Genome = ge.Genome(path_to_fasta, binning)
 
     # Creating filament
-    flt_conf = yamlyaml_data["filament"]
+    flt_conf = yaml_data["filament"]
     flt_name, flt_sequence = flt_conf["name"], flt_conf["sequence"]
     dsb_chr, dsb_pos = flt_conf["dsb_pos"].split(":")
     dsb_bin = dsb_chr + ":" + str(int(dsb_pos) // binning * binning)
@@ -133,7 +133,7 @@ def prepare_simulationyaml_data(args):
     logger.info(
         "ssDNA Rad51 filament %s of size %s created", filament.name, filament.size
     )
-    return yamlyaml_data, genome, filament, path_to_outdir
+    return yaml_data, genome, filament, path_to_outdir
 
 
 class AbstractCommand:
@@ -308,10 +308,22 @@ class Profile(AbstractCommand):
         profiler_status = cProfile.Profile()
         profiler_status.enable()
 
-        yaml_data, genome, filament, path_to_outdir = prepare_simulationyaml_data(
+        yaml_data, genome, filament, path_to_outdir = prepare_simulation_data(
             self.args
         )
         uid = get_hashuid(data=yaml_data["parameters"])
+        simulation_dir = os.path.join(path_to_outdir, f"{uid}")
+        data_dirs: dict[str, str] = {
+            "simu": simulation_dir,
+            "records": os.path.join(simulation_dir, "records"),
+            "trajs": os.path.join(simulation_dir, "records", "trajectories"),
+            "stats": os.path.join(simulation_dir, "records", "statistics"),
+            "occup": os.path.join(simulation_dir, "records", "occupancy"),
+            "plots": os.path.join(simulation_dir, "plots")
+        }
+
+        for _, path in data_dirs.items():
+            os.makedirs(path, exist_ok=True)
 
         my_simu: sm.Simu = sm.Simu(
             cell_id=0,
@@ -319,7 +331,7 @@ class Profile(AbstractCommand):
             dataset=yaml_data,
             genome=genome,
             filament=copy.deepcopy(filament),
-            outdir=path_to_outdir,
+            directories=data_dirs,
         )
         my_simu.run()
 
@@ -351,23 +363,23 @@ class Run(AbstractCommand):
         -C, --compress                          Compress the outputs of the simulation [default: False]
 
         --keep-all-traj                         Keep all individual trajectories [default: False]
-                                                if False, only the aggregated trajectory will be kept 
-                                                and the individual trajectories that have served for 
-                                                individual plots will be removed (see yaml n_traj 
+                                                if False, only the aggregated trajectory will be kept
+                                                and the individual trajectories that have served for
+                                                individual plots will be removed (see yaml n_traj
                                                 in plotting section)
     """
 
     def execute(self):
         if RANK == 0:
-            yaml_data, genome, filament, path_to_outdir = prepare_simulationyaml_data(
+            yaml_data, genome, filament, path_to_outdir = prepare_simulation_data(
                 self.args
             )
 
-            listyaml_datasets = createyaml_dataset(yaml_data)
-            nyaml_datasets = len(listyaml_datasets)
+            list_datasets = create_dataset(yaml_data)
+            n_datasets = len(list_datasets)
             n_cells = yaml_data["parameters"]["n_cells"]
             n_cells_to_plot = yaml_data["plotting"]["n_traj"]
-            logger.info("N datasets : %s", nyaml_datasets)
+            logger.info("N datasets : %s", n_datasets)
             logger.info("N replicates per dataset : %s", n_cells)
             logger.info("N individual trajectories to plot : %s", n_cells_to_plot)
             logger.info("N processes : %s", SIZE)
@@ -384,18 +396,18 @@ class Run(AbstractCommand):
 
             list_hash = []
             rows = []
-            for i in range(nyaml_datasets):
-                params = listyaml_datasets[i]["parameters"]
+            for i in range(n_datasets):
+                params = list_datasets[i]["parameters"]
                 uid = get_hashuid(data=params)
                 list_hash.append(uid)
                 row = {"uid": uid, **params}
                 rows.append(row)
 
-            dfyaml_datasets: pd.DataFrame = pd.DataFrame(rows)
-            dfyaml_datasets = dfyaml_datasets.sort_values(
+            df_datasets: pd.DataFrame = pd.DataFrame(rows)
+            df_datasets = df_datasets.sort_values(
                 by="uid", ascending=True
             ).reset_index(drop=True)
-            dfyaml_datasets.to_csv(
+            df_datasets.to_csv(
                 os.path.join(path_to_outdir, "parameters-space.tsv"),
                 sep="\t",
                 index=False,
@@ -403,7 +415,7 @@ class Run(AbstractCommand):
 
         else:
             (
-                listyaml_datasets,
+                list_datasets,
                 list_hash,
                 n_cells,
                 cells_to_plots,
@@ -412,7 +424,7 @@ class Run(AbstractCommand):
                 path_to_outdir,
             ) = [None] * 7
 
-        listyaml_datasets = COMM.bcast(listyaml_datasets, root=0)
+        list_datasets = COMM.bcast(list_datasets, root=0)
         list_hash = COMM.bcast(list_hash, root=0)
         n_cells = COMM.bcast(n_cells, root=0)
         cells_to_plots = COMM.bcast(cells_to_plots, root=0)
@@ -420,13 +432,37 @@ class Run(AbstractCommand):
         filament = COMM.bcast(filament, root=0)
         path_to_outdir = COMM.bcast(path_to_outdir, root=0)
 
-        for dataset, uid in zip(listyaml_datasets, list_hash):
-            simulation_dir = os.path.join(path_to_outdir, f"{uid}")
-            records_dir = os.path.join(simulation_dir, "records")
-            trajectories_dir = os.path.join(records_dir, "trajectories")
+        for dataset, uid in zip(list_datasets, list_hash):
+            if RANK == 0:
+                logger.info("Simulation %s started", uid)
+                simulation_dir = os.path.join(path_to_outdir, f"{uid}")
+                data_dirs: dict[str, str] = {
+                    "simu": simulation_dir,
+                    "records": os.path.join(simulation_dir, "records"),
+                    "trajs": os.path.join(simulation_dir, "records", "trajectories"),
+                    "stats": os.path.join(simulation_dir, "records", "statistics"),
+                    "occup": os.path.join(simulation_dir, "records", "occupancy"),
+                    "plots": os.path.join(simulation_dir, "plots")
+                }
+
+                for _, path in data_dirs.items():
+                    os.makedirs(path, exist_ok=True)
+
+            else:
+                data_dirs = None
+            
+            data_dirs = COMM.bcast(data_dirs, root=0)
+            simulation_dir = data_dirs["simu"]
+            trajs_dir = data_dirs["trajs"]
             
             Run.run_one_dataset(
-                n_cells, cells_to_plots, dataset, uid, genome, filament, path_to_outdir
+                n_cells=n_cells,
+                cells_to_plots=cells_to_plots,
+                dataset=dataset,
+                uid=uid,
+                genome=genome,
+                filament=filament,
+                directories=data_dirs,
             )
 
             if RANK == 0:
@@ -444,18 +480,18 @@ class Run(AbstractCommand):
                     plot_format=dataset["plotting"]["plot_format"],
                     force=True,
                 )
-                
+
             if RANK == 0:
                 logger.info("Aggregation done for %s", uid)
                 if not self.args["--keep-all-traj"]:
                     logger.info("Removing individual trajectories")
                     files = [
-                        f for f in os.listdir(trajectories_dir) if 
-                        int(re.search(r"(\d+)", f).group(0)) not in cells_to_plots
-                        ]
+                        f
+                        for f in os.listdir(trajs_dir)
+                        if int(re.search(r"(\d+)", f).group(0)) not in cells_to_plots
+                    ]
                     for f in files:
-                        os.remove(os.path.join(trajectories_dir, f))
-
+                        os.remove(os.path.join(trajs_dir, f))
 
                 if self.args["--compress"]:
                     compress(folder=simulation_dir, rm=True)
@@ -468,16 +504,17 @@ class Run(AbstractCommand):
             r'find . -type f -name "plots.tar.gz" -execdir sh -c \'mkdir -p ./plots && tar -xzvf {} -C ./plots\' \\;'
             """
                 with open(
-                    os.path.join(simulation_dir, "extract-plots.sh"), "w", encoding="utf-8"
+                    os.path.join(simulation_dir, "extract-plots.sh"),
+                    "w",
+                    encoding="utf-8",
                 ) as extract_script:
                     extract_script.write(extract_script_text)
 
             logger.info("[DONE] :: %s", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
 
-
     @staticmethod
     def run_one_dataset(
-        n_cells, cells_to_plots, dataset, uid, genome, filament, path_to_outdir
+        n_cells, cells_to_plots, dataset, uid, genome, filament, directories
     ):
         """Run the simulations for one dataset (one single parameter set)."""
 
@@ -490,18 +527,18 @@ class Run(AbstractCommand):
                     dataset=dataset,
                     genome=genome,
                     filament=filament,
-                    outdir=path_to_outdir,
+                    directories=directories,
                     make_plot=plot_cell,
                 )
                 my_simu.run()
         else:
             Run.run_with_mpi(
-                n_cells, cells_to_plots, dataset, uid, genome, filament, path_to_outdir
+                n_cells, cells_to_plots, dataset, uid, genome, filament, directories
             )
 
     @staticmethod
     def run_with_mpi(
-        n_cells, cells_to_plots, dataset, uid, genome, filament, path_to_outdir
+        n_cells, cells_to_plots, dataset, uid, genome, filament, directories
     ):
         """Run the simulations with MPI on the number of cells."""
         status = MPI.Status()
@@ -546,7 +583,7 @@ class Run(AbstractCommand):
                             dataset=dataset,
                             genome=genome,
                             filament=filament,
-                            outdir=path_to_outdir,
+                            directories=directories,
                             make_plot=plot_cell,
                         )
                         my_simu.run()
