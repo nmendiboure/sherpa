@@ -5,7 +5,6 @@ import cProfile
 import hashlib
 import itertools
 import os
-import re
 import shutil
 import tarfile
 import traceback
