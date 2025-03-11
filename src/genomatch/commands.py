@@ -22,6 +22,7 @@ import genomatch.classes.filament as fl
 import genomatch.classes.genome as ge
 import genomatch.classes.simulation as sm
 import genomatch.common.log as log
+import genomatch.common.io as gio
 import genomatch.kmerization as km
 import yaml
 
@@ -345,7 +346,7 @@ class Run(AbstractCommand):
     Run the simulations with MPI on the number of cells.
 
     Usage:
-        run  -f FASTA -k KMERUS -o OUTPUT -y YAML [-A] [-C] [--keep-all-traj]
+        run  -f FASTA -k KMERUS -o OUTPUT -y YAML [-A] [-C] [--keep-all-traj] [--keep-all-stats]
 
     Arguments:
 
@@ -362,11 +363,10 @@ class Run(AbstractCommand):
 
         -C, --compress                          Compress the outputs of the simulation [default: False]
 
-        --keep-all-traj                         Keep all individual trajectories [default: False]
-                                                if False, only the aggregated trajectory will be kept
-                                                and the individual trajectories that have served for
-                                                individual plots will be removed (see yaml n_traj
-                                                in plotting section)
+        --keep-all-traj                         Keep all individual trajectories file (.npz) [default: False]
+
+        --keep-all-stats                        Keep all individual statistics (.yaml) [default: False]
+
     """
 
     def execute(self):
@@ -454,6 +454,7 @@ class Run(AbstractCommand):
             data_dirs = COMM.bcast(data_dirs, root=0)
             simulation_dir = data_dirs["simu"]
             trajs_dir = data_dirs["trajs"]
+            stats_dir = data_dirs["stats"]
             
             Run.run_one_dataset(
                 n_cells=n_cells,
@@ -476,7 +477,7 @@ class Run(AbstractCommand):
                         "bins_contacts_dloops_aggregated",
                         "dlc_aggregated",
                     ],
-                    convolutions=[0, 100, 250, 500, 1000, 2500],
+                    convolutions=[0, 100, 250, 500, 1000],
                     plot_format=dataset["plotting"]["plot_format"],
                     force=True,
                 )
@@ -485,30 +486,20 @@ class Run(AbstractCommand):
                 logger.info("Aggregation done for %s", uid)
                 if not self.args["--keep-all-traj"]:
                     logger.info("Removing individual trajectories")
-                    files = [
-                        f
-                        for f in os.listdir(trajs_dir)
-                        if int(re.search(r"(\d+)", f).group(0)) not in cells_to_plots
-                    ]
-                    for f in files:
-                        os.remove(os.path.join(trajs_dir, f))
+                    shutil.rmtree(trajs_dir)
+
+                if not self.args["--keep-all-stats"]:
+                    logger.info("Removing individual statistics")
+                    shutil.rmtree(stats_dir)
 
                 if self.args["--compress"]:
                     compress(folder=simulation_dir, rm=True)
 
         if RANK == 0:
             if self.args["--compress"]:
-                extract_script_text = """
-            #!/usr/bin/env sh
-            # Extract plots compressed files (.tar.gz) in each simulation directory
-            r'find . -type f -name "plots.tar.gz" -execdir sh -c \'mkdir -p ./plots && tar -xzvf {} -C ./plots\' \\;'
-            """
-                with open(
-                    os.path.join(simulation_dir, "extract-plots.sh"),
-                    "w",
-                    encoding="utf-8",
-                ) as extract_script:
-                    extract_script.write(extract_script_text)
+                gio.write_extract_script(os.path.join(path_to_outdir, "extract.sh"))
+                
+                
 
             logger.info("[DONE] :: %s", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
 

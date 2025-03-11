@@ -1,7 +1,9 @@
+""""
+This module contains the functions to generate k-mers from a sequence and to find k-mers in a sequence."
+"""
+
 import re
-from pathlib import Path
 from Bio.Seq import Seq
-from Bio.SeqIO.FastaIO import FastaIterator
 
 
 def reverse_complement(sequence: Seq | str) -> Seq:
@@ -42,15 +44,6 @@ def generate_kmers_original(sequence: Seq | str, kmer_size: int, dupkeep: bool =
             if current_micro_seq not in kmers:
                 kmers.append(current_micro_seq)
     return kmers
-
-
-def load_fasta(fasta_file: str) -> dict[str, dict[str, Seq]]:
-    fasta_dict: dict[str, dict[str, Seq]] = {}
-    with Path(fasta_file).open("r", encoding="UTF-8") as genome:
-        for record in FastaIterator(genome):
-            seq = record.seq.lower()
-            fasta_dict[record.id] = {"5to3": seq, "3to5": reverse_complement(seq)}
-    return fasta_dict
 
 
 def find_kmers_original(sequence: Seq | str, kmer: Seq | str) -> list[int]:
