@@ -345,7 +345,7 @@ class Run(AbstractCommand):
     Run the simulations with MPI on the number of cells.
 
     Usage:
-        run  -f FASTA -k KMERUS -o OUTPUT -y YAML [-A] [-C] [--keep-all-traj] [--keep-all-stats]
+        run  -f FASTA -k KMERUS -o OUTPUT -y YAML [-A] [-C] [--keep-all-traj] [--keep-all-stats] [-M MANAGERS] [-S]
 
     Arguments:
 
@@ -366,6 +366,13 @@ class Run(AbstractCommand):
 
         --keep-all-stats                        Keep all individual statistics (.yaml) [default: False]
 
+        -M, --managers MANAGERS                 Number of managers for the MPI super run [default: 4]
+
+        -S, --super                             Use the MPI super run [default: False]
+                                                MPI super run is a hierarchical MPI run: Master -> Managers -> Workers
+                                                Classical MPI run is Master -> Workers
+                                                When using lot of cores, the super un can be more efficient
+
     """
 
     def execute(self):
@@ -378,20 +385,24 @@ class Run(AbstractCommand):
             n_datasets = len(list_datasets)
             n_cells = yaml_data["parameters"]["n_cells"]
             n_cells_to_plot = yaml_data["plotting"]["n_traj"]
-            logger.info("N datasets : %s", n_datasets)
-            logger.info("N replicates per dataset : %s", n_cells)
-            logger.info("N individual trajectories to plot : %s", n_cells_to_plot)
-            logger.info("N processes : %s", SIZE)
+
+            superun = self.args["--super"] if SIZE > 1 else False
+            n_managers = int(self.args["--managers"]) if superun else 0
+
+            if n_cells_to_plot > n_cells:
+                n_cells_to_plot = n_cells
+            cells_to_plots = np.random.choice(n_cells, n_cells_to_plot, replace=False)
+
+            logger.info("%s datasets", n_datasets)
+            logger.info("%s replicates per dataset", n_cells)
+            logger.info("%s individual trajectories to plot : %s", n_cells_to_plot, cells_to_plots)
+            logger.info("%s available cores", SIZE)
 
             path_to_scatter_kmers_distrib = os.path.join(
                 path_to_outdir, f"{filament.name}_kmers_distribution.png"
             )
             if not os.path.exists(path_to_scatter_kmers_distrib):
                 filament.scatter_plot_kmers_distribution(path_to_scatter_kmers_distrib)
-
-            if n_cells_to_plot > n_cells:
-                n_cells_to_plot = n_cells
-            cells_to_plots = np.random.choice(n_cells, n_cells_to_plot, replace=False)
 
             list_hash = []
             rows = []
@@ -413,15 +424,16 @@ class Run(AbstractCommand):
             )
 
         else:
-            (
-                list_datasets,
-                list_hash,
-                n_cells,
-                cells_to_plots,
-                genome,
-                filament,
-                path_to_outdir,
-            ) = [None] * 7
+            
+            list_datasets       = None
+            list_hash           = None
+            n_cells             = None
+            cells_to_plots      = None
+            genome              = None
+            filament            = None
+            path_to_outdir      = None
+            superun             = False
+            n_managers          = 0
 
         list_datasets = COMM.bcast(list_datasets, root=0)
         list_hash = COMM.bcast(list_hash, root=0)
@@ -430,6 +442,8 @@ class Run(AbstractCommand):
         genome = COMM.bcast(genome, root=0)
         filament = COMM.bcast(filament, root=0)
         path_to_outdir = COMM.bcast(path_to_outdir, root=0)
+        superun = COMM.bcast(superun, root=0)
+        n_managers = COMM.bcast(n_managers, root=0)
 
         for dataset, uid in zip(list_datasets, list_hash):
             if RANK == 0:
@@ -463,6 +477,8 @@ class Run(AbstractCommand):
                 genome=genome,
                 filament=filament,
                 directories=data_dirs,
+                superrun=superun,
+                n_managers=n_managers
             )
 
             if RANK == 0:
@@ -498,44 +514,62 @@ class Run(AbstractCommand):
             if self.args["--compress"]:
                 gio.write_extract_script(os.path.join(path_to_outdir, "extract.sh"))
                 
-                
-
             logger.info("[DONE] :: %s", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
 
     @staticmethod
     def run_one_dataset(
-        n_cells, cells_to_plots, dataset, uid, genome, filament, directories
+        n_cells, cells_to_plots, dataset, uid, genome, filament, directories, superrun=False, n_managers=4
     ):
         """Run the simulations for one dataset (one single parameter set)."""
 
         if SIZE == 1:
-            for cell in range(n_cells):
-                plot_cell = cell in cells_to_plots
-                my_simu: sm.Simu = sm.Simu(
-                    cell_id=cell,
-                    uid=uid,
-                    dataset=dataset,
-                    genome=genome,
-                    filament=filament,
-                    directories=directories,
-                    make_plot=plot_cell,
-                )
-                my_simu.run()
+            Run.run_single_core(
+                n_cells, cells_to_plots, dataset, uid, genome, filament, directories
+            )
+
+        elif superrun:
+            Run.run_mpi_super(
+                n_cells, cells_to_plots, dataset, uid, genome, filament, directories, n_managers
+            )
+        
         else:
-            Run.run_with_mpi(
+            Run.run_mpi(
                 n_cells, cells_to_plots, dataset, uid, genome, filament, directories
             )
 
     @staticmethod
-    def run_with_mpi(
+    def run_single_core(
+        n_cells, cells_to_plots, dataset, uid, genome, filament, directories
+    ):
+        """Run the simulations without MPI, single core."""
+        for cell in range(n_cells):
+            plot_cell = cell in cells_to_plots
+            my_simu: sm.Simu = sm.Simu(
+                cell_id=cell,
+                uid=uid,
+                dataset=dataset,
+                genome=genome,
+                filament=filament,
+                directories=directories,
+                make_plot=plot_cell,
+            )
+            my_simu.run()
+
+
+    @staticmethod
+    def run_mpi(
         n_cells, cells_to_plots, dataset, uid, genome, filament, directories
     ):
         """Run the simulations with MPI on the number of cells."""
         status = MPI.Status()
         if RANK == 0:
+
             task_list = list(range(n_cells))
             num_workers = SIZE - 1
             closed_workers = 0
+
+            logger.info("[ MPI ] :: Master is RANK 0")
+            logger.info("[ MPI ] :: Number of workers: %d", num_workers)
 
             while closed_workers < num_workers:
                 data = COMM.recv(source=MPI.ANY_SOURCE, tag=MPI.ANY_TAG, status=status)
@@ -554,7 +588,7 @@ class Run(AbstractCommand):
 
                 elif tag == ERROR:
                     logger.error(
-                        "[MASTER] Worker %s crashed with traceback:\n%s", source, data
+                        "[ MPI ] :: Worker %s crashed with traceback:\n%s", source, data
                     )
 
         else:
@@ -586,4 +620,154 @@ class Run(AbstractCommand):
                     COMM.send(full_trace, dest=0, tag=ERROR)
                     break
 
+        COMM.Barrier()
+
+
+    @staticmethod
+    def run_mpi_super(
+        n_cells, cells_to_plots, dataset, uid, genome, filament, directories, n_managers
+    ):
+        """
+        Hierarchical MPI run: Master -> Managers -> Workers
+        where the last manager is assigned any leftover ranks so that no rank is lost.
+        """
+        status = MPI.Status()
+
+        if RANK == 0:
+            # ========== SUPER MASTER ==========
+            logger.info("[ MPI ] Super-Master is RANK: 0")
+
+            # Decide how many managers you want (dynamically or fixed).
+            n_managers = min(n_managers, SIZE - 1)
+            logger.info("[ MPI ] Got %d managers", n_managers)
+
+            # Build a list of all ranks 1..SIZE-1 (excluding master rank 0).
+            all_ranks = list(range(1, SIZE))
+            # The first n_managers from that list become managers.
+            manager_ranks = all_ranks[:n_managers]
+            # The remaining ranks become potential workers.
+            workers_left = all_ranks[n_managers:]
+
+            # We partition the cells to simulate (0..n_cells-1) into n_managers sublists.
+            tasks_per_manager = np.array_split(list(range(n_cells)), n_managers)
+
+            # Distribute each sublist to each manager.
+            for manager_idx, mgr_rank in enumerate(manager_ranks):
+                manager_tasks = tasks_per_manager[manager_idx].tolist()
+                COMM.send(manager_tasks, dest=mgr_rank, tag=WORK)
+                logger.info(
+                    "[ MPI ] Sent %d tasks to Manager %d (RANK: %d)",
+                    len(manager_tasks), manager_idx, mgr_rank
+                )
+
+            # Wait for all managers to finish.
+            for manager_idx, mgr_rank in enumerate(manager_ranks):
+                COMM.recv(source=mgr_rank, tag=TERMINATE)
+
+        else:
+            # ========== ANY RANK != 0: AM I MANAGER OR WORKER? ==========
+
+            # We replicate the same logic to determine which ranks are managers, which are workers.
+            n_managers = min(n_managers, SIZE - 1)
+            all_ranks = list(range(1, SIZE))
+            manager_ranks = all_ranks[:n_managers]
+            workers_left = all_ranks[n_managers:]
+
+            # Check if I'm a manager.
+            if RANK in manager_ranks:
+                # ========== MANAGER ==========
+                my_manager_id = manager_ranks.index(RANK)
+
+                # We split the worker pool (workers_left) into n_managers groups.
+                # The final group may get extra leftover ranks if SIZE-1 isn't a multiple of n_managers.
+                workers_sublists = np.array_split(workers_left, n_managers)
+                my_workers = workers_sublists[my_manager_id].tolist()
+
+                # Receive my tasks from the super-master (rank 0).
+                manager_tasks_list = COMM.recv(source=0, tag=WORK)
+                logger.info(
+                    "[ MPI ] MANAGER %d RANK %d received %d tasks for workers %s",
+                    my_manager_id, RANK, len(manager_tasks_list), my_workers
+                )
+
+                tasks = manager_tasks_list.copy()
+                closed_workers = 0
+                num_workers = len(my_workers)
+
+                # This manager loops until all its workers have terminated (closed_workers == num_workers).
+                while closed_workers < num_workers:
+                    data = COMM.recv(source=MPI.ANY_SOURCE, tag=MPI.ANY_TAG, status=status)
+                    source = status.Get_source()
+                    tag = status.Get_tag()
+
+                    if tag == WORK_REQUEST:
+                        if tasks:
+                            next_task = tasks.pop(0)
+                            COMM.send(next_task, dest=source, tag=WORK)
+                        else:
+                            COMM.send(None, dest=source, tag=TERMINATE)
+
+                    elif tag == TERMINATE:
+                        closed_workers += 1
+
+                    elif tag == ERROR:
+                        logger.error(
+                            "[ MPI ] MANAGER %d, Worker %d crashed:\n%s",
+                            my_manager_id, source, data
+                        )
+
+                # Inform the super-master that I'm done.
+                COMM.send(None, dest=0, tag=TERMINATE)
+                logger.info("[ MPI ] MANAGER %d RANK: %d DONE.", my_manager_id, RANK)
+
+            else:
+                # ========== WORKER ==========
+                # Find which manager I'm assigned to. We'll again do the array_split logic.
+                workers_sublists = np.array_split(workers_left, n_managers)
+                my_manager_id = None
+                for i, sublst in enumerate(workers_sublists):
+                    if RANK in sublst:
+                        my_manager_id = i
+                        break
+
+                if my_manager_id is None:
+                    # If for some reason we didn't find a manager,
+                    # let's just exit gracefully. (Shouldn't happen in normal usage.)
+                    logger.warning(" [ MPI ] RANK: %d not assigned to any manager, skipping...", RANK)
+                    COMM.Barrier()
+                    return
+
+                my_manager_rank = manager_ranks[my_manager_id]
+
+                # Worker loop: request tasks, run simulation, etc.
+                try:
+                    while True:
+                        COMM.send(None, dest=my_manager_rank, tag=WORK_REQUEST)
+                        task = COMM.recv(source=my_manager_rank, tag=MPI.ANY_TAG, status=status)
+                        tag = status.Get_tag()
+
+                        if tag == WORK:
+                            cell = task
+                            plot_cell = cell in cells_to_plots
+
+                            my_simu = sm.Simu(
+                                cell_id=cell,
+                                uid=uid,
+                                dataset=dataset,
+                                genome=genome,
+                                filament=filament,
+                                directories=directories,
+                                make_plot=plot_cell,
+                            )
+                            my_simu.run()
+
+                        elif tag == TERMINATE:
+                            COMM.send(None, dest=my_manager_rank, tag=TERMINATE)
+                            break
+
+                except (RuntimeError, ValueError, TypeError):
+                    full_trace = traceback.format_exc()
+                    COMM.send(full_trace, dest=my_manager_rank, tag=ERROR)
+
+        # Make sure everyone reaches this point before exiting.
         COMM.Barrier()

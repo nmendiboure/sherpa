@@ -175,7 +175,7 @@ class Simu:
         now = datetime.now()
         dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
         logger.info(
-            "[START] SIMU: %s :: SEED: %s :: PROCESS: %s :: CELL %s :: %s",
+            "[START] SIMU: %s :: SEED: %s :: RANK: %s :: CELL %s :: %s",
             self.uid, self.seed, RANK, self.cell_id, dt_string
         )
 
@@ -348,14 +348,10 @@ class Simu:
                     timepoints=self.n_timepoints,
                     plot_format=self.plot_format,
                 )
-            logger.info(
-                "[PLOTS] SIMU: %s :: SEED: %s :: PROCESS: %s :: CELL %s :: %s",
-                self.uid, self.seed, RANK, self.cell_id, dt_string
-            )
 
         now = datetime.now()
         dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
         logger.info(
-            "[ END ] SIMU: %s :: SEED: %s :: PROCESS: %s :: CELL %s :: %s",
+            "[ END ] SIMU: %s :: SEED: %s :: RANK: %s :: CELL %s :: %s",
             self.uid, self.seed, RANK, self.cell_id, dt_string
         )
