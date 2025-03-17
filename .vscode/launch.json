@@ -30,7 +30,24 @@
                 "-k", "/home/adminico/Documents/projects-data/genomatch/inputs/S288c-Lys2_kmerus_20kb.npz",
                 "-y", "/home/adminico/Documents/projects-src/genomatch/yaml/Lys2.yaml",
                 "-o", "/home/adminico/Documents/projects-data/genomatch/outputs",
-                "-A"
+                "-A",
+            ],
+            "cwd": "/home/adminico/Documents/projects-src/genomatch"
+        },
+
+        {
+            "name": "ENS main run Lys2-S",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "/home/adminico/Documents/projects-src/genomatch/src/genomatch/main.py",
+            "console": "integratedTerminal",
+            "args": [
+                "run",
+                "-f", "/home/adminico/Documents/projects-data/genomatch/inputs/S288c-Lys2.fa",
+                "-k", "/home/adminico/Documents/projects-data/genomatch/inputs/S288c-Lys2_kmerus_20kb.npz",
+                "-y", "/home/adminico/Documents/projects-src/genomatch/yaml/Lys2-S.yaml",
+                "-o", "/home/adminico/Documents/projects-data/genomatch/outputs",
+                "-A",
             ],
             "cwd": "/home/adminico/Documents/projects-src/genomatch"
         },
