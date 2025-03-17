@@ -1,15 +1,19 @@
+"""
+Script to kmerize a genome to cache it for the simulation
+"""
+
 import re
+from itertools import product
+from os.path import dirname, exists, join
+
 import numpy as np
 import pandas as pd
-from mpi4py import MPI
 import scipy.sparse as sp
-from itertools import product
-from os.path import join, dirname, exists
-
+from mpi4py import MPI
 
 import genomatch.classes.genome as gn
-import genomatch.common.regex as rg
 import genomatch.common.log as log
+import genomatch.common.regex as rg
 from genomatch.plot import plot_hic_map
 
 logger = log.logger
@@ -38,6 +42,9 @@ SIZE = COMM.Get_size()
 
 
 def split_chr_in_bins(bin_size: int) -> list:
+    """
+    Split the chromosomes in bins of a given size
+    """
     chr_bins = []
     for chr_id, size in CHR_LENGTHS.items():
         nb_bins = size // bin_size + 1
@@ -47,18 +54,27 @@ def split_chr_in_bins(bin_size: int) -> list:
 
 
 def split_sequence(seq: str, kmer: int) -> list[str]:
+    """
+    Split a sequence into kmers of a given size
+    """
     n = len(seq) - kmer + 1
     return [seq[i:i + kmer].lower() for i in range(n)]
 
 
 def generate_kmers(kmer_size: int, alphabet: str = "acgt") -> list[str]:
+    """
+    Generate all possible kmers of a given size
+    """
     kmers_list = product(alphabet, repeat=kmer_size)
     return [''.join(kmer) for kmer in kmers_list]
 
 
 def index_kmer(args) -> tuple[str, np.ndarray]:
+    """
+    Index a kmer in a genome
+    """
     # logger.info(f"Indexing kmer {args[0]} -- {args[1]} -- Rank {RANK}")
-    ii_k, kmer, ksize, genome, binning = args
+    _, kmer, ksize, genome, binning = args
     genome_count = 0
     kmer_occ = []
     for chr_id, chr_sequence in genome.chr_sequences.items():
@@ -83,6 +99,9 @@ def index_kmer(args) -> tuple[str, np.ndarray]:
 
 
 def index_all_kmers(genome: gn.Genome, kmers: list, ksize: int, binning: int) -> dict:
+    """
+    Index all kmers in a genome
+    """
     args = [(ii_k, kmer, ksize, genome, binning) for ii_k, kmer in enumerate(kmers)]
     chunk_size = (len(args) + SIZE - 1) // SIZE  # Determine the chunk size
 
@@ -103,7 +122,10 @@ def index_all_kmers(genome: gn.Genome, kmers: list, ksize: int, binning: int) ->
     return kmers_occ
 
 def kmer_bin_count(args) -> tuple[str, np.ndarray]:
-    chr_bins, kmer, kmer_occ, binning = args
+    """
+    Count the number of occurrences of a kmer in each bin
+    """
+    chr_bins, kmer, kmer_occ, _ = args
     nb_bins = len(chr_bins)
     counts = np.zeros(nb_bins, dtype=np.int32)
     for ii_c, cb in enumerate(chr_bins):
@@ -116,6 +138,9 @@ def kmer_bin_count(args) -> tuple[str, np.ndarray]:
 
 
 def count_all_kmers(kmers_occ: dict, chr_bins: list, binning: int) -> np.ndarray:
+    """
+    Count all kmers in each bin
+    """
     args = [(chr_bins, kmer, kmer_occ, binning) for kmer, kmer_occ in kmers_occ.items()]
     chunk_size = (len(args) + SIZE - 1) // SIZE  # Determine the chunk size
 
@@ -174,6 +199,9 @@ def normalize_scn(mat: np.ndarray, iterations: int = 50, keep_symmetry: bool = T
 
 
 def convert_sparse_to_dense(sparse_file_path):
+    """
+    Convert a sparse matrix (GRAAL hicstuff format) to a dense matrix
+    """
     df_sparse = pd.read_csv(sparse_file_path, sep='\t', header=None)
     df_sparse = df_sparse.astype(int)
 
@@ -200,38 +228,47 @@ def kmerize(
         force: bool = False,
         plot: bool = False
 ) -> None:
+    
+    """
+    Main function
+    Kmerize a genome to cache it for the simulation
+    """
 
     if RANK == 0:
         logger.info("Kmerization started")
-        logger.info(f"Number of processes: {SIZE}")
+        logger.info("Number of processes: %d", SIZE)
 
         # retrieve bin size and suffix information
         bininfo = re.match(r"(\d+)([kmb])", binning)
         binorder = {"k": 1000, "m": 1000000, "b": 1000000000}
         bin_size = int(bininfo.group(1)) * binorder[bininfo.group(2)]
 
-        logger.info(f"Genome path: {genome_path}")
-        logger.info(f"Kmer size: {ksize}")
-        logger.info(f"Bin size: {bin_size}")
+        logger.info("Genome path: %s", genome_path)
+        logger.info("Kmer size: %d", ksize)
+        logger.info("Bin size: %d", bin_size)
 
         chr_bins = split_chr_in_bins(bin_size)
 
         # Making the binning of the sparse matri²
         if not exists(sparse_binned_path):
-            logger.error(f"Hi-C binned matrix not found at {sparse_binned_path}")
+            logger.error("Hi-C binned matrix not found at %s", sparse_binned_path)
             logger.error("Please use hicstuff to create the matrix before kmerization")
             logger.error("Use command as follow :"
-                         "hicstuff rebin <sparse_path> <binned_sparse_prefix> -b <binning> -f <frag_path> -c <info_contigs>")
+                         "hicstuff rebin <sparse_path> <binned_sparse_prefix> "
+                         "-b <binning> "
+                         "-f <frag_path> "
+                         "-c <info_contigs>"
+                         )
             return
         else:
-            logger.info(f"Hi-C matrix path: {sparse_binned_path}")
+            logger.info("Hi-C matrix path: %s", sparse_binned_path)
 
 
         hic_mat = convert_sparse_to_dense(sparse_binned_path)
-        logger.info(f"Successfully converted sparse matrix to dense matrix of shape {hic_mat.shape}")
+        logger.info("Successfully converted sparse matrix to dense matrix of shape %s", hic_mat.shape)
 
         if EXCLUDE_CHR:
-            logger.info(f"Excluding chromosomes: {EXCLUDE_CHR}")
+            logger.info("Excluding chromosomes: %s", EXCLUDE_CHR)
             # remove the excluded chromosomes
             df_frags = pd.read_csv(fragments_binned_path, sep='\t', header=0)
             indices_to_remove = df_frags.loc[df_frags["chrom"].isin(EXCLUDE_CHR)].index.values
@@ -260,18 +297,17 @@ def kmerize(
         kmers_list = generate_kmers(ksize, "acgt")
         # kmers_list = kmers_list[:4000]
 
-        logger.info(f"Number of kmers: {4} ** {ksize} = {len(kmers_list)}")
+        logger.info("Number of kmers: %d ** %d = %d", 4, ksize, len(kmers_list))
 
         # Import genome fasta
         genome_name = genome_path.split("/")[-1].split(".")[0]
-        genome = gn.Genome(name=genome_name, binsize=bin_size)
-        genome.read_fasta(genome_path)
+        genome = gn.Genome(fasta_path=genome_path, binsize=bin_size)
 
         # kmerus path
         kmerus_path = join(output_dir, f"{genome_name}_kmerus_{binning}.npz")
 
         if exists(kmerus_path) and not force:
-            logger.info(f"Kmerus already exists at {kmerus_path}, use --force / -F to overwrite")
+            logger.info("Kmerus already exists at %s, use --force / -F to overwrite", kmerus_path)
             return
 
         broadcast_data = (genome, chr_bins, output_dir, genome_name, bin_size,
@@ -289,11 +325,12 @@ def kmerize(
     if RANK == 0:
         normed_kmers_mat = normalize_scn(kmers_mat, keep_symmetry=False, round_decimals=8)
 
-        logger.info(f"Exporting kmerus at {kmerus_path}")
-        logger.info(f"Kmerus will contains : \n"
-                    f"{len(kmers_index)} kmers.npy matrix with positions ; \n"
-                    f"matrix.npy matrix with kmers frequency per bin of shape {kmers_mat.shape} ; \n"
-                    f"Hi-C normalized matrix of shape {normed_hic_mat.shape}; \n")
+        logger.info("Exporting kmerus at %s", kmerus_path)
+        logger.info("Kmerus will contains : \n"
+                    "%d kmers.npy matrix with positions ; \n"
+                    "matrix.npy matrix with kmers frequency per bin of shape %s ; \n"
+                    "Hi-C normalized matrix of shape %s; \n",
+                    len(kmers_index), kmers_mat.shape, normed_hic_mat.shape)
 
         np.savez_compressed(kmerus_path, **kmers_index, matrix=normed_kmers_mat, hic=normed_hic_mat)
         logger.info("Kmerization finished")

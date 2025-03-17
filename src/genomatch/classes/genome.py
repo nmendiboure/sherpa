@@ -5,7 +5,7 @@ import genomatch.common.log as log
 logger = log.logger
 
 
-class Genome(object):
+class Genome:
 
     @classmethod
     def default(cls):
