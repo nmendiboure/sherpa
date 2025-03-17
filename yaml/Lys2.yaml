@@ -25,6 +25,7 @@ parameters:
 
 plotting:
     n_traj: 10
+    convolutions: [0, 100, 200, 500, 1000]
     plot_format: png
     plot_types:
 #      - kon1
