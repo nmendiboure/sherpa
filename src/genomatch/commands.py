@@ -64,23 +64,41 @@ def check_if_exists(path: str) -> None:
         raise FileNotFoundError(f"File not found: {path}")
 
 
-def create_dataset(data: dict) -> list[dict]:
+def create_dataset(data: dict, combination: bool) -> list[dict]:
     """Create a list of datasets from the YAML file"""
     list_datasets: list[dict] = []
     params = data["parameters"]
-    list_params = {k: v for k, v in params.items() if isinstance(v, list)}
-    fixed_params = {k: v for k, v in params.items() if not isinstance(v, list)}
-    if list_params:
-        # Check if the YAML file contains instruction for multiple parameters sets
-        param_combinations = list(itertools.product(*list_params.values()))
-        param_keys = list(list_params.keys())
+    variable_params: dict[str, list[int|float]] = {k: v for k, v in params.items() if isinstance(v, list)}
+    fixed_params: dict[str, int|float] = {k: v for k, v in params.items() if not isinstance(v, list)}
+    if variable_params:
+        if not combination:
+            # sequential mode of multiple datasets creation
+            n_datasets: int = len(list(variable_params.values())[0])
+            
+            # check if all list in list_params have the same length
+            if not all(len(lst) == n_datasets for lst in variable_params.values()):
+                raise ValueError("All lists in the parameters should have the same "
+                "for multiple datasets creation without combinatorial mode"
+                )
+            params_keys = list(variable_params.keys())
+            for i in range(n_datasets):
+                new_params = fixed_params.copy()
+                new_params.update({k: variable_params[k][i] for k in params_keys})
+                new_data = data.copy()
+                new_data["parameters"] = new_params
+                list_datasets.append(new_data)
 
-        for combo in param_combinations:
-            new_params = fixed_params.copy()
-            new_params.update(dict(zip(param_keys, combo)))
-            new_data = data.copy()
-            new_data["parameters"] = new_params
-            list_datasets.append(new_data)
+        else:
+            # Combinatorial mode of multiple datasets creation
+            param_combinations = list(itertools.product(*variable_params.values()))
+            param_keys = list(variable_params.keys())
+
+            for combo in param_combinations:
+                new_params = fixed_params.copy()
+                new_params.update(dict(zip(param_keys, combo)))
+                new_data = data.copy()
+                new_data["parameters"] = new_params
+                list_datasets.append(new_data)
     else:
         list_datasets.append(data)
 
@@ -345,7 +363,7 @@ class Run(AbstractCommand):
     Run the simulations with MPI on the number of cells.
 
     Usage:
-        run  -f FASTA -k KMERUS -o OUTPUT -y YAML [-A] [-C] [--keep-all-traj] [--keep-all-stats] [-M MANAGERS] [-S]
+        run  -f FASTA -k KMERUS -o OUTPUT -y YAML [-A] [-C] [--combinatorial] [--keep-all-traj] [--keep-all-stats] [-M MANAGERS] [-S]
 
     Arguments:
 
@@ -361,6 +379,8 @@ class Run(AbstractCommand):
         -A, --aggregate                         Aggregate the results of the simulation [default: True]
 
         -C, --compress                          Compress the outputs of the simulation [default: False]
+
+        --combinatorial                         Run the simulation with combinatorial parameters [default: False]
 
         --keep-all-traj                         Keep all individual trajectories file (.npz) [default: False]
 
@@ -380,8 +400,8 @@ class Run(AbstractCommand):
             yaml_data, genome, filament, path_to_outdir = prepare_simulation_data(
                 self.args
             )
-
-            list_datasets = create_dataset(yaml_data)
+            combination = self.args["--combinatorial"]
+            list_datasets = create_dataset(yaml_data, combination)
             n_datasets = len(list_datasets)
             n_cells = yaml_data["parameters"]["n_cells"]
             n_cells_to_plot = yaml_data["plotting"]["n_traj"]
@@ -492,7 +512,7 @@ class Run(AbstractCommand):
                         "bins_contacts_dloops_aggregated",
                         "dlc_aggregated",
                     ],
-                    convolutions=[0, 100, 250, 500, 1000],
+                    convolutions=dataset["plotting"]["convolutions"],
                     plot_format=dataset["plotting"]["plot_format"],
                     force=True,
                 )
