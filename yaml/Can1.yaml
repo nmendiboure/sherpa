@@ -5,18 +5,18 @@ parameters:
   gamma_k: 4
   gamma_theta: 6200
   # force_seed: 9999
-  kdist: [0.005, 0.01, 0.02]
-  kext: [0.25, 0.5, 1]
-  koff1: [0.01, 0.02, 0.04]
-  koff2: [0.001, 0.002, 0.004]
-  kon1: [0.001, 0.002, 0.004]
-  kon2: [0.0005, 0.001, 0.002]
-  kproxi: [0.002, 0.004, 0.008]
-  kre: [0.0005, 0.001, 0.002]
+  kdist: 0.01
+  kext: 0.5
+  koff1: 0.02
+  koff2: 0.002
+  kon1: 0.002
+  kon2: 0.001
+  kproxi: 0.004
+  kre: 0.001
   ksize: 8
   mm_rad51_every: 4
   mm_rad54: 2
-  n_cells: 50
+  n_cells: 1400
   n_rad54: 6
   n_rdh4: 2
   n_timepoints: 100000
