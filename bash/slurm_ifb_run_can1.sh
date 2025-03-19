@@ -32,7 +32,7 @@ echo "Running ${SLURM_TASKS_PER_NODE} tasks per node"
 echo "Allocated memory: ${SLURM_MEM_PER_NODE} MB"
 
 # Run the script
-mpirun --bind-to none --map-by slot -n ${SLURM_NTASKS} run -f $FASTA -k $KMERUS -y $YAML -o $OUTDIR -A
+mpirun --bind-to core --map-by core -n ${SLURM_NTASKS} genomatch run -f $FASTA -k $KMERUS -y $YAML -o $OUTDIR -A -C -S -M 4 --combinatorial 
 
 # Verify the exit status of the genomatch command
 if [ $? -ne 0 ]; then
