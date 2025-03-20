@@ -123,7 +123,6 @@ def main(
             "n_tp_proximal",
             "n_tp_distal",
             "avg_heterologous_dloop_size",
-            "avg_homologous_dloop_size",
         ]
         for d in donors_names:
             columns.extend([
