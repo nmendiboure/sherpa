@@ -11,7 +11,7 @@
 
 # Set home directory and data directories
 
-YAML=/shared/projects/genomatch2/genomatch/yaml/Can1.yaml
+YAML=/shared/projects/genomatch2/genomatch/yaml/Can1-X.yaml
 FASTA=/shared/projects/genomatch2/data/inputs/S288c-Can1.fa
 KMERUS=/shared/projects/genomatch2/data/inputs/S288c-Can1_kmerus_20kb.npz
 OUTDIR=/shared/projects/genomatch2/data/outputs
@@ -25,14 +25,13 @@ conda activate genomatch_env
 
 
 # Log some useful information
-# Log some useful information
 echo "Job started on $(hostname) at $(date)"
 echo "Running on ${SLURM_NTASKS} total tasks"
 echo "Running ${SLURM_TASKS_PER_NODE} tasks per node"
 echo "Allocated memory: ${SLURM_MEM_PER_NODE} MB"
 
 # Run the script
-mpirun --bind-to core --map-by core -n ${SLURM_NTASKS} genomatch run -f $FASTA -k $KMERUS -y $YAML -o $OUTDIR -A -C -S -M 4 --combinatorial 
+mpirun --bind-to core --map-by core -n ${SLURM_NTASKS} genomatch run -f $FASTA -k $KMERUS -y $YAML -o $OUTDIR -A -C -S -M 4 --combinatorial
 
 # Verify the exit status of the genomatch command
 if [ $? -ne 0 ]; then
@@ -41,9 +40,3 @@ if [ $? -ne 0 ]; then
 fi
 
 echo "Run script of homology search complete."
-
-
-
-
-
-
