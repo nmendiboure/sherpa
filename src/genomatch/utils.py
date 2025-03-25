@@ -2,17 +2,14 @@
 Utility functions for genomic sequence analysis and simulation accessories tasks.
 """
 
-import numpy as np
-import sys
 import os
 import re
+import sys
 
+import numpy as np
 from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
-
-
-
 
 def find_kmers_original(sequence: Seq | str, kmer: Seq | str) -> list[int]:
     """
