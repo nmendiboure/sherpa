@@ -1,7 +1,7 @@
 from Bio.Seq import Seq
 from Bio.SeqIO.FastaIO import FastaIterator
 
-import genomatch.common.log as log
+import genomatch.log as log
 logger = log.logger
 
 

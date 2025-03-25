@@ -8,10 +8,11 @@ texting with the right API). By default the log file is disabled, but can be
 enabled or changed using set_file_handler.
 """
 
+import json
 import logging
 import logging.handlers
+
 import requests
-import json
 
 TEXT_CREDENTIALS_DEFAULT_PATH = "text_credentials.json"
 
@@ -66,16 +67,24 @@ def setup_text_logging(credentials=TEXT_CREDENTIALS_DEFAULT_PATH):
         A JSON file with necessary credentials for the GET request
     """
 
-    with open(credentials) as cred_handle:
+    with open(credentials, encoding='utf-8') as cred_handle:
         cred_dict = json.load(cred_handle)
 
     api_service = cred_dict.pop("api_service")
 
     class TextHandler(logging.Handler):
+        """
+        A custom logging handler that sends log entries to a specified API service.
+
+        Methods
+        -------
+        emit(record)
+            Formats the log record and sends it to the API service.
+        """
         def emit(self, record):
             log_entry = self.format(record)
             cred_dict["msg"] = log_entry
-            return requests.get(api_service, cred_dict)
+            return requests.get(api_service, cred_dict, timeout=10)
 
     sms_handler = TextHandler()
     sms_handler.setLevel(logging.ERROR)

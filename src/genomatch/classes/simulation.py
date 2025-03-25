@@ -13,7 +13,7 @@ import genomatch.classes.donor as dn
 import genomatch.classes.filament as fl
 import genomatch.classes.genome as gn
 import genomatch.classes.track as tr
-import genomatch.common.log as log
+import genomatch.log as log
 import genomatch.plot as plot
 import yaml
 

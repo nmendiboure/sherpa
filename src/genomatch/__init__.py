@@ -1,3 +1,5 @@
 from .classes import *
-from .common import *
+from .utils import *
 from .kmerization import *
+from .plot import *
+from .aggregate import *

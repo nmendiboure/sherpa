@@ -1,13 +1,14 @@
 import os
-import numpy as np
 from os.path import join
+
+import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.colors import BoundaryNorm, ListedColormap
 from numpy import load as np_load
 from numpy.lib.npyio import NpzFile
-from matplotlib.colors import ListedColormap, BoundaryNorm
-import matplotlib.patches as mpatches
 
-import genomatch.common.utils as utils
+import genomatch.utils as utils
 
 DEFAULT_WIDTH_MATPLOTLIB = 22
 DEFAULT_HEIGHT_MATPLOTLIB = 14

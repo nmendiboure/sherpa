@@ -12,8 +12,8 @@ import scipy.sparse as sp
 from mpi4py import MPI
 
 import genomatch.classes.genome as gn
-import genomatch.common.log as log
-import genomatch.common.regex as rg
+import genomatch.log as log
+import genomatch.utils as utils
 from genomatch.plot import plot_hic_map
 
 logger = log.logger
@@ -78,8 +78,8 @@ def index_kmer(args) -> tuple[str, np.ndarray]:
     genome_count = 0
     kmer_occ = []
     for chr_id, chr_sequence in genome.chr_sequences.items():
-        watson_positions = rg.find_kmers_index(chr_sequence[1], kmer)
-        crick_positions = rg.find_kmers_index(chr_sequence[-1], kmer)
+        watson_positions = utils.find_kmers_index(chr_sequence[1], kmer)
+        crick_positions = utils.find_kmers_index(chr_sequence[-1], kmer)
         genome_count += len(watson_positions) + len(crick_positions)
         for w_pos in watson_positions:
             binn = w_pos // binning * binning

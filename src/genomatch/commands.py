@@ -20,8 +20,8 @@ import genomatch.aggregate as ag
 import genomatch.classes.filament as fl
 import genomatch.classes.genome as ge
 import genomatch.classes.simulation as sm
-import genomatch.common.log as log
-import genomatch.common.io as gio
+import genomatch.log as log
+import genomatch.utils as utils
 import genomatch.kmerization as km
 import yaml
 
@@ -532,7 +532,7 @@ class Run(AbstractCommand):
 
         if RANK == 0:
             if self.args["--compress"]:
-                gio.write_extract_script(os.path.join(path_to_outdir, "extract.sh"))
+                utils.write_extract_script(os.path.join(path_to_outdir, "extract.sh"))
                 
             logger.info("[DONE] :: %s", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
 

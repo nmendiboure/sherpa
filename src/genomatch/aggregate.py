@@ -15,7 +15,7 @@ import pandas as pd
 from mpi4py import MPI
 from numpy import float64, uint64
 
-import genomatch.common.log as log
+import genomatch.log as log
 import genomatch.plot as plot
 import yaml
 
