@@ -7,7 +7,6 @@ from itertools import accumulate
 from os.path import join
 
 import numpy as np
-from mpi4py import MPI
 
 import genomatch.classes.donor as dn
 import genomatch.classes.filament as fl
@@ -19,12 +18,6 @@ import yaml
 
 logger = log.logger
 
-# MPI
-COMM = MPI.COMM_WORLD
-RANK = COMM.Get_rank()
-SIZE = COMM.Get_size()
-
-
 def check_if_exists(path: str) -> bool:
     """ Check if a file exists """
     return os.path.exists(path)
@@ -35,6 +28,7 @@ class Simu:
     def __init__(
         self,
         uid: int,
+        rank: int,
         cell_id: int,
         dataset: dict,
         genome: gn.Genome,
@@ -44,6 +38,7 @@ class Simu:
     ):
 
         self.uid = uid
+        self.rank = rank
 
         self.filament: fl.Filament = copy.deepcopy(filament)
         self.genome: gn.Genome = genome
@@ -176,7 +171,7 @@ class Simu:
         dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
         logger.info(
             "[START] SIMU: %s :: SEED: %s :: RANK: %s :: CELL %s :: %s",
-            self.uid, self.seed, RANK, self.cell_id, dt_string
+            self.uid, self.seed, self.rank, self.cell_id, dt_string
         )
 
         # resection modeling using gamma distribution
@@ -353,5 +348,5 @@ class Simu:
         dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
         logger.info(
             "[ END ] SIMU: %s :: SEED: %s :: RANK: %s :: CELL %s :: %s",
-            self.uid, self.seed, RANK, self.cell_id, dt_string
+            self.uid, self.seed, self.rank, self.cell_id, dt_string
         )
