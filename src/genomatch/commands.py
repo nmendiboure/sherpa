@@ -322,9 +322,6 @@ class Profile(AbstractCommand):
     """
 
     def execute(self):
-        logger.info("START PROFILING")
-        profiler_status = cProfile.Profile()
-        profiler_status.enable()
 
         yaml_data, genome, filament, path_to_outdir = prepare_simulation_data(
             self.args
@@ -345,16 +342,22 @@ class Profile(AbstractCommand):
 
         my_simu: sm.Simu = sm.Simu(
             cell_id=0,
+            rank=RANK,
             uid=uid,
             dataset=yaml_data,
             genome=genome,
             filament=copy.deepcopy(filament),
             directories=data_dirs,
         )
+
+        logger.info("START PROFILING")
+        profiler = cProfile.Profile()
+        profiler.enable()
+
         my_simu.run()
 
-        profiler_status.disable()
-        profiler_status.dump_stats(os.path.join(path_to_outdir, "profiler.stats"))
+        profiler.disable()
+        profiler.dump_stats(os.path.join(path_to_outdir, "profiler.stats"))
         logger.info("END PROFILING")
 
 
@@ -566,6 +569,7 @@ class Run(AbstractCommand):
             plot_cell = cell in cells_to_plots
             my_simu: sm.Simu = sm.Simu(
                 cell_id=cell,
+                rank=RANK,
                 uid=uid,
                 dataset=dataset,
                 genome=genome,
@@ -623,6 +627,7 @@ class Run(AbstractCommand):
                         plot_cell = cell in cells_to_plots
                         my_simu: sm.Simu = sm.Simu(
                             cell_id=cell,
+                            rank=RANK,
                             uid=uid,
                             dataset=dataset,
                             genome=genome,
@@ -772,6 +777,7 @@ class Run(AbstractCommand):
 
                             my_simu = sm.Simu(
                                 cell_id=cell,
+                                rank=RANK,
                                 uid=uid,
                                 dataset=dataset,
                                 genome=genome,
