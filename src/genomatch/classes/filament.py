@@ -491,17 +491,18 @@ class Filament:
     def move(self, new_bin_id: int) -> None:
         """Move the viewpoint to a new bin"""
 
+        if new_bin_id == self.current_bin_id:
+            return
+        
         if new_bin_id == self.dsb_bin_id:
-            if new_bin_id == self.current_bin_id:
-                return
-            else:
-                self.location_type = "proximal"
-                self.kmers_x_hic_matrix_cum = self.kmers_x_hic_matrix_cum_proximal
-        else:
-            self.location_type = "distal"
             self.current_bin_id = new_bin_id
+            self.location_type = "proximal"
+            self.kmers_x_hic_matrix_cum = self.kmers_x_hic_matrix_cum_proximal
+        
+        else:
+            self.current_bin_id = new_bin_id
+            self.location_type = "distal"
             viewpoint = self.hicmap[new_bin_id, :]
-
             kmers_x_hic_matrix = self.kmers_occ_freq_matrix * viewpoint
             self.kmers_x_hic_matrix_cum = np.cumsum(kmers_x_hic_matrix, axis=1)
 
