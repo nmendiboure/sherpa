@@ -100,9 +100,9 @@ class SingleTrack(object):
             "n_kext": int(np.sum(self.actions["kext"])),
             "n_attempts": int(np.sum(self.actions["attempts"])),
             "n_moves": len(np.where(np.diff(self.actions["mobility"]) != 0)[0]),
-            "n_tp_proximal": len(
+            "n_tp_proximal":len(
                 np.where(self.actions["mobility"] == self.dsb_bin_id)[0]
-            ),
+            ) ,
             "n_tp_distal": len(
                 np.where(self.actions["mobility"] != self.dsb_bin_id)[0]
             ),

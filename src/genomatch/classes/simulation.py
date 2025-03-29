@@ -63,8 +63,7 @@ class Simu:
         self.kon1 = params["kon1"]
         self.kon2 = params["kon2"]
         self.kext = params["kext"]
-        self.kdist = params["kdist"]
-        self.kproxi = params["kproxi"]
+        self.kmove = params["kmove"]
         self.koff1 = params["koff1"]
         self.koff2 = params["koff2"]
         self.ksize = params["ksize"]
@@ -184,20 +183,22 @@ class Simu:
         recombination = False
 
         r_move_array = np.random.rand(t_end - t_start + 1)
+        r_move_timepoints = np.where(r_move_array < self.kmove)[0] + t_start
+        
+        r_move_bins = [
+            np.random.randint(0, len(self.bins_names)) if i % 2 == 0 else self.filament.dsb_bin_id
+            for i in range(len(r_move_timepoints))
+        ]
         r_move_idx = 0
 
         for t in range(t_start, t_end):
-            # filament mobility
-            r_move = r_move_array[r_move_idx]
-            r_move_idx += 1
-            if r_move < self.kdist and self.filament.location_type == "proximal":
-                # move the filament into another bin, distant from the dsb vicinity
-                new_bin_id = int(random.random() * len(self.bins_names))
+            #filament mobility
+            if t in r_move_timepoints:
+                # move the filament in the dsb vicinity
+                new_bin_id = int(r_move_bins[r_move_idx])
                 self.filament.move(new_bin_id=new_bin_id)
-            elif r_move < self.kproxi and self.filament.location_type == "distal":
-                # move back the filament in the dsb vicinity bin
-                self.filament.move(new_bin_id=self.filament.dsb_bin_id)
-            # keep track of the filament location (current filament bin id)
+                r_move_idx += 1
+                
             self.tracker.actions["mobility"][t] = self.filament.current_bin_id
 
             # filament actions dynamics
