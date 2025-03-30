@@ -55,7 +55,7 @@ class SingleTrack(object):
             "kext": np.zeros(tp, dtype=uint8),
             "dloop": np.zeros(tp, dtype=uint8),
             "attempts": np.zeros(tp, dtype=uint32),
-            "mobility": np.ones(tp, dtype=uint16) * self.dsb_bin_id,
+            "mobility": np.zeros(tp, dtype=uint16)
         }
 
         ### TRAJECTORIES
@@ -91,7 +91,15 @@ class SingleTrack(object):
 
     def summarize(self) -> None:
         """Summarize the simulation records"""
+        ### look if recombination happened
+        t_re = self.timepoints
+        if self.t_recombination > -1:
+            t_re = self.t_recombination
+
         ### ACTIONS
+        self.actions["mobility"] = self.actions["mobility"][:t_re]
+        
+
         actions_summary: dict[str, any] = {
             "n_kon1": int(np.sum(self.actions["kon1"])),
             "n_koff1": int(np.sum(self.actions["koff1"])),
@@ -100,23 +108,14 @@ class SingleTrack(object):
             "n_kext": int(np.sum(self.actions["kext"])),
             "n_attempts": int(np.sum(self.actions["attempts"])),
             "n_moves": len(np.where(np.diff(self.actions["mobility"]) != 0)[0]),
-            "n_tp_proximal":len(
-                np.where(self.actions["mobility"] == self.dsb_bin_id)[0]
-            ) ,
-            "n_tp_distal": len(
-                np.where(self.actions["mobility"] != self.dsb_bin_id)[0]
-            ),
+            "n_tp_cis":len(np.where(self.actions["mobility"] == self.dsb_bin_id)[0]),
+            "n_tp_trans": len(np.where(self.actions["mobility"] != self.dsb_bin_id)[0]),
         }
 
         final_trajectories: dict[str, any] = {}
         for k, v in self.trajectories.items():
             if self.t_recombination > -1:
-                final_trajectories[k] = np.hstack(
-                    [
-                        np.cumsum(v[: self.t_recombination + 1]),
-                        v[self.t_recombination + 1 :],
-                    ]
-                )
+                final_trajectories[k] = np.hstack([np.cumsum(v[: t_re + 1]), v[t_re + 1 :]])
             else:
                 final_trajectories[k] = np.cumsum(v)
 

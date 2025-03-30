@@ -63,7 +63,8 @@ class Simu:
         self.kon1 = params["kon1"]
         self.kon2 = params["kon2"]
         self.kext = params["kext"]
-        self.kmove = params["kmove"]
+        self.kcis = params["kcis"]
+        self.ktrans = params["ktrans"]
         self.koff1 = params["koff1"]
         self.koff2 = params["koff2"]
         self.ksize = params["ksize"]
@@ -176,31 +177,29 @@ class Simu:
         # resection modeling using gamma distribution
         gamma_r = np.random.gamma(shape=self.gamma_k, scale=self.gamma_theta)
         t_start = min(int(gamma_r), self.n_timepoints)
-
         t_end = self.n_timepoints
+
+        # spent the resection time in the dsb vicinity bin
+        self.tracker.actions["mobility"][:t_start] = self.filament.current_bin_id
 
         self.filament.update_open_sites_full()
         recombination = False
 
         r_move_array = np.random.rand(t_end - t_start + 1)
-        r_move_timepoints = np.where(r_move_array < self.kmove)[0] + t_start
         
-        r_move_bins = [
-            np.random.randint(0, len(self.bins_names)) if i % 2 == 0 else self.filament.dsb_bin_id
-            for i in range(len(r_move_timepoints))
-        ]
-        r_move_idx = 0
+        for idx, t in enumerate(range(t_start, t_end)):
+            # filament mobility dynamics
+            r_move = r_move_array[idx]
 
-        for t in range(t_start, t_end):
-            #filament mobility
-            if t in r_move_timepoints:
-                # move the filament in the dsb vicinity
-                new_bin_id = int(r_move_bins[r_move_idx])
-                self.filament.move(new_bin_id=new_bin_id)
-                r_move_idx += 1
-                
+            if self.filament.location_type == "cis" and r_move < self.ktrans:                # move the filament into another bin, distant from the dsb vicinity
+                new_bin_id = int(random.random() * len(self.bins_names))
+                self.filament.move(new_bin_id)
+
+            elif self.filament.location_type == "trans" and r_move < self.kcis:                # move back the filament in the dsb vicinity bin
+                self.filament.move(self.filament.dsb_bin_id)
+
             self.tracker.actions["mobility"][t] = self.filament.current_bin_id
-
+                
             # filament actions dynamics
             a, b, c, d, e = 1, 1, 1, 2, 1
             h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = (
