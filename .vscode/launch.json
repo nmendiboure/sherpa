@@ -6,17 +6,17 @@
             "name": "HOME main run Lys2",
             "type": "debugpy",
             "request": "launch",
-            "program": "/home/nicolas/Documents/projects/genomatch/src/genomatch/main.py",
+            "program": "/home/nicolas/Documents/projects-src/genomatch/src/genomatch/main.py",
             "console": "integratedTerminal",
             "args": [
                 "run",
-                "-f", "/home/nicolas/Documents/data/genomatch/inputs/S288c-Lys2.fa",
-                "-k", "/home/nicolas/Documents/data/genomatch/inputs/S288c-Lys2_kmerus_20kb.npz",
-                "-y", "/home/nicolas/Documents/projects/genomatch/yaml/Lys2.yaml",
-                "-o", "/home/nicolas/Documents/data/genomatch/outputs",
-                "-A"
+                "-f", "/home/nicolas/Documents/projects-data/genomatch/inputs/S288c-Lys2.fa",
+                "-k", "/home/nicolas/Documents/projects-data/genomatch/inputs/S288c-Lys2_kmerus_20kb.npz",
+                "-y", "/home/nicolas/Documents/projects-src/genomatch/yaml/Lys2.yaml",
+                "-o", "/home/nicolas/Documents/projects-data/genomatch/outputs",
+                "-A",
             ],
-            "cwd": "/home/nicolas/Documents/projects/genomatch"
+            "cwd": "/home/nicolas/Documents/projects-src/genomatch"
         },
 
         {
