@@ -71,7 +71,7 @@ class Simu:
         self.mm_rad51_every = params["mm_rad51_every"]
         self.mm_rad54 = params["mm_rad54"]
         self.n_rad54 = params["n_rad54"]
-        self.n_rdh54 = params["n_rdh4"]
+        self.n_rdh54 = params["n_rdh54"]
         self.n_timepoints = params["n_timepoints"]
         self.rad54_footprint = params["rad54_footprint"]
         self.seed = None

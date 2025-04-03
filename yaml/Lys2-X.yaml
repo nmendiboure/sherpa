@@ -18,7 +18,7 @@ parameters:
   mm_rad54: 2
   n_cells: 2600
   n_rad54: 6
-  n_rdh4: 2
+  n_rdh54: 2
   n_timepoints: 100000
   rad54_footprint: 20
   seed_zero: 1999
