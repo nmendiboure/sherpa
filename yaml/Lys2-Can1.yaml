@@ -5,13 +5,13 @@ parameters:
   gamma_k: 4
   gamma_theta: 6200
   # force_seed: 9999
-  kdist: 0.01
+  ktrans: 0.01
   kext: 0.5
   koff1: 0.02
   koff2: 0.002
   kon1: 0.002
   kon2: 0.001
-  kproxi: 0.004
+  kcis: 0.004
   kre: 0.001
   ksize: 8
   mm_rad51_every: 4

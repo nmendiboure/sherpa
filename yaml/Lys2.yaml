@@ -3,22 +3,22 @@ parameters:
   capture_every: 100
   crosslink_density: 250
   gamma_k: 4
-  gamma_theta: 6200
+  gamma_theta: 3000
   # force_seed: 9999
-  kdist: 0.01
+  ktrans: 0.01
   kext: 0.5
   koff1: 0.02
   koff2: 0.002
   kon1: 0.002
   kon2: 0.001
-  kproxi: 0.004
+  kcis: 0.004
   kre: 0.001
   ksize: 8
   mm_rad51_every: 4
   mm_rad54: 2
-  n_cells: 1400
+  n_cells: 10
   n_rad54: 6
-  n_rdh4: 2
+  n_rdh54: 2
   n_timepoints: 100000
   rad54_footprint: 20
   seed_zero: 1999
