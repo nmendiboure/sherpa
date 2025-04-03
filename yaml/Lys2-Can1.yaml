@@ -33,7 +33,6 @@ plotting:
 #      - koff2
 #      - kext
 #      - attempts
-#      - success
 #      - n_bp_heterologous
        - n_bp_associated
        - n_bp_homologous
