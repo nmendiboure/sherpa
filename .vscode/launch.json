@@ -49,6 +49,8 @@
                 "-y", "/home/adminico/Documents/projects-src/genomatch/yaml/Lys2.yaml",
                 "-o", "/home/adminico/Documents/projects-data/genomatch/outputs",
                 "-A",
+                "--keep-all-stats",
+                "--keep-all-traj",
             ],
             "cwd": "/home/adminico/Documents/projects-src/genomatch"
         },
