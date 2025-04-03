@@ -414,6 +414,8 @@ class Run(AbstractCommand):
 
             if n_cells_to_plot > n_cells:
                 n_cells_to_plot = n_cells
+
+            np.random.seed(42)
             cells_to_plots = np.random.choice(n_cells, n_cells_to_plot, replace=False)
 
             logger.info("%s datasets", n_datasets)
