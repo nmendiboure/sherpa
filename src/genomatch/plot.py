@@ -400,7 +400,7 @@ def plot_occupancy(
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
 
     # Show the occupancy matrix with imshow
-    im = ax.imshow(
+    ax.imshow(
         mat,
         cmap=cmap,
         norm=norm,
