@@ -4,7 +4,7 @@ parameters:
   crosslink_density: 250
   gamma_k: 4
   gamma_theta: 3000
-  force_seed: 596845165
+  #force_seed: 596845165
   ktrans: 0.01
   kext: 0.5
   koff1: 0.02
@@ -34,6 +34,7 @@ plotting:
 #      - kext
 #      - attempts
 #      - n_bp_heterologous
+       - mobility
        - n_bp_associated
        - n_bp_homologous
        - occupancy_states_cell

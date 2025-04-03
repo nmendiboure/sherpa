@@ -314,7 +314,6 @@ def plot_kmers_distribution(
     plt.close(fig)
 
 
-
 def plot_occupancy(
     occupancy_npz: NpzFile | str,
     outdir: str,
@@ -481,7 +480,6 @@ def plot_occupancy(
     plt.close(fig)
 
 
-
 def plot_trajectories(
         mat: np.ndarray,
         attr: str,
@@ -503,10 +501,13 @@ def plot_trajectories(
     fig.patch.set_facecolor('white')
     ax.set_title(f"Trajectory of {filament_name}, cell {cell_id}", fontsize=22, pad=20)
     ax.set_xlabel("Time (no. unit)", fontsize=20, labelpad=25)
-    ax.set_ylabel(f"{attr} count", fontsize=20, labelpad=25)
-    ax.tick_params(axis='both', labelsize=18)
+    ax.set_ylabel(f"{attr}", fontsize=20, labelpad=25)
+    ticks = np.linspace(0, y_max, 10)
+    ax.set_yticks(ticks)
+    ax.set_yticklabels([f"{int(tick)}" for tick in ticks], fontsize=16)
+    ax.tick_params(axis='x', labelsize=18)
     ax.grid(True, color='lightgray')
-    ax.set_ylim(0, y_max)
+    ax.set_ylim(0, y_max+1)
     plt.tight_layout()
     plt.savefig(output_path, format=plot_format)
     plt.close()

@@ -302,6 +302,7 @@ class Simu:
                 "koff2",
                 "kext",
                 "attempts",
+                "mobility",
             ]
 
             for attr in self.plot_types:
