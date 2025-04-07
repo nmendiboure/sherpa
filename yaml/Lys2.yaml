@@ -5,14 +5,14 @@ parameters:
   crosslink_density: 250
   gamma_k: 3
   gamma_theta: 3000
-  kext: 0.05
+  kext: 0.1
   koff1: 0.0025
   koff2: 0.00025
   kon1: 0.001
-  kon2: 0.0025
+  kon2: 1.
   ktrans: 0.001
   kcis: 0.001
-  kre: 0.0005
+  kre: 0.00025
   ksize: 8
   mm_rad51_every: 4
   mm_rad54: 2
