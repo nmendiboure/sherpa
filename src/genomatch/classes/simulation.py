@@ -98,6 +98,11 @@ class Simu:
         if self.plot_format not in accepted_plot_formats:
             self.plot_format = "png"
 
+        if self.n_timepoints % self.capture_every != 0:
+            raise ValueError(
+                f"n_timepoints ({self.n_timepoints}) must be a multiple of capture_every ({self.capture_every})"
+            )
+
         # donors
         donors = dataset["donors"]
         for ii_d, d in enumerate(donors):

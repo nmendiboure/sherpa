@@ -411,11 +411,6 @@ class Run(AbstractCommand):
             n_timepoints = yaml_data["parameters"]["n_timepoints"]
             capture_every = yaml_data["parameters"]["capture_every"]
 
-            # check if the capture every is a multiple of the timepoints
-            if n_timepoints % capture_every > 0:
-                n_timepoints = n_timepoints + (n_timepoints % capture_every)
-                yaml_data["parameters"]["n_timepoints"] = n_timepoints
-
             superun = self.args["--super"] if SIZE > 1 else False
             n_managers = int(self.args["--managers"]) if superun else 0
 
