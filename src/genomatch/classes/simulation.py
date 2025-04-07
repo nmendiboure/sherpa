@@ -93,11 +93,7 @@ class Simu:
 
         if self.capture_every < 1:
             self.capture_every = 1
-
-        # check if the capture every is a multiple of the timepoints
-        if self.n_timepoints % self.capture_every > 0:
-            self.n_timepoints = self.n_timepoints + (self.n_timepoints % self.capture_every)
-
+            
         accepted_plot_formats = ["png", "pdf", "svg", "jpeg", "tiff", "eps"]
         if self.plot_format not in accepted_plot_formats:
             self.plot_format = "png"
