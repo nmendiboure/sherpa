@@ -4,10 +4,10 @@ parameters:
   capture_every: 100
   crosslink_density: 250
   gamma_k: 3
-  gamma_theta: 3000
-  kext: 0.1
-  koff1: 0.0025
-  koff2: 0.00025
+  gamma_theta: 4000
+  kext: 0.025
+  koff1: 0.005
+  koff2: 0.000175
   kon1: 0.001
   kon2: 1.
   ktrans: 0.001
@@ -16,7 +16,7 @@ parameters:
   ksize: 8
   mm_rad51_every: 4
   mm_rad54: 2
-  n_cells: 1800
+  n_cells: 3200
   n_rad54: 4
   n_rdh54: 2
   n_timepoints: 100000
