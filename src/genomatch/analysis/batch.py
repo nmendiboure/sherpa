@@ -1,8 +1,23 @@
 import os
-
+import genomatch.analysis.stats as stats
 import pandas as pd
 
 import yaml
+
+
+def get_fixed_params(params: dict[str, int|float]) -> dict[str, int|float]:
+    """
+    Returns a dictionary with fixed parameters.
+    """
+    fixed_params = {k: v for k, v in params.items() if not isinstance(v, list)}
+    return fixed_params
+
+def get_variable_params(params: dict[str, int|float]) -> dict[str, list[int|float]]:
+    """
+    Returns a dictionary with variable parameters.
+    """
+    variable_params = {k: v for k, v in params.items() if isinstance(v, list)}
+    return variable_params
 
 
 def main(batch: str, yaml_path):
@@ -21,22 +36,19 @@ def main(batch: str, yaml_path):
         data_yaml = yaml.load(f, Loader=yaml.FullLoader)
     
     params = data_yaml["parameters"]
-    variable_params: dict[str, list[int|float]] = {k: v for k, v in params.items() if isinstance(v, list)}
+    variable_params = get_variable_params(params)
+    fixed_params = get_fixed_params(params)
     variable_params_keys = list(variable_params.keys()) if variable_params else []
-
-    fixed_params: dict[str, int|float] = {k: v for k, v in params.items() if not isinstance(v, list)}
     fixed_params_keys = list(fixed_params.keys()) if fixed_params else []
+
+    filament_data = stats.get_filament_info(data_yaml)
+    donors_data = stats.get_donors_info(data_yaml)
     
 
-    pass
     
-
-
-
-
 if __name__ == '__main__':
-    batch_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-03-11-12-44-43--LYS2"
-    yml = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-03-11-12-44-43--LYS2/Lys2-X.yaml"
-
+    batch_dir = "/home/adminico/Documents/projects-data/genomatch/outputs/top-tier-280325/2025-04-04-11-44-17"
+    yml = batch_dir + "/Lys2-S.yaml"
+    
     main(batch_dir, yml)
 
