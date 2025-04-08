@@ -112,5 +112,36 @@
             ],
             "cwd": "/home/adminico/Documents/projects-src/genomatch"
         },
+
+
+        {
+            "name": "ENS plateau",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "/home/adminico/Documents/projects-src/genomatch/src/genomatch/analysis/plateau.py",
+            "console": "integratedTerminal",
+            "args": [],
+            "cwd": "/home/adminico/Documents/projects-src/genomatch"
+        },
+
+        {
+            "name": "ENS batch",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "/home/adminico/Documents/projects-src/genomatch/src/genomatch/analysis/batch.py",
+            "console": "integratedTerminal",
+            "args": [],
+            "cwd": "/home/adminico/Documents/projects-src/genomatch"
+        },
+
+        {
+            "name": "ENS stats",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "/home/adminico/Documents/projects-src/genomatch/src/genomatch/analysis/stats.py",
+            "console": "integratedTerminal",
+            "args": [],
+            "cwd": "/home/adminico/Documents/projects-src/genomatch"
+        },
     ]
 }
