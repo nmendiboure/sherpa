@@ -16,7 +16,7 @@ parameters:
   ksize: 8
   mm_rad51_every: 4
   mm_rad54: 2
-  n_cells: 3200
+  n_cells: 64
   n_rad54: 4
   n_rdh54: 2
   n_timepoints: 100000
@@ -24,7 +24,7 @@ parameters:
   seed_zero: 1999
 
 plotting:
-    n_traj: 10
+    n_traj: 0
     convolutions: [0, 100, 200, 500, 1000]
     plot_format: png
     plot_types:

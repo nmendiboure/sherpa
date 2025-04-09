@@ -131,11 +131,13 @@ class Filament:
         locked_rad51_sites = np.arange(adjusted_start_, adjusted_end_)
 
         # TRACK PART
-        track.actions["koff2"][t] += 1
+        track.counter["n_koff2"] += 1
         track.trajectories["n_dloops"][t] -= 1
         track.trajectories["n_bp_dloops"][t] -= dloop.size
         track.trajectories["n_bp_associated"][t] -= dloop.size
         if dloop.donor_name != "H":
+            track.trajectories["n_homologous_dloops"][t] -= 1
+            track.trajectories["n_bp_homologous_dloops"][t] -= dloop.size
             track.trajectories["n_bp_homologous"][t] -= dloop.size
             track.trajectories[f"{dloop.donor_name}_n_bp_associated"][t] -= dloop.size
             track.trajectories[f"{dloop.donor_name}_n_dloops"][t] -= 1
@@ -143,6 +145,7 @@ class Filament:
             track.trajectories[f"{dloop.donor_name}_DLC"][t] -= dloop.size
 
         else:
+            track.trajectories["n_heterologous_dloops"][t] -= 1
             track.trajectories["n_bp_heterologous"][t] -= dloop.size
             track.trajectories["n_bp_heterologous_dloops"][t] -= dloop.size
 
@@ -177,24 +180,25 @@ class Filament:
         self.dloops[new_dloop.uid] = new_dloop
 
         #  TRACK PART
-        track.actions["dloop"][t] += 1
+        track.counter["n_dloops"] += 1
         track.trajectories["n_dloops"][t] += 1
+        track.trajectories["n_bp_dloops"][t] += new_dloop.size
         track.trajectories["n_bp_associated"][t] += new_dloop.size
         if new_dloop.donor_name != "H":
             # Add dloop new information
+            track.counter["n_dloops_homologous"] += 1
+            track.counter[f"{new_dloop.donor_name}_n_dloops"] += 1
             track.trajectories["n_homologous_dloops"][t] += 1
+            track.trajectories["n_bp_homologous_dloops"][t] += new_dloop.size
             track.trajectories["n_bp_homologous"][t] += new_dloop.size
-            track.trajectories[f"{new_dloop.donor_name}_n_bp_associated"][
-                t
-            ] += new_dloop.size
+            track.trajectories[f"{new_dloop.donor_name}_n_bp_associated"][t] += new_dloop.size
             track.trajectories[f"{new_dloop.donor_name}_n_dloops"][t] += 1
-            track.trajectories[f"{new_dloop.donor_name}_n_bp_dloops"][
-                t
-            ] += new_dloop.size
+            track.trajectories[f"{new_dloop.donor_name}_n_bp_dloops"][t] += new_dloop.size
             track.trajectories[f"{new_dloop.donor_name}_DLC"][t] += new_dloop.size
 
         else:
             # Add dloop new information
+            track.counter["n_dloops_heterologous"] += 1
             track.trajectories["n_heterologous_dloops"][t] += 1
             track.trajectories["n_bp_heterologous_dloops"][t] += new_dloop.size
             track.trajectories["n_bp_heterologous"][t] += new_dloop.size
@@ -209,9 +213,7 @@ class Filament:
                 track.trajectories["n_fragments"][t] -= 1
                 track.trajectories["n_bp_associated"][t] -= frag.size
                 if frag.donor_name != "H":
-                    track.trajectories[f"{frag.donor_name}_n_bp_associated"][
-                        t
-                    ] -= frag.size
+                    track.trajectories[f"{frag.donor_name}_n_bp_associated"][t] -= frag.size
                     track.trajectories["n_bp_homologous"][t] -= frag.size
                 else:
                     track.trajectories["n_bp_heterologous"][t] -= frag.size
@@ -409,7 +411,7 @@ class Filament:
 
         # At the stage, we will try to extend the fragment
         # using Rad51 or Rad54 proteins
-        track.actions["kext"][t] += 1
+        track.counter["n_kext"] += 1
 
         # 3 prime side extension (right)
         stop, recombinase = self.extension_rad51(
@@ -469,13 +471,11 @@ class Filament:
             return
 
         # TRACK PART
-        track.actions["koff1"][t] += 1
+        track.counter["n_koff1"] += 1
         track.trajectories["n_fragments"][t] -= 1
         track.trajectories["n_bp_associated"][t] -= fragment.size
         if fragment.donor_name != "H":
-            track.trajectories[f"{fragment.donor_name}_n_bp_associated"][
-                t
-            ] -= fragment.size
+            track.trajectories[f"{fragment.donor_name}_n_bp_associated"][t] -= fragment.size
             track.trajectories["n_bp_homologous"][t] -= fragment.size
         else:
             track.trajectories["n_bp_heterologous"][t] -= fragment.size
@@ -623,7 +623,7 @@ class Filament:
                 fragment.donor_name = donor.name
 
         # TRACK PART
-        track.actions["kon1"][t] += 1
+        track.counter["n_kon1"] += 1
         track.trajectories["n_fragments"][t] += 1
         track.trajectories["n_bp_associated"][t] += fragment.size
 

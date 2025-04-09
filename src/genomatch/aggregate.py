@@ -120,8 +120,8 @@ def main(
             "n_dloops",
             "n_attempts",
             "n_moves",
-            "n_tp_cis",
-            "n_tp_trans",
+            "n_time_cis",
+            "n_time_trans",
             "avg_heterologous_dloop_size",
         ]
         for d in donors_names:

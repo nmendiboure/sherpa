@@ -185,7 +185,7 @@ class Simu:
         t_end = self.n_timepoints
 
         # spent the resection time in the dsb vicinity bin
-        self.tracker.actions["mobility"][:t_start] = self.filament.current_bin_id
+        self.tracker.mobility[:t_start] = self.filament.current_bin_id
 
         self.filament.update_open_sites_full()
         recombination = False
@@ -203,14 +203,14 @@ class Simu:
             elif self.filament.location_type == "trans" and r_move < self.kcis:                # move back the filament in the dsb vicinity bin
                 self.filament.move(self.filament.dsb_bin_id)
 
-            self.tracker.actions["mobility"][t] = self.filament.current_bin_id
+            self.tracker.mobility[t] = self.filament.current_bin_id
                 
             # filament actions dynamics
             a, b, c, d, e = 1, 1, 1, 2, 1
             h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = (
                 self.filament.get_total_trials(a, b, c, d, e)
             )
-            self.tracker.actions["attempts"][t] = h_trials
+            self.tracker.counter["n_attempts"] += h_trials
             p1, p2, p3, p4, p5, _ = Simu._get_trials_proportions(
                 h_free, h_bound, h_ext, h_dloop, 2 * h_dloop, h_rpa
             )
