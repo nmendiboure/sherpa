@@ -15,7 +15,7 @@ def get_filament_info(yaml_data) -> dict[str, any]:
         "name": filament_name, "size"  : filament_length, "pos": filament_pos
     }
     
-def get_donors_info(yaml_data) -> dict[str, any]:
+def get_donors_info(yaml_data, dsb_chr: int = 5) -> dict[str, any]:
     """
     Returns the donor information from the YAML data.
     """
@@ -29,13 +29,18 @@ def get_donors_info(yaml_data) -> dict[str, any]:
         donor_start = donor["start"]
         donor_end = donor["end"]
         donor_strand = donor["strand"]
+        if donor_chr == dsb_chr:
+            donor_type = "intra"
+        else:
+            donor_type = "inter"
         
         donor_info = {
             "name": donor_name,
             "chr": donor_chr,
             "start": donor_start,
             "end": donor_end,
-            "strand": donor_strand
+            "strand": donor_strand,
+            "type": donor_type
         }
         donors_info[donor_name] = donor_info
 
@@ -121,19 +126,31 @@ def get_stats(simulation_path: str, yaml_data, filament: dict, donors: dict) -> 
     n_dloops_disruptions = df_stats.loc["n_koff2"].iloc[cell_succeed_dloops].astype(int) * t_normfactor
     n_mobility = df_stats.loc["n_moves", :].astype(int) * t_normfactor
 
-    dloop_size = df_stats.loc["avg_heterologous_dloop_size", :].iloc[cell_succeed_dloops].fillna(0).astype(int)
-    for donor in donors:
-        dloop_size += df_stats.loc[f"{donor}_avg_dloop_size", :].iloc[cell_succeed_dloops].fillna(0).astype(int)
+    dloops_formation_rate = len(cell_succeed_dloops) / n_cells
+    
+    dloops_sizes = df_stats.loc["avg_dloop_size", :].iloc[cell_succeed_dloops].astype(int)
+    hm_dloops_sizes = df_stats.loc["avg_homologous_dloop_size", :].iloc[cell_succeed_dloops].fillna(0).astype(int)
+    ht_dloops_sizes = df_stats.loc["avg_heterologous_dloop_size", :].iloc[cell_succeed_dloops].fillna(0).astype(int)
+
+    time_1st_dloop = df_stats.loc["t_1st_dloop", :].iloc[cell_succeed_dloops].astype(int)
+    time_1st_homologous_dloop = df_stats.loc["t_1st_homologous_dloop", :].iloc[cell_succeed_dloops].fillna(0).astype(int)
+    time_1st_heterologous_dloop = df_stats.loc["t_1st_heterologous_dloop", :].iloc[cell_succeed_dloops].fillna(0).astype(int)
+
+    recomb_time = df_stats.loc["recomb_t", :].iloc[cell_succeed_recomb].astype(int)
+    n_recomb = len(cell_succeed_recomb)
+    recomb_rate = n_recomb / n_cells
+
 
 
 if __name__ == "__main__":
     # Load your data
-    simu_dir = "/home/adminico/Documents/projects-data/genomatch/outputs/top-tier-280325/2025-04-04-11-44-17/5228411766"
-    yaml_path = os.path.join(simu_dir, "5228411766.yaml")
+    simu_dir = "/home/adminico/Documents/projects-data/genomatch/outputs/2025-04-10-13-04-51/321324137"
+    uid = simu_dir.split("/")[-1]
+    yaml_path = os.path.join(simu_dir, f"{uid}.yaml")
     with open(yaml_path, "r", encoding="utf-8") as f:
         yaml_data = yaml.load(f, Loader=yaml.FullLoader)
         
     filament_data = get_filament_info(yaml_data)
-    donors_data = get_donors_info(yaml_data)
+    donors_data = get_donors_info(yaml_data, filament_data["pos"].split(":")[0])
     get_stats(simu_dir, yaml_data, filament_data, donors_data)
     
