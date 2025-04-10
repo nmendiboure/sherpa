@@ -142,7 +142,7 @@ class Tracker(object):
                 # homologous dloop stats
                 summary_stats["n_homologous_dloops"] = n_hm_dloops
                 hm_dloops_idx = np.where(cumulative_trajs["n_homologous_dloops"] > 0)[0]
-                traj_n_hm_dloops = cumulative_trajs["n_bp_homologous_dloops"][hm_dloops_idx]
+                traj_n_hm_dloops = cumulative_trajs["n_homologous_dloops"][hm_dloops_idx]
                 traj_hm_dloops_sizes = cumulative_trajs["n_bp_homologous_dloops"][hm_dloops_idx]
                 traj_avg_hm_dloops_size = traj_hm_dloops_sizes / traj_n_hm_dloops
                 avg_hm_dloops_size = int(np.mean(np.unique(traj_avg_hm_dloops_size)))
@@ -159,7 +159,7 @@ class Tracker(object):
                 # heterologous dloop stats
                 summary_stats["n_heterologous_dloops"] = n_ht_dloops
                 ht_dloops_idx = np.where(cumulative_trajs["n_heterologous_dloops"] > 0)[0]
-                traj_n_ht_dloops = cumulative_trajs["n_bp_heterologous_dloops"][ht_dloops_idx]
+                traj_n_ht_dloops = cumulative_trajs["n_heterologous_dloops"][ht_dloops_idx]
                 traj_ht_dloops_sizes = cumulative_trajs["n_bp_heterologous_dloops"][ht_dloops_idx]
                 traj_avg_ht_dloops_size = traj_ht_dloops_sizes / traj_n_ht_dloops
                 avg_ht_dloops_size = int(np.mean(np.unique(traj_avg_ht_dloops_size)))
