@@ -756,7 +756,7 @@ class Filament:
                 track.recombination_donor = donor.name
                 break
         else:
-            track.recombination_donor = "heterologous"
+            track.recombination_donor = "HT"
 
         track.t_recombination = t
         return True

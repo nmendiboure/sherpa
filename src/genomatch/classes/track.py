@@ -237,25 +237,28 @@ class SingleTrack(object):
 
         # look if recombination happened
         t_re = self.timepoints
-        if self.t_recombination > -1:
+        if self.t_recombination > 0:
             t_re = self.t_recombination
 
-        self.mobility = self.mobility[:t_re]
         summary_stats["n_time_cis"] = int(len(np.where(self.mobility == self.dsb_bin_id)[0]))
         summary_stats["n_time_trans"] = int(len(np.where(self.mobility != self.dsb_bin_id)[0]))
 
 
         final_trajectories: dict[str, any] = {}
         for k, v in cumulative_trajs.items():
-            final_trajectories[k] = np.hstack([v[: t_re + 1], v[t_re + 1 :]]) if t_re > -1 else v
-
+            if t_re > 0:
+                # remove the timepoints after recombination
+                v = np.hstack([v[: t_re + 1], [0] * (self.timepoints - t_re - 1)])
+            final_trajectories[k] = v
+                
 
         for d in self.donors:
             final_trajectories[f"{d}_DLC"] /= self.crosslink_density
             one_mask = np.where(final_trajectories[f"{d}_DLC"] > 1)[0]
             final_trajectories[f"{d}_DLC"][one_mask] = 1
 
-        
+        final_trajectories["mobility"] = self.mobility[:t_re]
+
         self.trajectories = final_trajectories
         self.summary = summary_stats
 

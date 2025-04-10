@@ -287,7 +287,7 @@ class Simu:
 
         self.tracker.summarize()
         yaml_stat_path = join(
-            self.stats_dir, f"{self.filament.name}_track_stats_cell_{self.cell_id}.yaml"
+            self.stats_dir, f"{self.filament.name}_stats_cell_{self.cell_id}.yaml"
         )
         npz_traj_path = join(
             self.trajs_dir, f"{self.filament.name}_track_traj_cell_{self.cell_id}.npz"
@@ -302,11 +302,6 @@ class Simu:
                 "n_bp_associated",
                 "n_bp_homologous",
                 "n_bp_heterologous",
-                "kon1",
-                "koff1",
-                "koff2",
-                "kext",
-                "attempts",
                 "mobility",
             ]
 

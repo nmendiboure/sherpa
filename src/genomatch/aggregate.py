@@ -112,31 +112,39 @@ def main(
         local_aggr_bins_contacts = np.zeros((timepoints // capture_every, n_bins), dtype=uint64)
         local_aggr_bins_contacts_dloops_only = np.zeros((timepoints // capture_every, n_bins), dtype=uint64)
 
+
         columns = [
-            "n_kon1",
+            "avg_dloop_size",
+            "avg_heterologous_dloop_size",
+            "avg_homologous_dloop_size",
+            "n_attempts",
+            "n_dloops",
+            "n_heterologous_dloops",
+            "n_homologous_dloops",
+            "n_kext",
             "n_koff1",
             "n_koff2",
-            "n_kext",
-            "n_dloops",
-            "n_attempts",
+            "n_kon1",
             "n_moves",
             "n_time_cis",
             "n_time_trans",
-            "avg_heterologous_dloop_size",
+            "recomb_donor",
+            "recomb_t",
+            "t_1st_dloop",
+            "t_1st_heterologous_dloop",
+            "t_1st_homologous_dloop",
         ]
+    
         for d in donors_names:
             columns.extend([
                 f"{d}_avg_dloop_size",
+                f"{d}_n_bp_associated",
+                f"{d}_n_dloops",
                 f"{d}_t_10percent_homology",
                 f"{d}_t_1st_dloop",
                 f"{d}_t_25percent_homology",
                 f"{d}_t_50percent_homology",
             ])
-
-        columns.extend([
-            "recomb_t",
-            "recomb_donor"
-        ])
 
         local_df_stats = pd.DataFrame(columns=columns)
 
@@ -152,17 +160,11 @@ def main(
             local_aggr_bins_contacts_dloops_only += npz_traj["bins_contacts_dloops_only"]
 
             # track about recombination and homology search stats
-            yaml_stats_path = join(stats_dir, f"{filament_name}_track_stats_cell_{c}.yaml")
+            yaml_stats_path = join(stats_dir, f"{filament_name}_stats_cell_{c}.yaml")
             with open(yaml_stats_path, 'r', encoding='utf-8') as f:
-                stats = yaml.safe_load(f)
+                stats_data = yaml.safe_load(f)
 
-            # Homology search stats & Recombination stats (individual cells)
-            data_actions_stats = stats.get("actions", {})
-            data_traj_stats = stats.get("trajectories", {})
-            data_recomb_stats = stats.get("recombination", {})
-
-            data_all_stats = {**data_actions_stats, **data_traj_stats, **data_recomb_stats}
-            local_df_stats.loc[c] = pd.Series(data_all_stats)
+            local_df_stats.loc[c] = pd.Series(stats_data)
 
 
         COMM.Barrier()
