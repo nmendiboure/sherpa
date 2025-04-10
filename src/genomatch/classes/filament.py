@@ -12,7 +12,7 @@ import genomatch.classes.dloop as dl
 import genomatch.classes.donor as dn
 import genomatch.classes.fragment as fg
 import genomatch.classes.genome as gn
-import genomatch.classes.track as tr
+import genomatch.classes.tracker as tr
 from genomatch.plot import plot_kmers_distribution
 
 DEFAULT_WIDTH = 1920
@@ -108,7 +108,7 @@ class Filament:
         self.update_open_sites_full()
         return
 
-    def dloop_disruption(self, t: int, koff2: float, track: tr.SingleTrack) -> None:
+    def dloop_disruption(self, t: int, koff2: float, track: tr.Tracker) -> None:
         """Disrupt a D-loop on the filament"""
 
         if not self.dloops:
@@ -153,7 +153,7 @@ class Filament:
         self.dloops.pop(dloop.uid)
 
     def dloop_formation(
-        self, fragment: fg.Fragment, t: int, track: tr.SingleTrack
+        self, fragment: fg.Fragment, t: int, track: tr.Tracker
     ) -> None:
         """Form a D-loop on the filament"""
 
@@ -228,7 +228,7 @@ class Filament:
         self,
         fragment: fg.Fragment,
         genome: gn.Genome,
-        track: tr.SingleTrack,
+        track: tr.Tracker,
         t: int,
         mm_rad51_every: int,
     ):
@@ -308,7 +308,7 @@ class Filament:
         self,
         fragment: fg.Fragment,
         genome: gn.Genome,
-        track: tr.SingleTrack,
+        track: tr.Tracker,
         t: int,
         mm_rad54: int,
     ):
@@ -365,7 +365,7 @@ class Filament:
     def extension(
         self,
         genome: gn.Genome,
-        track: tr.SingleTrack,
+        track: tr.Tracker,
         t: int,
         mm_rad51_every: int,
         mm_rad54: int,
@@ -451,7 +451,7 @@ class Filament:
         return dloop_start, roadblock, roadblock_type
 
     def fragment_disruption(
-        self, t: int, r_koff1: float, koff1: float, track: tr.SingleTrack
+        self, t: int, r_koff1: float, koff1: float, track: tr.Tracker
     ) -> None:
         """Disrupt a fragment on the filament"""
 
@@ -575,7 +575,7 @@ class Filament:
         return self._open_sites
 
     def kmer_sampling(
-        self, genome: gn.Genome, t: int, donors: list[dn.Donor], track: tr.SingleTrack
+        self, genome: gn.Genome, t: int, donors: list[dn.Donor], track: tr.Tracker
     ) -> None:
         """Sample a kmer on the filament"""
 
@@ -729,7 +729,7 @@ class Filament:
         self.prot54_locked_sites = np.sort(np.array(list(locked_sites), dtype=np.int16))
 
     def recombine(
-        self, donors: list[dn.Donor], t: int, kre: float, track: tr.SingleTrack
+        self, donors: list[dn.Donor], t: int, kre: float, track: tr.Tracker
     ) -> bool:
         """
         Determine the probability of starting an extension based on the given
@@ -861,7 +861,7 @@ class Filament:
         self,
         t: int,
         genome: gn.Genome,
-        track: tr.SingleTrack,
+        track: tr.Tracker,
     ) -> None:
         """
         Update the filament occupancy state and contact matrices based on the current state

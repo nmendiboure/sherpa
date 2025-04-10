@@ -1,4 +1,4 @@
-""" Track class """
+""" Tracker class """
 
 import numpy as np
 from numpy.typing import NDArray
@@ -6,8 +6,8 @@ from numpy import float32, uint16, int16, uint8
 import yaml
 
 
-class SingleTrack(object):
-    """SingleTrack class"""
+class Tracker(object):
+    """Tracker class"""
 
     @classmethod
     def default(cls):

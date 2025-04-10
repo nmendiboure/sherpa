@@ -11,7 +11,7 @@ import numpy as np
 import genomatch.classes.donor as dn
 import genomatch.classes.filament as fl
 import genomatch.classes.genome as gn
-import genomatch.classes.track as tr
+import genomatch.classes.tracker as tr
 import genomatch.log as log
 import genomatch.plot as plot
 import yaml
@@ -42,7 +42,7 @@ class Simu:
 
         self.filament: fl.Filament = copy.deepcopy(filament)
         self.genome: gn.Genome = genome
-        self.tracker: tr.SingleTrack = tr.SingleTrack.default()
+        self.tracker: tr.Tracker = tr.Tracker.default()
         self.donors: list[dn.Donor] = []
 
         self.cell_id = int(cell_id)
@@ -131,7 +131,7 @@ class Simu:
         )
 
         # tracker of simulation dynamics
-        self.tracker = tr.SingleTrack(
+        self.tracker = tr.Tracker(
             cell_id=self.cell_id,
             fil_name=self.filament.name,
             fil_size=self.filament.size,
