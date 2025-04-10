@@ -28,12 +28,8 @@ plotting:
     convolutions: [0, 100, 200, 500, 1000]
     plot_format: png
     plot_types:
-#      - kon1
-#      - koff1
-#      - koff2
-#      - kext
-#      - attempts
 #      - n_bp_heterologous
+       - mobility
        - n_bp_associated
        - n_bp_homologous
        - occupancy_states_cell

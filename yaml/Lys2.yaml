@@ -14,25 +14,20 @@ parameters:
   kcis: 0.001
   kre: 0.00025
   ksize: 8
-  mm_rad51_every: 4
-  mm_rad54: 2
+  mm_rad51_every: 2
+  mm_rad54: 5
   n_cells: 64
-  n_rad54: 4
+  n_rad54: 6
   n_rdh54: 2
   n_timepoints: 100000
-  rad54_footprint: 30
+  rad54_footprint: 10
   seed_zero: 1999
 
 plotting:
-    n_traj: 0
+    n_traj: 10
     convolutions: [0, 100, 200, 500, 1000]
     plot_format: png
     plot_types:
-#      - kon1
-#      - koff1
-#      - koff2
-#      - kext
-#      - attempts
 #      - n_bp_heterologous
        - mobility
        - n_bp_associated
