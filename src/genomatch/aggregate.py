@@ -66,7 +66,9 @@ def main(
         all_traj_files = os.listdir(trajs_dir)
 
         # use re to extract the cell number from the file name
-        cells_list = sorted([int(re.search(r"(\d+)", f).group(0)) for f in all_traj_files])
+        pattern = re.compile(r"cell_(\d+)")
+        cells_list = sorted([int(m.group(1)) for f in all_traj_files if (m := pattern.search(f))])
+
         n_cells = len(cells_list)
 
         logger.info("Importing the individual trajectories")
