@@ -5,19 +5,19 @@ parameters:
   crosslink_density: 250
   gamma_k: 3
   gamma_theta: 4200
-  kext: 0.025
+  kcis: 0.001
+  kext: 0.05
   koff1: 0.005
   koff2: 0.000175
   kon1: 0.001
-  kon2: 1.
-  ktrans: 0.001
-  kcis: 0.001
+  kon2: 1.0
   kre: 0.00025
   ksize: 8
+  ktrans: 0.001
   mm_rad51_every: 4
   mm_rad54: 2
-  n_cells: 3600
-  n_rad54: 4
+  n_cells: 1400
+  n_rad54: 6
   n_rdh54: 2
   n_timepoints: 100000
   rad54_footprint: 20
