@@ -132,22 +132,10 @@ class Filament:
 
         # TRACK PART
         tracker.counter["n_koff2"] += 1
-        tracker.trajectories["n_dloops"][t] -= 1
-        tracker.trajectories["n_bp_dloops"][t] -= dloop.size
         tracker.trajectories["n_bp_associated"][t] -= dloop.size
         if dloop.donor_name != "H":
-            tracker.trajectories["n_homologous_dloops"][t] -= 1
-            tracker.trajectories["n_bp_homologous_dloops"][t] -= dloop.size
-            tracker.trajectories["n_bp_homologous"][t] -= dloop.size
             tracker.trajectories[f"{dloop.donor_name}_n_bp_associated"][t] -= dloop.size
-            tracker.trajectories[f"{dloop.donor_name}_n_dloops"][t] -= 1
-            tracker.trajectories[f"{dloop.donor_name}_n_bp_dloops"][t] -= dloop.size
             tracker.trajectories[f"{dloop.donor_name}_DLC"][t] -= dloop.size
-
-        else:
-            tracker.trajectories["n_heterologous_dloops"][t] -= 1
-            tracker.trajectories["n_bp_heterologous"][t] -= dloop.size
-            tracker.trajectories["n_bp_heterologous_dloops"][t] -= dloop.size
 
         tracker.dloops[dloop.uid]["t_disruption"] = t
 
@@ -182,28 +170,10 @@ class Filament:
         self.dloops[new_dloop.uid] = new_dloop
 
         #  TRACK PART
-        tracker.counter["n_dloops"] += 1
-        tracker.trajectories["n_dloops"][t] += 1
-        tracker.trajectories["n_bp_dloops"][t] += new_dloop.size
         tracker.trajectories["n_bp_associated"][t] += new_dloop.size
         if new_dloop.donor_name != "H":
-            # Add dloop new information
-            tracker.counter["n_dloops_homologous"] += 1
-            tracker.counter[f"{new_dloop.donor_name}_n_dloops"] += 1
-            tracker.trajectories["n_homologous_dloops"][t] += 1
-            tracker.trajectories["n_bp_homologous_dloops"][t] += new_dloop.size
-            tracker.trajectories["n_bp_homologous"][t] += new_dloop.size
             tracker.trajectories[f"{new_dloop.donor_name}_n_bp_associated"][t] += new_dloop.size
-            tracker.trajectories[f"{new_dloop.donor_name}_n_dloops"][t] += 1
-            tracker.trajectories[f"{new_dloop.donor_name}_n_bp_dloops"][t] += new_dloop.size
             tracker.trajectories[f"{new_dloop.donor_name}_DLC"][t] += new_dloop.size
-
-        else:
-            # Add dloop new information
-            tracker.counter["n_dloops_heterologous"] += 1
-            tracker.trajectories["n_heterologous_dloops"][t] += 1
-            tracker.trajectories["n_bp_heterologous_dloops"][t] += new_dloop.size
-            tracker.trajectories["n_bp_heterologous"][t] += new_dloop.size
 
         tracked_dloop = {
             "t_creation": int(new_dloop.creation_time),

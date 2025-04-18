@@ -52,9 +52,9 @@ class Tracker(object):
             "n_koff1": 0,
             "n_koff2": 0,
             "n_kext": 0,
-            "n_dloops": 0,
-            "n_dloops_homologous": 0,
-            "n_dloops_heterologous": 0,
+            # "n_dloops": 0,
+            # "n_dloops_homologous": 0,
+            # "n_dloops_heterologous": 0,
             "n_attempts": 0,
         }
 
@@ -69,21 +69,19 @@ class Tracker(object):
             "n_bp_heterologous": np.zeros(tp, dtype=int16),
             "n_bp_homologous": np.zeros(tp, dtype=int16),
             "n_fragments": np.zeros(tp, dtype=int16),
-            "n_dloops": np.zeros(tp, dtype=int16),
-            "n_heterologous_dloops": np.zeros(tp, dtype=int16),
-            "n_homologous_dloops": np.zeros(tp, dtype=int16),
-            "n_bp_dloops": np.zeros(tp, dtype=int16),
-            "n_bp_heterologous_dloops": np.zeros(tp, dtype=int16),
-            "n_bp_homologous_dloops": np.zeros(tp, dtype=int16),
-            "t_1st_dloop": np.zeros(tp, dtype=int16),
-            "t_1st_heterologous_dloop": np.zeros(tp, dtype=int16),
-            "t_1st_homologous_dloop": np.zeros(tp, dtype=int16),
+            # "n_dloops": np.zeros(tp, dtype=int16),
+            # "n_heterologous_dloops": np.zeros(tp, dtype=int16),
+            # "n_homologous_dloops": np.zeros(tp, dtype=int16),
+            # "n_bp_dloops": np.zeros(tp, dtype=int16),
+            # "n_bp_heterologous_dloops": np.zeros(tp, dtype=int16),
+            # "n_bp_homologous_dloops": np.zeros(tp, dtype=int16),
+            # "t_1st_dloop": np.zeros(tp, dtype=int16),
+            # "t_1st_heterologous_dloop": np.zeros(tp, dtype=int16),
+            # "t_1st_homologous_dloop": np.zeros(tp, dtype=int16),
         }
 
         for d in donors:
             self.trajectories[f"{d}_n_bp_associated"] = np.zeros(tp, dtype=int16)
-            self.trajectories[f"{d}_n_dloops"] = np.zeros(tp, dtype=int16)
-            self.trajectories[f"{d}_n_bp_dloops"] = np.zeros(tp, dtype=int16)
             self.trajectories[f"{d}_DLC"] = np.zeros(tp, dtype=float32)
 
         ### CONTACTS HEATMAPS
@@ -114,76 +112,110 @@ class Tracker(object):
         #########
 
         summary_stats: dict[str, any] = {}
-        summary_stats["n_kon1"] = int(self.counter["n_kon1"])
-        summary_stats["n_koff1"] = int(self.counter["n_koff1"])
-        summary_stats["n_koff2"] = int(self.counter["n_koff2"])
-        summary_stats["n_kext"] = int(self.counter["n_kext"])
-        summary_stats["n_attempts"] = int(self.counter["n_attempts"])
-        summary_stats["n_moves"] = int(len(np.where(np.diff(self.mobility) != 0)[0]))
 
-        n_dloops = self.counter["n_dloops"]
-        n_hm_dloops = self.counter["n_dloops_homologous"]
-        n_ht_dloops = self.counter["n_dloops_heterologous"]
+        # BASIC COUNTERS
+        summary_stats.update({
+            "n_kon1": int(self.counter["n_kon1"]),
+            "n_koff1": int(self.counter["n_koff1"]),
+            "n_koff2": int(self.counter["n_koff2"]),
+            "n_kext": int(self.counter["n_kext"]),
+            "n_attempts": int(self.counter["n_attempts"]),
+            "n_moves": int((np.diff(self.mobility) != 0).sum())
+        })
 
-        # Not donor specific trajectories
-        if n_dloops > 0:
-            # general dloop stats
-            summary_stats["n_dloops"] = n_dloops
-            dloops_idx = np.where(cumulative_trajs["n_dloops"] > 0)[0]
-            traj_n_dloops = cumulative_trajs["n_dloops"][dloops_idx]
-            traj_dloops_sizes = cumulative_trajs["n_bp_dloops"][dloops_idx]
-            traj_avg_dloops_size = traj_dloops_sizes / traj_n_dloops
-            avg_dloops_size = int(np.mean(np.unique(traj_avg_dloops_size)))
+        # DISPLACEMENT LOOPS (DLOOPS)
+        # Initialize dloop statistics
+        dloop_counts = {
+            "n_dloops": 0,
+            "n_homologous_dloops": 0,
+            "n_heterologous_dloops": 0,
+            "n_bp_dloops": 0,
+            "n_bp_homologous_dloops": 0,
+            "n_bp_heterologous_dloops": 0
+        }
+        sizes = {
+            "dloops_sizes": [],
+            "dloops_homologous_sizes": [],
+            "dloops_heterologous_sizes": [],
+            "avg_dloop_size": 0,
+            "avg_homologous_dloop_size": 0,
+            "avg_heterologous_dloop_size": 0
+        }
+        times = {
+            "t_1st_dloop": float("inf"),
+            "t_1st_homologous_dloop": float("inf"),
+            "t_1st_heterologous_dloop": float("inf")
+        }
 
-            t_1st_dloop = int(dloops_idx[0])
-            summary_stats["t_1st_dloop"] = t_1st_dloop
-            summary_stats["avg_dloop_size"] = avg_dloops_size
+        recomb = {
+            "t_recombination": self.t_recombination if self.t_recombination != -1 else "",
+            "recomb_donor": self.recombination_donor
+        }
 
-            if n_hm_dloops > 0:
-                # homologous dloop stats
-                summary_stats["n_homologous_dloops"] = n_hm_dloops
-                hm_dloops_idx = np.where(cumulative_trajs["n_homologous_dloops"] > 0)[0]
-                traj_n_hm_dloops = cumulative_trajs["n_homologous_dloops"][hm_dloops_idx]
-                traj_hm_dloops_sizes = cumulative_trajs["n_bp_homologous_dloops"][hm_dloops_idx]
-                traj_avg_hm_dloops_size = traj_hm_dloops_sizes / traj_n_hm_dloops
-                avg_hm_dloops_size = int(np.mean(np.unique(traj_avg_hm_dloops_size)))
-                t_1st_homologous_dloop = int(hm_dloops_idx[0])
-                summary_stats["t_1st_homologous_dloop"] = t_1st_homologous_dloop
-                summary_stats["avg_homologous_dloop_size"] = avg_hm_dloops_size
+        donors_specs = {}
+        for d in self.donors:
+            donors_specs[f"{d}_n_dloops"] = 0
+            donors_specs[f"{d}_n_bp_dloops"] = 0
+            donors_specs[f"{d}_avg_dloop_size"] = 0
+            donors_specs[f"{d}_t_1st_dloop"] = float("inf")
+
+        for dloop in self.dloops.values():
+            dloop_counts["n_dloops"] += 1
+            size = dloop["size"]
+            dloop_counts["n_bp_dloops"] += size
+            sizes["dloops_sizes"].append(size)
+            times["t_1st_dloop"] = min(times["t_1st_dloop"], dloop["t_creation"])
+
+            if dloop["type"] == "H":
+                dloop_counts["n_heterologous_dloops"] += 1
+                dloop_counts["n_bp_heterologous_dloops"] += size
+                sizes["dloops_heterologous_sizes"].append(size)
+                times["t_1st_heterologous_dloop"] = min(
+                    times["t_1st_heterologous_dloop"], dloop["creation_time"]
+                )
 
             else:
-                summary_stats["n_homologous_dloops"] = 0
-                summary_stats["t_1st_homologous_dloop"] = ""
-                summary_stats["avg_homologous_dloop_size"] = ""
+                dloop_counts["n_homologous_dloops"] += 1
+                dloop_counts["n_bp_homologous_dloops"] += size
+                sizes["dloops_homologous_sizes"].append(size)
+                times["t_1st_homologous_dloop"] = min(
+                    times["t_1st_homologous_dloop"], dloop["t_creation"]
+                )
+                # donor-specific dloop stats
+                d = dloop["type"]
+                donors_specs[f"{d}_n_dloops"] += 1
+                donors_specs[f"{d}_n_bp_dloops"] += size
+                donors_specs[f"{d}_avg_dloop_size"] += size
+                donors_specs[f"{d}_t_1st_dloop"] = min(
+                    donors_specs[f"{d}_t_1st_dloop"], dloop["t_creation"]
+                )
 
-            if n_ht_dloops > 0:
-                # heterologous dloop stats
-                summary_stats["n_heterologous_dloops"] = n_ht_dloops
-                ht_dloops_idx = np.where(cumulative_trajs["n_heterologous_dloops"] > 0)[0]
-                traj_n_ht_dloops = cumulative_trajs["n_heterologous_dloops"][ht_dloops_idx]
-                traj_ht_dloops_sizes = cumulative_trajs["n_bp_heterologous_dloops"][ht_dloops_idx]
-                traj_avg_ht_dloops_size = traj_ht_dloops_sizes / traj_n_ht_dloops
-                avg_ht_dloops_size = int(np.mean(np.unique(traj_avg_ht_dloops_size)))
-                t_1st_heterologous_dloop = int(ht_dloops_idx[0])
-                summary_stats["t_1st_heterologous_dloop"] = t_1st_heterologous_dloop
-                summary_stats["avg_heterologous_dloop_size"] = avg_ht_dloops_size
-
+        for d in self.donors:
+            if donors_specs[f"{d}_n_dloops"] > 0:
+                donors_specs[f"{d}_avg_dloop_size"] /= donors_specs[f"{d}_n_dloops"]
             else:
-                summary_stats["n_heterologous_dloops"] = 0
-                summary_stats["t_1st_heterologous_dloop"] = ""
-                summary_stats["avg_heterologous_dloop_size"] = ""
-        else:
-            summary_stats["t_1st_dloop"] = ""
-            summary_stats["n_dloops"] = 0
-            summary_stats["avg_dloop_size"] = ""
-            summary_stats["t_1st_homologous_dloop"] = ""
-            summary_stats["n_homologous_dloops"] = 0
-            summary_stats["avg_homologous_dloop_size"] = ""
-            summary_stats["t_1st_heterologous_dloop"] = ""
-            summary_stats["n_heterologous_dloops"] = 0
-            summary_stats["avg_heterologous_dloop_size"] = ""
+                donors_specs[f"{d}_avg_dloop_size"] = 0
 
+        # Calculate average sizes
+        if sizes["dloops_sizes"]:
+            sizes["avg_dloop_size"] = int(np.mean(sizes["dloops_sizes"]))
+        if sizes["dloops_homologous_sizes"]:
+            sizes["avg_homologous_dloop_size"] = int(np.mean(sizes["dloops_homologous_sizes"]))
+        if sizes["dloops_heterologous_sizes"]:
+            sizes["avg_heterologous_dloop_size"] = int(np.mean(sizes["dloops_heterologous_sizes"]))
 
+        sizes.pop("dloops_sizes")
+        sizes.pop("dloops_homologous_sizes")
+        sizes.pop("dloops_heterologous_sizes")
+
+        # Merge all stats into summary
+        summary_stats.update(dloop_counts)
+        summary_stats.update(sizes)
+        summary_stats.update(times)
+        summary_stats.update(donors_specs)
+        summary_stats.update(recomb)
+
+        # Other stats on donors not related to dloops
         for d in self.donors:
             # donor-specific stats
             cumu_associated_traj = cumulative_trajs[f"{d}_n_bp_associated"]
@@ -206,30 +238,6 @@ class Tracker(object):
             fifty_percent = np.where(cumu_associated_traj >= 0.5 * self.filament_size)[0]
             fifty_percent = int(fifty_percent[0]) if fifty_percent.any() else ""
             summary_stats[f"{d}_t_50percent_homology"] = fifty_percent
-            dloops_idx = np.where(cumulative_trajs[f"{d}_n_dloops"] > 0)[0]
-
-
-            # homologous dloop (on donor(s)) stats
-            n_dloops_associated = self.counter[f"{d}_n_dloops"]
-            if n_dloops_associated:
-                summary_stats[f"{d}_n_dloops"] = n_dloops_associated
-                donor_dloops_idx = np.where(cumulative_trajs[f"{d}_n_dloops"] > 0)[0]
-                donor_n_dloops = cumulative_trajs[f"{d}_n_dloops"][donor_dloops_idx]
-                donor_dloops_sizes = cumulative_trajs[f"{d}_n_bp_dloops"][donor_dloops_idx]
-                donor_dloops_avg_size = donor_dloops_sizes / donor_n_dloops
-                avg_dloops_size = int(np.mean(np.unique(donor_dloops_avg_size)))
-                summary_stats[f"{d}_avg_dloop_size"] = avg_dloops_size
-                summary_stats[f"{d}_t_1st_dloop"] = int(dloops_idx[0])
-                
-            else:
-                summary_stats[f"{d}_n_bp_associated"] = 0
-                summary_stats[f"{d}_t_1st_dloop"] = ""
-                summary_stats[f"{d}_n_dloops"] = 0
-                summary_stats[f"{d}_avg_dloop_size"] = ""
-
-        # Recombination
-        summary_stats["recomb_t"] = self.t_recombination if self.t_recombination != -1 else ""
-        summary_stats["recomb_donor"] = self.recombination_donor
 
 
         ####################
