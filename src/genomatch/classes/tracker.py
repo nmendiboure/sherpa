@@ -47,7 +47,7 @@ class Tracker(object):
         self.dsb_bin_id: int = dsb_bin_id
         self.crosslink_density: int = crosslink_density
 
-        self.counter: dict[str, NDArray] = {
+        self.counter: dict[str, int] = {
             "n_kon1": 0,
             "n_koff1": 0,
             "n_koff2": 0,
@@ -92,11 +92,12 @@ class Tracker(object):
             "dloops": np.zeros((tp // capture, len(bins)), dtype=uint16),
         }
 
+        self.dloops: dict[int, dict[str, any]] = {}
+
         ### RECOMBINATION
         self.t_recombination: int = -1
         self.recombination_donor: str = ""
         self.summary: dict[str, any] = {}
-
 
     def summarize(self) -> None:
 
@@ -229,7 +230,7 @@ class Tracker(object):
         # Recombination
         summary_stats["recomb_t"] = self.t_recombination if self.t_recombination != -1 else ""
         summary_stats["recomb_donor"] = self.recombination_donor
-            
+
 
         ####################
         # PROCESSING TRAJS #
@@ -263,7 +264,6 @@ class Tracker(object):
         self.summary = summary_stats
 
 
-
     def save_traj(self, path: str) -> None:
         """Save the trajectories"""
 
@@ -281,6 +281,13 @@ class Tracker(object):
         # export records as yaml file
         with open(path, "w", encoding="utf-8") as f:
             yaml.dump(self.summary, f, default_flow_style=False)
+
+    def save_dloops(self, path: str) -> None:
+        """Save the dloops"""
+
+        # export records as yaml file
+        with open(path, "w", encoding="utf-8") as f:
+            yaml.dump(self.dloops, f, default_flow_style=False)
 
 
 class Occupancy(object):

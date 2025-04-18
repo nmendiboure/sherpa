@@ -1,4 +1,22 @@
 class Dloop(object):
+
+    __slots__ = (
+        'uid',
+        'creation_time',
+        'size',
+        'start',
+        'end',
+        'roadblock',
+        'donor_chr',
+        'donor_strand',
+        'donor_start',
+        'donor_end',
+        'donor_bin',
+        'donor_name',
+        'positions',
+        'donor_positions'
+    )
+
     def __init__(
             self,
             start: int = 0,
@@ -12,7 +30,7 @@ class Dloop(object):
             d_name: str = "H"
     ):
 
-        self.uid: int = end
+        self.uid: int = int(end) + creation_time
         self.creation_time: int = creation_time
         self.size: int = end - start + 1
         self.start: int = start
@@ -32,3 +50,6 @@ class Dloop(object):
     @classmethod
     def default(cls) -> 'Dloop':
         return cls()
+
+    def __repr__(self) -> str:
+        return f"Dloop(uid={self.uid}, start={self.start}, end={self.end}, size={self.size}, roadblock={self.roadblock})"

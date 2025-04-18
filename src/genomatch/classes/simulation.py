@@ -233,7 +233,7 @@ class Simu:
                             genome=self.genome,
                             t=t,
                             donors=self.donors,
-                            track=self.tracker,
+                            tracker=self.tracker,
                         )
                     r_kon1_idx += 1
 
@@ -241,7 +241,7 @@ class Simu:
                     r_koff1 = r_koff1_array[r_koff1_idx]
                     if r_koff1 < self.koff1:
                         self.filament.fragment_disruption(
-                            t=t, r_koff1=r_koff1, koff1=self.koff1, track=self.tracker
+                            t=t, r_koff1=r_koff1, koff1=self.koff1, tracker=self.tracker
                             )
                     r_koff1_idx += 1
 
@@ -251,7 +251,7 @@ class Simu:
                     if r_kext < self.kext:
                         self.filament.extension(
                             genome=self.genome,
-                            track=self.tracker,
+                            tracker=self.tracker,
                             t=t,
                             mm_rad51_every=self.mm_rad51_every,
                             mm_rad54=self.mm_rad54,
@@ -261,12 +261,12 @@ class Simu:
                     self.filament.dloop_disruption(
                         t=t,
                         koff2=self.koff2,
-                        track=self.tracker,
+                        tracker=self.tracker,
                     )
 
                 elif r_trial < p5:
                     recombination = self.filament.recombine(
-                        donors=self.donors, t=t, kre=self.kre, track=self.tracker
+                        donors=self.donors, t=t, kre=self.kre, tracker=self.tracker
                     )
 
                     if recombination:
@@ -279,7 +279,7 @@ class Simu:
                 self.filament.update_records(
                     t=time_record,
                     genome=self.genome,
-                    track=self.tracker,
+                    tracker=self.tracker,
                 )
 
             if recombination:
@@ -289,11 +289,15 @@ class Simu:
         yaml_stat_path = join(
             self.stats_dir, f"{self.filament.name}_stats_cell_{self.cell_id}.yaml"
         )
+        yaml_dloops_specs_path = join(
+            self.stats_dir, f"{self.filament.name}_dloops_specs_cell_{self.cell_id}.yaml"
+        )
         npz_traj_path = join(
             self.trajs_dir, f"{self.filament.name}_track_traj_cell_{self.cell_id}.npz"
         )
         self.tracker.save_stat(yaml_stat_path)
         self.tracker.save_traj(npz_traj_path)
+        self.tracker.save_dloops(yaml_dloops_specs_path,)
 
         if self.plot and len(self.plot_types) > 0:
             # individual trajectory plot
