@@ -1,10 +1,6 @@
 from Bio.Seq import Seq
 from Bio.SeqIO.FastaIO import FastaIterator
 
-import genomatch.log as log
-logger = log.logger
-
-
 class Genome:
 
     @classmethod
@@ -37,7 +33,7 @@ class Genome:
         genome_file.close()
         self.chr_sequences = chr_sequences
         self.split_chr_in_bins()
-        logger.info("Successful creation of %s genome", self._name)
+        print(f"Successful creation of {self._name} genome", flush=True)
 
 
     @staticmethod
@@ -61,6 +57,7 @@ class Genome:
 
         elif isinstance(sequence, Seq):
             return sequence.reverse_complement()
+        return None
 
     def split_chr_in_bins(self):
         """

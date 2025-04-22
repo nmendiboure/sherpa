@@ -15,11 +15,9 @@ import pandas as pd
 from mpi4py import MPI
 from numpy import float64, uint64
 
-import genomatch.log as log
 import genomatch.plot as plot
 import yaml
 
-logger = log.logger
 
 COMM = MPI.COMM_WORLD
 RANK = COMM.Get_rank()
@@ -71,8 +69,8 @@ def main(
 
         n_cells = len(cells_list)
 
-        logger.info("Importing the individual trajectories")
-        logger.info("Found %d trajectories", n_cells)
+        print("Importing the individual trajectories", flush=True)
+        print(f"Found {n_cells} trajectories", flush=True)
 
         load_cells = False
         if not os.path.exists(join(records_dir, f"{filament_name}_aggregated.npz")) or force:
@@ -184,7 +182,7 @@ def main(
         gathered_df_stats = COMM.gather(local_df_stats, root=0)
 
         if RANK == 0:
-            logger.info("Aggregating all the trajectories")
+            print("Aggregating all the trajectories", flush=True)
 
             # Concatenate, transpose and save data frames
             df_stats = pd.concat(gathered_df_stats)
@@ -205,7 +203,7 @@ def main(
 
     else:
         if RANK == 0:
-            logger.info("Aggregated archive already exists")
+            print("Aggregated archive already exists", flush=True)
             # Load directly aggregated data
             aggr_npz = np.load(join(records_dir, f"{filament_name}_aggregated.npz"))
             total_aggr_dlc = aggr_npz["aggr_dlc"]
@@ -221,7 +219,7 @@ def main(
             if convolutions is None:
                 convolutions = [0]
             for convo in convolutions:
-                logger.info("Plotting population-level DLC with sliding window of %d", convo)
+                print(f"Plotting population-level DLC with sliding window of {convo}", flush=True)
                 plot.plot_aggregated_dlc(
                     mat=total_aggr_dlc,
                     donors=donors_names,
@@ -235,7 +233,7 @@ def main(
             mats = [total_aggr_bins_contacts, total_aggr_bins_contacts_dloops_only]
             attrs = ["bins_contacts_aggregated", "bins_contacts_dloops_aggregated"]
             for (mat, attr) in zip(mats, attrs):
-                logger.info("Plotting %s", attr)
+                print(f"Plotting {attr}", flush=True)
                 if attr in plots_list:
                     plot.plot_bins_heatmap(
                         mat=mat,

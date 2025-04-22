@@ -12,11 +12,9 @@ import scipy.sparse as sp
 from mpi4py import MPI
 
 import genomatch.classes.genome as gn
-import genomatch.log as log
 import genomatch.utils as utils
 from genomatch.plot import plot_hic_map
 
-logger = log.logger
 
 EXCLUDE_CHR = ['mitochondrion', '2_micron']
 DEFAULT_WIDTH = 1920
@@ -158,6 +156,7 @@ def count_all_kmers(kmers_occ: dict, chr_bins: list, binning: int) -> np.ndarray
 
         mat = np.array([counts for counts in kmers_counts.values()])
         return mat
+    return None
 
 
 def normalize_scn(mat: np.ndarray, iterations: int = 50, keep_symmetry: bool = True, round_decimals: int = None):
@@ -235,40 +234,40 @@ def kmerize(
     """
 
     if RANK == 0:
-        logger.info("Kmerization started")
-        logger.info("Number of processes: %d", SIZE)
+        print("Kmerization started")
+        print(f"Number of processes: {SIZE}")
 
         # retrieve bin size and suffix information
         bininfo = re.match(r"(\d+)([kmb])", binning)
         binorder = {"k": 1000, "m": 1000000, "b": 1000000000}
         bin_size = int(bininfo.group(1)) * binorder[bininfo.group(2)]
 
-        logger.info("Genome path: %s", genome_path)
-        logger.info("Kmer size: %d", ksize)
-        logger.info("Bin size: %d", bin_size)
+        print(f"Genome path: {genome_path}")
+        print(f"Kmer size: {ksize}")
+        print(f"Bin size: {bin_size}")
 
         chr_bins = split_chr_in_bins(bin_size)
 
         # Making the binning of the sparse matri²
         if not exists(sparse_binned_path):
-            logger.error("Hi-C binned matrix not found at %s", sparse_binned_path)
-            logger.error("Please use hicstuff to create the matrix before kmerization")
-            logger.error("Use command as follow :"
+            print(f"Hi-C binned matrix not found at {sparse_binned_path}", flush=True)
+            print("Please use hicstuff to create the matrix before kmerization", flush=True)
+            print("Use command as follow :"
                          "hicstuff rebin <sparse_path> <binned_sparse_prefix> "
                          "-b <binning> "
                          "-f <frag_path> "
                          "-c <info_contigs>"
-                         )
+                         , flush=True)
             return
         else:
-            logger.info("Hi-C matrix path: %s", sparse_binned_path)
+            print(f"Hi-C matrix path: {sparse_binned_path}", flush=True)
 
 
         hic_mat = convert_sparse_to_dense(sparse_binned_path)
-        logger.info("Successfully converted sparse matrix to dense matrix of shape %s", hic_mat.shape)
+        print(f"Successfully converted sparse matrix to dense matrix of shape {hic_mat.shape}", flush=True)
 
         if EXCLUDE_CHR:
-            logger.info("Excluding chromosomes: %s", EXCLUDE_CHR)
+            print(f"Excluding chromosomes: {EXCLUDE_CHR}", flush=True)
             # remove the excluded chromosomes
             df_frags = pd.read_csv(fragments_binned_path, sep='\t', header=0)
             indices_to_remove = df_frags.loc[df_frags["chrom"].isin(EXCLUDE_CHR)].index.values
@@ -283,7 +282,7 @@ def kmerize(
 
         normed_hic_mat = normalize_scn(hic_mat, keep_symmetry=True, round_decimals=8)
         if plot:
-            logger.info("Plotting Hi-C map")
+            print("Plotting Hi-C map", flush=True)
             plot_hic_map(
                 mat=hic_mat,
                 bins=chr_bins,
@@ -297,7 +296,7 @@ def kmerize(
         kmers_list = generate_kmers(ksize, "acgt")
         # kmers_list = kmers_list[:4000]
 
-        logger.info("Number of kmers: %d ** %d = %d", 4, ksize, len(kmers_list))
+        print(f"Number of kmers: 4 ** {ksize} = {len(kmers_list)}", flush=True)
 
         # Import genome fasta
         genome_name = genome_path.split("/")[-1].split(".")[0]
@@ -307,7 +306,7 @@ def kmerize(
         kmerus_path = join(output_dir, f"{genome_name}_kmerus_{binning}.npz")
 
         if exists(kmerus_path) and not force:
-            logger.info("Kmerus already exists at %s, use --force / -F to overwrite", kmerus_path)
+            print(f"Kmerus already exists at {kmerus_path}, use --force / -F to overwrite", flush=True)
             return
 
         broadcast_data = (genome, chr_bins, output_dir, genome_name, bin_size,
@@ -325,12 +324,12 @@ def kmerize(
     if RANK == 0:
         normed_kmers_mat = normalize_scn(kmers_mat, keep_symmetry=False, round_decimals=8)
 
-        logger.info("Exporting kmerus at %s", kmerus_path)
-        logger.info("Kmerus will contains : \n"
-                    "%d kmers.npy matrix with positions ; \n"
-                    "matrix.npy matrix with kmers frequency per bin of shape %s ; \n"
-                    "Hi-C normalized matrix of shape %s; \n",
-                    len(kmers_index), kmers_mat.shape, normed_hic_mat.shape)
+        print(f"Exporting kmerus at {kmerus_path}", flush=True)
+        print(f"Kmerus will contains : \n"
+                    f"{len(kmers_index)} kmers.npy matrix with positions ; \n"
+                    f"matrix.npy matrix with kmers frequency per bin of shape {kmers_mat.shape} ; \n"
+                    f"Hi-C normalized matrix of shape {normed_kmers_mat.shape}; \n",
+              flush=True)
 
         np.savez_compressed(kmerus_path, **kmers_index, matrix=normed_kmers_mat, hic=normed_hic_mat)
-        logger.info("Kmerization finished")
+        print("Kmerization finished", flush=True)

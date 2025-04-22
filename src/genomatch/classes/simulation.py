@@ -12,11 +12,9 @@ import genomatch.classes.donor as dn
 import genomatch.classes.filament as fl
 import genomatch.classes.genome as gn
 import genomatch.classes.tracker as tr
-import genomatch.log as log
 import genomatch.plot as plot
 import yaml
 
-logger = log.logger
 
 def check_if_exists(path: str) -> bool:
     """ Check if a file exists """
@@ -174,9 +172,8 @@ class Simu:
         """main function to run the simulation"""
         now = datetime.now()
         dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
-        logger.info(
-            "[START] SIMU: %s :: SEED: %s :: RANK: %s :: CELL %s :: %s",
-            self.uid, self.seed, self.rank, self.cell_id, dt_string
+        print(
+            f"[START] SIMU: {self.uid} :: SEED: {self.seed} :: RANK: {self.rank} :: CELL {self.cell_id} :: {dt_string}", flush=True
         )
 
         # resection modeling using gamma distribution
@@ -351,7 +348,6 @@ class Simu:
 
         now = datetime.now()
         dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
-        logger.info(
-            "[ END ] SIMU: %s :: SEED: %s :: RANK: %s :: CELL %s :: %s",
-            self.uid, self.seed, self.rank, self.cell_id, dt_string
+        print(
+            f"[ END ] SIMU: {self.uid} :: SEED: {self.seed} :: RANK: {self.rank} :: CELL {self.cell_id} :: {dt_string}", flush=True
         )

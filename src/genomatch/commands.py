@@ -20,13 +20,9 @@ import genomatch.aggregate as ag
 import genomatch.classes.filament as fl
 import genomatch.classes.genome as ge
 import genomatch.classes.simulation as sm
-import genomatch.log as log
 import genomatch.utils as utils
 import genomatch.kmerization as km
 import yaml
-
-logger = log.logger
-
 
 # MPI
 COMM = MPI.COMM_WORLD
@@ -48,7 +44,7 @@ def compress(folder: str, rm: bool = False):
     if rm:
         shutil.rmtree(folder)
 
-    logger.info("Simulation %s fully compressed", os.path.basename(folder))
+    print(f"Simulation {os.path.basename(folder)} compressed to {folder}.tar.gz", flush=True)
 
 
 def get_hashuid(data: dict) -> int:
@@ -148,9 +144,7 @@ def prepare_simulation_data(args):
     filament.set_kmers(kmerus)
 
     filament.set_dsb(dsb_bin_idx=dsb_bin_idx, hicmat=hicmap)
-    logger.info(
-        "ssDNA Rad51 filament %s of size %s created", filament.name, filament.size
-    )
+    print(f"ssDNA Rad51 filament {filament.name} of size {filament.size} created", flush=True)
     return yaml_data, genome, filament, path_to_outdir
 
 
@@ -350,7 +344,7 @@ class Profile(AbstractCommand):
             directories=data_dirs,
         )
 
-        logger.info("START PROFILING")
+        print("START PROFILING", flush=True)
         profiler = cProfile.Profile()
         profiler.enable()
 
@@ -358,7 +352,7 @@ class Profile(AbstractCommand):
 
         profiler.disable()
         profiler.dump_stats(os.path.join(path_to_outdir, "profiler.stats"))
-        logger.info("END PROFILING")
+        print("END PROFILING", flush=True)
 
 
 class Run(AbstractCommand):
@@ -418,10 +412,10 @@ class Run(AbstractCommand):
             np.random.seed(42)
             cells_to_plots = np.random.choice(n_cells, n_cells_to_plot, replace=False)
 
-            logger.info("%s datasets", n_datasets)
-            logger.info("%s replicates per dataset", n_cells)
-            logger.info("%s individual trajectories to plot : %s", n_cells_to_plot, cells_to_plots)
-            logger.info("%s available cores", SIZE)
+            print(f"{n_datasets} datasets", flush=True)
+            print(f"{n_cells} replicates per dataset", flush=True)
+            print(f"{n_cells_to_plot} individual trajectories to plot : {cells_to_plots}", flush=True)
+            print(f"{SIZE} available cores", flush=True)
 
             path_to_scatter_kmers_distrib = os.path.join(
                 path_to_outdir, f"{filament.name}_kmers_distribution.png"
@@ -472,7 +466,7 @@ class Run(AbstractCommand):
 
         for dataset, uid in zip(list_datasets, list_hash):
             if RANK == 0:
-                logger.info("Simulation %s started", uid)
+                print(f"Simulation {uid} started", flush=True)
                 simulation_dir = os.path.join(path_to_outdir, f"{uid}")
                 data_dirs: dict[str, str] = {
                     "simu": simulation_dir,
@@ -507,7 +501,8 @@ class Run(AbstractCommand):
             )
 
             if RANK == 0:
-                logger.info("Simulation %s done. %s all completed", uid, n_cells)
+                print(f"Simulation {uid} done. {n_cells} all completed", flush=True)
+
 
             if self.args["--aggregate"]:
                 ag.main(
@@ -523,13 +518,13 @@ class Run(AbstractCommand):
                 )
 
             if RANK == 0:
-                logger.info("Aggregation done for %s", uid)
+                print(f"Aggregation done for {uid}", uid, flush=True)
                 if not self.args["--keep-all-traj"]:
-                    logger.info("Removing individual trajectories")
+                    print("Removing individual trajectories", flush=True)
                     shutil.rmtree(trajs_dir)
 
                 if not self.args["--keep-all-stats"]:
-                    logger.info("Removing individual statistics")
+                    print("Removing individual statistics", flush=True)
                     shutil.rmtree(stats_dir)
 
                 if self.args["--compress"]:
@@ -539,7 +534,7 @@ class Run(AbstractCommand):
             if self.args["--compress"]:
                 utils.write_extract_script(os.path.join(path_to_outdir, "extract.sh"))
                 
-            logger.info("[DONE] :: %s", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+            print(f"[DONE] :: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}")
 
     @staticmethod
     def run_one_dataset(
@@ -594,8 +589,8 @@ class Run(AbstractCommand):
             num_workers = SIZE - 1
             closed_workers = 0
 
-            logger.info("[ MPI ] :: Master is RANK 0")
-            logger.info("[ MPI ] :: Number of workers: %d", num_workers)
+            print("[ MPI ] :: Master is RANK 0", flush=True)
+            print(f"[ MPI ] :: Number of workers: {num_workers}", flush=True)
 
             while closed_workers < num_workers:
                 data = COMM.recv(source=MPI.ANY_SOURCE, tag=MPI.ANY_TAG, status=status)
@@ -613,9 +608,8 @@ class Run(AbstractCommand):
                     closed_workers += 1
 
                 elif tag == ERROR:
-                    logger.error(
-                        "[ MPI ] :: Worker %s crashed with traceback:\n%s", source, data
-                    )
+                    print(f"[ MPI ] :: Worker {source} crashed with traceback:\n {data}", flush=True)
+
 
         else:
             while True:
@@ -662,11 +656,11 @@ class Run(AbstractCommand):
 
         if RANK == 0:
             # ========== SUPER MASTER ==========
-            logger.info("[ MPI ] Super-Master is RANK: 0")
+            print("[ MPI ] Super-Master is RANK: 0", flush=True)
 
             # Decide how many managers you want (dynamically or fixed).
             n_managers = min(n_managers, SIZE - 1)
-            logger.info("[ MPI ] Got %d managers", n_managers)
+            print(f"[ MPI ] Got {n_managers }managers", flush=True)
 
             # Build a list of all ranks 1..SIZE-1 (excluding master rank 0).
             all_ranks = list(range(1, SIZE))
@@ -682,10 +676,7 @@ class Run(AbstractCommand):
             for manager_idx, mgr_rank in enumerate(manager_ranks):
                 manager_tasks = tasks_per_manager[manager_idx].tolist()
                 COMM.send(manager_tasks, dest=mgr_rank, tag=WORK)
-                logger.info(
-                    "[ MPI ] Sent %d tasks to Manager %d (RANK: %d)",
-                    len(manager_tasks), manager_idx, mgr_rank
-                )
+                print(f"[ MPI ] Sent {len(manager_tasks)} tasks to Manager {manager_idx} (RANK: {mgr_rank})", flush=True)
 
             # Wait for all managers to finish.
             for manager_idx, mgr_rank in enumerate(manager_ranks):
@@ -712,9 +703,8 @@ class Run(AbstractCommand):
 
                 # Receive my tasks from the super-master (rank 0).
                 manager_tasks_list = COMM.recv(source=0, tag=WORK)
-                logger.info(
-                    "[ MPI ] MANAGER %d RANK %d received %d tasks for workers %s",
-                    my_manager_id, RANK, len(manager_tasks_list), my_workers
+                print(
+                    f"[ MPI ] MANAGER {my_manager_id} RANK {RANK} received {len(manager_tasks_list)} tasks for workers {my_workers}", flush=True
                 )
 
                 tasks = manager_tasks_list.copy()
@@ -738,14 +728,13 @@ class Run(AbstractCommand):
                         closed_workers += 1
 
                     elif tag == ERROR:
-                        logger.error(
-                            "[ MPI ] MANAGER %d, Worker %d crashed:\n%s",
-                            my_manager_id, source, data
+                        print(
+                            f"[ MPI ] MANAGER {my_manager_id}, Worker {source} crashed:\n{data}", flush=True
                         )
 
                 # Inform the super-master that I'm done.
                 COMM.send(None, dest=0, tag=TERMINATE)
-                logger.info("[ MPI ] MANAGER %d RANK: %d DONE.", my_manager_id, RANK)
+                print(f"[ MPI ] MANAGER {my_manager_id} RANK: {RANK} DONE.", flush=True)
 
             else:
                 # ========== WORKER ==========
@@ -760,7 +749,7 @@ class Run(AbstractCommand):
                 if my_manager_id is None:
                     # If for some reason we didn't find a manager,
                     # let's just exit gracefully. (Shouldn't happen in normal usage.)
-                    logger.warning(" [ MPI ] RANK: %d not assigned to any manager, skipping...", RANK)
+                    print(f"[ MPI ] RANK: {RANK} not assigned to any manager, skipping...", flush=True)
                     COMM.Barrier()
                     return
 
