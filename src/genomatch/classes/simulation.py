@@ -173,7 +173,7 @@ class Simu:
         now = datetime.now()
         dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
         print(
-            f"[START] SIMU: {self.uid} :: SEED: {self.seed} :: RANK: {self.rank} :: CELL {self.cell_id} :: {dt_string}", flush=True
+            f"[START] :: SIMU: {self.uid:>12} | SEED: {self.seed:>12} | RANK: {self.rank:>3} | CELL {self.cell_id:>5} | {dt_string}", flush=True
         )
 
         # resection modeling using gamma distribution
@@ -349,5 +349,5 @@ class Simu:
         now = datetime.now()
         dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
         print(
-            f"[ END ] SIMU: {self.uid} :: SEED: {self.seed} :: RANK: {self.rank} :: CELL {self.cell_id} :: {dt_string}", flush=True
+            f"[ END ] :: SIMU: {self.uid:>12} | SEED: {self.seed:>12} | RANK: {self.rank:>3} | CELL {self.cell_id:>5} | {dt_string}", flush=True
         )

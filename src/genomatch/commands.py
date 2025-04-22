@@ -518,7 +518,7 @@ class Run(AbstractCommand):
                 )
 
             if RANK == 0:
-                print(f"Aggregation done for {uid}", uid, flush=True)
+                print(f"Aggregation done for {uid}", flush=True)
                 if not self.args["--keep-all-traj"]:
                     print("Removing individual trajectories", flush=True)
                     shutil.rmtree(trajs_dir)
