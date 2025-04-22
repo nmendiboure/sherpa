@@ -52,9 +52,6 @@ class Tracker(object):
             "n_koff1": 0,
             "n_koff2": 0,
             "n_kext": 0,
-            # "n_dloops": 0,
-            # "n_dloops_homologous": 0,
-            # "n_dloops_heterologous": 0,
             "n_attempts": 0,
         }
 
@@ -69,15 +66,6 @@ class Tracker(object):
             "n_bp_heterologous": np.zeros(tp, dtype=int16),
             "n_bp_homologous": np.zeros(tp, dtype=int16),
             "n_fragments": np.zeros(tp, dtype=int16),
-            # "n_dloops": np.zeros(tp, dtype=int16),
-            # "n_heterologous_dloops": np.zeros(tp, dtype=int16),
-            # "n_homologous_dloops": np.zeros(tp, dtype=int16),
-            # "n_bp_dloops": np.zeros(tp, dtype=int16),
-            # "n_bp_heterologous_dloops": np.zeros(tp, dtype=int16),
-            # "n_bp_homologous_dloops": np.zeros(tp, dtype=int16),
-            # "t_1st_dloop": np.zeros(tp, dtype=int16),
-            # "t_1st_heterologous_dloop": np.zeros(tp, dtype=int16),
-            # "t_1st_homologous_dloop": np.zeros(tp, dtype=int16),
         }
 
         for d in donors:
