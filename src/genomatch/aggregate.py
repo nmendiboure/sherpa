@@ -123,7 +123,7 @@ def main(
             "n_kext",
             "n_koff1",
             "n_koff2",
-            "n_kon1",
+            "n_kon",
             "n_moves",
             "n_time_cis",
             "n_time_trans",

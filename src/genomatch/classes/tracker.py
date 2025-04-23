@@ -68,7 +68,7 @@ class Tracker(object):
         self.crosslink_density: int = crosslink_density
 
         self.counter: dict[str, int] = {
-            "n_kon1": 0,
+            "n_kon": 0,
             "n_koff1": 0,
             "n_koff2": 0,
             "n_kext": 0,
@@ -123,7 +123,7 @@ class Tracker(object):
 
         # BASIC COUNTERS
         summary_stats.update({
-            "n_kon1": int(self.counter["n_kon1"]),
+            "n_kon": int(self.counter["n_kon"]),
             "n_koff1": int(self.counter["n_koff1"]),
             "n_koff2": int(self.counter["n_koff2"]),
             "n_kext": int(self.counter["n_kext"]),

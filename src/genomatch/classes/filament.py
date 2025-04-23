@@ -48,7 +48,6 @@ class Filament:
         "fragments",
         "dloops",
         "extending",
-        "rpa_sites",
         "occupancy",
         "n_rad54",
         "n_rdh54",
@@ -112,7 +111,6 @@ class Filament:
         self.fragments: dict[int : fg.Fragment] = {}
         self.dloops: dict[int : dl.Dloop] = {}
         self.extending: list[int] = []
-        self.rpa_sites: list[NDArray] = []
 
         self.occupancy: tr.Occupancy = tr.Occupancy.default()
 
@@ -130,27 +128,6 @@ class Filament:
         self.rdh54_3_prime_array: NDArray[np.int16] = np.array([], dtype=np.uint16)
         self.rdh54_5_prime_array: NDArray[np.int16] = np.array([], dtype=np.uint16)
 
-    def bind_rad51_on_filament(self, kon2: float) -> None:
-        """Bind Rad51 recombinases on a filament's segment after dloop disruption"""
-
-        if not self.rpa_sites:
-            return
-
-        if random.random() >= kon2:
-            return
-
-        n_rpa_segments = len(self.rpa_sites)
-        if n_rpa_segments == 1:
-            index = 0
-        else:
-            index = int(random.random() * n_rpa_segments)
-
-        self.rpa_sites.pop(index)
-
-        # update the open sites
-        self.update_open_sites_full()
-        return
-
     def dloop_disruption(self, t: int, koff2: float, tracker: tr.Tracker) -> None:
         """Disrupt a D-loop on the filament"""
 
@@ -167,11 +144,6 @@ class Filament:
             index = int(random.random() * n_dloops)
 
         dloop: dl.Dloop = list(self.dloops.values())[index]
-        n = self.ksize + 1
-        s = 3
-        adjusted_start_ = max(dloop.start - n - s, 0)
-        adjusted_end_ = min(dloop.end + 1 + s, self.n_kmer_sites)
-        locked_rad51_sites = np.arange(adjusted_start_, adjusted_end_)
 
         # TRACK PART
         tracker.counter["n_koff2"] += 1
@@ -182,8 +154,8 @@ class Filament:
 
         tracker.dloops[dloop.uid]["t_disruption"] = t
 
-        self.rpa_sites.append(locked_rad51_sites)
         self.dloops.pop(dloop.uid)
+        self.update_open_sites_full()
 
     def dloop_formation(
         self, fragment: fg.Fragment, t: int, tracker: tr.Tracker
@@ -561,24 +533,22 @@ class Filament:
         return strand, pos
 
     def get_total_trials(
-        self, a: int, b: int, c: int, d: int, e: int
-    ) -> tuple[int, int, int, int, int, int]:
+        self, a: int, b: int, c: int, d: int
+    ) -> tuple[int, int, int, int, int]:
         """
         Calculate the total number of trials per time point.
         h_free : maximum number of binding trials on the whole filament
         h_bound : number of bound micro-homologies (extended or not)
         h_ext : number of candidate fragments to extend
         h_dloop : number of D-loops on the whole filament.
-        h_rpa : number of empty sites. After a dloop disruption, the site is empty until Rad51 binds again.
 
         The stoichiometric coefficients a, b, c, d, e, f are used according
         to the number of possible outcomes for each state :
 
-        a. free site (h_free) -> 1 pathway : can bind a micro-homology (kon1)
+        a. free site (h_free) -> 1 pathway : can bind a micro-homology (kon)
         b. all bound fragments / MHs (h_bound) -> 1 pathway : can be dissociated (koff1)
         c. extending fragment (h_ext) -> 1 pathway : extend as long as possible (kext)
         d. dloop (h_dloop) -> 2 pathways : can be dissociated (koff2) or trigger the recombination (kre)
-        e. rpa site (h_rpa) -> 1 pathway : can be occupied by Rad51 (kon2)
         """
 
         open_sites = self.get_open_sites()
@@ -592,10 +562,9 @@ class Filament:
         n_bound = len(self.fragments)
         n_ext = len(self.extending)
         n_dloop = len(self.dloops)
-        n_rpa = len(self.rpa_sites)
 
-        n_trials = a * n_free + b * n_bound + c * n_ext + d * n_dloop + e * n_rpa
-        return n_trials, n_free, n_bound, n_ext, n_dloop, n_rpa
+        n_trials = a * n_free + b * n_bound + c * n_ext + d * n_dloop
+        return n_trials, n_free, n_bound, n_ext, n_dloop
 
     def get_open_sites(self) -> np.array:
         """Get the open sites on the filament"""
@@ -650,7 +619,7 @@ class Filament:
                 fragment.donor_name = donor.name
 
         # TRACK PART
-        tracker.counter["n_kon1"] += 1
+        tracker.counter["n_kon"] += 1
         tracker.trajectories["n_fragments"][t] += 1
         tracker.trajectories["n_bp_associated"][t] += fragment.size
 
@@ -836,7 +805,7 @@ class Filament:
         by a protein nor a fragment nor a D-loop.
         """
 
-        locked_arrays = [self.prot54_locked_sites, *self.rpa_sites]
+        locked_arrays = self.prot54_locked_sites
 
         starts_array = []
         ends_array = []

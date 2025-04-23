@@ -119,7 +119,7 @@ def get_stats(simulation_path: str, yaml_data, filament: dict, donors: dict) -> 
 
     # Getting the attr from the stats file
     # We need to normalize the time of the simulation for some attribute
-    n_mh_associations = df_stats.loc["n_kon1", :].astype(int) * t_normfactor
+    n_mh_associations = df_stats.loc["n_kon", :].astype(int) * t_normfactor
     n_mh_dissociations = df_stats.loc["n_koff1", :].astype(int) * t_normfactor
     n_dloops_formations = df_stats.loc["n_dloops", :].astype(int) * t_normfactor
     n_attemps = df_stats.loc["n_attempts", :].astype(int) * t_normfactor

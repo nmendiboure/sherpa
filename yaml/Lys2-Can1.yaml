@@ -9,8 +9,7 @@ parameters:
   kext: 0.5
   koff1: 0.02
   koff2: 0.002
-  kon1: 0.002
-  kon2: 0.001
+  kon: 0.002
   kcis: 0.004
   kre: 0.001
   ksize: 8

@@ -42,8 +42,7 @@ class Simu:
         "kext",
         "kcis",
         "ktrans",
-        "kon1",
-        "kon2",
+        "kon",
         "koff1",
         "koff2",
         "kre",
@@ -67,8 +66,6 @@ class Simu:
         "tracker",
         "donors",
     )
-
-
 
     def __init__(
         self,
@@ -105,8 +102,7 @@ class Simu:
         self.gamma_k = params["gamma_k"]
         self.gamma_theta = params["gamma_theta"]
         self.kre = params["kre"]
-        self.kon1 = params["kon1"]
-        self.kon2 = params["kon2"]
+        self.kon = params["kon"]
         self.kext = params["kext"]
         self.kcis = params["kcis"]
         self.ktrans = params["ktrans"]
@@ -250,43 +246,46 @@ class Simu:
             self.tracker.mobility[t] = self.filament.current_bin_id
                 
             # filament actions dynamics
-            a, b, c, d, e = 1, 1, 1, 2, 1
-            h_trials, h_free, h_bound, h_ext, h_dloop, h_rpa = (
-                self.filament.get_total_trials(a, b, c, d, e)
+            a, b, c, d = 1, 1, 1, 2
+            h_trials, h_free, h_bound, h_ext, h_dloop = (
+                self.filament.get_total_trials(a, b, c, d)
             )
             self.tracker.counter["n_attempts"] += h_trials
-            p1, p2, p3, p4, p5, _ = Simu._get_trials_proportions(
-                h_free, h_bound, h_ext, h_dloop, 2 * h_dloop, h_rpa
+            p1, p2, p3, p4, _ = Simu._get_trials_proportions(
+                h_free, h_bound, h_ext, h_dloop, 2 * h_dloop
             )
 
             rr = np.random.rand(4 * h_trials)
             r_trial_array = rr[:h_trials]
-            r_kon1_array = rr[h_trials : 2 * h_trials]
+            r_kon_array = rr[h_trials : 2 * h_trials]
             r_koff1_array = rr[2 * h_trials : 3 * h_trials]
             r_kext_array = rr[3 * h_trials : 4 * h_trials]
 
-            r_kon1_idx = 0
+            r_kon_idx = 0
             r_koff1_idx = 0
             r_kext_idx = 0
 
             for r_trial in r_trial_array:
                 if r_trial < p1:
-                    r_kon1 = r_kon1_array[r_kon1_idx]
-                    if r_kon1 < self.kon1:
+                    r_kon = r_kon_array[r_kon_idx]
+                    if r_kon < self.kon:
                         self.filament.kmer_sampling(
                             genome=self.genome,
                             t=t,
                             donors=self.donors,
                             tracker=self.tracker,
                         )
-                    r_kon1_idx += 1
+                    r_kon_idx += 1
 
                 elif r_trial < p2:
                     r_koff1 = r_koff1_array[r_koff1_idx]
                     if r_koff1 < self.koff1:
                         self.filament.fragment_disruption(
-                            t=t, r_koff1=r_koff1, koff1=self.koff1, tracker=self.tracker
-                            )
+                            t=t,
+                            r_koff1=r_koff1,
+                            koff1=self.koff1,
+                            tracker=self.tracker
+                        )
                     r_koff1_idx += 1
 
                 elif r_trial < p3:
@@ -308,15 +307,17 @@ class Simu:
                         tracker=self.tracker,
                     )
 
-                elif r_trial < p5:
+                else:
                     recombination = self.filament.recombine(
-                        donors=self.donors, t=t, kre=self.kre, tracker=self.tracker
+                        donors=self.donors,
+                        t=t,
+                        kre=self.kre,
+                        tracker=self.tracker
                     )
 
                     if recombination:
                         break
-                else:
-                    self.filament.bind_rad51_on_filament(kon2=self.kon2)
+
 
             if t % self.capture_every == 0:
                 time_record = t // self.capture_every
