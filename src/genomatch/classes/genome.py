@@ -2,6 +2,19 @@ from Bio.Seq import Seq
 from Bio.SeqIO.FastaIO import FastaIterator
 
 class Genome:
+    """
+    A class representing a genome, which can be split into bins for analysis.
+    """
+
+    __slots__ = (
+        "_name",
+        "_binsize",
+        "chr_sizes",
+        "chr_sequences",
+        "bins_names",
+        "idx_to_bins",
+        "bins_to_idx"
+    )
 
     @classmethod
     def default(cls):

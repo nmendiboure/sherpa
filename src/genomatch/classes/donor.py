@@ -1,9 +1,22 @@
+import genomatch.classes.dloop as d
 import genomatch.classes.fragment as f
 import genomatch.classes.genome as g
-import genomatch.classes.dloop as d
 
 
 class Donor:
+    """
+    Donor class representing a genomic region that can donate a fragment to a D-loop.
+    """
+    __slots__ = (
+        'name',
+        'chr',
+        'strand',
+        'start',
+        'end',
+        'positions',
+        'bins'
+    )
+
     def __init__(self, name: str = "") -> None:
         self.name = name
         self.chr = 0

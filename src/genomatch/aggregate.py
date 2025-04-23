@@ -12,12 +12,11 @@ from os.path import join
 
 import numpy as np
 import pandas as pd
+import yaml
 from mpi4py import MPI
 from numpy import float64, uint64
 
 import genomatch.plot as plot
-import yaml
-
 
 COMM = MPI.COMM_WORLD
 RANK = COMM.Get_rank()

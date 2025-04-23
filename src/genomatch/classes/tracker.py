@@ -1,13 +1,33 @@
 """ Tracker class """
 
 import numpy as np
-from numpy.typing import NDArray
-from numpy import float32, uint16, int16, uint8
 import yaml
+from numpy import float32, uint16, int16, uint8
+from numpy.typing import NDArray
 
 
 class Tracker(object):
     """Tracker class"""
+
+    __slots__ = (
+        "id",
+        "filament_name",
+        "filament_size",
+        "timepoints",
+        "capture_every",
+        "bins",
+        "donors",
+        "dsb_bin_id",
+        "crosslink_density",
+        "counter",
+        "mobility",
+        "trajectories",
+        "bins_contacts",
+        "dloops",
+        "t_recombination",
+        "recombination_donor",
+        "summary",
+    )
 
     @classmethod
     def default(cls):

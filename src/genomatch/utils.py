@@ -11,6 +11,7 @@ from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
 
+
 def find_kmers_original(sequence: Seq | str, kmer: Seq | str) -> list[int]:
     """
     Find all starting positions of a k-mer in a sequence using regular expressions.

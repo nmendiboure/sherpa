@@ -7,13 +7,13 @@ from itertools import accumulate
 from os.path import join
 
 import numpy as np
+import yaml
 
 import genomatch.classes.donor as dn
 import genomatch.classes.filament as fl
 import genomatch.classes.genome as gn
 import genomatch.classes.tracker as tr
 import genomatch.plot as plot
-import yaml
 
 
 def check_if_exists(path: str) -> bool:
@@ -23,6 +23,53 @@ def check_if_exists(path: str) -> bool:
 
 class Simu:
     """ Simulation class for the simulation of the homology search process """
+
+    __slots__ = (
+        "uid",
+        "rank",
+        "cell_id",
+        "location",
+        "records_dir",
+        "trajs_dir",
+        "stats_dir",
+        "occup_dir",
+        "plots_dir",
+        "binsize",
+        "capture_every",
+        "crosslink_density",
+        "gamma_k",
+        "gamma_theta",
+        "kext",
+        "kcis",
+        "ktrans",
+        "kon1",
+        "kon2",
+        "koff1",
+        "koff2",
+        "kre",
+        "ksize",
+        "mm_rad51_every",
+        "mm_rad54",
+        "n_rad54",
+        "n_rdh54",
+        "n_timepoints",
+        "rad54_footprint",
+        "seed",
+        "plot",
+        "plot_format",
+        "plot_types",
+        "donors_names",
+        "idx_to_donor",
+        "donor_to_idx",
+        "bins_names",
+        "filament",
+        "genome",
+        "tracker",
+        "donors",
+    )
+
+
+
     def __init__(
         self,
         uid: int,

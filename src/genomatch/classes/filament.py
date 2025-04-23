@@ -23,6 +23,49 @@ RAD51_SIZE_NT = 3
 class Filament:
     """Filament class"""
 
+    __slots__ = (
+        "name",
+        "sequence",
+        "size",
+        "sites",
+        "ksize",
+        "kmer_spacing",
+        "n_kmer_sites",
+        "kmer_sites",
+        "_open_sites_mask",
+        "_open_sites",
+        "hicmap",
+        "current_bin_id",
+        "dsb_bin_id",
+        "location_type",
+        "kmers_index",
+        "kmers_list",
+        "kmers_tot_occ",
+        "kmers_occ_freq_matrix",
+        "kmers_x_hic_matrix_cum",
+        "kmers_x_hic_matrix_cum_cis",
+        "kmers_x_hic_proba",
+        "fragments",
+        "dloops",
+        "extending",
+        "rpa_sites",
+        "occupancy",
+        "n_rad54",
+        "n_rdh54",
+        "rad54_footprint",
+        "prot54_locked_sites",
+        "prot54_matrix",
+        "rad54_matrix",
+        "rdh54_matrix",
+        "prot54_3_prime_array",
+        "prot54_5_prime_array",
+        "rad54_3_prime_array",
+        "rad54_5_prime_array",
+        "rdh54_3_prime_array",
+        "rdh54_5_prime_array"
+    )
+
+
     @classmethod
     def default(cls):
         """Default constructor"""

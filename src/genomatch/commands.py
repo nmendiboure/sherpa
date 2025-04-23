@@ -1,7 +1,7 @@
 """Command line interface for the genomatch package"""
 
-import copy
 import cProfile
+import copy
 import hashlib
 import itertools
 import os
@@ -12,6 +12,7 @@ from datetime import datetime
 
 import numpy as np
 import pandas as pd
+import yaml
 from docopt import docopt
 from mpi4py import MPI
 from numpy.lib.npyio import NpzFile
@@ -20,9 +21,8 @@ import genomatch.aggregate as ag
 import genomatch.classes.filament as fl
 import genomatch.classes.genome as ge
 import genomatch.classes.simulation as sm
-import genomatch.utils as utils
 import genomatch.kmerization as km
-import yaml
+import genomatch.utils as utils
 
 # MPI
 COMM = MPI.COMM_WORLD

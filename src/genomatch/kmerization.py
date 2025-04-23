@@ -15,7 +15,6 @@ import genomatch.classes.genome as gn
 import genomatch.utils as utils
 from genomatch.plot import plot_hic_map
 
-
 EXCLUDE_CHR = ['mitochondrion', '2_micron']
 DEFAULT_WIDTH = 1920
 DEFAULT_HEIGHT = 1080

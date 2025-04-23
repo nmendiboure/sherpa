@@ -1,5 +1,27 @@
 
 class Fragment:
+    """
+    A class representing a fragment associated on the filament with a specific genomic region
+    """
+    __slots__ = (
+        'uid',
+        'creation_time',
+        'size',
+        'start',
+        'end',
+        'sequence',
+        'edge',
+        'donor_chr',
+        'donor_strand',
+        'donor_start',
+        'donor_end',
+        'donor_bin',
+        'donor_name',
+        'positions',
+        'mismatches',
+        'donor_positions'
+    )
+
     def __init__(self, uid: int = None, sequence: str = "", creation_time: int = None):
 
         self.uid: int = uid if uid is not None else 0
