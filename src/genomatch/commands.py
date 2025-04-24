@@ -49,7 +49,8 @@ def compress(folder: str, rm: bool = False):
 
 def get_hashuid(data: dict) -> int:
     """Generate a unique identifier for the simulation"""
-    data_string = "".join(sorted([f"{k}:{v}" for k, v in data.items()]))
+    exclude = ["force_seed"]
+    data_string = "".join(sorted([f"{k}:{v}" for k, v in data.items() if k not in exclude]))
     uid = int(hashlib.sha256(data_string.encode()).hexdigest(), 16) % 10**10
     return uid
 

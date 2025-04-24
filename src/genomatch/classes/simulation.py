@@ -206,7 +206,9 @@ class Simu:
             self.seed = parameters["force_seed"]
         else:
             seed0 = parameters["seed_zero"]
-            self.seed = seed0 + self.uid % 2**32 - 1 + self.cell_id
+            self.seed = seed0 + self.uid + self.cell_id
+            # to have a 32-bit integer
+            self.seed = self.seed % 2**32 - 1
 
         np.random.seed(self.seed)
         random.seed(self.seed)
