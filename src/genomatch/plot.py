@@ -469,7 +469,7 @@ def plot_occupancy(
         ax.scatter(
             x_data, y_data,
             c=colors_data,
-            s=200,
+            s=250,
             marker='s',
             edgecolors='none'
         )
