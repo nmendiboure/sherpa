@@ -6,6 +6,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import BoundaryNorm, ListedColormap
 from numpy import load as np_load
+from collections import Counter
 from numpy.lib.npyio import NpzFile
 
 import genomatch.utils as utils
@@ -196,6 +197,54 @@ def plot_bins_heatmap(
     # Save the final figure.
     output_path = join(plots_dir, f"{filament_name}_{attr}.{plot_format}")
     plt.savefig(output_path, format=plot_format, dpi=dpi)
+    plt.close(fig)
+
+
+
+def plot_dloops_specs_histogram(
+        mat: np.ndarray,
+        spec: str,
+        unit: str,
+        filament_name: str,
+        n_cells: int,
+        plots_dir: str,
+        n_bins: int = 100,
+        plot_format: str = "png",
+        width: int = DEFAULT_WIDTH_MATPLOTLIB,
+        height: int = DEFAULT_HEIGHT_MATPLOTLIB,
+        dpi: int = DPI
+) -> None:
+
+    # Create a figure and axis
+    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
+
+    if spec == "bins":
+        # Count occurrences of each chr:pos
+        counts = Counter(mat)
+        labels = list(counts.keys())
+
+        # Sort labels by chromosome and position (optional)
+        labels = sorted(labels, key=lambda x: (int(x.split(":")[0]), int(x.split(":")[1])))
+        values = [counts[label] for label in labels]
+        ax.bar(range(len(labels)), values, color='blue', alpha=0.7)
+        # Set x-tick labels
+        ax.set_xticks(range(len(labels)))
+        ax.set_xticklabels(labels, rotation=45, fontsize=10)
+
+    else:
+        # Prepare the histogram data
+        hist, bin_edges = np.histogram(mat, bins=n_bins)
+        bin_centers = 0.5 * (bin_edges[:-1] + bin_edges[1:])
+        # Plot the histogram
+        ax.bar(bin_centers, hist, width=bin_edges[1] - bin_edges[0], color='blue', alpha=0.7)
+
+    # Set labels and title
+    ax.set_xlabel(f"{spec} ({unit})", fontsize=20)
+    ax.set_ylabel("Frequency", fontsize=20)
+    ax.set_title(f"{filament_name} {spec} histogram for {n_cells} cells", fontsize=22)
+    # Save the figure
+    output_path = join(plots_dir, f"{filament_name}_dloops_{spec}_histogram.{plot_format}")
+    plt.savefig(output_path, format=plot_format)
     plt.close(fig)
 
 

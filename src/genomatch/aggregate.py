@@ -4,6 +4,9 @@ Possible plots:
 - DLC aggregated
 - Bins contacts aggregated
 - Bins contacts dloops aggregated
+- Dloops sizes histogram
+- Dloops period histogram
+- Dloops bins histogram
 """
 
 import os
@@ -147,8 +150,14 @@ def main(
 
         local_df_stats = pd.DataFrame(columns=columns)
 
+        local_dloops_buffer = timepoints // capture_every
+        local_dloop_idx = 0
+        local_dloops_sizes = np.zeros(local_dloops_buffer, dtype=int)
+        local_dloops_period = np.zeros(local_dloops_buffer, dtype=int)
+        local_dloops_bins = np.zeros(local_dloops_buffer, dtype="<U10")
+
         for c in local_cells:
-            # track about trajectory and occupancy
+            # ----------- track about trajectory and occupancy -----------------------
             npz_traj_path = join(trajs_dir, f"{filament_name}_track_traj_cell_{c}.npz")
             npz_traj = np.load(npz_traj_path, allow_pickle=True)
 
@@ -158,17 +167,37 @@ def main(
             local_aggr_bins_contacts += npz_traj["bins_contacts"]
             local_aggr_bins_contacts_dloops_only += npz_traj["bins_contacts_dloops_only"]
 
-            # track about recombination and homology search stats
+            # ----------- track about every general statistics ------------------------
             yaml_stats_path = join(stats_dir, f"{filament_name}_stats_cell_{c}.yaml")
             with open(yaml_stats_path, 'r', encoding='utf-8') as f:
                 stats_data = yaml.safe_load(f)
 
             local_df_stats.loc[c] = pd.Series(stats_data)
 
+            # ----------- track about dloops specific measures -------------------------
+            dloops_specs_path = join(stats_dir, f"{filament_name}_dloops_specs_cell_{c}.yaml")
+            with open(dloops_specs_path, 'r', encoding='utf-8') as f:
+                dloop_data: dict = yaml.safe_load(f)
+
+            if dloop_data:
+                for k, v in dloop_data.items():
+                    s = v["size"]
+                    p = v["period"]
+                    t0 = v["t_creation"]
+                    b = f"{v["chr"]}:{v["bin"]}"
+                    local_dloops_sizes[local_dloop_idx] = s
+                    local_dloops_period[local_dloop_idx] = p if p > 0 else timepoints - t0 + 1
+                    local_dloops_bins[local_dloop_idx] = b
+                    local_dloop_idx += 1
+
+        # Resize the dloops arrays to the actual number of dloops
+        local_dloops_bins = local_dloops_bins[:local_dloop_idx]
+        local_dloops_sizes = local_dloops_sizes[:local_dloop_idx]
+        local_dloops_period = local_dloops_period[:local_dloop_idx]
 
         COMM.Barrier()
 
-        # Reduce arrays with MPI.SUM (aggregate np data)
+        # ------------ Reduce aggr dlc and bin contacts arrays with MPI.SUM
         total_aggr_dlc = np.zeros_like(local_aggr_dlc) if RANK == 0 else None
         total_aggr_bins_contacts = np.zeros_like(local_aggr_bins_contacts) if RANK == 0 else None
         total_aggr_bins_contacts_dloops_only = np.zeros_like(local_aggr_bins_contacts_dloops_only) if RANK == 0 else None
@@ -177,8 +206,19 @@ def main(
         COMM.Reduce(local_aggr_bins_contacts, total_aggr_bins_contacts, op=MPI.SUM, root=0)
         COMM.Reduce(local_aggr_bins_contacts_dloops_only, total_aggr_bins_contacts_dloops_only, op=MPI.SUM, root=0)
 
-        # Gather the stats dataframes
+        # ------------ Gather the stats dataframes
         gathered_df_stats = COMM.gather(local_df_stats, root=0)
+
+        # ------------ Gather dloops specific measures with MPI.Gather
+        gathered_dloops_sizes = COMM.gather(local_dloops_sizes, root=0)
+        gathered_dloops_period = COMM.gather(local_dloops_period, root=0)
+        gathered_dloops_bins = COMM.gather(local_dloops_bins, root=0)
+
+        # ------------ Concatenate the dloops arrays
+        total_dloops_sizes = np.concatenate(gathered_dloops_sizes) if RANK == 0 else None
+        total_dloops_period = np.concatenate(gathered_dloops_period) if RANK == 0 else None
+        total_dloops_bins = np.concatenate(gathered_dloops_bins) if RANK == 0 else None
+
 
         if RANK == 0:
             print("Aggregating all the trajectories", flush=True)
@@ -196,6 +236,9 @@ def main(
                 "aggr_dlc": total_aggr_dlc,
                 "bins_contacts": total_aggr_bins_contacts,
                 "bins_contacts_dloops_only": total_aggr_bins_contacts_dloops_only,
+                "dloops_sizes": total_dloops_sizes,
+                "dloops_period": total_dloops_period,
+                "dloops_bins": total_dloops_bins,
             }
 
             np.savez_compressed(join(records_dir, f"{filament_name}_aggregated.npz"), **aggr_args)
@@ -208,12 +251,15 @@ def main(
             total_aggr_dlc = aggr_npz["aggr_dlc"]
             total_aggr_bins_contacts = aggr_npz["bins_contacts"]
             total_aggr_bins_contacts_dloops_only = aggr_npz["bins_contacts_dloops_only"]
-
+            total_dloops_sizes = aggr_npz["dloops_sizes"]
+            total_dloops_period = aggr_npz["dloops_period"]
+            total_dloops_bins = aggr_npz["dloops_bins"]
 
     if RANK == 0:
         if plots_list is None or len(plots_list) == 0:
             return
 
+        # ----- DLC plot ------------------------------------------------
         if "dlc_aggregated" in plots_list:
             if convolutions is None:
                 convolutions = [0]
@@ -229,6 +275,7 @@ def main(
                     plot_format=plot_format
                 )
 
+            # ----Contact maps (binned) heatmap
             mats = [total_aggr_bins_contacts, total_aggr_bins_contacts_dloops_only]
             attrs = ["bins_contacts_aggregated", "bins_contacts_dloops_aggregated"]
             for (mat, attr) in zip(mats, attrs):
@@ -246,9 +293,31 @@ def main(
                         plot_format=plot_format
                     )
 
+            # ---- Dloops size, period and bin histograms
+            mat = [total_dloops_sizes, total_dloops_period, total_dloops_bins]
+            attr = ["dloops_sizes_hist", "dloops_period_hist", "dloops_bins_hist"]
+            specs = ["sizes", "period", "bins"]
+            units = ["bp", "time units", "chr:bin"]
+            for m, a, s, u in zip(mat, attr, specs, units):
+                print(f"Plotting {a}", flush=True)
+                if a in plots_list:
+                    plot.plot_dloops_specs_histogram(
+                        mat=m,
+                        spec=s,
+                        unit=u,
+                        n_cells=n_cells,
+                        filament_name=filament_name,
+                        plots_dir=plots_dir,
+                        plot_format=plot_format
+                    )
+
+
+
+
 if __name__ == "__main__":
     convolutions_ = [0, 500, 1000, 1500, 2000]
-    plots_list_ = ["dlc_aggregated", "bins_contacts_aggregated", "bins_contacts_dloops_aggregated"]
+    plots_list_ = ["dlc_aggregated", "bins_contacts_aggregated", "bins_contacts_dloops_aggregated",
+                   "dloops_sizes_hist", "dloops_period_hist", "dloops_bins_hist"]
     sim_dir = "/home/adminico/Documents/projects-data/genomatch/outputs/2025-02-28-16-47-34/6526129153"
     main(
         simu_dir=sim_dir,

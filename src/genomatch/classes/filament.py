@@ -153,6 +153,8 @@ class Filament:
             tracker.trajectories[f"{dloop.donor_name}_DLC"][t] -= dloop.size
 
         tracker.dloops[dloop.uid]["t_disruption"] = t
+        t0 = tracker.dloops[dloop.uid]["t_creation"]
+        tracker.dloops[dloop.uid]["period"] = t - t0 + 1
 
         self.dloops.pop(dloop.uid)
         self.update_open_sites_full()
@@ -194,6 +196,7 @@ class Filament:
             "t_creation": int(new_dloop.creation_time),
             "t_disruption": -1,
             "t_recombination": -1,
+            "period": -1,
             "size": int(new_dloop.size),
             "chr": int(new_dloop.donor_chr),
             "strand": int(new_dloop.donor_strand),
@@ -755,7 +758,9 @@ class Filament:
             tracker.recombination_donor = "HT"
 
         tracker.t_recombination = t
+        t0 = tracker.dloops[key]["t_creation"]
         tracker.dloops[key]["t_recombination"] = t
+        tracker.dloops[key]["period"] = t - t0 + 1
         return True
 
     def scatter_plot_kmers_distribution(self, path: str) -> None:
