@@ -663,9 +663,8 @@ class Filament:
         if to_place == 0:
             return
 
-        rad54_3_prime = np.arange(self.size - self.rad54_footprint, self.size)
-        positions = np.zeros((to_place, self.rad54_footprint), dtype=np.int16)
-        occupied_positions = set(rad54_3_prime)
+        occupied_positions: set[int] = set()
+        positions: NDArray[np.int16] = np.zeros((to_place, self.rad54_footprint), dtype=np.int16)
 
         # set a maximum time for the loop (in seconds)
         max_loop_time = 10
