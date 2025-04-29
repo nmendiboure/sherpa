@@ -333,8 +333,16 @@ class Simu:
                 break
 
         self.tracker.summarize()
+
+        if self.cell_id == 0:
+            # save summary attr for aggregation later (just once, with cell id 0)
+            attr_summary_path = join(
+                self.stats_dir, f"{self.filament.name}_summary_attributes.yaml"
+            )
+            self.tracker.save_summary_attr(attr_summary_path)
+
         yaml_stat_path = join(
-            self.stats_dir, f"{self.filament.name}_stats_cell_{self.cell_id}.yaml"
+            self.stats_dir, f"{self.filament.name}_summary_cell_{self.cell_id}.yaml"
         )
         yaml_dloops_specs_path = join(
             self.stats_dir, f"{self.filament.name}_dloops_specs_cell_{self.cell_id}.yaml"
@@ -342,9 +350,9 @@ class Simu:
         npz_traj_path = join(
             self.trajs_dir, f"{self.filament.name}_track_traj_cell_{self.cell_id}.npz"
         )
-        self.tracker.save_stat(yaml_stat_path)
+        self.tracker.save_summary(yaml_stat_path)
         self.tracker.save_traj(npz_traj_path)
-        self.tracker.save_dloops(yaml_dloops_specs_path,)
+        self.tracker.save_dloops(yaml_dloops_specs_path)
 
         if self.plot and len(self.plot_types) > 0:
             # individual trajectory plot

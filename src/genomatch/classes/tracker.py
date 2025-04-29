@@ -291,7 +291,7 @@ class Tracker(object):
         args.update({k: v for k, v in self.trajectories.items()})
         np.savez_compressed(path, **args)
 
-    def save_stat(self, path: str) -> None:
+    def save_summary(self, path: str) -> None:
         """Save the summary statistics"""
 
         # export records as yaml file
@@ -304,6 +304,17 @@ class Tracker(object):
         # export records as yaml file
         with open(path, "w", encoding="utf-8") as f:
             yaml.dump(self.dloops, f, default_flow_style=False)
+
+    def save_summary_attr(self, path: str) -> None:
+        """
+        Save the attribute names of the summary to re-import them in aggregation
+        """
+
+        columns: list[str] = list(self.summary.keys())
+        with open(path, "w", encoding="utf-8") as f:
+            yaml.dump(columns, f, default_flow_style=False)
+
+
 
 
 class Occupancy(object):

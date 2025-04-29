@@ -63,6 +63,9 @@ def main(
             bins_names = yaml.safe_load(f)
             n_bins = len(bins_names)
 
+        with open(join(stats_dir, f"{filament_name}_summary_attributes.yaml"), 'r', encoding='utf-8') as f:
+            summary_attributes = yaml.safe_load(f)
+
         all_traj_files = os.listdir(trajs_dir)
 
         # use re to extract the cell number from the file name
@@ -78,28 +81,30 @@ def main(
         if not os.path.exists(join(records_dir, f"{filament_name}_aggregated.npz")) or force:
             load_cells = True
     else:
-        filament_name   = None
-        bins_names      = None
-        donors_names    = None
-        timepoints      = None
-        capture_every   = None
-        cells_list      = None
-        n_bins          = None
-        n_donors        = None
-        n_cells         = None
-        load_cells      = None
+        filament_name           = None
+        bins_names              = None
+        donors_names            = None
+        timepoints              = None
+        capture_every           = None
+        cells_list              = None
+        n_bins                  = None
+        n_donors                = None
+        n_cells                 = None
+        load_cells              = None
+        summary_attributes      = None
 
     # Broadcast information from root to all processes
-    filament_name   = COMM.bcast(filament_name, root=0)
-    bins_names      = COMM.bcast(bins_names, root=0)
-    donors_names    = COMM.bcast(donors_names, root=0)
-    timepoints      = COMM.bcast(timepoints, root=0)
-    capture_every   = COMM.bcast(capture_every, root=0)
-    cells_list      = COMM.bcast(cells_list, root=0)
-    n_bins          = COMM.bcast(n_bins, root=0)
-    n_donors        = COMM.bcast(n_donors, root=0)
-    n_cells         = COMM.bcast(n_cells, root=0)
-    load_cells      = COMM.bcast(load_cells, root=0)
+    filament_name       = COMM.bcast(filament_name, root=0)
+    bins_names          = COMM.bcast(bins_names, root=0)
+    donors_names        = COMM.bcast(donors_names, root=0)
+    timepoints          = COMM.bcast(timepoints, root=0)
+    capture_every       = COMM.bcast(capture_every, root=0)
+    cells_list          = COMM.bcast(cells_list, root=0)
+    n_bins              = COMM.bcast(n_bins, root=0)
+    n_donors            = COMM.bcast(n_donors, root=0)
+    n_cells             = COMM.bcast(n_cells, root=0)
+    load_cells          = COMM.bcast(load_cells, root=0)
+    summary_attributes  = COMM.bcast(summary_attributes, root=0)
 
     # Load data from each cell (N cells, multi-processing with MPI)
     if load_cells:
@@ -114,41 +119,7 @@ def main(
         local_aggr_bins_contacts = np.zeros((timepoints // capture_every, n_bins), dtype=uint64)
         local_aggr_bins_contacts_dloops_only = np.zeros((timepoints // capture_every, n_bins), dtype=uint64)
 
-
-        columns = [
-            "avg_dloop_size",
-            "avg_heterologous_dloop_size",
-            "avg_homologous_dloop_size",
-            "n_attempts",
-            "n_dloops",
-            "n_heterologous_dloops",
-            "n_homologous_dloops",
-            "n_kext",
-            "n_koff1",
-            "n_koff2",
-            "n_kon",
-            "n_moves",
-            "n_time_cis",
-            "n_time_trans",
-            "recomb_donor",
-            "recomb_t",
-            "t_1st_dloop",
-            "t_1st_heterologous_dloop",
-            "t_1st_homologous_dloop",
-        ]
-    
-        for d in donors_names:
-            columns.extend([
-                f"{d}_avg_dloop_size",
-                f"{d}_n_bp_associated",
-                f"{d}_n_dloops",
-                f"{d}_t_10percent_homology",
-                f"{d}_t_1st_dloop",
-                f"{d}_t_25percent_homology",
-                f"{d}_t_50percent_homology",
-            ])
-
-        local_df_stats = pd.DataFrame(columns=columns)
+        local_df_stats = pd.DataFrame(columns=summary_attributes)
 
         local_dloops_buffer = timepoints // capture_every
         local_dloop_idx = 0
@@ -168,7 +139,7 @@ def main(
             local_aggr_bins_contacts_dloops_only += npz_traj["bins_contacts_dloops_only"]
 
             # ----------- track about every general statistics ------------------------
-            yaml_stats_path = join(stats_dir, f"{filament_name}_stats_cell_{c}.yaml")
+            yaml_stats_path = join(stats_dir, f"{filament_name}_summary_cell_{c}.yaml")
             with open(yaml_stats_path, 'r', encoding='utf-8') as f:
                 stats_data = yaml.safe_load(f)
 
