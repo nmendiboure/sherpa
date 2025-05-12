@@ -664,7 +664,7 @@ class Run(AbstractCommand):
 
             # Decide how many managers you want (dynamically or fixed).
             n_managers = min(n_managers, SIZE - 1)
-            print(f"[ MPI ] Got {n_managers }managers", flush=True)
+            print(f"[ MPI ] Got {n_managers} Managers", flush=True)
 
             # Build a list of all ranks 1..SIZE-1 (excluding master rank 0).
             all_ranks = list(range(1, SIZE))
@@ -672,6 +672,8 @@ class Run(AbstractCommand):
             manager_ranks = all_ranks[:n_managers]
             # The remaining ranks become potential workers.
             workers_left = all_ranks[n_managers:]
+
+            print(f"[ MPI ] Got {len(workers_left)} Workers", flush=True)
 
             # We partition the cells to simulate (0..n_cells-1) into n_managers sublists.
             tasks_per_manager = np.array_split(list(range(n_cells)), n_managers)
