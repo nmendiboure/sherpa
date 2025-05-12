@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 import yaml
 from mpi4py import MPI
-from numpy import float64, uint64
+from numpy import float64, uint64, uint32, uint16
 
 import genomatch.plot as plot
 
@@ -113,6 +113,7 @@ def main(
         start_cell = RANK * cells_per_rank + min(RANK, extra_cells)
         end_cell = start_cell + cells_per_rank + (1 if RANK < extra_cells else 0)
         local_cells = cells_list[start_cell:end_cell]
+        n_local_cells = len(local_cells)
 
         # Local data arrays (proper to each process)
         local_aggr_dlc = np.zeros((n_donors, timepoints), dtype=float64)
@@ -121,10 +122,10 @@ def main(
 
         local_df_stats = pd.DataFrame(columns=summary_attributes)
 
-        local_dloops_buffer = timepoints // capture_every
+        local_dloops_buffer = timepoints // capture_every * n_local_cells
         local_dloop_idx = 0
-        local_dloops_sizes = np.zeros(local_dloops_buffer, dtype=int)
-        local_dloops_period = np.zeros(local_dloops_buffer, dtype=int)
+        local_dloops_sizes = np.zeros(local_dloops_buffer, dtype=uint16)
+        local_dloops_period = np.zeros(local_dloops_buffer, dtype=uint32)
         local_dloops_bins = np.zeros(local_dloops_buffer, dtype="<U10")
 
         for c in local_cells:
@@ -160,6 +161,11 @@ def main(
                     local_dloops_period[local_dloop_idx] = p if p > 0 else timepoints - t0 + 1
                     local_dloops_bins[local_dloop_idx] = b
                     local_dloop_idx += 1
+                    if local_dloop_idx >= local_dloops_buffer:
+                        local_dloops_buffer *= 2
+                        local_dloops_sizes = np.resize(local_dloops_sizes, local_dloops_buffer)
+                        local_dloops_period = np.resize(local_dloops_period, local_dloops_buffer)
+                        local_dloops_bins = np.resize(local_dloops_bins, local_dloops_buffer)
 
         # Resize the dloops arrays to the actual number of dloops
         local_dloops_bins = local_dloops_bins[:local_dloop_idx]
