@@ -218,6 +218,9 @@ def plot_dloops_specs_histogram(
     # Create a figure and axis
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
 
+    if spec == "period":
+        n_bins = 1_000
+
     if spec == "bins":
         # Count occurrences of each chr:pos
         counts = Counter(mat)
