@@ -259,7 +259,7 @@ class Kmerize(AbstractCommand):
     in a fixed size bin.
 
     Usage:
-        kmerize -b BINNING -s SPARSE -g GENOME -f FRAGS -k KSIZE -o OUTPUT [-F]  [-P]
+        kmerize -b BINNING -s SPARSE -g GENOME -f FRAGS -k KSIZE -o OUTPUT [-F]  [--plot-hic]
 
     Arguments:
         -b BINNING, --binning BINNING               Rebin the Hi-C sparse matrix.
@@ -281,8 +281,7 @@ class Kmerize(AbstractCommand):
     Options:
         -F, --force                                 Force the overwrite of the output file [default: False]
 
-        -P, --plot                                  Plot the distribution of the k-mers [default: False]
-
+        --plot-hic                                  Plot the HiC map used [default: False]
 
     """
 
@@ -294,7 +293,7 @@ class Kmerize(AbstractCommand):
             ksize=int(self.args["--ksize"]),
             force=self.args["--force"],
             binning=self.args["--binning"],
-            plot=self.args["--plot"],
+            plot=self.args["--plot-hic"],
             output_dir=self.args["--output"],
         )
 

@@ -19,4 +19,4 @@ conda activate genomatch_env
 export NUMEXPR_MAX_THREADS=$NUMEXPR_MAX_THREADS
 
 
-mpiexec -np $CPU --bind-to core --map-by core genomatch kmerize -g $FASTA -s $SPARSE -f $FRAGS -k $KSIZE -o $OUTDIR -b 20kb -F
+mpiexec -np $CPU --bind-to core --map-by core genomatch kmerize -g $FASTA -s $SPARSE -f $FRAGS -k $KSIZE -o $OUTDIR -b 20kb -F --plot-hic
