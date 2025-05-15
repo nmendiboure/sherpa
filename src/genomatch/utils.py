@@ -140,6 +140,20 @@ def find_closest_upper(array: np.ndarray | list, value: int, default: int = 100_
     upper = array[array > value]
     return upper.min() if upper.size > 0 else default
 
+def get_fixed_params(params: dict[str, int|float]) -> dict[str, int|float]:
+    """
+    Returns a dictionary with fixed parameters.
+    """
+    fixed_params = {k: v for k, v in params.items() if not isinstance(v, list)}
+    return fixed_params
+
+def get_variable_params(params: dict[str, int|float]) -> dict[str, list[int|float]]:
+    """
+    Returns a dictionary with variable parameters.
+    """
+    variable_params = {k: v for k, v in params.items() if isinstance(v, list)}
+    return variable_params
+
 
 def generate_kmers_set(sequence: Seq | str, kmer_size: int) -> set[Seq | str]:
     """
