@@ -247,7 +247,7 @@ def kmerize(
 
         chr_bins = split_chr_in_bins(bin_size)
 
-        # Making the binning of the sparse matri²
+        # Making the binning of the sparse matrix
         if not exists(sparse_binned_path):
             print(f"Hi-C binned matrix not found at {sparse_binned_path}", flush=True)
             print("Please use hicstuff to create the matrix before kmerization", flush=True)
@@ -278,7 +278,7 @@ def kmerize(
                 # Apply the mask to rows and columns
                 hic_mat = hic_mat[mask, :][:, mask]
 
-
+        print("Normalizing Hi-C matrixwith SCN ", flush=True)
         normed_hic_mat = normalize_scn(hic_mat, keep_symmetry=True, round_decimals=8)
         if plot:
             print("Plotting Hi-C map", flush=True)
@@ -287,7 +287,8 @@ def kmerize(
                 bins=chr_bins,
                 log_scale=True,
                 title="Hi-C Map",
-                outpath=join(dirname(sparse_binned_path), "hic_map.png")
+                outpath=join(dirname(sparse_binned_path), "hic_map.pdf"),
+                plot_format="pdf",
             )
 
         # Total number of kmers = 4^ksize
@@ -308,13 +309,20 @@ def kmerize(
             print(f"Kmerus already exists at {kmerus_path}, use --force / -F to overwrite", flush=True)
             return
 
-        broadcast_data = (genome, chr_bins, output_dir, genome_name, bin_size,
-                          binning, kmers_list, hic_mat, normed_hic_mat, kmerus_path)
-    else:
-        broadcast_data = None
+        print(f"Computing kmerus at {kmerus_path}", flush=True)
 
-    (genome, chr_bins, output_dir, genome_name, bin_size, binning,
-     kmers_list, hic_mat, normed_hic_mat, kmerus_path) = COMM.bcast(broadcast_data, root=0)
+    else:
+
+        genome      = None
+        kmers_list  = None
+        chr_bins    = None
+        bin_size    = None
+
+        genome = COMM.bcast(genome, root=0)
+        kmers_list = COMM.bcast(kmers_list, root=0)
+        bin_size = COMM.bcast(bin_size, root=0)
+        chr_bins = COMM.bcast(chr_bins, root=0)
+
 
     kmers_index = index_all_kmers(genome, kmers_list, ksize, bin_size)
     kmers_mat = count_all_kmers(kmers_index, chr_bins, bin_size)
