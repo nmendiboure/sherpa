@@ -1,108 +1,165 @@
-import numpy as np
-from scipy.signal import convolve
-from scipy.optimize import curve_fit
-import matplotlib.pyplot as plt
+from typing import List
 
-# Define fitting functions
+import matplotlib.pyplot as plt
+import numpy as np
+from scipy.optimize import curve_fit
+from scipy.signal import convolve
+
+
+# -----------------------------------------------------------------------------
+# Fitting functions
+# -----------------------------------------------------------------------------
+
 def func_2nd_degree(x, *params):
+    """Second-degree polynomial: a + bx + cx²"""
     return params[0] + params[1] * x + params[2] * x ** 2
 
+
 def func_3rd_degree(x, *params):
+    """Third-degree polynomial: a + bx + cx² + dx³"""
     return params[0] + params[1] * x + params[2] * x ** 2 + params[3] * x ** 3
+
+
 def func_exp(x, *params):
-    # Limit the exponential argument to avoid overflow
-    # Clip values to prevent overflow
+    """Shifted exponential: a + b · exp(c · x) with overflow protection"""
     capped_arg = np.clip(params[2] * x, -700, 700)
     return params[0] + params[1] * np.exp(capped_arg)
 
+
 def func_gauss(x, *params):
+    """Gaussian: a + b · exp(-0.5 ((x − µ)/σ)²)"""
     return params[0] + params[1] * np.exp(-0.5 * ((x - params[2]) / params[3]) ** 2)
 
-# Main function
-def main(npz_path: str, i_donor: int) -> None:
+
+# -----------------------------------------------------------------------------
+# Main routine
+# -----------------------------------------------------------------------------
+
+def find_best_fit(
+        npz_path: str,
+        i_donor: int,
+        kernel_sizes : List[int] = None,
+        plot: bool = False
+):
+    """Return the best-fitting analytic form for a donor trace.
+
+    Parameters
+    ----------
+    npz_path : str
+        Path to the .npz file containing an ``aggr_dlc`` array.
+    i_donor : int
+        Index of the donor in the first dimension of ``aggr_dlc``.
+    kernel_sizes : list of int
+        List of kernel sizes to test for convolution
+    plot : bool, default False
+        If *True*, show diagnostic plots for each kernel size.
+
+    Returns
+    -------
+    dict
+        A dictionary with keys ``name`` (str), ``params`` (tuple),
+        ``mse`` (float) and ``kernel_size`` (int) describing the global best
+        fit across all tested kernel sizes.
+    """
+
+    # ---------------------------------------------------------------------
     # Load data
+    # ---------------------------------------------------------------------
     data = np.load(npz_path)
     if "aggr_dlc" not in data:
-        print("Key 'aggr_dlc' not found in the npz file.")
-        print("Available keys:", data.keys())
-        return
+        raise KeyError("Key 'aggr_dlc' not found in the npz file. Available keys: " f"{list(data.keys())}")
+    mat = data["aggr_dlc"][i_donor]
 
-    mat = data["aggr_dlc"]
-    mat = mat[i_donor, :]
-    print(f"Data shape: {mat.shape}, type: {type(mat)}")
-
-    # Define kernel sizes for convolution
-    kernel_sizes = np.linspace(1000, 20001, 9, dtype=np.uint32)
-
+    # ---------------------------------------------------------------------
+    # Define kernels and candidate models
+    # ---------------------------------------------------------------------
     fitting_functions = {
         "2nd_degree": (func_2nd_degree, [np.mean(mat), 1, 0.01]),
         "3rd_degree": (func_3rd_degree, [np.mean(mat), 1, 1, 0.01]),
         "exp": (func_exp, [np.min(mat), np.max(mat) - np.min(mat), -0.01]),
         "gauss": (func_gauss, [np.min(mat), np.max(mat) - np.min(mat), np.argmax(mat), len(mat) // 4]),
     }
-    # Prepare for plotting
-    fig, axes = plt.subplots(3, 3, figsize=(24, 16))
-    axes = axes.flatten()
+
+    if kernel_sizes is None:
+        kernel_sizes = [5, 10, 100, 250, 500, 1000, 2000]
+
+    # Prepare plotting grid once, if requested
+    if plot:
+        ncol = 3
+        nrow = len(kernel_sizes) // ncol + (len(kernel_sizes) % ncol > 0)
+
+        fig, axes = plt.subplots(nrow, ncol, figsize=(24, 16))
+        axes = axes.flatten()
+
+    # Track the overall best model across kernel sizes
+    global_best = {"name": None, "params": None, "mse": np.inf, "kernel_size": None}
 
     for idx, kernel_size in enumerate(kernel_sizes):
-        if idx >= len(axes):
-            break
+        kernel = np.ones(kernel_size, dtype=float) / kernel_size
+        convolved = convolve(mat, kernel, mode="same")
 
-        kernel = np.ones(kernel_size) / kernel_size  # Create 1D convolution kernel
-        try:
-            # Apply convolution to smooth the data
-            convolved_data = convolve(mat, kernel, mode='same')
-            function_scores = {}
+        local_best_name = None
+        local_best_params = None
+        local_best_mse = np.inf
 
-            # Fit each function and calculate MSE
-            for name, (func, p0) in fitting_functions.items():
-                try:
-                    # Perform curve fitting
-                    popt, _ = curve_fit(func, np.arange(len(convolved_data)), convolved_data, p0=p0, maxfev=10000)
+        # -----------------------------------------------------------------
+        # Fit each candidate model to the smoothed trace
+        # -----------------------------------------------------------------
+        for name, (func, p0) in fitting_functions.items():
+            try:
+                popt, _ = curve_fit(func, np.arange(len(convolved)), convolved, p0=p0, maxfev=10000)
+                fitted = func(np.arange(len(convolved)), *popt)
+                mse = np.mean((convolved - fitted) ** 2)
+            except Exception:
+                mse, popt = np.inf, None
 
-                    # Calculate MSE between the fitted data and the convolved data
-                    fitted_data = func(np.arange(len(convolved_data)), *popt)
-                    mse = np.mean((convolved_data - fitted_data) ** 2)
-                    function_scores[name] = (mse, popt)
+            if mse < local_best_mse:
+                local_best_name, local_best_params, local_best_mse = name, popt, mse
 
-                except Exception as e:
-                    print(f"Fitting failed for {name} with kernel size {kernel_size}: {e}")
-                    function_scores[name] = (np.inf, None)
+            # Store global best if this one beats it
+            if mse < global_best["mse"]:
+                global_best = {
+                    "name": name,
+                    "params": popt,
+                    "mse": mse,
+                    "kernel_size": int(kernel_size),
+                }
 
-            # Select the best fitting function based on the lowest MSE
-            best_function = min(function_scores, key=lambda k: function_scores[k][0])
-            best_mse, best_params = function_scores[best_function]
-
-            # Plot the results for this kernel size
+        # -----------------------------------------------------------------
+        # Diagnostic plots for this kernel size
+        # -----------------------------------------------------------------
+        if plot:
             ax = axes[idx]
-            ax.plot(
-                np.arange(len(convolved_data)),
-                convolved_data,
-                label="Convolved Data",
-                color="black",
-                linewidth=1,
-            )
-
-            for name, (mse, popt) in function_scores.items():
-                if mse < np.inf:
-                    fitted_data = fitting_functions[name][0](np.arange(len(convolved_data)), *popt)
-                    ax.plot(
-                        np.arange(len(convolved_data)),
-                        fitted_data,
-                        label=f"{name} (MSE: {mse:.3e})",
-                        linestyle="--",
-                    )
-
-            ax.set_title(f"Kernel Size: {kernel_size}\nBest: {best_function} (MSE: {best_mse:.3e})\nParams: {best_params}")
-            ax.set_xlabel("Data Points")
+            ax.plot(convolved, label="Convolved", linewidth=1, color="black")
+            for name, (func, _) in fitting_functions.items():
+                # Skip models that failed on this kernel size
+                if name == local_best_name or name not in fitting_functions:
+                    pass
+                try:
+                    fitted = func(np.arange(len(convolved)), *curve_fit(func, np.arange(len(convolved)), convolved, p0=fitting_functions[name][1], maxfev=10000)[0])
+                    ax.plot(fitted, linestyle="--", label=name)
+                except Exception:
+                    continue
+            ax.set_title(f"Kernel={kernel_size}\nBest={local_best_name} (MSE={local_best_mse:.2e})")
+            ax.set_xlabel("Frame")
             ax.set_ylabel("Value")
             ax.legend(fontsize="small")
 
-        except Exception as e:
-            print(f"Failed for kernel size {kernel_size}: {e}")
+    if plot:
+        plt.tight_layout()
+        plt.show()
 
-    # Adjust layout and show plot
-    plt.tight_layout()
-    plt.show()
+    return global_best
+
+
+# -----------------------------------------------------------------------------
+# Script entry point (optional convenience)
+# -----------------------------------------------------------------------------
+
 if __name__ == "__main__":
-    main("/mnt/56659411-fe0d-40c1-862a-8e4becb9acd8/data/genomatch/IFB/LYS2-8894809884/93849376/LY/records/LY_aggregated.npz", 0)
+    best = find_best_fit(
+        "/home/adminico/Documents/projects-data/genomatch/IFB/2025-05-13-10-07-32/935547775/records/LY_aggregated.npz",
+        i_donor=0,
+        plot=True,
+    )
+    print("Global best fit:", best)
