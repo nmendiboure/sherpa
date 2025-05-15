@@ -1,6 +1,12 @@
 """
 Script to kmerize a genome to cache it for the simulation
 """
+#TODO : Rewrote the whole script in a more efficient way
+# Goal is to go from O(4**k * GENOME_SIZE) to O(GENOME_SIZE)
+# Maybe using LUT for kmers pyfastasx for fast kmerization
+# if efficient enough we can switch to a single process only
+
+#TODO : Add a progress bar to the kmerization
 
 import re
 from itertools import product
