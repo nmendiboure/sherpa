@@ -269,7 +269,7 @@ def kmerize(
     # ---------------------------------------------------------------------
     kmers_list = generate_kmers(ksize, "acgt")
 
-    kmers_list = kmers_list[:100]
+    # kmers_list = kmers_list[:100]
     print(f"Total kmers   : 4 ** {ksize} = {len(kmers_list):,}")
 
     genome_name = genome_path.rsplit("/", 1)[-1].split(".")[0]
