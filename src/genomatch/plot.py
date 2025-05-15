@@ -4,6 +4,9 @@ from os.path import join
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.gridspec import GridSpec
+import matplotlib.colors as mcolors
+from matplotlib.colors import to_rgb
 from matplotlib.colors import BoundaryNorm, ListedColormap
 from numpy import load as np_load
 from collections import Counter
@@ -251,6 +254,7 @@ def plot_dloops_specs_histogram(
     plt.close(fig)
 
 
+
 def plot_hic_map(
         mat: np.ndarray,
         bins: list[str],
@@ -261,61 +265,115 @@ def plot_hic_map(
         vmax: float = None,
         width: int = DEFAULT_WIDTH_MATPLOTLIB,
         height: int = DEFAULT_HEIGHT_MATPLOTLIB,
+        dpi: int = DPI,
         color_scale: str = DEFAULT_COLOR_SCALE,
         plot_format: str = "png"
 ) -> None:
+    def _log10_1p(x): return np.log1p(x) / np.log(10)
 
-    def _log10_1p(x):
-        return np.log1p(x) / np.log(10)
-
-    z = mat.astype(np.float64)
+    # ---------- 1) matrice (log-scale éventuel) ----------
+    z = mat.astype(float)
     if log_scale:
         z = _log10_1p(z)
-        if vmin > 0:
-            z[z < _log10_1p(vmin)] = np.nan
-        if vmax is not None:
-            z[z > _log10_1p(vmax)] = _log10_1p(vmax)
+        if vmin > 0:         z[z < _log10_1p(vmin)] = np.nan
+        if vmax is not None: z[z > _log10_1p(vmax)] = _log10_1p(vmax)
+    n = len(bins)
 
-    fig, ax = plt.subplots(figsize=(width, height), dpi=DPI)
-    cax = ax.matshow(z, cmap=color_scale, vmin=vmin, vmax=vmax)
-    fig.colorbar(cax)
+    # ---------- 2) couleurs & ticks ----------
+    x_colors, ticks, pos = [], [], []
+    prev, start = None, 0
+    for i, b in enumerate(bins):
+        c = int(b.split(":")[0])
+        x_colors.append(CHR_COLORS_HEX[(c-1) % len(CHR_COLORS_HEX)])
+        if prev is None or prev != c:
+            if prev is not None:
+                pos.append((i + start)/2)
+            ticks.append(c)
+            start, prev = i, c
+    pos.append((n + start)/2)
+    rgb = np.array([to_rgb(h) for h in x_colors])   # hex → RGB
 
-    x_colors = []
-    chr_ticks = []
-    chr_ticks_pos = []
-    prev_chr = None
-    chr_start = 0
-    n_bins = len(bins)
+    # ---------- 3) figure + GridSpec ----------
+    fig = plt.figure(figsize=(width, height), dpi=dpi)
+    gs = GridSpec(
+        2, 3,
+        width_ratios  =[0.03, 0.93, 0.02],  # colorbar + fine
+        height_ratios =[0.93, 0.03],
+        wspace=0.0, hspace=0.             #   <- espace minimal
+    )
+    ax_left = fig.add_subplot(gs[0, 0])
+    ax_heat = fig.add_subplot(gs[0, 1])
+    ax_cbar = fig.add_subplot(gs[0, 2])
+    ax_bot  = fig.add_subplot(gs[1, 1])
 
-    for iib_, b in enumerate(bins):
-        chr_num = int(b.split(":")[0]) - 1
-        x_colors.append(CHR_COLORS_HEX[chr_num % len(CHR_COLORS_HEX)])
-        if prev_chr != chr_num:
-            if prev_chr is not None:
-                chr_ticks_pos.append((iib_ + chr_start) / 2)
-            chr_ticks.append(chr_num + 1)
-            chr_start = iib_
-            prev_chr = chr_num
-    chr_ticks_pos.append((n_bins + chr_start) / 2)
+    # ---------- 4) barre verticale ----------
+    ax_left.imshow(rgb[:, None, :], aspect='auto', interpolation='none')
+    ax_left.set_xticks([]);  ax_left.set_yticks(pos)
+    roman_y = [f"$\\mathit{{{ROMAN[i]}}}$" for i, _ in enumerate(ticks)]
+    ax_left.set_yticklabels(roman_y, fontsize=18, va='center')
+    ax_left.tick_params(axis='y', length=0, pad=4)
+    for lbl, c in zip(ax_left.get_yticklabels(), ticks):
+        lbl.set_color(CHR_COLORS_HEX[(c-1) % len(CHR_COLORS_HEX)])
+    for s in ax_left.spines.values(): s.set_visible(False)
+    ax_left.invert_xaxis()
 
-    ax.set_xticks(chr_ticks_pos)
-    ax.set_xticklabels(chr_ticks)
-    ax.set_yticks(chr_ticks_pos)
-    ax.set_yticklabels(chr_ticks)
+    # ---------- 5) barre horizontale ----------
+    ax_bot.imshow(rgb[None, :, :], aspect='auto', interpolation='none')
+    ax_bot.set_yticks([]);  ax_bot.set_xticks(pos)
+    roman_x = [f"$\\mathit{{{ROMAN[i]}}}$" for i, _ in enumerate(ticks)]
+    ax_bot.set_xticklabels(roman_x, fontsize=18)
+    ax_bot.tick_params(axis='x', length=0, pad=4)
+    for lbl, c in zip(ax_bot.get_xticklabels(), ticks):
+        lbl.set_color(CHR_COLORS_HEX[(c-1) % len(CHR_COLORS_HEX)])
+    for s in ax_bot.spines.values(): s.set_visible(False)
 
-    for ticklabel, tickcolor in zip(ax.get_xticklabels(), x_colors[::len(x_colors) // len(ax.get_xticklabels())]):
-        ticklabel.set_color(tickcolor)
-    for ticklabel, tickcolor in zip(ax.get_yticklabels(), x_colors[::len(x_colors) // len(ax.get_yticklabels())]):
-        ticklabel.set_color(tickcolor)
+    # ---------- 6) heatmap carrée ----------
+    im = ax_heat.imshow(
+        z, cmap=color_scale,
+        vmin=vmin, vmax=vmax,
+        origin='upper',      # <-- même sens que le PNG
+        aspect='equal',
+        interpolation='none'
+    )
+    ax_heat.set_xticks([]); ax_heat.set_yticks([])
+    ax_heat.set_title(title, pad=10)
 
-    ax.set_title(title)
+    # ---------- 7) colorbar fine ----------
+    fig.colorbar(im, cax=ax_cbar)
+    ax_cbar.tick_params(labelsize=10)
+    for s in ax_cbar.spines.values(): s.set_visible(False)
 
+    # ---------- 8) alignements fins ----------
+    fig.canvas.draw()  # positions finales
+    heat_pos = ax_heat.get_position()  # bbox réelle de la matrice
+
+    gap = 0.01  # ≈ 2 mm sur une figure 1×1
+    left_w = ax_left.get_position().width
+    ax_left.set_position([heat_pos.x0 - gap - left_w,
+                          heat_pos.y0,
+                          left_w,
+                          heat_pos.height])
+
+    # (b) barre horizontale même largeur que la matrice
+    bot_h = ax_bot.get_position().height
+    ax_bot.set_position([heat_pos.x0,
+                         ax_bot.get_position().y0 - gap,
+                         heat_pos.width,
+                         bot_h])
+
+    # (c) colorbar collée côté droit (même hauteur) :
+    cbar_w = ax_cbar.get_position().width
+    ax_cbar.set_position([heat_pos.x1 + gap,
+                          heat_pos.y0,
+                          cbar_w,
+                          heat_pos.height])
+    # ---------- 9) note log-scale ----------
     if log_scale:
-        plt.figtext(0.99, 0.01, "Log Scale", horizontalalignment='right')
+        plt.figtext(0.99, 0.01, "Log Scale", ha='right')
 
-    plt.savefig(outpath, format=plot_format, bbox_inches='tight')
-    plt.close()
-
+    # ---------- 10) sauvegarde ----------
+    fig.savefig(outpath, format=plot_format, bbox_inches='tight')
+    plt.close(fig)
 
 def plot_kmers_distribution(
         occurrences: np.array,
