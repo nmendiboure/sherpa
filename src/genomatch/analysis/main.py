@@ -11,10 +11,10 @@ import genomatch.analysis.plateau as plat
 import genomatch.utils as utl
 
 # experimental point from WT DLC
-calibrating_points = {
-    "dloop_value_average": [0.01078, 0.005641, 0.004597],
-    "dloop_value_sd": [0.004183, 0.002269, 0.002685],
-    "dloop_tp_fraction": [0.5, 0.25, 0.75]
+calibrating_points_dlc_inter = {
+    "dlc_tp_fraction": [0.25, 0.5, 0.75],
+    "dlc_level_mean": [0.005641, 0.01078, 0.004597],
+    "dlc_level_sd": [0.002269, 0.004183, 0.002685],
 }
 
 
