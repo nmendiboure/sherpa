@@ -30,41 +30,68 @@ def compute_nmse(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     return mse / var if var > 0 else np.inf
 
 
-def compute_z_value(fitted, feature: Dict[str, any]) -> float:
+def compute_z_value(
+    fitted: np.ndarray,
+    feature: Dict[str, Any]
+) -> float:
+    """
+    Compute a combined z-score for a fitted curve against calibration points,
+    optionally incorporating a detected feature (maxima or inflection).
+
+    Parameters
+    ----------
+    fitted : np.ndarray
+        Array of fitted values of length n.
+    feature : dict
+        Output of poly_features_from_coeffs, containing:
+          - 'maxima': list of (idx, value) tuples
+          - 'inflections': list of x positions
+
+    Returns
+    -------
+    float
+        Sum of squared z-scores for value errors at calibration fractions,
+        plus squared timing and level z-scores for the first maxima or inflection.
+    """
     n = fitted.size
-    # Precompute denominator for fractions
     denom = n - 1
 
-    z_scores = []
+    # 1) Value-based z-scores at calibration fractions
+    z_values = []
     for pt in CALIBRATION_POINTS:
-        frac   = pt['tp_fraction']
-        idx    = int(frac * denom)
-        sim_val = fitted[idx]
+        idx = int(pt['tp_fraction'] * denom)
+        z_values.append((fitted[idx] - pt['mean']) / pt['sd'])
 
-        # Value‐based z
-        z_val = (sim_val - pt['mean']) / pt['sd']
-        z_scores.append(z_val)
+    # 2) Determine peak or inflection
+    peak_idx = None
+    peak_val = None
+    if feature.get('maxima'):
+        peak_idx, peak_val = feature['maxima'][0]
+    elif feature.get('inflections'):
+        # take first inflection, round to nearest index
+        peak_idx, peak_val  = feature['inflections'][0]
 
-        # # If this is the 50% point and we have a plateau, add timing+level
-        # if frac == 0.5 and plateau_info["plat_threshold"] is not None:
-        #
-        #     mid_frac, duration_frac, threshold = (
-        #         plateau_info['plat_mid'] / denom,
-        #         plateau_info['plat_duration'] / denom,
-        #         plateau_info['plat_threshold']
-        #     )
-        #
-        #     # Level error at plateau
-        #     z_level = (threshold - pt['mean']) / pt['sd']
-        #
-        #     # Timing error
-        #     # choose sd = duration/2 so edges are ±1σ
-        #     timing_sd = duration_frac / 2
-        #     z_time = (mid_frac - frac) / timing_sd
-        #
-        #     z_scores.extend([z_level, z_time])
+    # 3) Peak-based timing and level z-scores for 50% fraction
+    z_time = 0.0
+    z_level = 0.0
+    if peak_idx is not None:
+        # level error against 50% calibration mean/sd
+        mu50, sd50 = next((p['mean'], p['sd'])
+                           for p in CALIBRATION_POINTS
+                           if p['tp_fraction'] == 0.5)
+        z_level = (peak_val - mu50) / sd50
 
-    return float(np.sum(np.square(z_scores)))
+        # timing error: map ±0.15 window to ±2σ => σ = 0.075
+        peak_frac = peak_idx / denom
+        timing_sd = 0.125
+        z_time = (peak_frac - 0.5) / timing_sd
+
+    # 4) Sum of squared z-scores
+    value_error = float(np.sum(np.square(z_values)))
+    peak_error = z_time**2 + z_level**2 if peak_idx is not None else 0.0
+
+    return value_error + peak_error
+
 
 def find_best_fit(
     mat: np.ndarray,
@@ -453,7 +480,7 @@ def poly_features_from_coeffs(coeffs, x_domain):
     # Solve f''(x)=0 → up to 2 inflections
     infl_pts = np.roots(ddp)
     real_infl = infl_pts[np.isreal(infl_pts)].real
-    inflections = [x0 for x0 in real_infl
+    inflections = [(x0, p(x0)) for x0 in real_infl
                    if x_domain[0] <= x0 <= x_domain[1]]
 
     return {
