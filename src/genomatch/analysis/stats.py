@@ -15,7 +15,7 @@ def get_filament_info(yaml_data) -> dict[str, any]:
         "name": filament_name, "size"  : filament_length, "pos": filament_pos
     }
     
-def get_donors_info(yaml_data, dsb_chr: int = 5) -> dict[str, any]:
+def get_donors_info(yaml_data, dsb_chr: int = 5) -> dict[int, dict[str, any]]:
     """
     Returns the donor information from the YAML data.
     """
@@ -23,7 +23,7 @@ def get_donors_info(yaml_data, dsb_chr: int = 5) -> dict[str, any]:
     donors = yaml_data["donors"]
     donors_info = {}
     
-    for donor in donors:
+    for iid, donor in enumerate(donors):
         donor_name = donor["name"]
         donor_chr = donor["chr"]
         donor_start = donor["start"]
@@ -42,7 +42,7 @@ def get_donors_info(yaml_data, dsb_chr: int = 5) -> dict[str, any]:
             "strand": donor_strand,
             "type": donor_type
         }
-        donors_info[donor_name] = donor_info
+        donors_info[iid] = donor_info
 
     return donors_info
 

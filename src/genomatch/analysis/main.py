@@ -5,7 +5,7 @@ import os
 import numpy as np
 import pandas as pd
 import yaml
-import genomatch.analysis.interpolate as interpolate
+import genomatch.analysis.interpolate as itp
 import genomatch.analysis.stats as stats
 import genomatch.analysis.plateau as plateau
 import genomatch.utils as utils
@@ -18,57 +18,51 @@ calibrating_points = {
 }
 
 
-def main(batch: str, yaml_path):
-    parameters_space_path = os.path.join(batch, "parameters-space.tsv")
-    df = pd.read_csv(parameters_space_path, sep="\t")
-    all_files = os.listdir(batch)
-    all_uids = df["uid"].tolist()
-    avail_uids = [int(name) for name in all_files if os.path.isdir(os.path.join(batch, name))]
-    missing_uids = set(all_uids) - set(avail_uids)
+def main(batch_dir: str, yaml_path: str):
+    # Load simulation identifiers
+    params_tsv = os.path.join(batch_dir, 'parameters-space.tsv')
+    df = pd.read_csv(params_tsv, sep='\t')
+    all_uids = df['uid'].tolist()
+    avail_uids = [int(d) for d in os.listdir(batch_dir) if os.path.isdir(os.path.join(batch_dir, d))]
+    print(f"Found {len(avail_uids)}/{len(all_uids)} simulations (missing {len(set(all_uids)-set(avail_uids))})")
 
-    n_simu = len(all_uids)
-    n_avail = len(avail_uids)
-    n_missing = len(missing_uids)
+    # Load YAML configuration
+    with open(yaml_path, 'r', encoding='utf-8') as f:
+        cfg = yaml.load(f, Loader=yaml.FullLoader)
+    params = cfg['parameters']
 
-    with open(yaml_path, "r", encoding="utf-8") as f:
-        data_yaml = yaml.load(f, Loader=yaml.FullLoader)
+    # Determine default kernel size
+    n_tp = params['n_timepoints']
+    default_kernel = max(1, n_tp // 50)
 
-    params = data_yaml["parameters"]
-    n_timepoints = params["n_timepoints"]
-    xt = np.arange(n_timepoints, dtype=int)
-    kern_start, kern_end, kern_step = 1, n_timepoints // 10, 6
-    kernel_sizes = list(np.linspace(kern_start, kern_end, kern_step, dtype=int))
+    # Metadata
+    filament_name = stats.get_filament_info(cfg)['name']
+    donors = stats.get_donors_info(cfg)
 
-    variable_params = utils.get_variable_params_from_dict(params)
-    fixed_params = utils.get_fixed_params_from_dict(params)
-    variable_params_keys = list(variable_params.keys()) if variable_params else []
-    fixed_params_keys = list(fixed_params.keys()) if fixed_params else []
-
-    filament_data = stats.get_filament_info(data_yaml)
-    filament_name = filament_data["name"]
-    donors_data = stats.get_donors_info(data_yaml)
-
+    # Process each simulation once
     for simu in avail_uids:
-        simu_dir = os.path.join(batch, str(simu))
-        record_dir = os.path.join(simu_dir, "records")
-        aggr_npz_path = os.path.join(record_dir, f"{filament_name}_aggregated.npz")
-        # Get the best fit for each donor
-        for i_donor in range(len(donors_data)):
-            best_fit = interpolate.find_best_fit(aggr_npz_path, i_donor, kernel_sizes=kernel_sizes, plot=True)
-            if best_fit["name"] == "gauss":
-                # Get the fitted points
-                fitted_points = interpolate.func_gauss(xt, *best_fit["params"])
-            if best_fit["name"] == "exp":
-                # Get the fitted points
-                fitted_points = interpolate.func_exp(xt, *best_fit["params"])
-            if best_fit["name"] == "3rd_degree":
-                # Get the fitted points
-                fitted_points = interpolate.func_3rd_degree(xt, *best_fit["params"])
-            if best_fit["name"] == "2nd_degree":
-                # Get the fitted points
-                fitted_points = interpolate.func_2nd_degree(xt, *best_fit["params"])
+        npz_path = os.path.join(batch_dir, str(simu), 'records', f"{filament_name}_aggregated.npz")
+        data = np.load(npz_path)
+        aggr_dlc = data[f'aggr_dlc']  # shape: (n_donors, n_timepoints)
 
-            print(f"Best fit for donor {i_donor}: {best_fit}")
+        # Loop over each array in the NPZ
+        for donor_idx in range(len(donors)):
+            donor_name = donors[donor_idx]['name']
+            mat = aggr_dlc[donor_idx]
+            best = itp.find_best_fit(mat, kernel_size=default_kernel, plot=True)
+
+            # Optionally compute fitted trace
+            if best['name'].startswith('poly_'):
+                deg = int(best['name'].split('_')[1][0])
+                func = itp.poly_func_generator(deg)
+            elif best['name'] == 'exp':
+                func = itp.func_exp
+            else:
+                func = itp.func_gauss
+            fitted = func(np.arange(n_tp), *best['params'])
+
+            print(f"Simu {simu}, aggr_dlc, donor {donor_name}: best={best['name']} (MSE={best['mse']:.2e})")
+
 
 
 
