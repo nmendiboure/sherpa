@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Tuple
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -18,8 +18,19 @@ CALIBRATION_POINTS = [
 ]
 
 # -----------------------------------------------------------------------------
+def compute_r2(y_true: np.ndarray, y_pred: np.ndarray) -> float:
+    ss_res = np.sum((y_true - y_pred)**2)
+    ss_tot = np.sum((y_true - y_true.mean())**2)
+    return 1 - ss_res / ss_tot if ss_tot > 0 else 0.0
 
-def compute_z_value(fitted, plateau_info=None):
+
+def compute_nmse(y_true: np.ndarray, y_pred: np.ndarray) -> float:
+    mse = np.mean((y_true - y_pred)**2)
+    var = np.var(y_true)
+    return mse / var if var > 0 else np.inf
+
+
+def compute_z_value(fitted, feature: Dict[str, any]) -> float:
     n = fitted.size
     # Precompute denominator for fractions
     denom = n - 1
@@ -55,83 +66,202 @@ def compute_z_value(fitted, plateau_info=None):
 
     return float(np.sum(np.square(z_scores)))
 
-
 def find_best_fit(
     mat: np.ndarray,
     kernel_size: int = None,
-    plot: bool = False
+    plot: bool = False,
+    R2_MIN: float = 0.5,
+    NMSE_MAX: float = 0.5
 ) -> Dict[str, Any]:
     """
-    Fit multiple models (2nd–4th degree polynomials, exp, gauss) to a single donor trace.
+    Fit candidate models to a 1D trace, reject those that either
+    explain too little variance (low R²) or hug the baseline (high NMSE),
+    and pick the one with lowest MSE among the valid fits.
 
-    Parameters
-    ----------
-    mat : 1D array of length n_timepoints
-        Raw trace for one donor.
-    kernel_size : int, optional
-        Smoothing window size; defaults to n_timepoints // 100.
-    plot : bool
-        If True, plots raw, smoothed, and all model fits in one figure.
-
-    Returns
+    Metrics
     -------
-    dict
-        {'name': best_model, 'params': popt, 'mse': float, 'kernel_size': int}
+    Mean Squared Error (MSE):
+        MSE = (1/N) * Σᵢ (yᵢ – ŷᵢ)²
+        – Measures the average squared difference between the true signal y and the model prediction ŷ.
+        – MSE → 0 means the fit is almost perfect; larger MSE indicates larger residual errors.
+
+    Coefficient of Determination (R²):
+        R² = 1 – [Σᵢ (yᵢ – ŷᵢ)²] / [Σᵢ (yᵢ – μ)²]
+        where μ is the mean of y.
+        – Indicates fraction of variance in y explained by the model.
+        – R² → 1 means the model captures nearly all variability; R² → 0 means it explains none;
+          R² < 0 means it’s worse than a constant predictor at μ.
+
+    Normalized MSE (NMSE):
+        NMSE = MSE / Var(y)
+             = [ (1/N) Σᵢ (yᵢ–ŷᵢ)² ] / [ (1/N) Σᵢ (yᵢ–μ)² ]
+        – Scales the MSE by the total variance of y, yielding a dimensionless error.
+        – NMSE → 0 means errors are negligible compared to overall variance;
+          NMSE ≈ 1 means the fit is as bad as predicting the mean;
+          NMSE > 1 means even worse than the mean predictor.
+
+    Interpretation of values
+    ------------------------
+    - **MSE**
+      - Close to **0**: excellent fit.
+      - Large: poor fit, large residuals.
+
+    - **R²**
+      - **1**: perfect explanation of variance.
+      - **0**: model explains no variance beyond the mean.
+      - Negative: fit is worse than using the mean.
+
+    - **NMSE**
+      - Close to **0**: model error negligible vs. signal variance.
+      - Around **1**: model no better than predicting the mean.
+      - Greater than **1**: model worse than mean predictor.
     """
-    n_tp = mat.shape[0]
-    if kernel_size is None:
-        kernel_size = max(1, n_tp // 100)
 
-    # Smooth the trace
-    kernel = np.ones(kernel_size, dtype=float) / kernel_size
-    smoothed = convolve(mat, kernel, mode='same')
-    x = np.arange(n_tp)
+    n = mat.size
+    k = kernel_size or max(1, n // 100)
 
-    # Define candidate functions and initial guesses
-    models = {}
-    for deg in range(2, 5):  # 2nd, 3rd, 4th degree
-        name = f"poly_{deg}th"
-        func = poly_func_generator(deg)
-        # p0: mean for constant term, 1 for linear, zeros otherwise
-        p0 = [np.mean(smoothed)] + [1.0 if i == 1 else 0.0 for i in range(1, deg + 1)]
-        models[name] = (func, p0)
+    # 1) Smooth & spikeiness check
+    kernel = np.ones(k) / k
+    sm = convolve(mat, kernel, mode='same')
+    mean_sm = sm.mean() + 1e-12
 
-    models['exp'] = (func_exp, [np.min(smoothed), np.ptp(smoothed), -0.01])
-    models['gauss'] = (func_gauss, [np.min(smoothed), np.ptp(smoothed), np.argmax(smoothed), n_tp / 4])
+    models = {
+        **{f'poly_{d}th': (poly_func_generator(d),
+                          [sm.mean()] + [0.0]*d)
+           for d in (2,3,4)}
+    }
 
-    best = {'fit_func': None, 'fit_params': None, 'fit_mse': np.inf, 'fit_kernel_size': kernel_size}
+    # 3) Fit & collect metrics
+    x = np.arange(n)
+    best: Dict[str, Any] = {
+        'fit_func': None,
+        'fit_params': None,
+        'fit_mse': np.inf,
+        'fit_r2': -np.inf,
+        'fit_nmse': np.inf,
+        'fit_kernel_size': k
+    }
 
-    # Fit and select best
-    for name, (func, p0) in models.items():
+    records = []
+    for name, (fn, p0) in models.items():
         try:
-            popt, _ = curve_fit(func, x, smoothed, p0=p0, maxfev=10000)
-            fit = func(x, *popt)
-            mse = np.mean((smoothed - fit) ** 2)
-            if mse < best['fit_mse']:
-                best = {'fit_func': name, 'fit_params': popt, 'fit_mse': mse, 'fit_kernel_size': kernel_size}
+            popt, _ = curve_fit(fn, x, sm, p0=p0, maxfev=10000)
+            fit = fn(x, *popt)
+            mse  = np.mean((sm - fit)**2)
+            r2   = compute_r2(sm, fit)
+            nmse = compute_nmse(sm, fit)
+
+            records.append({
+                'fit_func': name, 'fit_params': popt,
+                'fit_mse': mse, 'fit_r2': r2, 'fit_nmse': nmse
+            })
+
+            # candidate passes variance checks?
+            if r2 >= R2_MIN and nmse <= NMSE_MAX and mse < best['fit_mse']:
+                best.update({
+                    'fit_func': name, 'fit_params': popt,
+                    'fit_mse': mse, 'fit_r2': r2, 'fit_nmse': nmse
+                })
+
         except Exception:
             continue
 
-    # Single-figure diagnostic plot
+    # 4) Optionally, plot all fits
     if plot:
-        plt.figure(figsize=(10, 6))
-        plt.plot(x, mat, label='Raw', alpha=0.3, color="blue")
-        plt.plot(x, smoothed, label=f'Smoothed (k={kernel_size})', linewidth=2, color="darkblue")
-        for name, (func, _) in models.items():
-            try:
-                popt = best['fit_params'] if name == best['fit_func'] else curve_fit(func, x, smoothed, p0=models[name][1], maxfev=10000)[0]
-                style = '-' if name == best['fit_func'] else '--'
-                plt.plot(x, func(x, *popt), linestyle=style, label=f"{name}{' (best)' if name==best['fit_func'] else ''}")
-            except Exception:
-                continue
-        plt.title(f"Best: {best['fit_func']} (MSE={best['fit_mse']:.2e}), kernel={kernel_size}")
-        plt.xlabel('Timepoint')
-        plt.ylabel('Value')
-        plt.legend()
-        plt.tight_layout()
-        plt.show()
+        plt.figure(figsize=(10,6))
+        plt.plot(x, mat, alpha=0.3, label='Raw')
+        plt.plot(x, sm,    linewidth=2, label=f'Smoothed (k={k})')
+        for rec in records:
+            style = '-' if rec['fit_func']==best['fit_func'] else '--'
+            plt.plot(x, models[rec['fit_func']][0](x,*rec['fit_params']),
+                     linestyle=style, label=f"{rec['fit_func']} (R2={rec['fit_r2']:.2f})")
+        plt.title(f"Best: {best['fit_func']} ("
+                  f"MSE={best['fit_mse']:.2e}, "
+                  f"R²={best['fit_r2']:.2f}, "
+                  f"NMSE={best['fit_nmse']:.2f})"
+                  )
+        plt.xlabel('Timepoint'); plt.ylabel('Value')
+        plt.legend(); plt.tight_layout(); plt.show()
 
     return best
+
+# def find_best_fit(
+#     mat: np.ndarray,
+#     kernel_size: int = None,
+#     plot: bool = False
+# ) -> Dict[str, Any]:
+#     """
+#     Fit multiple models (2nd–4th degree polynomials, exp, gauss) to a single donor trace.
+#
+#     Parameters
+#     ----------
+#     mat : 1D array of length n_timepoints
+#         Raw trace for one donor.
+#     kernel_size : int, optional
+#         Smoothing window size; defaults to n_timepoints // 100.
+#     plot : bool
+#         If True, plots raw, smoothed, and all model fits in one figure.
+#
+#     Returns
+#     -------
+#     dict
+#         {'name': best_model, 'params': popt, 'mse': float, 'kernel_size': int}
+#     """
+#
+#     n_tp = mat.shape[0]
+#     if kernel_size is None:
+#         kernel_size = max(1, n_tp // 100)
+#
+#     # Smooth the trace
+#     kernel = np.ones(kernel_size, dtype=float) / kernel_size
+#     smoothed = convolve(mat, kernel, mode='same')
+#     x = np.arange(n_tp)
+#
+#     # Define candidate functions and initial guesses
+#     models = {}
+#     for deg in range(2, 5):  # 2nd, 3rd, 4th degree
+#         name = f"poly_{deg}th"
+#         func = poly_func_generator(deg)
+#         # p0: mean for constant term, 1 for linear, zeros otherwise
+#         p0 = [np.mean(smoothed)] + [1.0 if i == 1 else 0.0 for i in range(1, deg + 1)]
+#         models[name] = (func, p0)
+#
+#     models['exp'] = (func_exp, [np.min(smoothed), np.ptp(smoothed), -0.01])
+#     models['gauss'] = (func_gauss, [np.min(smoothed), np.ptp(smoothed), np.argmax(smoothed), n_tp / 4])
+#
+#     best = {'fit_func': None, 'fit_params': None, 'fit_mse': np.inf, 'fit_kernel_size': kernel_size}
+#
+#     # Fit and select best
+#     for name, (func, p0) in models.items():
+#         try:
+#             popt, _ = curve_fit(func, x, smoothed, p0=p0, maxfev=10000)
+#             fit = func(x, *popt)
+#             mse = np.mean((smoothed - fit) ** 2)
+#             if mse < best['fit_mse']:
+#                 best = {'fit_func': name, 'fit_params': popt, 'fit_mse': mse, 'fit_kernel_size': kernel_size}
+#         except Exception:
+#             continue
+#
+#     # Single-figure diagnostic plot
+#     if plot:
+#         plt.figure(figsize=(10, 6))
+#         plt.plot(x, mat, label='Raw', alpha=0.3, color="blue")
+#         plt.plot(x, smoothed, label=f'Smoothed (k={kernel_size})', linewidth=2, color="darkblue")
+#         for name, (func, _) in models.items():
+#             try:
+#                 popt = best['fit_params'] if name == best['fit_func'] else curve_fit(func, x, smoothed, p0=models[name][1], maxfev=10000)[0]
+#                 style = '-' if name == best['fit_func'] else '--'
+#                 plt.plot(x, func(x, *popt), linestyle=style, label=f"{name}{' (best)' if name==best['fit_func'] else ''}")
+#             except Exception:
+#                 continue
+#         plt.title(f"Best: {best['fit_func']} (MSE={best['fit_mse']:.2e}), kernel={kernel_size}")
+#         plt.xlabel('Timepoint')
+#         plt.ylabel('Value')
+#         plt.legend()
+#         plt.tight_layout()
+#         plt.show()
+#
+#     return best
 
 
 def func_exp(x: np.ndarray, a: float, b: float, c: float) -> np.ndarray:
@@ -347,22 +477,27 @@ def poly_func_generator(degree: int):
 
 def rank_simulations(
     records: Dict[any, any],
-    criteria: List[str],
-    top_n: int = None
+    criteria: List[Tuple[str, str]],
 ) -> pd.DataFrame:
     """
     Sort a list of dict-records by given criteria.
-    - criteria: column names to sort by
-    - ascending: booleans for each criterion (True = smaller is better)
+    - criteria: in the forme list (criteria, ascending / descending)
     """
     df = pd.DataFrame(records).T
-    df_sorted = df.sort_values(by=criteria)
-    if top_n is not None:
-        # Return only the top n rows
-        df_sorted = df_sorted.head(top_n)
 
-    return df_sorted
+    # Sort by criteria
+    cols = []
+    ascend = []
+    for col, order in criteria:
+        if order not in ('ascending', 'descending'):
+            raise ValueError(f"Invalid order '{order}' for column '{col}'. Use 'ascending' or 'descending'.")
+        if col not in df.columns:
+            raise KeyError(f"Column '{col}' not found in records.")
+        cols.append(col)
+        ascend.append(order == 'ascending')
 
+    sorted_df = df.sort_values(by=cols, ascending=ascend, kind='mergesort')
+    return sorted_df
 
 
 

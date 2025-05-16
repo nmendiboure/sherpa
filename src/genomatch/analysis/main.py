@@ -21,7 +21,7 @@ donor_intra = "CAN1"
 donor_intra_id = 1
 
 
-def main(batch_dir: str, yaml_path: str, verbose: bool = False):
+def main(batch_dir: str, yaml_path: str, verbose: bool = False, plot = False):
     # Load simulation identifiers
     params_tsv = os.path.join(batch_dir, 'parameters-space.tsv')
     df = pd.read_csv(params_tsv, sep='\t')
@@ -55,47 +55,42 @@ def main(batch_dir: str, yaml_path: str, verbose: bool = False):
         # Compute best fit
         # -----------------------------
         mat = aggr_dlc[donor_inter_id]
-        best_fit = mtd.find_best_fit(mat, kernel_size=default_kernel, plot=True)
+        best_fit = mtd.find_best_fit(mat, kernel_size=default_kernel, plot=plot)
 
-        # Optionally compute fitted trace
-        if best_fit['fit_func'].startswith('poly_'):
-            deg = int(best_fit['fit_func'].split('_')[1][0])
-            func = mtd.poly_func_generator(deg)
-        elif best_fit['fit_func'] == 'exp':
-            func = mtd.func_exp
+        if best_fit['fit_func'] is None:
+            features = {
+                'maxima': np.nan,
+                'minima': np.nan,
+                'inflections': np.nan,
+            }
+
+            z = np.inf
+
         else:
-            func = mtd.func_gauss
-        fitted = func(np.arange(n_tp), *best_fit['fit_params'])
+            if best_fit['fit_func'].startswith('poly_'):
+                deg = int(best_fit['fit_func'].split('_')[1][0])
+                func = mtd.poly_func_generator(deg)
+            elif best_fit['fit_func'] == 'exp':
+                func = mtd.func_exp
+            else:
+                func = mtd.func_gauss
+            fitted = func(np.arange(n_tp), *best_fit['fit_params'])
 
-        # ----------------------------
-        # Compute plateau
-        # ----------------------------
+            features = mtd.poly_features_from_coeffs(best_fit['fit_params'], (0, n_tp - 1))
 
-        plateau = mtd.find_plateau(
-            x=np.arange(n_tp),
-            y=fitted,
-            kernel_size=best_fit['fit_kernel_size'],
-            tol_min=0.0,
-            tol_max=0.1,
-            tol_step=0.005,
-            min_duration=0.01
-        )
-
-        features = mtd.poly_features_from_coeffs(best_fit['fit_params'], (0, n_tp - 1))
-
-        # ----------------------------
-        # Compute cost
-        # ----------------------------
-        z = mtd.compute_z_value(fitted, plateau)
+            # ----------------------------
+            # Compute cost
+            # ----------------------------
+            z = mtd.compute_z_value(fitted, features)
 
 
         # ----------------------------
         # Save results
         # ----------------------------
-        res_inter[simu] = {**best_fit, **plateau, **{'z_score': z}}
+        res_inter[simu] = {**best_fit, **features, **{'z_score': z}}
 
         if verbose:
-            print(f"{simu} :: {donor_inter} :: {best_fit['fit_func']} :: {z:.3f} :: {plateau} :: z_score = {z:.3f}")
+            print(f"{simu} :: {donor_inter} :: {best_fit['fit_func']} :: {z:.3f} :: z_score = {z:.3f}")
 
     # ---------------------------
     # Rank simulations
@@ -103,7 +98,7 @@ def main(batch_dir: str, yaml_path: str, verbose: bool = False):
 
     df_rank_inter = mtd.rank_simulations(
         res_inter,
-        criteria=["z_score", "plat_tolerance"],
+        criteria=[('z_score', 'ascending'), ('fit_r2', 'descending')],
     )
 
     # Save results
@@ -115,4 +110,4 @@ if __name__ == '__main__':
     batch_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-05-13-10-07-32"
     yml = batch_dir + "/Lys2-X.yaml"
 
-    main(batch_dir, yml)
+    main(batch_dir, yml, verbose=True, plot=False)
