@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from typing import List, Dict, Any, Optional
 
 import matplotlib.pyplot as plt
@@ -132,61 +133,6 @@ def find_best_fit(
 
     return best
 
-# -----------------------------------------------------------------------------
-# Script entry point (optional convenience)
-# -----------------------------------------------------------------------------
-
-def find_plateau(
-    x: np.ndarray,
-    y: np.ndarray,
-    kernel_size: int,
-    tol_step: float = 0.01,
-    tol_min: float = 0.0,
-    tol_max: float = 0.2,
-    min_duration: float = 0.05
-) -> Optional[Dict[str, any]]:
-    """
-    Sweeps tolerance from 0 up by tol_step to find the first steady-state region
-    where smoothed y >= (1 - tol) * peak for at least min_duration fraction of x.
-
-    Returns start_x, end_x, threshold_value or None if not found.
-    """
-    # Smooth signal
-    kernel = np.ones(kernel_size) / kernel_size
-    smoothed = convolve(y, kernel, mode='same')
-    peak = smoothed.max()
-    n = len(x)
-    min_len = int(np.ceil(min_duration * n))
-
-    # Precompute boolean masks for efficiency
-    for tol in np.arange(tol_min, tol_max + tol_step, tol_step):
-        thresh = (1 - tol) * peak
-        mask = smoothed >= thresh
-        # find contiguous True runs
-        diff = np.diff(np.concatenate(([0], mask.view(np.int8), [0])))
-        starts = np.where(diff == 1)[0]
-        ends = np.where(diff == -1)[0]
-        lengths = ends - starts
-        valid = lengths >= min_len
-        if np.any(valid):
-            idx = np.where(valid)[0][0]
-            return {
-                "plat_start": int(starts[idx]),
-                "plat_end": int(ends[idx]) - 1,
-                "plat_mid": int((starts[idx] + ends[idx]) / 2),
-                "plat_duration": int(lengths[idx]),
-                "plat_threshold": float(thresh),
-                "plat_tolerance": float(tol),
-
-            }
-    return {
-        "plat_start": None,
-        "plat_end": None,
-        "plat_mid": None,
-        "plat_duration": None,
-        "plat_threshold": None,
-        "plat_tolerance": None,
-    }
 
 def func_exp(x: np.ndarray, a: float, b: float, c: float) -> np.ndarray:
     """
@@ -398,21 +344,6 @@ def poly_func_generator(degree: int):
         return y
     return func
 
-
-
-# -----------------------------------------------------------------------------
-# Main routine
-# -----------------------------------------------------------------------------
-
-
-
-# -----------------------------------------------------------------------------
-# Compute per-simulation metrics
-# -----------------------------------------------------------------------------
-
-# -----------------------------------------------------------------------------
-# Rank simulations by one or two criteria
-# -----------------------------------------------------------------------------
 
 def rank_simulations(
     records: Dict[any, any],
