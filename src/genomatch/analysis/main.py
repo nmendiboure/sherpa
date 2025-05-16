@@ -7,8 +7,8 @@ import pandas as pd
 import yaml
 import genomatch.analysis.interpolate as itp
 import genomatch.analysis.stats as stats
-import genomatch.analysis.plateau as plateau
-import genomatch.utils as utils
+import genomatch.analysis.plateau as plat
+import genomatch.utils as utl
 
 # experimental point from WT DLC
 calibrating_points = {
@@ -45,23 +45,40 @@ def main(batch_dir: str, yaml_path: str):
         data = np.load(npz_path)
         aggr_dlc = data[f'aggr_dlc']  # shape: (n_donors, n_timepoints)
 
-        # Loop over each array in the NPZ
         for donor_idx in range(len(donors)):
             donor_name = donors[donor_idx]['name']
+
+            # ---------------------------
+            # Compute best fit
+            # -----------------------------
             mat = aggr_dlc[donor_idx]
-            best = itp.find_best_fit(mat, kernel_size=default_kernel, plot=True)
+            best_fit = itp.find_best_fit(mat, kernel_size=default_kernel, plot=True)
 
             # Optionally compute fitted trace
-            if best['name'].startswith('poly_'):
-                deg = int(best['name'].split('_')[1][0])
+            if best_fit['name'].startswith('poly_'):
+                deg = int(best_fit['name'].split('_')[1][0])
                 func = itp.poly_func_generator(deg)
-            elif best['name'] == 'exp':
+            elif best_fit['name'] == 'exp':
                 func = itp.func_exp
             else:
                 func = itp.func_gauss
-            fitted = func(np.arange(n_tp), *best['params'])
+            fitted = func(np.arange(n_tp), *best_fit['params'])
 
-            print(f"Simu {simu}, aggr_dlc, donor {donor_name}: best={best['name']} (MSE={best['mse']:.2e})")
+            # ----------------------------
+            # Compute plateau
+            # ----------------------------
+
+            plateau = plat.find_plateau(np.arange(n_tp), fitted,
+                                    kernel_size=best_fit['kernel_size'],
+                                    tol_step=0.01, min_duration=0.05)
+
+            res = {"uid": simu,
+                   donor_name : {
+                       "best_fit": best_fit,
+                       "plateau": plateau,
+                   }}
+
+            print(f"Simu {simu}, aggr_dlc, donor {donor_name}: best={best_fit['name']} (MSE={best_fit['mse']:.2e}) plateau={plateau}")
 
 
 
