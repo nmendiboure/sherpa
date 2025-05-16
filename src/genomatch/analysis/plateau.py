@@ -43,10 +43,10 @@ def find_plateau(
         if np.any(valid):
             idx = np.where(valid)[0][0]
             return {
-                "start": starts[idx],
-                "end": ends[idx] - 1,
-                "threshold": thresh,
-                "tolerance": tol,
-                "duration": lengths[idx] / n,
+                "start": int(starts[idx]),
+                "end": int(ends[idx]) - 1,
+                "threshold": float(thresh),
+                "tolerance": float(tol),
+                "duration": float(lengths[idx] / n),
             }
     return None

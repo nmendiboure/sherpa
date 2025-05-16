@@ -52,7 +52,7 @@ def main(batch_dir: str, yaml_path: str):
             # Compute best fit
             # -----------------------------
             mat = aggr_dlc[donor_idx]
-            best_fit = itp.find_best_fit(mat, kernel_size=default_kernel, plot=True)
+            best_fit = itp.find_best_fit(mat, kernel_size=default_kernel, plot=False)
 
             # Optionally compute fitted trace
             if best_fit['name'].startswith('poly_'):
