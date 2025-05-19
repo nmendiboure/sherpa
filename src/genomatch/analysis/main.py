@@ -1,7 +1,7 @@
 # TODO : this is a temporary file, remove it when the analysis module is complete
 
 import os
-
+from pathlib import Path
 import numpy as np
 import pandas as pd
 import yaml
