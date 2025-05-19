@@ -26,7 +26,8 @@ def compute_nmse(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 def compute_z_value(
     fitted: np.ndarray,
     feature: Dict[str, Any],
-    df_calib: pd.DataFrame
+    df_calib: pd.DataFrame,
+    decimals: int = 6
 ) -> Dict[str, float]:
     """
     Compute three separate z-scores:
@@ -44,6 +45,8 @@ def compute_z_value(
           - 'inflections': list of x positions
     df_calib : pd.DataFrame
         Calibration DataFrame with columns ['time', 'mean', 'sd'].
+    decimals
+        Number of decimal places to round the output z-scores.
 
     Returns
     -------
@@ -61,24 +64,29 @@ def compute_z_value(
     calibration_z = float(np.sum(np.square(z_vals)))
 
     # 2) Determine peak or inflection
-    peak_idx: Optional[int] = None
-    peak_val: Optional[float] = None
+    simu_peak_idx: Optional[int] = None
+    simu_peak_val: Optional[float] = None
     if feature.get('maxima'):
-        peak_idx, peak_val = feature['maxima'][0]
+        simu_peak_idx, simu_peak_val = feature['maxima'][0]
     elif feature.get('inflections'):
         # take first inflection, round to nearest index
-        peak_idx, peak_val  = feature['inflections'][0]
+        simu_peak_idx, simu_peak_val  = feature['inflections'][0]
 
     # 3) Timing and level z-scores for the 50% point
-    if peak_idx is not None:
-        # Level z-score against 50% calibration mean/sd
-        mu50, sd50 = next((r['mean'], r['sd']) for _, r in df_calib.iterrows() if r['time'] == 0.5)
-        level_z = (peak_val - mu50) / sd50
+    if simu_peak_idx is not None:
+        # find exact peak value
+        exp_peak_id= df_calib['mean'].idxmax()
+        exp_peak_frac = df_calib['time'].iloc[exp_peak_id]
+        exp_peak_val = df_calib['mean'].iloc[exp_peak_id]
+        exp_peak_sd = df_calib['sd'].iloc[exp_peak_id]
+
+        # Level z-score against calibration mean/sd
+        level_z = (simu_peak_val - exp_peak_val) / exp_peak_sd
 
         # Timing z-score: map ±0.15 window to ±2σ => σ = 0.075
-        peak_frac = peak_idx / denom
+        simu_peak_tp_frac = simu_peak_idx / denom
         timing_sd = 0.15
-        timing_z = (peak_frac - 0.5) / timing_sd
+        timing_z = (simu_peak_tp_frac - exp_peak_frac) / timing_sd
 
         level_z = float(np.square(level_z))
         timing_z = float(np.square(timing_z))
@@ -86,10 +94,13 @@ def compute_z_value(
         level_z = 0.0
         timing_z = 0.0
 
+    z_all = np.sum([calibration_z, timing_z, level_z])
+
     return {
-        "z_calibration": calibration_z,
-        "z_peak_time": timing_z,
-        "z_peak_level": level_z
+        "z_calibration": round(calibration_z, decimals),
+        "z_peak_time": round(timing_z, decimals),
+        "z_peak_level": round(level_z, decimals),
+        "z_all": round(z_all, decimals)
     }
 
 
@@ -97,9 +108,9 @@ def find_best_fit(
     mat: np.ndarray,
     kernel_size: int = None,
     plot: bool = False,
-    R2_MIN: float = 0.4,
-    NMSE_MAX: float = 0.6,
-    decimals: int = 8
+    R2_MIN: float = 0.6,
+    NMSE_MAX: float = 0.4,
+    decimals: int = 10
 ) -> Dict[str, Any]:
     """
     Fit candidate models to a 1D trace, reject those that either

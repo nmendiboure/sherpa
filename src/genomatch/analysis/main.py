@@ -105,12 +105,16 @@ def main(batch_dir: str, yaml_path: str, verbose: bool = False, plot = False):
     df_rank_inter = mtd.rank_simulations(
         res_inter,
         criteria=[
+            ('z_peak_level', 'ascending'),
             ('z_calibration', 'ascending'),
             ('z_peak_time', 'ascending'),
-            ('z_peak_level', 'ascending'),
+            ("z_all", 'ascending'),
             ('fit_r2', 'descending'),
+            ("fit_nmse", 'ascending'),
         ],
     )
+
+    df_rank_inter.drop(columns="fit_params", inplace=True)
 
     # Save results
     rank_path = os.path.join(batch_dir, 'ranking_inter.tsv')
