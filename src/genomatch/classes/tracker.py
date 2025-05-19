@@ -137,9 +137,6 @@ class Tracker(object):
             "n_dloops": 0,
             "n_homologous_dloops": 0,
             "n_heterologous_dloops": 0,
-            "n_bp_dloops": 0,
-            "n_bp_homologous_dloops": 0,
-            "n_bp_heterologous_dloops": 0
         }
         sizes = {
             "dloops_sizes": [],
@@ -165,7 +162,6 @@ class Tracker(object):
         donors_specs = {}
         for d in self.donors:
             donors_specs[f"{d}_n_dloops"] = 0
-            donors_specs[f"{d}_n_bp_dloops"] = 0
             donors_specs[f"{d}_avg_dloop_size"] = 0
             donors_specs[f"{d}_t_1st_dloop"] = float("inf")
 
@@ -174,14 +170,12 @@ class Tracker(object):
             size = dloop["size"]
             period = dloop["period"]
 
-            dloop_counts["n_bp_dloops"] += size
             sizes["dloops_sizes"].append(size)
             times["dloop_stay_time"].append(period)
             times["t_1st_dloop"] = min(times["t_1st_dloop"], dloop["t_creation"])
 
             if dloop["type"] == "H":
                 dloop_counts["n_heterologous_dloops"] += 1
-                dloop_counts["n_bp_heterologous_dloops"] += size
                 sizes["dloops_heterologous_sizes"].append(size)
                 times["t_1st_heterologous_dloop"] = min(
                     times["t_1st_heterologous_dloop"], dloop["creation_time"]
@@ -189,7 +183,6 @@ class Tracker(object):
 
             else:
                 dloop_counts["n_homologous_dloops"] += 1
-                dloop_counts["n_bp_homologous_dloops"] += size
                 sizes["dloops_homologous_sizes"].append(size)
                 times["t_1st_homologous_dloop"] = min(
                     times["t_1st_homologous_dloop"], dloop["t_creation"]
@@ -197,7 +190,6 @@ class Tracker(object):
                 # donor-specific dloop stats
                 d = dloop["type"]
                 donors_specs[f"{d}_n_dloops"] += 1
-                donors_specs[f"{d}_n_bp_dloops"] += size
                 donors_specs[f"{d}_avg_dloop_size"] += size
                 donors_specs[f"{d}_t_1st_dloop"] = min(
                     donors_specs[f"{d}_t_1st_dloop"], dloop["t_creation"]
