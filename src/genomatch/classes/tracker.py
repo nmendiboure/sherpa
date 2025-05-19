@@ -152,7 +152,9 @@ class Tracker(object):
         times = {
             "t_1st_dloop": float("inf"),
             "t_1st_homologous_dloop": float("inf"),
-            "t_1st_heterologous_dloop": float("inf")
+            "t_1st_heterologous_dloop": float("inf"),
+            "dloop_stay_time": [],
+            "avg_dloop_stay": 0
         }
 
         recomb = {
@@ -170,8 +172,11 @@ class Tracker(object):
         for dloop in self.dloops.values():
             dloop_counts["n_dloops"] += 1
             size = dloop["size"]
+            period = dloop["period"]
+
             dloop_counts["n_bp_dloops"] += size
             sizes["dloops_sizes"].append(size)
+            times["dloop_stay_time"].append(period)
             times["t_1st_dloop"] = min(times["t_1st_dloop"], dloop["t_creation"])
 
             if dloop["type"] == "H":
@@ -203,6 +208,11 @@ class Tracker(object):
                 donors_specs[f"{d}_avg_dloop_size"] /= donors_specs[f"{d}_n_dloops"]
             else:
                 donors_specs[f"{d}_avg_dloop_size"] = 0
+
+        # Calculate average dloop stay time
+        if dloop_counts["n_dloops"] > 0:
+            times["avg_dloop_stay"] = int(np.mean(times["dloop_stay_time"]))
+        times.pop("dloop_stay_time")
 
         # Calculate average sizes
         if sizes["dloops_sizes"]:
