@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from typing import List, Dict, Any, Tuple
+from typing import List, Dict, Any, Tuple, Optional
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -9,13 +9,6 @@ import pandas as pd
 from scipy.optimize import curve_fit
 from scipy.signal import convolve
 
-# -----------------------------------------------------------------------------
-
-CALIBRATION_POINTS = [
-    {'tp_fraction': 0.5, 'mean': 0.01078, 'sd': 0.004183},
-    {'tp_fraction': 0.25, 'mean': 0.005641, 'sd': 0.002269},
-    {'tp_fraction': 0.75, 'mean': 0.004597, 'sd': 0.002685},
-]
 
 # -----------------------------------------------------------------------------
 def compute_r2(y_true: np.ndarray, y_pred: np.ndarray) -> float:
@@ -32,65 +25,72 @@ def compute_nmse(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 
 def compute_z_value(
     fitted: np.ndarray,
-    feature: Dict[str, Any]
-) -> float:
+    feature: Dict[str, Any],
+    df_calib: pd.DataFrame
+) -> Dict[str, float]:
     """
-    Compute a combined z-score for a fitted curve against calibration points,
-    optionally incorporating a detected feature (maxima or inflection).
+    Compute three separate z-scores:
+      1) calibration_z: sum of squared z-scores at each calibration point
+      2) timing_z: z-score of peak/inflection timepoint vs. 50% fraction
+      3) level_z: z-score of peak/inflection level vs. 50% calibration mean/sd
 
     Parameters
     ----------
     fitted : np.ndarray
-        Array of fitted values of length n.
+        Fitted values of length n.
     feature : dict
         Output of poly_features_from_coeffs, containing:
           - 'maxima': list of (idx, value) tuples
           - 'inflections': list of x positions
+    df_calib : pd.DataFrame
+        Calibration DataFrame with columns ['time', 'mean', 'sd'].
 
     Returns
     -------
-    float
-        Sum of squared z-scores for value errors at calibration fractions,
-        plus squared timing and level z-scores for the first maxima or inflection.
+    Dict[str, float]
     """
     n = fitted.size
     denom = n - 1
 
-    # 1) Value-based z-scores at calibration fractions
-    z_values = []
-    for pt in CALIBRATION_POINTS:
-        idx = int(pt['tp_fraction'] * denom)
-        z_values.append((fitted[idx] - pt['mean']) / pt['sd'])
+    # 1) Calibration z-score (sum of squared z's at each timepoint)
+    z_vals = []
+    for _, row in df_calib.iterrows():
+        t, m, s = row['time'], row['mean'], row['sd']
+        idx = int(t * denom)
+        z_vals.append((fitted[idx] - m) / s)
+    calibration_z = float(np.sum(np.square(z_vals)))
 
     # 2) Determine peak or inflection
-    peak_idx = None
-    peak_val = None
+    peak_idx: Optional[int] = None
+    peak_val: Optional[float] = None
     if feature.get('maxima'):
         peak_idx, peak_val = feature['maxima'][0]
     elif feature.get('inflections'):
         # take first inflection, round to nearest index
         peak_idx, peak_val  = feature['inflections'][0]
 
-    # 3) Peak-based timing and level z-scores for 50% fraction
-    z_time = 0.0
-    z_level = 0.0
+    # 3) Timing and level z-scores for the 50% point
     if peak_idx is not None:
-        # level error against 50% calibration mean/sd
-        mu50, sd50 = next((p['mean'], p['sd'])
-                           for p in CALIBRATION_POINTS
-                           if p['tp_fraction'] == 0.5)
-        z_level = (peak_val - mu50) / sd50
+        # Level z-score against 50% calibration mean/sd
+        mu50, sd50 = next((r['mean'], r['sd']) for _, r in df_calib.iterrows() if r['time'] == 0.5)
+        level_z = (peak_val - mu50) / sd50
 
-        # timing error: map ±0.15 window to ±2σ => σ = 0.075
+        # Timing z-score: map ±0.15 window to ±2σ => σ = 0.075
         peak_frac = peak_idx / denom
-        timing_sd = 0.125
-        z_time = (peak_frac - 0.5) / timing_sd
+        timing_sd = 0.15
+        timing_z = (peak_frac - 0.5) / timing_sd
 
-    # 4) Sum of squared z-scores
-    value_error = float(np.sum(np.square(z_values)))
-    peak_error = z_time**2 + z_level**2 if peak_idx is not None else 0.0
+        level_z = float(np.square(level_z))
+        timing_z = float(np.square(timing_z))
+    else:
+        level_z = 0.0
+        timing_z = 0.0
 
-    return value_error + peak_error
+    return {
+        "z_calibration": calibration_z,
+        "z_peak_time": timing_z,
+        "z_peak_level": level_z
+    }
 
 
 def find_best_fit(
@@ -98,7 +98,8 @@ def find_best_fit(
     kernel_size: int = None,
     plot: bool = False,
     R2_MIN: float = 0.5,
-    NMSE_MAX: float = 0.5
+    NMSE_MAX: float = 0.5,
+    decimals: int = 8
 ) -> Dict[str, Any]:
     """
     Fit candidate models to a 1D trace, reject those that either
@@ -153,16 +154,15 @@ def find_best_fit(
     mean_sm = sm.mean() + 1e-12
 
     models = {
-        **{f'poly_{d}th': (poly_func_generator(d),
-                          [sm.mean()] + [0.0]*d)
+        **{f'poly_{d}th': (poly_func_generator(d), [sm.mean()] + [0.0]*d)
            for d in (2,3,4)}
     }
 
     # 3) Fit & collect metrics
     x = np.arange(n)
     best: Dict[str, Any] = {
-        'fit_func': None,
-        'fit_params': None,
+        'fit_func': np.nan,
+        'fit_params': np.nan,
         'fit_mse': np.inf,
         'fit_r2': -np.inf,
         'fit_nmse': np.inf,
@@ -174,20 +174,26 @@ def find_best_fit(
         try:
             popt, _ = curve_fit(fn, x, sm, p0=p0, maxfev=10000)
             fit = fn(x, *popt)
-            mse  = np.mean((sm - fit)**2)
-            r2   = compute_r2(sm, fit)
-            nmse = compute_nmse(sm, fit)
+            mse  = round(np.mean((sm - fit)**2), decimals)
+            r2   = round(compute_r2(sm, fit), decimals)
+            nmse = round(compute_nmse(sm, fit), decimals)
 
             records.append({
-                'fit_func': name, 'fit_params': popt,
-                'fit_mse': mse, 'fit_r2': r2, 'fit_nmse': nmse
+                'fit_func': name,
+                'fit_params': popt,
+                'fit_mse': mse,
+                'fit_r2': r2,
+                'fit_nmse': nmse
             })
 
             # candidate passes variance checks?
             if r2 >= R2_MIN and nmse <= NMSE_MAX and mse < best['fit_mse']:
                 best.update({
-                    'fit_func': name, 'fit_params': popt,
-                    'fit_mse': mse, 'fit_r2': r2, 'fit_nmse': nmse
+                    'fit_func': name,
+                    'fit_params': popt,
+                    'fit_mse': mse,
+                    'fit_r2': r2,
+                    'fit_nmse': nmse
                 })
 
         except Exception:
@@ -211,84 +217,6 @@ def find_best_fit(
         plt.legend(); plt.tight_layout(); plt.show()
 
     return best
-
-# def find_best_fit(
-#     mat: np.ndarray,
-#     kernel_size: int = None,
-#     plot: bool = False
-# ) -> Dict[str, Any]:
-#     """
-#     Fit multiple models (2nd–4th degree polynomials, exp, gauss) to a single donor trace.
-#
-#     Parameters
-#     ----------
-#     mat : 1D array of length n_timepoints
-#         Raw trace for one donor.
-#     kernel_size : int, optional
-#         Smoothing window size; defaults to n_timepoints // 100.
-#     plot : bool
-#         If True, plots raw, smoothed, and all model fits in one figure.
-#
-#     Returns
-#     -------
-#     dict
-#         {'name': best_model, 'params': popt, 'mse': float, 'kernel_size': int}
-#     """
-#
-#     n_tp = mat.shape[0]
-#     if kernel_size is None:
-#         kernel_size = max(1, n_tp // 100)
-#
-#     # Smooth the trace
-#     kernel = np.ones(kernel_size, dtype=float) / kernel_size
-#     smoothed = convolve(mat, kernel, mode='same')
-#     x = np.arange(n_tp)
-#
-#     # Define candidate functions and initial guesses
-#     models = {}
-#     for deg in range(2, 5):  # 2nd, 3rd, 4th degree
-#         name = f"poly_{deg}th"
-#         func = poly_func_generator(deg)
-#         # p0: mean for constant term, 1 for linear, zeros otherwise
-#         p0 = [np.mean(smoothed)] + [1.0 if i == 1 else 0.0 for i in range(1, deg + 1)]
-#         models[name] = (func, p0)
-#
-#     models['exp'] = (func_exp, [np.min(smoothed), np.ptp(smoothed), -0.01])
-#     models['gauss'] = (func_gauss, [np.min(smoothed), np.ptp(smoothed), np.argmax(smoothed), n_tp / 4])
-#
-#     best = {'fit_func': None, 'fit_params': None, 'fit_mse': np.inf, 'fit_kernel_size': kernel_size}
-#
-#     # Fit and select best
-#     for name, (func, p0) in models.items():
-#         try:
-#             popt, _ = curve_fit(func, x, smoothed, p0=p0, maxfev=10000)
-#             fit = func(x, *popt)
-#             mse = np.mean((smoothed - fit) ** 2)
-#             if mse < best['fit_mse']:
-#                 best = {'fit_func': name, 'fit_params': popt, 'fit_mse': mse, 'fit_kernel_size': kernel_size}
-#         except Exception:
-#             continue
-#
-#     # Single-figure diagnostic plot
-#     if plot:
-#         plt.figure(figsize=(10, 6))
-#         plt.plot(x, mat, label='Raw', alpha=0.3, color="blue")
-#         plt.plot(x, smoothed, label=f'Smoothed (k={kernel_size})', linewidth=2, color="darkblue")
-#         for name, (func, _) in models.items():
-#             try:
-#                 popt = best['fit_params'] if name == best['fit_func'] else curve_fit(func, x, smoothed, p0=models[name][1], maxfev=10000)[0]
-#                 style = '-' if name == best['fit_func'] else '--'
-#                 plt.plot(x, func(x, *popt), linestyle=style, label=f"{name}{' (best)' if name==best['fit_func'] else ''}")
-#             except Exception:
-#                 continue
-#         plt.title(f"Best: {best['fit_func']} (MSE={best['fit_mse']:.2e}), kernel={kernel_size}")
-#         plt.xlabel('Timepoint')
-#         plt.ylabel('Value')
-#         plt.legend()
-#         plt.tight_layout()
-#         plt.show()
-#
-#     return best
 
 
 def func_exp(x: np.ndarray, a: float, b: float, c: float) -> np.ndarray:
@@ -446,48 +374,88 @@ def func_gauss(x: np.ndarray, a: float, b: float, mu: float, sigma: float) -> np
     """
     return a + b * np.exp(-0.5 * ((x - mu) / sigma) ** 2)
 
-def poly_features_from_coeffs(coeffs, x_domain):
+def poly_features_from_coeffs(coeffs, x_domain, decimals=5):
     """
-    Given coeffs = [a0, a1, a2, a3, a4] for
-        f(x) = a0 + a1 x + … + a4 x^4
-    and x_domain = (xmin, xmax),
-    returns dict with:
-      - 'maxima': list of (x, y) local maxima
-      - 'minima': list of (x, y) local minima
-      - 'inflections': list of x inflection points
+    Extract key polynomial features (local extrema and inflection points)
+    from a 4th-degree polynomial defined by its coefficients.
+
+    Parameters
+    ----------
+    coeffs : list or array-like of float
+        Polynomial coefficients [a0, a1, a2, a3, a4] corresponding to
+        f(x) = a0 + a1*x + a2*x^2 + a3*x^3 + a4*x^4.
+    x_domain : tuple of (float, float)
+        Valid range of x as (xmin, xmax) for which to report features.
+    decimals : int, default=5
+        Number of decimal places to round the output coordinates.
+
+    Returns
+    -------
+    features : dict
+        {
+          'maxima':      list of (x, y) tuples for each local maximum,
+          'minima':      list of (x, y) tuples for each local minimum,
+          'inflections': list of (x, y) tuples for each inflection point
+        }
+        All x and y values are plain Python floats, rounded to `decimals`.
     """
-    # Build a Poly1d object (highest power first)
-    p = np.poly1d(coeffs[::-1])  # reverse: [a4, a3, a2, a1, a0]
+    import numpy as np
 
-    # First and second derivatives
-    dp = p.deriv(1)  # f'
-    ddp = p.deriv(2)  # f''
+    # Build a numpy polynomial object, reversing coeff order
+    # because np.poly1d expects highest-degree first.
+    # coeffs[::-1] transforms [a0,...,a4] → [a4,...,a0].
+    p = np.poly1d(coeffs[::-1])
 
-    # Solve f'(x)=0 → up to 3 roots
-    crit_pts = np.roots(dp)
-    real_crit = crit_pts[np.isreal(crit_pts)].real
+    # Compute first and second derivatives
+    dp  = p.deriv(1)  # f'(x)
+    ddp = p.deriv(2)  # f''(x)
 
-    maxima, minima = [], []
-    for x0 in real_crit:
-        if x_domain[0] <= x0 <= x_domain[1]:
-            y0 = p(x0)
-            # second‐derivative test
-            if ddp(x0) < 0:
-                maxima.append((x0, y0))
-            elif ddp(x0) > 0:
-                minima.append((x0, y0))
+    xmin, xmax = x_domain
 
-    # Solve f''(x)=0 → up to 2 inflections
-    infl_pts = np.roots(ddp)
-    real_infl = infl_pts[np.isreal(infl_pts)].real
-    inflections = [(x0, p(x0)) for x0 in real_infl
-                   if x_domain[0] <= x0 <= x_domain[1]]
+    # 1) Find critical points where f'(x) = 0
+    maxima = []
+    minima = []
+    for root in np.roots(dp):
+        # Keep only real roots within the domain
+        if np.isreal(root):
+            x0 = float(root.real)
+            if xmin <= x0 <= xmax:
+                y0 = float(p(x0))
+                # Second-derivative test:
+                #   f''(x0) < 0 → local maximum
+                #   f''(x0) > 0 → local minimum
+                if ddp(x0) < 0:
+                    maxima.append((x0, y0))
+                elif ddp(x0) > 0:
+                    minima.append((x0, y0))
+
+    # 2) Find inflection points where f''(x) = 0
+    inflections = []
+    for root in np.roots(ddp):
+        if np.isreal(root):
+            x0 = float(root.real)
+            if xmin <= x0 <= xmax:
+                y0 = float(p(x0))
+                inflections.append((x0, y0))
+
+    # Sort each feature list by ascending x-coordinate
+    maxima      = sorted(maxima,      key=lambda pt: pt[0])
+    minima      = sorted(minima,      key=lambda pt: pt[0])
+    inflections = sorted(inflections, key=lambda pt: pt[0])
+
+    # Utility to round coordinates to plain Python floats
+    def _round_points(point_list):
+        return [
+            (round(x, decimals), round(y, decimals))
+            for x, y in point_list
+        ]
 
     return {
-        'maxima': sorted(maxima, key=lambda t: t[0]),
-        'minima': sorted(minima, key=lambda t: t[0]),
-        'inflections': sorted(inflections)
+        'maxima':      _round_points(maxima),
+        'minima':      _round_points(minima),
+        'inflections': _round_points(inflections)
     }
+
 
 
 def poly_func_generator(degree: int):

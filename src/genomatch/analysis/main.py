@@ -9,11 +9,13 @@ import yaml
 import genomatch.analysis.methods as mtd
 
 # experimental point from WT DLC
-calibrating_points_dlc_inter = {
-    "dlc_tp_fraction": [0.25, 0.5, 0.75],
-    "dlc_level_mean": [0.005641, 0.01078, 0.004597],
-    "dlc_level_sd": [0.002269, 0.004183, 0.002685],
-}
+
+df_calib_dlc_inter = pd.DataFrame({
+    "time": [0.125, 0.25, 0.5, 0.75, 1],
+    "mean": [0.001305, 0.005641, 0.01078, 0.004597, 0.001573],
+    "sd": [0.0009829, 0.002269, 0.004183, 0.002685, 0.0005268],
+})
+
 
 donor_inter = "LYS2"
 donor_inter_id = 0
@@ -57,14 +59,18 @@ def main(batch_dir: str, yaml_path: str, verbose: bool = False, plot = False):
         mat = aggr_dlc[donor_inter_id]
         best_fit = mtd.find_best_fit(mat, kernel_size=default_kernel, plot=plot)
 
-        if best_fit['fit_func'] is None:
+        if not isinstance(best_fit["fit_func"], str):
             features = {
                 'maxima': np.nan,
                 'minima': np.nan,
                 'inflections': np.nan,
             }
 
-            z = np.inf
+            z_scores = {
+                'z_calibration': np.nan,
+                'z_peak_time': np.nan,
+                'z_peak_level': np.nan,
+            }
 
         else:
             if best_fit['fit_func'].startswith('poly_'):
@@ -81,16 +87,16 @@ def main(batch_dir: str, yaml_path: str, verbose: bool = False, plot = False):
             # ----------------------------
             # Compute cost
             # ----------------------------
-            z = mtd.compute_z_value(fitted, features)
+            z_scores = mtd.compute_z_value(fitted, features, df_calib_dlc_inter)
 
 
         # ----------------------------
         # Save results
         # ----------------------------
-        res_inter[simu] = {**best_fit, **features, **{'z_score': z}}
+        res_inter[simu] = {**best_fit, **features, **z_scores}
 
         if verbose:
-            print(f"{simu} :: {donor_inter} :: {best_fit['fit_func']} :: {z:.3f} :: z_score = {z:.3f}")
+            print(f"{simu} :: {donor_inter} :: {best_fit['fit_func']}")
 
     # ---------------------------
     # Rank simulations
@@ -98,11 +104,16 @@ def main(batch_dir: str, yaml_path: str, verbose: bool = False, plot = False):
 
     df_rank_inter = mtd.rank_simulations(
         res_inter,
-        criteria=[('z_score', 'ascending'), ('fit_r2', 'descending')],
+        criteria=[
+            ('z_calibration', 'ascending'),
+            ('z_peak_time', 'ascending'),
+            ('z_peak_level', 'ascending'),
+            ('fit_r2', 'descending'),
+        ],
     )
 
     # Save results
-    rank_path = os.path.join(batch_dir, 'z_score_rank_inter.tsv')
+    rank_path = os.path.join(batch_dir, 'ranking_inter.tsv')
     df_rank_inter.to_csv(rank_path, sep='\t', index=True)
 
 
