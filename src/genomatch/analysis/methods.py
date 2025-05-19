@@ -11,16 +11,17 @@ from scipy.signal import convolve
 
 
 # -----------------------------------------------------------------------------
-def compute_r2(y_true: np.ndarray, y_pred: np.ndarray) -> float:
-    ss_res = np.sum((y_true - y_pred)**2)
-    ss_tot = np.sum((y_true - y_true.mean())**2)
-    return 1 - ss_res / ss_tot if ss_tot > 0 else 0.0
-
 
 def compute_nmse(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     mse = np.mean((y_true - y_pred)**2)
     var = np.var(y_true)
     return mse / var if var > 0 else np.inf
+
+
+def compute_r2(y_true: np.ndarray, y_pred: np.ndarray) -> float:
+    ss_res = np.sum((y_true - y_pred)**2)
+    ss_tot = np.sum((y_true - y_true.mean())**2)
+    return 1 - ss_res / ss_tot if ss_tot > 0 else 0.0
 
 
 def compute_z_value(
@@ -238,6 +239,13 @@ def func_exp(x: np.ndarray, a: float, b: float, c: float) -> np.ndarray:
     return a + b * np.exp(capped)
 
 
+def func_gauss(x: np.ndarray, a: float, b: float, mu: float, sigma: float) -> np.ndarray:
+    """
+    Gaussian model: a + b * exp(-0.5 * ((x - mu) / sigma)^2).
+    """
+    return a + b * np.exp(-0.5 * ((x - mu) / sigma) ** 2)
+
+
 def get_filament_info(yaml_data) -> dict[str, any]:
     """
     Returns the filament information from the YAML data.
@@ -379,11 +387,7 @@ def get_stats(simulation_path: str, yaml_data, filament: dict, donors: dict) -> 
     recomb_rate = n_recomb / n_cells
 
 
-def func_gauss(x: np.ndarray, a: float, b: float, mu: float, sigma: float) -> np.ndarray:
-    """
-    Gaussian model: a + b * exp(-0.5 * ((x - mu) / sigma)^2).
-    """
-    return a + b * np.exp(-0.5 * ((x - mu) / sigma) ** 2)
+
 
 def poly_features_from_coeffs(coeffs, x_domain, decimals=5):
     """
@@ -466,7 +470,6 @@ def poly_features_from_coeffs(coeffs, x_domain, decimals=5):
         'minima':      _round_points(minima),
         'inflections': _round_points(inflections)
     }
-
 
 
 def poly_func_generator(degree: int):

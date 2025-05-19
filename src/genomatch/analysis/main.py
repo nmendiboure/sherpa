@@ -7,6 +7,7 @@ import pandas as pd
 import yaml
 
 import genomatch.analysis.methods as mtd
+import genomatch.utils as utils
 
 # experimental point from WT DLC
 
@@ -36,6 +37,8 @@ def main(batch_dir: str, yaml_path: str, verbose: bool = False, plot = False):
         cfg = yaml.load(f, Loader=yaml.FullLoader)
     params = cfg['parameters']
 
+    params_of_interest = utils.get_variable_params_from_dict(params)
+
     # Determine default kernel size
     n_tp = params['n_timepoints']
     default_kernel = max(1, n_tp // 100)
@@ -48,7 +51,10 @@ def main(batch_dir: str, yaml_path: str, verbose: bool = False, plot = False):
     # TODO : ADD INTRA DONOR IN THE LOOP PROCESS FOR 2 DISTINCT DONORS
     res_inter = {}
     for simu in avail_uids:
-        res_inter[simu] = {}
+        s_params = {k: float(df[df['uid'] == simu][k].iloc[0]) for k in params_of_interest}
+
+        res_inter[simu] = {**s_params}
+
         npz_path = os.path.join(batch_dir, str(simu), 'records', f"{filament_name}_aggregated.npz")
         data = np.load(npz_path)
         aggr_dlc = data[f'aggr_dlc']  # shape: (n_donors, n_timepoints)
@@ -93,7 +99,7 @@ def main(batch_dir: str, yaml_path: str, verbose: bool = False, plot = False):
         # ----------------------------
         # Save results
         # ----------------------------
-        res_inter[simu] = {**best_fit, **features, **z_scores}
+        res_inter[simu].update(**best_fit, **features, **z_scores)
 
         if verbose:
             print(f"{simu} :: {donor_inter} :: {best_fit['fit_func']}")
@@ -117,7 +123,8 @@ def main(batch_dir: str, yaml_path: str, verbose: bool = False, plot = False):
     df_rank_inter.drop(columns="fit_params", inplace=True)
 
     # Save results
-    rank_path = os.path.join(batch_dir, 'ranking_inter.tsv')
+    filename = f"ranking_dlc_calibration_{donor_inter}.tsv"
+    rank_path = os.path.join(batch_dir, filename)
     df_rank_inter.to_csv(rank_path, sep='\t', index=True)
 
 
