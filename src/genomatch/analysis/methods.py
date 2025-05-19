@@ -97,8 +97,8 @@ def find_best_fit(
     mat: np.ndarray,
     kernel_size: int = None,
     plot: bool = False,
-    R2_MIN: float = 0.5,
-    NMSE_MAX: float = 0.5,
+    R2_MIN: float = 0.4,
+    NMSE_MAX: float = 0.6,
     decimals: int = 8
 ) -> Dict[str, Any]:
     """
