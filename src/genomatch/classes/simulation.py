@@ -96,26 +96,26 @@ class Simu:
         self.plots_dir: str = directories["plots"]
 
         params = dataset["parameters"]
-        self.binsize = params["binsize"]
-        self.capture_every = params["capture_every"]
-        self.crosslink_density = params["crosslink_density"]
-        self.gamma_k = params["gamma_k"]
-        self.gamma_theta = params["gamma_theta"]
-        self.kre = params["kre"]
-        self.kon = params["kon"]
-        self.kext = params["kext"]
-        self.kcis = params["kcis"]
-        self.ktrans = params["ktrans"]
-        self.koff1 = params["koff1"]
-        self.koff2 = params["koff2"]
-        self.ksize = params["ksize"]
-        self.mm_rad51_every = params["mm_rad51_every"]
-        self.mm_rad54 = params["mm_rad54"]
-        self.n_rad54 = params["n_rad54"]
-        self.n_rdh54 = params["n_rdh54"]
-        self.n_timepoints = params["n_timepoints"]
-        self.rad54_footprint = params["rad54_footprint"]
-        self.seed = None
+        self.binsize            = int(params["binsize"])
+        self.capture_every      = int(params["capture_every"])
+        self.crosslink_density  = int(params["crosslink_density"])
+        self.gamma_k            = int(params["gamma_k"])
+        self.gamma_theta        = int(params["gamma_theta"])
+        self.kre                = float(params["kre"])
+        self.kon                = float(params["kon"])
+        self.kext               = float(params["kext"])
+        self.kcis               = float(params["kcis"])
+        self.ktrans             = float(params["ktrans"])
+        self.koff1              = float(params["koff1"])
+        self.koff2              = float(params["koff2"])
+        self.ksize              = int(params["ksize"])
+        self.mm_rad51_every     = int(params["mm_rad51_every"])
+        self.mm_rad54           = int(params["mm_rad54"])
+        self.n_rad54            = int(params["n_rad54"])
+        self.n_rdh54            = int(params["n_rdh54"])
+        self.n_timepoints       = int(params["n_timepoints"])
+        self.rad54_footprint    = int(params["rad54_footprint"])
+        self.seed               = None
         self._seeding(params)
 
         self.plot = make_plot
