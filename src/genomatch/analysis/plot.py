@@ -111,6 +111,7 @@ def plot_2D_z_score_effects(
 
 if __name__ == "__main__":
     # Example usage
+    # kon/koff1
     batch_dir = "/home/nicolas/Documents/projects-data/genomatch/IFB/2025-05-13-10-07-32"
     csv_name = "ranking_dlc_calibration_LYS2.tsv"
     critiria = [
@@ -120,3 +121,16 @@ if __name__ == "__main__":
         ('fit_r2',        'descending'),
     ]
     plot_2D_z_score_effects(batch_dir, csv_name, "kon", "koff1", criteria=critiria, k_fix= ("kext", 0.5), top_n=6)
+
+
+    # kre/koff2
+    batch_dir = "/home/nicolas/Documents/projects-data/genomatch/IFB/2025-04-30-13-30-29"
+    csv_name = "ranking_dlc_calibration_LYS2.tsv"
+    critiria = [
+        ('z_calibration', 'ascending'),
+        ('z_peak_time',   'ascending'),
+        ('z_peak_level',  'ascending'),
+        ('fit_r2',        'descending'),
+    ]
+    plot_2D_z_score_effects(batch_dir, csv_name, "kre", "koff2", criteria=critiria, top_n=10)
+
