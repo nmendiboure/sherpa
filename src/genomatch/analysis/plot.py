@@ -1,9 +1,13 @@
-import os
 import math
-import pandas as pd
-import matplotlib.pyplot as plt
-
+import os
 from typing import List, Tuple, Optional
+
+import matplotlib.pyplot as plt
+import pandas as pd
+from matplotlib.ticker import ScalarFormatter
+from matplotlib.colors import LogNorm
+from matplotlib.ticker import LogFormatterMathtext, FuncFormatter
+
 
 def plot_2D_z_score_effects(
     batch_dir: str,
@@ -12,34 +16,23 @@ def plot_2D_z_score_effects(
     k2: str,
     k_fix: Optional[Tuple[str, float]] = None,
     criteria: List[Tuple[str, str]] = None,
-    top_n: int = 10
+    top_n: int = 10,
+    log_axes: bool = False,
+    log_color: bool = False
 ):
     """
     Scatter‐plot k1 vs k2 colored by multiple metrics, one subplot per criterion,
     highlighting the top_n simulations for each metric according to ascending/descending.
-
-    Parameters
-    ----------
-    batch_dir : str
-        Directory containing the CSV.
-    csv_name : str
-        TSV/CSV file of ranked simulations (with header).
-    k1, k2 : str
-        Names of the two parameters to plot on the x/y axes.
-    k_fix : (str, float), optional
-        A parameter (name, value) to filter on before plotting.
-    criteria : list of (column, order)
-        Each tuple specifies a metric column and 'ascending' or 'descending' ranking.
-    top_n : int
-        Number of top simulations to highlight per subplot.
+    Offers optional log-scaling of axes and color mapping, with all parameter
+    values shown and colorbar labeled in log10 if requested.
     """
-    # 1) load and filter
+    # Load and filter
     df = pd.read_csv(os.path.join(batch_dir, csv_name), sep='\t', index_col=0)
     df = df[df['fit_func'].notnull()]
     if k_fix:
         df = df[df[k_fix[0]] == k_fix[1]].copy()
 
-    # default if no criteria passed
+    # Default criteria
     if criteria is None:
         criteria = [
             ('z_calibration', 'ascending'),
@@ -48,35 +41,44 @@ def plot_2D_z_score_effects(
             ('fit_r2',        'descending'),
         ]
 
+    # Figure layout
     n = len(criteria)
-    # determine grid layout: roughly square
-    ncols = math.ceil(math.sqrt(n))
-    nrows = math.ceil(n / ncols)
+    if n <= 3:
+        ncols = n
+        nrows = 1
+    else:
+        ncols = math.ceil(math.sqrt(n))
+        nrows = math.ceil(n / ncols)
 
-    # axis ticks
-    xticks = sorted(df[k1].unique())
-    yticks = sorted(df[k2].unique())
+    # Axis tick values
+    x_vals = sorted(df[k1].unique())
+    y_vals = sorted(df[k2].unique())
+
+    # Prepare color normalization
+    norm = LogNorm() if log_color else None
 
     fig, axes = plt.subplots(nrows, ncols, figsize=(6*ncols, 6*nrows), sharex=True, sharey=True)
     axes = axes.flatten()
 
-    # global title
+    # Global title
     title = f"{k1} vs {k2}"
     if k_fix:
         title += f"   ({k_fix[0]}={k_fix[1]})"
     fig.suptitle(title, fontsize=16)
 
+    # Formatter for scientific notation on axes
     for ax, (col, order) in zip(axes, criteria):
         ascending = (order == 'ascending')
 
-        # scatter all
         sc = ax.scatter(
             df[k1], df[k2],
-            c=df[col], cmap='viridis',
+            c=df[col],
+            cmap='viridis',
+            norm=norm,
             s=80, edgecolor='k', alpha=0.8
         )
 
-        # highlight top_n
+        # Highlight top_n points
         df_top = df.sort_values(by=col, ascending=ascending).head(top_n)
         ax.scatter(
             df_top[k1], df_top[k2],
@@ -85,29 +87,44 @@ def plot_2D_z_score_effects(
             label=f"Top {top_n}"
         )
 
-        # subtitle: lower is better if ascending, else higher
+        # Title and labels
         note = 'lower is better' if ascending else 'higher is better'
         ax.set_title(f"{col}\n({note})")
-
         ax.set_xlabel(k1)
         ax.set_ylabel(k2)
-        ax.set_xticks(xticks)
-        ax.set_yticks(yticks)
+
+        # Log-scale axes if requested
+        if log_axes:
+            ax.set_xscale('log')
+            ax.set_yscale('log')
+            ax.set_xticks(x_vals)
+            ax.set_yticks(y_vals)
+
+            # create a ScalarFormatter that always uses scientific notation
+            fmt = ScalarFormatter()
+            fmt.set_scientific(True)
+            fmt.set_powerlimits((-3, 3))  # only switch to 1e‐notation when abs(exp)>=3
+            ax.xaxis.set_major_formatter(fmt)
+            ax.yaxis.set_major_formatter(fmt)
+        else:
+            ax.set_xticks(x_vals)
+            ax.set_yticks(y_vals)
+
         ax.tick_params(axis='x', rotation=90, labelsize=8)
         ax.grid(True, linestyle='--', alpha=0.3)
 
-        cb = fig.colorbar(sc, ax=ax, shrink=0.8)
+        # Colorbar with log formatter if requested
+        cb = fig.colorbar(sc, ax=ax, shrink=0.8, format=LogFormatterMathtext() if log_color else None)
         cb.set_label(col)
 
         ax.legend(loc='upper right')
 
-    # hide any empty subplots
+    # Hide unused subplots
     for ax in axes[n:]:
         ax.axis('off')
 
     plt.tight_layout(rect=[0,0,1,0.95])
     plt.show()
-
 
 if __name__ == "__main__":
     # Example usage
@@ -118,9 +135,17 @@ if __name__ == "__main__":
         ('z_calibration', 'ascending'),
         ('z_peak_time',   'ascending'),
         ('z_peak_level',  'ascending'),
-        ('fit_r2',        'descending'),
     ]
-    plot_2D_z_score_effects(batch_dir, csv_name, "kon", "koff1", criteria=critiria, k_fix= ("kext", 0.5), top_n=6)
+    plot_2D_z_score_effects(
+        batch_dir, csv_name,
+        k1="kon",
+        k2="koff1",
+        criteria=critiria,
+        k_fix= ("kext", 0.5),
+        top_n=6,
+        log_axes=True,
+        log_color=True
+    )
 
 
     # kre/koff2
@@ -130,7 +155,15 @@ if __name__ == "__main__":
         ('z_calibration', 'ascending'),
         ('z_peak_time',   'ascending'),
         ('z_peak_level',  'ascending'),
-        ('fit_r2',        'descending'),
     ]
-    plot_2D_z_score_effects(batch_dir, csv_name, "kre", "koff2", criteria=critiria, top_n=10)
+    plot_2D_z_score_effects(
+        batch_dir,
+        csv_name,
+        k1="kre",
+        k2="koff2",
+        criteria=critiria,
+        top_n=10,
+        log_axes=True,
+        log_color=True
+    )
 

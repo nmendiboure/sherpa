@@ -112,10 +112,9 @@ def calibrate_on_dlc(batch_dir: str, yaml_path: str, verbose: bool = False, plot
     df_rank_inter = mtd.rank_simulations(
         res_inter,
         criteria=[
-            ('z_peak_level', 'ascending'),
             ('z_calibration', 'ascending'),
+            ('z_peak_level', 'ascending'),
             ('z_peak_time', 'ascending'),
-            ("z_all", 'ascending'),
             ('fit_r2', 'descending'),
             ("fit_nmse", 'ascending'),
         ],
@@ -225,8 +224,8 @@ def get_dloops_quantitative_infos(batch_dir: str, yaml_path: str, verbose: bool 
 
 
 if __name__ == '__main__':
-    batch_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-05-13-10-07-32"
+    batch_dir = "/home/nicolas/Documents/projects-data/genomatch/IFB/2025-04-30-13-30-29"
     yml = batch_dir + "/Lys2-X.yaml"
 
-    # calibrate_on_dlc(batch_dir, yml, verbose=True, plot=False)
+    calibrate_on_dlc(batch_dir, yml, verbose=True, plot=True)
     get_dloops_quantitative_infos(batch_dir, yml, verbose=True)
