@@ -15,7 +15,7 @@ parameters:
   ktrans: 0.008
   mm_rad51_every: 4
   mm_rad54: 2
-  n_cells: 4_400
+  n_cells: 1_400
   n_rad54: 4
   n_rdh54: 2
   n_timepoints: 12_000
