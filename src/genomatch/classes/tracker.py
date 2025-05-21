@@ -178,7 +178,7 @@ class Tracker(object):
                 dloop_counts["n_heterologous_dloops"] += 1
                 sizes["dloops_heterologous_sizes"].append(size)
                 times["t_1st_heterologous_dloop"] = min(
-                    times["t_1st_heterologous_dloop"], dloop["creation_time"]
+                    times["t_1st_heterologous_dloop"], dloop["t_creation"]
                 )
 
             else:
