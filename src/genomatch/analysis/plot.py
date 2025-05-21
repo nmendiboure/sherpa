@@ -4,9 +4,79 @@ from typing import List, Tuple, Optional
 
 import matplotlib.pyplot as plt
 import pandas as pd
+import numpy as np
 from matplotlib.ticker import ScalarFormatter
 from matplotlib.colors import LogNorm
 from matplotlib.ticker import LogFormatterMathtext, FuncFormatter
+
+def plot_dloop_specs_heatmap(
+    batch_dir: str,
+    filename: str,
+    x_param: str,
+    y_param: str,
+    metrics: List[str],
+    aggfunc=np.mean,
+    cmap: str = 'viridis'
+):
+    """
+    Plot one heatmap per metric, showing how it varies over (x_param, y_param).
+
+    Parameters
+    ----------
+    batch_dir : str
+        Folder containing the TSV file.
+    filename : str
+        Name of the TSV (e.g. 'dloops_specs.tsv').
+    x_param, y_param : str
+        Column names to put on the horizontal and vertical axes.
+    metrics : list of str
+        One or more column names to show as heatmaps.
+    aggfunc : callable, default np.mean
+        Aggregation function if multiple points share the same (x,y).
+    cmap : str
+        Matplotlib colormap to use.
+    """
+    # 1) Load data
+    path = os.path.join(batch_dir, filename)
+    df = pd.read_csv(path, sep='\t', index_col=0)
+
+    # 2) Prepare grid
+    x_vals = sorted(df[x_param].unique())
+    y_vals = sorted(df[y_param].unique())
+
+    # 3) Build figure
+    n = len(metrics)
+    fig, axes = plt.subplots(1, n, figsize=(5*n, 5), squeeze=False)
+    axes = axes[0]
+
+    for ax, metric in zip(axes, metrics):
+        # 4) Pivot to grid
+        pivot = df.pivot_table(
+            index=y_param, columns=x_param,
+            values=metric, aggfunc=aggfunc
+        )
+        # 5) Plot
+        im = ax.imshow(
+            pivot.values,
+            origin='lower',
+            aspect='auto',
+            cmap=cmap
+        )
+        # 6) Axis ticks & labels
+        ax.set_xticks(np.arange(len(pivot.columns)))
+        ax.set_xticklabels(pivot.columns, rotation=90)
+        ax.set_yticks(np.arange(len(pivot.index)))
+        ax.set_yticklabels(pivot.index)
+        ax.set_xlabel(x_param)
+        ax.set_ylabel(y_param)
+        ax.set_title(metric)
+        # 7) Colorbar
+        cb = fig.colorbar(im, ax=ax)
+        cb.set_label(metric)
+
+    fig.tight_layout()
+    plt.show()
+
 
 
 def plot_2D_z_score_effects(
@@ -141,6 +211,16 @@ if __name__ == "__main__":
         k2="n_rdh54",
         criteria=critiria,
         top_n=10,
+    )
+
+    plot_dloop_specs_heatmap(
+        batch_dir,
+        filename="dloops_specs.tsv",
+        x_param="n_rad54",
+        y_param="n_rdh54",
+        metrics=["avg_dloop_size", "n_dloops", "t_1st_dloop"],
+        aggfunc=np.mean,
+        cmap='viridis'
     )
 
     # # kon/koff1
