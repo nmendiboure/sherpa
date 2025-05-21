@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import numpy as np
 from matplotlib.ticker import ScalarFormatter
-from matplotlib.colors import LogNorm
+from matplotlib.colors import LogNorm, Normalize
 from matplotlib.ticker import LogFormatterMathtext, FuncFormatter
 
 def plot_dloop_specs_heatmap(
@@ -140,6 +140,13 @@ def plot_2D_z_score_effects(
     for ax, (col, order) in zip(axes, criteria):
         ascending = (order == 'ascending')
 
+        # compute per‐metric colormap normalization
+        vals = df[col].values
+        if log_color:
+            norm = LogNorm(vmin=vals.min(), vmax=vals.max())
+        else:
+            norm = Normalize(vmin=vals.min(), vmax=vals.max())
+
         sc = ax.scatter(
             df[k1], df[k2],
             c=df[col],
@@ -198,33 +205,7 @@ def plot_2D_z_score_effects(
 
 if __name__ == "__main__":
     # rad54 / rdh54
-    batch_dir = "/home/nicolas/Documents/projects-data/genomatch/IFB/2025-05-20-15-35-29"
-    csv_name = "ranking_dlc_calibration_LYS2.tsv"
-    critiria = [
-        ('z_calibration', 'ascending'),
-        ('z_peak_time',   'ascending'),
-        ('z_peak_level',  'ascending'),
-    ]
-    plot_2D_z_score_effects(
-        batch_dir, csv_name,
-        k1="n_rad54",
-        k2="n_rdh54",
-        criteria=critiria,
-        top_n=10,
-    )
-
-    plot_dloop_specs_heatmap(
-        batch_dir,
-        filename="dloops_specs.tsv",
-        x_param="n_rad54",
-        y_param="n_rdh54",
-        metrics=["avg_dloop_size", "n_dloops", "t_1st_dloop"],
-        aggfunc=np.mean,
-        cmap='viridis'
-    )
-
-    # # kon/koff1
-    # batch_dir = "/home/nicolas/Documents/projects-data/genomatch/IFB/2025-05-13-10-07-32"
+    # batch_dir = "/home/nicolas/Documents/projects-data/genomatch/IFB/2025-05-20-15-35-29"
     # csv_name = "ranking_dlc_calibration_LYS2.tsv"
     # critiria = [
     #     ('z_calibration', 'ascending'),
@@ -233,14 +214,40 @@ if __name__ == "__main__":
     # ]
     # plot_2D_z_score_effects(
     #     batch_dir, csv_name,
-    #     k1="kon",
-    #     k2="koff1",
+    #     k1="n_rad54",
+    #     k2="n_rdh54",
     #     criteria=critiria,
-    #     k_fix= ("kext", 0.5),
-    #     top_n=6,
-    #     log_axes=True,
-    #     log_color=True
+    #     top_n=10,
     # )
+    #
+    # plot_dloop_specs_heatmap(
+    #     batch_dir,
+    #     filename="dloops_specs.tsv",
+    #     x_param="n_rad54",
+    #     y_param="n_rdh54",
+    #     metrics=["avg_dloop_size", "n_dloops", "t_1st_dloop"],
+    #     aggfunc=np.mean,
+    #     cmap='viridis'
+    # )
+
+    # # kon/koff1
+    batch_dir = "/home/nicolas/Documents/projects-data/genomatch/IFB/2025-05-13-10-07-32"
+    csv_name = "ranking_dlc_calibration_LYS2.tsv"
+    critiria = [
+        ('z_calibration', 'ascending'),
+        ('z_peak_time',   'ascending'),
+        ('z_peak_level',  'ascending'),
+    ]
+    plot_2D_z_score_effects(
+        batch_dir, csv_name,
+        k1="kon",
+        k2="koff1",
+        criteria=critiria,
+        k_fix= ("kext", 0.5),
+        top_n=3,
+        log_axes=True,
+        log_color=True
+    )
     #
     #
     # # kre/koff2
