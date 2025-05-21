@@ -127,9 +127,8 @@ def plot_2D_z_score_effects(
     plt.show()
 
 if __name__ == "__main__":
-    # Example usage
-    # kon/koff1
-    batch_dir = "/home/nicolas/Documents/projects-data/genomatch/IFB/2025-05-13-10-07-32"
+    # rad54 / rdh54
+    batch_dir = "/home/nicolas/Documents/projects-data/genomatch/IFB/2025-05-20-15-35-29"
     csv_name = "ranking_dlc_calibration_LYS2.tsv"
     critiria = [
         ('z_calibration', 'ascending'),
@@ -138,32 +137,48 @@ if __name__ == "__main__":
     ]
     plot_2D_z_score_effects(
         batch_dir, csv_name,
-        k1="kon",
-        k2="koff1",
-        criteria=critiria,
-        k_fix= ("kext", 0.5),
-        top_n=6,
-        log_axes=True,
-        log_color=True
-    )
-
-
-    # kre/koff2
-    batch_dir = "/home/nicolas/Documents/projects-data/genomatch/IFB/2025-04-30-13-30-29"
-    csv_name = "ranking_dlc_calibration_LYS2.tsv"
-    critiria = [
-        ('z_calibration', 'ascending'),
-        ('z_peak_time',   'ascending'),
-        ('z_peak_level',  'ascending'),
-    ]
-    plot_2D_z_score_effects(
-        batch_dir,
-        csv_name,
-        k1="kre",
-        k2="koff2",
+        k1="n_rad54",
+        k2="n_rdh54",
         criteria=critiria,
         top_n=10,
-        log_axes=True,
-        log_color=True
     )
+
+    # # kon/koff1
+    # batch_dir = "/home/nicolas/Documents/projects-data/genomatch/IFB/2025-05-13-10-07-32"
+    # csv_name = "ranking_dlc_calibration_LYS2.tsv"
+    # critiria = [
+    #     ('z_calibration', 'ascending'),
+    #     ('z_peak_time',   'ascending'),
+    #     ('z_peak_level',  'ascending'),
+    # ]
+    # plot_2D_z_score_effects(
+    #     batch_dir, csv_name,
+    #     k1="kon",
+    #     k2="koff1",
+    #     criteria=critiria,
+    #     k_fix= ("kext", 0.5),
+    #     top_n=6,
+    #     log_axes=True,
+    #     log_color=True
+    # )
+    #
+    #
+    # # kre/koff2
+    # batch_dir = "/home/nicolas/Documents/projects-data/genomatch/IFB/2025-04-30-13-30-29"
+    # csv_name = "ranking_dlc_calibration_LYS2.tsv"
+    # critiria = [
+    #     ('z_calibration', 'ascending'),
+    #     ('z_peak_time',   'ascending'),
+    #     ('z_peak_level',  'ascending'),
+    # ]
+    # plot_2D_z_score_effects(
+    #     batch_dir,
+    #     csv_name,
+    #     k1="kre",
+    #     k2="koff2",
+    #     criteria=critiria,
+    #     top_n=10,
+    #     log_axes=True,
+    #     log_color=True
+    # )
 
