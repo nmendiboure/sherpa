@@ -15,7 +15,7 @@ parameters:
   ktrans: 0.008
   mm_rad51_every: [0, 1, 2, 3, 4, 6]
   mm_rad54: [2, 4, 8, 16]
-  n_cells: 4_200
+  n_cells: 5_200
   n_rad54: [1, 2, 4, 8, 16]
   n_rdh54: [0, 1, 2, 4, 8]
   n_timepoints: 12_000
