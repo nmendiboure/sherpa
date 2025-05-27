@@ -204,68 +204,39 @@ def plot_2D_z_score_effects(
     plt.show()
 
 if __name__ == "__main__":
-    # rad54 / rdh54
-    # batch_dir = "/home/nicolas/Documents/projects-data/genomatch/IFB/2025-05-20-15-35-29"
-    # csv_name = "ranking_dlc_calibration_LYS2.tsv"
-    # critiria = [
-    #     ('z_calibration', 'ascending'),
-    #     ('z_peak_time',   'ascending'),
-    #     ('z_peak_level',  'ascending'),
-    # ]
-    # plot_2D_z_score_effects(
-    #     batch_dir, csv_name,
-    #     k1="n_rad54",
-    #     k2="n_rdh54",
-    #     criteria=critiria,
-    #     top_n=10,
-    # )
-    #
-    # plot_dloop_specs_heatmap(
-    #     batch_dir,
-    #     filename="dloops_specs.tsv",
-    #     x_param="n_rad54",
-    #     y_param="n_rdh54",
-    #     metrics=["avg_dloop_size", "n_dloops", "t_1st_dloop"],
-    #     aggfunc=np.mean,
-    #     cmap='viridis'
-    # )
 
-    # # kon/koff1
-    batch_dir = "/home/nicolas/Documents/projects-data/genomatch/IFB/2025-05-13-10-07-32"
+    # mm_rad51, mm_rad54, footprint, rdh54
+    batch_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-04-30-13-30-29"
     csv_name = "ranking_dlc_calibration_LYS2.tsv"
     critiria = [
         ('z_calibration', 'ascending'),
-        ('z_peak_time',   'ascending'),
-        ('z_peak_level',  'ascending'),
+        ('fit_r2', 'descending'),
     ]
+    metrics = ["avg_dloop_size", "n_dloops", "t_1st_dloop"]
+    k1 = "koff2"
+    k2 = "kre"
+    kfix = None
+    n = 10
+
     plot_2D_z_score_effects(
         batch_dir, csv_name,
-        k1="kon",
-        k2="koff1",
+        k1=k1,
+        k2=k2,
+        k_fix=kfix,
         criteria=critiria,
-        k_fix= ("kext", 0.5),
-        top_n=3,
+        top_n=10,
         log_axes=True,
-        log_color=True
+        log_color=True,
     )
-    #
-    #
-    # # kre/koff2
-    # batch_dir = "/home/nicolas/Documents/projects-data/genomatch/IFB/2025-04-30-13-30-29"
-    # csv_name = "ranking_dlc_calibration_LYS2.tsv"
-    # critiria = [
-    #     ('z_calibration', 'ascending'),
-    #     ('z_peak_time',   'ascending'),
-    #     ('z_peak_level',  'ascending'),
-    # ]
-    # plot_2D_z_score_effects(
-    #     batch_dir,
-    #     csv_name,
-    #     k1="kre",
-    #     k2="koff2",
-    #     criteria=critiria,
-    #     top_n=10,
-    #     log_axes=True,
-    #     log_color=True
-    # )
+
+    plot_dloop_specs_heatmap(
+        batch_dir,
+        filename="dloops_specs.tsv",
+        x_param=k1,
+        y_param=k2,
+        metrics=["avg_dloop_size", "n_dloops", "t_1st_dloop"],
+        aggfunc=np.mean,
+        cmap='viridis'
+    )
+
 
