@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import os
 from typing import List, Dict, Any, Tuple, Optional
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from scipy.interpolate import interp1d
 from scipy.optimize import curve_fit
 from scipy.signal import convolve
 
@@ -28,7 +28,8 @@ def compute_z_value(
     fitted: np.ndarray,
     feature: Dict[str, Any],
     df_calib: pd.DataFrame,
-    decimals: int = 6
+    decimals: int = 6,
+    plot: bool = False
 ) -> Dict[str, float]:
     """
     Compute three separate z-scores:
@@ -57,12 +58,12 @@ def compute_z_value(
     denom = n - 1
 
     # 1) Calibration z-score (sum of squared z's at each timepoint)
-    z_vals = []
+    z_calib_vals = []
     for _, row in df_calib.iterrows():
         t, m, s = row['time'], row['mean'], row['sd']
         idx = int(t * denom)
-        z_vals.append((fitted[idx] - m) / s)
-    calibration_z = float(np.sum(np.square(z_vals)))
+        z_calib_vals.append((fitted[idx] - m) / s)
+    calibration_z = float(np.sum(np.square(z_calib_vals)))
 
     # 2) Determine peak or inflection
     simu_peak_idx: Optional[int] = None
@@ -96,6 +97,36 @@ def compute_z_value(
         timing_z = 0.0
 
     z_all = np.sum([calibration_z, timing_z, level_z])
+
+    # Optional plot
+    if plot:
+        x_fitted = np.linspace(0, 1, n)
+        fitted_func = interp1d(x_fitted, fitted)
+        df_calib_scaled = df_calib.copy()
+        df_calib_scaled["time"] = df_calib_scaled["time"] / df_calib_scaled["time"].max()
+        fitted_at_exp_times = fitted_func(df_calib_scaled["time"])
+
+        plt.figure(figsize=(8, 6))
+        plt.errorbar(df_calib_scaled["time"], df_calib_scaled["mean"], yerr=df_calib_scaled["sd"],
+                     fmt='o', capsize=4, label="Experimental", zorder=2)
+        plt.plot(x_fitted, fitted, label="Fitted polymer", color='orange', alpha=0.8, zorder=1)
+
+        for x, y_true, y_fit, z in zip(df_calib_scaled["time"], df_calib_scaled["mean"], fitted_at_exp_times, z_calib_vals):
+            plt.annotate(
+                "", xy=(x, y_fit), xytext=(x, y_true),
+                arrowprops=dict(arrowstyle="<->", color="red", lw=1.5),
+            )
+            plt.text(x + 0.01, (y_true + y_fit) / 2,
+                     f"z={z** 2:.2f}",
+                     color="red", fontsize=9, ha='left', va='center')
+
+        plt.xlabel("Normalized Time")
+        plt.ylabel("Mean value ± SD")
+        plt.title("Z-score Calibration Visualization")
+        plt.legend()
+        plt.grid(True)
+        plt.tight_layout()
+        plt.show()
 
     return {
         "z_calibration": round(calibration_z, decimals),
