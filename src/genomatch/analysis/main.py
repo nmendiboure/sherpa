@@ -9,14 +9,6 @@ import yaml
 import genomatch.analysis.methods as mtd
 import genomatch.utils as utils
 
-# experimental point from WT DLC
-
-df_calib_dlc_inter = pd.DataFrame({
-    "time": [0.125, 0.25, 0.5, 0.75, 1],
-    "mean": [0.001305, 0.005641, 0.01078, 0.004597, 0.001573],
-    "sd": [0.0009829, 0.002269, 0.004183, 0.002685, 0.0005268],
-})
-
 
 donor_inter = "LYS2"
 donor_inter_id = 0
@@ -24,8 +16,7 @@ donor_intra = "CAN1"
 donor_intra_id = 1
 
 
-
-def calibrate_on_dlc(batch_dir: str, yaml_path: str, verbose: bool = False, plot = False):
+def calibrate_on_dlc(batch_dir: str, yaml_path: str, calib_df: pd.DataFrame, verbose: bool = False, plot = False):
     # Load simulation identifiers
     params_tsv = os.path.join(batch_dir, 'parameters-space.tsv')
     df = pd.read_csv(params_tsv, sep='\t')
@@ -94,7 +85,7 @@ def calibrate_on_dlc(batch_dir: str, yaml_path: str, verbose: bool = False, plot
             # ----------------------------
             # Compute cost
             # ----------------------------
-            z_scores = mtd.compute_z_value(fitted, features, df_calib_dlc_inter)
+            z_scores = mtd.compute_z_value(fitted, features, calib_df)
 
 
         # ----------------------------
@@ -113,8 +104,6 @@ def calibrate_on_dlc(batch_dir: str, yaml_path: str, verbose: bool = False, plot
         res_inter,
         criteria=[
             ('z_calibration', 'ascending'),
-            ('z_peak_level', 'ascending'),
-            ('z_peak_time', 'ascending'),
             ('fit_r2', 'descending'),
             ("fit_nmse", 'ascending'),
         ],
@@ -224,8 +213,28 @@ def get_dloops_quantitative_infos(batch_dir: str, yaml_path: str, verbose: bool 
 
 
 if __name__ == '__main__':
-    batch_dir = "/home/nicolas/Documents/projects-data/genomatch/IFB/2025-04-30-13-30-29"
-    yml = batch_dir + "/Lys2-X.yaml"
+    batch_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-05-20-15-35-29"
+    yml = batch_dir + "/Lys2-X-rad54-rdh54.yaml"
 
-    calibrate_on_dlc(batch_dir, yml, verbose=True, plot=True)
+    # experimental point from WT DLC
+
+    df_calib_dlc_inter = pd.DataFrame({
+        "time": [0.125, 0.25, 0.5, 0.75, 1],
+        "mean": [0.001305, 0.005641, 0.01078, 0.004597, 0.001573],
+        "sd": [0.0009829, 0.002269, 0.004183, 0.002685, 0.0005268],
+    })
+
+    df_calib_dlc_inter2 = pd.DataFrame({
+        "time": [0.25, 0.375, 0.5, 0.75],
+        "mean": [0.0045334, 0.0063874, 0.005572, 0.002889],
+        "sd": [0.001061, 0.0012735, 0.001736, 0.00073327],
+    })
+
+    df_calib_dlc_inter2_ext = pd.DataFrame({
+        "time": [0.125, 0.25, 0.375, 0.5, 0.75, 1.0],
+        "mean": [0.00105, 0.0045, 0.0064, 0.0056, 0.0029, 0.00096],
+        "sd": [0.00098, 0.00106, 0.00127, 0.00174, 0.00073, 0.0005],
+    })
+
+    calibrate_on_dlc(batch_dir, yml, df_calib_dlc_inter2_ext, verbose=True, plot=False)
     get_dloops_quantitative_infos(batch_dir, yml, verbose=True)

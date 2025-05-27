@@ -109,7 +109,7 @@ def compute_z_value(
         plt.figure(figsize=(8, 6))
         plt.errorbar(df_calib_scaled["time"], df_calib_scaled["mean"], yerr=df_calib_scaled["sd"],
                      fmt='o', capsize=4, label="Experimental", zorder=2)
-        plt.plot(x_fitted, fitted, label="Fitted polymer", color='orange', alpha=0.8, zorder=1)
+        plt.plot(x_fitted, fitted, label="Fitted polynomial", color='orange', alpha=0.8, zorder=1)
 
         for x, y_true, y_fit, z in zip(df_calib_scaled["time"], df_calib_scaled["mean"], fitted_at_exp_times, z_calib_vals):
             plt.annotate(
@@ -117,11 +117,11 @@ def compute_z_value(
                 arrowprops=dict(arrowstyle="<->", color="red", lw=1.5),
             )
             plt.text(x + 0.01, (y_true + y_fit) / 2,
-                     f"z={z** 2:.2f}",
+                     f"z={z**2:.2f}",
                      color="red", fontsize=9, ha='left', va='center')
 
         plt.xlabel("Normalized Time")
-        plt.ylabel("Mean value ± SD")
+        plt.ylabel("DLC proportion Mean value ± SD")
         plt.title("Z-score Calibration Visualization")
         plt.legend()
         plt.grid(True)
@@ -140,8 +140,8 @@ def find_best_fit(
     mat: np.ndarray,
     kernel_size: int = None,
     plot: bool = False,
-    R2_MIN: float = 0.6,
-    NMSE_MAX: float = 0.4,
+    R2_MIN: float = 0.7,
+    NMSE_MAX: float = 0.3,
     decimals: int = 10
 ) -> Dict[str, Any]:
     """

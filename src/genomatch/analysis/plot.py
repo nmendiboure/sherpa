@@ -16,7 +16,7 @@ def plot_dloop_specs_heatmap(
     y_param: str,
     metrics: List[str],
     aggfunc=np.mean,
-    cmap: str = 'viridis'
+    cmap: str = 'viridis',
 ):
     """
     Plot one heatmap per metric, showing how it varies over (x_param, y_param).
@@ -55,6 +55,7 @@ def plot_dloop_specs_heatmap(
             index=y_param, columns=x_param,
             values=metric, aggfunc=aggfunc
         )
+
         # 5) Plot
         im = ax.imshow(
             pivot.values,
@@ -206,17 +207,17 @@ def plot_2D_z_score_effects(
 if __name__ == "__main__":
 
     # mm_rad51, mm_rad54, footprint, rdh54
-    batch_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-04-30-13-30-29"
+    batch_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-05-20-15-35-29"
     csv_name = "ranking_dlc_calibration_LYS2.tsv"
     critiria = [
         ('z_calibration', 'ascending'),
         ('fit_r2', 'descending'),
     ]
     metrics = ["avg_dloop_size", "n_dloops", "t_1st_dloop"]
-    k1 = "koff2"
-    k2 = "kre"
+    k1 = "n_rad54"
+    k2 = "n_rdh54"
     kfix = None
-    n = 10
+    n = 5
 
     plot_2D_z_score_effects(
         batch_dir, csv_name,
@@ -224,9 +225,7 @@ if __name__ == "__main__":
         k2=k2,
         k_fix=kfix,
         criteria=critiria,
-        top_n=10,
-        log_axes=True,
-        log_color=True,
+        top_n=n
     )
 
     plot_dloop_specs_heatmap(
