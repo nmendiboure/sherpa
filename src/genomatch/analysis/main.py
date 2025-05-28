@@ -1,14 +1,13 @@
 # TODO : this is a temporary file, remove it when the analysis module is complete
 
 import os
-from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import yaml
 
 import genomatch.analysis.methods as mtd
 import genomatch.utils as utils
-
 
 donor_inter = "LYS2"
 donor_inter_id = 0

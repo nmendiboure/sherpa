@@ -3,11 +3,12 @@ import os
 from typing import List, Tuple, Optional
 
 import matplotlib.pyplot as plt
-import pandas as pd
 import numpy as np
-from matplotlib.ticker import ScalarFormatter
+import pandas as pd
 from matplotlib.colors import LogNorm, Normalize
-from matplotlib.ticker import LogFormatterMathtext, FuncFormatter
+from matplotlib.ticker import LogFormatterMathtext
+from matplotlib.ticker import ScalarFormatter
+
 
 def plot_dloop_specs_heatmap(
     batch_dir: str,
