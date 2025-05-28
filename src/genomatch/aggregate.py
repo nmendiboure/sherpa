@@ -292,13 +292,19 @@ def main(
 
 
 if __name__ == "__main__":
-    convolutions_ = [0, 500, 1000, 1500, 2000]
-    plots_list_ = ["dlc_aggregated", "bins_contacts_aggregated", "bins_contacts_dloops_aggregated",
-                   "dloops_sizes_hist", "dloops_period_hist", "dloops_bins_hist"]
-    sim_dir = "/home/adminico/Documents/projects-data/genomatch/outputs/2025-02-28-16-47-34/6526129153"
+    convolutions_ = [0, 100, 200, 400, 800]
+    plots_list_ = [
+        "dlc_aggregated",
+        "bins_contacts_aggregated",
+        "bins_contacts_dloops_aggregated",
+        "dloops_sizes_hist", "dloops_period_hist",
+        "dloops_bins_hist"
+        ]
+
+    sim_dir = "/home/adminico/Documents/projects-data/genomatch/outputs/2025-05-28-10-47-50/1187455813"
     main(
         simu_dir=sim_dir,
-        plot_format="png",
+        plot_format="pdf",
         plots_list=plots_list_,
         convolutions=convolutions_,
         force=True

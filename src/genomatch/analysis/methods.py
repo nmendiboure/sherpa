@@ -106,22 +106,24 @@ def compute_z_value(
         df_calib_scaled["time"] = df_calib_scaled["time"] / df_calib_scaled["time"].max()
         fitted_at_exp_times = fitted_func(df_calib_scaled["time"])
 
-        plt.figure(figsize=(8, 6))
+        plt.figure(figsize=(11, 9))
         plt.errorbar(df_calib_scaled["time"], df_calib_scaled["mean"], yerr=df_calib_scaled["sd"],
-                     fmt='o', capsize=4, label="Experimental", zorder=2)
-        plt.plot(x_fitted, fitted, label="Fitted polynomial", color='orange', alpha=0.8, zorder=1)
+                     fmt='o', capsize=4, label="Experimental", zorder=2, lw=2)
+        plt.plot(x_fitted, fitted, label="Fitted polynomial", color='orange', alpha=0.8, zorder=1, lw=2.5)
 
         for x, y_true, y_fit, z in zip(df_calib_scaled["time"], df_calib_scaled["mean"], fitted_at_exp_times, z_calib_vals):
             plt.annotate(
                 "", xy=(x, y_fit), xytext=(x, y_true),
-                arrowprops=dict(arrowstyle="<->", color="red", lw=1.5),
+                arrowprops=dict(arrowstyle="<->", color="red", lw=2),
             )
             plt.text(x + 0.01, (y_true + y_fit) / 2,
                      f"z={z**2:.2f}",
-                     color="red", fontsize=9, ha='left', va='center')
+                     color="red", fontsize=14, ha='left', va='center')
 
-        plt.xlabel("Normalized Time")
-        plt.ylabel("DLC proportion Mean value ± SD")
+        plt.xlabel("Normalized Time", fontsize=18)
+        plt.ylabel("DLC proportion Mean value ± SD", fontsize=18)
+        plt.xticks(fontsize=18)
+        plt.yticks(fontsize=18)
         plt.title("Z-score Calibration Visualization")
         plt.legend()
         plt.grid(True)
@@ -244,7 +246,7 @@ def find_best_fit(
 
     # 4) Optionally, plot all fits
     if plot:
-        plt.figure(figsize=(10,6))
+        plt.figure(figsize=(11, 9))
         plt.plot(x, mat, alpha=0.3, label='Raw')
         plt.plot(x, sm,    linewidth=2, label=f'Smoothed (k={k})')
         for rec in records:
@@ -256,7 +258,10 @@ def find_best_fit(
                   f"R²={best['fit_r2']:.2f}, "
                   f"NMSE={best['fit_nmse']:.2f})"
                   )
-        plt.xlabel('Timepoint'); plt.ylabel('Value')
+        plt.xlabel('Timepoint', fontsize=18)
+        plt.ylabel('Proportion of D-loops', fontsize=18)
+        plt.xticks(fontsize=18)
+        plt.yticks(fontsize=18)
         plt.legend(); plt.tight_layout(); plt.show()
 
     return best

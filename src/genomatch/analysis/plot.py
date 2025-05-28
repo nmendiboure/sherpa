@@ -208,17 +208,17 @@ def plot_2D_z_score_effects(
 if __name__ == "__main__":
 
     # mm_rad51, mm_rad54, footprint, rdh54
-    batch_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-05-20-15-35-29"
+    batch_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-04-30-13-30-29"
     csv_name = "ranking_dlc_calibration_LYS2.tsv"
     critiria = [
         ('z_calibration', 'ascending'),
         ('fit_r2', 'descending'),
     ]
     metrics = ["avg_dloop_size", "n_dloops", "t_1st_dloop"]
-    k1 = "n_rad54"
-    k2 = "n_rdh54"
+    k1 = "koff2"
+    k2 = "kre"
     kfix = None
-    n = 5
+    n = 6
 
     plot_2D_z_score_effects(
         batch_dir, csv_name,
@@ -226,7 +226,9 @@ if __name__ == "__main__":
         k2=k2,
         k_fix=kfix,
         criteria=critiria,
-        top_n=n
+        top_n=n,
+        log_color=True,
+        log_axes=True
     )
 
     plot_dloop_specs_heatmap(

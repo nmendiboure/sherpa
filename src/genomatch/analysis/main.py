@@ -84,7 +84,7 @@ def calibrate_on_dlc(batch_dir: str, yaml_path: str, calib_df: pd.DataFrame, ver
             # ----------------------------
             # Compute cost
             # ----------------------------
-            z_scores = mtd.compute_z_value(fitted, features, calib_df)
+            z_scores = mtd.compute_z_value(fitted, features, calib_df, plot=plot)
 
 
         # ----------------------------
@@ -212,8 +212,8 @@ def get_dloops_quantitative_infos(batch_dir: str, yaml_path: str, verbose: bool 
 
 
 if __name__ == '__main__':
-    batch_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-05-20-15-35-29"
-    yml = batch_dir + "/Lys2-X-rad54-rdh54.yaml"
+    batch_dir = "/home/adminico/Documents/projects-data/genomatch/outputs/2025-05-28-10-47-50"
+    yml = batch_dir + "/Lys2.yaml"
 
     # experimental point from WT DLC
 
@@ -235,5 +235,5 @@ if __name__ == '__main__':
         "sd": [0.00098, 0.00106, 0.00127, 0.00174, 0.00073, 0.0005],
     })
 
-    calibrate_on_dlc(batch_dir, yml, df_calib_dlc_inter2_ext, verbose=True, plot=False)
+    calibrate_on_dlc(batch_dir, yml, df_calib_dlc_inter2_ext, verbose=True, plot=True)
     get_dloops_quantitative_infos(batch_dir, yml, verbose=True)
