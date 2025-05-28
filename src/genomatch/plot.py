@@ -1,21 +1,20 @@
 import os
+from collections import Counter
 from os.path import join
 
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.gridspec import GridSpec
-import matplotlib.colors as mcolors
-from matplotlib.colors import to_rgb
 from matplotlib.colors import BoundaryNorm, ListedColormap
+from matplotlib.colors import to_rgb
+from matplotlib.gridspec import GridSpec
 from numpy import load as np_load
-from collections import Counter
 from numpy.lib.npyio import NpzFile
 
 import genomatch.utils as utils
 
 DEFAULT_WIDTH_MATPLOTLIB = 22
-DEFAULT_HEIGHT_MATPLOTLIB = 14
+DEFAULT_HEIGHT_MATPLOTLIB = 18
 DPI = 96
 DEFAULT_COLOR_SCALE = 'viridis'
 
