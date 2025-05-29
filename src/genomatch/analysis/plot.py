@@ -16,8 +16,9 @@ def plot_dloop_specs_heatmap(
     x_param: str,
     y_param: str,
     metrics: List[str],
-    aggfunc=np.mean,
+    aggfunc: str = "mean",
     cmap: str = 'viridis',
+    save_format: str = None
 ):
     """
     Plot one heatmap per metric, showing how it varies over (x_param, y_param).
@@ -32,10 +33,12 @@ def plot_dloop_specs_heatmap(
         Column names to put on the horizontal and vertical axes.
     metrics : list of str
         One or more column names to show as heatmaps.
-    aggfunc : callable, default np.mean
+    aggfunc : callable, "mean"
         Aggregation function if multiple points share the same (x,y).
     cmap : str
         Matplotlib colormap to use.
+    save_format : str, optional
+        If provided, save the figure in this format (e.g. 'png', 'pdf').
     """
     # 1) Load data
     path = os.path.join(batch_dir, filename)
@@ -45,10 +48,17 @@ def plot_dloop_specs_heatmap(
     x_vals = sorted(df[x_param].unique())
     y_vals = sorted(df[y_param].unique())
 
-    # 3) Build figure
     n = len(metrics)
-    fig, axes = plt.subplots(1, n, figsize=(5*n, 5), squeeze=False)
-    axes = axes[0]
+    if n <= 3:
+        ncols = n
+        nrows = 1
+    else:
+        ncols = 3
+        nrows = int(np.ceil(n / ncols))
+
+    # 3) Create figure
+    fig, axes = plt.subplots(nrows, ncols, figsize=(6 * ncols, 6 * nrows))
+    axes = axes.flatten()
 
     for ax, metric in zip(axes, metrics):
         # 4) Pivot to grid
@@ -64,13 +74,19 @@ def plot_dloop_specs_heatmap(
             aspect='auto',
             cmap=cmap
         )
+
+        for i in range(len(pivot.columns) + 1):
+            ax.axvline(i - 0.5, color='black', linewidth=0.4)
+        for j in range(len(pivot.index) + 1):
+            ax.axhline(j - 0.5, color='black', linewidth=0.4)
+
         # 6) Axis ticks & labels
         ax.set_xticks(np.arange(len(pivot.columns)))
-        ax.set_xticklabels(pivot.columns, rotation=90)
+        ax.set_xticklabels(pivot.columns, rotation=90, fontsize=12)
         ax.set_yticks(np.arange(len(pivot.index)))
-        ax.set_yticklabels(pivot.index)
-        ax.set_xlabel(x_param)
-        ax.set_ylabel(y_param)
+        ax.set_yticklabels(pivot.index, fontsize=12)
+        ax.set_xlabel(x_param, fontsize=14)
+        ax.set_ylabel(y_param, fontsize=14)
         ax.set_title(metric)
         # 7) Colorbar
         cb = fig.colorbar(im, ax=ax)
@@ -78,6 +94,12 @@ def plot_dloop_specs_heatmap(
 
     fig.tight_layout()
     plt.show()
+    if save_format:
+        save_path = os.path.join(batch_dir, f"heatmaps_{filename.split('.')[0]}.{save_format}")
+        fig.savefig(save_path, format=save_format, bbox_inches='tight')
+        print(f"Saved heatmaps to {save_path}")
+
+    plt.close()
 
 
 
@@ -208,15 +230,15 @@ def plot_2D_z_score_effects(
 if __name__ == "__main__":
 
     # mm_rad51, mm_rad54, footprint, rdh54
-    batch_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-04-30-13-30-29"
+    batch_dir = "/home/nicolas/Documents/projects-data/genomatch/IFB/2025-04-30-13-30-29"
     csv_name = "ranking_dlc_calibration_LYS2.tsv"
     critiria = [
         ('z_calibration', 'ascending'),
         ('fit_r2', 'descending'),
     ]
-    metrics = ["avg_dloop_size", "n_dloops", "t_1st_dloop"]
-    k1 = "koff2"
-    k2 = "kre"
+    metrics = ["avg_dloop_size", "n_dloops", "t_1st_dloop", "dloop_rate", "recomb_rate", "recomb_rate_norm_by_dloop"]
+    k1 = "kre"
+    k2 = "koff2"
     kfix = None
     n = 6
 
@@ -236,9 +258,9 @@ if __name__ == "__main__":
         filename="dloops_specs.tsv",
         x_param=k1,
         y_param=k2,
-        metrics=["avg_dloop_size", "n_dloops", "t_1st_dloop"],
-        aggfunc=np.mean,
-        cmap='viridis'
+        metrics=metrics,
+        cmap='viridis',
+        save_format="pdf"
     )
 
 
