@@ -207,6 +207,7 @@ class Tracker(object):
         times.pop("dloop_stay_time")
 
         # Calculate average sizes
+        # TODO : problem here with avg heterologous size
         if sizes["dloops_sizes"]:
             sizes["avg_dloop_size"] = int(np.mean(sizes["dloops_sizes"]))
         if sizes["dloops_homologous_sizes"]:
