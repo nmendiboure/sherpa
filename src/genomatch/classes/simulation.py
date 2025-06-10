@@ -47,7 +47,7 @@ class Simu:
         "koff2",
         "kre",
         "ksize",
-        "mm_rad51_every",
+        "mismatch_gap",
         "mm_rad54",
         "n_rad54",
         "n_rdh54",
@@ -109,8 +109,7 @@ class Simu:
         self.koff1              = float(params["koff1"])
         self.koff2              = float(params["koff2"])
         self.ksize              = int(params["ksize"])
-        self.mm_rad51_every     = int(params["mm_rad51_every"])
-        self.mm_rad54           = int(params["mm_rad54"])
+        self.mismatch_gap     = int(params["mismatch_gap"])
         self.n_rad54            = int(params["n_rad54"])
         self.n_rdh54            = int(params["n_rdh54"])
         self.n_timepoints       = int(params["n_timepoints"])
@@ -298,8 +297,7 @@ class Simu:
                             genome=self.genome,
                             tracker=self.tracker,
                             t=t,
-                            mm_rad51_every=self.mm_rad51_every,
-                            mm_rad54=self.mm_rad54,
+                            mismatch_gap=self.mismatch_gap
                         )
 
                 elif r_trial < p4:

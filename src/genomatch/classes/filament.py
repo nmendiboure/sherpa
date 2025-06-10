@@ -232,7 +232,7 @@ class Filament:
         genome: gn.Genome,
         tracker: tr.Tracker,
         t: int,
-        mm_rad51_every: int,
+        mismatch_gap: int,
     ):
         """Extend a fragment using Rad51 proteins"""
 
@@ -284,7 +284,7 @@ class Filament:
                     fragment.mismatches.append(fragment_pos)
                 else:
                     distance_mm = fragment_pos - fragment.mismatches[-1]
-                    if distance_mm > mm_rad51_every:
+                    if distance_mm > mismatch_gap:
                         fragment.mismatches.append(fragment_pos)
                     else:
                         stop = "mismatch"
@@ -312,7 +312,7 @@ class Filament:
         genome: gn.Genome,
         tracker: tr.Tracker,
         t: int,
-        mm_rad54: int,
+        mismatch_gap: int,
     ):
         """Extend a fragment using Rad54 proteins"""
 
@@ -325,7 +325,6 @@ class Filament:
         mm_counter = 0
         fragment_pos = fragment.end
         donor_pos = fragment.donor_end
-        stop = ""
 
         while True:
             fragment_pos += 1
@@ -342,11 +341,15 @@ class Filament:
             f = self.sequence[fragment_pos]
             d = donor_chr_seq[donor_pos]
             if f != d:
-                mm_counter += 1
-                fragment.mismatches.append(fragment_pos)
-                if mm_counter > mm_rad54:
-                    stop = "mismatch"
-                    break
+                if not fragment.mismatches:
+                    fragment.mismatches.append(fragment_pos)
+                else:
+                    distance_mm = fragment_pos - fragment.mismatches[-1]
+                    if distance_mm > mismatch_gap:
+                        fragment.mismatches.append(fragment_pos)
+                    else:
+                        stop = "mismatch"
+                        break
 
             fragment.sequence += f
             fragment.size += 1
@@ -369,8 +372,7 @@ class Filament:
         genome: gn.Genome,
         tracker: tr.Tracker,
         t: int,
-        mm_rad51_every: int,
-        mm_rad54: int,
+        mismatch_gap: int
     ) -> None:
         """Extend a MH or fragment on the filament"""
 
@@ -417,14 +419,14 @@ class Filament:
 
         # 3 prime side extension (right)
         stop, recombinase = self.extension_rad51(
-            fragment, genome, tracker, t, mm_rad51_every
+            fragment, genome, tracker, t, mismatch_gap
         )
 
         # if a Rad54 is triggered, we switch the extension to Rad54
         # Rad54 doesn't work using triplet / step. It's a one shot extension
         # and will be stop if too many mismatches are found
         if recombinase == "rad54":
-            stop = self.extension_rad54(fragment, genome, tracker, t, mm_rad54)
+            stop = self.extension_rad54(fragment, genome, tracker, t, mismatch_gap)
 
         fragment.edge = stop
 
