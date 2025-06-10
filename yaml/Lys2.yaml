@@ -13,7 +13,7 @@ parameters:
   kre: 0.004
   ksize: 8
   ktrans: 0.008
-  mismatch_gap: 4
+  mismatch_gap: 1
   n_cells: 1_400
   n_rad54: 6
   n_rdh54: 2

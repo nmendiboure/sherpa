@@ -153,7 +153,7 @@ def get_dloops_quantitative_infos(batch_dir: str, yaml_path: str, verbose: bool 
         df_sub_stats = df_sub_stats.loc[:, (df_sub_stats.loc["n_dloops"].astype(float) > 0)]
         df_sub_stats = df_sub_stats.astype(float)
 
-        df_sub_stats.replace([np.inf, -np.inf, float('inf'), 'inf'], np.nan, inplace=True)
+        df_sub_stats.replace([np.inf, -np.inf, float('inf'), 'inf', 0.], np.nan, inplace=True)
 
         cells_making_dloop = df_sub_stats.columns.tolist()
         cells_making_homo_dloop = df_sub_stats.loc[:, (df_sub_stats.loc["n_homologous_dloops"].astype(float) > 0)].columns.tolist()
@@ -212,8 +212,8 @@ def get_dloops_quantitative_infos(batch_dir: str, yaml_path: str, verbose: bool 
 
 
 if __name__ == '__main__':
-    batch_dir = "/home/adminico/Documents/projects-data/genomatch/outputs/2025-05-28-10-47-50"
-    yml = batch_dir + "/Lys2.yaml"
+    batch_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-05-21-10-47-03/"
+    yml = batch_dir + "Lys2-X-mm-tolerance.yaml"
 
     # experimental point from WT DLC
 
@@ -235,5 +235,5 @@ if __name__ == '__main__':
         "sd": [0.00098, 0.00106, 0.00127, 0.00174, 0.00073, 0.0005],
     })
 
-    calibrate_on_dlc(batch_dir, yml, df_calib_dlc_inter2_ext, verbose=True, plot=True)
+    # calibrate_on_dlc(batch_dir, yml, df_calib_dlc_inter2_ext, verbose=True, plot=False)
     get_dloops_quantitative_infos(batch_dir, yml, verbose=True)

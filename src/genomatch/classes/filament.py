@@ -756,12 +756,18 @@ class Filament:
                 tracker.recombination_donor = donor.name
                 break
         else:
-            tracker.recombination_donor = "HT"
+            tracker.recombination_donor = "H"
 
         tracker.t_recombination = t
         t0 = tracker.dloops[key]["t_creation"]
         tracker.dloops[key]["t_recombination"] = t
         tracker.dloops[key]["period"] = t - t0 + 1
+
+        for dlp in tracker.dloops:
+            if dlp != key:
+                t0 = tracker.dloops[dlp]["t_creation"]
+                tracker.dloops[dlp]["period"] = t - t0 + 1
+
         return True
 
     def scatter_plot_kmers_distribution(self, path: str) -> None:
