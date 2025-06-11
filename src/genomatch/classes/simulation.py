@@ -116,9 +116,10 @@ class Simu:
         self.n_rdh54            = int(params["n_rdh54"])
         self.n_timepoints       = int(params["n_timepoints"])
         self.rad54_footprint    = int(params["rad54_footprint"])
+        self.kcis_t             = np.zeros(self.n_timepoints, dtype=float)
+        self.ktrans_t           = np.zeros(self.n_timepoints, dtype=float)
         self.seed               = None
-        self.kcis_t            = np.zeros(self.n_timepoints, dtype=float)
-        self.ktrans_t          = np.zeros(self.n_timepoints, dtype=float)
+
         self._seeding(params)
 
         self.plot = make_plot
@@ -198,11 +199,9 @@ class Simu:
             with open(bin_file, "w", encoding="utf-8") as f:
                 yaml.dump(self.bins_names, f, default_flow_style=False)
 
-        self.exp_jumping()
-
-    def exp_jumping(self):
+    def exp_jumping(self, t_start: int, t_end: int):
         # Timepoints for the piecewise exponential calibration
-        t_points = np.linspace(0, self.n_timepoints, 5, dtype=int)
+        t_points = np.linspace(t_start, t_end, 5, dtype=int)
         p_cis = np.array([1.0, 0.5, 0.3, 0.2, 0.2], dtype=float)
 
         # Exponential decay model
@@ -254,6 +253,7 @@ class Simu:
         gamma_r = np.random.gamma(shape=self.gamma_k, scale=self.gamma_theta)
         t_start = min(int(gamma_r), self.n_timepoints)
         t_end = self.n_timepoints
+        self.exp_jumping(t_start, t_end)
 
         # spent the resection time in the dsb vicinity bin
         self.tracker.mobility[:t_start] = self.filament.current_bin_id
@@ -276,17 +276,6 @@ class Simu:
                 self.filament.move(new_bin_id)
             self.tracker.mobility[t] = self.filament.current_bin_id
 
-
-
-            # if self.filament.location_type == "cis" and r_move < self.ktrans:                # move the filament into another bin, distant from the dsb vicinity
-            #     new_bin_id = int(random.random() * len(self.bins_names))
-            #     self.filament.move(new_bin_id)
-            #
-            # elif self.filament.location_type == "trans" and r_move < self.kcis:                # move back the filament in the dsb vicinity bin
-            #     self.filament.move(self.filament.dsb_bin_id)
-            #
-            # self.tracker.mobility[t] = self.filament.current_bin_id
-                
             # filament actions dynamics
             a, b, c, d = 1, 1, 1, 2
             h_trials, h_free, h_bound, h_ext, h_dloop = (
