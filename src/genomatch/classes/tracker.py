@@ -17,7 +17,7 @@ class Tracker(object):
         "capture_every",
         "bins",
         "donors",
-        "dsb_bin_id",
+        "cis_bins_id",
         "crosslink_density",
         "counter",
         "mobility",
@@ -40,7 +40,7 @@ class Tracker(object):
             capture=10,
             bins=[],
             donors=[],
-            dsb_bin_id=0,
+            cis_bins_id=[],
             crosslink_density=250,
         )
 
@@ -53,7 +53,7 @@ class Tracker(object):
         capture: int,
         bins: list[str],
         donors: list[str],
-        dsb_bin_id: int,
+        cis_bins_id: list[int],
         crosslink_density: int,
     ) -> None:
 
@@ -64,7 +64,7 @@ class Tracker(object):
         self.capture_every: int = capture
         self.bins: list[str] = bins
         self.donors: list[str] = donors
-        self.dsb_bin_id: int = dsb_bin_id
+        self.cis_bins_id: list[int] = cis_bins_id
         self.crosslink_density: int = crosslink_density
 
         self.counter: dict[str, int] = {
@@ -259,9 +259,16 @@ class Tracker(object):
         if self.t_recombination > 0:
             t_re = self.t_recombination
 
-        summary_stats["n_time_cis"] = int(len(np.where(self.mobility == self.dsb_bin_id)[0]))
-        summary_stats["n_time_trans"] = int(len(np.where(self.mobility != self.dsb_bin_id)[0]))
+        summary_stats["n_time_cis"] = len(np.where(np.isin(self.mobility, self.cis_bins_id))[0])
+        summary_stats["n_time_trans"] = self.timepoints - summary_stats["n_time_cis"]
 
+
+        all_bins_contacts = self.bins_contacts["all"].sum(axis=0)
+        all_contacts = int(np.sum(all_bins_contacts))
+
+        summary_stats["n_contacts"] = all_contacts
+        summary_stats["n_contacts_cis"] = int(np.sum(all_bins_contacts[self.cis_bins_id]))
+        summary_stats["n_contacts_trans"] = all_contacts - summary_stats["n_contacts_cis"]
 
         final_trajectories: dict[str, any] = {}
         for k, v in cumulative_trajs.items():

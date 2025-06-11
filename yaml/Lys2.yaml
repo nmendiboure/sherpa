@@ -2,19 +2,19 @@ parameters:
 #  force_seed: 1154162577
   binsize: 20000
   capture_every: 20
-  cis_window: 200_000
+  cis_window: 180_000
   crosslink_density: 500
   gamma_k: 3
   gamma_theta: 400
   kext: 1.0
-  kjump: 0.02
+  kjump: 0.004
   koff1: 0.04
   koff2: 0.002
   kon: 0.004
   kre: 0.004
   ksize: 8
   mismatch_gap: 4
-  n_cells: 4000
+  n_cells: 3000
   n_rad54: 6
   n_rdh54: 2
   n_timepoints: 12000

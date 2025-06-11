@@ -183,7 +183,7 @@ class Simu:
             capture=self.capture_every,
             bins=self.bins_names,
             donors=self.donors_names,
-            dsb_bin_id=self.filament.dsb_bin_id,
+            cis_bins_id=self.genome.cis_bins_idx,
             crosslink_density=self.crosslink_density,
         )
 
