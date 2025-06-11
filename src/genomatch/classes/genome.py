@@ -13,7 +13,11 @@ class Genome:
         "chr_sequences",
         "bins_names",
         "idx_to_bins",
-        "bins_to_idx"
+        "bins_to_idx",
+        "cis_bins",
+        "cis_bins_idx",
+        "trans_bins",
+        "trans_bins_idx"
     )
 
     @classmethod
@@ -27,6 +31,10 @@ class Genome:
         self.bins_names: list[str] = []
         self.idx_to_bins: dict[int, str] = {}
         self.bins_to_idx: dict[str, int] = {}
+        self.cis_bins: list[str] = []
+        self.cis_bins_idx: list[int] = []
+        self.trans_bins: list[str] = []
+        self.trans_bins_idx: list[int] = []
 
         if fasta_path == "":
             return
@@ -48,6 +56,44 @@ class Genome:
         self.split_chr_in_bins()
         print(f"Successful creation of {self._name} genome", flush=True)
 
+    def set_cis_trans_bins(self, dsb_bin_idx: int, cis_window_size: int):
+        """
+        Defines cis and trans bins relative to a DSB bin.
+        - Cis bins are those within ±cis_window_size (in base pairs) from the DSB bin on the same chromosome.
+        - Trans bins are all other bins, including those on different chromosomes.
+
+        Handles chromosome boundaries gracefully if the window exceeds the start or end.
+
+        Args:
+            dsb_bin_idx (int): Index of the DSB bin.
+            cis_window_size (int): Size of the cis window (in base pairs).
+        """
+        if self._binsize is None:
+            raise ValueError("Binsize must be set before defining cis / trans bins.")
+
+        dsb_bin_name = self.idx_to_bins[dsb_bin_idx]
+        dsb_chr_id, dsb_bin_start = dsb_bin_name.split(":")
+        dsb_chr_id = int(dsb_chr_id)
+        dsb_bin_num = int(dsb_bin_start) // self._binsize
+
+        # Number of bins to include on either side of the DSB
+        half_window_bins = cis_window_size // (2 * self._binsize)
+
+        self.cis_bins.clear()
+        self.trans_bins.clear()
+
+        for bin_name in self.bins_names:
+            chr_id_str, start_str = bin_name.split(":")
+            chr_id = int(chr_id_str)
+            bin_num = int(start_str) // self._binsize
+
+            if chr_id == dsb_chr_id and abs(bin_num - dsb_bin_num) <= half_window_bins:
+                self.cis_bins.append(bin_name)
+            else:
+                self.trans_bins.append(bin_name)
+
+        self.cis_bins_idx = [self.bins_to_idx[bin_name] for bin_name in self.cis_bins]
+        self.trans_bins_idx = [self.bins_to_idx[bin_name] for bin_name in self.trans_bins]
 
     @staticmethod
     def reverse_complement(sequence: Seq | str) -> Seq | str:
@@ -70,7 +116,9 @@ class Genome:
 
         elif isinstance(sequence, Seq):
             return sequence.reverse_complement()
-        return None
+
+        else:
+            raise TypeError("Input must be a string or a Biopython Seq object.")
 
     def split_chr_in_bins(self):
         """
