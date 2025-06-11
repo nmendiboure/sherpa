@@ -43,7 +43,6 @@ class Filament:
         "kmers_tot_occ",
         "kmers_occ_freq_matrix",
         "kmers_x_hic_matrix_cum",
-        "kmers_x_hic_matrix_cum_cis",
         "kmers_x_hic_proba",
         "fragments",
         "dloops",
@@ -105,7 +104,6 @@ class Filament:
         )
         self.kmers_occ_freq_matrix: np.ndarray = np.array([], dtype=np.float64)
         self.kmers_x_hic_matrix_cum = np.array([], dtype=np.float64)
-        self.kmers_x_hic_matrix_cum_cis = np.array([], dtype=np.float64)
         self.kmers_x_hic_proba: NDArray[np.float64] = np.zeros(self.size, dtype=np.bool)
 
         self.fragments: dict[int : fg.Fragment] = {}
@@ -498,21 +496,15 @@ class Filament:
         if new_bin_id == self.current_bin_id:
             return
 
-        if new_bin_id == self.dsb_bin_id:
-            self.current_bin_id = new_bin_id
-            self.location_type = "cis"
-            self.kmers_x_hic_matrix_cum = self.kmers_x_hic_matrix_cum_cis
-
-        else:
-            self.current_bin_id = new_bin_id
-            self.location_type = "trans"
-            viewpoint = self.hicmap[new_bin_id, :]
-            kmers_x_hic_matrix = self.kmers_occ_freq_matrix * viewpoint
-            self.kmers_x_hic_matrix_cum = np.cumsum(kmers_x_hic_matrix, axis=1)
+        self.current_bin_id = new_bin_id
+        viewpoint = self.hicmap[new_bin_id, :]
+        kmers_x_hic_matrix = self.kmers_occ_freq_matrix * viewpoint
+        self.kmers_x_hic_matrix_cum = np.cumsum(kmers_x_hic_matrix, axis=1)
 
         kmers_proba = self.kmers_x_hic_matrix_cum[:, -1].copy()
         kmers_proba /= kmers_proba.sum()
         self.kmers_x_hic_proba = kmers_proba
+
 
     def get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
         """When multiple loci are available, choose one randomly during kmer smapling"""
@@ -782,11 +774,11 @@ class Filament:
         self.current_bin_id = dsb_bin_idx
         self.hicmap = hicmat
         viewpoint = self.hicmap[dsb_bin_idx, :]
-        self.kmers_x_hic_matrix_cum_cis = np.cumsum(
+        kmers_x_hic_matrix_cum_dsb = np.cumsum(
             self.kmers_occ_freq_matrix * viewpoint, axis=1
         )
 
-        self.kmers_x_hic_matrix_cum = self.kmers_x_hic_matrix_cum_cis
+        self.kmers_x_hic_matrix_cum = kmers_x_hic_matrix_cum_dsb
         kmers_proba = self.kmers_x_hic_matrix_cum[:, -1].copy()
         kmers_proba /= kmers_proba.sum()
         self.kmers_x_hic_proba = kmers_proba

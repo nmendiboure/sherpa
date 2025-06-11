@@ -4,17 +4,16 @@ parameters:
   capture_every: 20
   crosslink_density: 500
   gamma_k: 3
-  gamma_theta: 500
-  kcis: 0.008
-  kext: 0.5
-  koff1: 0.02
+  gamma_theta: 400
+  kext: 1.
+  kjump: 0.001
+  koff1: 0.04
   koff2: 0.002
-  kon: 0.02
+  kon: 0.004
   kre: 0.004
   ksize: 8
-  ktrans: 0.008
-  mismatch_gap: 1
-  n_cells: 1_400
+  mismatch_gap: 4
+  n_cells: 4_000
   n_rad54: 6
   n_rdh54: 2
   n_timepoints: 12_000
