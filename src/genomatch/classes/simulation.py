@@ -271,7 +271,7 @@ class Simu:
                     # moving in a cis bin
                     new_bin_id = self.genome.cis_bins_idx[int(random.random() * len(self.genome.cis_bins))]
                 else:
-                    new_bin_id = self.genome.trans_bins_idx[int(random.random() * len(self.genome.trans_bins))]
+                    new_bin_id = int(random.random() * len(self.genome.bins_names))
 
                 self.filament.move(new_bin_id)
             self.tracker.mobility[t] = self.filament.current_bin_id

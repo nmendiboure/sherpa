@@ -16,8 +16,6 @@ class Genome:
         "bins_to_idx",
         "cis_bins",
         "cis_bins_idx",
-        "trans_bins",
-        "trans_bins_idx"
     )
 
     @classmethod
@@ -33,8 +31,6 @@ class Genome:
         self.bins_to_idx: dict[str, int] = {}
         self.cis_bins: list[str] = []
         self.cis_bins_idx: list[int] = []
-        self.trans_bins: list[str] = []
-        self.trans_bins_idx: list[int] = []
 
         if fasta_path == "":
             return
@@ -80,7 +76,6 @@ class Genome:
         half_window_bins = cis_window_size // (2 * self._binsize)
 
         self.cis_bins.clear()
-        self.trans_bins.clear()
 
         for bin_name in self.bins_names:
             chr_id_str, start_str = bin_name.split(":")
@@ -89,11 +84,8 @@ class Genome:
 
             if chr_id == dsb_chr_id and abs(bin_num - dsb_bin_num) <= half_window_bins:
                 self.cis_bins.append(bin_name)
-            else:
-                self.trans_bins.append(bin_name)
 
         self.cis_bins_idx = [self.bins_to_idx[bin_name] for bin_name in self.cis_bins]
-        self.trans_bins_idx = [self.bins_to_idx[bin_name] for bin_name in self.trans_bins]
 
     @staticmethod
     def reverse_complement(sequence: Seq | str) -> Seq | str:
