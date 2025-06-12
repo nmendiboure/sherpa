@@ -104,7 +104,7 @@ class Filament:
         )
         self.kmers_occ_freq_matrix: np.ndarray = np.array([], dtype=np.float64)
         self.kmers_x_hic_matrix_cum = np.array([], dtype=np.float64)
-        self.kmers_x_hic_proba: NDArray[np.float64] = np.zeros(self.size, dtype=np.bool)
+        self.kmers_x_hic_proba: NDArray[np.float64] = np.zeros(self.size, dtype=np.bool_)
 
         self.fragments: dict[int : fg.Fragment] = {}
         self.dloops: dict[int : dl.Dloop] = {}
@@ -869,8 +869,6 @@ class Filament:
         by a protein nor a fragment nor a D-loop.
         """
 
-        locked_arrays = self.prot54_locked_sites
-
         starts_array = []
         ends_array = []
         if self.fragments or self.dloops:
@@ -890,9 +888,8 @@ class Filament:
         # occupancy : bool
         #   False / 0 -> free
         #   True / 1 -> occupied
-        occupancy: np.array = np.zeros(self.n_kmer_sites, dtype=np.bool)
-        for locked_sites in locked_arrays:
-            occupancy[locked_sites] = True
+        occupancy: np.array = np.zeros(self.n_kmer_sites, dtype=np.bool_)
+        occupancy[self.prot54_locked_sites] = True
 
         if len(starts_array) > 0:
             adjusted_starts = np.maximum(starts_array - n, 0)
@@ -916,7 +913,7 @@ class Filament:
         adjusted_end = min(p2 + s + 1, self.n_kmer_sites)
 
         self._open_sites_mask[adjusted_start:adjusted_end] = False
-        self._open_sites = self.kmer_sites[self._open_sites_mask]
+        self._open_sites = np.flatnonzero(self._open_sites_mask)
 
     def update_records(
         self,
