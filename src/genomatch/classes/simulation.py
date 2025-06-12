@@ -56,6 +56,7 @@ class Simu:
         "n_rdh54",
         "n_timepoints",
         "rad54_footprint",
+        "reset_lvl",
         "seed",
         "plot",
         "plot_format",
@@ -118,6 +119,7 @@ class Simu:
         self.rad54_footprint    = int(params["rad54_footprint"])
         self.kcis_t             = np.zeros(self.n_timepoints, dtype=float)
         self.ktrans_t           = np.zeros(self.n_timepoints, dtype=float)
+        self.reset_lvl          = int(params["reset_lvl"])
         self.seed               = None
 
         self._seeding(params)
@@ -262,6 +264,9 @@ class Simu:
         recombination = False
 
         r_move_array = np.random.rand(t_end - t_start + 1)
+        cis_bins_idx = self.genome.cis_bins_idx
+        n_cis_bins = len(cis_bins_idx)
+        n_bins = len(self.bins_names)
         
         for idx, t in enumerate(range(t_start, t_end)):
             # filament mobility dynamics
@@ -269,11 +274,17 @@ class Simu:
             if r_move < self.kjump:
                 if r_move < self.kcis_t[t]:
                     # moving in a cis bin
-                    new_bin_id = self.genome.cis_bins_idx[int(random.random() * len(self.genome.cis_bins))]
+                    new_bin_id = cis_bins_idx[int(random.random() * n_cis_bins)]
                 else:
-                    new_bin_id = int(random.random() * len(self.genome.bins_names))
+                    new_bin_id = int(random.random() * n_bins)
+
+                # if trans move, then reset the filament according to the reset level
+                current_bin = self.filament.current_bin_id
+                if new_bin_id not in cis_bins_idx or current_bin not in cis_bins_idx:
+                    self.filament.reset(t=t, tracker=self.tracker, level=self.reset_lvl)
 
                 self.filament.move(new_bin_id)
+
             self.tracker.mobility[t] = self.filament.current_bin_id
 
             # filament actions dynamics

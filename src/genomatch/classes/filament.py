@@ -762,6 +762,66 @@ class Filament:
 
         return True
 
+    def reset(self, t: int, tracker: tr.Tracker, level: int = 0) -> None:
+        """
+        Reset the filament :
+        level 0 : do nothing , no reset
+        level 1 : undo every fragment / mirco-homology
+        level 2 : undo every fragment / mirco-homology and D-loop
+        """
+
+        if level == 0:
+            return
+
+        elif level == 1:
+            # Reset fragments and extending sites
+            for k, v in self.fragments.items():
+                tracker.trajectories["n_fragments"][t] -= 1
+                tracker.trajectories["n_bp_associated"][t] -= v.size
+                if v.donor_name != "H":
+                    tracker.trajectories[f"{v.donor_name}_n_bp_associated"][t] -= v.size
+                    tracker.trajectories["n_bp_homologous"][t] -= v.size
+                else:
+                    tracker.trajectories["n_bp_heterologous"][t] -= v.size
+
+            self.fragments = {}
+            self.extending = []
+            # finally update the open sites
+            self.update_open_sites_full()
+
+        elif level == 2:
+            # Reset fragments, extending sites and D-loops
+            # first reset fragments and extending sites
+            for k, v in self.fragments.items():
+                tracker.trajectories["n_fragments"][t] -= 1
+                tracker.trajectories["n_bp_associated"][t] -= v.size
+                if v.donor_name != "H":
+                    tracker.trajectories[f"{v.donor_name}_n_bp_associated"][t] -= v.size
+                    tracker.trajectories["n_bp_homologous"][t] -= v.size
+                else:
+                    tracker.trajectories["n_bp_heterologous"][t] -= v.size
+
+            self.fragments = {}
+            self.extending = []
+
+            # then reset dloops
+            if self.dloops:
+                for k, v in self.dloops.items():
+                    tracker.counter["n_koff2"] += 1
+                    tracker.trajectories["n_bp_associated"][t] -= v.size
+                    if v.donor_name != "H":
+                        tracker.trajectories[f"{v.donor_name}_n_bp_associated"][t] -= v.size
+                        tracker.trajectories[f"{v.donor_name}_DLC"][t] -= v.size
+
+                    tracker.dloops[k]["t_disruption"] = t
+                    t0 = tracker.dloops[k]["t_creation"]
+                    tracker.dloops[k]["period"] = t - t0 + 1
+
+                self.dloops = {}
+
+            # finally update the open sites
+            self.update_open_sites_full()
+
     def scatter_plot_kmers_distribution(self, path: str) -> None:
         """Plot the distribution of kmers on the filament"""
         plot_kmers_distribution(
