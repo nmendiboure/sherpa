@@ -891,11 +891,13 @@ class Filament:
         occupancy: np.array = np.zeros(self.n_kmer_sites, dtype=np.bool_)
         occupancy[self.prot54_locked_sites] = True
 
-        if len(starts_array) > 0:
+        if starts_array.size:
             adjusted_starts = np.maximum(starts_array - n, 0)
             adjusted_ends = np.minimum(ends_array + s + 1, self.n_kmer_sites)
-            for start, end in zip(adjusted_starts, adjusted_ends):
-                occupancy[start:end] = True
+
+            pos = np.arange(self.n_kmer_sites)[:, None]
+            mask = (pos >= adjusted_starts) & (pos < adjusted_ends)
+            occupancy[np.any(mask, axis=1)] = True
 
         self._open_sites_mask = ~occupancy
         self._open_sites = self.kmer_sites[self._open_sites_mask]
