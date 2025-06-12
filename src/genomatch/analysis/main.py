@@ -153,7 +153,7 @@ def get_dloops_quantitative_infos(batch_dir: str, yaml_path: str, verbose: bool 
         df_sub_stats = df_sub_stats.loc[:, (df_sub_stats.loc["n_dloops"].astype(float) > 0)]
         df_sub_stats = df_sub_stats.astype(float)
 
-        df_sub_stats.replace([np.inf, -np.inf, float('inf'), 'inf'], np.nan, inplace=True)
+        df_sub_stats.replace([np.inf, -np.inf, float('inf'), 'inf', 0.], np.nan, inplace=True)
 
         cells_making_dloop = df_sub_stats.columns.tolist()
         cells_making_homo_dloop = df_sub_stats.loc[:, (df_sub_stats.loc["n_homologous_dloops"].astype(float) > 0)].columns.tolist()
@@ -170,7 +170,7 @@ def get_dloops_quantitative_infos(batch_dir: str, yaml_path: str, verbose: bool 
 
             dloop_specs.update({
                 "dloop_rate" : round(n_cells_making_dloop / n_cells * 100, 3),
-                "homo_dloop_rate_relative" : round(n_cells_making_homo_dloop /  n_cells_making_dloop * 100, 3),
+                "homo_dloop_rate_relative" : round(n_cells_making_homo_dloop / n_cells_making_dloop * 100, 3),
                 "hetero_dloop_rate_relative" : round(n_cells_making_hetero_dloop / n_cells_making_dloop * 100, 3),
                 "homo_dloop_rate_absolute" : round(n_cells_making_homo_dloop / n_cells * 100, 3),
                 "hetero_dloop_rate_absolute" : round(n_cells_making_hetero_dloop / n_cells * 100, 3),
@@ -192,25 +192,6 @@ def get_dloops_quantitative_infos(batch_dir: str, yaml_path: str, verbose: bool 
 
         res[simu].update(dloop_specs)
 
-        # about recombinaison
-        df_stats_re = df_stats.loc[[c for c in df_stats.index if "recomb" in c]]
-        df_sub_stats.replace([np.inf, -np.inf, float('inf'), 'inf'], np.nan, inplace=True)
-        cells_re = df_stats_re.loc[:, (df_stats_re.loc["t_recombination"].astype(float) > 0)].columns.tolist()
-        n_cells_re = len(cells_re)
-
-        cells_re_homo = df_stats_re.loc[:, (df_stats_re.loc["recomb_donor"].astype('string') !=  "H")].columns.tolist()
-        n_cells_re_homo = len(cells_re_homo)
-
-        re_specs = {
-            "recomb_rate": n_cells_re / n_cells * 100,
-            "recomb_rate_norm_by_dloop": n_cells_re / n_cells_making_dloop * 100,
-            "recomb_rate_homo": n_cells_re_homo / n_cells * 100,
-            "recomb_rate_home_norm_by_dloop": n_cells_re_homo / n_cells_making_homo_dloop * 100,
-        }
-
-        res[simu].update(re_specs)
-
-
         if verbose:
             print(f"{simu} :: successfully catched dloop data")
 
@@ -231,8 +212,8 @@ def get_dloops_quantitative_infos(batch_dir: str, yaml_path: str, verbose: bool 
 
 
 if __name__ == '__main__':
-    batch_dir = "/home/nicolas/Documents/projects-data/genomatch/IFB/2025-04-30-13-30-29"
-    yml = batch_dir + "/Lys2-X.yaml"
+    batch_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-05-21-10-47-03/"
+    yml = batch_dir + "Lys2-X-mm-tolerance.yaml"
 
     # experimental point from WT DLC
 
@@ -254,5 +235,5 @@ if __name__ == '__main__':
         "sd": [0.00098, 0.00106, 0.00127, 0.00174, 0.00073, 0.0005],
     })
 
-    calibrate_on_dlc(batch_dir, yml, df_calib_dlc_inter2_ext, verbose=True, plot=False)
+    # calibrate_on_dlc(batch_dir, yml, df_calib_dlc_inter2_ext, verbose=True, plot=False)
     get_dloops_quantitative_infos(batch_dir, yml, verbose=True)

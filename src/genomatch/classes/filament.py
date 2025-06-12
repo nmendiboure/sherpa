@@ -43,7 +43,6 @@ class Filament:
         "kmers_tot_occ",
         "kmers_occ_freq_matrix",
         "kmers_x_hic_matrix_cum",
-        "kmers_x_hic_matrix_cum_cis",
         "kmers_x_hic_proba",
         "fragments",
         "dloops",
@@ -105,7 +104,6 @@ class Filament:
         )
         self.kmers_occ_freq_matrix: np.ndarray = np.array([], dtype=np.float64)
         self.kmers_x_hic_matrix_cum = np.array([], dtype=np.float64)
-        self.kmers_x_hic_matrix_cum_cis = np.array([], dtype=np.float64)
         self.kmers_x_hic_proba: NDArray[np.float64] = np.zeros(self.size, dtype=np.bool)
 
         self.fragments: dict[int : fg.Fragment] = {}
@@ -232,7 +230,7 @@ class Filament:
         genome: gn.Genome,
         tracker: tr.Tracker,
         t: int,
-        mm_rad51_every: int,
+        mismatch_gap: int,
     ):
         """Extend a fragment using Rad51 proteins"""
 
@@ -284,7 +282,7 @@ class Filament:
                     fragment.mismatches.append(fragment_pos)
                 else:
                     distance_mm = fragment_pos - fragment.mismatches[-1]
-                    if distance_mm > mm_rad51_every:
+                    if distance_mm > mismatch_gap:
                         fragment.mismatches.append(fragment_pos)
                     else:
                         stop = "mismatch"
@@ -312,7 +310,7 @@ class Filament:
         genome: gn.Genome,
         tracker: tr.Tracker,
         t: int,
-        mm_rad54: int,
+        mismatch_gap: int,
     ):
         """Extend a fragment using Rad54 proteins"""
 
@@ -325,7 +323,6 @@ class Filament:
         mm_counter = 0
         fragment_pos = fragment.end
         donor_pos = fragment.donor_end
-        stop = ""
 
         while True:
             fragment_pos += 1
@@ -342,11 +339,15 @@ class Filament:
             f = self.sequence[fragment_pos]
             d = donor_chr_seq[donor_pos]
             if f != d:
-                mm_counter += 1
-                fragment.mismatches.append(fragment_pos)
-                if mm_counter > mm_rad54:
-                    stop = "mismatch"
-                    break
+                if not fragment.mismatches:
+                    fragment.mismatches.append(fragment_pos)
+                else:
+                    distance_mm = fragment_pos - fragment.mismatches[-1]
+                    if distance_mm > mismatch_gap:
+                        fragment.mismatches.append(fragment_pos)
+                    else:
+                        stop = "mismatch"
+                        break
 
             fragment.sequence += f
             fragment.size += 1
@@ -369,8 +370,7 @@ class Filament:
         genome: gn.Genome,
         tracker: tr.Tracker,
         t: int,
-        mm_rad51_every: int,
-        mm_rad54: int,
+        mismatch_gap: int
     ) -> None:
         """Extend a MH or fragment on the filament"""
 
@@ -417,14 +417,14 @@ class Filament:
 
         # 3 prime side extension (right)
         stop, recombinase = self.extension_rad51(
-            fragment, genome, tracker, t, mm_rad51_every
+            fragment, genome, tracker, t, mismatch_gap
         )
 
         # if a Rad54 is triggered, we switch the extension to Rad54
         # Rad54 doesn't work using triplet / step. It's a one shot extension
         # and will be stop if too many mismatches are found
         if recombinase == "rad54":
-            stop = self.extension_rad54(fragment, genome, tracker, t, mm_rad54)
+            stop = self.extension_rad54(fragment, genome, tracker, t, mismatch_gap)
 
         fragment.edge = stop
 
@@ -496,21 +496,15 @@ class Filament:
         if new_bin_id == self.current_bin_id:
             return
 
-        if new_bin_id == self.dsb_bin_id:
-            self.current_bin_id = new_bin_id
-            self.location_type = "cis"
-            self.kmers_x_hic_matrix_cum = self.kmers_x_hic_matrix_cum_cis
-
-        else:
-            self.current_bin_id = new_bin_id
-            self.location_type = "trans"
-            viewpoint = self.hicmap[new_bin_id, :]
-            kmers_x_hic_matrix = self.kmers_occ_freq_matrix * viewpoint
-            self.kmers_x_hic_matrix_cum = np.cumsum(kmers_x_hic_matrix, axis=1)
+        self.current_bin_id = new_bin_id
+        viewpoint = self.hicmap[new_bin_id, :]
+        kmers_x_hic_matrix = self.kmers_occ_freq_matrix * viewpoint
+        self.kmers_x_hic_matrix_cum = np.cumsum(kmers_x_hic_matrix, axis=1)
 
         kmers_proba = self.kmers_x_hic_matrix_cum[:, -1].copy()
         kmers_proba /= kmers_proba.sum()
         self.kmers_x_hic_proba = kmers_proba
+
 
     def get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
         """When multiple loci are available, choose one randomly during kmer smapling"""
@@ -754,12 +748,18 @@ class Filament:
                 tracker.recombination_donor = donor.name
                 break
         else:
-            tracker.recombination_donor = "HT"
+            tracker.recombination_donor = "H"
 
         tracker.t_recombination = t
         t0 = tracker.dloops[key]["t_creation"]
         tracker.dloops[key]["t_recombination"] = t
         tracker.dloops[key]["period"] = t - t0 + 1
+
+        for dlp in tracker.dloops:
+            if dlp != key:
+                t0 = tracker.dloops[dlp]["t_creation"]
+                tracker.dloops[dlp]["period"] = t - t0 + 1
+
         return True
 
     def scatter_plot_kmers_distribution(self, path: str) -> None:
@@ -774,11 +774,11 @@ class Filament:
         self.current_bin_id = dsb_bin_idx
         self.hicmap = hicmat
         viewpoint = self.hicmap[dsb_bin_idx, :]
-        self.kmers_x_hic_matrix_cum_cis = np.cumsum(
+        kmers_x_hic_matrix_cum_dsb = np.cumsum(
             self.kmers_occ_freq_matrix * viewpoint, axis=1
         )
 
-        self.kmers_x_hic_matrix_cum = self.kmers_x_hic_matrix_cum_cis
+        self.kmers_x_hic_matrix_cum = kmers_x_hic_matrix_cum_dsb
         kmers_proba = self.kmers_x_hic_matrix_cum[:, -1].copy()
         kmers_proba /= kmers_proba.sum()
         self.kmers_x_hic_proba = kmers_proba

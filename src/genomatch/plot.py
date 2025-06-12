@@ -13,8 +13,8 @@ from numpy.lib.npyio import NpzFile
 
 import genomatch.utils as utils
 
-DEFAULT_WIDTH_MATPLOTLIB = 22
-DEFAULT_HEIGHT_MATPLOTLIB = 18
+DEFAULT_WIDTH_MATPLOTLIB = 24
+DEFAULT_HEIGHT_MATPLOTLIB = 16
 DPI = 96
 DEFAULT_COLOR_SCALE = 'viridis'
 

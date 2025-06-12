@@ -5,6 +5,8 @@ import random
 from datetime import datetime
 from itertools import accumulate
 from os.path import join
+from scipy.optimize import curve_fit
+
 
 import numpy as np
 import yaml
@@ -40,14 +42,15 @@ class Simu:
         "gamma_k",
         "gamma_theta",
         "kext",
-        "kcis",
-        "ktrans",
+        "kjump",
+        "kcis_t",
+        "ktrans_t",
         "kon",
         "koff1",
         "koff2",
         "kre",
         "ksize",
-        "mm_rad51_every",
+        "mismatch_gap",
         "mm_rad54",
         "n_rad54",
         "n_rdh54",
@@ -104,18 +107,19 @@ class Simu:
         self.kre                = float(params["kre"])
         self.kon                = float(params["kon"])
         self.kext               = float(params["kext"])
-        self.kcis               = float(params["kcis"])
-        self.ktrans             = float(params["ktrans"])
+        self.kjump              = float(params["kjump"])
         self.koff1              = float(params["koff1"])
         self.koff2              = float(params["koff2"])
         self.ksize              = int(params["ksize"])
-        self.mm_rad51_every     = int(params["mm_rad51_every"])
-        self.mm_rad54           = int(params["mm_rad54"])
+        self.mismatch_gap       = int(params["mismatch_gap"])
         self.n_rad54            = int(params["n_rad54"])
         self.n_rdh54            = int(params["n_rdh54"])
         self.n_timepoints       = int(params["n_timepoints"])
         self.rad54_footprint    = int(params["rad54_footprint"])
+        self.kcis_t             = np.zeros(self.n_timepoints, dtype=float)
+        self.ktrans_t           = np.zeros(self.n_timepoints, dtype=float)
         self.seed               = None
+
         self._seeding(params)
 
         self.plot = make_plot
@@ -130,7 +134,6 @@ class Simu:
         self._build(dataset)
 
     def _build(self, dataset: dict):
-
 
         if self.capture_every < 1:
             self.capture_every = 1
@@ -180,7 +183,7 @@ class Simu:
             capture=self.capture_every,
             bins=self.bins_names,
             donors=self.donors_names,
-            dsb_bin_id=self.filament.dsb_bin_id,
+            cis_bins_id=self.genome.cis_bins_idx,
             crosslink_density=self.crosslink_density,
         )
 
@@ -195,6 +198,31 @@ class Simu:
         if not os.path.exists(bin_file):
             with open(bin_file, "w", encoding="utf-8") as f:
                 yaml.dump(self.bins_names, f, default_flow_style=False)
+
+    def exp_jumping(self, t_start: int, t_end: int):
+        # Timepoints for the piecewise exponential calibration
+        t_points = np.linspace(t_start, t_end, 5, dtype=int)
+        p_cis = np.array([1.0, 0.5, 0.3, 0.2, 0.2], dtype=float)
+
+        # Exponential decay model
+        def exp_model(t, alpha, lambd, beta):
+            return alpha * np.exp(-lambd * t) + beta
+
+        # Fit the model to experimental points
+        p0 = [1.0, 0.0005, 0.05]
+        bounds = ([0, 0, 0], [1.5, 1, 1])
+        params, _ = curve_fit(exp_model, t_points, p_cis, p0=p0, bounds=bounds)
+        alpha, lambd, beta = params
+
+        # Apply model to all timepoints
+        t = np.arange(0, self.n_timepoints)
+        p_cis_fit = exp_model(t, alpha, lambd, beta)
+        p_cis_fit = np.clip(p_cis_fit, 0, 1)  # Ensure valid probability
+
+        p_trans_fit = 1 - p_cis_fit
+        self.kcis_t = np.clip(self.kjump * p_cis_fit, 0, 1)
+        self.ktrans_t = np.clip(self.kjump * p_trans_fit, 0, 1)
+
 
     @staticmethod
     def _get_trials_proportions(*args):
@@ -225,6 +253,7 @@ class Simu:
         gamma_r = np.random.gamma(shape=self.gamma_k, scale=self.gamma_theta)
         t_start = min(int(gamma_r), self.n_timepoints)
         t_end = self.n_timepoints
+        self.exp_jumping(t_start, t_end)
 
         # spent the resection time in the dsb vicinity bin
         self.tracker.mobility[:t_start] = self.filament.current_bin_id
@@ -237,16 +266,16 @@ class Simu:
         for idx, t in enumerate(range(t_start, t_end)):
             # filament mobility dynamics
             r_move = r_move_array[idx]
+            if r_move < self.kjump:
+                if r_move < self.kcis_t[t]:
+                    # moving in a cis bin
+                    new_bin_id = self.genome.cis_bins_idx[int(random.random() * len(self.genome.cis_bins))]
+                else:
+                    new_bin_id = self.genome.trans_bins_idx[int(random.random() * len(self.genome.trans_bins))]
 
-            if self.filament.location_type == "cis" and r_move < self.ktrans:                # move the filament into another bin, distant from the dsb vicinity
-                new_bin_id = int(random.random() * len(self.bins_names))
                 self.filament.move(new_bin_id)
-
-            elif self.filament.location_type == "trans" and r_move < self.kcis:                # move back the filament in the dsb vicinity bin
-                self.filament.move(self.filament.dsb_bin_id)
-
             self.tracker.mobility[t] = self.filament.current_bin_id
-                
+
             # filament actions dynamics
             a, b, c, d = 1, 1, 1, 2
             h_trials, h_free, h_bound, h_ext, h_dloop = (
@@ -298,8 +327,7 @@ class Simu:
                             genome=self.genome,
                             tracker=self.tracker,
                             t=t,
-                            mm_rad51_every=self.mm_rad51_every,
-                            mm_rad54=self.mm_rad54,
+                            mismatch_gap=self.mismatch_gap
                         )
 
                 elif r_trial < p4:

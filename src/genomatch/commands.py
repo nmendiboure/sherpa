@@ -138,6 +138,8 @@ def prepare_simulation_data(args):
     dsb_chr, dsb_pos = flt_conf["dsb_pos"].split(":")
     dsb_bin = dsb_chr + ":" + str(int(dsb_pos) // binning * binning)
     dsb_bin_idx = genome.bins_to_idx[dsb_bin]
+    cis_win = yaml_data["parameters"]["cis_window"]
+    genome.set_cis_trans_bins(dsb_bin_idx=dsb_bin_idx, cis_window_size=cis_win)
 
     filament: fl.Filament = fl.Filament(
         name=flt_name, sequence=flt_sequence, ksize=ksize

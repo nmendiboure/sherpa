@@ -1,26 +1,25 @@
 parameters:
 #  force_seed: 1154162577
-  binsize: 20000
+  binsize: 20_000
   capture_every: 20
-  crosslink_density: 250
+  cis_window: 200_000
+  crosslink_density: 500
   gamma_k: 3
-  gamma_theta: 500
-  kcis: 0.008
-  kext: 0.5
-  koff1: 0.02
+  gamma_theta: 300
+  kext: 1.0
+  kjump: 0.004
+  koff1: 0.04
   koff2: 0.002
-  kon: 0.02
+  kon: 0.004
   kre: 0.004
   ksize: 8
-  ktrans: 0.008
-  mm_rad51_every: 4
-  mm_rad54: 2
-  n_cells: 1_400
-  n_rad54: 4
+  mismatch_gap: 4
+  n_cells: 5_000
+  n_rad54: 6
   n_rdh54: 2
-  n_timepoints: 12_000
-  rad54_footprint: 20
-  seed_zero: 1999
+  n_timepoints: 10_000
+  rad54_footprint: 15
+  seed_zero: 1_999
 
 plotting:
     n_traj: 10
