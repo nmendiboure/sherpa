@@ -742,14 +742,7 @@ class Filament:
 
         key = list(self.dloops.keys())[index]
         dloop = self.dloops[key]
-
-        for donor in donors:
-            if donor.is_matched(dloop):
-                tracker.recombination_donor = donor.name
-                break
-        else:
-            tracker.recombination_donor = "H"
-
+        tracker.recombination_donor = dloop.donor_name
         tracker.t_recombination = t
         t0 = tracker.dloops[key]["t_creation"]
         tracker.dloops[key]["t_recombination"] = t
