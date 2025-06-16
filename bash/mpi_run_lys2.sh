@@ -11,7 +11,7 @@ OUTDIR=$DOCUMENTS/projects-data/genomatch/outputs
 MAINPY=$DOCUMENTS/projects-src/genomatch/src/genomatch/main.py
 
 NUMEXPR_MAX_THREADS=20
-CPU=14
+CPU=16
 
 # Activate the conda environment
 # shellcheck disable=SC1090
