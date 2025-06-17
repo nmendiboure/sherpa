@@ -79,7 +79,8 @@ class Simu:
         dataset: dict,
         genome: gn.Genome,
         filament: fl.Filament,
-        directories: dict[str],
+        donors: list[dn.Donor],
+        directories: dict[str, str],
         make_plot: bool = False,
     ):
 
@@ -89,7 +90,7 @@ class Simu:
         self.filament: fl.Filament = copy.deepcopy(filament)
         self.genome: gn.Genome = genome
         self.tracker: tr.Tracker = tr.Tracker.default()
-        self.donors: list[dn.Donor] = []
+        self.donors: list[dn.Donor] = donors
 
         self.cell_id = int(cell_id)
         self.location: str = directories["simu"]
@@ -128,9 +129,11 @@ class Simu:
         self.plot_format = dataset["plotting"]["plot_format"]
         self.plot_types = dataset["plotting"]["plot_types"]
 
+        # donors related attributes
         self.donors_names = []
         self.idx_to_donor: dict[int, str] = {}
         self.donor_to_idx: dict[str, int] = {}
+
         self.bins_names = list(self.genome.bins_to_idx.keys())
 
         self._build(dataset)
@@ -150,21 +153,10 @@ class Simu:
             )
 
         # donors
-        donors = dataset["donors"]
-        for ii_d, d in enumerate(donors):
-            new_donor: dn.Donor = dn.Donor.default()
-            new_donor.name = d["name"]
-            new_donor.chr = d["chr"]
-            new_donor.strand = d["strand"]
-            new_donor.start = d["start"]
-            new_donor.end = d["end"]
-            new_donor.set_positions(
-                bin_size=self.binsize, genome=self.genome, k_size=self.ksize
-            )
-            self.donors.append(new_donor)
-            self.donors_names.append(new_donor.name)
-            self.donor_to_idx[new_donor.name] = ii_d
-            self.idx_to_donor[ii_d] = new_donor.name
+        for ii_d, d in enumerate(self.donors):
+            self.donors_names.append(d.name)
+            self.donor_to_idx[d.name] = ii_d
+            self.idx_to_donor[ii_d] = d.name
 
         # filament
         self.filament.set_occupancy(

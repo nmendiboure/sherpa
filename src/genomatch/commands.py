@@ -18,6 +18,7 @@ from mpi4py import MPI
 from numpy.lib.npyio import NpzFile
 
 import genomatch.aggregate as ag
+import genomatch.classes.donor as dn
 import genomatch.classes.filament as fl
 import genomatch.classes.genome as ge
 import genomatch.classes.simulation as sm
@@ -132,23 +133,44 @@ def prepare_simulation_data(args):
     hicmap: np.array(float) = kmerus["hic"]  # type: ignore
     genome: ge.Genome = ge.Genome(path_to_fasta, binning)
 
+
     # Creating filament
     flt_conf = yaml_data["filament"]
     flt_name, flt_sequence = flt_conf["name"], flt_conf["sequence"]
+    flt_split = flt_conf["split"] if "split" in flt_conf else False
     dsb_chr, dsb_pos = flt_conf["dsb_pos"].split(":")
     dsb_bin = dsb_chr + ":" + str(int(dsb_pos) // binning * binning)
     dsb_bin_idx = genome.bins_to_idx[dsb_bin]
     cis_win = yaml_data["parameters"]["cis_window"]
     genome.set_cis_trans_bins(dsb_bin_idx=dsb_bin_idx, cis_window_size=cis_win)
 
-    filament: fl.Filament = fl.Filament(
-        name=flt_name, sequence=flt_sequence, ksize=ksize
-    )
+    # Creating donor(s)
+
+    donors: list[dn.Donor] = []
+    donors_conf: list[dict] = yaml_data["donors"]
+    if flt_split:
+        # The filament is split in to multiple
+        #   sub sequences interspaced with heterologies
+        # It requires us to create a list of donors to prevent alignment issues
+        pass
+    else:
+        for ii_d, d in enumerate(donors_conf):
+            new_donor: dn.Donor = dn.Donor.default()
+            new_donor.name = d["name"]
+            new_donor.chr = d["chr"]
+            new_donor.strand = d["strand"]
+            new_donor.start = d["start"]
+            new_donor.end = d["end"]
+            new_donor.set_positions(bin_size=binning, genome=genome, k_size=ksize)
+            donors.append(new_donor)
+
+
+    filament: fl.Filament = fl.Filament(name=flt_name, sequence=flt_sequence, ksize=ksize)
     filament.set_kmers(kmerus)
 
     filament.set_dsb(dsb_bin_idx=dsb_bin_idx, hicmat=hicmap)
     print(f"ssDNA Rad51 filament {filament.name} of size {filament.size} created", flush=True)
-    return yaml_data, genome, filament, path_to_outdir
+    return yaml_data, genome, filament, donors, path_to_outdir
 
 
 class AbstractCommand:
@@ -319,7 +341,7 @@ class Profile(AbstractCommand):
 
     def execute(self):
 
-        yaml_data, genome, filament, path_to_outdir = prepare_simulation_data(
+        yaml_data, genome, filament, donors, path_to_outdir = prepare_simulation_data(
             self.args
         )
         uid = get_hashuid(data=yaml_data["parameters"])
@@ -343,7 +365,9 @@ class Profile(AbstractCommand):
             dataset=yaml_data,
             genome=genome,
             filament=copy.deepcopy(filament),
+            donors=donors,
             directories=data_dirs,
+            make_plot=False
         )
 
         print("START PROFILING", flush=True)
@@ -396,9 +420,7 @@ class Run(AbstractCommand):
 
     def execute(self):
         if RANK == 0:
-            yaml_data, genome, filament, path_to_outdir = prepare_simulation_data(
-                self.args
-            )
+            yaml_data, genome, filament, donors, path_to_outdir = prepare_simulation_data(self.args)
             combination = self.args["--combinatorial"]
             list_datasets = create_dataset(yaml_data, combination)
             n_datasets = len(list_datasets)
@@ -452,6 +474,7 @@ class Run(AbstractCommand):
             cells_to_plots      = None
             genome              = None
             filament            = None
+            donors              = None
             path_to_outdir      = None
             superun             = False
             n_managers          = 0
@@ -462,6 +485,7 @@ class Run(AbstractCommand):
         cells_to_plots = COMM.bcast(cells_to_plots, root=0)
         genome = COMM.bcast(genome, root=0)
         filament = COMM.bcast(filament, root=0)
+        donors = COMM.bcast(donors, root=0)
         path_to_outdir = COMM.bcast(path_to_outdir, root=0)
         superun = COMM.bcast(superun, root=0)
         n_managers = COMM.bcast(n_managers, root=0)
@@ -483,7 +507,7 @@ class Run(AbstractCommand):
                     os.makedirs(path, exist_ok=True)
 
             else:
-                data_dirs = None
+                data_dirs = {}
             
             data_dirs = COMM.bcast(data_dirs, root=0)
             simulation_dir = data_dirs["simu"]
@@ -497,6 +521,7 @@ class Run(AbstractCommand):
                 uid=uid,
                 genome=genome,
                 filament=filament,
+                donors=donors,
                 directories=data_dirs,
                 superrun=superun,
                 n_managers=n_managers
@@ -543,28 +568,66 @@ class Run(AbstractCommand):
 
     @staticmethod
     def run_one_dataset(
-        n_cells, cells_to_plots, dataset, uid, genome, filament, directories, superrun=False, n_managers=4
+            n_cells,
+            cells_to_plots,
+            dataset,
+            uid,
+            genome,
+            filament,
+            donors,
+            directories,
+            superrun=False,
+            n_managers=4
     ):
         """Run the simulations for one dataset (one single parameter set)."""
 
         if SIZE == 1:
             Run.run_single_core(
-                n_cells, cells_to_plots, dataset, uid, genome, filament, directories
+                n_cells,
+                cells_to_plots,
+                dataset,
+                uid,
+                genome,
+                filament,
+                donors,
+                directories
             )
 
         elif superrun:
             Run.run_mpi_super(
-                n_cells, cells_to_plots, dataset, uid, genome, filament, directories, n_managers
+                n_cells,
+                cells_to_plots,
+                dataset,
+                uid,
+                genome,
+                filament,
+                donors,
+                directories,
+                n_managers
             )
         
         else:
             Run.run_mpi(
-                n_cells, cells_to_plots, dataset, uid, genome, filament, directories
+                n_cells,
+                cells_to_plots,
+                dataset,
+                uid,
+                genome,
+                filament,
+                donors,
+                directories
             )
 
     @staticmethod
     def run_single_core(
-        n_cells, cells_to_plots, dataset, uid, genome, filament, directories
+            n_cells,
+            cells_to_plots,
+            dataset,
+            uid,
+            genome,
+            filament,
+            donors,
+            directories
     ):
         """Run the simulations without MPI, single core."""
         for cell in range(n_cells):
@@ -576,6 +639,7 @@ class Run(AbstractCommand):
                 dataset=dataset,
                 genome=genome,
                 filament=filament,
+                donors=donors,
                 directories=directories,
                 make_plot=plot_cell,
             )
@@ -584,7 +648,14 @@ class Run(AbstractCommand):
 
     @staticmethod
     def run_mpi(
-        n_cells, cells_to_plots, dataset, uid, genome, filament, directories
+            n_cells,
+            cells_to_plots,
+            dataset,
+            uid,
+            genome,
+            filament,
+            donors,
+            directories
     ):
         """Run the simulations with MPI on the number of cells."""
         status = MPI.Status()
@@ -633,6 +704,7 @@ class Run(AbstractCommand):
                             dataset=dataset,
                             genome=genome,
                             filament=filament,
+                            donors=donors,
                             directories=directories,
                             make_plot=plot_cell,
                         )
@@ -651,7 +723,15 @@ class Run(AbstractCommand):
 
     @staticmethod
     def run_mpi_super(
-        n_cells, cells_to_plots, dataset, uid, genome, filament, directories, n_managers
+            n_cells,
+            cells_to_plots,
+            dataset,
+            uid,
+            genome,
+            filament,
+            directories,
+            donors,
+            n_managers
     ):
         """
         Hierarchical MPI run: Master -> Managers -> Workers
@@ -780,6 +860,7 @@ class Run(AbstractCommand):
                                 dataset=dataset,
                                 genome=genome,
                                 filament=filament,
+                                donors=donors,
                                 directories=directories,
                                 make_plot=plot_cell,
                             )
