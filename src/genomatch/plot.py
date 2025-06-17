@@ -13,7 +13,7 @@ from numpy.lib.npyio import NpzFile
 
 import genomatch.utils as utils
 
-DEFAULT_WIDTH_MATPLOTLIB = 24
+DEFAULT_WIDTH_MATPLOTLIB = 26
 DEFAULT_HEIGHT_MATPLOTLIB = 16
 DPI = 96
 DEFAULT_COLOR_SCALE = 'viridis'
@@ -517,22 +517,23 @@ def plot_occupancy(
         interpolation='nearest'
     )
 
-    # Scatter plot for RAD54 / RDH54 positions
+    # Scatter plot for RAD54 / RDH54 positions, shown on several rows (vertical stretch)
     non_zero_indices = np.nonzero(prot54_positions)[0]
     if len(non_zero_indices) > 0:
-        x_data = non_zero_indices
-        # y=0 means top row in the matrix coordinate system
-        y_data = np.zeros_like(x_data)
-        # Assign the correct color to each protein state
-        colors_data = [colors_prot54[pos] for pos in prot54_positions[non_zero_indices]]
-        # Plot them as squares (marker='s')
-        ax.scatter(
-            x_data, y_data,
-            c=colors_data,
-            s=250,
-            marker='s',
-            edgecolors='none'
-        )
+        height = 6  # number of vertical pixels to span
+
+        for dy in range(height):
+            y_data = np.full_like(non_zero_indices, dy)  # rows 0 to 4
+            x_data = non_zero_indices
+            colors_data = [colors_prot54[pos] for pos in prot54_positions[non_zero_indices]]
+            ax.scatter(
+                x_data,
+                y_data,
+                c=colors_data,
+                s=20,  # size of the markers
+                marker='s',
+                edgecolors='none'
+            )
 
     # Title
     ax.set_title(
