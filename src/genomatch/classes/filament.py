@@ -165,9 +165,8 @@ class Filament:
         # We create a new dloop from the fragment
         # rad54 translocation toward a roadblock
         # (another rad54 or rdh5, or the end of the filament)
-        dloop_start, roadblock, roadblock_type = self.find_5_prime_roablock(
-            fragment.end
-        )
+        dloop_start, roadblock, roadblock_type = self.find_5_prime_roablock(fragment)
+
         new_dloop = dl.Dloop(
             start=dloop_start,
             end=fragment.end,
@@ -431,25 +430,18 @@ class Filament:
         if fragment.size > fragment_initial_size:
             self.update_open_sites_lite(fragment.positions)
 
-    def find_5_prime_roablock(self, fragment_end) -> tuple[int, int, str]:
+    def find_5_prime_roablock(self, fragment: fg.Fragment) -> tuple[int, int, str]:
         """Find the 5' end of the fragment to extend"""
 
-        rad54_index = np.where(self.prot54_3_prime_array == fragment_end)[0][0]
-        roadblock: int = (
-            self.prot54_3_prime_array[rad54_index - 1] if rad54_index > 0 else 0
-        )
-        if roadblock in self.rad54_3_prime_array:
-            roadblock_type = "rad54"
-        elif roadblock in self.rdh54_3_prime_array:
-            roadblock_type = "rdh54"
-        else:
-            roadblock_type = "0"
-
+        s = fragment.start
+        rdh54_3p = self.rdh54_3_prime_array
+        roadblock = rdh54_3p[rdh54_3p <= s].max() if np.any(rdh54_3p <= s) else 0
         if roadblock == 0:
+            roadblock_type = "0"
             dloop_start = 0
         else:
+            roadblock_type = "rdh54"
             dloop_start = roadblock + 1
-
         return dloop_start, roadblock, roadblock_type
 
     def fragment_disruption(
