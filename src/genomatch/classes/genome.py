@@ -1,5 +1,8 @@
+from typing import Tuple
+
 from Bio.Seq import Seq
 from Bio.SeqIO.FastaIO import FastaIterator
+
 
 class Genome:
     """
@@ -136,3 +139,19 @@ class Genome:
                 self.idx_to_bins[bin_counter] = bin_name
                 self.bins_to_idx[bin_name] = bin_counter
                 bin_counter += 1
+
+
+    def search_sequence(self, chr: int, strand: int, sequence: str) -> Tuple[int, int] | None:
+
+        if chr not in self.chr_sequences:
+            return None
+
+        S = self.chr_sequences[chr][strand].lower()
+        s = sequence.lower()
+        pos = S.find(s)
+        if pos == -1:
+            return None
+
+        start = pos
+        end = pos + len(s)
+        return start, end
