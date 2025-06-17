@@ -154,6 +154,16 @@ def prepare_simulation_data(args):
             for donor_obj, start, end in split_donors:
                 donor_obj.set_positions(bin_size=binning, genome=genome, k_size=ksize)
                 donors.append(donor_obj)
+
+            # overwrite the yaml original donor dict with the split donors
+            yaml_data["donors"] = [{
+                "name": new_d.name,
+                "chr": new_d.chr,
+                "strand": new_d.strand,
+                "start": new_d.start,
+                "end": new_d.end
+            } for new_d in donors]  # reset donors list
+
         else:
             new_donor = dn.Donor.default()
             new_donor.name = d["name"]
