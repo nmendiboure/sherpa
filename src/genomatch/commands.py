@@ -149,30 +149,14 @@ def prepare_simulation_data(args):
     donors: list[dn.Donor] = []
     donors_conf: list[dict] = yaml_data["donors"]
     for d in donors_conf:
-        if "split" in d:
-            split_donors = split_donor_into_matches(d, genome, flt_sequence)
-            for donor_obj, start, end in split_donors:
-                donor_obj.set_positions(bin_size=binning, genome=genome, k_size=ksize)
-                donors.append(donor_obj)
-
-            # overwrite the yaml original donor dict with the split donors
-            yaml_data["donors"] = [{
-                "name": new_d.name,
-                "chr": new_d.chr,
-                "strand": new_d.strand,
-                "start": new_d.start,
-                "end": new_d.end
-            } for new_d in donors]  # reset donors list
-
-        else:
-            new_donor = dn.Donor.default()
-            new_donor.name = d["name"]
-            new_donor.chr = d["chr"]
-            new_donor.strand = d["strand"]
-            new_donor.start = d["start"]
-            new_donor.end = d["end"]
-            new_donor.set_positions(bin_size=binning, genome=genome, k_size=ksize)
-            donors.append(new_donor)
+        new_donor = dn.Donor.default()
+        new_donor.name = d["name"]
+        new_donor.chr = d["chr"]
+        new_donor.strand = d["strand"]
+        new_donor.start = d["start"]
+        new_donor.end = d["end"]
+        new_donor.set_positions(bin_size=binning, genome=genome, k_size=ksize)
+        donors.append(new_donor)
 
     filament: fl.Filament = fl.Filament(name=flt_name, sequence=flt_sequence, ksize=ksize)
     filament.set_kmers(kmerus)
@@ -180,53 +164,6 @@ def prepare_simulation_data(args):
     filament.set_dsb(dsb_bin_idx=dsb_bin_idx, hicmat=hicmap)
     print(f"ssDNA Rad51 filament {filament.name} of size {filament.size} created", flush=True)
     return yaml_data, genome, filament, donors, path_to_outdir
-
-
-def split_donor_into_matches(
-    donor_dict: dict,
-    genome: ge.Genome,
-    filament_sequence: str,
-    min_len: int = 20
-) -> List[Tuple[dn.Donor, int, int]]:
-    """
-    Splits a donor dictionary (with 'split' field) into multiple donor segments
-    based on matching subsequences found in the filament sequence.
-
-    Returns a list of (Donor object, start, end) tuples in genome coordinates.
-    """
-    chr_id = donor_dict["chr"]
-    strand = donor_dict["strand"]
-    start = donor_dict["start"]
-    end = donor_dict["end"]
-
-    ref = genome.chr_sequences[chr_id][strand][start:end].lower()
-    target = filament_sequence.lower()
-
-    matches = []
-    i = 0
-    while i < len(ref):
-        found = False
-        for j in range(len(ref), i + min_len - 1, -1):
-            subseq = ref[i:j]
-            if subseq in target:
-                matches.append((i + start, j + start))  # convert to genomic coordinates
-                i = j
-                found = True
-                break
-        if not found:
-            i += 1
-
-    donor_segments: List[Tuple[dn.Donor, int, int]] = []
-    for idx, (match_start, match_end) in enumerate(matches):
-        new_donor = dn.Donor.default()
-        new_donor.name = f"{donor_dict['name']}_split{idx}"
-        new_donor.chr = chr_id
-        new_donor.strand = strand
-        new_donor.start = match_start
-        new_donor.end = match_end
-        donor_segments.append((new_donor, match_start, match_end))
-
-    return donor_segments
 
 
 class AbstractCommand:

@@ -154,34 +154,64 @@ class Filament:
         t0 = tracker.dloops[dloop.uid]["t_creation"]
         tracker.dloops[dloop.uid]["period"] = t - t0 + 1
 
-        self.dloops.pop(dloop.uid)
+        self.dloops.pop(dloop.start)
         self.update_open_sites_full()
 
+
     def dloop_formation(
-        self, fragment: fg.Fragment, t: int, tracker: tr.Tracker
+            self,
+            genome: gn.Genome,
+            fragment: fg.Fragment,
+            mismatch_gap: int,
+            t: int,
+            tracker: tr.Tracker,
+
     ) -> None:
-        """Form a D-loop on the filament"""
 
         # We create a new dloop from the fragment
         # rad54 translocation toward a roadblock
         # (another rad54 or rdh5, or the end of the filament)
-        dloop_start, roadblock, roadblock_type = self.find_5_prime_roablock(fragment)
+        dloop_start, roadblock, roadblock_type = self.find_5_prime_roadblock(fragment)
 
+        chr_ = fragment.donor_chr
+        strand = fragment.donor_strand
+        donor_end = fragment.donor_end
+
+        # translocating and mismatch checking :
+        full_seq = self.sequence[dloop_start:fragment.end + 1]
+        full_size = len(full_seq)
+        shift = fragment.end - (len(full_seq) - 1)
+        donor_start = fragment.donor_end - full_size + 1
+        donor_seq: str = genome.chr_sequences[chr_][strand][donor_start:donor_end+1]
+
+        # check for mismatches
+        # vectorized the mismatch checking on the left part
+        mismatches = [i + shift for i in range(full_size) if full_seq[i] != donor_seq[i]]
+        diff_mismatches = np.abs(np.diff(mismatches))
+        if len(mismatches) > 0 and np.any(diff_mismatches <= mismatch_gap):
+            stop_idx = np.where(diff_mismatches <= mismatch_gap)[0][-1]
+            stop_pos = mismatches[stop_idx] + 1
+            dloop_start = stop_pos + 1
+            dloop_size = fragment.end - dloop_start + 1
+            donor_start = donor_end - dloop_size + 1
+
+        # Creating the D-loop
         new_dloop = dl.Dloop(
             start=dloop_start,
             end=fragment.end,
             roadblock=roadblock_type,
             creation_time=t,
-            d_chr=fragment.donor_chr,
-            d_strand=fragment.donor_strand,
-            d_end=fragment.donor_end,
-            d_bin=fragment.donor_bin,
-            d_name=fragment.donor_name,
+            donor_chr=fragment.donor_chr,
+            donor_strand=fragment.donor_strand,
+            donor_start=donor_start,
+            donor_end=fragment.donor_end,
+            donor_bin=fragment.donor_bin,
+            donor_name=fragment.donor_name,
         )
 
         ##  Update filament occupancy
         #  add the new dloop to the filament
-        self.dloops[new_dloop.uid] = new_dloop
+        self.dloops[new_dloop.start] = new_dloop
 
         #  TRACK PART
         tracker.trajectories["n_bp_associated"][t] += new_dloop.size
@@ -240,6 +270,10 @@ class Filament:
 
         recombinase = "rad51"
         fragment_starts: list[int] = list(self.fragments.keys())
+        dloop_starts: list[int] = list(self.dloops.keys())
+        obstacles: list[int] = fragment_starts + dloop_starts
+
+
         donor_chr_seq: str = genome.chr_sequences[fragment.donor_chr][
             fragment.donor_strand
         ]
@@ -254,7 +288,7 @@ class Filament:
             donor_pos += 1
             triplet_counter += 1
 
-            if fragment_pos in fragment_starts:
+            if fragment_pos in obstacles:
                 stop = int(fragment_pos)
                 break
 
@@ -393,7 +427,13 @@ class Filament:
             # if the extension reached the 3' end its closest Rad54
             # protein, we can start the D-loop formation
             if fragment.edge == "rad54":
-                self.dloop_formation(fragment=fragment, t=t, tracker=tracker)
+                self.dloop_formation(
+                    genome=genome,
+                    fragment=fragment,
+                    mismatch_gap=mismatch_gap,
+                    t=t,
+                    tracker=tracker
+                )
                 return
 
             # if the extension is blocked by another fragment
@@ -430,19 +470,56 @@ class Filament:
         if fragment.size > fragment_initial_size:
             self.update_open_sites_lite(fragment.positions)
 
-    def find_5_prime_roablock(self, fragment: fg.Fragment) -> tuple[int, int, str]:
-        """Find the 5' end of the fragment to extend"""
+    def find_5_prime_roadblock(self, fragment: fg.Fragment) -> tuple[int, int, str]:
+        """
+        Identify the 5' obstacle for Rad54 translocation on the filament.
 
+        Considers:
+        - RDH54 protein
+        - Pre-existing D-loops
+        - Start of the donor sequence (donor position 0)
+        - Start of the filament (position 0)
+
+        Returns:
+            dloop_start (int): position on the filament where D-loop can initiate
+            roadblock_pos (int): exact position of the obstacle
+            roadblock_type (str): type of the roadblock ("rdh54", "dloop", "donor_0", "filament_0", "none")
+        """
         s = fragment.start
-        rdh54_3p = self.rdh54_3_prime_array
-        roadblock = rdh54_3p[rdh54_3p <= s].max() if np.any(rdh54_3p <= s) else 0
-        if roadblock == 0:
-            roadblock_type = "0"
-            dloop_start = 0
-        else:
-            roadblock_type = "rdh54"
-            dloop_start = roadblock + 1
-        return dloop_start, roadblock, roadblock_type
+        donor_start = fragment.donor_start
+
+        obstacles = []
+
+        # --- Obstacle 1: RDH54 protein ---
+        if self.rdh54_3_prime_array.size > 0:
+            rdh_hits = self.rdh54_3_prime_array[self.rdh54_3_prime_array <= s]
+            if rdh_hits.size > 0:
+                pos = rdh_hits.max()
+                obstacles.append(("rdh54", pos, pos + 1))  # start D-loop right after
+
+        # --- Obstacle 2: Pre-existing D-loops ---
+        dloop_hits = [dlp.end for dlp in self.dloops.values() if dlp.end <= s]
+        if dloop_hits:
+            pos = max(dloop_hits)
+            obstacles.append(("dloop", pos, pos + 1))  # start D-loop after the dloop
+
+        # --- Obstacle 3: Donor sequence limit ---
+        max_distance = s
+        if donor_start - max_distance < 0:
+            pos = s - donor_start
+            obstacles.append(("donor_0", pos, pos))  # cannot go beyond donor start
+
+
+        # --- No obstacle found : filament start (pos 0) is the roadblock---
+        if not obstacles:
+            return 0, 0, "0"
+
+        # --- Select the closest 5' obstacle (highest position) ---
+        selected = max(obstacles, key=lambda x: x[1])
+        roadblock_type, roadblock_pos, dloop_start = selected
+
+        return dloop_start, roadblock_pos, roadblock_type
+
 
     def fragment_disruption(
         self, t: int, r_koff1: float, koff1: float, tracker: tr.Tracker
@@ -713,7 +790,7 @@ class Filament:
         self.prot54_locked_sites = np.sort(np.array(list(locked_sites), dtype=np.int16))
 
     def recombine(
-        self, donors: list[dn.Donor], t: int, kre: float, tracker: tr.Tracker
+        self, t: int, kre: float, tracker: tr.Tracker
     ) -> bool:
         """
         Determine the probability of starting an extension based on the given
@@ -734,14 +811,15 @@ class Filament:
 
         key = list(self.dloops.keys())[index]
         dloop = self.dloops[key]
+        uid = dloop.uid
         tracker.recombination_donor = dloop.donor_name
         tracker.t_recombination = t
-        t0 = tracker.dloops[key]["t_creation"]
-        tracker.dloops[key]["t_recombination"] = t
-        tracker.dloops[key]["period"] = t - t0 + 1
+        t0 = tracker.dloops[uid]["t_creation"]
+        tracker.dloops[uid]["t_recombination"] = t
+        tracker.dloops[uid]["period"] = t - t0 + 1
 
         for dlp in tracker.dloops:
-            if dlp != key:
+            if dlp != uid:
                 t0 = tracker.dloops[dlp]["t_creation"]
                 tracker.dloops[dlp]["period"] = t - t0 + 1
 
@@ -791,16 +869,17 @@ class Filament:
 
             # then reset dloops
             if self.dloops:
-                for k, v in self.dloops.items():
+                for _, v in self.dloops.items():
+                    uid = v.uid
                     tracker.counter["n_koff2"] += 1
                     tracker.trajectories["n_bp_associated"][t] -= v.size
                     if v.donor_name != "H":
                         tracker.trajectories[f"{v.donor_name}_n_bp_associated"][t] -= v.size
                         tracker.trajectories[f"{v.donor_name}_DLC"][t] -= v.size
 
-                    tracker.dloops[k]["t_disruption"] = t
-                    t0 = tracker.dloops[k]["t_creation"]
-                    tracker.dloops[k]["period"] = t - t0 + 1
+                    tracker.dloops[uid]["t_disruption"] = t
+                    t0 = tracker.dloops[uid]["t_creation"]
+                    tracker.dloops[uid]["period"] = t - t0 + 1
 
                 self.dloops = {}
 
@@ -857,9 +936,12 @@ class Filament:
         starts_array = []
         ends_array = []
         if self.fragments or self.dloops:
-            starts_array = [f.start for f in self.fragments.values()] + [
-                d.start for d in self.dloops.values()
-            ]
+            # starts_array = [f.start for f in self.fragments.values()] + [
+            #     d.start for d in self.dloops.values()
+            # ]
+
+            starts_array = list(self.fragments.keys()) + list(self.dloops.keys())
+
             ends_array = [f.end for f in self.fragments.values()] + [
                 d.end for d in self.dloops.values()
             ]

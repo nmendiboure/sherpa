@@ -23,11 +23,12 @@ class Dloop(object):
             end: int = 0,
             roadblock: str = "",
             creation_time: int = 0,
-            d_chr: int = 0,
-            d_strand: int = 0,
-            d_end: int = 0,
-            d_bin: int = 0,
-            d_name: str = "H"
+            donor_chr: int = 0,
+            donor_strand: int = 0,
+            donor_start: int = 0,
+            donor_end: int = 0,
+            donor_bin: int = 0,
+            donor_name: str = "H",
     ):
 
         self.uid: int = int(end) + creation_time
@@ -37,12 +38,12 @@ class Dloop(object):
         self.end: int = end
         self.roadblock: str = roadblock
 
-        self.donor_chr: int = d_chr
-        self.donor_strand: int = d_strand
-        self.donor_start: int = d_end - self.size + 1
-        self.donor_end: int = d_end
-        self.donor_bin: int = d_bin
-        self.donor_name: str = d_name
+        self.donor_chr: int = donor_chr
+        self.donor_strand: int = donor_strand
+        self.donor_start: int = donor_start
+        self.donor_end: int = donor_end
+        self.donor_bin: int = donor_bin
+        self.donor_name: str = donor_name
 
         self.positions: list[int] = list(range(start, end + 1))
         self.donor_positions: list[int] = list(range(self.donor_start, self.donor_end + 1))

@@ -342,7 +342,6 @@ class Simu:
 
                 else:
                     recombination = self.filament.recombine(
-                        donors=self.donors,
                         t=t,
                         kre=self.kre,
                         tracker=self.tracker
