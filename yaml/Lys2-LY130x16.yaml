@@ -5,7 +5,7 @@ parameters:
   cis_window: 200_000
   crosslink_density: 500
   gamma_k: 3
-  gamma_theta: 400
+  gamma_theta: 300
   kext: 1.0
   kjump: 0.001
   koff1: 0.04
@@ -14,10 +14,10 @@ parameters:
   kre: 0.004
   ksize: 8
   mismatch_gap: 4
-  n_cells: 3
+  n_cells: 2_000
   n_rad54: 36
   n_rdh54: 24
-  n_timepoints: 10_000
+  n_timepoints: 12_000
   rad54_footprint: 10
   reset_lvl: 0
   seed_zero: 1_999
@@ -46,4 +46,3 @@ donors:
     strand: -1
     start: 339258
     end: 341327
-    split: true
