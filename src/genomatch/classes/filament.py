@@ -268,7 +268,6 @@ class Filament:
         if fragment.size == self.ksize:
             triplet_counter = fragment.size % 3
 
-        recombinase = "rad51"
         fragment_starts: list[int] = list(self.fragments.keys())
         dloop_starts: list[int] = list(self.dloops.keys())
         obstacles: list[int] = fragment_starts + dloop_starts
@@ -278,7 +277,7 @@ class Filament:
             fragment.donor_strand
         ]
         rdh54_5_prime = self.rdh54_5_prime_array
-        rad54_5_prime = self.rad54_5_prime_array
+        rad54_3_prime = self.rad54_3_prime_array
 
         fragment_pos = fragment.end
         donor_pos = fragment.donor_end
@@ -294,10 +293,6 @@ class Filament:
 
             if fragment_pos in rdh54_5_prime:
                 stop = "rdh54"
-                break
-
-            if fragment_pos in rad54_5_prime:
-                recombinase = "rad54"
                 break
 
             if donor_pos >= len(donor_chr_seq):
@@ -335,66 +330,11 @@ class Filament:
             else:
                 tracker.trajectories["n_bp_heterologous"][t] += 1
 
-        return stop, recombinase
 
-    def extension_rad54(
-        self,
-        fragment: fg.Fragment,
-        genome: gn.Genome,
-        tracker: tr.Tracker,
-        t: int,
-        mismatch_gap: int,
-    ):
-        """Extend a fragment using Rad54 proteins"""
-
-        donor_chr_seq: str = genome.chr_sequences[fragment.donor_chr][
-            fragment.donor_strand
-        ]
-        rad54_start = fragment.end + 1
-        rad54_stop = rad54_start + self.rad54_footprint - 1
-
-        mm_counter = 0
-        fragment_pos = fragment.end
-        donor_pos = fragment.donor_end
-
-        while True:
-            fragment_pos += 1
-            donor_pos += 1
-
-            if fragment_pos > rad54_stop:
+            # if the extension reached the 3' end of placed Rad54 protein
+            if fragment_pos in rad54_3_prime:
                 stop = "rad54"
                 break
-
-            if donor_pos >= len(donor_chr_seq):
-                stop = "donor_end"
-                break
-
-            f = self.sequence[fragment_pos]
-            d = donor_chr_seq[donor_pos]
-            if f != d:
-                if not fragment.mismatches:
-                    fragment.mismatches.append(fragment_pos)
-                else:
-                    distance_mm = fragment_pos - fragment.mismatches[-1]
-                    if distance_mm > mismatch_gap:
-                        fragment.mismatches.append(fragment_pos)
-                    else:
-                        stop = "mismatch"
-                        break
-
-            fragment.sequence += f
-            fragment.size += 1
-            fragment.end = fragment_pos
-            fragment.donor_end = donor_pos
-            fragment.positions.append(fragment_pos)
-            fragment.donor_positions.append(donor_pos)
-
-            tracker.trajectories["n_bp_associated"][t] += 1
-            if fragment.donor_name != "H":
-                tracker.trajectories[f"{fragment.donor_name}_n_bp_associated"][t] += 1
-                tracker.trajectories["n_bp_homologous"][t] += 1
-            else:
-                tracker.trajectories["n_bp_heterologous"][t] += 1
 
         return stop
 
@@ -455,17 +395,7 @@ class Filament:
         tracker.counter["n_kext"] += 1
 
         # 3 prime side extension (right)
-        stop, recombinase = self.extension_rad51(
-            fragment, genome, tracker, t, mismatch_gap
-        )
-
-        # if a Rad54 is triggered, we switch the extension to Rad54
-        # Rad54 doesn't work using triplet / step. It's a one shot extension
-        # and will be stop if too many mismatches are found
-        if recombinase == "rad54":
-            stop = self.extension_rad54(fragment, genome, tracker, t, mismatch_gap)
-
-        fragment.edge = stop
+        fragment.edge = self.extension_rad51(fragment, genome, tracker, t, mismatch_gap)
 
         if fragment.size > fragment_initial_size:
             self.update_open_sites_lite(fragment.positions)
