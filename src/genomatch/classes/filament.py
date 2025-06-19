@@ -46,6 +46,7 @@ class Filament:
         "kmers_x_hic_proba",
         "fragments",
         "dloops",
+        "_start_to_end",
         "extending",
         "occupancy",
         "n_rad54",
@@ -108,6 +109,7 @@ class Filament:
 
         self.fragments: dict[int : fg.Fragment] = {}
         self.dloops: dict[int : dl.Dloop] = {}
+        self._start_to_end: dict[int, int] = {}
         self.extending: list[int] = []
 
         self.occupancy: tr.Occupancy = tr.Occupancy.default()
@@ -155,6 +157,7 @@ class Filament:
         tracker.dloops[dloop.uid]["period"] = t - t0 + 1
 
         self.dloops.pop(dloop.start)
+        self._start_to_end.pop(dloop.start)
         self.update_open_sites_full()
 
 
@@ -209,10 +212,6 @@ class Filament:
             donor_name=fragment.donor_name,
         )
 
-        ##  Update filament occupancy
-        #  add the new dloop to the filament
-        self.dloops[new_dloop.start] = new_dloop
-
         #  TRACK PART
         tracker.trajectories["n_bp_associated"][t] += new_dloop.size
         if new_dloop.donor_name != "H":
@@ -239,6 +238,8 @@ class Filament:
         for f_uid, frag in zip(keys, vals):
             if roadblock <= f_uid < new_dloop.end:
                 self.fragments.pop(f_uid)
+                self._start_to_end.pop(f_uid)
+
                 tracker.trajectories["n_fragments"][t] -= 1
                 tracker.trajectories["n_bp_associated"][t] -= frag.size
                 if frag.donor_name != "H":
@@ -249,6 +250,11 @@ class Filament:
 
                 if f_uid in self.extending:
                     self.extending.remove(f_uid)
+
+        ##  Update filament occupancy
+        #  add the new dloop to the filament
+        self.dloops[new_dloop.start] = new_dloop
+        self._start_to_end[new_dloop.start] = new_dloop.end
 
         # update the open sites
         self.update_open_sites_lite(new_dloop.positions)
@@ -398,6 +404,7 @@ class Filament:
         fragment.edge = self.extension_rad51(fragment, genome, tracker, t, mismatch_gap)
 
         if fragment.size > fragment_initial_size:
+            self._start_to_end[fragment.start] = fragment.end
             self.update_open_sites_lite(fragment.positions)
 
     def find_5_prime_roadblock(self, fragment: fg.Fragment) -> tuple[int, int, str]:
@@ -485,6 +492,7 @@ class Filament:
         if fragment.uid in self.extending:
             self.extending.remove(fragment.uid)
         self.fragments.pop(fragment.uid)
+        self._start_to_end.pop(fragment.start)
 
         # update the open sites
         self.update_open_sites_full()
@@ -628,6 +636,7 @@ class Filament:
             tracker.trajectories["n_bp_heterologous"][t] += fragment.size
 
         self.fragments[fragment.uid] = fragment
+        self._start_to_end[fragment.start] = fragment.end
         self.extending.append(fragment.uid)
         # update the open sites
         self.update_open_sites_lite(fragment.positions)
@@ -779,6 +788,13 @@ class Filament:
 
             self.fragments = {}
             self.extending = []
+
+            # Keep only the D-loops
+            if self.dloops:
+                self._start_to_end = {d.start : d.end for d in self.dloops.values()}
+            else:
+                self._start_to_end = {}
+
             # finally update the open sites
             self.update_open_sites_full()
 
@@ -814,6 +830,7 @@ class Filament:
                 self.dloops = {}
 
             # finally update the open sites
+            self._start_to_end = {}
             self.update_open_sites_full()
 
     def scatter_plot_kmers_distribution(self, path: str) -> None:
@@ -866,15 +883,8 @@ class Filament:
         starts_array = []
         ends_array = []
         if self.fragments or self.dloops:
-            # starts_array = [f.start for f in self.fragments.values()] + [
-            #     d.start for d in self.dloops.values()
-            # ]
-
-            starts_array = list(self.fragments.keys()) + list(self.dloops.keys())
-
-            ends_array = [f.end for f in self.fragments.values()] + [
-                d.end for d in self.dloops.values()
-            ]
+            starts_array = list(self._start_to_end.keys())
+            ends_array = list(self._start_to_end.values())
 
         starts_array = np.array(starts_array, dtype=np.int16)
         ends_array = np.array(ends_array, dtype=np.int16)
@@ -891,10 +901,8 @@ class Filament:
         if starts_array.size:
             adjusted_starts = np.maximum(starts_array - n, 0)
             adjusted_ends = np.minimum(ends_array + s + 1, self.n_kmer_sites)
-
-            pos = np.arange(self.n_kmer_sites)[:, None]
-            mask = (pos >= adjusted_starts) & (pos < adjusted_ends)
-            occupancy[np.any(mask, axis=1)] = True
+            for start, end in zip(adjusted_starts, adjusted_ends):
+                occupancy[start:end] = True
 
         self._open_sites_mask = ~occupancy
         self._open_sites = self.kmer_sites[self._open_sites_mask]
@@ -912,7 +920,7 @@ class Filament:
         adjusted_end = min(p2 + s + 1, self.n_kmer_sites)
 
         self._open_sites_mask[adjusted_start:adjusted_end] = False
-        self._open_sites = np.flatnonzero(self._open_sites_mask)
+        self._open_sites = self.kmer_sites[self._open_sites_mask]
 
     def update_records(
         self,
