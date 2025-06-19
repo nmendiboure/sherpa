@@ -464,10 +464,7 @@ class Filament:
             return
 
         n_fragments: int = len(self.fragments)
-        if n_fragments == 1:
-            index = 0
-        else:
-            index = int(random.random() * n_fragments)
+        index = 0 if n_fragments == 0 else int(random.random() * n_fragments)
 
         fragment = list(self.fragments.values())[index]
         adjusted_koff1: float = koff1 * self.ksize / fragment.size
@@ -556,7 +553,7 @@ class Filament:
         # every overlapping possibilities, especially when the length of open_sites is becoming lower.
         # But it would have take lot of compute time for a very small gain in precision (see previous commit).
         # So n_free will remain an 'average' value of the number of kmers we can ideally bind.
-        n_free = len(open_sites) // (self.ksize + self.kmer_spacing)
+        n_free = open_sites.size // (self.ksize + self.kmer_spacing)
         n_bound = len(self.fragments)
         n_ext = len(self.extending)
         n_dloop = len(self.dloops)
@@ -737,10 +734,7 @@ class Filament:
             return False
 
         n_dloops: int = len(self.dloops)
-        if n_dloops == 1:
-            index = 0
-        else:
-            index = int(random.random() * n_dloops)
+        index = 0 if n_dloops == 0 else int(random.random() * n_dloops)
 
         key = list(self.dloops.keys())[index]
         dloop = self.dloops[key]
@@ -784,10 +778,7 @@ class Filament:
             self.extending = []
 
             # Keep only the D-loops
-            if self.dloops:
-                self._start_to_end = {d.start : d.end for d in self.dloops.values()}
-            else:
-                self._start_to_end = {}
+            self._start_to_end = {} if not self.dloops else {d.start: d.end for d in self.dloops.values()}
 
             # finally update the open sites
             self.update_open_sites_full()
@@ -809,8 +800,8 @@ class Filament:
 
             # then reset dloops
             if self.dloops:
-                for _, v in self.dloops.items():
-                    uid = v.uid
+                for dlp in self.dloops.values():
+                    uid = dlp.uid
                     tracker.counter["n_koff2"] += 1
                     tracker.trajectories["n_bp_associated"][t] -= v.size
                     if v.donor_name != "H":
@@ -874,14 +865,21 @@ class Filament:
         by a protein nor a fragment nor a D-loop.
         """
 
-        starts_array = []
-        ends_array = []
-        if self.fragments or self.dloops:
-            starts_array = list(self._start_to_end.keys())
-            ends_array = list(self._start_to_end.values())
+        # starts_array = []
+        # ends_array = []
+        # if self.fragments or self.dloops:
+        #     starts_array = list(self._start_to_end.keys())
+        #     ends_array = list(self._start_to_end.values())
+        #
+        # starts_array = np.array(starts_array, dtype=np.int16)
+        # ends_array = np.array(ends_array, dtype=np.int16)
 
-        starts_array = np.array(starts_array, dtype=np.int16)
-        ends_array = np.array(ends_array, dtype=np.int16)
+        if self.fragments or self.dloops:
+            starts_array = np.array(list(self._start_to_end.keys()), dtype=np.int16)
+            ends_array = np.array(list(self._start_to_end.values()), dtype=np.int16)
+        else:
+            starts_array = np.array([], dtype=np.int16)
+            ends_array = np.array([], dtype=np.int16)
 
         # n : spacing required between two fragments to avoid overlapping on 5' end
         n = self.ksize - 1
