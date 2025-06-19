@@ -11,14 +11,14 @@ parameters:
   koff1: [0.0001, 0.0112, 0.0223, 0.0334, 0.0445, 0.0556, 0.0667, 0.0778, 0.0889, 0.1]
   koff2: 0.002
   kon: [0.0001, 0.0112, 0.0223, 0.0334, 0.0445, 0.0556, 0.0667, 0.0778, 0.0889, 0.1]
-  kre: 0.004
+  kre: 0.001
   ksize: 8
   mismatch_gap: 4
-  n_cells: 7_000
-  n_rad54: 6
-  n_rdh54: 2
+  n_cells: 3_000
+  n_rad54: 30
+  n_rdh54: 20
   n_timepoints: 12_000
-  rad54_footprint: 15
+  rad54_footprint: 12
   reset_lvl: [0, 1, 2]
   seed_zero: 1_999
 
