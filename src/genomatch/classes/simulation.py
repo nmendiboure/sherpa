@@ -181,7 +181,7 @@ class Simu:
             crosslink_density=self.crosslink_density,
         )
 
-        # logging files and tracability
+        # logging files and traceability
         copy_yaml_path = join(self.location, str(self.uid) + ".yaml")
 
         if not os.path.exists(copy_yaml_path):

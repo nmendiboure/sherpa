@@ -266,19 +266,14 @@ class Filament:
         tracker: tr.Tracker,
         t: int,
         mismatch_gap: int,
+        obstacles: set[int],
     ):
         """Extend a fragment using Rad51 proteins"""
 
         stop = ""
-        triplet_counter = 0
-        if fragment.size == self.ksize:
-            triplet_counter = fragment.size % 3
+        triplet_counter = fragment.size % 3 if fragment.size == self.ksize else 0
 
-        obstacles: list[int] = list(self._start_to_end.keys())
-
-        donor_chr_seq: str = genome.chr_sequences[fragment.donor_chr][
-            fragment.donor_strand
-        ]
+        donor_chr_seq: str = genome.chr_sequences[fragment.donor_chr][fragment.donor_strand]
         donor_chr_seq_size = len(donor_chr_seq)
 
         rdh54_5_prime = self.rdh54_5_prime_array
@@ -361,7 +356,7 @@ class Filament:
         else:
             index = int(random.random() * n_extending)
 
-        obstacles = list(self._start_to_end.keys())
+        obstacles = set(self._start_to_end.keys())
 
         fragment_id = self.extending[index]
         fragment = self.fragments[fragment_id]
@@ -401,7 +396,9 @@ class Filament:
         tracker.counter["n_kext"] += 1
 
         # 3 prime side extension (right)
-        fragment.edge = self.extension_rad51(fragment, genome, tracker, t, mismatch_gap)
+        fragment.edge = self.extension_rad51(
+            fragment, genome, tracker, t, mismatch_gap, obstacles
+        )
 
         if fragment.size > fragment_initial_size:
             self._start_to_end[fragment.start] = fragment.end
@@ -524,11 +521,8 @@ class Filament:
         subset = arr[mask_chr]
         all_candidates = subset[subset[:, 3] == bin_id]
 
-        n_candidates: int = all_candidates.shape[0]
-        if n_candidates == 1:
-            index = 0
-        else:
-            index = int(random.random() * n_candidates)
+        n: int = all_candidates.shape[0]
+        index = 0 if n == 1 else int(random.random() * n)
 
         row = all_candidates[index]
         strand = row[1]
