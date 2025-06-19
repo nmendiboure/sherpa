@@ -274,14 +274,13 @@ class Filament:
         if fragment.size == self.ksize:
             triplet_counter = fragment.size % 3
 
-        fragment_starts: list[int] = list(self.fragments.keys())
-        dloop_starts: list[int] = list(self.dloops.keys())
-        obstacles: list[int] = fragment_starts + dloop_starts
-
+        obstacles: list[int] = list(self._start_to_end.keys())
 
         donor_chr_seq: str = genome.chr_sequences[fragment.donor_chr][
             fragment.donor_strand
         ]
+        donor_chr_seq_size = len(donor_chr_seq)
+
         rdh54_5_prime = self.rdh54_5_prime_array
         rad54_3_prime = self.rad54_3_prime_array
 
@@ -301,7 +300,7 @@ class Filament:
                 stop = "rdh54"
                 break
 
-            if donor_pos >= len(donor_chr_seq):
+            if donor_pos >= donor_chr_seq_size:
                 stop = "donor_end"
                 break
 
@@ -362,7 +361,8 @@ class Filament:
         else:
             index = int(random.random() * n_extending)
 
-        fragment_starts: list[int] = list(self.fragments.keys())
+        obstacles = list(self._start_to_end.keys())
+
         fragment_id = self.extending[index]
         fragment = self.fragments[fragment_id]
         fragment_initial_size = fragment.size
@@ -384,7 +384,7 @@ class Filament:
 
             # if the extension is blocked by another fragment
             elif isinstance(fragment.edge, int):
-                if fragment.edge in fragment_starts:
+                if fragment.edge in obstacles:
                     return
                 else:
                     fragment.edge = ""
@@ -514,17 +514,17 @@ class Filament:
 
 
     def get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
-        """When multiple loci are available, choose one randomly during kmer smapling"""
+        """When multiple loci are available, choose one randomly during kmer sampling"""
 
         if kmer not in self.kmers_index:
             raise ValueError(f"Kmer {kmer} not found in the index.")
 
-        all_candidates = self.kmers_index[kmer][
-            (self.kmers_index[kmer][:, 0] == chr_id)
-            & (self.kmers_index[kmer][:, 3] == bin_id)
-        ]
+        arr = self.kmers_index[kmer]
+        mask_chr = arr[:, 0] == chr_id
+        subset = arr[mask_chr]
+        all_candidates = subset[subset[:, 3] == bin_id]
 
-        n_candidates: int = len(all_candidates)
+        n_candidates: int = all_candidates.shape[0]
         if n_candidates == 1:
             index = 0
         else:
@@ -588,7 +588,7 @@ class Filament:
         kmers_cumu_weights = np.cumsum(kmers_weights)
         x1 = random.random() * kmers_cumu_weights[-1]
         idx = np.searchsorted(kmers_cumu_weights, x1, side="right")
-        idx = min(int(idx), len(open_sites) - 1)
+        idx = min(int(idx), open_sites.size - 1)
         match = open_sites[idx]
         kmer = self.kmers_list[match]
 
