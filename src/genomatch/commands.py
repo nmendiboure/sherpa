@@ -576,39 +576,39 @@ class Run(AbstractCommand):
 
         if SIZE == 1:
             Run.run_single_core(
-                n_cells,
-                cells_to_plots,
-                dataset,
-                uid,
-                genome,
-                filament,
-                donors,
-                directories
+                n_cells=n_cells,
+                cells_to_plots=cells_to_plots,
+                dataset=dataset,
+                uid=uid,
+                genome=genome,
+                filament=filament,
+                donors=donors,
+                directories=directories
             )
 
         elif superrun:
             Run.run_mpi_super(
-                n_cells,
-                cells_to_plots,
-                dataset,
-                uid,
-                genome,
-                filament,
-                donors,
-                directories,
-                n_managers
+                n_cells=n_cells,
+                cells_to_plots=cells_to_plots,
+                dataset=dataset,
+                uid=uid,
+                genome=genome,
+                filament=filament,
+                donors=donors,
+                directories=directories,
+                n_managers=n_managers
             )
         
         else:
             Run.run_mpi(
-                n_cells,
-                cells_to_plots,
-                dataset,
-                uid,
-                genome,
-                filament,
-                donors,
-                directories
+                n_cells=n_cells,
+                cells_to_plots=cells_to_plots,
+                dataset=dataset,
+                uid=uid,
+                genome=genome,
+                filament=filament,
+                donors=donors,
+                directories=directories
             )
 
     @staticmethod
