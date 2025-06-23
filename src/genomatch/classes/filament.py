@@ -803,10 +803,10 @@ class Filament:
                 for dlp in self.dloops.values():
                     uid = dlp.uid
                     tracker.counter["n_koff2"] += 1
-                    tracker.trajectories["n_bp_associated"][t] -= v.size
-                    if v.donor_name != "H":
-                        tracker.trajectories[f"{v.donor_name}_n_bp_associated"][t] -= v.size
-                        tracker.trajectories[f"{v.donor_name}_DLC"][t] -= v.size
+                    tracker.trajectories["n_bp_associated"][t] -= dlp.size
+                    if dlp.donor_name != "H":
+                        tracker.trajectories[f"{dlp.donor_name}_n_bp_associated"][t] -= dlp.size
+                        tracker.trajectories[f"{dlp.donor_name}_DLC"][t] -= dlp.size
 
                     tracker.dloops[uid]["t_disruption"] = t
                     t0 = tracker.dloops[uid]["t_creation"]
