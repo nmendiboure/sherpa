@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from typing import List, Dict, Any, Tuple, Optional
 
 import matplotlib.pyplot as plt
@@ -29,7 +30,7 @@ def compute_z_value(
     feature: Dict[str, Any],
     df_calib: pd.DataFrame,
     decimals: int = 6,
-    plot: bool = False
+    plot_path: str = None,
 ) -> Dict[str, float]:
     """
     Compute three separate z-scores:
@@ -50,6 +51,8 @@ def compute_z_value(
     decimals
         Number of decimal places to round the output z-scores.
 
+    plot_path : str, optional
+        If provided, save a plot visualizing the calibration z-scores.
     Returns
     -------
     Dict[str, float]
@@ -99,14 +102,14 @@ def compute_z_value(
     z_all = np.sum([calibration_z, timing_z, level_z])
 
     # Optional plot
-    if plot:
+    if plot_path:
         x_fitted = np.linspace(0, 1, n)
         fitted_func = interp1d(x_fitted, fitted)
         df_calib_scaled = df_calib.copy()
         df_calib_scaled["time"] = df_calib_scaled["time"] / df_calib_scaled["time"].max()
         fitted_at_exp_times = fitted_func(df_calib_scaled["time"])
 
-        plt.figure(figsize=(11, 9))
+        plt.figure(figsize=(10, 7))
         plt.errorbar(df_calib_scaled["time"], df_calib_scaled["mean"], yerr=df_calib_scaled["sd"],
                      fmt='o', capsize=4, label="Experimental", zorder=2, lw=2)
         plt.plot(x_fitted, fitted, label="Fitted polynomial", color='orange', alpha=0.8, zorder=1, lw=2.5)
@@ -120,15 +123,16 @@ def compute_z_value(
                      f"z={z**2:.2f}",
                      color="red", fontsize=14, ha='left', va='center')
 
-        plt.xlabel("Normalized Time", fontsize=18)
-        plt.ylabel("DLC proportion Mean value ± SD", fontsize=18)
-        plt.xticks(fontsize=18)
-        plt.yticks(fontsize=18)
+        plt.xlabel("Normalized Time", fontsize=16)
+        plt.ylabel("DLC proportion Mean value ± SD", fontsize=16)
+        plt.xticks(fontsize=16)
+        plt.yticks(fontsize=16)
         plt.title("Z-score Calibration Visualization")
         plt.legend()
         plt.grid(True)
         plt.tight_layout()
-        plt.show()
+        plt.savefig(plot_path, bbox_inches='tight')
+        plt.close()
 
     return {
         "z_calibration": round(calibration_z, decimals),
@@ -141,10 +145,10 @@ def compute_z_value(
 def find_best_fit(
     mat: np.ndarray,
     kernel_size: int = None,
-    plot: bool = False,
     R2_MIN: float = 0.7,
     NMSE_MAX: float = 0.3,
-    decimals: int = 10
+    decimals: int = 10,
+    plot_path: str = None
 ) -> Dict[str, Any]:
     """
     Fit candidate models to a 1D trace, reject those that either
@@ -163,7 +167,7 @@ def find_best_fit(
         where μ is the mean of y.
         – Indicates fraction of variance in y explained by the model.
         – R² → 1 means the model captures nearly all variability; R² → 0 means it explains none;
-          R² < 0 means it’s worse than a constant predictor at μ.
+          R² < 0 means it's worse than a constant predictor at μ.
 
     Normalized MSE (NMSE):
         NMSE = MSE / Var(y)
@@ -244,11 +248,11 @@ def find_best_fit(
         except Exception:
             continue
 
-    # 4) Optionally, plot all fits
-    if plot:
-        plt.figure(figsize=(11, 9))
+    # 4) Optionally, plot all fits (without showing)
+    if plot_path:
+        plt.figure(figsize=(10, 7))
         plt.plot(x, mat, alpha=0.3, label='Raw')
-        plt.plot(x, sm,    linewidth=2, label=f'Smoothed (k={k})')
+        plt.plot(x, sm, linewidth=2, label=f'Smoothed (k={k})')
         for rec in records:
             style = '-' if rec['fit_func']==best['fit_func'] else '--'
             plt.plot(x, models[rec['fit_func']][0](x,*rec['fit_params']),
@@ -258,11 +262,14 @@ def find_best_fit(
                   f"R²={best['fit_r2']:.2f}, "
                   f"NMSE={best['fit_nmse']:.2f})"
                   )
-        plt.xlabel('Timepoint', fontsize=18)
-        plt.ylabel('Proportion of D-loops', fontsize=18)
-        plt.xticks(fontsize=18)
-        plt.yticks(fontsize=18)
-        plt.legend(); plt.tight_layout(); plt.show()
+        plt.xlabel('Timepoint', fontsize=16)
+        plt.ylabel('Proportion of D-loops', fontsize=16)
+        plt.xticks(fontsize=16)
+        plt.yticks(fontsize=16)
+        plt.legend()
+        plt.tight_layout()
+        plt.savefig(plot_path, bbox_inches='tight')
+        plt.close()
 
     return best
 
@@ -452,7 +459,6 @@ def poly_features_from_coeffs(coeffs, x_domain, decimals=5):
         }
         All x and y values are plain Python floats, rounded to `decimals`.
     """
-    import numpy as np
 
     # Build a numpy polynomial object, reversing coeff order
     # because np.poly1d expects highest-degree first.
