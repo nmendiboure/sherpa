@@ -3,64 +3,12 @@ Utility functions for genomic sequence analysis and simulation accessories tasks
 """
 
 import os
-import re
 import sys
 
 import numpy as np
 from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
-
-
-def find_kmers_original(sequence: Seq | str, kmer: Seq | str) -> list[int]:
-    """
-    Find all starting positions of a k-mer in a sequence using regular expressions.
-    This method finds overlapping occurrences.
-
-    Parameters:
-    -----------
-    sequence : Seq | str
-        The sequence to search in.
-    kmer : Seq | str
-        The k-mer to search for.
-
-    Returns:
-    --------
-    list[int]
-        A list of starting positions where the k-mer occurs.
-    """
-    pattern = r"(?=(" + re.escape(str(kmer)) + r"))"
-    return [m.start() for m in re.finditer(pattern, str(sequence))]
-
-
-def find_kmers_find(sequence: Seq | str, kmer: Seq | str) -> list[int]:
-    """
-    Find all starting positions of a k-mer in a sequence using the str.find() method.
-    This method finds overlapping occurrences.
-
-    Parameters:
-    -----------
-    sequence : Seq | str
-        The sequence to search in.
-    kmer : Seq | str
-        The k-mer to search for.
-
-    Returns:
-    --------
-    list[int]
-        A list of starting positions where the k-mer occurs.
-    """
-    seq_str = str(sequence)
-    kmer_str = str(kmer)
-    positions: list[int] = []
-    current = 0
-    while current < len(seq_str):
-        index = seq_str.find(kmer_str, current)
-        if index == -1:
-            break
-        positions.append(index)
-        current = index + 1
-    return positions
 
 
 def find_kmers_index(sequence: Seq | str, kmer: Seq | str) -> list[int]:
@@ -95,151 +43,12 @@ def find_kmers_index(sequence: Seq | str, kmer: Seq | str) -> list[int]:
     return positions
 
 
-def find_closest_lower(array: np.ndarray | list, value: int, default: int = 0) -> int:
-    """
-    Find the closest lower value in the array that is less than the given value.
-
-    Parameters:
-    ----------
-    array : np.ndarray or list
-        Input array to search in.
-    value : int
-        Reference value.
-    default : int
-        Value to return if no lower value is found (default: 0).
-
-    Returns:
-    -------
-    int
-        Closest lower value or default if none found.
-    """
-    array = np.asarray(array)
-    lower = array[array < value]
-    return lower.max() if lower.size > 0 else default
-
-
-def find_closest_upper(array: np.ndarray | list, value: int, default: int = 100_000) -> int:
-    """
-    Find the closest upper value in the array that is greater than the given value.
-
-    Parameters:
-    ----------
-    array : np.ndarray or list
-        Input array to search in.
-    value : int
-        Reference value.
-    default : int
-        Value to return if no upper value is found (default: 100000).
-
-    Returns:
-    -------
-    int
-        Closest upper value or default if none found.
-    """
-    array = np.asarray(array)
-    upper = array[array > value]
-    return upper.min() if upper.size > 0 else default
-
-
-def get_fixed_params_from_dict(params: dict[str, int|float]) -> dict[str, int|float]:
-    """
-    Returns a dictionary with fixed parameters.
-    """
-    fixed_params = {k: v for k, v in params.items() if not isinstance(v, list)}
-    return fixed_params
-
-
 def get_variable_params_from_dict(params: dict[str, int|float]) -> dict[str, list[int|float]]:
     """
     Returns a dictionary with variable parameters.
     """
     variable_params = {k: v for k, v in params.items() if isinstance(v, list)}
     return variable_params
-
-
-def generate_kmers_set(sequence: Seq | str, kmer_size: int) -> set[Seq | str]:
-    """
-    Generate a set of k-mers of given size from the input sequence.
-    Duplicates are automatically removed.
-
-    Parameters:
-    -----------
-    sequence : Seq | str
-        Input sequence.
-    kmer_size : int
-        Size of each k-mer.
-
-    Returns:
-    --------
-    set[Seq | str]
-        A set of k-mers.
-    """
-    if isinstance(sequence, str):
-        return {sequence[i: i + kmer_size] for i in range(len(sequence) - kmer_size + 1)}
-    elif isinstance(sequence, Seq):
-        return {Seq(sequence[i: i + kmer_size]) for i in range(len(sequence) - kmer_size + 1)}
-    else:
-        raise TypeError("Unsupported sequence type. Expected str or Bio.Seq.Seq.")
-
-
-def generate_kmers_dict(sequence: Seq | str, kmer_size: int) -> dict[int, Seq | str]:
-    """
-    Generate a dictionary of k-mers of given size from the input sequence.
-    Keys are starting indices and values are the corresponding k-mers.
-    Duplicates are kept.
-
-    Parameters:
-    -----------
-    sequence : Seq | str
-        Input sequence.
-    kmer_size : int
-        Size of each k-mer.
-
-    Returns:
-    --------
-    dict[int, Seq | str]
-        A dictionary mapping starting index to the k-mer.
-    """
-    if isinstance(sequence, str):
-        return {i: sequence[i: i + kmer_size] for i in range(len(sequence) - kmer_size + 1)}
-    elif isinstance(sequence, Seq):
-        return {i: Seq(sequence[i: i + kmer_size]) for i in range(len(sequence) - kmer_size + 1)}
-    else:
-        raise TypeError("Unsupported sequence type. Expected str or Bio.Seq.Seq.")
-
-
-def generate_kmers_original(sequence: Seq | str, kmer_size: int, unique: bool = True) -> list[Seq | str]:
-    """
-    Generate a list of k-mers from the input sequence using an alternative approach.
-
-    Parameters:
-    -----------
-    sequence : Seq | str
-        Input sequence.
-    kmer_size : int
-        Size of each k-mer.
-    unique : bool, optional
-        If True, only unique k-mers are kept (default: True). 
-        If False, all k-mers (including duplicates) are returned.
-
-    Returns:
-    --------
-    list[Seq | str]
-        A list of k-mers.
-    """
-    kmers: list[Seq | str] = []
-    start = kmer_size - 1
-    for i in range(start, len(sequence)):
-        if isinstance(sequence, Seq):
-            current_kmer = Seq(sequence[i - start: i + 1])
-        else:
-            current_kmer = sequence[i - start: i + 1]
-        if unique:
-            if current_kmer not in kmers:
-                kmers.append(current_kmer)
-        else:
-            kmers.append(current_kmer)
-    return kmers
 
 
 def is_debug(debug_module_name: str = "pydevd") -> bool:
@@ -335,25 +144,6 @@ def smooth_data(data: np.ndarray | list, width: int) -> np.ndarray:
         raise ValueError("Window width must be positive.")
     window = np.ones(width) / width
     return np.convolve(data, window, mode='same')
-
-
-def reverse_complement(sequence: Seq | str) -> Seq:
-    """
-    Return the reverse complement of a given sequence.
-
-    Parameters:
-    -----------
-    sequence : Seq | str
-        Input sequence as a Bio.Seq.Seq object or a string.
-
-    Returns:
-    --------
-    Seq
-        The reverse complement of the sequence.
-    """
-    if isinstance(sequence, str):
-        sequence = Seq(sequence)
-    return sequence.reverse_complement()
 
 
 def write_extract_script(path: str) -> None:
