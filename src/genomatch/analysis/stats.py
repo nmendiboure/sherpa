@@ -12,7 +12,7 @@ import yaml
 import genomatch.utils as utils
 
 
-def plot_dloop_specs_heatmap(
+def plot_metrics_heatmap(
     df: pd.DataFrame,
     output_dir: str,
     params: List[str],
@@ -85,7 +85,7 @@ def plot_dloop_specs_heatmap(
         fig.tight_layout()
 
 
-        output_path = os.path.join(output_dir, f"heatmaps_dloop_specs_{x_param}{y_param}.pdf")
+        output_path = os.path.join(output_dir, f"heatmaps_dloop_specs_{x_param}_{y_param}.pdf")
         plt.savefig(output_path, bbox_inches='tight')
 
         print(f"Saved heatmaps to {output_path}")
@@ -104,9 +104,9 @@ def main(batch_dir: str, metrics_to_plot: List[str], force: bool = True):
     print(f"Found {len(avail_uids)}/{len(all_uids)} simulations (missing {len(set(all_uids)-set(avail_uids))})")
 
     # prepare output directory
-    output_dir = os.path.join(batch_dir, 'dloops_stats')
+    output_dir = os.path.join(batch_dir, 'stats_analysis')
     os.makedirs(output_dir, exist_ok=True)
-    df_output_name = f"d_loop_specs.tsv"
+    df_output_name = f"summary_metrics_stats.tsv"
 
     # Load YAML configuration
     yaml_file = [f for f in os.listdir(batch_dir) if f.endswith('.yaml')][0]
@@ -193,7 +193,7 @@ def main(batch_dir: str, metrics_to_plot: List[str], force: bool = True):
         rank_path = os.path.join(output_dir, df_output_name)
         df_dloop_specs.to_csv(rank_path, sep='\t', index=True)
 
-    plot_dloop_specs_heatmap(
+    plot_metrics_heatmap(
         df=df_dloop_specs,
         output_dir=output_dir,
         params=list(params_of_interest.keys()),
@@ -201,10 +201,8 @@ def main(batch_dir: str, metrics_to_plot: List[str], force: bool = True):
     )
 
 
-
-
 if __name__ == '__main__':
-    batch_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-04-29-13-46-42"
+    batch_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-06-26-12-07-13"
     metrics_list = [
         "avg_dloop_size",
         "n_dloops",
@@ -212,4 +210,4 @@ if __name__ == '__main__':
         "dloop_rate"
     ]
 
-    main(batch_dir, metrics_list, force=False)
+    main(batch_dir, metrics_list, force=True)

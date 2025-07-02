@@ -135,7 +135,7 @@ def compute_z_value(
                 arrowprops=dict(arrowstyle="<->", color="red", lw=2),
             )
             plt.text(x + 0.01, (y_true + y_fit) / 2,
-                     f"z={z**2:.2f}",
+                     f"z={z:.2f}",
                      color="red", fontsize=14, ha='left', va='center')
 
         plt.xlabel("Normalized Time", fontsize=16)
@@ -301,7 +301,7 @@ def func_gauss(x: np.ndarray, a: float, b: float, mu: float, sigma: float) -> np
 def plot_2d_z_score_fitting(
     df: pd.DataFrame,
     output_dir: str,
-    params: list[str],
+    params: Dict,
     criteria: List[Tuple[str, str]] = None,
     top_n: int = 10,
     log_axes: bool = False,
@@ -320,12 +320,14 @@ def plot_2d_z_score_fitting(
         nrows = math.ceil(n / ncols)
 
     n_params = len(params)
+    params_names = list(params.keys())
+
     if n_params > 2:
-        comb = [(params[i], params[j]) for i in range(n_params) for j in range(i + 1, n_params)]
+        comb = [(params_names[i], params_names[j]) for i in range(n_params) for j in range(i + 1, n_params)]
     elif n_params < 2:
         raise ValueError("At least two parameters are required for 2D plotting.")
     else:
-        comb = [(params[0], params[1])]
+        comb = [(params_names[0], params_names[1])]
 
     for i, (k1, k2) in enumerate(comb):
 
@@ -393,6 +395,7 @@ def plot_2d_z_score_fitting(
                 ax.set_xticks(x_vals)
                 ax.set_yticks(y_vals)
 
+
             ax.tick_params(axis='x', rotation=90, labelsize=8)
             ax.grid(True, linestyle='--', alpha=0.3)
 
@@ -406,8 +409,8 @@ def plot_2d_z_score_fitting(
         for ax in axes[n:]:
             ax.axis('off')
 
-        plt.tight_layout()
         # Save the figure
+        plt.tight_layout(rect=[0, 0.03, 1, 0.95])  # Leave space for the suptitle
         output_path = os.path.join(output_dir, f"dlc_z_score_plot_{k1}_{k2}.pdf")
         plt.savefig(output_path, bbox_inches='tight')
         plt.close()
@@ -629,7 +632,7 @@ def main(
 
     plot_2d_z_score_fitting(
         df=df_fit,
-        params=list(params_of_interest.keys()),
+        params=params_of_interest,
         output_dir=output_dir,
         criteria=[
             ('z_calib_sum', 'ascending'),
@@ -644,7 +647,7 @@ def main(
 
 
 if __name__ == '__main__':
-    root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-04-29-13-46-42"
+    root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-06-26-12-07-13"
 
     # experimental point from WT DLC
     df_exp_dlc_1 = pd.DataFrame({
