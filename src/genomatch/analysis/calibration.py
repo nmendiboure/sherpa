@@ -406,10 +406,11 @@ def plot_2d_z_score_fitting(
         for ax in axes[n:]:
             ax.axis('off')
 
-        plt.tight_layout(rect=[0, 0, 1, 0.95])
+        plt.tight_layout()
         # Save the figure
         output_path = os.path.join(output_dir, f"dlc_z_score_plot_{k1}_{k2}.pdf")
         plt.savefig(output_path, bbox_inches='tight')
+        plt.close()
 
 
 def poly_features_from_coeffs(coeffs, x_domain, decimals=5):
