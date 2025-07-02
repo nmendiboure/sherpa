@@ -5,11 +5,10 @@ import numpy as np
 import pandas as pd
 import yaml
 
-import genomatch.analysis.methods as mtd
 import genomatch.utils as utils
 
 
-def get_dloops_quantitative_infos(
+def main(
         batch_dir: str,
         verbose: bool = False
 ):
@@ -31,8 +30,8 @@ def get_dloops_quantitative_infos(
     params_of_interest = utils.get_variable_params_from_dict(params)
 
     # Metadata
-    filament_name = mtd.get_filament_info(cfg)['name']
-    donors = mtd.get_donors_info(cfg)
+    filament_name = cfg["filament"]["name"]
+
 
     # Process each simulation dloop data
     res = {}
@@ -91,7 +90,7 @@ def get_dloops_quantitative_infos(
         if verbose:
             print(f"{simu} :: successfully catched dloop data")
 
-    df_dloop_specs = mtd.rank_simulations(
+    df_dloop_specs = utils.rank_simulations(
         res,
         criteria=[
             ("avg_dloop_size", "descending"),
@@ -110,4 +109,4 @@ def get_dloops_quantitative_infos(
 if __name__ == '__main__':
     batch_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-06-26-12-07-13/"
 
-    get_dloops_quantitative_infos(batch_dir,  verbose=True)
+    main(batch_dir,  verbose=True)

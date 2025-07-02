@@ -1,11 +1,14 @@
 """
 Utility functions for genomic sequence analysis and simulation accessories tasks.
 """
+from __future__ import annotations
 
 import os
 import sys
+from typing import Dict, Tuple, List
 
 import numpy as np
+import pandas as pd
 from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
@@ -192,3 +195,28 @@ echo "Extraction completed."
 
     with open(path, "w", encoding="utf-8") as f:
         f.write(script)
+
+
+def rank_simulations(
+    records: Dict[any, any],
+    criteria: List[Tuple[str, str]],
+) -> pd.DataFrame:
+    """
+    Sort a list of dict-records by given criteria.
+    - criteria: in the forme list (criteria, ascending / descending)
+    """
+    df = pd.DataFrame(records).T
+
+    # Sort by criteria
+    cols = []
+    ascend = []
+    for col, order in criteria:
+        if order not in ('ascending', 'descending'):
+            raise ValueError(f"Invalid order '{order}' for column '{col}'. Use 'ascending' or 'descending'.")
+        if col not in df.columns:
+            raise KeyError(f"Column '{col}' not found in records.")
+        cols.append(col)
+        ascend.append(order == 'ascending')
+
+    sorted_df = df.sort_values(by=cols, ascending=ascend, kind='mergesort')
+    return sorted_df
