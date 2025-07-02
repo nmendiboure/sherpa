@@ -107,6 +107,6 @@ def main(
 
 
 if __name__ == '__main__':
-    batch_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-06-26-12-07-13/"
+    batch_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-04-29-13-46-42"
 
     main(batch_dir,  verbose=True)

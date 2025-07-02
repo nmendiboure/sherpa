@@ -32,6 +32,7 @@ def compute_z_value(
     df_calib: pd.DataFrame,
     decimals: int = 6,
     plot_path: str = None,
+    n_hours: int = 8,
 ) -> Dict[str, float]:
     """
     Compute three separate z-scores:
@@ -48,9 +49,11 @@ def compute_z_value(
           - 'maxima': list of (idx, value) tuples
           - 'inflections': list of x positions
     df_calib : pd.DataFrame
-        Calibration DataFrame with columns ['time', 'mean', 'sd'].
+        Calibration DataFrame with columns ['time_frac', 'mean', 'sd'].
     decimals
         Number of decimal places to round the output z-scores.
+    n_hours:
+        Total number of hours we aim to simulate.
 
     plot_path : str, optional
         If provided, save a plot visualizing the calibration z-scores.
@@ -61,13 +64,19 @@ def compute_z_value(
     n = fitted.size
     denom = n - 1
 
+    z_res = {}
+
     # 1) Calibration z-score (sum of squared z's at each timepoint)
     z_calib_vals = []
     for _, row in df_calib.iterrows():
-        t, m, s = row['time'], row['mean'], row['sd']
+        t, m, s = row['time_frac'], row['mean'], row['sd']
         idx = int(t * denom)
-        z_calib_vals.append((fitted[idx] - m) / s)
-    calibration_z = float(np.sum(np.square(z_calib_vals)))
+        z = ((fitted[idx] - m) / s) ** 2 if s > 0 else np.nan
+        i = int(row["time_hour"])
+        z_res[f"z_calib_{i}_{n_hours}"] = z
+        z_calib_vals.append(z)
+
+    z_res["z_calib_sum"] = sum(z_calib_vals)
 
     # 2) Determine peak or inflection
     simu_peak_idx: Optional[int] = None
@@ -82,7 +91,7 @@ def compute_z_value(
     if simu_peak_idx is not None:
         # find exact peak value
         exp_peak_id= df_calib['mean'].idxmax()
-        exp_peak_frac = df_calib['time'].iloc[exp_peak_id]
+        exp_peak_frac = df_calib['time_frac'].iloc[exp_peak_id]
         exp_peak_val = df_calib['mean'].iloc[exp_peak_id]
         exp_peak_sd = df_calib['sd'].iloc[exp_peak_id]
 
@@ -94,28 +103,29 @@ def compute_z_value(
         timing_sd = 0.15
         timing_z = (simu_peak_tp_frac - exp_peak_frac) / timing_sd
 
-        level_z = float(np.square(level_z))
-        timing_z = float(np.square(timing_z))
-    else:
-        level_z = 0.0
-        timing_z = 0.0
+        z_res["z_peak_time"] = timing_z * timing_z
+        z_res["z_peak_level"] = level_z * level_z
 
-    z_all = np.sum([calibration_z, timing_z, level_z])
+    else:
+        z_res["z_peak_time"] = np.nan
+        z_res["z_peak_level"] = np.nan
+
+    z_res["z_all"] = z_res["z_calib_sum"] + z_res["z_peak_time"] + z_res["z_peak_level"]
 
     # Optional plot
     if plot_path:
         x_fitted = np.linspace(0, 1, n)
         fitted_func = interp1d(x_fitted, fitted)
         df_calib_scaled = df_calib.copy()
-        df_calib_scaled["time"] = df_calib_scaled["time"] / df_calib_scaled["time"].max()
-        fitted_at_exp_times = fitted_func(df_calib_scaled["time"])
+        df_calib_scaled["time_frac"] = df_calib_scaled["time_frac"] / df_calib_scaled["time_frac"].max()
+        fitted_at_exp_times = fitted_func(df_calib_scaled["time_frac"])
 
         plt.figure(figsize=(10, 7))
-        plt.errorbar(df_calib_scaled["time"], df_calib_scaled["mean"], yerr=df_calib_scaled["sd"],
+        plt.errorbar(df_calib_scaled["time_frac"], df_calib_scaled["mean"], yerr=df_calib_scaled["sd"],
                      fmt='o', capsize=4, label="Experimental", zorder=2, lw=2)
         plt.plot(x_fitted, fitted, label="Fitted polynomial", color='orange', alpha=0.8, zorder=1, lw=2.5)
 
-        for x, y_true, y_fit, z in zip(df_calib_scaled["time"], df_calib_scaled["mean"], fitted_at_exp_times, z_calib_vals):
+        for x, y_true, y_fit, z in zip(df_calib_scaled["time_frac"], df_calib_scaled["mean"], fitted_at_exp_times, z_calib_vals):
             plt.annotate(
                 "", xy=(x, y_fit), xytext=(x, y_true),
                 arrowprops=dict(arrowstyle="<->", color="red", lw=2),
@@ -135,12 +145,7 @@ def compute_z_value(
         plt.savefig(plot_path, bbox_inches='tight')
         plt.close()
 
-    return {
-        "z_calibration": round(calibration_z, decimals),
-        "z_peak_time": round(timing_z, decimals),
-        "z_peak_level": round(level_z, decimals),
-        "z_all": round(z_all, decimals)
-    }
+    return {k: round(v, decimals) for k, v in z_res.items()}
 
 
 def find_best_fit(
@@ -493,7 +498,7 @@ def main(
     df_rank_inter = utils.rank_simulations(
         res,
         criteria=[
-            ('z_calibration', 'ascending'),
+            ('z_calib_sum', 'ascending'),
             ('fit_r2', 'descending'),
             ("fit_nmse", 'ascending'),
         ],
@@ -507,23 +512,26 @@ def main(
     df_rank_inter.to_csv(rank_path, sep='\t', index=True)
 
 if __name__ == '__main__':
-    root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-06-26-12-07-13/"
+    root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-04-29-13-46-42"
 
     # experimental point from WT DLC
     df_exp_dlc_1 = pd.DataFrame({
-        "time": [0.125, 0.25, 0.5, 0.75, 1],
+        "time_hour": [1, 2, 4, 6, 8],
+        "time_frac": [0.125, 0.25, 0.5, 0.75, 1],
         "mean": [0.001305, 0.005641, 0.01078, 0.004597, 0.001573],
         "sd": [0.0009829, 0.002269, 0.004183, 0.002685, 0.0005268],
     })
 
     df_exp_dlc_2 = pd.DataFrame({
-        "time": [0.25, 0.375, 0.5, 0.75],
+        "time_hour": [2, 3, 4, 6],
+        "time_frac": [0.25, 0.375, 0.5, 0.75],
         "mean": [0.0045334, 0.0063874, 0.005572, 0.002889],
         "sd": [0.001061, 0.0012735, 0.001736, 0.00073327],
     })
 
     df_exp_dlc_merged = pd.DataFrame({
-        "time": [0.125, 0.25, 0.375, 0.5, 0.75, 1.0],
+        "time_hour": [1, 2, 3, 4, 6, 8],
+        "time_frac": [0.125, 0.25, 0.375, 0.5, 0.75, 1.0],
         "mean": [0.00105, 0.0045, 0.0064, 0.0056, 0.0029, 0.00096],
         "sd": [0.00098, 0.00106, 0.00127, 0.00174, 0.00073, 0.0005],
     })
