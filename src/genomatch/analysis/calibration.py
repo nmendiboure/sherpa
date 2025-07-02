@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import os
 from typing import Dict, Any, List, Tuple, Optional
 
@@ -10,6 +11,9 @@ import yaml
 from scipy.interpolate import interp1d
 from scipy.optimize import curve_fit
 from scipy.signal import convolve
+from matplotlib.colors import LogNorm, Normalize
+from matplotlib.ticker import LogFormatterMathtext
+from matplotlib.ticker import ScalarFormatter
 
 import genomatch.utils as utils
 
@@ -294,6 +298,120 @@ def func_gauss(x: np.ndarray, a: float, b: float, mu: float, sigma: float) -> np
     return a + b * np.exp(-0.5 * ((x - mu) / sigma) ** 2)
 
 
+def plot_2d_z_score_fitting(
+    df: pd.DataFrame,
+    output_dir: str,
+    params: list[str],
+    criteria: List[Tuple[str, str]] = None,
+    top_n: int = 10,
+    log_axes: bool = False,
+    log_color: bool = False
+)-> None:
+
+    df = df[df['fit_func'].notnull()]
+
+    # Figure layout
+    n = len(criteria)
+    if n <= 3:
+        ncols = n
+        nrows = 1
+    else:
+        ncols = math.ceil(math.sqrt(n))
+        nrows = math.ceil(n / ncols)
+
+    n_params = len(params)
+    if n_params > 2:
+        comb = [(params[i], params[j]) for i in range(n_params) for j in range(i + 1, n_params)]
+    elif n_params < 2:
+        raise ValueError("At least two parameters are required for 2D plotting.")
+    else:
+        comb = [(params[0], params[1])]
+
+    for i, (k1, k2) in enumerate(comb):
+
+        # Axis tick values
+        x_vals = sorted(df[k1].unique())
+        y_vals = sorted(df[k2].unique())
+
+        fig, axes = plt.subplots(nrows, ncols, figsize=(6 * ncols, 6 * nrows), sharex=True, sharey=True)
+        axes = axes.flatten()
+
+        # Global title
+        title = f"{k1} vs {k2}"
+        if n_params > 2:
+            title += f"   ({', '.join([f'{p}={df[p].iloc[0]}' for p in params if p not in (k1, k2)])})"
+
+        fig.suptitle(title, fontsize=16)
+        # Formatter for scientific notation on axes
+        for ax, (col, order) in zip(axes, criteria):
+            ascending = (order == 'ascending')
+
+            # compute per‐metric colormap normalization
+            vals = df[col].values
+            if log_color:
+                norm = LogNorm(vmin=vals.min(), vmax=vals.max())
+            else:
+                norm = Normalize(vmin=vals.min(), vmax=vals.max())
+
+            sc = ax.scatter(
+                df[k1], df[k2],
+                c=df[col],
+                cmap='viridis',
+                norm=norm,
+                s=80, edgecolor='k', alpha=0.8
+            )
+
+            # Highlight top_n points
+            df_top = df.sort_values(by=col, ascending=ascending).head(top_n)
+            ax.scatter(
+                df_top[k1], df_top[k2],
+                facecolors='none', edgecolors='red',
+                s=140, linewidths=2,
+                label=f"Top {top_n}"
+            )
+
+            # Title and labels
+            note = 'lower is better' if ascending else 'higher is better'
+            ax.set_title(f"{col}\n({note})")
+            ax.set_xlabel(k1)
+            ax.set_ylabel(k2)
+
+            # Log-scale axes if requested
+            if log_axes:
+                ax.set_xscale('log')
+                ax.set_yscale('log')
+                ax.set_xticks(x_vals)
+                ax.set_yticks(y_vals)
+
+                # create a ScalarFormatter that always uses scientific notation
+                fmt = ScalarFormatter()
+                fmt.set_scientific(True)
+                fmt.set_powerlimits((-3, 3))  # only switch to 1e‐notation when abs(exp)>=3
+                ax.xaxis.set_major_formatter(fmt)
+                ax.yaxis.set_major_formatter(fmt)
+            else:
+                ax.set_xticks(x_vals)
+                ax.set_yticks(y_vals)
+
+            ax.tick_params(axis='x', rotation=90, labelsize=8)
+            ax.grid(True, linestyle='--', alpha=0.3)
+
+            # Colorbar with log formatter if requested
+            cb = fig.colorbar(sc, ax=ax, shrink=0.8, format=LogFormatterMathtext() if log_color else None)
+            cb.set_label(col)
+
+            ax.legend(loc='upper right')
+
+        # Hide unused subplots
+        for ax in axes[n:]:
+            ax.axis('off')
+
+        plt.tight_layout(rect=[0, 0, 1, 0.95])
+        # Save the figure
+        output_path = os.path.join(output_dir, f"dlc_z_score_plot_{k1}_{k2}.pdf")
+        plt.savefig(output_path, bbox_inches='tight')
+
+
 def poly_features_from_coeffs(coeffs, x_domain, decimals=5):
     """
     Extract key polynomial features (local extrema and inflection points)
@@ -393,14 +511,15 @@ def main(
         donor_name: str,
         donor_id: int,
         exp_df: pd.DataFrame,
-        verbose: bool = False,
+        force: bool = False,
         plot = False,
+        log: bool = False,
 ):
 
     # Load simulation identifiers
     params_tsv = os.path.join(batch_dir, 'parameters-space.tsv')
-    df = pd.read_csv(params_tsv, sep='\t')
-    all_uids = df['uid'].tolist()
+    df_params = pd.read_csv(params_tsv, sep='\t')
+    all_uids = df_params['uid'].tolist()
     avail_uids = [int(d) for d in os.listdir(batch_dir) if (os.path.isdir(os.path.join(batch_dir, d))) and (d.isdigit())]
     print(f"Found {len(avail_uids)}/{len(all_uids)} simulations (missing {len(set(all_uids)-set(avail_uids))})")
 
@@ -410,6 +529,7 @@ def main(
     os.makedirs(output_dir, exist_ok=True)
     os.makedirs(os.path.join(output_dir, "best_fit_plots"), exist_ok=True)
     os.makedirs(os.path.join(output_dir, "z_score_plots"), exist_ok=True)
+    df_output_name = f"dlc_calibration_{donor_name}_z_scores.tsv"
 
     # Load YAML configuration
     yaml_file = [f for f in os.listdir(batch_dir) if f.endswith('.yaml')][0]
@@ -426,90 +546,101 @@ def main(
     # Metadata
     filament_name = cfg["filament"]["name"]
 
-    # Process each simulation once
-    res = {}
-    for simu in avail_uids:
-        s_params = {k: float(df[df['uid'] == simu][k].iloc[0]) for k in params_of_interest}
+    if os.path.exists(os.path.join(output_dir, df_output_name)) and not force:
+        df_fit = pd.read_csv(os.path.join(output_dir, df_output_name), sep='\t', index_col=0)
+        print(f"Results already exist at {os.path.join(output_dir, df_output_name)}. Use --force to overwrite.")
+    else:
+        print(f"Processing {len(avail_uids)} simulations for {donor_name}...")
 
-        res[simu] = {**s_params}
+        # Process each simulation once
+        res = {}
+        for simu in avail_uids:
+            s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in params_of_interest}
 
-        npz_path = os.path.join(batch_dir, str(simu), 'records', f"{filament_name}_aggregated.npz")
-        data = np.load(npz_path)
-        aggr_dlc = data[f'aggr_dlc']  # shape: (n_donors, n_timepoints)
+            res[simu] = {**s_params}
 
-        # ---------------------------
-        # Compute best fit
-        # -----------------------------
-        mat = aggr_dlc[donor_id]
-        best_fit = find_best_fit(
-            mat=mat,
-            kernel_size=default_kernel,
-            plot_path=os.path.join(output_dir, "best_fit_plots", f"{simu}_{donor_name}_best_fit.pdf") if plot else None,
-        )
+            npz_path = os.path.join(batch_dir, str(simu), 'records', f"{filament_name}_aggregated.npz")
+            data = np.load(npz_path)
+            aggr_dlc = data[f'aggr_dlc']  # shape: (n_donors, n_timepoints)
 
-        if not isinstance(best_fit["fit_func"], str):
-            features = {
-                'maxima': np.nan,
-                'minima': np.nan,
-                'inflections': np.nan,
-            }
-
-            z_scores = {
-                'z_calibration': np.nan,
-                'z_peak_time': np.nan,
-                'z_peak_level': np.nan,
-            }
-
-        else:
-            if best_fit['fit_func'].startswith('poly_'):
-                deg = int(best_fit['fit_func'].split('_')[1][0])
-                func = poly_func_generator(deg)
-            elif best_fit['fit_func'] == 'exp':
-                func = func_exp
-            else:
-                func = func_gauss
-            fitted = func(np.arange(n_tp), *best_fit['fit_params'])
-
-            features = poly_features_from_coeffs(best_fit['fit_params'], (0, n_tp - 1))
-
-            # ----------------------------
-            # Compute cost
-            # ----------------------------
-            z_scores = compute_z_value(
-                fitted=fitted,
-                feature=features,
-                df_calib=exp_df,
-                plot_path=os.path.join(output_dir, "z_score_plots", f"{simu}_{donor_name}_z_score.pdf") if plot else None,
+            # ---------------------------
+            # Compute best fit
+            # -----------------------------
+            mat = aggr_dlc[donor_id]
+            best_fit = find_best_fit(
+                mat=mat,
+                kernel_size=default_kernel,
+                plot_path=os.path.join(output_dir, "best_fit_plots", f"{simu}_{donor_name}_best_fit.pdf") if plot else None,
             )
 
+            if not isinstance(best_fit["fit_func"], str):
+                # Save results
+                res[simu].update(**best_fit)
 
-        # ----------------------------
-        # Save results
-        # ----------------------------
-        res[simu].update(**best_fit, **features, **z_scores)
+            else:
+                if best_fit['fit_func'].startswith('poly_'):
+                    deg = int(best_fit['fit_func'].split('_')[1][0])
+                    func = poly_func_generator(deg)
+                elif best_fit['fit_func'] == 'exp':
+                    func = func_exp
+                else:
+                    func = func_gauss
+                fitted = func(np.arange(n_tp), *best_fit['fit_params'])
 
-        if verbose:
+                features = poly_features_from_coeffs(best_fit['fit_params'], (0, n_tp - 1))
+
+                # ----------------------------
+                # Compute cost
+                # ----------------------------
+                z_scores = compute_z_value(
+                    fitted=fitted,
+                    feature=features,
+                    df_calib=exp_df,
+                    plot_path=os.path.join(output_dir, "z_score_plots", f"{simu}_{donor_name}_z_score.pdf") if plot else None,
+                )
+
+
+                # ----------------------------
+                # Save results
+                # ----------------------------
+                res[simu].update(**best_fit, **features, **z_scores)
+
             print(f"{simu} :: {donor_name} :: {best_fit['fit_func']}")
 
-    # ---------------------------
-    # Rank simulations
-    # -----------------------------
+        # ---------------------------
+        # Rank simulations
+        # -----------------------------
 
-    df_rank_inter = utils.rank_simulations(
-        res,
+        df_fit = utils.rank_simulations(
+            res,
+            criteria=[
+                ('z_calib_sum', 'ascending'),
+                ('fit_r2', 'descending'),
+                ("fit_nmse", 'ascending'),
+            ],
+        )
+
+        df_fit.drop(columns="fit_params", inplace=True)
+
+        # Save results
+        rank_path = os.path.join(output_dir, df_output_name)
+        df_fit.to_csv(rank_path, sep='\t', index=True)
+
+    plot_2d_z_score_fitting(
+        df=df_fit,
+        params=list(params_of_interest.keys()),
+        output_dir=output_dir,
         criteria=[
             ('z_calib_sum', 'ascending'),
             ('fit_r2', 'descending'),
-            ("fit_nmse", 'ascending'),
+            ('fit_nmse', 'ascending'),
         ],
+        top_n=10,
+        log_axes=log,
+        log_color=log,
     )
 
-    df_rank_inter.drop(columns="fit_params", inplace=True)
 
-    # Save results
-    filename = f"dlc_calibration_{donor_name}_z_scores.tsv"
-    rank_path = os.path.join(output_dir, filename)
-    df_rank_inter.to_csv(rank_path, sep='\t', index=True)
 
 if __name__ == '__main__':
     root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-04-29-13-46-42"
@@ -545,6 +676,7 @@ if __name__ == '__main__':
         donor_id=lys2[0],
         donor_name=lys2[1],
         exp_df=lys2[2],
-        verbose=True,
-        plot=True
+        force=False,
+        plot=True,
+        log=False
     )
