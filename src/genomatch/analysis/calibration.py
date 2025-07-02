@@ -299,13 +299,16 @@ def func_gauss(x: np.ndarray, a: float, b: float, mu: float, sigma: float) -> np
 
 
 def plot_2d_z_score_fitting(
-    df: pd.DataFrame,
-    output_dir: str,
-    params: Dict,
-    criteria: List[Tuple[str, str]] = None,
-    top_n: int = 10,
-    log_axes: bool = False,
-    log_color: bool = False
+        df: pd.DataFrame,
+        output_dir: str,
+        k1: str,
+        k2: str,
+        k3: str = None,
+        k3_val: float | int = None,
+        criteria: List[Tuple[str, str]] = None,
+        top_n: int = 10,
+        log_axes: bool = False,
+        log_color: bool = False
 )-> None:
 
     df = df[df['fit_func'].notnull()]
@@ -319,101 +322,94 @@ def plot_2d_z_score_fitting(
         ncols = math.ceil(math.sqrt(n))
         nrows = math.ceil(n / ncols)
 
-    n_params = len(params)
-    params_names = list(params.keys())
 
-    if n_params > 2:
-        comb = [(params_names[i], params_names[j]) for i in range(n_params) for j in range(i + 1, n_params)]
-    elif n_params < 2:
-        raise ValueError("At least two parameters are required for 2D plotting.")
+    # Axis tick values
+    x_vals = sorted(df[k1].unique())
+    y_vals = sorted(df[k2].unique())
+
+    fig, axes = plt.subplots(nrows, ncols, figsize=(6 * ncols, 6 * nrows), sharex=True, sharey=True)
+    axes = axes.flatten()
+
+    # Global title
+    title = f"{k1} vs {k2}"
+    if k3:
+        title += f"(filtered by {k3}={k3_val})"
+
+    fig.suptitle(title, fontsize=16)
+    # Formatter for scientific notation on axes
+    for ax, (col, order) in zip(axes, criteria):
+        ascending = (order == 'ascending')
+
+        # compute per‐metric colormap normalization
+        vals = df[col].values
+        if log_color:
+            norm = LogNorm(vmin=vals.min(), vmax=vals.max())
+        else:
+            norm = Normalize(vmin=vals.min(), vmax=vals.max())
+
+        sc = ax.scatter(
+            df[k1], df[k2],
+            c=df[col],
+            cmap='viridis',
+            norm=norm,
+            s=80, edgecolor='k', alpha=0.8
+        )
+
+        # Highlight top_n points
+        df_top = df.sort_values(by=col, ascending=ascending).head(top_n)
+        ax.scatter(
+            df_top[k1], df_top[k2],
+            facecolors='none', edgecolors='red',
+            s=140, linewidths=2,
+            label=f"Top {top_n}"
+        )
+
+        # Title and labels
+        note = 'lower is better' if ascending else 'higher is better'
+        ax.set_title(f"{col}\n({note})")
+        ax.set_xlabel(k1)
+        ax.set_ylabel(k2)
+
+        # Log-scale axes if requested
+        if log_axes:
+            ax.set_xscale('log')
+            ax.set_yscale('log')
+            ax.set_xticks(x_vals)
+            ax.set_yticks(y_vals)
+
+            # create a ScalarFormatter that always uses scientific notation
+            fmt = ScalarFormatter()
+            fmt.set_scientific(True)
+            fmt.set_powerlimits((-3, 3))  # only switch to 1e‐notation when abs(exp)>=3
+            ax.xaxis.set_major_formatter(fmt)
+            ax.yaxis.set_major_formatter(fmt)
+        else:
+            ax.set_xticks(x_vals)
+            ax.set_yticks(y_vals)
+
+
+        ax.tick_params(axis='x', rotation=90, labelsize=8)
+        ax.grid(True, linestyle='--', alpha=0.3)
+
+        # Colorbar with log formatter if requested
+        cb = fig.colorbar(sc, ax=ax, shrink=0.8, format=LogFormatterMathtext() if log_color else None)
+        cb.set_label(col)
+
+        ax.legend(loc='upper right')
+
+    # Hide unused subplots
+    for ax in axes[n:]:
+        ax.axis('off')
+
+    # Save the figure
+    plt.tight_layout(rect=[0, 0.03, 1, 0.95])  # Leave space for the suptitle
+    if k3:
+        output_path = os.path.join(output_dir, f"dlc_z_score_plot_{k1}_{k2}_for_{k3}_{k3_val}.pdf")
     else:
-        comb = [(params_names[0], params_names[1])]
-
-    for i, (k1, k2) in enumerate(comb):
-
-        # Axis tick values
-        x_vals = sorted(df[k1].unique())
-        y_vals = sorted(df[k2].unique())
-
-        fig, axes = plt.subplots(nrows, ncols, figsize=(6 * ncols, 6 * nrows), sharex=True, sharey=True)
-        axes = axes.flatten()
-
-        # Global title
-        title = f"{k1} vs {k2}"
-        if n_params > 2:
-            title += f"   ({', '.join([f'{p}={df[p].iloc[0]}' for p in params if p not in (k1, k2)])})"
-
-        fig.suptitle(title, fontsize=16)
-        # Formatter for scientific notation on axes
-        for ax, (col, order) in zip(axes, criteria):
-            ascending = (order == 'ascending')
-
-            # compute per‐metric colormap normalization
-            vals = df[col].values
-            if log_color:
-                norm = LogNorm(vmin=vals.min(), vmax=vals.max())
-            else:
-                norm = Normalize(vmin=vals.min(), vmax=vals.max())
-
-            sc = ax.scatter(
-                df[k1], df[k2],
-                c=df[col],
-                cmap='viridis',
-                norm=norm,
-                s=80, edgecolor='k', alpha=0.8
-            )
-
-            # Highlight top_n points
-            df_top = df.sort_values(by=col, ascending=ascending).head(top_n)
-            ax.scatter(
-                df_top[k1], df_top[k2],
-                facecolors='none', edgecolors='red',
-                s=140, linewidths=2,
-                label=f"Top {top_n}"
-            )
-
-            # Title and labels
-            note = 'lower is better' if ascending else 'higher is better'
-            ax.set_title(f"{col}\n({note})")
-            ax.set_xlabel(k1)
-            ax.set_ylabel(k2)
-
-            # Log-scale axes if requested
-            if log_axes:
-                ax.set_xscale('log')
-                ax.set_yscale('log')
-                ax.set_xticks(x_vals)
-                ax.set_yticks(y_vals)
-
-                # create a ScalarFormatter that always uses scientific notation
-                fmt = ScalarFormatter()
-                fmt.set_scientific(True)
-                fmt.set_powerlimits((-3, 3))  # only switch to 1e‐notation when abs(exp)>=3
-                ax.xaxis.set_major_formatter(fmt)
-                ax.yaxis.set_major_formatter(fmt)
-            else:
-                ax.set_xticks(x_vals)
-                ax.set_yticks(y_vals)
-
-
-            ax.tick_params(axis='x', rotation=90, labelsize=8)
-            ax.grid(True, linestyle='--', alpha=0.3)
-
-            # Colorbar with log formatter if requested
-            cb = fig.colorbar(sc, ax=ax, shrink=0.8, format=LogFormatterMathtext() if log_color else None)
-            cb.set_label(col)
-
-            ax.legend(loc='upper right')
-
-        # Hide unused subplots
-        for ax in axes[n:]:
-            ax.axis('off')
-
-        # Save the figure
-        plt.tight_layout(rect=[0, 0.03, 1, 0.95])  # Leave space for the suptitle
         output_path = os.path.join(output_dir, f"dlc_z_score_plot_{k1}_{k2}.pdf")
-        plt.savefig(output_path, bbox_inches='tight')
-        plt.close()
+
+    plt.savefig(output_path, bbox_inches='tight')
+    plt.close()
 
 
 def poly_features_from_coeffs(coeffs, x_domain, decimals=5):
@@ -542,6 +538,7 @@ def main(
     params = cfg['parameters']
 
     params_of_interest = utils.get_variable_params_from_dict(params)
+    params_of_interest_names = list(params_of_interest.keys())
 
     # Determine default kernel size
     n_tp = params['n_timepoints']
@@ -630,19 +627,59 @@ def main(
         rank_path = os.path.join(output_dir, df_output_name)
         df_fit.to_csv(rank_path, sep='\t', index=True)
 
-    plot_2d_z_score_fitting(
-        df=df_fit,
-        params=params_of_interest,
-        output_dir=output_dir,
-        criteria=[
-            ('z_calib_sum', 'ascending'),
-            ('fit_r2', 'descending'),
-            ('fit_nmse', 'ascending'),
-        ],
-        top_n=10,
-        log_axes=log,
-        log_color=log,
-    )
+    # ---------------------------
+    # Plot results
+    # -----------------------------
+    n_params = len(params_of_interest)
+    if n_params > 3:
+        print("Cannot plot z_score fitting results if there are more than 3 parameters of interest"
+              "cause of too many combinations to compute.")
+
+    elif n_params < 2:
+        print("Not enough parameters of interest to plot z_score fitting results.")
+
+    else:
+        if n_params == 2:
+            k1, k2 = list(params_of_interest.keys())
+            plot_2d_z_score_fitting(
+                df=df_fit,
+                output_dir=output_dir,
+                k1=k1,
+                k2=k2,
+                criteria=[
+                    ('z_calib_sum', 'ascending'),
+                    ('fit_r2', 'descending'),
+                    ('fit_nmse', 'ascending'),
+                ],
+                top_n=10,
+                log_axes=log,
+                log_color=log,
+            )
+
+        else:
+            p = params_of_interest_names
+            comb = [(p[i], p[j]) for i in range(n_params) for j in range(i + 1, n_params)]
+            for k1, k2 in comb:
+                k3 = [k for k in p if k not in (k1, k2)][0] if n_params == 3 else None
+                for k3_val in sorted(df_fit[k3].unique()):
+                    plot_2d_z_score_fitting(
+                        df=df_fit,
+                        output_dir=output_dir,
+                        k1=k1,
+                        k2=k2,
+                        k3=k3,
+                        k3_val=k3_val,
+                        criteria=[
+                            ('z_calib_sum', 'ascending'),
+                            ('fit_r2', 'descending'),
+                            ('fit_nmse', 'ascending'),
+                        ],
+                        top_n=10,
+                        log_axes=log,
+                        log_color=log,
+                    )
+
+
 
 
 
