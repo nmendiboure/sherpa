@@ -31,39 +31,15 @@ def compute_r2(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 
 
 def compute_z_value(
-    fitted: np.ndarray,
-    feature: Dict[str, Any],
-    df_calib: pd.DataFrame,
-    decimals: int = 6,
-    plot_path: str = None,
-    n_hours: int = 8,
+        fitted: np.ndarray,
+        feature: Dict[str, Any],
+        df_calib: pd.DataFrame,
+        simu_id: str,
+        decimals: int = 6,
+        plot_path: str = None,
+        n_hours: int = 8,
 ) -> Dict[str, float]:
     """
-    Compute three separate z-scores:
-      1) calibration_z: sum of squared z-scores at each calibration point
-      2) timing_z: z-score of peak/inflection timepoint vs. 50% fraction
-      3) level_z: z-score of peak/inflection level vs. 50% calibration mean/sd
-
-    Parameters
-    ----------
-    fitted : np.ndarray
-        Fitted values of length n.
-    feature : dict
-        Output of poly_features_from_coeffs, containing:
-          - 'maxima': list of (idx, value) tuples
-          - 'inflections': list of x positions
-    df_calib : pd.DataFrame
-        Calibration DataFrame with columns ['time_frac', 'mean', 'sd'].
-    decimals
-        Number of decimal places to round the output z-scores.
-    n_hours:
-        Total number of hours we aim to simulate.
-
-    plot_path : str, optional
-        If provided, save a plot visualizing the calibration z-scores.
-    Returns
-    -------
-    Dict[str, float]
     """
     n = fitted.size
     denom = n - 1
@@ -89,12 +65,12 @@ def compute_z_value(
         simu_peak_idx, simu_peak_val = feature['maxima'][0]
     elif feature.get('inflections'):
         # take first inflection, round to nearest index
-        simu_peak_idx, simu_peak_val  = feature['inflections'][0]
+        simu_peak_idx, simu_peak_val = feature['inflections'][0]
 
     # 3) Timing and level z-scores for the 50% point
     if simu_peak_idx is not None:
         # find exact peak value
-        exp_peak_id= df_calib['mean'].idxmax()
+        exp_peak_id = df_calib['mean'].idxmax()
         exp_peak_frac = df_calib['time_frac'].iloc[exp_peak_id]
         exp_peak_val = df_calib['mean'].iloc[exp_peak_id]
         exp_peak_sd = df_calib['sd'].iloc[exp_peak_id]
@@ -124,29 +100,108 @@ def compute_z_value(
         df_calib_scaled["time_frac"] = df_calib_scaled["time_frac"] / df_calib_scaled["time_frac"].max()
         fitted_at_exp_times = fitted_func(df_calib_scaled["time_frac"])
 
-        plt.figure(figsize=(10, 7))
-        plt.errorbar(df_calib_scaled["time_frac"], df_calib_scaled["mean"], yerr=df_calib_scaled["sd"],
-                     fmt='o', capsize=4, label="Experimental", zorder=2, lw=2)
-        plt.plot(x_fitted, fitted, label="Fitted polynomial", color='orange', alpha=0.8, zorder=1, lw=2.5)
+        # Create figure with subplots for better organization
+        fig = plt.figure(figsize=(20, 12))
+        gs = fig.add_gridspec(nrows=1,
+                              ncols=2,
+                              width_ratios=[14, 1],
+                              wspace=0.1)
 
-        for x, y_true, y_fit, z in zip(df_calib_scaled["time_frac"], df_calib_scaled["mean"], fitted_at_exp_times, z_calib_vals):
-            plt.annotate(
+        # Main plot
+        ax_main = fig.add_subplot(gs[0, 0])
+
+        # Plot experimental data with error bars AND connecting lines
+        ax_main.errorbar(df_calib_scaled["time_frac"], df_calib_scaled["mean"], yerr=df_calib_scaled["sd"],
+                         fmt='o-', capsize=6, label="Experimental Data", zorder=3, lw=3,
+                         color='#2E86AB', markersize=8, alpha=0.9, capthick=2)
+
+        # Plot fitted polynomial
+        ax_main.plot(x_fitted, fitted, label="Model Fit", color='#A23B72', alpha=0.9, zorder=2, lw=4)
+
+        # Z-score annotations for calibration points - improved positioning
+        for i, (x, y_true, y_fit, z) in enumerate(
+                zip(df_calib_scaled["time_frac"], df_calib_scaled["mean"], fitted_at_exp_times, z_calib_vals)):
+            # Double-headed arrow
+            ax_main.annotate(
                 "", xy=(x, y_fit), xytext=(x, y_true),
-                arrowprops=dict(arrowstyle="<->", color="red", lw=2),
+                arrowprops=dict(arrowstyle="<->", color="#E63946", lw=3, alpha=0.8),
             )
-            plt.text(x + 0.01, (y_true + y_fit) / 2,
-                     f"z={z:.2f}",
-                     color="red", fontsize=14, ha='left', va='center')
 
-        plt.xlabel("Normalized Time", fontsize=16)
-        plt.ylabel("DLC proportion Mean value ± SD", fontsize=16)
-        plt.xticks(fontsize=16)
-        plt.yticks(fontsize=16)
-        plt.title("Z-score Calibration Visualization")
-        plt.legend()
-        plt.grid(True)
-        plt.tight_layout()
-        plt.savefig(plot_path, bbox_inches='tight')
+            # Z-score text with better positioning
+            offset_x = 0.02 if i % 2 == 0 else -0.02
+            ha = 'left' if i % 2 == 0 else 'right'
+            ax_main.text(x + offset_x, (y_true + y_fit) / 2,
+                         f"z={z:.1f}",
+                         color="#E63946", fontsize=14, ha=ha, va='center', weight='bold',
+                         bbox=dict(boxstyle="round,pad=0.2", facecolor="white", edgecolor="#E63946", alpha=0.8))
+
+        # Add peak timing and level visualizations
+        if simu_peak_idx is not None:
+            # Get peak positions and values
+            exp_peak_id = df_calib['mean'].idxmax()
+            exp_peak_frac = df_calib['time_frac'].iloc[exp_peak_id]
+            exp_peak_val = df_calib['mean'].iloc[exp_peak_id]
+
+            simu_peak_tp_frac = simu_peak_idx / denom
+
+            # Vertical lines for peak timing with better visibility
+            ax_main.axvline(x=exp_peak_frac, color='#2E86AB', linestyle='--', alpha=0.7, linewidth=2,
+                            label=f'Exp. Peak Time: {exp_peak_frac:.3f}')
+            ax_main.axvline(x=simu_peak_tp_frac, color='#A23B72', linestyle='--', alpha=0.7, linewidth=2,
+                            label=f'Model Peak Time: {simu_peak_tp_frac:.3f}')
+
+            # Horizontal lines for peak levels
+            ax_main.axhline(y=exp_peak_val, color='#2E86AB', linestyle='--', alpha=0.7, linewidth=2,
+                            label=f'Exp. Peak Level: {exp_peak_val:.4f}')
+            ax_main.axhline(y=simu_peak_val, color='#A23B72', linestyle='--', alpha=0.7, linewidth=2,
+                            label=f'Model Peak Level: {simu_peak_val:.4f}')
+
+        # Styling main plot
+        ax_main.set_xlabel("Normalized Time", fontsize=18)
+        ax_main.set_ylabel("DLC Proportion (Mean ± SD)", fontsize=18)
+        ax_main.tick_params(axis='both', labelsize=14)
+        ax_main.grid(True, alpha=0.3, linewidth=1.5)
+        ax_main.set_facecolor('#F8F9FA')
+
+        # Legend for main plot
+        ax_main.legend(loc='upper left', fontsize=12, frameon=True, fancybox=True, shadow=True)
+
+        # Statistics panel (right side)
+        ax_stats = fig.add_subplot(gs[0, 1])
+        ax_stats.axis('off')
+
+        # Create statistics text
+        stats_text = []
+        stats_text.append(f"CALIBRATION Z-SCORES")
+        stats_text.append("-" * 25)
+        for i, z_val in enumerate(z_calib_vals):
+            stats_text.append(f"Point {i + 1}: {z_val:.2f}")
+        stats_text.append("")
+        stats_text.append(f"Calib. Sum: {z_res['z_calib_sum']:.2f}")
+        stats_text.append("")
+
+        if simu_peak_idx is not None:
+            stats_text.append("PEAK ANALYSIS")
+            stats_text.append("-" * 25)
+            stats_text.append(f"Time Z-score: {z_res['z_peak_time']:.2f}")
+            stats_text.append(f"Level Z-score: {z_res['z_peak_level']:.2f}")
+            stats_text.append("")
+
+        stats_text.append("TOTAL Z-SCORE")
+        stats_text.append("=" * 25)
+        stats_text.append(f"{z_res['z_all']:.1f}")
+
+        # Display statistics
+        ax_stats.text(0.05, 0.95, '\n'.join(stats_text),
+                      transform=ax_stats.transAxes, fontsize=16,
+                      verticalalignment='top', fontfamily='monospace',
+                      bbox=dict(boxstyle="round,pad=0.5", facecolor="#E8F4FD",
+                                edgecolor="#2E86AB", alpha=0.9))
+
+        # Main title with simulation ID
+        fig.suptitle(f"Z-Score Calibration Analysis - Model {simu_id}", fontsize=24, weight='bold', y=0.95)
+
+        plt.savefig(plot_path, bbox_inches='tight', dpi=300, facecolor='white')
         plt.close()
 
     return {k: round(v, decimals) for k, v in z_res.items()}
@@ -597,6 +652,7 @@ def main(
                     fitted=fitted,
                     feature=features,
                     df_calib=exp_df,
+                    simu_id=simu,
                     plot_path=os.path.join(output_dir, "z_score_plots", f"{simu}_{donor_name}_z_score.pdf") if plot else None,
                 )
 
@@ -717,7 +773,7 @@ if __name__ == '__main__':
         donor_id=lys2[0],
         donor_name=lys2[1],
         exp_df=lys2[2],
-        force=False,
+        force=True,
         plot=True,
         log=False
     )
