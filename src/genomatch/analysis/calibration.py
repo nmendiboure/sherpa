@@ -8,7 +8,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import yaml
-from matplotlib import cm
 from matplotlib.colors import LogNorm, Normalize
 from matplotlib.ticker import LogFormatterMathtext
 from matplotlib.ticker import ScalarFormatter
@@ -804,59 +803,59 @@ def main(
     # ---------------------------
     # Plot results
     # -----------------------------
-    # n_params = len(params_of_interest)
-    # if n_params > 3:
-    #     print("Cannot plot z_score fitting results if there are more than 3 parameters of interest"
-    #           "cause of too many combinations to compute.")
-    #
-    # elif n_params < 2:
-    #     print("Not enough parameters of interest to plot z_score fitting results.")
-    #
-    # else:
-    #     if n_params == 2:
-    #         k1, k2 = list(params_of_interest.keys())
-    #         plot_2d_z_score_fitting(
-    #             df=df_fit,
-    #             output_dir=output_dir,
-    #             k1=k1,
-    #             k2=k2,
-    #             criteria=[
-    #                 ('z_calib_sum', 'ascending'),
-    #                 ('fit_r2', 'descending'),
-    #                 ('fit_nmse', 'ascending'),
-    #             ],
-    #             top_n=10,
-    #             log_axes=log,
-    #             log_color=log,
-    #         )
-    #
-    #     else:
-    #         p = params_of_interest_names
-    #         comb = [(p[i], p[j]) for i in range(n_params) for j in range(i + 1, n_params)]
-    #         for k1, k2 in comb:
-    #             k3 = [k for k in p if k not in (k1, k2)][0] if n_params == 3 else None
-    #             for k3_val in sorted(df_fit[k3].unique()):
-    #                 plot_2d_z_score_fitting(
-    #                     df=df_fit,
-    #                     output_dir=output_dir,
-    #                     k1=k1,
-    #                     k2=k2,
-    #                     k3=k3,
-    #                     k3_val=k3_val,
-    #                     criteria=[
-    #                         ('z_calib_sum', 'ascending'),
-    #                         ('fit_r2', 'descending'),
-    #                         ('fit_nmse', 'ascending'),
-    #                     ],
-    #                     top_n=10,
-    #                     log_axes=log,
-    #                     log_color=log,
-    #                 )
+    n_params = len(params_of_interest)
+    if n_params > 3:
+        print("Cannot plot z_score fitting results if there are more than 3 parameters of interest"
+              "cause of too many combinations to compute.")
+
+    elif n_params < 2:
+        print("Not enough parameters of interest to plot z_score fitting results.")
+
+    else:
+        if n_params == 2:
+            k1, k2 = list(params_of_interest.keys())
+            plot_2d_z_score_fitting(
+                df=df_fit,
+                output_dir=output_dir,
+                k1=k1,
+                k2=k2,
+                criteria=[
+                    ('z_calib_sum', 'ascending'),
+                    ('fit_r2', 'descending'),
+                    ('fit_nmse', 'ascending'),
+                ],
+                top_n=10,
+                log_axes=log,
+                log_color=log,
+            )
+
+        else:
+            p = params_of_interest_names
+            comb = [(p[i], p[j]) for i in range(n_params) for j in range(i + 1, n_params)]
+            for k1, k2 in comb:
+                k3 = [k for k in p if k not in (k1, k2)][0] if n_params == 3 else None
+                for k3_val in sorted(df_fit[k3].unique()):
+                    plot_2d_z_score_fitting(
+                        df=df_fit,
+                        output_dir=output_dir,
+                        k1=k1,
+                        k2=k2,
+                        k3=k3,
+                        k3_val=k3_val,
+                        criteria=[
+                            ('z_calib_sum', 'ascending'),
+                            ('fit_r2', 'descending'),
+                            ('fit_nmse', 'ascending'),
+                        ],
+                        top_n=10,
+                        log_axes=log,
+                        log_color=log,
+                    )
 
 
     plot_z_score_profile(
         df=df_fit,
-        output_path=os.path.join(output_dir, "z_calib_only_score_profile.pdf"),
+        output_path=os.path.join(output_dir, "z_score_type_1_profile.pdf"),
         top_n=10,
         top_base="z_calib_sum",
         criteria=[col for col in df_fit.columns if col.startswith("z_calib_") and col not in {"z_calib_sum"}]
@@ -864,7 +863,7 @@ def main(
 
     plot_z_score_profile(
         df=df_fit,
-        output_path=os.path.join(output_dir, "z_all_score_profile.pdf"),
+        output_path=os.path.join(output_dir, "z_score_type_2_profile.pdf"),
         top_n=10,
         top_base="z_all",
         criteria=["z_calib_sum", "z_peak_time", "z_peak_level"]
