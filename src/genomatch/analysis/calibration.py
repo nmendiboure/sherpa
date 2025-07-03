@@ -8,12 +8,13 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import yaml
-from scipy.interpolate import interp1d
-from scipy.optimize import curve_fit
-from scipy.signal import convolve
+from matplotlib import cm
 from matplotlib.colors import LogNorm, Normalize
 from matplotlib.ticker import LogFormatterMathtext
 from matplotlib.ticker import ScalarFormatter
+from scipy.interpolate import interp1d
+from scipy.optimize import curve_fit
+from scipy.signal import convolve
 
 import genomatch.utils as utils
 
@@ -353,6 +354,23 @@ def func_gauss(x: np.ndarray, a: float, b: float, mu: float, sigma: float) -> np
     return a + b * np.exp(-0.5 * ((x - mu) / sigma) ** 2)
 
 
+def get_pareto_front_indices(df: pd.DataFrame, objectives: List[str]) -> List[int]:
+    """
+    Return indices of Pareto-optimal rows minimizing all objectives.
+    """
+    data = df[objectives].values
+    n = data.shape[0]
+    is_dominated = np.zeros(n, dtype=bool)
+
+    for i in range(n):
+        for j in range(n):
+            if i != j:
+                if np.all(data[j] <= data[i]) and np.any(data[j] < data[i]):
+                    is_dominated[i] = True
+                    break
+    return list(np.where(~is_dominated)[0])
+
+
 def plot_2d_z_score_fitting(
         df: pd.DataFrame,
         output_dir: str,
@@ -465,6 +483,106 @@ def plot_2d_z_score_fitting(
 
     plt.savefig(output_path, bbox_inches='tight')
     plt.close()
+
+
+def plot_z_score_profile(
+        df: pd.DataFrame,
+        output_path: str,
+        top_n: int = 10,
+        top_base: str = "z_calib_sum",
+        criteria: List[Tuple[str, str]] = None
+) -> None:
+    """
+    Plot z-score profiles for all simulations as black dots.
+    Highlight top_n Pareto-optimal simulations with distinct colors.
+    """
+
+    # 1. Extract z-score columns to minimize
+    z_cols = sorted(criteria)
+    x_labels = z_cols
+    x_ticks = list(range(len(x_labels)))
+
+    # 2. Get Pareto front based on selected criteria
+    pareto_indices = get_pareto_front_indices(df, x_labels)
+    df_pareto_all = df.iloc[pareto_indices]
+
+    # 3. From Pareto front, pick top_n by z_all
+    df_top = df_pareto_all.nsmallest(top_n, top_base)
+
+    # 4. Prepare plot
+    fig, (ax_plot, ax_text) = plt.subplots(1, 2, figsize=(16, 6), width_ratios=[4, 1])
+
+    # Plot all black dots
+    for _, row in df.iterrows():
+        y = [row.get(col, np.nan) for col in x_labels]
+        ax_plot.scatter(x_ticks, y, color='black', s=10, alpha=0.3)
+
+    # 5. Use distinct colors for top_n lines (avoiding yellow)
+    distinct_colors = [
+        '#e41a1c',  # red
+        '#377eb8',  # blue
+        '#4daf4a',  # green
+        '#984ea3',  # purple
+        '#ff7f00',  # orange
+        '#a65628',  # brown
+        '#f781bf',  # pink
+        '#999999',  # gray
+        '#8dd3c7',  # light blue
+        '#bebada',  # light purple
+        '#fb8072',  # light red
+        '#80b1d3',  # light blue 2
+        '#fdb462',  # light orange
+        '#b3de69',  # light green
+        '#fccde5',  # light pink
+        '#d9d9d9',  # light gray
+        '#bc80bd',  # medium purple
+        '#ccebc5',  # very light green
+        '#ffed6f',  # avoided yellow - replaced with dark blue
+        '#1f78b4'  # dark blue
+    ]
+
+    # Cycle through colors if top_n > available colors
+    colors = [distinct_colors[i % len(distinct_colors)] for i in range(top_n)]
+
+    for color, (_, row) in zip(colors, df_top.iterrows()):
+        y = [row.get(col, np.nan) for col in x_labels]
+        ax_plot.plot(x_ticks, y, color=color, alpha=0.9, linewidth=1.8)
+
+    ax_plot.set_xticks(x_ticks)
+    ax_plot.set_xticklabels(x_labels, rotation=45, ha='right')
+    ax_plot.set_yscale("log")
+    ax_plot.set_ylabel("Z-score values (log scale)", fontsize=12)
+    ax_plot.set_title(f"Z-score profiles (top {top_n} Pareto-optimal)", fontsize=14)
+    ax_plot.grid(True, linestyle='--', alpha=0.5)
+
+    # 6. Text panel with minimal info - couleurs synchronisées
+    ax_text.axis('off')
+    lines = [f"Top {top_n} Pareto-optimal:", "-" * 25]
+
+    # Créer le texte avec les couleurs correspondantes
+    y_pos = 0.9  # Position verticale initiale
+    line_height = 0.08  # Espacement entre les lignes
+
+    # Titre en noir
+    ax_text.text(0.0, 1.0, f"Top {top_n} Pareto-optimal:", fontsize=11, va="top", ha="left", family="monospace",
+                 color='black')
+    ax_text.text(0.0, 0.95, "-" * 25, fontsize=11, va="top", ha="left", family="monospace", color='black')
+
+    # Chaque uid avec sa couleur
+    for i, (color, (idx, row)) in enumerate(zip(colors, df_top.iterrows())):
+        uid = int(row["uid"]) if "uid" in row else int(idx)
+        z_base = row[top_base]
+        text_line = f"{uid:<6} z={z_base:.1f}"
+
+        y_position = y_pos - (i * line_height)
+        ax_text.text(0.0, y_position, text_line, fontsize=11, va="top", ha="left",
+                     family="monospace", color=color)
+
+    # Save figure
+    plt.tight_layout()
+    plt.savefig(output_path, dpi=300, bbox_inches="tight")
+    plt.close()
+
 
 
 def poly_features_from_coeffs(coeffs, x_domain, decimals=5):
@@ -686,56 +804,71 @@ def main(
     # ---------------------------
     # Plot results
     # -----------------------------
-    n_params = len(params_of_interest)
-    if n_params > 3:
-        print("Cannot plot z_score fitting results if there are more than 3 parameters of interest"
-              "cause of too many combinations to compute.")
+    # n_params = len(params_of_interest)
+    # if n_params > 3:
+    #     print("Cannot plot z_score fitting results if there are more than 3 parameters of interest"
+    #           "cause of too many combinations to compute.")
+    #
+    # elif n_params < 2:
+    #     print("Not enough parameters of interest to plot z_score fitting results.")
+    #
+    # else:
+    #     if n_params == 2:
+    #         k1, k2 = list(params_of_interest.keys())
+    #         plot_2d_z_score_fitting(
+    #             df=df_fit,
+    #             output_dir=output_dir,
+    #             k1=k1,
+    #             k2=k2,
+    #             criteria=[
+    #                 ('z_calib_sum', 'ascending'),
+    #                 ('fit_r2', 'descending'),
+    #                 ('fit_nmse', 'ascending'),
+    #             ],
+    #             top_n=10,
+    #             log_axes=log,
+    #             log_color=log,
+    #         )
+    #
+    #     else:
+    #         p = params_of_interest_names
+    #         comb = [(p[i], p[j]) for i in range(n_params) for j in range(i + 1, n_params)]
+    #         for k1, k2 in comb:
+    #             k3 = [k for k in p if k not in (k1, k2)][0] if n_params == 3 else None
+    #             for k3_val in sorted(df_fit[k3].unique()):
+    #                 plot_2d_z_score_fitting(
+    #                     df=df_fit,
+    #                     output_dir=output_dir,
+    #                     k1=k1,
+    #                     k2=k2,
+    #                     k3=k3,
+    #                     k3_val=k3_val,
+    #                     criteria=[
+    #                         ('z_calib_sum', 'ascending'),
+    #                         ('fit_r2', 'descending'),
+    #                         ('fit_nmse', 'ascending'),
+    #                     ],
+    #                     top_n=10,
+    #                     log_axes=log,
+    #                     log_color=log,
+    #                 )
 
-    elif n_params < 2:
-        print("Not enough parameters of interest to plot z_score fitting results.")
 
-    else:
-        if n_params == 2:
-            k1, k2 = list(params_of_interest.keys())
-            plot_2d_z_score_fitting(
-                df=df_fit,
-                output_dir=output_dir,
-                k1=k1,
-                k2=k2,
-                criteria=[
-                    ('z_calib_sum', 'ascending'),
-                    ('fit_r2', 'descending'),
-                    ('fit_nmse', 'ascending'),
-                ],
-                top_n=10,
-                log_axes=log,
-                log_color=log,
-            )
+    plot_z_score_profile(
+        df=df_fit,
+        output_path=os.path.join(output_dir, "z_calib_only_score_profile.pdf"),
+        top_n=10,
+        top_base="z_calib_sum",
+        criteria=[col for col in df_fit.columns if col.startswith("z_calib_") and col not in {"z_calib_sum"}]
+    )
 
-        else:
-            p = params_of_interest_names
-            comb = [(p[i], p[j]) for i in range(n_params) for j in range(i + 1, n_params)]
-            for k1, k2 in comb:
-                k3 = [k for k in p if k not in (k1, k2)][0] if n_params == 3 else None
-                for k3_val in sorted(df_fit[k3].unique()):
-                    plot_2d_z_score_fitting(
-                        df=df_fit,
-                        output_dir=output_dir,
-                        k1=k1,
-                        k2=k2,
-                        k3=k3,
-                        k3_val=k3_val,
-                        criteria=[
-                            ('z_calib_sum', 'ascending'),
-                            ('fit_r2', 'descending'),
-                            ('fit_nmse', 'ascending'),
-                        ],
-                        top_n=10,
-                        log_axes=log,
-                        log_color=log,
-                    )
-
-
+    plot_z_score_profile(
+        df=df_fit,
+        output_path=os.path.join(output_dir, "z_all_score_profile.pdf"),
+        top_n=10,
+        top_base="z_all",
+        criteria=["z_calib_sum", "z_peak_time", "z_peak_level"]
+    )
 
 
 
@@ -773,7 +906,7 @@ if __name__ == '__main__':
         donor_id=lys2[0],
         donor_name=lys2[1],
         exp_df=lys2[2],
-        force=True,
+        force=False,
         plot=True,
         log=False
     )
