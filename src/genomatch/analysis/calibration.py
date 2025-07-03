@@ -34,7 +34,7 @@ def compute_z_value(
         fitted: np.ndarray,
         feature: Dict[str, Any],
         df_calib: pd.DataFrame,
-        simu_id: str,
+        simu_id: int,
         decimals: int = 6,
         plot_path: str = None,
         n_hours: int = 8,
