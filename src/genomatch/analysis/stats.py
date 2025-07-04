@@ -23,7 +23,7 @@ def plot_metrics_heatmap(
     k3_val: float | int = None,
     calib_file_path: str = None,
     calib_rank_criteria: str = "z_calib_sum",
-    top_n: int = 15,
+    top_n: int = 20,
     aggfunc: str = "mean",
     cmap: str = 'viridis',
 ):
@@ -44,8 +44,15 @@ def plot_metrics_heatmap(
     if calib_file_path and os.path.exists(calib_file_path):
         df_calib = pd.read_csv(calib_file_path, sep='\t', index_col=0)
         df_calib = df_calib.sort_values(by=calib_rank_criteria, ascending=True).iloc[:top_n, :]
+        if k3 and k3_val is not None:
+            # Filter calibration data by k3 and k3_val if provided
+            df_calib = df_calib[df_calib[k3] == k3_val]
+            if df_calib.empty:
+                print(f"No calibration data found for {k3}={k3_val}. Skipping calibration filtering.")
+                df_calib = None
     else:
-        df_calib = None  # No calibration data provided or file does not exist, so we skip calibration filtering.
+        # No calibration data provided or file does not exist, so we skip calibration filtering.
+        df_calib = None
 
     # Create figure
     fig, axes = plt.subplots(nrows, ncols, figsize=(6 * ncols, 6 * nrows))
@@ -85,10 +92,22 @@ def plot_metrics_heatmap(
         ax.set_xticklabels(pivot.columns, rotation=90, fontsize=12)
         ax.set_yticks(np.arange(len(pivot.index)))
         ax.set_yticklabels(pivot.index, fontsize=12)
-        ax.set_xlabel(k1, fontsize=14)
-        ax.set_ylabel(k2, fontsize=14)
+        ax.set_xlabel(k2, fontsize=14)
+        ax.set_ylabel(k1, fontsize=14)
         ax.set_title(metric)
-        # 7) Colorbar
+
+        # 7) Adding white circles for top_n calibration points
+        if df_calib is not None:
+            # fetch (k1, k2) from top_n in the same order/type qthan index/columns of pivot
+            coords = df_calib[[k1, k2]]
+            for _, row in coords.iterrows():
+                if row[k1] in pivot.index and row[k2] in pivot.columns:
+                    # imshow: x=col, y=row ;  index are labels, must be converted in indexes (int)
+                    x = list(pivot.columns).index(row[k2])
+                    y = list(pivot.index).index(row[k1])
+                    ax.scatter(x, y, color='white', s=70, marker='o', edgecolor='black', linewidths=1.2, zorder=10)
+
+        # 8) Colorbar
         cb = fig.colorbar(im, ax=ax)
         cb.set_label(metric)
 
