@@ -5,6 +5,7 @@ import os
 from typing import Dict, Any, List, Tuple, Optional
 
 import matplotlib.pyplot as plt
+import numba
 import numpy as np
 import pandas as pd
 import yaml
@@ -46,17 +47,25 @@ def compute_z_value(
 
     z_res = {}
 
-    # 1) Calibration z-score (sum of squared z's at each timepoint)
-    z_calib_vals = []
-    for _, row in df_calib.iterrows():
-        t, m, s = row['time_frac'], row['mean'], row['sd']
-        idx = int(t * denom)
-        z = ((fitted[idx] - m) / s) ** 2 if s > 0 else np.nan
-        i = int(row["time_hour"])
-        z_res[f"z_calib_{i}_{n_hours}"] = z
-        z_calib_vals.append(z)
+    # 1) Calibration z-score (vectorisé)
+    t_arr = df_calib["time_frac"].to_numpy()
+    m_arr = df_calib["mean"].to_numpy()
+    s_arr = df_calib["sd"].to_numpy()
 
-    z_res["z_calib_sum"] = sum(z_calib_vals)
+    # indices des points calibrés dans la courbe ajustée
+    idxs = (t_arr * denom).astype(int)
+
+    # z² = ((fitted[idx] – mean) / sd)², NaN if sd ≤ 0
+    z_vals = np.where(s_arr > 0,
+                      ((fitted[idxs] - m_arr) / s_arr) ** 2,
+                      np.nan)
+
+    hours = df_calib["time_hour"].to_numpy().astype(int)
+    for hr, z in zip(hours, z_vals):
+        z_res[f"z_calib_{hr}_{n_hours}"] = z
+
+    # somme des z²
+    z_res["z_calib_sum"] = float(np.nansum(z_vals))
 
     # 2) Determine peak or inflection
     simu_peak_idx: Optional[int] = None
@@ -120,7 +129,7 @@ def compute_z_value(
 
         # Z-score annotations for calibration points - improved positioning
         for i, (x, y_true, y_fit, z) in enumerate(
-                zip(df_calib_scaled["time_frac"], df_calib_scaled["mean"], fitted_at_exp_times, z_calib_vals)):
+                zip(df_calib_scaled["time_frac"], df_calib_scaled["mean"], fitted_at_exp_times, z_vals)):
             # Double-headed arrow
             ax_main.annotate(
                 "", xy=(x, y_fit), xytext=(x, y_true),
@@ -174,7 +183,7 @@ def compute_z_value(
         stats_text = []
         stats_text.append(f"CALIBRATION Z-SCORES")
         stats_text.append("-" * 25)
-        for i, z_val in enumerate(z_calib_vals):
+        for i, z_val in enumerate(z_vals):
             stats_text.append(f"Point {i + 1}: {z_val:.2f}")
         stats_text.append("")
         stats_text.append(f"Calib. Sum: {z_res['z_calib_sum']:.2f}")
@@ -353,21 +362,25 @@ def func_gauss(x: np.ndarray, a: float, b: float, mu: float, sigma: float) -> np
     return a + b * np.exp(-0.5 * ((x - mu) / sigma) ** 2)
 
 
-def get_pareto_front_indices(df: pd.DataFrame, objectives: List[str]) -> List[int]:
-    """
-    Return indices of Pareto-optimal rows minimizing all objectives.
-    """
-    data = df[objectives].values
-    n = data.shape[0]
-    is_dominated = np.zeros(n, dtype=bool)
-
+@numba.njit
+def get_pareto_indices(data):
+    n, k = data.shape
+    mask = np.ones(n, dtype=numba.boolean)
     for i in range(n):
         for j in range(n):
             if i != j:
-                if np.all(data[j] <= data[i]) and np.any(data[j] < data[i]):
-                    is_dominated[i] = True
+                better = True
+                strictly = False
+                for d in range(k):
+                    if data[j,d] > data[i,d]:
+                        better = False; break
+                    if data[j,d] < data[i,d]:
+                        strictly = True
+                if better and strictly:
+                    mask[i] = False
                     break
-    return list(np.where(~is_dominated)[0])
+    return np.where(mask)[0]
+
 
 
 def plot_2d_z_score_fitting(
@@ -500,7 +513,7 @@ def plot_z_score_profile(
     x_ticks = list(range(len(x_labels)))
 
     # 2. Get Pareto front based on selected criteria
-    pareto_indices = get_pareto_front_indices(df, x_labels)
+    pareto_indices = get_pareto_indices(df[x_labels].to_numpy())
     df_pareto_all = df.iloc[pareto_indices]
 
     # 3. From Pareto front, pick top_n by z_all
@@ -913,7 +926,7 @@ if __name__ == '__main__':
         donor_id=lys2[0],
         donor_name=lys2[1],
         exp_df=lys2[2],
-        force=False,
+        force=True,
         plot=True,
         log=False
     )
