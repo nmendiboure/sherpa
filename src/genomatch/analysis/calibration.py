@@ -777,7 +777,7 @@ def main(
                 # ----------------------------
                 res[simu].update(**best_fit, **features, **z_scores)
 
-            print(f"{simu} :: {donor_name} :: {best_fit['fit_func']}")
+            print(f"Processed {simu} :: {donor_name} :: {best_fit['fit_func']} :: {len(res)}/{len(avail_uids)}")
 
         # ---------------------------
         # Rank simulations
@@ -880,7 +880,7 @@ def main(
 
 
 if __name__ == '__main__':
-    root_dir = "/home/nicolas/Téléchargements/outputs/evaluate_split_heterologies/2025-05-15-13-31-31"
+    root_dir = "/mnt/ssd1to/projects/genomatch-data/IFB/2025-06-26-12-07-13"
 
     # experimental point from WT DLC
     df_exp_dlc_1 = pd.DataFrame({
