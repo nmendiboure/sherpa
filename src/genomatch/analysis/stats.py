@@ -21,6 +21,9 @@ def plot_metrics_heatmap(
     k2: str,
     k3: str = None,
     k3_val: float | int = None,
+    calib_file_path: str = None,
+    calib_rank_criteria: str = "z_calib_sum",
+    top_n: int = 15,
     aggfunc: str = "mean",
     cmap: str = 'viridis',
 ):
@@ -37,7 +40,12 @@ def plot_metrics_heatmap(
         ncols = 3
         nrows = int(np.ceil(n / ncols))
 
-
+    # import calibration file if provided
+    if calib_file_path and os.path.exists(calib_file_path):
+        df_calib = pd.read_csv(calib_file_path, sep='\t', index_col=0)
+        df_calib = df_calib.sort_values(by=calib_rank_criteria, ascending=True).iloc[:top_n, :]
+    else:
+        df_calib = None  # No calibration data provided or file does not exist, so we skip calibration filtering.
 
     # Create figure
     fig, axes = plt.subplots(nrows, ncols, figsize=(6 * ncols, 6 * nrows))
@@ -97,7 +105,8 @@ def plot_metrics_heatmap(
 
 def main(
         batch_dir: str,
-        force: bool = True
+        force: bool = True,
+        calibration_file: str = None,
 ) -> None:
 
     # Load simulation identifiers
@@ -307,6 +316,7 @@ def main(
                 plot_metrics_heatmap(
                     df=df_dloop_specs,
                     output_dir=heatmaps_dir,
+                    calib_file_path=calibration_file,
                     k1=k1,
                     k2=k2,
                     metrics=met,
@@ -323,6 +333,7 @@ def main(
                         plot_metrics_heatmap(
                             df=df_dloop_specs,
                             output_dir=heatmaps_dir,
+                            calib_file_path=calibration_file,
                             k1=k1,
                             k2=k2,
                             k3=k3,
@@ -334,8 +345,10 @@ def main(
 
 if __name__ == '__main__':
     root_dir = "/mnt/ssd1to/projects/genomatch-data/IFB/2025-06-26-12-07-13"
+    donor_name = "lys2"
 
     main(
         batch_dir=root_dir,
-        force=False
+        force=False,
+        calibration_file=os.path.join(root_dir, "dlc_calibration", f"dlc_calibration_{donor_name}_z_scores.tsv")
     )
