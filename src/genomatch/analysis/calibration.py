@@ -383,8 +383,6 @@ def plot_2d_z_score_fitting(
         log_color: bool = False
 )-> None:
 
-    df = df[df['fit_func'].notnull()]
-
     # Figure layout
     n = len(criteria)
     if n <= 3:
@@ -801,6 +799,16 @@ def main(
         df_fit.to_csv(rank_path, sep='\t', index=True)
 
     # ---------------------------
+    # Filter DataFrame
+    # -----------------------------
+    df_fit = df_fit[df_fit['fit_func'].notnull()]
+    # Convert z_score columns to numeric
+    z_cols = [c for c in df_fit.columns if c.startswith("z_")]
+    df_fit[z_cols] = df_fit[z_cols].apply(
+        lambda s: pd.to_numeric(s, errors="coerce")
+    )
+
+    # ---------------------------
     # Plot results
     # -----------------------------
     n_params = len(params_of_interest)
@@ -872,7 +880,7 @@ def main(
 
 
 if __name__ == '__main__':
-    root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-06-26-12-07-13"
+    root_dir = "/home/nicolas/Téléchargements/outputs/evaluate_split_heterologies/2025-05-15-13-31-31"
 
     # experimental point from WT DLC
     df_exp_dlc_1 = pd.DataFrame({
