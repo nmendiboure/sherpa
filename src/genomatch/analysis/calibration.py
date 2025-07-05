@@ -55,17 +55,17 @@ def compute_z_value(
     # indices des points calibrés dans la courbe ajustée
     idxs = (t_arr * denom).astype(int)
 
-    # z² = ((fitted[idx] – mean) / sd)², NaN if sd ≤ 0
-    z_vals = np.where(s_arr > 0,
-                      ((fitted[idxs] - m_arr) / s_arr) ** 2,
-                      np.nan)
+    # z² = ((fitted[idx] – mean) / sd), NaN if sd ≤ 0
+    z_vals = np.where(s_arr > 0, np.abs(((fitted[idxs] - m_arr) / s_arr)), np.nan)
 
     hours = df_calib["time_hour"].to_numpy().astype(int)
     for hr, z in zip(hours, z_vals):
         z_res[f"z_calib_{hr}_{n_hours}"] = z
 
-    # somme des z²
+    # sum of z
     z_res["z_calib_sum"] = float(np.nansum(z_vals))
+    # var of z
+    z_res["z_calib_var"] = float(np.nanvar(z_vals))
 
     # 2) Determine peak or inflection
     simu_peak_idx: Optional[int] = None
@@ -187,6 +187,7 @@ def compute_z_value(
             stats_text.append(f"Point {i + 1}: {z_val:.2f}")
         stats_text.append("")
         stats_text.append(f"Calib. Sum: {z_res['z_calib_sum']:.2f}")
+        stats_text.append(f"Calib. Var: {z_res['z_calib_var']:.2f}")
         stats_text.append("")
 
         if simu_peak_idx is not None:
@@ -799,7 +800,11 @@ def main(
         df_fit = utils.rank_simulations(
             res,
             criteria=[
+                ("z_all", 'ascending'),
                 ('z_calib_sum', 'ascending'),
+                ('z_calib_var', 'ascending'),
+                ('z_peak_time', 'ascending'),
+                ('z_peak_level', 'ascending'),
                 ('fit_r2', 'descending'),
                 ("fit_nmse", 'ascending'),
             ],
