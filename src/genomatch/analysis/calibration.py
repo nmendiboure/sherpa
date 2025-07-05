@@ -800,11 +800,11 @@ def main(
         df_fit = utils.rank_simulations(
             res,
             criteria=[
-                ("z_all", 'ascending'),
+                ('z_peak_level', 'ascending'),
+                ('z_peak_time', 'ascending'),
                 ('z_calib_sum', 'ascending'),
                 ('z_calib_var', 'ascending'),
-                ('z_peak_time', 'ascending'),
-                ('z_peak_level', 'ascending'),
+                ("z_all", 'ascending'),
                 ('fit_r2', 'descending'),
                 ("fit_nmse", 'ascending'),
             ],
