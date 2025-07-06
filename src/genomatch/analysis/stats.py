@@ -22,7 +22,6 @@ def plot_metrics_heatmap(
     k3: str = None,
     k3_val: float | int = None,
     calib_file_path: str = None,
-    calib_rank_criteria: str = "z_calib_sum",
     top_n: int = 20,
     aggfunc: str = "mean",
     cmap: str = 'viridis',
@@ -43,7 +42,7 @@ def plot_metrics_heatmap(
     # import calibration file if provided
     if calib_file_path and os.path.exists(calib_file_path):
         df_calib = pd.read_csv(calib_file_path, sep='\t', index_col=0)
-        df_calib = df_calib.sort_values(by=calib_rank_criteria, ascending=True).iloc[:top_n, :]
+        df_calib = df_calib.iloc[:top_n, :]
         if k3 and k3_val is not None:
             # Filter calibration data by k3 and k3_val if provided
             df_calib = df_calib[df_calib[k3] == k3_val]
