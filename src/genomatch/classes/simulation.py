@@ -196,11 +196,11 @@ class Simu:
     def exp_jumping(self, t_start: int, t_end: int):
         # Timepoints for the piecewise exponential calibration
         t_points = np.linspace(t_start, t_end, 5, dtype=int)
-        p_cis = np.array([1.0, 0.5, 0.3, 0.2, 0.2], dtype=float)
+        p_cis = np.array([1.0, 0.5, 0.3, 0.2, 0.1], dtype=float)
 
         # Exponential decay model
-        def exp_model(t, alpha, lambd, beta):
-            return alpha * np.exp(-lambd * t) + beta
+        def exp_model(t_, alpha_, lambd_, beta_):
+            return alpha_ * np.exp(-lambd_ * t_) + beta_
 
         # Fit the model to experimental points
         p0 = [1.0, 0.0005, 0.05]
@@ -247,7 +247,7 @@ class Simu:
         gamma_r = np.random.gamma(shape=self.gamma_k, scale=self.gamma_theta)
         t_start = min(int(gamma_r), self.n_timepoints)
         t_end = self.n_timepoints
-        self.exp_jumping(t_start, t_end)
+        self.exp_jumping(0, t_end)
 
         # spent the resection time in the dsb vicinity bin
         self.tracker.mobility[:t_start] = self.filament.current_bin_id
@@ -257,30 +257,31 @@ class Simu:
 
         r_move_array = np.random.rand(t_end - t_start + 1)
         cis_bins_idx = self.genome.cis_bins_idx
-        n_cis_bins = len(cis_bins_idx)
         n_bins = len(self.bins_names)
-        
+
+        valid_cis_bins = np.array(list(set(cis_bins_idx) - set(self.genome.blacklist_bins_idx)), dtype=int)
+        valid_all_bins = np.array(list(set(range(n_bins)) - set(self.genome.blacklist_bins_idx)), dtype=int)
+
+        # Precompute random moves
+        cis_choices = np.random.choice(valid_cis_bins, size=t_end - t_start)
+        trans_choices = np.random.choice(valid_all_bins, size=t_end - t_start)
+
         for idx, t in enumerate(range(t_start, t_end)):
-            # filament mobility dynamics
             r_move = r_move_array[idx]
             if r_move < self.kjump:
+                # Determine cis or trans move directly
                 if r_move < self.kcis_t[t]:
-                    # moving in a cis bin
-                    new_bin_id = cis_bins_idx[int(random.random() * n_cis_bins)]
-                    while new_bin_id in self.genome.blacklist_bins_idx:
-                        new_bin_id = cis_bins_idx[int(random.random() * n_cis_bins)]
+                    new_bin_id = cis_choices[idx]
                 else:
-                    new_bin_id = int(random.random() * n_bins)
-                # if the new bin is in the blacklist, then choose another one
-                while new_bin_id in self.genome.blacklist_bins_idx:
-                    new_bin_id = int(random.random() * n_bins)
+                    new_bin_id = trans_choices[idx]
 
-                # if trans move, then reset the filament according to the reset level
                 current_bin = self.filament.current_bin_id
+
+                # Check if move is trans
                 if new_bin_id not in cis_bins_idx or current_bin not in cis_bins_idx:
                     self.filament.reset(t=t, tracker=self.tracker, level=self.reset_lvl)
 
-                self.filament.move(new_bin_id)
+                self.filament.move(int(new_bin_id))
 
             self.tracker.mobility[t] = self.filament.current_bin_id
 
