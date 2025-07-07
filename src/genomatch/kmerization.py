@@ -9,7 +9,6 @@ from typing import Dict, List
 import numpy as np
 import pandas as pd
 import scipy.sparse as sp
-from Bio.Seq import Seq
 from tqdm import tqdm
 
 import genomatch.classes.genome as gn
@@ -381,8 +380,11 @@ def kmerize(
 
     print(f"Total kmers with occurrences: {len(kmers_index):,}")
     # Convert kmers_index to a dict of np.ndarrays
-    print("Normalizing k-mer counts with SCN…", end="", flush=True)
-    normed_kmers_mat = normalize_scn(kmers_mat, keep_symmetry=False, round_decimals=8)
+    print("Normalizing k-mer counts", end="", flush=True)
+    col_sums = kmers_mat.sum(axis=0, keepdims=True)
+    col_sums[col_sums == 0] = 1
+    normed_kmers_mat = kmers_mat / col_sums
+
     print("done.")
 
     # ---------------------------------------------------------------------
