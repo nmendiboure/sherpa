@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections import defaultdict
 from itertools import product
 from os.path import dirname, exists, join
 from typing import Dict, List
@@ -53,6 +54,19 @@ def split_chr_in_bins(bin_size: int) -> List[str]:
 def generate_kmers(kmer_size: int, alphabet: str = "acgt") -> List[str]:
     """Generate the full lexicographic list of kmers (length = |alphabet|**kmer_size)."""
     return ["".join(kmer) for kmer in product(alphabet, repeat=kmer_size)]
+
+
+def build_kmer_index(sequence: str, ksize: int) -> Dict[str, List[int]]:
+    """
+    Build a dictionary mapping each k-mer to its start positions in the given sequence.
+    Only kmers present in the sequence are included (1-pass).
+    """
+    kmer_dict = defaultdict(list)
+    n = len(sequence)
+    for i in range(n - ksize + 1):
+        kmer = sequence[i:i+ksize]
+        kmer_dict[kmer].append(i)
+    return kmer_dict
 
 
 def find_kmers_index(sequence: Seq | str, kmer: Seq | str) -> list[int]:
@@ -140,51 +154,83 @@ def convert_sparse_to_dense(sparse_file_path: str) -> np.ndarray:
 
 # ---------------------------- K‑mer indexing --------------------------------
 
+def index_genome_kmers(
+    genome: "gn.Genome",
+    ksize: int
+) -> Dict[int, Dict[str, List[int]]]:
+    """
+    For each chromosome and strand, build a k-mer index mapping k-mer to positions.
+    Returns: {chr_id: {"watson": kmer_dict, "crick": kmer_dict}}
+    """
+    chr_kmer_indices = {}
+    for chr_id, chr_sequence in genome.chr_sequences.items():
+        watson_seq = str(chr_sequence[1])
+        crick_seq = str(chr_sequence[-1])
+        chr_kmer_indices[chr_id] = {
+            "watson": build_kmer_index(watson_seq, ksize),
+            "crick": build_kmer_index(crick_seq, ksize)
+        }
+        pass
+    return chr_kmer_indices
+
+
 def index_kmer(
-    genome: gn.Genome,
+    genome_kmer_indices: Dict[str, Dict[str, Dict[str, List[int]]]],
     kmer: str,
     ksize: int,
     bin_size: int,
+    genome: "gn.Genome"  # Needed only for chromosome lengths
 ) -> np.ndarray:
-    """Return occurrences of *kmer* (shape = (occ, 4))."""
-    kmer_occ: List[List[int]] = []
-    for chr_id, chr_sequence in genome.chr_sequences.items():
-        watson_positions = find_kmers_index(chr_sequence[1], kmer)
-        crick_positions = find_kmers_index(chr_sequence[-1], kmer)
-
-        # watson strand
-        for w_pos in watson_positions:
-            binn = (w_pos // bin_size) * bin_size
-            kmer_occ.append([chr_id, 1, w_pos, binn])
-
-        # crick strand (reverse complement coordinates)
-        chr_len = len(chr_sequence[1])
-        for c_pos in crick_positions:
-            w_pos = chr_len - c_pos - ksize
-            binn = (w_pos // bin_size) * bin_size
-            kmer_occ.append([chr_id, -1, c_pos, binn])
-
-    return np.asarray(kmer_occ, dtype=np.int32)
-
+    """
+    Return all occurrences of *kmer* (shape = (occ, 4)), using the pre-built index.
+    """
+    kmer_occurrences = []
+    for chr_id, strand_dict in genome_kmer_indices.items():
+        # Watson
+        positions = strand_dict["watson"].get(kmer, [])
+        if positions:
+            watson_bins = (np.array(positions) // bin_size) * bin_size
+            watson_rows = np.column_stack((
+                np.full(len(positions), chr_id, dtype=np.int32),
+                np.ones(len(positions), dtype=np.int32),
+                np.array(positions, dtype=np.int32),
+                watson_bins
+            ))
+            kmer_occurrences.append(watson_rows)
+        # Crick
+        crick_positions = strand_dict["crick"].get(kmer, [])
+        if crick_positions:
+            chr_len = len(genome.chr_sequences[chr_id][1])
+            crick_positions_arr = np.array(crick_positions, dtype=np.int32)
+            watson_pos = chr_len - crick_positions_arr - ksize
+            crick_bins = (watson_pos // bin_size) * bin_size
+            crick_rows = np.column_stack((
+                np.full(len(crick_positions), chr_id, dtype=np.int32),
+                -np.ones(len(crick_positions), dtype=np.int32),
+                crick_positions_arr,
+                crick_bins
+            ))
+            kmer_occurrences.append(crick_rows)
+    if kmer_occurrences:
+        return np.vstack(kmer_occurrences).astype(np.int32)
+    else:
+        return np.zeros((0, 4), dtype=np.int32)
 
 def index_all_kmers(
-    genome: gn.Genome,
+    genome_kmer_indices: Dict[str, Dict[str, Dict[str, List[int]]]],
     kmers: List[str],
     ksize: int,
     bin_size: int,
+    genome: "gn.Genome",
     show_progress: bool = True,
 ) -> Dict[str, np.ndarray]:
-    """Index every *kmer* in *kmers* sequentially (single core).
-
-    Returns
-    -------
-    dict
-        {kmer -> np.ndarray[(occurrences, 4)]}
     """
-    kmers_occ: Dict[str, np.ndarray] = {}
+    Index every *kmer* in *kmers* using the global index (single core, ultra-fast).
+    """
+    kmers_occ = {}
     iterable = tqdm(kmers, desc="Indexing kmers", unit="kmer") if show_progress else kmers
     for kmer in iterable:
-        kmers_occ[kmer] = index_kmer(genome, kmer, ksize, bin_size)
+        kmers_occ[kmer] = index_kmer(genome_kmer_indices, kmer, ksize, bin_size, genome)
     return kmers_occ
 
 
@@ -274,20 +320,28 @@ def kmerize(
             hic_mat = hic_mat[keep_mask][:, keep_mask]
             print(f"Excluded chromosomes {EXCLUDE_CHR} → new Hi‑C shape {hic_mat.shape}")
 
-    print("Normalising Hi‑C with SCN…", end="", flush=True)
-    normed_hic_mat = normalize_scn(hic_mat, keep_symmetry=True, round_decimals=8)
-    print(" done.")
 
-    if plot:
-        plot_hic_map(
-            mat=hic_mat,
-            bins=split_chr_in_bins(bin_size),
-            log_scale=True,
-            title="Hi‑C Map",
-            outpath=join(dirname(sparse_binned_path), "hic_map.pdf"),
-            plot_format="pdf",
-        )
-        print("Hi‑C map saved.")
+
+
+
+
+    # print("Normalising Hi‑C with SCN…", end="", flush=True)
+    # normed_hic_mat = normalize_scn(hic_mat, keep_symmetry=True, round_decimals=8)
+    # print(" done.")
+    #
+    # if plot:
+    #     plot_hic_map(
+    #         mat=hic_mat,
+    #         bins=split_chr_in_bins(bin_size),
+    #         log_scale=True,
+    #         title="Hi‑C Map",
+    #         outpath=join(dirname(sparse_binned_path), "hic_map.pdf"),
+    #         plot_format="pdf",
+    #     )
+    #     print("Hi‑C map saved.")
+
+
+
 
     # ---------------------------------------------------------------------
     # K‑mer list and genome import
@@ -314,8 +368,28 @@ def kmerize(
     # ---------------------------------------------------------------------
     # Indexing & counting
     # ---------------------------------------------------------------------
-    kmers_index = index_all_kmers(genome, kmers_list, ksize, bin_size, show_progress=progress)
-    kmers_mat = count_all_kmers(kmers_index, chr_bins, show_progress=progress)
+    # 1. Build the genome-wide k-mer index (single scan per chromosome)
+    genome_kmer_indices = index_genome_kmers(genome, ksize)
+
+    # 2. Use the new index to retrieve positions of each k-mer
+    kmers_index = index_all_kmers(
+        genome_kmer_indices=genome_kmer_indices,
+        kmers=kmers_list,
+        ksize=ksize,
+        bin_size=bin_size,
+        genome=genome,  # Needed for chromosome lengths for crick
+        show_progress=progress
+    )
+
+    # 3. Compute the counts per bin as before
+    kmers_mat = count_all_kmers(
+        kmers_index,
+        chr_bins,
+        show_progress=progress
+    )
+
+    # kmers_index = index_all_kmers(genome, kmers_list, ksize, bin_size, show_progress=progress)
+    # kmers_mat = count_all_kmers(kmers_index, chr_bins, show_progress=progress)
 
     normed_kmers_mat = normalize_scn(kmers_mat, keep_symmetry=False, round_decimals=8)
 
