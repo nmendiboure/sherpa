@@ -8,10 +8,10 @@ from typing import Dict, List
 import numpy as np
 import pandas as pd
 import scipy.sparse as sp
+from Bio.Seq import Seq
 from tqdm import tqdm
 
 import genomatch.classes.genome as gn
-import genomatch.utils as utils
 from genomatch.plot import plot_hic_map
 
 # ----------------------------------------------------------------------------
@@ -50,16 +50,41 @@ def split_chr_in_bins(bin_size: int) -> List[str]:
     return chr_bins
 
 
-def split_sequence(seq: str, kmer: int) -> List[str]:
-    """Split *seq* into all kmers of size *kmer* (lower‑case)."""
-    n = len(seq) - kmer + 1
-    return [seq[i : i + kmer].lower() for i in range(n)] if n > 0 else []
-
-
 def generate_kmers(kmer_size: int, alphabet: str = "acgt") -> List[str]:
     """Generate the full lexicographic list of kmers (length = |alphabet|**kmer_size)."""
     return ["".join(kmer) for kmer in product(alphabet, repeat=kmer_size)]
 
+
+def find_kmers_index(sequence: Seq | str, kmer: Seq | str) -> list[int]:
+    """
+    Find all starting positions of a k-mer in a sequence using the str.index() method.
+    This method finds overlapping occurrences and relies on exception handling to exit.
+
+    Parameters:
+    -----------
+    sequence : Seq | str
+        The sequence to search in.
+    kmer : Seq | str
+        The k-mer to search for.
+
+    Returns:
+    --------
+    list[int]
+        A list of starting positions where the k-mer occurs.
+    """
+    seq_str = str(sequence)
+    kmer_str = str(kmer)
+    positions: list[int] = []
+    current = 0
+    try:
+        while True:
+            index = seq_str.index(kmer_str, current)
+            positions.append(index)
+            current = index + 1
+    except ValueError:
+        # k-mer not found from the current position; exit loop.
+        pass
+    return positions
 
 # ------------------------------ Normalisation ------------------------------
 
@@ -124,8 +149,8 @@ def index_kmer(
     """Return occurrences of *kmer* (shape = (occ, 4))."""
     kmer_occ: List[List[int]] = []
     for chr_id, chr_sequence in genome.chr_sequences.items():
-        watson_positions = utils.find_kmers_index(chr_sequence[1], kmer)
-        crick_positions = utils.find_kmers_index(chr_sequence[-1], kmer)
+        watson_positions = find_kmers_index(chr_sequence[1], kmer)
+        crick_positions = find_kmers_index(chr_sequence[-1], kmer)
 
         # watson strand
         for w_pos in watson_positions:

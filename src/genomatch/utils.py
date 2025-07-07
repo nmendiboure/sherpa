@@ -14,38 +14,6 @@ from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
 
 
-def find_kmers_index(sequence: Seq | str, kmer: Seq | str) -> list[int]:
-    """
-    Find all starting positions of a k-mer in a sequence using the str.index() method.
-    This method finds overlapping occurrences and relies on exception handling to exit.
-
-    Parameters:
-    -----------
-    sequence : Seq | str
-        The sequence to search in.
-    kmer : Seq | str
-        The k-mer to search for.
-
-    Returns:
-    --------
-    list[int]
-        A list of starting positions where the k-mer occurs.
-    """
-    seq_str = str(sequence)
-    kmer_str = str(kmer)
-    positions: list[int] = []
-    current = 0
-    try:
-        while True:
-            index = seq_str.index(kmer_str, current)
-            positions.append(index)
-            current = index + 1
-    except ValueError:
-        # k-mer not found from the current position; exit loop.
-        pass
-    return positions
-
-
 def get_variable_params_from_dict(params: dict[str, int|float]) -> dict[str, list[int|float]]:
     """
     Returns a dictionary with variable parameters.
