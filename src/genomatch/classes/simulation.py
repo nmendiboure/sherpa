@@ -267,7 +267,12 @@ class Simu:
                 if r_move < self.kcis_t[t]:
                     # moving in a cis bin
                     new_bin_id = cis_bins_idx[int(random.random() * n_cis_bins)]
+                    while new_bin_id in self.genome.blacklist_bins_idx:
+                        new_bin_id = cis_bins_idx[int(random.random() * n_cis_bins)]
                 else:
+                    new_bin_id = int(random.random() * n_bins)
+                # if the new bin is in the blacklist, then choose another one
+                while new_bin_id in self.genome.blacklist_bins_idx:
                     new_bin_id = int(random.random() * n_bins)
 
                 # if trans move, then reset the filament according to the reset level

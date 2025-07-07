@@ -518,6 +518,9 @@ class Filament:
         subset = arr[mask_chr]
         all_candidates = subset[subset[:, 3] == bin_id]
 
+        if all_candidates.size == 0:
+            pass
+
         n: int = all_candidates.shape[0]
         index = 0 if n == 1 else int(random.random() * n)
 
@@ -589,6 +592,9 @@ class Filament:
         x2 = random.random() * bins_cumu_weights[match, :][-1]
         bin_idx = np.searchsorted(bins_cumu_weights[match, :], x2, side="right")
         bin_idx = min(int(bin_idx), len(bins_names) - 1)
+        if bin_idx in genome.blacklist_bins_idx:
+            return
+
         bin_ = bins_names[bin_idx]
         donor_chr = int(bin_.split(":")[0])
         donor_bin = int(bin_.split(":")[1])
@@ -596,6 +602,7 @@ class Filament:
             kmer, chr_id=donor_chr, bin_id=donor_bin
         )
 
+        # create the fragment
         fragment = fg.Fragment(uid=match, sequence=kmer)
         fragment.creation_time = t
         fragment.start = match
