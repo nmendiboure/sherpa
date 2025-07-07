@@ -131,9 +131,11 @@ def prepare_simulation_data(args):
     ksize = yaml_data["parameters"]["ksize"]
 
     kmerus: NpzFile = np.load(path_to_kmerus, allow_pickle=True)
-    hicmap: np.array(float) = kmerus["hic"]  # type: ignore
-    genome: ge.Genome = ge.Genome(path_to_fasta, binning)
+    hicmap: np.array(float) = kmerus["hic"]
+    zero_contacts_bins: list[int] = list(np.where(np.all(hicmap == 0., axis=0))[0])
 
+    # type: ignore
+    genome: ge.Genome = ge.Genome(fasta_path=path_to_fasta, binsize=binning, blacklist_idx=zero_contacts_bins)
 
     # Creating filament
     flt_conf = yaml_data["filament"]
@@ -145,7 +147,6 @@ def prepare_simulation_data(args):
     genome.set_cis_trans_bins(dsb_bin_idx=dsb_bin_idx, cis_window_size=cis_win)
 
     # Creating donor(s)
-
     donors: list[dn.Donor] = []
     donors_conf: list[dict] = yaml_data["donors"]
     for d in donors_conf:
@@ -160,8 +161,9 @@ def prepare_simulation_data(args):
 
     filament: fl.Filament = fl.Filament(name=flt_name, sequence=flt_sequence, ksize=ksize)
     filament.set_kmers(kmerus)
-
     filament.set_dsb(dsb_bin_idx=dsb_bin_idx, hicmat=hicmap)
+
+
     print(f"ssDNA Rad51 filament {filament.name} of size {filament.size} created", flush=True)
     return yaml_data, genome, filament, donors, path_to_outdir
 

@@ -19,13 +19,15 @@ class Genome:
         "bins_to_idx",
         "cis_bins",
         "cis_bins_idx",
+        "blacklist_bins_names",
+        "blacklist_bins_idx",
     )
 
     @classmethod
     def default(cls):
-        return cls(fasta_path="", binsize=None)
+        return cls(fasta_path="", binsize=None, blacklist_idx=None)
 
-    def __init__(self, fasta_path: str, binsize: int = None):
+    def __init__(self, fasta_path: str, binsize: int = None, blacklist_idx: list[int] = None):
 
         self.chr_sizes: dict[int, int] = {}
         self.chr_sequences: dict[int, dict[int, str]] = {}
@@ -34,6 +36,9 @@ class Genome:
         self.bins_to_idx: dict[str, int] = {}
         self.cis_bins: list[str] = []
         self.cis_bins_idx: list[int] = []
+
+        self.blacklist_bins_names: list[str] = []
+        self.blacklist_bins_idx: list[int] = []
 
         if fasta_path == "":
             return
@@ -53,6 +58,11 @@ class Genome:
         genome_file.close()
         self.chr_sequences = chr_sequences
         self.split_chr_in_bins()
+
+        if blacklist_idx is not None:
+            self.blacklist_bins_idx = blacklist_idx
+            self.blacklist_bins_names = [self.idx_to_bins[idx] for idx in blacklist_idx]
+
         print(f"Successful creation of {self._name} genome", flush=True)
 
     def set_cis_trans_bins(self, dsb_bin_idx: int, cis_window_size: int):
