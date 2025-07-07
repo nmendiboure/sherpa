@@ -133,6 +133,43 @@ def convert_sparse_to_dense(sparse_file_path: str) -> np.ndarray:
     return np.maximum(dense, dense.T)  # enforce symmetry
 
 
+def align_hic_to_bins(hic_mat: np.ndarray, df_frags: pd.DataFrame, chr_bins: List[str]) -> np.ndarray:
+    """
+    Return a Hi-C matrix where rows/columns are reordered/padded to match chr_bins.
+    Any missing bins are filled with zeros (both rows and cols).
+    """
+
+    df_frags["bin_id"] = (
+            df_frags["chrom"].str.extract(r"(\d+)$")[0].astype(int).astype(str)
+            + ":" +
+            df_frags["start_pos"].astype(str)
+    )
+
+    if len(df_frags) == len(chr_bins):
+        print("Hi-C mat have the same number of bins as reference, no need to align.")
+        return hic_mat  # No need to align if sizes match
+
+
+    print(f"Missing bins in Hi-C matrix: {len(chr_bins) - len(df_frags)}")
+    print("Aligning Hi-C matrix to reference bins...")
+
+    # Build bin_id mapping
+    bin_id_to_idx = {bid: i for i, bid in enumerate(df_frags["bin_id"].tolist())}
+    n = len(chr_bins)
+    # Build indices: -1 means missing
+    idxs = np.array([bin_id_to_idx.get(b, -1) for b in chr_bins], dtype=int)
+
+    new_mat = np.zeros((n, n), dtype=hic_mat.dtype)
+    # Find indices present in both
+    mask = idxs != -1
+    idxs_present = idxs[mask]
+
+    # Fill submatrix using advanced indexing
+    # Only for bins present in both reference and hic_mat
+    new_mat[np.ix_(mask, mask)] = hic_mat[np.ix_(idxs_present, idxs_present)]
+    print("Alignment complete.")
+    return new_mat
+
 # ---------------------------- K‑mer indexing --------------------------------
 
 def index_genome_kmers(
@@ -226,6 +263,7 @@ def index_and_count_all_kmers(
 # Main entry point
 # ----------------------------------------------------------------------------
 
+
 def kmerize(
     genome_path: str,
     ksize: int,
@@ -267,14 +305,20 @@ def kmerize(
     hic_mat = convert_sparse_to_dense(sparse_binned_path)
     print(f"Dense Hi‑C matrix shape: {hic_mat.shape}")
 
+    df_frags = pd.read_csv(fragments_binned_path, sep="\t")
+    chr_bins = split_chr_in_bins(bin_size)
+
     if EXCLUDE_CHR:
-        df_frags = pd.read_csv(fragments_binned_path, sep="\t")
         idx_to_remove = df_frags.loc[df_frags["chrom"].isin(EXCLUDE_CHR)].index.to_numpy()
         if idx_to_remove.size:
+            df_frags.drop(idx_to_remove, inplace=True)
             keep_mask = ~np.isin(np.arange(hic_mat.shape[0]), idx_to_remove)
             hic_mat = hic_mat[keep_mask][:, keep_mask]
             print(f"Excluded chromosomes {EXCLUDE_CHR} → new Hi‑C shape {hic_mat.shape}")
 
+    # Align the Hi-C matrix
+    hic_mat = align_hic_to_bins(hic_mat, df_frags, chr_bins)
+    print(f"Hi‑C matrix aligned to {len(chr_bins)} reference bins, shape: {hic_mat.shape}")
 
 
     print("Normalising Hi‑C with SCN…", end="", flush=True)
@@ -284,7 +328,7 @@ def kmerize(
     if plot:
         plot_hic_map(
             mat=hic_mat,
-            bins=split_chr_in_bins(bin_size),
+            bins=chr_bins,
             log_scale=True,
             title="Hi‑C Map",
             outpath=join(dirname(sparse_binned_path), "hic_map.pdf"),
@@ -303,7 +347,6 @@ def kmerize(
     genome_name = genome_path.rsplit("/", 1)[-1].split(".")[0]
     genome = gn.Genome(fasta_path=genome_path, binsize=bin_size)
 
-    chr_bins = split_chr_in_bins(bin_size)
     print(f"Bins per genome: {len(chr_bins)}")
 
     # ---------------------------------------------------------------------
