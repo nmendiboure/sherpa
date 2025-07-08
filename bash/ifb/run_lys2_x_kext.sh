@@ -2,7 +2,7 @@
 #SBATCH --job-name=genomatch_job                      # Job name
 #SBATCH --output=output_%j.log                        # Standard output log (%j is replaced with the jobID)
 #SBATCH --error=error_%j.log                          # Standard error log
-#SBATCH --ntasks=48                                  # Number of tasks (one per node, for example)
+#SBATCH --ntasks=38                                  # Number of tasks (one per node, for example)
 #SBATCH --nodes=2                                     # Number of nodes
 #SBATCH --cpus-per-task=1                             # Number of CPUs per task
 #SBATCH --mem-per-cpu=5G                              # Memory allocation per CPU
