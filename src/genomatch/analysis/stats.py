@@ -362,7 +362,7 @@ def main(
 
 
 if __name__ == '__main__':
-    root_dir = "/mnt/ssd1to/projects/genomatch-data/IFB/2025-06-26-12-07-13"
+    root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-07-04-02-09-10"
     donor_name = "lys2"
 
     main(
