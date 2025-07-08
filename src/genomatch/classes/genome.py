@@ -25,7 +25,7 @@ class Genome:
 
     @classmethod
     def default(cls):
-        return cls(fasta_path="", binsize=None, blacklist_idx=None)
+        return cls(fasta_path="", binsize=None, blacklist_idx=[])
 
     def __init__(self, fasta_path: str, binsize: int = None, blacklist_idx: list[int] = None):
 
@@ -59,9 +59,9 @@ class Genome:
         self.chr_sequences = chr_sequences
         self.split_chr_in_bins()
 
-        if blacklist_idx is not None:
+        if blacklist_idx and len(blacklist_idx) > 0:
             self.blacklist_bins_idx = blacklist_idx
-            self.blacklist_bins_names = [self.idx_to_bins[idx] for idx in blacklist_idx]
+            self.blacklist_bins_names = [self.idx_to_bins[idx] for idx in blacklist_idx if idx in self.idx_to_bins]
 
         print(f"Successful creation of {self._name} genome", flush=True)
 
