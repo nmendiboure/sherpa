@@ -92,6 +92,9 @@ class Simu:
         self.tracker: tr.Tracker = tr.Tracker.default()
         self.donors: list[dn.Donor] = donors
 
+        self.binsize = self.genome.binsize
+        self.ksize = self.filament.ksize
+
         self.cell_id = int(cell_id)
         self.location: str = directories["simu"]
         self.records_dir: str = directories["records"]
@@ -101,7 +104,6 @@ class Simu:
         self.plots_dir: str = directories["plots"]
 
         params = dataset["parameters"]
-        self.binsize            = int(params["binsize"])
         self.capture_every      = int(params["capture_every"])
         self.crosslink_density  = int(params["crosslink_density"])
         self.gamma_k            = int(params["gamma_k"])
@@ -112,7 +114,6 @@ class Simu:
         self.kjump              = float(params["kjump"])
         self.koff1              = float(params["koff1"])
         self.koff2              = float(params["koff2"])
-        self.ksize              = int(params["ksize"])
         self.mismatch_gap       = int(params["mismatch_gap"])
         self.n_rad54            = int(params["n_rad54"])
         self.n_rdh54            = int(params["n_rdh54"])

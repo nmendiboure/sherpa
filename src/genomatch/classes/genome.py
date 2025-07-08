@@ -11,7 +11,7 @@ class Genome:
 
     __slots__ = (
         "_name",
-        "_binsize",
+        "binsize",
         "chr_sizes",
         "chr_sequences",
         "bins_names",
@@ -45,7 +45,7 @@ class Genome:
 
         genome_file = open(fasta_path, "r", encoding="utf-8")
         self._name = genome_file.name.split("/")[-1].split(".")[0]
-        self._binsize = binsize
+        self.binsize = binsize
 
         chr_sequences = {}
         for record in FastaIterator(genome_file):
@@ -77,23 +77,23 @@ class Genome:
             dsb_bin_idx (int): Index of the DSB bin.
             cis_window_size (int): Size of the cis window (in base pairs).
         """
-        if self._binsize is None:
+        if self.binsize is None:
             raise ValueError("Binsize must be set before defining cis / trans bins.")
 
         dsb_bin_name = self.idx_to_bins[dsb_bin_idx]
         dsb_chr_id, dsb_bin_start = dsb_bin_name.split(":")
         dsb_chr_id = int(dsb_chr_id)
-        dsb_bin_num = int(dsb_bin_start) // self._binsize
+        dsb_bin_num = int(dsb_bin_start) // self.binsize
 
         # Number of bins to include on either side of the DSB
-        half_window_bins = cis_window_size // (2 * self._binsize)
+        half_window_bins = cis_window_size // (2 * self.binsize)
 
         self.cis_bins.clear()
 
         for bin_name in self.bins_names:
             chr_id_str, start_str = bin_name.split(":")
             chr_id = int(chr_id_str)
-            bin_num = int(start_str) // self._binsize
+            bin_num = int(start_str) // self.binsize
 
             if chr_id == dsb_chr_id and abs(bin_num - dsb_bin_num) <= half_window_bins:
                 self.cis_bins.append(bin_name)
@@ -138,13 +138,13 @@ class Genome:
         Raises:
             ValueError: If _binsize is not set before calling this method.
         """
-        if self._binsize is None:
+        if self.binsize is None:
             raise ValueError("Binsize must be set before splitting the genome in bins.")
         bin_counter: int = 0
         for chr_id, size in self.chr_sizes.items():
-            nb_bins = size // self._binsize + 1
+            nb_bins = size // self.binsize + 1
             for bin_ in range(nb_bins):
-                bin_name = f"{chr_id}:{bin_*self._binsize}"
+                bin_name = f"{chr_id}:{bin_*self.binsize}"
                 self.bins_names.append(bin_name)
                 self.idx_to_bins[bin_counter] = bin_name
                 self.bins_to_idx[bin_name] = bin_counter

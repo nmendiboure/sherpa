@@ -351,7 +351,7 @@ def kmerize(
     # ---------------------------------------------------------------------
     # Output preparation
     # ---------------------------------------------------------------------
-    kmerus_path = join(output_dir, f"{genome_name}_kmerus_{binning}.npz")
+    kmerus_path = join(output_dir, f"{genome_name}_kmerus_k{ksize}_{bin_size}bp.npz")
     if exists(kmerus_path) and not force:
         print(f"Kmerus already exists at {kmerus_path}. Use --force to overwrite.")
         return

@@ -1,6 +1,5 @@
 parameters:
 #  force_seed: 1154162577
-  binsize: 5_000
   capture_every: 20
   cis_window: 300_000
   crosslink_density: 500
@@ -12,7 +11,6 @@ parameters:
   koff2: 0.001
   kon: 0.02
   kre: 0.001
-  ksize: 8
   mismatch_gap: 4
   n_cells: 3_000
   n_rad54: 36

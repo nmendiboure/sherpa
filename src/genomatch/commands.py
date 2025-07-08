@@ -5,11 +5,11 @@ import copy
 import hashlib
 import itertools
 import os
+import re
 import shutil
 import tarfile
 import traceback
 from datetime import datetime
-from typing import List, Tuple
 
 import numpy as np
 import pandas as pd
@@ -127,8 +127,12 @@ def prepare_simulation_data(args):
     with open(path_to_yaml, encoding="utf-8") as yaml_file:
         yaml_data = yaml.safe_load(yaml_file)
 
-    binning = yaml_data["parameters"]["binsize"]
-    ksize = yaml_data["parameters"]["ksize"]
+    kmerus_filename = os.path.basename(path_to_kmerus)
+    match = re.search(r'_k(\d+)_([0-9]+)bp', kmerus_filename)
+    ksize = int(match.group(1))
+    binning = int(match.group(2))
+    print("K-mer size:", ksize, flush=True)
+    print("Binning size:", binning, flush=True)
 
     kmerus: NpzFile = np.load(path_to_kmerus, allow_pickle=True)
     hicmap: np.array(float) = kmerus["hic"]
