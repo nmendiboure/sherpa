@@ -5,16 +5,16 @@ parameters:
   cis_window: 300_000
   crosslink_density: 500
   gamma_k: 3
-  gamma_theta: 400
+  gamma_theta: 300
   kext: 0.9
-  kjump: 0.001
+  kjump: 0.002
   koff1: 0.05
   koff2: 0.001
   kon: 0.02
   kre: 0.001
   ksize: 8
   mismatch_gap: 4
-  n_cells: 3_200
+  n_cells: 3_000
   n_rad54: 36
   n_rdh54: 24
   n_timepoints: 12_000
