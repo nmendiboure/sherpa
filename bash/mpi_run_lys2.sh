@@ -5,7 +5,7 @@
 DOCUMENTS=/home/adminico/Documents
 
 FASTA=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2.fa
-KMERUS=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2_kmerus_5kb.npz
+KMERUS=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2_kmerus_k8_5000kb.npz
 YAML=$DOCUMENTS/projects-src/genomatch/yaml/Lys2.yaml
 OUTDIR=$DOCUMENTS/projects-data/genomatch/outputs
 MAINPY=$DOCUMENTS/projects-src/genomatch/src/genomatch/main.py
