@@ -1,4 +1,3 @@
-import os
 from itertools import combinations
 
 import numpy as np
@@ -6,12 +5,13 @@ import pandas as pd
 import statsmodels.api as sm
 from statsmodels.formula.api import ols
 
+
 def main(
     df: pd.DataFrame,
     param_cols: list,
     metric_cols: list,
-    max_interaction_order: int = 2,
-) -> pd.DataFrame:
+    output_path: str,
+):
     """
     Compute sensitivity metrics for simulation parameters using classic multifactorial ANOVA,
     as well as Sobol first-order and total-order indices.
@@ -39,12 +39,13 @@ def main(
     ----------
     df : pd.DataFrame
         Simulation results with parameter columns and metric columns.
+    output_path: str
+        Path to save the resulting DataFrame with sensitivity metrics.
     param_cols : list of str
         Names of parameter columns (categorical or discretized).
     metric_cols : list of str
         Names of output metric columns (should be numeric).
-    max_interaction_order : int
-        Maximum interaction order (2 = pairwise, 3 = three-way, etc.)
+
 
     Returns
     -------
@@ -99,11 +100,14 @@ def main(
         else:
             return "ns"
 
+
+    order = 1
     for metric in metric_cols:
-        # Drop rows with missing data for this metric/parameters
         dfx = df.dropna(subset=[metric] + param_cols)
+
+        # Drop rows with missing data for this metric/parameters
         # Fit ANOVA model with interactions up to desired order
-        formula = build_formula(metric, param_cols, max_interaction_order)
+        formula = build_formula(metric, param_cols, order)
         model = ols(formula, data=dfx).fit()
         anova = sm.stats.anova_lm(model, typ=2)  # Type II = partial SS
 
@@ -201,4 +205,7 @@ def main(
         'n_levels'
     ]
     res_df = res_df[cols]
-    return res_df
+
+    # Save to output path
+    res_df.to_csv(output_path, sep='\t', index=False)
+    print(f"[DONE] Sensitivity analysis results saved to {output_path}")

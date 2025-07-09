@@ -1,5 +1,8 @@
 import os
+import yaml
+from os.path import join
 import pandas as pd
+from typing import List
 
 import genomatch.analysis.calibration as calib
 import genomatch.analysis.stats as stats
@@ -8,60 +11,93 @@ import genomatch.analysis.sensitivity as sensit
 
 def run_pipeline(
     batch_dir: str,
-    donor_name: str,
-    donor_id: int,
+    donors: List[str],
     exp_df: pd.DataFrame,
     force: bool = False,
 ):
     """
     Orchestrate the full pipeline: calibration -> stats extraction -> sensitivity analysis
     """
-    # 1. Calibration
-    print("\n[STEP 1] Running calibration...")
-    calib.main(
-        batch_dir=batch_dir,
-        donor_id=donor_id,
-        donor_name=donor_name,
-        exp_df=exp_df,
-        force=force,
-        plot=True
-    )
 
-    # 2. Stats Extraction
+    # 1. extract required data from the batch directory
+    # Load simulation identifiers
+    params_tsv = os.path.join(batch_dir, 'parameters-space.tsv')
+    df_params = pd.read_csv(params_tsv, sep='\t')
+    all_uids = df_params['uid'].tolist()
+    avail_uids = [int(d) for d in os.listdir(batch_dir) if (os.path.isdir(os.path.join(batch_dir, d))) and (d.isdigit())]
+    print(f"Found {len(avail_uids)}/{len(all_uids)} simulations (missing {len(set(all_uids)-set(avail_uids))})")
+
+    yaml_file = [f for f in os.listdir(batch_dir) if f.endswith('.yaml')][0]
+    with open(os.path.join(batch_dir, yaml_file), 'r', encoding='utf-8') as f:
+        yaml_cfg = yaml.load(f, Loader=yaml.FullLoader)
+
+
+    calib_dir = join(batch_dir, 'dlc_calibration')
+    stats_dir = join(batch_dir, 'stats_analysis')
+    os.makedirs(calib_dir, exist_ok=True)
+    os.makedirs(stats_dir, exist_ok=True)
+
+
+    # 2. Calibration
+    print("\n[STEP 1] Running calibration...")
+    for don_id, don_name in enumerate(donors):
+        calib.main(
+            batch_dir=batch_dir,
+            avail_uids=avail_uids,
+            df_params=df_params,
+            yaml_data=yaml_cfg,
+            output_dir=calib_dir,
+            donor_id=don_id,
+            donor_name=don_name,
+            exp_df=exp_df,
+            force=force,
+            plot=True
+        )
+
+    # 3. Stats Extraction
     print("\n[STEP 2] Extracting simulation stats...")
     stats.main(
         batch_dir=batch_dir,
+        avail_uids=avail_uids,
+        output_dir=stats_dir,
+        yaml_data=yaml_cfg,
+        df_params=df_params,
         force=force,
-        calibration_file=os.path.join(
-            batch_dir, "dlc_calibration", f"dlc_calibration_{donor_name}_z_scores.tsv"
-        )
+        calibration_file=join(calib_dir, f"dlc_calibration_lys2_z_scores.tsv")
     )
 
-    # 3. Sensitivity (ANOVA/Sobol)
+    # 4. Sensitivity (ANOVA/Sobol)
     print("\n[STEP 3] Running sensitivity analysis (ANOVA, Sobol)...")
     stats_dir = os.path.join(batch_dir, "stats_analysis")
     dloop_specs_path = os.path.join(stats_dir, "dloop_specs.tsv")
     df_dloops = pd.read_csv(dloop_specs_path, sep="\t", index_col=0)
 
     # Adapter ici la récupération des params et métriques selon ton pipeline
-    params = [col for col in df_dloops.columns if col.startswith("k") or col.startswith("kon") or col.startswith("koff")]
-    metrics = [c for c in df_dloops.columns if c not in params]
+    params = [col for col in df_dloops.columns if col in yaml_cfg['parameters']]
 
-    df_sensitivity = sensit.main(
+    for don in donors:
+        df_calib = pd.read_csv(join(calib_dir, f"dlc_calibration_{don}_z_scores.tsv"), sep="\t", index_col=0)
+        out_path = join(calib_dir, f"dlc_calibration_{don}_params_variance.tsv")
+        metrics_z_score = [c for c in df_calib.columns if c.startswith("z_")]
+        sensit.main(
+            df_calib,
+            output_path=out_path,
+            param_cols=params,
+            metric_cols=metrics_z_score,
+        )
+
+    metrics_d_loops = [c for c in df_dloops.columns if c not in params]
+    sensit.main(
         df_dloops,
+        output_path=join(stats_dir, f"dloops_specs_params_variance.tsv"),
         param_cols=params,
-        metric_cols=metrics,
-        max_interaction_order=2
+        metric_cols=metrics_d_loops,
     )
-    out_path = os.path.join(stats_dir, "dloops_specs_params_variance.tsv")
-    df_sensitivity.to_csv(out_path, sep='\t', index=False)
-    print(f"[DONE] Sensitivity table saved to {out_path}")
 
 if __name__ == "__main__":
     # Exemple pour WT DLC
     root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-07-08-13-55-59"
-    donor_name = "lys2"
-    donor_id = 0
+    donors_names = ["lys2"]
 
     # experimental point from WT DLC
     df_exp_dlc_1 = pd.DataFrame({
@@ -81,8 +117,7 @@ if __name__ == "__main__":
 
     run_pipeline(
         batch_dir=root_dir,
-        donor_name=donor_name,
-        donor_id=donor_id,
+        donors=donors_names,
         exp_df=df_exp_dlc_1,
         force=False,
     )
