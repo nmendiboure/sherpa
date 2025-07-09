@@ -2,12 +2,9 @@ from __future__ import annotations
 
 import math
 import os
-from itertools import combinations
 from typing import Dict, Any, Optional
 from typing import List, Tuple
 
-import statsmodels.api as sm
-from statsmodels.formula.api import ols
 import matplotlib.pyplot as plt
 import numba
 import numpy as np
@@ -28,143 +25,6 @@ def compute_nmse(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     var = np.var(y_true)
     return mse / var if var > 0 else np.inf
 
-
-def compute_param_sensitivity(
-    df: pd.DataFrame,
-    param_cols: list,
-    metric_cols: list,
-    min_samples: int = 3,
-    max_interaction_order: int = 2,
-) -> pd.DataFrame:
-    """
-    Compute sensitivity metrics for all parameters using classic multifactorial ANOVA,
-    plus Sobol first-order and total-order indices.
-
-    For each metric:
-      - Fit full factorial ANOVA (with interactions up to given order).
-      - For each effect (main, pairwise, etc), report:
-          * sum of squares (ss_effect)
-          * variance explained (ss_effect / ss_total)
-          * F statistic and p-value
-      - For each main effect, also report:
-          * Sobol first-order index
-          * Sobol total-order index
-
-    Parameters
-    ----------
-    df : pd.DataFrame
-        Simulation results with parameter columns and metric columns.
-    param_cols : list of str
-        Names of parameter columns (can be categorical or numeric).
-    metric_cols : list of str
-        Names of output metric columns (should be numeric).
-    min_samples : int
-        Minimum samples required per combination for inclusion.
-    max_interaction_order : int
-        Highest order of interaction (2 = pairwise, 3 = three-way, etc.)
-
-    Returns
-    -------
-    pd.DataFrame
-        Columns: metric, effect, effect_type, params, ss_effect, ss_total, var_explained,
-                 F, pval, sobol_first, sobol_total
-    """
-
-    records = []
-
-    # Build ANOVA formula with all interactions up to max_interaction_order
-    def build_formula(metric, params, order):
-        main = [f'C({p})' for p in params]
-        terms = main.copy()
-        if order > 1:
-            for k in range(2, order+1):
-                for combi in combinations(params, k):
-                    term = ':'.join([f'C({p})' for p in combi])
-                    terms.append(term)
-        formula = metric + " ~ " + " + ".join(terms)
-        return formula
-
-    for metric in metric_cols:
-        # Filter out missing metric rows
-        dfx = df.dropna(subset=[metric] + param_cols)
-        if dfx.shape[0] < min_samples:
-            continue
-
-        # Fit full multifactorial model
-        formula = build_formula(metric, param_cols, max_interaction_order)
-        model = ols(formula, data=dfx).fit()
-        anova = sm.stats.anova_lm(model, typ=2)  # typ=2: partial SS
-
-        ss_total = anova['sum_sq'].sum()
-        n_samples = dfx.shape[0]
-        # For each effect (main or interaction), extract stats
-        for effect, row in anova.iterrows():
-            if effect == "Residual":
-                continue
-            params = effect.replace("C(", "").replace(")", "").split(":")
-            params = [p for p in params if p]
-            is_main = (len(params) == 1)
-            is_inter = (len(params) > 1)
-            var_expl = row['sum_sq'] / (ss_total + 1e-12)
-            pval = row['PR(>F)']
-            pval = pval if pval > 2e-16 else 2e-16
-            pval = f"{pval:.2e}" if pval < 1 else f"{pval:.2f}"
-            record = dict(
-                metric=metric,
-                effect=effect,
-                effect_type="main" if is_main else f"interaction_{len(params)}",
-                params=",".join(params),
-                ss_effect=row['sum_sq'],
-                ss_total=ss_total,
-                var_explained=var_expl,
-                F=row['F'],
-                pval=pval,
-                sobol_first=np.nan,
-                sobol_total=np.nan,
-                n_samples=n_samples,
-            )
-            records.append(record)
-
-        # For each parameter, also compute Sobol indices
-        y = dfx[metric].values
-        var_y = np.nanvar(y)
-        for param in param_cols:
-            # Sobol 1 (main effect): var of mean(Y|p) / var(Y)
-            means_by_p = dfx.groupby(param)[metric].mean()
-            s1 = np.nanvar(means_by_p.values) / (var_y + 1e-12)
-
-            # Sobol T (total order): 1 - var of mean(Y|all except p) / var(Y)
-            others = [p for p in param_cols if p != param]
-            if others:
-                means_by_others = dfx.groupby(others)[metric].mean()
-                st = 1 - (np.nanvar(means_by_others.values) / (var_y + 1e-12))
-            else:
-                st = np.nan
-
-            # Find the main effect row for this param, and fill sobol columns
-            idx = [i for i, rec in enumerate(records) if rec['metric']==metric and rec['effect_type']=="main" and param in rec['params'].split(",")]
-            for i in idx:
-                records[i]['sobol_first'] = s1
-                records[i]['sobol_total'] = st
-
-    res_df = pd.DataFrame.from_records(records)
-    # Column ordering for clarity
-    cols = [
-        'metric',
-        'effect',
-        'effect_type',
-        'params',
-        'ss_effect',
-        'ss_total',
-        'var_explained',
-        'F',
-        'pval',
-        'sobol_first',
-        'sobol_total',
-        'n_samples'
-    ]
-    res_df = res_df[cols]
-    return res_df
 
 
 def compute_r2(y_true: np.ndarray, y_pred: np.ndarray) -> float:
@@ -968,79 +828,75 @@ def main(
         lambda s: pd.to_numeric(s, errors="coerce")
     )
 
-    # # ---------------------------
-    # # Plot results
-    # # -----------------------------
-    # n_params = len(params_of_interest)
-    # if n_params > 3:
-    #     print("Cannot plot z_score fitting results if there are more than 3 parameters of interest"
-    #           "cause of too many combinations to compute.")
-    #
-    # elif n_params < 2:
-    #     print("Not enough parameters of interest to plot z_score fitting results.")
-    #
-    # else:
-    #     if n_params == 2:
-    #         k1, k2 = list(params_of_interest.keys())
-    #         plot_2d_z_score_fitting(
-    #             df=df_fit,
-    #             output_dir=output_dir,
-    #             k1=k1,
-    #             k2=k2,
-    #             criteria=[
-    #                 ('z_calib_sum', 'ascending'),
-    #                 ('fit_r2', 'descending'),
-    #                 ('fit_nmse', 'ascending'),
-    #             ],
-    #             top_n=10,
-    #             log_axes=log,
-    #             log_color=log,
-    #         )
-    #
-    #     else:
-    #         p = params_of_interest_names
-    #         comb = [(p[i], p[j]) for i in range(n_params) for j in range(i + 1, n_params)]
-    #         for k1, k2 in comb:
-    #             k3 = [k for k in p if k not in (k1, k2)][0] if n_params == 3 else None
-    #             for k3_val in sorted(df_fit[k3].unique()):
-    #                 plot_2d_z_score_fitting(
-    #                     df=df_fit,
-    #                     output_dir=output_dir,
-    #                     k1=k1,
-    #                     k2=k2,
-    #                     k3=k3,
-    #                     k3_val=k3_val,
-    #                     criteria=[
-    #                         ('z_calib_sum', 'ascending'),
-    #                         ('fit_r2', 'descending'),
-    #                         ('fit_nmse', 'ascending'),
-    #                     ],
-    #                     top_n=10,
-    #                     log_axes=log,
-    #                     log_color=log,
-    #                 )
-    #
-    #
-    # plot_z_score_profile(
-    #     df=df_fit,
-    #     output_path=os.path.join(output_dir, "z_score_type_1_profile.pdf"),
-    #     top_n=10,
-    #     top_base="z_calib_sum",
-    #     criteria=[col for col in df_fit.columns if col.startswith("z_calib_") and col not in {"z_calib_sum"}]
-    # )
-    #
-    # plot_z_score_profile(
-    #     df=df_fit,
-    #     output_path=os.path.join(output_dir, "z_score_type_2_profile.pdf"),
-    #     top_n=10,
-    #     top_base="z_all",
-    #     criteria=["z_calib_sum", "z_peak_time", "z_peak_level"]
-    # )
+    # ---------------------------
+    # Plot results
+    # -----------------------------
+    n_params = len(params_of_interest)
+    if n_params > 3:
+        print("Cannot plot z_score fitting results if there are more than 3 parameters of interest"
+              "cause of too many combinations to compute.")
 
-    param_cols = params_of_interest_names
-    metric_cols = ['z_all', 'z_peak_time', 'z_peak_level', 'z_calib_sum']
-    df_var =  compute_param_sensitivity(df_fit, param_cols, metric_cols)
-    df_var.to_csv(os.path.join(output_dir, "dlc_calibration_params_variance.tsv"), sep='\t', index=False)
+    elif n_params < 2:
+        print("Not enough parameters of interest to plot z_score fitting results.")
+
+    else:
+        if n_params == 2:
+            k1, k2 = list(params_of_interest.keys())
+            plot_2d_z_score_fitting(
+                df=df_fit,
+                output_dir=output_dir,
+                k1=k1,
+                k2=k2,
+                criteria=[
+                    ('z_calib_sum', 'ascending'),
+                    ('fit_r2', 'descending'),
+                    ('fit_nmse', 'ascending'),
+                ],
+                top_n=10,
+                log_axes=log,
+                log_color=log,
+            )
+
+        else:
+            p = params_of_interest_names
+            comb = [(p[i], p[j]) for i in range(n_params) for j in range(i + 1, n_params)]
+            for k1, k2 in comb:
+                k3 = [k for k in p if k not in (k1, k2)][0] if n_params == 3 else None
+                for k3_val in sorted(df_fit[k3].unique()):
+                    plot_2d_z_score_fitting(
+                        df=df_fit,
+                        output_dir=output_dir,
+                        k1=k1,
+                        k2=k2,
+                        k3=k3,
+                        k3_val=k3_val,
+                        criteria=[
+                            ('z_calib_sum', 'ascending'),
+                            ('fit_r2', 'descending'),
+                            ('fit_nmse', 'ascending'),
+                        ],
+                        top_n=10,
+                        log_axes=log,
+                        log_color=log,
+                    )
+
+
+    plot_z_score_profile(
+        df=df_fit,
+        output_path=os.path.join(output_dir, "z_score_type_1_profile.pdf"),
+        top_n=10,
+        top_base="z_calib_sum",
+        criteria=[col for col in df_fit.columns if col.startswith("z_calib_") and col not in {"z_calib_sum"}]
+    )
+
+    plot_z_score_profile(
+        df=df_fit,
+        output_path=os.path.join(output_dir, "z_score_type_2_profile.pdf"),
+        top_n=10,
+        top_base="z_all",
+        criteria=["z_calib_sum", "z_peak_time", "z_peak_level"]
+    )
+
 
 if __name__ == '__main__':
     root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-07-04-02-09-10"
