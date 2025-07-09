@@ -9,9 +9,7 @@ import matplotlib.pyplot as plt
 import numba
 import numpy as np
 import pandas as pd
-import yaml
-from matplotlib.colors import LogNorm, Normalize
-from matplotlib.ticker import LogFormatterMathtext
+from matplotlib.colors import Normalize
 from matplotlib.ticker import ScalarFormatter
 from scipy.interpolate import interp1d
 from scipy.optimize import curve_fit
@@ -694,6 +692,10 @@ def poly_func_generator(degree: int):
 
 def main(
         batch_dir: str,
+        avail_uids: List[int],
+        df_params: pd.DataFrame,
+        yaml_data: Dict[str, Any],
+        output_dir: str,
         donor_name: str,
         donor_id: int,
         exp_df: pd.DataFrame,
@@ -701,36 +703,15 @@ def main(
         plot = False,
 ):
 
-    # Load simulation identifiers
-    params_tsv = os.path.join(batch_dir, 'parameters-space.tsv')
-    df_params = pd.read_csv(params_tsv, sep='\t')
-    all_uids = df_params['uid'].tolist()
-    avail_uids = [int(d) for d in os.listdir(batch_dir) if (os.path.isdir(os.path.join(batch_dir, d))) and (d.isdigit())]
-    print(f"Found {len(avail_uids)}/{len(all_uids)} simulations (missing {len(set(all_uids)-set(avail_uids))})")
-
-
-    # prepare output directory
-    output_dir = os.path.join(batch_dir, 'dlc_calibration')
-    os.makedirs(output_dir, exist_ok=True)
-    os.makedirs(os.path.join(output_dir, "best_fit_plots"), exist_ok=True)
-    os.makedirs(os.path.join(output_dir, "z_score_plots"), exist_ok=True)
-    df_output_name = f"dlc_calibration_{donor_name}_z_scores.tsv"
-
-    # Load YAML configuration
-    yaml_file = [f for f in os.listdir(batch_dir) if f.endswith('.yaml')][0]
-    with open(os.path.join(batch_dir, yaml_file), 'r', encoding='utf-8') as f:
-        cfg = yaml.load(f, Loader=yaml.FullLoader)
-    params = cfg['parameters']
-
-    params_of_interest = utils.get_variable_params_from_dict(params)
-    params_of_interest_names = list(params_of_interest.keys())
-
     # Determine default kernel size
-    n_tp = params['n_timepoints']
+    n_tp = yaml_data["parameters"]['n_timepoints']
     default_kernel = max(1, n_tp // 100)
 
     # Metadata
-    filament_name = cfg["filament"]["name"]
+    filament_name = yaml_data["filament"]["name"]
+    changing_params = utils.get_variable_params_from_dict(yaml_data["parameters"])
+    df_output_name = f"dlc_calibration_{donor_name}_z_scores.tsv"
+
 
     if os.path.exists(os.path.join(output_dir, df_output_name)) and not force:
         df_fit = pd.read_csv(os.path.join(output_dir, df_output_name), sep='\t', index_col=0)
@@ -741,7 +722,7 @@ def main(
         # Process each simulation once
         res = {}
         for simu in avail_uids:
-            s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in params_of_interest}
+            s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
 
             res[simu] = {**s_params}
 
@@ -753,10 +734,12 @@ def main(
             # Compute best fit
             # -----------------------------
             mat = aggr_dlc[donor_id]
+            best_fit_dir = os.path.join(output_dir, "best_fit_plots")
+            os.makedirs(best_fit_dir, exist_ok=True)
             best_fit = find_best_fit(
                 mat=mat,
                 kernel_size=default_kernel,
-                plot_path=os.path.join(output_dir, "best_fit_plots", f"{simu}_{donor_name}_best_fit.pdf") if plot else None,
+                plot_path=os.path.join(best_fit_dir, f"{simu}_{donor_name}_best_fit.pdf") if plot else None,
             )
 
             if not isinstance(best_fit["fit_func"], str):
@@ -778,12 +761,14 @@ def main(
                 # ----------------------------
                 # Compute cost
                 # ----------------------------
+                z_scores_plot_dir = os.path.join(output_dir, "z_score_plots")
+                os.makedirs(z_scores_plot_dir, exist_ok=True)
                 z_scores = compute_z_value(
                     fitted=fitted,
                     feature=features,
                     df_calib=exp_df,
                     simu_id=simu,
-                    plot_path=os.path.join(output_dir, "z_score_plots", f"{simu}_{donor_name}_z_score.pdf") if plot else None,
+                    plot_path=os.path.join(z_scores_plot_dir, f"{simu}_{donor_name}_z_score.pdf") if plot else None,
                 )
 
 
@@ -830,7 +815,7 @@ def main(
     # ---------------------------
     # Plot results
     # -----------------------------
-    n_params = len(params_of_interest)
+    n_params = len(changing_params)
     if n_params > 3:
         print("Cannot plot z_score fitting results if there are more than 3 parameters of interest"
               "cause of too many combinations to compute.")
@@ -848,7 +833,7 @@ def main(
             ('fit_nmse', 'ascending'),
         ]
         if n_params == 2:
-            k1, k2 = list(params_of_interest.keys())
+            k1, k2 = list(changing_params.keys())
             plot_2d_z_score_fitting(
                 df=df_fit,
                 output_dir=output_dir,
@@ -859,7 +844,7 @@ def main(
             )
 
         else:
-            p = params_of_interest_names
+            p = list(changing_params.keys())
             comb = [(p[i], p[j]) for i in range(n_params) for j in range(i + 1, n_params)]
             for k1, k2 in comb:
                 k3 = [k for k in p if k not in (k1, k2)][0] if n_params == 3 else None

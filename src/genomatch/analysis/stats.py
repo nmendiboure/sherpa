@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 import os
+from typing import Dict, Any
 from typing import List
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import yaml
 
 import genomatch.utils as utils
 
@@ -123,34 +123,22 @@ def plot_metrics_heatmap(
 
 def main(
         batch_dir: str,
+        output_dir: str,
+        avail_uids: List[int],
+        df_params: pd.DataFrame,
+        yaml_data: Dict[str, Any],
         force: bool = True,
         calibration_file: str = None,
 ) -> None:
 
-    # Load simulation identifiers
-    params_tsv = os.path.join(batch_dir, 'parameters-space.tsv')
-    df_params = pd.read_csv(params_tsv, sep='\t')
-    all_uids = df_params['uid'].tolist()
-    avail_uids = [int(d) for d in os.listdir(batch_dir) if (os.path.isdir(os.path.join(batch_dir, d))) and (d.isdigit())]
-    print(f"Found {len(avail_uids)}/{len(all_uids)} simulations (missing {len(set(all_uids)-set(avail_uids))})")
+    # Metadata
+    filament_name = yaml_data["filament"]["name"]
+    donors = [d["name"]  for d in yaml_data["donors"]]
 
-    # prepare output directory
-    output_dir = os.path.join(batch_dir, 'stats_analysis')
-    os.makedirs(output_dir, exist_ok=True)
+    changing_params = utils.get_variable_params_from_dict(yaml_data["parameters"])
+
     df_dloop_output_name = "dloop_specs.tsv"
     df_recomb_output_name = "recomb_specs.tsv"
-
-    # Load YAML configuration
-    yaml_file = [f for f in os.listdir(batch_dir) if f.endswith('.yaml')][0]
-    with open(os.path.join(batch_dir, yaml_file), 'r', encoding='utf-8') as f:
-        cfg = yaml.load(f, Loader=yaml.FullLoader)
-    params = cfg['parameters']
-
-    params_of_interest = utils.get_variable_params_from_dict(params)
-
-    # Metadata
-    filament_name = cfg["filament"]["name"]
-    donors = [d["name"]  for d in cfg["donors"]]
 
     df_dloop_exist = os.path.exists(os.path.join(output_dir, df_dloop_output_name))
     df_recomb_exist = os.path.exists(os.path.join(output_dir, df_recomb_output_name))
@@ -169,7 +157,7 @@ def main(
         dloop_res = {}
         recomb_res = {}
         for simu in avail_uids:
-            s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in params_of_interest}
+            s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
             dloop_res[simu] = {**s_params}
             recomb_res[simu] = {**s_params}
 
@@ -319,7 +307,7 @@ def main(
         "dloop_time": ["avg_dloop_stay", "t_1st_dloop", "t_1st_hom_dloop", "t_1st_het_dloop"]
     }
 
-    n_params = len(params_of_interest)
+    n_params = len(changing_params)
     if n_params > 3:
         print("Cannot plot z_score fitting results if there are more than 3 parameters of interest"
               "cause of too many combinations to compute.")
@@ -329,7 +317,7 @@ def main(
 
     else:
         if n_params == 2:
-            k1, k2 = list(params_of_interest.keys())
+            k1, k2 = list(changing_params.keys())
             for cat, met in category_metrics.items():
                 plot_metrics_heatmap(
                     df=df_dloop_specs,
@@ -342,7 +330,7 @@ def main(
                 )
 
         else:
-            p = list(params_of_interest.keys())
+            p = list(changing_params.keys())
             comb = [(p[i], p[j]) for i in range(n_params) for j in range(i + 1, n_params)]
             for k1, k2 in comb:
                 k3 = [k for k in p if k not in (k1, k2)][0] if n_params == 3 else None
