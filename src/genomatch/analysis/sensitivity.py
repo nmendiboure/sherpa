@@ -10,7 +10,6 @@ def compute_param_sensitivity(
     df: pd.DataFrame,
     param_cols: list,
     metric_cols: list,
-    min_samples: int = 3,
     max_interaction_order: int = 2,
 ) -> pd.DataFrame:
     """
@@ -44,8 +43,6 @@ def compute_param_sensitivity(
         Names of parameter columns (categorical or discretized).
     metric_cols : list of str
         Names of output metric columns (should be numeric).
-    min_samples : int
-        Minimum samples required per combination for inclusion.
     max_interaction_order : int
         Maximum interaction order (2 = pairwise, 3 = three-way, etc.)
 
@@ -85,13 +82,26 @@ def compute_param_sensitivity(
         formula = f"{metric} ~ " + " + ".join(terms)
         return formula
 
+    def pval_to_signif(pval, threshold=0.05):
+        # Handle string like "<2e-16"
+        try:
+            p = float(pval)
+        except Exception:
+            return "ns"
+        if p < 1e-5:
+            return "****"
+        elif p < 1e-3:
+            return "***"
+        elif p < 0.01:
+            return "**"
+        elif p < threshold:
+            return "*"
+        else:
+            return "ns"
+
     for metric in metric_cols:
         # Drop rows with missing data for this metric/parameters
         dfx = df.dropna(subset=[metric] + param_cols)
-        n_samples = dfx.shape[0]
-        if n_samples < min_samples:
-            continue
-
         # Fit ANOVA model with interactions up to desired order
         formula = build_formula(metric, param_cols, max_interaction_order)
         model = ols(formula, data=dfx).fit()
@@ -114,6 +124,13 @@ def compute_param_sensitivity(
             else:
                 pval_str = f"{raw_pval:.4e}"
 
+            if params:
+                # Nombre de groupes uniques (déjà calculé)
+                effect_grouped = dfx.dropna(subset=params + [metric]).groupby(params)
+                n_levels = effect_grouped.ngroups
+            else:
+                n_levels = dfx.shape[0]
+
             record = dict(
                 metric=metric,
                 effect=effect,
@@ -124,9 +141,10 @@ def compute_param_sensitivity(
                 variance_explained=row['sum_sq'] / (sum_sq_total + 1e-12),
                 F_value=row['F'],
                 p_value=pval_str,
+                signif=pval_to_signif(raw_pval),
                 sobol_first=np.nan,
                 sobol_total=np.nan,
-                n_samples=n_samples,
+                n_levels=n_levels,
             )
             records.append(record)
 
@@ -177,29 +195,50 @@ def compute_param_sensitivity(
         'variance_explained_fraction',
         'F_statistic',
         'p_value',
+        'signif',
         'sobol_first_order_index',
         'sobol_total_order_index',
-        'n_samples'
+        'n_levels'
     ]
     res_df = res_df[cols]
     return res_df
 
 if __name__ == '__main__':
-    # Example usage (update paths as needed)
-    root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-06-26-12-07-13/dlc_calibration"
-    df_calib_path = os.path.join(root_dir, "dlc_calibration_lys2_z_scores.tsv")
-    df_calib = pd.read_csv(df_calib_path, sep="\t", index_col=0)
+    # for calibration
+    # root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-07-04-02-09-10/dlc_calibration"
+    # df_calib_path = os.path.join(root_dir, "dlc_calibration_lys2_z_scores.tsv")
+    # df_calib = pd.read_csv(df_calib_path, sep="\t", index_col=0)
+    #
+    # params = ["kjump", "kon", "koff1", "kre", "koff2"]
+    # metrics = [c for c in df_calib.columns if c.startswith("z_")]
+    #
+    # df_sensitivity = compute_param_sensitivity(
+    #     df_calib,
+    #     param_cols=params,
+    #     metric_cols=metrics,
+    #     max_interaction_order=2
+    # )
+    # out_path = os.path.join(root_dir, "dlc_calibration_params_variance.tsv")
+    # df_sensitivity.to_csv(out_path, sep='\t', index=False)
+    # print(f"Sensitivity table saved to {out_path}")
 
-    params = ["kjump", "kon", "koff1"]
-    metrics = [c for c in df_calib.columns if c.startswith("z_")]
+
+    # for stats analysis
+    root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-07-04-02-09-10/stats_analysis"
+    df_dloops_path = os.path.join(root_dir, "dloop_specs.tsv")
+    df_dloops = pd.read_csv(df_dloops_path, sep="\t", index_col=0)
+
+    params = ["kjump", "kon", "koff1", "kre", "koff2"]
+    metrics = [c for c in df_dloops.columns if c not in params]
 
     df_sensitivity = compute_param_sensitivity(
-        df_calib,
+        df_dloops,
         param_cols=params,
         metric_cols=metrics,
-        min_samples=3,
         max_interaction_order=2
     )
-    out_path = os.path.join(root_dir, "dlc_calibration_params_variance.tsv")
+    out_path = os.path.join(root_dir, "dloops_specs_params_variance.tsv")
     df_sensitivity.to_csv(out_path, sep='\t', index=False)
     print(f"Sensitivity table saved to {out_path}")
+
+

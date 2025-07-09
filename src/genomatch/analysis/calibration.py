@@ -395,8 +395,6 @@ def plot_2d_z_score_fitting(
         k3_val: float | int = None,
         criteria: List[Tuple[str, str]] = None,
         top_n: int = 10,
-        log_axes: bool = False,
-        log_color: bool = False
 )-> None:
 
     # Figure layout
@@ -428,10 +426,8 @@ def plot_2d_z_score_fitting(
 
         # compute per‐metric colormap normalization
         vals = df[col].values
-        if log_color:
-            norm = LogNorm(vmin=vals.min(), vmax=vals.max())
-        else:
-            norm = Normalize(vmin=vals.min(), vmax=vals.max())
+
+        norm = Normalize(vmin=vals.min(), vmax=vals.max())
 
         sc = ax.scatter(
             df[k1], df[k2],
@@ -457,28 +453,32 @@ def plot_2d_z_score_fitting(
         ax.set_ylabel(k2)
 
         # Log-scale axes if requested
-        if log_axes:
-            ax.set_xscale('log')
-            ax.set_yscale('log')
-            ax.set_xticks(x_vals)
-            ax.set_yticks(y_vals)
+        fmt = ScalarFormatter()
+        fmt.set_scientific(True)
+        fmt.set_powerlimits((-3, 3))  # only switch to 1e‐notation when abs(exp)>=3
 
-            # create a ScalarFormatter that always uses scientific notation
-            fmt = ScalarFormatter()
-            fmt.set_scientific(True)
-            fmt.set_powerlimits((-3, 3))  # only switch to 1e‐notation when abs(exp)>=3
+        if max(x_vals) <= 1:
+            ax.set_xscale('log')
+            ax.set_xticks(x_vals)
             ax.xaxis.set_major_formatter(fmt)
-            ax.yaxis.set_major_formatter(fmt)
         else:
             ax.set_xticks(x_vals)
+
+        if max(y_vals) <= 1:
+            ax.set_yscale('log')
             ax.set_yticks(y_vals)
+            ax.yaxis.set_major_formatter(fmt)
+        else:
+            ax.set_yticks(y_vals)
+
+
 
 
         ax.tick_params(axis='x', rotation=90, labelsize=8)
         ax.grid(True, linestyle='--', alpha=0.3)
 
         # Colorbar with log formatter if requested
-        cb = fig.colorbar(sc, ax=ax, shrink=0.8, format=LogFormatterMathtext() if log_color else None)
+        cb = fig.colorbar(sc, ax=ax, shrink=0.8, format=None)
         cb.set_label(col)
 
         ax.legend(loc='upper right')
@@ -699,7 +699,6 @@ def main(
         exp_df: pd.DataFrame,
         force: bool = False,
         plot = False,
-        log: bool = False,
 ):
 
     # Load simulation identifiers
@@ -840,6 +839,14 @@ def main(
         print("Not enough parameters of interest to plot z_score fitting results.")
 
     else:
+        criterias = [
+            ('z_calib_sum', 'ascending'),
+            ('z_peak_time', 'ascending'),
+            ('z_peak_level', 'ascending'),
+            ('z_all', 'ascending'),
+            ('fit_r2', 'descending'),
+            ('fit_nmse', 'ascending'),
+        ]
         if n_params == 2:
             k1, k2 = list(params_of_interest.keys())
             plot_2d_z_score_fitting(
@@ -847,14 +854,8 @@ def main(
                 output_dir=output_dir,
                 k1=k1,
                 k2=k2,
-                criteria=[
-                    ('z_calib_sum', 'ascending'),
-                    ('fit_r2', 'descending'),
-                    ('fit_nmse', 'ascending'),
-                ],
+                criteria=criterias,
                 top_n=10,
-                log_axes=log,
-                log_color=log,
             )
 
         else:
@@ -870,14 +871,8 @@ def main(
                         k2=k2,
                         k3=k3,
                         k3_val=k3_val,
-                        criteria=[
-                            ('z_calib_sum', 'ascending'),
-                            ('fit_r2', 'descending'),
-                            ('fit_nmse', 'ascending'),
-                        ],
+                        criteria=criterias,
                         top_n=10,
-                        log_axes=log,
-                        log_color=log,
                     )
 
 
@@ -899,7 +894,7 @@ def main(
 
 
 if __name__ == '__main__':
-    root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-07-04-02-09-10"
+    root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-07-08-13-55-59"
 
     # experimental point from WT DLC
     df_exp_dlc_1 = pd.DataFrame({
@@ -916,15 +911,8 @@ if __name__ == '__main__':
         "sd": [0.001061, 0.0012735, 0.001736, 0.00073327],
     })
 
-    df_exp_dlc_merged = pd.DataFrame({
-        "time_hour": [1, 2, 3, 4, 6, 8],
-        "time_frac": [0.125, 0.25, 0.375, 0.5, 0.75, 1.0],
-        "mean": [0.00105, 0.0045, 0.0064, 0.0056, 0.0029, 0.00096],
-        "sd": [0.00098, 0.00106, 0.00127, 0.00174, 0.00073, 0.0005],
-    })
 
-
-    lys2 = (0, "lys2", df_exp_dlc_merged)
+    lys2 = (0, "lys2", df_exp_dlc_1)
 
 
     main(
@@ -933,6 +921,5 @@ if __name__ == '__main__':
         donor_name=lys2[1],
         exp_df=lys2[2],
         force=False,
-        plot=True,
-        log=False
+        plot=True
     )
