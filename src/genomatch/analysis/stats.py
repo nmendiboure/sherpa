@@ -22,7 +22,7 @@ def plot_metrics_heatmap(
     k3: str = None,
     k3_val: float | int = None,
     calib_file_path: str = None,
-    top_n: int = 20,
+    top_n: int = 10,
     aggfunc: str = "mean",
     cmap: str = 'viridis',
 ):
@@ -359,14 +359,3 @@ def main(
                             metrics=met,
                             category=cat,
                         )
-
-
-if __name__ == '__main__':
-    root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-07-04-02-09-10"
-    donor_name = "lys2"
-
-    main(
-        batch_dir=root_dir,
-        force=False,
-        calibration_file=os.path.join(root_dir, "dlc_calibration", f"dlc_calibration_{donor_name}_z_scores.tsv")
-    )

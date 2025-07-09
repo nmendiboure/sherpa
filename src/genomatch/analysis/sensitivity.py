@@ -6,7 +6,7 @@ import pandas as pd
 import statsmodels.api as sm
 from statsmodels.formula.api import ols
 
-def compute_param_sensitivity(
+def main(
     df: pd.DataFrame,
     param_cols: list,
     metric_cols: list,
@@ -202,43 +202,3 @@ def compute_param_sensitivity(
     ]
     res_df = res_df[cols]
     return res_df
-
-if __name__ == '__main__':
-    # for calibration
-    # root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-07-04-02-09-10/dlc_calibration"
-    # df_calib_path = os.path.join(root_dir, "dlc_calibration_lys2_z_scores.tsv")
-    # df_calib = pd.read_csv(df_calib_path, sep="\t", index_col=0)
-    #
-    # params = ["kjump", "kon", "koff1", "kre", "koff2"]
-    # metrics = [c for c in df_calib.columns if c.startswith("z_")]
-    #
-    # df_sensitivity = compute_param_sensitivity(
-    #     df_calib,
-    #     param_cols=params,
-    #     metric_cols=metrics,
-    #     max_interaction_order=2
-    # )
-    # out_path = os.path.join(root_dir, "dlc_calibration_params_variance.tsv")
-    # df_sensitivity.to_csv(out_path, sep='\t', index=False)
-    # print(f"Sensitivity table saved to {out_path}")
-
-
-    # for stats analysis
-    root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-07-04-02-09-10/stats_analysis"
-    df_dloops_path = os.path.join(root_dir, "dloop_specs.tsv")
-    df_dloops = pd.read_csv(df_dloops_path, sep="\t", index_col=0)
-
-    params = ["kjump", "kon", "koff1", "kre", "koff2"]
-    metrics = [c for c in df_dloops.columns if c not in params]
-
-    df_sensitivity = compute_param_sensitivity(
-        df_dloops,
-        param_cols=params,
-        metric_cols=metrics,
-        max_interaction_order=2
-    )
-    out_path = os.path.join(root_dir, "dloops_specs_params_variance.tsv")
-    df_sensitivity.to_csv(out_path, sep='\t', index=False)
-    print(f"Sensitivity table saved to {out_path}")
-
-

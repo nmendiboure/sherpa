@@ -891,35 +891,3 @@ def main(
         top_base="z_all",
         criteria=["z_calib_sum", "z_peak_time", "z_peak_level"]
     )
-
-
-if __name__ == '__main__':
-    root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-07-08-13-55-59"
-
-    # experimental point from WT DLC
-    df_exp_dlc_1 = pd.DataFrame({
-        "time_hour": [1, 2, 4, 6, 8],
-        "time_frac": [0.125, 0.25, 0.5, 0.75, 1],
-        "mean": [0.001305, 0.005641, 0.01078, 0.004597, 0.001573],
-        "sd": [0.0009829, 0.002269, 0.004183, 0.002685, 0.0005268],
-    })
-
-    df_exp_dlc_2 = pd.DataFrame({
-        "time_hour": [2, 3, 4, 6],
-        "time_frac": [0.25, 0.375, 0.5, 0.75],
-        "mean": [0.0045334, 0.0063874, 0.005572, 0.002889],
-        "sd": [0.001061, 0.0012735, 0.001736, 0.00073327],
-    })
-
-
-    lys2 = (0, "lys2", df_exp_dlc_1)
-
-
-    main(
-        batch_dir=root_dir,
-        donor_id=lys2[0],
-        donor_name=lys2[1],
-        exp_df=lys2[2],
-        force=False,
-        plot=True
-    )
