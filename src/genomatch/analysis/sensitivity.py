@@ -1,6 +1,92 @@
+from os.path import join, exists
+
 import numpy as np
 import pandas as pd
+import statsmodels.api as sm
 from scipy.stats import wasserstein_distance
+from statsmodels.formula.api import ols
+
+import genomatch.utils as utils
+
+
+def anova(
+        batch_dir: str,
+        avail_uids: list,
+        df_params: pd.DataFrame,
+        output_dir: str,
+        yaml_data: dict,
+        force: bool = False,
+):
+    """
+    Compute multifactor ANOVA on each simulation statistic using individual trajectories (cells).
+    Output: One summary .tsv per statistic with F, p-value, variance explained for each parameter.
+    """
+    # Metadata
+    filament_name = yaml_data["filament"]["name"]
+    changing_params = utils.get_variable_params_from_dict(yaml_data["parameters"])
+    changing_params_keys = list(changing_params.keys())
+    df_output_name = "ANOVA_summary.tsv"
+
+    if exists(join(output_dir, df_output_name)) and not force:
+        print(f"ANOVA results already exist at {join(output_dir, df_output_name)}. Use --force to overwrite.")
+        return
+
+    # 1. Assemble all data in a "long" format dataframe
+    all_rows = []
+    for simu in avail_uids:
+        # Extract param values for this simulation
+        s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
+        stats_file = join(batch_dir, str(simu), "records", f'{filament_name}_stats.tsv')
+        df_stats = pd.read_csv(stats_file, sep='\t', index_col=0, header=0)
+        df_stats.replace([np.inf, -np.inf, float('inf'), 'inf'], np.nan, inplace=True)
+
+        df_dloops = df_stats.loc[[c for c in df_stats.index if "dloop" in c]]
+        n_cells = df_dloops.shape[1]
+        # Each row = one cell
+        for col in df_dloops.columns:
+            row = {p: v for p, v in s_params.items()}
+            row.update(df_dloops[col].to_dict())
+            row['uid'] = simu
+            row['cell_id'] = col
+            all_rows.append(row)
+
+    df_long = pd.DataFrame(all_rows)
+    df_long = df_long.apply(pd.to_numeric, errors="coerce")
+
+    # 2. For each statistic, do multifactorial ANOVA
+    stats_cols = [c for c in df_long.columns if c not in ['uid', 'cell_id'] + changing_params_keys]
+    records = []
+    for stat in stats_cols:
+        dfx = df_long.dropna(subset=[stat] + changing_params_keys)
+        dfx = dfx.loc[:, ['uid', 'cell_id'] + changing_params_keys + [stat]]
+
+        # Build formula: stat ~ C(param1) + C(param2) + ...
+        formula = f"{stat} ~ " + " + ".join([f"C({p})" for p in changing_params_keys])
+        model = ols(formula, data=dfx).fit()
+        anova_res = sm.stats.anova_lm(model, typ=2)
+        for param in changing_params_keys:
+            row = anova_res.loc[f"C({param})"]
+            effect_sum_sq = row['sum_sq']
+            total_sum_sq = anova_res['sum_sq'].sum()
+            variance_explained = effect_sum_sq / (total_sum_sq + 1e-12)
+            F_value = row['F']
+            p_value = row['PR(>F)']
+            records.append({
+                'stat': stat,
+                'param': param,
+                'effect_sum_sq': round(effect_sum_sq, 8),
+                'total_sum_sq': round(total_sum_sq, 8),
+                'variance_explained': round(variance_explained, 8),
+                'F_statistic': round(F_value, 8),
+                'p_value': round(p_value, 8),
+            })
+    df_out = pd.DataFrame.from_records(records)
+    df_out.to_csv(join(output_dir, df_output_name), sep='\t', index=False)
+    print(f"[DONE] ANOVA summary saved to {join(output_dir, df_output_name)}")
+
+
+
+
 
 def sobol_indices(df, param_cols, metric_cols):
     """
