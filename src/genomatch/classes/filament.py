@@ -592,7 +592,8 @@ class Filament:
         x2 = random.random() * bins_cumu_weights[match, :][-1]
         bin_idx = np.searchsorted(bins_cumu_weights[match, :], x2, side="right")
         bin_idx = min(int(bin_idx), len(bins_names) - 1)
-        if bin_idx in genome.blacklist_bins_idx:
+
+        if self.kmers_occ_freq_matrix[match, bin_idx] == 0:
             return
 
         bin_ = bins_names[bin_idx]
