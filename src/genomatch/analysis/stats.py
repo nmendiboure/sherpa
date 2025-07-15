@@ -21,8 +21,6 @@ def plot_metrics_heatmap(
     k2: str,
     k3: str = None,
     k3_val: float | int = None,
-    calib_file_path: str = None,
-    top_n: int = 10,
     aggfunc: str = "mean",
     cmap: str = 'viridis',
 ):
@@ -38,20 +36,6 @@ def plot_metrics_heatmap(
     else:
         ncols = 3
         nrows = int(np.ceil(n / ncols))
-
-    # import calibration file if provided
-    if calib_file_path and os.path.exists(calib_file_path):
-        df_calib = pd.read_csv(calib_file_path, sep='\t', index_col=0)
-        df_calib = df_calib.iloc[:top_n, :]
-        if k3 and k3_val is not None:
-            # Filter calibration data by k3 and k3_val if provided
-            df_calib = df_calib[df_calib[k3] == k3_val]
-            if df_calib.empty:
-                print(f"No calibration data found for {k3}={k3_val}. Skipping calibration filtering.")
-                df_calib = None
-    else:
-        # No calibration data provided or file does not exist, so we skip calibration filtering.
-        df_calib = None
 
     # Create figure
     fig, axes = plt.subplots(nrows, ncols, figsize=(6 * ncols, 6 * nrows))
@@ -95,24 +79,17 @@ def plot_metrics_heatmap(
         ax.set_ylabel(k1, fontsize=14)
         ax.set_title(metric)
 
-        # 7) Adding white circles for top_n calibration points
-        if df_calib is not None:
-            # fetch (k1, k2) from top_n in the same order/type qthan index/columns of pivot
-            coords = df_calib[[k1, k2]]
-            for _, row in coords.iterrows():
-                if row[k1] in pivot.index and row[k2] in pivot.columns:
-                    # imshow: x=col, y=row ;  index are labels, must be converted in indexes (int)
-                    x = list(pivot.columns).index(row[k2])
-                    y = list(pivot.index).index(row[k1])
-                    ax.scatter(x, y, color='white', s=70, marker='o', edgecolor='black', linewidths=1.2, zorder=10)
-
-        # 8) Colorbar
+        # 7) Colorbar
         cb = fig.colorbar(im, ax=ax)
         cb.set_label(metric)
 
     plt.tight_layout(rect=[0, 0.03, 1, 0.95])  # Leave space for the suptitle
 
-    output_path = os.path.join(output_dir, f"{category}_heatmap_{k1}_{k2}_for_{k3}_{k3_val}.pdf")
+    if k3:
+        output_path = os.path.join(output_dir, f"{category}_heatmap_{k1}_{k2}_for_{k3}_{k3_val}.pdf")
+    else:
+        output_path = os.path.join(output_dir, f"{category}_heatmap_{k1}_{k2}.pdf")
+
     plt.savefig(output_path, bbox_inches='tight')
 
     print(f"Saved heatmaps to {output_path}")
@@ -127,8 +104,7 @@ def main(
         avail_uids: List[int],
         df_params: pd.DataFrame,
         yaml_data: Dict[str, Any],
-        force: bool = True,
-        calibration_file: str = None,
+        force: bool = True
 ) -> None:
 
     # Metadata
@@ -294,9 +270,8 @@ def main(
         df_recomb_summary.to_csv(df_recomb_full_path, sep='\t', index=True)
 
     # ----------------------
-    # Plot heatmaps
+    # Plot heatmaps for dloop metrics
     # ----------------------
-
     heatmaps_dir = os.path.join(output_dir, "heatmaps")
     os.makedirs(heatmaps_dir, exist_ok=True)
     category_metrics = {
@@ -304,7 +279,8 @@ def main(
         "avg_dloop_per_cell": ["avg_n_dloop_per_cell", "avg_n_dloop_per_cell_norm", "avg_n_hom_dloop_per_cell", "avg_n_hom_dloop_per_cell_norm", "avg_n_het_dloop_per_cell", "avg_n_het_dloop_per_cell_norm"],
         "cell_making_dloop_rate": ["cell_making_dloop_rate", "cell_making_hom_dloop_rate", "cell_making_hom_dloop_rate_norm", "cell_making_het_dloop_rate", "cell_making_het_dloop_rate_norm"],
         "dloop_size": ["avg_dloop_size", "avg_hom_dloop_size", "avg_het_dloop_size"],
-        "dloop_time": ["avg_dloop_stay", "t_1st_dloop", "t_1st_hom_dloop", "t_1st_het_dloop"]
+        "dloop_time": ["avg_dloop_stay", "t_1st_dloop", "t_1st_hom_dloop", "t_1st_het_dloop"],
+        "recomb": [c for c in df_recomb_summary.columns if "recomb" in c]
     }
 
     n_params = len(changing_params)
@@ -320,9 +296,8 @@ def main(
             k1, k2 = list(changing_params.keys())
             for cat, met in category_metrics.items():
                 plot_metrics_heatmap(
-                    df=df_dloop_summary,
+                    df=df_dloop_summary if cat != "recomb" else df_recomb_summary,
                     output_dir=heatmaps_dir,
-                    calib_file_path=calibration_file,
                     k1=k1,
                     k2=k2,
                     metrics=met,
@@ -337,9 +312,8 @@ def main(
                 for k3_val in sorted(df_dloop_summary[k3].unique()):
                     for cat, met in category_metrics.items():
                         plot_metrics_heatmap(
-                            df=df_dloop_summary,
+                            df=df_dloop_summary if cat != "recomb" else df_recomb_summary,
                             output_dir=heatmaps_dir,
-                            calib_file_path=calibration_file,
                             k1=k1,
                             k2=k2,
                             k3=k3,
