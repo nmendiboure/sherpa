@@ -40,7 +40,6 @@ def run_pipeline(
     n_timepoints = yaml_cfg["parameters"]["n_timepoints"]
     n_cells = yaml_cfg["parameters"]["n_cells"]
     changing_params = utils.get_variable_params_from_dict(yaml_cfg["parameters"])
-    calib_types = ["dlc", "dle"]
 
     stats_file_storage = []
     dlc_mat_storage = []
@@ -69,32 +68,22 @@ def run_pipeline(
 
 
     # 1. Calibration
+    print("\n[STEP 1] Running calibration on experiments ...")
     for don_id, don_name in enumerate(donors):
-        print("\n[STEP 1.1] Running calibration on DLC experiments ...")
-        calib.calib_dlc(
+        calib.main(
             dlc_mat_list=dlc_mat_storage,
+            stats_df_list=stats_file_storage,
             df_params=df_params,
-            changing_params=changing_params,
+            exp_df_dlc=exp_dlc_df,
+            exp_df_dle=exp_dle_df,
             n_timepoints=n_timepoints,
-            output_dir=dlc_calib_dir,
-            donor_id=don_id,
+            changing_params=changing_params,
+            n_cells=n_cells,
             donor_name=don_name,
-            exp_df=exp_dlc_df,
-            plot=True
+            donor_id=don_id,
+            output_dir=dlc_calib_dir,
         )
 
-        print("\n[STEP 1.2] Running calibration on DLE experiments ...")
-        calib.calib_dle(
-            stats_df_list=stats_file_storage,
-            changing_params=changing_params,
-            n_timepoints=n_timepoints,
-            n_cells=n_cells,
-            df_params=df_params,
-            output_dir=dle_calib_dir,
-            donor_name=don_name,
-            exp_df=exp_dle_df,
-            plot=True
-        )
 
     # 2. Stats Extraction
     print("\n[STEP 2] Extracting simulation stats...")

@@ -872,7 +872,6 @@ def calib_dlc(
     # Determine default kernel size
     default_kernel = max(1, n_timepoints // 100)
 
-
     df_output_name = f"dlc_calibration_{donor_name}_z_scores.tsv"
     # Process each simulation once
     res = {}
@@ -1154,4 +1153,47 @@ def calib_dle(
         top_n=10,
         top_base="z_calib_sum",
         criteria=[col for col in df_fit.columns if col.startswith("z_calib_") and col not in {"z_calib_sum"}]
+    )
+
+def main(
+    dlc_mat_list: List[Tuple[int, np.ndarray]],
+    stats_df_list: List[Tuple[int, pd.DataFrame]],
+    df_params: pd.DataFrame,
+    output_dir: str,
+    n_timepoints: int,
+    n_cells: int,
+    changing_params: Dict[str, List[float[int]]],
+    donor_name: str,
+    donor_id: int,
+    exp_df_dlc: pd.DataFrame,
+    exp_df_dle: pd.DataFrame,
+    plot=False,
+):
+
+
+    print(f"Starting calibration for donor {donor_name} (ID: {donor_id})...")
+    print("DLC calibration...")
+    calib_dlc(
+        dlc_mat_list=dlc_mat_list,
+        df_params=df_params,
+        output_dir=output_dir,
+        n_timepoints=n_timepoints,
+        changing_params=changing_params,
+        donor_name=donor_name,
+        donor_id=donor_id,
+        exp_df=exp_df_dlc,
+        plot=plot
+    )
+
+    print("DLE calibration...")
+    calib_dle(
+        stats_df_list=stats_df_list,
+        n_timepoints=n_timepoints,
+        n_cells=n_cells,
+        changing_params=changing_params,
+        df_params=df_params,
+        output_dir=output_dir,
+        donor_name=donor_name,
+        exp_df=exp_df_dle,
+        plot=plot
     )
