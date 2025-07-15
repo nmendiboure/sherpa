@@ -1,4 +1,5 @@
 from os.path import join, exists
+from typing import List, Tuple, Dict
 
 import numpy as np
 import pandas as pd
@@ -6,38 +7,26 @@ import statsmodels.api as sm
 from scipy.stats import wasserstein_distance
 from statsmodels.formula.api import ols
 
-import genomatch.utils as utils
-
 
 def anova(
-        batch_dir: str,
-        avail_uids: list,
+        stats_df_list: List[Tuple[int, pd.DataFrame]],
+        changing_params: Dict[str, List[float]],
         df_params: pd.DataFrame,
         output_dir: str,
-        yaml_data: dict,
-        force: bool = False,
 ):
     """
-    Compute multifactor ANOVA on each simulation statistic using individual trajectories (cells).
+    Compute multi-factor ANOVA on each simulation statistic using individual trajectories (cells).
     Output: One summary .tsv per statistic with F, p-value, variance explained for each parameter.
     """
     # Metadata
-    filament_name = yaml_data["filament"]["name"]
-    changing_params = utils.get_variable_params_from_dict(yaml_data["parameters"])
     changing_params_keys = list(changing_params.keys())
     df_output_name = "ANOVA_summary.tsv"
 
-    if exists(join(output_dir, df_output_name)) and not force:
-        print(f"ANOVA results already exist at {join(output_dir, df_output_name)}. Use --force to overwrite.")
-        return
-
     # 1. Assemble all data in a "long" format dataframe
     all_rows = []
-    for simu in avail_uids:
+    for simu, df_stats in stats_df_list:
         # Extract param values for this simulation
         s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
-        stats_file = join(batch_dir, str(simu), "records", f'{filament_name}_stats.tsv')
-        df_stats = pd.read_csv(stats_file, sep='\t', index_col=0, header=0)
         df_stats.replace([np.inf, -np.inf, float('inf'), 'inf'], np.nan, inplace=True)
 
         df_dloops = df_stats.loc[[c for c in df_stats.index if "dloop" in c]]
