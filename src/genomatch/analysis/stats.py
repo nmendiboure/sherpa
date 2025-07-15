@@ -272,6 +272,9 @@ def main(
     # ----------------------
     # Plot heatmaps for dloop metrics
     # ----------------------
+    shared_cols = df_dloop_summary.columns.intersection(df_recomb_summary.columns)
+    df_all = pd.concat([df_dloop_summary, df_recomb_summary.drop(columns=shared_cols)], axis=1)
+
     heatmaps_dir = os.path.join(output_dir, "heatmaps")
     os.makedirs(heatmaps_dir, exist_ok=True)
     category_metrics = {
@@ -280,8 +283,10 @@ def main(
         "cell_making_dloop_rate": ["cell_making_dloop_rate", "cell_making_hom_dloop_rate", "cell_making_hom_dloop_rate_norm", "cell_making_het_dloop_rate", "cell_making_het_dloop_rate_norm"],
         "dloop_size": ["avg_dloop_size", "avg_hom_dloop_size", "avg_het_dloop_size"],
         "dloop_time": ["avg_dloop_stay", "t_1st_dloop", "t_1st_hom_dloop", "t_1st_het_dloop"],
-        "recomb": [c for c in df_recomb_summary.columns if "recomb" in c]
+        "recomb": [c for c in df_all.columns if "recomb" in c],
     }
+    for d in donors:
+        category_metrics[f"{d}_stats"] = [c for c in df_all.columns if d in c]
 
     n_params = len(changing_params)
     if n_params > 3:
@@ -296,7 +301,7 @@ def main(
             k1, k2 = list(changing_params.keys())
             for cat, met in category_metrics.items():
                 plot_metrics_heatmap(
-                    df=df_dloop_summary if cat != "recomb" else df_recomb_summary,
+                    df=df_all,
                     output_dir=heatmaps_dir,
                     k1=k1,
                     k2=k2,
@@ -312,7 +317,7 @@ def main(
                 for k3_val in sorted(df_dloop_summary[k3].unique()):
                     for cat, met in category_metrics.items():
                         plot_metrics_heatmap(
-                            df=df_dloop_summary if cat != "recomb" else df_recomb_summary,
+                            df=df_all,
                             output_dir=heatmaps_dir,
                             k1=k1,
                             k2=k2,
