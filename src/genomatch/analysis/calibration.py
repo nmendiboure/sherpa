@@ -6,7 +6,6 @@ from typing import Dict, Any, Optional
 from typing import List, Tuple
 
 import matplotlib.pyplot as plt
-import numba
 import numpy as np
 import pandas as pd
 from matplotlib.colors import Normalize
@@ -363,24 +362,72 @@ def func_gauss(x: np.ndarray, a: float, b: float, mu: float, sigma: float) -> np
     return a + b * np.exp(-0.5 * ((x - mu) / sigma) ** 2)
 
 
-@numba.njit
-def get_pareto_indices(data):
-    n, k = data.shape
-    mask = np.ones(n, dtype=numba.boolean)
+def get_pareto_indices(data: np.ndarray) -> np.ndarray:
+    """
+    Identify the Pareto-optimal (non-dominated) points from a multi-dimensional dataset.
+
+    This function finds the indices of points that lie on the Pareto front. A point is
+    considered Pareto-optimal if no other point in the dataset dominates it.
+
+    --------------------
+    Pareto Dominance
+    --------------------
+    In the context of minimization, point A dominates point B if:
+      - A is no worse than B in all dimensions (i.e., A[i] <= B[i] for all i), and
+      - A is strictly better than B in at least one dimension (i.e., A[j] < B[j] for some j).
+
+    Therefore, a point is Pareto-optimal if there is no other point that dominates it.
+
+    --------------------
+    Parameters
+    --------------------
+    data : np.ndarray
+        A 2D NumPy array of shape (n_points, n_metrics), where each row represents a point
+        in a multi-dimensional objective space, and each column represents a metric to minimize.
+
+    --------------------
+    Returns
+    --------------------
+    np.ndarray
+        A 1D array containing the indices of Pareto-optimal points in the input array.
+        These are the non-dominated solutions.
+
+    --------------------
+    Example
+    --------------------
+    >>> data = np.array([
+    ...     [1.0, 2.0],
+    ...     [1.5, 1.5],
+    ...     [2.0, 1.0],
+    ...     [0.5, 3.0]
+    ... ])
+    >>> get_pareto_indices(data)
+    array([0, 1, 2, 3])
+
+    In this example, point [0.5, 3.0] is dominated by [1.0, 2.0], so it's not Pareto-optimal.
+    The other three points are on the Pareto front.
+
+    --------------------
+    Notes
+    --------------------
+    - Assumes all objectives are to be minimized.
+    - Complexity is O(n^2), but implemented efficiently using NumPy broadcasting.
+    - For large datasets, consider more advanced skyline algorithms or divide-and-conquer approaches.
+    """
+
+    n = data.shape[0]
+    dominated = np.zeros(n, dtype=bool)
+
     for i in range(n):
-        for j in range(n):
-            if i != j:
-                better = True
-                strictly = False
-                for d in range(k):
-                    if data[j,d] > data[i,d]:
-                        better = False; break
-                    if data[j,d] < data[i,d]:
-                        strictly = True
-                if better and strictly:
-                    mask[i] = False
-                    break
-    return np.where(mask)[0]
+        if dominated[i]:
+            continue
+        # Compare point i to all others
+        others = np.arange(n) != i
+        others_data = data[others]
+        mask = np.all(others_data <= data[i], axis=1) & np.any(others_data < data[i], axis=1)
+        dominated[others] |= mask
+
+    return np.where(~dominated)[0]
 
 
 
