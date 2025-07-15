@@ -858,116 +858,98 @@ def poly_func_generator(degree: int):
 
 
 def calib_dlc(
-        batch_dir: str,
-        avail_uids: List[int],
+        dlc_mat_list: List[Tuple[int, np.ndarray]],
         df_params: pd.DataFrame,
-        yaml_data: Dict[str, Any],
         output_dir: str,
+        n_timepoints: int,
+        changing_params: Dict[str, List[float [int]]],
         donor_name: str,
         donor_id: int,
         exp_df: pd.DataFrame,
-        force: bool = False,
         plot = False,
 ):
 
     # Determine default kernel size
-    n_tp = yaml_data["parameters"]['n_timepoints']
-    default_kernel = max(1, n_tp // 100)
+    default_kernel = max(1, n_timepoints // 100)
 
-    # Metadata
-    filament_name = yaml_data["filament"]["name"]
-    changing_params = utils.get_variable_params_from_dict(yaml_data["parameters"])
+
     df_output_name = f"dlc_calibration_{donor_name}_z_scores.tsv"
-
-
-    if os.path.exists(os.path.join(output_dir, df_output_name)) and not force:
-        df_fit = pd.read_csv(os.path.join(output_dir, df_output_name), sep='\t', index_col=0)
-        print(f"Results already exist at {os.path.join(output_dir, df_output_name)}. Use --force to overwrite.")
-    else:
-        print(f"Processing {len(avail_uids)} simulations for {donor_name}...")
-
-        # Process each simulation once
-        res = {}
-        for simu in avail_uids:
-            s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
-
-            res[simu] = {**s_params}
-
-            npz_path = os.path.join(batch_dir, str(simu), 'records', f"{filament_name}_aggregated.npz")
-            data = np.load(npz_path)
-            aggr_dlc = data[f'aggr_dlc']  # shape: (n_donors, n_timepoints)
-
-            # ---------------------------
-            # Compute best fit
-            # -----------------------------
-            mat = aggr_dlc[donor_id]
-            best_fit_dir = os.path.join(output_dir, "best_fit_plots")
-            os.makedirs(best_fit_dir, exist_ok=True)
-            best_fit = find_best_fit(
-                mat=mat,
-                kernel_size=default_kernel,
-                plot_path=os.path.join(best_fit_dir, f"{simu}_{donor_name}_best_fit.pdf") if plot else None,
-            )
-
-            if not isinstance(best_fit["fit_func"], str):
-                # Save results
-                res[simu].update(**best_fit)
-
-            else:
-                if best_fit['fit_func'].startswith('poly_'):
-                    deg = int(best_fit['fit_func'].split('_')[1][0])
-                    func = poly_func_generator(deg)
-                elif best_fit['fit_func'] == 'exp':
-                    func = func_exp
-                else:
-                    func = func_gauss
-                fitted = func(np.arange(n_tp), *best_fit['fit_params'])
-
-                features = poly_features_from_coeffs(best_fit['fit_params'], (0, n_tp - 1))
-
-                # ----------------------------
-                # Compute cost
-                # ----------------------------
-                z_scores_plot_dir = os.path.join(output_dir, "z_score_plots")
-                os.makedirs(z_scores_plot_dir, exist_ok=True)
-                z_scores = compute_z_value_dlc(
-                    fitted=fitted,
-                    feature=features,
-                    df_calib=exp_df,
-                    simu_id=simu,
-                    plot_path=os.path.join(z_scores_plot_dir, f"{simu}_{donor_name}_z_score_dlc.pdf") if plot else None,
-                )
-
-
-                # ----------------------------
-                # Save results
-                # ----------------------------
-                res[simu].update(**best_fit, **features, **z_scores)
-
-            print(f"Processed {simu} :: {donor_name} :: {best_fit['fit_func']} :: {len(res)}/{len(avail_uids)}")
+    # Process each simulation once
+    res = {}
+    for simu, aggr in dlc_mat_list:
+        s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
+        res[simu] = {**s_params}
 
         # ---------------------------
-        # Rank simulations
+        # Compute best fit
         # -----------------------------
-
-        df_fit = utils.rank_simulations(
-            res,
-            criteria=[
-                ('z_peak_level', 'ascending'),
-                ('z_peak_time', 'ascending'),
-                ('z_calib_sum', 'ascending'),
-                ('z_calib_var', 'ascending'),
-                ("z_all", 'ascending'),
-                ('fit_r2', 'descending'),
-                ("fit_nmse", 'ascending'),
-            ],
+        mat = aggr[donor_id]
+        best_fit_dir = os.path.join(output_dir, "best_fit_plots")
+        os.makedirs(best_fit_dir, exist_ok=True)
+        best_fit = find_best_fit(
+            mat=mat,
+            kernel_size=default_kernel,
+            plot_path=os.path.join(best_fit_dir, f"{simu}_{donor_name}_best_fit.pdf") if plot else None,
         )
 
-        df_fit.drop(columns="fit_params", inplace=True)
+        if not isinstance(best_fit["fit_func"], str):
+            # Save results
+            res[simu].update(**best_fit)
 
-        # Save results
-        rank_path = os.path.join(output_dir, df_output_name)
-        df_fit.to_csv(rank_path, sep='\t', index=True)
+        else:
+            if best_fit['fit_func'].startswith('poly_'):
+                deg = int(best_fit['fit_func'].split('_')[1][0])
+                func = poly_func_generator(deg)
+            elif best_fit['fit_func'] == 'exp':
+                func = func_exp
+            else:
+                func = func_gauss
+            fitted = func(np.arange(n_timepoints), *best_fit['fit_params'])
+
+            features = poly_features_from_coeffs(best_fit['fit_params'], (0, n_timepoints - 1))
+
+            # ----------------------------
+            # Compute cost
+            # ----------------------------
+            z_scores_plot_dir = os.path.join(output_dir, "z_score_plots")
+            os.makedirs(z_scores_plot_dir, exist_ok=True)
+            z_scores = compute_z_value_dlc(
+                fitted=fitted,
+                feature=features,
+                df_calib=exp_df,
+                simu_id=simu,
+                plot_path=os.path.join(z_scores_plot_dir, f"{simu}_{donor_name}_z_score_dlc.pdf") if plot else None,
+            )
+
+            # ----------------------------
+            # Save results
+            # ----------------------------
+            res[simu].update(**best_fit, **features, **z_scores)
+
+        print(f"Processed {simu} :: {donor_name} :: {best_fit['fit_func']} :: {len(res)}/{len(dlc_mat_list)}")
+
+    # ---------------------------
+    # Rank simulations
+    # -----------------------------
+
+    df_fit = utils.rank_simulations(
+        res,
+        criteria=[
+            ('z_peak_level', 'ascending'),
+            ('z_peak_time', 'ascending'),
+            ('z_calib_sum', 'ascending'),
+            ('z_calib_var', 'ascending'),
+            ("z_all", 'ascending'),
+            ('fit_r2', 'descending'),
+            ("fit_nmse", 'ascending'),
+        ],
+    )
+
+    df_fit.drop(columns="fit_params", inplace=True)
+
+    # Save results
+    rank_path = os.path.join(output_dir, df_output_name)
+    df_fit.to_csv(rank_path, sep='\t', index=True)
 
     # ---------------------------
     # Filter DataFrame
@@ -1049,43 +1031,29 @@ def calib_dlc(
 
 
 def calib_dle(
-        batch_dir: str,
-        avail_uids: List[int],
+        stats_df_list: List[Tuple[int, pd.DataFrame]],
+        n_timepoints: int,
+        n_cells: int,
+        changing_params: Dict[str, List[float]],
         df_params: pd.DataFrame,
-        yaml_data: Dict[str, Any],
         output_dir: str,
         donor_name: str,
         exp_df: pd.DataFrame,
-        force: bool = False,
         plot: bool = False
 ) -> None:
 
-    # Metadata
-    n_tp = yaml_data["parameters"]['n_timepoints']
-    filament_name = yaml_data["filament"]["name"]
-    changing_params = utils.get_variable_params_from_dict(yaml_data["parameters"])
     df_output_name = f"dle_calibration_{donor_name}_z_scores.tsv"
-
     output_path = os.path.join(output_dir, df_output_name)
-    if os.path.exists(output_path) and not force:
-        print(f"Results already exist at {output_path}. Use --force to overwrite.")
-        return
-
-    print(f"Processing {len(avail_uids)} simulations for {donor_name}...")
 
     res = {}
-    for simu in avail_uids:
+    for simu, df_stats in stats_df_list:
         s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
         res[simu] = {**s_params}
-
-        stats_file = os.path.join(batch_dir, str(simu), "records", f'{filament_name}_stats.tsv')
-        df_stats = pd.read_csv(stats_file, sep='\t', index_col=0, header=0)
 
         recomb_t = df_stats.loc['t_recombination', :].values.astype(float)
         recomb_d = df_stats.loc['recomb_donor', :].values
         is_valid = recomb_d == donor_name.upper()
         recomb_t = recomb_t[is_valid]
-        n_total = len(recomb_t)
 
         valid_t = recomb_t[~np.isnan(recomb_t)]
         n_recombined = len(valid_t)
@@ -1093,13 +1061,13 @@ def calib_dle(
         if n_recombined == 0:
             continue
 
-        normed_t = valid_t / n_tp
+        normed_t = valid_t / n_timepoints
         sorted_t = np.sort(normed_t)
-        y = np.arange(1, n_recombined + 1) / n_total
+        y = np.arange(1, n_recombined + 1) / n_cells
 
         # Interpolate ECDF to full curve
         interp_func = interp1d(sorted_t, y, kind='previous', bounds_error=False, fill_value=(0.0, y[-1]))
-        ecdf_simulated = interp_func(np.linspace(0, 1, n_tp))
+        ecdf_simulated = interp_func(np.linspace(0, 1, n_timepoints))
 
         # Compute z-score against experimental ECDF
         z_scores_plot_dir = os.path.join(output_dir, "z_score_plots")
@@ -1113,7 +1081,7 @@ def calib_dle(
         )
 
         res[simu].update(**z_scores)
-        print(f"Processed {simu} :: {donor_name} :: {len(res)}/{len(avail_uids)}")
+        print(f"Processed {simu} :: {donor_name} :: {len(res)}/{len(stats_df_list)}")
 
     # Ranking and export
     df_fit = utils.rank_simulations(

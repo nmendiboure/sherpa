@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import os
-from typing import Dict, Any
+from typing import Dict, Any, Tuple
 from typing import List
 
 import matplotlib.pyplot as plt
@@ -99,175 +99,153 @@ def plot_metrics_heatmap(
 
 
 def main(
-        batch_dir: str,
+        stats_df_list: List[Tuple[int, pd.DataFrame]],
+        n_cells: int,
+        donors: List[str],
+        changing_params: Dict[str, List[float]],
         output_dir: str,
-        avail_uids: List[int],
         df_params: pd.DataFrame,
-        yaml_data: Dict[str, Any],
-        force: bool = True
 ) -> None:
 
-    # Metadata
-    filament_name = yaml_data["filament"]["name"]
-    donors = [d["name"]  for d in yaml_data["donors"]]
-
-    changing_params = utils.get_variable_params_from_dict(yaml_data["parameters"])
 
     df_dloop_output_name = "dloop_summary.tsv"
     df_recomb_output_name = "recomb_summary.tsv"
 
-    df_dloop_exist = os.path.exists(os.path.join(output_dir, df_dloop_output_name))
-    df_recomb_exist = os.path.exists(os.path.join(output_dir, df_recomb_output_name))
+    # Process each simulation dloop data
+    dloop_res = {}
+    recomb_res = {}
+    for simu, df_stats in stats_df_list:
+        s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
+        dloop_res[simu] = {**s_params}
+        recomb_res[simu] = {**s_params}
 
-    if df_dloop_exist and df_recomb_exist and not force:
-        df_dloop_summary = pd.read_csv(os.path.join(output_dir, df_dloop_output_name), sep='\t', index_col=0)
-        print(f"Results already exist at {os.path.join(output_dir, df_dloop_output_name)}. Use --force to overwrite.")
+        # ----------------
+        # Get dloop stats
+        # ----------------
 
-        df_recomb_summary = pd.read_csv(os.path.join(output_dir, df_recomb_output_name), sep='\t', index_col=0)
-        print(f"Results already exist at {os.path.join(output_dir, df_recomb_output_name)}. Use --force to overwrite.")
+        df_dloops = df_stats.loc[[c for c in df_stats.index if "dloop" in c]]
+        df_dloops = df_dloops.astype(float)
+        df_dloops.replace([np.inf, -np.inf, float('inf'), 'inf', 0.], np.nan, inplace=True)
 
-    else:
-        print(f"Processing {len(avail_uids)} simulations to get d loops attributes...")
+        cells_making_dloop = df_dloops.loc[:, (df_dloops.loc["n_dloops"].astype(float) > 0)].columns.tolist()
+        n_cells_making_dloop = len(cells_making_dloop)
+        cells_making_hom_dloop = df_dloops.loc[:, (df_dloops.loc["n_homologous_dloops"].astype(float) > 0)].columns.tolist()
+        n_cells_making_hom_dloop = len(cells_making_hom_dloop)
+        cells_making_het_dloop = df_dloops.loc[:, (df_dloops.loc["n_heterologous_dloops"].astype(float) > 0)].columns.tolist()
+        n_cells_making_het_dloop = len(cells_making_het_dloop)
 
-        # Process each simulation dloop data
-        dloop_res = {}
-        recomb_res = {}
-        for simu in avail_uids:
-            s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
-            dloop_res[simu] = {**s_params}
-            recomb_res[simu] = {**s_params}
+        n_dloops = np.sum(df_dloops.loc["n_dloops", :])
+        n_hom_dloops = np.sum(df_dloops.loc["n_homologous_dloops", :])
+        n_het_dloops = np.sum(df_dloops.loc["n_heterologous_dloops", :])
 
-            stats_file = os.path.join(batch_dir, str(simu), "records", f'{filament_name}_stats.tsv')
-            df_stats = pd.read_csv(stats_file, sep='\t', index_col=0, header=0)
-            n_cells = df_stats.shape[1]
+        if n_cells_making_dloop > 0:
+            dloop_summary = {
+                "n_dloops": n_dloops,
+                "n_hom_dloops": n_hom_dloops,
+                "n_het_dloops": n_het_dloops,
+                "n_hom_dloops_rate": round(n_hom_dloops / n_dloops * 100, 5),
+                "n_het_dloops_rate": round(n_het_dloops / n_dloops * 100, 5),
+                "n_cells_making_dloop": n_cells_making_dloop,
+                "n_cells_making_hom_dloop": n_cells_making_hom_dloop,
+                "n_cells_making_het_dloop": n_cells_making_het_dloop,
+                "avg_n_dloop_per_cell": round(n_dloops / n_cells, 5),
+                "avg_n_dloop_per_cell_norm": round(n_dloops / n_cells_making_dloop, 5),
+                "avg_n_hom_dloop_per_cell": round(n_hom_dloops / n_cells, 5),
+                "avg_n_hom_dloop_per_cell_norm": round(n_hom_dloops / n_cells_making_dloop, 5),
+                "avg_n_het_dloop_per_cell": round(n_het_dloops / n_cells, 5),
+                "avg_n_het_dloop_per_cell_norm": round(n_het_dloops / n_cells_making_dloop, 5),
+                "cell_making_dloop_rate": round(n_cells_making_dloop / n_cells * 100, 5),
+                "cell_making_hom_dloop_rate": round(n_cells_making_hom_dloop / n_cells * 100, 5),
+                "cell_making_hom_dloop_rate_norm" : round(n_cells_making_hom_dloop / n_cells_making_dloop * 100, 5),
+                "cell_making_het_dloop_rate": round(n_cells_making_het_dloop / n_cells * 100, 5),
+                "cell_making_het_dloop_rate_norm": round(n_cells_making_het_dloop / n_cells_making_dloop * 100, 5),
+                "avg_dloop_size": round(np.mean(df_dloops.loc["avg_dloop_size", :]), 5),
+                "avg_hom_dloop_size": round(np.mean(df_dloops.loc["avg_homologous_dloop_size", :]), 5),
+                "avg_het_dloop_size": round(np.mean(df_dloops.loc["avg_heterologous_dloop_size", :]), 5),
+                "avg_dloop_stay": round(np.mean(df_dloops.loc["avg_dloop_stay", :]), 5),
+                "t_1st_dloop": round(np.mean(df_dloops.loc["t_1st_dloop", :]), 5),
+                "t_1st_hom_dloop": round(np.mean(df_dloops.loc["t_1st_homologous_dloop", :]), 5),
+                "t_1st_het_dloop": round(np.mean(df_dloops.loc["t_1st_heterologous_dloop", :]), 5),
+            }
 
-            # ----------------
-            # Get dloop stats
-            # ----------------
+            for d in donors:
+                n_dloops_on_d = np.sum(df_dloops.loc[f"{d}_n_dloops", :].astype(float))
+                cells_making_dloop_on_d = df_dloops.loc[:, df_dloops.loc[f"{d}_n_dloops"].astype(float) > 0].columns.tolist()
+                n_cells_making_dloop_on_d = len(cells_making_dloop_on_d)
 
-            df_dloops = df_stats.loc[[c for c in df_stats.index if "dloop" in c]]
-            df_dloops = df_dloops.astype(float)
-            df_dloops.replace([np.inf, -np.inf, float('inf'), 'inf', 0.], np.nan, inplace=True)
+                dloop_summary[f"{d}_n_dloops"] = np.sum(df_dloops.loc[f"{d}_n_dloops", :])
+                dloop_summary[f"{d}_n_dloops_rate"] = round(n_dloops_on_d / n_dloops * 100, 3)
+                dloop_summary[f"{d}_cell_making_dloop_rate"] = round(n_cells_making_dloop_on_d / n_cells * 100, 3)
+                dloop_summary[f"{d}_cell_making_dloop_rate_norm"] = round(n_cells_making_dloop_on_d / n_cells_making_dloop * 100, 3)
+                dloop_summary[f"{d}_avg_dloop_size"] = round(np.mean(df_dloops.loc[f"{d}_avg_dloop_size", :]), 3)
 
-            cells_making_dloop = df_dloops.loc[:, (df_dloops.loc["n_dloops"].astype(float) > 0)].columns.tolist()
-            n_cells_making_dloop = len(cells_making_dloop)
-            cells_making_hom_dloop = df_dloops.loc[:, (df_dloops.loc["n_homologous_dloops"].astype(float) > 0)].columns.tolist()
-            n_cells_making_hom_dloop = len(cells_making_hom_dloop)
-            cells_making_het_dloop = df_dloops.loc[:, (df_dloops.loc["n_heterologous_dloops"].astype(float) > 0)].columns.tolist()
-            n_cells_making_het_dloop = len(cells_making_het_dloop)
 
-            n_dloops = np.sum(df_dloops.loc["n_dloops", :])
-            n_hom_dloops = np.sum(df_dloops.loc["n_homologous_dloops", :])
-            n_het_dloops = np.sum(df_dloops.loc["n_heterologous_dloops", :])
+        else:
+            dloop_summary = {}
 
-            if n_cells_making_dloop > 0:
-                dloop_summary = {
-                    "n_dloops": n_dloops,
-                    "n_hom_dloops": n_hom_dloops,
-                    "n_het_dloops": n_het_dloops,
-                    "n_hom_dloops_rate": round(n_hom_dloops / n_dloops * 100, 5),
-                    "n_het_dloops_rate": round(n_het_dloops / n_dloops * 100, 5),
-                    "n_cells_making_dloop": n_cells_making_dloop,
-                    "n_cells_making_hom_dloop": n_cells_making_hom_dloop,
-                    "n_cells_making_het_dloop": n_cells_making_het_dloop,
-                    "avg_n_dloop_per_cell": round(n_dloops / n_cells, 5),
-                    "avg_n_dloop_per_cell_norm": round(n_dloops / n_cells_making_dloop, 5),
-                    "avg_n_hom_dloop_per_cell": round(n_hom_dloops / n_cells, 5),
-                    "avg_n_hom_dloop_per_cell_norm": round(n_hom_dloops / n_cells_making_dloop, 5),
-                    "avg_n_het_dloop_per_cell": round(n_het_dloops / n_cells, 5),
-                    "avg_n_het_dloop_per_cell_norm": round(n_het_dloops / n_cells_making_dloop, 5),
-                    "cell_making_dloop_rate": round(n_cells_making_dloop / n_cells * 100, 5),
-                    "cell_making_hom_dloop_rate": round(n_cells_making_hom_dloop / n_cells * 100, 5),
-                    "cell_making_hom_dloop_rate_norm" : round(n_cells_making_hom_dloop / n_cells_making_dloop * 100, 5),
-                    "cell_making_het_dloop_rate": round(n_cells_making_het_dloop / n_cells * 100, 5),
-                    "cell_making_het_dloop_rate_norm": round(n_cells_making_het_dloop / n_cells_making_dloop * 100, 5),
-                    "avg_dloop_size": round(np.mean(df_dloops.loc["avg_dloop_size", :]), 5),
-                    "avg_hom_dloop_size": round(np.mean(df_dloops.loc["avg_homologous_dloop_size", :]), 5),
-                    "avg_het_dloop_size": round(np.mean(df_dloops.loc["avg_heterologous_dloop_size", :]), 5),
-                    "avg_dloop_stay": round(np.mean(df_dloops.loc["avg_dloop_stay", :]), 5),
-                    "t_1st_dloop": round(np.mean(df_dloops.loc["t_1st_dloop", :]), 5),
-                    "t_1st_hom_dloop": round(np.mean(df_dloops.loc["t_1st_homologous_dloop", :]), 5),
-                    "t_1st_het_dloop": round(np.mean(df_dloops.loc["t_1st_heterologous_dloop", :]), 5),
+        dloop_res[simu].update(dloop_summary)
+
+        # ----------------
+        # Get recombination stats
+        # ----------------
+
+        if n_cells_making_dloop != 0:
+
+            df_recomb = df_stats.loc[[c for c in df_stats.index if "recom" in c]]
+            df_recomb.replace([np.inf, -np.inf, float('inf'), 'inf', 0.], np.nan, inplace=True)
+
+            if not df_recomb.loc["t_recombination"].astype(float).isnull().all():
+                cells_do_recomb = df_recomb.loc[:, (df_recomb.loc["t_recombination"].astype(float) > 0)].columns.tolist()
+                n_cells_do_recomb = len(cells_do_recomb)
+                cell_do_het_recomb = df_recomb.loc[:, df_recomb.loc["recomb_donor"] == "H"].columns.tolist()
+                n_cells_do_het_recomb = len(cell_do_het_recomb)
+                n_cells_do_hom_recomb = n_cells_do_recomb - n_cells_do_het_recomb
+
+
+                recomb_summary = {
+                    "n_recomb_rate": round(n_cells_do_recomb / n_cells * 100, 5),
+                    "n_recomb_norm": round(n_cells_do_recomb / n_cells_making_dloop * 100, 5),
+                    "n_hom_recomb_rate": round(n_cells_do_hom_recomb / n_cells * 100, 5),
+                    "n_hom_recomb_rate_norm": round(n_cells_do_hom_recomb / n_cells_making_dloop * 100, 5),
+                    "n_het_recomb_rate": round(n_cells_do_het_recomb / n_cells * 100, 5),
+                    "n_het_recomb_rate_norm": round(n_cells_do_het_recomb / n_cells_making_dloop * 100, 5),
+                    "avg_t_recomb": round(np.mean(df_recomb.loc["t_recombination", :].astype(float)), 5),
                 }
 
                 for d in donors:
-                    n_dloops_on_d = np.sum(df_dloops.loc[f"{d}_n_dloops", :].astype(float))
-                    cells_making_dloop_on_d = df_dloops.loc[:, df_dloops.loc[f"{d}_n_dloops"].astype(float) > 0].columns.tolist()
-                    n_cells_making_dloop_on_d = len(cells_making_dloop_on_d)
+                    cell_recomb_on_d = df_recomb.loc[:, df_recomb.loc["recomb_donor"] == d].columns.tolist()
+                    n_cells_recomb_on_d = len(cell_recomb_on_d)
+                    recomb_summary[f"{d}_recomb_rate"] = round(n_cells_recomb_on_d / n_cells * 100, 3)
+                    recomb_summary[f"{d}_recomb_rate_norm"] = round(n_cells_recomb_on_d / n_cells_making_dloop * 100, 3)
 
-                    dloop_summary[f"{d}_n_dloops"] = np.sum(df_dloops.loc[f"{d}_n_dloops", :])
-                    dloop_summary[f"{d}_n_dloops_rate"] = round(n_dloops_on_d / n_dloops * 100, 3)
-                    dloop_summary[f"{d}_cell_making_dloop_rate"] = round(n_cells_making_dloop_on_d / n_cells * 100, 3)
-                    dloop_summary[f"{d}_cell_making_dloop_rate_norm"] = round(n_cells_making_dloop_on_d / n_cells_making_dloop * 100, 3)
-                    dloop_summary[f"{d}_avg_dloop_size"] = round(np.mean(df_dloops.loc[f"{d}_avg_dloop_size", :]), 3)
-
-
-            else:
-                dloop_summary = {}
-
-            dloop_res[simu].update(dloop_summary)
-
-            # ----------------
-            # Get recombination stats
-            # ----------------
-
-            if n_cells_making_dloop != 0:
-
-                df_recomb = df_stats.loc[[c for c in df_stats.index if "recom" in c]]
-                df_recomb.replace([np.inf, -np.inf, float('inf'), 'inf', 0.], np.nan, inplace=True)
-
-                if not df_recomb.loc["t_recombination"].astype(float).isnull().all():
-                    cells_do_recomb = df_recomb.loc[:, (df_recomb.loc["t_recombination"].astype(float) > 0)].columns.tolist()
-                    n_cells_do_recomb = len(cells_do_recomb)
-                    cell_do_het_recomb = df_recomb.loc[:, df_recomb.loc["recomb_donor"] == "H"].columns.tolist()
-                    n_cells_do_het_recomb = len(cell_do_het_recomb)
-                    n_cells_do_hom_recomb = n_cells_do_recomb - n_cells_do_het_recomb
-
-
-                    recomb_summary = {
-                        "n_recomb_rate": round(n_cells_do_recomb / n_cells * 100, 5),
-                        "n_recomb_norm": round(n_cells_do_recomb / n_cells_making_dloop * 100, 5),
-                        "n_hom_recomb_rate": round(n_cells_do_hom_recomb / n_cells * 100, 5),
-                        "n_hom_recomb_rate_norm": round(n_cells_do_hom_recomb / n_cells_making_dloop * 100, 5),
-                        "n_het_recomb_rate": round(n_cells_do_het_recomb / n_cells * 100, 5),
-                        "n_het_recomb_rate_norm": round(n_cells_do_het_recomb / n_cells_making_dloop * 100, 5),
-                        "avg_t_recomb": round(np.mean(df_recomb.loc["t_recombination", :].astype(float)), 5),
-                    }
-
-                    for d in donors:
-                        cell_recomb_on_d = df_recomb.loc[:, df_recomb.loc["recomb_donor"] == d].columns.tolist()
-                        n_cells_recomb_on_d = len(cell_recomb_on_d)
-                        recomb_summary[f"{d}_recomb_rate"] = round(n_cells_recomb_on_d / n_cells * 100, 3)
-                        recomb_summary[f"{d}_recomb_rate_norm"] = round(n_cells_recomb_on_d / n_cells_making_dloop * 100, 3)
-
-                else:
-                    recomb_summary = {}
             else:
                 recomb_summary = {}
+        else:
+            recomb_summary = {}
 
-            recomb_res[simu].update(recomb_summary)
+        recomb_res[simu].update(recomb_summary)
 
-            print(f"Processed simulation {simu} ({len(dloop_res)}/{len(avail_uids)})")
+        print(f"Processed simulation {simu} ({len(dloop_res)}/{len(stats_df_list)})")
 
-        df_dloop_summary = utils.rank_simulations(
-            dloop_res,
-            criteria=[
-                ("n_dloops", "descending")
-            ]
-        )
+    df_dloop_summary = utils.rank_simulations(
+        dloop_res,
+        criteria=[
+            ("n_dloops", "descending")
+        ]
+    )
 
-        df_recomb_summary = utils.rank_simulations(
-            recomb_res,
-            criteria=[
-                ("n_recomb_rate", "descending"),
-            ]
-        )
+    df_recomb_summary = utils.rank_simulations(
+        recomb_res,
+        criteria=[
+            ("n_recomb_rate", "descending"),
+        ]
+    )
 
-        # Save results
-        df_dloop_full_path = os.path.join(output_dir, df_dloop_output_name)
-        df_recomb_full_path = os.path.join(output_dir, df_recomb_output_name)
-        df_dloop_summary.to_csv(df_dloop_full_path, sep='\t', index=True)
-        df_recomb_summary.to_csv(df_recomb_full_path, sep='\t', index=True)
+    # Save results
+    df_dloop_full_path = os.path.join(output_dir, df_dloop_output_name)
+    df_recomb_full_path = os.path.join(output_dir, df_recomb_output_name)
+    df_dloop_summary.to_csv(df_dloop_full_path, sep='\t', index=True)
+    df_recomb_summary.to_csv(df_recomb_full_path, sep='\t', index=True)
 
     # ----------------------
     # Plot heatmaps for dloop metrics

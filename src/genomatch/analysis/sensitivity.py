@@ -224,7 +224,12 @@ def range_sensitivity(df, param_cols, metric_cols):
             })
     return pd.DataFrame.from_records(records)
 
-def main(df, param_cols, metric_cols, output_path):
+def main(
+        df,
+        param_cols,
+        metric_cols,
+        output_path
+):
     """
     Compute and export Sobol, Borgonovo Delta, and Range Ratio sensitivity indices
     for all metrics and parameters in a single structured .tsv file.
