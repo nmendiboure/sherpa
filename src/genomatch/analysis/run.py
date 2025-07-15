@@ -19,8 +19,9 @@ def run_pipeline(
     Orchestrate the full pipeline: calibration -> stats extraction -> sensitivity analysis
     """
 
-    # 1. extract required data from the batch directory
+    # 0. extract required data from the batch directory
     # Load simulation identifiers
+    print("\n[STEP 0] Get all available simulations ...")
     params_tsv = os.path.join(batch_dir, 'parameters-space.tsv')
     df_params = pd.read_csv(params_tsv, sep='\t')
     all_uids = df_params['uid'].tolist()
@@ -38,62 +39,61 @@ def run_pipeline(
     os.makedirs(stats_dir, exist_ok=True)
 
 
-    # # 2. Calibration
-    # print("\n[STEP 1] Running calibration...")
-    # for don_id, don_name in enumerate(donors):
-    #     calib.main(
-    #         batch_dir=batch_dir,
-    #         avail_uids=avail_uids,
-    #         df_params=df_params,
-    #         yaml_data=yaml_cfg,
-    #         output_dir=calib_dir,
-    #         donor_id=don_id,
-    #         donor_name=don_name,
-    #         exp_df=exp_df,
-    #         force=force,
-    #         plot=True
-    #     )
-    #
-    # # 3. Stats Extraction
-    # print("\n[STEP 2] Extracting simulation stats...")
-    # stats.main(
-    #     batch_dir=batch_dir,
-    #     avail_uids=avail_uids,
-    #     output_dir=stats_dir,
-    #     yaml_data=yaml_cfg,
-    #     df_params=df_params,
-    #     force=force,
-    #     calibration_file=join(calib_dir, f"dlc_calibration_lys2_z_scores.tsv")
-    # )
+    # 1. Calibration
+    print("\n[STEP 1] Running calibration...")
+    for don_id, don_name in enumerate(donors):
+        calib.main(
+            batch_dir=batch_dir,
+            avail_uids=avail_uids,
+            df_params=df_params,
+            yaml_data=yaml_cfg,
+            output_dir=calib_dir,
+            donor_id=don_id,
+            donor_name=don_name,
+            exp_df=exp_df,
+            force=force,
+            plot=True
+        )
+
+    # 3. Stats Extraction
+    print("\n[STEP 2] Extracting simulation stats...")
+    stats.main(
+        batch_dir=batch_dir,
+        avail_uids=avail_uids,
+        output_dir=stats_dir,
+        yaml_data=yaml_cfg,
+        df_params=df_params,
+        force=force,
+        calibration_file=join(calib_dir, f"dlc_calibration_lys2_z_scores.tsv")
+    )
 
     # 4. Sensitivity 1 (Sobol)
-    # print("\n[STEP 3] Running sensitivity analysis (ANOVA, Sobol)...")
-    # stats_dir = os.path.join(batch_dir, "stats_analysis")
-    # dloop_specs_path = os.path.join(stats_dir, "dloop_specs.tsv")
-    # df_dloops = pd.read_csv(dloop_specs_path, sep="\t", index_col=0)
-    #
-    # # Adapter ici la récupération des params et métriques selon ton pipeline
-    # params = [col for col in df_dloops.columns if col in yaml_cfg['parameters']]
-    #
-    # for don in donors:
-    #     df_calib = pd.read_csv(join(calib_dir, f"dlc_calibration_{don}_z_scores.tsv"), sep="\t", index_col=0)
-    #     out_path = join(calib_dir, f"dlc_calibration_{don}_params_variance.tsv")
-    #     metrics_z_score = [c for c in df_calib.columns if c.startswith("z_")]
-    #     sensit.main(
-    #         df_calib,
-    #         output_path=out_path,
-    #         param_cols=params,
-    #         metric_cols=metrics_z_score,
-    #     )
-    #
-    # metrics_d_loops = [c for c in df_dloops.columns if c not in params]
-    # sensit.main(
-    #     df_dloops,
-    #     output_path=join(stats_dir, f"dloops_specs_params_variance.tsv"),
-    #     param_cols=params,
-    #     metric_cols=metrics_d_loops,
-    # )
+    print("\n[STEP 3] Running sensitivity analysis (ANOVA, Sobol)...")
+    stats_dir = os.path.join(batch_dir, "stats_analysis")
+    dloop_summary_path = os.path.join(stats_dir, "dloop_summary.tsv")
+    df_dloops = pd.read_csv(dloop_summary_path, sep="\t", index_col=0)
 
+    # Adapter ici la récupération des params et métriques selon ton pipeline
+    params = [col for col in df_dloops.columns if col in yaml_cfg['parameters']]
+
+    for don in donors:
+        df_calib = pd.read_csv(join(calib_dir, f"dlc_calibration_{don}_z_scores.tsv"), sep="\t", index_col=0)
+        out_path = join(calib_dir, f"dlc_calibration_{don}_params_variance.tsv")
+        metrics_z_score = [c for c in df_calib.columns if c.startswith("z_")]
+        sensit.main(
+            df_calib,
+            output_path=out_path,
+            param_cols=params,
+            metric_cols=metrics_z_score,
+        )
+
+    metrics_d_loops = [c for c in df_dloops.columns if c not in params]
+    sensit.main(
+        df_dloops,
+        output_path=join(stats_dir, f"dloop_summary_params_variance.tsv"),
+        param_cols=params,
+        metric_cols=metrics_d_loops,
+    )
 
     # 5. Sensitivity 2 (ANOVA)
     sensit.anova(
@@ -130,5 +130,5 @@ if __name__ == "__main__":
         batch_dir=root_dir,
         donors=donors_names,
         exp_df=df_exp_dlc_1,
-        force=False,
+        force=True,
     )

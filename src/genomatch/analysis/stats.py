@@ -137,17 +137,17 @@ def main(
 
     changing_params = utils.get_variable_params_from_dict(yaml_data["parameters"])
 
-    df_dloop_output_name = "dloop_specs.tsv"
-    df_recomb_output_name = "recomb_specs.tsv"
+    df_dloop_output_name = "dloop_summary.tsv"
+    df_recomb_output_name = "recomb_summary.tsv"
 
     df_dloop_exist = os.path.exists(os.path.join(output_dir, df_dloop_output_name))
     df_recomb_exist = os.path.exists(os.path.join(output_dir, df_recomb_output_name))
 
     if df_dloop_exist and df_recomb_exist and not force:
-        df_dloop_specs = pd.read_csv(os.path.join(output_dir, df_dloop_output_name), sep='\t', index_col=0)
+        df_dloop_summary = pd.read_csv(os.path.join(output_dir, df_dloop_output_name), sep='\t', index_col=0)
         print(f"Results already exist at {os.path.join(output_dir, df_dloop_output_name)}. Use --force to overwrite.")
 
-        df_recomb_specs = pd.read_csv(os.path.join(output_dir, df_recomb_output_name), sep='\t', index_col=0)
+        df_recomb_summary = pd.read_csv(os.path.join(output_dir, df_recomb_output_name), sep='\t', index_col=0)
         print(f"Results already exist at {os.path.join(output_dir, df_recomb_output_name)}. Use --force to overwrite.")
 
     else:
@@ -185,7 +185,7 @@ def main(
             n_het_dloops = np.sum(df_dloops.loc["n_heterologous_dloops", :])
 
             if n_cells_making_dloop > 0:
-                dloop_specs = {
+                dloop_summary = {
                     "n_dloops": n_dloops,
                     "n_hom_dloops": n_hom_dloops,
                     "n_het_dloops": n_het_dloops,
@@ -219,17 +219,17 @@ def main(
                     cells_making_dloop_on_d = df_dloops.loc[:, df_dloops.loc[f"{d}_n_dloops"].astype(float) > 0].columns.tolist()
                     n_cells_making_dloop_on_d = len(cells_making_dloop_on_d)
 
-                    dloop_specs[f"{d}_n_dloops"] = np.sum(df_dloops.loc[f"{d}_n_dloops", :])
-                    dloop_specs[f"{d}_n_dloops_rate"] = round(n_dloops_on_d / n_dloops * 100, 3)
-                    dloop_specs[f"{d}_cell_making_dloop_rate"] = round(n_cells_making_dloop_on_d / n_cells * 100, 3)
-                    dloop_specs[f"{d}_cell_making_dloop_rate_norm"] = round(n_cells_making_dloop_on_d / n_cells_making_dloop * 100, 3)
-                    dloop_specs[f"{d}_avg_dloop_size"] = round(np.mean(df_dloops.loc[f"{d}_avg_dloop_size", :]), 3)
+                    dloop_summary[f"{d}_n_dloops"] = np.sum(df_dloops.loc[f"{d}_n_dloops", :])
+                    dloop_summary[f"{d}_n_dloops_rate"] = round(n_dloops_on_d / n_dloops * 100, 3)
+                    dloop_summary[f"{d}_cell_making_dloop_rate"] = round(n_cells_making_dloop_on_d / n_cells * 100, 3)
+                    dloop_summary[f"{d}_cell_making_dloop_rate_norm"] = round(n_cells_making_dloop_on_d / n_cells_making_dloop * 100, 3)
+                    dloop_summary[f"{d}_avg_dloop_size"] = round(np.mean(df_dloops.loc[f"{d}_avg_dloop_size", :]), 3)
 
 
             else:
-                dloop_specs = {}
+                dloop_summary = {}
 
-            dloop_res[simu].update(dloop_specs)
+            dloop_res[simu].update(dloop_summary)
 
             # ----------------
             # Get recombination stats
@@ -248,7 +248,7 @@ def main(
                     n_cells_do_hom_recomb = n_cells_do_recomb - n_cells_do_het_recomb
 
 
-                    recomb_specs = {
+                    recomb_summary = {
                         "n_recomb_rate": round(n_cells_do_recomb / n_cells * 100, 5),
                         "n_recomb_norm": round(n_cells_do_recomb / n_cells_making_dloop * 100, 5),
                         "n_hom_recomb_rate": round(n_cells_do_hom_recomb / n_cells * 100, 5),
@@ -261,26 +261,26 @@ def main(
                     for d in donors:
                         cell_recomb_on_d = df_recomb.loc[:, df_recomb.loc["recomb_donor"] == d].columns.tolist()
                         n_cells_recomb_on_d = len(cell_recomb_on_d)
-                        recomb_specs[f"{d}_recomb_rate"] = round(n_cells_recomb_on_d / n_cells * 100, 3)
-                        recomb_specs[f"{d}_recomb_rate_norm"] = round(n_cells_recomb_on_d / n_cells_making_dloop * 100, 3)
+                        recomb_summary[f"{d}_recomb_rate"] = round(n_cells_recomb_on_d / n_cells * 100, 3)
+                        recomb_summary[f"{d}_recomb_rate_norm"] = round(n_cells_recomb_on_d / n_cells_making_dloop * 100, 3)
 
                 else:
-                    recomb_specs = {}
+                    recomb_summary = {}
             else:
-                recomb_specs = {}
+                recomb_summary = {}
 
-            recomb_res[simu].update(recomb_specs)
+            recomb_res[simu].update(recomb_summary)
 
             print(f"Processed simulation {simu} ({len(dloop_res)}/{len(avail_uids)})")
 
-        df_dloop_specs = utils.rank_simulations(
+        df_dloop_summary = utils.rank_simulations(
             dloop_res,
             criteria=[
                 ("n_dloops", "descending")
             ]
         )
 
-        df_recomb_specs = utils.rank_simulations(
+        df_recomb_summary = utils.rank_simulations(
             recomb_res,
             criteria=[
                 ("n_recomb_rate", "descending"),
@@ -290,8 +290,8 @@ def main(
         # Save results
         df_dloop_full_path = os.path.join(output_dir, df_dloop_output_name)
         df_recomb_full_path = os.path.join(output_dir, df_recomb_output_name)
-        df_dloop_specs.to_csv(df_dloop_full_path, sep='\t', index=True)
-        df_recomb_specs.to_csv(df_recomb_full_path, sep='\t', index=True)
+        df_dloop_summary.to_csv(df_dloop_full_path, sep='\t', index=True)
+        df_recomb_summary.to_csv(df_recomb_full_path, sep='\t', index=True)
 
     # ----------------------
     # Plot heatmaps
@@ -320,7 +320,7 @@ def main(
             k1, k2 = list(changing_params.keys())
             for cat, met in category_metrics.items():
                 plot_metrics_heatmap(
-                    df=df_dloop_specs,
+                    df=df_dloop_summary,
                     output_dir=heatmaps_dir,
                     calib_file_path=calibration_file,
                     k1=k1,
@@ -334,10 +334,10 @@ def main(
             comb = [(p[i], p[j]) for i in range(n_params) for j in range(i + 1, n_params)]
             for k1, k2 in comb:
                 k3 = [k for k in p if k not in (k1, k2)][0] if n_params == 3 else None
-                for k3_val in sorted(df_dloop_specs[k3].unique()):
+                for k3_val in sorted(df_dloop_summary[k3].unique()):
                     for cat, met in category_metrics.items():
                         plot_metrics_heatmap(
-                            df=df_dloop_specs,
+                            df=df_dloop_summary,
                             output_dir=heatmaps_dir,
                             calib_file_path=calibration_file,
                             k1=k1,
