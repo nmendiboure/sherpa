@@ -12,7 +12,8 @@ import genomatch.analysis.sensitivity as sensit
 def run_pipeline(
     batch_dir: str,
     donors: List[str],
-    exp_df: pd.DataFrame,
+    exp_dlc_df: pd.DataFrame,
+    exp_dle_df: pd.DataFrame,
     force: bool = False,
 ):
     """
@@ -33,24 +34,40 @@ def run_pipeline(
         yaml_cfg = yaml.load(f, Loader=yaml.FullLoader)
 
 
-    calib_dir = join(batch_dir, 'dlc_calibration')
+    dlc_calib_dir = join(batch_dir, 'dlc_calibration')
+    dle_calib_dir = join(batch_dir, 'dle_calibration')
     stats_dir = join(batch_dir, 'stats_analysis')
-    os.makedirs(calib_dir, exist_ok=True)
+    os.makedirs(dlc_calib_dir, exist_ok=True)
+    os.makedirs(dle_calib_dir, exist_ok=True)
     os.makedirs(stats_dir, exist_ok=True)
 
 
     # 1. Calibration
-    print("\n[STEP 1] Running calibration...")
+
     for don_id, don_name in enumerate(donors):
-        calib.main(
+        print("\n[STEP 1.1] Running calibration on DLC experiments ...")
+        calib.calib_dlc(
             batch_dir=batch_dir,
             avail_uids=avail_uids,
             df_params=df_params,
             yaml_data=yaml_cfg,
-            output_dir=calib_dir,
+            output_dir=dlc_calib_dir,
             donor_id=don_id,
             donor_name=don_name,
-            exp_df=exp_df,
+            exp_df=exp_dlc_df,
+            force=force,
+            plot=True
+        )
+
+        print("\n[STEP 1.2] Running calibration on DLE experiments ...")
+        calib.calib_dle(
+            batch_dir=batch_dir,
+            avail_uids=avail_uids,
+            df_params=df_params,
+            yaml_data=yaml_cfg,
+            output_dir=dle_calib_dir,
+            donor_name=don_name,
+            exp_df=exp_dle_df,
             force=force,
             plot=True
         )
@@ -64,7 +81,7 @@ def run_pipeline(
         yaml_data=yaml_cfg,
         df_params=df_params,
         force=force,
-        calibration_file=join(calib_dir, f"dlc_calibration_lys2_z_scores.tsv")
+        calibration_file=join(dlc_calib_dir, f"dlc_calibration_lys2_z_scores.tsv")
     )
 
     # 4. Sensitivity 1 (Sobol)
@@ -77,8 +94,8 @@ def run_pipeline(
     params = [col for col in df_dloops.columns if col in yaml_cfg['parameters']]
 
     for don in donors:
-        df_calib = pd.read_csv(join(calib_dir, f"dlc_calibration_{don}_z_scores.tsv"), sep="\t", index_col=0)
-        out_path = join(calib_dir, f"dlc_calibration_{don}_params_variance.tsv")
+        df_calib = pd.read_csv(join(dlc_calib_dir, f"dlc_calibration_{don}_z_scores.tsv"), sep="\t", index_col=0)
+        out_path = join(dlc_calib_dir, f"dlc_calibration_{don}_params_variance.tsv")
         metrics_z_score = [c for c in df_calib.columns if c.startswith("z_")]
         sensit.main(
             df_calib,
@@ -125,10 +142,18 @@ if __name__ == "__main__":
         "sd": [0.001061, 0.0012735, 0.001736, 0.00073327],
     })
 
+    df_exp_dle_1 = pd.DataFrame({
+        "time_hour": [1, 2, 4, 6, 8],
+        "time_frac": [0.125, 0.25, 0.5, 0.75, 1],
+        "mean": [0.0025, 0.0313, 0.2615, 0.8222, 0.9271],
+        "sd": [0.0001414, 0.014483, 0.10054, 0.29727, 0.28958],
+    })
+
 
     run_pipeline(
         batch_dir=root_dir,
         donors=donors_names,
-        exp_df=df_exp_dlc_1,
+        exp_dlc_df=df_exp_dlc_1,
+        exp_dle_df=df_exp_dle_1,
         force=True,
     )

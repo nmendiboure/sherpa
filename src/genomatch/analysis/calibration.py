@@ -30,7 +30,7 @@ def compute_r2(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     return 1 - ss_res / ss_tot if ss_tot > 0 else 0.0
 
 
-def compute_z_value(
+def compute_z_value_dlc(
         fitted: np.ndarray,
         feature: Dict[str, Any],
         df_calib: pd.DataFrame,
@@ -49,12 +49,12 @@ def compute_z_value(
     # 1) Calibration z-score (vectorisé)
     t_arr = df_calib["time_frac"].to_numpy()
     m_arr = df_calib["mean"].to_numpy()
-    s_arr = df_calib["sd"].to_numpy()
+    s_arr = np.maximum(df_calib["sd"].to_numpy(), 1e-3)
 
     # indices des points calibrés dans la courbe ajustée
     idxs = (t_arr * denom).astype(int)
 
-    # z² = ((fitted[idx] – mean) / sd), NaN if sd ≤ 0
+    # z = ((fitted[idx] – mean) / sd), NaN if sd ≤ 0
     z_vals = np.where(s_arr > 0, np.abs(((fitted[idxs] - m_arr) / s_arr)), np.nan)
 
     hours = df_calib["time_hour"].to_numpy().astype(int)
@@ -215,6 +215,125 @@ def compute_z_value(
 
     return {k: round(v, decimals) for k, v in z_res.items()}
 
+
+def compute_z_value_dle(
+        fitted: np.ndarray,
+        df_calib: pd.DataFrame,
+        simu_id: int,
+        decimals: int = 6,
+        plot_path: str = None,
+        n_hours: int = 8,
+) -> Dict[str, float]:
+    """
+    """
+    n = fitted.size
+    denom = n - 1
+
+    z_res = {}
+
+    # 1) Calibration z-score (vectorisé)
+    t_arr = df_calib["time_frac"].to_numpy()
+    m_arr = df_calib["mean"].to_numpy()
+    s_arr = np.maximum(df_calib["sd"].to_numpy(), 1e-3)
+
+    # indices des points calibrés dans la courbe ajustée
+    idxs = (t_arr * denom).astype(int)
+
+    # z = ((fitted[idx] – mean) / sd), NaN if sd ≤ 0
+    z_vals = np.where(s_arr > 0, np.abs(((fitted[idxs] - m_arr) / s_arr)), np.nan)
+
+    hours = df_calib["time_hour"].to_numpy().astype(int)
+    for hr, z in zip(hours, z_vals):
+        z_res[f"z_calib_{hr}_{n_hours}"] = z
+
+    # sum of z
+    z_res["z_calib_sum"] = float(np.nansum(z_vals))
+    # var of z
+    z_res["z_calib_var"] = float(np.nanvar(z_vals))
+
+    # Optional plot
+    if plot_path:
+        x_fitted = np.linspace(0, 1, n)
+        fitted_func = interp1d(x_fitted, fitted)
+        df_calib_scaled = df_calib.copy()
+        df_calib_scaled["time_frac"] = df_calib_scaled["time_frac"] / df_calib_scaled["time_frac"].max()
+        fitted_at_exp_times = fitted_func(df_calib_scaled["time_frac"])
+
+        # Create figure with subplots for better organization
+        fig = plt.figure(figsize=(20, 12))
+        gs = fig.add_gridspec(nrows=1,
+                              ncols=2,
+                              width_ratios=[14, 1],
+                              wspace=0.1)
+
+        # Main plot
+        ax_main = fig.add_subplot(gs[0, 0])
+
+        # Plot experimental data with error bars AND connecting lines
+        ax_main.errorbar(df_calib_scaled["time_frac"], df_calib_scaled["mean"], yerr=df_calib_scaled["sd"],
+                         fmt='o-', capsize=6, label="Experimental Data", zorder=3, lw=3,
+                         color='#2E86AB', markersize=8, alpha=0.9, capthick=2)
+
+        # Plot fitted polynomial
+        ax_main.plot(x_fitted, fitted, label="Model Fit", color='#A23B72', alpha=0.9, zorder=2, lw=4)
+
+        # Z-score annotations for calibration points - improved positioning
+        for i, (x, y_true, y_fit, z) in enumerate(
+                zip(df_calib_scaled["time_frac"], df_calib_scaled["mean"], fitted_at_exp_times, z_vals)):
+            # Double-headed arrow
+            ax_main.annotate(
+                "", xy=(x, y_fit), xytext=(x, y_true),
+                arrowprops=dict(arrowstyle="<->", color="#E63946", lw=3, alpha=0.8),
+            )
+
+            # Z-score text with better positioning
+            offset_x = 0.02 if i % 2 == 0 else -0.02
+            ha = 'left' if i % 2 == 0 else 'right'
+            ax_main.text(x + offset_x, (y_true + y_fit) / 2,
+                         f"z={z:.1f}",
+                         color="#E63946", fontsize=14, ha=ha, va='center', weight='bold',
+                         bbox=dict(boxstyle="round,pad=0.2", facecolor="white", edgecolor="#E63946", alpha=0.8))
+
+
+        # Styling main plot
+        ax_main.set_xlabel("Normalized Time", fontsize=18)
+        ax_main.set_ylabel("DLE ecdf (Mean ± SD)", fontsize=18)
+        ax_main.tick_params(axis='both', labelsize=14)
+        ax_main.grid(True, alpha=0.3, linewidth=1.5)
+        ax_main.set_facecolor('#F8F9FA')
+
+        # Legend for main plot
+        ax_main.legend(loc='upper left', fontsize=12, frameon=True, fancybox=True, shadow=True)
+
+        # Statistics panel (right side)
+        ax_stats = fig.add_subplot(gs[0, 1])
+        ax_stats.axis('off')
+
+        # Create statistics text
+        stats_text = []
+        stats_text.append(f"CALIBRATION Z-SCORES")
+        stats_text.append("-" * 25)
+        for i, z_val in enumerate(z_vals):
+            stats_text.append(f"Point {i + 1}: {z_val:.2f}")
+        stats_text.append("")
+        stats_text.append(f"Calib. Sum: {z_res['z_calib_sum']:.2f}")
+        stats_text.append(f"Calib. Var: {z_res['z_calib_var']:.2f}")
+        stats_text.append("")
+
+        # Display statistics
+        ax_stats.text(0.05, 0.95, '\n'.join(stats_text),
+                      transform=ax_stats.transAxes, fontsize=16,
+                      verticalalignment='top', fontfamily='monospace',
+                      bbox=dict(boxstyle="round,pad=0.5", facecolor="#E8F4FD",
+                                edgecolor="#2E86AB", alpha=0.9))
+
+        # Main title with simulation ID
+        fig.suptitle(f"Z-Score Calibration Analysis - Model {simu_id}", fontsize=24, weight='bold', y=0.95)
+
+        plt.savefig(plot_path, bbox_inches='tight', dpi=300, facecolor='white')
+        plt.close()
+
+    return {k: round(v, decimals) for k, v in z_res.items()}
 
 def find_best_fit(
     mat: np.ndarray,
@@ -437,6 +556,7 @@ def plot_2d_z_score_fitting(
         k1: str,
         k2: str,
         k3: str = None,
+        typ: str = "dlc",
         k3_val: float | int = None,
         criteria: List[Tuple[str, str]] = None,
         top_n: int = 10,
@@ -445,7 +565,7 @@ def plot_2d_z_score_fitting(
     # Figure layout
     n = len(criteria)
     if n <= 3:
-        ncols = n
+        ncols = 3
         nrows = 1
     else:
         ncols = math.ceil(math.sqrt(n))
@@ -535,9 +655,9 @@ def plot_2d_z_score_fitting(
     # Save the figure
     plt.tight_layout(rect=[0, 0.03, 1, 0.95])  # Leave space for the suptitle
     if k3:
-        output_path = os.path.join(output_dir, f"dlc_z_score_plot_{k1}_{k2}_for_{k3}_{k3_val}.pdf")
+        output_path = os.path.join(output_dir, f"{typ}_z_score_plot_{k1}_{k2}_for_{k3}_{k3_val}.pdf")
     else:
-        output_path = os.path.join(output_dir, f"dlc_z_score_plot_{k1}_{k2}.pdf")
+        output_path = os.path.join(output_dir, f"{typ}_z_score_plot_{k1}_{k2}.pdf")
 
     plt.savefig(output_path, bbox_inches='tight')
     plt.close()
@@ -737,7 +857,7 @@ def poly_func_generator(degree: int):
     return func
 
 
-def main(
+def calib_dlc(
         batch_dir: str,
         avail_uids: List[int],
         df_params: pd.DataFrame,
@@ -810,12 +930,12 @@ def main(
                 # ----------------------------
                 z_scores_plot_dir = os.path.join(output_dir, "z_score_plots")
                 os.makedirs(z_scores_plot_dir, exist_ok=True)
-                z_scores = compute_z_value(
+                z_scores = compute_z_value_dlc(
                     fitted=fitted,
                     feature=features,
                     df_calib=exp_df,
                     simu_id=simu,
-                    plot_path=os.path.join(z_scores_plot_dir, f"{simu}_{donor_name}_z_score.pdf") if plot else None,
+                    plot_path=os.path.join(z_scores_plot_dir, f"{simu}_{donor_name}_z_score_dlc.pdf") if plot else None,
                 )
 
 
@@ -886,6 +1006,7 @@ def main(
                 output_dir=output_dir,
                 k1=k1,
                 k2=k2,
+                typ="dlc",
                 criteria=criterias,
                 top_n=10,
             )
@@ -903,6 +1024,7 @@ def main(
                         k2=k2,
                         k3=k3,
                         k3_val=k3_val,
+                        typ="dlc",
                         criteria=criterias,
                         top_n=10,
                     )
@@ -922,4 +1044,146 @@ def main(
         top_n=10,
         top_base="z_all",
         criteria=["z_calib_sum", "z_peak_time", "z_peak_level"]
+    )
+
+
+
+def calib_dle(
+        batch_dir: str,
+        avail_uids: List[int],
+        df_params: pd.DataFrame,
+        yaml_data: Dict[str, Any],
+        output_dir: str,
+        donor_name: str,
+        exp_df: pd.DataFrame,
+        force: bool = False,
+        plot: bool = False
+) -> None:
+
+    # Metadata
+    n_tp = yaml_data["parameters"]['n_timepoints']
+    filament_name = yaml_data["filament"]["name"]
+    changing_params = utils.get_variable_params_from_dict(yaml_data["parameters"])
+    df_output_name = f"dle_calibration_{donor_name}_z_scores.tsv"
+
+    output_path = os.path.join(output_dir, df_output_name)
+    if os.path.exists(output_path) and not force:
+        print(f"Results already exist at {output_path}. Use --force to overwrite.")
+        return
+
+    print(f"Processing {len(avail_uids)} simulations for {donor_name}...")
+
+    res = {}
+    for simu in avail_uids:
+        s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
+        res[simu] = {**s_params}
+
+        stats_file = os.path.join(batch_dir, str(simu), "records", f'{filament_name}_stats.tsv')
+        df_stats = pd.read_csv(stats_file, sep='\t', index_col=0, header=0)
+
+        recomb_t = df_stats.loc['t_recombination', :].values.astype(float)
+        recomb_d = df_stats.loc['recomb_donor', :].values
+        is_valid = recomb_d == donor_name.upper()
+        recomb_t = recomb_t[is_valid]
+        n_total = len(recomb_t)
+
+        valid_t = recomb_t[~np.isnan(recomb_t)]
+        n_recombined = len(valid_t)
+
+        if n_recombined == 0:
+            continue
+
+        normed_t = valid_t / n_tp
+        sorted_t = np.sort(normed_t)
+        y = np.arange(1, n_recombined + 1) / n_total
+
+        # Interpolate ECDF to full curve
+        interp_func = interp1d(sorted_t, y, kind='previous', bounds_error=False, fill_value=(0.0, y[-1]))
+        ecdf_simulated = interp_func(np.linspace(0, 1, n_tp))
+
+        # Compute z-score against experimental ECDF
+        z_scores_plot_dir = os.path.join(output_dir, "z_score_plots")
+        os.makedirs(z_scores_plot_dir, exist_ok=True)
+
+        z_scores = compute_z_value_dle(
+            fitted=ecdf_simulated,
+            df_calib=exp_df,
+            simu_id=simu,
+            plot_path=os.path.join(z_scores_plot_dir, f"{simu}_{donor_name}_z_score_dle.pdf") if plot else None,
+        )
+
+        res[simu].update(**z_scores)
+        print(f"Processed {simu} :: {donor_name} :: {len(res)}/{len(avail_uids)}")
+
+    # Ranking and export
+    df_fit = utils.rank_simulations(
+        res,
+        criteria=[
+            ('z_calib_sum', 'ascending'),
+        ],
+    )
+
+    df_fit.to_csv(output_path, sep='\t', index=True)
+    print(f"Saved calibration results to {output_path}")
+
+    # ---------------------------
+    # Filter DataFrame
+    # -----------------------------
+    # Convert z_score columns to numeric
+    z_cols = [c for c in df_fit.columns if c.startswith("z_")]
+    df_fit[z_cols] = df_fit[z_cols].apply(
+        lambda s: pd.to_numeric(s, errors="coerce")
+    )
+
+    # ---------------------------
+    # Plot results
+    # -----------------------------
+    n_params = len(changing_params)
+    if n_params > 3:
+        print("Cannot plot z_score fitting results if there are more than 3 parameters of interest"
+              "cause of too many combinations to compute.")
+
+    elif n_params < 2:
+        print("Not enough parameters of interest to plot z_score fitting results.")
+
+    else:
+        criterias = [
+            ('z_calib_sum', 'ascending'),
+        ]
+        if n_params == 2:
+            k1, k2 = list(changing_params.keys())
+            plot_2d_z_score_fitting(
+                df=df_fit,
+                output_dir=output_dir,
+                k1=k1,
+                k2=k2,
+                typ="dle",
+                criteria=criterias,
+                top_n=10,
+            )
+
+        else:
+            p = list(changing_params.keys())
+            comb = [(p[i], p[j]) for i in range(n_params) for j in range(i + 1, n_params)]
+            for k1, k2 in comb:
+                k3 = [k for k in p if k not in (k1, k2)][0] if n_params == 3 else None
+                for k3_val in sorted(df_fit[k3].unique()):
+                    plot_2d_z_score_fitting(
+                        df=df_fit,
+                        output_dir=output_dir,
+                        k1=k1,
+                        k2=k2,
+                        k3=k3,
+                        k3_val=k3_val,
+                        typ="dle",
+                        criteria=criterias,
+                        top_n=10,
+                    )
+
+    plot_z_score_profile(
+        df=df_fit,
+        output_path=os.path.join(output_dir, "z_score_profile.pdf"),
+        top_n=10,
+        top_base="z_calib_sum",
+        criteria=[col for col in df_fit.columns if col.startswith("z_calib_") and col not in {"z_calib_sum"}]
     )
