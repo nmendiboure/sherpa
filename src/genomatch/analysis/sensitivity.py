@@ -71,7 +71,7 @@ def anova(
             })
     df_out = pd.DataFrame.from_records(records)
     df_out.to_csv(join(output_dir, df_output_name), sep='\t', index=False)
-    print(f"[DONE] ANOVA summary saved to {join(output_dir, df_output_name)}")
+    print(f"[ANOVA] summary saved to {join(output_dir, df_output_name)}")
 
 
 
@@ -125,10 +125,10 @@ def delta_borgonovo(df, param_cols, metric_cols, n_bins=10):
     ------------------------
     For each value (or range) of a parameter, we look at the distribution of the output metric.
     We then compare this conditional distribution to the overall distribution of the output
-    using the Wasserstein (Earth Mover's) distance—a way of quantifying how "different"
+    using the Wasserstein (Earth Mover's) score—a way of quantifying how "different"
     two distributions are.
 
-    The delta index is the average of these distances, normalized so that:
+    The delta index is the average of these scores, normalized so that:
         - A delta close to 0 means the parameter has little or no effect on the output's distribution.
         - A delta close to 1 means that changing the parameter leads to large changes in the
           distribution (not just in the mean, but in spread, shape, or probability of extreme outcomes).
@@ -146,7 +146,7 @@ def delta_borgonovo(df, param_cols, metric_cols, n_bins=10):
         bin_centers = 0.5 * (hist_bins[:-1] + hist_bins[1:])
         for param in param_cols:
             grouped = dfx.groupby(param)[metric]
-            distances = []
+            scores = []
             global_hist, _ = np.histogram(y, bins=hist_bins, density=True)
             global_hist = global_hist / (np.sum(global_hist) + 1e-12)
             for name, group in grouped:
@@ -158,8 +158,8 @@ def delta_borgonovo(df, param_cols, metric_cols, n_bins=10):
                 dist = wasserstein_distance(bin_centers, bin_centers, u_weights=global_hist, v_weights=group_hist)
                 # Optionally normalize by total_range, to bound delta between 0 and 1
                 dist = dist / (np.ptp(y) + 1e-12)
-                distances.append(dist)
-            delta = np.mean(distances) if distances else np.nan
+                scores.append(dist)
+            delta = np.mean(scores) if scores else np.nan
             records.append({
                 'metric': metric,
                 'param': param,
@@ -245,4 +245,4 @@ def main(
     all_df = all_df[cols].round(decimals=8)
 
     all_df.to_csv(output_path, sep='\t', index=False)
-    print(f"[DONE] All sensitivity indices saved to {output_path}")
+    print(f"[Sensitivity] Processed and saved to {output_path}")
