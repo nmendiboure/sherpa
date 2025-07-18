@@ -80,7 +80,9 @@ def run_pipeline(
             n_cells=n_cells,
             donor_name=don_name,
             donor_id=don_id,
-            output_dir=dlc_calib_dir,
+            dlc_dir=dlc_calib_dir,
+            dle_dir=dle_calib_dir,
+            plot=True
         )
 
 
@@ -110,14 +112,15 @@ def run_pipeline(
 
     for don in donors:
         for typ in ["dlc", "dle"]:
-            df_calib = pd.read_csv(join(dlc_calib_dir, f"{typ}_calibration_{don}_z_scores.tsv"), sep="\t", index_col=0)
+            dir_ = dlc_calib_dir if typ == "dlc" else dle_calib_dir
+            df_calib = pd.read_csv(join(dir_, f"{typ}_calibration_{don}_scores.tsv"), sep="\t", index_col=0)
             out_path = join(sensi_dir, f"{typ}_calibration_{don}_params_variance.tsv")
-            metrics_z_score = [c for c in df_calib.columns if c.startswith("z_")]
+            metrics_scores = [c for c in df_calib.columns if c.startswith("score")]
             sensit.main(
                 df_calib,
                 output_path=out_path,
                 param_cols=params,
-                metric_cols=metrics_z_score,
+                metric_cols=metrics_scores,
             )
 
     metrics = [c for c in df_all.columns if c not in params]
@@ -138,7 +141,7 @@ def run_pipeline(
 
 if __name__ == "__main__":
     # Exemple pour WT DLC
-    root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-07-08-13-55-59"
+    root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-07-17-10-43-11"
 
     # experimental point from WT DLC
     df_exp_dlc_1 = pd.DataFrame({

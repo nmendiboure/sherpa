@@ -309,8 +309,8 @@ class Filament:
                 if not fragment.mismatches:
                     fragment.mismatches.append(fragment_pos)
                 else:
-                    distance_mm = fragment_pos - fragment.mismatches[-1]
-                    if distance_mm > mismatch_gap:
+                    score_mm = fragment_pos - fragment.mismatches[-1]
+                    if score_mm > mismatch_gap:
                         fragment.mismatches.append(fragment_pos)
                     else:
                         stop = "mismatch"
@@ -438,8 +438,8 @@ class Filament:
             obstacles.append(("dloop", pos, pos + 1))  # start D-loop after the dloop
 
         # --- Obstacle 3: Donor sequence limit ---
-        max_distance = s
-        if donor_start - max_distance < 0:
+        max_score = s
+        if donor_start - max_score < 0:
             pos = s - donor_start
             obstacles.append(("donor_0", pos, pos))  # cannot go beyond donor start
 

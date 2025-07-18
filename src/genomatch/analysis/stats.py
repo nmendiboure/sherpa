@@ -225,7 +225,7 @@ def main(
 
         recomb_res[simu].update(recomb_summary)
 
-        print(f"Processed simulation {simu} ({len(dloop_res)}/{len(stats_df_list)})")
+        print(f"[Stats] Processed simulation {simu} ({len(dloop_res)}/{len(stats_df_list)})")
 
     df_dloop_summary = utils.rank_simulations(
         dloop_res,
@@ -268,11 +268,11 @@ def main(
 
     n_params = len(changing_params)
     if n_params > 3:
-        print("Cannot plot z_score fitting results if there are more than 3 parameters of interest"
+        print("Cannot plot score fitting results if there are more than 3 parameters of interest"
               "cause of too many combinations to compute.")
 
     elif n_params < 2:
-        print("Not enough parameters of interest to plot z_score fitting results.")
+        print("Not enough parameters of interest to plot score fitting results.")
 
     else:
         if n_params == 2:
