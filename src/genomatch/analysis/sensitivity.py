@@ -75,8 +75,6 @@ def anova(
 
 
 
-
-
 def sobol_indices(df, param_cols, metric_cols):
     """
     Compute first-order and total-order Sobol indices for each parameter and metric.

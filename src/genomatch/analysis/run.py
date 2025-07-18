@@ -65,7 +65,6 @@ def run_pipeline(
     os.makedirs(stats_dir, exist_ok=True)
     os.makedirs(sensi_dir, exist_ok=True)
 
-
     # 1. Calibration
     print("\n[STEP 1] Running calibration on experiments ...")
     for don_id, don_name in enumerate(donors):
@@ -141,7 +140,7 @@ def run_pipeline(
 
 if __name__ == "__main__":
     # Exemple pour WT DLC
-    root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-07-17-10-43-11"
+    root_dir = "/home/nicolas/Documents/projects-data/genomatch/IFB/2025-07-17-10-43-11"
 
     # experimental point from WT DLC
     df_exp_dlc_1 = pd.DataFrame({

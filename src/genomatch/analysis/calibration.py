@@ -30,71 +30,64 @@ def compute_r2(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     return 1 - ss_res / ss_tot if ss_tot > 0 else 0.0
 
 
-def compute_score_dlc(
+
+def compute_score(
         fitted: np.ndarray,
-        feature: Dict[str, Any],
         df_calib: pd.DataFrame,
         simu_id: int,
+        n_hours: int = 8,
         decimals: int = 6,
         plot_path: str = None,
-        n_hours: int = 8,
-        epsilon: float = 1e-6
+        feature: Optional[Dict[str, Any]] = None,
+        label: str = "Proportion (Mean ± SD)",
+        title: str = "Score Calibration Analysis",
+        typ: str = "DLC",
 ) -> Dict[str, float]:
     """
     """
     n = fitted.size
     denom = n - 1
-
     res = {}
 
-    # 1) Calibration scores (vectorisé)
     t_arr = df_calib["time_frac"].to_numpy()
     m_arr = df_calib["mean"].to_numpy()
-
-    # indices des points calibrés dans la courbe ajustée
     idxs = (t_arr * denom).astype(int)
+    score_i_vals = np.abs(fitted[idxs] - m_arr)
 
-    # score between simulation and calibration mean
-    score_i_vals = np.abs(np.log10((fitted[idxs] + epsilon) / (m_arr + epsilon)))
-    
     hours = df_calib["time_hour"].to_numpy().astype(int)
     for hr, d in zip(hours, score_i_vals):
         res[f"score_calib_{hr}_{n_hours}"] = d
 
     res["score_calib_sum"] = float(np.nansum(score_i_vals))
-    res["score_calib_var"] = float(np.nanvar(score_i_vals))
 
-    # 2) Determine peak or inflection
-    simu_peak_idx: Optional[int] = None
-    simu_peak_val: Optional[float] = None
-    if feature.get('maxima'):
-        simu_peak_idx, simu_peak_val = feature['maxima'][0]
-    elif feature.get('inflections'):
-        # take first inflection, round to nearest index
-        simu_peak_idx, simu_peak_val = feature['inflections'][0]
+    simu_peak_idx = simu_peak_val = None
+    if feature:
+        if feature.get('maxima'):
+            simu_peak_idx, simu_peak_val = feature['maxima'][0]
+        elif feature.get('inflections'):
+            simu_peak_idx, simu_peak_val = feature['inflections'][0]
 
-    # 3) Timing and level scores for the 50% point
-    if simu_peak_idx is not None:
-        # find exact peak value
+    if typ == "DLC" and simu_peak_idx is not None:
         exp_peak_id = df_calib['mean'].idxmax()
         exp_peak_frac = df_calib['time_frac'].iloc[exp_peak_id]
         exp_peak_val = df_calib['mean'].iloc[exp_peak_id]
 
         simu_peak_tp_frac = simu_peak_idx / denom
-
-        # Level score and time peak score against calibration mean
-        level = abs(np.log10((simu_peak_val + epsilon) / (exp_peak_val + epsilon)))
-        time_peak = abs(np.log10((simu_peak_tp_frac + epsilon) / (exp_peak_frac + epsilon)))
+        level = abs(simu_peak_val - exp_peak_val)
+        time_peak = abs(simu_peak_tp_frac - exp_peak_frac)
         res["score_peak_level"] = level
         res["score_peak_time"] = time_peak
+        res["score_all"] = res["score_calib_sum"] + (
+                res.get("score_peak_time", 0.0) or 0.0
+        ) + (res.get("score_peak_level", 0.0) or 0.0)
 
-    else:
-        res["score_peak_time"] = np.nan
-        res["score_peak_level"] = np.nan
+    # else:
+    #     res["score_peak_time"] = np.nan
+    #     res["score_peak_level"] = np.nan
+    #     res["score_all"] = np.nan
 
-    res["score_all"] = res["score_calib_sum"] + res["score_peak_time"] + res["score_peak_level"]
 
-    # Optional plot
+
     if plot_path:
         x_fitted = np.linspace(0, 1, n)
         fitted_func = interp1d(x_fitted, fitted)
@@ -102,230 +95,62 @@ def compute_score_dlc(
         df_calib_scaled["time_frac"] = df_calib_scaled["time_frac"] / df_calib_scaled["time_frac"].max()
         fitted_at_exp_times = fitted_func(df_calib_scaled["time_frac"])
 
-        # Create figure with subplots for better organization
         fig = plt.figure(figsize=(20, 12))
-        gs = fig.add_gridspec(nrows=1,
-                              ncols=2,
-                              width_ratios=[14, 1],
-                              wspace=0.1)
-
-        # Main plot
+        gs = fig.add_gridspec(nrows=1, ncols=2, width_ratios=[14, 1], wspace=0.1)
         ax_main = fig.add_subplot(gs[0, 0])
 
-        # Plot experimental data with error bars AND connecting lines
         ax_main.errorbar(df_calib_scaled["time_frac"], df_calib_scaled["mean"], yerr=df_calib_scaled["sd"],
                          fmt='o-', capsize=6, label="Experimental Data", zorder=3, lw=3,
                          color='#2E86AB', markersize=8, alpha=0.9, capthick=2)
-
-        # Plot fitted polynomial
         ax_main.plot(x_fitted, fitted, label="Model Fit", color='#A23B72', alpha=0.9, zorder=2, lw=4)
 
-        # Distance annotations for calibration points - improved positioning
         for i, (x, y_true, y_fit, d) in enumerate(
                 zip(df_calib_scaled["time_frac"], df_calib_scaled["mean"], fitted_at_exp_times, score_i_vals)):
-            # Double-headed arrow
-            ax_main.annotate(
-                "", xy=(x, y_fit), xytext=(x, y_true),
-                arrowprops=dict(arrowstyle="<->", color="#E63946", lw=3, alpha=0.8),
-            )
-
-            # Distance text with better positioning
             offset_x = 0.02 if i % 2 == 0 else -0.02
             ha = 'left' if i % 2 == 0 else 'right'
+            ax_main.annotate("", xy=(x, y_fit), xytext=(x, y_true),
+                             arrowprops=dict(arrowstyle="<->", color="#E63946", lw=3, alpha=0.8))
             ax_main.text(x + offset_x, (y_true + y_fit) / 2,
-                         f"d={d:.1f}",
+                         f"d={d:.5f}",
                          color="#E63946", fontsize=14, ha=ha, va='center', weight='bold',
                          bbox=dict(boxstyle="round,pad=0.2", facecolor="white", edgecolor="#E63946", alpha=0.8))
 
-        # Add peak timing and level visualizations
         if simu_peak_idx is not None:
-            # Get peak positions and values
-            exp_peak_id = df_calib['mean'].idxmax()
-            exp_peak_frac = df_calib['time_frac'].iloc[exp_peak_id]
-            exp_peak_val = df_calib['mean'].iloc[exp_peak_id]
+            ax_main.axvline(x=exp_peak_frac, color='#2E86AB', linestyle='--', alpha=0.7, linewidth=2)
+            ax_main.axvline(x=simu_peak_tp_frac, color='#A23B72', linestyle='--', alpha=0.7, linewidth=2)
+            ax_main.axhline(y=exp_peak_val, color='#2E86AB', linestyle='--', alpha=0.7, linewidth=2)
+            ax_main.axhline(y=simu_peak_val, color='#A23B72', linestyle='--', alpha=0.7, linewidth=2)
 
-            simu_peak_tp_frac = simu_peak_idx / denom
-
-            # Vertical lines for peak timing with better visibility
-            ax_main.axvline(x=exp_peak_frac, color='#2E86AB', linestyle='--', alpha=0.7, linewidth=2,
-                            label=f'Exp. Peak Time: {exp_peak_frac:.3f}')
-            ax_main.axvline(x=simu_peak_tp_frac, color='#A23B72', linestyle='--', alpha=0.7, linewidth=2,
-                            label=f'Model Peak Time: {simu_peak_tp_frac:.3f}')
-
-            # Horizontal lines for peak levels
-            ax_main.axhline(y=exp_peak_val, color='#2E86AB', linestyle='--', alpha=0.7, linewidth=2,
-                            label=f'Exp. Peak Level: {exp_peak_val:.4f}')
-            ax_main.axhline(y=simu_peak_val, color='#A23B72', linestyle='--', alpha=0.7, linewidth=2,
-                            label=f'Model Peak Level: {simu_peak_val:.4f}')
-
-        # Styling main plot
         ax_main.set_xlabel("Normalized Time", fontsize=18)
-        ax_main.set_ylabel("DLC Proportion (Mean ± SD)", fontsize=18)
+        ax_main.set_ylabel(label, fontsize=18)
         ax_main.tick_params(axis='both', labelsize=14)
         ax_main.grid(True, alpha=0.3, linewidth=1.5)
         ax_main.set_facecolor('#F8F9FA')
-
-        # Legend for main plot
         ax_main.legend(loc='upper left', fontsize=12, frameon=True, fancybox=True, shadow=True)
 
-        # Statistics panel (right side)
         ax_stats = fig.add_subplot(gs[0, 1])
         ax_stats.axis('off')
-
-        # Create statistics text
-        stats_text = []
-        stats_text.append("CALIBRATION DISTANCES SIMU/EXP DLC")
-        stats_text.append("-" * 25)
-        for i, score_val in enumerate(score_i_vals):
-            stats_text.append(f"Point {i + 1}: {score_val:.5f}")
-        stats_text.append("")
-        stats_text.append(f"Calib. Sum: {res['score_calib_sum']:.5f}")
-        stats_text.append(f"Calib. Var: {res['score_calib_var']:.5f}")
-        stats_text.append("")
-
+        stats_text = [f"CALIBRATION DISTANCES SIMU/EXP", "-" * 25]
+        for i, d in enumerate(score_i_vals):
+            stats_text.append(f"Point {i + 1}: {d:.5f}")
+        stats_text += ["", f"Calib. Sum: {res['score_calib_sum']:.5f}", ""]
         if simu_peak_idx is not None:
-            stats_text.append("PEAK ANALYSIS")
-            stats_text.append("-" * 25)
-            stats_text.append(f"Time peak diff: {res['score_peak_time']:.5f}")
-            stats_text.append(f"Level peak diff: {res['score_peak_level']:.5f}")
-            stats_text.append("")
+            stats_text += [f"Time peak diff: {res['score_peak_time']:.5f}",
+                           f"Level peak diff: {res['score_peak_level']:.5f}", ""]
+            stats_text += ["TOTAL SCORE", "=" * 25, f"{res['score_all']:.5f}"]
 
-        stats_text.append("TOTAL Z-SCORE")
-        stats_text.append("=" * 25)
-        stats_text.append(f"{res['score_all']:.5f}")
-
-        # Display statistics
         ax_stats.text(0.05, 0.95, '\n'.join(stats_text),
                       transform=ax_stats.transAxes, fontsize=16,
                       verticalalignment='top', fontfamily='monospace',
                       bbox=dict(boxstyle="round,pad=0.5", facecolor="#E8F4FD",
                                 edgecolor="#2E86AB", alpha=0.9))
 
-        # Main title with simulation ID
-        fig.suptitle(f"Z-Score Calibration Analysis - Model {simu_id}", fontsize=24, weight='bold', y=0.95)
-
+        fig.suptitle(f"{title} - Model {simu_id}", fontsize=24, weight='bold', y=0.95)
         plt.savefig(plot_path, bbox_inches='tight', dpi=300, facecolor='white')
         plt.close()
 
     return {k: round(v, decimals) for k, v in res.items()}
 
-
-def compute_score_dle(
-        fitted: np.ndarray,
-        df_calib: pd.DataFrame,
-        simu_id: int,
-        decimals: int = 6,
-        plot_path: str = None,
-        n_hours: int = 8,
-        epsilon: float = 1e-6
-) -> Dict[str, float]:
-    """
-    """
-    n = fitted.size
-    denom = n - 1
-
-    res = {}
-
-    # 1) Calibration score(vectorisé)
-    t_arr = df_calib["time_frac"].to_numpy()
-    m_arr = df_calib["mean"].to_numpy()
-
-    # indices des points calibrés dans la courbe ajustée
-    idxs = (t_arr * denom).astype(int)
-
-    # score between simulation and calibration mean
-    score_i_vals = np.abs(np.log10((fitted[idxs] + epsilon) / (m_arr + epsilon)))
-
-    hours = df_calib["time_hour"].to_numpy().astype(int)
-    for hr, d in zip(hours, score_i_vals):
-        res[f"score_calib{hr}_{n_hours}"] = d
-
-    res["score_calib_sum"] = float(np.nansum(score_i_vals))
-    res["score_calib_var"] = float(np.nanvar(score_i_vals))
-
-    # Optional plot
-    if plot_path:
-        x_fitted = np.linspace(0, 1, n)
-        fitted_func = interp1d(x_fitted, fitted)
-        df_calib_scaled = df_calib.copy()
-        df_calib_scaled["time_frac"] = df_calib_scaled["time_frac"] / df_calib_scaled["time_frac"].max()
-        fitted_at_exp_times = fitted_func(df_calib_scaled["time_frac"])
-
-        # Create figure with subplots for better organization
-        fig = plt.figure(figsize=(20, 12))
-        gs = fig.add_gridspec(nrows=1,
-                              ncols=2,
-                              width_ratios=[14, 1],
-                              wspace=0.1)
-
-        # Main plot
-        ax_main = fig.add_subplot(gs[0, 0])
-
-        # Plot experimental data with error bars AND connecting lines
-        ax_main.errorbar(df_calib_scaled["time_frac"], df_calib_scaled["mean"], yerr=df_calib_scaled["sd"],
-                         fmt='o-', capsize=6, label="Experimental Data", zorder=3, lw=3,
-                         color='#2E86AB', markersize=8, alpha=0.9, capthick=2)
-
-        # Plot fitted polynomial
-        ax_main.plot(x_fitted, fitted, label="Model Fit", color='#A23B72', alpha=0.9, zorder=2, lw=4)
-
-        # Z-score annotations for calibration points - improved positioning
-        for i, (x, y_true, y_fit, d) in enumerate(
-                zip(df_calib_scaled["time_frac"], df_calib_scaled["mean"], fitted_at_exp_times, score_i_vals)):
-            # Double-headed arrow
-            ax_main.annotate(
-                "", xy=(x, y_fit), xytext=(x, y_true),
-                arrowprops=dict(arrowstyle="<->", color="#E63946", lw=3, alpha=0.8),
-            )
-
-            # Z-score text with better positioning
-            offset_x = 0.02 if i % 2 == 0 else -0.02
-            ha = 'left' if i % 2 == 0 else 'right'
-            ax_main.text(x + offset_x, (y_true + y_fit) / 2,
-                         f"d={d:.1f}",
-                         color="#E63946", fontsize=14, ha=ha, va='center', weight='bold',
-                         bbox=dict(boxstyle="round,pad=0.2", facecolor="white", edgecolor="#E63946", alpha=0.8))
-
-
-        # Styling main plot
-        ax_main.set_xlabel("Normalized Time", fontsize=18)
-        ax_main.set_ylabel("DLE ecdf (Mean ± SD)", fontsize=18)
-        ax_main.tick_params(axis='both', labelsize=14)
-        ax_main.grid(True, alpha=0.3, linewidth=1.5)
-        ax_main.set_facecolor('#F8F9FA')
-
-        # Legend for main plot
-        ax_main.legend(loc='upper left', fontsize=12, frameon=True, fancybox=True, shadow=True)
-
-        # Statistics panel (right side)
-        ax_stats = fig.add_subplot(gs[0, 1])
-        ax_stats.axis('off')
-
-        # Create statistics text
-        stats_text = []
-        stats_text.append("CALIBRATION DISTANCES SIMU/EXP DLE")
-        stats_text.append("-" * 25)
-        for i, score_val in enumerate(score_i_vals):
-            stats_text.append(f"Point {i + 1}: {score_val:.5f}")
-        stats_text.append("")
-        stats_text.append(f"Calib. Sum: {res['score_calib_sum']:.5f}")
-        stats_text.append(f"Calib. Var: {res['score_calib_var']:.5f}")
-        stats_text.append("")
-
-        # Display statistics
-        ax_stats.text(0.05, 0.95, '\n'.join(stats_text),
-                      transform=ax_stats.transAxes, fontsize=16,
-                      verticalalignment='top', fontfamily='monospace',
-                      bbox=dict(boxstyle="round,pad=0.5", facecolor="#E8F4FD",
-                                edgecolor="#2E86AB", alpha=0.9))
-
-        # Main title with simulation ID
-        fig.suptitle(f"Z-Score Calibration Analysis - Model {simu_id}", fontsize=24, weight='bold', y=0.95)
-
-        plt.savefig(plot_path, bbox_inches='tight', dpi=300, facecolor='white')
-        plt.close()
-
-    return {k: round(v, decimals) for k, v in res.items()}
 
 def find_best_fit(
     mat: np.ndarray,
@@ -457,20 +282,6 @@ def find_best_fit(
         plt.close()
 
     return best
-
-def func_exp(x: np.ndarray, a: float, b: float, c: float) -> np.ndarray:
-    """
-    Exponential model: a + b * exp(c * x), with overflow protection.
-    """
-    capped = np.clip(c * x, -700, 700)
-    return a + b * np.exp(capped)
-
-
-def func_gauss(x: np.ndarray, a: float, b: float, mu: float, sigma: float) -> np.ndarray:
-    """
-    Gaussian model: a + b * exp(-0.5 * ((x - mu) / sigma)^2).
-    """
-    return a + b * np.exp(-0.5 * ((x - mu) / sigma) ** 2)
 
 
 def get_pareto_indices(data: np.ndarray) -> np.ndarray:
@@ -628,9 +439,6 @@ def plot_2d_scores_fitting(
         else:
             ax.set_yticks(y_vals)
 
-
-
-
         ax.tick_params(axis='x', rotation=90, labelsize=8)
         ax.grid(True, linestyle='--', alpha=0.3)
 
@@ -721,8 +529,8 @@ def plot_scores_profile(
     ax_plot.set_xticks(x_ticks)
     ax_plot.set_xticklabels(x_labels, rotation=45, ha='right')
     ax_plot.set_yscale("log")
-    ax_plot.set_ylabel("Z-score values (log scale)", fontsize=12)
-    ax_plot.set_title(f"Z-score profiles (top {top_n} Pareto-optimal)", fontsize=14)
+    ax_plot.set_ylabel("Score values (log scale)", fontsize=12)
+    ax_plot.set_title(f"Score profiles (top {top_n} {top_base} Pareto-optimal)", fontsize=14)
     ax_plot.grid(True, linestyle='--', alpha=0.5)
 
     # 6. Text panel with minimal info - couleurs synchronisées
@@ -891,10 +699,6 @@ def calib_dlc(
             if best_fit['fit_func'].startswith('poly_'):
                 deg = int(best_fit['fit_func'].split('_')[1][0])
                 func = poly_func_generator(deg)
-            elif best_fit['fit_func'] == 'exp':
-                func = func_exp
-            else:
-                func = func_gauss
             fitted = func(np.arange(n_timepoints), *best_fit['fit_params'])
 
             features = poly_features_from_coeffs(best_fit['fit_params'], (0, n_timepoints - 1))
@@ -904,11 +708,13 @@ def calib_dlc(
             # ----------------------------
             scores_plot_dir = os.path.join(output_dir, "scores_plots")
             os.makedirs(scores_plot_dir, exist_ok=True)
-            scores = compute_score_dlc(
+            scores = compute_score(
                 fitted=fitted,
                 feature=features,
                 df_calib=exp_df,
                 simu_id=simu,
+                typ="DLC",
+                label="DLC Proportion (Mean ± SD)",
                 plot_path=os.path.join(scores_plot_dir, f"{simu}_{donor_name}_scores_dlc.pdf") if plot else None,
             )
 
@@ -929,7 +735,6 @@ def calib_dlc(
             ('score_peak_level', 'ascending'),
             ('score_peak_time', 'ascending'),
             ('score_calib_sum', 'ascending'),
-            ('score_calib_var', 'ascending'),
             ("score_all", 'ascending'),
             ('fit_r2', 'descending'),
             ("fit_nmse", 'ascending'),
@@ -961,7 +766,7 @@ def calib_dlc(
               "cause of too many combinations to compute.")
 
     elif n_params < 2:
-        print("Not enough parameters of interest to plot score sfitting results.")
+        print("Not enough parameters of interest to plot score fitting results.")
 
     else:
         criterias = [
@@ -1003,21 +808,16 @@ def calib_dlc(
                     )
 
 
-    plot_scores_profile(
-        df=df_fit,
-        output_path=os.path.join(output_dir, "scores_dlc_profile_1.pdf"),
-        top_n=10,
-        top_base="score_calib_sum",
-        criteria=[col for col in df_fit.columns if col.startswith("score_calib") and col not in {"score_calib_sum"}]
-    )
-
-    plot_scores_profile(
-        df=df_fit,
-        output_path=os.path.join(output_dir, "scores_dlc_profile_2.pdf"),
-        top_n=10,
-        top_base="score_all",
-        criteria=["score_calib_sum", "score_peak_time", "score_peak_level"]
-    )
+    scores_metrics = [c for c in df_fit.columns if c.startswith("score")]
+    top = 10
+    for metric in scores_metrics:
+        plot_scores_profile(
+            df=df_fit,
+            output_path=os.path.join(output_dir, f"scores_dlc_{top}_pareto_{metric}.pdf"),
+            top_n=top,
+            top_base=metric,
+            criteria=scores_metrics
+        )
 
 
 
@@ -1064,10 +864,13 @@ def calib_dle(
         scores_plot_dir = os.path.join(output_dir, "scores_plots")
         os.makedirs(scores_plot_dir, exist_ok=True)
 
-        scores = compute_score_dle(
+        scores = compute_score(
             fitted=ecdf_simulated,
             df_calib=exp_df,
             simu_id=simu,
+            feature=None,
+            typ="DLE",
+            label="DLE ECDF (Mean ± SD)",
             plot_path=os.path.join(scores_plot_dir, f"{simu}_{donor_name}_scores_dle.pdf") if plot else None,
         )
 
@@ -1139,13 +942,17 @@ def calib_dle(
                         top_n=10,
                     )
 
-    plot_scores_profile(
-        df=df_fit,
-        output_path=os.path.join(output_dir, "scores_dle_profile.pdf"),
-        top_n=10,
-        top_base="score_calib_sum",
-        criteria=[col for col in df_fit.columns if col.startswith("score_calib") and col not in {"score_calib_sum"}]
-    )
+    scores_metrics = [c for c in df_fit.columns if c.startswith("score")]
+    top = 10
+    for metric in scores_metrics:
+        plot_scores_profile(
+            df=df_fit,
+            output_path=os.path.join(output_dir, f"scores_dle_{top}_pareto_{metric}.pdf"),
+            top_n=top,
+            top_base=metric,
+            criteria=scores_metrics
+        )
+
 
 def main(
     dlc_mat_list: List[Tuple[int, np.ndarray]],
@@ -1162,7 +969,6 @@ def main(
     exp_df_dle: pd.DataFrame,
     plot=True,
 ):
-
 
     print(f"Starting calibration for donor {donor_name} (ID: {donor_id})...")
     print("DLC calibration...")
