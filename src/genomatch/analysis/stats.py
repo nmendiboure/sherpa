@@ -359,44 +359,74 @@ def main(
         category_metrics[f"{d}"] = [c for c in df_all.columns if d in c]
 
     n_params = len(changing_params)
-    if n_params > 3:
-        print("Cannot plot score fitting results if there are more than 3 parameters of interest.")
-    elif n_params == 1:
-        k1 = list(changing_params.keys())[0]
-        for cat, met in category_metrics.items():
-            plot_metrics_heatmap(
-                df=df_all,
-                output_dir=heatmaps_dir,
-                k1=k1,
-                metrics=met,
-                category=cat,
-            )
-    elif n_params == 2:
-        k1, k2 = list(changing_params.keys())
-        for cat, met in category_metrics.items():
-            plot_metrics_heatmap(
-                df=df_all,
-                output_dir=heatmaps_dir,
-                k1=k1,
-                k2=k2,
-                metrics=met,
-                category=cat,
-            )
+    param_keys = list(changing_params.keys())
+
+    if n_params > 5:
+        print("Cannot plot score fitting results with more than 5 parameters due to combinatorial complexity.")
+
     else:
-        p = list(changing_params.keys())
-        comb = [(p[i], p[j]) for i in range(n_params) for j in range(i + 1, n_params)]
-        for k1, k2 in comb:
-            k3 = [k for k in p if k not in (k1, k2)][0]
-            for k3_val in sorted(df_dloop_summary[k3].unique()):
-                for cat, met in category_metrics.items():
-                    df_filtered = df_all[df_all[k3] == k3_val]
-                    plot_metrics_heatmap(
-                        df=df_filtered,
-                        output_dir=heatmaps_dir,
-                        k1=k1,
-                        k2=k2,
-                        k3=k3,
-                        k3_val=k3_val,
-                        metrics=met,
-                        category=cat,
-                    )
+        from itertools import combinations, product
+
+        def get_param_combos(n_total, n_fixed):
+            varying_combos = list(combinations(range(n_total), 2))
+            result = []
+            for i1, i2 in varying_combos:
+                fixed_idxs = [i for i in range(n_total) if i not in (i1, i2)]
+                if len(fixed_idxs) < n_fixed:
+                    continue
+                fixed_sets = list(combinations(fixed_idxs, n_fixed))
+                for fixed_set in fixed_sets:
+                    result.append(((i1, i2), fixed_set))
+            return result
+
+        if n_params == 1:
+            k1 = param_keys[0]
+            for cat, met in category_metrics.items():
+                plot_metrics_heatmap(
+                    df=df_all,
+                    output_dir=heatmaps_dir,
+                    k1=k1,
+                    metrics=met,
+                    category=cat,
+                )
+
+        elif n_params == 2:
+            k1, k2 = param_keys
+            for cat, met in category_metrics.items():
+                plot_metrics_heatmap(
+                    df=df_all,
+                    output_dir=heatmaps_dir,
+                    k1=k1,
+                    k2=k2,
+                    metrics=met,
+                    category=cat,
+                )
+
+        else:
+            n_fixed = n_params - 2
+            combos = get_param_combos(n_params, n_fixed)
+
+            for (i1, i2), fixed_idxs in combos:
+                k1, k2 = param_keys[i1], param_keys[i2]
+                fixed_keys = [param_keys[i] for i in fixed_idxs]
+                fixed_vals_combos = product(*[sorted(df_all[k].unique()) for k in fixed_keys])
+
+                for fixed_vals in fixed_vals_combos:
+                    df_filtered = df_all.copy()
+                    fname_part = ""
+                    for k_fixed, v_fixed in zip(fixed_keys, fixed_vals):
+                        df_filtered = df_filtered[df_filtered[k_fixed] == v_fixed]
+                        fname_part += f"_for_{k_fixed}_{v_fixed}"
+
+                    if df_filtered.empty:
+                        continue
+
+                    for cat, met in category_metrics.items():
+                        plot_metrics_heatmap(
+                            df=df_filtered,
+                            output_dir=heatmaps_dir,
+                            k1=k1,
+                            k2=k2,
+                            metrics=met,
+                            category=cat + fname_part,
+                        )
