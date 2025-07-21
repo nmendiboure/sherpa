@@ -44,7 +44,7 @@ def run_pipeline(
     dlc_mat_storage = []
     for simu in avail_uids:
         npz_path = os.path.join(batch_dir, str(simu), 'records', f"{filament}_aggregated.npz")
-        stat_path = os.path.join(batch_dir, str(simu), "records", f'{filament}_stats.tsv')
+        stat_path = os.path.join(batch_dir, str(simu), "records", f'{filament}_summary_stats.tsv')
         data = np.load(npz_path)
         mat = data['aggr_dlc']  # shape: (n_donors, n_timepoints, n_genes)
         df_stats = pd.read_csv(stat_path, sep='\t', index_col=0, header=0)
