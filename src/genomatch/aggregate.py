@@ -130,7 +130,7 @@ def main(
 
 
         local_df_dloops = pd.DataFrame(columns=[
-            "cell", "size", "period", "bin", "t_creation", "t_recomb", "donor"]
+            "cell", "size", "period", "bin", "t_creation", "t_recombination", "donor"]
         )
 
         for c in local_cells:
@@ -173,7 +173,7 @@ def main(
                         "period": p,
                         "bin": b,
                         "t_creation": t0,
-                        "t_recomb": t_recomb,
+                        "t_recombination": t_recomb,
                         "donor": don
                     })
 
@@ -226,7 +226,7 @@ def main(
             # for general stats
             df_stats = pd.concat(gathered_df_stats)
             df_stats = df_stats.transpose()
-            df_stats.to_csv(join(records_dir, f"{filament_name}_stats.tsv"), sep="\t", index=True, header=True)
+            df_stats.to_csv(join(records_dir, f"{filament_name}_summary_stats.tsv"), sep="\t", index=True, header=True)
 
             # for dloops specific measures
             df_dloops = pd.concat(gathered_df_dloops)
