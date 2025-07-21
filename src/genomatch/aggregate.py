@@ -128,6 +128,11 @@ def main(
         local_dloops_period = np.zeros(local_dloops_buffer, dtype=uint32)
         local_dloops_bins = np.zeros(local_dloops_buffer, dtype="<U10")
 
+
+        local_df_dloops = pd.DataFrame(columns=[
+            "cell", "size", "period", "bin", "t_creation", "t_recomb", "donor"]
+        )
+
         for c in local_cells:
             # ----------- track about trajectory and occupancy -----------------------
             npz_traj_path = join(trajs_dir, f"{filament_name}_track_traj_cell_{c}.npz")
@@ -157,6 +162,21 @@ def main(
                     p = v["period"]
                     t0 = v["t_creation"]
                     b = f"{v["chr"]}:{v["bin"]}"
+                    don = v["type"]
+                    t_recomb = v.get("t_recombination")
+                    if t_recomb == -1:
+                        t_recomb = None
+
+                    local_df_dloops.loc[local_dloop_idx] = pd.Series({
+                        "cell": c,
+                        "size": s,
+                        "period": p,
+                        "bin": b,
+                        "t_creation": t0,
+                        "t_recomb": t_recomb,
+                        "donor": don
+                    })
+
                     local_dloops_sizes[local_dloop_idx] = s
                     local_dloops_period[local_dloop_idx] = p if p > 0 else timepoints - t0 + 1
                     local_dloops_bins[local_dloop_idx] = b
@@ -183,8 +203,10 @@ def main(
         COMM.Reduce(local_aggr_bins_contacts, total_aggr_bins_contacts, op=MPI.SUM, root=0)
         COMM.Reduce(local_aggr_bins_contacts_dloops_only, total_aggr_bins_contacts_dloops_only, op=MPI.SUM, root=0)
 
-        # ------------ Gather the stats dataframes
+
+        # ------------ Gather the stats (general stats + dloops related metrics) dataframes
         gathered_df_stats = COMM.gather(local_df_stats, root=0)
+        gathered_df_dloops= COMM.gather(local_df_dloops, root=0)
 
         # ------------ Gather dloops specific measures with MPI.Gather
         gathered_dloops_sizes = COMM.gather(local_dloops_sizes, root=0)
@@ -201,11 +223,16 @@ def main(
             print("Aggregating all the trajectories", flush=True)
 
             # Concatenate, transpose and save data frames
+            # for general stats
             df_stats = pd.concat(gathered_df_stats)
             df_stats = df_stats.transpose()
             df_stats.to_csv(join(records_dir, f"{filament_name}_stats.tsv"), sep="\t", index=True, header=True)
 
-            # normalize aggregated dlc matrix ( in percentage)
+            # for dloops specific measures
+            df_dloops = pd.concat(gathered_df_dloops)
+            df_dloops.to_csv(join(records_dir, f"{filament_name}_dloops.tsv"), sep="\t", index=False, header=True)
+
+            # normalize aggregated dlc matrix ( in percentage)
             total_aggr_dlc = total_aggr_dlc / n_cells
 
             # Save & plot aggregated data
