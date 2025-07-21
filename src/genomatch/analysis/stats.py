@@ -140,42 +140,67 @@ def main(
                 "n_dloops": n_dloops,
                 "n_hom_dloops": n_hom_dloops,
                 "n_het_dloops": n_het_dloops,
-                "n_hom_dloops_rate": round(n_hom_dloops / n_dloops * 100, 5),
-                "n_het_dloops_rate": round(n_het_dloops / n_dloops * 100, 5),
                 "n_cells_making_dloop": n_cells_making_dloop,
                 "n_cells_making_hom_dloop": n_cells_making_hom_dloop,
                 "n_cells_making_het_dloop": n_cells_making_het_dloop,
+                "rate_n_hom_dloops": round(n_hom_dloops / n_dloops * 100, 5),
+                "rate_n_het_dloops": round(n_het_dloops / n_dloops * 100, 5),
                 "avg_n_dloop_per_cell": round(n_dloops / n_cells, 5),
                 "avg_n_dloop_per_cell_norm": round(n_dloops / n_cells_making_dloop, 5),
                 "avg_n_hom_dloop_per_cell": round(n_hom_dloops / n_cells, 5),
                 "avg_n_hom_dloop_per_cell_norm": round(n_hom_dloops / n_cells_making_dloop, 5),
                 "avg_n_het_dloop_per_cell": round(n_het_dloops / n_cells, 5),
                 "avg_n_het_dloop_per_cell_norm": round(n_het_dloops / n_cells_making_dloop, 5),
-                "cell_making_dloop_rate": round(n_cells_making_dloop / n_cells * 100, 5),
-                "cell_making_hom_dloop_rate": round(n_cells_making_hom_dloop / n_cells * 100, 5),
-                "cell_making_hom_dloop_rate_norm" : round(n_cells_making_hom_dloop / n_cells_making_dloop * 100, 5),
-                "cell_making_het_dloop_rate": round(n_cells_making_het_dloop / n_cells * 100, 5),
-                "cell_making_het_dloop_rate_norm": round(n_cells_making_het_dloop / n_cells_making_dloop * 100, 5),
+                "rate_cell_making_dloop": round(n_cells_making_dloop / n_cells * 100, 5),
+                "rate_cell_making_hom_dloop": round(n_cells_making_hom_dloop / n_cells * 100, 5),
+                "rate_cell_making_hom_dloop_norm" : round(n_cells_making_hom_dloop / n_cells_making_dloop * 100, 5),
+                "rate_cell_making_het_dloop": round(n_cells_making_het_dloop / n_cells * 100, 5),
+                "rate_cell_making_het_dloop_norm": round(n_cells_making_het_dloop / n_cells_making_dloop * 100, 5),
                 "avg_dloop_size": round(np.mean(df_dloops.loc["avg_dloop_size", :]), 5),
                 "avg_hom_dloop_size": round(np.mean(df_dloops.loc["avg_homologous_dloop_size", :]), 5),
                 "avg_het_dloop_size": round(np.mean(df_dloops.loc["avg_heterologous_dloop_size", :]), 5),
                 "avg_dloop_stay": round(np.mean(df_dloops.loc["avg_dloop_stay", :]), 5),
-                "t_1st_dloop": round(np.mean(df_dloops.loc["t_1st_dloop", :]), 5),
-                "t_1st_hom_dloop": round(np.mean(df_dloops.loc["t_1st_homologous_dloop", :]), 5),
-                "t_1st_het_dloop": round(np.mean(df_dloops.loc["t_1st_heterologous_dloop", :]), 5),
+                "avg_t_1st_dloop": round(np.mean(df_dloops.loc["t_1st_dloop", :]), 5),
+                "avg_t_1st_hom_dloop": round(np.mean(df_dloops.loc["t_1st_homologous_dloop", :]), 5),
+                "avg_t_1st_het_dloop": round(np.mean(df_dloops.loc["t_1st_heterologous_dloop", :]), 5),
+                "std_n_dloop_per_cell": round(np.std(df_dloops.loc["n_dloops", :].astype(float)), 5),
+                "std_n_hom_dloop_per_cell": round(np.std(df_dloops.loc["n_homologous_dloops", :].astype(float)), 5),
+                "std_n_het_dloop_per_cell": round(np.std(df_dloops.loc["n_heterologous_dloops", :].astype(float)), 5),
+                "std_dloop_size": round(np.std(df_dloops.loc["avg_dloop_size", :].astype(float)), 5),
+                "std_hom_dloop_size": round(np.std(df_dloops.loc["avg_homologous_dloop_size", :].astype(float)), 5),
+                "std_het_dloop_size": round(np.std(df_dloops.loc["avg_heterologous_dloop_size", :].astype(float)), 5),
+                "std_dloop_stay": round(np.std(df_dloops.loc["avg_dloop_stay", :].astype(float)), 5),
+                "std_t_1st_dloop": round(np.std(df_dloops.loc["t_1st_dloop", :].astype(float)), 5),
+                "std_t_1st_hom_dloop": round(np.std(df_dloops.loc["t_1st_homologous_dloop", :].astype(float)), 5),
+                "std_t_1st_het_dloop": round(np.std(df_dloops.loc["t_1st_heterologous_dloop", :].astype(float)), 5),
+                "median_n_dloop_per_cell": round(np.nanmedian(df_dloops.loc["n_dloops", :].astype(float)), 5),
+                "median_n_hom_dloop_per_cell": round(np.nanmedian(df_dloops.loc["n_homologous_dloops", :].astype(float)), 5),
+                "median_n_het_dloop_per_cell": round(np.nanmedian(df_dloops.loc["n_heterologous_dloops", :].astype(float)), 5),
+                "median_dloop_size": round(np.nanmedian(df_dloops.loc["avg_dloop_size", :].astype(float)), 5),
+                "median_hom_dloop_size": round(np.nanmedian(df_dloops.loc["avg_homologous_dloop_size", :].astype(float)), 5),
+                "median_het_dloop_size": round(np.nanmedian(df_dloops.loc["avg_heterologous_dloop_size", :].astype(float)), 5),
+                "median_dloop_stay": round(np.nanmedian(df_dloops.loc["avg_dloop_stay", :].astype(float)), 5),
+                "median_t_1st_dloop": round(np.nanmedian(df_dloops.loc["t_1st_dloop", :].astype(float)), 5),
+                "median_t_1st_hom_dloop": round(np.nanmedian(df_dloops.loc["t_1st_homologous_dloop", :].astype(float)), 5),
+                "median_t_1st_het_dloop": round(np.nanmedian(df_dloops.loc["t_1st_heterologous_dloop", :].astype(float)), 5)
             }
 
             for d in donors:
                 n_dloops_on_d = np.sum(df_dloops.loc[f"{d}_n_dloops", :].astype(float))
                 cells_making_dloop_on_d = df_dloops.loc[:, df_dloops.loc[f"{d}_n_dloops"].astype(float) > 0].columns.tolist()
                 n_cells_making_dloop_on_d = len(cells_making_dloop_on_d)
-
                 dloop_summary[f"{d}_n_dloops"] = np.sum(df_dloops.loc[f"{d}_n_dloops", :])
-                dloop_summary[f"{d}_n_dloops_rate"] = round(n_dloops_on_d / n_dloops * 100, 3)
-                dloop_summary[f"{d}_cell_making_dloop_rate"] = round(n_cells_making_dloop_on_d / n_cells * 100, 3)
-                dloop_summary[f"{d}_cell_making_dloop_rate_norm"] = round(n_cells_making_dloop_on_d / n_cells_making_dloop * 100, 3)
+                dloop_summary[f"{d}_rate_n_dloops"] = round(n_dloops_on_d / n_dloops * 100, 3)
+                dloop_summary[f"{d}_rate_cell_making_dloop"] = round(n_cells_making_dloop_on_d / n_cells * 100, 3)
+                dloop_summary[f"{d}_rate_cell_making_dloop_norm"] = round(n_cells_making_dloop_on_d / n_cells_making_dloop * 100, 3)
                 dloop_summary[f"{d}_avg_dloop_size"] = round(np.mean(df_dloops.loc[f"{d}_avg_dloop_size", :]), 3)
-
+                dloop_summary[f"{d}_avg_t_1st_dloop"] = round(np.mean(df_dloops.loc[f"{d}_t_1st_dloop", :]), 3)
+                dloop_summary[f"{d}_std_dloop_size"] = round(np.std(df_dloops.loc[f"{d}_avg_dloop_size", :]), 3)
+                dloop_summary[f"{d}_std_t_1st_dloop"] = round(np.std(df_dloops.loc[f"{d}_t_1st_dloop", :]), 3)
+                dloop_summary[f"{d}_std_n_dloop_per_cell"] = round(np.std(df_dloops.loc[f"{d}_n_dloops", :]), 3)
+                dloop_summary[f"{d}_median_n_dloop_per_cell"] = round(np.nanmedian(df_dloops.loc[f"{d}_n_dloops", :]), 3)
+                dloop_summary[f"{d}_median_dloop_size"] = round(np.nanmedian(df_dloops.loc[f"{d}_avg_dloop_size", :]), 3)
+                dloop_summary[f"{d}_median_t_1st_dloop"] = round(np.nanmedian(df_dloops.loc[f"{d}_t_1st_dloop", :]), 3)
 
         else:
             dloop_summary = {}
@@ -200,13 +225,16 @@ def main(
 
 
                 recomb_summary = {
-                    "n_recomb_rate": round(n_cells_do_recomb / n_cells * 100, 5),
+                    "n_recomb": n_cells_do_recomb,
                     "n_recomb_norm": round(n_cells_do_recomb / n_cells_making_dloop * 100, 5),
-                    "n_hom_recomb_rate": round(n_cells_do_hom_recomb / n_cells * 100, 5),
-                    "n_hom_recomb_rate_norm": round(n_cells_do_hom_recomb / n_cells_making_dloop * 100, 5),
-                    "n_het_recomb_rate": round(n_cells_do_het_recomb / n_cells * 100, 5),
-                    "n_het_recomb_rate_norm": round(n_cells_do_het_recomb / n_cells_making_dloop * 100, 5),
+                    "rate_n_recomb": round(n_cells_do_recomb / n_cells * 100, 5),
+                    "rate_n_hom_recomb": round(n_cells_do_hom_recomb / n_cells * 100, 5),
+                    "rate_n_hom_recomb_norm": round(n_cells_do_hom_recomb / n_cells_making_dloop * 100, 5),
+                    "rate_n_het_recomb": round(n_cells_do_het_recomb / n_cells * 100, 5),
+                    "rate_n_het_recomb_norm": round(n_cells_do_het_recomb / n_cells_making_dloop * 100, 5),
                     "avg_t_recomb": round(np.mean(df_recomb.loc["t_recombination", :].astype(float)), 5),
+                    "std_t_recomb": round(np.std(df_recomb.loc["t_recombination", :].astype(float)), 5),
+                    "median_t_recomb": round(np.nanmedian(df_recomb.loc["t_recombination", :].astype(float)), 5),
                 }
 
                 for d in donors:
@@ -234,7 +262,7 @@ def main(
     df_recomb_summary = utils.rank_simulations(
         recomb_res,
         criteria=[
-            ("n_recomb_rate", "descending"),
+            ("rate_n_recomb", "descending"),
         ]
     )
 
@@ -253,15 +281,17 @@ def main(
     heatmaps_dir = os.path.join(output_dir, "heatmaps")
     os.makedirs(heatmaps_dir, exist_ok=True)
     category_metrics = {
-        "dloop_count": ["n_dloops", "n_hom_dloops", "n_het_dloops", "n_hom_dloops_rate", "n_het_dloops_rate", "n_cells_making_dloop", "n_cells_making_hom_dloop", "n_cells_making_het_dloop"],
-        "avg_dloop_per_cell": ["avg_n_dloop_per_cell", "avg_n_dloop_per_cell_norm", "avg_n_hom_dloop_per_cell", "avg_n_hom_dloop_per_cell_norm", "avg_n_het_dloop_per_cell", "avg_n_het_dloop_per_cell_norm"],
-        "cell_making_dloop_rate": ["cell_making_dloop_rate", "cell_making_hom_dloop_rate", "cell_making_hom_dloop_rate_norm", "cell_making_het_dloop_rate", "cell_making_het_dloop_rate_norm"],
-        "dloop_size": ["avg_dloop_size", "avg_hom_dloop_size", "avg_het_dloop_size"],
-        "dloop_time": ["avg_dloop_stay", "t_1st_dloop", "t_1st_hom_dloop", "t_1st_het_dloop"],
-        "recomb": [c for c in df_all.columns if "recomb" in c],
+        "N": [c for c in df_all.columns if c.startswith("n_")],
+        "Rate": [c for c in df_all.columns if c.startswith("rate_")],
+        "Avg": [c for c in df_all.columns if c.startswith("avg_")],
+        "Std": [c for c in df_all.columns if c.startswith("std_")],
+        "Med": [c for c in df_all.columns if c.startswith("median_")],
+        "Size": [c for c in df_all.columns if "size" in c],
+        "Time": [c for c in df_all.columns if "_t_" in c],
     }
+
     for d in donors:
-        category_metrics[f"{d}_stats"] = [c for c in df_all.columns if d in c]
+        category_metrics[f"{d}"] = [c for c in df_all.columns if d in c]
 
     n_params = len(changing_params)
     if n_params > 3:
