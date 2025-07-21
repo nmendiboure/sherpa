@@ -9,7 +9,7 @@ from statsmodels.formula.api import ols
 
 
 def anova(
-        stats_df_list: List[Tuple[int, pd.DataFrame]],
+        stats_df_list: List[Tuple[int, pd.DataFrame, pd.DataFrame]],
         changing_params: Dict[str, List[float]],
         df_params: pd.DataFrame,
         output_dir: str,
@@ -24,7 +24,7 @@ def anova(
 
     # 1. Assemble all data in a "long" format dataframe
     all_rows = []
-    for simu, df_stats in stats_df_list:
+    for simu, df_stats, df_dloops in stats_df_list:
         # Extract param values for this simulation
         s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
         df_stats.replace([np.inf, -np.inf, float('inf'), 'inf'], np.nan, inplace=True)
