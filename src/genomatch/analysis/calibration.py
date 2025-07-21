@@ -837,7 +837,7 @@ def calib_dle(
     output_path = os.path.join(output_dir, df_output_name)
 
     res = {}
-    for simu, df_stats in stats_df_list:
+    for simu, df_stats, df_dloops in stats_df_list:
         s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
         res[simu] = {**s_params}
 
@@ -956,7 +956,7 @@ def calib_dle(
 
 def main(
     dlc_mat_list: List[Tuple[int, np.ndarray]],
-    stats_df_list: List[Tuple[int, pd.DataFrame]],
+    stats_df_list: List[Tuple[int, pd.DataFrame, pd.DataFrame]],
     df_params: pd.DataFrame,
     dlc_dir: str,
     dle_dir: str,

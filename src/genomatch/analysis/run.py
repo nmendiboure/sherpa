@@ -44,13 +44,15 @@ def run_pipeline(
     dlc_mat_storage = []
     for simu in avail_uids:
         npz_path = os.path.join(batch_dir, str(simu), 'records', f"{filament}_aggregated.npz")
-        stat_path = os.path.join(batch_dir, str(simu), "records", f'{filament}_summary_stats.tsv')
+        summary_stats_path = os.path.join(batch_dir, str(simu), "records", f'{filament}_summary_stats.tsv')
+        dloops_stats_path = os.path.join(batch_dir, str(simu), "records", f'{filament}_dloops.tsv')
         data = np.load(npz_path)
         mat = data['aggr_dlc']  # shape: (n_donors, n_timepoints, n_genes)
-        df_stats = pd.read_csv(stat_path, sep='\t', index_col=0, header=0)
+        df_stats = pd.read_csv(summary_stats_path, sep='\t', index_col=0, header=0)
+        df_dloops = pd.read_csv(dloops_stats_path, sep='\t', index_col=0, header=0)
 
         dlc_mat_storage.append((simu, mat))
-        stats_file_storage.append((simu, df_stats))
+        stats_file_storage.append((simu, df_stats, df_dloops))
 
     print(f"Found {len(dlc_mat_storage)} simulations. Successfully loaded all simulation data.")
 
@@ -140,7 +142,7 @@ def run_pipeline(
 
 if __name__ == "__main__":
     # Exemple pour WT DLC
-    root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-07-08-14-37-01"
+    root_dir = "/home/adminico/Documents/projects-data/genomatch/outputs/2025-07-21-15-09-06"
 
     # experimental point from WT DLC
     df_exp_dlc_1 = pd.DataFrame({
