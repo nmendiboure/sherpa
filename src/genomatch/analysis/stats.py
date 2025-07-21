@@ -18,82 +18,79 @@ def plot_metrics_heatmap(
     metrics: List[str],
     category: str,
     k1: str,
-    k2: str,
+    k2: str = None,
     k3: str = None,
     k3_val: float | int = None,
     aggfunc: str = "mean",
     cmap: str = 'viridis',
 ):
     """
-    Plot one heatmap per metric, showing how it varies over (x_param, y_param).
+    Plot heatmaps or line plots for metrics depending on the number of parameters.
+
+    - 1 param: line plot (metric vs k1)
+    - 2 params: heatmap (k1 vs k2)
+    - 3 params: heatmap (k1 vs k2), sliced by k3 == k3_val
     """
-
-    # Prepare grid
     n = len(metrics)
-    if n <= 3:
-        ncols = n
-        nrows = 1
+    ncols = min(n, 3)
+    nrows = int(np.ceil(n / ncols))
+
+    fig, axes = plt.subplots(nrows, ncols, figsize=(6 * ncols, 5 * nrows))
+    axes = np.atleast_1d(axes).flatten()
+
+    if k2 is None:
+        title = f"{k1} vs metric for {category}"
     else:
-        ncols = 3
-        nrows = int(np.ceil(n / ncols))
-
-    # Create figure
-    fig, axes = plt.subplots(nrows, ncols, figsize=(6 * ncols, 6 * nrows))
-    axes = axes.flatten()
-
-    # Global title
-    title = f"{k1} vs {k2} for {category.replace("_", " ")} metrics\n"
-    if k3:
-        title += f"(filtered by {k3}={k3_val})"
+        title = f"{k1} vs {k2} for {category}"
+        if k3:
+            title += f"\n(filtered by {k3}={k3_val})"
 
     fig.suptitle(title, fontsize=16)
 
     for ax, metric in zip(axes, metrics):
-        # Pivot to grid
-        pivot = df.pivot_table(
-            index=k1,
-            columns=k2,
-            values=metric,
-            aggfunc=aggfunc
-        )
+        if k2 is None:
+            # Line plot
+            grouped = df.groupby(k1)[metric].agg(aggfunc)
+            ax.plot(grouped.index, grouped.values, marker='o')
+            ax.set_xlabel(k1)
+            ax.set_ylabel(metric)
+            ax.set_title(metric)
+        else:
+            # Heatmap
+            pivot = df.pivot_table(index=k1, columns=k2, values=metric, aggfunc=aggfunc)
+            im = ax.imshow(pivot.values, origin='lower', aspect='auto', cmap=cmap)
 
-        # Plot
-        im = ax.imshow(
-            pivot.values,
-            origin='lower',
-            aspect='auto',
-            cmap=cmap
-        )
+            ax.set_xticks(np.arange(len(pivot.columns)))
+            ax.set_xticklabels(pivot.columns, rotation=90, fontsize=12)
+            ax.set_yticks(np.arange(len(pivot.index)))
+            ax.set_yticklabels(pivot.index, fontsize=12)
+            ax.set_xlabel(k2)
+            ax.set_ylabel(k1)
+            ax.set_title(metric)
 
-        for i in range(len(pivot.columns) + 1):
-            ax.axvline(i - 0.5, color='black', linewidth=0.4)
-        for j in range(len(pivot.index) + 1):
-            ax.axhline(j - 0.5, color='black', linewidth=0.4)
+            # Grid lines
+            for i in range(len(pivot.columns) + 1):
+                ax.axvline(i - 0.5, color='black', linewidth=0.4)
+            for j in range(len(pivot.index) + 1):
+                ax.axhline(j - 0.5, color='black', linewidth=0.4)
 
-        # 6) Axis ticks & labels
-        ax.set_xticks(np.arange(len(pivot.columns)))
-        ax.set_xticklabels(pivot.columns, rotation=90, fontsize=12)
-        ax.set_yticks(np.arange(len(pivot.index)))
-        ax.set_yticklabels(pivot.index, fontsize=12)
-        ax.set_xlabel(k2, fontsize=14)
-        ax.set_ylabel(k1, fontsize=14)
-        ax.set_title(metric)
+            cb = fig.colorbar(im, ax=ax)
+            cb.set_label(metric)
 
-        # 7) Colorbar
-        cb = fig.colorbar(im, ax=ax)
-        cb.set_label(metric)
+    plt.tight_layout(rect=[0, 0.03, 1, 0.95])
 
-    plt.tight_layout(rect=[0, 0.03, 1, 0.95])  # Leave space for the suptitle
-
-    if k3:
-        output_path = os.path.join(output_dir, f"{category}_heatmap_{k1}_{k2}_for_{k3}_{k3_val}.pdf")
+    fname = f"{category}_heatmap"
+    if k2:
+        fname += f"_{k1}_{k2}"
     else:
-        output_path = os.path.join(output_dir, f"{category}_heatmap_{k1}_{k2}.pdf")
+        fname += f"_{k1}"
+    if k3:
+        fname += f"_for_{k3}_{k3_val}"
+    fname += ".pdf"
 
+    output_path = os.path.join(output_dir, fname)
     plt.savefig(output_path, bbox_inches='tight')
-
     print(f"Saved heatmaps to {output_path}")
-
     plt.close()
 
 
@@ -268,39 +265,43 @@ def main(
 
     n_params = len(changing_params)
     if n_params > 3:
-        print("Cannot plot score fitting results if there are more than 3 parameters of interest"
-              "cause of too many combinations to compute.")
-
-    elif n_params < 2:
-        print("Not enough parameters of interest to plot score fitting results.")
-
+        print("Cannot plot score fitting results if there are more than 3 parameters of interest.")
+    elif n_params == 1:
+        k1 = list(changing_params.keys())[0]
+        for cat, met in category_metrics.items():
+            plot_metrics_heatmap(
+                df=df_all,
+                output_dir=heatmaps_dir,
+                k1=k1,
+                metrics=met,
+                category=cat,
+            )
+    elif n_params == 2:
+        k1, k2 = list(changing_params.keys())
+        for cat, met in category_metrics.items():
+            plot_metrics_heatmap(
+                df=df_all,
+                output_dir=heatmaps_dir,
+                k1=k1,
+                k2=k2,
+                metrics=met,
+                category=cat,
+            )
     else:
-        if n_params == 2:
-            k1, k2 = list(changing_params.keys())
-            for cat, met in category_metrics.items():
-                plot_metrics_heatmap(
-                    df=df_all,
-                    output_dir=heatmaps_dir,
-                    k1=k1,
-                    k2=k2,
-                    metrics=met,
-                    category=cat,
-                )
-
-        else:
-            p = list(changing_params.keys())
-            comb = [(p[i], p[j]) for i in range(n_params) for j in range(i + 1, n_params)]
-            for k1, k2 in comb:
-                k3 = [k for k in p if k not in (k1, k2)][0] if n_params == 3 else None
-                for k3_val in sorted(df_dloop_summary[k3].unique()):
-                    for cat, met in category_metrics.items():
-                        plot_metrics_heatmap(
-                            df=df_all,
-                            output_dir=heatmaps_dir,
-                            k1=k1,
-                            k2=k2,
-                            k3=k3,
-                            k3_val=k3_val,
-                            metrics=met,
-                            category=cat,
-                        )
+        p = list(changing_params.keys())
+        comb = [(p[i], p[j]) for i in range(n_params) for j in range(i + 1, n_params)]
+        for k1, k2 in comb:
+            k3 = [k for k in p if k not in (k1, k2)][0]
+            for k3_val in sorted(df_dloop_summary[k3].unique()):
+                for cat, met in category_metrics.items():
+                    df_filtered = df_all[df_all[k3] == k3_val]
+                    plot_metrics_heatmap(
+                        df=df_filtered,
+                        output_dir=heatmaps_dir,
+                        k1=k1,
+                        k2=k2,
+                        k3=k3,
+                        k3_val=k3_val,
+                        metrics=met,
+                        category=cat,
+                    )
