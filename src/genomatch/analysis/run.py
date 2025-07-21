@@ -140,7 +140,7 @@ def run_pipeline(
 
 if __name__ == "__main__":
     # Exemple pour WT DLC
-    root_dir = "/home/nicolas/Documents/projects-data/genomatch/IFB/2025-07-17-10-43-11"
+    root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-07-08-14-37-01"
 
     # experimental point from WT DLC
     df_exp_dlc_1 = pd.DataFrame({
