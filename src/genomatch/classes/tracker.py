@@ -169,6 +169,9 @@ class Tracker(object):
             dloop_counts["n_dloops"] += 1
             size = dloop["size"]
             period = dloop["period"]
+            if period == -1:
+                period = self.timepoints - dloop["t_creation"]
+                dloop["period"] = period
 
             sizes["dloops_sizes"].append(size)
             times["dloop_stay_time"].append(period)
