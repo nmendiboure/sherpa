@@ -77,15 +77,14 @@ def compute_score(
         time_peak = abs(simu_peak_tp_frac - exp_peak_frac)
         res["score_peak_level"] = level
         res["score_peak_time"] = time_peak
-        res["score_all"] = res["score_calib_sum"] + (
-                res.get("score_peak_time", 0.0) or 0.0
-        ) + (res.get("score_peak_level", 0.0) or 0.0)
 
-    # else:
-    #     res["score_peak_time"] = np.nan
-    #     res["score_peak_level"] = np.nan
-    #     res["score_all"] = np.nan
-
+        res["score_weighted"] = (
+            res[f"score_calib_{hours[len(hours) // 2]}_{hours[-1]}"] * 0.2 +
+            res[f"score_calib_{hours[-1]}_{hours[-1]}"] * 0.2 +
+            res["score_calib_sum"] * 0.2 +
+            res.get("score_peak_time", 0.0) * 0.2 +
+            res.get("score_peak_level", 0.0) * 0.2
+        )
 
 
     if plot_path:
@@ -137,7 +136,7 @@ def compute_score(
         if simu_peak_idx is not None:
             stats_text += [f"Time peak diff: {res['score_peak_time']:.5f}",
                            f"Level peak diff: {res['score_peak_level']:.5f}", ""]
-            stats_text += ["TOTAL SCORE", "=" * 25, f"{res['score_all']:.5f}"]
+            stats_text += ["TOTAL SCORE", "=" * 25, f"{res['score_weighted']:.5f}"]
 
         ax_stats.text(0.05, 0.95, '\n'.join(stats_text),
                       transform=ax_stats.transAxes, fontsize=16,
@@ -363,6 +362,7 @@ def plot_2d_scores_fitting(
         k3_val: float | int = None,
         criteria: List[Tuple[str, str]] = None,
         top_n: int = 10,
+        plot_format: str = "pdf"
 )-> None:
 
     # Figure layout
@@ -455,9 +455,9 @@ def plot_2d_scores_fitting(
     # Save the figure
     plt.tight_layout(rect=[0, 0.03, 1, 0.95])  # Leave space for the suptitle
     if k3:
-        output_path = os.path.join(output_dir, f"{typ}_scores_plot_{k1}_{k2}_for_{k3}_{k3_val}.pdf")
+        output_path = os.path.join(output_dir, f"{typ}_scores_plot_{k1}_{k2}_for_{k3}_{k3_val}.{plot_format}")
     else:
-        output_path = os.path.join(output_dir, f"{typ}_scores_plot_{k1}_{k2}.pdf")
+        output_path = os.path.join(output_dir, f"{typ}_scores_plot_{k1}_{k2}.{plot_format}")
 
     plt.savefig(output_path, bbox_inches='tight')
     plt.close()
@@ -468,7 +468,7 @@ def plot_scores_profile(
         output_path: str,
         top_n: int = 10,
         top_base: str = "score_calib_sum",
-        criteria: List[Tuple[str, str]] = None
+        criteria: List[Tuple[str, str]] = None,
 ) -> None:
     """
     Plot score profiles for all simulations as black dots.
@@ -667,6 +667,7 @@ def calib_dlc(
         donor_id: int,
         exp_df: pd.DataFrame,
         plot = False,
+        plot_format: str = "pdf",
 ):
 
     # Determine default kernel size
@@ -715,7 +716,7 @@ def calib_dlc(
                 simu_id=simu,
                 typ="DLC",
                 label="DLC Proportion (Mean ± SD)",
-                plot_path=os.path.join(scores_plot_dir, f"{simu}_{donor_name}_scores_dlc.pdf") if plot else None,
+                plot_path=os.path.join(scores_plot_dir, f"{simu}_{donor_name}_scores_dlc.{plot_format}") if plot else None,
             )
 
             # ----------------------------
@@ -735,7 +736,7 @@ def calib_dlc(
             ('score_peak_level', 'ascending'),
             ('score_peak_time', 'ascending'),
             ('score_calib_sum', 'ascending'),
-            ("score_all", 'ascending'),
+            ("score_weighted", 'ascending'),
             ('fit_r2', 'descending'),
             ("fit_nmse", 'ascending'),
         ],
@@ -773,7 +774,7 @@ def calib_dlc(
             ('score_calib_sum', 'ascending'),
             ('score_peak_time', 'ascending'),
             ('score_peak_level', 'ascending'),
-            ('score_all', 'ascending'),
+            ('score_weighted', 'ascending'),
             ('fit_r2', 'descending'),
             ('fit_nmse', 'ascending'),
         ]
@@ -787,6 +788,7 @@ def calib_dlc(
                 typ="dlc",
                 criteria=criterias,
                 top_n=10,
+                plot_format=plot_format,
             )
 
         else:
@@ -805,6 +807,7 @@ def calib_dlc(
                         typ="dlc",
                         criteria=criterias,
                         top_n=10,
+                        plot_format=plot_format,
                     )
 
 
@@ -813,7 +816,7 @@ def calib_dlc(
     for metric in scores_metrics:
         plot_scores_profile(
             df=df_fit,
-            output_path=os.path.join(output_dir, f"scores_dlc_{top}_pareto_{metric}.pdf"),
+            output_path=os.path.join(output_dir, f"scores_dlc_{top}_pareto_{metric}.{plot_format}"),
             top_n=top,
             top_base=metric,
             criteria=scores_metrics
@@ -822,7 +825,7 @@ def calib_dlc(
 
 
 def calib_dle(
-        stats_df_list: List[Tuple[int, pd.DataFrame]],
+        stats_df_list: List[Tuple[int, pd.DataFrame, pd.DataFrame]],
         n_timepoints: int,
         n_cells: int,
         changing_params: Dict[str, List[float]],
@@ -830,7 +833,8 @@ def calib_dle(
         output_dir: str,
         donor_name: str,
         exp_df: pd.DataFrame,
-        plot: bool = False
+        plot: bool = False,
+        plot_format: str = "pdf",
 ) -> None:
 
     df_output_name = f"dle_calibration_{donor_name}_scores.tsv"
@@ -871,7 +875,7 @@ def calib_dle(
             feature=None,
             typ="DLE",
             label="DLE ECDF (Mean ± SD)",
-            plot_path=os.path.join(scores_plot_dir, f"{simu}_{donor_name}_scores_dle.pdf") if plot else None,
+            plot_path=os.path.join(scores_plot_dir, f"{simu}_{donor_name}_scores_dle.{plot_format}") if plot else None,
         )
 
         res[simu].update(**scores)
@@ -940,6 +944,7 @@ def calib_dle(
                         typ="dle",
                         criteria=criterias,
                         top_n=10,
+                        plot_format=plot_format,
                     )
 
     scores_metrics = [c for c in df_fit.columns if c.startswith("score")]
@@ -947,7 +952,7 @@ def calib_dle(
     for metric in scores_metrics:
         plot_scores_profile(
             df=df_fit,
-            output_path=os.path.join(output_dir, f"scores_dle_{top}_pareto_{metric}.pdf"),
+            output_path=os.path.join(output_dir, f"scores_dle_{top}_pareto_{metric}.{plot_format}"),
             top_n=top,
             top_base=metric,
             criteria=scores_metrics
@@ -968,6 +973,7 @@ def main(
     exp_df_dlc: pd.DataFrame,
     exp_df_dle: pd.DataFrame,
     plot=True,
+    plot_format: str = "pdf",
 ):
 
     print(f"Starting calibration for donor {donor_name} (ID: {donor_id})...")
@@ -981,7 +987,8 @@ def main(
         donor_name=donor_name,
         donor_id=donor_id,
         exp_df=exp_df_dlc,
-        plot=plot
+        plot=plot,
+        plot_format=plot_format,
     )
 
     print("DLE calibration...")
@@ -994,5 +1001,6 @@ def main(
         output_dir=dle_dir,
         donor_name=donor_name,
         exp_df=exp_df_dle,
-        plot=plot
+        plot=plot,
+        plot_format=plot_format,
     )
