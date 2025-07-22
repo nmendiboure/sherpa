@@ -68,37 +68,38 @@ def run_pipeline(
     os.makedirs(stats_dir, exist_ok=True)
     os.makedirs(sensi_dir, exist_ok=True)
 
-    # # 1. Calibration
-    # print("\n[STEP 1] Running calibration on experiments ...")
-    # for don_id, don_name in enumerate(donors):
-    #     calib.main(
-    #         dlc_mat_list=dlc_mat_storage,
-    #         stats_df_list=stats_file_storage,
-    #         df_params=df_params,
-    #         exp_df_dlc=exp_dlc_df,
-    #         exp_df_dle=exp_dle_df,
-    #         n_timepoints=n_timepoints,
-    #         changing_params=changing_params,
-    #         n_cells=n_cells,
-    #         donor_name=don_name,
-    #         donor_id=don_id,
-    #         dlc_dir=dlc_calib_dir,
-    #         dle_dir=dle_calib_dir,
-    #         plot=True
-    #     )
+    # 1. Calibration
+    print("\n[STEP 1] Running calibration on experiments ...")
+    for don_id, don_name in enumerate(donors):
+        calib.main(
+            dlc_mat_list=dlc_mat_storage,
+            stats_df_list=stats_file_storage,
+            df_params=df_params,
+            exp_df_dlc=exp_dlc_df,
+            exp_df_dle=exp_dle_df,
+            n_timepoints=n_timepoints,
+            changing_params=changing_params,
+            n_cells=n_cells,
+            donor_name=don_name,
+            donor_id=don_id,
+            dlc_dir=dlc_calib_dir,
+            dle_dir=dle_calib_dir,
+            plot=True,
+            plot_format=figure_format
+        )
 
 
-    # # 2. Stats Extraction
-    # print("\n[STEP 2] Extracting simulation stats...")
-    # stats.main(
-    #     stats_df_list=stats_file_storage,
-    #     n_cells=n_cells,
-    #     donors=donors,
-    #     changing_params=changing_params,
-    #     output_dir=stats_dir,
-    #     df_params=df_params,
-    #     plot_format=figure_format
-    # )
+    # 2. Stats Extraction
+    print("\n[STEP 2] Extracting simulation stats...")
+    stats.main(
+        stats_df_list=stats_file_storage,
+        n_cells=n_cells,
+        donors=donors,
+        changing_params=changing_params,
+        output_dir=stats_dir,
+        df_params=df_params,
+        plot_format=figure_format
+    )
 
     # 3. Sensitivity 1 (Sobol)
     print("\n[STEP 3.1] Running sensitivity analysis (Sobol, Delta, Range)...")
