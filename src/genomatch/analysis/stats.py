@@ -23,6 +23,7 @@ def plot_metrics_heatmap(
     k3_val: float | int = None,
     aggfunc: str = "mean",
     cmap: str = 'viridis',
+    plot_format: str = 'pdf'
 ):
     """
     Plot heatmaps or line plots for metrics depending on the number of parameters.
@@ -86,7 +87,7 @@ def plot_metrics_heatmap(
         fname += f"_{k1}"
     if k3:
         fname += f"_for_{k3}_{k3_val}"
-    fname += ".pdf"
+    fname += '.' + plot_format
 
     output_path = os.path.join(output_dir, fname)
     plt.savefig(output_path, bbox_inches='tight')
@@ -102,6 +103,7 @@ def main(
         changing_params: Dict[str, List[float]],
         output_dir: str,
         df_params: pd.DataFrame,
+        plot_format: str
 ) -> None:
 
 
@@ -130,64 +132,78 @@ def main(
 
         df_dloops_details_hom = df_dloops_details.loc[df_dloops_details['donor'] != 'H']
         df_dloops_details_het = df_dloops_details.loc[df_dloops_details['donor'] == 'H']
-        
-        # Quantities
+
         n_cells_making_dloop = len(cells_making_dloop)
-        n_cells_making_hom_dloop = len(cells_making_hom_dloop)
-        n_cells_making_het_dloop = len(cells_making_het_dloop)
-        n_dloops = np.sum( df_dloops_aggr.loc["n_dloops", :])
-        n_hom_dloops = np.sum( df_dloops_aggr.loc["n_homologous_dloops", :])
-        n_het_dloops = np.sum( df_dloops_aggr.loc["n_heterologous_dloops", :])
-        
-        # Rates
-        
-        rate_n_hom_dloops = n_hom_dloops / n_dloops * 100 if n_dloops > 0 else 0
-        rate_n_het_dloops = n_het_dloops / n_dloops * 100 if n_dloops > 0 else 0
-        rate_cell_making_dloop = n_cells_making_dloop / n_cells * 100 if n_cells > 0 else 0
-        rate_cell_making_hom_dloop = n_cells_making_hom_dloop / n_cells * 100 if n_cells > 0 else 0
-        rate_cell_making_het_dloop = n_cells_making_het_dloop / n_cells * 100 if n_cells > 0 else 0
-
-        
-        # Averages
-        avg_dloop_size = np.nanmean(df_dloops_details['size'])
-        avg_hom_dloop_size = np.nanmean(df_dloops_details_hom['size'])
-        avg_het_dloop_size = np.nanmean(df_dloops_details_het['size'])
-        avg_dloop_stay = np.nanmean(df_dloops_details['period'])
-        avg_t_1st_dloop = np.nanmean(df_dloops_aggr.loc['t_1st_dloop', :])
-        avg_t_1st_hom_dloop = np.nanmean(df_dloops_aggr.loc['t_1st_homologous_dloop', :])
-        avg_t_1st_het_dloop = np.nanmean(df_dloops_aggr.loc['t_1st_heterologous_dloop', :])
-        
-        # Average dloop per cell 
-        avg_n_dloop_per_cell = n_dloops / n_cells
-        avg_n_hom_dloop_per_cell = n_hom_dloops / n_cells
-        avg_n_het_dloop_per_cell = n_het_dloops / n_cells
-
-        # Standard Deviations
-        std_n_dloop_per_cell = np.nanstd(df_dloops_aggr.loc["n_dloops", :])
-        std_n_hom_dloop_per_cell = np.nanstd(df_dloops_aggr.loc["n_homologous_dloops", :])
-        std_n_het_dloop_per_cell = np.nanstd(df_dloops_aggr.loc["n_heterologous_dloops", :])
-        std_dloop_size = np.nanstd(df_dloops_details['size'])
-        std_hom_dloop_size = np.nanstd(df_dloops_details_hom['size'])
-        std_het_dloop_size = np.nanstd(df_dloops_details_het['size'])
-        std_dloop_stay = np.nanstd(df_dloops_details['period'])
-        std_t_1st_dloop = np.nanstd(df_dloops_aggr.loc['t_1st_dloop', :])
-        std_t_1st_hom_dloop = np.nanstd(df_dloops_aggr.loc['t_1st_homologous_dloop', :])
-        std_t_1st_het_dloop = np.nanstd(df_dloops_aggr.loc['t_1st_heterologous_dloop', :])
-        
-        # Medians
-        median_n_dloop_per_cell = np.nanmedian(df_dloops_aggr.loc["n_dloops", :])
-        median_n_hom_dloop_per_cell = np.nanmedian(df_dloops_aggr.loc["n_homologous_dloops", :])
-        median_n_het_dloop_per_cell = np.nanmedian(df_dloops_aggr.loc["n_heterologous_dloops", :])
-        median_dloop_size = np.nanmedian(df_dloops_details['size'])
-        median_hom_dloop_size = np.nanmedian(df_dloops_details_hom['size'])
-        median_het_dloop_size = np.nanmedian(df_dloops_details_het['size'])
-        median_dloop_stay = np.nanmedian(df_dloops_details['period'])
-        median_t_1st_dloop = np.nanmedian(df_dloops_aggr.loc['t_1st_dloop', :])
-        median_t_1st_hom_dloop = np.nanmedian(df_dloops_aggr.loc['t_1st_homologous_dloop', :])
-        median_t_1st_het_dloop = np.nanmedian(df_dloops_aggr.loc['t_1st_heterologous_dloop', :])
-        
 
         if n_cells_making_dloop > 0:
+            # Quantities
+            n_cells_making_hom_dloop = len(cells_making_hom_dloop)
+            n_cells_making_het_dloop = len(cells_making_het_dloop)
+            n_dloops = np.sum( df_dloops_aggr.loc["n_dloops", :])
+            n_hom_dloops = np.sum( df_dloops_aggr.loc["n_homologous_dloops", :])
+            n_het_dloops = np.sum( df_dloops_aggr.loc["n_heterologous_dloops", :])
+
+            # Rates
+
+            rate_n_hom_dloops = n_hom_dloops / n_dloops * 100 if n_dloops > 0 else 0
+            rate_n_het_dloops = n_het_dloops / n_dloops * 100 if n_dloops > 0 else 0
+            rate_cell_making_dloop = n_cells_making_dloop / n_cells * 100 if n_cells > 0 else 0
+            rate_cell_making_hom_dloop = n_cells_making_hom_dloop / n_cells * 100 if n_cells > 0 else 0
+            rate_cell_making_het_dloop = n_cells_making_het_dloop / n_cells * 100 if n_cells > 0 else 0
+
+            # Averages
+            avg_dloop_size = np.nanmean(df_dloops_details['size'])
+            avg_hom_dloop_size = np.nanmean(df_dloops_details_hom['size'])
+            avg_het_dloop_size = np.nan
+            avg_dloop_stay = np.nanmean(df_dloops_details['period'])
+            avg_t_1st_dloop = np.nanmean(df_dloops_aggr.loc['t_1st_dloop', :])
+            avg_t_1st_hom_dloop = np.nanmean(df_dloops_aggr.loc['t_1st_homologous_dloop', :])
+            avg_t_1st_het_dloop =  np.nan
+            if n_cells_making_het_dloop > 0:
+                avg_het_dloop_size = np.nanmean(df_dloops_details_het['size'])
+                avg_t_1st_het_dloop = np.nanmean(df_dloops_aggr.loc['t_1st_heterologous_dloop', :])
+
+
+            # Average dloop per cell
+            avg_n_dloop_per_cell = n_dloops / n_cells
+            avg_n_hom_dloop_per_cell = n_hom_dloops / n_cells
+            avg_n_het_dloop_per_cell = n_het_dloops / n_cells
+
+            # Standard Deviations
+            std_n_dloop_per_cell = np.nanstd(df_dloops_aggr.loc["n_dloops", :])
+            std_n_hom_dloop_per_cell = np.nanstd(df_dloops_aggr.loc["n_homologous_dloops", :])
+            std_n_het_dloop_per_cell = np.nan
+            std_dloop_size = np.nanstd(df_dloops_details['size'])
+            std_hom_dloop_size = np.nanstd(df_dloops_details_hom['size'])
+            std_het_dloop_size =  np.nan
+            std_dloop_stay = np.nanstd(df_dloops_details['period'])
+            std_t_1st_dloop = np.nanstd(df_dloops_aggr.loc['t_1st_dloop', :])
+            std_t_1st_hom_dloop = np.nanstd(df_dloops_aggr.loc['t_1st_homologous_dloop', :])
+            std_t_1st_het_dloop = np.nan
+
+            if n_cells_making_het_dloop > 0:
+                std_n_het_dloop_per_cell = np.nanstd(df_dloops_aggr.loc["n_heterologous_dloops", :])
+                std_het_dloop_size = np.nanstd(df_dloops_details_het['size'])
+                std_t_1st_het_dloop = np.nanstd(df_dloops_aggr.loc['t_1st_heterologous_dloop', :])
+
+            # Medians
+            median_n_dloop_per_cell = np.nanmedian(df_dloops_aggr.loc["n_dloops", :])
+            median_n_hom_dloop_per_cell = np.nanmedian(df_dloops_aggr.loc["n_homologous_dloops", :])
+            median_n_het_dloop_per_cell = np.nan
+            median_dloop_size = np.nanmedian(df_dloops_details['size'])
+            median_hom_dloop_size = np.nanmedian(df_dloops_details_hom['size'])
+            median_het_dloop_size = np.nan
+            median_dloop_stay = np.nanmedian(df_dloops_details['period'])
+            median_t_1st_dloop = np.nanmedian(df_dloops_aggr.loc['t_1st_dloop', :])
+            median_t_1st_hom_dloop = np.nanmedian(df_dloops_aggr.loc['t_1st_homologous_dloop', :])
+            median_t_1st_het_dloop = np.nan
+
+            if n_cells_making_het_dloop > 0:
+                median_n_het_dloop_per_cell = np.nanmedian(df_dloops_aggr.loc["n_heterologous_dloops", :])
+                median_het_dloop_size = np.nanmedian(df_dloops_details_het['size'])
+                median_t_1st_het_dloop = np.nanmedian(df_dloops_aggr.loc['t_1st_heterologous_dloop', :])
+
+
             dloop_summary = {
                 "n_dloops":                         n_dloops,
                 "n_hom_dloops":                     n_hom_dloops,
@@ -388,6 +404,7 @@ def main(
                     k1=k1,
                     metrics=met,
                     category=cat,
+                    plot_format=plot_format
                 )
 
         elif n_params == 2:
@@ -400,6 +417,7 @@ def main(
                     k2=k2,
                     metrics=met,
                     category=cat,
+                    plot_format=plot_format
                 )
 
         else:
@@ -429,4 +447,5 @@ def main(
                             k2=k2,
                             metrics=met,
                             category=cat + fname_part,
+                            plot_format=plot_format
                         )
