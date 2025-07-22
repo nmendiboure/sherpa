@@ -17,6 +17,7 @@ import yaml
 from docopt import docopt
 from mpi4py import MPI
 from numpy.lib.npyio import NpzFile
+from scipy.stats import qmc
 
 import genomatch.aggregate as ag
 import genomatch.classes.donor as dn
@@ -63,43 +64,65 @@ def check_if_exists(path: str) -> None:
         raise FileNotFoundError(f"File not found: {path}")
 
 
-def create_dataset(data: dict, combination: bool) -> list[dict]:
-    """Create a list of datasets from the YAML file"""
+def create_dataset(data: dict, combination: bool, max_n_comb: int) -> list[dict]:
+    """Create a list of datasets from the YAML file, with LHS sampling if too many combinations."""
     list_datasets: list[dict] = []
     params = data["parameters"]
-    variable_params: dict[str, list[int|float]] = {k: v for k, v in params.items() if isinstance(v, list)}
-    fixed_params: dict[str, int|float] = {k: v for k, v in params.items() if not isinstance(v, list)}
-    if variable_params:
-        if not combination:
-            # sequential mode of multiple datasets creation
-            n_datasets: int = len(list(variable_params.values())[0])
-            
-            # check if all list in list_params have the same length
-            if not all(len(lst) == n_datasets for lst in variable_params.values()):
-                raise ValueError("All lists in the parameters should have the same "
-                "for multiple datasets creation without combinatorial mode"
-                )
-            params_keys = list(variable_params.keys())
-            for i in range(n_datasets):
-                new_params = fixed_params.copy()
-                new_params.update({k: variable_params[k][i] for k in params_keys})
-                new_data = data.copy()
-                new_data["parameters"] = new_params
-                list_datasets.append(new_data)
+    variable_params: dict[str, list[int | float]] = {k: v for k, v in params.items() if isinstance(v, list)}
+    fixed_params: dict[str, int | float] = {k: v for k, v in params.items() if not isinstance(v, list)}
 
-        else:
-            # Combinatorial mode of multiple datasets creation
-            param_combinations = list(itertools.product(*variable_params.values()))
-            param_keys = list(variable_params.keys())
+    if not variable_params:
+        return [data]
 
-            for combo in param_combinations:
-                new_params = fixed_params.copy()
-                new_params.update(dict(zip(param_keys, combo)))
-                new_data = data.copy()
-                new_data["parameters"] = new_params
-                list_datasets.append(new_data)
-    else:
-        list_datasets.append(data)
+    param_keys = list(variable_params.keys())
+    param_values = list(variable_params.values())
+    n_full = np.prod([len(v) for v in param_values])
+
+    if not combination:
+        n_datasets = len(param_values[0])
+        if not all(len(v) == n_datasets for v in param_values):
+            raise ValueError("All lists must have the same length in sequential mode.")
+        for i in range(n_datasets):
+            new_params = fixed_params.copy()
+            new_params.update({k: variable_params[k][i] for k in param_keys})
+            new_data = data.copy()
+            new_data["parameters"] = new_params
+            list_datasets.append(new_data)
+        return list_datasets
+
+    # If number of combinations is acceptable, use full factorial
+    if n_full <= max_n_comb:
+        for combo in itertools.product(*param_values):
+            new_params = fixed_params.copy()
+            new_params.update(dict(zip(param_keys, combo)))
+            new_data = data.copy()
+            new_data["parameters"] = new_params
+            list_datasets.append(new_data)
+        return list_datasets
+
+    # Otherwise use Latin Hypercube Sampling with snapping
+    print(f"[INFO] Too many combinations ({n_full}). Sampling {max_n_comb} with Latin Hypercube.")
+
+    sampler = qmc.LatinHypercube(d=len(param_keys), seed=42)
+    sample = sampler.random(n=max_n_comb)
+
+    # Snap LHS values to closest in original value grid
+    snapped_samples = []
+    for row in sample:
+        param_set = {}
+        for i, key in enumerate(param_keys):
+            grid = variable_params[key]
+            value = row[i] * (max(grid) - min(grid)) + min(grid)
+            snapped = min(grid, key=lambda x: abs(x - value))
+            param_set[key] = snapped
+        snapped_samples.append(param_set)
+
+    for param_dict in snapped_samples:
+        new_params = fixed_params.copy()
+        new_params.update(param_dict)
+        new_data = data.copy()
+        new_data["parameters"] = new_params
+        list_datasets.append(new_data)
 
     return list_datasets
 
@@ -385,7 +408,7 @@ class Run(AbstractCommand):
     Run the simulations with MPI on the number of cells.
 
     Usage:
-        run  -f FASTA -k KMERUS -o OUTPUT -y YAML [-A] [-C] [--combinatorial] [--keep-all-traj] [--keep-all-stats] [-M MANAGERS] [-S]
+        run  -f FASTA -k KMERUS -o OUTPUT -y YAML [-A] [-B N_SIMU] [-C] [--combinatorial] [--keep-all-traj] [--keep-all-stats] [-M MANAGERS] [-S]
 
     Arguments:
 
@@ -399,6 +422,9 @@ class Run(AbstractCommand):
 
     Options:
         -A, --aggregate                         Aggregate the results of the simulation [default: True]
+
+        -B, N_SIMU, --budget N_SIMU             Budget of the max number of combinations (dataset) to run
+                                                in combinatorial mode [default: 2000]
 
         -C, --compress                          Compress the outputs of the simulation [default: False]
 
@@ -421,7 +447,8 @@ class Run(AbstractCommand):
         if RANK == 0:
             yaml_data, genome, filament, donors, path_to_outdir = prepare_simulation_data(self.args)
             combination = self.args["--combinatorial"]
-            list_datasets = create_dataset(yaml_data, combination)
+            budget = int(self.args["--budget"])
+            list_datasets = create_dataset(yaml_data, combination, budget)
             n_datasets = len(list_datasets)
             n_cells = yaml_data["parameters"]["n_cells"]
             n_cells_to_plot = yaml_data["plotting"]["n_traj"]
