@@ -24,13 +24,13 @@ def anova(
 
     # 1. Assemble all data in a "long" format dataframe
     all_rows = []
-    for simu, df_stats, df_dloops in stats_df_list:
+    for simu, df_stats, _ in stats_df_list:
         # Extract param values for this simulation
         s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
         df_stats.replace([np.inf, -np.inf, float('inf'), 'inf'], np.nan, inplace=True)
 
         df_dloops = df_stats.loc[[c for c in df_stats.index if "dloop" in c]]
-        n_cells = df_dloops.shape[1]
+
         # Each row = one cell
         for col in df_dloops.columns:
             row = {p: v for p, v in s_params.items()}
