@@ -770,6 +770,7 @@ def calib_dlc(
         donor_name: str,
         donor_id: int,
         exp_df: pd.DataFrame,
+        num_workers: int,
         plot = False,
         plot_format: str = "pdf",
 ):
@@ -797,10 +798,10 @@ def calib_dlc(
         plot_format=plot_format,
     )
 
-    with ProcessPoolExecutor() as executor:
+    with ProcessPoolExecutor(max_workers=num_workers) as executor:
         futures = [executor.submit(fn, item) for item in dlc_mat_list]
         for f in tqdm(as_completed(futures), total=len(futures),
-                      desc="[DLC Calibration]", colour="green", ncols=100):
+                      desc=f"[DLC Calibration]".ljust(18), colour="green", ncols=120):
             simu, result = f.result()
             res[simu] = result
 
@@ -891,6 +892,7 @@ def calib_dlc(
 
     scores_metrics = [c for c in df_fit.columns if c.startswith("score")]
     top = 10
+    print(f"[DLC Calibration] Plotting scores profiles for top {top} Pareto-optimal simulations...")
     for metric in scores_metrics:
         plot_scores_profile(
             df=df_fit,
@@ -911,6 +913,7 @@ def calib_dle(
         output_dir: str,
         donor_name: str,
         exp_df: pd.DataFrame,
+        num_workers: int,
         plot: bool = False,
         plot_format: str = "pdf",
 ) -> None:
@@ -934,10 +937,10 @@ def calib_dle(
         plot_format=plot_format,
     )
 
-    with ProcessPoolExecutor() as executor:
+    with ProcessPoolExecutor(max_workers=num_workers) as executor:
         futures = [executor.submit(fn, item) for item in stats_df_list]
         for f in tqdm(as_completed(futures), total=len(futures),
-                      desc="[DLE Calibration]", colour="red", ncols=100):
+                      desc=f"[DLE Calibration]".ljust(18), colour="red", ncols=120):
             result = f.result()
             if result is not None:
                 simu, result_dict = result
@@ -1011,6 +1014,7 @@ def calib_dle(
 
     scores_metrics = [c for c in df_fit.columns if c.startswith("score")]
     top = 10
+    print(f"[DLE Calibration] Plotting scores profiles for top {top} Pareto-optimal simulations...")
     for metric in scores_metrics:
         plot_scores_profile(
             df=df_fit,
@@ -1029,11 +1033,12 @@ def main(
     dle_dir: str,
     n_timepoints: int,
     n_cells: int,
-    changing_params: Dict[str, List[float[int]]],
+    changing_params: Dict[str, List[float | int]],
     donor_name: str,
     donor_id: int,
     exp_df_dlc: pd.DataFrame,
     exp_df_dle: pd.DataFrame,
+    num_workers: int = 1,
     plot=True,
     plot_format: str = "pdf",
 ):
@@ -1049,6 +1054,7 @@ def main(
         donor_name=donor_name,
         donor_id=donor_id,
         exp_df=exp_df_dlc,
+        num_workers=num_workers,
         plot=plot,
         plot_format=plot_format,
     )
@@ -1063,6 +1069,7 @@ def main(
         output_dir=dle_dir,
         donor_name=donor_name,
         exp_df=exp_df_dle,
+        num_workers=num_workers,
         plot=plot,
         plot_format=plot_format,
     )

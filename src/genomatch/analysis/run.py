@@ -1,14 +1,36 @@
 import os
 from os.path import join
+from typing import Tuple
 
 import numpy as np
 import pandas as pd
 import yaml
 
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from tqdm import tqdm
+
 import genomatch.analysis.calibration as calib
 import genomatch.analysis.sensitivity as sensit
 import genomatch.analysis.stats as stats
 import genomatch.utils as utils
+
+def worker_load_simulation_data(
+    simu: int,
+    batch_dir: str,
+    filament: str
+) -> Tuple[int, np.ndarray, pd.DataFrame, pd.DataFrame]:
+
+    simu_path = os.path.join(batch_dir, str(simu), "records")
+    npz_path = os.path.join(simu_path, f"{filament}_aggregated.npz")
+    stats_path = os.path.join(simu_path, f"{filament}_summary_stats.tsv")
+    dloops_path = os.path.join(simu_path, f"{filament}_dloops.tsv")
+
+    data = np.load(npz_path)
+    mat = data["aggr_dlc"]
+    df_stats = pd.read_csv(stats_path, sep="\t", index_col=0)
+    df_dloops = pd.read_csv(dloops_path, sep="\t", index_col=0)
+
+    return simu, mat, df_stats, df_dloops
 
 
 def run_pipeline(
@@ -16,10 +38,13 @@ def run_pipeline(
     exp_dlc_df: pd.DataFrame,
     exp_dle_df: pd.DataFrame,
     figure_format: str = 'pdf',
+    n_threads: int = 16
 ):
     """
     Orchestrate the full pipeline: calibration -> stats extraction -> sensitivity analysis
     """
+
+    print(f"Number of threads: {n_threads}/{os.cpu_count()}")
 
     # 0. extract required data from the batch directory
     # Load simulation identifiers
@@ -41,19 +66,18 @@ def run_pipeline(
     n_cells = yaml_cfg["parameters"]["n_cells"]
     changing_params = utils.get_variable_params_from_dict(yaml_cfg["parameters"])
 
-    stats_file_storage = []
     dlc_mat_storage = []
-    for simu in avail_uids:
-        npz_path = os.path.join(batch_dir, str(simu), 'records', f"{filament}_aggregated.npz")
-        summary_stats_path = os.path.join(batch_dir, str(simu), "records", f'{filament}_summary_stats.tsv')
-        dloops_stats_path = os.path.join(batch_dir, str(simu), "records", f'{filament}_dloops.tsv')
-        data = np.load(npz_path)
-        mat = data['aggr_dlc']  # shape: (n_donors, n_timepoints, n_genes)
-        df_stats = pd.read_csv(summary_stats_path, sep='\t', index_col=0, header=0)
-        df_dloops = pd.read_csv(dloops_stats_path, sep='\t', index_col=0, header=0)
-
-        dlc_mat_storage.append((simu, mat))
-        stats_file_storage.append((simu, df_stats, df_dloops))
+    stats_file_storage = []
+    with ProcessPoolExecutor(max_workers=n_threads) as executor:
+        futures = [
+            executor.submit(worker_load_simulation_data, simu, batch_dir, filament)
+            for simu in avail_uids
+        ]
+        for f in tqdm(as_completed(futures), total=len(futures),
+                      desc=f"[LOADING SIMUS]".ljust(18), colour="cyan", ncols=120):
+            simu, mat, df_stats, df_dloops = f.result()
+            dlc_mat_storage.append((simu, mat))
+            stats_file_storage.append((simu, df_stats, df_dloops))
 
     print(f"Found {len(dlc_mat_storage)} simulations. Successfully loaded all simulation data.")
 
@@ -77,6 +101,7 @@ def run_pipeline(
             df_params=df_params,
             exp_df_dlc=exp_dlc_df,
             exp_df_dle=exp_dle_df,
+            num_workers=n_threads,
             n_timepoints=n_timepoints,
             changing_params=changing_params,
             n_cells=n_cells,
@@ -94,6 +119,7 @@ def run_pipeline(
     stats.main(
         stats_df_list=stats_file_storage,
         n_cells=n_cells,
+        num_workers=n_threads,
         donors=donors,
         changing_params=changing_params,
         output_dir=stats_dir,
@@ -111,7 +137,6 @@ def run_pipeline(
     shared_cols = df_dloop.columns.intersection(df_recomb.columns)
     df_all = pd.concat([df_dloop, df_recomb.drop(columns=shared_cols)], axis=1)
 
-    # Adapter ici la récupération des params et métriques selon ton pipeline
     params = [col for col in df_all.columns if col in yaml_cfg['parameters']]
 
     for don in donors:
@@ -145,7 +170,7 @@ def run_pipeline(
 
 if __name__ == "__main__":
     # Exemple pour WT DLC
-    root_dir = "/home/adminico/Documents/projects-data/genomatch/outputs/2025-07-21-17-09-54"
+    root_dir = "/home/adminico/Documents/projects-data/genomatch/IFB/2025-07-21-17-09-54"
 
     # experimental point from WT DLC
     df_exp_dlc_1 = pd.DataFrame({
@@ -169,10 +194,10 @@ if __name__ == "__main__":
         "sd": [0.0001414, 0.014483, 0.10054, 0.29727, 0.28958],
     })
 
-
     run_pipeline(
         batch_dir=root_dir,
         exp_dlc_df=df_exp_dlc_1,
         exp_dle_df=df_exp_dle_1,
-        figure_format='png'
+        figure_format='png',
+        n_threads=16
     )
