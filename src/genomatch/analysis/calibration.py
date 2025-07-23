@@ -799,7 +799,8 @@ def calib_dlc(
 
     with ProcessPoolExecutor() as executor:
         futures = [executor.submit(fn, item) for item in dlc_mat_list]
-        for f in tqdm(as_completed(futures), total=len(futures), desc="[DLC Calibration]", colour="green", ncols=100):
+        for f in tqdm(as_completed(futures), total=len(futures),
+                      desc="[DLC Calibration]", colour="green", ncols=100):
             simu, result = f.result()
             res[simu] = result
 
@@ -935,7 +936,8 @@ def calib_dle(
 
     with ProcessPoolExecutor() as executor:
         futures = [executor.submit(fn, item) for item in stats_df_list]
-        for f in tqdm(as_completed(futures), total=len(futures), desc="[DLE Calibration]", colour="red", ncols=100):
+        for f in tqdm(as_completed(futures), total=len(futures),
+                      desc="[DLE Calibration]", colour="red", ncols=100):
             result = f.result()
             if result is not None:
                 simu, result_dict = result
