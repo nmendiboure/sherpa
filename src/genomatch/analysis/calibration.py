@@ -55,12 +55,18 @@ def compute_score(
 
     t_arr = df_calib["time_frac"].to_numpy()
     m_arr = df_calib["mean"].to_numpy()
+    s_arr = df_calib["sd"].to_numpy()
     idxs = (t_arr * denom).astype(int)
-    score_i_vals = np.abs(fitted[idxs] - m_arr)
+    score_i_vals = np.abs(fitted[idxs] - m_arr) / (s_arr + 1e-6)
+    score_i_vals= score_i_vals / np.sum(score_i_vals) if np.sum(score_i_vals) > 0 else score_i_vals
 
     hours = df_calib["time_hour"].to_numpy().astype(int)
     for hr, d in zip(hours, score_i_vals):
         res[f"score_calib_{hr}_{n_hours}"] = d
+
+
+    for k, v in res.items():
+        res[k] /= sum(res.values()) if sum(res.values()) > 0 else 1.0
 
     res["score_calib_sum"] = float(np.nansum(score_i_vals))
 
@@ -75,9 +81,10 @@ def compute_score(
         exp_peak_id = df_calib['mean'].idxmax()
         exp_peak_frac = df_calib['time_frac'].iloc[exp_peak_id]
         exp_peak_val = df_calib['mean'].iloc[exp_peak_id]
+        exp_peak_sd = df_calib['sd'].iloc[exp_peak_id]
 
         simu_peak_tp_frac = simu_peak_idx / denom
-        level = abs(simu_peak_val - exp_peak_val)
+        level = abs(simu_peak_val - exp_peak_val) / (exp_peak_sd + 1e-6)
         time_peak = abs(simu_peak_tp_frac - exp_peak_frac)
         res["score_peak_level"] = level
         res["score_peak_time"] = time_peak
