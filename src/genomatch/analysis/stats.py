@@ -408,14 +408,11 @@ def main(
     heatmaps_dir = os.path.join(output_dir, "heatmaps")
     os.makedirs(heatmaps_dir, exist_ok=True)
     category_metrics = {
-        "N": [c for c in df_all.columns if c.startswith("n_")],
-        "Rate": [c for c in df_all.columns if c.startswith("rate_")],
-        "Avg": [c for c in df_all.columns if c.startswith("avg_")],
-        "Std": [c for c in df_all.columns if c.startswith("std_")],
-        "Med": [c for c in df_all.columns if c.startswith("median_")],
-        "Size": [c for c in df_all.columns if "size" in c],
-        "Time": [c for c in df_all.columns if "_t_" in c or "stay" in c],
-        "Recomb": [c for c in df_all.columns if "recomb" in c]
+        "N":        [c for c in df_all.columns if c.startswith("n_")],
+        "Rate":     [c for c in df_all.columns if c.startswith("rate_")],
+        "Avg":      [c for c in df_all.columns if c.startswith("avg_")],
+        "Std":      [c for c in df_all.columns if c.startswith("std_")],
+        "Med":      [c for c in df_all.columns if c.startswith("median_")],
     }
 
     for d in donors:
@@ -441,39 +438,26 @@ def main(
             for cat, met in category_metrics.items():
                 jobs.append((df_all, heatmaps_dir, met, cat, k1, k2, None, None, plot_format))
 
+        elif n_params == 3:
+            for k1, k2 in combinations(param_keys, 2):
+                for cat, met in category_metrics.items():
+                    jobs.append((df_all, heatmaps_dir, met, cat, k1, k2, None, None, plot_format))
+
         else:
-            def get_param_combos(n_total, n_fixed):
-                varying_combos = list(combinations(range(n_total), 2))
-                result = []
-                for i1, i2 in varying_combos:
-                    fixed_idxs = [i for i in range(n_total) if i not in (i1, i2)]
-                    if len(fixed_idxs) < n_fixed:
-                        continue
-                    fixed_sets = list(combinations(fixed_idxs, n_fixed))
-                    for fixed_set in fixed_sets:
-                        result.append(((i1, i2), fixed_set))
-                return result
+            # Fix all parameters beyond the first 2 to their median value
+            k1, k2 = param_keys[0], param_keys[1]
+            fixed_keys = param_keys[2:]
+            fixed_vals = {k: df_all[k].median() for k in fixed_keys}
+            df_filtered = df_all.copy()
+            suffix = ""
+            for k, v in fixed_vals.items():
+                df_filtered = df_filtered[df_filtered[k] == v]
+                suffix += f"_fixed_{k}_{v:.3g}"
 
-            n_fixed = n_params - 2
-            combos = get_param_combos(n_params, n_fixed)
+            if not df_filtered.empty:
+                for cat, met in category_metrics.items():
+                    jobs.append((df_filtered, heatmaps_dir, met, cat + suffix, k1, k2, None, None, plot_format))
 
-            for (i1, i2), fixed_idxs in combos:
-                k1, k2 = param_keys[i1], param_keys[i2]
-                fixed_keys = [param_keys[i] for i in fixed_idxs]
-                fixed_vals_combos = product(*[sorted(df_all[k].unique()) for k in fixed_keys])
-
-                for fixed_vals in fixed_vals_combos:
-                    df_filtered = df_all.copy()
-                    fname_part = ""
-                    for k_fixed, v_fixed in zip(fixed_keys, fixed_vals):
-                        df_filtered = df_filtered[df_filtered[k_fixed] == v_fixed]
-                        fname_part += f"_for_{k_fixed}_{v_fixed}"
-
-                    if df_filtered.empty:
-                        continue
-
-                    for cat, met in category_metrics.items():
-                        jobs.append((df_filtered, heatmaps_dir, met, cat + fname_part, k1, k2, None, None, plot_format))
 
     with ProcessPoolExecutor(max_workers=num_workers) as executor:
         futures = [executor.submit(worker_plot_heatmap, job) for job in jobs]
