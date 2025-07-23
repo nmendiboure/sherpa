@@ -353,6 +353,7 @@ def main(
         changing_params: Dict[str, List[float]],
         output_dir: str,
         df_params: pd.DataFrame,
+        num_workers: int,
         plot_format: str
 ) -> None:
 
@@ -370,10 +371,10 @@ def main(
         n_cells=n_cells,
     )
 
-    with ProcessPoolExecutor() as executor:
+    with ProcessPoolExecutor(max_workers=num_workers) as executor:
         futures = [executor.submit(fn, data) for data in stats_df_list]
         for f in tqdm(as_completed(futures), total=len(futures),
-                      desc="[STATS SIMULATIONS]", colour="blue", ncols=100):
+                      desc=f"[STATISTICS]".ljust(18), colour="blue", ncols=120):
             simu, dloop_dict, recomb_dict = f.result()
             res_dloop[simu] = dloop_dict
             res_recomb[simu] = recomb_dict
@@ -425,7 +426,6 @@ def main(
 
     # Build all plotting jobs
     jobs = []
-
     if n_params > 4:
         print("Too many parameters for heatmap plotting.")
     else:
@@ -475,8 +475,8 @@ def main(
                     for cat, met in category_metrics.items():
                         jobs.append((df_filtered, heatmaps_dir, met, cat + fname_part, k1, k2, None, None, plot_format))
 
-    with ProcessPoolExecutor() as executor:
+    with ProcessPoolExecutor(max_workers=num_workers) as executor:
         futures = [executor.submit(worker_plot_heatmap, job) for job in jobs]
         for _ in tqdm(as_completed(futures), total=len(futures),
-                      desc="[HEATMAPS]", colour="magenta", ncols=100):
+                      desc=f"[HEATMAPS]".ljust(18), colour="magenta", ncols=120):
             pass
