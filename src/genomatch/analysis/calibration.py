@@ -5,6 +5,10 @@ import os
 from typing import Dict, Any, Optional
 from typing import List, Tuple
 
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from tqdm import tqdm
+from functools import partial
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -657,6 +661,106 @@ def poly_func_generator(degree: int):
     return func
 
 
+def process_single_dlc(
+    simu_aggr: Tuple[int, np.ndarray],
+    df_params: pd.DataFrame,
+    default_kernel: int,
+    changing_params: dict,
+    donor_id: int,
+    donor_name: str,
+    exp_df: pd.DataFrame,
+    output_dir: str,
+    n_timepoints: int,
+    plot: bool,
+    plot_format: str,
+) -> Tuple[int, dict]:
+
+    simu, aggr = simu_aggr
+    s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
+    mat = aggr[donor_id]
+
+    best_fit_dir = os.path.join(output_dir, "best_fit_plots")
+    os.makedirs(best_fit_dir, exist_ok=True)
+    best_fit = find_best_fit(
+        mat=mat,
+        kernel_size=default_kernel,
+        plot_path=os.path.join(best_fit_dir, f"{simu}_{donor_name}_best_fit.pdf") if plot else None,
+    )
+
+    if not isinstance(best_fit["fit_func"], str):
+        return simu, {**s_params, **best_fit}
+
+    # compute fitted curve
+    deg = int(best_fit['fit_func'].split('_')[1][0])
+    func = poly_func_generator(deg)
+    fitted = func(np.arange(n_timepoints), *best_fit['fit_params'])
+    features = poly_features_from_coeffs(best_fit['fit_params'], (0, n_timepoints - 1))
+
+    scores_plot_dir = os.path.join(output_dir, "scores_plots")
+    os.makedirs(scores_plot_dir, exist_ok=True)
+    scores = compute_score(
+        fitted=fitted,
+        feature=features,
+        df_calib=exp_df,
+        simu_id=simu,
+        typ="DLC",
+        label="DLC Proportion (Mean ± SD)",
+        plot_path=os.path.join(scores_plot_dir, f"{simu}_{donor_name}_scores_dlc.{plot_format}") if plot else None,
+    )
+
+    return simu, {**s_params, **best_fit, **features, **scores}
+
+
+
+def process_single_dle(
+    simu_data: Tuple[int, pd.DataFrame, pd.DataFrame],
+    df_params: pd.DataFrame,
+    changing_params: Dict[str, List[float]],
+    donor_name: str,
+    n_timepoints: int,
+    n_cells: int,
+    exp_df: pd.DataFrame,
+    output_dir: str,
+    plot: bool,
+    plot_format: str
+) -> Optional[Tuple[int, dict]]:
+    simu, df_stats, df_dloops = simu_data
+
+    s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
+    recomb_t = df_stats.loc['t_recombination', :].values.astype(float)
+    recomb_d = df_stats.loc['recomb_donor', :].values
+    is_valid = recomb_d == donor_name.upper()
+    recomb_t = recomb_t[is_valid]
+
+    valid_t = recomb_t[~np.isnan(recomb_t)]
+    n_recombined = len(valid_t)
+
+    if n_recombined == 0:
+        return None
+
+    normed_t = valid_t / n_timepoints
+    sorted_t = np.sort(normed_t)
+    y = np.arange(1, n_recombined + 1) / n_cells
+
+    interp_func = interp1d(sorted_t, y, kind='previous', bounds_error=False, fill_value=(0.0, y[-1]))
+    ecdf_simulated = interp_func(np.linspace(0, 1, n_timepoints))
+
+    scores_plot_dir = os.path.join(output_dir, "scores_plots")
+    os.makedirs(scores_plot_dir, exist_ok=True)
+
+    scores = compute_score(
+        fitted=ecdf_simulated,
+        df_calib=exp_df,
+        simu_id=simu,
+        feature=None,
+        typ="DLE",
+        label="DLE ECDF (Mean ± SD)",
+        plot_path=os.path.join(scores_plot_dir, f"{simu}_{donor_name}_scores_dle.{plot_format}") if plot else None,
+    )
+
+    return simu, {**s_params, **scores}
+
+
 def calib_dlc(
         dlc_mat_list: List[Tuple[int, np.ndarray]],
         df_params: pd.DataFrame,
@@ -670,61 +774,34 @@ def calib_dlc(
         plot_format: str = "pdf",
 ):
 
-    # Determine default kernel size
     default_kernel = max(1, n_timepoints // 100)
-
     df_output_name = f"dlc_calibration_{donor_name}_scores.tsv"
-    # Process each simulation once
+    best_fit_dir = os.path.join(output_dir, "best_fit_plots")
+    scores_plot_dir = os.path.join(output_dir, "scores_plots")
+    os.makedirs(best_fit_dir, exist_ok=True)
+    os.makedirs(scores_plot_dir, exist_ok=True)
+
+    # Parallel section
     res = {}
-    for simu, aggr in dlc_mat_list:
-        s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
-        res[simu] = {**s_params}
+    fn = partial(
+        process_single_dlc,
+        df_params=df_params,
+        default_kernel=default_kernel,
+        changing_params=changing_params,
+        donor_id=donor_id,
+        donor_name=donor_name,
+        exp_df=exp_df,
+        output_dir=output_dir,
+        n_timepoints=n_timepoints,
+        plot=plot,
+        plot_format=plot_format,
+    )
 
-        # ---------------------------
-        # Compute best fit
-        # -----------------------------
-        mat = aggr[donor_id]
-        best_fit_dir = os.path.join(output_dir, "best_fit_plots")
-        os.makedirs(best_fit_dir, exist_ok=True)
-        best_fit = find_best_fit(
-            mat=mat,
-            kernel_size=default_kernel,
-            plot_path=os.path.join(best_fit_dir, f"{simu}_{donor_name}_best_fit.pdf") if plot else None,
-        )
-
-        if not isinstance(best_fit["fit_func"], str):
-            # Save results
-            res[simu].update(**best_fit)
-
-        else:
-            if best_fit['fit_func'].startswith('poly_'):
-                deg = int(best_fit['fit_func'].split('_')[1][0])
-                func = poly_func_generator(deg)
-            fitted = func(np.arange(n_timepoints), *best_fit['fit_params'])
-
-            features = poly_features_from_coeffs(best_fit['fit_params'], (0, n_timepoints - 1))
-
-            # ----------------------------
-            # Compute cost
-            # ----------------------------
-            scores_plot_dir = os.path.join(output_dir, "scores_plots")
-            os.makedirs(scores_plot_dir, exist_ok=True)
-            scores = compute_score(
-                fitted=fitted,
-                feature=features,
-                df_calib=exp_df,
-                simu_id=simu,
-                typ="DLC",
-                label="DLC Proportion (Mean ± SD)",
-                plot_path=os.path.join(scores_plot_dir, f"{simu}_{donor_name}_scores_dlc.{plot_format}") if plot else None,
-            )
-
-            # ----------------------------
-            # Save results
-            # ----------------------------
-            res[simu].update(**best_fit, **features, **scores)
-
-        print(f"[Calib DLC] Processed {simu} :: {donor_name} :: {best_fit['fit_func']} :: {len(res)}/{len(dlc_mat_list)}")
+    with ProcessPoolExecutor() as executor:
+        futures = [executor.submit(fn, item) for item in dlc_mat_list]
+        for f in tqdm(as_completed(futures), total=len(futures), desc="[DLC Calibration]", colour="green", ncols=100):
+            simu, result = f.result()
+            res[simu] = result
 
     # ---------------------------
     # Rank simulations
@@ -839,47 +916,30 @@ def calib_dle(
 
     df_output_name = f"dle_calibration_{donor_name}_scores.tsv"
     output_path = os.path.join(output_dir, df_output_name)
+    scores_plot_dir = os.path.join(output_dir, "scores_plots")
+    os.makedirs(scores_plot_dir, exist_ok=True)
 
     res = {}
-    for simu, df_stats, df_dloops in stats_df_list:
-        s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
-        res[simu] = {**s_params}
+    fn = partial(
+        process_single_dle,
+        df_params=df_params,
+        changing_params=changing_params,
+        donor_name=donor_name,
+        n_timepoints=n_timepoints,
+        n_cells=n_cells,
+        exp_df=exp_df,
+        output_dir=output_dir,
+        plot=plot,
+        plot_format=plot_format,
+    )
 
-        recomb_t = df_stats.loc['t_recombination', :].values.astype(float)
-        recomb_d = df_stats.loc['recomb_donor', :].values
-        is_valid = recomb_d == donor_name.upper()
-        recomb_t = recomb_t[is_valid]
-
-        valid_t = recomb_t[~np.isnan(recomb_t)]
-        n_recombined = len(valid_t)
-
-        if n_recombined == 0:
-            continue
-
-        normed_t = valid_t / n_timepoints
-        sorted_t = np.sort(normed_t)
-        y = np.arange(1, n_recombined + 1) / n_cells
-
-        # Interpolate ECDF to full curve
-        interp_func = interp1d(sorted_t, y, kind='previous', bounds_error=False, fill_value=(0.0, y[-1]))
-        ecdf_simulated = interp_func(np.linspace(0, 1, n_timepoints))
-
-        # Compute score against experimental DLE ECDF
-        scores_plot_dir = os.path.join(output_dir, "scores_plots")
-        os.makedirs(scores_plot_dir, exist_ok=True)
-
-        scores = compute_score(
-            fitted=ecdf_simulated,
-            df_calib=exp_df,
-            simu_id=simu,
-            feature=None,
-            typ="DLE",
-            label="DLE ECDF (Mean ± SD)",
-            plot_path=os.path.join(scores_plot_dir, f"{simu}_{donor_name}_scores_dle.{plot_format}") if plot else None,
-        )
-
-        res[simu].update(**scores)
-        print(f"[Calib DLE] Processed {simu} :: {donor_name} :: {len(res)}/{len(stats_df_list)}")
+    with ProcessPoolExecutor() as executor:
+        futures = [executor.submit(fn, item) for item in stats_df_list]
+        for f in tqdm(as_completed(futures), total=len(futures), desc="[DLE Calibration]", colour="red", ncols=100):
+            result = f.result()
+            if result is not None:
+                simu, result_dict = result
+                res[simu] = result_dict
 
     # Ranking and export
     df_fit = utils.rank_simulations(
@@ -895,7 +955,7 @@ def calib_dle(
     # ---------------------------
     # Filter DataFrame
     # -----------------------------
-    # Convert scorescolumns to numeric
+    # Convert scores columns to numeric
     d_cols = [c for c in df_fit.columns if c.startswith("score_")]
     df_fit[d_cols] = df_fit[d_cols].apply(
         lambda s: pd.to_numeric(s, errors="coerce")
