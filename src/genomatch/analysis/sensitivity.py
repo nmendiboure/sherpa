@@ -108,6 +108,8 @@ def sobol_indices(df, param_cols, metric_cols):
                 'n_levels': n_levels,
                 'n_obs': n_obs,
             })
+
+    df_sobol = pd.DataFrame.from_records(records)
     return pd.DataFrame.from_records(records)
 
 def delta_borgonovo(df, param_cols, metric_cols, n_bins=10):
