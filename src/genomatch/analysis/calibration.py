@@ -34,6 +34,47 @@ def compute_r2(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     return 1 - ss_res / ss_tot if ss_tot > 0 else 0.0
 
 
+def check_pass_threshold(
+        fitted: np.ndarray,
+        df_calib: pd.DataFrame,
+        feature: Optional[Dict[str, Any]] = None
+):
+    n = fitted.size
+    denom = n - 1
+
+    t_arr = df_calib["time_frac"].to_numpy()
+    m_arr = df_calib["mean"].to_numpy()
+    s_arr = df_calib["sd"].to_numpy()
+    idxs = (t_arr * denom).astype(int)
+
+    score_i_vals = ((fitted[idxs] - m_arr) / (s_arr + 1e-6))**2
+
+    n_pass = np.sum(score_i_vals <= 1.0)
+
+    simu_peak_idx = simu_peak_val = None
+    if feature:
+        if feature.get('maxima'):
+            simu_peak_idx, simu_peak_val = feature['maxima'][0]
+        elif feature.get('inflections'):
+            simu_peak_idx, simu_peak_val = feature['inflections'][0]
+
+        if simu_peak_idx is not None:
+            exp_peak_id = df_calib['mean'].idxmax()
+            exp_peak_frac = df_calib['time_frac'].iloc[exp_peak_id]
+            exp_peak_val = df_calib['mean'].iloc[exp_peak_id]
+            exp_peak_sd = df_calib['sd'].iloc[exp_peak_id]
+
+            time_sd = 0.05
+
+            simu_peak_tp_frac = simu_peak_idx / denom
+            level = ((simu_peak_val - exp_peak_val) / (exp_peak_sd + 1e-6))**2
+            time_peak = ((simu_peak_tp_frac - exp_peak_frac) / time_sd) ** 2
+
+            n_pass += 1 if level <= 1.0 else 0
+            n_pass += 1 if time_peak <= 1.0 else 0
+
+    return n_pass
+
 
 def compute_score(
         fitted: np.ndarray,
@@ -57,18 +98,11 @@ def compute_score(
     m_arr = df_calib["mean"].to_numpy()
     s_arr = df_calib["sd"].to_numpy()
     idxs = (t_arr * denom).astype(int)
-    score_i_vals = np.abs(fitted[idxs] - m_arr) / (s_arr + 1e-6)
-    score_i_vals= score_i_vals / np.sum(score_i_vals) if np.sum(score_i_vals) > 0 else score_i_vals
-
     hours = df_calib["time_hour"].to_numpy().astype(int)
+    score_i_vals = ((fitted[idxs] - m_arr) / (s_arr + 1e-6))**2
+
     for hr, d in zip(hours, score_i_vals):
         res[f"score_calib_{hr}_{n_hours}"] = d
-
-
-    for k, v in res.items():
-        res[k] /= sum(res.values()) if sum(res.values()) > 0 else 1.0
-
-    res["score_calib_sum"] = float(np.nansum(score_i_vals))
 
     simu_peak_idx = simu_peak_val = None
     if feature:
@@ -83,20 +117,16 @@ def compute_score(
         exp_peak_val = df_calib['mean'].iloc[exp_peak_id]
         exp_peak_sd = df_calib['sd'].iloc[exp_peak_id]
 
+        time_sd = 0.05
+
         simu_peak_tp_frac = simu_peak_idx / denom
-        level = abs(simu_peak_val - exp_peak_val) / (exp_peak_sd + 1e-6)
-        time_peak = abs(simu_peak_tp_frac - exp_peak_frac)
+        level = ((simu_peak_val - exp_peak_val) / (exp_peak_sd + 1e-6))**2
+        time_peak = ((simu_peak_tp_frac - exp_peak_frac) / time_sd) ** 2
+
         res["score_peak_level"] = level
         res["score_peak_time"] = time_peak
 
-        res["score_weighted"] = (
-            res[f"score_calib_{hours[len(hours) // 2]}_{hours[-1]}"] * 0.2 +
-            res[f"score_calib_{hours[-1]}_{hours[-1]}"] * 0.2 +
-            res["score_calib_sum"] * 0.2 +
-            res.get("score_peak_time", 0.0) * 0.2 +
-            res.get("score_peak_level", 0.0) * 0.2
-        )
-
+    res["score_sum"] = round(sum(list(res.values())), decimals)
 
     if plot_path:
         x_fitted = np.linspace(0, 1, n)
@@ -143,11 +173,11 @@ def compute_score(
         stats_text = [f"CALIBRATION DISTANCES SIMU/EXP", "-" * 25]
         for i, d in enumerate(score_i_vals):
             stats_text.append(f"Point {i + 1}: {d:.5f}")
-        stats_text += ["", f"Calib. Sum: {res['score_calib_sum']:.5f}", ""]
         if simu_peak_idx is not None:
             stats_text += [f"Time peak diff: {res['score_peak_time']:.5f}",
                            f"Level peak diff: {res['score_peak_level']:.5f}", ""]
-            stats_text += ["TOTAL SCORE", "=" * 25, f"{res['score_weighted']:.5f}"]
+
+            stats_text += ["TOTAL SCORE", "=" * 25, f"{res["score_sum"]:.5f}"]
 
         ax_stats.text(0.05, 0.95, '\n'.join(stats_text),
                       transform=ax_stats.transAxes, fontsize=16,
@@ -168,7 +198,7 @@ def find_best_fit(
     R2_MIN: float = 0.7,
     NMSE_MAX: float = 0.3,
     decimals: int = 10,
-    plot_path: str = None
+    plot_path: str = None,
 ) -> Dict[str, Any]:
     """
     Fit candidate models to a 1D trace, reject those that either
@@ -294,75 +324,6 @@ def find_best_fit(
     return best
 
 
-def get_pareto_indices(data: np.ndarray) -> np.ndarray:
-    """
-    Identify the Pareto-optimal (non-dominated) points from a multi-dimensional dataset.
-
-    This function finds the indices of points that lie on the Pareto front. A point is
-    considered Pareto-optimal if no other point in the dataset dominates it.
-
-    --------------------
-    Pareto Dominance
-    --------------------
-    In the context of minimization, point A dominates point B if:
-      - A is no worse than B in all dimensions (i.e., A[i] <= B[i] for all i), and
-      - A is strictly better than B in at least one dimension (i.e., A[j] < B[j] for some j).
-
-    Therefore, a point is Pareto-optimal if there is no other point that dominates it.
-
-    --------------------
-    Parameters
-    --------------------
-    data : np.ndarray
-        A 2D NumPy array of shape (n_points, n_metrics), where each row represents a point
-        in a multi-dimensional objective space, and each column represents a metric to minimize.
-
-    --------------------
-    Returns
-    --------------------
-    np.ndarray
-        A 1D array containing the indices of Pareto-optimal points in the input array.
-        These are the non-dominated solutions.
-
-    --------------------
-    Example
-    --------------------
-    >>> data = np.array([
-    ...     [1.0, 2.0],
-    ...     [1.5, 1.5],
-    ...     [2.0, 1.0],
-    ...     [0.5, 3.0]
-    ... ])
-    >>> get_pareto_indices(data)
-    array([0, 1, 2, 3])
-
-    In this example, point [0.5, 3.0] is dominated by [1.0, 2.0], so it's not Pareto-optimal.
-    The other three points are on the Pareto front.
-
-    --------------------
-    Notes
-    --------------------
-    - Assumes all objectives are to be minimized.
-    - Complexity is O(n^2), but implemented efficiently using NumPy broadcasting.
-    - For large datasets, consider more advanced skyline algorithms or divide-and-conquer approaches.
-    """
-
-    n = data.shape[0]
-    dominated = np.zeros(n, dtype=bool)
-
-    for i in range(n):
-        if dominated[i]:
-            continue
-        # Compare point i to all others
-        others = np.arange(n) != i
-        others_data = data[others]
-        mask = np.all(others_data <= data[i], axis=1) & np.any(others_data < data[i], axis=1)
-        dominated[others] |= mask
-
-    return np.where(~dominated)[0]
-
-
-
 def plot_2d_scores_fitting(
         df: pd.DataFrame,
         output_dir: str,
@@ -478,7 +439,6 @@ def plot_scores_profile(
         df: pd.DataFrame,
         output_path: str,
         top_n: int = 10,
-        top_base: str = "score_calib_sum",
         criteria: List[Tuple[str, str]] = None,
 ) -> None:
     """
@@ -486,19 +446,14 @@ def plot_scores_profile(
     Highlight top_n Pareto-optimal simulations with distinct colors.
     """
 
-    # 1. Extract score columns to minimize
+    #Extract score columns to minimize
     d_cols = sorted(criteria)
     x_labels = d_cols
     x_ticks = list(range(len(x_labels)))
 
-    # 2. Get Pareto front based on selected criteria
-    pareto_indices = get_pareto_indices(df[x_labels].to_numpy())
-    df_pareto_all = df.iloc[pareto_indices]
+    df_top = df.iloc[:top_n].copy()
 
-    # 3. From Pareto front, pick top_n by score_all
-    df_top = df_pareto_all.nsmallest(top_n, top_base)
-
-    # 4. Prepare plot
+    # Prepare plot
     fig, (ax_plot, ax_text) = plt.subplots(1, 2, figsize=(16, 6), width_ratios=[4, 1])
 
     # Plot all black dots
@@ -506,7 +461,7 @@ def plot_scores_profile(
         y = [row.get(col, np.nan) for col in x_labels]
         ax_plot.scatter(x_ticks, y, color='black', s=10, alpha=0.3)
 
-    # 5. Use distinct colors for top_n lines (avoiding yellow)
+    # Use distinct colors for top_n lines (avoiding yellow)
     distinct_colors = [
         '#e41a1c',  # red
         '#377eb8',  # blue
@@ -541,27 +496,28 @@ def plot_scores_profile(
     ax_plot.set_xticklabels(x_labels, rotation=45, ha='right')
     ax_plot.set_yscale("log")
     ax_plot.set_ylabel("Score values (log scale)", fontsize=12)
-    ax_plot.set_title(f"Score profiles (top {top_n} {top_base} Pareto-optimal)", fontsize=14)
+    ax_plot.set_title(f"Score profiles (top {top_n} simulation)", fontsize=14)
     ax_plot.grid(True, linestyle='--', alpha=0.5)
 
-    # 6. Text panel with minimal info - couleurs synchronisées
+    # Text panel with minimal info - couleurs synchronisées
     ax_text.axis('off')
-    lines = [f"Top {top_n} Pareto-optimal:", "-" * 25]
+    lines = [f"Top {top_n} :", "-" * 25]
 
     # Créer le texte avec les couleurs correspondantes
     y_pos = 0.9  # Position verticale initiale
     line_height = 0.08  # Espacement entre les lignes
 
     # Titre en noir
-    ax_text.text(0.0, 1.0, f"Top {top_n} Pareto-optimal:", fontsize=11, va="top", ha="left", family="monospace",
+    ax_text.text(0.0, 1.0, f"Top {top_n} optimal:", fontsize=11, va="top", ha="left", family="monospace",
                  color='black')
     ax_text.text(0.0, 0.95, "-" * 25, fontsize=11, va="top", ha="left", family="monospace", color='black')
 
     # Chaque uid avec sa couleur
     for i, (color, (idx, row)) in enumerate(zip(colors, df_top.iterrows())):
         uid = int(row["uid"]) if "uid" in row else int(idx)
-        score_base = row[top_base]
-        text_line = f"{uid:<6} d={score_base:.1f}"
+        n_pass = row["n_pass"]
+        score_base = row["score_sum"]
+        text_line = f"{uid:<6} n={n_pass} s={score_base:.3f}"
 
         y_position = y_pos - (i * line_height)
         ax_text.text(0.0, y_position, text_line, fontsize=11, va="top", ha="left",
@@ -691,7 +647,7 @@ def process_single_dlc(
     best_fit = find_best_fit(
         mat=mat,
         kernel_size=default_kernel,
-        plot_path=os.path.join(best_fit_dir, f"{simu}_{donor_name}_best_fit.pdf") if plot else None,
+        plot_path=os.path.join(best_fit_dir, f"{simu}_{donor_name}_best_fit.{plot_format}") if plot else None,
     )
 
     if not isinstance(best_fit["fit_func"], str):
@@ -705,6 +661,13 @@ def process_single_dlc(
 
     scores_plot_dir = os.path.join(output_dir, "scores_plots")
     os.makedirs(scores_plot_dir, exist_ok=True)
+
+    n_success = check_pass_threshold(
+        fitted=fitted,
+        feature=features,
+        df_calib=exp_df
+    )
+
     scores = compute_score(
         fitted=fitted,
         feature=features,
@@ -715,7 +678,7 @@ def process_single_dlc(
         plot_path=os.path.join(scores_plot_dir, f"{simu}_{donor_name}_scores_dlc.{plot_format}") if plot else None,
     )
 
-    return simu, {**s_params, **best_fit, **features, **scores}
+    return simu, {**s_params, **best_fit, **features, "n_pass": n_success, **scores}
 
 
 
@@ -755,6 +718,11 @@ def process_single_dle(
     scores_plot_dir = os.path.join(output_dir, "scores_plots")
     os.makedirs(scores_plot_dir, exist_ok=True)
 
+    n_success = check_pass_threshold(
+        fitted=ecdf_simulated,
+        df_calib=exp_df
+    )
+
     scores = compute_score(
         fitted=ecdf_simulated,
         df_calib=exp_df,
@@ -765,7 +733,7 @@ def process_single_dle(
         plot_path=os.path.join(scores_plot_dir, f"{simu}_{donor_name}_scores_dle.{plot_format}") if plot else None,
     )
 
-    return simu, {**s_params, **scores}
+    return simu, {**s_params, "n_pass": n_success, **scores}
 
 
 def calib_dlc(
@@ -819,10 +787,10 @@ def calib_dlc(
     df_fit = utils.rank_simulations(
         res,
         criteria=[
+            ('n_pass', 'descending'),
+            ("score_sum", 'ascending'),
             ('score_peak_level', 'ascending'),
             ('score_peak_time', 'ascending'),
-            ('score_calib_sum', 'ascending'),
-            ("score_weighted", 'ascending'),
             ('fit_r2', 'descending'),
             ("fit_nmse", 'ascending'),
         ],
@@ -857,10 +825,10 @@ def calib_dlc(
 
     else:
         criterias = [
-            ('score_calib_sum', 'ascending'),
+            ('n_pass', 'descending'),  # Number of successful passes
+            ('score_sum', 'ascending'),
             ('score_peak_time', 'ascending'),
             ('score_peak_level', 'ascending'),
-            ('score_weighted', 'ascending'),
             ('fit_r2', 'descending'),
             ('fit_nmse', 'ascending'),
         ]
@@ -898,16 +866,14 @@ def calib_dlc(
 
 
     scores_metrics = [c for c in df_fit.columns if c.startswith("score")]
-    top = 10
-    print(f"[DLC Calibration] Plotting scores profiles for top {top} Pareto-optimal simulations...")
-    for metric in scores_metrics:
-        plot_scores_profile(
-            df=df_fit,
-            output_path=os.path.join(output_dir, f"scores_dlc_{top}_pareto_{metric}.{plot_format}"),
-            top_n=top,
-            top_base=metric,
-            criteria=scores_metrics
-        )
+    top = 15
+    print(f"[DLC Calibration] Plotting scores profiles for top {top} simulations ...")
+    plot_scores_profile(
+        df=df_fit,
+        output_path=os.path.join(output_dir, f"scores_dlc_top_{top}.{plot_format}"),
+        top_n=top,
+        criteria=scores_metrics
+    )
 
 
 
@@ -957,7 +923,8 @@ def calib_dle(
     df_fit = utils.rank_simulations(
         res,
         criteria=[
-            ('score_calib_sum', 'ascending'),
+            ('n_pass', 'descending'),
+            ('score_sum', 'ascending'),
         ],
     )
 
@@ -986,7 +953,8 @@ def calib_dle(
 
     else:
         criterias = [
-            ('score_calib_sum', 'ascending'),
+            ('n_pass', 'descending'),
+            ('score_sum', 'ascending'),
         ]
         if n_params == 2:
             k1, k2 = list(changing_params.keys())
@@ -1020,16 +988,14 @@ def calib_dle(
                     )
 
     scores_metrics = [c for c in df_fit.columns if c.startswith("score")]
-    top = 10
-    print(f"[DLE Calibration] Plotting scores profiles for top {top} Pareto-optimal simulations...")
-    for metric in scores_metrics:
-        plot_scores_profile(
-            df=df_fit,
-            output_path=os.path.join(output_dir, f"scores_dle_{top}_pareto_{metric}.{plot_format}"),
-            top_n=top,
-            top_base=metric,
-            criteria=scores_metrics
-        )
+    top = 15
+    print(f"[DLE Calibration] Plotting scores profiles for top {top} simulations ...")
+    plot_scores_profile(
+        df=df_fit,
+        output_path=os.path.join(output_dir, f"scores_dlc_top_{top}.{plot_format}"),
+        top_n=top,
+        criteria=scores_metrics
+    )
 
 
 def main(
