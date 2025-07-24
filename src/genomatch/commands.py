@@ -603,9 +603,14 @@ class Run(AbstractCommand):
             donors,
             directories,
             superrun=False,
-            n_managers=4
+            n_managers=4,
     ):
         """Run the simulations for one dataset (one single parameter set)."""
+        cell_verbose = False if superrun else True
+
+        now = datetime.now()
+        dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
+        print(f"[START] :: SIMU: {uid:>12} | {dt_string}", flush=True)
 
         if SIZE == 1:
             Run.run_single_core(
@@ -616,7 +621,8 @@ class Run(AbstractCommand):
                 genome=genome,
                 filament=filament,
                 donors=donors,
-                directories=directories
+                directories=directories,
+                verbose=cell_verbose
             )
 
         elif superrun:
@@ -629,7 +635,8 @@ class Run(AbstractCommand):
                 filament=filament,
                 donors=donors,
                 directories=directories,
-                n_managers=n_managers
+                n_managers=n_managers,
+                verbose=cell_verbose
             )
         
         else:
@@ -641,8 +648,13 @@ class Run(AbstractCommand):
                 genome=genome,
                 filament=filament,
                 donors=donors,
-                directories=directories
+                directories=directories,
+                verbose=cell_verbose
             )
+
+        now = datetime.now()
+        dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
+        print(f"[ END ] :: SIMU: {uid:>12} | {dt_string}", flush=True)
 
     @staticmethod
     def run_single_core(
@@ -653,7 +665,8 @@ class Run(AbstractCommand):
             genome,
             filament,
             donors,
-            directories
+            directories,
+            verbose
     ):
         """Run the simulations without MPI, single core."""
         for cell in range(n_cells):
@@ -668,6 +681,7 @@ class Run(AbstractCommand):
                 donors=donors,
                 directories=directories,
                 make_plot=plot_cell,
+                verbose=verbose
             )
             my_simu.run()
 
@@ -681,7 +695,8 @@ class Run(AbstractCommand):
             genome,
             filament,
             donors,
-            directories
+            directories,
+            verbose,
     ):
         """Run the simulations with MPI on the number of cells."""
         status = MPI.Status()
@@ -733,6 +748,7 @@ class Run(AbstractCommand):
                             donors=donors,
                             directories=directories,
                             make_plot=plot_cell,
+                            verbose=verbose,
                         )
                         my_simu.run()
                     elif tag == TERMINATE:
@@ -757,7 +773,8 @@ class Run(AbstractCommand):
             filament,
             directories,
             donors,
-            n_managers
+            n_managers,
+            verbose
     ):
         """
         Hierarchical MPI run: Master -> Managers -> Workers
@@ -889,6 +906,7 @@ class Run(AbstractCommand):
                                 donors=donors,
                                 directories=directories,
                                 make_plot=plot_cell,
+                                verbose=verbose,
                             )
                             my_simu.run()
 
