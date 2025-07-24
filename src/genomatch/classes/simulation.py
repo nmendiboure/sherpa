@@ -29,6 +29,7 @@ class Simu:
     __slots__ = (
         "uid",
         "rank",
+        "verbose",
         "cell_id",
         "location",
         "records_dir",
@@ -82,10 +83,12 @@ class Simu:
         donors: list[dn.Donor],
         directories: dict[str, str],
         make_plot: bool = False,
+        verbose: bool = False,
     ):
 
         self.uid = uid
         self.rank = rank
+        self.verbose = verbose
 
         self.filament: fl.Filament = copy.deepcopy(filament)
         self.genome: gn.Genome = genome
@@ -238,11 +241,12 @@ class Simu:
 
     def run(self):
         """main function to run the simulation"""
-        now = datetime.now()
-        dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
-        print(
-            f"[START] :: SIMU: {self.uid:>12} | SEED: {self.seed:>12} | RANK: {self.rank:>3} | CELL {self.cell_id:>5} | {dt_string}", flush=True
-        )
+        if self.verbose:
+            now = datetime.now()
+            dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
+            print(
+                f"[START] :: SIMU: {self.uid:>12} | SEED: {self.seed:>12} | RANK: {self.rank:>3} | CELL {self.cell_id:>5} | {dt_string}", flush=True
+            )
 
         # resection modeling using gamma distribution
         gamma_r = np.random.gamma(shape=self.gamma_k, scale=self.gamma_theta)
@@ -441,8 +445,9 @@ class Simu:
                     plot_format=self.plot_format,
                 )
 
-        now = datetime.now()
-        dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
-        print(
-            f"[ END ] :: SIMU: {self.uid:>12} | SEED: {self.seed:>12} | RANK: {self.rank:>3} | CELL {self.cell_id:>5} | {dt_string}", flush=True
-        )
+        if self.verbose:
+            now = datetime.now()
+            dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
+            print(
+                f"[ END ] :: SIMU: {self.uid:>12} | SEED: {self.seed:>12} | RANK: {self.rank:>3} | CELL {self.cell_id:>5} | {dt_string}", flush=True
+            )
