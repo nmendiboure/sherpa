@@ -92,40 +92,40 @@ def run_pipeline(
     os.makedirs(stats_dir, exist_ok=True)
     os.makedirs(sensi_dir, exist_ok=True)
 
-    # 1. Calibration
-    print("\n[STEP 1] Running calibration on experiments ...")
-    for don_id, don_name in enumerate(donors):
-        calib.main(
-            dlc_mat_list=dlc_mat_storage,
-            stats_df_list=stats_file_storage,
-            df_params=df_params,
-            exp_df_dlc=exp_dlc_df,
-            exp_df_dle=exp_dle_df,
-            num_workers=n_threads,
-            n_timepoints=n_timepoints,
-            changing_params=changing_params,
-            n_cells=n_cells,
-            donor_name=don_name,
-            donor_id=don_id,
-            dlc_dir=dlc_calib_dir,
-            dle_dir=dle_calib_dir,
-            plot=True,
-            plot_format=figure_format
-        )
-
-
-    # 2. Stats Extraction
-    print("\n[STEP 2] Extracting simulation stats...")
-    stats.main(
-        stats_df_list=stats_file_storage,
-        n_cells=n_cells,
-        num_workers=n_threads,
-        donors=donors,
-        changing_params=changing_params,
-        output_dir=stats_dir,
-        df_params=df_params,
-        plot_format=figure_format
-    )
+    # # 1. Calibration
+    # print("\n[STEP 1] Running calibration on experiments ...")
+    # for don_id, don_name in enumerate(donors):
+    #     calib.main(
+    #         dlc_mat_list=dlc_mat_storage,
+    #         stats_df_list=stats_file_storage,
+    #         df_params=df_params,
+    #         exp_df_dlc=exp_dlc_df,
+    #         exp_df_dle=exp_dle_df,
+    #         num_workers=n_threads,
+    #         n_timepoints=n_timepoints,
+    #         changing_params=changing_params,
+    #         n_cells=n_cells,
+    #         donor_name=don_name,
+    #         donor_id=don_id,
+    #         dlc_dir=dlc_calib_dir,
+    #         dle_dir=dle_calib_dir,
+    #         plot=True,
+    #         plot_format=figure_format
+    #     )
+    #
+    #
+    # # 2. Stats Extraction
+    # print("\n[STEP 2] Extracting simulation stats...")
+    # stats.main(
+    #     stats_df_list=stats_file_storage,
+    #     n_cells=n_cells,
+    #     num_workers=n_threads,
+    #     donors=donors,
+    #     changing_params=changing_params,
+    #     output_dir=stats_dir,
+    #     df_params=df_params,
+    #     plot_format=figure_format
+    # )
 
     # 3. Sensitivity 1 (Sobol)
     print("\n[STEP 3.1] Running sensitivity analysis (Sobol, Delta, Range)...")
@@ -143,7 +143,7 @@ def run_pipeline(
         for typ in ["dlc", "dle"]:
             dir_ = dlc_calib_dir if typ == "dlc" else dle_calib_dir
             df_calib = pd.read_csv(join(dir_, f"{typ}_calibration_{don}_scores.tsv"), sep="\t", index_col=0)
-            out_path = join(sensi_dir, f"{typ}_calibration_{don}_params_variance.tsv")
+            out_path = join(sensi_dir, f"sensitivity_on_{typ}_{don}_calib_score.tsv")
             metrics_scores = [c for c in df_calib.columns if c.startswith("score")]
             sensit.main(
                 df_calib,
@@ -155,18 +155,19 @@ def run_pipeline(
     metrics = [c for c in df_all.columns if c not in params]
     sensit.main(
         df_all,
-        output_path=join(sensi_dir, f"summary_params_variance.tsv"),
+        output_path=join(sensi_dir, f"sensibility_on_statistics.tsv"),
         param_cols=params,
         metric_cols=metrics,
     )
 
     # 5. Sensitivity 2 (ANOVA)
-    sensit.anova(
-        stats_df_list=stats_file_storage,
-        changing_params=changing_params,
-        output_dir=sensi_dir,
-        df_params=df_params
-    )
+    if len(avail_uids) <= 250:
+        sensit.anova(
+            stats_df_list=stats_file_storage,
+            changing_params=changing_params,
+            output_dir=sensi_dir,
+            df_params=df_params
+        )
 
 if __name__ == "__main__":
     # Exemple pour WT DLC
