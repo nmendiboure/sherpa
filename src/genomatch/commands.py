@@ -608,9 +608,10 @@ class Run(AbstractCommand):
         """Run the simulations for one dataset (one single parameter set)."""
         cell_verbose = False if superrun else True
 
-        now = datetime.now()
-        dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
-        print(f"[START] :: SIMU: {uid:>12} | {dt_string}", flush=True)
+        if RANK == 0:
+            now = datetime.now()
+            dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
+            print(f"[START] :: SIMU: {uid:>12} | {dt_string}", flush=True)
 
         if SIZE == 1:
             Run.run_single_core(
@@ -652,9 +653,10 @@ class Run(AbstractCommand):
                 verbose=cell_verbose
             )
 
-        now = datetime.now()
-        dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
-        print(f"[ END ] :: SIMU: {uid:>12} | {dt_string}", flush=True)
+        if RANK == 0:
+            now = datetime.now()
+            dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
+            print(f"[ END ] :: SIMU: {uid:>12} | {dt_string}", flush=True)
 
     @staticmethod
     def run_single_core(
