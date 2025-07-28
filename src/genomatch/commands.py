@@ -3,7 +3,6 @@
 import cProfile
 import copy
 import hashlib
-import itertools
 import os
 import re
 import shutil
@@ -15,9 +14,9 @@ import numpy as np
 import pandas as pd
 import yaml
 from docopt import docopt
+from fontTools.varLib.featureVars import overlayBox
 from mpi4py import MPI
 from numpy.lib.npyio import NpzFile
-from scipy.stats import qmc
 
 import genomatch.aggregate as ag
 import genomatch.classes.donor as dn
@@ -50,11 +49,11 @@ def compress(folder: str, rm: bool = False):
     print(f"Simulation {os.path.basename(folder)} compressed to {folder}.tar.gz", flush=True)
 
 
-def get_hashuid(data: dict) -> int:
+def get_hashuid(data: dict, size: int = 16) -> int:
     """Generate a unique identifier for the simulation"""
     exclude = ["force_seed"]
     data_string = "".join(sorted([f"{k}:{v}" for k, v in data.items() if k not in exclude]))
-    uid = int(hashlib.sha256(data_string.encode()).hexdigest(), 16) % 10**16
+    uid = int(hashlib.sha256(data_string.encode()).hexdigest(), 16) % 10 ** size
     return uid
 
 
@@ -64,67 +63,147 @@ def check_if_exists(path: str) -> None:
         raise FileNotFoundError(f"File not found: {path}")
 
 
-def create_dataset(data: dict, combination: bool, max_n_comb: int) -> list[dict]:
-    """Create a list of datasets from the YAML file, with LHS sampling if too many combinations."""
-    list_datasets: list[dict] = []
+def create_dataset(
+        data: dict,
+        combinatorial: bool,
+        max_n_comb: int,
+        df_existing_params: pd.DataFrame = None
+) -> list[dict]:
+
+    """
+    Create a list of datasets (simulation parameter sets) using either:
+    - Sequential mode (1-to-1 matching of lists)
+    - Full factorial grid if combinations are reasonable
+    - Sobol sampling + snapping to discrete grid otherwise
+
+    Ensures no duplicates with existing simulations using parameter hash excluding known unimportant keys.
+
+    Parameters:
+    - data: YAML input as dict
+    - combinatorial: whether to use full combinations or just aligned sequences
+    - max_n_comb: max number of combinations to return (if sampling)
+    - df_existing_params: DataFrame of already-run parameter sets
+
+    Returns:
+    - List of dicts, each with full YAML dataset to simulate
+    """
+    import itertools
+    from scipy.stats import qmc
+    import numpy as np
+
+    list_datasets = []
     params = data["parameters"]
-    variable_params: dict[str, list[int | float]] = {k: v for k, v in params.items() if isinstance(v, list)}
-    fixed_params: dict[str, int | float] = {k: v for k, v in params.items() if not isinstance(v, list)}
+
+    variable_params = {k: v for k, v in params.items() if isinstance(v, list)}
+    fixed_params = {k: v for k, v in params.items() if not isinstance(v, list)}
 
     if not variable_params:
+        print("[INFO] No variable parameters found. Returning single dataset.")
         return [data]
 
     param_keys = list(variable_params.keys())
     param_values = list(variable_params.values())
     n_full = np.prod([len(v) for v in param_values])
+    ignore_keys = {"n_cells", "seed_zero", "capture_every", "force_seed"}
 
-    if not combination:
+    print(f"[INFO] Found {len(param_keys)} variable parameters")
+    print(f"[INFO] Full factorial size would be: {n_full}")
+
+    # ----------------------------------
+    # Exclusion: hash existing parameter sets (without ignore_keys)
+    # ----------------------------------
+    set_of_uid = set()
+    if df_existing_params is not None and not df_existing_params.empty:
+        print("[INFO] Excluding already-run parameter sets")
+        for _, row in df_existing_params.iterrows():
+            uid_dict = {k: float(row[k]) for k in df_existing_params.columns if k not in ignore_keys}
+            uid = get_hashuid(uid_dict, 24)
+            set_of_uid.add(uid)
+        print(f"[INFO] Exclusion set built with {len(set_of_uid)} entries")
+
+    # -------------------------------
+    # [MODE 1] Sequential (1-to-1)
+    # -------------------------------
+    if not combinatorial:
+        print("[INFO] Using sequential mode (1-to-1 match across parameter lists)")
         n_datasets = len(param_values[0])
-        if not all(len(v) == n_datasets for v in param_values):
-            raise ValueError("All lists must have the same length in sequential mode.")
+        if not all(len(v) == n_datasets for k, v in variable_params.items() if k not in ignore_keys):
+            raise ValueError("All parameter lists must have same length in sequential mode.")
         for i in range(n_datasets):
             new_params = fixed_params.copy()
             new_params.update({k: variable_params[k][i] for k in param_keys})
             new_data = data.copy()
             new_data["parameters"] = new_params
             list_datasets.append(new_data)
+        print(f"[INFO] {len(list_datasets)} sequential datasets retained (after exclusion)")
         return list_datasets
 
-    # If number of combinations is acceptable, use full factorial
+    # -------------------------------
+    # [MODE 2] Full factorial grid
+    # -------------------------------
     if n_full <= max_n_comb:
+        print("[INFO] Using full factorial grid (combinations are manageable)")
         for combo in itertools.product(*param_values):
             new_params = fixed_params.copy()
             new_params.update(dict(zip(param_keys, combo)))
             new_data = data.copy()
             new_data["parameters"] = new_params
             list_datasets.append(new_data)
+        print(f"[INFO] {len(list_datasets)} factorial datasets retained (after exclusion)")
         return list_datasets
 
-    # Otherwise use Latin Hypercube Sampling with snapping
-    print(f"[INFO] Too many combinations ({n_full}). Sampling {max_n_comb} with Latin Hypercube.")
+    # -------------------------------
+    # [MODE 3] Sobol sampling + snapping
+    # -------------------------------
+    print(f"[INFO] Too many combinations ({n_full}). Switching to Sobol sampling with snapping")
+    oversample = int(max_n_comb * 2.5)  # oversample by 50% to ensure enough unique points
+    n_oversample = 1 << (oversample - 1).bit_length()  # round up to next power of 2
 
-    sampler = qmc.LatinHypercube(d=len(param_keys), seed=42)
-    sample = sampler.random(n=max_n_comb)
+    print(f"[INFO] Generating {n_oversample} Sobol points (next power of 2 rounded from {oversample})")
+    seed = data["parameters"]["seed_zero"]
+    sampler = qmc.Sobol(d=len(param_keys), scramble=True, seed=seed)
+    sample = sampler.random(n=n_oversample)
 
-    # Snap LHS values to closest in original value grid
-    snapped_samples = []
+    # Precompute grids
+    grids = {k: np.asarray(variable_params[k]) for k in param_keys}
+
+    n_valid = 0
+    n_intersect = 0
     for row in sample:
         param_set = {}
         for i, key in enumerate(param_keys):
-            grid = variable_params[key]
-            value = row[i] * (max(grid) - min(grid)) + min(grid)
-            snapped = min(grid, key=lambda x: abs(x - value))
+            grid = grids[key]
+            val = row[i] * (grid.max() - grid.min()) + grid.min()
+            snapped = grid[np.argmin(np.abs(grid - val))]
             param_set[key] = snapped
-        snapped_samples.append(param_set)
 
-    for param_dict in snapped_samples:
-        new_params = fixed_params.copy()
-        new_params.update(param_dict)
+        full_params = fixed_params.copy()
+        full_params.update(param_set)
+
+        sub_dict = {k: float(v) for k, v in full_params.items() if k not in ignore_keys}
+        sub_uid = get_hashuid(sub_dict, 24)
+
+        if sub_uid in set_of_uid:
+            n_intersect += 1
+            continue
+
+        set_of_uid.add(sub_uid)
         new_data = data.copy()
-        new_data["parameters"] = new_params
+        new_data["parameters"] = full_params
         list_datasets.append(new_data)
+        n_valid += 1
+
+        if n_valid >= max_n_comb:
+            break
+
+    if n_intersect > 0:
+        print(f"[INFO] {n_intersect} combinations were already present and skipped.")
+
+    if n_valid < max_n_comb:
+        print(f"[WARNING] Only {n_valid} unique Sobol datasets generated (target was {max_n_comb})")
 
     return list_datasets
+
 
 
 def prepare_simulation_data(args):
@@ -408,7 +487,8 @@ class Run(AbstractCommand):
     Run the simulations with MPI on the number of cells.
 
     Usage:
-        run  -f FASTA -k KMERUS -o OUTPUT -y YAML [-A] [-B N_SIMU] [-C] [--combinatorial] [--keep-all-traj] [--keep-all-stats] [-M MANAGERS] [-S]
+        run  -f FASTA -k KMERUS -o OUTPUT -y YAML [-A] [-B INT] [-C] [--combinatorial]
+        [-E DATAFRAME...] [--keep-all-traj] [--keep-all-stats] [-M MANAGERS] [-S]
 
     Arguments:
 
@@ -423,16 +503,23 @@ class Run(AbstractCommand):
     Options:
         -A, --aggregate                         Aggregate the results of the simulation [default: True]
 
-        -B, N_SIMU, --budget N_SIMU             Budget of the max number of combinations (dataset) to run
-                                                in combinatorial mode [default: 2000]
+        -B, INT, --budget INT                   Budget of the max number of combinations (dataset) to run
+                                                in combinatorial mode [default: 4000]
 
         -C, --compress                          Compress the outputs of the simulation [default: False]
 
         --combinatorial                         Run the simulation with combinatorial parameters [default: False]
 
+        -E DATAFRAME, --existing DATAFRAME      Path to an existing simulation parameters space dataframe.
+                                                In the case of huge amount of simulation, it allows to not
+                                                re-run the existing simulations. At the end of the run, the new
+                                                simulations will be added to the existing dataframe in a merged batch.
+
         --keep-all-traj                         Keep all individual trajectories file (.npz) [default: False]
+                                                By default, they are removed once aggregated, to save space.
 
         --keep-all-stats                        Keep all individual statistics (.yaml) [default: False]
+                                                By default, they are removed once aggregated, to save space.
 
         -M, --managers MANAGERS                 Number of managers for the MPI super run [default: 4]
 
@@ -446,9 +533,25 @@ class Run(AbstractCommand):
     def execute(self):
         if RANK == 0:
             yaml_data, genome, filament, donors, path_to_outdir = prepare_simulation_data(self.args)
-            combination = self.args["--combinatorial"]
-            budget = int(self.args["--budget"])
-            list_datasets = create_dataset(yaml_data, combination, budget)
+            combinatorial_mode = self.args["--combinatorial"]
+
+            if combinatorial_mode:
+                # set maximum number of combinations if parameters set is huge.
+                budget = int(self.args["--budget"])
+
+                # Handle existing datasets if the user wants to merge multiple simulations
+                existing_df_path_list = self.args["--existing"]
+                existing_df_list = [pd.read_csv(p, sep="\t", index_col=0) for p in existing_df_path_list] if existing_df_path_list else None
+                if len(existing_df_list) > 1:
+                    existing_df = pd.concat(existing_df_list, ignore_index=True)
+                else:
+                    existing_df = existing_df_list[0] if existing_df_list else None
+
+            else:
+                budget = None
+                existing_df = None
+
+            list_datasets = create_dataset(yaml_data, combinatorial_mode, budget, existing_df)
             n_datasets = len(list_datasets)
             n_cells = yaml_data["parameters"]["n_cells"]
             n_cells_to_plot = yaml_data["plotting"]["n_traj"]
