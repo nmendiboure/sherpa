@@ -536,16 +536,13 @@ class Run(AbstractCommand):
             combinatorial_mode = self.args["--combinatorial"]
 
             if combinatorial_mode:
-                # set maximum number of combinations if parameters set is huge.
+                # Set budget
                 budget = int(self.args["--budget"])
 
-                # Handle existing datasets if the user wants to merge multiple simulations
-                existing_df_path_list = self.args["--existing"]
-                existing_df_list = [pd.read_csv(p, sep="\t", index_col=0) for p in existing_df_path_list] if existing_df_path_list else None
-                if len(existing_df_list) > 1:
-                    existing_df = pd.concat(existing_df_list, ignore_index=True)
-                else:
-                    existing_df = existing_df_list[0] if existing_df_list else None
+                # Load and merge existing datasets if provided
+                existing_df_paths = self.args.get("--existing") or []
+                existing_df_list = [pd.read_csv(p, sep="\t", index_col=0) for p in existing_df_paths]
+                existing_df = pd.concat(existing_df_list, ignore_index=True) if existing_df_list else None
 
             else:
                 budget = None
