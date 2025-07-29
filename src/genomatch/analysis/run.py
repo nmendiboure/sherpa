@@ -126,52 +126,51 @@ def run_pipeline(
     #     df_params=df_params,
     #     plot_format=figure_format
     # )
-
-    # 3. Sensitivity 1 (Sobol)
-    print("\n[STEP 3.1] Running sensitivity analysis (Sobol, Delta, Range)...")
-    dloop_summary_path = os.path.join(stats_dir, "dloop_summary.tsv")
-    df_recomb_path = os.path.join(stats_dir, "recomb_summary.tsv")
-    df_dloop = pd.read_csv(dloop_summary_path, sep="\t", index_col=0)
-    df_recomb = pd.read_csv(df_recomb_path, sep="\t", index_col=0)
-
-    shared_cols = df_dloop.columns.intersection(df_recomb.columns)
-    df_all = pd.concat([df_dloop, df_recomb.drop(columns=shared_cols)], axis=1)
-
-    params = [col for col in df_all.columns if col in yaml_cfg['parameters']]
-
-    for don in donors:
-        for typ in ["dlc", "dle"]:
-            dir_ = dlc_calib_dir if typ == "dlc" else dle_calib_dir
-            df_calib = pd.read_csv(join(dir_, f"{typ}_calibration_{don}_scores.tsv"), sep="\t", index_col=0)
-            out_path = join(sensi_dir, f"sensitivity_on_{typ}_{don}_calib_score.tsv")
-            metrics_scores = [c for c in df_calib.columns if c.startswith("score")]
-            sensit.main(
-                df_calib,
-                output_path=out_path,
-                param_cols=params,
-                metric_cols=metrics_scores,
-            )
-
-    metrics = [c for c in df_all.columns if c not in params]
-    sensit.main(
-        df_all,
-        output_path=join(sensi_dir, f"sensibility_on_statistics.tsv"),
-        param_cols=params,
-        metric_cols=metrics,
-    )
+    #
+    # # 3. Sensitivity 1 (Sobol)
+    # print("\n[STEP 3.1] Running sensitivity analysis (Sobol, Delta, Range)...")
+    # dloop_summary_path = os.path.join(stats_dir, "dloop_summary.tsv")
+    # df_recomb_path = os.path.join(stats_dir, "recomb_summary.tsv")
+    # df_dloop = pd.read_csv(dloop_summary_path, sep="\t", index_col=0)
+    # df_recomb = pd.read_csv(df_recomb_path, sep="\t", index_col=0)
+    #
+    # shared_cols = df_dloop.columns.intersection(df_recomb.columns)
+    # df_all = pd.concat([df_dloop, df_recomb.drop(columns=shared_cols)], axis=1)
+    #
+    # params = [col for col in df_all.columns if col in yaml_cfg['parameters']]
+    #
+    # for don in donors:
+    #     for typ in ["dlc", "dle"]:
+    #         dir_ = dlc_calib_dir if typ == "dlc" else dle_calib_dir
+    #         df_calib = pd.read_csv(join(dir_, f"{typ}_calibration_{don}_scores.tsv"), sep="\t", index_col=0)
+    #         out_path = join(sensi_dir, f"sensitivity_on_{typ}_{don}_calib_score.tsv")
+    #         metrics_scores = [c for c in df_calib.columns if c.startswith("score")]
+    #         sensit.main(
+    #             df_calib,
+    #             output_path=out_path,
+    #             param_cols=params,
+    #             metric_cols=metrics_scores,
+    #         )
+    #
+    # metrics = [c for c in df_all.columns if c not in params]
+    # sensit.main(
+    #     df_all,
+    #     output_path=join(sensi_dir, f"sensibility_on_statistics.tsv"),
+    #     param_cols=params,
+    #     metric_cols=metrics,
+    # )
 
     # 5. Sensitivity 2 (ANOVA)
-    if len(avail_uids) <= 250:
-        sensit.anova(
-            stats_df_list=stats_file_storage,
-            changing_params=changing_params,
-            output_dir=sensi_dir,
-            df_params=df_params
-        )
+    sensit.anova(
+        stats_df_list=stats_file_storage,
+        changing_params=changing_params,
+        output_dir=sensi_dir,
+        df_params=df_params
+    )
 
 if __name__ == "__main__":
     # Exemple pour WT DLC
-    root_dir = "/home/adminico/Documents/projects-data/genomatch/CCIN2P3/2025-07-23-15-16-04"
+    root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-07-24-23-29-55"
 
     # DLC experiment data
     df_exp_dlc_1 = pd.DataFrame({

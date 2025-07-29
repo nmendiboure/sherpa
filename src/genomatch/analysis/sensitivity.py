@@ -13,6 +13,7 @@ def anova(
         changing_params: Dict[str, List[float]],
         df_params: pd.DataFrame,
         output_dir: str,
+        n_sample: int = 10
 ):
     """
     Compute multi-factor ANOVA on each simulation statistic using individual trajectories (cells).
@@ -28,8 +29,11 @@ def anova(
         # Extract param values for this simulation
         s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
         df_stats.replace([np.inf, -np.inf, float('inf'), 'inf'], np.nan, inplace=True)
-
         df_dloops = df_stats.loc[[c for c in df_stats.index if "dloop" in c]]
+
+        # If we have more than n_sample cells, sample randomly
+        if df_dloops.shape[1] > n_sample:
+            df_dloops = df_dloops.sample(n=n_sample, axis=1, random_state=42)
 
         # Each row = one cell
         for col in df_dloops.columns:
@@ -53,6 +57,10 @@ def anova(
         formula = f"{stat} ~ " + " + ".join([f"C({p})" for p in changing_params_keys])
         model = ols(formula, data=dfx).fit()
         anova_res = sm.stats.anova_lm(model, typ=2)
+
+        # Count n_obs per param (total number of rows grouped by each param)
+        n_obs_dict = {param: dfx.groupby(param).size().sum() for param in changing_params_keys}
+
         for param in changing_params_keys:
             row = anova_res.loc[f"C({param})"]
             effect_sum_sq = row['sum_sq']
@@ -68,6 +76,7 @@ def anova(
                 'variance_explained': round(variance_explained, 8),
                 'F_statistic': round(F_value, 8),
                 'p_value': round(p_value, 8),
+                'n_obs': int(n_obs_dict.get(param, 0))
             })
     df_out = pd.DataFrame.from_records(records)
     df_out.to_csv(join(output_dir, df_output_name), sep='\t', index=False)
@@ -97,7 +106,7 @@ def sobol_indices(df, param_cols, metric_cols):
             others = [p for p in param_cols if p != param]
             if others:
                 means_by_others = dfx.groupby(others)[metric].mean()
-                st = 1 - (np.nanvar(means_by_others.values) / (var_y + 1e-12))
+                st = max(0, 1 - (np.nanvar(means_by_others.values) / (var_y + 1e-12)))
             else:
                 st = np.nan
             records.append({
