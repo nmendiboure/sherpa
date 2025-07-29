@@ -19,6 +19,7 @@ class Genome:
         "bins_to_idx",
         "cis_bins",
         "cis_bins_idx",
+        "cis_window_size",
         "blacklist_bins_names",
         "blacklist_bins_idx",
     )
@@ -36,6 +37,7 @@ class Genome:
         self.bins_to_idx: dict[str, int] = {}
         self.cis_bins: list[str] = []
         self.cis_bins_idx: list[int] = []
+        self.cis_window_size: int = 0
 
         self.blacklist_bins_names: list[str] = []
         self.blacklist_bins_idx: list[int] = []
@@ -77,6 +79,12 @@ class Genome:
             dsb_bin_idx (int): Index of the DSB bin.
             cis_window_size (int): Size of the cis window (in base pairs).
         """
+
+        if cis_window_size == self.cis_window_size:
+            # If cis_window_size is the same as the previous one, no need to recompute cis bins
+            return
+
+
         if self.binsize is None:
             raise ValueError("Binsize must be set before defining cis / trans bins.")
 
@@ -99,6 +107,7 @@ class Genome:
                 self.cis_bins.append(bin_name)
 
         self.cis_bins_idx = [self.bins_to_idx[bin_name] for bin_name in self.cis_bins]
+        self.cis_window_size = cis_window_size
 
     @staticmethod
     def reverse_complement(sequence: Seq | str) -> Seq | str:

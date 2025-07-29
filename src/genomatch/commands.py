@@ -211,18 +211,15 @@ def prepare_simulation_data(args):
     now = datetime.now()
     current_time = now.strftime("%Y-%m-%d-%H-%M-%S")
 
-    path_to_yaml = args["--yaml"]
-    path_to_fasta = args["--fasta"]
+    path_to_yaml   = args["--yaml"]
+    path_to_fasta  = args["--fasta"]
     path_to_kmerus = args["--kmerus"]
     path_to_outdir = args["--outdir"]
+    path_to_outdir = os.path.join(path_to_outdir, current_time)
 
     check_if_exists(path_to_yaml)
     check_if_exists(path_to_fasta)
     check_if_exists(path_to_kmerus)
-
-    os.makedirs(path_to_outdir, exist_ok=True)
-
-    path_to_outdir = os.path.join(path_to_outdir, current_time)
     os.makedirs(path_to_outdir, exist_ok=True)
     shutil.copy(path_to_yaml, path_to_outdir)
 
@@ -240,8 +237,10 @@ def prepare_simulation_data(args):
     hicmap: np.array(float) = kmerus["hic"]
     zero_contacts_bins: list[int] = list(np.where(np.all(hicmap == 0., axis=0))[0])
 
-    # type: ignore
-    genome: ge.Genome = ge.Genome(fasta_path=path_to_fasta, binsize=binning, blacklist_idx=zero_contacts_bins)
+    # Creating genome
+    genome: ge.Genome = ge.Genome(
+        fasta_path=path_to_fasta, binsize=binning, blacklist_idx=zero_contacts_bins
+    )
 
     # Creating filament
     flt_conf = yaml_data["filament"]
@@ -249,8 +248,10 @@ def prepare_simulation_data(args):
     dsb_chr, dsb_pos = flt_conf["dsb_pos"].split(":")
     dsb_bin = dsb_chr + ":" + str(int(dsb_pos) // binning * binning)
     dsb_bin_idx = genome.bins_to_idx[dsb_bin]
-    cis_win = yaml_data["parameters"]["cis_window"]
-    genome.set_cis_trans_bins(dsb_bin_idx=dsb_bin_idx, cis_window_size=cis_win)
+
+    filament: fl.Filament = fl.Filament(name=flt_name, sequence=flt_sequence, ksize=ksize)
+    filament.set_kmers(kmerus)
+    filament.set_dsb(dsb_bin_idx=dsb_bin_idx, hicmat=hicmap)
 
     # Creating donor(s)
     donors: list[dn.Donor] = []
@@ -264,11 +265,6 @@ def prepare_simulation_data(args):
         new_donor.end = d["end"]
         new_donor.set_positions(bin_size=binning, genome=genome, k_size=ksize)
         donors.append(new_donor)
-
-    filament: fl.Filament = fl.Filament(name=flt_name, sequence=flt_sequence, ksize=ksize)
-    filament.set_kmers(kmerus)
-    filament.set_dsb(dsb_bin_idx=dsb_bin_idx, hicmat=hicmap)
-
 
     print(f"ssDNA Rad51 filament {filament.name} of size {filament.size} created", flush=True)
     return yaml_data, genome, filament, donors, path_to_outdir
@@ -532,6 +528,7 @@ class Run(AbstractCommand):
 
     def execute(self):
         if RANK == 0:
+
             yaml_data, genome, filament, donors, path_to_outdir = prepare_simulation_data(self.args)
             combinatorial_mode = self.args["--combinatorial"]
 
