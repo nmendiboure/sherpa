@@ -168,7 +168,7 @@ def create_dataset(
     grids = {k: np.asarray(variable_params[k]) for k in param_keys}
 
     n_valid = 0
-    n_intersect = 0
+    n_duplicates = 0
     for row in sample:
         param_set = {}
         for i, key in enumerate(param_keys):
@@ -184,7 +184,7 @@ def create_dataset(
         sub_uid = get_hashuid(sub_dict, 24)
 
         if sub_uid in set_of_uid:
-            n_intersect += 1
+            n_duplicates += 1
             continue
 
         set_of_uid.add(sub_uid)
@@ -196,8 +196,8 @@ def create_dataset(
         if n_valid >= max_n_comb:
             break
 
-    if n_intersect > 0:
-        print(f"[INFO] {n_intersect} combinations were already present and skipped.")
+    if n_duplicates > 0:
+        print(f"[INFO] {n_duplicates} combinations were skipped.")
 
     if n_valid < max_n_comb:
         print(f"[WARNING] Only {n_valid} unique Sobol datasets generated (target was {max_n_comb})")
