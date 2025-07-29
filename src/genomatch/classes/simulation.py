@@ -40,6 +40,7 @@ class Simu:
         "binsize",
         "capture_every",
         "crosslink_density",
+        "cis_window",
         "gamma_k",
         "gamma_theta",
         "kext",
@@ -108,6 +109,7 @@ class Simu:
 
         params = dataset["parameters"]
         self.capture_every      = int(params["capture_every"])
+        self.cis_window         = int(params["cis_window"])
         self.crosslink_density  = int(params["crosslink_density"])
         self.gamma_k            = int(params["gamma_k"])
         self.gamma_theta        = int(params["gamma_theta"])
@@ -170,6 +172,13 @@ class Simu:
             n_rad54=self.n_rad54,
             n_rdh54=self.n_rdh54,
             rad54_footprint=self.rad54_footprint,
+        )
+
+        # genome setting cis / trans bins according to
+        # the dsb bin and cis_window size
+        self.genome.set_cis_trans_bins(
+            dsb_bin_idx=self.filament.dsb_bin_id,
+            cis_window_size=self.cis_window
         )
 
         # tracker of simulation dynamics
