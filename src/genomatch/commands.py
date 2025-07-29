@@ -3,6 +3,7 @@
 import cProfile
 import copy
 import hashlib
+import itertools
 import os
 import re
 import shutil
@@ -14,9 +15,9 @@ import numpy as np
 import pandas as pd
 import yaml
 from docopt import docopt
-from fontTools.varLib.featureVars import overlayBox
 from mpi4py import MPI
 from numpy.lib.npyio import NpzFile
+from scipy.stats import qmc
 
 import genomatch.aggregate as ag
 import genomatch.classes.donor as dn
@@ -87,9 +88,6 @@ def create_dataset(
     Returns:
     - List of dicts, each with full YAML dataset to simulate
     """
-    import itertools
-    from scipy.stats import qmc
-    import numpy as np
 
     list_datasets = []
     params = data["parameters"]
@@ -179,8 +177,12 @@ def create_dataset(
 
         full_params = fixed_params.copy()
         full_params.update(param_set)
+        full_params = {
+            k: float(v) if isinstance(v, (np.integer, np.floating))
+            else v for k, v in full_params.items()
+        }
 
-        sub_dict = {k: float(v) for k, v in full_params.items() if k not in ignore_keys}
+        sub_dict = {k: v for k, v in full_params.items() if k not in ignore_keys}
         sub_uid = get_hashuid(sub_dict, 24)
 
         if sub_uid in set_of_uid:
