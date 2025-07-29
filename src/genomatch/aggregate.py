@@ -180,12 +180,24 @@ def main(
                     local_dloops_sizes[local_dloop_idx] = s
                     local_dloops_period[local_dloop_idx] = p if p > 0 else timepoints - t0 + 1
                     local_dloops_bins[local_dloop_idx] = b
+
                     local_dloop_idx += 1
                     if local_dloop_idx >= local_dloops_buffer:
-                        local_dloops_buffer *= 2
-                        local_dloops_sizes = np.resize(local_dloops_sizes, local_dloops_buffer)
-                        local_dloops_period = np.resize(local_dloops_period, local_dloops_buffer)
-                        local_dloops_bins = np.resize(local_dloops_bins, local_dloops_buffer)
+                        new_buffer_size = int(local_dloops_buffer * 1.5)
+
+                        tmp_sizes = np.empty(new_buffer_size, dtype=local_dloops_sizes.dtype)
+                        tmp_sizes[:local_dloops_buffer] = local_dloops_sizes
+                        local_dloops_sizes = tmp_sizes
+
+                        tmp_period = np.empty(new_buffer_size, dtype=local_dloops_period.dtype)
+                        tmp_period[:local_dloops_buffer] = local_dloops_period
+                        local_dloops_period = tmp_period
+
+                        tmp_bins = np.empty(new_buffer_size, dtype=local_dloops_bins.dtype)
+                        tmp_bins[:local_dloops_buffer] = local_dloops_bins
+                        local_dloops_bins = tmp_bins
+
+                        local_dloops_buffer = new_buffer_size
 
         # Resize the dloops arrays to the actual number of dloops
         local_dloops_bins = local_dloops_bins[:local_dloop_idx]
@@ -328,7 +340,7 @@ if __name__ == "__main__":
         "dloops_bins_hist"
         ]
 
-    sim_dir = "/home/adminico/Documents/projects-data/genomatch/outputs/2025-05-28-10-47-50/1187455813"
+    sim_dir = "/home/adminico/Documents/projects-data/genomatch/outputs/archive-190625/2025-06-19-13-34-37/752423788"
     main(
         simu_dir=sim_dir,
         plot_format="pdf",
