@@ -429,6 +429,7 @@ class Merge(AbstractCommand):
             output_dir=outdir,
         )
 
+
 class Profile(AbstractCommand):
     """
     Profile one simulation.
@@ -487,6 +488,82 @@ class Profile(AbstractCommand):
         profiler.disable()
         profiler.dump_stats(os.path.join(path_to_outdir, "profiler.stats"))
         print("END PROFILING", flush=True)
+
+
+class Rename(AbstractCommand):
+    """
+    Rename all the simulation directories in a batch directory
+    Carefully renaming the parameters_space.tsv file
+    and the <uid>.yaml file in each simulation directory.
+
+    Usage:
+        rename -B PATH [--size SIZE]
+
+
+    Arguments:
+        -B PATH, --batch PATH           Path to the batch directory containing the simulations to rename
+
+    Options:
+        -s SIZE, --size SIZE            Size of the new uid to use for renaming [default: 9]
+    """
+
+    def execute(self):
+        size = int(self.args["--size"])
+        batch_dir = self.args["--batch"]
+
+        # --- List directories and find parameters_space.tsv ---
+        sim_dirs = []
+        params_file = None
+        for entry in os.scandir(batch_dir):
+            name = entry.name
+            if entry.is_dir() and name.isdigit():
+                sim_dirs.append(np.int64(name))
+            elif name == "parameters_space.tsv":
+                params_file = entry.path
+
+        if not params_file:
+            raise FileNotFoundError(f"No parameters_space.tsv found in {batch_dir}")
+
+        # --- Load parameter file ---
+        df = pd.read_csv(params_file, sep="\t")
+        df = df[df["uid"].isin(sim_dirs)]
+        df.uid = df.uid.astype(np.int64)
+
+        used_uids = set()
+        old_to_new_uid = {}
+
+        for row in df.itertuples(index=False):
+            old_uid = getattr(row, "uid")
+            params = row._asdict()
+            del params["uid"]
+            new_uid = ut.get_unique_hashuid(params, size, used_uids)
+            old_to_new_uid[old_uid] = new_uid
+
+        # --- Rename directories and yaml files ---
+        for old_uid, new_uid in old_to_new_uid.items():
+            old_dir = os.path.join(batch_dir, str(old_uid))
+            new_dir = os.path.join(batch_dir, str(new_uid))
+
+            if not os.path.isdir(old_dir):
+                print(f"[WARNING] Missing directory: {old_dir}")
+                continue
+
+            old_yaml = os.path.join(old_dir, f"{old_uid}.yaml")
+            new_yaml = os.path.join(old_dir, f"{new_uid}.yaml")
+
+            if os.path.isfile(old_yaml):
+                os.rename(old_yaml, new_yaml)
+            else:
+                print(f"[WARNING] Missing YAML: {old_yaml}")
+
+            os.rename(old_dir, new_dir)
+
+        # --- Update parameters_space.tsv in-place ---
+        df["uid"] = df["uid"].map(old_to_new_uid)
+        df.sort_values(by="uid", ascending=True, inplace=True)
+        df.to_csv(params_file, sep="\t", index=False)
+
+        print(f"[DONE] Renamed {len(old_to_new_uid)} simulations.")
 
 
 class Run(AbstractCommand):
@@ -589,7 +666,6 @@ class Run(AbstractCommand):
             for i in range(n_datasets):
                 params = list_datasets[i]["parameters"]
                 uid = ut.get_unique_hashuid(data=params, size=9, used=used_uids)
-                used_uids.add(uid)
                 list_hash.append(uid)
                 row = {"uid": uid, **params}
                 rows.append(row)
