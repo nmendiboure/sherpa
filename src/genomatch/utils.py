@@ -4,11 +4,13 @@ Utility functions for genomic sequence analysis and simulation accessories tasks
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 from typing import Dict, Tuple, List
 
 import numpy as np
 import pandas as pd
+import yaml
 from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
@@ -93,6 +95,110 @@ def mask_reverse_sequence(
         SeqIO.write(modified_records, out, "fasta")
         print(f"Modified FASTA written to: {output_file}")
 
+
+def merge_simulations(
+        batches_list: List[str],
+        output_dir: str,
+):
+
+    # Consistency checks
+    set_filaments = set()
+    set_donors = set()
+    set_n_timepoints = set()
+    set_ksizes = set()
+    set_binnings = set()
+
+    df_merged = pd.DataFrame()
+    all_simu_path = set()
+    for batch in batches_list:
+        if not os.path.isdir(batch):
+            raise FileNotFoundError(f"Batch directory does not exist: {batch}")
+
+        # --- One-pass scan ---
+        yaml_file = None
+        params_file = None
+        avail_uids = set()
+
+        with os.scandir(batch) as it:
+            for entry in it:
+                name = entry.name
+                if entry.is_file():
+                    if name.endswith(".yaml") and yaml_file is None:
+                        yaml_file = entry.path
+                    elif name == "parameters_space.tsv" and params_file is None:
+                        params_file = entry.path
+                elif entry.is_dir() and name.isdigit():
+                    avail_uids.add(int(name))
+
+        if not params_file:
+            raise FileNotFoundError(f"No parameters_space.tsv found in {batch}")
+        if not yaml_file:
+            raise FileNotFoundError(f"No .yaml configuration file found in {batch}")
+
+        # --- Load and clean parameter file ---
+        df_params = pd.read_csv(params_file, sep='\t', dtype=str)
+        df_params['uid'] = df_params['uid'].apply(safe_uid_conversion)
+        df_params.dropna(subset=['uid'], inplace=True)
+        df_params['uid'] = df_params['uid'].astype(int)
+
+        all_uids = set(df_params['uid'])
+        valid_uids = sorted(all_uids & avail_uids)
+
+        # Track paths and timepoints
+        all_simu_path.update([os.path.join(batch, str(uid)) for uid in valid_uids])
+        set_n_timepoints.add(df_params['n_timepoints'].iloc[0])
+        set_binnings.add(df_params['binning'].iloc[0])
+        set_ksizes.add(df_params['ksize'].iloc[0])
+
+        # Merge parameters
+        df_valid = df_params[df_params['uid'].isin(valid_uids)]
+        df_merged = pd.concat([df_merged, df_valid], ignore_index=True)
+
+        print(
+            f"[{os.path.basename(batch)}] Found {len(valid_uids)}/{len(all_uids)} simulations (missing {len(all_uids - avail_uids)})")
+
+        # --- Collect genomic metadata for consistency checks ---
+        with open(yaml_file, 'r', encoding='utf-8') as f:
+            yaml_data = yaml.safe_load(f)
+
+        set_filaments.add(yaml_data["filament"]["name"])
+        donors_string = ",".join([donor["name"] for donor in yaml_data["donors"]])
+        set_donors.add(str(donors_string))
+
+    # --- Check consistency across batches ---
+    if len(set_filaments) > 1:
+        raise ValueError(f"Mismatch in filament names across batches: {set_filaments}")
+    if len(set_donors) > 1:
+        raise ValueError(f"Mismatch in donors across batches: {set_donors}")
+    if len(set_n_timepoints) > 1:
+        raise ValueError(f"Mismatch in number of timepoints across batches: {set_n_timepoints}")
+    if len(set_ksizes) > 1:
+        raise ValueError(f"Mismatch in k-mer size across batches: {set_ksizes}")
+    if len(set_binnings) > 1:
+        raise ValueError(f"Mismatch in binning methods across batches: {set_binnings}")
+
+
+    # --- Process to the merge of directories ---
+
+    for p_simu in all_simu_path:
+        simu_name = os.path.basename(p_simu)
+        dst_path = os.path.join(output_dir, simu_name)
+
+        if os.path.exists(dst_path):
+            print(f"[SKIP] {simu_name} already exists in destination.")
+            continue
+
+        shutil.copytree(p_simu, dst_path)
+    df_merged.sort_values(by="uid", inplace=True)
+    df_merged.reset_index(drop=True, inplace=True)
+    df_merged.to_csv(os.path.join(output_dir, "parameters_space.tsv"), sep='\t', index=False)
+
+
+def safe_uid_conversion(x):
+    try:
+        return int(float(str(x).replace(",", ".")))
+    except Exception:
+        return None
 
 def smooth_data(data: np.ndarray | list, width: int) -> np.ndarray:
     """
