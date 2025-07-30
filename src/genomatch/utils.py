@@ -36,14 +36,6 @@ def compress(folder: str, rm: bool = False):
     print(f"Simulation {os.path.basename(folder)} compressed to {folder}.tar.gz", flush=True)
 
 
-def get_variable_params_from_dict(params: dict[str, int|float]) -> dict[str, list[int|float]]:
-    """
-    Returns a dictionary with variable parameters.
-    """
-    variable_params = {k: v for k, v in params.items() if isinstance(v, list)}
-    return variable_params
-
-
 def get_unique_hashuid(data: dict, size: int = 9, used: set = None) -> int:
     exclude = ["force_seed"]
     data_string = "".join(sorted(f"{k}:{v}" for k, v in data.items() if k not in exclude))
@@ -143,6 +135,7 @@ def merge_simulations(
     set_n_timepoints = set()
     set_ksizes = set()
     set_binnings = set()
+    list_yaml_data = []
 
     df_merged = pd.DataFrame()
     all_simu_path = set()
@@ -196,6 +189,7 @@ def merge_simulations(
         # --- Collect genomic metadata for consistency checks ---
         with open(yaml_file, 'r', encoding='utf-8') as f:
             yaml_data = yaml.safe_load(f)
+        list_yaml_data.append(yaml_data)
 
         set_filaments.add(yaml_data["filament"]["name"])
         donors_string = ",".join([donor["name"] for donor in yaml_data["donors"]])
@@ -215,7 +209,6 @@ def merge_simulations(
 
 
     # --- Process to the merge of directories ---
-
     for p_simu in all_simu_path:
         simu_name = os.path.basename(p_simu)
         dst_path = os.path.join(output_dir, simu_name)
@@ -225,9 +218,19 @@ def merge_simulations(
             continue
 
         shutil.copytree(p_simu, dst_path)
+
     df_merged.sort_values(by="uid", inplace=True)
     df_merged.reset_index(drop=True, inplace=True)
     df_merged.to_csv(os.path.join(output_dir, "parameters_space.tsv"), sep='\t', index=False)
+
+    # --- Write YAML configuration ---
+    yaml_data = list_yaml_data[0]  # All batches should have the same configuration
+    lite_yaml_data = {
+        "filament": yaml_data["filament"],
+        "donors": yaml_data["donors"],
+    }
+    with open(os.path.join(output_dir, "config.yaml"), 'w', encoding='utf-8') as f:
+        yaml.dump(lite_yaml_data, f, default_flow_style=False, sort_keys=False)
 
 
 def safe_uid_conversion(x):
