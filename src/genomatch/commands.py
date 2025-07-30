@@ -785,18 +785,18 @@ class Run(AbstractCommand):
 
             # Define paths and deletion logic
             deletion_tasks = [
-                ("--keep-all-traj", trajs_dir, "Removing individual trajectories", True),
-                ("--keep-all-stats", stats_dir, "Removing individual statistics", True),
-                ("--keep-all-occupancy", occup_dir, "Removing individual occupancy", False)
+                ("--keep-all-traj", trajs_dir, "Removing individual trajectories", True, 24),
+                ("--keep-all-stats", stats_dir, "Removing individual statistics", True, 12),
+                ("--keep-all-occupancy", occup_dir, "Removing individual occupancy", False, 0)
             ]
 
             # Perform deletions
-            for flag, path, message, use_parallel in deletion_tasks:
+            for flag, path, message, use_parallel, max_ranks in deletion_tasks:
                 if not to_keep[flag]:
                     if RANK == 0:
                         print(message, flush=True)
                     if use_parallel:
-                        ut.parallel_rmtree(path)
+                        ut.parallel_rmtree(path, max_ranks)
                     else:
                         if RANK == 0:
                             shutil.rmtree(path)
