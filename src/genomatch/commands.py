@@ -102,7 +102,14 @@ def create_dataset(
     param_keys = list(variable_params.keys())
     param_values = list(variable_params.values())
     n_full = np.prod([len(v) for v in param_values])
-    ignore_keys = {"n_cells", "seed_zero", "capture_every", "force_seed"}
+    ignore_keys = {
+        "n_cells",
+        "seed_zero",
+        "capture_every",
+        "force_seed",
+        "ksize",
+        "binning"
+    }
 
     print(f"[INFO] Found {len(param_keys)} variable parameters")
     print(f"[INFO] Full factorial size would be: {n_full}")
@@ -269,7 +276,7 @@ def prepare_simulation_data(args):
         donors.append(new_donor)
 
     print(f"ssDNA Rad51 filament {filament.name} of size {filament.size} created", flush=True)
-    return yaml_data, genome, filament, donors, path_to_outdir
+    return yaml_data, genome, filament, donors, ksize, binning, path_to_outdir
 
 
 class AbstractCommand:
@@ -421,6 +428,39 @@ class Kmerize(AbstractCommand):
         )
 
 
+class Merge(AbstractCommand):
+    """
+    Merge multiple batch of simulations into a single one to facilitate the analysis.
+
+    Usage:
+        merge -B PATH... -O PATH
+
+
+    Arguments:
+        -B PATH, --batch PATH                       Path to the batch directory containing the simulations to merge
+
+        -O PATH, --output PATH                      Path to the output directory where the merged
+                                                    simulations will be stored
+
+    Options:
+
+
+
+    """
+
+    def execute(self):
+        batches_dir = self.args["--batch"]
+        if len(batches_dir) < 2:
+            raise ValueError("You must provide at least two batch directories to merge.")
+
+        outdir = self.args["--output"]
+        os.makedirs(outdir, exist_ok=True)
+
+        utils.merge_simulations(
+            batches_list=batches_dir,
+            output_dir=outdir,
+        )
+
 class Profile(AbstractCommand):
     """
     Profile one simulation.
@@ -440,9 +480,10 @@ class Profile(AbstractCommand):
 
     def execute(self):
 
-        yaml_data, genome, filament, donors, path_to_outdir = prepare_simulation_data(
-            self.args
+        yaml_data, genome, filament, donors, ksize, binning, path_to_outdir = (
+            prepare_simulation_data(self.args)
         )
+
         uid = get_hashuid(data=yaml_data["parameters"])
         simulation_dir = os.path.join(path_to_outdir, f"{uid}")
         data_dirs: dict[str, str] = {
@@ -499,29 +540,29 @@ class Run(AbstractCommand):
         -y YAML, --yaml YAML                    Path to YAML configuration input file.
 
     Options:
-        -A, --aggregate                         Aggregate the results of the simulation [default: True]
+        -A, --aggregate                         Aggregate the results of the simulation
 
         -B, INT, --budget INT                   Budget of the max number of combinations (dataset) to run
                                                 in combinatorial mode [default: 4000]
 
-        -C, --compress                          Compress the outputs of the simulation [default: False]
+        -C, --compress                          Compress the outputs of the simulation
 
-        --combinatorial                         Run the simulation with combinatorial parameters [default: False]
+        --combinatorial                         Run the simulation with combinatorial parameters
 
         -E DATAFRAME, --existing DATAFRAME      Path to an existing simulation parameters space dataframe.
                                                 In the case of huge amount of simulation, it allows to not
                                                 re-run the existing simulations. At the end of the run, the new
                                                 simulations will be added to the existing dataframe in a merged batch.
 
-        --keep-all-traj                         Keep all individual trajectories file (.npz) [default: False]
+        --keep-all-traj                         Keep all individual trajectories file (.npz)
                                                 By default, they are removed once aggregated, to save space.
 
-        --keep-all-stats                        Keep all individual statistics (.yaml) [default: False]
+        --keep-all-stats                        Keep all individual statistics (.yaml)
                                                 By default, they are removed once aggregated, to save space.
 
         -M, --managers MANAGERS                 Number of managers for the MPI super run [default: 4]
 
-        -S, --super                             Use the MPI super run [default: False]
+        -S, --super                             Use the MPI super run
                                                 MPI super run is a hierarchical MPI run: Master -> Managers -> Workers
                                                 Classical MPI run is Master -> Workers
                                                 When using lot of cores, the super un can be more efficient
@@ -531,7 +572,9 @@ class Run(AbstractCommand):
     def execute(self):
         if RANK == 0:
 
-            yaml_data, genome, filament, donors, path_to_outdir = prepare_simulation_data(self.args)
+            yaml_data, genome, filament, donors, ksize, binning, path_to_outdir = (
+                prepare_simulation_data(self.args)
+            )
             combinatorial_mode = self.args["--combinatorial"]
 
             if combinatorial_mode:
@@ -582,17 +625,20 @@ class Run(AbstractCommand):
                 rows.append(row)
 
             df_datasets: pd.DataFrame = pd.DataFrame(rows)
+            df_datasets["ksize"]    = ksize
+            df_datasets["binning"]  = binning
+
             df_datasets = df_datasets.sort_values(
                 by="uid", ascending=True
             ).reset_index(drop=True)
+
             df_datasets.to_csv(
-                os.path.join(path_to_outdir, "parameters-space.tsv"),
+                os.path.join(path_to_outdir, "parameters_space.tsv"),
                 sep="\t",
                 index=False,
             )
 
         else:
-            
             list_datasets       = None
             list_hash           = None
             n_cells             = None
