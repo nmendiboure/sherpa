@@ -174,3 +174,11 @@ class Genome:
         start = pos
         end = pos + len(s)
         return start, end
+
+    @property
+    def name(self) -> str:
+        """
+        Returns the name of the genome.
+        """
+        return self._name
+
