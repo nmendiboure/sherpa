@@ -172,7 +172,7 @@ def merge_simulations(
             raise FileNotFoundError(f"No .yaml configuration file found in {batch}")
 
         # --- Load and clean parameter file ---
-        df_params = pd.read_csv(params_file, sep='\t', dtype=str)
+        df_params = pd.read_csv(params_file, sep='\t')
         df_params['uid'] = df_params['uid'].apply(safe_uid_conversion)
         df_params.dropna(subset=['uid'], inplace=True)
         df_params['uid'] = df_params['uid'].astype(int)
