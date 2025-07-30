@@ -13,7 +13,7 @@ def anova(
         changing_params: Dict[str, List[float]],
         df_params: pd.DataFrame,
         output_dir: str,
-        n_sample: int = 10
+        n_sample: int = 50
 ):
     """
     Compute multi-factor ANOVA on each simulation statistic using individual trajectories (cells).
@@ -58,9 +58,6 @@ def anova(
         model = ols(formula, data=dfx).fit()
         anova_res = sm.stats.anova_lm(model, typ=2)
 
-        # Count n_obs per param (total number of rows grouped by each param)
-        n_obs_dict = {param: dfx.groupby(param).size().sum() for param in changing_params_keys}
-
         for param in changing_params_keys:
             row = anova_res.loc[f"C({param})"]
             effect_sum_sq = row['sum_sq']
@@ -75,8 +72,7 @@ def anova(
                 'total_sum_sq': round(total_sum_sq, 8),
                 'variance_explained': round(variance_explained, 8),
                 'F_statistic': round(F_value, 8),
-                'p_value': round(p_value, 8),
-                'n_obs': int(n_obs_dict.get(param, 0))
+                'p_value': round(p_value, 8)
             })
     df_out = pd.DataFrame.from_records(records)
     df_out.to_csv(join(output_dir, df_output_name), sep='\t', index=False)
