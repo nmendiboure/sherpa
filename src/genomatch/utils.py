@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import os
 import shutil
+import hashlib
+import tarfile
 import sys
 from typing import Dict, Tuple, List
 
@@ -16,12 +18,46 @@ from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
 
 
+def check_if_exists(path: str) -> None:
+    """Check if the file exists"""
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"File not found: {path}")
+
+
+def compress(folder: str, rm: bool = False):
+    """Compress the outputs of the simulation into tar.gz file so that it can be easily shared or archived"""
+
+    with tarfile.open(folder + ".tar.gz", "w:gz") as ts_tar:
+        ts_tar.add(folder, arcname="")
+
+    if rm:
+        shutil.rmtree(folder)
+
+    print(f"Simulation {os.path.basename(folder)} compressed to {folder}.tar.gz", flush=True)
+
+
 def get_variable_params_from_dict(params: dict[str, int|float]) -> dict[str, list[int|float]]:
     """
     Returns a dictionary with variable parameters.
     """
     variable_params = {k: v for k, v in params.items() if isinstance(v, list)}
     return variable_params
+
+
+def get_unique_hashuid(data: dict, size: int = 9, used: set = None) -> int:
+    exclude = ["force_seed"]
+    data_string = "".join(sorted(f"{k}:{v}" for k, v in data.items() if k not in exclude))
+    hash_int = int(hashlib.sha256(data_string.encode()).hexdigest(), 16)
+    uid = hash_int % 10 ** size
+
+    if used is not None:
+        while uid in used:
+            # Regenerate with a small perturbation
+            data_string += "_"
+            hash_int = int(hashlib.sha256(data_string.encode()).hexdigest(), 16)
+            uid = hash_int % 10 ** size
+        used.add(uid)
+    return uid
 
 
 def is_debug(debug_module_name: str = "pydevd") -> bool:
@@ -199,6 +235,7 @@ def safe_uid_conversion(x):
         return int(float(str(x).replace(",", ".")))
     except Exception:
         return None
+
 
 def smooth_data(data: np.ndarray | list, width: int) -> np.ndarray:
     """

@@ -2,12 +2,10 @@
 
 import cProfile
 import copy
-import hashlib
 import itertools
 import os
 import re
 import shutil
-import tarfile
 import traceback
 from datetime import datetime
 
@@ -25,7 +23,7 @@ import genomatch.classes.filament as fl
 import genomatch.classes.genome as ge
 import genomatch.classes.simulation as sm
 import genomatch.kmerization as km
-import genomatch.utils as utils
+import genomatch.utils as ut
 
 # MPI
 COMM = MPI.COMM_WORLD
@@ -37,39 +35,6 @@ WORK = 2
 TERMINATE = 3
 ERROR = 4
 
-
-def compress(folder: str, rm: bool = False):
-    """Compress the outputs of the simulation into tar.gz file so that it can be easily shared or archived"""
-
-    with tarfile.open(folder + ".tar.gz", "w:gz") as ts_tar:
-        ts_tar.add(folder, arcname="")
-
-    if rm:
-        shutil.rmtree(folder)
-
-    print(f"Simulation {os.path.basename(folder)} compressed to {folder}.tar.gz", flush=True)
-
-
-def get_unique_hashuid(data: dict, size: int = 9, used: set = None) -> int:
-    exclude = ["force_seed"]
-    data_string = "".join(sorted(f"{k}:{v}" for k, v in data.items() if k not in exclude))
-    hash_int = int(hashlib.sha256(data_string.encode()).hexdigest(), 16)
-    uid = hash_int % 10 ** size
-
-    if used is not None:
-        while uid in used:
-            # Regenerate with a small perturbation
-            data_string += "_"
-            hash_int = int(hashlib.sha256(data_string.encode()).hexdigest(), 16)
-            uid = hash_int % 10 ** size
-        used.add(uid)
-    return uid
-
-
-def check_if_exists(path: str) -> None:
-    """Check if the file exists"""
-    if not os.path.exists(path):
-        raise FileNotFoundError(f"File not found: {path}")
 
 
 def create_dataset(
@@ -130,7 +95,7 @@ def create_dataset(
         print("[INFO] Excluding already-run parameter sets")
         for _, row in df_existing_params.iterrows():
             uid_dict = {k: float(row[k]) for k in df_existing_params.columns if k not in ignore_keys}
-            uid = get_unique_hashuid(uid_dict, 24)
+            uid = ut.get_unique_hashuid(uid_dict, 24)
             set_of_uid.add(uid)
         print(f"[INFO] Exclusion set built with {len(set_of_uid)} entries")
 
@@ -198,7 +163,7 @@ def create_dataset(
         }
 
         sub_dict = {k: v for k, v in full_params.items() if k not in ignore_keys}
-        sub_uid = get_unique_hashuid(sub_dict, 24)
+        sub_uid = ut.get_unique_hashuid(sub_dict, 24)
 
         if sub_uid in set_of_uid:
             n_duplicates += 1
@@ -234,9 +199,9 @@ def prepare_simulation_data(args):
     path_to_outdir = args["--outdir"]
     path_to_outdir = os.path.join(path_to_outdir, current_time)
 
-    check_if_exists(path_to_yaml)
-    check_if_exists(path_to_fasta)
-    check_if_exists(path_to_kmerus)
+    ut.check_if_exists(path_to_yaml)
+    ut.check_if_exists(path_to_fasta)
+    ut.check_if_exists(path_to_kmerus)
     os.makedirs(path_to_outdir, exist_ok=True)
     shutil.copy(path_to_yaml, path_to_outdir)
 
@@ -384,7 +349,7 @@ class Compress(AbstractCommand):
         rm = self.args["--remove"]
         if not os.path.exists(simu_dir):
             raise FileNotFoundError(f"Directory not found: {simu_dir}")
-        compress(folder=simu_dir, rm=rm)
+        ut.compress(folder=simu_dir, rm=rm)
 
 
 class Kmerize(AbstractCommand):
@@ -449,11 +414,6 @@ class Merge(AbstractCommand):
 
         -O PATH, --output PATH                      Path to the output directory where the merged
                                                     simulations will be stored
-
-    Options:
-
-
-
     """
 
     def execute(self):
@@ -464,7 +424,7 @@ class Merge(AbstractCommand):
         outdir = self.args["--output"]
         os.makedirs(outdir, exist_ok=True)
 
-        utils.merge_simulations(
+        ut.merge_simulations(
             batches_list=batches_dir,
             output_dir=outdir,
         )
@@ -492,7 +452,7 @@ class Profile(AbstractCommand):
             prepare_simulation_data(self.args)
         )
 
-        uid = get_unique_hashuid(data=yaml_data["parameters"])
+        uid = ut.get_unique_hashuid(data=yaml_data["parameters"])
         simulation_dir = os.path.join(path_to_outdir, f"{uid}")
         data_dirs: dict[str, str] = {
             "simu": simulation_dir,
@@ -628,7 +588,7 @@ class Run(AbstractCommand):
             used_uids = set()
             for i in range(n_datasets):
                 params = list_datasets[i]["parameters"]
-                uid = get_unique_hashuid(data=params, size=9, used=used_uids)
+                uid = ut.get_unique_hashuid(data=params, size=9, used=used_uids)
                 used_uids.add(uid)
                 list_hash.append(uid)
                 row = {"uid": uid, **params}
@@ -739,11 +699,11 @@ class Run(AbstractCommand):
                     shutil.rmtree(stats_dir)
 
                 if self.args["--compress"]:
-                    compress(folder=simulation_dir, rm=True)
+                    ut.compress(folder=simulation_dir, rm=True)
 
         if RANK == 0:
             if self.args["--compress"]:
-                utils.write_extract_script(os.path.join(path_to_outdir, "extract.sh"))
+                ut.write_extract_script(os.path.join(path_to_outdir, "extract.sh"))
                 
             print(f"[DONE] :: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}")
 
