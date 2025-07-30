@@ -50,11 +50,19 @@ def compress(folder: str, rm: bool = False):
     print(f"Simulation {os.path.basename(folder)} compressed to {folder}.tar.gz", flush=True)
 
 
-def get_hashuid(data: dict, size: int = 16) -> int:
-    """Generate a unique identifier for the simulation"""
+def get_unique_hashuid(data: dict, size: int = 9, used: set = None) -> int:
     exclude = ["force_seed"]
-    data_string = "".join(sorted([f"{k}:{v}" for k, v in data.items() if k not in exclude]))
-    uid = int(hashlib.sha256(data_string.encode()).hexdigest(), 16) % 10 ** size
+    data_string = "".join(sorted(f"{k}:{v}" for k, v in data.items() if k not in exclude))
+    hash_int = int(hashlib.sha256(data_string.encode()).hexdigest(), 16)
+    uid = hash_int % 10 ** size
+
+    if used is not None:
+        while uid in used:
+            # Regenerate with a small perturbation
+            data_string += "_"
+            hash_int = int(hashlib.sha256(data_string.encode()).hexdigest(), 16)
+            uid = hash_int % 10 ** size
+        used.add(uid)
     return uid
 
 
@@ -122,7 +130,7 @@ def create_dataset(
         print("[INFO] Excluding already-run parameter sets")
         for _, row in df_existing_params.iterrows():
             uid_dict = {k: float(row[k]) for k in df_existing_params.columns if k not in ignore_keys}
-            uid = get_hashuid(uid_dict, 24)
+            uid = get_unique_hashuid(uid_dict, 24)
             set_of_uid.add(uid)
         print(f"[INFO] Exclusion set built with {len(set_of_uid)} entries")
 
@@ -190,7 +198,7 @@ def create_dataset(
         }
 
         sub_dict = {k: v for k, v in full_params.items() if k not in ignore_keys}
-        sub_uid = get_hashuid(sub_dict, 24)
+        sub_uid = get_unique_hashuid(sub_dict, 24)
 
         if sub_uid in set_of_uid:
             n_duplicates += 1
@@ -484,7 +492,7 @@ class Profile(AbstractCommand):
             prepare_simulation_data(self.args)
         )
 
-        uid = get_hashuid(data=yaml_data["parameters"])
+        uid = get_unique_hashuid(data=yaml_data["parameters"])
         simulation_dir = os.path.join(path_to_outdir, f"{uid}")
         data_dirs: dict[str, str] = {
             "simu": simulation_dir,
@@ -617,9 +625,11 @@ class Run(AbstractCommand):
 
             list_hash = []
             rows = []
+            used_uids = set()
             for i in range(n_datasets):
                 params = list_datasets[i]["parameters"]
-                uid = get_hashuid(data=params)
+                uid = get_unique_hashuid(data=params, size=9, used=used_uids)
+                used_uids.add(uid)
                 list_hash.append(uid)
                 row = {"uid": uid, **params}
                 rows.append(row)
