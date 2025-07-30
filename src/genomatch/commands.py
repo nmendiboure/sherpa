@@ -796,7 +796,7 @@ class Run(AbstractCommand):
                     if RANK == 0:
                         print(message, flush=True)
                     if use_parallel:
-                        ut.parallel_rmtree(path, comm=COMM)
+                        ut.parallel_rmtree(path)
                     else:
                         if RANK == 0:
                             shutil.rmtree(path)

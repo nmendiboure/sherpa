@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
+import time
 import sys
 import tarfile
 from typing import Dict, Tuple, List
@@ -234,46 +235,48 @@ def merge_simulations(
         yaml.dump(lite_yaml_data, f, default_flow_style=False, sort_keys=False)
 
 
-def parallel_rmtree(path: str, comm=None):
-    """
-    Delete the contents of a large directory in parallel using MPI.
-    Only RANK 0 deletes the folder itself after contents are removed.
-    """
-    comm = comm or MPI.COMM_WORLD
+def parallel_rmtree(path: str, max_ranks: int = 16):
+    comm = MPI.COMM_WORLD
     rank = comm.Get_rank()
     size = comm.Get_size()
 
-    # Step 1: RANK 0 gathers all paths to delete
     all_items = []
     if rank == 0:
+        start = time.time()
         for root, dirs, files in os.walk(path, topdown=False):
             for name in files:
                 all_items.append(os.path.join(root, name))
             for name in dirs:
                 all_items.append(os.path.join(root, name))
+        print(f"[INFO] {len(all_items)} items to delete using {min(max_ranks, size)} ranks")
     all_items = comm.bcast(all_items, root=0)
 
-    # Step 2: Split work across ranks
-    items_for_rank = [p for i, p in enumerate(all_items) if i % size == rank]
+    # Work only if in allowed ranks
+    if rank < max_ranks:
+        # Active workers
+        items_for_me = [f for i, f in enumerate(all_items) if i % max_ranks == rank]
+        for f in items_for_me:
+            try:
+                os.remove(f) if os.path.isfile(f) else os.rmdir(f)
+            except Exception as e:
+                print(f"[RANK {rank}] Failed: {f} — {e}", flush=True)
 
-    # Step 3: Delete assigned files/directories
-    for item in items_for_rank:
-        try:
-            if os.path.isfile(item) or os.path.islink(item):
-                os.remove(item)
-            elif os.path.isdir(item):
-                os.rmdir(item)
-        except Exception as e:
-            print(f"[RANK {rank}] Failed to delete {item}: {e}", flush=True)
+    else:
+        # Inactive ranks — do nothing
+        pass
 
+    # All ranks participate in barrier, even idle ones
     comm.Barrier()
 
-    # Step 4: Final cleanup (remove top directory)
     if rank == 0:
         try:
             os.rmdir(path)
+            print(f"[INFO] Deleted root: {path}")
         except Exception as e:
-            print(f"[RANK 0] Failed to remove root folder {path}: {e}", flush=True)
+            print(f"[RANK 0] Failed to delete root folder: {e}")
+        end = time.time()
+        print(f"[INFO] Parallel deletion completed in {(end - start) * 1_000: .4f} ms", flush=True)
+
 
 
 def safe_uid_conversion(x):
