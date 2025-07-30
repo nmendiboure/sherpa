@@ -3,11 +3,11 @@ Utility functions for genomic sequence analysis and simulation accessories tasks
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
-import hashlib
-import tarfile
 import sys
+import tarfile
 from typing import Dict, Tuple, List
 
 import numpy as np
@@ -16,6 +16,7 @@ import yaml
 from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
+from mpi4py import MPI
 
 
 def check_if_exists(path: str) -> None:
@@ -231,6 +232,48 @@ def merge_simulations(
     }
     with open(os.path.join(output_dir, "config.yaml"), 'w', encoding='utf-8') as f:
         yaml.dump(lite_yaml_data, f, default_flow_style=False, sort_keys=False)
+
+
+def parallel_rmtree(path: str, comm=None):
+    """
+    Delete the contents of a large directory in parallel using MPI.
+    Only RANK 0 deletes the folder itself after contents are removed.
+    """
+    comm = comm or MPI.COMM_WORLD
+    rank = comm.Get_rank()
+    size = comm.Get_size()
+
+    # Step 1: RANK 0 gathers all paths to delete
+    all_items = []
+    if rank == 0:
+        for root, dirs, files in os.walk(path, topdown=False):
+            for name in files:
+                all_items.append(os.path.join(root, name))
+            for name in dirs:
+                all_items.append(os.path.join(root, name))
+    all_items = comm.bcast(all_items, root=0)
+
+    # Step 2: Split work across ranks
+    items_for_rank = [p for i, p in enumerate(all_items) if i % size == rank]
+
+    # Step 3: Delete assigned files/directories
+    for item in items_for_rank:
+        try:
+            if os.path.isfile(item) or os.path.islink(item):
+                os.remove(item)
+            elif os.path.isdir(item):
+                os.rmdir(item)
+        except Exception as e:
+            print(f"[RANK {rank}] Failed to delete {item}: {e}", flush=True)
+
+    comm.Barrier()
+
+    # Step 4: Final cleanup (remove top directory)
+    if rank == 0:
+        try:
+            os.rmdir(path)
+        except Exception as e:
+            print(f"[RANK 0] Failed to remove root folder {path}: {e}", flush=True)
 
 
 def safe_uid_conversion(x):

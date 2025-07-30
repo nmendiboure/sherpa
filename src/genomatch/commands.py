@@ -572,7 +572,9 @@ class Run(AbstractCommand):
 
     Usage:
         run  -f FASTA -k KMERUS -o OUTPUT -y YAML [-A] [-B INT] [-C] [--combinatorial]
-        [-E DATAFRAME...] [--keep-all-traj] [--keep-all-stats] [-M MANAGERS] [-S]
+        [-E DATAFRAME...] [-M MANAGERS] [-S]
+        [--keep-all] [--keep-all-traj] [--keep-all-stats] [--keep-all-occupancy]
+
 
     Arguments:
 
@@ -599,10 +601,17 @@ class Run(AbstractCommand):
                                                 re-run the existing simulations. At the end of the run, the new
                                                 simulations will be added to the existing dataframe in a merged batch.
 
+        -K, --keep-all                          Keep all individual files (occupancy, trajectories, statistics)
+                                                By default, they are removed once aggregated, to save space.
+                                                This arguments is a shortcut for the three following options:
+
         --keep-all-traj                         Keep all individual trajectories file (.npz)
                                                 By default, they are removed once aggregated, to save space.
 
         --keep-all-stats                        Keep all individual statistics (.yaml)
+                                                By default, they are removed once aggregated, to save space.
+
+        --keep-all-occupancy                    Keep all individual occupancy files (.npz)
                                                 By default, they are removed once aggregated, to save space.
 
         -M, --managers MANAGERS                 Number of managers for the MPI super run [default: 4]
@@ -616,7 +625,6 @@ class Run(AbstractCommand):
 
     def execute(self):
         if RANK == 0:
-
             yaml_data, genome, filament, donors, ksize, binning, path_to_outdir = (
                 prepare_simulation_data(self.args)
             )
@@ -730,6 +738,7 @@ class Run(AbstractCommand):
             simulation_dir = data_dirs["simu"]
             trajs_dir = data_dirs["trajs"]
             stats_dir = data_dirs["stats"]
+            occup_dir = data_dirs["occup"]
             
             Run.run_one_dataset(
                 n_cells=n_cells,
@@ -766,22 +775,40 @@ class Run(AbstractCommand):
 
             if RANK == 0:
                 print(f"Aggregation done for {uid}", flush=True)
-                if not self.args["--keep-all-traj"]:
-                    print("Removing individual trajectories", flush=True)
-                    shutil.rmtree(trajs_dir)
 
-                if not self.args["--keep-all-stats"]:
-                    print("Removing individual statistics", flush=True)
-                    shutil.rmtree(stats_dir)
+            # Define what to keep
+            to_keep = {
+                "--keep-all-traj": self.args["--keep-all"] or self.args["--keep-all-traj"],
+                "--keep-all-stats": self.args["--keep-all"] or self.args["--keep-all-stats"],
+                "--keep-all-occupancy": self.args["--keep-all"] or self.args["--keep-all-occupancy"]
+            }
 
-                if self.args["--compress"]:
-                    ut.compress(folder=simulation_dir, rm=True)
+            # Define paths and deletion logic
+            deletion_tasks = [
+                ("--keep-all-traj", trajs_dir, "Removing individual trajectories", True),
+                ("--keep-all-stats", stats_dir, "Removing individual statistics", True),
+                ("--keep-all-occupancy", occup_dir, "Removing individual occupancy", False)
+            ]
 
-        if RANK == 0:
-            if self.args["--compress"]:
+            # Perform deletions
+            for flag, path, message, use_parallel in deletion_tasks:
+                if not to_keep[flag]:
+                    if RANK == 0:
+                        print(message, flush=True)
+                    if use_parallel:
+                        ut.parallel_rmtree(path, comm=COMM)
+                    else:
+                        if RANK == 0:
+                            shutil.rmtree(path)
+
+            # If compressing, do it only on the master node
+            COMM.Barrier()
+            if RANK == 0 and self.args["--compress"]:
+                ut.compress(folder=simulation_dir, rm=True)
                 ut.write_extract_script(os.path.join(path_to_outdir, "extract.sh"))
-                
-            print(f"[DONE] :: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}")
+
+            if RANK == 0:
+                print(f"[DONE] :: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}")
 
     @staticmethod
     def run_one_dataset(
