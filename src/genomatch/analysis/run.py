@@ -92,7 +92,9 @@ def run_pipeline(
     }
 
     dlc_mat_storage = []
-    stats_file_storage = []
+    dloop_df_storage = []
+    summary_df_storage = []
+    both_df_storage = []
     with ProcessPoolExecutor(max_workers=n_threads) as executor:
         futures = [
             executor.submit(worker_load_simulation_data, simu, batch_dir, filament)
@@ -102,7 +104,11 @@ def run_pipeline(
                       desc=f"[LOADING SIMUS]".ljust(18), colour="cyan", ncols=120):
             simu, mat, df_stats, df_dloops = f.result()
             dlc_mat_storage.append((simu, mat))
-            stats_file_storage.append((simu, df_stats, df_dloops))
+            dloop_df_storage.append((simu, df_dloops))
+            summary_df_storage.append((simu, df_stats))
+            both_df_storage.append((simu, df_stats, df_dloops))
+
+    del df_dloops, df_stats
 
     print(f"Found {len(dlc_mat_storage)} simulations. Successfully loaded all simulation data.")
 
@@ -119,83 +125,111 @@ def run_pipeline(
 
     # 1. Calibration
     print("\n[STEP 1] Running calibration on experiments ...")
-    for don_id, don_name in enumerate(donors):
-        calib.main(
-            dlc_mat_list=dlc_mat_storage,
-            stats_df_list=stats_file_storage,
-            df_params=df_params,
-            exp_df_dlc=exp_dlc_df,
-            exp_df_dle=exp_dle_df,
-            num_workers=n_threads,
-            n_timepoints=n_timepoints,
-            changing_params=changing_params,
-            n_cells=n_cells,
-            donor_name=don_name,
-            donor_id=don_id,
-            dlc_dir=dlc_calib_dir,
-            dle_dir=dle_calib_dir,
-            plot=True,
-            plot_format=figure_format
-        )
+    # for don_id, don_name in enumerate(donors):
+    #     calib.main(
+    #         dlc_mat_list=dlc_mat_storage,
+    #         summary_list=summary_df_storage,
+    #         df_params=df_params,
+    #         exp_df_dlc=exp_dlc_df,
+    #         exp_df_dle=exp_dle_df,
+    #         num_workers=n_threads,
+    #         n_timepoints=n_timepoints,
+    #         changing_params=changing_params,
+    #         n_cells=n_cells,
+    #         donor_name=don_name,
+    #         donor_id=don_id,
+    #         dlc_dir=dlc_calib_dir,
+    #         dle_dir=dle_calib_dir,
+    #         plot=True,
+    #         plot_format=figure_format
+    #     )
 
 
     # 2. Stats Extraction
-    print("\n[STEP 2] Extracting simulation stats...")
-    stats.main(
-        stats_df_list=stats_file_storage,
-        n_cells=n_cells,
-        num_workers=n_threads,
-        donors=donors,
-        changing_params=changing_params,
-        output_dir=stats_dir,
-        df_params=df_params,
-        plot_format=figure_format
-    )
+    # print("\n[STEP 2] Extracting simulation stats...")
+    # stats.main(
+    #     list_of_df=both_df_storage,
+    #     n_cells=n_cells,
+    #     num_workers=n_threads,
+    #     donors=donors,
+    #     changing_params=changing_params,
+    #     output_dir=stats_dir,
+    #     df_params=df_params,
+    #     plot_format=figure_format
+    # )
 
     # 3. Sensitivity 1 (Sobol)
     print("\n[STEP 3.1] Running sensitivity analysis (Sobol, Delta, Range)...")
-    dloop_summary_path = os.path.join(stats_dir, "dloop_summary.tsv")
-    df_recomb_path = os.path.join(stats_dir, "recomb_summary.tsv")
-    df_dloop = pd.read_csv(dloop_summary_path, sep="\t", index_col=0)
-    df_recomb = pd.read_csv(df_recomb_path, sep="\t", index_col=0)
+    dloops_stats_path = os.path.join(stats_dir, "dloop_summary.tsv")
+    recomb_stats_path = os.path.join(stats_dir, "recomb_summary.tsv")
+    df_stats_dloops = pd.read_csv(dloops_stats_path, sep="\t", index_col=0)
+    df_stats_recomb = pd.read_csv(recomb_stats_path, sep="\t", index_col=0)
 
-    shared_cols = df_dloop.columns.intersection(df_recomb.columns)
-    df_all = pd.concat([df_dloop, df_recomb.drop(columns=shared_cols)], axis=1)
+    shared_cols = df_stats_dloops.columns.intersection(df_stats_recomb.columns)
+    df_stats_all = pd.concat(
+        [df_stats_dloops, df_stats_recomb.drop(columns=shared_cols)], axis=1
+    )
 
     params = list(changing_params.keys())
-
-    for don in donors:
-        for typ in ["dlc", "dle"]:
-            dir_ = dlc_calib_dir if typ == "dlc" else dle_calib_dir
-            df_calib = pd.read_csv(join(dir_, f"{typ}_calibration_{don}_scores.tsv"), sep="\t", index_col=0)
-            out_path = join(sensi_dir, f"sensitivity_on_{typ}_{don}_calib_score.tsv")
-            metrics_scores = [c for c in df_calib.columns if c.startswith("score")]
-            sensit.main(
-                df_calib,
-                output_path=out_path,
-                param_cols=params,
-                metric_cols=metrics_scores,
-            )
-
-    metrics = [c for c in df_all.columns if c not in params]
-    sensit.main(
-        df_all,
-        output_path=join(sensi_dir, f"sensibility_on_statistics.tsv"),
-        param_cols=params,
-        metric_cols=metrics,
-    )
-
-    # 5. Sensitivity 2 (ANOVA)
-    sensit.anova(
-        stats_df_list=stats_file_storage,
+    n_sample = 50
+    df_dloops_long_subsampled = sensit.build_long_df(
+        list_of_df=summary_df_storage,
         changing_params=changing_params,
-        output_dir=sensi_dir,
-        df_params=df_params
+        df_params=df_params,
+        n_sample=n_sample
     )
+
+    sensit.anova(
+        df_long=df_dloops_long_subsampled,
+        changing_params=changing_params,
+        output_path=join(sensi_dir, f"anova_on_dloop_stats_sub{50}.tsv"),
+    )
+
+    pass
+
+    # sensit.random_forest(
+    #     df=df_stats_summary_all,
+    #     output_path=join(sensi_dir, "RF_importance_on_individual_stats.tsv"),
+    #     param_cols=params
+    # )
+
+
+    # for don in donors:
+    #     for typ in ["dlc", "dle"]:
+    #         dir_ = dlc_calib_dir if typ == "dlc" else dle_calib_dir
+    #         df_calib = pd.read_csv(join(dir_, f"{typ}_calibration_{don}_scores.tsv"), sep="\t", index_col=0)
+    #         out_path = join(sensi_dir, f"sensitivity_on_{typ}_{don}_calib_score.tsv")
+    #         metrics_scores = [c for c in df_calib.columns if c.startswith("score")]
+    #         sensit.main(
+    #             df_calib,
+    #             output_path=out_path,
+    #             param_cols=params,
+    #             metric_cols=metrics_scores,
+    #         )
+
+    # sensit.main(
+    #     df_all,
+    #     output_path=join(sensi_dir, f"sensibility_on_statistics.tsv"),
+    #     param_cols=params,
+    #     metric_cols=stats_metrics,
+    # )
+
+    # 5. Sensitivity 2 (ANOVA & Random Forest)
+
+
+    # sensit.anova(
+    #     stats_df_list=stats_file_storage,
+    #     df_params=df_params,
+    #     changing_params=changing_params,
+    #     output_dir=sensi_dir,
+    #     n_sample=50,
+    # )
+
+
 
 if __name__ == "__main__":
     # Exemple pour WT DLC
-    root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-07-30-M"
+    root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-07-24-23-29-55-sub100-1"
 
     # DLC experiment data
     df_exp_dlc_1 = pd.DataFrame({

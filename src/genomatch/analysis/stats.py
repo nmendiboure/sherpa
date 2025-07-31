@@ -347,7 +347,7 @@ def worker_plot_heatmap(args: Tuple[pd.DataFrame, str, List[str], str, str, str,
 
 
 def main(
-        stats_df_list: List[Tuple[int, pd.DataFrame, pd.DataFrame]],
+        list_of_df: List[Tuple[int, pd.DataFrame, pd.DataFrame]],
         n_cells: int,
         donors: List[str],
         changing_params: Dict[str, List[float]],
@@ -372,7 +372,7 @@ def main(
     )
 
     with ProcessPoolExecutor(max_workers=num_workers) as executor:
-        futures = [executor.submit(fn, data) for data in stats_df_list]
+        futures = [executor.submit(fn, data) for data in list_of_df]
         for f in tqdm(as_completed(futures), total=len(futures),
                       desc=f"[STATISTICS]".ljust(18), colour="blue", ncols=120):
             simu, dloop_dict, recomb_dict = f.result()
