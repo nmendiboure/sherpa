@@ -158,72 +158,81 @@ def run_pipeline(
     #     plot_format=figure_format
     # )
 
-    # 3. Sensitivity 1 (Sobol)
-    print("\n[STEP 3.1] Running sensitivity analysis (Sobol, Delta, Range)...")
+    # 3. Sensitivity
+    print("\n[STEP 3.] Running sensitivity analysis")
     dloops_stats_path = os.path.join(stats_dir, "dloop_summary.tsv")
     recomb_stats_path = os.path.join(stats_dir, "recomb_summary.tsv")
     df_stats_dloops = pd.read_csv(dloops_stats_path, sep="\t", index_col=0)
     df_stats_recomb = pd.read_csv(recomb_stats_path, sep="\t", index_col=0)
 
-    shared_cols = df_stats_dloops.columns.intersection(df_stats_recomb.columns)
-    df_stats_all = pd.concat(
-        [df_stats_dloops, df_stats_recomb.drop(columns=shared_cols)], axis=1
-    )
-
     params = list(changing_params.keys())
-    n_sample = 50
-    df_dloops_long_subsampled = sensit.build_long_df(
+    n_samples = 20
+
+    print(f"\n[STEP 3.1] Sub-sampling ({n_samples} pts / simu) dloops data for ANOVA and RF importance...")
+    df_dloops_long_sub_sampled = sensit.build_long_df(
         list_of_df=summary_df_storage,
         changing_params=changing_params,
         df_params=df_params,
-        n_sample=n_sample
+        n_sample=n_samples
     )
 
+    print(f"\n[STEP 3.2] Anova on individual dloops data")
     sensit.anova(
-        df_long=df_dloops_long_subsampled,
+        df_long=df_dloops_long_sub_sampled,
         changing_params=changing_params,
-        output_path=join(sensi_dir, f"anova_on_dloop_stats_sub{50}.tsv"),
+        output_path=join(sensi_dir, f"anova_on_dloops_sub{n_samples}.tsv"),
     )
 
-    pass
+    print(f"\n[STEP 3.3] Random Forest importance on individual dloops data")
+    sensit.random_forest(
+        df=df_dloops_long_sub_sampled,
+        param_cols=params,
+        output_path=join(sensi_dir, f"RF_importance_on_dloops_sub{n_samples}.tsv")
+    )
 
-    # sensit.random_forest(
-    #     df=df_stats_summary_all,
-    #     output_path=join(sensi_dir, "RF_importance_on_individual_stats.tsv"),
-    #     param_cols=params
-    # )
+    print(f"\n[STEP 3.4] Random Forest importance on aggregated "
+          f"dloops data (those computed from statistics part)")
+    sensit.random_forest(
+        df=df_stats_dloops,
+        param_cols=params,
+        output_path=join(sensi_dir, "RF_importance_on_dloops_aggregated.tsv")
+    )
 
-
-    # for don in donors:
-    #     for typ in ["dlc", "dle"]:
-    #         dir_ = dlc_calib_dir if typ == "dlc" else dle_calib_dir
-    #         df_calib = pd.read_csv(join(dir_, f"{typ}_calibration_{don}_scores.tsv"), sep="\t", index_col=0)
-    #         out_path = join(sensi_dir, f"sensitivity_on_{typ}_{don}_calib_score.tsv")
-    #         metrics_scores = [c for c in df_calib.columns if c.startswith("score")]
-    #         sensit.main(
-    #             df_calib,
-    #             output_path=out_path,
-    #             param_cols=params,
-    #             metric_cols=metrics_scores,
-    #         )
-
-    # sensit.main(
-    #     df_all,
-    #     output_path=join(sensi_dir, f"sensibility_on_statistics.tsv"),
-    #     param_cols=params,
-    #     metric_cols=stats_metrics,
-    # )
-
-    # 5. Sensitivity 2 (ANOVA & Random Forest)
+    print(f"\n[STEP 3.5] Sub-sampling ({n_samples} pts / simu) recomb data for ANOVA and RF importance...")
+    sensit.random_forest(
+        df=df_stats_recomb,
+        param_cols=params,
+        output_path=join(sensi_dir, "RF_importance_on_recomb_aggregated.tsv")
+    )
 
 
-    # sensit.anova(
-    #     stats_df_list=stats_file_storage,
-    #     df_params=df_params,
-    #     changing_params=changing_params,
-    #     output_dir=sensi_dir,
-    #     n_sample=50,
-    # )
+    print(f"\n[STEP 3.6] Running sensitivity analysis on calibration scores")
+    print("It includes Sobol 1st order and total order, Delta Borgonovo, Range ratio.")
+    for don in donors:
+        for typ in ["dlc", "dle"]:
+            dir_ = dlc_calib_dir if typ == "dlc" else dle_calib_dir
+            df_calib = pd.read_csv(join(dir_, f"{typ}_calibration_{don}_scores.tsv"), sep="\t", index_col=0)
+            out_path = join(sensi_dir, f"sensitivity_on_{typ}_{don}_calib_score.tsv")
+            sensit.main(
+                df_calib,
+                output_path=out_path,
+                param_cols=params,
+                metric_cols=[c for c in df_calib.columns if "score" in c]
+            )
+
+    sensit.main(
+        df_stats_dloops,
+        output_path=join(sensi_dir, f"sensibility_on_dloops_aggregated.tsv"),
+        param_cols=params,
+        metric_cols=[c for c in df_stats_dloops.columns if c not in params or c not in ["uid", "n_cells"]]
+    )
+
+    sensit.main(
+        df_stats_recomb,
+        output_path=join(sensi_dir, f"sensibility_on_recomb_aggregated.tsv"),
+        param_cols=params,
+        metric_cols=[c for c in df_stats_recomb.columns if c not in params or c not in ["uid", "n_cells"]]
+    )
 
 
 
