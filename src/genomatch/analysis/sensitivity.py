@@ -1,34 +1,95 @@
-from os.path import join
 from typing import List, Tuple, Dict
 
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
 from scipy.stats import wasserstein_distance
-from statsmodels.formula.api import ols
-
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.inspection import permutation_importance
 from sklearn.preprocessing import StandardScaler
+from statsmodels.formula.api import ols
+
+
+def random_forest(
+    df: pd.DataFrame,
+    param_cols: List[str],
+    output_path: str,
+    metric_cols: List[str] = None,
+    n_estimators: int = 100,
+    max_depth: int = None,
+    n_jobs: int = -1,
+    random_state: int = 42,
+    scale_inputs: bool = False,
+):
+    """
+    Compute and save Random Forest permutation importance for each output metric.
+
+    Parameters:
+    - df: DataFrame (long format or aggregate)
+    - param_cols: list of input parameter column names
+    - output_path: output .tsv path
+    - metric_cols: list of metric/output columns to use (optional)
+    """
+
+    records = []
+    df = df.copy()
+
+    if metric_cols is None:
+        metric_cols = [c for c in df.columns if c not in param_cols and c not in ("uid", "cell_id")]
+
+    X = df[param_cols].copy()
+    if scale_inputs:
+        X = pd.DataFrame(StandardScaler().fit_transform(X), columns=param_cols)
+
+    for metric in metric_cols:
+        dfx = df.dropna(subset=[metric] + param_cols)
+        if dfx.shape[0] < 100:
+            continue
+
+        X_clean = X.loc[dfx.index]
+        y = dfx[metric].values
+
+        rf = RandomForestRegressor(
+            n_estimators=n_estimators,
+            max_depth=max_depth,
+            n_jobs=n_jobs,
+            random_state=random_state
+        )
+        rf.fit(X_clean, y)
+        result = permutation_importance(rf, X_clean, y, n_repeats=5, random_state=random_state, n_jobs=n_jobs)
+
+        for i, param in enumerate(param_cols):
+            records.append({
+                "metric": metric,
+                "param": param,
+                "importance_mean": round(result.importances_mean[i], 8),
+                "importance_std": round(result.importances_std[i], 8),
+                "n_obs": len(X_clean),
+            })
+
+    df_rf = pd.DataFrame.from_records(records)
+    df_rf = df_rf.sort_values(by=['metric', 'importance_mean'], ascending=[True, False])
+    df_rf.to_csv(output_path, sep="\t", index=False)
+    print(f"[RF] Results saved to {output_path}")
 
 
 def build_long_df(
-        stats_df_list,
+        list_of_df: List[Tuple[str, pd.DataFrame]],
         changing_params,
         df_params,
-        n_sample=50
+        n_sample=None
 ):
     all_rows = []
-    for simu, df_stats, _ in stats_df_list:
+    for simu, df, in list_of_df:
+        df = df.loc[[c for c in df.index if "dloop" in c], :]
         s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
-        df_stats.replace([np.inf, -np.inf, float('inf'), 'inf'], np.nan, inplace=True)
-        df_dloops = df_stats.loc[[c for c in df_stats.index if "dloop" in c]]
-        if df_dloops.shape[1] > n_sample:
-            df_dloops = df_dloops.sample(n=n_sample, axis=1, random_state=42)
-        for col in df_dloops.columns:
+        df.replace([np.inf, -np.inf, float('inf'), 'inf'], np.nan, inplace=True)
+        if df.shape[1] > n_sample and n_sample is not None:
+            df = df.sample(n=n_sample, axis=1, random_state=42)
+        for col in df.columns:
             row = {p: v for p, v in s_params.items()}
-            row.update(df_dloops[col].to_dict())
-            row['uid'] = simu
+            row.update(df[col].to_dict())
+            row['uid'] = int(simu)
             row['cell_id'] = col
             all_rows.append(row)
     df_long = pd.DataFrame(all_rows)
@@ -38,7 +99,7 @@ def build_long_df(
 def anova(
         df_long: pd.DataFrame,
         changing_params: Dict[str, List[float]],
-        output_dir: str,
+        output_path: str,
 ):
     """
     Compute multi-factor ANOVA on each simulation statistic using individual trajectories (cells).
@@ -46,9 +107,8 @@ def anova(
     """
     # Metadata
     changing_params_keys = list(changing_params.keys())
-    df_output_name = "ANOVA_summary.tsv"
 
-    # 1. For each statistic, do multifactorial ANOVA
+    #  For each statistic, do multifactorial ANOVA
     stats_cols = [c for c in df_long.columns if c not in ['uid', 'cell_id'] + changing_params_keys]
     records = []
     for stat in stats_cols:
@@ -68,7 +128,7 @@ def anova(
             F_value = row['F']
             p_value = row['PR(>F)']
             records.append({
-                'stat': stat,
+                'metric': stat,
                 'param': param,
                 'effect_sum_sq': round(effect_sum_sq, 8),
                 'total_sum_sq': round(total_sum_sq, 8),
@@ -77,8 +137,9 @@ def anova(
                 'p_value': round(p_value, 8)
             })
     df_out = pd.DataFrame.from_records(records)
-    df_out.to_csv(join(output_dir, df_output_name), sep='\t', index=False)
-    print(f"[ANOVA] summary saved to {join(output_dir, df_output_name)}")
+    df_out = df_out.sort_values(by=['metric', 'variance_explained'], ascending=[True, False])
+    df_out.to_csv(output_path, sep='\t', index=False)
+    print("[ANOVA] summary done.")
 
 
 def sobol_indices(df, param_cols, metric_cols):
@@ -222,13 +283,14 @@ def range_sensitivity(df, param_cols, metric_cols):
 def main(
         df,
         param_cols,
-        metric_cols,
-        output_path
+        output_path,
+        metric_cols
 ):
     """
     Compute and export Sobol, Borgonovo Delta, and Range Ratio sensitivity indices
     for all metrics and parameters in a single structured .tsv file.
     """
+
     sobol_df = sobol_indices(df, param_cols, metric_cols)
     delta_df = delta_borgonovo(df, param_cols, metric_cols)
     range_df = range_sensitivity(df, param_cols, metric_cols)
