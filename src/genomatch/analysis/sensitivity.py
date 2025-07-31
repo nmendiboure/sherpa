@@ -1,4 +1,4 @@
-from os.path import join, exists
+from os.path import join
 from typing import List, Tuple, Dict
 
 import numpy as np
@@ -7,13 +7,38 @@ import statsmodels.api as sm
 from scipy.stats import wasserstein_distance
 from statsmodels.formula.api import ols
 
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.inspection import permutation_importance
+from sklearn.preprocessing import StandardScaler
+
+
+def build_long_df(
+        stats_df_list,
+        changing_params,
+        df_params,
+        n_sample=50
+):
+    all_rows = []
+    for simu, df_stats, _ in stats_df_list:
+        s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
+        df_stats.replace([np.inf, -np.inf, float('inf'), 'inf'], np.nan, inplace=True)
+        df_dloops = df_stats.loc[[c for c in df_stats.index if "dloop" in c]]
+        if df_dloops.shape[1] > n_sample:
+            df_dloops = df_dloops.sample(n=n_sample, axis=1, random_state=42)
+        for col in df_dloops.columns:
+            row = {p: v for p, v in s_params.items()}
+            row.update(df_dloops[col].to_dict())
+            row['uid'] = simu
+            row['cell_id'] = col
+            all_rows.append(row)
+    df_long = pd.DataFrame(all_rows)
+    return df_long.apply(pd.to_numeric, errors="coerce")
+
 
 def anova(
-        stats_df_list: List[Tuple[int, pd.DataFrame, pd.DataFrame]],
+        df_long: pd.DataFrame,
         changing_params: Dict[str, List[float]],
-        df_params: pd.DataFrame,
         output_dir: str,
-        n_sample: int = 50
 ):
     """
     Compute multi-factor ANOVA on each simulation statistic using individual trajectories (cells).
@@ -23,30 +48,7 @@ def anova(
     changing_params_keys = list(changing_params.keys())
     df_output_name = "ANOVA_summary.tsv"
 
-    # 1. Assemble all data in a "long" format dataframe
-    all_rows = []
-    for simu, df_stats, _ in stats_df_list:
-        # Extract param values for this simulation
-        s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
-        df_stats.replace([np.inf, -np.inf, float('inf'), 'inf'], np.nan, inplace=True)
-        df_dloops = df_stats.loc[[c for c in df_stats.index if "dloop" in c]]
-
-        # If we have more than n_sample cells, sample randomly
-        if df_dloops.shape[1] > n_sample:
-            df_dloops = df_dloops.sample(n=n_sample, axis=1, random_state=42)
-
-        # Each row = one cell
-        for col in df_dloops.columns:
-            row = {p: v for p, v in s_params.items()}
-            row.update(df_dloops[col].to_dict())
-            row['uid'] = simu
-            row['cell_id'] = col
-            all_rows.append(row)
-
-    df_long = pd.DataFrame(all_rows)
-    df_long = df_long.apply(pd.to_numeric, errors="coerce")
-
-    # 2. For each statistic, do multifactorial ANOVA
+    # 1. For each statistic, do multifactorial ANOVA
     stats_cols = [c for c in df_long.columns if c not in ['uid', 'cell_id'] + changing_params_keys]
     records = []
     for stat in stats_cols:
@@ -77,7 +79,6 @@ def anova(
     df_out = pd.DataFrame.from_records(records)
     df_out.to_csv(join(output_dir, df_output_name), sep='\t', index=False)
     print(f"[ANOVA] summary saved to {join(output_dir, df_output_name)}")
-
 
 
 def sobol_indices(df, param_cols, metric_cols):
