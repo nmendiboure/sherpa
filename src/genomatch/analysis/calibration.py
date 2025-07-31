@@ -683,7 +683,7 @@ def process_single_dlc(
 
 
 def process_single_dle(
-    simu_data: Tuple[int, pd.DataFrame, pd.DataFrame],
+    summary_df_list: Tuple[int, pd.DataFrame],
     df_params: pd.DataFrame,
     changing_params: Dict[str, List[float]],
     donor_name: str,
@@ -694,7 +694,8 @@ def process_single_dle(
     plot: bool,
     plot_format: str
 ) -> Optional[Tuple[int, dict]]:
-    simu, df_stats, df_dloops = simu_data
+
+    simu, df_stats = summary_df_list
 
     s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
     recomb_t = df_stats.loc['t_recombination', :].values.astype(float)
@@ -878,7 +879,7 @@ def calib_dlc(
 
 
 def calib_dle(
-        stats_df_list: List[Tuple[int, pd.DataFrame, pd.DataFrame]],
+        summary_list: List[Tuple[int, pd.DataFrame]],
         n_timepoints: int,
         n_cells: int,
         changing_params: Dict[str, List[float]],
@@ -911,7 +912,7 @@ def calib_dle(
     )
 
     with ProcessPoolExecutor(max_workers=num_workers) as executor:
-        futures = [executor.submit(fn, item) for item in stats_df_list]
+        futures = [executor.submit(fn, item) for item in summary_list]
         for f in tqdm(as_completed(futures), total=len(futures),
                       desc=f"[DLE Calibration]".ljust(18), colour="red", ncols=120):
             result = f.result()
@@ -1000,7 +1001,7 @@ def calib_dle(
 
 def main(
     dlc_mat_list: List[Tuple[int, np.ndarray]],
-    stats_df_list: List[Tuple[int, pd.DataFrame, pd.DataFrame]],
+    summary_list: List[Tuple[int, pd.DataFrame]],
     df_params: pd.DataFrame,
     dlc_dir: str,
     dle_dir: str,
@@ -1034,7 +1035,7 @@ def main(
 
     print("DLE calibration...")
     calib_dle(
-        stats_df_list=stats_df_list,
+        summary_list=summary_list,
         n_timepoints=n_timepoints,
         n_cells=n_cells,
         changing_params=changing_params,
