@@ -1,5 +1,8 @@
 from typing import List, Tuple, Dict
 
+import os
+from os.path import join
+
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
@@ -280,7 +283,7 @@ def range_sensitivity(df, param_cols, metric_cols):
             })
     return pd.DataFrame.from_records(records)
 
-def main(
+def sensitivity_indices(
         df,
         param_cols,
         output_path,
@@ -314,3 +317,123 @@ def main(
 
     all_df.to_csv(output_path, sep='\t', index=False)
     print(f"[Sensitivity] Processed and saved to {output_path}")
+
+
+
+
+def main(
+    df_params: pd.DataFrame,
+    summary_df_storage: list,
+    df_stats_dloops: pd.DataFrame,
+    df_stats_recomb: pd.DataFrame,
+    donors: list,
+    dlc_calib_dir: str,
+    dle_calib_dir: str,
+    sensi_dir: str,
+    changing_params: dict,
+    n_samples: int = 20
+):
+    """
+    Full sensitivity analysis pipeline:
+    - ANOVA on individual dloop stats (subsampled)
+    - Random Forest importance on both individual and aggregated data
+    - Sobol, Borgonovo Delta, Range Ratio on all aggregated metrics and calibration scores
+    """
+
+    os.makedirs(sensi_dir, exist_ok=True)
+    param_cols = list(changing_params.keys())
+
+    # --- Subsample individual cell stats (dloops) ---
+    print(f"\n[SENSITIVITY 1] Subsampling {n_samples} cells per simulation for ANOVA and RF")
+    df_indiv_dloops = build_long_df(
+        list_of_df=summary_df_storage,
+        changing_params=changing_params,
+        df_params=df_params,
+        n_sample=n_samples
+    )
+
+    # --- ANOVA on individual stats ---
+    print("\n[SENSITIVITY 2] ANOVA on individual dloop data")
+    anova(
+        df_long=df_indiv_dloops,
+        changing_params=changing_params,
+        output_path=join(sensi_dir, f"anova_on_dloops_sub{n_samples}.tsv")
+    )
+
+    # --- Random Forest on individual stats ---
+    print("\n[SENSITIVITY 3] Random Forest on individual dloop data")
+    random_forest(
+        df=df_indiv_dloops,
+        param_cols=param_cols,
+        output_path=join(sensi_dir, f"RF_importance_on_dloops_sub{n_samples}.tsv")
+    )
+
+    # --- Random Forest on aggregated stats ---
+    print("\n[SENSITIVITY 4] Random Forest on aggregated dloop stats")
+    random_forest(
+        df=df_stats_dloops,
+        param_cols=param_cols,
+        output_path=join(sensi_dir, "RF_importance_on_dloops_aggregated.tsv")
+    )
+
+    print("\n[SENSITIVITY 5] Random Forest on aggregated recombination stats")
+    random_forest(
+        df=df_stats_recomb,
+        param_cols=param_cols,
+        output_path=join(sensi_dir, "RF_importance_on_recomb_aggregated.tsv")
+    )
+
+    # --- Random Forest on DLC & DLC scores ---
+    print("\n[SENSITIVITY 6] Random Forest on DLC & DLE scores")
+    # TODO : make it work with metrics score etc ..
+    # for don in donors:
+    #     for typ in ["dlc", "dle"]:
+    #         calib_dir = dlc_calib_dir if typ == "dlc" else dle_calib_dir
+    #         calib_path = join(calib_dir, f"{typ}_calibration_{don}_scores.tsv")
+    #         df_calib = pd.read_csv(calib_path, sep="\t", index_col=0)
+    #         out_path = join(sensi_dir, f"RF_importance_on_{typ}_{don}_calib_scores.tsv")
+    #         metric_cols = [c for c in df_calib.columns if "score" in c]
+    #         random_forest(
+    #             df=df_calib,
+    #             param_cols=param_cols,
+    #             output_path=out_path,
+    #             metric_cols=metric_cols
+    #         )
+
+
+    # --- Sobol, Delta, Range on calibration scores ---
+    print("\n[SENSITIVITY 7] Sensitivity on calibration scores (Sobol, Delta, Range)")
+    for don in donors:
+        for typ in ["dlc", "dle"]:
+            calib_dir = dlc_calib_dir if typ == "dlc" else dle_calib_dir
+            calib_path = join(calib_dir, f"{typ}_calibration_{don}_scores.tsv")
+            df_calib = pd.read_csv(calib_path, sep="\t", index_col=0)
+            out_path = join(sensi_dir, f"sensitivity_on_{typ}_{don}_calib_score.tsv")
+            metric_cols = [c for c in df_calib.columns if "score" in c]
+            sensitivity_indices(
+                df=df_calib,
+                param_cols=param_cols,
+                metric_cols=metric_cols,
+                output_path=out_path
+            )
+
+    # --- Sobol, Delta, Range on dloop and recombination aggregates ---
+    print("\n[SENSITIVITY 8] Sensitivity on aggregated dloop and recombination stats")
+    metric_cols_dloop = [c for c in df_stats_dloops.columns if c not in param_cols + ["uid", "n_cells"]]
+    metric_cols_recomb = [c for c in df_stats_recomb.columns if c not in param_cols + ["uid", "n_cells"]]
+
+    sensitivity_indices(
+        df=df_stats_dloops,
+        param_cols=param_cols,
+        metric_cols=metric_cols_dloop,
+        output_path=join(sensi_dir, "sensitivity_on_dloops_aggregated.tsv")
+    )
+
+    sensitivity_indices(
+        df=df_stats_recomb,
+        param_cols=param_cols,
+        metric_cols=metric_cols_recomb,
+        output_path=join(sensi_dir, "sensitivity_on_recomb_aggregated.tsv")
+    )
+
+    print("\nSensitivity analysis completed.")
