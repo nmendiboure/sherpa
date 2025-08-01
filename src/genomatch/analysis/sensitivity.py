@@ -1,18 +1,60 @@
-from typing import List, Tuple, Dict
-
 import os
 from os.path import join
+from pathlib import Path
+from typing import List, Tuple, Dict
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import seaborn as sns
 import statsmodels.api as sm
 from scipy.stats import wasserstein_distance
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.inspection import permutation_importance
+from sklearn.metrics import mean_squared_error, r2_score
 from sklearn.preprocessing import StandardScaler
 from statsmodels.formula.api import ols
-from sklearn.metrics import mean_squared_error, r2_score
 
+
+def plot_rf_heatmap(
+    df: pd.DataFrame,
+    value_col: str = "importance_rel",
+    title: str = "Random Forest Importance",
+    figsize: tuple = (10, 6),
+    cmap: str = "viridis",
+    sort_by_mean: bool = True,
+    log10: bool = False,
+    epsilon: float = 1e-6
+):
+    """
+    Plot a clean heatmap of metric x parameter sensitivity (linear or log10 scale).
+    """
+    pivot_df = df.pivot(index="metric", columns="param", values=value_col).fillna(0)
+
+    if log10:
+        pivot_df = np.log10(pivot_df + epsilon)
+
+    if sort_by_mean:
+        pivot_df = pivot_df.loc[
+            pivot_df.mean(axis=1).sort_values(ascending=False).index,
+            pivot_df.mean(axis=0).sort_values(ascending=False).index
+        ]
+
+    fig, ax = plt.subplots(figsize=figsize)
+    sns.heatmap(
+        pivot_df,
+        cmap=cmap,
+        fmt=".2f",
+        linewidths=0.5,
+        linecolor="white",
+        cbar_kws={"label": f"log10({value_col})" if log10 else value_col},
+        ax=ax
+    )
+    ax.set_title(title, fontsize=14, pad=12)
+    ax.tick_params(axis='x', rotation=90)
+    ax.tick_params(axis='y', rotation=0)
+    fig.tight_layout()
+    return fig, ax
 
 
 def random_forest(
@@ -26,17 +68,19 @@ def random_forest(
     random_state: int = 42,
     scale_inputs: bool = False,
     min_samples: int = 100,
+    plot_path: str = None
 ):
     """
     Compute and save Random Forest permutation importance for each output metric.
+    Optionally generate a clustered heatmap of relative importance.
 
     Parameters:
     - df: DataFrame (long format or aggregate)
     - param_cols: list of input parameter column names
     - output_path: output .tsv path
     - metric_cols: list of metric/output columns to use (optional)
+    - plot_path: path to save the clustered heatmap (if provided)
     """
-
     records = []
     df = df.copy()
 
@@ -66,14 +110,13 @@ def random_forest(
         rf.fit(X_clean, y)
         y_pred = rf.predict(X_clean)
 
-        # Performance metrics
         r2 = r2_score(y, y_pred)
         rmse = mean_squared_error(y, y_pred)
 
         result = permutation_importance(rf, X_clean, y, n_repeats=5, random_state=random_state, n_jobs=n_jobs)
 
         total_importance = result.importances_mean.sum()
-        ranks = result.importances_mean.argsort()[::-1]  # descending order
+        ranks = result.importances_mean.argsort()[::-1]
 
         for i, param in enumerate(param_cols):
             imp_mean = result.importances_mean[i]
@@ -96,12 +139,49 @@ def random_forest(
     df_rf = pd.DataFrame.from_records(records)
     if df_rf.empty:
         print(f"[RF] No valid data for Random Forest on {output_path}. Skipping.")
-        print("Try with more samples / simulations.")
         return
 
     df_rf = df_rf.sort_values(by=['metric', 'importance_mean'], ascending=[True, False])
     df_rf.to_csv(output_path, sep="\t", index=False)
     print(f"[RF] Results saved to {output_path}")
+
+    # --- Optional heatmap plot ---
+    if plot_path is not None:
+        try:
+            base_path = Path(plot_path)
+            suffix_keys = ["avg", "std", "median"]
+            if "dloop" in output_path:
+                for key in suffix_keys:
+                    sub_df = df_rf[df_rf["metric"].str.contains(key, case=False, na=False)]
+                    if sub_df.empty:
+                        continue
+
+                    title_base = f"RF Importance – {key}"
+                    for log in [False, True]:
+                        suffix = f"{key}_log10" if log else key
+                        sub_plot_path = base_path.with_name(f"{base_path.stem}_{suffix}{base_path.suffix}")
+                        fig, _ = plot_rf_heatmap(
+                            sub_df,
+                            value_col="importance_rel",
+                            title=title_base + (" (log)" if log else ""),
+                            log10=log
+                        )
+                        fig.savefig(sub_plot_path, bbox_inches="tight")
+                        print(f"[RF] Heatmap saved to {sub_plot_path}")
+            else:
+                for log in [False, True]:
+                    suffix = "log10" if log else "linear"
+                    full_path = base_path.with_name(f"{base_path.stem}_{suffix}{base_path.suffix}")
+                    fig, _ = plot_rf_heatmap(
+                        df_rf,
+                        value_col="importance_rel",
+                        title="RF Importance" + (" (log)" if log else ""),
+                        log10=log
+                    )
+                    fig.savefig(full_path, bbox_inches="tight")
+                    print(f"[RF] Heatmap saved to {full_path}")
+        except Exception as e:
+            print(f"[RF] Failed to generate heatmaps: {e}")
 
 
 def build_long_df(
@@ -346,8 +426,6 @@ def sensitivity_indices(
     print(f"[Sensitivity] Processed and saved to {output_path}")
 
 
-
-
 def main(
     df_params: pd.DataFrame,
     summary_df_storage: list,
@@ -392,14 +470,16 @@ def main(
     random_forest(
         df=df_stats_dloops,
         param_cols=param_cols,
-        output_path=join(sensi_dir, "RF_importance_on_dloops_aggregated.tsv")
+        output_path=join(sensi_dir, "RF_importance_on_dloops_aggregated.tsv"),
+        plot_path=join(sensi_dir, "RF_importance_on_dloops_aggregated.png")
     )
 
     print("\n[SENSITIVITY 4] Random Forest on aggregated recombination stats")
     random_forest(
         df=df_stats_recomb,
         param_cols=param_cols,
-        output_path=join(sensi_dir, "RF_importance_on_recomb_aggregated.tsv")
+        output_path=join(sensi_dir, "RF_importance_on_recomb_aggregated.tsv"),
+        plot_path=join(sensi_dir, "RF_importance_on_recomb_aggregated.png")
     )
 
     # --- Random Forest on DLC & DLC scores ---
@@ -420,6 +500,7 @@ def main(
                 output_path=out_path,
                 metric_cols=metric_cols,
                 min_samples=100,
+                plot_path=join(sensi_dir, f"RF_importance_on_{typ}_{don}_calib_scores.png")
             )
 
 
