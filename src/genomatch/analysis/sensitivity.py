@@ -18,11 +18,12 @@ def random_forest(
     param_cols: List[str],
     output_path: str,
     metric_cols: List[str] = None,
-    n_estimators: int = 100,
+    n_estimators: int = 500,
     max_depth: int = None,
     n_jobs: int = -1,
     random_state: int = 42,
     scale_inputs: bool = False,
+    min_samples: int = 100,
 ):
     """
     Compute and save Random Forest permutation importance for each output metric.
@@ -40,13 +41,15 @@ def random_forest(
     if metric_cols is None:
         metric_cols = [c for c in df.columns if c not in param_cols and c not in ("uid", "cell_id")]
 
+    df = df[param_cols + metric_cols].copy()
+
     X = df[param_cols].copy()
     if scale_inputs:
         X = pd.DataFrame(StandardScaler().fit_transform(X), columns=param_cols)
 
     for metric in metric_cols:
         dfx = df.dropna(subset=[metric] + param_cols)
-        if dfx.shape[0] < 100:
+        if dfx.shape[0] < min_samples:
             continue
 
         X_clean = X.loc[dfx.index]
@@ -71,6 +74,11 @@ def random_forest(
             })
 
     df_rf = pd.DataFrame.from_records(records)
+    if df_rf.empty:
+        print(f"[RF] No valid data for Random Forest on {output_path}. Skipping.")
+        print("Try with more samples / simulations.")
+        return
+
     df_rf = df_rf.sort_values(by=['metric', 'importance_mean'], ascending=[True, False])
     df_rf.to_csv(output_path, sep="\t", index=False)
     print(f"[RF] Results saved to {output_path}")
@@ -385,20 +393,20 @@ def main(
 
     # --- Random Forest on DLC & DLC scores ---
     print("\n[SENSITIVITY 6] Random Forest on DLC & DLE scores")
-    # TODO : make it work with metrics score etc ..
-    # for don in donors:
-    #     for typ in ["dlc", "dle"]:
-    #         calib_dir = dlc_calib_dir if typ == "dlc" else dle_calib_dir
-    #         calib_path = join(calib_dir, f"{typ}_calibration_{don}_scores.tsv")
-    #         df_calib = pd.read_csv(calib_path, sep="\t", index_col=0)
-    #         out_path = join(sensi_dir, f"RF_importance_on_{typ}_{don}_calib_scores.tsv")
-    #         metric_cols = [c for c in df_calib.columns if "score" in c]
-    #         random_forest(
-    #             df=df_calib,
-    #             param_cols=param_cols,
-    #             output_path=out_path,
-    #             metric_cols=metric_cols
-    #         )
+    for don in donors:
+        for typ in ["dlc", "dle"]:
+            calib_dir = dlc_calib_dir if typ == "dlc" else dle_calib_dir
+            calib_path = join(calib_dir, f"{typ}_calibration_{don}_scores.tsv")
+            df_calib = pd.read_csv(calib_path, sep="\t", index_col=0)
+            out_path = join(sensi_dir, f"RF_importance_on_{typ}_{don}_calib_scores.tsv")
+            metric_cols = [c for c in df_calib.columns if "score" in c]
+            random_forest(
+                df=df_calib,
+                param_cols=param_cols,
+                output_path=out_path,
+                metric_cols=metric_cols,
+                min_samples=100,
+            )
 
 
     # --- Sobol, Delta, Range on calibration scores ---
