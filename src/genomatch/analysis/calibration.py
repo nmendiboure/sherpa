@@ -17,6 +17,7 @@ from matplotlib.ticker import ScalarFormatter
 from scipy.interpolate import interp1d
 from scipy.optimize import curve_fit
 from scipy.signal import convolve
+from scipy.stats import ks_2samp
 
 import genomatch.utils as utils
 
@@ -634,9 +635,10 @@ def process_single_dlc(
     exp_df: pd.DataFrame,
     output_dir: str,
     n_timepoints: int,
-    plot: bool,
+    plot_fit: bool,
+    plot_score: bool,
     plot_format: str,
-) -> Tuple[int, dict]:
+) -> Tuple[int, dict, int]:
 
     simu, aggr = simu_aggr
     s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
@@ -647,11 +649,11 @@ def process_single_dlc(
     best_fit = find_best_fit(
         mat=mat,
         kernel_size=default_kernel,
-        plot_path=os.path.join(best_fit_dir, f"{simu}_{donor_name}_best_fit.{plot_format}") if plot else None,
+        plot_path=os.path.join(best_fit_dir, f"{simu}_{donor_name}_best_fit.{plot_format}") if plot_fit else None,
     )
 
     if not isinstance(best_fit["fit_func"], str):
-        return simu, {**s_params, **best_fit}
+        return simu, {**s_params, **best_fit}, 0
 
     # compute fitted curve
     deg = int(best_fit['fit_func'].split('_')[1][0])
@@ -675,10 +677,10 @@ def process_single_dlc(
         simu_id=simu,
         typ="DLC",
         label="DLC Proportion (Mean ± SD)",
-        plot_path=os.path.join(scores_plot_dir, f"{simu}_{donor_name}_scores_dlc.{plot_format}") if plot else None,
+        plot_path=os.path.join(scores_plot_dir, f"{simu}_{donor_name}_scores_dlc.{plot_format}") if plot_score else None,
     )
 
-    return simu, {**s_params, **best_fit, **features, "n_pass": n_success, **scores}
+    return simu, {**s_params, **best_fit, **features, "n_pass": n_success, **scores}, 1
 
 
 
@@ -692,8 +694,9 @@ def process_single_dle(
     exp_df: pd.DataFrame,
     output_dir: str,
     plot: bool,
-    plot_format: str
-) -> Optional[Tuple[int, dict]]:
+    plot_format: str,
+    ks_threshold: float = 0.3
+) -> Optional[Tuple[int, dict, int]]:
 
     simu, df_stats = summary_df_list
 
@@ -709,12 +712,21 @@ def process_single_dle(
     if n_recombined == 0:
         return None
 
+    # ECDF computation
     normed_t = valid_t / n_timepoints
     sorted_t = np.sort(normed_t)
     y = np.arange(1, n_recombined + 1) / n_cells
-
     interp_func = interp1d(sorted_t, y, kind='previous', bounds_error=False, fill_value=(0.0, y[-1]))
     ecdf_simulated = interp_func(np.linspace(0, 1, n_timepoints))
+
+    # Expected ECDF
+    ecdf_exp = exp_df["mean"].to_numpy()
+
+    # --- KS Test ---
+    stat, pval = ks_2samp(ecdf_simulated, ecdf_exp)
+    if stat > ks_threshold:
+        return simu, {**s_params, "n_pass": 0}, 0
+
 
     scores_plot_dir = os.path.join(output_dir, "scores_plots")
     os.makedirs(scores_plot_dir, exist_ok=True)
@@ -734,7 +746,7 @@ def process_single_dle(
         plot_path=os.path.join(scores_plot_dir, f"{simu}_{donor_name}_scores_dle.{plot_format}") if plot else None,
     )
 
-    return simu, {**s_params, "n_pass": n_success, **scores}
+    return simu, {**s_params, "n_pass": n_success, **scores}, 1
 
 
 def calib_dlc(
@@ -758,6 +770,12 @@ def calib_dlc(
     os.makedirs(best_fit_dir, exist_ok=True)
     os.makedirs(scores_plot_dir, exist_ok=True)
 
+    if len(dlc_mat_list) > 1000 and plot:
+        plot_fit = False
+    else:
+        plot_fit = plot
+
+
     # Parallel section
     res = {}
     fn = partial(
@@ -770,20 +788,29 @@ def calib_dlc(
         exp_df=exp_df,
         output_dir=output_dir,
         n_timepoints=n_timepoints,
-        plot=plot,
+        plot_fit=plot_fit,
+        plot_score=plot,
         plot_format=plot_format,
     )
 
+    n_valid = 0
     with ProcessPoolExecutor(max_workers=num_workers) as executor:
         futures = [executor.submit(fn, item) for item in dlc_mat_list]
         for f in tqdm(as_completed(futures), total=len(futures),
                       desc=f"[DLC Calibration]".ljust(18), colour="green", ncols=120):
-            simu, result = f.result()
-            res[simu] = result
+            simu, result, v = f.result()
+            if v > 0:
+                n_valid += v
+                res[simu] = result
 
     # ---------------------------
     # Rank simulations
     # -----------------------------
+
+    if n_valid == 0:
+        print(f"No simulation where good enough to form a solid dataframe for further analysis")
+        return
+
 
     df_fit = utils.rank_simulations(
         res,
@@ -819,7 +846,7 @@ def calib_dlc(
     n_params = len(changing_params)
     if n_params > 3:
         print("Cannot plot scores fitting results if there are more than 3 parameters of interest"
-              "cause of too many combinations to compute.")
+              " cause of too many combinations to compute.")
 
     elif n_params < 2:
         print("Not enough parameters of interest to plot score fitting results.")
@@ -890,6 +917,7 @@ def calib_dle(
         num_workers: int,
         plot: bool = False,
         plot_format: str = "pdf",
+        ks_threshold: float = 0.3
 ) -> None:
 
     df_output_name = f"dle_calibration_{donor_name}_scores.tsv"
@@ -909,16 +937,23 @@ def calib_dle(
         output_dir=output_dir,
         plot=plot,
         plot_format=plot_format,
+        ks_threshold=ks_threshold,
     )
 
+    n_valid = 0
     with ProcessPoolExecutor(max_workers=num_workers) as executor:
         futures = [executor.submit(fn, item) for item in summary_list]
         for f in tqdm(as_completed(futures), total=len(futures),
                       desc=f"[DLE Calibration]".ljust(18), colour="red", ncols=120):
-            result = f.result()
-            if result is not None:
-                simu, result_dict = result
-                res[simu] = result_dict
+            simu, result, v = f.result()
+            if v > 0:
+                n_valid += v
+                res[simu] = result
+
+    if n_valid == 0:
+        print(f"No simulation passed the ks test with threshold: {ks_threshold}")
+        print(f"Try with more simulation or by increasing the ks threshold")
+        return
 
     # Ranking and export
     df_fit = utils.rank_simulations(
@@ -928,6 +963,7 @@ def calib_dle(
             ('score_sum', 'ascending'),
         ],
     )
+
 
     df_fit.to_csv(output_path, sep='\t', index=True)
     print(f"Saved calibration results to {output_path}")
@@ -947,7 +983,7 @@ def calib_dle(
     n_params = len(changing_params)
     if n_params > 3:
         print("Cannot plot scores fitting results if there are more than 3 parameters of interest"
-              "cause of too many combinations to compute.")
+              " cause of too many combinations to compute.")
 
     elif n_params < 2:
         print("Not enough parameters of interest to plot scores fitting results.")
@@ -1011,6 +1047,7 @@ def main(
     donor_name: str,
     donor_id: int,
     exp_df_dlc: pd.DataFrame,
+    ks_threshold: float,
     exp_df_dle: pd.DataFrame,
     num_workers: int = 1,
     plot=True,
@@ -1046,4 +1083,5 @@ def main(
         num_workers=num_workers,
         plot=plot,
         plot_format=plot_format,
+        ks_threshold=ks_threshold
     )

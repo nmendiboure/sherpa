@@ -125,38 +125,39 @@ def run_pipeline(
 
     # 1. Calibration
     print("\n[STEP 1] Running calibration on experiments ...")
-    # for don_id, don_name in enumerate(donors):
-    #     calib.main(
-    #         dlc_mat_list=dlc_mat_storage,
-    #         summary_list=summary_df_storage,
-    #         df_params=df_params,
-    #         exp_df_dlc=exp_dlc_df,
-    #         exp_df_dle=exp_dle_df,
-    #         num_workers=n_threads,
-    #         n_timepoints=n_timepoints,
-    #         changing_params=changing_params,
-    #         n_cells=n_cells,
-    #         donor_name=don_name,
-    #         donor_id=don_id,
-    #         dlc_dir=dlc_calib_dir,
-    #         dle_dir=dle_calib_dir,
-    #         plot=True,
-    #         plot_format=figure_format
-    #     )
+    for don_id, don_name in enumerate(donors):
+        calib.main(
+            dlc_mat_list=dlc_mat_storage,
+            summary_list=summary_df_storage,
+            df_params=df_params,
+            exp_df_dlc=exp_dlc_df,
+            exp_df_dle=exp_dle_df,
+            num_workers=n_threads,
+            n_timepoints=n_timepoints,
+            changing_params=changing_params,
+            n_cells=n_cells,
+            donor_name=don_name,
+            donor_id=don_id,
+            dlc_dir=dlc_calib_dir,
+            dle_dir=dle_calib_dir,
+            ks_threshold=1/3,
+            plot=True,
+            plot_format=figure_format
+        )
 
 
     # 2. Stats Extraction
-    # print("\n[STEP 2] Extracting simulation stats...")
-    # stats.main(
-    #     list_of_df=both_df_storage,
-    #     n_cells=n_cells,
-    #     num_workers=n_threads,
-    #     donors=donors,
-    #     changing_params=changing_params,
-    #     output_dir=stats_dir,
-    #     df_params=df_params,
-    #     plot_format=figure_format
-    # )
+    print("\n[STEP 2] Extracting simulation stats...")
+    stats.main(
+        list_of_df=both_df_storage,
+        n_cells=n_cells,
+        num_workers=n_threads,
+        donors=donors,
+        changing_params=changing_params,
+        output_dir=stats_dir,
+        df_params=df_params,
+        plot_format=figure_format
+    )
 
     # 3. Sensitivity
     print("\n[STEP 3] Running sensitivity analysis")
@@ -164,7 +165,7 @@ def run_pipeline(
     recomb_stats_path = os.path.join(stats_dir, "recomb_summary.tsv")
     df_stats_dloops = pd.read_csv(dloops_stats_path, sep="\t", index_col=0)
     df_stats_recomb = pd.read_csv(recomb_stats_path, sep="\t", index_col=0)
-
+    n_samples = min(int(1e6 / len(dlc_mat_storage)), 50)
     sensit.main(
         df_params=df_params,
         summary_df_storage=summary_df_storage,
@@ -175,13 +176,14 @@ def run_pipeline(
         dle_calib_dir=dle_calib_dir,
         sensi_dir=sensi_dir,
         changing_params=changing_params,
-        n_samples=20,
+        n_samples=n_samples,
     )
 
 
 if __name__ == "__main__":
     # Exemple pour WT DLC
-    root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-07-24-23-29-55-sub100-1"
+    # root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-07-24-23-29-55"
+    root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-07-30-M"
 
     # DLC experiment data
     df_exp_dlc_1 = pd.DataFrame({
