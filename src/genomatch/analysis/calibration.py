@@ -696,7 +696,7 @@ def process_single_dle(
     plot: bool,
     plot_format: str,
     ks_threshold: float = 0.3
-) -> Optional[Tuple[int, dict, int]]:
+) -> Tuple[int, dict, int]:
 
     simu, df_stats = summary_df_list
 
@@ -710,7 +710,7 @@ def process_single_dle(
     n_recombined = len(valid_t)
 
     if n_recombined == 0:
-        return None
+        return 0, {}, 0
 
     # ECDF computation
     normed_t = valid_t / n_timepoints
