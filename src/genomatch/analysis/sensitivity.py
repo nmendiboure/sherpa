@@ -11,6 +11,8 @@ from sklearn.ensemble import RandomForestRegressor
 from sklearn.inspection import permutation_importance
 from sklearn.preprocessing import StandardScaler
 from statsmodels.formula.api import ols
+from sklearn.metrics import mean_squared_error, r2_score
+
 
 
 def random_forest(
@@ -18,7 +20,7 @@ def random_forest(
     param_cols: List[str],
     output_path: str,
     metric_cols: List[str] = None,
-    n_estimators: int = 500,
+    n_estimators: int = 200,
     max_depth: int = None,
     n_jobs: int = -1,
     random_state: int = 42,
@@ -62,15 +64,33 @@ def random_forest(
             random_state=random_state
         )
         rf.fit(X_clean, y)
+        y_pred = rf.predict(X_clean)
+
+        # Performance metrics
+        r2 = r2_score(y, y_pred)
+        rmse = mean_squared_error(y, y_pred)
+
         result = permutation_importance(rf, X_clean, y, n_repeats=5, random_state=random_state, n_jobs=n_jobs)
 
+        total_importance = result.importances_mean.sum()
+        ranks = result.importances_mean.argsort()[::-1]  # descending order
+
         for i, param in enumerate(param_cols):
+            imp_mean = result.importances_mean[i]
+            imp_std = result.importances_std[i]
+            imp_rel = imp_mean / (total_importance + 1e-12)
+            rank = list(ranks).index(i) + 1
+
             records.append({
                 "metric": metric,
                 "param": param,
-                "importance_mean": round(result.importances_mean[i], 8),
-                "importance_std": round(result.importances_std[i], 8),
-                "n_obs": len(X_clean),
+                "importance_mean": round(imp_mean, 8),
+                "importance_std": round(imp_std, 8),
+                "importance_rel": round(imp_rel, 6),
+                "importance_rank": rank,
+                "r2_score": round(r2, 6),
+                "rmse": round(rmse, 6),
+                "n_obs": len(X_clean)
             })
 
     df_rf = pd.DataFrame.from_records(records)
@@ -187,7 +207,6 @@ def sobol_indices(df, param_cols, metric_cols):
                 'n_obs': n_obs,
             })
 
-    df_sobol = pd.DataFrame.from_records(records)
     return pd.DataFrame.from_records(records)
 
 def delta_borgonovo(df, param_cols, metric_cols, n_bins=10):
@@ -339,7 +358,7 @@ def main(
     dle_calib_dir: str,
     sensi_dir: str,
     changing_params: dict,
-    n_samples: int = 20
+    n_samples: int = 100
 ):
     """
     Full sensitivity analysis pipeline:
@@ -415,6 +434,9 @@ def main(
         for typ in ["dlc", "dle"]:
             calib_dir = dlc_calib_dir if typ == "dlc" else dle_calib_dir
             calib_path = join(calib_dir, f"{typ}_calibration_{don}_scores.tsv")
+            if not os.path.exists(calib_path):
+                print(f"[Warning] Calibration scores file {calib_path} does not exist. Skipping.")
+                continue
             df_calib = pd.read_csv(calib_path, sep="\t", index_col=0)
             out_path = join(sensi_dir, f"sensitivity_on_{typ}_{don}_calib_score.tsv")
             metric_cols = [c for c in df_calib.columns if "score" in c]
