@@ -371,7 +371,7 @@ def main(
     param_cols = list(changing_params.keys())
 
     # --- Subsample individual cell stats (dloops) ---
-    print(f"\n[SENSITIVITY 1] Subsampling {n_samples} cells per simulation for ANOVA and RF")
+    print(f"\n[SENSITIVITY 1] Subsampling {n_samples} cells per simulation for ANOVA")
     df_indiv_dloops = build_long_df(
         list_of_df=summary_df_storage,
         changing_params=changing_params,
@@ -387,23 +387,15 @@ def main(
         output_path=join(sensi_dir, f"anova_on_dloops_sub{n_samples}.tsv")
     )
 
-    # --- Random Forest on individual stats ---
-    print("\n[SENSITIVITY 3] Random Forest on individual dloop data")
-    random_forest(
-        df=df_indiv_dloops,
-        param_cols=param_cols,
-        output_path=join(sensi_dir, f"RF_importance_on_dloops_sub{n_samples}.tsv")
-    )
-
     # --- Random Forest on aggregated stats ---
-    print("\n[SENSITIVITY 4] Random Forest on aggregated dloop stats")
+    print("\n[SENSITIVITY 3] Random Forest on aggregated dloop stats")
     random_forest(
         df=df_stats_dloops,
         param_cols=param_cols,
         output_path=join(sensi_dir, "RF_importance_on_dloops_aggregated.tsv")
     )
 
-    print("\n[SENSITIVITY 5] Random Forest on aggregated recombination stats")
+    print("\n[SENSITIVITY 4] Random Forest on aggregated recombination stats")
     random_forest(
         df=df_stats_recomb,
         param_cols=param_cols,
@@ -411,11 +403,14 @@ def main(
     )
 
     # --- Random Forest on DLC & DLC scores ---
-    print("\n[SENSITIVITY 6] Random Forest on DLC & DLE scores")
+    print("\n[SENSITIVITY 5] Random Forest on DLC & DLE scores")
     for don in donors:
         for typ in ["dlc", "dle"]:
             calib_dir = dlc_calib_dir if typ == "dlc" else dle_calib_dir
             calib_path = join(calib_dir, f"{typ}_calibration_{don}_scores.tsv")
+            if not os.path.exists(calib_path):
+                print(f"[Warning] Calibration scores file {calib_path} does not exist. Skipping.")
+                continue
             df_calib = pd.read_csv(calib_path, sep="\t", index_col=0)
             out_path = join(sensi_dir, f"RF_importance_on_{typ}_{don}_calib_scores.tsv")
             metric_cols = [c for c in df_calib.columns if "score" in c]
@@ -429,7 +424,7 @@ def main(
 
 
     # --- Sobol, Delta, Range on calibration scores ---
-    print("\n[SENSITIVITY 7] Sensitivity on calibration scores (Sobol, Delta, Range)")
+    print("\n[SENSITIVITY 6] Sensitivity on calibration scores (Sobol, Delta, Range)")
     for don in donors:
         for typ in ["dlc", "dle"]:
             calib_dir = dlc_calib_dir if typ == "dlc" else dle_calib_dir
@@ -448,7 +443,7 @@ def main(
             )
 
     # --- Sobol, Delta, Range on dloop and recombination aggregates ---
-    print("\n[SENSITIVITY 8] Sensitivity on aggregated dloop and recombination stats")
+    print("\n[SENSITIVITY 7] Sensitivity on aggregated dloop and recombination stats")
     metric_cols_dloop = [c for c in df_stats_dloops.columns if c not in param_cols + ["uid", "n_cells"]]
     metric_cols_recomb = [c for c in df_stats_recomb.columns if c not in param_cols + ["uid", "n_cells"]]
 

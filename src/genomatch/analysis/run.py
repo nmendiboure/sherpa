@@ -1,17 +1,17 @@
 import os
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from os.path import join
 from typing import Tuple
 
 import numpy as np
 import pandas as pd
 import yaml
-
-from concurrent.futures import ProcessPoolExecutor, as_completed
 from tqdm import tqdm
 
 import genomatch.analysis.calibration as calib
 import genomatch.analysis.sensitivity as sensit
 import genomatch.analysis.stats as stats
+
 
 def worker_load_simulation_data(
     simu: int,
@@ -48,6 +48,7 @@ def run_pipeline(
     # 0. extract required data from the batch directory
     # Load simulation identifiers
     print("\n[STEP 0] Get all available simulations ...")
+
     # -- Optimized scan of batch_dir --
     params_path = None
     yaml_path = None
@@ -109,7 +110,6 @@ def run_pipeline(
             both_df_storage.append((simu, df_stats, df_dloops))
 
     del df_dloops, df_stats
-
     print(f"Found {len(dlc_mat_storage)} simulations. Successfully loaded all simulation data.")
 
 
