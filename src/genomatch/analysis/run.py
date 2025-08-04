@@ -240,10 +240,10 @@ if __name__ == "__main__":
     to_do = [
         # "calib_dlc",
         # "calib_dle",
-        "stats",
-        "sensitivity",
-        "anova",
-        "random forest",
+        # "stats",
+        # "sensitivity",
+        # "anova",
+        # "random forest",
         "summarize impact"
     ]
 
