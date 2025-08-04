@@ -1052,36 +1052,40 @@ def main(
     num_workers: int = 1,
     plot=True,
     plot_format: str = "pdf",
+    do_calib_dlc: bool = True,
+    do_calib_dle: bool = True
 ):
 
     print(f"Starting calibration for donor {donor_name} (ID: {donor_id})...")
-    print("DLC calibration...")
-    calib_dlc(
-        dlc_mat_list=dlc_mat_list,
-        df_params=df_params,
-        output_dir=dlc_dir,
-        n_timepoints=n_timepoints,
-        changing_params=changing_params,
-        donor_name=donor_name,
-        donor_id=donor_id,
-        exp_df=exp_df_dlc,
-        num_workers=num_workers,
-        plot=plot,
-        plot_format=plot_format,
-    )
+    if do_calib_dlc:
+        print("DLC calibration...")
+        calib_dlc(
+                dlc_mat_list=dlc_mat_list,
+                df_params=df_params,
+                output_dir=dlc_dir,
+                n_timepoints=n_timepoints,
+                changing_params=changing_params,
+                donor_name=donor_name,
+                donor_id=donor_id,
+                exp_df=exp_df_dlc,
+                num_workers=num_workers,
+                plot=plot,
+                plot_format=plot_format,
+            )
 
-    print("DLE calibration...")
-    calib_dle(
-        summary_list=summary_list,
-        n_timepoints=n_timepoints,
-        n_cells=n_cells,
-        changing_params=changing_params,
-        df_params=df_params,
-        output_dir=dle_dir,
-        donor_name=donor_name,
-        exp_df=exp_df_dle,
-        num_workers=num_workers,
-        plot=plot,
-        plot_format=plot_format,
-        ks_threshold=ks_threshold
-    )
+    if do_calib_dle:
+        print("DLE calibration...")
+        calib_dle(
+            summary_list=summary_list,
+            n_timepoints=n_timepoints,
+            n_cells=n_cells,
+            changing_params=changing_params,
+            df_params=df_params,
+            output_dir=dle_dir,
+            donor_name=donor_name,
+            exp_df=exp_df_dle,
+            num_workers=num_workers,
+            plot=plot,
+            plot_format=plot_format,
+            ks_threshold=ks_threshold
+        )
