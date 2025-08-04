@@ -129,6 +129,7 @@ def mask_reverse_sequence(
 def merge_simulations(
         batches_list: List[str],
         output_dir: str,
+        move_files: bool = False
 ):
 
     # Consistency checks
@@ -219,7 +220,10 @@ def merge_simulations(
             print(f"[SKIP] {simu_name} already exists in destination.")
             continue
 
-        shutil.copytree(p_simu, dst_path)
+        if move_files:
+            shutil.move(p_simu, dst_path)
+        else:
+            shutil.copytree(p_simu, dst_path, dirs_exist_ok=True)
 
     df_merged.sort_values(by="uid", inplace=True)
     df_merged.reset_index(drop=True, inplace=True)
