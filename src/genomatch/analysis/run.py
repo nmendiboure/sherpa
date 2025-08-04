@@ -36,8 +36,9 @@ def run_pipeline(
     batch_dir: str,
     exp_dlc_df: pd.DataFrame,
     exp_dle_df: pd.DataFrame,
+    analysis_type: list[str],
     figure_format: str = 'pdf',
-    n_threads: int = 16
+    n_threads: int = 16,
 ):
     """
     Orchestrate the full pipeline: calibration -> stats extraction -> sensitivity analysis
@@ -140,24 +141,27 @@ def run_pipeline(
             donor_id=don_id,
             dlc_dir=dlc_calib_dir,
             dle_dir=dle_calib_dir,
-            ks_threshold=1/3,
+            ks_threshold=0.35,
             plot=True,
-            plot_format=figure_format
+            plot_format=figure_format,
+            do_calib_dlc=True if "calib_dlc" in analysis_type else False,
+            do_calib_dle=True if "calib_dle" in analysis_type else False
         )
 
 
     # 2. Stats Extraction
     print("\n[STEP 2] Extracting simulation stats...")
-    stats.main(
-        list_of_df=both_df_storage,
-        n_cells=n_cells,
-        num_workers=n_threads,
-        donors=donors,
-        changing_params=changing_params,
-        output_dir=stats_dir,
-        df_params=df_params,
-        plot_format=figure_format
-    )
+    if "stats" in analysis_type:
+        stats.main(
+            list_of_df=both_df_storage,
+            n_cells=n_cells,
+            num_workers=n_threads,
+            donors=donors,
+            changing_params=changing_params,
+            output_dir=stats_dir,
+            df_params=df_params,
+            plot_format=figure_format
+        )
 
     # 3. Sensitivity
     print("\n[STEP 3] Running sensitivity analysis")
@@ -165,7 +169,7 @@ def run_pipeline(
     recomb_stats_path = os.path.join(stats_dir, "recomb_summary.tsv")
     df_stats_dloops = pd.read_csv(dloops_stats_path, sep="\t", index_col=0)
     df_stats_recomb = pd.read_csv(recomb_stats_path, sep="\t", index_col=0)
-    n_samples = min(int(1e6 / len(dlc_mat_storage)), 50)
+    n_samples = min(int(1e6 / len(dlc_mat_storage)), 120)
     sensit.main(
         df_params=df_params,
         summary_df_storage=summary_df_storage,
@@ -183,7 +187,7 @@ def run_pipeline(
 if __name__ == "__main__":
     # Exemple pour WT DLC
     # root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-07-24-23-29-55"
-    root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-07-30-M"
+    root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
 
     # DLC experiment data
     df_exp_dlc_1 = pd.DataFrame({
@@ -229,10 +233,20 @@ if __name__ == "__main__":
         "sd": [0.08275, 0.08275, 0.08275, 0.08275, 0.08275],
     })
 
+    to_do = [
+        # "calib_dlc",
+        # "calib_dle",
+        # "stats",
+        # "sensitivity",
+        # "anova"
+        "random forest",
+    ]
+
     run_pipeline(
         batch_dir=root_dir,
         exp_dlc_df=df_exp_dlc_4,
         exp_dle_df=df_exp_dle_2,
         figure_format='png',
-        n_threads=32
+        n_threads=32,
+        analysis_type=to_do
     )

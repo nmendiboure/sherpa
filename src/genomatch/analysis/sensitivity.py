@@ -149,7 +149,11 @@ def random_forest(
     if plot_path is not None:
         try:
             base_path = Path(plot_path)
-            suffix_keys = ["avg", "std", "median"]
+            suffix_keys = [
+                "avg",
+                # "std",
+                # "median"
+            ]
             if "dloop" in output_path:
                 for key in suffix_keys:
                     sub_df = df_rf[df_rf["metric"].str.contains(key, case=False, na=False)]
@@ -436,7 +440,10 @@ def main(
     dle_calib_dir: str,
     sensi_dir: str,
     changing_params: dict,
-    n_samples: int = 100
+    n_samples: int = 100,
+    do_anova: bool = True,
+    do_rf: bool = True,
+    do_sensit_indices: bool = True
 ):
     """
     Full sensitivity analysis pipeline:
@@ -446,100 +453,119 @@ def main(
     """
 
     os.makedirs(sensi_dir, exist_ok=True)
+    os.makedirs(join(sensi_dir, "plots"), exist_ok=True)
     param_cols = list(changing_params.keys())
-
+    
+    step: int = 0
+    
     # --- Subsample individual cell stats (dloops) ---
-    print(f"\n[SENSITIVITY 1] Subsampling {n_samples} cells per simulation for ANOVA")
-    df_indiv_dloops = build_long_df(
-        list_of_df=summary_df_storage,
-        changing_params=changing_params,
-        df_params=df_params,
-        n_sample=n_samples
-    )
+    print(f"\n[SENSITIVITY {step}] Subsampling {n_samples} cells per simulation for ANOVA")
+    df_long_path = join(sensi_dir, f"subsampled_{n_samples}_individual_dloops.tsv")
+    if not os.path.exists(df_long_path):
+        df_long = build_long_df(
+            list_of_df=summary_df_storage,
+            changing_params=changing_params,
+            df_params=df_params,
+            n_sample=n_samples
+        )
+        df_long.to_csv(df_long_path, sep="\t", index=False)
+    else:
+        df_long = pd.read_csv(df_long_path, sep="\t")
+        
+    step += 1
 
     # --- ANOVA on individual stats ---
-    print("\n[SENSITIVITY 2] ANOVA on individual dloop data")
-    anova(
-        df_long=df_indiv_dloops,
-        changing_params=changing_params,
-        output_path=join(sensi_dir, f"anova_on_dloops_sub{n_samples}.tsv")
-    )
+    if do_anova:
+        print(f"\n[SENSITIVITY {step}] ANOVA on individual dloop data")
+        anova(
+            df_long=df_long,
+            changing_params=changing_params,
+            output_path=join(sensi_dir, f"anova_on_dloops_sub{n_samples}.tsv")
+        )
+        step += 1
 
     # --- Random Forest on aggregated stats ---
-    print("\n[SENSITIVITY 3] Random Forest on aggregated dloop stats")
-    random_forest(
-        df=df_stats_dloops,
-        param_cols=param_cols,
-        output_path=join(sensi_dir, "RF_importance_on_dloops_aggregated.tsv"),
-        plot_path=join(sensi_dir, "RF_importance_on_dloops_aggregated.png")
-    )
+    if do_rf:
+        print(f"\n[SENSITIVITY {step}] Random Forest on aggregated dloop stats")
+        random_forest(
+            df=df_stats_dloops,
+            param_cols=param_cols,
+            output_path=join(sensi_dir, "RF_importance_on_dloops_aggregated.tsv"),
+            plot_path=join(sensi_dir, "plots", "RF_importance_on_dloops_aggregated.png")
+        )
+        step += 1
 
-    print("\n[SENSITIVITY 4] Random Forest on aggregated recombination stats")
-    random_forest(
-        df=df_stats_recomb,
-        param_cols=param_cols,
-        output_path=join(sensi_dir, "RF_importance_on_recomb_aggregated.tsv"),
-        plot_path=join(sensi_dir, "RF_importance_on_recomb_aggregated.png")
-    )
+        print(f"\n[SENSITIVITY {step}] Random Forest on aggregated recombination stats")
+        random_forest(
+            df=df_stats_recomb,
+            param_cols=param_cols,
+            output_path=join(sensi_dir, "RF_importance_on_recomb_aggregated.tsv"),
+            plot_path=join(sensi_dir, "plots", "RF_importance_on_recomb_aggregated.png")
+        )
+        step += 1
 
-    # --- Random Forest on DLC & DLC scores ---
-    print("\n[SENSITIVITY 5] Random Forest on DLC & DLE scores")
-    for don in donors:
-        for typ in ["dlc", "dle"]:
-            calib_dir = dlc_calib_dir if typ == "dlc" else dle_calib_dir
-            calib_path = join(calib_dir, f"{typ}_calibration_{don}_scores.tsv")
-            if not os.path.exists(calib_path):
-                print(f"[Warning] Calibration scores file {calib_path} does not exist. Skipping.")
-                continue
-            df_calib = pd.read_csv(calib_path, sep="\t", index_col=0)
-            out_path = join(sensi_dir, f"RF_importance_on_{typ}_{don}_calib_scores.tsv")
-            metric_cols = [c for c in df_calib.columns if "score" in c]
-            random_forest(
-                df=df_calib,
-                param_cols=param_cols,
-                output_path=out_path,
-                metric_cols=metric_cols,
-                min_samples=100,
-                plot_path=join(sensi_dir, f"RF_importance_on_{typ}_{don}_calib_scores.png")
-            )
+        # --- Random Forest on DLC & DLC scores ---
+        print(f"\n[SENSITIVITY {step}] Random Forest on DLC & DLE scores")
+        for don in donors:
+            for typ in ["dlc", "dle"]:
+                calib_dir = dlc_calib_dir if typ == "dlc" else dle_calib_dir
+                calib_path = join(calib_dir, f"{typ}_calibration_{don}_scores.tsv")
+                if not os.path.exists(calib_path):
+                    print(f"[Warning] Calibration scores file {calib_path} does not exist. Skipping.")
+                    continue
+                df_calib = pd.read_csv(calib_path, sep="\t", index_col=0)
+                out_path = join(sensi_dir, f"RF_importance_on_{typ}_{don}_calib_scores.tsv")
+                metric_cols = [c for c in df_calib.columns if "score" in c]
+                random_forest(
+                    df=df_calib,
+                    param_cols=param_cols,
+                    output_path=out_path,
+                    metric_cols=metric_cols,
+                    min_samples=50,
+                    plot_path=join(sensi_dir, "plots", f"RF_importance_on_{typ}_{don}_calib_scores.png")
+                )
+        step += 1
 
-
-    # --- Sobol, Delta, Range on calibration scores ---
-    print("\n[SENSITIVITY 6] Sensitivity on calibration scores (Sobol, Delta, Range)")
-    for don in donors:
-        for typ in ["dlc", "dle"]:
-            calib_dir = dlc_calib_dir if typ == "dlc" else dle_calib_dir
-            calib_path = join(calib_dir, f"{typ}_calibration_{don}_scores.tsv")
-            if not os.path.exists(calib_path):
-                print(f"[Warning] Calibration scores file {calib_path} does not exist. Skipping.")
-                continue
-            df_calib = pd.read_csv(calib_path, sep="\t", index_col=0)
-            out_path = join(sensi_dir, f"sensitivity_on_{typ}_{don}_calib_score.tsv")
-            metric_cols = [c for c in df_calib.columns if "score" in c]
-            sensitivity_indices(
-                df=df_calib,
-                param_cols=param_cols,
-                metric_cols=metric_cols,
-                output_path=out_path
-            )
-
-    # --- Sobol, Delta, Range on dloop and recombination aggregates ---
-    print("\n[SENSITIVITY 7] Sensitivity on aggregated dloop and recombination stats")
-    metric_cols_dloop = [c for c in df_stats_dloops.columns if c not in param_cols + ["uid", "n_cells"]]
-    metric_cols_recomb = [c for c in df_stats_recomb.columns if c not in param_cols + ["uid", "n_cells"]]
-
-    sensitivity_indices(
-        df=df_stats_dloops,
-        param_cols=param_cols,
-        metric_cols=metric_cols_dloop,
-        output_path=join(sensi_dir, "sensitivity_on_dloops_aggregated.tsv")
-    )
-
-    sensitivity_indices(
-        df=df_stats_recomb,
-        param_cols=param_cols,
-        metric_cols=metric_cols_recomb,
-        output_path=join(sensi_dir, "sensitivity_on_recomb_aggregated.tsv")
-    )
-
-    print("\nSensitivity analysis completed.")
+    if do_sensit_indices:
+        # --- Sobol, Delta, Range on calibration scores ---
+        print(f"\n[SENSITIVITY {step}] Sensitivity on calibration scores (Sobol, Delta, Range)")
+        for don in donors:
+            for typ in ["dlc", "dle"]:
+                calib_dir = dlc_calib_dir if typ == "dlc" else dle_calib_dir
+                calib_path = join(calib_dir, f"{typ}_calibration_{don}_scores.tsv")
+                if not os.path.exists(calib_path):
+                    print(f"[Warning] Calibration scores file {calib_path} does not exist. Skipping.")
+                    continue
+                df_calib = pd.read_csv(calib_path, sep="\t", index_col=0)
+                out_path = join(sensi_dir, f"sensitivity_on_{typ}_{don}_calib_score.tsv")
+                metric_cols = [c for c in df_calib.columns if "score" in c]
+                sensitivity_indices(
+                    df=df_calib,
+                    param_cols=param_cols,
+                    metric_cols=metric_cols,
+                    output_path=out_path
+                )
+        step += 1
+    
+        # --- Sobol, Delta, Range on dloop and recombination aggregates ---
+        print(f"\n[SENSITIVITY {step}] Sensitivity on aggregated dloop and recombination stats")
+        metric_cols_dloop = [c for c in df_stats_dloops.columns if c not in param_cols + ["uid", "n_cells"]]
+        metric_cols_recomb = [c for c in df_stats_recomb.columns if c not in param_cols + ["uid", "n_cells"]]
+    
+        sensitivity_indices(
+            df=df_stats_dloops,
+            param_cols=param_cols,
+            metric_cols=metric_cols_dloop,
+            output_path=join(sensi_dir, "sensitivity_on_dloops_aggregated.tsv")
+        )
+    
+        sensitivity_indices(
+            df=df_stats_recomb,
+            param_cols=param_cols,
+            metric_cols=metric_cols_recomb,
+            output_path=join(sensi_dir, "sensitivity_on_recomb_aggregated.tsv")
+        )
+        
+        step += 1
+    
+        print("\nSensitivity analysis completed.")
