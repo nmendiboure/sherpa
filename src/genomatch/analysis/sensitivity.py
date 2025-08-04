@@ -490,7 +490,7 @@ def summarize_top_parameters(
     # Count how many methods contributed
     method_cols = ["rf_importance", "anova_var_exp", "sobol", "delta", "range"]
     df_summary["n_methods"] = df_summary[method_cols].notna().sum(axis=1)
-    df_summary = df_summary[df_summary["n_methods"] > 1]
+    df_summary = df_summary[df_summary["n_methods"] > 2]
 
     # Rename column for consistency
     df_summary.rename(columns={"metric_normalized": "metric"}, inplace=True)
@@ -650,7 +650,7 @@ def main(
         rf_df = pd.read_csv(join(sensi_dir, "RF_importance_on_dloops_aggregated.tsv"), sep="\t")
         anova_df = pd.read_csv(join(sensi_dir, f"anova_on_dloops_sub{n_samples}.tsv"), sep="\t")
         sensitivity_df = pd.read_csv(join(sensi_dir, "sensitivity_on_dloops_aggregated.tsv"), sep="\t")
-        top_n = 3
+        top_n = 5
         summary_df = summarize_top_parameters(
             rf_df=rf_df,
             anova_df=anova_df,
