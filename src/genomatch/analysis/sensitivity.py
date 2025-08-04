@@ -1,4 +1,5 @@
 import os
+import re
 from os.path import join
 from pathlib import Path
 from typing import List, Tuple, Dict
@@ -14,6 +15,132 @@ from sklearn.inspection import permutation_importance
 from sklearn.metrics import mean_squared_error, r2_score
 from sklearn.preprocessing import StandardScaler
 from statsmodels.formula.api import ols
+
+
+def anova(
+        df_long: pd.DataFrame,
+        changing_params: Dict[str, List[float]],
+        output_path: str,
+):
+    """
+    Compute multi-factor ANOVA on each simulation statistic using individual trajectories (cells).
+    Output: One summary .tsv per statistic with F, p-value, variance explained for each parameter.
+    """
+    # Metadata
+    changing_params_keys = list(changing_params.keys())
+
+    #  For each statistic, do multifactorial ANOVA
+    stats_cols = [c for c in df_long.columns if c not in ['uid', 'cell_id'] + changing_params_keys]
+    records = []
+    for stat in stats_cols:
+        dfx = df_long.dropna(subset=[stat] + changing_params_keys)
+        dfx = dfx.loc[:, ['uid', 'cell_id'] + changing_params_keys + [stat]]
+
+        # Build formula: stat ~ C(param1) + C(param2) + ...
+        formula = f"{stat} ~ " + " + ".join([f"C({p})" for p in changing_params_keys])
+        model = ols(formula, data=dfx).fit()
+        anova_res = sm.stats.anova_lm(model, typ=2)
+
+        for param in changing_params_keys:
+            row = anova_res.loc[f"C({param})"]
+            effect_sum_sq = row['sum_sq']
+            total_sum_sq = anova_res['sum_sq'].sum()
+            variance_explained = effect_sum_sq / (total_sum_sq + 1e-12)
+            F_value = row['F']
+            p_value = row['PR(>F)']
+            records.append({
+                'metric': stat,
+                'param': param,
+                'effect_sum_sq': round(effect_sum_sq, 8),
+                'total_sum_sq': round(total_sum_sq, 8),
+                'variance_explained': round(variance_explained, 8),
+                'F_statistic': round(F_value, 8),
+                'p_value': round(p_value, 8)
+            })
+    df_out = pd.DataFrame.from_records(records)
+    df_out = df_out.sort_values(by=['metric', 'variance_explained'], ascending=[True, False])
+    df_out.to_csv(output_path, sep='\t', index=False)
+    print("[ANOVA] summary done.")
+
+def build_long_df(
+        list_of_df: List[Tuple[str, pd.DataFrame]],
+        changing_params,
+        df_params,
+        n_sample=None
+):
+    all_rows = []
+    for simu, df, in list_of_df:
+        df = df.loc[[c for c in df.index if "dloop" in c], :]
+        s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
+        df.replace([np.inf, -np.inf, float('inf'), 'inf'], np.nan, inplace=True)
+        if df.shape[1] > n_sample and n_sample is not None:
+            df = df.sample(n=n_sample, axis=1, random_state=42)
+        for col in df.columns:
+            row = {p: v for p, v in s_params.items()}
+            row.update(df[col].to_dict())
+            row['uid'] = int(simu)
+            row['cell_id'] = col
+            all_rows.append(row)
+    df_long = pd.DataFrame(all_rows)
+    return df_long.apply(pd.to_numeric, errors="coerce")
+
+
+def delta_borgonovo(df, param_cols, metric_cols, n_bins=10):
+    """
+    Compute Borgonovo's delta index, a global sensitivity measure that captures
+    how much a parameter affects the entire distribution of an output, not just its average.
+
+    In other words, Delta measures whether changing a parameter alters not only the mean
+    (average) value of your result, but also the spread, shape, or overall pattern
+    of possible outcomes.
+
+    Method (simple version):
+    ------------------------
+    For each value (or range) of a parameter, we look at the distribution of the output metric.
+    We then compare this conditional distribution to the overall distribution of the output
+    using the Wasserstein (Earth Mover's) score—a way of quantifying how "different"
+    two distributions are.
+
+    The delta index is the average of these scores, normalized so that:
+        - A delta close to 0 means the parameter has little or no effect on the output's distribution.
+        - A delta close to 1 means that changing the parameter leads to large changes in the
+          distribution (not just in the mean, but in spread, shape, or probability of extreme outcomes).
+
+    This makes delta particularly useful for detecting complex or nonlinear effects of a parameter,
+    including cases where the parameter changes the variability or risk of extreme events,
+    not just the central tendency.
+    """
+
+    records = []
+    for metric in metric_cols:
+        dfx = df.dropna(subset=[metric] + param_cols)
+        y = dfx[metric].values
+        hist_bins = np.histogram_bin_edges(y, bins=n_bins)
+        bin_centers = 0.5 * (hist_bins[:-1] + hist_bins[1:])
+        for param in param_cols:
+            grouped = dfx.groupby(param)[metric]
+            scores = []
+            global_hist, _ = np.histogram(y, bins=hist_bins, density=True)
+            global_hist = global_hist / (np.sum(global_hist) + 1e-12)
+            for name, group in grouped:
+                if group.shape[0] < 2:
+                    continue
+                group_hist, _ = np.histogram(group, bins=hist_bins, density=True)
+                group_hist = group_hist / (np.sum(group_hist) + 1e-12)
+                # Use bin_centers as “positions”
+                dist = wasserstein_distance(bin_centers, bin_centers, u_weights=global_hist, v_weights=group_hist)
+                # Optionally normalize by total_range, to bound delta between 0 and 1
+                dist = dist / (np.ptp(y) + 1e-12)
+                scores.append(dist)
+            delta = np.mean(scores) if scores else np.nan
+            records.append({
+                'metric': metric,
+                'param': param,
+                'delta_borgonovo': delta,
+                'n_levels': grouped.ngroups,
+                'n_obs': dfx.shape[0],
+            })
+    return pd.DataFrame.from_records(records)
 
 
 def plot_rf_heatmap(
@@ -188,167 +315,6 @@ def random_forest(
             print(f"[RF] Failed to generate heatmaps: {e}")
 
 
-def build_long_df(
-        list_of_df: List[Tuple[str, pd.DataFrame]],
-        changing_params,
-        df_params,
-        n_sample=None
-):
-    all_rows = []
-    for simu, df, in list_of_df:
-        df = df.loc[[c for c in df.index if "dloop" in c], :]
-        s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
-        df.replace([np.inf, -np.inf, float('inf'), 'inf'], np.nan, inplace=True)
-        if df.shape[1] > n_sample and n_sample is not None:
-            df = df.sample(n=n_sample, axis=1, random_state=42)
-        for col in df.columns:
-            row = {p: v for p, v in s_params.items()}
-            row.update(df[col].to_dict())
-            row['uid'] = int(simu)
-            row['cell_id'] = col
-            all_rows.append(row)
-    df_long = pd.DataFrame(all_rows)
-    return df_long.apply(pd.to_numeric, errors="coerce")
-
-
-def anova(
-        df_long: pd.DataFrame,
-        changing_params: Dict[str, List[float]],
-        output_path: str,
-):
-    """
-    Compute multi-factor ANOVA on each simulation statistic using individual trajectories (cells).
-    Output: One summary .tsv per statistic with F, p-value, variance explained for each parameter.
-    """
-    # Metadata
-    changing_params_keys = list(changing_params.keys())
-
-    #  For each statistic, do multifactorial ANOVA
-    stats_cols = [c for c in df_long.columns if c not in ['uid', 'cell_id'] + changing_params_keys]
-    records = []
-    for stat in stats_cols:
-        dfx = df_long.dropna(subset=[stat] + changing_params_keys)
-        dfx = dfx.loc[:, ['uid', 'cell_id'] + changing_params_keys + [stat]]
-
-        # Build formula: stat ~ C(param1) + C(param2) + ...
-        formula = f"{stat} ~ " + " + ".join([f"C({p})" for p in changing_params_keys])
-        model = ols(formula, data=dfx).fit()
-        anova_res = sm.stats.anova_lm(model, typ=2)
-
-        for param in changing_params_keys:
-            row = anova_res.loc[f"C({param})"]
-            effect_sum_sq = row['sum_sq']
-            total_sum_sq = anova_res['sum_sq'].sum()
-            variance_explained = effect_sum_sq / (total_sum_sq + 1e-12)
-            F_value = row['F']
-            p_value = row['PR(>F)']
-            records.append({
-                'metric': stat,
-                'param': param,
-                'effect_sum_sq': round(effect_sum_sq, 8),
-                'total_sum_sq': round(total_sum_sq, 8),
-                'variance_explained': round(variance_explained, 8),
-                'F_statistic': round(F_value, 8),
-                'p_value': round(p_value, 8)
-            })
-    df_out = pd.DataFrame.from_records(records)
-    df_out = df_out.sort_values(by=['metric', 'variance_explained'], ascending=[True, False])
-    df_out.to_csv(output_path, sep='\t', index=False)
-    print("[ANOVA] summary done.")
-
-
-def sobol_indices(df, param_cols, metric_cols):
-    """
-    Compute first-order and total-order Sobol indices for each parameter and metric.
-
-    S1: Variance explained by parameter alone.
-    ST: Variance explained by parameter + all its interactions.
-    """
-    records = []
-    for metric in metric_cols:
-        dfx = df.dropna(subset=[metric] + param_cols)
-        y = dfx[metric].values
-        var_y = np.nanvar(y)
-        n_obs = dfx.shape[0]
-        for param in param_cols:
-            n_levels = dfx[param].nunique()
-            # S1
-            means_by_p = dfx.groupby(param)[metric].mean()
-            s1 = np.nanvar(means_by_p.values) / (var_y + 1e-12)
-            # ST
-            others = [p for p in param_cols if p != param]
-            if others:
-                means_by_others = dfx.groupby(others)[metric].mean()
-                st = max(0, 1 - (np.nanvar(means_by_others.values) / (var_y + 1e-12)))
-            else:
-                st = np.nan
-            records.append({
-                'metric': metric,
-                'param': param,
-                'sobol_first_order_index': s1,
-                'sobol_total_order_index': st,
-                'n_levels': n_levels,
-                'n_obs': n_obs,
-            })
-
-    return pd.DataFrame.from_records(records)
-
-def delta_borgonovo(df, param_cols, metric_cols, n_bins=10):
-    """
-    Compute Borgonovo's delta index, a global sensitivity measure that captures
-    how much a parameter affects the entire distribution of an output, not just its average.
-
-    In other words, Delta measures whether changing a parameter alters not only the mean
-    (average) value of your result, but also the spread, shape, or overall pattern
-    of possible outcomes.
-
-    Method (simple version):
-    ------------------------
-    For each value (or range) of a parameter, we look at the distribution of the output metric.
-    We then compare this conditional distribution to the overall distribution of the output
-    using the Wasserstein (Earth Mover's) score—a way of quantifying how "different"
-    two distributions are.
-
-    The delta index is the average of these scores, normalized so that:
-        - A delta close to 0 means the parameter has little or no effect on the output's distribution.
-        - A delta close to 1 means that changing the parameter leads to large changes in the
-          distribution (not just in the mean, but in spread, shape, or probability of extreme outcomes).
-
-    This makes delta particularly useful for detecting complex or nonlinear effects of a parameter,
-    including cases where the parameter changes the variability or risk of extreme events,
-    not just the central tendency.
-    """
-
-    records = []
-    for metric in metric_cols:
-        dfx = df.dropna(subset=[metric] + param_cols)
-        y = dfx[metric].values
-        hist_bins = np.histogram_bin_edges(y, bins=n_bins)
-        bin_centers = 0.5 * (hist_bins[:-1] + hist_bins[1:])
-        for param in param_cols:
-            grouped = dfx.groupby(param)[metric]
-            scores = []
-            global_hist, _ = np.histogram(y, bins=hist_bins, density=True)
-            global_hist = global_hist / (np.sum(global_hist) + 1e-12)
-            for name, group in grouped:
-                if group.shape[0] < 2:
-                    continue
-                group_hist, _ = np.histogram(group, bins=hist_bins, density=True)
-                group_hist = group_hist / (np.sum(group_hist) + 1e-12)
-                # Use bin_centers as “positions”
-                dist = wasserstein_distance(bin_centers, bin_centers, u_weights=global_hist, v_weights=group_hist)
-                # Optionally normalize by total_range, to bound delta between 0 and 1
-                dist = dist / (np.ptp(y) + 1e-12)
-                scores.append(dist)
-            delta = np.mean(scores) if scores else np.nan
-            records.append({
-                'metric': metric,
-                'param': param,
-                'delta_borgonovo': delta,
-                'n_levels': grouped.ngroups,
-                'n_obs': dfx.shape[0],
-            })
-    return pd.DataFrame.from_records(records)
 
 def range_sensitivity(df, param_cols, metric_cols):
     """
@@ -394,6 +360,7 @@ def range_sensitivity(df, param_cols, metric_cols):
             })
     return pd.DataFrame.from_records(records)
 
+
 def sensitivity_indices(
         df,
         param_cols,
@@ -430,6 +397,111 @@ def sensitivity_indices(
     print(f"[Sensitivity] Processed and saved to {output_path}")
 
 
+def sobol_indices(df, param_cols, metric_cols):
+    """
+    Compute first-order and total-order Sobol indices for each parameter and metric.
+
+    S1: Variance explained by parameter alone.
+    ST: Variance explained by parameter + all its interactions.
+    """
+    records = []
+    for metric in metric_cols:
+        dfx = df.dropna(subset=[metric] + param_cols)
+        y = dfx[metric].values
+        var_y = np.nanvar(y)
+        n_obs = dfx.shape[0]
+        for param in param_cols:
+            n_levels = dfx[param].nunique()
+            # S1
+            means_by_p = dfx.groupby(param)[metric].mean()
+            s1 = np.nanvar(means_by_p.values) / (var_y + 1e-12)
+            # ST
+            others = [p for p in param_cols if p != param]
+            if others:
+                means_by_others = dfx.groupby(others)[metric].mean()
+                st = max(0, 1 - (np.nanvar(means_by_others.values) / (var_y + 1e-12)))
+            else:
+                st = np.nan
+            records.append({
+                'metric': metric,
+                'param': param,
+                'sobol_first_order_index': s1,
+                'sobol_total_order_index': st,
+                'n_levels': n_levels,
+                'n_obs': n_obs,
+            })
+
+    return pd.DataFrame.from_records(records)
+
+
+def summarize_top_parameters(
+        rf_df: pd.DataFrame,
+        anova_df: pd.DataFrame,
+        sensitivity_df: pd.DataFrame,
+        top_n: int = 5
+) -> pd.DataFrame:
+    """
+    Intersect top parameters across multiple sensitivity analysis methods (RF, ANOVA, Sobol, Delta, Range).
+    Return a summary DataFrame with method-wise scores and consensus ranking.
+    """
+
+    def get_top_params(df, method_col, value_col, ascending=False):
+        top_records = []
+        for metric, group in df.groupby("metric"):
+            sorted_group = group.sort_values(by=value_col, ascending=ascending).head(top_n)
+            for _, row in sorted_group.iterrows():
+                top_records.append((metric, row["param"], row[value_col]))
+        return pd.DataFrame(top_records, columns=["metric", "param", method_col])
+
+    def unify_metric_name(metric: str) -> str:
+        # Handles "avg_LYS2_xxx", "median_LYS2_xxx", "std_LYS2_xxx"
+        metric = re.sub(r"^(avg|median|std)_(\w+?)_(.+)", r"\2_\3", metric)
+        # Handles "LYS2_avg_xxx", "LYS2_median_xxx", "LYS2_std_xxx"
+        metric = re.sub(r"^(\w+?)_(avg|median|std)_(.+)", r"\1_\3", metric)
+        return metric
+
+
+    # --- Extract top N by method ---
+    rf_top      = get_top_params(rf_df, "rf_importance", "importance_rel")
+    anova_top   = get_top_params(anova_df, "anova_var_exp", "variance_explained")
+    sobol_top   = get_top_params(sensitivity_df, "sobol", "sobol_first_order_index")
+    delta_top   = get_top_params(sensitivity_df, "delta", "delta_borgonovo")
+    range_top   = get_top_params(sensitivity_df, "range", "range_ratio")
+
+    # --- Merge all ---
+    df_all = rf_top.merge(anova_top, on=["metric", "param"], how="outer")
+    df_all = df_all.merge(sobol_top, on=["metric", "param"], how="outer")
+    df_all = df_all.merge(delta_top, on=["metric", "param"], how="outer")
+    df_all = df_all.merge(range_top, on=["metric", "param"], how="outer")
+
+    df_all["metric_normalized"] = df_all["metric"].apply(unify_metric_name)
+    df_summary = (
+        df_all
+        .groupby(["metric_normalized", "param"], as_index=False)
+        .agg({
+            "rf_importance": "max",
+            "anova_var_exp": "max",
+            "sobol": "max",
+            "delta": "max",
+            "range": "max",
+        })
+    )
+
+    # Count how many methods contributed
+    method_cols = ["rf_importance", "anova_var_exp", "sobol", "delta", "range"]
+    df_summary["n_methods"] = df_summary[method_cols].notna().sum(axis=1)
+    df_summary = df_summary[df_summary["n_methods"] > 1]
+
+    # Rename column for consistency
+    df_summary.rename(columns={"metric_normalized": "metric"}, inplace=True)
+
+    # --- Sort by metric then by consensus rank ---
+    df_summary = df_summary.sort_values(by=["metric", "n_methods"] + method_cols,
+                                ascending=[True, False] + [False] * len(method_cols))
+
+    return df_summary
+
+
 def main(
     df_params: pd.DataFrame,
     summary_df_storage: list,
@@ -443,7 +515,8 @@ def main(
     n_samples: int = 100,
     do_anova: bool = True,
     do_rf: bool = True,
-    do_sensit_indices: bool = True
+    do_sensit_indices: bool = True,
+    do_summary: bool = True
 ):
     """
     Full sensitivity analysis pipeline:
@@ -459,9 +532,10 @@ def main(
     step: int = 0
     
     # --- Subsample individual cell stats (dloops) ---
-    print(f"\n[SENSITIVITY {step}] Subsampling {n_samples} cells per simulation for ANOVA")
     df_long_path = join(sensi_dir, f"subsampled_{n_samples}_individual_dloops.tsv")
+
     if not os.path.exists(df_long_path):
+        print(f"\n[SENSITIVITY {step}] Subsampling {n_samples} cells per simulation for ANOVA")
         df_long = build_long_df(
             list_of_df=summary_df_storage,
             changing_params=changing_params,
@@ -472,7 +546,7 @@ def main(
     else:
         df_long = pd.read_csv(df_long_path, sep="\t")
         
-    step += 1
+        step += 1
 
     # --- ANOVA on individual stats ---
     if do_anova:
@@ -567,5 +641,22 @@ def main(
         )
         
         step += 1
-    
-        print("\nSensitivity analysis completed.")
+
+
+    if do_summary:
+        # --- Summarize top parameters across methods ---
+
+        print(f"\n[SENSITIVITY {step}] Summarizing top parameters across methods")
+        rf_df = pd.read_csv(join(sensi_dir, "RF_importance_on_dloops_aggregated.tsv"), sep="\t")
+        anova_df = pd.read_csv(join(sensi_dir, f"anova_on_dloops_sub{n_samples}.tsv"), sep="\t")
+        sensitivity_df = pd.read_csv(join(sensi_dir, "sensitivity_on_dloops_aggregated.tsv"), sep="\t")
+        top_n = 3
+        summary_df = summarize_top_parameters(
+            rf_df=rf_df,
+            anova_df=anova_df,
+            sensitivity_df=sensitivity_df,
+            top_n=top_n
+        )
+        summary_df.to_csv(join(sensi_dir, f"top_{top_n}_parameters_summary.tsv"), sep="\t", index=False)
+
+    print("\nSensitivity analysis completed.")
