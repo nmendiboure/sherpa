@@ -169,7 +169,7 @@ def run_pipeline(
     recomb_stats_path = os.path.join(stats_dir, "recomb_summary.tsv")
     df_stats_dloops = pd.read_csv(dloops_stats_path, sep="\t", index_col=0)
     df_stats_recomb = pd.read_csv(recomb_stats_path, sep="\t", index_col=0)
-    n_samples = min(int(1e6 / len(dlc_mat_storage)), 120)
+    n_samples = min(int(1e6 / len(dlc_mat_storage)), 200)
     sensit.main(
         df_params=df_params,
         summary_df_storage=summary_df_storage,
@@ -181,6 +181,10 @@ def run_pipeline(
         sensi_dir=sensi_dir,
         changing_params=changing_params,
         n_samples=n_samples,
+        do_anova=           True if "anova" in analysis_type else False,
+        do_sensit_indices=  True if "sensitivity" in analysis_type else False,
+        do_rf=              True if "random forest" in analysis_type else False,
+        do_summary=         True if "summarize impact" in analysis_type else False,
     )
 
 
@@ -191,55 +195,56 @@ if __name__ == "__main__":
 
     # DLC experiment data
     df_exp_dlc_1 = pd.DataFrame({
-        "time_hour": [1, 2, 4, 6, 8],
-        "time_frac": [0.125, 0.25, 0.5, 0.75, 1],
-        "mean": [0.001305, 0.005641, 0.01078, 0.004597, 0.001573],
-        "sd": [0.0009829, 0.002269, 0.004183, 0.002685, 0.0005268],
+        "time_hour":    [1, 2, 4, 6, 8],
+        "time_frac":    [0.125, 0.25, 0.5, 0.75, 1],
+        "mean":         [0.001305, 0.005641, 0.01078, 0.004597, 0.001573],
+        "sd":           [0.0009829, 0.002269, 0.004183, 0.002685, 0.0005268],
     })
 
     df_exp_dlc_2 = pd.DataFrame({
-        "time_hour": [2, 3, 4, 6],
-        "time_frac": [0.25, 0.375, 0.5, 0.75],
-        "mean": [0.0045334, 0.0063874, 0.005572, 0.002889],
-        "sd": [0.001061, 0.0012735, 0.001736, 0.00073327],
+        "time_hour":    [2, 3, 4, 6],
+        "time_frac":    [0.25, 0.375, 0.5, 0.75],
+        "mean":         [0.0045334, 0.0063874, 0.005572, 0.002889],
+        "sd":           [0.001061, 0.0012735, 0.001736, 0.00073327],
     })
 
     df_exp_dlc_3 = pd.DataFrame({
-        "time_hour": [1, 2, 4, 6, 8],
-        "time_frac": [0.125, 0.25, 0.5, 0.75, 1],
-        "mean": [0.001305, 0.005641, 0.01078, 0.004597, 0.001573],
-        "sd": [0.0009829, 0.001665, 0.002959, 0.001709, 0.0005268],
+        "time_hour":    [1, 2, 4, 6, 8],
+        "time_frac":    [0.125, 0.25, 0.5, 0.75, 1],
+        "mean":         [0.001305, 0.005641, 0.01078, 0.004597, 0.001573],
+        "sd":           [0.0009829, 0.001665, 0.002959, 0.001709, 0.0005268],
     })
 
     df_exp_dlc_4 = pd.DataFrame({
-        "time_hour": [1, 2, 4, 6, 8],
-        "time_frac": [0.125, 0.25, 0.5, 0.75, 1],
-        "mean": [0.001305, 0.005641, 0.01078, 0.004597, 0.001573],
-        "sd": [0.001716, 0.001716, 0.001716, 0.001716, 0.001716],
+        "time_hour":    [1, 2, 4, 6, 8],
+        "time_frac":    [0.125, 0.25, 0.5, 0.75, 1],
+        "mean":         [0.001305, 0.005641, 0.01078, 0.004597, 0.001573],
+        "sd":           [0.001716, 0.001716, 0.001716, 0.001716, 0.001716],
     })
 
     # DLE experimental points
     df_exp_dle_1 = pd.DataFrame({
-        "time_hour": [1, 2, 4, 6, 8],
-        "time_frac": [0.125, 0.25, 0.5, 0.75, 1],
-        "mean": [0.0025, 0.0313, 0.2615, 0.8222, 0.9271],
-        "sd": [0.0001414, 0.014483, 0.10054, 0.29727, 0.28958],
+        "time_hour":    [1, 2, 4, 6, 8],
+        "time_frac":    [0.125, 0.25, 0.5, 0.75, 1],
+        "mean":         [0.0025, 0.0313, 0.2615, 0.8222, 0.9271],
+        "sd":           [0.0001414, 0.014483, 0.10054, 0.29727, 0.28958],
     })
 
     df_exp_dle_2 = pd.DataFrame({
-        "time_hour": [1, 2, 4, 6, 8],
-        "time_frac": [0.125, 0.25, 0.5, 0.75, 1],
-        "mean": [0.0025, 0.0313, 0.2615, 0.8222, 0.9271],
-        "sd": [0.08275, 0.08275, 0.08275, 0.08275, 0.08275],
+        "time_hour":    [1, 2, 4, 6, 8],
+        "time_frac":    [0.125, 0.25, 0.5, 0.75, 1],
+        "mean":         [0.0025, 0.0313, 0.2615, 0.8222, 0.9271],
+        "sd":           [0.08275, 0.08275, 0.08275, 0.08275, 0.08275],
     })
 
     to_do = [
         # "calib_dlc",
         # "calib_dle",
-        # "stats",
-        # "sensitivity",
-        # "anova"
+        "stats",
+        "sensitivity",
+        "anova",
         "random forest",
+        "summarize impact"
     ]
 
     run_pipeline(
