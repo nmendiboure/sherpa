@@ -197,7 +197,7 @@ def run_pipeline(
         reg.linear_model(
             df_params=df_params,
             df_summary=df_dloops_sensi_top,
-            records_stats_df_list=records_stats_df_storage,
+            df_stats_dloops=df_stats_dloops,
             output_path=join(sensi_dir, "regression_dloops_summary.tsv"),
             correction="fdr_bh",
             alpha=0.05,
@@ -207,7 +207,7 @@ def run_pipeline(
 
 if __name__ == "__main__":
     # Exemple pour WT DLC
-    root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-07-30-M"
+    root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-18-Sub100"
     # root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
 
     # DLC experiment data
@@ -261,7 +261,7 @@ if __name__ == "__main__":
         # "sensitivity",
         # "anova",
         # "random forest",
-        # "summarize impact",
+        "summarize impact",
         "regression"
     ]
 
