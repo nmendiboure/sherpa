@@ -14,7 +14,7 @@ from typing import List, Tuple
 def linear_model(
         df_params: pd.DataFrame,
         df_summary: pd.DataFrame,
-        records_stats_df_list: List[Tuple[int, pd.DataFrame]],
+        df_stats_dloops: pd.DataFrame,
         output_path: str,
         correction: str = "fdr_bh",
         alpha: float = 0.05,
@@ -25,48 +25,24 @@ def linear_model(
     Save direction, form, R2, p-value, and adjusted p-value.
     """
 
-    # Rebuild long df with all cells and selected stats
-    top_metrics = df_summary["metric"].unique().tolist()
-    top_params = df_summary["param"].unique().tolist()
+    metrics_of_interest = df_summary["metric"].unique().tolist()
+    lm_to_test = {}
 
-    all_rows = []
-    for simu, df_stat in records_stats_df_list:
-        if df_stat.empty: continue
-        s_params = df_params[df_params['uid'] == simu].iloc[0]
-        p_dict = {p: s_params[p] for p in top_params}
-        df_stat = df_stat.copy()
-        index = list(df_stat.index)
-        index_unified = [utils.unify_metric_name(i) for i in index]
-        df_stat.index = index_unified
-        df_stat.replace([np.inf, -np.inf], np.nan, inplace=True)
-        df_stat = df_stat.loc[top_metrics, :]
-        for col in df_stat.columns:
-            val = df_stat[col]
-            row = {"uid": simu, "metric": col, "value": val}
-            row.update(p_dict)
-            all_rows.append(row)
+    # Merge parameter values into df_stats_dloops
+    df = df_stats_dloops.reset_index(drop=True)
 
-    df_long = pd.DataFrame(all_rows).dropna()
-    if df_long.empty:
-        print("[REGRESSION] No valid data. Aborting.")
-        return
-
-    # Store results
-    records = []
-    for _, row in df_summary.iterrows():
-        metric = row["metric"]
-        param = row["param"]
-
-        df_sub = df_long[[param, "value"]].rename(columns={param: "x", "value": "y"}).dropna()
-        if len(df_sub) < 10:
+    for col in df.columns:
+        if col in df_params.columns:
             continue
 
-        x = df_sub["x"].values.reshape(-1, 1)
-        y = df_sub["y"].values
-
+        if col in metrics_of_interest:
+            # Get the associated parameter for the metric
+            associated_params = df_summary[df_summary["metric"] == col]["param"].unique().tolist()
+            lm_to_test[col] = associated_params
 
 
     pass
+
 
 
 
