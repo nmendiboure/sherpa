@@ -120,10 +120,13 @@ def run_pipeline(
     dle_calib_dir = join(batch_dir, 'dle_calibration')
     stats_dir = join(batch_dir, 'stats_analysis')
     sensi_dir = join(batch_dir, 'sensitivity_analysis')
+    regress_dir = join(batch_dir, "regression")
+
     os.makedirs(dlc_calib_dir, exist_ok=True)
     os.makedirs(dle_calib_dir, exist_ok=True)
     os.makedirs(stats_dir, exist_ok=True)
     os.makedirs(sensi_dir, exist_ok=True)
+    os.makedirs(regress_dir, exist_ok=True)
 
     # 1. Calibration
     print("\n[STEP 1] Running calibration on experiments ...")
@@ -198,16 +201,17 @@ def run_pipeline(
             df_params=df_params,
             df_summary=df_dloops_sensi_top,
             df_stats_dloops=df_stats_dloops,
-            output_path=join(sensi_dir, "regression_dloops_summary.tsv"),
+            output_path=join(regress_dir, "regression_dloops_summary.tsv"),
             correction="fdr_bh",
             alpha=0.05,
+            min_r2=0.3,
             figure_format=figure_format
         )
 
 
 if __name__ == "__main__":
     # Exemple pour WT DLC
-    root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-18-Sub100"
+    root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
     # root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
 
     # DLC experiment data
@@ -261,7 +265,7 @@ if __name__ == "__main__":
         # "sensitivity",
         # "anova",
         # "random forest",
-        "summarize impact",
+        # "summarize impact",
         "regression"
     ]
 
@@ -270,6 +274,6 @@ if __name__ == "__main__":
         exp_dlc_df=df_exp_dlc_4,
         exp_dle_df=df_exp_dle_2,
         figure_format='png',
-        n_threads=32,
+        n_threads=16,
         analysis_type=to_do
     )
