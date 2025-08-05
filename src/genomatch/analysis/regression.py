@@ -13,12 +13,11 @@ from typing import List, Tuple
 
 def linear_model(
         df_params: pd.DataFrame,
-        df_summary: pd.DataFrame,
         df_stats_dloops: pd.DataFrame,
         output_path: str,
         correction: str = "fdr_bh",
         alpha: float = 0.05,
-        min_r2: float = 0.6,
+        min_r2: float = 0.5,
         figure_format: str = "pdf"
 ) -> None :
     """
@@ -26,24 +25,21 @@ def linear_model(
     Save direction, form, R2, p-value, and adjusted p-value.
     """
 
-    metrics_of_interest = df_summary["metric"].unique().tolist()
-    lm_to_test = {}
 
     # Merge parameter values into df_stats_dloops
     df = df_stats_dloops.reset_index(drop=True)
 
+    params = []
+    metrics = []
     for col in df.columns:
         if col in df_params.columns:
-            continue
-
-        if col in metrics_of_interest:
-            # Get the associated parameter for the metric
-            associated_params = df_summary[df_summary["metric"] == col]["param"].unique().tolist()
-            lm_to_test[col] = associated_params
+            params.append(col)
+        else:
+            metrics.append(col)
 
     results = []
-    for metric, param_list in lm_to_test.items():
-        for param in param_list:
+    for metric in metrics:
+        for param in params:
             if param not in df.columns or metric not in df.columns:
                 continue
 

@@ -195,16 +195,14 @@ def run_pipeline(
 
     # 4. Regression (quantitative analysis)
     print("\n[STEP 4] Running regression analysis")
-    df_dloops_sensi_top = pd.read_csv(join(sensi_dir, f"top_{top_n}_dloops_parameters_summary.tsv"), sep="\t")
     if "regression" in analysis_type:
         reg.linear_model(
             df_params=df_params,
-            df_summary=df_dloops_sensi_top,
             df_stats_dloops=df_stats_dloops,
             output_path=join(regress_dir, "regression_dloops_summary.tsv"),
             correction="fdr_bh",
-            alpha=0.05,
-            min_r2=0.3,
+            alpha=0.01,
+            min_r2=0.1,
             figure_format=figure_format
         )
 
@@ -212,6 +210,7 @@ def run_pipeline(
 if __name__ == "__main__":
     # Exemple pour WT DLC
     root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
+    # root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-18-Sub100"
     # root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
 
     # DLC experiment data
