@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import shutil
 import time
 import sys
@@ -384,3 +385,11 @@ def rank_simulations(
 
     sorted_df = df.sort_values(by=cols, ascending=ascend, kind='mergesort')
     return sorted_df
+
+
+def unify_metric_name(metric: str) -> str:
+    # Handles "avg_LYS2_xxx", "median_LYS2_xxx", "std_LYS2_xxx"
+    metric = re.sub(r"^(avg|median|std)_(\w+?)_(.+)", r"\2_\3", metric)
+    # Handles "LYS2_avg_xxx", "LYS2_median_xxx", "LYS2_std_xxx"
+    metric = re.sub(r"^(\w+?)_(avg|median|std)_(.+)", r"\1_\3", metric)
+    return metric
