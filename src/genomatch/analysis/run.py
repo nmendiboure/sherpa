@@ -11,6 +11,7 @@ from tqdm import tqdm
 import genomatch.analysis.calibration as calib
 import genomatch.analysis.sensitivity as sensit
 import genomatch.analysis.stats as stats
+import genomatch.analysis.regression as reg
 
 
 def worker_load_simulation_data(
@@ -27,7 +28,7 @@ def worker_load_simulation_data(
     data = np.load(npz_path)
     mat = data["aggr_dlc"]
     df_stats = pd.read_csv(stats_path, sep="\t", index_col=0)
-    df_dloops = pd.read_csv(dloops_path, sep="\t", index_col=0)
+    df_dloops = pd.read_csv(dloops_path, sep="\t")
 
     return simu, mat, df_stats, df_dloops
 
@@ -95,7 +96,7 @@ def run_pipeline(
 
     dlc_mat_storage = []
     dloop_df_storage = []
-    summary_df_storage = []
+    records_stats_df_storage = []
     both_df_storage = []
     with ProcessPoolExecutor(max_workers=n_threads) as executor:
         futures = [
@@ -107,7 +108,7 @@ def run_pipeline(
             simu, mat, df_stats, df_dloops = f.result()
             dlc_mat_storage.append((simu, mat))
             dloop_df_storage.append((simu, df_dloops))
-            summary_df_storage.append((simu, df_stats))
+            records_stats_df_storage.append((simu, df_stats))
             both_df_storage.append((simu, df_stats, df_dloops))
 
     del df_dloops, df_stats
@@ -129,7 +130,7 @@ def run_pipeline(
     for don_id, don_name in enumerate(donors):
         calib.main(
             dlc_mat_list=dlc_mat_storage,
-            summary_list=summary_df_storage,
+            records_stats_list=records_stats_df_storage,
             df_params=df_params,
             exp_df_dlc=exp_dlc_df,
             exp_df_dle=exp_dle_df,
@@ -170,9 +171,10 @@ def run_pipeline(
     df_stats_dloops = pd.read_csv(dloops_stats_path, sep="\t", index_col=0)
     df_stats_recomb = pd.read_csv(recomb_stats_path, sep="\t", index_col=0)
     n_samples = min(int(1e6 / len(dlc_mat_storage)), 200)
+    top_n = 5
     sensit.main(
         df_params=df_params,
-        summary_df_storage=summary_df_storage,
+        records_stats_df_storage=records_stats_df_storage,
         df_stats_dloops=df_stats_dloops,
         df_stats_recomb=df_stats_recomb,
         donors=donors,
@@ -181,17 +183,32 @@ def run_pipeline(
         sensi_dir=sensi_dir,
         changing_params=changing_params,
         n_samples=n_samples,
+        top_n=top_n,
         do_anova=           True if "anova" in analysis_type else False,
         do_sensit_indices=  True if "sensitivity" in analysis_type else False,
         do_rf=              True if "random forest" in analysis_type else False,
         do_summary=         True if "summarize impact" in analysis_type else False,
     )
 
+    # 4. Regression (quantitative analysis)
+    print("\n[STEP 4] Running regression analysis")
+    df_dloops_sensi_top = pd.read_csv(join(sensi_dir, f"top_{top_n}_dloops_parameters_summary.tsv"), sep="\t")
+    if "regression" in analysis_type:
+        reg.linear_model(
+            df_params=df_params,
+            df_summary=df_dloops_sensi_top,
+            records_stats_df_list=records_stats_df_storage,
+            output_path=join(sensi_dir, "regression_dloops_summary.tsv"),
+            correction="fdr_bh",
+            alpha=0.05,
+            figure_format=figure_format
+        )
+
 
 if __name__ == "__main__":
     # Exemple pour WT DLC
-    # root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-07-24-23-29-55"
-    root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
+    root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-07-30-M"
+    # root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
 
     # DLC experiment data
     df_exp_dlc_1 = pd.DataFrame({
@@ -244,7 +261,8 @@ if __name__ == "__main__":
         # "sensitivity",
         # "anova",
         # "random forest",
-        "summarize impact"
+        # "summarize impact",
+        "regression"
     ]
 
     run_pipeline(

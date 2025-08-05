@@ -1,5 +1,4 @@
 import os
-import re
 from os.path import join
 from pathlib import Path
 from typing import List, Tuple, Dict
@@ -15,6 +14,8 @@ from sklearn.inspection import permutation_importance
 from sklearn.metrics import mean_squared_error, r2_score
 from sklearn.preprocessing import StandardScaler
 from statsmodels.formula.api import ols
+
+import genomatch.utils as utils
 
 
 def anova(
@@ -453,14 +454,6 @@ def summarize_top_parameters(
                 top_records.append((metric, row["param"], row[value_col]))
         return pd.DataFrame(top_records, columns=["metric", "param", method_col])
 
-    def unify_metric_name(metric: str) -> str:
-        # Handles "avg_LYS2_xxx", "median_LYS2_xxx", "std_LYS2_xxx"
-        metric = re.sub(r"^(avg|median|std)_(\w+?)_(.+)", r"\2_\3", metric)
-        # Handles "LYS2_avg_xxx", "LYS2_median_xxx", "LYS2_std_xxx"
-        metric = re.sub(r"^(\w+?)_(avg|median|std)_(.+)", r"\1_\3", metric)
-        return metric
-
-
     # --- Extract top N by method ---
     rf_top      = get_top_params(rf_df, "rf_importance", "importance_rel")
     anova_top   = get_top_params(anova_df, "anova_var_exp", "variance_explained")
@@ -474,7 +467,7 @@ def summarize_top_parameters(
     df_all = df_all.merge(delta_top, on=["metric", "param"], how="outer")
     df_all = df_all.merge(range_top, on=["metric", "param"], how="outer")
 
-    df_all["metric_normalized"] = df_all["metric"].apply(unify_metric_name)
+    df_all["metric_normalized"] = df_all["metric"].apply(utils.unify_metric_name)
     df_summary = (
         df_all
         .groupby(["metric_normalized", "param"], as_index=False)
@@ -504,7 +497,7 @@ def summarize_top_parameters(
 
 def main(
     df_params: pd.DataFrame,
-    summary_df_storage: list,
+    records_stats_df_storage: list,
     df_stats_dloops: pd.DataFrame,
     df_stats_recomb: pd.DataFrame,
     donors: list,
@@ -516,7 +509,8 @@ def main(
     do_anova: bool = True,
     do_rf: bool = True,
     do_sensit_indices: bool = True,
-    do_summary: bool = True
+    do_summary: bool = True,
+    top_n: int = 5
 ):
     """
     Full sensitivity analysis pipeline:
@@ -537,7 +531,7 @@ def main(
     if not os.path.exists(df_long_path):
         print(f"\n[SENSITIVITY {step}] Subsampling {n_samples} cells per simulation for ANOVA")
         df_long = build_long_df(
-            list_of_df=summary_df_storage,
+            list_of_df=records_stats_df_storage,
             changing_params=changing_params,
             df_params=df_params,
             n_sample=n_samples
@@ -650,13 +644,12 @@ def main(
         rf_df = pd.read_csv(join(sensi_dir, "RF_importance_on_dloops_aggregated.tsv"), sep="\t")
         anova_df = pd.read_csv(join(sensi_dir, f"anova_on_dloops_sub{n_samples}.tsv"), sep="\t")
         sensitivity_df = pd.read_csv(join(sensi_dir, "sensitivity_on_dloops_aggregated.tsv"), sep="\t")
-        top_n = 5
         summary_df = summarize_top_parameters(
             rf_df=rf_df,
             anova_df=anova_df,
             sensitivity_df=sensitivity_df,
             top_n=top_n
         )
-        summary_df.to_csv(join(sensi_dir, f"top_{top_n}_parameters_summary.tsv"), sep="\t", index=False)
+        summary_df.to_csv(join(sensi_dir, f"top_{top_n}_dloops_parameters_summary.tsv"), sep="\t", index=False)
 
     print("\nSensitivity analysis completed.")

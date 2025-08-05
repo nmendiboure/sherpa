@@ -906,7 +906,7 @@ def calib_dlc(
 
 
 def calib_dle(
-        summary_list: List[Tuple[int, pd.DataFrame]],
+        records_stats_list: List[Tuple[int, pd.DataFrame]],
         n_timepoints: int,
         n_cells: int,
         changing_params: Dict[str, List[float]],
@@ -942,7 +942,7 @@ def calib_dle(
 
     n_valid = 0
     with ProcessPoolExecutor(max_workers=num_workers) as executor:
-        futures = [executor.submit(fn, item) for item in summary_list]
+        futures = [executor.submit(fn, item) for item in records_stats_list]
         for f in tqdm(as_completed(futures), total=len(futures),
                       desc=f"[DLE Calibration]".ljust(18), colour="red", ncols=120):
             simu, result, v = f.result()
@@ -1037,7 +1037,7 @@ def calib_dle(
 
 def main(
     dlc_mat_list: List[Tuple[int, np.ndarray]],
-    summary_list: List[Tuple[int, pd.DataFrame]],
+    records_stats_list: List[Tuple[int, pd.DataFrame]],
     df_params: pd.DataFrame,
     dlc_dir: str,
     dle_dir: str,
@@ -1076,7 +1076,7 @@ def main(
     if do_calib_dle:
         print("DLE calibration...")
         calib_dle(
-            summary_list=summary_list,
+            records_stats_list=records_stats_list,
             n_timepoints=n_timepoints,
             n_cells=n_cells,
             changing_params=changing_params,
