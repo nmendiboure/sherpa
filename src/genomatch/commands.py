@@ -158,7 +158,7 @@ def create_dataset(
         full_params = fixed_params.copy()
         full_params.update(param_set)
         full_params = {
-            k: float(v) if isinstance(v, (np.integer, np.floating))
+            k: float(v) if isinstance(v, (np.integer, np.floating, int, float))
             else v for k, v in full_params.items()
         }
 
