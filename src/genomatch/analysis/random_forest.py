@@ -5,17 +5,49 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
+import shap
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.inspection import permutation_importance, PartialDependenceDisplay
 from sklearn.metrics import r2_score, mean_squared_error
 from sklearn.preprocessing import StandardScaler
 
 
+def plot_pdp_grid(
+        rf,
+        X: pd.DataFrame,
+        features: List[str],
+        metric_name: str,
+        outpath: Path
+):
+    """
+    Plot all partial dependence plots for a given metric in a multi-subplot grid.
+    """
+    n_features = len(features)
+    ncols = 3
+    nrows = (n_features + ncols - 1) // ncols
+    fig, axes = plt.subplots(nrows=nrows, ncols=ncols, figsize=(4.2 * ncols, 3.4 * nrows))
+    axes = axes.flatten()
+
+    display = PartialDependenceDisplay.from_estimator(
+        rf, X, features=features, ax=axes[:len(features)]
+    )
+
+    for ax, feature in zip(axes, features):
+        ax.set_title(f"{metric_name} ~ {feature}")
+    for ax in axes[n_features:]:
+        ax.set_visible(False)
+
+    fig.suptitle(f"Partial Dependence – {metric_name}", fontsize=14)
+    fig.tight_layout(rect=[0, 0, 1, 0.96])
+    fig.savefig(outpath, bbox_inches="tight")
+    plt.close(fig)
+
+
 def plot_rf_heatmap(
     df: pd.DataFrame,
     value_col: str = "importance_rel",
     title: str = "Random Forest Importance",
-    figsize: tuple = (10, 6),
+    figsize: tuple = (16, 18),
     cmap: str = "viridis",
     sort_by_mean: bool = True,
     log10: bool = False,
@@ -51,29 +83,26 @@ def plot_rf_heatmap(
     return fig, ax
 
 
-def plot_pdp_grid(rf, X: pd.DataFrame, features: List[str], metric_name: str, outpath: Path):
+def plot_shap_summary(
+        rf,
+        X: pd.DataFrame,
+        metric_name: str,
+        outpath: Path
+):
     """
-    Plot all partial dependence plots for a given metric in a multi-subplot grid.
+    Compute and save SHAP summary plot (global importance + effect direction).
     """
-    n_features = len(features)
-    ncols = 3
-    nrows = (n_features + ncols - 1) // ncols
-    fig, axes = plt.subplots(nrows=nrows, ncols=ncols, figsize=(4.2 * ncols, 3.4 * nrows))
-    axes = axes.flatten()
+    explainer = shap.TreeExplainer(rf)
+    shap_values = explainer.shap_values(X)
 
-    display = PartialDependenceDisplay.from_estimator(
-        rf, X, features=features, ax=axes[:len(features)]
-    )
-
-    for ax, feature in zip(axes, features):
-        ax.set_title(f"{metric_name} ~ {feature}")
-    for ax in axes[n_features:]:
-        ax.set_visible(False)
-
-    fig.suptitle(f"Partial Dependence – {metric_name}", fontsize=14)
-    fig.tight_layout(rect=[0, 0, 1, 0.96])
-    fig.savefig(outpath, bbox_inches="tight")
+    fig = plt.figure()
+    shap.summary_plot(shap_values, X, show=False)
+    plt.title(f"SHAP summary – {metric_name}")
+    fig.tight_layout()
+    plt.savefig(outpath, bbox_inches="tight")
     plt.close(fig)
+    print(f"[SHAP] Summary plot saved to {outpath}")
+    return shap_values
 
 
 def random_forest(
@@ -105,6 +134,9 @@ def random_forest(
     plot_dir.mkdir(parents=True, exist_ok=True)
     pdp_dir = plot_dir / "pdp_grids"
     pdp_dir.mkdir(exist_ok=True)
+
+    shap_out_dir = plot_dir / "shap_summaries"
+    shap_out_dir.mkdir(parents=True, exist_ok=True)
 
     # Automatically detect metric columns
     if metric_cols is None:
@@ -143,6 +175,10 @@ def random_forest(
         # Plot partial dependence grid
         pdp_out = pdp_dir / f"pdp_grid_{metric}.png"
         plot_pdp_grid(rf, X_clean, param_cols, metric, pdp_out)
+
+        # Plot SHAP summary
+        shap_out = shap_out_dir / f"shap_summary_{metric}.png"
+        plot_shap_summary(rf, X_clean, metric, shap_out)
 
         # Permutation importance
         result = permutation_importance(
