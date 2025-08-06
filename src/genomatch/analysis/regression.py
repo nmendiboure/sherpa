@@ -1,15 +1,61 @@
 import warnings
+from typing import Dict
+from typing import List
 
 import numpy as np
 import pandas as pd
-from collections import defaultdict
 import statsmodels.api as sm
-from sklearn.metrics import r2_score, mean_squared_error
+from sklearn.metrics import r2_score
+from statsmodels.formula.api import ols
 from statsmodels.stats.multitest import multipletests
 from statsmodels.tools.tools import add_constant
-import genomatch.utils as utils
 
-from typing import List, Tuple
+
+def anova(
+        df_long: pd.DataFrame,
+        changing_params: Dict[str, List[float]],
+        output_path: str,
+):
+    """
+    Compute multi-factor ANOVA on each simulation statistic using individual trajectories (cells).
+    Output: One summary .tsv per statistic with F, p-value, variance explained for each parameter.
+    """
+    # Metadata
+    changing_params_keys = list(changing_params.keys())
+
+    #  For each statistic, do multifactorial ANOVA
+    stats_cols = [c for c in df_long.columns if c not in ['uid', 'cell_id'] + changing_params_keys]
+    records = []
+    for stat in stats_cols:
+        dfx = df_long.dropna(subset=[stat] + changing_params_keys)
+        dfx = dfx.loc[:, ['uid', 'cell_id'] + changing_params_keys + [stat]]
+
+        # Build formula: stat ~ C(param1) + C(param2) + ...
+        formula = f"{stat} ~ " + " + ".join([f"C({p})" for p in changing_params_keys])
+        model = ols(formula, data=dfx).fit()
+        anova_res = sm.stats.anova_lm(model, typ=2)
+
+        for param in changing_params_keys:
+            row = anova_res.loc[f"C({param})"]
+            effect_sum_sq = row['sum_sq']
+            total_sum_sq = anova_res['sum_sq'].sum()
+            variance_explained = effect_sum_sq / (total_sum_sq + 1e-12)
+            F_value = row['F']
+            p_value = row['PR(>F)']
+            records.append({
+                'metric': stat,
+                'param': param,
+                'effect_sum_sq': round(effect_sum_sq, 8),
+                'total_sum_sq': round(total_sum_sq, 8),
+                'variance_explained': round(variance_explained, 8),
+                'F_statistic': round(F_value, 8),
+                'p_value': round(p_value, 8)
+            })
+    df_out = pd.DataFrame.from_records(records)
+    df_out = df_out.sort_values(by=['metric', 'variance_explained'], ascending=[True, False])
+    df_out.to_csv(output_path, sep='\t', index=False)
+    print("[ANOVA] summary done.")
+
 
 def linear_model(
         df_params: pd.DataFrame,

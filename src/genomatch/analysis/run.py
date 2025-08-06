@@ -201,16 +201,15 @@ def run_pipeline(
             df_stats_dloops=df_stats_dloops,
             output_path=join(regress_dir, "regression_dloops_summary.tsv"),
             correction="fdr_bh",
-            alpha=0.01,
-            min_r2=0.1,
+            alpha=0.005,
             figure_format=figure_format
         )
 
 
 if __name__ == "__main__":
     # Exemple pour WT DLC
-    root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
-    # root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-18-Sub100"
+    # root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
+    root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-18-Sub100"
     # root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
 
     # DLC experiment data
@@ -262,10 +261,10 @@ if __name__ == "__main__":
         # "calib_dle",
         # "stats",
         # "sensitivity",
-        # "anova",
-        # "random forest",
-        # "summarize impact",
-        "regression"
+        "anova",
+        "random forest",
+        "summarize impact",
+        # "regression"
     ]
 
     run_pipeline(
