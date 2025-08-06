@@ -17,7 +17,6 @@ def linear_model(
         output_path: str,
         correction: str = "fdr_bh",
         alpha: float = 0.05,
-        min_r2: float = 0.5,
         figure_format: str = "pdf"
 ) -> None :
     """
@@ -148,7 +147,7 @@ def linear_model(
                 "significant": True
             })
     df_out = pd.DataFrame.from_records(results)
-    # df_out = df_out[df_out["r2_adj"] >= min_r2].reset_index(drop=True)
+    df_out.sort_values(["r2_adj", "aic", "bic", "p_value_adj"], ascending=[False, True, True, True], inplace=True)
     df_out.to_csv(output_path, sep="\t", index=False)
     print(f"[REGRESSION] Saved to {output_path}")
 
