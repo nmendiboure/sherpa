@@ -439,8 +439,7 @@ def summarize_top_parameters(
         rf_df: pd.DataFrame,
         anova_df: pd.DataFrame,
         sensitivity_df: pd.DataFrame,
-        top_n: int = 5,
-        unify_metrics: bool = True
+        top_n: int = 5
 ) -> pd.DataFrame:
     """
     Intersect top parameters across multiple sensitivity analysis methods (RF, ANOVA, Sobol, Delta, Range).
@@ -470,44 +469,13 @@ def summarize_top_parameters(
 
     method_cols = ["rf_importance", "anova_var_exp", "sobol", "delta", "range"]
 
-    if unify_metrics:
-        df_all["metric_normalized"] = df_all["metric"].apply(utils.unify_metric_name)
-        df_summary = (
-            df_all
-            .groupby(["metric_normalized", "param"], as_index=False)
-            .agg({
-                "rf_importance": "max",
-                "anova_var_exp": "max",
-                "sobol": "max",
-                "delta": "max",
-                "range": "max",
-            })
-        )
+    df_all["n_methods"] = df_all[method_cols].notna().sum(axis=1)
+    df_all = df_all.sort_values(
+        by=["metric", "n_methods"] + method_cols,
+        ascending=[True, False] + [False] * len(method_cols)
+    )
 
-
-        # Count how many methods contributed
-        df_summary["n_methods"] = df_summary[method_cols].notna().sum(axis=1)
-        df_summary = df_summary[df_summary["n_methods"] > 2]
-
-        # Rename column for consistency
-        df_summary.rename(columns={"metric_normalized": "metric"}, inplace=True)
-
-        # --- Sort by metric then by consensus rank ---
-        df_summary = df_summary.sort_values(
-            by=["metric", "n_methods"] + method_cols,
-            ascending=[True, False] + [False] * len(method_cols)
-        )
-
-        return df_summary
-
-    else:
-        df_all["n_methods"] = df_all[method_cols].notna().sum(axis=1)
-        df_all = df_all.sort_values(
-            by=["metric", "n_methods"] + method_cols,
-            ascending=[True, False] + [False] * len(method_cols)
-        )
-
-        return df_all
+    return df_all
 
 
 def main(
@@ -665,16 +633,6 @@ def main(
             anova_df=anova_df,
             sensitivity_df=sensitivity_df,
             top_n=top_n,
-            unify_metrics=True
-        )
-        summary_df.to_csv(join(sensi_dir, f"top_{top_n}_dloops_parameters_unify_summary.tsv"), sep="\t", index=False)
-
-        summary_df = summarize_top_parameters(
-            rf_df=rf_df,
-            anova_df=anova_df,
-            sensitivity_df=sensitivity_df,
-            top_n=top_n,
-            unify_metrics=False
         )
         summary_df.to_csv(join(sensi_dir, f"top_{top_n}_dloops_parameters_summary.tsv"), sep="\t", index=False)
 
