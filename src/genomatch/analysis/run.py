@@ -261,7 +261,7 @@ if __name__ == "__main__":
         # "calib_dle",
         # "stats",
         # "sensitivity",
-        "anova",
+        # "anova",
         "random forest",
         "summarize impact",
         # "regression"
