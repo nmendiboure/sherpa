@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 from sklearn.ensemble import RandomForestRegressor
-from sklearn.inspection import permutation_importance
+from sklearn.inspection import permutation_importance, PartialDependenceDisplay
 from sklearn.metrics import r2_score, mean_squared_error
 from sklearn.preprocessing import StandardScaler
 
@@ -22,10 +22,9 @@ def plot_rf_heatmap(
     epsilon: float = 1e-6
 ):
     """
-    Plot a clean heatmap of metric x parameter sensitivity (linear or log10 scale).
+    Plot a heatmap of metric × parameter relative importance.
     """
     pivot_df = df.pivot(index="metric", columns="param", values=value_col).fillna(0)
-
     if log10:
         pivot_df = np.log10(pivot_df + epsilon)
 
@@ -52,10 +51,35 @@ def plot_rf_heatmap(
     return fig, ax
 
 
+def plot_pdp_grid(rf, X: pd.DataFrame, features: List[str], metric_name: str, outpath: Path):
+    """
+    Plot all partial dependence plots for a given metric in a multi-subplot grid.
+    """
+    n_features = len(features)
+    ncols = 3
+    nrows = (n_features + ncols - 1) // ncols
+    fig, axes = plt.subplots(nrows=nrows, ncols=ncols, figsize=(4.2 * ncols, 3.4 * nrows))
+    axes = axes.flatten()
+
+    display = PartialDependenceDisplay.from_estimator(
+        rf, X, features=features, ax=axes[:len(features)]
+    )
+
+    for ax, feature in zip(axes, features):
+        ax.set_title(f"{metric_name} ~ {feature}")
+    for ax in axes[n_features:]:
+        ax.set_visible(False)
+
+    fig.suptitle(f"Partial Dependence – {metric_name}", fontsize=14)
+    fig.tight_layout(rect=[0, 0, 1, 0.96])
+    fig.savefig(outpath, bbox_inches="tight")
+    plt.close(fig)
+
+
 def random_forest(
     df: pd.DataFrame,
     param_cols: List[str],
-    output_path: str,
+    output_path: Path,
     metric_cols: List[str] = None,
     n_estimators: int = 200,
     max_depth: int = None,
@@ -63,30 +87,37 @@ def random_forest(
     random_state: int = 42,
     scale_inputs: bool = False,
     min_samples: int = 100,
-    plot_path: str = None
+    plot_path: Path = None
 ):
     """
-    Compute and save Random Forest permutation importance for each output metric.
-    Optionally generate a clustered heatmap of relative importance.
-
-    Parameters:
-    - df: DataFrame (long format or aggregate)
-    - param_cols: list of input parameter column names
-    - output_path: output .tsv path
-    - metric_cols: list of metric/output columns to use (optional)
-    - plot_path: path to save the clustered heatmap (if provided)
+    Perform Random Forest regression on all metrics simultaneously.
+    For each metric:
+      - Train model using all parameters
+      - Evaluate R² and RMSE
+      - Compute permutation-based feature importance
+      - Plot a PDP grid
     """
-    records = []
     df = df.copy()
+    output_path = Path(output_path)
+    plot_path = Path(plot_path) if plot_path else output_path.with_name("rf_importance_heatmap.png")
 
+    plot_dir = plot_path.parent
+    plot_dir.mkdir(parents=True, exist_ok=True)
+    pdp_dir = plot_dir / "pdp_grids"
+    pdp_dir.mkdir(exist_ok=True)
+
+    # Automatically detect metric columns
     if metric_cols is None:
         metric_cols = [c for c in df.columns if c not in param_cols and c not in ("uid", "cell_id")]
 
     df = df[param_cols + metric_cols].copy()
 
+    # Optional feature scaling
     X = df[param_cols].copy()
     if scale_inputs:
         X = pd.DataFrame(StandardScaler().fit_transform(X), columns=param_cols)
+
+    records = []
 
     for metric in metric_cols:
         dfx = df.dropna(subset=[metric] + param_cols)
@@ -105,10 +136,19 @@ def random_forest(
         rf.fit(X_clean, y)
         y_pred = rf.predict(X_clean)
 
+        # Evaluate performance
         r2 = r2_score(y, y_pred)
         rmse = mean_squared_error(y, y_pred)
 
-        result = permutation_importance(rf, X_clean, y, n_repeats=5, random_state=random_state, n_jobs=n_jobs)
+        # Plot partial dependence grid
+        pdp_out = pdp_dir / f"pdp_grid_{metric}.png"
+        plot_pdp_grid(rf, X_clean, param_cols, metric, pdp_out)
+
+        # Permutation importance
+        result = permutation_importance(
+            rf, X_clean, y, n_repeats=5,
+            random_state=random_state, n_jobs=n_jobs
+        )
 
         total_importance = result.importances_mean.sum()
         ranks = result.importances_mean.argsort()[::-1]
@@ -136,48 +176,19 @@ def random_forest(
         print(f"[RF] No valid data for Random Forest on {output_path}. Skipping.")
         return
 
-    df_rf = df_rf.sort_values(by=['metric', 'importance_mean'], ascending=[True, False])
+    df_rf = df_rf.sort_values(by=["metric", "importance_mean"], ascending=[True, False])
     df_rf.to_csv(output_path, sep="\t", index=False)
     print(f"[RF] Results saved to {output_path}")
 
-    # --- Optional heatmap plot ---
-    if plot_path is not None:
-        try:
-            base_path = Path(plot_path)
-            suffix_keys = [
-                "avg",
-                # "std",
-                # "median"
-            ]
-            if "dloop" in output_path:
-                for key in suffix_keys:
-                    sub_df = df_rf[df_rf["metric"].str.contains(key, case=False, na=False)]
-                    if sub_df.empty:
-                        continue
-
-                    title_base = f"RF Importance – {key}"
-                    for log in [False, True]:
-                        suffix = f"{key}_log10" if log else key
-                        sub_plot_path = base_path.with_name(f"{base_path.stem}_{suffix}{base_path.suffix}")
-                        fig, _ = plot_rf_heatmap(
-                            sub_df,
-                            value_col="importance_rel",
-                            title=title_base + (" (log)" if log else ""),
-                            log10=log
-                        )
-                        fig.savefig(sub_plot_path, bbox_inches="tight")
-                        print(f"[RF] Heatmap saved to {sub_plot_path}")
-            else:
-                for log in [False, True]:
-                    suffix = "log10" if log else "linear"
-                    full_path = base_path.with_name(f"{base_path.stem}_{suffix}{base_path.suffix}")
-                    fig, _ = plot_rf_heatmap(
-                        df_rf,
-                        value_col="importance_rel",
-                        title="RF Importance" + (" (log)" if log else ""),
-                        log10=log
-                    )
-                    fig.savefig(full_path, bbox_inches="tight")
-                    print(f"[RF] Heatmap saved to {full_path}")
-        except Exception as e:
-            print(f"[RF] Failed to generate heatmaps: {e}")
+    # Heatmap plots (linear and log10)
+    for log in [False, True]:
+        suffix = "log10" if log else "linear"
+        heatmap_out = plot_path.with_name(f"{plot_path.stem}_{suffix}{plot_path.suffix}")
+        fig, _ = plot_rf_heatmap(
+            df_rf,
+            value_col="importance_rel",
+            title="Random Forest Importance" + (" (log scale)" if log else ""),
+            log10=log
+        )
+        fig.savefig(heatmap_out, bbox_inches="tight")
+        print(f"[RF] Heatmap saved to {heatmap_out}")
