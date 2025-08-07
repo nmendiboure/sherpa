@@ -203,6 +203,7 @@ def run_pipeline(
         rf_n_estimators             = 120,
         rf_max_depth                = 15,
         rf_min_samples_leaf         = 5,
+        aggr_to_exclude             = ["median", "std"],
     )
 
     # 4. Regression (quantitative analysis)
@@ -227,8 +228,8 @@ def run_pipeline(
 
 if __name__ == "__main__":
     # Exemple pour WT DLC
-    root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
-    # root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-Sub500"
+    # root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
+    root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-Sub500"
     # root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
 
     # DLC experiment data
@@ -277,17 +278,17 @@ if __name__ == "__main__":
 
     to_do = [
         # "calib_dlc",
-        # "calib_dle",
+        # # "calib_dle",
         # "stats",
         # "sensitivity",
         # "anova",
-        # "random forest",
-        # "rf pdp",
-        # "rf heatmap",
-        # "rf shap",
-        # "summarize impact",
+        "random forest",
+        "rf pdp",
+        "rf heatmap",
+        "rf shap",
+        "summarize impact",
         # "univar regression",
-        "gam regression",
+        # "gam regression",
 
     ]
 

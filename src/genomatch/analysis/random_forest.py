@@ -234,7 +234,7 @@ def random_forest(
         heatmap_plot_dir.mkdir(parents=True, exist_ok=True)
         for log in [False, True]:
             suffix = "log10" if log else "linear"
-            heatmap_out = heatmap_plot_dir / f"{name}_{suffix}{plot_format}"
+            heatmap_out = heatmap_plot_dir / f"{name}_{suffix}.{plot_format}"
             fig, _ = plot_rf_heatmap(
                 df_rf,
                 value_col="importance_rel",

@@ -102,6 +102,7 @@ def main(
     rf_n_estimators: int = 100,
     rf_max_depth: int = None,
     rf_min_samples_leaf: int = 5,
+    aggr_to_exclude: List[str] = None,
     top_n: int = 5
 ):
     """
@@ -149,11 +150,21 @@ def main(
     # --- Random Forest on aggregated stats ---
     if do_rf:
         print(f"\n[SENSITIVITY {step}] Random Forest on aggregated dloop stats")
+        if aggr_to_exclude is None:
+            aggr_to_exclude = []
+
+        excluded_cols = set(param_cols + ["uid", "n_cells"])
+        metric_cols_dloop = [
+            c for c in df_stats_dloops.columns
+            if c not in excluded_cols and not any(k in c for k in aggr_to_exclude)
+        ]
+
         random_forest(
             df=df_stats_dloops,
             param_cols=param_cols,
-            name= "RF_importance_on_dloops_aggregated",
+            name="RF_importance_on_dloops_aggregated",
             output_dir = Path(rf_dir),
+            metric_cols=metric_cols_dloop,
             n_jobs=n_jobs,
             plot_pdp=do_rf_plot_pdp,
             plot_shap=do_rf_plot_shap,
@@ -166,11 +177,17 @@ def main(
         step += 1
 
         print(f"\n[SENSITIVITY {step}] Random Forest on aggregated recombination stats")
+        metric_cols_recomb = [
+            c for c in df_stats_recomb.columns
+            if c not in excluded_cols and not any(k in c for k in aggr_to_exclude)
+        ]
+
         random_forest(
             df=df_stats_recomb,
             param_cols=param_cols,
-            name = "RF_importance_on_recomb_aggregated",
+            name="RF_importance_on_recomb_aggregated",
             output_dir= Path(rf_dir),
+            metric_cols=metric_cols_recomb,
             n_jobs=n_jobs,
             plot_pdp=do_rf_plot_pdp,
             plot_shap=do_rf_plot_shap,
@@ -200,7 +217,7 @@ def main(
                     output_dir=Path(rf_dir),
                     metric_cols=metric_cols,
                     min_samples=50,
-                    name="RF_importance_on_{typ}_{don}_calib_scores",
+                    name=f"RF_importance_on_{typ}_{don}_calib_scores",
                     n_jobs=n_jobs,
                     plot_pdp=do_rf_plot_pdp,
                     plot_shap=do_rf_plot_shap,
