@@ -11,6 +11,44 @@ from sklearn.inspection import permutation_importance, PartialDependenceDisplay
 from sklearn.metrics import r2_score, mean_squared_error
 from sklearn.preprocessing import StandardScaler
 
+def get_best_rf_params(
+    n_samples: int,
+    n_features: int,
+    n_jobs: int = -1,
+    random_state: int = 42
+) -> dict:
+    """
+    Suggest robust Random Forest hyperparameters based on dataset size.
+    Returns a dictionary of parameters that override the defaults.
+    """
+    if n_samples < 500:
+        return {
+            "n_estimators": 100,
+            "max_depth": 10,
+            "min_samples_leaf": 5,
+            "max_features": "sqrt",
+            "n_jobs": n_jobs,
+            "random_state": random_state
+        }
+    elif n_samples <= 2000:
+        return {
+            "n_estimators": 200,
+            "max_depth": 20,
+            "min_samples_leaf": 2,
+            "max_features": "sqrt",
+            "n_jobs": n_jobs,
+            "random_state": random_state
+        }
+    else:
+        return {
+            "n_estimators": 300,
+            "max_depth": None,
+            "min_samples_leaf": 1,
+            "max_features": "log2",
+            "n_jobs": n_jobs,
+            "random_state": random_state
+        }
+
 
 def plot_pdp_grid(
         rf,
@@ -110,13 +148,14 @@ def random_forest(
     param_cols: List[str],
     output_path: Path,
     metric_cols: List[str] = None,
-    n_estimators: int = 200,
-    max_depth: int = None,
+    n_estimators: int = 100,
+    max_depth: int = 15,
     n_jobs: int = -1,
     random_state: int = 42,
     scale_inputs: bool = False,
     min_samples: int = 100,
-    plot_path: Path = None
+    plot_path: Path = None,
+    use_adaptive_params: bool = True
 ):
     """
     Perform Random Forest regression on all metrics simultaneously.
@@ -150,7 +189,6 @@ def random_forest(
         X = pd.DataFrame(StandardScaler().fit_transform(X), columns=param_cols)
 
     records = []
-
     for metric in metric_cols:
         dfx = df.dropna(subset=[metric] + param_cols)
         if dfx.shape[0] < min_samples:
@@ -159,12 +197,24 @@ def random_forest(
         X_clean = X.loc[dfx.index]
         y = dfx[metric].values
 
-        rf = RandomForestRegressor(
-            n_estimators=n_estimators,
-            max_depth=max_depth,
-            n_jobs=n_jobs,
-            random_state=random_state
-        )
+        if use_adaptive_params:
+            rf_params = get_best_rf_params(
+                n_samples=len(X_clean),
+                n_features=len(param_cols),
+                n_jobs=n_jobs,
+                random_state=random_state
+            )
+        else:
+            rf_params = {
+                "n_estimators": n_estimators,
+                "max_depth": max_depth,
+                "min_samples_leaf": 1,
+                "max_features": "sqrt",
+                "n_jobs": n_jobs,
+                "random_state": random_state
+            }
+        rf = RandomForestRegressor(**rf_params)
+
         rf.fit(X_clean, y)
         y_pred = rf.predict(X_clean)
 

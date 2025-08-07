@@ -2,6 +2,7 @@ import os
 from os.path import join
 from typing import List, Tuple
 
+from pathlib import Path
 import numpy as np
 import pandas as pd
 
@@ -85,6 +86,8 @@ def main(
     dlc_calib_dir: str,
     dle_calib_dir: str,
     sensi_dir: str,
+    rf_dir: str,
+    reg_dir,
     changing_params: dict,
     n_samples: int = 100,
     do_anova: bool = True,
@@ -100,8 +103,10 @@ def main(
     - Sobol, Borgonovo Delta, Range Ratio on all aggregated metrics and calibration scores
     """
 
-    os.makedirs(sensi_dir, exist_ok=True)
     os.makedirs(join(sensi_dir, "plots"), exist_ok=True)
+    os.makedirs(join(rf_dir, "plots"), exist_ok=True)
+    os.makedirs(join(reg_dir, "plots"), exist_ok=True)
+
     param_cols = list(changing_params.keys())
     
     step: int = 0
@@ -129,7 +134,7 @@ def main(
         anova(
             df_long=df_long,
             changing_params=changing_params,
-            output_path=join(sensi_dir, f"anova_on_dloops_sub{n_samples}.tsv")
+            output_path=join(reg_dir, f"anova_on_dloops_sub{n_samples}.tsv")
         )
         step += 1
 
@@ -139,8 +144,8 @@ def main(
         random_forest(
             df=df_stats_dloops,
             param_cols=param_cols,
-            output_path=join(sensi_dir, "RF_importance_on_dloops_aggregated.tsv"),
-            plot_path=join(sensi_dir, "plots", "RF_importance_on_dloops_aggregated.png")
+            output_path = Path(join(rf_dir, "RF_importance_on_dloops_aggregated.tsv")),
+            plot_path   = Path(join(rf_dir, "plots", "RF_importance_on_dloops_aggregated.png"))
         )
         step += 1
 
@@ -148,8 +153,8 @@ def main(
         random_forest(
             df=df_stats_recomb,
             param_cols=param_cols,
-            output_path=join(sensi_dir, "RF_importance_on_recomb_aggregated.tsv"),
-            plot_path=join(sensi_dir, "plots", "RF_importance_on_recomb_aggregated.png")
+            output_path = Path(join(rf_dir, "RF_importance_on_recomb_aggregated.tsv")),
+            plot_path   = Path(join(rf_dir, "plots", "RF_importance_on_recomb_aggregated.png"))
         )
         step += 1
 
@@ -163,15 +168,15 @@ def main(
                     print(f"[Warning] Calibration scores file {calib_path} does not exist. Skipping.")
                     continue
                 df_calib = pd.read_csv(calib_path, sep="\t", index_col=0)
-                out_path = join(sensi_dir, f"RF_importance_on_{typ}_{don}_calib_scores.tsv")
+                out_path = join(rf_dir, f"RF_importance_on_{typ}_{don}_calib_scores.tsv")
                 metric_cols = [c for c in df_calib.columns if "score" in c]
                 random_forest(
                     df=df_calib,
                     param_cols=param_cols,
-                    output_path=out_path,
+                    output_path=Path(out_path),
                     metric_cols=metric_cols,
                     min_samples=50,
-                    plot_path=join(sensi_dir, "plots", f"RF_importance_on_{typ}_{don}_calib_scores.png")
+                    plot_path=Path(join(rf_dir, "plots", f"RF_importance_on_{typ}_{don}_calib_scores.png"))
                 )
         step += 1
 
@@ -222,8 +227,8 @@ def main(
         # --- Summarize top parameters across methods ---
 
         print(f"\n[SENSITIVITY {step}] Summarizing top parameters across methods")
-        rf_df = pd.read_csv(join(sensi_dir, "RF_importance_on_dloops_aggregated.tsv"), sep="\t")
-        anova_df = pd.read_csv(join(sensi_dir, f"anova_on_dloops_sub{n_samples}.tsv"), sep="\t")
+        rf_df = pd.read_csv(join(rf_dir, "RF_importance_on_dloops_aggregated.tsv"), sep="\t")
+        anova_df = pd.read_csv(join(reg_dir, f"anova_on_dloops_sub{n_samples}.tsv"), sep="\t")
         sensitivity_df = pd.read_csv(join(sensi_dir, "sensitivity_on_dloops_aggregated.tsv"), sep="\t")
 
         summary_df = summarize_top_parameters(
