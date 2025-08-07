@@ -118,14 +118,16 @@ def run_pipeline(
     # Prepare output directories
     dlc_calib_dir = join(batch_dir, 'dlc_calibration')
     dle_calib_dir = join(batch_dir, 'dle_calibration')
-    stats_dir = join(batch_dir, 'stats_analysis')
-    sensi_dir = join(batch_dir, 'sensitivity_analysis')
+    stats_dir = join(batch_dir, 'stats')
+    sensi_dir = join(batch_dir, 'sensibility')
+    rf_dir = join(batch_dir, 'random_forest')
     regress_dir = join(batch_dir, "regression")
 
     os.makedirs(dlc_calib_dir, exist_ok=True)
     os.makedirs(dle_calib_dir, exist_ok=True)
     os.makedirs(stats_dir, exist_ok=True)
     os.makedirs(sensi_dir, exist_ok=True)
+    os.makedirs(rf_dir, exist_ok=True)
     os.makedirs(regress_dir, exist_ok=True)
 
     # 1. Calibration
@@ -176,21 +178,23 @@ def run_pipeline(
     n_samples = min(int(1e6 / len(dlc_mat_storage)), 200)
     top_n = 5
     sensit.main(
-        df_params=df_params,
-        records_stats_df_storage=records_stats_df_storage,
-        df_stats_dloops=df_stats_dloops,
-        df_stats_recomb=df_stats_recomb,
-        donors=donors,
-        dlc_calib_dir=dlc_calib_dir,
-        dle_calib_dir=dle_calib_dir,
-        sensi_dir=sensi_dir,
-        changing_params=changing_params,
-        n_samples=n_samples,
-        top_n=top_n,
-        do_anova=           True if "anova" in analysis_type else False,
-        do_sensit_indices=  True if "sensitivity" in analysis_type else False,
-        do_rf=              True if "random forest" in analysis_type else False,
-        do_summary=         True if "summarize impact" in analysis_type else False,
+        df_params                   = df_params,
+        records_stats_df_storage    = records_stats_df_storage,
+        df_stats_dloops             = df_stats_dloops,
+        df_stats_recomb             = df_stats_recomb,
+        donors                      = donors,
+        dlc_calib_dir               = dlc_calib_dir,
+        dle_calib_dir               = dle_calib_dir,
+        sensi_dir                   = sensi_dir,
+        rf_dir                      = rf_dir,
+        reg_dir                     = regress_dir,
+        changing_params             = changing_params,
+        n_samples                   = n_samples,
+        top_n                       =top_n,
+        do_anova                    = True if "anova" in analysis_type else False,
+        do_sensit_indices           = True if "sensitivity" in analysis_type else False,
+        do_rf                       = True if "random forest" in analysis_type else False,
+        do_summary                  = True if "summarize impact" in analysis_type else False,
     )
 
     # 4. Regression (quantitative analysis)
@@ -209,7 +213,7 @@ def run_pipeline(
 if __name__ == "__main__":
     # Exemple pour WT DLC
     # root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
-    root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-18-Sub100"
+    root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-Sub100"
     # root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
 
     # DLC experiment data
@@ -257,11 +261,11 @@ if __name__ == "__main__":
     })
 
     to_do = [
-        # "calib_dlc",
-        # "calib_dle",
-        # "stats",
-        # "sensitivity",
-        # "anova",
+        "calib_dlc",
+        "calib_dle",
+        "stats",
+        "sensitivity",
+        "anova",
         "random forest",
         "summarize impact",
         # "regression"
