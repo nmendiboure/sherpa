@@ -36,6 +36,37 @@ TERMINATE = 3
 ERROR = 4
 
 
+PARAM_TYPES = {
+    "capture_every"     : "int",
+    "cis_window"        : "int",
+    "crosslink_density" : "int",
+    "gamma_k"           : "int",
+    "gamma_theta"       : "float",
+    "kext"              : "float",
+    "kjump"             : "float",
+    "koff1"             : "float",
+    "koff2"             : "float",
+    "kon"               : "float",
+    "kre"               : "float",
+    "mismatch_gap"      : "int",
+    "n_cells"           : "int",
+    "n_rad54"           : "int",
+    "n_rdh54"           : "int",
+    "n_timepoints"      : "int",
+    "rad54_footprint"   : "int",
+    "reset_lvl"         : "int",
+    "seed_zero"         : "int"
+}
+
+
+def sanitize_param(k, v):
+    if k in PARAM_TYPES:
+        if PARAM_TYPES[k] == "int":
+            return int(v)
+        elif PARAM_TYPES[k] == "float":
+            return float(v)
+    return v
+
 
 def create_dataset(
         data: dict,
@@ -93,10 +124,15 @@ def create_dataset(
     set_of_uid = set()
     if df_existing_params is not None and not df_existing_params.empty:
         print("[INFO] Excluding already-run parameter sets")
+
         for _, row in df_existing_params.iterrows():
-            uid_dict = {k: float(row[k]) for k in df_existing_params.columns if k not in ignore_keys}
+            uid_dict = {
+                k: sanitize_param(k, row[k])
+                for k in row.index if k not in ignore_keys
+            }
             uid = ut.get_unique_hashuid(uid_dict, 24)
             set_of_uid.add(uid)
+
         print(f"[INFO] Exclusion set built with {len(set_of_uid)} entries")
 
     # -------------------------------
@@ -157,10 +193,7 @@ def create_dataset(
 
         full_params = fixed_params.copy()
         full_params.update(param_set)
-        full_params = {
-            k: float(v) if isinstance(v, (np.integer, np.floating, int, float))
-            else v for k, v in full_params.items()
-        }
+        full_params = {k: sanitize_param(k, v) for k, v in full_params.items()}
 
         sub_dict = {k: v for k, v in full_params.items() if k not in ignore_keys}
         sub_uid = ut.get_unique_hashuid(sub_dict, 24)
