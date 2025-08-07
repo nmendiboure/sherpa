@@ -11,44 +11,6 @@ from sklearn.inspection import permutation_importance, PartialDependenceDisplay
 from sklearn.metrics import r2_score, mean_squared_error
 from sklearn.preprocessing import StandardScaler
 
-def get_best_rf_params(
-    n_samples: int,
-    n_features: int,
-    n_jobs: int = -1,
-    random_state: int = 42
-) -> dict:
-    """
-    Suggest robust Random Forest hyperparameters based on dataset size.
-    Returns a dictionary of parameters that override the defaults.
-    """
-    if n_samples < 500:
-        return {
-            "n_estimators": 100,
-            "max_depth": 10,
-            "min_samples_leaf": 5,
-            "max_features": "sqrt",
-            "n_jobs": n_jobs,
-            "random_state": random_state
-        }
-    elif n_samples <= 2000:
-        return {
-            "n_estimators": 200,
-            "max_depth": 20,
-            "min_samples_leaf": 2,
-            "max_features": "sqrt",
-            "n_jobs": n_jobs,
-            "random_state": random_state
-        }
-    else:
-        return {
-            "n_estimators": 300,
-            "max_depth": None,
-            "min_samples_leaf": 1,
-            "max_features": "log2",
-            "n_jobs": n_jobs,
-            "random_state": random_state
-        }
-
 
 def plot_pdp_grid(
         rf,
@@ -146,16 +108,21 @@ def plot_shap_summary(
 def random_forest(
     df: pd.DataFrame,
     param_cols: List[str],
-    output_path: Path,
+    output_dir: Path,
+    name: str = "rf_importance",
     metric_cols: List[str] = None,
     n_estimators: int = 100,
-    max_depth: int = 15,
+    max_depth: int = None,
     n_jobs: int = -1,
     random_state: int = 42,
     scale_inputs: bool = False,
     min_samples: int = 100,
-    plot_path: Path = None,
-    use_adaptive_params: bool = True
+    min_samples_leaf: int = 5,
+    max_features: float = "sqrt",
+    plot_shap: bool = True,
+    plot_pdp: bool = True,
+    plot_heatmap: bool = True,
+    plot_format: str = "png",
 ):
     """
     Perform Random Forest regression on all metrics simultaneously.
@@ -166,16 +133,8 @@ def random_forest(
       - Plot a PDP grid
     """
     df = df.copy()
-    output_path = Path(output_path)
-    plot_path = Path(plot_path) if plot_path else output_path.with_name("rf_importance_heatmap.png")
-
-    plot_dir = plot_path.parent
+    plot_dir = output_dir / "plots"
     plot_dir.mkdir(parents=True, exist_ok=True)
-    pdp_dir = plot_dir / "pdp_grids"
-    pdp_dir.mkdir(exist_ok=True)
-
-    shap_out_dir = plot_dir / "shap_summaries"
-    shap_out_dir.mkdir(parents=True, exist_ok=True)
 
     # Automatically detect metric columns
     if metric_cols is None:
@@ -197,22 +156,14 @@ def random_forest(
         X_clean = X.loc[dfx.index]
         y = dfx[metric].values
 
-        if use_adaptive_params:
-            rf_params = get_best_rf_params(
-                n_samples=len(X_clean),
-                n_features=len(param_cols),
-                n_jobs=n_jobs,
-                random_state=random_state
-            )
-        else:
-            rf_params = {
-                "n_estimators": n_estimators,
-                "max_depth": max_depth,
-                "min_samples_leaf": 1,
-                "max_features": "sqrt",
-                "n_jobs": n_jobs,
-                "random_state": random_state
-            }
+        rf_params = {
+            "n_estimators": n_estimators,
+            "max_depth": max_depth,
+            "min_samples_leaf": min_samples_leaf,
+            "max_features": max_features,
+            "n_jobs": n_jobs,
+            "random_state": random_state
+        }
         rf = RandomForestRegressor(**rf_params)
 
         rf.fit(X_clean, y)
@@ -223,12 +174,18 @@ def random_forest(
         rmse = mean_squared_error(y, y_pred)
 
         # Plot partial dependence grid
-        pdp_out = pdp_dir / f"pdp_grid_{metric}.png"
-        plot_pdp_grid(rf, X_clean, param_cols, metric, pdp_out)
+        if plot_pdp:
+            plot_pdp_dir = plot_dir / "pdp_grids"
+            plot_pdp_dir.mkdir(parents=True, exist_ok=True)
+            pdp_out = plot_pdp_dir / f"pdp_grid_{metric}.png"
+            plot_pdp_grid(rf, X_clean, param_cols, metric, pdp_out)
 
         # Plot SHAP summary
-        shap_out = shap_out_dir / f"shap_summary_{metric}.png"
-        plot_shap_summary(rf, X_clean, metric, shap_out)
+        if plot_shap:
+            plot_shap_dir = plot_dir / "shap_summaries"
+            plot_shap_dir.mkdir(parents=True, exist_ok=True)
+            shap_out = plot_shap_dir / f"shap_summary_{metric}.png"
+            plot_shap_summary(rf, X_clean, metric, shap_out)
 
         # Permutation importance
         result = permutation_importance(
@@ -254,27 +211,35 @@ def random_forest(
                 "importance_rank": rank,
                 "r2_score": round(r2, 6),
                 "rmse": round(rmse, 6),
-                "n_obs": len(X_clean)
+                "n_obs": len(X_clean),
+                "max_depth": max_depth,
+                "n_estimators": n_estimators,
+                "min_samples_leaf": min_samples_leaf,
+                "max_features": max_features,
             })
 
     df_rf = pd.DataFrame.from_records(records)
     if df_rf.empty:
-        print(f"[RF] No valid data for Random Forest on {output_path}. Skipping.")
+        print(f"[RF] No valid data for Random Forest on {name}. Skipping.")
         return
 
     df_rf = df_rf.sort_values(by=["metric", "importance_mean"], ascending=[True, False])
+    output_path = output_dir / f"{name}.tsv"
     df_rf.to_csv(output_path, sep="\t", index=False)
     print(f"[RF] Results saved to {output_path}")
 
     # Heatmap plots (linear and log10)
-    for log in [False, True]:
-        suffix = "log10" if log else "linear"
-        heatmap_out = plot_path.with_name(f"{plot_path.stem}_{suffix}{plot_path.suffix}")
-        fig, _ = plot_rf_heatmap(
-            df_rf,
-            value_col="importance_rel",
-            title="Random Forest Importance" + (" (log scale)" if log else ""),
-            log10=log
-        )
-        fig.savefig(heatmap_out, bbox_inches="tight")
-        print(f"[RF] Heatmap saved to {heatmap_out}")
+    if plot_heatmap:
+        heatmap_plot_dir = plot_dir / "heatmaps"
+        heatmap_plot_dir.mkdir(parents=True, exist_ok=True)
+        for log in [False, True]:
+            suffix = "log10" if log else "linear"
+            heatmap_out = heatmap_plot_dir / f"{name}_{suffix}{plot_format}"
+            fig, _ = plot_rf_heatmap(
+                df_rf,
+                value_col="importance_rel",
+                title="Random Forest Importance" + (" (log scale)" if log else ""),
+                log10=log
+            )
+            fig.savefig(heatmap_out, bbox_inches="tight")
+            print(f"[RF] Heatmap saved to {heatmap_out}")

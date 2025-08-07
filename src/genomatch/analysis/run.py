@@ -187,14 +187,22 @@ def run_pipeline(
         dle_calib_dir               = dle_calib_dir,
         sensi_dir                   = sensi_dir,
         rf_dir                      = rf_dir,
-        reg_dir                     = regress_dir,
+        anova_dir                   = regress_dir,
         changing_params             = changing_params,
         n_samples                   = n_samples,
-        top_n                       =top_n,
+        top_n                       = top_n,
         do_anova                    = True if "anova" in analysis_type else False,
         do_sensit_indices           = True if "sensitivity" in analysis_type else False,
         do_rf                       = True if "random forest" in analysis_type else False,
         do_summary                  = True if "summarize impact" in analysis_type else False,
+        plot_format                 = figure_format,
+        n_jobs                      = n_threads,
+        do_rf_plot_shap             = True if "rf shap" in analysis_type else False,
+        do_rf_plot_pdp              = True if "rf pdp" in analysis_type else False,
+        do_rf_plot_heatmap          = True if "rf heatmap" in analysis_type else False,
+        rf_n_estimators             = 120,
+        rf_max_depth                = 15,
+        rf_min_samples_leaf         = 5,
     )
 
     # 4. Regression (quantitative analysis)
@@ -261,12 +269,15 @@ if __name__ == "__main__":
     })
 
     to_do = [
-        "calib_dlc",
-        "calib_dle",
-        "stats",
-        "sensitivity",
-        "anova",
+        # "calib_dlc",
+        # "calib_dle",
+        # "stats",
+        # "sensitivity",
+        # "anova",
         "random forest",
+        "rf pdp",
+        "rf heatmap",
+        "rf shap",
         "summarize impact",
         # "regression"
     ]
@@ -276,6 +287,6 @@ if __name__ == "__main__":
         exp_dlc_df=df_exp_dlc_4,
         exp_dle_df=df_exp_dle_2,
         figure_format='png',
-        n_threads=16,
+        n_threads=12,
         analysis_type=to_do
     )

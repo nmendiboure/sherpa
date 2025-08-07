@@ -1,13 +1,13 @@
 import os
 from os.path import join
+from pathlib import Path
 from typing import List, Tuple
 
-from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from genomatch.analysis.regression import anova
 from genomatch.analysis.random_forest import random_forest
+from genomatch.analysis.regression import anova
 from genomatch.analysis.sobol import sensitivity_indices
 
 
@@ -87,13 +87,21 @@ def main(
     dle_calib_dir: str,
     sensi_dir: str,
     rf_dir: str,
-    reg_dir,
+    anova_dir: str,
     changing_params: dict,
     n_samples: int = 100,
     do_anova: bool = True,
     do_rf: bool = True,
     do_sensit_indices: bool = True,
     do_summary: bool = True,
+    plot_format: str = "pdf",
+    n_jobs: int = -1,
+    do_rf_plot_shap: bool = True,
+    do_rf_plot_pdp: bool = True,
+    do_rf_plot_heatmap: bool = True,
+    rf_n_estimators: int = 100,
+    rf_max_depth: int = None,
+    rf_min_samples_leaf: int = 5,
     top_n: int = 5
 ):
     """
@@ -105,7 +113,7 @@ def main(
 
     os.makedirs(join(sensi_dir, "plots"), exist_ok=True)
     os.makedirs(join(rf_dir, "plots"), exist_ok=True)
-    os.makedirs(join(reg_dir, "plots"), exist_ok=True)
+    os.makedirs(join(anova_dir, "plots"), exist_ok=True)
 
     param_cols = list(changing_params.keys())
     
@@ -134,7 +142,7 @@ def main(
         anova(
             df_long=df_long,
             changing_params=changing_params,
-            output_path=join(reg_dir, f"anova_on_dloops_sub{n_samples}.tsv")
+            output_path=join(anova_dir, f"anova_on_dloops_sub{n_samples}.tsv")
         )
         step += 1
 
@@ -144,8 +152,16 @@ def main(
         random_forest(
             df=df_stats_dloops,
             param_cols=param_cols,
-            output_path = Path(join(rf_dir, "RF_importance_on_dloops_aggregated.tsv")),
-            plot_path   = Path(join(rf_dir, "plots", "RF_importance_on_dloops_aggregated.png"))
+            name= "RF_importance_on_dloops_aggregated",
+            output_dir = Path(rf_dir),
+            n_jobs=n_jobs,
+            plot_pdp=do_rf_plot_pdp,
+            plot_shap=do_rf_plot_shap,
+            plot_heatmap=do_rf_plot_heatmap,
+            plot_format=plot_format,
+            n_estimators=rf_n_estimators,
+            max_depth=rf_max_depth,
+            min_samples_leaf=rf_min_samples_leaf
         )
         step += 1
 
@@ -153,8 +169,16 @@ def main(
         random_forest(
             df=df_stats_recomb,
             param_cols=param_cols,
-            output_path = Path(join(rf_dir, "RF_importance_on_recomb_aggregated.tsv")),
-            plot_path   = Path(join(rf_dir, "plots", "RF_importance_on_recomb_aggregated.png"))
+            name = "RF_importance_on_recomb_aggregated",
+            output_dir= Path(rf_dir),
+            n_jobs=n_jobs,
+            plot_pdp=do_rf_plot_pdp,
+            plot_shap=do_rf_plot_shap,
+            plot_heatmap=do_rf_plot_heatmap,
+            plot_format=plot_format,
+            n_estimators=rf_n_estimators,
+            max_depth=rf_max_depth,
+            min_samples_leaf=rf_min_samples_leaf
         )
         step += 1
 
@@ -173,10 +197,18 @@ def main(
                 random_forest(
                     df=df_calib,
                     param_cols=param_cols,
-                    output_path=Path(out_path),
+                    output_dir=Path(rf_dir),
                     metric_cols=metric_cols,
                     min_samples=50,
-                    plot_path=Path(join(rf_dir, "plots", f"RF_importance_on_{typ}_{don}_calib_scores.png"))
+                    name="RF_importance_on_{typ}_{don}_calib_scores",
+                    n_jobs=n_jobs,
+                    plot_pdp=do_rf_plot_pdp,
+                    plot_shap=do_rf_plot_shap,
+                    plot_heatmap=do_rf_plot_heatmap,
+                    plot_format=plot_format,
+                    n_estimators=rf_n_estimators,
+                    max_depth=rf_max_depth,
+                    min_samples_leaf=rf_min_samples_leaf
                 )
         step += 1
 
@@ -228,7 +260,7 @@ def main(
 
         print(f"\n[SENSITIVITY {step}] Summarizing top parameters across methods")
         rf_df = pd.read_csv(join(rf_dir, "RF_importance_on_dloops_aggregated.tsv"), sep="\t")
-        anova_df = pd.read_csv(join(reg_dir, f"anova_on_dloops_sub{n_samples}.tsv"), sep="\t")
+        anova_df = pd.read_csv(join(anova_dir, f"anova_on_dloops_sub{n_samples}.tsv"), sep="\t")
         sensitivity_df = pd.read_csv(join(sensi_dir, "sensitivity_on_dloops_aggregated.tsv"), sep="\t")
 
         summary_df = summarize_top_parameters(
