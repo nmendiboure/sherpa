@@ -1,10 +1,13 @@
 import warnings
+from functools import reduce
+from operator import add
 from typing import Dict
 from typing import List
 
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
+from pygam import LinearGAM, s
 from sklearn.metrics import r2_score
 from statsmodels.formula.api import ols
 from statsmodels.stats.multitest import multipletests
@@ -57,7 +60,7 @@ def anova(
     print("[ANOVA] summary done.")
 
 
-def linear_model(
+def univar_lm(
         df_params: pd.DataFrame,
         df_stats_dloops: pd.DataFrame,
         output_path: str,
@@ -200,3 +203,169 @@ def linear_model(
 
 
 
+def bic_gam(gam, X, y):
+    """
+    Compute Schwarz’ Bayesian Information Criterion for a **fitted** pyGAM.
+
+    Parameters
+    ----------
+    gam : pygam.LinearGAM
+        A model that has already been `.fit`.
+    X, y : ndarray
+        Data the model was fitted on (required for the log-likelihood).
+
+    Returns
+    -------
+    float
+        BIC value: lower ⇒ better balance between goodness-of-fit and parsimony.
+
+    Notes
+    -----
+    BIC  =  k · ln(n)  −  2 · ln(L)
+    where
+        n   –  sample size,
+        k   –  effective degrees of freedom (trace of the smoother matrix),
+        lnL –  total log-likelihood.
+    """
+
+    n, k = len(y), gam.statistics_['edof']   # sample size and effective parameters
+    ll   = gam.loglikelihood(X, y).sum()     # total log-likelihood
+    return np.log(n) * k - 2 * ll            # classic BIC formula
+
+
+def gam_model(
+        df_params,
+        df_stats,
+        output_path,
+        n_splines=25,
+        spline_degree=3,
+        min_samples=20,
+        share_method="var"
+):
+    """
+    Fit one GAM per response column and export a tidy importance table.
+
+    Parameters
+    ----------
+    df_params : DataFrame
+        Columns considered **predictors** (their names define the candidate set).
+    df_stats : DataFrame
+        Full data table, including response columns (“metrics”) and the
+        predictors listed in *df_params*.
+    output_path : str
+        Destination *.tsv* file.
+    n_splines : int, default=10
+        Upper bound on the number of knots per spline (complexity budget).
+    spline_degree : {1,2,3,4}, default=3
+        Polynomial degree of each spline piece (3 = cubic, the usual choice).
+    min_samples : int, default=20
+        Skip a metric if fewer rows than this remain after dropping NAs.
+    share_method : {"var", "deltaR2"}, default="var"
+        * "var"    → fast variance-ratio share;
+        * "deltaR2" (alias “ΔR2”) → refit without the variable and measure R² drop.
+
+    Notes
+    -----
+    • The spline template is built **once** and reused, speeding up the loop.
+    • AIC & AICc are taken directly from `gam.statistics_`.
+    • BIC is added via the `bic_gam` helper above.
+    """
+    # ------------------------------------------------------------------ #
+    # 0.  Identify response (metric) and predictor (param) columns
+    # ------------------------------------------------------------------ #
+    df        = df_stats.copy()
+    metrics   = [c for c in df.columns if c not in df_params.columns]
+    params    = [c for c in df_params.columns if c in df.columns]
+
+    # ------------------------------------------------------------------ #
+    # 1.  Pre-build the additive spline template   f1 + f2 + ... + fp
+    # ------------------------------------------------------------------ #
+    terms_tpl = reduce(
+        add,
+        [s(i, n_splines=n_splines, spline_order=spline_degree)
+         for i in range(len(params))]
+    )
+
+    results = []  # will become our final DataFrame
+
+    # ------------------------------------------------------------------ #
+    # 2.  Loop over each response (“metric”) and fit a GAM
+    # ------------------------------------------------------------------ #
+    for metric in metrics:
+
+        # a.  Drop rows where either the metric or any predictor is NA
+        dfx = df[[metric] + params].dropna()
+
+        # b.  Ensure enough rows to identify the model
+        needed = n_splines * len(params) + 1
+        if len(dfx) < max(min_samples, needed):
+            continue  # skip this metric → too little data
+
+        # c.  Fit the model
+        X, y = dfx[params].values, dfx[metric].values
+        gam  = LinearGAM(terms_tpl).fit(X, y)
+
+        # d.  Global diagnostics
+        y_hat = gam.predict(X)
+        r2    = r2_score(y, y_hat)
+        aic   = gam.statistics_['AIC']
+        aicc  = gam.statistics_['AICc']
+        bic   = bic_gam(gam, X, y)
+
+        var_yhat = np.var(y_hat, ddof=1)       # total variance of prediction
+
+        # Helpers to map coefficients → variable
+        coef_idx = np.cumsum([0] + [t.n_coefs for t in gam.terms])
+
+        # ------------------------------------------------------------------ #
+        # 3.  Loop over each predictor and measure its own contribution
+        # ------------------------------------------------------------------ #
+        for j, param in enumerate(params):
+            pval = gam.statistics_['p_values'][j + 1]        # skip intercept
+            idx0, idx1 = coef_idx[j], coef_idx[j + 1]
+            edof_j = gam.statistics_['edof_per_coef'][idx0: idx1].sum()
+
+            # ---- 3a. Share of variance (fast) ------------------------- #
+            share_var = (np.var(gam.partial_dependence(j, X=X), ddof=1)
+                         / var_yhat)
+
+            # ---- 3b. Share via ΔR² (slow but strict) ------------------ #
+            if share_method.lower() in ("deltaR2", "deltar2", "dr2"):
+                other_terms = reduce(
+                    add,
+                    [s(k, n_splines=n_splines, spline_order=spline_degree)
+                     for k in range(len(params)) if k != j]
+                )
+                r2_minus = LinearGAM(other_terms).fit(X, y).score(X, y)
+                share_delta_r2 = max(r2 - r2_minus, 0.0)
+            else:  # default “var” path
+                share_delta_r2 = np.nan
+
+            # ---- 3c.  Save the row ------------------------------------ #
+            results.append({
+                "metric"        : metric,
+                "param"         : param,
+                "r2_tot"        : round(r2, 4),
+                "share_var"     : round(share_var, 4),
+                "share_delta_r2": round(share_delta_r2, 4),
+                "p_value"       : round(pval, 6),
+                "signif"        : pval < 0.05,
+                "edof"          : round(edof_j, 2),
+                "n_spl"         : n_splines,
+                "degree"        : spline_degree,
+                "AIC"           : round(aic, 1),
+                "BIC"           : round(bic, 1),
+            })
+
+
+    if not results:
+        print("[GAM] No valid data for GAM regression. Skipping.")
+        return
+
+
+    (pd.DataFrame(results)
+        .sort_values(["metric", "share_var", "share_delta_r2"],
+                     ascending=[True, False, False])
+        .to_csv(output_path, sep="\t", index=False))
+
+    print(f"[GAM] Results saved to {output_path}")

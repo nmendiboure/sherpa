@@ -207,8 +207,8 @@ def run_pipeline(
 
     # 4. Regression (quantitative analysis)
     print("\n[STEP 4] Running regression analysis")
-    if "regression" in analysis_type:
-        reg.linear_model(
+    if "univar regression" in analysis_type:
+        reg.univar_lm(
             df_params=df_params,
             df_stats_dloops=df_stats_dloops,
             output_path=join(regress_dir, "regression_dloops_summary.tsv"),
@@ -217,11 +217,18 @@ def run_pipeline(
             figure_format=figure_format
         )
 
+    if "gam regression" in analysis_type:
+        reg.gam_model(
+            df_params=df_params,
+            df_stats=df_stats_dloops,
+            output_path=join(regress_dir, "gam_dloops_summary.tsv"),
+        )
+
 
 if __name__ == "__main__":
     # Exemple pour WT DLC
-    # root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
-    root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-Sub100"
+    root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
+    # root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-Sub500"
     # root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
 
     # DLC experiment data
@@ -274,12 +281,14 @@ if __name__ == "__main__":
         # "stats",
         # "sensitivity",
         # "anova",
-        "random forest",
-        "rf pdp",
-        "rf heatmap",
-        "rf shap",
-        "summarize impact",
-        # "regression"
+        # "random forest",
+        # "rf pdp",
+        # "rf heatmap",
+        # "rf shap",
+        # "summarize impact",
+        # "univar regression",
+        "gam regression",
+
     ]
 
     run_pipeline(
@@ -287,6 +296,6 @@ if __name__ == "__main__":
         exp_dlc_df=df_exp_dlc_4,
         exp_dle_df=df_exp_dle_2,
         figure_format='png',
-        n_threads=12,
+        n_threads=16,
         analysis_type=to_do
     )
