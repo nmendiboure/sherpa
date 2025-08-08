@@ -21,6 +21,28 @@ from Bio.SeqRecord import SeqRecord
 from mpi4py import MPI
 
 
+PARAM_TYPES = {
+    "capture_every"     : "int",
+    "cis_window"        : "int",
+    "crosslink_density" : "int",
+    "gamma_k"           : "int",
+    "gamma_theta"       : "float",
+    "kext"              : "float",
+    "kjump"             : "float",
+    "koff1"             : "float",
+    "koff2"             : "float",
+    "kon"               : "float",
+    "kre"               : "float",
+    "mismatch_gap"      : "int",
+    "n_cells"           : "int",
+    "n_rad54"           : "int",
+    "n_rdh54"           : "int",
+    "n_timepoints"      : "int",
+    "rad54_footprint"   : "int",
+    "reset_lvl"         : "int",
+    "seed_zero"         : "int"
+}
+
 def check_if_exists(path: str) -> None:
     """Check if the file exists"""
     if not os.path.exists(path):

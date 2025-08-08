@@ -36,34 +36,12 @@ TERMINATE = 3
 ERROR = 4
 
 
-PARAM_TYPES = {
-    "capture_every"     : "int",
-    "cis_window"        : "int",
-    "crosslink_density" : "int",
-    "gamma_k"           : "int",
-    "gamma_theta"       : "float",
-    "kext"              : "float",
-    "kjump"             : "float",
-    "koff1"             : "float",
-    "koff2"             : "float",
-    "kon"               : "float",
-    "kre"               : "float",
-    "mismatch_gap"      : "int",
-    "n_cells"           : "int",
-    "n_rad54"           : "int",
-    "n_rdh54"           : "int",
-    "n_timepoints"      : "int",
-    "rad54_footprint"   : "int",
-    "reset_lvl"         : "int",
-    "seed_zero"         : "int"
-}
-
 
 def sanitize_param(k, v):
-    if k in PARAM_TYPES:
-        if PARAM_TYPES[k] == "int":
+    if k in ut.PARAM_TYPES:
+        if ut.PARAM_TYPES[k] == "int":
             return int(v)
-        elif PARAM_TYPES[k] == "float":
+        elif ut.PARAM_TYPES[k] == "float":
             return float(v)
     return v
 
