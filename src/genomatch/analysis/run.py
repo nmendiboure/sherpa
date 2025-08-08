@@ -8,6 +8,8 @@ import pandas as pd
 import yaml
 from tqdm import tqdm
 
+from calibration_dlc import main as calib_dlc_main
+
 import genomatch.analysis.calibration as calib
 import genomatch.analysis.sensitivity as sensit
 import genomatch.analysis.stats as stats
@@ -131,28 +133,60 @@ def run_pipeline(
     os.makedirs(regress_dir, exist_ok=True)
 
     # 1. Calibration
-    print("\n[STEP 1] Running calibration on experiments ...")
     for don_id, don_name in enumerate(donors):
-        calib.main(
+        calib_dlc_main(
             dlc_mat_list=dlc_mat_storage,
-            records_stats_list=records_stats_df_storage,
             df_params=df_params,
-            exp_df_dlc=exp_dlc_df,
-            exp_df_dle=exp_dle_df,
-            num_workers=n_threads,
+            output_dir=dlc_calib_dir,
             n_timepoints=n_timepoints,
             changing_params=changing_params,
-            n_cells=n_cells,
             donor_name=don_name,
             donor_id=don_id,
-            dlc_dir=dlc_calib_dir,
-            dle_dir=dle_calib_dir,
-            ks_threshold=0.35,
+            exp_df_dlc=exp_dlc_df,
+            num_workers=n_threads,
             plot=True,
             plot_format=figure_format,
-            do_calib_dlc=True if "calib_dlc" in analysis_type else False,
-            do_calib_dle=True if "calib_dle" in analysis_type else False
+            # Fit & scoring knobs (tune as needed)
+            fit_method="pchip",
+            poly_degree=4,
+            smooth_k=50,
+            n_eval=n_timepoints*4,
+            time_sd=0.06,  # horizontal tolerance for time alignment
+            sd_floor=1e-3,  # minimum standard deviation threshold for calibration
+            w_shape=1.0,
+            w_peak_time=1.0,
+            w_peak_level=1.0,
+            # Surrogate (active learning)
+            do_surrogate=True,
+            n_candidates=100_000,
+            n_keep=50,
+            class_threshold=4,
+            prob_min=0.6,
+            diversity_min_dist=0.15,
         )
+
+    # print("\n[STEP 1] Running calibration on experiments ...")
+    # for don_id, don_name in enumerate(donors):
+    #     calib.main(
+    #         dlc_mat_list=dlc_mat_storage,
+    #         records_stats_list=records_stats_df_storage,
+    #         df_params=df_params,
+    #         exp_df_dlc=exp_dlc_df,
+    #         exp_df_dle=exp_dle_df,
+    #         num_workers=n_threads,
+    #         n_timepoints=n_timepoints,
+    #         changing_params=changing_params,
+    #         n_cells=n_cells,
+    #         donor_name=don_name,
+    #         donor_id=don_id,
+    #         dlc_dir=dlc_calib_dir,
+    #         dle_dir=dle_calib_dir,
+    #         ks_threshold=0.35,
+    #         plot=True,
+    #         plot_format=figure_format,
+    #         do_calib_dlc=True if "calib_dlc" in analysis_type else False,
+    #         do_calib_dle=True if "calib_dle" in analysis_type else False
+    #     )
 
 
     # 2. Stats Extraction
@@ -228,8 +262,8 @@ def run_pipeline(
 
 if __name__ == "__main__":
     # Exemple pour WT DLC
-    # root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
-    root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-Sub500"
+    root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
+    # root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-Sub500"
     # root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
 
     from genomatch.analysis.__exp_dlc_dle import df_exp_dlc_4, df_exp_dle_2

@@ -41,7 +41,6 @@ pinch (see `if __name__ == "__main__"` for options).
 """
 from __future__ import annotations
 
-import argparse
 import math
 import os
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -492,8 +491,8 @@ def _process_one(
 
     # pick donor trace
     y = mat[donor_id].astype(float)
-    x = np.linspace(0, n_timepoints - 1, num=n_timepoints)
 
+    x = np.linspace(0, n_timepoints - 1, num=n_timepoints)
     fit = fit_curve(
         x,
         y,
@@ -556,64 +555,261 @@ def _process_one(
 def surrogate_suggest(
     df_fit: pd.DataFrame,
     param_cols: List[str],
-    n_candidates: int = 50000,
-    n_keep: int = 40,
+    n_candidates: int = 100_000,
+    n_keep: int = 50,
     class_target: str = "n_pass",
     class_threshold: int = 3,
     prob_min: float = 0.6,
     random_state: int = 42,
     diversity_min_dist: float = 0.15,
+    exploit_ratio: float = 0.7,
+    jitter_std: float = 0.04,
+    pad_range: float = 0.05,
+    acq_k: float = 0.75,
 ) -> pd.DataFrame:
-    """Train RF surrogate and propose next parameter sets.
-
-    - Regressor on `score_sum` (minimize)
-    - Classifier to pass `class_target >= class_threshold`
-    - Sample the hypercube within observed mins/maxs and keep diverse points
-      with high pass-prob and low predicted score.
     """
-    from sklearn.ensemble import RandomForestRegressor, RandomForestClassifier
+    Suggest next parameter sets with a robust surrogate:
+
+    - Two-head model:
+        * Classifier (pass / not) to gate candidates into a promising region.
+        * Regressor on log1p(score_sum), trained on the "good" region only, for ranking.
+    - Candidate generation = exploit (around best-so-far) + explore (uniform with small padding).
+    - Acquisition for minimization: acq = mu_log - k * sigma_log (use per-tree dispersion).
+    - Adaptive probability gate + fallback: always returns ~n_keep suggestions.
+    - Diversity: greedy max–min in [0,1] space with a quota per source (exploit/explore).
+
+    Parameters
+    ----------
+    df_fit : DataFrame
+        Must contain columns in `param_cols` + "score_sum" + `class_target` (e.g., "n_pass").
+    param_cols : list[str]
+        Names of parameter columns to feed the surrogate.
+    n_candidates : int
+        Total number of virtual candidates to score.
+    n_keep : int
+        Number of suggestions to return.
+    class_target : str
+        Column name for classification target (e.g., "n_pass").
+    class_threshold : int
+        If positives (>= threshold) are rare (<10%), use top-25% of `class_target` as positives instead.
+    prob_min : float
+        Initial probability threshold for the classifier gate (auto-relaxed if too few pass).
+    random_state : int
+        Seed.
+    diversity_min_dist : float
+        Minimum normalized Euclidean distance between two kept points (0..1 per feature).
+    exploit_ratio : float
+        Fraction of kept suggestions reserved for "exploit" (the rest for "explore").
+    jitter_std : float
+        Std of Gaussian jitter (relative to feature range) applied around best observed points.
+    pad_range : float
+        Uniform sampling padding beyond observed min/max for each parameter (fraction of range).
+    acq_k : float
+        Tradeoff coefficient in acquisition: acq = mu_log - k * sigma_log.
+
+    Returns
+    -------
+    DataFrame with at least:
+        - param columns
+        - prob_pass
+        - pred_score_sum (back-transformed from log)
+        - acq
+        - _pred_log_mu, _pred_log_sd
+        - source ∈ {"exploit","explore"}
+    """
+    from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
     from sklearn.model_selection import train_test_split
     from sklearn.preprocessing import MinMaxScaler
 
     rng = np.random.default_rng(random_state)
+    rng_exploit = np.random.default_rng(random_state + 1)
+    rng_explore = np.random.default_rng(random_state + 2)
 
+    # -------------------------
+    # 1) Training data & labels
+    # -------------------------
     X = df_fit[param_cols].copy()
-    y = df_fit["score_sum"].astype(float).values
-    y_cls = (df_fit[class_target] >= class_threshold).astype(int).values
+    y_real = df_fit["score_sum"].astype(float).values
+    npass = df_fit[class_target].astype(int).values
 
-    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.25, random_state=random_state)
+    # Define "positives" adaptively
+    pos_rule = (npass >= class_threshold)
+    if pos_rule.mean() < 0.10:
+        thr_np = np.quantile(npass, 0.75)  # top-25% as positives if rare
+        pos_mask = (npass >= thr_np)
+    else:
+        pos_mask = pos_rule
+    if pos_mask.sum() == 0:
+        thr_np = np.quantile(npass, 2/3)   # safety fallback (top-33%)
+        pos_mask = (npass >= thr_np)
 
-    reg = RandomForestRegressor(n_estimators=500, max_depth=None, min_samples_leaf=2, random_state=random_state, n_jobs=-1)
-    reg.fit(X_tr, y_tr)
+    # -------------------------
+    # 2) Classifier (probability to pass)
+    # -------------------------
+    y_cls = pos_mask.astype(int)
+    X_tr, X_te, c_tr, c_te = train_test_split(
+        X, y_cls, test_size=0.25, random_state=random_state, stratify=y_cls
+    )
+    cls = RandomForestClassifier(
+        n_estimators=700,
+        max_depth=None,
+        min_samples_leaf=10,
+        max_features="sqrt",
+        class_weight="balanced",
+        n_jobs=-1,
+        random_state=random_state,
+    ).fit(X_tr, c_tr)
 
-    cls = RandomForestClassifier(n_estimators=500, max_depth=None, min_samples_leaf=2, random_state=random_state, n_jobs=-1)
-    cls.fit(X_tr, (y_cls[X_tr.index]))
+    # -------------------------
+    # 3) Regressor (quality) in log-space on good region only
+    # -------------------------
+    good_idx = np.where(pos_mask)[0]
+    if len(good_idx) < 50:
+        # not enough good points -> use all, still log-transform target
+        X_reg = X
+        y_reg = np.log1p(y_real)
+    else:
+        X_reg = X.iloc[good_idx]
+        y_reg = np.log1p(y_real[good_idx])
 
-    # hyper-rectangle from existing data
+    reg = RandomForestRegressor(
+        n_estimators=700,
+        max_depth=None,
+        min_samples_leaf=5,      # finer leaves reduce plateaus
+        max_features="sqrt",
+        n_jobs=-1,
+        random_state=random_state,
+    ).fit(X_reg, y_reg)
+
+    # -------------------------
+    # 4) Candidate generation: exploit + explore
+    # -------------------------
     ranges = {c: (float(X[c].min()), float(X[c].max())) for c in param_cols}
-    arr = np.column_stack([rng.uniform(lo, hi, size=n_candidates) for (lo, hi) in ranges.values()])
-    C = pd.DataFrame(arr, columns=param_cols)
+    def sample_uniform(n: int) -> pd.DataFrame:
+        cols = []
+        for c in param_cols:
+            lo, hi = ranges[c]
+            w = hi - lo
+            lo2 = lo - pad_range * w
+            hi2 = hi + pad_range * w
+            cols.append(rng_explore.uniform(lo2, hi2, size=n))
+        return pd.DataFrame(np.column_stack(cols), columns=param_cols)
 
-    C["pred_score_sum"] = reg.predict(C[param_cols])
+    # Exploit: jitter around best observed
+    best_k = min(200, len(df_fit))
+    best_obs = df_fit.sort_values("score_sum", ascending=True).head(best_k)[param_cols].to_numpy()
+    nexp = n_candidates // 2
+    if best_obs.size > 0 and nexp > 0:
+        idx = rng_exploit.integers(0, best_obs.shape[0], size=nexp)
+        cols = []
+        for j, c in enumerate(param_cols):
+            lo, hi = ranges[c]
+            w = (hi - lo)
+            jitter = rng_exploit.normal(0.0, jitter_std, size=len(idx)) * w
+            cols.append(np.clip(best_obs[idx, j] + jitter, lo, hi))
+        C_exploit = pd.DataFrame(np.column_stack(cols), columns=param_cols)
+    else:
+        C_exploit = sample_uniform(nexp)
+
+    # Explore: uniform across slightly padded box
+    C_explore = sample_uniform(n_candidates - len(C_exploit))
+
+    C = pd.concat([C_exploit, C_explore], ignore_index=True)
+    C["source"] = (["exploit"] * len(C_exploit)) + (["explore"] * len(C_explore))
+
+    # -------------------------
+    # 5) Predict with uncertainty (per-tree dispersion), rank by acquisition
+    # -------------------------
     C["prob_pass"] = cls.predict_proba(C[param_cols])[:, 1]
 
-    sel = C.loc[C["prob_pass"] >= prob_min].copy()
-    sel = sel.sort_values("pred_score_sum", ascending=True).head(max(n_keep * 10, n_keep))
+    # Per-tree predictions (log-space) to estimate mean & std
+    C_np = C[param_cols].to_numpy()
+    preds_log = np.column_stack([t.predict(C_np) for t in reg.estimators_])
 
-    scaler = MinMaxScaler().fit(sel[param_cols])
-    Z = scaler.transform(sel[param_cols].values)
+    mu_log = preds_log.mean(axis=1)
+    sd_log = preds_log.std(axis=1)
 
-    keep_idx: List[int] = []
-    for i, z in enumerate(Z):
-        if not keep_idx:
-            keep_idx.append(i); continue
-        d = np.linalg.norm(Z[keep_idx] - z, axis=1).min()
-        if d >= diversity_min_dist:
-            keep_idx.append(i)
-        if len(keep_idx) >= n_keep:
-            break
+    C["_pred_log_mu"] = mu_log
+    C["_pred_log_sd"] = sd_log
+    C["pred_score_sum"] = np.expm1(mu_log)  # for human-readable output
 
-    return sel.iloc[keep_idx].copy()
+    # Acquisition (lower is better for minimization)
+    C["acq"] = mu_log - acq_k * sd_log
+
+    # Clip pathological predictions (rare but safer)
+    ymax = float(np.quantile(y_real, 0.99))
+    C["pred_score_sum"] = C["pred_score_sum"].clip(upper=max(5 * ymax, ymax + 10.0))
+
+    # -------------------------
+    # 6) Adaptive probability gate (+ fallback)
+    # -------------------------
+    pm = float(prob_min)
+    need = max(n_keep * 10, n_keep)
+    sel = C.loc[C["prob_pass"] >= pm]
+    while len(sel) < need and pm > 0.05:
+        pm = max(0.05, pm - 0.1)
+        sel = C.loc[C["prob_pass"] >= pm]
+    if len(sel) < need:
+        sel = C  # fallback: ignore classifier, we will rely on acq
+
+    # Sort by acquisition (tie-breakers: prob_pass desc, pred_score_sum asc)
+    sel = sel.sort_values(["acq", "prob_pass", "pred_score_sum"],
+                          ascending=[True, False, True])
+
+    # De-duplicate any exact param collisions before diversity
+    sel = sel.drop_duplicates(subset=param_cols, keep="first")
+
+    # -------------------------
+    # 7) Diversity with quotas (exploit/explore)
+    # -------------------------
+    quota_exploit = int(round(exploit_ratio * n_keep))
+    quota_explore = max(0, n_keep - quota_exploit)
+
+    def pick_diverse(df_src: pd.DataFrame, quota: int) -> pd.DataFrame:
+        if quota <= 0 or df_src.empty:
+            return df_src.head(0)
+        scaler = MinMaxScaler().fit(df_src[param_cols])
+        Z = scaler.transform(df_src[param_cols])
+        keep = []
+        dist_min = float(diversity_min_dist)
+        for i, z in enumerate(Z):
+            if not keep:
+                keep.append(i); continue
+            d = np.linalg.norm(Z[keep] - z, axis=1).min()
+            if d >= dist_min:
+                keep.append(i)
+            # If we didn't fill quota by the end, relax and restart once
+            if i == len(Z) - 1 and len(keep) < quota and dist_min > 0.02:
+                dist_min *= 0.7
+                keep = [0]
+                for j, z2 in enumerate(Z[1:], start=1):
+                    d2 = np.linalg.norm(Z[keep] - z2, axis=1).min()
+                    if d2 >= dist_min:
+                        keep.append(j)
+        return df_src.iloc[keep].head(quota)
+
+    sel_exploit = pick_diverse(sel[sel["source"] == "exploit"], quota_exploit)
+    sel_explore = pick_diverse(sel[sel["source"] == "explore"], quota_explore)
+
+    out = pd.concat([sel_exploit, sel_explore], ignore_index=True)
+
+    # If still short (e.g., not enough explore), top up from remaining pool
+    if len(out) < n_keep:
+        remaining = sel.drop(out.index, errors="ignore")
+        topup = pick_diverse(remaining, n_keep - len(out))
+        out = pd.concat([out, topup], ignore_index=True)
+
+    # Final sort for readability
+    out.sort_values(["acq", "prob_pass", "pred_score_sum"],
+                    ascending=[True, False, True], inplace=True)
+
+    # Helpful columns first
+    cols_front = ["pred_score_sum", "prob_pass", "acq", "_pred_log_mu", "_pred_log_sd", "source"]
+    other = [c for c in out.columns if c not in cols_front]
+    out = out[cols_front + other]
+
+    return out.head(n_keep)
+
 
 
 # -----------------------------
@@ -645,7 +841,7 @@ def main(
     w_peak_level: float = 1.0,
     # Surrogate options
     do_surrogate: bool = True,
-    n_candidates: int = 50000,
+    n_candidates: int = 100000,
     n_keep: int = 40,
     class_threshold: int = 3,
     prob_min: float = 0.6,
@@ -657,7 +853,6 @@ def main(
     called directly from `run.py`.
     """
     os.makedirs(output_dir, exist_ok=True)
-    best_fit_dir = os.path.join(output_dir, "best_fit_plots"); os.makedirs(best_fit_dir, exist_ok=True)
     scores_plot_dir = os.path.join(output_dir, "scores_plots"); os.makedirs(scores_plot_dir, exist_ok=True)
 
     # reduce the plotting overhead for big batches
@@ -760,46 +955,10 @@ def main(
             )
             out_rec = os.path.join(output_dir, f"recommended_next_sims.tsv")
             rec = cast_param_types(rec)  # ensure types are correct
+            rec.sort_values(by="prob_pass", ascending=False, inplace=True)
             rec.to_csv(out_rec, sep="\t", index=False)
             print(f"[DLC] Wrote surrogate recommendations to {out_rec} (n={len(rec)})")
         except Exception as e:  # keep calibration usable even if ML part fails
             print(f"[DLC] Surrogate suggestion skipped due to error: {e}")
 
     return df_fit
-
-
-# -----------------------------
-# Minimal CLI for ad-hoc runs
-# -----------------------------
-if __name__ == "__main__":
-    p = argparse.ArgumentParser(description="DLC calibration with spline fits and surrogate suggestions")
-    p.add_argument("scores_tsv", help="Path to a TSV with columns: uid + params + timeseries (not used here)")
-    p.add_argument("exp_tsv", help="Experimental DLC TSV with columns time_hour, time_frac, mean, sd")
-    p.add_argument("out_dir", help="Output directory")
-    p.add_argument("--donor-id", type=int, default=0)
-    p.add_argument("--donor-name", type=str, default="LYS2")
-    p.add_argument("--n-timepoints", type=int, default=100)
-    p.add_argument("--fit-method", choices=["pchip", "natural", "poly"], default="pchip")
-    p.add_argument("--poly-degree", type=int, default=4)
-    p.add_argument("--smooth-k", type=int, default=None)
-    p.add_argument("--time-sd", type=float, default=0.05)
-    p.add_argument("--sd-floor", type=float, default=0.0)
-    p.add_argument("--w-shape", type=float, default=1.0)
-    p.add_argument("--w-peak-time", type=float, default=1.0)
-    p.add_argument("--w-peak-level", type=float, default=1.0)
-    p.add_argument("--no-plot", action="store_true")
-    p.add_argument("--plot-format", default="pdf")
-    p.add_argument("--workers", type=int, default=os.cpu_count() or 4)
-    p.add_argument("--no-surrogate", action="store_true")
-    p.add_argument("--n-candidates", type=int, default=50000)
-    p.add_argument("--n-keep", type=int, default=40)
-    p.add_argument("--prob-min", type=float, default=0.6)
-    p.add_argument("--class-threshold", type=int, default=3)
-    p.add_argument("--diversity-min-dist", type=float, default=0.15)
-
-    args = p.parse_args()
-
-    # NOTE: CLI path is minimal and expects the calling script to provide
-    #       pre-loaded matrices in a real pipeline. This stub demonstrates
-    #       how to wire options; actual loading is pipeline-dependent.
-    raise SystemExit("This script is intended to be called from your pipeline (run.py). Use the public main().")
