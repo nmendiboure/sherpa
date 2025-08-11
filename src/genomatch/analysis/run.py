@@ -89,7 +89,7 @@ def run_pipeline(
     filament = yaml_cfg["filament"]["name"]
     donors = [don["name"] for don in yaml_cfg["donors"]]
 
-    ignore_keys = ["uid", "n_cells"]
+    ignore_keys = ["uid", "n_cells", "capture_every"]
     changing_params = {
         col: sorted(df_params[col].dropna().unique().tolist())
         for col in df_params.columns
@@ -262,9 +262,7 @@ def run_pipeline(
 
 if __name__ == "__main__":
     # Exemple pour WT DLC
-    root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
-    # root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-07-30-Sub500"
-    # root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-07-30-18-27-19"
+    root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-08-11-Sub500"
 
     from genomatch.analysis.__exp_dlc_dle import df_exp_dlc_4, df_exp_dle_2
 
@@ -289,6 +287,6 @@ if __name__ == "__main__":
         exp_dlc_df=df_exp_dlc_4,
         exp_dle_df=df_exp_dle_2,
         figure_format='png',
-        n_threads=16,
+        n_threads=32,
         analysis_type=to_do
     )
