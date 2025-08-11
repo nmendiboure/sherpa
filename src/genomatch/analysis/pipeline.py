@@ -45,7 +45,7 @@ def summarize_top_parameters(
         sensitivity_df: pd.DataFrame,
         output_path: str,
         top_n: int = 5,
-) -> pd.DataFrame:
+):
     """
     Intersect top parameters across multiple sensitivity analysis methods (RF, ANOVA, Sobol, Delta, Range).
     Return a summary DataFrame with method-wise scores and consensus ranking.
