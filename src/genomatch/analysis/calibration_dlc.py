@@ -32,7 +32,7 @@ Design notes
 Compatibility
 -------------
 - The public function `main(...)` mirrors the signature used by your
-  `run.py` for the DLC branch so you can swap it in with minimal changes.
+  `pipeline.py` for the DLC branch so you can swap it in with minimal changes.
 
 CLI
 ---
@@ -633,7 +633,6 @@ def _process_one(
         **pvals,
         "uid": int(uid),
         "fit_func": fit.kind,
-        "fit_params": fit.params,
         "fit_mse": float(fit.mse),
         "fit_nmse": float(fit.nmse),
         "fit_r2": float(fit.r2),
@@ -942,6 +941,7 @@ def main(
     smooth_k: Optional[int] = None,
     n_eval: Optional[int] = None,
     # Scoring options
+    top_n: int = 15,
     time_sd: float = 0.05,
     sd_floor: float = 0.0,
     w_shape: float = 1.0,
@@ -950,15 +950,19 @@ def main(
     # Surrogate options
     do_surrogate: bool = True,
     n_candidates: int = 100000,
-    n_keep: int = 40,
-    class_threshold: int = 4,
+    n_estimators: int = 200,
+    max_depth: Optional[int] = None,
+    min_samples_leaf: int = 5,
+    max_features: float | str = "sqrt",
+    n_keep: int = 50,
+    class_threshold: int = 5,
     prob_min: float = 0.6,
     diversity_min_dist: float = 0.15,
 ) -> pd.DataFrame:
     """Run DLC calibration end-to-end for a single donor and return the results DF.
 
     This mirrors the DLC part of your previous `calibration.main` so it can be
-    called directly from `run.py`.
+    called directly from `pipeline.py`.
     """
     os.makedirs(output_dir, exist_ok=True)
     scores_plot_dir = os.path.join(output_dir, "scores_plots"); os.makedirs(scores_plot_dir, exist_ok=True)
@@ -1029,12 +1033,11 @@ def main(
 
     # Plots
     score_cols = [c for c in df_fit.columns if c.startswith("score_")]
-    top = 15
-    print(f"[DLC] Plotting score profiles for top {top}…")
-    plot_profiles(df_fit, os.path.join(output_dir, f"scores_dlc_top_{top}.{plot_format}"), top_n=top, score_cols=score_cols)
+    print(f"[DLC] Plotting score profiles for top {top_n}…")
+    plot_profiles(df_fit, os.path.join(output_dir, f"scores_dlc_top_{top_n}.{plot_format}"), top_n=top_n, score_cols=score_cols)
 
     if plot:
-        top_for_detail = min(15, len(df_fit))
+        top_for_detail = min(top_n, len(df_fit))
         print(f"[DLC] Plotting detailed simu-vs-exp for top {top_for_detail} …")
         plot_simu_vs_exp_for_top(
             df_fit=df_fit,
@@ -1071,7 +1074,10 @@ def main(
         rec = surrogate_suggest(
             df_fit=df_fit,
             param_cols=param_cols,
-            n_estimators=100,
+            n_estimators=n_estimators,
+            max_depth=max_depth,
+            min_samples_leaf=min_samples_leaf,
+            max_features=max_features,
             n_candidates=n_candidates,
             n_keep=n_keep,
             class_threshold=class_threshold,
