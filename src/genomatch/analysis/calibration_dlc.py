@@ -55,6 +55,9 @@ from matplotlib.colors import Normalize
 from matplotlib.ticker import ScalarFormatter
 from scipy.interpolate import PchipInterpolator, interp1d, CubicSpline
 from scipy.signal import convolve
+from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import MinMaxScaler
 from tqdm import tqdm
 
 try:
@@ -71,7 +74,7 @@ def cast_param_types(df: pd.DataFrame) -> pd.DataFrame:
     for col, typ in utils.PARAM_TYPES.items():
         if col in df.columns:
             if typ == "int":
-                df[col] = df[col].round().astype(int)
+                df[col] = df[col].astype(int).round()
             elif typ == "float":
                 df[col] = df[col].astype(float)
     return df
@@ -244,10 +247,6 @@ def compute_scores(
     w_shape: float = 1.0,
     w_peak_time: float = 1.0,
     w_peak_level: float = 1.0,
-    label: str = "DLC Proportion (Mean ± SD)",
-    title: str = "Score Calibration Analysis - DLC",
-    simu_id: Optional[int] = None,
-    plot_path: Optional[str] = None,
 ) -> Dict[str, float]:
     """Compute detailed and aggregate scores (lower is better)."""
     n = fitted.size
@@ -288,40 +287,102 @@ def compute_scores(
         w_shape * shape_term + w_peak_time * res["score_peak_time"] + w_peak_level * res["score_peak_level"]
     )
 
-    # Optional plot (simu vs exp with distance annotations)
-    if plot_path:
-        x_eval = np.linspace(0, 1, n)
-        f_fn = interp1d(x_eval, fitted)
+    return res
+
+
+# -----------------------------
+# Plot helpers (2D scatter + profile)
+# -----------------------------
+
+def plot_simu_vs_exp_for_top(
+    df_fit: pd.DataFrame,
+    dlc_mat_list: List[Tuple[int, np.ndarray]],
+    donor_id: int,
+    exp_df: pd.DataFrame,
+    output_dir: str,
+    donor_name: str,
+    top_n: int = 15,
+    # Fit options (doivent matcher ceux utilisés dans main/_process_one)
+    fit_method: str = "pchip",
+    poly_degree: int = 4,
+    smooth_k: Optional[int] = None,
+    n_eval: Optional[int] = None,
+    # Scoring/normalisation
+    time_sd: float = 0.05,
+    sd_floor: float = 0.0,
+    # Plot
+    label: str = "DLC Proportion (Mean ± SD)",
+    title: str = "Score Calibration Analysis - DLC",
+    plot_format: str = "pdf",
+) -> None:
+
+    y_map: Dict[int, np.ndarray] = {int(uid): mat[donor_id].astype(float) for uid, mat in dlc_mat_list}
+    scores_plot_dir = os.path.join(output_dir, "scores_plots")
+    os.makedirs(scores_plot_dir, exist_ok=True)
+
+    df_top = df_fit.head(int(top_n)).copy()
+
+    for _, row in df_top.iterrows():
+        uid = int(row["uid"])
+        if uid not in y_map:
+            continue
+
+        y = y_map[uid]
+        n = len(y)
+        x = np.linspace(0, n - 1, num=n)
+
+        fit = fit_curve(
+            x, y,
+            method=fit_method,
+            poly_degree=poly_degree,
+            smooth_k=smooth_k,
+            n_eval=n_eval or n,
+        )
+        fitted = fit.fitted
+        N = len(fitted)
+        x_eval = np.linspace(0, 1, N)
+
+        t_frac = exp_df["time_frac"].to_numpy(dtype=float)
+        means  = exp_df["mean"].to_numpy(dtype=float)
+        sds    = exp_df["sd"].to_numpy(dtype=float)
+        if sd_floor > 0:
+            sds = np.maximum(sds, sd_floor)
+
+        f_fn = interp1d(x_eval, fitted, kind="linear", bounds_error=False,
+                        fill_value=(float(fitted[0]), float(fitted[-1])))
         fitted_at_exp = f_fn(t_frac)
+        dists = ((fitted_at_exp - means) / (sds + 1e-9)) ** 2
+
+        denom = max(1, N - 1)
+        feat = extract_peak_features(fitted)  # {'peak_idx', 'peak_val'}
+        peak_idx, peak_val = feat["peak_idx"], feat["peak_val"]
+
+        exp_peak_id   = int(exp_df["mean"].idxmax())
+        exp_peak_frac = float(exp_df["time_frac"].iloc[exp_peak_id])
+        exp_peak_val  = float(exp_df["mean"].iloc[exp_peak_id])
 
         fig = plt.figure(figsize=(20, 12))
         gs = fig.add_gridspec(nrows=1, ncols=2, width_ratios=[14, 1], wspace=0.1)
         ax = fig.add_subplot(gs[0, 0])
 
         ax.errorbar(
-            t_frac,
-            means,
-            yerr=sds,
-            fmt="o-",
-            capsize=6,
-            label="Experimental Data",
-            zorder=3,
-            lw=3,
+            t_frac, means, yerr=sds,
+            fmt="o-", capsize=6, label="Experimental Data",
+            zorder=3, lw=3,
         )
         ax.plot(x_eval, fitted, label="Model Fit", alpha=0.9, zorder=2, lw=2)
 
-        for i, (x, y_true, y_fit, d) in enumerate(zip(t_frac, means, fitted_at_exp, dists)):
+        for i, (xpt, y_true, y_fit, d) in enumerate(zip(t_frac, means, fitted_at_exp, dists)):
             offset_x = 0.02 if i % 2 == 0 else -0.02
             ha = "left" if i % 2 == 0 else "right"
-            ax.annotate("", xy=(x, y_fit), xytext=(x, y_true), arrowprops=dict(arrowstyle="<->", lw=2.5, alpha=0.8))
-            ax.text(x + offset_x, (y_true + y_fit) / 2, f"d={d:.5f}", fontsize=13, ha=ha, va="center")
+            ax.annotate("", xy=(xpt, y_fit), xytext=(xpt, y_true),
+                        arrowprops=dict(arrowstyle="<->", lw=2.5, alpha=0.8))
+            ax.text(xpt + offset_x, (y_true + y_fit) / 2, f"d={d:.5f}",
+                    fontsize=13, ha=ha, va="center")
 
         if peak_idx is not None and peak_val is not None:
-            exp_peak_id = int(df_exp["mean"].idxmax())
-            exp_peak_frac = float(df_exp["time_frac"].iloc[exp_peak_id])
-            exp_peak_val = float(df_exp["mean"].iloc[exp_peak_id])
             ax.axvline(x=exp_peak_frac, linestyle="--", alpha=0.7)
-            ax.axhline(y=exp_peak_val, linestyle="--", alpha=0.7)
+            ax.axhline(y=exp_peak_val,  linestyle="--", alpha=0.7)
             ax.axvline(x=peak_idx / denom, linestyle="--", alpha=0.7)
             ax.axhline(y=peak_val, linestyle="--", alpha=0.7)
 
@@ -335,22 +396,22 @@ def compute_scores(
         lines = ["CALIBRATION DISTANCES SIMU/EXP", "-" * 25]
         for i, d in enumerate(dists):
             lines.append(f"Point {i + 1}: {d:.5f}")
-        lines += ["", "TOTAL SCORE", "=" * 25, f"{res['score_sum']:.5f}"]
-        ax_stats.text(0.05, 0.95, "\n".join(lines), transform=ax_stats.transAxes, fontsize=15, va="top")
+        score_sum = float(row.get("score_sum", np.nan))
+        lines += ["", "TOTAL SCORE", "=" * 25, f"{score_sum:.5f}"]
+        ax_stats.text(0.05, 0.95, "\n".join(lines), transform=ax_stats.transAxes,
+                      fontsize=15, va="top")
 
-        title = f"{title}"
-        if simu_id is not None:
-            title += f" - Model {simu_id}"
-        fig.suptitle(title, fontsize=22, weight="bold", y=0.95)
-        plt.savefig(plot_path, bbox_inches="tight", dpi=300, facecolor="white")
+        # Titre
+        ttl = f"{title}"
+        if donor_name:
+            ttl += f" ({donor_name})"
+        ttl += f" - Model {uid}"
+        fig.suptitle(ttl, fontsize=22, weight="bold", y=0.95)
+
+        out_path = os.path.join(scores_plot_dir, f"{uid}_{donor_name}_scores_dlc.{plot_format}")
+        plt.savefig(out_path, bbox_inches="tight", dpi=300, facecolor="white")
         plt.close()
 
-    return res
-
-
-# -----------------------------
-# Plot helpers (2D scatter + profile)
-# -----------------------------
 
 def plot_2d_scores(
     df: pd.DataFrame,
@@ -415,48 +476,94 @@ def plot_2d_scores(
     plt.close()
 
 
-def plot_profiles(df: pd.DataFrame, output_path: str, top_n: int, score_cols: List[str]) -> None:
-    df_top = df.head(top_n).copy()
-    x_labels = list(score_cols)
-    x_ticks = list(range(len(x_labels)))
+def plot_profiles(
+        df: pd.DataFrame,
+        output_path: str,
+        top_n: int,
+        score_cols: List[str]
+) -> None:
+    """
+    Plot score profiles:
+      - Background: all simulations as faint scatter (per-column for speed)
+      - Foreground: top-N simulations as colored lines + a side panel with IDs/scores
 
+    This version is optimized for large df (e.g., 16k x 50):
+      * Replaces row-wise scatter (O[n_rows]) with column-wise scatter (O[n_cols])
+      * Uses vectorized lookups for top-N lines and side panel
+    """
+    # --- Precompute / sanitize -------------------------------------------------
+    x_labels = list(score_cols)
+    x_ticks = np.arange(len(x_labels))
+    n_rows = len(df)
+    m_cols = len(x_labels)
+    top_n = int(min(top_n, n_rows))
+
+    # Numeric 2D array of the scores (rows = sims, cols = score metrics)
+    # If your columns are already numeric, this is zero-copy or light-copy.
+    vals = df.loc[:, x_labels].to_numpy(dtype=float, copy=False)
+
+    # Subset for top-N (keep original order/head semantics)
+    df_top = df.head(top_n)
+    vals_top = vals[:top_n, :]
+
+    # --- Figure layout ---------------------------------------------------------
     fig, (ax_plot, ax_text) = plt.subplots(1, 2, figsize=(16, 6), width_ratios=[4, 1])
 
-    for _, row in df.iterrows():
-        y = [row.get(c, np.nan) for c in x_labels]
-        ax_plot.scatter(x_ticks, y, color="black", s=10, alpha=0.3)
+    # --- Fast background scatter: one scatter per column ----------------------
+    # This reduces ~16k scatter calls to ~50.
+    # Also rasterize the background to keep vector output lightweight.
+    for j in range(m_cols):
+        xj = np.full(n_rows, x_ticks[j], dtype=float)
+        sc = ax_plot.scatter(xj, vals[:, j], s=10, alpha=0.3, color="black", linewidths=0, zorder=1)
+        sc.set_rasterized(True)  # helps a lot when saving PDFs/SVGs
 
+    # --- Foreground: top-N colored line profiles ------------------------------
     palette = ["#e41a1c", "#377eb8", "#4daf4a", "#984ea3", "#ff7f00", "#a65628", "#f781bf", "#999999",
                "#8dd3c7", "#bebada", "#fb8072", "#80b1d3", "#fdb462", "#b3de69", "#fccde5", "#d9d9d9",
                "#bc80bd", "#ccebc5", "#1f78b4", "#6a3d9a"]
-
     colors = [palette[i % len(palette)] for i in range(top_n)]
-    for col, (_, row) in zip(colors, df_top.iterrows()):
-        y = [row.get(c, np.nan) for c in x_labels]
-        ax_plot.plot(x_ticks, y, color=col, alpha=0.9, linewidth=1.8)
 
+    for i in range(top_n):
+        ax_plot.plot(x_ticks, vals_top[i], color=colors[i], alpha=0.9, linewidth=1.8, zorder=2)
+
+    # --- Axes cosmetics --------------------------------------------------------
     ax_plot.set_xticks(x_ticks)
     ax_plot.set_xticklabels(x_labels, rotation=45, ha="right")
     ax_plot.set_yscale("log")
     ax_plot.set_ylabel("Score values (log scale)")
-    ax_plot.set_title(f"Score profiles (top {top_n} simulation)")
+    ax_plot.set_title(f"Score profiles (top {top_n} simulation{'s' if top_n > 1 else ''})")
     ax_plot.grid(True, linestyle="--", alpha=0.5)
 
+    # --- Right panel: compact text info for top-N ------------------------------
     ax_text.axis("off")
     ax_text.text(0.0, 1.0, f"Top {top_n} optimal:", fontsize=11, va="top", ha="left", family="monospace")
     ax_text.text(0.0, 0.95, "-" * 25, fontsize=11, va="top", ha="left", family="monospace")
 
-    y_pos = 0.9; line_h = 0.08
-    for i, (col, (_, row)) in enumerate(zip(colors, df_top.iterrows())):
-        uid = int(row.get("uid", row.name))
-        n_pass = int(row.get("n_pass", -1))
-        s = float(row.get("score_sum", float("nan")))
-        ax_text.text(0.0, y_pos - i * line_h, f"{uid:<8} n={n_pass} s={s:.3f}", fontsize=11, color=col,
-                     va="top", ha="left", family="monospace")
+    # Vectorized fetch with safe fallbacks
+    if "uid" in df_top.columns:
+        uids = df_top["uid"].to_numpy()
+    else:
+        uids = df_top.index.to_numpy()
 
+    n_pass = df_top["n_pass"].to_numpy() if "n_pass" in df_top.columns else np.full(top_n, -1, dtype=int)
+    score_sum = df_top["score_sum"].to_numpy() if "score_sum" in df_top.columns else np.full(top_n, np.nan, dtype=float)
+
+    y_pos = 0.90
+    line_h = 0.08
+    for i in range(top_n):
+        uid_i = int(uids[i]) if not pd.isna(uids[i]) else -1
+        n_i = int(n_pass[i]) if not pd.isna(n_pass[i]) else -1
+        s_i = float(score_sum[i]) if not pd.isna(score_sum[i]) else float("nan")
+        ax_text.text(
+            0.0, y_pos - i * line_h, f"{uid_i:<8} n={n_i} s={s_i:.3f}",
+            fontsize=11, color=colors[i], va="top", ha="left", family="monospace"
+        )
+
+    # --- Save ------------------------------------------------------------------
     plt.tight_layout()
     plt.savefig(output_path, dpi=300, bbox_inches="tight")
     plt.close()
+
 
 
 # -----------------------------
@@ -468,10 +575,8 @@ def _process_one(
     df_params: pd.DataFrame,
     param_cols: List[str],
     donor_id: int,
-    donor_name: str,
     exp_df: pd.DataFrame,
     n_timepoints: int,
-    output_dir: str,
     fit_method: str,
     poly_degree: int,
     smooth_k: Optional[int],
@@ -481,8 +586,6 @@ def _process_one(
     w_shape: float,
     w_peak_time: float,
     w_peak_level: float,
-    plot: bool,
-    plot_format: str,
 ) -> Tuple[int, Dict[str, Any], int]:
     uid, mat = item
     # extract params for record
@@ -513,8 +616,6 @@ def _process_one(
         sd_floor=sd_floor,
     )
 
-    scores_plot_dir = os.path.join(output_dir, "scores_plots"); os.makedirs(scores_plot_dir, exist_ok=True)
-
     scores = compute_scores(
         fitted=fit.fitted,
         df_exp=exp_df,
@@ -526,8 +627,6 @@ def _process_one(
         w_shape=w_shape,
         w_peak_time=w_peak_time,
         w_peak_level=w_peak_level,
-        simu_id=uid,
-        plot_path=os.path.join(scores_plot_dir, f"{uid}_{donor_name}_scores_dlc.{plot_format}") if plot else None,
     )
 
     record: Dict[str, Any] = {
@@ -556,6 +655,10 @@ def surrogate_suggest(
     df_fit: pd.DataFrame,
     param_cols: List[str],
     n_candidates: int = 100_000,
+    n_estimators: int = 200,
+    max_depth: int = None,
+    min_samples_leaf: int = 5,
+    max_features: float | str = "sqrt",
     n_keep: int = 50,
     class_target: str = "n_pass",
     class_threshold: int = 3,
@@ -586,6 +689,14 @@ def surrogate_suggest(
         Names of parameter columns to feed the surrogate.
     n_candidates : int
         Total number of virtual candidates to score.
+    n_estimators : int
+        Number of trees in the RandomForest classifier/regressor.
+    max_features : float | str
+        maximum number of features to consider when looking for the best split.
+    max_depth : int
+        Maximum depth of the trees (None = no limit).
+    min_samples_leaf : int
+        Minimum number of samples required to be at a leaf node.
     n_keep : int
         Number of suggestions to return.
     class_target : str
@@ -617,9 +728,6 @@ def surrogate_suggest(
         - _pred_log_mu, _pred_log_sd
         - source ∈ {"exploit","explore"}
     """
-    from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
-    from sklearn.model_selection import train_test_split
-    from sklearn.preprocessing import MinMaxScaler
 
     rng = np.random.default_rng(random_state)
     rng_exploit = np.random.default_rng(random_state + 1)
@@ -651,10 +759,10 @@ def surrogate_suggest(
         X, y_cls, test_size=0.25, random_state=random_state, stratify=y_cls
     )
     cls = RandomForestClassifier(
-        n_estimators=700,
-        max_depth=None,
-        min_samples_leaf=10,
-        max_features="sqrt",
+        n_estimators=n_estimators,
+        max_depth=max_depth,
+        min_samples_leaf=min_samples_leaf,
+        max_features=max_features,
         class_weight="balanced",
         n_jobs=-1,
         random_state=random_state,
@@ -673,10 +781,10 @@ def surrogate_suggest(
         y_reg = np.log1p(y_real[good_idx])
 
     reg = RandomForestRegressor(
-        n_estimators=700,
-        max_depth=None,
-        min_samples_leaf=5,      # finer leaves reduce plateaus
-        max_features="sqrt",
+        n_estimators=n_estimators,
+        max_depth=max_depth,
+        min_samples_leaf=min_samples_leaf,
+        max_features=max_features,
         n_jobs=-1,
         random_state=random_state,
     ).fit(X_reg, y_reg)
@@ -843,7 +951,7 @@ def main(
     do_surrogate: bool = True,
     n_candidates: int = 100000,
     n_keep: int = 40,
-    class_threshold: int = 3,
+    class_threshold: int = 4,
     prob_min: float = 0.6,
     diversity_min_dist: float = 0.15,
 ) -> pd.DataFrame:
@@ -859,7 +967,7 @@ def main(
     plot_fit = bool(plot and len(dlc_mat_list) <= 1000)
 
     # Which parameter columns matter (vary across sims)
-    ignore = {"uid", "n_cells"}
+    ignore = {"uid", "n_cells", "capture_every"}
     param_cols = [c for c in df_params.columns if c not in ignore and df_params[c].nunique(dropna=True) > 1]
 
     # Parallel map
@@ -868,10 +976,8 @@ def main(
         df_params=df_params,
         param_cols=param_cols,
         donor_id=donor_id,
-        donor_name=donor_name,
         exp_df=exp_df_dlc,
         n_timepoints=n_timepoints,
-        output_dir=output_dir,
         fit_method=fit_method,
         poly_degree=poly_degree,
         smooth_k=smooth_k,
@@ -881,8 +987,6 @@ def main(
         w_shape=w_shape,
         w_peak_time=w_peak_time,
         w_peak_level=w_peak_level,
-        plot=plot_fit,
-        plot_format=plot_format,
     )
 
     res: Dict[int, Dict[str, Any]] = {}
@@ -929,6 +1033,26 @@ def main(
     print(f"[DLC] Plotting score profiles for top {top}…")
     plot_profiles(df_fit, os.path.join(output_dir, f"scores_dlc_top_{top}.{plot_format}"), top_n=top, score_cols=score_cols)
 
+    if plot:
+        top_for_detail = min(15, len(df_fit))
+        print(f"[DLC] Plotting detailed simu-vs-exp for top {top_for_detail} …")
+        plot_simu_vs_exp_for_top(
+            df_fit=df_fit,
+            dlc_mat_list=dlc_mat_list,
+            donor_id=donor_id,
+            exp_df=exp_df_dlc,
+            output_dir=output_dir,
+            donor_name=donor_name,
+            top_n=top_for_detail,
+            fit_method=fit_method,
+            poly_degree=poly_degree,
+            smooth_k=smooth_k,
+            n_eval=n_eval,
+            time_sd=time_sd,
+            sd_floor=sd_floor,
+            plot_format=plot_format,
+        )
+
     n_params = len(changing_params)
     if 2 <= n_params <= 3:
         crits = [("n_pass", "descending"), ("score_sum", "ascending"), ("score_peak_time", "ascending"), ("score_peak_level", "ascending"), ("fit_r2", "descending"), ("fit_nmse", "ascending")]
@@ -943,22 +1067,22 @@ def main(
 
     # Surrogate suggestions
     if do_surrogate:
-        try:
-            rec = surrogate_suggest(
-                df_fit=df_fit,
-                param_cols=param_cols,
-                n_candidates=n_candidates,
-                n_keep=n_keep,
-                class_threshold=class_threshold,
-                prob_min=prob_min,
-                diversity_min_dist=diversity_min_dist,
-            )
-            out_rec = os.path.join(output_dir, f"recommended_next_sims.tsv")
-            rec = cast_param_types(rec)  # ensure types are correct
-            rec.sort_values(by="prob_pass", ascending=False, inplace=True)
-            rec.to_csv(out_rec, sep="\t", index=False)
-            print(f"[DLC] Wrote surrogate recommendations to {out_rec} (n={len(rec)})")
-        except Exception as e:  # keep calibration usable even if ML part fails
-            print(f"[DLC] Surrogate suggestion skipped due to error: {e}")
+        print("[DLC] Running surrogate search for next simulations recommendations …")
+        rec = surrogate_suggest(
+            df_fit=df_fit,
+            param_cols=param_cols,
+            n_estimators=100,
+            n_candidates=n_candidates,
+            n_keep=n_keep,
+            class_threshold=class_threshold,
+            prob_min=prob_min,
+            diversity_min_dist=diversity_min_dist,
+        )
+        out_rec = os.path.join(output_dir, f"recommended_next_sims.tsv")
+        rec = cast_param_types(rec)  # ensure types are correct
+        rec.sort_values(by="prob_pass", ascending=False, inplace=True)
+        rec.to_csv(out_rec, sep="\t", index=False)
+        print(f"[DLC] Wrote surrogate recommendations to {out_rec} (n={len(rec)})")
+
 
     return df_fit
