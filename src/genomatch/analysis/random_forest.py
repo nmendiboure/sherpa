@@ -229,7 +229,7 @@ def random_forest(
     scale_inputs: bool = False,
     min_samples: int = 100,
     min_samples_leaf: int = 5,
-    max_features: float = "log2",
+    max_features: float | str = "log2",
     plot_shap: bool = True,
     plot_pdp: bool = True,
     plot_heatmap: bool = True,

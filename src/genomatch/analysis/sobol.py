@@ -112,43 +112,8 @@ def range_sensitivity(df, param_cols, metric_cols):
     return pd.DataFrame.from_records(records)
 
 
-def sensitivity_indices(
-        df,
-        param_cols,
-        output_path,
-        metric_cols
-):
-    """
-    Compute and export Sobol, Borgonovo Delta, and Range Ratio sensitivity indices
-    for all metrics and parameters in a single structured .tsv file.
-    """
 
-    sobol_df = sobol_indices(df, param_cols, metric_cols)
-    delta_df = delta_borgonovo(df, param_cols, metric_cols)
-    range_df = range_sensitivity(df, param_cols, metric_cols)
-    # Merge all on (metric, param)
-    all_df = sobol_df.merge(delta_df, on=['metric','param','n_levels','n_obs'], how='outer')
-    all_df = all_df.merge(range_df, on=['metric','param','n_levels','n_obs'], how='outer')
-    # Order columns for clarity
-    cols = [
-        'metric',
-        'param',
-        'sobol_first_order_index',
-        'sobol_total_order_index',
-        'delta_borgonovo',
-        'range_ratio',
-        'mean_diff',
-        'total_range',
-        'n_levels',
-        'n_obs'
-    ]
-    all_df = all_df[cols].round(decimals=8)
-
-    all_df.to_csv(output_path, sep='\t', index=False)
-    print(f"[Sensitivity] Processed and saved to {output_path}")
-
-
-def sobol_indices(df, param_cols, metric_cols):
+def sobol(df, param_cols, metric_cols):
     """
     Compute first-order and total-order Sobol indices for each parameter and metric.
 
@@ -183,3 +148,39 @@ def sobol_indices(df, param_cols, metric_cols):
             })
 
     return pd.DataFrame.from_records(records)
+
+
+def compute_sensitivity_indices(
+        df,
+        param_cols,
+        output_path,
+        metric_cols
+):
+    """
+    Compute and export Sobol, Borgonovo Delta, and Range Ratio sensitivity indices
+    for all metrics and parameters in a single structured .tsv file.
+    """
+
+    sobol_df = sobol(df, param_cols, metric_cols)
+    delta_df = delta_borgonovo(df, param_cols, metric_cols)
+    range_df = range_sensitivity(df, param_cols, metric_cols)
+    # Merge all on (metric, param)
+    all_df = sobol_df.merge(delta_df, on=['metric','param','n_levels','n_obs'], how='outer')
+    all_df = all_df.merge(range_df, on=['metric','param','n_levels','n_obs'], how='outer')
+    # Order columns for clarity
+    cols = [
+        'metric',
+        'param',
+        'sobol_first_order_index',
+        'sobol_total_order_index',
+        'delta_borgonovo',
+        'range_ratio',
+        'mean_diff',
+        'total_range',
+        'n_levels',
+        'n_obs'
+    ]
+    all_df = all_df[cols].round(decimals=8)
+
+    all_df.to_csv(output_path, sep='\t', index=False)
+    print(f"[Sensitivity] Processed and saved to {output_path}")

@@ -11,28 +11,6 @@ from genomatch.analysis.regression import anova
 from genomatch.analysis.sobol import sensitivity_indices
 
 
-def build_long_df(
-        list_of_df: List[Tuple[str, pd.DataFrame]],
-        changing_params,
-        df_params,
-        n_sample=None
-):
-    all_rows = []
-    for simu, df, in list_of_df:
-        df = df.loc[[c for c in df.index if "dloop" in c], :]
-        s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
-        df.replace([np.inf, -np.inf, float('inf'), 'inf'], np.nan, inplace=True)
-        if df.shape[1] > n_sample and n_sample is not None:
-            df = df.sample(n=n_sample, axis=1, random_state=42)
-        for col in df.columns:
-            row = {p: v for p, v in s_params.items()}
-            row.update(df[col].to_dict())
-            row['uid'] = int(simu)
-            row['cell_id'] = col
-            all_rows.append(row)
-    df_long = pd.DataFrame(all_rows)
-    return df_long.apply(pd.to_numeric, errors="coerce")
-
 
 def summarize_top_parameters(
         rf_df: pd.DataFrame,
@@ -153,7 +131,7 @@ def main(
         if aggr_to_exclude is None:
             aggr_to_exclude = []
 
-        excluded_cols = set(param_cols + ["uid", "n_cells"])
+        excluded_cols = set(param_cols + ["uid", "n_cells", "capture_every"])
         metric_cols_dloop = [
             c for c in df_stats_dloops.columns
             if c not in excluded_cols and not any(k in c for k in aggr_to_exclude)
