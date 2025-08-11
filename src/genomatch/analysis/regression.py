@@ -65,8 +65,7 @@ def univar_lm(
         df_stats_dloops: pd.DataFrame,
         output_path: str,
         correction: str = "fdr_bh",
-        alpha: float = 0.05,
-        figure_format: str = "pdf"
+        alpha: float = 0.05
 ) -> None :
     """
     For each (param, metric) pair, fit various univariate regression models:
@@ -198,8 +197,6 @@ def univar_lm(
     df_out = pd.DataFrame.from_records(results)
     df_out.sort_values(["r2_adj", "aic", "bic", "p_value_adj"], ascending=[False, True, True, True], inplace=True)
     df_out.to_csv(output_path, sep="\t", index=False)
-    print(f"[REGRESSION] Saved to {output_path}")
-
 
 
 

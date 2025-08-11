@@ -107,6 +107,7 @@ def plot_metrics_heatmap(
         fname += f"_for_{k3}_{k3_val}"
     fname += '.' + plot_format
 
+    os.makedirs(output_dir, exist_ok=True)
     output_path = os.path.join(output_dir, fname)
     plt.savefig(output_path, bbox_inches='tight')
     plt.close()
@@ -354,11 +355,10 @@ def main(
         output_dir: str,
         df_params: pd.DataFrame,
         num_workers: int,
-        plot_format: str
+        plot_format: str,
+        df_dloop_output_name: str,
+        df_recomb_output_name: str
 ) -> None:
-
-    df_dloop_output_name = "dloop_summary.tsv"
-    df_recomb_output_name = "recomb_summary.tsv"
 
     res_dloop = {}
     res_recomb = {}
@@ -405,8 +405,6 @@ def main(
     shared_cols = df_dloop_summary.columns.intersection(df_recomb_summary.columns)
     df_all = pd.concat([df_dloop_summary, df_recomb_summary.drop(columns=shared_cols)], axis=1)
 
-    heatmaps_dir = os.path.join(output_dir, "heatmaps")
-    os.makedirs(heatmaps_dir, exist_ok=True)
     category_metrics = {
         "N":        [c for c in df_all.columns if c.startswith("n_")],
         "Rate":     [c for c in df_all.columns if c.startswith("rate_")],
@@ -428,6 +426,7 @@ def main(
     else:
         from itertools import combinations, product
 
+        heatmaps_dir = os.path.join(output_dir, "stats_heatmaps")
         if n_params == 1:
             k1 = param_keys[0]
             for cat, met in category_metrics.items():
