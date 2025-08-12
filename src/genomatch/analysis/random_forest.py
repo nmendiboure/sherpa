@@ -110,7 +110,7 @@ def plot_shap_summary(
     fig.tight_layout()
     plt.savefig(outpath, bbox_inches="tight")
     plt.close(fig)
-    print(f"[SHAP] Summary plot saved to {outpath}")
+    # print(f"[SHAP] Summary plot saved to {outpath}")
     return shap_values
 
 
