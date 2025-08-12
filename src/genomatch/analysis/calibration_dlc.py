@@ -1084,7 +1084,7 @@ def main(
             prob_min=prob_min,
             diversity_min_dist=diversity_min_dist,
         )
-        out_rec = os.path.join(output_dir, f"recommended_next_sims.tsv")
+        out_rec = os.path.join(output_dir, f"dlc_surrogate_next_sims.tsv")
         rec = cast_param_types(rec)  # ensure types are correct
         rec.sort_values(by="prob_pass", ascending=False, inplace=True)
         rec.to_csv(out_rec, sep="\t", index=False)
