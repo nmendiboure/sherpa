@@ -4,7 +4,7 @@ import os
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from os.path import join
 from pathlib import Path
-from typing import List, Tuple
+from typing import Tuple
 
 import numpy as np
 import pandas as pd
@@ -14,10 +14,10 @@ from tqdm import tqdm
 import genomatch.analysis.stats as stats
 import genomatch.utils as utils
 from calibration_dlc import main as calib_dlc_main
+from calibration_dle import main as calib_dle_main
 from genomatch.analysis.random_forest import random_forest
 from genomatch.analysis.regression import anova, univar_lm, gam_model
 from genomatch.analysis.sobol import compute_sensitivity_indices
-
 
 
 def worker_load_simulation_data(
@@ -210,29 +210,36 @@ def main(
             )
             _step_ += 1
 
+    if do_calib_dle:
+        for don_id, don_name in enumerate(donors):
+            print(f"[STEP {_step_}] Running calibration on DLE experiments for donor {don_name} ...")
+            calib_dle_main(
+                summary_df_list=dloop_df_storage,
+                df_params=df_params,
+                output_dir=dle_calib_dir,
+                n_timepoints=n_timepoints,
+                n_cells=n_cells,
+                changing_params=changing_params,
+                donor_name=don_name,
+                exp_df=exp_dle_df,
+                num_workers=n_threads,
+                plot=True,
+                plot_format=figure_format,
+                time_sd=0.4,    # horizontal tolerance for time alignment
+                sd_floor=1e-3,  # minimum standard deviation threshold for calibration
+                # Surrogate (active learning)
+                do_surrogate=True,
+                n_candidates=100_000,
+                n_estimators=rf_n_estimators,
+                min_samples_leaf=rf_min_samples_leaf,
+                max_depth=rf_max_depth,
+                max_features=rf_max_features,
+                n_keep=50,
+                class_threshold=3,
+                prob_min=0.6,
+                diversity_min_dist=0.15,
+            )
 
-    # print("\n[STEP 1] Running calibration on experiments ...")
-    # for don_id, don_name in enumerate(donors):
-    #     calib.main(
-    #         dlc_mat_list=dlc_mat_storage,
-    #         records_stats_list=records_stats_df_storage,
-    #         df_params=df_params,
-    #         exp_df_dlc=exp_dlc_df,
-    #         exp_df_dle=exp_dle_df,
-    #         num_workers=n_threads,
-    #         n_timepoints=n_timepoints,
-    #         changing_params=changing_params,
-    #         n_cells=n_cells,
-    #         donor_name=don_name,
-    #         donor_id=don_id,
-    #         dlc_dir=dlc_calib_dir,
-    #         dle_dir=dle_calib_dir,
-    #         ks_threshold=0.35,
-    #         plot=True,
-    #         plot_format=figure_format,
-    #         do_calib_dlc=True if "calib_dlc" in analysis_type else False,
-    #         do_calib_dle=True if "calib_dle" in analysis_type else False
-    #     )
 
 
     # Stats Extraction
@@ -368,7 +375,7 @@ def main(
             if rf_plot_pdp:
                 print("  • Partial dependence plots (PDP) will be generated.")
             if rf_plot_shap:
-                print("   • SHAP plots will be generated.")
+                print("  • SHAP plots will be generated.")
             random_forest(
                 df=df_stats_dloops,
                 metric_cols=pick_metrics(df_stats_dloops),
@@ -462,7 +469,7 @@ def main(
 
 if __name__ == "__main__":
     # Exemple pour WT DLC
-    root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-08-11-M"
+    root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-08-11-Sub500"
 
     from genomatch.analysis.__exp_dlc_dle import df_exp_dlc_4, df_exp_dle_2
 
@@ -473,7 +480,7 @@ if __name__ == "__main__":
         figure_format               = 'png',
         n_threads                   = 32,
         output_dir                  = join(root_dir, "analysis"),
-        do_calib_dlc                = True,
+        do_calib_dlc                = False,
         do_calib_dle                = True,
         do_stats                    = True,
         do_random_forest            = True,
@@ -481,9 +488,9 @@ if __name__ == "__main__":
         rf_max_depth                = None,
         rf_min_samples_leaf         = 5,
         rf_max_features             = "sqrt",
-        rf_plot_pdp                 = True,
-        rf_plot_shap                = True,
-        rf_plot_heatmap             = True,
+        rf_plot_pdp                 = False,
+        rf_plot_shap                = False,
+        rf_plot_heatmap             = False,
         rf_importance_method        = "permutation",
         rf_importance_n_repeats     = 3,
         rf_shap_n_samples           = 1000,
