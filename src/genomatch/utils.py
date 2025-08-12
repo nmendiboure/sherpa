@@ -7,9 +7,10 @@ import hashlib
 import os
 import re
 import shutil
-import time
 import sys
 import tarfile
+import time
+from pathlib import Path
 from typing import Dict, Tuple, List
 
 import numpy as np
@@ -19,7 +20,6 @@ from Bio import SeqIO
 from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
 from mpi4py import MPI
-
 
 PARAM_TYPES = {
     "capture_every"     : "int",
@@ -42,6 +42,37 @@ PARAM_TYPES = {
     "reset_lvl"         : "int",
     "seed_zero"         : "int"
 }
+
+def build_shuffled_df(
+        list_of_df: List[Tuple[str, pd.DataFrame]],
+        changing_params,
+        df_params,
+        n_sample=None
+):
+    all_rows = []
+    for simu, df in list_of_df:
+        df = df.loc[[c for c in df.index if "dloop" in c], :]
+
+        # safe param lookup
+        row_params = df_params[df_params['uid'].astype(int) == int(simu)]
+        if row_params.empty:
+            # skip gracefully if this UID is missing in params
+            continue
+        s_params = {k: float(row_params[k].iloc[0]) for k in changing_params}
+
+        df = df.replace([np.inf, -np.inf, float('inf'), 'inf'], np.nan)
+        if n_sample is not None and df.shape[1] > n_sample:
+            df = df.sample(n=n_sample, axis=1, random_state=42)
+
+        for col in df.columns:
+            row = {**s_params, **df[col].to_dict()}
+            row['uid'] = int(simu)
+            row['cell_id'] = col
+            all_rows.append(row)
+
+    df_long = pd.DataFrame(all_rows)
+    return df_long.apply(pd.to_numeric, errors="coerce")
+
 
 def check_if_exists(path: str) -> None:
     """Check if the file exists"""
@@ -409,9 +440,147 @@ def rank_simulations(
     return sorted_df
 
 
+def summarize_top_parameters_simple(
+    rf_df_or_path,
+    anova_df_or_path,
+    sensitivity_df_or_path,
+    gam_df_or_path=None,
+    ulm_df_or_path=None,
+    output_path: str | None = None,
+    top_n: int = 5,
+    aggr_to_exclude: List[str] = None,
+    overwrite: bool = False,
+    n_methods_min: int = 3,
+) -> bool:
+    """
+    Minimal consensus summary across methods.
+    - RF:    importance_rel         -> 'rf'
+    - ANOVA: variance_explained     -> 'anova'
+    - Sobol: sobol_first_order_index-> 'sobol'
+    - Delta: delta_borgonovo        -> 'delta'
+    - Range: range_ratio            -> 'range'
+    - GAM:   share_var or share_delta_r2 -> 'gam' (prefer share_var)
+    - ULM:   r2_adj                 -> 'ulm'
+    """
+
+    def _load(obj, name):
+        if obj is None:
+            return None
+        if isinstance(obj, pd.DataFrame):
+            return obj.copy()
+        p = Path(str(obj))
+        if not p.exists():
+            print(f"[WARN] {name} not found: {p}")
+            return None
+        try:
+            return pd.read_csv(p, sep="\t")
+        except Exception as e:
+            print(f"[WARN] Could not read {name} at {p}: {e}")
+            return None
+
+    def _get_top_params(df, method_col, value_col, ascending=False):
+        top_records = []
+        for metric, group in df.groupby("metric"):
+            sorted_group = group.sort_values(by=value_col, ascending=ascending).head(top_n)
+            for _, row in sorted_group.iterrows():
+                top_records.append((metric, row["param"], row[value_col]))
+        return pd.DataFrame(top_records, columns=["metric", "param", method_col])
+
+    rf   = _load(rf_df_or_path, "RF")
+    anov = _load(anova_df_or_path, "ANOVA")
+    sens = _load(sensitivity_df_or_path, "Sensitivity")
+    gam  = _load(gam_df_or_path, "GAM")
+    ulm  = _load(ulm_df_or_path, "ULM")
+
+    # --- Extract top N by method ---
+    rf_top      = _get_top_params(rf,   "rf_importance", "importance_rel")
+    anova_top   = _get_top_params(anov, "anova_var_exp", "variance_explained")
+    sobol_top   = _get_top_params(sens, "sobol", "sobol_first_order_index")
+    delta_top   = _get_top_params(sens, "delta", "delta_borgonovo")
+    range_top   = _get_top_params(sens, "range_ratio", "range_ratio")
+    gam_top     = _get_top_params(gam,  "gam_var", "share_var" if "share_var" in gam.columns else "share_delta_r2")
+    ulm_top     = _get_top_params(ulm,  "ulm_r2_adj", "r2_adj" if "r2_adj" in ulm.columns else "r2")
+
+    # --- Merge all ---
+    df_all = rf_top.merge(anova_top,    on=["metric", "param"], how="outer")
+    df_all = df_all.merge(sobol_top,    on=["metric", "param"], how="outer")
+    df_all = df_all.merge(delta_top,    on=["metric", "param"], how="outer")
+    df_all = df_all.merge(range_top,    on=["metric", "param"], how="outer")
+    df_all = df_all.merge(gam_top,      on=["metric", "param"], how="outer")
+    df_all = df_all.merge(ulm_top,      on=["metric", "param"], how="outer")
+
+    metrics_col = [c for c in df_all.columns if c not in ("metric", "param", "metric_normalized")]
+
+    if aggr_to_exclude is not None and len(aggr_to_exclude) > 0:
+        # Exclude unwanted aggregate metrics
+        df_all = df_all[~df_all["metric"].str.contains('|'.join(aggr_to_exclude))]
+
+    df_all["metric_normalized"] = df_all["metric"].apply(unify_metric_name)
+    df_all = (
+        df_all
+        .groupby(["metric_normalized", "param"], as_index=False)
+        .agg({
+            "rf_importance":    "max",
+            "anova_var_exp":    "max",
+            "sobol":            "max",
+            "delta":            "max",
+            "range_ratio":      "max",
+            "gam_var":          "max",
+            "ulm_r2_adj":       "max"
+        })
+    )
+
+    # Count how many methods contributed
+    df_all["n_methods"] = df_all[metrics_col].notna().sum(axis=1)
+    df_all = df_all[df_all["n_methods"] > n_methods_min]
+
+    # Rename column for consistency
+    df_all.rename(columns={"metric_normalized": "metric"}, inplace=True)
+
+    # Sort by metric then by consensus rank
+    df_all = df_all.sort_values(
+        by=["metric", "n_methods"] + metrics_col,
+        ascending=[True, False] + [False] * len(metrics_col)
+    )
+
+    # Save to file if output_path is provided
+    if output_path:
+        output_path = Path(output_path)
+        if not output_path.parent.exists():
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+        if output_path.exists() and not overwrite:
+            print(f"[INFO] Summary already exists at {output_path} → skipping write.")
+            return False
+        df_all.to_csv(output_path, sep="\t", index=False)
+        print(f"[INFO] Summary written to {output_path}")
+
+    return True
+
+
 def unify_metric_name(metric: str) -> str:
-    # Handles "avg_LYS2_xxx", "median_LYS2_xxx", "std_LYS2_xxx"
-    metric = re.sub(r"^(avg|median|std)_(\w+?)_(.+)", r"\2_\3", metric)
-    # Handles "LYS2_avg_xxx", "LYS2_median_xxx", "LYS2_std_xxx"
-    metric = re.sub(r"^(\w+?)_(avg|median|std)_(.+)", r"\1_\3", metric)
-    return metric
+    """
+    Normalize metric labels so aggregated vs individual analyses align, e.g.:
+      avg_LYS2_xxx  == LYS2_avg_xxx  == lys2_xxx
+    Keeps the semantic core; strips aggregate tokens and normalizes casing.
+    """
+    m = (metric or "").strip()
+    # normalize separators / whitespace
+    m = re.sub(r"\s+", "", m)
+    m = re.sub(r"__+", "_", m)
+    # lower for matching
+    m = m.lower()
+
+    # unify common target tokens (customize as needed)
+    m = re.sub(r"lys[_-]?2", "lys2", m)
+
+    # drop leading aggregate tokens like avg_/median_/std_/mean_/var_/se_
+    m = re.sub(r"^(avg|mean|median|std|var|se)_(\w+?)_(.+)$", r"\2_\3", m)
+    # drop middle aggregate tokens like lys2_avg_/lys2_median_
+    m = re.sub(r"^(\w+?)_(avg|mean|median|std|var|se)_(.+)$", r"\1_\3", m)
+
+    # optional: strip common per-cell prefixes if you have them (uncomment if needed)
+    # m = re.sub(r"^(cell|indiv|single)_(.+)$", r"\2", m)
+
+    # tidy
+    m = re.sub(r"__+", "_", m).strip("_")
+    return m

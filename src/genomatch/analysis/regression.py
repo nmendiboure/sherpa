@@ -187,7 +187,7 @@ def univar_lm(
                 "best_model": model_name,
                 "direction": "positive" if coef > 0 else "negative",
                 "coef": round(coef, 5),
-                "r2_adj": round(r2, 6),
+                "r2_adj": round(r2, 6) if r2 > 0. else 0.0,
                 "aic": round(aic, 6),
                 "bic": round(bic, 6),
                 "p_value": round(pval, 10),

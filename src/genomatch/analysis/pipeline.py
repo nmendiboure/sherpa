@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import os
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from os.path import join
@@ -10,77 +12,11 @@ import yaml
 from tqdm import tqdm
 
 import genomatch.analysis.stats as stats
+import genomatch.utils as utils
 from calibration_dlc import main as calib_dlc_main
 from genomatch.analysis.random_forest import random_forest
 from genomatch.analysis.regression import anova, univar_lm, gam_model
 from genomatch.analysis.sobol import compute_sensitivity_indices
-
-
-def build_long_df(
-        list_of_df: List[Tuple[str, pd.DataFrame]],
-        changing_params,
-        df_params,
-        n_sample=None
-):
-    all_rows = []
-    for simu, df, in list_of_df:
-        df = df.loc[[c for c in df.index if "dloop" in c], :]
-        s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
-        df.replace([np.inf, -np.inf, float('inf'), 'inf'], np.nan, inplace=True)
-        if df.shape[1] > n_sample and n_sample is not None:
-            df = df.sample(n=n_sample, axis=1, random_state=42)
-        for col in df.columns:
-            row = {p: v for p, v in s_params.items()}
-            row.update(df[col].to_dict())
-            row['uid'] = int(simu)
-            row['cell_id'] = col
-            all_rows.append(row)
-    df_long = pd.DataFrame(all_rows)
-    return df_long.apply(pd.to_numeric, errors="coerce")
-
-
-def summarize_top_parameters(
-        rf_df: pd.DataFrame,
-        anova_df: pd.DataFrame,
-        sensitivity_df: pd.DataFrame,
-        output_path: str,
-        top_n: int = 5,
-):
-    """
-    Intersect top parameters across multiple sensitivity analysis methods (RF, ANOVA, Sobol, Delta, Range).
-    Return a summary DataFrame with method-wise scores and consensus ranking.
-    """
-
-    def get_top_params(df, method_col, value_col, ascending=False):
-        top_records = []
-        for metric, group in df.groupby("metric"):
-            sorted_group = group.sort_values(by=value_col, ascending=ascending).head(top_n)
-            for _, row in sorted_group.iterrows():
-                top_records.append((metric, row["param"], row[value_col]))
-        return pd.DataFrame(top_records, columns=["metric", "param", method_col])
-
-    # --- Extract top N by method ---
-    rf_top      = get_top_params(rf_df, "rf_importance", "importance_rel")
-    anova_top   = get_top_params(anova_df, "anova_var_exp", "variance_explained")
-    sobol_top   = get_top_params(sensitivity_df, "sobol", "sobol_first_order_index")
-    delta_top   = get_top_params(sensitivity_df, "delta", "delta_borgonovo")
-    range_top   = get_top_params(sensitivity_df, "range", "range_ratio")
-
-    # --- Merge all ---
-    df_all = rf_top.merge(anova_top, on=["metric", "param"], how="outer")
-    df_all = df_all.merge(sobol_top, on=["metric", "param"], how="outer")
-    df_all = df_all.merge(delta_top, on=["metric", "param"], how="outer")
-    df_all = df_all.merge(range_top, on=["metric", "param"], how="outer")
-
-    method_cols = ["rf_importance", "anova_var_exp", "sobol", "delta", "range"]
-
-    df_all["n_methods"] = df_all[method_cols].notna().sum(axis=1)
-    df_all = df_all.sort_values(
-        by=["metric", "n_methods"] + method_cols,
-        ascending=[True, False] + [False] * len(method_cols)
-    )
-
-    df_all.to_csv(output_path, sep="\t", index=False)
 
 
 
@@ -88,19 +24,29 @@ def worker_load_simulation_data(
     simu: int,
     batch_dir: str,
     filament: str
-) -> Tuple[int, np.ndarray, pd.DataFrame, pd.DataFrame]:
+) -> Tuple[bool, int, np.ndarray | None, pd.DataFrame | None, pd.DataFrame | None, str | None]:
+    """
+    Return (ok, uid, mat, df_stats, df_dloops, err).
+    ok=False if any file is missing or unreadable; err contains a short message.
+    """
+    try:
+        simu_path   = os.path.join(batch_dir, str(simu), "records")
+        npz_path    = os.path.join(simu_path, f"{filament}_aggregated.npz")
+        stats_path  = os.path.join(simu_path, f"{filament}_summary_stats.tsv")
+        dloops_path = os.path.join(simu_path, f"{filament}_dloops.tsv")
 
-    simu_path = os.path.join(batch_dir, str(simu), "records")
-    npz_path = os.path.join(simu_path, f"{filament}_aggregated.npz")
-    stats_path = os.path.join(simu_path, f"{filament}_summary_stats.tsv")
-    dloops_path = os.path.join(simu_path, f"{filament}_dloops.tsv")
+        if not (os.path.exists(npz_path) and os.path.exists(stats_path) and os.path.exists(dloops_path)):
+            missing = [p for p in (npz_path, stats_path, dloops_path) if not os.path.exists(p)]
+            return (False, simu, None, None, None, f"missing: {', '.join(missing)}")
 
-    data = np.load(npz_path)
-    mat = data["aggr_dlc"]
-    df_stats = pd.read_csv(stats_path, sep="\t", index_col=0)
-    df_dloops = pd.read_csv(dloops_path, sep="\t")
+        data      = np.load(npz_path)                # consider mmap_mode='r' if mat is huge
+        mat       = data["aggr_dlc"]
+        df_stats  = pd.read_csv(stats_path, sep="\t", index_col=0, low_memory=False)
+        df_dloops = pd.read_csv(dloops_path, sep="\t", low_memory=False)
+        return (True, simu, mat, df_stats, df_dloops, None)
 
-    return simu, mat, df_stats, df_dloops
+    except Exception as e:
+        return (False, simu, None, None, None, f"{type(e).__name__}: {e}")
 
 
 def main(
@@ -195,21 +141,24 @@ def main(
     dloop_df_storage = []
     records_stats_df_storage = []
     both_df_storage = []
+    skipped = 0
+
     with ProcessPoolExecutor(max_workers=n_threads) as executor:
-        futures = [
-            executor.submit(worker_load_simulation_data, simu, batch_dir, filament)
-            for simu in avail_uids
-        ]
+        futures = [executor.submit(worker_load_simulation_data, simu, batch_dir, filament)
+                   for simu in avail_uids]
         for f in tqdm(as_completed(futures), total=len(futures),
                       desc=f"[LOADING SIMUS]".ljust(18), colour="cyan", ncols=120):
-            simu, mat, df_stats, df_dloops = f.result()
+            ok, simu, mat, df_stats, df_dloops, err = f.result()
+            if not ok:
+                skipped += 1
+                print(f"[WARN] UID {simu}: {err}")
+                continue
             dlc_mat_storage.append((simu, mat))
             dloop_df_storage.append((simu, df_dloops))
             records_stats_df_storage.append((simu, df_stats))
             both_df_storage.append((simu, df_stats, df_dloops))
 
-    del df_dloops, df_stats
-    print(f"Found {len(dlc_mat_storage)} simulations. Successfully loaded all simulation data.")
+    print(f"Found {len(dlc_mat_storage)} simulations. Skipped {skipped}.")
     _step_ += 1
 
 
@@ -288,32 +237,41 @@ def main(
 
     # Stats Extraction
     df_stats_dloops_name = "stats_dloop_summary.tsv"
+
     df_stats_recomb_name = "stats_recomb_summary.tsv"
+    df_stats_dloops_path = join(analysis_dir, df_stats_dloops_name)
+    df_stats_recomb_path = join(analysis_dir, df_stats_recomb_name)
     if do_stats:
         print(f"[STEP {_step_}] Extracting simulation stats...")
-        stats.main(
-            list_of_df=both_df_storage,
-            n_cells=n_cells,
-            num_workers=n_threads,
-            donors=donors,
-            changing_params=changing_params,
-            output_dir=analysis_dir,
-            df_params=df_params,
-            plot_format=figure_format,
-            df_dloop_output_name=df_stats_dloops_name,
-            df_recomb_output_name=df_stats_recomb_name,
-        )
+        if os.path.exists(df_stats_dloops_path) and os.path.exists(df_stats_recomb_path):
+            print("[INFO] Stats TSVs already present → skipping extraction.")
+        else:
+            stats.main(
+                list_of_df=both_df_storage,
+                n_cells=n_cells,
+                num_workers=n_threads,
+                donors=donors,
+                changing_params=changing_params,
+                output_dir=analysis_dir,
+                df_params=df_params,
+                plot_format=figure_format,
+                df_dloop_output_name=df_stats_dloops_name,
+                df_recomb_output_name=df_stats_recomb_name,
+            )
         _step_ += 1
 
-    df_stats_dloops = pd.read_csv(join(analysis_dir, df_stats_dloops_name), sep="\t", index_col=0)
-    df_stats_recomb = pd.read_csv(join(analysis_dir, df_stats_recomb_name), sep="\t", index_col=0)
+    # Load TSv (works whether we recomputed or not)
+    df_stats_dloops = pd.read_csv(df_stats_dloops_path, sep="\t", index_col=0)
+    df_stats_recomb = pd.read_csv(df_stats_recomb_path, sep="\t", index_col=0)
 
     # --- Subsample individual cell stats (dloops) ---
-    s = min(int(1e6 / len(dlc_mat_storage)), 200)
+    loaded = max(1, len(dlc_mat_storage))
+    s = max(1, min(int(1e6 / loaded), 200))
+
     df_sub_sampled_dloop_path = join(analysis_dir, f"subsampled_{s}_individual_dloops.tsv")
     if not os.path.exists(df_sub_sampled_dloop_path):
         print(f"[STEP {_step_}] Subsampling individual cell stats (dloops) to {s} samples ...")
-        df_sub_sampled_dloop = build_long_df(
+        df_sub_sampled_dloop = utils.build_shuffled_df(
             list_of_df=records_stats_df_storage,
             changing_params=changing_params,
             df_params=df_params,
@@ -323,57 +281,69 @@ def main(
         _step_ += 1
     df_sub_sampled_dloop = pd.read_csv(df_sub_sampled_dloop_path, sep="\t")
 
+    # ANOVA (individual cells, sub-sampled)
     if do_anova:
-        # ANOVA Analysis
-        print(f"[STEP {_step_}] Running ANOVA analysis on sub-sampled individual cell stats (dloops) ...")
-        anova(
-            df_long=df_sub_sampled_dloop,
-            changing_params=changing_params,
-            output_path=join(output_dir, f"anova_on_dloops_sub{s}_indiv.tsv")
-        )
-        _step_ += 1
+        anova_out = Path(analysis_dir) / f"anova_on_dloops_sub{s}_indiv.tsv"
+        if anova_out.exists():
+            print(f"[INFO] ANOVA already exists → {anova_out}")
+        else:
+            # Guard: need a non-empty long dataframe
+            if 'df_sub_sampled_dloop' not in locals() or df_sub_sampled_dloop is None or df_sub_sampled_dloop.empty:
+                print("[WARN] ANOVA skipped: df_sub_sampled_dloop is missing or empty.")
+            else:
+                print(f"[STEP {_step_}] Running ANOVA on sub-sampled individual cell stats (dloops) …")
+                anova(
+                    df_long=df_sub_sampled_dloop,
+                    changing_params=changing_params,
+                    output_path=str(anova_out)
+                )
+                _step_ += 1
 
-
+    # ULM (aggregated dloops)
     if do_ulm:
-        # Uni variate Linear Model (ULM) Analysis
-        print(f"[STEP {_step_}] Running Univariate Linear Model (ULM) analysis on sub-sampled individual cell stats (dloops) ...")
-        ulm_path = join(analysis_dir, f"ulm_on_dloops_aggr_summary.tsv")
-        univar_lm(
-            df_params=df_params,
-            df_stats_dloops=df_stats_dloops,
-            output_path=ulm_path,
-            correction="fdr_bh",
-            alpha=0.005
-        )
-        _step_ += 1
+        ulm_out = Path(analysis_dir) / "ulm_on_dloops_aggr_summary.tsv"
+        if ulm_out.exists():
+            print(f"[INFO] ULM already exists → {ulm_out}")
+        else:
+            print(f"[STEP {_step_}] Running Univariate Linear Model (ULM) on aggregated dloops …")
+            univar_lm(
+                df_params=df_params,
+                df_stats_dloops=df_stats_dloops,
+                output_path=str(ulm_out),
+                correction="fdr_bh",
+                alpha=0.005,
+            )
+            _step_ += 1
 
+    # GAM (aggregated dloops)
     if do_gam:
-        # Generalized Additive Model (GAM) Analysis
-        print(f"[STEP {_step_}] Running Generalized Additive Model (GAM) analysis on sub-sampled individual cell stats (dloops) ...")
-        gam_model_path = join(analysis_dir, f"gam_on_dloops_aggr_summary.tsv")
-        gam_model(
-            df_params=df_params,
-            df_stats=df_stats_dloops,
-            output_path=gam_model_path
-        )
-        _step_ += 1
+        gam_out = Path(analysis_dir) / "gam_on_dloops_aggr_summary.tsv"
+        if gam_out.exists():
+            print(f"[INFO] GAM already exists → {gam_out}")
+        else:
+            print(f"[STEP {_step_}] Running Generalized Additive Model (GAM) on aggregated dloops …")
+            gam_model(
+                df_params=df_params,
+                df_stats=df_stats_dloops,
+                output_path=str(gam_out),
+            )
+            _step_ += 1
 
+    # --- Random Forest (aggregated) -----------------------------------------
     if do_random_forest:
-        # Random Forest Analysis
+        print(f"[STEP {_step_}] Random Forest on aggregated stats")
+
         changing_params_name = list(changing_params.keys())
-        excluded_cols = set(changing_params_name + ignore_keys)
-        metric_cols_dloop = [
-            c for c in df_stats_dloops.columns
-            if c not in excluded_cols and not any(k in c for k in aggr_to_exclude)
-        ]
+        excluded_cols = set(changing_params_name) | set(ignore_keys)
 
-        print(f"[STEP {_step_}] Running Random Forest analysis aggregated data (dloops) ...")
-        random_forest(
-            df=df_stats_dloops,
+        def pick_metrics(df: pd.DataFrame) -> list[str]:
+            return [
+                c for c in df.columns
+                if c not in excluded_cols and not any(tok in c for tok in aggr_to_exclude)
+            ]
+
+        rf_common = dict(
             param_cols=changing_params_name,
-            name="rf_importance_on_dloops_aggr",
-            output_dir = Path(analysis_dir),
-            metric_cols=metric_cols_dloop,
             n_jobs=n_threads,
             n_estimators=rf_n_estimators,
             max_depth=rf_max_depth,
@@ -387,91 +357,112 @@ def main(
             n_repeats=rf_importance_n_repeats,
             pdp_top_k=rf_pdp_top_n,
             shap_sample=rf_shap_n_samples,
-
-
         )
-        _step_ += 1
 
-        print(f"\n[SENSITIVITY {_step_}] Random Forest on aggregated recombination stats")
-        metric_cols_recomb = [
-            c for c in df_stats_recomb.columns
-            if c not in excluded_cols and not any(k in c for k in aggr_to_exclude)
-        ]
+        # DLOOPS
+        rf_dloops_out = Path(analysis_dir) / "rf_importance_on_dloops_aggr.tsv"
+        if rf_dloops_out.exists():
+            print(f"[INFO] RF (dloops) already exists → {rf_dloops_out}")
+        else:
+            print("  • Training RF on aggregated dloops …")
+            if rf_plot_pdp:
+                print("  • Partial dependence plots (PDP) will be generated.")
+            if rf_plot_shap:
+                print("   • SHAP plots will be generated.")
+            random_forest(
+                df=df_stats_dloops,
+                metric_cols=pick_metrics(df_stats_dloops),
+                name="rf_importance_on_dloops_aggr",
+                output_dir=Path(analysis_dir),
+                **rf_common,
+            )
+            _step_ += 1
 
-        random_forest(
-            df=df_stats_recomb,
-            param_cols=changing_params_name,
-            name="rf_importance_on_recomb_aggr",
-            output_dir=Path(analysis_dir),
-            metric_cols=metric_cols_recomb,
-            n_jobs=n_threads,
-            n_estimators=rf_n_estimators,
-            max_depth=rf_max_depth,
-            min_samples_leaf=rf_min_samples_leaf,
-            max_features=rf_max_features,
-            plot_pdp=rf_plot_pdp,
-            plot_shap=rf_plot_shap,
-            plot_heatmap=rf_plot_heatmap,
-            plot_format=figure_format,
-            importance_method=rf_importance_method,
-            n_repeats=rf_importance_n_repeats,
-            pdp_top_k=rf_pdp_top_n,
-            shap_sample=rf_shap_n_samples,
-
-        )
-        _step_ += 1
-
+        # RECOMB
+        rf_recomb_out = Path(analysis_dir) / "rf_importance_on_recomb_aggr.tsv"
+        if rf_recomb_out.exists():
+            print(f"[INFO] RF (recomb) already exists → {rf_recomb_out}")
+        else:
+            print("  • Training RF on aggregated recomb …")
+            random_forest(
+                df=df_stats_recomb,
+                metric_cols=pick_metrics(df_stats_recomb),
+                name="rf_importance_on_recomb_aggr",
+                output_dir=Path(analysis_dir),
+                **rf_common,
+            )
+            _step_ += 1
 
     if do_sobol:
-        # Sobol Sensitivity Analysis (+ Delta Borgonovo method, range ratio nand mean difference)
-        print(f"[STEP {_step_}] Running Sobol sensitivity analysis on aggregated data (dloops) ...")
         changing_params_name = list(changing_params.keys())
-        excluded_cols = set(changing_params_name + ignore_keys)
-        metric_cols_dloop = [
-            c for c in df_stats_dloops.columns
-            if c not in excluded_cols and not any(k in c for k in aggr_to_exclude)
-        ]
-        sensitivity_dloop_path = join(analysis_dir, "sensitivity_on_dloops_aggr.tsv")
-        compute_sensitivity_indices(
-            df=df_stats_dloops,
-            param_cols=changing_params_name,
-            metric_cols=metric_cols_dloop,
-            output_path=sensitivity_dloop_path
-        )
-        _step_ += 1
+        excluded_cols = set(changing_params_name) | set(ignore_keys)
 
-        print(f"[STEP {_step_}] Running Sobol sensitivity analysis on aggregated data (recombination) ...")
-        metric_cols_recomb = [
-            c for c in df_stats_recomb.columns
-            if c not in excluded_cols and not any(k in c for k in aggr_to_exclude)
-        ]
-        sensitivity_recomb_path = join(analysis_dir, "sensitivity_on_recomb_aggr.tsv")
-        compute_sensitivity_indices(
-            df=df_stats_recomb,
-            param_cols=changing_params_name,
-            metric_cols=metric_cols_recomb,
-            output_path=sensitivity_recomb_path
-        )
-        _step_ += 1
+        def pick_metrics(df: pd.DataFrame) -> list[str]:
+            # keep metrics only (exclude params + aggregates you don't want)
+            return [
+                c for c in df.columns
+                if c not in excluded_cols and not any(tok in c for tok in aggr_to_exclude)
+            ]
 
+        # DLOOPS
+        sens_dloops_out = Path(analysis_dir) / "sensitivity_on_dloops_aggr.tsv"
+        if sens_dloops_out.exists():
+            print(f"[INFO] Sobol (dloops) already exists → {sens_dloops_out}")
+        else:
+            print(f"[STEP {_step_}] Running Sobol sensitivity on aggregated data (dloops) …")
+            compute_sensitivity_indices(
+                df=df_stats_dloops,
+                param_cols=changing_params_name,
+                metric_cols=pick_metrics(df_stats_dloops),
+                output_path=str(sens_dloops_out),
+            )
+            _step_ += 1
 
+        # RECOMB
+        sens_recomb_out = Path(analysis_dir) / "sensitivity_on_recomb_aggr.tsv"
+        if sens_recomb_out.exists():
+            print(f"[INFO] Sobol (recomb) already exists → {sens_recomb_out}")
+        else:
+            print(f"[STEP {_step_}] Running Sobol sensitivity on aggregated data (recombination) …")
+            compute_sensitivity_indices(
+                df=df_stats_recomb,
+                param_cols=changing_params_name,
+                metric_cols=pick_metrics(df_stats_recomb),
+                output_path=str(sens_recomb_out),
+            )
+            _step_ += 1
+
+    # --- Summarize cross-method impact (dloops) ------------------------------
     if do_summarize_impact:
-        # Summarize impact of parameters across methods
-        print(f"[STEP {_step_}] Summarizing impact of parameters across [ANOVA, RF, Sobol, Delta, RR] (dloops) ...")
+        rf_path         = Path(analysis_dir) / "rf_importance_on_dloops_aggr.tsv"
+        anova_path      = Path(analysis_dir) / f"anova_on_dloops_sub{s}_indiv.tsv"
+        sobol_path      = Path(analysis_dir) / "sensitivity_on_dloops_aggr.tsv"
+        gam_path        = Path(analysis_dir) / "gam_on_dloops_aggr_summary.tsv"
+        ulm_path        = Path(analysis_dir) / "ulm_on_dloops_aggr_summary.tsv"
+        summary_path    = Path(analysis_dir) / "sensibility_summary_dloops.tsv"
 
-        summary_df = summarize_top_parameters(
-            rf_df=pd.read_csv(join(analysis_dir, "rf_importance_on_dloops_aggr.tsv"), sep="\t"),
-            anova_df=pd.read_csv(join(output_dir, f"anova_on_dloops_sub{s}_indiv.tsv")),
-            sensitivity_df=pd.read_csv(sensitivity_dloop_path, sep="\t"),
+        print(f"[STEP {_step_}] Summarizing impact across [ANOVA, RF, Sobol, Delta, Range, GAM, ULM] (dloops) …")
+        wrote = utils.summarize_top_parameters_simple(
+            rf_df_or_path=rf_path,
+            anova_df_or_path=anova_path,
+            sensitivity_df_or_path=sobol_path,
+            gam_df_or_path=gam_path,
+            ulm_df_or_path=ulm_path,
+            output_path=str(summary_path),
             top_n=5,
-            output_path=join(analysis_dir, f"sensibility_summary_dloops.tsv"),
+            aggr_to_exclude=aggr_to_exclude,
+            overwrite=True,
         )
 
+        if wrote:
+            _step_ += 1
+        else:
+            print("[WARN] Summary skipped (missing/invalid inputs or file exists and overwrite=False).")
 
 
 if __name__ == "__main__":
     # Exemple pour WT DLC
-    root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-08-11-Sub500"
+    root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-08-11-M"
 
     from genomatch.analysis.__exp_dlc_dle import df_exp_dlc_4, df_exp_dle_2
 
@@ -482,9 +473,9 @@ if __name__ == "__main__":
         figure_format               = 'png',
         n_threads                   = 32,
         output_dir                  = join(root_dir, "analysis"),
-        do_calib_dlc                = False,
-        do_calib_dle                = False,
-        do_stats                    = False,
+        do_calib_dlc                = True,
+        do_calib_dle                = True,
+        do_stats                    = True,
         do_random_forest            = True,
         rf_n_estimators             = 200,
         rf_max_depth                = None,
