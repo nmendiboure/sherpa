@@ -792,6 +792,7 @@ def surrogate_suggest(
     # 4) Candidate generation: exploit + explore
     # -------------------------
     ranges = {c: (float(X[c].min()), float(X[c].max())) for c in param_cols}
+
     def sample_uniform(n: int) -> pd.DataFrame:
         cols = []
         for c in param_cols:
@@ -799,13 +800,16 @@ def surrogate_suggest(
             w = hi - lo
             lo2 = lo - pad_range * w
             hi2 = hi + pad_range * w
-            cols.append(rng_explore.uniform(lo2, hi2, size=n))
+            vals = rng_explore.uniform(lo2, hi2, size=n)
+            vals = np.clip(vals, 0, None)  # <-- clip to minimum 0
+            cols.append(vals)
         return pd.DataFrame(np.column_stack(cols), columns=param_cols)
 
     # Exploit: jitter around best observed
     best_k = min(200, len(df_fit))
     best_obs = df_fit.sort_values("score_sum", ascending=True).head(best_k)[param_cols].to_numpy()
     nexp = n_candidates // 2
+
     if best_obs.size > 0 and nexp > 0:
         idx = rng_exploit.integers(0, best_obs.shape[0], size=nexp)
         cols = []
@@ -813,7 +817,10 @@ def surrogate_suggest(
             lo, hi = ranges[c]
             w = (hi - lo)
             jitter = rng_exploit.normal(0.0, jitter_std, size=len(idx)) * w
-            cols.append(np.clip(best_obs[idx, j] + jitter, lo, hi))
+            vals = best_obs[idx, j] + jitter
+            vals = np.clip(vals, lo, hi)  # keep within observed range
+            vals = np.clip(vals, 0, None)  # <-- clip to minimum 0
+            cols.append(vals)
         C_exploit = pd.DataFrame(np.column_stack(cols), columns=param_cols)
     else:
         C_exploit = sample_uniform(nexp)
@@ -821,6 +828,7 @@ def surrogate_suggest(
     # Explore: uniform across slightly padded box
     C_explore = sample_uniform(n_candidates - len(C_exploit))
 
+    # Merge and label
     C = pd.concat([C_exploit, C_explore], ignore_index=True)
     C["source"] = (["exploit"] * len(C_exploit)) + (["explore"] * len(C_explore))
 
