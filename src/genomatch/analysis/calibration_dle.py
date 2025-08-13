@@ -347,8 +347,11 @@ def surrogate_suggest(
     def sample_uniform(n: int) -> pd.DataFrame:
         cols = []
         for c in param_cols:
-            lo, hi = ranges[c]; w = hi - lo
-            cols.append(rng_explore.uniform(lo - pad_range*w, hi + pad_range*w, size=n))
+            lo, hi = ranges[c];
+            w = hi - lo
+            vals = rng_explore.uniform(lo - pad_range * w, hi + pad_range * w, size=n)
+            vals = np.clip(vals, 0, None)  # <= ensure non-negative
+            cols.append(vals)
         return pd.DataFrame(np.column_stack(cols), columns=param_cols)
 
     # exploit: jitter around best observed (lowest score_sum)
@@ -359,9 +362,12 @@ def surrogate_suggest(
         idx = rng_exploit.integers(0, best.shape[0], size=nexp)
         cols = []
         for j, c in enumerate(param_cols):
-            lo, hi = ranges[c]; w = (hi - lo)
+            lo, hi = ranges[c];
+            w = (hi - lo)
             jitter = rng_exploit.normal(0.0, jitter_std, size=len(idx)) * w
-            cols.append(np.clip(best[idx, j] + jitter, lo, hi))
+            vals = np.clip(best[idx, j] + jitter, lo, hi)
+            vals = np.clip(vals, 0, None)  # <= ensure non-negative
+            cols.append(vals)
         C_exploit = pd.DataFrame(np.column_stack(cols), columns=param_cols)
     else:
         C_exploit = sample_uniform(nexp)
