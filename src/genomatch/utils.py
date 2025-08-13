@@ -28,7 +28,7 @@ PARAM_TYPES = {
     "cis_window"        : "int",
     "crosslink_density" : "int",
     "gamma_k"           : "int",
-    "gamma_theta"       : "float",
+    "gamma_theta"       : "int",
     "kext"              : "float",
     "kjump"             : "float",
     "koff1"             : "float",
@@ -44,6 +44,20 @@ PARAM_TYPES = {
     "reset_lvl"         : "int",
     "seed_zero"         : "int"
 }
+
+#  -- YAML flow style for lists --
+# Register a tiny wrapper to force inline "[a, b, c]" just for our param lists
+class _FlowList(list):
+    pass
+
+def _flowlist_representer(dumper, data):
+    # force inline [a, b, c] style for this specific list type
+    return dumper.represent_sequence('tag:yaml.org,2002:seq', data, flow_style=True)
+
+# IMPORTANT: register on SafeDumper (since we use safe_dump)
+yaml.SafeDumper.add_representer(_FlowList, _flowlist_representer)
+
+
 
 def build_shuffled_df(
         list_of_df: List[Tuple[str, pd.DataFrame]],
@@ -104,14 +118,16 @@ def create_next_yaml_from_surrogate(
     Build a new YAML parameter set from multiple surrogate files without overwriting
     parameters from earlier surrogates.
 
-    - Uses defaultdict(list) to collect values for each parameter.
-    - Ensures cis_window is a multiple of 'binning'.
-    - Preserves template parameters if missing from surrogates.
+    Rules:
+      - If a parameter ends up with ONE value -> write a scalar (no list).
+      - If it has MULTIPLE values -> write a single-line inline list: [a, b, c].
+      - 'cis_window' is snapped to a multiple of 'binning'.
+      - Types enforced via PARAM_TYPES; missing keys fall back to df_params[0].
     """
     binning = int(df_params["binning"].iloc[0])
     full_params_keys = [c for c in df_params.columns if c in PARAM_TYPES]
 
-    # Store lists of values for each parameter across surrogate files
+    # collect values across surrogate files
     new_params_sets = defaultdict(list)
 
     for surrogate in surrogates_list:
@@ -125,33 +141,52 @@ def create_next_yaml_from_surrogate(
         for col in df.columns:
             if col not in full_params_keys:
                 continue
+
+            # Convert to built-in types early (tolist() usually does it, but be explicit)
             if col == "cis_window":
-                values = (df[col].astype(int) // binning) * binning
+                values = ((df[col].astype(int) // binning) * binning).astype(int).tolist()
             else:
-                if PARAM_TYPES[col] == "int":
-                    values = df[col].astype(int)
-                elif PARAM_TYPES[col] == "float":
-                    values = df[col].astype(float)
+                ptype = PARAM_TYPES[col]
+                if ptype == "int":
+                    values = df[col].astype(int).tolist()
+                elif ptype == "float":
+                    # cast to float then to Python float explicitly
+                    values = [float(x) for x in df[col].astype(float).tolist()]
                 else:
-                    raise ValueError(f"Unsupported parameter type for {col}: {PARAM_TYPES[col]}")
+                    raise ValueError(f"Unsupported parameter type for {col}: {ptype}")
+
             new_params_sets[col].extend(values)
 
-    # Fill missing parameters from original df_params
+    # fill missing params from df_params[0]
     for key in full_params_keys:
-        if key not in new_params_sets or not new_params_sets[key]:
-            val = df_params[key].iloc[0]
+        if not new_params_sets.get(key):  # missing or empty -> fallback
+            base_val = df_params[key].iloc[0]
             if PARAM_TYPES[key] == "int":
-                new_params_sets[key].append(int(val))
+                new_params_sets[key] = [int(base_val)]
             elif PARAM_TYPES[key] == "float":
-                new_params_sets[key].append(float(val))
+                new_params_sets[key] = [float(base_val)]
+            else:
+                raise ValueError(f"Unsupported parameter type for {key}: {PARAM_TYPES[key]}")
 
 
-    # Create new YAML without mutating original
+    # build YAML without mutating the template
     new_yaml = copy.deepcopy(yaml_template)
-    new_yaml["parameters"] = dict(new_params_sets)
+    params_out = {}
+    for k in full_params_keys:
+        vals = new_params_sets[k]
+        if len(vals) == 1:
+            params_out[k] = int(vals[0]) if PARAM_TYPES[k] == "int" else float(vals[0])
+        else:
+            # _FlowList -> inline “[a, b, c]”
+            params_out[k] = _FlowList(
+                [int(v) if PARAM_TYPES[k] == "int" else float(v) for v in vals]
+            )
+
+    new_yaml["parameters"] = params_out
 
     with open(output_path, "w", encoding="utf-8") as f:
-        yaml.safe_dump(new_yaml, f, sort_keys=False, allow_unicode=True)
+        # keep key order; ensure Unicode; do NOT force global flow style
+        yaml.safe_dump(new_yaml, f, sort_keys=False, allow_unicode=True, default_flow_style=None)
 
 
 
@@ -349,8 +384,9 @@ def merge_simulations(
     # --- Write YAML configuration ---
     yaml_data = list_yaml_data[0]  # All batches should have the same configuration
     lite_yaml_data = {
-        "filament": yaml_data["filament"],
-        "donors": yaml_data["donors"],
+        "filament"  : yaml_data["filament"],
+        "donors"    : yaml_data["donors"],
+        "plotting"  : yaml_data["plotting"],
     }
     with open(os.path.join(output_dir, "config.yaml"), 'w', encoding='utf-8') as f:
         yaml.dump(lite_yaml_data, f, default_flow_style=False, sort_keys=False)

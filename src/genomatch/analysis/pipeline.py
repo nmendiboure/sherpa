@@ -77,6 +77,7 @@ def main(
     do_calib_dlc: bool = True,
     do_calib_dle: bool = True,
     do_stats: bool = True,
+    create_new_yaml: bool = True,
 
     # Random Forest
     do_random_forest: bool = True,
@@ -242,12 +243,12 @@ def main(
                 w_peak_level=1.0,
                 # Surrogate (active learning)
                 do_surrogate=True,
-                n_candidates=100_000,
+                n_candidates=200_000,
                 n_estimators=rf_n_estimators,
                 min_samples_leaf=rf_min_samples_leaf,
                 max_depth=rf_max_depth,
                 max_features=rf_max_features,
-                n_keep=50,
+                n_keep=100,
                 class_threshold=7,
                 prob_min=0.75,
                 diversity_min_dist=0.15,
@@ -287,6 +288,21 @@ def main(
                 diversity_min_dist=0.15,
             )
             _step_ += 1
+
+    # ---------------------------
+    # Create new YAML file from Surrogate recommanded results
+    # ---------------------------
+    surrogate_dlc = join(dlc_calib_dir, "dlc_surrogate_next_sims.tsv")
+    surrogate_dle = join(dle_calib_dir, "dle_surrogate_next_sims.tsv")
+    if create_new_yaml:
+        print(f"[STEP {_step_}] Creating new YAML file from surrogate results…")
+        utils.create_next_yaml_from_surrogate(
+            surrogates_list=[surrogate_dlc, surrogate_dle],
+            yaml_template=yaml_cfg,
+            df_params=df_params,
+            output_path=join(analysis_dir, "next_simulations.yaml"),
+        )
+        _step_ += 1
 
     # ---------------------------
     # Stats extraction
@@ -592,7 +608,8 @@ def main(
 
 if __name__ == "__main__":
     # Example for WT DLC
-    root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-08-07-11-13-41"
+    # root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-08-13-M"
+    root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-08-07-Sub100"
 
     from genomatch.analysis.__exp_dlc_dle import df_exp_dlc_4, df_exp_dle_2
 
@@ -604,8 +621,9 @@ if __name__ == "__main__":
         n_threads                   = 16,
         output_dir                  = join(root_dir, "analysis"),
 
-        do_calib_dlc                = True,
-        do_calib_dle                = True,
+        do_calib_dlc                = False,
+        do_calib_dle                = False,
+        create_new_yaml             = True,
         do_stats                    = True,
 
         do_random_forest            = True,
