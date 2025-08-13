@@ -59,33 +59,65 @@ def score_ecdf_against_exp(
     ecdf_sim: np.ndarray,
     exp_df: pd.DataFrame,
     n_hours: int,
-    time_sd: float = 0.05,
     sd_floor: float = 0.0,
+    w_w1: float = 0.7,          # weight for Wasserstein (global shape)
+    w_pts: float = 0.3,         # weight for pointwise chi^2 mean (fits the 5 points)
+    enforce_monotone: bool = True,
 ) -> ScoreResult:
-    """Compute pointwise chi‑square‑like distances vs experimental means±sd.
-    Returns ScoreResult with a dict of per‑hour distances + score_sum.
     """
-    n = ecdf_sim.size
+    Compare a simulated ECDF to experimental ECDF points.
+    Returns per-hour chi^2-like scores, wasserstein area, and a blended score_total.
+    """
+    n = int(ecdf_sim.size)
     denom = max(1, n - 1)
+    grid = np.linspace(0.0, 1.0, n)
 
+    # ----- experimental points -----
     t_frac = exp_df["time_frac"].to_numpy(float)
     means  = exp_df["mean"].to_numpy(float)
     sds    = exp_df["sd"].to_numpy(float)
     if sd_floor > 0:
         sds = np.maximum(sds, sd_floor)
 
+    # Map experimental means on the same grid (piecewise-linear)
+    # left/right use boundary means (no extrapolation surprises)
+    exp_curve = np.interp(grid, t_frac, means, left=means[0], right=means[-1])
+
+    # Optionally enforce monotonicity (ECDF should be non-decreasing)
+    if enforce_monotone:
+        exp_curve = np.maximum.accumulate(exp_curve)
+    exp_curve = np.clip(exp_curve, 0.0, 1.0)
+
+    # ----- pointwise chi^2 on the 5 timepoints (your original logic) -----
     idxs = np.clip((t_frac * denom).astype(int), 0, n - 1)
-    dists = ((ecdf_sim[idxs] - means) / (sds + 1e-9)) ** 2
+    dists = ((ecdf_sim[idxs] - means) / (sds + 1e-9)) ** 2  # shape: (#exp points,)
 
     scores: Dict[str, float] = {}
     for hr, d in zip(exp_df["time_hour"].to_numpy(int), dists):
         scores[f"score_calib_{int(hr)}_{int(n_hours)}"] = float(d)
 
-    scores["score_sum"] = float(np.sum(dists))
+    # Sum and mean (mean is scale-friendlier for blending)
+    score_sum  = float(np.sum(dists))
+    score_mean = float(np.mean(dists))
 
-    # For DLE we do not use peak terms; success count = #points within 1 SD
+    # ----- Wasserstein (area between ECDFs) on [0,1] -----
+    # In 1D with CDFs on same support, W1 = ∫ |Fsim - Fexp| dt
+    score_w1 = float(np.trapz(np.abs(ecdf_sim - exp_curve), x=grid))
+
+    # ----- blended total score (lower = better) -----
+    # Keep it simple: blend Wasserstein (global shape) + mean chi^2 (match the 5 points)
+    score_total = w_w1 * score_w1 + w_pts * score_mean
+
+    # Success count: number of exp points within 1 SD (unchanged)
     n_pass = int(np.sum(dists <= 1.0))
-    return ScoreResult(uid=-1, n_pass=n_pass, score_sum=scores["score_sum"], scores=scores)
+
+    # Pack everything
+    scores["score_sum"] = score_sum
+    scores["score_pts_mean"] = score_mean
+    scores["score_wasserstein"] = score_w1
+    scores["score_total"] = score_total
+
+    return ScoreResult(uid=-1, n_pass=n_pass, score_sum=score_total, scores=scores)
 
 
 def plot_profiles(
@@ -190,7 +222,6 @@ def _process_one_dle(
     n_cells: int,
     exp_df: pd.DataFrame,
     ks_threshold: float,
-    time_sd: float,
     sd_floor: float,
 ) -> Tuple[int, Dict[str, Any], int, Optional[np.ndarray]]:
     uid, df_stats = item
@@ -224,7 +255,6 @@ def _process_one_dle(
         ecdf_sim=ecdf_sim,
         exp_df=exp_df,
         n_hours=int(exp_df["time_hour"].max()),
-        time_sd=time_sd,
         sd_floor=sd_floor,
     )
 
@@ -277,6 +307,8 @@ def surrogate_suggest(
     jitter_std: float = 0.04,
     pad_range: float = 0.05,
     acq_k: float = 0.75,
+    target_col: str = "score_total",  # lower is better
+    fallback_cols: str = "score_sum"  # try these if target_col missing
 ) -> pd.DataFrame:
     """
     DLC-style surrogate for DLE:
@@ -296,9 +328,16 @@ def surrogate_suggest(
     rng_exploit = np.random.default_rng(random_state + 1)
     rng_explore = np.random.default_rng(random_state + 2)
 
+    # ----- choose target column (lower = better) -----
+    tgt = target_col if target_col in df_fit.columns else None
+    if tgt is None:
+        tgt = fallback_cols if isinstance(fallback_cols, str) else None
+    if tgt is None:
+        raise ValueError(f"No target column found. Tried: {target_col} + {fallback_cols}")
+
     # ----- training data -----
     X = df_fit[param_cols].copy()
-    y_real = df_fit["score_sum"].astype(float).values
+    y_real = df_fit[tgt].astype(float).values  # minimization target
     y_cls_raw = df_fit[class_target].astype(int).values
 
     # positives: n_pass >= threshold (adapt if too rare)
@@ -463,8 +502,7 @@ def main(
     plot: bool = False,
     plot_format: str = "pdf",
     # Scoring options
-    ks_threshold: float = 0.30,
-    time_sd: float = 0.05,
+    ks_threshold: float = 0.50, # KS distance threshold for early reject; trade off, staying permissive
     sd_floor: float = 0.0,
     top_n: int = 15,
     # Surrogate options
@@ -498,7 +536,6 @@ def main(
         n_cells=int(n_cells),
         exp_df=exp_df,
         ks_threshold=float(ks_threshold),
-        time_sd=float(time_sd),
         sd_floor=float(sd_floor),
     )
 
@@ -523,7 +560,11 @@ def main(
     if utils and hasattr(utils, "rank_simulations"):
         df_fit = utils.rank_simulations(
             results,
-            criteria=[("n_pass", "descending"), ("score_sum", "ascending")],
+            criteria=[
+                ("n_pass", "descending"),
+                ("score_wasserstein", "ascending"),
+                ("score_pts_mean", "ascending"),
+                ("score_sum", "ascending")],
         )
     else:
         df_fit = df_fit.sort_values(["n_pass", "score_sum"], ascending=[False, True]).reset_index(drop=True)

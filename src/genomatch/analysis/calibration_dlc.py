@@ -247,6 +247,8 @@ def compute_scores(
     w_shape: float = 1.0,
     w_peak_time: float = 1.0,
     w_peak_level: float = 1.0,
+    w_wasserstein: float = 0.3,         # weight for global shape (area between curves)
+    enforce_monotone: bool = True,      # monotone target from experimental points
 ) -> Dict[str, float]:
     """Compute detailed and aggregate scores (lower is better)."""
     n = fitted.size
@@ -254,38 +256,50 @@ def compute_scores(
     res: Dict[str, float] = {}
 
     t_frac = df_exp["time_frac"].to_numpy(dtype=float)
-    means = df_exp["mean"].to_numpy(dtype=float)
-    sds = df_exp["sd"].to_numpy(dtype=float)
+    means  = df_exp["mean"].to_numpy(dtype=float)
+    sds    = df_exp["sd"].to_numpy(dtype=float)
     if sd_floor > 0:
         sds = np.maximum(sds, sd_floor)
 
-    idxs = np.clip((t_frac * denom).astype(int), 0, n - 1)
+    # Pointwise chi^2 on the experimental timepoints
+    idxs  = np.clip((t_frac * denom).astype(int), 0, n - 1)
     hours = df_exp["time_hour"].to_numpy(dtype=int)
     dists = ((fitted[idxs] - means) / (sds + 1e-9)) ** 2
 
-    # point-wise distances
     for hr, d in zip(hours, dists):
         res[f"score_calib_{hr}_{n_hours}"] = float(d)
 
-    # peak terms
+    # Peak terms
     if peak_idx is not None and peak_val is not None:
-        exp_peak_id = int(df_exp["mean"].idxmax())
+        exp_peak_id   = int(df_exp["mean"].idxmax())
         exp_peak_frac = float(df_exp["time_frac"].iloc[exp_peak_id])
-        exp_peak_val = float(df_exp["mean"].iloc[exp_peak_id])
-        exp_peak_sd = max(float(df_exp["sd"].iloc[exp_peak_id]), sd_floor)
+        exp_peak_val  = float(df_exp["mean"].iloc[exp_peak_id])
+        exp_peak_sd   = max(float(df_exp["sd"].iloc[exp_peak_id]), sd_floor)
 
         simu_peak_frac = peak_idx / denom
         res["score_peak_level"] = float(((peak_val - exp_peak_val) / (exp_peak_sd + 1e-9)) ** 2)
-        res["score_peak_time"] = float(((simu_peak_frac - exp_peak_frac) / time_sd) ** 2)
+        res["score_peak_time"]  = float(((simu_peak_frac - exp_peak_frac) / time_sd) ** 2)
     else:
         res["score_peak_level"] = float("inf")
-        res["score_peak_time"] = float("inf")
+        res["score_peak_time"]  = float("inf")
 
-    # Weighted sum (shape = sum of pointwise dists)
+    # Shape term = sum of pointwise distances (your original)
     shape_term = float(np.sum(dists))
-    res["score_sum"] = (
-        w_shape * shape_term + w_peak_time * res["score_peak_time"] + w_peak_level * res["score_peak_level"]
-    )
+    res["score_sum"] = w_shape * shape_term + w_peak_time * res["score_peak_time"] + w_peak_level * res["score_peak_level"]
+
+    grid = np.linspace(0.0, 1.0, n)
+    # interpolate experimental means onto the grid
+    exp_on_grid = np.interp(grid, t_frac, means, left=means[0], right=means[-1])
+    if enforce_monotone:
+        exp_on_grid = np.maximum.accumulate(exp_on_grid)
+    exp_on_grid = np.clip(exp_on_grid, 0.0, 1.0)
+
+    # L1 area between fitted and experimental target (W1 for monotone CDF-like curves)
+    score_w1 = float(np.trapz(np.abs(fitted - exp_on_grid), x=grid))
+    res["score_wasserstein"] = score_w1
+
+    # Blended total score (lower = better); keeps your original plus a global-shape term
+    res["score_total"] = res["score_sum"] + w_wasserstein * score_w1
 
     return res
 
@@ -668,6 +682,8 @@ def surrogate_suggest(
     jitter_std: float = 0.04,
     pad_range: float = 0.05,
     acq_k: float = 0.75,
+    target_col: str = "score_total",  # lower is better
+    fallback_cols: str = "score_sum"  # try these if target_col missing
 ) -> pd.DataFrame:
     """
     Suggest next parameter sets with a robust surrogate:
@@ -735,6 +751,13 @@ def surrogate_suggest(
     # -------------------------
     # 1) Training data & labels
     # -------------------------
+    # ----- choose target column (lower = better) -----
+    tgt = target_col if target_col in df_fit.columns else None
+    if tgt is None:
+        tgt = fallback_cols if isinstance(fallback_cols, str) else None
+    if tgt is None:
+        raise ValueError(f"No target column found. Tried: {target_col} + {fallback_cols}")
+
     X = df_fit[param_cols].copy()
     y_real = df_fit["score_sum"].astype(float).values
     npass = df_fit[class_target].astype(int).values
