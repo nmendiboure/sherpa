@@ -60,13 +60,6 @@ def delta_borgonovo(df, param_cols, metric_cols, n_bins=10):
             })
     return pd.DataFrame.from_records(records)
 
-
-
-
-
-
-
-
 def range_sensitivity(df, param_cols, metric_cols):
     """
         Compute the "range sensitivity" index, a simple measure of how much
