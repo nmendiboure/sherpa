@@ -3,6 +3,7 @@ Utility functions for genomic sequence analysis and simulation accessories tasks
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import os
 import re
@@ -10,8 +11,9 @@ import shutil
 import sys
 import tarfile
 import time
+from collections import defaultdict
 from pathlib import Path
-from typing import Dict, Tuple, List
+from typing import Dict, Tuple, List, Any
 
 import numpy as np
 import pandas as pd
@@ -90,6 +92,67 @@ def compress(folder: str, rm: bool = False):
         shutil.rmtree(folder)
 
     print(f"Simulation {os.path.basename(folder)} compressed to {folder}.tar.gz", flush=True)
+
+
+def create_next_yaml_from_surrogate(
+    surrogates_list: List[str],
+    yaml_template: Dict[str, Any],
+    df_params: pd.DataFrame,
+    output_path: str
+):
+    """
+    Build a new YAML parameter set from multiple surrogate files without overwriting
+    parameters from earlier surrogates.
+
+    - Uses defaultdict(list) to collect values for each parameter.
+    - Ensures cis_window is a multiple of 'binning'.
+    - Preserves template parameters if missing from surrogates.
+    """
+    binning = int(df_params["binning"].iloc[0])
+    full_params_keys = [c for c in df_params.columns if c in PARAM_TYPES]
+
+    # Store lists of values for each parameter across surrogate files
+    new_params_sets = defaultdict(list)
+
+    for surrogate in surrogates_list:
+        if not os.path.exists(surrogate):
+            raise FileNotFoundError(f"Surrogate file not found: {surrogate}")
+
+        df = pd.read_csv(surrogate, sep="\t")
+        if df.empty:
+            raise ValueError(f"Surrogate file is empty: {surrogate}")
+
+        for col in df.columns:
+            if col not in full_params_keys:
+                continue
+            if col == "cis_window":
+                values = (df[col].astype(int) // binning) * binning
+            else:
+                if PARAM_TYPES[col] == "int":
+                    values = df[col].astype(int)
+                elif PARAM_TYPES[col] == "float":
+                    values = df[col].astype(float)
+                else:
+                    raise ValueError(f"Unsupported parameter type for {col}: {PARAM_TYPES[col]}")
+            new_params_sets[col].extend(values)
+
+    # Fill missing parameters from original df_params
+    for key in full_params_keys:
+        if key not in new_params_sets or not new_params_sets[key]:
+            val = df_params[key].iloc[0]
+            if PARAM_TYPES[key] == "int":
+                new_params_sets[key].append(int(val))
+            elif PARAM_TYPES[key] == "float":
+                new_params_sets[key].append(float(val))
+
+
+    # Create new YAML without mutating original
+    new_yaml = copy.deepcopy(yaml_template)
+    new_yaml["parameters"] = dict(new_params_sets)
+
+    with open(output_path, "w", encoding="utf-8") as f:
+        yaml.safe_dump(new_yaml, f, sort_keys=False, allow_unicode=True)
+
 
 
 def get_unique_hashuid(data: dict, size: int = 9, used: set = None) -> int:
