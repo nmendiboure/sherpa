@@ -236,7 +236,7 @@ def main(
                 poly_degree=4,
                 smooth_k=100,
                 n_eval=n_timepoints * 4,
-                time_sd=0.4,
+                time_sd=0.15,
                 sd_floor=1e-3,
                 w_shape=1.0,
                 w_peak_time=1.0,
@@ -248,7 +248,7 @@ def main(
                 min_samples_leaf=rf_min_samples_leaf,
                 max_depth=rf_max_depth,
                 max_features=rf_max_features,
-                n_keep=100,
+                n_keep=50,
                 class_threshold=7,
                 prob_min=0.75,
                 diversity_min_dist=0.15,
@@ -273,8 +273,8 @@ def main(
                 num_workers=n_threads,
                 plot=True,
                 plot_format=figure_format,
-                time_sd=0.4,
                 sd_floor=1e-3,
+                ks_threshold=0.5,
                 # Surrogate (active learning)
                 do_surrogate=True,
                 n_candidates=100_000,
@@ -608,8 +608,8 @@ def main(
 
 if __name__ == "__main__":
     # Example for WT DLC
-    # root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-08-13-M"
-    root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-08-07-Sub100"
+    root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-08-13-M"
+    # root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-08-07-Sub100"
 
     from genomatch.analysis.__exp_dlc_dle import df_exp_dlc_4, df_exp_dle_2
 
@@ -621,8 +621,8 @@ if __name__ == "__main__":
         n_threads                   = 16,
         output_dir                  = join(root_dir, "analysis"),
 
-        do_calib_dlc                = False,
-        do_calib_dle                = False,
+        do_calib_dlc                = True,
+        do_calib_dle                = True,
         create_new_yaml             = True,
         do_stats                    = True,
 
