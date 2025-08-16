@@ -162,52 +162,52 @@ def process_single_stats(
 
     if n_cells_making_dloop > 0:
         # Quantities
-        vals_n_dloops           = _get_vals(df_dloops_aggr, "n_dloops")
-        vals_n_hom_dloops       = _get_vals(df_dloops_aggr, "n_homologous_dloops")
-        vals_n_het_dloops       = _get_vals(df_dloops_aggr, "n_heterologous_dloops")
+        vals_n_dloops                           = _get_vals(df_dloops_aggr, "n_dloops")
+        vals_n_hom_dloops                       = _get_vals(df_dloops_aggr, "n_homologous_dloops")
+        vals_n_het_dloops                       = _get_vals(df_dloops_aggr, "n_heterologous_dloops")
 
-        n_dloops                = _safe_sum(vals_n_dloops)
-        n_homologous_dloops     = _safe_sum(vals_n_hom_dloops)
-        n_heterologous_dloops   = _safe_sum(vals_n_het_dloops)
+        n_dloops                                = _safe_sum(vals_n_dloops)
+        n_homologous_dloops                     = _safe_sum(vals_n_hom_dloops)
+        n_heterologous_dloops                   = _safe_sum(vals_n_het_dloops)
 
-        n_cells_making_homologous_dloop     = len(cells_making_homologous_dloop)
-        n_cells_making_heterologous_dloop   = len(cells_making_heterologous_dloop)
+        n_cells_making_homologous_dloop         = len(cells_making_homologous_dloop)
+        n_cells_making_heterologous_dloop       = len(cells_making_heterologous_dloop)
 
         # Rates
-        rate_n_homologous_dloops            = (n_homologous_dloops / n_dloops * 100) if n_dloops > 0 else 0.0
-        rate_n_heterologous_dloops          = (n_heterologous_dloops / n_dloops * 100) if n_dloops > 0 else 0.0
-        rate_cell_making_dloop              = (n_cells_making_dloop / n_cells * 100) if n_cells > 0 else 0.0
-        rate_cell_making_homologous_dloop   = (n_cells_making_homologous_dloop / n_cells * 100) if n_cells > 0 else 0.0
-        rate_cell_making_heterologous_dloop = (n_cells_making_heterologous_dloop / n_cells * 100) if n_cells > 0 else 0.0
+        rate_n_homologous_dloops                = (n_homologous_dloops / n_dloops * 100) if n_dloops > 0 else 0.0
+        rate_n_heterologous_dloops              = (n_heterologous_dloops / n_dloops * 100) if n_dloops > 0 else 0.0
+        rate_cell_making_dloop                  = (n_cells_making_dloop / n_cells * 100) if n_cells > 0 else 0.0
+        rate_cell_making_homologous_dloop       = (n_cells_making_homologous_dloop / n_cells * 100) if n_cells > 0 else 0.0
+        rate_cell_making_heterologous_dloop     = (n_cells_making_heterologous_dloop / n_cells * 100) if n_cells > 0 else 0.0
 
         # Averages
-        avg_dloop_size                      = _safe_stat(df_dloops_details.get('size', []), np.nanmean)
-        avg_homologous_dloop_size           = _safe_stat(df_dloops_details_hom.get('size', []), np.nanmean)
-        avg_heterologous_dloop_size         = _safe_stat(df_dloops_details_het.get('size', []), np.nanmean)
+        avg_dloop_size                          = _safe_stat(df_dloops_details.get('size', []), np.nanmean)
+        avg_homologous_dloop_size               = _safe_stat(df_dloops_details_hom.get('size', []), np.nanmean)
+        avg_heterologous_dloop_size             = _safe_stat(df_dloops_details_het.get('size', []), np.nanmean)
 
-        avg_dloop_stay                      = _safe_stat(df_dloops_details.get('period', []), np.nanmean)
-        avg_t_1st_dloop                     = _safe_stat(_get_vals(df_dloops_aggr, 't_1st_dloop'), np.nanmean)
-        avg_t_1st_homologous_dloop          = _safe_stat(_get_vals(df_dloops_aggr, 't_1st_homologous_dloop'), np.nanmean)
-        avg_t_1st_heterologous_dloop        = _safe_stat(_get_vals(df_dloops_aggr, 't_1st_heterologous_dloop'), np.nanmean)
+        avg_dloop_stay                          = _safe_stat(df_dloops_details.get('period', []), np.nanmean)
+        avg_t_1st_dloop                         = _safe_stat(_get_vals(df_dloops_aggr, 't_1st_dloop'), np.nanmean)
+        avg_t_1st_homologous_dloop              = _safe_stat(_get_vals(df_dloops_aggr, 't_1st_homologous_dloop'), np.nanmean)
+        avg_t_1st_heterologous_dloop            = _safe_stat(_get_vals(df_dloops_aggr, 't_1st_heterologous_dloop'), np.nanmean)
 
         # Average dloop per cell
-        avg_n_dloop_per_cell                = (n_dloops / n_cells) if n_cells > 0 else 0.0
-        avg_n_homologous_dloop_per_cell     = (n_homologous_dloops / n_cells) if n_cells > 0 else 0.0
-        avg_n_heterologous_dloop_per_cell   = (n_heterologous_dloops / n_cells) if n_cells > 0 else 0.0
+        avg_n_dloop_per_cell                    = (n_dloops / n_cells) if n_cells > 0 else 0.0
+        avg_n_homologous_dloop_per_cell         = (n_homologous_dloops / n_cells) if n_cells > 0 else 0.0
+        avg_n_heterologous_dloop_per_cell       = (n_heterologous_dloops / n_cells) if n_cells > 0 else 0.0
 
         # Standard Deviations
-        std_n_dloop_per_cell                = _safe_stat(vals_n_dloops, np.nanstd)
-        std_n_homologous_dloop_per_cell     = _safe_stat(vals_n_hom_dloops, np.nanstd)
-        std_n_heterologous_dloop_per_cell   = _safe_stat(vals_n_het_dloops, np.nanstd)
+        std_n_dloop_per_cell                    = _safe_stat(vals_n_dloops, np.nanstd)
+        std_n_homologous_dloop_per_cell         = _safe_stat(vals_n_hom_dloops, np.nanstd)
+        std_n_heterologous_dloop_per_cell       = _safe_stat(vals_n_het_dloops, np.nanstd)
 
-        std_dloop_size                      = _safe_stat(df_dloops_details.get('size', []), np.nanstd)
-        std_homologous_dloop_size           = _safe_stat(df_dloops_details_hom.get('size', []), np.nanstd)
-        std_heterologous_dloop_size         = _safe_stat(df_dloops_details_het.get('size', []), np.nanstd)
+        std_dloop_size                          = _safe_stat(df_dloops_details.get('size', []), np.nanstd)
+        std_homologous_dloop_size               = _safe_stat(df_dloops_details_hom.get('size', []), np.nanstd)
+        std_heterologous_dloop_size             = _safe_stat(df_dloops_details_het.get('size', []), np.nanstd)
 
-        std_dloop_stay                      = _safe_stat(df_dloops_details.get('period', []), np.nanstd)
-        std_t_1st_dloop                     = _safe_stat(_get_vals(df_dloops_aggr, 't_1st_dloop'), np.nanstd)
-        std_t_1st_homologous_dloop          = _safe_stat(_get_vals(df_dloops_aggr, 't_1st_homologous_dloop'), np.nanstd)
-        std_t_1st_heterologous_dloop        = _safe_stat(_get_vals(df_dloops_aggr, 't_1st_heterologous_dloop'), np.nanstd)
+        std_dloop_stay                          = _safe_stat(df_dloops_details.get('period', []), np.nanstd)
+        std_t_1st_dloop                         = _safe_stat(_get_vals(df_dloops_aggr, 't_1st_dloop'), np.nanstd)
+        std_t_1st_homologous_dloop              = _safe_stat(_get_vals(df_dloops_aggr, 't_1st_homologous_dloop'), np.nanstd)
+        std_t_1st_heterologous_dloop            = _safe_stat(_get_vals(df_dloops_aggr, 't_1st_heterologous_dloop'), np.nanstd)
 
         # Medians
         median_n_dloop_per_cell                 = _safe_stat(vals_n_dloops, np.nanmedian)
@@ -224,9 +224,6 @@ def process_single_stats(
         median_t_1st_heterologous_dloop         = _safe_stat(_get_vals(df_dloops_aggr, 't_1st_heterologous_dloop'), np.nanmedian)
 
         dloop_summary = {
-            "n_dloops": n_dloops,
-            "n_homologous_dloops": n_homologous_dloops,
-            "n_heterologous_dloops": n_heterologous_dloops,
             "n_cells_making_dloop": n_cells_making_dloop,
             "n_cells_making_homologous_dloop": n_cells_making_homologous_dloop,
             "n_cells_making_heterologous_dloop": n_cells_making_heterologous_dloop,
