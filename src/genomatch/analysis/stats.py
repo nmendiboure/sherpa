@@ -419,7 +419,7 @@ def main(
     df_dloop_summary = utils.rank_simulations(
         res_dloop,
         criteria=[
-            ("n_dloops", "descending")
+            ("avg_n_dloop_per_cell", "descending")
         ]
     )
 
