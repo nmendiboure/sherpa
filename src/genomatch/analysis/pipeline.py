@@ -614,7 +614,7 @@ def main(
 
 if __name__ == "__main__":
     # Example for WT DLC
-    root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-08-13-M"
+    root_dir = "/mnt/SSD2To/HPC/2025-08-15-M"
     # root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-08-07-Sub100"
 
     from genomatch.analysis.__exp_dlc_dle import df_exp_dlc_4, df_exp_dle_2
@@ -648,8 +648,8 @@ if __name__ == "__main__":
         surrogate_n_keep            = 100,
         surrogate_prob_min_dlc      = 0.75,
         surrogate_prob_min_dle      = 0.7,
-        surrogate_class_threshold_dlc = 6,
-        surrogate_class_threshold_dle = 4,
+        surrogate_class_threshold_dlc = 7,
+        surrogate_class_threshold_dle = 5,
 
         do_sobol                    = True,
         do_anova                    = True,
