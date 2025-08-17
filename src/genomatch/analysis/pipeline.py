@@ -76,6 +76,8 @@ def main(
 
     # Steps toggles
     do_calib_dlc: bool = True,
+    calib_dlc_smoothing_k: int = 100,
+    calib_dlc_fit_method: str = "pchip",
     do_calib_dle: bool = True,
     do_stats: bool = True,
     create_new_yaml: bool = True,
@@ -239,9 +241,9 @@ def main(
                 plot=True,
                 plot_format=figure_format,
                 # Fit & scoring knobs
-                fit_method="pchip",
+                fit_method=calib_dlc_fit_method,
                 poly_degree=4,
-                smooth_k=100,
+                smooth_k=calib_dlc_smoothing_k,
                 n_eval=n_timepoints * 4,
                 time_sd=0.15,
                 sd_floor=1e-3,
@@ -631,6 +633,7 @@ if __name__ == "__main__":
         output_dir                  = join(root_dir, "analysis"),
 
         do_calib_dlc                = True,
+        calib_dlc_smoothing_k       = 100,
         do_calib_dle                = True,
         create_new_yaml             = True,
         do_stats                    = True,
