@@ -15,7 +15,7 @@ import genomatch.analysis.stats as stats
 import genomatch.utils as utils
 from calibration_dlc import main as calib_dlc_main
 from calibration_dle import main as calib_dle_main
-from genomatch.analysis.random_forest import random_forest
+from rf_toolbox import rf_importance_aggr
 from genomatch.analysis.regression import anova, univar_lm, gam_model
 from genomatch.analysis.sobol import compute_sensitivity_indices
 
@@ -501,13 +501,13 @@ def main(
                 print("  • Partial dependence plots (PDP) will be generated.")
             if rf_plot_shap:
                 print("  • SHAP plots will be generated.")
-            random_forest(
-                df=df_stats_dloops,
-                metric_cols=pick_metrics(df_stats_dloops),
-                name="rf_importance_on_dloops_aggr",
-                output_dir=Path(analysis_dir),
-                **rf_common,
-            )
+                rf_importance_aggr(
+                    df = df_stats_dloops,
+                    metric_cols = pick_metrics(df_stats_dloops),
+                    name = "rf_importance_on_dloops_aggr",
+                    output_dir = Path(analysis_dir),
+                ** rf_common,
+                )
             _step_ += 1
 
         # RECOMB
@@ -516,12 +516,12 @@ def main(
             print(f"[INFO] RF (recomb) already exists → {rf_recomb_out}")
         else:
             print("  • Training RF on aggregated recomb…")
-            random_forest(
-                df=df_stats_recomb,
-                metric_cols=pick_metrics(df_stats_recomb),
-                name="rf_importance_on_recomb_aggr",
-                output_dir=Path(analysis_dir),
-                **rf_common,
+            rf_importance_aggr(
+                df = df_stats_recomb,
+                metric_cols = pick_metrics(df_stats_recomb),
+                name = "rf_importance_on_recomb_aggr",
+                output_dir = Path(analysis_dir),
+            ** rf_common,
             )
             _step_ += 1
 
@@ -614,7 +614,9 @@ def main(
 
 if __name__ == "__main__":
     # Example for WT DLC
+    # root_dir = "/mnt/SSD2To/HPC/2025-07-30-Sub500"
     root_dir = "/mnt/SSD2To/HPC/2025-08-15-M"
+
     # root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-08-07-Sub100"
 
     from genomatch.analysis.__exp_dlc_dle import df_exp_dlc_4, df_exp_dle_2
@@ -637,9 +639,9 @@ if __name__ == "__main__":
         rf_max_depth                = None,
         rf_min_samples_leaf         = 8,
         rf_max_features             = "sqrt",
-        rf_plot_pdp                 = False,
-        rf_plot_shap                = False,
-        rf_plot_heatmap             = False,
+        rf_plot_pdp                 = True,
+        rf_plot_shap                = True,
+        rf_plot_heatmap             = True,
         rf_importance_method        = "permutation",
         rf_importance_n_repeats     = 4,
         rf_shap_n_samples           = 1000,
