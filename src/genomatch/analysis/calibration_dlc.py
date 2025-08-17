@@ -87,12 +87,20 @@ def compute_r2(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     return 1.0 - ss_res / ss_tot if ss_tot > 0 else 0.0
 
 
-def smooth_moving_average(y: np.ndarray, k: int) -> np.ndarray:
-    k = max(1, int(k))
+def smooth_moving_average(y, k, edge="reflect"):
+
+    k = int(max(1, k))
+    y = np.asarray(y, dtype=float)
     if k == 1:
-        return y.astype(float)
+        return y
+
+    # symmetric padding so that the 'valid' convolution returns the same length
+    left = k // 2
+    right = k - 1 - left
+    ypad = np.pad(y, (left, right), mode=edge)  # <-- no zeros at edges
     kernel = np.ones(k, dtype=float) / k
-    return convolve(y.astype(float), kernel, mode="same")
+    smoothed = convolve(ypad, kernel, mode="valid")
+    return smoothed
 
 
 # -----------------------------
