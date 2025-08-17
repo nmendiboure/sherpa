@@ -52,6 +52,7 @@ def worker_load_simulation_data(
 
         # Load contents
         data      = np.load(npz_path)  # consider mmap_mode='r' if huge
+        # TODO : first time save as .npy for the next runs (faster)
         mat       = data["aggr_dlc"]
         df_stats  = pd.read_csv(stats_path, sep="\t", index_col=0, low_memory=False)
         df_dloops = pd.read_csv(dloops_path, sep="\t", low_memory=False)
