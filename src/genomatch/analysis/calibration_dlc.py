@@ -753,6 +753,7 @@ def main(
         return pd.DataFrame()
 
     df_fit = pd.DataFrame.from_dict(res, orient="index").reset_index(drop=True)
+    # TODO : find a good normalization for the scores
 
     # Ranking: prefer higher n_pass, lower score_sum, then goodness-of-fit
     if utils is not None and hasattr(utils, "rank_simulations"):
