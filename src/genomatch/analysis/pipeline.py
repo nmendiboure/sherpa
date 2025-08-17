@@ -614,8 +614,8 @@ def main(
 
 if __name__ == "__main__":
     # Example for WT DLC
-    # root_dir = "/mnt/SSD2To/HPC/2025-07-30-Sub500"
-    root_dir = "/mnt/SSD2To/HPC/2025-08-15-M"
+    root_dir = "/mnt/SSD2To/HPC/2025-07-30-Sub500"
+    # root_dir = "/mnt/SSD2To/HPC/2025-08-15-M"
 
     # root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-08-07-Sub100"
 
