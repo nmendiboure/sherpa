@@ -250,6 +250,15 @@ def main(
                 w_shape=1.0,
                 w_peak_time=1.0,
                 w_peak_level=1.0,
+                criteria=[
+                    ("n_pass", "descending"),
+                    ("score_total", "ascending"),
+                    ("score_pts_sum_norm", "ascending"),
+                    ("score_peak_level_norm", "ascending"),
+                    ("score_peak_time_norm", "ascending"),
+                    ("fit_r2", "descending"),
+                    ("fit_nmse", "ascending"),
+                ],
                 # Surrogate (active learning)
                 do_surrogate=True,
                 n_candidates=surrogate_n_candidates,
@@ -284,6 +293,12 @@ def main(
                 plot_format=figure_format,
                 sd_floor=1e-3,
                 ks_threshold=0.5,
+                criteria=[
+                    ("n_pass", "descending"),
+                    ("score_total", "ascending"),
+                    ("score_pts_sum_norm", "ascending"),
+                    ("score_wasserstein_norm", "ascending")
+                ],
                 # Surrogate (active learning)
                 do_surrogate=True,
                 n_candidates=surrogate_n_candidates,
@@ -639,7 +654,7 @@ if __name__ == "__main__":
         do_stats                    = True,
 
         do_random_forest            = True,
-        rf_n_estimators             = 300,
+        rf_n_estimators             = 400,
         rf_max_depth                = None,
         rf_min_samples_leaf         = 8,
         rf_max_features             = "sqrt",
@@ -651,7 +666,7 @@ if __name__ == "__main__":
         rf_shap_n_samples           = 1000,
         rf_pdp_top_n                = 10,
         surrogate_n_candidates      = 200_000,
-        surrogate_n_keep            = 100,
+        surrogate_n_keep            = 120,
         surrogate_prob_min_dlc      = 0.75,
         surrogate_prob_min_dle      = 0.7,
         surrogate_class_threshold_dlc = 7,

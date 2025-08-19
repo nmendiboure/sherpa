@@ -52,7 +52,7 @@ def ecdf_from_recomb_times(
 class ScoreResult:
     uid: int
     n_pass: int
-    score_sum: float
+    score_pts_sum: float
     scores: Dict[str, float]
 
 
@@ -61,8 +61,6 @@ def score_ecdf_against_exp(
     exp_df: pd.DataFrame,
     n_hours: int,
     sd_floor: float = 0.0,
-    w_w1: float = 0.7,          # weight for Wasserstein (global shape)
-    w_pts: float = 0.3,         # weight for pointwise chi^2 mean (fits the 5 points)
     enforce_monotone: bool = True,
 ) -> ScoreResult:
     """
@@ -98,27 +96,20 @@ def score_ecdf_against_exp(
         scores[f"score_calib_{int(hr)}_{int(n_hours)}"] = float(d)
 
     # Sum and mean (mean is scale-friendlier for blending)
-    score_sum  = float(np.sum(dists))
-    score_mean = float(np.mean(dists))
+    score_pts_sum  = float(np.sum(dists))
 
     # ----- Wasserstein (area between ECDFs) on [0,1] -----
     # In 1D with CDFs on same support, W1 = ∫ |Fsim - Fexp| dt
     score_w1 = float(np.trapz(np.abs(ecdf_sim - exp_curve), x=grid))
 
-    # ----- blended total score (lower = better) -----
-    # Keep it simple: blend Wasserstein (global shape) + mean chi^2 (match the 5 points)
-    score_total = w_w1 * score_w1 + w_pts * score_mean
-
     # Success count: number of exp points within 1 SD (unchanged)
     n_pass = int(np.sum(dists <= 1.0))
 
     # Pack everything
-    scores["score_sum"] = score_sum
-    scores["score_pts_mean"] = score_mean
+    scores["score_pts_sum"] = score_pts_sum
     scores["score_wasserstein"] = score_w1
-    scores["score_total"] = score_total
 
-    return ScoreResult(uid=-1, n_pass=n_pass, score_sum=score_total, scores=scores)
+    return ScoreResult(uid=-1, n_pass=n_pass, score_pts_sum=score_pts_sum, scores=scores)
 
 
 def plot_profiles(
@@ -191,14 +182,14 @@ def plot_profiles(
         uids = df_top.index.to_numpy()
 
     n_pass = df_top["n_pass"].to_numpy() if "n_pass" in df_top.columns else np.full(top_n, -1, dtype=int)
-    score_sum = df_top["score_sum"].to_numpy() if "score_sum" in df_top.columns else np.full(top_n, np.nan, dtype=float)
+    score_pts_sum = df_top["score_pts_sum"].to_numpy() if "score_pts_sum" in df_top.columns else np.full(top_n, np.nan, dtype=float)
 
     y_pos = 0.90
     line_h = 0.08
     for i in range(top_n):
         uid_i = int(uids[i]) if not pd.isna(uids[i]) else -1
         n_i = int(n_pass[i]) if not pd.isna(n_pass[i]) else -1
-        s_i = float(score_sum[i]) if not pd.isna(score_sum[i]) else float("nan")
+        s_i = float(score_pts_sum[i]) if not pd.isna(score_pts_sum[i]) else float("nan")
         ax_text.text(
             0.0, y_pos - i * line_h, f"{uid_i:<8} n={n_i} s={s_i:.3f}",
             fontsize=11, color=colors[i], va="top", ha="left", family="monospace"
@@ -267,7 +258,7 @@ def _process_one_dle(
         **res.scores,
     }
 
-    valid = int(np.isfinite(record["score_sum"]))
+    valid = int(np.isfinite(record["score_pts_sum"]))
     return uid, record, valid, ecdf_sim
 
 
@@ -306,6 +297,7 @@ def main(
     ks_threshold: float = 0.50, # KS distance threshold for early reject; trade off, staying permissive
     sd_floor: float = 0.0,
     top_n: int = 15,
+    criteria: List[Tuple[str, str]] = None,
     # Surrogate options
     do_surrogate: bool = True,
     n_candidates: int = 100_000,
@@ -358,17 +350,26 @@ def main(
 
     # Rank simulations (use your helper if available, otherwise simple sort)
     df_fit = pd.DataFrame.from_dict(results, orient="index").reset_index(drop=True)
-    if utils and hasattr(utils, "rank_simulations"):
-        df_fit = utils.rank_simulations(
-            results,
-            criteria=[
-                ("n_pass", "descending"),
-                ("score_wasserstein", "ascending"),
-                ("score_pts_mean", "ascending"),
-                ("score_sum", "ascending")],
-        )
-    else:
-        df_fit = df_fit.sort_values(["n_pass", "score_sum"], ascending=[False, True]).reset_index(drop=True)
+
+    to_norm = ["score_pts_sum", "score_wasserstein"]
+    for col in to_norm:
+        # Normalize using p95 quantile of the scores
+        p95 = df_fit[col].quantile(0.95)
+        if p95 > 0:
+            df_fit[col+"_norm"] = df_fit[col] / p95
+        else:
+            df_fit[col+"_norm"] = 0.0
+
+    # Add a total score column
+    df_fit["score_total"] = (
+        df_fit["score_pts_sum_norm"] +
+        df_fit.get("score_wasserstein_norm", 0.0)
+    )
+
+    df_fit = utils.rank_simulations(
+        df=df_fit,
+        criteria=criteria,
+    )
 
     out_scores = os.path.join(output_dir, f"dle_calibration_{donor_name}_scores.tsv")
     df_fit.to_csv(out_scores, sep="\t", index=False)
@@ -376,7 +377,7 @@ def main(
     out = {"scores_path": out_scores, "n_valid": int(n_valid)}
 
     print(f"[DLE] Plotting score profiles for top {top_n}…")
-    score_cols = [c for c in df_fit.columns if c.startswith("score_")]
+    score_cols = [c for c in df_fit.columns if c.startswith("score_") and not c.endswith("_norm")]
     plot_profiles(
         df_fit, os.path.join(output_dir, f"scores_dle_top_{top_n}.{plot_format}"), top_n=top_n, score_cols=score_cols
     )

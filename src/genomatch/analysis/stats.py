@@ -417,14 +417,14 @@ def main(
             res_recomb[simu] = recomb_dict
 
     df_dloop_summary = utils.rank_simulations(
-        res_dloop,
+        records=res_dloop,
         criteria=[
             ("avg_n_dloop_per_cell", "descending")
         ]
     )
 
     df_recomb_summary = utils.rank_simulations(
-        res_recomb,
+        records=res_recomb,
         criteria=[
             ("rate_n_recomb", "descending"),
         ]

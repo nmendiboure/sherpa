@@ -170,12 +170,15 @@ def _run_one_metric(
 
     # Optional plots
     plots_dir = out_dir / "plots"
-    plots_dir.mkdir(parents=True, exist_ok=True)
+    pdp_dir = plots_dir / "pdp_grids"
+    shap_dir = plots_dir / "shap_summaries"
+    pdp_dir.mkdir(parents=True, exist_ok=True)
+    shap_dir.mkdir(parents=True, exist_ok=True)
     if plot_pdp and pdp_top_k and pdp_top_k > 0:
         top_feats = order[:pdp_top_k]
-        _plot_pdp_grid(model, X, top_feats, metric, plots_dir / "pdp_grids" / f"pdp_{metric}.png")
+        _plot_pdp_grid(model, X, top_feats, metric, pdp_dir / f"pdp_{metric}.png")
     if plot_shap:
-        _plot_shap_summary(model, X, metric, plots_dir / "shap_summaries" / f"shap_{metric}.png", shap_sample)
+        _plot_shap_summary(model, X, metric, shap_dir / f"shap_{metric}.png", shap_sample)
 
     return records, imps
 
@@ -421,7 +424,7 @@ def surrogate_suggest(
     dfc["_pred_log_mu"] = mu
     dfc["_pred_log_sd"] = sd
     dfc["acq"] = acq
-    dfc["pred_score_sum"] = np.expm1(mu)
+    dfc[f"pred_{tgt}"] = np.expm1(mu)
     dfc["source"] = ["exploit"] * len(X_exploit) + ["explore"] * len(X_explore)
 
     # Gate by probability (auto‑relax if needed)
@@ -469,8 +472,8 @@ def surrogate_suggest(
         out = pd.concat([out, _pick_diverse(remaining, n_keep - len(out))], ignore_index=True)
 
     # Final sort for readability
-    out.sort_values(["acq", "prob_pass", "pred_score_sum"], ascending=[True, False, True], inplace=True)
+    out.sort_values(["acq", "prob_pass", f"pred_{tgt}"], ascending=[True, False, True], inplace=True)
 
-    helpful = ["pred_score_sum", "prob_pass", "acq", "_pred_log_mu", "_pred_log_sd", "source"]
+    helpful = [f"pred_{tgt}", "prob_pass", "acq", "_pred_log_mu", "_pred_log_sd", "source"]
     cols = helpful + [c for c in out.columns if c not in helpful]
     return out.head(n_keep)[cols]

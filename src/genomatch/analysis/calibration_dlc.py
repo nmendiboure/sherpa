@@ -1,44 +1,3 @@
-"""
-Calibration of DLC time-series against experimental data (DLC only)
-===================================================================
-
-This module reimplements the DLC calibration step with a clearer API, spline
-fits (in addition to polynomials), robust scoring, and an optional surrogate
-model that proposes the next simulations to run.
-
-Key goals
----------
-1) **Find the best existing simulations** according to a multi-criteria
-   score: pointwise fit at experimental timepoints, peak time and peak level.
-2) **Guide what to simulate next** by training a surrogate on the observed
-   (params -> score) mapping and proposing new, *diverse* high-probability
-   candidates expected to improve the score.
-
-Design notes
-------------
-- Fits: piecewise cubic Hermite (PCHIP) or natural cubic spline, with an
-  option for polynomials to keep continuity with previous scripts.
-- Scoring: chi-square-like distances at experimental points, peak time gap
-  (in fractions of experiment duration), and peak level gap (normalized by
-  the experimental SD at peak). All combined into a `score_sum` to minimize.
-- Robustness: optional SD floor avoids exploding penalties when experimental
-  SD is tiny. Optional time-warp window allows a small horizontal tolerance.
-- Performance: embarrassingly parallel over simulations via
-  ProcessPoolExecutor. Heavy plotting can be disabled automatically for large
-  batches.
-- Surrogate: RandomForest regressor (score_sum) + classifier (pass threshold)
-  used to sample the parameter hypercube and propose 20–100 diverse points.
-
-Compatibility
--------------
-- The public function `main(...)` mirrors the signature used by your
-  `pipeline.py` for the DLC branch so you can swap it in with minimal changes.
-
-CLI
----
-This file can also be executed as a script to calibrate a single batch TSV in a
-pinch (see `if __name__ == "__main__"` for options).
-"""
 from __future__ import annotations
 
 import math
@@ -247,10 +206,6 @@ def compute_scores(
     peak_val: Optional[float],
     time_sd: float = 0.05,
     sd_floor: float = 0.0,
-    w_shape: float = 1.0,
-    w_peak_time: float = 1.0,
-    w_peak_level: float = 1.0,
-    w_wasserstein: float = 0.3,         # weight for global shape (area between curves)
     enforce_monotone: bool = True,      # monotone target from experimental points
 ) -> Dict[str, float]:
     """Compute detailed and aggregate scores (lower is better)."""
@@ -288,7 +243,7 @@ def compute_scores(
 
     # Shape term = sum of pointwise distances (your original)
     shape_term = float(np.sum(dists))
-    res["score_sum"] = w_shape * shape_term + w_peak_time * res["score_peak_time"] + w_peak_level * res["score_peak_level"]
+    res["score_pts_sum"] = shape_term
 
     grid = np.linspace(0.0, 1.0, n)
     # interpolate experimental means onto the grid
@@ -300,9 +255,6 @@ def compute_scores(
     # L1 area between fitted and experimental target (W1 for monotone CDF-like curves)
     score_w1 = float(np.trapz(np.abs(fitted - exp_on_grid), x=grid))
     res["score_wasserstein"] = score_w1
-
-    # Blended total score (lower = better); keeps your original plus a global-shape term
-    res["score_total"] = res["score_sum"] + w_wasserstein * score_w1
 
     return res
 
@@ -413,8 +365,8 @@ def plot_simu_vs_exp_for_top(
         lines = ["CALIBRATION DISTANCES SIMU/EXP", "-" * 25]
         for i, d in enumerate(dists):
             lines.append(f"Point {i + 1}: {d:.5f}")
-        score_sum = float(row.get("score_sum", np.nan))
-        lines += ["", "TOTAL SCORE", "=" * 25, f"{score_sum:.5f}"]
+        score_pts_sum = float(row.get("score_pts_sum", np.nan))
+        lines += ["", "TOTAL SCORE", "=" * 25, f"{score_pts_sum:.5f}"]
         ax_stats.text(0.05, 0.95, "\n".join(lines), transform=ax_stats.transAxes,
                       fontsize=15, va="top")
 
@@ -442,7 +394,8 @@ def plot_2d_scores(
     typ: str = "dlc",
     plot_format: str = "pdf",
 ) -> None:
-    criteria = criteria or [("n_pass", "descending"), ("score_sum", "ascending")]
+    if criteria is None:
+        raise ValueError("No criteria provided for 2D scores plot.")
 
     n = len(criteria)
     ncols = 3 if n <= 3 else int(math.ceil(math.sqrt(n)))
@@ -563,14 +516,14 @@ def plot_profiles(
         uids = df_top.index.to_numpy()
 
     n_pass = df_top["n_pass"].to_numpy() if "n_pass" in df_top.columns else np.full(top_n, -1, dtype=int)
-    score_sum = df_top["score_sum"].to_numpy() if "score_sum" in df_top.columns else np.full(top_n, np.nan, dtype=float)
+    score_pts_sum = df_top["score_pts_sum"].to_numpy() if "score_pts_sum" in df_top.columns else np.full(top_n, np.nan, dtype=float)
 
     y_pos = 0.90
     line_h = 0.08
     for i in range(top_n):
         uid_i = int(uids[i]) if not pd.isna(uids[i]) else -1
         n_i = int(n_pass[i]) if not pd.isna(n_pass[i]) else -1
-        s_i = float(score_sum[i]) if not pd.isna(score_sum[i]) else float("nan")
+        s_i = float(score_pts_sum[i]) if not pd.isna(score_pts_sum[i]) else float("nan")
         ax_text.text(
             0.0, y_pos - i * line_h, f"{uid_i:<8} n={n_i} s={s_i:.3f}",
             fontsize=11, color=colors[i], va="top", ha="left", family="monospace"
@@ -599,10 +552,7 @@ def _process_one(
     smooth_k: Optional[int],
     n_eval: Optional[int],
     time_sd: float,
-    sd_floor: float,
-    w_shape: float,
-    w_peak_time: float,
-    w_peak_level: float,
+    sd_floor: float
 ) -> Tuple[int, Dict[str, Any], int]:
     uid, mat = item
     # extract params for record
@@ -641,9 +591,6 @@ def _process_one(
         peak_val=features["peak_val"],
         time_sd=time_sd,
         sd_floor=sd_floor,
-        w_shape=w_shape,
-        w_peak_time=w_peak_time,
-        w_peak_level=w_peak_level,
     )
 
     record: Dict[str, Any] = {
@@ -659,7 +606,7 @@ def _process_one(
         **scores,
     }
 
-    valid = int(np.isfinite(record["score_sum"]))
+    valid = int(np.isfinite(record["score_pts_sum"]))
     return uid, record, valid
 
 
@@ -692,7 +639,7 @@ def main(
     w_shape: float = 1.0,
     w_peak_time: float = 1.0,
     w_peak_level: float = 1.0,
-    # Surrogate options
+    criteria: List[Tuple[str, str]] = None,
     do_surrogate: bool = True,
     n_candidates: int = 100000,
     n_estimators: int = 200,
@@ -732,10 +679,7 @@ def main(
         smooth_k=smooth_k,
         n_eval=n_eval,
         time_sd=time_sd,
-        sd_floor=sd_floor,
-        w_shape=w_shape,
-        w_peak_time=w_peak_time,
-        w_peak_level=w_peak_level,
+        sd_floor=sd_floor
     )
 
     res: Dict[int, Dict[str, Any]] = {}
@@ -753,24 +697,29 @@ def main(
         return pd.DataFrame()
 
     df_fit = pd.DataFrame.from_dict(res, orient="index").reset_index(drop=True)
-    # TODO : find a good normalization for the scores
 
-    # Ranking: prefer higher n_pass, lower score_sum, then goodness-of-fit
-    if utils is not None and hasattr(utils, "rank_simulations"):
-        df_fit = utils.rank_simulations(
-            res,
-            criteria=[
-                ("n_pass", "descending"),
-                ("score_sum", "ascending"),
-                ("score_peak_level", "ascending"),
-                ("score_peak_time", "ascending"),
-                ("fit_r2", "descending"),
-                ("fit_nmse", "ascending"),
-            ],
-        )
-        df_fit = df_fit.reset_index(drop=True)
-    else:
-        df_fit = df_fit.sort_values(by=["n_pass", "score_sum", "fit_r2"], ascending=[False, True, False]).reset_index(drop=True)
+    to_norm = ["score_pts_sum", "score_peak_time", "score_peak_level", "score_wasserstein"]
+    for col in to_norm:
+        # Normalize using p95 quantile of the scores
+        p95 = df_fit[col].quantile(0.95)
+        if p95 > 0:
+            df_fit[col+"_norm"] = df_fit[col] / p95
+        else:
+            df_fit[col+"_norm"] = 0.0
+
+    # Add a total score column
+    df_fit["score_total"] = (
+        w_shape * df_fit["score_pts_sum_norm"] +
+        w_peak_time * df_fit["score_peak_time_norm"] +
+        w_peak_level * df_fit["score_peak_level_norm"] +
+        df_fit.get("score_wasserstein_norm", 0.0)
+    )
+
+    df_fit = utils.rank_simulations(
+        df=df_fit,
+        criteria=criteria,
+    )
+    df_fit = df_fit.reset_index(drop=True)
 
     # Export table
     out_tsv = os.path.join(output_dir, f"dlc_calibration_{donor_name}_scores.tsv")
@@ -778,7 +727,7 @@ def main(
     print(f"[DLC] Saved calibration table to {out_tsv}")
 
     # Plots
-    score_cols = [c for c in df_fit.columns if c.startswith("score_")]
+    score_cols = [c for c in df_fit.columns if c.startswith("score_") and not c.endswith("_norm")]
     print(f"[DLC] Plotting score profiles for top {top_n}…")
     plot_profiles(df_fit, os.path.join(output_dir, f"scores_dlc_top_{top_n}.{plot_format}"), top_n=top_n, score_cols=score_cols)
 
@@ -804,15 +753,14 @@ def main(
 
     n_params = len(changing_params)
     if 2 <= n_params <= 3:
-        crits = [("n_pass", "descending"), ("score_sum", "ascending"), ("score_peak_time", "ascending"), ("score_peak_level", "ascending"), ("fit_r2", "descending"), ("fit_nmse", "ascending")]
         keys = list(changing_params.keys())
         if n_params == 2:
             k1, k2 = keys
-            plot_2d_scores(df_fit, output_dir, k1, k2, criteria=crits, top_n=10, typ="dlc", plot_format=plot_format)
+            plot_2d_scores(df_fit, output_dir, k1, k2, criteria=criteria, top_n=10, typ="dlc", plot_format=plot_format)
         else:
             k1, k2, k3 = keys
             for val in sorted(df_fit[k3].unique()):
-                plot_2d_scores(df_fit[df_fit[k3] == val], output_dir, k1, k2, k3=k3, k3_val=val, criteria=crits, top_n=10, typ="dlc", plot_format=plot_format)
+                plot_2d_scores(df_fit[df_fit[k3] == val], output_dir, k1, k2, k3=k3, k3_val=val, criteria=criteria, top_n=10, typ="dlc", plot_format=plot_format)
 
     # Surrogate suggestions
     if do_surrogate:
