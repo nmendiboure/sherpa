@@ -13,7 +13,7 @@ import tarfile
 import time
 from collections import defaultdict
 from pathlib import Path
-from typing import Dict, Tuple, List, Any
+from typing import Dict, Tuple, List, Any, Optional, Iterable
 
 import numpy as np
 import pandas as pd
@@ -514,28 +514,81 @@ echo "Extraction completed."
         f.write(script)
 
 
+
 def rank_simulations(
-    records: Dict[any, any],
     criteria: List[Tuple[str, str]],
+    records: Optional[Dict[Any, Any] | List[Dict[str, Any]]] = None,
+    df: Optional[pd.DataFrame] = None,
 ) -> pd.DataFrame:
     """
-    Sort a list of dict-records by given criteria.
-    - criteria: in the forme list (criteria, ascending / descending)
+    Rank simulation results according to given criteria.
+
+    Parameters
+    ----------
+    criteria : list of (column, order)
+        Sorting instructions. Each tuple must be:
+        - column name (str)
+        - order: 'ascending' or 'descending'
+        The list order defines sorting priority (first = highest priority).
+    records : dict[id -> dict] OR list[dict], optional
+        Simulation records. If a dict, values must themselves be dicts (columns).
+        If provided, 'df' must be None.
+    df : pd.DataFrame, optional
+        Prebuilt DataFrame. If provided, 'records' must be None.
+
+    Returns
+    -------
+    pd.DataFrame
+        Sorted DataFrame (stable sort using mergesort).
+
+    Raises
+    ------
+    ValueError
+        - If both 'records' and 'df' are provided, or neither are.
+        - If a sorting order is invalid.
+    KeyError
+        - If a column specified in 'criteria' is missing from the data.
     """
-    df = pd.DataFrame(records).T
+    # -- Exclusive input validation
+    if (records is None and df is None) or (records is not None and df is not None):
+        raise ValueError("Provide exactly one of 'records' OR 'df'.")
 
-    # Sort by criteria
-    cols = []
-    ascend = []
-    for col, order in criteria:
-        if order not in ('ascending', 'descending'):
-            raise ValueError(f"Invalid order '{order}' for column '{col}'. Use 'ascending' or 'descending'.")
+    # -- Build or normalize DataFrame
+    if df is None:
+        if isinstance(records, dict):
+            if all(isinstance(v, dict) for v in records.values()):
+                df = pd.DataFrame.from_dict(records, orient="index")
+            else:
+                raise ValueError("If 'records' is a dict, its values must be dicts (columns).")
+        elif isinstance(records, list):
+            if not all(isinstance(v, dict) for v in records):
+                raise ValueError("If 'records' is a list, each element must be a dict (columns).")
+            df = pd.DataFrame.from_records(records)
+        else:
+            raise ValueError("'records' must be a dict[id->dict] or a list[dict].")
+    else:
+        df = df.copy()  # avoid mutating caller’s DataFrame
+
+    # -- Validate criteria and prepare sort
+    if not isinstance(criteria, Iterable) or len(criteria) == 0:
+        raise ValueError("'criteria' must be a non-empty list of (col, order).")
+
+    cols: List[str] = []
+    ascend: List[bool] = []
+    for item in criteria:
+        if not (isinstance(item, tuple) and len(item) == 2):
+            raise ValueError("Each criterion must be a tuple (col, order).")
+        col, order = item
+        if order not in ("ascending", "descending"):
+            raise ValueError(f"Invalid order '{order}' for column '{col}'. "
+                             "Use 'ascending' or 'descending'.")
         if col not in df.columns:
-            raise KeyError(f"Column '{col}' not found in records.")
+            raise KeyError(f"Column '{col}' not found in the data.")
         cols.append(col)
-        ascend.append(order == 'ascending')
+        ascend.append(order == "ascending")
 
-    sorted_df = df.sort_values(by=cols, ascending=ascend, kind='mergesort')
+    # -- Stable sort
+    sorted_df = df.sort_values(by=cols, ascending=ascend, kind="mergesort")
     return sorted_df
 
 
