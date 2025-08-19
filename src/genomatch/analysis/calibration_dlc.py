@@ -206,20 +206,30 @@ def compute_scores(
     peak_val: Optional[float],
     time_sd: float = 0.05,
     sd_floor: float = 0.0,
-    enforce_monotone: bool = True,      # monotone target from experimental points
 ) -> Dict[str, float]:
-    """Compute detailed and aggregate scores (lower is better)."""
+    """
+    DLC scoring for a transient (rise-then-fall) curve.
+    - Per-point chi^2-like distances at experimental timepoints
+    - Peak time/level penalties with Huber loss (robust to large outliers)
+    - Global shape mismatch as L1 area between non-monotone curves
+    (lower is better for all scores)
+    """
+    def huber(e: np.ndarray | float, delta: float = 1.0) -> np.ndarray | float:
+        ae = np.abs(e)
+        return np.where(ae <= delta, 0.5 * ae**2, delta * (ae - 0.5 * delta))
+
     n = fitted.size
     denom = max(1, n - 1)
     res: Dict[str, float] = {}
 
+    # Experimental points
     t_frac = df_exp["time_frac"].to_numpy(dtype=float)
     means  = df_exp["mean"].to_numpy(dtype=float)
     sds    = df_exp["sd"].to_numpy(dtype=float)
     if sd_floor > 0:
         sds = np.maximum(sds, sd_floor)
 
-    # Pointwise chi^2 on the experimental timepoints
+    # Map experimental timepoints to fitted grid
     idxs  = np.clip((t_frac * denom).astype(int), 0, n - 1)
     hours = df_exp["time_hour"].to_numpy(dtype=int)
     dists = ((fitted[idxs] - means) / (sds + 1e-9)) ** 2
@@ -227,7 +237,7 @@ def compute_scores(
     for hr, d in zip(hours, dists):
         res[f"score_calib_{hr}_{n_hours}"] = float(d)
 
-    # Peak terms
+    # Peak penalties with Huber
     if peak_idx is not None and peak_val is not None:
         exp_peak_id   = int(df_exp["mean"].idxmax())
         exp_peak_frac = float(df_exp["time_frac"].iloc[exp_peak_id])
@@ -235,29 +245,28 @@ def compute_scores(
         exp_peak_sd   = max(float(df_exp["sd"].iloc[exp_peak_id]), sd_floor)
 
         simu_peak_frac = peak_idx / denom
-        res["score_peak_level"] = float(((peak_val - exp_peak_val) / (exp_peak_sd + 1e-9)) ** 2)
-        res["score_peak_time"]  = float(((simu_peak_frac - exp_peak_frac) / time_sd) ** 2)
+
+        level_z  = (peak_val - exp_peak_val) / (exp_peak_sd + 1e-9)
+        time_err = (simu_peak_frac - exp_peak_frac) / float(time_sd)
+
+        res["score_peak_level"] = float(huber(level_z,  delta=1.0))
+        res["score_peak_time"]  = float(huber(time_err, delta=1.0))
     else:
         res["score_peak_level"] = float("inf")
         res["score_peak_time"]  = float("inf")
 
-    # Shape term = sum of pointwise distances (your original)
-    shape_term = float(np.sum(dists))
-    res["score_pts_sum"] = shape_term
+    # Sum of pointwise distances (kept for continuity)
+    res["score_pts_sum"] = float(np.sum(dists))
 
+    # Global shape term: L1 area between transient curves (no monotone enforcement)
     grid = np.linspace(0.0, 1.0, n)
-    # interpolate experimental means onto the grid
     exp_on_grid = np.interp(grid, t_frac, means, left=means[0], right=means[-1])
-    if enforce_monotone:
-        exp_on_grid = np.maximum.accumulate(exp_on_grid)
     exp_on_grid = np.clip(exp_on_grid, 0.0, 1.0)
 
-    # L1 area between fitted and experimental target (W1 for monotone CDF-like curves)
-    score_w1 = float(np.trapz(np.abs(fitted - exp_on_grid), x=grid))
-    res["score_wasserstein"] = score_w1
+    score_l1_area = float(np.trapz(np.abs(fitted - exp_on_grid), x=grid))
+    res["score_l1_area"] = score_l1_area
 
     return res
-
 
 # -----------------------------
 # Plot helpers (2D scatter + profile)
@@ -698,22 +707,29 @@ def main(
 
     df_fit = pd.DataFrame.from_dict(res, orient="index").reset_index(drop=True)
 
-    to_norm = ["score_pts_sum", "score_peak_time", "score_peak_level", "score_wasserstein"]
+    # --- Robust normalization of scores (p95) ---
+    to_norm = ["score_pts_sum", "score_peak_time", "score_peak_level", "score_l1_area"]
     for col in to_norm:
-        # Normalize using p95 quantile of the scores
         p95 = df_fit[col].quantile(0.95)
-        if p95 > 0:
-            df_fit[col+"_norm"] = df_fit[col] / p95
+        if np.isfinite(p95) and p95 > 0:
+            df_fit[col + "_norm"] = df_fit[col] / p95
         else:
-            df_fit[col+"_norm"] = 0.0
+            # fall back to unscaled if p95 is degenerate
+            df_fit[col + "_norm"] = df_fit[col]
 
-    # Add a total score column
-    df_fit["score_total"] = (
-        w_shape * df_fit["score_pts_sum_norm"] +
-        w_peak_time * df_fit["score_peak_time_norm"] +
-        w_peak_level * df_fit["score_peak_level_norm"] +
-        df_fit.get("score_wasserstein_norm", 0.0)
+    # --- Build a single scalar target for RF (lower is better) ---
+    # Keep your existing weights; area gets unit weight by default.
+    df_fit["score_total_raw"] = (
+            w_shape * df_fit["score_pts_sum_norm"] +
+            w_peak_time * df_fit["score_peak_time_norm"] +
+            w_peak_level * df_fit["score_peak_level_norm"] +
+            df_fit["score_l1_area_norm"]
     )
+
+    # Stabilize heavy tails for regression (winsorize @ p99, then log1p)
+    p99 = df_fit["score_total_raw"].quantile(0.99)
+    df_fit["score_total_raw"] = np.minimum(df_fit["score_total_raw"], p99)
+    df_fit["score_total"] = np.log1p(df_fit["score_total_raw"])
 
     df_fit = utils.rank_simulations(
         df=df_fit,
