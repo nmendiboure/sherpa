@@ -101,6 +101,8 @@ def main(
     surrogate_class_threshold_dle: int = 3,
     surrogate_prob_min_dlc: float = 0.75,
     surrogate_prob_min_dle: float = 0.7,
+    diversity_min_dist_dlc: float = 0.15,
+    diversity_min_dist_dle: float = 0.15,
 
     # Other analyses
     do_sobol: bool = True,
@@ -269,7 +271,7 @@ def main(
                 n_keep=surrogate_n_keep,
                 class_threshold=surrogate_class_threshold_dlc,
                 prob_min=surrogate_prob_min_dlc,
-                diversity_min_dist=0.15,
+                diversity_min_dist=diversity_min_dist_dlc,
             )
             _step_ += 1
 
@@ -309,7 +311,7 @@ def main(
                 n_keep=surrogate_n_keep,
                 class_threshold=surrogate_class_threshold_dle,
                 prob_min=surrogate_class_threshold_dle,
-                diversity_min_dist=0.15,
+                diversity_min_dist=diversity_min_dist_dle,
             )
             _step_ += 1
 
@@ -632,8 +634,8 @@ def main(
 
 if __name__ == "__main__":
     # Example for WT DLC
-    root_dir = "/mnt/SSD2To/HPC/2025-07-30-Sub500"
-    # root_dir = "/mnt/SSD2To/HPC/2025-08-15-M"
+    # root_dir = "/mnt/SSD2To/HPC/2025-07-30-Sub500"
+    root_dir = "/mnt/SSD2To/HPC/2025-08-15-M"
 
     # root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-08-07-Sub100"
 
@@ -654,7 +656,7 @@ if __name__ == "__main__":
         do_stats                    = True,
 
         do_random_forest            = True,
-        rf_n_estimators             = 400,
+        rf_n_estimators             = 500,
         rf_max_depth                = None,
         rf_min_samples_leaf         = 8,
         rf_max_features             = "sqrt",
@@ -662,15 +664,17 @@ if __name__ == "__main__":
         rf_plot_shap                = True,
         rf_plot_heatmap             = True,
         rf_importance_method        = "permutation",
-        rf_importance_n_repeats     = 4,
+        rf_importance_n_repeats     = 6,
         rf_shap_n_samples           = 1000,
         rf_pdp_top_n                = 10,
-        surrogate_n_candidates      = 200_000,
-        surrogate_n_keep            = 120,
-        surrogate_prob_min_dlc      = 0.75,
-        surrogate_prob_min_dle      = 0.7,
+        surrogate_n_candidates      = 1_000_000,
+        surrogate_n_keep            = 1_100,
+        surrogate_prob_min_dlc      = 0.72,
+        surrogate_prob_min_dle      = 0.68,
         surrogate_class_threshold_dlc = 7,
         surrogate_class_threshold_dle = 5,
+        diversity_min_dist_dlc      = 0.15,
+        diversity_min_dist_dle      = 0.15,
 
         do_sobol                    = True,
         do_anova                    = True,

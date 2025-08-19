@@ -355,16 +355,22 @@ def main(
     for col in to_norm:
         # Normalize using p95 quantile of the scores
         p95 = df_fit[col].quantile(0.95)
-        if p95 > 0:
-            df_fit[col+"_norm"] = df_fit[col] / p95
+        if np.isfinite(p95) and p95 > 0:
+            df_fit[col + "_norm"] = df_fit[col] / p95
         else:
-            df_fit[col+"_norm"] = 0.0
+            # fall back to unscaled if p95 is degenerate
+            df_fit[col + "_norm"] = df_fit[col]
 
     # Add a total score column
-    df_fit["score_total"] = (
+    df_fit["score_total_raw"] = (
         df_fit["score_pts_sum_norm"] +
         df_fit.get("score_wasserstein_norm", 0.0)
     )
+
+    # Stabilize heavy tails for regression (winsorize @ p99, then log1p)
+    p99 = df_fit["score_total_raw"].quantile(0.99)
+    df_fit["score_total_raw"] = np.minimum(df_fit["score_total_raw"], p99)
+    df_fit["score_total"] = np.log1p(df_fit["score_total_raw"])
 
     df_fit = utils.rank_simulations(
         df=df_fit,
