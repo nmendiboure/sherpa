@@ -637,6 +637,7 @@ if __name__ == "__main__":
     # root_dir = "/mnt/SSD2To/HPC/2025-07-30-Sub500"
     root_dir = "/mnt/SSD2To/HPC/2025-08-15-M"
 
+
     # root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-08-07-Sub100"
 
     from genomatch.analysis.__exp_dlc_dle import df_exp_dlc_4, df_exp_dle_2
@@ -668,11 +669,11 @@ if __name__ == "__main__":
         rf_shap_n_samples           = 1000,
         rf_pdp_top_n                = 10,
         surrogate_n_candidates      = 500_000,
-        surrogate_n_keep            = 600,
-        surrogate_prob_min_dlc      = 0.72,
-        surrogate_prob_min_dle      = 0.68,
-        surrogate_class_threshold_dlc = 7,
-        surrogate_class_threshold_dle = 5,
+        surrogate_n_keep            = 500,
+        surrogate_prob_min_dlc      = 0.75,
+        surrogate_prob_min_dle      = 0.70,
+        surrogate_class_threshold_dlc = 6,
+        surrogate_class_threshold_dle = 4,
         diversity_min_dist_dlc      = 0.15,
         diversity_min_dist_dle      = 0.15,
 
