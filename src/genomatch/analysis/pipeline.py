@@ -50,18 +50,27 @@ def worker_load_simulation_data(
             missing = [p for p in (npz_path, stats_path, dloops_path) if not os.path.exists(p)]
             return False, simu, None, None, None, f"missing: {', '.join(missing)}"
 
-        # Load contents
-        data      = np.load(npz_path)  # consider mmap_mode='r' if huge
-        # TODO : first time save as .npy for the next runs (faster)
-        mat       = data["aggr_dlc"]
-        df_stats  = pd.read_csv(stats_path, sep="\t", index_col=0, low_memory=False)
-        df_dloops = pd.read_csv(dloops_path, sep="\t", low_memory=False)
+        # --- DLC matrix: prefer .npy cache + mmap
+        npy_cache = npz_path.replace("_aggregated.npz", "_aggregated.npy")
+        if os.path.exists(npy_cache):
+            mat = np.load(npy_cache, mmap_mode="r")
+        else:
+            data = np.load(npz_path, mmap_mode=None)  # lecture unique une fois
+            mat = data["aggr_dlc"]
+            try:
+                np.save(npy_cache, mat)
+                mat = np.load(npy_cache, mmap_mode="r")
+            except Exception:
+                pass
+
+        # --- TSVs: narrow + light dtypes
+        df_stats =  pd.read_csv(stats_path,  sep="\t", low_memory=True, memory_map=True, index_col=0,)
+        df_dloops = pd.read_csv(dloops_path, sep="\t", low_memory=True, memory_map=True)
 
         return True, simu, mat, df_stats, df_dloops, None
 
     except Exception as e:
         return False, simu, None, None, None, f"{type(e).__name__}: {e}"
-
 
 # ---------------------------------------------------------------------
 # Main pipeline
@@ -187,10 +196,8 @@ def main(
     # ---------------------------
     # Load simulation data
     # ---------------------------
-    dlc_mat_storage: list[tuple[int, np.ndarray]] = []
-    dloop_df_storage: list[tuple[int, pd.DataFrame]] = []
-    records_stats_df_storage: list[tuple[int, pd.DataFrame]] = []
-    both_df_storage: list[tuple[int, pd.DataFrame, pd.DataFrame]] = []
+
+    res_storage: list[tuple[int, np.ndarray, pd.DataFrame, pd.DataFrame]] = []
     skipped = 0
 
     with ProcessPoolExecutor(max_workers=n_threads) as executor:
@@ -210,12 +217,10 @@ def main(
                 skipped += 1
                 print(f"[WARN] UID {simu}: {err}")
                 continue
-            dlc_mat_storage.append((simu, mat))
-            dloop_df_storage.append((simu, df_dloops))
-            records_stats_df_storage.append((simu, df_stats))
-            both_df_storage.append((simu, df_stats, df_dloops))
 
-    print(f"Loaded {len(dlc_mat_storage)} simulations. Skipped {skipped}.")
+            res_storage.append((simu, mat, df_stats, df_dloops))
+
+    print(f"Loaded {len(res_storage)} simulations. Skipped {skipped}.")
     _step_ += 1
 
     # ---------------------------
@@ -234,7 +239,7 @@ def main(
         for don_id, don_name in enumerate(donors):
             print(f"[STEP {_step_}] Running calibration on DLC experiments for donor {don_name}…")
             calib_dlc_main(
-                dlc_mat_list=dlc_mat_storage,
+                storage_list=res_storage,
                 df_params=df_params,
                 output_dir=dlc_calib_dir,
                 n_timepoints=n_timepoints,
@@ -286,7 +291,7 @@ def main(
         for don_id, don_name in enumerate(donors):
             print(f"[STEP {_step_}] Running calibration on DLE experiments for donor {don_name}…")
             calib_dle_main(
-                summary_df_list=dloop_df_storage,
+                storage_list=res_storage,
                 df_params=df_params,
                 output_dir=dle_calib_dir,
                 n_timepoints=n_timepoints,
@@ -349,7 +354,7 @@ def main(
             print("[INFO] Stats TSVs already present → skipping extraction.")
         else:
             stats.main(
-                list_of_df=both_df_storage,
+                storage_list=res_storage,
                 n_cells=n_cells,
                 num_workers=n_threads,
                 donors=donors,
@@ -369,7 +374,7 @@ def main(
     # ---------------------------
     # Subsample individual cell stats (dloops & recomb)
     # ---------------------------
-    loaded = max(1, len(dlc_mat_storage))
+    loaded = max(1, len(res_storage))
     s = max(1, min(int(1e6 / loaded), 200))  # protective cap
 
     # DLOOPS
@@ -377,7 +382,7 @@ def main(
     if not os.path.exists(df_sub_sampled_dloop_path):
         print(f"[STEP {_step_}] Subsampling individual cell stats (dloops) to {s} samples…")
         df_sub_sampled_dloop = utils.build_shuffled_df(
-            list_of_df=records_stats_df_storage,
+            storage_list=res_storage,
             changing_params=changing_params,
             df_params=df_params,
             n_sample=s
@@ -391,7 +396,7 @@ def main(
     if not os.path.exists(df_sub_sampled_recomb_path):
         print(f"[STEP {_step_}] Subsampling individual cell stats (recomb) to {s} samples…")
         df_sub_sampled_recomb = utils.build_shuffled_df(
-            list_of_df=records_stats_df_storage,
+            storage_list=res_storage,
             changing_params=changing_params,
             df_params=df_params,
             n_sample=s,
@@ -642,7 +647,8 @@ def main(
 if __name__ == "__main__":
     # Example for WT DLC
     # root_dir = "/mnt/SSD2To/HPC/2025-07-30-Sub500"
-    root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-09-02-Sub500"
+    # root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-09-02-Sub500"
+    root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-09-02-M"
 
     from genomatch.analysis.__exp_dlc_dle import df_exp_dlc_4, df_exp_dle_2
 
@@ -651,14 +657,14 @@ if __name__ == "__main__":
         exp_dlc_df                  = df_exp_dlc_4,
         exp_dle_df                  = df_exp_dle_2,
         figure_format               = 'png',
-        n_threads                   = 30,
+        n_threads                   = 28,
         output_dir                  = join(root_dir, "analysis"),
 
-        do_calib_dlc                = True,
+        do_calib_dlc                = False,
+        do_calib_dle                = False,
+        create_new_yaml             = False,
         calib_dlc_smoothing_k       = 200,
-        do_calib_dle                = True,
-        create_new_yaml             = True,
-        do_stats                    = True,
+        do_stats                    = False,
 
         do_random_forest            = True,
         rf_n_estimators             = 300,

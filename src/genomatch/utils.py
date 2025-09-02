@@ -60,13 +60,13 @@ yaml.SafeDumper.add_representer(_FlowList, _flowlist_representer)
 
 
 def build_shuffled_df(
-        list_of_df: List[Tuple[str, pd.DataFrame]],
+        storage_list: list[tuple[int, np.ndarray, pd.DataFrame, pd.DataFrame]],
         changing_params,
         df_params,
         n_sample=None
 ):
     all_rows = []
-    for simu, df in list_of_df:
+    for simu, _, df, __ in storage_list:
         df = df.loc[[c for c in df.index if "dloop" in c], :]
 
         # safe param lookup
