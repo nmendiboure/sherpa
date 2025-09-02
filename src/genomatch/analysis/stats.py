@@ -129,13 +129,13 @@ def plot_metrics_heatmap(
 
 
 def process_single_stats(
-    simu_data: Tuple[int, pd.DataFrame, pd.DataFrame],
+    simu_data: tuple[int, np.ndarray, pd.DataFrame, pd.DataFrame],
     df_params: pd.DataFrame,
     changing_params: Dict[str, List[float]],
     donors: List[str],
     n_cells: int
 ) -> Tuple[int, dict, dict]:
-    simu, df_stats, df_dloops_details = simu_data
+    simu, _, df_stats, df_dloops_details = simu_data
 
     s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
     dloop_res = {**s_params}
@@ -385,7 +385,7 @@ def worker_plot_heatmap(args: Tuple[pd.DataFrame, str, List[str], str, str, str,
 
 
 def main(
-        list_of_df: List[Tuple[int, pd.DataFrame, pd.DataFrame]],
+        storage_list: list[tuple[int, np.ndarray, pd.DataFrame, pd.DataFrame]],
         n_cells: int,
         donors: List[str],
         changing_params: Dict[str, List[float]],
@@ -409,7 +409,7 @@ def main(
     )
 
     with ProcessPoolExecutor(max_workers=num_workers) as executor:
-        futures = [executor.submit(fn, data) for data in list_of_df]
+        futures = [executor.submit(fn, item) for item in storage_list]
         for f in tqdm(as_completed(futures), total=len(futures),
                       desc=f"[STATISTICS]".ljust(18), colour="blue", ncols=120):
             simu, dloop_dict, recomb_dict = f.result()

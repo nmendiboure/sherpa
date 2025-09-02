@@ -274,7 +274,7 @@ def compute_scores(
 
 def plot_simu_vs_exp_for_top(
     df_fit: pd.DataFrame,
-    dlc_mat_list: List[Tuple[int, np.ndarray]],
+    storage_list: List[Tuple[int, np.ndarray]],
     donor_id: int,
     exp_df: pd.DataFrame,
     output_dir: str,
@@ -294,7 +294,7 @@ def plot_simu_vs_exp_for_top(
     plot_format: str = "pdf",
 ) -> None:
 
-    y_map: Dict[int, np.ndarray] = {int(uid): mat[donor_id].astype(float) for uid, mat in dlc_mat_list}
+    y_map: Dict[int, np.ndarray] = {int(uid): mat[donor_id].astype(float) for uid, mat, _, __ in storage_list}
     scores_plot_dir = os.path.join(output_dir, "scores_plots")
     os.makedirs(scores_plot_dir, exist_ok=True)
 
@@ -550,7 +550,7 @@ def plot_profiles(
 # -----------------------------
 
 def _process_one(
-    item: Tuple[int, np.ndarray],
+    item: tuple[int, np.ndarray, pd.DataFrame, pd.DataFrame],
     df_params: pd.DataFrame,
     param_cols: List[str],
     donor_id: int,
@@ -563,7 +563,8 @@ def _process_one(
     time_sd: float,
     sd_floor: float
 ) -> Tuple[int, Dict[str, Any], int]:
-    uid, mat = item
+
+    uid, mat, _, __ = item
     # extract params for record
     row = df_params.loc[df_params["uid"] == uid, param_cols]
     pvals = {k: float(row.iloc[0][k]) for k in param_cols}
@@ -625,7 +626,7 @@ def _process_one(
 # -----------------------------
 
 def main(
-    dlc_mat_list: List[Tuple[int, np.ndarray]],
+    storage_list: list[tuple[int, np.ndarray, pd.DataFrame, pd.DataFrame]],
     df_params: pd.DataFrame,
     output_dir: str,
     n_timepoints: int,
@@ -670,7 +671,7 @@ def main(
     scores_plot_dir = os.path.join(output_dir, "scores_plots"); os.makedirs(scores_plot_dir, exist_ok=True)
 
     # reduce the plotting overhead for big batches
-    plot_fit = bool(plot and len(dlc_mat_list) <= 1000)
+    plot_fit = bool(plot and len(storage_list) <= 1000)
 
     # Which parameter columns matter (vary across sims)
     ignore = {"uid", "n_cells", "capture_every"}
@@ -695,7 +696,7 @@ def main(
     res: Dict[int, Dict[str, Any]] = {}
     n_valid = 0
     with ProcessPoolExecutor(max_workers=int(num_workers)) as ex:
-        futures = [ex.submit(fn, item) for item in dlc_mat_list]
+        futures = [ex.submit(fn, item) for item in storage_list]
         for f in tqdm(as_completed(futures), total=len(futures), desc=f"[DLC Calibration]".ljust(18), colour="green", ncols=120):
             uid, rec, v = f.result()
             if v > 0:
@@ -753,7 +754,7 @@ def main(
         print(f"[DLC] Plotting detailed simu-vs-exp for top {top_for_detail} …")
         plot_simu_vs_exp_for_top(
             df_fit=df_fit,
-            dlc_mat_list=dlc_mat_list,
+            storage_list=storage_list,
             donor_id=donor_id,
             exp_df=exp_df_dlc,
             output_dir=output_dir,
