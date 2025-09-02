@@ -1,19 +1,86 @@
 from __future__ import annotations
 
+
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Literal
+
+import os
+import warnings
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import shap
+
+try:
+    import shap  # heavy/optional; used only if plot_shap=True
+except Exception:  # pragma: no cover
+    shap = None
+
 from joblib import Parallel, delayed
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.inspection import permutation_importance, PartialDependenceDisplay
 from sklearn.metrics import r2_score, mean_squared_error
 from sklearn.preprocessing import StandardScaler, MinMaxScaler
 
+# =============================================================================
+# Parallel plan helper
+# =============================================================================
+
+def make_parallel_plan(
+    n_threads: int,
+    parallel_mode: Literal["across", "within", "auto"] = "across",
+    *,
+    # fine‑tuning
+    perm_share: float = 0.0,
+) -> Dict[str, int]:
+    """Return a safe (metrics_n_jobs, rf_n_jobs, perm_n_jobs) allocation.
+
+    Parameters
+    ----------
+    n_threads : int
+        Total threads you can spend.
+    parallel_mode : {"across", "within", "auto"}
+        - "across": parallelize across metrics; each RF single‑threaded.
+        - "within": train one metric at a time; trees use all threads.
+        - "auto"  : uses "across" if n_threads >= 4 and metrics expected > 4
+                     else "within".
+    perm_share : float, default=0.0
+        Fraction of threads dedicated to permutation importance. If 0, keep it
+        single‑threaded to avoid overlap. If in (0,1], use ceil(share*threads).
+
+    Notes
+    -----
+    We avoid nested parallelism by design. Use either across OR within.
+    """
+    n_threads = max(1, int(n_threads))
+
+    if parallel_mode == "auto":
+        # Conservative default: prefer across when you likely have many metrics
+        parallel_mode = "across" if n_threads >= 4 else "within"
+
+    if parallel_mode == "across":
+        metrics_n = n_threads
+        rf_n = 1
+        perm_n = max(1, int(round(perm_share * n_threads))) if perm_share > 0 else 1
+    elif parallel_mode == "within":
+        metrics_n = 1
+        rf_n = n_threads
+        # Permutation importance can be multi‑threaded too; keep small
+        perm_n = max(1, min(4, int(round(perm_share * n_threads)))) if perm_share > 0 else 1
+    else:  # pragma: no cover
+        raise ValueError("parallel_mode must be 'across', 'within', or 'auto'")
+
+    return {
+        "metrics_n_jobs": metrics_n,
+        "rf_n_jobs": rf_n,
+        "perm_n_jobs": perm_n,
+    }
+
+# Helpful: cap implicit BLAS/OpenMP to prevent hidden oversubscription.
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
 
 # =============================================================================
 # Plotting helpers
@@ -30,12 +97,12 @@ def _plot_pdp_grid(
         return
     ncols = 3
     nrows = (len(features) + ncols - 1) // ncols
-    fig, axes = plt.subplots(nrows=nrows, ncols=ncols, figsize=(4.2 * ncols, 3.4 * nrows))
+    fig, axes = plt.subplots(nrows=nrows, ncols=ncols, figsize=(4.4 * ncols, 3.4 * nrows))
     axes = axes.flatten()
     PartialDependenceDisplay.from_estimator(model, X, features=features, ax=axes[: len(features)])
     for ax, feat in zip(axes, features):
         ax.set_title(f"{metric_name} ~ {feat}")
-    for ax in axes[len(features) :]:
+    for ax in axes[len(features):]:
         ax.set_visible(False)
     fig.suptitle(f"Partial Dependence – {metric_name}", fontsize=14)
     fig.tight_layout(rect=[0, 0, 1, 0.96])
@@ -50,6 +117,9 @@ def _plot_shap_summary(
     outpath: Path,
     shap_sample: Optional[int],
 ) -> None:
+    if shap is None:
+        warnings.warn("shap is unavailable; skipping SHAP plots.")
+        return
     X_for_shap = X
     if shap_sample and shap_sample > 0 and len(X) > shap_sample:
         X_for_shap = X.sample(shap_sample, random_state=42)
@@ -62,7 +132,6 @@ def _plot_shap_summary(
     plt.savefig(outpath, bbox_inches="tight")
     plt.close(fig)
 
-
 # =============================================================================
 # Core fitters
 # =============================================================================
@@ -74,41 +143,33 @@ class RFParams:
     min_samples_leaf: int = 5
     max_features: float | str = "log2"
     random_state: int = 42
+    n_jobs: int = 1  # threads per forest
 
 
-def _fit_rf_regressor(
-    X: pd.DataFrame,
-    y: np.ndarray,
-    params: RFParams,
-) -> RandomForestRegressor:
+def _fit_rf_regressor(X, y, params: RFParams) -> RandomForestRegressor:
     rf = RandomForestRegressor(
         n_estimators=params.n_estimators,
         max_depth=params.max_depth,
         min_samples_leaf=params.min_samples_leaf,
         max_features=params.max_features,
-        n_jobs=1,
+        n_jobs=params.n_jobs,
         random_state=params.random_state,
     )
     rf.fit(X, y)
     return rf
 
 
-def _fit_rf_classifier(
-    X: pd.DataFrame,
-    y: np.ndarray,
-    params: RFParams,
-) -> RandomForestClassifier:
+def _fit_rf_classifier(X, y, params: RFParams) -> RandomForestClassifier:
     clf = RandomForestClassifier(
         n_estimators=params.n_estimators,
         max_depth=params.max_depth,
         min_samples_leaf=params.min_samples_leaf,
         max_features=params.max_features,
-        n_jobs=1,
+        n_jobs=params.n_jobs,
         random_state=params.random_state,
     )
     clf.fit(X, y)
     return clf
-
 
 # =============================================================================
 # Per‑metric RF importance runner
@@ -122,7 +183,8 @@ def _run_one_metric(
     X_full: pd.DataFrame,
     out_dir: Path,
     params: RFParams,
-    importance_method: str,
+    importance_method: Literal["permutation", "impurity"],
+    perm_n_jobs: int,
     n_repeats: int,
     plot_shap: bool,
     plot_pdp: bool,
@@ -142,13 +204,18 @@ def _run_one_metric(
 
     # Importance
     if importance_method == "permutation":
-        result = permutation_importance(model, X, y, n_repeats=n_repeats, random_state=params.random_state, n_jobs=1)
+        result = permutation_importance(
+            model, X, y,
+            n_repeats=n_repeats,
+            random_state=params.random_state,
+            n_jobs=int(perm_n_jobs),
+        )
         imps = pd.Series(result.importances_mean, index=param_cols)
         imps_std = pd.Series(result.importances_std, index=param_cols)
     elif importance_method == "impurity":
         imps = pd.Series(model.feature_importances_, index=param_cols)
         imps_std = pd.Series(np.zeros_like(imps.values), index=param_cols)
-    else:
+    else:  # pragma: no cover
         raise ValueError("importance_method must be 'permutation' or 'impurity'")
 
     total = imps.sum() + 1e-12
@@ -191,7 +258,6 @@ def rf_importance_aggr(
     metric_cols: Optional[List[str]] = None,
     n_estimators: int = 300,
     max_depth: Optional[int] = None,
-    n_jobs: int = 1,
     random_state: int = 42,
     scale_inputs: bool = False,
     min_samples: int = 100,
@@ -201,30 +267,53 @@ def rf_importance_aggr(
     plot_pdp: bool = True,
     plot_heatmap: bool = True,
     plot_format: str = "png",
-    importance_method: str = "permutation",
+    importance_method: Literal["permutation", "impurity"] = "permutation",
     n_repeats: int = 3,
     shap_sample: Optional[int] = 2000,
     pdp_top_k: Optional[int] = 8,
-    metrics_n_jobs: int = 1,
+    # Parallel controls (pick either plan or explicit)
+    parallel_mode: Optional[Literal["across", "within", "auto"]] = None,
+    n_threads: Optional[int] = None,
+    metrics_n_jobs: int = 1,   # across‑metrics
+    rf_n_jobs: int = 1,        # threads per forest (RFParams)
+    perm_n_jobs: int = 1,      # threads for permutation_importance
 ) -> Optional[Dict[str, str]]:
-    """Unified version of your aggregated RF importance runner.
-    Mirrors genomatch.analysis.random_forest.random_forest to be drop‑in.
+    """Train one RF per metric and aggregate importances + plots.
+
+    Parallelism
+    -----------
+    If `parallel_mode` and `n_threads` are given, a safe plan is computed via
+    :func:`make_parallel_plan`. Otherwise the explicit `metrics_n_jobs`,
+    `rf_n_jobs`, and `perm_n_jobs` are used as provided.
     """
     df = df.copy()
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Auto metrics
+    # Auto‑detect metrics if not provided
     if metric_cols is None:
         metric_cols = [c for c in df.columns if c not in param_cols and c not in ("uid", "cell_id")]
 
-    # Restrict to available cols
-    df = df[param_cols + metric_cols].copy()
+    # Restrict/validate columns
+    keep_cols = [c for c in param_cols + metric_cols if c in df.columns]
+    if not keep_cols:
+        warnings.warn("No overlap between provided columns and DataFrame.")
+        return None
+    df = df[keep_cols].copy()
 
-    # Optional scaling
+    # Optional scaling for inputs
     X = df[param_cols].copy()
     if scale_inputs:
         X = pd.DataFrame(StandardScaler().fit_transform(X), columns=param_cols, index=df.index)
+
+    # Plan threads if requested
+    if parallel_mode is not None and n_threads is not None:
+        plan = make_parallel_plan(n_threads=n_threads, parallel_mode=parallel_mode)
+        metrics_n = plan["metrics_n_jobs"]
+        rf_n = plan["rf_n_jobs"]
+        perm_n = plan["perm_n_jobs"]
+    else:
+        metrics_n, rf_n, perm_n = int(metrics_n_jobs), int(rf_n_jobs), int(perm_n_jobs)
 
     rf_params = RFParams(
         n_estimators=n_estimators,
@@ -232,28 +321,30 @@ def rf_importance_aggr(
         min_samples_leaf=min_samples_leaf,
         max_features=max_features,
         random_state=random_state,
+        n_jobs=rf_n,
     )
 
-    # Dispatch across metrics
-    results = Parallel(n_jobs=metrics_n_jobs, prefer="threads")(  # keep per‑RF n_jobs=1
-        [
-            delayed(_run_one_metric)(
-                metric=m,
-                df=df,
-                param_cols=param_cols,
-                X_full=X,
-                out_dir=output_dir,
-                params=rf_params,
-                importance_method=importance_method,
-                n_repeats=n_repeats,
-                plot_shap=plot_shap,
-                plot_pdp=plot_pdp,
-                pdp_top_k=pdp_top_k,
-                shap_sample=shap_sample,
-            )
-            for m in metric_cols
-        ]
-    )
+    # Dispatch across metrics (process‑based default backend to avoid thread thrash)
+    tasks = [
+        delayed(_run_one_metric)(
+            metric=m,
+            df=df,
+            param_cols=param_cols,
+            X_full=X,
+            out_dir=output_dir,
+            params=rf_params,
+            importance_method=importance_method,
+            perm_n_jobs=perm_n,
+            n_repeats=n_repeats,
+            plot_shap=plot_shap,
+            plot_pdp=plot_pdp,
+            pdp_top_k=pdp_top_k,
+            shap_sample=shap_sample,
+        )
+        for m in metric_cols
+    ]
+
+    results = Parallel(n_jobs=metrics_n)(tasks)
 
     # Collect
     all_records: List[Dict[str, Any]] = []
@@ -266,29 +357,34 @@ def rf_importance_aggr(
 
     df_rf = pd.DataFrame.from_records(all_records)
     df_rf.sort_values(["metric", "importance_mean"], ascending=[True, False], inplace=True)
+
     out_tsv = output_dir / f"{name}.tsv"
     df_rf.to_csv(out_tsv, sep="\t", index=False)
 
-    # Heatmaps
+    # Heatmaps (optional)
     if plot_heatmap:
-        import seaborn as sns  # local import to keep dependency flexible
-        heat_dir = output_dir / "plots" / "heatmaps"
-        heat_dir.mkdir(parents=True, exist_ok=True)
-        pivot = df_rf.pivot(index="metric", columns="param", values="importance_rel").fillna(0)
-        for log in (False, True):
-            fig, ax = plt.subplots(figsize=(10, 12))
-            data = np.log10(pivot + 1e-6) if log else pivot
-            sns.heatmap(data, cmap="viridis", linewidths=0.5, linecolor="white",
-                        cbar_kws={"label": "log10(importance_rel)" if log else "importance_rel"}, ax=ax)
-            ax.set_title("Random Forest Importance" + (" (log scale)" if log else ""))
-            ax.tick_params(axis="x", rotation=90)
-            ax.tick_params(axis="y", rotation=0)
-            fig.tight_layout()
-            fig.savefig(heat_dir / f"{name}_{'log10' if log else 'linear'}.{plot_format}", bbox_inches="tight")
-            plt.close(fig)
+        try:
+            import seaborn as sns  # local import to keep dependency flexible
+            heat_dir = output_dir / "plots" / "heatmaps"
+            heat_dir.mkdir(parents=True, exist_ok=True)
+            pivot = df_rf.pivot(index="metric", columns="param", values="importance_rel").fillna(0)
+            for log in (False, True):
+                fig, ax = plt.subplots(figsize=(10, 12))
+                data = np.log10(pivot + 1e-6) if log else pivot
+                sns.heatmap(
+                    data, cmap="viridis", linewidths=0.5, linecolor="white",
+                    cbar_kws={"label": "log10(importance_rel)" if log else "importance_rel"}, ax=ax,
+                )
+                ax.set_title("Random Forest Importance" + (" (log scale)" if log else ""))
+                ax.tick_params(axis="x", rotation=90)
+                ax.tick_params(axis="y", rotation=0)
+                fig.tight_layout()
+                fig.savefig(heat_dir / f"{name}_{'log10' if log else 'linear'}.{plot_format}", bbox_inches="tight")
+                plt.close(fig)
+        except Exception as e:
+            warnings.warn(f"Heatmap plotting skipped: {e}")
 
     return {"importance_table": str(out_tsv), "plots_dir": str(output_dir / 'plots')}
-
 
 # =============================================================================
 # Surrogate (shared for DLC / DLE)
@@ -315,14 +411,48 @@ def surrogate_suggest(
     acq_k: float = 0.75,
     target_col: str = "score_total",
     fallback_cols: str | List[str] = "score_sum",
+    rf_n_jobs: int = 1,
 ) -> pd.DataFrame:
     """Two‑head surrogate: classifier gate + regressor on good region.
 
-    Notes
-    -----
-    - target_col is minimized; if missing, falls back to fallback_cols.
-    - Returns a DataFrame with param columns + helper columns (prob_pass,
-      pred_score_sum, acq, _pred_log_mu/_sd, source).
+    Parameters
+    ----------
+    df_fit : DataFrame
+        Calibration table with param columns and target/aux columns.
+    param_cols : list[str]
+        Names of parameter columns.
+    n_candidates : int, default=100_000
+        Candidate points to score (exploit + explore).
+    n_estimators, max_depth, min_samples_leaf, max_features : RF hyper‑params
+    n_keep : int, default=50
+        Number of selected candidates to return.
+    class_target : str, default="n_pass"
+        Column defining passes used by the classifier gate.
+    class_threshold : int, default=5
+        Threshold for positives. Auto‑relaxes to top‑quartile if too rare.
+    prob_min : float, default=0.6
+        Minimum gate probability; progressively relaxed if too strict.
+    random_state : int
+    diversity_min_dist : float, default=0.15
+        Minimum distance in [0,1]^d for greedy diversity filter.
+    exploit_ratio : float, default=0.7
+        Share of top‑k taken from jittered best points vs uniform explore.
+    jitter_std : float, pad_range : float
+        Jitter/exploration magnitudes (relative to observed ranges).
+    acq_k : float, default=0.75
+        Exploration bonus (mean − k·sd in log‑space; smaller is better).
+    target_col : str, default="score_total"
+        Primary minimized objective; falls back to `fallback_cols` if absent.
+    fallback_cols : str | list[str], default="score_sum"
+        Backup columns in order of preference.
+    rf_n_jobs : int, default=1
+        Threads per forest for both the classifier and the regressor.
+
+    Returns
+    -------
+    DataFrame
+        Selected candidates with helper columns: prob_pass, acq, pred_<target>,
+        _pred_log_mu, _pred_log_sd, source, plus the param columns.
     """
     rng = np.random.default_rng(random_state)
     rng_exploit = np.random.default_rng(random_state + 1)
@@ -343,40 +473,36 @@ def surrogate_suggest(
 
     X = df_fit[param_cols].copy()
     y_real = df_fit[tgt].astype(float).to_numpy()
-    npass = df_fit[class_target].astype(int).to_numpy()
+    npass = df_fit[class_target].astype(float).to_numpy()
 
     # Positives definition (robust to rarity)
-    pos = npass >= int(class_threshold)
-    if pos.mean() < 0.10:
-        # fallback: top‑25% of class_target values
-        thr = np.quantile(df_fit[class_target].astype(float), 0.75)
-        pos = df_fit[class_target].astype(float).to_numpy() >= thr
+    pos = npass >= float(class_threshold)
+    if np.mean(pos) < 0.10:
+        thr = np.quantile(npass, 0.75)
+        pos = npass >= thr
 
     # Scale features to [0,1]
     scaler = MinMaxScaler()
     X01 = pd.DataFrame(scaler.fit_transform(X), columns=param_cols, index=X.index)
 
-    # Classifier (gate)
-    clf = _fit_rf_classifier(X01, pos.astype(int), RFParams(
+    rf_params = RFParams(
         n_estimators=n_estimators,
         max_depth=max_depth,
         min_samples_leaf=min_samples_leaf,
         max_features=max_features,
         random_state=random_state,
-    ))
+        n_jobs=int(rf_n_jobs),
+    )
+
+    # Classifier (gate)
+    clf = _fit_rf_classifier(X01, pos.astype(int), rf_params)
 
     # Regressor on log‑target within good region
-    good = pos
+    good = pos.astype(bool)
     if not np.any(good):
         good = np.ones_like(pos, dtype=bool)
-    ylog = np.log1p(df_fit[tgt].astype(float).to_numpy())
-    reg = _fit_rf_regressor(X01.loc[good], ylog[good], RFParams(
-        n_estimators=n_estimators,
-        max_depth=max_depth,
-        min_samples_leaf=min_samples_leaf,
-        max_features=max_features,
-        random_state=random_state,
-    ))
+    ylog = np.log1p(y_real)
+    reg = _fit_rf_regressor(X01.loc[good], ylog[good], rf_params)
 
     # Candidate generation -----------------------------------------------------
     ranges = {c: (float(X[c].min()), float(X[c].max())) for c in param_cols}
@@ -414,9 +540,13 @@ def surrogate_suggest(
     prob = clf.predict_proba(Xcand01)[:, 1]
 
     # Predict mean and dispersion from the forest
-    trees_mu = np.column_stack([t.predict(Xcand01_arr) for t in reg.estimators_])
-    mu = trees_mu.mean(axis=1)
-    sd = trees_mu.std(axis=1)
+    trees_mu = np.column_stack([t.predict(Xcand01_arr) for t in getattr(reg, 'estimators_', [])])
+    if trees_mu.size == 0:  # safety
+        mu = reg.predict(Xcand01_arr)
+        sd = np.zeros_like(mu)
+    else:
+        mu = trees_mu.mean(axis=1)
+        sd = trees_mu.std(axis=1)
     acq = mu - acq_k * sd  # smaller is better (since we back‑transform)
 
     dfc = Xcand.copy()
@@ -429,6 +559,7 @@ def surrogate_suggest(
 
     # Gate by probability (auto‑relax if needed)
     thr = float(prob_min)
+    sel = pd.DataFrame()
     for _ in range(5):
         sel = dfc[dfc["prob_pass"] >= thr]
         if len(sel) >= max(5, int(0.2 * n_keep)):

@@ -310,6 +310,7 @@ def main(
     prob_min: float = 0.6,
     diversity_min_dist: float = 0.15,
     random_state: int = 42,
+    rf_n_jobs: int = 1,
 ) -> Dict[str, Any]:
     """Run DLE calibration.
 
@@ -421,6 +422,7 @@ def main(
             prob_min=prob_min,
             random_state=random_state,
             diversity_min_dist=diversity_min_dist,
+            rf_n_jobs=rf_n_jobs,
         )
         sugg_path = os.path.join(output_dir, f"dle_surrogate_next_sims.tsv")
         sugg = cast_param_types(sugg)
