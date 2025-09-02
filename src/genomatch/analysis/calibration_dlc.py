@@ -659,6 +659,7 @@ def main(
     class_threshold: int = 5,
     prob_min: float = 0.6,
     diversity_min_dist: float = 0.15,
+    rf_n_jobs: int = 1,
 ) -> pd.DataFrame:
     """Run DLC calibration end-to-end for a single donor and return the results DF.
 
@@ -793,6 +794,7 @@ def main(
             class_threshold=class_threshold,
             prob_min=prob_min,
             diversity_min_dist=diversity_min_dist,
+            rf_n_jobs=int(rf_n_jobs)
         )
         out_rec = os.path.join(output_dir, f"dlc_surrogate_next_sims.tsv")
         rec = cast_param_types(rec)  # ensure types are correct

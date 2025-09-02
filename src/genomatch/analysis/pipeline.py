@@ -15,7 +15,7 @@ import genomatch.analysis.stats as stats
 import genomatch.utils as utils
 from calibration_dlc import main as calib_dlc_main
 from calibration_dle import main as calib_dle_main
-from rf_toolbox import rf_importance_aggr
+from rf_toolbox import rf_importance_aggr, make_parallel_plan
 from genomatch.analysis.regression import anova, univar_lm, gam_model
 from genomatch.analysis.sobol import compute_sensitivity_indices
 
@@ -95,6 +95,8 @@ def main(
     rf_importance_n_repeats: int = 3,
     rf_shap_n_samples: int = 1000,
     rf_pdp_top_n: int = 10,
+    rf_parallel_mode: str = "across",
+    rf_perm_share: float = 0.0,
     surrogate_n_candidates: int = 100_000,
     surrogate_n_keep: int = 100,
     surrogate_class_threshold_dlc: int = 6,
@@ -120,6 +122,7 @@ def main(
     """
     _step_ = 0
     print(f"Number of threads: {n_threads}/{os.cpu_count()}")
+    plan_rf = make_parallel_plan(n_threads=n_threads, parallel_mode="across", perm_share=rf_perm_share)  # or "within"
 
     # ------------------------------------------------------------
     # Scan batch_dir for parameters, yaml and available simulations
@@ -272,6 +275,7 @@ def main(
                 class_threshold=surrogate_class_threshold_dlc,
                 prob_min=surrogate_prob_min_dlc,
                 diversity_min_dist=diversity_min_dist_dlc,
+                rf_n_jobs=plan_rf["rf_n_jobs"],
             )
             _step_ += 1
 
@@ -310,8 +314,9 @@ def main(
                 max_features=rf_max_features,
                 n_keep=surrogate_n_keep,
                 class_threshold=surrogate_class_threshold_dle,
-                prob_min=surrogate_class_threshold_dle,
+                prob_min=surrogate_prob_min_dle,
                 diversity_min_dist=diversity_min_dist_dle,
+                rf_n_jobs=plan_rf["rf_n_jobs"]
             )
             _step_ += 1
 
@@ -496,7 +501,6 @@ def main(
         print(f"[STEP {_step_}] Random Forest on aggregated stats")
         rf_common = dict(
             param_cols=changing_params_name,
-            n_jobs=n_threads,
             n_estimators=rf_n_estimators,
             max_depth=rf_max_depth,
             min_samples_leaf=rf_min_samples_leaf,
@@ -509,6 +513,9 @@ def main(
             n_repeats=rf_importance_n_repeats,
             pdp_top_k=rf_pdp_top_n,
             shap_sample=rf_shap_n_samples,
+            metrics_n_jobs=plan_rf["metrics_n_jobs"],
+            rf_n_jobs=plan_rf["rf_n_jobs"],
+            perm_n_jobs=plan_rf["perm_n_jobs"],
         )
 
         # DLOOPS
@@ -635,10 +642,7 @@ def main(
 if __name__ == "__main__":
     # Example for WT DLC
     # root_dir = "/mnt/SSD2To/HPC/2025-07-30-Sub500"
-    root_dir = "/mnt/SSD2To/HPC/2025-08-15-M"
-
-
-    # root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-08-07-Sub100"
+    root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-09-02-Sub500"
 
     from genomatch.analysis.__exp_dlc_dle import df_exp_dlc_4, df_exp_dle_2
 
@@ -647,7 +651,7 @@ if __name__ == "__main__":
         exp_dlc_df                  = df_exp_dlc_4,
         exp_dle_df                  = df_exp_dle_2,
         figure_format               = 'png',
-        n_threads                   = 16,
+        n_threads                   = 30,
         output_dir                  = join(root_dir, "analysis"),
 
         do_calib_dlc                = True,
@@ -668,6 +672,8 @@ if __name__ == "__main__":
         rf_importance_n_repeats     = 6,
         rf_shap_n_samples           = 1000,
         rf_pdp_top_n                = 10,
+        rf_parallel_mode            = "across",
+        rf_perm_share               = 0.0,
         surrogate_n_candidates      = 500_000,
         surrogate_n_keep            = 500,
         surrogate_prob_min_dlc      = 0.75,
