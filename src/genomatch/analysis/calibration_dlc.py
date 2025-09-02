@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 import os
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import ProcessPoolExecutor, as_completed, ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import partial
 from typing import Any, Dict, List, Optional, Tuple
@@ -695,7 +695,7 @@ def main(
 
     res: Dict[int, Dict[str, Any]] = {}
     n_valid = 0
-    with ProcessPoolExecutor(max_workers=int(num_workers)) as ex:
+    with ThreadPoolExecutor(max_workers=min(int(num_workers), 8)) as ex:
         futures = [ex.submit(fn, item) for item in storage_list]
         for f in tqdm(as_completed(futures), total=len(futures), desc=f"[DLC Calibration]".ljust(18), colour="green", ncols=120):
             uid, rec, v = f.result()

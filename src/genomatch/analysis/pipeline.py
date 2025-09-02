@@ -660,11 +660,11 @@ if __name__ == "__main__":
         n_threads                   = 28,
         output_dir                  = join(root_dir, "analysis"),
 
-        do_calib_dlc                = False,
-        do_calib_dle                = False,
-        create_new_yaml             = False,
+        do_calib_dlc                = True,
+        do_calib_dle                = True,
+        create_new_yaml             = True,
         calib_dlc_smoothing_k       = 200,
-        do_stats                    = False,
+        do_stats                    = True,
 
         do_random_forest            = True,
         rf_n_estimators             = 300,
