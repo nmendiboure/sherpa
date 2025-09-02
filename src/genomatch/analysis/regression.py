@@ -7,6 +7,7 @@ from typing import List
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
+from numpy.linalg import LinAlgError
 from pygam import LinearGAM, s
 from sklearn.metrics import r2_score
 from statsmodels.formula.api import ols
@@ -18,46 +19,118 @@ def anova(
         df_long: pd.DataFrame,
         changing_params: Dict[str, List[float]],
         output_path: str,
+        max_cat_levels: int = 6,      # threshold to treat as categorical
+        min_level_count: int = 3,     # drop levels with too few samples
+        n_quantile_bins: int = 4      # fallback: quantile binning
 ):
     """
-    Compute multi-factor ANOVA on each simulation statistic using individual trajectories (cells).
-    Output: One summary .tsv per statistic with F, p-value, variance explained for each parameter.
+    Multi-factor AN(C)OVA for each metric.
+
+    - Parameters with <= max_cat_levels unique values -> categorical factor
+    - Others -> continuous covariates (centered)
+    - Fallback: if SVD fails, bin continuous vars into quantiles
+    - Filters out constant or near-constant predictors
+
+    Writes a TSV with sum_sq, variance_explained, F, and p-value
+    for each (metric, param).
     """
-    # Metadata
-    changing_params_keys = list(changing_params.keys())
 
-    #  For each statistic, do multifactorial ANOVA
-    stats_cols = [c for c in df_long.columns if c not in ['uid', 'cell_id'] + changing_params_keys]
+    params = list(changing_params.keys())
+    stats_cols = [c for c in df_long.columns if c not in ['uid', 'cell_id'] + params]
     records = []
+
+    def is_low_card(series: pd.Series) -> bool:
+        return series.nunique(dropna=True) <= max_cat_levels
+
+    def sanitize_levels(df: pd.DataFrame, col: str) -> pd.Series:
+        s = df[col].astype("category")
+        counts = s.value_counts()
+        rare = counts[counts < min_level_count].index
+        if len(rare) > 0:
+            s = s.apply(lambda v: np.nan if v in rare else v).astype("category")
+        return s
+
+    def build_formula(metric: str, dfx: pd.DataFrame, cat_params: set[str]) -> str:
+        terms = []
+        for p in params:
+            if p in cat_params:
+                terms.append(f"C({p})")
+            else:
+                mu = dfx[p].mean()
+                dfx.loc[:, p] = dfx[p] - mu
+                terms.append(p)
+        rhs = " + ".join(terms) if terms else "1"
+        return f"{metric} ~ {rhs}"
+
     for stat in stats_cols:
-        dfx = df_long.dropna(subset=[stat] + changing_params_keys)
-        dfx = dfx.loc[:, ['uid', 'cell_id'] + changing_params_keys + [stat]]
+        dfx = df_long.dropna(subset=[stat] + params).copy()
+        if len(dfx) < 20:
+            continue
 
-        # Build formula: stat ~ C(param1) + C(param2) + ...
-        formula = f"{stat} ~ " + " + ".join([f"C({p})" for p in changing_params_keys])
-        model = ols(formula, data=dfx).fit()
-        anova_res = sm.stats.anova_lm(model, typ=2)
+        # decide categorical vs continuous
+        cat_params = {p for p in params if is_low_card(dfx[p])}
+        for p in list(cat_params):
+            s = sanitize_levels(dfx, p)
+            if s.nunique(dropna=True) <= 1:
+                cat_params.discard(p)
+            else:
+                dfx[p] = s
 
-        for param in changing_params_keys:
-            row = anova_res.loc[f"C({param})"]
-            effect_sum_sq = row['sum_sq']
-            total_sum_sq = anova_res['sum_sq'].sum()
+        # drop constants
+        const_params = [p for p in params if dfx[p].nunique(dropna=True) <= 1]
+        dfx.drop(columns=const_params, inplace=True, errors="ignore")
+        params_eff = [p for p in params if p not in const_params]
+        if not params_eff:
+            continue
+
+        formula = build_formula(stat, dfx, cat_params & set(params_eff))
+
+        def fit_and_anova(df_try: pd.DataFrame, formula_try: str):
+            model = ols(formula_try, data=df_try).fit()
+            return sm.stats.anova_lm(model, typ=2)
+
+        try:
+            anova_res = fit_and_anova(dfx, formula)
+        except LinAlgError:
+            # fallback: bin continuous vars into quantiles
+            for p in [p for p in params_eff if p not in cat_params]:
+                try:
+                    dfx[p] = pd.qcut(dfx[p].astype(float),
+                                     q=min(n_quantile_bins, max(2, dfx[p].nunique())),
+                                     duplicates="drop").astype("category")
+                except Exception:
+                    pass
+            formula_fb = f"{stat} ~ " + " + ".join([f"C({p})" for p in params_eff])
+            anova_res = fit_and_anova(dfx, formula_fb)
+
+        total_sum_sq = anova_res['sum_sq'].sum()
+
+        for p in params_eff:
+            key = f"C({p})" if f"C({p})" in anova_res.index else p
+            if key not in anova_res.index:
+                continue
+            row = anova_res.loc[key]
+            effect_sum_sq = float(row['sum_sq'])
             variance_explained = effect_sum_sq / (total_sum_sq + 1e-12)
-            F_value = row['F']
-            p_value = row['PR(>F)']
+            F_value = float(row.get('F', np.nan))
+            p_value = float(row.get('PR(>F)', np.nan))
             records.append({
                 'metric': stat,
-                'param': param,
+                'param': p,
                 'effect_sum_sq': round(effect_sum_sq, 8),
                 'total_sum_sq': round(total_sum_sq, 8),
                 'variance_explained': round(variance_explained, 8),
-                'F_statistic': round(F_value, 8),
-                'p_value': round(p_value, 8)
+                'F_statistic': round(F_value, 8) if np.isfinite(F_value) else np.nan,
+                'p_value': round(p_value, 12) if np.isfinite(p_value) else np.nan
             })
+
     df_out = pd.DataFrame.from_records(records)
-    df_out = df_out.sort_values(by=['metric', 'variance_explained'], ascending=[True, False])
-    df_out.to_csv(output_path, sep='\t', index=False)
-    print("[ANOVA] summary done.")
+    if not df_out.empty:
+        df_out.sort_values(by=['metric', 'variance_explained'], ascending=[True, False], inplace=True)
+        df_out.to_csv(output_path, sep='\t', index=False)
+        print("[ANOVA] summary written.")
+    else:
+        print("[ANOVA] no valid results.")
 
 
 def univar_lm(
