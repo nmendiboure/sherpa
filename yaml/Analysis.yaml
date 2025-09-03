@@ -1,0 +1,43 @@
+# ---- Which steps to run ----
+do_calib_dlc         : true
+do_calib_dle         : true
+do_stats             : true
+do_random_forest     : true
+do_sobol             : true
+do_anova             : true
+do_ulm               : true
+do_gam               : true
+do_summarize_impact  : true
+do_create_next_yaml  : true
+do_rf_pdp_plots      : true
+do_rf_shap_plots     : true
+do_rf_heatmap_plots  : true
+
+# ---- DLC / DLE calibration (curve fit + scoring) ----
+calib_dlc_smoothing_k       : 100          # default smoothing for DLC calibration
+calib_dlc_fit_method        : "pchip"       # default fit method for DLC calibration: pchip|natural|poly
+calib_dlc_time_sd           : 0.15             # default time SD for DLC calibration
+calib_dlc_sd_floor          : 1.0e-3          # default SD floor
+calib_dle_ks_threshold      : 0.5         # default KS threshold for DLE calibration
+calib_dle_sd_floor          : 1.0e-3          # default SD floor
+
+
+# ---- Surrogate & Random forest (active learning) ----
+surrogate_n_candidates              : 100000
+surrogate_n_keep                    : 100
+surrogate_class_threshold_dlc       : 6
+surrogate_class_threshold_dle       : 3
+surrogate_prob_min_dlc              : 0.75
+surrogate_prob_min_dle              : 0.70
+surrogate_diversity_min_dist_dlc    : 0.15
+surrogate_diversity_min_dist_dle    : 0.15
+rf_n_estimators                     : 200
+rf_max_depth                        : null
+rf_min_samples_leaf                 : 5
+rf_max_features                     : "sqrt"
+rf_importance_method                : "permutation"   # permutation|impurity
+rf_importance_n_repeats             : 3               # permutation repeats
+rf_parallel_mode                    : "across"        # across|within|auto
+rf_perm_share                       : 0.0             # keep 0.0 unless you really want
+rf_pdp_top_n                        : 10               # number of top features for PDP plots
+rf_shap_n_samples                   : 1000           # number of samples for SHAP plots
