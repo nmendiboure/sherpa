@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 import os
-from concurrent.futures import ProcessPoolExecutor, as_completed, ThreadPoolExecutor
+from concurrent.futures import as_completed, ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import partial
 from typing import Any, Dict, List, Optional, Tuple
@@ -17,7 +17,6 @@ from scipy.signal import convolve
 from tqdm import tqdm
 
 import genomatch.utils as utils
-from rf_toolbox import surrogate_suggest
 
 
 # -----------------------------

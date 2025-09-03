@@ -11,13 +11,13 @@ import pandas as pd
 import yaml
 from tqdm import tqdm
 
+import genomatch.analysis.calibration_dlc as calib_dlc
+import genomatch.analysis.calibration_dle as calib_dle
+import genomatch.analysis.regression as reg
+import genomatch.analysis.rf_toolbox as rf
+import genomatch.analysis.sobol as sobol
 import genomatch.analysis.stats as stats
 import genomatch.utils as utils
-from calibration_dlc import main as calib_dlc_main
-from calibration_dle import main as calib_dle_main
-from rf_toolbox import rf_importance_aggr, make_parallel_plan
-from genomatch.analysis.regression import anova, univar_lm, gam_model
-from genomatch.analysis.sobol import compute_sensitivity_indices
 
 
 # ---------------------------------------------------------------------
@@ -75,12 +75,11 @@ def worker_load_simulation_data(
 # ---------------------------------------------------------------------
 # Main pipeline
 # ---------------------------------------------------------------------
-def main(
+def run(
     batch_dir: str,
     exp_dlc_df: pd.DataFrame,
     exp_dle_df: pd.DataFrame,
     figure_format: str = 'pdf',
-    n_threads: int = 16,
     output_dir: str = None,
 
     # Steps toggles
@@ -130,8 +129,9 @@ def main(
       4) Cross-method impact summary
     """
     _step_ = 0
+    n_threads = 1
     print(f"Number of threads: {n_threads}/{os.cpu_count()}")
-    plan_rf = make_parallel_plan(n_threads=n_threads, parallel_mode="across", perm_share=rf_perm_share)  # or "within"
+    plan_rf = rf.make_parallel_plan(n_threads=n_threads, parallel_mode="across", perm_share=rf_perm_share)  # or "within"
 
     # ------------------------------------------------------------
     # Scan batch_dir for parameters, yaml and available simulations
@@ -238,7 +238,7 @@ def main(
     if do_calib_dlc:
         for don_id, don_name in enumerate(donors):
             print(f"[STEP {_step_}] Running calibration on DLC experiments for donor {don_name}…")
-            calib_dlc_main(
+            calib_dlc.main(
                 storage_list=res_storage,
                 df_params=df_params,
                 output_dir=dlc_calib_dir,
@@ -290,7 +290,7 @@ def main(
     if do_calib_dle:
         for don_id, don_name in enumerate(donors):
             print(f"[STEP {_step_}] Running calibration on DLE experiments for donor {don_name}…")
-            calib_dle_main(
+            calib_dle.main(
                 storage_list=res_storage,
                 df_params=df_params,
                 output_dir=dle_calib_dir,
@@ -417,7 +417,7 @@ def main(
                 print("[WARN] ANOVA skipped: df_sub_sampled_dloop is missing or empty.")
             else:
                 print(f"[STEP {_step_}] Running ANOVA on sub-sampled individual cell stats (dloops)…")
-                anova(
+                reg.anova(
                     df_long=df_sub_sampled_dloop,
                     changing_params=changing_params,
                     output_path=str(anova_dloops_out)
@@ -432,7 +432,7 @@ def main(
                 print("[WARN] ANOVA (recomb) skipped: df_sub_sampled_recomb is missing or empty.")
             else:
                 print(f"[STEP {_step_}] Running ANOVA on sub-sampled individual cell stats (recombination)…")
-                anova(
+                reg.anova(
                     df_long=df_sub_sampled_recomb,
                     changing_params=changing_params,
                     output_path=str(anova_recomb_out)
@@ -448,7 +448,7 @@ def main(
             print(f"[INFO] ULM already exists → {ulm_dloops_out}")
         else:
             print(f"[STEP {_step_}] Running Univariate Linear Model (ULM) on aggregated dloops…")
-            univar_lm(
+            reg.univar_lm(
                 df_params=df_params,
                 df_stats_dloops=df_stats_dloops,
                 output_path=str(ulm_dloops_out),
@@ -462,7 +462,7 @@ def main(
             print(f"[INFO] ULM (recomb) already exists → {ulm_recomb_out}")
         else:
             print(f"[STEP {_step_}] Running Univariate Linear Model (ULM) on aggregated recombination stats…")
-            univar_lm(
+            reg.univar_lm(
                 df_params=df_params,
                 df_stats_dloops=df_stats_recomb,
                 output_path=str(ulm_recomb_out),
@@ -480,7 +480,7 @@ def main(
             print(f"[INFO] GAM already exists → {gam_dloops_out}")
         else:
             print(f"[STEP {_step_}] Running Generalized Additive Model (GAM) on aggregated dloops…")
-            gam_model(
+            reg.gam_model(
                 df_params=df_params,
                 df_stats=df_stats_dloops,
                 output_path=str(gam_dloops_out),
@@ -492,7 +492,7 @@ def main(
             print(f"[INFO] GAM (recomb) already exists → {gam_recomb_out}")
         else:
             print(f"[STEP {_step_}] Running Generalized Additive Model (GAM) on aggregated recombination stats…")
-            gam_model(
+            reg.gam_model(
                 df_params=df_params,
                 df_stats=df_stats_recomb,
                 output_path=str(gam_recomb_out),
@@ -533,7 +533,7 @@ def main(
                 print("  • Partial dependence plots (PDP) will be generated.")
             if rf_plot_shap:
                 print("  • SHAP plots will be generated.")
-                rf_importance_aggr(
+                rf.rf_importance_aggr(
                     df = df_stats_dloops,
                     metric_cols = pick_metrics(df_stats_dloops),
                     name = "rf_importance_on_dloops_aggr",
@@ -548,7 +548,7 @@ def main(
             print(f"[INFO] RF (recomb) already exists → {rf_recomb_out}")
         else:
             print("  • Training RF on aggregated recomb…")
-            rf_importance_aggr(
+            rf.rf_importance_aggr(
                 df = df_stats_recomb,
                 metric_cols = pick_metrics(df_stats_recomb),
                 name = "rf_importance_on_recomb_aggr",
@@ -567,7 +567,7 @@ def main(
             print(f"[INFO] Sobol (dloops) already exists → {sens_dloops_out}")
         else:
             print(f"[STEP {_step_}] Running Sobol sensitivity on aggregated data (dloops)…")
-            compute_sensitivity_indices(
+            sobol.compute_sensitivity_indices(
                 df=df_stats_dloops,
                 param_cols=changing_params_name,
                 metric_cols=pick_metrics(df_stats_dloops),
@@ -581,7 +581,7 @@ def main(
             print(f"[INFO] Sobol (recomb) already exists → {sens_recomb_out}")
         else:
             print(f"[STEP {_step_}] Running Sobol sensitivity on aggregated data (recombination)…")
-            compute_sensitivity_indices(
+            sobol.compute_sensitivity_indices(
                 df=df_stats_recomb,
                 param_cols=changing_params_name,
                 metric_cols=pick_metrics(df_stats_recomb),
@@ -642,56 +642,3 @@ def main(
             _step_ += 1
         else:
             print("[WARN] Summary (recombination) skipped (missing/invalid inputs or overwrite=False).")
-
-
-if __name__ == "__main__":
-    # Example for WT DLC
-    # root_dir = "/mnt/SSD2To/HPC/2025-07-30-Sub500"
-    # root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-09-02-Sub500"
-    root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-09-02-M"
-
-    from genomatch.analysis.__exp_dlc_dle import df_exp_dlc_4, df_exp_dle_2
-
-    main(
-        batch_dir                   = root_dir,
-        exp_dlc_df                  = df_exp_dlc_4,
-        exp_dle_df                  = df_exp_dle_2,
-        figure_format               = 'png',
-        n_threads                   = 28,
-        output_dir                  = join(root_dir, "analysis"),
-
-        do_calib_dlc                = True,
-        do_calib_dle                = True,
-        create_new_yaml             = True,
-        calib_dlc_smoothing_k       = 200,
-        do_stats                    = True,
-
-        do_random_forest            = True,
-        rf_n_estimators             = 300,
-        rf_max_depth                = None,
-        rf_min_samples_leaf         = 8,
-        rf_max_features             = "sqrt",
-        rf_plot_pdp                 = True,
-        rf_plot_shap                = True,
-        rf_plot_heatmap             = True,
-        rf_importance_method        = "permutation",
-        rf_importance_n_repeats     = 6,
-        rf_shap_n_samples           = 1000,
-        rf_pdp_top_n                = 10,
-        rf_parallel_mode            = "across",
-        rf_perm_share               = 0.0,
-        surrogate_n_candidates      = 500_000,
-        surrogate_n_keep            = 500,
-        surrogate_prob_min_dlc      = 0.75,
-        surrogate_prob_min_dle      = 0.70,
-        surrogate_class_threshold_dlc = 6,
-        surrogate_class_threshold_dle = 4,
-        diversity_min_dist_dlc      = 0.15,
-        diversity_min_dist_dle      = 0.15,
-
-        do_sobol                    = True,
-        do_anova                    = True,
-        do_ulm                      = True,
-        do_gam                      = True,
-        do_summarize_impact         = True,
-    )

@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-
+import os
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Literal
-
-import os
-import warnings
 
 import matplotlib.pyplot as plt
 import numpy as np

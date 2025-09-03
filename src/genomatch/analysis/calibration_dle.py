@@ -14,9 +14,9 @@ from scipy.interpolate import interp1d
 from scipy.stats import ks_2samp
 from tqdm import tqdm
 
+import genomatch.analysis.calibration_dlc as calib_dlc
+import genomatch.analysis.rf_toolbox as rf
 import genomatch.utils as utils
-from genomatch.analysis.calibration_dlc import cast_param_types
-from rf_toolbox import surrogate_suggest
 
 
 # ---------------------------------------------------------------------
@@ -408,7 +408,7 @@ def main(
 
     # Optional surrogate suggestions
     if do_surrogate:
-        sugg = surrogate_suggest(
+        sugg = rf.surrogate_suggest(
             df_fit=df_fit,
             param_cols=param_cols,
             n_candidates=n_candidates,
@@ -425,7 +425,7 @@ def main(
             rf_n_jobs=rf_n_jobs,
         )
         sugg_path = os.path.join(output_dir, f"dle_surrogate_next_sims.tsv")
-        sugg = cast_param_types(sugg)
+        sugg = calib_dlc.cast_param_types(sugg)
         sugg.to_csv(sugg_path, sep="\t", index=False)
         out["surrogate_path"] = sugg_path
         out["n_suggested"] = int(len(sugg))

@@ -2,18 +2,18 @@
 from __future__ import annotations
 
 import os
-from typing import Dict,  Tuple
-from typing import List
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from functools import partial
-from tqdm import tqdm
+from typing import Dict, Tuple
+from typing import List
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-
+from tqdm import tqdm
 
 import genomatch.utils as utils
+
 
 def _get_vals(df, key: str) -> np.ndarray:
     if key in df.index:
@@ -461,7 +461,7 @@ def main(
     if n_params > 4:
         print("Too many parameters for heatmap plotting.")
     else:
-        from itertools import combinations, product
+        from itertools import combinations
 
         heatmaps_dir = os.path.join(output_dir, "stats_heatmaps")
         if n_params == 1:
