@@ -206,7 +206,7 @@ def plot_profiles(
 # ---------------------------------------------------------------------
 
 def _process_one_dle(
-    item: tuple[int, np.ndarray, pd.DataFrame, pd.DataFrame],
+    item: tuple[int, pd.DataFrame],
     df_params: pd.DataFrame,
     param_cols: List[str],
     donor_name: str,
@@ -216,7 +216,7 @@ def _process_one_dle(
     ks_threshold: float,
     sd_floor: float,
 ) -> Tuple[int, Dict[str, Any], int, Optional[np.ndarray]]:
-    uid, _, df_stats, __ = item
+    uid, df_stats = item
 
     # Extract per‑cell recombination times for the right donor
     try:
@@ -282,7 +282,7 @@ def _plot_ecdf(uid: int, ecdf_sim: np.ndarray, exp_df: pd.DataFrame, out_dir: st
 # ---------------------------------------------------------------------
 
 def main(
-    storage_list: list[tuple[int, np.ndarray, pd.DataFrame, pd.DataFrame]],
+    stats_dict: dict[int, pd.DataFrame],
     df_params: pd.DataFrame,
     changing_params: Dict[str, List[float]],
     donor_name: str,
@@ -337,7 +337,7 @@ def main(
     ecdfs: Dict[int, np.ndarray] = {}
     n_valid = 0
     with ProcessPoolExecutor(max_workers=int(num_workers)) as ex:
-        futs = [ex.submit(fn, item) for item in storage_list]
+        futs = [ex.submit(fn, item) for item in stats_dict.items()]
         for f in tqdm(as_completed(futs), total=len(futs), desc="[DLE Calibration]", ncols=100, colour="blue"):
             uid, rec, valid, ecdf = f.result()
             if valid:

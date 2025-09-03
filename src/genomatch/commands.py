@@ -347,18 +347,20 @@ class Analyse(AbstractCommand):
     Run the full analysis pipeline on an existing batch of simulations.
 
     Usage:
-        analyse -B BATCH_DIR -Y YAML -O OUTDIR --exp-dlc PATH --exp-dle PATH
+        analyse -B BATCH_DIR -Y YAML -O OUTDIR --exp-dlc PATH --exp-dle PATH -t THREADS
 
     Arguments:
-        -B BATCH_DIR, --batch BATCH_DIR       Path to the batch directory to analyse
+        -B BATCH_DIR, --batch BATCH_DIR         Path to the batch directory to analyse
 
-        -Y YAML, --yaml YAML                  Path to the YAML analysis configuration file
+        -Y YAML, --yaml YAML                    Path to the YAML analysis configuration file
 
-        -O OUTDIR, --output OUTDIR            Path to the output directory (overrides YAML)
+        -O OUTDIR, --output OUTDIR              Path to the output directory (overrides YAML)
 
-        --exp-dlc PATH                        Path to experimental DLC file (.tsv/.csv)
+        -t THREADS, --threads THREADS           Number of threads to use for parallel computations [default: 4]
 
-        --exp-dle PATH                        Path to experimental DLE file (.tsv/.csv)
+        --exp-dlc PATH                          Path to experimental DLC file (.tsv/.csv)
+
+        --exp-dle PATH                          Path to experimental DLE file (.tsv/.csv)
 
 
     Options:
@@ -374,7 +376,7 @@ class Analyse(AbstractCommand):
         dle_path  = self.args.get("--exp-dle")
         outdir    = self.args["--output"]
 
-        for p in [batch_dir, cfg_path, outdir, dlc_path, dle_path]:
+        for p in [batch_dir, cfg_path, dlc_path, dle_path]:
             ut.check_if_exists(p)
 
         df_dlc = pd.read_csv(dlc_path, sep="\t")
@@ -389,6 +391,7 @@ class Analyse(AbstractCommand):
             output_dir=outdir,
             exp_dlc_df=df_dlc,
             exp_dle_df=df_dle,
+            n_threads=int(self.args["--threads"]),
 
             do_calib_dlc=cfg["do_calib_dlc"],
             do_calib_dle=cfg["do_calib_dle"],
