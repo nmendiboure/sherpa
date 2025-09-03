@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from functools import partial
+from itertools import repeat
 from typing import Dict, Tuple
 from typing import List
 
@@ -129,15 +129,16 @@ def plot_metrics_heatmap(
 
 
 def process_single_stats(
-    simu_data: tuple[int, np.ndarray, pd.DataFrame, pd.DataFrame],
+    uid: int,
+    df_stats: pd.DataFrame,
+    df_dloops_details: pd.DataFrame,
     df_params: pd.DataFrame,
     changing_params: Dict[str, List[float]],
     donors: List[str],
     n_cells: int
 ) -> Tuple[int, dict, dict]:
-    simu, _, df_stats, df_dloops_details = simu_data
 
-    s_params = {k: float(df_params[df_params['uid'] == simu][k].iloc[0]) for k in changing_params}
+    s_params = {k: float(df_params[df_params['uid'] == uid][k].iloc[0]) for k in changing_params}
     dloop_res = {**s_params}
     recomb_res = {**s_params}
 
@@ -366,7 +367,7 @@ def process_single_stats(
         k: (round(v, 5) if isinstance(v, float) and not np.isnan(v) else v)
         for k, v in recomb_summary.items()
     })
-    return simu, dloop_res, recomb_res
+    return uid, dloop_res, recomb_res
 
 
 def worker_plot_heatmap(args: Tuple[pd.DataFrame, str, List[str], str, str, str, float | int, str, str]):
@@ -385,7 +386,8 @@ def worker_plot_heatmap(args: Tuple[pd.DataFrame, str, List[str], str, str, str,
 
 
 def main(
-        storage_list: list[tuple[int, np.ndarray, pd.DataFrame, pd.DataFrame]],
+        stats_dict:  dict[int, pd.DataFrame],
+        dloops_dict: dict[int, pd.DataFrame],
         n_cells: int,
         donors: List[str],
         changing_params: Dict[str, List[float]],
@@ -396,25 +398,44 @@ def main(
         df_dloop_output_name: str,
         df_recomb_output_name: str
 ) -> None:
+    # --- align by uid ---
+    k_stats = set(stats_dict.keys())
+    k_dloops = set(dloops_dict.keys())
+    common_uids = sorted(k_stats & k_dloops)
 
-    res_dloop = {}
-    res_recomb = {}
+    missing_in_dloops = sorted(k_stats - k_dloops)
+    missing_in_stats = sorted(k_dloops - k_stats)
 
-    fn = partial(
-        process_single_stats,
-        df_params=df_params,
-        changing_params=changing_params,
-        donors=donors,
-        n_cells=n_cells,
-    )
+    if missing_in_dloops:
+        print(f"[WARN] {len(missing_in_dloops)} uid(s) missing in dloops: {missing_in_dloops[:5]}...", flush=True)
+    if missing_in_stats:
+        print(f"[WARN] {len(missing_in_stats)} uid(s) missing in stats : {missing_in_stats[:5]}...", flush=True)
+    if not common_uids:
+        print("[ERROR] No common uid between stats_dict and dloops_dict.", flush=True)
+        return
 
-    with ProcessPoolExecutor(max_workers=num_workers) as executor:
-        futures = [executor.submit(fn, item) for item in storage_list]
-        for f in tqdm(as_completed(futures), total=len(futures),
-                      desc=f"[STATISTICS]".ljust(18), colour="blue", ncols=120):
-            simu, dloop_dict, recomb_dict = f.result()
-            res_dloop[simu] = dloop_dict
-            res_recomb[simu] = recomb_dict
+    res_dloop: Dict[int, dict] = {}
+    res_recomb: Dict[int, dict] = {}
+
+    # Reduce scheduling overhead for many small tasks
+    chunksize = max(1, len(common_uids) // max(1, (num_workers * 8)))
+
+    with ProcessPoolExecutor(max_workers=num_workers) as ex:
+        it = ex.map(
+            process_single_stats,
+            common_uids,
+            (stats_dict[u] for u in common_uids),
+            (dloops_dict[u] for u in common_uids),
+            repeat(df_params),
+            repeat(changing_params),
+            repeat(donors),
+            repeat(n_cells),
+            chunksize=chunksize,
+        )
+
+        for uid, rec_dloop, rec_recomb in it:
+            res_dloop[uid] = rec_dloop
+            res_recomb[uid] = rec_recomb
 
     df_dloop_summary = utils.rank_simulations(
         records=res_dloop,

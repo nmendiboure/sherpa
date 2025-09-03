@@ -17,6 +17,7 @@ from scipy.signal import convolve
 from tqdm import tqdm
 
 import genomatch.utils as utils
+import genomatch.analysis.rf_toolbox as rf
 
 
 # -----------------------------
@@ -273,7 +274,7 @@ def compute_scores(
 
 def plot_simu_vs_exp_for_top(
     df_fit: pd.DataFrame,
-    storage_list: List[Tuple[int, np.ndarray]],
+    mat_dict: Dict[int, np.ndarray],
     donor_id: int,
     exp_df: pd.DataFrame,
     output_dir: str,
@@ -293,7 +294,7 @@ def plot_simu_vs_exp_for_top(
     plot_format: str = "pdf",
 ) -> None:
 
-    y_map: Dict[int, np.ndarray] = {int(uid): mat[donor_id].astype(float) for uid, mat, _, __ in storage_list}
+    y_map: Dict[int, np.ndarray] = {int(uid): mat[donor_id].astype(float) for uid, mat in mat_dict.items()}
     scores_plot_dir = os.path.join(output_dir, "scores_plots")
     os.makedirs(scores_plot_dir, exist_ok=True)
 
@@ -549,7 +550,7 @@ def plot_profiles(
 # -----------------------------
 
 def _process_one(
-    item: tuple[int, np.ndarray, pd.DataFrame, pd.DataFrame],
+    item: tuple[int, np.ndarray],
     df_params: pd.DataFrame,
     param_cols: List[str],
     donor_id: int,
@@ -563,7 +564,7 @@ def _process_one(
     sd_floor: float
 ) -> Tuple[int, Dict[str, Any], int]:
 
-    uid, mat, _, __ = item
+    uid, mat = item
     # extract params for record
     row = df_params.loc[df_params["uid"] == uid, param_cols]
     pvals = {k: float(row.iloc[0][k]) for k in param_cols}
@@ -625,7 +626,7 @@ def _process_one(
 # -----------------------------
 
 def main(
-    storage_list: list[tuple[int, np.ndarray, pd.DataFrame, pd.DataFrame]],
+    mat_dict: dict[int, np.ndarray],
     df_params: pd.DataFrame,
     output_dir: str,
     n_timepoints: int,
@@ -670,7 +671,7 @@ def main(
     scores_plot_dir = os.path.join(output_dir, "scores_plots"); os.makedirs(scores_plot_dir, exist_ok=True)
 
     # reduce the plotting overhead for big batches
-    plot_fit = bool(plot and len(storage_list) <= 1000)
+    plot_fit = bool(plot and len(mat_dict) <= 1000)
 
     # Which parameter columns matter (vary across sims)
     ignore = {"uid", "n_cells", "capture_every"}
@@ -695,7 +696,7 @@ def main(
     res: Dict[int, Dict[str, Any]] = {}
     n_valid = 0
     with ThreadPoolExecutor(max_workers=min(int(num_workers), 8)) as ex:
-        futures = [ex.submit(fn, item) for item in storage_list]
+        futures = [ex.submit(fn, item) for item in mat_dict.items()]
         for f in tqdm(as_completed(futures), total=len(futures), desc=f"[DLC Calibration]".ljust(18), colour="green", ncols=120):
             uid, rec, v = f.result()
             if v > 0:
@@ -753,7 +754,7 @@ def main(
         print(f"[DLC] Plotting detailed simu-vs-exp for top {top_for_detail} …")
         plot_simu_vs_exp_for_top(
             df_fit=df_fit,
-            storage_list=storage_list,
+            mat_dict=mat_dict,
             donor_id=donor_id,
             exp_df=exp_df_dlc,
             output_dir=output_dir,
@@ -782,7 +783,7 @@ def main(
     # Surrogate suggestions
     if do_surrogate:
         print("[DLC] Running surrogate search for next simulations recommendations …")
-        rec = surrogate_suggest(
+        rec = rf.surrogate_suggest(
             df_fit=df_fit,
             param_cols=param_cols,
             n_estimators=n_estimators,

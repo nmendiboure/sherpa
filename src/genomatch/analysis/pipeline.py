@@ -81,6 +81,7 @@ def run(
     exp_dle_df: pd.DataFrame,
     figure_format: str = 'pdf',
     output_dir: str = None,
+    n_threads: int = 4,
 
     # Steps toggles
     do_calib_dlc: bool = True,
@@ -129,7 +130,6 @@ def run(
       4) Cross-method impact summary
     """
     _step_ = 0
-    n_threads = 1
     print(f"Number of threads: {n_threads}/{os.cpu_count()}")
     plan_rf = rf.make_parallel_plan(n_threads=n_threads, parallel_mode="across", perm_share=rf_perm_share)  # or "within"
 
@@ -196,8 +196,11 @@ def run(
     # ---------------------------
     # Load simulation data
     # ---------------------------
+    mat_dict     : dict[int, np.ndarray]   = {}
+    stats_dict   : dict[int, pd.DataFrame] = {}
+    dloops_dict  : dict[int, pd.DataFrame] = {}
 
-    res_storage: list[tuple[int, np.ndarray, pd.DataFrame, pd.DataFrame]] = []
+    print(f"[STEP {_step_}] Loading simulation data ({len(avail_uids)} sims)…")
     skipped = 0
 
     with ProcessPoolExecutor(max_workers=n_threads) as executor:
@@ -218,9 +221,11 @@ def run(
                 print(f"[WARN] UID {simu}: {err}")
                 continue
 
-            res_storage.append((simu, mat, df_stats, df_dloops))
+            mat_dict[simu]      = mat
+            stats_dict[simu]    = df_stats
+            dloops_dict[simu]   = df_dloops
 
-    print(f"Loaded {len(res_storage)} simulations. Skipped {skipped}.")
+    print(f"Loaded {len(mat_dict)} simulations. Skipped {skipped}.")
     _step_ += 1
 
     # ---------------------------
@@ -239,7 +244,7 @@ def run(
         for don_id, don_name in enumerate(donors):
             print(f"[STEP {_step_}] Running calibration on DLC experiments for donor {don_name}…")
             calib_dlc.main(
-                storage_list=res_storage,
+                mat_dict=mat_dict,
                 df_params=df_params,
                 output_dir=dlc_calib_dir,
                 n_timepoints=n_timepoints,
@@ -284,6 +289,8 @@ def run(
             )
             _step_ += 1
 
+            del mat_dict  # free memory, won't be needed anymore
+
     # ---------------------------
     # Calibration (DLE)
     # ---------------------------
@@ -291,7 +298,7 @@ def run(
         for don_id, don_name in enumerate(donors):
             print(f"[STEP {_step_}] Running calibration on DLE experiments for donor {don_name}…")
             calib_dle.main(
-                storage_list=res_storage,
+                stats_dict=stats_dict,
                 df_params=df_params,
                 output_dir=dle_calib_dir,
                 n_timepoints=n_timepoints,
@@ -354,7 +361,8 @@ def run(
             print("[INFO] Stats TSVs already present → skipping extraction.")
         else:
             stats.main(
-                storage_list=res_storage,
+                stats_dict=stats_dict,
+                dloops_dict=dloops_dict,
                 n_cells=n_cells,
                 num_workers=n_threads,
                 donors=donors,
@@ -367,6 +375,8 @@ def run(
             )
         _step_ += 1
 
+        del dloops_dict # free memory, won't be needed anymore
+
     # Load TSVs (works whether recomputed or not)
     df_stats_dloops = pd.read_csv(df_stats_dloops_path, sep="\t", index_col=0)
     df_stats_recomb = pd.read_csv(df_stats_recomb_path, sep="\t", index_col=0)
@@ -374,7 +384,7 @@ def run(
     # ---------------------------
     # Subsample individual cell stats (dloops & recomb)
     # ---------------------------
-    loaded = max(1, len(res_storage))
+    loaded = max(1, len(stats_dict))
     s = max(1, min(int(1e6 / loaded), 200))  # protective cap
 
     # DLOOPS
@@ -382,7 +392,7 @@ def run(
     if not os.path.exists(df_sub_sampled_dloop_path):
         print(f"[STEP {_step_}] Subsampling individual cell stats (dloops) to {s} samples…")
         df_sub_sampled_dloop = utils.build_shuffled_df(
-            storage_list=res_storage,
+            stats_dict=stats_dict,
             changing_params=changing_params,
             df_params=df_params,
             n_sample=s
@@ -396,7 +406,7 @@ def run(
     if not os.path.exists(df_sub_sampled_recomb_path):
         print(f"[STEP {_step_}] Subsampling individual cell stats (recomb) to {s} samples…")
         df_sub_sampled_recomb = utils.build_shuffled_df(
-            storage_list=res_storage,
+            stats_dict=stats_dict,
             changing_params=changing_params,
             df_params=df_params,
             n_sample=s,
@@ -404,6 +414,8 @@ def run(
         df_sub_sampled_recomb.to_csv(df_sub_sampled_recomb_path, sep="\t", index=False)
         _step_ += 1
     df_sub_sampled_recomb = pd.read_csv(df_sub_sampled_recomb_path, sep="\t")
+
+    del stats_dict  # free memory, won't be needed anymore
 
     # ---------------------------
     # ANOVA (individual cells, sub-sampled)
