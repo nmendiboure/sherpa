@@ -347,14 +347,12 @@ class Analyse(AbstractCommand):
     Run the full analysis pipeline on an existing batch of simulations.
 
     Usage:
-        analyse -B BATCH_DIR -Y YAML -O OUTDIR --exp-dlc PATH --exp-dle PATH -t THREADS
+        analyse -B BATCH_DIR -Y YAML --exp-dlc PATH --exp-dle PATH -t THREADS [-O OUTDIR] [-f FORMAT]
 
     Arguments:
         -B BATCH_DIR, --batch BATCH_DIR         Path to the batch directory to analyse
 
         -Y YAML, --yaml YAML                    Path to the YAML analysis configuration file
-
-        -O OUTDIR, --output OUTDIR              Path to the output directory (overrides YAML)
 
         -t THREADS, --threads THREADS           Number of threads to use for parallel computations [default: 4]
 
@@ -365,6 +363,9 @@ class Analyse(AbstractCommand):
 
     Options:
 
+        -O OUTDIR, --output OUTDIR              Path to the output directory (overrides YAML)
+
+        -f FORMAT, --format FORMAT              Format of the plots [default: png]
 
     """
 
@@ -382,6 +383,9 @@ class Analyse(AbstractCommand):
         df_dlc = pd.read_csv(dlc_path, sep="\t")
         df_dle = pd.read_csv(dle_path, sep="\t")
 
+        if outdir is None:
+            outdir = os.path.join(batch_dir, "analysis")
+
         # Load YAML
         with open(cfg_path, "r", encoding="utf-8") as f:
             cfg = yaml.safe_load(f)
@@ -392,6 +396,7 @@ class Analyse(AbstractCommand):
             exp_dlc_df=df_dlc,
             exp_dle_df=df_dle,
             n_threads=int(self.args["--threads"]),
+            figure_format=self.args["--format"],
 
             do_calib_dlc=cfg["do_calib_dlc"],
             do_calib_dle=cfg["do_calib_dle"],
