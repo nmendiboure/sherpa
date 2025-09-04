@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import math
 import os
 import re
 import shutil
@@ -23,27 +24,34 @@ from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
 from mpi4py import MPI
 
-PARAM_TYPES = {
-    "capture_every"     : "int",
-    "cis_window"        : "int",
-    "crosslink_density" : "int",
-    "gamma_k"           : "int",
-    "gamma_theta"       : "int",
-    "kext"              : "float",
-    "kjump"             : "float",
-    "koff1"             : "float",
-    "koff2"             : "float",
-    "kon"               : "float",
-    "kre"               : "float",
-    "mismatch_gap"      : "int",
-    "n_cells"           : "int",
-    "n_rad54"           : "int",
-    "n_rdh54"           : "int",
-    "n_timepoints"      : "int",
-    "rad54_footprint"   : "int",
-    "reset_lvl"         : "int",
-    "seed_zero"         : "int"
-}
+
+DF_PARAMS = pd.DataFrame(
+    [
+        # -------- name ---------------     type        min             max             step --------
+        ("capture_every",                   "int",      10.0,           1_000.0,        5.0),
+        ("cis_window",                      "int",      25_000.0,       500_000.0,      10_000.0),
+        ("crosslink_density",               "int",      0.0,            1_000.0,        50.0),
+        ("gamma_k",                         "int",      1.0,            6.0,            1.0),
+        ("gamma_theta",                     "int",      100.0,          1_000.0,        25.0),
+        ("kext",                            "float",    0.0,            1.0,            1.0e-5),
+        ("kjump",                           "float",    0.0,            1.0,            1.0e-5),
+        ("koff1",                           "float",    0.0,            1.0,            1.0e-5),
+        ("koff2",                           "float",    0.0,            1.0,            1.0e-5),
+        ("kon",                             "float",    0.0,            1.0,            1.0e-5),
+        ("kre",                             "float",    0.0,            1.0,            1.0e-5),
+        ("mismatch_gap",                    "int",      0.0,            15.0,           1.0),
+        ("n_cells",                         "int",      1.0,            10_000.0,       50.0),
+        ("n_rad54",                         "int",      1.0,            40.0,           1.0),
+        ("n_rdh54",                         "int",      0.0,            50.0,           1.0),
+        ("n_timepoints",                    "int",      1.0,            1_000_000.0,    100.0),
+        ("rad54_footprint",                 "int",      1.0,            20.0,           1.0),
+        ("reset_lvl",                       "int",      0.0,            2.0,            1.0),
+        ("seed_zero",                       "int",      0.0,            100_000.0,      1.0),
+    ],
+    columns=["param", "type", "min", "max", "step"],
+).set_index("param")
+
+
 
 #  -- YAML flow style for lists --
 # Register a tiny wrapper to force inline "[a, b, c]" just for our param lists
@@ -132,6 +140,63 @@ def check_if_exists(path: str) -> None:
     if not os.path.exists(path):
         raise FileNotFoundError(f"File not found: {path}")
 
+def cast_param_types(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Ensure parameters in df using DF_PARAMS (global DataFrame with columns:
+    ['type', 'min', 'max', 'step']):
+      - correct dtype,
+      - snapped to nearest 'step',
+      - clamped within [min, max].
+    """
+    df = df.copy()
+
+    for col, row in DF_PARAMS.iterrows():
+        if col not in df.columns:
+            continue
+
+        typ  = row["type"]
+        vmin = row["min"]
+        vmax = row["max"]
+        step = row["step"]
+
+        # --- parse to float first (safe, handles strings/NaN) ---
+        s = pd.to_numeric(df[col], errors="coerce").astype(float)
+
+        # --- snap to step if defined ---
+        if pd.notna(step) and step > 0:
+            arr  = s.to_numpy(copy=True)
+            mask = ~np.isnan(arr)
+            arr[mask] = np.round(arr[mask] / float(step)) * float(step)
+
+            # float display precision consistent with step (inline)
+            if isinstance(typ, str) and typ.lower() == "float":
+                if step >= 1:
+                    decimals = 0
+                else:
+                    with np.errstate(divide="ignore"):
+                        # e.g., 1e-5 -> 5; capped to avoid float artifacts
+                        decimals = int(max(0, min(12, -math.floor(math.log10(float(step))))))
+                arr[mask] = np.round(arr[mask], decimals)
+
+            s = pd.Series(arr, index=s.index)
+
+        # --- final typing ---
+        if isinstance(typ, str) and typ.lower() == "int":
+            s = s.round().astype(int, copy=False)
+        elif isinstance(typ, str) and typ.lower() == "float":
+            s = s.astype(float, copy=False)
+
+        # --- clamp to ranges if defined ---
+        lo = float(vmin) if pd.notna(vmin) else None
+        hi = float(vmax) if pd.notna(vmax) else None
+        if lo is not None or hi is not None:
+            s = s.clip(lower=lo if lo is not None else s.min(),
+                       upper=hi if hi is not None else s.max())
+
+        df[col] = s
+
+    return df
+
 
 def compress(folder: str, rm: bool = False):
     """Compress the outputs of the simulation into tar.gz file so that it can be easily shared or archived"""
@@ -154,15 +219,8 @@ def create_next_yaml_from_surrogate(
     """
     Build a new YAML parameter set from multiple surrogate files without overwriting
     parameters from earlier surrogates.
-
-    Rules:
-      - If a parameter ends up with ONE value -> write a scalar (no list).
-      - If it has MULTIPLE values -> write a single-line inline list: [a, b, c].
-      - 'cis_window' is snapped to a multiple of 'binning'.
-      - Types enforced via PARAM_TYPES; missing keys fall back to df_params[0].
     """
-    binning = int(df_params["binning"].iloc[0])
-    full_params_keys = [c for c in df_params.columns if c in PARAM_TYPES]
+    full_params_keys = [c for c in df_params.columns if c in list(DF_PARAMS.index)]
 
     # collect values across surrogate files
     new_params_sets = defaultdict(list)
@@ -179,31 +237,19 @@ def create_next_yaml_from_surrogate(
             if col not in full_params_keys:
                 continue
 
-            # Convert to built-in types early (tolist() usually does it, but be explicit)
-            if col == "cis_window":
-                values = ((df[col].astype(int) // binning) * binning).astype(int).tolist()
-            else:
-                ptype = PARAM_TYPES[col]
-                if ptype == "int":
-                    values = df[col].astype(int).tolist()
-                elif ptype == "float":
-                    # cast to float then to Python float explicitly
-                    values = [float(x) for x in df[col].astype(float).tolist()]
-                else:
-                    raise ValueError(f"Unsupported parameter type for {col}: {ptype}")
-
+            values = df[col].tolist()
             new_params_sets[col].extend(values)
 
     # fill missing params from df_params[0]
     for key in full_params_keys:
         if not new_params_sets.get(key):  # missing or empty -> fallback
             base_val = df_params[key].iloc[0]
-            if PARAM_TYPES[key] == "int":
+            if DF_PARAMS.loc[key, "type"] == "int":
                 new_params_sets[key] = [int(base_val)]
-            elif PARAM_TYPES[key] == "float":
+            elif DF_PARAMS.loc[key] == "float":
                 new_params_sets[key] = [float(base_val)]
             else:
-                raise ValueError(f"Unsupported parameter type for {key}: {PARAM_TYPES[key]}")
+                raise ValueError(f"Unsupported parameter type for {key}: {DF_PARAMS.loc[key, "type"]}")
 
 
     # build YAML without mutating the template
@@ -212,11 +258,11 @@ def create_next_yaml_from_surrogate(
     for k in full_params_keys:
         vals = new_params_sets[k]
         if len(vals) == 1:
-            params_out[k] = int(vals[0]) if PARAM_TYPES[k] == "int" else float(vals[0])
+            params_out[k] = int(vals[0]) if DF_PARAMS.loc[k, "type"] == "int" else float(vals[0])
         else:
             # _FlowList -> inline “[a, b, c]”
             params_out[k] = _FlowList(
-                [int(v) if PARAM_TYPES[k] == "int" else float(v) for v in vals]
+                [int(v) if DF_PARAMS.loc[k, "type"]== "int" else float(v) for v in vals]
             )
 
     new_yaml["parameters"] = params_out
@@ -549,7 +595,6 @@ echo "Extraction completed."
 
     with open(path, "w", encoding="utf-8") as f:
         f.write(script)
-
 
 
 def rank_simulations(

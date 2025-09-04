@@ -14,7 +14,6 @@ from scipy.interpolate import interp1d
 from scipy.stats import ks_2samp
 from tqdm import tqdm
 
-import genomatch.analysis.calibration_dlc as calib_dlc
 import genomatch.analysis.rf_toolbox as rf
 import genomatch.utils as utils
 
@@ -425,7 +424,7 @@ def main(
             rf_n_jobs=rf_n_jobs,
         )
         sugg_path = os.path.join(output_dir, f"dle_surrogate_next_sims.tsv")
-        sugg = calib_dlc.cast_param_types(sugg)
+        sugg = utils.cast_param_types(sugg)
         sugg.to_csv(sugg_path, sep="\t", index=False)
         out["surrogate_path"] = sugg_path
         out["n_suggested"] = int(len(sugg))
