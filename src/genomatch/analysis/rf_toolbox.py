@@ -164,6 +164,7 @@ def _fit_rf_classifier(X, y, params: RFParams) -> RandomForestClassifier:
         max_features=params.max_features,
         n_jobs=params.n_jobs,
         random_state=params.random_state,
+        class_weight="balanced",
     )
     clf.fit(X, y)
     return clf
