@@ -274,7 +274,7 @@ def compute_scores(
 
 def plot_simu_vs_exp_for_top(
     df_fit: pd.DataFrame,
-    mat_dict: Dict[int, np.ndarray],
+    mat_dlc_dict: Dict[int, np.ndarray],
     donor_id: int,
     exp_df: pd.DataFrame,
     output_dir: str,
@@ -294,7 +294,7 @@ def plot_simu_vs_exp_for_top(
     plot_format: str = "pdf",
 ) -> None:
 
-    y_map: Dict[int, np.ndarray] = {int(uid): mat[donor_id].astype(float) for uid, mat in mat_dict.items()}
+    y_map: Dict[int, np.ndarray] = {int(uid): mat[donor_id].astype(float) for uid, mat in mat_dlc_dict.items()}
     scores_plot_dir = os.path.join(output_dir, "scores_plots")
     os.makedirs(scores_plot_dir, exist_ok=True)
 
@@ -626,7 +626,7 @@ def _process_one(
 # -----------------------------
 
 def main(
-    mat_dict: dict[int, np.ndarray],
+    mat_dlc_dict: dict[int, np.ndarray],
     df_params: pd.DataFrame,
     output_dir: str,
     n_timepoints: int,
@@ -671,7 +671,7 @@ def main(
     scores_plot_dir = os.path.join(output_dir, "scores_plots"); os.makedirs(scores_plot_dir, exist_ok=True)
 
     # reduce the plotting overhead for big batches
-    plot_fit = bool(plot and len(mat_dict) <= 1000)
+    plot_fit = bool(plot and len(mat_dlc_dict) <= 1000)
 
     # Which parameter columns matter (vary across sims)
     ignore = {"uid", "n_cells", "capture_every"}
@@ -695,8 +695,8 @@ def main(
 
     res: Dict[int, Dict[str, Any]] = {}
     n_valid = 0
-    with ThreadPoolExecutor(max_workers=min(int(num_workers), 8)) as ex:
-        futures = [ex.submit(fn, item) for item in mat_dict.items()]
+    with ThreadPoolExecutor(max_workers=min(int(num_workers), 12)) as ex:
+        futures = [ex.submit(fn, item) for item in mat_dlc_dict.items()]
         for f in tqdm(as_completed(futures), total=len(futures), desc=f"[DLC Calibration]".ljust(18), colour="green", ncols=120):
             uid, rec, v = f.result()
             if v > 0:
@@ -754,7 +754,7 @@ def main(
         print(f"[DLC] Plotting detailed simu-vs-exp for top {top_for_detail} …")
         plot_simu_vs_exp_for_top(
             df_fit=df_fit,
-            mat_dict=mat_dict,
+            mat_dlc_dict=mat_dlc_dict,
             donor_id=donor_id,
             exp_df=exp_df_dlc,
             output_dir=output_dir,
