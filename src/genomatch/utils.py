@@ -60,34 +60,71 @@ yaml.SafeDumper.add_representer(_FlowList, _flowlist_representer)
 
 
 def build_shuffled_df(
-        stats_dict: dict[int, pd.DataFrame],
-        changing_params,
-        df_params,
-        n_sample=None
-):
-    all_rows = []
-    for simu, df in stats_dict.items():
-        df = df.loc[[c for c in df.index if "dloop" in c], :]
+    stats_dict: dict[int, pd.DataFrame],
+    changing_params: Iterable[str],
+    df_params: pd.DataFrame,
+    n_sample: int | None = None,
+) -> pd.DataFrame:
+    # Prepare a fast lookup of parameters per uid
+    param_cols = list(changing_params)
+    params_lookup = (
+        df_params[["uid", *param_cols]]
+        .assign(uid=lambda d: d["uid"].astype(int))
+        .drop_duplicates("uid")
+        .set_index("uid")
+    )
 
-        # safe param lookup
-        row_params = df_params[df_params['uid'].astype(int) == int(simu)]
-        if row_params.empty:
-            # skip gracefully if this UID is missing in params
+    frames: list[pd.DataFrame] = []
+
+    for uid, df in stats_dict.items():
+        # Keep only rows whose index contains 'dloop'
+        if df.index.dtype == object:
+            mask = pd.Series(df.index, index=df.index, dtype="object").str.contains("dloop", na=False)
+            sub = df.loc[mask]
+        else:
+            # Fallback if index is not object-like
+            sub = df.loc[[i for i in df.index if isinstance(i, str) and "dloop" in i]]
+
+        if sub.empty:
             continue
-        s_params = {k: float(row_params[k].iloc[0]) for k in changing_params}
 
-        df = df.replace([np.inf, -np.inf, float('inf'), 'inf'], np.nan)
-        if n_sample is not None and df.shape[1] > n_sample:
-            df = df.sample(n=n_sample, axis=1, random_state=42)
+        # Clean inf to NaN (columnwise ops are fast)
+        sub = sub.replace([np.inf, -np.inf, float("inf"), "inf"], np.nan)
 
-        for col in df.columns:
-            row = {**s_params, **df[col].to_dict()}
-            row['uid'] = int(simu)
-            row['cell_id'] = col
-            all_rows.append(row)
+        # Transpose once: cells become rows, metrics become columns
+        sub = sub.T  # index = cell_id, columns = metrics
 
-    df_long = pd.DataFrame(all_rows)
-    return df_long.apply(pd.to_numeric, errors="coerce")
+        # Optional cell subsampling
+        if n_sample is not None and len(sub) > n_sample:
+            sub = sub.sample(n=n_sample, random_state=42)
+
+        # Add uid and cell_id as regular columns
+        sub = sub.reset_index().rename(columns={"index": "cell_id"})
+        sub.insert(0, "uid", int(uid))
+
+        # Broadcast parameters to all rows of this uid
+        if uid in params_lookup.index:
+            # Use .reindex with a single-row DataFrame to vector-assign efficiently
+            row_params = params_lookup.loc[[uid]].astype(float)
+            for c in param_cols:
+                sub[c] = float(row_params.at[uid, c])
+        else:
+            # If this uid is missing from df_params, skip gracefully
+            continue
+
+        frames.append(sub)
+
+    if not frames:
+        return pd.DataFrame()
+
+    out = pd.concat(frames, ignore_index=True)
+
+    # Convert any leftover object columns to numeric when possible (non-destructive)
+    for c in out.columns:
+        if out[c].dtype == object:
+            out[c] = pd.to_numeric(out[c], errors="ignore")
+
+    return out
 
 
 def check_if_exists(path: str) -> None:

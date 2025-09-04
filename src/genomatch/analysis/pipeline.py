@@ -87,7 +87,13 @@ def run(
     do_calib_dlc: bool = True,
     calib_dlc_smoothing_k: int = 100,
     calib_dlc_fit_method: str = "pchip",
+    calib_dlc_time_sd: float = 0.15,
+    calib_dlc_sd_floor: float = 1e-3,
     do_calib_dle: bool = True,
+    calib_dle_sd_floor: float = 1e-3,
+    calib_dle_ks_threshold: float = 0.5,
+    calib_dlc_fit_degree: int = 4,
+    calib_dlc_n_evals: int = 100,
     do_stats: bool = True,
     create_new_yaml: bool = True,
 
@@ -244,7 +250,7 @@ def run(
         for don_id, don_name in enumerate(donors):
             print(f"[STEP {_step_}] Running calibration on DLC experiments for donor {don_name}…")
             calib_dlc.main(
-                mat_dict=mat_dict,
+                mat_dlc_dict=mat_dict,
                 df_params=df_params,
                 output_dir=dlc_calib_dir,
                 n_timepoints=n_timepoints,
@@ -257,11 +263,11 @@ def run(
                 plot_format=figure_format,
                 # Fit & scoring knobs
                 fit_method=calib_dlc_fit_method,
-                poly_degree=4,
+                poly_degree=calib_dlc_fit_degree,
                 smooth_k=calib_dlc_smoothing_k,
-                n_eval=n_timepoints * 4,
-                time_sd=0.15,
-                sd_floor=1e-3,
+                n_eval=calib_dlc_n_evals,
+                time_sd=calib_dlc_time_sd,
+                sd_floor=calib_dlc_sd_floor,
                 w_shape=1.0,
                 w_peak_time=1.0,
                 w_peak_level=1.0,
@@ -289,7 +295,7 @@ def run(
             )
             _step_ += 1
 
-            del mat_dict  # free memory, won't be needed anymore
+        del mat_dict  # free memory, won't be needed anymore
 
     # ---------------------------
     # Calibration (DLE)
@@ -298,7 +304,7 @@ def run(
         for don_id, don_name in enumerate(donors):
             print(f"[STEP {_step_}] Running calibration on DLE experiments for donor {don_name}…")
             calib_dle.main(
-                stats_dict=stats_dict,
+                dloops_dict=dloops_dict,
                 df_params=df_params,
                 output_dir=dle_calib_dir,
                 n_timepoints=n_timepoints,
@@ -309,8 +315,8 @@ def run(
                 num_workers=n_threads,
                 plot=True,
                 plot_format=figure_format,
-                sd_floor=1e-3,
-                ks_threshold=0.5,
+                sd_floor=calib_dle_sd_floor,
+                ks_threshold=calib_dle_ks_threshold,
                 criteria=[
                     ("n_pass", "descending"),
                     ("score_total", "ascending"),
@@ -357,22 +363,19 @@ def run(
 
     if do_stats:
         print(f"[STEP {_step_}] Extracting simulation stats…")
-        if os.path.exists(df_stats_dloops_path) and os.path.exists(df_stats_recomb_path):
-            print("[INFO] Stats TSVs already present → skipping extraction.")
-        else:
-            stats.main(
-                stats_dict=stats_dict,
-                dloops_dict=dloops_dict,
-                n_cells=n_cells,
-                num_workers=n_threads,
-                donors=donors,
-                changing_params=changing_params,
-                output_dir=analysis_dir,
-                df_params=df_params,
-                plot_format=figure_format,
-                df_dloop_output_name=df_stats_dloops_name,
-                df_recomb_output_name=df_stats_recomb_name,
-            )
+        stats.main(
+            stats_dict=stats_dict,
+            dloops_dict=dloops_dict,
+            n_cells=n_cells,
+            num_workers=n_threads,
+            donors=donors,
+            changing_params=changing_params,
+            output_dir=analysis_dir,
+            df_params=df_params,
+            plot_format=figure_format,
+            df_dloop_output_name=df_stats_dloops_name,
+            df_recomb_output_name=df_stats_recomb_name,
+        )
         _step_ += 1
 
         del dloops_dict # free memory, won't be needed anymore
@@ -422,94 +425,76 @@ def run(
     # ---------------------------
     if do_anova:
         anova_dloops_out = Path(analysis_dir) / f"anova_on_dloops_sub{s}_indiv.tsv"
-        if anova_dloops_out.exists():
-            print(f"[INFO] ANOVA already exists → {anova_dloops_out}")
+        if 'df_sub_sampled_dloop' not in locals() or df_sub_sampled_dloop.empty:
+            print("[WARN] ANOVA skipped: df_sub_sampled_dloop is missing or empty.")
         else:
-            if 'df_sub_sampled_dloop' not in locals() or df_sub_sampled_dloop.empty:
-                print("[WARN] ANOVA skipped: df_sub_sampled_dloop is missing or empty.")
-            else:
-                print(f"[STEP {_step_}] Running ANOVA on sub-sampled individual cell stats (dloops)…")
-                reg.anova(
-                    df_long=df_sub_sampled_dloop,
-                    changing_params=changing_params,
-                    output_path=str(anova_dloops_out)
-                )
-                _step_ += 1
+            print(f"[STEP {_step_}] Running ANOVA on sub-sampled individual cell stats (dloops)…")
+            reg.anova(
+                df_long=df_sub_sampled_dloop,
+                changing_params=changing_params,
+                output_path=str(anova_dloops_out)
+            )
+            _step_ += 1
 
         anova_recomb_out = Path(analysis_dir) / f"anova_on_recomb_sub{s}_indiv.tsv"
-        if anova_recomb_out.exists():
-            print(f"[INFO] ANOVA (recomb) already exists → {anova_recomb_out}")
+        if 'df_sub_sampled_recomb' not in locals() or df_sub_sampled_recomb.empty:
+            print("[WARN] ANOVA (recomb) skipped: df_sub_sampled_recomb is missing or empty.")
         else:
-            if 'df_sub_sampled_recomb' not in locals() or df_sub_sampled_recomb.empty:
-                print("[WARN] ANOVA (recomb) skipped: df_sub_sampled_recomb is missing or empty.")
-            else:
-                print(f"[STEP {_step_}] Running ANOVA on sub-sampled individual cell stats (recombination)…")
-                reg.anova(
-                    df_long=df_sub_sampled_recomb,
-                    changing_params=changing_params,
-                    output_path=str(anova_recomb_out)
-                )
-                _step_ += 1
+            print(f"[STEP {_step_}] Running ANOVA on sub-sampled individual cell stats (recombination)…")
+            reg.anova(
+                df_long=df_sub_sampled_recomb,
+                changing_params=changing_params,
+                output_path=str(anova_recomb_out)
+            )
+            _step_ += 1
 
     # ---------------------------
     # ULM (aggregated)
     # ---------------------------
     if do_ulm:
         ulm_dloops_out = Path(analysis_dir) / "ulm_on_dloops_aggr_summary.tsv"
-        if ulm_dloops_out.exists():
-            print(f"[INFO] ULM already exists → {ulm_dloops_out}")
-        else:
-            print(f"[STEP {_step_}] Running Univariate Linear Model (ULM) on aggregated dloops…")
-            reg.univar_lm(
-                df_params=df_params,
-                df_stats_dloops=df_stats_dloops,
-                output_path=str(ulm_dloops_out),
-                correction="fdr_bh",
-                alpha=0.005,
-            )
-            _step_ += 1
+        print(f"[STEP {_step_}] Running Univariate Linear Model (ULM) on aggregated dloops…")
+        reg.univar_lm(
+            df_params=df_params,
+            df_stats_dloops=df_stats_dloops,
+            output_path=str(ulm_dloops_out),
+            correction="fdr_bh",
+            alpha=0.005,
+        )
+        _step_ += 1
 
         ulm_recomb_out = Path(analysis_dir) / "ulm_on_recomb_summary.tsv"
-        if ulm_recomb_out.exists():
-            print(f"[INFO] ULM (recomb) already exists → {ulm_recomb_out}")
-        else:
-            print(f"[STEP {_step_}] Running Univariate Linear Model (ULM) on aggregated recombination stats…")
-            reg.univar_lm(
-                df_params=df_params,
-                df_stats_dloops=df_stats_recomb,
-                output_path=str(ulm_recomb_out),
-                correction="fdr_bh",
-                alpha=0.005,
-            )
-            _step_ += 1
+        print(f"[STEP {_step_}] Running Univariate Linear Model (ULM) on aggregated recombination stats…")
+        reg.univar_lm(
+            df_params=df_params,
+            df_stats_dloops=df_stats_recomb,
+            output_path=str(ulm_recomb_out),
+            correction="fdr_bh",
+            alpha=0.005,
+        )
+        _step_ += 1
 
     # ---------------------------
     # GAM (aggregated)
     # ---------------------------
     if do_gam:
         gam_dloops_out = Path(analysis_dir) / "gam_on_dloops_aggr_summary.tsv"
-        if gam_dloops_out.exists():
-            print(f"[INFO] GAM already exists → {gam_dloops_out}")
-        else:
-            print(f"[STEP {_step_}] Running Generalized Additive Model (GAM) on aggregated dloops…")
-            reg.gam_model(
-                df_params=df_params,
-                df_stats=df_stats_dloops,
-                output_path=str(gam_dloops_out),
-            )
-            _step_ += 1
+        print(f"[STEP {_step_}] Running Generalized Additive Model (GAM) on aggregated dloops…")
+        reg.gam_model(
+            df_params=df_params,
+            df_stats=df_stats_dloops,
+            output_path=str(gam_dloops_out),
+        )
+        _step_ += 1
 
         gam_recomb_out = Path(analysis_dir) / "gam_on_recomb_aggr_summary.tsv"
-        if gam_recomb_out.exists():
-            print(f"[INFO] GAM (recomb) already exists → {gam_recomb_out}")
-        else:
-            print(f"[STEP {_step_}] Running Generalized Additive Model (GAM) on aggregated recombination stats…")
-            reg.gam_model(
-                df_params=df_params,
-                df_stats=df_stats_recomb,
-                output_path=str(gam_recomb_out),
-            )
-            _step_ += 1
+        print(f"[STEP {_step_}] Running Generalized Additive Model (GAM) on aggregated recombination stats…")
+        reg.gam_model(
+            df_params=df_params,
+            df_stats=df_stats_recomb,
+            output_path=str(gam_recomb_out),
+        )
+        _step_ += 1
 
     # ---------------------------
     # Random Forest (aggregated)
@@ -537,37 +522,31 @@ def run(
 
         # DLOOPS
         rf_dloops_out = Path(analysis_dir) / "rf_importance_on_dloops_aggr.tsv"
-        if rf_dloops_out.exists():
-            print(f"[INFO] RF (dloops) already exists → {rf_dloops_out}")
-        else:
-            print("  • Training RF on aggregated dloops…")
-            if rf_plot_pdp:
-                print("  • Partial dependence plots (PDP) will be generated.")
-            if rf_plot_shap:
-                print("  • SHAP plots will be generated.")
-                rf.rf_importance_aggr(
-                    df = df_stats_dloops,
-                    metric_cols = pick_metrics(df_stats_dloops),
-                    name = "rf_importance_on_dloops_aggr",
-                    output_dir = Path(analysis_dir),
-                ** rf_common,
-                )
-            _step_ += 1
-
-        # RECOMB
-        rf_recomb_out = Path(analysis_dir) / "rf_importance_on_recomb_aggr.tsv"
-        if rf_recomb_out.exists():
-            print(f"[INFO] RF (recomb) already exists → {rf_recomb_out}")
-        else:
-            print("  • Training RF on aggregated recomb…")
+        print("  • Training RF on aggregated dloops…")
+        if rf_plot_pdp:
+            print("  • Partial dependence plots (PDP) will be generated.")
+        if rf_plot_shap:
+            print("  • SHAP plots will be generated.")
             rf.rf_importance_aggr(
-                df = df_stats_recomb,
-                metric_cols = pick_metrics(df_stats_recomb),
-                name = "rf_importance_on_recomb_aggr",
+                df = df_stats_dloops,
+                metric_cols = pick_metrics(df_stats_dloops),
+                name = "rf_importance_on_dloops_aggr",
                 output_dir = Path(analysis_dir),
             ** rf_common,
             )
-            _step_ += 1
+        _step_ += 1
+
+        # RECOMB
+        rf_recomb_out = Path(analysis_dir) / "rf_importance_on_recomb_aggr.tsv"
+        print("  • Training RF on aggregated recomb…")
+        rf.rf_importance_aggr(
+            df = df_stats_recomb,
+            metric_cols = pick_metrics(df_stats_recomb),
+            name = "rf_importance_on_recomb_aggr",
+            output_dir = Path(analysis_dir),
+        ** rf_common,
+        )
+        _step_ += 1
 
     # ---------------------------
     # Sobol (aggregated)
@@ -575,31 +554,25 @@ def run(
     if do_sobol:
         # DLOOPS
         sens_dloops_out = Path(analysis_dir) / "sensitivity_on_dloops_aggr.tsv"
-        if sens_dloops_out.exists():
-            print(f"[INFO] Sobol (dloops) already exists → {sens_dloops_out}")
-        else:
-            print(f"[STEP {_step_}] Running Sobol sensitivity on aggregated data (dloops)…")
-            sobol.compute_sensitivity_indices(
-                df=df_stats_dloops,
-                param_cols=changing_params_name,
-                metric_cols=pick_metrics(df_stats_dloops),
-                output_path=str(sens_dloops_out),
-            )
-            _step_ += 1
+        print(f"[STEP {_step_}] Running Sobol sensitivity on aggregated data (dloops)…")
+        sobol.compute_sensitivity_indices(
+            df=df_stats_dloops,
+            param_cols=changing_params_name,
+            metric_cols=pick_metrics(df_stats_dloops),
+            output_path=str(sens_dloops_out),
+        )
+        _step_ += 1
 
         # RECOMB
         sens_recomb_out = Path(analysis_dir) / "sensitivity_on_recomb_aggr.tsv"
-        if sens_recomb_out.exists():
-            print(f"[INFO] Sobol (recomb) already exists → {sens_recomb_out}")
-        else:
-            print(f"[STEP {_step_}] Running Sobol sensitivity on aggregated data (recombination)…")
-            sobol.compute_sensitivity_indices(
-                df=df_stats_recomb,
-                param_cols=changing_params_name,
-                metric_cols=pick_metrics(df_stats_recomb),
-                output_path=str(sens_recomb_out),
-            )
-            _step_ += 1
+        print(f"[STEP {_step_}] Running Sobol sensitivity on aggregated data (recombination)…")
+        sobol.compute_sensitivity_indices(
+            df=df_stats_recomb,
+            param_cols=changing_params_name,
+            metric_cols=pick_metrics(df_stats_recomb),
+            output_path=str(sens_recomb_out),
+        )
+        _step_ += 1
 
     # ---------------------------
     # Cross-method impact summary

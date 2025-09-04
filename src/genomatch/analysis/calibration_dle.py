@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -282,7 +282,7 @@ def _plot_ecdf(uid: int, ecdf_sim: np.ndarray, exp_df: pd.DataFrame, out_dir: st
 # ---------------------------------------------------------------------
 
 def main(
-    stats_dict: dict[int, pd.DataFrame],
+    dloops_dict: dict[int, pd.DataFrame],
     df_params: pd.DataFrame,
     changing_params: Dict[str, List[float]],
     donor_name: str,
@@ -336,8 +336,8 @@ def main(
     results: Dict[int, Dict[str, Any]] = {}
     ecdfs: Dict[int, np.ndarray] = {}
     n_valid = 0
-    with ProcessPoolExecutor(max_workers=int(num_workers)) as ex:
-        futs = [ex.submit(fn, item) for item in stats_dict.items()]
+    with ThreadPoolExecutor(max_workers=min(int(num_workers), 12)) as ex:
+        futs = [ex.submit(fn, item) for item in dloops_dict.items()]
         for f in tqdm(as_completed(futs), total=len(futs), desc="[DLE Calibration]", ncols=100, colour="blue"):
             uid, rec, valid, ecdf = f.result()
             if valid:
