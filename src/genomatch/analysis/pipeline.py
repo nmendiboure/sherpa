@@ -120,6 +120,9 @@ def run(
     surrogate_prob_min_dle: float = 0.7,
     diversity_min_dist_dlc: float = 0.15,
     diversity_min_dist_dle: float = 0.15,
+    exploit_ratio: float = 0.7,
+    jitter_std: float = 0.03,
+    pad_range: float = 0.05,
 
     # Other analyses
     do_sobol: bool = True,
@@ -291,6 +294,9 @@ def run(
                 class_threshold=surrogate_class_threshold_dlc,
                 prob_min=surrogate_prob_min_dlc,
                 diversity_min_dist=diversity_min_dist_dlc,
+                exploit_ratio=exploit_ratio,
+                jitter_std=jitter_std,
+                pad_range=pad_range,
                 rf_n_jobs=plan_rf["rf_n_jobs"],
             )
             _step_ += 1
@@ -334,6 +340,9 @@ def run(
                 class_threshold=surrogate_class_threshold_dle,
                 prob_min=surrogate_prob_min_dle,
                 diversity_min_dist=diversity_min_dist_dle,
+                exploit_ratio=exploit_ratio,
+                jitter_std=jitter_std,
+                pad_range=pad_range,
                 rf_n_jobs=plan_rf["rf_n_jobs"]
             )
             _step_ += 1

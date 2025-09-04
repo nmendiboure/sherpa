@@ -309,6 +309,9 @@ def main(
     prob_min: float = 0.6,
     diversity_min_dist: float = 0.15,
     random_state: int = 42,
+    jitter_std: float = 0.03,
+    pad_range: float = 0.05,
+    exploit_ratio: float = 0.7,
     rf_n_jobs: int = 1,
 ) -> Dict[str, Any]:
     """Run DLE calibration.
@@ -421,6 +424,9 @@ def main(
             prob_min=prob_min,
             random_state=random_state,
             diversity_min_dist=diversity_min_dist,
+            jitter_std=jitter_std,
+            pad_range=pad_range,
+            exploit_ratio=exploit_ratio,
             rf_n_jobs=rf_n_jobs,
         )
         sugg_path = os.path.join(output_dir, f"dle_surrogate_next_sims.tsv")

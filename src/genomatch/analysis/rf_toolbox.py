@@ -10,16 +10,15 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-try:
-    import shap  # heavy/optional; used only if plot_shap=True
-except Exception:  # pragma: no cover
-    shap = None
+import shap
 
 from joblib import Parallel, delayed
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.inspection import permutation_importance, PartialDependenceDisplay
 from sklearn.metrics import r2_score, mean_squared_error
 from sklearn.preprocessing import StandardScaler, MinMaxScaler
+
+import genomatch.utils as utils
 
 # =============================================================================
 # Parallel plan helper
@@ -411,52 +410,18 @@ def surrogate_suggest(
     fallback_cols: str | List[str] = "score_sum",
     rf_n_jobs: int = 1,
 ) -> pd.DataFrame:
-    """Two‑head surrogate: classifier gate + regressor on good region.
-
-    Parameters
-    ----------
-    df_fit : DataFrame
-        Calibration table with param columns and target/aux columns.
-    param_cols : list[str]
-        Names of parameter columns.
-    n_candidates : int, default=100_000
-        Candidate points to score (exploit + explore).
-    n_estimators, max_depth, min_samples_leaf, max_features : RF hyper‑params
-    n_keep : int, default=50
-        Number of selected candidates to return.
-    class_target : str, default="n_pass"
-        Column defining passes used by the classifier gate.
-    class_threshold : int, default=5
-        Threshold for positives. Auto‑relaxes to top‑quartile if too rare.
-    prob_min : float, default=0.6
-        Minimum gate probability; progressively relaxed if too strict.
-    random_state : int
-    diversity_min_dist : float, default=0.15
-        Minimum distance in [0,1]^d for greedy diversity filter.
-    exploit_ratio : float, default=0.7
-        Share of top‑k taken from jittered best points vs uniform explore.
-    jitter_std : float, pad_range : float
-        Jitter/exploration magnitudes (relative to observed ranges).
-    acq_k : float, default=0.75
-        Exploration bonus (mean − k·sd in log‑space; smaller is better).
-    target_col : str, default="score_total"
-        Primary minimized objective; falls back to `fallback_cols` if absent.
-    fallback_cols : str | list[str], default="score_sum"
-        Backup columns in order of preference.
-    rf_n_jobs : int, default=1
-        Threads per forest for both the classifier and the regressor.
-
-    Returns
-    -------
-    DataFrame
-        Selected candidates with helper columns: prob_pass, acq, pred_<target>,
-        _pred_log_mu, _pred_log_sd, source, plus the param columns.
+    """Two-head surrogate with grid-cast:
+       - CAST features before training/scoring,
+       - DF_PARAMS ranges,
+       - exploit/explore generation,
+       - diversity via _pick_diverse in [0,1]^d.
     """
+
     rng = np.random.default_rng(random_state)
     rng_exploit = np.random.default_rng(random_state + 1)
     rng_explore = np.random.default_rng(random_state + 2)
 
-    # ----- choose target column (lower = better) -----
+    # ----- target column (lower = better) -----
     tgt = target_col if target_col in df_fit.columns else None
     if tgt is None:
         if isinstance(fallback_cols, str) and fallback_cols in df_fit.columns:
@@ -469,20 +434,24 @@ def surrogate_suggest(
     if tgt is None:
         raise ValueError("No target column found for surrogate.")
 
+    # ----- features/labels, CAST BEFORE ANYTHING -----
     X = df_fit[param_cols].copy()
+    X = utils.cast_param_types(X)  # snap + clamp + dtype
     y_real = df_fit[tgt].astype(float).to_numpy()
     npass = df_fit[class_target].astype(float).to_numpy()
 
-    # Positives definition (robust to rarity)
+    # ----- positives definition (robust to rarity) -----
     pos = npass >= float(class_threshold)
     if np.mean(pos) < 0.10:
-        thr = np.quantile(npass, 0.75)
-        pos = npass >= thr
+        thr_auto = np.quantile(npass, 0.75)
+        pos = npass >= thr_auto
+    good = pos.astype(bool)
 
-    # Scale features to [0,1]
+    # ----- scaler on CASTED X -----
     scaler = MinMaxScaler()
     X01 = pd.DataFrame(scaler.fit_transform(X), columns=param_cols, index=X.index)
 
+    # ----- RF hyperparams -----
     rf_params = RFParams(
         n_estimators=n_estimators,
         max_depth=max_depth,
@@ -492,117 +461,146 @@ def surrogate_suggest(
         n_jobs=int(rf_n_jobs),
     )
 
-    # Classifier (gate)
-    clf = _fit_rf_classifier(X01, pos.astype(int), rf_params)
+    # ----- Classifier (gate) -----
+    clf = _fit_rf_classifier(X01, good.astype(int), rf_params)
 
-    # Regressor on log‑target within good region
-    good = pos.astype(bool)
+    # ----- Regressor on log-target within good region -----
     if not np.any(good):
-        good = np.ones_like(pos, dtype=bool)
+        good = np.ones_like(good, dtype=bool)
     ylog = np.log1p(y_real)
     reg = _fit_rf_regressor(X01.loc[good], ylog[good], rf_params)
 
-    # Candidate generation -----------------------------------------------------
-    ranges = {c: (float(X[c].min()), float(X[c].max())) for c in param_cols}
+    # ----- Ranges (prefer DF_PARAMS; fallback to observed X) -----
+    ranges: dict[str, tuple[float, float]] = {}
+    for c in param_cols:
+        if (c in utils.DF_PARAMS.index
+            and pd.notna(utils.DF_PARAMS.loc[c, "min"])
+            and pd.notna(utils.DF_PARAMS.loc[c, "max"])):
+            lo = float(utils.DF_PARAMS.loc[c, "min"])
+            hi = float(utils.DF_PARAMS.loc[c, "max"])
+        else:
+            lo = float(X[c].min())
+            hi = float(X[c].max())
+        if not np.isfinite(lo) or not np.isfinite(hi) or lo == hi:
+            m = float(X[c].median()) if np.isfinite(float(X[c].median())) else 0.0
+            lo, hi = m - 1.0, m + 1.0
+        ranges[c] = (lo, hi)
 
-    def sample_uniform(n: int) -> pd.DataFrame:
-        cols = []
-        for c in param_cols:
-            lo, hi = ranges[c]
-            w = hi - lo
-            cols.append(rng_explore.uniform(lo - pad_range * w, hi + pad_range * w, size=n))
-        return pd.DataFrame(np.column_stack(cols), columns=param_cols)
-
-    nexp = n_candidates // 2
-    best_k = min(200, len(df_fit))
-    if best_k > 0 and nexp > 0:
-        best = df_fit.sort_values(tgt, ascending=True).head(best_k)[param_cols].to_numpy()
-        idx = rng_exploit.integers(0, best.shape[0], size=nexp)
-        cols = []
+    # ----- Exploit (jitter around top-k) -----
+    n_exploit = int(round(exploit_ratio * n_candidates))
+    best_pool_cap = 200
+    best_k = min(best_pool_cap, len(df_fit))
+    if best_k > 0 and n_exploit > 0:
+        top = df_fit.sort_values(tgt, ascending=True).head(best_k)[param_cols].to_numpy(copy=True)
+        idx = rng_exploit.integers(0, top.shape[0], size=n_exploit)
+        mat_exp = np.empty((n_exploit, len(param_cols)), dtype=float)
         for j, c in enumerate(param_cols):
-            lo, hi = ranges[c]
-            w = (hi - lo)
-            jitter = rng_exploit.normal(0.0, jitter_std, size=nexp) * w
-            cols.append(np.clip(best[idx, j] + jitter, lo, hi))
-        X_exploit = pd.DataFrame(np.column_stack(cols), columns=param_cols)
+            lo, hi = ranges[c]; w = hi - lo
+            jit = rng_exploit.normal(loc=0.0, scale=jitter_std * w, size=n_exploit)
+            mat_exp[:, j] = np.clip(top[idx, j] + jit, lo, hi)
+        X_exploit = pd.DataFrame(mat_exp, columns=param_cols)
+        X_exploit = utils.cast_param_types(X_exploit)  # grid before scoring
     else:
         X_exploit = pd.DataFrame(columns=param_cols)
 
-    X_explore = sample_uniform(n_candidates - len(X_exploit))
-    Xcand = pd.concat([X_exploit, X_explore], ignore_index=True)
+    # ----- Explore (uniform with padding) -----
+    n_explore = max(0, n_candidates - len(X_exploit))
+    if n_explore > 0:
+        mat_expl = np.empty((n_explore, len(param_cols)), dtype=float)
+        for j, c in enumerate(param_cols):
+            lo, hi = ranges[c]; w = hi - lo
+            mat_expl[:, j] = rng_explore.uniform(lo - pad_range * w, hi + pad_range * w, size=n_explore)
+        X_explore = pd.DataFrame(mat_expl, columns=param_cols)
+        X_explore = utils.cast_param_types(X_explore)  # grid before scoring
+    else:
+        X_explore = pd.DataFrame(columns=param_cols)
 
-    # Score candidates ---------------------------------------------------------
+    # ----- Combine (ensure order), optional dedup after cast -----
+    Xcand = pd.concat([X_exploit, X_explore], ignore_index=True)
+    Xcand = Xcand.reindex(columns=param_cols)
+    if len(Xcand) > n_candidates:
+        Xcand = Xcand.iloc[:n_candidates].reset_index(drop=True)
+    # Xcand = Xcand.drop_duplicates(ignore_index=True)
+
+    # ----- Score candidates -----
     Xcand01 = pd.DataFrame(scaler.transform(Xcand), columns=param_cols)
     Xcand01_arr = Xcand01.to_numpy()
 
     prob = clf.predict_proba(Xcand01)[:, 1]
 
-    # Predict mean and dispersion from the forest
     trees_mu = np.column_stack([t.predict(Xcand01_arr) for t in getattr(reg, 'estimators_', [])])
-    if trees_mu.size == 0:  # safety
+    if trees_mu.size == 0:
         mu = reg.predict(Xcand01_arr)
         sd = np.zeros_like(mu)
     else:
         mu = trees_mu.mean(axis=1)
         sd = trees_mu.std(axis=1)
-    acq = mu - acq_k * sd  # smaller is better (since we back‑transform)
+
+    acq = mu - acq_k * sd  # smaller is better (log-space)
 
     dfc = Xcand.copy()
-    dfc["prob_pass"] = prob
-    dfc["_pred_log_mu"] = mu
-    dfc["_pred_log_sd"] = sd
-    dfc["acq"] = acq
+    dfc["prob_pass"]   = prob
+    dfc["pred_log_mu"] = mu
+    dfc["pred_log_sd"] = sd
+    dfc["acq"]         = acq
     dfc[f"pred_{tgt}"] = np.expm1(mu)
-    dfc["source"] = ["exploit"] * len(X_exploit) + ["explore"] * len(X_explore)
+    dfc["source"]      = (["exploit"] * len(X_exploit)) + (["explore"] * len(X_explore))
 
-    # Gate by probability (auto‑relax if needed)
+    # ----- Gate by probability (auto-relax) -----
     thr = float(prob_min)
     sel = pd.DataFrame()
     for _ in range(5):
         sel = dfc[dfc["prob_pass"] >= thr]
         if len(sel) >= max(5, int(0.2 * n_keep)):
             break
-        thr *= 0.85  # relax progressively
+        thr *= 0.85
     if sel.empty:
-        sel = dfc.nlargest(max(n_keep, 50), columns=["prob_pass"])  # robust fallback
+        sel = dfc.nlargest(max(n_keep, 50), columns=["prob_pass"])
 
-    # Diversity filter in [0,1]^d
-    keep_exploit = int(round(exploit_ratio * n_keep))
-    keep_explore = n_keep - keep_exploit
-
+    # ----- Diversity picker (sub-function kept) -----
     def _pick_diverse(block: pd.DataFrame, k: int) -> pd.DataFrame:
         if k <= 0 or block.empty:
             return block.iloc[0:0]
-        Z = pd.DataFrame(scaler.transform(block[param_cols]), columns=param_cols, index=block.index)
-        S = Z.to_numpy()
-        keep: List[int] = []
-        if len(block) > 0:
-            start = int(np.argmin(block["acq"].to_numpy()))
-            keep.append(start)
-        while len(keep) < min(k, len(block)):
-            d = np.linalg.norm(S[:, None, :] - S[keep][None, :, :], axis=2)
+        Z = pd.DataFrame(scaler.transform(block[param_cols]), columns=param_cols, index=block.index).to_numpy()
+        acq_vals = block["acq"].to_numpy()
+        # start with best acq
+        start_idx = int(np.argmin(acq_vals))
+        picked_pos = [start_idx]
+        picked_gidx = [block.index[start_idx]]
+
+        while len(picked_pos) < min(k, len(block)):
+            # distances to already picked
+            d = np.linalg.norm(Z[:, None, :] - Z[np.array(picked_pos)][None, :, :], axis=2)
             dmin = d.min(axis=1)
-            dmin[keep] = -np.inf
+            dmin[picked_pos] = -np.inf  # exclude selected
             nxt = int(np.argmax(dmin))
             if np.isfinite(dmin[nxt]) and dmin[nxt] >= diversity_min_dist:
-                keep.append(nxt)
+                picked_pos.append(nxt)
+                picked_gidx.append(block.index[nxt])
             else:
                 break
-        return block.iloc[keep]
+
+        return block.loc[picked_gidx]
+
+    keep_exploit = int(round(exploit_ratio * n_keep))
+    keep_explore = n_keep - keep_exploit
 
     sel_exploit = _pick_diverse(sel[sel["source"] == "exploit"], keep_exploit)
     sel_explore = _pick_diverse(sel[sel["source"] == "explore"], keep_explore)
 
     out = pd.concat([sel_exploit, sel_explore], ignore_index=True)
 
-    # Top‑up if short
+    # ----- Top-up if short -----
     if len(out) < n_keep:
         remaining = sel.drop(out.index, errors="ignore")
-        out = pd.concat([out, _pick_diverse(remaining, n_keep - len(out))], ignore_index=True)
+        if not remaining.empty:
+            need = n_keep - len(out)
+            extra = _pick_diverse(remaining.sort_values("acq", ascending=True), need)
+            out = pd.concat([out, extra], ignore_index=True)
 
-    # Final sort for readability
+    # ----- Final sort for readability -----
     out.sort_values(["acq", "prob_pass", f"pred_{tgt}"], ascending=[True, False, True], inplace=True)
 
-    helpful = [f"pred_{tgt}", "prob_pass", "acq", "_pred_log_mu", "_pred_log_sd", "source"]
+    helpful = [f"pred_{tgt}", "prob_pass", "acq", "pred_log_mu", "pred_log_sd", "source"]
     cols = helpful + [c for c in out.columns if c not in helpful]
     return out.head(n_keep)[cols]
