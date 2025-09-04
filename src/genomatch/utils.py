@@ -32,7 +32,7 @@ DF_PARAMS = pd.DataFrame(
         ("cis_window",                      "int",      25_000.0,       500_000.0,      10_000.0),
         ("crosslink_density",               "int",      0.0,            1_000.0,        50.0),
         ("gamma_k",                         "int",      1.0,            6.0,            1.0),
-        ("gamma_theta",                     "int",      100.0,          1_000.0,        25.0),
+        ("gamma_theta",                     "int",      100.0,          1_000.0,        50.0),
         ("kext",                            "float",    0.0,            1.0,            1.0e-5),
         ("kjump",                           "float",    0.0,            1.0,            1.0e-5),
         ("koff1",                           "float",    0.0,            1.0,            1.0e-5),
@@ -130,7 +130,7 @@ def build_shuffled_df(
     # Convert any leftover object columns to numeric when possible (non-destructive)
     for c in out.columns:
         if out[c].dtype == object:
-            out[c] = pd.to_numeric(out[c], errors="ignore")
+            out[c] = pd.to_numeric(out[c])
 
     return out
 

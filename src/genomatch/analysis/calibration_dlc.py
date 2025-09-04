@@ -648,6 +648,9 @@ def main(
     max_depth: Optional[int] = None,
     min_samples_leaf: int = 5,
     max_features: float | str = "sqrt",
+    jitter_std: float = 0.03,
+    pad_range: float = 0.05,
+    exploit_ratio: float = 0.7,
     n_keep: int = 50,
     class_threshold: int = 5,
     prob_min: float = 0.6,
@@ -787,6 +790,9 @@ def main(
             class_threshold=class_threshold,
             prob_min=prob_min,
             diversity_min_dist=diversity_min_dist,
+            jitter_std=jitter_std,
+            pad_range=pad_range,
+            exploit_ratio=exploit_ratio,
             rf_n_jobs=int(rf_n_jobs)
         )
         out_rec = os.path.join(output_dir, f"dlc_surrogate_next_sims.tsv")

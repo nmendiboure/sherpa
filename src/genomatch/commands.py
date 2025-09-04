@@ -437,7 +437,9 @@ class Analyse(AbstractCommand):
             surrogate_prob_min_dle=cfg["surrogate_prob_min_dle"],
             diversity_min_dist_dlc=cfg["surrogate_diversity_min_dist_dlc"],
             diversity_min_dist_dle=cfg["surrogate_diversity_min_dist_dle"],
-
+            exploit_ratio=cfg["surrogate_exploit_ratio"],
+            jitter_std=cfg["surrogate_jitter_std"],
+            pad_range=cfg["surrogate_pad_range"],
         )
 
 
