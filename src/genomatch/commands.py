@@ -37,12 +37,11 @@ TERMINATE = 3
 ERROR = 4
 
 
-
 def sanitize_param(k, v):
-    if k in ut.PARAM_TYPES:
-        if ut.PARAM_TYPES[k] == "int":
+    if k in ut.DF_PARAMS.index:
+        if ut.DF_PARAMS.loc[k, "type"] == "int":
             return int(v)
-        elif ut.PARAM_TYPES[k] == "float":
+        elif ut.DF_PARAMS.loc[k, "type"] == "float":
             return float(v)
     return v
 
