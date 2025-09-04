@@ -28,12 +28,12 @@ calib_dle_sd_floor          : 1.0e-3          # default SD floor
 surrogate_n_candidates              : 200_000
 surrogate_n_keep                    : 100
 surrogate_class_threshold_dlc       : 5
-surrogate_class_threshold_dle       : 4
+surrogate_class_threshold_dle       : 3
 surrogate_prob_min_dlc              : 0.6
 surrogate_prob_min_dle              : 0.6
 surrogate_diversity_min_dist_dlc    : 0.18
 surrogate_diversity_min_dist_dle    : 0.18
-surrogate_exploit_ratio             : 0.65
+surrogate_exploit_ratio             : 0.6
 surrogate_jitter_std                : 0.03
 surrogate_pad_range                 : 0.05
 rf_n_estimators                     : 800

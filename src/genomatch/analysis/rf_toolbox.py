@@ -517,6 +517,9 @@ def surrogate_suggest(
         X_explore = pd.DataFrame(columns=param_cols)
 
     # ----- Combine (ensure order), optional dedup after cast -----
+    X_exploit["source"] = "exploit"
+    X_explore["source"] = "explore"
+
     Xcand = pd.concat([X_exploit, X_explore], ignore_index=True)
     Xcand = Xcand.reindex(columns=param_cols)
     if len(Xcand) > n_candidates:

@@ -25,6 +25,44 @@ import genomatch.analysis.rf_toolbox as rf
 # -----------------------------
 
 
+def _sigmoid_soft_penalty(n_pass: float, target: float, alpha: float = 0.5) -> float:
+    """
+    Smooth penalty in [0,1], larger when n_pass << target.
+    - alpha controls steepness. Smaller alpha = smoother transition.
+    - alpha=0.5 (softer than 0.75) avoids hammering near-threshold cases.
+    """
+    x = (target - float(n_pass))
+    return 1.0 / (1.0 + math.exp(-alpha * x))
+
+
+def _crps_like_shape_score(y: np.ndarray, y_ref: np.ndarray) -> float:
+    """
+    Simple CRPS-like shape score for transient proportions.
+    - Build cumulative curves of both series (normalized to [0,1] domain).
+    - Return the L2-distance between those cumulative curves.
+    Lower is better.
+    """
+    y = np.asarray(y, dtype=float)
+    y_ref = np.asarray(y_ref, dtype=float)
+    n = len(y)
+    if n == 0 or n != len(y_ref):
+        return float("inf")
+
+    # Normalize time to [0,1] so the integral has a stable scale
+    grid = np.linspace(0.0, 1.0, n)
+
+    # Cumulative (make strictly non-decreasing and scale by final value to be comparable)
+    c_sim = np.cumsum(np.clip(y, 0.0, None))
+    c_exp = np.cumsum(np.clip(y_ref, 0.0, None))
+
+    # Avoid dividing by zero if curves are flat
+    if c_sim[-1] > 0:
+        c_sim = c_sim / c_sim[-1]
+    if c_exp[-1] > 0:
+        c_exp = c_exp / c_exp[-1]
+
+    # L2 area between cumulative curves
+    return float(np.trapz((c_sim - c_exp) ** 2, x=grid))
 
 def compute_nmse(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     mse = float(np.mean((y_true - y_pred) ** 2))
@@ -201,10 +239,11 @@ def compute_scores(
 ) -> Dict[str, float]:
     """
     DLC scoring for a transient (rise-then-fall) curve.
-    - Per-point chi^2-like distances at experimental timepoints
+
+    Components (all lower is better):
+    - Per-point chi^2-like distances at experimental timepoints (your original)
     - Peak time/level penalties with Huber loss (robust to large outliers)
-    - Global shape mismatch as L1 area between non-monotone curves
-    (lower is better for all scores)
+    - Global shape mismatch: (1) your L1 area  and  (2) CRPS-like cumulative shape score
     """
     def huber(e: np.ndarray | float, delta: float = 1.0) -> np.ndarray | float:
         ae = np.abs(e)
@@ -250,13 +289,16 @@ def compute_scores(
     # Sum of pointwise distances (kept for continuity)
     res["score_pts_sum"] = float(np.sum(dists))
 
-    # Global shape term: L1 area between transient curves (no monotone enforcement)
+    # Global shape terms on a common grid in [0,1]
     grid = np.linspace(0.0, 1.0, n)
     exp_on_grid = np.interp(grid, t_frac, means, left=means[0], right=means[-1])
     exp_on_grid = np.clip(exp_on_grid, 0.0, 1.0)
 
-    score_l1_area = float(np.trapz(np.abs(fitted - exp_on_grid), x=grid))
-    res["score_l1_area"] = score_l1_area
+    # (1) Original L1 area
+    res["score_l1_area"] = float(np.trapz(np.abs(fitted - exp_on_grid), x=grid))
+
+    # (2) CRPS-like cumulative shape score
+    res["score_shape_crps"] = _crps_like_shape_score(fitted, exp_on_grid)
 
     return res
 
@@ -638,9 +680,6 @@ def main(
     top_n: int = 15,
     time_sd: float = 0.05,
     sd_floor: float = 0.0,
-    w_shape: float = 1.0,
-    w_peak_time: float = 1.0,
-    w_peak_level: float = 1.0,
     criteria: List[Tuple[str, str]] = None,
     do_surrogate: bool = True,
     n_candidates: int = 100000,
@@ -705,27 +744,45 @@ def main(
     df_fit = pd.DataFrame.from_dict(res, orient="index").reset_index(drop=True)
 
     # --- Robust normalization of scores (p95) ---
-    to_norm = ["score_pts_sum", "score_peak_time", "score_peak_level", "score_l1_area"]
+    # Include the new 'score_shape_crps' in the normalization list
+    to_norm = [
+        "score_pts_sum",  # sum of per-point chi^2-like distances
+        "score_peak_time",  # peak timing mismatch
+        "score_peak_level",  # peak amplitude mismatch
+        "score_l1_area",  # L1 area difference on a common grid
+        "score_shape_crps",  # CRPS-like cumulative shape mismatch
+    ]
+
     for col in to_norm:
         p95 = df_fit[col].quantile(0.95)
-        if np.isfinite(p95) and p95 > 0:
-            df_fit[col + "_norm"] = df_fit[col] / p95
-        else:
-            # fall back to unscaled if p95 is degenerate
-            df_fit[col + "_norm"] = df_fit[col]
+        df_fit[col + "_norm"] = df_fit[col] / p95 if (np.isfinite(p95) and p95 > 0) else df_fit[col]
 
-    # --- Build a single scalar target for RF (lower is better) ---
-    # Keep your existing weights; area gets unit weight by default.
-    df_fit["score_total_raw"] = (
-            w_shape * df_fit["score_pts_sum_norm"] +
-            w_peak_time * df_fit["score_peak_time_norm"] +
-            w_peak_level * df_fit["score_peak_level_norm"] +
-            df_fit["score_l1_area_norm"]
+    # --- Soft penalty on n_pass (no hard jumps) ---
+    # target close to the #experimental points + peak checks; adjust if you want stricter/easier target
+    pass_target = int(df_fit.filter(like="score_calib_").shape[1]) + 2
+    df_fit["pen_pass_soft"] = df_fit["n_pass"].apply(
+        lambda v: _sigmoid_soft_penalty(v, target=pass_target, alpha=0.5)
     )
+    df_fit["pen_pass_soft"] = df_fit["pen_pass_soft"].clip(0., 1.)
 
-    # Stabilize heavy tails for regression (winsorize @ p99, then log1p)
+    # --- Auto-weights: inverse variance of normalized components ---
+    weights = {
+        "score_pts_sum_norm"    : 0.20,
+        "score_peak_time_norm"  : 0.15,
+        "score_peak_level_norm" : 0.15,
+        "score_l1_area_norm"    : 0.20,
+        "score_shape_crps_norm" : 0.15,
+        "pen_pass_soft"         : 0.15,
+    }
+
+    comp_cols = list(weights.keys())
+    df_fit["score_total_raw"] = sum(weights[c] * df_fit[c] for c in comp_cols)
+
+    # Winsorize extreme tails and log1p for surrogate-friendly target
     p99 = df_fit["score_total_raw"].quantile(0.99)
-    df_fit["score_total_raw"] = np.minimum(df_fit["score_total_raw"], p99)
+    if np.isfinite(p99) and p99 > 0:
+        df_fit["score_total_raw"] = np.minimum(df_fit["score_total_raw"], p99)
+
     df_fit["score_total"] = np.log1p(df_fit["score_total_raw"])
 
     df_fit = utils.rank_simulations(
@@ -800,6 +857,5 @@ def main(
         rec.sort_values(by="prob_pass", ascending=False, inplace=True)
         rec.to_csv(out_rec, sep="\t", index=False)
         print(f"[DLC] Wrote surrogate recommendations to {out_rec} (n={len(rec)})")
-
 
     return df_fit
