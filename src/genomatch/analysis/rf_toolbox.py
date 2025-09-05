@@ -138,7 +138,8 @@ class RFParams:
     n_estimators: int = 300
     max_depth: Optional[int] = None
     min_samples_leaf: int = 5
-    max_features: float | str = "log2"
+    max_features_clf: float | str = "sqrt"
+    max_features_reg: float | str = "log2"
     random_state: int = 42
     n_jobs: int = 1  # threads per forest
 
@@ -148,7 +149,7 @@ def _fit_rf_regressor(X, y, params: RFParams) -> RandomForestRegressor:
         n_estimators=params.n_estimators,
         max_depth=params.max_depth,
         min_samples_leaf=params.min_samples_leaf,
-        max_features=params.max_features,
+        max_features=params.max_features_reg,
         n_jobs=params.n_jobs,
         random_state=params.random_state,
     )
@@ -161,7 +162,7 @@ def _fit_rf_classifier(X, y, params: RFParams) -> RandomForestClassifier:
         n_estimators=params.n_estimators,
         max_depth=params.max_depth,
         min_samples_leaf=params.min_samples_leaf,
-        max_features=params.max_features,
+        max_features=params.max_features_clf,
         n_jobs=params.n_jobs,
         random_state=params.random_state,
         class_weight="balanced",
@@ -317,7 +318,7 @@ def rf_importance_aggr(
         n_estimators=n_estimators,
         max_depth=max_depth,
         min_samples_leaf=min_samples_leaf,
-        max_features=max_features,
+        max_features_reg=max_features,
         random_state=random_state,
         n_jobs=rf_n,
     )
@@ -396,7 +397,8 @@ def surrogate_suggest(
     n_estimators: int = 200,
     max_depth: Optional[int] = None,
     min_samples_leaf: int = 5,
-    max_features: float | str = "sqrt",
+    max_features_clf: float | str = "sqrt",
+    max_features_reg: float | str = "log2",
     n_keep: int = 50,
     class_target: str = "n_pass",
     class_threshold: int = 5,
@@ -457,7 +459,8 @@ def surrogate_suggest(
         n_estimators=n_estimators,
         max_depth=max_depth,
         min_samples_leaf=min_samples_leaf,
-        max_features=max_features,
+        max_features_clf=max_features_clf,
+        max_features_reg=max_features_reg,
         random_state=random_state,
         n_jobs=int(rf_n_jobs),
     )

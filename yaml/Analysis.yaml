@@ -39,9 +39,11 @@ surrogate_pad_range                 : 0.05
 rf_n_estimators                     : 800
 rf_max_depth                        : null
 rf_min_samples_leaf                 : 20
-rf_max_features                     : "sqrt"
+rf_max_features_clf                 : "sqrt"
+rf_max_features_reg                 : 0.44
 rf_importance_method                : "permutation"   # permutation|impurity
 rf_importance_n_repeats             : 10              # permutation repeats
+rf_importance_max_features          : "sqrt"
 rf_parallel_mode                    : "across"        # across|within|auto
 rf_perm_share                       : 0.0             # keep 0.0 unless you really want
 rf_pdp_top_n                        : 10              # number of top features for PDP plots
