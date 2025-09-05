@@ -91,7 +91,6 @@ def run(
     calib_dlc_sd_floor: float = 1e-3,
     do_calib_dle: bool = True,
     calib_dle_sd_floor: float = 1e-3,
-    calib_dle_ks_threshold: float = 0.5,
     calib_dlc_fit_degree: int = 4,
     calib_dlc_n_evals: int = 100,
     do_stats: bool = True,
@@ -322,7 +321,6 @@ def run(
                 plot=True,
                 plot_format=figure_format,
                 sd_floor=calib_dle_sd_floor,
-                ks_threshold=calib_dle_ks_threshold,
                 criteria=[
                     ("n_pass", "descending"),
                     ("score_total", "ascending"),

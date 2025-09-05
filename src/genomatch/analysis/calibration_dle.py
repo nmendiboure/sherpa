@@ -5,27 +5,33 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple, Any
+from typing import Any, Dict, List, Optional, Tuple
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from tqdm import tqdm
 
+# Project imports (keep your package paths)
 import genomatch.analysis.rf_toolbox as rf
 import genomatch.utils as utils
 
 
 # =============================================================================
-# Simple, well-calibrated DLE scoring
+# DLE calibration (simple, robust, surrogate-friendly)
 # =============================================================================
-# Philosophy:
-# - Local accuracy: match the experimental ECDF exactly at its timepoints.
-# - Global shape: match the overall cumulative dynamic (area between curves).
-# - Robust scales: divide each component by its p95 to avoid unit/scale issues.
-# - Fixed weights: clear and predictable (no auto-weighting, no caps).
-# - Surrogate-friendly: log1p of a lightly winsorized sum (stable, smooth).
+# Design:
+# - Keep ALL simulations. No early rejection (KS or else).
+# - Local fidelity:   score_pts_sum      (pointwise fit at experimental timepoints)
+# - Global fidelity:  score_wasserstein  (area between ECDF curves on [0,1])
+# - Robust scaling:   divide each by its p95 (prevents unit/scale issues)
+# - Fixed weights:    simple, readable (e.g., 50/50 or 40/60)
+# - Target smoothing: score_total = log1p(winsorize_p99(weighted_sum))
 
+
+
+
+# ----------------------------- Small utilities ------------------------------ #
 
 def ecdf_from_recomb_times(
     recomb_tp_norm: np.ndarray,
@@ -33,36 +39,26 @@ def ecdf_from_recomb_times(
     n_cells: int,
 ) -> np.ndarray:
     """
-    Build an ECDF (on a fixed, uniform grid of length n_timepoints in [0,1])
-    from normalized recombination times (already scaled to [0,1]).
-
-    The ECDF is (# recombined at <= t) / n_cells, so the final plateau <= 1.
+    Build a simulated ECDF on a fixed uniform grid in [0,1] of length n_timepoints.
+    recomb_tp_norm must be recombination "times" normalized to [0,1].
+    The ECDF is (# events ≤ t) / n_cells, so its plateau ≤ 1.
     """
     if recomb_tp_norm.size == 0:
-        return np.zeros(n_timepoints, dtype=float)
+        return np.zeros(int(n_timepoints), dtype=float)
 
     t = np.sort(np.clip(recomb_tp_norm.astype(float), 0.0, 1.0))
     grid = np.linspace(0.0, 1.0, int(n_timepoints))
-
-    # Step-wise ECDF scaled by total n_cells (not #events), consistent with experimental convention
     y = np.arange(1, t.size + 1, dtype=float) / float(max(1, int(n_cells)))
-    # piecewise-constant (left-closed) interpolation
+
+    # Piecewise-constant (left-closed) ECDF on the uniform grid
     ecdf = np.interp(grid, t, y, left=0.0, right=y[-1])
     return np.clip(ecdf, 0.0, 1.0)
 
 
-@dataclass
-class ScoreResult:
-    uid: int
-    n_pass: int
-    scores: Dict[str, float]
-
-
-def _kolmogorov_distance(cdf_a: np.ndarray, cdf_b: np.ndarray) -> float:
+def _kolmogorov_distance_on_same_grid(cdf_a: np.ndarray, cdf_b: np.ndarray) -> float:
     """
-    Kolmogorov (supremum) distance between two CDF-like arrays on the same grid:
-    max_t |F_a(t) - F_b(t)|.
-    Cheaper and more correct here than using ks_2samp on CDF arrays.
+    Kolmogorov (supremum) distance between two CDF-like arrays defined on the
+    SAME grid: D = max_t |F_a(t) - F_b(t)|, in [0,1]. Used as a diagnostic only.
     """
     a = np.asarray(cdf_a, dtype=float)
     b = np.asarray(cdf_b, dtype=float)
@@ -73,13 +69,23 @@ def _kolmogorov_distance(cdf_a: np.ndarray, cdf_b: np.ndarray) -> float:
 
 def _wasserstein_area_on_grid(cdf_sim: np.ndarray, cdf_exp: np.ndarray, grid: np.ndarray) -> float:
     """
-    1D Wasserstein-like area between two CDFs on a common grid:
-        W1 ≈ ∫_0^1 |F_sim(t) - F_exp(t)| dt
+    Wasserstein-like area (1D) between two CDFs on a shared grid:
+        ∫ |F_sim(t) - F_exp(t)| dt
+    Lower is better. This averages deviations over the whole dynamic.
     """
     s = np.clip(np.asarray(cdf_sim, dtype=float), 0.0, 1.0)
     e = np.clip(np.asarray(cdf_exp, dtype=float), 0.0, 1.0)
-    return float(np.trapz(np.abs(s - e), x=grid))
+    return float(np.trapezoid(np.abs(s - e), x=grid))
 
+
+@dataclass
+class ScoreResult:
+    uid: int
+    n_pass: int
+    scores: Dict[str, float]
+
+
+# ----------------------------- Core scoring -------------------------------- #
 
 def score_ecdf_against_exp(
     ecdf_sim: np.ndarray,
@@ -93,16 +99,16 @@ def score_ecdf_against_exp(
 
     Returns:
       - per-timepoint chi^2-like terms (for plotting/debug),
-      - score_pts_sum: sum of those pointwise errors (local fidelity),
-      - score_wasserstein: area between full curves on [0,1] (global fidelity),
-      - n_pass: # experimental points within 1 SD (quick sanity indicator).
+      - score_pts_sum:      sum of those local errors,
+      - score_wasserstein:  area between full curves on [0,1],
+      - score_ks:           Kolmogorov distance (diagnostic only),
+      - n_pass:             # experimental points within 1 SD (sanity indicator).
     """
-    n = int(ecdf_sim.size)
-    n = max(n, 2)
+    n = int(max(2, ecdf_sim.size))
     grid = np.linspace(0.0, 1.0, n)
     denom = n - 1
 
-    # Experimental ECDF sampled on the same grid (piecewise-linear)
+    # Experimental ECDF re-sampled on the same grid
     t_frac = exp_df["time_frac"].to_numpy(dtype=float)
     means  = exp_df["mean"].to_numpy(dtype=float)
     sds    = exp_df["sd"].to_numpy(dtype=float) if "sd" in exp_df.columns else np.ones_like(means)
@@ -115,7 +121,7 @@ def score_ecdf_against_exp(
         exp_curve = np.maximum.accumulate(exp_curve)
     exp_curve = np.clip(exp_curve, 0.0, 1.0)
 
-    # Local, pointwise chi^2 at the *experimental* timepoints only
+    # Local: pointwise chi^2-like error computed at experimental timepoints only
     idxs = np.clip((t_frac * denom).astype(int), 0, n - 1)
     dists = ((ecdf_sim[idxs] - means) / (sds + 1e-9)) ** 2
 
@@ -124,28 +130,22 @@ def score_ecdf_against_exp(
         scores[f"score_calib_{int(hr)}_{int(n_hours)}"] = float(d)
 
     score_pts_sum = float(np.sum(dists))
-
-    # Global, Wasserstein-like area on the common grid
     score_wasserstein = _wasserstein_area_on_grid(ecdf_sim, exp_curve, grid)
+    score_ks = _kolmogorov_distance_on_same_grid(ecdf_sim, exp_curve)  # diagnostic
 
-    # Simple “pass count” diagnostic (not used in the total score here)
     n_pass = int(np.sum(dists <= 1.0))
 
     scores["score_pts_sum"] = score_pts_sum
     scores["score_wasserstein"] = score_wasserstein
+    scores["score_ks"] = score_ks
 
     return ScoreResult(uid=-1, n_pass=n_pass, scores=scores)
 
 
-def _safe_param_row(df_params: pd.DataFrame, uid: int, cols: List[str]) -> Dict[str, float]:
-    row = df_params.loc[df_params["uid"].astype(int) == int(uid), cols]
-    if row.empty:
-        return {c: np.nan for c in cols}
-    return {c: float(row.iloc[0][c]) for c in cols}
-
+# ------------------------------- Plotting ---------------------------------- #
 
 def _plot_ecdf(uid: int, ecdf_sim: np.ndarray, exp_df: pd.DataFrame, out_dir: str, donor: str, fmt: str) -> None:
-    """Quick ECDF overlay plot for the top simulations."""
+    """Quick overlay plot of (sim ECDF) vs (experimental ECDF with error bars)."""
     os.makedirs(os.path.join(out_dir, "scores_plots"), exist_ok=True)
     x = np.linspace(0.0, 1.0, ecdf_sim.size)
     plt.figure(figsize=(10, 6))
@@ -169,10 +169,10 @@ def plot_profiles(
 ) -> None:
     """
     “Score profile” plot:
-      - Background: all sims as faint scatter per score column (fast).
+      - Background: all sims as faint scatter per score column.
       - Foreground: top-N as colored lines + a right panel with IDs.
 
-    The y-axis is on log-scale to make disparate score ranges readable.
+    Y-axis is on log-scale to make disparate score ranges readable.
     """
     x_labels = list(score_cols)
     x_ticks = np.arange(len(x_labels))
@@ -186,7 +186,7 @@ def plot_profiles(
 
     fig, (ax_plot, ax_text) = plt.subplots(1, 2, figsize=(16, 6), width_ratios=[4, 1])
 
-    # Background as column-wise scatters (fast path)
+    # Background as column-wise scatters
     for j in range(m_cols):
         xj = np.full(n_rows, x_ticks[j], dtype=float)
         sc = ax_plot.scatter(xj, vals[:, j], s=10, alpha=0.3, color="black", linewidths=0, zorder=1)
@@ -207,7 +207,7 @@ def plot_profiles(
     ax_plot.set_title(f"Score profiles (top {top_n})")
     ax_plot.grid(True, linestyle="--", alpha=0.5)
 
-    # Simple right panel with uid / n_pass / score_pts_sum
+    # Right panel with uid / n_pass / score_pts_sum
     ax_text.axis("off")
     ax_text.text(0.0, 1.0, f"Top {top_n}:", fontsize=11, va="top", ha="left", family="monospace")
     ax_text.text(0.0, 0.95, "-" * 24, fontsize=11, va="top", ha="left", family="monospace")
@@ -230,9 +230,7 @@ def plot_profiles(
     plt.close()
 
 
-# =============================================================================
-# Worker (per UID)
-# =============================================================================
+# ------------------------------ Worker (UID) ------------------------------- #
 
 def _process_one_dle(
     item: tuple[int, pd.DataFrame],
@@ -242,16 +240,15 @@ def _process_one_dle(
     n_timepoints: int,
     n_cells: int,
     exp_df: pd.DataFrame,
-    ks_threshold: float,
     sd_floor: float,
 ) -> Tuple[int, Dict[str, Any], int, Optional[np.ndarray]]:
     """
     Build the simulated ECDF for one UID, compare it to experiment, and return scores.
-    We keep this function minimal and robust because it runs in parallel many times.
+    IMPORTANT: No hard filtering. Even “bad” sims are kept with high scores.
     """
     uid, df_stats = item
 
-    # Pull raw per-cell recombination times for the given donor
+    # Extract raw per-cell recombination times for the donor
     try:
         recomb_t = df_stats.loc[:, "t_recombination"].to_numpy(dtype=float)
         donors   = df_stats.loc[:, "donor"].astype(str).to_numpy()
@@ -264,26 +261,17 @@ def _process_one_dle(
     if t.size == 0:
         return uid, {}, 0, None
 
-    # Normalize raw times to [0,1] using the total number of timepoints in the experiment
+    # Normalize to [0,1] based on total number of experimental timepoints
     t_norm = np.clip(t / float(max(1, n_timepoints)), 0.0, 1.0)
 
     # Simulated ECDF on a fixed uniform grid in [0,1]
-    ecdf_sim = ecdf_from_recomb_times(t_norm, n_timepoints=int(n_timepoints), n_cells=int(n_cells))
-
-    # Early, cheap reject: Kolmogorov distance between ECDF curves
-    # (max absolute difference); keeps speed without misusing ks_2samp.
-    exp_curve_on_sim_grid = np.interp(
-        np.linspace(0.0, 1.0, ecdf_sim.size),
-        exp_df["time_frac"].to_numpy(dtype=float),
-        exp_df["mean"].to_numpy(dtype=float),
-        left=float(exp_df["mean"].iloc[0]),
-        right=float(exp_df["mean"].iloc[-1]),
+    ecdf_sim = ecdf_from_recomb_times(
+        recomb_tp_norm=t_norm,
+        n_timepoints=int(n_timepoints),
+        n_cells=int(n_cells),
     )
-    kolmo = _kolmogorov_distance(ecdf_sim, exp_curve_on_sim_grid)
-    if kolmo > float(ks_threshold):
-        return uid, {}, 0, ecdf_sim
 
-    # Detailed scoring
+    # Detailed scoring (no reject)
     res = score_ecdf_against_exp(
         ecdf_sim=ecdf_sim,
         exp_df=exp_df,
@@ -296,18 +284,22 @@ def _process_one_dle(
     record: Dict[str, Any] = {
         **pvals,
         "uid": int(uid),
-        "n_pass": int(res.n_pass),  # diagnostic only (not used in total score here)
-        **res.scores,
+        "n_pass": int(res.n_pass),  # diagnostic
+        **res.scores,               # includes pts_sum, wasserstein, ks
     }
 
-    # valid=1 if the key scores are finite
     valid = int(np.isfinite(record["score_pts_sum"]) and np.isfinite(record["score_wasserstein"]))
     return uid, record, valid, ecdf_sim
 
 
-# =============================================================================
-# Main
-# =============================================================================
+def _safe_param_row(df_params: pd.DataFrame, uid: int, cols: List[str]) -> Dict[str, float]:
+    row = df_params.loc[df_params["uid"].astype(int) == int(uid), cols]
+    if row.empty:
+        return {c: np.nan for c in cols}
+    return {c: float(row.iloc[0][c]) for c in cols}
+
+
+# ---------------------------------- Main ----------------------------------- #
 
 def main(
     dloops_dict: dict[int, pd.DataFrame],
@@ -322,26 +314,25 @@ def main(
     plot: bool = False,
     plot_format: str = "pdf",
     # Scoring options
-    ks_threshold: float = 0.50,  # Kolmogorov distance threshold for quick reject
     sd_floor: float = 0.0,
     top_n: int = 15,
     criteria: Optional[List[Tuple[str, str]]] = None,
-    # Surrogate options
+    # Surrogate options (kept for parity with DLC)
     do_surrogate: bool = True,
-    n_candidates: int = 100_000,
-    n_estimators: int = 200,
+    n_candidates: int = 200_000,
+    n_estimators: int = 1200,
     max_depth: Optional[int] = None,
-    min_samples_leaf: int = 5,
-    max_features_clf: float | str = "sqrt",
-    max_features_reg: float | str = 0.5,
-    n_keep: int = 50,
-    class_threshold: int = 5,
-    prob_min: float = 0.6,
-    diversity_min_dist: float = 0.15,
+    min_samples_leaf: int = 25,
+    max_features_clf: str | float = "sqrt",
+    max_features_reg: str | float = 0.5,
+    n_keep: int = 100,
+    class_threshold: int = 4,
+    prob_min: float = 0.68,
+    diversity_min_dist: float = 0.18,
     random_state: int = 42,
     jitter_std: float = 0.03,
-    pad_range: float = 0.05,
-    exploit_ratio: float = 0.7,
+    pad_range: float = 0.04,
+    exploit_ratio: float = 0.6,
     rf_n_jobs: int = 1,
 ) -> Dict[str, Any]:
     """
@@ -364,16 +355,15 @@ def main(
         n_timepoints=int(n_timepoints),
         n_cells=int(n_cells),
         exp_df=exp_df,
-        ks_threshold=float(ks_threshold),
         sd_floor=float(sd_floor),
     )
 
     results: Dict[int, Dict[str, Any]] = {}
     ecdfs: Dict[int, np.ndarray] = {}
     n_valid = 0
-    with ThreadPoolExecutor(max_workers=min(int(num_workers), 12)) as ex:
+    with ThreadPoolExecutor(max_workers=min(int(num_workers), 16)) as ex:
         futs = [ex.submit(worker, item) for item in dloops_dict.items()]
-        for f in tqdm(as_completed(futs), total=len(futs), desc="[DLE Calibration]", ncols=100, colour="blue"):
+        for f in tqdm(as_completed(futs), total=len(futs), desc="[DLE Calibration]", ncols=120, colour="blue"):
             uid, rec, valid, ecdf = f.result()
             if valid:
                 results[int(uid)] = rec
@@ -390,15 +380,12 @@ def main(
     # -------------------------------
     # Simple, robust total score
     # -------------------------------
-    # 1) Normalize each component by its p95 (robust scale; prevents unit issues)
-    to_norm = ["score_pts_sum", "score_wasserstein"]
+    # 1) Normalize each component by its p95 (robust scale)
+    to_norm = ["score_pts_sum", "score_wasserstein", "score_ks"]
     for col in to_norm:
         p95 = df_fit[col].quantile(0.95)
-        if np.isfinite(p95) and p95 > 0:
-            df_fit[col + "_norm"] = df_fit[col] / p95
-        else:
-            df_fit[col + "_norm"] = df_fit[col]
-        # clean inf/nan to a finite fallback (rare)
+        df_fit[col + "_norm"] = df_fit[col] / p95 if (np.isfinite(p95) and p95 > 0) else df_fit[col]
+        # clean inf/nan to finite fallback (rare)
         nc = col + "_norm"
         q95 = df_fit[nc].quantile(0.95)
         df_fit[nc] = np.where(np.isfinite(df_fit[nc]), df_fit[nc], q95).astype(float)
@@ -406,22 +393,23 @@ def main(
     # 2) Fixed, readable weights (sum to 1)
     weights = {
         "score_pts_sum_norm":     0.50,  # local fit to experimental timepoints
-        "score_wasserstein_norm": 0.50,  # global shape match on [0,1]
+        "score_wasserstein_norm": 0.45,  # global shape match on [0,1]
+        "score_ks_norm":          0.05,  # not too high cause might penalize small shifts
     }
 
     # 3) Aggregate; light tails control; smooth via log1p
     df_fit["score_total_raw"] = (
         weights["score_pts_sum_norm"]     * df_fit["score_pts_sum_norm"] +
-        weights["score_wasserstein_norm"] * df_fit["score_wasserstein_norm"]
+        weights["score_wasserstein_norm"] * df_fit["score_wasserstein_norm"] +
+        weights["score_ks_norm"]          * df_fit["score_ks_norm"]
     )
 
     p99 = df_fit["score_total_raw"].quantile(0.99)
     if np.isfinite(p99) and p99 > 0:
         df_fit["score_total_raw"] = np.minimum(df_fit["score_total_raw"], p99)
-
     df_fit["score_total"] = np.log1p(df_fit["score_total_raw"])
 
-    # Rank (use your helper or a simple ascending sort on score_total)
+    # Rank (use your helper or fallback to ascending score_total)
     if criteria is None:
         criteria = [("score_total", "asc")]
     df_fit = utils.rank_simulations(df=df_fit, criteria=criteria).reset_index(drop=True)
@@ -430,19 +418,19 @@ def main(
     out_scores = os.path.join(output_dir, f"dle_calibration_{donor_name}_scores.tsv")
     df_fit.to_csv(out_scores, sep="\t", index=False)
 
-    # Optional score profile plot
+    # Optional: score profile plot
     score_cols = [c for c in df_fit.columns if c.startswith("score_") and not c.endswith("_norm")]
     try:
         plot_profiles(
             df_fit,
             os.path.join(output_dir, f"scores_dle_top_{int(top_n)}.{plot_format}"),
             top_n=int(top_n),
-            score_cols=score_cols
+            score_cols=score_cols,
         )
     except Exception as e:
         print(f"[DLE] Plotting skipped: {e}")
 
-    # Optional overlay plots for the very top simulations
+    # Optional: overlay plots for the very top simulations
     if plot and len(df_fit) > 0:
         os.makedirs(os.path.join(output_dir, "scores_plots"), exist_ok=True)
         for k in range(min(int(top_n), len(df_fit))):
@@ -451,7 +439,7 @@ def main(
             if ecdf_sim is not None:
                 _plot_ecdf(uid, ecdf_sim, exp_df, output_dir, donor_name, plot_format)
 
-    # Optional surrogate to suggest next simulations
+    # Optional: surrogate suggestions (cast before scoring is handled inside rf.surrogate_suggest)
     out = {"scores_path": out_scores, "n_valid": int(n_valid)}
     if do_surrogate:
         sugg = rf.surrogate_suggest(
@@ -464,7 +452,7 @@ def main(
             max_features_clf=max_features_clf,
             max_features_reg=max_features_reg,
             n_keep=n_keep,
-            class_target="n_pass",      # still useful as a gate for “reasonable” sims
+            class_target="n_pass",          # still helpful as a gate
             class_threshold=class_threshold,
             prob_min=prob_min,
             random_state=random_state,
@@ -474,7 +462,8 @@ def main(
             exploit_ratio=exploit_ratio,
             rf_n_jobs=rf_n_jobs,
         )
-        sugg = utils.cast_param_types(sugg)  # snap to your grid before you export
+        # Snap to grid before export (safety)
+        sugg = utils.cast_param_types(sugg)
         sugg_path = os.path.join(output_dir, "dle_surrogate_next_sims.tsv")
         sugg.to_csv(sugg_path, sep="\t", index=False)
         out["surrogate_path"] = sugg_path
