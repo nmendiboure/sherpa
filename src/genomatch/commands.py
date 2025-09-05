@@ -416,7 +416,6 @@ class Analyse(AbstractCommand):
             calib_dlc_sd_floor=cfg["calib_dlc_sd_floor"],
             calib_dlc_n_evals=cfg["calib_dlc_n_evals"],
             calib_dlc_fit_degree=cfg["calib_dlc_fit_degree"],
-            calib_dle_ks_threshold=cfg["calib_dle_ks_threshold"],
             calib_dle_sd_floor=cfg["calib_dle_sd_floor"],
             rf_n_estimators=cfg["rf_n_estimators"],
             rf_max_depth=cfg["rf_max_depth"],
