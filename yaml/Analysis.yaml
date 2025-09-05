@@ -14,33 +14,33 @@ do_rf_shap_plots     : true
 do_rf_heatmap_plots  : true
 
 # ---- DLC / DLE calibration (curve fit + scoring) ----
-calib_dlc_smoothing_k       : 200          # default smoothing for DLC calibration
-calib_dlc_fit_method        : "pchip"       # default fit method for DLC calibration: pchip|natural|poly
+calib_dlc_smoothing_k       : 300             # default smoothing for DLC calibration
+calib_dlc_fit_method        : "pchip"         # default fit method for DLC calibration: pchip|natural|poly
 calib_dlc_fit_degree         : 4              # default polynomial order for DLC calibration (if poly is chosen)
-calib_dlc_time_sd           : 0.10             # default time SD for DLC calibration
+calib_dlc_time_sd           : 0.15            # default time SD for DLC calibration
 calib_dlc_sd_floor          : 1.0e-3          # default SD floor
-calib_dlc_n_evals           : 2_000          # default number of eval points for DLC calibration
-calib_dle_ks_threshold      : 0.5         # default KS threshold for DLE calibration
+calib_dlc_n_evals           : 1_000           # default number of eval points for DLC calibration
+calib_dle_ks_threshold      : 0.5             # default KS threshold for DLE calibration
 calib_dle_sd_floor          : 1.0e-3          # default SD floor
 
 
 # ---- Surrogate & Random forest (active learning) ----
 surrogate_n_candidates              : 200_000
 surrogate_n_keep                    : 100
-surrogate_class_threshold_dlc       : 5
-surrogate_class_threshold_dle       : 3
-surrogate_prob_min_dlc              : 0.6
-surrogate_prob_min_dle              : 0.6
+surrogate_class_threshold_dlc       : 6
+surrogate_class_threshold_dle       : 4
+surrogate_prob_min_dlc              : 0.75
+surrogate_prob_min_dle              : 0.70
 surrogate_diversity_min_dist_dlc    : 0.18
 surrogate_diversity_min_dist_dle    : 0.18
-surrogate_exploit_ratio             : 0.6
+surrogate_exploit_ratio             : 0.65
 surrogate_jitter_std                : 0.03
 surrogate_pad_range                 : 0.05
-rf_n_estimators                     : 800
+rf_n_estimators                     : 1400
 rf_max_depth                        : null
-rf_min_samples_leaf                 : 20
+rf_min_samples_leaf                 : 30
 rf_max_features_clf                 : "sqrt"
-rf_max_features_reg                 : 0.44
+rf_max_features_reg                 : 0.5
 rf_importance_method                : "permutation"   # permutation|impurity
 rf_importance_n_repeats             : 10              # permutation repeats
 rf_importance_max_features          : "sqrt"
