@@ -241,16 +241,18 @@ def compute_scores(
     DLC scoring for a transient (rise-then-fall) curve.
 
     Components (all lower is better):
-    - Per-point chi^2-like distances at experimental timepoints (your original)
-    - Peak time/level penalties with Huber loss (robust to large outliers)
-    - Global shape mismatch: (1) your L1 area  and  (2) CRPS-like cumulative shape score
+    - Per-point chi^2-like distances at experimental timepoints with a time tolerance:
+      for each exp point, search ±time_sd in [0,1] and take the MIN standardized error.
+    - Peak time/level penalties with Huber loss (robust to outliers)
+    - Global shape mismatch: (1) L1 area  and  (2) CRPS-like cumulative shape score
     """
     def huber(e: np.ndarray | float, delta: float = 1.0) -> np.ndarray | float:
         ae = np.abs(e)
         return np.where(ae <= delta, 0.5 * ae**2, delta * (ae - 0.5 * delta))
 
-    n = fitted.size
-    denom = max(1, n - 1)
+    n = int(fitted.size)
+    n = max(n, 2)
+    denom = n - 1
     res: Dict[str, float] = {}
 
     # Experimental points
@@ -260,11 +262,24 @@ def compute_scores(
     if sd_floor > 0:
         sds = np.maximum(sds, sd_floor)
 
-    # Map experimental timepoints to fitted grid
-    idxs  = np.clip((t_frac * denom).astype(int), 0, n - 1)
-    hours = df_exp["time_hour"].to_numpy(dtype=int)
-    dists = ((fitted[idxs] - means) / (sds + 1e-9)) ** 2
+    # --- Windowed pointwise distances (time tolerance = ±time_sd) ---
+    # Convert half-window in fraction to bins; ensure at least 3 bins total
+    half_bins   = int(round(abs(time_sd) * denom))
+    total_bins  = max(2 * half_bins + 1, 3)
 
+    dists = np.empty_like(means, dtype=float)
+    for k, ti in enumerate(t_frac):
+        center = int(np.clip(round(ti * denom), 0, n - 1))
+        L = max(0, center - (total_bins // 2))
+        R = min(n, L + total_bins)
+        L = max(0, R - total_bins)  # recenter if we hit the right edge
+
+        sd_k = max(float(sds[k]), 1e-9)
+        err_window = ((fitted[L:R] - means[k]) / sd_k) ** 2
+        dists[k] = float(np.min(err_window))
+
+    # Store per-hour pointwise scores
+    hours = df_exp["time_hour"].to_numpy(dtype=int)
     for hr, d in zip(hours, dists):
         res[f"score_calib_{hr}_{n_hours}"] = float(d)
 
@@ -286,7 +301,7 @@ def compute_scores(
         res["score_peak_level"] = float("inf")
         res["score_peak_time"]  = float("inf")
 
-    # Sum of pointwise distances (kept for continuity)
+    # Sum of (windowed) pointwise distances
     res["score_pts_sum"] = float(np.sum(dists))
 
     # Global shape terms on a common grid in [0,1]
@@ -294,13 +309,14 @@ def compute_scores(
     exp_on_grid = np.interp(grid, t_frac, means, left=means[0], right=means[-1])
     exp_on_grid = np.clip(exp_on_grid, 0.0, 1.0)
 
-    # (1) Original L1 area
+    # (1) L1 area
     res["score_l1_area"] = float(np.trapz(np.abs(fitted - exp_on_grid), x=grid))
 
     # (2) CRPS-like cumulative shape score
     res["score_shape_crps"] = _crps_like_shape_score(fitted, exp_on_grid)
 
     return res
+
 
 # -----------------------------
 # Plot helpers (2D scatter + profile)
