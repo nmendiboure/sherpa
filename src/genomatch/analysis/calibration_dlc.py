@@ -871,8 +871,8 @@ def main(
             rf_n_jobs=int(rf_n_jobs)
         )
         out_rec = os.path.join(output_dir, f"dlc_surrogate_next_sims.tsv")
-        rec = utils.cast_param_types(rec)  # ensure types are correct
         rec.sort_values(by="prob_pass", ascending=False, inplace=True)
+        rec.drop_duplicates(keep="first", inplace=True)
         rec.to_csv(out_rec, sep="\t", index=False)
         print(f"[DLC] Wrote surrogate recommendations to {out_rec} (n={len(rec)})")
 
