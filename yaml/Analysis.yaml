@@ -1,5 +1,5 @@
 # ---- Which steps to run ----
-do_calib_dlc         : false
+do_calib_dlc         : true
 do_calib_dle         : true
 do_create_next_yaml  : true
 do_stats             : true
@@ -14,12 +14,12 @@ do_rf_shap_plots     : true
 do_rf_heatmap_plots  : true
 
 # ---- DLC / DLE calibration (curve fit + scoring) ----
-calib_dlc_smoothing_k       : 300             # default smoothing for DLC calibration
+calib_dlc_smoothing_k       : 50             # default smoothing for DLC calibration
 calib_dlc_fit_method        : "pchip"         # default fit method for DLC calibration: pchip|natural|poly
-calib_dlc_fit_degree         : 4              # default polynomial order for DLC calibration (if poly is chosen)
-calib_dlc_time_sd           : 0.15            # default time SD for DLC calibration
+calib_dlc_fit_degree        : 4               # default polynomial order for DLC calibration (if poly is chosen)
+calib_dlc_time_sd           : 0.07             # default time SD for DLC calibration
 calib_dlc_sd_floor          : 1.0e-3          # default SD floor
-calib_dlc_n_evals           : 1_000           # default number of eval points for DLC calibration
+calib_dlc_n_evals           : 2_000           # default number of eval points for DLC calibration
 calib_dle_sd_floor          : 1.0e-3          # default SD floor
 
 
@@ -33,15 +33,15 @@ surrogate_prob_min_dle              : 0.70
 surrogate_diversity_min_dist_dlc    : 0.18
 surrogate_diversity_min_dist_dle    : 0.18
 surrogate_exploit_ratio             : 0.65
-surrogate_jitter_std                : 0.03
-surrogate_pad_range                 : 0.05
-rf_n_estimators                     : 1400
+surrogate_jitter_std                : 0.12
+surrogate_pad_range                 : 0.08
+rf_n_estimators                     : 800
 rf_max_depth                        : null
-rf_min_samples_leaf                 : 30
+rf_min_samples_leaf                 : 15
 rf_max_features_clf                 : "sqrt"
 rf_max_features_reg                 : 0.5
 rf_importance_method                : "permutation"   # permutation|impurity
-rf_importance_n_repeats             : 10              # permutation repeats
+rf_importance_n_repeats             : 4              # permutation repeats
 rf_importance_max_features          : "sqrt"
 rf_parallel_mode                    : "across"        # across|within|auto
 rf_perm_share                       : 0.0             # keep 0.0 unless you really want
