@@ -463,7 +463,7 @@ def main(
             rf_n_jobs=rf_n_jobs,
         )
         # Snap to grid before export (safety)
-        sugg = utils.cast_param_types(sugg)
+        sugg.drop_duplicates(keep="first", inplace=True)
         sugg_path = os.path.join(output_dir, "dle_surrogate_next_sims.tsv")
         sugg.to_csv(sugg_path, sep="\t", index=False)
         out["surrogate_path"] = sugg_path
