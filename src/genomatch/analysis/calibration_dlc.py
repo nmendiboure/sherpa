@@ -532,7 +532,7 @@ def plot_profiles(
     vals = df.loc[:, x_labels].to_numpy(dtype=float, copy=False)
 
     # Subset for top-N (keep original order/head semantics)
-    df_top = df.head(top_n)
+    df_top = df.sort_values(by="score_total").head(top_n)
     vals_top = vals[:top_n, :]
 
     # --- Figure layout ---------------------------------------------------------
@@ -574,8 +574,8 @@ def plot_profiles(
     else:
         uids = df_top.index.to_numpy()
 
-    n_pass = df_top["n_pass"].to_numpy() if "n_pass" in df_top.columns else np.full(top_n, -1, dtype=int)
-    score_pts_sum = df_top["score_pts_sum"].to_numpy() if "score_pts_sum" in df_top.columns else np.full(top_n, np.nan, dtype=float)
+    n_pass = df_top["n_pass"].to_numpy()
+    score_pts_sum = df_top["score_total"].to_numpy()
 
     y_pos = 0.90
     line_h = 0.08
@@ -584,7 +584,7 @@ def plot_profiles(
         n_i = int(n_pass[i]) if not pd.isna(n_pass[i]) else -1
         s_i = float(score_pts_sum[i]) if not pd.isna(score_pts_sum[i]) else float("nan")
         ax_text.text(
-            0.0, y_pos - i * line_h, f"{uid_i:<8} n={n_i} s={s_i:.3f}",
+            0.0, y_pos - i * line_h, f"{uid_i:<8} pts={n_i} St={s_i:.3f}",
             fontsize=11, color=colors[i], va="top", ha="left", family="monospace"
         )
 
@@ -784,13 +784,14 @@ def main(
 
     # --- Auto-weights: inverse variance of normalized components ---
     weights = {
-        "score_pts_sum_norm"    : 0.20,
+        "score_pts_sum_norm"    : 0.15,
         "score_peak_time_norm"  : 0.15,
         "score_peak_level_norm" : 0.15,
         "score_l1_area_norm"    : 0.20,
         "score_shape_crps_norm" : 0.15,
-        "pen_pass_soft"         : 0.15,
+        "pen_pass_soft"         : 0.20,
     }
+
 
     comp_cols = list(weights.keys())
     df_fit["score_total_raw"] = sum(weights[c] * df_fit[c] for c in comp_cols)
