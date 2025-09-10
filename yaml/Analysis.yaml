@@ -14,7 +14,7 @@ do_rf_shap_plots     : true
 do_rf_heatmap_plots  : true
 
 # ---- DLC / DLE calibration (curve fit + scoring) ----
-calib_dlc_smoothing_k       : 50             # default smoothing for DLC calibration
+calib_dlc_smoothing_k       : 500             # default smoothing for DLC calibration
 calib_dlc_fit_method        : "pchip"         # default fit method for DLC calibration: pchip|natural|poly
 calib_dlc_fit_degree        : 4               # default polynomial order for DLC calibration (if poly is chosen)
 calib_dlc_time_sd           : 0.07             # default time SD for DLC calibration
@@ -26,10 +26,10 @@ calib_dle_sd_floor          : 1.0e-3          # default SD floor
 # ---- Surrogate & Random forest (active learning) ----
 surrogate_n_candidates              : 200_000
 surrogate_n_keep                    : 100
-surrogate_class_threshold_dlc       : 6
+surrogate_class_threshold_dlc       : 5
 surrogate_class_threshold_dle       : 4
-surrogate_prob_min_dlc              : 0.76
-surrogate_prob_min_dle              : 0.72
+surrogate_prob_min_dlc              : 0.75
+surrogate_prob_min_dle              : 0.70
 surrogate_diversity_min_dist_dlc    : 0.18
 surrogate_diversity_min_dist_dle    : 0.18
 surrogate_exploit_ratio             : 0.60
