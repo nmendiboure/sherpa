@@ -801,34 +801,49 @@ class Run(AbstractCommand):
                 by="uid", ascending=True
             ).reset_index(drop=True)
 
+            ## Save the full parameter space
+            df_space_path = os.path.join(path_to_outdir, "parameters_space.tsv")
             df_datasets.to_csv(
-                os.path.join(path_to_outdir, "parameters_space.tsv"),
+                df_space_path,
                 sep="\t",
                 index=False,
             )
+            print(f"Full simulation plan written to {df_space_path}", flush=True)
+
+            ## Save the completed parameter space (empty at this point)
+            df_complete_path = os.path.join(path_to_outdir, "completed_datasets.tsv")
+            df_datasets.head(0).to_csv(
+                df_complete_path,
+                sep="\t",
+                index=False
+            )
 
         else:
-            list_datasets       = None
-            list_hash           = None
-            n_cells             = None
-            cells_to_plots      = None
-            genome              = None
-            filament            = None
-            donors              = None
-            path_to_outdir      = None
-            superun             = False
-            n_managers          = 0
+            list_datasets           = None
+            list_hash               = None
+            n_cells                 = None
+            cells_to_plots          = None
+            genome                  = None
+            filament                = None
+            donors                  = None
+            path_to_outdir          = None
+            superun                 = False
+            n_managers              = 0
+            df_datasets             = pd.DataFrame()
+            df_complete_path        = None
 
-        list_datasets = COMM.bcast(list_datasets, root=0)
-        list_hash = COMM.bcast(list_hash, root=0)
-        n_cells = COMM.bcast(n_cells, root=0)
-        cells_to_plots = COMM.bcast(cells_to_plots, root=0)
-        genome = COMM.bcast(genome, root=0)
-        filament = COMM.bcast(filament, root=0)
-        donors = COMM.bcast(donors, root=0)
-        path_to_outdir = COMM.bcast(path_to_outdir, root=0)
-        superun = COMM.bcast(superun, root=0)
-        n_managers = COMM.bcast(n_managers, root=0)
+        list_datasets       = COMM.bcast(list_datasets, root=0)
+        list_hash           = COMM.bcast(list_hash, root=0)
+        n_cells             = COMM.bcast(n_cells, root=0)
+        cells_to_plots      = COMM.bcast(cells_to_plots, root=0)
+        genome              = COMM.bcast(genome, root=0)
+        filament            = COMM.bcast(filament, root=0)
+        donors              = COMM.bcast(donors, root=0)
+        path_to_outdir      = COMM.bcast(path_to_outdir, root=0)
+        superun             = COMM.bcast(superun, root=0)
+        n_managers          = COMM.bcast(n_managers, root=0)
+        df_datasets         = COMM.bcast(df_datasets, root=0)
+        df_complete_path    = COMM.bcast(df_complete_path , root=0)
 
         for dataset, uid in zip(list_datasets, list_hash):
             if RANK == 0:
@@ -921,6 +936,17 @@ class Run(AbstractCommand):
             if RANK == 0 and self.args["--compress"]:
                 ut.compress(folder=simulation_dir, rm=True)
                 ut.write_extract_script(os.path.join(path_to_outdir, "extract.sh"))
+
+            if RANK == 0:
+                row_to_write = df_datasets[df_datasets["uid"] == uid]
+                row_to_write.to_csv(
+                    df_complete_path,
+                    mode='a',
+                    header=False,
+                    sep='\t',
+                    index=False
+                )
+                print(f"UID {uid} marked as complete in {df_complete_path}", flush=True)
 
             if RANK == 0:
                 print(f"[DONE] :: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}")
