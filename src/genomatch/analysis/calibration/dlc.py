@@ -17,8 +17,7 @@ from scipy.signal import convolve
 from tqdm import tqdm
 
 import genomatch.utils as utils
-import genomatch.analysis.rf_toolbox as rf
-
+import genomatch.analysis.calibration.surrogate as sg
 
 # -----------------------------
 # Utilities & math helpers
@@ -853,7 +852,7 @@ def main(
     # Surrogate suggestions
     if do_surrogate:
         print("[DLC] Running surrogate search for next simulations recommendations …")
-        rec = rf.surrogate_suggest(
+        rec = sg.surrogate_suggest(
             df_fit=df_fit,
             param_cols=param_cols,
             n_estimators=n_estimators,
