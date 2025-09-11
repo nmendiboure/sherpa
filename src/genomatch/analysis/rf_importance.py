@@ -11,9 +11,6 @@ Random Forest regressors, with:
   anything relevant changes.
 - **Diagnostics**: PDP grid and SHAP summary plots per metric.
 - **Aggregated importance table** exported to TSV, plus optional heatmaps.
-- **Quantitative impact utilities** built on top of the persisted RFs:
-  local derivatives, elasticities, and counterfactual deltas for any baseline
-  parameter vector (per metric).
 
 Design goals
 ------------
