@@ -11,10 +11,10 @@ import pandas as pd
 import yaml
 from tqdm import tqdm
 
-import genomatch.analysis.calibration_dlc as calib_dlc
-import genomatch.analysis.calibration_dle as calib_dle
+import genomatch.analysis.calibration.dlc as calib_dlc
+import genomatch.analysis.calibration.dle as calib_dle
 import genomatch.analysis.regression as reg
-import genomatch.analysis.rf_toolbox as rf
+import genomatch.analysis.rf_importance as rf
 import genomatch.analysis.sobol as sobol
 import genomatch.analysis.stats as stats
 import genomatch.utils as utils

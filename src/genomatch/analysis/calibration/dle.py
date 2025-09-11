@@ -13,7 +13,7 @@ import pandas as pd
 from tqdm import tqdm
 
 # Project imports (keep your package paths)
-import genomatch.analysis.rf_toolbox as rf
+import genomatch.analysis.calibration.surrogate as sg
 import genomatch.utils as utils
 
 
@@ -442,7 +442,7 @@ def main(
     # Optional: surrogate suggestions (cast before scoring is handled inside rf.surrogate_suggest)
     out = {"scores_path": out_scores, "n_valid": int(n_valid)}
     if do_surrogate:
-        sugg = rf.surrogate_suggest(
+        sugg = sg.surrogate_suggest(
             df_fit=df_fit,
             param_cols=param_cols,
             n_candidates=n_candidates,
