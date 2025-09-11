@@ -538,7 +538,7 @@ def run(
             plot_heatmap=rf_plot_heatmap,
             plot_format=figure_format,
             pdp_top_k=rf_plot_pdp,
-            shap_n_samples=rf_shap_n_samples,
+            shap_sample=rf_shap_n_samples,
             # parallel
             metrics_n_jobs=plan_rf["metrics_n_jobs"],
             rf_n_jobs=plan_rf["rf_n_jobs"],
