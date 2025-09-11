@@ -94,10 +94,10 @@ def run(
     calib_dlc_fit_degree: int = 4,
     calib_dlc_n_evals: int = 100,
     do_stats: bool = True,
-    create_new_yaml: bool = True,
+    do_create_new_yaml: bool = True,
 
     # Random Forest
-    do_random_forest: bool = True,
+    do_rf_importance: bool = True,
     rf_n_estimators: int = 200,
     rf_max_depth: int = None,
     rf_min_samples_leaf: int = 5,
@@ -352,7 +352,7 @@ def run(
     # ---------------------------
     surrogate_dlc = join(dlc_calib_dir, "dlc_surrogate_next_sims.tsv")
     surrogate_dle = join(dle_calib_dir, "dle_surrogate_next_sims.tsv")
-    if create_new_yaml:
+    if do_create_new_yaml:
         print(f"[STEP {_step_}] Creating new YAML file from surrogate results…")
         utils.create_next_yaml_from_surrogate(
             surrogates_list=[surrogate_dlc, surrogate_dle],
@@ -508,7 +508,7 @@ def run(
     # ---------------------------
     # Random Forest (aggregated)
     # ---------------------------
-    if do_random_forest:
+    if do_rf_importance:
         print(f"[STEP {_step_}] Random Forest on aggregated stats")
         rf_common = dict(
             param_cols=changing_params_name,
