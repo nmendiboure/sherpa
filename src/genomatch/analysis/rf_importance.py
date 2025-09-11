@@ -118,7 +118,7 @@ def make_parallel_plan(
 # Plotting helpers (PDP and SHAP)
 # ============================================================================
 
-def _plot_pdp_grid(
+def _plot_pdp_1d_grid(
     model: Any,
     X: pd.DataFrame,
     features: List[str],
@@ -488,7 +488,7 @@ def _run_one_metric(
     shap_dir.mkdir(parents=True, exist_ok=True)
     if plot_pdp and pdp_top_k and pdp_top_k > 0:
         top_feats = order[:pdp_top_k]
-        _plot_pdp_grid(model, X, top_feats, metric, pdp_dir / f"pdp_{metric}.png")
+        _plot_pdp_1d_grid(model, X, top_feats, metric, pdp_dir / f"pdp_{metric}.png")
     if plot_shap:
         _plot_shap_summary(model, X, metric, shap_dir / f"shap_{metric}.png", shap_sample)
 
