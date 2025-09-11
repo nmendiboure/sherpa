@@ -126,7 +126,7 @@ def run(
     rf_pdp_top_n: int = 10,
     rf_parallel_mode: str = "across",
     rf_perm_share: float = 0.0,
-    rf_scale_inputs: bool = True,
+    rf_scale_inputs: bool = False,
     rf_random_state: int = 42,
     rf_force_retrain: bool = False,
 
@@ -533,11 +533,11 @@ def run(
             max_features=rf_importance_max_features,
             importance_method=rf_importance_method,
             n_repeats=rf_importance_n_repeats,
-            plot_pdp=rf_plot_pdp,
+            plot_pdp=rf_pdp_top_n,
             plot_shap=rf_plot_shap,
             plot_heatmap=rf_plot_heatmap,
             plot_format=figure_format,
-            pdp_top_k=rf_plot_pdp,
+            pdp_top_k=rf_pdp_top_n,
             shap_sample=rf_shap_n_samples,
             # parallel
             metrics_n_jobs=plan_rf["metrics_n_jobs"],
