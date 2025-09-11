@@ -125,10 +125,6 @@ def _plot_pdp_grid(
     metric_name: str,
     outpath: Path,
 ) -> None:
-    """Plot a grid of univariate Partial Dependence curves for `features`.
-
-    Saved to `outpath` as a PNG figure.
-    """
     if not features:
         return
     ncols = 3
