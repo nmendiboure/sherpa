@@ -142,6 +142,57 @@ def _plot_pdp_1d_grid(
     plt.close(fig)
 
 
+def _plot_pdp_2d_grid(
+    model: Any,
+    X: pd.DataFrame,
+    features: List[str],
+    metric_name: str,
+    outpath: Path,
+) -> None:
+    """
+    Plot 2D Partial Dependence Plots (PDP) for all pairs among the top features.
+
+    Parameters
+    ----------
+    model : Any
+        Trained Random Forest (or compatible estimator).
+    X : pd.DataFrame
+        Input feature matrix.
+    features : List[str]
+        Top features selected for PDP. Only the first 4 will be considered.
+    metric_name : str
+        Name of the target metric (used in plot titles).
+    outpath : Path
+        Where to save the figure.
+    """
+    if not features:
+        return
+    top_feats = features
+    # Build all unique pairs (a, b)
+    feat_pairs = [(top_feats[i], top_feats[j]) for i in range(len(top_feats)) for j in range(i + 1, len(top_feats))]
+
+    ncols = 3
+    nrows = (len(feat_pairs) + ncols - 1) // ncols
+    fig, axes = plt.subplots(nrows=nrows, ncols=ncols, figsize=(5.5 * ncols, 4.5 * nrows))
+    axes = axes.flatten()
+
+    # Use sklearn's PartialDependenceDisplay for 2D features
+    PartialDependenceDisplay.from_estimator(model, X, features=feat_pairs, ax=axes[: len(feat_pairs)], kind="average")
+
+    # Annotate titles with metric name and feature pair
+    for ax, (a, b) in zip(axes, feat_pairs):
+        ax.set_title(f"{metric_name} ~ {a} vs {b}")
+
+    # Hide unused subplots
+    for ax in axes[len(feat_pairs):]:
+        ax.set_visible(False)
+
+    fig.suptitle(f"2D Partial Dependence – {metric_name}", fontsize=14)
+    fig.tight_layout(rect=[0, 0, 1, 0.96])
+    fig.savefig(outpath, bbox_inches="tight")
+    plt.close(fig)
+
+
 def _plot_shap_summary(
     model: Any,
     X: pd.DataFrame,
@@ -487,8 +538,12 @@ def _run_one_metric(
     pdp_dir.mkdir(parents=True, exist_ok=True)
     shap_dir.mkdir(parents=True, exist_ok=True)
     if plot_pdp and pdp_top_k and pdp_top_k > 0:
-        top_feats = order[:pdp_top_k]
-        _plot_pdp_1d_grid(model, X, top_feats, metric, pdp_dir / f"pdp_{metric}.png")
+        top_feats_1d = order[:pdp_top_k]
+        top_feats_2d = order[:5]  # limit to top 5 for 2D plots
+        # 1D PDP plots
+        _plot_pdp_1d_grid(model, X, top_feats_1d, metric, pdp_dir / f"pdp_1d_{metric}.png")
+        # 2D PDP plots
+        _plot_pdp_2d_grid(model, X, top_feats_2d, metric, pdp_dir / f"pdp_2d_{metric}.png")
     if plot_shap:
         _plot_shap_summary(model, X, metric, shap_dir / f"shap_{metric}.png", shap_sample)
 
