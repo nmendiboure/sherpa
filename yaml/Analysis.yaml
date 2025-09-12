@@ -45,5 +45,5 @@ rf_importance_n_repeats             : 4              # permutation repeats
 rf_importance_max_features          : "sqrt"
 rf_parallel_mode                    : "across"        # across|within|auto
 rf_perm_share                       : 0.0             # keep 0.0 unless you really want
-rf_pdp_top_n                        : 6              # number of top features for PDP plots
+rf_pdp_top_n                        : 9              # number of top features for PDP plots
 rf_shap_n_samples                   : 2000            # number of samples for SHAP plots
