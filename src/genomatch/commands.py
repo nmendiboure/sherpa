@@ -12,6 +12,7 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 import yaml
+import time
 from docopt import docopt
 from mpi4py import MPI
 from numpy.lib.npyio import NpzFile
@@ -922,15 +923,11 @@ class Run(AbstractCommand):
             ]
 
             # Perform deletions
-            for flag, path, message, use_parallel, max_ranks in deletion_tasks:
-                if not to_keep[flag]:
-                    if RANK == 0:
+            if RANK == 0:
+                for flag, path, message, use_parallel, max_ranks in deletion_tasks:
+                    if not to_keep[flag]:
                         print(message, flush=True)
-                    if use_parallel:
-                        ut.parallel_rmtree(path, max_ranks)
-                    else:
-                        if RANK == 0:
-                            shutil.rmtree(path)
+                        ut.rmtree(path)
 
             # If compressing, do it only on the master node
             COMM.Barrier()
@@ -967,8 +964,9 @@ class Run(AbstractCommand):
     ):
         """Run the simulations for one dataset (one single parameter set)."""
         cell_verbose = False if superrun else True
-
+        time_start = None
         if RANK == 0:
+            time_start = time.time()
             now = datetime.now()
             dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
             print(f"[START] :: SIMU: {uid:>12} | {dt_string}", flush=True)
@@ -1017,6 +1015,9 @@ class Run(AbstractCommand):
             now = datetime.now()
             dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
             print(f"[ END ] :: SIMU: {uid:>12} | {dt_string}", flush=True)
+            time_end = time.time()
+            elapsed = time_end - time_start
+            print(f"[TIME ] :: SIMU: {uid:>12} took {elapsed:.1f} seconds", flush=True)
 
     @staticmethod
     def run_single_core(
