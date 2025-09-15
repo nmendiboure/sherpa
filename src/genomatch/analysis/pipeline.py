@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import gc
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from os.path import join
 from pathlib import Path
@@ -315,8 +316,12 @@ def run(
                 rf_n_jobs=plan_rf["rf_n_jobs"],
             )
             _step_ += 1
-        # Free DLC matrices (no longer needed)
-        del mat_dict
+
+    # # Free DLC matrices (no longer needed)
+    del mat_dict
+    gc.collect()
+    print("Freed DLC matrices from memory.")
+
 
     # ---------------------------
     # Calibration (DLE)
@@ -441,6 +446,8 @@ def run(
     # Free heavy dicts
     del stats_dict
     del dloops_dict
+    gc.collect()
+    print("Freed stats and dloops dicts from memory.")
 
     # ---------------------------
     # ANOVA (individual cells, sub‑sampled)
