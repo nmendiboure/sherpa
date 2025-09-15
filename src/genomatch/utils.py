@@ -9,6 +9,7 @@ import math
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tarfile
 import time
@@ -475,47 +476,38 @@ def merge_simulations(
         yaml.dump(lite_yaml_data, f, default_flow_style=False, sort_keys=False)
 
 
-def parallel_rmtree(path: str, max_ranks: int = 16):
-    comm = MPI.COMM_WORLD
-    rank = comm.Get_rank()
-    size = comm.Get_size()
+def rmtree(path: str):
+    # Check if the path exists to avoid unnecessary errors from 'rm'.
+    # os.path.lexists() is used to correctly handle broken symbolic links.
+    if not os.path.lexists(path):
+        print(f"[INFO] Path does not exist, nothing to delete: {path}")
+        return
 
-    all_items = []
-    if rank == 0:
-        start = time.time()
-        for root, dirs, files in os.walk(path, topdown=False):
-            for name in files:
-                all_items.append(os.path.join(root, name))
-            for name in dirs:
-                all_items.append(os.path.join(root, name))
-        print(f"[INFO] {len(all_items)} items to delete using {min(max_ranks, size)} ranks")
-    all_items = comm.bcast(all_items, root=0)
+    print(f"[INFO] Deleting : {path}", flush=True)
+    start_time = time.time()
 
-    # Work only if in allowed ranks
-    if rank < max_ranks:
-        # Active workers
-        items_for_me = [f for i, f in enumerate(all_items) if i % max_ranks == rank]
-        for f in items_for_me:
-            try:
-                os.remove(f) if os.path.isfile(f) else os.rmdir(f)
-            except Exception as e:
-                print(f"[RANK {rank}] Failed: {f} — {e}", flush=True)
+    try:
+        # Build the command. Using a list avoids shell injection vulnerabilities.
+        command = ["rm", "-rf", path]
 
-    else:
-        # Inactive ranks — do nothing
-        pass
+        # Execute the command.
+        # check=True will raise a CalledProcessError if 'rm' returns a non-zero exit code.
+        # This provides basic error handling.
+        subprocess.run(command, check=True)
 
-    # All ranks participate in barrier, even idle ones
-    comm.Barrier()
+        end_time = time.time()
+        duration_ms = (end_time - start_time) * 1000
+        print(f"[INFO] Successfully deleted. Took {duration_ms:.2f} ms.", flush=True)
 
-    if rank == 0:
-        try:
-            os.rmdir(path)
-            print(f"[INFO] Deleted root: {path}")
-        except Exception as e:
-            print(f"[RANK 0] Failed to delete root folder: {e}")
-        end = time.time()
-        print(f"[INFO] Parallel deletion completed in {(end - start) * 1_000: .4f} ms", flush=True)
+    except subprocess.CalledProcessError as e:
+        print(f"[ERROR] Failed to delete {path}. 'rm' command failed with exit code {e.returncode}.", flush=True)
+        print(f"[ERROR] Stderr: {e.stderr}", flush=True)
+    except FileNotFoundError:
+        # This can happen if the 'rm' command itself is not found in the system's PATH.
+        print("[ERROR] 'rm' command not found. This function requires a Unix-like environment.", flush=True)
+    except Exception as e:
+        # Catch any other unexpected errors.
+        print(f"[ERROR] An unexpected error occurred: {e}", flush=True)
 
 
 
