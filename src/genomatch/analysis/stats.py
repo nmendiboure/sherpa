@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import os
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from itertools import repeat
 from typing import Dict, Tuple
 from typing import List
 
@@ -414,29 +413,42 @@ def main(
         print("[ERROR] No common uid between stats_dict and dloops_dict.", flush=True)
         return
 
+    # Initialize dictionaries to store the results.
     res_dloop: Dict[int, dict] = {}
     res_recomb: Dict[int, dict] = {}
 
-    # Reduce scheduling overhead for many small tasks
-    chunksize = max(1, len(common_uids) // max(1, (num_workers * 8)))
+    # Use ProcessPoolExecutor for parallel execution.
+    with ProcessPoolExecutor(max_workers=num_workers) as executor:
+        # Submit all jobs to the pool. Each job will process one simulation.
+        futures = [
+            executor.submit(
+                process_single_stats,  # The new worker that reads files
+                uid,
+                stats_dict[uid],
+                dloops_dict[uid],
+                df_params,
+                changing_params,
+                donors,
+                n_cells
+            ) for uid in common_uids
+        ]
 
-    with ProcessPoolExecutor(max_workers=num_workers) as ex:
-        it = ex.map(
-            process_single_stats,
-            common_uids,
-            (stats_dict[u] for u in common_uids),
-            (dloops_dict[u] for u in common_uids),
-            repeat(df_params),
-            repeat(changing_params),
-            repeat(donors),
-            repeat(n_cells),
-            chunksize=chunksize,
-        )
+        # Create a progress bar with tqdm and process results as they are completed.
+        for future in tqdm(as_completed(futures), total=len(futures), desc="[STATS]".ljust(18), colour="blue", ncols=120):
+            try:
+                # Retrieve the result from the completed future.
+                uid, rec_dloop, rec_recomb = future.result()
 
-        for uid, rec_dloop, rec_recomb in it:
-            res_dloop[uid] = rec_dloop
-            res_recomb[uid] = rec_recomb
+                # Store the results in the dictionaries.
+                if rec_dloop is not None:
+                    res_dloop[uid] = rec_dloop
+                if rec_recomb is not None:
+                    res_recomb[uid] = rec_recomb
+            except Exception as e:
+                # It's good practice to handle potential errors from the worker processes.
+                print(f"A simulation failed to process with error: {e}")
 
+    # After all simulations are processed, create summary DataFrames by ranking the results.
     df_dloop_summary = utils.rank_simulations(
         records=res_dloop,
         criteria=[
