@@ -18,8 +18,15 @@ CPU=16
 source ~/miniforge3/etc/profile.d/conda.sh
 conda activate genomatch_env
 
-export NUMEXPR_MAX_THREADS=$NUMEXPR_MAX_THREADS
+export NUMEXPR_MAX_THREADS=$NUMEXPR_MAX_THREADS*042
 
-mpiexec --bind-to none --map-by core -np $CPU python3 $MAINPY run -f $FASTA -k $KMERUS -y $YAML -o $OUTDIR -A --combinatorial  --keep-all-stats
+mpiexec --bind-to none --map-by core -np $CPU python3 $MAINPY run \
+  -f $FASTA \
+  -k $KMERUS \
+  -y $YAML \
+  -o $OUTDIR \
+  -B 4000 \
+  -A \
+  --combinatorial
 
 
