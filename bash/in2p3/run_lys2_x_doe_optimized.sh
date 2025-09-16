@@ -26,7 +26,7 @@ EXISTING_PARAMS_LIST=(
 FINAL_OUTDIR="/sps/lbmc/nmendibo/genomatch-data/outputs"
 
 # TEMPORARY and FAST workspace on /scratch, unique to this job
-SCRATCH_WORKDIR="/scratch/${USER}/${SLURM_JOB_ID}"
+SCRATCH_WORKDIR="${TMPDIR}/${SLURM_JOB_ID}"
 
 
 # --- 2. ENVIRONMENT SETUP ---
