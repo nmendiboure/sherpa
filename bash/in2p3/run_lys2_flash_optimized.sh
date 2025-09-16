@@ -3,10 +3,10 @@
 #SBATCH --output=output_%j.log
 #SBATCH --error=error_%j.log
 #SBATCH --nodes=1
-#SBATCH --ntasks=32
+#SBATCH --ntasks=1
 #SBATCH --cpus-per-task=1
-#SBATCH --mem-per-cpu=4G
-#SBATCH --time=01:00:00
+#SBATCH --mem=5000
+#SBATCH --time=02:00:00
 #SBATCH --partition=flash
 
 # --- 1. PATH CONFIGURATION ---
@@ -48,9 +48,6 @@ CONDA_ROOT=/pbs/home/n/nmendiboure/miniforge3
 source $CONDA_ROOT/etc/profile.d/conda.sh
 conda activate genomatch_env
 
-export NUMEXPR_MAX_THREADS=64
-
-
 # --- 3. EXECUTE THE COMPUTATION ---
 
 echo "Starting genomatch simulation..."
@@ -63,7 +60,7 @@ for param_file in "${EXISTING_PARAMS_LIST[@]}"; do
 done
 
 # Run the script, with all output directed to /scratch
-mpiexec --bind-to core --map-by core -n ${SLURMS_NTASKS} python3 $MAINPY run \
+python3 $MAINPY run \
         -f $FASTA \
         -k $KMERUS \
         -y $YAML \
