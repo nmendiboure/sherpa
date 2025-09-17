@@ -6,26 +6,25 @@ import itertools
 import os
 import re
 import shutil
-import traceback
 from datetime import datetime
 
 import numpy as np
 import pandas as pd
 import yaml
-import time
 from docopt import docopt
 from mpi4py import MPI
 from numpy.lib.npyio import NpzFile
 from scipy.stats import qmc
 
 import genomatch.aggregate as ag
+import genomatch.analysis.pipeline as pipe
 import genomatch.classes.donor as dn
 import genomatch.classes.filament as fl
 import genomatch.classes.genome as ge
 import genomatch.classes.simulation as sm
 import genomatch.kmerization as km
+import genomatch.orchestrator as orc
 import genomatch.utils as ut
-import genomatch.analysis.pipeline as pipe
 
 # MPI
 COMM = MPI.COMM_WORLD
@@ -36,6 +35,9 @@ WORK_REQUEST = 1
 WORK = 2
 TERMINATE = 3
 ERROR = 4
+
+
+
 
 
 def sanitize_param(k, v):
@@ -688,8 +690,9 @@ class Run(AbstractCommand):
     Run the simulations with MPI on the number of cells.
 
     Usage:
-        run  -f FASTA -k KMERUS -o OUTPUT -y YAML [-A] [-B INT] [-C] [--combinatorial]
-        [-E DATAFRAME...] [-M MANAGERS] [-S]
+        run  -f FASTA -k KMERUS -o OUTPUT -y YAML
+        [-A] [-B INT] [-C] [--combinatorial]
+        [-E DATAFRAME...] [-M MANAGERS] [-S] [-P]
         [--keep-all] [--keep-all-traj] [--keep-all-stats] [--keep-all-occupancy]
 
 
@@ -733,6 +736,10 @@ class Run(AbstractCommand):
 
         -M, --managers MANAGERS                 Number of managers for the MPI super run [default: 4]
 
+        -P, --parallelize-on                    Choose to parallelize over cells (replicate of a same dataset)
+                                                or over datasets themselves.
+
+
         -S, --super                             Use the MPI super run
                                                 MPI super run is a hierarchical MPI run: Master -> Managers -> Workers
                                                 Classical MPI run is Master -> Workers
@@ -745,6 +752,8 @@ class Run(AbstractCommand):
             yaml_data, genome, filament, donors, ksize, binning, path_to_outdir = (
                 prepare_simulation_data(self.args)
             )
+
+            parallelize_on = self.args["--parallelize-on"]
             combinatorial_mode = self.args["--combinatorial"]
 
             if combinatorial_mode:
@@ -833,6 +842,7 @@ class Run(AbstractCommand):
             n_managers              = 0
             df_datasets             = pd.DataFrame()
             df_complete_path        = None
+            parallelize_on          = None
 
         list_datasets       = COMM.bcast(list_datasets, root=0)
         list_hash           = COMM.bcast(list_hash, root=0)
@@ -846,440 +856,22 @@ class Run(AbstractCommand):
         n_managers          = COMM.bcast(n_managers, root=0)
         df_datasets         = COMM.bcast(df_datasets, root=0)
         df_complete_path    = COMM.bcast(df_complete_path , root=0)
+        parallelize_on      = COMM.bcast(parallelize_on, root=0)
 
-        for dataset, uid in zip(list_datasets, list_hash):
-            if RANK == 0:
-                print(f"Simulation {uid} started", flush=True)
-                simulation_dir = os.path.join(path_to_outdir, f"{uid}")
-                data_dirs: dict[str, str] = {
-                    "simu": simulation_dir,
-                    "records": os.path.join(simulation_dir, "records"),
-                    "trajs": os.path.join(simulation_dir, "records", "trajectories"),
-                    "stats": os.path.join(simulation_dir, "records", "statistics"),
-                    "occup": os.path.join(simulation_dir, "records", "occupancy"),
-                    "plots": os.path.join(simulation_dir, "plots")
-                }
+        orchestrator = orc.SimulationsOrchestrator(
+            args=self.args,
+            list_datasets=list_datasets,
+            list_hash=list_hash,
+            n_cells=n_cells,
+            cells_to_plots=cells_to_plots,
+            genome=genome,
+            filament=filament,
+            donors=donors,
+            path_to_outdir=path_to_outdir,
+            superun=superun,
+            n_managers=n_managers,
+            df_datasets=df_datasets,
+            df_complete_path=df_complete_path,
+        )
 
-                for _, path in data_dirs.items():
-                    os.makedirs(path, exist_ok=True)
-
-            else:
-                data_dirs = {}
-            
-            data_dirs = COMM.bcast(data_dirs, root=0)
-            simulation_dir = data_dirs["simu"]
-            trajs_dir = data_dirs["trajs"]
-            stats_dir = data_dirs["stats"]
-            occup_dir = data_dirs["occup"]
-            
-            Run.run_one_dataset(
-                n_cells=n_cells,
-                cells_to_plots=cells_to_plots,
-                dataset=dataset,
-                uid=uid,
-                genome=genome,
-                filament=filament,
-                donors=donors,
-                directories=data_dirs,
-                superrun=superun,
-                n_managers=n_managers
-            )
-
-            if RANK == 0:
-                print(f"Simulation {uid} done. {n_cells} all completed", flush=True)
-
-
-            if self.args["--aggregate"]:
-                ag.main(
-                    simu_dir=simulation_dir,
-                    plots_list=[
-                        "bins_contacts_aggregated",
-                        "bins_contacts_dloops_aggregated",
-                        "dlc_aggregated",
-                        "dloops_sizes_hist",
-                        "dloops_period_hist",
-                        "dloops_bins_hist",
-                    ],
-                    convolutions=dataset["plotting"]["convolutions"],
-                    plot_format=dataset["plotting"]["plot_format"],
-                    force=True,
-                )
-
-            if RANK == 0:
-                print(f"Aggregation done for {uid}", flush=True)
-
-            # Define what to keep
-            to_keep = {
-                "--keep-all-traj": self.args["--keep-all"] or self.args["--keep-all-traj"],
-                "--keep-all-stats": self.args["--keep-all"] or self.args["--keep-all-stats"],
-                "--keep-all-occupancy": self.args["--keep-all"] or self.args["--keep-all-occupancy"]
-            }
-
-            # Define paths and deletion logic
-            deletion_tasks = [
-                ("--keep-all-traj", trajs_dir, "Removing individual trajectories", True, 24),
-                ("--keep-all-stats", stats_dir, "Removing individual statistics", True, 12),
-                ("--keep-all-occupancy", occup_dir, "Removing individual occupancy", False, 0)
-            ]
-
-            # Perform deletions
-            if RANK == 0:
-                for flag, path, message, use_parallel, max_ranks in deletion_tasks:
-                    if not to_keep[flag]:
-                        print(message, flush=True)
-                        ut.rmtree(path)
-
-            # If compressing, do it only on the master node
-            COMM.Barrier()
-            if RANK == 0 and self.args["--compress"]:
-                ut.compress(folder=simulation_dir, rm=True)
-                ut.write_extract_script(os.path.join(path_to_outdir, "extract.sh"))
-
-            if RANK == 0:
-                row_to_write = df_datasets[df_datasets["uid"] == uid]
-                row_to_write.to_csv(
-                    df_complete_path,
-                    mode='a',
-                    header=False,
-                    sep='\t',
-                    index=False
-                )
-                print(f"UID {uid} marked as complete in {df_complete_path}", flush=True)
-
-            if RANK == 0:
-                print(f"[DONE] :: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}")
-
-    @staticmethod
-    def run_one_dataset(
-            n_cells,
-            cells_to_plots,
-            dataset,
-            uid,
-            genome,
-            filament,
-            donors,
-            directories,
-            superrun=False,
-            n_managers=4,
-    ):
-        """Run the simulations for one dataset (one single parameter set)."""
-        cell_verbose = False if superrun else True
-        time_start = None
-        if RANK == 0:
-            time_start = time.time()
-            now = datetime.now()
-            dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
-            print(f"[START] :: SIMU: {uid:>12} | {dt_string}", flush=True)
-
-        if SIZE == 1:
-            Run.run_single_core(
-                n_cells=n_cells,
-                cells_to_plots=cells_to_plots,
-                dataset=dataset,
-                uid=uid,
-                genome=genome,
-                filament=filament,
-                donors=donors,
-                directories=directories,
-                verbose=cell_verbose
-            )
-
-        elif superrun:
-            Run.run_mpi_super(
-                n_cells=n_cells,
-                cells_to_plots=cells_to_plots,
-                dataset=dataset,
-                uid=uid,
-                genome=genome,
-                filament=filament,
-                donors=donors,
-                directories=directories,
-                n_managers=n_managers,
-                verbose=cell_verbose
-            )
-        
-        else:
-            Run.run_mpi(
-                n_cells=n_cells,
-                cells_to_plots=cells_to_plots,
-                dataset=dataset,
-                uid=uid,
-                genome=genome,
-                filament=filament,
-                donors=donors,
-                directories=directories,
-                verbose=cell_verbose
-            )
-
-        if RANK == 0:
-            now = datetime.now()
-            dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
-            print(f"[ END ] :: SIMU: {uid:>12} | {dt_string}", flush=True)
-            time_end = time.time()
-            elapsed = time_end - time_start
-            print(f"[TIME ] :: SIMU: {uid:>12} took {elapsed:.1f} seconds", flush=True)
-
-    @staticmethod
-    def run_single_core(
-            n_cells,
-            cells_to_plots,
-            dataset,
-            uid,
-            genome,
-            filament,
-            donors,
-            directories,
-            verbose
-    ):
-        """Run the simulations without MPI, single core."""
-        for cell in range(n_cells):
-            plot_cell = cell in cells_to_plots
-            my_simu: sm.Simu = sm.Simu(
-                cell_id=cell,
-                rank=RANK,
-                uid=uid,
-                dataset=dataset,
-                genome=genome,
-                filament=filament,
-                donors=donors,
-                directories=directories,
-                make_plot=plot_cell,
-                verbose=verbose
-            )
-            my_simu.run()
-
-
-    @staticmethod
-    def run_mpi(
-            n_cells,
-            cells_to_plots,
-            dataset,
-            uid,
-            genome,
-            filament,
-            donors,
-            directories,
-            verbose,
-    ):
-        """Run the simulations with MPI on the number of cells."""
-        status = MPI.Status()
-        if RANK == 0:
-
-            task_list = list(range(n_cells))
-            num_workers = SIZE - 1
-            closed_workers = 0
-
-            print("[ MPI ] :: Master is RANK 0", flush=True)
-            print(f"[ MPI ] :: Number of workers: {num_workers}", flush=True)
-
-            while closed_workers < num_workers:
-                data = COMM.recv(source=MPI.ANY_SOURCE, tag=MPI.ANY_TAG, status=status)
-                source = status.Get_source()
-                tag = status.Get_tag()
-
-                if tag == WORK_REQUEST:
-                    if task_list:
-                        next_task = task_list.pop(0)
-                        COMM.send(next_task, dest=source, tag=WORK)
-                    else:
-                        COMM.send(None, dest=source, tag=TERMINATE)
-
-                elif tag == TERMINATE:
-                    closed_workers += 1
-
-                elif tag == ERROR:
-                    print(f"[ MPI ] :: Worker {source} crashed with traceback:\n {data}", flush=True)
-
-
-        else:
-            while True:
-                try:
-                    COMM.send(None, dest=0, tag=WORK_REQUEST)
-                    task = COMM.recv(source=0, tag=MPI.ANY_TAG, status=status)
-                    tag = status.Get_tag()
-
-                    if tag == WORK:
-                        cell = task
-                        plot_cell = cell in cells_to_plots
-                        my_simu: sm.Simu = sm.Simu(
-                            cell_id=cell,
-                            rank=RANK,
-                            uid=uid,
-                            dataset=dataset,
-                            genome=genome,
-                            filament=filament,
-                            donors=donors,
-                            directories=directories,
-                            make_plot=plot_cell,
-                            verbose=verbose,
-                        )
-                        my_simu.run()
-                    elif tag == TERMINATE:
-                        COMM.send(None, dest=0, tag=TERMINATE)
-                        break
-
-                except (RuntimeError, ValueError, TypeError):
-                    full_trace = traceback.format_exc()
-                    COMM.send(full_trace, dest=0, tag=ERROR)
-                    break
-
-        COMM.Barrier()
-
-
-    @staticmethod
-    def run_mpi_super(
-            n_cells,
-            cells_to_plots,
-            dataset,
-            uid,
-            genome,
-            filament,
-            directories,
-            donors,
-            n_managers,
-            verbose
-    ):
-        """
-        Hierarchical MPI run: Master -> Managers -> Workers
-        where the last manager is assigned any leftover ranks so that no rank is lost.
-        """
-        status = MPI.Status()
-
-        if RANK == 0:
-            # ========== SUPER MASTER ==========
-            print("[ MPI ] Super-Master is RANK: 0", flush=True)
-
-            # Decide how many managers you want (dynamically or fixed).
-            n_managers = min(n_managers, SIZE - 1)
-            print(f"[ MPI ] Got {n_managers} Managers", flush=True)
-
-            # Build a list of all ranks 1..SIZE-1 (excluding master rank 0).
-            all_ranks = list(range(1, SIZE))
-            # The first n_managers from that list become managers.
-            manager_ranks = all_ranks[:n_managers]
-            # The remaining ranks become potential workers.
-            workers_left = all_ranks[n_managers:]
-
-            print(f"[ MPI ] Got {len(workers_left)} Workers", flush=True)
-
-            # We partition the cells to simulate (0..n_cells-1) into n_managers sublists.
-            tasks_per_manager = np.array_split(list(range(n_cells)), n_managers)
-
-            # Distribute each sublist to each manager.
-            for manager_idx, mgr_rank in enumerate(manager_ranks):
-                manager_tasks = tasks_per_manager[manager_idx].tolist()
-                COMM.send(manager_tasks, dest=mgr_rank, tag=WORK)
-                print(f"[ MPI ] Sent {len(manager_tasks)} tasks to Manager {manager_idx} (RANK: {mgr_rank})", flush=True)
-
-            # Wait for all managers to finish.
-            for manager_idx, mgr_rank in enumerate(manager_ranks):
-                COMM.recv(source=mgr_rank, tag=TERMINATE)
-
-        else:
-            # ========== ANY RANK != 0: AM I MANAGER OR WORKER? ==========
-
-            # We replicate the same logic to determine which ranks are managers, which are workers.
-            n_managers = min(n_managers, SIZE - 1)
-            all_ranks = list(range(1, SIZE))
-            manager_ranks = all_ranks[:n_managers]
-            workers_left = all_ranks[n_managers:]
-
-            # Check if I'm a manager.
-            if RANK in manager_ranks:
-                # ========== MANAGER ==========
-                my_manager_id = manager_ranks.index(RANK)
-
-                # We split the worker pool (workers_left) into n_managers groups.
-                # The final group may get extra leftover ranks if SIZE-1 isn't a multiple of n_managers.
-                workers_sublists = np.array_split(workers_left, n_managers)
-                my_workers = workers_sublists[my_manager_id].tolist()
-
-                # Receive my tasks from the super-master (rank 0).
-                manager_tasks_list = COMM.recv(source=0, tag=WORK)
-                print(
-                    f"[ MPI ] MANAGER {my_manager_id} RANK {RANK} received {len(manager_tasks_list)} tasks for workers {my_workers}", flush=True
-                )
-
-                tasks = manager_tasks_list.copy()
-                closed_workers = 0
-                num_workers = len(my_workers)
-
-                # This manager loops until all its workers have terminated (closed_workers == num_workers).
-                while closed_workers < num_workers:
-                    data = COMM.recv(source=MPI.ANY_SOURCE, tag=MPI.ANY_TAG, status=status)
-                    source = status.Get_source()
-                    tag = status.Get_tag()
-
-                    if tag == WORK_REQUEST:
-                        if tasks:
-                            next_task = tasks.pop(0)
-                            COMM.send(next_task, dest=source, tag=WORK)
-                        else:
-                            COMM.send(None, dest=source, tag=TERMINATE)
-
-                    elif tag == TERMINATE:
-                        closed_workers += 1
-
-                    elif tag == ERROR:
-                        print(
-                            f"[ MPI ] MANAGER {my_manager_id}, Worker {source} crashed:\n{data}", flush=True
-                        )
-
-                # Inform the super-master that I'm done.
-                COMM.send(None, dest=0, tag=TERMINATE)
-                print(f"[ MPI ] MANAGER {my_manager_id} RANK: {RANK} DONE.", flush=True)
-
-            else:
-                # ========== WORKER ==========
-                # Find which manager I'm assigned to. We'll again do the array_split logic.
-                workers_sublists = np.array_split(workers_left, n_managers)
-                my_manager_id = None
-                for i, sublst in enumerate(workers_sublists):
-                    if RANK in sublst:
-                        my_manager_id = i
-                        break
-
-                if my_manager_id is None:
-                    # If for some reason we didn't find a manager,
-                    # let's just exit gracefully. (Shouldn't happen in normal usage.)
-                    print(f"[ MPI ] RANK: {RANK} not assigned to any manager, skipping...", flush=True)
-                    COMM.Barrier()
-                    return
-
-                my_manager_rank = manager_ranks[my_manager_id]
-
-                # Worker loop: request tasks, run simulation, etc.
-                try:
-                    while True:
-                        COMM.send(None, dest=my_manager_rank, tag=WORK_REQUEST)
-                        task = COMM.recv(source=my_manager_rank, tag=MPI.ANY_TAG, status=status)
-                        tag = status.Get_tag()
-
-                        if tag == WORK:
-                            cell = task
-                            plot_cell = cell in cells_to_plots
-
-                            my_simu = sm.Simu(
-                                cell_id=cell,
-                                rank=RANK,
-                                uid=uid,
-                                dataset=dataset,
-                                genome=genome,
-                                filament=filament,
-                                donors=donors,
-                                directories=directories,
-                                make_plot=plot_cell,
-                                verbose=verbose,
-                            )
-                            my_simu.run()
-
-                        elif tag == TERMINATE:
-                            COMM.send(None, dest=my_manager_rank, tag=TERMINATE)
-                            break
-
-                except (RuntimeError, ValueError, TypeError):
-                    full_trace = traceback.format_exc()
-                    COMM.send(full_trace, dest=my_manager_rank, tag=ERROR)
-
-        # Make sure everyone reaches this point before exiting.
-        COMM.Barrier()
+        orchestrator.run()
