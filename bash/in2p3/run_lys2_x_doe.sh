@@ -2,11 +2,11 @@
 #SBATCH --job-name=genomatch_job                      # Job name
 #SBATCH --output=output_%j.log                        # Standard output log (%j is replaced with the jobID)
 #SBATCH --error=error_%j.log                          # Standard error log
-#SBATCH --nodes=2
-#SBATCH --ntasks=72
+#SBATCH --nodes=3
+#SBATCH --ntasks=148
 #SBATCH --cpus-per-task=1
 #SBATCH --mem-per-cpu=4G
-#SBATCH --time=3-02:00:00
+#SBATCH --time=3-00:00:00
 #SBATCH --partition=hpc
 
 # Set home directory and data directories
@@ -16,7 +16,6 @@ KMERUS=/sps/lbmc/nmendibo/genomatch-data/inputs/S288c-Lys2_kmerus_k8_5000bp.npz
 OUTDIR=/scratch/nmendibo/genomatch-data/outputs/
 MAINPY=/sps/lbmc/nmendibo/genomatch-src/src/genomatch/main.py
 
-export NUMEXPR_MAX_THREADS=64
 
 # Activate the conda environment
 CONDA_ROOT=/pbs/home/n/nmendiboure/miniforge3
@@ -35,9 +34,9 @@ mpiexec --bind-to core --map-by core -n ${SLURM_NTASKS} python3 $MAINPY run \
         -y $YAML \
         -o $OUTDIR \
         -A \
-        -B 4600 \
+        -B 6000 \
         -S \
-        -M 4 \
+        -M 6 \
         -C \
         --combinatorial \
         -E /sps/lbmc/nmendibo/genomatch-data/inputs/parameters-space-merged-150925.tsv
