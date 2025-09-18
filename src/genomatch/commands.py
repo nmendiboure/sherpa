@@ -6,6 +6,7 @@ import itertools
 import os
 import re
 import shutil
+import time
 from datetime import datetime
 
 import numpy as np
@@ -342,6 +343,9 @@ class Aggregate(AbstractCommand):
             plot_format=format_,
             force=force,
         )
+
+        if RANK == 0:
+            print(f"[DONE] Aggregation completed.")
 
 
 class Analyse(AbstractCommand):

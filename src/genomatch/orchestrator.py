@@ -60,11 +60,20 @@ class SimulationsOrchestrator:
         self.df_complete_path: str      = df_complete_path
 
 
+        self._parallize_on              = args["--parallelize-on"]
+        self._aggregate                 = args["--aggregate"]
+        self._compress                  = args["--compress"]
+        self._keep_all                  = args["--keep-all"]
+        self._keep_all_traj             = args["--keep-all-traj"]
+        self._keep_all_stats            = args["--keep-all-stats"]
+        self._keep_all_occupancy        = args["--keep-all-occupancy"]
+        self._verbose: bool             = False
+
     def run(self):
-        if self.args["--parallelize-on"] == "cells":
+        if  self._parallize_on == "cells":
             self._parallelize_on_cells()
 
-        elif self.args["--parallelize-on"]  == "datasets":
+        elif self._parallize_on  == "datasets":
             self._parallelize_on_datasets()
 
         else:
@@ -101,6 +110,7 @@ class SimulationsOrchestrator:
             ###########################################################################
             # MPI SUPER HIERARCHICAL MASTER/MANAGER/WORKERS
             ###########################################################################
+            self._verbose = False
             if self.superun:
                 pass
 
@@ -232,7 +242,7 @@ class SimulationsOrchestrator:
                                         donors      =self.donors,
                                         directories =data_dirs,
                                         make_plot   =plot_cell,
-                                        verbose     =False,
+                                        verbose     =self._verbose,
                                     )
                                     my_simu.run()
 
@@ -253,6 +263,7 @@ class SimulationsOrchestrator:
 
             elif not self.superun and SIZE > 1:
                 status = MPI.Status()
+                self._verbose = True
                 if RANK == 0:
 
                     task_list = list(range(self.n_cells))
@@ -301,7 +312,7 @@ class SimulationsOrchestrator:
                                     donors=self.donors,
                                     directories=data_dirs,
                                     make_plot=plot_cell,
-                                    verbose=True,
+                                    verbose=self._verbose,
                                 )
                                 my_simu.run()
                             elif tag == TERMINATE:
@@ -338,9 +349,6 @@ class SimulationsOrchestrator:
                     plot_format=dataset["plotting"]["plot_format"],
                     force=True,
                 )
-
-            if RANK == 0:
-                print(f"Aggregation done for {uid}", flush=True)
 
             # Define what to keep
             to_keep = {
@@ -384,9 +392,161 @@ class SimulationsOrchestrator:
                 print(f"[DONE] :: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}")
 
     def _parallelize_on_datasets(self):
-        pass
+        """
+        Distribute *datasets* across ranks and run all cells of each assigned dataset locally.
+        Mirrors `_parallelize_on_cells` but flips the parallelization axis.
+        Supports both hierarchical "super" MPI (super-master / managers / workers) and classic MPI.
+        """
+        n_datasets = len(self.list_datasets)
+        if n_datasets == 0:
+            if RANK == 0:
+                print("[WARN] No datasets to run", flush=True)
+            return
+
+        if RANK == 0:
+            print(f"[INFO] Parallelizing on datasets: {n_datasets} dataset(s) to run", flush=True)
+
+        ###########################################################################
+        # MPI CLASSIC MASTER/WORKERS (NO NEED FOR SUPER-HIERARCHY HERE)
+        ###########################################################################
+        if SIZE > 1:
+            self._verbose = False
+            status = MPI.Status()
+            if RANK == 0:
+                task_list = list(range(n_datasets))
+                num_workers = SIZE - 1
+                closed_workers = 0
+
+                print("[ MPI ] :: Master is RANK 0", flush=True)
+                print(f"[ MPI ] :: Number of workers: {num_workers}", flush=True)
+
+                while closed_workers < num_workers:
+                    data = COMM.recv(source=MPI.ANY_SOURCE, tag=MPI.ANY_TAG, status=status)
+                    source = status.Get_source()
+                    tag = status.Get_tag()
+
+                    if tag == WORK_REQUEST:
+                        if task_list:
+                            next_task = task_list.pop(0)
+                            COMM.send(next_task, dest=source, tag=WORK)
+                        else:
+                            COMM.send(None, dest=source, tag=TERMINATE)
+                    elif tag == TERMINATE:
+                        closed_workers += 1
+                    elif tag == ERROR:
+                        print(f"[ MPI ] :: Worker {source} crashed with traceback:\n {data}", flush=True)
+
+            else:
+                while True:
+                    try:
+                        COMM.send(None, dest=0, tag=WORK_REQUEST)
+                        task = COMM.recv(source=0, tag=MPI.ANY_TAG, status=status)
+                        tag = status.Get_tag()
+
+                        if tag == WORK:
+                            i = task
+                            dataset = self.list_datasets[i]
+                            uid     = self.list_hash[i]
+
+                            simulation_dir = os.path.join(self.path_to_outdir, f"{uid}")
+                            data_dirs: dict[str, str] = {
+                                "simu":     simulation_dir,
+                                "records":  os.path.join(simulation_dir, "records"),
+                                "trajs":    os.path.join(simulation_dir, "records", "trajectories"),
+                                "stats":    os.path.join(simulation_dir, "records", "statistics"),
+                                "occup":    os.path.join(simulation_dir, "records", "occupancy"),
+                                "plots":    os.path.join(simulation_dir, "plots")
+                            }
+                            for _, path in data_dirs.items():
+                                os.makedirs(path, exist_ok=True)
+
+                            print(f"Simulation {uid} started (RANK {RANK})", flush=True)
+
+                            for cell in range(self.n_cells):
+                                plot_cell = cell in self.cells_to_plots
+                                my_simu: sm.Simu = sm.Simu(
+                                    cell_id=cell,
+                                    rank=RANK,
+                                    uid=uid,
+                                    dataset=dataset,
+                                    genome=self.genome,
+                                    filament=self.filament,
+                                    donors=self.donors,
+                                    directories=data_dirs,
+                                    make_plot=plot_cell,
+                                    verbose=self._verbose,
+                                )
+                                my_simu.run()
+
+                            trajs_dir = data_dirs["trajs"]
+                            stats_dir = data_dirs["stats"]
+                            occup_dir = data_dirs["occup"]
+
+                            if self.args["--aggregate"]:
+                                ag.main(
+                                    simu_dir=simulation_dir,
+                                    plots_list=[
+                                        "bins_contacts_aggregated",
+                                        "bins_contacts_dloops_aggregated",
+                                        "dlc_aggregated",
+                                        "dloops_sizes_hist",
+                                        "dloops_period_hist",
+                                        "dloops_bins_hist",
+                                    ],
+                                    convolutions=dataset["plotting"]["convolutions"],
+                                    plot_format=dataset["plotting"]["plot_format"],
+                                    force=True,
+                                    use_mpi=False
+                                )
+
+                            to_keep = {
+                                "--keep-all-traj": self.args["--keep-all"] or self.args["--keep-all-traj"],
+                                "--keep-all-stats": self.args["--keep-all"] or self.args["--keep-all-stats"],
+                                "--keep-all-occupancy": self.args["--keep-all"] or self.args["--keep-all-occupancy"]
+                            }
+                            deletion_tasks = [
+                                ("--keep-all-traj", trajs_dir),
+                                ("--keep-all-stats", stats_dir),
+                                ("--keep-all-occupancy", occup_dir),
+                            ]
+                            for flag, path in deletion_tasks:
+                                if not to_keep[flag]:
+                                    ut.rmtree(path)
+
+                            if self.args["--compress"]:
+                                ut.compress(folder=simulation_dir, rm=True)
+                                ut.write_extract_script(os.path.join(self.path_to_outdir, "extract.sh"))
+
+                            row_to_write = self.df_datasets[self.df_datasets["uid"] == uid]
+                            row_to_write.to_csv(
+                                self.df_complete_path,
+                                mode='a',
+                                header=False,
+                                sep='\t',
+                                index=False
+                            )
+                            print(f"UID {uid} marked as complete in {self.df_complete_path}", flush=True)
+                            print(f"Simulation {uid} done. {self.n_cells} all completed", flush=True)
+
+                        elif tag == TERMINATE:
+                            COMM.send(None, dest=0, tag=TERMINATE)
+                            break
+
+                    except (RuntimeError, ValueError, TypeError):
+                        full_trace = traceback.format_exc()
+                        COMM.send(full_trace, dest=0, tag=ERROR)
+                        break
+
+            COMM.Barrier()
+            return  # end classic MPI
+
+        ###########################################################################
+        # FALLBACK: SIZE == 1 (shouldn't happen here because _run_sequential exists)
+        ###########################################################################
+        self._run_sequential()
 
     def _run_sequential(self):
+        self._verbose = True
         for dataset, uid in zip(self.list_datasets, self.list_hash):
             print(f"Simulation {uid} started", flush=True)
             simulation_dir = os.path.join(self.path_to_outdir, f"{uid}")
@@ -415,7 +575,7 @@ class SimulationsOrchestrator:
                     donors=self.donors,
                     directories=data_dirs,
                     make_plot=plot_cell,
-                    verbose=True
+                    verbose=self._verbose
                 )
                 my_simu.run()
 
