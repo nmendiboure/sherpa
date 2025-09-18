@@ -692,7 +692,7 @@ class Run(AbstractCommand):
     Usage:
         run  -f FASTA -k KMERUS -o OUTPUT -y YAML
         [-A] [-B INT] [-C] [--combinatorial]
-        [-E DATAFRAME...] [-M MANAGERS] [-S] [-P]
+        [-E DATAFRAME...] [-M MANAGERS] [-S] [--parallelize-on ON]
         [--keep-all] [--keep-all-traj] [--keep-all-stats] [--keep-all-occupancy]
 
 
@@ -736,7 +736,7 @@ class Run(AbstractCommand):
 
         -M, --managers MANAGERS                 Number of managers for the MPI super run [default: 4]
 
-        -P, --parallelize-on                    Choose to parallelize over cells (replicate of a same dataset)
+        -P ON, --parallelize-on ON              Choose to parallelize over cells (replicate of a same dataset)
                                                 or over datasets themselves.
 
 
