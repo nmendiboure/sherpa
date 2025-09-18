@@ -1,20 +1,23 @@
 
-import numpy as np
-import traceback
-
 import os
+import traceback
 from datetime import datetime
+from typing import Any, Dict
 
+import numpy as np
+import pandas as pd
+from mpi4py import MPI
+
+import genomatch.aggregate as ag
 import genomatch.classes.donor as dn
 import genomatch.classes.filament as fl
-import genomatch.classes.simulation as sm
 import genomatch.classes.genome as ge
-import genomatch.aggregate as ag
+import genomatch.classes.simulation as sm
 import genomatch.utils as ut
-from mpi4py import MPI
-import pandas as pd
 
-# MPI
+# ============================================================================
+# MPI globals
+# ============================================================================
 COMM = MPI.COMM_WORLD
 RANK = COMM.Get_rank()
 SIZE = COMM.Get_size()
@@ -24,8 +27,9 @@ WORK = 2
 TERMINATE = 3
 ERROR = 4
 
-
-
+# ============================================================================
+# Orchestrator
+# ============================================================================
 class SimulationsOrchestrator:
     def __init__(
             self,
@@ -42,10 +46,9 @@ class SimulationsOrchestrator:
             n_managers,
             df_datasets,
             df_complete_path,
-
     ):
-
-        self.args: dict[str, any] = args
+        # Inputs (keep original names)
+        self.args: dict[str, Any]       = args
         self.list_datasets: list[dict]  = list_datasets
         self.list_hash: list[int]       = list_hash
         self.n_cells: int               = n_cells
@@ -59,7 +62,7 @@ class SimulationsOrchestrator:
         self.df_datasets: pd.DataFrame  = df_datasets
         self.df_complete_path: str      = df_complete_path
 
-
+        # Flags (keep original arg keys)
         self._parallize_on              = args["--parallelize-on"]
         self._aggregate                 = args["--aggregate"]
         self._compress                  = args["--compress"]
@@ -67,24 +70,89 @@ class SimulationsOrchestrator:
         self._keep_all_traj             = args["--keep-all-traj"]
         self._keep_all_stats            = args["--keep-all-stats"]
         self._keep_all_occupancy        = args["--keep-all-occupancy"]
+
+        # Verbosity (tuned per-mode)
         self._verbose: bool             = False
 
-    def run(self):
+    # ----------------------------------------------------------------------
+    # Public entrypoint
+    # ----------------------------------------------------------------------
+    def run(self) -> None:
         if  self._parallize_on == "cells":
             self._parallelize_on_cells()
-
-        elif self._parallize_on  == "datasets":
+        elif self._parallize_on == "datasets":
             self._parallelize_on_datasets()
-
         else:
             self._run_sequential()
 
+
+    def _do_aggregation(self, dataset: dict, simulation_dir: str, force: bool, use_mpi: bool) -> None:
+        if not self._aggregate:
+            return
+        plots_list = [
+            "bins_contacts_aggregated",
+            "bins_contacts_dloops_aggregated",
+            "dlc_aggregated",
+            "dloops_sizes_hist",
+            "dloops_period_hist",
+            "dloops_bins_hist",
+        ]
+        ag.main(
+            simu_dir=simulation_dir,
+            plots_list=plots_list,
+            convolutions=dataset["plotting"]["convolutions"],
+            plot_format=dataset["plotting"]["plot_format"],
+            force=force,
+            use_mpi=use_mpi,
+            verbose=self._verbose,
+        )
+
+    def _prune_and_compress(self, simulation_dir: str, data_dirs: Dict[str, str]) -> None:
+        """Apply keep/remove policy and optional compression (rank 0 only)."""
+        # Define what to keep
+
+        trajs_dir = data_dirs["trajs"]
+        stats_dir = data_dirs["stats"]
+        occup_dir = data_dirs["occup"]
+
+        to_keep = {
+            "--keep-all-traj": self.args["--keep-all"] or self.args["--keep-all-traj"],
+            "--keep-all-stats": self.args["--keep-all"] or self.args["--keep-all-stats"],
+            "--keep-all-occupancy": self.args["--keep-all"] or self.args["--keep-all-occupancy"]
+        }
+
+        # Define paths and deletion logic
+        deletion_tasks = [
+            ("--keep-all-traj", trajs_dir, "[ORC] :: [CLEAN] : Removing individual trajectories"),
+            ("--keep-all-stats", stats_dir, "[ORC] :: [CLEAN] : Removing individual statistics"),
+            ("--keep-all-occupancy", occup_dir, "[ORC] :: [CLEAN] : Removing individual occupancy")
+        ]
+
+        # Perform deletions
+        if self._parallize_on == "cells":
+            if RANK == 0:
+                for flag, path, message in deletion_tasks:
+                    if not to_keep[flag]:
+                        print(message, flush=True)
+                        ut.rmtree(path)
+
+                if self._compress:
+                    ut.compress(folder=simulation_dir, rm=True)
+                    ut.write_extract_script(os.path.join(self.path_to_outdir, "extract.sh"))
+
+        else:
+            for flag, path, message in deletion_tasks:
+                if not to_keep[flag]:
+                    ut.rmtree(path)
+            if self._compress:
+                ut.compress(folder=simulation_dir, rm=True)
+                ut.write_extract_script(os.path.join(self.path_to_outdir, "extract.sh"))
 
 
     def _parallelize_on_cells(self):
         for dataset, uid in zip(self.list_datasets, self.list_hash):
             if RANK == 0:
-                print(f"[ORC] :: [START] :: [RUN] : Simulation {uid}", flush=True)
+                print(f"[ORC] :: [START] :: [RUN] :: [{datetime.now().strftime("%Y-%m-%d %H:%M:%S")}] :  Simulation {uid}", flush=True)
                 simulation_dir = os.path.join(self.path_to_outdir, f"{uid}")
                 data_dirs: dict[str, str] = {
                     "simu":     simulation_dir,
@@ -103,9 +171,7 @@ class SimulationsOrchestrator:
 
             data_dirs = COMM.bcast(data_dirs, root=0)
             simulation_dir = data_dirs["simu"]
-            trajs_dir = data_dirs["trajs"]
-            stats_dir = data_dirs["stats"]
-            occup_dir = data_dirs["occup"]
+
 
             ###########################################################################
             # MPI SUPER HIERARCHICAL MASTER/MANAGER/WORKERS
@@ -327,55 +393,16 @@ class SimulationsOrchestrator:
                 COMM.Barrier()
 
             if RANK == 0:
-                print(f"[ORC] :: [DONE ] :: [RUN] : Simulation {uid}. {self.n_cells} cells all completed", flush=True)
+                print(f"[ORC] :: [DONE ] :: [RUN] :: [{datetime.now().strftime("%Y-%m-%d %H:%M:%S")}] : "
+                      f"Simulation {uid}. {self.n_cells} cells all completed", flush=True)
 
 
             ###########################################################################
             # AGGREGATION
             ###########################################################################
 
-            if self.args["--aggregate"]:
-                ag.main(
-                    simu_dir=simulation_dir,
-                    plots_list=[
-                        "bins_contacts_aggregated",
-                        "bins_contacts_dloops_aggregated",
-                        "dlc_aggregated",
-                        "dloops_sizes_hist",
-                        "dloops_period_hist",
-                        "dloops_bins_hist",
-                    ],
-                    convolutions=dataset["plotting"]["convolutions"],
-                    plot_format=dataset["plotting"]["plot_format"],
-                    force=True,
-                )
-
-            # Define what to keep
-            to_keep = {
-                "--keep-all-traj": self.args["--keep-all"] or self.args["--keep-all-traj"],
-                "--keep-all-stats": self.args["--keep-all"] or self.args["--keep-all-stats"],
-                "--keep-all-occupancy": self.args["--keep-all"] or self.args["--keep-all-occupancy"]
-            }
-
-            # Define paths and deletion logic
-            deletion_tasks = [
-                ("--keep-all-traj", trajs_dir, "Removing individual trajectories", True, 24),
-                ("--keep-all-stats", stats_dir, "Removing individual statistics", True, 12),
-                ("--keep-all-occupancy", occup_dir, "Removing individual occupancy", False, 0)
-            ]
-
-            # Perform deletions
-            if RANK == 0:
-                for flag, path, message, use_parallel, max_ranks in deletion_tasks:
-                    if not to_keep[flag]:
-                        print(message, flush=True)
-                        ut.rmtree(path)
-
-            # If compressing, do it only on the master node
-            COMM.Barrier()
-            if RANK == 0 and self.args["--compress"]:
-                ut.compress(folder=simulation_dir, rm=True)
-                ut.write_extract_script(os.path.join(self.path_to_outdir, "extract.sh"))
+            self._do_aggregation(dataset=dataset, simulation_dir=simulation_dir, force=True, use_mpi=False)
+            self._prune_and_compress(simulation_dir=simulation_dir, data_dirs=data_dirs)
 
             if RANK == 0:
                 row_to_write = self.df_datasets[self.df_datasets["uid"] == uid]
@@ -386,10 +413,9 @@ class SimulationsOrchestrator:
                     sep='\t',
                     index=False
                 )
-                print(f"[ORC] :: [DONE ] :: [RUN] : Simulation {uid} marked as complete in {self.df_complete_path}", flush=True)
+                print(f"[ORC] :: [DONE ] :: [RUN] :: [{datetime.now().strftime("%Y-%m-%d %H:%M:%S")}] : "
+                      f"Simulation {uid}", flush=True)
 
-            if RANK == 0:
-                print(f"[ORC] :: [DONE ] : {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}")
 
     def _parallelize_on_datasets(self):
         """
@@ -460,7 +486,8 @@ class SimulationsOrchestrator:
                             for _, path in data_dirs.items():
                                 os.makedirs(path, exist_ok=True)
 
-                            print(f"[ORC] :: [START] :: [RUN] : Simulation {uid}. (RANK {RANK})", flush=True)
+                            print(f"[ORC] :: [START] :: [RUN] :: [{datetime.now().strftime("%Y-%m-%d %H:%M:%S")}] : "
+                                  f"Simulation {uid}. (RANK {RANK})", flush=True)
 
                             for cell in range(self.n_cells):
                                 plot_cell = cell in self.cells_to_plots
@@ -478,45 +505,10 @@ class SimulationsOrchestrator:
                                 )
                                 my_simu.run()
 
-                            trajs_dir = data_dirs["trajs"]
-                            stats_dir = data_dirs["stats"]
-                            occup_dir = data_dirs["occup"]
 
-                            if self.args["--aggregate"]:
-                                ag.main(
-                                    simu_dir=simulation_dir,
-                                    plots_list=[
-                                        "bins_contacts_aggregated",
-                                        "bins_contacts_dloops_aggregated",
-                                        "dlc_aggregated",
-                                        "dloops_sizes_hist",
-                                        "dloops_period_hist",
-                                        "dloops_bins_hist",
-                                    ],
-                                    convolutions=dataset["plotting"]["convolutions"],
-                                    plot_format=dataset["plotting"]["plot_format"],
-                                    force=True,
-                                    use_mpi=False,
-                                    verbose=self._verbose,
-                                )
+                            self._do_aggregation(dataset=dataset, simulation_dir=simulation_dir, force=True, use_mpi=False)
+                            self._prune_and_compress(simulation_dir=simulation_dir, data_dirs=data_dirs)
 
-                            to_keep = {
-                                "--keep-all-traj": self.args["--keep-all"] or self.args["--keep-all-traj"],
-                                "--keep-all-stats": self.args["--keep-all"] or self.args["--keep-all-stats"],
-                                "--keep-all-occupancy": self.args["--keep-all"] or self.args["--keep-all-occupancy"]
-                            }
-                            deletion_tasks = [
-                                ("--keep-all-traj", trajs_dir),
-                                ("--keep-all-stats", stats_dir),
-                                ("--keep-all-occupancy", occup_dir),
-                            ]
-                            for flag, path in deletion_tasks:
-                                if not to_keep[flag]:
-                                    ut.rmtree(path)
-
-                            if self.args["--compress"]:
-                                ut.compress(folder=simulation_dir, rm=True)
-                                ut.write_extract_script(os.path.join(self.path_to_outdir, "extract.sh"))
 
                             row_to_write = self.df_datasets[self.df_datasets["uid"] == uid]
                             row_to_write.to_csv(
@@ -526,7 +518,8 @@ class SimulationsOrchestrator:
                                 sep='\t',
                                 index=False
                             )
-                            print(f"[ORC] :: [DONE ] :: [RUN] : Simulation {uid}. {self.n_cells} cells all completed", flush=True)
+                            print(f"[ORC] :: [DONE ] :: [RUN] :: [{datetime.now().strftime("%Y-%m-%d %H:%M:%S")}] : "
+                                  f"Simulation {uid}. {self.n_cells} cells all completed", flush=True)
 
                         elif tag == TERMINATE:
                             COMM.send(None, dest=0, tag=TERMINATE)
@@ -543,7 +536,7 @@ class SimulationsOrchestrator:
     def _run_sequential(self):
         self._verbose = True
         for dataset, uid in zip(self.list_datasets, self.list_hash):
-            print(f"[ORC] :: [START] :: [RUN] : Simulation {uid}", flush=True)
+            print(f"[ORC] :: [START] :: [RUN] :: [{datetime.now().strftime("%Y-%m-%d %H:%M:%S")}] :  Simulation {uid}", flush=True)
             simulation_dir = os.path.join(self.path_to_outdir, f"{uid}")
             data_dirs: dict[str, str] = {
                 "simu":     simulation_dir,
@@ -574,4 +567,7 @@ class SimulationsOrchestrator:
                 )
                 my_simu.run()
 
-            print(f"[ORC] :: [DONE ] :: [RUN] : Simulation {uid}. {self.n_cells} cells all completed", flush=True)
+            self._do_aggregation(dataset=dataset, simulation_dir=simulation_dir, force=True, use_mpi=False)
+
+            print(f"[ORC] :: [DONE ] :: [RUN] :: [{datetime.now().strftime("%Y-%m-%d %H:%M:%S")}] : "
+                  f"Simulation {uid}. {self.n_cells} cells all completed", flush=True)
