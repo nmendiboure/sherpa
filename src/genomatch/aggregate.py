@@ -33,7 +33,7 @@ SIZE = COMM.Get_size()
 
 # ----------------------------- minimal shared helpers -----------------------------
 
-def _load_metadata_on_root(simu_dir: str, force: bool):
+def _load_metadata_on_root(simu_dir: str, force: bool, verbose: bool) -> dict:
     """
     Read simulation metadata and decide if cells must be (re)loaded.
     Root-only in MPI mode; called directly in single-core mode.
@@ -72,8 +72,9 @@ def _load_metadata_on_root(simu_dir: str, force: bool):
     cells_list = sorted([int(m.group(1)) for f in all_traj_files if (m := pattern.search(f))])
     n_cells = len(cells_list)
 
-    print("Importing the individual trajectories", flush=True)
-    print(f"Found {n_cells} trajectories", flush=True)
+    if verbose:
+        print("[AGG] :: [INFO ] : Importing the individual trajectories", flush=True)
+        print(f"[AGG] :: [INFO ] : Found {n_cells} trajectories", flush=True)
 
     load_cells = not os.path.exists(join(records_dir, f"{filament_name}_aggregated.npz")) or force
 
@@ -149,7 +150,6 @@ def _process_cells(local_cells, meta, buffers):
     donors_names = meta["donors_names"]
     filament_name = meta["filament_name"]
     timepoints = meta["timepoints"]
-    capture_every = meta["capture_every"]
 
     for c in local_cells:
         # ---- trajectories / occupancy
@@ -222,7 +222,15 @@ def _process_cells(local_cells, meta, buffers):
             local_df_dloops)
 
 
-def _save_and_plot(meta, totals, plots_list, convolutions, plot_format, log_scale):
+def _save_and_plot(
+        meta,
+        totals,
+        plots_list,
+        convolutions,
+        plot_format,
+        log_scale,
+        verbose
+):
     """
     Root-only save + plots. Shared by both modes.
     """
@@ -272,7 +280,8 @@ def _save_and_plot(meta, totals, plots_list, convolutions, plot_format, log_scal
         if convolutions is None:
             convolutions = [0]
         for convo in convolutions:
-            print(f"Plotting population-level DLC with sliding window of {convo}", flush=True)
+            if verbose:
+                print(f"[AGG] :: [INFO ] : Plotting population-level DLC with sliding window of {convo}", flush=True)
             plot.plot_aggregated_dlc(
                 mat=total_aggr_dlc,
                 donors=donors_names,
@@ -290,7 +299,8 @@ def _save_and_plot(meta, totals, plots_list, convolutions, plot_format, log_scal
     ]
     for mat, attr in pairs:
         if attr in plots_list:
-            print(f"Plotting {attr}", flush=True)
+            if verbose:
+                print(f"[AGG] :: [INFO ] : Plotting {attr}", flush=True)
             plot.plot_bins_heatmap(
                 mat=mat,
                 attr=attr,
@@ -311,7 +321,8 @@ def _save_and_plot(meta, totals, plots_list, convolutions, plot_format, log_scal
     ]
     for m, a, s, u in triples:
         if a in plots_list:
-            print(f"Plotting {a}", flush=True)
+            if verbose:
+                print(f"[AGG] :: [INFO ] : Plotting {a}", flush=True)
             plot.plot_dloops_specs_histogram(
                 mat=m,
                 spec=s,
@@ -332,18 +343,20 @@ def aggregate_singlecore(
     log_scale: bool = True,
     plots_list: list[str] | None = None,
     force: bool = False,
+    verbose: bool = True,
 ) -> None:
     """
     Single-core execution. Does not use MPI collectives at all.
     Clean and fast for local runs or HT* single task.
     """
-    meta = _load_metadata_on_root(simu_dir, force=force)
+    meta = _load_metadata_on_root(simu_dir, force=force, verbose=verbose)
 
     records_dir   = meta["records_dir"]
     filament_name = meta["filament_name"]
 
     if not meta["load_cells"]:
-        print("Aggregated archive already exists", flush=True)
+        if verbose:
+            print("[AGG] :: [INFO ] : Aggregated archive already exists", flush=True)
         aggr_npz = np.load(join(records_dir, f"{filament_name}_aggregated.npz"))
         total_aggr_dlc = aggr_npz["aggr_dlc"]
         total_aggr_bins_contacts = aggr_npz["bins_contacts"]
@@ -398,6 +411,7 @@ def aggregate_singlecore(
         convolutions=convolutions,
         plot_format=plot_format,
         log_scale=log_scale,
+        verbose=verbose,
     )
 
 
@@ -410,13 +424,14 @@ def aggregate_mpi(
     log_scale: bool = True,
     plots_list: list[str] | None = None,
     force: bool = False,
+    verbose: bool = True,
 ) -> None:
     """
     Multi-CPU path with MPI collectives (same outputs as single-core).
     Only rank 0 touches disk for metadata and final outputs; others get broadcasts.
     """
     if RANK == 0:
-        meta = _load_metadata_on_root(simu_dir, force=force)
+        meta = _load_metadata_on_root(simu_dir, force=force, verbose=verbose)
     else:
         meta = None
 
@@ -475,7 +490,8 @@ def aggregate_mpi(
     gathered_bins       = COMM.gather(local_dloops_bins, root=0)
 
     if RANK == 0:
-        print("Aggregating all the trajectories", flush=True)
+        if verbose:
+            print("[AGG] :: [INFO ] : Aggregating all the trajectories", flush=True)
         df_stats  = pd.concat(gathered_df_stats).transpose()
         df_dloops = pd.concat(gathered_df_dloops)
 
@@ -499,6 +515,7 @@ def aggregate_mpi(
             convolutions=convolutions,
             plot_format=plot_format,
             log_scale=log_scale,
+            verbose=verbose,
         )
 
 
@@ -512,20 +529,20 @@ def main(
     plots_list: list[str] | None = None,
     force: bool = False,
     use_mpi: bool | None = None,  # None -> auto
+    verbose: bool = True,
 ) -> None:
     """
     Minimal front-door. Keeps your previous signature, adds `use_mpi` for clarity.
     """
-    start_time = None
-    if RANK == 0:
-        start_time = time.time()
+    uid: int  = int(os.path.basename(simu_dir))
 
     if use_mpi is None:
         use_mpi = (SIZE > 1)
 
     if use_mpi:
         if RANK == 0:
-            print(f"[ MPI ] Running aggregation with {SIZE} ranks", flush=True)
+            start_time = time.time()
+            print(f"[AGG] :: [MPI  ] : {uid} Running aggregation with {SIZE} ranks", flush=True)
         aggregate_mpi(
             simu_dir=simu_dir,
             plot_format=plot_format,
@@ -533,10 +550,18 @@ def main(
             log_scale=log_scale,
             plots_list=plots_list,
             force=force,
+            verbose=verbose,
         )
-    else:
+
         if RANK == 0:
-            print("[INFO] Running aggregation in single-core mode", flush=True)
+            COMM.Barrier()
+            end_time = time.time()
+            print(f"[AGG] :: [DONE ] : {uid} Aggregation completed in {end_time - start_time:.2f} seconds",
+                  flush=True)
+
+    else:
+        start_time = time.time()
+        print(f"[AGG] :: [START] : {uid} Running aggregation in single-core mode")
         aggregate_singlecore(
             simu_dir=simu_dir,
             plot_format=plot_format,
@@ -544,16 +569,14 @@ def main(
             log_scale=log_scale,
             plots_list=plots_list,
             force=force,
+            verbose=verbose,
         )
-
-    if RANK == 0:
-        end_time = time.time()
-        print(f"[INFO] Aggregation completed in {end_time - start_time:.2f} seconds", flush=True)
+        print(f"[AGG] :: [DONE ] : {uid} Aggregation completed in {time.time() - start_time:.2f} seconds")
 
 
 if __name__ == "__main__":
     # Example (kept minimal; adapt paths to your runtime)
-    convolutions_ = [0, 100, 200, 400, 800]
+    convolutions_ = [0, 100, 200]
     plots_list_ = [
         "dlc_aggregated",
         "bins_contacts_aggregated",

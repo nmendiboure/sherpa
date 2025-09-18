@@ -82,7 +82,7 @@ def create_dataset(
     fixed_params = {k: v for k, v in params.items() if not isinstance(v, list)}
 
     if not variable_params:
-        print("[INFO] No variable parameters found. Returning single dataset.")
+        print("[CMD] :: [INFO ] : No variable parameters found. Returning single dataset.")
         return [data]
 
     param_keys = list(variable_params.keys())
@@ -97,15 +97,15 @@ def create_dataset(
         "binning"
     }
 
-    print(f"[INFO] Found {len(param_keys)} variable parameters")
-    print(f"[INFO] Full factorial size would be: {n_full}")
+    print(f"[CMD] :: [INFO ] : Found {len(param_keys)} variable parameters")
+    print(f"[CMD] :: [INFO ] : Full factorial size would be: {n_full}")
 
     # ----------------------------------
     # Exclusion: hash existing parameter sets (without ignore_keys)
     # ----------------------------------
     set_of_uid = set()
     if df_existing_params is not None and not df_existing_params.empty:
-        print("[INFO] Excluding already-run parameter sets")
+        print("[CMD] :: [INFO ] : Excluding already-run parameter sets")
 
         for _, row in df_existing_params.iterrows():
             uid_dict = {
@@ -115,13 +115,13 @@ def create_dataset(
             uid = ut.get_unique_hashuid(uid_dict, 24)
             set_of_uid.add(uid)
 
-        print(f"[INFO] Exclusion set built with {len(set_of_uid)} entries")
+        print(f"[CMD] :: [INFO ] : Exclusion set built with {len(set_of_uid)} entries")
 
     # -------------------------------
     # [MODE 1] Sequential (1-to-1)
     # -------------------------------
     if not combinatorial:
-        print("[INFO] Using sequential mode (1-to-1 match across parameter lists)")
+        print("[CMD] :: [INFO ] : Using sequential mode (1-to-1 match across parameter lists)")
         n_datasets = len(param_values[0])
         if not all(len(v) == n_datasets for k, v in variable_params.items() if k not in ignore_keys):
             raise ValueError("All parameter lists must have same length in sequential mode.")
@@ -131,31 +131,31 @@ def create_dataset(
             new_data = data.copy()
             new_data["parameters"] = new_params
             list_datasets.append(new_data)
-        print(f"[INFO] {len(list_datasets)} sequential datasets retained (after exclusion)")
+        print(f"[CMD] :: [INFO ] : {len(list_datasets)} sequential datasets retained (after exclusion)")
         return list_datasets
 
     # -------------------------------
     # [MODE 2] Full factorial grid
     # -------------------------------
     if n_full <= max_n_comb:
-        print("[INFO] Using full factorial grid (combinations are manageable)")
+        print("[CMD] :: [INFO ] : Using full factorial grid (combinations are manageable)")
         for combo in itertools.product(*param_values):
             new_params = fixed_params.copy()
             new_params.update(dict(zip(param_keys, combo)))
             new_data = data.copy()
             new_data["parameters"] = new_params
             list_datasets.append(new_data)
-        print(f"[INFO] {len(list_datasets)} factorial datasets retained (after exclusion)")
+        print(f"[CMD] :: [INFO ] : {len(list_datasets)} factorial datasets retained (after exclusion)")
         return list_datasets
 
     # -------------------------------
     # [MODE 3] Sobol sampling + snapping
     # -------------------------------
-    print(f"[INFO] Too many combinations ({n_full}). Switching to Sobol sampling with snapping")
+    print(f"[CMD] :: [INFO ] : Too many combinations ({n_full}). Switching to Sobol sampling with snapping")
     oversample = int(max_n_comb * 2.5)  # oversample by 50% to ensure enough unique points
     n_oversample = 1 << (oversample - 1).bit_length()  # round up to next power of 2
 
-    print(f"[INFO] Generating {n_oversample} Sobol points (next power of 2 rounded from {oversample})")
+    print(f"[CMD] :: [INFO ] : Generating {n_oversample} Sobol points (next power of 2 rounded from {oversample})")
     seed = data["parameters"]["seed_zero"]
     sampler = qmc.Sobol(d=len(param_keys), scramble=True, seed=seed)
     sample = sampler.random(n=n_oversample)
@@ -194,10 +194,10 @@ def create_dataset(
             break
 
     if n_duplicates > 0:
-        print(f"[INFO] {n_duplicates} combinations were skipped.")
+        print(f"[CMD] :: [INFO ] : {n_duplicates} combinations were skipped.")
 
     if n_valid < max_n_comb:
-        print(f"[WARNING] Only {n_valid} unique Sobol datasets generated (target was {max_n_comb})")
+        print(f"[CMD] :: [WARN] : Only {n_valid} unique Sobol datasets generated (target was {max_n_comb})")
 
     return list_datasets
 
@@ -227,8 +227,8 @@ def prepare_simulation_data(args):
     match = re.search(r'_k(\d+)_([0-9]+)bp', kmerus_filename)
     ksize = int(match.group(1))
     binning = int(match.group(2))
-    print("K-mer size:", ksize, flush=True)
-    print("Binning size:", binning, flush=True)
+    print("[CMD] :: [INFO ] : K-mer size:", ksize, flush=True)
+    print("[CMD] :: [INFO ] : Binning size:", binning, flush=True)
 
     kmerus: NpzFile = np.load(path_to_kmerus, allow_pickle=True)
     hicmap: np.array(float) = kmerus["hic"]
@@ -263,7 +263,7 @@ def prepare_simulation_data(args):
         new_donor.set_positions(bin_size=binning, genome=genome, k_size=ksize)
         donors.append(new_donor)
 
-    print(f"ssDNA Rad51 filament {filament.name} of size {filament.size} created", flush=True)
+    print(f"[CMD] :: [INFO ] : ssDNA Rad51 filament {filament.name} of size {filament.size} created", flush=True)
     return yaml_data, genome, filament, donors, ksize, binning, path_to_outdir
 
 
@@ -345,7 +345,7 @@ class Aggregate(AbstractCommand):
         )
 
         if RANK == 0:
-            print(f"[DONE] Aggregation completed.")
+            print(f"[CMD] :: [DONE ] : Aggregation completed.")
 
 
 class Analyse(AbstractCommand):
@@ -473,6 +473,7 @@ class Compress(AbstractCommand):
         if not os.path.exists(simu_dir):
             raise FileNotFoundError(f"Directory not found: {simu_dir}")
         ut.compress(folder=simu_dir, rm=rm)
+        print(f"[CMD] :: [DONE ] : Compression completed.")
 
 
 class Kmerize(AbstractCommand):
@@ -668,7 +669,7 @@ class Rename(AbstractCommand):
             new_dir = os.path.join(batch_dir, str(new_uid))
 
             if not os.path.isdir(old_dir):
-                print(f"[WARNING] Missing directory: {old_dir}")
+                print(f"[CMD] :: [WARN] : Missing directory: {old_dir}")
                 continue
 
             old_yaml = os.path.join(old_dir, f"{old_uid}.yaml")
@@ -677,7 +678,7 @@ class Rename(AbstractCommand):
             if os.path.isfile(old_yaml):
                 os.rename(old_yaml, new_yaml)
             else:
-                print(f"[WARNING] Missing YAML: {old_yaml}")
+                print(f"[CMD] :: [WARN] : Missing YAML: {old_yaml}")
 
             os.rename(old_dir, new_dir)
 
@@ -686,7 +687,7 @@ class Rename(AbstractCommand):
         df.sort_values(by="uid", ascending=True, inplace=True)
         df.to_csv(params_file, sep="\t", index=False)
 
-        print(f"[DONE] Renamed {len(old_to_new_uid)} simulations.")
+        print(f"[CMD] :: [DONE ] : Renamed {len(old_to_new_uid)} simulations.")
 
 
 class Run(AbstractCommand):
@@ -787,10 +788,10 @@ class Run(AbstractCommand):
             np.random.seed(42)
             cells_to_plots = np.random.choice(n_cells, n_cells_to_plot, replace=False)
 
-            print(f"{n_datasets} datasets", flush=True)
-            print(f"{n_cells} replicates per dataset", flush=True)
-            print(f"{n_cells_to_plot} individual trajectories to plot : {cells_to_plots}", flush=True)
-            print(f"{SIZE} available cores", flush=True)
+            print(f"[CMD] :: [INFO ] : {n_datasets} datasets", flush=True)
+            print(f"[CMD] :: [INFO ] : {n_cells} replicates per dataset", flush=True)
+            print(f"[CMD] :: [INFO ] : {n_cells_to_plot} individual trajectories to plot : {cells_to_plots}", flush=True)
+            print(f"[CMD] :: [INFO ] : {SIZE} available cores", flush=True)
 
             path_to_scatter_kmers_distrib = os.path.join(
                 path_to_outdir, f"{filament.name}_kmers_distribution.png"
@@ -823,7 +824,7 @@ class Run(AbstractCommand):
                 sep="\t",
                 index=False,
             )
-            print(f"Full simulation plan written to {df_space_path}", flush=True)
+            print(f"[CMD] :: [INFO ] : Full simulation plan written to {df_space_path}", flush=True)
 
             ## Save the completed parameter space (empty at this point)
             df_complete_path = os.path.join(path_to_outdir, "completed_datasets.tsv")
@@ -846,7 +847,6 @@ class Run(AbstractCommand):
             n_managers              = 0
             df_datasets             = pd.DataFrame()
             df_complete_path        = None
-            parallelize_on          = None
 
         list_datasets       = COMM.bcast(list_datasets, root=0)
         list_hash           = COMM.bcast(list_hash, root=0)
@@ -860,7 +860,6 @@ class Run(AbstractCommand):
         n_managers          = COMM.bcast(n_managers, root=0)
         df_datasets         = COMM.bcast(df_datasets, root=0)
         df_complete_path    = COMM.bcast(df_complete_path , root=0)
-        parallelize_on      = COMM.bcast(parallelize_on, root=0)
 
         orchestrator = orc.SimulationsOrchestrator(
             args=self.args,
