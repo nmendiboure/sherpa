@@ -67,6 +67,9 @@ class SimulationsOrchestrator:
         elif self.args["--parallelize-on"]  == "datasets":
             self._parallelize_on_datasets()
 
+        else:
+            self._run_sequential()
+
 
 
     def _parallelize_on_cells(self):
@@ -312,12 +315,6 @@ class SimulationsOrchestrator:
 
                 COMM.Barrier()
 
-            ###########################################################################
-            # SEQUENTIAL RUN : NO MPI
-            ###########################################################################
-            else:
-                self._run_sequential(uid, dataset, data_dirs)
-
             if RANK == 0:
                 print(f"Simulation {uid} done. {self.n_cells} all completed", flush=True)
 
@@ -389,20 +386,37 @@ class SimulationsOrchestrator:
     def _parallelize_on_datasets(self):
         pass
 
-    def _run_sequential(self, uid, dataset, directories):
-        for cell in range(self.n_cells):
-            plot_cell = cell in self.cells_to_plots
-            my_simu: sm.Simu = sm.Simu(
-                cell_id=cell,
-                rank=RANK,
-                uid=uid,
-                dataset=dataset,
-                genome=self.genome,
-                filament=self.filament,
-                donors=self.donors,
-                directories=directories,
-                make_plot=plot_cell,
-                verbose=True
-            )
-            my_simu.run()
+    def _run_sequential(self):
+        for dataset, uid in zip(self.list_datasets, self.list_hash):
+            print(f"Simulation {uid} started", flush=True)
+            simulation_dir = os.path.join(self.path_to_outdir, f"{uid}")
+            data_dirs: dict[str, str] = {
+                "simu":     simulation_dir,
+                "records":  os.path.join(simulation_dir, "records"),
+                "trajs":    os.path.join(simulation_dir, "records", "trajectories"),
+                "stats":    os.path.join(simulation_dir, "records", "statistics"),
+                "occup":    os.path.join(simulation_dir, "records", "occupancy"),
+                "plots":    os.path.join(simulation_dir, "plots")
+            }
 
+            for _, path in data_dirs.items():
+                os.makedirs(path, exist_ok=True)
+
+            data_dirs = COMM.bcast(data_dirs, root=0)
+            for cell in range(self.n_cells):
+                plot_cell = cell in self.cells_to_plots
+                my_simu: sm.Simu = sm.Simu(
+                    cell_id=cell,
+                    rank=RANK,
+                    uid=uid,
+                    dataset=dataset,
+                    genome=self.genome,
+                    filament=self.filament,
+                    donors=self.donors,
+                    directories=data_dirs,
+                    make_plot=plot_cell,
+                    verbose=True
+                )
+                my_simu.run()
+
+            print(f"Simulation {uid} done. {self.n_cells} all completed", flush=True)
