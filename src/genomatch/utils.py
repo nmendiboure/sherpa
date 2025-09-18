@@ -480,10 +480,10 @@ def rmtree(path: str):
     # Check if the path exists to avoid unnecessary errors from 'rm'.
     # os.path.lexists() is used to correctly handle broken symbolic links.
     if not os.path.lexists(path):
-        print(f"[INFO] Path does not exist, nothing to delete: {path}")
+        print(f"[INFO ] Path does not exist, nothing to delete: {path}")
         return
 
-    print(f"[INFO] Deleting : {path}", flush=True)
+    print(f"[INFO ] Deleting : {path}", flush=True)
     start_time = time.time()
 
     try:
@@ -497,7 +497,7 @@ def rmtree(path: str):
 
         end_time = time.time()
         duration_ms = (end_time - start_time) * 1000
-        print(f"[INFO] Successfully deleted. Took {duration_ms:.2f} ms.", flush=True)
+        print(f"[INFO ] Successfully deleted. Took {duration_ms:.2f} ms.", flush=True)
 
     except subprocess.CalledProcessError as e:
         print(f"[ERROR] Failed to delete {path}. 'rm' command failed with exit code {e.returncode}.", flush=True)
@@ -775,10 +775,10 @@ def summarize_top_parameters_simple(
         if not output_path.parent.exists():
             output_path.parent.mkdir(parents=True, exist_ok=True)
         if output_path.exists() and not overwrite:
-            print(f"[INFO] Summary already exists at {output_path} → skipping write.")
+            print(f"[INFO ] Summary already exists at {output_path} → skipping write.")
             return False
         df_all.to_csv(output_path, sep="\t", index=False)
-        print(f"[INFO] Summary written to {output_path}")
+        print(f"[INFO ] Summary written to {output_path}")
 
     return True
 

@@ -65,7 +65,7 @@ class Genome:
             self.blacklist_bins_idx = blacklist_idx
             self.blacklist_bins_names = [self.idx_to_bins[idx] for idx in blacklist_idx if idx in self.idx_to_bins]
 
-        print(f"Successful creation of {self._name} genome", flush=True)
+        print(f"[GNM] :: [DONE ] : Successful creation of {self._name} genome", flush=True)
 
     def set_cis_trans_bins(self, dsb_bin_idx: int, cis_window_size: int):
         """
