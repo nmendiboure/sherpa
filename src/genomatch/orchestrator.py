@@ -1,5 +1,6 @@
 
 import os
+import fcntl
 import traceback
 from datetime import datetime
 from typing import Any, Dict
@@ -85,10 +86,44 @@ class SimulationsOrchestrator:
         else:
             self._run_sequential()
 
+    # ----------------------------------------------------------------------------
+    # Small utilities (kept minimal, no refactor)
+    # ----------------------------------------------------------------------------
+    @staticmethod
+    def _make_data_dirs(base: str) -> dict[str, str]:
+        """Create standard directory tree for one simulation and return the map."""
+        data_dirs: dict[str, str] = {
+            "simu": base,
+            "records": os.path.join(base, "records"),
+            "trajs": os.path.join(base, "records", "trajectories"),
+            "stats": os.path.join(base, "records", "statistics"),
+            "occup": os.path.join(base, "records", "occupancy"),
+            "plots": os.path.join(base, "plots")
+        }
+        for _, path in data_dirs.items():
+            os.makedirs(path, exist_ok=True)
+        return data_dirs
 
-    def _do_aggregation(self, dataset: dict, simulation_dir: str, force: bool, use_mpi: bool) -> None:
+    @staticmethod
+    def _append_row_locked(tsv_path: str, row_df: pd.DataFrame) -> None:
+        """Append a single-row DataFrame to a TSV with a simple POSIX lock."""
+        # Create the file if missing so every rank can open it
+        os.makedirs(os.path.dirname(tsv_path), exist_ok=True)
+        with open(tsv_path, "a+", buffering=1) as fh:
+            fcntl.lockf(fh, fcntl.LOCK_EX)
+            # We write via pandas using the existing file descriptor path (simplest)
+            row_df.to_csv(fh, header=False, sep="\t", index=False)
+            fcntl.lockf(fh, fcntl.LOCK_UN)
+
+
+    def _do_aggregation(self, dataset: dict, simulation_dir: str) -> None:
         if not self._aggregate:
             return
+
+        # When parallelizing on cells, workers already did the cells; aggregation can safely use MPI
+        # if SIZE>1. When parallelizing on datasets, each rank owns its dataset -> do not use MPI inside.
+        use_mpi = (self._parallize_on == "cells" and SIZE > 1)
+
         plots_list = [
             "bins_contacts_aggregated",
             "bins_contacts_dloops_aggregated",
@@ -97,81 +132,70 @@ class SimulationsOrchestrator:
             "dloops_period_hist",
             "dloops_bins_hist",
         ]
+
         ag.main(
             simu_dir=simulation_dir,
             plots_list=plots_list,
             convolutions=dataset["plotting"]["convolutions"],
             plot_format=dataset["plotting"]["plot_format"],
-            force=force,
             use_mpi=use_mpi,
-            verbose=self._verbose,
+            verbose=True,
         )
 
     def _prune_and_compress(self, simulation_dir: str, data_dirs: Dict[str, str]) -> None:
-        """Apply keep/remove policy and optional compression (rank 0 only)."""
-        # Define what to keep
-
+        """Apply keep/remove policy and optional compression."""
         trajs_dir = data_dirs["trajs"]
         stats_dir = data_dirs["stats"]
         occup_dir = data_dirs["occup"]
 
         to_keep = {
-            "--keep-all-traj": self.args["--keep-all"] or self.args["--keep-all-traj"],
-            "--keep-all-stats": self.args["--keep-all"] or self.args["--keep-all-stats"],
-            "--keep-all-occupancy": self.args["--keep-all"] or self.args["--keep-all-occupancy"]
+            "--keep-all-traj": self._keep_all or self._keep_all_traj,
+            "--keep-all-stats": self._keep_all or self._keep_all_stats,
+            "--keep-all-occupancy": self._keep_all or self._keep_all_occupancy,
         }
 
-        # Define paths and deletion logic
         deletion_tasks = [
             ("--keep-all-traj", trajs_dir, "[ORC] :: [CLEAN] : Removing individual trajectories"),
             ("--keep-all-stats", stats_dir, "[ORC] :: [CLEAN] : Removing individual statistics"),
-            ("--keep-all-occupancy", occup_dir, "[ORC] :: [CLEAN] : Removing individual occupancy")
+            ("--keep-all-occupancy", occup_dir, "[ORC] :: [CLEAN] : Removing individual occupancy"),
         ]
 
-        # Perform deletions
-        if self._parallize_on == "cells":
-            if RANK == 0:
-                for flag, path, message in deletion_tasks:
-                    if not to_keep[flag]:
-                        print(message, flush=True)
-                        ut.rmtree(path)
+        # Cells-parallel: only rank 0 should prune/compress to avoid races on the same simulation folder.
+        # Datasets-parallel: each rank owns a different folder -> do it locally.
+        only_rank0 = (self._parallize_on == "cells" and SIZE > 1)
 
-                if self._compress:
-                    ut.compress(folder=simulation_dir, rm=True)
-                    ut.write_extract_script(os.path.join(self.path_to_outdir, "extract.sh"))
-
-        else:
+        if (not only_rank0) or (only_rank0 and RANK == 0):
             for flag, path, message in deletion_tasks:
                 if not to_keep[flag]:
+                    print(message, flush=True)
                     ut.rmtree(path)
+
             if self._compress:
                 ut.compress(folder=simulation_dir, rm=True)
-                ut.write_extract_script(os.path.join(self.path_to_outdir, "extract.sh"))
+                # write extract.sh once per run (avoid concurrent overwrites)
+                if RANK == 0:
+                    extract_path = os.path.join(self.path_to_outdir, "extract.sh")
+                    if not os.path.exists(extract_path):
+                        ut.write_extract_script(extract_path)
 
-
+    # ----------------------------------------------------------------------
+    # Parallelization on cells
+    # ----------------------------------------------------------------------
     def _parallelize_on_cells(self):
+        # Basic sanity: super-hierarchy needs at least 3 ranks to be useful
+        if self.superun and SIZE < 3 and RANK == 0:
+            print("[ORC] :: [WARN] : super MPI requested but SIZE < 3; falling back to classic/seq", flush=True)
+
         for dataset, uid in zip(self.list_datasets, self.list_hash):
             if RANK == 0:
-                print(f"[ORC] :: [START] :: [RUN] :: [{datetime.now().strftime("%Y-%m-%d %H:%M:%S")}] :  Simulation {uid}", flush=True)
+                print(f"[ORC] :: [START] :: [RUN] :: [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] :  Simulation {uid}", flush=True)
                 simulation_dir = os.path.join(self.path_to_outdir, f"{uid}")
-                data_dirs: dict[str, str] = {
-                    "simu":     simulation_dir,
-                    "records":  os.path.join(simulation_dir, "records"),
-                    "trajs":    os.path.join(simulation_dir, "records", "trajectories"),
-                    "stats":    os.path.join(simulation_dir, "records", "statistics"),
-                    "occup":    os.path.join(simulation_dir, "records", "occupancy"),
-                    "plots":    os.path.join(simulation_dir, "plots")
-                }
-
-                for _, path in data_dirs.items():
-                    os.makedirs(path, exist_ok=True)
-
+                data_dirs = self._make_data_dirs(simulation_dir)
             else:
                 data_dirs = {}
 
             data_dirs = COMM.bcast(data_dirs, root=0)
             simulation_dir = data_dirs["simu"]
-
 
             ###########################################################################
             # MPI SUPER HIERARCHICAL MASTER/MANAGER/WORKERS
@@ -398,22 +422,16 @@ class SimulationsOrchestrator:
 
 
             ###########################################################################
-            # AGGREGATION
+            # POST RUN : AGGREGATION + PRUNING + COMPRESSION + METADATA UPDATE
             ###########################################################################
 
-            self._do_aggregation(dataset=dataset, simulation_dir=simulation_dir, force=True, use_mpi=False)
+            self._do_aggregation(dataset=dataset, simulation_dir=simulation_dir)
             self._prune_and_compress(simulation_dir=simulation_dir, data_dirs=data_dirs)
 
             if RANK == 0:
                 row_to_write = self.df_datasets[self.df_datasets["uid"] == uid]
-                row_to_write.to_csv(
-                    self.df_complete_path,
-                    mode='a',
-                    header=False,
-                    sep='\t',
-                    index=False
-                )
-                print(f"[ORC] :: [DONE ] :: [RUN] :: [{datetime.now().strftime("%Y-%m-%d %H:%M:%S")}] : "
+                self._append_row_locked(self.df_complete_path, row_to_write)
+                print(f"[ORC] :: [DONE ] :: [RUN] :: [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
                       f"Simulation {uid}", flush=True)
 
 
@@ -475,18 +493,9 @@ class SimulationsOrchestrator:
                             uid     = self.list_hash[i]
 
                             simulation_dir = os.path.join(self.path_to_outdir, f"{uid}")
-                            data_dirs: dict[str, str] = {
-                                "simu":     simulation_dir,
-                                "records":  os.path.join(simulation_dir, "records"),
-                                "trajs":    os.path.join(simulation_dir, "records", "trajectories"),
-                                "stats":    os.path.join(simulation_dir, "records", "statistics"),
-                                "occup":    os.path.join(simulation_dir, "records", "occupancy"),
-                                "plots":    os.path.join(simulation_dir, "plots")
-                            }
-                            for _, path in data_dirs.items():
-                                os.makedirs(path, exist_ok=True)
+                            data_dirs = self._make_data_dirs(simulation_dir)
 
-                            print(f"[ORC] :: [START] :: [RUN] :: [{datetime.now().strftime("%Y-%m-%d %H:%M:%S")}] : "
+                            print(f"[ORC] :: [START] :: [RUN] :: [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
                                   f"Simulation {uid}. (RANK {RANK})", flush=True)
 
                             for cell in range(self.n_cells):
@@ -506,20 +515,14 @@ class SimulationsOrchestrator:
                                 my_simu.run()
 
 
-                            self._do_aggregation(dataset=dataset, simulation_dir=simulation_dir, force=True, use_mpi=False)
+                            self._do_aggregation(dataset=dataset, simulation_dir=simulation_dir)
                             self._prune_and_compress(simulation_dir=simulation_dir, data_dirs=data_dirs)
 
-
                             row_to_write = self.df_datasets[self.df_datasets["uid"] == uid]
-                            row_to_write.to_csv(
-                                self.df_complete_path,
-                                mode='a',
-                                header=False,
-                                sep='\t',
-                                index=False
-                            )
-                            print(f"[ORC] :: [DONE ] :: [RUN] :: [{datetime.now().strftime("%Y-%m-%d %H:%M:%S")}] : "
+                            self._append_row_locked(self.df_complete_path, row_to_write)
+                            print(f"[ORC] :: [DONE ] :: [RUN] :: [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
                                   f"Simulation {uid}. {self.n_cells} cells all completed", flush=True)
+
 
                         elif tag == TERMINATE:
                             COMM.send(None, dest=0, tag=TERMINATE)
@@ -533,24 +536,19 @@ class SimulationsOrchestrator:
             COMM.Barrier()
             return  # end classic MPI
 
+    # ----------------------------------------------------------------------
+    # Sequential
+    # ----------------------------------------------------------------------
     def _run_sequential(self):
         self._verbose = True
         for dataset, uid in zip(self.list_datasets, self.list_hash):
-            print(f"[ORC] :: [START] :: [RUN] :: [{datetime.now().strftime("%Y-%m-%d %H:%M:%S")}] :  Simulation {uid}", flush=True)
+            print(f"[ORC] :: [START] :: [RUN] :: [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] :  Simulation {uid}", flush=True)
             simulation_dir = os.path.join(self.path_to_outdir, f"{uid}")
-            data_dirs: dict[str, str] = {
-                "simu":     simulation_dir,
-                "records":  os.path.join(simulation_dir, "records"),
-                "trajs":    os.path.join(simulation_dir, "records", "trajectories"),
-                "stats":    os.path.join(simulation_dir, "records", "statistics"),
-                "occup":    os.path.join(simulation_dir, "records", "occupancy"),
-                "plots":    os.path.join(simulation_dir, "plots")
-            }
+            data_dirs = self._make_data_dirs(simulation_dir)
 
-            for _, path in data_dirs.items():
-                os.makedirs(path, exist_ok=True)
-
+            # bcast keeps same pattern even when SIZE==1 (harmless)
             data_dirs = COMM.bcast(data_dirs, root=0)
+
             for cell in range(self.n_cells):
                 plot_cell = cell in self.cells_to_plots
                 my_simu: sm.Simu = sm.Simu(
@@ -567,7 +565,8 @@ class SimulationsOrchestrator:
                 )
                 my_simu.run()
 
-            self._do_aggregation(dataset=dataset, simulation_dir=simulation_dir, force=True, use_mpi=False)
+            self._do_aggregation(dataset=dataset, simulation_dir=simulation_dir)
+            self._prune_and_compress(simulation_dir=simulation_dir, data_dirs=data_dirs)
 
-            print(f"[ORC] :: [DONE ] :: [RUN] :: [{datetime.now().strftime("%Y-%m-%d %H:%M:%S")}] : "
+            print(f"[ORC] :: [DONE ] :: [RUN] :: [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
                   f"Simulation {uid}. {self.n_cells} cells all completed", flush=True)

@@ -527,17 +527,13 @@ def main(
     convolutions: list[int] | None = None,
     log_scale: bool = True,
     plots_list: list[str] | None = None,
-    force: bool = False,
-    use_mpi: bool | None = None,  # None -> auto
+    use_mpi: bool = False,
     verbose: bool = True,
 ) -> None:
     """
     Minimal front-door. Keeps your previous signature, adds `use_mpi` for clarity.
     """
     uid: int  = int(os.path.basename(simu_dir))
-
-    if use_mpi is None:
-        use_mpi = (SIZE > 1)
 
     if use_mpi:
         if RANK == 0:
@@ -549,7 +545,6 @@ def main(
             convolutions=convolutions,
             log_scale=log_scale,
             plots_list=plots_list,
-            force=force,
             verbose=verbose,
         )
 
@@ -568,7 +563,6 @@ def main(
             convolutions=convolutions,
             log_scale=log_scale,
             plots_list=plots_list,
-            force=force,
             verbose=verbose,
         )
         print(f"[AGG] :: [DONE ] : {uid} Aggregation completed in {time.time() - start_time:.2f} seconds")
