@@ -548,8 +548,8 @@ def main(
             verbose=verbose,
         )
 
+        COMM.Barrier()
         if RANK == 0:
-            COMM.Barrier()
             end_time = time.time()
             print(f"[AGG] :: [DONE ] : {uid} Aggregation completed in {end_time - start_time:.2f} seconds",
                   flush=True)
