@@ -6,7 +6,7 @@ import itertools
 import os
 import re
 import shutil
-import time
+import sys
 from datetime import datetime
 
 import numpy as np
@@ -346,7 +346,6 @@ class Aggregate(AbstractCommand):
             plots_list=plots_list,
             convolutions=convolutions,
             plot_format=format_,
-            force=force,
         )
 
         if RANK == 0:
@@ -758,14 +757,17 @@ class Run(AbstractCommand):
     """
 
     def execute(self):
+
+        parallelize_on = self.args["--parallelize-on"]
+        if parallelize_on not in {"cells", "datasets"} and SIZE > 1:
+            raise ValueError("Scipt executed with MPI, you must choose to parallelize either on cells or datasets."
+                             " Use --parallelize-on cells|datasets or run without MPI.")
+
         if RANK == 0:
             yaml_data, genome, filament, donors, ksize, binning, path_to_outdir = (
                 prepare_simulation_data(self.args)
             )
-
-            parallelize_on = self.args["--parallelize-on"]
             combinatorial_mode = self.args["--combinatorial"]
-
             if combinatorial_mode:
                 # Set budget
                 budget = int(self.args["--budget"])
