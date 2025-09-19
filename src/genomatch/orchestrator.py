@@ -568,5 +568,8 @@ class SimulationsOrchestrator:
             self._do_aggregation(dataset=dataset, simulation_dir=simulation_dir)
             self._prune_and_compress(simulation_dir=simulation_dir, data_dirs=data_dirs)
 
+            row_to_write = self.df_datasets[self.df_datasets["uid"] == uid]
+            self._append_row_locked(self.df_complete_path, row_to_write)
+
             print(f"[ORC] :: [DONE ] :: [RUN] :: [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
                   f"Simulation {uid}. {self.n_cells} cells all completed", flush=True)
