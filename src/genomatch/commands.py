@@ -38,6 +38,11 @@ TERMINATE = 3
 ERROR = 4
 
 
+# TODO : Use a cutom print or loggger to align all the output and deal with multi cpu print
+# TODO : Add verbosity levels
+# TODO : Add a function to check all the parameters related to the mpi or not usage
+# TODO : Make a complete run on local with all the parallel options possible and all the datasets options (sequential, combinatorial, sobol)
+# TODO : try everything on the cluster first on sps then using TMPDIR
 
 
 
