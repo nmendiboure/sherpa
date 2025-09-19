@@ -139,7 +139,7 @@ class SimulationsOrchestrator:
             convolutions=dataset["plotting"]["convolutions"],
             plot_format=dataset["plotting"]["plot_format"],
             use_mpi=use_mpi,
-            verbose=True,
+            verbose=self._verbose,
         )
 
     def _prune_and_compress(self, simulation_dir: str, data_dirs: Dict[str, str]) -> None:
