@@ -94,7 +94,7 @@ for param_file in "${EXISTING_PARAMS_LIST[@]}"; do
 done
 
 # Run the script, with all output directed to /scratch
-mpiexec --bind-to core --map-by core -n ${SLURMS_NTASKS} python3 $MAINPY run \
+mpiexec --bind-to core --map-by core -n "${SLURM_NTASKS}" python3 $MAINPY run \
         -f $FASTA \
         -k $KMERUS \
         -y $YAML \
