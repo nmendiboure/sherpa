@@ -6,7 +6,6 @@ import itertools
 import os
 import re
 import shutil
-import sys
 from datetime import datetime
 
 import numpy as np
@@ -24,7 +23,7 @@ import genomatch.classes.filament as fl
 import genomatch.classes.genome as ge
 import genomatch.classes.simulation as sm
 import genomatch.kmerization as km
-import genomatch.orchestrator as orc
+import genomatch.classes.orchestrator as orc
 import genomatch.utils as ut
 
 # MPI
