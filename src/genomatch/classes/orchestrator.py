@@ -155,9 +155,9 @@ class SimulationsOrchestrator:
         }
 
         deletion_tasks = [
-            ("--keep-all-traj", trajs_dir, "[ORC] :: [CLEAN] : Removing individual trajectories"),
-            ("--keep-all-stats", stats_dir, "[ORC] :: [CLEAN] : Removing individual statistics"),
-            ("--keep-all-occupancy", occup_dir, "[ORC] :: [CLEAN] : Removing individual occupancy"),
+            ("--keep-all-traj", trajs_dir, f"[ORC] :: [CLEAN] :: [RANK{RANK}] : Removing individual trajectories"),
+            ("--keep-all-stats", stats_dir, f"[ORC] :: [CLEAN] :: [RANK{RANK}] : Removing individual statistics"),
+            ("--keep-all-occupancy", occup_dir, f"[ORC] :: [CLEAN] :: [RANK{RANK}] : Removing individual occupancy"),
         ]
 
         # Cells-parallel: only rank 0 should prune/compress to avoid races on the same simulation folder.
@@ -184,11 +184,11 @@ class SimulationsOrchestrator:
     def _parallelize_on_cells(self):
         # Basic sanity: super-hierarchy needs at least 3 ranks to be useful
         if self.superun and SIZE < 3 and RANK == 0:
-            print("[ORC] :: [WARN] : super MPI requested but SIZE < 3; falling back to classic/seq", flush=True)
+            print(f"[ORC] :: [WARN] :: [RANK{RANK}] : super MPI requested but SIZE < 3; falling back to classic/seq", flush=True)
 
         for dataset, uid in zip(self.list_datasets, self.list_hash):
             if RANK == 0:
-                print(f"[ORC] :: [START] :: [RUN] :: [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] :  Simulation {uid}", flush=True)
+                print(f"[ORC] :: [START] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] :  Simulation {uid}", flush=True)
                 simulation_dir = os.path.join(self.path_to_outdir, f"{uid}")
                 data_dirs = self._make_data_dirs(simulation_dir)
             else:
@@ -208,11 +208,11 @@ class SimulationsOrchestrator:
 
                 if RANK == 0:
                     # ========== SUPER MASTER ==========
-                    print("[ORC] :: [MPI  ] : Super-Master is RANK: 0", flush=True)
+                    print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : It's a me Super-Master", flush=True)
 
                     # Decide how many managers you want (dynamically or fixed).
                     n_managers = min(self.n_managers, SIZE - 1)
-                    print(f"[ORC] :: [MPI  ] : Got {n_managers} Managers", flush=True)
+                    print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : Got {n_managers} Managers", flush=True)
 
                     # Build a list of all ranks 1..SIZE-1 (excluding master rank 0).
                     all_ranks = list(range(1, SIZE))
@@ -221,7 +221,7 @@ class SimulationsOrchestrator:
                     # The remaining ranks become potential workers.
                     workers_left = all_ranks[n_managers:]
 
-                    print(f"[ORC] :: [MPI  ] : Got {len(workers_left)} Workers", flush=True)
+                    print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : Got {len(workers_left)} Workers", flush=True)
 
                     # We partition the cells to simulate (0..n_cells-1) into n_managers sublists.
                     tasks_per_manager = np.array_split(list(range(self.n_cells)), n_managers)
@@ -230,7 +230,7 @@ class SimulationsOrchestrator:
                     for manager_idx, mgr_rank in enumerate(manager_ranks):
                         manager_tasks = tasks_per_manager[manager_idx].tolist()
                         COMM.send(manager_tasks, dest=mgr_rank, tag=WORK)
-                        print(f"[ORC] :: [MPI  ] : Sent {len(manager_tasks)} tasks to Manager {manager_idx} (RANK: {mgr_rank})",
+                        print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : Sent {len(manager_tasks)} tasks to Manager {manager_idx}",
                               flush=True)
 
                     # Wait for all managers to finish.
@@ -259,7 +259,7 @@ class SimulationsOrchestrator:
                         # Receive my tasks from the super-master (rank 0).
                         manager_tasks_list = COMM.recv(source=0, tag=WORK)
                         print(
-                            f"[ORC] :: [MPI  ] : MANAGER {my_manager_id} RANK {RANK} received {len(manager_tasks_list)} tasks for workers {my_workers}",
+                            f"[ORC] :: [MPI  ] :: [RANK{RANK}] : MANAGER {my_manager_id} received {len(manager_tasks_list)} tasks for workers {my_workers}",
                             flush=True
                         )
 
@@ -285,12 +285,12 @@ class SimulationsOrchestrator:
 
                             elif tag == ERROR:
                                 print(
-                                    f"[ORC] :: [MPI  ] : MANAGER {my_manager_id}, Worker {source} crashed:\n{data}", flush=True
+                                    f"[ORC] :: [MPI  ] :: [RANK{RANK}] : MANAGER {my_manager_id}, Worker {source} crashed:\n{data}", flush=True
                                 )
 
                         # Inform the super-master that I'm done.
                         COMM.send(None, dest=0, tag=TERMINATE)
-                        print(f"[ORC] :: [MPI  ] : MANAGER {my_manager_id} RANK: {RANK} DONE.", flush=True)
+                        print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : MANAGER {my_manager_id} DONE.", flush=True)
 
                     else:
                         # ========== WORKER ==========
@@ -305,7 +305,7 @@ class SimulationsOrchestrator:
                         if my_manager_id is None:
                             # If for some reason we didn't find a manager,
                             # let's just exit gracefully. (Shouldn't happen in normal usage.)
-                            print(f"[ORC] :: [MPI  ] : RANK: {RANK} not assigned to any manager, skipping...", flush=True)
+                            print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : not assigned to any manager, skipping...", flush=True)
                             COMM.Barrier()
                             return
 
@@ -360,8 +360,8 @@ class SimulationsOrchestrator:
                     num_workers = SIZE - 1
                     closed_workers = 0
 
-                    print("[ORC] :: [MPI  ] : Master is RANK 0", flush=True)
-                    print(f"[ORC] :: [MPI  ] : Number of workers: {num_workers}", flush=True)
+                    print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : I'm the Master", flush=True)
+                    print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : Number of workers: {num_workers}", flush=True)
 
                     while closed_workers < num_workers:
                         data = COMM.recv(source=MPI.ANY_SOURCE, tag=MPI.ANY_TAG, status=status)
@@ -379,7 +379,7 @@ class SimulationsOrchestrator:
                             closed_workers += 1
 
                         elif tag == ERROR:
-                            print(f"[ORC] :: [MPI  ] : Worker {source} crashed with traceback:\n {data}", flush=True)
+                            print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : Worker {source} crashed with traceback:\n {data}", flush=True)
 
 
                 else:
@@ -417,7 +417,7 @@ class SimulationsOrchestrator:
                 COMM.Barrier()
 
             if RANK == 0:
-                print(f"[ORC] :: [DONE ] :: [RUN] :: [{datetime.now().strftime("%Y-%m-%d %H:%M:%S")}] : "
+                print(f"[ORC] :: [DONE ] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime("%Y-%m-%d %H:%M:%S")}] : "
                       f"Simulation {uid}. {self.n_cells} cells all completed", flush=True)
 
 
@@ -431,7 +431,7 @@ class SimulationsOrchestrator:
             if RANK == 0:
                 row_to_write = self.df_datasets[self.df_datasets["uid"] == uid]
                 self._append_row_locked(self.df_complete_path, row_to_write)
-                print(f"[ORC] :: [DONE ] :: [RUN] :: [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
+                print(f"[ORC] :: [DONE ] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
                       f"Simulation {uid}", flush=True)
 
 
@@ -444,11 +444,11 @@ class SimulationsOrchestrator:
         n_datasets = len(self.list_datasets)
         if n_datasets == 0:
             if RANK == 0:
-                print("[ORC] :: [WARN] : No datasets to run", flush=True)
+                print(f"[ORC] :: [WARN] :: [RANK{RANK}] : No datasets to run", flush=True)
             return
 
         if RANK == 0:
-            print(f"[ORC] :: [INFO ] : Parallelizing on datasets: {n_datasets} dataset(s) to run", flush=True)
+            print(f"[ORC] :: [INFO ] :: [RANK{RANK}] : Parallelizing on datasets: {n_datasets} dataset(s) to run", flush=True)
 
         ###########################################################################
         # MPI CLASSIC MASTER/WORKERS (NO NEED FOR SUPER-HIERARCHY HERE)
@@ -461,8 +461,8 @@ class SimulationsOrchestrator:
                 num_workers = SIZE - 1
                 closed_workers = 0
 
-                print("[ORC] :: [MPI  ] : Master is RANK 0", flush=True)
-                print(f"[ORC] :: [MPI  ] : Number of workers: {num_workers}", flush=True)
+                print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : I'm the Master", flush=True)
+                print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : Number of workers: {num_workers}", flush=True)
 
                 while closed_workers < num_workers:
                     data = COMM.recv(source=MPI.ANY_SOURCE, tag=MPI.ANY_TAG, status=status)
@@ -478,7 +478,7 @@ class SimulationsOrchestrator:
                     elif tag == TERMINATE:
                         closed_workers += 1
                     elif tag == ERROR:
-                        print(f"[ORC] :: [MPI  ] : Worker {source} crashed with traceback:\n {data}", flush=True)
+                        print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : Worker {source} crashed with traceback:\n {data}", flush=True)
 
             else:
                 while True:
@@ -495,8 +495,8 @@ class SimulationsOrchestrator:
                             simulation_dir = os.path.join(self.path_to_outdir, f"{uid}")
                             data_dirs = self._make_data_dirs(simulation_dir)
 
-                            print(f"[ORC] :: [START] :: [RUN] :: [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
-                                  f"Simulation {uid}. (RANK {RANK})", flush=True)
+                            print(f"[ORC] :: [START] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
+                                  f"Simulation {uid}.", flush=True)
 
                             for cell in range(self.n_cells):
                                 plot_cell = cell in self.cells_to_plots
@@ -520,7 +520,7 @@ class SimulationsOrchestrator:
 
                             row_to_write = self.df_datasets[self.df_datasets["uid"] == uid]
                             self._append_row_locked(self.df_complete_path, row_to_write)
-                            print(f"[ORC] :: [DONE ] :: [RUN] :: [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
+                            print(f"[ORC] :: [DONE ] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
                                   f"Simulation {uid}. {self.n_cells} cells all completed", flush=True)
 
 
@@ -542,7 +542,7 @@ class SimulationsOrchestrator:
     def _run_sequential(self):
         self._verbose = True
         for dataset, uid in zip(self.list_datasets, self.list_hash):
-            print(f"[ORC] :: [START] :: [RUN] :: [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] :  Simulation {uid}", flush=True)
+            print(f"[ORC] :: [START] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] :  Simulation {uid}", flush=True)
             simulation_dir = os.path.join(self.path_to_outdir, f"{uid}")
             data_dirs = self._make_data_dirs(simulation_dir)
 
@@ -571,5 +571,5 @@ class SimulationsOrchestrator:
             row_to_write = self.df_datasets[self.df_datasets["uid"] == uid]
             self._append_row_locked(self.df_complete_path, row_to_write)
 
-            print(f"[ORC] :: [DONE ] :: [RUN] :: [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
+            print(f"[ORC] :: [DONE ] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
                   f"Simulation {uid}. {self.n_cells} cells all completed", flush=True)
