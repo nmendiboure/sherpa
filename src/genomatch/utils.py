@@ -280,7 +280,7 @@ def create_next_yaml_from_surrogate(
 
 
 
-def get_unique_hashuid(data: dict, size: int = 9, used: set = None) -> int:
+def get_unique_hashuid(data: dict, size: int = 12, used: set = None) -> int:
     exclude = ["force_seed"]
     data_string = "".join(sorted(f"{k}:{v}" for k, v in data.items() if k not in exclude))
     hash_int = int(hashlib.sha256(data_string.encode()).hexdigest(), 16)

@@ -810,7 +810,7 @@ class Run(AbstractCommand):
             used_uids = set()
             for i in range(n_datasets):
                 params = list_datasets[i]["parameters"]
-                uid = ut.get_unique_hashuid(data=params, size=9, used=used_uids)
+                uid = ut.get_unique_hashuid(data=params, size=12, used=used_uids)
                 list_hash.append(uid)
                 row = {"uid": uid, **params}
                 rows.append(row)
