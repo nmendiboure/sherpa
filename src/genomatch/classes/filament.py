@@ -2,6 +2,7 @@
 
 import random
 import time
+import math
 from itertools import product
 
 import numpy as np
@@ -467,9 +468,15 @@ class Filament:
         index = 0 if n_fragments == 0 else int(random.random() * n_fragments)
 
         fragment = list(self.fragments.values())[index]
-        adjusted_koff1: float = koff1 * self.ksize / fragment.size
 
-        if r_koff1 >= adjusted_koff1:
+        # Adapt koff1 depending on the fragment size
+        # every 3bp, the koff1 should decrease by a factor adj_rate
+        # Based on in vitro Qi et al. 2015; this rate is more or less around -30%
+        adj_rate: float = 0.7
+        ajd_power: int = math.ceil((fragment.size - self.ksize) / 3)
+        adj_koff1: float = koff1 * adj_rate ** ajd_power
+
+        if r_koff1 >= adj_koff1:
             return
 
         # TRACK PART
