@@ -49,7 +49,7 @@ DF_PARAMS = pd.DataFrame(
         ("mismatch_gap",                    "int",      1.0,            10.0,           1.0),
         ("n_cells",                         "int",      1.0,            10_000.0,       100.0),
         ("n_rad54",                         "int",      1.0,            40.0,           1.0),
-        ("n_rdh54",                         "int",      0.0,            50.0,           1.0),
+        ("n_rdh54",                         "int",      0.0,            40.0,           1.0),
         ("n_timepoints",                    "int",      1000.0,         100_000.0,    100.0),
         ("rad54_footprint",                 "int",      1.0,            15.0,           1.0),
         ("reset_lvl",                       "int",      0.0,            2.0,            1.0),
