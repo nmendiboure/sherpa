@@ -2,7 +2,7 @@
 
 # Set home directory and data directories
 
-DOCUMENTS=/home/adminico/Documents
+DOCUMENTS=/home/nicolas/Documents
 
 FASTA=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2.fa
 KMERUS=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2_kmerus_20kb.npz

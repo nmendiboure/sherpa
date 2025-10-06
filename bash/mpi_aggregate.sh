@@ -4,12 +4,12 @@
 SECONDS=0
 
 # Set home directory and data directories
-DOCUMENTS=/home/adminico/Documents
-SIMUDIR=$DOCUMENTS/projects-data/genomatch/outputs/2025-07-29-14-19-46/343187715024839
+DOCUMENTS=/home/nicolas/Documents
+SIMUDIR=$DOCUMENTS/projects-data/genomatch/outputs/2025-09-18-13-58-40/612480582
 MAINPY=$DOCUMENTS/projects-src/genomatch/src/genomatch/main.py
 
 NUMEXPR_MAX_THREADS=20
-CPU=8
+CPU=14
 
 # Activate the conda environment
 # shellcheck disable=SC1090
