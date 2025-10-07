@@ -1,8 +1,8 @@
 # ---- Which steps to run ----
-do_calib_dlc         : false
-do_calib_dle         : false
-do_create_new_yaml   : false
-do_stats             : false
+do_calib_dlc         : true
+do_calib_dle         : true
+do_create_new_yaml   : true
+do_stats             : true
 do_rf_importance     : true
 do_sobol             : false
 do_anova             : false

@@ -1,38 +1,37 @@
 parameters:
-  binsize: 20000
-  capture_every: 100
-  crosslink_density: 250
-  gamma_k: 4
-  gamma_theta: 6200
-  # force_seed: 9999
-  ktrans: 0.01
-  kext: [0.001, 0.01, 0.05, 0.1, 0.5]
-  koff1: [0.0001, 0.001, 0.01, 0.02, 0.05]
-  koff2: [0.001, 0.01]
-  kon: [0.0001, 0.0005, 0.001, 0.002, 0.005]
-  kcis: [0.001, 0.002, 0.004]
-  kre: [0.001, 0.01]
-  ksize: 8
-  mm_rad51_every: 4
-  mm_rad54: 2
-  n_cells: 2600
-  n_rad54: 6
-  n_rdh54: 2
-  n_timepoints: 100000
-  rad54_footprint: 20
-  seed_zero: 1999
+#  force_seed: 1154162577
+  capture_every: 40
+  cis_window: 300_000
+  crosslink_density: 500
+  gamma_k: 3
+  gamma_theta: 400
+  kext: 0.6
+  kjump: 0.002
+  koff1: 0.05
+  koff2: 0.002
+  kon: 0.02
+  kre: 0.001
+  mismatch_gap: 4
+  n_cells: 3000
+  n_rad54: 28
+  n_rdh54: 16
+  n_timepoints: 12_000
+  rad54_footprint: 12
+  reset_lvl: 1
+  seed_zero: 1_999
 
 plotting:
-    n_traj: 10
-    convolutions: [0, 100, 200, 500, 1000]
+    n_traj: 3
+    convolutions: [0, 100, 200]
     plot_format: png
     plot_types:
 #      - n_bp_heterologous
-       - mobility
-       - n_bp_associated
-       - n_bp_homologous
+#       - mobility
+#       - n_bp_associated
+#       - n_bp_homologous
        - occupancy_states_cell
        - bins_contacts_cell
+
 
 filament:
   name: LY
@@ -40,11 +39,8 @@ filament:
   dsb_pos: 5:116167
 
 donors:
-  - name: CAN1
-    chr: 5
-    strand: 1
-    start: 33026
-    end: 35095
-
-
-
+  - name: LYS2
+    chr: 2
+    strand: -1
+    start: 339258
+    end: 341327

@@ -2,16 +2,16 @@
 
 # Set home directory and data directories
 
-DOCUMENTS=/home/nicolas/Documents
+DOCUMENTS=/home/adminico/Documents
 
 FASTA=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2.fa
 KMERUS=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2_kmerus_k8_5000bp.npz
-YAML=$DOCUMENTS/projects-src/genomatch/yaml/Lys2.yaml
+YAML=$DOCUMENTS/projects-src/genomatch/yaml/Lys2-LY.yaml
 OUTDIR=$DOCUMENTS/projects-data/genomatch/outputs
 MAINPY=$DOCUMENTS/projects-src/genomatch/src/genomatch/main.py
 
 NUMEXPR_MAX_THREADS=20
-CPU=14
+CPU=16
 
 # Activate the conda environment
 # shellcheck disable=SC1090
@@ -26,8 +26,6 @@ mpiexec --bind-to core --map-by core -np $CPU python3 $MAINPY run \
   -y $YAML \
   -o $OUTDIR \
   -A \
-  -S \
-  -M 2 \
   -P cells
 
 
