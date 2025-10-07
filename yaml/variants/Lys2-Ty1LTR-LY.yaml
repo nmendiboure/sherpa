@@ -1,36 +1,34 @@
 parameters:
-  #force_seed: 596845165
-  binsize: 20000
-  capture_every: 100
-  crosslink_density: 250
+#  force_seed: 1154162577
+  capture_every: 40
+  cis_window: 300_000
+  crosslink_density: 500
   gamma_k: 3
-  gamma_theta: 4200
-  kext: 0.05
-  koff1: 0.005
-  koff2: 0.00025
-  kon: 0.001
-  ktrans: 0.001
-  kcis: 0.001
-  kre: 0.0005
-  ksize: 8
-  mm_rad51_every: 4
-  mm_rad54: 2
-  n_cells: 3200
-  n_rad54: 4
-  n_rdh54: 2
-  n_timepoints: 100000
-  rad54_footprint: 20
-  seed_zero: 1999
+  gamma_theta: 400
+  kext: 0.6
+  kjump: 0.002
+  koff1: 0.05
+  koff2: 0.002
+  kon: 0.02
+  kre: 0.001
+  mismatch_gap: 4
+  n_cells: 7000
+  n_rad54: 28
+  n_rdh54: 16
+  n_timepoints: 12_000
+  rad54_footprint: 12
+  reset_lvl: 1
+  seed_zero: 1_999
 
 plotting:
-    n_traj: 20
-    convolutions: [0, 100, 200, 500, 1000]
+    n_traj: 3
+    convolutions: [0, 100, 200]
     plot_format: png
     plot_types:
 #      - n_bp_heterologous
-       - mobility
-       - n_bp_associated
-       - n_bp_homologous
+#       - mobility
+#       - n_bp_associated
+#       - n_bp_homologous
        - occupancy_states_cell
        - bins_contacts_cell
 
