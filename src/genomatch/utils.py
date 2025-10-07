@@ -8,6 +8,7 @@ import hashlib
 import math
 import os
 import re
+from os.path import isdir, isfile, join
 import shutil
 import subprocess
 import sys
@@ -278,6 +279,48 @@ def create_next_yaml_from_surrogate(
         # keep key order; ensure Unicode; do NOT force global flow style
         yaml.safe_dump(new_yaml, f, sort_keys=False, allow_unicode=True, default_flow_style=None)
 
+
+def extract_sub_batch(batch_dir: str, outdir: str, size: int, table: Optional[str] = None, do_random: bool = False):
+    if not isdir(batch_dir):
+        raise NotADirectoryError(f"Batch directory not found: {batch_dir}")
+
+    original_df = pd.read_csv(join(batch_dir, "parameters_space.tsv"), sep="\t")
+    original_yaml = join(batch_dir, "config.yaml")
+
+    if table is not None:
+        if not isfile(table):
+            raise FileNotFoundError(f"Table file not found: {table}")
+        df = pd.read_csv(table, sep="\t")
+        if "uid" not in df.columns:
+            raise ValueError(f"Table file must contain a 'uid' column.")
+        uid_list = df["uid"].head(size).tolist()
+
+    elif do_random:
+        all_dirs = [entry.name for entry in os.scandir(batch_dir) if entry.is_dir() and entry.name.isdigit()]
+        if len(all_dirs) < size:
+            raise ValueError(f"Batch directory contains only {len(all_dirs)} simulations, cannot extract {size}.")
+        uid_list = list(np.random.choice(all_dirs, size=size, replace=False))
+
+    else:
+        all_dirs = [entry.name for entry in os.scandir(batch_dir) if entry.is_dir() and entry.name.isdigit()]
+        print(f"[UTL] :: [WARN ] : Taking the {size} first simulation directories")
+        if len(all_dirs) < size:
+            raise ValueError(f"Batch directory contains only {len(all_dirs)} simulations, cannot extract {size}.")
+        uid_list = sorted(all_dirs)[:size]
+
+    os.makedirs(outdir, exist_ok=True)
+    n_copied = 0
+    for uid in uid_list:
+        src_dir = join(batch_dir, str(uid))
+        dst_dir = join(outdir, str(uid))
+        shutil.copytree(src_dir, dst_dir)
+        n_copied += 1
+
+    sub_df = original_df[original_df["uid"].isin([int(uid) for uid in uid_list])]
+    sub_df.to_csv(join(outdir, "parameters_space.tsv"), sep="\t", index=False)
+    shutil.copy(original_yaml, join(outdir, "config.yaml"))
+
+    print(f"[UTL] :: [DONE ] : Extracted {n_copied} simulations to {outdir}")
 
 
 def get_unique_hashuid(data: dict, size: int = 15, used: set = None) -> int:
