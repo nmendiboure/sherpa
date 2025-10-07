@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 from datetime import datetime
+from os.path import exists, isfile, join, isdir, basename
 
 import numpy as np
 import pandas as pd
@@ -21,9 +22,9 @@ import genomatch.analysis.pipeline as pipe
 import genomatch.classes.donor as dn
 import genomatch.classes.filament as fl
 import genomatch.classes.genome as ge
+import genomatch.classes.orchestrator as orc
 import genomatch.classes.simulation as sm
 import genomatch.kmerization as km
-import genomatch.classes.orchestrator as orc
 import genomatch.utils as ut
 
 # MPI
@@ -216,7 +217,7 @@ def prepare_simulation_data(args):
     path_to_fasta  = args["--fasta"]
     path_to_kmerus = args["--kmerus"]
     path_to_outdir = args["--outdir"]
-    path_to_outdir = os.path.join(path_to_outdir, current_time)
+    path_to_outdir = join(path_to_outdir, current_time)
 
     ut.check_if_exists(path_to_yaml)
     ut.check_if_exists(path_to_fasta)
@@ -227,7 +228,7 @@ def prepare_simulation_data(args):
     with open(path_to_yaml, encoding="utf-8") as yaml_file:
         yaml_data = yaml.safe_load(yaml_file)
 
-    kmerus_filename = os.path.basename(path_to_kmerus)
+    kmerus_filename = basename(path_to_kmerus)
     match = re.search(r'_k(\d+)_([0-9]+)bp', kmerus_filename)
     ksize = int(match.group(1))
     binning = int(match.group(2))
@@ -315,7 +316,7 @@ class Aggregate(AbstractCommand):
 
     def execute(self):
         if RANK == 0:
-            if not os.path.exists(self.args["--simu"]):
+            if not exists(self.args["--simu"]):
                 raise FileNotFoundError(f"Directory not found: {self.args['--simu']}")
             simu = self.args["--simu"]
 
@@ -393,7 +394,7 @@ class Analyse(AbstractCommand):
         df_dle = pd.read_csv(dle_path, sep="\t")
 
         if outdir is None:
-            outdir = os.path.join(batch_dir, "analysis")
+            outdir = join(batch_dir, "analysis")
 
         # Load YAML
         with open(cfg_path, "r", encoding="utf-8") as f:
@@ -455,7 +456,6 @@ class Analyse(AbstractCommand):
         )
 
 
-
 class Compress(AbstractCommand):
     """
     Compress the outputs of the simulation into tar.gz file so that it can be easily shared or archived
@@ -473,10 +473,53 @@ class Compress(AbstractCommand):
     def execute(self):
         simu_dir = self.args["--simu"]
         rm = self.args["--remove"]
-        if not os.path.exists(simu_dir):
+        if not exists(simu_dir):
             raise FileNotFoundError(f"Directory not found: {simu_dir}")
         ut.compress(folder=simu_dir, rm=rm)
         print(f"[CMD] :: [DONE ] : Compression completed.")
+
+
+class Extract(AbstractCommand):
+    """
+    Given a batch directory extract (copy/paste) N simulation dirs into a new sub batch.
+
+    Usage:
+        extract -B PATH -O PATH -N size [--table PATH | -R]
+
+
+    Arguments:
+        -B PATH, --batch PATH                       Path to the batch directory containing all the simulations
+
+        -N size, --size size                        Number of simulations to extract
+
+        -O PATH, --output PATH                      Path to the output directory where the extracted
+                                                    simulations will be stored
+
+    Options:
+
+        --table PATH                                Path to a tsv file containing the list of uid ranked by
+                                                    score of analysis The N first uid will be extracted.
+
+        -R, --random                                Extract N random simulations [default: False]
+
+    """
+
+    def execute(self):
+        batch_dir = self.args["--batch"]
+        outdir = self.args["--output"]
+        size = int(self.args["--size"])
+        table = self.args["--table"]
+        random = self.args["--random"]
+
+        ut.extract_sub_batch(
+            batch_dir=batch_dir,
+            outdir=outdir,
+            size=size,
+            table=table,
+            do_random=random
+        )
+
+
 
 
 class Kmerize(AbstractCommand):
@@ -581,14 +624,14 @@ class Profile(AbstractCommand):
         )
 
         uid = ut.get_unique_hashuid(data=yaml_data["parameters"])
-        simulation_dir = os.path.join(path_to_outdir, f"{uid}")
+        simulation_dir = join(path_to_outdir, f"{uid}")
         data_dirs: dict[str, str] = {
             "simu": simulation_dir,
-            "records": os.path.join(simulation_dir, "records"),
-            "trajs": os.path.join(simulation_dir, "records", "trajectories"),
-            "stats": os.path.join(simulation_dir, "records", "statistics"),
-            "occup": os.path.join(simulation_dir, "records", "occupancy"),
-            "plots": os.path.join(simulation_dir, "plots")
+            "records": join(simulation_dir, "records"),
+            "trajs": join(simulation_dir, "records", "trajectories"),
+            "stats": join(simulation_dir, "records", "statistics"),
+            "occup": join(simulation_dir, "records", "occupancy"),
+            "plots": join(simulation_dir, "plots")
         }
 
         for _, path in data_dirs.items():
@@ -613,7 +656,7 @@ class Profile(AbstractCommand):
         my_simu.run()
 
         profiler.disable()
-        profiler.dump_stats(os.path.join(path_to_outdir, "profiler.stats"))
+        profiler.dump_stats(join(path_to_outdir, "profiler.stats"))
         print("END PROFILING", flush=True)
 
 
@@ -668,17 +711,17 @@ class Rename(AbstractCommand):
 
         # --- Rename directories and yaml files ---
         for old_uid, new_uid in old_to_new_uid.items():
-            old_dir = os.path.join(batch_dir, str(old_uid))
-            new_dir = os.path.join(batch_dir, str(new_uid))
+            old_dir = join(batch_dir, str(old_uid))
+            new_dir = join(batch_dir, str(new_uid))
 
-            if not os.path.isdir(old_dir):
+            if not isdir(old_dir):
                 print(f"[CMD] :: [WARN] : Missing directory: {old_dir}")
                 continue
 
-            old_yaml = os.path.join(old_dir, f"{old_uid}.yaml")
-            new_yaml = os.path.join(old_dir, f"{new_uid}.yaml")
+            old_yaml = join(old_dir, f"{old_uid}.yaml")
+            new_yaml = join(old_dir, f"{new_uid}.yaml")
 
-            if os.path.isfile(old_yaml):
+            if isfile(old_yaml):
                 os.rename(old_yaml, new_yaml)
             else:
                 print(f"[CMD] :: [WARN] : Missing YAML: {old_yaml}")
@@ -799,10 +842,10 @@ class Run(AbstractCommand):
             print(f"[CMD] :: [INFO ] : {n_cells_to_plot} individual trajectories to plot : {cells_to_plots}", flush=True)
             print(f"[CMD] :: [INFO ] : {SIZE} available cores", flush=True)
 
-            path_to_scatter_kmers_distrib = os.path.join(
+            path_to_scatter_kmers_distrib = join(
                 path_to_outdir, f"{filament.name}_kmers_distribution.png"
             )
-            if not os.path.exists(path_to_scatter_kmers_distrib):
+            if not exists(path_to_scatter_kmers_distrib):
                 filament.scatter_plot_kmers_distribution(path_to_scatter_kmers_distrib)
 
             list_hash = []
@@ -824,7 +867,7 @@ class Run(AbstractCommand):
             ).reset_index(drop=True)
 
             ## Save the full parameter space
-            df_space_path = os.path.join(path_to_outdir, "parameters_space.tsv")
+            df_space_path = join(path_to_outdir, "parameters_space.tsv")
             df_datasets.to_csv(
                 df_space_path,
                 sep="\t",
@@ -833,7 +876,7 @@ class Run(AbstractCommand):
             print(f"[CMD] :: [INFO ] : Full simulation plan written to {df_space_path}", flush=True)
 
             ## Save the completed parameter space (empty at this point)
-            df_complete_path = os.path.join(path_to_outdir, "completed_datasets.tsv")
+            df_complete_path = join(path_to_outdir, "completed_datasets.tsv")
             df_datasets.head(0).to_csv(
                 df_complete_path,
                 sep="\t",
