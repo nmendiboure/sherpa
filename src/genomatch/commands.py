@@ -213,17 +213,22 @@ def prepare_simulation_data(args):
     now = datetime.now()
     current_time = now.strftime("%Y-%m-%d-%H-%M-%S")
 
-    path_to_yaml   = args["--yaml"]
-    path_to_fasta  = args["--fasta"]
-    path_to_kmerus = args["--kmerus"]
-    path_to_outdir = args["--outdir"]
-    path_to_outdir = join(path_to_outdir, current_time)
+    path_to_yaml   = str(args["--yaml"])
+    path_to_fasta  = str(args["--fasta"])
+    path_to_kmerus = str(args["--kmerus"])
+    path_to_outdir = str(args["--outdir"])
+    
+    batch_name = args.get("--name")
+    if batch_name is not None:
+        path_to_batch = join(path_to_outdir, batch_name)
+    else:
+        path_to_batch = join(path_to_outdir, current_time)
 
     ut.check_if_exists(path_to_yaml)
     ut.check_if_exists(path_to_fasta)
     ut.check_if_exists(path_to_kmerus)
-    os.makedirs(path_to_outdir, exist_ok=True)
-    shutil.copy(path_to_yaml, path_to_outdir)
+    os.makedirs(path_to_batch, exist_ok=True)
+    shutil.copy(path_to_yaml, path_to_batch)
 
     with open(path_to_yaml, encoding="utf-8") as yaml_file:
         yaml_data = yaml.safe_load(yaml_file)
@@ -269,7 +274,7 @@ def prepare_simulation_data(args):
         donors.append(new_donor)
 
     print(f"[CMD] :: [INFO ] : ssDNA Rad51 filament {filament.name} of size {filament.size} created", flush=True)
-    return yaml_data, genome, filament, donors, ksize, binning, path_to_outdir
+    return yaml_data, genome, filament, donors, ksize, binning, path_to_batch
 
 
 class AbstractCommand:
@@ -619,12 +624,12 @@ class Profile(AbstractCommand):
 
     def execute(self):
 
-        yaml_data, genome, filament, donors, ksize, binning, path_to_outdir = (
+        yaml_data, genome, filament, donors, ksize, binning, path_to_batch = (
             prepare_simulation_data(self.args)
         )
 
         uid = ut.get_unique_hashuid(data=yaml_data["parameters"])
-        simulation_dir = join(path_to_outdir, f"{uid}")
+        simulation_dir = join(path_to_batch, f"{uid}")
         data_dirs: dict[str, str] = {
             "simu": simulation_dir,
             "records": join(simulation_dir, "records"),
@@ -656,7 +661,7 @@ class Profile(AbstractCommand):
         my_simu.run()
 
         profiler.disable()
-        profiler.dump_stats(join(path_to_outdir, "profiler.stats"))
+        profiler.dump_stats(join(path_to_batch, "profiler.stats"))
         print("END PROFILING", flush=True)
 
 
@@ -787,6 +792,9 @@ class Run(AbstractCommand):
 
         -M, --managers MANAGERS                 Number of managers for the MPI super run [default: 4]
 
+        --name NAME                             Name of the batch (used for custom name, otherwise timestamp is used)
+                                                [default: None]
+
         -P ON, --parallelize-on ON              Choose to parallelize over cells (replicate of a same dataset)
                                                 or over datasets themselves.
 
@@ -806,7 +814,7 @@ class Run(AbstractCommand):
                              " Use --parallelize-on cells|datasets or run without MPI.")
 
         if RANK == 0:
-            yaml_data, genome, filament, donors, ksize, binning, path_to_outdir = (
+            yaml_data, genome, filament, donors, ksize, binning, path_to_batch = (
                 prepare_simulation_data(self.args)
             )
             combinatorial_mode = self.args["--combinatorial"]
@@ -843,7 +851,7 @@ class Run(AbstractCommand):
             print(f"[CMD] :: [INFO ] : {SIZE} available cores", flush=True)
 
             path_to_scatter_kmers_distrib = join(
-                path_to_outdir, f"{filament.name}_kmers_distribution.png"
+                path_to_batch, f"{filament.name}_kmers_distribution.png"
             )
             if not exists(path_to_scatter_kmers_distrib):
                 filament.scatter_plot_kmers_distribution(path_to_scatter_kmers_distrib)
@@ -867,7 +875,7 @@ class Run(AbstractCommand):
             ).reset_index(drop=True)
 
             ## Save the full parameter space
-            df_space_path = join(path_to_outdir, "parameters_space.tsv")
+            df_space_path = join(path_to_batch, "parameters_space.tsv")
             df_datasets.to_csv(
                 df_space_path,
                 sep="\t",
@@ -876,7 +884,7 @@ class Run(AbstractCommand):
             print(f"[CMD] :: [INFO ] : Full simulation plan written to {df_space_path}", flush=True)
 
             ## Save the completed parameter space (empty at this point)
-            df_complete_path = join(path_to_outdir, "completed_datasets.tsv")
+            df_complete_path = join(path_to_batch, "completed_datasets.tsv")
             df_datasets.head(0).to_csv(
                 df_complete_path,
                 sep="\t",
@@ -891,7 +899,7 @@ class Run(AbstractCommand):
             genome                  = None
             filament                = None
             donors                  = None
-            path_to_outdir          = None
+            path_to_batch          = None
             superun                 = False
             n_managers              = 0
             df_datasets             = pd.DataFrame()
@@ -904,7 +912,7 @@ class Run(AbstractCommand):
         genome              = COMM.bcast(genome, root=0)
         filament            = COMM.bcast(filament, root=0)
         donors              = COMM.bcast(donors, root=0)
-        path_to_outdir      = COMM.bcast(path_to_outdir, root=0)
+        path_to_batch      = COMM.bcast(path_to_batch, root=0)
         superun             = COMM.bcast(superun, root=0)
         n_managers          = COMM.bcast(n_managers, root=0)
         df_datasets         = COMM.bcast(df_datasets, root=0)
@@ -919,7 +927,7 @@ class Run(AbstractCommand):
             genome=genome,
             filament=filament,
             donors=donors,
-            path_to_outdir=path_to_outdir,
+            path_to_batch=path_to_batch,
             superun=superun,
             n_managers=n_managers,
             df_datasets=df_datasets,
