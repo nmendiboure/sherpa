@@ -42,7 +42,7 @@ class SimulationsOrchestrator:
             genome,
             filament,
             donors,
-            path_to_outdir,
+            path_to_batch,
             superun,
             n_managers,
             df_datasets,
@@ -57,7 +57,7 @@ class SimulationsOrchestrator:
         self.genome: ge.Genome          = genome
         self.filament: fl.Filament      = filament
         self.donors: list[dn.Donor]     = donors
-        self.path_to_outdir: str        = path_to_outdir
+        self.path_to_batch: str        = path_to_batch
         self.superun: bool              = superun
         self.n_managers: int            = n_managers
         self.df_datasets: pd.DataFrame  = df_datasets
@@ -174,7 +174,7 @@ class SimulationsOrchestrator:
                 ut.compress(folder=simulation_dir, rm=True)
                 # write extract.sh once per run (avoid concurrent overwrites)
                 if RANK == 0:
-                    extract_path = os.path.join(self.path_to_outdir, "extract.sh")
+                    extract_path = os.path.join(self.path_to_batch, "extract.sh")
                     if not os.path.exists(extract_path):
                         ut.write_extract_script(extract_path)
 
@@ -189,7 +189,7 @@ class SimulationsOrchestrator:
         for dataset, uid in zip(self.list_datasets, self.list_hash):
             if RANK == 0:
                 print(f"[ORC] :: [START] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] :  Simulation {uid}", flush=True)
-                simulation_dir = os.path.join(self.path_to_outdir, f"{uid}")
+                simulation_dir = os.path.join(self.path_to_batch, f"{uid}")
                 data_dirs = self._make_data_dirs(simulation_dir)
             else:
                 data_dirs = {}
@@ -492,7 +492,7 @@ class SimulationsOrchestrator:
                             dataset = self.list_datasets[i]
                             uid     = self.list_hash[i]
 
-                            simulation_dir = os.path.join(self.path_to_outdir, f"{uid}")
+                            simulation_dir = os.path.join(self.path_to_batch, f"{uid}")
                             data_dirs = self._make_data_dirs(simulation_dir)
 
                             print(f"[ORC] :: [START] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
@@ -543,7 +543,7 @@ class SimulationsOrchestrator:
         self._verbose = True
         for dataset, uid in zip(self.list_datasets, self.list_hash):
             print(f"[ORC] :: [START] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] :  Simulation {uid}", flush=True)
-            simulation_dir = os.path.join(self.path_to_outdir, f"{uid}")
+            simulation_dir = os.path.join(self.path_to_batch, f"{uid}")
             data_dirs = self._make_data_dirs(simulation_dir)
 
             # bcast keeps same pattern even when SIZE==1 (harmless)
