@@ -25,6 +25,7 @@ mpiexec --bind-to core --map-by core -np $CPU python3 $MAINPY run \
   -k $KMERUS \
   -y $YAML \
   -o $OUTDIR \
+  -N test \
   -A \
   -P cells
 
