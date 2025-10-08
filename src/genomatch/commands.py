@@ -748,7 +748,7 @@ class Run(AbstractCommand):
     Usage:
         run  -f FASTA -k KMERUS -o OUTPUT -y YAML
         [-A] [-B INT] [-C] [--combinatorial]
-        [-E DATAFRAME...] [-M MANAGERS] [-S] [--parallelize-on ON]
+        [-E DATAFRAME...] [-M MANAGERS] [-N NAME] [-S] [--parallelize-on ON]
         [--keep-all] [--keep-all-traj] [--keep-all-stats] [--keep-all-occupancy]
 
 
@@ -792,7 +792,7 @@ class Run(AbstractCommand):
 
         -M, --managers MANAGERS                 Number of managers for the MPI super run [default: 4]
 
-        --name NAME                             Name of the batch (used for custom name, otherwise timestamp is used)
+        -N NAME, --name NAME                    Name of the batch (used for custom name, otherwise timestamp is used)
                                                 [default: None]
 
         -P ON, --parallelize-on ON              Choose to parallelize over cells (replicate of a same dataset)
