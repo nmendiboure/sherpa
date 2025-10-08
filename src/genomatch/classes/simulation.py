@@ -209,7 +209,7 @@ class Simu:
     def exp_jumping(self, t_start: int, t_end: int):
         # Timepoints for the piecewise exponential calibration
         t_points = np.linspace(t_start, t_end, 5, dtype=int)
-        p_cis = np.array([1.0, 0.5, 0.3, 0.2, 0.1], dtype=float)
+        p_cis = np.array([0.99, 0.5, 0.3, 0.2, 0.15], dtype=float)
 
         # Exponential decay model
         def exp_model(t_, alpha_, lambd_, beta_):
