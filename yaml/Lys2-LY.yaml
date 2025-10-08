@@ -5,7 +5,7 @@ parameters:
   crosslink_density: 500
   gamma_k: 3
   gamma_theta: 400
-  kext: 0.6
+  kext: 0.5
   kjump: 0.002
   koff1: 0.05
   koff2: 0.002
