@@ -219,7 +219,7 @@ def prepare_simulation_data(args):
     path_to_outdir = str(args["--outdir"])
     
     batch_name = args.get("--name")
-    if batch_name is not None or batch_name != "None":
+    if batch_name is not None and batch_name != "None":
         path_to_batch = join(path_to_outdir, batch_name)
     else:
         path_to_batch = join(path_to_outdir, current_time)
