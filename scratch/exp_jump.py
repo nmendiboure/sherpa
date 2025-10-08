@@ -18,7 +18,7 @@ def main():
 
     # --- Experimental anchor points (same as your snippet) ---
     t_points = np.linspace(args.t_start, args.t_end, 5, dtype=int)
-    p_cis_targets = np.array([0.99, 0.4, 0.25, 0.2, 0.15], dtype=float)
+    p_cis_targets = np.array([0.99, 0.5, 0.3, 0.2, 0.15], dtype=float)
 
     # --- Fit exponential model to targets ---
     p0 = [1.0, 5e-4, 0.05]
@@ -34,7 +34,7 @@ def main():
     ktrans_t = np.clip(args.kjump * p_trans, 0.0, 1.0)
 
     # --- Plot ---
-    fig, ax = plt.subplots(figsize=(8, 4.5))
+    fig, ax = plt.subplots(figsize=(8, 6))
     ax.plot(t, kcis_t, label=r"$k_{\mathrm{cis}}(t)$")
     ax.plot(t, ktrans_t, label=r"$k_{\mathrm{trans}}(t)$", linestyle="--")
     ax.scatter(t_points, args.kjump * p_cis_targets, s=40, marker="o", label="anchors (kcis targets)")
