@@ -157,7 +157,7 @@ def create_dataset(
     # [MODE 3] Sobol sampling + snapping
     # -------------------------------
     print(f"[CMD] :: [INFO ] : Too many combinations ({n_full}). Switching to Sobol sampling with snapping")
-    oversample = int(max_n_comb * 2.5)  # oversample by 50% to ensure enough unique points
+    oversample = int(max_n_comb * 3)  # oversample by 300% to ensure enough unique points
     n_oversample = 1 << (oversample - 1).bit_length()  # round up to next power of 2
 
     print(f"[CMD] :: [INFO ] : Generating {n_oversample} Sobol points (next power of 2 rounded from {oversample})")
