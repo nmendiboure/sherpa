@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.colors import Normalize
 from matplotlib.ticker import ScalarFormatter
-from scipy.interpolate import PchipInterpolator, interp1d, CubicSpline
+from scipy.interpolate import PchipInterpolator, interp1d, CubicSpline, UnivariateSpline
 from scipy.signal import convolve
 from tqdm import tqdm
 
@@ -114,6 +114,8 @@ def fit_curve(
     poly_degree: int = 4,
     smooth_k: Optional[int] = None,
     n_eval: Optional[int] = None,
+    spline_s: Optional[float] = None,
+    spline_k: int = 3,
 ) -> FitResult:
     """Fit a smooth curve through (x, y).
 
@@ -121,16 +123,22 @@ def fit_curve(
     ----------
     x, y : arrays
         Raw discrete series (x must be strictly increasing).
-    method : {"pchip", "natural", "poly"}
+    method : {"pchip", "natural", "poly", "spline"}
         - "pchip": shape-preserving piecewise cubic Hermite (robust)
         - "natural": natural cubic spline (C2 smooth)
-        - "poly": simple polynomial fit of degree `poly_degree`
+        - "poly": polynomial fit of degree `poly_degree`
+        - "spline": smoothing spline (UnivariateSpline) with smoothness `spline_s`
     poly_degree : int
         Used only if method == "poly".
     smooth_k : int or None
         Optional moving-average window before fitting (0/None = no smoothing).
     n_eval : int or None
         Number of evaluation points on [x.min, x.max]. If None -> len(x).
+    spline_s : float or None
+        Smoothing factor for UnivariateSpline. Larger -> plus lisse.
+        If None, a scale-aware heuristic is used: var(y)*len(x).
+    spline_k : int
+        Polynomial degree of the smoothing spline (1..5). Usually 3.
 
     Returns
     -------
@@ -146,28 +154,47 @@ def fit_curve(
         f = PchipInterpolator(x, y, extrapolate=False)
         fitted = np.nan_to_num(f(x_eval), nan=np.nanmean(y))
         kind = "pchip"
-        params = {}
+        params: Dict = {}
+
     elif method == "natural":
         f = CubicSpline(x, y, bc_type="natural", extrapolate=False)
         fitted = np.nan_to_num(f(x_eval), nan=np.nanmean(y))
         kind = "natural"
         params = {}
+
     elif method == "poly":
         deg = int(poly_degree)
-        # polyfit expects highest degree first in polyval
         coeffs = np.polyfit(x, y, deg=deg)
         fitted = np.polyval(coeffs, x_eval)
         kind = f"poly_{deg}"
         params = {"coeffs": coeffs.tolist()}
+
+    elif method == "spline":
+        # Heuristic : s ~= Var(y) * N (univariate scale)
+        s = float(spline_s) if spline_s is not None else float(np.nanvar(y) * len(x))
+        k = int(np.clip(spline_k, 1, 5))
+        spl = UnivariateSpline(x, y, s=s, k=k, ext=3)   # ext=3 -> clamp at borders
+        fitted = spl(x_eval)
+        # Guard NaNs (rare)
+        if not np.all(np.isfinite(fitted)):
+            fitted = np.nan_to_num(fitted, nan=np.nanmean(y))
+        kind = f"spline_k{k}"
+        params = {"s": s, "k": k}
+
     else:
         raise ValueError(f"Unknown method: {method}")
 
-    mse = float(np.mean((np.interp(x, x_eval, fitted) - y) ** 2))
-    nmse = compute_nmse(y, np.interp(x, x_eval, fitted))
-    r2 = compute_r2(y, np.interp(x, x_eval, fitted))
+    # Score sur la grille originale
+    yhat_on_x = np.interp(x, x_eval, fitted)
+    mse = float(np.mean((yhat_on_x - y) ** 2))
+    nmse = compute_nmse(y, yhat_on_x)
+    r2 = compute_r2(y, yhat_on_x)
 
-    return FitResult(kind=kind, params=params, fitted=fitted, mse=mse, nmse=nmse, r2=r2, kernel_size=int(smooth_k or 1))
-
+    return FitResult(
+        kind=kind, params=params, fitted=fitted,
+        mse=mse, nmse=nmse, r2=r2,
+        kernel_size=int(smooth_k or 1),
+    )
 
 # -----------------------------
 # Feature extraction (peak/inflections)
