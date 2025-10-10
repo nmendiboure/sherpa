@@ -2,27 +2,28 @@
 #SBATCH --job-name=genomatch_job                      # Job name
 #SBATCH --output=output_%j.log                        # Standard output log (%j is replaced with the jobID)
 #SBATCH --error=error_%j.log                          # Standard error log
-#SBATCH --ntasks=84                                   # Number of tasks (one per node, for example)
+#SBATCH --ntasks=48                                   # Number of tasks (one per node, for example)
 #SBATCH --nodes=2                                     # Number of nodes
 #SBATCH --cpus-per-task=1                             # Number of CPUs per task
-#SBATCH --mem-per-cpu=5G                              # Memory allocation per CPU
-#SBATCH --time=1-12:00:00                             # Time limit (D-HH:MM:SS, adjust as needed)
-#SBATCH --partition=long                              # Partition to use
+#SBATCH --mem-per-cpu=4G                              # Memory allocation per CPU
+#SBATCH --time=0-00:10:00                             # Time limit (D-HH:MM:SS, adjust as needed)
+#SBATCH --partition=Cascade                              # Partition to use
 
 # Set home directory and data directories
 
-YAML=/shared/projects/genomatch2/genomatch/yaml/Lys2-S-next.yaml
-FASTA=/shared/projects/genomatch2/data/inputs/S288c-Lys2.fa
-KMERUS=/shared/projects/genomatch2/data/inputs/S288c-Lys2_kmerus_k8_5000bp.npz
-OUTDIR=/shared/projects/genomatch2/data/outputs
-MAINPY=/shared/projects/genomatch2/genomatch/src/genomatch/main.py
+GM_INDIR=/home/nmendibo/Documents/genomatch-data/inputs
+GM_OUTDIR=/home/nmendibo/Documents/genomatch-data/outputs
+GM_SRC=/home/nmendibo/Documents/genomatch-src/genomatch
 
-PARAMS=/shared/projects/genomatch2/data/inputs/parameters_space_300725.tsv
+YAML=$GM_SRC/yaml/Lys2-LY-X.yaml
+FASTA=$GM_INDIR//S288c-Lys2.fa
+KMERUS=$GM_INDIR/S288c-Lys2_kmerus_k8_5000bp.npz
+MAINPY=$GM_SRC/src/genomatch/main.py
 
 export NUMEXPR_MAX_THREADS=64
 
 module load conda
-CONDA_ROOT=/shared/software/miniconda/
+CONDA_ROOT=/scratch/Cascade/nmendibo/miniforge3/
 source $CONDA_ROOT/etc/profile.d/conda.sh
 conda activate genomatch_env
 
@@ -37,11 +38,10 @@ mpiexec --bind-to core --map-by core -n ${SLURM_NTASKS} \
   -f $FASTA \
   -k $KMERUS \
   -y $YAML \
-  -o $OUTDIR \
+  -o $GM_OUTDIR \
   -A \
-  -C \
-  -S \
-  -M 3
+  -P datasets \
+  -C
 
 
 # Verify the exit status of the genomatch command
