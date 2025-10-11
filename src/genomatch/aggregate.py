@@ -492,7 +492,7 @@ def aggregate_mpi(
     if RANK == 0:
         if verbose:
             print("[AGG] :: [INFO ] : Aggregating all the trajectories", flush=True)
-        df_stats  = pd.concat(gathered_df_stats).transpose()
+        df_stats  = pd.concat(gathered_df_stats)
         df_dloops = pd.concat(gathered_df_dloops)
 
         total_dloops_sizes = np.concatenate(gathered_sizes) if gathered_sizes else np.array([], dtype=uint16)
