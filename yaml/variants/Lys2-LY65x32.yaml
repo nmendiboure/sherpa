@@ -11,7 +11,7 @@ parameters:
   kon: 0.01
   kre: 0.002
   mismatch_gap: 4
-  n_cells: 12_000
+  n_cells: 5_000
   n_rad54: 32
   n_rdh54: 16
   n_timepoints: 12_000
