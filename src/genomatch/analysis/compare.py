@@ -1,14 +1,13 @@
+from __future__ import annotations
 
-
+import json
+import re
 from pathlib import Path
 from typing import Dict, List, Tuple, Optional
-import re
-import json
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
-
 
 HEADER = "[CMP] :: "
 
@@ -17,6 +16,9 @@ def _print(level: str, msg: str) -> None:
     print(f"{HEADER}{tag} : {msg}", flush=True)
 
 
+# ----------------
+# Shared helpers (match stats.py signatures/behavior)
+# ----------------
 def _get_vals(df: pd.DataFrame, key: str) -> np.ndarray:
     if key in df.index:
         return pd.to_numeric(df.loc[key, :], errors="coerce").to_numpy(dtype=float)
@@ -35,6 +37,9 @@ def _safe_sum(arr) -> float:
     return float(np.nansum(arr)) if arr.size else 0.0
 
 
+# ----------------
+# Layout discovery
+# ----------------
 def _discover_subbatches(batch_root: Path) -> List[Path]:
     """
     Return sub-batch directories matching the pattern YYYY-MM-DD-<label>
@@ -50,122 +55,183 @@ def _infer_filament_and_records_dir(subbatch: Path) -> Tuple[Optional[str], Opti
     Given a sub-batch directory, find the single simulation UID dir and records/ path.
     Infer filament name by looking for *_summary_stats.tsv in records.
     """
-    # find UID directory (digits)
     uid_dirs = [d for d in subbatch.iterdir() if d.is_dir() and d.name.isdigit()]
     if not uid_dirs:
         return None, None
-    # prefer first if multiple (shouldn't happen, but be robust)
     sim_dir = sorted(uid_dirs)[0]
     rec_dir = sim_dir / "records"
     if not rec_dir.exists():
         return None, None
 
-    # infer filament by scanning *_summary_stats.tsv
     cand = list(rec_dir.glob("*_summary_stats.tsv"))
     if not cand:
         return None, None
     fname = cand[0].name
-    # e.g., LY_summary_stats.tsv -> LY
     filament = fname.replace("_summary_stats.tsv", "")
     return filament, rec_dir
 
 
-def _compute_metrics_from_records(df_stats: pd.DataFrame, df_dloops: pd.DataFrame, n_cells: Optional[int] = None) -> Dict[str, float]:
+# ----------------
+# Stats extraction (similar to stats.process_single_stats, but simplified)
+# ----------------
+def _process_single_stats_like(
+    df_stats: pd.DataFrame,
+    df_dloops_details: pd.DataFrame,
+    n_cells: int
+) -> Dict[str, float]:
     """
-    Compute a compact, comparable set of metrics for a variant.
-
-    We intentionally compute metrics similar to those produced in analysis.stats.process_single_stats(),
-    but in a single-variant (already aggregated) context.
-
-    Returned keys are stable snake_case names suitable for columns and plot filenames.
+    Compute dloop + recombination metrics using the same formulas/names as in stats.process_single_stats,
+    but without parameters. Donor list is inferred from df_dloops_details['donor'] if present.
     """
-    # Sanitize indexes as in other modules (rows are metrics, columns are cells)
+    # Ensure proper dtypes / indices
     df_stats = df_stats.copy()
     df_stats.index = df_stats.index.astype(str)
+    df_dloops_details = df_dloops_details.copy()
 
-    # Cells count (fallback to max column index + 1 if not provided)
-    if n_cells is None:
-        try:
-            # Some tables have "n_cells" recorded in stats; if not, infer from columns
-            if "n_cells" in df_stats.index:
-                n_cells = int(_safe_stat(_get_vals(df_stats, "n_cells"), np.nanmax))
-            else:
-                n_cells = len(df_stats.columns)
-        except Exception:
-            n_cells = len(df_stats.columns)
+    # infer donors list (keep ordering but ensure strings)
+    donors: List[str] = []
+    if 'donor' in df_dloops_details.columns:
+        donors = [str(d) for d in pd.unique(df_dloops_details['donor']) if pd.notna(d)]
+        # Stable sort but keep 'H' last to match usual semantics, if present
+        donors = sorted(donors, key=lambda x: (x == 'H', x))
 
-    # Select useful aggregates
-    # Quantities
-    vals_n_dloops      = _get_vals(df_stats, "n_dloops")
-    vals_n_hom_dloops  = _get_vals(df_stats, "n_homologous_dloops")
-    vals_n_het_dloops  = _get_vals(df_stats, "n_heterologous_dloops")
+    # --- DLOOPS ---
+    res: Dict[str, float] = {}
 
-    n_dloops           = _safe_sum(vals_n_dloops)
-    n_hom_dloops       = _safe_sum(vals_n_hom_dloops)
-    n_het_dloops       = _safe_sum(vals_n_het_dloops)
+    df_dloops_aggr = df_stats.loc[[c for c in df_stats.index if "dloop" in c]]
+    df_dloops_aggr = df_dloops_aggr.astype(float)
+    df_dloops_aggr.replace([np.inf, -np.inf, float('inf'), 'inf', 0.], np.nan, inplace=True)
 
-    # Per-cell rates
-    cells_making_dloop            = (pd.to_numeric(df_stats.loc["n_dloops"], errors="coerce") > 0).sum() if "n_dloops" in df_stats.index else 0
-    cells_making_homologous_dloop = (pd.to_numeric(df_stats.loc["n_homologous_dloops"], errors="coerce") > 0).sum() if "n_homologous_dloops" in df_stats.index else 0
-    cells_making_heterologous_dloop = (pd.to_numeric(df_stats.loc["n_heterologous_dloops"], errors="coerce") > 0).sum() if "n_heterologous_dloops" in df_stats.index else 0
+    cells_making_dloop = df_dloops_aggr.loc[:, (df_dloops_aggr.loc["n_dloops"].astype(float) > 0)].columns.tolist() if "n_dloops" in df_dloops_aggr.index else []
+    cells_making_homologous_dloop = df_dloops_aggr.loc[:, (df_dloops_aggr.loc["n_homologous_dloops"].astype(float) > 0)].columns.tolist() if "n_homologous_dloops" in df_dloops_aggr.index else []
+    cells_making_heterologous_dloop = df_dloops_aggr.loc[:, (df_dloops_aggr.loc["n_heterologous_dloops"].astype(float) > 0)].columns.tolist() if "n_heterologous_dloops" in df_dloops_aggr.index else []
 
-    rate_cell_making_dloop            = (cells_making_dloop / n_cells * 100) if n_cells > 0 else np.nan
-    rate_cell_making_homologous_dloop = (cells_making_homologous_dloop / n_cells * 100) if n_cells > 0 else np.nan
-    rate_cell_making_heterologous_dloop = (cells_making_heterologous_dloop / n_cells * 100) if n_cells > 0 else np.nan
+    n_cells_making_dloop = len(cells_making_dloop)
 
-    # Ratios
-    rate_n_homologous_dloops = (n_hom_dloops / n_dloops * 100) if n_dloops > 0 else np.nan
-    rate_n_heterologous_dloops = (n_het_dloops / n_dloops * 100) if n_dloops > 0 else np.nan
+    if n_cells_making_dloop > 0:
+        vals_n_dloops      = _get_vals(df_dloops_aggr, "n_dloops")
+        vals_n_hom_dloops  = _get_vals(df_dloops_aggr, "n_homologous_dloops")
+        vals_n_het_dloops  = _get_vals(df_dloops_aggr, "n_heterologous_dloops")
 
-    # Averages from df_dloops (row-wise table with columns 'size', 'period', 'donor', ...)
-    df_dloops = df_dloops.copy()
-    # Keep numeric, ignore NaNs
-    avg_dloop_size            = _safe_stat(df_dloops.get("size", []), np.nanmean)
-    avg_dloop_stay            = _safe_stat(df_dloops.get("period", []), np.nanmean)
-    # First-event times (from df_stats rows)
-    avg_t_1st_dloop           = _safe_stat(_get_vals(df_stats, "t_1st_dloop"), np.nanmean)
-    avg_t_1st_homologous      = _safe_stat(_get_vals(df_stats, "t_1st_homologous_dloop"), np.nanmean)
-    avg_t_1st_heterologous    = _safe_stat(_get_vals(df_stats, "t_1st_heterologous_dloop"), np.nanmean)
+        n_dloops           = _safe_sum(vals_n_dloops)
+        n_homologous_dloops = _safe_sum(vals_n_hom_dloops)
+        n_heterologous_dloops = _safe_sum(vals_n_het_dloops)
 
-    # Per-cell averages
-    avg_n_dloop_per_cell      = (n_dloops / n_cells) if n_cells > 0 else np.nan
-    avg_n_hom_dloop_per_cell  = (n_hom_dloops / n_cells) if n_cells > 0 else np.nan
-    avg_n_het_dloop_per_cell  = (n_het_dloops / n_cells) if n_cells > 0 else np.nan
+        n_cells_making_homologous_dloop = len(cells_making_homologous_dloop)
+        n_cells_making_heterologous_dloop = len(cells_making_heterologous_dloop)
 
-    return {
-        "cells_making_dloop_%":               float(rate_cell_making_dloop),
-        "cells_making_homologous_%":          float(rate_cell_making_homologous_dloop),
-        "cells_making_heterologous_%":        float(rate_cell_making_heterologous_dloop),
-        "homologous_share_%":                 float(rate_n_homologous_dloops),
-        "heterologous_share_%":               float(rate_n_heterologous_dloops),
-        "avg_dloops_per_cell":                float(avg_n_dloop_per_cell),
-        "avg_homologous_dloops_per_cell":     float(avg_n_hom_dloop_per_cell),
-        "avg_heterologous_dloops_per_cell":   float(avg_n_het_dloop_per_cell),
-        "avg_dloop_size_bp":                  float(avg_dloop_size),
-        "avg_dloop_period_t":                 float(avg_dloop_stay),
-        "avg_t_first_dloop":                  float(avg_t_1st_dloop),
-        "avg_t_first_homologous":             float(avg_t_1st_homologous),
-        "avg_t_first_heterologous":           float(avg_t_1st_heterologous),
-        # Raw totals for context
-        "total_dloops":                       float(n_dloops),
-        "total_homologous_dloops":            float(n_hom_dloops),
-        "total_heterologous_dloops":          float(n_het_dloops),
-        "n_cells":                             int(n_cells),
-    }
+        # Rates
+        rate_n_homologous_dloops   = (n_homologous_dloops / n_dloops * 100) if n_dloops > 0 else 0.0
+        rate_n_heterologous_dloops = (n_heterologous_dloops / n_dloops * 100) if n_dloops > 0 else 0.0
+        rate_cell_making_dloop = (n_cells_making_dloop / n_cells * 100) if n_cells > 0 else 0.0
+        rate_cell_making_homologous_dloop = (n_cells_making_homologous_dloop / n_cells * 100) if n_cells > 0 else 0.0
+        rate_cell_making_heterologous_dloop = (n_cells_making_heterologous_dloop / n_cells * 100) if n_cells > 0 else 0.0
+
+        # Averages
+        avg_dloop_size  = _safe_stat(df_dloops_details.get('size', []), np.nanmean)
+        avg_dloop_stay  = _safe_stat(df_dloops_details.get('period', []), np.nanmean)
+        avg_t_1st_dloop = _safe_stat(_get_vals(df_dloops_aggr, 't_1st_dloop'), np.nanmean)
+        avg_t_1st_homologous_dloop = _safe_stat(_get_vals(df_dloops_aggr, 't_1st_homologous_dloop'), np.nanmean)
+        avg_t_1st_heterologous_dloop = _safe_stat(_get_vals(df_dloops_aggr, 't_1st_heterologous_dloop'), np.nanmean)
+
+        # Per-cell averages
+        avg_n_dloop_per_cell = (n_dloops / n_cells) if n_cells > 0 else 0.0
+        avg_n_homologous_dloop_per_cell = (n_homologous_dloops / n_cells) if n_cells > 0 else 0.0
+        avg_n_heterologous_dloop_per_cell = (n_heterologous_dloops / n_cells) if n_cells > 0 else 0.0
+
+        # Fill results (same keys as stats.process_single_stats output for dloops)
+        res.update({
+            "n_cells_making_dloop": n_cells_making_dloop,
+            "n_cells_making_homologous_dloop": n_cells_making_homologous_dloop,
+            "n_cells_making_heterologous_dloop": n_cells_making_heterologous_dloop,
+            "rate_n_homologous_dloops": rate_n_homologous_dloops,
+            "rate_n_heterologous_dloops": rate_n_heterologous_dloops,
+            "avg_n_dloop_per_cell": avg_n_dloop_per_cell,
+            "avg_n_homologous_dloop_per_cell": avg_n_homologous_dloop_per_cell,
+            "avg_n_heterologous_dloop_per_cell": avg_n_heterologous_dloop_per_cell,
+            "rate_cell_making_dloop": rate_cell_making_dloop,
+            "rate_cell_making_homologous_dloop": rate_cell_making_homologous_dloop,
+            "rate_cell_making_heterologous_dloop": rate_cell_making_heterologous_dloop,
+            "avg_dloop_size": avg_dloop_size,
+            "avg_dloop_stay": avg_dloop_stay,
+            "avg_t_1st_dloop": avg_t_1st_dloop,
+            "avg_t_1st_homologous_dloop": avg_t_1st_homologous_dloop,
+            "avg_t_1st_heterologous_dloop": avg_t_1st_heterologous_dloop,
+        })
+
+        # Per-donor additions (optional; only if donors exist)
+        if donors:
+            df_hom = df_dloops_details.loc[df_dloops_details['donor'] != 'H'] if 'donor' in df_dloops_details.columns else pd.DataFrame()
+            df_het = df_dloops_details.loc[df_dloops_details['donor'] == 'H'] if 'donor' in df_dloops_details.columns else pd.DataFrame()
+
+            for d in donors:
+                sub_df = df_dloops_details.loc[df_dloops_details['donor'] == d] if 'donor' in df_dloops_details.columns else pd.DataFrame()
+                vals_d_n = _get_vals(df_dloops_aggr, f"{d}_n_dloops")
+                vals_d_t1 = _get_vals(df_dloops_aggr, f"{d}_t_1st_dloop")
+
+                n_dloops_on_d = _safe_sum(vals_d_n)
+                n_cells_making_dloop_on_d = int(np.count_nonzero(vals_d_n > 0))
+
+                d_rate_n_dloops = (n_dloops_on_d / n_dloops * 100) if n_dloops > 0 else 0.0
+                d_rate_cell_making_dloop = (n_cells_making_dloop_on_d / n_cells * 100) if n_cells > 0 else 0.0
+
+                res[f"{d}_n_dloops"] = n_dloops_on_d
+                res[f"{d}_rate_n_dloops"] = d_rate_n_dloops
+                res[f"{d}_rate_cell_making_dloop"] = d_rate_cell_making_dloop
+                res[f"avg_{d}_dloop_size"] = _safe_stat(sub_df.get('size', []), np.nanmean)
+                res[f"avg_{d}_t_1st_dloop"] = _safe_stat(vals_d_t1, np.nanmean)
+
+    # --- RECOMBINATION ---
+    recomb_summary: Dict[str, float] = {}
+    if n_cells_making_dloop > 0:
+        df_recomb_aggr = df_stats.loc[[c for c in df_stats.index if "recom" in c]]
+        df_recomb_aggr = df_recomb_aggr.copy()
+        df_recomb_aggr.replace([np.inf, -np.inf, float('inf'), 'inf', 0.], np.nan, inplace=True)
+
+        t_recomb_vals = _get_vals(df_recomb_aggr, "t_recombination")
+
+        cells_do_recomb_mask = (t_recomb_vals > 0)
+        n_cells_do_recomb = int(np.count_nonzero(cells_do_recomb_mask))
+
+        donor_row = df_recomb_aggr.loc["recomb_donor", :] if "recomb_donor" in df_recomb_aggr.index else None
+        if donor_row is not None:
+            donor_row = donor_row.astype(str)
+            cell_do_heterologous_mask = (donor_row.values == "H")
+            n_cells_do_heterologous_recomb = int(np.count_nonzero(cell_do_heterologous_mask))
+        else:
+            n_cells_do_heterologous_recomb = 0
+
+        n_cells_do_homologous_recomb = max(n_cells_do_recomb - n_cells_do_heterologous_recomb, 0)
+
+        recomb_summary = {
+            "n_recomb": n_cells_do_recomb,
+            "rate_n_recomb": (n_cells_do_recomb / n_cells * 100) if n_cells > 0 else 0.0,
+            "rate_n_homologous_recomb": (n_cells_do_homologous_recomb / n_cells * 100) if n_cells > 0 else 0.0,
+            "rate_n_heterologous_recomb": (n_cells_do_heterologous_recomb / n_cells * 100) if n_cells > 0 else 0.0,
+            "avg_t_recomb": _safe_stat(t_recomb_vals, np.nanmean),
+        }
+
+        if donor_row is not None and donors:
+            for d in donors:
+                n_cells_recomb_on_d = int(np.count_nonzero(donor_row.values == str(d)))
+                recomb_summary[f"{d}_recomb_rate"] = (n_cells_recomb_on_d / n_cells * 100) if n_cells > 0 else 0.0
+
+    res.update(recomb_summary)
+    # Final rounding for floats
+    res = {k: (round(v, 5) if isinstance(v, float) and not np.isnan(v) else v) for k, v in res.items()}
+    return res
 
 
+# ----------------
+# Plotting
+# ----------------
 def _variant_label_from_dirname(dirname: str) -> str:
-    """Strip YYYY-MM-DD- prefix"""
-    m = re.match(r"^\d{4}-\d{2}-\d{2}-(.+)$", dirname)
+    m = re.match(r"^\\d{4}-\\d{2}-\\d{2}-(.+)$", dirname)
     return m.group(1) if m else dirname
 
 
 def _plot_bars(df: pd.DataFrame, outdir: Path, fmt: str = "png", width: float = 0.8) -> None:
-    """
-    One bar plot per metric (rows), variants on x-axis.
-    """
     outdir.mkdir(parents=True, exist_ok=True)
-    # Ensure a stable variant order
     variants = df.index.tolist()
 
     for metric in df.columns:
@@ -183,6 +249,9 @@ def _plot_bars(df: pd.DataFrame, outdir: Path, fmt: str = "png", width: float = 
         plt.close(fig)
 
 
+# ----------------
+# Main run
+# ----------------
 def run(
     batch_root_dir: str,
     *,
@@ -193,21 +262,8 @@ def run(
     """
     Compare single-simulation sub-batches inside a batch root directory.
 
-    Parameters
-    ----------
-    batch_root_dir : str
-        Path to the directory containing sub-batches like 'YYYY-MM-DD-Genome-Filament'.
-    output_dir : str, optional
-        Output directory for the comparison artifacts. Defaults to '<batch_root_dir>/comparison'.
-    figure_format : str
-        Matplotlib savefig format (e.g., 'png', 'pdf').
-    metrics_to_plot : list of str, optional
-        Subset of metric names to plot. By default, a sensible subset is used.
-
-    Returns
-    -------
-    Dict[str, str]
-        Paths of the primary artifacts generated.
+    This version computes metrics using the same formulas and naming as stats.process_single_stats,
+    but without parameters and with donors inferred from data.
     """
     batch_root = Path(batch_root_dir).resolve()
     if not batch_root.exists():
@@ -222,11 +278,6 @@ def run(
         _print("WARN", "No sub-batches matching 'YYYY-MM-DD-*' were found.")
         return {}
 
-    variants = []
-    records  = []
-    meta     = {}
-
-    # Collect per-variant metrics
     table: Dict[str, Dict[str, float]] = {}
 
     for sb in subbatches:
@@ -250,62 +301,55 @@ def run(
             _print("ERROR", f"Failed reading TSVs for {sb.name}: {e}")
             continue
 
-        metrics = _compute_metrics_from_records(df_stats, df_dloops, n_cells=None)
+        # Infer n_cells (from stats, else columns count)
+        if "n_cells" in df_stats.index:
+            n_cells = int(_safe_stat(_get_vals(df_stats, "n_cells"), np.nanmax))
+        else:
+            n_cells = len(df_stats.columns)
+
+        metrics = _process_single_stats_like(df_stats, df_dloops, n_cells=n_cells)
         table[label] = metrics
 
-        variants.append(label)
-        records.append(str(rec_dir))
-        # store light meta
-        meta[label] = {
-            "subbatch": sb.name,
-            "filament": filament,
-            "records_dir": str(rec_dir),
-        }
         _print("INFO", f"Loaded {label} (filament={filament}).")
 
     if not table:
         _print("WARN", "No comparable variants collected.")
         return {}
 
-    # Build DataFrame (variants as rows)
-    df_cmp = pd.DataFrame.from_dict(table, orient="index")
-    # Save TSV
+    df_cmp = pd.DataFrame.from_dict(table, orient="index").sort_index()
     cmp_tsv = outdir / "comparison_metrics.tsv"
     df_cmp.to_csv(cmp_tsv, sep="\t")
     _print("DONE", f"Wrote table: {cmp_tsv}")
 
-    # Save meta
-    meta_json = outdir / "comparison_meta.json"
-    with open(meta_json, "w", encoding="utf-8") as f:
-        json.dump(meta, f, indent=2)
-    _print("DONE", f"Wrote meta:  {meta_json}")
 
-    # Choose default metrics subset for plotting
+    # Default subset aligned with stats naming
     default_subset = [
-        "cells_making_dloop_%",
-        "cells_making_homologous_%",
-        "cells_making_heterologous_%",
-        "homologous_share_%",
-        "heterologous_share_%",
-        "avg_dloops_per_cell",
-        "avg_homologous_dloops_per_cell",
-        "avg_heterologous_dloops_per_cell",
-        "avg_dloop_size_bp",
-        "avg_dloop_period_t",
-        "avg_t_first_dloop",
-        "avg_t_first_homologous",
-        "avg_t_first_heterologous",
+        "rate_cell_making_dloop",
+        "rate_cell_making_homologous_dloop",
+        "rate_cell_making_heterologous_dloop",
+        "rate_n_homologous_dloops",
+        "rate_n_heterologous_dloops",
+        "avg_n_dloop_per_cell",
+        "avg_n_homologous_dloop_per_cell",
+        "avg_n_heterologous_dloop_per_cell",
+        "avg_dloop_size",
+        "avg_dloop_stay",
+        "avg_t_1st_dloop",
+        "avg_t_1st_homologous_dloop",
+        "avg_t_1st_heterologous_dloop",
+        "rate_n_recomb",
+        "rate_n_homologous_recomb",
+        "rate_n_heterologous_recomb",
+        "avg_t_recomb",
     ]
     subset = metrics_to_plot or [m for m in default_subset if m in df_cmp.columns]
 
-    # Plot bars
     if subset:
         _plot_bars(df_cmp.loc[:, subset], outdir=outdir, fmt=figure_format)
         _print("DONE", f"Generated {len(subset)} bar plots in: {outdir}")
 
     return {
         "table": str(cmp_tsv),
-        "meta": str(meta_json),
         "plots_dir": str(outdir),
     }
 
