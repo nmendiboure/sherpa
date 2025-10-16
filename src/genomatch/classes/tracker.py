@@ -18,7 +18,6 @@ class Tracker(object):
         "bins",
         "donors",
         "cis_bins_id",
-        "crosslink_density",
         "counter",
         "mobility",
         "trajectories",
@@ -41,7 +40,6 @@ class Tracker(object):
             bins=[],
             donors=[],
             cis_bins_id=[],
-            crosslink_density=250,
         )
 
     def __init__(
@@ -54,7 +52,6 @@ class Tracker(object):
         bins: list[str],
         donors: list[str],
         cis_bins_id: list[int],
-        crosslink_density: int,
     ) -> None:
 
         self.id: int = cell_id
@@ -65,7 +62,6 @@ class Tracker(object):
         self.bins: list[str] = bins
         self.donors: list[str] = donors
         self.cis_bins_id: list[int] = cis_bins_id
-        self.crosslink_density: int = crosslink_density
 
         self.counter: dict[str, int] = {
             "n_kon": 0,
@@ -279,12 +275,6 @@ class Tracker(object):
                 # remove the timepoints after recombination
                 v = np.hstack([v[: t_re + 1], [0] * (self.timepoints - t_re - 1)])
             final_trajectories[k] = v
-                
-
-        for d in self.donors:
-            final_trajectories[f"{d}_DLC"] /= self.crosslink_density
-            one_mask = np.where(final_trajectories[f"{d}_DLC"] > 1)[0]
-            final_trajectories[f"{d}_DLC"][one_mask] = 1
 
         final_trajectories["mobility"] = self.mobility[:t_re]
 

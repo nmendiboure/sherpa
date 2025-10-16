@@ -39,7 +39,6 @@ class Simu:
         "plots_dir",
         "binsize",
         "capture_every",
-        "crosslink_density",
         "cis_window",
         "gamma_k",
         "gamma_theta",
@@ -110,7 +109,6 @@ class Simu:
         params = dataset["parameters"]
         self.capture_every      = int(params["capture_every"])
         self.cis_window         = int(params["cis_window"])
-        self.crosslink_density  = int(params["crosslink_density"])
         self.gamma_k            = int(params["gamma_k"])
         self.gamma_theta        = int(params["gamma_theta"])
         self.kre                = float(params["kre"])
@@ -190,8 +188,7 @@ class Simu:
             capture=self.capture_every,
             bins=self.bins_names,
             donors=self.donors_names,
-            cis_bins_id=self.genome.cis_bins_idx,
-            crosslink_density=self.crosslink_density,
+            cis_bins_id=self.genome.cis_bins_idx
         )
 
         # logging files and traceability
