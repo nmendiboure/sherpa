@@ -1,20 +1,20 @@
 parameters:
 #  force_seed: 1154162577
   capture_every: 40
-  cis_window: 200000
+  cis_window: 100_000
   gamma_k: 3
-  gamma_theta: 400
-  kext: 0.6
+  gamma_theta: 300
+  kext: 0.5
   kjump: 0.002
   koff1: 0.05
   koff2: 0.002
   kon: 0.01
   kre: 0.002
   mismatch_gap: 4
-  n_cells: 10
+  n_cells: 3000
   n_rad54: 32
   n_rdh54: 16
-  n_timepoints: 12_000
+  n_timepoints: 10_000
   rad54_footprint: 12
   reset_lvl: 1
   seed_zero: 1999
