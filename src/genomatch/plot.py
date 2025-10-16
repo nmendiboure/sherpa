@@ -11,8 +11,6 @@ from matplotlib.gridspec import GridSpec
 from numpy import load as np_load
 from numpy.lib.npyio import NpzFile
 
-import genomatch.utils as utils
-
 DEFAULT_WIDTH_MATPLOTLIB = 26
 DEFAULT_HEIGHT_MATPLOTLIB = 16
 DPI = 96
@@ -38,23 +36,25 @@ def plot_aggregated_dlc(
     filament_name: str,
     n_cells: int,
     outdir: str,
+    crosslinker: int = 1,
     width: int = DEFAULT_WIDTH_MATPLOTLIB,
     height: int = DEFAULT_HEIGHT_MATPLOTLIB,
-    convolution: int = 0,
     plot_format: str = "png",
     dpi: int = DPI
 ) -> None:
 
     for ii_d, donor in enumerate(donors):
         mat1d = mat[ii_d, :].copy()
-        if convolution > 0:
-            mat1d = utils.smooth_data(mat1d, width=convolution)
+        if crosslinker > 1:
+            mat1d /= crosslinker
+
         fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
         x = np.arange(len(mat1d))
         ax.plot(x, mat1d, color='darkgreen', label=donor)
-        title = (f"Aggregated of Dloop Capture on {donor} for {filament_name}. Proportion for {n_cells} cells")
-        if convolution > 0:
-            title += f"\nconvoluted with a moving average of {convolution} points"
+        title = (f"Aggregated of Dloop Capture with Xlink density {crosslinker}\n"
+                 f"{filament_name} on {donor} \n"
+                 f"Normalized on {n_cells} cells")
+
         ax.set_title(title, fontsize=22, pad=20)
         ax.set_xlabel("Time (no. unit)", fontsize=20, labelpad=25)
         ax.set_ylabel("Proportion of D-loops", fontsize=20, labelpad=25)
@@ -62,9 +62,8 @@ def plot_aggregated_dlc(
         ax.set_facecolor('white')
         fig.patch.set_facecolor('white')
         ax.grid(True, color='lightgray')
-        filename = f"{filament_name}_on_{donor}_dlc_aggregated.{plot_format}"
-        if convolution > 0:
-            filename = filename.replace(f'.{plot_format}', f'_convoluted_{convolution}.{plot_format}')
+        filename = f"{filament_name}_on_{donor}_dlc_aggregated_x_{crosslinker}.{plot_format}"
+
         output_path = join(outdir, filename)
         plt.savefig(output_path, format=plot_format, bbox_inches='tight')
         plt.close()

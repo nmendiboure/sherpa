@@ -120,9 +120,11 @@ class SimulationsOrchestrator:
         if not self._aggregate:
             return
 
-        # When parallelizing on cells, workers already did the cells; aggregation can safely use MPI
-        # if SIZE>1. When parallelizing on datasets, each rank owns its dataset -> do not use MPI inside.
-        use_mpi = (self._parallize_on == "cells" and SIZE > 1)
+        # Cells-parallel: only rank 0 should prune/compress to avoid races on the same simulation folder.
+        # Datasets-parallel: each rank owns a different folder -> do it locally.
+        only_rank0 = (self._parallize_on == "cells" and SIZE > 1)
+        if only_rank0 and RANK != 0:
+            return
 
         plots_list = [
             "bins_contacts_aggregated",
@@ -136,9 +138,8 @@ class SimulationsOrchestrator:
         ag.main(
             simu_dir=simulation_dir,
             plots_list=plots_list,
-            convolutions=dataset["plotting"]["convolutions"],
+            crosslinkers=dataset["plotting"]["crosslinkers"],
             plot_format=dataset["plotting"]["plot_format"],
-            use_mpi=use_mpi,
             verbose=self._verbose,
         )
 

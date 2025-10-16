@@ -299,14 +299,14 @@ class AbstractCommand:
 class Aggregate(AbstractCommand):
     """
     Usage:
-        aggregate -s SIMU_DIR [-c CONVOLUTIONS...] [-f FORMAT] [-p PLOTS...] [-F]
+        aggregate -s SIMU_DIR [-c CROSSLINKERS...] [-f FORMAT] [-p PLOTS...] [-F]
 
     Arguments:
         -s SIMU_DIR, --simu SIMU_DIR                        Path to the simu directory
 
     Options:
 
-        -c CONVOLUTIONS, --convolutions CONVOLUTIONS        Convolution sizes for DLC aggregated plots
+        -c CROSSLINKERS, --crosslinkers CROSSLINKERS        Crosslink density scales for DLC aggregated plots
                                                             [default: None]
 
         -f FORMAT, --format FORMAT                          Format of the plots [default: png]
@@ -326,10 +326,10 @@ class Aggregate(AbstractCommand):
                 raise FileNotFoundError(f"Directory not found: {self.args['--simu']}")
             simu = self.args["--simu"]
 
-            if self.args["--convolutions"] is not None:
-                convolutions = [int(c) for c in self.args["--convolutions"]]
+            if self.args["--crosslinkers"] is not None:
+                crosslinkers = [int(c) for c in self.args["--crosslinkers"]]
             else:
-                convolutions = [0]
+                crosslinkers = [0]
 
             if self.args["--plots"] is not None:
                 plots_list = self.args["--plots"]
@@ -339,10 +339,10 @@ class Aggregate(AbstractCommand):
             format_ = self.args["--format"]
             force = self.args["--force"]
         else:
-            simu, convolutions, plots_list, format_, force = [None] * 5
+            simu, crosslinkers, plots_list, format_, force = [None] * 5
 
         simu = COMM.bcast(simu, root=0)
-        convolutions = COMM.bcast(convolutions, root=0)
+        crosslinkers = COMM.bcast(crosslinkers, root=0)
         plots_list = COMM.bcast(plots_list, root=0)
         format_ = COMM.bcast(format_, root=0)
         force = COMM.bcast(force, root=0)
@@ -350,7 +350,7 @@ class Aggregate(AbstractCommand):
         ag.main(
             simu_dir=simu,
             plots_list=plots_list,
-            convolutions=convolutions,
+            crosslinkers=crosslinkers,
             plot_format=format_,
         )
 
