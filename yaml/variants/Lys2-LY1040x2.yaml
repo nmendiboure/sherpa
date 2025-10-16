@@ -21,7 +21,7 @@ parameters:
 
 plotting:
     n_traj: 3
-    convolutions: [0, 100, 200]
+    crosslinker: [1, 250, 500]
     plot_format: png
     plot_types:
 #      - n_bp_heterologous
