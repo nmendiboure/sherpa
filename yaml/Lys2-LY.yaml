@@ -11,7 +11,7 @@ parameters:
   kon: 0.01
   kre: 0.002
   mismatch_gap: 4
-  n_cells: 1_000
+  n_cells: 10
   n_rad54: 32
   n_rdh54: 16
   n_timepoints: 12_000
@@ -23,7 +23,7 @@ parameters:
 
 plotting:
     n_traj: 10
-    convolutions: [0, 100, 200]
+    crosslinkers: [1, 250, 500]
     plot_format: png
     plot_types:
 #      - n_bp_heterologous
