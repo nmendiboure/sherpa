@@ -2,7 +2,7 @@
 
 # Set home directory and data directories
 
-DOCUMENTS=/home/adminico/Documents
+DOCUMENTS=/home/$USER/Documents
 
 FASTA=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2.fa
 KMERUS=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2_kmerus_k8_5000bp.npz
@@ -25,7 +25,6 @@ mpiexec --bind-to core --map-by core -np $CPU python3 $MAINPY run \
   -k $KMERUS \
   -y $YAML \
   -o $OUTDIR \
-  -N test \
   -A \
   -P cells
 
