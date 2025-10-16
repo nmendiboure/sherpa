@@ -38,7 +38,6 @@ DF_PARAMS = pd.DataFrame(
         # -------- name ---------------     type        min             max             step --------
         ("capture_every",                   "int",      10.0,           200.0,          10.0),
         ("cis_window",                      "int",      50_000.0,       400_000.0,      25_000.0),
-        ("crosslink_density",               "int",      250.0,          750.0,          250.0),
         ("gamma_k",                         "int",      2.0,            4.0,            1.0),
         ("gamma_theta",                     "int",      200.0,          500.0,          50.0),
         ("kext",                            "float",    1.0e-3,         0.9,            1.0e-4),

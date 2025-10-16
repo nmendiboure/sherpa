@@ -1,7 +1,6 @@
 parameters:
   capture_every: 40
   cis_window: 200000
-  crosslink_density: 250
   gamma_k: 3
   gamma_theta: 400
   kext: 0.6

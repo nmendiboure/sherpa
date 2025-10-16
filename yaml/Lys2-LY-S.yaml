@@ -2,7 +2,6 @@ parameters:
 #  force_seed: 1154162577
   capture_every: 40
   cis_window: 300_000
-  crosslink_density: 250
   gamma_k: 3
   gamma_theta: 400
   kext: 0.9
