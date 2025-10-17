@@ -340,7 +340,7 @@ def main(
     uid: int = int(os.path.basename(simu_dir))
     start_time = time.time()
 
-    print(f"[AGG] :: [START] : {uid} Running aggregation in single-core mode", flush=True)
+    print(f"[AGG] :: [START] : {uid} Running aggregation", flush=True)
 
     meta = _load_metadata(simu_dir, force=force, verbose=verbose)
 

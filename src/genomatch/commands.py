@@ -39,13 +39,6 @@ TERMINATE = 3
 ERROR = 4
 
 
-# TODO : Use a cutom print or loggger to align all the output and deal with multi cpu print
-# TODO : Add verbosity levels
-# TODO : Add a function to check all the parameters related to the mpi or not usage
-# TODO : Make a complete run on local with all the parallel options possible and all the datasets options (sequential, combinatorial, sobol)
-# TODO : try everything on the cluster first on sps then using TMPDIR
-
-
 
 def sanitize_param(k, v):
     if k in ut.DF_PARAMS.index:
@@ -218,9 +211,14 @@ def prepare_simulation_data(args):
     path_to_fasta  = str(args["--fasta"])
     path_to_kmerus = str(args["--kmerus"])
     path_to_outdir = str(args["--outdir"])
-    
-    batch_name = args.get("--name")
-    if batch_name is not None and batch_name != "None":
+    path_to_tmpdir = args.get("--tmpdir")
+    batch_name      = args.get("--name")
+    if path_to_tmpdir == "None":
+        path_to_tmpdir = None
+
+    if batch_name == "None":
+        batch_name = None
+    if batch_name:
         path_to_batch = join(path_to_outdir, batch_name)
     else:
         path_to_batch = join(path_to_outdir, current_time)
@@ -275,7 +273,7 @@ def prepare_simulation_data(args):
         donors.append(new_donor)
 
     print(f"[CMD] :: [INFO ] : ssDNA Rad51 filament {filament.name} of size {filament.size} created", flush=True)
-    return yaml_data, genome, filament, donors, ksize, binning, path_to_batch
+    return yaml_data, genome, filament, donors, ksize, binning, path_to_batch, path_to_tmpdir
 
 
 class AbstractCommand:
@@ -623,7 +621,7 @@ class Profile(AbstractCommand):
 
     def execute(self):
 
-        yaml_data, genome, filament, donors, ksize, binning, path_to_batch = (
+        yaml_data, genome, filament, donors, ksize, binning, path_to_batch, _ = (
             prepare_simulation_data(self.args)
         )
 
@@ -749,6 +747,7 @@ class Run(AbstractCommand):
         [-A] [-B INT] [-C] [--combinatorial]
         [-E DATAFRAME...] [-M MANAGERS] [-N NAME] [-S] [--parallelize-on ON]
         [--keep-all] [--keep-all-traj] [--keep-all-stats] [--keep-all-occupancy]
+        [-T TMPDIR]
 
 
     Arguments:
@@ -778,7 +777,7 @@ class Run(AbstractCommand):
 
         -K, --keep-all                          Keep all individual files (occupancy, trajectories, statistics)
                                                 By default, they are removed once aggregated, to save space.
-                                                This arguments is a shortcut for the three following options:
+                                                These arguments is a shortcut for the three following options:
 
         --keep-all-traj                         Keep all individual trajectories file (.npz)
                                                 By default, they are removed once aggregated, to save space.
@@ -789,7 +788,7 @@ class Run(AbstractCommand):
         --keep-all-occupancy                    Keep all individual occupancy files (.npz)
                                                 By default, they are removed once aggregated, to save space.
 
-        -M, --managers MANAGERS                 Number of managers for the MPI super run [default: 4]
+        -M MANAGERS, --managers MANAGERS                 Number of managers for the MPI super run [default: 4]
 
         -N NAME, --name NAME                    Name of the batch (used for custom name, otherwise timestamp is used)
                                                 [default: None]
@@ -801,7 +800,13 @@ class Run(AbstractCommand):
         -S, --super                             Use the MPI super run
                                                 MPI super run is a hierarchical MPI run: Master -> Managers -> Workers
                                                 Classical MPI run is Master -> Workers
-                                                When using lot of cores, the super un can be more efficient
+                                                When using a lot of cores, the super un can be more efficient
+
+        -T TMPDIR, --tmpdir TMPDIR              TMP dir to store some simulations.
+                                                This option should be considered only on cluster.
+                                                This option only work with parallelization over datasets (see -P).
+                                                TMPDIR is in general the SSD attached to each node, for fast IOPS.
+                                                At the end of a simulation, data are moved to mandatory output dir (-o Argument). [default: None]
 
     """
 
@@ -809,13 +814,19 @@ class Run(AbstractCommand):
 
         parallelize_on = self.args["--parallelize-on"]
         if parallelize_on not in {"cells", "datasets"} and SIZE > 1:
-            raise ValueError("Scipt executed with MPI, you must choose to parallelize either on cells or datasets."
+            raise ValueError("Script executed with MPI, you must choose to parallelize either on cells or datasets."
                              " Use --parallelize-on cells|datasets or run without MPI.")
 
         if RANK == 0:
-            yaml_data, genome, filament, donors, ksize, binning, path_to_batch = (
-                prepare_simulation_data(self.args)
-            )
+            (yaml_data,
+             genome,
+             filament,
+             donors,
+             ksize,
+             binning,
+             path_to_batch,
+             path_to_tmp) = prepare_simulation_data(self.args)
+
             combinatorial_mode = self.args["--combinatorial"]
             if combinatorial_mode:
                 # Set budget
@@ -898,7 +909,8 @@ class Run(AbstractCommand):
             genome                  = None
             filament                = None
             donors                  = None
-            path_to_batch          = None
+            path_to_batch           = None
+            path_to_tmp             = None
             superun                 = False
             n_managers              = 0
             df_datasets             = pd.DataFrame()
@@ -911,7 +923,8 @@ class Run(AbstractCommand):
         genome              = COMM.bcast(genome, root=0)
         filament            = COMM.bcast(filament, root=0)
         donors              = COMM.bcast(donors, root=0)
-        path_to_batch      = COMM.bcast(path_to_batch, root=0)
+        path_to_batch       = COMM.bcast(path_to_batch, root=0)
+        path_to_tmp         = COMM.bcast(path_to_tmp, root=0)
         superun             = COMM.bcast(superun, root=0)
         n_managers          = COMM.bcast(n_managers, root=0)
         df_datasets         = COMM.bcast(df_datasets, root=0)
@@ -927,6 +940,7 @@ class Run(AbstractCommand):
             filament=filament,
             donors=donors,
             path_to_batch=path_to_batch,
+            path_to_tmp=path_to_tmp,
             superun=superun,
             n_managers=n_managers,
             df_datasets=df_datasets,

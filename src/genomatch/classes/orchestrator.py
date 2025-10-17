@@ -1,6 +1,7 @@
 
 import os
 import fcntl
+import shutil
 import traceback
 from datetime import datetime
 from typing import Any, Dict
@@ -43,6 +44,7 @@ class SimulationsOrchestrator:
             filament,
             donors,
             path_to_batch,
+            path_to_tmp,
             superun,
             n_managers,
             df_datasets,
@@ -58,22 +60,35 @@ class SimulationsOrchestrator:
         self.filament: fl.Filament      = filament
         self.donors: list[dn.Donor]     = donors
         self.path_to_batch: str         = path_to_batch
+        self.path_to_tmp: str           = path_to_tmp
         self.superun: bool              = superun
         self.n_managers: int            = n_managers
         self.df_datasets: pd.DataFrame  = df_datasets
         self.df_complete_path: str      = df_complete_path
 
         # Flags (keep original arg keys)
-        self._parallize_on              = args["--parallelize-on"]
-        self._aggregate                 = args["--aggregate"]
-        self._compress                  = args["--compress"]
-        self._keep_all                  = args["--keep-all"]
-        self._keep_all_traj             = args["--keep-all-traj"]
-        self._keep_all_stats            = args["--keep-all-stats"]
-        self._keep_all_occupancy        = args["--keep-all-occupancy"]
+        self._parallize_on: bool        = args["--parallelize-on"]
+        self._aggregate: bool           = args["--aggregate"]
+        self._compress: bool            = args["--compress"]
+        self._keep_all: bool            = args["--keep-all"]
+        self._keep_all_traj: bool       = args["--keep-all-traj"]
+        self._keep_all_stats: bool      = args["--keep-all-stats"]
+        self._keep_all_occupancy: bool  = args["--keep-all-occupancy"]
 
         # Verbosity (tuned per-mode)
         self._verbose: bool             = False
+
+        if self.path_to_tmp and self._parallize_on == "cells":
+            if RANK == 0:
+                print(f"[ORC] :: [WARN ] :: [RANK{RANK}] : Using tmpdir with cells-parallel MPI may lead to I/O bottlenecks "
+                      f"if more than 1 node are used.", flush=True)
+                print(f"[ORC] :: [WARN ] :: [RANK{RANK}] : Consider using datasets-parallel MPI or disabling tmpdir usage.", flush=True)
+                print(f"[ORC] :: [WARN ] :: [RANK{RANK}] : Falling back to no tmpdir usage.", flush=True)
+            self.path_to_tmp = ""
+
+        if self.path_to_tmp:
+            # if a tmp path is provided, always compress to save space and gain transfer speed
+            self._compress = True
 
     # ----------------------------------------------------------------------
     # Public entrypoint
@@ -144,6 +159,7 @@ class SimulationsOrchestrator:
         )
 
     def _prune_and_compress(self, simulation_dir: str, data_dirs: Dict[str, str]) -> None:
+
         """Apply keep/remove policy and optional compression."""
         trajs_dir = data_dirs["trajs"]
         stats_dir = data_dirs["stats"]
@@ -179,17 +195,29 @@ class SimulationsOrchestrator:
                     if not os.path.exists(extract_path):
                         ut.write_extract_script(extract_path)
 
+            if self.path_to_tmp:
+                # Move compressed archive from tmp to batch
+                archive_name = os.path.basename(simulation_dir) + ".tar.gz"
+                src_path = os.path.join(self.path_to_tmp, archive_name)
+                dest_path = os.path.join(self.path_to_batch, archive_name)
+                shutil.move(src_path, dest_path)
+                print(f"[ORC] :: [MOVE ] :: [RANK{RANK}] : Moved archive from TMP to BATCH: {dest_path}", flush=True)
+
     # ----------------------------------------------------------------------
     # Parallelization on cells
     # ----------------------------------------------------------------------
     def _parallelize_on_cells(self):
         # Basic sanity: super-hierarchy needs at least 3 ranks to be useful
-        if self.superun and SIZE < 3 and RANK == 0:
-            print(f"[ORC] :: [WARN] :: [RANK{RANK}] : super MPI requested but SIZE < 3; falling back to classic/seq", flush=True)
+        if self.superun and SIZE < 8 and RANK == 0:
+            print(f"[ORC] :: [WARN] :: [RANK{RANK}] : super MPI requested but SIZE={SIZE}. This won't be efficient; "
+                  f"Falling back to MPI classic", flush=True)
+            self.superun = False
+
 
         for dataset, uid in zip(self.list_datasets, self.list_hash):
             if RANK == 0:
                 print(f"[ORC] :: [START] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] :  Simulation {uid}", flush=True)
+
                 simulation_dir = os.path.join(self.path_to_batch, f"{uid}")
                 data_dirs = self._make_data_dirs(simulation_dir)
             else:
@@ -491,7 +519,12 @@ class SimulationsOrchestrator:
                             dataset = self.list_datasets[i]
                             uid     = self.list_hash[i]
 
-                            simulation_dir = os.path.join(self.path_to_batch, f"{uid}")
+                            if self.path_to_tmp:
+                                print(f"[ORC] :: [INFO ] :: [RANK{RANK}] : Using TMP path: {self.path_to_tmp}", flush=True)
+                                simulation_dir = os.path.join(self.path_to_tmp, f"{uid}")
+                            else:
+                                simulation_dir = os.path.join(self.path_to_batch, f"{uid}")
+
                             data_dirs = self._make_data_dirs(simulation_dir)
 
                             print(f"[ORC] :: [START] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
@@ -513,15 +546,13 @@ class SimulationsOrchestrator:
                                 )
                                 my_simu.run()
 
-
                             self._do_aggregation(dataset=dataset, simulation_dir=simulation_dir)
-                            self._prune_and_compress(simulation_dir=simulation_dir, data_dirs=data_dirs)
+                            self._prune_and_compress(simulation_dir=simulation_dir,data_dirs=data_dirs,)
 
                             row_to_write = self.df_datasets[self.df_datasets["uid"] == uid]
                             self._append_row_locked(self.df_complete_path, row_to_write)
                             print(f"[ORC] :: [DONE ] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
                                   f"Simulation {uid}. {self.n_cells} cells all completed", flush=True)
-
 
                         elif tag == TERMINATE:
                             COMM.send(None, dest=0, tag=TERMINATE)
