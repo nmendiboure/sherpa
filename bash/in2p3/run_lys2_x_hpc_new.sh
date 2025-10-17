@@ -36,7 +36,8 @@ mpiexec --bind-to core --map-by core -n ${SLURM_NTASKS} python3 $MAINPY run \
         -f $FASTA \
         -k $KMERUS \
         -y $YAML \
-        -o $NODE_TMPDIR \
+        -o $OUTDIR \
+        -T $NODE_TMPDIR \
         -A \
         -B 2000 \
         -P datasets \
@@ -48,12 +49,5 @@ if [ $? -ne 0 ]; then
     exit 1
 fi
 
-# Consolidate results from rank 0 only
-if [ $SLURM_PROCID -eq 0 ]; then
-    echo "Copying results from TMPDIR to final destination..."
-    mkdir -p $OUTDIR
-    rsync -av --progress $NODE_TMPDIR/ $OUTDIR/
-    echo "Results copied successfully."
-fi
 
 echo "Run script of homology search complete."
