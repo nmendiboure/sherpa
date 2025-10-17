@@ -340,8 +340,7 @@ def main(
     uid: int = int(os.path.basename(simu_dir))
     start_time = time.time()
 
-    if verbose:
-        print(f"[AGG] :: [START] : {uid} Running aggregation in single-core mode", flush=True)
+    print(f"[AGG] :: [START] : {uid} Running aggregation in single-core mode", flush=True)
 
     meta = _load_metadata(simu_dir, force=force, verbose=verbose)
 
@@ -349,8 +348,7 @@ def main(
     filament_name = meta["filament_name"]
 
     if not meta["load_cells"]:
-        if verbose:
-            print("[AGG] :: [INFO ] : Aggregated archive already exists", flush=True)
+        print(f"[AGG] :: [INFO ] : Aggregated archive for {uid} already exists", flush=True)
 
         # Load existing aggregated data
         aggr_npz = np.load(join(records_dir, f"{filament_name}_aggregated.npz"))
@@ -404,5 +402,4 @@ def main(
     )
 
     elapsed = time.time() - start_time
-    if verbose:
-        print(f"[AGG] :: [DONE ] : {uid} Aggregation completed in {elapsed:.2f} seconds", flush=True)
+    print(f"[AGG] :: [DONE ] : {uid} Aggregation completed in {elapsed:.2f} seconds", flush=True)
