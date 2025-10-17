@@ -57,7 +57,7 @@ class SimulationsOrchestrator:
         self.genome: ge.Genome          = genome
         self.filament: fl.Filament      = filament
         self.donors: list[dn.Donor]     = donors
-        self.path_to_batch: str        = path_to_batch
+        self.path_to_batch: str         = path_to_batch
         self.superun: bool              = superun
         self.n_managers: int            = n_managers
         self.df_datasets: pd.DataFrame  = df_datasets
@@ -203,8 +203,6 @@ class SimulationsOrchestrator:
             ###########################################################################
             self._verbose = False
             if self.superun:
-                pass
-
                 status = MPI.Status()
 
                 if RANK == 0:
