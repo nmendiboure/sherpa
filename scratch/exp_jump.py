@@ -18,7 +18,7 @@ def main():
 
     # --- Experimental anchor points (same as your snippet) ---
     t_points = np.linspace(args.t_start, args.t_end, 5, dtype=int)
-    p_cis_targets = np.array([0.99, 0.5, 0.3, 0.2, 0.15], dtype=float)
+    p_cis_targets = np.array([0.9, 0.5, 0.3, 0.2, 0.15], dtype=float)
 
     # --- Fit exponential model to targets ---
     p0 = [1.0, 5e-4, 0.05]
