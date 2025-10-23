@@ -350,6 +350,7 @@ class Aggregate(AbstractCommand):
             plots_list=plots_list,
             crosslinkers=crosslinkers,
             plot_format=format_,
+            force=force
         )
 
         if RANK == 0:

@@ -54,13 +54,13 @@ class Tracker(object):
         cis_bins_id: list[int],
     ) -> None:
 
-        self.id: int = cell_id
-        self.filament_name: str = fil_name
-        self.filament_size: int = fil_size
-        self.timepoints: int = tp
-        self.capture_every: int = capture
-        self.bins: list[str] = bins
-        self.donors: list[str] = donors
+        self.id: int                = cell_id
+        self.filament_name: str     = fil_name
+        self.filament_size: int     = fil_size
+        self.timepoints: int        = tp
+        self.capture_every: int     = capture
+        self.bins: list[str]        = bins
+        self.donors: list[str]      = donors
         self.cis_bins_id: list[int] = cis_bins_id
 
         self.counter: dict[str, int] = {
@@ -78,28 +78,28 @@ class Tracker(object):
 
         ### TRAJECTORIES
         self.trajectories: dict[str, NDArray] = {
-            "n_bp_associated": np.zeros(tp, dtype=int16),
-            "n_bp_heterologous": np.zeros(tp, dtype=int16),
-            "n_bp_homologous": np.zeros(tp, dtype=int16),
-            "n_fragments": np.zeros(tp, dtype=int16),
+            "n_bp_associated"   : np.zeros(tp, dtype=int16),
+            "n_bp_heterologous" : np.zeros(tp, dtype=int16),
+            "n_bp_homologous"   : np.zeros(tp, dtype=int16),
+            "n_fragments"       : np.zeros(tp, dtype=int16),
         }
 
         for d in donors:
             self.trajectories[f"{d}_n_bp_associated"] = np.zeros(tp, dtype=int16)
-            self.trajectories[f"{d}_DLC"] = np.zeros(tp, dtype=float32)
+            self.trajectories[f"{d}_DLC"]             = np.zeros(tp, dtype=int16)
 
         ### CONTACTS HEATMAPS
         self.bins_contacts: dict[str, NDArray] = {
-            "all": np.zeros((tp // capture, len(bins)), dtype=uint16),
+            "all"   : np.zeros((tp // capture, len(bins)), dtype=uint16),
             "dloops": np.zeros((tp // capture, len(bins)), dtype=uint16),
         }
 
         self.dloops: dict[int, dict[str, any]] = {}
 
         ### RECOMBINATION
-        self.t_recombination: int = -1
-        self.recombination_donor: str = ""
-        self.summary: dict[str, any] = {}
+        self.t_recombination: int       = -1
+        self.recombination_donor: str   = ""
+        self.summary: dict[str, any]    = {}
 
     def summarize(self) -> None:
 
@@ -109,7 +109,7 @@ class Tracker(object):
 
         cumulative_trajs: dict[str, NDArray] = {}
         for k, v in self.trajectories.items():
-            cumulative_trajs[k] = np.cumsum(v)
+            cumulative_trajs[k] = np.cumsum(v, dtype=uint16)
 
         #########
         # STATS #
@@ -119,35 +119,35 @@ class Tracker(object):
 
         # BASIC COUNTERS
         summary_stats.update({
-            "n_kon": int(self.counter["n_kon"]),
-            "n_koff1": int(self.counter["n_koff1"]),
-            "n_koff2": int(self.counter["n_koff2"]),
-            "n_kext": int(self.counter["n_kext"]),
+            "n_kon"     : int(self.counter["n_kon"]),
+            "n_koff1"   : int(self.counter["n_koff1"]),
+            "n_koff2"   : int(self.counter["n_koff2"]),
+            "n_kext"    : int(self.counter["n_kext"]),
             "n_attempts": int(self.counter["n_attempts"]),
-            "n_moves": int((np.diff(self.mobility) != 0).sum())
+            "n_moves"   : int((np.diff(self.mobility) != 0).sum())
         })
 
         # DISPLACEMENT LOOPS (DLOOPS)
         # Initialize dloop statistics
         dloop_counts = {
-            "n_dloops": 0,
-            "n_homologous_dloops": 0,
-            "n_heterologous_dloops": 0,
+            "n_dloops"              : 0,
+            "n_homologous_dloops"   : 0,
+            "n_heterologous_dloops" : 0,
         }
         sizes = {
-            "dloops_sizes": [],
-            "dloops_homologous_sizes": [],
-            "dloops_heterologous_sizes": [],
-            "avg_dloop_size": 0,
-            "avg_homologous_dloop_size": 0,
-            "avg_heterologous_dloop_size": 0
+            "dloops_sizes"                  : [],
+            "dloops_homologous_sizes"       : [],
+            "dloops_heterologous_sizes"     : [],
+            "avg_dloop_size"                : 0,
+            "avg_homologous_dloop_size"     : 0,
+            "avg_heterologous_dloop_size"   : 0
         }
         times = {
-            "t_1st_dloop": float("inf"),
-            "t_1st_homologous_dloop": float("inf"),
-            "t_1st_heterologous_dloop": float("inf"),
-            "dloop_stay_time": [],
-            "avg_dloop_stay": 0
+            "t_1st_dloop"               : float("inf"),
+            "t_1st_homologous_dloop"    : float("inf"),
+            "t_1st_heterologous_dloop"  : float("inf"),
+            "dloop_stay_time"           : [],
+            "avg_dloop_stay"            : 0
         }
 
         recomb = {
@@ -157,9 +157,9 @@ class Tracker(object):
 
         donors_specs = {}
         for d in self.donors:
-            donors_specs[f"{d}_n_dloops"] = 0
+            donors_specs[f"{d}_n_dloops"]       = 0
             donors_specs[f"{d}_avg_dloop_size"] = 0
-            donors_specs[f"{d}_t_1st_dloop"] = float("inf")
+            donors_specs[f"{d}_t_1st_dloop"]    = float("inf")
 
         for dloop in self.dloops.values():
             dloop_counts["n_dloops"] += 1
@@ -261,7 +261,6 @@ class Tracker(object):
         summary_stats["n_time_cis"] = len(np.where(np.isin(self.mobility, self.cis_bins_id))[0])
         summary_stats["n_time_trans"] = self.timepoints - summary_stats["n_time_cis"]
 
-
         all_bins_contacts = self.bins_contacts["all"].sum(axis=0)
         all_contacts = int(np.sum(all_bins_contacts))
 
@@ -273,7 +272,9 @@ class Tracker(object):
         for k, v in cumulative_trajs.items():
             if t_re > 0:
                 # remove the timepoints after recombination
-                v = np.hstack([v[: t_re + 1], [0] * (self.timepoints - t_re - 1)])
+                v_new = np.zeros(self.timepoints, dtype=v.dtype)
+                v_new[: t_re + 1] = v[: t_re + 1]
+                v = v_new
             final_trajectories[k] = v
 
         final_trajectories["mobility"] = self.mobility[:t_re]
