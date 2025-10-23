@@ -31,8 +31,8 @@ def get_color(color, text):
 
 
 def plot_aggregated_dlc(
-    mat: np.array,
-    donors: list[str],
+    aggregated_dlc_dict: np.array,
+    donor: str,
     filament_name: str,
     n_cells: int,
     outdir: str,
@@ -43,30 +43,35 @@ def plot_aggregated_dlc(
     dpi: int = DPI
 ) -> None:
 
-    for ii_d, donor in enumerate(donors):
-        mat1d = mat[ii_d, :].copy()
-        if crosslinker > 1:
-            mat1d /= crosslinker
+    mat2d = aggregated_dlc_dict[donor]
+    if crosslinker > 1:
+        mat2d_prob = (mat2d / crosslinker).astype(np.float32, copy=False)
+        np.minimum(mat2d_prob, 1, out=mat2d_prob)
+    else:
+        mat2d_prob = mat2d.astype(np.float32, copy=False)
 
-        fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
-        x = np.arange(len(mat1d))
-        ax.plot(x, mat1d, color='darkgreen', label=donor)
-        title = (f"Aggregated of Dloop Capture with Xlink density {crosslinker}\n"
-                 f"{filament_name} on {donor} \n"
-                 f"Normalized on {n_cells} cells")
+    mat1d = np.sum(mat2d_prob, axis=0, dtype=np.float32)
+    mat1d /= n_cells
 
-        ax.set_title(title, fontsize=22, pad=20)
-        ax.set_xlabel("Time (no. unit)", fontsize=20, labelpad=25)
-        ax.set_ylabel("Proportion of D-loops", fontsize=20, labelpad=25)
-        ax.tick_params(axis='both', labelsize=22)
-        ax.set_facecolor('white')
-        fig.patch.set_facecolor('white')
-        ax.grid(True, color='lightgray')
-        filename = f"{filament_name}_on_{donor}_dlc_aggregated_x_{crosslinker}.{plot_format}"
+    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
+    x = np.arange(len(mat1d))
+    ax.plot(x, mat1d, color='darkgreen', label=donor)
+    title = (f"Aggregated of Dloop Capture with Xlink density {crosslinker}\n"
+             f"{filament_name} on {donor} \n"
+             f"Normalized on {n_cells} cells")
 
-        output_path = join(outdir, filename)
-        plt.savefig(output_path, format=plot_format, bbox_inches='tight')
-        plt.close()
+    ax.set_title(title, fontsize=22, pad=20)
+    ax.set_xlabel("Time (no. unit)", fontsize=20, labelpad=25)
+    ax.set_ylabel("Proportion of D-loops", fontsize=20, labelpad=25)
+    ax.tick_params(axis='both', labelsize=22)
+    ax.set_facecolor('white')
+    fig.patch.set_facecolor('white')
+    ax.grid(True, color='lightgray')
+    filename = f"{filament_name}_on_{donor}_dlc_aggregated_x_{crosslinker}.{plot_format}"
+
+    output_path = join(outdir, filename)
+    plt.savefig(output_path, format=plot_format, bbox_inches='tight')
+    plt.close()
 
 
 def plot_bins_heatmap(

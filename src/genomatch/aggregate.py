@@ -84,9 +84,9 @@ def _init_buffers(donors: list[str], timepoints: int, capture_every: int, n_bins
     Allocate accumulators for aggregation.
     """
 
-    aggr_dlc_dict                   = {f"aggr_{d}_dlc": np.zeros((n_cells, timepoints), dtype=uint16) for d in donors}
-    aggr_bins_contacts              = np.zeros((timepoints // capture_every, n_bins), dtype=uint32),
-    aggr_bins_contacts_dloops_only  = np.zeros((timepoints // capture_every, n_bins), dtype=uint32),
+    aggr_dlc_dict                   = {f"{d}": np.zeros((n_cells, timepoints), dtype=uint16) for d in donors}
+    aggr_bins_contacts              = np.zeros((timepoints // capture_every, n_bins), dtype=uint32)
+    aggr_bins_contacts_dloops_only  = np.zeros((timepoints // capture_every, n_bins), dtype=uint32)
 
     df_stats = pd.DataFrame(columns=summary_attributes)
 
@@ -140,7 +140,7 @@ def _process_cells(cells_list, meta, buffers):
         npz_traj = np.load(npz_traj_path, allow_pickle=True)
 
         for d in donors_names:
-            aggr_dlc_dict[f"aggr_{d}_dlc"][c, :] = npz_traj[f"{d}_DLC"]
+            aggr_dlc_dict[f"{d}"][c, :] = npz_traj[f"{d}_DLC"]
 
         aggr_bins_contacts += npz_traj["bins_contacts"]
         aggr_bins_contacts_dloops_only += npz_traj["bins_contacts_dloops_only"]
@@ -226,7 +226,7 @@ def _save_and_plot(
     capture_every   = meta["capture_every"]
     n_cells         = meta["n_cells"]
 
-    (aggr_dlc,
+    (aggr_dlc_dict,
      aggr_bins_contacts,
      aggr_bins_contacts_dloops_only,
      dloops_sizes,
@@ -235,23 +235,28 @@ def _save_and_plot(
      df_stats,
      df_dloops) = totals
 
-    # Normalize aggregated DLC matrix (percentage over cells)
-    aggr_dlc = aggr_dlc / n_cells
-
     # Save dataframes
     df_stats = df_stats.transpose()
     df_stats.to_csv(join(records_dir, f"{filament_name}_summary_stats.tsv"), sep="\t", index=True, header=True)
     df_dloops.to_csv(join(records_dir, f"{filament_name}_dloops.tsv"), sep="\t", index=False, header=True)
 
-    # Save npz bundle
+    # Save npz bundles
     np.savez_compressed(
-        join(records_dir, f"{filament_name}_aggregated.npz"),
-        aggr_dlc=aggr_dlc,
-        bins_contacts=aggr_bins_contacts,
-        bins_contacts_dloops_only=aggr_bins_contacts_dloops_only,
-        dloops_sizes=dloops_sizes,
-        dloops_period=dloops_period,
-        dloops_bins=dloops_bins,
+        join(records_dir, f"{filament_name}_DLC_aggr.npz"),
+        **{d: aggr_dlc_dict[d] for d in donors_names}
+    )
+
+    np.savez_compressed(
+        join(records_dir, f"{filament_name}_bins_aggr.npz"),
+        contacts=aggr_bins_contacts,
+        contacts_dloops_only=aggr_bins_contacts_dloops_only,
+    )
+
+    np.savez_compressed(
+        join(records_dir, f"{filament_name}_dloops_aggr.npz"),
+        sizes=dloops_sizes,
+        period=dloops_period,
+        bins=dloops_bins,
     )
 
     # Generate plots if requested
@@ -264,16 +269,17 @@ def _save_and_plot(
             print(f"[AGG] :: [INFO ] : Plotting population-level DLC", flush=True)
             print(f"[AGG] :: [INFO ] : Crosslinker scales: {crosslinkers}", flush=True)
 
-        for scale in crosslinkers:
-            plot.plot_aggregated_dlc(
-                mat=aggr_dlc,
-                donors=donors_names,
-                filament_name=filament_name,
-                crosslinker=scale,
-                n_cells=n_cells,
-                outdir=plots_dir,
-                plot_format=plot_format,
-            )
+        for donor in donors_names:
+            for scale in crosslinkers:
+                plot.plot_aggregated_dlc(
+                    aggregated_dlc_dict=aggr_dlc_dict,
+                    donor=donor,
+                    filament_name=filament_name,
+                    crosslinker=scale,
+                    n_cells=n_cells,
+                    outdir=plots_dir,
+                    plot_format=plot_format,
+                )
 
     # Heatmaps
     heatmap_pairs = [
