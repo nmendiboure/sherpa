@@ -79,13 +79,14 @@ def _load_metadata(simu_dir: str, force: bool, verbose: bool) -> dict:
     }
 
 
-def _init_buffers(n_donors: int, timepoints: int, capture_every: int, n_bins: int, n_cells: int, summary_attributes):
+def _init_buffers(donors: list[str], timepoints: int, capture_every: int, n_bins: int, n_cells: int, summary_attributes):
     """
     Allocate accumulators for aggregation.
     """
-    aggr_dlc = np.zeros((n_donors, timepoints), dtype=float64)
-    aggr_bins_contacts = np.zeros((timepoints // capture_every, n_bins), dtype=uint64)
-    aggr_bins_contacts_dloops_only = np.zeros((timepoints // capture_every, n_bins), dtype=uint64)
+
+    aggr_dlc_dict                   = {f"aggr_{d}_dlc": np.zeros((n_cells, timepoints), dtype=uint16) for d in donors}
+    aggr_bins_contacts              = np.zeros((timepoints // capture_every, n_bins), dtype=uint32),
+    aggr_bins_contacts_dloops_only  = np.zeros((timepoints // capture_every, n_bins), dtype=uint32),
 
     df_stats = pd.DataFrame(columns=summary_attributes)
 
@@ -93,14 +94,14 @@ def _init_buffers(n_donors: int, timepoints: int, capture_every: int, n_bins: in
     dloops_buffer = max(1, (timepoints // capture_every) * max(1, n_cells))
     dloop_idx = 0
     dloops_sizes = np.zeros(dloops_buffer, dtype=uint16)
-    dloops_period = np.zeros(dloops_buffer, dtype=uint32)
+    dloops_period = np.zeros(dloops_buffer, dtype=uint16)
     dloops_bins = np.zeros(dloops_buffer, dtype="<U10")
 
     df_dloops = pd.DataFrame(
         columns=["cell", "size", "period", "bin", "t_creation", "t_recombination", "donor"]
     )
 
-    return (aggr_dlc,
+    return (aggr_dlc_dict,
             aggr_bins_contacts,
             aggr_bins_contacts_dloops_only,
             df_stats,
@@ -116,7 +117,7 @@ def _process_cells(cells_list, meta, buffers):
     """
     Process all cells and accumulate results into buffers.
     """
-    (aggr_dlc,
+    (aggr_dlc_dict,
      aggr_bins_contacts,
      aggr_bins_contacts_dloops_only,
      df_stats,
@@ -138,8 +139,8 @@ def _process_cells(cells_list, meta, buffers):
         npz_traj_path = join(trajs_dir, f"{filament_name}_track_traj_cell_{c}.npz")
         npz_traj = np.load(npz_traj_path, allow_pickle=True)
 
-        for ii_d, d_name in enumerate(donors_names):
-            aggr_dlc[ii_d, :] += npz_traj[f"{d_name}_DLC"]
+        for d in donors_names:
+            aggr_dlc_dict[f"aggr_{d}_dlc"][c, :] = npz_traj[f"{d}_DLC"]
 
         aggr_bins_contacts += npz_traj["bins_contacts"]
         aggr_bins_contacts_dloops_only += npz_traj["bins_contacts_dloops_only"]
@@ -194,7 +195,7 @@ def _process_cells(cells_list, meta, buffers):
     dloops_sizes = dloops_sizes[:dloop_idx]
     dloops_period = dloops_period[:dloop_idx]
 
-    return (aggr_dlc,
+    return (aggr_dlc_dict,
             aggr_bins_contacts,
             aggr_bins_contacts_dloops_only,
             df_stats,
@@ -365,7 +366,7 @@ def main(
     else:
         cells_list = meta["cells_list"]
         buffers = _init_buffers(
-            n_donors=meta["n_donors"],
+            donors=meta["donors_names"],
             timepoints=meta["timepoints"],
             capture_every=meta["capture_every"],
             n_bins=meta["n_bins"],
