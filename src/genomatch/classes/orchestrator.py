@@ -78,14 +78,6 @@ class SimulationsOrchestrator:
         # Verbosity (tuned per-mode)
         self._verbose: bool             = False
 
-        if self.path_to_tmp and self._parallize_on == "cells":
-            if RANK == 0:
-                print(f"[ORC] :: [WARN ] :: [RANK{RANK}] : Using tmpdir with cells-parallel MPI may lead to I/O bottlenecks "
-                      f"if more than 1 node are used.", flush=True)
-                print(f"[ORC] :: [WARN ] :: [RANK{RANK}] : Consider using datasets-parallel MPI or disabling tmpdir usage.", flush=True)
-                print(f"[ORC] :: [WARN ] :: [RANK{RANK}] : Falling back to no tmpdir usage.", flush=True)
-            self.path_to_tmp = ""
-
         if self.path_to_tmp:
             # if a tmp path is provided, always compress to save space and gain transfer speed
             self._compress = True
@@ -218,8 +210,20 @@ class SimulationsOrchestrator:
             if RANK == 0:
                 print(f"[ORC] :: [START] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] :  Simulation {uid}", flush=True)
 
-                simulation_dir = os.path.join(self.path_to_batch, f"{uid}")
+                if self.path_to_tmp:
+                    print(f"[ORC] :: [WARN ] :: [RANK{RANK}] : Be careful, usage of temporary path with "
+                          f"cells-parallel MPI on MULTI-NODE won't work AT ALL.", flush=True)
+                    print(f"[ORC] :: [WARN ] :: [RANK{RANK}] : Make sure you are using only on node, "
+                          f"or prioritize datasets-parallel MPI instead for more than 1 node.",
+                          flush=True)
+
+                    print(f"[ORC] :: [INFO ] :: [RANK{RANK}] : Using TMP path: {self.path_to_tmp}", flush=True)
+
+                    simulation_dir = os.path.join(self.path_to_tmp, f"{uid}")
+                else:
+                    simulation_dir = os.path.join(self.path_to_batch, f"{uid}")
                 data_dirs = self._make_data_dirs(simulation_dir)
+
             else:
                 data_dirs = {}
 
