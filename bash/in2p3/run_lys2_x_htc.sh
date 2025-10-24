@@ -3,10 +3,10 @@
 #SBATCH --output=output_%j.log
 #SBATCH --error=error_%j.log
 #SBATCH --nodes=1
-#SBATCH --ntasks=32
+#SBATCH --ntasks=60
 #SBATCH --cpus-per-task=1
-#SBATCH --mem=72G
-#SBATCH --time=14:00:00
+#SBATCH --mem=128G
+#SBATCH --time=4-00:00:00
 #SBATCH --partition=htc
 
 YAML=/sps/lbmc/nmendibo/genomatch-src/yaml/Lys2-LY-X.yaml
@@ -40,7 +40,7 @@ mpiexec --bind-to core --map-by core -n ${SLURM_NTASKS} python3 $MAINPY run \
 	-T $NODE_TMPDIR \
         -A \
         -B 512 \
-        -P datasets \
+        -P cells \
         -C \
         --combinatorial \
 
