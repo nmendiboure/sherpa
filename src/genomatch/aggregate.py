@@ -93,9 +93,9 @@ def _init_buffers(donors: list[str], timepoints: int, capture_every: int, n_bins
     # D-loops arrays with a conservative initial buffer
     dloops_buffer = max(1, (timepoints // capture_every) * max(1, n_cells))
     dloop_idx = 0
-    dloops_sizes = np.zeros(dloops_buffer, dtype=uint16)
-    dloops_period = np.zeros(dloops_buffer, dtype=uint16)
-    dloops_bins = np.zeros(dloops_buffer, dtype="<U10")
+    dloops_sizes = np.zeros(dloops_buffer, dtype=uint32)
+    dloops_period = np.zeros(dloops_buffer, dtype=uint32)
+    dloops_bins = np.zeros(dloops_buffer, dtype="<U12")
 
     df_dloops = pd.DataFrame(
         columns=["cell", "size", "period", "bin", "t_creation", "t_recombination", "donor"]
