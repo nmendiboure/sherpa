@@ -409,4 +409,4 @@ def main(
     )
 
     elapsed = time.time() - start_time
-    print(f"[AGG] :: [DONE ] : {uid} Aggregation completed in {elapsed:.2f} seconds", flush=True)
+    print(f"[AGG] :: [DONE ] : {uid} Aggregation completed in {elapsed:.2f} s", flush=True)
