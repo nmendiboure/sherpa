@@ -1,9 +1,11 @@
 
-import os
 import fcntl
+import os
 import shutil
+import time
 import traceback
 from datetime import datetime
+from turtledemo.forest import start
 from typing import Any, Dict
 
 import numpy as np
@@ -79,19 +81,38 @@ class SimulationsOrchestrator:
         self._verbose: bool             = False
 
         if self.path_to_tmp:
+            if self._parallize_on == "cells" and RANK > 0:
+                print(f"[ORC] :: [WARN ] :: [RANK{RANK}] : Be careful, usage of temporary path with "
+                      f"cells-parallel MPI on MULTI-NODE won't work AT ALL.", flush=True)
+                print(f"[ORC] :: [WARN ] :: [RANK{RANK}] : Make sure you are using only on node, "
+                      f"or prioritize datasets-parallel MPI instead for more than 1 node.",
+                      flush=True)
+
             # if a tmp path is provided, always compress to save space and gain transfer speed
             self._compress = True
+
 
     # ----------------------------------------------------------------------
     # Public entrypoint
     # ----------------------------------------------------------------------
     def run(self) -> None:
+        if RANK == 0:
+            start_time = time.time()
+        else:
+            start_time = None
+
         if  self._parallize_on == "cells":
             self._parallelize_on_cells()
         elif self._parallize_on == "datasets":
             self._parallelize_on_datasets()
         else:
             self._run_sequential()
+
+        if RANK == 0:
+            end_time = time.time()
+            elapsed = end_time - start_time
+            print(f"[ORC] :: [DONE ] :: [ALL ] :: [RANK{RANK}] : All simulations completed in {elapsed:.2f} s", flush=True)
+
 
     # ----------------------------------------------------------------------------
     # Small utilities (kept minimal, no refactor)
@@ -188,18 +209,27 @@ class SimulationsOrchestrator:
                         ut.write_extract_script(extract_path)
 
             if self.path_to_tmp:
+                start_time = time.time()
                 # Move compressed archive from tmp to batch
                 archive_name = os.path.basename(simulation_dir) + ".tar.gz"
                 src_path = os.path.join(self.path_to_tmp, archive_name)
                 dest_path = os.path.join(self.path_to_batch, archive_name)
                 shutil.move(src_path, dest_path)
-                print(f"[ORC] :: [MOVE ] :: [RANK{RANK}] : Moved archive from TMP to BATCH: {dest_path}", flush=True)
+                elapsed = time.time() - start_time
+                print(f"[ORC] :: [MOVE ] :: [RANK{RANK}] : Moved archive from TMP to BATCH: {dest_path} in {elapsed:.2f} s", flush=True)
 
     # ----------------------------------------------------------------------
     # Parallelization on cells
     # ----------------------------------------------------------------------
     def _parallelize_on_cells(self):
         # Basic sanity: super-hierarchy needs at least 3 ranks to be useful
+
+        # Record start time for the simulation run (without aggregation/pruning)
+        if RANK == 0:
+            start_time = time.time()
+        else:
+            start_time = None
+
         if self.superun and SIZE < 8 and RANK == 0:
             print(f"[ORC] :: [WARN] :: [RANK{RANK}] : super MPI requested but SIZE={SIZE}. This won't be efficient; "
                   f"Falling back to MPI classic", flush=True)
@@ -208,17 +238,11 @@ class SimulationsOrchestrator:
 
         for dataset, uid in zip(self.list_datasets, self.list_hash):
             if RANK == 0:
-                print(f"[ORC] :: [START] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] :  Simulation {uid}", flush=True)
+                print(f"[ORC] :: [START] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
+                      f"Simulation {uid}", flush=True)
 
                 if self.path_to_tmp:
-                    print(f"[ORC] :: [WARN ] :: [RANK{RANK}] : Be careful, usage of temporary path with "
-                          f"cells-parallel MPI on MULTI-NODE won't work AT ALL.", flush=True)
-                    print(f"[ORC] :: [WARN ] :: [RANK{RANK}] : Make sure you are using only on node, "
-                          f"or prioritize datasets-parallel MPI instead for more than 1 node.",
-                          flush=True)
-
                     print(f"[ORC] :: [INFO ] :: [RANK{RANK}] : Using TMP path: {self.path_to_tmp}", flush=True)
-
                     simulation_dir = os.path.join(self.path_to_tmp, f"{uid}")
                 else:
                     simulation_dir = os.path.join(self.path_to_batch, f"{uid}")
@@ -447,9 +471,13 @@ class SimulationsOrchestrator:
 
                 COMM.Barrier()
 
+            # All cells done for this simulation
+            # Print completion message and enlapsed time
             if RANK == 0:
+                end_time = time.time()
+                elapsed = end_time - start_time
                 print(f"[ORC] :: [DONE ] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime("%Y-%m-%d %H:%M:%S")}] : "
-                      f"Simulation {uid}. {self.n_cells} cells all completed", flush=True)
+                      f"Simulation {uid} {self.n_cells} cells all single run completed in {elapsed:.2f} s", flush=True)
 
 
             ###########################################################################
@@ -460,10 +488,12 @@ class SimulationsOrchestrator:
             self._prune_and_compress(simulation_dir=simulation_dir, data_dirs=data_dirs)
 
             if RANK == 0:
+                end_time2 = time.time()
+                elapsed2 = end_time2 - start_time
                 row_to_write = self.df_datasets[self.df_datasets["uid"] == uid]
                 self._append_row_locked(self.df_complete_path, row_to_write)
-                print(f"[ORC] :: [DONE ] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
-                      f"Simulation {uid}", flush=True)
+                print(f"[ORC] :: [DONE ] :: [ALL] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
+                      f"Simulation {uid} All Done. Took {elapsed2:.2f} s to complete all steps.", flush=True)
 
 
     def _parallelize_on_datasets(self):
@@ -472,6 +502,13 @@ class SimulationsOrchestrator:
         Mirrors `_parallelize_on_cells` but flips the parallelization axis.
         Supports both hierarchical "super" MPI (super-master / managers / workers) and classic MPI.
         """
+
+        # Record start time for the simulation run (without aggregation/pruning)
+        if RANK == 0:
+            start_time = time.time()
+        else:
+            start_time = None
+
         n_datasets = len(self.list_datasets)
         if n_datasets == 0:
             if RANK == 0:
@@ -550,13 +587,22 @@ class SimulationsOrchestrator:
                                 )
                                 my_simu.run()
 
+                            if RANK == 0:
+                                end_time = time.time()
+                                elapsed = end_time - start_time
+                                print(f"[ORC] :: [DONE ] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
+                                      f"Simulation {uid} {self.n_cells} cells all single run completed in {elapsed:.2f} s", flush=True)
+
                             self._do_aggregation(dataset=dataset, simulation_dir=simulation_dir)
                             self._prune_and_compress(simulation_dir=simulation_dir,data_dirs=data_dirs,)
 
                             row_to_write = self.df_datasets[self.df_datasets["uid"] == uid]
                             self._append_row_locked(self.df_complete_path, row_to_write)
-                            print(f"[ORC] :: [DONE ] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
-                                  f"Simulation {uid}. {self.n_cells} cells all completed", flush=True)
+                            if RANK == 0:
+                                end_time2 = time.time()
+                                elapsed2 = end_time2 - start_time
+                                print(f"[ORC] :: [DONE ] :: [ALL] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
+                                      f"Simulation {uid} All Done. Took {elapsed2:.2f} s to complete all steps.", flush=True)
 
                         elif tag == TERMINATE:
                             COMM.send(None, dest=0, tag=TERMINATE)

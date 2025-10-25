@@ -207,14 +207,16 @@ def cast_param_types(df: pd.DataFrame) -> pd.DataFrame:
 
 def compress(folder: str, rm: bool = False):
     """Compress the outputs of the simulation into tar.gz file so that it can be easily shared or archived"""
-
+    start_time = time.time()
     with tarfile.open(folder + ".tar.gz", "w:gz") as ts_tar:
         ts_tar.add(folder, arcname="")
 
     if rm:
         shutil.rmtree(folder)
 
-    print(f"[UTL] :: [INFO ] :: [RANK{RANK}] : Simulation {os.path.basename(folder)} compressed to {folder}.tar.gz", flush=True)
+    elapsed = time.time() - start_time
+    print(f"[UTL] :: [INFO ] :: [RANK{RANK}] : Simulation {os.path.basename(folder)} "
+          f"compressed to {folder}.tar.gz in {elapsed:.2f} s", flush=True)
 
 
 def create_next_yaml_from_surrogate(
