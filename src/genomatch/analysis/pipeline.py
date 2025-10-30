@@ -30,6 +30,8 @@ def worker_load_simulation_data(
     simu: int,
     batch_dir: str,
     filament: str,
+    donors: List[str] = None,
+    crosslinkers: List[int] = None,
 ) -> Tuple[bool, int, np.ndarray | None, pd.DataFrame | None, pd.DataFrame | None, str | None]:
     """Load simulation artifacts for one UID.
 
@@ -50,7 +52,7 @@ def worker_load_simulation_data(
     """
     try:
         simu_path   = join(batch_dir, str(simu), "records")
-        npz_path    = join(simu_path, f"{filament}_aggregated.npz")
+        npz_path    = join(simu_path, f"{filament}_DLC_aggr.npz")
         stats_path  = join(simu_path, f"{filament}_summary_stats.tsv")
         dloops_path = join(simu_path, f"{filament}_dloops.tsv")
 
@@ -60,23 +62,31 @@ def worker_load_simulation_data(
             return False, simu, None, None, None, f"missing: {', '.join(missing)}"
 
         # DLC matrix: prefer .npy cache + mmap for later reuse
-        npy_cache = npz_path.replace("_aggregated.npz", "_aggregated.npy")
-        if os.path.exists(npy_cache):
-            mat = np.load(npy_cache, mmap_mode="r")
-        else:
-            data = np.load(npz_path, mmap_mode=None)  # read once
-            mat = data["aggr_dlc"]
-            try:
-                np.save(npy_cache, mat)
-                mat = np.load(npy_cache, mmap_mode="r")
-            except Exception:
-                pass
+        npz = np.load(npz_path, mmap_mode=None)  # read once to check donors
+        mat1d_dict = {}
+        for don in donors:
+            mat2d = npz[don]
+            n_cells = mat2d.shape[0]
+            for x in crosslinkers:
+                if x > 1:
+                    mat2d_prob = (mat2d / x).astype(np.float32, copy=False)
+                    np.minimum(mat2d_prob, 1, out=mat2d_prob)
+                else:
+                    mat2d_prob = mat2d.astype(np.float32, copy=False)
+
+                mat1d = np.sum(mat2d_prob, axis=0, dtype=np.float32)
+                mat1d /= n_cells
+
+                key = f"{don}_x{x}"
+                mat1d_dict[key] = mat1d
+
+        npz.close()
 
         # TSVs with light memory footprint
         df_stats  = pd.read_csv(stats_path,  sep="\t", low_memory=True, memory_map=True, index_col=0)
         df_dloops = pd.read_csv(dloops_path, sep="\t", low_memory=True, memory_map=True)
 
-        return True, simu, mat, df_stats, df_dloops, None
+        return True, simu, mat1d_dict, df_stats, df_dloops, None
 
     except Exception as e:  # defensive
         return False, simu, None, None, None, f"{type(e).__name__}: {e}"
@@ -236,9 +246,10 @@ def run(
     print(f"[STEP {_step_}] Loading simulation data ({len(avail_uids)} sims)…")
     skipped = 0
 
+    crosslinkers = list(range(200, 751, 50))
     with ProcessPoolExecutor(max_workers=n_threads) as executor:
         futures = [
-            executor.submit(worker_load_simulation_data, simu, batch_dir, filament)
+            executor.submit(worker_load_simulation_data, simu, batch_dir, filament, donors, crosslinkers)
             for simu in avail_uids
         ]
         for f in tqdm(as_completed(futures), total=len(futures), desc="[LOADING SIMUS]".ljust(18), colour="cyan", ncols=120):
