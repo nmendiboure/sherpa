@@ -110,7 +110,7 @@ class SimulationsOrchestrator:
         if RANK == 0:
             end_time = time.time()
             elapsed = end_time - start_time
-            print(f"[ORC] :: [DONE ] :: [ALL ] :: [RANK{RANK}] : All simulations completed in {elapsed:.2f} s", flush=True)
+            print(f"[ORC] :: [DONE ] :: [ALL] :: [RANK{RANK}] : All simulations completed in {elapsed:.2f} s", flush=True)
 
 
     # ----------------------------------------------------------------------------
