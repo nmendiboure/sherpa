@@ -31,7 +31,7 @@ def get_color(color, text):
 
 
 def plot_aggregated_dlc(
-    aggregated_dlc_dict: np.array,
+    arr: np.array,
     donor: str,
     filament_name: str,
     n_cells: int,
@@ -43,19 +43,9 @@ def plot_aggregated_dlc(
     dpi: int = DPI
 ) -> None:
 
-    mat2d = aggregated_dlc_dict[donor]
-    if crosslinker > 1:
-        mat2d_prob = (mat2d / crosslinker).astype(np.float32, copy=False)
-        np.minimum(mat2d_prob, 1, out=mat2d_prob)
-    else:
-        mat2d_prob = mat2d.astype(np.float32, copy=False)
-
-    mat1d = np.sum(mat2d_prob, axis=0, dtype=np.float32)
-    mat1d /= n_cells
-
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
-    x = np.arange(len(mat1d))
-    ax.plot(x, mat1d, color='darkgreen', label=donor)
+    x = np.arange(len(arr))
+    ax.plot(x, arr, color='darkgreen', label=donor)
     title = (f"Aggregated of Dloop Capture with Xlink density {crosslinker}\n"
              f"{filament_name} on {donor} \n"
              f"Normalized on {n_cells} cells")
