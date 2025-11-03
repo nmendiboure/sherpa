@@ -31,7 +31,6 @@ def worker_load_simulation_data(
     batch_dir: str,
     filament: str,
     donors: List[str] = None,
-    crosslinkers: List[int] = None,
 ) -> Tuple[bool, int, np.ndarray | None, pd.DataFrame | None, pd.DataFrame | None, str | None]:
     """Load simulation artifacts for one UID.
 
@@ -51,40 +50,39 @@ def worker_load_simulation_data(
         Error message if loading failed.
     """
     try:
-        simu_path   = join(batch_dir, str(simu), "records")
-        npz_path    = join(simu_path, f"{filament}_DLC_aggr.npz")
-        stats_path  = join(simu_path, f"{filament}_summary_stats.tsv")
-        dloops_path = join(simu_path, f"{filament}_dloops.tsv")
-
-        # Required files
-        if not all(os.path.exists(p) for p in (npz_path, stats_path, dloops_path)):
-            missing = [p for p in (npz_path, stats_path, dloops_path) if not os.path.exists(p)]
-            return False, simu, None, None, None, f"missing: {', '.join(missing)}"
-
-        # DLC matrix: prefer .npy cache + mmap for later reuse
-        npz = np.load(npz_path, mmap_mode=None)  # read once to check donors
-        mat1d_dict = {}
-        for don in donors:
-            mat2d = npz[don]
-            n_cells = mat2d.shape[0]
-            for x in crosslinkers:
-                if x > 1:
-                    mat2d_prob = (mat2d / x).astype(np.float32, copy=False)
-                    np.minimum(mat2d_prob, 1, out=mat2d_prob)
-                else:
-                    mat2d_prob = mat2d.astype(np.float32, copy=False)
-
-                mat1d = np.sum(mat2d_prob, axis=0, dtype=np.float32)
-                mat1d /= n_cells
-
-                key = f"{don}_x{x}"
-                mat1d_dict[key] = mat1d
-
-        npz.close()
-
+        aggr_path   = join(batch_dir, str(simu), "records", "aggregated")
+        stats_path  = join(aggr_path, f"{filament}_summary_stats.tsv")
+        dloops_path = join(aggr_path, f"{filament}_dloops.tsv")
+        
         # TSVs with light memory footprint
+        if not all(os.path.exists(p) for p in (stats_path, dloops_path)):
+            missing = [p for p in (stats_path, dloops_path) if not os.path.exists(p)]
+            return False, simu, None, None, None, f"missing: {', '.join(missing)}"
         df_stats  = pd.read_csv(stats_path,  sep="\t", low_memory=True, memory_map=True, index_col=0)
         df_dloops = pd.read_csv(dloops_path, sep="\t", low_memory=True, memory_map=True)
+        
+        # NPZ then
+        mat1d_dict: Dict[str, Dict[str, np.ndarray]] = {}
+        for donor in donors:
+            filename = f"{filament}_{donor}_dlc_crosslinked_aggr"
+            npz_path = join(aggr_path, f"{filename}.npz")
+            npy_sub_solder = join(aggr_path, filename)
+            if os.path.exists(npy_sub_solder):
+                # Prefer npy cache
+                mat1d_cache = {f"{m[3:]}": np.load(join(npy_sub_solder, m)) for m in os.listdir(npy_sub_solder)}
+
+            else:
+                if not os.path.exists(npz_path):
+                    return False, simu, None, None, None, f"missing: {npz_path}"
+
+                npz = np.load(npz_path, mmap_mode="r")
+                mat1d_cache = {}
+                os.makedirs(npy_sub_solder, exist_ok=True)
+                for key in npz.files:
+                    mat1d_cache[f"{key[3:]}"] = npz[key]
+                    np.save(join(npy_sub_solder, f"{key}.npy"), npz[key])
+
+            mat1d_dict[donor] = mat1d_cache
 
         return True, simu, mat1d_dict, df_stats, df_dloops, None
 
@@ -246,10 +244,9 @@ def run(
     print(f"[STEP {_step_}] Loading simulation data ({len(avail_uids)} sims)…")
     skipped = 0
 
-    crosslinkers = list(range(200, 751, 50))
     with ProcessPoolExecutor(max_workers=n_threads) as executor:
         futures = [
-            executor.submit(worker_load_simulation_data, simu, batch_dir, filament, donors, crosslinkers)
+            executor.submit(worker_load_simulation_data, simu, batch_dir, filament, donors)
             for simu in avail_uids
         ]
         for f in tqdm(as_completed(futures), total=len(futures), desc="[LOADING SIMUS]".ljust(18), colour="cyan", ncols=120):
