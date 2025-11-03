@@ -11,9 +11,10 @@ from os.path import join
 import numpy as np
 import pandas as pd
 import yaml
-from numpy import float64, uint64, uint32, uint16
+from numpy import uint32, uint16
 
 import genomatch.plot as plot
+import genomatch.utils as utils
 
 
 def _load_metadata(simu_dir: str, force: bool, verbose: bool) -> dict:
@@ -226,6 +227,9 @@ def _save_and_plot(
     capture_every   = meta["capture_every"]
     n_cells         = meta["n_cells"]
 
+    aggr_dir = join(records_dir, "aggregated")
+    os.makedirs(aggr_dir, exist_ok=True)
+
     (aggr_dlc_dict,
      aggr_bins_contacts,
      aggr_bins_contacts_dloops_only,
@@ -237,27 +241,30 @@ def _save_and_plot(
 
     # Save dataframes
     df_stats = df_stats.transpose()
-    df_stats.to_csv(join(records_dir, f"{filament_name}_summary_stats.tsv"), sep="\t", index=True, header=True)
-    df_dloops.to_csv(join(records_dir, f"{filament_name}_dloops.tsv"), sep="\t", index=False, header=True)
+    df_stats.to_csv(join(aggr_dir, f"{filament_name}_summary_stats.tsv"), sep="\t", index=True, header=True)
+    df_dloops.to_csv(join(aggr_dir, f"{filament_name}_dloops.tsv"), sep="\t", index=False, header=True)
 
     # Save npz bundles
-    np.savez_compressed(
-        join(records_dir, f"{filament_name}_DLC_aggr.npz"),
-        **{d: aggr_dlc_dict[d] for d in donors_names}
-    )
+    for donor in donors_names:
+        np.savez_compressed(
+            file=join(aggr_dir, f"{filament_name}_{donor}_dlc_raw.npz"),
+            arr=aggr_dlc_dict[donor]
+        )
+
 
     np.savez_compressed(
-        join(records_dir, f"{filament_name}_bins_aggr.npz"),
+        join(aggr_dir, f"{filament_name}_bins_aggr.npz"),
         contacts=aggr_bins_contacts,
         contacts_dloops_only=aggr_bins_contacts_dloops_only,
     )
 
     np.savez_compressed(
-        join(records_dir, f"{filament_name}_dloops_aggr.npz"),
+        join(aggr_dir, f"{filament_name}_dloops_aggr.npz"),
         sizes=dloops_sizes,
         period=dloops_period,
         bins=dloops_bins,
     )
+    
 
     # Generate plots if requested
     if not plots_list:
@@ -267,19 +274,30 @@ def _save_and_plot(
     if "dlc_aggregated" in plots_list:
         if verbose:
             print(f"[AGG] :: [INFO ] : Plotting population-level DLC", flush=True)
-            print(f"[AGG] :: [INFO ] : Crosslinker scales: {crosslinkers}", flush=True)
+            print(f"[AGG] :: [INFO ] : Crosslinker densities: {crosslinkers}", flush=True)
 
         for donor in donors_names:
-            for scale in crosslinkers:
+            mat2d = aggr_dlc_dict[donor]
+            mat1d_cache = np.zeros((len(crosslinkers), timepoints), dtype=mat2d.dtype)
+            for ii_xc, xc in enumerate(crosslinkers):
+                mat1d: np.ndarray = utils.apply_crosslink(mat2d, xc, n_cells)
+                mat1d_cache[ii_xc] = mat1d
+
                 plot.plot_aggregated_dlc(
-                    aggregated_dlc_dict=aggr_dlc_dict,
+                    arr=mat1d,
                     donor=donor,
                     filament_name=filament_name,
-                    crosslinker=scale,
+                    crosslinker=xc,
                     n_cells=n_cells,
                     outdir=plots_dir,
                     plot_format=plot_format,
                 )
+
+            np.savez_compressed(
+                join(aggr_dir, f"{filament_name}_{donor}_dlc_crosslinked_aggr.npz"),
+                crosslinkers=np.array(crosslinkers, dtype=np.uint16),
+                arr=mat1d_cache,
+            )
 
     # Heatmaps
     heatmap_pairs = [
@@ -330,7 +348,7 @@ def main(
     log_scale: bool = True,
     plots_list: list[str] | None = None,
     force: bool = False,
-    verbose: bool = True,
+    verbose: bool = True
 ) -> None:
     """
     Aggregate individual trajectories and statistics from a simulation run.
@@ -405,7 +423,7 @@ def main(
         crosslinkers=crosslinkers,
         plot_format=plot_format,
         log_scale=log_scale,
-        verbose=verbose,
+        verbose=verbose
     )
 
     elapsed = time.time() - start_time

@@ -297,7 +297,7 @@ class AbstractCommand:
 class Aggregate(AbstractCommand):
     """
     Usage:
-        aggregate -s SIMU_DIR [-c CROSSLINKERS...] [-f FORMAT] [-p PLOTS...] [-F]
+        aggregate -s SIMU_DIR [-c CROSSLINKERS...] [-f FORMAT] [-p PLOTS...] [-F] [--savez]
 
     Arguments:
         -s SIMU_DIR, --simu SIMU_DIR                        Path to the simu directory
@@ -316,6 +316,8 @@ class Aggregate(AbstractCommand):
                                                                 -   dlc_aggregated
                                                                 -   bins_contacts_aggregated
                                                                 -   bins_contacts_dloops_aggregated
+
+        --savez                                          Save aggregated data in .npz files [default: False]
     """
 
     def execute(self):
@@ -336,6 +338,7 @@ class Aggregate(AbstractCommand):
 
             format_ = self.args["--format"]
             force = self.args["--force"]
+            savez = self.args["--savez"]
         else:
             simu, crosslinkers, plots_list, format_, force = [None] * 5
 

@@ -73,6 +73,18 @@ def _flowlist_representer(dumper, data):
 yaml.SafeDumper.add_representer(_FlowList, _flowlist_representer)
 
 
+def apply_crosslink(arr2d: np.array, xc: int, n_cells)-> np.array:
+    if xc > 1:
+        mat2d_prob = (arr2d / xc).astype(np.float32, copy=False)
+        np.minimum(mat2d_prob, 1, out=mat2d_prob)
+    else:
+        mat2d_prob = arr2d.astype(np.float32, copy=False)
+
+    mat1d = np.sum(mat2d_prob, axis=0, dtype=np.float32)
+    mat1d /= n_cells
+
+    return mat1d
+
 
 def build_shuffled_df(
     stats_dict: dict[int, pd.DataFrame],
