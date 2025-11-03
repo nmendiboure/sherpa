@@ -16,36 +16,36 @@ def _process_one(uid: str):
     files = [f for f in os.listdir(rec_dir) if f.endswith(".npz") or f.endswith(".tsv")]
     for f in files:
 
-        ### 1
-        if "DLC" in f:
-            npz = np.load(join(rec_dir, f))
-            arr_names = npz.files
-            filament_name = f.split("_")[0]
-
-            for d_name in arr_names:
-                mat2d = npz[d_name]
-                n_cells, n_timepoints = mat2d.shape
-                new_name = f"{filament_name}_{d_name}_dlc_raw.npz"
-                np.savez_compressed(join(aggr_dir, new_name), arr=mat2d)
-
-                mat1d_cache = np.zeros((len(crosslinkers), n_timepoints), dtype=np.float32)
-                for ii_xc, xc in enumerate(crosslinkers):
-                    mat1d: np.ndarray = utils.apply_crosslink(mat2d, xc, n_cells)
-                    mat1d_cache[ii_xc] = mat1d
-
-                np.savez_compressed(
-                    join(aggr_dir, f"{filament_name}_{d_name}_dlc_crosslinked_aggr.npz"),
-                    **{f"arr{xc}": mat1d_cache[ii_xc] for ii_xc, xc in enumerate(crosslinkers)}
-                )
-
-        else:
-            src_path = join(rec_dir, f)
-            dst_path = join(aggr_dir, f)
-            shutil.copy2(src_path, dst_path)
+        # ### 1
+        # if "DLC" in f:
+        #     npz = np.load(join(rec_dir, f))
+        #     arr_names = npz.files
+        #     filament_name = f.split("_")[0]
+        #
+        #     for d_name in arr_names:
+        #         mat2d = npz[d_name]
+        #         n_cells, n_timepoints = mat2d.shape
+        #         new_name = f"{filament_name}_{d_name}_dlc_raw.npz"
+        #         np.savez_compressed(join(aggr_dir, new_name), arr=mat2d)
+        #
+        #         mat1d_cache = np.zeros((len(crosslinkers), n_timepoints), dtype=np.float32)
+        #         for ii_xc, xc in enumerate(crosslinkers):
+        #             mat1d: np.ndarray = utils.apply_crosslink(mat2d, xc, n_cells)
+        #             mat1d_cache[ii_xc] = mat1d
+        #
+        #         np.savez_compressed(
+        #             join(aggr_dir, f"{filament_name}_{d_name}_dlc_crosslinked_aggr.npz"),
+        #             **{f"arr{xc}": mat1d_cache[ii_xc] for ii_xc, xc in enumerate(crosslinkers)}
+        #         )
+        #
+        # else:
+        #     src_path = join(rec_dir, f)
+        #     dst_path = join(aggr_dir, f)
+        #     shutil.copy2(src_path, dst_path)
 
 
         ### 2
-        # os.remove(join(rec_dir, f))
+        os.remove(join(rec_dir, f))
 
 
 
