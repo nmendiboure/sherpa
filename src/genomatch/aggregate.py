@@ -278,7 +278,7 @@ def _save_and_plot(
 
         for donor in donors_names:
             mat2d = aggr_dlc_dict[donor]
-            mat1d_cache = np.zeros((len(crosslinkers), timepoints), dtype=mat2d.dtype)
+            mat1d_cache = np.zeros((len(crosslinkers), timepoints), dtype=np.float32)
             for ii_xc, xc in enumerate(crosslinkers):
                 mat1d: np.ndarray = utils.apply_crosslink(mat2d, xc, n_cells)
                 mat1d_cache[ii_xc] = mat1d
@@ -295,8 +295,7 @@ def _save_and_plot(
 
             np.savez_compressed(
                 join(aggr_dir, f"{filament_name}_{donor}_dlc_crosslinked_aggr.npz"),
-                crosslinkers=np.array(crosslinkers, dtype=np.uint16),
-                arr=mat1d_cache,
+                **{f"arr{xc}": mat1d_cache[ii_xc] for ii_xc, xc in enumerate(crosslinkers)}
             )
 
     # Heatmaps
