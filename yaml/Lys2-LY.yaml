@@ -4,7 +4,7 @@ parameters:
   cis_window: 100_000
   gamma_k: 3
   gamma_theta: 300
-  kext: 1.
+  kext: 0.9
   kjump: 0.002
   koff1: 0.06
   koff2: 0.003
@@ -23,7 +23,7 @@ parameters:
 
 plotting:
     n_traj: 10
-    crosslinkers: [1, 250, 500]
+    crosslinkers: [1, 100, 150, 200, 250, 300, 400, 500, 600, 750, 900, 1000]
     plot_format: png
     plot_types:
 #      - n_bp_heterologous
