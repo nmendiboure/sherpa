@@ -250,14 +250,14 @@ def run(
             for simu in avail_uids
         ]
         for f in tqdm(as_completed(futures), total=len(futures), desc="[LOADING SIMUS]".ljust(18), colour="cyan", ncols=120):
-            ok, simu, mat, df_stats, df_dloops, err = f.result()
+            ok, simu, mat1d_dict, df_stats, df_dloops, err = f.result()
             if not ok:
                 skipped += 1
                 print(f"[WARN] UID {simu}: {err}")
                 continue
-            mat_dict[simu]   = mat
-            stats_dict[simu] = df_stats
-            dloops_dict[simu]= df_dloops
+            mat_dict[simu]      = mat1d_dict
+            stats_dict[simu]    = df_stats
+            dloops_dict[simu]   = df_dloops
 
     print(f"Loaded {len(mat_dict)} simulations. Skipped {skipped}.")
     _step_ += 1
