@@ -365,7 +365,7 @@ class Analyse(AbstractCommand):
     Run the full analysis pipeline on an existing batch of simulations.
 
     Usage:
-        analyse -B BATCH_DIR -Y YAML --exp-dlc PATH --exp-dle PATH -t THREADS [-O OUTDIR] [-f FORMAT]
+        analyse -B BATCH_DIR -Y YAML --exp-dlc PATH --exp-dle PATH -t THREADS [-O OUTDIR] [-f FORMAT] [-c CROSSLINKERS...]
 
     Arguments:
         -B BATCH_DIR, --batch BATCH_DIR         Path to the batch directory to analyse
@@ -381,9 +381,13 @@ class Analyse(AbstractCommand):
 
     Options:
 
-        -O OUTDIR, --output OUTDIR              Path to the output directory (overrides YAML)
+        -c CROSSLINKERS, --crosslinkers CROSSLINKERS    Crosslink density scales for DLC aggregated plots to test
+                                                        N.B. the provided items must have been computed as
+                                                        1D npz/npy array in the aggregated step.
 
-        -f FORMAT, --format FORMAT              Format of the plots [default: png]
+        -f FORMAT, --format FORMAT                      Format of the plots [default: png]
+
+        -O OUTDIR, --output OUTDIR                      Path to the output directory (overrides YAML)
 
     """
 
@@ -394,6 +398,7 @@ class Analyse(AbstractCommand):
         dlc_path  = self.args.get("--exp-dlc")
         dle_path  = self.args.get("--exp-dle")
         outdir    = self.args["--output"]
+        crosslinkers = [int(c) for c in self.args["--crosslinkers"]] if self.args["--crosslinkers"] else [250, 500, 750]
 
         for p in [batch_dir, cfg_path, dlc_path, dle_path]:
             ut.check_if_exists(p)
@@ -415,6 +420,7 @@ class Analyse(AbstractCommand):
             exp_dle_df=df_dle,
             n_threads=int(self.args["--threads"]),
             figure_format=self.args["--format"],
+            crosslinkers=crosslinkers,
 
             do_calib_dlc=cfg["do_calib_dlc"],
             do_calib_dle=cfg["do_calib_dle"],

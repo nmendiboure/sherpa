@@ -61,7 +61,7 @@ def _crps_like_shape_score(y: np.ndarray, y_ref: np.ndarray) -> float:
         c_exp = c_exp / c_exp[-1]
 
     # L2 area between cumulative curves
-    return float(np.trapz((c_sim - c_exp) ** 2, x=grid))
+    return float(np.trapezoid((c_sim - c_exp) ** 2, x=grid))
 
 def compute_nmse(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     mse = float(np.mean((y_true - y_pred) ** 2))
@@ -200,7 +200,7 @@ def fit_curve(
 # Feature extraction (peak/inflections)
 # -----------------------------
 
-def extract_peak_features(y: np.ndarray) -> Dict[str, Tuple[int, float]]:
+def extract_peak_features(y: np.ndarray) -> Dict[str, int | float | None]:
     """Return peak index/value for a fitted series y (argmax)."""
     if y.size == 0:
         return {"peak_idx": None, "peak_val": None}
@@ -336,7 +336,7 @@ def compute_scores(
     exp_on_grid = np.clip(exp_on_grid, 0.0, 1.0)
 
     # (1) L1 area
-    res["score_l1_area"] = float(np.trapz(np.abs(fitted - exp_on_grid), x=grid))
+    res["score_l1_area"] = float(np.trapezoid(np.abs(fitted - exp_on_grid), x=grid))
 
     # (2) CRPS-like cumulative shape score
     res["score_shape_crps"] = _crps_like_shape_score(fitted, exp_on_grid)
@@ -351,7 +351,6 @@ def compute_scores(
 def plot_simu_vs_exp_for_top(
     df_fit: pd.DataFrame,
     mat_dlc_dict: Dict[int, np.ndarray],
-    donor_id: int,
     exp_df: pd.DataFrame,
     output_dir: str,
     donor_name: str,
@@ -362,7 +361,6 @@ def plot_simu_vs_exp_for_top(
     smooth_k: Optional[int] = None,
     n_eval: Optional[int] = None,
     # Scoring/normalisation
-    time_sd: float = 0.05,
     sd_floor: float = 0.0,
     # Plot
     label: str = "DLC Proportion (Mean ± SD)",
@@ -370,18 +368,17 @@ def plot_simu_vs_exp_for_top(
     plot_format: str = "pdf",
 ) -> None:
 
-    y_map: Dict[int, np.ndarray] = {int(uid): mat[donor_id].astype(float) for uid, mat in mat_dlc_dict.items()}
+    df_top = df_fit.head(int(top_n)).copy()
+    mat_dict_crosslinks: Dict[int, np.ndarray] = {int(uid): mat[donor_name] for uid, mat in mat_dlc_dict.items()}
     scores_plot_dir = os.path.join(output_dir, "scores_plots")
     os.makedirs(scores_plot_dir, exist_ok=True)
 
-    df_top = df_fit.head(int(top_n)).copy()
 
     for _, row in df_top.iterrows():
         uid = int(row["uid"])
-        if uid not in y_map:
-            continue
+        best_crosslink = int(row["crosslinker"])
+        y = mat_dlc_dict[uid][donor_name][best_crosslink].astype(float)
 
-        y = y_map[uid]
         n = len(y)
         x = np.linspace(0, n - 1, num=n)
 
@@ -448,6 +445,7 @@ def plot_simu_vs_exp_for_top(
         ax_stats = fig.add_subplot(gs[0, 1])
         ax_stats.axis("off")
         lines = ["CALIBRATION DISTANCES SIMU/EXP", "-" * 25]
+        lines.append("For a crosslink density of {}: \n".format(best_crosslink))
         for i, d in enumerate(dists):
             lines.append(f"Point {i + 1}: {d:.5f}")
         score_pts_sum = float(row.get("score_pts_sum", np.nan))
@@ -522,7 +520,7 @@ def plot_2d_scores(
     for ax in axes[n:]:
         ax.axis("off")
 
-    plt.tight_layout(rect=[0, 0.03, 1, 0.95])
+    plt.tight_layout(rect=(0, 0.03, 1, 0.95))
     if k3 is None:
         path = os.path.join(output_dir, f"{typ}_scores_plot_{k1}_{k2}.{plot_format}")
     else:
@@ -629,9 +627,10 @@ def _process_one(
     item: tuple[int, np.ndarray],
     df_params: pd.DataFrame,
     param_cols: List[str],
-    donor_id: int,
+    donor_name: str,
     exp_df: pd.DataFrame,
     n_timepoints: int,
+    crosslinkers: List[int],
     fit_method: str,
     poly_degree: int,
     smooth_k: Optional[int],
@@ -646,52 +645,66 @@ def _process_one(
     pvals = {k: float(row.iloc[0][k]) for k in param_cols}
 
     # pick donor trace
-    y = mat[donor_id].astype(float)
+    mat_dict_crosslinkers = mat[donor_name]
 
-    x = np.linspace(0, n_timepoints - 1, num=n_timepoints)
-    fit = fit_curve(
-        x,
-        y,
-        method=fit_method,
-        poly_degree=poly_degree,
-        smooth_k=smooth_k,
-        n_eval=n_eval if n_eval is not None else n_timepoints,
-    )
-
-    features = extract_peak_features(fit.fitted)
-
-    n_pass = check_pass_threshold(
-        fitted=fit.fitted,
-        df_exp=exp_df,
-        peak_idx=features["peak_idx"],
-        peak_val=features["peak_val"],
-        time_sd=time_sd,
-        sd_floor=sd_floor,
-    )
-
-    scores = compute_scores(
-        fitted=fit.fitted,
-        df_exp=exp_df,
-        n_hours=int(exp_df["time_hour"].max()),
-        peak_idx=features["peak_idx"],
-        peak_val=features["peak_val"],
-        time_sd=time_sd,
-        sd_floor=sd_floor,
-    )
-
-    record: Dict[str, Any] = {
-        **pvals,
-        "uid": int(uid),
-        "fit_func": fit.kind,
-        "fit_mse": float(fit.mse),
-        "fit_nmse": float(fit.nmse),
-        "fit_r2": float(fit.r2),
-        "fit_kernel_size": int(fit.kernel_size),
-        **features,
-        "n_pass": int(n_pass),
-        **scores,
+    best = {
+        "score_pts_sum": float("inf"),
+        "record": None
     }
 
+    for xc in crosslinkers:
+        y = mat_dict_crosslinkers[xc].astype(float)
+
+        x = np.linspace(0, n_timepoints - 1, num=n_timepoints)
+        fit = fit_curve(
+            x,
+            y,
+            method=fit_method,
+            poly_degree=poly_degree,
+            smooth_k=smooth_k,
+            n_eval=n_eval if n_eval is not None else n_timepoints,
+        )
+
+        features = extract_peak_features(fit.fitted)
+
+        n_pass = check_pass_threshold(
+            fitted=fit.fitted,
+            df_exp=exp_df,
+            peak_idx=features["peak_idx"],
+            peak_val=features["peak_val"],
+            time_sd=time_sd,
+            sd_floor=sd_floor,
+        )
+
+        scores = compute_scores(
+            fitted=fit.fitted,
+            df_exp=exp_df,
+            n_hours=int(exp_df["time_hour"].max()),
+            peak_idx=features["peak_idx"],
+            peak_val=features["peak_val"],
+            time_sd=time_sd,
+            sd_floor=sd_floor,
+        )
+
+        record: Dict[str, Any] = {
+            **pvals,
+            "uid": int(uid),
+            "crosslinker": int(xc),
+            "fit_func": fit.kind,
+            "fit_mse": float(fit.mse),
+            "fit_nmse": float(fit.nmse),
+            "fit_r2": float(fit.r2),
+            "fit_kernel_size": int(fit.kernel_size),
+            **features,
+            "n_pass": int(n_pass),
+            **scores,
+        }
+
+        if record["score_pts_sum"] < best["score_pts_sum"]:
+            best["score_pts_sum"] = record["score_pts_sum"]
+            best["record"] = record
+
+    record = best["record"]
     valid = int(np.isfinite(record["score_pts_sum"]))
     return uid, record, valid
 
@@ -706,9 +719,9 @@ def main(
     df_params: pd.DataFrame,
     output_dir: str,
     n_timepoints: int,
+    crosslinkers: list[int],
     changing_params: Dict[str, List[float | int]],
     donor_name: str,
-    donor_id: int,
     exp_df_dlc: pd.DataFrame,
     num_workers: int = 1,
     plot: bool = True,
@@ -747,9 +760,6 @@ def main(
     os.makedirs(output_dir, exist_ok=True)
     scores_plot_dir = os.path.join(output_dir, "scores_plots"); os.makedirs(scores_plot_dir, exist_ok=True)
 
-    # reduce the plotting overhead for big batches
-    plot_fit = bool(plot and len(mat_dlc_dict) <= 1000)
-
     # Which parameter columns matter (vary across sims)
     ignore = {"uid", "n_cells", "capture_every"}
     param_cols = [c for c in df_params.columns if c not in ignore and df_params[c].nunique(dropna=True) > 1]
@@ -759,9 +769,10 @@ def main(
         _process_one,
         df_params=df_params,
         param_cols=param_cols,
-        donor_id=donor_id,
+        donor_name=donor_name,
         exp_df=exp_df_dlc,
         n_timepoints=n_timepoints,
+        crosslinkers=crosslinkers,
         fit_method=fit_method,
         poly_degree=poly_degree,
         smooth_k=smooth_k,
@@ -851,7 +862,6 @@ def main(
         plot_simu_vs_exp_for_top(
             df_fit=df_fit,
             mat_dlc_dict=mat_dlc_dict,
-            donor_id=donor_id,
             exp_df=exp_df_dlc,
             output_dir=output_dir,
             donor_name=donor_name,
@@ -860,7 +870,6 @@ def main(
             poly_degree=poly_degree,
             smooth_k=smooth_k,
             n_eval=n_eval,
-            time_sd=time_sd,
             sd_floor=sd_floor,
             plot_format=plot_format,
         )

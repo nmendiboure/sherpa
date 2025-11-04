@@ -62,14 +62,14 @@ def worker_load_simulation_data(
         df_dloops = pd.read_csv(dloops_path, sep="\t", low_memory=True, memory_map=True)
         
         # NPZ then
-        mat1d_dict: Dict[str, Dict[str, np.ndarray]] = {}
+        mat1d_dict: Dict[str, Dict[int, np.ndarray]] = {}
         for donor in donors:
             filename = f"{filament}_{donor}_dlc_crosslinked_aggr"
             npz_path = join(aggr_path, f"{filename}.npz")
             npy_sub_solder = join(aggr_path, filename)
             if os.path.exists(npy_sub_solder):
                 # Prefer npy cache
-                mat1d_cache = {f"{m[3:]}": np.load(join(npy_sub_solder, m)) for m in os.listdir(npy_sub_solder)}
+                mat1d_cache = {int(m.split('.')[0][3:]): np.load(join(npy_sub_solder, m)) for m in os.listdir(npy_sub_solder)}
 
             else:
                 if not os.path.exists(npz_path):
@@ -79,7 +79,7 @@ def worker_load_simulation_data(
                 mat1d_cache = {}
                 os.makedirs(npy_sub_solder, exist_ok=True)
                 for key in npz.files:
-                    mat1d_cache[f"{key[3:]}"] = npz[key]
+                    mat1d_cache[int(key.split('.')[0][3:])] = npz[key]
                     np.save(join(npy_sub_solder, f"{key}.npy"), npz[key])
 
             mat1d_dict[donor] = mat1d_cache
@@ -102,6 +102,7 @@ def run(
     figure_format: str = "pdf",
     output_dir: Optional[str] = None,
     n_threads: int = 4,
+    crosslinkers: List[int] = None,
 
     # --- Calibration toggles/knobs ---
     do_calib_dlc: bool = True,
@@ -282,9 +283,9 @@ def run(
                 df_params=df_params,
                 output_dir=dlc_calib_dir,
                 n_timepoints=n_timepoints,
+                crosslinkers=crosslinkers,
                 changing_params=changing_params,
                 donor_name=don_name,
-                donor_id=don_id,
                 exp_df_dlc=exp_dlc_df,
                 num_workers=n_threads,
                 plot=True,
