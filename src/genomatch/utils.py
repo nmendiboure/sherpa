@@ -267,7 +267,7 @@ def create_next_yaml_from_surrogate(
             base_val = df_params[key].iloc[0]
             if DF_PARAMS.loc[key, "type"] == "int":
                 new_params_sets[key] = [int(base_val)]
-            elif DF_PARAMS.loc[key] == "float":
+            elif DF_PARAMS.loc[key, "type"] == "float":
                 new_params_sets[key] = [float(base_val)]
             else:
                 raise ValueError(f"Unsupported parameter type for {key}: {DF_PARAMS.loc[key, "type"]}")
