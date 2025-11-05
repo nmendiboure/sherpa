@@ -400,6 +400,8 @@ class Analyse(AbstractCommand):
         outdir    = self.args["--output"]
         crosslinkers = [int(c) for c in self.args["--crosslinkers"]] if self.args["--crosslinkers"] else [250, 500, 750]
 
+        print(f"[CMD] :: [INFO ] : Crosslinkers to test: {crosslinkers}")
+
         for p in [batch_dir, cfg_path, dlc_path, dle_path]:
             ut.check_if_exists(p)
 
