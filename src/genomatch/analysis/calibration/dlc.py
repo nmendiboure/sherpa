@@ -653,6 +653,10 @@ def _process_one(
     }
 
     for xc in crosslinkers:
+        if xc not in mat_dict_crosslinkers:
+            print(f"[DLC] Warning: crosslinker {xc} not found for uid {uid}. Skipping.")
+            continue
+
         y = mat_dict_crosslinkers[xc].astype(float)
 
         x = np.linspace(0, n_timepoints - 1, num=n_timepoints)
