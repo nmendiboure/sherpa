@@ -398,5 +398,5 @@ def kmerize(
         hic=normed_hic_mat,
     )
     print(" done.")
-    print("Kmerization finished 🎉")
+    print("Kmerization finished")
 
