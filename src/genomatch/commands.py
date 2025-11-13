@@ -103,7 +103,18 @@ def create_dataset(
     # Exclusion: hash existing parameter sets (without ignore_keys)
     # ----------------------------------
     set_of_uid = set()
+    margin_points = 0
     if df_existing_params is not None and not df_existing_params.empty:
+        margin_points = len(df_existing_params)
+
+        existing_seed_zero = set(df_existing_params["seed_zero"].unique())
+        if len(existing_seed_zero) != 1:
+            raise ValueError("Existing parameters dataframe must have a single unique seed_zero value.")
+
+        if existing_seed_zero.pop() != fixed_params.get("seed_zero"):
+            raise ValueError("Existing parameters seed_zero does not match current fixed seed_zero."
+                             "Cannot ensure proper exclusion of existing parameter sets and additive sequential datasets (Sobol).")
+
         print("[CMD] :: [INFO ] : Excluding already-run parameter sets")
 
         for _, row in df_existing_params.iterrows():
@@ -151,7 +162,8 @@ def create_dataset(
     # [MODE 3] Sobol sampling + snapping
     # -------------------------------
     print(f"[CMD] :: [INFO ] : Too many combinations ({n_full}). Switching to Sobol sampling with snapping")
-    oversample = int(max_n_comb * 3)  # oversample by 300% to ensure enough unique points
+    max_n_comb += margin_points # in case some points are excluded, we ensure to get enough unique ones
+    oversample = int(max_n_comb * 2.5)  # oversample by 250% to ensure enough unique points
     n_oversample = 1 << (oversample - 1).bit_length()  # round up to next power of 2
 
     print(f"[CMD] :: [INFO ] : Generating {n_oversample} Sobol points (next power of 2 rounded from {oversample})")
