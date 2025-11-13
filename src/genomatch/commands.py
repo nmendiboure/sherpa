@@ -873,7 +873,7 @@ class Run(AbstractCommand):
             print(f"[CMD] :: [INFO ] : {SIZE} available cores", flush=True)
 
             path_to_scatter_kmers_distrib = join(
-                path_to_batch, f"{filament.name}_kmers_distribution.png"
+                path_to_batch, f"{filament.name}_kmers_distribution.pdf"
             )
             if not exists(path_to_scatter_kmers_distrib):
                 filament.scatter_plot_kmers_distribution(path_to_scatter_kmers_distrib)

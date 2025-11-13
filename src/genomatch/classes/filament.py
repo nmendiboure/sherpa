@@ -840,7 +840,7 @@ class Filament:
         )
 
     def set_dsb(self, dsb_bin_idx: int, hicmat: np.array) -> None:
-        """Set the postion of the DSB on the filament"""
+        """Set the position of the DSB on the filament"""
         self.dsb_bin_id = dsb_bin_idx
         self.current_bin_id = dsb_bin_idx
         self.hicmap = hicmat

@@ -386,16 +386,18 @@ def plot_kmers_distribution(
 
     fig, ax = plt.subplots(figsize=(DEFAULT_WIDTH_MATPLOTLIB, DEFAULT_HEIGHT_MATPLOTLIB), dpi=DPI)
 
-    ax.scatter(uid, occ, s=3, color='dodgerblue', label="Data")
+    ax.scatter(uid, occ, s=4, color='dodgerblue')
     ax.plot(uid, occ, color='dodgerblue', linewidth=1)
 
     if mean:
         ax.axhline(y=mean_val, color='red', linestyle='--', linewidth=1.5, label='mean')
-        ax.text(len(occ) + 50, mean_val, 'mean', color='red', fontsize=22)
+        ax.text(-100, mean_val + 50, f'{round(mean_val, 1)}', color='red', fontsize=22)
+
 
     if median:
         ax.axhline(y=median_val, color='green', linestyle='--', linewidth=1.5, label='median')
-        ax.text(len(occ) + 50, median_val, 'median', color='green', fontsize=22)
+        ax.text(-100, median_val - 120, f'{round(median_val, 1)}', color='green', fontsize=22)
+
 
     ax.set_title(f"kmers of size {ksize} occurrence's distribution in the whole genome", fontsize=30)
     ax.set_xlabel("kmer's position", fontsize=26)
