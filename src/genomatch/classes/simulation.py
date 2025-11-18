@@ -3,13 +3,12 @@ import copy
 import os
 import random
 from datetime import datetime
-from itertools import accumulate
 from os.path import join
-from scipy.optimize import curve_fit
-
+from typing import List
 
 import numpy as np
 import yaml
+from scipy.optimize import curve_fit
 
 import genomatch.classes.donor as dn
 import genomatch.classes.filament as fl
@@ -241,6 +240,115 @@ class Simu:
         np.random.seed(self.seed)
         random.seed(self.seed)
 
+    @staticmethod
+    def _sample_competing_events(
+            n: int,
+            p_a: float,
+            p_b: float,
+    ) -> tuple[int, int]:
+        """
+        Exclusive multinomial sampling for two competing events (A vs B)
+        occurring on the same population of size `n`.
+
+        Each entity can undergo at most ONE event during the timestep:
+            → either event A  (probability p_a)
+            → or event B     (probability p_b)
+            → or no event    (probability 1 - p_a - p_b)
+
+        This avoids double-counting issues that would occur if two
+        independent Binomial(n, p) draws were made on the same population.
+        """
+        # No population or no active rates → no events.
+        if n <= 0 or (p_a <= 0.0 and p_b <= 0.0):
+            return 0, 0
+
+        # Total probability of some change on this population
+        p_tot = p_a + p_b
+        if p_tot <= 0.0:
+            return 0, 0
+
+        # Safety guard: ensures probabilities remain valid
+        if p_tot > 1.0:
+            p_tot = 1.0
+
+        # First Binomial: how many entities undergo *some* event?
+        #   Binomial(n, p_tot) represents “do A or B”
+        n_events = np.random.binomial(n, p_tot)
+        if n_events <= 0:
+            return 0, 0
+
+        # Second Binomial: how many among them are specifically type B?
+        #   The rest (n_events - n_b) are type A.
+        p_b_given = p_b / p_tot
+        n_b = np.random.binomial(n_events, p_b_given)  # B events
+        n_a = n_events - n_b  # A events
+
+        return n_a, n_b
+    def _sample_events(self) -> List[str]:
+
+        # --- filament population sizes ---
+        n_free, n_bound, n_ext, n_dloop = self.filament.get_population_sizes()
+
+        # --- kon on free segments ---
+        n_kon_events = (
+            np.random.binomial(n_free, self.kon)
+            if (self.kon > 0.0 and n_free > 0)
+            else 0
+        )
+
+        # --- koff1 & kext: exclusive competition on extendable vs non-extendable bound ---
+        #  n_bound = all bound segments
+        #  n_ext   = extendable ones (subset of bound → n_ext ≤ n_bound)
+        # We split the population:
+        #    - non-extendable bound  → only koff1
+        #    - extendable bound      → exclusive competition: koff1 OR kext (NOT both)
+
+
+        # n_ext is a subset of n_bound: extendable segments are also bound.
+        n_bound_nonext = n_bound - n_ext
+
+        # koff1 applies to NON-extendable bound only
+        n_koff1_nonext = (
+            np.random.binomial(n_bound_nonext, self.koff1)
+            if (self.koff1 > 0.0 and n_bound_nonext > 0)
+            else 0
+        )
+
+        # For extendable ones ⇒ multinomial competition: koff1 vs kext
+        # NOTE: this is *not* two binomials, but ONE population split by competing hazards:
+        #   Binomial(n_ext, koff1 + kext) determines which segments change,
+        #   then Binomial(...) splits them into koff1 vs kext
+        n_koff1_ext, n_kext_events = self._sample_competing_events(
+            n=n_ext,
+            p_a=self.koff1,  # dissociation
+            p_b=self.kext,  # extension
+        )
+
+        # Total koff1 from BOTH sub populations
+        n_koff1_events = n_koff1_nonext + n_koff1_ext
+
+        # --- koff2 & kre: exclusive stochastic competition on the D-loop population ---
+
+        # Same logic as above:
+        #   Each D-loop can either disrupt (koff2) OR recombine (kre), but NOT BOTH.
+        n_koff2_events, n_recomb_events = self._sample_competing_events(
+            n=n_dloop,
+            p_a=self.koff2,  # disruption
+            p_b=self.kre,  # recombination
+        )
+
+        # --- build a randomized event list ---
+        events: List[str] = (
+                ["kon"]     * n_kon_events +
+                ["koff1"]   * n_koff1_events +
+                ["kext"]    * n_kext_events +
+                ["koff2"]   * n_koff2_events +
+                ["recomb"]  * n_recomb_events
+        )
+        np.random.shuffle(events)
+        return events
+
+
     def run(self):
         """main function to run the simulation"""
         if self.verbose:
@@ -291,34 +399,8 @@ class Simu:
 
             self.tracker.mobility[t] = self.filament.current_bin_id
 
-            # filament actions dynamics
-            n_free, n_bound, n_ext, n_dloop = self.filament.get_population_sizes()
-
-            # --- sample how many events occur ---
-            # kon
-            n_kon_events = np.random.binomial(n_free, self.kon) if (self.kon > 0 and n_free > 0) else 0
-
-            # koff1
-            n_koff1_events = np.random.binomial(n_bound, self.koff1) if (self.koff1 > 0 and n_bound > 0) else 0
-
-            # kext
-            n_kext_events = np.random.binomial(n_ext, self.kext) if (self.kext > 0 and n_ext > 0) else 0
-
-            # koff2
-            n_koff2_events = np.random.binomial(n_dloop, self.koff2) if (self.koff2 > 0 and n_dloop > 0) else 0
-
-            # kre (recombination — may stop simulation)
-            n_recomb_events = np.random.binomial(n_dloop, self.kre) if (self.kre > 0 and n_dloop > 0) else 0
-
-            # --- build a randomized event list ---
-            events: list[str] = (
-                ["kon"]     * n_kon_events    +
-                ["koff1"]   * n_koff1_events  +
-                ["kext"]    * n_kext_events   +
-                ["koff2"]   * n_koff2_events  +
-                ["recomb"]  * n_recomb_events
-            )
-            np.random.shuffle(events)
+            # --- sample events ---
+            events = self._sample_events()
 
             # --- apply events ---
             recombination = False
@@ -397,7 +479,7 @@ class Simu:
         if self.plot and len(self.plot_types) > 0:
             # individual trajectory plot
             npz_traj = np.load(npz_traj_path, allow_pickle=True)
-            _possible_plots: list[str] = [
+            _possible_plots: List[str] = [
                 "n_bp_associated",
                 "n_bp_homologous",
                 "n_bp_heterologous",
