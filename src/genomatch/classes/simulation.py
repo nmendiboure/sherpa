@@ -220,19 +220,14 @@ class Simu:
         alpha, lambd, beta = params
 
         # Apply model to all timepoints
-        t = np.arange(0, self.n_timepoints)
-        p_cis_fit = exp_model(t, alpha, lambd, beta)
-        p_cis_fit = np.clip(p_cis_fit, 0, 1)  # Ensure valid probability
+        t           = np.arange(0, self.n_timepoints)
+        p_cis_fit   = exp_model(t, alpha, lambd, beta)
+        p_cis_fit   = np.clip(p_cis_fit, 0, 1)  # Ensure valid probability
 
-        p_trans_fit = 1 - p_cis_fit
-        self.kcis_t = np.clip(self.kjump * p_cis_fit, 0, 1)
-        self.ktrans_t = np.clip(self.kjump * p_trans_fit, 0, 1)
+        p_trans_fit     = 1 - p_cis_fit
+        self.kcis_t     = np.clip(self.kjump * p_cis_fit, 0, 1)
+        self.ktrans_t   = np.clip(self.kjump * p_trans_fit, 0, 1)
 
-
-    @staticmethod
-    def _get_trials_proportions(*args):
-        n = sum(args)
-        return [x / n for x in accumulate(args)] if n > 0 else [0] * len(args)
 
     def _seeding(self, parameters: dict):
         if "force_seed" in parameters:
@@ -265,7 +260,6 @@ class Simu:
         self.tracker.mobility[:t_start] = self.filament.current_bin_id
 
         self.filament.update_open_sites_full()
-        recombination = False
 
         r_move_array = np.random.rand(t_end - t_start + 1)
         cis_bins_idx = self.genome.cis_bins_idx
@@ -275,7 +269,7 @@ class Simu:
         valid_all_bins = np.array(list(set(range(n_bins)) - set(self.genome.blacklist_bins_idx)), dtype=int)
 
         # Precompute random moves
-        cis_choices = np.random.choice(valid_cis_bins, size=t_end - t_start)
+        cis_choices   = np.random.choice(valid_cis_bins, size=t_end - t_start)
         trans_choices = np.random.choice(valid_all_bins, size=t_end - t_start)
 
         for idx, t in enumerate(range(t_start, t_end)):
@@ -298,70 +292,68 @@ class Simu:
             self.tracker.mobility[t] = self.filament.current_bin_id
 
             # filament actions dynamics
-            a, b, c, d = 1, 1, 1, 2
-            h_trials, h_free, h_bound, h_ext, h_dloop = (
-                self.filament.get_total_trials(a, b, c, d)
+            n_free, n_bound, n_ext, n_dloop = self.filament.get_population_sizes()
+
+            # --- sample how many events occur ---
+            # kon
+            n_kon_events = np.random.binomial(n_free, self.kon) if (self.kon > 0 and n_free > 0) else 0
+
+            # koff1
+            n_koff1_events = np.random.binomial(n_bound, self.koff1) if (self.koff1 > 0 and n_bound > 0) else 0
+
+            # kext
+            n_kext_events = np.random.binomial(n_ext, self.kext) if (self.kext > 0 and n_ext > 0) else 0
+
+            # koff2
+            n_koff2_events = np.random.binomial(n_dloop, self.koff2) if (self.koff2 > 0 and n_dloop > 0) else 0
+
+            # kre (recombination — may stop simulation)
+            n_recomb_events = np.random.binomial(n_dloop, self.kre) if (self.kre > 0 and n_dloop > 0) else 0
+
+            # --- build a randomized event list ---
+            events: list[str] = (
+                ["kon"]     * n_kon_events    +
+                ["koff1"]   * n_koff1_events  +
+                ["kext"]    * n_kext_events   +
+                ["koff2"]   * n_koff2_events  +
+                ["recomb"]  * n_recomb_events
             )
+            np.random.shuffle(events)
 
-            p1, p2, p3, p4, _ = Simu._get_trials_proportions(
-                h_free, h_bound, h_ext, h_dloop, 2 * h_dloop
-            )
-
-            rr = np.random.rand(4 * h_trials)
-            r_trial_array = rr[:h_trials]
-            r_kon_array = rr[h_trials : 2 * h_trials]
-            r_koff1_array = rr[2 * h_trials : 3 * h_trials]
-            r_kext_array = rr[3 * h_trials : 4 * h_trials]
-
-            r_kon_idx = 0
-            r_koff1_idx = 0
-            r_kext_idx = 0
-
-            for r_trial in r_trial_array:
-                if r_trial < p1:
-                    r_kon = r_kon_array[r_kon_idx]
-                    if r_kon < self.kon:
-                        self.filament.kmer_sampling(
-                            genome=self.genome,
-                            t=t,
-                            donors=self.donors,
-                            tracker=self.tracker,
-                        )
-                    r_kon_idx += 1
-
-                elif r_trial < p2:
-                    r_koff1 = r_koff1_array[r_koff1_idx]
-                    if r_koff1 < self.koff1:
-                        self.filament.fragment_disruption(
-                            t=t,
-                            r_koff1=r_koff1,
-                            koff1=self.koff1,
-                            tracker=self.tracker
-                        )
-                    r_koff1_idx += 1
-
-                elif r_trial < p3:
-                    r_kext = r_kext_array[r_kext_idx]
-                    r_kext_idx += 1
-                    if r_kext < self.kext:
-                        self.filament.extension(
-                            genome=self.genome,
-                            tracker=self.tracker,
-                            t=t,
-                            mismatch_gap=self.mismatch_gap
-                        )
-
-                elif r_trial < p4:
-                    self.filament.dloop_disruption(
+            # --- apply events ---
+            recombination = False
+            for ev in events:
+                if ev == "kon":
+                    self.filament.kmer_sampling(
+                        genome=self.genome,
                         t=t,
-                        koff2=self.koff2,
-                        tracker=self.tracker,
+                        donors=self.donors,
+                        tracker=self.tracker
                     )
 
-                else:
+                elif ev == "koff1":
+                    self.filament.fragment_disruption(
+                        t=t,
+                        tracker=self.tracker
+                    )
+
+                elif ev == "kext":
+                    self.filament.extension(
+                        genome=self.genome,
+                        t=t,
+                        tracker=self.tracker,
+                        mismatch_gap=self.mismatch_gap
+                    )
+
+                elif ev == "koff2":
+                    self.filament.dloop_disruption(
+                        t=t,
+                        tracker=self.tracker
+                    )
+
+                else:  # "recomb"
                     recombination = self.filament.recombine(
                         t=t,
-                        kre=self.kre,
                         tracker=self.tracker
                     )
 
