@@ -129,13 +129,10 @@ class Filament:
         self.rdh54_3_prime_array: NDArray[np.int16] = np.array([], dtype=np.uint16)
         self.rdh54_5_prime_array: NDArray[np.int16] = np.array([], dtype=np.uint16)
 
-    def dloop_disruption(self, t: int, koff2: float, tracker: tr.Tracker) -> None:
+    def dloop_disruption(self, t: int, tracker: tr.Tracker) -> None:
         """Disrupt a D-loop on the filament"""
 
         if not self.dloops:
-            return
-
-        if random.random() >= koff2:
             return
 
         n_dloops = len(self.dloops)
@@ -457,27 +454,29 @@ class Filament:
 
 
     def fragment_disruption(
-        self, t: int, r_koff1: float, koff1: float, tracker: tr.Tracker
+            self,
+            t: int,
+            tracker: tr.Tracker
     ) -> None:
         """Disrupt a fragment on the filament"""
 
         if not self.fragments:
             return
 
-        n_fragments: int = len(self.fragments)
-        index = 0 if n_fragments == 0 else int(random.random() * n_fragments)
+        index = int(random.random() * len(self.fragments))
 
         fragment = list(self.fragments.values())[index]
 
         # Adapt koff1 depending on the fragment size
         # every 3bp, the koff1 should decrease by a factor adj_rate
         # Based on in vitro Qi et al. 2015; this rate is more or less around -30%
-        adj_rate: float = 0.7
+        adj_rate : float = 0.7
         ajd_power: int = math.ceil((fragment.size - self.ksize) / 3)
-        adj_koff1: float = koff1 * adj_rate ** ajd_power
+        adj_prob: float = adj_rate ** ajd_power  # in (0, 1]
 
-        if r_koff1 >= adj_koff1:
-            return
+        rr = random.random()
+        if rr >= adj_prob:
+            return # no disruption this attempt
 
         # TRACK PART
         tracker.counter["n_koff1"] += 1
@@ -525,9 +524,6 @@ class Filament:
         subset = arr[mask_chr]
         all_candidates = subset[subset[:, 3] == bin_id]
 
-        if all_candidates.size == 0:
-            pass
-
         n: int = all_candidates.shape[0]
         index = 0 if n == 1 else int(random.random() * n)
 
@@ -537,23 +533,17 @@ class Filament:
 
         return strand, pos
 
-    def get_total_trials(
-        self, a: int, b: int, c: int, d: int
-    ) -> tuple[int, int, int, int, int]:
+    def get_open_sites(self) -> np.array:
+        """Get the open sites on the filament"""
+        return self._open_sites
+
+    def get_population_sizes(self) -> tuple[int, int, int, int]:
         """
         Calculate the total number of trials per time point.
-        h_free : maximum number of binding trials on the whole filament
-        h_bound : number of bound micro-homologies (extended or not)
-        h_ext : number of candidate fragments to extend
-        h_dloop : number of D-loops on the whole filament.
-
-        The stoichiometric coefficients a, b, c, d, e, f are used according
-        to the number of possible outcomes for each state :
-
-        a. free site (h_free) -> 1 pathway : can bind a micro-homology (kon)
-        b. all bound fragments / MHs (h_bound) -> 1 pathway : can be dissociated (koff1)
-        c. extending fragment (h_ext) -> 1 pathway : extend as long as possible (kext)
-        d. dloop (h_dloop) -> 2 pathways : can be dissociated (koff2) or trigger the recombination (kre)
+        n_free : maximum number of binding trials on the whole filament
+        n_bound : number of bound micro-homologies (extended or not)
+        n_ext : number of candidate fragments to extend
+        n_dloop : number of D-loops on the whole filament.
         """
 
         open_sites = self.get_open_sites()
@@ -568,12 +558,7 @@ class Filament:
         n_ext = len(self.extending)
         n_dloop = len(self.dloops)
 
-        n_trials = a * n_free + b * n_bound + c * n_ext + d * n_dloop
-        return n_trials, n_free, n_bound, n_ext, n_dloop
-
-    def get_open_sites(self) -> np.array:
-        """Get the open sites on the filament"""
-        return self._open_sites
+        return n_free, n_bound, n_ext, n_dloop
 
     def kmer_sampling(
         self, genome: gn.Genome, t: int, donors: list[dn.Donor], tracker: tr.Tracker
@@ -735,7 +720,9 @@ class Filament:
         self.prot54_locked_sites = np.sort(np.array(list(locked_sites), dtype=np.int16))
 
     def recombine(
-        self, t: int, kre: float, tracker: tr.Tracker
+            self,
+            t: int,
+            tracker: tr.Tracker
     ) -> bool:
         """
         Determine the probability of starting an extension based on the given
@@ -743,9 +730,6 @@ class Filament:
         """
 
         if not self.dloops:
-            return False
-
-        if random.random() >= kre:
             return False
 
         n_dloops: int = len(self.dloops)
