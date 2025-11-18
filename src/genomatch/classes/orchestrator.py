@@ -619,6 +619,7 @@ class SimulationsOrchestrator:
     # Sequential
     # ----------------------------------------------------------------------
     def _run_sequential(self):
+        start_time = time.time()
         self._verbose = True
         for dataset, uid in zip(self.list_datasets, self.list_hash):
             print(f"[ORC] :: [START] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] :  Simulation {uid}", flush=True)
@@ -644,11 +645,15 @@ class SimulationsOrchestrator:
                 )
                 my_simu.run()
 
+            end_time = time.time()
+            elapsed = end_time - start_time
+            print(f"[ORC] :: [DONE ] :: [RUN] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
+                  f"Simulation {uid} {self.n_cells} cells all single run completed in {elapsed:.2f} s", flush=True)
+
             self._do_aggregation(dataset=dataset, simulation_dir=simulation_dir)
-            self._prune_and_compress(simulation_dir=simulation_dir, data_dirs=data_dirs)
 
             row_to_write = self.df_datasets[self.df_datasets["uid"] == uid]
             self._append_row_locked(self.df_complete_path, row_to_write)
 
-            print(f"[ORC] :: [DONE ] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
+            print(f"[ORC] :: [DONE ] :: [RUN] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
                   f"Simulation {uid}. {self.n_cells} cells all completed", flush=True)
