@@ -302,7 +302,7 @@ class Simu:
             h_trials, h_free, h_bound, h_ext, h_dloop = (
                 self.filament.get_total_trials(a, b, c, d)
             )
-            self.tracker.counter["n_attempts"] += h_trials
+
             p1, p2, p3, p4, _ = Simu._get_trials_proportions(
                 h_free, h_bound, h_ext, h_dloop, 2 * h_dloop
             )

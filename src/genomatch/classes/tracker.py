@@ -68,7 +68,6 @@ class Tracker(object):
             "n_koff1": 0,
             "n_koff2": 0,
             "n_kext": 0,
-            "n_attempts": 0,
         }
 
         for d in donors:
@@ -123,7 +122,6 @@ class Tracker(object):
             "n_koff1"   : int(self.counter["n_koff1"]),
             "n_koff2"   : int(self.counter["n_koff2"]),
             "n_kext"    : int(self.counter["n_kext"]),
-            "n_attempts": int(self.counter["n_attempts"]),
             "n_moves"   : int((np.diff(self.mobility) != 0).sum())
         })
 
