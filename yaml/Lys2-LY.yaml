@@ -9,7 +9,7 @@ parameters:
   koff1: 0.06
   koff2: 0.003
   kon: 0.02
-  kre: 0.003
+  kre: 0.004
   mismatch_gap: 4
   n_cells: 3000
   n_rad54: 32
@@ -23,7 +23,7 @@ parameters:
 
 plotting:
     n_traj: 10
-    crosslinkers: [1, 100, 150, 200, 250, 300, 400, 500, 600, 750, 900, 1000]
+    crosslinkers: [250, 500, 750]
     plot_format: png
     plot_types:
 #      - n_bp_heterologous
