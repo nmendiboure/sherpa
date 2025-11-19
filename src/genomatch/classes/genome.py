@@ -55,7 +55,7 @@ class Genome:
             chr_id = int(chr_[3:])
             seq = record.seq.lower()
             rc_seq = Genome.reverse_complement(seq)
-            chr_sequences[chr_id] = {1: str(seq), -1: str(rc_seq)}
+            chr_sequences[chr_id] = {0: str(seq), 1: str(rc_seq)}
             self.chr_sizes[chr_id] = len(seq)
         genome_file.close()
         self.chr_sequences = chr_sequences
