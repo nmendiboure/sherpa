@@ -644,46 +644,85 @@ class Profile(AbstractCommand):
     """
 
     def execute(self):
+        (yaml_data,
+         genome,
+         filament,
+         donors,
+         ksize,
+         binning,
+         path_to_batch,
+         path_to_tmp) = prepare_simulation_data(self.args)
 
-        yaml_data, genome, filament, donors, ksize, binning, path_to_batch, _ = (
-            prepare_simulation_data(self.args)
+        list_datasets = create_dataset(data=yaml_data, combinatorial=False, max_n_comb=1000)
+        n_datasets = 1
+        n_cells = yaml_data["parameters"]["n_cells"]
+        n_cells_to_plot = yaml_data["plotting"]["n_traj"]
+
+        if n_cells_to_plot > n_cells:
+            n_cells_to_plot = n_cells
+
+        np.random.seed(42)
+        cells_to_plots = np.array([])
+
+
+        params = list_datasets[0]["parameters"]
+        list_hash = [ut.get_unique_hashuid(data=params)]
+        rows = [{"uid": list_hash[0], **params}]
+
+        df_datasets: pd.DataFrame = pd.DataFrame(rows)
+        df_datasets["ksize"] = ksize
+        df_datasets["binning"] = binning
+
+        df_datasets = df_datasets.sort_values(
+            by="uid", ascending=True
+        ).reset_index(drop=True)
+
+        ## Save the full parameter space
+        df_space_path = join(path_to_batch, "parameters_space.tsv")
+        df_datasets.to_csv(
+            df_space_path,
+            sep="\t",
+            index=False,
+        )
+        print(f"[CMD] :: [INFO ] : Full simulation plan written to {df_space_path}", flush=True)
+
+        ## Save the completed parameter space (empty at this point)
+        df_complete_path = join(path_to_batch, "completed_datasets.tsv")
+        df_datasets.head(0).to_csv(
+            df_complete_path,
+            sep="\t",
+            index=False
         )
 
-        uid = ut.get_unique_hashuid(data=yaml_data["parameters"])
-        simulation_dir = join(path_to_batch, f"{uid}")
-        data_dirs: dict[str, str] = {
-            "simu": simulation_dir,
-            "records": join(simulation_dir, "records"),
-            "trajs": join(simulation_dir, "records", "trajectories"),
-            "stats": join(simulation_dir, "records", "statistics"),
-            "occup": join(simulation_dir, "records", "occupancy"),
-            "plots": join(simulation_dir, "plots")
-        }
-
-        for _, path in data_dirs.items():
-            os.makedirs(path, exist_ok=True)
-
-        my_simu: sm.Simu = sm.Simu(
-            cell_id=0,
-            rank=RANK,
-            uid=uid,
-            dataset=yaml_data,
-            genome=genome,
-            filament=copy.deepcopy(filament),
-            donors=donors,
-            directories=data_dirs,
-            make_plot=False
-        )
-
-        print("START PROFILING", flush=True)
+        print("#############################")
+        print("#####  START PROFILING ######")
+        print("#############################")
         profiler = cProfile.Profile()
         profiler.enable()
 
-        my_simu.run()
+        orchestrator = orc.SimulationsOrchestrator(
+            args=self.args,
+            list_datasets=list_datasets,
+            list_hash=list_hash,
+            n_cells=n_cells,
+            cells_to_plots=cells_to_plots,
+            genome=genome,
+            filament=filament,
+            donors=donors,
+            path_to_batch=path_to_batch,
+            path_to_tmp=path_to_tmp,
+            superun=False,
+            n_managers=False,
+            df_datasets=df_datasets,
+            df_complete_path=df_complete_path,
+        )
 
+        orchestrator.run()
         profiler.disable()
         profiler.dump_stats(join(path_to_batch, "profiler.stats"))
-        print("END PROFILING", flush=True)
+        print("#############################")
+        print("######  END PROFILING ######")
+        print("#############################")
 
 
 class Rename(AbstractCommand):
