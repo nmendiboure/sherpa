@@ -723,6 +723,8 @@ class Profile(AbstractCommand):
         print("#############################")
         print("######  END PROFILING ######")
         print("#############################")
+        print(f"[CMD] :: [DONE ] : Profiling completed. Stats saved to {join(path_to_batch, 'profiler.stats')}")
+        print(f"[CMD] :: [TIPS ] : Use 'snakeviz or tuna {join(path_to_batch, 'profiler.stats')}' to visualize the profiling results.")
 
 
 class Rename(AbstractCommand):
