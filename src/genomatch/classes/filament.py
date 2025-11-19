@@ -37,6 +37,7 @@ class Filament:
         "_open_sites_mask",
         "_open_sites",
         "hicmap",
+        "viewpoint",
         "current_bin_id",
         "dsb_bin_id",
         "location_type",
@@ -76,28 +77,25 @@ class Filament:
 
     def __init__(self, name: str, sequence: str, ksize: int) -> None:
 
-        self.name: str                      = name
-        self.sequence: str                  = sequence.lower()
-        self.size: int                      = len(sequence)
-        self.sites: NDArray[np.uint32]      = np.arange(self.size, dtype=np.uint32)
-        self.ksize: int                     = ksize
-        self.kmer_spacing: int              = RAD51_SIZE_NT - self.ksize % RAD51_SIZE_NT
-        self.n_kmer_sites                   = self.size - ksize + 1
-        self.kmer_sites: NDArray[np.uint32] = np.arange(self.n_kmer_sites, dtype=np.uint32)
+        self.name: str                                  = name
+        self.sequence: str                              = sequence.lower()
+        self.size: int                                  = len(sequence)
+        self.sites: NDArray[np.uint32]                  = np.arange(self.size, dtype=np.uint32)
+        self.ksize: int                                 = ksize
+        self.kmer_spacing: int                          = RAD51_SIZE_NT - self.ksize % RAD51_SIZE_NT
+        self.n_kmer_sites                               = self.size - ksize + 1
+        self.kmer_sites: NDArray[np.uint32]             = np.arange(self.n_kmer_sites, dtype=np.uint32)
 
-        self._open_sites_mask: NDArray[np.bool_] = np.zeros(
-            self.n_kmer_sites, dtype=np.bool_
-        )
-        self._open_sites: NDArray[np.uint32] = np.arange(
-            self.n_kmer_sites, dtype=np.uint32
-        )
+        self._open_sites_mask: NDArray[np.bool_]        = np.zeros(self.n_kmer_sites, dtype=np.bool_)
+        self._open_sites: NDArray[np.uint32]            = np.arange(self.n_kmer_sites, dtype=np.uint32)
 
-        self.hicmap: NDArray[np.float64] = np.zeros((500, 500), dtype=np.float64)
-        self.current_bin_id: int = 0
-        self.dsb_bin_id: int = 0
-        self.location_type: str = "cis"
+        self.hicmap: NDArray[np.float64]                = np.zeros((1000, 1000), dtype=np.float64)
+        self.viewpoint: NDArray[np.float64]             = np.zeros(1000, dtype=np.float64)
+        self.current_bin_id: int                        = 0
+        self.dsb_bin_id: int                            = 0
+        self.location_type: str                         = "cis"
 
-        self.kmers_index: dict[str, np.array] = {}
+        self.kmers_index: dict[str, np.array]           = {}
         self.kmers_list: list[str] = [
             str.lower(self.sequence[i : i + self.ksize])
             for i in range(self.n_kmer_sites)
@@ -107,29 +105,29 @@ class Filament:
         self.kmers_x_hic_matrix_cum                     = np.array([], dtype=np.float64)
         self.kmers_x_hic_proba: NDArray[np.float64]     = np.zeros(self.size, dtype=np.bool_)
 
-        self.fragments: dict[int : fg.Fragment] = {}
-        self.dloops: dict[int : dl.Dloop] = {}
-        self._start_to_end: dict[int, int] = {}
-        self.extending: list[int] = []
+        self.fragments: dict[int : fg.Fragment]         = {}
+        self.dloops: dict[int : dl.Dloop]               = {}
+        self._start_to_end: dict[int, int]              = {}
+        self.extending: list[int]                       = []
 
         self.occupancy: tr.Occupancy                    = tr.Occupancy.default()
         self._occupied_mask: NDArray[np.bool_]          = np.zeros(self.n_kmer_sites, dtype=np.bool_)
 
-        self.n_rad54: int                                   = 0
-        self.n_rdh54: int                                   = 0
-        self.rad54_footprint: int                           = 0
-        self.prot54_locked_sites: NDArray[np.uint32]        = np.array([], dtype=np.uint32)
-        self.prot54_matrix: NDArray[np.uint32]              = np.array([], dtype=np.uint32)
-        self.rad54_matrix: NDArray[np.uint32]               = np.array([], dtype=np.uint32)
-        self.rdh54_matrix: NDArray[np.uint32]               = np.array([], dtype=np.uint32)
-        self.prot54_3_prime_array: NDArray[np.uint32]       = np.array([], dtype=np.uint32)
-        self.prot54_5_prime_array: NDArray[np.uint32]       = np.array([], dtype=np.uint32)
-        self.rad54_3_prime_array: NDArray[np.uint32]        = np.array([], dtype=np.uint32)
-        self.rad54_5_prime_array: NDArray[np.uint32]        = np.array([], dtype=np.uint32)
-        self.rdh54_3_prime_array: NDArray[np.uint32]        = np.array([], dtype=np.uint32)
-        self.rdh54_5_prime_array: NDArray[np.uint32]        = np.array([], dtype=np.uint32)
-        self.rad54_3_prime_set: set[int]                    = set()
-        self.rdh54_5_prime_set: set[int]                    = set()
+        self.n_rad54: int                               = 0
+        self.n_rdh54: int                               = 0
+        self.rad54_footprint: int                       = 0
+        self.prot54_locked_sites: NDArray[np.uint32]    = np.array([], dtype=np.uint32)
+        self.prot54_matrix: NDArray[np.uint32]          = np.array([], dtype=np.uint32)
+        self.rad54_matrix: NDArray[np.uint32]           = np.array([], dtype=np.uint32)
+        self.rdh54_matrix: NDArray[np.uint32]           = np.array([], dtype=np.uint32)
+        self.prot54_3_prime_array: NDArray[np.uint32]   = np.array([], dtype=np.uint32)
+        self.prot54_5_prime_array: NDArray[np.uint32]   = np.array([], dtype=np.uint32)
+        self.rad54_3_prime_array: NDArray[np.uint32]    = np.array([], dtype=np.uint32)
+        self.rad54_5_prime_array: NDArray[np.uint32]    = np.array([], dtype=np.uint32)
+        self.rdh54_3_prime_array: NDArray[np.uint32]    = np.array([], dtype=np.uint32)
+        self.rdh54_5_prime_array: NDArray[np.uint32]    = np.array([], dtype=np.uint32)
+        self.rad54_3_prime_set: set[int]                = set()
+        self.rdh54_5_prime_set: set[int]                = set()
 
 
     def dloop_disruption(self, t: int, tracker: tr.Tracker) -> None:
