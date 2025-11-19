@@ -31,19 +31,19 @@ class Dloop(object):
             donor_name: str = "H",
     ):
 
-        self.uid: int = int(end) + creation_time
-        self.creation_time: int = creation_time
-        self.size: int = end - start + 1
-        self.start: int = start
-        self.end: int = end
-        self.roadblock: str = roadblock
+        self.uid: int               = int(end) + creation_time
+        self.creation_time: int     = creation_time
+        self.size: int              = end - start + 1
+        self.start: int             = start
+        self.end: int               = end
+        self.roadblock: str         = roadblock
 
-        self.donor_chr: int = donor_chr
-        self.donor_strand: int = donor_strand
-        self.donor_start: int = donor_start
-        self.donor_end: int = donor_end
-        self.donor_bin: int = donor_bin
-        self.donor_name: str = donor_name
+        self.donor_chr: int         = donor_chr
+        self.donor_strand: int      = donor_strand
+        self.donor_start: int       = donor_start
+        self.donor_end: int         = donor_end
+        self.donor_bin: int         = donor_bin
+        self.donor_name: str        = donor_name
 
         self.positions: list[int] = list(range(start, end + 1))
         self.donor_positions: list[int] = list(range(self.donor_start, self.donor_end + 1))
