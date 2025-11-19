@@ -41,10 +41,10 @@ class Donor:
     def set_positions(self, bin_size: int, genome: g.Genome, k_size: int) -> None:
         self.positions: list[int] = [p for p in range(self.start, self.end + 1)]
 
-        if self.strand == 1:
+        if self.strand == 0:
             self.bins: list[int] = [self.start // bin_size * bin_size, self.end // bin_size * bin_size]
 
-        elif self.strand == -1:
+        elif self.strand == 1:
             reversed_positions = [genome.chr_sizes[self.chr] - p - k_size for p in self.positions]
             reversed_start = reversed_positions[0]
             reversed_end = reversed_positions[-1]

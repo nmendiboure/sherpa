@@ -25,9 +25,21 @@ DEFAULT_COLOR_SCALE = "Viridis"
 
 # Saccharomyces cerevisiae chromosome sizes (bp)
 CHR_LENGTHS: Dict[int, int] = {
-    1: 230_218, 2: 813_184, 3: 316_620, 4: 1_531_933, 5: 576_874,
-    6: 270_161, 7: 1_090_940, 8: 562_643, 9: 439_888, 10: 745_751,
-    11: 666_816, 12: 1_078_177, 13: 924_431, 14: 784_333, 15: 1_091_291,
+    1 : 230_218,
+    2 : 813_184,
+    3 : 316_620,
+    4 : 1_531_933,
+    5 : 576_874,
+    6 : 270_161,
+    7 : 1_090_940,
+    8 : 562_643,
+    9 : 439_888,
+    10: 745_751,
+    11: 666_816,
+    12: 1_078_177,
+    13: 924_431,
+    14: 784_333,
+    15: 1_091_291,
     16: 948_066,
 }
 
@@ -181,8 +193,8 @@ def index_genome_kmers(
     """
     chr_kmer_indices = {}
     for chr_id, chr_sequence in genome.chr_sequences.items():
-        watson_seq = str(chr_sequence[1])
-        crick_seq = str(chr_sequence[-1])
+        watson_seq = str(chr_sequence[0])
+        crick_seq = str(chr_sequence[1])
         chr_kmer_indices[chr_id] = {
             "watson": build_kmer_index(watson_seq, ksize),
             "crick": build_kmer_index(crick_seq, ksize)
@@ -208,7 +220,7 @@ def index_and_count_all_kmers(
     n_kmers = len(kmers)
     n_bins = len(chr_bins)
     kmers_occ = {}
-    kmers_mat = np.zeros((n_kmers, n_bins), dtype=np.int32)
+    kmers_mat = np.zeros((n_kmers, n_bins), dtype=np.uint32)
     bin_lookup = map_chr_bins_indices(chr_bins)
 
     iterable = tqdm(enumerate(kmers), total=n_kmers, desc="Indexing", unit="kmer") if show_progress else enumerate(kmers)
@@ -218,7 +230,7 @@ def index_and_count_all_kmers(
             # Watson
             positions = strand_dict["watson"].get(kmer, [])
             if positions:
-                watson_positions = np.array(positions, dtype=np.int32)
+                watson_positions = np.array(positions, dtype=np.uint32)
                 watson_bins = (watson_positions // bin_size) * bin_size
                 # Fill binned counts
                 for pos, b_start in zip(watson_positions, watson_bins):
@@ -226,8 +238,8 @@ def index_and_count_all_kmers(
                     if col_idx is not None:
                         kmers_mat[i, col_idx] += 1
                 watson_rows = np.column_stack((
-                    np.full(len(positions), chr_id, dtype=np.int32),
-                    np.ones(len(positions), dtype=np.int32),
+                    np.full(len(positions), chr_id, dtype=np.uint32),
+                    np.zeros(len(positions), dtype=np.uint32),
                     watson_positions,
                     watson_bins
                 ))
@@ -236,7 +248,7 @@ def index_and_count_all_kmers(
             crick_positions = strand_dict["crick"].get(kmer, [])
             if crick_positions:
                 chr_len = len(genome.chr_sequences[chr_id][1])
-                crick_positions_arr = np.array(crick_positions, dtype=np.int32)
+                crick_positions_arr = np.array(crick_positions, dtype=np.uint32)
                 watson_pos = chr_len - crick_positions_arr - ksize
                 crick_bins = (watson_pos // bin_size) * bin_size
                 for pos, b_start in zip(watson_pos, crick_bins):
@@ -244,16 +256,16 @@ def index_and_count_all_kmers(
                     if col_idx is not None:
                         kmers_mat[i, col_idx] += 1
                 crick_rows = np.column_stack((
-                    np.full(len(crick_positions), chr_id, dtype=np.int32),
-                    -np.ones(len(crick_positions), dtype=np.int32),
+                    np.full(len(crick_positions), chr_id, dtype=np.uint32),
+                    np.ones(len(crick_positions), dtype=np.uint32),
                     crick_positions_arr,
                     crick_bins
                 ))
                 kmer_occurrences.append(crick_rows)
         if kmer_occurrences:
-            kmers_occ[kmer] = np.vstack(kmer_occurrences).astype(np.int32)
+            kmers_occ[kmer] = np.vstack(kmer_occurrences).astype(np.uint32)
         else:
-            kmers_occ[kmer] = np.zeros((0, 4), dtype=np.int32)
+            kmers_occ[kmer] = np.zeros((0, 4), dtype=np.uint32)
 
     return kmers_occ, kmers_mat
 
