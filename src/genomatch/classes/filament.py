@@ -62,7 +62,9 @@ class Filament:
         "rad54_3_prime_array",
         "rad54_5_prime_array",
         "rdh54_3_prime_array",
-        "rdh54_5_prime_array"
+        "rdh54_5_prime_array",
+        "rad54_3_prime_set",
+        "rdh54_5_prime_set",
     )
 
 
@@ -128,6 +130,9 @@ class Filament:
         self.rad54_5_prime_array: NDArray[np.int16] = np.array([], dtype=np.uint16)
         self.rdh54_3_prime_array: NDArray[np.int16] = np.array([], dtype=np.uint16)
         self.rdh54_5_prime_array: NDArray[np.int16] = np.array([], dtype=np.uint16)
+        self.rad54_3_prime_set: set[int] = set()
+        self.rdh54_5_prime_set: set[int] = set()
+
 
     def dloop_disruption(self, t: int, tracker: tr.Tracker) -> None:
         """Disrupt a D-loop on the filament"""
@@ -268,17 +273,22 @@ class Filament:
     ):
         """Extend a fragment using Rad51 proteins"""
 
-        stop = ""
-        triplet_counter = fragment.size % 3 if fragment.size == self.ksize else 0
+        stop                    = ""
+        triplet_counter         = fragment.size % 3 if fragment.size == self.ksize else 0
 
-        donor_chr_seq: str = genome.chr_sequences[fragment.donor_chr][fragment.donor_strand]
-        donor_chr_seq_size = len(donor_chr_seq)
+        donor_seq               = genome.chr_sequences[fragment.donor_chr][fragment.donor_strand]
+        donor_chr_seq_size      = len(donor_seq)
 
-        rdh54_5_prime = self.rdh54_5_prime_array
-        rad54_3_prime = self.rad54_3_prime_array
+        rdh54_5_prime: set[int] = self.rdh54_5_prime_set
+        rad54_3_prime: set[int] = self.rad54_3_prime_set
 
-        fragment_pos = fragment.end
-        donor_pos = fragment.donor_end
+        fragment_pos : int      = fragment.end
+        donor_pos : int         = fragment.donor_end
+
+        flt_seq: str            = self.sequence
+        flt_size: int           = self.size
+        trajectories: dict      = tracker.trajectories
+        donor_name: str         = fragment.donor_name
 
         while triplet_counter < 3:
             fragment_pos += 1
@@ -297,12 +307,12 @@ class Filament:
                 stop = "donor_end"
                 break
 
-            if fragment_pos >= self.size:
+            if fragment_pos >= flt_size:
                 stop = "filament_end"
                 break
 
-            f = self.sequence[fragment_pos]
-            d = donor_chr_seq[donor_pos]
+            f = flt_seq[fragment_pos]
+            d = donor_seq[donor_pos]
             if f != d:
                 if not fragment.mismatches:
                     fragment.mismatches.append(fragment_pos)
@@ -314,19 +324,18 @@ class Filament:
                         stop = "mismatch"
                         break
 
-            fragment.sequence += f
             fragment.size += 1
             fragment.end = fragment_pos
             fragment.donor_end = donor_pos
             fragment.positions.append(fragment_pos)
             fragment.donor_positions.append(donor_pos)
 
-            tracker.trajectories["n_bp_associated"][t] += 1
-            if fragment.donor_name != "H":
-                tracker.trajectories[f"{fragment.donor_name}_n_bp_associated"][t] += 1
-                tracker.trajectories["n_bp_homologous"][t] += 1
+            trajectories["n_bp_associated"][t] += 1
+            if donor_name != "H":
+                trajectories[f"{donor_name}_n_bp_associated"][t] += 1
+                trajectories["n_bp_homologous"][t] += 1
             else:
-                tracker.trajectories["n_bp_heterologous"][t] += 1
+                trajectories["n_bp_heterologous"][t] += 1
 
 
             # if the extension reached the 3' end of placed Rad54 protein
@@ -596,7 +605,7 @@ class Filament:
         )
 
         # create the fragment
-        fragment = fg.Fragment(uid=match, sequence=kmer)
+        fragment = fg.Fragment(uid=match)
         fragment.creation_time = t
         fragment.start = match
         fragment.end = match + self.ksize - 1
@@ -705,6 +714,9 @@ class Filament:
         self.prot54_5_prime_array = positions[:, 0]
         self.rad54_5_prime_array = rad54_positions[:, 0]
         self.rdh54_5_prime_array = rdh54_positions[:, 0]
+
+        self.rad54_3_prime_set = set(int(x) for x in self.rad54_3_prime_array)
+        self.rdh54_5_prime_set = set(int(x) for x in self.rdh54_5_prime_array)
 
         locked_sites: set[int] = set(positions.ravel())
         n = self.ksize - 1
