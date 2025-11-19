@@ -68,16 +68,16 @@ class SimulationsOrchestrator:
         self.df_complete_path: str      = df_complete_path
 
         # Flags (keep original arg keys)
-        self._parallize_on: bool        = args["--parallelize-on"]
-        self._aggregate: bool           = args["--aggregate"]
-        self._compress: bool            = args["--compress"]
-        self._keep_all: bool            = args["--keep-all"]
-        self._keep_all_traj: bool       = args["--keep-all-traj"]
-        self._keep_all_stats: bool      = args["--keep-all-stats"]
-        self._keep_all_occupancy: bool  = args["--keep-all-occupancy"]
+        self._parallize_on: bool | str | None   = args.get("--parallelize-on", False)
+        self._aggregate: bool                   = args.get("--aggregate", False)
+        self._compress: bool                    = args.get("--compress", False)
+        self._keep_all: bool                    = args.get("--keep-all", True)
+        self._keep_all_traj: bool               = args.get("--keep-all-traj", False)
+        self._keep_all_stats: bool              = args.get("--keep-all-stats", False)
+        self._keep_all_occupancy: bool          = args.get("--keep-all-occupancy", False)
 
         # Verbosity (tuned per-mode)
-        self._verbose: bool             = False
+        self._verbose: bool                     = False
 
         if self.path_to_tmp:
             if self._parallize_on == "cells" and RANK > 0:

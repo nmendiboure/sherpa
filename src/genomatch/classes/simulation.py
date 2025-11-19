@@ -284,6 +284,8 @@ class Simu:
         n_a = n_events - n_b  # A events
 
         return n_a, n_b
+
+
     def _sample_events(self) -> List[str]:
 
         # --- filament population sizes ---
