@@ -526,14 +526,13 @@ class Filament:
             raise ValueError(f"Kmer {kmer} not found in the index.")
 
         arr = self.kmers_index[kmer]
-        mask_chr = arr[:, 0] == chr_id
-        subset = arr[mask_chr]
-        all_candidates = subset[subset[:, 3] == bin_id]
+        mask = (arr[:, 0] == chr_id) & (arr[:, 3] == bin_id)
+        candidates = arr[mask]
 
-        n: int = all_candidates.shape[0]
+        n: int = candidates.shape[0]
         index = 0 if n == 1 else int(random.random() * n)
 
-        row = all_candidates[index]
+        row = candidates[index]
         strand = row[1]
         pos = row[2]
 
