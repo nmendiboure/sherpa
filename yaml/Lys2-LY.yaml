@@ -2,23 +2,22 @@ parameters:
 #  force_seed: 1154162577
   capture_every: 40
   cis_window: 100_000
-  gamma_k: 3
-  gamma_theta: 300
-  kext: 0.9
+  gamma_k: 9
+  gamma_theta: 105
+  kext: 0.64
   kjump: 0.002
   koff1: 0.06
   koff2: 0.003
   kon: 0.02
   kre: 0.004
   mismatch_gap: 4
-  n_cells: 3000
+  n_cells: 20
   n_rad54: 32
   n_rdh54: 16
   n_timepoints: 8_000
   rad54_footprint: 12
   reset_lvl: 1
   seed_zero: 1999
-
 
 
 plotting:
@@ -42,6 +41,6 @@ filament:
 donors:
   - name: LYS2
     chr: 2
-    strand: -1
+    strand: 1
     start: 339258
     end: 341327
