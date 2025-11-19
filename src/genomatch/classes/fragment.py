@@ -9,7 +9,6 @@ class Fragment:
         'size',
         'start',
         'end',
-        'sequence',
         'edge',
         'donor_chr',
         'donor_strand',
@@ -22,7 +21,7 @@ class Fragment:
         'donor_positions'
     )
 
-    def __init__(self, uid: int = None, sequence: str = "", creation_time: int = None):
+    def __init__(self, uid: int = None, creation_time: int = None):
 
         self.uid: int = uid if uid is not None else 0
         self.creation_time: int = creation_time if creation_time is not None else 0
@@ -30,7 +29,6 @@ class Fragment:
         self.start: int = 0
         self.end: int = 0
 
-        self.sequence: str = sequence
         self.edge: str = ""
 
         self.donor_chr: int = 0
