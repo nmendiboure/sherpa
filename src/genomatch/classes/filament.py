@@ -33,6 +33,7 @@ class Filament:
         "kmer_spacing",
         "n_kmer_sites",
         "kmer_sites",
+        "_occupied_mask",
         "_open_sites_mask",
         "_open_sites",
         "hicmap",
@@ -103,35 +104,34 @@ class Filament:
             str.lower(self.sequence[i : i + self.ksize])
             for i in range(self.n_kmer_sites)
         ]
-        self.kmers_tot_occ: NDArray[np.uint32] = np.zeros(
-            self.n_kmer_sites, dtype=np.uint32
-        )
-        self.kmers_occ_freq_matrix: np.ndarray = np.array([], dtype=np.float64)
-        self.kmers_x_hic_matrix_cum = np.array([], dtype=np.float64)
-        self.kmers_x_hic_proba: NDArray[np.float64] = np.zeros(self.size, dtype=np.bool_)
+        self.kmers_tot_occ: NDArray[np.uint32]          = np.zeros(self.n_kmer_sites, dtype=np.uint32)
+        self.kmers_occ_freq_matrix: NDArray[np.float64] = np.array([], dtype=np.float64)
+        self.kmers_x_hic_matrix_cum                     = np.array([], dtype=np.float64)
+        self.kmers_x_hic_proba: NDArray[np.float64]     = np.zeros(self.size, dtype=np.bool_)
 
         self.fragments: dict[int : fg.Fragment] = {}
         self.dloops: dict[int : dl.Dloop] = {}
         self._start_to_end: dict[int, int] = {}
         self.extending: list[int] = []
 
-        self.occupancy: tr.Occupancy = tr.Occupancy.default()
+        self.occupancy: tr.Occupancy                    = tr.Occupancy.default()
+        self._occupied_mask: NDArray[np.bool_]          = np.zeros(self.n_kmer_sites, dtype=np.bool_)
 
-        self.n_rad54: int = 0
-        self.n_rdh54: int = 0
-        self.rad54_footprint: int = 0
-        self.prot54_locked_sites: NDArray[np.int16] = np.array([], dtype=np.uint16)
-        self.prot54_matrix: np.ndarray = np.array([], dtype=np.uint16)
-        self.rad54_matrix: np.ndarray = np.array([], dtype=np.uint16)
-        self.rdh54_matrix: np.ndarray = np.array([], dtype=np.uint16)
-        self.prot54_3_prime_array: NDArray[np.int16] = np.array([], dtype=np.uint16)
-        self.prot54_5_prime_array: NDArray[np.int16] = np.array([], dtype=np.uint16)
-        self.rad54_3_prime_array: NDArray[np.int16] = np.array([], dtype=np.uint16)
-        self.rad54_5_prime_array: NDArray[np.int16] = np.array([], dtype=np.uint16)
-        self.rdh54_3_prime_array: NDArray[np.int16] = np.array([], dtype=np.uint16)
-        self.rdh54_5_prime_array: NDArray[np.int16] = np.array([], dtype=np.uint16)
-        self.rad54_3_prime_set: set[int] = set()
-        self.rdh54_5_prime_set: set[int] = set()
+        self.n_rad54: int                               = 0
+        self.n_rdh54: int                               = 0
+        self.rad54_footprint: int                       = 0
+        self.prot54_locked_sites: NDArray[np.int16]     = np.array([], dtype=np.uint16)
+        self.prot54_matrix: NDArray[np.int16]           = np.array([], dtype=np.uint16)
+        self.rad54_matrix: NDArray[np.int16]            = np.array([], dtype=np.uint16)
+        self.rdh54_matrix: NDArray[np.int16]            = np.array([], dtype=np.uint16)
+        self.prot54_3_prime_array: NDArray[np.int16]    = np.array([], dtype=np.uint16)
+        self.prot54_5_prime_array: NDArray[np.int16]    = np.array([], dtype=np.uint16)
+        self.rad54_3_prime_array: NDArray[np.int16]     = np.array([], dtype=np.uint16)
+        self.rad54_5_prime_array: NDArray[np.int16]     = np.array([], dtype=np.uint16)
+        self.rdh54_3_prime_array: NDArray[np.int16]     = np.array([], dtype=np.uint16)
+        self.rdh54_5_prime_array: NDArray[np.int16]     = np.array([], dtype=np.uint16)
+        self.rad54_3_prime_set: set[int]                = set()
+        self.rdh54_5_prime_set: set[int]                = set()
 
 
     def dloop_disruption(self, t: int, tracker: tr.Tracker) -> None:
@@ -336,7 +336,6 @@ class Filament:
                 trajectories["n_bp_homologous"][t] += 1
             else:
                 trajectories["n_bp_heterologous"][t] += 1
-
 
             # if the extension reached the 3' end of placed Rad54 protein
             if fragment_pos in rad54_3_prime:
@@ -876,15 +875,6 @@ class Filament:
         by a protein nor a fragment nor a D-loop.
         """
 
-        # starts_array = []
-        # ends_array = []
-        # if self.fragments or self.dloops:
-        #     starts_array = list(self._start_to_end.keys())
-        #     ends_array = list(self._start_to_end.values())
-        #
-        # starts_array = np.array(starts_array, dtype=np.int16)
-        # ends_array = np.array(ends_array, dtype=np.int16)
-
         if self.fragments or self.dloops:
             starts_array = np.array(list(self._start_to_end.keys()), dtype=np.int16)
             ends_array = np.array(list(self._start_to_end.values()), dtype=np.int16)
@@ -895,11 +885,17 @@ class Filament:
         # n : spacing required between two fragments to avoid overlapping on 5' end
         n = self.ksize - 1
         s = self.kmer_spacing
+
         # occupancy : bool
         #   False / 0 -> free
         #   True / 1 -> occupied
-        occupancy: np.array = np.zeros(self.n_kmer_sites, dtype=np.bool_)
-        occupancy[self.prot54_locked_sites] = True
+
+        occupancy = self._occupied_mask
+        occupancy[:] = False  # réinitialisation in-place
+
+        # lock prot54 sites
+        if self.prot54_locked_sites.size > 0:
+            occupancy[self.prot54_locked_sites] = True
 
         if starts_array.size:
             adjusted_starts = np.maximum(starts_array - n, 0)
@@ -907,7 +903,8 @@ class Filament:
             for start, end in zip(adjusted_starts, adjusted_ends):
                 occupancy[start:end] = True
 
-        self._open_sites_mask = ~occupancy
+        # open = NOT occupied (in-place pour le mask)
+        np.logical_not(occupancy, out=self._open_sites_mask)
         self._open_sites = self.kmer_sites[self._open_sites_mask]
 
     def update_open_sites_lite(self, new_pos):
