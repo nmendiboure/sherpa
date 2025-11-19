@@ -76,22 +76,20 @@ class Filament:
 
     def __init__(self, name: str, sequence: str, ksize: int) -> None:
 
-        self.name: str = name
-        self.sequence: str = sequence.lower()
-        self.size: int = len(sequence)
-        self.sites = np.arange(self.size, dtype=np.uint16)
-        self.ksize: int = ksize
-        self.kmer_spacing: int = RAD51_SIZE_NT - self.ksize % RAD51_SIZE_NT
-        self.n_kmer_sites = self.size - ksize + 1
-        self.kmer_sites: NDArray[np.uint16] = np.arange(
-            self.n_kmer_sites, dtype=np.uint16
-        )
+        self.name: str                      = name
+        self.sequence: str                  = sequence.lower()
+        self.size: int                      = len(sequence)
+        self.sites: NDArray[np.uint32]      = np.arange(self.size, dtype=np.uint32)
+        self.ksize: int                     = ksize
+        self.kmer_spacing: int              = RAD51_SIZE_NT - self.ksize % RAD51_SIZE_NT
+        self.n_kmer_sites                   = self.size - ksize + 1
+        self.kmer_sites: NDArray[np.uint32] = np.arange(self.n_kmer_sites, dtype=np.uint32)
 
         self._open_sites_mask: NDArray[np.bool_] = np.zeros(
             self.n_kmer_sites, dtype=np.bool_
         )
-        self._open_sites: NDArray[np.uint16] = np.arange(
-            self.n_kmer_sites, dtype=np.uint16
+        self._open_sites: NDArray[np.uint32] = np.arange(
+            self.n_kmer_sites, dtype=np.uint32
         )
 
         self.hicmap: NDArray[np.float64] = np.zeros((500, 500), dtype=np.float64)
@@ -117,21 +115,21 @@ class Filament:
         self.occupancy: tr.Occupancy                    = tr.Occupancy.default()
         self._occupied_mask: NDArray[np.bool_]          = np.zeros(self.n_kmer_sites, dtype=np.bool_)
 
-        self.n_rad54: int                               = 0
-        self.n_rdh54: int                               = 0
-        self.rad54_footprint: int                       = 0
-        self.prot54_locked_sites: NDArray[np.int16]     = np.array([], dtype=np.uint16)
-        self.prot54_matrix: NDArray[np.int16]           = np.array([], dtype=np.uint16)
-        self.rad54_matrix: NDArray[np.int16]            = np.array([], dtype=np.uint16)
-        self.rdh54_matrix: NDArray[np.int16]            = np.array([], dtype=np.uint16)
-        self.prot54_3_prime_array: NDArray[np.int16]    = np.array([], dtype=np.uint16)
-        self.prot54_5_prime_array: NDArray[np.int16]    = np.array([], dtype=np.uint16)
-        self.rad54_3_prime_array: NDArray[np.int16]     = np.array([], dtype=np.uint16)
-        self.rad54_5_prime_array: NDArray[np.int16]     = np.array([], dtype=np.uint16)
-        self.rdh54_3_prime_array: NDArray[np.int16]     = np.array([], dtype=np.uint16)
-        self.rdh54_5_prime_array: NDArray[np.int16]     = np.array([], dtype=np.uint16)
-        self.rad54_3_prime_set: set[int]                = set()
-        self.rdh54_5_prime_set: set[int]                = set()
+        self.n_rad54: int                                   = 0
+        self.n_rdh54: int                                   = 0
+        self.rad54_footprint: int                           = 0
+        self.prot54_locked_sites: NDArray[np.uint32]        = np.array([], dtype=np.uint32)
+        self.prot54_matrix: NDArray[np.uint32]              = np.array([], dtype=np.uint32)
+        self.rad54_matrix: NDArray[np.uint32]               = np.array([], dtype=np.uint32)
+        self.rdh54_matrix: NDArray[np.uint32]               = np.array([], dtype=np.uint32)
+        self.prot54_3_prime_array: NDArray[np.uint32]       = np.array([], dtype=np.uint32)
+        self.prot54_5_prime_array: NDArray[np.uint32]       = np.array([], dtype=np.uint32)
+        self.rad54_3_prime_array: NDArray[np.uint32]        = np.array([], dtype=np.uint32)
+        self.rad54_5_prime_array: NDArray[np.uint32]        = np.array([], dtype=np.uint32)
+        self.rdh54_3_prime_array: NDArray[np.uint32]        = np.array([], dtype=np.uint32)
+        self.rdh54_5_prime_array: NDArray[np.uint32]        = np.array([], dtype=np.uint32)
+        self.rad54_3_prime_set: set[int]                    = set()
+        self.rdh54_5_prime_set: set[int]                    = set()
 
 
     def dloop_disruption(self, t: int, tracker: tr.Tracker) -> None:
@@ -665,7 +663,7 @@ class Filament:
             return
 
         occupied_positions: set[int] = set()
-        positions: NDArray[np.int16] = np.zeros((to_place, self.rad54_footprint), dtype=np.int16)
+        positions_int16: NDArray[np.int16] = np.zeros((to_place, self.rad54_footprint), dtype=np.int16)
 
         # set a maximum time for the loop (in seconds)
         max_loop_time = 10
@@ -678,7 +676,7 @@ class Filament:
             end_index = start_index + self.rad54_footprint
             new_positions = np.arange(start_index, end_index)
             if not occupied_positions.intersection(new_positions):
-                positions[current_prot_id] = new_positions
+                positions_int16[current_prot_id] = new_positions
                 occupied_positions.update(new_positions)
                 current_prot_id += 1
 
@@ -689,46 +687,46 @@ class Filament:
             # Determine how many of each protein type to place
             nb_placed = current_prot_id
             nb_rad54_placed = int(nb_placed * percent_rad54)
-            positions = positions[:nb_placed, :]
+            positions_int16 = positions_int16[:nb_placed, :]
 
         else:
             nb_rad54_placed = self.n_rad54
 
-        rad54_positions = positions[:nb_rad54_placed, :]
-        rdh54_positions = positions[nb_rad54_placed:, :]
+        positions_uint32 = positions_int16.astype(np.uint32)
+        rad54_positions = positions_uint32[:nb_rad54_placed, :]
+        rdh54_positions = positions_uint32[nb_rad54_placed:, :]
 
         # Sort by first column
-        positions = positions[np.argsort(positions[:, 0])]
         rad54_positions = rad54_positions[np.argsort(rad54_positions[:, 0])]
         rdh54_positions = rdh54_positions[np.argsort(rdh54_positions[:, 0])]
 
-        self.prot54_matrix = positions
+        self.prot54_matrix = positions_uint32
         self.rad54_matrix = rad54_positions
         self.rdh54_matrix = rdh54_positions
 
-        self.prot54_3_prime_array = positions[:, -1]
+        self.prot54_3_prime_array = positions_uint32[:, -1]
         self.rad54_3_prime_array = rad54_positions[:, -1]
         self.rdh54_3_prime_array = rdh54_positions[:, -1]
 
-        self.prot54_5_prime_array = positions[:, 0]
+        self.prot54_5_prime_array = positions_uint32[:, 0]
         self.rad54_5_prime_array = rad54_positions[:, 0]
         self.rdh54_5_prime_array = rdh54_positions[:, 0]
 
         self.rad54_3_prime_set = set(int(x) for x in self.rad54_3_prime_array)
         self.rdh54_5_prime_set = set(int(x) for x in self.rdh54_5_prime_array)
 
-        locked_sites: set[int] = set(positions.ravel())
+        locked_sites: set[int] = set(positions_int16.ravel())
         n = self.ksize - 1
-        for p in positions[:, 0]:
+        for p in positions_int16[:, 0]:
             for j in range(p - n, p):
                 locked_sites.add(j)
 
-        for p in positions[:, -1]:
+        for p in positions_int16[:, -1]:
             for j in range(p, p + 1):
                 locked_sites.add(j)
 
         locked_sites = locked_sites.intersection(set(self.kmer_sites))
-        self.prot54_locked_sites = np.sort(np.array(list(locked_sites), dtype=np.int16))
+        self.prot54_locked_sites = np.sort(np.array(list(locked_sites), dtype=np.uint32))
 
     def recombine(
             self,
@@ -880,7 +878,7 @@ class Filament:
             ends_array = np.array(list(self._start_to_end.values()), dtype=np.int16)
         else:
             starts_array = np.array([], dtype=np.int16)
-            ends_array = np.array([], dtype=np.int16)
+            ends_array = np.array([],   dtype=np.int16)
 
         # n : spacing required between two fragments to avoid overlapping on 5' end
         n = self.ksize - 1
