@@ -103,7 +103,7 @@ class Filament:
         self.kmers_tot_occ: NDArray[np.uint32]          = np.zeros(self.n_kmer_sites, dtype=np.uint32)
         self.kmers_occ_freq_matrix: NDArray[np.float64] = np.array([], dtype=np.float64)
         self.kmers_x_hic_matrix_cum                     = np.array([], dtype=np.float64)
-        self.kmers_x_hic_proba: NDArray[np.float64]     = np.zeros(self.size, dtype=np.bool_)
+        self.kmers_x_hic_proba: NDArray[np.float64]     = np.zeros(self.n_kmer_sites, dtype=np.float64)
 
         self.fragments: dict[int : fg.Fragment]         = {}
         self.dloops: dict[int : dl.Dloop]               = {}
@@ -501,22 +501,6 @@ class Filament:
         # update the open sites
         self.update_open_sites_full()
 
-    def move(self, new_bin_id: int) -> None:
-        """Move the viewpoint to a new bin"""
-
-        if new_bin_id == self.current_bin_id:
-            return
-
-        self.current_bin_id = new_bin_id
-        viewpoint = self.hicmap[new_bin_id, :]
-        kmers_x_hic_matrix = self.kmers_occ_freq_matrix * viewpoint
-        self.kmers_x_hic_matrix_cum = np.cumsum(kmers_x_hic_matrix, axis=1)
-
-        kmers_proba = self.kmers_x_hic_matrix_cum[:, -1].copy()
-        kmers_proba /= kmers_proba.sum()
-        self.kmers_x_hic_proba = kmers_proba
-
-
     def get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
         """When multiple loci are available, choose one randomly during kmer sampling"""
 
@@ -634,6 +618,23 @@ class Filament:
         self.extending.append(fragment.uid)
         # update the open sites
         self.update_open_sites_lite(fragment.positions)
+
+
+    def move(self, new_bin_id: int) -> None:
+        """Move the viewpoint to a new bin"""
+
+        if new_bin_id == self.current_bin_id:
+            return
+
+        self.current_bin_id = new_bin_id
+        self.viewpoint = self.hicmap[new_bin_id, :]
+        kmers_x_hic_matrix = self.kmers_occ_freq_matrix * self.viewpoint
+        self.kmers_x_hic_matrix_cum = np.cumsum(kmers_x_hic_matrix, axis=1)
+
+        kmers_proba = self.kmers_x_hic_matrix_cum[:, -1].copy()
+        kmers_proba /= kmers_proba.sum()
+        self.kmers_x_hic_proba = kmers_proba
+
 
     def place_prot54(self, n_rad54: int, n_rdh54: int, rad54_footprint: int):
         """
@@ -834,9 +835,10 @@ class Filament:
         self.dsb_bin_id = dsb_bin_idx
         self.current_bin_id = dsb_bin_idx
         self.hicmap = hicmat
-        viewpoint = self.hicmap[dsb_bin_idx, :]
+        self.viewpoint = self.hicmap[dsb_bin_idx, :]
+
         kmers_x_hic_matrix_cum_dsb = np.cumsum(
-            self.kmers_occ_freq_matrix * viewpoint, axis=1
+            self.kmers_occ_freq_matrix * self.viewpoint, axis=1
         )
 
         self.kmers_x_hic_matrix_cum = kmers_x_hic_matrix_cum_dsb
