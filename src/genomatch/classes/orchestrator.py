@@ -341,7 +341,6 @@ class SimulationsOrchestrator:
                             elif tag == ERROR:
                                 print(
                                     f"[ORC] :: [MPI  ] :: [RANK{RANK}] : MANAGER {my_manager_id}, Worker {source} crashed:\n{data}",
-                                    file=sys.stderr,
                                     flush=True
                                 )
 
@@ -436,9 +435,7 @@ class SimulationsOrchestrator:
                             closed_workers += 1
 
                         elif tag == ERROR:
-                            print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : Worker {source} crashed with traceback:\n {data}",
-                                  file=sys.stderr,
-                                  flush=True)
+                            print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : Worker {source} crashed with traceback:\n {data}", flush=True)
 
 
                 else:
@@ -550,9 +547,7 @@ class SimulationsOrchestrator:
                     elif tag == TERMINATE:
                         closed_workers += 1
                     elif tag == ERROR:
-                        print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : Worker {source} crashed with traceback:\n {data}",
-                            file=sys.stderr,
-                            flush=True)
+                        print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : Worker {source} crashed with traceback:\n {data}", flush=True)
 
             else:
                 while True:
