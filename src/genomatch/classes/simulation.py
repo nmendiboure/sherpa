@@ -2,6 +2,7 @@
 import copy
 import os
 import random
+import warnings
 from datetime import datetime
 from os.path import join
 from typing import List
@@ -353,17 +354,21 @@ class Simu:
     def run(self):
         """
         Public wrapper around _run().
-        Captures crash info (uid, cell_id, seed, rank) if an error occurs.
+        Captures RuntimeWarning + Exception to report uid, seed, cell, rank.
         """
+
+        # Turn numpy RuntimeWarnings (overflow, invalid value, divide by zero...)
+        # into **real exceptions**:
+        warnings.filterwarnings("error", category=RuntimeWarning)
+
         try:
             return self._run()
 
         except Exception as e:
             msg = (
                 f"[SIM CRASH] UID={self.uid} | CELL={self.cell_id} | "
-                f"SEED={self.seed} | RANK={self.rank} | ERROR={type(e).__name__}"
+                f"SEED={self.seed} | RANK={self.rank} | ERROR={type(e).__name__}: {e}"
             )
-            # Raise a new exception WITH context preserved:
             raise RuntimeError(msg) from e
 
     def _run(self):
