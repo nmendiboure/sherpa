@@ -350,8 +350,23 @@ class Simu:
         np.random.shuffle(events)
         return events
 
-
     def run(self):
+        """
+        Public wrapper around _run().
+        Captures crash info (uid, cell_id, seed, rank) if an error occurs.
+        """
+        try:
+            return self._run()
+
+        except Exception as e:
+            msg = (
+                f"[SIM CRASH] UID={self.uid} | CELL={self.cell_id} | "
+                f"SEED={self.seed} | RANK={self.rank} | ERROR={type(e).__name__}"
+            )
+            # Raise a new exception WITH context preserved:
+            raise RuntimeError(msg) from e
+
+    def _run(self):
         """main function to run the simulation"""
         if self.verbose:
             now = datetime.now()
