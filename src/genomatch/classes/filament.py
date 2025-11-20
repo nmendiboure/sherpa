@@ -523,9 +523,9 @@ class Filament:
         n: int = candidates.shape[0]
         index = 0 if n == 1 else int(random.random() * n)
 
-        row = candidates[index]
-        strand = row[1]
-        pos = row[2]
+        row     = candidates[index]
+        strand  = int(row[1])
+        pos     = int(row[2])
 
         return strand, pos
 
