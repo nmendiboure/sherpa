@@ -45,6 +45,7 @@ class Filament:
         "kmers_list",
         "kmers_tot_occ",
         "kmers_occ_freq_matrix",
+        "kmers_x_hic_matrix",
         "kmers_x_hic_matrix_cum",
         "kmers_x_hic_proba",
         "fragments",
@@ -86,33 +87,40 @@ class Filament:
         self.n_kmer_sites                               = self.size - ksize + 1
         self.kmer_sites: NDArray[np.uint32]             = np.arange(self.n_kmer_sites, dtype=np.uint32)
 
+        # Open / occupied sites
         self._open_sites_mask: NDArray[np.bool_]        = np.zeros(self.n_kmer_sites, dtype=np.bool_)
         self._open_sites: NDArray[np.uint32]            = np.arange(self.n_kmer_sites, dtype=np.uint32)
+        self._occupied_mask: NDArray[np.bool_]          = np.zeros(self.n_kmer_sites, dtype=np.bool_)
 
-        self.hicmap: NDArray[np.float64]                = np.zeros((1000, 1000), dtype=np.float64)
-        self.viewpoint: NDArray[np.float64]             = np.zeros(1000, dtype=np.float64)
+        # Hi-C map and viewpoint
+        self.hicmap: NDArray[np.float64]                = np.zeros((0, 0), dtype=np.float64)
+        self.viewpoint: NDArray[np.float64]             = np.zeros(0, dtype=np.float64)
         self.current_bin_id: int                        = 0
         self.dsb_bin_id: int                            = 0
         self.location_type: str                         = "cis"
 
+        # k-mer index and weights
         self.kmers_index: dict[str, np.array]           = {}
         self.kmers_list: list[str] = [
             str.lower(self.sequence[i : i + self.ksize])
             for i in range(self.n_kmer_sites)
         ]
-        self.kmers_tot_occ: NDArray[np.uint32]          = np.zeros(self.n_kmer_sites, dtype=np.uint32)
-        self.kmers_occ_freq_matrix: NDArray[np.float64] = np.array([], dtype=np.float64)
-        self.kmers_x_hic_matrix_cum                     = np.array([], dtype=np.float64)
-        self.kmers_x_hic_proba: NDArray[np.float64]     = np.zeros(self.n_kmer_sites, dtype=np.float64)
 
+        # Working buffers for Hi-C × k-mer weights
+        self.kmers_x_hic_matrix: NDArray[np.float64]     = np.array([], dtype=np.float64)
+        self.kmers_x_hic_matrix_cum: NDArray[np.float64] = np.array([], dtype=np.float64)
+        self.kmers_x_hic_proba: NDArray[np.float64]      = np.zeros(self.n_kmer_sites, dtype=np.float64)
+
+        # Fragments / D-loops
         self.fragments: dict[int : fg.Fragment]         = {}
         self.dloops: dict[int : dl.Dloop]               = {}
         self._start_to_end: dict[int, int]              = {}
         self.extending: list[int]                       = []
 
+        # Occupancy tracker
         self.occupancy: tr.Occupancy                    = tr.Occupancy.default()
-        self._occupied_mask: NDArray[np.bool_]          = np.zeros(self.n_kmer_sites, dtype=np.bool_)
 
+        # RAD54 / RDH54 placement
         self.n_rad54: int                               = 0
         self.n_rdh54: int                               = 0
         self.rad54_footprint: int                       = 0
@@ -126,6 +134,7 @@ class Filament:
         self.rad54_5_prime_array: NDArray[np.uint32]    = np.array([], dtype=np.uint32)
         self.rdh54_3_prime_array: NDArray[np.uint32]    = np.array([], dtype=np.uint32)
         self.rdh54_5_prime_array: NDArray[np.uint32]    = np.array([], dtype=np.uint32)
+        # Fast membership sets for extension
         self.rad54_3_prime_set: set[int]                = set()
         self.rdh54_5_prime_set: set[int]                = set()
 
@@ -552,34 +561,46 @@ class Filament:
     ) -> None:
         """Sample a kmer on the filament"""
 
-        open_sites: np.array = self.get_open_sites()
+        open_sites: np.ndarray = self.get_open_sites()
         if open_sites.size == 0:
             return
 
-        # choose which kmer to use
+        # --- 1) Choose which k-mer to use, restricted to open sites ---
         kmers_weights = self.kmers_x_hic_proba[open_sites]
+        if kmers_weights.size == 0 or kmers_weights.sum() <= 0.0:
+            return
+
         kmers_cumu_weights = np.cumsum(kmers_weights)
         x1 = random.random() * kmers_cumu_weights[-1]
         idx = np.searchsorted(kmers_cumu_weights, x1, side="right")
         idx = min(int(idx), open_sites.size - 1)
-        match = open_sites[idx]
+        match = int(open_sites[idx])
         kmer = self.kmers_list[match]
 
-        # choose the donor site (which bin/loci)
+        # --- 2) Choose the donor bin (which bin / locus) for this k-mer ---
         bins_names: list[str] = genome.bins_names
-        bins_cumu_weights = self.kmers_x_hic_matrix_cum
-        x2 = random.random() * bins_cumu_weights[match, :][-1]
-        bin_idx = np.searchsorted(bins_cumu_weights[match, :], x2, side="right")
+
+        row_cumu = self.kmers_x_hic_matrix_cum[match]
+        row_total = float(row_cumu[-1])
+        if row_total <= 0.0:
+            return
+
+        x2 = random.random() * row_total
+        bin_idx = np.searchsorted(row_cumu, x2, side="right")
         bin_idx = min(int(bin_idx), len(bins_names) - 1)
 
+        # Optional safety (should rarely trigger if row_total > 0)
         if self.kmers_occ_freq_matrix[match, bin_idx] == 0:
             return
 
         bin_ = bins_names[bin_idx]
         donor_chr = int(bin_.split(":")[0])
         donor_bin = int(bin_.split(":")[1])
+
         donor_strand, donor_start = self.get_kmer_locus(
-            kmer, chr_id=donor_chr, bin_id=donor_bin
+            kmer,
+            chr_id=donor_chr,
+            bin_id=donor_bin,
         )
 
         # create the fragment
@@ -619,21 +640,24 @@ class Filament:
         # update the open sites
         self.update_open_sites_lite(fragment.positions)
 
-
     def move(self, new_bin_id: int) -> None:
-        """Move the viewpoint to a new bin"""
+        """
+        Move the filament viewpoint to a new Hi-C bin.
+
+        This updates:
+          - current_bin_id
+          - viewpoint
+          - k-mer probabilities and cumulative weights (via _update_kmer_probabilities_full)
+        """
 
         if new_bin_id == self.current_bin_id:
             return
 
         self.current_bin_id = new_bin_id
         self.viewpoint = self.hicmap[new_bin_id, :]
-        kmers_x_hic_matrix = self.kmers_occ_freq_matrix * self.viewpoint
-        self.kmers_x_hic_matrix_cum = np.cumsum(kmers_x_hic_matrix, axis=1)
 
-        kmers_proba = self.kmers_x_hic_matrix_cum[:, -1].copy()
-        kmers_proba /= kmers_proba.sum()
-        self.kmers_x_hic_proba = kmers_proba
+        # Recompute k-mer weights and cumulative matrix for the new viewpoint
+        self._update_kmer_probabilities_full()
 
 
     def place_prot54(self, n_rad54: int, n_rdh54: int, rad54_footprint: int):
@@ -830,21 +854,75 @@ class Filament:
             occurrences=self.kmers_tot_occ, outpath=path, ksize=self.ksize
         )
 
-    def set_dsb(self, dsb_bin_idx: int, hicmat: np.array) -> None:
-        """Set the position of the DSB on the filament"""
+    def set_dsb(self, dsb_bin_idx: int, hicmat: np.ndarray) -> None:
+        """
+        Set the position of the DSB on the filament and initialize the Hi-C matrix.
+
+        This also allocates (if needed) the working buffers used to compute:
+          - kmers_x_hic_matrix      : k-mer × bin weights for the current viewpoint
+          - kmers_x_hic_matrix_cum  : cumulative weights along bins for each k-mer
+          - kmers_x_hic_proba       : marginal probability of each k-mer
+        """
+
         self.dsb_bin_id = dsb_bin_idx
         self.current_bin_id = dsb_bin_idx
+
+        # Store the full Hi-C matrix and the initial viewpoint (row)
         self.hicmap = hicmat
         self.viewpoint = self.hicmap[dsb_bin_idx, :]
 
-        kmers_x_hic_matrix_cum_dsb = np.cumsum(
-            self.kmers_occ_freq_matrix * self.viewpoint, axis=1
+        # Allocate / resize working buffers based on kmers_occ_freq_matrix shape
+        n_kmer, n_bins = self.kmers_occ_freq_matrix.shape
+
+        # Buffer for elementwise product: kmers_occ_freq_matrix * viewpoint
+        if not hasattr(self, "kmers_x_hic_matrix") or self.kmers_x_hic_matrix.shape != (n_kmer, n_bins):
+            self.kmers_x_hic_matrix = np.empty((n_kmer, n_bins), dtype=np.float64)
+
+        # Buffer for cumulative matrix along bins
+        if not hasattr(self, "kmers_x_hic_matrix_cum") or self.kmers_x_hic_matrix_cum.shape != (n_kmer, n_bins):
+            self.kmers_x_hic_matrix_cum = np.empty((n_kmer, n_bins), dtype=np.float64)
+
+        # 1D probabilities over k-mers
+        if not hasattr(self, "kmers_x_hic_proba") or self.kmers_x_hic_proba.size != n_kmer:
+            self.kmers_x_hic_proba = np.empty(n_kmer, dtype=np.float64)
+
+        # Compute initial k-mer probabilities for this viewpoint
+        self._update_kmer_probabilities_full()
+
+    def _update_kmer_probabilities_full(self) -> None:
+        """
+        Update k-mer probabilities for the current viewpoint using the full 2D cumsum strategy.
+
+        1. kmers_x_hic_matrix      = kmers_occ_freq_matrix * viewpoint
+        2. kmers_x_hic_matrix_cum  = cumsum(kmers_x_hic_matrix, axis=1)
+        3. kmers_x_hic_proba       = normalized last column of kmers_x_hic_matrix_cum
+        """
+
+        # Elementwise product: weights of each k-mer in each bin for the current viewpoint
+        np.multiply(
+            self.kmers_occ_freq_matrix,
+            self.viewpoint,
+            out=self.kmers_x_hic_matrix,
         )
 
-        self.kmers_x_hic_matrix_cum = kmers_x_hic_matrix_cum_dsb
-        kmers_proba = self.kmers_x_hic_matrix_cum[:, -1].copy()
-        kmers_proba /= kmers_proba.sum()
-        self.kmers_x_hic_proba = kmers_proba
+        # Cumulative sum along bins (axis=1), stored in-place
+        np.cumsum(
+            self.kmers_x_hic_matrix,
+            axis=1,
+            out=self.kmers_x_hic_matrix_cum,
+        )
+
+        # Last column = total weight per k-mer
+        totals = self.kmers_x_hic_matrix_cum[:, -1]
+        total_sum = float(totals.sum())
+
+        if total_sum > 0.0:
+            self.kmers_x_hic_proba[:] = totals / total_sum
+        else:
+            # Fallback: uniform distribution over all k-mers
+            n_kmer = totals.size
+            if n_kmer > 0:
+                self.kmers_x_hic_proba[:] = 1.0 / n_kmer
 
     def set_kmers(self, kmerus: NpzFile):
         """Set the kmers attributes of the filament"""
