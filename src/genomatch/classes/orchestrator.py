@@ -2,6 +2,7 @@
 import fcntl
 import os
 import shutil
+import sys
 import time
 import traceback
 from datetime import datetime
@@ -339,7 +340,9 @@ class SimulationsOrchestrator:
 
                             elif tag == ERROR:
                                 print(
-                                    f"[ORC] :: [MPI  ] :: [RANK{RANK}] : MANAGER {my_manager_id}, Worker {source} crashed:\n{data}", flush=True
+                                    f"[ORC] :: [MPI  ] :: [RANK{RANK}] : MANAGER {my_manager_id}, Worker {source} crashed:\n{data}",
+                                    file=sys.stderr,
+                                    flush=True
                                 )
 
                         # Inform the super-master that I'm done.
@@ -433,7 +436,9 @@ class SimulationsOrchestrator:
                             closed_workers += 1
 
                         elif tag == ERROR:
-                            print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : Worker {source} crashed with traceback:\n {data}", flush=True)
+                            print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : Worker {source} crashed with traceback:\n {data}",
+                                  file=sys.stderr,
+                                  flush=True)
 
 
                 else:
@@ -545,7 +550,9 @@ class SimulationsOrchestrator:
                     elif tag == TERMINATE:
                         closed_workers += 1
                     elif tag == ERROR:
-                        print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : Worker {source} crashed with traceback:\n {data}", flush=True)
+                        print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : Worker {source} crashed with traceback:\n {data}",
+                            file=sys.stderr,
+                            flush=True)
 
             else:
                 while True:
