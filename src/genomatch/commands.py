@@ -439,6 +439,7 @@ class Analyse(AbstractCommand):
             do_calib_dlc=cfg["do_calib_dlc"],
             do_calib_dle=cfg["do_calib_dle"],
             do_stats=cfg["do_stats"],
+            do_plot_stats_pairs=cfg["do_plot_stats_pairs"],
             do_sobol=cfg["do_sobol"],
             do_anova=cfg["do_anova"],
             do_gam=cfg["do_gam"],
