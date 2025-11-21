@@ -1,6 +1,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from typing import Dict, Tuple
@@ -273,37 +274,47 @@ def process_single_stats(
     })
     return uid, dloop_res, recomb_res
 
-def detect_metric_columns(df: pd.DataFrame) -> List[str]:
+def detect_metric_columns(df: pd.DataFrame, df_params: pd.DataFrame, donors: list[str], on: list[str] = ["avg", "n", "rate"]) -> List[str]:
     """
     Detect metric columns by excluding known simulation parameter columns
     and the UID/index column.
 
     You can adjust `param_cols` below if you change your table structure.
     """
-    # Known parameter columns in stats_dloop_summary.tsv
-    param_cols = [
-        "kjump",
-        "koff1",
-        "koff2",
-        "kon",
-        "kre",
-        "mismatch_gap",
-        "n_rad54",
-        "n_rdh54",
-        "rad54_footprint",
-        "reset_lvl",
-    ]
+    # All parameter columns (including uid if present) should not be considered metrics
+    param_cols = set(df_params.columns)
 
-    # Columns that should never be considered as metrics
-    non_metric_cols = set(param_cols + ["Unnamed: 0"])
+    # Additional columns that are never treated as metrics
+    reserved_cols = {"uid", "Unnamed: 0", df.index.name} if df.index.name is not None else {"uid", "Unnamed: 0"}
 
-    metric_cols = [
-        col
-        for col in df.columns
-        if col not in non_metric_cols
-    ]
+    # Columns to exclude from metric detection
+    non_metric_cols = param_cols | reserved_cols
 
-    return metric_cols
+    # Precompute prefixes as tuples for efficient str.startswith checks
+    donor_prefixes = tuple(f"{d}_" for d in donors)
+    metric_prefixes = tuple(f"{p}_" for p in on)
+
+    metric_cols: list[str] = []
+
+    for col in df.columns:
+        # Skip known non-metric columns
+        if col in non_metric_cols:
+            continue
+
+        # Keep columns that match either metric prefix or donor prefix
+        if col.startswith(metric_prefixes) or col.startswith(donor_prefixes):
+            metric_cols.append(col)
+
+    # Remove potential duplicates (defensive) and keep a stable order
+    seen = set()
+    unique_metric_cols: list[str] = []
+    for c in metric_cols:
+        if c not in seen:
+            seen.add(c)
+            unique_metric_cols.append(c)
+
+    return unique_metric_cols
+
 
 
 def make_heatmaps_for_metric(
@@ -344,8 +355,8 @@ def make_heatmaps_for_metric(
 
     # Here we know there are 4 pairs, so 2x2 is fine.
     # If you change the number of pairs, you can generalize this layout.
-    n_rows = 2
-    n_cols = 2
+    n_cols = math.ceil(math.sqrt(n_pairs))
+    n_rows = math.ceil(n_pairs / n_cols)
 
     fig, axes = plt.subplots(
         n_rows,
@@ -525,7 +536,7 @@ def main(
 
     for df_summary, label, out_dir in datasets_for_heatmaps:
         # Detect metrics for the current summary dataframe
-        metrics_to_plot = detect_metric_columns(df_summary)
+        metrics_to_plot = detect_metric_columns(df=df_summary, df_params=df_params, donors=donors)
 
         if not metrics_to_plot:
             print(

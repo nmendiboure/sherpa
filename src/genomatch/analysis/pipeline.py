@@ -403,10 +403,13 @@ def run(
     if do_stats:
         if do_plot_stats_pairs:
             pairs_to_plot = [
-                ("kre", "koff2"),
-                ("kon", "koff1"),
-                ("n_rad54", "n_rdh54"),
+                ("kon",             "koff1"),
+                ("kre",             "koff2"),
+                ("kjump",           "reset_lvl"),
+                ("n_rad54",         "n_rdh54"),
                 ("rad54_footprint", "mismatch_gap"),
+                ("rad54_footprint", "n_rad54"),
+                ("rad54_footprint", "n_rdh54"),
             ]
         else:
             pairs_to_plot = []
