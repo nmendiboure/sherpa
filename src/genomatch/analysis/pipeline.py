@@ -117,6 +117,7 @@ def run(
 
     # --- Stats / YAML ---
     do_stats: bool = True,
+    do_plot_stats_pairs: bool = True,
     do_create_new_yaml: bool = True,
 
     # --- RF importance (aggregated) ---
@@ -400,6 +401,16 @@ def run(
     df_stats_recomb_path = join(analysis_dir, df_stats_recomb_name)
 
     if do_stats:
+        if do_plot_stats_pairs:
+            pairs_to_plot = [
+                ("kre", "koff2"),
+                ("kon", "koff1"),
+                ("n_rad54", "n_rdh54"),
+                ("rad54_footprint", "mismatch_gap"),
+            ]
+        else:
+            pairs_to_plot = []
+
         print(f"[STEP {_step_}] Extracting simulation stats…")
         stats.main(
             stats_dict=stats_dict,
@@ -411,6 +422,8 @@ def run(
             output_dir=analysis_dir,
             df_params=df_params,
             plot_format=figure_format,
+            pairs_to_plot=pairs_to_plot,
+            heatmap_output_dir=join(analysis_dir, "plots", "stats_heatmaps"),
             df_dloop_output_name=df_stats_dloops_name,
             df_recomb_output_name=df_stats_recomb_name,
         )

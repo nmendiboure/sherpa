@@ -684,7 +684,7 @@ def rf_importance_aggr(
     if plot_heatmap:
         try:
             import seaborn as sns  # local import to keep dependency flexible
-            heat_dir = output_dir / "plots" / "heatmaps"
+            heat_dir = output_dir / "plots" / "rf_heatmaps"
             heat_dir.mkdir(parents=True, exist_ok=True)
             pivot = df_rf.pivot(index="metric", columns="param", values="importance_rel").fillna(0)
             for log in (False, True):

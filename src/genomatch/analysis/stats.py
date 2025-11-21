@@ -9,6 +9,7 @@ from typing import List
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import seaborn as sns
 from tqdm import tqdm
 
 import genomatch.utils as utils
@@ -19,6 +20,7 @@ def _get_vals(df, key: str) -> np.ndarray:
         return pd.to_numeric(df.loc[key, :], errors="coerce").to_numpy(dtype=float)
     return np.array([], dtype=float)
 
+
 def _safe_stat(arr, fn):
     arr = np.asarray(arr, dtype=float)
     if arr.size == 0 or np.isnan(arr).all():
@@ -28,103 +30,6 @@ def _safe_stat(arr, fn):
 def _safe_sum(arr) -> float:
     arr = np.asarray(arr, dtype=float)
     return float(np.nansum(arr)) if arr.size else 0.0
-
-
-def plot_metrics_heatmap(
-    df: pd.DataFrame,
-    output_dir: str,
-    metrics: List[str],
-    category: str,
-    k1: str,
-    k2: str = None,
-    k3: str = None,
-    k3_val: float | int = None,
-    aggfunc: str = "mean",
-    cmap: str = 'viridis',
-    plot_format: str = 'pdf'
-):
-    """
-    Plot heatmaps or line plots for metrics depending on the number of parameters.
-
-    - 1 param: line plot (metric vs k1)
-    - 2 params: heatmap (k1 vs k2)
-    - 3 params: heatmap (k1 vs k2), sliced by k3 == k3_val
-    """
-    # Filter by k3 if needed
-    if k3 and k3_val is not None:
-        df = df[df[k3] == k3_val]
-
-    n = len(metrics)
-    ncols = min(n, 3)
-    nrows = int(np.ceil(n / ncols))
-
-    fig, axes = plt.subplots(nrows, ncols, figsize=(6 * ncols, 5 * nrows))
-    axes = np.atleast_1d(axes).flatten()
-
-    if k2 is None:
-        title = f"{k1} vs metric for {category}"
-    else:
-        title = f"{k1} vs {k2} for {category}"
-        if k3:
-            title += f"\n(filtered by {k3}={k3_val})"
-
-    fig.suptitle(title, fontsize=16)
-
-    for ax, metric in zip(axes, metrics):
-        if k2 is None:
-            # Line plot (1D)
-            grouped = df.groupby(k1)[metric].agg(aggfunc)
-            ax.plot(grouped.index, grouped.values, marker='o')
-            ax.set_xlabel(k1)
-            ax.set_ylabel(metric)
-            ax.set_title(metric)
-        else:
-            # Heatmap (2D)
-            pivot = df.pivot_table(index=k1, columns=k2, values=metric, aggfunc=aggfunc)
-
-            if pivot.shape[0] < 2 or pivot.shape[1] < 2:
-                ax.text(0.5, 0.5, "Insufficient data for heatmap",
-                        ha='center', va='center', fontsize=12, transform=ax.transAxes)
-                ax.set_title(metric)
-                ax.axis('off')
-                continue
-
-            im = ax.imshow(pivot.values, origin='lower', aspect='auto', cmap=cmap)
-
-            ax.set_xticks(np.arange(len(pivot.columns)))
-            ax.set_xticklabels(pivot.columns, rotation=90, fontsize=12)
-            ax.set_yticks(np.arange(len(pivot.index)))
-            ax.set_yticklabels(pivot.index, fontsize=12)
-            ax.set_xlabel(k2)
-            ax.set_ylabel(k1)
-            ax.set_title(metric)
-
-            # Grid lines
-            for i in range(len(pivot.columns) + 1):
-                ax.axvline(i - 0.5, color='black', linewidth=0.4)
-            for j in range(len(pivot.index) + 1):
-                ax.axhline(j - 0.5, color='black', linewidth=0.4)
-
-            cb = fig.colorbar(im, ax=ax)
-            cb.set_label(metric)
-
-    # Adjust layout
-    plt.tight_layout(rect=[0, 0.03, 1, 0.95])
-
-    # Construct output filename
-    fname = f"{category}_heatmap"
-    if k2:
-        fname += f"_{k1}_{k2}"
-    else:
-        fname += f"_{k1}"
-    if k3:
-        fname += f"_for_{k3}_{k3_val}"
-    fname += '.' + plot_format
-
-    os.makedirs(output_dir, exist_ok=True)
-    output_path = os.path.join(output_dir, fname)
-    plt.savefig(output_path, bbox_inches='tight')
-    plt.close()
 
 
 def process_single_stats(
@@ -368,20 +273,129 @@ def process_single_stats(
     })
     return uid, dloop_res, recomb_res
 
+def detect_metric_columns(df: pd.DataFrame) -> List[str]:
+    """
+    Detect metric columns by excluding known simulation parameter columns
+    and the UID/index column.
 
-def worker_plot_heatmap(args: Tuple[pd.DataFrame, str, List[str], str, str, str, float | int, str, str]):
-    df, output_dir, metrics, category, k1, k2, k3_val, k3, plot_format = args
-    plot_metrics_heatmap(
-        df=df,
-        output_dir=output_dir,
-        metrics=metrics,
-        category=category,
-        k1=k1,
-        k2=k2,
-        k3_val=k3_val,
-        k3=k3,
-        plot_format=plot_format
+    You can adjust `param_cols` below if you change your table structure.
+    """
+    # Known parameter columns in stats_dloop_summary.tsv
+    param_cols = [
+        "kjump",
+        "koff1",
+        "koff2",
+        "kon",
+        "kre",
+        "mismatch_gap",
+        "n_rad54",
+        "n_rdh54",
+        "rad54_footprint",
+        "reset_lvl",
+    ]
+
+    # Columns that should never be considered as metrics
+    non_metric_cols = set(param_cols + ["Unnamed: 0"])
+
+    metric_cols = [
+        col
+        for col in df.columns
+        if col not in non_metric_cols
+    ]
+
+    return metric_cols
+
+
+def make_heatmaps_for_metric(
+    df: pd.DataFrame,
+    metric: str,
+    param_pairs: List[Tuple[str, str]],
+    out_dir: str,
+    dpi: int = 150,
+    plot_format: str = "png",
+) -> None:
+    """
+    For a single metric, create one figure containing a grid of heatmaps
+    (one per parameter pair).
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Input summary dataframe.
+    metric : str
+        Name of the metric column to plot.
+    param_pairs : list of (str, str)
+        List of (param_x, param_y) tuples defining the heatmaps.
+    out_dir : str
+        Output directory where figures will be saved.
+    dpi : int
+        Resolution of saved figures.
+    plot_format : str
+        File extension for saved figures (e.g. 'png', 'pdf').
+    """
+    # Make sure output directory exists
+    os.makedirs(out_dir, exist_ok=True)
+
+    # Global color scale for this metric (so all subplots are comparable)
+    metric_min = df[metric].min()
+    metric_max = df[metric].max()
+
+    n_pairs = len(param_pairs)
+
+    # Here we know there are 4 pairs, so 2x2 is fine.
+    # If you change the number of pairs, you can generalize this layout.
+    n_rows = 2
+    n_cols = 2
+
+    fig, axes = plt.subplots(
+        n_rows,
+        n_cols,
+        figsize=(5 * n_cols, 4 * n_rows),
+        constrained_layout=True,
     )
+    axes = np.array(axes).ravel()
+
+    for ax, (p_x, p_y) in zip(axes, param_pairs):
+        # Select the relevant columns and aggregate by mean over (p_x, p_y)
+        sub = df[[p_x, p_y, metric]].copy()
+        grouped = sub.groupby([p_x, p_y], as_index=False)[metric].mean()
+
+        # Pivot to a matrix: columns = p_x (x-axis), index = p_y (y-axis)
+        pivot = grouped.pivot(index=p_y, columns=p_x, values=metric)
+
+        # Sort axes for nicer structure
+        pivot = pivot.sort_index(axis=0).sort_index(axis=1)
+
+        # Build the heatmap
+        sns.heatmap(
+            pivot,
+            ax=ax,
+            cmap="viridis",
+            vmin=metric_min,
+            vmax=metric_max,
+            cbar=True,
+            cbar_kws={"shrink": 0.7},
+        )
+
+        ax.set_title(f"{metric}\n{p_x} vs {p_y}", fontsize=10)
+        ax.set_xlabel(p_x)
+        ax.set_ylabel(p_y)
+
+        # Improve tick label readability
+        ax.tick_params(axis="x", rotation=45)
+        ax.tick_params(axis="y", rotation=0)
+
+    # If there are fewer pairs than axes (not the case here), remove extras
+    for idx in range(len(param_pairs), len(axes)):
+        fig.delaxes(axes[idx])
+
+    fig.suptitle(metric, fontsize=14)
+
+    # Safe filename (no spaces or slashes)
+    safe_metric_name = metric.replace("/", "_").replace(" ", "_")
+    out_path = os.path.join(out_dir, f"heatmaps_{safe_metric_name}.{plot_format}")
+    fig.savefig(out_path, dpi=dpi)
+    plt.close(fig)
 
 
 def main(
@@ -395,8 +409,12 @@ def main(
         num_workers: int,
         plot_format: str,
         df_dloop_output_name: str,
-        df_recomb_output_name: str
+        df_recomb_output_name: str,
+        pairs_to_plot: List[Tuple[str, str]] | None = None,
+        heatmap_output_dir: str | None = None,
+        heatmap_dpi: int = 200,
 ) -> None:
+
     # --- align by uid ---
     k_stats = set(stats_dict.keys())
     k_dloops = set(dloops_dict.keys())
@@ -470,66 +488,79 @@ def main(
     df_recomb_summary.to_csv(df_recomb_full_path, sep='\t', index=True)
 
     # ----------------------
-    # Plot heatmaps for dloop metrics
+    # Plot heatmaps
     # ----------------------
-    shared_cols = df_dloop_summary.columns.intersection(df_recomb_summary.columns)
-    df_all = pd.concat([df_dloop_summary, df_recomb_summary.drop(columns=shared_cols)], axis=1)
+    # If pairs_to_plot is None, we consider that the user disabled heatmap generation.
+    if pairs_to_plot is None:
+        return  # No heatmaps to plot
 
-    category_metrics = {
-        "N":        [c for c in df_all.columns if c.startswith("n_")],
-        "Rate":     [c for c in df_all.columns if c.startswith("rate_")],
-        "Avg":      [c for c in df_all.columns if c.startswith("avg_")],
-        "Std":      [c for c in df_all.columns if c.startswith("std_")],
-        "Med":      [c for c in df_all.columns if c.startswith("median_")],
-    }
+    # If an empty list was provided, fall back to a default set of parameter pairs.
+    if len(pairs_to_plot) == 0:
+        pairs_to_plot = [
+            ("kre", "koff2"),
+            ("kon", "koff1"),
+            ("n_rad54", "n_rdh54"),
+            ("rad54_footprint", "mismatch_gap"),
+        ]
 
-    for d in donors:
-        category_metrics[f"{d}"] = [c for c in df_all.columns if d in c]
+    # Default directory for dloop heatmaps if none is provided.
+    if heatmap_output_dir is None:
+        heatmap_output_dir = os.path.join(output_dir, "plots", "stats_heatmaps")
 
-    n_params = len(changing_params)
-    param_keys = list(changing_params.keys())
+    # Define the datasets to process in a unified loop:
+    #   - df_dloop_summary  -> "dloop"          -> heatmap_output_dir
+    #   - df_recomb_summary -> "recombination"  -> separate subdirectory
+    datasets_for_heatmaps = [
+        (
+            df_dloop_summary,
+            "dloop",
+            heatmap_output_dir,
+        ),
+        (
+            df_recomb_summary,
+            "recombination",
+            heatmap_output_dir,
+        ),
+    ]
 
-    # Build all plotting jobs
-    jobs = []
-    if n_params > 4:
-        print("Too many parameters for heatmap plotting.")
-    else:
-        from itertools import combinations
+    for df_summary, label, out_dir in datasets_for_heatmaps:
+        # Detect metrics for the current summary dataframe
+        metrics_to_plot = detect_metric_columns(df_summary)
 
-        heatmaps_dir = os.path.join(output_dir, "stats_heatmaps")
-        if n_params == 1:
-            k1 = param_keys[0]
-            for cat, met in category_metrics.items():
-                jobs.append((df_all, heatmaps_dir, met, cat, k1, None, None, None, plot_format))
+        if not metrics_to_plot:
+            print(
+                f"[WARN] No {label} metrics selected for heatmap plotting; skipping {label} heatmaps.",
+                flush=True,
+            )
+            continue
 
-        elif n_params == 2:
-            k1, k2 = param_keys
-            for cat, met in category_metrics.items():
-                jobs.append((df_all, heatmaps_dir, met, cat, k1, k2, None, None, plot_format))
+        # Create the output directory for this dataset if needed
+        os.makedirs(out_dir, exist_ok=True)
 
-        elif n_params == 3:
-            for k1, k2 in combinations(param_keys, 2):
-                for cat, met in category_metrics.items():
-                    jobs.append((df_all, heatmaps_dir, met, cat, k1, k2, None, None, plot_format))
+        print(
+            f"[INFO] Generating heatmaps for {len(metrics_to_plot)} {label} metric(s).",
+            flush=True,
+        )
+        print(
+            f"[INFO] Parameter pairs used for {label} heatmaps: {pairs_to_plot}",
+            flush=True,
+        )
 
-        else:
-            # Fix all parameters beyond the first 2 to their median value
-            k1, k2 = param_keys[0], param_keys[1]
-            fixed_keys = param_keys[2:]
-            fixed_vals = {k: df_all[k].median() for k in fixed_keys}
-            df_filtered = df_all.copy()
-            suffix = ""
-            for k, v in fixed_vals.items():
-                df_filtered = df_filtered[df_filtered[k] == v]
-                suffix += f"_fixed_{k}_{v:.3g}"
-
-            if not df_filtered.empty:
-                for cat, met in category_metrics.items():
-                    jobs.append((df_filtered, heatmaps_dir, met, cat + suffix, k1, k2, None, None, plot_format))
-
-
-    with ProcessPoolExecutor(max_workers=num_workers) as executor:
-        futures = [executor.submit(worker_plot_heatmap, job) for job in jobs]
-        for _ in tqdm(as_completed(futures), total=len(futures),
-                      desc=f"[HEATMAPS]".ljust(18), colour="magenta", ncols=120):
-            pass
+        # Loop over all metrics for this dataset and generate heatmaps
+        for metric in metrics_to_plot:
+            print(f"[INFO]   -> Heatmaps for {label} metric: {metric}", flush=True)
+            try:
+                make_heatmaps_for_metric(
+                    df=df_summary,
+                    metric=metric,
+                    param_pairs=pairs_to_plot,
+                    out_dir=out_dir,
+                    dpi=heatmap_dpi,
+                    plot_format=plot_format,
+                )
+            except KeyError as e:
+                # This usually means one of the parameter columns is missing in df_summary.
+                print(
+                    f"[WARN] Skipping {label} metric '{metric}' due to missing parameter column: {e}",
+                    flush=True,
+                )

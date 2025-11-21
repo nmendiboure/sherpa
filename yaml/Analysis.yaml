@@ -1,23 +1,24 @@
 # ---- Which steps to run ----
-do_calib_dlc         : true
-do_calib_dle         : true
-do_create_new_yaml   : true
+do_calib_dlc         : false
+do_calib_dle         : false
+do_create_new_yaml   : false
 do_stats             : true
-do_rf_importance     : true
+do_plot_stats_pairs  : true
+do_rf_importance     : false
 do_sobol             : false
 do_anova             : false
 do_ulm               : false
 do_gam               : false
 do_summarize_impact  : false
-do_rf_pdp_plots      : true
-do_rf_shap_plots     : true
+do_rf_pdp_plots      : false
+do_rf_shap_plots     : false
 do_rf_heatmap_plots  : false
 
 # ---- DLC / DLE calibration (curve fit + scoring) ----
 calib_dlc_smoothing_k       : 500             # default smoothing for DLC calibration
 calib_dlc_fit_method        : "pchip"         # default fit method for DLC calibration: pchip|natural|poly
 calib_dlc_fit_degree        : 4               # default polynomial order for DLC calibration (if poly is chosen)
-calib_dlc_time_sd           : 0.07             # default time SD for DLC calibration
+calib_dlc_time_sd           : 0.07            # default time SD for DLC calibration
 calib_dlc_sd_floor          : 1.0e-3          # default SD floor
 calib_dlc_n_evals           : 2_000           # default number of eval points for DLC calibration
 calib_dle_sd_floor          : 1.0e-3          # default SD floor
