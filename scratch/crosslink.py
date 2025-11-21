@@ -44,8 +44,8 @@ def _process_one(uid: str):
             dst_path = join(aggr_dir, f)
             shutil.copy2(src_path, dst_path)
 
-        # --- 3: cleanup ---
-        os.remove(src_path)
+        # # --- 3: cleanup ---
+        # os.remove(src_path)
 
     print(f"[OK] Processed simulation UID={uid}")
 
@@ -68,6 +68,6 @@ def apply_new_crosslink(batch_path: str):
 
 
 if __name__ == "__main__":
-    root_dir = "/home/nicolas/Documents/projects-data/genomatch/HPC/outputs/2025-10-31-10-17-06"
+    root_dir = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-10-31-10-17-06-test"
     crosslinkers = [100, 150, 200, 250, 300, 400, 500, 600, 750, 900, 1000]
     apply_new_crosslink(root_dir)
