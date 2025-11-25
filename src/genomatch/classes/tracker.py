@@ -2,7 +2,7 @@
 
 import numpy as np
 import yaml
-from numpy import float32, uint16, int16, uint8
+from numpy import uint16, int16, uint8, uint32
 from numpy.typing import NDArray
 
 
@@ -327,7 +327,7 @@ class Occupancy(object):
         return cls(n_tp=1, capture=1, flt_size=1, flt_name="")
 
     def __init__(self, n_tp: int, capture: int, flt_size: int, flt_name: str):
-        self._n_timepoints: int = n_tp
+        self._n_timepoints: int  = n_tp
         self._capture_every: int = capture
         self._filament_size: int = flt_size
         self._filament_name: str = flt_name
@@ -335,7 +335,7 @@ class Occupancy(object):
         self.mat: NDArray[uint8] = np.zeros((n_tp // capture, flt_size), dtype=uint8)
 
     def save(
-        self, c_id: int, path: str, rad54mat: NDArray[uint8], rdh54mat: NDArray[uint8]
+        self, c_id: int, path: str, rad54mat: NDArray[uint32], rdh54mat: NDArray[uint32]
     ) -> None:
         """ " Save the occupancy matrix"""
 
