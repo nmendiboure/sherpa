@@ -49,9 +49,12 @@ class Filament:
         "kmers_x_hic_matrix_cum",
         "kmers_x_hic_proba",
         "fragments",
+        "n_fragments",
         "dloops",
+        "n_dloops",
         "_start_to_end",
         "extending",
+        "n_extending",
         "occupancy",
         "n_rad54",
         "n_rdh54",
@@ -113,9 +116,12 @@ class Filament:
 
         # Fragments / D-loops
         self.fragments: dict[int : fg.Fragment]         = {}
+        self.n_fragments: int                           = 0
         self.dloops: dict[int : dl.Dloop]               = {}
+        self.n_dloops : int                             = 0
         self._start_to_end: dict[int, int]              = {}
         self.extending: list[int]                       = []
+        self.n_extending: int                           = 0
 
         # Occupancy tracker
         self.occupancy: tr.Occupancy                    = tr.Occupancy.default()
@@ -142,10 +148,10 @@ class Filament:
     def dloop_disruption(self, t: int, tracker: tr.Tracker) -> None:
         """Disrupt a D-loop on the filament"""
 
-        if not self.dloops:
+        n_dloops = self.n_dloops
+        if n_dloops == 0:
             return
 
-        n_dloops = len(self.dloops)
         if n_dloops == 1:
             index = 0
         else:
@@ -165,6 +171,7 @@ class Filament:
         tracker.dloops[dloop.uid]["period"] = t - t0 + 1
 
         self.dloops.pop(dloop.start)
+        self.n_dloops -= 1
         self._start_to_end.pop(dloop.start)
         self.update_open_sites_full()
 
@@ -246,6 +253,7 @@ class Filament:
         for f_uid, frag in zip(keys, vals):
             if roadblock <= f_uid < new_dloop.end:
                 self.fragments.pop(f_uid)
+                self.n_fragments -= 1
                 self._start_to_end.pop(f_uid)
 
                 tracker.trajectories["n_fragments"][t] -= 1
@@ -258,11 +266,13 @@ class Filament:
 
                 if f_uid in self.extending:
                     self.extending.remove(f_uid)
+                    self.n_extending -= 1
 
         ##  Update filament occupancy
         #  add the new dloop to the filament
         self.dloops[new_dloop.start] = new_dloop
         self._start_to_end[new_dloop.start] = new_dloop.end
+        self.n_dloops += 1
 
         # update the open sites
         self.update_open_sites_lite(new_dloop.positions)
@@ -358,10 +368,10 @@ class Filament:
     ) -> None:
         """Extend a MH or fragment on the filament"""
 
-        if not self.extending:
+        n_extending: int = self.n_extending
+        if n_extending == 0:
             return
 
-        n_extending: int = len(self.extending)
         if n_extending == 1:
             index = 0
         else:
@@ -400,6 +410,7 @@ class Filament:
             # or a rdh54, or too many mismatches
             else:
                 self.extending.remove(fragment.uid)
+                self.n_extending -= 1
                 return
 
         # At the stage, we will try to extend the fragment
@@ -473,10 +484,12 @@ class Filament:
     ) -> None:
         """Disrupt a fragment on the filament"""
 
-        if not self.fragments:
+        n_fragments = self.n_fragments
+
+        if n_fragments == 0:
             return
 
-        index = int(random.random() * len(self.fragments))
+        index = int(random.random() * n_fragments)
 
         fragment = list(self.fragments.values())[index]
 
@@ -504,7 +517,9 @@ class Filament:
         # remove the fragment from the filament
         if fragment.uid in self.extending:
             self.extending.remove(fragment.uid)
+            self.n_extending -= 1
         self.fragments.pop(fragment.uid)
+        self.n_fragments -= 1
         self._start_to_end.pop(fragment.start)
 
         # update the open sites
@@ -550,9 +565,9 @@ class Filament:
         # But it would have take lot of compute time for a very small gain in precision (see previous commit).
         # So n_free will remain an 'average' value of the number of kmers we can ideally bind.
         n_free = open_sites.size // (self.ksize + self.kmer_spacing)
-        n_bound = len(self.fragments)
-        n_ext = len(self.extending)
-        n_dloop = len(self.dloops)
+        n_bound = self.n_fragments
+        n_ext = self.n_extending
+        n_dloop = self.n_dloops
 
         return n_free, n_bound, n_ext, n_dloop
 
@@ -635,8 +650,11 @@ class Filament:
             tracker.trajectories["n_bp_heterologous"][t] += fragment.size
 
         self.fragments[fragment.uid] = fragment
+        self.n_fragments += 1
         self._start_to_end[fragment.start] = fragment.end
         self.extending.append(fragment.uid)
+        self.n_extending += 1
+
         # update the open sites
         self.update_open_sites_lite(fragment.positions)
 
@@ -759,11 +777,10 @@ class Filament:
         Determine the probability of starting an extension based on the given
         probability kre and the properties of fl.Filament object.
         """
-
-        if not self.dloops:
+        n_dloops = self.n_dloops
+        if n_dloops == 0:
             return False
 
-        n_dloops: int = len(self.dloops)
         index = 0 if n_dloops == 0 else int(random.random() * n_dloops)
 
         key = list(self.dloops.keys())[index]
@@ -805,7 +822,9 @@ class Filament:
                     tracker.trajectories["n_bp_heterologous"][t] -= v.size
 
             self.fragments = {}
+            self.n_fragments = 0
             self.extending = []
+            self.n_extending = 0
 
             # Keep only the D-loops
             self._start_to_end = {} if not self.dloops else {d.start: d.end for d in self.dloops.values()}
@@ -826,7 +845,9 @@ class Filament:
                     tracker.trajectories["n_bp_heterologous"][t] -= v.size
 
             self.fragments = {}
+            self.n_fragments = 0
             self.extending = []
+            self.n_extending = 0
 
             # then reset dloops
             if self.dloops:
@@ -843,6 +864,7 @@ class Filament:
                     tracker.dloops[uid]["period"] = t - t0 + 1
 
                 self.dloops = {}
+                self.n_dloops = 0
 
             # finally update the open sites
             self._start_to_end = {}
