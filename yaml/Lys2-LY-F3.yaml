@@ -11,7 +11,7 @@ parameters:
   kon:    0.0256,
   kre:    0.0032
   mismatch_gap: [2, 3, 4, 5, 6, 9, 10]
-  n_cells: 3_000
+  n_cells: 2_600
   n_rad54: [1, 2, 4, 8, 12, 16, 24, 32]
   n_rdh54: [0, 1, 2, 4, 8, 12, 16, 24, 32]
   n_timepoints: 10_000
