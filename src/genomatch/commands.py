@@ -64,7 +64,7 @@ def create_dataset(
         All variable parameter lists must have the same length.
         `max_n_comb` is ignored.
 
-    - "combinatorial-sobol"
+    - "sobol"
         If the full factorial size (product of list lengths) is <= max_n_comb,
         use the full factorial grid.
         Otherwise, use Sobol sampling with snapping to the discrete grids.
@@ -81,11 +81,11 @@ def create_dataset(
     ----------
     data : dict
         YAML input as dict (already loaded).
-    mode : {"sequential", "combinatorial-sobol", "factorial"}
+    mode : {"sequential", "sobol", "factorial"}
         Strategy used to create the design.
     max_n_comb : int or None
         Maximum number of combinations to return.
-        Required for "combinatorial-sobol" and "factorial".
+        Required for "sobol" and "factorial".
         Ignored in "sequential" mode.
     df_existing_params : DataFrame, optional
         DataFrame of already-run parameter sets (for additivity).
@@ -96,13 +96,13 @@ def create_dataset(
         Each dict is a full dataset configuration (with "parameters" filled).
     """
 
-    if mode not in {"sequential", "combinatorial-sobol", "factorial"}:
+    if mode not in {"sequential", "sobol", "factorial"}:
         raise ValueError(
             f"Invalid mode='{mode}'. "
-            "Allowed: sequential, combinatorial-sobol, factorial."
+            "Allowed: sequential, sobol, factorial."
         )
 
-    if mode in {"combinatorial-sobol", "factorial"}:
+    if mode in {"sobol", "factorial"}:
         if max_n_comb is None:
             raise ValueError(f"Mode '{mode}' requires max_n_comb to be set.")
         if max_n_comb <= 0:
@@ -233,7 +233,7 @@ def create_dataset(
         return list_datasets
 
     # ------------------------------------------------------------------
-    # MODE: COMBINATORIAL-SOBOL
+    # MODE: sobol
     # ------------------------------------------------------------------
     print(f"[CMD] :: [INFO ] : Too many combinations ({n_full}). "
           "Switching to Sobol sampling with snapping")
@@ -926,11 +926,11 @@ class Run(AbstractCommand):
         --keep-all-occupancy                    Keep all individual occupancy files (.npz)
                                                 By default, they are removed once aggregated, to save space.
 
-        -m MODE, --mode MODE                             Modes to run the simulations batch.
+        -m MODE, --mode MODE                    Modes to run the simulations batch.
                                                 Options are:
                                                 "sequential" : run the simulations in sequential mode
                                                     (1-to-1 match across parameter lists). Lists must have the same length.
-                                                "combinatorial-sobol" : run the simulations in combinatorial mode using
+                                                "sobol" : run the simulations in combinatorial mode using
                                                  Sobol sampling with snapping to cover the parameter space.
                                                 "factorial" : run the simulations in combinatorial with no space reduction.
                                                     All combinations across parameter lists are created. Be very careful,
@@ -968,11 +968,11 @@ class Run(AbstractCommand):
                 "Use --parallelize-on cells|datasets or run without MPI."
             )
 
-        mode = self.args["--mode"]  # "sequential", "combinatorial-sobol", "factorial"
-        if mode not in {"sequential", "combinatorial-sobol", "factorial"}:
+        mode = self.args["--mode"]  # "sequential", "sobol", "factorial"
+        if mode not in {"sequential", "sobol", "factorial"}:
             raise ValueError(
                 f"Unknown mode: {mode}. "
-                "Allowed: sequential, combinatorial-sobol, factorial."
+                "Allowed: sequential, sobol, factorial."
             )
 
         # Parse budget (relevant for combinatorial modes)
