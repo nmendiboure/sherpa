@@ -1,13 +1,13 @@
 """Command line interface for the genomatch package"""
 
 import cProfile
-import copy
 import itertools
 import os
 import re
 import shutil
 from datetime import datetime
 from os.path import exists, isfile, join, isdir, basename
+from typing import Any, Optional
 
 import numpy as np
 import pandas as pd
@@ -18,13 +18,12 @@ from numpy.lib.npyio import NpzFile
 from scipy.stats import qmc
 
 import genomatch.aggregate as ag
-import genomatch.analysis.pipeline as pipe
 import genomatch.analysis.compare as cp
+import genomatch.analysis.pipeline as pipe
 import genomatch.classes.donor as dn
 import genomatch.classes.filament as fl
 import genomatch.classes.genome as ge
 import genomatch.classes.orchestrator as orc
-import genomatch.classes.simulation as sm
 import genomatch.kmerization as km
 import genomatch.utils as ut
 
@@ -51,49 +50,85 @@ def sanitize_param(k, v):
 
 def create_dataset(
         data: dict,
-        combinatorial: bool,
-        max_n_comb: int,
-        df_existing_params: pd.DataFrame = None
+        mode: str = "sequential",
+        max_n_comb: Optional[int] = None,
+        df_existing_params: Optional[pd.DataFrame] = None,
 ) -> list[dict]:
-
     """
-    Create a list of datasets (simulation parameter sets) using either:
-    - Sequential mode (1-to-1 matching of lists)
-    - Full factorial grid if combinations are reasonable
-    - Sobol sampling + snapping to discrete grid otherwise
+    Create a list of datasets (simulation parameter sets) using one of three modes:
 
-    Ensures no duplicates with existing simulations using parameter hash excluding known unimportant keys.
+    Modes
+    -----
+    - "sequential"
+        1-to-1 matching of parameter lists.
+        All variable parameter lists must have the same length.
+        `max_n_comb` is ignored.
 
-    Parameters:
-    - data: YAML input as dict
-    - combinatorial: whether to use full combinations or just aligned sequences
-    - max_n_comb: max number of combinations to return (if sampling)
-    - df_existing_params: DataFrame of already-run parameter sets
+    - "combinatorial-sobol"
+        If the full factorial size (product of list lengths) is <= max_n_comb,
+        use the full factorial grid.
+        Otherwise, use Sobol sampling with snapping to the discrete grids.
 
-    Returns:
-    - List of dicts, each with full YAML dataset to simulate
+    - "factorial"
+        Build the full factorial design (all combinations across all lists).
+        If the full factorial size exceeds max_n_comb, raise an error.
+        The user is responsible for only putting a few parameters in lists.
+
+    In all modes, already-run parameter sets are excluded using a hash-based UID
+    built from all parameters except those in `ignore_keys`.
+
+    Parameters
+    ----------
+    data : dict
+        YAML input as dict (already loaded).
+    mode : {"sequential", "combinatorial-sobol", "factorial"}
+        Strategy used to create the design.
+    max_n_comb : int or None
+        Maximum number of combinations to return.
+        Required for "combinatorial-sobol" and "factorial".
+        Ignored in "sequential" mode.
+    df_existing_params : DataFrame, optional
+        DataFrame of already-run parameter sets (for additivity).
+
+    Returns
+    -------
+    list of dict
+        Each dict is a full dataset configuration (with "parameters" filled).
     """
 
-    list_datasets = []
+    if mode not in {"sequential", "combinatorial-sobol", "factorial"}:
+        raise ValueError(
+            f"Invalid mode='{mode}'. "
+            "Allowed: sequential, combinatorial-sobol, factorial."
+        )
+
+    if mode in {"combinatorial-sobol", "factorial"}:
+        if max_n_comb is None:
+            raise ValueError(f"Mode '{mode}' requires max_n_comb to be set.")
+        if max_n_comb <= 0:
+            raise ValueError(f"max_n_comb must be > 0 in mode '{mode}' (got {max_n_comb}).")
+
+    list_datasets: list[dict] = []
     params = data["parameters"]
 
-    variable_params = {k: v for k, v in params.items() if isinstance(v, list)}
-    fixed_params = {k: v for k, v in params.items() if not isinstance(v, list)}
+    variable_params: dict[str, list] = {k: v for k, v in params.items() if isinstance(v, list)}
+    fixed_params: dict[str, Any]     = {k: v for k, v in params.items() if not isinstance(v, list)}
 
     if not variable_params:
         print("[CMD] :: [INFO ] : No variable parameters found. Returning single dataset.")
         return [data]
 
-    param_keys = list(variable_params.keys())
+    param_keys   = list(variable_params.keys())
     param_values = list(variable_params.values())
-    n_full = np.prod([len(v) for v in param_values])
+
+    n_full = int(np.prod([len(v) for v in param_values]))
     ignore_keys = {
         "n_cells",
         "seed_zero",
         "capture_every",
         "force_seed",
         "ksize",
-        "binning"
+        "binning",
     }
 
     print(f"[CMD] :: [INFO ] : Found {len(param_keys)} variable parameters")
@@ -102,18 +137,21 @@ def create_dataset(
     # ----------------------------------
     # Exclusion: hash existing parameter sets (without ignore_keys)
     # ----------------------------------
-    set_of_uid = set()
+    set_of_uid: set[int] = set()
     margin_points = 0
     if df_existing_params is not None and not df_existing_params.empty:
         margin_points = len(df_existing_params)
 
+        # seed_zero consistency (for Sobol additivity)
         existing_seed_zero = set(df_existing_params["seed_zero"].unique())
         if len(existing_seed_zero) != 1:
             raise ValueError("Existing parameters dataframe must have a single unique seed_zero value.")
 
         if existing_seed_zero.pop() != fixed_params.get("seed_zero"):
-            raise ValueError("Existing parameters seed_zero does not match current fixed seed_zero."
-                             "Cannot ensure proper exclusion of existing parameter sets and additive sequential datasets (Sobol).")
+            raise ValueError(
+                "Existing parameters seed_zero does not match current fixed seed_zero. "
+                "Cannot ensure proper exclusion of existing parameter sets and additive datasets."
+            )
 
         print("[CMD] :: [INFO ] : Excluding already-run parameter sets")
 
@@ -127,52 +165,89 @@ def create_dataset(
 
         print(f"[CMD] :: [INFO ] : Exclusion set built with {len(set_of_uid)} entries")
 
-    # -------------------------------
-    # [MODE 1] Sequential (1-to-1)
-    # -------------------------------
-    if not combinatorial:
+    # Precompute grids for combinatorial modes
+    grids = {k: np.asarray(variable_params[k]) for k in param_keys}
+
+    # ------------------------------------------------------------------
+    # MODE: SEQUENTIAL (1-to-1)
+    # ------------------------------------------------------------------
+    if mode == "sequential":
         print("[CMD] :: [INFO ] : Using sequential mode (1-to-1 match across parameter lists)")
         n_datasets = len(param_values[0])
+
         if not all(len(v) == n_datasets for k, v in variable_params.items() if k not in ignore_keys):
             raise ValueError("All parameter lists must have same length in sequential mode.")
+
+        n_added = 0
         for i in range(n_datasets):
             new_params = fixed_params.copy()
             new_params.update({k: variable_params[k][i] for k in param_keys})
+
+            new_params = {k: sanitize_param(k, v) for k, v in new_params.items()}
+            sub_dict = {k: v for k, v in new_params.items() if k not in ignore_keys}
+            uid = ut.get_unique_hashuid(sub_dict, 24)
+
+            if uid in set_of_uid:
+                continue
+
+            set_of_uid.add(uid)
             new_data = data.copy()
             new_data["parameters"] = new_params
             list_datasets.append(new_data)
-        print(f"[CMD] :: [INFO ] : {len(list_datasets)} sequential datasets retained (after exclusion)")
+            n_added += 1
+
+        print(f"[CMD] :: [INFO ] : {n_added} sequential datasets retained (after exclusion)")
         return list_datasets
 
-    # -------------------------------
-    # [MODE 2] Full factorial grid
-    # -------------------------------
-    if n_full <= max_n_comb:
-        print("[CMD] :: [INFO ] : Using full factorial grid (combinations are manageable)")
+    # ------------------------------------------------------------------
+    # MODE: FACTORIAL (full grid, no reduction)
+    # ------------------------------------------------------------------
+    if mode == "factorial":
+        if n_full > max_n_comb:
+            raise ValueError(
+                f"Factorial mode requested but full grid size ({n_full}) exceeds max_n_comb ({max_n_comb}). "
+                "Reduce the number of variable parameters or their grid sizes, "
+                "or increase --budget if you know what you're doing."
+            )
+
+        print("[CMD] :: [INFO ] : Using full factorial grid (no space reduction)")
+        n_added = 0
         for combo in itertools.product(*param_values):
             new_params = fixed_params.copy()
             new_params.update(dict(zip(param_keys, combo)))
+            new_params = {k: sanitize_param(k, v) for k, v in new_params.items()}
+
+            sub_dict = {k: v for k, v in new_params.items() if k not in ignore_keys}
+            uid = ut.get_unique_hashuid(sub_dict, 24)
+
+            if uid in set_of_uid:
+                continue
+
+            set_of_uid.add(uid)
             new_data = data.copy()
             new_data["parameters"] = new_params
             list_datasets.append(new_data)
-        print(f"[CMD] :: [INFO ] : {len(list_datasets)} factorial datasets retained (after exclusion)")
+            n_added += 1
+
+        print(f"[CMD] :: [INFO ] : {n_added} factorial datasets retained (after exclusion)")
         return list_datasets
 
-    # -------------------------------
-    # [MODE 3] Sobol sampling + snapping
-    # -------------------------------
-    print(f"[CMD] :: [INFO ] : Too many combinations ({n_full}). Switching to Sobol sampling with snapping")
+    # ------------------------------------------------------------------
+    # MODE: COMBINATORIAL-SOBOL
+    # ------------------------------------------------------------------
+    print(f"[CMD] :: [INFO ] : Too many combinations ({n_full}). "
+          "Switching to Sobol sampling with snapping")
     # in case some points are excluded, we ensure to get enough unique ones
-    oversample = int((max_n_comb + margin_points)  * 2.5)  # oversample by 250% to ensure enough unique points
+    oversample = int((max_n_comb + margin_points) * 2.5)  # oversample by 250%
+    if oversample <= 0:
+        oversample = max_n_comb * 2
     n_oversample = 1 << (oversample - 1).bit_length()  # round up to next power of 2
 
-    print(f"[CMD] :: [INFO ] : Generating {n_oversample} Sobol points (next power of 2 rounded from {oversample})")
+    print(f"[CMD] :: [INFO ] : Generating {n_oversample} Sobol points "
+          f"(next power of 2 rounded from {oversample})")
     seed = data["parameters"]["seed_zero"]
     sampler = qmc.Sobol(d=len(param_keys), scramble=True, seed=seed)
-    sample = sampler.random(n=n_oversample)
-
-    # Precompute grids
-    grids = {k: np.asarray(variable_params[k]) for k in param_keys}
+    sample = sampler.random(n_oversample)
 
     n_valid = 0
     n_duplicates = 0
@@ -189,13 +264,13 @@ def create_dataset(
         full_params = {k: sanitize_param(k, v) for k, v in full_params.items()}
 
         sub_dict = {k: v for k, v in full_params.items() if k not in ignore_keys}
-        sub_uid = ut.get_unique_hashuid(sub_dict, 24)
+        uid = ut.get_unique_hashuid(sub_dict, 24)
 
-        if sub_uid in set_of_uid:
+        if uid in set_of_uid:
             n_duplicates += 1
             continue
 
-        set_of_uid.add(sub_uid)
+        set_of_uid.add(uid)
         new_data = data.copy()
         new_data["parameters"] = full_params
         list_datasets.append(new_data)
@@ -205,13 +280,13 @@ def create_dataset(
             break
 
     if n_duplicates > 0:
-        print(f"[CMD] :: [INFO ] : {n_duplicates} combinations were skipped.")
+        print(f"[CMD] :: [INFO ] : {n_duplicates} combinations were skipped as duplicates.")
 
     if n_valid < max_n_comb:
-        print(f"[CMD] :: [WARN] : Only {n_valid} unique Sobol datasets generated (target was {max_n_comb})")
+        print(f"[CMD] :: [WARN] : Only {n_valid} unique Sobol datasets generated "
+              f"(target was {max_n_comb})")
 
     return list_datasets
-
 
 
 def prepare_simulation_data(args):
@@ -654,8 +729,7 @@ class Profile(AbstractCommand):
          path_to_batch,
          path_to_tmp) = prepare_simulation_data(self.args)
 
-        list_datasets = create_dataset(data=yaml_data, combinatorial=False, max_n_comb=1000)
-        n_datasets = 1
+        list_datasets = create_dataset(data=yaml_data, mode="sequential")
         n_cells = yaml_data["parameters"]["n_cells"]
         n_cells_to_plot = yaml_data["plotting"]["n_traj"]
 
@@ -664,7 +738,6 @@ class Profile(AbstractCommand):
 
         np.random.seed(42)
         cells_to_plots = np.array([])
-
 
         params = list_datasets[0]["parameters"]
         list_hash = [ut.get_unique_hashuid(data=params)]
@@ -810,8 +883,8 @@ class Run(AbstractCommand):
 
     Usage:
         run  -f FASTA -k KMERUS -o OUTPUT -y YAML
-        [-A] [-B INT] [-C] [--combinatorial]
-        [-E DATAFRAME...] [-M MANAGERS] [-N NAME] [-S] [--parallelize-on ON]
+        [-A] [-B INT] [-C]
+        [-E DATAFRAME...] [-m MODE] [-M MANAGERS] [-N NAME] [-S] [-P ON]
         [--keep-all] [--keep-all-traj] [--keep-all-stats] [--keep-all-occupancy]
         [-T TMPDIR]
 
@@ -834,7 +907,6 @@ class Run(AbstractCommand):
 
         -C, --compress                          Compress the outputs of the simulation
 
-        --combinatorial                         Run the simulation with combinatorial parameters
 
         -E DATAFRAME, --existing DATAFRAME      Path to an existing simulation parameters space dataframe.
                                                 In the case of huge amount of simulation, it allows to not
@@ -854,14 +926,25 @@ class Run(AbstractCommand):
         --keep-all-occupancy                    Keep all individual occupancy files (.npz)
                                                 By default, they are removed once aggregated, to save space.
 
-        -M MANAGERS, --managers MANAGERS                 Number of managers for the MPI super run [default: 4]
+        -m MODE, --mode MODE                             Modes to run the simulations batch.
+                                                Options are:
+                                                "sequential" : run the simulations in sequential mode
+                                                    (1-to-1 match across parameter lists). Lists must have the same length.
+                                                "combinatorial-sobol" : run the simulations in combinatorial mode using
+                                                 Sobol sampling with snapping to cover the parameter space.
+                                                "factorial" : run the simulations in combinatorial with no space reduction.
+                                                    All combinations across parameter lists are created. Be very careful,
+                                                    as the number of combinations can explode very quickly.
+                                                [default: sequential]
+
+
+        -M MANAGERS, --managers MANAGERS        Number of managers for the MPI super run [default: 4]
 
         -N NAME, --name NAME                    Name of the batch (used for custom name, otherwise timestamp is used)
                                                 [default: None]
 
         -P ON, --parallelize-on ON              Choose to parallelize over cells (replicate of a same dataset)
                                                 or over datasets themselves.
-
 
         -S, --super                             Use the MPI super run
                                                 MPI super run is a hierarchical MPI run: Master -> Managers -> Workers
@@ -880,9 +963,41 @@ class Run(AbstractCommand):
 
         parallelize_on = self.args["--parallelize-on"]
         if parallelize_on not in {"cells", "datasets"} and SIZE > 1:
-            raise ValueError("Script executed with MPI, you must choose to parallelize either on cells or datasets."
-                             " Use --parallelize-on cells|datasets or run without MPI.")
+            raise ValueError(
+                "Script executed with MPI, you must choose to parallelize either on cells or datasets. "
+                "Use --parallelize-on cells|datasets or run without MPI."
+            )
 
+        mode = self.args["--mode"]  # "sequential", "combinatorial-sobol", "factorial"
+        if mode not in {"sequential", "combinatorial-sobol", "factorial"}:
+            raise ValueError(
+                f"Unknown mode: {mode}. "
+                "Allowed: sequential, combinatorial-sobol, factorial."
+            )
+
+        # Parse budget (relevant for combinatorial modes)
+        raw_budget = self.args["--budget"]
+        try:
+            budget = int(raw_budget)
+        except (TypeError, ValueError):
+            raise ValueError(f"--budget must be an integer (got '{raw_budget}')")
+
+        if budget <= 0:
+            raise ValueError(f"--budget must be > 0 (got {budget})")
+
+        # Parse existing parameter spaces (for additivity)
+        existing_df_paths = self.args.get("--existing") or []
+        existing_df_list: list[pd.DataFrame] = []
+        for p in existing_df_paths:
+            if not exists(p):
+                raise FileNotFoundError(f"--existing file not found: {p}")
+            existing_df_list.append(pd.read_csv(p, sep="\t", index_col=0))
+
+        existing_df = pd.concat(existing_df_list, ignore_index=True) if existing_df_list else None
+
+        # -----------------------------
+        # RANK 0: prepare design & data
+        # -----------------------------
         if RANK == 0:
             (yaml_data,
              genome,
@@ -893,21 +1008,19 @@ class Run(AbstractCommand):
              path_to_batch,
              path_to_tmp) = prepare_simulation_data(self.args)
 
-            combinatorial_mode = self.args["--combinatorial"]
-            if combinatorial_mode:
-                # Set budget
-                budget = int(self.args["--budget"])
-
-                # Load and merge existing datasets if provided
-                existing_df_paths = self.args.get("--existing") or []
-                existing_df_list = [pd.read_csv(p, sep="\t", index_col=0) for p in existing_df_paths]
-                existing_df = pd.concat(existing_df_list, ignore_index=True) if existing_df_list else None
-
+            # Decide max_n_comb per mode
+            if mode == "sequential":
+                max_n_comb = None  # ignored in sequential mode
             else:
-                budget = None
-                existing_df = None
+                max_n_comb = budget
 
-            list_datasets = create_dataset(yaml_data, combinatorial_mode, budget, existing_df)
+            list_datasets = create_dataset(
+                data=yaml_data,
+                mode=mode,
+                max_n_comb=max_n_comb,
+                df_existing_params=existing_df,
+            )
+
             n_datasets = len(list_datasets)
             n_cells = yaml_data["parameters"]["n_cells"]
             n_cells_to_plot = yaml_data["plotting"]["n_traj"]
@@ -932,9 +1045,9 @@ class Run(AbstractCommand):
             if not exists(path_to_scatter_kmers_distrib):
                 filament.scatter_plot_kmers_distribution(path_to_scatter_kmers_distrib)
 
-            list_hash = []
-            rows = []
-            used_uids = set()
+            list_hash: list[int] = []
+            rows: list[dict[str, Any]] = []
+            used_uids: set[int] = set()
             for i in range(n_datasets):
                 params = list_datasets[i]["parameters"]
                 uid = ut.get_unique_hashuid(data=params, used=used_uids)
@@ -943,14 +1056,14 @@ class Run(AbstractCommand):
                 rows.append(row)
 
             df_datasets: pd.DataFrame = pd.DataFrame(rows)
-            df_datasets["ksize"]    = ksize
-            df_datasets["binning"]  = binning
+            df_datasets["ksize"]   = ksize
+            df_datasets["binning"] = binning
 
             df_datasets = df_datasets.sort_values(
                 by="uid", ascending=True
             ).reset_index(drop=True)
 
-            ## Save the full parameter space
+            # Save full parameter space
             df_space_path = join(path_to_batch, "parameters_space.tsv")
             df_datasets.to_csv(
                 df_space_path,
@@ -959,7 +1072,7 @@ class Run(AbstractCommand):
             )
             print(f"[CMD] :: [INFO ] : Full simulation plan written to {df_space_path}", flush=True)
 
-            ## Save the completed parameter space (empty at this point)
+            # Save the completed parameter space (empty at this point)
             df_complete_path = join(path_to_batch, "completed_datasets.tsv")
             df_datasets.head(0).to_csv(
                 df_complete_path,
@@ -968,33 +1081,34 @@ class Run(AbstractCommand):
             )
 
         else:
-            list_datasets           = None
-            list_hash               = None
-            n_cells                 = None
-            cells_to_plots          = None
-            genome                  = None
-            filament                = None
-            donors                  = None
-            path_to_batch           = None
-            path_to_tmp             = None
-            superun                 = False
-            n_managers              = 0
-            df_datasets             = pd.DataFrame()
-            df_complete_path        = None
+            list_datasets    = None
+            list_hash        = None
+            n_cells          = None
+            cells_to_plots   = None
+            genome           = None
+            filament         = None
+            donors           = None
+            path_to_batch    = None
+            path_to_tmp      = None
+            superun          = False
+            n_managers       = 0
+            df_datasets      = pd.DataFrame()
+            df_complete_path = None
 
-        list_datasets       = COMM.bcast(list_datasets, root=0)
-        list_hash           = COMM.bcast(list_hash, root=0)
-        n_cells             = COMM.bcast(n_cells, root=0)
-        cells_to_plots      = COMM.bcast(cells_to_plots, root=0)
-        genome              = COMM.bcast(genome, root=0)
-        filament            = COMM.bcast(filament, root=0)
-        donors              = COMM.bcast(donors, root=0)
-        path_to_batch       = COMM.bcast(path_to_batch, root=0)
-        path_to_tmp         = COMM.bcast(path_to_tmp, root=0)
-        superun             = COMM.bcast(superun, root=0)
-        n_managers          = COMM.bcast(n_managers, root=0)
-        df_datasets         = COMM.bcast(df_datasets, root=0)
-        df_complete_path    = COMM.bcast(df_complete_path , root=0)
+        # Broadcast as before
+        list_datasets    = COMM.bcast(list_datasets, root=0)
+        list_hash        = COMM.bcast(list_hash, root=0)
+        n_cells          = COMM.bcast(n_cells, root=0)
+        cells_to_plots   = COMM.bcast(cells_to_plots, root=0)
+        genome           = COMM.bcast(genome, root=0)
+        filament         = COMM.bcast(filament, root=0)
+        donors           = COMM.bcast(donors, root=0)
+        path_to_batch    = COMM.bcast(path_to_batch, root=0)
+        path_to_tmp      = COMM.bcast(path_to_tmp, root=0)
+        superun          = COMM.bcast(superun, root=0)
+        n_managers       = COMM.bcast(n_managers, root=0)
+        df_datasets      = COMM.bcast(df_datasets, root=0)
+        df_complete_path = COMM.bcast(df_complete_path, root=0)
 
         orchestrator = orc.SimulationsOrchestrator(
             args=self.args,
