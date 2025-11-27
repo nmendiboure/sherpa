@@ -3,10 +3,10 @@
 #SBATCH --output=output_%j.log
 #SBATCH --error=error_%j.log
 #SBATCH --nodes=1
-#SBATCH --ntasks=60
+#SBATCH --ntasks=52
 #SBATCH --cpus-per-task=1
-#SBATCH --mem=128G
-#SBATCH --time=4-00:00:00
+#SBATCH --mem=120G
+#SBATCH --time=3-00:00:00
 #SBATCH --partition=htc
 
 YAML=/sps/lbmc/nmendibo/genomatch-src/yaml/Lys2-LY-X.yaml
@@ -37,12 +37,12 @@ mpiexec --bind-to core --map-by core -n ${SLURM_NTASKS} python3 $MAINPY run \
         -k $KMERUS \
         -y $YAML \
         -o $OUTDIR \
-	-T $NODE_TMPDIR \
+	      -T $NODE_TMPDIR \
         -A \
-        -B 512 \
-        -P cells \
+        -B 2000 \
+        -P datasets \
         -C \
-        --combinatorial \
+        -m sobol
 
 if [ $? -ne 0 ]; then
     echo "genomatch run command failed. Exiting."
