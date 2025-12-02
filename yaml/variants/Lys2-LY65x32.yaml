@@ -40,6 +40,6 @@ filament:
 donors:
   - name: LYS2
     chr: 2
-    strand: -1
+    strand: 1
     start: 339258
     end: 341327
