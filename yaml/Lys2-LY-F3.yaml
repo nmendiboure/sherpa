@@ -4,7 +4,7 @@ parameters:
   cis_window: 100_000
   gamma_k: 9
   gamma_theta: 105
-  kext:   0.64
+  kext:   0.8
   kjump:  0.0016,
   koff1:  0.0512,
   koff2:  0.0032
