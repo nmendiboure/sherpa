@@ -3,7 +3,7 @@
 #SBATCH --output=output_%j.log
 #SBATCH --error=error_%j.log
 #SBATCH --nodes=1
-#SBATCH --ntasks=52
+#SBATCH --ntasks=54
 #SBATCH --cpus-per-task=1
 #SBATCH --mem=100G
 #SBATCH --time=3-00:00:00
