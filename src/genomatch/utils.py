@@ -293,7 +293,14 @@ def create_next_yaml_from_surrogate(
         yaml.safe_dump(new_yaml, f, sort_keys=False, allow_unicode=True, default_flow_style=None)
 
 
-def extract_sub_batch(batch_dir: str, outdir: str, size: int, table: Optional[str] = None, do_random: bool = False):
+def extract_sub_batch(
+        batch_dir: str,
+        outdir: str,
+        size: int,
+        table: Optional[str] = None,
+        do_random: bool = False
+):
+
     if not isdir(batch_dir):
         raise NotADirectoryError(f"Batch directory not found: {batch_dir}")
 
@@ -570,7 +577,6 @@ def rmtree(path: str):
     except Exception as e:
         # Catch any other unexpected errors.
         print(f"[UTL] :: [ERROR] :: [RANK{RANK}] : An unexpected error occurred: {e}", flush=True)
-
 
 
 def safe_uid_conversion(x):
