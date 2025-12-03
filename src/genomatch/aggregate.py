@@ -16,6 +16,34 @@ from numpy import uint32, uint16
 import genomatch.plot as plot
 import genomatch.utils as utils
 
+def _4c_profile(mat: np.ndarray[float], profiles_4c: np.ndarray, points: list, convo: int) -> np.ndarray:
+    """
+    Generate 4C-like profiles from a contact matrix.
+
+    Parameters
+    ----------
+    mat : ndarray (n_steps, n_bins)
+        Aggregated bins_contacts heatmap
+    points : list of list[int]
+        Each element is a time-window (list of steps) to average over
+
+    Returns
+    -------
+    profiles_4c : ndarray, shape (3, n_bins)
+        4C-like profiles for 2h, 4h, 6h
+    """
+
+    for idx, (window, hour) in enumerate(zip(points, [2, 4, 6])):
+        profile = np.mean(mat[window, :], axis=0)
+        # normalize by the sum
+        profile /= profile.sum()
+        if convo > 1:
+            kernel = np.ones(convo) / convo
+            profile = np.convolve(profile, kernel, mode='same')
+
+        profiles_4c[idx] = profile
+
+    return profiles_4c
 
 def _load_metadata(simu_dir: str, force: bool, verbose: bool) -> dict:
     """
@@ -80,7 +108,14 @@ def _load_metadata(simu_dir: str, force: bool, verbose: bool) -> dict:
     }
 
 
-def _init_buffers(donors: list[str], timepoints: int, capture_every: int, n_bins: int, n_cells: int, summary_attributes):
+def _init_buffers(
+        donors: list[str],
+        timepoints: int,
+        capture_every: int,
+        n_bins: int,
+        n_cells: int,
+        summary_attributes
+):
     """
     Allocate accumulators for aggregation.
     """
@@ -88,6 +123,7 @@ def _init_buffers(donors: list[str], timepoints: int, capture_every: int, n_bins
     aggr_dlc_dict                   = {f"{d}": np.zeros((n_cells, timepoints), dtype=uint16) for d in donors}
     aggr_bins_contacts              = np.zeros((timepoints // capture_every, n_bins), dtype=uint32)
     aggr_bins_contacts_dloops_only  = np.zeros((timepoints // capture_every, n_bins), dtype=uint32)
+    aggr_4c_profiles                = np.zeros((3, n_bins), dtype=np.float64)
 
     df_stats = pd.DataFrame(columns=summary_attributes)
 
@@ -105,6 +141,7 @@ def _init_buffers(donors: list[str], timepoints: int, capture_every: int, n_bins
     return (aggr_dlc_dict,
             aggr_bins_contacts,
             aggr_bins_contacts_dloops_only,
+            aggr_4c_profiles,
             df_stats,
             dloops_buffer,
             dloop_idx,
@@ -121,6 +158,7 @@ def _process_cells(cells_list, meta, buffers):
     (aggr_dlc_dict,
      aggr_bins_contacts,
      aggr_bins_contacts_dloops_only,
+     aggr_4c_profiles,
      df_stats,
      dloops_buffer,
      dloop_idx,
@@ -196,9 +234,23 @@ def _process_cells(cells_list, meta, buffers):
     dloops_sizes = dloops_sizes[:dloop_idx]
     dloops_period = dloops_period[:dloop_idx]
 
+    # Making 4C like profiles from the bins contacts heatmap newly aggregated
+    n_steps = aggr_bins_contacts.shape[0]
+    # We want 4C profiles for 2, 4, and 6 hours timepoints
+    step_4c = np.linspace(0, n_steps-1, 5, dtype=int)[1:-1]
+    sd_step_4c = 3
+    step_4c_span = [list(range(max(0, s - sd_step_4c), min(n_steps, s + sd_step_4c + 1))) for s in step_4c]
+    _4c_profile(
+        mat=aggr_bins_contacts,
+        points=step_4c_span,
+        profiles_4c=aggr_4c_profiles,
+        convo=5
+    )
+
     return (aggr_dlc_dict,
             aggr_bins_contacts,
             aggr_bins_contacts_dloops_only,
+            aggr_4c_profiles,
             df_stats,
             dloops_sizes,
             dloops_period,
@@ -233,6 +285,7 @@ def _save_and_plot(
     (aggr_dlc_dict,
      aggr_bins_contacts,
      aggr_bins_contacts_dloops_only,
+     aggr_4c_profiles,
      dloops_sizes,
      dloops_period,
      dloops_bins,
@@ -263,6 +316,11 @@ def _save_and_plot(
         sizes=dloops_sizes,
         period=dloops_period,
         bins=dloops_bins,
+    )
+
+    np.savez_compressed(
+        join(aggr_dir, f"{filament_name}_4c_profiles_aggr.npz"),
+        profiles_4c=aggr_4c_profiles,
     )
     
 
@@ -318,6 +376,16 @@ def _save_and_plot(
                 log_scale=False if "dloops" in attr else log_scale,
                 plot_format=plot_format,
             )
+
+    for arr, h in zip(aggr_4c_profiles, [2, 4, 6]):
+        plot.plot_4c_profile(
+            hour=h,
+            arr=arr,
+            bins=bins_names,
+            filament_name=filament_name,
+            outdir=plots_dir,
+            plot_format=plot_format,
+        )
 
     # D-loops histograms
     histogram_triples = [
@@ -379,6 +447,7 @@ def main(
         aggr_dlc = aggr_npz["aggr_dlc"]
         aggr_bins_contacts = aggr_npz["bins_contacts"]
         aggr_bins_contacts_dloops_only = aggr_npz["bins_contacts_dloops_only"]
+        aggr_4c_profiles = aggr_npz["aggr_4c_profiles"]
         dloops_sizes = aggr_npz["dloops_sizes"]
         dloops_period = aggr_npz["dloops_period"]
         dloops_bins = aggr_npz["dloops_bins"]
@@ -400,6 +469,7 @@ def main(
         (aggr_dlc,
          aggr_bins_contacts,
          aggr_bins_contacts_dloops_only,
+         aggr_4c_profiles,
          df_stats,
          dloops_sizes,
          dloops_period,
@@ -412,6 +482,7 @@ def main(
             aggr_dlc,
             aggr_bins_contacts,
             aggr_bins_contacts_dloops_only,
+            aggr_4c_profiles,
             dloops_sizes,
             dloops_period,
             dloops_bins,

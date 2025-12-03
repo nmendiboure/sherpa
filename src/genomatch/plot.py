@@ -29,6 +29,102 @@ def get_color(color, text):
     s = '$\\color{' + str(color) + '}{' + str(text) + '}$'
     return s
 
+def plot_4c_profile(
+    arr: np.ndarray,
+    hour: int,
+    filament_name: str,
+    bins: list[str],
+    outdir: str,
+    plot_format: str = "png",
+    width: int = DEFAULT_WIDTH_MATPLOTLIB,
+    height: int = 10,
+    dpi: int = DPI
+) -> None:
+    """
+    Plot a 4C-like profile: scatter + line with chromosome-bin color strip,
+    with a log10 Y-axis to reveal the dynamic range of contacts.
+    """
+    fig = plt.figure(figsize=(width, height), dpi=dpi)
+
+    gs = fig.add_gridspec(
+        nrows=2, ncols=1,
+        height_ratios=[8, 1],
+        hspace=0.10
+    )
+
+    ax_profile = fig.add_subplot(gs[0, 0])
+    ax_chrbar  = fig.add_subplot(gs[1, 0])
+
+    x = np.arange(len(arr))
+
+    # Prevent zero values from breaking log-scale
+    arr_safe = np.where(arr <= 0, 1e-12, arr)
+
+    # ─────── LOG-SCALE SCATTER + LINE ───────
+    ax_profile.scatter(x, arr_safe, s=8, color="blue", alpha=0.7)
+    ax_profile.plot(x, arr_safe, linewidth=1.0, color="blue")
+
+    ax_profile.set_yscale("log")   # <<< KEY CHANGE
+
+    ax_profile.set_title(
+        f"4C-like profile at {hour} h — {filament_name}",
+        fontsize=26
+    )
+    ax_profile.set_xlabel("Genomic bins", fontsize=22)
+    ax_profile.set_ylabel("Contact frequency (log₁₀)", fontsize=22)
+    ax_profile.tick_params(axis='both', labelsize=18)
+    ax_profile.grid(True, color="lightgray", alpha=0.4)
+
+    # ─────── Chromosome color strip (unchanged) ───────
+    x_colors = []
+    chr_ticks = []
+    chr_ticks_pos = []
+    prev_chr = None
+    chr_start = 0
+
+    for i, b in enumerate(bins):
+        try:
+            chr_num = int(b.split(":")[0]) - 1
+        except ValueError:
+            chr_num = 0
+
+        x_colors.append(CHR_COLORS_HEX[chr_num % len(CHR_COLORS_HEX)])
+
+        if prev_chr is None or prev_chr != chr_num:
+            if prev_chr is not None:
+                chr_ticks_pos.append((i + chr_start) / 2)
+            chr_ticks.append(chr_num)
+            chr_start = i
+            prev_chr = chr_num
+
+    chr_ticks_pos.append((len(bins) + chr_start) / 2)
+
+    def hex_to_rgb(h):
+        h = h.lstrip('#')
+        return [int(h[i:i+2], 16) / 255.0 for i in (0, 2, 4)]
+
+    rgb_colors = np.array([hex_to_rgb(c) for c in x_colors]).reshape((1, len(bins), 3))
+
+    ax_chrbar.imshow(rgb_colors, aspect='auto', extent=[0, len(bins), 0, 1])
+    ax_chrbar.set_yticks([])
+
+    roman_labels = [ROMAN[c] for c in chr_ticks]
+    ax_chrbar.set_xticks(chr_ticks_pos)
+    ax_chrbar.set_xticklabels(roman_labels, fontsize=18)
+
+    for lbl, c in zip(ax_chrbar.get_xticklabels(), chr_ticks):
+        lbl.set_color(CHR_COLORS_HEX[c % len(CHR_COLORS_HEX)])
+        lbl.set_fontweight('bold')
+
+    ax_chrbar.tick_params(axis='x', length=0)
+
+    ax_chrbar.set_xlim(0, len(bins))
+    ax_profile.set_xlim(0, len(bins))
+
+    fname = f"{filament_name}_4c_profile_{hour}h.{plot_format}"
+    outpath = join(outdir, fname)
+    fig.savefig(outpath, format=plot_format, bbox_inches="tight")
+    plt.close(fig)
 
 def plot_aggregated_dlc(
     arr: np.array,
