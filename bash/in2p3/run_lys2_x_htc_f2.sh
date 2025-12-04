@@ -3,10 +3,10 @@
 #SBATCH --output=output_%j.log
 #SBATCH --error=error_%j.log
 #SBATCH --nodes=1
-#SBATCH --ntasks=52
+#SBATCH --ntasks=48
 #SBATCH --cpus-per-task=1
-#SBATCH --mem=100G
-#SBATCH --time=3-00:00:00
+#SBATCH --mem=90G
+#SBATCH --time=1-12:00:00
 #SBATCH --partition=htc
 
 YAML=/sps/lbmc/nmendibo/genomatch-src/yaml/Lys2-LY-F2.yaml
