@@ -25,6 +25,7 @@ calib_dle_sd_floor          : 1.0e-3          # default SD floor
 
 
 # ---- Surrogate & Random forest (active learning) ----
+anova_n_samples                     : 70
 surrogate_n_candidates              : 200_000
 surrogate_n_keep                    : 100
 surrogate_class_threshold_dlc       : 5

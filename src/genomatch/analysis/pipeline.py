@@ -155,6 +155,7 @@ def run(
     pad_range: float = 0.05,
 
     # --- Other analyses ---
+    anova_n_samples: int = 50,
     do_sobol: bool = True,
     do_anova: bool = True,
     do_ulm: bool = True,
@@ -439,6 +440,8 @@ def run(
     # Individual‑cell sub‑samples (for ANOVA on heterogeneity)
     loaded = max(1, len(stats_dict))
     s = max(1, min(int(1e6 / loaded), 200))  # protective cap
+    if anova_n_samples > s:
+        anova_n_samples = s
 
     # DLOOPS
     df_sub_sampled_dloop_path = join(analysis_dir, f"subsampled_{s}_individual_dloops.tsv")
@@ -448,7 +451,7 @@ def run(
             stats_dict=stats_dict,
             changing_params=changing_params,
             df_params=df_params,
-            n_sample=s,
+            n_sample=anova_n_samples,
         )
         df_sub_sampled_dloop.to_csv(df_sub_sampled_dloop_path, sep="\t", index=False)
         _step_ += 1

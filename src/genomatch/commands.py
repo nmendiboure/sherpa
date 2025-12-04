@@ -526,6 +526,7 @@ class Analyse(AbstractCommand):
             rf_plot_shap=cfg["do_rf_shap_plots"],
             rf_plot_heatmap=cfg["do_rf_heatmap_plots"],
 
+            anova_n_samples=cfg["anova_n_samples"],
             calib_dlc_fit_method=cfg["calib_dlc_fit_method"],
             calib_dlc_smoothing_k=cfg["calib_dlc_smoothing_k"],
             calib_dlc_time_sd=cfg["calib_dlc_time_sd"],
