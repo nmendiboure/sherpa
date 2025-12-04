@@ -12,7 +12,7 @@ parameters:
   kre:    0.0032
   mismatch_gap: 5
   n_cells: 2_600
-  n_rad54: 30
+  n_rad54: 32
   n_rdh54: 16
   n_timepoints: 10_000
   rad54_footprint: 12
