@@ -51,20 +51,30 @@ def plot_4c_profile(
         height_ratios=[8, 1],
         hspace=0.10
     )
-
     ax_profile = fig.add_subplot(gs[0, 0])
     ax_chrbar  = fig.add_subplot(gs[1, 0])
 
-    x = np.arange(len(arr))
+    # Safety: ensure matching sizes
+    n_bins = min(len(arr), len(bins))
+    x = np.arange(n_bins)
+    arr = np.asarray(arr[:n_bins], dtype=float)
 
-    # Prevent zero values from breaking log-scale
-    arr_safe = np.where(arr <= 0, 1e-12, arr)
+    # Replace non-finite values and non-positives for log-scale
+    # If everything is <= 0, we just plot a flat line at 1e-12
+    finite_mask = np.isfinite(arr) & (arr > 0)
+    if np.any(finite_mask):
+        min_pos = arr[finite_mask].min()
+        eps = min_pos * 1e-3
+    else:
+        eps = 1e-12
+
+    arr_safe = np.where(finite_mask, arr, eps)
 
     # ─────── LOG-SCALE SCATTER + LINE ───────
     ax_profile.scatter(x, arr_safe, s=8, color="blue", alpha=0.7)
     ax_profile.plot(x, arr_safe, linewidth=1.0, color="blue")
 
-    ax_profile.set_yscale("log")   # <<< KEY CHANGE
+    ax_profile.set_yscale("log")
 
     ax_profile.set_title(
         f"4C-like profile at {hour} h — {filament_name}",
@@ -75,14 +85,14 @@ def plot_4c_profile(
     ax_profile.tick_params(axis='both', labelsize=18)
     ax_profile.grid(True, color="lightgray", alpha=0.4)
 
-    # ─────── Chromosome color strip (unchanged) ───────
+    # ─────── Chromosome color strip ───────
     x_colors = []
     chr_ticks = []
     chr_ticks_pos = []
     prev_chr = None
     chr_start = 0
 
-    for i, b in enumerate(bins):
+    for i, b in enumerate(bins[:n_bins]):
         try:
             chr_num = int(b.split(":")[0]) - 1
         except ValueError:
@@ -97,15 +107,15 @@ def plot_4c_profile(
             chr_start = i
             prev_chr = chr_num
 
-    chr_ticks_pos.append((len(bins) + chr_start) / 2)
+    chr_ticks_pos.append((n_bins + chr_start) / 2)
 
     def hex_to_rgb(h):
         h = h.lstrip('#')
         return [int(h[i:i+2], 16) / 255.0 for i in (0, 2, 4)]
 
-    rgb_colors = np.array([hex_to_rgb(c) for c in x_colors]).reshape((1, len(bins), 3))
+    rgb_colors = np.array([hex_to_rgb(c) for c in x_colors]).reshape((1, n_bins, 3))
 
-    ax_chrbar.imshow(rgb_colors, aspect='auto', extent=[0, len(bins), 0, 1])
+    ax_chrbar.imshow(rgb_colors, aspect='auto', extent=[0, n_bins, 0, 1])
     ax_chrbar.set_yticks([])
 
     roman_labels = [ROMAN[c] for c in chr_ticks]
@@ -118,8 +128,8 @@ def plot_4c_profile(
 
     ax_chrbar.tick_params(axis='x', length=0)
 
-    ax_chrbar.set_xlim(0, len(bins))
-    ax_profile.set_xlim(0, len(bins))
+    ax_chrbar.set_xlim(0, n_bins)
+    ax_profile.set_xlim(0, n_bins)
 
     fname = f"{filament_name}_4c_profile_{hour}h.{plot_format}"
     outpath = join(outdir, fname)
