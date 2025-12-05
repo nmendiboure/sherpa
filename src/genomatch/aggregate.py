@@ -16,30 +16,50 @@ from numpy import uint32, uint16
 import genomatch.plot as plot
 import genomatch.utils as utils
 
-def _4c_profile(mat: np.ndarray[float], profiles_4c: np.ndarray, points: list, convo: int) -> np.ndarray:
+def _4c_profile(
+    mat: np.ndarray[float],
+    profiles_4c: np.ndarray,
+    points: list,
+    convo: int
+) -> np.ndarray:
     """
     Generate 4C-like profiles from a contact matrix.
 
     Parameters
     ----------
     mat : ndarray (n_steps, n_bins)
-        Aggregated bins_contacts heatmap
+        Aggregated bins_contacts heatmap.
+    profiles_4c : ndarray (3, n_bins)
+        Preallocated array to fill with 4C-like profiles.
     points : list of list[int]
-        Each element is a time-window (list of steps) to average over
+        Each element is a time-window (list of steps) to average over.
+    convo : int
+        Size of the smoothing kernel (moving average). If <= 1, no smoothing.
 
     Returns
     -------
     profiles_4c : ndarray, shape (3, n_bins)
-        4C-like profiles for 2h, 4h, 6h
+        4C-like profiles for 2h, 4h, 6h.
     """
 
     for idx, (window, hour) in enumerate(zip(points, [2, 4, 6])):
-        profile = np.mean(mat[window, :], axis=0)
-        # normalize by the sum
-        profile /= profile.sum()
-        if convo > 1:
-            kernel = np.ones(convo) / convo
-            profile = np.convolve(profile, kernel, mode='same')
+        # Average over the selected time steps
+        profile = np.mean(mat[window, :], axis=0).astype(float)
+
+        # Normalization safeguard: if the window has no contacts, keep zeros
+        total = profile.sum()
+        if total <= 0 or not np.isfinite(total):
+            # just store zeros; nothing to normalize or convolve
+            profiles_4c[idx] = 0.0
+            continue
+
+        # Normalize by the sum
+        profile /= total
+
+        # Optional convolution smoothing
+        if convo and convo > 1:
+            kernel = np.ones(convo, dtype=float) / float(convo)
+            profile = np.convolve(profile, kernel, mode="same")
 
         profiles_4c[idx] = profile
 
