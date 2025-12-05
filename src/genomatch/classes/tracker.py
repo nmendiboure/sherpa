@@ -140,6 +140,7 @@ class Tracker(object):
             "avg_homologous_dloop_size"     : 0,
             "avg_heterologous_dloop_size"   : 0
         }
+
         times = {
             "t_1st_dloop"               : float("inf"),
             "t_1st_homologous_dloop"    : float("inf"),
@@ -147,6 +148,11 @@ class Tracker(object):
             "dloop_stay_time"           : [],
             "avg_dloop_stay"            : 0
         }
+
+        if np.any(cumulative_trajs["n_bp_associated"] > 0):
+            summary_stats["t_1st_association"] = int(np.flatnonzero(cumulative_trajs["n_bp_associated"])[0])
+        else:
+            summary_stats["t_1st_association"] = float("inf")
 
         recomb = {
             "t_recombination": self.t_recombination if self.t_recombination != -1 else "",

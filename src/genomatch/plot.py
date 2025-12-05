@@ -723,3 +723,69 @@ def plot_trajectories(
     plt.tight_layout()
     plt.savefig(output_path, format=plot_format)
     plt.close()
+
+
+def plot_aggregated_frac_bp(
+        mat: np.ndarray,
+        attr: str,
+        filament_name: str,
+        filament_size: int,
+        outdir: str,
+        plot_format: str = "png",
+        width: int = DEFAULT_WIDTH_MATPLOTLIB,
+        height: int = DEFAULT_HEIGHT_MATPLOTLIB,
+        dpi: int = DPI
+) -> None:
+    """
+    Plot the fraction of filament base pairs that are in a given state
+    (homologous to a given donor, associated, heterologous) as a function of time.
+    """
+
+    # Safety cast
+    y = np.asarray(mat, dtype=float)
+    n_tp = y.shape[0]
+    x = np.arange(n_tp)
+
+    # Output path
+    output_path = os.path.join(outdir, f"{filament_name}_{attr}.{plot_format}")
+
+    # If everything is NaN or zero, avoid a useless blank plot
+    if not np.isfinite(y).any() or np.nanmax(y) == 0:
+        return
+
+    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
+
+    ax.plot(x, y, color="blue", linewidth=2.0, label=attr)
+
+    ax.set_facecolor("white")
+    fig.patch.set_facecolor("white")
+
+    # Title: try to make something readable from attr
+    pretty_attr = attr.replace("frac_bp_", "").replace("_", " ")
+    ax.set_title(
+        f"{filament_name} – fraction of bp {pretty_attr}\n"
+        f"(filament length: {filament_size} nt)",
+        fontsize=22,
+        pad=20,
+    )
+
+    ax.set_xlabel("Time (no. unit)", fontsize=20, labelpad=20)
+    ax.set_ylabel("Fraction of filament occupied (%)", fontsize=20, labelpad=20)
+
+    # Y-axis: 0–100 %, but adapt if numerical values slightly exceed 100
+    ymax = float(np.nanmax(y)) * 1.1
+    ax.set_ylim(0.0, ymax)
+    ax.tick_params(axis="x", labelsize=18)
+    ax.tick_params(axis="y", labelsize=18)
+
+    # Nice ticks every 10 %
+    yticks = np.linspace(0, ymax, 11)
+    ax.set_yticks(yticks)
+    ax.set_yticklabels([f"{t:.4f}" for t in yticks])
+
+    ax.grid(True, color="lightgray", alpha=0.5)
+    ax.legend(fontsize=18, loc="upper right")
+
+    fig.tight_layout()
+    fig.savefig(output_path, format=plot_format, bbox_inches="tight")
+    plt.close(fig)

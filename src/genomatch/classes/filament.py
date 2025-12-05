@@ -234,9 +234,11 @@ class Filament:
             tracker.trajectories[f"{new_dloop.donor_name}_DLC"][t] += new_dloop.size
 
         tracked_dloop = {
+            "t_microhomology": int(fragment.creation_time),
             "t_creation": int(new_dloop.creation_time),
             "t_disruption": -1,
             "t_recombination": -1,
+            "time_to_dloop": int(new_dloop.creation_time - fragment.creation_time),
             "period": -1,
             "size": int(new_dloop.size),
             "chr": int(new_dloop.donor_chr),
