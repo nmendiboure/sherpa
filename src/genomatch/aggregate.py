@@ -11,7 +11,7 @@ from os.path import join
 import numpy as np
 import pandas as pd
 import yaml
-from numpy import uint32, uint16
+from numpy import uint32, uint16, float64
 
 import genomatch.plot as plot
 import genomatch.utils as utils
@@ -88,6 +88,7 @@ def _load_metadata(simu_dir: str, force: bool, verbose: bool) -> dict:
         timepoints = data["parameters"]["n_timepoints"]
         capture_every = data["parameters"]["capture_every"]
         filament_name = data["filament"]["name"]
+        filament_size = len(data["filament"]["sequence"])
         n_donors = len(donors_names)
 
     with open(join(simu_dir, "bins.yaml"), "r", encoding="utf-8") as f:
@@ -107,24 +108,22 @@ def _load_metadata(simu_dir: str, force: bool, verbose: bool) -> dict:
         print("[AGG] :: [INFO ] : Importing the individual trajectories", flush=True)
         print(f"[AGG] :: [INFO ] : Found {n_cells} trajectories", flush=True)
 
-    load_cells = not os.path.exists(join(records_dir, f"{filament_name}_aggregated.npz")) or force
-
     return {
-        "records_dir": records_dir,
-        "trajs_dir": trajs_dir,
-        "stats_dir": stats_dir,
-        "plots_dir": plots_dir,
-        "filament_name": filament_name,
-        "bins_names": bins_names,
-        "donors_names": donors_names,
-        "timepoints": timepoints,
-        "capture_every": capture_every,
-        "n_bins": n_bins,
-        "n_donors": n_donors,
-        "cells_list": cells_list,
-        "n_cells": n_cells,
-        "load_cells": load_cells,
-        "summary_attributes": summary_attributes,
+        "records_dir"           : records_dir,
+        "trajs_dir"             : trajs_dir,
+        "stats_dir"             : stats_dir,
+        "plots_dir"             : plots_dir,
+        "filament_name"         : filament_name,
+        "filament_size"         : filament_size,
+        "bins_names"            : bins_names,
+        "donors_names"          : donors_names,
+        "timepoints"            : timepoints,
+        "capture_every"         : capture_every,
+        "n_bins"                : n_bins,
+        "n_donors"              : n_donors,
+        "cells_list"            : cells_list,
+        "n_cells"               : n_cells,
+        "summary_attributes"    : summary_attributes,
     }
 
 
@@ -141,6 +140,9 @@ def _init_buffers(
     """
 
     aggr_dlc_dict                   = {f"{d}": np.zeros((n_cells, timepoints), dtype=uint16) for d in donors}
+    aggr_n_bp_homologous_dict       = {f"{d}": np.zeros(timepoints, dtype=float64) for d in donors}
+    aggr_n_bp_associated            = np.zeros(timepoints, dtype=float64)
+    aggr_n_bp_heterologous          = np.zeros(timepoints, dtype=float64)
     aggr_bins_contacts              = np.zeros((timepoints // capture_every, n_bins), dtype=uint32)
     aggr_bins_contacts_dloops_only  = np.zeros((timepoints // capture_every, n_bins), dtype=uint32)
     aggr_4c_profiles                = np.zeros((3, n_bins), dtype=np.float64)
@@ -159,6 +161,9 @@ def _init_buffers(
     )
 
     return (aggr_dlc_dict,
+            aggr_n_bp_homologous_dict,
+            aggr_n_bp_associated,
+            aggr_n_bp_heterologous,
             aggr_bins_contacts,
             aggr_bins_contacts_dloops_only,
             aggr_4c_profiles,
@@ -176,6 +181,9 @@ def _process_cells(cells_list, meta, buffers):
     Process all cells and accumulate results into buffers.
     """
     (aggr_dlc_dict,
+     aggr_n_bp_homologous_dict,
+     aggr_n_bp_associated,
+     aggr_n_bp_heterologous,
      aggr_bins_contacts,
      aggr_bins_contacts_dloops_only,
      aggr_4c_profiles,
@@ -185,13 +193,16 @@ def _process_cells(cells_list, meta, buffers):
      dloops_sizes,
      dloops_period,
      dloops_bins,
-     df_dloops) = buffers
+     df_dloops
+     ) = buffers
 
-    trajs_dir = meta["trajs_dir"]
-    stats_dir = meta["stats_dir"]
-    donors_names = meta["donors_names"]
-    filament_name = meta["filament_name"]
-    timepoints = meta["timepoints"]
+    trajs_dir       = meta["trajs_dir"]
+    stats_dir       = meta["stats_dir"]
+    donors_names    = meta["donors_names"]
+    filament_name   = meta["filament_name"]
+    filament_size   = meta["filament_size"]
+    n_cells         = meta["n_cells"]
+    timepoints      = meta["timepoints"]
 
     for c in cells_list:
         # Load trajectories and occupancy data
@@ -200,9 +211,12 @@ def _process_cells(cells_list, meta, buffers):
 
         for d in donors_names:
             aggr_dlc_dict[f"{d}"][c, :] = npz_traj[f"{d}_DLC"]
+            aggr_n_bp_homologous_dict[f"{d}"] += npz_traj[f"{d}_n_bp_associated"]
 
-        aggr_bins_contacts += npz_traj["bins_contacts"]
-        aggr_bins_contacts_dloops_only += npz_traj["bins_contacts_dloops_only"]
+        aggr_n_bp_associated            += npz_traj["n_bp_associated"]
+        aggr_n_bp_heterologous          += npz_traj["n_bp_heterologous"]
+        aggr_bins_contacts              += npz_traj["bins_contacts"]
+        aggr_bins_contacts_dloops_only  += npz_traj["bins_contacts_dloops_only"]
 
         # Load general statistics
         yaml_stats_path = join(stats_dir, f"{filament_name}_summary_cell_{c}.yaml")
@@ -250,9 +264,17 @@ def _process_cells(cells_list, meta, buffers):
                 dloop_idx += 1
 
     # Trim arrays to actual size
-    dloops_bins = dloops_bins[:dloop_idx]
-    dloops_sizes = dloops_sizes[:dloop_idx]
-    dloops_period = dloops_period[:dloop_idx]
+    dloops_bins     = dloops_bins[:dloop_idx]
+    dloops_sizes    = dloops_sizes[:dloop_idx]
+    dloops_period   = dloops_period[:dloop_idx]
+
+    # convert counts to fractions for bp associated (for each donor, total and heterologous)
+    aggr_frac_bp_homologous_dict = {}
+    for d in donors_names:
+        aggr_frac_bp_homologous_dict[d] = aggr_n_bp_homologous_dict[f"{d}"] / (n_cells * filament_size / 100)
+
+    aggr_frac_bp_associated     = aggr_n_bp_associated / (n_cells * filament_size / 100)
+    aggr_frac_bp_heterologous   = aggr_n_bp_heterologous / (n_cells * filament_size / 100)
 
     # Making 4C like profiles from the bins contacts heatmap newly aggregated
     n_steps = aggr_bins_contacts.shape[0]
@@ -267,15 +289,20 @@ def _process_cells(cells_list, meta, buffers):
         convo=5
     )
 
-    return (aggr_dlc_dict,
-            aggr_bins_contacts,
-            aggr_bins_contacts_dloops_only,
-            aggr_4c_profiles,
-            df_stats,
-            dloops_sizes,
-            dloops_period,
-            dloops_bins,
-            df_dloops)
+    return (
+        aggr_dlc_dict,
+        aggr_frac_bp_homologous_dict,
+        aggr_frac_bp_associated,
+        aggr_frac_bp_heterologous,
+        aggr_bins_contacts,
+        aggr_bins_contacts_dloops_only,
+        aggr_4c_profiles,
+        df_stats,
+        dloops_sizes,
+        dloops_period,
+        dloops_bins,
+        df_dloops
+    )
 
 
 def _save_and_plot(
@@ -293,6 +320,7 @@ def _save_and_plot(
     records_dir     = meta["records_dir"]
     plots_dir       = meta["plots_dir"]
     filament_name   = meta["filament_name"]
+    filament_size   = meta["filament_size"]
     donors_names    = meta["donors_names"]
     bins_names      = meta["bins_names"]
     timepoints      = meta["timepoints"]
@@ -303,6 +331,9 @@ def _save_and_plot(
     os.makedirs(aggr_dir, exist_ok=True)
 
     (aggr_dlc_dict,
+     aggr_n_bp_homologous_dict,
+     aggr_n_bp_associated,
+     aggr_n_bp_heterologous,
      aggr_bins_contacts,
      aggr_bins_contacts_dloops_only,
      aggr_4c_profiles,
@@ -324,6 +355,12 @@ def _save_and_plot(
             arr=aggr_dlc_dict[donor]
         )
 
+    np.savez_compressed(
+        join(aggr_dir, f"{filament_name}_frac_bp_aggr.npz"),
+        **{f"frac_bp_{d}": aggr_n_bp_homologous_dict[d] for d in donors_names},
+        frac_bp_associated=aggr_n_bp_associated,
+        frac_bp_heterologous=aggr_n_bp_heterologous,
+    )
 
     np.savez_compressed(
         join(aggr_dir, f"{filament_name}_bins_aggr.npz"),
@@ -375,6 +412,25 @@ def _save_and_plot(
                 join(aggr_dir, f"{filament_name}_{donor}_dlc_crosslinked_aggr.npz"),
                 **{f"arr{xc}": mat1d_cache[ii_xc] for ii_xc, xc in enumerate(crosslinkers)}
             )
+
+    # Fraction of bp plots aggregated
+    frac_bp_pairs = [
+        (f"frac_bp_{d}", aggr_n_bp_homologous_dict[d]) for d in donors_names
+    ] + [
+        ("frac_bp_associated",   aggr_n_bp_associated),
+        ("frac_bp_heterologous", aggr_n_bp_heterologous),
+    ]
+
+    for attr, vec in frac_bp_pairs:
+        plot.plot_aggregated_frac_bp(
+            mat=vec,
+            attr=attr,
+            filament_name=filament_name,
+            filament_size=filament_size,
+            outdir=plots_dir,
+            plot_format=plot_format,
+        )
+
 
     # Heatmaps
     heatmap_pairs = [
@@ -456,50 +512,36 @@ def main(
 
     meta = _load_metadata(simu_dir, force=force, verbose=verbose)
 
-    records_dir   = meta["records_dir"]
-    filament_name = meta["filament_name"]
+    cells_list = meta["cells_list"]
+    buffers = _init_buffers(
+        donors=meta["donors_names"],
+        timepoints=meta["timepoints"],
+        capture_every=meta["capture_every"],
+        n_bins=meta["n_bins"],
+        n_cells=len(cells_list),
+        summary_attributes=meta["summary_attributes"],
+    )
 
-    if not meta["load_cells"]:
-        print(f"[AGG] :: [INFO ] : Aggregated archive for {uid} already exists", flush=True)
-
-        # Load existing aggregated data
-        aggr_npz = np.load(join(records_dir, f"{filament_name}_aggregated.npz"))
-        aggr_dlc = aggr_npz["aggr_dlc"]
-        aggr_bins_contacts = aggr_npz["bins_contacts"]
-        aggr_bins_contacts_dloops_only = aggr_npz["bins_contacts_dloops_only"]
-        aggr_4c_profiles = aggr_npz["aggr_4c_profiles"]
-        dloops_sizes = aggr_npz["dloops_sizes"]
-        dloops_period = aggr_npz["dloops_period"]
-        dloops_bins = aggr_npz["dloops_bins"]
-
-        # Load dataframes for plotting
-        df_stats = pd.read_csv(join(records_dir, f"{filament_name}_summary_stats.tsv"), sep="\t", index_col=0)
-        df_dloops = pd.read_csv(join(records_dir, f"{filament_name}_dloops.tsv"), sep="\t")
-    else:
-        cells_list = meta["cells_list"]
-        buffers = _init_buffers(
-            donors=meta["donors_names"],
-            timepoints=meta["timepoints"],
-            capture_every=meta["capture_every"],
-            n_bins=meta["n_bins"],
-            n_cells=len(cells_list),
-            summary_attributes=meta["summary_attributes"],
-        )
-
-        (aggr_dlc,
-         aggr_bins_contacts,
-         aggr_bins_contacts_dloops_only,
-         aggr_4c_profiles,
-         df_stats,
-         dloops_sizes,
-         dloops_period,
-         dloops_bins,
-         df_dloops) = _process_cells(cells_list, meta, buffers)
+    (aggr_dlc_dict,
+     aggr_n_bp_homologous_dict,
+     aggr_n_bp_associated,
+     aggr_n_bp_heterologous,
+     aggr_bins_contacts,
+     aggr_bins_contacts_dloops_only,
+     aggr_4c_profiles,
+     df_stats,
+     dloops_sizes,
+     dloops_period,
+     dloops_bins,
+     df_dloops) = _process_cells(cells_list, meta, buffers)
 
     _save_and_plot(
         meta=meta,
         totals=(
-            aggr_dlc,
+            aggr_dlc_dict,
+            aggr_n_bp_homologous_dict,
+            aggr_n_bp_associated,
+            aggr_n_bp_heterologous,
             aggr_bins_contacts,
             aggr_bins_contacts_dloops_only,
             aggr_4c_profiles,

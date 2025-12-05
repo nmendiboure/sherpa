@@ -132,6 +132,9 @@ class Simu:
         self.plot = make_plot
         self.plot_format = dataset["plotting"]["plot_format"]
         self.plot_types = dataset["plotting"]["plot_types"]
+        if not self.plot_types:
+            self.plot_types = []
+            self.plot = False
 
         # donors related attributes
         self.donors_names = []
