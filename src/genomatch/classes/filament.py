@@ -238,7 +238,7 @@ class Filament:
             "t_creation": int(new_dloop.creation_time),
             "t_disruption": -1,
             "t_recombination": -1,
-            "time_to_dloop": int(new_dloop.creation_time - fragment.creation_time),
+            "time_to_dloop": int(new_dloop.creation_time - fragment.creation_time) + 1,
             "period": -1,
             "size": int(new_dloop.size),
             "chr": int(new_dloop.donor_chr),
