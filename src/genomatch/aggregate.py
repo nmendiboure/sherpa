@@ -520,22 +520,23 @@ def _save_and_plot(
             )
 
     # Fraction of bp plots aggregated
-    frac_bp_pairs = [
-        (f"frac_bp_{d}", aggr_n_bp_homologous_dict[d]) for d in donors_names
-    ] + [
-        ("frac_bp_associated",   aggr_n_bp_associated),
-        ("frac_bp_heterologous", aggr_n_bp_heterologous),
-    ]
+    if 'fraction_bp_associated' in plots_list:
+        frac_bp_pairs = [
+            (f"frac_bp_{d}", aggr_n_bp_homologous_dict[d]) for d in donors_names
+        ] + [
+            ("frac_bp_associated",   aggr_n_bp_associated),
+            ("frac_bp_heterologous", aggr_n_bp_heterologous),
+        ]
 
-    for attr, vec in frac_bp_pairs:
-        plot.plot_aggregated_frac_bp(
-            mat=vec,
-            attr=attr,
-            filament_name=filament_name,
-            filament_size=filament_size,
-            outdir=plots_dir,
-            plot_format=plot_format,
-        )
+        for attr, vec in frac_bp_pairs:
+            plot.plot_aggregated_frac_bp(
+                mat=vec,
+                attr=attr,
+                filament_name=filament_name,
+                filament_size=filament_size,
+                outdir=plots_dir,
+                plot_format=plot_format,
+            )
 
 
     # Heatmaps

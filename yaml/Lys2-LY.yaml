@@ -11,7 +11,7 @@ parameters:
   kon: 0.02
   kre: 0.004
   mismatch_gap: 4
-  n_cells: 1500
+  n_cells: 1000
   n_rad54: 32
   n_rdh54: 16
   n_timepoints: 10_000
@@ -23,7 +23,7 @@ parameters:
 plots:
   format: png
   traj:
-    n: 3
+    n: 0
     list:
 #      - n_bp_heterologous
 #      - mobility
@@ -42,6 +42,7 @@ plots:
       - dloops_period_hist
       - dloops_bins_hist
       - ecdf
+      - fraction_bp_associated
 
 
 filament:
