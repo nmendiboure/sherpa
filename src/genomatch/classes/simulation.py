@@ -129,9 +129,10 @@ class Simu:
 
         self._seeding(params)
 
+
         self.plot = make_plot
-        self.plot_format = dataset["plotting"]["plot_format"]
-        self.plot_types = dataset["plotting"]["plot_types"]
+        self.plot_format = dataset["plots"]["format"]
+        self.plot_types = dataset["plots"]["traj"]["list"]
         if not self.plot_types:
             self.plot_types = []
             self.plot = False

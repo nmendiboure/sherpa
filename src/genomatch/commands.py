@@ -732,7 +732,7 @@ class Profile(AbstractCommand):
 
         list_datasets = create_dataset(data=yaml_data, mode="sequential")
         n_cells = yaml_data["parameters"]["n_cells"]
-        n_cells_to_plot = yaml_data["plotting"]["n_traj"]
+        n_cells_to_plot = yaml_data["plots"]["n_traj"]
 
         if n_cells_to_plot > n_cells:
             n_cells_to_plot = n_cells
@@ -1024,7 +1024,7 @@ class Run(AbstractCommand):
 
             n_datasets = len(list_datasets)
             n_cells = yaml_data["parameters"]["n_cells"]
-            n_cells_to_plot = yaml_data["plotting"]["n_traj"]
+            n_cells_to_plot = yaml_data["plots"]["traj"]["n"]
 
             superun = self.args["--super"] if SIZE > 1 else False
             n_managers = int(self.args["--managers"]) if superun else 0

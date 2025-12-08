@@ -302,6 +302,121 @@ def plot_bins_heatmap(
     plt.close(fig)
 
 
+def plot_ecdf_events(
+    ecdf_dict: dict,
+    filament_name: str,
+    outdir: str,
+    donor: str | None = None,
+    plot_format: str = "png",
+    width: int = DEFAULT_WIDTH_MATPLOTLIB,
+    height: int = DEFAULT_HEIGHT_MATPLOTLIB,
+    dpi: int = DPI,
+) -> None:
+    """
+    Plot ECDF curves for key event times.
+
+    If donor is None:
+        - use global keys: "t_1st_association", "t_1st_dloop", "t_recombination"
+    If donor is not None:
+        - use donor-specific keys:
+          f"{donor}_t_1st_association", f"{donor}_t_1st_dloop", f"{donor}_t_recombination"
+
+    Curves:
+        - blue  : first association
+        - red   : first D-loop
+        - green : recombination
+    """
+
+    if donor is None:
+        keys = [
+            "t_1st_association",
+            "t_1st_dloop",
+            "t_recombination",
+        ]
+        title = f"{filament_name} – ECDF of global events"
+        suffix = "global"
+    else:
+        keys = [
+            f"{donor}_t_1st_association",
+            f"{donor}_t_1st_dloop",
+            f"{donor}_t_recombination",
+        ]
+        title = f"{filament_name} – ECDF of events for donor {donor}"
+        suffix = f"donor_{donor}"
+
+    # Collect available curves (ignore missing keys gracefully)
+    curves = []
+    for k in keys:
+        arr = ecdf_dict.get(k, None)
+        if arr is None:
+            continue
+        arr = np.asarray(arr, dtype=float)
+        if arr.size == 0:
+            continue
+        curves.append((k, arr))
+
+    # If nothing to plot, just return
+    if not curves:
+        return
+
+    # X-axis from 0 to n_timepoints-1
+    n_tp = curves[0][1].shape[0]
+    x = np.arange(n_tp, dtype=int)
+
+    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
+
+    # Color and label mapping
+    color_map = {
+        "association": "blue",
+        "dloop": "red",
+        "recombination": "green",
+    }
+    label_map = {
+        "association": "First association",
+        "dloop": "First D-loop",
+        "recombination": "Recombination",
+    }
+
+    for k, arr in curves:
+        if "t_1st_association" in k:
+            kind = "association"
+        elif "t_1st_dloop" in k:
+            kind = "dloop"
+        elif "t_recombination" in k:
+            kind = "recombination"
+        else:
+            # Unknown pattern, skip
+            continue
+
+        ax.plot(
+            x,
+            arr,
+            linewidth=2.0,
+            color=color_map.get(kind, "black"),
+            label=label_map.get(kind, k),
+        )
+
+    ax.set_title(title, fontsize=22, pad=20)
+    ax.set_xlabel("Time (no. unit)", fontsize=20, labelpad=20)
+    ax.set_ylabel("Fraction of cells", fontsize=20, labelpad=20)
+
+    ax.set_xlim(0, n_tp - 1)
+    ax.set_ylim(0.0, 1.05)
+
+    ax.tick_params(axis="x", labelsize=18)
+    ax.tick_params(axis="y", labelsize=18)
+
+    ax.grid(True, color="lightgray", alpha=0.5)
+    ax.legend(fontsize=18, loc="lower right")
+
+    fig.tight_layout()
+
+    fname = f"{filament_name}_ecdf_events_{suffix}.{plot_format}"
+    outpath = join(outdir, fname)
+    fig.savefig(outpath, format=plot_format, bbox_inches="tight")
+    plt.close(fig)
+
+
 
 def plot_dloops_specs_histogram(
         mat: np.ndarray,
