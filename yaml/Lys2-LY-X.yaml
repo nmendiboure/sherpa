@@ -4,13 +4,13 @@ parameters:
   cis_window: 100_000
   gamma_k: 9
   gamma_theta: 105
-  kext:   0.8
+  kext:   [0.04, 0.08, 0.16, 0.32, 0.64, 0.8]
   kjump:  [0.0001, 0.0002, 0.0004, 0.0008, 0.0016, 0.0032, 0.0064, 0.0128, 0.0256]
   koff1:  [0.0001, 0.0002, 0.0004, 0.0008, 0.0016, 0.0032, 0.0064, 0.0128, 0.0256, 0.0512, 0.1024]
   koff2:  [0.0001, 0.0002, 0.0004, 0.0008, 0.0016, 0.0032, 0.0064, 0.0128, 0.0256, 0.0512, 0.1024]
   kon:    [0.0001, 0.0002, 0.0004, 0.0008, 0.0016, 0.0032, 0.0064, 0.0128, 0.0256, 0.0512, 0.1024]
   kre:    [0.0001, 0.0002, 0.0004, 0.0008, 0.0016, 0.0032, 0.0064, 0.0128, 0.0256, 0.0512, 0.1024]
-  mismatch_gap: [2, 3, 4, 5, 6, 9, 10]
+  mismatch_gap: [1, 2, 3, 4, 5, 6, 9, 10, 12]
   n_cells: 2_600
   n_rad54: [1, 2, 4, 8, 12, 16, 24, 32]
   n_rdh54: [0, 1, 2, 4, 8, 12, 16, 24, 32]
@@ -20,18 +20,30 @@ parameters:
   seed_zero: 1_999
 
 
-
-plotting:
-    n_traj: 0
-    crosslinkers: [100, 250, 400, 500, 600, 750, 900]
-    plot_format: png
-    plot_types:
+plots:
+  format: png
+  traj:
+    n: 0
+    list:
 #      - n_bp_heterologous
-#       - mobility
-#       - n_bp_associated
-#       - n_bp_homologous
-       - occupancy_states_cell
-       - bins_contacts_cell
+#      - mobility
+#      - n_bp_associated
+#      - n_bp_homologous
+      - occupancy_states_cell
+      - bins_contacts_cell
+
+  aggr:
+    crosslinkers: [100, 250, 400, 500, 600, 750, 900]
+    list:
+      - bins_contacts_aggregated
+#      - bins_contacts_dloops_aggregated
+      - dlc_aggregated
+#      - dloops_sizes_hist
+#      - dloops_period_hist
+#      - dloops_bins_hist
+      - ecdf
+#      - fraction_bp_associated
+
 
 filament:
   name: LY
