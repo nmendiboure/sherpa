@@ -237,20 +237,11 @@ class Tracker(object):
             n_bp_associated = int(np.sum(donor_associations))
             summary_stats[f"{d}_n_bp_associated"] = n_bp_associated
 
-            # ten percent homology
-            ten_percent = np.where(cumu_associated_traj >= 0.1 * self.filament_size)[0]
-            ten_percent = int(ten_percent[0]) if ten_percent.any() else ""
-            summary_stats[f"{d}_t_10percent_homology"] = ten_percent
-            
-            # twenty five percent homology
-            twenty_five_percent = np.where(cumu_associated_traj >= 0.25 * self.filament_size)[0]
-            twenty_five_percent = int(twenty_five_percent[0]) if twenty_five_percent.any() else ""
-            summary_stats[f"{d}_t_25percent_homology"] = twenty_five_percent
-            
-            # fifty percent homology
-            fifty_percent = np.where(cumu_associated_traj >= 0.5 * self.filament_size)[0]
-            fifty_percent = int(fifty_percent[0]) if fifty_percent.any() else ""
-            summary_stats[f"{d}_t_50percent_homology"] = fifty_percent
+            # first time we to a MH on this donor
+            if np.any(cumu_associated_traj > 0):
+                summary_stats[f"{d}_t_1st_association"] = int(np.flatnonzero(cumu_associated_traj)[0])
+            else:
+                summary_stats[f"{d}_t_1st_association"] = float("inf")
 
 
         ####################
