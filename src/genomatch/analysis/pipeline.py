@@ -31,7 +31,15 @@ def worker_load_simulation_data(
     batch_dir: str,
     filament: str,
     donors: List[str] = None,
-) -> Tuple[bool, int, np.ndarray | None, pd.DataFrame | None, pd.DataFrame | None, str | None]:
+) -> Tuple[
+    bool,
+    int,
+    np.ndarray | None,
+    dict[str, np.ndarray] | None,
+    pd.DataFrame | None,
+    pd.DataFrame | None,
+    str | None]:
+
     """Load simulation artifacts for one UID.
 
     Returns
@@ -42,6 +50,8 @@ def worker_load_simulation_data(
         Simulation UID.
     mat : np.ndarray | None
         Aggregated DLC matrix.
+    ecdf : Dict[str, np.ndarray] | None
+        ECDF dictionary.
     df_stats : pd.DataFrame | None
         Summary stats table.
     df_dloops : pd.DataFrame | None
@@ -53,15 +63,25 @@ def worker_load_simulation_data(
         aggr_path   = join(batch_dir, str(simu), "records", "aggregated")
         stats_path  = join(aggr_path, f"{filament}_summary_stats.tsv")
         dloops_path = join(aggr_path, f"{filament}_dloops.tsv")
+        ecdf_path = join(aggr_path, f"{filament}_ecdf_aggr.npz")
         
         # TSVs with light memory footprint
         if not all(os.path.exists(p) for p in (stats_path, dloops_path)):
             missing = [p for p in (stats_path, dloops_path) if not os.path.exists(p)]
-            return False, simu, None, None, None, f"missing: {', '.join(missing)}"
+            return False, simu, None, None, None, None, f"missing: {', '.join(missing)}"
         df_stats  = pd.read_csv(stats_path,  sep="\t", low_memory=True, memory_map=True, index_col=0)
         df_dloops = pd.read_csv(dloops_path, sep="\t", low_memory=True, memory_map=True)
+
+        # ECDF NPZ
+        ecdf = {}
+        if not os.path.exists(ecdf_path):
+            return False, simu, None, None, None, None, f"missing: {ecdf_path}"
+
+        ecdf_npz =  np.load(ecdf_path, mmap_mode="r")
+        for k in ecdf_npz.files:
+            ecdf[k] = ecdf_npz[k]
         
-        # NPZ then
+        # NPZ DLC then
         mat1d_dict: Dict[str, Dict[int, np.ndarray]] = {}
         for donor in donors:
             filename = f"{filament}_{donor}_dlc_crosslinked_aggr"
@@ -73,7 +93,7 @@ def worker_load_simulation_data(
 
             else:
                 if not os.path.exists(npz_path):
-                    return False, simu, None, None, None, f"missing: {npz_path}"
+                    return False, simu, None, None,None, None, f"missing: {npz_path}"
 
                 npz = np.load(npz_path, mmap_mode="r")
                 mat1d_cache = {}
@@ -84,10 +104,10 @@ def worker_load_simulation_data(
 
             mat1d_dict[donor] = mat1d_cache
 
-        return True, simu, mat1d_dict, df_stats, df_dloops, None
+        return True, simu, mat1d_dict, ecdf, df_stats, df_dloops, None
 
     except Exception as e:  # defensive
-        return False, simu, None, None, None, f"{type(e).__name__}: {e}"
+        return False, simu, None, None, None, None, f"{type(e).__name__}: {e}"
 
 
 # ---------------------------------------------------------------------
@@ -243,6 +263,7 @@ def run(
     mat_dict    : Dict[int, np.ndarray]   = {}
     stats_dict  : Dict[int, pd.DataFrame] = {}
     dloops_dict : Dict[int, pd.DataFrame] = {}
+    ecdf_dict : Dict[int, np.ndarray] = {}
 
     print(f"[STEP {_step_}] Loading simulation data ({len(avail_uids)} sims)…")
     skipped = 0
@@ -253,12 +274,13 @@ def run(
             for simu in avail_uids
         ]
         for f in tqdm(as_completed(futures), total=len(futures), desc="[LOADING SIMUS]".ljust(18), colour="cyan", ncols=120):
-            ok, simu, mat1d_dict, df_stats, df_dloops, err = f.result()
+            ok, simu, mat1d_dict, ecdf, df_stats, df_dloops, err = f.result()
             if not ok:
                 skipped += 1
                 print(f"[WARN] UID {simu}: {err}")
                 continue
             mat_dict[simu]      = mat1d_dict
+            ecdf_dict[simu]     = ecdf
             stats_dict[simu]    = df_stats
             dloops_dict[simu]   = df_dloops
 
