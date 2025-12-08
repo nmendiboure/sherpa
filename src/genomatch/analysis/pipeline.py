@@ -354,10 +354,10 @@ def run(
                 plot_format=figure_format,
                 sd_floor=calib_dle_sd_floor,
                 criteria=[
-                    ("n_pass", "descending"),
                     ("score_total", "ascending"),
                     ("score_pts_sum_norm", "ascending"),
                     ("score_wasserstein_norm", "ascending"),
+                    ("n_pass", "descending"),
                 ],
                 # Surrogate (active learning)
                 do_surrogate=True,
@@ -440,8 +440,7 @@ def run(
     # Individual‑cell sub‑samples (for ANOVA on heterogeneity)
     loaded = max(1, len(stats_dict))
     s = max(1, min(int(1e6 / loaded), 200))  # protective cap
-    if anova_n_samples > s:
-        anova_n_samples = s
+    s = min(s, anova_n_samples)  # at least anova_n_samples
 
     # DLOOPS
     df_sub_sampled_dloop_path = join(analysis_dir, f"subsampled_{s}_individual_dloops.tsv")
