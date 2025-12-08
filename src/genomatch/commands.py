@@ -676,32 +676,65 @@ class Kmerize(AbstractCommand):
 
 class Merge(AbstractCommand):
     """
-    Merge multiple batch of simulations into a single one to facilitate the analysis.
+    Merge multiple batches of simulations into a single one to facilitate the analysis.
 
     Usage:
-        merge -B PATH... -O PATH
-
+        merge -O PATH (-b BATCH_DIRS... | -B BIGPATH)
 
     Arguments:
-        -B PATH, --batch PATH                       Path to the batch directory containing the simulations to merge
-
         -O PATH, --output PATH                      Path to the output directory where the merged
                                                     simulations will be stored
+
+    Options:
+        -b BATCH_DIRS..., --batch BATCH_DIRS...     Explicit list of batch directories to merge.
+
+        -B BIGPATH, --bigpath BIGPATH              Parent directory that contains multiple batch
+                                                   directories (each with a parameters_space.tsv).
+                                                   When provided, this option is favored over -b.
     """
 
     def execute(self):
-        batches_dir = self.args["--batch"]
-        if len(batches_dir) < 2:
-            raise ValueError("You must provide at least two batch directories to merge.")
-
         outdir = self.args["--output"]
+        batch_dirs = self.args["--batch"]
+        bigpath = self.args["--bigpath"]
+
+        if not outdir:
+            raise ValueError("You must provide an output directory with -O / --output.")
+
         os.makedirs(outdir, exist_ok=True)
 
+        # --- Decide source of batch directories ---
+        if bigpath:
+            # If both are provided, bigpath wins, but we can be nice and warn.
+            if batch_dirs:
+                print("[INFO] --bigpath provided: ignoring explicit --batch list.")
+
+            batches_dir = ut.discover_batch_dirs(bigpath)
+            if len(batches_dir) < 2:
+                raise ValueError(
+                    f"Found only {len(batches_dir)} batch directory(ies) under {bigpath!r}. "
+                    "Expected at least two."
+                )
+
+        else:
+            # No bigpath, rely on explicit list
+            if not batch_dirs:
+                raise ValueError(
+                    "You must provide either an explicit list of batch directories with "
+                    "-b / --batch, or a parent directory with -B / --bigpath."
+                )
+
+            if len(batch_dirs) < 2:
+                raise ValueError("You must provide at least two batch directories to merge.")
+
+            # Normalize paths
+            batches_dir = [os.path.abspath(b) for b in batch_dirs]
+
+        # --- Do the merge ---
         ut.merge_simulations(
             batches_list=batches_dir,
             output_dir=outdir,
         )
-
 
 class Profile(AbstractCommand):
     """

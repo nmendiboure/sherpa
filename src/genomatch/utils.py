@@ -293,6 +293,42 @@ def create_next_yaml_from_surrogate(
         yaml.safe_dump(new_yaml, f, sort_keys=False, allow_unicode=True, default_flow_style=None)
 
 
+def discover_batch_dirs(bigpath: str) -> List[str]:
+    """
+    Discover batch directories inside a parent directory.
+
+    A directory is considered a "batch" if it:
+      - is a direct subdirectory of `bigpath`, and
+      - contains a file named 'parameters_space.tsv'.
+
+    Returns a sorted list of absolute paths.
+    """
+    bigpath = os.path.abspath(bigpath)
+
+    if not os.path.isdir(bigpath):
+        raise FileNotFoundError(f"Bigpath directory does not exist: {bigpath!r}")
+
+    batch_dirs: List[str] = []
+
+    with os.scandir(bigpath) as it:
+        for entry in it:
+            if not entry.is_dir():
+                continue
+
+            candidate = entry.path
+            params_file = os.path.join(candidate, "parameters_space.tsv")
+
+            if os.path.isfile(params_file):
+                batch_dirs.append(candidate)
+
+    batch_dirs.sort()
+    print(f"[INFO] Discovered {len(batch_dirs)} batch directory(ies) under {bigpath!r}.")
+    for d in batch_dirs:
+        print(f"       - {os.path.basename(d)}")
+
+    return batch_dirs
+
+
 def extract_sub_batch(
         batch_dir: str,
         outdir: str,
@@ -436,14 +472,19 @@ def merge_simulations(
         output_dir: str,
         move_files: bool = False
 ):
+    if len(batches_list) < 2:
+        raise ValueError(
+            f"merge_simulations expects at least two batch directories, "
+            f"got {len(batches_list)}."
+        )
 
     # Consistency checks
-    set_filaments = set()
-    set_donors = set()
-    set_n_timepoints = set()
-    set_ksizes = set()
-    set_binnings = set()
-    list_yaml_data = []
+    set_filaments       = set()
+    set_donors          = set()
+    set_n_timepoints    = set()
+    set_ksizes          = set()
+    set_binnings        = set()
+    list_yaml_data      = []
 
     df_merged = pd.DataFrame()
     all_simu_path = set()
