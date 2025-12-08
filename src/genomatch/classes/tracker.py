@@ -145,21 +145,27 @@ class Tracker(object):
 
         # RECOMBINATION
         if self.t_recombination != -1:
-            t_recomb = self.t_recombination
+            t_recomb        = self.t_recombination
+            recomb_donor    = self.recombination_donor
         else:
-            t_recomb = ""
+            # no recombination in this cell
+            t_recomb        = ""
+            recomb_donor    = ""
 
-        recomb: dict[str, any] = {
-            "t_recombination": t_recomb,
-            "recomb_donor": self.recombination_donor,
+        # Global fields
+        recomb: dict[str, int | float | str] = {
+            "t_recombination"   : t_recomb,
+            "recomb_donor"      : recomb_donor,
         }
 
-        if self.t_recombination != -1:
-            for d in donors:
-                if d == self.recombination_donor:
-                    recomb[f"{d}_t_recombination"] = self.t_recombination
-                else:
-                    recomb[f"{d}_t_recombination"] = float("inf")
+        # Per-donor recombination time: ALWAYS define the keys
+        for d in donors:
+            if self.t_recombination != -1 and d == self.recombination_donor:
+                # this donor is the one that recombined in this cell
+                recomb[f"{d}_t_recombination"] = self.t_recombination
+            else:
+                # "never recombined on this donor" for this cell
+                recomb[f"{d}_t_recombination"] = float("inf")
 
         ########################
         # DLOOP-LEVEL STATISTICS
