@@ -159,6 +159,13 @@ class Tracker(object):
             "recomb_donor": self.recombination_donor
         }
 
+        if self.t_recombination != -1:
+            for d in self.donors:
+                if d == self.recombination_donor:
+                    recomb[f"{d}_t_recombination"] = self.t_recombination
+                else:
+                    recomb[f"{d}_t_recombination"] = float("inf")
+
         donors_specs = {}
         for d in self.donors:
             donors_specs[f"{d}_n_dloops"]       = 0
