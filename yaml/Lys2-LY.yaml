@@ -11,7 +11,7 @@ parameters:
   kon: 0.02
   kre: 0.004
   mismatch_gap: 4
-  n_cells: 1000
+  n_cells: 1500
   n_rad54: 32
   n_rdh54: 16
   n_timepoints: 10_000
@@ -23,25 +23,25 @@ parameters:
 plots:
   format: png
   traj:
-    n: 5
+    n: 3
     list:
-      #      - n_bp_heterologous
-      #       - mobility
-      #       - n_bp_associated
-      #       - n_bp_homologous
+#      - n_bp_heterologous
+#      - mobility
+#      - n_bp_associated
+#      - n_bp_homologous
       - occupancy_states_cell
       - bins_contacts_cell
 
   aggr:
     crosslinkers: [250, 500, 750]
     list:
-      - "bins_contacts_aggregated"
-      - "bins_contacts_dloops_aggregated"
-      - "dlc_aggregated"
-      - "dloops_sizes_hist"
-      - "dloops_period_hist"
-      - "dloops_bins_hist"
-      - "ecdf"
+      - bins_contacts_aggregated
+      - bins_contacts_dloops_aggregated
+      - dlc_aggregated
+      - dloops_sizes_hist
+      - dloops_period_hist
+      - dloops_bins_hist
+      - ecdf
 
 
 filament:
