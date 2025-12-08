@@ -2,7 +2,6 @@
 import fcntl
 import os
 import shutil
-import sys
 import time
 import traceback
 from datetime import datetime
@@ -154,20 +153,11 @@ class SimulationsOrchestrator:
         if only_rank0 and RANK != 0:
             return
 
-        plots_list = [
-            "bins_contacts_aggregated",
-            "bins_contacts_dloops_aggregated",
-            "dlc_aggregated",
-            "dloops_sizes_hist",
-            "dloops_period_hist",
-            "dloops_bins_hist",
-        ]
-
         ag.main(
             simu_dir=simulation_dir,
-            plots_list=plots_list,
-            crosslinkers=dataset["plotting"]["crosslinkers"],
-            plot_format=dataset["plotting"]["plot_format"],
+            plots_list=dataset["plots"]["aggr"]["list"],
+            crosslinkers=dataset["plots"]["aggr"]["crosslinkers"],
+            plot_format=dataset["plots"]["format"],
             verbose=self._verbose,
         )
 

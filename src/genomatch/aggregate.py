@@ -127,6 +127,38 @@ def _load_metadata(simu_dir: str, force: bool, verbose: bool) -> dict:
     }
 
 
+def _normalize_vec(col: pd.Series, timepoints: int) -> np.ndarray:
+    """
+    Normalize a column of df_stats to integer event times.
+
+    - Valid times are in [0, timepoints-1].
+    - Anything invalid (None, NaN, '', -1, inf, out of range) becomes
+      the sentinel 'timepoints' = "event never occurred".
+    """
+    # Convert everything to numeric; non-convertible -> NaN
+    vals = pd.to_numeric(col, errors="coerce").to_numpy(dtype=float)
+
+    # Sentinel by default
+    out = np.full(vals.shape[0], timepoints, dtype=int)
+
+    # Keep only finite values in [0, timepoints)
+    mask = np.isfinite(vals) & (vals >= 0) & (vals < timepoints)
+    out[mask] = vals[mask].astype(int)
+
+    return out
+
+
+def _compute_ecdf(times, timepoints, normalize=True):
+    valid = times[times < timepoints]
+    if valid.size == 0:
+        return np.zeros(timepoints)
+
+    counts = np.bincount(valid, minlength=timepoints)
+    ecdf = np.cumsum(counts)
+    if normalize:
+        ecdf = ecdf / len(times)
+    return ecdf
+
 def _init_buffers(
         donors: list[str],
         timepoints: int,
@@ -160,6 +192,18 @@ def _init_buffers(
         columns=["cell", "size", "period", "bin", "t_creation", "t_recombination", "donor"]
     )
 
+    # Empirical Cumulative Distribution Functions (ECDFs) placeholders
+    ecdf_dict                       = {
+        "t_1st_association"                 : np.zeros(timepoints, dtype=np.float64),
+        "t_1st_dloop"                       : np.zeros(timepoints, dtype=np.float64),
+        "t_recombination"                   : np.zeros(timepoints, dtype=np.float64),
+    }
+    for d in donors:
+        ecdf_dict[f"{d}_t_1st_association"] = np.zeros(timepoints, dtype=np.float64)
+        ecdf_dict[f"{d}_t_1st_dloop"]       = np.zeros(timepoints, dtype=np.float64)
+        ecdf_dict[f"{d}_t_recombination"]   = np.zeros(timepoints, dtype=np.float64)
+
+
     return (aggr_dlc_dict,
             aggr_n_bp_homologous_dict,
             aggr_n_bp_associated,
@@ -173,7 +217,9 @@ def _init_buffers(
             dloops_sizes,
             dloops_period,
             dloops_bins,
-            df_dloops)
+            df_dloops,
+            ecdf_dict
+            )
 
 
 def _process_cells(cells_list, meta, buffers):
@@ -193,7 +239,8 @@ def _process_cells(cells_list, meta, buffers):
      dloops_sizes,
      dloops_period,
      dloops_bins,
-     df_dloops
+     df_dloops,
+     ecdf_dict,
      ) = buffers
 
     trajs_dir       = meta["trajs_dir"]
@@ -203,6 +250,7 @@ def _process_cells(cells_list, meta, buffers):
     filament_size   = meta["filament_size"]
     n_cells         = meta["n_cells"]
     timepoints      = meta["timepoints"]
+
 
     for c in cells_list:
         # Load trajectories and occupancy data
@@ -289,6 +337,13 @@ def _process_cells(cells_list, meta, buffers):
         convo=5
     )
 
+    # Compute ECDFs for relevant time-to-event statistics
+    for attr in ecdf_dict.keys():
+        if attr in df_stats.columns:
+            times = _normalize_vec(df_stats[attr], timepoints)
+            ecdf = _compute_ecdf(times, timepoints, normalize=True)
+            ecdf_dict[attr] = ecdf
+
     return (
         aggr_dlc_dict,
         aggr_frac_bp_homologous_dict,
@@ -301,7 +356,8 @@ def _process_cells(cells_list, meta, buffers):
         dloops_sizes,
         dloops_period,
         dloops_bins,
-        df_dloops
+        df_dloops,
+        ecdf_dict
     )
 
 
@@ -341,7 +397,9 @@ def _save_and_plot(
      dloops_period,
      dloops_bins,
      df_stats,
-     df_dloops) = totals
+     df_dloops,
+     ecdf_dict,
+     ) = totals
 
     # Save dataframes
     df_stats = df_stats.transpose()
@@ -379,8 +437,15 @@ def _save_and_plot(
         join(aggr_dir, f"{filament_name}_4c_profiles_aggr.npz"),
         profiles_4c=aggr_4c_profiles,
     )
-    
 
+    np.savez_compressed(
+        join(aggr_dir, f"{filament_name}_ecdf_aggr.npz"),
+        **{k: np.asarray(v, dtype=np.float64) for k, v in ecdf_dict.items()},
+    )
+    
+    ##########
+    # Plotting
+    ##########
     # Generate plots if requested
     if not plots_list:
         return
@@ -483,6 +548,27 @@ def _save_and_plot(
                 plot_format=plot_format,
             )
 
+    # ECDF plots: one global + one per donor
+    if "ecdf" in plots_list:
+        # Global events
+        plot.plot_ecdf_events(
+            ecdf_dict=ecdf_dict,
+            filament_name=filament_name,
+            outdir=plots_dir,
+            donor=None,
+            plot_format=plot_format,
+        )
+
+        # Per-donor events
+        for donor in donors_names:
+            plot.plot_ecdf_events(
+                ecdf_dict=ecdf_dict,
+                filament_name=filament_name,
+                outdir=plots_dir,
+                donor=donor,
+                plot_format=plot_format,
+            )
+
 
 def main(
     simu_dir: str,
@@ -533,7 +619,9 @@ def main(
      dloops_sizes,
      dloops_period,
      dloops_bins,
-     df_dloops) = _process_cells(cells_list, meta, buffers)
+     df_dloops,
+     ecdf_dict,
+     ) = _process_cells(cells_list, meta, buffers)
 
     _save_and_plot(
         meta=meta,
@@ -550,6 +638,7 @@ def main(
             dloops_bins,
             df_stats,
             df_dloops,
+            ecdf_dict,
         ),
         plots_list=plots_list,
         crosslinkers=crosslinkers,

@@ -539,7 +539,7 @@ def merge_simulations(
     lite_yaml_data = {
         "filament"  : yaml_data["filament"],
         "donors"    : yaml_data["donors"],
-        "plotting"  : yaml_data["plotting"],
+        "plots"  : yaml_data["plots"],
     }
     with open(os.path.join(output_dir, "config.yaml"), 'w', encoding='utf-8') as f:
         yaml.dump(lite_yaml_data, f, default_flow_style=False, sort_keys=False)
