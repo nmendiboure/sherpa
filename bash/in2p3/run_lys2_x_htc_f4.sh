@@ -5,8 +5,8 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks=48
 #SBATCH --cpus-per-task=1
-#SBATCH --mem=90G
-#SBATCH --time=3-00:00:00
+#SBATCH --mem=96G
+#SBATCH --time=4-00:00:00
 #SBATCH --partition=htc
 
 YAML=/sps/lbmc/nmendibo/genomatch-src/yaml/Lys2-LY-F4.yaml
