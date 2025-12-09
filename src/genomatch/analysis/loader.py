@@ -11,6 +11,8 @@ import numpy as np
 import pandas as pd
 import yaml
 from tqdm import tqdm
+import json
+import pickle
 
 ResourceKind = Literal["dlc", "ecdf", "stats", "dloops"]
 
@@ -39,8 +41,153 @@ class SimulationData:
 
 
 # ---------------------------------------------------------------------
+# Cache pickling utilities
+# ---------------------------------------------------------------------
+
+def _build_cache_meta(
+    batch_dir: Path,
+    filament: str,
+    donors: Sequence[str],
+    sim_ids: Sequence[int],
+    what: Sequence[ResourceKind],
+) -> dict:
+    """Build a simple metadata dict describing the current batch view."""
+    return {
+        "batch_dir": str(batch_dir),
+        "filament": filament,
+        "donors": list(donors),
+        "sim_ids": list(sorted(sim_ids)),
+        "what": list(sorted(what)),
+    }
+
+
+def _meta_matches(old: dict, new: dict) -> bool:
+    """Return True if cached metadata matches the current context."""
+    keys = ["batch_dir", "filament", "donors", "sim_ids", "what"]
+    for k in keys:
+        if old.get(k) != new.get(k):
+            return False
+    return True
+
+
+def try_load_cache(
+    cache_dir: Path,
+    meta_current: dict,
+) -> Tuple[
+    bool,
+    dict[int, dict[str, dict[int, np.ndarray]]],
+    dict[int, dict[str, np.ndarray]],
+    dict[int, pd.DataFrame],
+    dict[int, pd.DataFrame],
+]:
+    """
+    Try to load cached all_* objects from pickles.
+
+    Returns
+    -------
+    ok : bool
+        True if cache is valid and all requested pickles were loaded.
+    all_dlc, all_ecdf, all_stats, all_dloops : dicts
+        Empty dicts if cache invalid or missing.
+    """
+    meta_path = cache_dir / "meta_loader.json"
+    if not meta_path.exists():
+        return False, {}, {}, {}, {}
+
+    try:
+        with meta_path.open("r", encoding="utf-8") as f:
+            meta_old = json.load(f)
+    except Exception:
+        return False, {}, {}, {}, {}
+
+    if not _meta_matches(meta_old, meta_current):
+        return False, {}, {}, {}, {}
+
+    # If we’re here, metadata matches: try to load pickles
+    try:
+        all_stats_path  = cache_dir / "all_stats.pkl"
+        all_dloops_path = cache_dir / "all_dloops.pkl"
+        all_ecdf_path   = cache_dir / "all_ecdf.pkl"
+        all_dlc_path    = cache_dir / "all_dlc.pkl"
+
+        all_stats  = pickle.load(all_stats_path.open("rb"))  if all_stats_path.exists()  else {}
+        all_dloops = pickle.load(all_dloops_path.open("rb")) if all_dloops_path.exists() else {}
+        all_ecdf   = pickle.load(all_ecdf_path.open("rb"))   if all_ecdf_path.exists()   else {}
+        all_dlc    = pickle.load(all_dlc_path.open("rb"))    if all_dlc_path.exists()    else {}
+
+        return True, all_dlc, all_ecdf, all_stats, all_dloops
+
+    except Exception:
+        # Any issue => ignore cache
+        return False, {}, {}, {}, {}
+
+
+def save_cache(
+    cache_dir: Path,
+    meta: dict,
+    all_dlc: dict[int, dict[str, dict[int, np.ndarray]]],
+    all_ecdf: dict[int, dict[str, np.ndarray]],
+    all_stats: dict[int, pd.DataFrame],
+    all_dloops: dict[int, pd.DataFrame],
+) -> None:
+    """Write metadata and pickles to disk."""
+    cache_dir.mkdir(parents=True, exist_ok=True)
+
+    meta_path        = cache_dir / "meta_loader.json"
+    all_stats_path   = cache_dir / "all_stats.pkl"
+    all_dloops_path  = cache_dir / "all_dloops.pkl"
+    all_ecdf_path    = cache_dir / "all_ecdf.pkl"
+    all_dlc_path     = cache_dir / "all_dlc.pkl"
+
+    with meta_path.open("w", encoding="utf-8") as f:
+        json.dump(meta, f, indent=2, sort_keys=True)
+
+    # Use highest protocol for speed + compactness
+    with all_stats_path.open("wb") as f:
+        pickle.dump(all_stats, f, protocol=pickle.HIGHEST_PROTOCOL)
+    with all_dloops_path.open("wb") as f:
+        pickle.dump(all_dloops, f, protocol=pickle.HIGHEST_PROTOCOL)
+    with all_ecdf_path.open("wb") as f:
+        pickle.dump(all_ecdf, f, protocol=pickle.HIGHEST_PROTOCOL)
+    with all_dlc_path.open("wb") as f:
+        pickle.dump(all_dlc, f, protocol=pickle.HIGHEST_PROTOCOL)
+
+# ---------------------------------------------------------------------
 # Core loader
 # ---------------------------------------------------------------------
+
+def scan_batch_dir(batch_dir: Path) -> Tuple[str, str, List[int]]:
+    """
+    Scan a batch_dir for parameters_space.tsv, YAML config and available UIDs.
+
+    Returns
+    -------
+    params_path : str
+    yaml_path   : str
+    avail_uids  : list[int]
+    """
+    params_path: Optional[str] = None
+    yaml_path: Optional[str] = None
+    avail_uids: List[int] = []
+
+    with os.scandir(batch_dir) as it:
+        for entry in it:
+            if entry.is_file():
+                if entry.name == "parameters_space.tsv":
+                    params_path = entry.path
+                elif entry.name.endswith(".yaml") and yaml_path is None:
+                    yaml_path = entry.path
+            elif entry.is_dir() and entry.name.isdigit():
+                avail_uids.append(int(entry.name))
+
+    if not params_path:
+        raise FileNotFoundError(f"No 'parameters_space.tsv' found in {batch_dir}")
+    if not yaml_path:
+        raise FileNotFoundError(f"No '.yaml' config file found in {batch_dir}")
+
+    return params_path, yaml_path, avail_uids
+
+
 
 def load_simulation(
     uid: int,
@@ -263,43 +410,29 @@ def worker_load_simulation_data(
 # Very simple main: edit constants and run
 # ---------------------------------------------------------------------
 
-if __name__ == "__main__":
+def load(
+    batch_dir: str | Path,
+    what: Sequence[ResourceKind] = ("dlc", "ecdf", "stats", "dloops"),
+    strict: bool = True,
+    workers: Optional[int] = None,
+    limit: Optional[int] = None,
+    use_cache: bool = True,
+    show_progress: bool = True,
+):
+    """
+    High-level batch loader.
 
-    # -------- EDIT THESE CONSTANTS AS YOU LIKE --------
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-12-08-15-00-28"
-    WHAT: List[ResourceKind] = ["dlc", "ecdf", "stats", "dloops"]
-    STRICT = True                          # False = allow partial loading
-    WORKERS: Optional[int] = 14          # None => os.cpu_count()
-    LIMIT: Optional[int] = None            # e.g. 100 to test only first 100 sims
-    # --------------------------------------------------
-
-    batch_dir = Path(BATCH_DIR).expanduser().resolve()
+    - Scans batch_dir for parameters_space.tsv, YAML and simulation UIDs.
+    - Extracts filament, donors, n_cells, n_timepoints.
+    - Optionally uses a pickle cache.
+    - Loads all requested resources in parallel.
+    """
+    batch_dir = Path(batch_dir).expanduser().resolve()
     if not batch_dir.is_dir():
-        raise SystemExit(f"[ERROR] Batch directory not found: {batch_dir}")
+        raise FileNotFoundError(f"Batch directory not found: {batch_dir}")
 
-    # ------------------------------------------------------------
-    # Scan batch_dir for parameters, yaml and available simulations
-    # ------------------------------------------------------------
     print("[STEP 1] Scanning batch directory…")
-
-    params_path : Optional[str] = None
-    yaml_path   : Optional[str] = None
-    avail_uids  : List[int] = []
-
-    with os.scandir(batch_dir) as it:
-        for entry in it:
-            if entry.is_file():
-                if entry.name == "parameters_space.tsv":
-                    params_path = entry.path
-                elif entry.name.endswith(".yaml") and yaml_path is None:
-                    yaml_path = entry.path
-            elif entry.is_dir() and entry.name.isdigit():
-                avail_uids.append(int(entry.name))
-
-    if not params_path:
-        raise FileNotFoundError(f"No 'parameters_space.tsv' found in {batch_dir}")
-    if not yaml_path:
-        raise FileNotFoundError(f"No '.yaml' config file found in {batch_dir}")
+    params_path, yaml_path, avail_uids = scan_batch_dir(batch_dir)
 
     # ---------------------------
     # Load parameter file & YAML
@@ -313,72 +446,150 @@ if __name__ == "__main__":
     with open(yaml_path, "r", encoding="utf-8") as f:
         yaml_cfg = yaml.safe_load(f)
 
+    n_timepoints = int(df_params.get("n_timepoints", pd.Series([0])).iloc[0])
+    n_cells      = int(df_params.get("n_cells", pd.Series([0])).iloc[0])
     filament     = yaml_cfg["filament"]["name"]
     donors       = [don["name"] for don in yaml_cfg.get("donors", [])]
+
+    print(f"  filament   : {filament}")
+    print(f"  donors     : {donors}")
+    print(f"  n_cells    : {n_cells}")
+    print(f"  timepoints : {n_timepoints}")
 
     # Use only actually available UIDs
     sim_ids: List[int] = sorted(avail_uids)
     if not sim_ids:
-        raise SystemExit(f"[ERROR] No simulation subdirectories found in {batch_dir}")
+        raise RuntimeError(f"No simulation subdirectories found in {batch_dir}")
 
-    if LIMIT is not None:
-        sim_ids = sim_ids[:LIMIT]
+    if limit is not None:
+        sim_ids = sim_ids[:limit]
 
     n_total = len(sim_ids)
-    n_ok = 0
-    results: List[Tuple[int, bool, Optional[str]]] = []
-
     print()
-    print("[STEP 3] Parallel loading of simulations…")
+    print("[STEP 3] Preparing parallel loading…")
     print(f"[INFO] Batch dir  : {batch_dir}")
     print(f"[INFO] YAML       : {yaml_path}")
     print(f"[INFO] Params TSV : {params_path}")
     print(f"[INFO] Filament   : {filament}")
     print(f"[INFO] Donors     : {donors}")
-    print(f"[INFO] What       : {WHAT}")
-    print(f"[INFO] Strict     : {STRICT}")
-    print(f"[INFO] Workers    : {WORKERS or 'auto'}")
+    print(f"[INFO] What       : {list(what)}")
+    print(f"[INFO] Strict     : {strict}")
+    print(f"[INFO] Workers    : {workers or 'auto'}")
     print(f"[INFO] N sims     : {n_total}")
 
-    worker = partial(
-        worker_load_simulation_data,
-        batch_dir=str(batch_dir),
+    # ---------------------- cache handling ----------------------
+    CACHE_DIR = batch_dir / ".genomatch_cache"
+    meta_current = _build_cache_meta(
+        batch_dir=batch_dir,
         filament=filament,
         donors=donors,
-        what=WHAT,
-        strict=STRICT,
+        sim_ids=sim_ids,
+        what=what,
     )
 
     all_dlc     : dict[int, dict[str, dict[int, np.ndarray]]] = {}
     all_ecdf    : dict[int, dict[str, np.ndarray]] = {}
     all_stats   : dict[int, pd.DataFrame] = {}
     all_dloops  : dict[int, pd.DataFrame] = {}
+    results     : List[Tuple[int, bool, Optional[str]]] = []
+    n_ok        : int = 0
 
-    with ProcessPoolExecutor(max_workers=WORKERS) as executor:
-        iterator = executor.map(worker, sim_ids)
-        for ok, uid, dlc, ecdf, stats, dloops, err in tqdm(
-                iterator,
-                total=n_total,
-                desc="[LOADING SIMULATIONS]".ljust(20),
-                unit="sim",
-                colour="cyan",
-                ncols=120,
-        ):
-            results.append((uid, ok, err))
-            if ok:
-                n_ok += 1
+    cache_ok = False
+    if use_cache:
+        cache_ok, all_dlc, all_ecdf, all_stats, all_dloops = try_load_cache(
+            cache_dir=CACHE_DIR,
+            meta_current=meta_current,
+        )
 
-                # Store what was actually requested / loaded
-                if dlc is not None:
-                    all_dlc[uid] = dlc
-                if ecdf is not None:
-                    all_ecdf[uid] = ecdf
-                if stats is not None:
-                    all_stats[uid] = stats
-                if dloops is not None:
-                    all_dloops[uid] = dloops
-            else:
-                print(f"[WARN] UID {uid}: {err}")
+    if cache_ok:
+        print("[CACHE] Valid cache found, skipping re-load from NPZ/TSV.")
+        n_ok = len(sim_ids)
+    else:
+        print("[CACHE] No valid cache, loading from NPZ/TSV…")
+
+        worker = partial(
+            worker_load_simulation_data,
+            batch_dir=str(batch_dir),
+            filament=filament,
+            donors=donors,
+            what=what,
+            strict=strict,
+        )
+
+        with ProcessPoolExecutor(max_workers=workers) as executor:
+            iterator = executor.map(worker, sim_ids)
+
+            if show_progress:
+                iterator = tqdm(
+                    iterator,
+                    total=n_total,
+                    desc="[LOADING SIMULATIONS]".ljust(20),
+                    unit="sim",
+                    colour="cyan",
+                    ncols=120,
+                )
+
+            for ok, uid, dlc, ecdf, stats, dloops, err in iterator:
+                results.append((uid, ok, err))
+                if ok:
+                    n_ok += 1
+                    if dlc is not None:
+                        all_dlc[uid] = dlc
+                    if ecdf is not None:
+                        all_ecdf[uid] = ecdf
+                    if stats is not None:
+                        all_stats[uid] = stats
+                    if dloops is not None:
+                        all_dloops[uid] = dloops
+                else:
+                    print(f"[WARN] UID {uid}: {err}")
+
+        if use_cache:
+            print("[CACHE] Saving cache to disk…")
+            save_cache(
+                cache_dir=CACHE_DIR,
+                meta=meta_current,
+                all_dlc=all_dlc,
+                all_ecdf=all_ecdf,
+                all_stats=all_stats,
+                all_dloops=all_dloops,
+            )
 
     print()
     print(f"[SUMMARY] {n_ok}/{n_total} simulations loaded successfully.")
+
+    # Build a metadata dict you can pass around
+    meta = {
+        "batch_dir"     : batch_dir,
+        "params_path"   : params_path,
+        "yaml_path"     : yaml_path,
+        "filament"      : filament,
+        "donors"        : donors,
+        "n_cells"       : n_cells,
+        "n_timepoints"  : n_timepoints,
+        "sim_ids"       : sim_ids,
+        "what"          : list(what),
+        "strict"        : strict,
+    }
+
+    return meta, all_dlc, all_ecdf, all_stats, all_dloops, results
+
+if __name__ == "__main__":
+    # -------- EDIT THESE CONSTANTS AS YOU LIKE --------
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-12-08-15-00-28"
+    WHAT: List[ResourceKind] = ["dlc", "ecdf", "stats", "dloops"]
+    STRICT = True             # False = allow partial loading
+    WORKERS: Optional[int] = 16
+    LIMIT: Optional[int] = None   # e.g. 100 to test only first 100 sims
+    USE_CACHE: bool = True
+    # --------------------------------------------------
+
+    meta, all_dlc, all_ecdf, all_stats, all_dloops, results = load(
+        batch_dir=BATCH_DIR,
+        what=WHAT,
+        strict=STRICT,
+        workers=WORKERS,
+        limit=LIMIT,
+        use_cache=USE_CACHE,
+        show_progress=True,
+    )
