@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 import os
-from concurrent.futures import as_completed, ThreadPoolExecutor
+from concurrent.futures import as_completed, ProcessPoolExecutor
 from dataclasses import dataclass
 from functools import partial
 from typing import Any, Dict, List, Optional, Tuple
@@ -16,8 +16,9 @@ from scipy.interpolate import PchipInterpolator, interp1d, CubicSpline, Univaria
 from scipy.signal import convolve
 from tqdm import tqdm
 
-import genomatch.utils as utils
 import genomatch.analysis.calibration.surrogate as sg
+import genomatch.utils as utils
+
 
 # -----------------------------
 # Utilities & math helpers
@@ -787,7 +788,7 @@ def main(
 
     res: Dict[int, Dict[str, Any]] = {}
     n_valid = 0
-    with ThreadPoolExecutor(max_workers=min(int(num_workers), 12)) as ex:
+    with ProcessPoolExecutor(max_workers=min(int(num_workers), 12)) as ex:
         futures = [ex.submit(fn, item) for item in mat_dlc_dict.items()]
         for f in tqdm(as_completed(futures), total=len(futures), desc=f"[DLC Calibration]".ljust(18), colour="green", ncols=120):
             uid, rec, v = f.result()
