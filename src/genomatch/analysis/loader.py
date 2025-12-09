@@ -269,7 +269,7 @@ if __name__ == "__main__":
     BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-12-08-15-00-28"
     WHAT: List[ResourceKind] = ["dlc", "ecdf", "stats", "dloops"]
     STRICT = True                          # False = allow partial loading
-    WORKERS: Optional[int] = 10          # None => os.cpu_count()
+    WORKERS: Optional[int] = 14          # None => os.cpu_count()
     LIMIT: Optional[int] = None            # e.g. 100 to test only first 100 sims
     # --------------------------------------------------
 
@@ -281,11 +281,10 @@ if __name__ == "__main__":
     # Scan batch_dir for parameters, yaml and available simulations
     # ------------------------------------------------------------
     print("[STEP 1] Scanning batch directory…")
-    print(f"[INFO] Batch dir: {batch_dir}")
 
-    params_path: Optional[str] = None
-    yaml_path: Optional[str] = None
-    avail_uids: List[int] = []
+    params_path : Optional[str] = None
+    yaml_path   : Optional[str] = None
+    avail_uids  : List[int] = []
 
     with os.scandir(batch_dir) as it:
         for entry in it:
