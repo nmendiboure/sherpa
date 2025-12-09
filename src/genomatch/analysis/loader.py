@@ -508,7 +508,7 @@ def load(
     print(f"[INFO] N sims     : {n_total}")
 
     # ---------------------- cache handling ----------------------
-    CACHE_DIR = batch_dir / ".genomatch_cache"
+    CACHE_DIR = batch_dir / ".cache"
     meta_current = _build_cache_meta(
         batch_dir=batch_dir,
         filament=filament,
