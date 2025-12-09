@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import as_completed, ProcessPoolExecutor
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -361,7 +361,7 @@ def main(
     results: Dict[int, Dict[str, Any]] = {}
     ecdfs: Dict[int, np.ndarray] = {}
     n_valid = 0
-    with ThreadPoolExecutor(max_workers=min(int(num_workers), 16)) as ex:
+    with ProcessPoolExecutor(max_workers=min(int(num_workers), 16)) as ex:
         futs = [ex.submit(worker, item) for item in dloops_dict.items()]
         for f in tqdm(as_completed(futs), total=len(futs), desc="[DLE Calibration]", ncols=120, colour="blue"):
             uid, rec, valid, ecdf = f.result()
