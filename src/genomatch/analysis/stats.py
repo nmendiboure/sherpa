@@ -788,7 +788,7 @@ if __name__ == "__main__":
     # Example usage: edit these constants and run the script.
     BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-12-08-15-00-28"
 
-    OUTPUT_DIR = None  # or e.g. "/path/to/output_dir"
+    OUTPUT_DIR = BATCH_DIR + "/analysis/statistics"
     FIGURE_FORMAT = "pdf"
     N_THREADS = 8
 
