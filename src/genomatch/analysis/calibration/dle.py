@@ -237,8 +237,6 @@ def _process_one_dle(
     df_params: pd.DataFrame,
     param_cols: List[str],
     donor_name: str,
-    n_timepoints: int,
-    n_cells: int,
     exp_df: pd.DataFrame,
     sd_floor: float,
 ) -> Tuple[int, Dict[str, Any], int, Optional[np.ndarray]]:
@@ -246,30 +244,9 @@ def _process_one_dle(
     Build the simulated ECDF for one UID, compare it to experiment, and return scores.
     IMPORTANT: No hard filtering. Even “bad” sims are kept with high scores.
     """
-    uid, df_stats = item
+    uid, ecdf_sub_dict = item
 
-    # Extract raw per-cell recombination times for the donor
-    try:
-        recomb_t = df_stats.loc[:, "t_recombination"].to_numpy(dtype=float)
-        donors   = df_stats.loc[:, "donor"].astype(str).to_numpy()
-    except Exception:
-        return uid, {}, 0, None
-
-    mask = (donors == donor_name.upper())
-    t = recomb_t[mask]
-    t = t[~np.isnan(t)]
-    if t.size == 0:
-        return uid, {}, 0, None
-
-    # Normalize to [0,1] based on total number of experimental timepoints
-    t_norm = np.clip(t / float(max(1, n_timepoints)), 0.0, 1.0)
-
-    # Simulated ECDF on a fixed uniform grid in [0,1]
-    ecdf_sim = ecdf_from_recomb_times(
-        recomb_tp_norm=t_norm,
-        n_timepoints=int(n_timepoints),
-        n_cells=int(n_cells),
-    )
+    ecdf_sim = ecdf_sub_dict.get(f"{donor_name}_t_recombination")
 
     # Detailed scoring (no reject)
     res = score_ecdf_against_exp(
@@ -302,7 +279,7 @@ def _safe_param_row(df_params: pd.DataFrame, uid: int, cols: List[str]) -> Dict[
 # ---------------------------------- Main ----------------------------------- #
 
 def main(
-    dloops_dict: dict[int, pd.DataFrame],
+    ecdf_dict: Dict[int, Dict[str, np.ndarray]],
     df_params: pd.DataFrame,
     changing_params: Dict[str, List[float]],
     donor_name: str,
@@ -352,8 +329,6 @@ def main(
         df_params=df_params,
         param_cols=param_cols,
         donor_name=donor_name,
-        n_timepoints=int(n_timepoints),
-        n_cells=int(n_cells),
         exp_df=exp_df,
         sd_floor=float(sd_floor),
     )
@@ -362,7 +337,7 @@ def main(
     ecdfs: Dict[int, np.ndarray] = {}
     n_valid = 0
     with ProcessPoolExecutor(max_workers=min(int(num_workers), 16)) as ex:
-        futs = [ex.submit(worker, item) for item in dloops_dict.items()]
+        futs = [ex.submit(worker, item) for item in ecdf_dict.items()]
         for f in tqdm(as_completed(futs), total=len(futs), desc="[DLE Calibration]", ncols=120, colour="blue"):
             uid, rec, valid, ecdf = f.result()
             if valid:
