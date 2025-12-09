@@ -13,11 +13,11 @@ import yaml
 from tqdm import tqdm
 
 # Calibration & sensitivity blocks
-import genomatch.analysis.calibration.dlc as calib_dlc
-import genomatch.analysis.calibration.dle as calib_dle
-import genomatch.analysis.sensitivity.regression as reg
-import genomatch.analysis.sensitivity.rf_importance as rf
-import genomatch.analysis.sensitivity.sobol as sobol
+import genomatch.analysis.dlc as calib_dlc
+import genomatch.analysis.dle as calib_dle
+import genomatch.analysis.regression as reg
+import genomatch.analysis.rf_importance as rf
+import genomatch.analysis.sobol as sobol
 import genomatch.analysis.stats as stats
 import genomatch.utils as utils
 

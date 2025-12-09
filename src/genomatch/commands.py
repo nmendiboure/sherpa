@@ -18,8 +18,8 @@ from numpy.lib.npyio import NpzFile
 from scipy.stats import qmc
 
 import genomatch.aggregate as ag
-import genomatch.analysis.sensitivity.compare as cp
-import genomatch.analysis.sensitivity.pipeline as pipe
+import genomatch.analysis.compare as cp
+import genomatch.analysis.pipeline as pipe
 import genomatch.classes.donor as dn
 import genomatch.classes.filament as fl
 import genomatch.classes.genome as ge

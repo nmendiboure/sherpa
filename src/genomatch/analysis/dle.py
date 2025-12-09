@@ -13,7 +13,7 @@ import pandas as pd
 from tqdm import tqdm
 
 # Project imports (keep your package paths)
-import genomatch.analysis.calibration.surrogate as sg
+import genomatch.analysis.surrogate as sg
 import genomatch.utils as utils
 
 

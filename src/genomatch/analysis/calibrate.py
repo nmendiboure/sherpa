@@ -6,8 +6,8 @@ from typing import Dict, List, Optional
 
 import pandas as pd
 
-import genomatch.analysis.calibration.dlc as calib_dlc
-import genomatch.analysis.calibration.dle as calib_dle
+import genomatch.analysis.dlc as calib_dlc
+import genomatch.analysis.dle as calib_dle
 import genomatch.analysis.loader as loader
 
 
@@ -252,7 +252,7 @@ if __name__ == "__main__":
     EXP_DLE_TSV = "/home/adminico/Documents/projects-src/genomatch/test_data/dle/dle_1.tsv"
 
     # Output layout
-    OUTPUT_DIR = None  # or e.g. "/path/to/output_dir"
+    OUTPUT_DIR = BATCH_DIR + "/analysis/calibration"
     FIGURE_FORMAT = "pdf"
 
     # Parallelism and DLC-specific knobs
