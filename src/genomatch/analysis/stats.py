@@ -502,17 +502,8 @@ def main(
     # Plot heatmaps
     # ----------------------
     # If pairs_to_plot is None, we consider that the user disabled heatmap generation.
-    if pairs_to_plot is None:
+    if pairs_to_plot is None or pairs_to_plot == []:
         return  # No heatmaps to plot
-
-    # If an empty list was provided, fall back to a default set of parameter pairs.
-    if len(pairs_to_plot) == 0:
-        pairs_to_plot = [
-            ("kre", "koff2"),
-            ("kon", "koff1"),
-            ("n_rad54", "n_rdh54"),
-            ("rad54_footprint", "mismatch_gap"),
-        ]
 
     # Default directory for dloop heatmaps if none is provided.
     if heatmap_output_dir is None:
