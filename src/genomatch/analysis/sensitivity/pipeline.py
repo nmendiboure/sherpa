@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import os
 import gc
+import os
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from os.path import join
 from pathlib import Path
@@ -12,12 +12,12 @@ import pandas as pd
 import yaml
 from tqdm import tqdm
 
-# Calibration & analysis blocks
+# Calibration & sensitivity blocks
 import genomatch.analysis.calibration.dlc as calib_dlc
 import genomatch.analysis.calibration.dle as calib_dle
-import genomatch.analysis.regression as reg
-import genomatch.analysis.rf_importance as rf
-import genomatch.analysis.sobol as sobol
+import genomatch.analysis.sensitivity.regression as reg
+import genomatch.analysis.sensitivity.rf_importance as rf
+import genomatch.analysis.sensitivity.sobol as sobol
 import genomatch.analysis.stats as stats
 import genomatch.utils as utils
 
@@ -182,9 +182,9 @@ def run(
     do_gam: bool = True,
     do_summarize_impact: bool = True,
 ):
-    """Run the full analysis pipeline.
+    """Run the full sensitivity pipeline.
 
-    The function prints progress and writes outputs to `<batch_dir>/analysis`
+    The function prints progress and writes outputs to `<batch_dir>/sensitivity`
     unless `output_dir` is provided.
     """
     _step_ = 0
@@ -290,7 +290,7 @@ def run(
     # ---------------------------
     # Prepare output directories
     # ---------------------------
-    analysis_dir  = output_dir or join(batch_dir, "analysis")
+    analysis_dir  = output_dir or join(batch_dir, "sensitivity")
     dlc_calib_dir = join(analysis_dir, "dlc_calibration")
     dle_calib_dir = join(analysis_dir, "dle_calibration")
     for d in (analysis_dir, dlc_calib_dir, dle_calib_dir):

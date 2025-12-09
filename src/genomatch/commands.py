@@ -18,8 +18,8 @@ from numpy.lib.npyio import NpzFile
 from scipy.stats import qmc
 
 import genomatch.aggregate as ag
-import genomatch.analysis.compare as cp
-import genomatch.analysis.pipeline as pipe
+import genomatch.analysis.sensitivity.compare as cp
+import genomatch.analysis.sensitivity.pipeline as pipe
 import genomatch.classes.donor as dn
 import genomatch.classes.filament as fl
 import genomatch.classes.genome as ge
@@ -449,7 +449,7 @@ class Aggregate(AbstractCommand):
 
 class Analyse(AbstractCommand):
     """
-    Run the full analysis pipeline on an existing batch of simulations.
+    Run the full sensitivity pipeline on an existing batch of simulations.
 
     Usage:
         analyse -B BATCH_DIR -Y YAML --exp-dlc PATH --exp-dle PATH -t THREADS [-O OUTDIR] [-f FORMAT] [-c CROSSLINKERS...]
@@ -457,7 +457,7 @@ class Analyse(AbstractCommand):
     Arguments:
         -B BATCH_DIR, --batch BATCH_DIR         Path to the batch directory to analyse
 
-        -Y YAML, --yaml YAML                    Path to the YAML analysis configuration file
+        -Y YAML, --yaml YAML                    Path to the YAML sensitivity configuration file
 
         -t THREADS, --threads THREADS           Number of threads to use for parallel computations [default: 4]
 
@@ -496,7 +496,7 @@ class Analyse(AbstractCommand):
         df_dle = pd.read_csv(dle_path, sep="\t")
 
         if outdir is None:
-            outdir = join(batch_dir, "analysis")
+            outdir = join(batch_dir, "sensitivity")
 
         # Load YAML
         with open(cfg_path, "r", encoding="utf-8") as f:
@@ -603,7 +603,7 @@ class Extract(AbstractCommand):
     Options:
 
         --table PATH                                Path to a tsv file containing the list of uid ranked by
-                                                    score of analysis The N first uid will be extracted.
+                                                    score of sensitivity The N first uid will be extracted.
 
         -R, --random                                Extract N random simulations [default: False]
 
@@ -676,7 +676,7 @@ class Kmerize(AbstractCommand):
 
 class Merge(AbstractCommand):
     """
-    Merge multiple batches of simulations into a single one to facilitate the analysis.
+    Merge multiple batches of simulations into a single one to facilitate the sensitivity.
 
     Usage:
         merge -O PATH (-b BATCH_DIRS... | -B BIGPATH)
