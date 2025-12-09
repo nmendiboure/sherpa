@@ -263,7 +263,7 @@ def run(
     mat_dict    : Dict[int, np.ndarray]   = {}
     stats_dict  : Dict[int, pd.DataFrame] = {}
     dloops_dict : Dict[int, pd.DataFrame] = {}
-    ecdf_dict : Dict[int, np.ndarray] = {}
+    ecdf_dict   : Dict[int, Dict[str, np.ndarray]] = {}
 
     print(f"[STEP {_step_}] Loading simulation data ({len(avail_uids)} sims)…")
     skipped = 0
@@ -363,7 +363,7 @@ def run(
         for don_id, don_name in enumerate(donors):
             print(f"[STEP {_step_}] Running DLE calibration for donor {don_name}…")
             calib_dle.main(
-                dloops_dict=dloops_dict,
+                ecdf_dict=ecdf_dict,
                 df_params=df_params,
                 output_dir=dle_calib_dir,
                 n_timepoints=n_timepoints,
