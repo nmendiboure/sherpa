@@ -44,26 +44,23 @@ class SimulationData:
 # Cache pickling utilities
 # ---------------------------------------------------------------------
 
+
 def _build_cache_meta(
     batch_dir: Path,
     filament: str,
     donors: Sequence[str],
     sim_ids: Sequence[int],
-    what: Sequence[ResourceKind],
 ) -> dict:
-    """Build a simple metadata dict describing the current batch view."""
     return {
         "batch_dir": str(batch_dir),
         "filament": filament,
         "donors": list(donors),
         "sim_ids": list(sorted(sim_ids)),
-        "what": list(sorted(what)),
     }
 
 
 def _meta_matches(old: dict, new: dict) -> bool:
-    """Return True if cached metadata matches the current context."""
-    keys = ["batch_dir", "filament", "donors", "sim_ids", "what"]
+    keys = ["batch_dir", "filament", "donors", "sim_ids"]
     for k in keys:
         if old.get(k) != new.get(k):
             return False
@@ -73,6 +70,7 @@ def _meta_matches(old: dict, new: dict) -> bool:
 def try_load_cache(
     cache_dir: Path,
     meta_current: dict,
+    what: Sequence[ResourceKind],
 ) -> Tuple[
     bool,
     dict[int, dict[str, dict[int, np.ndarray]]],
@@ -83,43 +81,67 @@ def try_load_cache(
     """
     Try to load cached all_* objects from pickles.
 
-    Returns
-    -------
-    ok : bool
-        True if cache is valid and all requested pickles were loaded.
-    all_dlc, all_ecdf, all_stats, all_dloops : dicts
-        Empty dicts if cache invalid or missing.
+    cache_ok is True only if *all* requested kinds in `what` have a valid
+    meta + pickle. If at least one requested kind is missing or invalid,
+    cache_ok is False.
     """
-    meta_path = cache_dir / "meta_loader.json"
-    if not meta_path.exists():
-        return False, {}, {}, {}, {}
+    all_stats: dict[int, pd.DataFrame] = {}
+    all_dloops: dict[int, pd.DataFrame] = {}
+    all_ecdf: dict[int, dict[str, np.ndarray]] = {}
+    all_dlc: dict[int, dict[str, dict[int, np.ndarray]]] = {}
 
-    try:
-        with meta_path.open("r", encoding="utf-8") as f:
-            meta_old = json.load(f)
-    except Exception:
-        return False, {}, {}, {}, {}
+    def _load_one(kind: ResourceKind) -> Optional[object]:
+        meta_path = cache_dir / f"meta_loader_{kind}.json"
+        pkl_path = cache_dir / f"all_{kind}.pkl"
 
-    if not _meta_matches(meta_old, meta_current):
-        return False, {}, {}, {}, {}
+        if not meta_path.exists() or not pkl_path.exists():
+            return None
 
-    # If we’re here, metadata matches: try to load pickles
-    try:
-        all_stats_path  = cache_dir / "all_stats.pkl"
-        all_dloops_path = cache_dir / "all_dloops.pkl"
-        all_ecdf_path   = cache_dir / "all_ecdf.pkl"
-        all_dlc_path    = cache_dir / "all_dlc.pkl"
+        try:
+            with meta_path.open("r", encoding="utf-8") as f:
+                meta_old = json.load(f)
+        except Exception:
+            return None
 
-        all_stats  = pickle.load(all_stats_path.open("rb"))  if all_stats_path.exists()  else {}
-        all_dloops = pickle.load(all_dloops_path.open("rb")) if all_dloops_path.exists() else {}
-        all_ecdf   = pickle.load(all_ecdf_path.open("rb"))   if all_ecdf_path.exists()   else {}
-        all_dlc    = pickle.load(all_dlc_path.open("rb"))    if all_dlc_path.exists()    else {}
+        if not _meta_matches(meta_old, meta_current):
+            return None
 
-        return True, all_dlc, all_ecdf, all_stats, all_dloops
+        try:
+            with pkl_path.open("rb") as f:
+                return pickle.load(f)
+        except Exception:
+            return None
 
-    except Exception:
-        # Any issue => ignore cache
-        return False, {}, {}, {}, {}
+    loaded_kinds: set[ResourceKind] = set()
+
+    if "stats" in what:
+        obj_stats = _load_one("stats")
+        if obj_stats is not None:
+            all_stats = obj_stats
+            loaded_kinds.add("stats")
+
+    if "dloops" in what:
+        obj_dloops = _load_one("dloops")
+        if obj_dloops is not None:
+            all_dloops = obj_dloops
+            loaded_kinds.add("dloops")
+
+    if "ecdf" in what:
+        obj_ecdf = _load_one("ecdf")
+        if obj_ecdf is not None:
+            all_ecdf = obj_ecdf
+            loaded_kinds.add("ecdf")
+
+    if "dlc" in what:
+        obj_dlc = _load_one("dlc")
+        if obj_dlc is not None:
+            all_dlc = obj_dlc
+            loaded_kinds.add("dlc")
+
+    # cache_ok only if *every* requested kind has been loaded
+    cache_ok = all(kind in loaded_kinds for kind in what)
+
+    return cache_ok, all_dlc, all_ecdf, all_stats, all_dloops
 
 
 def save_cache(
@@ -130,27 +152,40 @@ def save_cache(
     all_stats: dict[int, pd.DataFrame],
     all_dloops: dict[int, pd.DataFrame],
 ) -> None:
-    """Write metadata and pickles to disk."""
-    cache_dir.mkdir(parents=True, exist_ok=True)
+    os.makedirs(cache_dir, exist_ok=True)
 
-    meta_path        = cache_dir / "meta_loader.json"
-    all_stats_path   = cache_dir / "all_stats.pkl"
-    all_dloops_path  = cache_dir / "all_dloops.pkl"
-    all_ecdf_path    = cache_dir / "all_ecdf.pkl"
-    all_dlc_path     = cache_dir / "all_dlc.pkl"
+    def _atomic_json(obj: dict, path: Path) -> None:
+        tmp = path.with_suffix(path.suffix + ".tmp")
+        with tmp.open("w", encoding="utf-8") as f:
+            json.dump(obj, f, indent=2, sort_keys=True)
+        tmp.replace(path)
 
-    with meta_path.open("w", encoding="utf-8") as f:
-        json.dump(meta, f, indent=2, sort_keys=True)
+    def _atomic_pickle(obj: object, path: Path) -> None:
+        tmp = path.with_suffix(path.suffix + ".tmp")
+        with tmp.open("wb") as f:
+            pickle.dump(obj, f, protocol=pickle.HIGHEST_PROTOCOL)
+        tmp.replace(path)
 
-    # Use highest protocol for speed + compactness
-    with all_stats_path.open("wb") as f:
-        pickle.dump(all_stats, f, protocol=pickle.HIGHEST_PROTOCOL)
-    with all_dloops_path.open("wb") as f:
-        pickle.dump(all_dloops, f, protocol=pickle.HIGHEST_PROTOCOL)
-    with all_ecdf_path.open("wb") as f:
-        pickle.dump(all_ecdf, f, protocol=pickle.HIGHEST_PROTOCOL)
-    with all_dlc_path.open("wb") as f:
-        pickle.dump(all_dlc, f, protocol=pickle.HIGHEST_PROTOCOL)
+    # stats
+    if all_stats:
+        _atomic_json(meta, cache_dir / "meta_loader_stats.json")
+        _atomic_pickle(all_stats, cache_dir / "all_stats.pkl")
+
+    # dloops
+    if all_dloops:
+        _atomic_json(meta, cache_dir / "meta_loader_dloops.json")
+        _atomic_pickle(all_dloops, cache_dir / "all_dloops.pkl")
+
+    # ecdf
+    if all_ecdf:
+        _atomic_json(meta, cache_dir / "meta_loader_ecdf.json")
+        _atomic_pickle(all_ecdf, cache_dir / "all_ecdf.pkl")
+
+    # dlc
+    if all_dlc:
+        _atomic_json(meta, cache_dir / "meta_loader_dlc.json")
+        _atomic_pickle(all_dlc, cache_dir / "all_dlc.pkl")
+
 
 # ---------------------------------------------------------------------
 # Core loader
@@ -451,11 +486,6 @@ def load(
     filament     = yaml_cfg["filament"]["name"]
     donors       = [don["name"] for don in yaml_cfg.get("donors", [])]
 
-    print(f"  filament   : {filament}")
-    print(f"  donors     : {donors}")
-    print(f"  n_cells    : {n_cells}")
-    print(f"  timepoints : {n_timepoints}")
-
     # Use only actually available UIDs
     sim_ids: List[int] = sorted(avail_uids)
     if not sim_ids:
@@ -484,28 +514,28 @@ def load(
         filament=filament,
         donors=donors,
         sim_ids=sim_ids,
-        what=what,
     )
 
-    all_dlc     : dict[int, dict[str, dict[int, np.ndarray]]] = {}
-    all_ecdf    : dict[int, dict[str, np.ndarray]] = {}
-    all_stats   : dict[int, pd.DataFrame] = {}
-    all_dloops  : dict[int, pd.DataFrame] = {}
-    results     : List[Tuple[int, bool, Optional[str]]] = []
-    n_ok        : int = 0
+    all_dlc    : dict[int, dict[str, dict[int, np.ndarray]]] = {}
+    all_ecdf   : dict[int, dict[str, np.ndarray]] = {}
+    all_stats  : dict[int, pd.DataFrame] = {}
+    all_dloops : dict[int, pd.DataFrame] = {}
+    results    : List[Tuple[int, bool, Optional[str]]] = []
+    n_ok       : int = 0
 
     cache_ok = False
     if use_cache:
         cache_ok, all_dlc, all_ecdf, all_stats, all_dloops = try_load_cache(
             cache_dir=CACHE_DIR,
             meta_current=meta_current,
+            what=what,
         )
 
     if cache_ok:
-        print("[CACHE] Valid cache found, skipping re-load from NPZ/TSV.")
-        n_ok = len(sim_ids)
+        print("[CACHE] Valid cache found for requested resources, skipping re-load from NPZ/TSV.")
+        n_ok = n_total
     else:
-        print("[CACHE] No valid cache, loading from NPZ/TSV…")
+        print("[CACHE] No valid cache for requested resources, loading from NPZ/TSV...")
 
         worker = partial(
             worker_load_simulation_data,
@@ -545,7 +575,7 @@ def load(
                     print(f"[WARN] UID {uid}: {err}")
 
         if use_cache:
-            print("[CACHE] Saving cache to disk…")
+            print("[CACHE] Saving cache to disk...")
             save_cache(
                 cache_dir=CACHE_DIR,
                 meta=meta_current,
@@ -560,31 +590,36 @@ def load(
 
     # Build a metadata dict you can pass around
     meta = {
-        "batch_dir"     : batch_dir,
-        "params_path"   : params_path,
-        "yaml_path"     : yaml_path,
-        "filament"      : filament,
-        "donors"        : donors,
-        "n_cells"       : n_cells,
-        "n_timepoints"  : n_timepoints,
-        "sim_ids"       : sim_ids,
-        "what"          : list(what),
-        "strict"        : strict,
+        "batch_dir"    : batch_dir,
+        "params_path"  : params_path,
+        "yaml_path"    : yaml_path,
+        "filament"     : filament,
+        "donors"       : donors,
+        "n_cells"      : n_cells,
+        "n_timepoints" : n_timepoints,
+        "sim_ids"      : sim_ids,
+        "what"         : list(what),
+        "strict"       : strict,
     }
 
     return meta, all_dlc, all_ecdf, all_stats, all_dloops, results
 
 if __name__ == "__main__":
-    # -------- EDIT THESE CONSTANTS AS YOU LIKE --------
+
     BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-12-08-15-00-28"
-    WHAT: List[ResourceKind] = ["dlc", "ecdf", "stats", "dloops"]
+    WHAT: List[ResourceKind] = [
+        "dlc",
+        "ecdf",
+        "stats",
+        "dloops"
+    ]
     STRICT = True             # False = allow partial loading
     WORKERS: Optional[int] = 16
-    LIMIT: Optional[int] = None   # e.g. 100 to test only first 100 sims
+    LIMIT: Optional[int] = None
     USE_CACHE: bool = True
     # --------------------------------------------------
 
-    meta, all_dlc, all_ecdf, all_stats, all_dloops, results = load(
+    meta, res_all_dlc, res_all_ecdf, res_all_stats, res_all_dloops, results_all = load(
         batch_dir=BATCH_DIR,
         what=WHAT,
         strict=STRICT,
