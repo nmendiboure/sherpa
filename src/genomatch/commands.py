@@ -424,7 +424,6 @@ class Aggregate(AbstractCommand):
 
             format_ = self.args["--format"]
             force = self.args["--force"]
-            savez = self.args["--savez"]
         else:
             simu, crosslinkers, plots_list, format_, force = [None] * 5
 
