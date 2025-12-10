@@ -70,7 +70,7 @@ os.environ.setdefault("MKL_NUM_THREADS", "1")
 
 def make_parallel_plan(
     n_threads: int,
-    parallel_mode: Literal["across", "within", "auto"] = "across",
+    parallel_mode: str | Literal["across", "within", "auto"] = "across",
     *,
     perm_share: float = 0.0,
 ) -> Dict[str, int]:
