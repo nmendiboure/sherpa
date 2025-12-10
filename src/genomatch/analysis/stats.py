@@ -819,13 +819,13 @@ def main(
 
 if __name__ == "__main__":
     # Example usage: edit these constants and run the script.
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-12-08-15-00-28"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-12-10/M"
 
     OUTPUT_DIR = BATCH_DIR + "/analysis/statistics"
     FIGURE_FORMAT = "png"
-    N_THREADS = 8
+    N_THREADS = 12
 
-    DO_HEATMAPS = False
+    DO_HEATMAPS = True
     PAIRS_TO_PLOT = [
         ("kon", "koff1"),
         ("kre", "koff2"),
@@ -853,10 +853,3 @@ if __name__ == "__main__":
         anova_max_total_cells=1_000_000,
         anova_max_per_uid=200,
     )
-
-    # ---------------------------------------------------------------------
-    # Shuffled long-format dataframe builder
-    # ---------------------------------------------------------------------
-    #TODO : USE THE FUNCTION ABOVE.
-
-
