@@ -195,7 +195,7 @@ def process_single_stats(
     # Get dloop stats
     # ----------------
 
-    df_dloops_aggr = df_stats.loc[[c for c in df_stats.index if "dloop" in c]]
+    df_dloops_aggr = df_stats.loc[[c for c in df_stats.index if "dloop" in c or "association" in c]]
     df_dloops_aggr = df_dloops_aggr.astype(float)
     df_dloops_aggr.replace([np.inf, -np.inf, float("inf"), "inf", 0.0], np.nan, inplace=True)
 
@@ -214,34 +214,34 @@ def process_single_stats(
 
     if n_cells_making_dloop > 0:
         # Quantities
-        vals_n_dloops = _get_vals(df_dloops_aggr, "n_dloops")
-        vals_n_hom_dloops = _get_vals(df_dloops_aggr, "n_homologous_dloops")
-        vals_n_het_dloops = _get_vals(df_dloops_aggr, "n_heterologous_dloops")
+        vals_n_dloops                       = _get_vals(df_dloops_aggr, "n_dloops")
+        vals_n_hom_dloops                   = _get_vals(df_dloops_aggr, "n_homologous_dloops")
+        vals_n_het_dloops                   = _get_vals(df_dloops_aggr, "n_heterologous_dloops")
 
-        n_dloops = _safe_sum(vals_n_dloops)
-        n_homologous_dloops = _safe_sum(vals_n_hom_dloops)
-        n_heterologous_dloops = _safe_sum(vals_n_het_dloops)
+        n_dloops                            = _safe_sum(vals_n_dloops)
+        n_homologous_dloops                 = _safe_sum(vals_n_hom_dloops)
+        n_heterologous_dloops               = _safe_sum(vals_n_het_dloops)
 
-        n_cells_making_homologous_dloop = len(cells_making_homologous_dloop)
-        n_cells_making_heterologous_dloop = len(cells_making_heterologous_dloop)
+        n_cells_making_homologous_dloop     = len(cells_making_homologous_dloop)
+        n_cells_making_heterologous_dloop   = len(cells_making_heterologous_dloop)
 
         # Rates
-        rate_n_homologous_dloops = (n_homologous_dloops / n_dloops * 100) if n_dloops > 0 else 0.0
-        rate_n_heterologous_dloops = (n_heterologous_dloops / n_dloops * 100) if n_dloops > 0 else 0.0
-        rate_cell_making_dloop = (n_cells_making_dloop / n_cells * 100) if n_cells > 0 else 0.0
-        rate_cell_making_homologous_dloop = (n_cells_making_homologous_dloop / n_cells * 100) if n_cells > 0 else 0.0
-        rate_cell_making_heterologous_dloop = (
-            n_cells_making_heterologous_dloop / n_cells * 100
-        ) if n_cells > 0 else 0.0
+        rate_n_homologous_dloops            = (n_homologous_dloops / n_dloops * 100) if n_dloops > 0 else 0.0
+        rate_n_heterologous_dloops          = (n_heterologous_dloops / n_dloops * 100) if n_dloops > 0 else 0.0
+        rate_cell_making_dloop              = (n_cells_making_dloop / n_cells * 100) if n_cells > 0 else 0.0
+        rate_cell_making_homologous_dloop   = (n_cells_making_homologous_dloop / n_cells * 100) if n_cells > 0 else 0.0
+        rate_cell_making_heterologous_dloop = (n_cells_making_heterologous_dloop / n_cells * 100) if n_cells > 0 else 0.0
 
         # Averages
-        avg_dloop_size = _safe_stat(df_dloops_details.get("size", []), np.nanmean)
-        avg_homologous_dloop_size = _safe_stat(df_dloops_details_hom.get("size", []), np.nanmean)
+        avg_dloop_size              = _safe_stat(df_dloops_details.get("size", []), np.nanmean)
+        avg_homologous_dloop_size   = _safe_stat(df_dloops_details_hom.get("size", []), np.nanmean)
         avg_heterologous_dloop_size = _safe_stat(df_dloops_details_het.get("size", []), np.nanmean)
 
-        avg_dloop_stay = _safe_stat(df_dloops_details.get("period", []), np.nanmean)
-        avg_t_1st_dloop = _safe_stat(_get_vals(df_dloops_aggr, "t_1st_dloop"), np.nanmean)
-        avg_t_1st_homologous_dloop = _safe_stat(
+        avg_dloop_stay              = _safe_stat(df_dloops_details.get("period", []), np.nanmean)
+        avg_time_to_dloop           = _safe_stat(df_dloops_details.get("time_to_dloop", []), np.nanmean)
+        avg_t_1st_association       = _safe_stat(_get_vals(df_dloops_aggr, "t_1st_association"), np.nanmean)
+        avg_t_1st_dloop             = _safe_stat(_get_vals(df_dloops_aggr, "t_1st_dloop"), np.nanmean)
+        avg_t_1st_homologous_dloop  = _safe_stat(
             _get_vals(df_dloops_aggr, "t_1st_homologous_dloop"),
             np.nanmean,
         )
@@ -254,46 +254,6 @@ def process_single_stats(
         avg_n_dloop_per_cell = (n_dloops / n_cells) if n_cells > 0 else 0.0
         avg_n_homologous_dloop_per_cell = (n_homologous_dloops / n_cells) if n_cells > 0 else 0.0
         avg_n_heterologous_dloop_per_cell = (n_heterologous_dloops / n_cells) if n_cells > 0 else 0.0
-
-        # Standard deviations
-        std_n_dloop_per_cell = _safe_stat(vals_n_dloops, np.nanstd)
-        std_n_homologous_dloop_per_cell = _safe_stat(vals_n_hom_dloops, np.nanstd)
-        std_n_heterologous_dloop_per_cell = _safe_stat(vals_n_het_dloops, np.nanstd)
-
-        std_dloop_size = _safe_stat(df_dloops_details.get("size", []), np.nanstd)
-        std_homologous_dloop_size = _safe_stat(df_dloops_details_hom.get("size", []), np.nanstd)
-        std_heterologous_dloop_size = _safe_stat(df_dloops_details_het.get("size", []), np.nanstd)
-
-        std_dloop_stay = _safe_stat(df_dloops_details.get("period", []), np.nanstd)
-        std_t_1st_dloop = _safe_stat(_get_vals(df_dloops_aggr, "t_1st_dloop"), np.nanstd)
-        std_t_1st_homologous_dloop = _safe_stat(
-            _get_vals(df_dloops_aggr, "t_1st_homologous_dloop"),
-            np.nanstd,
-        )
-        std_t_1st_heterologous_dloop = _safe_stat(
-            _get_vals(df_dloops_aggr, "t_1st_heterologous_dloop"),
-            np.nanstd,
-        )
-
-        # Medians
-        median_n_dloop_per_cell = _safe_stat(vals_n_dloops, np.nanmedian)
-        median_n_homologous_dloop_per_cell = _safe_stat(vals_n_hom_dloops, np.nanmedian)
-        median_n_heterologous_dloop_per_cell = _safe_stat(vals_n_het_dloops, np.nanmedian)
-
-        median_dloop_size = _safe_stat(df_dloops_details.get("size", []), np.nanmedian)
-        median_homologous_dloop_size = _safe_stat(df_dloops_details_hom.get("size", []), np.nanmedian)
-        median_heterologous_dloop_size = _safe_stat(df_dloops_details_het.get("size", []), np.nanmedian)
-
-        median_dloop_stay = _safe_stat(df_dloops_details.get("period", []), np.nanmedian)
-        median_t_1st_dloop = _safe_stat(_get_vals(df_dloops_aggr, "t_1st_dloop"), np.nanmedian)
-        median_t_1st_homologous_dloop = _safe_stat(
-            _get_vals(df_dloops_aggr, "t_1st_homologous_dloop"),
-            np.nanmedian,
-        )
-        median_t_1st_heterologous_dloop = _safe_stat(
-            _get_vals(df_dloops_aggr, "t_1st_heterologous_dloop"),
-            np.nanmedian,
-        )
 
         dloop_summary = {
             "n_cells_making_dloop": n_cells_making_dloop,
@@ -311,29 +271,11 @@ def process_single_stats(
             "avg_homologous_dloop_size": avg_homologous_dloop_size,
             "avg_heterologous_dloop_size": avg_heterologous_dloop_size,
             "avg_dloop_stay": avg_dloop_stay,
+            "avg_t_1st_association": avg_t_1st_association,
             "avg_t_1st_dloop": avg_t_1st_dloop,
+            "avg_time_to_dloop": avg_time_to_dloop,
             "avg_t_1st_homologous_dloop": avg_t_1st_homologous_dloop,
             "avg_t_1st_heterologous_dloop": avg_t_1st_heterologous_dloop,
-            "std_n_dloop_per_cell": std_n_dloop_per_cell,
-            "std_n_homologous_dloop_per_cell": std_n_homologous_dloop_per_cell,
-            "std_n_heterologous_dloop_per_cell": std_n_heterologous_dloop_per_cell,
-            "std_dloop_size": std_dloop_size,
-            "std_homologous_dloop_size": std_homologous_dloop_size,
-            "std_heterologous_dloop_size": std_heterologous_dloop_size,
-            "std_dloop_stay": std_dloop_stay,
-            "std_t_1st_dloop": std_t_1st_dloop,
-            "std_t_1st_homologous_dloop": std_t_1st_homologous_dloop,
-            "std_t_1st_heterologous_dloop": std_t_1st_heterologous_dloop,
-            "median_n_dloop_per_cell": median_n_dloop_per_cell,
-            "median_n_homologous_dloop_per_cell": median_n_homologous_dloop_per_cell,
-            "median_n_heterologous_dloop_per_cell": median_n_heterologous_dloop_per_cell,
-            "median_dloop_size": median_dloop_size,
-            "median_homologous_dloop_size": median_homologous_dloop_size,
-            "median_heterologous_dloop_size": median_heterologous_dloop_size,
-            "median_dloop_stay": median_dloop_stay,
-            "median_t_1st_dloop": median_t_1st_dloop,
-            "median_t_1st_homologous_dloop": median_t_1st_homologous_dloop,
-            "median_t_1st_heterologous_dloop": median_t_1st_heterologous_dloop,
         }
 
         # --- Per-donor summary (safe) ---
@@ -353,14 +295,7 @@ def process_single_stats(
             # Averages
             d_avg_dloop_size = _safe_stat(sub_df.get("size", []), np.nanmean)
             d_avg_t_1st_dloop = _safe_stat(vals_d_t1, np.nanmean)
-
-            # Standard deviations
-            d_std_dloop_size = _safe_stat(sub_df.get("size", []), np.nanstd)
-            d_std_t_1st_dloop = _safe_stat(vals_d_t1, np.nanstd)
-
-            # Medians
-            d_median_dloop_size = _safe_stat(sub_df.get("size", []), np.nanmedian)
-            d_median_t_1st_dloop = _safe_stat(vals_d_t1, np.nanmedian)
+            d_avg_t_1st_association = _safe_stat(_get_vals(df_dloops_aggr, f"{d}_t_1st_association"), np.nanmean)
 
             # Fill summary dict
             dloop_summary[f"{d}_n_dloops"] = n_dloops_on_d
@@ -368,10 +303,8 @@ def process_single_stats(
             dloop_summary[f"{d}_rate_cell_making_dloop"] = d_rate_cell_making_dloop
             dloop_summary[f"avg_{d}_dloop_size"] = d_avg_dloop_size
             dloop_summary[f"avg_{d}_t_1st_dloop"] = d_avg_t_1st_dloop
-            dloop_summary[f"std_{d}_dloop_size"] = d_std_dloop_size
-            dloop_summary[f"std_{d}_t_1st_dloop"] = d_std_t_1st_dloop
-            dloop_summary[f"median_{d}_dloop_size"] = d_median_dloop_size
-            dloop_summary[f"median_{d}_t_1st_dloop"] = d_median_t_1st_dloop
+            dloop_summary[f"avg_{d}_t_1st_association"] = d_avg_t_1st_association
+
 
         # Do the rounding once, outside the loop
         dloop_res.update(
@@ -424,8 +357,6 @@ def process_single_stats(
                 n_cells_do_heterologous_recomb / n_cells * 100
             ) if n_cells > 0 else 0.0,
             "avg_t_recomb": _safe_stat(t_recomb_vals, np.nanmean),
-            "std_t_recomb": _safe_stat(t_recomb_vals, np.nanstd),
-            "median_t_recomb": _safe_stat(t_recomb_vals, np.nanmedian),
         }
 
         # Per-donor recomb rates (count cells with recomb_donor == d)
@@ -894,7 +825,7 @@ if __name__ == "__main__":
     FIGURE_FORMAT = "png"
     N_THREADS = 8
 
-    DO_HEATMAPS = True
+    DO_HEATMAPS = False
     PAIRS_TO_PLOT = [
         ("kon", "koff1"),
         ("kre", "koff2"),
