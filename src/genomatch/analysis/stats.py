@@ -579,14 +579,16 @@ def compute_stats_from_dicts(
     df_params: pd.DataFrame,
     num_workers: int,
     plot_format: str,
-    df_dloop_output_name: str,
-    df_recomb_output_name: str,
+    df_summary_output_name: str,
     pairs_to_plot: List[Tuple[str, str]] | None = None,
     heatmap_output_dir: str | None = None,
     heatmap_dpi: int = 200,
-) -> Tuple[pd.DataFrame, pd.DataFrame]:
+) -> pd.DataFrame:
     """
     Main stats routine that expects pre-loaded stats and dloops dictionaries.
+
+    It computes dloop and recombination summary metrics per UID, merges them
+    into a single record per UID, and writes a unified stats_summary table.
     """
 
     # --- align by uid ---
@@ -609,7 +611,7 @@ def compute_stats_from_dicts(
         )
     if not common_uids:
         print("[ERROR] No common uid between stats_dict and dloops_dict.", flush=True)
-        return pd.DataFrame(), pd.DataFrame()
+        return pd.DataFrame()
 
     # Initialize dictionaries to store the results.
     res_dloop: Dict[int, dict] = {}
@@ -647,81 +649,88 @@ def compute_stats_from_dicts(
             except Exception as e:
                 print(f"[STATS] A simulation failed to process with error: {e}")
 
-    # Rank and build summary dataframes
-    df_dloop_summary = utils.rank_simulations(
-        records=res_dloop,
+    # ------------------------------------------------------------------
+    # Merge dloop + recomb summaries into a single record per UID
+    # ------------------------------------------------------------------
+    res_all: Dict[int, dict] = {}
+    for uid in common_uids:
+        combined: dict = {}
+        # Parameters + dloop metrics
+        if uid in res_dloop:
+            combined.update(res_dloop[uid])
+        # Recomb metrics (keys are distinct from dloop metrics)
+        if uid in res_recomb:
+            combined.update(res_recomb[uid])
+
+        if combined:
+            res_all[uid] = combined
+
+    if not res_all:
+        print("[STATS] No summary records were produced.", flush=True)
+        return pd.DataFrame()
+
+    # Rank simulations using a primary criterion (dloop-based by default)
+    df_summary = utils.rank_simulations(
+        records=res_all,
         criteria=[
             ("avg_n_dloop_per_cell", "descending"),
         ],
     )
 
-    df_recomb_summary = utils.rank_simulations(
-        records=res_recomb,
-        criteria=[
-            ("rate_n_recomb", "descending"),
-        ],
-    )
-
-    # Save results
+    # Save unified summary table
     os.makedirs(output_dir, exist_ok=True)
-    df_dloop_full_path = os.path.join(output_dir, df_dloop_output_name)
-    df_recomb_full_path = os.path.join(output_dir, df_recomb_output_name)
-    df_dloop_summary.to_csv(df_dloop_full_path, sep="\t", index=True)
-    df_recomb_summary.to_csv(df_recomb_full_path, sep="\t", index=True)
+    df_summary_full_path = os.path.join(output_dir, df_summary_output_name)
+    df_summary.to_csv(df_summary_full_path, sep="\t", index=True)
+    print(f"[STATS] Wrote unified stats summary: {df_summary_full_path}", flush=True)
 
     # ----------------------
-    # Plot heatmaps
+    # Plot heatmaps (from unified summary)
     # ----------------------
     if not pairs_to_plot:
-        return df_dloop_summary, df_recomb_summary
+        return df_summary
 
     if heatmap_output_dir is None:
         heatmap_output_dir = os.path.join(output_dir, "plots", "stats_heatmaps")
 
-    datasets_for_heatmaps = [
-        (df_dloop_summary, "dloop", heatmap_output_dir),
-        (df_recomb_summary, "recombination", heatmap_output_dir),
-    ]
+    metrics_to_plot = detect_metric_columns(df=df_summary, df_params=df_params, donors=donors)
 
-    for df_summary, label, out_dir in datasets_for_heatmaps:
-        metrics_to_plot = detect_metric_columns(df=df_summary, df_params=df_params, donors=donors)
+    if not metrics_to_plot:
+        print(
+            "[WARN] No metrics selected for heatmap plotting; skipping stats heatmaps.",
+            flush=True,
+        )
+        return df_summary
 
-        if not metrics_to_plot:
+    os.makedirs(heatmap_output_dir, exist_ok=True)
+
+    print(
+        f"[INFO] Generating heatmaps for {len(metrics_to_plot)} metric(s).",
+        flush=True,
+    )
+    print(
+        f"[INFO] Parameter pairs used for stats heatmaps: {pairs_to_plot}",
+        flush=True,
+    )
+
+    for metric in metrics_to_plot:
+        print(f"[INFO]   -> Heatmaps for metric: {metric}", flush=True)
+        try:
+            make_heatmaps_for_metric(
+                df=df_summary,
+                metric=metric,
+                param_pairs=pairs_to_plot,
+                out_dir=heatmap_output_dir,
+                dpi=heatmap_dpi,
+                plot_format=plot_format,
+            )
+        except KeyError as e:
             print(
-                f"[WARN] No {label} metrics selected for heatmap plotting; skipping {label} heatmaps.",
+                f"[WARN] Skipping metric '{metric}' due to missing parameter column: {e}",
                 flush=True,
             )
-            continue
 
-        os.makedirs(out_dir, exist_ok=True)
+    return df_summary
 
-        print(
-            f"[INFO] Generating heatmaps for {len(metrics_to_plot)} {label} metric(s).",
-            flush=True,
-        )
-        print(
-            f"[INFO] Parameter pairs used for {label} heatmaps: {pairs_to_plot}",
-            flush=True,
-        )
-
-        for metric in metrics_to_plot:
-            print(f"[INFO]   -> Heatmaps for {label} metric: {metric}", flush=True)
-            try:
-                make_heatmaps_for_metric(
-                    df=df_summary,
-                    metric=metric,
-                    param_pairs=pairs_to_plot,
-                    out_dir=out_dir,
-                    dpi=heatmap_dpi,
-                    plot_format=plot_format,
-                )
-            except KeyError as e:
-                print(
-                    f"[WARN] Skipping {label} metric '{metric}' due to missing parameter column: {e}",
-                    flush=True,
-                )
-
-    return df_dloop_summary, df_recomb_summary
 
 
 # ---------------------------------------------------------------------
@@ -805,17 +814,11 @@ def main(
     analysis_dir.mkdir(parents=True, exist_ok=True)
     plots_dir.mkdir(parents=True, exist_ok=True)
 
-    df_stats_dloops_name = "stats_dloop_summary.tsv"
-    df_stats_recomb_name = "stats_recomb_summary.tsv"
+    df_stats_summary_name = "stats_summary.tsv"
 
     # Default pairs if heatmaps requested but none provided
     if do_heatmaps and not pairs_to_plot:
-        pairs_to_plot = [
-            ("kon", "koff1"),
-            ("kre", "koff2"),
-            ("kjump", "reset_lvl"),
-            ("n_rad54", "n_rdh54"),
-        ]
+        pairs_to_plot = []
 
     if not do_heatmaps:
         pairs_for_core = None
@@ -823,7 +826,8 @@ def main(
         pairs_for_core = pairs_to_plot
 
     print("[STATS] Computing dloop and recombination summaries...")
-    compute_stats_from_dicts(
+    print("[STATS] Computing unified dloop + recombination summaries...")
+    df_summary = compute_stats_from_dicts(
         stats_dict=all_stats,
         dloops_dict=all_dloops,
         n_cells=n_cells,
@@ -833,8 +837,7 @@ def main(
         df_params=df_params,
         num_workers=n_threads,
         plot_format=figure_format,
-        df_dloop_output_name=df_stats_dloops_name,
-        df_recomb_output_name=df_stats_recomb_name,
+        df_summary_output_name=df_stats_summary_name,
         pairs_to_plot=pairs_for_core,
         heatmap_output_dir=str(plots_dir),
         heatmap_dpi=heatmap_dpi,
@@ -888,10 +891,10 @@ if __name__ == "__main__":
     BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-12-08-15-00-28"
 
     OUTPUT_DIR = BATCH_DIR + "/analysis/statistics"
-    FIGURE_FORMAT = "pdf"
+    FIGURE_FORMAT = "png"
     N_THREADS = 8
 
-    DO_HEATMAPS = False
+    DO_HEATMAPS = True
     PAIRS_TO_PLOT = [
         ("kon", "koff1"),
         ("kre", "koff2"),
