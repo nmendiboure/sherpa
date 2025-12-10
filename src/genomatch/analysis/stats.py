@@ -21,6 +21,31 @@ import genomatch.utils as utils
 # ---------------------------------------------------------------------
 
 
+def _compute_subsample_size(
+    n_sims: int,
+    user_n: Optional[int],
+    max_total_cells: int = 1_000_000,
+    max_per_uid: int = 200,
+) -> int:
+    """
+    Decide how many cells to subsample per UID.
+
+    - First compute an automatic cap so that n_sims * s <= max_total_cells,
+      but not more than max_per_uid.
+    - Then, if user_n is provided, we take min(user_n, auto_cap).
+    """
+    n_sims = max(1, int(n_sims))
+
+    # Automatic protective cap per UID
+    auto_cap = max(1, min(int(max_total_cells / n_sims), max_per_uid))
+
+    if user_n is None:
+        return auto_cap
+
+    # Respect both user's wish and the protective cap
+    return max(1, min(int(user_n), auto_cap))
+
+
 def _get_vals(df: pd.DataFrame, key: str) -> np.ndarray:
     if key in df.index:
         return pd.to_numeric(df.loc[key, :], errors="coerce").to_numpy(dtype=float)
@@ -43,14 +68,16 @@ def build_shuffled_df(
     stats_dict: dict[int, pd.DataFrame],
     changing_params: Iterable[str],
     df_params: pd.DataFrame,
+    *,
     n_sample: int | None = None,
+    row_keyword: str = "dloop",
+    random_state: int = 42,
 ) -> pd.DataFrame:
     """
-    Build a long-format shuffled dataframe of per-cell dloop metrics
-    across all simulations, with parameters broadcast to each row.
-
-    Note: this function focuses on rows whose index contains 'dloop'.
+    Build a long-format dataframe of per-cell metrics across all simulations,
+    with parameters broadcast to each row.
     """
+
     # Prepare a fast lookup of parameters per uid
     param_cols = list(changing_params)
     params_lookup = (
@@ -60,42 +87,52 @@ def build_shuffled_df(
         .set_index("uid")
     )
 
+    rng = np.random.default_rng(random_state)
+
     frames: list[pd.DataFrame] = []
 
     for uid, df in stats_dict.items():
-        # Keep only rows whose index contains 'dloop'
-        if df.index.dtype == object:
-            mask = pd.Series(df.index, index=df.index, dtype="object").str.contains("dloop", na=False)
-            sub = df.loc[mask]
-        else:
-            # Fallback if index is not object-like
-            sub = df.loc[[i for i in df.index if isinstance(i, str) and "dloop" in i]]
-
-        if sub.empty:
+        # Select only metric rows whose index contains the keyword
+        # (cheap Python loop: index is small compared to #cells)
+        row_labels = [
+            idx for idx in df.index
+            if isinstance(idx, str) and row_keyword in idx
+        ]
+        if not row_labels:
             continue
+
+        sub = df.loc[row_labels]
 
         # Clean inf to NaN (columnwise ops are fast)
         sub = sub.replace([np.inf, -np.inf, float("inf"), "inf"], np.nan)
 
+        # Optional subsampling on *columns* (cells) before transpose
+        cols = sub.columns.to_numpy()
+        n_cells_uid = cols.size
+
+        if n_sample is not None and n_cells_uid > n_sample:
+            # Sample columns (cells) without replacement
+            idx_keep = rng.choice(n_cells_uid, size=n_sample, replace=False)
+            cols_keep = cols[idx_keep]
+            sub = sub.loc[:, cols_keep]
+
         # Transpose once: cells become rows, metrics become columns
         sub = sub.T  # index = cell_id, columns = metrics
-
-        # Optional cell subsampling
-        if n_sample is not None and len(sub) > n_sample:
-            sub = sub.sample(n=n_sample, random_state=42)
 
         # Add uid and cell_id as regular columns
         sub = sub.reset_index().rename(columns={"index": "cell_id"})
         sub.insert(0, "uid", int(uid))
 
         # Broadcast parameters to all rows of this uid
-        if uid in params_lookup.index:
-            row_params = params_lookup.loc[[uid]].astype(float)
-            for c in param_cols:
-                sub[c] = float(row_params.at[uid, c])
-        else:
+        if uid not in params_lookup.index:
             # If this uid is missing from df_params, skip gracefully
             continue
+
+        row_params = params_lookup.loc[[uid]]
+        for c in param_cols:
+            # Avoid repeated astype per uid; cast once
+            val = float(row_params[c].iloc[0])
+            sub[c] = val
 
         frames.append(sub)
 
@@ -104,12 +141,24 @@ def build_shuffled_df(
 
     out = pd.concat(frames, ignore_index=True)
 
-    # Convert any leftover object columns to numeric when possible (non-destructive)
+    # Convert any leftover object columns to numeric when possible
     for c in out.columns:
         if out[c].dtype == object:
-            out[c] = pd.to_numeric(out[c])
+            sample = out[c].iloc[:10]
+            try:
+                pd.to_numeric(sample)
+            except Exception:
+                continue  # definitely not numeric-able
+
+            # Looks numeric, try whole column
+            try:
+                out[c] = pd.to_numeric(out[c])
+            except Exception:
+                pass
 
     return out
+
+
 
 
 # ---------------------------------------------------------------------
@@ -681,6 +730,12 @@ def main(
     do_heatmaps: bool = True,
     pairs_to_plot: Optional[List[Tuple[str, str]]] = None,
     heatmap_dpi: int = 200,
+
+    # --- Individual-cell subsampling for ANOVA ---
+    do_subsample_individual: bool = False,
+    anova_n_samples: Optional[int] = None,
+    anova_max_total_cells: int = 1_000_000,
+    anova_max_per_uid: int = 200,
 ) -> None:
     """
     High-level entry point to compute dloop and recombination stats for one batch.
@@ -778,6 +833,58 @@ def main(
     )
 
     print("[STATS] Done.")
+    # ------------------------------------------------------------------
+    # Optional: build sub-sampled individual-cell dataframes for ANOVA
+    # ------------------------------------------------------------------
+    if do_subsample_individual:
+        n_sims_loaded = len(all_stats)
+        if n_sims_loaded == 0:
+            print("[STATS] Subsampling skipped: no stats loaded.", flush=True)
+        else:
+            s = _compute_subsample_size(
+                n_sims=n_sims_loaded,
+                user_n=anova_n_samples,
+                max_total_cells=anova_max_total_cells,
+                max_per_uid=anova_max_per_uid,
+            )
+
+            print(
+                f"[STATS] Building sub-sampled individual-cell tables "
+                f"(~{s} cells per simulation, {n_sims_loaded} sims)…",
+                flush=True,
+            )
+
+            # DLOOPS
+            sub_dloop_path = analysis_dir / f"subsampled_{s}_individual_dloops.tsv"
+            df_sub_dloop = build_shuffled_df(
+                stats_dict=all_stats,
+                changing_params=changing_params.keys(),
+                df_params=df_params,
+                n_sample=s,
+                row_keyword="dloop",
+                random_state=42,
+            )
+            if df_sub_dloop.empty:
+                print("[STATS] WARNING: sub-sampled dloops dataframe is empty.", flush=True)
+            else:
+                df_sub_dloop.to_csv(sub_dloop_path, sep="\t", index=False)
+                print(f"[STATS] Wrote {len(df_sub_dloop):,} rows to {sub_dloop_path}", flush=True)
+
+            # RECOMB
+            sub_recomb_path = analysis_dir / f"subsampled_{s}_individual_recomb.tsv"
+            df_sub_recomb = build_shuffled_df(
+                stats_dict=all_stats,
+                changing_params=changing_params.keys(),
+                df_params=df_params,
+                n_sample=s,
+                row_keyword="recom",
+                random_state=1337,
+            )
+            if df_sub_recomb.empty:
+                print("[STATS] WARNING: sub-sampled recomb dataframe is empty.", flush=True)
+            else:
+                df_sub_recomb.to_csv(sub_recomb_path, sep="\t", index=False)
+                print(f"[STATS] Wrote {len(df_sub_recomb):,} rows to {sub_recomb_path}", flush=True)
 
 
 # ---------------------------------------------------------------------
@@ -792,7 +899,7 @@ if __name__ == "__main__":
     FIGURE_FORMAT = "pdf"
     N_THREADS = 8
 
-    DO_HEATMAPS = True
+    DO_HEATMAPS = False
     PAIRS_TO_PLOT = [
         ("kon", "koff1"),
         ("kre", "koff2"),
@@ -803,6 +910,10 @@ if __name__ == "__main__":
         ("rad54_footprint", "n_rdh54"),
     ]
 
+    # For ANOVA: target ~70 cells per UID, but capped automatically
+    DO_SUBSAMPLE_INDIVIDUAL = True
+    ANOVA_N_SAMPLES = 50
+
     main(
         batch_dir=BATCH_DIR,
         output_dir=OUTPUT_DIR,
@@ -811,6 +922,10 @@ if __name__ == "__main__":
         do_heatmaps=DO_HEATMAPS,
         pairs_to_plot=PAIRS_TO_PLOT,
         heatmap_dpi=200,
+        do_subsample_individual=DO_SUBSAMPLE_INDIVIDUAL,
+        anova_n_samples=ANOVA_N_SAMPLES,
+        anova_max_total_cells=1_000_000,
+        anova_max_per_uid=200,
     )
 
     # ---------------------------------------------------------------------
