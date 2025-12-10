@@ -19,7 +19,6 @@ from scipy.stats import qmc
 
 import genomatch.aggregate as ag
 import genomatch.analysis.compare as cp
-import genomatch.analysis.pipeline as pipe
 import genomatch.classes.donor as dn
 import genomatch.classes.filament as fl
 import genomatch.classes.genome as ge
@@ -445,120 +444,6 @@ class Aggregate(AbstractCommand):
 
         if RANK == 0:
             print(f"[CMD] :: [DONE ] : Aggregation completed.")
-
-
-class Analyse(AbstractCommand):
-    """
-    Run the full sensitivity pipeline on an existing batch of simulations.
-
-    Usage:
-        analyse -B BATCH_DIR -Y YAML --exp-dlc PATH --exp-dle PATH -t THREADS [-O OUTDIR] [-f FORMAT] [-c CROSSLINKERS...]
-
-    Arguments:
-        -B BATCH_DIR, --batch BATCH_DIR         Path to the batch directory to analyse
-
-        -Y YAML, --yaml YAML                    Path to the YAML sensitivity configuration file
-
-        -t THREADS, --threads THREADS           Number of threads to use for parallel computations [default: 4]
-
-        --exp-dlc PATH                          Path to experimental DLC file (.tsv/.csv)
-
-        --exp-dle PATH                          Path to experimental DLE file (.tsv/.csv)
-
-
-    Options:
-
-        -c CROSSLINKERS, --crosslinkers CROSSLINKERS    Crosslink density scales for DLC aggregated plots to test
-                                                        N.B. the provided items must have been computed as
-                                                        1D npz/npy array in the aggregated step.
-
-        -f FORMAT, --format FORMAT                      Format of the plots [default: png]
-
-        -O OUTDIR, --output OUTDIR                      Path to the output directory (overrides YAML)
-
-    """
-
-    def execute(self):
-        # Parse CLI
-        batch_dir = self.args["--batch"]
-        cfg_path  = self.args["--yaml"]
-        dlc_path  = self.args.get("--exp-dlc")
-        dle_path  = self.args.get("--exp-dle")
-        outdir    = self.args["--output"]
-        crosslinkers = [int(c) for c in self.args["--crosslinkers"]] if self.args["--crosslinkers"] else [250, 500, 750]
-
-        print(f"[CMD] :: [INFO ] : Crosslinkers to test: {crosslinkers}")
-
-        for p in [batch_dir, cfg_path, dlc_path, dle_path]:
-            ut.check_if_exists(p)
-
-        df_dlc = pd.read_csv(dlc_path, sep="\t")
-        df_dle = pd.read_csv(dle_path, sep="\t")
-
-        if outdir is None:
-            outdir = join(batch_dir, "sensitivity")
-
-        # Load YAML
-        with open(cfg_path, "r", encoding="utf-8") as f:
-            cfg = yaml.safe_load(f)
-
-        pipe.run(
-            batch_dir=batch_dir,
-            output_dir=outdir,
-            exp_dlc_df=df_dlc,
-            exp_dle_df=df_dle,
-            n_threads=int(self.args["--threads"]),
-            figure_format=self.args["--format"],
-            crosslinkers=crosslinkers,
-
-            do_calib_dlc=cfg["do_calib_dlc"],
-            do_calib_dle=cfg["do_calib_dle"],
-            do_stats=cfg["do_stats"],
-            do_plot_stats_pairs=cfg["do_plot_stats_pairs"],
-            do_sobol=cfg["do_sobol"],
-            do_anova=cfg["do_anova"],
-            do_gam=cfg["do_gam"],
-            do_ulm=cfg["do_ulm"],
-            do_create_new_yaml=cfg["do_create_new_yaml"],
-            do_summarize_impact=cfg["do_summarize_impact"],
-            do_rf_importance=cfg["do_rf_importance"],
-            rf_plot_pdp=cfg["do_rf_pdp_plots"],
-            rf_plot_shap=cfg["do_rf_shap_plots"],
-            rf_plot_heatmap=cfg["do_rf_heatmap_plots"],
-
-            anova_n_samples=cfg["anova_n_samples"],
-            calib_dlc_fit_method=cfg["calib_dlc_fit_method"],
-            calib_dlc_smoothing_k=cfg["calib_dlc_smoothing_k"],
-            calib_dlc_time_sd=cfg["calib_dlc_time_sd"],
-            calib_dlc_sd_floor=cfg["calib_dlc_sd_floor"],
-            calib_dlc_n_evals=cfg["calib_dlc_n_evals"],
-            calib_dlc_fit_degree=cfg["calib_dlc_fit_degree"],
-            calib_dle_sd_floor=cfg["calib_dle_sd_floor"],
-            rf_n_estimators=cfg["rf_n_estimators"],
-            rf_max_depth=cfg["rf_max_depth"],
-            rf_min_samples_leaf=cfg["rf_min_samples_leaf"],
-            rf_max_features_clf=cfg["rf_max_features_clf"],
-            rf_max_features_reg=cfg["rf_max_features_reg"],
-            rf_importance_max_features=cfg["rf_importance_max_features"],
-            rf_importance_method=cfg["rf_importance_method"],
-            rf_importance_n_repeats=cfg["rf_importance_n_repeats"],
-            rf_parallel_mode=cfg["rf_parallel_mode"],
-            rf_perm_share=cfg["rf_perm_share"],
-            rf_pdp_top_n=cfg["rf_pdp_top_n"],
-            rf_shap_n_samples=cfg["rf_shap_n_samples"],
-
-            surrogate_n_candidates=cfg["surrogate_n_candidates"],
-            surrogate_n_keep=cfg["surrogate_n_keep"],
-            surrogate_class_threshold_dlc=cfg["surrogate_class_threshold_dlc"],
-            surrogate_class_threshold_dle=cfg["surrogate_class_threshold_dle"],
-            surrogate_prob_min_dlc=cfg["surrogate_prob_min_dlc"],
-            surrogate_prob_min_dle=cfg["surrogate_prob_min_dle"],
-            diversity_min_dist_dlc=cfg["surrogate_diversity_min_dist_dlc"],
-            diversity_min_dist_dle=cfg["surrogate_diversity_min_dist_dle"],
-            exploit_ratio=cfg["surrogate_exploit_ratio"],
-            jitter_std=cfg["surrogate_jitter_std"],
-            pad_range=cfg["surrogate_pad_range"],
-        )
 
 
 class Compress(AbstractCommand):
