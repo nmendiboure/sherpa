@@ -70,12 +70,18 @@ def build_shuffled_df(
     df_params: pd.DataFrame,
     *,
     n_sample: int | None = None,
-    row_keyword: str = "dloop",
     random_state: int = 42,
 ) -> pd.DataFrame:
     """
     Build a long-format dataframe of per-cell metrics across all simulations,
     with parameters broadcast to each row.
+
+    Behaviour:
+    - Use ALL rows from each stats dataframe (no row keyword filter).
+    - Optionally subsample cells (columns) per UID.
+    - Concatenate all UIDs.
+    - Keep only columns that are genuinely numeric, allowing NaN/±inf.
+      Columns that are pure strings (e.g. 'recomb_donor', 'cell_id') are dropped.
     """
 
     # Prepare a fast lookup of parameters per uid
@@ -88,20 +94,14 @@ def build_shuffled_df(
     )
 
     rng = np.random.default_rng(random_state)
-
     frames: list[pd.DataFrame] = []
 
     for uid, df in stats_dict.items():
-        # Select only metric rows whose index contains the keyword
-        # (cheap Python loop: index is small compared to #cells)
-        row_labels = [
-            idx for idx in df.index
-            if isinstance(idx, str) and row_keyword in idx
-        ]
-        if not row_labels:
+        if df.empty:
             continue
 
-        sub = df.loc[row_labels]
+        # Work on a copy; we will keep ALL rows (all metrics)
+        sub = df.copy()
 
         # Clean inf to NaN (columnwise ops are fast)
         sub = sub.replace([np.inf, -np.inf, float("inf"), "inf"], np.nan)
@@ -130,7 +130,6 @@ def build_shuffled_df(
 
         row_params = params_lookup.loc[[uid]]
         for c in param_cols:
-            # Avoid repeated astype per uid; cast once
             val = float(row_params[c].iloc[0])
             sub[c] = val
 
@@ -141,23 +140,32 @@ def build_shuffled_df(
 
     out = pd.concat(frames, ignore_index=True)
 
-    # Convert any leftover object columns to numeric when possible
+    # ------------------------------------------------------------------
+    # Keep only columns with numeric content (NaN/inf allowed)
+    # ------------------------------------------------------------------
+    cols_keep: list[str] = []
     for c in out.columns:
-        if out[c].dtype == object:
-            sample = out[c].iloc[:10]
-            try:
-                pd.to_numeric(sample)
-            except Exception:
-                continue  # definitely not numeric-able
+        s = out[c]
 
-            # Looks numeric, try whole column
-            try:
-                out[c] = pd.to_numeric(out[c])
-            except Exception:
-                pass
+        # Try a numeric conversion; non-numeric entries -> NaN
+        try:
+            converted = pd.to_numeric(s, errors="coerce")
+        except Exception:
+            # Conversion itself exploded → drop the column
+            continue
 
-    return out
+        # If there is at least one non-NaN value after conversion,
+        # we consider this column numeric and keep it.
+        if converted.notna().any():
+            out[c] = converted
+            cols_keep.append(c)
+        # Sinon: tout NaN après conversion (donc colonne textuelle / inutile) → on ne la garde pas.
 
+    if not cols_keep:
+        # Nothing numeric left; return empty dataframe with original index length
+        return pd.DataFrame(index=out.index)
+
+    return out[cols_keep]
 
 
 
@@ -833,8 +841,9 @@ def main(
     )
 
     print("[STATS] Done.")
+
     # ------------------------------------------------------------------
-    # Optional: build sub-sampled individual-cell dataframes for ANOVA
+    # Optional: build sub-sampled individual-cell dataframe for ANOVA
     # ------------------------------------------------------------------
     if do_subsample_individual:
         n_sims_loaded = len(all_stats)
@@ -849,43 +858,26 @@ def main(
             )
 
             print(
-                f"[STATS] Building sub-sampled individual-cell tables "
+                f"[STATS] Building sub-sampled individual-cell table "
                 f"(~{s} cells per simulation, {n_sims_loaded} sims)…",
                 flush=True,
             )
 
-            # DLOOPS
-            sub_dloop_path = analysis_dir / f"subsampled_{s}_individual_dloops.tsv"
-            df_sub_dloop = build_shuffled_df(
+            sub_path = analysis_dir / f"subsampled_{s}_individual_stats.tsv"
+
+            df_sub = build_shuffled_df(
                 stats_dict=all_stats,
                 changing_params=changing_params.keys(),
                 df_params=df_params,
                 n_sample=s,
-                row_keyword="dloop",
                 random_state=42,
             )
-            if df_sub_dloop.empty:
-                print("[STATS] WARNING: sub-sampled dloops dataframe is empty.", flush=True)
-            else:
-                df_sub_dloop.to_csv(sub_dloop_path, sep="\t", index=False)
-                print(f"[STATS] Wrote {len(df_sub_dloop):,} rows to {sub_dloop_path}", flush=True)
 
-            # RECOMB
-            sub_recomb_path = analysis_dir / f"subsampled_{s}_individual_recomb.tsv"
-            df_sub_recomb = build_shuffled_df(
-                stats_dict=all_stats,
-                changing_params=changing_params.keys(),
-                df_params=df_params,
-                n_sample=s,
-                row_keyword="recom",
-                random_state=1337,
-            )
-            if df_sub_recomb.empty:
-                print("[STATS] WARNING: sub-sampled recomb dataframe is empty.", flush=True)
+            if df_sub.empty:
+                print("[STATS] WARNING: sub-sampled dataframe is empty.", flush=True)
             else:
-                df_sub_recomb.to_csv(sub_recomb_path, sep="\t", index=False)
-                print(f"[STATS] Wrote {len(df_sub_recomb):,} rows to {sub_recomb_path}", flush=True)
-
+                df_sub.to_csv(sub_path, sep="\t", index=False)
+                print(f"[STATS] Wrote {len(df_sub):,} rows to {sub_path}", flush=True)
 
 # ---------------------------------------------------------------------
 # Simple script usage
