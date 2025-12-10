@@ -26,7 +26,7 @@ def _detect_changing_params(df_params: pd.DataFrame) -> Dict[str, List[float]]:
     - n_cells
     - capture_every
     """
-    ignore_keys = ["uid", "n_cells", "capture_every"]
+    ignore_keys = ["uid", "n_cells", "capture_every", "seed_zero"]
 
     changing_params: Dict[str, List[float]] = {
         col: sorted(df_params[col].dropna().unique().tolist())
@@ -400,7 +400,7 @@ def main(
 
 if __name__ == "__main__":
     # Example usage: edit these constants and run the script.
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-12-08-15-00-28"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-12-10/M"
 
     # Where stats.py wrote its outputs
     STATS_DIR = BATCH_DIR + "/analysis/statistics"
