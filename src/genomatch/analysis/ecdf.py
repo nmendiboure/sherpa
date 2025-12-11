@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple, Union
 
@@ -10,7 +11,33 @@ import matplotlib.pyplot as plt
 
 
 # ---------------------------------------------------------------------
-# Basic ECDF utilities
+# Small helpers
+# ---------------------------------------------------------------------
+
+
+@dataclass
+class ParamBin:
+    """Human-readable description of a parameter bin."""
+    index: int          # 0, 1, 2, ...
+    low: float          # lower bound in raw units
+    high: float         # upper bound in raw units
+
+    @property
+    def label(self) -> str:
+        """Simple range label for axis ticks."""
+        return f"{format_float(self.low)}–{format_float(self.high)}"
+
+
+def format_float(x: float) -> str:
+    """Pretty formatting for parameter values in labels."""
+    if x == 0:
+        return "0"
+    if x < 1e-3 or x >= 1e2:
+        return f"{x:.1e}"
+    return f"{x:.4g}"
+
+# ---------------------------------------------------------------------
+# ECDF utilities
 # ---------------------------------------------------------------------
 
 
@@ -40,6 +67,51 @@ def build_ecdf_matrix(
 
     mat = np.vstack(curves)
     return mat, used_uids
+
+
+def build_tfrac_grid_direct(
+    df: pd.DataFrame,
+    param_x: str,
+    param_y: str,
+    t_col: str,
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """
+    Build a 2D grid of median t_col over (param_x, param_y) **without binning**.
+
+    - one cell per unique (param_x, param_y) pair from the design
+    - median t_col inside each cell
+    - NaN if no simulation in that cell reaches the target fraction
+    """
+    df = df.copy()
+    df[param_x] = pd.to_numeric(df[param_x], errors="coerce")
+    df[param_y] = pd.to_numeric(df[param_y], errors="coerce")
+    df[t_col] = pd.to_numeric(df[t_col], errors="coerce")
+
+    # we need real parameter values, but keep NaN in t_col (no t50) alive
+    df = df.dropna(subset=[param_x, param_y])
+
+    x_vals = np.sort(df[param_x].unique())
+    y_vals = np.sort(df[param_y].unique())
+
+    nx = x_vals.size
+    ny = y_vals.size
+    z_mat = np.full((ny, nx), np.nan, dtype=float)
+
+    for iy, vy in enumerate(y_vals):
+        sub_y = df[df[param_y] == vy]
+        if sub_y.empty:
+            continue
+        for ix, vx in enumerate(x_vals):
+            sub = sub_y[sub_y[param_x] == vx]
+            if sub.empty:
+                continue
+            vals = pd.to_numeric(sub[t_col], errors="coerce").to_numpy(dtype=float)
+            if np.all(np.isnan(vals)):
+                # simulations exist but none reach the fraction -> stay NaN
+                continue
+            z_mat[iy, ix] = np.nanmedian(vals)
+
+    return x_vals, y_vals, z_mat
 
 
 def compute_population_quantiles(
@@ -79,55 +151,35 @@ def compute_tfractions_per_uid(
 
 
 # ---------------------------------------------------------------------
-# Parameter filtering: single value or range
+# Filtering on other parameters (scalar or range)
 # ---------------------------------------------------------------------
 
 
 def filter_df_by_fixed_params(
     df: pd.DataFrame,
-    fixed_params: Optional[Dict[str, Union[float, Tuple[float, float]]]],
-    tol: float = 1e-9,
+    fixed_params: Dict[str, Union[float, Tuple[float, float]]],
 ) -> pd.DataFrame:
     """
-    Filter simulations by fixing some parameters.
+    Filter df by exact values or ranges for parameters we want to fix.
 
-    For each entry in fixed_params:
-      - scalar value  -> keep rows where param ~= value (np.isclose)
-      - (low, high)   -> keep rows with low <= param <= high
-
-    This lets you "mute" other varying parameters, either to one value
-    or to a sub-range that you know is safe.
+    fixed_params:
+        - {"kext": 0.64}            -> keep only kext == 0.64
+        - {"kext": (0.64, 0.8)}     -> keep 0.64 <= kext <= 0.8
     """
-    if not fixed_params:
-        return df
-
     out = df.copy()
     for name, spec in fixed_params.items():
         if name not in out.columns:
-            print(f"[FILTER] Warning: parameter '{name}' not in df, skipping.")
             continue
-
-        vals = out[name].astype(float).to_numpy()
-        before = out.shape[0]
-
-        if isinstance(spec, (list, tuple)) and len(spec) == 2:
-            low, high = float(spec[0]), float(spec[1])
-            mask = (vals >= low) & (vals <= high)
-            desc = f"[{low}, {high}]"
+        col = pd.to_numeric(out[name], errors="coerce")
+        if isinstance(spec, tuple):
+            lo, hi = spec
+            out = out[(col >= lo) & (col <= hi)]
         else:
-            target = float(spec)  # type: ignore[arg-type]
-            mask = np.isclose(vals, target, atol=tol, rtol=0.0)
-            desc = f"~{target}"
-
-        out = out.loc[mask].copy()
-        after = out.shape[0]
-        print(f"[FILTER] {name}{desc}: kept {after}/{before} simulations.")
-
+            out = out[np.isclose(col, float(spec))]
     return out
 
-
 # ---------------------------------------------------------------------
-# Univariate binning and plotting
+# Univariate binning and plotting (science-readable)
 # ---------------------------------------------------------------------
 
 
@@ -136,66 +188,87 @@ def make_param_quantile_bins(
     param: str,
     used_uids: List[int],
     n_bins: int,
-) -> pd.DataFrame:
-    """Assign each UID to a log-quantile bin of a parameter."""
+) -> Tuple[pd.DataFrame, List[ParamBin]]:
+    """
+    Assign each UID to a log-quantile bin of a parameter,
+    and return human-readable bin ranges in raw units.
+    """
     if param not in df_params.columns:
         raise KeyError(f"Parameter '{param}' not found in df_params.")
 
     df = df_params.loc[df_params["uid"].isin(used_uids), ["uid", param]].dropna().copy()
     if df.empty:
-        return pd.DataFrame()
+        return pd.DataFrame(), []
 
     vals = df[param].astype(float).to_numpy()
     mask_pos = vals > 0
     df = df.loc[mask_pos].copy()
     if df.empty:
-        return pd.DataFrame()
+        return pd.DataFrame(), []
 
     vals = df[param].astype(float).to_numpy()
     log_vals = np.log10(vals)
 
     q = np.linspace(0.0, 1.0, n_bins + 1)
     edges_log = np.quantile(log_vals, q)
-    edges_log = np.unique(edges_log)
+
+    # If values are very discrete, some quantiles can collapse.
+    # We keep unique edges but warn if we compress bins.
+    edges_log_unique = np.unique(edges_log)
+    if edges_log_unique.size - 1 < n_bins:
+        print(
+            f"[BINS] Requested {n_bins} bins for {param}, "
+            f"but only {edges_log_unique.size - 1} distinct bins available "
+            "after filtering (discrete values + t_fraction filter)."
+        )
+    edges_log = edges_log_unique
     if edges_log.size < 2:
-        return pd.DataFrame()
+        return pd.DataFrame(), []
 
-    labels = [f"D{i+1}" for i in range(edges_log.size - 1)]
+    # Bin ranges in raw units
+    edges_raw = 10 ** edges_log
+    bins: List[ParamBin] = []
+    for i in range(edges_raw.size - 1):
+        bins.append(ParamBin(index=i, low=float(edges_raw[i]), high=float(edges_raw[i + 1])))
+
+    # Assign each row to a bin index based on log10(param)
     df["log_param"] = np.log10(df[param].astype(float))
-
-    df["bin_label"] = pd.cut(
+    df["bin_index"] = pd.cut(
         df["log_param"],
         bins=edges_log,
-        labels=labels,
+        labels=np.arange(edges_log.size - 1),
         include_lowest=True,
-    )
-    df = df.dropna(subset=["bin_label"])
-    df["bin_label"] = df["bin_label"].astype(str)
+    ).astype("float").astype("Int64")
 
-    label_to_idx = {lab: i for i, lab in enumerate(labels)}
-    df["bin_index"] = df["bin_label"].map(label_to_idx)
+    df = df.dropna(subset=["bin_index"])
+    df["bin_index"] = df["bin_index"].astype(int)
 
-    return df
+    # Print bin ranges for the user
+    print(f"[BINS] {param} bins (raw units):")
+    for b in bins:
+        print(f"  Bin {b.index}: {b.label}")
+
+    return df, bins
 
 
 def compute_median_ecdf_by_bin(
     ecdf_mat: np.ndarray,
     used_uids: List[int],
     df_bins: pd.DataFrame,
-) -> Dict[str, np.ndarray]:
-    """Compute median ECDF per parameter bin."""
+) -> Dict[int, np.ndarray]:
+    """Compute median ECDF per parameter bin index."""
     if df_bins.empty or ecdf_mat.size == 0:
         return {}
 
     uid_to_row = {uid: i for i, uid in enumerate(used_uids)}
-    out: Dict[str, np.ndarray] = {}
+    out: Dict[int, np.ndarray] = {}
 
-    for label, grp in df_bins.groupby("bin_label", observed=True):
+    for idx, grp in df_bins.groupby("bin_index", observed=True):
         indices = [uid_to_row[uid] for uid in grp["uid"].astype(int) if uid in uid_to_row]
         if not indices:
             continue
         mat_bin = ecdf_mat[indices, :]
-        out[str(label)] = np.nanmedian(mat_bin, axis=0)
+        out[int(idx)] = np.nanmedian(mat_bin, axis=0)
 
     return out
 
@@ -266,33 +339,35 @@ def plot_population_ecdf(
 
 def plot_ecdf_by_param_bins(
     t_axis: np.ndarray,
-    curves_by_label: Dict[str, np.ndarray],
+    curves_by_bin: Dict[int, np.ndarray],
+    bins: List[ParamBin],
     event_label: str,
     param: str,
     out_path: str,
     dpi: int = 200,
 ) -> None:
-    """Median ECDF per parameter quantile bin."""
-    if not curves_by_label:
+    """Median ECDF per parameter bin, with readable labels."""
+    if not curves_by_bin:
         return
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     fig, ax = plt.subplots(figsize=(6, 4), dpi=dpi)
 
-    # Labels D1, D2, ... sorted by index
-    labels = sorted(curves_by_label.keys(), key=lambda x: int(x[1:]))
+    # Sort by bin index
+    bin_indices = sorted(curves_by_bin.keys())
+    labels = [bins[i].label for i in bin_indices]
 
-    for label in labels:
-        ax.plot(t_axis, curves_by_label[label], lw=2, label=label)
+    for idx, label in zip(bin_indices, labels):
+        ax.plot(t_axis, curves_by_bin[idx], lw=2, label=label)
 
-    ymin, ymax = _auto_ylim([curves_by_label[l] for l in labels])
+    ymin, ymax = _auto_ylim([curves_by_bin[i] for i in bin_indices])
     ax.set_ylim(ymin, ymax)
     ax.set_xlim(t_axis[0], t_axis[-1])
 
     ax.set_xlabel("Simulation time step")
     ax.set_ylabel("Cumulative fraction of cells")
-    ax.set_title(f"{event_label}\nMedian ECDF by {param} quantile bins", fontsize=11)
-    ax.legend(frameon=False, fontsize=9, loc="lower right")
+    ax.set_title(f"{event_label}\nMedian ECDF by {param} ranges", fontsize=11)
+    ax.legend(frameon=False, fontsize=8, loc="lower right", title=f"{param} range")
     ax.grid(alpha=0.2)
 
     fig.tight_layout()
@@ -302,38 +377,41 @@ def plot_ecdf_by_param_bins(
 
 def plot_tfrac_vs_param_bins(
     df_bins: pd.DataFrame,
+    bins: List[ParamBin],
     t_col: str,
     param: str,
     event_label: str,
     out_path: str,
     dpi: int = 200,
 ) -> None:
-    """Median t_fraction vs parameter bins (with IQR)."""
+    """Median t_fraction vs parameter bins (with IQR, axis labeled by ranges)."""
     if df_bins.empty or t_col not in df_bins.columns:
         return
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
 
-    grp = df_bins.groupby("bin_label", observed=True)[t_col]
+    grp = df_bins.groupby("bin_index", observed=True)[t_col]
     median = grp.median()
     q25 = grp.quantile(0.25)
     q75 = grp.quantile(0.75)
 
-    labels = median.index.astype(str).tolist()
-    x = np.arange(len(labels))
+    bin_indices = sorted(median.index.astype(int))
+    x = np.arange(len(bin_indices))
 
-    med = median.to_numpy()
-    err_low = med - q25.to_numpy()
-    err_high = q75.to_numpy() - med
+    med = median.loc[bin_indices].to_numpy()
+    err_low = med - q25.loc[bin_indices].to_numpy()
+    err_high = q75.loc[bin_indices].to_numpy() - med
+
+    x_labels = [bins[i].label for i in bin_indices]
 
     fig, ax = plt.subplots(figsize=(6, 4), dpi=dpi)
     ax.errorbar(x, med, yerr=[err_low, err_high], fmt="o-", capsize=3)
 
     ax.set_xticks(x)
-    ax.set_xticklabels(labels)
-    ax.set_xlabel(f"{param} quantile bins (low -> high)")
+    ax.set_xticklabels(x_labels, rotation=20, ha="right")
+    ax.set_xlabel(f"{param} range")
     ax.set_ylabel(f"{t_col} (simulation steps)")
-    ax.set_title(f"{event_label}\n{t_col} vs {param} quantile bins", fontsize=11)
+    ax.set_title(f"{event_label}\n{t_col} vs {param} range", fontsize=11)
     ax.grid(alpha=0.2)
 
     fig.tight_layout()
@@ -376,162 +454,133 @@ def plot_logparam_vs_tfrac_scatter(
 
 
 # ---------------------------------------------------------------------
-# Bivariate kon / koff1 interactions
+# Bivariate kon / koff1 interactions (science-readable)
 # ---------------------------------------------------------------------
 
 
 def _make_log_quantile_bins(
     values: np.ndarray,
     n_bins: int,
-) -> Tuple[np.ndarray, np.ndarray]:
-    """Return log10-quantile edges and centers."""
+    param_name: str,
+) -> Tuple[np.ndarray, List[ParamBin]]:
+    """Return log10-quantile edges and readable raw bins."""
     log_vals = np.log10(values.astype(float))
     q = np.linspace(0.0, 1.0, n_bins + 1)
     edges_log = np.quantile(log_vals, q)
-    edges_log = np.unique(edges_log)
+
+    edges_log_unique = np.unique(edges_log)
+    if edges_log_unique.size - 1 < n_bins:
+        print(
+            f"[BINS] Requested {n_bins} bins for {param_name}, "
+            f"but only {edges_log_unique.size - 1} distinct bins available."
+        )
+    edges_log = edges_log_unique
     if edges_log.size < 2:
-        raise ValueError("Not enough variation in parameter values to build bins.")
-    centers_log = 0.5 * (edges_log[:-1] + edges_log[1:])
-    return edges_log, centers_log
+        raise ValueError(f"Not enough variation in {param_name} to build bins.")
 
+    edges_raw = 10 ** edges_log
+    bins: List[ParamBin] = []
+    for i in range(edges_raw.size - 1):
+        bins.append(ParamBin(index=i, low=float(edges_raw[i]), high=float(edges_raw[i + 1])))
 
-def assign_bivariate_bins(
-    df: pd.DataFrame,
-    param_x: str,
-    param_y: str,
-    n_bins_x: int,
-    n_bins_y: int,
-) -> Tuple[pd.DataFrame, np.ndarray, np.ndarray]:
-    """Attach bivariate (x_bin, y_bin) indices to each simulation."""
-    if param_x not in df.columns or param_y not in df.columns:
-        missing = [p for p in (param_x, param_y) if p not in df.columns]
-        raise KeyError(f"Parameters not found in df: {missing}")
+    print(f"[BINS] {param_name} bins (raw units):")
+    for b in bins:
+        print(f"  Bin {b.index}: {b.label}")
 
-    df = df.copy()
-    x_vals = df[param_x].astype(float).to_numpy()
-    y_vals = df[param_y].astype(float).to_numpy()
-
-    mask_pos = (x_vals > 0) & (y_vals > 0)
-    df = df.loc[mask_pos].copy()
-    if df.empty:
-        raise ValueError("No positive values left for bivariate binning.")
-
-    x_vals = df[param_x].astype(float).to_numpy()
-    y_vals = df[param_y].astype(float).to_numpy()
-
-    x_edges_log, x_centers_log = _make_log_quantile_bins(x_vals, n_bins_x)
-    y_edges_log, y_centers_log = _make_log_quantile_bins(y_vals, n_bins_y)
-
-    df["log_param_x"] = np.log10(df[param_x].astype(float))
-    df["log_param_y"] = np.log10(df[param_y].astype(float))
-
-    df["x_bin"] = pd.cut(
-        df["log_param_x"],
-        bins=x_edges_log,
-        labels=np.arange(x_edges_log.size - 1),
-        include_lowest=True,
-    ).astype("float").astype("Int64")
-
-    df["y_bin"] = pd.cut(
-        df["log_param_y"],
-        bins=y_edges_log,
-        labels=np.arange(y_edges_log.size - 1),
-        include_lowest=True,
-    ).astype("float").astype("Int64")
-
-    df = df.dropna(subset=["x_bin", "y_bin"])
-    df["x_bin"] = df["x_bin"].astype(int)
-    df["y_bin"] = df["y_bin"].astype(int)
-
-    return df, x_centers_log, y_centers_log
+    return edges_log, bins
 
 
 def plot_t50_heatmap(
+    x_vals: np.ndarray,
+    y_vals: np.ndarray,
     z_mat: np.ndarray,
     param_x: str,
     param_y: str,
     title: str,
     out_path: str,
-    x_labels: Optional[List[str]] = None,
-    y_labels: Optional[List[str]] = None,
     dpi: int = 200,
 ) -> None:
-    """2D heatmap of median t50 versus (param_x, param_y) bins."""
-    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    """
+    Heatmap of t50 over (param_x, param_y) using **raw design values**.
 
-    ny, nx = z_mat.shape
-    if x_labels is None:
-        x_labels = [f"D{i+1}" for i in range(nx)]
-    if y_labels is None:
-        y_labels = [f"D{i+1}" for i in range(ny)]
+    - X/Y axis ticks are the actual kon / koff1 values (formatted)
+    - NaN cells stay white = no t50 reached for that combination
+    """
+    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
 
-    fig, ax = plt.subplots(figsize=(5.5, 4.5), dpi=dpi)
-    z_masked = np.ma.masked_invalid(z_mat)
+    Z = np.ma.masked_invalid(z_mat)
 
-    im = ax.imshow(z_masked, origin="lower", aspect="auto", interpolation="nearest")
+    fig, ax = plt.subplots(figsize=(6, 5), dpi=dpi)
+    im = ax.imshow(
+        Z,
+        origin="lower",
+        aspect="auto",
+        interpolation="nearest",
+    )
     cbar = fig.colorbar(im, ax=ax)
     cbar.set_label("t50 (simulation steps)")
 
-    ax.set_xticks(np.arange(nx))
-    ax.set_yticks(np.arange(ny))
-    ax.set_xticklabels(x_labels)
-    ax.set_yticklabels(y_labels)
-
-    ax.set_xlabel(f"{param_x} quantile bins (low -> high)")
-    ax.set_ylabel(f"{param_y} quantile bins (low -> high)")
     ax.set_title(title, fontsize=11)
 
-    # Annotate values for quick reading
-    for iy in range(ny):
-        for ix in range(nx):
-            if not np.isnan(z_mat[iy, ix]):
-                ax.text(
-                    ix,
-                    iy,
-                    f"{int(z_mat[iy, ix])}",
-                    ha="center",
-                    va="center",
-                    fontsize=7,
-                    color="white",
-                )
+    xticks = np.arange(x_vals.size)
+    yticks = np.arange(y_vals.size)
+    ax.set_xticks(xticks)
+    ax.set_yticks(yticks)
+    ax.set_xticklabels([format_float(v) for v in x_vals], rotation=25, ha="right")
+    ax.set_yticklabels([format_float(v) for v in y_vals])
+
+    ax.set_xlabel(param_x)
+    ax.set_ylabel(param_y)
 
     fig.tight_layout()
     fig.savefig(out_path)
     plt.close(fig)
 
-
 def plot_t50_contour(
+    x_vals: np.ndarray,
+    y_vals: np.ndarray,
     z_mat: np.ndarray,
-    x_centers_log: np.ndarray,
-    y_centers_log: np.ndarray,
     param_x: str,
     param_y: str,
     title: str,
     out_path: str,
     dpi: int = 200,
 ) -> None:
-    """Contour map of median t50 over log10(param_x) x log10(param_y)."""
-    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    """
+    Contour map of t50 over log10(param_x) × log10(param_y),
+    using **raw design values** (no binning).
+    """
+    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
 
-    ny, nx = z_mat.shape
-    if nx != x_centers_log.size or ny != y_centers_log.size:
-        raise ValueError("Shape mismatch between z_mat and centers.")
+    x_log = np.log10(x_vals.astype(float))
+    y_log = np.log10(y_vals.astype(float))
 
-    X, Y = np.meshgrid(x_centers_log, y_centers_log)
+    X, Y = np.meshgrid(x_log, y_log)
     Z = np.ma.masked_invalid(z_mat)
 
-    fig, ax = plt.subplots(figsize=(5.5, 4.5), dpi=dpi)
+    if np.all(np.isnan(Z)):
+        print("[BIVARIATE] All t50 values are NaN, skipping contour plot.")
+        return
+
+    fig, ax = plt.subplots(figsize=(6, 5), dpi=dpi)
     cf = ax.contourf(X, Y, Z, levels=8)
     cbar = fig.colorbar(cf, ax=ax)
     cbar.set_label("t50 (simulation steps)")
 
-    ax.set_xlabel(f"log10({param_x})")
-    ax.set_ylabel(f"log10({param_y})")
     ax.set_title(title, fontsize=11)
+
+    ax.set_xticks(x_log)
+    ax.set_yticks(y_log)
+    ax.set_xticklabels([format_float(v) for v in x_vals], rotation=25, ha="right")
+    ax.set_yticklabels([format_float(v) for v in y_vals])
+
+    ax.set_xlabel(param_x)
+    ax.set_ylabel(param_y)
 
     fig.tight_layout()
     fig.savefig(out_path)
     plt.close(fig)
+
 
 
 # ---------------------------------------------------------------------
@@ -582,7 +631,6 @@ def run_univariate_ecdf_analysis(
             fractions=fractions,
         )
 
-        # Population envelope (median + IQR)
         quantiles_dict = compute_population_quantiles(ecdf_mat)
         out_pop = output_dir / f"{event_key}_population_ecdf.png"
         plot_population_ecdf(
@@ -604,28 +652,29 @@ def run_univariate_ecdf_analysis(
 
             print(f"[UNIVARIATE]   Param: {param}")
 
-            df_bins = make_param_quantile_bins(
+            df_bins, bins = make_param_quantile_bins(
                 df_params=df_params_filtered,
                 param=param,
                 used_uids=used_uids,
                 n_bins=n_param_bins,
             )
-            if df_bins.empty:
+            if df_bins.empty or not bins:
                 print(f"[UNIVARIATE]   No valid bins for '{param}', skipping.")
                 continue
 
             df_bins = df_bins.merge(df_t, on="uid", how="inner")
 
-            curves_by_label = compute_median_ecdf_by_bin(
+            curves_by_bin = compute_median_ecdf_by_bin(
                 ecdf_mat=ecdf_mat,
                 used_uids=used_uids,
                 df_bins=df_bins,
             )
 
-            out_ecdf_bins = output_dir / f"{event_key}_ecdf_by_{param}_bins.png"
+            out_ecdf_bins = output_dir / f"{event_key}_ecdf_by_{param}_ranges.png"
             plot_ecdf_by_param_bins(
                 t_axis=t_axis,
-                curves_by_label=curves_by_label,
+                curves_by_bin=curves_by_bin,
+                bins=bins,
                 event_label=event_label,
                 param=param,
                 out_path=str(out_ecdf_bins),
@@ -633,9 +682,10 @@ def run_univariate_ecdf_analysis(
             )
 
             if "t50" in df_bins.columns:
-                out_t50_bins = output_dir / f"{event_key}_t50_vs_{param}_bins.png"
+                out_t50_bins = output_dir / f"{event_key}_t50_vs_{param}_ranges.png"
                 plot_tfrac_vs_param_bins(
                     df_bins=df_bins,
+                    bins=bins,
                     t_col="t50",
                     param=param,
                     event_label=event_label,
@@ -654,27 +704,27 @@ def run_univariate_ecdf_analysis(
                 )
 
 
-def run_bivariate_interaction_analysis(
+def run_bivariate_interaction(
     batch_dir: Path,
     all_ecdf: Dict[int, Dict[str, np.ndarray]],
-    meta: dict,
+    meta: Dict,
     df_params: pd.DataFrame,
-    *,
     output_dir: Path,
     event_key: str,
     param_x: str,
     param_y: str,
-    fixed_params: Optional[Dict[str, Union[float, Tuple[float, float]]]] = None,
+    fixed_params: Dict[str, Union[float, Tuple[float, float]]],
     target_fraction: float = 0.5,
-    n_bins_x: int = 4,
-    n_bins_y: int = 4,
     dpi: int = 200,
 ) -> None:
-    """Run bivariate (param_x, param_y) interaction analysis on t50."""
-    n_timepoints = int(meta["n_timepoints"])
+    """
+    Direct 2D interaction analysis: t_fraction over raw (param_x, param_y) values.
 
-    print(f"[BIVARIATE] Event: {event_key}")
-    print(f"[BIVARIATE] Using parameters: {param_x}, {param_y}")
+    - No binning: one cell per (param_x, param_y) from the design.
+    - fixed_params (e.g. kext) is used to subset the simulations.
+    - NaN in the grid means: simulations exist but none reach the target fraction.
+    """
+    n_timepoints = int(meta.get("n_timepoints", 0))
 
     ecdf_mat, used_uids = build_ecdf_matrix(
         all_ecdf=all_ecdf,
@@ -682,78 +732,73 @@ def run_bivariate_interaction_analysis(
         n_timepoints=n_timepoints,
     )
     if ecdf_mat.size == 0 or not used_uids:
-        print(f"[BIVARIATE]   No ECDF curves for '{event_key}', skipping.")
+        print(f"[BIVARIATE] No ECDF data for event '{event_key}', skipping.")
         return
 
-    df_t = compute_tfractions_per_uid(
+    df_tfrac = compute_tfractions_per_uid(
         ecdf_mat=ecdf_mat,
         used_uids=used_uids,
         fractions=[target_fraction],
     )
     t_col = f"t{int(target_fraction * 100)}"
 
-    df = df_params.loc[df_params["uid"].isin(used_uids)].copy()
-    df = df.merge(df_t, on="uid", how="inner")
-
+    # Join parameters and t_fraction, then apply fixed filters
+    df = df_params.merge(df_tfrac, on="uid", how="inner")
     df = filter_df_by_fixed_params(df, fixed_params)
     df = df.replace({np.inf: np.nan, -np.inf: np.nan})
-    df = df.dropna(subset=[param_x, param_y, t_col])
+
     if df.empty:
-        print("[BIVARIATE] No simulations left after filtering.")
+        print("[BIVARIATE] No simulations left after filtering, skipping.")
         return
 
-    df_bins, x_centers_log, y_centers_log = assign_bivariate_bins(
+    # Direct grid over raw kon / koff1 values
+    x_vals, y_vals, z_mat = build_tfrac_grid_direct(
         df=df,
         param_x=param_x,
         param_y=param_y,
-        n_bins_x=n_bins_x,
-        n_bins_y=n_bins_y,
+        t_col=t_col,
     )
 
-    ny = len(y_centers_log)
-    nx = len(x_centers_log)
-    z_mat = np.full((ny, nx), np.nan, dtype=float)
+    if x_vals.size == 0 or y_vals.size == 0:
+        print("[BIVARIATE] Empty grid after grouping, skipping.")
+        return
 
-    for (x_bin, y_bin), grp in df_bins.groupby(["x_bin", "y_bin"], observed=True):
-        if grp.empty:
-            continue
-        med = grp[t_col].median()
-        z_mat[y_bin, x_bin] = med
+    base = Path(output_dir) / f"{event_key}_t{int(target_fraction * 100)}_{param_x}_x_{param_y}"
 
-    x_labels = [f"D{i+1}" for i in range(nx)]
-    y_labels = [f"D{i+1}" for i in range(ny)]
+    title_suffix = ""
+    if fixed_params:
+        parts = []
+        for k, v in fixed_params.items():
+            if isinstance(v, tuple):
+                parts.append(f"{k} in [{format_float(v[0])}, {format_float(v[1])}]")
+            else:
+                parts.append(f"{k} = {format_float(float(v))}")
+        title_suffix = " (" + ", ".join(parts) + ")"
 
-    title_heatmap = (
-        f"{event_key.replace('_', ' ')}\n"
-        f"{t_col} vs {param_x} x {param_y} quantile bins"
-    )
-    out_heatmap = output_dir / f"{event_key}_{t_col}_{param_x}_{param_y}_heatmap.png"
+    title = f"{event_key} – t{int(target_fraction * 100)} over {param_x}, {param_y}{title_suffix}"
+
     plot_t50_heatmap(
+        x_vals=x_vals,
+        y_vals=y_vals,
         z_mat=z_mat,
         param_x=param_x,
         param_y=param_y,
-        title=title_heatmap,
-        out_path=str(out_heatmap),
-        x_labels=x_labels,
-        y_labels=y_labels,
+        title=title,
+        out_path=str(base) + "_heatmap.png",
         dpi=dpi,
     )
 
-    title_contour = (
-        f"{event_key.replace('_', ' ')}\n"
-        f"{t_col} over log10({param_x}) x log10({param_y})"
-    )
-    out_contour = output_dir / f"{event_key}_{t_col}_{param_x}_{param_y}_contour.png"
     plot_t50_contour(
+        x_vals=x_vals,
+        y_vals=y_vals,
         z_mat=z_mat,
-        x_centers_log=x_centers_log,
-        y_centers_log=y_centers_log,
         param_x=param_x,
         param_y=param_y,
-        title=title_contour,
-        out_path=str(out_contour),
+        title=title,
+        out_path=str(base) + "_contour.png",
         dpi=dpi,
     )
+
 
 
 # ---------------------------------------------------------------------
@@ -762,13 +807,13 @@ def run_bivariate_interaction_analysis(
 
 
 if __name__ == "__main__":
-    # Import Genomatch loader here to avoid circular imports at import-time
+    # Import Genomatch loader only when running as script
     import genomatch.analysis.loader as loader
 
     # 1) Point this to your batch directory
     BATCH_DIR = Path("/home/nicolas/Documents/projects-data/genomatch/HPC/2025-12-08-15-42-33").expanduser()
 
-    OUTPUT_DIR = BATCH_DIR / "analysis" / "ecdf_all"
+    OUTPUT_DIR = BATCH_DIR / "analysis" / "ecdf"
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
     # 2) Load ECDFs and meta
@@ -789,13 +834,13 @@ if __name__ == "__main__":
         raise KeyError("Expected 'uid' column in parameters_space.tsv.")
 
     # 3) Fix or slice other varying parameters to mute their effect.
-    #    You can mix scalar and ranges here.
     FIXED_PARAMS: Dict[str, Union[float, Tuple[float, float]]] = {
-        "kext": 0.8,
-        # "kext": (0.64, 0.8),
+        # "kext": 0.64,
+        # "kext": 0.8,
+        "kext": (0.64, 0.80),
     }
 
-    # 4) Univariate ECDF analysis (kon, koff1, ...)
+    # 4) Univariate ECDF analysis
     EVENT_KEYS = [
         "LYS2_t_1st_association",
         "LYS2_t_1st_dloop",
@@ -806,39 +851,38 @@ if __name__ == "__main__":
         "koff1",
         # "kext",
     ]
-    FRACTIONS = (0.1, 0.5)  # t10 and t50
+    FRACTIONS = (0.1, 0.25, 0.5)  # t10 and t50
 
-    # run_univariate_ecdf_analysis(
-    #     batch_dir=BATCH_DIR,
-    #     all_ecdf=all_ecdf,
-    #     meta=meta,
-    #     df_params=df_params,
-    #     output_dir=OUTPUT_DIR,
-    #     event_keys=EVENT_KEYS,
-    #     params_of_interest=PARAMS_OF_INTEREST,
-    #     fractions=FRACTIONS,
-    #     n_param_bins=4,
-    #     fixed_params=FIXED_PARAMS,
-    #     dpi=200,
-    # )
-
-    # 5) Bivariate interaction analysis: kon x koff1 on t50
-    INTER_EVENT_KEY = "LYS2_t_recombination"
-    PARAM_X = "kon"
-    PARAM_Y = "koff1"
-
-    run_bivariate_interaction_analysis(
+    run_univariate_ecdf_analysis(
         batch_dir=BATCH_DIR,
         all_ecdf=all_ecdf,
         meta=meta,
         df_params=df_params,
         output_dir=OUTPUT_DIR,
-        event_key=INTER_EVENT_KEY,
-        param_x=PARAM_X,
-        param_y=PARAM_Y,
+        event_keys=EVENT_KEYS,
+        params_of_interest=PARAMS_OF_INTEREST,
+        fractions=FRACTIONS,
+        n_param_bins=4,
         fixed_params=FIXED_PARAMS,
-        target_fraction=0.5,  # t50
-        n_bins_x=4,
-        n_bins_y=4,
         dpi=200,
     )
+
+    # 5) Bivariate interaction analysis: kon × koff1 on t50
+    INTER_EVENT_KEY = "LYS2_t_recombination"
+    PARAM_X = "kon"
+    PARAM_Y = "koff1"
+
+    for frac in FRACTIONS:
+        run_bivariate_interaction(
+            batch_dir=BATCH_DIR,
+            all_ecdf=all_ecdf,
+            meta=meta,
+            df_params=df_params,
+            output_dir=OUTPUT_DIR,
+            event_key="LYS2_t_recombination",
+            param_x="kon",
+            param_y="koff1",
+            fixed_params=FIXED_PARAMS,
+            target_fraction=frac,   # t50
+            dpi=200,
+        )
