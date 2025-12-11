@@ -244,7 +244,7 @@ def load_simulation(
     filament
         Filament name (used as prefix for files).
     donors
-        Donor names to load DLC NPZ/NPY for. Required if "dlc" is requested.
+        Donor names to load DLC NPZ for. Required if "dlc" is requested.
     what
         Iterable specifying which resources to load. Any subset of:
         {"dlc", "ecdf", "stats", "dloops"}.
@@ -325,7 +325,7 @@ def load_simulation(
                     data.missing = tuple(missing)
                     return data
 
-        # ---------------------- dlc (NPZ / NPY cache) -----
+        # ---------------------- dlc (NPZ cache) -----
         if "dlc" in requested:
             if donors is None:
                 raise ValueError("dlc requested but 'donors' is None")
@@ -334,38 +334,23 @@ def load_simulation(
             for donor in donors:
                 filename = f"{filament}_{donor}_dlc_crosslinked_aggr"
                 npz_path = aggr_path / f"{filename}.npz"
-                npy_folder = aggr_path / filename
+                if not npz_path.exists():
+                    missing.append(str(npz_path))
+                    if strict:
+                        data.error = f"missing required file: {npz_path}"
+                        data.missing = tuple(missing)
+                        return data
+                    else:
+                        # skip this donor in non-strict mode
+                        continue
 
-                # prefer npy cache if present
-                if npy_folder.exists():
-                    cache: Dict[int, np.ndarray] = {}
-                    for m in os.listdir(npy_folder):
-                        if not m.endswith(".npy"):
-                            continue
-                        t = int(m.split(".")[0][3:])
-                        cache[t] = np.load(npy_folder / m, mmap_mode="r")
-                else:
-                    if not npz_path.exists():
-                        missing.append(str(npz_path))
-                        if strict:
-                            data.error = f"missing required file: {npz_path}"
-                            data.missing = tuple(missing)
-                            return data
-                        else:
-                            # skip this donor in non-strict mode
-                            continue
-
-                    cache = {}
-                    npz = np.load(npz_path, mmap_mode="r")
-                    os.makedirs(npy_folder, exist_ok=True)
-                    for key in npz.files:
-                        base = key.split(".")[0]
-                        if not base.startswith("mat"):
-                            continue
-                        t = int(base[3:])
-                        arr = npz[key]
-                        cache[t] = arr
-                        np.save(npy_folder / f"{base}.npy", arr)
+                cache = {}
+                npz = np.load(npz_path, mmap_mode="r")
+                for key in npz.files:
+                    base = key.split(".")[0]
+                    t = int(base[3:])
+                    arr = npz[key]
+                    cache[t] = arr
 
                 dlc[donor] = cache
 
@@ -606,12 +591,12 @@ def load(
 
 if __name__ == "__main__":
 
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-12-08-15-00-28"
+    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-12-08-15-42-33"
     WHAT: List[ResourceKind] = [
         "dlc",
         "ecdf",
-        "stats",
-        "dloops"
+        # "stats",
+        # "dloops"
     ]
     STRICT = True             # False = allow partial loading
     WORKERS: Optional[int] = 16
