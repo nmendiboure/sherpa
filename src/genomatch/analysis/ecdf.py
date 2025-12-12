@@ -811,7 +811,7 @@ if __name__ == "__main__":
     import genomatch.analysis.loader as loader
 
     # 1) Point this to your batch directory
-    BATCH_DIR = Path("/home/nicolas/Documents/projects-data/genomatch/HPC/2025-12-08-15-42-33").expanduser()
+    BATCH_DIR = Path("/home/adminico/Documents/projects-data/genomatch/HPC/2025-12-10/2025-12-08-15-42-33").expanduser()
 
     OUTPUT_DIR = BATCH_DIR / "analysis" / "ecdf"
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -841,10 +841,11 @@ if __name__ == "__main__":
     }
 
     # 4) Univariate ECDF analysis
+    DONOR = "LYS2"
     EVENT_KEYS = [
-        "LYS2_t_1st_association",
-        "LYS2_t_1st_dloop",
-        "LYS2_t_recombination",
+        f"{DONOR}_t_1st_association",
+        f"{DONOR}_t_1st_dloop",
+        f"{DONOR}_t_recombination",
     ]
     PARAMS_OF_INTEREST = [
         "kon",
@@ -868,21 +869,21 @@ if __name__ == "__main__":
     )
 
     # 5) Bivariate interaction analysis: kon × koff1 on t50
-    INTER_EVENT_KEY = "LYS2_t_recombination"
     PARAM_X = "kon"
     PARAM_Y = "koff1"
 
     for frac in FRACTIONS:
-        run_bivariate_interaction(
-            batch_dir=BATCH_DIR,
-            all_ecdf=all_ecdf,
-            meta=meta,
-            df_params=df_params,
-            output_dir=OUTPUT_DIR,
-            event_key="LYS2_t_recombination",
-            param_x="kon",
-            param_y="koff1",
-            fixed_params=FIXED_PARAMS,
-            target_fraction=frac,   # t50
-            dpi=200,
-        )
+        for event in EVENT_KEYS:
+            run_bivariate_interaction(
+                batch_dir=BATCH_DIR,
+                all_ecdf=all_ecdf,
+                meta=meta,
+                df_params=df_params,
+                output_dir=OUTPUT_DIR,
+                event_key=event,
+                param_x="kon",
+                param_y="koff1",
+                fixed_params=FIXED_PARAMS,
+                target_fraction=frac,   # t50
+                dpi=200,
+            )
