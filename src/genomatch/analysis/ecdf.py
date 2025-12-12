@@ -611,6 +611,8 @@ def run_univariate_ecdf_analysis(
 
     df_params_filtered = filter_df_by_fixed_params(df_params, fixed_params)
 
+    output_dir = Path(output_dir) / "univariate"
+
     for event_key in event_keys:
         print(f"[UNIVARIATE] Event: {event_key}")
 
@@ -632,7 +634,7 @@ def run_univariate_ecdf_analysis(
         )
 
         quantiles_dict = compute_population_quantiles(ecdf_mat)
-        out_pop = output_dir / f"{event_key}_population_ecdf.png"
+        out_pop = output_dir / "ecdf_pop/" / f"{event_key}_population_ecdf.png"
         plot_population_ecdf(
             t_axis=t_axis,
             quantiles_dict=quantiles_dict,
@@ -670,7 +672,7 @@ def run_univariate_ecdf_analysis(
                 df_bins=df_bins,
             )
 
-            out_ecdf_bins = output_dir / f"{event_key}_ecdf_by_{param}_ranges.png"
+            out_ecdf_bins = output_dir / "ecdf_bins" / f"{event_key}_ecdf_by_{param}_ranges.png"
             plot_ecdf_by_param_bins(
                 t_axis=t_axis,
                 curves_by_bin=curves_by_bin,
@@ -681,19 +683,21 @@ def run_univariate_ecdf_analysis(
                 dpi=dpi,
             )
 
-            if "t50" in df_bins.columns:
-                out_t50_bins = output_dir / f"{event_key}_t50_vs_{param}_ranges.png"
+            # TODO : correct everything to use all tfrac
+            for tfrac in fractions:
+                t_col = f"t{int(tfrac * 100)}"
+                out_tfrac_bins = output_dir / "t50" / f"{event_key}_t50_vs_{param}_ranges.png"
                 plot_tfrac_vs_param_bins(
                     df_bins=df_bins,
                     bins=bins,
                     t_col="t50",
                     param=param,
                     event_label=event_label,
-                    out_path=str(out_t50_bins),
+                    out_path=str(out_tfrac_bins),
                     dpi=dpi,
                 )
 
-                out_scatter = output_dir / f"{event_key}_scatter_{param}_t50.png"
+                out_scatter = output_dir / "scatter" / f"{event_key}_scatter_{param}_t50.png"
                 plot_logparam_vs_tfrac_scatter(
                     df_bins=df_bins,
                     t_col="t50",
@@ -725,6 +729,7 @@ def run_bivariate_interaction(
     - NaN in the grid means: simulations exist but none reach the target fraction.
     """
     n_timepoints = int(meta.get("n_timepoints", 0))
+    output_dir = Path(output_dir) / "bivariate"
 
     ecdf_mat, used_uids = build_ecdf_matrix(
         all_ecdf=all_ecdf,
