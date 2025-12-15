@@ -604,14 +604,95 @@ def _tcol_from_fraction(frac: float) -> str:
     """Convert a fraction (0.1, 0.5, ...) to a column name like 't10', 't50'."""
     return f"t{int(round(frac * 100))}"
 
+def compute_delta_tfractions_per_uid(
+    df_t_a: pd.DataFrame,
+    df_t_b: pd.DataFrame,
+    fractions: Sequence[float],
+    *,
+    prefix: str = "delta",
+) -> pd.DataFrame:
+    """
+    ECDF-level delta between two events:
+
+        delta_tXX(uid) = tXX(event_b, uid) - tXX(event_a, uid)
+
+    Notes
+    -----
+    - tXX can be NaN if the ECDF never reaches that fraction -> delta becomes NaN.
+    - This is *not* a per-cell delta. It is a delta of ECDF-derived summary times.
+    """
+    if df_t_a.empty or df_t_b.empty:
+        return pd.DataFrame(columns=["uid"])
+
+    df = df_t_a.merge(df_t_b, on="uid", how="inner", suffixes=("_a", "_b"))
+    out = pd.DataFrame({"uid": df["uid"].to_numpy(dtype=int)})
+
+    for f in fractions:
+        t_col = _tcol_from_fraction(float(f))
+        a = df[f"{t_col}_a"].to_numpy(dtype=float)
+        b = df[f"{t_col}_b"].to_numpy(dtype=float)
+        out[f"{prefix}_{t_col}"] = b - a
+
+    return out
+
+
+def plot_scalar_ecdf_by_param_bins(
+    df_bins: pd.DataFrame,
+    bins: List[ParamBin],
+    *,
+    value_col: str,
+    param: str,
+    title: str,
+    out_path: str,
+    dpi: int = 200,
+) -> None:
+    """
+    "ECDF by bins" for a scalar value (e.g. delta_t50).
+
+    Each curve is the ECDF of `value_col` across UIDs in that bin.
+    X axis is the scalar value (can be negative). Y axis is [0,1].
+    """
+    if df_bins.empty or value_col not in df_bins.columns:
+        return
+
+    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
+
+    fig, ax = plt.subplots(figsize=(6, 4), dpi=dpi)
+
+    n_plotted = 0
+    for b in bins:
+        sub = df_bins.loc[df_bins["bin_index"] == b.index, value_col].to_numpy(dtype=float)
+        sub = sub[np.isfinite(sub)]
+        if sub.size == 0:
+            continue
+        sub.sort()
+        y = np.arange(1, sub.size + 1, dtype=float) / float(sub.size)
+        ax.plot(sub, y, lw=2, label=b.label)
+        n_plotted += 1
+
+    if n_plotted == 0:
+        plt.close(fig)
+        return
+
+    ax.set_xlabel(f"{value_col} (simulation steps)")
+    ax.set_ylabel("ECDF")
+    ax.set_title(title, fontsize=11)
+    ax.grid(alpha=0.2)
+    ax.legend(frameon=False, fontsize=8, loc="lower right", title=f"{param} range")
+
+    fig.tight_layout()
+    fig.savefig(out_path)
+    plt.close(fig)
+
+
 def run_univariate_ecdf_analysis(
-    batch_dir: Path,
     all_ecdf: Dict[int, Dict[str, np.ndarray]],
     meta: dict,
     df_params: pd.DataFrame,
     *,
     output_dir: Path,
     event_keys: Sequence[str],
+    delta_event_keys: Sequence[Tuple[str, str, str]] = (),
     params_of_interest: Sequence[str],
     fractions: Sequence[float],
     n_param_bins: int = 4,
@@ -729,8 +810,128 @@ def run_univariate_ecdf_analysis(
                     dpi=dpi,
                 )
 
+    # ------------------------------------------------------------------
+    # ECDF-level DELTAS (optional)
+    # ------------------------------------------------------------------
+    if not delta_event_keys:
+        return
+
+    print(f"[UNIVARIATE] n_delta_categories: {len(delta_event_keys)}")
+
+    for delta_key, event_a, event_b in delta_event_keys:
+        print(f"[DELTA] {delta_key}: {event_b} - {event_a}")
+
+        out_dir = _univariate_dir(root_out, delta_key)
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+        # Build ECDF matrices for both events
+        ecdf_a, used_a = build_ecdf_matrix(all_ecdf=all_ecdf, key=event_a, n_timepoints=n_timepoints)
+        ecdf_b, used_b = build_ecdf_matrix(all_ecdf=all_ecdf, key=event_b, n_timepoints=n_timepoints)
+
+        if ecdf_a.size == 0 or ecdf_b.size == 0 or not used_a or not used_b:
+            print("[DELTA]   Missing ECDF curves for A or B, skipping.")
+            continue
+
+        # Keep only common uids and reindex matrices accordingly
+        common = sorted(set(used_a).intersection(set(used_b)))
+        if not common:
+            print("[DELTA]   No common uids between A and B, skipping.")
+            continue
+
+        idx_a = {uid: i for i, uid in enumerate(used_a)}
+        idx_b = {uid: i for i, uid in enumerate(used_b)}
+        ecdf_a2 = np.vstack([ecdf_a[idx_a[uid]] for uid in common])
+        ecdf_b2 = np.vstack([ecdf_b[idx_b[uid]] for uid in common])
+
+        # t-fractions per uid for each event
+        df_t_a = compute_tfractions_per_uid(ecdf_mat=ecdf_a2, used_uids=common, fractions=fractions)
+        df_t_b = compute_tfractions_per_uid(ecdf_mat=ecdf_b2, used_uids=common, fractions=fractions)
+
+        # delta_t10, delta_t50, ...
+        df_delta = compute_delta_tfractions_per_uid(df_t_a, df_t_b, fractions, prefix="delta")
+        if df_delta.empty:
+            print("[DELTA]   Empty delta table, skipping.")
+            continue
+
+        # Merge params (already filtered) with delta
+        df_merge = df_params_filtered.merge(df_delta, on="uid", how="inner")
+        if df_merge.empty:
+            print("[DELTA]   Empty merged params+delta table, skipping.")
+            continue
+
+        delta_label = f"{event_b} − {event_a} (ECDF-level)"
+
+        if not params_of_interest:
+            continue
+
+        # Per-param binning and plots
+        for param in params_of_interest:
+            if param not in df_params_filtered.columns:
+                print(f"[DELTA]   Param '{param}' not in df_params, skipping.")
+                continue
+
+            used_uids_delta = df_merge["uid"].astype(int).to_list()
+
+            df_bins, bins = make_param_quantile_bins(
+                df_params=df_params_filtered,
+                param=param,
+                used_uids=used_uids_delta,
+                n_bins=n_param_bins,
+            )
+            if df_bins.empty or not bins:
+                print(f"[DELTA]   No valid bins for '{param}', skipping.")
+                continue
+
+            # Attach delta columns to df_bins
+            delta_cols = [f"delta_{_tcol_from_fraction(float(f))}" for f in fractions]
+            df_bins = df_bins.merge(df_merge[["uid"] + delta_cols], on="uid", how="inner")
+
+            # 0) "ECDF by bins" of delta scalars (before summaries)
+            for f in fractions:
+                t_col = _tcol_from_fraction(float(f))
+                delta_col = f"delta_{t_col}"
+
+                out_ecdf_bins = out_dir / f"delta_ecdf_bins_{param}_{t_col}.png"
+                plot_scalar_ecdf_by_param_bins(
+                    df_bins=df_bins,
+                    bins=bins,
+                    value_col=delta_col,
+                    param=param,
+                    title=f"{delta_label}\nECDF of {delta_col} by {param} ranges",
+                    out_path=str(out_ecdf_bins),
+                    dpi=dpi,
+                )
+
+            # 1) Reuse existing plots by injecting delta into a temp t_col
+            for f in fractions:
+                t_col = _tcol_from_fraction(float(f))
+                delta_col = f"delta_{t_col}"
+
+                tmp = df_bins.copy()
+                tmp[t_col] = tmp[delta_col]
+
+                out_bins = out_dir / f"delta_bins_{param}_{t_col}.png"
+                plot_tfrac_vs_param_bins(
+                    df_bins=tmp,
+                    bins=bins,
+                    t_col=t_col,
+                    param=param,
+                    event_label=delta_label,
+                    out_path=str(out_bins),
+                    dpi=dpi,
+                )
+
+                out_scatter = out_dir / f"delta_scatter_{param}_{t_col}.png"
+                plot_logparam_vs_tfrac_scatter(
+                    df_bins=tmp,
+                    t_col=t_col,
+                    param=param,
+                    event_label=delta_label,
+                    out_path=str(out_scatter),
+                    dpi=dpi,
+                )
+
 def run_bivariate_interaction(
-    batch_dir: Path,
     all_ecdf: Dict[int, Dict[str, np.ndarray]],
     meta: Dict,
     df_params: pd.DataFrame,
@@ -862,6 +1063,12 @@ if __name__ == "__main__":
         f"{DONOR}_t_1st_dloop",
         f"{DONOR}_t_recombination",
     ]
+
+    DELTA_EVENTS_KEYS = [
+        (f"{DONOR}_delta_t_1st_association_t_1st_dloop", f"{DONOR}_t_1st_association", f"{DONOR}_t_1st_dloop"),
+        (f"{DONOR}_delta_t_1st_dloop_t_recombination"  , f"{DONOR}_t_1st_dloop"      , f"{DONOR}_t_recombination"),
+    ]
+
     PARAMS_OF_INTEREST = [
         "kon",
         "koff1",
@@ -870,12 +1077,12 @@ if __name__ == "__main__":
     FRACTIONS = (0.1, 0.25, 0.5)  # t10 and t50
 
     run_univariate_ecdf_analysis(
-        batch_dir=BATCH_DIR,
         all_ecdf=all_ecdf,
         meta=meta,
         df_params=df_params,
         output_dir=OUTPUT_DIR,
         event_keys=EVENT_KEYS,
+        delta_event_keys=DELTA_EVENTS_KEYS,
         params_of_interest=PARAMS_OF_INTEREST,
         fractions=FRACTIONS,
         n_param_bins=4,
@@ -890,7 +1097,6 @@ if __name__ == "__main__":
     for frac in FRACTIONS:
         for event in EVENT_KEYS:
             run_bivariate_interaction(
-                batch_dir=BATCH_DIR,
                 all_ecdf=all_ecdf,
                 meta=meta,
                 df_params=df_params,
