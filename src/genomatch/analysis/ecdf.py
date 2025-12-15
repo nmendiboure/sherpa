@@ -490,21 +490,22 @@ def _make_log_quantile_bins(
     return edges_log, bins
 
 
-def plot_t50_heatmap(
+def plot_tfrac_heatmap(
     x_vals: np.ndarray,
     y_vals: np.ndarray,
     z_mat: np.ndarray,
     param_x: str,
     param_y: str,
+    t_col: str,
     title: str,
     out_path: str,
     dpi: int = 200,
 ) -> None:
     """
-    Heatmap of t50 over (param_x, param_y) using **raw design values**.
+    Heatmap of t_fraction over (param_x, param_y) using **raw design values**.
 
-    - X/Y axis ticks are the actual kon / koff1 values (formatted)
-    - NaN cells stay white = no t50 reached for that combination
+    - X/Y axis ticks are the actual parameter values (formatted)
+    - NaN cells stay white = no t_fraction reached for that combination
     """
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
 
@@ -518,7 +519,7 @@ def plot_t50_heatmap(
         interpolation="nearest",
     )
     cbar = fig.colorbar(im, ax=ax)
-    cbar.set_label("t50 (simulation steps)")
+    cbar.set_label(f"{t_col} (simulation steps)")
 
     ax.set_title(title, fontsize=11)
 
@@ -536,18 +537,20 @@ def plot_t50_heatmap(
     fig.savefig(out_path)
     plt.close(fig)
 
-def plot_t50_contour(
+
+def plot_tfrac_contour(
     x_vals: np.ndarray,
     y_vals: np.ndarray,
     z_mat: np.ndarray,
     param_x: str,
     param_y: str,
+    t_col: str,
     title: str,
     out_path: str,
     dpi: int = 200,
 ) -> None:
     """
-    Contour map of t50 over log10(param_x) × log10(param_y),
+    Contour map of t_fraction over log10(param_x) × log10(param_y),
     using **raw design values** (no binning).
     """
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
@@ -559,13 +562,13 @@ def plot_t50_contour(
     Z = np.ma.masked_invalid(z_mat)
 
     if np.all(np.isnan(Z)):
-        print("[BIVARIATE] All t50 values are NaN, skipping contour plot.")
+        print(f"[BIVARIATE] All {t_col} values are NaN, skipping contour plot.")
         return
 
     fig, ax = plt.subplots(figsize=(6, 5), dpi=dpi)
     cf = ax.contourf(X, Y, Z, levels=8)
     cbar = fig.colorbar(cf, ax=ax)
-    cbar.set_label("t50 (simulation steps)")
+    cbar.set_label(f"{t_col} (simulation steps)")
 
     ax.set_title(title, fontsize=11)
 
@@ -582,11 +585,24 @@ def plot_t50_contour(
     plt.close(fig)
 
 
-
 # ---------------------------------------------------------------------
 # High-level drivers
 # ---------------------------------------------------------------------
 
+
+def _univariate_dir(output_dir: Path, category: str) -> Path:
+    """Directory for all univariate figures of a category (typically: event_key)."""
+    return Path(output_dir) / "univariate" / category
+
+
+def _bivariate_dir(output_dir: Path, category: str) -> Path:
+    """Directory for all bivariate figures of a category (typically: event_key)."""
+    return Path(output_dir) / "bivariate" / category
+
+
+def _tcol_from_fraction(frac: float) -> str:
+    """Convert a fraction (0.1, 0.5, ...) to a column name like 't10', 't50'."""
+    return f"t{int(round(frac * 100))}"
 
 def run_univariate_ecdf_analysis(
     batch_dir: Path,
@@ -610,11 +626,13 @@ def run_univariate_ecdf_analysis(
     print(f"[UNIVARIATE] n_simulations with ECDF: {len(all_ecdf)}")
 
     df_params_filtered = filter_df_by_fixed_params(df_params, fixed_params)
-
-    output_dir = Path(output_dir) / "univariate"
+    root_out = Path(output_dir)
 
     for event_key in event_keys:
         print(f"[UNIVARIATE] Event: {event_key}")
+
+        out_dir = _univariate_dir(root_out, event_key)
+        out_dir.mkdir(parents=True, exist_ok=True)
 
         ecdf_mat, used_uids = build_ecdf_matrix(
             all_ecdf=all_ecdf,
@@ -627,14 +645,16 @@ def run_univariate_ecdf_analysis(
 
         event_label = event_key.replace("_", " ")
 
+        # t-fractions per uid (t10, t25, t50, ...)
         df_t = compute_tfractions_per_uid(
             ecdf_mat=ecdf_mat,
             used_uids=used_uids,
             fractions=fractions,
         )
 
+        # population ECDF (single file)
         quantiles_dict = compute_population_quantiles(ecdf_mat)
-        out_pop = output_dir / "ecdf_pop/" / f"{event_key}_population_ecdf.png"
+        out_pop = out_dir / "population_ecdf.png"
         plot_population_ecdf(
             t_axis=t_axis,
             quantiles_dict=quantiles_dict,
@@ -666,13 +686,14 @@ def run_univariate_ecdf_analysis(
 
             df_bins = df_bins.merge(df_t, on="uid", how="inner")
 
+            # ECDF by bins (one file per param)
             curves_by_bin = compute_median_ecdf_by_bin(
                 ecdf_mat=ecdf_mat,
                 used_uids=used_uids,
                 df_bins=df_bins,
             )
 
-            out_ecdf_bins = output_dir / "ecdf_bins" / f"{event_key}_ecdf_by_{param}_ranges.png"
+            out_ecdf_bins = out_dir / f"ecdf_bins_{param}.png"
             plot_ecdf_by_param_bins(
                 t_axis=t_axis,
                 curves_by_bin=curves_by_bin,
@@ -683,30 +704,30 @@ def run_univariate_ecdf_analysis(
                 dpi=dpi,
             )
 
-            # TODO : correct everything to use all tfrac
-            for tfrac in fractions:
-                t_col = f"t{int(tfrac * 100)}"
-                out_tfrac_bins = output_dir / "t50" / f"{event_key}_t50_vs_{param}_ranges.png"
+            # For each tXX: one bins plot + one scatter plot (flat filenames)
+            for frac in fractions:
+                t_col = _tcol_from_fraction(frac)
+
+                out_tfrac_bins = out_dir / f"tfrac_bins_{param}_{t_col}.png"
                 plot_tfrac_vs_param_bins(
                     df_bins=df_bins,
                     bins=bins,
-                    t_col="t50",
+                    t_col=t_col,
                     param=param,
                     event_label=event_label,
                     out_path=str(out_tfrac_bins),
                     dpi=dpi,
                 )
 
-                out_scatter = output_dir / "scatter" / f"{event_key}_scatter_{param}_t50.png"
+                out_scatter = out_dir / f"tfrac_scatter_{param}_{t_col}.png"
                 plot_logparam_vs_tfrac_scatter(
                     df_bins=df_bins,
-                    t_col="t50",
+                    t_col=t_col,
                     param=param,
                     event_label=event_label,
                     out_path=str(out_scatter),
                     dpi=dpi,
                 )
-
 
 def run_bivariate_interaction(
     batch_dir: Path,
@@ -724,12 +745,12 @@ def run_bivariate_interaction(
     """
     Direct 2D interaction analysis: t_fraction over raw (param_x, param_y) values.
 
-    - No binning: one cell per (param_x, param_y) from the design.
-    - fixed_params (e.g. kext) is used to subset the simulations.
-    - NaN in the grid means: simulations exist but none reach the target fraction.
     """
     n_timepoints = int(meta.get("n_timepoints", 0))
-    output_dir = Path(output_dir) / "bivariate"
+    root_out = Path(output_dir)
+
+    out_dir = _bivariate_dir(root_out, event_key)
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     ecdf_mat, used_uids = build_ecdf_matrix(
         all_ecdf=all_ecdf,
@@ -740,14 +761,13 @@ def run_bivariate_interaction(
         print(f"[BIVARIATE] No ECDF data for event '{event_key}', skipping.")
         return
 
+    t_col = _tcol_from_fraction(target_fraction)
     df_tfrac = compute_tfractions_per_uid(
         ecdf_mat=ecdf_mat,
         used_uids=used_uids,
         fractions=[target_fraction],
     )
-    t_col = f"t{int(target_fraction * 100)}"
 
-    # Join parameters and t_fraction, then apply fixed filters
     df = df_params.merge(df_tfrac, on="uid", how="inner")
     df = filter_df_by_fixed_params(df, fixed_params)
     df = df.replace({np.inf: np.nan, -np.inf: np.nan})
@@ -756,54 +776,44 @@ def run_bivariate_interaction(
         print("[BIVARIATE] No simulations left after filtering, skipping.")
         return
 
-    # Direct grid over raw kon / koff1 values
     x_vals, y_vals, z_mat = build_tfrac_grid_direct(
         df=df,
         param_x=param_x,
         param_y=param_y,
         t_col=t_col,
     )
-
     if x_vals.size == 0 or y_vals.size == 0:
         print("[BIVARIATE] Empty grid after grouping, skipping.")
         return
 
-    base = Path(output_dir) / f"{event_key}_t{int(target_fraction * 100)}_{param_x}_x_{param_y}"
+    event_label = event_key.replace("_", " ")
+    title = f"{event_label} – {t_col} over {param_x}, {param_y}"
 
-    title_suffix = ""
-    if fixed_params:
-        parts = []
-        for k, v in fixed_params.items():
-            if isinstance(v, tuple):
-                parts.append(f"{k} in [{format_float(v[0])}, {format_float(v[1])}]")
-            else:
-                parts.append(f"{k} = {format_float(float(v))}")
-        title_suffix = " (" + ", ".join(parts) + ")"
-
-    title = f"{event_key} – t{int(target_fraction * 100)} over {param_x}, {param_y}{title_suffix}"
-
-    plot_t50_heatmap(
+    out_heat = out_dir / f"heatmap_{param_x}_{param_y}_{t_col}.png"
+    plot_tfrac_heatmap(
         x_vals=x_vals,
         y_vals=y_vals,
         z_mat=z_mat,
         param_x=param_x,
         param_y=param_y,
+        t_col=t_col,
         title=title,
-        out_path=str(base) + "_heatmap.png",
+        out_path=str(out_heat),
         dpi=dpi,
     )
 
-    plot_t50_contour(
+    out_cont = out_dir / f"contour_{param_x}_{param_y}_{t_col}.png"
+    plot_tfrac_contour(
         x_vals=x_vals,
         y_vals=y_vals,
         z_mat=z_mat,
         param_x=param_x,
         param_y=param_y,
+        t_col=t_col,
         title=title,
-        out_path=str(base) + "_contour.png",
+        out_path=str(out_cont),
         dpi=dpi,
     )
-
 
 
 # ---------------------------------------------------------------------
@@ -816,7 +826,7 @@ if __name__ == "__main__":
     import genomatch.analysis.loader as loader
 
     # 1) Point this to your batch directory
-    BATCH_DIR = Path("/home/adminico/Documents/projects-data/genomatch/HPC/2025-12-10/2025-12-08-15-42-33").expanduser()
+    BATCH_DIR = Path("/home/adminico/Documents/projects-data/genomatch/HPC/kon-koff1-kext/2025-12-08-15-42-33").expanduser()
 
     OUTPUT_DIR = BATCH_DIR / "analysis" / "ecdf"
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
