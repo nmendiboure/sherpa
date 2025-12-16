@@ -400,7 +400,7 @@ def main(
 
 if __name__ == "__main__":
     # Example usage: edit these constants and run the script.
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/2025-12-10/M"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/M4-2025-12-16"
 
     # Where stats.py wrote its outputs
     STATS_DIR = BATCH_DIR + "/analysis/statistics"
