@@ -827,11 +827,11 @@ def main(
     # --- Auto-weights: inverse variance of normalized components ---
     weights = {
         "score_pts_sum_norm"    : 0.15,
-        "score_peak_time_norm"  : 0.15,
-        "score_peak_level_norm" : 0.15,
-        "score_l1_area_norm"    : 0.20,
-        "score_shape_crps_norm" : 0.15,
-        "pen_pass_soft"         : 0.20,
+        "score_peak_time_norm"  : 0.12,
+        "score_peak_level_norm" : 0.12,
+        "score_l1_area_norm"    : 0.23,
+        "score_shape_crps_norm" : 0.28,
+        "pen_pass_soft"         : 0.10,
     }
 
 
@@ -859,7 +859,12 @@ def main(
     # Plots
     score_cols = [c for c in df_fit.columns if c.startswith("score_") and not c.endswith("_norm")]
     print(f"[DLC] Plotting score profiles for top {top_n}…")
-    plot_profiles(df_fit, os.path.join(output_dir, f"scores_dlc_top_{top_n}.{plot_format}"), top_n=top_n, score_cols=score_cols)
+    plot_profiles(
+        df_fit,
+        os.path.join(output_dir, f"scores_dlc_top_{top_n}.{plot_format}"),
+        top_n=top_n,
+        score_cols=score_cols
+    )
 
     if plot:
         top_for_detail = min(top_n, len(df_fit))

@@ -21,7 +21,6 @@ import genomatch.utils as utils
 # DLE calibration (simple, robust, surrogate-friendly)
 # =============================================================================
 # Design:
-# - Keep ALL simulations. No early rejection (KS or else).
 # - Local fidelity:   score_pts_sum      (pointwise fit at experimental timepoints)
 # - Global fidelity:  score_wasserstein  (area between ECDF curves on [0,1])
 # - Robust scaling:   divide each by its p95 (prevents unit/scale issues)
@@ -53,18 +52,6 @@ def ecdf_from_recomb_times(
     # Piecewise-constant (left-closed) ECDF on the uniform grid
     ecdf = np.interp(grid, t, y, left=0.0, right=y[-1])
     return np.clip(ecdf, 0.0, 1.0)
-
-
-def _kolmogorov_distance_on_same_grid(cdf_a: np.ndarray, cdf_b: np.ndarray) -> float:
-    """
-    Kolmogorov (supremum) distance between two CDF-like arrays defined on the
-    SAME grid: D = max_t |F_a(t) - F_b(t)|, in [0,1]. Used as a diagnostic only.
-    """
-    a = np.asarray(cdf_a, dtype=float)
-    b = np.asarray(cdf_b, dtype=float)
-    if a.size == 0 or a.size != b.size:
-        return float("inf")
-    return float(np.max(np.abs(a - b)))
 
 
 def _wasserstein_area_on_grid(cdf_sim: np.ndarray, cdf_exp: np.ndarray, grid: np.ndarray) -> float:
@@ -101,7 +88,6 @@ def score_ecdf_against_exp(
       - per-timepoint chi^2-like terms (for plotting/debug),
       - score_pts_sum:      sum of those local errors,
       - score_wasserstein:  area between full curves on [0,1],
-      - score_ks:           Kolmogorov distance (diagnostic only),
       - n_pass:             # experimental points within 1 SD (sanity indicator).
     """
     n = int(max(2, ecdf_sim.size))
@@ -131,13 +117,11 @@ def score_ecdf_against_exp(
 
     score_pts_sum = float(np.sum(dists))
     score_wasserstein = _wasserstein_area_on_grid(ecdf_sim, exp_curve, grid)
-    score_ks = _kolmogorov_distance_on_same_grid(ecdf_sim, exp_curve)  # diagnostic
 
     n_pass = int(np.sum(dists <= 1.0))
 
     scores["score_pts_sum"] = score_pts_sum
     scores["score_wasserstein"] = score_wasserstein
-    scores["score_ks"] = score_ks
 
     return ScoreResult(uid=-1, n_pass=n_pass, scores=scores)
 
@@ -212,16 +196,21 @@ def plot_profiles(
     ax_text.text(0.0, 1.0, f"Top {top_n}:", fontsize=11, va="top", ha="left", family="monospace")
     ax_text.text(0.0, 0.95, "-" * 24, fontsize=11, va="top", ha="left", family="monospace")
 
-    uids = (df_top["uid"].to_numpy() if "uid" in df_top.columns else df_top.index.to_numpy())
-    n_pass = (df_top["n_pass"].to_numpy() if "n_pass" in df_top.columns else np.full(top_n, -1, dtype=int))
-    pts_sum = (df_top["score_pts_sum"].to_numpy() if "score_pts_sum" in df_top.columns else np.full(top_n, np.nan))
+    # Vectorized fetch with safe fallbacks
+    if "uid" in df_top.columns:
+        uids = df_top["uid"].to_numpy()
+    else:
+        uids = df_top.index.to_numpy()
+
+    n_pass = df_top["n_pass"].to_numpy()
+    score_pts_sum = df_top["score_total"].to_numpy()
 
     y_pos = 0.90
     line_h = 0.08
     for i in range(top_n):
         uid_i = int(uids[i]) if not pd.isna(uids[i]) else -1
         n_i = int(n_pass[i]) if not pd.isna(n_pass[i]) else -1
-        s_i = float(pts_sum[i]) if not pd.isna(pts_sum[i]) else float("nan")
+        s_i = float(score_pts_sum[i]) if not pd.isna(score_pts_sum[i]) else float("nan")
         ax_text.text(0.0, y_pos - i * line_h, f"{uid_i:<8} n={n_i} s={s_i:.3f}",
                      fontsize=11, color=colors[i], va="top", ha="left", family="monospace")
 
@@ -262,7 +251,7 @@ def _process_one_dle(
         **pvals,
         "uid": int(uid),
         "n_pass": int(res.n_pass),  # diagnostic
-        **res.scores,               # includes pts_sum, wasserstein, ks
+        **res.scores,               # includes pts_sum, wasserstein
     }
 
     valid = int(np.isfinite(record["score_pts_sum"]) and np.isfinite(record["score_wasserstein"]))
@@ -283,8 +272,6 @@ def main(
     df_params: pd.DataFrame,
     changing_params: Dict[str, List[float]],
     donor_name: str,
-    n_timepoints: int,
-    n_cells: int,
     exp_df: pd.DataFrame,
     output_dir: str,
     num_workers: int = 8,
@@ -356,7 +343,7 @@ def main(
     # Simple, robust total score
     # -------------------------------
     # 1) Normalize each component by its p95 (robust scale)
-    to_norm = ["score_pts_sum", "score_wasserstein", "score_ks"]
+    to_norm = ["score_pts_sum", "score_wasserstein"]
     for col in to_norm:
         p95 = df_fit[col].quantile(0.95)
         df_fit[col + "_norm"] = df_fit[col] / p95 if (np.isfinite(p95) and p95 > 0) else df_fit[col]
@@ -367,16 +354,14 @@ def main(
 
     # 2) Fixed, readable weights (sum to 1)
     weights = {
-        "score_pts_sum_norm":     0.50,  # local fit to experimental timepoints
+        "score_pts_sum_norm":     0.55,  # local fit to experimental timepoints
         "score_wasserstein_norm": 0.45,  # global shape match on [0,1]
-        "score_ks_norm":          0.05,  # not too high cause might penalize small shifts
     }
 
     # 3) Aggregate; light tails control; smooth via log1p
     df_fit["score_total_raw"] = (
         weights["score_pts_sum_norm"]     * df_fit["score_pts_sum_norm"] +
-        weights["score_wasserstein_norm"] * df_fit["score_wasserstein_norm"] +
-        weights["score_ks_norm"]          * df_fit["score_ks_norm"]
+        weights["score_wasserstein_norm"] * df_fit["score_wasserstein_norm"]
     )
 
     p99 = df_fit["score_total_raw"].quantile(0.99)

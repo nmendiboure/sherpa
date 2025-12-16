@@ -19,23 +19,23 @@ def main(
     output_dir: Optional[str]           = None,
     n_threads: int                      = 4,
     crosslinkers: Optional[List[int]]   = None,
-    figure_format: str                  = "pdf",
+    figure_format: str                  = "png",
     do_calib_dlc: bool                  = True,
     do_calib_dle: bool                  = True,
     # DLC knobs
     calib_dlc_smoothing_k: int          = 100,
     calib_dlc_fit_method: str           = "pchip",
-    calib_dlc_time_sd: float            = 0.15,
+    calib_dlc_time_sd: float            = 0.07,
     calib_dlc_sd_floor: float           = 1e-3,
     calib_dlc_fit_degree: int           = 4,
-    calib_dlc_n_evals: int              = 100,
+    calib_dlc_n_evals: int              = 2_000,
     # DLE knobs
     calib_dle_sd_floor: float           = 1e-3,
     # Surrogate knobs
     surrogate_n_candidates: int         = 100_000,
     surrogate_n_keep: int               = 100,
     surrogate_class_threshold_dlc: int  = 6,
-    surrogate_class_threshold_dle: int  = 3,
+    surrogate_class_threshold_dle: int  = 4,
     surrogate_prob_min_dlc: float       = 0.75,
     surrogate_prob_min_dle: float       = 0.7,
     diversity_min_dist_dlc: float       = 0.15,
@@ -207,8 +207,6 @@ def main(
                     df_params=df_params,
                     changing_params=changing_params,
                     donor_name=donor_name,
-                    n_timepoints=n_timepoints,
-                    n_cells=n_cells,
                     exp_df=exp_dle_df,
                     output_dir=str(dle_calib_dir),
                     num_workers=n_threads,
@@ -245,19 +243,19 @@ def main(
 
 
 if __name__ == "__main__":
-    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-12-08-15-42-33"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/M4-2025-12-16"
 
     # Experimental DLC/DLE tables (must have 'time_frac', 'mean', 'sd', 'time_hour', etc.)
-    EXP_DLC_TSV = "/home/nicolas/Documents/projects-src/genomatch/test_data/dlc/dlc_1.tsv"
-    EXP_DLE_TSV = "/home/nicolas/Documents/projects-src/genomatch/test_data/dle/dle_1.tsv"
+    EXP_DLC_TSV = "/home/adminico/Documents/projects-src/genomatch/test_data/dlc/dlc_1.tsv"
+    EXP_DLE_TSV = "/home/adminico/Documents/projects-src/genomatch/test_data/dle/dle_3.tsv"
 
     # Output layout
     OUTPUT_DIR = BATCH_DIR + "/analysis/calibration"
-    FIGURE_FORMAT = "pdf"
+    FIGURE_FORMAT = "png"
 
     # Parallelism and DLC-specific knobs
-    N_THREADS = 8
-    CROSSLINKERS = [100, 250, 400, 500, 750, 900]  # adapt to your design
+    N_THREADS = 12
+    CROSSLINKERS = [250, 500, 750]
 
     # Load experimental data
     exp_dlc_df_main = pd.read_csv(EXP_DLC_TSV, sep="\t")
@@ -266,6 +264,8 @@ if __name__ == "__main__":
     # Run with default calibration/surrogate knobs
     main(
         batch_dir=BATCH_DIR,
+        do_calib_dlc=True,
+        do_calib_dle=True,
         exp_dlc_df=exp_dlc_df_main,
         exp_dle_df=exp_dle_df_main,
         output_dir=OUTPUT_DIR,
