@@ -11,8 +11,8 @@ def exp_model(t, alpha, lambd, beta):
 def main():
     ap = argparse.ArgumentParser(description="Plot kcis(t) and ktrans(t) from an exponential fit.")
     ap.add_argument("--t-start", type=int, default=0, help="Start time (inclusive)")
-    ap.add_argument("--t-end",   type=int, default=12000, help="End time (inclusive)")
-    ap.add_argument("--n-timepoints", type=int, default=12000, help="Total timepoints for the plot")
+    ap.add_argument("--t-end",   type=int, default=10000, help="End time (inclusive)")
+    ap.add_argument("--n-timepoints", type=int, default=10000, help="Total timepoints for the plot")
     ap.add_argument("--kjump", type=float, default=0.01, help="Base jump rate (scales probabilities)")
     args = ap.parse_args()
 
