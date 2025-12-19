@@ -231,8 +231,10 @@ def _plot_heatmaps(
         ax.set_title(title, fontsize=12, pad=10)
         ax.set_xlabel("")
         ax.set_ylabel("")
-        ax.tick_params(axis="x", rotation=45, labelsize=8)
-        ax.tick_params(axis="y", rotation=0, labelsize=8)
+        ax.set_xticks(np.arange(mat.shape[1]) + 0.5)
+        ax.set_yticks(np.arange(mat.shape[0]) + 0.5)
+        ax.set_xticklabels(mat.columns, rotation=45, ha="right")
+        ax.set_yticklabels(mat.index)
 
         fig.tight_layout()
         fig.savefig(out_path, dpi=400, bbox_inches="tight")
