@@ -25,12 +25,12 @@ from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Tuple
 
 import matplotlib.pyplot as plt
-
 # ============================================================================
 # Third-party
 # ============================================================================
 import numpy as np
 import pandas as pd
+import seaborn as sns
 from joblib import Parallel, delayed
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.inspection import PartialDependenceDisplay, permutation_importance
@@ -134,7 +134,14 @@ def _plot_pdp_2d_grid(model: Any, X: pd.DataFrame, features: List[str], metric: 
     plt.close(fig)
 
 
-def _plot_shap_summary(model: Any, X: pd.DataFrame, metric: str, outpath: Path, shap_sample: Optional[int]) -> None:
+def _plot_shap_summary(
+        model: Any,
+        X: pd.DataFrame,
+        metric: str,
+        outpath: Path,
+        shap_sample: Optional[int]
+) -> None:
+
     if shap is None:
         warnings.warn("shap is unavailable; skipping SHAP plots.")
         return
@@ -153,6 +160,35 @@ def _plot_shap_summary(model: Any, X: pd.DataFrame, metric: str, outpath: Path, 
     plt.savefig(outpath, bbox_inches="tight")
     plt.close(fig)
 
+
+def _plot_heatmap(
+    df_rf: pd.DataFrame,
+    output_dir: Path,
+    name: str,
+    plot_format: str = "png",
+):
+    heat_dir = output_dir / "plots" / "rf_heatmaps"
+    heat_dir.mkdir(parents=True, exist_ok=True)
+
+    pivot = df_rf.pivot(index="metric", columns="param", values="importance_rel").fillna(0)
+
+    for log in (False, True):
+        fig, ax = plt.subplots(figsize=(10, 12))
+        data = np.log10(pivot + 1e-6) if log else pivot
+        sns.heatmap(
+            data,
+            cmap="viridis",
+            linewidths=0.5,
+            linecolor="white",
+            cbar_kws={"label": "log10(importance_rel)" if log else "importance_rel"},
+            ax=ax,
+        )
+        ax.set_title("Random Forest Importance" + (" (log scale)" if log else ""))
+        ax.tick_params(axis="x", rotation=90)
+        ax.tick_params(axis="y", rotation=0)
+        fig.tight_layout()
+        fig.savefig(heat_dir / f"{name}_{'log10' if log else 'linear'}.{plot_format}", bbox_inches="tight")
+        plt.close(fig)
 
 # ============================================================================
 # Model params + fitting
@@ -378,33 +414,12 @@ def rf_importance_aggr(
 
     # Heatmaps (optional)
     if plot_heatmap:
-        try:
-            import seaborn as sns  # local import to keep dependency optional
-
-            heat_dir = output_dir / "plots" / "rf_heatmaps"
-            heat_dir.mkdir(parents=True, exist_ok=True)
-
-            pivot = df_rf.pivot(index="metric", columns="param", values="importance_rel").fillna(0)
-
-            for log in (False, True):
-                fig, ax = plt.subplots(figsize=(10, 12))
-                data = np.log10(pivot + 1e-6) if log else pivot
-                sns.heatmap(
-                    data,
-                    cmap="viridis",
-                    linewidths=0.5,
-                    linecolor="white",
-                    cbar_kws={"label": "log10(importance_rel)" if log else "importance_rel"},
-                    ax=ax,
-                )
-                ax.set_title("Random Forest Importance" + (" (log scale)" if log else ""))
-                ax.tick_params(axis="x", rotation=90)
-                ax.tick_params(axis="y", rotation=0)
-                fig.tight_layout()
-                fig.savefig(heat_dir / f"{name}_{'log10' if log else 'linear'}.{plot_format}", bbox_inches="tight")
-                plt.close(fig)
-        except Exception as e:  # pragma: no cover
-            warnings.warn(f"Heatmap plotting skipped: {e}")
+        _plot_heatmap(
+            df_rf=df_rf,
+            output_dir=output_dir,
+            name=name,
+            plot_format=plot_format,
+        )
 
     return {"importance_table": str(out_tsv), "plots_dir": str(output_dir / "plots")}
 
