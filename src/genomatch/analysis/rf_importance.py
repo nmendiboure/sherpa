@@ -204,18 +204,48 @@ def _plot_heatmaps(
 
         return mat.loc[inc & (~exc), :]
 
-    def figsize_square(n_rows: int, n_cols: int) -> tuple[float, float]:
-        # dead simple rule: square cells, capped
-        cell = 0.30
-        w = min(16.0, 3.6 + cell * n_cols)
-        h = min(18.0, 3.0 + cell * n_rows)
-        return w, h
+    def figsize_balanced(n_rows: int, n_cols: int) -> tuple[float, float]:
+        """
+        Choose a figure size that looks visually balanced (nearly square overall),
+        regardless of the matrix aspect ratio, while keeping text readable.
+        """
+        # Base size that typically looks good in papers
+        base = 10.5  # inches
 
-    def draw(mat: pd.DataFrame, title: str, out_path: Path, *, vmin=None, vmax=None, cbar_label: str = "") -> None:
+        # How rectangular is the matrix?
+        mat_ratio = n_cols / max(1, n_rows)
+
+        # Compress extreme ratios so we don't get super-wide or super-tall figures
+        # sqrt dampens the effect; clamp avoids extremes.
+        ratio = float(np.clip(np.sqrt(mat_ratio), 0.65, 1.55))
+
+        fig_w = base * ratio
+        fig_h = base / ratio
+
+        # Small correction: if many labels, give a bit more room
+        if n_cols >= 12:
+            fig_w += 1.0
+        if n_rows >= 25:
+            fig_h += 1.0
+
+        return fig_w, fig_h
+
+    def draw(
+            mat: pd.DataFrame,
+            title: str,
+            out_path: Path,
+            *,
+            vmin=None,
+            vmax=None,
+            cbar_label: str = "",
+            fig_size: tuple[float, float] = (7.0, 7.0),
+            y_label_mode: str = "all",  # "all" | "every2" | "auto"
+            max_y_labels: int = 18,  # used only if y_label_mode="auto"
+    ) -> None:
         if mat.empty:
             return
-        w, h = figsize_square(mat.shape[0], mat.shape[1])
-        fig, ax = plt.subplots(figsize=(w, h))
+
+        fig, ax = plt.subplots(figsize=fig_size)
 
         sns.heatmap(
             mat,
@@ -223,19 +253,44 @@ def _plot_heatmaps(
             cmap=cmap,
             vmin=vmin,
             vmax=vmax,
-            square=True,
-            linewidths=0.35,
+            square=False,
+            linewidths=0.30,
             linecolor="white",
-            cbar_kws={"label": cbar_label, "shrink": 0.75, "pad": 0.02},
+            cbar_kws={"label": cbar_label, "shrink": 0.85, "pad": 0.02, "aspect": 25},
         )
-        ax.set_title(title, fontsize=12, pad=10)
-        ax.set_xlabel("")
-        ax.set_ylabel("")
+
+        # Align ticks to cell centers (critical)
         ax.set_xticks(np.arange(mat.shape[1]) + 0.5)
         ax.set_yticks(np.arange(mat.shape[0]) + 0.5)
-        ax.set_xticklabels(mat.columns, rotation=45, ha="right")
-        ax.set_yticklabels(mat.index)
 
+        ax.set_xticklabels(mat.columns, rotation=45, ha="right", fontsize=8)
+
+        y_labels = mat.index.astype(str).tolist()
+        n_rows = mat.shape[0]
+
+        if y_label_mode == "all":
+            keep = np.arange(n_rows)
+        elif y_label_mode == "every2":
+            keep = np.arange(0, n_rows, 2)
+        elif y_label_mode == "auto":
+            if n_rows <= max_y_labels:
+                keep = np.arange(n_rows)
+            else:
+                step = int(np.ceil(n_rows / max_y_labels))
+                keep = np.arange(0, n_rows, step)
+        else:
+            raise ValueError("y_label_mode must be 'all', 'every2', or 'auto'")
+
+        ax.set_yticks(keep + 0.5)
+        ax.set_yticklabels([y_labels[i] for i in keep], rotation=0, fontsize=8)
+
+        # Force matplotlib to not “helpfully” prune labels
+        ax.yaxis.set_major_locator(plt.FixedLocator(keep + 0.5))
+        ax.xaxis.set_major_locator(plt.FixedLocator(np.arange(mat.shape[1]) + 0.5))
+
+        ax.set_title(title, fontsize=11, pad=8)
+        ax.set_xlabel("")
+        ax.set_ylabel("")
         fig.tight_layout()
         fig.savefig(out_path, dpi=400, bbox_inches="tight")
         plt.close(fig)

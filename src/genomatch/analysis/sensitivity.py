@@ -127,22 +127,21 @@ def main(
     do_delta: bool = False,  # placeholder for future Delta implementation
 
     # RF knobs
-    rf_n_estimators: int = 200,
-    rf_max_depth: Optional[int] = None,
-    rf_min_samples_leaf: int = 5,
-    rf_importance_method: str = "permutation",
-    rf_importance_n_repeats: int = 3,
-    rf_importance_max_features: str | float = "log2",
-    rf_plot_pdp: bool = True,
-    rf_plot_shap: bool = True,
-    rf_plot_heatmap: bool = True,
-    rf_pdp_top_n: int = 10,
-    rf_shap_n_samples: int = 1000,
-    rf_scale_inputs: bool = False,
-    rf_random_state: int = 42,
-    rf_parallel_mode: str = "across",  # "across" | "within" | "auto"
-    rf_perm_share: float = 0.0,
-    rf_force_retrain: bool = False,
+    rf_n_estimators=600,
+    rf_max_depth = None,
+    rf_min_samples_leaf = 2,
+    rf_importance_method = "permutation",
+    rf_importance_n_repeats = 16,
+    rf_importance_max_features: str | float = "sqrt",
+    rf_plot_pdp = True,
+    rf_plot_shap = True,
+    rf_plot_heatmap = True,
+    rf_pdp_top_n = 8,
+    rf_shap_n_samples = 1500,
+    rf_scale_inputs = False,
+    rf_random_state = 42,
+    rf_parallel_mode = "across",
+    rf_perm_share = 0.0,
 ) -> None:
     """
     Run global sensitivity analyses from pre-computed unified stats.
@@ -393,7 +392,7 @@ def main(
 
 if __name__ == "__main__":
     # Example usage: edit these constants and run the script.
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/M4-2025-12-16"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/M4-2025-12-16-Nano"
 
     # Where stats.py wrote its outputs
     STATS_DIR = BATCH_DIR + "/analysis/statistics"
@@ -421,20 +420,19 @@ if __name__ == "__main__":
         do_delta=False,
 
         # RF knobs
-        rf_n_estimators=200,
+        rf_n_estimators=800,
         rf_max_depth=None,
-        rf_min_samples_leaf=5,
+        rf_min_samples_leaf=2,
         rf_importance_method="permutation",
-        rf_importance_n_repeats=3,
-        rf_importance_max_features="log2",
+        rf_importance_n_repeats=20,
+        rf_importance_max_features="sqrt",
         rf_plot_pdp=True,
         rf_plot_shap=True,
         rf_plot_heatmap=True,
-        rf_pdp_top_n=10,
-        rf_shap_n_samples=1000,
+        rf_pdp_top_n=8,
+        rf_shap_n_samples=1500,
         rf_scale_inputs=False,
         rf_random_state=42,
         rf_parallel_mode="across",
         rf_perm_share=0.0,
-        rf_force_retrain=False,
     )
