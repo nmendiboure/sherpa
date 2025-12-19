@@ -22,7 +22,7 @@ import os
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional, Tuple
+from typing import Any, Dict, List, Literal, Optional, Tuple, Sequence
 
 import matplotlib.pyplot as plt
 # ============================================================================
@@ -161,34 +161,110 @@ def _plot_shap_summary(
     plt.close(fig)
 
 
-def _plot_heatmap(
-    df_rf: pd.DataFrame,
-    output_dir: Path,
-    name: str,
-    plot_format: str = "png",
-):
+def _plot_heatmaps(
+        df_rf: pd.DataFrame,
+        output_dir: Path,
+        name: str,
+        *,
+        plot_format: str = "pdf",
+        groups: Optional[Dict[str, Dict[str, Sequence[str]]]] = None,
+        cmap: str = "cividis",
+        clip_q: Tuple[float, float] = (0.01, 0.99),
+) -> None:
+    """
+    Make clean RF importance heatmaps (square cells), plus keyword-filtered subsets.
+
+    df_rf must contain: metric, param, importance_rel
+
+    """
+    output_dir = Path(output_dir)
     heat_dir = output_dir / "plots" / "rf_heatmaps"
     heat_dir.mkdir(parents=True, exist_ok=True)
 
-    pivot = df_rf.pivot(index="metric", columns="param", values="importance_rel").fillna(0)
+    pivot = (
+        df_rf.pivot(index="metric", columns="param", values="importance_rel")
+        .fillna(0.0)
+        .astype(float)
+        .sort_index(axis=0)
+        .sort_index(axis=1)
+    )
 
-    for log in (False, True):
-        fig, ax = plt.subplots(figsize=(10, 12))
-        data = np.log10(pivot + 1e-6) if log else pivot
+    def select_rows(mat: pd.DataFrame, include: Sequence[str], exclude: Sequence[str]) -> pd.DataFrame:
+        idx = mat.index.astype(str)
+
+        inc = np.ones(len(idx), dtype=bool)
+        for s in include:
+            s = str(s).lower()
+            inc &= np.array([s in m.lower() for m in idx], dtype=bool)
+
+        exc = np.zeros(len(idx), dtype=bool)
+        for s in exclude:
+            s = str(s).lower()
+            exc |= np.array([s in m.lower() for m in idx], dtype=bool)
+
+        return mat.loc[inc & (~exc), :]
+
+    def figsize_square(n_rows: int, n_cols: int) -> tuple[float, float]:
+        # dead simple rule: square cells, capped
+        cell = 0.30
+        w = min(16.0, 3.6 + cell * n_cols)
+        h = min(18.0, 3.0 + cell * n_rows)
+        return w, h
+
+    def draw(mat: pd.DataFrame, title: str, out_path: Path, *, vmin=None, vmax=None, cbar_label: str = "") -> None:
+        if mat.empty:
+            return
+        w, h = figsize_square(mat.shape[0], mat.shape[1])
+        fig, ax = plt.subplots(figsize=(w, h))
+
         sns.heatmap(
-            data,
-            cmap="viridis",
-            linewidths=0.5,
-            linecolor="white",
-            cbar_kws={"label": "log10(importance_rel)" if log else "importance_rel"},
+            mat,
             ax=ax,
+            cmap=cmap,
+            vmin=vmin,
+            vmax=vmax,
+            square=True,
+            linewidths=0.35,
+            linecolor="white",
+            cbar_kws={"label": cbar_label, "shrink": 0.75, "pad": 0.02},
         )
-        ax.set_title("Random Forest Importance" + (" (log scale)" if log else ""))
-        ax.tick_params(axis="x", rotation=90)
-        ax.tick_params(axis="y", rotation=0)
+        ax.set_title(title, fontsize=12, pad=10)
+        ax.set_xlabel("")
+        ax.set_ylabel("")
+        ax.tick_params(axis="x", rotation=45, labelsize=8)
+        ax.tick_params(axis="y", rotation=0, labelsize=8)
+
         fig.tight_layout()
-        fig.savefig(heat_dir / f"{name}_{'log10' if log else 'linear'}.{plot_format}", bbox_inches="tight")
+        fig.savefig(out_path, dpi=400, bbox_inches="tight")
         plt.close(fig)
+
+    def render(mat: pd.DataFrame, tag: str) -> None:
+        if mat.empty:
+            return
+
+        lo, hi = np.quantile(mat.to_numpy().ravel(), clip_q)
+        vmin = float(lo) if np.isfinite(lo) else None
+        vmax = float(hi) if np.isfinite(hi) and hi > lo else None
+
+        draw(
+            mat,
+            title=f"RF importance — {tag}",
+            out_path=heat_dir / f"{name}_{tag}.{plot_format}",
+            vmin=vmin,
+            vmax=vmax,
+            cbar_label="(importance_rel)",
+        )
+
+    # All metrics
+    render(pivot, "all")
+
+    # Subsets
+    if groups:
+        for gname, spec in groups.items():
+            sub = select_rows(pivot, spec.get("include", []), spec.get("exclude", []))
+            if len(sub) > 0:
+                render(sub, gname)
+
 
 # ============================================================================
 # Model params + fitting
@@ -414,11 +490,20 @@ def rf_importance_aggr(
 
     # Heatmaps (optional)
     if plot_heatmap:
-        _plot_heatmap(
+        groups = {
+            "dloop": {"include": ["dloop"], "exclude": []},
+            "recomb": {"include": ["recomb"], "exclude": []},
+            "timing": {"include": ["avg_t_", "t_1st"], "exclude": []},
+            "lys2": {"include": ["lys2"], "exclude": []},
+        }
+
+        _plot_heatmaps(
             df_rf=df_rf,
             output_dir=output_dir,
             name=name,
             plot_format=plot_format,
+            cmap="cividis",
+            groups=groups,
         )
 
     return {"importance_table": str(out_tsv), "plots_dir": str(output_dir / "plots")}
