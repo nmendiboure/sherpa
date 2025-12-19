@@ -217,20 +217,6 @@ def main(
     print(f"[SENS] Loaded unified aggregated stats: {df_stats.shape}")
 
     # ------------------------------------------------------------------
-    # Prepare RF parallel plan
-    # ------------------------------------------------------------------
-    if rf_parallel_mode not in {"across", "within", "auto"}:
-        rf_parallel_mode_use = "across"
-    else:
-        rf_parallel_mode_use = rf_parallel_mode
-
-    plan_rf = rf.make_parallel_plan(
-        n_threads=n_threads,
-        parallel_mode=rf_parallel_mode_use,
-        perm_share=rf_perm_share,
-    )
-
-    # ------------------------------------------------------------------
     # Sub-sampled individual cell table for ANOVA (if available)
     # ------------------------------------------------------------------
     sub_stats_path, s_sub = _find_subsample_file(stats_dir_path)
@@ -290,11 +276,21 @@ def main(
     # ------------------------------------------------------------------
     # Random Forest importance (aggregated)
     # ------------------------------------------------------------------
+
+    # Prepare RF parallel plan
+    if rf_parallel_mode not in {"across", "within", "auto"}:
+        rf_parallel_mode_use = "across"
+    else:
+        rf_parallel_mode_use = rf_parallel_mode
+
+    plan_rf = rf.make_parallel_plan(
+        n_threads=n_threads,
+        parallel_mode=rf_parallel_mode_use,
+        perm_share=rf_perm_share,
+    )
+
     if do_rf_importance:
         print("[SENS] Random Forest importance on unified aggregated stats")
-
-        rf_cache_dir = analysis_dir / "rf_cache"
-        rf_cache_dir.mkdir(parents=True, exist_ok=True)
 
         metric_cols = _pick_metrics(
             df_stats=df_stats,
@@ -319,14 +315,11 @@ def main(
             metrics_n_jobs=plan_rf["metrics_n_jobs"],
             rf_n_jobs=plan_rf["rf_n_jobs"],
             perm_n_jobs=plan_rf["perm_n_jobs"],
-            persist_models=True,
-            cache_dir=rf_cache_dir,
             scale_inputs=rf_scale_inputs,
             random_state=rf_random_state,
-            force_retrain=rf_force_retrain,
         )
 
-        print("  • Training/Loading RF on unified aggregated stats…")
+        print("  • Training RF on unified aggregated stats…")
         rf.rf_importance_aggr(
             df=df_stats,
             metric_cols=metric_cols,
