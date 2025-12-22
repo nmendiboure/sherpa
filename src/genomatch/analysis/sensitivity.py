@@ -391,6 +391,12 @@ def main(
 # ---------------------------------------------------------------------
 
 if __name__ == "__main__":
+    # TODO : 1. rewrite the subsampling with Dloop-details dataframe, not LY-summary
+    # TODO : 2. rewrite anova function
+    # TODO : 3. add yaml with key metric to reduce the 122 metrics from stats.py
+    # TODO : 4. make the sensitivity analysis (ULM, GAM, RF, Sobol) sanity check with tats new format
+    # TODO : 5. sanity check for random forest
+
     # Example usage: edit these constants and run the script.
     BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/M4-2025-12-16-Nano"
 
