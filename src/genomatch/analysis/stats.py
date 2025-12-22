@@ -1,10 +1,12 @@
+
 from __future__ import annotations
 
 import math
 import os
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Tuple, Iterable, List, Optional
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -17,416 +19,534 @@ import genomatch.utils as utils
 
 
 # ---------------------------------------------------------------------
-# Small helpers
+# Numeric hygiene
+# ---------------------------------------------------------------------
+
+
+def _to_float_array(x: pd.Series | np.ndarray) -> np.ndarray:
+    """Convert a row/series to a float array, with non-numeric coerced to NaN."""
+    if isinstance(x, pd.Series):
+        arr = pd.to_numeric(x, errors="coerce").to_numpy(dtype=float)
+    else:
+        arr = np.asarray(x, dtype=float)
+    # Normalize inf -> NaN (inf often encodes "never happened" for times)
+    arr = np.where(np.isfinite(arr), arr, np.nan)
+    return arr
+
+
+def _safe_mean(arr: np.ndarray) -> float:
+    arr = np.asarray(arr, dtype=float)
+    if arr.size == 0 or np.isnan(arr).all():
+        return float("nan")
+    return float(np.nanmean(arr))
+
+
+def _safe_median(arr: np.ndarray) -> float:
+    arr = np.asarray(arr, dtype=float)
+    if arr.size == 0 or np.isnan(arr).all():
+        return float("nan")
+    return float(np.nanmedian(arr))
+
+
+def _safe_sum(arr: np.ndarray) -> float:
+    arr = np.asarray(arr, dtype=float)
+    if arr.size == 0:
+        return 0.0
+    return float(np.nansum(arr))
+
+
+def _safe_quantile(arr: np.ndarray, q: float) -> float:
+    arr = np.asarray(arr, dtype=float)
+    arr = arr[np.isfinite(arr)]
+    if arr.size == 0:
+        return float("nan")
+    return float(np.quantile(arr, q))
+
+
+def _rate(n: float, d: float) -> float:
+    """Safe rate in [0..1] (returns NaN if denominator <=0)."""
+    d = float(d)
+    if d <= 0:
+        return float("nan")
+
+    return float(n) / d
+
+
+def _pct(n: float, d: float) -> float:
+    """Safe percent in [0..100] (returns NaN if denominator <=0)."""
+    r = _rate(n, d)
+
+    return float("nan") if np.isnan(r) else 100.0 * r
+
+
+def _logit(p: float, *, eps: float) -> float:
+    """
+    Numerically stable logit with clipping.
+    eps should scale with sample size, e.g. 1/(2*n_cells).
+    """
+    if p is None or not np.isfinite(p):
+        return float("nan")
+    p = float(np.clip(p, eps, 1.0 - eps))
+    return float(np.log(p / (1.0 - p)))
+
+
+# ---------------------------------------------------------------------
+# Schema helpers
+# ---------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class DonorRows:
+    n_dloops: str
+    t_1st_association: str
+    t_1st_dloop: str
+    t_recombination: str
+    avg_dloop_size: str
+    n_bp_associated: str
+
+
+def _donor_rows(donor: str) -> DonorRows:
+    """Row names used in per-cell stats for a given donor prefix."""
+    return DonorRows(
+        n_dloops=f"{donor}_n_dloops",
+        t_1st_association=f"{donor}_t_1st_association",
+        t_1st_dloop=f"{donor}_t_1st_dloop",
+        t_recombination=f"{donor}_t_recombination",
+        avg_dloop_size=f"{donor}_avg_dloop_size",
+        n_bp_associated=f"{donor}_n_bp_associated",
+    )
+
+
+def _row_or_nan(df: pd.DataFrame, row: str) -> np.ndarray:
+    """Return numeric row values (float array). Missing row -> empty array."""
+    if row not in df.index:
+        return np.array([], dtype=float)
+    return _to_float_array(df.loc[row, :])
+
+
+def _mask_by_count(values: np.ndarray, counts: np.ndarray) -> np.ndarray:
+    """
+    Mask 'values' where counts == 0, keeping NaN elsewhere.
+    Returns a copy.
+    """
+    if values.size == 0 or counts.size == 0:
+        return values
+    out = np.array(values, dtype=float, copy=True)
+    out = np.where(counts > 0, out, np.nan)
+    return out
+
+
+# ---------------------------------------------------------------------
+# Per-UID summarization
+# ---------------------------------------------------------------------
+
+
+def _summarize_counts(counts: np.ndarray, *, n_cells: int, prefix: str) -> Dict[str, float]:
+    """
+    Summaries for per-cell count arrays:
+    - total counts
+    - mean/median per cell
+    - fraction of cells with count>0 (raw + logit)
+    """
+    if counts.size == 0 or n_cells <= 0:
+        return {}
+
+    counts      = np.asarray(counts, dtype=float)
+    mean        = _safe_mean(counts)
+    med         = _safe_median(counts)
+
+    n_pos       = int(np.count_nonzero(counts > 0))
+    frac_pos    = _rate(n_pos, n_cells)
+
+    eps         = 1.0 / max(2.0 * n_cells, 2.0)
+
+    return {
+        f"{prefix}_mean_per_cell"   : mean,
+        f"{prefix}_median_per_cell" : med,
+        f"{prefix}_cells_pos"       : float(n_pos),
+        f"{prefix}_cells_pos_rate"  : frac_pos,
+        f"{prefix}_cells_pos_logit" : _logit(frac_pos, eps=eps),
+    }
+
+
+def _summarize_times(times: np.ndarray, *, mask: Optional[np.ndarray], prefix: str) -> Dict[str, float]:
+    """
+    Summaries for event times: mean/median and robust quantiles over the masked subset.
+    mask: boolean array selecting valid events (e.g., n_dloops>0); if None, uses finite times.
+    """
+    if times.size == 0:
+        return {}
+
+    times = np.asarray(times, dtype=float)
+    finite = np.isfinite(times)
+    if mask is None:
+        use = finite
+    else:
+        use = finite & mask
+
+    x = times[use]
+    if x.size == 0:
+        return {
+            f"{prefix}_mean"    : float("nan"),
+            f"{prefix}_median"  : float("nan"),
+            f"{prefix}_q10"     : float("nan"),
+            f"{prefix}_q90"     : float("nan"),
+        }
+
+    return {
+        f"{prefix}_mean"        : _safe_mean(x),
+        f"{prefix}_median"      : _safe_median(x),
+        f"{prefix}_q10"         : _safe_quantile(x, 0.10),
+        f"{prefix}_q90"         : _safe_quantile(x, 0.90),
+    }
+
+
+def _summarize_continuous(values: np.ndarray, *, mask: Optional[np.ndarray], prefix: str) -> Dict[str, float]:
+    """Mean/median and quantiles for continuous values under a mask."""
+    if values.size == 0:
+        return {}
+
+    values = np.asarray(values, dtype=float)
+    finite = np.isfinite(values)
+    use = finite if mask is None else (finite & mask)
+    x = values[use]
+    if x.size == 0:
+        return {
+            f"{prefix}_mean"    : float("nan"),
+            f"{prefix}_median"  : float("nan"),
+            f"{prefix}_q10"     : float("nan"),
+            f"{prefix}_q90"     : float("nan"),
+        }
+
+    return {
+        f"{prefix}_mean"        : _safe_mean(x),
+        f"{prefix}_median"      : _safe_median(x),
+        f"{prefix}_q10"         : _safe_quantile(x, 0.10),
+        f"{prefix}_q90"         : _safe_quantile(x, 0.90),
+    }
+
+
+def process_single_uid(
+    uid: int,
+    df_cell_stats: pd.DataFrame,
+    df_dloops_details: pd.DataFrame,
+    df_params: pd.DataFrame,
+    changing_params: Sequence[str],
+    donors: Sequence[str],
+    n_cells_meta: int,
+) -> Tuple[int, Dict[str, float]]:
+    """
+    Robust per-UID summary.
+
+    Notes:
+    - We trust the *actual* number of columns if available (some runs may differ).
+    - df_cell_stats is expected to have index=metrics and columns=cells.
+    - df_dloops_details is expected to have columns including: donor, size, period, time_to_dloop, t_recombination.
+    """
+    rec: Dict[str, float] = {}
+
+    # ---- parameters (always include them, for supervised sensitivity) ----
+    row = df_params.loc[df_params["uid"].astype(int) == int(uid)]
+    if row.empty:
+        # If parameters are missing, skip the uid (better than emitting partially labeled data)
+        return uid, {}
+
+    for p in changing_params:
+        rec[p] = float(row[p].iloc[0])
+
+    # ---- infer n_cells ----
+    n_cells = int(df_cell_stats.shape[1]) if df_cell_stats is not None and df_cell_stats.shape[1] > 0 else int(n_cells_meta)
+    rec["n_cells"] = float(n_cells)
+
+    # ---- global counts (per-cell arrays) ----
+    n_dloops    = _row_or_nan(df_cell_stats, "n_dloops")
+    n_hom       = _row_or_nan(df_cell_stats, "n_homologous_dloops")
+    n_het       = _row_or_nan(df_cell_stats, "n_heterologous_dloops")
+
+    # Many pipelines compute these rows; if missing, we can infer hom/het from donor labels in details,
+    # but we prefer explicit per-cell rows when present.
+    if n_dloops.size == 0:
+        return uid, rec  # nothing to summarize
+
+    # Ensure same shape for masks
+    n_dloops = np.asarray(n_dloops, dtype=float)
+    mask_dloop = (n_dloops > 0)
+
+    rec.update(_summarize_counts(n_dloops, n_cells=n_cells, prefix="dloop_n"))
+    if n_hom.size == n_dloops.size:
+        rec.update(_summarize_counts(n_hom, n_cells=n_cells, prefix="dloop_hom_n"))
+    if n_het.size == n_dloops.size:
+        rec.update(_summarize_counts(n_het, n_cells=n_cells, prefix="dloop_het_n"))
+
+    # ---- times (mask by event) ----
+    t_asso  = _row_or_nan(df_cell_stats, "t_1st_association")
+    t_dloop = _row_or_nan(df_cell_stats, "t_1st_dloop")
+    t_hom   = _row_or_nan(df_cell_stats, "t_1st_homologous_dloop")
+    t_het   = _row_or_nan(df_cell_stats, "t_1st_heterologous_dloop")
+
+    rec.update(_summarize_times(t_asso, mask=None, prefix="t_1st_association"))  # can exist even without dloop
+    rec.update(_summarize_times(t_dloop, mask=mask_dloop, prefix="t_1st_dloop"))
+    if t_hom.size == n_dloops.size and n_hom.size == n_dloops.size:
+        rec.update(_summarize_times(t_hom, mask=(n_hom > 0), prefix="t_1st_hom_dloop"))
+    if t_het.size == n_dloops.size and n_het.size == n_dloops.size:
+        rec.update(_summarize_times(t_het, mask=(n_het > 0), prefix="t_1st_het_dloop"))
+
+    # ---- dloop continuous metrics (masked by n_dloops>0) ----
+    avg_size = _row_or_nan(df_cell_stats, "avg_dloop_size")
+    stay     = _row_or_nan(df_cell_stats, "avg_dloop_stay")
+
+    rec.update(_summarize_continuous(_mask_by_count(avg_size, n_dloops), mask=None, prefix="dloop_size"))
+    rec.update(_summarize_continuous(_mask_by_count(stay, n_dloops), mask=None, prefix="dloop_stay"))
+
+    # ---- contact / move counts (if present) ----
+    for k in [
+        "n_contacts",
+        "n_contacts_cis",
+        "n_contacts_trans",
+        "n_moves",
+        "n_time_cis",
+        "n_time_trans"
+    ]:
+        arr = _row_or_nan(df_cell_stats, k)
+        if arr.size > 0:
+            rec.update({
+                f"{k}_mean"     : float(np.nanmean(arr)),
+                f"{k}_median"   : float(np.nanmedian(arr)),
+                f"{k}_q10"      : float(np.nanquantile(arr, 0.10)),
+                f"{k}_q90"      : float(np.nanquantile(arr, 0.90)),
+            })
+
+    # ---- per-donor metrics (per-cell arrays) + details ----
+    # We compute:
+    # - fraction of cells that ever dlooped on donor
+    # - time to first dloop on donor (masked by donor_n_dloops>0)
+    # - avg size and bp associated (masked)
+    for d in donors:
+        dr = _donor_rows(str(d))
+        d_n = _row_or_nan(df_cell_stats, dr.n_dloops)
+        if d_n.size != n_dloops.size:
+            continue
+
+        d_n = np.asarray(d_n, dtype=float)
+        d_mask = (d_n > 0)
+
+        rec.update(_summarize_counts(d_n, n_cells=n_cells, prefix=f"{d}_dloop_n"))
+
+        d_t1 = _row_or_nan(df_cell_stats, dr.t_1st_dloop)
+        rec.update(_summarize_times(d_t1, mask=d_mask, prefix=f"{d}_t_1st_dloop"))
+
+        d_tasso = _row_or_nan(df_cell_stats, dr.t_1st_association)
+        rec.update(_summarize_times(d_tasso, mask=None, prefix=f"{d}_t_1st_association"))
+
+        d_size = _row_or_nan(df_cell_stats, dr.avg_dloop_size)
+        rec.update(_summarize_continuous(_mask_by_count(d_size, d_n), mask=None, prefix=f"{d}_dloop_size"))
+
+        d_bp = _row_or_nan(df_cell_stats, dr.n_bp_associated)
+        if d_bp.size == n_dloops.size:
+            rec.update(_summarize_counts(d_bp, n_cells=n_cells, prefix=f"{d}_bp_associated"))
+
+    # ---- homologous / heterologous from details (robust, in case per-cell hom/het missing) ----
+    if df_dloops_details is not None and not df_dloops_details.empty and "donor" in df_dloops_details.columns:
+        # Heuristic: heterologous donor is labeled "H" in many runs
+        het_mask    = df_dloops_details["donor"].astype(str) == "H"
+        hom_df      = df_dloops_details.loc[~het_mask]
+        het_df      = df_dloops_details.loc[het_mask]
+
+        for sub, lab in [(hom_df, "hom"), (het_df, "het")]:
+            if sub.empty:
+                continue
+            if "size" in sub.columns:
+                rec.update(_summarize_continuous(_to_float_array(sub["size"]), mask=None, prefix=f"dloop_{lab}_size"))
+            if "period" in sub.columns:
+                rec.update(_summarize_continuous(_to_float_array(sub["period"]), mask=None, prefix=f"dloop_{lab}_stay"))
+            if "time_to_dloop" in sub.columns:
+                rec.update(
+                    _summarize_continuous(_to_float_array(sub["time_to_dloop"]), mask=None, prefix=f"dloop_{lab}_time_to_dloop")
+                )
+
+    # ---- recombination (per-cell) ----
+    t_rec = _row_or_nan(df_cell_stats, "t_recombination")
+    rec_donor_row = df_cell_stats.loc["recomb_donor", :] if "recomb_donor" in df_cell_stats.index else None
+
+    if t_rec.size == n_dloops.size:
+        recomb_mask = np.isfinite(t_rec) & (t_rec > 0)
+        n_rec = int(np.count_nonzero(recomb_mask))
+        rec["recomb_cells_rate"]    = _rate(n_rec, n_cells)
+
+        eps = 1.0 / max(2.0 * n_cells, 2.0)
+        rec["recomb_cells_logit"] = _logit(rec["recomb_cells_rate"], eps=eps)
+
+        rec.update(_summarize_times(t_rec, mask=recomb_mask, prefix="t_recomb"))
+
+        # Per-donor recombination rate (if donor identity available)
+        if rec_donor_row is not None:
+            donors_arr = rec_donor_row.astype(str).to_numpy()
+            for d in donors:
+                n_d = int(np.count_nonzero(donors_arr == str(d)))
+                rec[f"{d}_recomb_cells_rate"]   = _rate(n_d, n_cells)
+                rec[f"{d}_recomb_cells_pct"]    = _pct(n_d, n_cells)
+                rec[f"{d}_recomb_cells_logit"]  = _logit(rec[f"{d}_recomb_cells_rate"], eps=eps)
+
+            n_het = int(np.count_nonzero(donors_arr == "H"))
+            n_hom = max(n_rec - n_het, 0)
+            rec["recomb_het_cells_rate"]    = _rate(n_het, n_cells)
+            rec["recomb_hom_cells_rate"]    = _rate(n_hom, n_cells)
+            rec["recomb_het_cells_logit"]   = _logit(rec["recomb_het_cells_rate"], eps=eps)
+            rec["recomb_hom_cells_logit"]   = _logit(rec["recomb_hom_cells_rate"], eps=eps)
+
+    # ---- nice-to-have: derived ratios with safe denominators ----
+    # Example: fraction of homologous dloops among all dloops.
+    total_dloops    = rec.get("dloop_n_total", float("nan"))
+    hom_total       = rec.get("dloop_hom_n_total", float("nan"))
+    het_total       = rec.get("dloop_het_n_total", float("nan"))
+
+    if np.isfinite(total_dloops) and total_dloops > 0:
+        p_hom = float(hom_total) / float(total_dloops) if np.isfinite(hom_total) else float("nan")
+        p_het = float(het_total) / float(total_dloops) if np.isfinite(het_total) else float("nan")
+
+        # Logit with eps based on "total dloops" proxy. Use at least 2 for stability.
+        eps_d = 1.0 / max(2.0 * max(total_dloops, 1.0), 2.0)
+
+        rec["dloop_frac_hom"]       = p_hom
+        rec["dloop_frac_het"]       = p_het
+        rec["dloop_frac_hom_logit"] = _logit(p_hom, eps=eps_d)
+        rec["dloop_frac_het_logit"] = _logit(p_het, eps=eps_d)
+
+    # round float values for consistency
+    for k in rec.keys():
+        v = rec[k]
+        if isinstance(v, float) and np.isfinite(v):
+            rec[k] = float(np.round(v, 6))
+
+    return uid, rec
+
+
+# ---------------------------------------------------------------------
+# Individual-cell long table (for ANOVA / mixed models / RF on cells)
 # ---------------------------------------------------------------------
 
 
 def _compute_subsample_size(
     n_sims: int,
     user_n: Optional[int],
+    *,
     max_total_cells: int = 1_000_000,
     max_per_uid: int = 200,
 ) -> int:
     """
-    Decide how many cells to subsample per UID.
-
-    - First compute an automatic cap so that n_sims * s <= max_total_cells,
-      but not more than max_per_uid.
-    - Then, if user_n is provided, we take min(user_n, auto_cap).
+    Decide how many cells to subsample per UID (balanced).
     """
     n_sims = max(1, int(n_sims))
-
-    # Automatic protective cap per UID
-    auto_cap = max(1, min(int(max_total_cells / n_sims), max_per_uid))
-
+    auto_cap = max(1, min(int(max_total_cells / n_sims), int(max_per_uid)))
     if user_n is None:
         return auto_cap
-
-    # Respect both user's wish and the protective cap
     return max(1, min(int(user_n), auto_cap))
 
 
-def _get_vals(df: pd.DataFrame, key: str) -> np.ndarray:
-    if key in df.index:
-        return pd.to_numeric(df.loc[key, :], errors="coerce").to_numpy(dtype=float)
-    return np.array([], dtype=float)
-
-
-def _safe_stat(arr, fn):
-    arr = np.asarray(arr, dtype=float)
-    if arr.size == 0 or np.isnan(arr).all():
-        return np.nan
-    return fn(arr)
-
-
-def _safe_sum(arr) -> float:
-    arr = np.asarray(arr, dtype=float)
-    return float(np.nansum(arr)) if arr.size else 0.0
-
-
-def build_shuffled_df(
-    stats_dict: dict[int, pd.DataFrame],
-    changing_params: Iterable[str],
+def build_subsampled_cell_table(
+    stats_dict: Dict[int, pd.DataFrame],
     df_params: pd.DataFrame,
+    changing_params: Sequence[str],
     *,
-    n_sample: int | None = None,
+    n_sample_per_uid: int,
     random_state: int = 42,
+    drop_all_nan_cols: bool = True,
 ) -> pd.DataFrame:
     """
-    Build a long-format dataframe of per-cell metrics across all simulations,
-    with parameters broadcast to each row.
+    Build a long-format table:
+        one row per (uid, cell)
+        includes parameters + numeric per-cell metrics
 
-    Behaviour:
-    - Use ALL rows from each stats dataframe (no row keyword filter).
-    - Optionally subsample cells (columns) per UID.
-    - Concatenate all UIDs.
-    - Keep only columns that are genuinely numeric, allowing NaN/±inf.
-      Columns that are pure strings (e.g. 'recomb_donor', 'cell_id') are dropped.
+    Notes:
+    - Subsamples the same number of cells for each uid (balanced design).
+    - Keeps 0 as a real value.
+    - Converts inf -> NaN.
+    - Drops purely non-numeric columns after transpose (e.g., donor identity strings).
     """
+    rng = np.random.default_rng(int(random_state))
 
-    # Prepare a fast lookup of parameters per uid
-    param_cols = list(changing_params)
     params_lookup = (
-        df_params[["uid", *param_cols]]
+        df_params[["uid", *list(changing_params)]]
         .assign(uid=lambda d: d["uid"].astype(int))
         .drop_duplicates("uid")
         .set_index("uid")
     )
 
-    rng = np.random.default_rng(random_state)
-    frames: list[pd.DataFrame] = []
+    frames: List[pd.DataFrame] = []
 
     for uid, df in stats_dict.items():
-        if df.empty:
+        if df is None or df.empty:
+            continue
+        uid = int(uid)
+        if uid not in params_lookup.index:
             continue
 
-        # Work on a copy; we will keep ALL rows (all metrics)
-        sub = df.copy()
+        cols = df.columns.to_numpy()
+        n_cells = cols.size
+        if n_cells == 0:
+            continue
 
-        # Clean inf to NaN (columnwise ops are fast)
+        if n_cells > n_sample_per_uid:
+            idx = rng.choice(n_cells, size=n_sample_per_uid, replace=False)
+            cols_keep = cols[idx]
+        else:
+            cols_keep = cols
+
+        sub = df.loc[:, cols_keep].copy()
         sub = sub.replace([np.inf, -np.inf, float("inf"), "inf"], np.nan)
 
-        # Optional subsampling on *columns* (cells) before transpose
-        cols = sub.columns.to_numpy()
-        n_cells_uid = cols.size
+        # transpose: cells -> rows
+        sub = sub.T.reset_index().rename(columns={"index": "cell_id"})
+        sub.insert(0, "uid", uid)
 
-        if n_sample is not None and n_cells_uid > n_sample:
-            # Sample columns (cells) without replacement
-            idx_keep = rng.choice(n_cells_uid, size=n_sample, replace=False)
-            cols_keep = cols[idx_keep]
-            sub = sub.loc[:, cols_keep]
+        # attach params
+        for p in changing_params:
+            sub[p] = float(params_lookup.loc[uid, p])
 
-        # Transpose once: cells become rows, metrics become columns
-        sub = sub.T  # index = cell_id, columns = metrics
+        # keep numeric columns only (after coercion)
+        numeric_cols: List[str] = ["uid", "cell_id", *list(changing_params)]
+        for c in sub.columns:
+            if c in numeric_cols:
+                continue
+            conv = pd.to_numeric(sub[c], errors="coerce")
+            if conv.notna().any():
+                sub[c] = conv
+                numeric_cols.append(c)
 
-        # Add uid and cell_id as regular columns
-        sub = sub.reset_index().rename(columns={"index": "cell_id"})
-        sub.insert(0, "uid", int(uid))
+        out = sub[numeric_cols]
 
-        # Broadcast parameters to all rows of this uid
-        if uid not in params_lookup.index:
-            # If this uid is missing from df_params, skip gracefully
-            continue
+        if drop_all_nan_cols:
+            # Drop columns that ended up entirely NaN (after coercion)
+            keep = [c for c in out.columns if not (c not in ("uid", "cell_id") and out[c].isna().all())]
+            out = out[keep]
 
-        row_params = params_lookup.loc[[uid]]
-        for c in param_cols:
-            val = float(row_params[c].iloc[0])
-            sub[c] = val
-
-        frames.append(sub)
+        frames.append(out)
 
     if not frames:
         return pd.DataFrame()
 
-    out = pd.concat(frames, ignore_index=True)
-
-    # ------------------------------------------------------------------
-    # Keep only columns with numeric content (NaN/inf allowed)
-    # ------------------------------------------------------------------
-    cols_keep: list[str] = []
-    for c in out.columns:
-        s = out[c]
-
-        # Try a numeric conversion; non-numeric entries -> NaN
-        try:
-            converted = pd.to_numeric(s, errors="coerce")
-        except Exception:
-            # Conversion itself exploded → drop the column
-            continue
-
-        # If there is at least one non-NaN value after conversion,
-        # we consider this column numeric and keep it.
-        if converted.notna().any():
-            out[c] = converted
-            cols_keep.append(c)
-        # Sinon: tout NaN après conversion (donc colonne textuelle / inutile) → on ne la garde pas.
-
-    if not cols_keep:
-        # Nothing numeric left; return empty dataframe with original index length
-        return pd.DataFrame(index=out.index)
-
-    return out[cols_keep]
-
+    return pd.concat(frames, ignore_index=True)
 
 
 # ---------------------------------------------------------------------
-# Core per-UID stats
+# Heatmaps
 # ---------------------------------------------------------------------
 
 
-def process_single_stats(
-    uid: int,
-    df_stats: pd.DataFrame,
-    df_dloops_details: pd.DataFrame,
-    df_params: pd.DataFrame,
-    changing_params: Dict[str, List[float]],
-    donors: List[str],
-    n_cells: int,
-) -> Tuple[int, dict, dict]:
+def detect_metric_columns(df_summary: pd.DataFrame, df_params: pd.DataFrame) -> List[str]:
     """
-    Compute dloop and recombination summary statistics for one simulation UID.
+    Detect metric columns by excluding parameter columns and obvious identifiers.
     """
-
-    s_params = {k: float(df_params[df_params["uid"] == uid][k].iloc[0]) for k in changing_params}
-    dloop_res = {**s_params}
-    recomb_res = {**s_params}
-
-    # ----------------
-    # Get dloop stats
-    # ----------------
-
-    df_dloops_aggr = df_stats.loc[[c for c in df_stats.index if "dloop" in c or "association" in c]]
-    df_dloops_aggr = df_dloops_aggr.astype(float)
-    df_dloops_aggr.replace([np.inf, -np.inf, float("inf"), "inf", 0.0], np.nan, inplace=True)
-
-    cells_making_dloop = df_dloops_aggr.loc[:, (df_dloops_aggr.loc["n_dloops"].astype(float) > 0)].columns.tolist()
-    cells_making_homologous_dloop = df_dloops_aggr.loc[
-        :, (df_dloops_aggr.loc["n_homologous_dloops"].astype(float) > 0)
-    ].columns.tolist()
-    cells_making_heterologous_dloop = df_dloops_aggr.loc[
-        :, (df_dloops_aggr.loc["n_heterologous_dloops"].astype(float) > 0)
-    ].columns.tolist()
-
-    df_dloops_details_hom = df_dloops_details.loc[df_dloops_details["donor"] != "H"]
-    df_dloops_details_het = df_dloops_details.loc[df_dloops_details["donor"] == "H"]
-
-    n_cells_making_dloop = len(cells_making_dloop)
-
-    if n_cells_making_dloop > 0:
-        # Quantities
-        vals_n_dloops                       = _get_vals(df_dloops_aggr, "n_dloops")
-        vals_n_hom_dloops                   = _get_vals(df_dloops_aggr, "n_homologous_dloops")
-        vals_n_het_dloops                   = _get_vals(df_dloops_aggr, "n_heterologous_dloops")
-
-        n_dloops                            = _safe_sum(vals_n_dloops)
-        n_homologous_dloops                 = _safe_sum(vals_n_hom_dloops)
-        n_heterologous_dloops               = _safe_sum(vals_n_het_dloops)
-
-        n_cells_making_homologous_dloop     = len(cells_making_homologous_dloop)
-        n_cells_making_heterologous_dloop   = len(cells_making_heterologous_dloop)
-
-        # Rates
-        rate_n_homologous_dloops            = (n_homologous_dloops / n_dloops * 100) if n_dloops > 0 else 0.0
-        rate_n_heterologous_dloops          = (n_heterologous_dloops / n_dloops * 100) if n_dloops > 0 else 0.0
-        rate_cell_making_dloop              = (n_cells_making_dloop / n_cells * 100) if n_cells > 0 else 0.0
-        rate_cell_making_homologous_dloop   = (n_cells_making_homologous_dloop / n_cells * 100) if n_cells > 0 else 0.0
-        rate_cell_making_heterologous_dloop = (n_cells_making_heterologous_dloop / n_cells * 100) if n_cells > 0 else 0.0
-
-        # Averages
-        avg_dloop_size              = _safe_stat(df_dloops_details.get("size", []), np.nanmean)
-        avg_homologous_dloop_size   = _safe_stat(df_dloops_details_hom.get("size", []), np.nanmean)
-        avg_heterologous_dloop_size = _safe_stat(df_dloops_details_het.get("size", []), np.nanmean)
-
-        avg_dloop_stay              = _safe_stat(df_dloops_details.get("period", []), np.nanmean)
-        avg_time_to_dloop           = _safe_stat(df_dloops_details.get("time_to_dloop", []), np.nanmean)
-        avg_t_1st_association       = _safe_stat(_get_vals(df_dloops_aggr, "t_1st_association"), np.nanmean)
-        avg_t_1st_dloop             = _safe_stat(_get_vals(df_dloops_aggr, "t_1st_dloop"), np.nanmean)
-        avg_t_1st_homologous_dloop  = _safe_stat(
-            _get_vals(df_dloops_aggr, "t_1st_homologous_dloop"),
-            np.nanmean,
-        )
-        avg_t_1st_heterologous_dloop = _safe_stat(
-            _get_vals(df_dloops_aggr, "t_1st_heterologous_dloop"),
-            np.nanmean,
-        )
-
-        # Average dloop per cell
-        avg_n_dloop_per_cell = (n_dloops / n_cells) if n_cells > 0 else 0.0
-        avg_n_homologous_dloop_per_cell = (n_homologous_dloops / n_cells) if n_cells > 0 else 0.0
-        avg_n_heterologous_dloop_per_cell = (n_heterologous_dloops / n_cells) if n_cells > 0 else 0.0
-
-        dloop_summary = {
-            "n_cells_making_dloop": n_cells_making_dloop,
-            "n_cells_making_homologous_dloop": n_cells_making_homologous_dloop,
-            "n_cells_making_heterologous_dloop": n_cells_making_heterologous_dloop,
-            "rate_n_homologous_dloops": rate_n_homologous_dloops,
-            "rate_n_heterologous_dloops": rate_n_heterologous_dloops,
-            "avg_n_dloop_per_cell": avg_n_dloop_per_cell,
-            "avg_n_homologous_dloop_per_cell": avg_n_homologous_dloop_per_cell,
-            "avg_n_heterologous_dloop_per_cell": avg_n_heterologous_dloop_per_cell,
-            "rate_cell_making_dloop": rate_cell_making_dloop,
-            "rate_cell_making_homologous_dloop": rate_cell_making_homologous_dloop,
-            "rate_cell_making_heterologous_dloop": rate_cell_making_heterologous_dloop,
-            "avg_dloop_size": avg_dloop_size,
-            "avg_homologous_dloop_size": avg_homologous_dloop_size,
-            "avg_heterologous_dloop_size": avg_heterologous_dloop_size,
-            "avg_dloop_stay": avg_dloop_stay,
-            "avg_t_1st_association": avg_t_1st_association,
-            "avg_t_1st_dloop": avg_t_1st_dloop,
-            "avg_time_to_dloop": avg_time_to_dloop,
-            "avg_t_1st_homologous_dloop": avg_t_1st_homologous_dloop,
-            "avg_t_1st_heterologous_dloop": avg_t_1st_heterologous_dloop,
-        }
-
-        # --- Per-donor summary (safe) ---
-        for d in donors:
-            sub_df = df_dloops_details.loc[df_dloops_details["donor"] == d]
-            vals_d_n = _get_vals(df_dloops_aggr, f"{d}_n_dloops")
-            vals_d_t1 = _get_vals(df_dloops_aggr, f"{d}_t_1st_dloop")
-
-            # Quantities
-            n_dloops_on_d = _safe_sum(vals_d_n)
-            n_cells_making_dloop_on_d = int(np.count_nonzero(vals_d_n > 0))
-
-            # Rates
-            d_rate_n_dloops = (n_dloops_on_d / n_dloops * 100) if n_dloops > 0 else 0.0
-            d_rate_cell_making_dloop = (n_cells_making_dloop_on_d / n_cells * 100) if n_cells > 0 else 0.0
-
-            # Averages
-            d_avg_dloop_size = _safe_stat(sub_df.get("size", []), np.nanmean)
-            d_avg_t_1st_dloop = _safe_stat(vals_d_t1, np.nanmean)
-            d_avg_t_1st_association = _safe_stat(_get_vals(df_dloops_aggr, f"{d}_t_1st_association"), np.nanmean)
-
-            # Fill summary dict
-            dloop_summary[f"{d}_n_dloops"] = n_dloops_on_d
-            dloop_summary[f"{d}_rate_n_dloops"] = d_rate_n_dloops
-            dloop_summary[f"{d}_rate_cell_making_dloop"] = d_rate_cell_making_dloop
-            dloop_summary[f"avg_{d}_dloop_size"] = d_avg_dloop_size
-            dloop_summary[f"avg_{d}_t_1st_dloop"] = d_avg_t_1st_dloop
-            dloop_summary[f"avg_{d}_t_1st_association"] = d_avg_t_1st_association
-
-
-        # Do the rounding once, outside the loop
-        dloop_res.update(
-            {
-                k: (round(v, 5) if isinstance(v, float) and not np.isnan(v) else v)
-                for k, v in dloop_summary.items()
-            }
-        )
-    else:
-        dloop_res.update({})
-
-    # ----------------
-    # Get recombination stats
-    # ----------------
-
-    recomb_summary: Dict[str, float] = {}
-    if n_cells_making_dloop != 0:
-        # rows whose name contains "recom"
-        df_recomb_aggr = df_stats.loc[[c for c in df_stats.index if "recom" in c]]
-        df_recomb_aggr = df_recomb_aggr.copy()
-        df_recomb_aggr.replace([np.inf, -np.inf, float("inf"), "inf", 0.0], np.nan, inplace=True)
-
-        # Pull values safely
-        t_recomb_vals = _get_vals(df_recomb_aggr, "t_recombination")
-
-        # cells that actually recombined (t > 0)
-        cells_do_recomb_mask = t_recomb_vals > 0
-        n_cells_do_recomb = int(np.count_nonzero(cells_do_recomb_mask))
-
-        # donor identity row (may be absent / non-numeric)
-        donor_row = (
-            df_recomb_aggr.loc["recomb_donor", :] if "recomb_donor" in df_recomb_aggr.index else None
-        )
-        if donor_row is not None:
-            donor_row = donor_row.astype(str)
-            cell_do_heterologous_mask = donor_row.values == "H"
-            n_cells_do_heterologous_recomb = int(np.count_nonzero(cell_do_heterologous_mask))
-        else:
-            n_cells_do_heterologous_recomb = 0
-
-        # homologous = total recomb − heterologous
-        n_cells_do_homologous_recomb = max(n_cells_do_recomb - n_cells_do_heterologous_recomb, 0)
-
-        # Summary
-        recomb_summary = {
-            "n_recomb": n_cells_do_recomb,
-            "rate_n_recomb": (n_cells_do_recomb / n_cells * 100) if n_cells > 0 else 0.0,
-            "rate_n_homologous_recomb": (n_cells_do_homologous_recomb / n_cells * 100) if n_cells > 0 else 0.0,
-            "rate_n_heterologous_recomb": (
-                n_cells_do_heterologous_recomb / n_cells * 100
-            ) if n_cells > 0 else 0.0,
-            "avg_t_recomb": _safe_stat(t_recomb_vals, np.nanmean),
-        }
-
-        # Per-donor recomb rates (count cells with recomb_donor == d)
-        if donor_row is not None:
-            for d in donors:
-                n_cells_recomb_on_d = int(np.count_nonzero(donor_row.values == str(d)))
-                recomb_summary[f"{d}_recomb_rate"] = (
-                    n_cells_recomb_on_d / n_cells * 100
-                ) if n_cells > 0 else 0.0
-        else:
-            for d in donors:
-                recomb_summary[f"{d}_recomb_rate"] = 0.0
-
-    recomb_res.update(
-        {
-            k: (round(v, 5) if isinstance(v, float) and not np.isnan(v) else v)
-            for k, v in recomb_summary.items()
-        }
-    )
-
-    return uid, dloop_res, recomb_res
-
-
-# ---------------------------------------------------------------------
-# Heatmap helpers
-# ---------------------------------------------------------------------
-
-
-def detect_metric_columns(
-    df: pd.DataFrame,
-    df_params: pd.DataFrame,
-    donors: list[str],
-    on: list[str] = ["avg", "n", "rate"],
-) -> List[str]:
-    """
-    Detect metric columns by excluding known simulation parameter columns
-    and the UID/index column.
-    """
-    # All parameter columns (including uid if present) should not be considered metrics
     param_cols = set(df_params.columns)
+    reserved = {"uid", "Unnamed: 0", "rank", "n_cells"}
 
-    # Additional columns that are never treated as metrics
-    reserved_cols = {"uid", "Unnamed: 0", df.index.name} if df.index.name is not None else {"uid", "Unnamed: 0"}
-
-    # Columns to exclude from metric detection
-    non_metric_cols = param_cols | reserved_cols
-
-    donor_prefixes = tuple(f"{d}_" for d in donors)
-    metric_prefixes = tuple(f"{p}_" for p in on)
-
-    metric_cols: list[str] = []
-
-    for col in df.columns:
-        # Skip known non-metric columns
-        if col in non_metric_cols:
+    metrics: List[str] = []
+    for c in df_summary.columns:
+        if c in param_cols or c in reserved:
             continue
-
-        # Keep columns that match either metric prefix or donor prefix
-        if col.startswith(metric_prefixes) or col.startswith(donor_prefixes):
-            metric_cols.append(col)
-
-    # Deduplicate while preserving order
-    seen: set[str] = set()
-    unique_metric_cols: list[str] = []
-    for c in metric_cols:
-        if c not in seen:
-            seen.add(c)
-            unique_metric_cols.append(c)
-
-    return unique_metric_cols
+        if pd.api.types.is_numeric_dtype(df_summary[c]):
+            metrics.append(c)
+    return metrics
 
 
 def make_heatmaps_for_metric(
@@ -434,239 +554,135 @@ def make_heatmaps_for_metric(
     metric: str,
     param_pairs: List[Tuple[str, str]],
     out_dir: str,
-    dpi: int = 150,
+    *,
+    dpi: int = 180,
     plot_format: str = "png",
+    agg: str = "mean",
 ) -> None:
     """
-    For a single metric, create one figure containing a grid of heatmaps
-    (one per parameter pair).
+    For one metric, create a grid of heatmaps (one per param pair).
+    Missing combinations are left blank (NaN).
     """
     os.makedirs(out_dir, exist_ok=True)
 
-    # Global color scale for this metric (so all subplots are comparable)
-    metric_min = df[metric].min()
-    metric_max = df[metric].max()
+    vmin = float(np.nanmin(df[metric].to_numpy(dtype=float)))
+    vmax = float(np.nanmax(df[metric].to_numpy(dtype=float)))
 
     n_pairs = len(param_pairs)
+    if n_pairs <= 0:
+        return
 
     n_cols = math.ceil(math.sqrt(n_pairs))
     n_rows = math.ceil(n_pairs / n_cols)
 
-    fig, axes = plt.subplots(
-        n_rows,
-        n_cols,
-        figsize=(5 * n_cols, 4 * n_rows),
-        constrained_layout=True,
-    )
+    fig, axes = plt.subplots(n_rows, n_cols, figsize=(5 * n_cols, 4 * n_rows), constrained_layout=True)
     axes = np.array(axes).ravel()
 
-    for ax, (p_x, p_y) in zip(axes, param_pairs):
-        sub = df[[p_x, p_y, metric]].copy()
-        grouped = sub.groupby([p_x, p_y], as_index=False)[metric].mean()
+    for ax, (px, py) in zip(axes, param_pairs):
+        if px not in df.columns or py not in df.columns:
+            ax.set_axis_off()
+            continue
 
-        pivot = grouped.pivot(index=p_y, columns=p_x, values=metric)
-        pivot = pivot.sort_index(axis=0).sort_index(axis=1)
+        sub = df[[px, py, metric]].dropna(subset=[px, py])
+        if sub.empty:
+            ax.set_axis_off()
+            continue
+
+        if agg == "median":
+            grouped = sub.groupby([px, py], as_index=False)[metric].median()
+        else:
+            grouped = sub.groupby([px, py], as_index=False)[metric].mean()
+
+        pivot = grouped.pivot(index=py, columns=px, values=metric).sort_index(axis=0).sort_index(axis=1)
 
         sns.heatmap(
             pivot,
             ax=ax,
             cmap="viridis",
-            vmin=metric_min,
-            vmax=metric_max,
+            vmin=vmin,
+            vmax=vmax,
             cbar=True,
             cbar_kws={"shrink": 0.7},
         )
-
-        ax.set_title(f"{metric}\n{p_x} vs {p_y}", fontsize=10)
-        ax.set_xlabel(p_x)
-        ax.set_ylabel(p_y)
-
+        ax.set_title(f"{metric}\n{px} vs {py}", fontsize=10)
+        ax.set_xlabel(px)
+        ax.set_ylabel(py)
         ax.tick_params(axis="x", rotation=45)
         ax.tick_params(axis="y", rotation=0)
 
-    for idx in range(len(param_pairs), len(axes)):
-        fig.delaxes(axes[idx])
+    for k in range(len(param_pairs), len(axes)):
+        fig.delaxes(axes[k])
 
-    fig.suptitle(metric, fontsize=14)
-
-    safe_metric_name = metric.replace("/", "_").replace(" ", "_")
-    out_path = os.path.join(out_dir, f"heatmaps_{safe_metric_name}.{plot_format}")
+    safe_name = metric.replace("/", "_").replace(" ", "_")
+    out_path = os.path.join(out_dir, f"heatmaps_{safe_name}.{plot_format}")
     fig.savefig(out_path, dpi=dpi)
     plt.close(fig)
 
 
 # ---------------------------------------------------------------------
-# Core stats aggregation (from already loaded dicts)
+# Batch-level driver
 # ---------------------------------------------------------------------
 
 
-def compute_stats_from_dicts(
-    stats_dict: dict[int, pd.DataFrame],
-    dloops_dict: dict[int, pd.DataFrame],
-    n_cells: int,
-    donors: List[str],
-    changing_params: Dict[str, List[float]],
-    output_dir: str,
+def compute_stats_summary(
+    *,
+    stats_dict: Dict[int, pd.DataFrame],
+    dloops_dict: Dict[int, pd.DataFrame],
     df_params: pd.DataFrame,
+    changing_params: Sequence[str],
+    donors: Sequence[str],
+    n_cells: int,
     num_workers: int,
-    plot_format: str,
-    df_summary_output_name: str,
-    pairs_to_plot: List[Tuple[str, str]] | None = None,
-    heatmap_output_dir: str | None = None,
-    heatmap_dpi: int = 200,
 ) -> pd.DataFrame:
     """
-    Main stats routine that expects pre-loaded stats and dloops dictionaries.
-
-    It computes dloop and recombination summary metrics per UID, merges them
-    into a single record per UID, and writes a unified stats_summary table.
+    Compute the per-UID summary table (one row per UID).
     """
+    u_stats = set(stats_dict.keys())
+    u_dloops = set(dloops_dict.keys())
+    common = sorted(u_stats & u_dloops)
 
-    # --- align by uid ---
-    k_stats = set(stats_dict.keys())
-    k_dloops = set(dloops_dict.keys())
-    common_uids = sorted(k_stats & k_dloops)
-
-    missing_in_dloops = sorted(k_stats - k_dloops)
-    missing_in_stats = sorted(k_dloops - k_stats)
-
-    if missing_in_dloops:
-        print(
-            f"[WARN] {len(missing_in_dloops)} uid(s) missing in dloops: {missing_in_dloops[:5]}...",
-            flush=True,
-        )
-    if missing_in_stats:
-        print(
-            f"[WARN] {len(missing_in_stats)} uid(s) missing in stats : {missing_in_stats[:5]}...",
-            flush=True,
-        )
-    if not common_uids:
-        print("[ERROR] No common uid between stats_dict and dloops_dict.", flush=True)
+    if not common:
         return pd.DataFrame()
 
-    # Initialize dictionaries to store the results.
-    res_dloop: Dict[int, dict] = {}
-    res_recomb: Dict[int, dict] = {}
+    records: Dict[int, Dict[str, float]] = {}
 
-    # Use ProcessPoolExecutor for parallel execution.
-    with ProcessPoolExecutor(max_workers=num_workers) as executor:
-        futures = [
-            executor.submit(
-                process_single_stats,
+    with ProcessPoolExecutor(max_workers=int(num_workers)) as ex:
+        futs = [
+            ex.submit(
+                process_single_uid,
                 uid,
                 stats_dict[uid],
                 dloops_dict[uid],
                 df_params,
-                changing_params,
-                donors,
-                n_cells,
+                list(changing_params),
+                list(donors),
+                int(n_cells),
             )
-            for uid in common_uids
+            for uid in common
         ]
 
-        for future in tqdm(
-            as_completed(futures),
-            total=len(futures),
-            desc="[STATS]".ljust(18),
-            colour="blue",
-            ncols=120,
-        ):
+        for fut in tqdm(as_completed(futs), total=len(futs), desc="[STATS]".ljust(18), ncols=120):
             try:
-                uid, rec_dloop, rec_recomb = future.result()
-                if rec_dloop is not None:
-                    res_dloop[uid] = rec_dloop
-                if rec_recomb is not None:
-                    res_recomb[uid] = rec_recomb
+                uid, rec = fut.result()
+                if rec:
+                    records[int(uid)] = rec
             except Exception as e:
-                print(f"[STATS] A simulation failed to process with error: {e}")
+                print(f"[STATS] WARNING: uid failed: {e}", flush=True)
 
-    # ------------------------------------------------------------------
-    # Merge dloop + recomb summaries into a single record per UID
-    # ------------------------------------------------------------------
-    res_all: Dict[int, dict] = {}
-    for uid in common_uids:
-        combined: dict = {}
-        # Parameters + dloop metrics
-        if uid in res_dloop:
-            combined.update(res_dloop[uid])
-        # Recomb metrics (keys are distinct from dloop metrics)
-        if uid in res_recomb:
-            combined.update(res_recomb[uid])
-
-        if combined:
-            res_all[uid] = combined
-
-    if not res_all:
-        print("[STATS] No summary records were produced.", flush=True)
+    if not records:
         return pd.DataFrame()
 
-    # Rank simulations using a primary criterion (dloop-based by default)
+    # rank simulations (default criterion kept from original intent)
     df_summary = utils.rank_simulations(
-        records=res_all,
-        criteria=[
-            ("avg_n_dloop_per_cell", "descending"),
-        ],
+        records=records,
+        criteria=[("dloop_n_mean_per_cell", "descending")],
     )
 
-    # Save unified summary table
-    os.makedirs(output_dir, exist_ok=True)
-    df_summary_full_path = os.path.join(output_dir, df_summary_output_name)
-    df_summary.to_csv(df_summary_full_path, sep="\t", index=True)
-    print(f"[STATS] Wrote unified stats summary: {df_summary_full_path}", flush=True)
-
-    # ----------------------
-    # Plot heatmaps (from unified summary)
-    # ----------------------
-    if not pairs_to_plot:
-        return df_summary
-
-    if heatmap_output_dir is None:
-        heatmap_output_dir = os.path.join(output_dir, "plots", "stats_heatmaps")
-
-    metrics_to_plot = detect_metric_columns(df=df_summary, df_params=df_params, donors=donors)
-
-    if not metrics_to_plot:
-        print(
-            "[WARN] No metrics selected for heatmap plotting; skipping stats heatmaps.",
-            flush=True,
-        )
-        return df_summary
-
-    os.makedirs(heatmap_output_dir, exist_ok=True)
-
-    print(
-        f"[INFO] Generating heatmaps for {len(metrics_to_plot)} metric(s).",
-        flush=True,
-    )
-    print(
-        f"[INFO] Parameter pairs used for stats heatmaps: {pairs_to_plot}",
-        flush=True,
-    )
-
-    for metric in metrics_to_plot:
-        print(f"[INFO]   -> Heatmaps for metric: {metric}", flush=True)
-        try:
-            make_heatmaps_for_metric(
-                df=df_summary,
-                metric=metric,
-                param_pairs=pairs_to_plot,
-                out_dir=heatmap_output_dir,
-                dpi=heatmap_dpi,
-                plot_format=plot_format,
-            )
-        except KeyError as e:
-            print(
-                f"[WARN] Skipping metric '{metric}' due to missing parameter column: {e}",
-                flush=True,
-            )
+    # Ensure uid is the index name for clarity
+    if df_summary.index.name is None:
+        df_summary.index.name = "uid"
 
     return df_summary
-
-
-
-# ---------------------------------------------------------------------
-# High-level batch entry point (uses loader.load: stats + dloops only)
-# ---------------------------------------------------------------------
 
 
 def main(
@@ -674,39 +690,35 @@ def main(
     *,
     output_dir: Optional[str] = None,
     n_threads: int = 4,
-    figure_format: str = "pdf",
+    figure_format: str = "png",
     do_heatmaps: bool = True,
     pairs_to_plot: Optional[List[Tuple[str, str]]] = None,
     heatmap_dpi: int = 200,
-
-    # --- Individual-cell subsampling for ANOVA ---
-    do_subsample_individual: bool = False,
-    anova_n_samples: Optional[int] = None,
+    heatmap_agg: str = "mean",
+    # Individual-cell subsampling for ANOVA
+    do_subsample_individual: bool = True,
+    anova_n_samples: Optional[int] = 50,
     anova_max_total_cells: int = 1_000_000,
     anova_max_per_uid: int = 200,
 ) -> None:
     """
-    High-level entry point to compute dloop and recombination stats for one batch.
+    Batch entry point.
 
-    - Uses loader.load to read ONLY "stats" and "dloops".
-    - Computes summary tables.
-    - Optionally generates parameter × parameter heatmaps.
+    Produces:
+    - stats_summary.tsv : per-UID summary metrics, robustly computed
+    - plots/stats_heatmaps/heatmaps_<metric>.<fmt> (optional)
+    - subsampled_<k>_individual_stats.tsv (optional)
     """
-
     batch_dir_path = Path(batch_dir).expanduser().resolve()
     if not batch_dir_path.is_dir():
         raise FileNotFoundError(f"Batch directory not found: {batch_dir_path}")
 
-    print(f"[STATS] Batch dir  : {batch_dir_path}")
-    print(f"[STATS] Threads    : {n_threads}/{os.cpu_count()}")
+    print(f"[STATS] Batch dir: {batch_dir_path}", flush=True)
 
-    # Decide what to load
-    what: List[loader.ResourceKind] = ["stats", "dloops"]
-    print(f"[STATS] Loading resources: {what}")
-
+    # Only load stats + dloops (like original)
     meta, _all_dlc, _all_ecdf, all_stats, all_dloops, load_results = loader.load(
         batch_dir=batch_dir_path,
-        what=what,
+        what=["stats", "dloops"],
         strict=True,
         workers=int(n_threads),
         limit=None,
@@ -714,142 +726,117 @@ def main(
         show_progress=True,
     )
 
-    # Diagnostics
     n_ok = sum(int(ok) for _, ok, _ in load_results) if load_results else len(meta.get("sim_ids", []))
-    print(f"[STATS] Loaded {n_ok} simulations with stats + dloops.")
+    print(f"[STATS] Loaded {n_ok} simulations with stats + dloops.", flush=True)
 
-    # Parameters / donors / metadata
-    params_path = Path(meta["params_path"])
-    df_params = pd.read_csv(params_path, sep="\t")
-
-    n_timepoints = int(meta["n_timepoints"])
-    n_cells = int(meta["n_cells"])
+    # Read parameter grid
+    df_params = pd.read_csv(Path(meta["params_path"]), sep="\t")
     donors: List[str] = list(meta["donors"])
+    n_cells_meta = int(meta["n_cells"])
 
-    print(f"[STATS] n_timepoints: {n_timepoints}")
-    print(f"[STATS] n_cells     : {n_cells}")
-    print(f"[STATS] donors      : {donors}")
+    # detect changing params
+    ignore = {"uid", "n_cells", "capture_every"}
+    changing_params = [
+        c for c in df_params.columns
+        if c not in ignore and df_params[c].nunique(dropna=True) > 1
+    ]
 
-    # Parameters that actually vary in the grid
-    ignore_keys = ["uid", "n_cells", "capture_every"]
-    changing_params: Dict[str, List[float]] = {
-        col: sorted(df_params[col].dropna().unique().tolist())
-        for col in df_params.columns
-        if df_params[col].nunique(dropna=True) > 1 and col not in ignore_keys
-    }
+    print(f"[STATS] donors: {donors}", flush=True)
+    print(f"[STATS] changing_params: {changing_params}", flush=True)
 
-    # Output layout
-    analysis_dir = Path(output_dir) if output_dir is not None else (batch_dir_path / "statistics")
-    plots_dir = analysis_dir / "plots"
-
+    # output layout
+    analysis_dir = Path(output_dir) if output_dir is not None else (batch_dir_path / "analysis" / "statistics")
+    plots_dir = analysis_dir / "plots" / "stats_heatmaps"
     analysis_dir.mkdir(parents=True, exist_ok=True)
     plots_dir.mkdir(parents=True, exist_ok=True)
 
-    df_stats_summary_name = "stats_summary.tsv"
-
-    # Default pairs if heatmaps requested but none provided
-    if do_heatmaps and not pairs_to_plot:
-        pairs_to_plot = []
-
-    if not do_heatmaps:
-        pairs_for_core = None
-    else:
-        pairs_for_core = pairs_to_plot
-
-    print("[STATS] Computing dloop and recombination summaries...")
-    print("[STATS] Computing unified dloop + recombination summaries...")
-    df_summary = compute_stats_from_dicts(
+    # ---- summary table ----
+    df_summary = compute_stats_summary(
         stats_dict=all_stats,
         dloops_dict=all_dloops,
-        n_cells=n_cells,
-        donors=donors,
-        changing_params=changing_params,
-        output_dir=str(analysis_dir),
         df_params=df_params,
-        num_workers=n_threads,
-        plot_format=figure_format,
-        df_summary_output_name=df_stats_summary_name,
-        pairs_to_plot=pairs_for_core,
-        heatmap_output_dir=str(plots_dir),
-        heatmap_dpi=heatmap_dpi,
+        changing_params=changing_params,
+        donors=donors,
+        n_cells=n_cells_meta,
+        num_workers=int(n_threads),
     )
 
-    print("[STATS] Done.")
+    if df_summary.empty:
+        print("[STATS] ERROR: no summary produced.", flush=True)
+        return
 
-    # ------------------------------------------------------------------
-    # Optional: build sub-sampled individual-cell dataframe for ANOVA
-    # ------------------------------------------------------------------
+    out_summary = analysis_dir / "stats_summary.tsv"
+    df_summary.to_csv(out_summary, sep="\t", index=True)
+    print(f"[STATS] Wrote: {out_summary}", flush=True)
+
+    # ---- heatmaps ----
+    if do_heatmaps and pairs_to_plot:
+        metrics = detect_metric_columns(df_summary=df_summary, df_params=df_params)
+        print(f"[STATS] Heatmaps: {len(metrics)} metrics x {len(pairs_to_plot)} pairs", flush=True)
+
+        for m in metrics:
+            try:
+                make_heatmaps_for_metric(
+                    df=df_summary,
+                    metric=m,
+                    param_pairs=list(pairs_to_plot),
+                    out_dir=str(plots_dir),
+                    dpi=int(heatmap_dpi),
+                    plot_format=str(figure_format),
+                    agg=str(heatmap_agg),
+                )
+            except Exception as e:
+                print(f"[STATS] WARNING: heatmap failed for {m}: {e}", flush=True)
+
+    # ---- subsampled per-cell table for ANOVA ----
     if do_subsample_individual:
-        n_sims_loaded = len(all_stats)
-        if n_sims_loaded == 0:
-            print("[STATS] Subsampling skipped: no stats loaded.", flush=True)
-        else:
-            s = _compute_subsample_size(
-                n_sims=n_sims_loaded,
+        n_sims = len(all_stats)
+        if n_sims > 0:
+            k = _compute_subsample_size(
+                n_sims=n_sims,
                 user_n=anova_n_samples,
-                max_total_cells=anova_max_total_cells,
-                max_per_uid=anova_max_per_uid,
+                max_total_cells=int(anova_max_total_cells),
+                max_per_uid=int(anova_max_per_uid),
             )
-
-            print(
-                f"[STATS] Building sub-sampled individual-cell table "
-                f"(~{s} cells per simulation, {n_sims_loaded} sims)…",
-                flush=True,
-            )
-
-            sub_path = analysis_dir / f"subsampled_{s}_individual_stats.tsv"
-
-            df_sub = build_shuffled_df(
+            df_cells = build_subsampled_cell_table(
                 stats_dict=all_stats,
-                changing_params=changing_params.keys(),
                 df_params=df_params,
-                n_sample=s,
+                changing_params=changing_params,
+                n_sample_per_uid=int(k),
                 random_state=42,
             )
-
-            if df_sub.empty:
-                print("[STATS] WARNING: sub-sampled dataframe is empty.", flush=True)
+            out_cells = analysis_dir / f"subsampled_{k}_individual_stats.tsv"
+            if not df_cells.empty:
+                df_cells.to_csv(out_cells, sep="\t", index=False)
+                print(f"[STATS] Wrote: {out_cells} ({len(df_cells):,} rows)", flush=True)
             else:
-                df_sub.to_csv(sub_path, sep="\t", index=False)
-                print(f"[STATS] Wrote {len(df_sub):,} rows to {sub_path}", flush=True)
+                print("[STATS] WARNING: subsampled table is empty.", flush=True)
 
-# ---------------------------------------------------------------------
-# Simple script usage
-# ---------------------------------------------------------------------
+    print("[STATS] Done.", flush=True)
+
 
 if __name__ == "__main__":
-    # Example usage: edit these constants and run the script.
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/M4-2025-12-16"
-
-    OUTPUT_DIR = BATCH_DIR + "/analysis/statistics"
-    FIGURE_FORMAT = "png"
-    N_THREADS = 12
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/M5-2025-12-22-Nano"
+    OUTPUT_DIR = None
 
     DO_HEATMAPS = True
     PAIRS_TO_PLOT = [
         ("kon", "koff1"),
-        ("kre", "koff2"),
-        ("kjump", "reset_lvl"),
-        ("n_rad54", "n_rdh54"),
-        ("rad54_footprint", "mismatch_gap"),
-        ("rad54_footprint", "n_rad54"),
-        ("rad54_footprint", "n_rdh54"),
+        ("kext", "koff1"),
+        ("koff2", "kre")
     ]
-
-    # For ANOVA: target ~70 cells per UID, but capped automatically
-    DO_SUBSAMPLE_INDIVIDUAL = True
-    ANOVA_N_SAMPLES = 50
 
     main(
         batch_dir=BATCH_DIR,
         output_dir=OUTPUT_DIR,
-        n_threads=N_THREADS,
-        figure_format=FIGURE_FORMAT,
+        n_threads=12,
+        figure_format="png",
         do_heatmaps=DO_HEATMAPS,
         pairs_to_plot=PAIRS_TO_PLOT,
         heatmap_dpi=200,
-        do_subsample_individual=DO_SUBSAMPLE_INDIVIDUAL,
-        anova_n_samples=ANOVA_N_SAMPLES,
+        heatmap_agg="mean",
+        do_subsample_individual=True,
+        anova_n_samples=50,
         anova_max_total_cells=1_000_000,
         anova_max_per_uid=200,
     )
