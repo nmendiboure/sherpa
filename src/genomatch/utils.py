@@ -708,7 +708,6 @@ def rank_simulations(
 
 def summarize_top_parameters_simple(
     rf_df_or_path,
-    anova_df_or_path,
     sensitivity_df_or_path,
     gam_df_or_path=None,
     ulm_df_or_path=None,
@@ -721,7 +720,6 @@ def summarize_top_parameters_simple(
     """
     Minimal consensus summary across methods.
     - RF:    importance_rel         -> 'rf'
-    - ANOVA: variance_explained     -> 'anova'
     - Sobol: sobol_first_order_index-> 'sobol'
     - Delta: delta_borgonovo        -> 'delta'
     - Range: range_ratio            -> 'range'
@@ -753,14 +751,12 @@ def summarize_top_parameters_simple(
         return pd.DataFrame(top_records, columns=["metric", "param", method_col])
 
     rf   = _load(rf_df_or_path, "RF")
-    anov = _load(anova_df_or_path, "ANOVA")
     sens = _load(sensitivity_df_or_path, "Sensitivity")
     gam  = _load(gam_df_or_path, "GAM")
     ulm  = _load(ulm_df_or_path, "ULM")
 
     # --- Extract top N by method ---
     rf_top      = _get_top_params(rf,   "rf_importance", "importance_rel")
-    anova_top   = _get_top_params(anov, "anova_var_exp", "variance_explained")
     sobol_top   = _get_top_params(sens, "sobol", "sobol_first_order_index")
     delta_top   = _get_top_params(sens, "delta", "delta_borgonovo")
     range_top   = _get_top_params(sens, "range_ratio", "range_ratio")
@@ -768,8 +764,7 @@ def summarize_top_parameters_simple(
     ulm_top     = _get_top_params(ulm,  "ulm_r2_adj", "r2_adj" if "r2_adj" in ulm.columns else "r2")
 
     # --- Merge all ---
-    df_all = rf_top.merge(anova_top,    on=["metric", "param"], how="outer")
-    df_all = df_all.merge(sobol_top,    on=["metric", "param"], how="outer")
+    df_all = rf_top.merge(sobol_top,    on=["metric", "param"], how="outer")
     df_all = df_all.merge(delta_top,    on=["metric", "param"], how="outer")
     df_all = df_all.merge(range_top,    on=["metric", "param"], how="outer")
     df_all = df_all.merge(gam_top,      on=["metric", "param"], how="outer")
@@ -787,7 +782,6 @@ def summarize_top_parameters_simple(
         .groupby(["metric_normalized", "param"], as_index=False)
         .agg({
             "rf_importance":    "max",
-            "anova_var_exp":    "max",
             "sobol":            "max",
             "delta":            "max",
             "range_ratio":      "max",

@@ -591,15 +591,15 @@ def load(
 
 if __name__ == "__main__":
 
-    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-12-08-15-42-33"
+    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2026-01-05-Nano"
     WHAT: List[ResourceKind] = [
         "dlc",
         "ecdf",
-        # "stats",
-        # "dloops"
+        "stats",
+        "dloops"
     ]
     STRICT = True             # False = allow partial loading
-    WORKERS: Optional[int] = 16
+    WORKERS: Optional[int] = 10
     LIMIT: Optional[int] = None
     USE_CACHE: bool = True
     # --------------------------------------------------

@@ -31,17 +31,12 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
+import shap
 from joblib import Parallel, delayed
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.inspection import PartialDependenceDisplay, permutation_importance
 from sklearn.metrics import mean_squared_error, r2_score
 from sklearn.preprocessing import StandardScaler
-
-# Optional: SHAP
-try:
-    import shap  # type: ignore
-except Exception:  # pragma: no cover
-    shap = None  # type: ignore
 
 # Avoid hidden oversubscription (RF + BLAS)
 os.environ.setdefault("OMP_NUM_THREADS", "1")
@@ -565,18 +560,3 @@ def rf_importance_aggr(
 
     return {"importance_table": str(out_tsv), "plots_dir": str(output_dir / "plots")}
 
-
-# ============================================================================
-# Simple script usage
-# ============================================================================
-
-if __name__ == "__main__":
-    # Minimal example (edit to your paths / dataframe loading)
-    # df = pd.read_csv("stats_summary.tsv", sep="\t")
-    # param_cols = ["kon", "koff1", "koff2", "kre", ...]
-    # out_dir = Path("analysis/rf")
-
-    raise SystemExit(
-        "This module is meant to be imported. "
-        "Call rf_importance_aggr(df, param_cols, output_dir, ...)."
-    )

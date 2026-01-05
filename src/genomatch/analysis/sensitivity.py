@@ -39,8 +39,7 @@ def _detect_changing_params(df_params: pd.DataFrame) -> Dict[str, List[float]]:
 
 def _pick_metrics(
     df_stats: pd.DataFrame,
-    param_cols: List[str],
-    aggr_to_exclude: List[str],
+    df_params: pd.DataFrame
 ) -> List[str]:
     """
     Select metric columns from the unified stats_summary dataframe.
@@ -53,13 +52,11 @@ def _pick_metrics(
 
     This is used to decide which outputs to feed into RF and Sobol.
     """
-    excluded_cols = set(param_cols) | {"uid"}
+    excluded_cols = set(df_params.columns) | {"uid"}
 
     metrics: List[str] = []
     for c in df_stats.columns:
         if c in excluded_cols:
-            continue
-        if any(tok in c for tok in aggr_to_exclude):
             continue
         metrics.append(c)
 
@@ -152,7 +149,6 @@ def main(
           * optionally subsampled_{s}_individual_stats.tsv
 
     It then:
-      - runs ANOVA (on sub-sampled individual cells, if available),
       - runs univariate linear models (ULM) on aggregated stats,
       - fits GAMs on aggregated stats,
       - trains Random Forests and computes permutation importances,
@@ -199,9 +195,6 @@ def main(
 
     print(f"[SENS] Detected {len(param_cols)} varying parameter(s): {param_cols}")
 
-    # Aggregate tokens to exclude in some metric selections
-    aggr_to_exclude = ["median", "std"]
-
     # ------------------------------------------------------------------
     # Load unified aggregated stats from stats.py
     # ------------------------------------------------------------------
@@ -211,6 +204,10 @@ def main(
         raise FileNotFoundError(f"Missing unified aggregated stats: {df_stats_path}")
 
     df_stats = pd.read_csv(df_stats_path, sep="\t", index_col=0)
+    metric_cols = _pick_metrics(
+        df_stats=df_stats,
+        df_params=df_params
+    )
 
     print(f"[SENS] Loaded unified aggregated stats: {df_stats.shape}")
 
@@ -222,7 +219,7 @@ def main(
 
         print(f"[SENS] Running ULM on unified aggregated stats → {ulm_out}")
         reg.univar_lm(
-            df_params=df_params,
+            params=param_cols,
             df_stats_dloops=df_stats,  # unified stats, kept for backward compat of function signature
             output_path=str(ulm_out),
             correction="fdr_bh",
@@ -237,7 +234,7 @@ def main(
 
         print(f"[SENS] Running GAM on unified aggregated stats → {gam_out}")
         reg.gam_model(
-            df_params=df_params,
+            params=param_cols,
             df_stats=df_stats,
             output_path=str(gam_out),
         )
@@ -260,12 +257,6 @@ def main(
 
     if do_rf_importance:
         print("[SENS] Random Forest importance on unified aggregated stats")
-
-        metric_cols = _pick_metrics(
-            df_stats=df_stats,
-            param_cols=param_cols,
-            aggr_to_exclude=aggr_to_exclude,
-        )
 
         rf_common = dict(
             param_cols=param_cols,
@@ -301,12 +292,6 @@ def main(
     # Sobol (aggregated)
     # ------------------------------------------------------------------
     if do_sobol:
-        metric_cols = _pick_metrics(
-            df_stats=df_stats,
-            param_cols=param_cols,
-            aggr_to_exclude=aggr_to_exclude,
-        )
-
         sens_out = analysis_dir / "sobol_delta_range_ratio_summary_aggr.tsv"
 
         print(f"[SENS] Running Sobol sensitivity on unified aggregated stats → {sens_out}")
@@ -335,21 +320,16 @@ def main(
         gam_path = analysis_dir / "gam_on_stats_aggr_summary.tsv"
         ulm_path = analysis_dir / "ulm_on_stats_aggr_summary.tsv"
 
-        anova_candidates = sorted(analysis_dir.glob("anova_on_stats_*_indiv.tsv"))
-        anova_path = anova_candidates[0] if anova_candidates else None
-
         summary_path = analysis_dir / "sensibility_summary_stats.tsv"
 
-        print("  • Combining [ANOVA, RF, Sobol, GAM, ULM] for unified stats…")
+        print("  • Combining [RF, Sobol, GAM, ULM] for unified stats…")
         utils.summarize_top_parameters_simple(
             rf_df_or_path=rf_path if rf_path.is_file() else None,
-            anova_df_or_path=anova_path if anova_path is not None else None,
             sensitivity_df_or_path=sobol_path if sobol_path.is_file() else None,
             gam_df_or_path=gam_path if gam_path.is_file() else None,
             ulm_df_or_path=ulm_path if ulm_path.is_file() else None,
             output_path=str(summary_path),
             top_n=5,
-            aggr_to_exclude=aggr_to_exclude,
             overwrite=True,
         )
 
@@ -366,7 +346,7 @@ if __name__ == "__main__":
     # TODO : 5. sanity check for random forest
 
     # Example usage: edit these constants and run the script.
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/M4-2025-12-16-Nano"
+    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-12-18-18-18-27"
 
     # Where stats.py wrote its outputs
     STATS_DIR = BATCH_DIR + "/analysis/statistics"
@@ -385,12 +365,12 @@ if __name__ == "__main__":
         figure_format=FIGURE_FORMAT,
 
         # toggles
-        do_sobol=True,
-        do_ulm=True,
-        do_gam=True,
-        do_rf_importance=True,
-        do_summarize_impact=True,
-        do_delta=False,
+        do_sobol            =True,
+        do_ulm              =True,
+        do_gam              =True,
+        do_rf_importance    =True,
+        do_summarize_impact =True,
+        do_delta            =True,
 
         # RF knobs
         rf_n_estimators=800,
