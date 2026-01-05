@@ -422,113 +422,6 @@ def process_single_uid(
 
 
 # ---------------------------------------------------------------------
-# Individual-cell long table (for ANOVA / mixed models / RF on cells)
-# ---------------------------------------------------------------------
-
-
-def _compute_subsample_size(
-    n_sims: int,
-    user_n: Optional[int],
-    *,
-    max_total_cells: int = 1_000_000,
-    max_per_uid: int = 200,
-) -> int:
-    """
-    Decide how many cells to subsample per UID (balanced).
-    """
-    n_sims = max(1, int(n_sims))
-    auto_cap = max(1, min(int(max_total_cells / n_sims), int(max_per_uid)))
-    if user_n is None:
-        return auto_cap
-    return max(1, min(int(user_n), auto_cap))
-
-
-def build_subsampled_cell_table(
-    stats_dict: Dict[int, pd.DataFrame],
-    df_params: pd.DataFrame,
-    changing_params: Sequence[str],
-    *,
-    n_sample_per_uid: int,
-    random_state: int = 42,
-    drop_all_nan_cols: bool = True,
-) -> pd.DataFrame:
-    """
-    Build a long-format table:
-        one row per (uid, cell)
-        includes parameters + numeric per-cell metrics
-
-    Notes:
-    - Subsamples the same number of cells for each uid (balanced design).
-    - Keeps 0 as a real value.
-    - Converts inf -> NaN.
-    - Drops purely non-numeric columns after transpose (e.g., donor identity strings).
-    """
-    rng = np.random.default_rng(int(random_state))
-
-    params_lookup = (
-        df_params[["uid", *list(changing_params)]]
-        .assign(uid=lambda d: d["uid"].astype(int))
-        .drop_duplicates("uid")
-        .set_index("uid")
-    )
-
-    frames: List[pd.DataFrame] = []
-
-    for uid, df in stats_dict.items():
-        if df is None or df.empty:
-            continue
-        uid = int(uid)
-        if uid not in params_lookup.index:
-            continue
-
-        cols = df.columns.to_numpy()
-        n_cells = cols.size
-        if n_cells == 0:
-            continue
-
-        if n_cells > n_sample_per_uid:
-            idx = rng.choice(n_cells, size=n_sample_per_uid, replace=False)
-            cols_keep = cols[idx]
-        else:
-            cols_keep = cols
-
-        sub = df.loc[:, cols_keep].copy()
-        sub = sub.replace([np.inf, -np.inf, float("inf"), "inf"], np.nan)
-
-        # transpose: cells -> rows
-        sub = sub.T.reset_index().rename(columns={"index": "cell_id"})
-        sub.insert(0, "uid", uid)
-
-        # attach params
-        for p in changing_params:
-            sub[p] = float(params_lookup.loc[uid, p])
-
-        # keep numeric columns only (after coercion)
-        numeric_cols: List[str] = ["uid", "cell_id", *list(changing_params)]
-        for c in sub.columns:
-            if c in numeric_cols:
-                continue
-            conv = pd.to_numeric(sub[c], errors="coerce")
-            if conv.notna().any():
-                sub[c] = conv
-                numeric_cols.append(c)
-
-        out = sub[numeric_cols]
-
-        if drop_all_nan_cols:
-            # Drop columns that ended up entirely NaN (after coercion)
-            keep = [c for c in out.columns if not (c not in ("uid", "cell_id") and out[c].isna().all())]
-            out = out[keep]
-
-        frames.append(out)
-
-    if not frames:
-        return pd.DataFrame()
-
-    return pd.concat(frames, ignore_index=True)
-
-
-# ---------------------------------------------------------------------
 # Heatmaps
 # ---------------------------------------------------------------------
 
@@ -788,35 +681,11 @@ def main(
             except Exception as e:
                 print(f"[STATS] WARNING: heatmap failed for {m}: {e}", flush=True)
 
-    # ---- subsampled per-cell table for ANOVA ----
-    if do_subsample_individual:
-        n_sims = len(all_stats)
-        if n_sims > 0:
-            k = _compute_subsample_size(
-                n_sims=n_sims,
-                user_n=anova_n_samples,
-                max_total_cells=int(anova_max_total_cells),
-                max_per_uid=int(anova_max_per_uid),
-            )
-            df_cells = build_subsampled_cell_table(
-                stats_dict=all_stats,
-                df_params=df_params,
-                changing_params=changing_params,
-                n_sample_per_uid=int(k),
-                random_state=42,
-            )
-            out_cells = analysis_dir / f"subsampled_{k}_individual_stats.tsv"
-            if not df_cells.empty:
-                df_cells.to_csv(out_cells, sep="\t", index=False)
-                print(f"[STATS] Wrote: {out_cells} ({len(df_cells):,} rows)", flush=True)
-            else:
-                print("[STATS] WARNING: subsampled table is empty.", flush=True)
-
     print("[STATS] Done.", flush=True)
 
 
 if __name__ == "__main__":
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/M5-2025-12-22-Nano"
+    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2026-01-05-Nano"
     OUTPUT_DIR = None
 
     DO_HEATMAPS = True
