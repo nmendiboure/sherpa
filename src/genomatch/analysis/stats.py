@@ -17,6 +17,31 @@ from tqdm import tqdm
 import genomatch.analysis.loader as loader
 import genomatch.utils as utils
 
+KEY_METRICS = [
+    "LYS2_bp_associated_mean_per_cell",
+    "LYS2_dloop_n_cells_pos_logit",
+    "LYS2_dloop_size_median",
+    "LYS2_recomb_cells_logit",
+    "LYS2_t_1st_dloop_median",
+    "dloop_frac_hom_logit",
+    "dloop_het_n_cells_pos_logit",
+    "dloop_hom_n_cells_pos_logit",
+    "dloop_n_cells_pos_logit",
+    "dloop_n_mean_per_cell",
+    "dloop_size_median",
+    "dloop_size_q90",
+    "dloop_stay_median",
+    "dloop_stay_q90",
+    "recomb_cells_logit",
+    "recomb_het_cells_rate",
+    "recomb_hom_cells_rate",
+    "t_1st_association_median",
+    "t_1st_association_q10",
+    "t_1st_dloop_median",
+    "t_1st_dloop_q10",
+    "t_recomb_median",
+    "t_recomb_q90",
+]
 
 # ---------------------------------------------------------------------
 # Numeric hygiene
@@ -657,15 +682,21 @@ def main(
     df_summary.to_csv(out_summary, sep="\t", index=True)
     print(f"[STATS] Wrote: {out_summary}", flush=True)
 
+    # --- Making a lighter summary with key metrics only ---
+    df_summary_lite = df_summary[changing_params + [c for c in KEY_METRICS if c in df_summary.columns]]
+    out_summary_lite = analysis_dir / "stats_summary_lite.tsv"
+    df_summary_lite.to_csv(out_summary_lite, sep="\t", index=True)
+    print(f"[STATS] Wrote: {out_summary_lite}", flush=True)
+
     # ---- heatmaps ----
     if do_heatmaps and pairs_to_plot:
-        metrics = detect_metric_columns(df_summary=df_summary, df_params=df_params)
+        metrics = detect_metric_columns(df_summary=df_summary_lite, df_params=df_params)
         print(f"[STATS] Heatmaps: {len(metrics)} metrics x {len(pairs_to_plot)} pairs", flush=True)
 
         for m in metrics:
             try:
                 make_heatmaps_for_metric(
-                    df=df_summary,
+                    df=df_summary_lite,
                     metric=m,
                     param_pairs=list(pairs_to_plot),
                     out_dir=str(plots_dir),
