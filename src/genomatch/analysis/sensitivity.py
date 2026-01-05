@@ -110,6 +110,7 @@ def main(
     batch_dir: str,
     *,
     stats_dir: Optional[str] = None,
+    stats_lite: bool = True,
     output_dir: Optional[str] = None,
     n_threads: int = 4,
     figure_format: str = "pdf",
@@ -198,7 +199,11 @@ def main(
     # ------------------------------------------------------------------
     # Load unified aggregated stats from stats.py
     # ------------------------------------------------------------------
-    df_stats_path = stats_dir_path / "stats_summary.tsv"
+    if stats_lite:
+        print("[SENS] Using lite stats (less metrics key, only essential ones).")
+        df_stats_path = stats_dir_path / "stats_summary_lite.tsv"
+    else:
+        df_stats_path = stats_dir_path / "stats_summary.tsv"
 
     if not df_stats_path.is_file():
         raise FileNotFoundError(f"Missing unified aggregated stats: {df_stats_path}")
@@ -360,17 +365,18 @@ if __name__ == "__main__":
     main(
         batch_dir=BATCH_DIR,
         stats_dir=STATS_DIR,
+        stats_lite=True,
         output_dir=OUTPUT_DIR,
         n_threads=N_THREADS,
         figure_format=FIGURE_FORMAT,
 
         # toggles
-        do_sobol            =True,
-        do_ulm              =True,
-        do_gam              =True,
-        do_rf_importance    =True,
-        do_summarize_impact =True,
-        do_delta            =True,
+        do_sobol            = True,
+        do_ulm              = True,
+        do_gam              = True,
+        do_rf_importance    = True,
+        do_summarize_impact = True,
+        do_delta            = True,
 
         # RF knobs
         rf_n_estimators=800,
