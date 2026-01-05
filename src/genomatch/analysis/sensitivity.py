@@ -119,7 +119,6 @@ def main(
 
     # Toggles
     do_sobol: bool = True,
-    do_anova: bool = True,
     do_ulm: bool = True,
     do_gam: bool = True,
     do_rf_importance: bool = True,
@@ -214,35 +213,6 @@ def main(
     df_stats = pd.read_csv(df_stats_path, sep="\t", index_col=0)
 
     print(f"[SENS] Loaded unified aggregated stats: {df_stats.shape}")
-
-    # ------------------------------------------------------------------
-    # Sub-sampled individual cell table for ANOVA (if available)
-    # ------------------------------------------------------------------
-    sub_stats_path, s_sub = _find_subsample_file(stats_dir_path)
-
-    df_sub_stats: Optional[pd.DataFrame] = None
-
-    if sub_stats_path is not None:
-        print(f"[SENS] Found sub-sampled individual stats table: {sub_stats_path}")
-        df_sub_stats = pd.read_csv(sub_stats_path, sep="\t")
-    else:
-        print("[SENS][WARN] No sub-sampled individual stats table found; ANOVA will be skipped.")
-
-    # ------------------------------------------------------------------
-    # ANOVA (individual cells, sub-sampled)
-    # ------------------------------------------------------------------
-    if do_anova:
-        if df_sub_stats is not None and not df_sub_stats.empty:
-            suffix = f"sub{s_sub}" if s_sub is not None else "sub"
-            anova_out = analysis_dir / f"anova_on_stats_{suffix}_indiv.tsv"
-            print(f"[SENS] Running ANOVA on sub-sampled individual stats → {anova_out}")
-            reg.anova(
-                df_long=df_sub_stats,
-                changing_params=changing_params,
-                output_path=str(anova_out),
-            )
-        else:
-            print("[SENS][ANOVA] Skipped ANOVA (no sub-sampled stats dataframe).")
 
     # ------------------------------------------------------------------
     # ULM (aggregated)
@@ -391,8 +361,6 @@ def main(
 # ---------------------------------------------------------------------
 
 if __name__ == "__main__":
-    # TODO : 1. rewrite the subsampling with Dloop-details dataframe, not LY-summary
-    # TODO : 2. rewrite anova function
     # TODO : 3. add yaml with key metric to reduce the 122 metrics from stats.py
     # TODO : 4. make the sensitivity analysis (ULM, GAM, RF, Sobol) sanity check with tats new format
     # TODO : 5. sanity check for random forest
@@ -418,7 +386,6 @@ if __name__ == "__main__":
 
         # toggles
         do_sobol=True,
-        do_anova=True,
         do_ulm=True,
         do_gam=True,
         do_rf_importance=True,
