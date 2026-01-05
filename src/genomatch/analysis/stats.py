@@ -588,11 +588,6 @@ def main(
     pairs_to_plot: Optional[List[Tuple[str, str]]] = None,
     heatmap_dpi: int = 200,
     heatmap_agg: str = "mean",
-    # Individual-cell subsampling for ANOVA
-    do_subsample_individual: bool = True,
-    anova_n_samples: Optional[int] = 50,
-    anova_max_total_cells: int = 1_000_000,
-    anova_max_per_uid: int = 200,
 ) -> None:
     """
     Batch entry point.
@@ -685,10 +680,10 @@ def main(
 
 
 if __name__ == "__main__":
-    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2026-01-05-Nano"
+    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-12-18-18-18-27"
     OUTPUT_DIR = None
 
-    DO_HEATMAPS = True
+    DO_HEATMAPS = False
     PAIRS_TO_PLOT = [
         ("kon", "koff1"),
         ("kext", "koff1"),
@@ -703,9 +698,5 @@ if __name__ == "__main__":
         do_heatmaps=DO_HEATMAPS,
         pairs_to_plot=PAIRS_TO_PLOT,
         heatmap_dpi=200,
-        heatmap_agg="mean",
-        do_subsample_individual=True,
-        anova_n_samples=50,
-        anova_max_total_cells=1_000_000,
-        anova_max_per_uid=200,
+        heatmap_agg="mean"
     )

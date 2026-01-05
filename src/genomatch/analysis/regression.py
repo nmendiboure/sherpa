@@ -1,6 +1,7 @@
 import warnings
 from functools import reduce
 from operator import add
+from typing import List
 
 import numpy as np
 import pandas as pd
@@ -12,7 +13,7 @@ from statsmodels.tools.tools import add_constant
 
 
 def univar_lm(
-        df_params: pd.DataFrame,
+        params: List[str],
         df_stats_dloops: pd.DataFrame,
         output_path: str,
         correction: str = "fdr_bh",
@@ -36,8 +37,7 @@ def univar_lm(
     # Merge parameter values into df_stats_dloops
     df = df_stats_dloops.reset_index(drop=True)
 
-    params = [col for col in df_params.columns if col in df.columns]
-    metrics = [col for col in df.columns if col not in df_params.columns]
+    metrics = [col for col in df.columns if col not in params]
 
     results = []
     for metric in metrics:
@@ -59,15 +59,27 @@ def univar_lm(
                 # --- LINEAR: y = a*x + b
                 X_lin = add_constant(x)
                 model_lin = sm.OLS(y, X_lin).fit()
-                models.append(("linear", model_lin.rsquared_adj, model_lin.pvalues[1], model_lin.params[1],
-                               model_lin.aic, model_lin.bic))
+                models.append((
+                    "linear",
+                    model_lin.rsquared_adj,
+                    model_lin.pvalues[1],
+                    model_lin.params[1],
+                    model_lin.aic,
+                    model_lin.bic
+                ))
 
                 # --- LOG: y = a*log(x) + b
                 if np.all(x > 0):
                     X_log = add_constant(np.log10(x))
                     model_log = sm.OLS(y, X_log).fit()
-                    models.append(("log", model_log.rsquared_adj, model_log.pvalues[1], model_log.params[1],
-                                   model_log.aic, model_log.bic))
+                    models.append((
+                        "log",
+                        model_log.rsquared_adj,
+                        model_log.pvalues[1],
+                        model_log.params[1],
+                        model_log.aic,
+                        model_log.bic
+                    ))
 
                 # --- LOG-LOG: log(y) = a*log(x) + b ⇨ y = x^a * 10^b
                 if np.all(x > 0) and np.all(y > 0):
@@ -75,8 +87,14 @@ def univar_lm(
                     model_ll = sm.OLS(np.log10(y), X_ll).fit()
                     y_pred = 10 ** model_ll.predict(X_ll)
                     r2_ll = r2_score(y, y_pred)
-                    models.append(
-                        ("log-log", r2_ll, model_ll.pvalues[1], model_ll.params[1], model_ll.aic, model_ll.bic))
+                    models.append((
+                        "log-log",
+                        r2_ll,
+                        model_ll.pvalues[1],
+                        model_ll.params[1],
+                        model_ll.aic,
+                        model_ll.bic
+                    ))
 
                 # --- EXPONENTIAL: log(y) = a*x + b ⇨ y = 10^(a*x + b)
                 if np.all(y > 0):
@@ -85,8 +103,14 @@ def univar_lm(
                     model_exp = sm.OLS(log_y, X_exp).fit()
                     y_pred = 10 ** model_exp.predict(X_exp)
                     r2_exp = r2_score(y, y_pred)
-                    models.append(
-                        ("exp", r2_exp, model_exp.pvalues[1], model_exp.params[1], model_exp.aic, model_exp.bic))
+                    models.append((
+                        "exp",
+                        r2_exp,
+                        model_exp.pvalues[1],
+                        model_exp.params[1],
+                        model_exp.aic,
+                        model_exp.bic
+                    ))
 
                 # --- INVERSE: y = a / x + b
                 if np.all(x > 0):
@@ -143,7 +167,7 @@ def univar_lm(
                 "bic": round(bic, 6),
                 "p_value": round(pval, 10),
                 "p_value_adj": round(p_adj, 10),
-                "significant": True
+                "significant": True if p_adj < alpha else False
             })
     df_out = pd.DataFrame.from_records(results)
     df_out.sort_values(["r2_adj", "aic", "bic", "p_value_adj"], ascending=[False, True, True, True], inplace=True)
@@ -151,38 +175,9 @@ def univar_lm(
 
 
 
-def bic_gam(gam, X, y):
-    """
-    Compute Schwarz’ Bayesian Information Criterion for a **fitted** pyGAM.
-
-    Parameters
-    ----------
-    gam : pygam.LinearGAM
-        A model that has already been `.fit`.
-    X, y : ndarray
-        Data the model was fitted on (required for the log-likelihood).
-
-    Returns
-    -------
-    float
-        BIC value: lower ⇒ better balance between goodness-of-fit and parsimony.
-
-    Notes
-    -----
-    BIC  =  k · ln(n)  −  2 · ln(L)
-    where
-        n   –  sample size,
-        k   –  effective degrees of freedom (trace of the smoother matrix),
-        lnL –  total log-likelihood.
-    """
-
-    n, k = len(y), gam.statistics_['edof']   # sample size and effective parameters
-    ll   = gam.loglikelihood(X, y).sum()     # total log-likelihood
-    return np.log(n) * k - 2 * ll            # classic BIC formula
-
 
 def gam_model(
-        df_params,
+        params,
         df_stats,
         output_path,
         n_splines=25,
@@ -193,37 +188,48 @@ def gam_model(
     """
     Fit one GAM per response column and export a tidy importance table.
 
-    Parameters
-    ----------
-    df_params : DataFrame
-        Columns considered **predictors** (their names define the candidate set).
-    df_stats : DataFrame
-        Full data table, including response columns (“metrics”) and the
-        predictors listed in *df_params*.
-    output_path : str
-        Destination *.tsv* file.
-    n_splines : int, default=10
-        Upper bound on the number of knots per spline (complexity budget).
-    spline_degree : {1,2,3,4}, default=3
-        Polynomial degree of each spline piece (3 = cubic, the usual choice).
-    min_samples : int, default=20
-        Skip a metric if fewer rows than this remain after dropping NAs.
-    share_method : {"var", "deltaR2"}, default="var"
-        * "var"    → fast variance-ratio share;
-        * "deltaR2" (alias “ΔR2”) → refit without the variable and measure R² drop.
-
     Notes
     -----
     • The spline template is built **once** and reused, speeding up the loop.
     • AIC & AICc are taken directly from `gam.statistics_`.
     • BIC is added via the `bic_gam` helper above.
     """
+
+    def bic_gam(gam, X, y):
+        """
+        Compute Schwarz’ Bayesian Information Criterion for a **fitted** pyGAM.
+
+        Parameters
+        ----------
+        gam : pygam.LinearGAM
+            A model that has already been `.fit`.
+        X, y : ndarray
+            Data the model was fitted on (required for the log-likelihood).
+
+        Returns
+        -------
+        float
+            BIC value: lower ⇒ better balance between goodness-of-fit and parsimony.
+
+        Notes
+        -----
+        BIC  =  k · ln(n)  −  2 · ln(L)
+        where
+            n   –  sample size,
+            k   –  effective degrees of freedom (trace of the smoother matrix),
+            lnL –  total log-likelihood.
+        """
+
+        n, k = len(y), gam.statistics_['edof']  # sample size and effective parameters
+        ll = gam.loglikelihood(X, y).sum()  # total log-likelihood
+        return np.log(n) * k - 2 * ll  # classic BIC formula
+
+
     # ------------------------------------------------------------------ #
     # 0.  Identify response (metric) and predictor (param) columns
     # ------------------------------------------------------------------ #
     df        = df_stats.copy()
-    metrics   = [c for c in df.columns if c not in df_params.columns]
-    params    = [c for c in df_params.columns if c in df.columns]
+    metrics   = [c for c in df.columns if c not in params]
 
     # ------------------------------------------------------------------ #
     # 1.  Pre-build the additive spline template   f1 + f2 + ... + fp
