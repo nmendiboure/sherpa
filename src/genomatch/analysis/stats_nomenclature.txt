@@ -1,0 +1,327 @@
+###############################################################
+GLOBAL D-LOOP — COUNTS & CELL-LEVEL ACTIVITY
+###############################################################
+
+global__dloop__count__raw__total
+    Total number of D-loop events across all cells.
+
+global__dloop__count__per_cell__mean
+    Mean number of D-loop events per cell (including cells with zero events).
+
+global__dloop__count__per_cell__median
+    Median number of D-loop events per cell.
+
+global__dloop__n_pos_cells__raw__count
+    Number of cells that formed at least one D-loop.
+
+global__dloop__cellpos_rate__raw__rate
+    Fraction of cells that formed at least one D-loop.
+
+global__dloop__cellpos_rate__raw__logit
+    Logit-transformed fraction of D-loop-positive cells.
+
+global__dloop__count__per_pos_cell__mean
+    Mean number of D-loop events among D-loop-positive cells only.
+
+global__dloop__count__per_pos_cell__median
+    Median number of D-loop events among D-loop-positive cells only.
+
+
+###############################################################
+HOMOLOGOUS D-LOOPS — COUNTS & CELL-LEVEL ACTIVITY
+###############################################################
+
+hom__dloop__count__raw__total
+    Total number of homologous D-loop events across all cells.
+
+hom__dloop__count__per_cell__mean
+    Mean number of homologous D-loop events per cell.
+
+hom__dloop__n_pos_cells__raw__count
+    Number of cells that formed at least one homologous D-loop.
+
+hom__dloop__cellpos_rate__raw__rate
+    Fraction of cells that formed at least one homologous D-loop.
+
+hom__dloop__cellpos_rate__raw__logit
+    Logit-transformed fraction of homologous D-loop-positive cells.
+
+hom__dloop__count__per_pos_cell__mean
+    Mean number of homologous D-loops among homologous D-loop-positive cells.
+
+hom__dloop__count__per_pos_cell__median
+    Median number of homologous D-loops among homologous D-loop-positive cells.
+
+###############################################################
+HETEROLOGOUS D-LOOPS — COUNTS & CELL-LEVEL ACTIVITY
+###############################################################
+
+het__dloop__count__raw__total
+    Total number of heterologous D-loop events across all cells.
+
+het__dloop__count__per_cell__mean
+    Mean number of heterologous D-loop events per cell.
+
+het__dloop__n_pos_cells__raw__count
+    Number of cells that formed at least one heterologous D-loop.
+
+het__dloop__cellpos_rate__raw__rate
+    Fraction of cells that formed at least one heterologous D-loop.
+
+het__dloop__cellpos_rate__raw__logit
+    Logit-transformed fraction of heterologous D-loop-positive cells.
+
+het__dloop__count__per_pos_cell__mean
+    Mean number of heterologous D-loops among heterologous D-loop-positive cells.
+
+het__dloop__count__per_pos_cell__median
+    Median number of heterologous D-loops among heterologous D-loop-positive cells.
+
+###############################################################
+D-LOOP EVENT COMPOSITION (EVENT-LEVEL)
+###############################################################
+
+global__dloop__event_frac_hom__raw__rate
+    Fraction of all D-loop events that are homologous.
+
+global__dloop__event_frac_het__raw__rate
+    Fraction of all D-loop events that are heterologous.
+
+global__dloop__event_frac_hom__raw__logit
+    Logit-transformed fraction of homologous D-loop events.
+
+global__dloop__event_frac_het__raw__logit
+    Logit-transformed fraction of heterologous D-loop events.
+
+
+###############################################################
+D-LOOP CELL-LEVEL COMPOSITION (CONDITIONAL)
+###############################################################
+
+global__dloop__cellpos_frac_hom__cond_dloop__rate
+    Among D-loop-positive cells, fraction of cells that formed at least one homologous D-loop.
+
+global__dloop__cellpos_frac_het__cond_dloop__rate
+    Among D-loop-positive cells, fraction of cells that formed at least one heterologous D-loop.
+
+
+###############################################################
+GLOBAL TIMES (CELL-LEVEL, CONDITIONAL ON EVENT EXISTENCE)
+###############################################################
+
+global__association__time__raw__median
+    Median time to first association event across cells.
+
+global__association__time__raw__q10
+    10th percentile of time to first association.
+
+global__association__time__raw__q90
+    90th percentile of time to first association.
+
+global__dloop__time__raw__median
+    Median time to first D-loop among D-loop-positive cells.
+
+global__dloop__time__raw__q10
+    10th percentile of time to first D-loop.
+
+global__dloop__time__raw__q90
+    90th percentile of time to first D-loop.
+
+global__recomb__time__raw__median
+    Median time to recombination among recombination-positive cells.
+
+global__recomb__time__raw__q10
+    10th percentile of recombination time.
+
+global__recomb__time__raw__q90
+    90th percentile of recombination time.
+
+
+###############################################################
+GLOBAL TEMPORAL DELTAS (MEDIANS)
+###############################################################
+
+global__time__delta_dloop-association__raw__median
+    Median delay between first association and first D-loop.
+
+global__time__delta_recomb-dloop__raw__median
+    Median delay between first D-loop and recombination.
+
+global__time__delta_recomb-association__raw__median
+    Median delay between first association and recombination.
+
+
+###############################################################
+GLOBAL D-LOOP SIZE & STABILITY
+###############################################################
+
+global__dloop__size__raw__median
+    Median D-loop size (in bp), conditional on D-loop occurrence.
+
+global__dloop__size__raw__q10
+    10th percentile of D-loop size.
+
+global__dloop__size__raw__q90
+    90th percentile of D-loop size.
+
+global__dloop__size__corr_fp__median
+    Median D-loop size corrected by subtracting the Rad54 footprint.
+
+global__dloop__size__corr_fp__q90
+    90th percentile of footprint-corrected D-loop size.
+
+global__dloop__size__excess_min__median
+    Median D-loop size above the minimal mechanistic baseline
+    (8 bp + mismatch gap + Rad54 footprint).
+
+global__dloop__stay__raw__median
+    Median D-loop lifetime (stay duration).
+
+global__dloop__stay__raw__q10
+    10th percentile of D-loop lifetime.
+
+global__dloop__stay__raw__q90
+    90th percentile of D-loop lifetime.
+
+
+###############################################################
+GLOBAL RECOMBINATION — CELL-LEVEL
+###############################################################
+
+global__recomb__cellpos_rate__raw__rate
+    Fraction of cells that underwent recombination.
+
+global__recomb__cellpos_rate__raw__logit
+    Logit-transformed fraction of recombination-positive cells.
+
+global__recomb__cellpos_rate__cond_dloop__rate
+    Conditional probability of recombination given that the cell formed at least one D-loop.
+
+
+###############################################################
+HOM / HET RECOMBINATION — CELL-LEVEL
+###############################################################
+
+het__recomb__cellpos_rate__raw__rate
+    Fraction of cells that recombined via a heterologous donor.
+
+hom__recomb__cellpos_rate__raw__rate
+    Fraction of cells that recombined via a homologous donor.
+
+hom__recomb__cellpos_rate__cond_dloop__rate
+    Conditional probability of homologous recombination given presence of at least one homologous D-loop.
+
+het__recomb__cellpos_rate__cond_dloop__rate
+    Conditional probability of heterologous recombination given presence of at least one heterologous D-loop.
+
+
+###############################################################
+DONOR-SPECIFIC (LYS2) — CELL-LEVEL
+###############################################################
+
+donor_LYS2__recomb__cellpos_rate__raw__rate
+    Fraction of cells that recombined using donor LYS2.
+
+donor_LYS2__recomb__cellpos_rate__raw__logit
+    Logit-transformed fraction of LYS2 recombination-positive cells.
+
+donor_LYS2__dloop__count__raw__total
+    Total number of D-loop events formed on donor LYS2.
+
+donor_LYS2__dloop__count__per_cell__mean
+    Mean number of LYS2 D-loops per cell.
+
+donor_LYS2__dloop__n_pos_cells__raw__count
+    Number of cells that formed at least one LYS2 D-loop.
+
+donor_LYS2__dloop__cellpos_rate__raw__rate
+    Fraction of cells that formed at least one LYS2 D-loop.
+
+donor_LYS2__dloop__cellpos_rate__raw__logit
+    Logit-transformed fraction of LYS2 D-loop-positive cells.
+
+donor_LYS2__dloop__count__per_pos_cell__mean
+    Mean number of LYS2 D-loops among LYS2 D-loop-positive cells.
+
+donor_LYS2__dloop__count__per_pos_cell__median
+    Median number of LYS2 D-loops among LYS2 D-loop-positive cells.
+
+donor_LYS2__association__time__raw__median
+    Median time to first association with donor LYS2.
+
+donor_LYS2__association__time__raw__q10
+    10th percentile of association time for LYS2.
+
+donor_LYS2__association__time__raw__q90
+    90th percentile of association time for LYS2.
+
+donor_LYS2__dloop__time__raw__median
+    Median time to first LYS2 D-loop among LYS2 D-loop-positive cells.
+
+donor_LYS2__dloop__time__raw__q10
+    10th percentile of LYS2 D-loop formation time.
+
+donor_LYS2__dloop__time__raw__q90
+    90th percentile of LYS2 D-loop formation time.
+
+donor_LYS2__dloop__size__raw__median
+    Median size of LYS2 D-loops.
+
+donor_LYS2__dloop__size__raw__q10
+    10th percentile of LYS2 D-loop size.
+
+donor_LYS2__dloop__size__raw__q90
+    90th percentile of LYS2 D-loop size.
+
+donor_LYS2__dloop__size__corr_fp__median
+    Median LYS2 D-loop size corrected by Rad54 footprint.
+
+donor_LYS2__dloop__size__corr_fp__q90
+    90th percentile of footprint-corrected LYS2 D-loop size.
+
+donor_LYS2__dloop__bp__raw__total
+    Total number of base pairs associated with LYS2 D-loops across all cells.
+
+donor_LYS2__dloop__bp__per_cell__mean
+    Mean number of base pairs associated with LYS2 D-loops per cell.
+
+
+###############################################################
+EVENT-LEVEL (DETAILS-BASED) — HOM / HET
+###############################################################
+
+hom__dloop__size__event__median
+    Median size of individual homologous D-loop events.
+
+hom__dloop__size__event__q10
+    10th percentile of homologous D-loop event sizes.
+
+hom__dloop__size__event__q90
+    90th percentile of homologous D-loop event sizes.
+
+hom__dloop__stay__event__median
+    Median lifetime of homologous D-loop events.
+
+hom__dloop__stay__event__q10
+    10th percentile of homologous D-loop lifetimes.
+
+hom__dloop__stay__event__q90
+    90th percentile of homologous D-loop lifetimes.
+
+het__dloop__size__event__median
+    Median size of individual heterologous D-loop events.
+
+het__dloop__size__event__q10
+    10th percentile of heterologous D-loop event sizes.
+
+het__dloop__size__event__q90
+    90th percentile of heterologous D-loop event sizes.
+
+het__dloop__stay__event__median
+    Median lifetime of heterologous D-loop events.
+
+het__dloop__stay__event__q10
+    10th percentile of heterologous D-loop lifetimes.
+
+het__dloop__stay__event__q90
+    90th percentile of heterologous D-loop lifetimes.
