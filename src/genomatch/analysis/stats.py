@@ -1,8 +1,37 @@
-
 from __future__ import annotations
+
+"""
+Genomatch stats.py
+
+This script computes per-UID aggregated metrics from:
+  - per-cell statistics (df_cell_stats: index=metric rows, columns=cells)
+  - per-D-loop details (df_dloops_details: columns like donor/size/period/time_to_dloop/...)
+  - parameter grid (df_params, includes uid and model parameters)
+
+Main objective
+--------------
+Make metric names human-readable and sortable using a strict grammar:
+
+    <scope>__<object>__<quantity>__<operator>__<stat>
+
+Where:
+- scope    : global | hom | het | donor__<NAME>
+- object   : dloop | association | recomb | time | contact | move | ...
+- quantity : count | rate | size | stay | bp | time | ...
+- operator : raw | per_cell | per_pos_cell | cond_dloop | corr_fp | excess_min | delta_<A>-<B> | ...
+- stat     : total | mean | median | q10 | q90 | rate | logit | count
+
+Design principles
+-----------------
+- One concept = one canonical metric name (avoid near-duplicates).
+- Use NaN (not 0) for undefined conditional metrics.
+- Keep parameter columns unchanged.
+- Produce a "lite" dataframe with parameters + key metrics.
+"""
 
 import math
 import os
+import re
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,172 +46,83 @@ from tqdm import tqdm
 import genomatch.analysis.loader as loader
 import genomatch.utils as utils
 
-KEY_METRICS = [
-    "LYS2_bp_associated_mean_per_cell",
-    "LYS2_dloop_n_cells_pos_logit",
-    "LYS2_dloop_size_median",
-    "LYS2_recomb_cells_logit",
-    "LYS2_t_1st_dloop_median",
-    "dloop_frac_hom_logit",
-    "dloop_het_n_cells_pos_logit",
-    "dloop_hom_n_cells_pos_logit",
-    "dloop_n_cells_pos_logit",
-    "dloop_n_mean_per_cell",
-    "dloop_size_median",
-    "dloop_size_q90",
-    "dloop_stay_median",
-    "dloop_stay_q90",
-    "recomb_cells_logit",
-    "recomb_het_cells_rate",
-    "recomb_hom_cells_rate",
-    "t_1st_association_median",
-    "t_1st_association_q10",
-    "t_1st_dloop_median",
-    "t_1st_dloop_q10",
-    "t_recomb_median",
-    "t_recomb_q90",
-]
+
+# ---------------------------------------------------------------------
+# Key metrics (phase-structured, then flattened)
+# ---------------------------------------------------------------------
+
+KEY_METRICS_BY_PHASE: Dict[str, List[str]] = {
+    # Event gating + early timing
+    "initiation": [
+        "global__association__time__raw__median",
+        "global__association__time__raw__q10",
+        "global__dloop__rate__raw__logit",
+        "global__dloop__count__per_cell__mean",
+        "global__time__time__raw_dloop__median",
+        "global__time__time__raw_dloop__q10",
+    ],
+    # Size/stability/intensity (including conditional + corrected)
+    "growth": [
+        "global__dloop__size__raw__median",
+        "global__dloop__size__raw__q90",
+        "global__dloop__stay__raw__median",
+        "global__dloop__stay__raw__q90",
+        "global__dloop__count__per_pos_cell__mean",
+        "global__dloop__size__corr_fp__median",
+        "global__dloop__size__corr_fp__q90",
+        "global__dloop__size__excess_min__median",
+    ],
+    # Recombination + timing deltas
+    "resolution": [
+        "global__recomb__rate__raw__logit",
+        "global__recomb__rate__cond_dloop__rate",
+        "global__time__time__raw_recomb__median",
+        "global__time__time__raw_recomb__q90",
+        "global__time__time__delta_recomb-dloop__median",
+        "global__time__time__delta_dloop-association__median",
+    ],
+    # Hom/het balance + rates
+    "specificity": [
+        "global__dloop__frac_hom__raw__logit",
+        "global__dloop__frac_het__raw__logit",
+        "hom__dloop__rate__raw__logit",
+        "het__dloop__rate__raw__logit",
+        "hom__recomb__rate__raw__rate",
+        "het__recomb__rate__raw__rate",
+    ],
+}
+
+KEY_METRICS_FLAT: List[str] = sorted({m for lst in KEY_METRICS_BY_PHASE.values() for m in lst})
+
+
+# ---------------------------------------------------------------------
+# Naming helpers
+# ---------------------------------------------------------------------
+
+def _sanitize_token(x: str) -> str:
+    """Sanitize a token to be metric-name safe."""
+    x = str(x)
+    x = x.replace("/", "_").replace(" ", "_")
+    x = re.sub(r"[^A-Za-z0-9_\-]+", "_", x)
+    x = re.sub(r"_+", "_", x).strip("_")
+    return x
+
+
+def mkey(*parts: str) -> str:
+    """Build a metric key with the standard delimiter."""
+    return "__".join(_sanitize_token(p) for p in parts if p is not None and str(p) != "")
+
 
 # ---------------------------------------------------------------------
 # Numeric hygiene
 # ---------------------------------------------------------------------
 
-def _safe_div(num: float, den: float) -> float:
-    """Safe division: return NaN if denominator is not strictly positive."""
-    try:
-        num = float(num)
-        den = float(den)
-    except Exception:
-        return float("nan")
-    if not np.isfinite(num) or not np.isfinite(den) or den <= 0.0:
-        return float("nan")
-    return num / den
-
-
-def _clip01(x: float) -> float:
-    """Clip a float into [0, 1], keeping NaN as NaN."""
-    if x is None or not np.isfinite(x):
-        return float("nan")
-    return float(np.clip(float(x), 0.0, 1.0))
-
-
-def _add_derived_metrics(rec: Dict[str, float], *, donors: Sequence[str]) -> None:
-    """
-    Add derived / corrected metrics to a per-UID record.
-
-    Rationale
-    ---------
-    Many outputs are hierarchical ("cascade"):
-
-        association -> D-loop formation -> D-loop size/stability -> recombination
-
-    A strong upstream parameter (e.g. rad54_footprint) can dominate global
-    feature importances because it gates downstream events.
-
-    We therefore add:
-      1) Conditional metrics (given the event happened),
-      2) Conditional probabilities / ratios,
-      3) Corrected metrics that remove deterministic contributions (e.g. footprint),
-      4) Delta-time metrics to isolate phase-specific timing.
-
-    Important:
-    - Use NaN (not 0) when a condition is not met. This avoids injecting fake
-      zeros and lets ML models ignore undefined values.
-    """
-    # ------------------------------------------------------------------
-    # Conditional intensity: D-loops per positive cell
-    # ------------------------------------------------------------------
-    dloop_total = rec.get("dloop_n_total", float("nan"))
-    dloop_pos_cells = rec.get("dloop_n_cells_pos", float("nan"))
-    rec["dloop_n_mean_per_pos_cell"] = _safe_div(dloop_total, dloop_pos_cells)
-
-    # Hom/Het intensity (if available)
-    rec["dloop_hom_n_mean_per_pos_cell"] = _safe_div(
-        rec.get("dloop_hom_n_total", float("nan")),
-        rec.get("dloop_hom_n_cells_pos", float("nan")),
-    )
-    rec["dloop_het_n_mean_per_pos_cell"] = _safe_div(
-        rec.get("dloop_het_n_total", float("nan")),
-        rec.get("dloop_het_n_cells_pos", float("nan")),
-    )
-
-    # ------------------------------------------------------------------
-    # Conditional probabilities: recombination given D-loop positive
-    # ------------------------------------------------------------------
-    rec_rate = rec.get("recomb_cells_rate", float("nan"))
-    dloop_pos_rate = rec.get("dloop_n_cells_pos_rate", float("nan"))
-    rec["recomb_rate_given_dloop_pos"] = _clip01(_safe_div(rec_rate, dloop_pos_rate))
-
-    # Best-effort: hom/het conditional recombination
-    hom_rec_rate = rec.get("recomb_hom_cells_rate", float("nan"))
-    hom_dloop_pos_rate = rec.get("dloop_hom_n_cells_pos_rate", float("nan"))
-    rec["recomb_hom_rate_given_hom_dloop_pos"] = _clip01(_safe_div(hom_rec_rate, hom_dloop_pos_rate))
-
-    het_rec_rate = rec.get("recomb_het_cells_rate", float("nan"))
-    het_dloop_pos_rate = rec.get("dloop_het_n_cells_pos_rate", float("nan"))
-    rec["recomb_het_rate_given_het_dloop_pos"] = _clip01(_safe_div(het_rec_rate, het_dloop_pos_rate))
-
-    # ------------------------------------------------------------------
-    # Delta-time metrics (phase-specific timing)
-    # ------------------------------------------------------------------
-    t_asso = rec.get("t_1st_association_median", float("nan"))
-    t_dloop = rec.get("t_1st_dloop_median", float("nan"))
-    t_rec = rec.get("t_recomb_median", float("nan"))
-
-    rec["dt_dloop_minus_association_median"] = (
-        t_dloop - t_asso
-        if (np.isfinite(t_dloop) and np.isfinite(t_asso))
-        else float("nan")
-    )
-    rec["dt_recomb_minus_dloop_median"] = (
-        t_rec - t_dloop
-        if (np.isfinite(t_rec) and np.isfinite(t_dloop))
-        else float("nan")
-    )
-    rec["dt_recomb_minus_association_median"] = (
-        t_rec - t_asso
-        if (np.isfinite(t_rec) and np.isfinite(t_asso))
-        else float("nan")
-    )
-
-    # ------------------------------------------------------------------
-    # Corrected size metrics: remove deterministic contributions
-    # ------------------------------------------------------------------
-    fp = rec.get("rad54_footprint", float("nan"))
-    if np.isfinite(fp):
-        for base_prefix in ["dloop_size", "dloop_hom_size", "dloop_het_size"]:
-            med_key = f"{base_prefix}_median"
-            q90_key = f"{base_prefix}_q90"
-            if med_key in rec and np.isfinite(rec.get(med_key, float("nan"))):
-                rec[f"{base_prefix}_median_corr_fp"] = rec[med_key] - fp
-            if q90_key in rec and np.isfinite(rec.get(q90_key, float("nan"))):
-                rec[f"{base_prefix}_q90_corr_fp"] = rec[q90_key] - fp
-
-        # Per-donor size corrections, if present
-        for d in donors:
-            med_key = f"{d}_dloop_size_median"
-            q90_key = f"{d}_dloop_size_q90"
-            if med_key in rec and np.isfinite(rec.get(med_key, float("nan"))):
-                rec[f"{d}_dloop_size_median_corr_fp"] = rec[med_key] - fp
-            if q90_key in rec and np.isfinite(rec.get(q90_key, float("nan"))):
-                rec[f"{d}_dloop_size_q90_corr_fp"] = rec[q90_key] - fp
-
-    # Optional: excess size above a simple theoretical minimum (best-effort)
-    # You can refine this formula later if your mechanistic definition changes.
-    mm = rec.get("mismatch_gap", float("nan"))
-    if np.isfinite(mm) and np.isfinite(fp):
-        base_min = 8.0 + mm + fp
-        if "dloop_size_median" in rec and np.isfinite(rec.get("dloop_size_median", float("nan"))):
-            rec["dloop_size_median_excess_over_min"] = rec["dloop_size_median"] - base_min
-
-
 def _to_float_array(x: pd.Series | np.ndarray) -> np.ndarray:
-    """Convert a row/series to a float array, with non-numeric coerced to NaN."""
+    """Convert a row/series to a float array, coercing non-numeric to NaN."""
     if isinstance(x, pd.Series):
         arr = pd.to_numeric(x, errors="coerce").to_numpy(dtype=float)
     else:
         arr = np.asarray(x, dtype=float)
-    # Normalize inf -> NaN (inf often encodes "never happened" for times)
     arr = np.where(np.isfinite(arr), arr, np.nan)
     return arr
 
@@ -221,32 +161,39 @@ def _rate(n: float, d: float) -> float:
     d = float(d)
     if d <= 0:
         return float("nan")
-
     return float(n) / d
 
 
-def _pct(n: float, d: float) -> float:
-    """Safe percent in [0..100] (returns NaN if denominator <=0)."""
-    r = _rate(n, d)
-
-    return float("nan") if np.isnan(r) else 100.0 * r
-
-
 def _logit(p: float, *, eps: float) -> float:
-    """
-    Numerically stable logit with clipping.
-    eps should scale with sample size, e.g. 1/(2*n_cells).
-    """
+    """Numerically stable logit with clipping."""
     if p is None or not np.isfinite(p):
         return float("nan")
     p = float(np.clip(p, eps, 1.0 - eps))
     return float(np.log(p / (1.0 - p)))
 
 
-# ---------------------------------------------------------------------
-# Schema helpers
-# ---------------------------------------------------------------------
+def _safe_div(num: float, den: float) -> float:
+    """Safe division: return NaN if denominator is not strictly positive."""
+    try:
+        num = float(num)
+        den = float(den)
+    except Exception:
+        return float("nan")
+    if not np.isfinite(num) or not np.isfinite(den) or den <= 0.0:
+        return float("nan")
+    return num / den
 
+
+def _clip01(x: float) -> float:
+    """Clip a float into [0, 1], keeping NaN as NaN."""
+    if x is None or not np.isfinite(x):
+        return float("nan")
+    return float(np.clip(float(x), 0.0, 1.0))
+
+
+# ---------------------------------------------------------------------
+# Schema helpers (input row names)
+# ---------------------------------------------------------------------
 
 @dataclass(frozen=True)
 class DonorRows:
@@ -259,7 +206,7 @@ class DonorRows:
 
 
 def _donor_rows(donor: str) -> DonorRows:
-    """Row names used in per-cell stats for a given donor prefix."""
+    donor = str(donor)
     return DonorRows(
         n_dloops=f"{donor}_n_dloops",
         t_1st_association=f"{donor}_t_1st_association",
@@ -272,16 +219,13 @@ def _donor_rows(donor: str) -> DonorRows:
 
 def _row_or_nan(df: pd.DataFrame, row: str) -> np.ndarray:
     """Return numeric row values (float array). Missing row -> empty array."""
-    if row not in df.index:
+    if df is None or row not in df.index:
         return np.array([], dtype=float)
     return _to_float_array(df.loc[row, :])
 
 
 def _mask_by_count(values: np.ndarray, counts: np.ndarray) -> np.ndarray:
-    """
-    Mask 'values' where counts == 0, keeping NaN elsewhere.
-    Returns a copy.
-    """
+    """Mask values where counts == 0, keeping NaN elsewhere."""
     if values.size == 0 or counts.size == 0:
         return values
     out = np.array(values, dtype=float, copy=True)
@@ -290,75 +234,92 @@ def _mask_by_count(values: np.ndarray, counts: np.ndarray) -> np.ndarray:
 
 
 # ---------------------------------------------------------------------
-# Per-UID summarization
+# Metric builders (canonical summaries)
 # ---------------------------------------------------------------------
 
-
-def _summarize_counts(counts: np.ndarray, *, n_cells: int, prefix: str) -> Dict[str, float]:
+def _summarize_counts(
+    counts: np.ndarray,
+    *,
+    n_cells: int,
+    scope: str,
+    obj: str,
+    quantity: str = "count",
+) -> Dict[str, float]:
     """
-    Summaries for per-cell count arrays:
-    - total counts
-    - mean/median per cell
-    - fraction of cells with count>0 (raw + logit)
+    Summaries for per-cell count arrays.
+
+    Outputs:
+    - <...>__raw__total
+    - <...>__per_cell__(mean/median)
+    - <...>__n_pos_cells__raw__count
+    - <...>__rate__raw__(rate/logit)
     """
     if counts.size == 0 or n_cells <= 0:
         return {}
 
-    counts      = np.asarray(counts, dtype=float)
-    mean        = _safe_mean(counts)
-    med         = _safe_median(counts)
+    counts = np.asarray(counts, dtype=float)
 
-    n_pos       = int(np.count_nonzero(counts > 0))
-    frac_pos    = _rate(n_pos, n_cells)
+    total = _safe_sum(counts)
+    mean = _safe_mean(counts)
+    median = _safe_median(counts)
 
-    eps         = 1.0 / max(2.0 * n_cells, 2.0)
+    n_pos = int(np.count_nonzero(counts > 0))
+    pos_rate = _rate(n_pos, n_cells)
 
-    total       = _safe_sum(counts)
+    eps = 1.0 / max(2.0 * n_cells, 2.0)
+    pos_logit = _logit(pos_rate, eps=eps)
 
     return {
-        f"{prefix}_total"           : total,
-        f"{prefix}_mean_per_cell"   : mean,
-        f"{prefix}_median_per_cell" : med,
-        f"{prefix}_cells_pos"       : float(n_pos),
-        f"{prefix}_cells_pos_rate"  : frac_pos,
-        f"{prefix}_cells_pos_logit" : _logit(frac_pos, eps=eps),
+        mkey(scope, obj, quantity, "raw", "total"): total,
+        mkey(scope, obj, quantity, "per_cell", "mean"): mean,
+        mkey(scope, obj, quantity, "per_cell", "median"): median,
+        mkey(scope, obj, "n_pos_cells", "raw", "count"): float(n_pos),
+        mkey(scope, obj, "rate", "raw", "rate"): pos_rate,
+        mkey(scope, obj, "rate", "raw", "logit"): pos_logit,
     }
 
 
-def _summarize_times(times: np.ndarray, *, mask: Optional[np.ndarray], prefix: str) -> Dict[str, float]:
-    """
-    Summaries for event times: mean/median and robust quantiles over the masked subset.
-    mask: boolean array selecting valid events (e.g., n_dloops>0); if None, uses finite times.
-    """
+def _summarize_time(
+    times: np.ndarray,
+    *,
+    mask: Optional[np.ndarray],
+    scope: str,
+    label: str,
+) -> Dict[str, float]:
+    """Summaries for event times (mean/median/q10/q90) under a mask."""
     if times.size == 0:
         return {}
 
     times = np.asarray(times, dtype=float)
     finite = np.isfinite(times)
-    if mask is None:
-        use = finite
-    else:
-        use = finite & mask
-
+    use = finite if mask is None else (finite & mask)
     x = times[use]
-    if x.size == 0:
-        return {
-            f"{prefix}_mean"    : float("nan"),
-            f"{prefix}_median"  : float("nan"),
-            f"{prefix}_q10"     : float("nan"),
-            f"{prefix}_q90"     : float("nan"),
-        }
 
-    return {
-        f"{prefix}_mean"        : _safe_mean(x),
-        f"{prefix}_median"      : _safe_median(x),
-        f"{prefix}_q10"         : _safe_quantile(x, 0.10),
-        f"{prefix}_q90"         : _safe_quantile(x, 0.90),
+    out = {
+        mkey(scope, "time", "time", f"raw_{label}", "mean"): float("nan"),
+        mkey(scope, "time", "time", f"raw_{label}", "median"): float("nan"),
+        mkey(scope, "time", "time", f"raw_{label}", "q10"): float("nan"),
+        mkey(scope, "time", "time", f"raw_{label}", "q90"): float("nan"),
     }
+    if x.size == 0:
+        return out
+
+    out[mkey(scope, "time", "time", f"raw_{label}", "mean")] = _safe_mean(x)
+    out[mkey(scope, "time", "time", f"raw_{label}", "median")] = _safe_median(x)
+    out[mkey(scope, "time", "time", f"raw_{label}", "q10")] = _safe_quantile(x, 0.10)
+    out[mkey(scope, "time", "time", f"raw_{label}", "q90")] = _safe_quantile(x, 0.90)
+    return out
 
 
-def _summarize_continuous(values: np.ndarray, *, mask: Optional[np.ndarray], prefix: str) -> Dict[str, float]:
-    """Mean/median and quantiles for continuous values under a mask."""
+def _summarize_continuous(
+    values: np.ndarray,
+    *,
+    mask: Optional[np.ndarray],
+    scope: str,
+    obj: str,
+    quantity: str,
+) -> Dict[str, float]:
+    """Summaries for continuous values (mean/median/q10/q90) under an optional mask."""
     if values.size == 0:
         return {}
 
@@ -366,21 +327,101 @@ def _summarize_continuous(values: np.ndarray, *, mask: Optional[np.ndarray], pre
     finite = np.isfinite(values)
     use = finite if mask is None else (finite & mask)
     x = values[use]
-    if x.size == 0:
-        return {
-            f"{prefix}_mean"    : float("nan"),
-            f"{prefix}_median"  : float("nan"),
-            f"{prefix}_q10"     : float("nan"),
-            f"{prefix}_q90"     : float("nan"),
-        }
 
-    return {
-        f"{prefix}_mean"        : _safe_mean(x),
-        f"{prefix}_median"      : _safe_median(x),
-        f"{prefix}_q10"         : _safe_quantile(x, 0.10),
-        f"{prefix}_q90"         : _safe_quantile(x, 0.90),
+    out = {
+        mkey(scope, obj, quantity, "raw", "mean"): float("nan"),
+        mkey(scope, obj, quantity, "raw", "median"): float("nan"),
+        mkey(scope, obj, quantity, "raw", "q10"): float("nan"),
+        mkey(scope, obj, quantity, "raw", "q90"): float("nan"),
     }
+    if x.size == 0:
+        return out
 
+    out[mkey(scope, obj, quantity, "raw", "mean")] = _safe_mean(x)
+    out[mkey(scope, obj, quantity, "raw", "median")] = _safe_median(x)
+    out[mkey(scope, obj, quantity, "raw", "q10")] = _safe_quantile(x, 0.10)
+    out[mkey(scope, obj, quantity, "raw", "q90")] = _safe_quantile(x, 0.90)
+    return out
+
+
+# ---------------------------------------------------------------------
+# Derived/corrected metrics (canonical names)
+# ---------------------------------------------------------------------
+
+def _add_derived_metrics(rec: Dict[str, float], *, donors: Sequence[str]) -> None:
+    """
+    Add derived metrics to reduce cascade bias for sensitivity analyses.
+
+    Derived categories:
+    - Conditional intensity: count per positive cell.
+    - Conditional conversion: recombination given D-loop positive.
+    - Delta-time: phase-specific timing differences.
+    - Corrected size: subtract rad54_footprint from sizes.
+    - Excess size: subtract a minimal baseline (8 + mismatch_gap + footprint).
+    """
+    # Conditional intensity
+    dloop_total = rec.get(mkey("global", "dloop", "count", "raw", "total"), float("nan"))
+    dloop_pos_cells = rec.get(mkey("global", "dloop", "n_pos_cells", "raw", "count"), float("nan"))
+    rec[mkey("global", "dloop", "count", "per_pos_cell", "mean")] = _safe_div(dloop_total, dloop_pos_cells)
+
+    for sc in ("hom", "het"):
+        tot = rec.get(mkey(sc, "dloop", "count", "raw", "total"), float("nan"))
+        pos = rec.get(mkey(sc, "dloop", "n_pos_cells", "raw", "count"), float("nan"))
+        rec[mkey(sc, "dloop", "count", "per_pos_cell", "mean")] = _safe_div(tot, pos)
+
+    # Conditional conversion: recombination given dloop positive
+    rec_rate = rec.get(mkey("global", "recomb", "rate", "raw", "rate"), float("nan"))
+    dloop_rate = rec.get(mkey("global", "dloop", "rate", "raw", "rate"), float("nan"))
+    rec[mkey("global", "recomb", "rate", "cond_dloop", "rate")] = _clip01(_safe_div(rec_rate, dloop_rate))
+
+    for sc in ("hom", "het"):
+        rr = rec.get(mkey(sc, "recomb", "rate", "raw", "rate"), float("nan"))
+        dr = rec.get(mkey(sc, "dloop", "rate", "raw", "rate"), float("nan"))
+        rec[mkey(sc, "recomb", "rate", "cond_dloop", "rate")] = _clip01(_safe_div(rr, dr))
+
+    # Delta-time (medians)
+    t_asso = rec.get(mkey("global", "association", "time", "raw", "median"), float("nan"))
+    t_dloop = rec.get(mkey("global", "time", "time", "raw_dloop", "median"), float("nan"))
+    t_rec = rec.get(mkey("global", "time", "time", "raw_recomb", "median"), float("nan"))
+
+    rec[mkey("global", "time", "time", "delta_dloop-association", "median")] = (
+        t_dloop - t_asso if (np.isfinite(t_dloop) and np.isfinite(t_asso)) else float("nan")
+    )
+    rec[mkey("global", "time", "time", "delta_recomb-dloop", "median")] = (
+        t_rec - t_dloop if (np.isfinite(t_rec) and np.isfinite(t_dloop)) else float("nan")
+    )
+    rec[mkey("global", "time", "time", "delta_recomb-association", "median")] = (
+        t_rec - t_asso if (np.isfinite(t_rec) and np.isfinite(t_asso)) else float("nan")
+    )
+
+    # Corrected sizes (subtract footprint)
+    fp = rec.get("rad54_footprint", float("nan"))
+    if np.isfinite(fp):
+        for sc in ("global", "hom", "het"):
+            for stat in ("median", "q90"):
+                k = mkey(sc, "dloop", "size", "raw", stat)
+                if k in rec and np.isfinite(rec.get(k, float("nan"))):
+                    rec[mkey(sc, "dloop", "size", "corr_fp", stat)] = rec[k] - fp
+
+        for d in donors:
+            sc = mkey("donor", d)
+            for stat in ("median", "q90"):
+                k = mkey(sc, "dloop", "size", "raw", stat)
+                if k in rec and np.isfinite(rec.get(k, float("nan"))):
+                    rec[mkey(sc, "dloop", "size", "corr_fp", stat)] = rec[k] - fp
+
+    # Excess size over baseline minimum (best-effort)
+    mm = rec.get("mismatch_gap", float("nan"))
+    if np.isfinite(mm) and np.isfinite(fp):
+        base_min = 8.0 + mm + fp
+        k_med = mkey("global", "dloop", "size", "raw", "median")
+        if k_med in rec and np.isfinite(rec.get(k_med, float("nan"))):
+            rec[mkey("global", "dloop", "size", "excess_min", "median")] = rec[k_med] - base_min
+
+
+# ---------------------------------------------------------------------
+# Per-UID summarization
+# ---------------------------------------------------------------------
 
 def process_single_uid(
     uid: int,
@@ -391,92 +432,76 @@ def process_single_uid(
     donors: Sequence[str],
     n_cells_meta: int,
 ) -> Tuple[int, Dict[str, float]]:
-    """
-    Robust per-UID summary.
-
-    Notes:
-    - We trust the *actual* number of columns if available (some runs may differ).
-    - df_cell_stats is expected to have index=metrics and columns=cells.
-    - df_dloops_details is expected to have columns including: donor, size, period, time_to_dloop, t_recombination.
-    """
+    """Compute one per-UID summary record."""
     rec: Dict[str, float] = {}
 
-    # ---- parameters (always include them, for supervised sensitivity) ----
+    # Parameters
     row = df_params.loc[df_params["uid"].astype(int) == int(uid)]
     if row.empty:
-        # If parameters are missing, skip the uid (better than emitting partially labeled data)
         return uid, {}
 
     for p in changing_params:
         rec[p] = float(row[p].iloc[0])
 
-    # ---- infer n_cells ----
+    # n_cells
     n_cells = int(df_cell_stats.shape[1]) if df_cell_stats is not None and df_cell_stats.shape[1] > 0 else int(n_cells_meta)
     rec["n_cells"] = float(n_cells)
 
-    # ---- global counts (per-cell arrays) ----
-    n_dloops    = _row_or_nan(df_cell_stats, "n_dloops")
-    n_hom       = _row_or_nan(df_cell_stats, "n_homologous_dloops")
-    n_het       = _row_or_nan(df_cell_stats, "n_heterologous_dloops")
+    # D-loop counts
+    n_dloops = _row_or_nan(df_cell_stats, "n_dloops")
+    n_hom = _row_or_nan(df_cell_stats, "n_homologous_dloops")
+    n_het = _row_or_nan(df_cell_stats, "n_heterologous_dloops")
 
-    # Many pipelines compute these rows; if missing, we can infer hom/het from donor labels in details,
-    # but we prefer explicit per-cell rows when present.
     if n_dloops.size == 0:
-        return uid, rec  # nothing to summarize
+        return uid, rec
 
-    # Ensure same shape for masks
     n_dloops = np.asarray(n_dloops, dtype=float)
     mask_dloop = (n_dloops > 0)
 
-    rec.update(_summarize_counts(n_dloops, n_cells=n_cells, prefix="dloop_n"))
+    rec.update(_summarize_counts(n_dloops, n_cells=n_cells, scope="global", obj="dloop"))
     if n_hom.size == n_dloops.size:
-        rec.update(_summarize_counts(n_hom, n_cells=n_cells, prefix="dloop_hom_n"))
+        rec.update(_summarize_counts(n_hom, n_cells=n_cells, scope="hom", obj="dloop"))
     if n_het.size == n_dloops.size:
-        rec.update(_summarize_counts(n_het, n_cells=n_cells, prefix="dloop_het_n"))
+        rec.update(_summarize_counts(n_het, n_cells=n_cells, scope="het", obj="dloop"))
 
-    # ---- times (mask by event) ----
-    t_asso  = _row_or_nan(df_cell_stats, "t_1st_association")
+    # Association time (unmasked)
+    t_asso = _row_or_nan(df_cell_stats, "t_1st_association")
+    if t_asso.size > 0:
+        finite = np.isfinite(t_asso)
+        x = t_asso[finite]
+        rec[mkey("global", "association", "time", "raw", "mean")] = _safe_mean(x) if x.size else float("nan")
+        rec[mkey("global", "association", "time", "raw", "median")] = _safe_median(x) if x.size else float("nan")
+        rec[mkey("global", "association", "time", "raw", "q10")] = _safe_quantile(x, 0.10) if x.size else float("nan")
+        rec[mkey("global", "association", "time", "raw", "q90")] = _safe_quantile(x, 0.90) if x.size else float("nan")
+
+    # D-loop time (masked)
     t_dloop = _row_or_nan(df_cell_stats, "t_1st_dloop")
-    t_hom   = _row_or_nan(df_cell_stats, "t_1st_homologous_dloop")
-    t_het   = _row_or_nan(df_cell_stats, "t_1st_heterologous_dloop")
+    if t_dloop.size > 0:
+        rec.update(_summarize_time(t_dloop, mask=mask_dloop, scope="global", label="dloop"))
 
-    rec.update(_summarize_times(t_asso, mask=None, prefix="t_1st_association"))  # can exist even without dloop
-    rec.update(_summarize_times(t_dloop, mask=mask_dloop, prefix="t_1st_dloop"))
-    if t_hom.size == n_dloops.size and n_hom.size == n_dloops.size:
-        rec.update(_summarize_times(t_hom, mask=(n_hom > 0), prefix="t_1st_hom_dloop"))
-    if t_het.size == n_dloops.size and n_het.size == n_dloops.size:
-        rec.update(_summarize_times(t_het, mask=(n_het > 0), prefix="t_1st_het_dloop"))
-
-    # ---- dloop continuous metrics (masked by n_dloops>0) ----
+    # D-loop size/stay (masked by counts)
     avg_size = _row_or_nan(df_cell_stats, "avg_dloop_size")
-    stay     = _row_or_nan(df_cell_stats, "avg_dloop_stay")
+    stay = _row_or_nan(df_cell_stats, "avg_dloop_stay")
 
-    rec.update(_summarize_continuous(_mask_by_count(avg_size, n_dloops), mask=None, prefix="dloop_size"))
-    rec.update(_summarize_continuous(_mask_by_count(stay, n_dloops), mask=None, prefix="dloop_stay"))
+    if avg_size.size == n_dloops.size:
+        rec.update(_summarize_continuous(_mask_by_count(avg_size, n_dloops), mask=None, scope="global", obj="dloop", quantity="size"))
+    if stay.size == n_dloops.size:
+        rec.update(_summarize_continuous(_mask_by_count(stay, n_dloops), mask=None, scope="global", obj="dloop", quantity="stay"))
 
-    # ---- contact / move counts (if present) ----
-    for k in [
-        "n_contacts",
-        "n_contacts_cis",
-        "n_contacts_trans",
-        "n_moves",
-        "n_time_cis",
-        "n_time_trans"
+    # Optional contact/move metrics
+    for row_name, obj in [
+        ("n_contacts", "contact"),
+        ("n_contacts_cis", "contact_cis"),
+        ("n_contacts_trans", "contact_trans"),
+        ("n_moves", "move"),
+        ("n_time_cis", "time_cis"),
+        ("n_time_trans", "time_trans"),
     ]:
-        arr = _row_or_nan(df_cell_stats, k)
+        arr = _row_or_nan(df_cell_stats, row_name)
         if arr.size > 0:
-            rec.update({
-                f"{k}_mean"     : float(np.nanmean(arr)),
-                f"{k}_median"   : float(np.nanmedian(arr)),
-                f"{k}_q10"      : float(np.nanquantile(arr, 0.10)),
-                f"{k}_q90"      : float(np.nanquantile(arr, 0.90)),
-            })
+            rec.update(_summarize_continuous(arr, mask=None, scope="global", obj=obj, quantity="count"))
 
-    # ---- per-donor metrics (per-cell arrays) + details ----
-    # We compute:
-    # - fraction of cells that ever dlooped on donor
-    # - time to first dloop on donor (masked by donor_n_dloops>0)
-    # - avg size and bp associated (masked)
+    # Per-donor metrics
     for d in donors:
         dr = _donor_rows(str(d))
         d_n = _row_or_nan(df_cell_stats, dr.n_dloops)
@@ -485,97 +510,96 @@ def process_single_uid(
 
         d_n = np.asarray(d_n, dtype=float)
         d_mask = (d_n > 0)
+        sc = mkey("donor", d)
 
-        rec.update(_summarize_counts(d_n, n_cells=n_cells, prefix=f"{d}_dloop_n"))
+        rec.update(_summarize_counts(d_n, n_cells=n_cells, scope=sc, obj="dloop"))
 
         d_t1 = _row_or_nan(df_cell_stats, dr.t_1st_dloop)
-        rec.update(_summarize_times(d_t1, mask=d_mask, prefix=f"{d}_t_1st_dloop"))
+        if d_t1.size > 0:
+            rec.update(_summarize_time(d_t1, mask=d_mask, scope=sc, label="dloop"))
 
         d_tasso = _row_or_nan(df_cell_stats, dr.t_1st_association)
-        rec.update(_summarize_times(d_tasso, mask=None, prefix=f"{d}_t_1st_association"))
+        if d_tasso.size > 0:
+            finite = np.isfinite(d_tasso)
+            x = d_tasso[finite]
+            rec[mkey(sc, "association", "time", "raw", "mean")] = _safe_mean(x) if x.size else float("nan")
+            rec[mkey(sc, "association", "time", "raw", "median")] = _safe_median(x) if x.size else float("nan")
+            rec[mkey(sc, "association", "time", "raw", "q10")] = _safe_quantile(x, 0.10) if x.size else float("nan")
+            rec[mkey(sc, "association", "time", "raw", "q90")] = _safe_quantile(x, 0.90) if x.size else float("nan")
 
         d_size = _row_or_nan(df_cell_stats, dr.avg_dloop_size)
-        rec.update(_summarize_continuous(_mask_by_count(d_size, d_n), mask=None, prefix=f"{d}_dloop_size"))
+        if d_size.size == n_dloops.size:
+            rec.update(_summarize_continuous(_mask_by_count(d_size, d_n), mask=None, scope=sc, obj="dloop", quantity="size"))
 
         d_bp = _row_or_nan(df_cell_stats, dr.n_bp_associated)
         if d_bp.size == n_dloops.size:
-            rec.update(_summarize_counts(d_bp, n_cells=n_cells, prefix=f"{d}_bp_associated"))
+            rec.update(_summarize_counts(d_bp, n_cells=n_cells, scope=sc, obj="dloop", quantity="bp"))
 
-    # ---- homologous / heterologous from details (robust, in case per-cell hom/het missing) ----
+    # Hom/het from details (if available)
     if df_dloops_details is not None and not df_dloops_details.empty and "donor" in df_dloops_details.columns:
-        # Heuristic: heterologous donor is labeled "H" in many runs
-        het_mask    = df_dloops_details["donor"].astype(str) == "H"
-        hom_df      = df_dloops_details.loc[~het_mask]
-        het_df      = df_dloops_details.loc[het_mask]
+        het_mask = df_dloops_details["donor"].astype(str) == "H"
+        hom_df = df_dloops_details.loc[~het_mask]
+        het_df = df_dloops_details.loc[het_mask]
 
-        for sub, lab in [(hom_df, "hom"), (het_df, "het")]:
+        for sub, sc in [(hom_df, "hom"), (het_df, "het")]:
             if sub.empty:
                 continue
             if "size" in sub.columns:
-                rec.update(_summarize_continuous(_to_float_array(sub["size"]), mask=None, prefix=f"dloop_{lab}_size"))
+                rec.update(_summarize_continuous(_to_float_array(sub["size"]), mask=None, scope=sc, obj="dloop", quantity="size"))
             if "period" in sub.columns:
-                rec.update(_summarize_continuous(_to_float_array(sub["period"]), mask=None, prefix=f"dloop_{lab}_stay"))
+                rec.update(_summarize_continuous(_to_float_array(sub["period"]), mask=None, scope=sc, obj="dloop", quantity="stay"))
             if "time_to_dloop" in sub.columns:
-                rec.update(
-                    _summarize_continuous(_to_float_array(sub["time_to_dloop"]), mask=None, prefix=f"dloop_{lab}_time_to_dloop")
-                )
+                rec.update(_summarize_continuous(_to_float_array(sub["time_to_dloop"]), mask=None, scope=sc, obj="time", quantity="time_to_dloop"))
 
-    # ---- recombination (per-cell) ----
+    # Recombination
     t_rec = _row_or_nan(df_cell_stats, "t_recombination")
-    rec_donor_row = df_cell_stats.loc["recomb_donor", :] if "recomb_donor" in df_cell_stats.index else None
-
     if t_rec.size == n_dloops.size:
         recomb_mask = np.isfinite(t_rec) & (t_rec > 0)
         n_rec = int(np.count_nonzero(recomb_mask))
-        rec["recomb_cells_rate"]    = _rate(n_rec, n_cells)
 
+        rec[mkey("global", "recomb", "rate", "raw", "rate")] = _rate(n_rec, n_cells)
         eps = 1.0 / max(2.0 * n_cells, 2.0)
-        rec["recomb_cells_logit"] = _logit(rec["recomb_cells_rate"], eps=eps)
+        rec[mkey("global", "recomb", "rate", "raw", "logit")] = _logit(rec[mkey("global", "recomb", "rate", "raw", "rate")], eps=eps)
+        rec.update(_summarize_time(t_rec, mask=recomb_mask, scope="global", label="recomb"))
 
-        rec.update(_summarize_times(t_rec, mask=recomb_mask, prefix="t_recomb"))
-
-        # Per-donor recombination rate (if donor identity available)
+        rec_donor_row = df_cell_stats.loc["recomb_donor", :] if "recomb_donor" in df_cell_stats.index else None
         if rec_donor_row is not None:
             donors_arr = rec_donor_row.astype(str).to_numpy()
+
+            n_het_rec = int(np.count_nonzero(donors_arr == "H"))
+            n_hom_rec = max(n_rec - n_het_rec, 0)
+            rec[mkey("het", "recomb", "rate", "raw", "rate")] = _rate(n_het_rec, n_cells)
+            rec[mkey("hom", "recomb", "rate", "raw", "rate")] = _rate(n_hom_rec, n_cells)
+
             for d in donors:
+                sc = mkey("donor", d)
                 n_d = int(np.count_nonzero(donors_arr == str(d)))
-                rec[f"{d}_recomb_cells_rate"]   = _rate(n_d, n_cells)
-                rec[f"{d}_recomb_cells_pct"]    = _pct(n_d, n_cells)
-                rec[f"{d}_recomb_cells_logit"]  = _logit(rec[f"{d}_recomb_cells_rate"], eps=eps)
+                rec[mkey(sc, "recomb", "rate", "raw", "rate")] = _rate(n_d, n_cells)
+                rec[mkey(sc, "recomb", "rate", "raw", "logit")] = _logit(rec[mkey(sc, "recomb", "rate", "raw", "rate")], eps=eps)
 
-            n_het = int(np.count_nonzero(donors_arr == "H"))
-            n_hom = max(n_rec - n_het, 0)
-            rec["recomb_het_cells_rate"]    = _rate(n_het, n_cells)
-            rec["recomb_hom_cells_rate"]    = _rate(n_hom, n_cells)
-            rec["recomb_het_cells_logit"]   = _logit(rec["recomb_het_cells_rate"], eps=eps)
-            rec["recomb_hom_cells_logit"]   = _logit(rec["recomb_hom_cells_rate"], eps=eps)
+    # Fractions hom/het among all dloops (requires totals)
+    total_dloops = rec.get(mkey("global", "dloop", "count", "raw", "total"), float("nan"))
+    hom_total = rec.get(mkey("hom", "dloop", "count", "raw", "total"), float("nan"))
+    het_total = rec.get(mkey("het", "dloop", "count", "raw", "total"), float("nan"))
 
-    # ---- nice-to-have: derived ratios with safe denominators ----
-    # Example: fraction of homologous dloops among all dloops.
-    total_dloops    = rec.get("dloop_n_total", float("nan"))
-    hom_total       = rec.get("dloop_hom_n_total", float("nan"))
-    het_total       = rec.get("dloop_het_n_total", float("nan"))
-
-    if np.isfinite(total_dloops) and total_dloops > 0:
-        p_hom = float(hom_total) / float(total_dloops) if np.isfinite(hom_total) else float("nan")
-        p_het = float(het_total) / float(total_dloops) if np.isfinite(het_total) else float("nan")
-
-        # Logit with eps based on "total dloops" proxy. Use at least 2 for stability.
+    if np.isfinite(total_dloops) and total_dloops > 0 and np.isfinite(hom_total) and np.isfinite(het_total):
+        p_hom = float(hom_total) / float(total_dloops)
+        p_het = float(het_total) / float(total_dloops)
         eps_d = 1.0 / max(2.0 * max(total_dloops, 1.0), 2.0)
 
-        rec["dloop_frac_hom"]       = p_hom
-        rec["dloop_frac_het"]       = p_het
-        rec["dloop_frac_hom_logit"] = _logit(p_hom, eps=eps_d)
-        rec["dloop_frac_het_logit"] = _logit(p_het, eps=eps_d)
+        rec[mkey("global", "dloop", "frac_hom", "raw", "rate")] = p_hom
+        rec[mkey("global", "dloop", "frac_het", "raw", "rate")] = p_het
+        rec[mkey("global", "dloop", "frac_hom", "raw", "logit")] = _logit(p_hom, eps=eps_d)
+        rec[mkey("global", "dloop", "frac_het", "raw", "logit")] = _logit(p_het, eps=eps_d)
 
-    # round float values for consistency
-    for k in rec.keys():
+    # Derived metrics (conditional/corrected/deltas)
+    _add_derived_metrics(rec, donors=donors)
+
+    # Round floats
+    for k in list(rec.keys()):
         v = rec[k]
         if isinstance(v, float) and np.isfinite(v):
             rec[k] = float(np.round(v, 6))
-
-    # ---- derived metrics ----
-    _add_derived_metrics(rec, donors=donors)
 
     return uid, rec
 
@@ -584,14 +608,10 @@ def process_single_uid(
 # Heatmaps
 # ---------------------------------------------------------------------
 
-
 def detect_metric_columns(df_summary: pd.DataFrame, df_params: pd.DataFrame) -> List[str]:
-    """
-    Detect metric columns by excluding parameter columns and obvious identifiers.
-    """
+    """Detect metric columns by excluding parameter columns and reserved identifiers."""
     param_cols = set(df_params.columns)
     reserved = {"uid", "Unnamed: 0", "rank", "n_cells"}
-
     metrics: List[str] = []
     for c in df_summary.columns:
         if c in param_cols or c in reserved:
@@ -611,10 +631,7 @@ def make_heatmaps_for_metric(
     plot_format: str = "png",
     agg: str = "mean",
 ) -> None:
-    """
-    For one metric, create a grid of heatmaps (one per param pair).
-    Missing combinations are left blank (NaN).
-    """
+    """For one metric, create a grid of heatmaps (one per parameter pair)."""
     os.makedirs(out_dir, exist_ok=True)
 
     vmin = float(np.nanmin(df[metric].to_numpy(dtype=float)))
@@ -675,7 +692,6 @@ def make_heatmaps_for_metric(
 # Batch-level driver
 # ---------------------------------------------------------------------
 
-
 def compute_stats_summary(
     *,
     stats_dict: Dict[int, pd.DataFrame],
@@ -686,9 +702,7 @@ def compute_stats_summary(
     n_cells: int,
     num_workers: int,
 ) -> pd.DataFrame:
-    """
-    Compute the per-UID summary table (one row per UID).
-    """
+    """Compute the per-UID summary table (one row per UID)."""
     u_stats = set(stats_dict.keys())
     u_dloops = set(dloops_dict.keys())
     common = sorted(u_stats & u_dloops)
@@ -715,22 +729,22 @@ def compute_stats_summary(
 
         for fut in tqdm(as_completed(futs), total=len(futs), desc="[STATS]".ljust(18), ncols=120):
             try:
-                uid, rec = fut.result()
+                uid_out, rec = fut.result()
                 if rec:
-                    records[int(uid)] = rec
+                    records[int(uid_out)] = rec
             except Exception as e:
                 print(f"[STATS] WARNING: uid failed: {e}", flush=True)
 
     if not records:
         return pd.DataFrame()
 
-    # rank simulations (default criterion kept from original intent)
+    # Rank criterion: mean dloops per cell (interpretable and stable)
+    rank_metric = mkey("global", "dloop", "count", "per_cell", "mean")
     df_summary = utils.rank_simulations(
         records=records,
-        criteria=[("dloop_n_mean_per_cell", "descending")],
+        criteria=[(rank_metric, "descending")],
     )
 
-    # Ensure uid is the index name for clarity
     if df_summary.index.name is None:
         df_summary.index.name = "uid"
 
@@ -752,9 +766,9 @@ def main(
     Batch entry point.
 
     Produces:
-    - stats_summary.tsv : per-UID summary metrics, robustly computed
+    - stats_summary.tsv : per-UID summary metrics (clean nomenclature)
+    - stats_summary_lite.tsv : parameters + KEY_METRICS_FLAT
     - plots/stats_heatmaps/heatmaps_<metric>.<fmt> (optional)
-    - subsampled_<k>_individual_stats.tsv (optional)
     """
     batch_dir_path = Path(batch_dir).expanduser().resolve()
     if not batch_dir_path.is_dir():
@@ -762,7 +776,6 @@ def main(
 
     print(f"[STATS] Batch dir: {batch_dir_path}", flush=True)
 
-    # Only load stats + dloops (like original)
     meta, _all_dlc, _all_ecdf, all_stats, all_dloops, load_results = loader.load(
         batch_dir=batch_dir_path,
         what=["stats", "dloops"],
@@ -776,12 +789,10 @@ def main(
     n_ok = sum(int(ok) for _, ok, _ in load_results) if load_results else len(meta.get("sim_ids", []))
     print(f"[STATS] Loaded {n_ok} simulations with stats + dloops.", flush=True)
 
-    # Read parameter grid
     df_params = pd.read_csv(Path(meta["params_path"]), sep="\t")
     donors: List[str] = list(meta["donors"])
     n_cells_meta = int(meta["n_cells"])
 
-    # detect changing params
     ignore = {"uid", "n_cells", "capture_every"}
     changing_params = [
         c for c in df_params.columns
@@ -791,13 +802,11 @@ def main(
     print(f"[STATS] donors: {donors}", flush=True)
     print(f"[STATS] changing_params: {changing_params}", flush=True)
 
-    # output layout
     analysis_dir = Path(output_dir) if output_dir is not None else (batch_dir_path / "analysis" / "statistics")
     plots_dir = analysis_dir / "plots" / "stats_heatmaps"
     analysis_dir.mkdir(parents=True, exist_ok=True)
     plots_dir.mkdir(parents=True, exist_ok=True)
 
-    # ---- summary table ----
     df_summary = compute_stats_summary(
         stats_dict=all_stats,
         dloops_dict=all_dloops,
@@ -816,22 +825,21 @@ def main(
     df_summary.to_csv(out_summary, sep="\t", index=True)
     print(f"[STATS] Wrote: {out_summary}", flush=True)
 
-    # --- Making a lighter summary with key metrics only ---
-    df_summary_lite = df_summary[changing_params + [c for c in KEY_METRICS if c in df_summary.columns]]
+    keep_metrics = [c for c in KEY_METRICS_FLAT if c in df_summary.columns]
+    df_summary_lite = df_summary[changing_params + keep_metrics]
     out_summary_lite = analysis_dir / "stats_summary_lite.tsv"
     df_summary_lite.to_csv(out_summary_lite, sep="\t", index=True)
     print(f"[STATS] Wrote: {out_summary_lite}", flush=True)
 
-    # ---- heatmaps ----
     if do_heatmaps and pairs_to_plot:
         metrics = detect_metric_columns(df_summary=df_summary_lite, df_params=df_params)
         print(f"[STATS] Heatmaps: {len(metrics)} metrics x {len(pairs_to_plot)} pairs", flush=True)
 
-        for m in metrics:
+        for metric in metrics:
             try:
                 make_heatmaps_for_metric(
                     df=df_summary_lite,
-                    metric=m,
+                    metric=metric,
                     param_pairs=list(pairs_to_plot),
                     out_dir=str(plots_dir),
                     dpi=int(heatmap_dpi),
@@ -839,20 +847,20 @@ def main(
                     agg=str(heatmap_agg),
                 )
             except Exception as e:
-                print(f"[STATS] WARNING: heatmap failed for {m}: {e}", flush=True)
+                print(f"[STATS] WARNING: heatmap failed for {metric}: {e}", flush=True)
 
     print("[STATS] Done.", flush=True)
 
 
 if __name__ == "__main__":
-    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-12-18-18-18-27"
+    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2026-01-05-Nano"
     OUTPUT_DIR = None
 
     DO_HEATMAPS = False
     PAIRS_TO_PLOT = [
         ("kon", "koff1"),
         ("kext", "koff1"),
-        ("koff2", "kre")
+        ("koff2", "kre"),
     ]
 
     main(
@@ -863,5 +871,5 @@ if __name__ == "__main__":
         do_heatmaps=DO_HEATMAPS,
         pairs_to_plot=PAIRS_TO_PLOT,
         heatmap_dpi=200,
-        heatmap_agg="mean"
+        heatmap_agg="mean",
     )
