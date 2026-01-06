@@ -195,10 +195,6 @@ def process_single_uid(
 
     rad54_fp                = float(p_row["rad54_footprint"].iloc[0]) if "rad54_footprint" in p_row.columns else float("nan")
     mismatch_gap            = float(p_row["mismatch_gap"].iloc[0]) if "mismatch_gap" in p_row.columns else float("nan")
-    if "rad54_footprint" in changing_params:
-        rec["rad54_footprint"] = rad54_fp
-    if "mismatch_gap" in changing_params:
-        rec["mismatch_gap"]    = mismatch_gap
 
     # ----------------------------- base arrays -----------------------------
     n_dloop                 = row_or_empty(df_cell_stats, "n_dloops")
@@ -499,12 +495,6 @@ def process_single_uid(
                     rec[mkey(sc, "dloop", "size", "event", "median")] = safe_median(x)
                     rec[mkey(sc, "dloop", "size", "event", "q10")]    = safe_q(x, 0.10)
                     rec[mkey(sc, "dloop", "size", "event", "q90")]    = safe_q(x, 0.90)
-
-                if "period" in sub_df.columns:
-                    x                                   = to_float_array(sub_df["period"])
-                    rec[mkey(sc, "dloop", "stay", "event", "median")] = safe_median(x)
-                    rec[mkey(sc, "dloop", "stay", "event", "q10")]    = safe_q(x, 0.10)
-                    rec[mkey(sc, "dloop", "stay", "event", "q90")]    = safe_q(x, 0.90)
 
     # ----------------------------- rounding for stable TSV diffs -----------------------------
     for k in list(rec.keys()):
