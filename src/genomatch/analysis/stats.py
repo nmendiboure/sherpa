@@ -47,6 +47,134 @@ KEY_METRICS = [
 # Numeric hygiene
 # ---------------------------------------------------------------------
 
+def _safe_div(num: float, den: float) -> float:
+    """Safe division: return NaN if denominator is not strictly positive."""
+    try:
+        num = float(num)
+        den = float(den)
+    except Exception:
+        return float("nan")
+    if not np.isfinite(num) or not np.isfinite(den) or den <= 0.0:
+        return float("nan")
+    return num / den
+
+
+def _clip01(x: float) -> float:
+    """Clip a float into [0, 1], keeping NaN as NaN."""
+    if x is None or not np.isfinite(x):
+        return float("nan")
+    return float(np.clip(float(x), 0.0, 1.0))
+
+
+def _add_derived_metrics(rec: Dict[str, float], *, donors: Sequence[str]) -> None:
+    """
+    Add derived / corrected metrics to a per-UID record.
+
+    Rationale
+    ---------
+    Many outputs are hierarchical ("cascade"):
+
+        association -> D-loop formation -> D-loop size/stability -> recombination
+
+    A strong upstream parameter (e.g. rad54_footprint) can dominate global
+    feature importances because it gates downstream events.
+
+    We therefore add:
+      1) Conditional metrics (given the event happened),
+      2) Conditional probabilities / ratios,
+      3) Corrected metrics that remove deterministic contributions (e.g. footprint),
+      4) Delta-time metrics to isolate phase-specific timing.
+
+    Important:
+    - Use NaN (not 0) when a condition is not met. This avoids injecting fake
+      zeros and lets ML models ignore undefined values.
+    """
+    # ------------------------------------------------------------------
+    # Conditional intensity: D-loops per positive cell
+    # ------------------------------------------------------------------
+    dloop_total = rec.get("dloop_n_total", float("nan"))
+    dloop_pos_cells = rec.get("dloop_n_cells_pos", float("nan"))
+    rec["dloop_n_mean_per_pos_cell"] = _safe_div(dloop_total, dloop_pos_cells)
+
+    # Hom/Het intensity (if available)
+    rec["dloop_hom_n_mean_per_pos_cell"] = _safe_div(
+        rec.get("dloop_hom_n_total", float("nan")),
+        rec.get("dloop_hom_n_cells_pos", float("nan")),
+    )
+    rec["dloop_het_n_mean_per_pos_cell"] = _safe_div(
+        rec.get("dloop_het_n_total", float("nan")),
+        rec.get("dloop_het_n_cells_pos", float("nan")),
+    )
+
+    # ------------------------------------------------------------------
+    # Conditional probabilities: recombination given D-loop positive
+    # ------------------------------------------------------------------
+    rec_rate = rec.get("recomb_cells_rate", float("nan"))
+    dloop_pos_rate = rec.get("dloop_n_cells_pos_rate", float("nan"))
+    rec["recomb_rate_given_dloop_pos"] = _clip01(_safe_div(rec_rate, dloop_pos_rate))
+
+    # Best-effort: hom/het conditional recombination
+    hom_rec_rate = rec.get("recomb_hom_cells_rate", float("nan"))
+    hom_dloop_pos_rate = rec.get("dloop_hom_n_cells_pos_rate", float("nan"))
+    rec["recomb_hom_rate_given_hom_dloop_pos"] = _clip01(_safe_div(hom_rec_rate, hom_dloop_pos_rate))
+
+    het_rec_rate = rec.get("recomb_het_cells_rate", float("nan"))
+    het_dloop_pos_rate = rec.get("dloop_het_n_cells_pos_rate", float("nan"))
+    rec["recomb_het_rate_given_het_dloop_pos"] = _clip01(_safe_div(het_rec_rate, het_dloop_pos_rate))
+
+    # ------------------------------------------------------------------
+    # Delta-time metrics (phase-specific timing)
+    # ------------------------------------------------------------------
+    t_asso = rec.get("t_1st_association_median", float("nan"))
+    t_dloop = rec.get("t_1st_dloop_median", float("nan"))
+    t_rec = rec.get("t_recomb_median", float("nan"))
+
+    rec["dt_dloop_minus_association_median"] = (
+        t_dloop - t_asso
+        if (np.isfinite(t_dloop) and np.isfinite(t_asso))
+        else float("nan")
+    )
+    rec["dt_recomb_minus_dloop_median"] = (
+        t_rec - t_dloop
+        if (np.isfinite(t_rec) and np.isfinite(t_dloop))
+        else float("nan")
+    )
+    rec["dt_recomb_minus_association_median"] = (
+        t_rec - t_asso
+        if (np.isfinite(t_rec) and np.isfinite(t_asso))
+        else float("nan")
+    )
+
+    # ------------------------------------------------------------------
+    # Corrected size metrics: remove deterministic contributions
+    # ------------------------------------------------------------------
+    fp = rec.get("rad54_footprint", float("nan"))
+    if np.isfinite(fp):
+        for base_prefix in ["dloop_size", "dloop_hom_size", "dloop_het_size"]:
+            med_key = f"{base_prefix}_median"
+            q90_key = f"{base_prefix}_q90"
+            if med_key in rec and np.isfinite(rec.get(med_key, float("nan"))):
+                rec[f"{base_prefix}_median_corr_fp"] = rec[med_key] - fp
+            if q90_key in rec and np.isfinite(rec.get(q90_key, float("nan"))):
+                rec[f"{base_prefix}_q90_corr_fp"] = rec[q90_key] - fp
+
+        # Per-donor size corrections, if present
+        for d in donors:
+            med_key = f"{d}_dloop_size_median"
+            q90_key = f"{d}_dloop_size_q90"
+            if med_key in rec and np.isfinite(rec.get(med_key, float("nan"))):
+                rec[f"{d}_dloop_size_median_corr_fp"] = rec[med_key] - fp
+            if q90_key in rec and np.isfinite(rec.get(q90_key, float("nan"))):
+                rec[f"{d}_dloop_size_q90_corr_fp"] = rec[q90_key] - fp
+
+    # Optional: excess size above a simple theoretical minimum (best-effort)
+    # You can refine this formula later if your mechanistic definition changes.
+    mm = rec.get("mismatch_gap", float("nan"))
+    if np.isfinite(mm) and np.isfinite(fp):
+        base_min = 8.0 + mm + fp
+        if "dloop_size_median" in rec and np.isfinite(rec.get("dloop_size_median", float("nan"))):
+            rec["dloop_size_median_excess_over_min"] = rec["dloop_size_median"] - base_min
+
 
 def _to_float_array(x: pd.Series | np.ndarray) -> np.ndarray:
     """Convert a row/series to a float array, with non-numeric coerced to NaN."""
@@ -185,7 +313,10 @@ def _summarize_counts(counts: np.ndarray, *, n_cells: int, prefix: str) -> Dict[
 
     eps         = 1.0 / max(2.0 * n_cells, 2.0)
 
+    total       = _safe_sum(counts)
+
     return {
+        f"{prefix}_total"           : total,
         f"{prefix}_mean_per_cell"   : mean,
         f"{prefix}_median_per_cell" : med,
         f"{prefix}_cells_pos"       : float(n_pos),
@@ -442,6 +573,9 @@ def process_single_uid(
         v = rec[k]
         if isinstance(v, float) and np.isfinite(v):
             rec[k] = float(np.round(v, 6))
+
+    # ---- derived metrics ----
+    _add_derived_metrics(rec, donors=donors)
 
     return uid, rec
 
