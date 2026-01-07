@@ -288,7 +288,7 @@ def main(
         rf.rf_importance_aggr(
             df=df_stats,
             metric_cols=metric_cols,
-            name="rf_importance_on_stats_aggr",
+            name="rf_importance",
             output_dir=analysis_dir,
             **rf_common,
         )
@@ -348,7 +348,7 @@ def main(
 if __name__ == "__main__":
 
     # Example usage: edit these constants and run the script.
-    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-12-18-18-18-27"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/2025-12-08-15-00-28"
 
     # Where stats.py wrote its outputs
     STATS_DIR = BATCH_DIR + "/analysis/statistics"
@@ -368,25 +368,25 @@ if __name__ == "__main__":
         figure_format=FIGURE_FORMAT,
 
         # toggles
-        do_sobol            = True,
-        do_ulm              = True,
-        do_gam              = True,
+        do_sobol            = False,
+        do_ulm              = False,
+        do_gam              = False,
         do_rf_importance    = True,
-        do_summarize_impact = True,
-        do_delta            = True,
+        do_summarize_impact = False,
+        do_delta            = False,
 
         # RF knobs
-        rf_n_estimators=800,
+        rf_n_estimators=600,
         rf_max_depth=None,
-        rf_min_samples_leaf=2,
+        rf_min_samples_leaf=4,
         rf_importance_method="permutation",
-        rf_importance_n_repeats=20,
+        rf_importance_n_repeats=12,
         rf_importance_max_features="sqrt",
-        rf_plot_pdp=True,
-        rf_plot_shap=True,
+        rf_plot_pdp =False,
+        rf_plot_shap=False,
         rf_plot_heatmap=True,
-        rf_pdp_top_n=8,
-        rf_shap_n_samples=1500,
+        rf_pdp_top_n=6,
+        rf_shap_n_samples=1000,
         rf_scale_inputs=False,
         rf_random_state=42,
         rf_parallel_mode="across",
