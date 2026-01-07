@@ -11,6 +11,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
+from statsmodels.sandbox.distributions.genpareto import shape
 from tqdm import tqdm
 
 import genomatch.analysis.loader as loader
@@ -149,6 +150,11 @@ def row_or_empty(df: pd.DataFrame, row_name: str) -> np.ndarray:
         return np.array([], dtype=float)
     return to_float_array(df.loc[row_name, :])
 
+def col_or_empty(df: pd.DataFrame, col_name: str) -> np.ndarray:
+    if df is None or col_name not in df.columns:
+        return np.array([], dtype=float)
+    return to_float_array(df[col_name])
+
 
 def mask_by_count(values: np.ndarray, counts: np.ndarray) -> np.ndarray:
     if values.size == 0 or counts.size == 0:
@@ -171,13 +177,13 @@ def process_single_uid(
     donors: Sequence[str],
     n_cells_meta: int,
 ) -> Tuple[int, Dict[str, float]]:
-    """Compute one per-UID summary record.
+    """
+    Compute one per-UID summary record.
 
-    Conventions:
-    - `*__cellpos_rate__raw__rate`  : fraction of cells with >=1 event (cell-level probability).
-    - `*__event_frac_*__raw__rate`  : fraction of events among all events (event-level composition).
-    - Conditional probabilities use mask intersections (never rate/rate).
-    - Times are computed on finite values; event times are typically conditioned on event-positive cells.
+    Rules:
+    - Any metric involving `*_cellpos_*` is computed from df_cell_stats (cell-level).
+    - Event shape/time/composition is computed from df_dloops_details (event-level).
+    - Conditional probabilities use set intersections / counts (never rate/rate).
     """
     rec: Dict[str, float] = {}
 
@@ -187,348 +193,242 @@ def process_single_uid(
         return uid, {}
 
     for p in changing_params:
-        rec[p] = float(p_row[p].iloc[0])
+        if p in p_row.columns:
+            rec[p] = float(p_row[p].iloc[0])
 
-    n_cells                 = int(df_cell_stats.shape[1]) if (df_cell_stats is not None and df_cell_stats.shape[1] > 0) else int(n_cells_meta)
-    rec["n_cells"]          = float(n_cells)
-    eps_cells               = 1.0 / max(2.0 * n_cells, 2.0)
+    n_cells                  = int(df_cell_stats.shape[1]) if (df_cell_stats is not None and df_cell_stats.shape[1] > 0) else int(n_cells_meta)
+    rec["n_cells"]           = float(n_cells)
+    eps_cells                = 1.0 / max(2.0 * float(n_cells), 2.0)
 
-    rad54_fp                = float(p_row["rad54_footprint"].iloc[0]) if "rad54_footprint" in p_row.columns else float("nan")
-    mismatch_gap            = float(p_row["mismatch_gap"].iloc[0]) if "mismatch_gap" in p_row.columns else float("nan")
-    ksize                   = float(df_params["ksize"].iloc[0])
-    base_min                = ksize + mismatch_gap + rad54_fp
+    rad54_fp                 = float(p_row["rad54_footprint"].iloc[0]) if "rad54_footprint" in p_row.columns else float("nan")
+    mismatch_gap             = float(p_row["mismatch_gap"].iloc[0]) if "mismatch_gap" in p_row.columns else float("nan")
+    ksize                    = float(df_params["ksize"].iloc[0]) if "ksize" in df_params.columns else float("nan")
+    base_min                 = ksize + mismatch_gap + rad54_fp
 
-    # ----------------------------- base arrays -----------------------------
-    n_dloop                 = row_or_empty(df_cell_stats, "n_dloops")
-    if n_dloop.size == 0:
+    # =====================================================================
+    # CELL-LEVEL (df_cell_stats): intensity + cellpos rates (+ conditionals)
+    # =====================================================================
+
+    n_dloop_arr              = row_or_empty(df_cell_stats, "n_dloops")
+    if n_dloop_arr.size == 0:
         return uid, rec
 
-    n_hom                   = row_or_empty(df_cell_stats, "n_homologous_dloops")
-    n_het                   = row_or_empty(df_cell_stats, "n_heterologous_dloops")
+    n_hom_arr                = row_or_empty(df_cell_stats, "n_homologous_dloops")
+    n_het_arr                = row_or_empty(df_cell_stats, "n_heterologous_dloops")
+    t_rec_arr                = row_or_empty(df_cell_stats, "t_recombination")
 
-    t_asso                  = row_or_empty(df_cell_stats, "t_1st_association")
-    t_dloop                 = row_or_empty(df_cell_stats, "t_1st_dloop")
-    t_rec                   = row_or_empty(df_cell_stats, "t_recombination")
+    mask_dloop_pos           = np.isfinite(n_dloop_arr) & (n_dloop_arr > 0)
 
-    d_size                  = row_or_empty(df_cell_stats, "avg_dloop_size")
-    d_stay                  = row_or_empty(df_cell_stats, "avg_dloop_stay")
-
-    # ----------------------------- masks -----------------------------
-    mask_dloop_pos          = np.isfinite(n_dloop) & (n_dloop > 0)
-
-    mask_hom_pos            = (
-        (n_hom.size == n_dloop.size) & np.isfinite(n_hom) & (n_hom > 0)
-        if n_hom.size else np.zeros_like(n_dloop, dtype=bool)
+    mask_hom_pos             = (
+        (n_hom_arr.size == n_dloop_arr.size) & np.isfinite(n_hom_arr) & (n_hom_arr > 0)
+        if n_hom_arr.size else np.zeros_like(n_dloop_arr, dtype=bool)
     )
-    mask_het_pos            = (
-        (n_het.size == n_dloop.size) & np.isfinite(n_het) & (n_het > 0)
-        if n_het.size else np.zeros_like(n_dloop, dtype=bool)
+    mask_het_pos             = (
+        (n_het_arr.size == n_dloop_arr.size) & np.isfinite(n_het_arr) & (n_het_arr > 0)
+        if n_het_arr.size else np.zeros_like(n_dloop_arr, dtype=bool)
+    )
+    mask_rec_pos             = (
+        (t_rec_arr.size == n_dloop_arr.size) & np.isfinite(t_rec_arr) & (t_rec_arr > 0)
+        if t_rec_arr.size else np.zeros_like(n_dloop_arr, dtype=bool)
     )
 
-    mask_rec_pos            = (t_rec.size == n_dloop.size) & np.isfinite(t_rec) & (t_rec > 0)
+    # ---- D-loop intensity (cell-level) ----
+    n_dloop_count            = safe_sum(n_dloop_arr)
+    n_dloop_pos_cells        = int(np.count_nonzero(mask_dloop_pos))
 
-    # ======================================================================
-    # DLOOP — COUNTS (cell-level intensity) + CELL-POSITIVE RATES
-    # ======================================================================
+    rec["global__dloop__count__raw__total"]            = float(n_dloop_count)
+    rec["global__dloop__count__per_cell__mean"]        = safe_mean(n_dloop_arr)
+    rec["global__dloop__count__per_cell__median"]      = safe_median(n_dloop_arr)
 
-    rec["global__dloop__count__raw__total"]             = safe_sum(n_dloop)
-    rec["global__dloop__count__per_cell__mean"]         = safe_mean(n_dloop)
-    rec["global__dloop__count__per_cell__median"]       = safe_median(n_dloop)
+    rec["global__dloop__n_pos_cells__raw__count"]      = float(n_dloop_pos_cells)
+    rec["global__dloop__cellpos_rate__raw__rate"]      = safe_rate(n_dloop_pos_cells, n_cells)
+    rec["global__dloop__cellpos_rate__raw__logit"]     = safe_logit(rec["global__dloop__cellpos_rate__raw__rate"], eps=eps_cells)
 
-    rec["global__dloop__n_pos_cells__raw__count"]       = float(int(np.count_nonzero(mask_dloop_pos)))
-    rec["global__dloop__cellpos_rate__raw__rate"]       = safe_rate(rec["global__dloop__n_pos_cells__raw__count"], n_cells)
-    rec["global__dloop__cellpos_rate__raw__logit"]      = safe_logit(rec["global__dloop__cellpos_rate__raw__rate"], eps=eps_cells)
+    rec["global__dloop__count__per_pos_cell__mean"]    = safe_div(n_dloop_count, n_dloop_pos_cells)
+    rec["global__dloop__count__per_pos_cell__median"]  = safe_median(n_dloop_arr[mask_dloop_pos])
 
-    rec["global__dloop__count__per_pos_cell__mean"]     = safe_div(
-        rec["global__dloop__count__raw__total"],
-        rec["global__dloop__n_pos_cells__raw__count"],
-    )
-    rec["global__dloop__count__per_pos_cell__median"]   = safe_median(n_dloop[mask_dloop_pos])
+    # ---- Hom / Het (cellpos + intensity) ----
+    if n_hom_arr.size == n_dloop_arr.size:
+        n_hom_count           = safe_sum(n_hom_arr)
+        n_hom_pos_cells       = int(np.count_nonzero(mask_hom_pos))
 
-    if n_hom.size == n_dloop.size:
-        rec["hom__dloop__count__raw__total"]            = safe_sum(n_hom)
-        rec["hom__dloop__count__per_cell__mean"]        = safe_mean(n_hom)
+        rec["hom__dloop__count__raw__total"]           = float(n_hom_count)
+        rec["hom__dloop__count__per_cell__mean"]       = safe_mean(n_hom_arr)
+        rec["hom__dloop__n_pos_cells__raw__count"]     = float(n_hom_pos_cells)
+        rec["hom__dloop__cellpos_rate__raw__rate"]     = safe_rate(n_hom_pos_cells, n_cells)
+        rec["hom__dloop__cellpos_rate__raw__logit"]    = safe_logit(rec["hom__dloop__cellpos_rate__raw__rate"], eps=eps_cells)
+        rec["hom__dloop__count__per_pos_cell__mean"]   = safe_div(n_hom_count, n_hom_pos_cells)
+        rec["hom__dloop__count__per_pos_cell__median"] = safe_median(n_hom_arr[mask_hom_pos])
 
-        rec["hom__dloop__n_pos_cells__raw__count"]      = float(int(np.count_nonzero(mask_hom_pos)))
-        rec["hom__dloop__cellpos_rate__raw__rate"]      = safe_rate(rec["hom__dloop__n_pos_cells__raw__count"], n_cells)
-        rec["hom__dloop__cellpos_rate__raw__logit"]     = safe_logit(rec["hom__dloop__cellpos_rate__raw__rate"], eps=eps_cells)
+    if n_het_arr.size == n_dloop_arr.size:
+        n_het_count           = safe_sum(n_het_arr)
+        n_het_pos_cells       = int(np.count_nonzero(mask_het_pos))
 
-        rec["hom__dloop__count__per_pos_cell__mean"]    = safe_div(
-            rec["hom__dloop__count__raw__total"],
-            rec["hom__dloop__n_pos_cells__raw__count"],
-        )
-        rec["hom__dloop__count__per_pos_cell__median"]  = safe_median(n_hom[mask_hom_pos])
+        rec["het__dloop__count__raw__total"]           = float(n_het_count)
+        rec["het__dloop__count__per_cell__mean"]       = safe_mean(n_het_arr)
+        rec["het__dloop__n_pos_cells__raw__count"]     = float(n_het_pos_cells)
+        rec["het__dloop__cellpos_rate__raw__rate"]     = safe_rate(n_het_pos_cells, n_cells)
+        rec["het__dloop__cellpos_rate__raw__logit"]    = safe_logit(rec["het__dloop__cellpos_rate__raw__rate"], eps=eps_cells)
+        rec["het__dloop__count__per_pos_cell__mean"]   = safe_div(n_het_count, n_het_pos_cells)
+        rec["het__dloop__count__per_pos_cell__median"] = safe_median(n_het_arr[mask_het_pos])
 
-    if n_het.size == n_dloop.size:
-        rec["het__dloop__count__raw__total"]            = safe_sum(n_het)
-        rec["het__dloop__count__per_cell__mean"]        = safe_mean(n_het)
-
-        rec["het__dloop__n_pos_cells__raw__count"]      = float(int(np.count_nonzero(mask_het_pos)))
-        rec["het__dloop__cellpos_rate__raw__rate"]      = safe_rate(rec["het__dloop__n_pos_cells__raw__count"], n_cells)
-        rec["het__dloop__cellpos_rate__raw__logit"]     = safe_logit(rec["het__dloop__cellpos_rate__raw__rate"], eps=eps_cells)
-
-        rec["het__dloop__count__per_pos_cell__mean"]    = safe_div(
-            rec["het__dloop__count__raw__total"],
-            rec["het__dloop__n_pos_cells__raw__count"],
-        )
-        rec["het__dloop__count__per_pos_cell__median"]  = safe_median(n_het[mask_het_pos])
-
-    # ======================================================================
-    # DLOOP — EVENT COMPOSITION (event-level fractions)
-    # ======================================================================
-
-    if (
-        ("hom__dloop__count__raw__total" in rec)
-        and ("het__dloop__count__raw__total" in rec)
-        and (rec["global__dloop__count__raw__total"] > 0)
-    ):
-        p_hom_evt                                   = safe_div(rec["hom__dloop__count__raw__total"], rec["global__dloop__count__raw__total"])
-        p_het_evt                                   = safe_div(rec["het__dloop__count__raw__total"], rec["global__dloop__count__raw__total"])
-
-        rec["global__dloop__event_frac_hom__raw__rate"]   = clip01(p_hom_evt)
-        rec["global__dloop__event_frac_het__raw__rate"]   = clip01(p_het_evt)
-
-        eps_evt                                     = 1.0 / max(2.0 * max(rec["global__dloop__count__raw__total"], 1.0), 2.0)
-        rec["global__dloop__event_frac_hom__raw__logit"]  = safe_logit(rec["global__dloop__event_frac_hom__raw__rate"], eps=eps_evt)
-        rec["global__dloop__event_frac_het__raw__logit"]  = safe_logit(rec["global__dloop__event_frac_het__raw__rate"], eps=eps_evt)
-
-    # Among DLOOP-POSITIVE CELLS: fraction that are hom-positive vs het-positive
-    n_pos_any                                      = rec.get("global__dloop__n_pos_cells__raw__count", 0.0)
-    if n_pos_any > 0 and ("hom__dloop__n_pos_cells__raw__count" in rec) and ("het__dloop__n_pos_cells__raw__count" in rec):
-        rec["global__dloop__cellpos_frac_hom__cond_dloop__rate"] = clip01(
-            safe_div(rec["hom__dloop__n_pos_cells__raw__count"], n_pos_any)
-        )
-        rec["global__dloop__cellpos_frac_het__cond_dloop__rate"] = clip01(
-            safe_div(rec["het__dloop__n_pos_cells__raw__count"], n_pos_any)
-        )
-
-    # ======================================================================
-    # TIMES — association / first dloop / recomb  (robust summaries)
-    # ======================================================================
-
-    if t_asso.size == n_dloop.size:
-        x                                           = t_asso[np.isfinite(t_asso)]
-        rec["global__association__time__raw__median"] = safe_median(x)
-        rec["global__association__time__raw__q10"]    = safe_q(x, 0.10)
-        rec["global__association__time__raw__q90"]    = safe_q(x, 0.90)
-
-    if t_dloop.size == n_dloop.size:
-        x                                           = t_dloop[np.isfinite(t_dloop) & mask_dloop_pos]
-        rec["global__dloop__time__raw__median"]       = safe_median(x)
-        rec["global__dloop__time__raw__q10"]          = safe_q(x, 0.10)
-        rec["global__dloop__time__raw__q90"]          = safe_q(x, 0.90)
-
-    if t_rec.size == n_dloop.size:
-        x                                           = t_rec[np.isfinite(t_rec) & mask_rec_pos]
-        rec["global__recomb__time__raw__median"]      = safe_median(x)
-        rec["global__recomb__time__raw__q10"]         = safe_q(x, 0.10)
-        rec["global__recomb__time__raw__q90"]         = safe_q(x, 0.90)
-
-    # ----------------------------- delta times (medians) -----------------------------
-    t_dloop_med                                    = rec.get("global__dloop__time__raw__median", float("nan"))
-    t_asso_med                                     = rec.get("global__association__time__raw__median", float("nan"))
-    t_recomb_med                                   = rec.get("global__recomb__time__raw__median", float("nan"))
-
-    if np.isfinite(t_dloop_med) and np.isfinite(t_asso_med):
-        rec["global__time__delta_dloop-association__raw__median"] = t_dloop_med - t_asso_med
-    if np.isfinite(t_recomb_med) and np.isfinite(t_dloop_med):
-        rec["global__time__delta_recomb-dloop__raw__median"]      = t_recomb_med - t_dloop_med
-    if np.isfinite(t_recomb_med) and np.isfinite(t_asso_med):
-        rec["global__time__delta_recomb-association__raw__median"] = t_recomb_med - t_asso_med
-
-    # ======================================================================
-    # RECOMB — rates + conditionals (mask intersections)
-    # ======================================================================
-
-    if t_rec.size == n_dloop.size:
-        n_rec_cells                                 = int(np.count_nonzero(mask_rec_pos))
-        rec["global__recomb__cellpos_rate__raw__rate"]  = safe_rate(n_rec_cells, n_cells)
-        rec["global__recomb__cellpos_rate__raw__logit"] = safe_logit(rec["global__recomb__cellpos_rate__raw__rate"], eps=eps_cells)
-
-        n_dpos                                      = int(np.count_nonzero(mask_dloop_pos))
-        n_rec_and_dpos                              = int(np.count_nonzero(mask_rec_pos & mask_dloop_pos))
-        rec["global__recomb__cellpos_rate__cond_dloop__rate"] = clip01(safe_div(n_rec_and_dpos, n_dpos))
-
-    recomb_donor_row                               = (
-        df_cell_stats.loc["recomb_donor", :]
-        if (df_cell_stats is not None and "recomb_donor" in df_cell_stats.index)
-        else None
-    )
-
-    if recomb_donor_row is not None and t_rec.size == n_dloop.size:
-        donors_arr                                  = recomb_donor_row.astype(str).to_numpy()
-
-        mask_rec_het                                = mask_rec_pos & (donors_arr == "H")
-        mask_rec_hom                                = mask_rec_pos & (donors_arr != "H")
-
-        n_het_rec_cells                             = int(np.count_nonzero(mask_rec_het))
-        n_hom_rec_cells                             = int(np.count_nonzero(mask_rec_hom))
-
-        rec["het__recomb__cellpos_rate__raw__rate"]  = safe_rate(n_het_rec_cells, n_cells)
-        rec["hom__recomb__cellpos_rate__raw__rate"]  = safe_rate(n_hom_rec_cells, n_cells)
-
-        if n_hom.size == n_dloop.size:
-            n_hom_dpos                               = int(np.count_nonzero(mask_hom_pos))
-            rec["hom__recomb__cellpos_rate__cond_dloop__rate"] = clip01(
-                safe_div(int(np.count_nonzero(mask_rec_hom & mask_hom_pos)), n_hom_dpos)
+    # ---- Among D-loop-positive cells: fraction hom-positive / het-positive (cell-level conditional) ----
+    if n_dloop_pos_cells > 0:
+        if "hom__dloop__n_pos_cells__raw__count" in rec:
+            rec["global__dloop__cellpos_frac_hom__cond_dloop__rate"] = clip01(
+                safe_div(rec["hom__dloop__n_pos_cells__raw__count"], float(n_dloop_pos_cells))
             )
-        if n_het.size == n_dloop.size:
-            n_het_dpos                               = int(np.count_nonzero(mask_het_pos))
-            rec["het__recomb__cellpos_rate__cond_dloop__rate"] = clip01(
-                safe_div(int(np.count_nonzero(mask_rec_het & mask_het_pos)), n_het_dpos)
+        if "het__dloop__n_pos_cells__raw__count" in rec:
+            rec["global__dloop__cellpos_frac_het__cond_dloop__rate"] = clip01(
+                safe_div(rec["het__dloop__n_pos_cells__raw__count"], float(n_dloop_pos_cells))
             )
 
-        for d in donors:
-            d_str                                   = str(d)
-            sc                                      = f"donor__{_sanitize_token(d_str)}"
-            mask_rec_d                              = mask_rec_pos & (donors_arr == d_str)
-            n_rec_d                                 = int(np.count_nonzero(mask_rec_d))
+    # ---- Recomb cellpos (cell-level) ----
+    n_rec_pos_cells          = int(np.count_nonzero(mask_rec_pos))
+    rec["global__recomb__cellpos_rate__raw__rate"]     = safe_rate(n_rec_pos_cells, n_cells)
+    rec["global__recomb__cellpos_rate__raw__logit"]    = safe_logit(rec["global__recomb__cellpos_rate__raw__rate"], eps=eps_cells)
 
-            rec[mkey(sc, "recomb", "cellpos_rate", "raw", "rate")]  = safe_rate(n_rec_d, n_cells)
-            rec[mkey(sc, "recomb", "cellpos_rate", "raw", "logit")] = safe_logit(
-                rec[mkey(sc, "recomb", "cellpos_rate", "raw", "rate")],
-                eps=eps_cells,
-            )
+    n_rec_and_dloop_pos      = int(np.count_nonzero(mask_rec_pos & mask_dloop_pos))
+    rec["global__recomb__cellpos_rate__cond_dloop__rate"] = clip01(safe_div(n_rec_and_dloop_pos, n_dloop_pos_cells))
 
-    # ======================================================================
-    # DONOR-SPECIFIC DLOOPS — explicit cell-level summaries
-    # ======================================================================
-
-    for d in donors:
-        d_str                                       = str(d)
-        sc                                          = f"donor__{_sanitize_token(d_str)}"
-
-        dn                                          = row_or_empty(df_cell_stats, f"{d_str}_n_dloops")
-        dt_asso                                     = row_or_empty(df_cell_stats, f"{d_str}_t_1st_association")
-        dt_dlp                                      = row_or_empty(df_cell_stats, f"{d_str}_t_1st_dloop")
-        dsz                                         = row_or_empty(df_cell_stats, f"{d_str}_avg_dloop_size")
-        dbp                                         = row_or_empty(df_cell_stats, f"{d_str}_n_bp_associated")
-
-        if dn.size != n_dloop.size:
-            continue
-
-        mask_dn_pos                                 = np.isfinite(dn) & (dn > 0)
-
-        rec[mkey(sc, "dloop", "count", "raw", "total")]          = safe_sum(dn)
-        rec[mkey(sc, "dloop", "count", "per_cell", "mean")]      = safe_mean(dn)
-
-        rec[mkey(sc, "dloop", "n_pos_cells", "raw", "count")]    = float(int(np.count_nonzero(mask_dn_pos)))
-        rec[mkey(sc, "dloop", "cellpos_rate", "raw", "rate")]    = safe_rate(rec[mkey(sc, "dloop", "n_pos_cells", "raw", "count")], n_cells)
-        rec[mkey(sc, "dloop", "cellpos_rate", "raw", "logit")]   = safe_logit(rec[mkey(sc, "dloop", "cellpos_rate", "raw", "rate")], eps=eps_cells)
-
-        rec[mkey(sc, "dloop", "count", "per_pos_cell", "mean")]  = safe_div(
-            rec[mkey(sc, "dloop", "count", "raw", "total")],
-            rec[mkey(sc, "dloop", "n_pos_cells", "raw", "count")],
-        )
-        rec[mkey(sc, "dloop", "count", "per_pos_cell", "median")] = safe_median(dn[mask_dn_pos])
-
-        # donor association time (unconditional)
-        if dt_asso.size == n_dloop.size:
-            x                                       = dt_asso[np.isfinite(dt_asso)]
-            rec[mkey(sc, "association", "time", "raw", "median")] = safe_median(x)
-            rec[mkey(sc, "association", "time", "raw", "q10")]    = safe_q(x, 0.10)
-            rec[mkey(sc, "association", "time", "raw", "q90")]    = safe_q(x, 0.90)
-
-        # donor dloop time (conditional on donor-positive)
-        if dt_dlp.size == n_dloop.size:
-            x                                       = dt_dlp[np.isfinite(dt_dlp) & mask_dn_pos]
-            rec[mkey(sc, "dloop", "time", "raw", "median")] = safe_median(x)
-            rec[mkey(sc, "dloop", "time", "raw", "q10")]    = safe_q(x, 0.10)
-            rec[mkey(sc, "dloop", "time", "raw", "q90")]    = safe_q(x, 0.90)
-
-        # donor dloop size (conditional)
-        if dsz.size == n_dloop.size:
-            x                                       = mask_by_count(dsz, dn)
-            rec[mkey(sc, "dloop", "size", "raw", "median")] = safe_median(x)
-            rec[mkey(sc, "dloop", "size", "raw", "q10")]    = safe_q(x, 0.10)
-            rec[mkey(sc, "dloop", "size", "raw", "q90")]    = safe_q(x, 0.90)
-
-            if np.isfinite(rad54_fp):
-                rec[mkey(sc, "dloop", "size", "corr_fp", "median")] = rec[mkey(sc, "dloop", "size", "raw", "median")] - rad54_fp
-                rec[mkey(sc, "dloop", "size", "corr_fp", "q90")]    = rec[mkey(sc, "dloop", "size", "raw", "q90")] - rad54_fp
-
-        # donor bp associated (totals + per-cell mean)
-        if dbp.size == n_dloop.size:
-            rec[mkey(sc, "dloop", "bp", "raw", "total")]     = safe_sum(dbp)
-            rec[mkey(sc, "dloop", "bp", "per_cell", "mean")] = safe_mean(dbp)
-
-    # ======================================================================
-    # Details-based event-level summaries (kept separate)
-    # ======================================================================
+    # =====================================================================
+    # EVENT-LEVEL (df_dloops_details): size/stay/time + event composition
+    # =====================================================================
 
     if df_dloops_details is not None and not df_dloops_details.empty:
 
-        # ----------------------------- GLOBAL: all D-loop events -----------------------------
-        if "size" in df_dloops_details.columns:
-            x = to_float_array(df_dloops_details["size"])
-            rec["global__dloop__size__event__mean"]     = safe_mean(x)
-            rec["global__dloop__size__event__median"]   = safe_median(x)
-            rec["global__dloop__size__event__q10"]      = safe_q(x, 0.10)
-            rec["global__dloop__size__event__q90"]      = safe_q(x, 0.90)
+        dlp                     = df_dloops_details
 
-            rec["global__dloop__size__corr_fp_event__median"]     = rec["global__dloop__size__event__median"]  - rad54_fp
-            rec["global__dloop__size__corr_fp_event__q90"]        = rec["global__dloop__size__event__q90"]     - rad54_fp
-            rec["global__dloop__size__excess_min_event__median"]  = rec["global__dloop__size__event__median"] - base_min
+        # ---- basic event count (informative) ----
+        n_events                = int(dlp.shape[0])
+        rec["global__dloop__n_events__raw__count"]      = float(n_events)
+        rec["global__dloop__n_events__per_cell__mean"]  = safe_div(n_events, n_cells)
 
-        # Use "period" as event-level stay if available
-        if "period" in df_dloops_details.columns:
-            x = to_float_array(df_dloops_details["period"])
-            rec["global__dloop__stay__event__median"]   = safe_median(x)
-            rec["global__dloop__stay__event__q10"]      = safe_q(x, 0.10)
-            rec["global__dloop__stay__event__q90"]      = safe_q(x, 0.90)
+        # ---- size distribution ----
+        if "size" in dlp.columns:
+            size_evt            = to_float_array(dlp["size"])
+            rec["global__dloop__size__event__mean"]     = safe_mean(size_evt)
+            rec["global__dloop__size__event__median"]   = safe_median(size_evt)
+            rec["global__dloop__size__event__q10"]      = safe_q(size_evt, 0.10)
+            rec["global__dloop__size__event__q90"]      = safe_q(size_evt, 0.90)
 
-        # ----------------------------- HOM/HET split (event-level size only) -----------------------------
-        if "donor" in df_dloops_details.columns and "size" in df_dloops_details.columns:
-            donor_col = df_dloops_details["donor"].astype(str)
-            het_mask_evt = (donor_col == "H")
+            rec["global__dloop__size__corr_fp_event__median"]    = max(rec["global__dloop__size__event__median"] - rad54_fp, 0.0)
+            rec["global__dloop__size__corr_fp_event__q90"]       = max(rec["global__dloop__size__event__q90"]    - rad54_fp, 0.0)
+            rec["global__dloop__size__excess_min_event__median"] = max(rec["global__dloop__size__event__median"] - base_min, 0.0)
 
-            hom_df = df_dloops_details.loc[~het_mask_evt]
-            het_df = df_dloops_details.loc[het_mask_evt]
+        # ---- stay distribution (period) ----
+        if "period" in dlp.columns:
+            stay_evt            = to_float_array(dlp["period"])
+            rec["global__dloop__stay__event__median"]   = safe_median(stay_evt)
+            rec["global__dloop__stay__event__q10"]      = safe_q(stay_evt, 0.10)
+            rec["global__dloop__stay__event__q90"]      = safe_q(stay_evt, 0.90)
 
-            for sub_df, sc in [(hom_df, "hom"), (het_df, "het")]:
-                if sub_df.empty:
-                    continue
+        # ---- event times ----
+        if "t_creation" in dlp.columns:
+            t_creation_evt      = to_float_array(dlp["t_creation"])
+            rec["global__dloop__time_creation__event__median"] = safe_median(t_creation_evt)
+            rec["global__dloop__time_creation__event__q10"]    = safe_q(t_creation_evt, 0.10)
+            rec["global__dloop__time_creation__event__q90"]    = safe_q(t_creation_evt, 0.90)
 
-                x = to_float_array(sub_df["size"])
-                rec[mkey(sc, "dloop", "size", "event", "median")]   = safe_median(x)
-                rec[mkey(sc, "dloop", "size", "event", "q10")]      = safe_q(x, 0.10)
-                rec[mkey(sc, "dloop", "size", "event", "q90")]      = safe_q(x, 0.90)
+        if "t_microhomology" in dlp.columns:
+            t_mh_evt            = to_float_array(dlp["t_microhomology"])
+            rec["global__dloop__time_microhomology__event__median"] = safe_median(t_mh_evt)
+            rec["global__dloop__time_microhomology__event__q10"]    = safe_q(t_mh_evt, 0.10)
+            rec["global__dloop__time_microhomology__event__q90"]    = safe_q(t_mh_evt, 0.90)
 
-                rec[mkey(sc, "dloop", "size", "corr_fp_event", "median")] = (
-                        rec[mkey(sc, "dloop", "size", "event", "median")] - rad54_fp)
+        if "t_recombination" in dlp.columns:
+            t_recomb_evt        = to_float_array(dlp["t_recombination"])
+            t_recomb_evt        = t_recomb_evt[np.isfinite(t_recomb_evt)]
+            rec["global__recomb__time__event__median"] = safe_median(t_recomb_evt)
+            rec["global__recomb__time__event__q10"]    = safe_q(t_recomb_evt, 0.10)
+            rec["global__recomb__time__event__q90"]    = safe_q(t_recomb_evt, 0.90)
 
-                rec[mkey(sc, "dloop", "size", "corr_fp_event", "q90")]    = (
-                        rec[mkey(sc, "dloop", "size", "event", "q90")] - rad54_fp)
+        # ---- event deltas (event-by-event) ----
+        if ("t_creation" in dlp.columns) and ("t_microhomology" in dlp.columns):
+            t_creation_evt      = to_float_array(dlp["t_creation"])
+            t_mh_evt            = to_float_array(dlp["t_microhomology"])
+            delta_cm            = t_creation_evt - t_mh_evt
+            rec["global__time__delta_creation-microhomology__event__median"] = safe_median(delta_cm)
+            rec["global__time__delta_creation-microhomology__event__q10"]    = safe_q(delta_cm, 0.10)
+            rec["global__time__delta_creation-microhomology__event__q90"]    = safe_q(delta_cm, 0.90)
 
-                rec[mkey(sc, "dloop", "size", "excess_min_event", "median")] = (
-                    rec[mkey(sc, "dloop", "size", "event", "median")] - base_min)
+        if ("t_recombination" in dlp.columns) and ("t_creation" in dlp.columns):
+            t_recomb_evt        = to_float_array(dlp["t_recombination"])
+            t_creation_evt      = to_float_array(dlp["t_creation"])
+            delta_rc            = t_recomb_evt - t_creation_evt
+            rec["global__time__delta_recomb-creation__event__median"] = safe_median(delta_rc)
+            rec["global__time__delta_recomb-creation__event__q10"]    = safe_q(delta_rc, 0.10)
+            rec["global__time__delta_recomb-creation__event__q90"]    = safe_q(delta_rc, 0.90)
 
+        if ("t_recombination" in dlp.columns) and ("t_microhomology" in dlp.columns):
+            t_recomb_evt        = to_float_array(dlp["t_recombination"])
+            t_mh_evt            = to_float_array(dlp["t_microhomology"])
+            delta_rm            = t_recomb_evt - t_mh_evt
+            rec["global__time__delta_recomb-microhomology__event__median"] = safe_median(delta_rm)
+            rec["global__time__delta_recomb-microhomology__event__q10"]    = safe_q(delta_rm, 0.10)
+            rec["global__time__delta_recomb-microhomology__event__q90"]    = safe_q(delta_rm, 0.90)
 
-        # ----------------------------- DONOR: event-level (e.g., LYS2) -----------------------------
-        donor_col = df_dloops_details["donor"].astype(str)
-        for d in donors:
-            d_str = str(d)
-            sc = f"donor_{_sanitize_token(d_str)}"
+        # ---- event composition + splits (hom/het + per-donor) ----
+        if "donor" in dlp.columns:
+            donor_evt           = dlp["donor"].astype(str)
+            n_events            = int(donor_evt.shape[0])
+            eps_evt             = 1.0 / max(2.0 * float(max(n_events, 1)), 2.0)
 
-            sub_df = df_dloops_details.loc[donor_col == d_str]
-            if sub_df.empty:
-                continue
+            n_het_evt           = int((donor_evt == "H").sum())
+            n_hom_evt           = n_events - n_het_evt
 
-            if "size" in sub_df.columns:
-                x = to_float_array(sub_df["size"])
-                rec[mkey(sc, "dloop", "size", "event", "median")] = safe_median(x)
-                rec[mkey(sc, "dloop", "size", "event", "q10")] = safe_q(x, 0.10)
-                rec[mkey(sc, "dloop", "size", "event", "q90")] = safe_q(x, 0.90)
+            p_hom_evt           = clip01(safe_div(n_hom_evt, n_events))
+            p_het_evt           = clip01(safe_div(n_het_evt, n_events))
 
-                rec[mkey(sc, "dloop", "size", "corr_fp_event", "median")] = (
-                    rec[mkey(sc, "dloop", "size", "event", "median")] - rad54_fp)
+            rec["global__dloop__event_frac_hom__raw__rate"]  = p_hom_evt
+            rec["global__dloop__event_frac_het__raw__rate"]  = p_het_evt
+            rec["global__dloop__event_frac_hom__raw__logit"] = safe_logit(p_hom_evt, eps=eps_evt)
+            rec["global__dloop__event_frac_het__raw__logit"] = safe_logit(p_het_evt, eps=eps_evt)
 
-                rec[mkey(sc, "dloop", "size", "corr_fp_event", "q90")] = (
-                    rec[mkey(sc, "dloop", "size", "event", "q90")] - rad54_fp)
+            # hom/het size split (event-level)
+            if "size" in dlp.columns:
+                size_evt         = to_float_array(dlp["size"])
 
-                rec[mkey(sc, "dloop", "size", "excess_min_event", "median")] = (
-                    rec[mkey(sc, "dloop", "size", "event", "median")] - base_min)
+                hom_mask         = (donor_evt != "H").to_numpy()
+                het_mask         = (donor_evt == "H").to_numpy()
 
+                size_hom_evt     = size_evt[hom_mask]
+                size_het_evt     = size_evt[het_mask]
+
+                rec["hom__dloop__size__event__mean"]                = safe_mean(size_hom_evt)
+                rec["hom__dloop__size__event__median"]              = safe_median(size_hom_evt)
+                rec["hom__dloop__size__event__q10"]                 = safe_q(size_hom_evt, 0.10)
+                rec["hom__dloop__size__event__q90"]                 = safe_q(size_hom_evt, 0.90)
+                rec["hom__dloop__size__corr_fp_event__median"]      = max(rec["hom__dloop__size__event__median"] - rad54_fp, 0.0)
+                rec["hom__dloop__size__excess_min_event__median"]   = max(rec["hom__dloop__size__event__median"] - base_min, 0.0)
+
+                rec["het__dloop__size__event__mean"]                = safe_mean(size_het_evt)
+                rec["het__dloop__size__event__median"]              = safe_median(size_het_evt)
+                rec["het__dloop__size__event__q10"]                 = safe_q(size_het_evt, 0.10)
+                rec["het__dloop__size__event__q90"]                 = safe_q(size_het_evt, 0.90)
+                rec["het__dloop__size__corr_fp_event__median"]      = max(rec["het__dloop__size__event__median"] - rad54_fp, 0.0)
+                rec["het__dloop__size__excess_min_event__median"]   = max(rec["het__dloop__size__event__median"] - base_min, 0.0)
+
+            # per-donor fractions + (optional) donor event size
+            for d in donors:
+                d_str            = str(d)
+                d_key            = f"donor__{_sanitize_token(d_str)}"
+                d_mask           = (donor_evt == d_str).to_numpy()
+                n_d_evt          = int(np.count_nonzero(d_mask))
+
+                p_d_evt          = clip01(safe_div(n_d_evt, n_events))
+                rec[mkey("global", "dloop", "event_frac", d_key, "raw", "rate")]  = p_d_evt
+                rec[mkey("global", "dloop", "event_frac", d_key, "raw", "logit")] = safe_logit(p_d_evt, eps=eps_evt)
+
+                if ("size" in dlp.columns) and (n_d_evt > 0):
+                    size_evt      = to_float_array(dlp["size"])
+                    size_d_evt    = size_evt[d_mask]
+                    rec[mkey(d_key, "dloop", "size", "event", "mean")]           = safe_mean(size_d_evt)
+                    rec[mkey(d_key, "dloop", "size", "event", "median")]         = safe_median(size_d_evt)
+                    rec[mkey(d_key, "dloop", "size", "event", "q10")]            = safe_q(size_d_evt, 0.10)
+                    rec[mkey(d_key, "dloop", "size", "event", "q90")]            = safe_q(size_d_evt, 0.90)
+                    rec[mkey(d_key, "dloop", "size", "corr_fp_event", "median")] = rec[mkey(d_key, "dloop", "size", "event", "median")] - rad54_fp
+                    rec[mkey(d_key, "dloop", "size", "excess_min_event", "median")] = rec[mkey(d_key, "dloop", "size", "event", "median")] - base_min
 
     # ----------------------------- rounding for stable TSV diffs -----------------------------
     for k in list(rec.keys()):
@@ -537,8 +437,6 @@ def process_single_uid(
             rec[k] = float(np.round(v, 6))
 
     return uid, rec
-
-
 
 # ---------------------------------------------------------------------
 # Heatmaps
