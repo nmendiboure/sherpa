@@ -195,6 +195,8 @@ def process_single_uid(
 
     rad54_fp                = float(p_row["rad54_footprint"].iloc[0]) if "rad54_footprint" in p_row.columns else float("nan")
     mismatch_gap            = float(p_row["mismatch_gap"].iloc[0]) if "mismatch_gap" in p_row.columns else float("nan")
+    ksize                   = float(df_params["ksize"].iloc[0])
+    base_min                = ksize + mismatch_gap + rad54_fp
 
     # ----------------------------- base arrays -----------------------------
     n_dloop                 = row_or_empty(df_cell_stats, "n_dloops")
@@ -335,30 +337,6 @@ def process_single_uid(
         rec["global__time__delta_recomb-association__raw__median"] = t_recomb_med - t_asso_med
 
     # ======================================================================
-    # SIZES / STAYS — conditional + corrected
-    # ======================================================================
-
-    if d_size.size == n_dloop.size:
-        x                                           = mask_by_count(d_size, n_dloop)  # NaN where no dloop
-        rec["global__dloop__size__raw__median"]      = safe_median(x)
-        rec["global__dloop__size__raw__q10"]         = safe_q(x, 0.10)
-        rec["global__dloop__size__raw__q90"]         = safe_q(x, 0.90)
-
-        if np.isfinite(rad54_fp):
-            rec["global__dloop__size__corr_fp__median"] = rec["global__dloop__size__raw__median"] - rad54_fp
-            rec["global__dloop__size__corr_fp__q90"]    = rec["global__dloop__size__raw__q90"] - rad54_fp
-
-        if np.isfinite(rad54_fp) and np.isfinite(mismatch_gap):
-            base_min                                = 8.0 + mismatch_gap + rad54_fp
-            rec["global__dloop__size__excess_min__median"] = rec["global__dloop__size__raw__median"] - base_min
-
-    if d_stay.size == n_dloop.size:
-        x                                           = mask_by_count(d_stay, n_dloop)
-        rec["global__dloop__stay__raw__median"]      = safe_median(x)
-        rec["global__dloop__stay__raw__q10"]         = safe_q(x, 0.10)
-        rec["global__dloop__stay__raw__q90"]         = safe_q(x, 0.90)
-
-    # ======================================================================
     # RECOMB — rates + conditionals (mask intersections)
     # ======================================================================
 
@@ -475,26 +453,82 @@ def process_single_uid(
             rec[mkey(sc, "dloop", "bp", "per_cell", "mean")] = safe_mean(dbp)
 
     # ======================================================================
-    # OPTIONAL: details-based event-level summaries (kept separate)
+    # Details-based event-level summaries (kept separate)
     # ======================================================================
 
     if df_dloops_details is not None and not df_dloops_details.empty:
-        if "donor" in df_dloops_details.columns:
-            donor_col                                   = df_dloops_details["donor"].astype(str)
-            het_mask_evt                                = (donor_col == "H")
 
-            hom_df                                      = df_dloops_details.loc[~het_mask_evt]
-            het_df                                      = df_dloops_details.loc[het_mask_evt]
+        # ----------------------------- GLOBAL: all D-loop events -----------------------------
+        if "size" in df_dloops_details.columns:
+            x = to_float_array(df_dloops_details["size"])
+            rec["global__dloop__size__event__mean"]     = safe_mean(x)
+            rec["global__dloop__size__event__median"]   = safe_median(x)
+            rec["global__dloop__size__event__q10"]      = safe_q(x, 0.10)
+            rec["global__dloop__size__event__q90"]      = safe_q(x, 0.90)
+
+            rec["global__dloop__size__corr_fp_event__median"]     = rec["global__dloop__size__event__median"]  - rad54_fp
+            rec["global__dloop__size__corr_fp_event__q90"]        = rec["global__dloop__size__event__q90"]     - rad54_fp
+            rec["global__dloop__size__excess_min_event__median"]  = rec["global__dloop__size__event__median"] - base_min
+
+        # Use "period" as event-level stay if available
+        if "period" in df_dloops_details.columns:
+            x = to_float_array(df_dloops_details["period"])
+            rec["global__dloop__stay__event__median"]   = safe_median(x)
+            rec["global__dloop__stay__event__q10"]      = safe_q(x, 0.10)
+            rec["global__dloop__stay__event__q90"]      = safe_q(x, 0.90)
+
+        # ----------------------------- HOM/HET split (event-level size only) -----------------------------
+        if "donor" in df_dloops_details.columns and "size" in df_dloops_details.columns:
+            donor_col = df_dloops_details["donor"].astype(str)
+            het_mask_evt = (donor_col == "H")
+
+            hom_df = df_dloops_details.loc[~het_mask_evt]
+            het_df = df_dloops_details.loc[het_mask_evt]
 
             for sub_df, sc in [(hom_df, "hom"), (het_df, "het")]:
                 if sub_df.empty:
                     continue
 
-                if "size" in sub_df.columns:
-                    x                                   = to_float_array(sub_df["size"])
-                    rec[mkey(sc, "dloop", "size", "event", "median")] = safe_median(x)
-                    rec[mkey(sc, "dloop", "size", "event", "q10")]    = safe_q(x, 0.10)
-                    rec[mkey(sc, "dloop", "size", "event", "q90")]    = safe_q(x, 0.90)
+                x = to_float_array(sub_df["size"])
+                rec[mkey(sc, "dloop", "size", "event", "median")]   = safe_median(x)
+                rec[mkey(sc, "dloop", "size", "event", "q10")]      = safe_q(x, 0.10)
+                rec[mkey(sc, "dloop", "size", "event", "q90")]      = safe_q(x, 0.90)
+
+                rec[mkey(sc, "dloop", "size", "corr_fp_event", "median")] = (
+                        rec[mkey(sc, "dloop", "size", "event", "median")] - rad54_fp)
+
+                rec[mkey(sc, "dloop", "size", "corr_fp_event", "q90")]    = (
+                        rec[mkey(sc, "dloop", "size", "event", "q90")] - rad54_fp)
+
+                rec[mkey(sc, "dloop", "size", "excess_min_event", "median")] = (
+                    rec[mkey(sc, "dloop", "size", "event", "median")] - base_min)
+
+
+        # ----------------------------- DONOR: event-level (e.g., LYS2) -----------------------------
+        donor_col = df_dloops_details["donor"].astype(str)
+        for d in donors:
+            d_str = str(d)
+            sc = f"donor_{_sanitize_token(d_str)}"
+
+            sub_df = df_dloops_details.loc[donor_col == d_str]
+            if sub_df.empty:
+                continue
+
+            if "size" in sub_df.columns:
+                x = to_float_array(sub_df["size"])
+                rec[mkey(sc, "dloop", "size", "event", "median")] = safe_median(x)
+                rec[mkey(sc, "dloop", "size", "event", "q10")] = safe_q(x, 0.10)
+                rec[mkey(sc, "dloop", "size", "event", "q90")] = safe_q(x, 0.90)
+
+                rec[mkey(sc, "dloop", "size", "corr_fp_event", "median")] = (
+                    rec[mkey(sc, "dloop", "size", "event", "median")] - rad54_fp)
+
+                rec[mkey(sc, "dloop", "size", "corr_fp_event", "q90")] = (
+                    rec[mkey(sc, "dloop", "size", "event", "q90")] - rad54_fp)
+
+                rec[mkey(sc, "dloop", "size", "excess_min_event", "median")] = (
+                    rec[mkey(sc, "dloop", "size", "event", "median")] - base_min)
+
 
     # ----------------------------- rounding for stable TSV diffs -----------------------------
     for k in list(rec.keys()):
