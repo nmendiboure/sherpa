@@ -400,7 +400,7 @@ def process_single_uid(
             rec["global__dloop__size__event__q90"]       = size_q90
 
             # Composite load metrics
-            rec["global__dloop__bp_load__per_cell__mean"] = size_mean * rec["global__dloop__count__per_cell__mean"]
+            rec["global__dloop__n_bp__per_cell__mean"] = size_mean * rec["global__dloop__count__per_cell__mean"]
 
             rec["global__dloop__size__corr_fp_event__median"]     = max(size_median - rad54_fp, 0.0)
             rec["global__dloop__size__corr_fp_event__q90"]        = max(size_q90    - rad54_fp, 0.0)
@@ -490,7 +490,7 @@ def process_single_uid(
                 rec["hom__dloop__size__event__q90"]                = safe_q(size_hom_evt, 0.90)
                 rec["hom__dloop__size__corr_fp_event__median"]     = max(hom_size_median - rad54_fp, 0.0)
                 rec["hom__dloop__size__excess_min_event__median"]  = max(hom_size_median - base_min, 0.0)
-                rec["hom__dloop__bp_load__per_cell__mean"]         = hom_size_mean * rec["hom__dloop__count__per_cell__mean"]
+                rec["hom__dloop__n_bp__per_cell__mean"]         = hom_size_mean * rec["hom__dloop__count__per_cell__mean"]
 
                 het_size_mean       = safe_mean(size_het_evt)
                 het_size_median     = safe_median(size_het_evt)
@@ -501,7 +501,7 @@ def process_single_uid(
                 rec["het__dloop__size__event__q90"]                = safe_q(size_het_evt, 0.90)
                 rec["het__dloop__size__corr_fp_event__median"]     = max(het_size_median - rad54_fp, 0.0)
                 rec["het__dloop__size__excess_min_event__median"]  = max(het_size_median - base_min, 0.0)
-                rec["het__dloop__bp_load__per_cell__mean"]         = het_size_mean * rec["het__dloop__count__per_cell__mean"]
+                rec["het__dloop__n_bp__per_cell__mean"]         = het_size_mean * rec["het__dloop__count__per_cell__mean"]
 
             # Per-donor event fractions + donor event size
             for d in donors:
