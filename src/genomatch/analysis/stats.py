@@ -11,7 +11,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
-from statsmodels.sandbox.distributions.genpareto import shape
 from tqdm import tqdm
 
 import genomatch.analysis.loader as loader
@@ -21,45 +20,38 @@ import genomatch.utils as utils
 # Key metrics (phase-structured, then flattened)
 # ---------------------------------------------------------------------
 
-KEY_METRICS_BY_PHASE: Dict[str, List[str]] = {
-    "initiation": [
-        "global__association__time__raw__median",
-        "global__association__time__raw__q10",
-        "global__dloop__rate__raw__logit",
-        "global__dloop__count__per_cell__mean",
-        "global__time__time__raw_dloop__median",
-        "global__time__time__raw_dloop__q10",
-    ],
-    "growth": [
-        "global__dloop__size__raw__median",
-        "global__dloop__size__raw__q90",
-        "global__dloop__stay__raw__median",
-        "global__dloop__stay__raw__q90",
-        "global__dloop__count__per_pos_cell__mean",
-        "global__dloop__size__corr_fp__median",
-        "global__dloop__size__corr_fp__q90",
-        "global__dloop__size__excess_min__median",
-    ],
-    "resolution": [
-        "global__recomb__rate__raw__logit",
-        "global__recomb__rate__cond_dloop__rate",
-        "global__time__time__raw_recomb__median",
-        "global__time__time__raw_recomb__q90",
-        "global__time__time__delta_recomb-dloop__median",
-        "global__time__time__delta_dloop-association__median",
-    ],
-    "specificity": [
-        "global__dloop__frac_hom__raw__logit",
-        "global__dloop__frac_het__raw__logit",
-        "hom__dloop__rate__raw__logit",
-        "het__dloop__rate__raw__logit",
-        "hom__recomb__rate__raw__rate",
-        "het__recomb__rate__raw__rate",
-    ],
-}
+KEY_METRICS_LIST = [
+    'global__dloop__count__per_cell__mean',
+    'global__dloop__cellpos_rate__raw__logit',
 
-KEY_METRICS_FLAT: List[str] = sorted({m for lst in KEY_METRICS_BY_PHASE.values() for m in lst})
+    'hom__dloop__count__per_cell__mean',
+    'hom__dloop__cellpos_rate__raw__logit',
+    'hom__dloop__count__per_pos_cell__mean',
+    'hom__dloop__bp_load__per_cell__mean',
 
+    'het__dloop__count__per_cell__mean',
+    'het__dloop__cellpos_rate__raw__logit',
+    'het__dloop__count__per_pos_cell__mean',
+    'het__dloop__bp_load__per_cell__mean',
+
+    'global__dloop__cellpos_frac_hom__cond_dloop__rate',
+    'global__dloop__cellpos_frac_het__cond_dloop__rate',
+
+    'global__recomb__cellpos_rate__raw__logit',
+    'global__recomb__cellpos_rate__cond_dloop__rate',
+
+    'global__dloop__size__event__mean',
+    'global__dloop__size__event__q90',
+    'global__dloop__size__corr_fp_event__median',
+    'global__dloop__size__corr_fp_event__q90',
+    'global__dloop__size__excess_min_event__median',
+    'global__dloop__bp_load__per_cell__mean',
+
+    "global__dloop__stay__event__median",
+    "global__dloop__n_time__per_cell__mean",
+    "global__time__delta_creation-microhomology__event__median",
+    "global__time__delta_recomb-creation__event__median"
+]
 
 # ---------------------------------------------------------------------
 # Naming helpers
@@ -312,6 +304,9 @@ def process_single_uid(
             rec["global__dloop__size__event__q10"]      = safe_q(size_evt, 0.10)
             rec["global__dloop__size__event__q90"]      = safe_q(size_evt, 0.90)
 
+            rec["global__dloop__bp_load__per_cell__mean"] \
+                = rec["global__dloop__size__event__mean"] * rec["global__dloop__count__per_cell__mean"]
+
             rec["global__dloop__size__corr_fp_event__median"]    = max(rec["global__dloop__size__event__median"] - rad54_fp, 0.0)
             rec["global__dloop__size__corr_fp_event__q90"]       = max(rec["global__dloop__size__event__q90"]    - rad54_fp, 0.0)
             rec["global__dloop__size__excess_min_event__median"] = max(rec["global__dloop__size__event__median"] - base_min, 0.0)
@@ -319,9 +314,12 @@ def process_single_uid(
         # ---- stay distribution (period) ----
         if "period" in dlp.columns:
             stay_evt            = to_float_array(dlp["period"])
+            rec["global__dloop__stay__event__mean"]     = safe_mean(stay_evt)
             rec["global__dloop__stay__event__median"]   = safe_median(stay_evt)
             rec["global__dloop__stay__event__q10"]      = safe_q(stay_evt, 0.10)
             rec["global__dloop__stay__event__q90"]      = safe_q(stay_evt, 0.90)
+            rec["global__dloop__n_time__per_cell__mean"] \
+                = rec["global__dloop__stay__event__mean"] * rec["global__dloop__count__per_cell__mean"]
 
         # ---- event times ----
         if "t_creation" in dlp.columns:
@@ -401,6 +399,8 @@ def process_single_uid(
                 rec["hom__dloop__size__event__q90"]                 = safe_q(size_hom_evt, 0.90)
                 rec["hom__dloop__size__corr_fp_event__median"]      = max(rec["hom__dloop__size__event__median"] - rad54_fp, 0.0)
                 rec["hom__dloop__size__excess_min_event__median"]   = max(rec["hom__dloop__size__event__median"] - base_min, 0.0)
+                rec["hom__dloop__bp_load__per_cell__mean"] \
+                    = rec["hom__dloop__size__event__mean"] * rec["hom__dloop__count__per_cell__mean"]
 
                 rec["het__dloop__size__event__mean"]                = safe_mean(size_het_evt)
                 rec["het__dloop__size__event__median"]              = safe_median(size_het_evt)
@@ -408,6 +408,8 @@ def process_single_uid(
                 rec["het__dloop__size__event__q90"]                 = safe_q(size_het_evt, 0.90)
                 rec["het__dloop__size__corr_fp_event__median"]      = max(rec["het__dloop__size__event__median"] - rad54_fp, 0.0)
                 rec["het__dloop__size__excess_min_event__median"]   = max(rec["het__dloop__size__event__median"] - base_min, 0.0)
+                rec["het__dloop__bp_load__per_cell__mean"] \
+                    = rec["het__dloop__size__event__mean"] * rec["het__dloop__count__per_cell__mean"]
 
             # per-donor fractions + (optional) donor event size
             for d in donors:
@@ -647,7 +649,7 @@ def main(
     df_summary.to_csv(out_summary, sep="\t", index=True)
     print(f"[STATS] Wrote: {out_summary}", flush=True)
 
-    keep_metrics = [c for c in KEY_METRICS_FLAT if c in df_summary.columns]
+    keep_metrics = [c for c in KEY_METRICS_LIST if c in df_summary.columns]
     df_summary_lite = df_summary[changing_params + keep_metrics]
     out_summary_lite = analysis_dir / "stats_summary_lite.tsv"
     df_summary_lite.to_csv(out_summary_lite, sep="\t", index=True)
@@ -675,7 +677,7 @@ def main(
 
 
 if __name__ == "__main__":
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/M5-2025-12-22-Nano"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/M5-2025-12-22"
     OUTPUT_DIR = None
 
     DO_HEATMAPS = False
