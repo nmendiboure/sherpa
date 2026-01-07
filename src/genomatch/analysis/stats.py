@@ -301,11 +301,11 @@ def process_single_uid(
     # ---------------- Recombination (cell-level): global + conditional on D-loop ----------------
 
     n_rec_pos_cells           = int(np.count_nonzero(mask_rec_pos))
-    rec["global__recomb__cellpos_rate__raw__rate"]      = safe_rate(n_rec_pos_cells, n_cells)
-    rec["global__recomb__cellpos_rate__raw__logit"]     = safe_logit(rec["global__recomb__cellpos_rate__raw__rate"], eps=eps_cells)
+    rec["global__recomb__cellpos_rate__raw__rate"]          = safe_rate(n_rec_pos_cells, n_cells)
+    rec["global__recomb__cellpos_rate__raw__logit"]         = safe_logit(rec["global__recomb__cellpos_rate__raw__rate"], eps=eps_cells)
 
-    n_rec_and_dloop_pos       = int(np.count_nonzero(mask_rec_pos & mask_dloop_pos))
-    rec["global__recomb__cellpos_rate__cond_dloop__rate"] = clip01(safe_div(n_rec_and_dloop_pos, n_dloop_pos_cells))
+    n_rec                                                   = int(np.count_nonzero(mask_rec_pos))
+    rec["global__recomb__cellpos_rate__cond_dloop__rate"]   = clip01(safe_div(n_rec, n_dloop_pos_cells))
 
     # ---------------- Recombination (cell-level): hom/het and per-donor splits ----------------
 
@@ -325,26 +325,15 @@ def process_single_uid(
         n_rec_het_cells        = int(np.count_nonzero(mask_rec_het))
         n_rec_hom_cells        = int(np.count_nonzero(mask_rec_hom))
 
-        rec["het__recomb__cellpos_rate__raw__rate"]     = safe_rate(n_rec_het_cells, n_cells)
-        rec["het__recomb__cellpos_rate__raw__logit"]    = safe_logit(rec["het__recomb__cellpos_rate__raw__rate"], eps=eps_cells)
+        rec["het__recomb__cellpos_rate__raw__rate"]         = safe_rate(n_rec_het_cells, n_cells)
+        rec["het__recomb__cellpos_rate__raw__logit"]        = safe_logit(rec["het__recomb__cellpos_rate__raw__rate"], eps=eps_cells)
+        rec["het__recomb__cellpos_rate__cond_dloop__rate"]  = clip01(safe_div(n_rec_het_cells, n_dloop_pos_cells))
 
-        rec["hom__recomb__cellpos_rate__raw__rate"]     = safe_rate(n_rec_hom_cells, n_cells)
-        rec["hom__recomb__cellpos_rate__raw__logit"]    = safe_logit(rec["hom__recomb__cellpos_rate__raw__rate"], eps=eps_cells)
 
-        # Conditional recombination efficiency: P(recomb | dloop) in hom/het subsets
-        if same_len_hom:
-            n_hom_rec_and_dpos  = int(np.count_nonzero(mask_rec_hom & mask_hom_pos))
-            rec["hom__recomb__cellpos_rate__cond_dloop__rate"] = clip01(safe_div(n_hom_rec_and_dpos, n_dloop_pos_cells))
+        rec["hom__recomb__cellpos_rate__raw__rate"]         = safe_rate(n_rec_hom_cells, n_cells)
+        rec["hom__recomb__cellpos_rate__raw__logit"]        = safe_logit(rec["hom__recomb__cellpos_rate__raw__rate"], eps=eps_cells)
+        rec["hom__recomb__cellpos_rate__cond_dloop__rate"]  = clip01(safe_div(n_rec_hom_cells, n_dloop_pos_cells))
 
-        if same_len_het:
-            n_het_rec_and_dpos  = int(np.count_nonzero(mask_rec_het & mask_het_pos))
-            rec["het__recomb__cellpos_rate__cond_dloop__rate"] = clip01(safe_div(n_het_rec_and_dpos, n_dloop_pos_cells))
-
-        if ("hom__recomb__cellpos_rate__cond_dloop__rate" in rec) and ("het__recomb__cellpos_rate__cond_dloop__rate" in rec):
-            rec["global__recomb__eff_ratio__hom_vs_het"] = safe_div(
-                rec["hom__recomb__cellpos_rate__cond_dloop__rate"],
-                rec["het__recomb__cellpos_rate__cond_dloop__rate"],
-            )
 
         # Per-donor recombination rates (+ conditional on donor-specific D-loop-positive cells)
         for d in donors:
@@ -362,11 +351,9 @@ def process_single_uid(
 
             dn_arr               = row_or_empty(df_cell_stats, f"{d_str}_n_dloops")
             if dn_arr.size == n_dloop_arr.size:
-                mask_dn_pos      = np.isfinite(dn_arr) & (dn_arr > 0)
-                n_dn_pos_cells   = int(np.count_nonzero(mask_dn_pos))
-                n_rec_and_dnpos  = int(np.count_nonzero(mask_rec_d & mask_dn_pos))
+                n_rec_dn_cells  = int(np.count_nonzero(mask_rec_d))
                 rec[mkey(sc, "recomb", "cellpos_rate", "cond_dloop", "rate")] = clip01(
-                    safe_div(n_rec_and_dnpos, n_dn_pos_cells)
+                    safe_div(n_rec_dn_cells, n_dloop_pos_cells)
                 )
 
     # =====================================================================
