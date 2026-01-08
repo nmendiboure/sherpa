@@ -156,7 +156,7 @@ def _plot_shap_summary(
     plt.close(fig)
 
 
-def _plot_heatmaps(
+def _plot_importance_heatmaps(
         df_rf: pd.DataFrame,
         output_dir: Path,
         name: str,
@@ -198,32 +198,6 @@ def _plot_heatmaps(
             exc |= np.array([s in m.lower() for m in idx], dtype=bool)
 
         return mat.loc[inc & (~exc), :]
-
-    def figsize_balanced(n_rows: int, n_cols: int) -> tuple[float, float]:
-        """
-        Choose a figure size that looks visually balanced (nearly square overall),
-        regardless of the matrix aspect ratio, while keeping text readable.
-        """
-        # Base size that typically looks good in papers
-        base = 10.5  # inches
-
-        # How rectangular is the matrix?
-        mat_ratio = n_cols / max(1, n_rows)
-
-        # Compress extreme ratios so we don't get super-wide or super-tall figures
-        # sqrt dampens the effect; clamp avoids extremes.
-        ratio = float(np.clip(np.sqrt(mat_ratio), 0.65, 1.55))
-
-        fig_w = base * ratio
-        fig_h = base / ratio
-
-        # Small correction: if many labels, give a bit more room
-        if n_cols >= 12:
-            fig_w += 1.0
-        if n_rows >= 25:
-            fig_h += 1.0
-
-        return fig_w, fig_h
 
     def draw(
             mat: pd.DataFrame,
@@ -317,6 +291,171 @@ def _plot_heatmaps(
             if len(sub) > 0:
                 render(sub, gname)
 
+
+
+def _plot_rank_heatmaps(
+    df_rf: pd.DataFrame,
+    output_dir: Path,
+    name: str,
+    *,
+    plot_format: str = "pdf",
+    top_k: int = 5,
+    groups: Optional[Dict[str, Dict[str, Sequence[str]]]] = None,
+) -> None:
+    """
+    Plot rank-based RF importance heatmaps.
+
+    One global unitmap + optional subgroup unitmaps.
+    Colors encode parameter rank per metric.
+    """
+
+    output_dir = Path(output_dir)
+    heat_dir = output_dir / "plots" / "rf_heatmaps"
+    heat_dir.mkdir(parents=True, exist_ok=True)
+
+    # Pivot rank matrix
+    pivot = (
+        df_rf.pivot(index="metric", columns="param", values="importance_rank")
+        .astype(float)
+        .sort_index(axis=0)
+        .sort_index(axis=1)
+    )
+
+    def select_rows(
+        mat: pd.DataFrame,
+        include: Sequence[str],
+        exclude: Sequence[str],
+    ) -> pd.DataFrame:
+        idx = mat.index.astype(str)
+
+        inc = np.ones(len(idx), dtype=bool)
+        for s in include:
+            s = str(s).lower()
+            inc &= np.array([s in m.lower() for m in idx])
+
+        exc = np.zeros(len(idx), dtype=bool)
+        for s in exclude:
+            s = str(s).lower()
+            exc |= np.array([s in m.lower() for m in idx])
+
+        return mat.loc[inc & (~exc), :]
+
+    def _draw_rank_matrix(
+            pivot_rank: pd.DataFrame,
+            *,
+            title: str,
+            out_path: Path,
+            top_k: int,
+            plot_format: str,
+    ) -> None:
+        import matplotlib.pyplot as plt
+
+        RANK_COLORS = {
+            1: "#f1c40f",
+            2: "#3498db",
+            3: "#e74c3c",
+            4: "#e67e22",
+            5: "#9b59b6",
+            6: "#1abc9c",
+            7: "#34495e",
+            8: "#d35400",
+        }
+        OTHER_COLOR = "#ecf0f1"
+
+        n_rows, n_cols = pivot_rank.shape
+        fig_w = 0.45 * n_cols + 4
+        fig_h = 0.35 * n_rows + 4
+
+        fig, ax = plt.subplots(figsize=(fig_w, fig_h))
+
+        for i in range(n_rows):
+            for j in range(n_cols):
+                r = pivot_rank.iat[i, j]
+                if np.isfinite(r) and int(r) <= min(top_k, 8):
+                    color = RANK_COLORS[int(r)]
+                else:
+                    color = OTHER_COLOR
+
+                ax.add_patch(
+                    plt.Rectangle(
+                        (j, i),
+                        1,
+                        1,
+                        facecolor=color,
+                        edgecolor="white",
+                        linewidth=0.5,
+                    )
+                )
+
+        ax.set_xlim(0, n_cols)
+        ax.set_ylim(0, n_rows)
+        ax.invert_yaxis()
+
+        ax.set_xticks(np.arange(n_cols) + 0.5)
+        ax.set_yticks(np.arange(n_rows) + 0.5)
+        ax.set_xticklabels(pivot_rank.columns, rotation=45, ha="right", fontsize=8)
+        ax.set_yticklabels(pivot_rank.index, fontsize=8)
+
+        ax.set_title(title, fontsize=12)
+        ax.set_xlabel("")
+        ax.set_ylabel("")
+
+        # Legend
+        handles = []
+        labels = []
+        for k in range(1, min(top_k, 8) + 1):
+            handles.append(
+                plt.Line2D([0], [0], marker="s", color="none",
+                           markerfacecolor=RANK_COLORS[k], markersize=10)
+            )
+            labels.append(f"Rank {k}")
+
+        handles.append(
+            plt.Line2D([0], [0], marker="s", color="none",
+                       markerfacecolor=OTHER_COLOR, markersize=10)
+        )
+        labels.append(f"> Rank {top_k}")
+
+        ax.legend(
+            handles,
+            labels,
+            title="RF rank",
+            loc="upper left",
+            bbox_to_anchor=(1.02, 1.0),
+            frameon=False,
+        )
+
+        fig.tight_layout()
+        fig.savefig(out_path, dpi=400, bbox_inches="tight")
+        plt.close(fig)
+
+    # ---- Global unitmap
+    _draw_rank_matrix(
+        pivot_rank=pivot,
+        title=f"RF importance rank (top {top_k})",
+        out_path=heat_dir / f"{name}_rank_top{top_k}.{plot_format}",
+        top_k=top_k,
+        plot_format=plot_format,
+    )
+
+    # ---- Grouped unitmaps
+    if groups:
+        for gname, spec in groups.items():
+            sub = select_rows(
+                pivot,
+                include=spec.get("include", []),
+                exclude=spec.get("exclude", []),
+            )
+            if sub.empty:
+                continue
+
+            _draw_rank_matrix(
+                pivot_rank=sub,
+                title=f"RF importance rank – {gname} (top {top_k})",
+                out_path=heat_dir / f"{name}_rank_top{top_k}_{gname}.{plot_format}",
+                top_k=top_k,
+                plot_format=plot_format,
+            )
 
 # ============================================================================
 # Model params + fitting
@@ -567,13 +706,22 @@ def rf_importance_aggr(
             "lys2": {"include": ["lys2"], "exclude": []},
         }
 
-        _plot_heatmaps(
+        _plot_importance_heatmaps(
             df_rf=df_rf,
             output_dir=output_dir,
             name=name,
             plot_format=plot_format,
             cmap="cividis",
             groups=groups,
+        )
+
+        _plot_rank_heatmaps(
+            df_rf=df_rf,
+            output_dir=output_dir,
+            name=name,
+            plot_format=plot_format,
+            top_k=5,
+            groups=groups
         )
 
     return {"importance_table": str(out_tsv), "plots_dir": str(output_dir / "plots")}

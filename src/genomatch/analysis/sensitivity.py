@@ -368,12 +368,12 @@ if __name__ == "__main__":
         figure_format               = FIGURE_FORMAT,
 
         # toggles
-        do_sobol                    = True,
-        do_ulm                      = True,
-        do_gam                      = True,
+        do_sobol                    = False,
+        do_ulm                      = False,
+        do_gam                      = False,
         do_rf_importance            = True,
-        do_delta                    = True,
-        do_summarize_impact         = True,
+        do_delta                    = False,
+        do_summarize_impact         = False,
 
         # RF knobs
         rf_n_estimators             = 600,
@@ -382,8 +382,8 @@ if __name__ == "__main__":
         rf_importance_method        = "permutation",
         rf_importance_n_repeats     = 12,
         rf_importance_max_features  = "sqrt",
-        rf_plot_pdp                 = True,
-        rf_plot_shap                = True,
+        rf_plot_pdp                 = False,
+        rf_plot_shap                = False,
         rf_plot_heatmap             = True,
         rf_pdp_top_n                = 6,
         rf_shap_n_samples           = 1000,
