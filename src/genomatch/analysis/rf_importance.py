@@ -424,7 +424,7 @@ def _run_one_metric(
 
     if plot_pdp and pdp_top_k and pdp_top_k > 0:
         top_1d = order[: int(pdp_top_k)]
-        top_2d = order[: min(5, len(order))]  # limit for readability
+        top_2d = order[: min(4, len(order))]  # limit for readability
         _plot_pdp_1d_grid(model, X, top_1d, metric, pdp_dir / f"pdp_1d_{metric}.png")
         _plot_pdp_2d_grid(model, X, top_2d, metric, pdp_dir / f"pdp_2d_{metric}.png")
 
@@ -525,6 +525,24 @@ def rf_importance_aggr(
     ]
 
     results = Parallel(n_jobs=max(1, metrics_n))(tasks)
+
+    # # Debug mode (uncomment to run serially)
+    # results = [_run_one_metric(
+    #     metric=m,
+    #     df=df,
+    #     param_cols=param_cols,
+    #     X_full=X,
+    #     out_dir=output_dir,
+    #     params=rf_params,
+    #     importance_method=importance_method,
+    #     perm_n_jobs=int(perm_n),
+    #     n_repeats=int(n_repeats),
+    #     plot_shap=bool(plot_shap),
+    #     plot_pdp=bool(plot_pdp),
+    #     pdp_top_k=pdp_top_k,
+    #     shap_sample=shap_sample,
+    # ) for m in metric_cols]
+
 
     all_records: List[Dict[str, Any]] = []
     for recs, _ in results:
