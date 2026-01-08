@@ -709,7 +709,7 @@ if __name__ == "__main__":
         # toggles
         do_sobol                    = False,
         do_ulm                      = False,
-        do_gam                      = False,
+        do_gam                      = True,
         do_rf_importance            = False,
         do_delta                    = False,
         do_summarize_impact         = True,
