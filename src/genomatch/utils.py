@@ -715,7 +715,7 @@ def summarize_top_parameters_simple(
     top_n: int = 5,
     aggr_to_exclude: List[str] = None,
     overwrite: bool = False,
-    n_methods_min: int = 3,
+    n_methods_min: int = 4,
 ) -> bool:
     """
     Minimal consensus summary across methods.
@@ -770,16 +770,15 @@ def summarize_top_parameters_simple(
     df_all = df_all.merge(gam_top,      on=["metric", "param"], how="outer")
     df_all = df_all.merge(ulm_top,      on=["metric", "param"], how="outer")
 
-    metrics_col = [c for c in df_all.columns if c not in ("metric", "param", "metric_normalized")]
+    metrics_col = [c for c in df_all.columns if c not in ("metric", "param")]
 
     if aggr_to_exclude is not None and len(aggr_to_exclude) > 0:
         # Exclude unwanted aggregate metrics
         df_all = df_all[~df_all["metric"].str.contains('|'.join(aggr_to_exclude))]
 
-    df_all["metric_normalized"] = df_all["metric"].apply(unify_metric_name)
     df_all = (
         df_all
-        .groupby(["metric_normalized", "param"], as_index=False)
+        .groupby(["metric", "param"], as_index=False)
         .agg({
             "rf_importance":    "max",
             "sobol":            "max",
