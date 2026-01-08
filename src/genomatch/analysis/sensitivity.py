@@ -9,7 +9,6 @@ import pandas as pd
 import genomatch.analysis.regression as reg
 import genomatch.analysis.rf_importance as rf
 import genomatch.analysis.sobol as sobol
-import genomatch.utils as utils
 
 
 # ---------------------------------------------------------------------
@@ -100,6 +99,114 @@ def _find_subsample_file(stats_dir: Path) -> Tuple[Optional[Path], Optional[int]
 
     return path, s_val
 
+def _summarize_top_parameters_simple(
+    rf_df_or_path,
+    sensitivity_df_or_path,
+    gam_df_or_path=None,
+    ulm_df_or_path=None,
+    output_path: str | None = None,
+    top_n: int = 5,
+    aggr_to_exclude: List[str] = None,
+    overwrite: bool = False,
+    n_methods_min: int = 4,
+) -> bool:
+    """
+    Minimal consensus summary across methods.
+    - RF:    importance_rel         -> 'rf'
+    - Sobol: sobol_first_order_index-> 'sobol'
+    - Delta: delta_borgonovo        -> 'delta'
+    - Range: range_ratio            -> 'range'
+    - GAM:   share_var or share_delta_r2 -> 'gam' (prefer share_var)
+    - ULM:   r2_adj                 -> 'ulm'
+    """
+
+    def _load(obj, name):
+        if obj is None:
+            return None
+        if isinstance(obj, pd.DataFrame):
+            return obj.copy()
+        p = Path(str(obj))
+        if not p.exists():
+            print(f"[WARN] {name} not found: {p}")
+            return None
+        try:
+            return pd.read_csv(p, sep="\t")
+        except Exception as e:
+            print(f"[WARN] Could not read {name} at {p}: {e}")
+            return None
+
+    def _get_top_params(df, method_col, value_col, ascending=False):
+        top_records = []
+        for metric, group in df.groupby("metric"):
+            sorted_group = group.sort_values(by=value_col, ascending=ascending).head(top_n)
+            for _, row in sorted_group.iterrows():
+                top_records.append((metric, row["param"], row[value_col]))
+        return pd.DataFrame(top_records, columns=["metric", "param", method_col])
+
+    rf   = _load(rf_df_or_path, "RF")
+    sens = _load(sensitivity_df_or_path, "Sensitivity")
+    gam  = _load(gam_df_or_path, "GAM")
+    ulm  = _load(ulm_df_or_path, "ULM")
+
+    # --- Extract top N by method ---
+    rf_top      = _get_top_params(rf,   "rf_importance", "importance_rel")
+    sobol_top   = _get_top_params(sens, "sobol", "sobol_first_order_index")
+    delta_top   = _get_top_params(sens, "delta", "delta_borgonovo")
+    range_top   = _get_top_params(sens, "range_ratio", "range_ratio")
+    gam_top     = _get_top_params(gam,  "gam_var", "share_var" if "share_var" in gam.columns else "share_delta_r2")
+    ulm_top     = _get_top_params(ulm,  "ulm_r2_adj", "r2_adj" if "r2_adj" in ulm.columns else "r2")
+
+    # --- Merge all ---
+    df_all = rf_top.merge(sobol_top,    on=["metric", "param"], how="outer")
+    df_all = df_all.merge(delta_top,    on=["metric", "param"], how="outer")
+    df_all = df_all.merge(range_top,    on=["metric", "param"], how="outer")
+    df_all = df_all.merge(gam_top,      on=["metric", "param"], how="outer")
+    df_all = df_all.merge(ulm_top,      on=["metric", "param"], how="outer")
+
+    metrics_col = [c for c in df_all.columns if c not in ("metric", "param")]
+
+    if aggr_to_exclude is not None and len(aggr_to_exclude) > 0:
+        # Exclude unwanted aggregate metrics
+        df_all = df_all[~df_all["metric"].str.contains('|'.join(aggr_to_exclude))]
+
+    df_all = (
+        df_all
+        .groupby(["metric", "param"], as_index=False)
+        .agg({
+            "rf_importance":    "max",
+            "sobol":            "max",
+            "delta":            "max",
+            "range_ratio":      "max",
+            "gam_var":          "max",
+            "ulm_r2_adj":       "max"
+        })
+    )
+
+    # Count how many methods contributed
+    df_all["n_methods"] = df_all[metrics_col].notna().sum(axis=1)
+    df_all = df_all[df_all["n_methods"] > n_methods_min]
+
+    # Rename column for consistency
+    df_all.rename(columns={"metric_normalized": "metric"}, inplace=True)
+
+    # Sort by metric then by consensus rank
+    df_all = df_all.sort_values(
+        by=["metric", "n_methods"] + metrics_col,
+        ascending=[True, False] + [False] * len(metrics_col)
+    )
+
+    # Save to file if output_path is provided
+    if output_path:
+        output_path = Path(output_path)
+        if not output_path.parent.exists():
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+        if output_path.exists() and not overwrite:
+            print(f"[INFO ] Summary already exists at {output_path} → skipping write.")
+            return False
+        df_all.to_csv(output_path, sep="\t", index=False)
+        print(f"[INFO ] Summary written to {output_path}")
+
+    return True
 
 # ---------------------------------------------------------------------
 # Core pipeline
@@ -328,7 +435,7 @@ def main(
         summary_path = analysis_dir / "sensibility_summary_stats.tsv"
 
         print("  • Combining [RF, Sobol, GAM, ULM] for unified stats…")
-        utils.summarize_top_parameters_simple(
+        _summarize_top_parameters_simple(
             rf_df_or_path=rf_path if rf_path.is_file() else None,
             sensitivity_df_or_path=sobol_path if sobol_path.is_file() else None,
             gam_df_or_path=gam_path if gam_path.is_file() else None,
@@ -371,9 +478,9 @@ if __name__ == "__main__":
         do_sobol                    = False,
         do_ulm                      = False,
         do_gam                      = False,
-        do_rf_importance            = True,
+        do_rf_importance            = False,
         do_delta                    = False,
-        do_summarize_impact         = False,
+        do_summarize_impact         = True,
 
         # RF knobs
         rf_n_estimators             = 600,
