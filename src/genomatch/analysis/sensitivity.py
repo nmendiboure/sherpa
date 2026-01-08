@@ -2,9 +2,13 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Tuple, Optional, List
 
+import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
+import seaborn as sns
+from matplotlib.colors import ListedColormap, BoundaryNorm
 
 import genomatch.analysis.regression as reg
 import genomatch.analysis.rf_importance as rf
@@ -207,6 +211,129 @@ def _summarize_top_parameters_simple(
         print(f"[INFO ] Summary written to {output_path}")
 
     return True
+
+# ---------------------------------------------------------------------
+# Plotting helpers
+# ---------------------------------------------------------------------
+
+def plot_consensus_heatmaps_from_summary(
+    summary_tsv_or_df: str | Path | pd.DataFrame,
+    output_dir: str | Path,
+    name: str = "consensus_methods",
+    *,
+    plot_format: str = "pdf",
+) -> Dict[str, str]:
+
+    # --- Load
+    if isinstance(summary_tsv_or_df, pd.DataFrame):
+        df = summary_tsv_or_df.copy()
+    else:
+        df = pd.read_csv(Path(summary_tsv_or_df), sep="\t")
+
+    required = {"metric", "param", "n_methods"}
+    missing = required - set(df.columns)
+    if missing:
+        raise ValueError(f"Missing required columns: {sorted(missing)}")
+
+    out_base = Path(output_dir)
+    out_path = out_base / f"{name}.{plot_format}"
+
+    # --- Pivot
+    pivot = (
+        df.pivot(index="metric", columns="param", values="n_methods")
+        .fillna(0)
+        .astype(int)
+        .sort_index(axis=0)
+        .sort_index(axis=1)
+    )
+
+    # --- Discrete colormap: 0 is light grey, 1..6 have their own colors
+    colors = [
+        "#ecf0f1",  # 0 = light grey
+        "#d6eaf8",  # 1
+        "#aed6f1",  # 2
+        "#85c1e9",  # 3
+        "#5dade2",  # 4
+        "#2e86c1",  # 5
+        "#1b4f72",  # 6
+    ]
+    cmap = ListedColormap(colors)
+    bounds = np.arange(-0.5, 7.5, 1.0)  # [-0.5..6.5]
+    norm = BoundaryNorm(bounds, cmap.N)
+
+    def figsize_cells(
+            n_rows: int,
+            n_cols: int,
+            *,
+            cell_size: float = 0.32,  # inches per cell (tweakable)
+            min_w: float = 8.0,
+            min_h: float = 8.0,
+            extra_w: float = 2.5,  # room for colorbar + labels
+            extra_h: float = 1.5,
+    ) -> Tuple[float, float]:
+        """
+        Compute a figure size so that heatmap cells are close to square.
+        """
+        fig_h = max(min_h, n_rows * cell_size + extra_h)
+        fig_w = max(min_w, n_cols * cell_size + extra_w)
+        return fig_w, fig_h
+
+    def draw(mat: pd.DataFrame, title: str, out_path: Path) -> None:
+        if mat.empty:
+            return
+
+        fig_w, fig_h = figsize_cells(
+            n_rows=mat.shape[0],
+            n_cols=mat.shape[1],
+            cell_size=0.32,
+        )
+        fig, ax = plt.subplots(figsize=(fig_w, fig_h))
+
+        hm = sns.heatmap(
+            mat,
+            ax=ax,
+            cmap=cmap,
+            norm=norm,
+            vmin=0,
+            vmax=6,
+            square=False,
+            linewidths=0.30,
+            linecolor="white",
+            cbar_kws={
+                "label": "Consensus (# methods)",
+                "shrink": 0.85,
+                "pad": 0.02,
+                "aspect": 25,
+                "ticks": list(range(0, 7)),
+            },
+        )
+
+        ax.set_xticks(np.arange(mat.shape[1]) + 0.5)
+        ax.set_yticks(np.arange(mat.shape[0]) + 0.5)
+        ax.set_xticklabels(mat.columns, rotation=45, ha="right", fontsize=8)
+
+        # --- Y labels: show ALL metrics
+        ax.set_yticks(np.arange(mat.shape[0]) + 0.5)
+        ax.set_yticklabels(mat.index.astype(str), rotation=0, fontsize=8)
+
+        # Force matplotlib not to prune ticks
+        ax.yaxis.set_major_locator(
+            plt.FixedLocator(np.arange(mat.shape[0]) + 0.5)
+        )
+        ax.set_title(title, fontsize=11, pad=8)
+        ax.set_xlabel("")
+        ax.set_ylabel("")
+        fig.tight_layout()
+        fig.savefig(out_path, dpi=400, bbox_inches="tight")
+        plt.close(fig)
+
+    outputs: Dict[str, str] = {}
+
+    # --- All
+    draw(pivot, "Consensus across methods — all metrics", out_path)
+    outputs["all"] = str(out_path)
+
+    return outputs
 
 # ---------------------------------------------------------------------
 # Core pipeline
@@ -443,6 +570,14 @@ def main(
             output_path=str(summary_path),
             top_n=5,
             overwrite=True,
+            n_methods_min=1,
+        )
+
+        plot_consensus_heatmaps_from_summary(
+            summary_tsv_or_df=summary_path,
+            output_dir=analysis_dir,
+            name="consensus_n_methods",
+            plot_format="pdf"
         )
 
     print("[SENS] Done.")
