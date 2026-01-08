@@ -21,50 +21,67 @@ import genomatch.utils as utils
 # ---------------------------------------------------------------------
 
 KEY_METRICS_LIST = [
+    # -------------------------
+    # D-loop formation (cell-level)
+    # -------------------------
     "global__dloop__cellpos_rate__raw__logit",
+    "global__dloop__count__per_cell__mean",
+    "global__dloop__count__per_pos_cell__mean",
     "global__dloop__cellpos_frac_hom__cond_dloop__rate",
 
-    "global__recomb__cellpos_rate__raw__logit",
-    "global__recomb__cellpos_rate__cond_dloop__rate",
-    "hom__recomb__cellpos_rate__cond_dloop__rate",
-    "het__recomb__cellpos_rate__cond_dloop__rate",
-    "global__recomb__eff_ratio__hom_vs_het",
-
+    # -------------------------
+    # D-loop composition (event-level)
+    # -------------------------
     "global__dloop__event_frac_hom__raw__logit",
-    "global__dloop__event_frac__donor_LYS2__raw__logit",
+
+    # -------------------------
+    # D-loop size (event-level)
+    # -------------------------
     "global__dloop__size__event__median",
     "global__dloop__size__event__q90",
     "global__dloop__size__excess_min_event__median",
 
+    # -------------------------
+    # D-loop stability (event-level)
+    # -------------------------
     "global__dloop__stay__event__median",
     "global__dloop__stay__event__q90",
 
-    "hom__dloop__size__event__median",
-    "hom__dloop__size__event__q90",
-    "hom__dloop__size__excess_min_event__median",
-    "het__dloop__size__event__median",
-    "het__dloop__size__event__q90",
-    "het__dloop__size__excess_min_event__median",
-
-    "donor_LYS2__dloop__size__event__median",
-    "donor_LYS2__dloop__size__event__q90",
-    "donor_LYS2__dloop__size__excess_min_event__median",
-    "donor_LYS2__recomb__cellpos_rate__raw__logit",
-    "donor_LYS2__recomb__cellpos_rate__cond_dloop__rate",
-
+    # -------------------------
+    # D-loop timing (event-level)
+    # -------------------------
     "global__dloop__time_creation__event__median",
     "global__dloop__time_creation__event__q10",
     "global__dloop__time_microhomology__event__median",
     "global__dloop__time_microhomology__event__q10",
+
+    # -------------------------
+    # Recombination (cell-level + event-level time)
+    # -------------------------
+    "global__recomb__cellpos_rate__raw__logit",
+    "global__recomb__cellpos_rate__cond_dloop__rate",
+    "hom__recomb__cellpos_rate__cond_dloop__rate",
+
     "global__recomb__time__event__median",
     "global__recomb__time__event__q10",
 
+    # -------------------------
+    # Kinetic gaps (event-level deltas)
+    # -------------------------
     "global__time__delta_creation-microhomology__event__median",
     "global__time__delta_creation-microhomology__event__q90",
     "global__time__delta_recomb-creation__event__median",
     "global__time__delta_recomb-creation__event__q90",
-    "global__time__delta_recomb-microhomology__event__median",
-    "global__time__delta_recomb-microhomology__event__q90",
+
+    # -------------------------
+    # Donor focus: LYS2 (event + cell-level recomb)
+    # (works if you have a donor named exactly "LYS2")
+    # -------------------------
+    "global__dloop__event_frac__donor_LYS2__raw__logit",
+    "donor_LYS2__dloop__size__event__median",
+    "donor_LYS2__dloop__size__excess_min_event__median",
+    "donor_LYS2__recomb__cellpos_rate__raw__logit",
+    "donor_LYS2__recomb__cellpos_rate__cond_dloop__rate",
 ]
 
 # ---------------------------------------------------------------------
@@ -731,7 +748,12 @@ def main(
     df_summary.to_csv(out_summary, sep="\t", index=True)
     print(f"[STATS] Wrote: {out_summary}", flush=True)
 
-    keep_metrics = [c for c in KEY_METRICS_LIST if c in df_summary.columns]
+    keep_metrics = []
+    for m in KEY_METRICS_LIST:
+        if m not in df_summary.columns:
+            print(f"[STATS] WARNING: key metric missing: {m}", flush=True)
+        else:
+            keep_metrics.append(m)
     df_summary_lite = df_summary[changing_params + keep_metrics]
     out_summary_lite = analysis_dir / "stats_summary_lite.tsv"
     df_summary_lite.to_csv(out_summary_lite, sep="\t", index=True)
@@ -759,8 +781,8 @@ def main(
 
 
 if __name__ == "__main__":
-    # BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/2025-12-08-15-00-28"
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/M5-2025-12-22-Nano"
+    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-12-18-18-18-27"
+    # BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/M5-2025-12-22-Nano"
     OUTPUT_DIR = None
 
     DO_HEATMAPS = False
