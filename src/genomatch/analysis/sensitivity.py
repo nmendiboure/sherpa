@@ -133,7 +133,7 @@ def main(
     rf_plot_pdp = True,
     rf_plot_shap = True,
     rf_plot_heatmap = True,
-    rf_pdp_top_n = 8,
+    rf_pdp_top_n = 6,
     rf_shap_n_samples = 1500,
     rf_scale_inputs = False,
     rf_random_state = 42,
@@ -220,7 +220,7 @@ def main(
     # ULM (aggregated)
     # ------------------------------------------------------------------
     if do_ulm:
-        ulm_out = analysis_dir / "ulm_on_stats_aggr_summary.tsv"
+        ulm_out = analysis_dir / "ulm_on_stats.tsv"
 
         print(f"[SENS] Running ULM on unified aggregated stats → {ulm_out}")
         reg.univar_lm(
@@ -235,7 +235,7 @@ def main(
     # GAM (aggregated)
     # ------------------------------------------------------------------
     if do_gam:
-        gam_out = analysis_dir / "gam_on_stats_aggr_summary.tsv"
+        gam_out = analysis_dir / "gam_on_stats.tsv"
 
         print(f"[SENS] Running GAM on unified aggregated stats → {gam_out}")
         reg.gam_model(
@@ -297,7 +297,7 @@ def main(
     # Sobol (aggregated)
     # ------------------------------------------------------------------
     if do_sobol:
-        sens_out = analysis_dir / "sobol_delta_range_ratio_summary_aggr.tsv"
+        sens_out = analysis_dir / "sobol_delta_range_ratio.tsv"
 
         print(f"[SENS] Running Sobol sensitivity on unified aggregated stats → {sens_out}")
         sobol.compute_sensitivity_indices(
@@ -320,10 +320,10 @@ def main(
     if do_summarize_impact:
         print("[SENS] Summarizing impact across methods (unified)…")
 
-        rf_path = analysis_dir / "rf_importance_on_stats_aggr.tsv"
-        sobol_path = analysis_dir / "sobol_delta_range_ratio_summary_aggr.tsv"
-        gam_path = analysis_dir / "gam_on_stats_aggr_summary.tsv"
-        ulm_path = analysis_dir / "ulm_on_stats_aggr_summary.tsv"
+        rf_path = analysis_dir / "rf_importance.tsv"
+        sobol_path = analysis_dir / "sobol_delta_range_ratio.tsv"
+        gam_path = analysis_dir / "gam_on_stats.tsv"
+        ulm_path = analysis_dir / "ulm_on_stats.tsv"
 
         summary_path = analysis_dir / "sensibility_summary_stats.tsv"
 
@@ -348,7 +348,7 @@ def main(
 if __name__ == "__main__":
 
     # Example usage: edit these constants and run the script.
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/2025-12-08-15-00-28"
+    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-12-18-18-18-27"
 
     # Where stats.py wrote its outputs
     STATS_DIR = BATCH_DIR + "/analysis/statistics"
@@ -357,38 +357,38 @@ if __name__ == "__main__":
     OUTPUT_DIR = BATCH_DIR + "/analysis/sensitivity"
 
     FIGURE_FORMAT = "pdf"
-    N_THREADS = 8
+    N_THREADS = 12
 
     main(
-        batch_dir=BATCH_DIR,
-        stats_dir=STATS_DIR,
-        stats_lite=True,
-        output_dir=OUTPUT_DIR,
-        n_threads=N_THREADS,
-        figure_format=FIGURE_FORMAT,
+        batch_dir                   = BATCH_DIR,
+        stats_dir                   = STATS_DIR,
+        stats_lite                  = True,
+        output_dir                  = OUTPUT_DIR,
+        n_threads                   = N_THREADS,
+        figure_format               = FIGURE_FORMAT,
 
         # toggles
-        do_sobol            = False,
-        do_ulm              = False,
-        do_gam              = False,
-        do_rf_importance    = True,
-        do_summarize_impact = False,
-        do_delta            = False,
+        do_sobol                    = True,
+        do_ulm                      = True,
+        do_gam                      = True,
+        do_rf_importance            = True,
+        do_delta                    = True,
+        do_summarize_impact         = True,
 
         # RF knobs
-        rf_n_estimators=600,
-        rf_max_depth=None,
-        rf_min_samples_leaf=4,
-        rf_importance_method="permutation",
-        rf_importance_n_repeats=12,
-        rf_importance_max_features="sqrt",
-        rf_plot_pdp =False,
-        rf_plot_shap=False,
-        rf_plot_heatmap=True,
-        rf_pdp_top_n=6,
-        rf_shap_n_samples=1000,
-        rf_scale_inputs=False,
-        rf_random_state=42,
-        rf_parallel_mode="across",
-        rf_perm_share=0.0,
+        rf_n_estimators             = 600,
+        rf_max_depth                = None,
+        rf_min_samples_leaf         = 4,
+        rf_importance_method        = "permutation",
+        rf_importance_n_repeats     = 12,
+        rf_importance_max_features  = "sqrt",
+        rf_plot_pdp                 = True,
+        rf_plot_shap                = True,
+        rf_plot_heatmap             = True,
+        rf_pdp_top_n                = 6,
+        rf_shap_n_samples           = 1000,
+        rf_scale_inputs             = False,
+        rf_random_state             = 42,
+        rf_parallel_mode            = "across",
+        rf_perm_share               = 0.0,
     )
