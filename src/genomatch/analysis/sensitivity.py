@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Dict, Tuple, Optional, List
+from typing import Dict, Tuple, Optional, List, Sequence
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -212,17 +212,102 @@ def _summarize_top_parameters_simple(
 
     return True
 
+
+def _run_consensus_grid(
+    *,
+    analysis_dir: Path,
+    rf_path: Path,
+    sobol_path: Path,
+    gam_path: Path,
+    ulm_path: Path,
+    top_n_values: Sequence[int] = (3, 4, 5),
+    n_methods_min_values: Sequence[int] = (0, 1, 2, 3, 4, 5, 6),
+    plot_format: str = "pdf",
+    overwrite: bool = True,
+) -> None:
+    """
+    Generate summary TSV + consensus heatmap for a grid of (top_n, n_methods_min).
+
+    Output files:
+      - sensibility_summary_stats_top{top_n}_min{nmin}.tsv
+      - consensus_n_methods_top{top_n}_min{nmin}.{plot_format}
+    """
+
+    analysis_dir = Path(analysis_dir)
+    analysis_dir.mkdir(parents=True, exist_ok=True)
+
+    def maybe(p: Path) -> Path | None:
+        return p if p is not None and p.is_file() else None
+
+    rf_in = maybe(rf_path)
+    sobol_in = maybe(sobol_path)
+    gam_in = maybe(gam_path)
+    ulm_in = maybe(ulm_path)
+
+    if all(x is None for x in (rf_in, sobol_in, gam_in, ulm_in)):
+        raise FileNotFoundError(
+            "No input files found among RF/Sobol/GAM/ULM. "
+            "Cannot build consensus summaries."
+        )
+
+    for top_n in top_n_values:
+        if top_n <= 0:
+            raise ValueError(f"Invalid top_n: {top_n}")
+
+        for nmin in n_methods_min_values:
+            if nmin < 0:
+                raise ValueError(f"Invalid n_methods_min: {nmin}")
+
+            tag = f"top{top_n}_min{nmin}"
+
+            summary_dir = analysis_dir / "consensus_summaries"
+            summary_dir.mkdir(parents=True, exist_ok=True)
+            summary_path = summary_dir / f"sensibility_summary_stats_{tag}.tsv"
+
+            _summarize_top_parameters_simple(
+                rf_df_or_path=rf_in,
+                sensitivity_df_or_path=sobol_in,
+                gam_df_or_path=gam_in,
+                ulm_df_or_path=ulm_in,
+                output_path=str(summary_path),
+                top_n=top_n,
+                overwrite=overwrite,
+                n_methods_min=nmin,
+            )
+
+            _plot_consensus_heatmaps(
+                summary_tsv_or_df=summary_path,
+                output_dir=analysis_dir / "plots",
+                name=f"consensus_n_methods_{tag}",
+                plot_format=plot_format,
+            )
+
 # ---------------------------------------------------------------------
 # Plotting helpers
 # ---------------------------------------------------------------------
 
-def plot_consensus_heatmaps_from_summary(
+def _plot_consensus_heatmaps(
     summary_tsv_or_df: str | Path | pd.DataFrame,
     output_dir: str | Path,
     name: str = "consensus_methods",
     *,
     plot_format: str = "pdf",
+    min_consensus: int = 1,   # values < min_consensus are shown as grey
+    max_consensus: int = 6,   # usually 6 methods
+    cell_size: float = 0.32,  # inches per cell
 ) -> Dict[str, str]:
+    """
+    Plot a consensus heatmap from sensibility_summary_stats.tsv.
+
+    Each cell shows the number of methods (0..max_consensus) agreeing that a parameter
+    influences a metric. Optionally thresholded so that values below `min_consensus`
+    are treated as 0 ("no robust consensus") and shown in light grey.
+
+    Required columns in summary:
+      - metric
+      - param
+      - n_methods
+    """
 
     # --- Load
     if isinstance(summary_tsv_or_df, pd.DataFrame):
@@ -235,8 +320,16 @@ def plot_consensus_heatmaps_from_summary(
     if missing:
         raise ValueError(f"Missing required columns: {sorted(missing)}")
 
+    if max_consensus < 1:
+        raise ValueError("max_consensus must be >= 1")
+    if not (1 <= min_consensus <= max_consensus):
+        raise ValueError("min_consensus must be in [1, max_consensus]")
+
     out_base = Path(output_dir)
-    out_path = out_base / f"{name}.{plot_format}"
+    out_base.mkdir(parents=True, exist_ok=True)
+    out_dir = out_base / "consensus_heatmaps"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / f"{name}.{plot_format}"
 
     # --- Pivot
     pivot = (
@@ -247,93 +340,104 @@ def plot_consensus_heatmaps_from_summary(
         .sort_index(axis=1)
     )
 
-    # --- Discrete colormap: 0 is light grey, 1..6 have their own colors
-    colors = [
-        "#ecf0f1",  # 0 = light grey
-        "#d6eaf8",  # 1
-        "#aed6f1",  # 2
-        "#85c1e9",  # 3
-        "#5dade2",  # 4
-        "#2e86c1",  # 5
-        "#1b4f72",  # 6
-    ]
-    cmap = ListedColormap(colors)
-    bounds = np.arange(-0.5, 7.5, 1.0)  # [-0.5..6.5]
-    norm = BoundaryNorm(bounds, cmap.N)
+    # --- Threshold: values below min_consensus become 0 (grey)
+    mat = pivot.clip(lower=0, upper=max_consensus)
+    if min_consensus > 1:
+        mat = mat.where(mat >= min_consensus, 0).astype(int)
 
+    # --- Figure size helper (near-square cells)
     def figsize_cells(
-            n_rows: int,
-            n_cols: int,
-            *,
-            cell_size: float = 0.32,  # inches per cell (tweakable)
-            min_w: float = 8.0,
-            min_h: float = 8.0,
-            extra_w: float = 2.5,  # room for colorbar + labels
-            extra_h: float = 1.5,
+        n_rows: int,
+        n_cols: int,
+        *,
+        cell_size: float,
+        min_w: float = 8.0,
+        min_h: float = 8.0,
+        extra_w: float = 2.8,  # room for colorbar + labels
+        extra_h: float = 1.5,
     ) -> Tuple[float, float]:
-        """
-        Compute a figure size so that heatmap cells are close to square.
-        """
         fig_h = max(min_h, n_rows * cell_size + extra_h)
         fig_w = max(min_w, n_cols * cell_size + extra_w)
         return fig_w, fig_h
 
-    def draw(mat: pd.DataFrame, title: str, out_path: Path) -> None:
-        if mat.empty:
-            return
+    # --- Discrete categorical palette
+    # 0 (and <min_consensus) -> light grey
+    # min_consensus..max_consensus -> distinct colors (not a gradient)
+    distinct = {
+        1: "#f1c40f",  # yellow
+        2: "#9b59b6",  # purple
+        3: "#e74c3c",  # red
+        4: "#2ecc71",  # green
+        5: "#3498db",  # blue
+        6: "#e67e22",  # orange
+    }
+    grey = "#ecf0f1"
 
-        fig_w, fig_h = figsize_cells(
-            n_rows=mat.shape[0],
-            n_cols=mat.shape[1],
-            cell_size=0.32,
-        )
-        fig, ax = plt.subplots(figsize=(fig_w, fig_h))
+    colors = [grey]  # index 0
+    for k in range(1, max_consensus + 1):
+        if k < min_consensus:
+            colors.append(grey)
+        else:
+            colors.append(distinct.get(k, "#34495e"))  # fallback
 
-        hm = sns.heatmap(
-            mat,
-            ax=ax,
-            cmap=cmap,
-            norm=norm,
-            vmin=0,
-            vmax=6,
-            square=False,
-            linewidths=0.30,
-            linecolor="white",
-            cbar_kws={
-                "label": "Consensus (# methods)",
-                "shrink": 0.85,
-                "pad": 0.02,
-                "aspect": 25,
-                "ticks": list(range(0, 7)),
-            },
-        )
+    cmap = ListedColormap(colors)
+    bounds = np.arange(-0.5, max_consensus + 1.5, 1.0)
+    norm = BoundaryNorm(bounds, cmap.N)
 
-        ax.set_xticks(np.arange(mat.shape[1]) + 0.5)
-        ax.set_yticks(np.arange(mat.shape[0]) + 0.5)
-        ax.set_xticklabels(mat.columns, rotation=45, ha="right", fontsize=8)
+    # Colorbar ticks/labels: show "<min" then min..max
+    ticks = [0] + list(range(min_consensus, max_consensus + 1))
+    ticklabels = (
+        [f"<{min_consensus}" if min_consensus > 1 else "0"]
+        + [str(k) for k in range(min_consensus, max_consensus + 1)]
+    )
 
-        # --- Y labels: show ALL metrics
-        ax.set_yticks(np.arange(mat.shape[0]) + 0.5)
-        ax.set_yticklabels(mat.index.astype(str), rotation=0, fontsize=8)
+    # --- Draw
+    fig_w, fig_h = figsize_cells(mat.shape[0], mat.shape[1], cell_size=cell_size)
+    fig, ax = plt.subplots(figsize=(fig_w, fig_h))
 
-        # Force matplotlib not to prune ticks
-        ax.yaxis.set_major_locator(
-            plt.FixedLocator(np.arange(mat.shape[0]) + 0.5)
-        )
-        ax.set_title(title, fontsize=11, pad=8)
-        ax.set_xlabel("")
-        ax.set_ylabel("")
-        fig.tight_layout()
-        fig.savefig(out_path, dpi=400, bbox_inches="tight")
-        plt.close(fig)
+    sns.heatmap(
+        mat,
+        ax=ax,
+        cmap=cmap,
+        norm=norm,
+        vmin=0,
+        vmax=max_consensus,
+        square=False,
+        linewidths=0.30,
+        linecolor="white",
+        cbar_kws={
+            "label": "Consensus (# methods)",
+            "shrink": 0.85,
+            "pad": 0.02,
+            "aspect": 25,
+            "ticks": ticks,
+        },
+    )
 
-    outputs: Dict[str, str] = {}
+    # enforce colorbar tick labels
+    cbar = ax.collections[0].colorbar
+    cbar.set_ticklabels(ticklabels)
 
-    # --- All
-    draw(pivot, "Consensus across methods — all metrics", out_path)
-    outputs["all"] = str(out_path)
+    # X/Y ticks: show all
+    ax.set_xticks(np.arange(mat.shape[1]) + 0.5)
+    ax.set_yticks(np.arange(mat.shape[0]) + 0.5)
+    ax.set_xticklabels(mat.columns, rotation=45, ha="right", fontsize=8)
+    ax.set_yticklabels(mat.index.astype(str), rotation=0, fontsize=8)
+    ax.yaxis.set_major_locator(plt.FixedLocator(np.arange(mat.shape[0]) + 0.5))
+    ax.xaxis.set_major_locator(plt.FixedLocator(np.arange(mat.shape[1]) + 0.5))
 
-    return outputs
+    title = "Consensus across methods — all metrics"
+    if min_consensus > 1:
+        title += f" (threshold: ≥{min_consensus})"
+    ax.set_title(title, fontsize=11, pad=8)
+    ax.set_xlabel("")
+    ax.set_ylabel("")
+
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=400, bbox_inches="tight")
+    plt.close(fig)
+
+    return {"all": str(out_path)}
 
 # ---------------------------------------------------------------------
 # Core pipeline
@@ -559,25 +663,18 @@ def main(
         gam_path = analysis_dir / "gam_on_stats.tsv"
         ulm_path = analysis_dir / "ulm_on_stats.tsv"
 
-        summary_path = analysis_dir / "sensibility_summary_stats.tsv"
-
         print("  • Combining [RF, Sobol, GAM, ULM] for unified stats…")
-        _summarize_top_parameters_simple(
-            rf_df_or_path=rf_path if rf_path.is_file() else None,
-            sensitivity_df_or_path=sobol_path if sobol_path.is_file() else None,
-            gam_df_or_path=gam_path if gam_path.is_file() else None,
-            ulm_df_or_path=ulm_path if ulm_path.is_file() else None,
-            output_path=str(summary_path),
-            top_n=5,
-            overwrite=True,
-            n_methods_min=1,
-        )
 
-        plot_consensus_heatmaps_from_summary(
-            summary_tsv_or_df=summary_path,
-            output_dir=analysis_dir,
-            name="consensus_n_methods",
-            plot_format="pdf"
+        _run_consensus_grid(
+            analysis_dir=analysis_dir,
+            rf_path=rf_path,
+            sobol_path=sobol_path,
+            gam_path=gam_path,
+            ulm_path=ulm_path,
+            top_n_values=(3, 4, 5),
+            n_methods_min_values=(0, 1, 2, 3, 4, 5),
+            plot_format=figure_format,
+            overwrite=True,
         )
 
     print("[SENS] Done.")
