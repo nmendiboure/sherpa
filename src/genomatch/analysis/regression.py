@@ -177,149 +177,221 @@ def univar_lm(
 
 
 def gam_model(
-        params,
-        df_stats,
-        output_path,
-        n_splines=25,
-        spline_degree=3,
-        min_samples=20,
-        share_method="var"
+    params,
+    df_stats,
+    output_path,
+    n_splines: int = 25,
+    spline_degree: int = 3,
+    min_samples: int = 200,
+    share_method: str = "var",          # "var" or "delta_r2"
+    fit_mode: str = "fit",              # "fit" or "gridsearch"
+    lam_grid=None,                      # e.g. np.logspace(-3, 3, 15)
+    alpha: float = 0.05,
+    clip_share_var: bool = False,       # keep False if you want to see >1 when collinear
+    debug_terms: bool = False,
 ):
     """
-    Fit one GAM per response column and export a tidy importance table.
+    Fit one GAM per response (metric) and export a tidy table with per-parameter contributions.
 
-    Notes
-    -----
-    • The spline template is built **once** and reused, speeding up the loop.
-    • AIC & AICc are taken directly from `gam.statistics_`.
-    • BIC is added via the `bic_gam` helper above.
+    This version fixes the main robustness issues:
+    - No hard-coded "skip intercept" offsets: it *detects* intercept position from gam.terms.
+    - p-values, partial_dependence, and edof slices are aligned to the same term index.
+    - delta_r2 (if enabled) properly removes the predictor column and rebuilds terms.
+    - Optional lambda tuning via gridsearch (recommended for paper-grade robustness).
+
+    Parameters
+    ----------
+    params : list[str]
+        Predictor column names.
+    df_stats : pd.DataFrame
+        Data frame containing predictors + response metrics.
+    output_path : str
+        Where to save TSV results.
+    n_splines : int
+        Spline basis size (capacity).
+    spline_degree : int
+        Spline order (3 = cubic).
+    min_samples : int
+        Minimum rows required to fit a metric.
+    share_method : {"var","delta_r2"}
+        Importance type. "var" uses variance of partial dependence. "delta_r2" refits model without term.
+    fit_mode : {"fit","gridsearch"}
+        If "gridsearch", tune smoothing with lam_grid.
+    lam_grid : array-like or None
+        Lambda grid for gridsearch. If None, uses logspace(-3, 3, 15).
+    alpha : float
+        Significance threshold.
+    clip_share_var : bool
+        If True, clip share_var to [0,1]. Leave False to diagnose collinearity/overlap (can exceed 1).
+    debug_terms : bool
+        If True, prints term ordering per metric (useful once to validate intercept placement).
     """
 
-    def bic_gam(gam, X, y):
-        """
-        Compute Schwarz’ Bayesian Information Criterion for a **fitted** pyGAM.
+    def _is_intercept_term(term) -> bool:
+        name = term.__class__.__name__.lower()
+        if "intercept" in name:
+            return True
+        if getattr(term, "isintercept", False):
+            return True
+        # very defensive: some versions may represent intercept as a term with no coefficients
+        # but we don't rely on that unless needed
+        return False
 
-        Parameters
-        ----------
-        gam : pygam.LinearGAM
-            A model that has already been `.fit`.
-        X, y : ndarray
-            Data the model was fitted on (required for the log-likelihood).
+    def _fit_gam(terms, X, y):
+        gam = LinearGAM(terms)
+        if fit_mode.lower() == "gridsearch":
+            grid = lam_grid if lam_grid is not None else np.logspace(-3, 3, 15)
+            gam = gam.gridsearch(X, y, lam=grid, progress=False)
+        else:
+            gam = gam.fit(X, y)
+        return gam
 
-        Returns
-        -------
-        float
-            BIC value: lower ⇒ better balance between goodness-of-fit and parsimony.
+    df = df_stats.copy()
 
-        Notes
-        -----
-        BIC  =  k · ln(n)  −  2 · ln(L)
-        where
-            n   –  sample size,
-            k   –  effective degrees of freedom (trace of the smoother matrix),
-            lnL –  total log-likelihood.
-        """
+    # response columns = everything that is not a predictor
+    metrics = [c for c in df.columns if c not in params]
 
-        n, k = len(y), gam.statistics_['edof']  # sample size and effective parameters
-        ll = gam.loglikelihood(X, y).sum()  # total log-likelihood
-        return np.log(n) * k - 2 * ll  # classic BIC formula
+    if lam_grid is None:
+        lam_grid = np.logspace(-3, 3, 15)
 
+    results = []
 
-    # ------------------------------------------------------------------ #
-    # 0.  Identify response (metric) and predictor (param) columns
-    # ------------------------------------------------------------------ #
-    df        = df_stats.copy()
-    metrics   = [c for c in df.columns if c not in params]
+    p = len(params)
+    if p == 0:
+        raise ValueError("[GAM] params is empty.")
 
-    # ------------------------------------------------------------------ #
-    # 1.  Pre-build the additive spline template   f1 + f2 + ... + fp
-    # ------------------------------------------------------------------ #
-    terms_tpl = reduce(
+    # Pre-build the additive spline template for p predictors
+    # NOTE: intercept handling is internal to pyGAM; we do not assume its index.
+    terms_full = reduce(
         add,
-        [s(i, n_splines=n_splines, spline_order=spline_degree)
-         for i in range(len(params))]
+        [s(i, n_splines=n_splines, spline_order=spline_degree) for i in range(p)]
     )
 
-    results = []  # will become our final DataFrame
-
-    # ------------------------------------------------------------------ #
-    # 2.  Loop over each response (“metric”) and fit a GAM
-    # ------------------------------------------------------------------ #
     for metric in metrics:
+        dfx = df[[metric] + params].replace([np.inf, -np.inf], np.nan).dropna()
 
-        # a.  Drop rows where either the metric or any predictor is NA
-        dfx = df[[metric] + params].dropna()
+        if len(dfx) < min_samples:
+            continue
 
-        # b.  Ensure enough rows to identify the model
-        needed = n_splines * len(params) + 1
-        if len(dfx) < max(min_samples, needed):
-            continue  # skip this metric → too little data
+        X = dfx[params].values
+        y = dfx[metric].values
 
-        # c.  Fit the model
-        X, y = dfx[params].values, dfx[metric].values
-        gam  = LinearGAM(terms_tpl).fit(X, y)
+        # Fit
+        gam = _fit_gam(terms_full, X, y)
 
-        # d.  Global diagnostics
+        # Term ordering + intercept detection (robust)
+        non_intercept_term_ids = [i for i, t in enumerate(gam.terms) if not _is_intercept_term(t)]
+
+        if debug_terms:
+            print(f"[GAM] Metric={metric} | terms:")
+            for i, t in enumerate(gam.terms):
+                print(f"  - idx={i:2d}  {t.__class__.__name__:<20s}  n_coefs={getattr(t,'n_coefs',None)}")
+            print(f"[GAM] non-intercept term ids = {non_intercept_term_ids}")
+
+        # We expect exactly one term per predictor (additive splines)
+        if len(non_intercept_term_ids) != p:
+            raise RuntimeError(
+                f"[GAM] Term mismatch for metric={metric}: "
+                f"{len(non_intercept_term_ids)} non-intercept terms but {p} params. "
+                f"Cannot safely map terms to params."
+            )
+
+        # Predictions + global diagnostics
         y_hat = gam.predict(X)
-        r2    = r2_score(y, y_hat)
-        aic   = gam.statistics_['AIC']
-        aicc  = gam.statistics_['AICc']
-        bic   = bic_gam(gam, X, y)
+        r2 = float(r2_score(y, y_hat))
 
-        var_yhat = np.var(y_hat, ddof=1)       # total variance of prediction
+        stats = gam.statistics_
+        aic = float(stats.get("AIC", np.nan))
+        aicc = float(stats.get("AICc", np.nan))
 
-        # Helpers to map coefficients → variable
-        coef_idx = np.cumsum([0] + [t.n_coefs for t in gam.terms])
+        # Robust BIC
+        # BIC = ln(n)*k - 2*lnL, with k=edof (effective parameters)
+        n = len(y)
+        k = float(stats.get("edof", np.nan))
+        try:
+            ll = float(np.sum(gam.loglikelihood(X, y)))
+        except Exception:
+            ll = np.nan
+        bic = (np.log(n) * k - 2.0 * ll) if np.isfinite(k) and np.isfinite(ll) else np.nan
 
-        # ------------------------------------------------------------------ #
-        # 3.  Loop over each predictor and measure its own contribution
-        # ------------------------------------------------------------------ #
+        var_yhat = float(np.var(y_hat, ddof=1))
+        if not np.isfinite(var_yhat) or var_yhat <= 0:
+            continue
+
+        # Coefficient boundaries per term (same order as gam.terms)
+        coef_boundaries = np.cumsum([0] + [t.n_coefs for t in gam.terms])
+
+        p_values = stats.get("p_values", None)
+        edof_per_coef = stats.get("edof_per_coef", None)
+
         for j, param in enumerate(params):
-            pval = gam.statistics_['p_values'][j + 1]        # skip intercept
-            idx0, idx1 = coef_idx[j], coef_idx[j + 1]
-            edof_j = gam.statistics_['edof_per_coef'][idx0: idx1].sum()
+            term_idx = non_intercept_term_ids[j]
 
-            # ---- 3a. Share of variance (fast) ------------------------- #
-            share_var = (np.var(gam.partial_dependence(j, X=X), ddof=1)
-                         / var_yhat)
+            # p-value for that term
+            if p_values is None or len(p_values) <= term_idx:
+                pval = np.nan
+            else:
+                pval = float(p_values[term_idx])
 
-            # ---- 3b. Share via ΔR² (slow but strict) ------------------ #
-            if share_method.lower() in ("deltaR2", "deltar2", "dr2"):
-                other_terms = reduce(
+            # EDOF for that term = sum of edof_per_coef slice
+            idx0, idx1 = coef_boundaries[term_idx], coef_boundaries[term_idx + 1]
+            if edof_per_coef is None or len(edof_per_coef) < idx1:
+                edof_j = np.nan
+            else:
+                edof_j = float(np.sum(edof_per_coef[idx0:idx1]))
+
+            # Share of variance from partial dependence of that term
+            # (partial_dependence expects term index in gam.terms space)
+            pd_j = gam.partial_dependence(term_idx, X=X)
+            share_var = float(np.var(pd_j, ddof=1) / var_yhat)
+
+            if clip_share_var:
+                share_var = max(min(share_var, 1.0), 0.0)
+
+            # Strict share via delta R^2 (refit without this predictor)
+            if str(share_method).lower() in ("deltar2", "delta_r2", "dr2"):
+                X_minus = np.delete(X, j, axis=1)
+
+                terms_minus = reduce(
                     add,
-                    [s(k, n_splines=n_splines, spline_order=spline_degree)
-                     for k in range(len(params)) if k != j]
+                    [s(i, n_splines=n_splines, spline_order=spline_degree) for i in range(p - 1)]
                 )
-                r2_minus = LinearGAM(other_terms).fit(X, y).score(X, y)
+                gam_minus = _fit_gam(terms_minus, X_minus, y)
+                r2_minus = float(gam_minus.score(X_minus, y))
                 share_delta_r2 = max(r2 - r2_minus, 0.0)
-            else:  # default “var” path
+            else:
                 share_delta_r2 = np.nan
 
-            # ---- 3c.  Save the row ------------------------------------ #
             results.append({
-                "metric"        : metric,
-                "param"         : param,
-                "r2_tot"        : round(r2, 4),
-                "share_var"     : round(share_var, 4),
-                "share_delta_r2": round(share_delta_r2, 4),
-                "p_value"       : round(pval, 6),
-                "signif"        : pval < 0.05,
-                "edof"          : round(edof_j, 2),
-                "n_spl"         : n_splines,
-                "degree"        : spline_degree,
-                "AIC"           : round(aic, 1),
-                "BIC"           : round(bic, 1),
-            })
+                "metric": metric,
+                "param": param,
 
+                "r2_tot": round(r2, 6),
+
+                "share_var": round(share_var, 6),
+                "share_delta_r2": round(share_delta_r2, 6) if np.isfinite(share_delta_r2) else np.nan,
+
+                "p_value": round(pval, 12) if np.isfinite(pval) else np.nan,
+                "signif": bool(np.isfinite(pval) and (pval < alpha)),
+
+                "edof": round(edof_j, 4) if np.isfinite(edof_j) else np.nan,
+                "n_spl": int(n_splines),
+                "degree": int(spline_degree),
+
+                "AIC": round(aic, 6) if np.isfinite(aic) else np.nan,
+                "AICc": round(aicc, 6) if np.isfinite(aicc) else np.nan,
+                "BIC": round(bic, 6) if np.isfinite(bic) else np.nan,
+
+                # super useful to debug "is mapping stable?"
+                "term_idx": int(term_idx),
+            })
 
     if not results:
         print("[GAM] No valid data for GAM regression. Skipping.")
         return
 
+    out = (pd.DataFrame(results)
+           .sort_values(["metric", "share_var", "share_delta_r2"], ascending=[True, False, False]))
 
-    (pd.DataFrame(results)
-        .sort_values(["metric", "share_var", "share_delta_r2"],
-                     ascending=[True, False, False])
-        .to_csv(output_path, sep="\t", index=False))
-
+    out.to_csv(output_path, sep="\t", index=False)
     print(f"[GAM] Results saved to {output_path}")
