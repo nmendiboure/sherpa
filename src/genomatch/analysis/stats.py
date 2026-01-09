@@ -781,7 +781,7 @@ def main(
 
 
 if __name__ == "__main__":
-    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-12-18-18-18-27"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/2025-12-08-15-00-28"
     # BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/M5-2025-12-22-Nano"
     OUTPUT_DIR = None
 
