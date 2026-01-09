@@ -12,7 +12,8 @@ from matplotlib.colors import ListedColormap, BoundaryNorm
 
 import genomatch.analysis.regression as reg
 import genomatch.analysis.rf_importance as rf
-import genomatch.analysis.sobol as sobol
+import genomatch.analysis.global_indices as gi
+import genomatch.utils as utils
 
 
 # ---------------------------------------------------------------------
@@ -638,19 +639,13 @@ def main(
         sens_out = analysis_dir / "sobol_delta_range_ratio.tsv"
 
         print(f"[SENS] Running Sobol sensitivity on unified aggregated stats → {sens_out}")
-        sobol.compute_sensitivity_indices(
+        gi.compute_sensitivity_indices(
             df=df_stats,
             param_cols=param_cols,
             metric_cols=metric_cols,
-            output_path=str(sens_out),
-        )
-
-    # ------------------------------------------------------------------
-    # Delta (placeholder)
-    # ------------------------------------------------------------------
-    if do_delta:
-        # Not wired yet; reserved for future Borgonovo Delta implementation.
-        print("[SENS][Delta] Delta sensitivity is not implemented yet. Skipping.")
+            output_path=str(analysis_dir / "sens_indices"),
+            df_params=utils.DF_PARAMS,
+    )
 
     # ------------------------------------------------------------------
     # Cross-method impact summary (unified)
@@ -687,7 +682,7 @@ def main(
 if __name__ == "__main__":
 
     # Example usage: edit these constants and run the script.
-    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2025-12-18-18-18-27"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/2025-12-08-15-00-28"
 
     # Where stats.py wrote its outputs
     STATS_DIR = BATCH_DIR + "/analysis/statistics"
@@ -707,12 +702,11 @@ if __name__ == "__main__":
         figure_format               = FIGURE_FORMAT,
 
         # toggles
-        do_sobol                    = False,
+        do_sobol                    = True,
         do_ulm                      = False,
-        do_gam                      = True,
+        do_gam                      = False,
         do_rf_importance            = False,
-        do_delta                    = False,
-        do_summarize_impact         = True,
+        do_summarize_impact         = False,
 
         # RF knobs
         rf_n_estimators             = 600,
