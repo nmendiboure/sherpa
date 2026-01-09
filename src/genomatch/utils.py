@@ -33,30 +33,34 @@ COMM = MPI.COMM_WORLD
 RANK = COMM.Get_rank()
 SIZE = COMM.Get_size()
 
-DF_PARAMS = pd.DataFrame(
-    [
-        # -------- name ---------------     type        min             max             step --------
-        ("capture_every",                   "int",      10.0,           200.0,          10.0),
-        ("cis_window",                      "int",      50_000.0,       400_000.0,      25_000.0),
-        ("gamma_k",                         "int",      2.0,            4.0,            1.0),
-        ("gamma_theta",                     "int",      200.0,          500.0,          50.0),
-        ("kext",                            "float",    1.0e-3,         0.9,            1.0e-4),
-        ("kjump",                           "float",    1.0e-4,         1.0e-1,         1.0e-5),
-        ("koff1",                           "float",    1.0e-4,         1.0e-1,         1.0e-5),
-        ("koff2",                           "float",    1.0e-4,         1.0e-1,         1.0e-5),
-        ("kon",                             "float",    1.0e-4,         1.0e-1,         1.0e-5),
-        ("kre",                             "float",    1.0e-4,         1.0e-1,         1.0e-5),
-        ("mismatch_gap",                    "int",      1.0,            10.0,           1.0),
-        ("n_cells",                         "int",      1.0,            10_000.0,       100.0),
-        ("n_rad54",                         "int",      1.0,            40.0,           1.0),
-        ("n_rdh54",                         "int",      0.0,            40.0,           1.0),
-        ("n_timepoints",                    "int",      1000.0,         100_000.0,    100.0),
-        ("rad54_footprint",                 "int",      1.0,            15.0,           1.0),
-        ("reset_lvl",                       "int",      0.0,            2.0,            1.0),
-        ("seed_zero",                       "int",      0.0,            100_000.0,      1.0),
-    ],
-    columns=["param", "type", "min", "max", "step"],
-).set_index("param")
+DF_PARAMS = (
+    pd.DataFrame(
+        [
+            # -------- name ---------------     type        min             max             step       cat  --------
+            ("capture_every",                   "int",      10.0,           200.0,          10.0,      "discrete"),
+            ("cis_window",                      "int",      50_000.0,       400_000.0,      25_000.0,  "discrete"),
+            ("gamma_k",                         "int",      2.0,            4.0,            1.0,       "discrete"),
+            ("gamma_theta",                     "int",      200.0,          500.0,          50.0,      "discrete"),
+            ("kext",                            "float",    1.0e-3,         0.9,            1.0e-4,    "continuous"),
+            ("kjump",                           "float",    1.0e-4,         1.0e-1,         1.0e-5,    "continuous"),
+            ("koff1",                           "float",    1.0e-4,         1.0e-1,         1.0e-5,    "continuous"),
+            ("koff2",                           "float",    1.0e-4,         1.0e-1,         1.0e-5,    "continuous"),
+            ("kon",                             "float",    1.0e-4,         1.0e-1,         1.0e-5,    "continuous"),
+            ("kre",                             "float",    1.0e-4,         1.0e-1,         1.0e-5,    "continuous"),
+            ("mismatch_gap",                    "int",      1.0,            10.0,           1.0,       "discrete"),
+            ("n_cells",                         "int",      1.0,            10_000.0,       100.0,     "discrete"),
+            ("n_rad54",                         "int",      1.0,            40.0,           1.0,       "discrete"),
+            ("n_rdh54",                         "int",      0.0,            40.0,           1.0,       "discrete"),
+            ("n_timepoints",                    "int",      1000.0,         100_000.0,      100.0,     "discrete"),
+            ("rad54_footprint",                 "int",      1.0,            15.0,           1.0,       "discrete"),
+            ("reset_lvl",                       "int",      0.0,            2.0,            1.0,       "categorical"),
+            ("seed_zero",                       "int",      0.0,            100_000.0,      1.0,       "categorical"),
+        ],
+        columns=["param", "type", "min", "max", "step", "cat"],
+    )
+    .set_index("param")
+    .sort_index()
+)
 
 
 
