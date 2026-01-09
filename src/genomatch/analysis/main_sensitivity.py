@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Dict, Tuple, Optional, List, Sequence
+from typing import Dict, Tuple, Optional, List, Sequence, Union
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -19,6 +19,8 @@ import genomatch.utils as utils
 # ---------------------------------------------------------------------
 # Small helpers
 # ---------------------------------------------------------------------
+
+PathLike = Union[str, Path]
 
 
 def _detect_changing_params(df_params: pd.DataFrame) -> Dict[str, List[float]]:
@@ -67,220 +69,266 @@ def _pick_metrics(
     return metrics
 
 
-def _find_subsample_file(stats_dir: Path) -> Tuple[Optional[Path], Optional[int]]:
+def _maybe_read_tsv(path: Optional[PathLike], name: str) -> Optional[pd.DataFrame]:
+    """Read a TSV if it exists, else return None."""
+    if path is None:
+        return None
+    p = Path(path)
+    if not p.is_file():
+        print(f"[SENS] :: [INFO ] : {name} not found -> None ({p})")
+        return None
+    try:
+        return pd.read_csv(p, sep="\t")
+    except Exception as e:
+        print(f"[SENS] :: [WARN ] : Could not read {name} ({p}): {e}")
+        return None
+
+
+def _top_rank_table(
+    df: Optional[pd.DataFrame],
+    method: str,
+    value_col: str,
+    top_n: int,
+    higher_is_better: bool = True,
+) -> Optional[pd.DataFrame]:
     """
-    Find a sub-sampled long-format file produced by stats.py.
+    From a (metric,param,value_col) table, keep top_n per metric and assign ranks.
 
-    Expected pattern:
-        subsampled_{s}_individual_stats.tsv
-
-    where:
-        - {s} is an integer (approx. cells per UID).
-
-    Returns
-    -------
-    path : Path | None
-        First matching file, or None if not found.
-    s    : int | None
-        Parsed sub-sample size if it can be extracted from filename,
-        otherwise None.
+    Returns: metric, param, <method>_value, <method>_rank
     """
-    pattern = "subsampled_*_individual_stats.tsv"
-    matches = sorted(stats_dir.glob(pattern))
-    if not matches:
-        return None, None
+    if df is None or df.empty:
+        return None
+    needed = {"metric", "param", value_col}
+    if not needed.issubset(df.columns):
+        print(f"[SENS] :: [WARN ] : {method} missing columns {sorted(needed)} -> skipping")
+        return None
 
-    path = matches[0]
-    name = path.name
+    rows = []
+    for metric, g in df.groupby("metric", dropna=False):
+        g2 = g.dropna(subset=["param", value_col]).copy()
+        if g2.empty:
+            continue
 
-    # Expected: subsampled_{s}_individual_stats.tsv
-    parts = name.split("_")
-    s_val: Optional[int] = None
-    if len(parts) >= 2:
-        try:
-            s_val = int(parts[1])
-        except ValueError:
-            s_val = None
+        g2 = g2.sort_values(value_col, ascending=not higher_is_better).head(top_n)
+        g2[f"{method}_rank"] = np.arange(1, len(g2) + 1, dtype=int)
+        g2.rename(columns={value_col: f"{method}_value"}, inplace=True)
+        rows.append(g2[["metric", "param", f"{method}_value", f"{method}_rank"]])
 
-    return path, s_val
-
-def _summarize_top_parameters_simple(
-    rf_df_or_path,
-    sensitivity_df_or_path,
-    gam_df_or_path=None,
-    ulm_df_or_path=None,
-    output_path: str | None = None,
-    top_n: int = 5,
-    aggr_to_exclude: List[str] = None,
-    overwrite: bool = False,
-    n_methods_min: int = 4,
-) -> bool:
-    """
-    Minimal consensus summary across methods.
-    - RF:    importance_rel         -> 'rf'
-    - Sobol: sobol_first_order_index-> 'sobol'
-    - Delta: delta_borgonovo        -> 'delta'
-    - Range: range_ratio            -> 'range'
-    - GAM:   share_var or share_delta_r2 -> 'gam' (prefer share_var)
-    - ULM:   r2_adj                 -> 'ulm'
-    """
-
-    def _load(obj, name):
-        if obj is None:
-            return None
-        if isinstance(obj, pd.DataFrame):
-            return obj.copy()
-        p = Path(str(obj))
-        if not p.exists():
-            print(f"[WARN] {name} not found: {p}")
-            return None
-        try:
-            return pd.read_csv(p, sep="\t")
-        except Exception as e:
-            print(f"[WARN] Could not read {name} at {p}: {e}")
-            return None
-
-    def _get_top_params(df, method_col, value_col, ascending=False):
-        top_records = []
-        for metric, group in df.groupby("metric"):
-            sorted_group = group.sort_values(by=value_col, ascending=ascending).head(top_n)
-            for _, row in sorted_group.iterrows():
-                top_records.append((metric, row["param"], row[value_col]))
-        return pd.DataFrame(top_records, columns=["metric", "param", method_col])
-
-    rf   = _load(rf_df_or_path, "RF")
-    sens = _load(sensitivity_df_or_path, "Sensitivity")
-    gam  = _load(gam_df_or_path, "GAM")
-    ulm  = _load(ulm_df_or_path, "ULM")
-
-    # --- Extract top N by method ---
-    rf_top      = _get_top_params(rf,   "rf_importance", "importance_rel")
-    sobol_top   = _get_top_params(sens, "sobol", "sobol_first_order_index")
-    delta_top   = _get_top_params(sens, "delta", "delta_borgonovo")
-    range_top   = _get_top_params(sens, "range_ratio", "range_ratio")
-    gam_top     = _get_top_params(gam,  "gam_var", "share_var" if "share_var" in gam.columns else "share_delta_r2")
-    ulm_top     = _get_top_params(ulm,  "ulm_r2_adj", "r2_adj" if "r2_adj" in ulm.columns else "r2")
-
-    # --- Merge all ---
-    df_all = rf_top.merge(sobol_top,    on=["metric", "param"], how="outer")
-    df_all = df_all.merge(delta_top,    on=["metric", "param"], how="outer")
-    df_all = df_all.merge(range_top,    on=["metric", "param"], how="outer")
-    df_all = df_all.merge(gam_top,      on=["metric", "param"], how="outer")
-    df_all = df_all.merge(ulm_top,      on=["metric", "param"], how="outer")
-
-    metrics_col = [c for c in df_all.columns if c not in ("metric", "param")]
-
-    if aggr_to_exclude is not None and len(aggr_to_exclude) > 0:
-        # Exclude unwanted aggregate metrics
-        df_all = df_all[~df_all["metric"].str.contains('|'.join(aggr_to_exclude))]
-
-    df_all = (
-        df_all
-        .groupby(["metric", "param"], as_index=False)
-        .agg({
-            "rf_importance":    "max",
-            "sobol":            "max",
-            "delta":            "max",
-            "range_ratio":      "max",
-            "gam_var":          "max",
-            "ulm_r2_adj":       "max"
-        })
-    )
-
-    # Count how many methods contributed
-    df_all["n_methods"] = df_all[metrics_col].notna().sum(axis=1)
-    df_all = df_all[df_all["n_methods"] > n_methods_min]
-
-    # Rename column for consistency
-    df_all.rename(columns={"metric_normalized": "metric"}, inplace=True)
-
-    # Sort by metric then by consensus rank
-    df_all = df_all.sort_values(
-        by=["metric", "n_methods"] + metrics_col,
-        ascending=[True, False] + [False] * len(metrics_col)
-    )
-
-    # Save to file if output_path is provided
-    if output_path:
-        output_path = Path(output_path)
-        if not output_path.parent.exists():
-            output_path.parent.mkdir(parents=True, exist_ok=True)
-        if output_path.exists() and not overwrite:
-            print(f"[INFO ] Summary already exists at {output_path} → skipping write.")
-            return False
-        df_all.to_csv(output_path, sep="\t", index=False)
-        print(f"[INFO ] Summary written to {output_path}")
-
-    return True
+    if not rows:
+        return None
+    return pd.concat(rows, ignore_index=True)
 
 
-def _run_consensus_grid(
+def summarize_consensus_from_paths(
     *,
-    analysis_dir: Path,
-    rf_path: Path,
-    sobol_path: Path,
-    gam_path: Path,
-    ulm_path: Path,
-    top_n_values: Sequence[int] = (3, 4, 5),
-    n_methods_min_values: Sequence[int] = (0, 1, 2, 3, 4, 5, 6),
-    plot_format: str = "pdf",
-    overwrite: bool = True,
+    rf_path: Optional[PathLike] = None,
+    delta_path: Optional[PathLike] = None,
+    sobol_proxy_path: Optional[PathLike] = None,
+    range_ratio_path: Optional[PathLike] = None,
+    gam_path: Optional[PathLike] = None,
+    ulm_path: Optional[PathLike] = None,
+    output_path: Optional[PathLike] = None,
+    top_n: int = 5,
+    n_methods_min: int = 4,   # keep rows with >= this number of methods
+    overwrite: bool = False,
+    aggr_to_exclude: Optional[List[str]] = None,
+) -> pd.DataFrame:
+    """
+    Robust consensus summary across methods using per-method ranks (comparable across methods).
+
+    Expected files:
+      - RF:          metric, param, importance_rel (higher better)
+      - Delta:       metric, param, delta_borgonovo (higher better)
+      - Sobol proxy: metric, param, sobol_first_order_index (higher better)
+      - Range ratio: metric, param, range_ratio (higher better)
+      - GAM:         metric, param, share_var or share_delta_r2 (higher better)
+      - ULM:         metric, param, r2_adj or r2 (higher better)
+
+    Output columns:
+      - metric, param
+      - per-method value + rank (for included top_n)
+      - n_methods
+      - mean_rank (lower is better)
+    """
+
+    def _exclude_metrics(df: Optional[pd.DataFrame]) -> Optional[pd.DataFrame]:
+        if df is None or df.empty or not aggr_to_exclude:
+            return df
+        m = df["metric"].astype(str)
+        mask = np.zeros(len(df), dtype=bool)
+        for pat in aggr_to_exclude:
+            mask |= m.str.contains(str(pat), regex=False, na=False)
+        return df.loc[~mask].copy()
+
+    if top_n <= 0:
+        raise ValueError(f"top_n must be > 0, got {top_n}")
+    if n_methods_min < 0:
+        raise ValueError(f"n_methods_min must be >= 0, got {n_methods_min}")
+
+    # --- Load (missing paths -> None) ---
+    rf   = _exclude_metrics(_maybe_read_tsv(rf_path, "RF"))
+    delt = _exclude_metrics(_maybe_read_tsv(delta_path, "Delta Borgonovo"))
+    sob  = _exclude_metrics(_maybe_read_tsv(sobol_proxy_path, "Sobol proxy"))
+    rr   = _exclude_metrics(_maybe_read_tsv(range_ratio_path, "Range ratio"))
+    gam  = _exclude_metrics(_maybe_read_tsv(gam_path, "GAM"))
+    ulm  = _exclude_metrics(_maybe_read_tsv(ulm_path, "ULM"))
+
+    # --- Build per-method top tables ---
+    tables = []
+
+    t = _top_rank_table(rf,   "rf",    "importance_rel",          top_n, higher_is_better=True)
+    if t is not None: tables.append(t)
+
+    t = _top_rank_table(delt, "delta", "delta_borgonovo",         top_n, higher_is_better=True)
+    if t is not None: tables.append(t)
+
+    t = _top_rank_table(sob,  "sobol", "s1_proxy", top_n, higher_is_better=True)
+    if t is not None: tables.append(t)
+
+    t = _top_rank_table(rr,   "range", "range_ratio",             top_n, higher_is_better=True)
+    if t is not None: tables.append(t)
+
+    if gam is not None and not gam.empty:
+        gam_col = "share_var" if "share_var" in gam.columns else ("share_delta_r2" if "share_delta_r2" in gam.columns else None)
+        if gam_col is None:
+            print("[SENS] :: [WARN ] : GAM has no share_var/share_delta_r2 -> skipping")
+        else:
+            t = _top_rank_table(gam, "gam", gam_col, top_n, higher_is_better=True)
+            if t is not None: tables.append(t)
+
+    if ulm is not None and not ulm.empty:
+        ulm_col = "r2_adj" if "r2_adj" in ulm.columns else ("r2" if "r2" in ulm.columns else None)
+        if ulm_col is None:
+            print("[SENS] :: [WARN ] : ULM has no r2_adj/r2 -> skipping")
+        else:
+            t = _top_rank_table(ulm, "ulm", ulm_col, top_n, higher_is_better=True)
+            if t is not None: tables.append(t)
+
+    if not tables:
+        print("[SENS] :: [WARN ] : No input tables available -> empty consensus.")
+        return pd.DataFrame()
+
+    # --- Merge wide on (metric,param) ---
+    df_all = tables[0]
+    for t in tables[1:]:
+        df_all = df_all.merge(t, on=["metric", "param"], how="outer")
+
+    rank_cols = [c for c in df_all.columns if c.endswith("_rank")]
+    df_all["n_methods"] = df_all[rank_cols].notna().sum(axis=1).astype(int)
+    df_all["mean_rank"] = df_all[rank_cols].mean(axis=1, skipna=True)
+
+    # Filter
+    df_all = df_all[df_all["n_methods"] >= int(n_methods_min)].copy()
+
+    # Sort by strongest consensus then best mean rank
+    df_all = df_all.sort_values(
+        by=["metric", "n_methods", "mean_rank"],
+        ascending=[True, False, True],
+    )
+
+    # --- Write optional ---
+    if output_path is not None:
+        outp = Path(output_path)
+        outp.parent.mkdir(parents=True, exist_ok=True)
+        if outp.exists() and not overwrite:
+            print(f"[SENS] :: [INFO ] : {outp} exists -> skip (overwrite=False)")
+        else:
+            df_all.to_csv(outp, sep="\t", index=False)
+            print(f"[SENS] :: [INFO ] : wrote {outp}")
+
+    return df_all
+
+
+def run_consensus_grid(
+    *,
+    analysis_dir            : Path,
+    rf_path                 : Path,
+    delta_path              : Path,
+    sobol_proxy_path        : Path,
+    range_ratio_path        : Path,
+    gam_path                : Path,
+    ulm_path                : Path,
+    top_n_values            : Sequence[int] = (3, 4, 5),
+    n_methods_min_values    : Sequence[int] = (0, 1, 2, 3, 4, 5, 6),
+    plot_format             : str = "pdf",
+    overwrite               : bool = True,
 ) -> None:
     """
-    Generate summary TSV + consensus heatmap for a grid of (top_n, n_methods_min).
+    Generate summary TSV + consensus heatmaps for a grid of (top_n, n_methods_min).
 
     Output files:
-      - sensibility_summary_stats_top{top_n}_min{nmin}.tsv
-      - consensus_n_methods_top{top_n}_min{nmin}.{plot_format}
+      - analysis_dir/consensus_summaries/sensibility_summary_stats_top{top_n}_min{nmin}.tsv
+      - analysis_dir/plots/consensus_n_methods_top{top_n}_min{nmin}.{plot_format}
     """
 
     analysis_dir = Path(analysis_dir)
     analysis_dir.mkdir(parents=True, exist_ok=True)
 
-    def maybe(p: Path) -> Path | None:
-        return p if p is not None and p.is_file() else None
+    summary_dir = analysis_dir / "consensus_summaries"
+    plots_dir   = analysis_dir / "plots"
+    summary_dir.mkdir(parents=True, exist_ok=True)
+    plots_dir.mkdir(parents=True, exist_ok=True)
 
-    rf_in = maybe(rf_path)
-    sobol_in = maybe(sobol_path)
-    gam_in = maybe(gam_path)
-    ulm_in = maybe(ulm_path)
+    def maybe(p: Optional[Path]) -> Optional[Path]:
+        if p is None:
+            return None
+        p = Path(p)
+        return p if p.is_file() else None
 
-    if all(x is None for x in (rf_in, sobol_in, gam_in, ulm_in)):
+    # Resolve once (avoid repeating filesystem checks inside loops)
+    paths: Dict[str, Optional[Path]] = {
+        "rf_path"          : maybe(rf_path),
+        "delta_path"       : maybe(delta_path),
+        "sobol_proxy_path" : maybe(sobol_proxy_path),
+        "range_ratio_path" : maybe(range_ratio_path),
+        "gam_path"         : maybe(gam_path),
+        "ulm_path"         : maybe(ulm_path),
+    }
+
+    # Require at least one file to exist
+    if all(v is None for v in paths.values()):
         raise FileNotFoundError(
-            "No input files found among RF/Sobol/GAM/ULM. "
+            "No input files found among RF/Delta/SobolProxy/RangeRatio/GAM/ULM. "
             "Cannot build consensus summaries."
         )
 
+    # Optional: log what will be used
+    used = [k for k, v in paths.items() if v is not None]
+    missing = [k for k, v in paths.items() if v is None]
+    print(f"[SENS] Consensus grid inputs found: {used}")
+    if missing:
+        print(f"[SENS] Consensus grid inputs missing (ignored): {missing}")
+
     for top_n in top_n_values:
-        if top_n <= 0:
+        if int(top_n) <= 0:
             raise ValueError(f"Invalid top_n: {top_n}")
 
         for nmin in n_methods_min_values:
-            if nmin < 0:
+            if int(nmin) < 0:
                 raise ValueError(f"Invalid n_methods_min: {nmin}")
 
-            tag = f"top{top_n}_min{nmin}"
+            tag = f"top{int(top_n)}_min{int(nmin)}"
 
-            summary_dir = analysis_dir / "consensus_summaries"
-            summary_dir.mkdir(parents=True, exist_ok=True)
             summary_path = summary_dir / f"sensibility_summary_stats_{tag}.tsv"
 
-            _summarize_top_parameters_simple(
-                rf_df_or_path=rf_in,
-                sensitivity_df_or_path=sobol_in,
-                gam_df_or_path=gam_in,
-                ulm_df_or_path=ulm_in,
-                output_path=str(summary_path),
-                top_n=top_n,
-                overwrite=overwrite,
-                n_methods_min=nmin,
+            summarize_consensus_from_paths(
+                rf_path             = paths["rf_path"],
+                delta_path          = paths["delta_path"],
+                sobol_proxy_path    = paths["sobol_proxy_path"],
+                range_ratio_path    = paths["range_ratio_path"],
+                gam_path            = paths["gam_path"],
+                ulm_path            = paths["ulm_path"],
+                output_path         = summary_path,
+                top_n               = int(top_n),
+                n_methods_min       = int(nmin),
+                overwrite           = overwrite,
             )
 
             _plot_consensus_heatmaps(
-                summary_tsv_or_df=summary_path,
-                output_dir=analysis_dir / "plots",
-                name=f"consensus_n_methods_{tag}",
-                plot_format=plot_format,
+                summary_tsv_or_df = summary_path,
+                output_dir        = plots_dir,
+                name              = f"consensus_n_methods_{tag}",
+                plot_format       = plot_format,
             )
 
 # ---------------------------------------------------------------------
@@ -642,7 +690,7 @@ def main(
             df=df_stats,
             param_cols=param_cols,
             metric_cols=metric_cols,
-            output_path=str(analysis_dir / "sens_indices"),
+            output_path=str(analysis_dir),
             df_params=utils.DF_PARAMS,
     )
 
@@ -652,17 +700,21 @@ def main(
     if do_summarize_impact:
         print("[SENS] Summarizing impact across methods (unified)…")
 
-        rf_path = analysis_dir / "rf_importance.tsv"
-        sobol_path = analysis_dir / "sobol_delta_range_ratio.tsv"
-        gam_path = analysis_dir / "gam_on_stats.tsv"
-        ulm_path = analysis_dir / "ulm_on_stats.tsv"
+        rf_path             = analysis_dir / "rf_importance.tsv"
+        delta_path          = analysis_dir / "delta_borgonovo.tsv"
+        sobol_proxy_path    = analysis_dir / "sobol_proxy.tsv"
+        range_ratio_path    = analysis_dir / "range_ratio.tsv"
+        gam_path            = analysis_dir / "gam_on_stats.tsv"
+        ulm_path            = analysis_dir / "ulm_on_stats.tsv"
 
         print("  • Combining [RF, Sobol, GAM, ULM] for unified stats…")
 
-        _run_consensus_grid(
+        run_consensus_grid(
             analysis_dir=analysis_dir,
             rf_path=rf_path,
-            sobol_path=sobol_path,
+            delta_path=delta_path,
+            sobol_proxy_path=sobol_proxy_path,
+            range_ratio_path=range_ratio_path,
             gam_path=gam_path,
             ulm_path=ulm_path,
             top_n_values=(3, 4, 5),
@@ -704,8 +756,8 @@ if __name__ == "__main__":
         do_ulm                      = False,
         do_gam                      = False,
         do_rf_importance            = False,
-        do_global_indices           = True,
-        do_summarize_impact         = False,
+        do_global_indices           = False,
+        do_summarize_impact         = True,
 
         # RF knobs
         rf_n_estimators             = 600,
