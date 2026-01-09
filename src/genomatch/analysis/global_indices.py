@@ -65,7 +65,7 @@ def _make_groups(
     df_params: pd.DataFrame,
     n_bins: int = 10,
     min_bin_size: int = 30,
-    max_levels_as_levels: int = 12,
+    max_levels_as_levels: int = 10,
 ) -> Tuple[pd.Series, Dict[str, object]]:
     """
     Create grouping labels for a parameter, using DF_PARAMS['cat']:
@@ -174,7 +174,8 @@ def compute_delta_borgonovo(
 
             labels, diag = _make_groups(
                 dfx[param], param, df_params,
-                n_bins=n_bins, min_bin_size=min_bin_size
+                n_bins=n_bins,
+                min_bin_size=min_bin_size
             )
             dfx = dfx.assign(_bin=labels)
 
@@ -445,14 +446,3 @@ def compute_sensitivity_indices(
         )
         df_sp.to_csv(os.path.join(out_dir, "sobol_proxy.tsv"), sep="\t", index=False)
         out_tables.append(df_sp)
-
-    # merged view (outer join on metric,param only)
-    merged = None
-    for t in out_tables:
-        if merged is None:
-            merged = t
-        else:
-            merged = merged.merge(t, on=["metric", "param"], how="outer")
-
-    if merged is not None:
-        merged.to_csv(os.path.join(out_dir, "merged.tsv"), sep="\t", index=False)
