@@ -38,7 +38,7 @@ ERROR = 4
 
 
 
-def sanitize_param(k, v):
+def _sanitize_param(k, v):
     if k in ut.DF_PARAMS.index:
         if ut.DF_PARAMS.loc[k, "type"] == "int":
             return int(v)
@@ -47,11 +47,143 @@ def sanitize_param(k, v):
     return v
 
 
+def _u_to_index(u: float, m: int) -> int:
+    """Map u in [0, 1) to an index in [0, m-1] without bias."""
+    # Sobol should be in [0,1), but be defensive
+    if u <= 0.0:
+        return 0
+    if u >= 1.0:
+        u = np.nextafter(1.0, 0.0)
+    idx = int(u * m)
+    return min(max(idx, 0), m - 1)
+
+
+def _build_balanced_index_stream(m: int, n: int, rng: np.random.Generator) -> np.ndarray:
+    """
+    Create a length-n index stream with near-uniform counts over 0..m-1.
+    Example: if n=1000, m=10 -> each level appears ~100 times.
+    """
+    base = np.repeat(np.arange(m, dtype=int), n // m)
+    rem = rng.permutation(np.arange(m, dtype=int))[: (n - base.size)]
+    idx = np.concatenate([base, rem], axis=0)
+    rng.shuffle(idx)
+    return idx
+
+
+def _sobol_grid_sampling(
+    data,
+    grids,
+    fixed_params,
+    param_keys,
+    ignore_keys,
+    set_of_uid,
+    list_datasets,
+    max_n_comb: int,
+    margin_points: int = 0,
+    oversample_factor: float = 3.0
+):
+    # ------------------------------------------------------------------
+    # MODE: sobol (robust)
+    # ------------------------------------------------------------------
+    n_full = 0  # keep your existing n_full if you have it outside
+
+    print(f"[CMD] :: [INFO ] : Too many combinations ({n_full}). "
+          "Switching to Sobol sampling (robust grid mapping)")
+
+    # Oversample to compensate duplicates after snapping
+    oversample = int((max_n_comb + margin_points) * oversample_factor)
+    if oversample <= 0:
+        oversample = max_n_comb * 2
+
+    # Sobol likes powers of 2
+    n_oversample = 1 << (oversample - 1).bit_length()
+
+    print(f"[CMD] :: [INFO ] : Generating {n_oversample} Sobol points "
+          f"(next power of 2 rounded from {oversample})")
+
+    seed = int(data["parameters"]["seed_zero"])
+    sampler = qmc.Sobol(d=len(param_keys), scramble=True, seed=seed)
+    sample = sampler.random(n_oversample)
+
+    rng = np.random.default_rng(seed)
+
+    # Precompute grid arrays + lengths for speed and consistency
+    grid_arr = {}
+    grid_len = {}
+    for k in param_keys:
+        g = np.asarray(grids[k])
+        if g.size < 2:
+            raise ValueError(f"[CMD] Grid for '{k}' must contain at least 2 values.")
+        grid_arr[k] = g
+        grid_len[k] = int(g.size)
+
+
+    n_valid = 0
+    n_duplicates = 0
+
+    for r, row in enumerate(sample):
+        param_set = {}
+
+        for i, key in enumerate(param_keys):
+            g = grid_arr[key]
+            m = grid_len[key]
+            idx = _u_to_index(float(row[i]), m)
+            param_set[key] = g[idx]
+
+        full_params = fixed_params.copy()
+        full_params.update(param_set)
+        full_params = {k: _sanitize_param(k, v) for k, v in full_params.items()}
+
+        sub_dict = {k: v for k, v in full_params.items() if k not in ignore_keys}
+        uid = ut.get_unique_hashuid(sub_dict, 24)
+
+        if uid in set_of_uid:
+            n_duplicates += 1
+            continue
+
+        set_of_uid.add(uid)
+        new_data = data.copy()
+        new_data["parameters"] = full_params
+        list_datasets.append(new_data)
+        n_valid += 1
+
+        if n_valid >= max_n_comb:
+            break
+
+    if n_duplicates > 0:
+        print(f"[CMD] :: [INFO ] : {n_duplicates} combinations were skipped as duplicates.")
+
+    if n_valid < max_n_comb:
+        print(f"[CMD] :: [WARN] : Only {n_valid} unique Sobol datasets generated "
+              f"(target was {max_n_comb}). Consider increasing oversample_factor.")
+
+    # Tiny sanity report (optional but super useful)
+    # counts per param on the generated set (marginals)
+    try:
+        from collections import Counter
+        print("[CMD] :: [INFO ] : Marginal counts (min/max per param):")
+        for k in param_keys:
+            vals = [d["parameters"][k] for d in list_datasets[-n_valid:]]
+            c = Counter(vals)
+            print(f"  - {k:<18s}  n_levels={len(c):3d}  "
+                  f"min={min(c.values()):4d}  "
+                  f"max={max(c.values()):4d}  "
+                  f"mean={np.mean(list(c.values())):6.2f}  "
+                  f"median={np.median(list(c.values())):6.2f}  "
+                  f"std={np.std(list(c.values())):6.2f}"
+                  )
+    except Exception:
+        pass
+
+    return list_datasets
+
+
 def create_dataset(
         data: dict,
         mode: str = "sequential",
         max_n_comb: Optional[int] = None,
         df_existing_params: Optional[pd.DataFrame] = None,
+        oversample_factor: Optional[float] = 3.0
 ) -> list[dict]:
     """
     Create a list of datasets (simulation parameter sets) using one of three modes:
@@ -88,6 +220,8 @@ def create_dataset(
         Ignored in "sequential" mode.
     df_existing_params : DataFrame, optional
         DataFrame of already-run parameter sets (for additivity).
+    oversample_factor : float, optional
+        Oversampling factor for Sobol mode to compensate duplicates after snapping.
 
     Returns
     -------
@@ -156,7 +290,7 @@ def create_dataset(
 
         for _, row in df_existing_params.iterrows():
             uid_dict = {
-                k: sanitize_param(k, row[k])
+                k: _sanitize_param(k, row[k])
                 for k in row.index if k not in ignore_keys
             }
             uid = ut.get_unique_hashuid(uid_dict, 24)
@@ -182,7 +316,7 @@ def create_dataset(
             new_params = fixed_params.copy()
             new_params.update({k: variable_params[k][i] for k in param_keys})
 
-            new_params = {k: sanitize_param(k, v) for k, v in new_params.items()}
+            new_params = {k: _sanitize_param(k, v) for k, v in new_params.items()}
             sub_dict = {k: v for k, v in new_params.items() if k not in ignore_keys}
             uid = ut.get_unique_hashuid(sub_dict, 24)
 
@@ -214,7 +348,7 @@ def create_dataset(
         for combo in itertools.product(*param_values):
             new_params = fixed_params.copy()
             new_params.update(dict(zip(param_keys, combo)))
-            new_params = {k: sanitize_param(k, v) for k, v in new_params.items()}
+            new_params = {k: _sanitize_param(k, v) for k, v in new_params.items()}
 
             sub_dict = {k: v for k, v in new_params.items() if k not in ignore_keys}
             uid = ut.get_unique_hashuid(sub_dict, 24)
@@ -234,56 +368,19 @@ def create_dataset(
     # ------------------------------------------------------------------
     # MODE: sobol
     # ------------------------------------------------------------------
-    print(f"[CMD] :: [INFO ] : Too many combinations ({n_full}). "
-          "Switching to Sobol sampling with snapping")
-    # in case some points are excluded, we ensure to get enough unique ones
-    oversample = int((max_n_comb + margin_points) * 2.5)  # oversample by 250%
-    if oversample <= 0:
-        oversample = max_n_comb * 2
-    n_oversample = 1 << (oversample - 1).bit_length()  # round up to next power of 2
 
-    print(f"[CMD] :: [INFO ] : Generating {n_oversample} Sobol points "
-          f"(next power of 2 rounded from {oversample})")
-    seed = data["parameters"]["seed_zero"]
-    sampler = qmc.Sobol(d=len(param_keys), scramble=True, seed=seed)
-    sample = sampler.random(n_oversample)
-
-    n_valid = 0
-    n_duplicates = 0
-    for row in sample:
-        param_set = {}
-        for i, key in enumerate(param_keys):
-            grid = grids[key]
-            val = row[i] * (grid.max() - grid.min()) + grid.min()
-            snapped = grid[np.argmin(np.abs(grid - val))]
-            param_set[key] = snapped
-
-        full_params = fixed_params.copy()
-        full_params.update(param_set)
-        full_params = {k: sanitize_param(k, v) for k, v in full_params.items()}
-
-        sub_dict = {k: v for k, v in full_params.items() if k not in ignore_keys}
-        uid = ut.get_unique_hashuid(sub_dict, 24)
-
-        if uid in set_of_uid:
-            n_duplicates += 1
-            continue
-
-        set_of_uid.add(uid)
-        new_data = data.copy()
-        new_data["parameters"] = full_params
-        list_datasets.append(new_data)
-        n_valid += 1
-
-        if n_valid >= max_n_comb:
-            break
-
-    if n_duplicates > 0:
-        print(f"[CMD] :: [INFO ] : {n_duplicates} combinations were skipped as duplicates.")
-
-    if n_valid < max_n_comb:
-        print(f"[CMD] :: [WARN] : Only {n_valid} unique Sobol datasets generated "
-              f"(target was {max_n_comb})")
+    list_datasets = _sobol_grid_sampling(
+        data=data,
+        grids=grids,
+        fixed_params=fixed_params,
+        param_keys=param_keys,
+        ignore_keys=ignore_keys,
+        set_of_uid=set_of_uid,
+        list_datasets=list_datasets,
+        max_n_comb=max_n_comb,
+        margin_points=margin_points,
+        oversample_factor=oversample_factor,
+    )
 
     return list_datasets
 
@@ -650,9 +747,6 @@ class Profile(AbstractCommand):
         list_datasets = create_dataset(data=yaml_data, mode="sequential")
         n_cells = yaml_data["parameters"]["n_cells"]
         n_cells_to_plot = yaml_data["plots"]["n_traj"]
-
-        if n_cells_to_plot > n_cells:
-            n_cells_to_plot = n_cells
 
         np.random.seed(42)
         cells_to_plots = np.array([])
