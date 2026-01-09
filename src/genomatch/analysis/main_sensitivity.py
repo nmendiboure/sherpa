@@ -455,12 +455,11 @@ def main(
     figure_format: str = "pdf",
 
     # Toggles
-    do_sobol: bool = True,
     do_ulm: bool = True,
     do_gam: bool = True,
     do_rf_importance: bool = True,
     do_summarize_impact: bool = True,
-    do_delta: bool = False,  # placeholder for future Delta implementation
+    do_global_indices: bool = True,
 
     # RF knobs
     rf_n_estimators=600,
@@ -635,7 +634,7 @@ def main(
     # ------------------------------------------------------------------
     # Sobol (aggregated)
     # ------------------------------------------------------------------
-    if do_sobol:
+    if do_global_indices:
         sens_out = analysis_dir / "sobol_delta_range_ratio.tsv"
 
         print(f"[SENS] Running Sobol sensitivity on unified aggregated stats → {sens_out}")
@@ -702,10 +701,10 @@ if __name__ == "__main__":
         figure_format               = FIGURE_FORMAT,
 
         # toggles
-        do_sobol                    = True,
         do_ulm                      = False,
         do_gam                      = False,
         do_rf_importance            = False,
+        do_global_indices           = True,
         do_summarize_impact         = False,
 
         # RF knobs
