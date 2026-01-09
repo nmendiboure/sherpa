@@ -189,42 +189,16 @@ def gam_model(
     alpha: float = 0.05,
     clip_share_var: bool = False,       # keep False if you want to see >1 when collinear
     debug_terms: bool = False,
+    fdr_mode: str = "per_metric",       # "per_metric" or "global" or "none"
+    fdr_method: str = "bh",             # currently only BH implemented
 ):
     """
     Fit one GAM per response (metric) and export a tidy table with per-parameter contributions.
 
-    This version fixes the main robustness issues:
-    - No hard-coded "skip intercept" offsets: it *detects* intercept position from gam.terms.
-    - p-values, partial_dependence, and edof slices are aligned to the same term index.
-    - delta_r2 (if enabled) properly removes the predictor column and rebuilds terms.
-    - Optional lambda tuning via gridsearch (recommended for paper-grade robustness).
-
-    Parameters
-    ----------
-    params : list[str]
-        Predictor column names.
-    df_stats : pd.DataFrame
-        Data frame containing predictors + response metrics.
-    output_path : str
-        Where to save TSV results.
-    n_splines : int
-        Spline basis size (capacity).
-    spline_degree : int
-        Spline order (3 = cubic).
-    min_samples : int
-        Minimum rows required to fit a metric.
-    share_method : {"var","delta_r2"}
-        Importance type. "var" uses variance of partial dependence. "delta_r2" refits model without term.
-    fit_mode : {"fit","gridsearch"}
-        If "gridsearch", tune smoothing with lam_grid.
-    lam_grid : array-like or None
-        Lambda grid for gridsearch. If None, uses logspace(-3, 3, 15).
-    alpha : float
-        Significance threshold.
-    clip_share_var : bool
-        If True, clip share_var to [0,1]. Leave False to diagnose collinearity/overlap (can exceed 1).
-    debug_terms : bool
-        If True, prints term ordering per metric (useful once to validate intercept placement).
+    Adds FDR correction (Benjamini–Hochberg) on GAM p-values:
+      - per_metric (recommended): adjust p-values across params within each metric
+      - global: adjust across all rows (all metrics × params)
+      - none: do not compute FDR columns
     """
 
     def _is_intercept_term(term) -> bool:
@@ -233,8 +207,6 @@ def gam_model(
             return True
         if getattr(term, "isintercept", False):
             return True
-        # very defensive: some versions may represent intercept as a term with no coefficients
-        # but we don't rely on that unless needed
         return False
 
     def _fit_gam(terms, X, y):
@@ -246,9 +218,42 @@ def gam_model(
             gam = gam.fit(X, y)
         return gam
 
-    df = df_stats.copy()
+    def _fdr_bh(pvals: np.ndarray) -> np.ndarray:
+        """
+        Benjamini–Hochberg adjusted p-values (q-values).
+        Input may contain NaNs; NaNs are preserved.
+        """
+        p = np.asarray(pvals, dtype=float)
+        out = np.full_like(p, np.nan, dtype=float)
 
-    # response columns = everything that is not a predictor
+        mask = np.isfinite(p)
+        if mask.sum() == 0:
+            return out
+
+        pv = p[mask]
+        m = pv.size
+
+        order = np.argsort(pv)
+        pv_sorted = pv[order]
+
+        # BH: q(i) = p(i) * m / i, then enforce monotonicity from the end
+        ranks = np.arange(1, m + 1, dtype=float)
+        q_sorted = pv_sorted * (m / ranks)
+
+        # monotone non-increasing when going backwards => cummin from the end
+        q_sorted = np.minimum.accumulate(q_sorted[::-1])[::-1]
+        q_sorted = np.clip(q_sorted, 0.0, 1.0)
+
+        # put back in original order for the finite subset
+        q = np.empty_like(pv_sorted)
+        q[order] = q_sorted
+
+        out[mask] = q
+        return out
+
+    # ------------------------- main ------------------------- #
+
+    df = df_stats.copy()
     metrics = [c for c in df.columns if c not in params]
 
     if lam_grid is None:
@@ -260,8 +265,6 @@ def gam_model(
     if p == 0:
         raise ValueError("[GAM] params is empty.")
 
-    # Pre-build the additive spline template for p predictors
-    # NOTE: intercept handling is internal to pyGAM; we do not assume its index.
     terms_full = reduce(
         add,
         [s(i, n_splines=n_splines, spline_order=spline_degree) for i in range(p)]
@@ -269,17 +272,14 @@ def gam_model(
 
     for metric in metrics:
         dfx = df[[metric] + params].replace([np.inf, -np.inf], np.nan).dropna()
-
         if len(dfx) < min_samples:
             continue
 
         X = dfx[params].values
         y = dfx[metric].values
 
-        # Fit
         gam = _fit_gam(terms_full, X, y)
 
-        # Term ordering + intercept detection (robust)
         non_intercept_term_ids = [i for i, t in enumerate(gam.terms) if not _is_intercept_term(t)]
 
         if debug_terms:
@@ -288,7 +288,6 @@ def gam_model(
                 print(f"  - idx={i:2d}  {t.__class__.__name__:<20s}  n_coefs={getattr(t,'n_coefs',None)}")
             print(f"[GAM] non-intercept term ids = {non_intercept_term_ids}")
 
-        # We expect exactly one term per predictor (additive splines)
         if len(non_intercept_term_ids) != p:
             raise RuntimeError(
                 f"[GAM] Term mismatch for metric={metric}: "
@@ -296,7 +295,6 @@ def gam_model(
                 f"Cannot safely map terms to params."
             )
 
-        # Predictions + global diagnostics
         y_hat = gam.predict(X)
         r2 = float(r2_score(y, y_hat))
 
@@ -304,8 +302,6 @@ def gam_model(
         aic = float(stats.get("AIC", np.nan))
         aicc = float(stats.get("AICc", np.nan))
 
-        # Robust BIC
-        # BIC = ln(n)*k - 2*lnL, with k=edof (effective parameters)
         n = len(y)
         k = float(stats.get("edof", np.nan))
         try:
@@ -318,40 +314,32 @@ def gam_model(
         if not np.isfinite(var_yhat) or var_yhat <= 0:
             continue
 
-        # Coefficient boundaries per term (same order as gam.terms)
         coef_boundaries = np.cumsum([0] + [t.n_coefs for t in gam.terms])
-
         p_values = stats.get("p_values", None)
         edof_per_coef = stats.get("edof_per_coef", None)
 
         for j, param in enumerate(params):
             term_idx = non_intercept_term_ids[j]
 
-            # p-value for that term
             if p_values is None or len(p_values) <= term_idx:
                 pval = np.nan
             else:
                 pval = float(p_values[term_idx])
 
-            # EDOF for that term = sum of edof_per_coef slice
             idx0, idx1 = coef_boundaries[term_idx], coef_boundaries[term_idx + 1]
             if edof_per_coef is None or len(edof_per_coef) < idx1:
                 edof_j = np.nan
             else:
                 edof_j = float(np.sum(edof_per_coef[idx0:idx1]))
 
-            # Share of variance from partial dependence of that term
-            # (partial_dependence expects term index in gam.terms space)
             pd_j = gam.partial_dependence(term_idx, X=X)
             share_var = float(np.var(pd_j, ddof=1) / var_yhat)
 
             if clip_share_var:
                 share_var = max(min(share_var, 1.0), 0.0)
 
-            # Strict share via delta R^2 (refit without this predictor)
             if str(share_method).lower() in ("deltar2", "delta_r2", "dr2"):
                 X_minus = np.delete(X, j, axis=1)
-
                 terms_minus = reduce(
                     add,
                     [s(i, n_splines=n_splines, spline_order=spline_degree) for i in range(p - 1)]
@@ -382,7 +370,6 @@ def gam_model(
                 "AICc": round(aicc, 6) if np.isfinite(aicc) else np.nan,
                 "BIC": round(bic, 6) if np.isfinite(bic) else np.nan,
 
-                # super useful to debug "is mapping stable?"
                 "term_idx": int(term_idx),
             })
 
@@ -390,8 +377,30 @@ def gam_model(
         print("[GAM] No valid data for GAM regression. Skipping.")
         return
 
-    out = (pd.DataFrame(results)
-           .sort_values(["metric", "share_var", "share_delta_r2"], ascending=[True, False, False]))
+    out = pd.DataFrame(results)
 
+    # ------------------------- FDR ------------------------- #
+    fdr_mode_l = str(fdr_mode).lower()
+    if fdr_mode_l != "none":
+        if str(fdr_method).lower() != "bh":
+            raise ValueError(f"[GAM] Unsupported fdr_method={fdr_method}. Only 'bh' is implemented.")
+
+        if fdr_mode_l == "per_metric":
+            out["p_value_fdr"] = np.nan
+            for m, idx in out.groupby("metric", sort=False).groups.items():
+                out.loc[idx, "p_value_fdr"] = _fdr_bh(out.loc[idx, "p_value"].values)
+        elif fdr_mode_l == "global":
+            out["p_value_fdr"] = _fdr_bh(out["p_value"].values)
+        else:
+            raise ValueError(f"[GAM] Unsupported fdr_mode={fdr_mode}. Use 'per_metric', 'global', or 'none'.")
+
+        out["signif_fdr"] = out["p_value_fdr"].apply(lambda v: bool(np.isfinite(v) and (v < alpha)))
+    else:
+        out["p_value_fdr"] = np.nan
+        out["signif_fdr"] = False
+
+    # Sort + save
+    out = out.sort_values(["metric", "share_var", "share_delta_r2"], ascending=[True, False, False])
     out.to_csv(output_path, sep="\t", index=False)
+
     print(f"[GAM] Results saved to {output_path}")
