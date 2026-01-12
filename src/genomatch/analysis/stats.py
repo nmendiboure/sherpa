@@ -43,7 +43,7 @@ KEY_METRICS_FAMILIES = {
         "het__dloop__count__per_pos_cell__mean",
     ],
 
-    "DLOOP SIZE (RAW)": [
+    "DLOOP SIZE (EVENT)": [
         "global__dloop__size__event__median",
         "global__dloop__size__event__q90",
         "global__dloop__size__event__q10",
@@ -60,13 +60,6 @@ KEY_METRICS_FAMILIES = {
         "global__dloop__time_creation__event__median",
         "global__dloop__time_creation__event__q10",
         "global__dloop__time_creation__event__q90",
-    ],
-
-    "DLOOP TIMING (MICROHOMOLOGY)": [
-        "global__dloop__time_microhomology__event__median",
-        "global__dloop__time_microhomology__event__q10",
-        "global__dloop__time_microhomology__event__q90",
-        "global__time__delta_creation-microhomology__event__median",
     ],
 
     "DLOOP STABILITY": [
