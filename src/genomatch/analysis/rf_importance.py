@@ -25,9 +25,6 @@ from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Tuple, Sequence
 
 import matplotlib.pyplot as plt
-# ============================================================================
-# Third-party
-# ============================================================================
 import numpy as np
 import pandas as pd
 import seaborn as sns
@@ -80,6 +77,57 @@ def make_parallel_plan(
         raise ValueError("parallel_mode must be 'across', 'within', or 'auto'")
 
     return {"metrics_n_jobs": metrics_n, "rf_n_jobs": rf_n, "perm_n_jobs": perm_n}
+
+
+# ============================================================================
+# Aggregation helpers
+# ============================================================================
+
+def _rf_aggregate_to_families(
+    df_rf: pd.DataFrame,
+    m2f: Dict[str, str],
+    *,
+    normalize_within_family: bool = True,
+) -> pd.DataFrame:
+    """
+    Aggregate RF importance table (metric,param,importance_rel,...) to families.
+
+    Output keeps the SAME schema as df_rf, but replaces 'metric' by the family name.
+    We average importance_mean/std/rel across metrics inside each family.
+
+    Important:
+    - importance_rel is re-normalized within each family if normalize_within_family=True
+      so values sum to 1 across params for a given family (nice for heatmaps).
+    """
+
+    df = df_rf.copy()
+    df["family"] = df["metric"].map(m2f)
+    df = df.dropna(subset=["family"])
+
+    # Columns to average if present
+    cols_mean = [c for c in ["importance_mean", "importance_std", "importance_rel", "r2_score", "rmse"] if c in df.columns]
+
+    fam = (
+        df.groupby(["family", "param"], as_index=False)[cols_mean]
+          .mean()
+    )
+
+    # Normalize within family on importance_rel (recommended)
+    if "importance_rel" in fam.columns and normalize_within_family:
+        fam["importance_rel"] = fam.groupby("family")["importance_rel"].transform(
+            lambda x: x / (float(x.sum()) + 1e-12)
+        )
+
+    # Rank per family using importance_rel if available else importance_mean
+    rank_base = "importance_rel" if "importance_rel" in fam.columns else "importance_mean"
+    fam["importance_rank"] = fam.groupby("family")[rank_base].rank(
+        ascending=False, method="min"
+    ).astype(int)
+
+    # keep column name "metric" for plotting code compatibility
+    fam = fam.rename(columns={"family": "metric"})
+    fam = fam.sort_values(["metric", "importance_rank", "param"], ascending=[True, True, True])
+    return fam
 
 
 # ============================================================================
@@ -583,6 +631,7 @@ def rf_importance_aggr(
     output_dir: Path,
     name: str = "rf_importance",
     metric_cols: Optional[List[str]] = None,
+    metric2fam: Optional[Dict[str, str]] = None,
     *,
     n_estimators: int = 300,
     max_depth: Optional[int] = None,
@@ -697,9 +746,24 @@ def rf_importance_aggr(
     out_tsv = output_dir / f"{name}.tsv"
     df_rf.to_csv(out_tsv, sep="\t", index=False)
 
-    # Heatmaps (optional)
+
+    # ------------------------------------------------------------------
+    # Family aggregation (optional): produce *_by_family.tsv + heatmaps
+    # ------------------------------------------------------------------
+    df_rf_fam = None
+    if metric2fam is not None:
+        df_rf_fam = _rf_aggregate_to_families(
+            df_rf=df_rf,
+            m2f=metric2fam,
+            normalize_within_family=True,
+        )
+
+        fam_out_tsv = output_dir / f"{name}_by_family.tsv"
+        df_rf_fam.to_csv(fam_out_tsv, sep="\t", index=False)
+
     if plot_heatmap:
-        groups = {
+        # --- Metric-level plots (current behavior)
+        groups_metrics = {
             "dloop": {"include": ["dloop"], "exclude": []},
             "recomb": {"include": ["recomb"], "exclude": []},
             "timing": {"include": ["avg_t_", "t_1st"], "exclude": []},
@@ -712,7 +776,7 @@ def rf_importance_aggr(
             name=name,
             plot_format=plot_format,
             cmap="cividis",
-            groups=groups,
+            groups=groups_metrics,
         )
 
         _plot_rank_heatmaps(
@@ -721,8 +785,26 @@ def rf_importance_aggr(
             name=name,
             plot_format=plot_format,
             top_k=5,
-            groups=groups
+            groups=groups_metrics
         )
+
+        # --- Family-level plots (new)
+        if df_rf_fam is not None and not df_rf_fam.empty:
+            _plot_importance_heatmaps(
+                df_rf=df_rf_fam,
+                output_dir=output_dir,
+                name=f"{name}_by_family",
+                plot_format=plot_format,
+                cmap="cividis",
+            )
+
+            _plot_rank_heatmaps(
+                df_rf=df_rf_fam,
+                output_dir=output_dir,
+                name=f"{name}_by_family",
+                plot_format=plot_format,
+                top_k=5,
+            )
 
     return {"importance_table": str(out_tsv), "plots_dir": str(output_dir / "plots")}
 
