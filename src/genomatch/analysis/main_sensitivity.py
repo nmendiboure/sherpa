@@ -14,6 +14,7 @@ import genomatch.analysis.regression as reg
 import genomatch.analysis.rf_importance as rf
 import genomatch.analysis.global_indices as gi
 import genomatch.utils as utils
+import genomatch.analysis.stats as stats
 
 
 # ---------------------------------------------------------------------
@@ -248,6 +249,7 @@ def run_consensus_grid(
     range_ratio_path        : Path,
     gam_path                : Path,
     ulm_path                : Path,
+    suffix                  : str = "",
     top_n_values            : Sequence[int] = (3, 4, 5),
     n_methods_min_values    : Sequence[int] = (0, 1, 2, 3, 4, 5, 6),
     plot_format             : str = "pdf",
@@ -307,7 +309,7 @@ def run_consensus_grid(
             if int(nmin) < 0:
                 raise ValueError(f"Invalid n_methods_min: {nmin}")
 
-            tag = f"top{int(top_n)}_min{int(nmin)}"
+            tag = f"top{int(top_n)}_min{int(nmin)}{suffix}"
 
             summary_path = summary_dir / f"sensibility_summary_stats_{tag}.tsv"
 
@@ -494,37 +496,38 @@ def _plot_consensus_heatmaps(
 
 
 def main(
-    batch_dir: str,
+    batch_dir                   : str,
     *,
-    stats_dir: Optional[str] = None,
-    stats_lite: bool = True,
-    output_dir: Optional[str] = None,
-    n_threads: int = 4,
-    figure_format: str = "pdf",
+    stats_dir                   : Optional[str] = None,
+    stats_lite                  : bool = True,
+
+    output_dir                  : Optional[str] = None,
+    n_threads                   : int = 4,
+    figure_format               : str = "pdf",
 
     # Toggles
-    do_ulm: bool = True,
-    do_gam: bool = True,
-    do_rf_importance: bool = True,
-    do_summarize_impact: bool = True,
-    do_global_indices: bool = True,
+    do_ulm                      : bool = True,
+    do_gam                      : bool = True,
+    do_rf_importance            : bool = True,
+    do_summarize_impact         : bool = True,
+    do_global_indices           : bool = True,
 
     # RF knobs
-    rf_n_estimators=600,
-    rf_max_depth = None,
-    rf_min_samples_leaf = 2,
-    rf_importance_method = "permutation",
-    rf_importance_n_repeats = 16,
-    rf_importance_max_features: str | float = "sqrt",
-    rf_plot_pdp = True,
-    rf_plot_shap = True,
-    rf_plot_heatmap = True,
-    rf_pdp_top_n = 6,
-    rf_shap_n_samples = 1500,
-    rf_scale_inputs = False,
-    rf_random_state = 42,
-    rf_parallel_mode = "across",
-    rf_perm_share = 0.0,
+    rf_n_estimators                           = 600,
+    rf_max_depth                              = None,
+    rf_min_samples_leaf                       = 2,
+    rf_importance_method                      = "permutation",
+    rf_importance_n_repeats                   = 16,
+    rf_importance_max_features  : str | float = "sqrt",
+    rf_plot_pdp                               = True,
+    rf_plot_shap                              = True,
+    rf_plot_heatmap                           = True,
+    rf_pdp_top_n                              = 6,
+    rf_shap_n_samples                         = 1500,
+    rf_scale_inputs                           = False,
+    rf_random_state                           = 42,
+    rf_parallel_mode                          = "across",
+    rf_perm_share                             = 0.0,
 ) -> None:
     """
     Run global sensitivity analyses from pre-computed unified stats.
@@ -603,6 +606,14 @@ def main(
     print(f"[SENS] Loaded unified aggregated stats: {df_stats.shape}")
 
     # ------------------------------------------------------------------
+    # Load Family→Metrics mapping (from stats.py)
+    # ------------------------------------------------------------------
+    fam2metrics = stats.KEY_METRICS_FAMILIES
+    metric2fam = {m: f for f, ms in fam2metrics.items() for m in ms }
+    print(f"[SENS] Using metric families: {list(fam2metrics.keys())}")
+
+
+    # ------------------------------------------------------------------
     # ULM (aggregated)
     # ------------------------------------------------------------------
     if do_ulm:
@@ -611,6 +622,7 @@ def main(
         print(f"[SENS] Running ULM on unified aggregated stats → {ulm_out}")
         reg.univar_lm(
             params=param_cols,
+            metric2fam=metric2fam,
             df_stats_dloops=df_stats,  # unified stats, kept for backward compat of function signature
             output_path=str(ulm_out),
             correction="fdr_bh",
@@ -627,6 +639,7 @@ def main(
         reg.gam_model(
             params=param_cols,
             df_stats=df_stats,
+            metric2fam=metric2fam,
             output_path=str(gam_out),
         )
 
@@ -650,30 +663,31 @@ def main(
         print("[SENS] Random Forest importance on unified aggregated stats")
 
         rf_common = dict(
-            param_cols=param_cols,
-            n_estimators=rf_n_estimators,
-            max_depth=rf_max_depth,
-            min_samples_leaf=rf_min_samples_leaf,
-            max_features=rf_importance_max_features,
-            importance_method=rf_importance_method,
-            n_repeats=rf_importance_n_repeats,
-            plot_pdp=rf_plot_pdp,
-            plot_shap=rf_plot_shap,
-            plot_heatmap=rf_plot_heatmap,
-            plot_format=figure_format,
-            pdp_top_k=rf_pdp_top_n,
-            shap_sample=rf_shap_n_samples,
-            metrics_n_jobs=plan_rf["metrics_n_jobs"],
-            rf_n_jobs=plan_rf["rf_n_jobs"],
-            perm_n_jobs=plan_rf["perm_n_jobs"],
-            scale_inputs=rf_scale_inputs,
-            random_state=rf_random_state,
+            param_cols          =   param_cols,
+            n_estimators        =   rf_n_estimators,
+            max_depth           =   rf_max_depth,
+            min_samples_leaf    =   rf_min_samples_leaf,
+            max_features        =   rf_importance_max_features,
+            importance_method   =   rf_importance_method,
+            n_repeats           =   rf_importance_n_repeats,
+            plot_pdp            =   rf_plot_pdp,
+            plot_shap           =   rf_plot_shap,
+            plot_heatmap        =   rf_plot_heatmap,
+            plot_format         =   figure_format,
+            pdp_top_k           =   rf_pdp_top_n,
+            shap_sample         =   rf_shap_n_samples,
+            metrics_n_jobs      =   plan_rf["metrics_n_jobs"],
+            rf_n_jobs           =   plan_rf["rf_n_jobs"],
+            perm_n_jobs         =   plan_rf["perm_n_jobs"],
+            scale_inputs        =   rf_scale_inputs,
+            random_state        =   rf_random_state,
         )
 
         print("  • Training RF on unified aggregated stats…")
         rf.rf_importance_aggr(
             df=df_stats,
             metric_cols=metric_cols,
+            metric2fam=metric2fam,
             name="rf_importance",
             output_dir=analysis_dir,
             **rf_common,
@@ -690,6 +704,7 @@ def main(
             df=df_stats,
             param_cols=param_cols,
             metric_cols=metric_cols,
+            metric2fam=metric2fam,
             output_path=str(analysis_dir),
             df_params=utils.DF_PARAMS,
     )
@@ -698,32 +713,34 @@ def main(
     # Cross-method impact summary (unified)
     # ------------------------------------------------------------------
     if do_summarize_impact:
-        print("[SENS] Summarizing impact across methods (unified)…")
+        for suffix in ["", "_by_family"]:
+            print("[SENS] Summarizing impact across methods (unified)…")
 
-        rf_path             = analysis_dir / "rf_importance.tsv"
-        delta_path          = analysis_dir / "delta_borgonovo.tsv"
-        sobol_proxy_path    = analysis_dir / "sobol_proxy.tsv"
-        range_ratio_path    = analysis_dir / "range_ratio.tsv"
-        gam_path            = analysis_dir / "gam_on_stats.tsv"
-        ulm_path            = analysis_dir / "ulm_on_stats.tsv"
+            rf_path             = analysis_dir / f"rf_importance{suffix}.tsv"
+            delta_path          = analysis_dir / f"delta_borgonovo{suffix}.tsv"
+            sobol_proxy_path    = analysis_dir / f"sobol_proxy{suffix}.tsv"
+            range_ratio_path    = analysis_dir / f"range_ratio{suffix}.tsv"
+            gam_path            = analysis_dir / f"gam_on_stats{suffix}.tsv"
+            ulm_path            = analysis_dir / f"ulm_on_stats{suffix}.tsv"
 
-        print("  • Combining [RF, Sobol, GAM, ULM] for unified stats…")
+            print("  • Combining [RF, Sobol, GAM, ULM] for unified stats…")
 
-        run_consensus_grid(
-            analysis_dir=analysis_dir,
-            rf_path=rf_path,
-            delta_path=delta_path,
-            sobol_proxy_path=sobol_proxy_path,
-            range_ratio_path=range_ratio_path,
-            gam_path=gam_path,
-            ulm_path=ulm_path,
-            top_n_values=(3, 4, 5),
-            n_methods_min_values=(0, 1, 2, 3, 4, 5),
-            plot_format=figure_format,
-            overwrite=True,
-        )
+            run_consensus_grid(
+                analysis_dir=analysis_dir,
+                suffix=suffix,
+                rf_path=rf_path,
+                delta_path=delta_path,
+                sobol_proxy_path=sobol_proxy_path,
+                range_ratio_path=range_ratio_path,
+                gam_path=gam_path,
+                ulm_path=ulm_path,
+                top_n_values=(3, 4, 5),
+                n_methods_min_values=(0, 1, 2, 3, 4, 5),
+                plot_format=figure_format,
+                overwrite=True,
+            )
 
-    print("[SENS] Done.")
+        print("[SENS] Done.")
 
 
 # ---------------------------------------------------------------------
@@ -732,8 +749,9 @@ def main(
 
 if __name__ == "__main__":
 
+
     # Example usage: edit these constants and run the script.
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/2025-12-08-15-00-28"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026/2026-01-10-00-35-36"
 
     # Where stats.py wrote its outputs
     STATS_DIR = BATCH_DIR + "/analysis/statistics"
@@ -753,10 +771,10 @@ if __name__ == "__main__":
         figure_format               = FIGURE_FORMAT,
 
         # toggles
-        do_ulm                      = False,
-        do_gam                      = False,
-        do_rf_importance            = False,
-        do_global_indices           = False,
+        do_ulm                      = True,
+        do_gam                      = True,
+        do_rf_importance            = True,
+        do_global_indices           = True,
         do_summarize_impact         = True,
 
         # RF knobs

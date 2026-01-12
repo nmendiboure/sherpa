@@ -20,69 +20,125 @@ import genomatch.utils as utils
 # Key metrics (phase-structured, then flattened)
 # ---------------------------------------------------------------------
 
-KEY_METRICS_LIST = [
-    # -------------------------
-    # D-loop formation (cell-level)
-    # -------------------------
-    "global__dloop__cellpos_rate__raw__logit",
-    "global__dloop__count__per_cell__mean",
-    "global__dloop__count__per_pos_cell__mean",
-    "global__dloop__cellpos_frac_hom__cond_dloop__rate",
+KEY_METRICS_FAMILIES = {
 
-    # -------------------------
-    # D-loop composition (event-level)
-    # -------------------------
-    "global__dloop__event_frac_hom__raw__logit",
+    "DLOOP FORMATION (GLOBAL)": [
+        "global__dloop__cellpos_rate__raw__logit",
+        "global__dloop__n_pos_cells__raw__count",
+        "global__dloop__count__per_cell__mean",
+        "global__dloop__count__per_pos_cell__mean",
+    ],
 
-    # -------------------------
-    # D-loop size (event-level)
-    # -------------------------
-    "global__dloop__size__event__median",
-    "global__dloop__size__event__q90",
-    "global__dloop__size__excess_min_event__median",
+    "DLOOP FORMATION (HOM)": [
+        "hom__dloop__cellpos_rate__raw__logit",
+        "hom__dloop__n_pos_cells__raw__count",
+        "hom__dloop__count__per_cell__mean",
+        "hom__dloop__count__per_pos_cell__mean",
+    ],
 
-    # -------------------------
-    # D-loop stability (event-level)
-    # -------------------------
-    "global__dloop__stay__event__median",
-    "global__dloop__stay__event__q90",
+    "DLOOP FORMATION (HET)": [
+        "het__dloop__cellpos_rate__raw__logit",
+        "het__dloop__n_pos_cells__raw__count",
+        "het__dloop__count__per_cell__mean",
+        "het__dloop__count__per_pos_cell__mean",
+    ],
 
-    # -------------------------
-    # D-loop timing (event-level)
-    # -------------------------
-    "global__dloop__time_creation__event__median",
-    "global__dloop__time_creation__event__q10",
-    "global__dloop__time_microhomology__event__median",
-    "global__dloop__time_microhomology__event__q10",
+    "DLOOP SIZE (RAW)": [
+        "global__dloop__size__event__median",
+        "global__dloop__size__event__q90",
+        "global__dloop__size__event__q10",
+    ],
 
-    # -------------------------
-    # Recombination (cell-level + event-level time)
-    # -------------------------
-    "global__recomb__cellpos_rate__raw__logit",
-    "global__recomb__cellpos_rate__cond_dloop__rate",
-    "hom__recomb__cellpos_rate__cond_dloop__rate",
+    "DLOOP SIZE (EFFECTIVE / CORRECTED)": [
+        "global__dloop__size__corr_fp_event__median",
+        "global__dloop__size__corr_fp_event__q90",
+        "global__dloop__size__excess_min_event__median",
+        "global__dloop__n_bp__per_cell__mean",
+    ],
 
-    "global__recomb__time__event__median",
-    "global__recomb__time__event__q10",
+    "DLOOP TIMING (CREATION)": [
+        "global__dloop__time_creation__event__median",
+        "global__dloop__time_creation__event__q10",
+        "global__dloop__time_creation__event__q90",
+    ],
 
-    # -------------------------
-    # Kinetic gaps (event-level deltas)
-    # -------------------------
-    "global__time__delta_creation-microhomology__event__median",
-    "global__time__delta_creation-microhomology__event__q90",
-    "global__time__delta_recomb-creation__event__median",
-    "global__time__delta_recomb-creation__event__q90",
+    "DLOOP TIMING (MICROHOMOLOGY)": [
+        "global__dloop__time_microhomology__event__median",
+        "global__dloop__time_microhomology__event__q10",
+        "global__dloop__time_microhomology__event__q90",
+        "global__time__delta_creation-microhomology__event__median",
+    ],
 
-    # -------------------------
-    # Donor focus: LYS2 (event + cell-level recomb)
-    # (works if you have a donor named exactly "LYS2")
-    # -------------------------
-    "global__dloop__event_frac__donor_LYS2__raw__logit",
-    "donor_LYS2__dloop__size__event__median",
-    "donor_LYS2__dloop__size__excess_min_event__median",
-    "donor_LYS2__recomb__cellpos_rate__raw__logit",
-    "donor_LYS2__recomb__cellpos_rate__cond_dloop__rate",
-]
+    "DLOOP STABILITY": [
+        "global__dloop__stay__event__median",
+        "global__dloop__stay__event__q90",
+        "global__dloop__stay__event__q10",
+        "global__dloop__n_time__per_cell__mean",
+    ],
+
+    "DLOOP COMPOSITION (CELL-LEVEL)": [
+        "global__dloop__cellpos_frac_hom__cond_dloop__rate",
+        "global__dloop__cellpos_frac_het__cond_dloop__rate",
+    ],
+
+    "DLOOP COMPOSITION (EVENT-LEVEL)": [
+        "global__dloop__event_frac_hom__raw__logit",
+        "global__dloop__event_frac_het__raw__logit",
+    ],
+
+    "RECOMB EFFICIENCY (GLOBAL)": [
+        "global__recomb__cellpos_rate__raw__logit",
+        "global__recomb__cellpos_rate__cond_dloop__rate",
+    ],
+
+    "RECOMB EFFICIENCY (HOM)": [
+        "hom__recomb__cellpos_rate__raw__logit",
+        "hom__recomb__cellpos_rate__cond_dloop__rate",
+    ],
+
+    "RECOMB EFFICIENCY (HET)": [
+        "het__recomb__cellpos_rate__raw__logit",
+        "het__recomb__cellpos_rate__cond_dloop__rate",
+    ],
+
+    # =================================================
+    # RECOMBINATION — TIMING
+    # =================================================
+    "RECOMB TIMING": [
+        "global__recomb__time__event__median",
+        "global__recomb__time__event__q10",
+        "global__recomb__time__event__q90",
+        "global__time__delta_recomb-creation__event__median",
+        "global__time__delta_recomb-microhomology__event__median",
+    ],
+
+
+    # # =================================================
+    # # LYS2 DONOR — FOCUS / COMMITMENT (DLOOP side)
+    # # =================================================
+    # "LYS2 DLOOP FOCUS": [
+    #     "global__dloop__event_frac__donor_LYS2__raw__logit",
+    # ],
+    #
+    # "LYS2 DLOOP SIZE": [
+    #     "donor_LYS2__dloop__size__event__median",
+    #     "donor_LYS2__dloop__size__event__q90",
+    #     "donor_LYS2__dloop__size__excess_min_event__median",
+    #     "donor_LYS2__dloop__size__corr_fp_event__median",
+    # ],
+    #
+    # # =================================================
+    # # LYS2 DONOR — RECOMB (donor-specific, separate from global recomb)
+    # # =================================================
+    # "LYS2 RECOMB EFFICIENCY": [
+    #     "donor_LYS2__recomb__cellpos_rate__raw__logit",
+    #     "donor_LYS2__recomb__cellpos_rate__cond_dloop__rate",
+    # ],
+
+
+}
+
+
 
 # ---------------------------------------------------------------------
 # Naming helpers
@@ -749,11 +805,12 @@ def main(
     print(f"[STATS] Wrote: {out_summary}", flush=True)
 
     keep_metrics = []
-    for m in KEY_METRICS_LIST:
-        if m not in df_summary.columns:
-            print(f"[STATS] WARNING: key metric missing: {m}", flush=True)
-        else:
-            keep_metrics.append(m)
+    for m, v in KEY_METRICS_FAMILIES.items():
+        for subm in v:
+            if subm not in df_summary.columns:
+                print(f"[STATS] WARNING: key metric missing: {subm}", flush=True)
+            else:
+                keep_metrics.append(subm)
     df_summary_lite = df_summary[changing_params + keep_metrics]
     out_summary_lite = analysis_dir / "stats_summary_lite.tsv"
     df_summary_lite.to_csv(out_summary_lite, sep="\t", index=True)
@@ -781,7 +838,7 @@ def main(
 
 
 if __name__ == "__main__":
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/2025-12-08-15-00-28"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026/2026-01-10-00-35-36"
     # BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/M5-2025-12-22-Nano"
     OUTPUT_DIR = None
 

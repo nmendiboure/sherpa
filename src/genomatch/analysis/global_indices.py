@@ -58,6 +58,50 @@ def _should_log10(param_name: str, df_params: pd.DataFrame) -> bool:
 
     return False
 
+def _aggregate_table_to_family(
+    df: pd.DataFrame,
+    *,
+    metric2fam: Dict[str, str],
+    value_col: str,
+    normalize_within_family: bool = True,
+) -> pd.DataFrame:
+    """
+    Aggregate a (metric,param,value_col) table to (family,param,value_col).
+
+    - family = metric2fam[metric]
+    - value = mean over metrics in the family
+    - optional renorm per family (sum over params = 1) to stabilize heatmaps/comparisons
+    """
+    if df is None or df.empty:
+        return pd.DataFrame(columns=["metric", "param", value_col])
+
+    needed = {"metric", "param", value_col}
+    if not needed.issubset(df.columns):
+        raise ValueError(f"Missing columns for family aggregation: {sorted(needed)}")
+
+    out = df.copy()
+    out["family"] = out["metric"].map(metric2fam)
+    out = out.dropna(subset=["family", "param", value_col])
+
+    fam = (
+        out.groupby(["family", "param"], as_index=False)
+           .agg(**{value_col: (value_col, "mean")})
+    )
+
+    if normalize_within_family:
+        fam[value_col] = fam.groupby("family")[value_col].transform(
+            lambda x: x / (float(x.sum()) + 1e-12)
+        )
+
+    fam["rank"] = fam.groupby("family")[value_col].rank(
+        ascending=False, method="min"
+    ).astype(int)
+
+    # Keep col name 'metric' for compatibility with the rest of your pipeline (consensus/plots)
+    fam = fam.rename(columns={"family": "metric"})
+    fam = fam.sort_values(["metric", "rank", "param"], ascending=[True, True, True]).reset_index(drop=True)
+    return fam
+
 
 def _make_groups(
     x: pd.Series,
@@ -374,6 +418,7 @@ def compute_sensitivity_indices(
     param_cols: List[str],
     metric_cols: List[str],
     output_path: str,
+    metric2fam: Optional[Dict[str, str]] = None,
     df_params: Optional[pd.DataFrame] = None,
     n_bins: int = 10,
     min_bin_size: int = 30,
@@ -421,6 +466,14 @@ def compute_sensitivity_indices(
         df_delta.to_csv(os.path.join(out_dir, "delta_borgonovo.tsv"), sep="\t", index=False)
         out_tables.append(df_delta)
 
+        if metric2fam is not None:
+            fam = _aggregate_table_to_family(
+                df_delta,
+                metric2fam=metric2fam,
+                value_col="delta_borgonovo",
+            )
+            fam.to_csv(os.path.join(out_dir, "delta_borgonovo_by_family.tsv"), sep="\t", index=False)
+
     if do_range_ratio:
         df_rr = compute_range_ratio(
             df=df,
@@ -435,6 +488,15 @@ def compute_sensitivity_indices(
         df_rr.to_csv(os.path.join(out_dir, "range_ratio.tsv"), sep="\t", index=False)
         out_tables.append(df_rr)
 
+        if metric2fam is not None:
+            fam = _aggregate_table_to_family(
+                df_rr,
+                metric2fam=metric2fam,
+                value_col="range_ratio",
+            )
+            fam.to_csv(os.path.join(out_dir, "range_ratio_by_family.tsv"), sep="\t", index=False)
+
+
     if do_sobol_proxy:
         df_sp = compute_sobol_proxy(
             df=df,
@@ -446,3 +508,11 @@ def compute_sensitivity_indices(
         )
         df_sp.to_csv(os.path.join(out_dir, "sobol_proxy.tsv"), sep="\t", index=False)
         out_tables.append(df_sp)
+
+        if metric2fam is not None:
+            fam = _aggregate_table_to_family(
+                df_sp,
+                metric2fam=metric2fam,
+                value_col="s1_proxy",
+            )
+            fam.to_csv(os.path.join(out_dir, "sobol_proxy_by_family.tsv"), sep="\t", index=False)

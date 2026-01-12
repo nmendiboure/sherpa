@@ -1,7 +1,7 @@
 import warnings
 from functools import reduce
 from operator import add
-from typing import List
+from typing import List, Dict, Optional
 
 import numpy as np
 import pandas as pd
@@ -12,10 +12,69 @@ from statsmodels.stats.multitest import multipletests
 from statsmodels.tools.tools import add_constant
 
 
+# ------------------------- helper functions ------------------------- #
+
+def _aggregate_regression_to_family(
+    df: pd.DataFrame,
+    metric2fam: Dict[str, str],
+    *,
+    value_col: str,
+    signif_col: Optional[str] = None,
+    normalize_within_family: bool = True,
+) -> pd.DataFrame:
+    """
+    Aggregate (metric,param,value_col) regression table into (family,param,value_col).
+
+    - family = metric2fam[metric]
+    - value = mean across metrics in the family, for each param
+    - if signif_col is provided, we also compute n_sig / n_total per (family,param)
+    - optional renorm per family (sum over params = 1) for heatmaps/consensus
+
+    Output keeps column 'metric' as the family name for compatibility with consensus code.
+    """
+    if df is None or df.empty:
+        return pd.DataFrame(columns=["metric", "param", value_col, "rank"])
+
+    if not {"metric", "param", value_col}.issubset(df.columns):
+        raise ValueError(f"[AGG_FAM] Missing columns in df: need metric,param,{value_col}")
+
+    out = df.copy()
+    out["family"] = out["metric"].map(metric2fam)
+    out = out.dropna(subset=["family", "param", value_col])
+
+    # numeric + finite
+    out[value_col] = pd.to_numeric(out[value_col], errors="coerce")
+    out = out.replace([np.inf, -np.inf], np.nan).dropna(subset=[value_col])
+
+    aggs = {value_col: (value_col, "mean"), "n_metrics": ("metric", "count")}
+
+    if signif_col is not None and signif_col in out.columns:
+        out[signif_col] = out[signif_col].astype(bool)
+        aggs["n_sig"] = (signif_col, "sum")
+
+    fam = out.groupby(["family", "param"], as_index=False).agg(**aggs)
+
+    if normalize_within_family:
+        fam[value_col] = fam.groupby("family")[value_col].transform(
+            lambda x: x / (float(x.sum()) + 1e-12)
+        )
+
+    fam["rank"] = fam.groupby("family")[value_col].rank(
+        ascending=False, method="min"
+    ).astype(int)
+
+    fam = fam.rename(columns={"family": "metric"})
+    fam = fam.sort_values(["metric", "rank", "param"], ascending=[True, True, True]).reset_index(drop=True)
+    return fam
+
+
+# ------------------------- univariate linear models ------------------------- #
+
 def univar_lm(
         params: List[str],
         df_stats_dloops: pd.DataFrame,
         output_path: str,
+        metric2fam: Optional[Dict[str, str]] = None,
         correction: str = "fdr_bh",
         alpha: float = 0.05
 ) -> None :
@@ -173,13 +232,25 @@ def univar_lm(
     df_out.sort_values(["r2_adj", "aic", "bic", "p_value_adj"], ascending=[False, True, True, True], inplace=True)
     df_out.to_csv(output_path, sep="\t", index=False)
 
+    if metric2fam is not None:
+        # Map metrics to families and aggregate
+        fam = _aggregate_regression_to_family(
+            df=df_out,
+            metric2fam=metric2fam,
+            value_col="r2_adj",
+            signif_col="significant",
+        )
+        fam_path = str(output_path).replace(".tsv", "_by_family.tsv")
+        fam.to_csv(fam_path, sep="\t", index=False)
 
 
+# ------------------------- GAM models ------------------------- #
 
 def gam_model(
     params,
     df_stats,
     output_path,
+    metric2fam: Optional[Dict[str, str]] = None,
     n_splines: int = 25,
     spline_degree: int = 3,
     min_samples: int = 200,
@@ -402,5 +473,22 @@ def gam_model(
     # Sort + save
     out = out.sort_values(["metric", "share_var", "share_delta_r2"], ascending=[True, False, False])
     out.to_csv(output_path, sep="\t", index=False)
+
+    if metric2fam is not None:
+        # Choose which GAM contribution you want to aggregate
+        value_col = "share_var" if "share_var" in out.columns else "share_delta_r2"
+
+        fam = _aggregate_regression_to_family(
+            df=out,
+            metric2fam=metric2fam,
+            value_col=value_col,
+            signif_col="signif_fdr" if "signif_fdr" in out.columns else "signif",
+        )
+
+        fam_path = str(output_path).replace(".tsv", "_by_family.tsv")
+        # unify the column name for downstream if you want
+        if value_col != "share_var":
+            fam = fam.rename(columns={value_col: "share_var"})
+        fam.to_csv(fam_path, sep="\t", index=False)
 
     print(f"[GAM] Results saved to {output_path}")
