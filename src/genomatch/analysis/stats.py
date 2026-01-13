@@ -22,113 +22,115 @@ import genomatch.utils as utils
 
 KEY_METRICS_FAMILIES = {
 
-    "DLOOP FORMATION (GLOBAL)": [
+    "DLOOP LOAD EFFICIENCY - GLO": [
         "global__dloop__cellpos_rate__raw__logit",
         "global__dloop__n_pos_cells__raw__count",
         "global__dloop__count__per_cell__mean",
         "global__dloop__count__per_pos_cell__mean",
     ],
 
-    "DLOOP FORMATION (HOM)": [
+    "DLOOP LOAD SPEED - GLO": [
+        'global__dloop__time_creation__event__median',
+        'global__dloop__time_creation__event__q10',
+        'global__dloop__time_creation__event__q90',
+        'global__time__delta_creation-microhomology__event__median',
+        'global__time__delta_creation-microhomology__event__q10',
+    ],
+
+    "DLOOP HOM/HET RATIO — GLO": [
+        "global__dloop__cellpos_frac_hom__cond_dloop__rate",
+        "global__dloop__cellpos_frac_het__cond_dloop__rate",
+        "global__dloop__event_frac_hom__raw__logit",
+        "global__dloop__event_frac_het__raw__logit",
+    ],
+
+    "DLOOP LOAD - HOM": [
         "hom__dloop__cellpos_rate__raw__logit",
         "hom__dloop__n_pos_cells__raw__count",
         "hom__dloop__count__per_cell__mean",
         "hom__dloop__count__per_pos_cell__mean",
     ],
 
-    "DLOOP FORMATION (HET)": [
+    "DLOOP LOAD - HET": [
         "het__dloop__cellpos_rate__raw__logit",
         "het__dloop__n_pos_cells__raw__count",
         "het__dloop__count__per_cell__mean",
         "het__dloop__count__per_pos_cell__mean",
     ],
 
-    "DLOOP SIZE (EVENT)": [
-        "global__dloop__size__event__median",
-        "global__dloop__size__event__q90",
-        "global__dloop__size__event__q10",
+    "DLOOP SIZE (EVENT) — HOM": [
+        'hom__dloop__size__event__mean',
+        'hom__dloop__size__event__median',
+        'hom__dloop__size__event__q10',
+        'hom__dloop__size__event__q90',
+        'hom__dloop__size__corr_fp_event__median',
+        'hom__dloop__size__excess_min_event__median',
     ],
 
-    "DLOOP SIZE (EFFECTIVE / CORRECTED)": [
-        "global__dloop__size__corr_fp_event__median",
-        "global__dloop__size__corr_fp_event__q90",
-        "global__dloop__size__excess_min_event__median",
-        "global__dloop__n_bp__per_cell__mean",
+    "DLOOP SIZE (EVENT) — HET": [
+        'het__dloop__size__event__mean',
+        'het__dloop__size__event__median',
+        'het__dloop__size__event__q10',
+        'het__dloop__size__event__q90',
+        'het__dloop__size__corr_fp_event__median',
+        'het__dloop__size__excess_min_event__median',
     ],
 
-    "DLOOP TIMING (CREATION)": [
-        "global__dloop__time_creation__event__median",
-        "global__dloop__time_creation__event__q10",
-        "global__dloop__time_creation__event__q90",
+    "DLOOP SIZE OVER LOAD EFFICIENCY — HOM": [
+        'hom__dloop__n_bp__per_cell__mean_exact',
+        'hom__dloop__n_bp__per_pos_cell__mean_exact',
     ],
 
-    "DLOOP STABILITY": [
+    "DLOOP SIZE OVER LOAD EFFICIENCY — HET": [
+        'het__dloop__n_bp__per_cell__mean_exact',
+        'het__dloop__n_bp__per_pos_cell__mean_exact',
+    ],
+
+    "DLOOP STABILITY — GLO": [
         "global__dloop__stay__event__median",
-        "global__dloop__stay__event__q90",
         "global__dloop__stay__event__q10",
+        "global__dloop__stay__event__q90",
         "global__dloop__n_time__per_cell__mean",
     ],
 
-    "DLOOP COMPOSITION (CELL-LEVEL)": [
-        "global__dloop__cellpos_frac_hom__cond_dloop__rate",
-        "global__dloop__cellpos_frac_het__cond_dloop__rate",
-    ],
-
-    "DLOOP COMPOSITION (EVENT-LEVEL)": [
-        "global__dloop__event_frac_hom__raw__logit",
-        "global__dloop__event_frac_het__raw__logit",
-    ],
-
-    "RECOMB EFFICIENCY (GLOBAL)": [
+    "RECOMB EFFICIENCY — GLO": [
         "global__recomb__cellpos_rate__raw__logit",
         "global__recomb__cellpos_rate__cond_dloop__rate",
     ],
 
-    "RECOMB EFFICIENCY (HOM)": [
+    "RECOMB EFFICIENCY — HOM": [
         "hom__recomb__cellpos_rate__raw__logit",
         "hom__recomb__cellpos_rate__cond_dloop__rate",
     ],
 
-    "RECOMB EFFICIENCY (HET)": [
+    "RECOMB EFFICIENCY — HET": [
         "het__recomb__cellpos_rate__raw__logit",
         "het__recomb__cellpos_rate__cond_dloop__rate",
     ],
 
-    # =================================================
-    # RECOMBINATION — TIMING
-    # =================================================
-    "RECOMB TIMING": [
+    "RECOMB TIMING — GLOBAL": [
         "global__recomb__time__event__median",
         "global__recomb__time__event__q10",
         "global__recomb__time__event__q90",
         "global__time__delta_recomb-creation__event__median",
-        "global__time__delta_recomb-microhomology__event__median",
     ],
 
+    "LYS2 LOAD EFFICIENCY": [
+        "global__dloop__event_frac__donor_LYS2__raw__logit",
+        "donor_LYS2__recomb__cellpos_rate__raw__logit",
+        "donor_LYS2__recomb__cellpos_rate__cond_dloop__rate",
+    ],
 
-    # # =================================================
-    # # LYS2 DONOR — FOCUS / COMMITMENT (DLOOP side)
-    # # =================================================
-    # "LYS2 DLOOP FOCUS": [
-    #     "global__dloop__event_frac__donor_LYS2__raw__logit",
-    # ],
-    #
-    # "LYS2 DLOOP SIZE": [
-    #     "donor_LYS2__dloop__size__event__median",
-    #     "donor_LYS2__dloop__size__event__q90",
-    #     "donor_LYS2__dloop__size__excess_min_event__median",
-    #     "donor_LYS2__dloop__size__corr_fp_event__median",
-    # ],
-    #
-    # # =================================================
-    # # LYS2 DONOR — RECOMB (donor-specific, separate from global recomb)
-    # # =================================================
-    # "LYS2 RECOMB EFFICIENCY": [
-    #     "donor_LYS2__recomb__cellpos_rate__raw__logit",
-    #     "donor_LYS2__recomb__cellpos_rate__cond_dloop__rate",
-    # ],
+    "LYS2 — SIZE": [
+        "donor_LYS2__dloop__size__event__median",
+        "donor_LYS2__dloop__size__event__q90",
+        "donor_LYS2__dloop__size__excess_min_event__median",
+        "donor_LYS2__dloop__n_bp__per_cell__mean_exact",
+    ],
 
+    "LYS2 LOAD SPEED": [
 
+    ],
 }
 
 
