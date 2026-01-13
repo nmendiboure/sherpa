@@ -30,6 +30,7 @@ import pandas as pd
 import seaborn as sns
 import shap
 from joblib import Parallel, delayed
+from matplotlib.colors import PowerNorm
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.inspection import PartialDependenceDisplay, permutation_importance
 from sklearn.metrics import mean_squared_error, r2_score
@@ -213,6 +214,11 @@ def _plot_importance_heatmaps(
         groups: Optional[Dict[str, Dict[str, Sequence[str]]]] = None,
         cmap: str = "cividis",
         clip_q: Tuple[float, float] = (0.01, 0.99),
+
+        normalize: str = "none",  # "none" | "row" | "col"
+        power_gamma: Optional[float] = 0.5,  # None for linear
+        topk: Optional[int] = None,  # e.g. 3 to keep top-3 per row
+        annotate_topk: bool = False,
 ) -> None:
     """
     Make clean RF importance heatmaps (square cells), plus keyword-filtered subsets.
@@ -254,6 +260,7 @@ def _plot_importance_heatmaps(
             *,
             vmin=None,
             vmax=None,
+            norm=None,
             cbar_label: str = "",
             fig_size: tuple[float, float] = (7.0, 7.0),
             y_label_mode: str = "all",  # "all" | "every2" | "auto"
@@ -270,6 +277,7 @@ def _plot_importance_heatmaps(
             cmap=cmap,
             vmin=vmin,
             vmax=vmax,
+            norm=norm,
             square=False,
             linewidths=0.30,
             linecolor="white",
@@ -320,14 +328,20 @@ def _plot_importance_heatmaps(
         vmin = float(lo) if np.isfinite(lo) else None
         vmax = float(hi) if np.isfinite(hi) and hi > lo else None
 
+        norm = None
+        if power_gamma is not None and vmax is not None and vmax > 0:
+            norm = PowerNorm(gamma=float(power_gamma), vmin=max(vmin or 0.0, 0.0), vmax=vmax)
+
         draw(
             mat,
             title=f"RF importance — {tag}",
             out_path=heat_dir / f"{name}_{tag}.{plot_format}",
             vmin=vmin,
             vmax=vmax,
+            norm=norm,
             cbar_label="(importance_rel)",
         )
+
 
     # All metrics
     render(pivot, "all")
@@ -777,6 +791,9 @@ def rf_importance_aggr(
             plot_format=plot_format,
             cmap="cividis",
             groups=groups_metrics,
+            power_gamma=0.5,
+            annotate_topk=False,
+            normalize="row",
         )
 
         _plot_rank_heatmaps(
@@ -784,7 +801,7 @@ def rf_importance_aggr(
             output_dir=output_dir,
             name=name,
             plot_format=plot_format,
-            top_k=5,
+            top_k=3,
             groups=groups_metrics
         )
 
@@ -796,6 +813,9 @@ def rf_importance_aggr(
                 name=f"{name}_by_family",
                 plot_format=plot_format,
                 cmap="cividis",
+                power_gamma=0.5,
+                annotate_topk=False,
+                normalize="row",
             )
 
             _plot_rank_heatmaps(
@@ -803,7 +823,7 @@ def rf_importance_aggr(
                 output_dir=output_dir,
                 name=f"{name}_by_family",
                 plot_format=plot_format,
-                top_k=5,
+                top_k=3,
             )
 
     return {"importance_table": str(out_tsv), "plots_dir": str(output_dir / "plots")}

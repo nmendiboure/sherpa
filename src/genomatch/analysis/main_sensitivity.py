@@ -771,8 +771,8 @@ if __name__ == "__main__":
         figure_format               = FIGURE_FORMAT,
 
         # toggles
-        do_ulm                      = True,
-        do_gam                      = True,
+        do_ulm                      = False,
+        do_gam                      = False,
         do_rf_importance            = True,
         do_global_indices           = True,
         do_summarize_impact         = True,
