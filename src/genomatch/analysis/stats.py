@@ -338,6 +338,24 @@ def process_single_uid(
         rec["hom__dloop__count__per_pos_cell__mean"]    = safe_div(n_hom_count, n_hom_pos_cells)
         rec["hom__dloop__count__per_pos_cell__median"]  = safe_median(n_hom_arr[mask_hom_pos])
 
+        for d in donors:
+            d_str                = str(d)
+            sc                   = f"donor__{_sanitize_token(d_str)}"
+            n_hom_d_arr          = row_or_empty(df_cell_stats, f"{d}_n_dloops")
+            if n_hom_d_arr.size == n_dloop_arr.size:
+                n_hom_d_count                                                     = safe_sum(n_hom_d_arr)
+                n_hom_d_pos_cells                                                 = int(np.count_nonzero(n_hom_d_arr > 0))
+
+                rec[mkey(sc, "dloop", "count", "raw", "total")]             = float(n_hom_d_count)
+                rec[mkey(sc, "dloop", "count", "per_cell", "mean")]         = safe_mean(n_hom_d_arr)
+
+                rec[mkey(sc, "dloop", "n_pos_cells", "raw", "count")]       = float(n_hom_d_pos_cells)
+                rec[mkey(sc, "dloop", "cellpos_rate", "raw", "rate")]       = safe_rate(n_hom_d_pos_cells, n_cells)
+                rec[mkey(sc, "dloop", "cellpos_rate", "raw", "logit")]      = safe_logit(rec[mkey(sc, "dloop", "cellpos_rate", "raw", "rate")], eps=eps_cells)
+
+                rec[mkey(sc, "dloop", "count", "per_pos_cell", "mean")]     = safe_div(n_hom_d_count, n_hom_d_pos_cells)
+                rec[mkey(sc, "dloop", "count", "per_pos_cell", "median")]   = safe_median(n_hom_d_arr[n_hom_d_arr > 0])
+
     if same_len_het:
         n_het_count            = safe_sum(n_het_arr)
         n_het_pos_cells        = int(np.count_nonzero(mask_het_pos))
@@ -446,6 +464,7 @@ def process_single_uid(
             size_median          = safe_median(size_evt)
             size_q10             = safe_q(size_evt, 0.10)
             size_q90             = safe_q(size_evt, 0.90)
+            bp_total             = safe_sum(size_evt[np.isfinite(size_evt)])
 
             rec["global__dloop__size__event__mean"]      = size_mean
             rec["global__dloop__size__event__median"]    = size_median
@@ -453,7 +472,8 @@ def process_single_uid(
             rec["global__dloop__size__event__q90"]       = size_q90
 
             # Composite load metrics
-            rec["global__dloop__n_bp__per_cell__mean"] = size_mean * rec["global__dloop__count__per_cell__mean"]
+            rec["global__dloop__n_bp__per_cell__mean_exact"]        = safe_div(bp_total, n_cells)
+            rec["global__dloop__n_bp__per_pos_cell__mean_exact"]    = safe_div(bp_total, n_dloop_pos_cells)
 
             rec["global__dloop__size__corr_fp_event__median"]     = max(size_median - rad54_fp, 0.0)
             rec["global__dloop__size__corr_fp_event__q90"]        = max(size_q90    - rad54_fp, 0.0)
@@ -537,13 +557,17 @@ def process_single_uid(
                 hom_size_mean       = safe_mean(size_hom_evt)
                 hom_size_median     = safe_median(size_hom_evt)
 
+                bp_hom             = safe_sum(size_hom_evt)
+                bp_het             = safe_sum(size_het_evt)
+
                 rec["hom__dloop__size__event__mean"]               = hom_size_mean
                 rec["hom__dloop__size__event__median"]             = hom_size_median
                 rec["hom__dloop__size__event__q10"]                = safe_q(size_hom_evt, 0.10)
                 rec["hom__dloop__size__event__q90"]                = safe_q(size_hom_evt, 0.90)
                 rec["hom__dloop__size__corr_fp_event__median"]     = max(hom_size_median - rad54_fp, 0.0)
                 rec["hom__dloop__size__excess_min_event__median"]  = max(hom_size_median - base_min, 0.0)
-                rec["hom__dloop__n_bp__per_cell__mean"]         = hom_size_mean * rec["hom__dloop__count__per_cell__mean"]
+                rec["hom__dloop__n_bp__per_cell__mean_exact"]      = safe_div(bp_hom, n_cells)
+                rec["hom__dloop__n_bp__per_pos_cell__mean_exact"]  = safe_div(bp_hom, n_hom_pos_cells)
 
                 het_size_mean       = safe_mean(size_het_evt)
                 het_size_median     = safe_median(size_het_evt)
@@ -554,7 +578,8 @@ def process_single_uid(
                 rec["het__dloop__size__event__q90"]                = safe_q(size_het_evt, 0.90)
                 rec["het__dloop__size__corr_fp_event__median"]     = max(het_size_median - rad54_fp, 0.0)
                 rec["het__dloop__size__excess_min_event__median"]  = max(het_size_median - base_min, 0.0)
-                rec["het__dloop__n_bp__per_cell__mean"]         = het_size_mean * rec["het__dloop__count__per_cell__mean"]
+                rec["het__dloop__n_bp__per_cell__mean_exact"]      = safe_div(bp_het, n_cells)
+                rec["het__dloop__n_bp__per_pos_cell__mean_exact"]  = safe_div(bp_het, n_het_pos_cells)
 
             # Per-donor event fractions + donor event size
             for d in donors:
@@ -563,6 +588,8 @@ def process_single_uid(
                 d_mask             = (donor_evt == d_str).to_numpy()
                 n_d_evt            = int(np.count_nonzero(d_mask))
 
+                n_hom_d_pos_cells  =  rec[mkey(d_key, "dloop", "n_pos_cells", "raw", "count")]
+
                 p_d_evt            = clip01(safe_div(n_d_evt, n_events))
                 rec[mkey("global", "dloop", "event_frac", d_key, "raw", "rate")]  = p_d_evt
                 rec[mkey("global", "dloop", "event_frac", d_key, "raw", "logit")] = safe_logit(p_d_evt, eps=eps_evt)
@@ -570,12 +597,14 @@ def process_single_uid(
                 if size_evt is not None and n_d_evt > 0:
                     size_d_evt      = size_evt[d_mask]
 
-                    rec[mkey(d_key, "dloop", "size", "event", "mean")]            = safe_mean(size_d_evt)
-                    rec[mkey(d_key, "dloop", "size", "event", "median")]          = safe_median(size_d_evt)
-                    rec[mkey(d_key, "dloop", "size", "event", "q10")]             = safe_q(size_d_evt, 0.10)
-                    rec[mkey(d_key, "dloop", "size", "event", "q90")]             = safe_q(size_d_evt, 0.90)
-                    rec[mkey(d_key, "dloop", "size", "corr_fp_event", "median")]  = rec[mkey(d_key, "dloop", "size", "event", "median")] - rad54_fp
-                    rec[mkey(d_key, "dloop", "size", "excess_min_event", "median")] = rec[mkey(d_key, "dloop", "size", "event", "median")] - base_min
+                    rec[mkey(d_key, "dloop", "size", "event", "mean")]                  = safe_mean(size_d_evt)
+                    rec[mkey(d_key, "dloop", "size", "event", "median")]                = safe_median(size_d_evt)
+                    rec[mkey(d_key, "dloop", "size", "event", "q10")]                   = safe_q(size_d_evt, 0.10)
+                    rec[mkey(d_key, "dloop", "size", "event", "q90")]                   = safe_q(size_d_evt, 0.90)
+                    rec[mkey(d_key, "dloop", "size", "corr_fp_event", "median")]        = rec[mkey(d_key, "dloop", "size", "event", "median")] - rad54_fp
+                    rec[mkey(d_key, "dloop", "size", "excess_min_event", "median")]     = rec[mkey(d_key, "dloop", "size", "event", "median")] - base_min
+                    rec[mkey(d_key, "dloop", "n_bp", "per_cell", "mean_exact")]         = safe_div(safe_sum(size_d_evt), n_cells)
+                    rec[mkey(d_key, "dloop", "n_bp", "per_pos_cell", "mean_exact")]     = safe_div(safe_sum(size_d_evt), n_hom_d_pos_cells)
 
     # =====================================================================
     # ROUNDING (stable TSV diffs)
