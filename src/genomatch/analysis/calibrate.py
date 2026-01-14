@@ -243,11 +243,11 @@ def main(
 
 
 if __name__ == "__main__":
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/M4-2025-12-16"
+    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2026-01-10-00-35-36"
 
     # Experimental DLC/DLE tables (must have 'time_frac', 'mean', 'sd', 'time_hour', etc.)
-    EXP_DLC_TSV = "/home/adminico/Documents/projects-src/genomatch/test_data/dlc/dlc_1.tsv"
-    EXP_DLE_TSV = "/home/adminico/Documents/projects-src/genomatch/test_data/dle/dle_3.tsv"
+    EXP_DLC_TSV = "/home/nicolas/Documents/projects-src/genomatch/test_data/dlc/dlc_1.tsv"
+    EXP_DLE_TSV = "/home/nicolas/Documents/projects-src/genomatch/test_data/dle/dle_3.tsv"
 
     # Output layout
     OUTPUT_DIR = BATCH_DIR + "/analysis/calibration"
