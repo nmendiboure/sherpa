@@ -5,7 +5,7 @@ from scipy.stats import qmc
 def make_sobol_vs_random_full_fig(
     n=512,
     seed=42,
-    filename="sobol_vs_random_layout_big3d_small2d.png",
+    filename="sobol_vs_random_layout_big3d_small2d.pdf",
     show=True,
     save=False,
 ):
@@ -25,33 +25,38 @@ def make_sobol_vs_random_full_fig(
     S = rescale(X_sob)
     R = rescale(X_rnd)
 
-    COLORS = {
-        (0, 1): "tab:blue",
-        (0, 2): "tab:green",
-        (1, 2): "tab:orange",
-    }
+    COLORS = {(0, 1): "tab:blue", (0, 2): "tab:green", (1, 2): "tab:orange"}
 
     # --- VISUAL KNOBS ---
-    s3d_sob = 28   # <- BIGGER Sobol 3D points
-    s3d_rnd = 14   # <- smaller Random 3D points
-    a3d_sob = 0.95
-    a3d_rnd = 0.70 # <- more transparent random
+    s3d_sob = 10
+    s3d_rnd = 10
+    a3d_sob = 0.76
+    a3d_rnd = 0.76
     s2d     = 5
     a2d     = 0.90
 
-    fig = plt.figure(figsize=(14, 14), dpi=200)
-    gs = fig.add_gridspec(
-        nrows=3,
-        ncols=6,
-        height_ratios=[3, 1.0, 1.0],
-        hspace=0.55,
-        wspace=0.35,
+    # --- FIGURE / GRID ---
+    fig = plt.figure(figsize=(14, 10.6), dpi=200)
+    outer = fig.add_gridspec(
+        nrows=2,
+        ncols=1,
+        height_ratios=[3.1, 2.3],
+        hspace=0.22,
     )
 
-    # ---- 3D panels (same view angle for fairness)
+    # Top: 1x2 big 3D
+    top = outer[0].subgridspec(1, 2, wspace=0.10)
+
+    # Bottom: 2x3 small squares (slightly bigger tiles)
+    bot = outer[1].subgridspec(
+        2, 3,
+        wspace=0.28,
+        hspace=0.38,
+    )
+
     elev, azim = 28, -60
 
-    ax_s3d = fig.add_subplot(gs[0, 0:3], projection="3d")
+    ax_s3d = fig.add_subplot(top[0, 0], projection="3d")
     ax_s3d.scatter(S[:, 0], S[:, 1], S[:, 2], s=s3d_sob, alpha=a3d_sob)
     ax_s3d.set_title("Sobol (QMC)")
     ax_s3d.set_xlabel("p1")
@@ -59,7 +64,7 @@ def make_sobol_vs_random_full_fig(
     ax_s3d.set_zlabel("p3")
     ax_s3d.view_init(elev=elev, azim=azim)
 
-    ax_r3d = fig.add_subplot(gs[0, 3:6], projection="3d")
+    ax_r3d = fig.add_subplot(top[0, 1], projection="3d")
     ax_r3d.scatter(R[:, 0], R[:, 1], R[:, 2], s=s3d_rnd, alpha=a3d_rnd)
     ax_r3d.set_title("Random uniform")
     ax_r3d.set_xlabel("p1")
@@ -67,24 +72,39 @@ def make_sobol_vs_random_full_fig(
     ax_r3d.set_zlabel("p3")
     ax_r3d.view_init(elev=elev, azim=azim)
 
-    # ---- 2D projection helper
+    def _make_square(ax):
+        # Forces the axes box to be square (best for "small square tiles")
+        try:
+            ax.set_box_aspect(1)  # matplotlib >= 3.3
+        except Exception:
+            ax.set_aspect("equal", adjustable="box")
+
+    # 2D projection helper (small square tiles)
     def proj(ax, X, i, j, title):
         ax.scatter(X[:, i], X[:, j], s=s2d, alpha=a2d, color=COLORS[(i, j)])
-        ax.set_xlabel(f"p{i+1}")
-        ax.set_ylabel(f"p{j+1}")
-        ax.set_title(title, fontsize=10)
+        ax.set_xlabel(f"p{i+1}", fontsize=9)
+        ax.set_ylabel(f"p{j+1}", fontsize=9)
+        ax.set_title(title, fontsize=9)
 
-    # Row 2: Sobol projections
-    proj(fig.add_subplot(gs[1, 0:2]), S, 0, 1, "Sobol: p1 vs p2")
-    proj(fig.add_subplot(gs[1, 2:4]), S, 0, 2, "Sobol: p1 vs p3")
-    proj(fig.add_subplot(gs[1, 4:6]), S, 1, 2, "Sobol: p2 vs p3")
+        # Make them true squares + same ranges
+        ax.set_xlim(-100, 100)
+        ax.set_ylim(-100, 100)
+        _make_square(ax)
 
-    # Row 3: Random projections
-    proj(fig.add_subplot(gs[2, 0:2]), R, 0, 1, "Random: p1 vs p2")
-    proj(fig.add_subplot(gs[2, 2:4]), R, 0, 2, "Random: p1 vs p3")
-    proj(fig.add_subplot(gs[2, 4:6]), R, 1, 2, "Random: p2 vs p3")
+        ax.tick_params(labelsize=8)
 
-    fig.align_labels()
+    # Row 1 bottom: Sobol projections
+    proj(fig.add_subplot(bot[0, 0]), S, 0, 1, "Sobol: p1 vs p2")
+    proj(fig.add_subplot(bot[0, 1]), S, 0, 2, "Sobol: p1 vs p3")
+    proj(fig.add_subplot(bot[0, 2]), S, 1, 2, "Sobol: p2 vs p3")
+
+    # Row 2 bottom: Random projections
+    proj(fig.add_subplot(bot[1, 0]), R, 0, 1, "Random: p1 vs p2")
+    proj(fig.add_subplot(bot[1, 1]), R, 0, 2, "Random: p1 vs p3")
+    proj(fig.add_subplot(bot[1, 2]), R, 1, 2, "Random: p2 vs p3")
+
+    # Slight global padding (helps for PDF export)
+    fig.tight_layout(pad=0.6)
 
     if save:
         fig.savefig(filename, bbox_inches="tight")
@@ -96,4 +116,4 @@ def make_sobol_vs_random_full_fig(
     plt.close(fig)
 
 if __name__ == "__main__":
-    make_sobol_vs_random_full_fig(n=1024, save=False, show=True)
+    make_sobol_vs_random_full_fig(n=500, save=True, show=True)
