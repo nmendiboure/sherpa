@@ -771,8 +771,8 @@ if __name__ == "__main__":
         figure_format               = FIGURE_FORMAT,
 
         # toggles
-        do_ulm                      = True,
-        do_gam                      = True,
+        do_ulm                      = False,
+        do_gam                      = False,
         do_rf_importance            = True,
         do_global_indices           = True,
         do_summarize_impact         = True,
@@ -786,8 +786,8 @@ if __name__ == "__main__":
         rf_log_params               = ["kon", "koff1", "koff2", "kext", 'kre', "kjump"],
         rf_importance_n_repeats     = 14,
         rf_importance_max_features  = "sqrt",
-        rf_plot_pdp                 = True,
-        rf_plot_shap                = True,
+        rf_plot_pdp                 = False,
+        rf_plot_shap                = False,
         rf_plot_heatmap             = True,
         rf_pdp_top_n                = 6,
         rf_shap_n_samples           = 1200,

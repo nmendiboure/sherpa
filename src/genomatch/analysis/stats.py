@@ -25,21 +25,14 @@ KEY_METRICS_FAMILIES = {
     # D-loop load / formation
     # -------------------------
 
-    "DLOOP LOAD EFFICIENCY — GLO": [
-        "global__dloop__cellpos_rate__raw__logit",
-        "global__dloop__n_pos_cells__raw__count",
-        "global__dloop__count__per_cell__mean",
-        "global__dloop__count__per_pos_cell__mean",
-    ],
-
-    "DLOOP LOAD EFFICIENCY — HOM": [
+    "DLOOP LOAD EFFICIENCY (HOM)": [
         "hom__dloop__cellpos_rate__raw__logit",
         "hom__dloop__n_pos_cells__raw__count",
         "hom__dloop__count__per_cell__mean",
         "hom__dloop__count__per_pos_cell__mean",
     ],
 
-    "DLOOP LOAD EFFICIENCY — HET": [
+    "DLOOP LOAD EFFICIENCY (HET)": [
         "het__dloop__cellpos_rate__raw__logit",
         "het__dloop__n_pos_cells__raw__count",
         "het__dloop__count__per_cell__mean",
@@ -50,14 +43,14 @@ KEY_METRICS_FAMILIES = {
     # D-loop speed (timing)
     # -------------------------
 
-    "DLOOP LOAD SPEED — HOM": [
+    "DLOOP LOAD SPEED (HOM)": [
         "hom__dloop__time_creation__event__median",
         "hom__dloop__time_creation__event__q10",
         "hom__dloop__time_creation__event__q90",
         "hom__time__delta_creation-microhomology__event__median",
     ],
 
-    "DLOOP LOAD SPEED — HET": [
+    "DLOOP LOAD SPEED (HET)": [
         "het__dloop__time_creation__event__median",
         "het__dloop__time_creation__event__q10",
         "het__dloop__time_creation__event__q90",
@@ -69,7 +62,7 @@ KEY_METRICS_FAMILIES = {
     # (keep only HOM; HET is redundant)
     # -------------------------
 
-    "DLOOP HOM/HET BALANCE — GLO": [
+    "DLOOP HOM/HET BALANCE": [
         "global__dloop__cellpos_frac_hom__cond_dloop__rate",
         "global__dloop__event_frac_hom__raw__logit",
     ],
@@ -78,14 +71,14 @@ KEY_METRICS_FAMILIES = {
     # Size distributions (event-level)
     # -------------------------
 
-    "DLOOP SIZE (EVENT) — HOM": [
+    "DLOOP SIZE (HOM)": [
         "hom__dloop__size__event__median",
         "hom__dloop__size__event__q90",
         "hom__dloop__size__corr_fp_event__median",
         "hom__dloop__size__excess_min_event__median",
     ],
 
-    "DLOOP SIZE (EVENT) — HET": [
+    "DLOOP SIZE (HET)": [
         "het__dloop__size__event__median",
         "het__dloop__size__event__q90",
         "het__dloop__size__corr_fp_event__median",
@@ -93,24 +86,10 @@ KEY_METRICS_FAMILIES = {
     ],
 
     # -------------------------
-    # Size integrated as load (bp)
-    # -------------------------
-
-    "DLOOP BP LOAD — HOM": [
-        "hom__dloop__n_bp__per_cell__mean_exact",
-        "hom__dloop__n_bp__per_pos_cell__mean_exact",
-    ],
-
-    "DLOOP BP LOAD — HET": [
-        "het__dloop__n_bp__per_cell__mean_exact",
-        "het__dloop__n_bp__per_pos_cell__mean_exact",
-    ],
-
-    # -------------------------
     # Stability / occupancy
     # -------------------------
 
-    "DLOOP STABILITY — GLO": [
+    "DLOOP STABILITY": [
         "global__dloop__stay__event__median",
         "global__dloop__stay__event__q10",
         "global__dloop__stay__event__q90",
@@ -121,17 +100,12 @@ KEY_METRICS_FAMILIES = {
     # Recomb efficiency
     # -------------------------
 
-    "RECOMB EFFICIENCY — GLO": [
-        "global__recomb__cellpos_rate__raw__logit",
-        "global__recomb__cellpos_rate__cond_dloop__rate",
-    ],
-
-    "RECOMB EFFICIENCY — HOM": [
+    "RECOMB EFFICIENCY (HOM)": [
         "hom__recomb__cellpos_rate__raw__logit",
         "hom__recomb__cellpos_rate__cond_dloop__rate",
     ],
 
-    "RECOMB EFFICIENCY — HET": [
+    "RECOMB EFFICIENCY (HET)": [
         "het__recomb__cellpos_rate__raw__logit",
         "het__recomb__cellpos_rate__cond_dloop__rate",
     ],
@@ -140,36 +114,36 @@ KEY_METRICS_FAMILIES = {
     # Recomb timing
     # -------------------------
 
-    "RECOMB TIMING — GLO": [
+    "RECOMB TIMING": [
         "global__recomb__time__event__median",
         "global__recomb__time__event__q10",
         "global__recomb__time__event__q90",
         "global__time__delta_recomb-creation__event__median",
     ],
 
-    # -------------------------
-    # LYS2 focus / outcome
-    # -------------------------
-
-    "LYS2 FOCUS & OUTCOME": [
-        "global__dloop__event_frac__donor_LYS2__raw__logit",
-        "donor_LYS2__recomb__cellpos_rate__raw__logit",
-        "donor_LYS2__recomb__cellpos_rate__cond_dloop__rate",
-    ],
-
-    "LYS2 SIZE & BP LOAD": [
-        "donor_LYS2__dloop__size__event__median",
-        "donor_LYS2__dloop__size__event__q90",
-        "donor_LYS2__dloop__size__excess_min_event__median",
-        "donor_LYS2__dloop__n_bp__per_cell__mean_exact",
-    ],
-
-    "LYS2 LOAD SPEED": [
-        "donor_LYS2__dloop__time_creation__event__median",
-        "donor_LYS2__dloop__time_creation__event__q10",
-        "donor_LYS2__dloop__time_creation__event__q90",
-        "donor_LYS2__time__delta_creation-microhomology__event__median",
-    ],
+    # # -------------------------
+    # # LYS2 focus / outcome
+    # # -------------------------
+    #
+    # "LYS2 FOCUS & OUTCOME": [
+    #     "global__dloop__event_frac__donor_LYS2__raw__logit",
+    #     "donor_LYS2__recomb__cellpos_rate__raw__logit",
+    #     "donor_LYS2__recomb__cellpos_rate__cond_dloop__rate",
+    # ],
+    #
+    # "LYS2 SIZE & BP LOAD": [
+    #     "donor_LYS2__dloop__size__event__median",
+    #     "donor_LYS2__dloop__size__event__q90",
+    #     "donor_LYS2__dloop__size__excess_min_event__median",
+    #     "donor_LYS2__dloop__n_bp__per_cell__mean_exact",
+    # ],
+    #
+    # "LYS2 LOAD SPEED": [
+    #     "donor_LYS2__dloop__time_creation__event__median",
+    #     "donor_LYS2__dloop__time_creation__event__q10",
+    #     "donor_LYS2__dloop__time_creation__event__q90",
+    #     "donor_LYS2__time__delta_creation-microhomology__event__median",
+    # ],
 }
 
 

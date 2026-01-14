@@ -311,11 +311,7 @@ def _plot_importance_heatmaps(
         groups: Optional[Dict[str, Dict[str, Sequence[str]]]] = None,
         cmap: str = "cividis",
         clip_q: Tuple[float, float] = (0.01, 0.99),
-
-        normalize: str = "none",  # "none" | "row" | "col"
-        power_gamma: Optional[float] = 0.5,  # None for linear
-        topk: Optional[int] = None,  # e.g. 3 to keep top-3 per row
-        annotate_topk: bool = False,
+        power_gamma: Optional[float] = 0.5,
 ) -> None:
     """
     Make clean RF importance heatmaps (square cells), plus keyword-filtered subsets.
@@ -375,7 +371,7 @@ def _plot_importance_heatmaps(
             vmin=vmin,
             vmax=vmax,
             norm=norm,
-            square=False,
+            square=True,
             linewidths=0.30,
             linecolor="white",
             cbar_kws={"label": cbar_label, "shrink": 0.85, "pad": 0.02, "aspect": 25},
@@ -505,7 +501,6 @@ def _plot_rank_heatmaps(
             title: str,
             out_path: Path,
             top_k: int,
-            plot_format: str,
     ) -> None:
         import matplotlib.pyplot as plt
 
@@ -548,6 +543,7 @@ def _plot_rank_heatmaps(
 
         ax.set_xlim(0, n_cols)
         ax.set_ylim(0, n_rows)
+        ax.set_aspect("equal", adjustable="box")
         ax.invert_yaxis()
 
         ax.set_xticks(np.arange(n_cols) + 0.5)
@@ -593,8 +589,7 @@ def _plot_rank_heatmaps(
         pivot_rank=pivot,
         title=f"RF importance rank (top {top_k})",
         out_path=heat_dir / f"{name}_rank_top{top_k}.{plot_format}",
-        top_k=top_k,
-        plot_format=plot_format,
+        top_k=top_k
     )
 
     # ---- Grouped unitmaps
@@ -613,7 +608,6 @@ def _plot_rank_heatmaps(
                 title=f"RF importance rank – {gname} (top {top_k})",
                 out_path=heat_dir / f"{name}_rank_top{top_k}_{gname}.{plot_format}",
                 top_k=top_k,
-                plot_format=plot_format,
             )
 
 # ============================================================================
@@ -960,9 +954,6 @@ def rf_importance_aggr(
             plot_format=plot_format,
             cmap="cividis",
             groups=groups_metrics,
-            power_gamma=0.5,
-            annotate_topk=False,
-            normalize="row",
         )
 
         _plot_rank_heatmaps(
@@ -980,10 +971,6 @@ def rf_importance_aggr(
                 output_dir=output_dir,
                 name=f"{name}_by_family",
                 plot_format=plot_format,
-                cmap="cividis",
-                power_gamma=0.5,
-                annotate_topk=False,
-                normalize="row",
             )
 
             _plot_rank_heatmaps(
