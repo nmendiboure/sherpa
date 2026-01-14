@@ -519,12 +519,12 @@ def main(
     rf_importance_method                      = "permutation",
     rf_importance_n_repeats                   = 16,
     rf_importance_max_features  : str | float = "sqrt",
+    rf_log_params                             = ["kon", "koff1", "koff2", "kext", 'kre', "kjump"],
     rf_plot_pdp                               = True,
     rf_plot_shap                              = True,
     rf_plot_heatmap                           = True,
     rf_pdp_top_n                              = 6,
     rf_shap_n_samples                         = 1500,
-    rf_scale_inputs                           = False,
     rf_random_state                           = 42,
     rf_parallel_mode                          = "across",
     rf_perm_share                             = 0.0,
@@ -670,6 +670,7 @@ def main(
             max_features        =   rf_importance_max_features,
             importance_method   =   rf_importance_method,
             n_repeats           =   rf_importance_n_repeats,
+            log_params          =   rf_log_params,
             plot_pdp            =   rf_plot_pdp,
             plot_shap           =   rf_plot_shap,
             plot_heatmap        =   rf_plot_heatmap,
@@ -679,7 +680,6 @@ def main(
             metrics_n_jobs      =   plan_rf["metrics_n_jobs"],
             rf_n_jobs           =   plan_rf["rf_n_jobs"],
             perm_n_jobs         =   plan_rf["perm_n_jobs"],
-            scale_inputs        =   rf_scale_inputs,
             random_state        =   rf_random_state,
         )
 
@@ -751,7 +751,7 @@ if __name__ == "__main__":
 
 
     # Example usage: edit these constants and run the script.
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026/2026-01-10-00-35-36"
+    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2026-01-10-00-35-36"
 
     # Where stats.py wrote its outputs
     STATS_DIR = BATCH_DIR + "/analysis/statistics"
@@ -771,25 +771,26 @@ if __name__ == "__main__":
         figure_format               = FIGURE_FORMAT,
 
         # toggles
-        do_ulm                      = False,
-        do_gam                      = False,
+        do_ulm                      = True,
+        do_gam                      = True,
         do_rf_importance            = True,
         do_global_indices           = True,
         do_summarize_impact         = True,
 
+
         # RF knobs
-        rf_n_estimators             = 600,
+        rf_n_estimators             = 800,
         rf_max_depth                = None,
         rf_min_samples_leaf         = 4,
         rf_importance_method        = "permutation",
-        rf_importance_n_repeats     = 12,
+        rf_log_params               = ["kon", "koff1", "koff2", "kext", 'kre', "kjump"],
+        rf_importance_n_repeats     = 14,
         rf_importance_max_features  = "sqrt",
-        rf_plot_pdp                 = False,
-        rf_plot_shap                = False,
+        rf_plot_pdp                 = True,
+        rf_plot_shap                = True,
         rf_plot_heatmap             = True,
         rf_pdp_top_n                = 6,
-        rf_shap_n_samples           = 1000,
-        rf_scale_inputs             = False,
+        rf_shap_n_samples           = 1200,
         rf_random_state             = 42,
         rf_parallel_mode            = "across",
         rf_perm_share               = 0.0,
