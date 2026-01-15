@@ -909,7 +909,7 @@ def main(
 
 
 if __name__ == "__main__":
-    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2026-01-10-00-35-36"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026/2026-15-01-M"
     # BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/M5-2025-12-22-Nano"
     OUTPUT_DIR = None
 

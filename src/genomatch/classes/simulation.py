@@ -202,7 +202,7 @@ class Simu:
             with open(copy_yaml_path, "w", encoding="utf-8") as file:
                 yaml.dump(dataset, file, default_flow_style=False)
 
-        bin_file = join(self.location, "bins.yaml")
+        bin_file = join(self.location, f"bins_{self.binsize}_bp.yaml")
         if not os.path.exists(bin_file):
             with open(bin_file, "w", encoding="utf-8") as f:
                 yaml.dump(self.bins_names, f, default_flow_style=False)

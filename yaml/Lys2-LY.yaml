@@ -11,7 +11,7 @@ parameters:
   kon: 0.0128
   kre: 0.0048
   mismatch_gap: 4
-  n_cells: 4_000
+  n_cells: 10_000
   n_rad54: 24
   n_rdh54: 12
   n_timepoints: 10_000
@@ -21,14 +21,14 @@ parameters:
 
 
 plots:
-  format: png
+  format: pdf
   traj:
     n: 3
     list:
-#      - n_bp_heterologous
-#      - mobility
-#      - n_bp_associated
-#      - n_bp_homologous
+      - n_bp_heterologous
+      - mobility
+      - n_bp_associated
+      - n_bp_homologous
       - occupancy_states_cell
       - bins_contacts_cell
 
