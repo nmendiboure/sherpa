@@ -4,26 +4,26 @@ parameters:
   cis_window: 100_000
   gamma_k: 9
   gamma_theta: 105
-  kext: 0.8
-  kjump: 0.002
-  koff1: 0.06
-  koff2: 0.003
-  kon: 0.02
-  kre: 0.004
+  kext: 0.6144
+  kjump: 0.0024
+  koff1: 0.0256
+  koff2: 0.00032
+  kon: 0.0128
+  kre: 0.0048
   mismatch_gap: 4
-  n_cells: 1000
-  n_rad54: 32
-  n_rdh54: 16
+  n_cells: 4_000
+  n_rad54: 24
+  n_rdh54: 12
   n_timepoints: 10_000
   rad54_footprint: 12
   reset_lvl: 1
-  seed_zero: 1999
+  seed_zero: 1_999
 
 
 plots:
   format: png
   traj:
-    n: 0
+    n: 3
     list:
 #      - n_bp_heterologous
 #      - mobility
