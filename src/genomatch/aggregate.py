@@ -6,7 +6,8 @@ Single-core optimized version (MPI removed).
 import os
 import re
 import time
-from os.path import join
+from os.path import join, basename
+from glob import glob
 
 import numpy as np
 import pandas as pd
@@ -20,7 +21,9 @@ def _4c_profile(
     mat: np.ndarray[float],
     profiles_4c: np.ndarray,
     points: list,
-    convo: int
+    convo: int,
+    current_bin_size: int = 5000,
+    target_bin_size: int = 1000,
 ) -> np.ndarray:
     """
     Generate 4C-like profiles from a contact matrix.
@@ -35,6 +38,11 @@ def _4c_profile(
         Each element is a time-window (list of steps) to average over.
     convo : int
         Size of the smoothing kernel (moving average). If <= 1, no smoothing.
+    current_bin_size : int
+        Current bin size in bp of the heatmap.
+    target_bin_size : int
+        Desired bin size in bp for the 4C profile. If different from current_bin_size,
+        we will divide the profile accordingly.
 
     Returns
     -------
@@ -55,6 +63,12 @@ def _4c_profile(
 
         # Normalize by the sum
         profile /= total
+
+        # Optionnal rescaling
+        if current_bin_size != target_bin_size:
+            # Rescale profile to target bin size
+            scale_factor = target_bin_size / current_bin_size
+            profile *= scale_factor
 
         # Optional convolution smoothing
         if convo and convo > 1:
@@ -91,7 +105,18 @@ def _load_metadata(simu_dir: str, force: bool, verbose: bool) -> dict:
         filament_size = len(data["filament"]["sequence"])
         n_donors = len(donors_names)
 
-    with open(join(simu_dir, "bins.yaml"), "r", encoding="utf-8") as f:
+    # load bin info
+    bins_file, bin_size = next(
+        ((f, int(m.group(1)))
+         for f in glob(join(simu_dir, "bins_*_bp.yaml"))
+         if (m := re.match(r"^bins_(\d+)_bp\.yaml$", basename(f)))),
+        (None, None)
+    )
+
+    if bins_file is None:
+        raise FileNotFoundError("No bins_<N>_bp.yaml file found.")
+
+    with open(bins_file, "r", encoding="utf-8") as f:
         bins_names = yaml.safe_load(f)
         n_bins = len(bins_names)
 
@@ -116,6 +141,7 @@ def _load_metadata(simu_dir: str, force: bool, verbose: bool) -> dict:
         "filament_name"         : filament_name,
         "filament_size"         : filament_size,
         "bins_names"            : bins_names,
+        "bin_size"              : bin_size,
         "donors_names"          : donors_names,
         "timepoints"            : timepoints,
         "capture_every"         : capture_every,
@@ -377,6 +403,8 @@ def _process_cells(cells_list, meta, buffers):
         points=step_4c_span,
         profiles_4c=aggr_4c_profiles,
         convo=5,
+        current_bin_size=meta["bin_size"],
+        target_bin_size=1000,
     )
 
     # ---------- ECDFs ----------
