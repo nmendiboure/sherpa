@@ -731,11 +731,13 @@ def main(
     num_workers: int = 1,
     plot: bool = True,
     plot_format: str = "pdf",
+
     # Fit options
     fit_method: str = "pchip",
     poly_degree: int = 4,
     smooth_k: Optional[int] = None,
     n_eval: Optional[int] = None,
+
     # Scoring options
     top_n: int = 15,
     time_sd: float = 0.05,
@@ -748,8 +750,6 @@ def main(
     min_samples_leaf: int = 5,
     max_features_clf: float | str = "sqrt",
     max_features_reg: float | str = 0.5,
-    jitter_std: float = 0.03,
-    pad_range: float = 0.05,
     exploit_ratio: float = 0.7,
     n_keep: int = 50,
     class_threshold: int = 5,
@@ -901,18 +901,17 @@ def main(
         rec = sg.surrogate_suggest(
             df_fit=df_fit,
             param_cols=param_cols,
-            n_estimators=n_estimators,
-            max_depth=max_depth,
-            min_samples_leaf=min_samples_leaf,
-            max_features_clf=max_features_clf,
-            max_features_reg=max_features_reg,
+            allowed_values=changing_params,
+            rf_n_estimators=n_estimators,
+            rf_max_depth=max_depth,
+            rf_min_samples_leaf=min_samples_leaf,
+            rf_max_features_clf=max_features_clf,
+            rf_max_features_reg=max_features_reg,
             n_candidates=n_candidates,
             n_keep=n_keep,
             class_threshold=class_threshold,
             prob_min=prob_min,
             diversity_min_dist=diversity_min_dist,
-            jitter_std=jitter_std,
-            pad_range=pad_range,
             exploit_ratio=exploit_ratio,
             rf_n_jobs=int(rf_n_jobs)
         )

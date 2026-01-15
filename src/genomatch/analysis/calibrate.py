@@ -183,8 +183,6 @@ def main(
                     min_samples_leaf=rf_min_samples_leaf,
                     max_features_clf=rf_max_features_clf,
                     max_features_reg=rf_max_features_reg,
-                    jitter_std=jitter_std,
-                    pad_range=pad_range,
                     exploit_ratio=exploit_ratio,
                     n_keep=surrogate_n_keep,
                     class_threshold=surrogate_class_threshold_dlc,
@@ -233,8 +231,6 @@ def main(
                     prob_min=surrogate_prob_min_dle,
                     diversity_min_dist=diversity_min_dist_dle,
                     random_state=42,
-                    jitter_std=jitter_std,
-                    pad_range=pad_range,
                     exploit_ratio=exploit_ratio,
                     rf_n_jobs=n_threads,
                 )
@@ -243,11 +239,11 @@ def main(
 
 
 if __name__ == "__main__":
-    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2026-01-10-00-35-36"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026/2026-15-01-M"
 
     # Experimental DLC/DLE tables (must have 'time_frac', 'mean', 'sd', 'time_hour', etc.)
-    EXP_DLC_TSV = "/home/nicolas/Documents/projects-src/genomatch/test_data/dlc/dlc_1.tsv"
-    EXP_DLE_TSV = "/home/nicolas/Documents/projects-src/genomatch/test_data/dle/dle_3.tsv"
+    EXP_DLC_TSV = "/home/adminico/Documents/projects-src/genomatch/test_data/dlc/dlc_1.tsv"
+    EXP_DLE_TSV = "/home/adminico/Documents/projects-src/genomatch/test_data/dle/dle_3.tsv"
 
     # Output layout
     OUTPUT_DIR = BATCH_DIR + "/analysis/calibration"
