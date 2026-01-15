@@ -277,10 +277,12 @@ def main(
     num_workers: int = 8,
     plot: bool = False,
     plot_format: str = "pdf",
+
     # Scoring options
     sd_floor: float = 0.0,
     top_n: int = 15,
     criteria: Optional[List[Tuple[str, str]]] = None,
+
     # Surrogate options (kept for parity with DLC)
     do_surrogate: bool = True,
     n_candidates: int = 200_000,
@@ -294,8 +296,6 @@ def main(
     prob_min: float = 0.68,
     diversity_min_dist: float = 0.18,
     random_state: int = 42,
-    jitter_std: float = 0.03,
-    pad_range: float = 0.04,
     exploit_ratio: float = 0.6,
     rf_n_jobs: int = 1,
 ) -> Dict[str, Any]:
@@ -405,20 +405,19 @@ def main(
         sugg = sg.surrogate_suggest(
             df_fit=df_fit,
             param_cols=param_cols,
+            allowed_values=changing_params,
             n_candidates=n_candidates,
-            n_estimators=n_estimators,
-            max_depth=max_depth,
-            min_samples_leaf=min_samples_leaf,
-            max_features_clf=max_features_clf,
-            max_features_reg=max_features_reg,
+            rf_n_estimators=n_estimators,
+            rf_max_depth=max_depth,
+            rf_min_samples_leaf=min_samples_leaf,
+            rf_max_features_clf=max_features_clf,
+            rf_max_features_reg=max_features_reg,
             n_keep=n_keep,
             class_target="n_pass",          # still helpful as a gate
             class_threshold=class_threshold,
             prob_min=prob_min,
             random_state=random_state,
             diversity_min_dist=diversity_min_dist,
-            jitter_std=jitter_std,
-            pad_range=pad_range,
             exploit_ratio=exploit_ratio,
             rf_n_jobs=rf_n_jobs,
         )

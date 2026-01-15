@@ -1,448 +1,401 @@
-"""
-Surrogate search (RF-based) — compact, fast, and versatile
-=========================================================
-
-This module provides a single, clear entry point — `surrogate_suggest` — that
-covers your main use cases for **DLC/DLE** and any future metric set:
-
-- Train a **two-head RF surrogate** on the fly:
-  - **Classifier**: predicts the probability to meet a pass criterion (e.g.,
-    `n_pass >= class_threshold`).
-  - **Regressor**: predicts the (log) target score (e.g., `score_total`),
-    lower is better.
-- Generate **candidate parameters** via an Exploit+Explore scheme,
-  respecting the project’s parameter grid/types via `utils.cast_param_types`.
-- Score candidates with an **acquisition** function (default **LCB** on the
-  log-score): `acq = mu - k * sd`. Lower is better.
-- Select **diverse** top suggestions in normalized space (MinMax scaler).
-
-Guiding principles
-------------------
-- **Backwards-compatible**: the `surrogate_suggest` signature preserves your
-  current arguments so DLC/DLE modules can keep calling it.
-- **Not a gas factory**: a single source file, clean dataclasses, minimal
-  helpers, fast vectorized operations — nothing exotic.
-- **Deterministic** given `random_state`.
-
-
-Assumptions & conventions
--------------------------
-- **Lower is better** for the target (e.g., `score_total`).
-- `df_fit` contains **parameter columns** (listed in `param_cols`), as well as
-  columns for the **class target** (e.g., `n_pass`) and the **regression target**
-  (e.g., `score_total`).
-- `utils.cast_param_types` clamps/snaps to the project’s parameter grid and
-  dtypes. If a param’s min/max is available in `utils.DF_PARAMS`, it is used to
-  define candidate ranges; otherwise, observed (min, max) in `df_fit` are used.
-
-
-"""
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Dict, List, Sequence, Tuple, Optional
 
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.preprocessing import MinMaxScaler
 
-# Project helpers (must exist in your tree)
+# Project helper (kept for compatibility if you rely on it elsewhere)
 import genomatch.utils as utils
 
 
 # =============================================================================
-# Dataclasses (clean configuration)
+# Config (minimal, explicit)
 # =============================================================================
 
-@dataclass
-class RFParams:
-    """Hyperparameters for Random Forest models (classifier & regressor)."""
-    n_estimators: int = 300
+@dataclass(frozen=True)
+class RFConfig:
+    n_estimators: int = 250
     max_depth: Optional[int] = None
     min_samples_leaf: int = 5
-    max_features_clf: float | str = "sqrt"
-    max_features_reg: float | str = "log2"
+    max_features_clf: str | float = "sqrt"
+    max_features_reg: str | float = "log2"
     random_state: int = 42
     n_jobs: int = 1
 
 
-@dataclass
+@dataclass(frozen=True)
 class SuggestConfig:
-    """Candidate generation, acquisition, and selection configuration."""
-    # Candidate generation
     n_candidates: int = 100_000
-    exploit_ratio: float = 0.7
-    jitter_std: float = 0.03      # relative to parameter range
-    pad_range: float = 0.05       # extend explore box by ±pad_range
-    best_pool_cap: int = 200      # top-K used to sample exploit seeds
-
-    # Classification gate
-    class_target: str = "n_pass"
-    class_threshold: int = 5
-    prob_min: float = 0.6         # min probability to keep; adaptively relaxed
-
-    # Acquisition (on log-score)
-    acq_kind: str = "lcb"         # {'lcb','ei','pi'}
-    acq_k: float = 0.75           # LCB k (higher explores more)
-
-    # Diversity
-    diversity_min_dist: float = 0.15  # in normalized [0,1]^d
-
-    # Final selection
     n_keep: int = 50
 
-    # Reproducibility
+    exploit_ratio: float = 0.7
+    best_pool_cap: int = 200
+
+    # Exploit step: move by +/- step_std * grid_size (in index space)
+    step_std: float = 0.06
+
+    # Class gate
+    class_target: str = "n_pass"
+    class_threshold: int = 5
+    prob_min: float = 0.7
+
+    # Acquisition
+    acq_k: float = 0.75  # LCB strength (higher explores more)
+
+    # Diversity
+    diversity_min_dist: float = 0.15
+
     random_state: int = 42
 
 
 # =============================================================================
-# Core RF fitters
+# Small helpers
 # =============================================================================
 
-def _fit_rf_regressor(X: pd.DataFrame, y: np.ndarray, p: RFParams) -> RandomForestRegressor:
-    rf = RandomForestRegressor(
-        n_estimators=p.n_estimators,
-        max_depth=p.max_depth,
-        min_samples_leaf=p.min_samples_leaf,
-        max_features=p.max_features_reg,
-        n_jobs=p.n_jobs,
-        random_state=p.random_state,
-    )
-    rf.fit(X, y)
-    return rf
+def _require_columns(df: pd.DataFrame, cols: Sequence[str], name: str) -> None:
+    missing = [c for c in cols if c not in df.columns]
+    if missing:
+        raise ValueError(f"{name}: missing columns: {missing}")
 
 
-def _fit_rf_classifier(X: pd.DataFrame, y: np.ndarray, p: RFParams) -> RandomForestClassifier:
+def _prepare_allowed_values(
+    allowed_values: Dict[str, Sequence[float]],
+    param_cols: List[str],
+) -> Dict[str, np.ndarray]:
+    """
+    Validate and convert allowed values to sorted float arrays.
+    """
+    grid: Dict[str, np.ndarray] = {}
+    for p in param_cols:
+        if p not in allowed_values:
+            raise ValueError(f"allowed_values is missing param '{p}'")
+        vals = allowed_values[p]
+        if vals is None or len(vals) == 0:
+            raise ValueError(f"allowed_values['{p}'] is empty")
+        arr = np.array([float(v) for v in vals], dtype=float)
+        arr = np.unique(arr)
+        arr.sort()
+        grid[p] = arr
+    return grid
+
+
+def _map_to_indices(x: np.ndarray, grid: np.ndarray) -> np.ndarray:
+    """
+    Map continuous values to nearest index in sorted grid.
+    """
+    idx = np.searchsorted(grid, x, side="left")
+    idx0 = np.clip(idx - 1, 0, len(grid) - 1)
+    idx1 = np.clip(idx,     0, len(grid) - 1)
+
+    v0 = grid[idx0]
+    v1 = grid[idx1]
+    choose1 = np.abs(x - v1) < np.abs(x - v0)
+    return np.where(choose1, idx1, idx0).astype(int)
+
+
+def _df_to_index_matrix(df: pd.DataFrame, param_cols: List[str], grid: Dict[str, np.ndarray]) -> np.ndarray:
+    """
+    Convert a df[param_cols] to an integer index matrix on the parameter grid.
+    """
+    mat = np.empty((len(df), len(param_cols)), dtype=int)
+    for j, p in enumerate(param_cols):
+        x = df[p].astype(float).to_numpy()
+        mat[:, j] = _map_to_indices(x, grid[p])
+    return mat
+
+
+def _index_matrix_to_df(idx_mat: np.ndarray, param_cols: List[str], grid: Dict[str, np.ndarray]) -> pd.DataFrame:
+    """
+    Convert integer index matrix back to actual parameter values.
+    """
+    out = {}
+    for j, p in enumerate(param_cols):
+        out[p] = grid[p][idx_mat[:, j]]
+    return pd.DataFrame(out)
+
+
+def _sample_explore_indices(
+    n: int,
+    param_cols: List[str],
+    grid: Dict[str, np.ndarray],
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """
+    Uniform sampling on the discrete grid (independent across params).
+    """
+    d = len(param_cols)
+    mat = np.empty((n, d), dtype=int)
+    for j, p in enumerate(param_cols):
+        m = len(grid[p])
+        mat[:, j] = rng.integers(0, m, size=n, endpoint=False)
+    return mat
+
+
+def _sample_exploit_indices(
+    best_idx_pool: np.ndarray,
+    n: int,
+    cfg: SuggestConfig,
+    param_cols: List[str],
+    grid: Dict[str, np.ndarray],
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """
+    Pick seeds from best pool, then add gaussian steps in index space.
+    """
+    if n <= 0 or best_idx_pool.size == 0:
+        return np.empty((0, len(param_cols)), dtype=int)
+
+    d = len(param_cols)
+    seeds = best_idx_pool[rng.integers(0, best_idx_pool.shape[0], size=n), :].copy()
+
+    out = np.empty_like(seeds)
+    for j, p in enumerate(param_cols):
+        m = len(grid[p])
+        step = rng.normal(loc=0.0, scale=cfg.step_std * max(1, m - 1), size=n)
+        step = np.round(step).astype(int)
+        out[:, j] = np.clip(seeds[:, j] + step, 0, m - 1)
+    return out
+
+
+def _fit_classifier(X01: np.ndarray, y: np.ndarray, rf: RFConfig) -> RandomForestClassifier:
     clf = RandomForestClassifier(
-        n_estimators=p.n_estimators,
-        max_depth=p.max_depth,
-        min_samples_leaf=p.min_samples_leaf,
-        max_features=p.max_features_clf,
-        n_jobs=p.n_jobs,
-        random_state=p.random_state,
+        n_estimators=rf.n_estimators,
+        max_depth=rf.max_depth,
+        min_samples_leaf=rf.min_samples_leaf,
+        max_features=rf.max_features_clf,
+        random_state=rf.random_state,
+        n_jobs=rf.n_jobs,
         class_weight="balanced",
     )
-    clf.fit(X, y)
+    clf.fit(X01, y)
     return clf
 
 
-# =============================================================================
-# Utility helpers
-# =============================================================================
-
-def _get_target_column(df: pd.DataFrame, target_col: Optional[str], fallback_cols: str | Sequence[str]) -> str:
-    if target_col and target_col in df.columns:
-        return target_col
-    if isinstance(fallback_cols, str) and fallback_cols in df.columns:
-        return fallback_cols
-    if isinstance(fallback_cols, (list, tuple)):
-        for c in fallback_cols:
-            if c in df.columns:
-                return c
-    raise ValueError("No valid target column found in df_fit.")
+def _fit_regressor(X01: np.ndarray, ylog: np.ndarray, rf: RFConfig) -> RandomForestRegressor:
+    reg = RandomForestRegressor(
+        n_estimators=rf.n_estimators,
+        max_depth=rf.max_depth,
+        min_samples_leaf=rf.min_samples_leaf,
+        max_features=rf.max_features_reg,
+        random_state=rf.random_state,
+        n_jobs=rf.n_jobs,
+    )
+    reg.fit(X01, ylog)
+    return reg
 
 
-def _make_ranges(df: pd.DataFrame, param_cols: List[str]) -> Dict[str, Tuple[float, float]]:
-    """Return (lo, hi) per parameter using DF_PARAMS if available; fallback to observed.
-    Ensures a non-degenerate interval.
-    """
-    ranges: Dict[str, Tuple[float, float]] = {}
-    for c in param_cols:
-        if (hasattr(utils, "DF_PARAMS") and c in getattr(utils, "DF_PARAMS").index
-            and pd.notna(utils.DF_PARAMS.loc[c, "min"]) and pd.notna(utils.DF_PARAMS.loc[c, "max"])):
-            lo = float(utils.DF_PARAMS.loc[c, "min"])  # type: ignore[attr-defined]
-            hi = float(utils.DF_PARAMS.loc[c, "max"])  # type: ignore[attr-defined]
-        else:
-            lo = float(df[c].min())
-            hi = float(df[c].max())
-        if not np.isfinite(lo) or not np.isfinite(hi) or lo == hi:
-            m = float(df[c].median()) if np.isfinite(float(df[c].median())) else 0.0
-            lo, hi = (m - 1.0, m + 1.0)
-        ranges[c] = (lo, hi)
-    return ranges
-
-
-def _exploit_candidates(df_fit: pd.DataFrame, param_cols: List[str], ranges: Dict[str, Tuple[float, float]],
-                        n: int, cfg: SuggestConfig, rng: np.random.Generator) -> pd.DataFrame:
-    if n <= 0:
-        return pd.DataFrame(columns=param_cols)
-    best_k = min(cfg.best_pool_cap, len(df_fit))
-    if best_k == 0:
-        return pd.DataFrame(columns=param_cols)
-    top = df_fit.sort_values(cfg_target_col(df_fit), ascending=True).head(best_k)[param_cols].to_numpy(copy=True)
-    idx = rng.integers(0, top.shape[0], size=n)
-    mat = np.empty((n, len(param_cols)), dtype=float)
-    for j, c in enumerate(param_cols):
-        lo, hi = ranges[c]; w = hi - lo
-        jit = rng.normal(0.0, cfg.jitter_std * w, size=n)
-        mat[:, j] = np.clip(top[idx, j] + jit, lo, hi)
-    X = pd.DataFrame(mat, columns=param_cols)
-    return utils.cast_param_types(X)  # snap/clamp before scoring
-
-
-def _explore_candidates(param_cols: List[str], ranges: Dict[str, Tuple[float, float]],
-                        n: int, cfg: SuggestConfig, rng: np.random.Generator) -> pd.DataFrame:
-    if n <= 0:
-        return pd.DataFrame(columns=param_cols)
-    mat = np.empty((n, len(param_cols)), dtype=float)
-    for j, c in enumerate(param_cols):
-        lo, hi = ranges[c]; w = hi - lo
-        mat[:, j] = rng.uniform(lo - cfg.pad_range * w, hi + cfg.pad_range * w, size=n)
-    X = pd.DataFrame(mat, columns=param_cols)
-    return utils.cast_param_types(X)  # snap/clamp before scoring
-
-
-def _trees_mean_std(rf: RandomForestRegressor, X: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-    trees = getattr(rf, "estimators_", None)
+def _trees_mean_std(reg: RandomForestRegressor, X01: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    trees = getattr(reg, "estimators_", None)
     if not trees:
-        mu = rf.predict(X)
+        mu = reg.predict(X01)
         sd = np.zeros_like(mu)
         return mu, sd
-    preds = np.column_stack([t.predict(X) for t in trees])
+    preds = np.column_stack([t.predict(X01) for t in trees])
     return preds.mean(axis=1), preds.std(axis=1)
 
 
-def _acquisition(mu: np.ndarray, sd: np.ndarray, kind: str, k: float) -> np.ndarray:
-    """Acquisition on log-target; smaller is better.
-    - 'lcb': Lower Confidence Bound: mu - k * sd
-    - 'ei' : Expected Improvement vs. best(mu)
-    - 'pi' : Probability of Improvement vs. best(mu)
+def _pick_diverse(
+    df: pd.DataFrame,
+    param_cols: List[str],
+    scaler: MinMaxScaler,
+    n_keep: int,
+    min_dist: float,
+) -> pd.DataFrame:
     """
-    kind = (kind or "lcb").lower()
-    if kind == "lcb":
-        return mu - float(k) * sd
-    best = np.nanmin(mu)
-    den = sd + 1e-12
-    z = (best - mu) / den
-    # Normal CDF/PDF approximations (sufficient here)
-    cdf = 0.5 * (1.0 + np.erf(z / np.sqrt(2.0)))
-    pdf = (1.0 / np.sqrt(2.0 * np.pi)) * np.exp(-0.5 * z**2)
-    if kind == "ei":
-        return -( (best - mu) * cdf + den * pdf )  # negate so that smaller is better
-    if kind == "pi":
-        return -cdf
-    # default fallback
-    return mu - float(k) * sd
+    Greedy diversity selection in normalized [0,1]^d space.
+    Assumes df already sorted by 'acq' ascending (best first).
+    """
+    if df.empty or n_keep <= 0:
+        return df.iloc[0:0]
 
+    Z = scaler.transform(df[param_cols])
+    chosen = [0]  # take best first
 
-def _pick_diverse(block: pd.DataFrame, k: int, scaler: MinMaxScaler,
-                  param_cols: List[str], min_dist: float) -> pd.DataFrame:
-    if k <= 0 or block.empty:
-        return block.iloc[0:0]
-    Z = pd.DataFrame(scaler.transform(block[param_cols]), columns=param_cols, index=block.index).to_numpy()
-    acq_vals = block["acq"].to_numpy()
-    # start with best acq
-    start_idx = int(np.argmin(acq_vals))
-    picked = [start_idx]
-    picked_idx = [block.index[start_idx]]
-    while len(picked) < min(k, len(block)):
-        d = np.linalg.norm(Z[:, None, :] - Z[np.array(picked)][None, :, :], axis=2)
+    while len(chosen) < min(n_keep, len(df)):
+        chosen_Z = Z[chosen, :]
+        # distance from each point to nearest chosen point
+        d = np.linalg.norm(Z[:, None, :] - chosen_Z[None, :, :], axis=2)
         dmin = d.min(axis=1)
-        dmin[picked] = -np.inf
+        dmin[chosen] = -np.inf
+
         nxt = int(np.argmax(dmin))
-        if np.isfinite(dmin[nxt]) and dmin[nxt] >= float(min_dist):
-            picked.append(nxt)
-            picked_idx.append(block.index[nxt])
-        else:
+        if not np.isfinite(dmin[nxt]) or dmin[nxt] < float(min_dist):
             break
-    return block.loc[picked_idx]
+        chosen.append(nxt)
 
-
-def cfg_target_col(df_fit: pd.DataFrame) -> str:
-    # convenience: prefer 'score_total' if present
-    return "score_total" if "score_total" in df_fit.columns else ("score_sum" if "score_sum" in df_fit.columns else df_fit.columns[-1])
+    return df.iloc[chosen]
 
 
 # =============================================================================
-# Public API — single entry point
+# Public API
 # =============================================================================
 
 def surrogate_suggest(
     df_fit: pd.DataFrame,
     param_cols: List[str],
+    allowed_values: Dict[str, Sequence[float]],
     *,
-    # Candidate/selection config
+    target_col: str = "score_total",
+    class_target: str = "n_pass",
+    class_threshold: int = 5,
+    prob_min: float = 0.7,
     n_candidates: int = 100_000,
     n_keep: int = 50,
     exploit_ratio: float = 0.7,
-    jitter_std: float = 0.03,
-    pad_range: float = 0.05,
     diversity_min_dist: float = 0.15,
-    # Class gate
-    class_target: str = "n_pass",
-    class_threshold: int = 5,
-    prob_min: float = 0.6,
-    # Regression/acquisition
-    n_estimators: int = 300,
-    max_depth: Optional[int] = None,
-    min_samples_leaf: int = 5,
-    max_features_clf: float | str = "sqrt",
-    max_features_reg: float | str = "log2",
     acq_k: float = 0.75,
-    acq_kind: str = "lcb",
-    # Targets & fallbacks
-    target_col: str = "score_total",
-    fallback_cols: str | List[str] = "score_sum",
-    # Repro/parallel
+    rf_n_estimators: int = 250,
+    rf_max_depth: Optional[int] = None,
+    rf_min_samples_leaf: int = 5,
+    rf_max_features_clf: str | float = "sqrt",
+    rf_max_features_reg: str | float = "log2",
     random_state: int = 42,
     rf_n_jobs: int = 1,
-    # Optional hooks
-    constraints: Optional[Iterable[Callable[[pd.DataFrame], pd.DataFrame]]] = None,
-    fixed_params: Optional[Dict[str, float]] = None,
 ) -> pd.DataFrame:
-    """Suggest the next simulations via a two-head RF surrogate.
-
-    Returns
-    -------
-    pd.DataFrame with columns:
-      - parameters (param_cols)
-      - 'prob_pass'  : classifier probability
-      - 'pred_log_mu': regressor mean (log space)
-      - 'pred_log_sd': regressor std (between trees)
-      - 'acq'        : acquisition value (lower is better)
-      - f'pred_{tgt}': predicted target in real space (exp1 of log-mu)
-      - 'source'     : {'exploit','explore'}
     """
-    # ---------- sanity & targets ----------
-    if df_fit.empty:
+    Suggest next parameter sets strictly on the discrete grid given by allowed_values.
+
+    Returns a dataframe with:
+      param_cols + ['prob_pass','pred_log_mu','pred_log_sd','acq', f'pred_{target_col}', 'source']
+    """
+    if df_fit is None or df_fit.empty:
         return pd.DataFrame(columns=list(param_cols))
 
-    tgt = _get_target_column(df_fit, target_col, fallback_cols)
+    _require_columns(df_fit, param_cols, "df_fit")
+    _require_columns(df_fit, [target_col, class_target], "df_fit")
 
-    # Feature matrix (cast to project grid/types for stability)
-    X = df_fit[param_cols].copy()
-    X = utils.cast_param_types(X)
+    # Prepare discrete grid (required)
+    grid = _prepare_allowed_values(allowed_values, param_cols)
+
+    # Convert df_fit params to nearest grid points (defensive)
+    X_params = df_fit[param_cols].astype(float).copy()
+    idx_fit = _df_to_index_matrix(X_params, param_cols, grid)
+    X_grid = _index_matrix_to_df(idx_fit, param_cols, grid)
+
+    # Scale to [0,1]^d for RF stability and diversity metric
+    scaler = MinMaxScaler()
+    X01 = scaler.fit_transform(X_grid[param_cols])
 
     # Labels
-    y_real = df_fit[tgt].astype(float).to_numpy()
-    if class_target not in df_fit.columns:
-        raise ValueError(f"class_target '{class_target}' not found in df_fit.")
-    npass = df_fit[class_target].astype(float).to_numpy()
+    y_real = df_fit[target_col].astype(float).to_numpy()
+    n_pass = df_fit[class_target].astype(float).to_numpy()
+    y_cls = (n_pass >= float(class_threshold)).astype(int)
 
-    # Positives (robust to rarity)
-    pos = npass >= float(class_threshold)
-    if np.mean(pos) < 0.10:
-        thr_auto = np.quantile(npass, 0.75)
-        pos = npass >= thr_auto
-    good = pos.astype(bool)
+    # If positives are too rare, relax class threshold automatically to keep the model learnable
+    if y_cls.mean() < 0.10:
+        thr_auto = np.quantile(n_pass, 0.75)
+        y_cls = (n_pass >= thr_auto).astype(int)
 
-    # Normalize features to [0,1]^d for RF stability and diversity metric
-    scaler = MinMaxScaler()
-    X01 = pd.DataFrame(scaler.fit_transform(X), columns=param_cols, index=X.index)
-
-    # ---------- RF hyperparams ----------
-    rf_params = RFParams(
-        n_estimators=int(n_estimators),
-        max_depth=max_depth,
-        min_samples_leaf=int(min_samples_leaf),
-        max_features_clf=max_features_clf,
-        max_features_reg=max_features_reg,
+    # RF configs
+    rf_cfg = RFConfig(
+        n_estimators=int(rf_n_estimators),
+        max_depth=rf_max_depth,
+        min_samples_leaf=int(rf_min_samples_leaf),
+        max_features_clf=rf_max_features_clf,
+        max_features_reg=rf_max_features_reg,
         random_state=int(random_state),
         n_jobs=int(rf_n_jobs),
     )
 
-    # ---------- Classifier (gate) ----------
-    clf = _fit_rf_classifier(X01, good.astype(int), rf_params)
+    # Fit models
+    clf = _fit_classifier(X01, y_cls, rf_cfg)
 
-    # ---------- Regressor on log-target within good region ----------
+    # Fit regressor on "good" region if possible; fallback to all if needed
+    good = y_cls.astype(bool)
     if not np.any(good):
-        good = np.ones_like(good, dtype=bool)
-    ylog = np.log1p(y_real)
-    reg = _fit_rf_regressor(X01.loc[good], ylog[good], rf_params)
+        good[:] = True
+    y_log = np.log1p(y_real)
+    reg = _fit_regressor(X01[good], y_log[good], rf_cfg)
 
-    # ---------- Candidate ranges ----------
-    ranges = _make_ranges(X, param_cols)
+    # Candidate generation in index space
+    cfg = SuggestConfig(
+        n_candidates=int(n_candidates),
+        n_keep=int(n_keep),
+        exploit_ratio=float(exploit_ratio),
+        class_target=class_target,
+        class_threshold=int(class_threshold),
+        prob_min=float(prob_min),
+        acq_k=float(acq_k),
+        diversity_min_dist=float(diversity_min_dist),
+        random_state=int(random_state),
+    )
 
-    # ---------- Candidate generation (Exploit + Explore) ----------
-    rng_exploit = np.random.default_rng(random_state + 1)
-    rng_explore = np.random.default_rng(random_state + 2)
+    rng = np.random.default_rng(cfg.random_state)
 
-    n_exploit = int(round(float(exploit_ratio) * int(n_candidates)))
-    n_explore = max(0, int(n_candidates) - n_exploit)
+    n_exploit = int(round(cfg.exploit_ratio * cfg.n_candidates))
+    n_explore = max(0, cfg.n_candidates - n_exploit)
 
-    # Keep a copy of df_fit sorted by target for exploit sampling
-    df_sorted = df_fit.sort_values(tgt, ascending=True)
+    # Best pool for exploit seeds: use lowest target (lower is better)
+    best_k = min(cfg.best_pool_cap, len(df_fit))
+    best_rows = df_fit[target_col].astype(float).sort_values(ascending=True).index[:best_k]
+    best_idx_pool = idx_fit[df_fit.index.get_indexer(best_rows), :]
 
-    # Temporarily set global accessor for exploit helper
-    def cfg_target_col_local(_: pd.DataFrame) -> str:
-        return tgt
-    global cfg_target_col
-    _old_cfg_target_col = cfg_target_col
-    cfg_target_col = cfg_target_col_local  # redirect inside helper
+    idx_exploit = _sample_exploit_indices(best_idx_pool, n_exploit, cfg, param_cols, grid, rng)
+    idx_explore = _sample_explore_indices(n_explore, param_cols, grid, rng)
 
-    X_exploit = _exploit_candidates(df_sorted, param_cols, ranges, n_exploit,  # type: ignore[arg-type]
-                                    SuggestConfig(best_pool_cap=200, jitter_std=jitter_std), rng_exploit)
-    cfg_target_col = _old_cfg_target_col  # restore
+    idx_cand = np.vstack([idx_exploit, idx_explore]) if (len(idx_exploit) + len(idx_explore)) > 0 else np.empty((0, len(param_cols)), dtype=int)
+    if idx_cand.size == 0:
+        return pd.DataFrame(columns=list(param_cols))
 
-    X_explore = _explore_candidates(param_cols, ranges, n_explore,  # type: ignore[arg-type]
-                                    SuggestConfig(pad_range=pad_range), rng_explore)
+    Xcand = _index_matrix_to_df(idx_cand, param_cols, grid)
+    source = np.array(["exploit"] * len(idx_exploit) + ["explore"] * len(idx_explore), dtype=object)
 
-    # Merge + (optional) fix some params
-    X_exploit["source"] = "exploit"
-    X_explore["source"] = "explore"
-    Xcand = pd.concat([X_exploit, X_explore], ignore_index=True)
-    Xcand = Xcand.reindex(columns=param_cols + ["source"])
-
-    if fixed_params:
-        for k, v in fixed_params.items():
-            if k in Xcand.columns:
-                Xcand[k] = float(v)
-        # re-cast in case fixed values hit discrete grids
-        Xcand[param_cols] = utils.cast_param_types(Xcand[param_cols])
-
-    # Apply optional constraints sequentially
-    if constraints:
-        for fn in constraints:
-            Xcand = fn(Xcand)
-            if Xcand.empty:
-                return pd.DataFrame(columns=list(param_cols))
-
-    # ---------- Score candidates ----------
-    Xcand01 = pd.DataFrame(scaler.transform(Xcand[param_cols]), columns=param_cols)
-    Xcand01_arr = Xcand01.to_numpy()
-
+    # Score candidates
+    Xcand01 = scaler.transform(Xcand[param_cols])
     prob = clf.predict_proba(Xcand01)[:, 1]
-    mu, sd = _trees_mean_std(reg, Xcand01_arr)
-    acq = _acquisition(mu, sd, acq_kind, acq_k)
+    mu, sd = _trees_mean_std(reg, Xcand01)
+
+    # LCB acquisition on log-score: lower is better
+    acq = mu - cfg.acq_k * sd
 
     dfc = Xcand.copy()
-    dfc["prob_pass"]   = prob
+    dfc["source"] = source
+    dfc["prob_pass"] = prob
     dfc["pred_log_mu"] = mu
     dfc["pred_log_sd"] = sd
-    dfc["acq"]         = acq
-    dfc[f"pred_{tgt}"] = np.expm1(mu)
+    dfc["acq"] = acq
+    dfc[f"pred_{target_col}"] = np.expm1(mu)
 
-    # ---------- Probability gating (auto-relax if too strict) ----------
-    thr = float(prob_min)
+    # Gate by prob_pass with adaptive relaxation
+    thr = cfg.prob_min
     sel = pd.DataFrame()
     for _ in range(5):
         sel = dfc[dfc["prob_pass"] >= thr]
-        if len(sel) >= max(5, int(0.2 * n_keep)):
+        if len(sel) >= max(10, int(0.2 * cfg.n_keep)):
             break
         thr *= 0.85
     if sel.empty:
-        sel = dfc.nlargest(max(n_keep, 50), columns=["prob_pass"])  # graceful fallback
+        # fallback: take best by probability, then rank by acq
+        sel = dfc.sort_values(["prob_pass", "acq"], ascending=[False, True]).head(max(cfg.n_keep * 3, 200))
 
-    # ---------- Diversity split between exploit/explore ----------
-    keep_exploit = int(round(float(exploit_ratio) * int(n_keep)))
-    keep_explore = int(n_keep) - keep_exploit
+    # Rank by acquisition (best first)
+    sel = sel.sort_values("acq", ascending=True).reset_index(drop=True)
 
-    sel_exploit = _pick_diverse(sel[sel["source"] == "exploit"], keep_exploit, scaler, param_cols, diversity_min_dist)
-    sel_explore = _pick_diverse(sel[sel["source"] == "explore"], keep_explore, scaler, param_cols, diversity_min_dist)
+    # Diversity pick (single pass)
+    out = _pick_diverse(sel, param_cols, scaler, cfg.n_keep, cfg.diversity_min_dist)
 
-    out = pd.concat([sel_exploit, sel_explore], ignore_index=True)
-
-    # Top-up if short
-    if len(out) < int(n_keep):
-        remaining = sel.drop(out.index, errors="ignore")
+    # Top-up if diversity stops early
+    if len(out) < cfg.n_keep:
+        need = cfg.n_keep - len(out)
+        remaining = sel.drop(out.index, errors="ignore").reset_index(drop=True)
         if not remaining.empty:
-            need = int(n_keep) - len(out)
-            extra = _pick_diverse(remaining.sort_values("acq", ascending=True), need, scaler, param_cols, diversity_min_dist)
+            extra = remaining.head(need)
             out = pd.concat([out, extra], ignore_index=True)
 
-    # Final ordering for readability
-    out.sort_values(["acq", "prob_pass", f"pred_{tgt}"], ascending=[True, False, True], inplace=True)
-    helpful = [f"pred_{tgt}", "prob_pass", "acq", "pred_log_mu", "pred_log_sd", "source"]
-    cols = helpful + [c for c in out.columns if c not in helpful]
-    return out.head(int(n_keep))[cols]
+    # Final nice ordering
+    keep_cols = (
+        [f"pred_{target_col}", "prob_pass", "acq", "pred_log_mu", "pred_log_sd", "source"]
+        + param_cols
+    )
+    out = out[keep_cols].copy()
+    out = out.head(cfg.n_keep)
+
+    # As a last safety, cast types to your project conventions if needed
+    # (won't change values; they are already on-grid)
+    out[param_cols] = utils.cast_param_types(out[param_cols])
+
+    return out
