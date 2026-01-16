@@ -4,14 +4,14 @@ parameters:
   cis_window: 100_000
   gamma_k: 9
   gamma_theta: 105
-  kext: 0.6144
+  kext: 0.72
   kjump: 0.0024
-  koff1: 0.0256
-  koff2: 0.00032
-  kon: 0.0128
-  kre: 0.0048
+  koff1: 0.0128
+  koff2: 0.00016
+  kon: 0.0096
+  kre: 0.0056
   mismatch_gap: 4
-  n_cells: 10_000
+  n_cells: 5_000
   n_rad54: 24
   n_rdh54: 12
   n_timepoints: 10_000
