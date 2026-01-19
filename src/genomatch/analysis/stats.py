@@ -133,7 +133,6 @@ KEY_METRICS_FAMILIES = {
     #     "donor_LYS2__dloop__size__event__median",
     #     "donor_LYS2__dloop__size__event__q90",
     #     "donor_LYS2__dloop__size__excess_min_event__median",
-    #     "donor_LYS2__dloop__n_bp__per_cell__mean_exact",
     # ],
     #
     # "LYS2 LOAD SPEED": [
@@ -446,11 +445,11 @@ def process_single_uid(
             rec["global__dloop__size__event__q10"] = size_q10
             rec["global__dloop__size__event__q90"] = size_q90
 
-            # Exact bp load per cell / per D-loop+ cell
+            # N bp load per cell / per D-loop+ cell
             size_evt_f = size_evt[np.isfinite(size_evt)]
             bp_total = float(np.nansum(size_evt_f)) if size_evt_f.size > 0 else float("nan")
-            rec["global__dloop__n_bp__per_cell__mean_exact"] = safe_div(bp_total, n_cells)
-            rec["global__dloop__n_bp__per_pos_cell__mean_exact"] = safe_div(bp_total, n_dloop_pos_cells)
+            rec["global__dloop__n_bp__per_cell__mean"] = safe_div(bp_total, n_cells)
+            rec["global__dloop__n_bp__per_pos_cell__mean"] = safe_div(bp_total, n_dloop_pos_cells)
 
             rec["global__dloop__size__corr_fp_event__median"] = max(size_median - rad54_fp, 0.0)
             rec["global__dloop__size__corr_fp_event__q90"] = max(size_q90 - rad54_fp, 0.0)
@@ -543,8 +542,8 @@ def process_single_uid(
 
                 size_hom_f = size_hom_evt[np.isfinite(size_hom_evt)]
                 bp_hom = float(np.nansum(size_hom_f)) if size_hom_f.size > 0 else float("nan")
-                rec["hom__dloop__n_bp__per_cell__mean_exact"] = safe_div(bp_hom, n_cells)
-                rec["hom__dloop__n_bp__per_pos_cell__mean_exact"] = safe_div(bp_hom, n_hom_pos_cells)
+                rec["hom__dloop__n_bp__per_cell__mean"] = safe_div(bp_hom, n_cells)
+                rec["hom__dloop__n_bp__per_pos_cell__mean"] = safe_div(bp_hom, n_hom_pos_cells)
 
                 het_size_mean = safe_mean(size_het_evt)
                 het_size_median = safe_median(size_het_evt)
@@ -558,8 +557,8 @@ def process_single_uid(
 
                 size_het_f = size_het_evt[np.isfinite(size_het_evt)]
                 bp_het = float(np.nansum(size_het_f)) if size_het_f.size > 0 else float("nan")
-                rec["het__dloop__n_bp__per_cell__mean_exact"] = safe_div(bp_het, n_cells)
-                rec["het__dloop__n_bp__per_pos_cell__mean_exact"] = safe_div(bp_het, n_het_pos_cells)
+                rec["het__dloop__n_bp__per_cell__mean"] = safe_div(bp_het, n_cells)
+                rec["het__dloop__n_bp__per_pos_cell__mean"] = safe_div(bp_het, n_het_pos_cells)
 
             # -------- Timing split (hom/het): creation / microhomology / recomb + key deltas --------
             if t_creation_evt is not None:
@@ -625,7 +624,7 @@ def process_single_uid(
 
                     size_d_f = size_d_evt[np.isfinite(size_d_evt)]
                     bp_d = float(np.nansum(size_d_f)) if size_d_f.size > 0 else float("nan")
-                    rec[mkey(d_key, "dloop", "n_bp", "per_cell", "mean_exact")] = safe_div(bp_d, n_cells)
+                    rec[mkey(d_key, "dloop", "n_bp", "per_cell", "mean")] = safe_div(bp_d, n_cells)
                     # NOTE: we do not have donor-specific dloop-positive cell counts from event table
                     # so we keep only per-cell here to avoid inventing denominators.
 
