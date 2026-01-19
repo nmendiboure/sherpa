@@ -27,14 +27,12 @@ KEY_METRICS_FAMILIES = {
 
     "DLOOP LOAD EFFICIENCY (HOM)": [
         "hom__dloop__cellpos_rate__raw__logit",
-        "hom__dloop__n_pos_cells__raw__count",
         "hom__dloop__count__per_cell__mean",
         "hom__dloop__count__per_pos_cell__mean",
     ],
 
     "DLOOP LOAD EFFICIENCY (HET)": [
         "het__dloop__cellpos_rate__raw__logit",
-        "het__dloop__n_pos_cells__raw__count",
         "het__dloop__count__per_cell__mean",
         "het__dloop__count__per_pos_cell__mean",
     ],
@@ -913,11 +911,13 @@ if __name__ == "__main__":
     # BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/M5-2025-12-22-Nano"
     OUTPUT_DIR = None
 
-    DO_HEATMAPS = False
+    DO_HEATMAPS = True
     PAIRS_TO_PLOT = [
         ("kon", "koff1"),
         ("kext", "koff1"),
         ("koff2", "kre"),
+        ("mismatch_gap", "rad54_footprint"),
+        ("n_rad54", "n_rdh54"),
     ]
 
     main(
