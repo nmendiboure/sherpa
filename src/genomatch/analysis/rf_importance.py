@@ -27,7 +27,6 @@ from typing import Any, Dict, List, Literal, Optional, Tuple, Sequence, Union
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import seaborn as sns
 import shap
 from joblib import Parallel, delayed
 from matplotlib.colors import PowerNorm
@@ -312,6 +311,7 @@ def _plot_importance_heatmap(
     dpi: int = 350,
     grid_color: str = "white",
     grid_lw: float = 0.5,
+    gamma: float | None = 0.7,
 ) -> None:
     """
     Save a continuous RF importance heatmap from df_imp.
@@ -347,7 +347,19 @@ def _plot_importance_heatmap(
     fig_h = max(5.0, 0.28 * n_rows + 2.8)
 
     fig, ax = plt.subplots(figsize=(fig_w, fig_h))
-    im = ax.imshow(mat, aspect="auto", interpolation="nearest", vmin=lo, vmax=hi)
+
+    norm = None
+    if gamma is not None and gamma != 1.0:
+        norm = PowerNorm(gamma=gamma, vmin=lo, vmax=hi)
+
+    im = ax.imshow(
+        mat,
+        aspect="auto",
+        interpolation="nearest",
+        vmin=None if norm else lo,
+        vmax=None if norm else hi,
+        norm=norm
+    )
 
     ax.set_title(title, fontsize=12, pad=10)
 
@@ -372,167 +384,126 @@ def _plot_importance_heatmap(
     plt.close(fig)
 
 
-def _plot_rank_heatmaps(
-    df_rf: pd.DataFrame,
-    output_dir: Path,
-    name: str,
+def _plot_rank_heatmap(
+    df_imp: pd.DataFrame,
+    out_path: str | Path,
     *,
-    plot_format: str = "pdf",
+    title: str,
     top_k: int = 5,
-    groups: Optional[Dict[str, Dict[str, Sequence[str]]]] = None,
+    dpi: int = 400,
+    other_color: str = "#ecf0f1",
+    rank_colors: Optional[Dict[int, str]] = None,
 ) -> None:
     """
-    Plot rank-based RF importance heatmaps.
+    Save a categorical rank heatmap ("unitmap") from df_imp.
 
-    One global unitmap + optional subgroup unitmaps.
-    Colors encode parameter rank per metric.
+    Expects columns: metric, param, importance_rank
+
+    - Each cell is a colored square.
+    - Colors encode rank 1..top_k, everything else is `other_color`.
+    - Uses a legend (no colorbar), because ranks are categorical.
     """
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    output_dir = Path(output_dir)
-    heat_dir = output_dir / "plots" / "rf_heatmaps"
-    heat_dir.mkdir(parents=True, exist_ok=True)
+    if top_k < 1:
+        raise ValueError(f"top_k must be >= 1, got {top_k}")
 
-    # Pivot rank matrix
-    pivot = (
-        df_rf.pivot(index="metric", columns="param", values="importance_rank")
+    piv = (
+        df_imp.pivot(index="metric", columns="param", values="importance_rank")
         .astype(float)
         .sort_index(axis=0)
         .sort_index(axis=1)
     )
+    mat = piv.to_numpy(dtype=float)
 
-    def select_rows(
-        mat: pd.DataFrame,
-        include: Sequence[str],
-        exclude: Sequence[str],
-    ) -> pd.DataFrame:
-        idx = mat.index.astype(str)
+    row_labels: List[str] = piv.index.astype(str).tolist()
+    col_labels: List[str] = piv.columns.astype(str).tolist()
 
-        inc = np.ones(len(idx), dtype=bool)
-        for s in include:
-            s = str(s).lower()
-            inc &= np.array([s in m.lower() for m in idx])
-
-        exc = np.zeros(len(idx), dtype=bool)
-        for s in exclude:
-            s = str(s).lower()
-            exc |= np.array([s in m.lower() for m in idx])
-
-        return mat.loc[inc & (~exc), :]
-
-    def _draw_rank_matrix(
-            pivot_rank: pd.DataFrame,
-            *,
-            title: str,
-            out_path: Path,
-            top_k: int,
-    ) -> None:
-        import matplotlib.pyplot as plt
-
-        RANK_COLORS = {
-            1: "#f1c40f",
-            2: "#3498db",
-            3: "#e74c3c",
-            4: "#e67e22",
-            5: "#9b59b6",
-            6: "#1abc9c",
-            7: "#34495e",
-            8: "#d35400",
+    if rank_colors is None:
+        rank_colors = {
+            1: "#f1c40f",  # yellow
+            2: "#3498db",  # blue
+            3: "#e74c3c",  # red
+            4: "#e67e22",  # orange
+            5: "#9b59b6",  # purple
+            6: "#1abc9c",  # teal
+            7: "#34495e",  # dark
+            8: "#d35400",  # burnt orange
         }
-        OTHER_COLOR = "#ecf0f1"
 
-        n_rows, n_cols = pivot_rank.shape
-        fig_w = 0.45 * n_cols + 4
-        fig_h = 0.35 * n_rows + 4
+    n_rows, n_cols = mat.shape
+    fig_w = max(8.0, 0.45 * n_cols + 4.0)
+    fig_h = max(6.0, 0.35 * n_rows + 3.0)
 
-        fig, ax = plt.subplots(figsize=(fig_w, fig_h))
+    fig, ax = plt.subplots(figsize=(fig_w, fig_h))
 
-        for i in range(n_rows):
-            for j in range(n_cols):
-                r = pivot_rank.iat[i, j]
-                if np.isfinite(r) and int(r) <= min(top_k, 8):
-                    color = RANK_COLORS[int(r)]
+    max_draw_rank = min(top_k, max(rank_colors.keys(), default=top_k))
+
+    for i in range(n_rows):
+        for j in range(n_cols):
+            r = mat[i, j]
+            if np.isfinite(r):
+                rr = int(r)
+                if 1 <= rr <= max_draw_rank and rr <= top_k:
+                    color = rank_colors.get(rr, other_color)
                 else:
-                    color = OTHER_COLOR
+                    color = other_color
+            else:
+                color = other_color
 
-                ax.add_patch(
-                    plt.Rectangle(
-                        (j, i),
-                        1,
-                        1,
-                        facecolor=color,
-                        edgecolor="white",
-                        linewidth=0.5,
-                    )
+            ax.add_patch(
+                plt.Rectangle(
+                    (j, i),
+                    1.0,
+                    1.0,
+                    facecolor=color,
+                    edgecolor="white",
+                    linewidth=0.5,
                 )
-
-        ax.set_xlim(0, n_cols)
-        ax.set_ylim(0, n_rows)
-        ax.set_aspect("equal", adjustable="box")
-        ax.invert_yaxis()
-
-        ax.set_xticks(np.arange(n_cols) + 0.5)
-        ax.set_yticks(np.arange(n_rows) + 0.5)
-        ax.set_xticklabels(pivot_rank.columns, rotation=45, ha="right", fontsize=8)
-        ax.set_yticklabels(pivot_rank.index, fontsize=8)
-
-        ax.set_title(title, fontsize=12)
-        ax.set_xlabel("")
-        ax.set_ylabel("")
-
-        # Legend
-        handles = []
-        labels = []
-        for k in range(1, min(top_k, 8) + 1):
-            handles.append(
-                plt.Line2D([0], [0], marker="s", color="none",
-                           markerfacecolor=RANK_COLORS[k], markersize=10)
             )
-            labels.append(f"Rank {k}")
 
+    ax.set_xlim(0, n_cols)
+    ax.set_ylim(0, n_rows)
+    ax.set_aspect("equal", adjustable="box")
+    ax.invert_yaxis()
+
+    ax.set_xticks(np.arange(n_cols) + 0.5)
+    ax.set_yticks(np.arange(n_rows) + 0.5)
+    ax.set_xticklabels(col_labels, rotation=45, ha="right", fontsize=8)
+    ax.set_yticklabels(row_labels, fontsize=8)
+
+    ax.set_title(title, fontsize=12, pad=10)
+    ax.set_xlabel("")
+    ax.set_ylabel("")
+
+    # Legend
+    handles, labels = [], []
+    for k in range(1, min(top_k, max_draw_rank) + 1):
         handles.append(
             plt.Line2D([0], [0], marker="s", color="none",
-                       markerfacecolor=OTHER_COLOR, markersize=10)
+                       markerfacecolor=rank_colors[k], markersize=10)
         )
-        labels.append(f"> Rank {top_k}")
+        labels.append(f"Rank {k}")
 
-        ax.legend(
-            handles,
-            labels,
-            title="RF rank",
-            loc="upper left",
-            bbox_to_anchor=(1.02, 1.0),
-            frameon=False,
-        )
+    handles.append(
+        plt.Line2D([0], [0], marker="s", color="none",
+                   markerfacecolor=other_color, markersize=10)
+    )
+    labels.append(f"> Rank {top_k}")
 
-        fig.tight_layout()
-        fig.savefig(out_path, dpi=400, bbox_inches="tight")
-        plt.close(fig)
-
-    # ---- Global unitmap
-    _draw_rank_matrix(
-        pivot_rank=pivot,
-        title=f"RF importance rank (top {top_k})",
-        out_path=heat_dir / f"{name}_rank_top{top_k}.{plot_format}",
-        top_k=top_k
+    ax.legend(
+        handles,
+        labels,
+        title="RF rank",
+        loc="upper left",
+        bbox_to_anchor=(1.02, 1.0),
+        frameon=False,
     )
 
-    # ---- Grouped unitmaps
-    if groups:
-        for gname, spec in groups.items():
-            sub = select_rows(
-                pivot,
-                include=spec.get("include", []),
-                exclude=spec.get("exclude", []),
-            )
-            if sub.empty:
-                continue
-
-            _draw_rank_matrix(
-                pivot_rank=sub,
-                title=f"RF importance rank – {gname} (top {top_k})",
-                out_path=heat_dir / f"{name}_rank_top{top_k}_{gname}.{plot_format}",
-                top_k=top_k,
-            )
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=dpi, bbox_inches="tight")
+    plt.close(fig)
 
 # ============================================================================
 # Model params + fitting
@@ -865,18 +836,17 @@ def rf_importance_aggr(
     # Optional heatmaps
     # --------------------------
     if plot_heatmap:
-
+        top_rank_k = 3
         _plot_importance_heatmap(
             df_imp=df_rf,
             out_path= output_dir / "plots" / "rf_heatmaps" / f"{name}_importance_rel.{plot_format}",
             title=f"RF importance (relative) — {name}",
         )
 
-        _plot_rank_heatmaps(
-            df_rf=df_rf,
-            output_dir=output_dir,
-            name=name,
-            plot_format=plot_format,
+        _plot_rank_heatmap(
+            df_imp=df_rf,
+            out_path= output_dir / "plots" / "rf_heatmaps" / f"{name}_rank_top{top_rank_k}.{plot_format}",
+            title=f"RF rank (top {top_rank_k}) — {name}",
             top_k=3
         )
 
@@ -886,12 +856,11 @@ def rf_importance_aggr(
                 out_path=output_dir / "plots" / "rf_heatmaps" / f"{name}_by_family_importance_rel.{plot_format}",
                 title=f"RF importance (relative) — {name} (by family)",
             )
-            _plot_rank_heatmaps(
-                df_rf=df_rf_fam,
-                output_dir=output_dir,
-                name=f"{name}_by_family",
-                plot_format=plot_format,
-                top_k=3,
+            _plot_rank_heatmap(
+                df_imp=df_rf_fam,
+                out_path=output_dir / "plots" / "rf_heatmaps" / f"{name}_by_family_rank_top{top_rank_k}.{plot_format}",
+                title=f"RF rank (top {top_rank_k}) — {name} (by family)",
+                top_k=3
             )
 
     return {
