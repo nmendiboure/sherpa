@@ -751,7 +751,7 @@ if __name__ == "__main__":
 
 
     # Example usage: edit these constants and run the script.
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026/2026-15-01-M"
+    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2026-01-10-00-35-36"
 
     # Where stats.py wrote its outputs
     STATS_DIR = BATCH_DIR + "/analysis/statistics"
@@ -779,18 +779,18 @@ if __name__ == "__main__":
 
 
         # RF knobs
-        rf_n_estimators             = 600,
+        rf_n_estimators             = 300,
         rf_max_depth                = None,
-        rf_min_samples_leaf         = 4,
+        rf_min_samples_leaf         = 5,
         rf_importance_method        = "permutation",
         rf_log_params               = ["kon", "koff1", "koff2", "kext", 'kre', "kjump"],
-        rf_importance_n_repeats     = 14,
-        rf_importance_max_features  = "sqrt",
+        rf_importance_n_repeats     = 10,
+        rf_importance_max_features  = "log2",
         rf_plot_pdp                 = True,
         rf_plot_shap                = True,
         rf_plot_heatmap             = True,
         rf_pdp_top_n                = 6,
-        rf_shap_n_samples           = 1200,
+        rf_shap_n_samples           = 800,
         rf_random_state             = 42,
         rf_parallel_mode            = "across",
         rf_perm_share               = 0.0,
