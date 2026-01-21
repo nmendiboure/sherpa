@@ -302,150 +302,74 @@ def _plot_shap_summary(
     plt.close(fig)
 
 
-def _plot_importance_heatmaps(
-        df_rf: pd.DataFrame,
-        output_dir: Path,
-        name: str,
-        *,
-        plot_format: str = "pdf",
-        groups: Optional[Dict[str, Dict[str, Sequence[str]]]] = None,
-        cmap: str = "cividis",
-        clip_q: Tuple[float, float] = (0.01, 0.99),
-        power_gamma: Optional[float] = 0.5,
+def _plot_importance_heatmap(
+    df_imp: pd.DataFrame,
+    out_path: str | Path,
+    *,
+    title: str,
+    cbar_label: str = "importance_rel (sum=1 per metric)",
+    clip_quantiles: Tuple[float, float] = (0.01, 0.99),
+    dpi: int = 350,
+    grid_color: str = "white",
+    grid_lw: float = 0.5,
 ) -> None:
     """
-    Make clean RF importance heatmaps (square cells), plus keyword-filtered subsets.
+    Save a continuous RF importance heatmap from df_imp.
 
-    df_rf must contain: metric, param, importance_rel
+    Expects columns: metric, param, importance_rel
 
+    - Uses imshow (continuous colormap + colorbar).
+    - Adds a white grid between cells for readability.
+    - Clips vmin/vmax using quantiles to avoid one extreme value dominating the scale.
     """
-    output_dir = Path(output_dir)
-    heat_dir = output_dir / "plots" / "rf_heatmaps"
-    heat_dir.mkdir(parents=True, exist_ok=True)
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    pivot = (
-        df_rf.pivot(index="metric", columns="param", values="importance_rel")
+    piv = (
+        df_imp.pivot(index="metric", columns="param", values="importance_rel")
         .fillna(0.0)
         .astype(float)
         .sort_index(axis=0)
         .sort_index(axis=1)
     )
+    mat = piv.to_numpy()
 
-    def select_rows(mat: pd.DataFrame, include: Sequence[str], exclude: Sequence[str]) -> pd.DataFrame:
-        idx = mat.index.astype(str)
+    flat = mat.ravel()
+    lo = float(np.quantile(flat, clip_quantiles[0])) if flat.size else 0.0
+    hi = float(np.quantile(flat, clip_quantiles[1])) if flat.size else 1.0
+    if not np.isfinite(lo):
+        lo = 0.0
+    if not np.isfinite(hi) or hi <= lo:
+        hi = max(lo + 1e-12, 1e-3)
 
-        inc = np.ones(len(idx), dtype=bool)
-        for s in include:
-            s = str(s).lower()
-            inc &= np.array([s in m.lower() for m in idx], dtype=bool)
+    n_rows, n_cols = mat.shape
+    fig_w = max(6.0, 0.45 * n_cols + 2.8)
+    fig_h = max(5.0, 0.28 * n_rows + 2.8)
 
-        exc = np.zeros(len(idx), dtype=bool)
-        for s in exclude:
-            s = str(s).lower()
-            exc |= np.array([s in m.lower() for m in idx], dtype=bool)
+    fig, ax = plt.subplots(figsize=(fig_w, fig_h))
+    im = ax.imshow(mat, aspect="auto", interpolation="nearest", vmin=lo, vmax=hi)
 
-        return mat.loc[inc & (~exc), :]
+    ax.set_title(title, fontsize=12, pad=10)
 
-    def draw(
-            mat: pd.DataFrame,
-            title: str,
-            out_path: Path,
-            *,
-            vmin=None,
-            vmax=None,
-            norm=None,
-            cbar_label: str = "",
-            fig_size: tuple[float, float] = (7.0, 7.0),
-            y_label_mode: str = "all",  # "all" | "every2" | "auto"
-            max_y_labels: int = 18,  # used only if y_label_mode="auto"
-    ) -> None:
-        if mat.empty:
-            return
+    ax.set_xticks(np.arange(n_cols))
+    ax.set_yticks(np.arange(n_rows))
+    ax.set_xticklabels(piv.columns.astype(str).tolist(), rotation=45, ha="right", fontsize=8)
+    ax.set_yticklabels(piv.index.astype(str).tolist(), fontsize=8)
 
-        fig, ax = plt.subplots(figsize=fig_size)
+    # --- white grid between cells (minor ticks + grid)
+    ax.set_xticks(np.arange(n_cols + 1) - 0.5, minor=True)
+    ax.set_yticks(np.arange(n_rows + 1) - 0.5, minor=True)
+    ax.grid(which="minor", color=grid_color, linewidth=grid_lw)
+    ax.tick_params(which="minor", bottom=False, left=False)
 
-        sns.heatmap(
-            mat,
-            ax=ax,
-            cmap=cmap,
-            vmin=vmin,
-            vmax=vmax,
-            norm=norm,
-            square=True,
-            linewidths=0.30,
-            linecolor="white",
-            cbar_kws={"label": cbar_label, "shrink": 0.85, "pad": 0.02, "aspect": 25},
-        )
+    cbar = fig.colorbar(im, ax=ax, shrink=0.85, pad=0.02)
+    cbar.set_label(cbar_label, rotation=90)
 
-        # Align ticks to cell centers (critical)
-        ax.set_xticks(np.arange(mat.shape[1]) + 0.5)
-        ax.set_yticks(np.arange(mat.shape[0]) + 0.5)
-
-        ax.set_xticklabels(mat.columns, rotation=45, ha="right", fontsize=8)
-
-        y_labels = mat.index.astype(str).tolist()
-        n_rows = mat.shape[0]
-
-        if y_label_mode == "all":
-            keep = np.arange(n_rows)
-        elif y_label_mode == "every2":
-            keep = np.arange(0, n_rows, 2)
-        elif y_label_mode == "auto":
-            if n_rows <= max_y_labels:
-                keep = np.arange(n_rows)
-            else:
-                step = int(np.ceil(n_rows / max_y_labels))
-                keep = np.arange(0, n_rows, step)
-        else:
-            raise ValueError("y_label_mode must be 'all', 'every2', or 'auto'")
-
-        ax.set_yticks(keep + 0.5)
-        ax.set_yticklabels([y_labels[i] for i in keep], rotation=0, fontsize=8)
-
-        # Force matplotlib to not “helpfully” prune labels
-        ax.yaxis.set_major_locator(plt.FixedLocator(keep + 0.5))
-        ax.xaxis.set_major_locator(plt.FixedLocator(np.arange(mat.shape[1]) + 0.5))
-
-        ax.set_title(title, fontsize=11, pad=8)
-        ax.set_xlabel("")
-        ax.set_ylabel("")
-        fig.tight_layout()
-        fig.savefig(out_path, dpi=400, bbox_inches="tight")
-        plt.close(fig)
-
-    def render(mat: pd.DataFrame, tag: str) -> None:
-        if mat.empty:
-            return
-
-        lo, hi = np.quantile(mat.to_numpy().ravel(), clip_q)
-        vmin = float(lo) if np.isfinite(lo) else None
-        vmax = float(hi) if np.isfinite(hi) and hi > lo else None
-
-        norm = None
-        if power_gamma is not None and vmax is not None and vmax > 0:
-            norm = PowerNorm(gamma=float(power_gamma), vmin=max(vmin or 0.0, 0.0), vmax=vmax)
-
-        draw(
-            mat,
-            title=f"RF importance — {tag}",
-            out_path=heat_dir / f"{name}_{tag}.{plot_format}",
-            vmin=vmin,
-            vmax=vmax,
-            norm=norm,
-            cbar_label="(importance_rel)",
-        )
-
-
-    # All metrics
-    render(pivot, "all")
-
-    # Subsets
-    if groups:
-        for gname, spec in groups.items():
-            sub = select_rows(pivot, spec.get("include", []), spec.get("exclude", []))
-            if len(sub) > 0:
-                render(sub, gname)
-
+    ax.set_xlabel("")
+    ax.set_ylabel("")
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=dpi, bbox_inches="tight")
+    plt.close(fig)
 
 
 def _plot_rank_heatmaps(
@@ -941,19 +865,11 @@ def rf_importance_aggr(
     # Optional heatmaps
     # --------------------------
     if plot_heatmap:
-        groups_metrics = {
-            "dloop":  {"include": ["dloop"], "exclude": []},
-            "recomb": {"include": ["recomb"], "exclude": []},
-            "lys2":   {"include": ["lys2"], "exclude": []},
-        }
 
-        _plot_importance_heatmaps(
-            df_rf=df_rf,
-            output_dir=output_dir,
-            name=name,
-            plot_format=plot_format,
-            cmap="cividis",
-            groups=groups_metrics,
+        _plot_importance_heatmap(
+            df_imp=df_rf,
+            out_path= output_dir / "plots" / "rf_heatmaps" / f"{name}_importance_rel.{plot_format}",
+            title=f"RF importance (relative) — {name}",
         )
 
         _plot_rank_heatmaps(
@@ -961,18 +877,15 @@ def rf_importance_aggr(
             output_dir=output_dir,
             name=name,
             plot_format=plot_format,
-            top_k=3,
-            groups=groups_metrics,
+            top_k=3
         )
 
         if df_rf_fam is not None and not df_rf_fam.empty:
-            _plot_importance_heatmaps(
-                df_rf=df_rf_fam,
-                output_dir=output_dir,
-                name=f"{name}_by_family",
-                plot_format=plot_format,
+            _plot_importance_heatmap(
+                df_imp=df_rf_fam,
+                out_path=output_dir / "plots" / "rf_heatmaps" / f"{name}_by_family_importance_rel.{plot_format}",
+                title=f"RF importance (relative) — {name} (by family)",
             )
-
             _plot_rank_heatmaps(
                 df_rf=df_rf_fam,
                 output_dir=output_dir,
