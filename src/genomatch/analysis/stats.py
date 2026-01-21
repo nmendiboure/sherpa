@@ -114,11 +114,16 @@ KEY_METRICS_FAMILIES = {
     # Recomb timing
     # -------------------------
 
-    "RECOMB TIMING": [
-        "global__recomb__time__event__median",
-        "global__recomb__time__event__q10",
-        "global__recomb__time__event__q90",
-        "global__time__delta_recomb-creation__event__median",
+    "DLOOP TO RECOMB TIME (HOM)": [
+        "hom__time__delta_recomb-creation__event__q10",
+        "hom__time__delta_recomb-creation__event__q90",
+        "hom__time__delta_recomb-creation__event__median",
+    ],
+
+    "DLOOP TO RECOMB TIME (HET)": [
+        "het__time__delta_recomb-creation__event__q10",
+        "het__time__delta_recomb-creation__event__q90",
+        "het__time__delta_recomb-creation__event__median",
     ],
 
     # # -------------------------
@@ -458,17 +463,13 @@ def process_single_uid(
 
         # ---------------- Global stay distribution + occupancy ----------------
         if stay_evt is not None:
-            stay_mean = safe_mean(stay_evt)
-            stay_median = safe_median(stay_evt)
-            stay_q10 = safe_q(stay_evt, 0.10)
-            stay_q90 = safe_q(stay_evt, 0.90)
 
-            rec["global__dloop__stay__event__mean"] = stay_mean
-            rec["global__dloop__stay__event__median"] = stay_median
-            rec["global__dloop__stay__event__q10"] = stay_q10
-            rec["global__dloop__stay__event__q90"] = stay_q90
+            rec["global__dloop__stay__event__mean"]     = safe_mean(stay_evt)
+            rec["global__dloop__stay__event__median"]   = safe_median(stay_evt)
+            rec["global__dloop__stay__event__q10"]      = safe_q(stay_evt, 0.10)
+            rec["global__dloop__stay__event__q90"]      = safe_q(stay_evt, 0.90)
 
-            rec["global__dloop__n_time__per_cell__mean"] = stay_mean * rec["global__dloop__count__per_cell__mean"]
+            rec["global__dloop__n_time__per_cell__mean"] = safe_mean(stay_evt) * rec["global__dloop__count__per_cell__mean"]
 
         # ---------------- Global event times ----------------
         if t_creation_evt is not None:
@@ -568,6 +569,7 @@ def process_single_uid(
                 rec["hom__dloop__time_creation__event__median"] = safe_median(tc_hom)
                 rec["hom__dloop__time_creation__event__q10"] = safe_q(tc_hom, 0.10)
                 rec["hom__dloop__time_creation__event__q90"] = safe_q(tc_hom, 0.90)
+
                 rec["het__dloop__time_creation__event__median"] = safe_median(tc_het)
                 rec["het__dloop__time_creation__event__q10"] = safe_q(tc_het, 0.10)
                 rec["het__dloop__time_creation__event__q90"] = safe_q(tc_het, 0.90)
@@ -576,11 +578,12 @@ def process_single_uid(
                 tmh_hom = t_mh_evt[hom_mask_evt]
                 tmh_het = t_mh_evt[het_mask_evt]
                 rec["hom__dloop__time_microhomology__event__median"] = safe_median(tmh_hom)
-                rec["hom__dloop__time_microhomology__event__q10"] = safe_q(tmh_hom, 0.10)
-                rec["hom__dloop__time_microhomology__event__q90"] = safe_q(tmh_hom, 0.90)
+                rec["hom__dloop__time_microhomology__event__q10"]   = safe_q(tmh_hom, 0.10)
+                rec["hom__dloop__time_microhomology__event__q90"]   = safe_q(tmh_hom, 0.90)
+
                 rec["het__dloop__time_microhomology__event__median"] = safe_median(tmh_het)
-                rec["het__dloop__time_microhomology__event__q10"] = safe_q(tmh_het, 0.10)
-                rec["het__dloop__time_microhomology__event__q90"] = safe_q(tmh_het, 0.90)
+                rec["het__dloop__time_microhomology__event__q10"]   = safe_q(tmh_het, 0.10)
+                rec["het__dloop__time_microhomology__event__q90"]   = safe_q(tmh_het, 0.90)
 
             if t_recomb_evt_full is not None:
                 tr_hom = t_recomb_evt_full[hom_mask_evt]
