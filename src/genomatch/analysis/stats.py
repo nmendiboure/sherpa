@@ -71,6 +71,7 @@ KEY_METRICS_FAMILIES = {
 
     "DLOOP SIZE (HOM)": [
         "hom__dloop__size__event__median",
+        "hom__dloop__size__event__q10",
         "hom__dloop__size__event__q90",
         "hom__dloop__size__corr_fp_event__median",
         "hom__dloop__size__excess_min_event__median",
@@ -78,6 +79,7 @@ KEY_METRICS_FAMILIES = {
 
     "DLOOP SIZE (HET)": [
         "het__dloop__size__event__median",
+        "het__dloop__size__event__q10",
         "het__dloop__size__event__q90",
         "het__dloop__size__corr_fp_event__median",
         "het__dloop__size__excess_min_event__median",
@@ -88,10 +90,10 @@ KEY_METRICS_FAMILIES = {
     # -------------------------
 
     "DLOOP STABILITY": [
+        "global__dloop__stay__event__mean",
         "global__dloop__stay__event__median",
         "global__dloop__stay__event__q10",
         "global__dloop__stay__event__q90",
-        "global__dloop__n_time__per_cell__mean",
     ],
 
     # -------------------------
@@ -359,13 +361,12 @@ def process_single_uid(
     # ---------------- Cell-level hom/het fractions among D-loop-positive cells ----------------
     if n_dloop_pos_cells > 0:
         if "hom__dloop__n_pos_cells__raw__count" in rec:
-            rec["global__dloop__cellpos_frac_hom__cond_dloop__rate"] = clip01(
-                safe_div(rec["hom__dloop__n_pos_cells__raw__count"], float(n_dloop_pos_cells))
-            )
+            rec["global__dloop__cellpos_frac_hom__cond_dloop__rate"] = \
+        clip01(safe_div(float(n_hom_pos_cells), float(n_dloop_pos_cells)))
+
         if "het__dloop__n_pos_cells__raw__count" in rec:
-            rec["global__dloop__cellpos_frac_het__cond_dloop__rate"] = clip01(
-                safe_div(rec["het__dloop__n_pos_cells__raw__count"], float(n_dloop_pos_cells))
-            )
+            rec["global__dloop__cellpos_frac_het__cond_dloop__rate"] = \
+        clip01(safe_div(float(n_het_pos_cells), float(n_dloop_pos_cells)))
 
     # ---------------- Recombination (cell-level): global + conditional on D-loop ----------------
     n_rec_pos_cells = int(np.count_nonzero(mask_rec_pos))
@@ -906,8 +907,8 @@ def main(
 
 
 if __name__ == "__main__":
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026/2026-15-01-M"
-    # BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol/M5-2025-12-22-Nano"
+    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2026-01-10-00-35-36"
+
     OUTPUT_DIR = None
 
     DO_HEATMAPS = True
