@@ -33,6 +33,7 @@ from matplotlib.colors import PowerNorm
 from matplotlib.ticker import FuncFormatter
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.inspection import PartialDependenceDisplay, permutation_importance
+from sklearn.inspection import partial_dependence
 from sklearn.metrics import mean_squared_error, r2_score
 
 # Avoid hidden oversubscription (RF + BLAS)
@@ -161,125 +162,355 @@ def _build_X(
 # ============================================================================
 # Plotting helpers
 # ============================================================================
-def _sci10(x: float) -> str:
-    # x is log10(value)
-    val = 10 ** x
-    if val == 0 or not np.isfinite(val):
-        return ""
-    exp = int(np.round(np.log10(val)))
-    if np.isclose(val, 10 ** exp):
-        return rf"$10^{{{exp}}}$"
-    return f"{val:.2g}"
 
 
-def _apply_log_axis(ax: plt.Axes, which: str = "x") -> None:
-    fmt = FuncFormatter(lambda v, pos: _sci10(v))
-    if which == "x":
-        ax.xaxis.set_major_formatter(fmt)
-    elif which == "y":
-        ax.yaxis.set_major_formatter(fmt)
-    else:
-        raise ValueError("which must be 'x' or 'y'")
-
-
-def _plot_pdp_1d_grid(
+def plot_pdp_1d_overlay(
+    *,
     model: Any,
     X: pd.DataFrame,
-    features: List[str],
     metric: str,
-    outpath: Path,
-    *,
-    log_params: Optional[Sequence[str]] = None,
+    outpath: str | Path,
+    ranked_features: Sequence[str],
+    top_k: int = 6,
+    log_features: Optional[Sequence[str]] = None,          # columns stored as log10 in X
+    grid_resolution: int = 80,
+    min_unique: int = 2,
+    discrete_groups: Optional[List[List[str]]] = None,      # e.g. [["rad54_footprint","mismatch_gap"], ["n_rdh54","n_rad54"]]
+    title: Optional[str] = None,
 ) -> None:
-    if not features:
+    """
+    1D PDP overlay with multiple X axes:
+
+    - Bottom axis: all selected log_features (shared) in linear space (10**x) with log xscale.
+    - Top axes: grouped non-log features (no interpolation). Each group gets its own twiny axis.
+    - Any non-log feature not listed in discrete_groups gets its own top axis automatically.
+
+    Aesthetics:
+    - Solid lines, color-coded.
+    - Markers only on non-log curves (helps readability for discrete/semi-discrete grids).
+    """
+    outpath = Path(outpath)
+    outpath.parent.mkdir(parents=True, exist_ok=True)
+
+    log_set = set(log_features or [])
+
+    # Default groups if none provided
+    if discrete_groups is None:
+        discrete_groups = []
+
+    # -----------------------------
+    # Select top_k plottable features
+    # -----------------------------
+    selected: List[str] = []
+    for f in ranked_features:
+        if len(selected) >= int(top_k):
+            break
+        if f not in X.columns:
+            print(f"[PDP1D] drop {f}: missing from X.columns")
+            continue
+        s = X[f].replace([np.inf, -np.inf], np.nan).dropna()
+        if s.empty:
+            print(f"[PDP1D] drop {f}: all NaN/inf")
+            continue
+        if int(s.nunique(dropna=True)) < int(min_unique):
+            print(f"[PDP1D] drop {f}: too few unique values (n_unique={int(s.nunique())})")
+            continue
+        selected.append(f)
+
+    if not selected:
         return
 
-    log_params_set = set(log_params or [])
+    # -----------------------------
+    # Compute PDPs once
+    # -----------------------------
+    pdp: Dict[str, Tuple[np.ndarray, np.ndarray]] = {}
+    for f in selected:
+        res = partial_dependence(
+            model,
+            X=X,
+            features=[f],
+            kind="average",
+            grid_resolution=int(grid_resolution),
+        )
+        xg = np.asarray(res["grid_values"][0], dtype=float)
+        yg = np.asarray(res["average"][0], dtype=float)
 
-    ncols = 3
-    nrows = (len(features) + ncols - 1) // ncols
-    fig, axes = plt.subplots(nrows=nrows, ncols=ncols, figsize=(4.4 * ncols, 3.4 * nrows))
-    axes = np.array(axes).ravel()
+        o = np.argsort(xg)
+        xg, yg = xg[o], yg[o]
 
-    PartialDependenceDisplay.from_estimator(
-        model,
-        X,
-        features=features,
-        ax=axes[: len(features)],
+        m = np.isfinite(xg) & np.isfinite(yg)
+        xg, yg = xg[m], yg[m]
+        if xg.size < 2:
+            print(f"[PDP1D] drop {f}: PDP returned <2 finite points")
+            continue
+
+        pdp[f] = (xg, yg)
+
+    selected = [f for f in selected if f in pdp]
+    if not selected:
+        return
+
+    # Split
+    log_feats = [f for f in selected if f in log_set]
+    nonlog_feats = [f for f in selected if f not in log_set]
+
+    # -----------------------------
+    # Build group list for non-log axes
+    # - keep only features we actually have
+    # - add missing non-log features as singleton axes
+    # -----------------------------
+    groups: List[List[str]] = []
+    used = set()
+
+    for g in discrete_groups:
+        g2 = [f for f in g if f in nonlog_feats and f in pdp]
+        if g2:
+            groups.append(g2)
+            used.update(g2)
+
+    for f in nonlog_feats:
+        if f not in used:
+            groups.append([f])
+            used.add(f)
+
+    # -----------------------------
+    # Figure style: more square
+    # -----------------------------
+    fig, ax = plt.subplots(figsize=(8.6, 7.2), dpi=350)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.grid(True, axis="y", alpha=0.18, linewidth=1.0)
+    ax.grid(False, axis="x")
+
+    ax.set_ylabel("Partial dependence")
+    ax.set_title(title if title is not None else f"Partial dependence – {metric}", pad=14)
+
+    cmap = plt.get_cmap("tab10")
+    color_map = {f: cmap(i % 10) for i, f in enumerate(selected)}
+
+    handles, labels = [], []
+
+    # -----------------------------
+    # Bottom axis: log features (shared)
+    # -----------------------------
+    if log_feats:
+        ax.set_xscale("log")
+        ax.set_xlabel(" | ".join([f for f in log_feats]) + " (log scale)")
+
+        xmin, xmax = np.inf, -np.inf
+        for f in log_feats:
+            xg, yg = pdp[f]
+            x_plot = 10 ** xg  # xg is log10-space
+
+            xmin = min(xmin, float(np.min(x_plot)))
+            xmax = max(xmax, float(np.max(x_plot)))
+
+            h, = ax.plot(
+                x_plot,
+                yg,
+                lw=2.6,
+                alpha=0.80,
+                color=color_map[f],
+                solid_capstyle="round",
+                marker="o",
+                markersize=5,
+                markeredgewidth=0.0,
+            )
+            handles.append(h)
+            labels.append(f)
+
+        if np.isfinite(xmin) and np.isfinite(xmax) and xmin > 0 and xmax > xmin:
+            ax.set_xlim(xmin, xmax)
+    else:
+        ax.set_xlabel("")
+
+    # -----------------------------
+    # Top axes: grouped non-log features
+    # -----------------------------
+    top_pad = 0.105
+    group_idx = 0
+
+    for g in groups:
+        if not g:
+            continue
+
+        tax = ax.twiny()
+        tax.spines["top"].set_position(("axes", 1.0 + top_pad * group_idx))
+        group_idx += 1
+
+        tax.spines["right"].set_visible(False)
+        tax.spines["left"].set_visible(False)
+        tax.spines["bottom"].set_visible(False)
+        tax.grid(False)
+        tax.tick_params(axis="x", which="both", length=3, pad=2)
+
+        # axis label rule
+        if len(g) == 1:
+            axis_label = g[0]
+        else:
+            axis_label = " | ".join(g)
+
+        # range + ticks from UNION of grids (no interpolation)
+        gmin, gmax = np.inf, -np.inf
+        ticks_set = set()
+
+        for f in g:
+            xg, _ = pdp[f]
+            gmin = min(gmin, float(np.min(xg)))
+            gmax = max(gmax, float(np.max(xg)))
+            for v in np.unique(xg):
+                if np.isfinite(v):
+                    ticks_set.add(float(v))
+
+        if not (np.isfinite(gmin) and np.isfinite(gmax) and gmax > gmin):
+            continue
+
+        tax.set_xlim(gmin, gmax)
+
+        ticks = np.array(sorted(ticks_set), dtype=float)
+        if ticks.size <= 10:
+            tax.set_xticks(ticks)
+        else:
+            idx = np.linspace(0, ticks.size - 1, 10).round().astype(int)
+            tax.set_xticks(ticks[np.unique(idx)])
+
+        tax.set_xlabel(axis_label, labelpad=6)
+
+        # plot curves on this axis (markers on discrete/non-log)
+        for f in g:
+            xg, yg = pdp[f]
+            h, = tax.plot(
+                xg,
+                yg,
+                lw=2.6,
+                alpha=0.80,
+                color=color_map[f],
+                solid_capstyle="round",
+                marker="o",
+                markersize=5,
+                markeredgewidth=0.0,
+            )
+            handles.append(h)
+            labels.append(f)
+
+    # -----------------------------
+    # Legend
+    # -----------------------------
+    seen = set()
+    h2, l2 = [], []
+    for h, l in zip(handles, labels):
+        if l in seen:
+            continue
+        seen.add(l)
+        h2.append(h)
+        l2.append(l)
+
+    ax.legend(
+        h2,
+        l2,
+        loc="center left",
+        bbox_to_anchor=(1.02, 0.5),
+        frameon=False,
     )
 
-    for ax, feat in zip(axes[: len(features)], features):
-        ax.set_title(f"{metric} ~ {feat}")
-        ax.set_xlabel(feat)
-        if feat in log_params_set:
-            _apply_log_axis(ax, "x")
-
-    for ax in axes[len(features):]:
-        ax.set_visible(False)
-
-    fig.suptitle(f"Partial Dependence – {metric}", fontsize=14)
-    fig.tight_layout(rect=[0, 0, 1, 0.96])
+    fig.tight_layout()
     fig.savefig(outpath, bbox_inches="tight")
     plt.close(fig)
 
-
-def _plot_pdp_2d_grid(
+def plot_pdp_2d_grid(
+    *,
     model: Any,
     X: pd.DataFrame,
-    features: List[str],
     metric: str,
-    outpath: Path,
-    *,
-    log_params: Optional[Sequence[str]] = None,
+    outpath: str | Path,
+    top_features: Sequence[str],
+    top_k: int = 6,
+    log_features: Optional[Sequence[str]] = None,   # features stored as log10 in X
+    max_pairs: int = 6,
+    ncols: int = 3,
+    grid_resolution: int = 60,
+    title: Optional[str] = None,
 ) -> None:
-    if len(features) < 2:
+    """
+    Publication-ready 2D PDP grid for one metric.
+
+    - Plots up to max_pairs among top_k features (all i<j pairs, truncated).
+    - Uses sklearn PartialDependenceDisplay for nice contour/heat.
+    - If log10-stored features are used, axes are displayed in linear (10**x) and set to log scale.
+    """
+    outpath = Path(outpath)
+    outpath.parent.mkdir(parents=True, exist_ok=True)
+
+    log_set = set(log_features or [])
+
+    feats = [f for f in top_features if f in X.columns][:top_k]
+    if len(feats) < 2:
         return
 
-    log_params_set = set(log_params or [])
+    pairs: List[Tuple[str, str]] = []
+    for i in range(len(feats)):
+        for j in range(i + 1, len(feats)):
+            pairs.append((feats[i], feats[j]))
+    pairs = pairs[:max_pairs]
+    if not pairs:
+        return
 
-    pairs: List[Tuple[str, str]] = [
-        (features[i], features[j])
-        for i in range(len(features))
-        for j in range(i + 1, len(features))
-    ]
-
-    ncols = 3
-    nrows = (len(pairs) + ncols - 1) // ncols
-    fig, axes = plt.subplots(nrows=nrows, ncols=ncols, figsize=(5.5 * ncols, 4.5 * nrows))
+    nrows = int(np.ceil(len(pairs) / ncols))
+    fig, axes = plt.subplots(nrows=nrows, ncols=ncols, figsize=(5.2 * ncols, 4.5 * nrows), dpi=350)
     axes = np.array(axes).ravel()
 
+    # Plot PDPs
     PartialDependenceDisplay.from_estimator(
         model,
         X,
         features=pairs,
         ax=axes[: len(pairs)],
         kind="average",
+        grid_resolution=int(grid_resolution),
     )
 
-    for ax, (a, b) in zip(axes[: len(pairs)], pairs):
-        ax.set_title(f"{metric} ~ {a} vs {b}")
-        ax.set_xlabel(a)
-        ax.set_ylabel(b)
+    # Formatter: ticks are in log10-space, label them in linear space.
+    def log10_to_linear_label(v: float, _pos: int) -> str:
+        if not np.isfinite(v):
+            return ""
+        lin = 10 ** v
+        # nice-ish labels: powers of ten as 10^k, otherwise 1e-3 style
+        if lin <= 0:
+            return ""
+        exp = np.log10(lin)
+        if np.isclose(exp, np.round(exp), atol=1e-8):
+            return rf"$10^{{{int(np.round(exp))}}}$"
+        # fallback: compact scientific notation
+        return f"{lin:.2g}"
 
-        if a in log_params_set:
-            _apply_log_axis(ax, "x")
-        if b in log_params_set:
-            _apply_log_axis(ax, "y")
+    fmt_log = FuncFormatter(log10_to_linear_label)
+
+    for ax, (a, b) in zip(axes[: len(pairs)], pairs):
+        ax.set_title(f"{a} × {b}", pad=8)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+
+        if a in log_set:
+            ax.xaxis.set_major_formatter(fmt_log)
+        if b in log_set:
+            ax.yaxis.set_major_formatter(fmt_log)
 
     for ax in axes[len(pairs):]:
         ax.set_visible(False)
 
-    fig.suptitle(f"2D Partial Dependence – {metric}", fontsize=14)
-    fig.tight_layout(rect=[0, 0, 1, 0.96])
+    fig.suptitle(title if title is not None else f"2D partial dependence – {metric}", fontsize=14, y=0.98)
+    fig.tight_layout(rect=[0, 0, 1, 0.965])
     fig.savefig(outpath, bbox_inches="tight")
     plt.close(fig)
+
 
 def _plot_shap_summary(
         model: Any,
         X: pd.DataFrame,
         metric: str,
         outpath: Path,
-        shap_sample: Optional[int]
+        shap_sample: Optional[int],
+        dpi: int = 350,
 ) -> None:
 
     if shap is None:
@@ -297,7 +528,7 @@ def _plot_shap_summary(
     shap.summary_plot(shap_values, X_for, show=False)
     plt.title(f"SHAP summary – {metric}")
     fig.tight_layout()
-    plt.savefig(outpath, bbox_inches="tight")
+    plt.savefig(outpath, bbox_inches="tight", dpi=dpi,)
     plt.close(fig)
 
 
@@ -545,12 +776,13 @@ def _run_one_metric(
     params: RFParams,
     importance_method: Literal["permutation", "impurity"],
     log_params: Optional[Sequence[str]],
+    top_k: int,
     perm_n_jobs: int,
     n_repeats: int,
     plot_shap: bool,
     plot_pdp: bool,
-    pdp_top_k: Optional[int],
     shap_sample: Optional[int],
+    plot_format: str = "png"
 ) -> Tuple[List[Dict[str, Any]], Optional[pd.Series]]:
     # Drop rows with missing y or missing X
     dfx = df.dropna(subset=[metric] + param_cols)
@@ -610,14 +842,51 @@ def _run_one_metric(
     pdp_dir.mkdir(parents=True, exist_ok=True)
     shap_dir.mkdir(parents=True, exist_ok=True)
 
-    if plot_pdp and pdp_top_k and pdp_top_k > 0:
-        top_1d = order[: int(pdp_top_k)]
-        top_2d = order[: min(4, len(order))]  # limit for readability
-        _plot_pdp_1d_grid(model, X, top_1d, metric, pdp_dir / f"pdp_1d_{metric}.png", log_params=log_params)
-        _plot_pdp_2d_grid(model, X, top_2d, metric, pdp_dir / f"pdp_2d_{metric}.png", log_params=log_params)
+    if plot_pdp:
+        # ranked features from RF
+        top_1d = list(order[:top_k])
+        top_2d = list(order[: top_k])  # keep 2D small for readability
 
+        # If your PDP function expects log10-stored feature names, use the *column names* from X
+        log_feats = list(log_params) if log_params is not None else None
+
+        plot_pdp_1d_overlay(
+            model=model,
+            X=X,
+            metric=metric,
+            outpath=pdp_dir / f"pdp_1d_{metric}.{plot_format}",
+            ranked_features=top_1d,
+            top_k=top_k,
+            log_features=list(log_params) if log_params is not None else None,
+            grid_resolution=80,
+            discrete_groups=[
+                ["rad54_footprint", "mismatch_gap"],
+                ["n_rdh54", "n_rad54"],
+            ],
+            title=f"Partial dependence – {metric}"
+        )
+
+        plot_pdp_2d_grid(
+            model=model,
+            X=X,
+            metric=metric,
+            outpath=pdp_dir / f"pdp_2d_{metric}.{plot_format}",
+            top_features=top_2d,
+            top_k=len(top_2d),
+            log_features=log_feats,
+            max_pairs=6,
+            ncols=3,
+            grid_resolution=60,
+            title=f"2D partial dependence – {metric}",
+        )
     if plot_shap:
-        _plot_shap_summary(model, X, metric, shap_dir / f"shap_{metric}.png", shap_sample)
+        _plot_shap_summary(
+            model,
+            X,
+            metric,
+            shap_dir / f"shap_{metric}.{plot_format}",
+            shap_sample
+        )
 
     return records, imps
 
@@ -655,10 +924,10 @@ def rf_importance_aggr(
     plot_pdp: bool = True,
     plot_heatmap: bool = True,
     plot_format: str = "png",
+    top_k_rank: int = 3,
     importance_method: Literal["permutation", "impurity"] = "permutation",
     n_repeats: int = 3,
     shap_sample: Optional[int] = 2000,
-    pdp_top_k: Optional[int] = 8,
 
     # Parallel controls
     parallel_mode: Optional[Literal["across", "within", "auto"]] = None,
@@ -770,8 +1039,9 @@ def rf_importance_aggr(
             n_repeats=int(n_repeats),
             plot_shap=bool(plot_shap),
             plot_pdp=bool(plot_pdp),
-            pdp_top_k=pdp_top_k,
+            top_k=top_k_rank,
             shap_sample=shap_sample,
+            plot_format=plot_format,
             **om_kwargs,
         )
         for m in metric_cols_exist
@@ -790,8 +1060,8 @@ def rf_importance_aggr(
     #     n_repeats=int(n_repeats),
     #     plot_shap=bool(plot_shap),
     #     plot_pdp=bool(plot_pdp),
-    #     pdp_top_k=pdp_top_k,
     #     shap_sample=shap_sample,
+    #     top_k=top_k_rank,
     # ) for m in metric_cols]
 
     results = Parallel(n_jobs=max(1, metrics_n))(tasks)
@@ -836,7 +1106,6 @@ def rf_importance_aggr(
     # Optional heatmaps
     # --------------------------
     if plot_heatmap:
-        top_rank_k = 3
         _plot_importance_heatmap(
             df_imp=df_rf,
             out_path= output_dir / "plots" / "rf_heatmaps" / f"{name}_importance_rel.{plot_format}",
@@ -845,9 +1114,9 @@ def rf_importance_aggr(
 
         _plot_rank_heatmap(
             df_imp=df_rf,
-            out_path= output_dir / "plots" / "rf_heatmaps" / f"{name}_rank_top{top_rank_k}.{plot_format}",
-            title=f"RF rank (top {top_rank_k}) — {name}",
-            top_k=3
+            out_path= output_dir / "plots" / "rf_heatmaps" / f"{name}_rank_top{top_k_rank}.{plot_format}",
+            title=f"RF rank (top {top_k_rank}) — {name}",
+            top_k=top_k_rank
         )
 
         if df_rf_fam is not None and not df_rf_fam.empty:
@@ -858,9 +1127,9 @@ def rf_importance_aggr(
             )
             _plot_rank_heatmap(
                 df_imp=df_rf_fam,
-                out_path=output_dir / "plots" / "rf_heatmaps" / f"{name}_by_family_rank_top{top_rank_k}.{plot_format}",
-                title=f"RF rank (top {top_rank_k}) — {name} (by family)",
-                top_k=3
+                out_path=output_dir / "plots" / "rf_heatmaps" / f"{name}_by_family_rank_top{top_k_rank}.{plot_format}",
+                title=f"RF rank (top {top_k_rank}) — {name} (by family)",
+                top_k=top_k_rank
             )
 
     return {

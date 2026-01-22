@@ -10,12 +10,11 @@ import pandas as pd
 import seaborn as sns
 from matplotlib.colors import ListedColormap, BoundaryNorm
 
+import genomatch.analysis.global_indices as gi
 import genomatch.analysis.regression as reg
 import genomatch.analysis.rf_importance as rf
-import genomatch.analysis.global_indices as gi
-import genomatch.utils as utils
 import genomatch.analysis.stats as stats
-
+import genomatch.utils as utils
 
 # ---------------------------------------------------------------------
 # Small helpers
@@ -519,11 +518,11 @@ def main(
     rf_importance_method                      = "permutation",
     rf_importance_n_repeats                   = 16,
     rf_importance_max_features  : str | float = "sqrt",
+    rf_top_k_rank                             = 3,
     rf_log_params                             = ["kon", "koff1", "koff2", "kext", 'kre', "kjump"],
     rf_plot_pdp                               = True,
     rf_plot_shap                              = True,
     rf_plot_heatmap                           = True,
-    rf_pdp_top_n                              = 6,
     rf_shap_n_samples                         = 1500,
     rf_random_state                           = 42,
     rf_parallel_mode                          = "across",
@@ -671,11 +670,11 @@ def main(
             importance_method   =   rf_importance_method,
             n_repeats           =   rf_importance_n_repeats,
             log_params          =   rf_log_params,
+            top_k_rank          =   rf_top_k_rank,
             plot_pdp            =   rf_plot_pdp,
             plot_shap           =   rf_plot_shap,
             plot_heatmap        =   rf_plot_heatmap,
             plot_format         =   figure_format,
-            pdp_top_k           =   rf_pdp_top_n,
             shap_sample         =   rf_shap_n_samples,
             metrics_n_jobs      =   plan_rf["metrics_n_jobs"],
             rf_n_jobs           =   plan_rf["rf_n_jobs"],
@@ -751,7 +750,7 @@ if __name__ == "__main__":
 
 
     # Example usage: edit these constants and run the script.
-    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2026-01-10-00-35-36"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026/2026-15-01-M"
 
     # Where stats.py wrote its outputs
     STATS_DIR = BATCH_DIR + "/analysis/statistics"
@@ -771,26 +770,26 @@ if __name__ == "__main__":
         figure_format               = FIGURE_FORMAT,
 
         # toggles
-        do_ulm                      = True,
-        do_gam                      = True,
+        do_ulm                      = False,
+        do_gam                      = False,
         do_rf_importance            = True,
         do_global_indices           = True,
         do_summarize_impact         = True,
 
 
         # RF knobs
-        rf_n_estimators             = 300,
+        rf_n_estimators             = 500,
         rf_max_depth                = None,
         rf_min_samples_leaf         = 5,
         rf_importance_method        = "permutation",
         rf_log_params               = ["kon", "koff1", "koff2", "kext", 'kre', "kjump"],
         rf_importance_n_repeats     = 10,
-        rf_importance_max_features  = "log2",
-        rf_plot_pdp                 = True,
+        rf_importance_max_features  = "sqrt",
+        rf_top_k_rank               = 3,
+        rf_plot_pdp                 = False,
         rf_plot_shap                = True,
         rf_plot_heatmap             = True,
-        rf_pdp_top_n                = 6,
-        rf_shap_n_samples           = 800,
+        rf_shap_n_samples           = 1000,
         rf_random_state             = 42,
         rf_parallel_mode            = "across",
         rf_perm_share               = 0.0,
