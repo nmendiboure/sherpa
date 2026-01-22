@@ -692,38 +692,76 @@ def make_heatmaps_for_metric(
     dpi: int = 180,
     plot_format: str = "png",
     agg: str = "mean",
+    clip_quantiles: Optional[Tuple[float, float]] = (0.01, 0.99),
+    robust_if_constant: float = 1e-12,
 ) -> None:
     os.makedirs(out_dir, exist_ok=True)
 
-    vmin = float(np.nanmin(df[metric].to_numpy(dtype=float)))
-    vmax = float(np.nanmax(df[metric].to_numpy(dtype=float)))
+    if metric not in df.columns:
+        raise ValueError(f"Metric '{metric}' not found in dataframe columns.")
 
     n_pairs = len(param_pairs)
-    if n_pairs <= 0:
+    if n_pairs == 0:
         return
 
     n_cols = math.ceil(math.sqrt(n_pairs))
     n_rows = math.ceil(n_pairs / n_cols)
 
-    fig, axes = plt.subplots(n_rows, n_cols, figsize=(5 * n_cols, 4 * n_rows), constrained_layout=True)
+    fig, axes = plt.subplots(
+        n_rows,
+        n_cols,
+        figsize=(5 * n_cols, 4 * n_rows),
+        constrained_layout=True,
+    )
     axes = np.array(axes).ravel()
+
+    use_median = (agg.lower() == "median")
 
     for ax, (px, py) in zip(axes, param_pairs):
         if px not in df.columns or py not in df.columns:
             ax.set_axis_off()
             continue
 
-        sub = df[[px, py, metric]].dropna(subset=[px, py])
+        # Keep only rows where parameters are present; metric can be NaN and will be dropped later.
+        sub = df[[px, py, metric]].dropna(subset=[px, py, metric])
         if sub.empty:
             ax.set_axis_off()
             continue
 
-        if agg == "median":
+        if use_median:
             grouped = sub.groupby([px, py], as_index=False)[metric].median()
         else:
             grouped = sub.groupby([px, py], as_index=False)[metric].mean()
 
-        pivot = grouped.pivot(index=py, columns=px, values=metric).sort_index(axis=0).sort_index(axis=1)
+        pivot = (
+            grouped.pivot(index=py, columns=px, values=metric)
+            .sort_index(axis=0)
+            .sort_index(axis=1)
+        )
+
+        # Compute vmin/vmax per subplot from the actual values shown
+        vals = pivot.to_numpy(dtype=float)
+        vals = vals[np.isfinite(vals)]
+
+        if vals.size == 0:
+            ax.set_axis_off()
+            continue
+
+        if clip_quantiles is not None:
+            q_lo, q_hi = clip_quantiles
+            vmin = float(np.nanquantile(vals, q_lo))
+            vmax = float(np.nanquantile(vals, q_hi))
+        else:
+            vmin = float(np.nanmin(vals))
+            vmax = float(np.nanmax(vals))
+
+        # Avoid degenerate color scaling when all values are identical
+        if not np.isfinite(vmin) or not np.isfinite(vmax):
+            ax.set_axis_off()
+            continue
+        if abs(vmax - vmin) < robust_if_constant:
+            vmin -= robust_if_constant
+            vmax += robust_if_constant
 
         sns.heatmap(
             pivot,
@@ -734,12 +772,14 @@ def make_heatmaps_for_metric(
             cbar=True,
             cbar_kws={"shrink": 0.7},
         )
+
         ax.set_title(f"{metric}\n{px} vs {py}", fontsize=10)
         ax.set_xlabel(px)
         ax.set_ylabel(py)
         ax.tick_params(axis="x", rotation=45)
         ax.tick_params(axis="y", rotation=0)
 
+    # Remove unused axes if grid larger than number of pairs
     for k in range(len(param_pairs), len(axes)):
         fig.delaxes(axes[k])
 
@@ -910,17 +950,22 @@ def main(
 
 
 if __name__ == "__main__":
-    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2026-01-10-00-35-36"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026/2026-15-01-M"
 
     OUTPUT_DIR = None
 
     DO_HEATMAPS = True
     PAIRS_TO_PLOT = [
         ("kon", "koff1"),
+        ("kon", "kext"),
         ("kext", "koff1"),
         ("koff2", "kre"),
+        ("kjump", "kre"),
+        ("kjump", "kon"),
+        ("kjump", "reset_lvl"),
         ("mismatch_gap", "rad54_footprint"),
         ("n_rad54", "n_rdh54"),
+        ("n_rad54", "kext"),
     ]
 
     main(
