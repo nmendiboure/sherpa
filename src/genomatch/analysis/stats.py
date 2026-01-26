@@ -950,11 +950,11 @@ def main(
 
 
 if __name__ == "__main__":
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026/2026-15-01-M"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/2026-01-21-10-36-05"
 
     OUTPUT_DIR = None
 
-    DO_HEATMAPS = True
+    DO_HEATMAPS = False
     PAIRS_TO_PLOT = [
         ("kon", "koff1"),
         ("kon", "kext"),
