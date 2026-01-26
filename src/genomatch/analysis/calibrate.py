@@ -23,12 +23,11 @@ def main(
     do_calib_dlc: bool                  = True,
     do_calib_dle: bool                  = True,
     # DLC knobs
-    calib_dlc_smoothing_k: int          = 100,
+    calib_dlc_smoothing_k: int          = 200,
     calib_dlc_fit_method: str           = "pchip",
     calib_dlc_time_sd: float            = 0.07,
     calib_dlc_sd_floor: float           = 1e-3,
-    calib_dlc_fit_degree: int           = 4,
-    calib_dlc_n_evals: int              = 2_000,
+    calib_dlc_n_evals: int              = 20_000,
     # DLE knobs
     calib_dle_sd_floor: float           = 1e-3,
     # Surrogate knobs
@@ -41,8 +40,6 @@ def main(
     diversity_min_dist_dlc: float       = 0.15,
     diversity_min_dist_dle: float       = 0.15,
     exploit_ratio: float                = 0.7,
-    jitter_std: float                   = 0.03,
-    pad_range: float                    = 0.05,
     rf_n_estimators: int                = 200,
     rf_max_depth: Optional[int]         = None,
     rf_min_samples_leaf: int            = 5,
@@ -160,7 +157,6 @@ def main(
                     plot_format=figure_format,
                     # Fit & scoring knobs
                     fit_method=calib_dlc_fit_method,
-                    poly_degree=calib_dlc_fit_degree,
                     smooth_k=calib_dlc_smoothing_k,
                     n_eval=calib_dlc_n_evals,
                     time_sd=calib_dlc_time_sd,
@@ -239,7 +235,7 @@ def main(
 
 
 if __name__ == "__main__":
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026/2026-15-01-M"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/2026-01-21-10-36-05"
 
     # Experimental DLC/DLE tables (must have 'time_frac', 'mean', 'sd', 'time_hour', etc.)
     EXP_DLC_TSV = "/home/adminico/Documents/projects-src/genomatch/test_data/dlc/dlc_1.tsv"
