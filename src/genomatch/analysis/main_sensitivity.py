@@ -750,7 +750,7 @@ if __name__ == "__main__":
 
 
     # Example usage: edit these constants and run the script.
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026/2026-15-01-M"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/2026-01-21-10-36-05"
 
     # Where stats.py wrote its outputs
     STATS_DIR = BATCH_DIR + "/analysis/statistics"
@@ -770,8 +770,8 @@ if __name__ == "__main__":
         figure_format               = FIGURE_FORMAT,
 
         # toggles
-        do_ulm                      = False,
-        do_gam                      = False,
+        do_ulm                      = True,
+        do_gam                      = True,
         do_rf_importance            = True,
         do_global_indices           = True,
         do_summarize_impact         = True,
@@ -786,7 +786,7 @@ if __name__ == "__main__":
         rf_importance_n_repeats     = 10,
         rf_importance_max_features  = "sqrt",
         rf_top_k_rank               = 3,
-        rf_plot_pdp                 = False,
+        rf_plot_pdp                 = True,
         rf_plot_shap                = True,
         rf_plot_heatmap             = True,
         rf_shap_n_samples           = 1000,
