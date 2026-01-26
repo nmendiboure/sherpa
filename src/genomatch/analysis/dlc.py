@@ -112,7 +112,6 @@ def fit_curve(
     x: np.ndarray,
     y: np.ndarray,
     method: str = "pchip",
-    poly_degree: int = 4,
     smooth_k: Optional[int] = None,
     n_eval: Optional[int] = None,
     spline_s: Optional[float] = None,
@@ -127,10 +126,7 @@ def fit_curve(
     method : {"pchip", "natural", "poly", "spline"}
         - "pchip": shape-preserving piecewise cubic Hermite (robust)
         - "natural": natural cubic spline (C2 smooth)
-        - "poly": polynomial fit of degree `poly_degree`
         - "spline": smoothing spline (UnivariateSpline) with smoothness `spline_s`
-    poly_degree : int
-        Used only if method == "poly".
     smooth_k : int or None
         Optional moving-average window before fitting (0/None = no smoothing).
     n_eval : int or None
@@ -162,13 +158,6 @@ def fit_curve(
         fitted = np.nan_to_num(f(x_eval), nan=np.nanmean(y))
         kind = "natural"
         params = {}
-
-    elif method == "poly":
-        deg = int(poly_degree)
-        coeffs = np.polyfit(x, y, deg=deg)
-        fitted = np.polyval(coeffs, x_eval)
-        kind = f"poly_{deg}"
-        params = {"coeffs": coeffs.tolist()}
 
     elif method == "spline":
         # Heuristic : s ~= Var(y) * N (univariate scale)
@@ -358,7 +347,6 @@ def plot_simu_vs_exp_for_top(
     top_n: int = 15,
     # Fit options (doivent matcher ceux utilisés dans main/_process_one)
     fit_method: str = "pchip",
-    poly_degree: int = 4,
     smooth_k: Optional[int] = None,
     n_eval: Optional[int] = None,
     # Scoring/normalisation
@@ -386,7 +374,6 @@ def plot_simu_vs_exp_for_top(
         fit = fit_curve(
             x, y,
             method=fit_method,
-            poly_degree=poly_degree,
             smooth_k=smooth_k,
             n_eval=n_eval or n,
         )
@@ -633,7 +620,6 @@ def _process_one(
     n_timepoints: int,
     crosslinkers: List[int],
     fit_method: str,
-    poly_degree: int,
     smooth_k: Optional[int],
     n_eval: Optional[int],
     time_sd: float,
@@ -665,7 +651,6 @@ def _process_one(
             x,
             y,
             method=fit_method,
-            poly_degree=poly_degree,
             smooth_k=smooth_k,
             n_eval=n_eval if n_eval is not None else n_timepoints,
         )
@@ -734,7 +719,6 @@ def main(
 
     # Fit options
     fit_method: str = "pchip",
-    poly_degree: int = 4,
     smooth_k: Optional[int] = None,
     n_eval: Optional[int] = None,
 
@@ -779,7 +763,6 @@ def main(
         n_timepoints=n_timepoints,
         crosslinkers=crosslinkers,
         fit_method=fit_method,
-        poly_degree=poly_degree,
         smooth_k=smooth_k,
         n_eval=n_eval,
         time_sd=time_sd,
@@ -877,7 +860,6 @@ def main(
             donor_name=donor_name,
             top_n=top_for_detail,
             fit_method=fit_method,
-            poly_degree=poly_degree,
             smooth_k=smooth_k,
             n_eval=n_eval,
             sd_floor=sd_floor,
