@@ -4,19 +4,19 @@ parameters:
   cis_window: 100_000
   gamma_k: 9
   gamma_theta: 105
-  kext: 0.72
-  kjump: 0.0024
-  koff1: 0.0128
-  koff2: 0.00016
-  kon: 0.0096
-  kre: 0.0056
+  kext: 0.4
+  kjump: 0.001
+  koff1: 0.05
+  koff2: 0.0001
+  kon: 0.04
+  kre: 0.006
   mismatch_gap: 4
-  n_cells: 5_000
-  n_rad54: 24
-  n_rdh54: 12
+  n_cells: 2000
+  n_rad54: 34
+  n_rdh54: 14
   n_timepoints: 10_000
-  rad54_footprint: 12
-  reset_lvl: 1
+  rad54_footprint: 14
+  reset_lvl: 0
   seed_zero: 1_999
 
 
@@ -25,15 +25,15 @@ plots:
   traj:
     n: 3
     list:
-      - n_bp_heterologous
-      - mobility
-      - n_bp_associated
-      - n_bp_homologous
+#      - n_bp_heterologous
+#      - mobility
+#      - n_bp_associated
+#      - n_bp_homologous
       - occupancy_states_cell
       - bins_contacts_cell
 
   aggr:
-    crosslinkers: [250, 500, 750]
+    crosslinkers: [250, 400, 500, 600, 750]
     list:
       - bins_contacts_aggregated
       - bins_contacts_dloops_aggregated
