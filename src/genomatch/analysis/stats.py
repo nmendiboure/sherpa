@@ -950,7 +950,7 @@ def main(
 
 
 if __name__ == "__main__":
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/2026-01-21-10-36-05"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026-B/2026-01-27-M"
 
     OUTPUT_DIR = None
 
