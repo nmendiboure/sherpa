@@ -705,41 +705,41 @@ def _process_one(
 # -----------------------------
 
 def main(
-    mat_dlc_dict: dict[int, np.ndarray],
-    df_params: pd.DataFrame,
-    output_dir: str,
-    n_timepoints: int,
-    crosslinkers: list[int],
-    changing_params: Dict[str, List[float | int]],
-    donor_name: str,
-    exp_df_dlc: pd.DataFrame,
-    num_workers: int = 1,
-    plot: bool = True,
-    plot_format: str = "pdf",
+    mat_dlc_dict        : dict[int, np.ndarray],
+    df_params           : pd.DataFrame,
+    output_dir          : str,
+    n_timepoints        : int,
+    crosslinkers        : list[int],
+    changing_params     : Dict[str, List[float | int]],
+    donor_name          : str,
+    exp_df_dlc          : pd.DataFrame,
+    num_workers         : int = 1,
+    plot                : bool = True,
+    plot_format         : str = "pdf",
 
     # Fit options
-    fit_method: str = "pchip",
-    smooth_k: Optional[int] = None,
-    n_eval: Optional[int] = None,
+    fit_method          : str = "pchip",
+    smooth_k            : Optional[int] = None,
+    n_eval              : Optional[int] = None,
 
     # Scoring options
-    top_n: int = 15,
-    time_sd: float = 0.05,
-    sd_floor: float = 0.0,
-    criteria: List[Tuple[str, str]] = None,
-    do_surrogate: bool = True,
-    n_candidates: int = 100000,
-    n_estimators: int = 200,
-    max_depth: Optional[int] = None,
-    min_samples_leaf: int = 5,
-    max_features_clf: float | str = "sqrt",
-    max_features_reg: float | str = 0.5,
-    exploit_ratio: float = 0.7,
-    n_keep: int = 50,
-    class_threshold: int = 5,
-    prob_min: float = 0.6,
-    diversity_min_dist: float = 0.15,
-    rf_n_jobs: int = 1,
+    top_n               : int = 15,
+    time_sd             : float = 0.05,
+    sd_floor            : float = 0.0,
+    criteria            : List[Tuple[str, str]] = None,
+    do_surrogate        : bool = True,
+    n_candidates        : int = 200_000,
+    n_estimators        : int = 300,
+    max_depth           : Optional[int] = None,
+    min_samples_leaf    : int = 5,
+    max_features_clf    : float | str = "sqrt",
+    max_features_reg    : float | str = "sqrt",
+    exploit_ratio       : float = 0.7,
+    n_keep              : int = 50,
+    class_threshold     : int = 3,
+    prob_min            : float = 0.6,
+    diversity_min_dist  : float = 0.15,
+    rf_n_jobs           : int = 1,
 ) -> pd.DataFrame:
     """Run DLC calibration end-to-end for a single donor and return the results DF.
 
@@ -897,7 +897,7 @@ def main(
             exploit_ratio=exploit_ratio,
             rf_n_jobs=int(rf_n_jobs)
         )
-        out_rec = os.path.join(output_dir, f"dlc_surrogate_next_sims.tsv")
+        out_rec = os.path.join(output_dir, f"dlc_surrogate.tsv")
         rec.drop_duplicates(keep="first", inplace=True)
         rec.to_csv(out_rec, sep="\t", index=False)
         print(f"[DLC] Wrote surrogate recommendations to {out_rec} (n={len(rec)})")
