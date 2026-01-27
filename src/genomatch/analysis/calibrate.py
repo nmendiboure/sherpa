@@ -59,20 +59,20 @@ def main(
     pareto_min_pass_dle: int = 2,
 
     # Surrogate knobs
-    surrogate_n_candidates: int         = 100_000,
+    surrogate_n_candidates: int         = 200_000,
     surrogate_n_keep: int               = 100,
-    surrogate_class_threshold_dlc: int  = 5,
-    surrogate_class_threshold_dle: int  = 3,
+    surrogate_class_threshold_dlc: int  = 4,
+    surrogate_class_threshold_dle: int  = 2,
     surrogate_prob_min_dlc: float       = 0.75,
     surrogate_prob_min_dle: float       = 0.75,
     diversity_min_dist_dlc: float       = 0.15,
     diversity_min_dist_dle: float       = 0.15,
     exploit_ratio: float                = 0.7,
-    rf_n_estimators: int                = 200,
+    rf_n_estimators: int                = 400,
     rf_max_depth: Optional[int]         = None,
     rf_min_samples_leaf: int            = 5,
     rf_max_features_clf: str            = "sqrt",
-    rf_max_features_reg: float | str    = 0.33,
+    rf_max_features_reg: float | str    = "sqrt",
 ) -> None:
     """
     Run DLC/DLE calibration with surrogate suggestions for one batch.
@@ -179,47 +179,47 @@ def main(
             for donor_name in donors:
                 print(f"[CALIB][DLC] Running DLC calibration for donor '{donor_name}'…")
                 calib_dlc.main(
-                    mat_dlc_dict=all_dlc,
-                    df_params=df_params,
-                    output_dir=str(dlc_calib_dir),
-                    n_timepoints=n_timepoints,
-                    crosslinkers=list(crosslinkers),
-                    changing_params=changing_params,
-                    donor_name=donor_name,
-                    exp_df_dlc=exp_dlc_df,
-                    num_workers=n_threads,
-                    plot=True,
-                    plot_format=figure_format,
+                    mat_dlc_dict        =   all_dlc,
+                    df_params           =   df_params,
+                    output_dir          =   str(dlc_calib_dir),
+                    n_timepoints        =   n_timepoints,
+                    crosslinkers        =   list(crosslinkers),
+                    changing_params     =   changing_params,
+                    donor_name          =   donor_name,
+                    exp_df_dlc          =   exp_dlc_df,
+                    num_workers         =   n_threads,
+                    plot                =   True,
+                    plot_format         =   figure_format,
                     # Fit & scoring knobs
-                    fit_method=calib_dlc_fit_method,
-                    smooth_k=calib_dlc_smoothing_k,
-                    n_eval=calib_dlc_n_evals,
-                    time_sd=calib_dlc_time_sd,
-                    sd_floor=calib_dlc_sd_floor,
-                    criteria=[
-                        ("score_total", "ascending"),
-                        ("pen_pass_soft", "ascending"),
-                        ("score_l1_area_norm", "ascending"),
-                        ("score_peak_level_norm", "ascending"),
-                        ("score_peak_time_norm", "ascending"),
-                        ("n_pass", "descending"),
-                        ("fit_r2", "descending"),
-                        ("fit_nmse", "ascending"),
+                    fit_method          =   calib_dlc_fit_method,
+                    smooth_k            =   calib_dlc_smoothing_k,
+                    n_eval              =   calib_dlc_n_evals,
+                    time_sd             =   calib_dlc_time_sd,
+                    sd_floor            =   calib_dlc_sd_floor,
+                    criteria            =   [
+                                ("score_total", "ascending"),
+                                ("pen_pass_soft", "ascending"),
+                                ("score_l1_area_norm", "ascending"),
+                                ("score_peak_level_norm", "ascending"),
+                                ("score_peak_time_norm", "ascending"),
+                                ("n_pass", "descending"),
+                                ("fit_r2", "descending"),
+                                ("fit_nmse", "ascending"),
                     ],
                     # Surrogate options
-                    do_surrogate=True,
-                    n_candidates=surrogate_n_candidates,
-                    n_estimators=rf_n_estimators,
-                    max_depth=rf_max_depth,
-                    min_samples_leaf=rf_min_samples_leaf,
-                    max_features_clf=rf_max_features_clf,
-                    max_features_reg=rf_max_features_reg,
-                    exploit_ratio=exploit_ratio,
-                    n_keep=surrogate_n_keep,
-                    class_threshold=surrogate_class_threshold_dlc,
-                    prob_min=surrogate_prob_min_dlc,
-                    diversity_min_dist=diversity_min_dist_dlc,
-                    rf_n_jobs=n_threads,
+                    do_surrogate        =   True,
+                    n_candidates        =   surrogate_n_candidates,
+                    n_estimators        =   rf_n_estimators,
+                    max_depth           =   rf_max_depth,
+                    min_samples_leaf    =   rf_min_samples_leaf,
+                    max_features_clf    =   rf_max_features_clf,
+                    max_features_reg    =   rf_max_features_reg,
+                    exploit_ratio       =   exploit_ratio,
+                    n_keep              =   surrogate_n_keep,
+                    class_threshold     =   surrogate_class_threshold_dlc,
+                    prob_min            =   surrogate_prob_min_dlc,
+                    diversity_min_dist  =   diversity_min_dist_dlc,
+                    rf_n_jobs           =   n_threads,
                 )
 
     # ------------------------------------------------------------------
@@ -232,39 +232,41 @@ def main(
             for donor_name in donors:
                 print(f"[CALIB][DLE] Running DLE calibration for donor '{donor_name}'…")
                 calib_dle.main(
-                    ecdf_dict=all_ecdf,
-                    df_params=df_params,
-                    changing_params=changing_params,
-                    donor_name=donor_name,
-                    exp_df=exp_dle_df,
-                    output_dir=str(dle_calib_dir),
-                    num_workers=n_threads,
-                    plot=True,
-                    plot_format=figure_format,
-                    sd_floor=calib_dle_sd_floor,
-                    top_n=15,
-                    criteria=[
-                        ("score_total", "ascending"),
-                        ("score_pts_sum_norm", "ascending"),
-                        ("score_wasserstein_norm", "ascending"),
-                        ("n_pass", "descending"),
+                    ecdf_dict            = all_ecdf,
+                    df_params            = df_params,
+                    changing_params      = changing_params,
+                    donor_name           = donor_name,
+                    exp_df               = exp_dle_df,
+                    output_dir           = str(dle_calib_dir),
+                    num_workers          = n_threads,
+                    plot                 = True,
+                    plot_format          = figure_format,
+                    sd_floor             = calib_dle_sd_floor,
+                    top_n                = 15,
+                    criteria             = [
+                        ("score_total",              "ascending"),
+                        ("score_pts_sum_norm",       "ascending"),
+                        ("score_wasserstein_norm",   "ascending"),
+                        ("n_pass",                   "descending"),
                     ],
+
                     # Surrogate options
-                    do_surrogate=True,
-                    n_candidates=surrogate_n_candidates,
-                    n_estimators=rf_n_estimators,
-                    max_depth=rf_max_depth,
-                    min_samples_leaf=rf_min_samples_leaf,
-                    max_features_clf=rf_max_features_clf,
-                    max_features_reg=rf_max_features_reg,
-                    n_keep=surrogate_n_keep,
-                    class_threshold=surrogate_class_threshold_dle,
-                    prob_min=surrogate_prob_min_dle,
-                    diversity_min_dist=diversity_min_dist_dle,
-                    random_state=42,
-                    exploit_ratio=exploit_ratio,
-                    rf_n_jobs=n_threads,
+                    do_surrogate         = True,
+                    n_candidates         = surrogate_n_candidates,
+                    n_estimators         = rf_n_estimators,
+                    max_depth            = rf_max_depth,
+                    min_samples_leaf     = rf_min_samples_leaf,
+                    max_features_clf     = rf_max_features_clf,
+                    max_features_reg     = rf_max_features_reg,
+                    n_keep               = surrogate_n_keep,
+                    class_threshold      = surrogate_class_threshold_dle,
+                    prob_min             = surrogate_prob_min_dle,
+                    diversity_min_dist   = diversity_min_dist_dle,
+                    random_state         = 42,
+                    exploit_ratio        = exploit_ratio,
+                    rf_n_jobs            = n_threads,
                 )
+
 
     # ------------------------------------------------------------------
     # Pareto front on observed (real) scores
@@ -331,7 +333,7 @@ def main(
 
 
 if __name__ == "__main__":
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026-B/2026-01-27-M"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026-A/2026-15-01-M"
 
     # Experimental DLC/DLE tables (must have 'time_frac', 'mean', 'sd', 'time_hour', etc.)
     EXP_DLC_TSV = "/home/adminico/Documents/projects-src/genomatch/test_data/dlc/dlc_1.tsv"

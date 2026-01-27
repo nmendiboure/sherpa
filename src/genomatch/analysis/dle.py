@@ -274,30 +274,30 @@ def main(
     donor_name: str,
     exp_df: pd.DataFrame,
     output_dir: str,
-    num_workers: int = 8,
-    plot: bool = False,
-    plot_format: str = "pdf",
+    num_workers: int                = 8,
+    plot: bool                      = False,
+    plot_format: str                = "pdf",
 
     # Scoring options
-    sd_floor: float = 0.0,
-    top_n: int = 15,
+    sd_floor: float                 = 0.0,
+    top_n: int                      = 15,
     criteria: Optional[List[Tuple[str, str]]] = None,
 
     # Surrogate options (kept for parity with DLC)
-    do_surrogate: bool = True,
-    n_candidates: int = 200_000,
-    n_estimators: int = 1200,
-    max_depth: Optional[int] = None,
-    min_samples_leaf: int = 25,
-    max_features_clf: str | float = "sqrt",
-    max_features_reg: str | float = 0.5,
-    n_keep: int = 100,
-    class_threshold: int = 4,
-    prob_min: float = 0.68,
-    diversity_min_dist: float = 0.18,
-    random_state: int = 42,
-    exploit_ratio: float = 0.6,
-    rf_n_jobs: int = 1,
+    do_surrogate: bool              = True,
+    n_candidates: int               = 200_000,
+    n_estimators: int               = 300,
+    max_depth: Optional[int]        = None,
+    min_samples_leaf: int           = 5,
+    max_features_clf: str | float   = "sqrt",
+    max_features_reg: str | float   = "sqrt",
+    n_keep: int                     = 100,
+    class_threshold: int            = 2,
+    prob_min: float                 = 0.7,
+    diversity_min_dist: float       = 0.18,
+    random_state: int               = 42,
+    exploit_ratio: float            = 0.7,
+    rf_n_jobs: int                  = 1,
 ) -> Dict[str, Any]:
     """
     Run DLE calibration for one donor.
@@ -423,7 +423,7 @@ def main(
         )
         # Snap to grid before export (safety)
         sugg.drop_duplicates(keep="first", inplace=True)
-        sugg_path = os.path.join(output_dir, "dle_surrogate_next_sims.tsv")
+        sugg_path = os.path.join(output_dir, f"dle_surrogate.tsv")
         sugg.to_csv(sugg_path, sep="\t", index=False)
         out["surrogate_path"] = sugg_path
         out["n_suggested"] = int(len(sugg))
