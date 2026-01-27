@@ -7,15 +7,13 @@ import copy
 import hashlib
 import math
 import os
-import re
-from os.path import isdir, isfile, join
 import shutil
 import subprocess
 import sys
 import tarfile
 import time
 from collections import defaultdict
-from pathlib import Path
+from os.path import isdir, isfile, join
 from typing import Dict, Tuple, List, Any, Optional, Iterable
 
 import numpy as np

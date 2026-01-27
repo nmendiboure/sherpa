@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -331,7 +331,7 @@ def main(
 
 
 if __name__ == "__main__":
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/2026-01-21-10-36-05"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026-B/2026-01-27-M"
 
     # Experimental DLC/DLE tables (must have 'time_frac', 'mean', 'sd', 'time_hour', etc.)
     EXP_DLC_TSV = "/home/adminico/Documents/projects-src/genomatch/test_data/dlc/dlc_1.tsv"
