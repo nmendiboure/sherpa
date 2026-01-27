@@ -4,20 +4,21 @@ parameters:
   cis_window: 100_000
   gamma_k: 9
   gamma_theta: 105
-  kext:   [0.16, 0.32, 0.64, 0.8]
-  kjump:  [0.0001, 0.0002, 0.0004, 0.0008, 0.0016, 0.0032, 0.0064, 0.0128, 0.0256, 0.0512, 0.1024]
-  koff1:  [0.0032, 0.0064, 0.0128, 0.0256, 0.0512]
-  koff2:  0.0032
-  kon:    [0.0032, 0.0064, 0.0128, 0.0256, 0.0512]
-  kre:    0.0032
-  mismatch_gap: 5
-  n_cells: 2_600
-  n_rad54: 32
-  n_rdh54: 16
+  kext: 0.48
+  kjump: 0.001
+  koff1: 0.04
+  koff2: 0.0001
+  kon: 0.04
+  kre: 0.005
+  mismatch_gap: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+  n_cells: 4_000
+  n_rad54: 34
+  n_rdh54: 14
   n_timepoints: 10_000
-  rad54_footprint: 12
-  reset_lvl: [0, 1, 2]
-  seed_zero: 2_003
+  rad54_footprint: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 18, 20]
+  reset_lvl: 0
+  seed_zero: 1_999
+
 
 plots:
   format: png
