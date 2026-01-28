@@ -12,8 +12,8 @@ parameters:
   kre: 0.005
   mismatch_gap: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
   n_cells: 4_000
-  n_rad54: 34
-  n_rdh54: 14
+  n_rad54: 32
+  n_rdh54: 12
   n_timepoints: 10_000
   rad54_footprint: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 18, 20]
   reset_lvl: 0
