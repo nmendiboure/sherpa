@@ -126,28 +126,11 @@ KEY_METRICS_FAMILIES = {
         "het__time__delta_recomb-1st_dloop__cell__q90",
     ],
 
-    # # -------------------------
-    # # LYS2 focus / outcome
-    # # -------------------------
-    #
-    # "LYS2 FOCUS & OUTCOME": [
-    #     "global__dloop__event_frac__donor_LYS2__raw__logit",
-    #     "donor_LYS2__recomb__cellpos_rate__raw__logit",
-    #     "donor_LYS2__recomb__cellpos_rate__cond_dloop__rate",
-    # ],
-    #
-    # "LYS2 SIZE & BP LOAD": [
-    #     "donor_LYS2__dloop__size__event__median",
-    #     "donor_LYS2__dloop__size__event__q90",
-    #     "donor_LYS2__dloop__size__excess_min_event__median",
-    # ],
-    #
-    # "LYS2 LOAD SPEED": [
-    #     "donor_LYS2__dloop__time_creation__event__median",
-    #     "donor_LYS2__dloop__time_creation__event__q10",
-    #     "donor_LYS2__dloop__time_creation__event__q90",
-    #     "donor_LYS2__time__delta_creation-microhomology__event__median",
-    # ],
+    "DLOOP TO RECOMB TIME": [
+        "global__time__delta_recomb-creation__event__median",
+        "global__time__delta_recomb-creation__event__q10",
+        "global__time__delta_recomb-creation__event__q90",
+    ]
 }
 
 
@@ -501,9 +484,21 @@ def process_single_uid(
         # ---------------- Global deltas ----------------
         if (t_creation_evt is not None) and (t_mh_evt is not None):
             delta_cm = t_creation_evt - t_mh_evt
-            rec["global__time__delta_creation-microhomology__event__median"]    = safe_median(delta_cm)
-            rec["global__time__delta_creation-microhomology__event__q10"]       = safe_q(delta_cm, 0.10)
-            rec["global__time__delta_creation-microhomology__event__q90"]       = safe_q(delta_cm, 0.90)
+            rec["global__time__delta_creation-microhomology__event__median"] = safe_median(delta_cm)
+            rec["global__time__delta_creation-microhomology__event__q10"] = safe_q(delta_cm, 0.10)
+            rec["global__time__delta_creation-microhomology__event__q90"] = safe_q(delta_cm, 0.90)
+
+        if (t_recomb_evt_full is not None) and (t_creation_evt is not None):
+            delta_rc = t_recomb_evt_full - t_creation_evt
+            rec["global__time__delta_recomb-creation__event__median"] = safe_median(delta_rc)
+            rec["global__time__delta_recomb-creation__event__q10"] = safe_q(delta_rc, 0.10)
+            rec["global__time__delta_recomb-creation__event__q90"] = safe_q(delta_rc, 0.90)
+
+        if (t_recomb_evt_full is not None) and (t_mh_evt is not None):
+            delta_rm = t_recomb_evt_full - t_mh_evt
+            rec["global__time__delta_recomb-microhomology__event__median"] = safe_median(delta_rm)
+            rec["global__time__delta_recomb-microhomology__event__q10"] = safe_q(delta_rm, 0.10)
+            rec["global__time__delta_recomb-microhomology__event__q90"] = safe_q(delta_rm, 0.90)
 
         # ---------------- Event composition + splits (hom/het + per-donor) ----------------
         if "donor" in dlp.columns:
