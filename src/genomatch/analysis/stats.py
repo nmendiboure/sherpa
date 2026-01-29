@@ -114,12 +114,16 @@ KEY_METRICS_FAMILIES = {
     # Recomb timing
     # -------------------------
 
-    "DLOOP TO RECOMB TIME (HOM)": [
-        "hom__time__delta_recomb-creation__event__median",
+    "1st DLOOP TO RECOMB TIME (HOM)": [
+        "hom__time__delta_recomb-1st_dloop__cell__median",
+        "hom__time__delta_recomb-1st_dloop__cell__q10",
+        "hom__time__delta_recomb-1st_dloop__cell__q90",
     ],
 
-    "DLOOP TO RECOMB TIME (HET)": [
-        "het__time__delta_recomb-creation__event__median",
+    "1st DLOOP TO RECOMB TIME (HET)": [
+        "het__time__delta_recomb-1st_dloop__cell__median",
+        "het__time__delta_recomb-1st_dloop__cell__q10",
+        "het__time__delta_recomb-1st_dloop__cell__q90",
     ],
 
     # # -------------------------
@@ -294,18 +298,21 @@ def process_single_uid(
     if n_dloop_arr.size == 0:
         return uid, rec
 
-    n_hom_arr = row_or_empty(df_cell_stats, "n_homologous_dloops")
-    n_het_arr = row_or_empty(df_cell_stats, "n_heterologous_dloops")
-    t_rec_arr = row_or_empty(df_cell_stats, "t_recombination")
+    n_hom_arr           = row_or_empty(df_cell_stats, "n_homologous_dloops")
+    n_het_arr           = row_or_empty(df_cell_stats, "n_heterologous_dloops")
+    t_1st_dloop_arr     = row_or_empty(df_cell_stats, "t_1st_dloop")
+    t_1st_het_dloop_arr = row_or_empty(df_cell_stats, "t_1st_heterologous_dloop")
+    t_1st_hom_dloop_arr = row_or_empty(df_cell_stats, "t_1st_homologous_dloop")
+    t_rec_arr           = row_or_empty(df_cell_stats, "t_recombination")
 
     same_len_hom = (n_hom_arr.size == n_dloop_arr.size) and (n_hom_arr.size > 0)
     same_len_het = (n_het_arr.size == n_dloop_arr.size) and (n_het_arr.size > 0)
     same_len_rec = (t_rec_arr.size == n_dloop_arr.size) and (t_rec_arr.size > 0)
 
-    mask_dloop_pos = np.isfinite(n_dloop_arr) & (n_dloop_arr > 0)
-    mask_hom_pos = (np.isfinite(n_hom_arr) & (n_hom_arr > 0)) if same_len_hom else np.zeros_like(n_dloop_arr, dtype=bool)
-    mask_het_pos = (np.isfinite(n_het_arr) & (n_het_arr > 0)) if same_len_het else np.zeros_like(n_dloop_arr, dtype=bool)
-    mask_rec_pos = (np.isfinite(t_rec_arr) & (t_rec_arr > 0)) if same_len_rec else np.zeros_like(n_dloop_arr, dtype=bool)
+    mask_dloop_pos  = np.isfinite(n_dloop_arr) & (n_dloop_arr > 0)
+    mask_hom_pos    = (np.isfinite(n_hom_arr) & (n_hom_arr > 0)) if same_len_hom else np.zeros_like(n_dloop_arr, dtype=bool)
+    mask_het_pos    = (np.isfinite(n_het_arr) & (n_het_arr > 0)) if same_len_het else np.zeros_like(n_dloop_arr, dtype=bool)
+    mask_rec_pos    = (np.isfinite(t_rec_arr) & (t_rec_arr > 0)) if same_len_rec else np.zeros_like(n_dloop_arr, dtype=bool)
 
     # ---------------- D-loop intensity (cell-level) ----------------
     n_dloop_count = safe_sum(n_dloop_arr)
@@ -366,9 +373,14 @@ def process_single_uid(
 
     # ---------------- Recombination (cell-level): global + conditional on D-loop ----------------
     n_rec_pos_cells = int(np.count_nonzero(mask_rec_pos))
-    rec["global__recomb__cellpos_rate__raw__rate"]          = safe_rate(n_rec_pos_cells, n_cells)
-    rec["global__recomb__cellpos_rate__raw__logit"]         = safe_logit(rec["global__recomb__cellpos_rate__raw__rate"], eps=eps_cells)
-    rec["global__recomb__cellpos_rate__cond_dloop__rate"]   = clip01(safe_div(float(n_rec_pos_cells), float(n_dloop_pos_cells)))
+    rec["global__recomb__cellpos_rate__raw__rate"]              = safe_rate(n_rec_pos_cells, n_cells)
+    rec["global__recomb__cellpos_rate__raw__logit"]             = safe_logit(rec["global__recomb__cellpos_rate__raw__rate"], eps=eps_cells)
+    rec["global__recomb__cellpos_rate__cond_dloop__rate"]       = clip01(safe_div(float(n_rec_pos_cells), float(n_dloop_pos_cells)))
+
+    delta_t_rec_1dlp = t_rec_arr[mask_rec_pos] - t_1st_dloop_arr[mask_rec_pos]
+    rec["global__time__delta_recomb-1st_dloop__cell__median"]  = safe_median(delta_t_rec_1dlp)
+    rec["global__time__delta_recomb-1st_dloop__cell__q10"]     = safe_q(delta_t_rec_1dlp, 0.10)
+    rec["global__time__delta_recomb-1st_dloop__cell__q90"]     = safe_q(delta_t_rec_1dlp, 0.90)
 
     # ---------------- Recombination (cell-level): hom/het and per-donor splits ----------------
     recomb_donor_row = (
@@ -386,13 +398,23 @@ def process_single_uid(
         n_rec_het_cells = int(np.count_nonzero(mask_rec_het))
         n_rec_hom_cells = int(np.count_nonzero(mask_rec_hom))
 
-        rec["het__recomb__cellpos_rate__raw__rate"]         = safe_rate(n_rec_het_cells, n_cells)
-        rec["het__recomb__cellpos_rate__raw__logit"]        = safe_logit(rec["het__recomb__cellpos_rate__raw__rate"], eps=eps_cells)
-        rec["het__recomb__cellpos_rate__cond_dloop__rate"]  = clip01(safe_div(n_rec_het_cells, n_dloop_pos_cells))
+        rec["het__recomb__cellpos_rate__raw__rate"]             = safe_rate(n_rec_het_cells, n_cells)
+        rec["het__recomb__cellpos_rate__raw__logit"]            = safe_logit(rec["het__recomb__cellpos_rate__raw__rate"], eps=eps_cells)
+        rec["het__recomb__cellpos_rate__cond_dloop__rate"]      = clip01(safe_div(n_rec_het_cells, n_dloop_pos_cells))
 
-        rec["hom__recomb__cellpos_rate__raw__rate"]         = safe_rate(n_rec_hom_cells, n_cells)
-        rec["hom__recomb__cellpos_rate__raw__logit"]        = safe_logit(rec["hom__recomb__cellpos_rate__raw__rate"], eps=eps_cells)
-        rec["hom__recomb__cellpos_rate__cond_dloop__rate"]  = clip01(safe_div(n_rec_hom_cells, n_dloop_pos_cells))
+        delta_t_het_rec_1dlp = t_rec_arr[mask_rec_het] - t_1st_het_dloop_arr[mask_rec_het]
+        rec["het__time__delta_recomb-1st_dloop__cell__median"] = safe_median(delta_t_het_rec_1dlp)
+        rec["het__time__delta_recomb-1st_dloop__cell__q10"]    = safe_q(delta_t_het_rec_1dlp, 0.10)
+        rec["het__time__delta_recomb-1st_dloop__cell__q90"]    = safe_q(delta_t_het_rec_1dlp, 0.90)
+
+        rec["hom__recomb__cellpos_rate__raw__rate"]             = safe_rate(n_rec_hom_cells, n_cells)
+        rec["hom__recomb__cellpos_rate__raw__logit"]            = safe_logit(rec["hom__recomb__cellpos_rate__raw__rate"], eps=eps_cells)
+        rec["hom__recomb__cellpos_rate__cond_dloop__rate"]      = clip01(safe_div(n_rec_hom_cells, n_dloop_pos_cells))
+
+        delta_t_hom_rec_1dlp = t_rec_arr[mask_rec_hom] - t_1st_hom_dloop_arr[mask_rec_hom]
+        rec["hom__time__delta_recomb-1st_dloop__cell__median"] = safe_median(delta_t_hom_rec_1dlp)
+        rec["hom__time__delta_recomb-1st_dloop__cell__q10"]    = safe_q(delta_t_hom_rec_1dlp, 0.10)
+        rec["hom__time__delta_recomb-1st_dloop__cell__q90"]    = safe_q(delta_t_hom_rec_1dlp, 0.90)
 
         # Per-donor recombination rates (+ conditional on donor-specific D-loop-positive cells)
         for d in donors:
@@ -404,6 +426,11 @@ def process_single_uid(
 
             rec[f"{sc}__recomb__cellpos_rate__raw__rate"]  = safe_rate(n_rec_d_cells, n_cells)
             rec[f"{sc}__recomb__cellpos_rate__raw__logit"] = safe_logit(rec[f"{sc}__recomb__cellpos_rate__raw__rate"], eps=eps_cells)
+
+            delta_t_d_rec_1dlp = t_rec_arr[mask_rec_d] - t_1st_dloop_arr[mask_rec_d]
+            rec[f"{sc}__time__delta_recomb-1st_dloop__cell__median"] = safe_median(delta_t_d_rec_1dlp)
+            rec[f"{sc}__time__delta_recomb-1st_dloop__cell__q10"]    = safe_q(delta_t_d_rec_1dlp, 0.10)
+            rec[f"{sc}__time__delta_recomb-1st_dloop__cell__q90"]    = safe_q(delta_t_d_rec_1dlp, 0.90)
 
             dn_arr = row_or_empty(df_cell_stats, f"{d_str}_n_dloops")
             if dn_arr.size == n_dloop_arr.size:
@@ -422,7 +449,7 @@ def process_single_uid(
         stay_evt            = to_float_array(dlp["period"]) if "period" in dlp.columns else None
         t_creation_evt      = to_float_array(dlp["t_creation"]) if "t_creation" in dlp.columns else None
         t_mh_evt            = to_float_array(dlp["t_microhomology"]) if "t_microhomology" in dlp.columns else None
-        t_recomb_evt_full   = to_float_array(dlp["t_recombination"]) if "t_recombination" in dlp.columns else None
+        t_recomb_evt_full        = to_float_array(dlp["t_recombination"]) if "t_recombination" in dlp.columns else None
 
         # ---------------- Global size distribution + load ----------------
         if size_evt is not None:
@@ -477,18 +504,6 @@ def process_single_uid(
             rec["global__time__delta_creation-microhomology__event__median"]    = safe_median(delta_cm)
             rec["global__time__delta_creation-microhomology__event__q10"]       = safe_q(delta_cm, 0.10)
             rec["global__time__delta_creation-microhomology__event__q90"]       = safe_q(delta_cm, 0.90)
-
-        if (t_recomb_evt_full is not None) and (t_creation_evt is not None):
-            delta_rc = t_recomb_evt_full - t_creation_evt
-            rec["global__time__delta_recomb-creation__event__median"]           = safe_median(delta_rc)
-            rec["global__time__delta_recomb-creation__event__q10"]              = safe_q(delta_rc, 0.10)
-            rec["global__time__delta_recomb-creation__event__q90"]              = safe_q(delta_rc, 0.90)
-
-        if (t_recomb_evt_full is not None) and (t_mh_evt is not None):
-            delta_rm = t_recomb_evt_full - t_mh_evt
-            rec["global__time__delta_recomb-microhomology__event__median"]      = safe_median(delta_rm)
-            rec["global__time__delta_recomb-microhomology__event__q10"]         = safe_q(delta_rm, 0.10)
-            rec["global__time__delta_recomb-microhomology__event__q90"]         = safe_q(delta_rm, 0.90)
 
         # ---------------- Event composition + splits (hom/het + per-donor) ----------------
         if "donor" in dlp.columns:
@@ -574,19 +589,21 @@ def process_single_uid(
                 rec["hom__recomb__time__event__median"] = safe_median(tr_hom)
                 rec["hom__recomb__time__event__q10"]    = safe_q(tr_hom, 0.10)
                 rec["hom__recomb__time__event__q90"]    = safe_q(tr_hom, 0.90)
+
                 rec["het__recomb__time__event__median"] = safe_median(tr_het)
                 rec["het__recomb__time__event__q10"]    = safe_q(tr_het, 0.10)
                 rec["het__recomb__time__event__q90"]    = safe_q(tr_het, 0.90)
 
-            if (t_recomb_evt_full is not None) and (t_creation_evt is not None):
-                drc_hom = (t_recomb_evt_full - t_creation_evt)[hom_mask_evt]
-                drc_het = (t_recomb_evt_full - t_creation_evt)[het_mask_evt]
-                rec["hom__time__delta_recomb-creation__event__median"]  = safe_median(drc_hom)
-                rec["hom__time__delta_recomb-creation__event__q10"]     = safe_q(drc_hom, 0.10)
-                rec["hom__time__delta_recomb-creation__event__q90"]     = safe_q(drc_hom, 0.90)
-                rec["het__time__delta_recomb-creation__event__median"]  = safe_median(drc_het)
-                rec["het__time__delta_recomb-creation__event__q10"]     = safe_q(drc_het, 0.10)
-                rec["het__time__delta_recomb-creation__event__q90"]     = safe_q(drc_het, 0.90)
+            if (t_mh_evt is not None) and (t_creation_evt is not None):
+                dcm_hom = (t_creation_evt - t_mh_evt)[hom_mask_evt]
+                dcm_het = (t_creation_evt - t_mh_evt)[het_mask_evt]
+                rec["hom__time__delta_creation-microhomology__event__median"]  = safe_median(dcm_hom)
+                rec["hom__time__delta_creation-microhomology__event__q10"]     = safe_q(dcm_hom, 0.10)
+                rec["hom__time__delta_creation-microhomology__event__q90"]     = safe_q(dcm_hom, 0.90)
+
+                rec["het__time__delta_creation-microhomology__event__median"]  = safe_median(dcm_het)
+                rec["het__time__delta_creation-microhomology__event__q10"]     = safe_q(dcm_het, 0.10)
+                rec["het__time__delta_creation-microhomology__event__q90"]     = safe_q(dcm_het, 0.90)
 
 
             # -------- Per-donor event fractions + per-donor size + per-donor timing --------
@@ -633,12 +650,6 @@ def process_single_uid(
                     rec[f"{d_key}__recomb__time__event__median"] = safe_median(tr_d)
                     rec[f"{d_key}__recomb__time__event__q10"] = safe_q(tr_d, 0.10)
                     rec[f"{d_key}__recomb__time__event__q90"] = safe_q(tr_d, 0.90)
-
-                if (t_recomb_evt_full is not None) and (t_creation_evt is not None) and n_d_evt > 0:
-                    drc_d = (t_recomb_evt_full - t_creation_evt)[d_mask]
-                    rec[f"{d_key}__time__delta_recomb-creation__event__median"] = safe_median(drc_d)
-                    rec[f"{d_key}__time__delta_recomb-creation__event__q10"] = safe_q(drc_d, 0.10)
-                    rec[f"{d_key}__time__delta_recomb-creation__event__q90"] = safe_q(drc_d, 0.90)
 
 
     # =====================================================================
