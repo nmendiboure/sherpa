@@ -484,21 +484,21 @@ def process_single_uid(
         # ---------------- Global deltas ----------------
         if (t_creation_evt is not None) and (t_mh_evt is not None):
             delta_cm = t_creation_evt - t_mh_evt
-            rec["global__time__delta_creation-microhomology__event__median"] = safe_median(delta_cm)
-            rec["global__time__delta_creation-microhomology__event__q10"] = safe_q(delta_cm, 0.10)
-            rec["global__time__delta_creation-microhomology__event__q90"] = safe_q(delta_cm, 0.90)
+            rec["global__time__delta_creation-microhomology__event__median"]    = safe_median(delta_cm)
+            rec["global__time__delta_creation-microhomology__event__q10"]       = safe_q(delta_cm, 0.10)
+            rec["global__time__delta_creation-microhomology__event__q90"]       = safe_q(delta_cm, 0.90)
 
         if (t_recomb_evt_full is not None) and (t_creation_evt is not None):
             delta_rc = t_recomb_evt_full - t_creation_evt
-            rec["global__time__delta_recomb-creation__event__median"] = safe_median(delta_rc)
-            rec["global__time__delta_recomb-creation__event__q10"] = safe_q(delta_rc, 0.10)
-            rec["global__time__delta_recomb-creation__event__q90"] = safe_q(delta_rc, 0.90)
+            rec["global__time__delta_recomb-creation__event__median"]           = safe_median(delta_rc)
+            rec["global__time__delta_recomb-creation__event__q10"]              = safe_q(delta_rc, 0.10)
+            rec["global__time__delta_recomb-creation__event__q90"]              = safe_q(delta_rc, 0.90)
 
         if (t_recomb_evt_full is not None) and (t_mh_evt is not None):
             delta_rm = t_recomb_evt_full - t_mh_evt
-            rec["global__time__delta_recomb-microhomology__event__median"] = safe_median(delta_rm)
-            rec["global__time__delta_recomb-microhomology__event__q10"] = safe_q(delta_rm, 0.10)
-            rec["global__time__delta_recomb-microhomology__event__q90"] = safe_q(delta_rm, 0.90)
+            rec["global__time__delta_recomb-microhomology__event__median"]      = safe_median(delta_rm)
+            rec["global__time__delta_recomb-microhomology__event__q10"]         = safe_q(delta_rm, 0.10)
+            rec["global__time__delta_recomb-microhomology__event__q90"]         = safe_q(delta_rm, 0.90)
 
         # ---------------- Event composition + splits (hom/het + per-donor) ----------------
         if "donor" in dlp.columns:
