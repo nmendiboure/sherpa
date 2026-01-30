@@ -202,6 +202,7 @@ def _init_buffers(
     aggr_bins_contacts              = np.zeros((timepoints // capture_every, n_bins), dtype=uint32)
     aggr_bins_contacts_dloops_only  = np.zeros((timepoints // capture_every, n_bins), dtype=uint32)
     aggr_4c_profiles                = np.zeros((n_4c_points, n_bins), dtype=np.float64)
+    aggr_4c_cis_trans_ratio         = np.zeros((n_4c_points * 2, n_cells), dtype=np.float64)
 
     df_stats                        = pd.DataFrame(columns=summary_attributes)
 
@@ -235,6 +236,7 @@ def _init_buffers(
             aggr_bins_contacts,
             aggr_bins_contacts_dloops_only,
             aggr_4c_profiles,
+            aggr_4c_cis_trans_ratio,
             df_stats,
             dloops_buffer,
             dloop_idx,
@@ -257,15 +259,18 @@ def _process_cells(cells_list, meta, buffers):
      aggr_bins_contacts,
      aggr_bins_contacts_dloops_only,
      aggr_4c_profiles,
-     df_stats,          # will be overwritten at the end
+     aggr_4c_cis_trans_ratio,
+     df_stats,
      dloops_buffer,
      dloop_idx,
      dloops_sizes,
      dloops_period,
      dloops_bins,
-     df_dloops,         # will be overwritten at the end
+     df_dloops,
      ecdf_dict,
      ) = buffers
+
+    # NOTE : df_stats and df_dloops will be overwritten at the end
 
     trajs_dir       = meta["trajs_dir"]
     stats_dir       = meta["stats_dir"]
@@ -275,19 +280,27 @@ def _process_cells(cells_list, meta, buffers):
     n_cells         = meta["n_cells"]
     timepoints      = meta["timepoints"]
 
-    # Local shortcuts for speed
-    n_donors = len(donors_names)
-
     # Accumulators for DataFrames (much faster than df.loc[...] in a loop)
-    stats_rows: list[dict] = []
-    stats_index: list[int] = []
-    dloops_rows: list[dict] = []
+    stats_rows  : list[dict] = []
+    stats_index : list[int] = []
+    dloops_rows : list[dict] = []
 
     # Optional: faster YAML loader if available
     try:
         Loader = yaml.CSafeLoader
     except AttributeError:
         Loader = yaml.SafeLoader
+
+
+    # ---------- 4C profiles & Cis / Trans Pre-compute parameters ----------
+    n_steps             = aggr_bins_contacts.shape[0]
+    eight_hours_arr     = np.linspace(0, n_steps - 1, 9, dtype=int)
+    step_4c             = list(eight_hours_arr[meta["step_4c_hour"]])
+    sd_step_4c          = meta["step_4c_sd"]
+    step_4c_span = [
+        list(range(max(0, s - sd_step_4c), min(n_steps, s + sd_step_4c + 1)))
+        for s in step_4c
+    ]
 
     for c in cells_list:
         # ---------- Load trajectories ----------
@@ -304,6 +317,8 @@ def _process_cells(cells_list, meta, buffers):
         aggr_n_bp_heterologous         += npz_traj["n_bp_heterologous"]
         aggr_bins_contacts             += npz_traj["bins_contacts"]
         aggr_bins_contacts_dloops_only += npz_traj["bins_contacts_dloops_only"]
+
+        # TODO : 4C cis / trans RATIO matrix accumulation HERE
 
         # ---------- Load summary stats ----------
         yaml_stats_path = join(stats_dir, f"{filament_name}_summary_cell_{c}.yaml")
@@ -345,20 +360,22 @@ def _process_cells(cells_list, meta, buffers):
 
                 # Grow buffers if needed (amortized, rarely triggered)
                 if dloop_idx >= dloops_buffer:
-                    new_buffer = int(dloops_buffer * 1.5)
-                    tmp_sizes  = np.empty(new_buffer, dtype=dloops_sizes.dtype)
-                    tmp_period = np.empty(new_buffer, dtype=dloops_period.dtype)
-                    tmp_bins   = np.empty(new_buffer, dtype=dloops_bins.dtype)
-                    tmp_sizes[:dloops_buffer]  = dloops_sizes
-                    tmp_period[:dloops_buffer] = dloops_period
-                    tmp_bins[:dloops_buffer]   = dloops_bins
-                    dloops_sizes, dloops_period, dloops_bins = tmp_sizes, tmp_period, tmp_bins
-                    dloops_buffer = new_buffer
+                    new_buffer                  = int(dloops_buffer * 1.5)
+                    tmp_sizes                   = np.empty(new_buffer, dtype=dloops_sizes.dtype)
+                    tmp_period                  = np.empty(new_buffer, dtype=dloops_period.dtype)
+                    tmp_bins                    = np.empty(new_buffer, dtype=dloops_bins.dtype)
+                    tmp_sizes[:dloops_buffer]   = dloops_sizes
+                    tmp_period[:dloops_buffer]  = dloops_period
+                    tmp_bins[:dloops_buffer]    = dloops_bins
+                    dloops_sizes                = tmp_sizes
+                    dloops_period               = tmp_period
+                    dloops_bins                 = tmp_bins
+                    dloops_buffer               = new_buffer
 
                 dloops_sizes[dloop_idx]  = s
                 dloops_period[dloop_idx] = p if p > 0 else timepoints - t0 + 1
                 dloops_bins[dloop_idx]   = b
-                dloop_idx += 1
+                dloop_idx                += 1
 
     # ---------- Build DataFrames once ----------
     if stats_rows:
@@ -398,14 +415,6 @@ def _process_cells(cells_list, meta, buffers):
     aggr_frac_bp_heterologous = aggr_n_bp_heterologous / norm_factor
 
     # ---------- 4C profiles ----------
-    n_steps             = aggr_bins_contacts.shape[0]
-    eight_hours_arr     = np.linspace(0, n_steps - 1, 9, dtype=int)
-    step_4c             = list(eight_hours_arr[meta["step_4c_hour"]])
-    sd_step_4c          = meta["step_4c_sd"]
-    step_4c_span = [
-        list(range(max(0, s - sd_step_4c), min(n_steps, s + sd_step_4c + 1)))
-        for s in step_4c
-    ]
     _4c_profile(
         mat                 =   aggr_bins_contacts,
         points              =   step_4c_span,
@@ -419,7 +428,7 @@ def _process_cells(cells_list, meta, buffers):
     # ---------- ECDFs ----------
     for attr in ecdf_dict.keys():
         if attr in df_stats.columns:
-            times = _normalize_vec(df_stats[attr], timepoints)
+            times           = _normalize_vec(df_stats[attr], timepoints)
             ecdf_dict[attr] = _compute_ecdf(times, timepoints, normalize=True)
 
     return (
