@@ -20,37 +20,17 @@ import genomatch.utils as utils
 def _4c_profile(
     mat                 : np.ndarray,
     profiles_4c         : np.ndarray,
+    step_4c_hours       : list[int],
     points              : list,
     convo               : int,
-    current_bin_size    : int = 5000,
-    target_bin_size     : int = 1000,
+    current_bin_size    : int = 5_000,
+    target_bin_size     : int = 1_000,
 ) -> np.ndarray:
     """
     Generate 4C-like profiles from a contact matrix.
-
-    Parameters
-    ----------
-    mat : ndarray (n_steps, n_bins)
-        Aggregated bins_contacts heatmap.
-    profiles_4c : ndarray (3, n_bins)
-        Preallocated array to fill with 4C-like profiles.
-    points : list of list[int]
-        Each element is a time-window (list of steps) to average over.
-    convo : int
-        Size of the smoothing kernel (moving average). If <= 1, no smoothing.
-    current_bin_size : int
-        Current bin size in bp of the heatmap.
-    target_bin_size : int
-        Desired bin size in bp for the 4C profile. If different from current_bin_size,
-        we will divide the profile accordingly.
-
-    Returns
-    -------
-    profiles_4c : ndarray, shape (3, n_bins)
-        4C-like profiles for 2h, 4h, 6h.
     """
 
-    for idx, (window, hour) in enumerate(zip(points, [2, 4, 6])):
+    for idx, (window, hour) in enumerate(zip(points, step_4c_hours)):
         # Average over the selected time steps
         profile = np.mean(mat[window, :], axis=0).astype(float)
 
@@ -112,8 +92,8 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         # aggregate params
         data_aggr       = data["plots"]["aggr"]
         crosslinkers    = data_aggr.get("crosslinkers", [500])
-        step_hour       = data_aggr.get("step_hour_4c", [2, 4, 6])
-        step_4d_sd      = data_aggr.get("step_4d_sd", 3)
+        step_4c_hour    = data_aggr.get("step_4c_hour", [2, 4, 6])
+        step_4c_sd      = data_aggr.get("step_4c_sd", 3)
         convolution_4c  = data_aggr.get("convolution_4c", 5)
         bin_size_4c     = data_aggr.get("bin_size_4c", 1_000)
 
@@ -162,8 +142,8 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         "n_donors"              : n_donors,
         "records_dir"           : records_dir,
         "stats_dir"             : stats_dir,
-        "step_4d_sd"            : step_4d_sd,
-        "step_hour_4c"          : step_hour,
+        "step_4c_sd"            : step_4c_sd,
+        "step_4c_hour"          : step_4c_hour,
         "summary_attributes"    : summary_attributes,
         "timepoints"            : timepoints,
         "trajs_dir"             : trajs_dir,
@@ -208,6 +188,7 @@ def _init_buffers(
         capture_every       : int,
         n_bins              : int,
         n_cells             : int,
+        n_4c_points         : int,
         summary_attributes  : list[str]
 ):
     """
@@ -220,7 +201,7 @@ def _init_buffers(
     aggr_n_bp_heterologous          = np.zeros(timepoints, dtype=float64)
     aggr_bins_contacts              = np.zeros((timepoints // capture_every, n_bins), dtype=uint32)
     aggr_bins_contacts_dloops_only  = np.zeros((timepoints // capture_every, n_bins), dtype=uint32)
-    aggr_4c_profiles                = np.zeros((3, n_bins), dtype=np.float64)
+    aggr_4c_profiles                = np.zeros((n_4c_points, n_bins), dtype=np.float64)
 
     df_stats                        = pd.DataFrame(columns=summary_attributes)
 
@@ -419,9 +400,8 @@ def _process_cells(cells_list, meta, buffers):
     # ---------- 4C profiles ----------
     n_steps             = aggr_bins_contacts.shape[0]
     eight_hours_arr     = np.linspace(0, n_steps - 1, 9, dtype=int)
-    step_4c             = list(eight_hours_arr[meta["step_hour_4c"]])
-
-    sd_step_4c          = meta["step_4d_sd"]
+    step_4c             = list(eight_hours_arr[meta["step_4c_hour"]])
+    sd_step_4c          = meta["step_4c_sd"]
     step_4c_span = [
         list(range(max(0, s - sd_step_4c), min(n_steps, s + sd_step_4c + 1)))
         for s in step_4c
@@ -430,6 +410,7 @@ def _process_cells(cells_list, meta, buffers):
         mat                 =   aggr_bins_contacts,
         points              =   step_4c_span,
         profiles_4c         =   aggr_4c_profiles,
+        step_4c_hours       =   meta["step_4c_hour"],
         convo               =   meta["convolution_4c"],
         current_bin_size    =   meta["bin_size"],
         target_bin_size     =   meta["bin_size_4c"],
@@ -616,19 +597,10 @@ def _save_and_plot(
                 plot_format=plot_format,
             )
 
-    # for arr, h in zip(aggr_4c_profiles, [2, 4, 6]):
-    #     plot.plot_4c_profile(
-    #         hour=h,
-    #         arr=arr,
-    #         bins=bins_names,
-    #         filament_name=filament_name,
-    #         outdir=plots_dir,
-    #         plot_format=plot_format,
-    #     )
 
     plot.plot_4c_profiles(
         profiles        =   aggr_4c_profiles,
-        hours           =   meta["step_hour_4c"],
+        hours           =   meta["step_4c_hour"],
         bins            =   bins_names,
         filament_name   =   filament_name,
         outdir          =   plots_dir,
@@ -709,6 +681,7 @@ def main(
         capture_every       =   meta["capture_every"],
         n_bins              =   meta["n_bins"],
         n_cells             =   len(cells_list),
+        n_4c_points         =   len(meta["step_4c_hour"]),
         summary_attributes  =   meta["summary_attributes"],
     )
 
