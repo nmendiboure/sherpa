@@ -190,22 +190,22 @@ def _fit_rf(X: pd.DataFrame, y: np.ndarray, params: RFParams) -> RandomForestReg
 # ============================================================================
 
 def _run_one_metric(
-    metric: str,
-    df: pd.DataFrame,
-    param_cols: List[str],
-    X_full: pd.DataFrame,
-    out_dir: Path,
-    params: RFParams,
-    importance_method: Literal["permutation", "impurity"],
-    log_params: Optional[Sequence[str]],
-    top_k: int,
-    perm_n_jobs: int,
-    n_repeats: int,
-    plot_shap: bool,
-    plot_pdp: bool,
-    merge_pdp_shap_plots: bool,
-    shap_sample: Optional[int],
-    plot_format: str = "png"
+    metric                      : str,
+    df                          : pd.DataFrame,
+    param_cols                  : List[str],
+    X_full                      : pd.DataFrame,
+    out_dir                     : Path,
+    params                      : RFParams,
+    importance_method           : Literal["permutation", "impurity"],
+    log_params                  : Optional[Sequence[str]],
+    perm_n_jobs                 : int,
+    n_repeats                   : int,
+    plot_shap                   : bool,
+    plot_pdp1d_grid             : bool,
+    plot_pdp2d_grid             : bool,
+    plot_pdp1d_shap_overlays    : bool,
+    shap_sample                 : Optional[int],
+    plot_format                 : str = "png"
 ) -> Tuple[List[Dict[str, Any]], Optional[pd.Series]]:
     # Drop rows with missing y or missing X
     dfx = df.dropna(subset=[metric] + param_cols)
@@ -260,29 +260,43 @@ def _run_one_metric(
 
     # Plots
     plots_dir = out_dir / "plots"
-    pdp_1d_dir = plots_dir / "pdp_1d"
-    pdp_2d_dir = plots_dir / "pdp_2d"
+    pdp_1d_grid_dir = plots_dir / "pdp_1d_grid"
+    pdp_2d_grid_dir = plots_dir / "pdp_2d_grid"
     shap_dir = plots_dir / "shap_summaries"
-    pdp1d_shap_merged_dir = plots_dir / "pdp_1d_shap_merged_overlays"
+    pdp1d_shap_overlays_dir = plots_dir / "pdp_1d_shap_overlays"
 
-    pdp_1d_dir.mkdir(parents=True, exist_ok=True)
-    pdp_2d_dir.mkdir(parents=True, exist_ok=True)
+    pdp_1d_grid_dir.mkdir(parents=True, exist_ok=True)
+    pdp_2d_grid_dir.mkdir(parents=True, exist_ok=True)
     shap_dir.mkdir(parents=True, exist_ok=True)
-    pdp1d_shap_merged_dir.mkdir(parents=True, exist_ok=True)
+    pdp1d_shap_overlays_dir.mkdir(parents=True, exist_ok=True)
 
-    top_1d: list[str] = list(order[:top_k])  # ranked features from RF
-    top_2d: list[str] = list(order[:top_k])  # keep 2D small for readability
+    n_pdp1d: int      = 9
+    n_pdp2d: int      = 6
+    n_pdp1d_shap: int = 3
+    top_1d: list[str] = list(order[:n_pdp1d])  # ranked features from RF
+    top_2d: list[str] = list(order[:n_pdp2d])  # keep 2D small for readability
     log_feats = list(log_params) if log_params is not None else None
 
-    # =========================
-    # 1) PDP 2D (independent)
-    # =========================
-    if plot_pdp:
+
+    # 1) 1D PDP grid
+    if plot_pdp1d_grid:
+        rf_plots.plot_pdp_1d_grid(
+            model=model,
+            X=X,
+            metric=metric,
+            features=top_1d,
+            outpath=pdp_1d_grid_dir / f"pdp_1d_{metric}.{plot_format}",
+            log_features=log_feats,
+        )
+
+
+    # 2) 2D PDP grid
+    if plot_pdp2d_grid:
         rf_plots.plot_pdp_2d_grid(
             model=model,
             X=X,
             metric=metric,
-            outpath=pdp_2d_dir / f"pdp_2d_{metric}.{plot_format}",
+            outpath=pdp_2d_grid_dir / f"pdp_2d_{metric}.{plot_format}",
             top_features=top_2d,
             top_k=len(top_2d),
             log_features=log_feats,
@@ -292,18 +306,25 @@ def _run_one_metric(
             title=f"2D partial dependence – {metric}",
         )
 
-    # =========================
-    # 2) 1D PDP + SHAP (separate) OR combo
-    # =========================
-    if merge_pdp_shap_plots:
-        # One figure only (no separate 1D PDP / SHAP)
+    # 3) SHAP Summary
+    if plot_shap:
+        rf_plots.plot_shap_summary(
+            model,
+            X,
+            metric,
+            shap_dir / f"shap_{metric}.{plot_format}",
+            shap_sample,
+        )
+
+    # 4) PDP 1D + SHAP overlays
+    if plot_pdp1d_shap_overlays:
         rf_plots.plot_shap_pdp_overlay(
             model=model,
             X=X,
             metric=metric,
-            outpath=pdp1d_shap_merged_dir / f"shap_pdp_{metric}.{plot_format}",
+            outpath=pdp1d_shap_overlays_dir / f"shap_pdp_{metric}.{plot_format}",
             ranked_features=top_1d,
-            top_k=top_k,
+            top_k=n_pdp1d_shap,
             shap_sample=shap_sample,
             log_features=log_feats,
             grid_resolution=80,
@@ -314,34 +335,6 @@ def _run_one_metric(
             title=f"SHAP + PDP – {metric}",
         )
 
-    else:
-        # Separate figures
-        if plot_pdp:
-            rf_plots.plot_pdp_1d_overlay(
-                model=model,
-                X=X,
-                metric=metric,
-                outpath=pdp_1d_dir / f"pdp_1d_{metric}.{plot_format}",
-                ranked_features=top_1d,
-                top_k=top_k,
-                log_features=log_feats,
-                grid_resolution=80,
-                discrete_groups=[
-                    ["rad54_footprint", "mismatch_gap"],
-                    ["n_rdh54", "n_rad54"],
-                ],
-                title=f"Partial dependence – {metric}",
-            )
-
-        if plot_shap:
-            rf_plots.plot_shap_summary(
-                model,
-                X,
-                metric,
-                shap_dir / f"shap_{metric}.{plot_format}",
-                shap_sample,
-            )
-
     return records, imps
 
 
@@ -350,49 +343,50 @@ def _run_one_metric(
 # ============================================================================
 
 def rf_importance_aggr(
-    df: pd.DataFrame,
-    param_cols: List[str],
-    output_dir: Union[str, Path],
+    df                      : pd.DataFrame,
+    param_cols              : List[str],
+    output_dir              : Union[str, Path],
     *,
-    name: str = "rf_importance",
+    name                    : str = "rf_importance",
 
     # Metrics selection
-    metric_cols: Optional[List[str]] = None,
-    one_metric: Optional[str] = None,
-    metric2fam: Optional[Dict[str, str]] = None,
+    metric_cols             : Optional[List[str]] = None,
+    one_metric              : Optional[str] = None,
+    metric2fam              : Optional[Dict[str, str]] = None,
 
     # RF knobs
-    n_estimators: int = 300,
-    max_depth: Optional[int] = None,
-    random_state: int = 42,
-    min_samples_leaf: int = 5,
-    max_features: Union[float, str] = "log2",
+    n_estimators            : int = 300,
+    max_depth               : Optional[int] = None,
+    random_state            : int = 42,
+    min_samples_leaf        : int = 5,
+    max_features            : Union[float, str] = "log2",
 
     # X preprocessing
-    log_params: Optional[Sequence[str]] = None,   # e.g. ["kon","koff1","koff2","kext","kjump","kre"]
-    log_base: float = 10.0,
-    log_eps: float = 1e-12,
+    log_params              : Optional[Sequence[str]] = None,   # e.g. ["kon","koff1","koff2","kext","kjump","kre"]
+    log_base                : float = 10.0,
+    log_eps                 : float = 1e-12,
 
     # What to produce
-    plot_shap: bool = True,
-    plot_pdp: bool = True,
-    merge_pdp_shap_plots: bool = True,
-    plot_heatmap: bool = True,
-    plot_format: str = "png",
-    top_k_rank: int = 3,
-    importance_method: Literal["permutation", "impurity"] = "permutation",
-    n_repeats: int = 3,
-    shap_sample: Optional[int] = 2000,
+    plot_shap               : bool = True,
+    plot_pdp1d_grid         : bool = True,
+    plot_pdp2d_grid         : bool = True,
+    plot_pdp1d_shap_overlays: bool = True,
+    plot_heatmap            : bool = True,
+    plot_format             : str = "png",
+    top_k_rank              : int = 3,
+    importance_method       : Literal["permutation", "impurity"] = "permutation",
+    n_repeats               : int = 3,
+    shap_sample             : Optional[int] = 2000,
 
     # Parallel controls
-    parallel_mode: Optional[Literal["across", "within", "auto"]] = None,
-    n_threads: Optional[int] = None,
-    metrics_n_jobs: int = 1,
-    rf_n_jobs: int = 1,
-    perm_n_jobs: int = 1,
+    parallel_mode           : Optional[Literal["across", "within", "auto"]] = None,
+    n_threads               : Optional[int] = None,
+    metrics_n_jobs          : int = 1,
+    rf_n_jobs               : int = 1,
+    perm_n_jobs             : int = 1,
 
     # Flex: forwarded to _run_one_metric
-    one_metric_kwargs: Optional[Dict[str, Any]] = None,
+    one_metric_kwargs   : Optional[Dict[str, Any]] = None,
 ) -> Optional[Dict[str, str]]:
     """
     Train a RF per metric to compute importance (permutation or impurity),
@@ -482,22 +476,22 @@ def rf_importance_aggr(
     # --------------------------
     tasks = [
         delayed(_run_one_metric)(
-            metric=m,
-            df=df,
-            param_cols=param_cols_exist,
-            X_full=X,
-            out_dir=output_dir,
-            params=rf_params,
-            log_params=list(log_params) if log_params is not None else None,
-            importance_method=importance_method,
-            perm_n_jobs=int(perm_n),
-            n_repeats=int(n_repeats),
-            plot_shap=bool(plot_shap),
-            plot_pdp=bool(plot_pdp),
-            merge_pdp_shap_plots=bool(merge_pdp_shap_plots),
-            top_k=top_k_rank,
-            shap_sample=shap_sample,
-            plot_format=plot_format,
+            metric                      = m,
+            df                          = df,
+            param_cols                  = param_cols_exist,
+            X_full                      = X,
+            out_dir                     = output_dir,
+            params                      = rf_params,
+            log_params                  = list(log_params) if log_params is not None else None,
+            importance_method           = importance_method,
+            perm_n_jobs                 = int(perm_n),
+            n_repeats                   = int(n_repeats),
+            plot_shap                   = bool(plot_shap),
+            plot_pdp1d_grid             = bool(plot_pdp1d_grid),
+            plot_pdp2d_grid             = bool(plot_pdp2d_grid),
+            plot_pdp1d_shap_overlays    = bool(plot_pdp1d_shap_overlays),
+            shap_sample                 = shap_sample,
+            plot_format                 = plot_format,
             **om_kwargs,
         )
         for m in metric_cols_exist
@@ -515,8 +509,9 @@ def rf_importance_aggr(
     #     perm_n_jobs=int(perm_n),
     #     n_repeats=int(n_repeats),
     #     plot_shap=bool(plot_shap),
-    #     plot_pdp=bool(plot_pdp),
-    #     merge_pdp_shap_plots=bool(merge_pdp_shap_plots),
+    #     plot_pdp1d_grid=bool(plot_pdp1d_grid),
+    #     plot_pdp2d_grid=bool(plot_pdp2d_grid),
+    #     plot_pdp1d_shap_overlays=bool(plot_pdp1d_shap_overlays),
     #     shap_sample=shap_sample,
     #     top_k=top_k_rank,
     # ) for m in metric_cols]
