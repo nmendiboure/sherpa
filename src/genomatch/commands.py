@@ -480,19 +480,13 @@ class AbstractCommand:
 class Aggregate(AbstractCommand):
     """
     Usage:
-        aggregate -s SIMU_DIR [-c CROSSLINKERS...] [-f FORMAT] [-p PLOTS...] [-F] [--savez]
+        aggregate -s SIMU_DIR  [-f FORMAT] [-p PLOTS...] [--savez]
 
     Arguments:
         -s SIMU_DIR, --simu SIMU_DIR                        Path to the simu directory
 
     Options:
-
-        -c CROSSLINKERS, --crosslinkers CROSSLINKERS        Crosslink density scales for DLC aggregated plots
-                                                            [default: None]
-
         -f FORMAT, --format FORMAT                          Format of the plots [default: png]
-
-        -F, --force                                         Force the overwrite of the output file [default: False]
 
         -p PLOTS, --plots PLOTS                             List of plots to generate [default: None]
                                                             options :
@@ -509,10 +503,6 @@ class Aggregate(AbstractCommand):
                 raise FileNotFoundError(f"Directory not found: {self.args['--simu']}")
             simu = self.args["--simu"]
 
-            if self.args["--crosslinkers"] is not None:
-                crosslinkers = [int(c) for c in self.args["--crosslinkers"]]
-            else:
-                crosslinkers = [0]
 
             if self.args["--plots"] is not None:
                 plots_list = self.args["--plots"]
@@ -520,22 +510,17 @@ class Aggregate(AbstractCommand):
                 plots_list = []
 
             format_ = self.args["--format"]
-            force = self.args["--force"]
         else:
-            simu, crosslinkers, plots_list, format_, force = [None] * 5
+            simu, plots_list, format_, force = [None] * 5
 
         simu = COMM.bcast(simu, root=0)
-        crosslinkers = COMM.bcast(crosslinkers, root=0)
         plots_list = COMM.bcast(plots_list, root=0)
         format_ = COMM.bcast(format_, root=0)
-        force = COMM.bcast(force, root=0)
 
         ag.main(
             simu_dir=simu,
             plots_list=plots_list,
-            crosslinkers=crosslinkers,
-            plot_format=format_,
-            force=force
+            plot_format=format_
         )
 
         if RANK == 0:
