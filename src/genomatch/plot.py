@@ -13,7 +13,7 @@ from numpy.lib.npyio import NpzFile
 
 DEFAULT_WIDTH_MATPLOTLIB = 26
 DEFAULT_HEIGHT_MATPLOTLIB = 16
-DPI = 96
+DPI = 192
 DEFAULT_COLOR_SCALE = 'YlOrBr'
 
 
@@ -25,67 +25,100 @@ CHR_COLORS_HEX = [
 ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI"]
 
 
-def get_color(color, text):
-    s = '$\\color{' + str(color) + '}{' + str(text) + '}$'
-    return s
-
-def plot_4c_profile(
-    arr: np.ndarray,
-    hour: int,
+def plot_4c_profiles(
+    profiles: np.ndarray,
+    hours: list[int],
     filament_name: str,
     bins: list[str],
     outdir: str,
     plot_format: str = "png",
-    width: int = DEFAULT_WIDTH_MATPLOTLIB,
-    height: int = 10,
-    dpi: int = DPI
+    width: int = 16,
+    height: int = 14,
+    dpi: int = DPI,
+    show_points: bool = False
 ) -> None:
     """
-    Plot a 4C-like profile: scatter + line with chromosome-bin color strip,
-    with a log10 Y-axis to reveal the dynamic range of contacts.
+    Plot stacked 4C-like profiles (one panel per time point) sharing the same X axis,
+    plus a single chromosome color strip at the bottom.
     """
-    fig = plt.figure(figsize=(width, height), dpi=dpi)
 
-    gs = fig.add_gridspec(
-        nrows=2, ncols=1,
-        height_ratios=[8, 1],
-        hspace=0.10
-    )
-    ax_profile = fig.add_subplot(gs[0, 0])
-    ax_chrbar  = fig.add_subplot(gs[1, 0])
+    profiles = np.asarray(profiles, dtype=float)
+    if profiles.ndim != 2:
+        raise ValueError(f"profiles must be 2D (n_panels, n_bins), got shape {profiles.shape}")
+
+    n_panels = profiles.shape[0]
+    if len(hours) != n_panels:
+        raise ValueError(f"hours must match number of panels: {len(hours)} vs {n_panels}")
 
     # Safety: ensure matching sizes
-    n_bins = min(len(arr), len(bins))
+    n_bins = min(profiles.shape[1], len(bins))
     x = np.arange(n_bins)
-    arr = np.asarray(arr[:n_bins], dtype=float)
 
-    # Replace non-finite values and non-positives for log-scale
-    # If everything is <= 0, we just plot a flat line at 1e-12
-    finite_mask = np.isfinite(arr) & (arr > 0)
-    if np.any(finite_mask):
-        min_pos = arr[finite_mask].min()
-        eps = min_pos * 1e-3
-    else:
-        eps = 1e-12
-
-    arr_safe = np.where(finite_mask, arr, eps)
-
-    # ─────── LOG-SCALE SCATTER + LINE ───────
-    ax_profile.scatter(x, arr_safe, s=8, color="blue", alpha=0.7)
-    ax_profile.plot(x, arr_safe, linewidth=1.0, color="blue")
-
-    ax_profile.set_yscale("log")
-
-    ax_profile.set_title(
-        f"4C-like profile at {hour} h — {filament_name}",
-        fontsize=26
+    # Figure layout: n_panels profile axes + 1 chromosome bar axis
+    fig = plt.figure(figsize=(width, height), dpi=dpi)
+    gs = fig.add_gridspec(
+        nrows=n_panels + 1, ncols=1,
+        height_ratios=[1] * n_panels + [0.08],
+        hspace=0.08
     )
-    ax_profile.set_xlabel("Genomic bins", fontsize=22)
-    ax_profile.set_ylabel("Contact frequency (log₁₀)", fontsize=22)
-    ax_profile.tick_params(axis='both', labelsize=18)
-    ax_profile.grid(True, color="lightgray", alpha=0.4)
 
-    # ─────── Chromosome color strip ───────
+    axes = []
+    for i in range(n_panels):
+        ax = fig.add_subplot(gs[i, 0], sharex=axes[0] if axes else None)
+        ax.set_xticks([])
+        ax.set_xlabel("")
+        ax.tick_params(axis="x", bottom=False, labelbottom=False)
+        axes.append(ax)
+
+    ax_chrbar = fig.add_subplot(gs[n_panels, 0], sharex=axes[0])
+
+    # Prepare log-safe profiles (replace non-finite and non-positive values)
+    arrs_safe = []
+
+    for i in range(n_panels):
+        arr = profiles[i, :n_bins].astype(float)
+
+        finite_mask = np.isfinite(arr) & (arr > 0)
+        if np.any(finite_mask):
+            min_pos = float(arr[finite_mask].min())
+            eps = min_pos * 1e-3
+        else:
+            eps = 1e-12
+
+        arr_safe = np.where(finite_mask, arr, eps)
+        arrs_safe.append(arr_safe)
+
+    # Plot panels
+    for ax, arr_safe, h in zip(axes, arrs_safe, hours):
+        if show_points:
+            ax.scatter(x, arr_safe, s=8, color="blue", alpha=0.7)
+        ax.plot(x, arr_safe, linewidth=1.0, color="blue")
+
+        ax.set_yscale("log")
+        ax.grid(True, axis="y", color="lightgray", alpha=0.7)  # only horizontal grid
+        ax.grid(False, axis="x")
+        ax.tick_params(axis="both", labelsize=16)
+
+        # Right-side panel label (matches your "2 h" style)
+        ax.text(
+            0.985, 0.88, f"{h} h",
+            transform=ax.transAxes,
+            ha="right", va="center",
+            fontsize=16, fontweight="bold", color="blue"
+        )
+
+
+    # Only bottom panel shows X ticks/label
+    for ax in axes[:-1]:
+        ax.tick_params(axis="x", labelbottom=False)
+
+    # One global Y label (paper-like)
+    fig.text(0.02, 0.5, "Contact frequency (log10)", rotation=90, va="center", fontsize=20)
+
+    # Title
+    axes[0].set_title(f"4C-like profiles — {filament_name}", fontsize=24, pad=10)
+
+    # ─────── Chromosome color strip (same logic as plot_4c_profile) ───────
     x_colors = []
     chr_ticks = []
     chr_ticks_pos = []
@@ -115,38 +148,41 @@ def plot_4c_profile(
 
     rgb_colors = np.array([hex_to_rgb(c) for c in x_colors]).reshape((1, n_bins, 3))
 
-    ax_chrbar.imshow(rgb_colors, aspect='auto', extent=[0, n_bins, 0, 1])
+    ax_chrbar.imshow(rgb_colors, aspect="auto", extent=[0, n_bins, 0, 1])
     ax_chrbar.set_yticks([])
 
     roman_labels = [ROMAN[c] for c in chr_ticks]
+    ax_chrbar.set_xlabel("Genomic bins", fontsize=20, labelpad=10)
     ax_chrbar.set_xticks(chr_ticks_pos)
     ax_chrbar.set_xticklabels(roman_labels, fontsize=18)
 
     for lbl, c in zip(ax_chrbar.get_xticklabels(), chr_ticks):
         lbl.set_color(CHR_COLORS_HEX[c % len(CHR_COLORS_HEX)])
-        lbl.set_fontweight('bold')
+        lbl.set_fontweight("bold")
 
-    ax_chrbar.tick_params(axis='x', length=0)
-
+    ax_chrbar.tick_params(axis="x", length=0)
     ax_chrbar.set_xlim(0, n_bins)
-    ax_profile.set_xlim(0, n_bins)
+    axes[0].set_xlim(0, n_bins)
 
-    fname = f"{filament_name}_4c_profile_{hour}h.{plot_format}"
+    # Save
+    fname = f"{filament_name}_4c_profiles_stacked.{plot_format}"
     outpath = join(outdir, fname)
     fig.savefig(outpath, format=plot_format, bbox_inches="tight")
     plt.close(fig)
 
+
+
 def plot_aggregated_dlc(
-    arr: np.array,
-    donor: str,
-    filament_name: str,
-    n_cells: int,
-    outdir: str,
-    crosslinker: int = 1,
-    width: int = DEFAULT_WIDTH_MATPLOTLIB,
-    height: int = DEFAULT_HEIGHT_MATPLOTLIB,
-    plot_format: str = "png",
-    dpi: int = DPI
+    arr             : np.array,
+    donor           : str,
+    filament_name   : str,
+    n_cells         : int,
+    outdir          : str,
+    crosslinker     : int = 1,
+    width           : int = DEFAULT_WIDTH_MATPLOTLIB,
+    height          : int = DEFAULT_HEIGHT_MATPLOTLIB,
+    plot_format     : str = "png",
+    dpi             : int = DPI
 ) -> None:
 
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
