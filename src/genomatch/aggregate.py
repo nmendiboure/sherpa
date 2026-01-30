@@ -133,10 +133,10 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         summary_attributes = yaml.safe_load(f)
 
     # Discover available cells
-    pattern = re.compile(r"cell_(\d+)")
-    all_traj_files = os.listdir(trajs_dir)
-    cells_list = sorted([int(m.group(1)) for f in all_traj_files if (m := pattern.search(f))])
-    n_cells = len(cells_list)
+    pattern         = re.compile(r"cell_(\d+)")
+    all_traj_files  = os.listdir(trajs_dir)
+    cells_list      = sorted([int(m.group(1)) for f in all_traj_files if (m := pattern.search(f))])
+    n_cells         = len(cells_list)
 
     if verbose:
         print("[AGG] :: [INFO ] : Importing the individual trajectories", flush=True)
@@ -616,15 +616,25 @@ def _save_and_plot(
                 plot_format=plot_format,
             )
 
-    for arr, h in zip(aggr_4c_profiles, [2, 4, 6]):
-        plot.plot_4c_profile(
-            hour=h,
-            arr=arr,
-            bins=bins_names,
-            filament_name=filament_name,
-            outdir=plots_dir,
-            plot_format=plot_format,
-        )
+    # for arr, h in zip(aggr_4c_profiles, [2, 4, 6]):
+    #     plot.plot_4c_profile(
+    #         hour=h,
+    #         arr=arr,
+    #         bins=bins_names,
+    #         filament_name=filament_name,
+    #         outdir=plots_dir,
+    #         plot_format=plot_format,
+    #     )
+
+    plot.plot_4c_profiles(
+        profiles        =   aggr_4c_profiles,
+        hours           =   meta["step_hour_4c"],
+        bins            =   bins_names,
+        filament_name   =   filament_name,
+        outdir          =   plots_dir,
+        plot_format     =   plot_format,
+        show_points     =   False,
+    )
 
     # D-loops histograms
     histogram_triples = [
