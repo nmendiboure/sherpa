@@ -6,8 +6,7 @@ Single-core optimized version (MPI removed).
 import os
 import re
 import time
-from os.path import join, basename
-from glob import glob
+from os.path import join
 
 import numpy as np
 import pandas as pd
@@ -17,13 +16,14 @@ from numpy import uint32, uint16, float64
 import genomatch.plot as plot
 import genomatch.utils as utils
 
+
 def _4c_profile(
-    mat: np.ndarray[float],
-    profiles_4c: np.ndarray,
-    points: list,
-    convo: int,
-    current_bin_size: int = 5000,
-    target_bin_size: int = 1000,
+    mat                 : np.ndarray,
+    profiles_4c         : np.ndarray,
+    points              : list,
+    convo               : int,
+    current_bin_size    : int = 5000,
+    target_bin_size     : int = 1000,
 ) -> np.ndarray:
     """
     Generate 4C-like profiles from a contact matrix.
@@ -79,7 +79,7 @@ def _4c_profile(
 
     return profiles_4c
 
-def _load_metadata(simu_dir: str, force: bool, verbose: bool) -> dict:
+def _load_metadata(simu_dir: str, verbose: bool) -> dict:
     """
     Read simulation metadata and decide if cells must be (re)loaded.
     """
@@ -98,27 +98,36 @@ def _load_metadata(simu_dir: str, force: bool, verbose: bool) -> dict:
     simu_hash = os.path.basename(simu_dir)
     with open(join(simu_dir, f"{simu_hash}.yaml"), "r", encoding="utf-8") as f:
         data = yaml.safe_load(f)
-        donors_names = [d["name"] for d in data["donors"]]
-        timepoints = data["parameters"]["n_timepoints"]
-        capture_every = data["parameters"]["capture_every"]
-        filament_name = data["filament"]["name"]
-        filament_size = len(data["filament"]["sequence"])
-        n_donors = len(donors_names)
+
+        # filament and donors info
+        data_fil        = data["filament"]
+        donors_names    = [d["name"] for d in data["donors"]]
+        timepoints      = data["parameters"]["n_timepoints"]
+        cis_window      = data["parameters"]["cis_window"]
+        capture_every   = data["parameters"]["capture_every"]
+        filament_name   = data_fil["name"]
+        filament_size   = len(data_fil["sequence"])
+        n_donors        = len(donors_names)
+
+        # aggregate params
+        data_aggr       = data["plots"]["aggr"]
+        crosslinkers    = data_aggr.get("crosslinkers", [500])
+        step_hour       = data_aggr.get("step_hour_4c", [2, 4, 6])
+        step_4d_sd      = data_aggr.get("step_4d_sd", 3)
+        convolution_4c  = data_aggr.get("convolution_4c", 5)
+        bin_size_4c     = data_aggr.get("bin_size_4c", 1_000)
+
 
     # load bin info
-    bins_file, bin_size = next(
-        ((f, int(m.group(1)))
-         for f in glob(join(simu_dir, "bins_*_bp.yaml"))
-         if (m := re.match(r"^bins_(\d+)_bp\.yaml$", basename(f)))),
-        (None, None)
-    )
-
-    if bins_file is None:
-        raise FileNotFoundError("No bins_<N>_bp.yaml file found.")
-
-    with open(bins_file, "r", encoding="utf-8") as f:
-        bins_names = yaml.safe_load(f)
-        n_bins = len(bins_names)
+    if not os.path.exists(join(simu_dir, "bins_meta.yaml")):
+        raise FileNotFoundError(f"Bins metadata file not found in {simu_dir}.")
+    with open(join(simu_dir, "bins_meta.yaml"), "r", encoding="utf-8") as f:
+        bins_meta       = yaml.safe_load(f)
+        bin_size        = bins_meta.get("bin_size")
+        bins_names      = bins_meta.get("bins_names")
+        n_bins          = len(bins_names)
+        dsb_bin_id      = bins_meta.get("dsb_bin_id")
+        cis_bins_ids    = bins_meta.get("cis_bins_ids", [])
 
     with open(join(stats_dir, f"{filament_name}_summary_attributes.yaml"), "r", encoding="utf-8") as f:
         summary_attributes = yaml.safe_load(f)
@@ -134,22 +143,30 @@ def _load_metadata(simu_dir: str, force: bool, verbose: bool) -> dict:
         print(f"[AGG] :: [INFO ] : Found {n_cells} trajectories", flush=True)
 
     return {
-        "records_dir"           : records_dir,
-        "trajs_dir"             : trajs_dir,
-        "stats_dir"             : stats_dir,
-        "plots_dir"             : plots_dir,
-        "filament_name"         : filament_name,
-        "filament_size"         : filament_size,
         "bins_names"            : bins_names,
         "bin_size"              : bin_size,
-        "donors_names"          : donors_names,
-        "timepoints"            : timepoints,
+        "bin_size_4c"           : bin_size_4c,
         "capture_every"         : capture_every,
-        "n_bins"                : n_bins,
-        "n_donors"              : n_donors,
         "cells_list"            : cells_list,
+        "cis_bins_ids"          : cis_bins_ids,
+        "cis_window"            : cis_window,
+        "convolution_4c"        : convolution_4c,
+        "crosslinkers"          : crosslinkers,
+        "donors_names"          : donors_names,
+        "dsb_bin_id"            : dsb_bin_id,
+        "filament_name"         : filament_name,
+        "filament_size"         : filament_size,
+        "plots_dir"             : plots_dir,
+        "n_bins"                : n_bins,
         "n_cells"               : n_cells,
+        "n_donors"              : n_donors,
+        "records_dir"           : records_dir,
+        "stats_dir"             : stats_dir,
+        "step_4d_sd"            : step_4d_sd,
+        "step_hour_4c"          : step_hour,
         "summary_attributes"    : summary_attributes,
+        "timepoints"            : timepoints,
+        "trajs_dir"             : trajs_dir,
     }
 
 
@@ -186,12 +203,12 @@ def _compute_ecdf(times, timepoints, normalize=True):
     return ecdf
 
 def _init_buffers(
-        donors: list[str],
-        timepoints: int,
-        capture_every: int,
-        n_bins: int,
-        n_cells: int,
-        summary_attributes
+        donors              : list[str],
+        timepoints          : int,
+        capture_every       : int,
+        n_bins              : int,
+        n_cells             : int,
+        summary_attributes  : list[str]
 ):
     """
     Allocate accumulators for aggregation.
@@ -205,16 +222,16 @@ def _init_buffers(
     aggr_bins_contacts_dloops_only  = np.zeros((timepoints // capture_every, n_bins), dtype=uint32)
     aggr_4c_profiles                = np.zeros((3, n_bins), dtype=np.float64)
 
-    df_stats = pd.DataFrame(columns=summary_attributes)
+    df_stats                        = pd.DataFrame(columns=summary_attributes)
 
     # D-loops arrays with a conservative initial buffer
-    dloops_buffer = max(1, (timepoints // capture_every) * max(1, n_cells))
-    dloop_idx = 0
-    dloops_sizes = np.zeros(dloops_buffer, dtype=uint32)
-    dloops_period = np.zeros(dloops_buffer, dtype=uint32)
-    dloops_bins = np.zeros(dloops_buffer, dtype="<U12")
+    dloops_buffer                   = max(1, (timepoints // capture_every) * max(1, n_cells))
+    dloop_idx                       = 0
+    dloops_sizes                    = np.zeros(dloops_buffer, dtype=uint32)
+    dloops_period                   = np.zeros(dloops_buffer, dtype=uint32)
+    dloops_bins                     = np.zeros(dloops_buffer, dtype="<U12")
 
-    df_dloops = pd.DataFrame(
+    df_dloops                       = pd.DataFrame(
         columns=["cell", "size", "period", "bin", "t_creation", "t_recombination", "donor"]
     )
 
@@ -298,9 +315,9 @@ def _process_cells(cells_list, meta, buffers):
 
         # DLC + bp occupancies
         for d in donors_names:
-            dlc = npz_traj[f"{d}_DLC"]
-            aggr_dlc_dict[d][c, :] = dlc
-            aggr_n_bp_homologous_dict[d] += npz_traj[f"{d}_n_bp_associated"]
+            dlc                             = npz_traj[f"{d}_DLC"]
+            aggr_dlc_dict[d][c, :]          = dlc
+            aggr_n_bp_homologous_dict[d]    += npz_traj[f"{d}_n_bp_associated"]
 
         aggr_n_bp_associated           += npz_traj["n_bp_associated"]
         aggr_n_bp_heterologous         += npz_traj["n_bp_heterologous"]
@@ -322,27 +339,27 @@ def _process_cells(cells_list, meta, buffers):
 
         if dloop_data:
             for _, v in dloop_data.items():
-                s = v["size"]
-                p = v["period"]
-                t0 = v["t_creation"]
-                b = f"{v['chr']}:{v['bin']}"
-                don = v["type"]
-                m = v["t_microhomology"]
-                time2dloop = v["time_to_dloop"]
-                t_recomb = v.get("t_recombination")
+                s           = v["size"]
+                p           = v["period"]
+                t0          = v["t_creation"]
+                b           = f"{v['chr']}:{v['bin']}"
+                don         = v["type"]
+                m           = v["t_microhomology"]
+                time2dloop  = v["time_to_dloop"]
+                t_recomb    = v.get("t_recombination")
                 if t_recomb == -1:
                     t_recomb = None
 
                 dloops_rows.append({
-                    "cell": c,
-                    "size": s,
-                    "period": p,
-                    "bin": b,
-                    "t_creation": t0,
-                    "t_recombination": t_recomb,
-                    "t_microhomology": m,
-                    "time_to_dloop": time2dloop,
-                    "donor": don,
+                    "cell"              : c,
+                    "size"              : s,
+                    "period"            : p,
+                    "bin"               : b,
+                    "t_creation"        : t0,
+                    "t_recombination"   : t_recomb,
+                    "t_microhomology"   : m,
+                    "time_to_dloop"     : time2dloop,
+                    "donor"             : don,
                 })
 
                 # Grow buffers if needed (amortized, rarely triggered)
@@ -368,8 +385,17 @@ def _process_cells(cells_list, meta, buffers):
         # ensure sorted by cell index
         df_stats.sort_index(inplace=True)
 
-    cols = ["cell", "size", "period", "bin", "t_creation", "t_recombination",
-            "donor", "t_microhomology", "time_to_dloop"]
+    cols = [
+        "cell",
+        "size",
+        "period",
+        "bin",
+        "donor",
+        "t_creation",
+        "t_recombination",
+        "t_microhomology",
+        "time_to_dloop"
+    ]
 
     if dloops_rows:
         df_dloops = pd.DataFrame.from_records(dloops_rows,columns=cols,)
@@ -391,20 +417,22 @@ def _process_cells(cells_list, meta, buffers):
     aggr_frac_bp_heterologous = aggr_n_bp_heterologous / norm_factor
 
     # ---------- 4C profiles ----------
-    n_steps = aggr_bins_contacts.shape[0]
-    step_4c = np.linspace(0, n_steps - 1, 5, dtype=int)[1:-1]
-    sd_step_4c = 3
+    n_steps             = aggr_bins_contacts.shape[0]
+    eight_hours_arr     = np.linspace(0, n_steps - 1, 9, dtype=int)
+    step_4c             = list(eight_hours_arr[meta["step_hour_4c"]])
+
+    sd_step_4c          = meta["step_4d_sd"]
     step_4c_span = [
         list(range(max(0, s - sd_step_4c), min(n_steps, s + sd_step_4c + 1)))
         for s in step_4c
     ]
     _4c_profile(
-        mat=aggr_bins_contacts,
-        points=step_4c_span,
-        profiles_4c=aggr_4c_profiles,
-        convo=5,
-        current_bin_size=meta["bin_size"],
-        target_bin_size=1000,
+        mat                 =   aggr_bins_contacts,
+        points              =   step_4c_span,
+        profiles_4c         =   aggr_4c_profiles,
+        convo               =   meta["convolution_4c"],
+        current_bin_size    =   meta["bin_size"],
+        target_bin_size     =   meta["bin_size_4c"],
     )
 
     # ---------- ECDFs ----------
@@ -434,7 +462,6 @@ def _save_and_plot(
         meta,
         totals,
         plots_list,
-        crosslinkers,
         plot_format,
         log_scale,
         verbose
@@ -442,6 +469,7 @@ def _save_and_plot(
     """
     Save aggregated data and generate plots.
     """
+    crosslinkers    = meta["crosslinkers"]
     records_dir     = meta["records_dir"]
     plots_dir       = meta["plots_dir"]
     filament_name   = meta["filament_name"]
@@ -643,10 +671,8 @@ def _save_and_plot(
 def main(
     simu_dir: str,
     plot_format: str = "png",
-    crosslinkers: list[int] = [1],
     log_scale: bool = True,
     plots_list: list[str] | None = None,
-    force: bool = False,
     verbose: bool = True
 ) -> None:
     """
@@ -655,10 +681,8 @@ def main(
     Args:
         simu_dir: Path to simulation directory
         plot_format: Output format for plots (png, pdf, svg)
-        crosslinkers: Scaler to convert DLC into experimental probabilities
         log_scale: Use log scale for contact heatmaps
         plots_list: List of plots to generate
-        force: Force recomputation even if aggregated data exists
         verbose: Print progress information
     """
     uid: int = int(os.path.basename(simu_dir))
@@ -666,16 +690,16 @@ def main(
 
     print(f"[AGG] :: [START] : {uid} Running aggregation", flush=True)
 
-    meta = _load_metadata(simu_dir, force=force, verbose=verbose)
+    meta = _load_metadata(simu_dir, verbose=verbose)
 
     cells_list = meta["cells_list"]
     buffers = _init_buffers(
-        donors=meta["donors_names"],
-        timepoints=meta["timepoints"],
-        capture_every=meta["capture_every"],
-        n_bins=meta["n_bins"],
-        n_cells=len(cells_list),
-        summary_attributes=meta["summary_attributes"],
+        donors              =   meta["donors_names"],
+        timepoints          =   meta["timepoints"],
+        capture_every       =   meta["capture_every"],
+        n_bins              =   meta["n_bins"],
+        n_cells             =   len(cells_list),
+        summary_attributes  =   meta["summary_attributes"],
     )
 
     (aggr_dlc_dict,
@@ -711,7 +735,6 @@ def main(
             ecdf_dict,
         ),
         plots_list=plots_list,
-        crosslinkers=crosslinkers,
         plot_format=plot_format,
         log_scale=log_scale,
         verbose=verbose
