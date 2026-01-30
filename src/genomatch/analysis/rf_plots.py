@@ -22,6 +22,7 @@ except ImportError:
 # - RF importance heatmaps (continuous and rank-based)
 # ============================================================================
 
+
 def plot_shap_pdp_overlay(
     *,
     model: Any,
@@ -295,15 +296,8 @@ def plot_pdp_1d_overlay(
 ) -> None:
     """
     1D PDP overlay with multiple X axes:
-
-    - Bottom axis: all selected log_features (shared) in linear space (10**x) with log xscale.
-    - Top axes: grouped non-log features (no interpolation). Each group gets its own twiny axis.
-    - Any non-log feature not listed in discrete_groups gets its own top axis automatically.
-
-    Aesthetics:
-    - Solid lines, color-coded.
-    - Markers only on non-log curves (helps readability for discrete/semi-discrete grids).
     """
+
     outpath = Path(outpath)
     outpath.parent.mkdir(parents=True, exist_ok=True)
 
@@ -531,6 +525,87 @@ def plot_pdp_1d_overlay(
     fig.tight_layout()
     fig.savefig(outpath, bbox_inches="tight")
     plt.close(fig)
+
+
+def plot_pdp_1d_grid(
+    *,
+    model: Any,
+    X: pd.DataFrame,
+    features: Sequence[str],
+    metric: str,
+    outpath: str | Path,
+    log_features: Optional[str] = None,  # features stored as log10(value) in X
+    ncols: int = 3,
+    subplot_w: float = 4.4,
+    subplot_h: float = 3.4,
+    suptitle: Optional[str] = None,
+    dpi: int = 180,
+) -> None:
+    """
+    Plot a grid of 1D partial dependence plots (PDP) for a list of features.
+    """
+    if not features:
+        return
+
+    outpath = Path(outpath)
+    outpath.parent.mkdir(parents=True, exist_ok=True)
+
+    log_set = set(log_features or [])
+
+    def _sci10_from_log10(x_log10: float) -> str:
+        """Format a log10-space value as 10^{exp} if it's a power of 10, else compact float."""
+        if not np.isfinite(x_log10):
+            return ""
+        val = 10.0 ** float(x_log10)
+        if val == 0.0 or not np.isfinite(val):
+            return ""
+
+        exp = int(np.round(np.log10(val)))
+        if np.isclose(val, 10.0 ** exp):
+            return rf"$10^{{{exp}}}$"
+        return f"{val:.2g}"
+
+    def _apply_log10_ticklabels(ax: plt.Axes, which: str = "x") -> None:
+        fmt = FuncFormatter(lambda v, pos: _sci10_from_log10(v))
+        if which == "x":
+            ax.xaxis.set_major_formatter(fmt)
+        elif which == "y":
+            ax.yaxis.set_major_formatter(fmt)
+        else:
+            raise ValueError("which must be 'x' or 'y'")
+
+    ncols = max(1, int(ncols))
+    nrows = (len(features) + ncols - 1) // ncols
+
+    fig, axes = plt.subplots(
+        nrows=nrows,
+        ncols=ncols,
+        figsize=(subplot_w * ncols, subplot_h * nrows),
+        dpi=dpi,
+    )
+    axes = np.array(axes).ravel()
+
+    PartialDependenceDisplay.from_estimator(
+        model,
+        X,
+        features=list(features),
+        ax=axes[: len(features)],
+    )
+
+    for ax, feat in zip(axes[: len(features)], features):
+        ax.set_title(f"{metric} ~ {feat}")
+        ax.set_xlabel(str(feat))
+        if feat in log_set:
+            _apply_log10_ticklabels(ax, "x")
+
+    for ax in axes[len(features) :]:
+        ax.set_visible(False)
+
+    fig.suptitle(suptitle or f"Partial Dependence – {metric}", fontsize=14)
+    fig.tight_layout(rect=(0, 0, 1, 0.96))
+    fig.savefig(outpath, bbox_inches="tight")
+    plt.close(fig)
+
 
 def plot_pdp_2d_grid(
     *,
