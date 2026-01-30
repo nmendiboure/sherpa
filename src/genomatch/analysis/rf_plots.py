@@ -41,10 +41,6 @@ def plot_shap_pdp_overlay(
 ) -> None:
     """
     One single figure (publication-friendly, sober):
-    - Top: SHAP beeswarm restricted to top_k features
-    - Bottom: PDP overlay restricted to the same features (multi-axes with twiny)
-    - Manual layout control (no tight_layout / constrained_layout)
-    - Suppresses the known SHAP tight_layout warning spam
     """
     if shap is None:
         warnings.warn("shap is unavailable; skipping SHAP+PDP combined plot.")
@@ -132,8 +128,13 @@ def plot_shap_pdp_overlay(
             groups.append([f])
 
     # ---- Figure: 2 panels, manual spacing (robust with SHAP + twiny)
-    fig = plt.figure(figsize=(8.8, 9.2), dpi=int(dpi))
-    gs = fig.add_gridspec(nrows=2, ncols=1, height_ratios=[1.0, 1.30])
+    fig = plt.figure(figsize=(10, 10), dpi=int(dpi))
+    gs = fig.add_gridspec(
+        nrows=2,
+        ncols=2,
+        height_ratios=[1.0, 1.30],
+        width_ratios=[1.0, 0.20],
+    )
 
     ax_shap = fig.add_subplot(gs[0, 0])
     ax_pdp = fig.add_subplot(gs[1, 0])
@@ -268,13 +269,12 @@ def plot_shap_pdp_overlay(
     # Manual layout (stable with SHAP + twiny + colorbar + external legend)
     fig.subplots_adjust(
         left=0.20,
-        right=0.80,
+        right=0.95,
         top=0.92,
         bottom=0.10,
         hspace=0.42,
     )
 
-    # NOTE: avoid bbox_inches="tight" (it can mess with twiny + external legend)
     fig.savefig(outpath, dpi=int(dpi))
     plt.close(fig)
 
@@ -385,7 +385,7 @@ def plot_pdp_1d_overlay(
     # -----------------------------
     # Figure style: more square
     # -----------------------------
-    fig, ax = plt.subplots(figsize=(14, 12), dpi=300)
+    fig, ax = plt.subplots(figsize=(12, 10), dpi=300)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
     ax.grid(True, axis="y", alpha=0.18, linewidth=1.0)

@@ -373,7 +373,7 @@ def rf_importance_aggr(
     plot_pdp1d_shap_overlays: bool = True,
     plot_heatmap            : bool = True,
     plot_format             : str = "png",
-    top_k_rank              : int = 3,
+    top_k_importance_rank   : int = 3,
     importance_method       : Literal["permutation", "impurity"] = "permutation",
     n_repeats               : int = 3,
     shap_sample             : Optional[int] = 2000,
@@ -513,7 +513,6 @@ def rf_importance_aggr(
     #     plot_pdp2d_grid=bool(plot_pdp2d_grid),
     #     plot_pdp1d_shap_overlays=bool(plot_pdp1d_shap_overlays),
     #     shap_sample=shap_sample,
-    #     top_k=top_k_rank,
     # ) for m in metric_cols]
 
     results = Parallel(n_jobs=max(1, metrics_n))(tasks)
@@ -566,9 +565,9 @@ def rf_importance_aggr(
 
         rf_plots.plot_rank_heatmap(
             df_imp=df_rf,
-            out_path= output_dir / "plots" / "rf_heatmaps" / f"{name}_rank_top{top_k_rank}.{plot_format}",
-            title=f"RF rank (top {top_k_rank}) — {name}",
-            top_k=top_k_rank
+            out_path= output_dir / "plots" / "rf_heatmaps" / f"{name}_rank_top{top_k_importance_rank}.{plot_format}",
+            title=f"RF rank (top {top_k_importance_rank}) — {name}",
+            top_k=top_k_importance_rank
         )
 
         if df_rf_fam is not None and not df_rf_fam.empty:
@@ -579,9 +578,9 @@ def rf_importance_aggr(
             )
             rf_plots.plot_rank_heatmap(
                 df_imp=df_rf_fam,
-                out_path=output_dir / "plots" / "rf_heatmaps" / f"{name}_by_family_rank_top{top_k_rank}.{plot_format}",
-                title=f"RF rank (top {top_k_rank}) — {name} (by family)",
-                top_k=top_k_rank
+                out_path=output_dir / "plots" / "rf_heatmaps" / f"{name}_by_family_rank_top{top_k_importance_rank}.{plot_format}",
+                title=f"RF rank (top {top_k_importance_rank}) — {name} (by family)",
+                top_k=top_k_importance_rank
             )
 
     return {
