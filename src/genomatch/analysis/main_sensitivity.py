@@ -522,6 +522,7 @@ def main(
     rf_log_params                             = ["kon", "koff1", "koff2", "kext", 'kre', "kjump"],
     rf_plot_pdp                               = True,
     rf_plot_shap                              = True,
+    rf_merge_pdp_shap_plots                   = True,
     rf_plot_heatmap                           = True,
     rf_shap_n_samples                         = 1500,
     rf_random_state                           = 42,
@@ -662,24 +663,25 @@ def main(
         print("[SENS] Random Forest importance on unified aggregated stats")
 
         rf_common = dict(
-            param_cols          =   param_cols,
-            n_estimators        =   rf_n_estimators,
-            max_depth           =   rf_max_depth,
-            min_samples_leaf    =   rf_min_samples_leaf,
-            max_features        =   rf_importance_max_features,
-            importance_method   =   rf_importance_method,
-            n_repeats           =   rf_importance_n_repeats,
-            log_params          =   rf_log_params,
-            top_k_rank          =   rf_top_k_rank,
-            plot_pdp            =   rf_plot_pdp,
-            plot_shap           =   rf_plot_shap,
-            plot_heatmap        =   rf_plot_heatmap,
-            plot_format         =   figure_format,
-            shap_sample         =   rf_shap_n_samples,
-            metrics_n_jobs      =   plan_rf["metrics_n_jobs"],
-            rf_n_jobs           =   plan_rf["rf_n_jobs"],
-            perm_n_jobs         =   plan_rf["perm_n_jobs"],
-            random_state        =   rf_random_state,
+            param_cols              =   param_cols,
+            n_estimators            =   rf_n_estimators,
+            max_depth               =   rf_max_depth,
+            min_samples_leaf        =   rf_min_samples_leaf,
+            max_features            =   rf_importance_max_features,
+            importance_method       =   rf_importance_method,
+            n_repeats               =   rf_importance_n_repeats,
+            log_params              =   rf_log_params,
+            top_k_rank              =   rf_top_k_rank,
+            plot_pdp                =   rf_plot_pdp,
+            plot_shap               =   rf_plot_shap,
+            merge_pdp_shap_plots    =   rf_merge_pdp_shap_plots,
+            plot_heatmap            =   rf_plot_heatmap,
+            plot_format             =   figure_format,
+            shap_sample             =   rf_shap_n_samples,
+            metrics_n_jobs          =   plan_rf["metrics_n_jobs"],
+            rf_n_jobs               =   plan_rf["rf_n_jobs"],
+            perm_n_jobs             =   plan_rf["perm_n_jobs"],
+            random_state            =   rf_random_state,
         )
 
         print("  • Training RF on unified aggregated stats…")
@@ -750,7 +752,7 @@ if __name__ == "__main__":
 
 
     # Example usage: edit these constants and run the script.
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026-B/2026-01-27-M"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026-C/2026-01-27-14-14-14"
 
     # Where stats.py wrote its outputs
     STATS_DIR = BATCH_DIR + "/analysis/statistics"
@@ -770,15 +772,15 @@ if __name__ == "__main__":
         figure_format               = FIGURE_FORMAT,
 
         # toggles
-        do_ulm                      = True,
-        do_gam                      = True,
+        do_ulm                      = False,
+        do_gam                      = False,
         do_rf_importance            = True,
         do_global_indices           = True,
         do_summarize_impact         = True,
 
 
         # RF knobs
-        rf_n_estimators             = 500,
+        rf_n_estimators             = 200,
         rf_max_depth                = None,
         rf_min_samples_leaf         = 5,
         rf_importance_method        = "permutation",
@@ -788,6 +790,7 @@ if __name__ == "__main__":
         rf_top_k_rank               = 3,
         rf_plot_pdp                 = True,
         rf_plot_shap                = True,
+        rf_merge_pdp_shap_plots     = True,
         rf_plot_heatmap             = True,
         rf_shap_n_samples           = 1000,
         rf_random_state             = 42,
