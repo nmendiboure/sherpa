@@ -11,7 +11,7 @@ parameters:
   kon: 0.04
   kre: 0.006
   mismatch_gap: 4
-  n_cells: 5000
+  n_cells: 5
   n_rad54: 32
   n_rdh54: 12
   n_timepoints: 10_000
@@ -33,7 +33,12 @@ plots:
       - bins_contacts_cell
 
   aggr:
-    crosslinkers: [250, 400, 500, 600, 750]
+    crosslinkers    : [250, 400, 500, 600, 750]
+    step_4c_hour    : [2, 4, 6]
+    step_4c_sd      : 3
+    convolution_4c  : 5
+    bin_size_4c     : 1_000
+
     list:
       - bins_contacts_aggregated
       - bins_contacts_dloops_aggregated
