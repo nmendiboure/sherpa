@@ -11,9 +11,7 @@ from matplotlib.gridspec import GridSpec
 from numpy import load as np_load
 from numpy.lib.npyio import NpzFile
 
-DEFAULT_WIDTH_MATPLOTLIB = 26
-DEFAULT_HEIGHT_MATPLOTLIB = 16
-DPI = 192
+
 DEFAULT_COLOR_SCALE = 'YlOrBr'
 
 
@@ -26,80 +24,103 @@ ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII
 
 
 def plot_4c_profiles(
-    profiles: np.ndarray,
-    hours: list[int],
-    filament_name: str,
-    bins: list[str],
-    outdir: str,
-    plot_format: str = "png",
-    width: int = 16,
-    height: int = 14,
-    dpi: int = DPI,
-    show_points: bool = False
+    profiles_arr    : np.ndarray,
+    cis_ratio_arr   : np.ndarray,
+    hours           : list[int],
+    filament_name   : str,
+    bins            : list[str],
+    outdir          : str,
+    plot_format     : str = "png",
+    width           : int = 18,
+    height          : int = 14,
+    dpi             : int = 192,
+    show_points     : bool = False
 ) -> None:
     """
     Plot stacked 4C-like profiles (one panel per time point) sharing the same X axis,
     plus a single chromosome color strip at the bottom.
     """
 
-    profiles = np.asarray(profiles, dtype=float)
+    profiles = np.asarray(profiles_arr, dtype=float)
     if profiles.ndim != 2:
         raise ValueError(f"profiles must be 2D (n_panels, n_bins), got shape {profiles.shape}")
+
+    cis_ratio = np.asarray(cis_ratio_arr, dtype=float)
+    if cis_ratio.ndim == 1:
+        raise ValueError(
+            "cis_ratio_arr must be 2D (n_panels, n_points) to show a distribution per time point. "
+            "You passed 1D."
+        )
+    if cis_ratio.ndim != 2:
+        raise ValueError(f"cis_ratio_arr must be 2D, got shape {cis_ratio.shape}")
 
     n_panels = profiles.shape[0]
     if len(hours) != n_panels:
         raise ValueError(f"hours must match number of panels: {len(hours)} vs {n_panels}")
+    if cis_ratio.shape[0] != n_panels:
+        raise ValueError(
+            f"profiles and cis_ratio must match on first dimension: {profiles.shape[0]} vs {cis_ratio.shape[0]}"
+        )
 
-    # Safety: ensure matching sizes
+    # Safety: ensure matching bin count
     n_bins = min(profiles.shape[1], len(bins))
     x = np.arange(n_bins)
 
-    # Figure layout: n_panels profile axes + 1 chromosome bar axis
+    # Figure: 2 columns
     fig = plt.figure(figsize=(width, height), dpi=dpi)
-    gs = fig.add_gridspec(
-        nrows=n_panels + 1, ncols=1,
-        height_ratios=[1] * n_panels + [0.08],
-        hspace=0.08
-    )
 
-    axes = []
+    gs = fig.add_gridspec(
+        nrows=n_panels + 1, ncols=2,
+        height_ratios=[1] * n_panels + [0.08],
+        width_ratios=[16, 2],
+        hspace=0.08,
+        wspace=0.08
+    )
+    # Create axes
+    axes_profile = []
+    axes_ratio = []
+
     for i in range(n_panels):
-        ax = fig.add_subplot(gs[i, 0], sharex=axes[0] if axes else None)
+        ax = fig.add_subplot(gs[i, 0], sharex=axes_profile[0] if axes_profile else None)
         ax.set_xticks([])
         ax.set_xlabel("")
         ax.tick_params(axis="x", bottom=False, labelbottom=False)
-        axes.append(ax)
+        axes_profile.append(ax)
 
-    ax_chrbar = fig.add_subplot(gs[n_panels, 0], sharex=axes[0])
+        axr = fig.add_subplot(gs[i, 1])
+        axes_ratio.append(axr)
 
-    # Prepare log-safe profiles (replace non-finite and non-positive values)
+    ax_chrbar = fig.add_subplot(gs[n_panels, 0], sharex=axes_profile[0])
+
+    # bottom-right cell: turn off
+    ax_empty = fig.add_subplot(gs[n_panels, 1])
+    ax_empty.set_axis_off()
+
+
+    # ---- Prepare log-safe 4C profiles ----
     arrs_safe = []
-
     for i in range(n_panels):
         arr = profiles[i, :n_bins].astype(float)
-
         finite_mask = np.isfinite(arr) & (arr > 0)
         if np.any(finite_mask):
             min_pos = float(arr[finite_mask].min())
             eps = min_pos * 1e-3
         else:
             eps = 1e-12
-
         arr_safe = np.where(finite_mask, arr, eps)
         arrs_safe.append(arr_safe)
 
-    # Plot panels
-    for ax, arr_safe, h in zip(axes, arrs_safe, hours):
+    # ---- Plot 4C panels ----
+    for ax, arr_safe, h in zip(axes_profile, arrs_safe, hours):
         if show_points:
             ax.scatter(x, arr_safe, s=8, color="blue", alpha=0.7)
-        ax.plot(x, arr_safe, linewidth=1.0, color="blue")
+        ax.plot(x, arr_safe, linewidth=1.2, color="blue")
 
         ax.set_yscale("log")
-        ax.grid(True, axis="y", color="lightgray", alpha=0.7)  # only horizontal grid
+        ax.grid(True, axis="y", color="lightgray", alpha=0.7)
         ax.grid(False, axis="x")
-        ax.tick_params(axis="both", labelsize=16)
+        ax.tick_params(axis="y", labelsize=16)
 
-        # Right-side panel label (matches your "2 h" style)
         ax.text(
             0.985, 0.88, f"{h} h",
             transform=ax.transAxes,
@@ -107,18 +128,10 @@ def plot_4c_profiles(
             fontsize=16, fontweight="bold", color="blue"
         )
 
-
-    # Only bottom panel shows X ticks/label
-    for ax in axes[:-1]:
-        ax.tick_params(axis="x", labelbottom=False)
-
-    # One global Y label (paper-like)
     fig.text(0.02, 0.5, "Contact frequency (log10)", rotation=90, va="center", fontsize=20)
+    axes_profile[0].set_title(f"4C-like profiles — {filament_name}", fontsize=24, pad=10)
 
-    # Title
-    axes[0].set_title(f"4C-like profiles — {filament_name}", fontsize=24, pad=10)
-
-    # ─────── Chromosome color strip (same logic as plot_4c_profile) ───────
+    # ---- Chromosome color strip (same logic as your code) ----
     x_colors = []
     chr_ticks = []
     chr_ticks_pos = []
@@ -150,26 +163,113 @@ def plot_4c_profiles(
 
     ax_chrbar.imshow(rgb_colors, aspect="auto", extent=[0, n_bins, 0, 1])
     ax_chrbar.set_yticks([])
+    ax_chrbar.set_xlim(0, n_bins)
 
     roman_labels = [ROMAN[c] for c in chr_ticks]
-    ax_chrbar.set_xlabel("Genomic bins", fontsize=20, labelpad=10)
     ax_chrbar.set_xticks(chr_ticks_pos)
     ax_chrbar.set_xticklabels(roman_labels, fontsize=18)
+    ax_chrbar.set_xlabel("Genomic bins", fontsize=20, labelpad=10)
 
     for lbl, c in zip(ax_chrbar.get_xticklabels(), chr_ticks):
         lbl.set_color(CHR_COLORS_HEX[c % len(CHR_COLORS_HEX)])
         lbl.set_fontweight("bold")
 
     ax_chrbar.tick_params(axis="x", length=0)
-    ax_chrbar.set_xlim(0, n_bins)
-    axes[0].set_xlim(0, n_bins)
+
+    axes_profile[0].set_xlim(0, n_bins)
+
+    # ---- Right column: cis_ratio dot clouds (exclude zeros) ----
+    # We show a vertical distribution at x=0 with jitter; median as a thick marker.
+    all_vals = cis_ratio[np.isfinite(cis_ratio) & (cis_ratio > 0)]
+    if all_vals.size == 0:
+        # Nothing to plot; still make the axes look clean
+        for axr in axes_ratio:
+            axr.set_axis_off()
+    else:
+        vmin = float(np.min(all_vals))
+        vmax = float(np.max(all_vals))
+        if vmin == vmax:
+            # avoid degenerate limits
+            vmin *= 0.9
+            vmax *= 1.1
+
+        for axr, vals, h in zip(axes_ratio, cis_ratio, hours):
+            v = vals[np.isfinite(vals) & (vals > 0)]
+            if v.size == 0:
+                axr.set_axis_off()
+                continue
+
+            n_pos_cells = v.size
+
+            # --- Beeswarm (density-aware stacking) ---
+            # 1) discretize y (controls how "packed" points are vertically)
+            y_step = 0.01  # for cis_ratio in [0,1]; try 0.005 if you have many points
+            yq = np.round(v / y_step) * y_step
+
+            # 2) stable order (nice visuals)
+            order = np.argsort(yq)
+            yq = yq[order]
+            v_sorted = v[order]
+
+            # 3) assign symmetric x offsets per y-bin
+            dx = 0.06  # horizontal spacing between neighbors in the same y-bin
+            xpos = np.zeros_like(v_sorted)
+
+            # count how many points already placed in each y-bin
+            counts = {}
+            for i, yb in enumerate(yq):
+                k = counts.get(yb, 0)
+                # symmetric stacking: 0, +1, -1, +2, -2, ...
+                if k == 0:
+                    s = 0
+                else:
+                    m = (k + 1) // 2
+                    s = m if (k % 2 == 1) else -m
+                xpos[i] = s * dx
+                counts[yb] = k + 1
+
+            # 4) de-quantize so it doesn't form vertical stripes (THIS is what you're missing)
+            rng = np.random.default_rng(0)
+            xpos = xpos + (rng.random(xpos.size) - 0.5) * dx * 0.25
+
+            axr.scatter(xpos, v_sorted, s=18, color="black", alpha=0.85, linewidths=0)
+
+            # Median + IQR in red (clean)
+            q25, q50, q75 = np.quantile(v_sorted, [0.25, 0.5, 0.75])
+            axr.axhline(q50, linewidth=2.0, color="red")
+            axr.hlines([q25, q75], -0.18, 0.18, linewidth=2.0, color="red")
+            axr.vlines(0.0, q25, q75, linewidth=2.0, color="red")
+            axr.scatter([0.0], [q50], s=45, color="red", zorder=3)
+
+            # Cosmetics
+            axr.set_xticks([])
+            axr.tick_params(axis="x", bottom=False, labelbottom=False)
+            axr.grid(True, axis="y", color="lightgray", alpha=0.4)
+            axr.set_xlim(xpos.min() - 0.15, xpos.max() + 0.15)
+
+            axr.text(
+                0.98, 0.98,
+                f"n = {n_pos_cells}",
+                transform=axr.transAxes,
+                ha="right", va="top",
+                fontsize=11,
+                color="black"
+            )
+
+            # optional right column title only once
+            # (keep it minimal: first axis only)
+        axes_ratio[0].set_title("cis ratio", fontsize=14, pad=6)
+
+        # Only show y tick labels on the middle or first ratio axis? (paper-clean)
+        # Here: show on all for readability; if you want cleaner, uncomment next lines:
+        # for axr in axes_ratio[1:]:
+        #     axr.tick_params(axis="y", labelleft=False)
 
     # Save
     fname = f"{filament_name}_4c_profiles_stacked.{plot_format}"
     outpath = join(outdir, fname)
     fig.savefig(outpath, format=plot_format, bbox_inches="tight")
     plt.close(fig)
-
 
 
 def plot_aggregated_dlc(
@@ -179,10 +279,10 @@ def plot_aggregated_dlc(
     n_cells         : int,
     outdir          : str,
     crosslinker     : int = 1,
-    width           : int = DEFAULT_WIDTH_MATPLOTLIB,
-    height          : int = DEFAULT_HEIGHT_MATPLOTLIB,
+    width           : int = 22,
+    height          : int = 16,
     plot_format     : str = "png",
-    dpi             : int = DPI
+    dpi             : int = 96
 ) -> None:
 
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
@@ -214,13 +314,13 @@ def plot_bins_heatmap(
         filament_name: str,
         plots_dir: str,
         capture_every: int,
-        width: int = DEFAULT_WIDTH_MATPLOTLIB,
-        height: int = DEFAULT_HEIGHT_MATPLOTLIB,
+        width: int = 26,
+        height: int = 16,
         sieve: int | float = 0.,
         log_scale: bool = False,
         color_scale: str = 'viridis',
         plot_format: str = "png",
-        dpi: int = DPI
+        dpi: int = 192
 ) -> None:
     # Prepare the matrix for plotting.
     mat = mat.astype(np.float64)
@@ -344,9 +444,9 @@ def plot_ecdf_events(
     outdir: str,
     donor: str | None = None,
     plot_format: str = "png",
-    width: int = DEFAULT_WIDTH_MATPLOTLIB,
-    height: int = DEFAULT_HEIGHT_MATPLOTLIB,
-    dpi: int = DPI,
+    width: int = 22,
+    height: int = 16,
+    dpi: int = 96,
 ) -> None:
     """
     Plot ECDF curves for key event times.
@@ -463,9 +563,9 @@ def plot_dloops_specs_histogram(
         plots_dir: str,
         n_bins: int = 100,
         plot_format: str = "png",
-        width: int = DEFAULT_WIDTH_MATPLOTLIB,
-        height: int = DEFAULT_HEIGHT_MATPLOTLIB,
-        dpi: int = DPI
+        width: int = 22,
+        height: int = 16,
+        dpi: int = 96
 ) -> None:
 
     # Create a figure and axis
@@ -513,9 +613,9 @@ def plot_hic_map(
         log_scale: bool = False,
         vmin: float = 0.,
         vmax: float = None,
-        width: int = DEFAULT_WIDTH_MATPLOTLIB,
-        height: int = DEFAULT_HEIGHT_MATPLOTLIB,
-        dpi: int = DPI,
+        width: int = 22,
+        height: int = 16,
+        dpi: int = 192,
         color_scale: str = DEFAULT_COLOR_SCALE,
         plot_format: str = "png"
 ) -> None:
@@ -629,8 +729,12 @@ def plot_kmers_distribution(
         occurrences: np.array,
         outpath: str,
         ksize: int,
+        width: int = 22,
+        height: int = 16,
+        dpi: int = 192,
         mean: bool = True,
         median: bool = True
+
 ) -> None:
     """
     Create a scatter plot of the distribution of kmers and save it to a file.
@@ -641,7 +745,7 @@ def plot_kmers_distribution(
     mean_val = np.mean(occ)
     median_val = np.median(occ)
 
-    fig, ax = plt.subplots(figsize=(DEFAULT_WIDTH_MATPLOTLIB, DEFAULT_HEIGHT_MATPLOTLIB), dpi=DPI)
+    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
 
     ax.scatter(uid, occ, s=4, color='dodgerblue')
     ax.plot(uid, occ, color='dodgerblue', linewidth=1)
@@ -680,9 +784,9 @@ def plot_occupancy(
     occupancy_npz: NpzFile | str,
     outdir: str,
     plot_format: str = "png",
-    width: int = DEFAULT_WIDTH_MATPLOTLIB,
-    height: int = DEFAULT_HEIGHT_MATPLOTLIB,
-    dpi: int = 300
+    width: int = 26,
+    height: int = 16,
+    dpi: int = 192
 ) -> None:
 
 
@@ -851,9 +955,9 @@ def plot_trajectories(
         cell_id: int,
         outdir: str,
         plot_format: str = "png",
-        width: int = DEFAULT_WIDTH_MATPLOTLIB,
-        height: int = DEFAULT_HEIGHT_MATPLOTLIB,
-        dpi: int = DPI
+        width: int = 22,
+        height: int = 16,
+        dpi: int = 96
 ) -> None:
 
     output_path = os.path.join(outdir, f"{filament_name}_{attr}_{cell_id}.{plot_format}")
@@ -883,9 +987,9 @@ def plot_aggregated_frac_bp(
         filament_size: int,
         outdir: str,
         plot_format: str = "png",
-        width: int = DEFAULT_WIDTH_MATPLOTLIB,
-        height: int = DEFAULT_HEIGHT_MATPLOTLIB,
-        dpi: int = DPI
+        width: int = 22,
+        height: int = 16,
+        dpi: int = 192
 ) -> None:
     """
     Plot the fraction of filament base pairs that are in a given state

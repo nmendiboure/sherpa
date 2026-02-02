@@ -96,6 +96,7 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         step_4c_sd      = data_aggr.get("step_4c_sd", 3)
         convolution_4c  = data_aggr.get("convolution_4c", 5)
         bin_size_4c     = data_aggr.get("bin_size_4c", 1_000)
+        plots_list      = data_aggr.get("list", [])
 
 
     # load bin info
@@ -107,7 +108,7 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         bins_names      = bins_meta.get("bins_names")
         n_bins          = len(bins_names)
         dsb_bin_id      = bins_meta.get("dsb_bin_id")
-        cis_bins_ids    = bins_meta.get("cis_bins_ids", [])
+        cis_bins_ids    = bins_meta.get("cis_bins_id", [])
 
     with open(join(stats_dir, f"{filament_name}_summary_attributes.yaml"), "r", encoding="utf-8") as f:
         summary_attributes = yaml.safe_load(f)
@@ -137,6 +138,7 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         "filament_name"         : filament_name,
         "filament_size"         : filament_size,
         "plots_dir"             : plots_dir,
+        "plots_list"            : plots_list,
         "n_bins"                : n_bins,
         "n_cells"               : n_cells,
         "n_donors"              : n_donors,
@@ -202,7 +204,7 @@ def _init_buffers(
     aggr_bins_contacts              = np.zeros((timepoints // capture_every, n_bins), dtype=uint32)
     aggr_bins_contacts_dloops_only  = np.zeros((timepoints // capture_every, n_bins), dtype=uint32)
     aggr_4c_profiles                = np.zeros((n_4c_points, n_bins), dtype=np.float64)
-    aggr_4c_cis_trans_ratio         = np.zeros((n_4c_points * 2, n_cells), dtype=np.float64)
+    aggr_4c_cis_ratio               = np.zeros((n_4c_points, n_cells), dtype=np.float64)
 
     df_stats                        = pd.DataFrame(columns=summary_attributes)
 
@@ -236,7 +238,7 @@ def _init_buffers(
             aggr_bins_contacts,
             aggr_bins_contacts_dloops_only,
             aggr_4c_profiles,
-            aggr_4c_cis_trans_ratio,
+            aggr_4c_cis_ratio,
             df_stats,
             dloops_buffer,
             dloop_idx,
@@ -259,7 +261,7 @@ def _process_cells(cells_list, meta, buffers):
      aggr_bins_contacts,
      aggr_bins_contacts_dloops_only,
      aggr_4c_profiles,
-     aggr_4c_cis_trans_ratio,
+     aggr_4c_cis_ratio,
      df_stats,
      dloops_buffer,
      dloop_idx,
@@ -293,6 +295,7 @@ def _process_cells(cells_list, meta, buffers):
 
 
     # ---------- 4C profiles & Cis / Trans Pre-compute parameters ----------
+    cis_bins_ids        = meta["cis_bins_ids"]
     n_steps             = aggr_bins_contacts.shape[0]
     eight_hours_arr     = np.linspace(0, n_steps - 1, 9, dtype=int)
     step_4c             = list(eight_hours_arr[meta["step_4c_hour"]])
@@ -318,7 +321,12 @@ def _process_cells(cells_list, meta, buffers):
         aggr_bins_contacts             += npz_traj["bins_contacts"]
         aggr_bins_contacts_dloops_only += npz_traj["bins_contacts_dloops_only"]
 
-        # TODO : 4C cis / trans RATIO matrix accumulation HERE
+        for ii_hour, (hour, span) in enumerate(zip(meta["step_4c_hour"], step_4c_span)):
+            avg_tot_h                       = npz_traj["bins_contacts"][span, :].mean(axis=0)
+            n_tot_h                         = avg_tot_h.sum()
+            n_cis_h                         = avg_tot_h[cis_bins_ids].sum()
+            rate_cis_h                      = n_cis_h / n_tot_h if n_tot_h > 0 else 0.0
+            aggr_4c_cis_ratio[ii_hour, c]   = rate_cis_h
 
         # ---------- Load summary stats ----------
         yaml_stats_path = join(stats_dir, f"{filament_name}_summary_cell_{c}.yaml")
@@ -439,6 +447,7 @@ def _process_cells(cells_list, meta, buffers):
         aggr_bins_contacts,
         aggr_bins_contacts_dloops_only,
         aggr_4c_profiles,
+        aggr_4c_cis_ratio,
         df_stats,
         dloops_sizes,
         dloops_period,
@@ -480,6 +489,7 @@ def _save_and_plot(
      aggr_bins_contacts,
      aggr_bins_contacts_dloops_only,
      aggr_4c_profiles,
+     aggr_4c_cis_ratio,
      dloops_sizes,
      dloops_period,
      dloops_bins,
@@ -551,13 +561,13 @@ def _save_and_plot(
                 mat1d_cache[ii_xc] = mat1d
 
                 plot.plot_aggregated_dlc(
-                    arr=mat1d,
-                    donor=donor,
-                    filament_name=filament_name,
-                    crosslinker=xc,
-                    n_cells=n_cells,
-                    outdir=plots_dir,
-                    plot_format=plot_format,
+                    arr             = mat1d,
+                    donor           = donor,
+                    filament_name   = filament_name,
+                    crosslinker     = xc,
+                    n_cells         = n_cells,
+                    outdir          = plots_dir,
+                    plot_format     = plot_format,
                 )
 
             np.savez_compressed(
@@ -576,12 +586,12 @@ def _save_and_plot(
 
         for attr, vec in frac_bp_pairs:
             plot.plot_aggregated_frac_bp(
-                mat=vec,
-                attr=attr,
-                filament_name=filament_name,
-                filament_size=filament_size,
-                outdir=plots_dir,
-                plot_format=plot_format,
+                mat             = vec,
+                attr            = attr,
+                filament_name   = filament_name,
+                filament_size   = filament_size,
+                outdir          = plots_dir,
+                plot_format     = plot_format,
             )
 
 
@@ -595,27 +605,31 @@ def _save_and_plot(
             if verbose:
                 print(f"[AGG] :: [INFO ] : Plotting {attr}", flush=True)
             plot.plot_bins_heatmap(
-                mat=mat,
-                attr=attr,
-                bins=bins_names,
-                filament_name=filament_name,
-                plots_dir=plots_dir,
-                capture_every=capture_every,
-                timepoints=timepoints,
-                log_scale=False if "dloops" in attr else log_scale,
-                plot_format=plot_format,
+                mat             = mat,
+                attr            = attr,
+                bins            = bins_names,
+                filament_name   = filament_name,
+                plots_dir       = plots_dir,
+                capture_every   = capture_every,
+                timepoints      = timepoints,
+                log_scale       = False if "dloops" in attr else log_scale,
+                plot_format     = plot_format,
             )
 
-
-    plot.plot_4c_profiles(
-        profiles        =   aggr_4c_profiles,
-        hours           =   meta["step_4c_hour"],
-        bins            =   bins_names,
-        filament_name   =   filament_name,
-        outdir          =   plots_dir,
-        plot_format     =   plot_format,
-        show_points     =   False,
-    )
+    # 4C profiles plots
+    if "4c_profiles" in plots_list:
+        if verbose:
+            print(f"[AGG] :: [INFO ] : Plotting 4C-like profiles", flush=True)
+            plot.plot_4c_profiles(
+                profiles_arr    =   aggr_4c_profiles,
+                cis_ratio_arr   =   aggr_4c_cis_ratio,
+                hours           =   meta["step_4c_hour"],
+                bins            =   bins_names,
+                filament_name   =   filament_name,
+                outdir          =   plots_dir,
+                plot_format     =   plot_format,
+                show_points     =   False,
+            )
 
     # D-loops histograms
     histogram_triples = [
@@ -628,43 +642,42 @@ def _save_and_plot(
             if verbose:
                 print(f"[AGG] :: [INFO ] : Plotting {a}", flush=True)
             plot.plot_dloops_specs_histogram(
-                mat=m,
-                spec=s,
-                unit=u,
-                n_cells=n_cells,
-                filament_name=filament_name,
-                plots_dir=plots_dir,
-                plot_format=plot_format,
+                mat             = m,
+                spec            = s,
+                unit            = u,
+                n_cells         = n_cells,
+                filament_name   = filament_name,
+                plots_dir       = plots_dir,
+                plot_format     = plot_format,
             )
 
     # ECDF plots: one global + one per donor
     if "ecdf" in plots_list:
         # Global events
         plot.plot_ecdf_events(
-            ecdf_dict=ecdf_dict,
-            filament_name=filament_name,
-            outdir=plots_dir,
-            donor=None,
-            plot_format=plot_format,
+            ecdf_dict       = ecdf_dict,
+            filament_name   = filament_name,
+            outdir          = plots_dir,
+            donor           = None,
+            plot_format     = plot_format,
         )
 
         # Per-donor events
         for donor in donors_names:
             plot.plot_ecdf_events(
-                ecdf_dict=ecdf_dict,
-                filament_name=filament_name,
-                outdir=plots_dir,
-                donor=donor,
-                plot_format=plot_format,
+                ecdf_dict       = ecdf_dict,
+                filament_name   = filament_name,
+                outdir          = plots_dir,
+                donor           = donor,
+                plot_format     = plot_format,
             )
 
 
 def main(
-    simu_dir: str,
-    plot_format: str = "png",
-    log_scale: bool = True,
-    plots_list: list[str] | None = None,
-    verbose: bool = True
+    simu_dir    : str,
+    plot_format : str = "png",
+    log_scale   : bool = True,
+    verbose     : bool = True
 ) -> None:
     """
     Aggregate individual trajectories and statistics from a simulation run.
@@ -701,6 +714,7 @@ def main(
      aggr_bins_contacts,
      aggr_bins_contacts_dloops_only,
      aggr_4c_profiles,
+     aggr_4c_cis_ratio,
      df_stats,
      dloops_sizes,
      dloops_period,
@@ -710,8 +724,8 @@ def main(
      ) = _process_cells(cells_list, meta, buffers)
 
     _save_and_plot(
-        meta=meta,
-        totals=(
+        meta        =   meta,
+        totals      =   (
             aggr_dlc_dict,
             aggr_n_bp_homologous_dict,
             aggr_n_bp_associated,
@@ -719,6 +733,7 @@ def main(
             aggr_bins_contacts,
             aggr_bins_contacts_dloops_only,
             aggr_4c_profiles,
+            aggr_4c_cis_ratio,
             dloops_sizes,
             dloops_period,
             dloops_bins,
@@ -726,10 +741,10 @@ def main(
             df_dloops,
             ecdf_dict,
         ),
-        plots_list=plots_list,
-        plot_format=plot_format,
-        log_scale=log_scale,
-        verbose=verbose
+        plot_format = plot_format,
+        plots_list  = meta["plots_list"],
+        log_scale   = log_scale,
+        verbose     = verbose
     )
 
     elapsed = time.time() - start_time

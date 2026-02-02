@@ -155,7 +155,6 @@ class SimulationsOrchestrator:
 
         ag.main(
             simu_dir=simulation_dir,
-            plots_list=dataset["plots"]["aggr"]["list"],
             plot_format=dataset["plots"]["format"],
             verbose=self._verbose,
         )
