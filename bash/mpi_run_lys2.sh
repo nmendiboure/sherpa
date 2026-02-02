@@ -26,6 +26,7 @@ mpiexec --bind-to core --map-by core -np $CPU python3 $MAINPY run \
   -y $YAML \
   -o $OUTDIR \
   -A \
-  -P cells
+  -P cells \
+  -K
 
 
