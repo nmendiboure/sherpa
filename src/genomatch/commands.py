@@ -480,7 +480,7 @@ class AbstractCommand:
 class Aggregate(AbstractCommand):
     """
     Usage:
-        aggregate -s SIMU_DIR  [-f FORMAT] [-p PLOTS...] [--savez]
+        aggregate -s SIMU_DIR  [-f FORMAT] [--savez]
 
     Arguments:
         -s SIMU_DIR, --simu SIMU_DIR                        Path to the simu directory
@@ -488,13 +488,7 @@ class Aggregate(AbstractCommand):
     Options:
         -f FORMAT, --format FORMAT                          Format of the plots [default: png]
 
-        -p PLOTS, --plots PLOTS                             List of plots to generate [default: None]
-                                                            options :
-                                                                -   dlc_aggregated
-                                                                -   bins_contacts_aggregated
-                                                                -   bins_contacts_dloops_aggregated
-
-        --savez                                          Save aggregated data in .npz files [default: False]
+        --savez                                             Save aggregated data in .npz files [default: False]
     """
 
     def execute(self):
@@ -503,23 +497,15 @@ class Aggregate(AbstractCommand):
                 raise FileNotFoundError(f"Directory not found: {self.args['--simu']}")
             simu = self.args["--simu"]
 
-
-            if self.args["--plots"] is not None:
-                plots_list = self.args["--plots"]
-            else:
-                plots_list = []
-
             format_ = self.args["--format"]
         else:
-            simu, plots_list, format_, force = [None] * 5
+            simu, format_, force = [None] * 5
 
         simu = COMM.bcast(simu, root=0)
-        plots_list = COMM.bcast(plots_list, root=0)
         format_ = COMM.bcast(format_, root=0)
 
         ag.main(
             simu_dir=simu,
-            plots_list=plots_list,
             plot_format=format_
         )
 

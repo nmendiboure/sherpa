@@ -218,6 +218,8 @@ class Simu:
         t_points = np.linspace(t_start, t_end, 5, dtype=int)
         p_cis = np.array([0.9, 0.5, 0.3, 0.2, 0.15], dtype=float)
 
+        # Uncomment below to use constant cis probability (Not recommended)
+        # p_cis = np.array([0.5, 0.5, 0.5, 0.5, 0.5], dtype=float)
 
         # Exponential decay model
         def exp_model(t_, alpha_, lambd_, beta_):
