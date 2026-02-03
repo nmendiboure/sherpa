@@ -609,8 +609,8 @@ def process_single_uid(
                 n_d_evt = int(np.count_nonzero(d_mask))
 
                 p_d_evt = clip01(safe_div(n_d_evt, n_events))
-                rec[f"{d_key}_global__dloop__event_frac__d_key__raw__rate"] = p_d_evt
-                rec[f"{d_key}_global__dloop__event_frac__d_key__raw__logit"] = safe_logit(p_d_evt, eps=eps_evt)
+                rec[f"{d_key}_global__dloop__event_frac__raw__rate"] = p_d_evt
+                rec[f"{d_key}_global__dloop__event_frac__raw__logit"] = safe_logit(p_d_evt, eps=eps_evt)
 
                 if size_evt is not None and n_d_evt > 0:
                     size_d_evt = size_evt[d_mask]
@@ -941,11 +941,11 @@ def main(
 
 
 if __name__ == "__main__":
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026-C/2026-01-27-14-14-14"
+    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/jan-sobol/2026-01-M"
 
     OUTPUT_DIR = None
 
-    DO_HEATMAPS = False
+    DO_HEATMAPS = True
     PAIRS_TO_PLOT = [
         ("kon", "koff1"),
         ("kon", "kext"),
