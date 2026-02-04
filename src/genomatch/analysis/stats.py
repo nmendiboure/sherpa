@@ -7,6 +7,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
+import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -15,6 +16,8 @@ from tqdm import tqdm
 
 import genomatch.analysis.loader as loader
 import genomatch.utils as utils
+
+mpl.rcParams.update(utils.MPL_CARLITO_FONT)
 
 # ---------------------------------------------------------------------
 # Key metrics (phase-structured, then flattened)
@@ -941,11 +944,11 @@ def main(
 
 
 if __name__ == "__main__":
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026-C/2026-01-27-14-14-14"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026-C/2026-02-04-M"
 
     OUTPUT_DIR = None
 
-    DO_HEATMAPS = False
+    DO_HEATMAPS = True
     PAIRS_TO_PLOT = [
         ("kon", "koff1"),
         ("kon", "kext"),
@@ -962,8 +965,8 @@ if __name__ == "__main__":
     main(
         batch_dir=BATCH_DIR,
         output_dir=OUTPUT_DIR,
-        n_threads=12,
-        figure_format="png",
+        n_threads=24,
+        figure_format="pdf",
         do_heatmaps=DO_HEATMAPS,
         pairs_to_plot=PAIRS_TO_PLOT,
         heatmap_dpi=200,
