@@ -2,6 +2,7 @@ import os
 from collections import Counter
 from os.path import join
 
+import matplotlib as mpl
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 import numpy as np
@@ -10,6 +11,10 @@ from matplotlib.colors import to_rgb
 from matplotlib.gridspec import GridSpec
 from numpy import load as np_load
 from numpy.lib.npyio import NpzFile
+
+from genomatch.utils import MPL_CARLITO_FONT
+mpl.rcParams.update(MPL_CARLITO_FONT)
+
 
 
 DEFAULT_COLOR_SCALE = 'YlOrBr'

@@ -272,7 +272,7 @@ def _run_one_metric(
 
     n_pdp1d: int      = 9
     n_pdp2d: int      = 6
-    n_pdp1d_shap: int = 3
+    n_pdp1d_shap: int = 5
     top_1d: list[str] = list(order[:n_pdp1d])  # ranked features from RF
     top_2d: list[str] = list(order[:n_pdp2d])  # keep 2D small for readability
     log_feats = list(log_params) if log_params is not None else None

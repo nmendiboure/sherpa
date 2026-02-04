@@ -3,6 +3,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import matplotlib.pyplot as plt
+import matplotlib as mpl
+
 import numpy as np
 import pandas as pd
 from matplotlib.colors import PowerNorm
@@ -13,6 +15,11 @@ try:
     import shap
 except ImportError:
     shap = None
+
+
+from genomatch.utils import MPL_CARLITO_FONT
+mpl.rcParams.update(MPL_CARLITO_FONT)
+
 
 # ============================================================================
 # Plotting helpers for Random Forest model analysis:
@@ -25,19 +32,19 @@ except ImportError:
 
 def plot_shap_pdp_overlay(
     *,
-    model: Any,
-    X: pd.DataFrame,
-    metric: str,
-    outpath: str | Path,
-    ranked_features: Sequence[str],
-    top_k: int = 3,
-    shap_sample: Optional[int] = 2000,
-    log_features: Optional[Sequence[str]] = None,          # columns stored as log10 in X
-    grid_resolution: int = 80,
-    min_unique: int = 2,
-    discrete_groups: Optional[List[List[str]]] = None,
-    title: Optional[str] = None,
-    dpi: int = 350,
+    model               : Any,
+    X                   : pd.DataFrame,
+    metric              : str,
+    outpath             : str | Path,
+    ranked_features     : Sequence[str],
+    top_k               : int = 3,
+    shap_sample         : Optional[int] = 2000,
+    log_features        : Optional[Sequence[str]] = None,          # columns stored as log10 in X
+    grid_resolution     : int = 80,
+    min_unique          : int = 2,
+    discrete_groups     : Optional[List[List[str]]] = None,
+    title               : Optional[str] = None,
+    dpi                 : int = 300,
 ) -> None:
     """
     One single figure (publication-friendly, sober):
