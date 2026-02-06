@@ -9,10 +9,12 @@ import numpy as np
 from matplotlib.colors import BoundaryNorm, ListedColormap
 from matplotlib.colors import to_rgb
 from matplotlib.gridspec import GridSpec
+from matplotlib.ticker import MultipleLocator, FormatStrFormatter
 from numpy import load as np_load
 from numpy.lib.npyio import NpzFile
 
 from genomatch.utils import MPL_CARLITO_FONT
+
 mpl.rcParams.update(MPL_CARLITO_FONT)
 
 
@@ -33,6 +35,7 @@ def plot_4c_profiles(
     cis_ratio_arr   : np.ndarray,
     hours           : list[int],
     filament_name   : str,
+    n_cells         : int,
     bins            : list[str],
     outdir          : str,
     plot_format     : str = "png",
@@ -44,6 +47,12 @@ def plot_4c_profiles(
     """
     Plot stacked 4C-like profiles (one panel per time point) sharing the same X axis,
     plus a single chromosome color strip at the bottom.
+
+    Right column: cis ratio distribution per time point.
+      - Gray violin: distribution across contacting cells (finite values; keeps 0.0).
+      - Red: median + IQR (offset left).
+      - Green: mean ± SD (offset right).
+      - n = number of contacting cells (finite cis ratios).
     """
 
     profiles = np.asarray(profiles_arr, dtype=float)
@@ -71,19 +80,18 @@ def plot_4c_profiles(
     n_bins = min(profiles.shape[1], len(bins))
     x = np.arange(n_bins)
 
-    # Figure: 2 columns
+    # Figure: 2 columns (profiles + cis ratio)
     fig = plt.figure(figsize=(width, height), dpi=dpi)
-
     gs = fig.add_gridspec(
         nrows=n_panels + 1, ncols=2,
         height_ratios=[1] * n_panels + [0.08],
-        width_ratios=[16, 2],
+        width_ratios=[16, 2.6],
         hspace=0.08,
-        wspace=0.08
+        wspace=0.10
     )
-    # Create axes
+
     axes_profile = []
-    axes_ratio = []
+    axes_ratio   = []
 
     for i in range(n_panels):
         ax = fig.add_subplot(gs[i, 0], sharex=axes_profile[0] if axes_profile else None)
@@ -96,11 +104,8 @@ def plot_4c_profiles(
         axes_ratio.append(axr)
 
     ax_chrbar = fig.add_subplot(gs[n_panels, 0], sharex=axes_profile[0])
-
-    # bottom-right cell: turn off
-    ax_empty = fig.add_subplot(gs[n_panels, 1])
+    ax_empty  = fig.add_subplot(gs[n_panels, 1])
     ax_empty.set_axis_off()
-
 
     # ---- Prepare log-safe 4C profiles ----
     arrs_safe = []
@@ -115,10 +120,24 @@ def plot_4c_profiles(
         arr_safe = np.where(finite_mask, arr, eps)
         arrs_safe.append(arr_safe)
 
+    # ---- Common y-limits for all 4C profiles (log scale) ----
+    all_4c_vals = np.concatenate(arrs_safe)
+
+    finite_pos = all_4c_vals[np.isfinite(all_4c_vals) & (all_4c_vals > 0)]
+    if finite_pos.size == 0:
+        y4c_min, y4c_max = 1e-12, 1.0
+    else:
+        y4c_min = finite_pos.min()
+        y4c_max = finite_pos.max()
+
+    # Add log-friendly margins
+    y4c_min *= 0.8
+    y4c_max *= 1.2
+
     # ---- Plot 4C panels ----
     for ax, arr_safe, h in zip(axes_profile, arrs_safe, hours):
         if show_points:
-            ax.scatter(x, arr_safe, s=8, color="blue", alpha=0.7)
+            ax.scatter(x, arr_safe, s=8, color="blue", alpha=0.7, linewidths=0)
         ax.plot(x, arr_safe, linewidth=1.2, color="blue")
 
         ax.set_yscale("log")
@@ -133,10 +152,12 @@ def plot_4c_profiles(
             fontsize=16, fontweight="bold", color="blue"
         )
 
-    fig.text(0.02, 0.5, "Contact frequency (log10)", rotation=90, va="center", fontsize=20)
-    axes_profile[0].set_title(f"4C-like profiles — {filament_name}", fontsize=24, pad=10)
+        ax.set_ylim(y4c_min, y4c_max)
 
-    # ---- Chromosome color strip (same logic as your code) ----
+    fig.text(0.02, 0.5, "Contact frequency (log10)", rotation=90, va="center", fontsize=20)
+    axes_profile[0].set_title(f"4C-like profiles  •  {filament_name}  •  {n_cells} Cells", fontsize=24, pad=10)
+
+    # ---- Chromosome color strip ----
     x_colors = []
     chr_ticks = []
     chr_ticks_pos = []
@@ -161,11 +182,10 @@ def plot_4c_profiles(
     chr_ticks_pos.append((n_bins + chr_start) / 2)
 
     def hex_to_rgb(h):
-        h = h.lstrip('#')
+        h = h.lstrip("#")
         return [int(h[i:i+2], 16) / 255.0 for i in (0, 2, 4)]
 
     rgb_colors = np.array([hex_to_rgb(c) for c in x_colors]).reshape((1, n_bins, 3))
-
     ax_chrbar.imshow(rgb_colors, aspect="auto", extent=[0, n_bins, 0, 1])
     ax_chrbar.set_yticks([])
     ax_chrbar.set_xlim(0, n_bins)
@@ -180,85 +200,91 @@ def plot_4c_profiles(
         lbl.set_fontweight("bold")
 
     ax_chrbar.tick_params(axis="x", length=0)
-
     axes_profile[0].set_xlim(0, n_bins)
 
-    # ---- Right column: cis_ratio dot clouds (exclude zeros) ----
-    # We show a vertical distribution at x=0 with jitter; median as a thick marker.
-    all_vals = cis_ratio[np.isfinite(cis_ratio)]
-    if all_vals.size == 0:
-        # Nothing to plot; still make the axes look clean
-        for axr in axes_ratio:
+    # ---- Right column: cis ratio (merged summaries on the same violin) ----
+    # Keep 0.0 (100% trans), exclude only NaNs (no-contact cells).
+    ymin, ymax = -0.05, 1.0
+
+    # offsets for summaries
+    x_med  = -0.22   # red: median + IQR (left)
+    x_mean = +0.22   # green: mean ± SD (right)
+    cap_w  = 0.12    # cap half-width
+
+    for axr, vals in zip(axes_ratio, cis_ratio):
+        v = vals[np.isfinite(vals)]
+        if v.size == 0:
             axr.set_axis_off()
-    else:
-        vmin = float(np.min(all_vals))
-        vmax = float(np.max(all_vals))
-        if vmin == vmax:
-            # avoid degenerate limits
-            vmin *= 0.9
-            vmax *= 1.1
+            continue
 
-        for axr, vals, h in zip(axes_ratio, cis_ratio, hours):
-            v = vals[np.isfinite(vals)]
-            if v.size == 0:
-                axr.set_axis_off()
-                continue
+        v_sorted = np.sort(v)
+        n_contact_cells = v_sorted.size
 
-            # --- Violin plot (distribution at x = 0) ---
-            v_sorted = np.sort(v)
+        # violin at x=0
+        vp = axr.violinplot(
+            [v_sorted],
+            positions=[0.0],
+            widths=0.8,
+            showmeans=False,
+            showmedians=False,
+            showextrema=False,
+        )
+        for body in vp["bodies"]:
+            body.set_facecolor("0.7")
+            body.set_edgecolor("black")
+            body.set_linewidth(0.8)
+            body.set_alpha(0.9)
 
-            vp = axr.violinplot(
-                [v_sorted],
-                positions=[0.0],
-                widths=0.8,
-                showmeans=False,
-                showmedians=False,
-                showextrema=False,
-            )
+        # red: median + IQR (left)
+        q25, q50, q75 = np.quantile(v_sorted, [0.25, 0.5, 0.75])
+        axr.vlines(x_med, q25, q75, linewidth=2.0, color="red")
+        axr.hlines([q25, q75], x_med - cap_w, x_med + cap_w, linewidth=2.0, color="red")
+        axr.scatter([x_med], [q50], s=40, color="red", zorder=3)
 
-            # Violin styling (sober, paper-ready)
-            for body in vp["bodies"]:
-                body.set_facecolor("0.7")  # light gray
-                body.set_edgecolor("black")
-                body.set_linewidth(0.8)
-                body.set_alpha(0.9)
+        # green: mean ± SD (right)
+        mean = float(np.mean(v_sorted))
+        std  = float(np.std(v_sorted))
+        axr.vlines(x_mean, max(0., mean - std), mean + std, linewidth=2.0, color="green")
+        axr.hlines([max(0., mean - std), mean + std], x_mean - cap_w, x_mean + cap_w, linewidth=2.0, color="green")
+        axr.scatter([x_mean], [mean], s=36, color="green", zorder=3)
 
-            # # Summary statistics — pick ONE style (recommended: median + IQR)
-            q25, q50, q75 = np.quantile(v_sorted, [0.25, 0.5, 0.75])
-            axr.hlines([q25, q75], -0.25, 0.25, linewidth=2.0, color="red")
-            axr.vlines(0.0, q25, q75, linewidth=2.0, color="red")
-            axr.scatter([0.0], [q50], s=45, color="red", zorder=3)
+        # cosmetics
+        axr.set_ylim(ymin, ymax)
+        axr.set_xlim(-0.7, 0.7)
+        axr.set_xticks([])
+        axr.tick_params(axis="x", bottom=False, labelbottom=False)
+        axr.yaxis.set_major_locator(MultipleLocator(0.1))
+        axr.yaxis.set_major_formatter(FormatStrFormatter("%.1f"))
+        axr.grid(True, axis="y", color="lightgray", alpha=0.4)
 
-            # Alternative (comment out the block above if you prefer mean ± SD)
-            # mean = float(np.mean(v_sorted))
-            # std  = float(np.std(v_sorted))
-            # axr.axhline(mean, linewidth=2.0, color="red")
-            # axr.hlines([mean - std, mean + std], -0.25, 0.25, linewidth=2.0, color="red")
-            # axr.scatter([0.0], [mean], s=45, color="red", zorder=3)
+        axr.text(
+            0.98, 0.98,
+            f"n = {n_contact_cells}",
+            transform=axr.transAxes,
+            ha="right", va="top",
+            fontsize=11,
+            color="black"
+        )
 
-            # Cosmetics
-            axr.set_xlim(-0.7, 0.7)
-            axr.set_xticks([])
-            axr.tick_params(axis="x", bottom=False, labelbottom=False)
-            axr.grid(True, axis="y", color="lightgray", alpha=0.4)
+    # compact titles + legend text
+    axes_ratio[0].set_title("cis ratio", fontsize=14, pad=12)
+    fig.text(
+        0.84, 0.915,
+        "median + IQR",
+        ha="right", va="bottom",
+        fontsize=12,
+        color="red",
+        fontweight="bold"
+    )
+    fig.text(
+        0.85, 0.915,
+        " mean ± SD",
+        ha="left", va="bottom",
+        fontsize=12,
+        color="green",
+        fontweight="bold"
+    )
 
-            axr.text(
-                0.98, 0.98,
-                f"n = {v_sorted.size}",
-                transform=axr.transAxes,
-                ha="right", va="top",
-                fontsize=11,
-                color="black"
-            )
-
-            # optional right column title only once
-            # (keep it minimal: first axis only)
-        axes_ratio[0].set_title("cis ratio", fontsize=14, pad=6)
-
-        # Only show y tick labels on the middle or first ratio axis? (paper-clean)
-        # Here: show on all for readability; if you want cleaner, uncomment next lines:
-        # for axr in axes_ratio[1:]:
-        #     axr.tick_params(axis="y", labelleft=False)
 
     # Save
     fname = f"{filament_name}_4c_profiles_stacked.{plot_format}"
