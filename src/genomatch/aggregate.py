@@ -321,12 +321,12 @@ def _process_cells(cells_list, meta, buffers):
         aggr_bins_contacts             += npz_traj["bins_contacts"]
         aggr_bins_contacts_dloops_only += npz_traj["bins_contacts_dloops_only"]
 
-        for ii_hour, (hour, span) in enumerate(zip(meta["step_4c_hour"], step_4c_span)):
+        for ii_span, span in enumerate(step_4c_span):
             avg_tot_h                       = npz_traj["bins_contacts"][span, :].mean(axis=0)
             n_tot_h                         = avg_tot_h.sum()
             n_cis_h                         = avg_tot_h[cis_bins_ids].sum()
-            rate_cis_h                      = n_cis_h / n_tot_h if n_tot_h > 0 else 0.0
-            aggr_4c_cis_ratio[ii_hour, c]   = rate_cis_h
+            rate_cis_h                      = n_cis_h / n_tot_h if n_tot_h > 0 else np.nan
+            aggr_4c_cis_ratio[ii_span, c]   = rate_cis_h
 
         # ---------- Load summary stats ----------
         yaml_stats_path = join(stats_dir, f"{filament_name}_summary_cell_{c}.yaml")
@@ -626,6 +626,7 @@ def _save_and_plot(
                 hours           =   meta["step_4c_hour"],
                 bins            =   bins_names,
                 filament_name   =   filament_name,
+                n_cells         =   n_cells,
                 outdir          =   plots_dir,
                 plot_format     =   plot_format,
                 show_points     =   False,
