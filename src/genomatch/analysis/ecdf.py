@@ -1027,7 +1027,7 @@ if __name__ == "__main__":
     import genomatch.analysis.loader as loader
 
     # 1) Point this to your batch directory
-    BATCH_DIR = Path("/home/adminico/Documents/projects-data/genomatch/HPC/kon-koff1-kext/2025-12-08-15-42-33").expanduser()
+    BATCH_DIR = Path("/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/2026-01-28-11-40-25").expanduser()
 
     OUTPUT_DIR = BATCH_DIR / "analysis" / "ecdf"
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -1053,7 +1053,7 @@ if __name__ == "__main__":
     FIXED_PARAMS: Dict[str, Union[float, Tuple[float, float]]] = {
         # "kext": 0.64,
         # "kext": 0.8,
-        "kext": (0.64, 0.80),
+        # "kext": (0.64, 0.80),
     }
 
     # 4) Univariate ECDF analysis
@@ -1085,7 +1085,7 @@ if __name__ == "__main__":
         delta_event_keys=DELTA_EVENTS_KEYS,
         params_of_interest=PARAMS_OF_INTEREST,
         fractions=FRACTIONS,
-        n_param_bins=4,
+        n_param_bins=8,
         fixed_params=FIXED_PARAMS,
         dpi=200,
     )
