@@ -185,7 +185,7 @@ def plot_4c_profiles(
 
     # ---- Right column: cis_ratio dot clouds (exclude zeros) ----
     # We show a vertical distribution at x=0 with jitter; median as a thick marker.
-    all_vals = cis_ratio[np.isfinite(cis_ratio) & (cis_ratio > 0)]
+    all_vals = cis_ratio[np.isfinite(cis_ratio)]
     if all_vals.size == 0:
         # Nothing to plot; still make the axes look clean
         for axr in axes_ratio:
@@ -199,62 +199,52 @@ def plot_4c_profiles(
             vmax *= 1.1
 
         for axr, vals, h in zip(axes_ratio, cis_ratio, hours):
-            v = vals[np.isfinite(vals) & (vals > 0)]
+            v = vals[np.isfinite(vals)]
             if v.size == 0:
                 axr.set_axis_off()
                 continue
 
-            n_pos_cells = v.size
+            # --- Violin plot (distribution at x = 0) ---
+            v_sorted = np.sort(v)
 
-            # --- Beeswarm (density-aware stacking) ---
-            # 1) discretize y (controls how "packed" points are vertically)
-            y_step = 0.01  # for cis_ratio in [0,1]; try 0.005 if you have many points
-            yq = np.round(v / y_step) * y_step
+            vp = axr.violinplot(
+                [v_sorted],
+                positions=[0.0],
+                widths=0.8,
+                showmeans=False,
+                showmedians=False,
+                showextrema=False,
+            )
 
-            # 2) stable order (nice visuals)
-            order = np.argsort(yq)
-            yq = yq[order]
-            v_sorted = v[order]
+            # Violin styling (sober, paper-ready)
+            for body in vp["bodies"]:
+                body.set_facecolor("0.7")  # light gray
+                body.set_edgecolor("black")
+                body.set_linewidth(0.8)
+                body.set_alpha(0.9)
 
-            # 3) assign symmetric x offsets per y-bin
-            dx = 0.06  # horizontal spacing between neighbors in the same y-bin
-            xpos = np.zeros_like(v_sorted)
-
-            # count how many points already placed in each y-bin
-            counts = {}
-            for i, yb in enumerate(yq):
-                k = counts.get(yb, 0)
-                # symmetric stacking: 0, +1, -1, +2, -2, ...
-                if k == 0:
-                    s = 0
-                else:
-                    m = (k + 1) // 2
-                    s = m if (k % 2 == 1) else -m
-                xpos[i] = s * dx
-                counts[yb] = k + 1
-
-            # 4) de-quantize so it doesn't form vertical stripes (THIS is what you're missing)
-            rng = np.random.default_rng(0)
-            xpos = xpos + (rng.random(xpos.size) - 0.5) * dx * 0.25
-
-            axr.scatter(xpos, v_sorted, s=18, color="black", alpha=0.85, linewidths=0)
-
-            # Median + IQR in red (clean)
+            # # Summary statistics — pick ONE style (recommended: median + IQR)
             q25, q50, q75 = np.quantile(v_sorted, [0.25, 0.5, 0.75])
-            axr.axhline(q50, linewidth=2.0, color="red")
-            axr.hlines([q25, q75], -0.18, 0.18, linewidth=2.0, color="red")
+            axr.hlines([q25, q75], -0.25, 0.25, linewidth=2.0, color="red")
             axr.vlines(0.0, q25, q75, linewidth=2.0, color="red")
             axr.scatter([0.0], [q50], s=45, color="red", zorder=3)
 
+            # Alternative (comment out the block above if you prefer mean ± SD)
+            # mean = float(np.mean(v_sorted))
+            # std  = float(np.std(v_sorted))
+            # axr.axhline(mean, linewidth=2.0, color="red")
+            # axr.hlines([mean - std, mean + std], -0.25, 0.25, linewidth=2.0, color="red")
+            # axr.scatter([0.0], [mean], s=45, color="red", zorder=3)
+
             # Cosmetics
+            axr.set_xlim(-0.7, 0.7)
             axr.set_xticks([])
             axr.tick_params(axis="x", bottom=False, labelbottom=False)
             axr.grid(True, axis="y", color="lightgray", alpha=0.4)
-            axr.set_xlim(xpos.min() - 0.15, xpos.max() + 0.15)
 
             axr.text(
                 0.98, 0.98,
-                f"n = {n_pos_cells}",
+                f"n = {v_sorted.size}",
                 transform=axr.transAxes,
                 ha="right", va="top",
                 fontsize=11,
