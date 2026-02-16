@@ -418,6 +418,123 @@ def plot_tfrac_vs_param_bins(
     fig.savefig(out_path)
     plt.close(fig)
 
+def plot_tfrac_vs_param_bins_grid(
+    *,
+    df_bins: pd.DataFrame,
+    bins: List["ParamBin"],
+    t_cols: Sequence[str],
+    param: str,
+    event_label: str,
+    out_path: str,
+    dpi: int = 200,
+) -> None:
+    """
+    Grid version of plot_tfrac_vs_param_bins:
+      - 1 row x len(t_cols) columns (e.g. t10, t25, t50)
+      - median + IQR error bars per bin_index
+      - X axis = bin labels (ranges), only shown on bottom row (here it's the only row)
+      - Y label only on the left panel
+      - sharey across panels
+    """
+    if df_bins.empty:
+        return
+    if "bin_index" not in df_bins.columns:
+        return
+
+    # keep only existing t_cols
+    t_cols = [c for c in t_cols if c in df_bins.columns]
+    if not t_cols:
+        return
+
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+
+    # Determine which bin indices are actually present (and safe for bins list)
+    present = sorted(pd.unique(df_bins["bin_index"].dropna()).astype(int).tolist())
+    present = [i for i in present if 0 <= i < len(bins)]
+    if not present:
+        return
+
+    # X positions and labels (same for all panels)
+    x = np.arange(len(present))
+    x_labels = [bins[i].label for i in present]
+
+    # Shared Y limits computed across all t_cols
+    y_all = []
+    for t_col in t_cols:
+        vals = pd.to_numeric(df_bins[t_col], errors="coerce").to_numpy()
+        vals = vals[np.isfinite(vals)]
+        if vals.size:
+            y_all.append(vals)
+    if not y_all:
+        return
+    y_all = np.concatenate(y_all)
+    ymin, ymax = float(np.min(y_all)), float(np.max(y_all))
+
+    n = len(t_cols)
+    fig, axes = plt.subplots(
+        1, n,
+        figsize=(6.2 * n, 4.2),
+        dpi=dpi,
+        sharey=True,
+        squeeze=False,
+    )
+    axes = axes[0]
+
+    for j, t_col in enumerate(t_cols):
+        ax = axes[j]
+
+        # Group by bin_index exactly like your single-panel function
+        grp = df_bins.groupby("bin_index", observed=True)[t_col]
+        median = grp.median()
+        q25 = grp.quantile(0.25)
+        q75 = grp.quantile(0.75)
+
+        # Align to 'present' bins, fill missing with NaN
+        med = np.array([median.get(i, np.nan) for i in present], dtype=float)
+        q1  = np.array([q25.get(i, np.nan) for i in present], dtype=float)
+        q3  = np.array([q75.get(i, np.nan) for i in present], dtype=float)
+
+        # yerr expects distances
+        err_low  = med - q1
+        err_high = q3 - med
+
+        # mask NaNs so matplotlib doesn't freak out
+        ok = np.isfinite(med) & np.isfinite(err_low) & np.isfinite(err_high)
+
+        if not np.any(ok):
+            ax.text(0.5, 0.5, "No data", ha="center", va="center", fontsize=10)
+            ax.set_xticks([])
+            ax.set_title(t_col, fontsize=11)
+            continue
+
+        ax.errorbar(
+            x[ok],
+            med[ok],
+            yerr=[err_low[ok], err_high[ok]],
+            fmt="o-",
+            capsize=3,
+        )
+
+        ax.set_title(t_col, fontsize=11)
+        ax.grid(alpha=0.2)
+        ax.set_ylim(ymin, ymax)
+
+        # X ticks/labels: only bottom row (here it's the only row)
+        ax.set_xticks(x)
+        ax.set_xticklabels(x_labels, rotation=20, ha="right", fontsize=8)
+        ax.set_xlabel(f"{param} range")
+
+        # Y label only on left panel
+        if j == 0:
+            ax.set_ylabel("t (simulation steps)")
+        else:
+            ax.tick_params(axis="y", labelleft=False)
+
+    fig.suptitle(f"{event_label}\nBinned t-fractions vs {param} range", fontsize=12)
+    fig.tight_layout()
+    fig.savefig(out_path)
+    plt.close(fig)
+
 
 def plot_logparam_vs_tfrac_scatter(
     df_bins: pd.DataFrame,
@@ -448,6 +565,106 @@ def plot_logparam_vs_tfrac_scatter(
     ax.set_title(f"{event_label}\nlog10({param}) vs {t_col}", fontsize=11)
     ax.grid(alpha=0.2)
 
+    fig.tight_layout()
+    fig.savefig(out_path)
+    plt.close(fig)
+
+def plot_logparam_vs_tfrac_scatter_grid(
+    df: pd.DataFrame,
+    *,
+    param: str,
+    t_cols: Sequence[str],
+    event_label: str,
+    out_path: str,
+    dpi: int = 200,
+) -> None:
+    """
+    One figure: 1 row x len(t_cols) columns.
+    X axis: raw param values, displayed in LOG scale.
+    Y axis: tXX (simulation steps).
+    """
+
+    if df.empty:
+        return
+
+    keep_cols = [param] + list(t_cols)
+    for c in keep_cols:
+        if c not in df.columns:
+            return
+
+    df2 = df[keep_cols].copy()
+    df2[param] = pd.to_numeric(df2[param], errors="coerce")
+    df2 = df2.dropna(subset=[param])
+    if df2.empty:
+        return
+
+    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
+
+    # Global limits for consistency across panels
+    x_global = df2[param].values.astype(float)
+    x_global = x_global[np.isfinite(x_global) & (x_global > 0)]
+    if x_global.size == 0:
+        return
+
+    xmin, xmax = x_global.min(), x_global.max()
+
+    # Y global limits (only finite)
+    y_vals_all = []
+    for t_col in t_cols:
+        if t_col in df2.columns:
+            y_tmp = pd.to_numeric(df2[t_col], errors="coerce").values
+            y_tmp = y_tmp[np.isfinite(y_tmp)]
+            if y_tmp.size:
+                y_vals_all.append(y_tmp)
+    if not y_vals_all:
+        return
+
+    y_all = np.concatenate(y_vals_all)
+    ymin, ymax = y_all.min(), y_all.max()
+
+    n = len(t_cols)
+    fig, axes = plt.subplots(
+        1, n,
+        figsize=(4.5 * n, 4),
+        dpi=dpi,
+        sharey=True,
+        squeeze=False
+    )
+    axes = axes[0]
+
+    for j, t_col in enumerate(t_cols):
+        ax = axes[j]
+        sub = df2[[param, t_col]].copy()
+        sub[t_col] = pd.to_numeric(sub[t_col], errors="coerce")
+        sub = sub.dropna(subset=[t_col])
+
+        if sub.empty:
+            ax.text(0.5, 0.5, "No data", ha="center", va="center", fontsize=10)
+            ax.set_xticks([])
+            ax.set_yticks([])
+            ax.set_title(t_col, fontsize=11)
+            continue
+
+        x = sub[param].to_numpy(dtype=float)
+        y = sub[t_col].to_numpy(dtype=float)
+
+        ax.scatter(x, y, s=18, alpha=0.7)
+
+        # ---- LOG SCALE HERE ----
+        ax.set_xscale("log")
+        ax.set_xlim(xmin, xmax)
+        ax.set_ylim(ymin, ymax)
+
+        ax.set_title(t_col, fontsize=11)
+        ax.set_xlabel(param)
+        ax.grid(alpha=0.25, which="both")
+
+        if j == 0:
+            ax.set_ylabel("t (simulation steps)")
+        else:
+            ax.tick_params(axis="y", labelleft=False)
+
+    fig.suptitle(f"{event_label}\n{param} vs t-fractions", fontsize=12)
     fig.tight_layout()
     fig.savefig(out_path)
     plt.close(fig)
@@ -739,30 +956,30 @@ def run_univariate_ecdf_analysis(
                 dpi=dpi,
             )
 
-            # For each tXX: one bins plot + one scatter plot (flat filenames)
-            for frac in fractions:
-                t_col = _tcol_from_fraction(frac)
+            t_cols = [_tcol_from_fraction(float(f)) for f in fractions]
+            out_tfrac_bins_grid = out_dir / f"tfrac_bins_{param}_grid.png"
 
-                out_tfrac_bins = out_dir / f"tfrac_bins_{param}_{t_col}.png"
-                plot_tfrac_vs_param_bins(
-                    df_bins=df_bins,
-                    bins=bins,
-                    t_col=t_col,
-                    param=param,
-                    event_label=event_label,
-                    out_path=str(out_tfrac_bins),
-                    dpi=dpi,
-                )
+            plot_tfrac_vs_param_bins_grid(
+                df_bins=df_bins,
+                bins=bins,
+                t_cols=t_cols,
+                param=param,
+                event_label=event_label,
+                out_path=str(out_tfrac_bins_grid),
+                dpi=dpi,
+            )
 
-                out_scatter = out_dir / f"tfrac_scatter_{param}_{t_col}.png"
-                plot_logparam_vs_tfrac_scatter(
-                    df_bins=df_bins,
-                    t_col=t_col,
-                    param=param,
-                    event_label=event_label,
-                    out_path=str(out_scatter),
-                    dpi=dpi,
-                )
+            # ---- One single scatter figure for all t-fractions (raw param values) ----
+            out_scatter_grid = out_dir / f"tfrac_scatter_{param}_grid.png"
+            plot_logparam_vs_tfrac_scatter_grid(
+                df=df_bins,
+                param=param,
+                t_cols=t_cols,
+                event_label=event_label,
+                out_path=str(out_scatter_grid),
+                dpi=dpi,
+            )
+
 
     # ------------------------------------------------------------------
     # ECDF-level DELTAS (optional)
@@ -1123,30 +1340,30 @@ if __name__ == "__main__":
     ]
     FRACTIONS = (0.1, 0.25, 0.5)  # t10 and t50
 
-    # run_univariate_ecdf_analysis(
-    #     all_ecdf=all_ecdf,
-    #     meta=meta,
-    #     df_params=df_params,
-    #     output_dir=OUTPUT_DIR,
-    #     event_keys=EVENT_KEYS,
-    #     delta_event_keys=DELTA_EVENTS_KEYS,
-    #     params_of_interest=PARAMS_OF_INTEREST,
-    #     fractions=FRACTIONS,
-    #     n_param_bins=8,
-    #     fixed_params=FIXED_PARAMS,
-    #     dpi=200,
-    # )
-
-    # 5) Bivariate interaction analysis: kon × koff1 as a GRID (events x t-fractions)
-    run_bivariate_grid(
+    run_univariate_ecdf_analysis(
         all_ecdf=all_ecdf,
         meta=meta,
         df_params=df_params,
         output_dir=OUTPUT_DIR,
         event_keys=EVENT_KEYS,
-        param_x="kon",
-        param_y="koff1",
+        delta_event_keys=DELTA_EVENTS_KEYS,
+        params_of_interest=PARAMS_OF_INTEREST,
         fractions=FRACTIONS,
+        n_param_bins=8,
         fixed_params=FIXED_PARAMS,
         dpi=200,
     )
+
+    # # 5) Bivariate interaction analysis: kon × koff1 as a GRID (events x t-fractions)
+    # run_bivariate_grid(
+    #     all_ecdf=all_ecdf,
+    #     meta=meta,
+    #     df_params=df_params,
+    #     output_dir=OUTPUT_DIR,
+    #     event_keys=EVENT_KEYS,
+    #     param_x="kon",
+    #     param_y="koff1",
+    #     fractions=FRACTIONS,
+    #     fixed_params=FIXED_PARAMS,
+    #     dpi=200,
+    # )
