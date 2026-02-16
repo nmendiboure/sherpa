@@ -885,77 +885,183 @@ def run_univariate_ecdf_analysis(
                     dpi=dpi,
                 )
 
-def run_bivariate_interaction(
+def run_bivariate_grid(
     all_ecdf: Dict[int, Dict[str, np.ndarray]],
     meta: Dict,
     df_params: pd.DataFrame,
     output_dir: Path,
-    event_key: str,
+    *,
+    event_keys: Sequence[str],
     param_x: str,
     param_y: str,
-    fixed_params: Dict[str, Union[float, Tuple[float, float]]],
-    target_fraction: float = 0.5,
+    fractions: Sequence[float] = (0.1, 0.25, 0.5),
+    fixed_params: Optional[Dict[str, Union[float, Tuple[float, float]]]] = None,
     dpi: int = 200,
 ) -> None:
     """
-    Direct 2D interaction analysis: t_fraction over raw (param_x, param_y) values.
-
+    Grid of bivariate heatmaps:
+      - rows: event_keys
+      - cols: t-fractions (t10, t25, t50, ...)
+    With a single shared colorbar across all panels.
+    Only left column has y-labels/ticklabels.
+    Only bottom row has x-ticklabels (rotated 90°) + x-label.
     """
+
     n_timepoints = int(meta.get("n_timepoints", 0))
+    if n_timepoints <= 0:
+        raise ValueError("meta['n_timepoints'] must be > 0")
+
+    fixed_params = fixed_params or {}
     root_out = Path(output_dir)
 
-    out_dir = _bivariate_dir(root_out, event_key)
+    # Output directory (grouped)
+    out_dir = root_out / "bivariate_grid" / f"{param_x}_x_{param_y}"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    ecdf_mat, used_uids = build_ecdf_matrix(
-        all_ecdf=all_ecdf,
-        key=event_key,
-        n_timepoints=n_timepoints,
-    )
-    if ecdf_mat.size == 0 or not used_uids:
-        print(f"[BIVARIATE] No ECDF data for event '{event_key}', skipping.")
+    # Prepare figure layout
+    n_rows = len(event_keys)
+    n_cols = len(fractions)
+    if n_rows == 0 or n_cols == 0:
+        print("[BIVARIATE_GRID] Nothing to plot.")
         return
 
-    t_col = _tcol_from_fraction(target_fraction)
-    df_tfrac = compute_tfractions_per_uid(
-        ecdf_mat=ecdf_mat,
-        used_uids=used_uids,
-        fractions=[target_fraction],
-    )
-
-    df = df_params.merge(df_tfrac, on="uid", how="inner")
-    df = filter_df_by_fixed_params(df, fixed_params)
-    df = df.replace({np.inf: np.nan, -np.inf: np.nan})
-
-    if df.empty:
-        print("[BIVARIATE] No simulations left after filtering, skipping.")
-        return
-
-    x_vals, y_vals, z_mat = build_tfrac_grid_direct(
-        df=df,
-        param_x=param_x,
-        param_y=param_y,
-        t_col=t_col,
-    )
-    if x_vals.size == 0 or y_vals.size == 0:
-        print("[BIVARIATE] Empty grid after grouping, skipping.")
-        return
-
-    event_label = event_key.replace("_", " ")
-    title = f"{event_label} – {t_col} over {param_x}, {param_y}"
-
-    out_heat = out_dir / f"heatmap_{param_x}_{param_y}_{t_col}.png"
-    plot_tfrac_heatmap(
-        x_vals=x_vals,
-        y_vals=y_vals,
-        z_mat=z_mat,
-        param_x=param_x,
-        param_y=param_y,
-        t_col=t_col,
-        title=title,
-        out_path=str(out_heat),
+    fig, axes = plt.subplots(
+        n_rows, n_cols,
+        figsize=(3.2 * n_cols + 1.2, 3.0 * n_rows),
         dpi=dpi,
+        squeeze=False,
     )
+
+    # We'll compute all Zs first to share colorbar bounds
+    panel_data = [[None for _ in range(n_cols)] for _ in range(n_rows)]
+    global_min = np.inf
+    global_max = -np.inf
+
+    # 1) Build all heatmaps (data only), track global vmin/vmax
+    for i_ev, event_key in enumerate(event_keys):
+        ecdf_mat, used_uids = build_ecdf_matrix(
+            all_ecdf=all_ecdf,
+            key=event_key,
+            n_timepoints=n_timepoints,
+        )
+        if ecdf_mat.size == 0 or not used_uids:
+            print(f"[BIVARIATE_GRID] No ECDF for {event_key}, row will be empty.")
+            continue
+
+        for j_f, frac in enumerate(fractions):
+            t_col = _tcol_from_fraction(float(frac))
+
+            df_tfrac = compute_tfractions_per_uid(
+                ecdf_mat=ecdf_mat,
+                used_uids=used_uids,
+                fractions=[float(frac)],
+            )
+
+            df = df_params.merge(df_tfrac, on="uid", how="inner")
+            df = filter_df_by_fixed_params(df, fixed_params)
+            df = df.replace({np.inf: np.nan, -np.inf: np.nan})
+
+            if df.empty:
+                continue
+
+            x_vals, y_vals, z_mat = build_tfrac_grid_direct(
+                df=df,
+                param_x=param_x,
+                param_y=param_y,
+                t_col=t_col,
+            )
+            if x_vals.size == 0 or y_vals.size == 0:
+                continue
+
+            # Track global min/max ignoring NaNs
+            finite = np.asarray(z_mat, dtype=float)
+            finite = finite[np.isfinite(finite)]
+            if finite.size:
+                global_min = min(global_min, float(finite.min()))
+                global_max = max(global_max, float(finite.max()))
+
+            panel_data[i_ev][j_f] = (x_vals, y_vals, z_mat, t_col)
+
+    if not np.isfinite(global_min) or not np.isfinite(global_max) or global_min == global_max:
+        print("[BIVARIATE_GRID] No finite values to plot (all NaNs?), skipping.")
+        plt.close(fig)
+        return
+
+    # 2) Render panels with shared vmin/vmax + single colorbar
+    last_im = None
+    for i_ev, event_key in enumerate(event_keys):
+        for j_f, frac in enumerate(fractions):
+            ax = axes[i_ev][j_f]
+            ax.set_facecolor("white")
+
+            pdata = panel_data[i_ev][j_f]
+            if pdata is None:
+                ax.text(0.5, 0.5, "No data", ha="center", va="center", fontsize=9)
+                ax.set_xticks([])
+                ax.set_yticks([])
+                continue
+
+            x_vals, y_vals, z_mat, t_col = pdata
+            Z = np.ma.masked_invalid(np.asarray(z_mat, dtype=float))
+
+            im = ax.imshow(
+                Z,
+                origin="lower",
+                aspect="auto",
+                interpolation="nearest",
+                vmin=global_min,
+                vmax=global_max,
+            )
+            last_im = im
+
+            # Titles: top row -> fraction, left col -> event
+            if i_ev == 0:
+                ax.set_title(t_col, fontsize=10)
+            if j_f == 0:
+                # Make the event label readable on the left
+                ax.set_ylabel(event_key.replace("_", " "), fontsize=9)
+
+            # ticks positions
+            ax.set_xticks(np.arange(x_vals.size))
+            ax.set_yticks(np.arange(y_vals.size))
+
+            # Y ticklabels only on left column
+            if j_f == 0:
+                ax.set_yticklabels([format_float(v) for v in y_vals], fontsize=8)
+            else:
+                ax.set_yticklabels([])
+                ax.tick_params(axis="y", length=0)
+
+            # X ticklabels only on bottom row
+            if i_ev == n_rows - 1:
+                ax.set_xticklabels([format_float(v) for v in x_vals], rotation=90, ha="center", fontsize=8)
+                ax.set_xlabel(param_x, fontsize=9)
+            else:
+                ax.set_xticklabels([])
+                ax.tick_params(axis="x", length=0)
+
+            # Only left column gets y-axis name
+            if j_f == 0:
+                ax.text(-0.20, 0.5, param_y, rotation=90, transform=ax.transAxes,
+                        va="center", ha="right", fontsize=9)
+
+    # Single colorbar for all
+    if last_im is not None:
+        fig.subplots_adjust(right=0.88)
+
+        # Create dedicated colorbar axis
+        cax = fig.add_axes([0.90, 0.15, 0.02, 0.70])
+        # [left, bottom, width, height] in figure coordinates
+
+        cbar = fig.colorbar(last_im, cax=cax)
+        cbar.set_label("t (simulation steps)", fontsize=9)
+
+    fig.tight_layout(rect=[0, 0, 0.88, 1])  # leave space on the right for colorbar
+    out_path = out_dir / f"grid_{param_x}_{param_y}.png"
+    fig.savefig(out_path)
+    plt.close(fig)
+
+    print(f"[BIVARIATE_GRID] Saved: {out_path}")
 
 
 # ---------------------------------------------------------------------
@@ -1017,35 +1123,30 @@ if __name__ == "__main__":
     ]
     FRACTIONS = (0.1, 0.25, 0.5)  # t10 and t50
 
-    run_univariate_ecdf_analysis(
+    # run_univariate_ecdf_analysis(
+    #     all_ecdf=all_ecdf,
+    #     meta=meta,
+    #     df_params=df_params,
+    #     output_dir=OUTPUT_DIR,
+    #     event_keys=EVENT_KEYS,
+    #     delta_event_keys=DELTA_EVENTS_KEYS,
+    #     params_of_interest=PARAMS_OF_INTEREST,
+    #     fractions=FRACTIONS,
+    #     n_param_bins=8,
+    #     fixed_params=FIXED_PARAMS,
+    #     dpi=200,
+    # )
+
+    # 5) Bivariate interaction analysis: kon × koff1 as a GRID (events x t-fractions)
+    run_bivariate_grid(
         all_ecdf=all_ecdf,
         meta=meta,
         df_params=df_params,
         output_dir=OUTPUT_DIR,
         event_keys=EVENT_KEYS,
-        delta_event_keys=DELTA_EVENTS_KEYS,
-        params_of_interest=PARAMS_OF_INTEREST,
+        param_x="kon",
+        param_y="koff1",
         fractions=FRACTIONS,
-        n_param_bins=8,
         fixed_params=FIXED_PARAMS,
         dpi=200,
     )
-
-    # 5) Bivariate interaction analysis: kon × koff1 on t50
-    PARAM_X = "kon"
-    PARAM_Y = "koff1"
-
-    for frac in FRACTIONS:
-        for event in EVENT_KEYS:
-            run_bivariate_interaction(
-                all_ecdf=all_ecdf,
-                meta=meta,
-                df_params=df_params,
-                output_dir=OUTPUT_DIR,
-                event_key=event,
-                param_x="kon",
-                param_y="koff1",
-                fixed_params=FIXED_PARAMS,
-                target_fraction=frac,   # t50
-                dpi=200,
-            )
