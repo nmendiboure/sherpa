@@ -5,9 +5,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple, Union
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
 
 
 # ---------------------------------------------------------------------
@@ -538,52 +538,6 @@ def plot_tfrac_heatmap(
     plt.close(fig)
 
 
-def plot_tfrac_contour(
-    x_vals: np.ndarray,
-    y_vals: np.ndarray,
-    z_mat: np.ndarray,
-    param_x: str,
-    param_y: str,
-    t_col: str,
-    title: str,
-    out_path: str,
-    dpi: int = 200,
-) -> None:
-    """
-    Contour map of t_fraction over log10(param_x) × log10(param_y),
-    using **raw design values** (no binning).
-    """
-    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
-
-    x_log = np.log10(x_vals.astype(float))
-    y_log = np.log10(y_vals.astype(float))
-
-    X, Y = np.meshgrid(x_log, y_log)
-    Z = np.ma.masked_invalid(z_mat)
-
-    if np.all(np.isnan(Z)):
-        print(f"[BIVARIATE] All {t_col} values are NaN, skipping contour plot.")
-        return
-
-    fig, ax = plt.subplots(figsize=(6, 5), dpi=dpi)
-    cf = ax.contourf(X, Y, Z, levels=8)
-    cbar = fig.colorbar(cf, ax=ax)
-    cbar.set_label(f"{t_col} (simulation steps)")
-
-    ax.set_title(title, fontsize=11)
-
-    ax.set_xticks(x_log)
-    ax.set_yticks(y_log)
-    ax.set_xticklabels([format_float(v) for v in x_vals], rotation=25, ha="right")
-    ax.set_yticklabels([format_float(v) for v in y_vals])
-
-    ax.set_xlabel(param_x)
-    ax.set_ylabel(param_y)
-
-    fig.tight_layout()
-    fig.savefig(out_path)
-    plt.close(fig)
-
 
 # ---------------------------------------------------------------------
 # High-level drivers
@@ -1000,19 +954,6 @@ def run_bivariate_interaction(
         t_col=t_col,
         title=title,
         out_path=str(out_heat),
-        dpi=dpi,
-    )
-
-    out_cont = out_dir / f"contour_{param_x}_{param_y}_{t_col}.png"
-    plot_tfrac_contour(
-        x_vals=x_vals,
-        y_vals=y_vals,
-        z_mat=z_mat,
-        param_x=param_x,
-        param_y=param_y,
-        t_col=t_col,
-        title=title,
-        out_path=str(out_cont),
         dpi=dpi,
     )
 
