@@ -23,26 +23,6 @@ import genomatch.utils as utils
 PathLike = Union[str, Path]
 
 
-def _detect_changing_params(df_params: pd.DataFrame) -> Dict[str, List[float]]:
-    """
-    Detect parameters that actually vary in the design.
-
-    We ignore columns that are purely metadata / fixed:
-    - uid
-    - n_cells
-    - capture_every
-    """
-    ignore_keys = ["uid", "n_cells", "capture_every", "seed_zero"]
-
-    changing_params: Dict[str, List[float]] = {
-        col: sorted(df_params[col].dropna().unique().tolist())
-        for col in df_params.columns
-        if df_params[col].nunique(dropna=True) > 1 and col not in ignore_keys
-    }
-
-    return changing_params
-
-
 def _pick_metrics(
     df_stats: pd.DataFrame,
     df_params: pd.DataFrame
@@ -581,7 +561,7 @@ def main(
         raise FileNotFoundError(f"parameters_space.tsv not found in {batch_dir_path}")
 
     df_params = pd.read_csv(params_path, sep="\t")
-    changing_params = _detect_changing_params(df_params)
+    changing_params = utils.detect_changing_params(df_params)
     param_cols = list(changing_params.keys())
 
     print(f"[SENS] Detected {len(param_cols)} varying parameter(s): {param_cols}")

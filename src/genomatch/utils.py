@@ -244,6 +244,24 @@ def create_next_yaml_from_surrogate(
         # keep key order; ensure Unicode; do NOT force global flow style
         yaml.safe_dump(new_yaml, f, sort_keys=False, allow_unicode=True, default_flow_style=None)
 
+def detect_changing_params(df_params: pd.DataFrame) -> Dict[str, List[float]]:
+    """
+    Detect parameters that actually vary in the design.
+
+    We ignore columns that are purely metadata / fixed:
+    - uid
+    - n_cells
+    - capture_every
+    """
+    ignore_keys = ["uid", "n_cells", "capture_every", "seed_zero"]
+
+    changing_params: Dict[str, List[float]] = {
+        col: sorted(df_params[col].dropna().unique().tolist())
+        for col in df_params.columns
+        if df_params[col].nunique(dropna=True) > 1 and col not in ignore_keys
+    }
+
+    return changing_params
 
 def discover_batch_dirs(bigpath: str) -> List[str]:
     """
