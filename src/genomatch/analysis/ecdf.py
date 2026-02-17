@@ -686,7 +686,7 @@ def plot_bivariate_tfrac_heatmap_grid(
                 row_paramy_text_positions.append(bb.y0 + bb.height / 2.0)
             else:
                 ax.set_yticklabels([])
-                ax.tick_params(axis="y", length=0)
+                ax.tick_params(axis="y", which="both", length=3)
 
             # X ticklabels only on bottom row
             if i_ev == n_rows - 1:
@@ -699,7 +699,7 @@ def plot_bivariate_tfrac_heatmap_grid(
                 ax.set_xlabel(param_x, fontsize=9)
             else:
                 ax.set_xticklabels([])
-                ax.tick_params(axis="x", length=0)
+                ax.tick_params(axis="x", which="both", length=3)
 
     # ---- Add param_y once per row, between row label and first heatmap ----
     # We position it just left of the first column axes area.
@@ -1325,7 +1325,7 @@ if __name__ == "__main__":
     import genomatch.analysis.loader as loader
 
     # 1) Point this to your batch directory
-    BATCH_DIR = Path("/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/2026-01-28-11-40-25").expanduser()
+    BATCH_DIR = Path("/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/2026-01-28-11-47-06").expanduser()
 
     OUTPUT_DIR = BATCH_DIR / "analysis" / "ecdf"
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -1368,9 +1368,12 @@ if __name__ == "__main__":
     ]
 
     PARAMS_OF_INTEREST = [
-        "kon",
-        "koff1",
+        # "kon",
+        # "koff1",
         # "kext",
+        # "kjump",
+        "n_rad54",
+        "n_rdh54"
     ]
     FRACTIONS = (0.1, 0.25, 0.5)  # t10 and t50
 
@@ -1395,8 +1398,8 @@ if __name__ == "__main__":
         output_dir=OUTPUT_DIR,
         event_keys=EVENT_KEYS,
         delta_event_keys=DELTA_EVENTS_KEYS,
-        param_x="kon",
-        param_y="koff1",
+        param_x="n_rad54",
+        param_y="n_rdh54",
         fractions=FRACTIONS,
         fixed_params=FIXED_PARAMS,
         dpi=200,
