@@ -600,21 +600,12 @@ def plot_bivariate_tfrac_heatmap_grid(
     dpi: int = 200,
     cbar_label: str = "t (simulation steps)",
 ) -> None:
-    """
-    Plot a grid of heatmaps from precomputed panel_data.
-
-    panel_data[i][j] = (x_vals, y_vals, z_mat, t_col) or None
-      - i: event row
-      - j: fraction column
-
-    Shared colorbar, only left Y ticklabels, only bottom X ticklabels (rot=90).
-    """
     n_rows = len(event_keys)
     n_cols = len(fractions)
     if n_rows == 0 or n_cols == 0:
         return
 
-    # global vmin/vmax across all panels
+    # ---- Global vmin/vmax across all panels ----
     global_min = np.inf
     global_max = -np.inf
     for i in range(n_rows):
@@ -629,18 +620,25 @@ def plot_bivariate_tfrac_heatmap_grid(
                 global_min = min(global_min, float(finite.min()))
                 global_max = max(global_max, float(finite.max()))
 
-    if not np.isfinite(global_min) or not np.isfinite(global_max) or global_min == global_max:
+    if (not np.isfinite(global_min)) or (not np.isfinite(global_max)) or (global_min == global_max):
         print("[BIVARIATE_PLOT] No finite values to plot.")
         return
 
     fig, axes = plt.subplots(
         n_rows, n_cols,
-        figsize=(3.2 * n_cols + 1.2, 3.0 * n_rows),
+        figsize=(3.2 * n_cols + 1.6, 3.0 * n_rows),
         dpi=dpi,
         squeeze=False,
     )
 
+    # Space: left for row label + param_y label-per-row, right for colorbar
+    left_margin = 0.24
+    right_margin = 0.88
+    fig.subplots_adjust(left=left_margin, right=right_margin, wspace=0.12, hspace=0.12)
+
     last_im = None
+    row_paramy_text_positions = []  # store (y_center_in_figcoords)
+
     for i_ev, event_key in enumerate(event_keys):
         for j_f, frac in enumerate(fractions):
             ax = axes[i_ev][j_f]
@@ -666,50 +664,62 @@ def plot_bivariate_tfrac_heatmap_grid(
             )
             last_im = im
 
-            # Top row titles (t10/t25/t50)
+            # Column titles
             if i_ev == 0:
                 ax.set_title(t_col, fontsize=10)
 
-            # Left column: event label on y-axis
-            if j_f == 0:
-                ax.set_ylabel(event_key.replace("_", " "), fontsize=9)
-
+            # ticks
             ax.set_xticks(np.arange(x_vals.size))
             ax.set_yticks(np.arange(y_vals.size))
 
-            # Y ticklabels only on left column
+            # Left column: show y tick labels + row label
             if j_f == 0:
                 ax.set_yticklabels([format_float(v) for v in y_vals], fontsize=8)
-                # extra axis name (param_y) once per row (left)
-                ax.text(
-                    -0.20, 0.5, param_y,
-                    rotation=90,
-                    transform=ax.transAxes,
-                    va="center",
-                    ha="right",
-                    fontsize=9,
-                )
+                ax.tick_params(axis="y", pad=2)
+
+                # Row label (event name), pushed far left
+                ax.set_ylabel(event_key.replace("_", " "), fontsize=9)
+                ax.yaxis.set_label_coords(-0.46, 0.5)
+
+                # record y center for placing param_y text in figure coords
+                bb = ax.get_position()  # in figure coordinates
+                row_paramy_text_positions.append(bb.y0 + bb.height / 2.0)
             else:
                 ax.set_yticklabels([])
                 ax.tick_params(axis="y", length=0)
 
             # X ticklabels only on bottom row
             if i_ev == n_rows - 1:
-                ax.set_xticklabels([format_float(v) for v in x_vals], rotation=90, ha="center", fontsize=8)
+                ax.set_xticklabels(
+                    [format_float(v) for v in x_vals],
+                    rotation=90,
+                    ha="center",
+                    fontsize=8,
+                )
                 ax.set_xlabel(param_x, fontsize=9)
             else:
                 ax.set_xticklabels([])
                 ax.tick_params(axis="x", length=0)
 
-    # Shared colorbar on dedicated axis
+    # ---- Add param_y once per row, between row label and first heatmap ----
+    # We position it just left of the first column axes area.
+    # x is in figure coords: slightly left of left_margin.
+    x_paramy = left_margin - 0.035
+    for y_center in row_paramy_text_positions:
+        fig.text(
+            x_paramy, y_center, param_y,
+            va="center", ha="right",
+            rotation=90,
+            fontsize=10,
+        )
+
+    # ---- Shared colorbar ----
     if last_im is not None:
-        fig.subplots_adjust(right=0.88)
         cax = fig.add_axes([0.90, 0.15, 0.02, 0.70])
         cbar = fig.colorbar(last_im, cax=cax)
         cbar.set_label(cbar_label, fontsize=9)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.tight_layout(rect=[0, 0, 0.88, 1])
     fig.savefig(out_path)
     plt.close(fig)
     print(f"[BIVARIATE_PLOT] Saved: {out_path}")
@@ -1223,27 +1233,33 @@ def run_bivariate_ecdf_analysis(
     )
 
     # ----------------------------
-    # B) Delta grids (new)
+    # B) Delta grids (ALL deltas in ONE grid)
     # ----------------------------
     if not delta_event_keys:
         return
 
-    # Option 1 (recommended): one delta figure per delta_key (clean, fewer rows)
     delta_root = out_dir / "delta"
     delta_root.mkdir(parents=True, exist_ok=True)
 
-    for delta_key, event_a, event_b in delta_event_keys:
+    n_delta_rows = len(delta_event_keys)
+    panel_data_delta: List[List[Optional[Tuple[np.ndarray, np.ndarray, np.ndarray, str]]]] = [
+        [None for _ in range(n_cols)] for _ in range(n_delta_rows)
+    ]
+    delta_row_labels: List[str] = []
+
+    for i_d, (delta_key, event_a, event_b) in enumerate(delta_event_keys):
         print(f"[BIVARIATE_DELTA] {delta_key}: {event_b} - {event_a}")
+        delta_row_labels.append(delta_key)
 
         ecdf_a, used_a = build_ecdf_matrix(all_ecdf=all_ecdf, key=event_a, n_timepoints=n_timepoints)
         ecdf_b, used_b = build_ecdf_matrix(all_ecdf=all_ecdf, key=event_b, n_timepoints=n_timepoints)
         if ecdf_a.size == 0 or ecdf_b.size == 0 or not used_a or not used_b:
-            print("[BIVARIATE_DELTA] Missing ECDF curves for A or B, skipping.")
+            print("[BIVARIATE_DELTA] Missing ECDF curves for A or B, row empty.")
             continue
 
         common = sorted(set(used_a).intersection(set(used_b)))
         if not common:
-            print("[BIVARIATE_DELTA] No common uids, skipping.")
+            print("[BIVARIATE_DELTA] No common uids, row empty.")
             continue
 
         idx_a = {uid: i for i, uid in enumerate(used_a)}
@@ -1251,49 +1267,56 @@ def run_bivariate_ecdf_analysis(
         ecdf_a2 = np.vstack([ecdf_a[idx_a[uid]] for uid in common])
         ecdf_b2 = np.vstack([ecdf_b[idx_b[uid]] for uid in common])
 
-        # t-fractions
+        # t-fractions for both events (for ALL fractions at once)
         df_t_a = compute_tfractions_per_uid(ecdf_mat=ecdf_a2, used_uids=common, fractions=fractions)
         df_t_b = compute_tfractions_per_uid(ecdf_mat=ecdf_b2, used_uids=common, fractions=fractions)
         df_delta = compute_delta_tfractions_per_uid(df_t_a, df_t_b, fractions, prefix="delta")
         if df_delta.empty:
+            print("[BIVARIATE_DELTA] Empty delta table, row empty.")
             continue
 
-        # Merge with params (filtered)
+        # Merge with params (filtered once)
         df = df_params_filtered.merge(df_delta, on="uid", how="inner")
         df = df.replace({np.inf: np.nan, -np.inf: np.nan})
         if df.empty:
+            print("[BIVARIATE_DELTA] Empty merged table, row empty.")
             continue
 
-        # Build a panel_data with 1 row (this delta) x n_cols
-        pd_delta: List[List[Optional[Tuple[np.ndarray, np.ndarray, np.ndarray, str]]]] = [
-            [None for _ in range(n_cols)]
-        ]
-        delta_label = f"{event_b} − {event_a}"
-
+        # Fill each fraction column for this delta row
         for j_f, frac in enumerate(fractions):
             t_col = _tcol_from_fraction(float(frac))
             dcol = f"delta_{t_col}"
 
-            # We reuse build_tfrac_grid_direct by making a temp column named t_col
+            if dcol not in df.columns:
+                continue
+
+            # Reuse build_tfrac_grid_direct: temp column named t_col contains delta values
             df_tmp = df[[param_x, param_y, dcol]].copy()
             df_tmp[t_col] = df_tmp[dcol]
             df_tmp = df_tmp.drop(columns=[dcol])
 
-            x_vals, y_vals, z_mat = build_tfrac_grid_direct(df=df_tmp, param_x=param_x, param_y=param_y, t_col=t_col)
+            x_vals, y_vals, z_mat = build_tfrac_grid_direct(
+                df=df_tmp,
+                param_x=param_x,
+                param_y=param_y,
+                t_col=t_col,
+            )
             if x_vals.size == 0 or y_vals.size == 0:
                 continue
-            pd_delta[0][j_f] = (x_vals, y_vals, z_mat, t_col)
 
-        plot_bivariate_tfrac_heatmap_grid(
-            panel_data=pd_delta,
-            event_keys=[delta_key],
-            fractions=fractions,
-            param_x=param_x,
-            param_y=param_y,
-            out_path=delta_root / f"grid_delta_{delta_key}_{param_x}_{param_y}.png",
-            dpi=dpi,
-            cbar_label="Δt (simulation steps)",
-        )
+            panel_data_delta[i_d][j_f] = (x_vals, y_vals, z_mat, t_col)
+
+    # One single delta grid figure
+    plot_bivariate_tfrac_heatmap_grid(
+        panel_data=panel_data_delta,
+        event_keys=delta_row_labels,  # rows = delta keys
+        fractions=fractions,
+        param_x=param_x,
+        param_y=param_y,
+        out_path=delta_root / f"grid_delta_{param_x}_{param_y}.png",
+        dpi=dpi,
+        cbar_label="Δt (simulation steps)",
+    )
 
 # ---------------------------------------------------------------------
 # Main configuration block (edit by hand, no parser)
