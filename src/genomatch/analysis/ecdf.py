@@ -9,6 +9,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from itertools import combinations
+
+import genomatch.analysis.loader as loader
+import genomatch.utils as utils
+
 
 # ---------------------------------------------------------------------
 # Small helpers
@@ -1166,10 +1171,9 @@ def run_bivariate_ecdf_analysis(
     meta: Dict,
     df_params: pd.DataFrame,
     output_dir: Path,
+    params_of_interest: Sequence[str],
     event_keys: Sequence[str],
     delta_event_keys: Sequence[Tuple[str, str, str]] = (),  # (delta_key, event_a, event_b)
-    param_x: str,
-    param_y: str,
     fractions: Sequence[float] = (0.1, 0.25, 0.5),
     fixed_params: Optional[Dict[str, Union[float, Tuple[float, float]]]] = None,
     dpi: int = 200,
@@ -1188,149 +1192,170 @@ def run_bivariate_ecdf_analysis(
     root_out = Path(output_dir)
     df_params_filtered = filter_df_by_fixed_params(df_params, fixed_params)
 
-    # ----------------------------
-    # A) Normal events grid
-    # ----------------------------
-    out_dir = root_out / "bivariate_grid" / f"{param_x}_x_{param_y}"
-    out_dir.mkdir(parents=True, exist_ok=True)
 
-    n_rows = len(event_keys)
-    n_cols = len(fractions)
-    panel_data: List[List[Optional[Tuple[np.ndarray, np.ndarray, np.ndarray, str]]]] = [
-        [None for _ in range(n_cols)] for _ in range(n_rows)
-    ]
+    for param_x, param_y in combinations(params_of_interest, 2):
+        # ----------------------------
+        # A) Normal events grid
+        # ----------------------------
+        out_dir = root_out / "bivariate_grid"
+        out_dir.mkdir(parents=True, exist_ok=True)
 
-    for i_ev, event_key in enumerate(event_keys):
-        ecdf_mat, used_uids = build_ecdf_matrix(all_ecdf=all_ecdf, key=event_key, n_timepoints=n_timepoints)
-        if ecdf_mat.size == 0 or not used_uids:
-            print(f"[BIVARIATE] No ECDF for {event_key}, row empty.")
-            continue
+        n_rows = len(event_keys)
+        n_cols = len(fractions)
+        panel_data: List[List[Optional[Tuple[np.ndarray, np.ndarray, np.ndarray, str]]]] = [
+            [None for _ in range(n_cols)] for _ in range(n_rows)
+        ]
 
-        for j_f, frac in enumerate(fractions):
-            t_col = _tcol_from_fraction(float(frac))
+        for i_ev, event_key in enumerate(event_keys):
+            ecdf_mat, used_uids = build_ecdf_matrix(all_ecdf=all_ecdf, key=event_key, n_timepoints=n_timepoints)
+            if ecdf_mat.size == 0 or not used_uids:
+                print(f"[BIVARIATE] No ECDF for {event_key}, row empty.")
+                continue
 
-            df_tfrac = compute_tfractions_per_uid(ecdf_mat=ecdf_mat, used_uids=used_uids, fractions=[float(frac)])
-            df = df_params_filtered.merge(df_tfrac, on="uid", how="inner")
+            for j_f, frac in enumerate(fractions):
+                t_col = _tcol_from_fraction(float(frac))
+
+                df_tfrac = compute_tfractions_per_uid(ecdf_mat=ecdf_mat, used_uids=used_uids, fractions=[float(frac)])
+                df = df_params_filtered.merge(df_tfrac, on="uid", how="inner")
+                df = df.replace({np.inf: np.nan, -np.inf: np.nan})
+                if df.empty:
+                    continue
+
+                x_vals, y_vals, z_mat = build_tfrac_grid_direct(df=df, param_x=param_x, param_y=param_y, t_col=t_col)
+                if x_vals.size == 0 or y_vals.size == 0:
+                    continue
+
+                panel_data[i_ev][j_f] = (x_vals, y_vals, z_mat, t_col)
+
+        plot_bivariate_tfrac_heatmap_grid(
+            panel_data=panel_data,
+            event_keys=event_keys,
+            fractions=fractions,
+            param_x=param_x,
+            param_y=param_y,
+            out_path=out_dir / f"grid_{param_x}_{param_y}.png",
+            dpi=dpi,
+            cbar_label="t (simulation steps)",
+        )
+
+        # ----------------------------
+        # B) Delta grids (ALL deltas in ONE grid)
+        # ----------------------------
+        if not delta_event_keys:
+            return
+
+        n_delta_rows = len(delta_event_keys)
+        panel_data_delta: List[List[Optional[Tuple[np.ndarray, np.ndarray, np.ndarray, str]]]] = [
+            [None for _ in range(n_cols)] for _ in range(n_delta_rows)
+        ]
+        delta_row_labels: List[str] = []
+
+        for i_d, (delta_key, event_a, event_b) in enumerate(delta_event_keys):
+            print(f"[BIVARIATE_DELTA] {delta_key}: {event_b} - {event_a}")
+            delta_row_labels.append(delta_key)
+
+            ecdf_a, used_a = build_ecdf_matrix(all_ecdf=all_ecdf, key=event_a, n_timepoints=n_timepoints)
+            ecdf_b, used_b = build_ecdf_matrix(all_ecdf=all_ecdf, key=event_b, n_timepoints=n_timepoints)
+            if ecdf_a.size == 0 or ecdf_b.size == 0 or not used_a or not used_b:
+                print("[BIVARIATE_DELTA] Missing ECDF curves for A or B, row empty.")
+                continue
+
+            common = sorted(set(used_a).intersection(set(used_b)))
+            if not common:
+                print("[BIVARIATE_DELTA] No common uids, row empty.")
+                continue
+
+            idx_a = {uid: i for i, uid in enumerate(used_a)}
+            idx_b = {uid: i for i, uid in enumerate(used_b)}
+            ecdf_a2 = np.vstack([ecdf_a[idx_a[uid]] for uid in common])
+            ecdf_b2 = np.vstack([ecdf_b[idx_b[uid]] for uid in common])
+
+            # t-fractions for both events (for ALL fractions at once)
+            df_t_a = compute_tfractions_per_uid(ecdf_mat=ecdf_a2, used_uids=common, fractions=fractions)
+            df_t_b = compute_tfractions_per_uid(ecdf_mat=ecdf_b2, used_uids=common, fractions=fractions)
+            df_delta = compute_delta_tfractions_per_uid(df_t_a, df_t_b, fractions, prefix="delta")
+            if df_delta.empty:
+                print("[BIVARIATE_DELTA] Empty delta table, row empty.")
+                continue
+
+            # Merge with params (filtered once)
+            df = df_params_filtered.merge(df_delta, on="uid", how="inner")
             df = df.replace({np.inf: np.nan, -np.inf: np.nan})
             if df.empty:
+                print("[BIVARIATE_DELTA] Empty merged table, row empty.")
                 continue
 
-            x_vals, y_vals, z_mat = build_tfrac_grid_direct(df=df, param_x=param_x, param_y=param_y, t_col=t_col)
-            if x_vals.size == 0 or y_vals.size == 0:
-                continue
+            # Fill each fraction column for this delta row
+            for j_f, frac in enumerate(fractions):
+                t_col = _tcol_from_fraction(float(frac))
+                dcol = f"delta_{t_col}"
 
-            panel_data[i_ev][j_f] = (x_vals, y_vals, z_mat, t_col)
+                if dcol not in df.columns:
+                    continue
 
-    plot_bivariate_tfrac_heatmap_grid(
-        panel_data=panel_data,
-        event_keys=event_keys,
-        fractions=fractions,
-        param_x=param_x,
-        param_y=param_y,
-        out_path=out_dir / f"grid_{param_x}_{param_y}.png",
-        dpi=dpi,
-        cbar_label="t (simulation steps)",
-    )
+                # Reuse build_tfrac_grid_direct: temp column named t_col contains delta values
+                df_tmp = df[[param_x, param_y, dcol]].copy()
+                df_tmp[t_col] = df_tmp[dcol]
+                df_tmp = df_tmp.drop(columns=[dcol])
 
-    # ----------------------------
-    # B) Delta grids (ALL deltas in ONE grid)
-    # ----------------------------
-    if not delta_event_keys:
-        return
+                x_vals, y_vals, z_mat = build_tfrac_grid_direct(
+                    df=df_tmp,
+                    param_x=param_x,
+                    param_y=param_y,
+                    t_col=t_col,
+                )
+                if x_vals.size == 0 or y_vals.size == 0:
+                    continue
 
-    n_delta_rows = len(delta_event_keys)
-    panel_data_delta: List[List[Optional[Tuple[np.ndarray, np.ndarray, np.ndarray, str]]]] = [
-        [None for _ in range(n_cols)] for _ in range(n_delta_rows)
-    ]
-    delta_row_labels: List[str] = []
+                panel_data_delta[i_d][j_f] = (x_vals, y_vals, z_mat, t_col)
 
-    for i_d, (delta_key, event_a, event_b) in enumerate(delta_event_keys):
-        print(f"[BIVARIATE_DELTA] {delta_key}: {event_b} - {event_a}")
-        delta_row_labels.append(delta_key)
-
-        ecdf_a, used_a = build_ecdf_matrix(all_ecdf=all_ecdf, key=event_a, n_timepoints=n_timepoints)
-        ecdf_b, used_b = build_ecdf_matrix(all_ecdf=all_ecdf, key=event_b, n_timepoints=n_timepoints)
-        if ecdf_a.size == 0 or ecdf_b.size == 0 or not used_a or not used_b:
-            print("[BIVARIATE_DELTA] Missing ECDF curves for A or B, row empty.")
-            continue
-
-        common = sorted(set(used_a).intersection(set(used_b)))
-        if not common:
-            print("[BIVARIATE_DELTA] No common uids, row empty.")
-            continue
-
-        idx_a = {uid: i for i, uid in enumerate(used_a)}
-        idx_b = {uid: i for i, uid in enumerate(used_b)}
-        ecdf_a2 = np.vstack([ecdf_a[idx_a[uid]] for uid in common])
-        ecdf_b2 = np.vstack([ecdf_b[idx_b[uid]] for uid in common])
-
-        # t-fractions for both events (for ALL fractions at once)
-        df_t_a = compute_tfractions_per_uid(ecdf_mat=ecdf_a2, used_uids=common, fractions=fractions)
-        df_t_b = compute_tfractions_per_uid(ecdf_mat=ecdf_b2, used_uids=common, fractions=fractions)
-        df_delta = compute_delta_tfractions_per_uid(df_t_a, df_t_b, fractions, prefix="delta")
-        if df_delta.empty:
-            print("[BIVARIATE_DELTA] Empty delta table, row empty.")
-            continue
-
-        # Merge with params (filtered once)
-        df = df_params_filtered.merge(df_delta, on="uid", how="inner")
-        df = df.replace({np.inf: np.nan, -np.inf: np.nan})
-        if df.empty:
-            print("[BIVARIATE_DELTA] Empty merged table, row empty.")
-            continue
-
-        # Fill each fraction column for this delta row
-        for j_f, frac in enumerate(fractions):
-            t_col = _tcol_from_fraction(float(frac))
-            dcol = f"delta_{t_col}"
-
-            if dcol not in df.columns:
-                continue
-
-            # Reuse build_tfrac_grid_direct: temp column named t_col contains delta values
-            df_tmp = df[[param_x, param_y, dcol]].copy()
-            df_tmp[t_col] = df_tmp[dcol]
-            df_tmp = df_tmp.drop(columns=[dcol])
-
-            x_vals, y_vals, z_mat = build_tfrac_grid_direct(
-                df=df_tmp,
-                param_x=param_x,
-                param_y=param_y,
-                t_col=t_col,
-            )
-            if x_vals.size == 0 or y_vals.size == 0:
-                continue
-
-            panel_data_delta[i_d][j_f] = (x_vals, y_vals, z_mat, t_col)
-
-    # One single delta grid figure
-    plot_bivariate_tfrac_heatmap_grid(
-        panel_data=panel_data_delta,
-        event_keys=delta_row_labels,  # rows = delta keys
-        fractions=fractions,
-        param_x=param_x,
-        param_y=param_y,
-        out_path= out_dir / f"grid_delta_{param_x}_{param_y}.png",
-        dpi=dpi,
-        cbar_label="Δt (simulation steps)",
-    )
+        # One single delta grid figure
+        plot_bivariate_tfrac_heatmap_grid(
+            panel_data=panel_data_delta,
+            event_keys=delta_row_labels,  # rows = delta keys
+            fractions=fractions,
+            param_x=param_x,
+            param_y=param_y,
+            out_path= out_dir / f"grid_delta_{param_x}_{param_y}.png",
+            dpi=dpi,
+            cbar_label="Δt (simulation steps)",
+        )
 
 # ---------------------------------------------------------------------
 # Main configuration block (edit by hand, no parser)
 # ---------------------------------------------------------------------
+def main(
+    batch_dir: str,
+    output_dir: Optional[str] = None,
+    *,
+    fixed_params: Optional[Dict[str, Union[float, Tuple[float, float]]]] = None,
+    event_keys: Sequence[str] = (),
+    delta_event_keys: Sequence[Tuple[str, str, str]] = (),
+    fractions: Sequence[float] = (0.1, 0.25, 0.5),
 
+) -> None:
 
-if __name__ == "__main__":
-    # Import Genomatch loader only when running as script
-    import genomatch.analysis.loader as loader
+    batch_dir_path = Path(batch_dir).expanduser().resolve()
+    if not batch_dir_path.is_dir():
+        raise FileNotFoundError(f"Batch directory not found: {batch_dir_path}")
 
-    # 1) Point this to your batch directory
-    BATCH_DIR = Path("/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/2026-01-28-11-47-06").expanduser()
+    output_dir = output_dir or (batch_dir_path / "analysis" / "ecdf")
+    output_dir_path = Path(output_dir).expanduser().resolve()
+    output_dir_path.mkdir(parents=True, exist_ok=True)
 
-    OUTPUT_DIR = BATCH_DIR / "analysis" / "ecdf"
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    # ------------------------------------------------------------------
+    # Load parameter space and detect changing parameters
+    # ------------------------------------------------------------------
+    params_path = batch_dir_path / "parameters_space.tsv"
+    if not params_path.is_file():
+        raise FileNotFoundError(f"parameters_space.tsv not found in {batch_dir_path}")
 
-    # 2) Load ECDFs and meta
+    df_params = pd.read_csv(params_path, sep="\t")
+    changing_params = utils.detect_changing_params(df_params)
+    params_of_interest = list(changing_params.keys())
+    n_params_of_interest = len(params_of_interest)
+
+    print(f"[SENS] Detected {n_params_of_interest} varying parameter(s): {params_of_interest}")
     what: Sequence[loader.ResourceKind] = ("ecdf",)
     meta, _dlc, all_ecdf, _stats, _dloops, _results = loader.load(
         batch_dir=BATCH_DIR,
@@ -1342,19 +1367,45 @@ if __name__ == "__main__":
         show_progress=True,
     )
 
-    params_path = Path(meta["params_path"])
-    df_params = pd.read_csv(params_path, sep="\t")
-    if "uid" not in df_params.columns:
-        raise KeyError("Expected 'uid' column in parameters_space.tsv.")
+    run_univariate_ecdf_analysis(
+        all_ecdf=all_ecdf,
+        meta=meta,
+        df_params=df_params,
+        output_dir=output_dir_path,
+        event_keys=event_keys,
+        delta_event_keys=delta_event_keys,
+        params_of_interest=params_of_interest,
+        fractions=fractions,
+        n_param_bins=8,
+        fixed_params=fixed_params,
+        dpi=200,
+    )
 
-    # 3) Fix or slice other varying parameters to mute their effect.
+    run_bivariate_ecdf_analysis(
+        all_ecdf=all_ecdf,
+        meta=meta,
+        df_params=df_params,
+        output_dir=output_dir_path,
+        params_of_interest=params_of_interest,
+        event_keys=event_keys,
+        delta_event_keys=delta_event_keys,
+        fractions=fractions,
+        fixed_params=fixed_params,
+        dpi=200,
+    )
+
+if __name__ == "__main__":
+
+    BATCH_DIR = Path("/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/2026-01-28-11-47-06")
+    OUTPUT_DIR = BATCH_DIR / "analysis" / "ecdf"
+
+    # Fix or slice other varying parameters to mute their effect.
     FIXED_PARAMS: Dict[str, Union[float, Tuple[float, float]]] = {
         # "kext": 0.64,
         # "kext": 0.8,
         # "kext": (0.64, 0.80),
     }
 
-    # 4) Univariate ECDF analysis
     DONOR = "LYS2"
     EVENT_KEYS = [
         f"{DONOR}_t_1st_association",
@@ -1367,40 +1418,11 @@ if __name__ == "__main__":
         (f"{DONOR}_delta_t_1st_dloop_t_recombination"  , f"{DONOR}_t_1st_dloop"      , f"{DONOR}_t_recombination"),
     ]
 
-    PARAMS_OF_INTEREST = [
-        # "kon",
-        # "koff1",
-        # "kext",
-        # "kjump",
-        "n_rad54",
-        "n_rdh54"
-    ]
-    FRACTIONS = (0.1, 0.25, 0.5)  # t10 and t50
-
-    run_univariate_ecdf_analysis(
-        all_ecdf=all_ecdf,
-        meta=meta,
-        df_params=df_params,
-        output_dir=OUTPUT_DIR,
+    main(
+        batch_dir=str(BATCH_DIR),
+        output_dir=str(OUTPUT_DIR),
+        fixed_params=FIXED_PARAMS,
         event_keys=EVENT_KEYS,
         delta_event_keys=DELTA_EVENTS_KEYS,
-        params_of_interest=PARAMS_OF_INTEREST,
-        fractions=FRACTIONS,
-        n_param_bins=8,
-        fixed_params=FIXED_PARAMS,
-        dpi=200,
-    )
-
-    run_bivariate_ecdf_analysis(
-        all_ecdf=all_ecdf,
-        meta=meta,
-        df_params=df_params,
-        output_dir=OUTPUT_DIR,
-        event_keys=EVENT_KEYS,
-        delta_event_keys=DELTA_EVENTS_KEYS,
-        param_x="n_rad54",
-        param_y="n_rdh54",
-        fractions=FRACTIONS,
-        fixed_params=FIXED_PARAMS,
-        dpi=200,
+        fractions=(0.1, 0.25, 0.5),
     )
