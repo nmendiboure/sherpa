@@ -243,11 +243,6 @@ def make_param_quantile_bins(
     df = df.dropna(subset=["bin_index"])
     df["bin_index"] = df["bin_index"].astype(int)
 
-    # Print bin ranges for the user
-    print(f"[BINS] {param} bins (raw units):")
-    for b in bins:
-        print(f"  Bin {b.index}: {b.label}")
-
     return df, bins
 
 
@@ -969,7 +964,6 @@ def run_univariate_ecdf_analysis(
                 dpi=dpi,
             )
 
-            # ---- One single scatter figure for all t-fractions (raw param values) ----
             out_scatter_grid = out_dir / f"tfrac_scatter_{param}_grid.png"
             plot_logparam_vs_tfrac_scatter_grid(
                 df=df_bins,
@@ -1073,34 +1067,38 @@ def run_univariate_ecdf_analysis(
                     dpi=dpi,
                 )
 
-            # 1) Reuse existing plots by injecting delta into a temp t_col
-            for f in fractions:
-                t_col = _tcol_from_fraction(float(f))
-                delta_col = f"delta_{t_col}"
+            # --- DELTA plots (GRID) ---
+            t_cols = [_tcol_from_fraction(float(f)) for f in fractions]
+            delta_cols = [f"delta_{c}" for c in t_cols]
 
-                tmp = df_bins.copy()
-                tmp[t_col] = tmp[delta_col]
+            # tmp will contain: t10/t25/t50 = delta_t10/delta_t25/delta_t50
+            tmp = df_bins.copy()
+            for t_col, dcol in zip(t_cols, delta_cols):
+                if dcol in tmp.columns:
+                    tmp[t_col] = tmp[dcol]
 
-                out_bins = out_dir / f"delta_bins_{param}_{t_col}.png"
-                plot_tfrac_vs_param_bins(
-                    df_bins=tmp,
-                    bins=bins,
-                    t_col=t_col,
-                    param=param,
-                    event_label=delta_label,
-                    out_path=str(out_bins),
-                    dpi=dpi,
-                )
+            # 1) delta bins grid (median + IQR vs bin_index)
+            out_bins_grid = out_dir / f"delta_bins_{param}_grid.png"
+            plot_tfrac_vs_param_bins_grid(
+                df_bins=tmp,
+                bins=bins,
+                t_cols=t_cols,
+                param=param,
+                event_label=delta_label,
+                out_path=str(out_bins_grid),
+                dpi=dpi,
+            )
 
-                out_scatter = out_dir / f"delta_scatter_{param}_{t_col}.png"
-                plot_logparam_vs_tfrac_scatter(
-                    df_bins=tmp,
-                    t_col=t_col,
-                    param=param,
-                    event_label=delta_label,
-                    out_path=str(out_scatter),
-                    dpi=dpi,
-                )
+            # 2) delta scatter grid (log x-scale, raw param values)
+            out_scatter_grid = out_dir / f"delta_scatter_{param}_grid.png"
+            plot_logparam_vs_tfrac_scatter_grid(
+                df=tmp,  # IMPORTANT: this function expects df + t_cols
+                param=param,
+                t_cols=t_cols,
+                event_label=delta_label,
+                out_path=str(out_scatter_grid),
+                dpi=dpi,
+            )
 
 def run_bivariate_grid(
     all_ecdf: Dict[int, Dict[str, np.ndarray]],
@@ -1354,16 +1352,16 @@ if __name__ == "__main__":
         dpi=200,
     )
 
-    # # 5) Bivariate interaction analysis: kon × koff1 as a GRID (events x t-fractions)
-    # run_bivariate_grid(
-    #     all_ecdf=all_ecdf,
-    #     meta=meta,
-    #     df_params=df_params,
-    #     output_dir=OUTPUT_DIR,
-    #     event_keys=EVENT_KEYS,
-    #     param_x="kon",
-    #     param_y="koff1",
-    #     fractions=FRACTIONS,
-    #     fixed_params=FIXED_PARAMS,
-    #     dpi=200,
-    # )
+    # 5) Bivariate interaction analysis: kon × koff1 as a GRID (events x t-fractions)
+    run_bivariate_grid(
+        all_ecdf=all_ecdf,
+        meta=meta,
+        df_params=df_params,
+        output_dir=OUTPUT_DIR,
+        event_keys=EVENT_KEYS,
+        param_x="kon",
+        param_y="koff1",
+        fractions=FRACTIONS,
+        fixed_params=FIXED_PARAMS,
+        dpi=200,
+    )
