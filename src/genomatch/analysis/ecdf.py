@@ -1238,9 +1238,6 @@ def run_bivariate_ecdf_analysis(
     if not delta_event_keys:
         return
 
-    delta_root = out_dir / "delta"
-    delta_root.mkdir(parents=True, exist_ok=True)
-
     n_delta_rows = len(delta_event_keys)
     panel_data_delta: List[List[Optional[Tuple[np.ndarray, np.ndarray, np.ndarray, str]]]] = [
         [None for _ in range(n_cols)] for _ in range(n_delta_rows)
@@ -1313,7 +1310,7 @@ def run_bivariate_ecdf_analysis(
         fractions=fractions,
         param_x=param_x,
         param_y=param_y,
-        out_path=delta_root / f"grid_delta_{param_x}_{param_y}.png",
+        out_path= out_dir / f"grid_delta_{param_x}_{param_y}.png",
         dpi=dpi,
         cbar_label="Δt (simulation steps)",
     )
@@ -1377,19 +1374,19 @@ if __name__ == "__main__":
     ]
     FRACTIONS = (0.1, 0.25, 0.5)  # t10 and t50
 
-    # run_univariate_ecdf_analysis(
-    #     all_ecdf=all_ecdf,
-    #     meta=meta,
-    #     df_params=df_params,
-    #     output_dir=OUTPUT_DIR,
-    #     event_keys=EVENT_KEYS,
-    #     delta_event_keys=DELTA_EVENTS_KEYS,
-    #     params_of_interest=PARAMS_OF_INTEREST,
-    #     fractions=FRACTIONS,
-    #     n_param_bins=8,
-    #     fixed_params=FIXED_PARAMS,
-    #     dpi=200,
-    # )
+    run_univariate_ecdf_analysis(
+        all_ecdf=all_ecdf,
+        meta=meta,
+        df_params=df_params,
+        output_dir=OUTPUT_DIR,
+        event_keys=EVENT_KEYS,
+        delta_event_keys=DELTA_EVENTS_KEYS,
+        params_of_interest=PARAMS_OF_INTEREST,
+        fractions=FRACTIONS,
+        n_param_bins=8,
+        fixed_params=FIXED_PARAMS,
+        dpi=200,
+    )
 
     run_bivariate_ecdf_analysis(
         all_ecdf=all_ecdf,
