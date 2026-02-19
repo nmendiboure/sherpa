@@ -2,17 +2,19 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from itertools import combinations
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple, Union
 
+import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from itertools import combinations
-
 import genomatch.analysis.loader as loader
 import genomatch.utils as utils
+
+mpl.rcParams.update(utils.MPL_CARLITO_FONT)
 
 
 # ---------------------------------------------------------------------
@@ -295,7 +297,6 @@ def plot_population_ecdf(
     quantiles_dict: Dict[float, np.ndarray],
     event_label: str,
     out_path: str,
-    x_fraction: float = 0.6,
     dpi: int = 200,
 ) -> None:
     """Population ECDF: median + 25–75% band."""
@@ -320,7 +321,7 @@ def plot_population_ecdf(
 
     ax.plot(t_axis, q50, lw=2, label="Median ECDF")
 
-    t_max = t_axis[int(len(t_axis) * x_fraction)]
+    t_max = t_axis[int(len(t_axis))-1]
     ax.set_xlim(t_axis[0], t_max)
 
     ymin, ymax = _auto_ylim([q25, q50, q75])
@@ -929,6 +930,7 @@ def run_univariate_ecdf_analysis(
     n_param_bins: int = 4,
     fixed_params: Optional[Dict[str, Union[float, Tuple[float, float]]]] = None,
     dpi: int = 200,
+    plot_format: str = "pdf"
 ) -> None:
     """Run the univariate ECDF analysis for a set of events and parameters."""
     n_timepoints = int(meta["n_timepoints"])
@@ -966,13 +968,12 @@ def run_univariate_ecdf_analysis(
 
         # population ECDF (single file)
         quantiles_dict = compute_population_quantiles(ecdf_mat)
-        out_pop = out_dir / "population_ecdf.png"
+        out_pop = out_dir / f"population_ecdf.{plot_format}"
         plot_population_ecdf(
             t_axis=t_axis,
             quantiles_dict=quantiles_dict,
             event_label=event_label,
             out_path=str(out_pop),
-            x_fraction=0.6,
             dpi=dpi,
         )
 
@@ -1005,7 +1006,7 @@ def run_univariate_ecdf_analysis(
                 df_bins=df_bins,
             )
 
-            out_ecdf_bins = out_dir / f"ecdf_bins_{param}.png"
+            out_ecdf_bins = out_dir / f"ecdf_bins.{plot_format}"
             plot_ecdf_by_param_bins(
                 t_axis=t_axis,
                 curves_by_bin=curves_by_bin,
@@ -1017,7 +1018,7 @@ def run_univariate_ecdf_analysis(
             )
 
             t_cols = [_tcol_from_fraction(float(f)) for f in fractions]
-            out_tfrac_bins_grid = out_dir / f"tfrac_bins_{param}_grid.png"
+            out_tfrac_bins_grid = out_dir / f"tfrac_bins_{param}_grid.{plot_format}"
 
             plot_tfrac_vs_param_bins_grid(
                 df_bins=df_bins,
@@ -1029,7 +1030,7 @@ def run_univariate_ecdf_analysis(
                 dpi=dpi,
             )
 
-            out_scatter_grid = out_dir / f"tfrac_scatter_{param}_grid.png"
+            out_scatter_grid = out_dir / f"tfrac_scatter_{param}_grid.{plot_format}"
             plot_logparam_vs_tfrac_scatter_grid(
                 df=df_bins,
                 param=param,
@@ -1121,7 +1122,7 @@ def run_univariate_ecdf_analysis(
                 t_col = _tcol_from_fraction(float(f))
                 delta_col = f"delta_{t_col}"
 
-                out_ecdf_bins = out_dir / f"delta_ecdf_bins_{param}_{t_col}.png"
+                out_ecdf_bins = out_dir / f"delta_ecdf_bins_{param}_{t_col}.{plot_format}"
                 plot_scalar_ecdf_by_param_bins(
                     df_bins=df_bins,
                     bins=bins,
@@ -1143,7 +1144,7 @@ def run_univariate_ecdf_analysis(
                     tmp[t_col] = tmp[dcol]
 
             # 1) delta bins grid (median + IQR vs bin_index)
-            out_bins_grid = out_dir / f"delta_bins_{param}_grid.png"
+            out_bins_grid = out_dir / f"delta_bins_{param}_grid.{plot_format}"
             plot_tfrac_vs_param_bins_grid(
                 df_bins=tmp,
                 bins=bins,
@@ -1155,7 +1156,7 @@ def run_univariate_ecdf_analysis(
             )
 
             # 2) delta scatter grid (log x-scale, raw param values)
-            out_scatter_grid = out_dir / f"delta_scatter_{param}_grid.png"
+            out_scatter_grid = out_dir / f"delta_scatter_{param}_grid.{plot_format}"
             plot_logparam_vs_tfrac_scatter_grid(
                 df=tmp,  # IMPORTANT: this function expects df + t_cols
                 param=param,
@@ -1177,6 +1178,7 @@ def run_bivariate_ecdf_analysis(
     fractions: Sequence[float] = (0.1, 0.25, 0.5),
     fixed_params: Optional[Dict[str, Union[float, Tuple[float, float]]]] = None,
     dpi: int = 200,
+    plot_format: str = "pdf",
 ) -> None:
     """
     Bivariate ECDF analysis:
@@ -1233,7 +1235,7 @@ def run_bivariate_ecdf_analysis(
             fractions=fractions,
             param_x=param_x,
             param_y=param_y,
-            out_path=out_dir / f"grid_{param_x}_{param_y}.png",
+            out_path=out_dir / f"grid_{param_x}_{param_y}.{plot_format}",
             dpi=dpi,
             cbar_label="t (simulation steps)",
         )
@@ -1316,7 +1318,7 @@ def run_bivariate_ecdf_analysis(
             fractions=fractions,
             param_x=param_x,
             param_y=param_y,
-            out_path= out_dir / f"grid_delta_{param_x}_{param_y}.png",
+            out_path= out_dir / f"grid_delta_{param_x}_{param_y}.{plot_format}",
             dpi=dpi,
             cbar_label="Δt (simulation steps)",
         )
@@ -1332,7 +1334,7 @@ def main(
     event_keys: Sequence[str] = (),
     delta_event_keys: Sequence[Tuple[str, str, str]] = (),
     fractions: Sequence[float] = (0.1, 0.25, 0.5),
-
+    plot_format: str = "pdf",
 ) -> None:
 
     batch_dir_path = Path(batch_dir).expanduser().resolve()
@@ -1379,6 +1381,7 @@ def main(
         n_param_bins=8,
         fixed_params=fixed_params,
         dpi=200,
+        plot_format=plot_format,
     )
 
     run_bivariate_ecdf_analysis(
@@ -1392,12 +1395,10 @@ def main(
         fractions=fractions,
         fixed_params=fixed_params,
         dpi=200,
+        plot_format=plot_format,
     )
 
 if __name__ == "__main__":
-
-    BATCH_DIR = Path("/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/2026-01-28-11-47-06")
-    OUTPUT_DIR = BATCH_DIR / "analysis" / "ecdf"
 
     # Fix or slice other varying parameters to mute their effect.
     FIXED_PARAMS: Dict[str, Union[float, Tuple[float, float]]] = {
@@ -1418,11 +1419,22 @@ if __name__ == "__main__":
         (f"{DONOR}_delta_t_1st_dloop_t_recombination"  , f"{DONOR}_t_1st_dloop"      , f"{DONOR}_t_recombination"),
     ]
 
-    main(
-        batch_dir=str(BATCH_DIR),
-        output_dir=str(OUTPUT_DIR),
-        fixed_params=FIXED_PARAMS,
-        event_keys=EVENT_KEYS,
-        delta_event_keys=DELTA_EVENTS_KEYS,
-        fractions=(0.1, 0.25, 0.5),
-    )
+    BATCH_DIRS = [
+        "/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/2026-02-18-17-10-04",
+        "/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/2026-02-18-17-11-58",
+        "/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/2026-02-18-17-15-17",
+        "/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/2026-02-18-17-19-09"
+        ]
+
+    for batch in BATCH_DIRS:
+        BATCH_DIR = Path(batch).expanduser().resolve()
+
+        OUTPUT_DIR = BATCH_DIR / "analysis" / "ecdf"
+        main(
+            batch_dir=str(BATCH_DIR),
+            output_dir=str(OUTPUT_DIR),
+            fixed_params=FIXED_PARAMS,
+            event_keys=EVENT_KEYS,
+            delta_event_keys=DELTA_EVENTS_KEYS,
+            fractions=(0.1, 0.25, 0.5),
+        )
