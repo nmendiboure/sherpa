@@ -576,51 +576,84 @@ def plot_ecdf_events(
 
 
 def plot_dloops_specs_histogram(
-        mat: np.ndarray,
-        spec: str,
-        unit: str,
-        filament_name: str,
-        n_cells: int,
-        plots_dir: str,
-        n_bins: int = 100,
-        plot_format: str = "png",
-        width: int = 22,
-        height: int = 16,
-        dpi: int = 96
+    mat: np.ndarray,
+    spec: str,
+    unit: str,
+    filament_name: str,
+    n_cells: int,
+    plots_dir: str,
+    n_bins: int = 100,
+    plot_format: str = "png",
+    width: int = 10,
+    height: int = 6,
+    dpi: int = 300,
+    log_y: bool = False,
 ) -> None:
 
-    # Create a figure and axis
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
 
     if spec == "period":
-        n_bins = 1_000
+        n_bins = 1000
 
+    # ---- Special case: categorical bins (chr:pos) ----
     if spec == "bins":
-        # Count occurrences of each chr:pos
+        log_y = True
         counts = Counter(mat)
-        labels = list(counts.keys())
-
-        # Sort labels by chromosome and position (optional)
-        labels = sorted(labels, key=lambda x: (int(x.split(":")[0]), int(x.split(":")[1])))
+        labels = sorted(
+            counts.keys(),
+            key=lambda x: (int(x.split(":")[0]), int(x.split(":")[1]))
+        )
         values = [counts[label] for label in labels]
-        ax.bar(range(len(labels)), values, color='blue', alpha=0.7)
-        # Set x-tick labels
+
+        ax.bar(
+            range(len(labels)),
+            values,
+            color="royalblue",
+            alpha=0.8,
+            edgecolor="black",       # fine black border
+            linewidth=0.3
+        )
+
         ax.set_xticks(range(len(labels)))
-        ax.set_xticklabels(labels, rotation=45, fontsize=10)
+        ax.set_xticklabels(labels, rotation=90, fontsize=8)
 
+    # ---- Continuous histogram ----
     else:
-        # Prepare the histogram data
-        hist, bin_edges = np.histogram(mat, bins=n_bins)
-        bin_centers = 0.5 * (bin_edges[:-1] + bin_edges[1:])
-        # Plot the histogram
-        ax.bar(bin_centers, hist, width=bin_edges[1] - bin_edges[0], color='blue', alpha=0.7)
 
-    # Set labels and title
-    ax.set_xlabel(f"{spec} ({unit})", fontsize=20)
-    ax.set_ylabel("Frequency", fontsize=20)
-    ax.set_title(f"{filament_name} {spec} histogram for {n_cells} cells", fontsize=22)
-    # Save the figure
-    output_path = join(plots_dir, f"{filament_name}_dloops_{spec}_histogram.{plot_format}")
+        hist, bin_edges = np.histogram(mat, bins=n_bins)
+        bin_width = bin_edges[1] - bin_edges[0]
+        bin_centers = 0.5 * (bin_edges[:-1] + bin_edges[1:])
+
+        ax.bar(
+            bin_centers,
+            hist,
+            width=bin_width,
+            color="royalblue",
+            alpha=0.8,
+            edgecolor="black",     # <-- fine separation
+            linewidth=0.3,
+            align="center"
+        )
+
+    if log_y:
+        ax.set_yscale("log")
+
+    ax.set_xlabel(f"{spec} ({unit})", fontsize=14)
+    ax.set_ylabel("Frequency", fontsize=14)
+    ax.set_title(
+        f"{filament_name} {spec} histogram ({n_cells} cells)",
+        fontsize=16
+    )
+
+    ax.tick_params(axis="both", labelsize=12)
+
+    plt.tight_layout()
+
+    output_path = join(
+        plots_dir,
+        f"{filament_name}_dloops_{spec}_histogram.{plot_format}"
+    )
+
     plt.savefig(output_path, format=plot_format)
     plt.close(fig)
 
