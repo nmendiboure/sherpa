@@ -972,17 +972,19 @@ def plot_trajectories(
         mat: np.ndarray,
         attr: str,
         filament_name: str,
-        filament_size: int,
         cell_id: int,
         outdir: str,
         plot_format: str = "png",
+        y_max: int | None = None,
         width: int = 22,
         height: int = 16,
         dpi: int = 96
 ) -> None:
 
     output_path = os.path.join(outdir, f"{filament_name}_{attr}_{cell_id}.{plot_format}")
-    y_max = filament_size if "n_bp" in attr else np.max(mat)
+    if y_max is None:
+        y_max = np.max(mat)
+
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
     ax.plot(np.arange(len(mat)), mat, color='blue', label=f': {filament_name} cell {cell_id}')
     ax.set_facecolor('white')

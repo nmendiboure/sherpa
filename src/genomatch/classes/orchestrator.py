@@ -367,16 +367,16 @@ class SimulationsOrchestrator:
                                     plot_cell = cell in self.cells_to_plots
 
                                     my_simu = sm.Simu(
-                                        cell_id     =cell,
-                                        rank        =RANK,
-                                        uid         =uid,
-                                        dataset     =dataset,
-                                        genome      =self.genome,
-                                        filament    =self.filament,
-                                        donors      =self.donors,
-                                        directories =data_dirs,
-                                        make_plot   =plot_cell,
-                                        verbose     =self._verbose,
+                                        cell_id     = cell,
+                                        rank        = RANK,
+                                        uid         = uid,
+                                        dataset     = dataset,
+                                        genome      = self.genome,
+                                        filament    = self.filament,
+                                        donors      = self.donors,
+                                        directories = data_dirs,
+                                        make_plot   = plot_cell,
+                                        verbose     = self._verbose,
                                     )
                                     my_simu.run()
 

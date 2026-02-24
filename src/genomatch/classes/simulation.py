@@ -523,11 +523,18 @@ class Simu:
             for attr in self.plot_types:
                 if attr not in _possible_plots:
                     continue
+                if attr == "mobility":
+                    y_max = n_bins
+                elif 'n_bp' in attr:
+                    y_max = self.filament.size
+                else:
+                    y_max = None
+
                 plot.plot_trajectories(
                     mat=npz_traj[attr],
                     attr=attr,
                     filament_name=self.filament.name,
-                    filament_size=self.filament.size,
+                    y_max=y_max,
                     cell_id=self.cell_id,
                     outdir=self.plots_dir,
                     plot_format=self.plot_format,
