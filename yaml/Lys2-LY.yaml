@@ -1,13 +1,13 @@
 parameters:
 #  force_seed: 1154162577
-  capture_every: 40
+  capture_every: 10
   cis_window: 100000
   gamma_k: 9
   gamma_theta: 105
   kext: 0.4
   kjump: 0.001
   koff1: 0.05
-  koff2: 0.0001
+  koff2: 0.0002
   kon: 0.04
   kre: 0.006
   mismatch_gap: 4
@@ -15,40 +15,40 @@ parameters:
   n_rad54: 32
   n_rdh54: 12
   n_timepoints: 10000
-  rad54_footprint: 14
+  rad54_footprint: 10
   reset_lvl: 0
   seed_zero: 1999
 
 
 plots:
-  format: png
+  format: pdf
   traj:
-    n: 0
+    n: 6
     list:
-#      - n_bp_heterologous
-#      - mobility
-#      - n_bp_associated
-#      - n_bp_homologous
+      - n_bp_heterologous
+      - mobility
+      - n_bp_associated
+      - n_bp_homologous
       - occupancy_states_cell
       - bins_contacts_cell
 
   aggr:
-    crosslinkers    : [250, 400, 500, 600, 750]
-    step_4c_hour    : [1, 2, 3, 4, 6, 8]
+    crosslinkers    : [100, 250, 400, 500, 600, 750]
+    step_4c_hour    : [2, 4, 6]
     step_4c_sd      : 4
     convolution_4c  : 5
     bin_size_4c     : 1_000
 
     list:
-       - 4c_profiles
-       - bins_contacts_aggregated
-#      - bins_contacts_dloops_aggregated
-       - dlc_aggregated
-#      - dloops_sizes_hist
-#      - dloops_period_hist
-#      - dloops_bins_hist
-       - ecdf
-#      - fraction_bp_associated
+      - 4c_profiles
+      - bins_contacts_aggregated
+      - bins_contacts_dloops_aggregated
+      - dlc_aggregated
+      - dloops_sizes_hist
+      - dloops_period_hist
+      - dloops_bins_hist
+      - ecdf
+      - fraction_bp_associated
 
 
 filament:
