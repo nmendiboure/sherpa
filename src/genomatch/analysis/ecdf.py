@@ -123,7 +123,7 @@ def build_tfrac_grid_direct(
 
 def compute_population_quantiles(
     ecdf_mat: np.ndarray,
-    quantiles: Sequence[float] = (0.25, 0.5, 0.75),
+    quantiles: Sequence[float] = (0.1, 0.2, 0.25, 0.5, 0.75, 0.8, 0.9),
 ) -> Dict[float, np.ndarray]:
     """Compute pointwise ECDF quantiles across simulations."""
     if ecdf_mat.size == 0:
@@ -292,39 +292,76 @@ def _auto_ylim(curves: Sequence[np.ndarray]) -> Tuple[float, float]:
     return 0.0, ymax
 
 
+
 def plot_population_ecdf(
     t_axis: np.ndarray,
+    changing_params: Sequence[str],
+    n_sims: int,
     quantiles_dict: Dict[float, np.ndarray],
+    q_upper: float,
+    q_lower: float,
     event_label: str,
     out_path: str,
     dpi: int = 200,
 ) -> None:
-    """Population ECDF: median + 25–75% band."""
+    """
+    Population ECDF: median + [q_lower, q_upper] band.
+
+    quantiles_dict keys are quantiles in [0, 1], e.g. {0.25: arr, 0.5: arr, 0.75: arr}.
+    """
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
 
-    q25 = quantiles_dict.get(0.25)
+    # ---- Validate quantile inputs ----
+    if not (0.0 <= q_lower <= 1.0 and 0.0 <= q_upper <= 1.0):
+        raise ValueError(f"q_lower/q_upper must be in [0,1]. Got {q_lower=} {q_upper=}")
+    if q_lower > q_upper:
+        raise ValueError(f"q_lower must be <= q_upper. Got {q_lower=} {q_upper=}")
+
+    # ---- Fetch arrays ----
     q50 = quantiles_dict.get(0.5)
-    q75 = quantiles_dict.get(0.75)
-    if q50 is None or q50.size == 0:
+    if q50 is None or np.size(q50) == 0:
         return
 
-    fig, ax = plt.subplots(figsize=(6, 4), dpi=dpi)
+    qlo = quantiles_dict.get(q_lower)
+    qhi = quantiles_dict.get(q_upper)
 
-    if q25 is not None and q75 is not None and q25.size > 0:
+    # ---- Basic shape checks (optional but saves pain) ----
+    t_axis = np.asarray(t_axis, dtype=float)
+    q50 = np.asarray(q50, dtype=float)
+
+    if t_axis.shape[0] != q50.shape[0]:
+        raise ValueError(f"t_axis and q50 must have same length. Got {t_axis.shape=} {q50.shape=}")
+
+    if qlo is not None:
+        qlo = np.asarray(qlo, dtype=float)
+        if qlo.shape[0] != t_axis.shape[0]:
+            raise ValueError(f"q_lower array length mismatch. Got {qlo.shape=} vs {t_axis.shape=}")
+
+    if qhi is not None:
+        qhi = np.asarray(qhi, dtype=float)
+        if qhi.shape[0] != t_axis.shape[0]:
+            raise ValueError(f"q_upper array length mismatch. Got {qhi.shape=} vs {t_axis.shape=}")
+
+    fig, ax = plt.subplots(figsize=(8, 4), dpi=dpi)
+
+    # ---- Band ----
+    if qlo is not None and qhi is not None and np.size(qlo) > 0 and np.size(qhi) > 0:
         ax.fill_between(
             t_axis,
-            q25,
-            q75,
+            qlo,
+            qhi,
             alpha=0.3,
-            label="25–75% across simulations",
+            label=f"{int(q_lower*100)}–{int(q_upper*100)}% across simulations",
         )
 
+    # ---- Median ----
     ax.plot(t_axis, q50, lw=2, label="Median ECDF")
 
-    t_max = t_axis[int(len(t_axis))-1]
-    ax.set_xlim(t_axis[0], t_max)
+    # ---- Axes ----
+    ax.set_xlim(float(t_axis[0]), float(t_axis[-1]))
 
-    ymin, ymax = _auto_ylim([q25, q50, q75])
+    # Use your helper; pass the arrays that exist
+    ymin, ymax = _auto_ylim([qlo, q50, qhi])
     ax.set_ylim(ymin, ymax)
 
     ax.set_xlabel("Simulation time step")
@@ -332,6 +369,20 @@ def plot_population_ecdf(
     ax.set_title(f"{event_label}\nPopulation ECDF", fontsize=11)
     ax.legend(frameon=False, fontsize=9, loc="lower right")
     ax.grid(alpha=0.2)
+
+    # ---- Annotation text ----
+    params_str = ", ".join(changing_params) if changing_params else "None"
+    info_text = f"N ECDF: {n_sims}\nVariable(s): {params_str}"
+
+    ax.text(
+        0.02, 0.98,
+        info_text,
+        transform=ax.transAxes,
+        fontsize=9,
+        va="top",
+        ha="left",
+        bbox=dict(boxstyle="round", facecolor="white", alpha=0.7, edgecolor="none"),
+    )
 
     fig.tight_layout()
     fig.savefig(out_path)
@@ -971,7 +1022,11 @@ def run_univariate_ecdf_analysis(
         out_pop = out_dir / f"population_ecdf.{plot_format}"
         plot_population_ecdf(
             t_axis=t_axis,
+            changing_params=params_of_interest,
+            n_sims=len(used_uids),
             quantiles_dict=quantiles_dict,
+            q_lower=0.25,
+            q_upper=0.75,
             event_label=event_label,
             out_path=str(out_pop),
             dpi=dpi,
@@ -1420,10 +1475,10 @@ if __name__ == "__main__":
     ]
 
     BATCH_DIRS = [
-        "/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/2026-02-18-17-10-04",
-        "/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/2026-02-18-17-11-58",
-        "/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/2026-02-18-17-15-17",
-        "/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/2026-02-18-17-19-09"
+        "/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/one/2026-02-18-17-10-04",
+        "/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/one/2026-02-18-17-11-58",
+        "/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/one/2026-02-18-17-15-17",
+        "/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/one/2026-02-18-17-19-09"
         ]
 
     for batch in BATCH_DIRS:
