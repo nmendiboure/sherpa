@@ -311,7 +311,7 @@ class Tracker(object):
         # Time spent in cis vs trans
         is_cis = np.isin(mobility, cis_bins_id)
         n_time_cis = int(is_cis.sum())
-        n_time_trans = t_re - n_time_cis + 1
+        n_time_trans = t_re - n_time_cis
 
         summary_stats["n_time_cis"] = n_time_cis
         summary_stats["n_time_trans"] = n_time_trans
