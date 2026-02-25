@@ -23,26 +23,6 @@ import genomatch.utils as utils
 PathLike = Union[str, Path]
 
 
-def _detect_changing_params(df_params: pd.DataFrame) -> Dict[str, List[float]]:
-    """
-    Detect parameters that actually vary in the design.
-
-    We ignore columns that are purely metadata / fixed:
-    - uid
-    - n_cells
-    - capture_every
-    """
-    ignore_keys = ["uid", "n_cells", "capture_every", "seed_zero"]
-
-    changing_params: Dict[str, List[float]] = {
-        col: sorted(df_params[col].dropna().unique().tolist())
-        for col in df_params.columns
-        if df_params[col].nunique(dropna=True) > 1 and col not in ignore_keys
-    }
-
-    return changing_params
-
-
 def _pick_metrics(
     df_stats: pd.DataFrame,
     df_params: pd.DataFrame
@@ -581,7 +561,7 @@ def main(
         raise FileNotFoundError(f"parameters_space.tsv not found in {batch_dir_path}")
 
     df_params = pd.read_csv(params_path, sep="\t")
-    changing_params = _detect_changing_params(df_params)
+    changing_params = utils.detect_changing_params(df_params)
     param_cols = list(changing_params.keys())
 
     print(f"[SENS] Detected {len(param_cols)} varying parameter(s): {param_cols}")
@@ -754,7 +734,7 @@ if __name__ == "__main__":
 
 
     # Example usage: edit these constants and run the script.
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026-C/2026-01-27-14-14-14"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026-C/2026-02-04-M"
 
     # Where stats.py wrote its outputs
     STATS_DIR = BATCH_DIR + "/analysis/statistics"
@@ -768,7 +748,7 @@ if __name__ == "__main__":
     main(
         batch_dir                       = BATCH_DIR,
         stats_dir                       = STATS_DIR,
-        stats_lite                      = True,
+        stats_lite                      = False,
         output_dir                      = OUTPUT_DIR,
         n_threads                       = N_THREADS,
         figure_format                   = FIGURE_FORMAT,
@@ -790,9 +770,9 @@ if __name__ == "__main__":
         rf_importance_n_repeats         = 12,
         rf_importance_max_features      = "sqrt",
         rf_top_k_importance_rank        = 3,
-        rf_plot_pdp_1d_grid             = True,
+        rf_plot_pdp_1d_grid             = False,
         rf_plot_pdp_2d_grid             = True,
-        rf_plot_shap                    = True,
+        rf_plot_shap                    = False,
         rf_plot_pdp1d_shap_overlays     = True,
         rf_plot_heatmap                 = True,
         rf_shap_n_samples               = 1000,

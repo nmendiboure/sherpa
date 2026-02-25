@@ -7,6 +7,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
+import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -15,6 +16,8 @@ from tqdm import tqdm
 
 import genomatch.analysis.loader as loader
 import genomatch.utils as utils
+
+mpl.rcParams.update(utils.MPL_CARLITO_FONT)
 
 # ---------------------------------------------------------------------
 # Key metrics (phase-structured, then flattened)
@@ -609,8 +612,8 @@ def process_single_uid(
                 n_d_evt = int(np.count_nonzero(d_mask))
 
                 p_d_evt = clip01(safe_div(n_d_evt, n_events))
-                rec[f"{d_key}_global__dloop__event_frac__raw__rate"] = p_d_evt
-                rec[f"{d_key}_global__dloop__event_frac__raw__logit"] = safe_logit(p_d_evt, eps=eps_evt)
+                rec[f"{d_key}_global__dloop__event_frac__d_key__raw__rate"] = p_d_evt
+                rec[f"{d_key}_global__dloop__event_frac__d_key__raw__logit"] = safe_logit(p_d_evt, eps=eps_evt)
 
                 if size_evt is not None and n_d_evt > 0:
                     size_d_evt = size_evt[d_mask]
@@ -941,7 +944,7 @@ def main(
 
 
 if __name__ == "__main__":
-    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/jan-sobol/2026-01-M"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026-C/2026-02-04-M"
 
     OUTPUT_DIR = None
 
@@ -962,8 +965,8 @@ if __name__ == "__main__":
     main(
         batch_dir=BATCH_DIR,
         output_dir=OUTPUT_DIR,
-        n_threads=12,
-        figure_format="png",
+        n_threads=24,
+        figure_format="pdf",
         do_heatmaps=DO_HEATMAPS,
         pairs_to_plot=PAIRS_TO_PLOT,
         heatmap_dpi=200,

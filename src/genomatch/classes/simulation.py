@@ -53,6 +53,7 @@ class Simu:
         "ksize",
         "mismatch_gap",
         "mm_rad54",
+        "n_hours",
         "n_rad54",
         "n_rdh54",
         "n_timepoints",
@@ -118,6 +119,7 @@ class Simu:
         self.koff1              = float(params["koff1"])
         self.koff2              = float(params["koff2"])
         self.mismatch_gap       = int(params["mismatch_gap"])
+        self.n_hours            = int(params["n_hours"])
         self.n_rad54            = int(params["n_rad54"])
         self.n_rdh54            = int(params["n_rdh54"])
         self.n_timepoints       = int(params["n_timepoints"])
@@ -523,14 +525,23 @@ class Simu:
             for attr in self.plot_types:
                 if attr not in _possible_plots:
                     continue
+                if attr == "mobility":
+                    y_max = n_bins
+                elif 'n_bp' in attr:
+                    y_max = self.filament.size
+                else:
+                    y_max = None
+
                 plot.plot_trajectories(
-                    mat=npz_traj[attr],
-                    attr=attr,
-                    filament_name=self.filament.name,
-                    filament_size=self.filament.size,
-                    cell_id=self.cell_id,
-                    outdir=self.plots_dir,
-                    plot_format=self.plot_format,
+                    mat             =   npz_traj[attr],
+                    attr            =   attr,
+                    filament_name   =   self.filament.name,
+                    y_max           =   y_max,
+                    x_max           =   self.n_timepoints,
+                    n_hours         =   self.n_hours,
+                    cell_id         =   self.cell_id,
+                    outdir          =   self.plots_dir,
+                    plot_format     =   self.plot_format,
                 )
 
             # occupancy matrix
@@ -539,25 +550,31 @@ class Simu:
                 f"{self.filament.name}_occupancy_matrix_cell_{self.cell_id}.npz",
             )
             self.filament.occupancy.save(
-                c_id=self.cell_id,
-                path=occu_npz_path,
-                rad54mat=self.filament.rad54_matrix,
-                rdh54mat=self.filament.rdh54_matrix,
+                c_id                =   self.cell_id,
+                path                =   occu_npz_path,
+                rad54mat            =   self.filament.rad54_matrix,
+                rdh54mat            =   self.filament.rdh54_matrix,
             )
 
             if "occupancy_states_cell" in self.plot_types:
-                plot.plot_occupancy(occu_npz_path, self.plots_dir, self.plot_format)
+                plot.plot_occupancy(
+                    occupancy_npz   = occu_npz_path,
+                    outdir          =   self.plots_dir,
+                    n_hours         =   self.n_hours,
+                    plot_format     =   self.plot_format
+                )
 
             if "bins_contacts_cell" in self.plot_types:
                 plot.plot_bins_heatmap(
-                    mat=npz_traj["bins_contacts"],
-                    attr=f"bins_contacts_cell_{self.cell_id}",
-                    bins=self.genome.bins_names,
-                    filament_name=self.filament.name,
-                    plots_dir=self.plots_dir,
-                    capture_every=self.capture_every,
-                    timepoints=self.n_timepoints,
-                    plot_format=self.plot_format,
+                    mat             =   npz_traj["bins_contacts"],
+                    attr            =   f"bins_contacts_cell_{self.cell_id}",
+                    bins            =   self.genome.bins_names,
+                    filament_name   =   self.filament.name,
+                    plots_dir       =   self.plots_dir,
+                    capture_every   =   self.capture_every,
+                    timepoints      =   self.n_timepoints,
+                    n_hours         =   self.n_hours,
+                    plot_format     =   self.plot_format,
                 )
 
         if self.verbose:

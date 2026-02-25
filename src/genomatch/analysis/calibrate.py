@@ -43,7 +43,7 @@ def main(
 
     # DLC knobs
     do_calib_dlc: bool                  = True,
-    calib_dlc_smoothing_k: int          = 200,
+    calib_dlc_smoothing_k: int          = 40,
     calib_dlc_fit_method: str           = "pchip",
     calib_dlc_time_sd: float            = 0.07,
     calib_dlc_sd_floor: float           = 1e-3,
@@ -333,7 +333,7 @@ def main(
 
 
 if __name__ == "__main__":
-    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/sobol-jan-2026-A/2026-15-01-M"
+    BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/SURROGATE"
 
     # Experimental DLC/DLE tables (must have 'time_frac', 'mean', 'sd', 'time_hour', etc.)
     EXP_DLC_TSV = "/home/adminico/Documents/projects-src/genomatch/test_data/dlc/dlc_1.tsv"
@@ -345,7 +345,7 @@ if __name__ == "__main__":
 
     # Parallelism and DLC-specific knobs
     N_THREADS = 16
-    CROSSLINKERS = [100, 250, 400, 500, 600, 750, 900]
+    CROSSLINKERS = [100, 250, 400, 500, 600, 750]
 
     # Load experimental data
     exp_dlc_df_main = pd.read_csv(EXP_DLC_TSV, sep="\t")
