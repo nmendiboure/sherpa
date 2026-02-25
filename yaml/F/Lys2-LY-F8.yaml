@@ -21,6 +21,7 @@ parameters:
   kre:    0.004
   mismatch_gap: 4
   n_cells: 4_000
+  n_hours: 8
   n_rad54: [1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36]
   n_rdh54: 12
   n_timepoints: 10_000
