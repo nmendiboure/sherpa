@@ -486,7 +486,7 @@ class Aggregate(AbstractCommand):
         -s SIMU_DIR, --simu SIMU_DIR                        Path to the simu directory
 
     Options:
-        -f FORMAT, --format FORMAT                          Format of the plots [default: png]
+        -f FORMAT, --format FORMAT                          Format of the plots [default: pdf]
 
         --savez                                             Save aggregated data in .npz files [default: False]
     """
@@ -867,9 +867,8 @@ class Run(AbstractCommand):
     Usage:
         run  -f FASTA -k KMERUS -o OUTPUT -y YAML
         [-A] [-B INT] [-C]
-        [-E DATAFRAME...] [-m MODE] [-M MANAGERS] [-N NAME] [-S] [-P ON]
-        [--keep-all] [--keep-all-traj] [--keep-all-stats] [--keep-all-occupancy]
-        [-T TMPDIR]
+        [-E DATAFRAME...] [-m MODE] [-M MANAGERS]
+        [-N NAME] [-S] [-P ON] [--keep-traj] [-T TMPDIR]
 
 
     Arguments:
@@ -896,17 +895,7 @@ class Run(AbstractCommand):
                                                 re-run the existing simulations. At the end of the run, the new
                                                 simulations will be added to the existing dataframe in a merged batch.
 
-        -K, --keep-all                          Keep all individual files (occupancy, trajectories, statistics)
-                                                By default, they are removed once aggregated, to save space.
-                                                These arguments is a shortcut for the three following options:
-
-        --keep-all-traj                         Keep all individual trajectories file (.npz)
-                                                By default, they are removed once aggregated, to save space.
-
-        --keep-all-stats                        Keep all individual statistics (.yaml)
-                                                By default, they are removed once aggregated, to save space.
-
-        --keep-all-occupancy                    Keep all individual occupancy files (.npz)
+        -K, --keep-traj                         Keep all individual files (occupancy, trajectories, statistics)
                                                 By default, they are removed once aggregated, to save space.
 
         -m MODE, --mode MODE                    Modes to run the simulations batch.
