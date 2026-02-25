@@ -300,31 +300,87 @@ def plot_aggregated_dlc(
     n_cells         : int,
     outdir          : str,
     crosslinker     : int = 1,
+    n_hours         : int | None = None,
     width           : int = 22,
     height          : int = 16,
     plot_format     : str = "png",
     dpi             : int = 96
 ) -> None:
+    y = np.asarray(arr, dtype=float).ravel()
+    n_tp = y.size
+    if n_tp == 0 or (not np.isfinite(y).any()):
+        return
+
+    os.makedirs(outdir, exist_ok=True)
+
+
+    # ---- X axis: steps or hours ----
+    margin_frac = 0.02
+    if n_hours is not None:
+        if float(n_hours) <= 0:
+            raise ValueError("n_hours must be > 0 when provided.")
+
+        hours_per_step = float(n_hours) / float(n_tp)
+        x = np.arange(n_tp, dtype=float) * hours_per_step
+
+        x_label = "Time (hours)"
+        x_limit = float(n_hours)
+
+        # Force integer hour ticks 0..n_hours (inclusive)
+        x_ticks = np.arange(0, int(np.ceil(float(n_hours))) + 1, 1, dtype=int)
+
+        # Small visual margin on both sides
+        x_margin = x_limit * margin_frac
+        x_lim_left, x_lim_right = -x_margin, x_limit + x_margin
+    else:
+        x = np.arange(n_tp, dtype=int)
+        x_label = "Time (no. unit)"
+        x_ticks = None
+        x_lim_left, x_lim_right = 0.0, float(n_tp - 1)
 
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
-    x = np.arange(len(arr))
-    ax.plot(x, arr, color='darkgreen', label=donor)
-    title = (f"Aggregated of Dloop Capture with Xlink density {crosslinker}\n"
-             f"{filament_name} on {donor} \n"
-             f"Normalized on {n_cells} cells")
+
+    ax.plot(x, y, color="darkgreen", linewidth=2.0, label=donor)
+
+    title = (
+        f"Aggregated D-loop capture (crosslink density: {crosslinker})\n"
+        f"{filament_name} on {donor}\n"
+        f"Normalized over {n_cells} cells"
+    )
 
     ax.set_title(title, fontsize=22, pad=20)
-    ax.set_xlabel("Time (no. unit)", fontsize=20, labelpad=25)
+    ax.set_xlabel(x_label, fontsize=20, labelpad=25)
     ax.set_ylabel("Proportion of D-loops", fontsize=20, labelpad=25)
-    ax.tick_params(axis='both', labelsize=22)
-    ax.set_facecolor('white')
-    fig.patch.set_facecolor('white')
-    ax.grid(True, color='lightgray')
-    filename = f"{filament_name}_on_{donor}_dlc_aggregated_x_{crosslinker}.{plot_format}"
 
+    ax.set_xlim(x_lim_left, x_lim_right)
+
+    if x_ticks is not None:
+        ax.set_xticks(x_ticks)
+        ax.set_xticklabels([str(int(t)) for t in x_ticks], fontsize=22)
+    else:
+        ax.tick_params(axis="x", labelsize=22)
+
+    # ---- Y limits: small proportional margin below 0 ----
+    y_max = float(np.nanmax(y))
+    y_range = max(y_max, 1e-6)  # avoid zero-range case
+
+    y_margin = y_range * margin_frac
+
+    y_lim_down = -y_margin
+    y_lim_up = y_max + y_margin
+    ax.set_ylim(y_lim_down, y_lim_up)
+    ax.tick_params(axis="y", labelsize=22)
+
+    ax.set_facecolor("white")
+    fig.patch.set_facecolor("white")
+    ax.grid(True, color="lightgray")
+
+    filename = f"{filament_name}_on_{donor}_dlc_aggregated_x_{crosslinker}.{plot_format}"
     output_path = join(outdir, filename)
-    plt.savefig(output_path, format=plot_format, bbox_inches='tight')
-    plt.close()
+
+    plt.tight_layout()
+    plt.savefig(output_path, format=plot_format, dpi=dpi, bbox_inches="tight")
+    plt.close(fig)
 
 
 def plot_bins_heatmap(
@@ -335,6 +391,7 @@ def plot_bins_heatmap(
         filament_name: str,
         plots_dir: str,
         capture_every: int,
+        n_hours: int | None = None,
         width: int = 26,
         height: int = 16,
         sieve: int | float = 0.,
@@ -343,60 +400,89 @@ def plot_bins_heatmap(
         plot_format: str = "png",
         dpi: int = 192
 ) -> None:
-    # Prepare the matrix for plotting.
-    mat = mat.astype(np.float64)
+
+    # ---- Prepare matrix ----
+    mat = mat.astype(np.float64, copy=False)
     mat[mat <= sieve] = np.nan
+
     if log_scale:
-        with np.errstate(invalid='ignore'):
+        with np.errstate(invalid="ignore", divide="ignore"):
             z = np.log10(mat)
         colorbar_label = "log10(counts) nts"
     else:
         z = mat
         colorbar_label = "counts (nts)"
 
-    # Determine matrix dimensions.
+    # ---- Dimensions ----
     n_y, n_bins = z.shape
 
-    # Create a figure with a GridSpec that reserves 95% height for the heatmap and 5% for the chromosome bar.
+    # ---- Figure layout ----
     fig = plt.figure(figsize=(width, height), dpi=dpi)
-    gs = fig.add_gridspec(nrows=2, ncols=2,
-                          width_ratios=[0.95, 0.05],
-                          height_ratios=[19, 1],  # about 95% for row0 (heatmap) and 5% for row1 (chromosome bar)
-                          hspace=0.02, wspace=0.02)
+    gs = fig.add_gridspec(
+        nrows=2,
+        ncols=2,
+        width_ratios=[0.95, 0.05],
+        height_ratios=[19, 1],
+        hspace=0.02,
+        wspace=0.02,
+    )
 
-    # Define axes:
-    # ax_heat: Main heatmap; ax_cbar: Colorbar for the heatmap; ax_bar: Chromosome color bar below the heatmap.
     ax_heat = fig.add_subplot(gs[0, 0])
     ax_cbar = fig.add_subplot(gs[0, 1])
     ax_bar = fig.add_subplot(gs[1, 0])
 
-    # Use an explicit extent so that the heatmap image spans 0 to n_bins in the x-axis.
-    heat_extent = [0, n_bins, n_y, 0]  # x from 0 to n_bins, y reversed for proper orientation
+    # ---- Heatmap ----
+    heat_extent = [0, n_bins, n_y, 0]  # x: 0..n_bins, y inverted (row 0 on top)
     im = ax_heat.imshow(
         z,
         extent=heat_extent,
-        aspect='auto',
-        interpolation='none',
+        aspect="auto",
+        interpolation="none",
         cmap=color_scale,
-        vmin=np.nanmin(z) if np.isfinite(z).all() else None,
-        vmax=np.nanmax(z) if np.isfinite(z).all() else None
+        vmin=np.nanmin(z) if np.isfinite(np.nanmin(z)) else None,
+        vmax=np.nanmax(z) if np.isfinite(np.nanmax(z)) else None,
     )
-    ax_heat.set_ylabel("Time (no. unit)", fontsize=24)
-    ax_heat.tick_params(axis='y', labelsize=22)
+
     ax_heat.set_xticks([])
+    ax_heat.tick_params(axis="y", labelsize=22)
 
-    # Set y-axis ticks using the timepoints and capture_every.
-    y_labels = np.linspace(0, timepoints, 8, dtype=int) // capture_every * capture_every
-    y_tickpos = np.interp(y_labels, [0, timepoints], [0, n_y])
-    ax_heat.set_yticks(y_tickpos)
-    ax_heat.set_yticklabels(y_labels, fontsize=22)
+    # ---- Y axis ticks: hours or no. unit ----
+    if n_hours is not None:
+        if float(n_hours) <= 0:
+            raise ValueError("n_hours must be > 0 when provided.")
 
-    # Add a colorbar for the heatmap on ax_cbar.
+        ax_heat.set_ylabel("Time (hours)", fontsize=24)
+
+        # Integer hour ticks (0..n_hours inclusive)
+        hour_ticks = np.arange(0, int(np.ceil(float(n_hours))) + 1, 1, dtype=int)
+
+        # Map hour -> row coordinate in the imshow extent (0 at top, n_y at bottom)
+        y_tickpos = (hour_ticks / float(n_hours)) * float(n_y)
+
+        # Small margin before 0 and after max
+        margin_frac = 0.02
+        y_margin = float(n_y) * margin_frac
+        ax_heat.set_ylim(n_y + y_margin, -y_margin)
+
+        ax_heat.set_yticks(y_tickpos)
+        ax_heat.set_yticklabels([str(int(h)) for h in hour_ticks], fontsize=22)
+
+    else:
+        ax_heat.set_ylabel("Time (no. unit)", fontsize=24)
+
+        # Original behavior: ticks derived from timepoints and capture_every
+        y_labels = (np.linspace(0, timepoints, 8, dtype=int) // capture_every) * capture_every
+        y_tickpos = np.interp(y_labels, [0, timepoints], [0, n_y])
+
+        ax_heat.set_yticks(y_tickpos)
+        ax_heat.set_yticklabels(y_labels, fontsize=22)
+
+    # ---- Colorbar ----
     cbar = fig.colorbar(im, cax=ax_cbar)
     cbar.ax.tick_params(labelsize=22)
     cbar.set_label(colorbar_label, fontsize=22)
 
-    # Process chromosome colors based on bins.
+    # ---- Chromosome color bar (unchanged logic) ----
     x_colors = []
     chr_ticks = []
     chr_ticks_pos = []
@@ -408,52 +494,48 @@ def plot_bins_heatmap(
             chr_num = int(b.split(":")[0]) - 1
         except ValueError:
             chr_num = 0
+
         x_colors.append(CHR_COLORS_HEX[chr_num % len(CHR_COLORS_HEX)])
+
         if prev_chr is None or prev_chr != chr_num:
             if prev_chr is not None:
                 chr_ticks_pos.append((iib + chr_start) / 2)
             chr_ticks.append(chr_num)
             chr_start = iib
             prev_chr = chr_num
+
     chr_ticks_pos.append((n_bins + chr_start) / 2)
 
-    # Create the chromosome color bar as an image.
     def hex_to_rgb(hex_color: str):
-        hex_color = hex_color.lstrip('#')
-        return [int(hex_color[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+        hex_color = hex_color.lstrip("#")
+        return [int(hex_color[i : i + 2], 16) / 255.0 for i in (0, 2, 4)]
 
     rgb_colors = np.array([hex_to_rgb(c) for c in x_colors]).reshape((1, n_bins, 3))
 
-    # Display the chromosome color bar.
-    ax_bar.imshow(rgb_colors, aspect='auto', extent=[0, n_bins, 0, 1])
+    ax_bar.imshow(rgb_colors, aspect="auto", extent=[0, n_bins, 0, 1])
     ax_bar.set_yticks([])
 
-    # Set x-axis ticks for chromosome divisions on ax_bar.
     ax_bar.set_xticks(chr_ticks_pos)
     chr_roman = [f"{ROMAN[chr_num]}" for chr_num in chr_ticks]
-
     ax_bar.set_xticklabels(chr_roman, fontsize=22)
-    for ii_l, label in enumerate(ax_bar.get_xticklabels()):
-        try:
-            chr_index =  ii_l
-        except ValueError:
-            chr_index = 0
-        label.set_color(CHR_COLORS_HEX[chr_index % len(CHR_COLORS_HEX)])
-        label.set_fontweight('bold')
-    ax_bar.tick_params(axis='x', length=0)
 
-    # Ensure that both axes share the same x-axis limits.
+    for ii_l, label in enumerate(ax_bar.get_xticklabels()):
+        label.set_color(CHR_COLORS_HEX[ii_l % len(CHR_COLORS_HEX)])
+        label.set_fontweight("bold")
+
+    ax_bar.tick_params(axis="x", length=0)
+
+    # Shared x limits
     ax_heat.set_xlim(0, n_bins)
     ax_bar.set_xlim(0, n_bins)
 
-    # Set overall title and adjust layout.
+    # ---- Title / layout / save ----
     plt.suptitle(
         f"{filament_name} {attr} contacts per chromosome bins over time",
-        fontsize=28
+        fontsize=28,
     )
     plt.subplots_adjust(left=0.10, right=0.9, top=0.92, bottom=0.06)
 
-    # Save the final figure.
     output_path = join(plots_dir, f"{filament_name}_{attr}.{plot_format}")
     plt.savefig(output_path, format=plot_format, dpi=dpi)
     plt.close(fig)
@@ -463,6 +545,7 @@ def plot_ecdf_events(
     ecdf_dict: dict,
     filament_name: str,
     outdir: str,
+    n_hours: int | None = None,
     donor: str | None = None,
     plot_format: str = "png",
     width: int = 22,
@@ -485,11 +568,7 @@ def plot_ecdf_events(
     """
 
     if donor is None:
-        keys = [
-            "t_1st_association",
-            "t_1st_dloop",
-            "t_recombination",
-        ]
+        keys = ["t_1st_association", "t_1st_dloop", "t_recombination"]
         title = f"{filament_name} – ECDF of global events"
         suffix = "global"
     else:
@@ -502,32 +581,51 @@ def plot_ecdf_events(
         suffix = f"donor_{donor}"
 
     # Collect available curves (ignore missing keys gracefully)
-    curves = []
+    curves: list[tuple[str, np.ndarray]] = []
     for k in keys:
         arr = ecdf_dict.get(k, None)
         if arr is None:
             continue
-        arr = np.asarray(arr, dtype=float)
+        arr = np.asarray(arr, dtype=float).ravel()
         if arr.size == 0:
             continue
         curves.append((k, arr))
 
-    # If nothing to plot, just return
     if not curves:
         return
 
-    # X-axis from 0 to n_timepoints-1
+    # X-axis length: assume all ECDF arrays share the same time base
     n_tp = curves[0][1].shape[0]
-    x = np.arange(n_tp, dtype=int)
+    if n_tp <= 1:
+        return
+
+    # ---- X axis: steps or hours ----
+    if n_hours is not None:
+        if float(n_hours) <= 0:
+            raise ValueError("n_hours must be > 0 when provided.")
+
+        hours_per_step = float(n_hours) / float(n_tp)
+        x = np.arange(n_tp, dtype=float) * hours_per_step
+
+        x_label = "Time (hours)"
+        x_limit = float(n_hours)
+
+        # Force integer hour ticks 0..n_hours (inclusive)
+        x_ticks = np.arange(0, int(np.ceil(float(n_hours))) + 1, 1, dtype=int)
+
+        # Small visual margin
+        margin_frac = 0.02
+        x_margin = x_limit * margin_frac
+        x_lim_left, x_lim_right = -x_margin, x_limit + x_margin
+    else:
+        x = np.arange(n_tp, dtype=int)
+        x_label = "Time (no. unit)"
+        x_ticks = None
+        x_lim_left, x_lim_right = 0.0, float(n_tp - 1)
 
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
 
-    # Color and label mapping
-    color_map = {
-        "association": "blue",
-        "dloop": "red",
-        "recombination": "green",
-    }
+    color_map = {"association": "blue", "dloop": "red", "recombination": "green"}
     label_map = {
         "association": "First association",
         "dloop": "First D-loop",
@@ -535,6 +633,11 @@ def plot_ecdf_events(
     }
 
     for k, arr in curves:
+        # Guard: if arrays differ in length, plot the overlapping prefix
+        m = min(n_tp, arr.shape[0])
+        if m <= 1:
+            continue
+
         if "t_1st_association" in k:
             kind = "association"
         elif "t_1st_dloop" in k:
@@ -542,32 +645,36 @@ def plot_ecdf_events(
         elif "t_recombination" in k:
             kind = "recombination"
         else:
-            # Unknown pattern, skip
             continue
 
         ax.plot(
-            x,
-            arr,
+            x[:m],
+            arr[:m],
             linewidth=2.0,
             color=color_map.get(kind, "black"),
             label=label_map.get(kind, k),
         )
 
     ax.set_title(title, fontsize=22, pad=20)
-    ax.set_xlabel("Time (no. unit)", fontsize=20, labelpad=20)
+    ax.set_xlabel(x_label, fontsize=20, labelpad=20)
     ax.set_ylabel("Fraction of cells", fontsize=20, labelpad=20)
 
-    ax.set_xlim(0, n_tp - 1)
+    ax.set_xlim(x_lim_left, x_lim_right)
     ax.set_ylim(0.0, 1.05)
 
-    ax.tick_params(axis="x", labelsize=18)
-    ax.tick_params(axis="y", labelsize=18)
+    if x_ticks is not None:
+        ax.set_xticks(x_ticks)
+        ax.set_xticklabels([str(int(t)) for t in x_ticks], fontsize=18)
+    else:
+        ax.tick_params(axis="x", labelsize=18)
 
+    ax.tick_params(axis="y", labelsize=18)
     ax.grid(True, color="lightgray", alpha=0.5)
     ax.legend(fontsize=18, loc="lower right")
 
     fig.tight_layout()
 
+    os.makedirs(outdir, exist_ok=True)
     fname = f"{filament_name}_ecdf_events_{suffix}.{plot_format}"
     outpath = join(outdir, fname)
     fig.savefig(outpath, format=plot_format, bbox_inches="tight")
@@ -836,7 +943,9 @@ def plot_kmers_distribution(
 
 def plot_occupancy(
     occupancy_npz: NpzFile | str,
+    *,
     outdir: str,
+    n_hours: int | None = None,
     plot_format: str = "png",
     width: int = 26,
     height: int = 16,
@@ -844,45 +953,57 @@ def plot_occupancy(
 ) -> None:
 
 
-    # Load data from the NPZ file if a file path is provided
+
+    # ---- Load data ----
     if isinstance(occupancy_npz, str):
         occupancy_npz = np_load(occupancy_npz, allow_pickle=True)
 
-    mat = occupancy_npz["occupancy"]
-    # If the matrix is empty or invalid, exit early
-    if np.max(mat) == 0 or np.isnan(np.max(mat)):
+    mat = np.asarray(occupancy_npz["occupancy"])
+    if mat.size == 0:
         return
 
-    rad54_positions = occupancy_npz["rad54"]
-    rdh54_positions = occupancy_npz["rdh54"]
+    mat_max = np.nanmax(mat)
+    if not np.isfinite(mat_max) or mat_max == 0:
+        return
 
-    flt_name = occupancy_npz["filament_name"][0]
-    capture_every = occupancy_npz["capture_every"][0]
-    c_id = occupancy_npz["cell_id"][0]
+    rad54_positions = np.asarray(occupancy_npz["rad54"])
+    rdh54_positions = np.asarray(occupancy_npz["rdh54"])
 
-    # Create a 1D array to mark RAD54 (5) and RDH54 (6) positions along the filament
-    prot54_positions = np.zeros(mat.shape[1], dtype="int16")
-    prot54_positions[rad54_positions.ravel()] = 5
-    prot54_positions[rdh54_positions.ravel()] = 6
+    flt_name = str(occupancy_npz["filament_name"][0])
+    capture_every = int(occupancy_npz["capture_every"][0])
+    c_id = int(occupancy_npz["cell_id"][0])
 
+    os.makedirs(outdir, exist_ok=True)
     output_path = join(outdir, f"{flt_name}_occupancy_states_cell_{c_id}.{plot_format}")
 
-    # Define colors for the occupancy states (0..4)
+    # ---- Build a 1D map for RAD54/RDH54 along the filament (x axis) ----
+    prot54_positions = np.zeros(mat.shape[1], dtype="int16")
+
+    # Guard against out-of-bounds indices
+    if rad54_positions.size:
+        idx = rad54_positions.ravel()
+        idx = idx[(idx >= 0) & (idx < mat.shape[1])]
+        prot54_positions[idx] = 5
+
+    if rdh54_positions.size:
+        idx = rdh54_positions.ravel()
+        idx = idx[(idx >= 0) & (idx < mat.shape[1])]
+        prot54_positions[idx] = 6
+
+    # ---- Colors / labels ----
     colors_mat_all = {
-        0: (1.0, 1.0, 1.0),             # White: "Free site"
-        1: (10/255, 130/255, 200/255),  # Light blue: "Heterologous"
-        2: (50/255, 200/255, 100/255),  # Light green: "Homologous"
-        3: (0.0, 0.0, 1.0),             # Blue: "Hetero D-loop"
-        4: (60/255, 120/255, 60/255),   # Dark green: "Homo D-loop"
+        0: (1.0, 1.0, 1.0),             # Free site
+        1: (10 / 255, 130 / 255, 200 / 255),  # Heterologous
+        2: (50 / 255, 200 / 255, 100 / 255),  # Homologous
+        3: (0.0, 0.0, 1.0),             # Hetero D-loop
+        4: (60 / 255, 120 / 255, 60 / 255),   # Homo D-loop
     }
 
-    # Define colors for RAD54 (5) and RDH54 (6)
     colors_prot54 = {
-        5: (1.0, 69/255, 0.0),    # Orange-red: "RAD54"
-        6: (1.0, 165/255, 0.0),   # Orange: "RDH54"
+        5: (1.0, 69 / 255, 0.0),        # RAD54
+        6: (1.0, 165 / 255, 0.0),       # RDH54
     }
 
-    # Text labels for all states
     labels_dict = {
         0: "Free site",
         1: "Heterologous",
@@ -893,185 +1014,289 @@ def plot_occupancy(
         6: "RDH54",
     }
 
-    # Determine which occupancy states actually appear in 'mat'
+    # ---- Colormap only for states present in the matrix ----
     unique_states_mat = np.unique(mat)
     states_mat_in_data = sorted(s for s in colors_mat_all.keys() if s in unique_states_mat)
-
-    # Determine which protein states (RAD54/RDH54) actually appear
-    unique_prot54_states = np.unique(prot54_positions)
-    states_prot54_in_data = sorted(s for s in colors_prot54.keys() if s in unique_prot54_states)
-
-    # Build a discrete colormap only for the states that appear in the matrix
-    # Example: if mat only has states [0,2,3], then states_mat_in_data = [0,2,3].
-    if len(states_mat_in_data) == 0:
-        # No valid occupancy states to display; exit to avoid errors
+    if not states_mat_in_data:
         return
 
     cmap_list = [colors_mat_all[s] for s in states_mat_in_data]
-    # Create boundaries around each integer state: [state-0.5, state+0.5]
-    boundaries = [states_mat_in_data[0] - 0.5] + \
-                 [s + 0.5 for s in states_mat_in_data]
-    # E.g., if states_mat_in_data=[0,1,2,3,4], boundaries=[-0.5,0.5,1.5,2.5,3.5,4.5]
+    boundaries = [states_mat_in_data[0] - 0.5] + [s + 0.5 for s in states_mat_in_data]
     cmap = ListedColormap(cmap_list)
     norm = BoundaryNorm(boundaries, len(cmap_list))
 
-    # Create the figure and axis
+    # Protein states present
+    unique_prot54_states = np.unique(prot54_positions)
+    states_prot54_in_data = sorted(s for s in colors_prot54.keys() if s in unique_prot54_states)
+
+    # ---- Plot ----
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
 
-    # Show the occupancy matrix with imshow
     ax.imshow(
         mat,
         cmap=cmap,
         norm=norm,
-        origin='upper',  # so row 0 is at the top
-        aspect='auto',
-        interpolation='nearest'
+        origin="upper",
+        aspect="auto",
+        interpolation="nearest",
     )
 
-    # Scatter plot for RAD54 / RDH54 positions, shown on several rows (vertical stretch)
+    # RAD54/RDH54 overlay: draw a small band at the top
     non_zero_indices = np.nonzero(prot54_positions)[0]
-    if len(non_zero_indices) > 0:
-        height = 6  # number of vertical pixels to span
-
-        for dy in range(height):
-            y_data = np.full_like(non_zero_indices, dy)  # rows 0 to 4
-            x_data = non_zero_indices
-            colors_data = [colors_prot54[pos] for pos in prot54_positions[non_zero_indices]]
+    if non_zero_indices.size:
+        band_height = 6  # number of rows to span at the top
+        colors_data = [colors_prot54[s] for s in prot54_positions[non_zero_indices]]
+        for dy in range(band_height):
+            y_data = np.full_like(non_zero_indices, dy)
             ax.scatter(
-                x_data,
+                non_zero_indices,
                 y_data,
                 c=colors_data,
-                s=20,  # size of the markers
-                marker='s',
-                edgecolors='none'
+                s=20,
+                marker="s",
+                edgecolors="none",
             )
 
-    # Title
-    ax.set_title(
-        f"Occupancy matrix of {flt_name}, cell {c_id}",
-        fontsize=20,
-        pad=20
-    )
+    ax.set_title(f"Occupancy matrix of {flt_name}, cell {c_id}", fontsize=20, pad=20)
 
-    # X-axis settings
-    ax.set_xlim([0, mat.shape[1]])
+    # X-axis
+    ax.set_xlim(0, mat.shape[1])
     ax.set_xlabel("ssDNA filament length (nt)", fontsize=16)
-    ax.tick_params(axis='x', labelsize=12)
+    ax.tick_params(axis="x", labelsize=12)
 
-    # Invert Y-axis so that 0 is at the top
-    ax.set_ylim([mat.shape[0], 0])
-    ax.set_ylabel("Time (no. unit)", fontsize=16)
+    # Y-axis: hours if provided, else "no. unit"
+    n_rows = mat.shape[0]
 
-    # Customize Y ticks: a tick every 100 rows, reversed
-    y_tickvals = np.arange(0, mat.shape[0], 100)[::-1]
-    y_ticktext = [str(i * capture_every) for i in y_tickvals]
-    ax.set_yticks(y_tickvals)
-    ax.set_yticklabels(y_ticktext, fontsize=12)
+    if n_hours is not None:
+        if float(n_hours) <= 0:
+            raise ValueError("n_hours must be > 0 when provided.")
 
-    # Build a legend only for the states that appear in the data
+        ax.set_ylabel("Time (hours)", fontsize=16)
+
+        # Nice integer hour ticks: 0..n_hours (inclusive)
+        hour_ticks = np.arange(0, int(np.ceil(float(n_hours))) + 1, 1, dtype=int)
+
+        # Map hour -> row coordinate (0 at top, n_rows at bottom)
+        y_ticks = (hour_ticks / float(n_hours)) * float(n_rows)
+
+        # Small margin above 0 and below max for breathing space
+        margin_frac = 0.02
+        y_margin = float(n_rows) * margin_frac
+        ax.set_ylim(n_rows + y_margin, -y_margin)
+
+        ax.set_yticks(y_ticks)
+        ax.set_yticklabels([str(int(h)) for h in hour_ticks], fontsize=12)
+
+    else:
+        ax.set_ylabel("Time (no. unit)", fontsize=16)
+
+        # Keep row 0 at the top
+        ax.set_ylim(n_rows, 0)
+
+        # Tick every 100 rows (original behavior)
+        y_tickvals = np.arange(0, n_rows, 100)[::-1]
+        y_ticktext = [str(int(i) * capture_every) for i in y_tickvals]
+        ax.set_yticks(y_tickvals)
+        ax.set_yticklabels(y_ticktext, fontsize=12)
+
+    # Legend: only states present
     states_all_in_data = states_mat_in_data + states_prot54_in_data
     legend_handles = []
     for state in states_all_in_data:
-        # Decide if it's from the occupancy map or from the protein states
-        if state in colors_mat_all:
-            color = colors_mat_all[state]
-        else:
-            color = colors_prot54[state]
-        label = labels_dict[state]
-        patch = mpatches.Patch(color=color, label=label)
-        legend_handles.append(patch)
+        color = colors_mat_all.get(state, colors_prot54.get(state))
+        if color is None:
+            continue
+        legend_handles.append(mpatches.Patch(color=color, label=labels_dict[state]))
 
-    if len(legend_handles) > 0:
-        # Place the legend above the plot
+    if legend_handles:
         ax.legend(
             handles=legend_handles,
-            loc='upper center',
+            loc="upper center",
             bbox_to_anchor=(0.5, 1.15),
             fancybox=True,
             shadow=False,
-            ncol=len(legend_handles),  # Or a fixed number if you prefer
-            fontsize=20
+            ncol=len(legend_handles),
+            fontsize=20,
         )
 
-    # Tight layout to avoid clipping
     plt.tight_layout()
-
-    # Save the figure
     plt.savefig(output_path, format=plot_format, dpi=dpi)
     plt.close(fig)
 
 
 def plot_trajectories(
-        mat: np.ndarray,
-        attr: str,
-        filament_name: str,
-        cell_id: int,
-        outdir: str,
-        plot_format: str = "png",
-        y_max: int | None = None,
-        width: int = 22,
-        height: int = 16,
-        dpi: int = 96
+    mat             : np.ndarray,
+    attr            : str,
+    filament_name   : str,
+    cell_id         : int,
+    outdir          : str,
+    plot_format     : str = "png",
+    y_max           : int | None = None,
+    x_max           : int | None = None,
+    n_hours         : int | None = None,
+    width           : int = 22,
+    height          : int = 16,
+    dpi             : int = 96,
 ) -> None:
-
+    """
+    Plot a single trajectory.
+    """
+    os.makedirs(outdir, exist_ok=True)
     output_path = os.path.join(outdir, f"{filament_name}_{attr}_{cell_id}.{plot_format}")
-    if y_max is None:
-        y_max = np.max(mat)
 
+    mat = np.asarray(mat).ravel()
+    if mat.size == 0:
+        return
+
+    n_avail = mat.size
+
+    # Reference duration in "steps" (timeline length)
+    if x_max is None:
+        x_ref = n_avail
+    else:
+        x_ref = int(max(1, x_max))
+
+    # Number of points we can actually plot
+    n_plot = int(min(n_avail, x_ref))
+    if n_plot <= 0:
+        return
+
+    # Y max based on available data
+    if y_max is None:
+        finite = mat[np.isfinite(mat[:n_plot])]
+        y_max = int(np.nanmax(finite)) if finite.size else 1
+    y_max = max(1, int(y_max))
+
+    # ---- Build x axis (steps or hours) ----
+    if n_hours is not None:
+        if x_ref <= 0:
+            raise ValueError("x_max must be > 0 when n_hours is provided.")
+        if float(n_hours) <= 0:
+            raise ValueError("n_hours must be > 0 when provided.")
+
+        # IMPORTANT: normalize time on x_ref, not on the available length
+        hours_per_step = float(n_hours) / float(x_ref)
+
+        x = np.arange(n_plot, dtype=float) * hours_per_step
+        x_label = "Time (hours)"
+        x_limit = float(n_hours)
+
+        # Force integer hour ticks 0..n_hours (inclusive)
+        x_ticks = np.arange(0, int(np.ceil(float(n_hours))) + 1, 1, dtype=int)
+
+    else:
+        x = np.arange(n_plot, dtype=int)
+        x_label = "Time (steps)"
+        x_limit = float(x_ref)
+        x_ticks = None
+
+    # ---- Plot ----
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
-    ax.plot(np.arange(len(mat)), mat, color='blue', label=f': {filament_name} cell {cell_id}')
-    ax.set_facecolor('white')
-    fig.patch.set_facecolor('white')
-    ax.set_title(f"Trajectory of {filament_name}, cell {cell_id}", fontsize=22, pad=20)
-    ax.set_xlabel("Time (no. unit)", fontsize=20, labelpad=25)
-    ax.set_ylabel(f"{attr}", fontsize=20, labelpad=25)
-    ticks = np.linspace(0, y_max, 10)
-    ax.set_yticks(ticks)
-    ax.set_yticklabels([f"{int(tick)}" for tick in ticks], fontsize=16)
-    ax.tick_params(axis='x', labelsize=18)
-    ax.grid(True, color='lightgray')
-    ax.set_ylim(0, y_max+1)
+    ax.set_facecolor("white")
+    fig.patch.set_facecolor("white")
+
+    ax.plot(
+        x,
+        mat[:n_plot],
+        lw=2,
+        color="tab:blue",
+        label=f"{filament_name} – cell {cell_id}",
+    )
+
+    ax.set_title(f"Trajectory: {filament_name} (cell {cell_id})", fontsize=22, pad=20)
+    ax.set_xlabel(x_label, fontsize=20, labelpad=25)
+    ax.set_ylabel(attr, fontsize=20, labelpad=25)
+
+    # Small x margin for breathing space
+    margin_frac = 0.02
+    x_margin = x_limit * margin_frac
+    ax.set_xlim(-x_margin, x_limit + x_margin)
+
+    ax.set_ylim(0, y_max + 1)
+
+    # Y ticks
+    y_ticks = np.linspace(0, y_max, 10)
+    ax.set_yticks(y_ticks)
+    ax.set_yticklabels([f"{int(t)}" for t in y_ticks], fontsize=16)
+
+    # X ticks (hours)
+    if x_ticks is not None:
+        ax.set_xticks(x_ticks)
+        ax.set_xticklabels([str(int(t)) for t in x_ticks], fontsize=18)
+    else:
+        ax.tick_params(axis="x", labelsize=18)
+
+    ax.grid(True, color="lightgray", linewidth=1, alpha=0.7)
+    ax.legend(frameon=False, fontsize=16)
+
     plt.tight_layout()
     plt.savefig(output_path, format=plot_format)
-    plt.close()
+    plt.close(fig)
 
 
 def plot_aggregated_frac_bp(
-        mat: np.ndarray,
-        attr: str,
-        filament_name: str,
-        filament_size: int,
-        outdir: str,
-        plot_format: str = "png",
-        width: int = 22,
-        height: int = 16,
-        dpi: int = 192
+        mat             : np.ndarray,
+        attr            : str,
+        filament_name   : str,
+        filament_size   : int,
+        outdir          : str,
+        n_hours         : int | None = None,
+        plot_format     : str = "png",
+        width           : int = 22,
+        height          : int = 16,
+        dpi             : int = 192
 ) -> None:
     """
     Plot the fraction of filament base pairs that are in a given state
     (homologous to a given donor, associated, heterologous) as a function of time.
     """
 
-    # Safety cast
-    y = np.asarray(mat, dtype=float)
+
+    y = np.asarray(mat, dtype=float).ravel()
     n_tp = y.shape[0]
-    x = np.arange(n_tp)
+    if n_tp == 0:
+        return
 
     # Output path
+    os.makedirs(outdir, exist_ok=True)
     output_path = os.path.join(outdir, f"{filament_name}_{attr}.{plot_format}")
 
     # If everything is NaN or zero, avoid a useless blank plot
     if not np.isfinite(y).any() or np.nanmax(y) == 0:
         return
 
+    # ---- X axis: steps or hours ----
+    if n_hours is not None:
+        if float(n_hours) <= 0:
+            raise ValueError("n_hours must be > 0 when provided.")
+
+        hours_per_step = float(n_hours) / float(n_tp)
+        x = np.arange(n_tp, dtype=float) * hours_per_step
+
+        x_label = "Time (hours)"
+        x_limit = float(n_hours)
+
+        # Force integer ticks 0..n_hours (inclusive)
+        x_ticks = np.arange(0, int(np.ceil(float(n_hours))) + 1, 1, dtype=int)
+
+        # Add a small margin on both sides (visual breathing room)
+        margin_frac = 0.02
+        x_margin = x_limit * margin_frac
+        x_lim_left, x_lim_right = -x_margin, x_limit + x_margin
+    else:
+        x = np.arange(n_tp, dtype=int)
+        x_label = "Time (no. unit)"
+        x_limit = float(n_tp)
+        x_ticks = None
+        x_lim_left, x_lim_right = 0.0, x_limit
+
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
-
-    ax.plot(x, y, color="blue", linewidth=2.0, label=attr)
-
     ax.set_facecolor("white")
     fig.patch.set_facecolor("white")
 
-    # Title: try to make something readable from attr
+    ax.plot(x, y, color="blue", linewidth=2.0, label=attr)
+
+    # Title
     pretty_attr = attr.replace("frac_bp_", "").replace("_", " ")
     ax.set_title(
         f"{filament_name} – fraction of bp {pretty_attr}\n"
@@ -1080,16 +1305,26 @@ def plot_aggregated_frac_bp(
         pad=20,
     )
 
-    ax.set_xlabel("Time (no. unit)", fontsize=20, labelpad=20)
+    ax.set_xlabel(x_label, fontsize=20, labelpad=20)
     ax.set_ylabel("Fraction of filament occupied (%)", fontsize=20, labelpad=20)
 
-    # Y-axis: 0–100 %, but adapt if numerical values slightly exceed 100
+    # X formatting
+    ax.set_xlim(x_lim_left, x_lim_right)
+    if x_ticks is not None:
+        ax.set_xticks(x_ticks)
+        ax.set_xticklabels([str(int(t)) for t in x_ticks], fontsize=18)
+    else:
+        ax.tick_params(axis="x", labelsize=18)
+
+    # Y formatting
     ymax = float(np.nanmax(y)) * 1.1
+    if not np.isfinite(ymax) or ymax <= 0:
+        ymax = 1.0
     ax.set_ylim(0.0, ymax)
-    ax.tick_params(axis="x", labelsize=18)
+
     ax.tick_params(axis="y", labelsize=18)
 
-    # Nice ticks every 10 %
+    # "Nice" Y ticks
     yticks = np.linspace(0, ymax, 11)
     ax.set_yticks(yticks)
     ax.set_yticklabels([f"{t:.4f}" for t in yticks])
