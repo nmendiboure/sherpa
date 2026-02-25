@@ -71,10 +71,8 @@ class SimulationsOrchestrator:
         self._parallize_on: bool | str | None   = args.get("--parallelize-on", False)
         self._aggregate: bool                   = args.get("--aggregate", False)
         self._compress: bool                    = args.get("--compress", False)
-        self._keep_all: bool                    = args.get("--keep-all", True)
-        self._keep_all_traj: bool               = args.get("--keep-all-traj", False)
-        self._keep_all_stats: bool              = args.get("--keep-all-stats", False)
-        self._keep_all_occupancy: bool          = args.get("--keep-all-occupancy", False)
+        self._keep_traj: bool                    = args.get("--keep-traj", True)
+
 
         # Verbosity (tuned per-mode)
         self._verbose: bool                     = False
@@ -123,7 +121,6 @@ class SimulationsOrchestrator:
             "simu": base,
             "records": os.path.join(base, "records"),
             "trajs": os.path.join(base, "records", "trajectories"),
-            "stats": os.path.join(base, "records", "statistics"),
             "occup": os.path.join(base, "records", "occupancy"),
             "plots": os.path.join(base, "plots")
         }
@@ -160,51 +157,56 @@ class SimulationsOrchestrator:
         )
 
     def _prune_and_compress(self, simulation_dir: str, data_dirs: Dict[str, str]) -> None:
-
         """Apply keep/remove policy and optional compression."""
         trajs_dir = data_dirs["trajs"]
-        stats_dir = data_dirs["stats"]
         occup_dir = data_dirs["occup"]
 
-        to_keep = {
-            "--keep-all-traj": self._keep_all or self._keep_all_traj,
-            "--keep-all-stats": self._keep_all or self._keep_all_stats,
-            "--keep-all-occupancy": self._keep_all or self._keep_all_occupancy,
-        }
+        # Nothing to prune/compress
+        if self._keep_traj and not self._compress and not self.path_to_tmp:
+            return
 
-        deletion_tasks = [
-            ("--keep-all-traj", trajs_dir, f"[ORC] :: [CLEAN] :: [RANK{RANK}] : Removing individual trajectories"),
-            ("--keep-all-stats", stats_dir, f"[ORC] :: [CLEAN] :: [RANK{RANK}] : Removing individual statistics"),
-            ("--keep-all-occupancy", occup_dir, f"[ORC] :: [CLEAN] :: [RANK{RANK}] : Removing individual occupancy"),
-        ]
+        # In cells-parallel mode, only rank 0 performs filesystem operations
+        if self._parallize_on == "cells" and SIZE > 1 and RANK != 0:
+            return
 
-        # Cells-parallel: only rank 0 should prune/compress to avoid races on the same simulation folder.
-        # Datasets-parallel: each rank owns a different folder -> do it locally.
-        only_rank0 = (self._parallize_on == "cells" and SIZE > 1)
+        # ---- Prune outputs (if requested) ----
+        if not self._keep_traj:
+            targets = (
+                (trajs_dir, "Removing individual trajectories"),
+                (occup_dir, "Removing individual occupancy"),
+            )
 
-        if (not only_rank0) or (only_rank0 and RANK == 0):
-            for flag, path, message in deletion_tasks:
-                if not to_keep[flag]:
-                    print(message, flush=True)
-                    ut.rmtree(path)
+            for path, message in targets:
+                print(f"[ORC] :: [PRUNE] :: [RANK{RANK}] : {message} ({path})", flush=True)
+                ut.rmtree(path)
 
-            if self._compress:
-                ut.compress(folder=simulation_dir, rm=True)
-                # write extract.sh once per run (avoid concurrent overwrites)
-                if RANK == 0:
-                    extract_path = os.path.join(self.path_to_batch, "extract.sh")
-                    if not os.path.exists(extract_path):
-                        ut.write_extract_script(extract_path)
+        # ---- Compress simulation folder (once) ----
+        if self._compress:
+            print(f"[ORC] :: [TAR  ] :: [RANK{RANK}] : Compressing simulation folder: {simulation_dir}", flush=True)
+            ut.compress(folder=simulation_dir, rm=True)
 
-            if self.path_to_tmp:
-                start_time = time.time()
-                # Move compressed archive from tmp to batch
-                archive_name = os.path.basename(simulation_dir) + ".tar.gz"
-                src_path = os.path.join(self.path_to_tmp, archive_name)
-                dest_path = os.path.join(self.path_to_batch, archive_name)
-                shutil.move(src_path, dest_path)
-                elapsed = time.time() - start_time
-                print(f"[ORC] :: [MOVE ] :: [RANK{RANK}] : Moved archive from TMP to BATCH: {dest_path} in {elapsed:.2f} s", flush=True)
+            # Write extract.sh once per run (avoid concurrent overwrites)
+            if RANK == 0:
+                extract_path = os.path.join(self.path_to_batch, "extract.sh")
+                if not os.path.exists(extract_path):
+                    ut.write_extract_script(extract_path)
+                    print(f"[ORC] :: [SCRIPT] :: [RANK{RANK}] : Wrote extract helper: {extract_path}", flush=True)
+
+        # ---- Move archive from TMP to BATCH (once) ----
+        if self.path_to_tmp:
+            archive_name = os.path.basename(simulation_dir) + ".tar.gz"
+            src_path = os.path.join(self.path_to_tmp, archive_name)
+            dest_path = os.path.join(self.path_to_batch, archive_name)
+
+            start_time = time.time()
+            shutil.move(src_path, dest_path)
+            elapsed = time.time() - start_time
+
+            print(
+                f"[ORC] :: [MOVE ] :: [RANK{RANK}] : Moved archive TMP -> BATCH: {dest_path} "
+                f"in {elapsed:.2f} s",
+                flush=True,
+            )
 
     # ----------------------------------------------------------------------
     # Parallelization on cells
