@@ -34,7 +34,6 @@ class Simu:
         "location",
         "records_dir",
         "trajs_dir",
-        "stats_dir",
         "occup_dir",
         "plots_dir",
         "binsize",
@@ -103,7 +102,6 @@ class Simu:
         self.location: str = directories["simu"]
         self.records_dir: str = directories["records"]
         self.trajs_dir: str = directories["trajs"]
-        self.stats_dir: str = directories["stats"]
         self.occup_dir: str = directories["occup"]
         self.plots_dir: str = directories["plots"]
 
@@ -491,26 +489,11 @@ class Simu:
                 break
 
         self.tracker.summarize()
-
-        if self.cell_id == 0:
-            # save summary attr for aggregation later (just once, with cell id 0)
-            attr_summary_path = join(
-                self.stats_dir, f"{self.filament.name}_summary_attributes.yaml"
-            )
-            self.tracker.save_summary_attr(attr_summary_path)
-
-        yaml_stat_path = join(
-            self.stats_dir, f"{self.filament.name}_summary_cell_{self.cell_id}.yaml"
-        )
-        yaml_dloops_specs_path = join(
-            self.stats_dir, f"{self.filament.name}_dloops_specs_cell_{self.cell_id}.yaml"
-        )
         npz_traj_path = join(
             self.trajs_dir, f"{self.filament.name}_track_traj_cell_{self.cell_id}.npz"
         )
-        self.tracker.save_summary(yaml_stat_path)
-        self.tracker.save_traj(npz_traj_path)
-        self.tracker.save_dloops(yaml_dloops_specs_path)
+        self.tracker.savez(npz_traj_path)
+
 
         if self.plot and len(self.plot_types) > 0:
             # individual trajectory plot

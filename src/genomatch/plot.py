@@ -17,8 +17,6 @@ from genomatch.utils import MPL_CARLITO_FONT
 
 mpl.rcParams.update(MPL_CARLITO_FONT)
 
-
-
 DEFAULT_COLOR_SCALE = 'YlOrBr'
 
 
@@ -693,7 +691,7 @@ def plot_dloops_specs_histogram(
     plot_format: str = "png",
     width: int = 10,
     height: int = 6,
-    dpi: int = 300,
+    dpi: int = 96,
     log_y: bool = False,
 ) -> None:
 
