@@ -83,6 +83,7 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         data_fil        = data["filament"]
         donors_names    = [d["name"] for d in data["donors"]]
         timepoints      = data["parameters"]["n_timepoints"]
+        n_hours         = data["parameters"]["n_hours"]
         cis_window      = data["parameters"]["cis_window"]
         capture_every   = data["parameters"]["capture_every"]
         filament_name   = data_fil["name"]
@@ -141,6 +142,7 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         "plots_list"            : plots_list,
         "n_bins"                : n_bins,
         "n_cells"               : n_cells,
+        "n_hours"               : n_hours,
         "n_donors"              : n_donors,
         "records_dir"           : records_dir,
         "stats_dir"             : stats_dir,
@@ -476,6 +478,7 @@ def _save_and_plot(
     donors_names    = meta["donors_names"]
     bins_names      = meta["bins_names"]
     timepoints      = meta["timepoints"]
+    n_hours         = meta["n_hours"]
     capture_every   = meta["capture_every"]
     n_cells         = meta["n_cells"]
 
@@ -566,6 +569,7 @@ def _save_and_plot(
                     filament_name   = filament_name,
                     crosslinker     = xc,
                     n_cells         = n_cells,
+                    n_hours         = n_hours,
                     outdir          = plots_dir,
                     plot_format     = plot_format,
                 )
@@ -590,6 +594,7 @@ def _save_and_plot(
                 attr            = attr,
                 filament_name   = filament_name,
                 filament_size   = filament_size,
+                n_hours         = n_hours,
                 outdir          = plots_dir,
                 plot_format     = plot_format,
             )
@@ -612,6 +617,7 @@ def _save_and_plot(
                 plots_dir       = plots_dir,
                 capture_every   = capture_every,
                 timepoints      = timepoints,
+                n_hours         = n_hours,
                 log_scale       = False if "dloops" in attr else log_scale,
                 plot_format     = plot_format,
             )
@@ -660,6 +666,7 @@ def _save_and_plot(
             filament_name   = filament_name,
             outdir          = plots_dir,
             donor           = None,
+            n_hours         = n_hours,
             plot_format     = plot_format,
         )
 
@@ -670,6 +677,7 @@ def _save_and_plot(
                 filament_name   = filament_name,
                 outdir          = plots_dir,
                 donor           = donor,
+                n_hours         = n_hours,
                 plot_format     = plot_format,
             )
 
