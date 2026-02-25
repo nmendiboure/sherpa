@@ -2,12 +2,19 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from itertools import combinations
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple, Union
 
+import matplotlib as mpl
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
+
+import genomatch.analysis.loader as loader
+import genomatch.utils as utils
+
+mpl.rcParams.update(utils.MPL_CARLITO_FONT)
 
 
 # ---------------------------------------------------------------------
@@ -116,7 +123,7 @@ def build_tfrac_grid_direct(
 
 def compute_population_quantiles(
     ecdf_mat: np.ndarray,
-    quantiles: Sequence[float] = (0.25, 0.5, 0.75),
+    quantiles: Sequence[float] = (0.1, 0.2, 0.25, 0.5, 0.75, 0.8, 0.9),
 ) -> Dict[float, np.ndarray]:
     """Compute pointwise ECDF quantiles across simulations."""
     if ecdf_mat.size == 0:
@@ -243,11 +250,6 @@ def make_param_quantile_bins(
     df = df.dropna(subset=["bin_index"])
     df["bin_index"] = df["bin_index"].astype(int)
 
-    # Print bin ranges for the user
-    print(f"[BINS] {param} bins (raw units):")
-    for b in bins:
-        print(f"  Bin {b.index}: {b.label}")
-
     return df, bins
 
 
@@ -290,40 +292,76 @@ def _auto_ylim(curves: Sequence[np.ndarray]) -> Tuple[float, float]:
     return 0.0, ymax
 
 
+
 def plot_population_ecdf(
     t_axis: np.ndarray,
+    changing_params: Sequence[str],
+    n_sims: int,
     quantiles_dict: Dict[float, np.ndarray],
+    q_upper: float,
+    q_lower: float,
     event_label: str,
     out_path: str,
-    x_fraction: float = 0.6,
     dpi: int = 200,
 ) -> None:
-    """Population ECDF: median + 25–75% band."""
+    """
+    Population ECDF: median + [q_lower, q_upper] band.
+
+    quantiles_dict keys are quantiles in [0, 1], e.g. {0.25: arr, 0.5: arr, 0.75: arr}.
+    """
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
 
-    q25 = quantiles_dict.get(0.25)
+    # ---- Validate quantile inputs ----
+    if not (0.0 <= q_lower <= 1.0 and 0.0 <= q_upper <= 1.0):
+        raise ValueError(f"q_lower/q_upper must be in [0,1]. Got {q_lower=} {q_upper=}")
+    if q_lower > q_upper:
+        raise ValueError(f"q_lower must be <= q_upper. Got {q_lower=} {q_upper=}")
+
+    # ---- Fetch arrays ----
     q50 = quantiles_dict.get(0.5)
-    q75 = quantiles_dict.get(0.75)
-    if q50 is None or q50.size == 0:
+    if q50 is None or np.size(q50) == 0:
         return
 
-    fig, ax = plt.subplots(figsize=(6, 4), dpi=dpi)
+    qlo = quantiles_dict.get(q_lower)
+    qhi = quantiles_dict.get(q_upper)
 
-    if q25 is not None and q75 is not None and q25.size > 0:
+    # ---- Basic shape checks (optional but saves pain) ----
+    t_axis = np.asarray(t_axis, dtype=float)
+    q50 = np.asarray(q50, dtype=float)
+
+    if t_axis.shape[0] != q50.shape[0]:
+        raise ValueError(f"t_axis and q50 must have same length. Got {t_axis.shape=} {q50.shape=}")
+
+    if qlo is not None:
+        qlo = np.asarray(qlo, dtype=float)
+        if qlo.shape[0] != t_axis.shape[0]:
+            raise ValueError(f"q_lower array length mismatch. Got {qlo.shape=} vs {t_axis.shape=}")
+
+    if qhi is not None:
+        qhi = np.asarray(qhi, dtype=float)
+        if qhi.shape[0] != t_axis.shape[0]:
+            raise ValueError(f"q_upper array length mismatch. Got {qhi.shape=} vs {t_axis.shape=}")
+
+    fig, ax = plt.subplots(figsize=(8, 4), dpi=dpi)
+
+    # ---- Band ----
+    if qlo is not None and qhi is not None and np.size(qlo) > 0 and np.size(qhi) > 0:
         ax.fill_between(
             t_axis,
-            q25,
-            q75,
+            qlo,
+            qhi,
             alpha=0.3,
-            label="25–75% across simulations",
+            label=f"{int(q_lower*100)}–{int(q_upper*100)}% across simulations",
         )
 
+    # ---- Median ----
     ax.plot(t_axis, q50, lw=2, label="Median ECDF")
 
-    t_max = t_axis[int(len(t_axis) * x_fraction)]
-    ax.set_xlim(t_axis[0], t_max)
+    # ---- Axes ----
+    ax.set_xlim(float(t_axis[0]), float(t_axis[-1]))
 
-    ymin, ymax = _auto_ylim([q25, q50, q75])
+    # Use your helper; pass the arrays that exist
+    ymin, ymax = _auto_ylim([qlo, q50, qhi])
     ax.set_ylim(ymin, ymax)
 
     ax.set_xlabel("Simulation time step")
@@ -331,6 +369,20 @@ def plot_population_ecdf(
     ax.set_title(f"{event_label}\nPopulation ECDF", fontsize=11)
     ax.legend(frameon=False, fontsize=9, loc="lower right")
     ax.grid(alpha=0.2)
+
+    # ---- Annotation text ----
+    params_str = ", ".join(changing_params) if changing_params else "None"
+    info_text = f"N ECDF: {n_sims}\nVariable(s): {params_str}"
+
+    ax.text(
+        0.02, 0.98,
+        info_text,
+        transform=ax.transAxes,
+        fontsize=9,
+        va="top",
+        ha="left",
+        bbox=dict(boxstyle="round", facecolor="white", alpha=0.7, edgecolor="none"),
+    )
 
     fig.tight_layout()
     fig.savefig(out_path)
@@ -375,82 +427,359 @@ def plot_ecdf_by_param_bins(
     plt.close(fig)
 
 
-def plot_tfrac_vs_param_bins(
+def plot_tfrac_vs_param_bins_grid(
+    *,
     df_bins: pd.DataFrame,
-    bins: List[ParamBin],
-    t_col: str,
+    bins: List["ParamBin"],
+    t_cols: Sequence[str],
     param: str,
     event_label: str,
     out_path: str,
     dpi: int = 200,
 ) -> None:
-    """Median t_fraction vs parameter bins (with IQR, axis labeled by ranges)."""
-    if df_bins.empty or t_col not in df_bins.columns:
+    """
+    Grid version of plot_tfrac_vs_param_bins:
+      - 1 row x len(t_cols) columns (e.g. t10, t25, t50)
+      - median + IQR error bars per bin_index
+      - X axis = bin labels (ranges), only shown on bottom row (here it's the only row)
+      - Y label only on the left panel
+      - sharey across panels
+    """
+    if df_bins.empty:
+        return
+    if "bin_index" not in df_bins.columns:
+        return
+
+    # keep only existing t_cols
+    t_cols = [c for c in t_cols if c in df_bins.columns]
+    if not t_cols:
         return
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
 
-    grp = df_bins.groupby("bin_index", observed=True)[t_col]
-    median = grp.median()
-    q25 = grp.quantile(0.25)
-    q75 = grp.quantile(0.75)
+    # Determine which bin indices are actually present (and safe for bins list)
+    present = sorted(pd.unique(df_bins["bin_index"].dropna()).astype(int).tolist())
+    present = [i for i in present if 0 <= i < len(bins)]
+    if not present:
+        return
 
-    bin_indices = sorted(median.index.astype(int))
-    x = np.arange(len(bin_indices))
+    # X positions and labels (same for all panels)
+    x = np.arange(len(present))
+    x_labels = [bins[i].label for i in present]
 
-    med = median.loc[bin_indices].to_numpy()
-    err_low = med - q25.loc[bin_indices].to_numpy()
-    err_high = q75.loc[bin_indices].to_numpy() - med
+    # Shared Y limits computed across all t_cols
+    y_all = []
+    for t_col in t_cols:
+        vals = pd.to_numeric(df_bins[t_col], errors="coerce").to_numpy()
+        vals = vals[np.isfinite(vals)]
+        if vals.size:
+            y_all.append(vals)
+    if not y_all:
+        return
+    y_all = np.concatenate(y_all)
+    ymin, ymax = float(np.min(y_all)), float(np.max(y_all))
 
-    x_labels = [bins[i].label for i in bin_indices]
+    n = len(t_cols)
+    fig, axes = plt.subplots(
+        1, n,
+        figsize=(6.2 * n, 4.2),
+        dpi=dpi,
+        sharey=True,
+        squeeze=False,
+    )
+    axes = axes[0]
 
-    fig, ax = plt.subplots(figsize=(6, 4), dpi=dpi)
-    ax.errorbar(x, med, yerr=[err_low, err_high], fmt="o-", capsize=3)
+    for j, t_col in enumerate(t_cols):
+        ax = axes[j]
 
-    ax.set_xticks(x)
-    ax.set_xticklabels(x_labels, rotation=20, ha="right")
-    ax.set_xlabel(f"{param} range")
-    ax.set_ylabel(f"{t_col} (simulation steps)")
-    ax.set_title(f"{event_label}\n{t_col} vs {param} range", fontsize=11)
-    ax.grid(alpha=0.2)
+        # Group by bin_index exactly like your single-panel function
+        grp = df_bins.groupby("bin_index", observed=True)[t_col]
+        median = grp.median()
+        q25 = grp.quantile(0.25)
+        q75 = grp.quantile(0.75)
 
+        # Align to 'present' bins, fill missing with NaN
+        med = np.array([median.get(i, np.nan) for i in present], dtype=float)
+        q1  = np.array([q25.get(i, np.nan) for i in present], dtype=float)
+        q3  = np.array([q75.get(i, np.nan) for i in present], dtype=float)
+
+        # yerr expects distances
+        err_low  = med - q1
+        err_high = q3 - med
+
+        # mask NaNs so matplotlib doesn't freak out
+        ok = np.isfinite(med) & np.isfinite(err_low) & np.isfinite(err_high)
+
+        if not np.any(ok):
+            ax.text(0.5, 0.5, "No data", ha="center", va="center", fontsize=10)
+            ax.set_xticks([])
+            ax.set_title(t_col, fontsize=11)
+            continue
+
+        ax.errorbar(
+            x[ok],
+            med[ok],
+            yerr=[err_low[ok], err_high[ok]],
+            fmt="o-",
+            capsize=3,
+        )
+
+        ax.set_title(t_col, fontsize=11)
+        ax.grid(alpha=0.2)
+        ax.set_ylim(ymin, ymax)
+
+        # X ticks/labels: only bottom row (here it's the only row)
+        ax.set_xticks(x)
+        ax.set_xticklabels(x_labels, rotation=20, ha="right", fontsize=8)
+        ax.set_xlabel(f"{param} range")
+
+        # Y label only on left panel
+        if j == 0:
+            ax.set_ylabel("t (simulation steps)")
+        else:
+            ax.tick_params(axis="y", labelleft=False)
+
+    fig.suptitle(f"{event_label}\nBinned t-fractions vs {param} range", fontsize=12)
     fig.tight_layout()
     fig.savefig(out_path)
     plt.close(fig)
 
 
-def plot_logparam_vs_tfrac_scatter(
-    df_bins: pd.DataFrame,
-    t_col: str,
+def plot_logparam_vs_tfrac_scatter_grid(
+    df: pd.DataFrame,
+    *,
     param: str,
+    t_cols: Sequence[str],
     event_label: str,
     out_path: str,
     dpi: int = 200,
 ) -> None:
-    """Diagnostic scatter: log10(param) vs t_fraction."""
-    if df_bins.empty or t_col not in df_bins.columns:
-        return
+    """
+    One figure: 1 row x len(t_cols) columns.
+    X axis: raw param values, displayed in LOG scale.
+    Y axis: tXX (simulation steps).
+    """
 
-    os.makedirs(os.path.dirname(out_path), exist_ok=True)
-
-    df = df_bins[["log_param", t_col]].dropna()
     if df.empty:
         return
 
-    x = df["log_param"].to_numpy()
-    y = df[t_col].astype(float).to_numpy()
+    keep_cols = [param] + list(t_cols)
+    for c in keep_cols:
+        if c not in df.columns:
+            return
 
-    fig, ax = plt.subplots(figsize=(5, 4), dpi=dpi)
-    ax.scatter(x, y, s=15, alpha=0.7)
+    df2 = df[keep_cols].copy()
+    df2[param] = pd.to_numeric(df2[param], errors="coerce")
+    df2 = df2.dropna(subset=[param])
+    if df2.empty:
+        return
 
-    ax.set_xlabel(f"log10({param})")
-    ax.set_ylabel(f"{t_col} (simulation steps)")
-    ax.set_title(f"{event_label}\nlog10({param}) vs {t_col}", fontsize=11)
-    ax.grid(alpha=0.2)
+    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
 
+    # Global limits for consistency across panels
+    x_global = df2[param].values.astype(float)
+    x_global = x_global[np.isfinite(x_global) & (x_global > 0)]
+    if x_global.size == 0:
+        return
+
+    xmin, xmax = x_global.min(), x_global.max()
+
+    # Y global limits (only finite)
+    y_vals_all = []
+    for t_col in t_cols:
+        if t_col in df2.columns:
+            y_tmp = pd.to_numeric(df2[t_col], errors="coerce").values
+            y_tmp = y_tmp[np.isfinite(y_tmp)]
+            if y_tmp.size:
+                y_vals_all.append(y_tmp)
+    if not y_vals_all:
+        return
+
+    y_all = np.concatenate(y_vals_all)
+    ymin, ymax = y_all.min(), y_all.max()
+
+    n = len(t_cols)
+    fig, axes = plt.subplots(
+        1, n,
+        figsize=(4.5 * n, 4),
+        dpi=dpi,
+        sharey=True,
+        squeeze=False
+    )
+    axes = axes[0]
+
+    for j, t_col in enumerate(t_cols):
+        ax = axes[j]
+        sub = df2[[param, t_col]].copy()
+        sub[t_col] = pd.to_numeric(sub[t_col], errors="coerce")
+        sub = sub.dropna(subset=[t_col])
+
+        if sub.empty:
+            ax.text(0.5, 0.5, "No data", ha="center", va="center", fontsize=10)
+            ax.set_xticks([])
+            ax.set_yticks([])
+            ax.set_title(t_col, fontsize=11)
+            continue
+
+        x = sub[param].to_numpy(dtype=float)
+        y = sub[t_col].to_numpy(dtype=float)
+
+        ax.scatter(x, y, s=18, alpha=0.7)
+
+        # ---- LOG SCALE HERE ----
+        ax.set_xscale("log")
+        ax.set_xlim(xmin, xmax)
+        ax.set_ylim(ymin, ymax)
+
+        ax.set_title(t_col, fontsize=11)
+        ax.set_xlabel(param)
+        ax.grid(alpha=0.25, which="both")
+
+        if j == 0:
+            ax.set_ylabel("t (simulation steps)")
+        else:
+            ax.tick_params(axis="y", labelleft=False)
+
+    fig.suptitle(f"{event_label}\n{param} vs t-fractions", fontsize=12)
     fig.tight_layout()
     fig.savefig(out_path)
     plt.close(fig)
+
+
+def plot_bivariate_tfrac_heatmap_grid(
+    *,
+    panel_data: List[List[Optional[Tuple[np.ndarray, np.ndarray, np.ndarray, str]]]],
+    event_keys: Sequence[str],
+    fractions: Sequence[float],
+    param_x: str,
+    param_y: str,
+    out_path: Path,
+    dpi: int = 200,
+    cbar_label: str = "t (simulation steps)",
+) -> None:
+    n_rows = len(event_keys)
+    n_cols = len(fractions)
+    if n_rows == 0 or n_cols == 0:
+        return
+
+    # ---- Global vmin/vmax across all panels ----
+    global_min = np.inf
+    global_max = -np.inf
+    for i in range(n_rows):
+        for j in range(n_cols):
+            pdata = panel_data[i][j]
+            if pdata is None:
+                continue
+            _x, _y, z, _tcol = pdata
+            finite = np.asarray(z, dtype=float)
+            finite = finite[np.isfinite(finite)]
+            if finite.size:
+                global_min = min(global_min, float(finite.min()))
+                global_max = max(global_max, float(finite.max()))
+
+    if (not np.isfinite(global_min)) or (not np.isfinite(global_max)) or (global_min == global_max):
+        print("[BIVARIATE_PLOT] No finite values to plot.")
+        return
+
+    fig, axes = plt.subplots(
+        n_rows, n_cols,
+        figsize=(3.2 * n_cols + 1.6, 3.0 * n_rows),
+        dpi=dpi,
+        squeeze=False,
+    )
+
+    # Space: left for row label + param_y label-per-row, right for colorbar
+    left_margin = 0.24
+    right_margin = 0.88
+    fig.subplots_adjust(left=left_margin, right=right_margin, wspace=0.12, hspace=0.12)
+
+    last_im = None
+    row_paramy_text_positions = []  # store (y_center_in_figcoords)
+
+    for i_ev, event_key in enumerate(event_keys):
+        for j_f, frac in enumerate(fractions):
+            ax = axes[i_ev][j_f]
+            ax.set_facecolor("white")
+
+            pdata = panel_data[i_ev][j_f]
+            if pdata is None:
+                ax.text(0.5, 0.5, "No data", ha="center", va="center", fontsize=9)
+                ax.set_xticks([])
+                ax.set_yticks([])
+                continue
+
+            x_vals, y_vals, z_mat, t_col = pdata
+            Z = np.ma.masked_invalid(np.asarray(z_mat, dtype=float))
+
+            im = ax.imshow(
+                Z,
+                origin="lower",
+                aspect="auto",
+                interpolation="nearest",
+                vmin=global_min,
+                vmax=global_max,
+            )
+            last_im = im
+
+            # Column titles
+            if i_ev == 0:
+                ax.set_title(t_col, fontsize=10)
+
+            # ticks
+            ax.set_xticks(np.arange(x_vals.size))
+            ax.set_yticks(np.arange(y_vals.size))
+
+            # Left column: show y tick labels + row label
+            if j_f == 0:
+                ax.set_yticklabels([format_float(v) for v in y_vals], fontsize=8)
+                ax.tick_params(axis="y", pad=2)
+
+                # Row label (event name), pushed far left
+                ax.set_ylabel(event_key.replace("_", " "), fontsize=9)
+                ax.yaxis.set_label_coords(-0.46, 0.5)
+
+                # record y center for placing param_y text in figure coords
+                bb = ax.get_position()  # in figure coordinates
+                row_paramy_text_positions.append(bb.y0 + bb.height / 2.0)
+            else:
+                ax.set_yticklabels([])
+                ax.tick_params(axis="y", which="both", length=3)
+
+            # X ticklabels only on bottom row
+            if i_ev == n_rows - 1:
+                ax.set_xticklabels(
+                    [format_float(v) for v in x_vals],
+                    rotation=90,
+                    ha="center",
+                    fontsize=8,
+                )
+                ax.set_xlabel(param_x, fontsize=9)
+            else:
+                ax.set_xticklabels([])
+                ax.tick_params(axis="x", which="both", length=3)
+
+    # ---- Add param_y once per row, between row label and first heatmap ----
+    # We position it just left of the first column axes area.
+    # x is in figure coords: slightly left of left_margin.
+    x_paramy = left_margin - 0.035
+    for y_center in row_paramy_text_positions:
+        fig.text(
+            x_paramy, y_center, param_y,
+            va="center", ha="right",
+            rotation=90,
+            fontsize=10,
+        )
+
+    # ---- Shared colorbar ----
+    if last_im is not None:
+        cax = fig.add_axes([0.90, 0.15, 0.02, 0.70])
+        cbar = fig.colorbar(last_im, cax=cax)
+        cbar.set_label(cbar_label, fontsize=9)
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path)
+    plt.close(fig)
+    print(f"[BIVARIATE_PLOT] Saved: {out_path}")
 
 
 # ---------------------------------------------------------------------
@@ -537,52 +866,6 @@ def plot_tfrac_heatmap(
     fig.savefig(out_path)
     plt.close(fig)
 
-
-def plot_tfrac_contour(
-    x_vals: np.ndarray,
-    y_vals: np.ndarray,
-    z_mat: np.ndarray,
-    param_x: str,
-    param_y: str,
-    t_col: str,
-    title: str,
-    out_path: str,
-    dpi: int = 200,
-) -> None:
-    """
-    Contour map of t_fraction over log10(param_x) × log10(param_y),
-    using **raw design values** (no binning).
-    """
-    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
-
-    x_log = np.log10(x_vals.astype(float))
-    y_log = np.log10(y_vals.astype(float))
-
-    X, Y = np.meshgrid(x_log, y_log)
-    Z = np.ma.masked_invalid(z_mat)
-
-    if np.all(np.isnan(Z)):
-        print(f"[BIVARIATE] All {t_col} values are NaN, skipping contour plot.")
-        return
-
-    fig, ax = plt.subplots(figsize=(6, 5), dpi=dpi)
-    cf = ax.contourf(X, Y, Z, levels=8)
-    cbar = fig.colorbar(cf, ax=ax)
-    cbar.set_label(f"{t_col} (simulation steps)")
-
-    ax.set_title(title, fontsize=11)
-
-    ax.set_xticks(x_log)
-    ax.set_yticks(y_log)
-    ax.set_xticklabels([format_float(v) for v in x_vals], rotation=25, ha="right")
-    ax.set_yticklabels([format_float(v) for v in y_vals])
-
-    ax.set_xlabel(param_x)
-    ax.set_ylabel(param_y)
-
-    fig.tight_layout()
-    fig.savefig(out_path)
-    plt.close(fig)
 
 
 # ---------------------------------------------------------------------
@@ -698,6 +981,7 @@ def run_univariate_ecdf_analysis(
     n_param_bins: int = 4,
     fixed_params: Optional[Dict[str, Union[float, Tuple[float, float]]]] = None,
     dpi: int = 200,
+    plot_format: str = "pdf"
 ) -> None:
     """Run the univariate ECDF analysis for a set of events and parameters."""
     n_timepoints = int(meta["n_timepoints"])
@@ -735,13 +1019,16 @@ def run_univariate_ecdf_analysis(
 
         # population ECDF (single file)
         quantiles_dict = compute_population_quantiles(ecdf_mat)
-        out_pop = out_dir / "population_ecdf.png"
+        out_pop = out_dir / f"population_ecdf.{plot_format}"
         plot_population_ecdf(
             t_axis=t_axis,
+            changing_params=params_of_interest,
+            n_sims=len(used_uids),
             quantiles_dict=quantiles_dict,
+            q_lower=0.25,
+            q_upper=0.75,
             event_label=event_label,
             out_path=str(out_pop),
-            x_fraction=0.6,
             dpi=dpi,
         )
 
@@ -774,7 +1061,7 @@ def run_univariate_ecdf_analysis(
                 df_bins=df_bins,
             )
 
-            out_ecdf_bins = out_dir / f"ecdf_bins_{param}.png"
+            out_ecdf_bins = out_dir / f"ecdf_bins.{plot_format}"
             plot_ecdf_by_param_bins(
                 t_axis=t_axis,
                 curves_by_bin=curves_by_bin,
@@ -785,30 +1072,29 @@ def run_univariate_ecdf_analysis(
                 dpi=dpi,
             )
 
-            # For each tXX: one bins plot + one scatter plot (flat filenames)
-            for frac in fractions:
-                t_col = _tcol_from_fraction(frac)
+            t_cols = [_tcol_from_fraction(float(f)) for f in fractions]
+            out_tfrac_bins_grid = out_dir / f"tfrac_bins_{param}_grid.{plot_format}"
 
-                out_tfrac_bins = out_dir / f"tfrac_bins_{param}_{t_col}.png"
-                plot_tfrac_vs_param_bins(
-                    df_bins=df_bins,
-                    bins=bins,
-                    t_col=t_col,
-                    param=param,
-                    event_label=event_label,
-                    out_path=str(out_tfrac_bins),
-                    dpi=dpi,
-                )
+            plot_tfrac_vs_param_bins_grid(
+                df_bins=df_bins,
+                bins=bins,
+                t_cols=t_cols,
+                param=param,
+                event_label=event_label,
+                out_path=str(out_tfrac_bins_grid),
+                dpi=dpi,
+            )
 
-                out_scatter = out_dir / f"tfrac_scatter_{param}_{t_col}.png"
-                plot_logparam_vs_tfrac_scatter(
-                    df_bins=df_bins,
-                    t_col=t_col,
-                    param=param,
-                    event_label=event_label,
-                    out_path=str(out_scatter),
-                    dpi=dpi,
-                )
+            out_scatter_grid = out_dir / f"tfrac_scatter_{param}_grid.{plot_format}"
+            plot_logparam_vs_tfrac_scatter_grid(
+                df=df_bins,
+                param=param,
+                t_cols=t_cols,
+                event_label=event_label,
+                out_path=str(out_scatter_grid),
+                dpi=dpi,
+            )
+
 
     # ------------------------------------------------------------------
     # ECDF-level DELTAS (optional)
@@ -891,7 +1177,7 @@ def run_univariate_ecdf_analysis(
                 t_col = _tcol_from_fraction(float(f))
                 delta_col = f"delta_{t_col}"
 
-                out_ecdf_bins = out_dir / f"delta_ecdf_bins_{param}_{t_col}.png"
+                out_ecdf_bins = out_dir / f"delta_ecdf_bins_{param}_{t_col}.{plot_format}"
                 plot_scalar_ecdf_by_param_bins(
                     df_bins=df_bins,
                     bins=bins,
@@ -902,137 +1188,231 @@ def run_univariate_ecdf_analysis(
                     dpi=dpi,
                 )
 
-            # 1) Reuse existing plots by injecting delta into a temp t_col
-            for f in fractions:
-                t_col = _tcol_from_fraction(float(f))
-                delta_col = f"delta_{t_col}"
+            # --- DELTA plots (GRID) ---
+            t_cols = [_tcol_from_fraction(float(f)) for f in fractions]
+            delta_cols = [f"delta_{c}" for c in t_cols]
 
-                tmp = df_bins.copy()
-                tmp[t_col] = tmp[delta_col]
+            # tmp will contain: t10/t25/t50 = delta_t10/delta_t25/delta_t50
+            tmp = df_bins.copy()
+            for t_col, dcol in zip(t_cols, delta_cols):
+                if dcol in tmp.columns:
+                    tmp[t_col] = tmp[dcol]
 
-                out_bins = out_dir / f"delta_bins_{param}_{t_col}.png"
-                plot_tfrac_vs_param_bins(
-                    df_bins=tmp,
-                    bins=bins,
-                    t_col=t_col,
-                    param=param,
-                    event_label=delta_label,
-                    out_path=str(out_bins),
-                    dpi=dpi,
-                )
+            # 1) delta bins grid (median + IQR vs bin_index)
+            out_bins_grid = out_dir / f"delta_bins_{param}_grid.{plot_format}"
+            plot_tfrac_vs_param_bins_grid(
+                df_bins=tmp,
+                bins=bins,
+                t_cols=t_cols,
+                param=param,
+                event_label=delta_label,
+                out_path=str(out_bins_grid),
+                dpi=dpi,
+            )
 
-                out_scatter = out_dir / f"delta_scatter_{param}_{t_col}.png"
-                plot_logparam_vs_tfrac_scatter(
-                    df_bins=tmp,
-                    t_col=t_col,
-                    param=param,
-                    event_label=delta_label,
-                    out_path=str(out_scatter),
-                    dpi=dpi,
-                )
+            # 2) delta scatter grid (log x-scale, raw param values)
+            out_scatter_grid = out_dir / f"delta_scatter_{param}_grid.{plot_format}"
+            plot_logparam_vs_tfrac_scatter_grid(
+                df=tmp,  # IMPORTANT: this function expects df + t_cols
+                param=param,
+                t_cols=t_cols,
+                event_label=delta_label,
+                out_path=str(out_scatter_grid),
+                dpi=dpi,
+            )
 
-def run_bivariate_interaction(
+def run_bivariate_ecdf_analysis(
+    *,
     all_ecdf: Dict[int, Dict[str, np.ndarray]],
     meta: Dict,
     df_params: pd.DataFrame,
     output_dir: Path,
-    event_key: str,
-    param_x: str,
-    param_y: str,
-    fixed_params: Dict[str, Union[float, Tuple[float, float]]],
-    target_fraction: float = 0.5,
+    params_of_interest: Sequence[str],
+    event_keys: Sequence[str],
+    delta_event_keys: Sequence[Tuple[str, str, str]] = (),  # (delta_key, event_a, event_b)
+    fractions: Sequence[float] = (0.1, 0.25, 0.5),
+    fixed_params: Optional[Dict[str, Union[float, Tuple[float, float]]]] = None,
     dpi: int = 200,
+    plot_format: str = "pdf",
 ) -> None:
     """
-    Direct 2D interaction analysis: t_fraction over raw (param_x, param_y) values.
-
+    Bivariate ECDF analysis:
+      - normal grid: rows=event_keys, cols=t-fractions
+      - delta grids: one grid per delta_key (rows=that single delta category, cols=t-fractions)
+        OR if you prefer: rows = delta_key list (multiple deltas in one figure) -> easy tweak.
     """
     n_timepoints = int(meta.get("n_timepoints", 0))
+    if n_timepoints <= 0:
+        raise ValueError("meta['n_timepoints'] must be > 0")
+
+    fixed_params = fixed_params or {}
     root_out = Path(output_dir)
+    df_params_filtered = filter_df_by_fixed_params(df_params, fixed_params)
 
-    out_dir = _bivariate_dir(root_out, event_key)
-    out_dir.mkdir(parents=True, exist_ok=True)
 
-    ecdf_mat, used_uids = build_ecdf_matrix(
-        all_ecdf=all_ecdf,
-        key=event_key,
-        n_timepoints=n_timepoints,
-    )
-    if ecdf_mat.size == 0 or not used_uids:
-        print(f"[BIVARIATE] No ECDF data for event '{event_key}', skipping.")
-        return
+    for param_x, param_y in combinations(params_of_interest, 2):
+        # ----------------------------
+        # A) Normal events grid
+        # ----------------------------
+        out_dir = root_out / "bivariate_grid"
+        out_dir.mkdir(parents=True, exist_ok=True)
 
-    t_col = _tcol_from_fraction(target_fraction)
-    df_tfrac = compute_tfractions_per_uid(
-        ecdf_mat=ecdf_mat,
-        used_uids=used_uids,
-        fractions=[target_fraction],
-    )
+        n_rows = len(event_keys)
+        n_cols = len(fractions)
+        panel_data: List[List[Optional[Tuple[np.ndarray, np.ndarray, np.ndarray, str]]]] = [
+            [None for _ in range(n_cols)] for _ in range(n_rows)
+        ]
 
-    df = df_params.merge(df_tfrac, on="uid", how="inner")
-    df = filter_df_by_fixed_params(df, fixed_params)
-    df = df.replace({np.inf: np.nan, -np.inf: np.nan})
+        for i_ev, event_key in enumerate(event_keys):
+            ecdf_mat, used_uids = build_ecdf_matrix(all_ecdf=all_ecdf, key=event_key, n_timepoints=n_timepoints)
+            if ecdf_mat.size == 0 or not used_uids:
+                print(f"[BIVARIATE] No ECDF for {event_key}, row empty.")
+                continue
 
-    if df.empty:
-        print("[BIVARIATE] No simulations left after filtering, skipping.")
-        return
+            for j_f, frac in enumerate(fractions):
+                t_col = _tcol_from_fraction(float(frac))
 
-    x_vals, y_vals, z_mat = build_tfrac_grid_direct(
-        df=df,
-        param_x=param_x,
-        param_y=param_y,
-        t_col=t_col,
-    )
-    if x_vals.size == 0 or y_vals.size == 0:
-        print("[BIVARIATE] Empty grid after grouping, skipping.")
-        return
+                df_tfrac = compute_tfractions_per_uid(ecdf_mat=ecdf_mat, used_uids=used_uids, fractions=[float(frac)])
+                df = df_params_filtered.merge(df_tfrac, on="uid", how="inner")
+                df = df.replace({np.inf: np.nan, -np.inf: np.nan})
+                if df.empty:
+                    continue
 
-    event_label = event_key.replace("_", " ")
-    title = f"{event_label} – {t_col} over {param_x}, {param_y}"
+                x_vals, y_vals, z_mat = build_tfrac_grid_direct(df=df, param_x=param_x, param_y=param_y, t_col=t_col)
+                if x_vals.size == 0 or y_vals.size == 0:
+                    continue
 
-    out_heat = out_dir / f"heatmap_{param_x}_{param_y}_{t_col}.png"
-    plot_tfrac_heatmap(
-        x_vals=x_vals,
-        y_vals=y_vals,
-        z_mat=z_mat,
-        param_x=param_x,
-        param_y=param_y,
-        t_col=t_col,
-        title=title,
-        out_path=str(out_heat),
-        dpi=dpi,
-    )
+                panel_data[i_ev][j_f] = (x_vals, y_vals, z_mat, t_col)
 
-    out_cont = out_dir / f"contour_{param_x}_{param_y}_{t_col}.png"
-    plot_tfrac_contour(
-        x_vals=x_vals,
-        y_vals=y_vals,
-        z_mat=z_mat,
-        param_x=param_x,
-        param_y=param_y,
-        t_col=t_col,
-        title=title,
-        out_path=str(out_cont),
-        dpi=dpi,
-    )
+        plot_bivariate_tfrac_heatmap_grid(
+            panel_data=panel_data,
+            event_keys=event_keys,
+            fractions=fractions,
+            param_x=param_x,
+            param_y=param_y,
+            out_path=out_dir / f"grid_{param_x}_{param_y}.{plot_format}",
+            dpi=dpi,
+            cbar_label="t (simulation steps)",
+        )
 
+        # ----------------------------
+        # B) Delta grids (ALL deltas in ONE grid)
+        # ----------------------------
+        if not delta_event_keys:
+            return
+
+        n_delta_rows = len(delta_event_keys)
+        panel_data_delta: List[List[Optional[Tuple[np.ndarray, np.ndarray, np.ndarray, str]]]] = [
+            [None for _ in range(n_cols)] for _ in range(n_delta_rows)
+        ]
+        delta_row_labels: List[str] = []
+
+        for i_d, (delta_key, event_a, event_b) in enumerate(delta_event_keys):
+            print(f"[BIVARIATE_DELTA] {delta_key}: {event_b} - {event_a}")
+            delta_row_labels.append(delta_key)
+
+            ecdf_a, used_a = build_ecdf_matrix(all_ecdf=all_ecdf, key=event_a, n_timepoints=n_timepoints)
+            ecdf_b, used_b = build_ecdf_matrix(all_ecdf=all_ecdf, key=event_b, n_timepoints=n_timepoints)
+            if ecdf_a.size == 0 or ecdf_b.size == 0 or not used_a or not used_b:
+                print("[BIVARIATE_DELTA] Missing ECDF curves for A or B, row empty.")
+                continue
+
+            common = sorted(set(used_a).intersection(set(used_b)))
+            if not common:
+                print("[BIVARIATE_DELTA] No common uids, row empty.")
+                continue
+
+            idx_a = {uid: i for i, uid in enumerate(used_a)}
+            idx_b = {uid: i for i, uid in enumerate(used_b)}
+            ecdf_a2 = np.vstack([ecdf_a[idx_a[uid]] for uid in common])
+            ecdf_b2 = np.vstack([ecdf_b[idx_b[uid]] for uid in common])
+
+            # t-fractions for both events (for ALL fractions at once)
+            df_t_a = compute_tfractions_per_uid(ecdf_mat=ecdf_a2, used_uids=common, fractions=fractions)
+            df_t_b = compute_tfractions_per_uid(ecdf_mat=ecdf_b2, used_uids=common, fractions=fractions)
+            df_delta = compute_delta_tfractions_per_uid(df_t_a, df_t_b, fractions, prefix="delta")
+            if df_delta.empty:
+                print("[BIVARIATE_DELTA] Empty delta table, row empty.")
+                continue
+
+            # Merge with params (filtered once)
+            df = df_params_filtered.merge(df_delta, on="uid", how="inner")
+            df = df.replace({np.inf: np.nan, -np.inf: np.nan})
+            if df.empty:
+                print("[BIVARIATE_DELTA] Empty merged table, row empty.")
+                continue
+
+            # Fill each fraction column for this delta row
+            for j_f, frac in enumerate(fractions):
+                t_col = _tcol_from_fraction(float(frac))
+                dcol = f"delta_{t_col}"
+
+                if dcol not in df.columns:
+                    continue
+
+                # Reuse build_tfrac_grid_direct: temp column named t_col contains delta values
+                df_tmp = df[[param_x, param_y, dcol]].copy()
+                df_tmp[t_col] = df_tmp[dcol]
+                df_tmp = df_tmp.drop(columns=[dcol])
+
+                x_vals, y_vals, z_mat = build_tfrac_grid_direct(
+                    df=df_tmp,
+                    param_x=param_x,
+                    param_y=param_y,
+                    t_col=t_col,
+                )
+                if x_vals.size == 0 or y_vals.size == 0:
+                    continue
+
+                panel_data_delta[i_d][j_f] = (x_vals, y_vals, z_mat, t_col)
+
+        # One single delta grid figure
+        plot_bivariate_tfrac_heatmap_grid(
+            panel_data=panel_data_delta,
+            event_keys=delta_row_labels,  # rows = delta keys
+            fractions=fractions,
+            param_x=param_x,
+            param_y=param_y,
+            out_path= out_dir / f"grid_delta_{param_x}_{param_y}.{plot_format}",
+            dpi=dpi,
+            cbar_label="Δt (simulation steps)",
+        )
 
 # ---------------------------------------------------------------------
 # Main configuration block (edit by hand, no parser)
 # ---------------------------------------------------------------------
+def main(
+    batch_dir: str,
+    output_dir: Optional[str] = None,
+    *,
+    fixed_params: Optional[Dict[str, Union[float, Tuple[float, float]]]] = None,
+    event_keys: Sequence[str] = (),
+    delta_event_keys: Sequence[Tuple[str, str, str]] = (),
+    fractions: Sequence[float] = (0.1, 0.25, 0.5),
+    plot_format: str = "pdf",
+) -> None:
 
+    batch_dir_path = Path(batch_dir).expanduser().resolve()
+    if not batch_dir_path.is_dir():
+        raise FileNotFoundError(f"Batch directory not found: {batch_dir_path}")
 
-if __name__ == "__main__":
-    # Import Genomatch loader only when running as script
-    import genomatch.analysis.loader as loader
+    output_dir = output_dir or (batch_dir_path / "analysis" / "ecdf")
+    output_dir_path = Path(output_dir).expanduser().resolve()
+    output_dir_path.mkdir(parents=True, exist_ok=True)
 
-    # 1) Point this to your batch directory
-    BATCH_DIR = Path("/home/adminico/Documents/projects-data/genomatch/HPC/kon-koff1-kext/2025-12-08-15-42-33").expanduser()
+    # ------------------------------------------------------------------
+    # Load parameter space and detect changing parameters
+    # ------------------------------------------------------------------
+    params_path = batch_dir_path / "parameters_space.tsv"
+    if not params_path.is_file():
+        raise FileNotFoundError(f"parameters_space.tsv not found in {batch_dir_path}")
 
-    OUTPUT_DIR = BATCH_DIR / "analysis" / "ecdf"
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    df_params = pd.read_csv(params_path, sep="\t")
+    changing_params = utils.detect_changing_params(df_params)
+    params_of_interest = list(changing_params.keys())
+    n_params_of_interest = len(params_of_interest)
 
-    # 2) Load ECDFs and meta
+    print(f"[SENS] Detected {n_params_of_interest} varying parameter(s): {params_of_interest}")
     what: Sequence[loader.ResourceKind] = ("ecdf",)
     meta, _dlc, all_ecdf, _stats, _dloops, _results = loader.load(
         batch_dir=BATCH_DIR,
@@ -1044,19 +1424,44 @@ if __name__ == "__main__":
         show_progress=True,
     )
 
-    params_path = Path(meta["params_path"])
-    df_params = pd.read_csv(params_path, sep="\t")
-    if "uid" not in df_params.columns:
-        raise KeyError("Expected 'uid' column in parameters_space.tsv.")
+    run_univariate_ecdf_analysis(
+        all_ecdf=all_ecdf,
+        meta=meta,
+        df_params=df_params,
+        output_dir=output_dir_path,
+        event_keys=event_keys,
+        delta_event_keys=delta_event_keys,
+        params_of_interest=params_of_interest,
+        fractions=fractions,
+        n_param_bins=8,
+        fixed_params=fixed_params,
+        dpi=200,
+        plot_format=plot_format,
+    )
 
-    # 3) Fix or slice other varying parameters to mute their effect.
+    run_bivariate_ecdf_analysis(
+        all_ecdf=all_ecdf,
+        meta=meta,
+        df_params=df_params,
+        output_dir=output_dir_path,
+        params_of_interest=params_of_interest,
+        event_keys=event_keys,
+        delta_event_keys=delta_event_keys,
+        fractions=fractions,
+        fixed_params=fixed_params,
+        dpi=200,
+        plot_format=plot_format,
+    )
+
+if __name__ == "__main__":
+
+    # Fix or slice other varying parameters to mute their effect.
     FIXED_PARAMS: Dict[str, Union[float, Tuple[float, float]]] = {
         # "kext": 0.64,
         # "kext": 0.8,
-        "kext": (0.64, 0.80),
+        # "kext": (0.64, 0.80),
     }
 
-    # 4) Univariate ECDF analysis
     DONOR = "LYS2"
     EVENT_KEYS = [
         f"{DONOR}_t_1st_association",
@@ -1069,42 +1474,22 @@ if __name__ == "__main__":
         (f"{DONOR}_delta_t_1st_dloop_t_recombination"  , f"{DONOR}_t_1st_dloop"      , f"{DONOR}_t_recombination"),
     ]
 
-    PARAMS_OF_INTEREST = [
-        "kon",
-        "koff1",
-        # "kext",
-    ]
-    FRACTIONS = (0.1, 0.25, 0.5)  # t10 and t50
+    BATCH_DIRS = [
+        "/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/one/2026-02-18-17-10-04",
+        "/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/one/2026-02-18-17-11-58",
+        "/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/one/2026-02-18-17-15-17",
+        "/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/one/2026-02-18-17-19-09"
+        ]
 
-    run_univariate_ecdf_analysis(
-        all_ecdf=all_ecdf,
-        meta=meta,
-        df_params=df_params,
-        output_dir=OUTPUT_DIR,
-        event_keys=EVENT_KEYS,
-        delta_event_keys=DELTA_EVENTS_KEYS,
-        params_of_interest=PARAMS_OF_INTEREST,
-        fractions=FRACTIONS,
-        n_param_bins=4,
-        fixed_params=FIXED_PARAMS,
-        dpi=200,
-    )
+    for batch in BATCH_DIRS:
+        BATCH_DIR = Path(batch).expanduser().resolve()
 
-    # 5) Bivariate interaction analysis: kon × koff1 on t50
-    PARAM_X = "kon"
-    PARAM_Y = "koff1"
-
-    for frac in FRACTIONS:
-        for event in EVENT_KEYS:
-            run_bivariate_interaction(
-                all_ecdf=all_ecdf,
-                meta=meta,
-                df_params=df_params,
-                output_dir=OUTPUT_DIR,
-                event_key=event,
-                param_x="kon",
-                param_y="koff1",
-                fixed_params=FIXED_PARAMS,
-                target_fraction=frac,   # t50
-                dpi=200,
-            )
+        OUTPUT_DIR = BATCH_DIR / "analysis" / "ecdf"
+        main(
+            batch_dir=str(BATCH_DIR),
+            output_dir=str(OUTPUT_DIR),
+            fixed_params=FIXED_PARAMS,
+            event_keys=EVENT_KEYS,
+            delta_event_keys=DELTA_EVENTS_KEYS,
+            fractions=(0.1, 0.25, 0.5),
+        )

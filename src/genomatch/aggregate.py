@@ -83,6 +83,7 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         data_fil        = data["filament"]
         donors_names    = [d["name"] for d in data["donors"]]
         timepoints      = data["parameters"]["n_timepoints"]
+        n_hours         = data["parameters"]["n_hours"]
         cis_window      = data["parameters"]["cis_window"]
         capture_every   = data["parameters"]["capture_every"]
         filament_name   = data_fil["name"]
@@ -141,6 +142,7 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         "plots_list"            : plots_list,
         "n_bins"                : n_bins,
         "n_cells"               : n_cells,
+        "n_hours"               : n_hours,
         "n_donors"              : n_donors,
         "records_dir"           : records_dir,
         "stats_dir"             : stats_dir,
@@ -307,8 +309,8 @@ def _process_cells(cells_list, meta, buffers):
 
     for c in cells_list:
         # ---------- Load trajectories ----------
-        npz_traj_path = join(trajs_dir, f"{filament_name}_track_traj_cell_{c}.npz")
-        npz_traj = np.load(npz_traj_path, allow_pickle=False)
+        npz_traj_path                       = join(trajs_dir, f"{filament_name}_track_traj_cell_{c}.npz")
+        npz_traj                            = np.load(npz_traj_path, allow_pickle=False)
 
         # DLC + bp occupancies
         for d in donors_names:
@@ -316,17 +318,17 @@ def _process_cells(cells_list, meta, buffers):
             aggr_dlc_dict[d][c, :]          = dlc
             aggr_n_bp_homologous_dict[d]    += npz_traj[f"{d}_n_bp_associated"]
 
-        aggr_n_bp_associated           += npz_traj["n_bp_associated"]
-        aggr_n_bp_heterologous         += npz_traj["n_bp_heterologous"]
-        aggr_bins_contacts             += npz_traj["bins_contacts"]
-        aggr_bins_contacts_dloops_only += npz_traj["bins_contacts_dloops_only"]
+        aggr_n_bp_associated                += npz_traj["n_bp_associated"]
+        aggr_n_bp_heterologous              += npz_traj["n_bp_heterologous"]
+        aggr_bins_contacts                  += npz_traj["bins_contacts"]
+        aggr_bins_contacts_dloops_only      += npz_traj["bins_contacts_dloops_only"]
 
-        for ii_hour, (hour, span) in enumerate(zip(meta["step_4c_hour"], step_4c_span)):
+        for ii_span, span in enumerate(step_4c_span):
             avg_tot_h                       = npz_traj["bins_contacts"][span, :].mean(axis=0)
             n_tot_h                         = avg_tot_h.sum()
             n_cis_h                         = avg_tot_h[cis_bins_ids].sum()
-            rate_cis_h                      = n_cis_h / n_tot_h if n_tot_h > 0 else 0.0
-            aggr_4c_cis_ratio[ii_hour, c]   = rate_cis_h
+            rate_cis_h                      = n_cis_h / n_tot_h if n_tot_h > 0 else np.nan
+            aggr_4c_cis_ratio[ii_span, c]   = rate_cis_h
 
         # ---------- Load summary stats ----------
         yaml_stats_path = join(stats_dir, f"{filament_name}_summary_cell_{c}.yaml")
@@ -476,6 +478,7 @@ def _save_and_plot(
     donors_names    = meta["donors_names"]
     bins_names      = meta["bins_names"]
     timepoints      = meta["timepoints"]
+    n_hours         = meta["n_hours"]
     capture_every   = meta["capture_every"]
     n_cells         = meta["n_cells"]
 
@@ -566,6 +569,7 @@ def _save_and_plot(
                     filament_name   = filament_name,
                     crosslinker     = xc,
                     n_cells         = n_cells,
+                    n_hours         = n_hours,
                     outdir          = plots_dir,
                     plot_format     = plot_format,
                 )
@@ -590,6 +594,7 @@ def _save_and_plot(
                 attr            = attr,
                 filament_name   = filament_name,
                 filament_size   = filament_size,
+                n_hours         = n_hours,
                 outdir          = plots_dir,
                 plot_format     = plot_format,
             )
@@ -612,6 +617,7 @@ def _save_and_plot(
                 plots_dir       = plots_dir,
                 capture_every   = capture_every,
                 timepoints      = timepoints,
+                n_hours         = n_hours,
                 log_scale       = False if "dloops" in attr else log_scale,
                 plot_format     = plot_format,
             )
@@ -626,6 +632,7 @@ def _save_and_plot(
                 hours           =   meta["step_4c_hour"],
                 bins            =   bins_names,
                 filament_name   =   filament_name,
+                n_cells         =   n_cells,
                 outdir          =   plots_dir,
                 plot_format     =   plot_format,
                 show_points     =   False,
@@ -659,6 +666,7 @@ def _save_and_plot(
             filament_name   = filament_name,
             outdir          = plots_dir,
             donor           = None,
+            n_hours         = n_hours,
             plot_format     = plot_format,
         )
 
@@ -669,6 +677,7 @@ def _save_and_plot(
                 filament_name   = filament_name,
                 outdir          = plots_dir,
                 donor           = donor,
+                n_hours         = n_hours,
                 plot_format     = plot_format,
             )
 
