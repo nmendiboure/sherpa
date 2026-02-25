@@ -309,8 +309,8 @@ def _process_cells(cells_list, meta, buffers):
 
     for c in cells_list:
         # ---------- Load trajectories ----------
-        npz_traj_path = join(trajs_dir, f"{filament_name}_track_traj_cell_{c}.npz")
-        npz_traj = np.load(npz_traj_path, allow_pickle=False)
+        npz_traj_path                       = join(trajs_dir, f"{filament_name}_track_traj_cell_{c}.npz")
+        npz_traj                            = np.load(npz_traj_path, allow_pickle=False)
 
         # DLC + bp occupancies
         for d in donors_names:
@@ -318,10 +318,10 @@ def _process_cells(cells_list, meta, buffers):
             aggr_dlc_dict[d][c, :]          = dlc
             aggr_n_bp_homologous_dict[d]    += npz_traj[f"{d}_n_bp_associated"]
 
-        aggr_n_bp_associated           += npz_traj["n_bp_associated"]
-        aggr_n_bp_heterologous         += npz_traj["n_bp_heterologous"]
-        aggr_bins_contacts             += npz_traj["bins_contacts"]
-        aggr_bins_contacts_dloops_only += npz_traj["bins_contacts_dloops_only"]
+        aggr_n_bp_associated                += npz_traj["n_bp_associated"]
+        aggr_n_bp_heterologous              += npz_traj["n_bp_heterologous"]
+        aggr_bins_contacts                  += npz_traj["bins_contacts"]
+        aggr_bins_contacts_dloops_only      += npz_traj["bins_contacts_dloops_only"]
 
         for ii_span, span in enumerate(step_4c_span):
             avg_tot_h                       = npz_traj["bins_contacts"][span, :].mean(axis=0)
