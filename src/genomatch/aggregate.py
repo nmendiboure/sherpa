@@ -11,7 +11,6 @@ from os.path import join
 import numpy as np
 import pandas as pd
 import yaml
-from numpy import uint32, uint16, float64
 
 import genomatch.plot as plot
 import genomatch.utils as utils
@@ -65,15 +64,12 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
     """
     records_dir = join(simu_dir, "records")
     trajs_dir   = join(records_dir, "trajectories")
-    stats_dir   = join(records_dir, "statistics")
     plots_dir   = join(simu_dir, "plots")
 
     if not os.path.exists(records_dir):
         raise FileNotFoundError(f"Records directory {records_dir} not found.")
     if not os.path.exists(trajs_dir):
         raise FileNotFoundError(f"Trajectories directory {trajs_dir} not found.")
-    if not os.path.exists(stats_dir):
-        raise FileNotFoundError(f"Statistics directory {stats_dir} not found.")
 
     simu_hash = os.path.basename(simu_dir)
     with open(join(simu_dir, f"{simu_hash}.yaml"), "r", encoding="utf-8") as f:
@@ -111,9 +107,6 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         dsb_bin_id      = bins_meta.get("dsb_bin_id")
         cis_bins_ids    = bins_meta.get("cis_bins_id", [])
 
-    with open(join(stats_dir, f"{filament_name}_summary_attributes.yaml"), "r", encoding="utf-8") as f:
-        summary_attributes = yaml.safe_load(f)
-
     # Discover available cells
     pattern         = re.compile(r"cell_(\d+)")
     all_traj_files  = os.listdir(trajs_dir)
@@ -145,10 +138,8 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         "n_hours"               : n_hours,
         "n_donors"              : n_donors,
         "records_dir"           : records_dir,
-        "stats_dir"             : stats_dir,
         "step_4c_sd"            : step_4c_sd,
         "step_4c_hour"          : step_4c_hour,
-        "summary_attributes"    : summary_attributes,
         "timepoints"            : timepoints,
         "trajs_dir"             : trajs_dir,
     }
@@ -186,259 +177,275 @@ def _compute_ecdf(times, timepoints, normalize=True):
         ecdf = ecdf / len(times)
     return ecdf
 
-def _init_buffers(
-        donors              : list[str],
-        timepoints          : int,
-        capture_every       : int,
-        n_bins              : int,
-        n_cells             : int,
-        n_4c_points         : int,
-        summary_attributes  : list[str]
-):
+def _process_cells(cells_list: list[int], meta: dict):
     """
-    Allocate accumulators for aggregation.
+    Aggregate all cell-level NPZ bundles into population-level metrics.
+
+    Assumptions:
+    - Each cell is stored as a single NPZ bundle.
+    - No YAML is used.
+    - D-loops are stored column-wise (ragged arrays per cell).
+    - Summary stats are stored as (summary_keys, summary_vals).
+
+    Design goals:
+    - Single NPZ load per cell
+    - No dynamic resizing
+    - Column-wise accumulation
+    - No dict-per-row
+    - Clear separation: load → accumulate → finalize
     """
-
-    aggr_dlc_dict                   = {f"{d}": np.zeros((n_cells, timepoints), dtype=uint16) for d in donors}
-    aggr_n_bp_homologous_dict       = {f"{d}": np.zeros(timepoints, dtype=float64) for d in donors}
-    aggr_n_bp_associated            = np.zeros(timepoints, dtype=float64)
-    aggr_n_bp_heterologous          = np.zeros(timepoints, dtype=float64)
-    aggr_bins_contacts              = np.zeros((timepoints // capture_every, n_bins), dtype=uint32)
-    aggr_bins_contacts_dloops_only  = np.zeros((timepoints // capture_every, n_bins), dtype=uint32)
-    aggr_4c_profiles                = np.zeros((n_4c_points, n_bins), dtype=np.float64)
-    aggr_4c_cis_ratio               = np.zeros((n_4c_points, n_cells), dtype=np.float64)
-
-    df_stats                        = pd.DataFrame(columns=summary_attributes)
-
-    # D-loops arrays with a conservative initial buffer
-    dloops_buffer                   = max(1, (timepoints // capture_every) * max(1, n_cells))
-    dloop_idx                       = 0
-    dloops_sizes                    = np.zeros(dloops_buffer, dtype=uint32)
-    dloops_period                   = np.zeros(dloops_buffer, dtype=uint32)
-    dloops_bins                     = np.zeros(dloops_buffer, dtype="<U12")
-
-    df_dloops                       = pd.DataFrame(
-        columns=["cell", "size", "period", "bin", "t_creation", "t_recombination", "donor"]
-    )
-
-    # Empirical Cumulative Distribution Functions (ECDFs) placeholders
-    ecdf_dict                       = {
-        "t_1st_association"                 : np.zeros(timepoints, dtype=np.float64),
-        "t_1st_dloop"                       : np.zeros(timepoints, dtype=np.float64),
-        "t_recombination"                   : np.zeros(timepoints, dtype=np.float64),
-    }
-    for d in donors:
-        ecdf_dict[f"{d}_t_1st_association"] = np.zeros(timepoints, dtype=np.float64)
-        ecdf_dict[f"{d}_t_1st_dloop"]       = np.zeros(timepoints, dtype=np.float64)
-        ecdf_dict[f"{d}_t_recombination"]   = np.zeros(timepoints, dtype=np.float64)
-
-
-    return (aggr_dlc_dict,
-            aggr_n_bp_homologous_dict,
-            aggr_n_bp_associated,
-            aggr_n_bp_heterologous,
-            aggr_bins_contacts,
-            aggr_bins_contacts_dloops_only,
-            aggr_4c_profiles,
-            aggr_4c_cis_ratio,
-            df_stats,
-            dloops_buffer,
-            dloop_idx,
-            dloops_sizes,
-            dloops_period,
-            dloops_bins,
-            df_dloops,
-            ecdf_dict
-            )
-
-
-def _process_cells(cells_list, meta, buffers):
-    """
-    Process all cells and accumulate results into buffers.
-    """
-    (aggr_dlc_dict,
-     aggr_n_bp_homologous_dict,
-     aggr_n_bp_associated,
-     aggr_n_bp_heterologous,
-     aggr_bins_contacts,
-     aggr_bins_contacts_dloops_only,
-     aggr_4c_profiles,
-     aggr_4c_cis_ratio,
-     df_stats,
-     dloops_buffer,
-     dloop_idx,
-     dloops_sizes,
-     dloops_period,
-     dloops_bins,
-     df_dloops,
-     ecdf_dict,
-     ) = buffers
-
-    # NOTE : df_stats and df_dloops will be overwritten at the end
 
     trajs_dir       = meta["trajs_dir"]
-    stats_dir       = meta["stats_dir"]
-    donors_names    = meta["donors_names"]
     filament_name   = meta["filament_name"]
     filament_size   = meta["filament_size"]
     n_cells         = meta["n_cells"]
+    donors          = meta["donors_names"]
     timepoints      = meta["timepoints"]
+    capture_every   = meta["capture_every"]
+    n_bins          = meta["n_bins"]
 
-    # Accumulators for DataFrames (much faster than df.loc[...] in a loop)
-    stats_rows  : list[dict] = []
-    stats_index : list[int] = []
-    dloops_rows : list[dict] = []
+    # --- Aggregation arrays ---
+    aggr_dlc_dict = {
+        d: np.zeros((n_cells, timepoints), dtype=np.uint16)
+        for d in donors
+    }
 
-    # Optional: faster YAML loader if available
-    try:
-        Loader = yaml.CSafeLoader
-    except AttributeError:
-        Loader = yaml.SafeLoader
+    aggr_n_bp_homologous_dict = {
+        d: np.zeros(timepoints, dtype=np.float64)
+        for d in donors
+    }
 
+    aggr_n_bp_associated = np.zeros(timepoints, dtype=np.float64)
+    aggr_n_bp_heterologous = np.zeros(timepoints, dtype=np.float64)
 
-    # ---------- 4C profiles & Cis / Trans Pre-compute parameters ----------
-    cis_bins_ids        = meta["cis_bins_ids"]
-    n_steps             = aggr_bins_contacts.shape[0]
-    eight_hours_arr     = np.linspace(0, n_steps - 1, 9, dtype=int)
-    step_4c             = list(eight_hours_arr[meta["step_4c_hour"]])
-    sd_step_4c          = meta["step_4c_sd"]
+    aggr_bins_contacts = np.zeros(
+        (timepoints // capture_every, n_bins),
+        dtype=np.uint32
+    )
+
+    aggr_bins_contacts_dloops_only = np.zeros_like(aggr_bins_contacts)
+
+    aggr_4c_profiles = np.zeros(
+        (len(meta["step_4c_hour"]), n_bins),
+        dtype=np.float64
+    )
+
+    aggr_4c_cis_ratio = np.zeros(
+        (len(meta["step_4c_hour"]), n_cells),
+        dtype=np.float64
+    )
+
+    # ECDF placeholders
+    ecdf_dict = {
+        "t_1st_association": np.zeros(timepoints),
+        "t_1st_dloop": np.zeros(timepoints),
+        "t_recombination": np.zeros(timepoints),
+    }
+    for d in donors:
+        ecdf_dict[f"{d}_t_1st_association"] = np.zeros(timepoints)
+        ecdf_dict[f"{d}_t_1st_dloop"] = np.zeros(timepoints)
+        ecdf_dict[f"{d}_t_recombination"] = np.zeros(timepoints)
+
+    # -------------------------------------------------
+    # Precompute 4C windows
+    # -------------------------------------------------
+
+    cis_bins_ids = meta["cis_bins_ids"]
+    n_steps = aggr_bins_contacts.shape[0]
+    eight_hours_arr = np.linspace(0, n_steps - 1, 9, dtype=int)
+    step_4c = list(eight_hours_arr[meta["step_4c_hour"]])
+    sd = meta["step_4c_sd"]
+
     step_4c_span = [
-        list(range(max(0, s - sd_step_4c), min(n_steps, s + sd_step_4c + 1)))
+        np.arange(max(0, s - sd), min(n_steps, s + sd + 1))
         for s in step_4c
     ]
 
+    # -------------------------------------------------
+    # Summary accumulators (column-wise)
+    # -------------------------------------------------
+
+    summary_keys_ref = None
+    summary_cols: dict[str, list[str]] = {}
+    stats_index: list[int] = []
+
+    # -------------------------------------------------
+    # D-loop accumulators (column-wise ragged)
+    # -------------------------------------------------
+
+    d_cell_list   = []
+    d_size_list   = []
+    d_period_list = []
+    d_bin_list    = []
+    d_t0_list     = []
+    d_tr_list     = []
+    d_tm_list     = []
+    d_t2_list     = []
+    d_donor_list  = []
+
+    donors_ref = None
+
+    # =================================================
+    # Main loop over cells
+    # =================================================
+
     for c in cells_list:
-        # ---------- Load trajectories ----------
-        npz_traj_path                       = join(trajs_dir, f"{filament_name}_track_traj_cell_{c}.npz")
-        npz_traj                            = np.load(npz_traj_path, allow_pickle=False)
 
-        # DLC + bp occupancies
-        for d in donors_names:
-            dlc                             = npz_traj[f"{d}_DLC"]
-            aggr_dlc_dict[d][c, :]          = dlc
-            aggr_n_bp_homologous_dict[d]    += npz_traj[f"{d}_n_bp_associated"]
+        npz_path = join(trajs_dir, f"{filament_name}_track_traj_cell_{c}.npz")
+        npz = np.load(npz_path, allow_pickle=False)
 
-        aggr_n_bp_associated                += npz_traj["n_bp_associated"]
-        aggr_n_bp_heterologous              += npz_traj["n_bp_heterologous"]
-        aggr_bins_contacts                  += npz_traj["bins_contacts"]
-        aggr_bins_contacts_dloops_only      += npz_traj["bins_contacts_dloops_only"]
+        # -------------------------
+        # Trajectories aggregation
+        # -------------------------
 
-        for ii_span, span in enumerate(step_4c_span):
-            avg_tot_h                       = npz_traj["bins_contacts"][span, :].mean(axis=0)
-            n_tot_h                         = avg_tot_h.sum()
-            n_cis_h                         = avg_tot_h[cis_bins_ids].sum()
-            rate_cis_h                      = n_cis_h / n_tot_h if n_tot_h > 0 else np.nan
-            aggr_4c_cis_ratio[ii_span, c]   = rate_cis_h
+        for d in donors:
+            aggr_dlc_dict[d][c, :] += npz[f"{d}_DLC"]
+            aggr_n_bp_homologous_dict[d] += npz[f"{d}_n_bp_associated"]
 
-        # ---------- Load summary stats ----------
-        yaml_stats_path = join(stats_dir, f"{filament_name}_summary_cell_{c}.yaml")
-        with open(yaml_stats_path, "r", encoding="utf-8") as f:
-            stats_data = yaml.load(f, Loader=Loader)
+        aggr_n_bp_associated   += npz["n_bp_associated"]
+        aggr_n_bp_heterologous += npz["n_bp_heterologous"]
 
-        stats_rows.append(stats_data)
+        aggr_bins_contacts             += npz["bins_contacts"]
+        aggr_bins_contacts_dloops_only += npz["bins_contacts_dloops_only"]
+
+        # -------------------------
+        # 4C cis/trans ratio
+        # -------------------------
+
+        bc = npz["bins_contacts"]
+
+        for i, span in enumerate(step_4c_span):
+            avg = bc[span].mean(axis=0)
+            tot = avg.sum()
+            if tot > 0:
+                cis = avg[cis_bins_ids].sum()
+                aggr_4c_cis_ratio[i, c] = cis / tot
+            else:
+                aggr_4c_cis_ratio[i, c] = np.nan
+
+        # -------------------------
+        # Summary stats
+        # -------------------------
+
+        s_keys = npz["summary_keys"].astype(str)
+        s_vals = npz["summary_vals"].astype(str)
+
+        if summary_keys_ref is None:
+            summary_keys_ref = s_keys
+            summary_cols = {k: [] for k in s_keys}
+
+        for k, v in zip(s_keys, s_vals):
+            summary_cols[k].append(v)
+
         stats_index.append(c)
 
-        # ---------- Load D-loops specs ----------
-        dloops_specs_path = join(stats_dir, f"{filament_name}_dloops_specs_cell_{c}.yaml")
-        with open(dloops_specs_path, "r", encoding="utf-8") as f:
-            dloop_data: dict = yaml.load(f, Loader=Loader)
+        # -------------------------
+        # D-loops
+        # -------------------------
 
-        if dloop_data:
-            for _, v in dloop_data.items():
-                s           = v["size"]
-                p           = v["period"]
-                t0          = v["t_creation"]
-                b           = f"{v['chr']}:{v['bin']}"
-                don         = v["type"]
-                m           = v["t_microhomology"]
-                time2dloop  = v["time_to_dloop"]
-                t_recomb    = v.get("t_recombination")
-                if t_recomb == -1:
-                    t_recomb = None
+        if donors_ref is None and "donors" in npz.files:
+            donors_ref = npz["donors"].astype(str)
 
-                dloops_rows.append({
-                    "cell"              : c,
-                    "size"              : s,
-                    "period"            : p,
-                    "bin"               : b,
-                    "t_creation"        : t0,
-                    "t_recombination"   : t_recomb,
-                    "t_microhomology"   : m,
-                    "time_to_dloop"     : time2dloop,
-                    "donor"             : don,
-                })
+        n_d = int(npz["dloops_n"][0]) if "dloops_n" in npz.files else 0
 
-                # Grow buffers if needed (amortized, rarely triggered)
-                if dloop_idx >= dloops_buffer:
-                    new_buffer                  = int(dloops_buffer * 1.5)
-                    tmp_sizes                   = np.empty(new_buffer, dtype=dloops_sizes.dtype)
-                    tmp_period                  = np.empty(new_buffer, dtype=dloops_period.dtype)
-                    tmp_bins                    = np.empty(new_buffer, dtype=dloops_bins.dtype)
-                    tmp_sizes[:dloops_buffer]   = dloops_sizes
-                    tmp_period[:dloops_buffer]  = dloops_period
-                    tmp_bins[:dloops_buffer]    = dloops_bins
-                    dloops_sizes                = tmp_sizes
-                    dloops_period               = tmp_period
-                    dloops_bins                 = tmp_bins
-                    dloops_buffer               = new_buffer
+        if n_d > 0:
 
-                dloops_sizes[dloop_idx]  = s
-                dloops_period[dloop_idx] = p if p > 0 else timepoints - t0 + 1
-                dloops_bins[dloop_idx]   = b
-                dloop_idx                += 1
+            size   = npz["d_size"]
+            period = npz["d_period"]
+            chr_   = npz["d_chr"]
+            bin_   = npz["d_bin"]
+            t0     = npz["d_t_creation"]
+            tr     = npz["d_t_recombination"]
+            tm     = npz["d_t_microhomology"]
+            t2     = npz["d_time_to_dloop"]
+            did    = npz["d_donor_id"]
 
-    # ---------- Build DataFrames once ----------
-    if stats_rows:
-        df_stats = pd.DataFrame.from_records(stats_rows, index=stats_index)
-        # ensure sorted by cell index
+            donor_str = np.where(did < 0, "H", donors_ref[did])
+            bin_str = np.char.add(np.char.add(chr_.astype(str), ":"), bin_.astype(str))
+
+            d_cell_list.append(np.full(n_d, c, dtype=np.int32))
+            d_size_list.append(size)
+            d_period_list.append(period)
+            d_bin_list.append(bin_str)
+            d_t0_list.append(t0)
+            d_tr_list.append(tr)
+            d_tm_list.append(tm)
+            d_t2_list.append(t2)
+            d_donor_list.append(donor_str)
+
+    # =================================================
+    # Finalization
+    # =================================================
+
+    # ---------- Summary DataFrame ----------
+
+    if summary_keys_ref is not None:
+        df_stats = pd.DataFrame(
+            {k: summary_cols[k] for k in summary_keys_ref},
+            index=stats_index,
+        )
         df_stats.sort_index(inplace=True)
-
-    cols = [
-        "cell",
-        "size",
-        "period",
-        "bin",
-        "donor",
-        "t_creation",
-        "t_recombination",
-        "t_microhomology",
-        "time_to_dloop"
-    ]
-
-    if dloops_rows:
-        df_dloops = pd.DataFrame.from_records(dloops_rows,columns=cols,)
     else:
-        df_dloops = pd.DataFrame(columns=cols)
+        df_stats = pd.DataFrame()
 
-    # ---------- Trim D-loops buffers ----------
-    dloops_bins   = dloops_bins[:dloop_idx]
-    dloops_sizes  = dloops_sizes[:dloop_idx]
-    dloops_period = dloops_period[:dloop_idx]
+    # ---------- D-loop DataFrame ----------
+
+    if d_cell_list:
+        df_dloops = pd.DataFrame({
+            "cell"              : np.concatenate(d_cell_list),
+            "size"              : np.concatenate(d_size_list),
+            "period"            : np.concatenate(d_period_list),
+            "bin"               : np.concatenate(d_bin_list),
+            "t_creation"        : np.concatenate(d_t0_list),
+            "t_recombination"   : np.where(np.concatenate(d_tr_list) < 0, np.nan, np.concatenate(d_tr_list)),
+            "t_microhomology"   : np.where(np.concatenate(d_tm_list) < 0, np.nan, np.concatenate(d_tm_list)),
+            "time_to_dloop"     : np.where(np.concatenate(d_t2_list) < 0, np.nan, np.concatenate(d_t2_list)),
+            "donor"             : np.concatenate(d_donor_list),
+        })
+    else:
+        df_dloops = pd.DataFrame(
+            columns=[
+                "cell",
+                "size",
+                "period",
+                "bin",
+                "t_creation",
+                "t_recombination",
+                "t_microhomology",
+                "time_to_dloop",
+                "donor"
+            ]
+        )
 
     # ---------- Convert counts to fractions ----------
-    aggr_frac_bp_homologous_dict = {}
-    norm_factor = n_cells * (filament_size / 100.0)
-    for d in donors_names:
-        aggr_frac_bp_homologous_dict[d] = aggr_n_bp_homologous_dict[d] / norm_factor
 
-    aggr_frac_bp_associated   = aggr_n_bp_associated   / norm_factor
-    aggr_frac_bp_heterologous = aggr_n_bp_heterologous / norm_factor
+    norm = n_cells * (filament_size / 100.0)
+
+    aggr_frac_bp_homologous_dict = {
+        d: aggr_n_bp_homologous_dict[d] / norm
+        for d in donors
+    }
+
+    aggr_frac_bp_associated   = aggr_n_bp_associated   / norm
+    aggr_frac_bp_heterologous = aggr_n_bp_heterologous / norm
 
     # ---------- 4C profiles ----------
+
     _4c_profile(
-        mat                 =   aggr_bins_contacts,
-        points              =   step_4c_span,
-        profiles_4c         =   aggr_4c_profiles,
-        step_4c_hours       =   meta["step_4c_hour"],
-        convo               =   meta["convolution_4c"],
-        current_bin_size    =   meta["bin_size"],
-        target_bin_size     =   meta["bin_size_4c"],
+        mat=aggr_bins_contacts,
+        points=step_4c_span,
+        profiles_4c=aggr_4c_profiles,
+        step_4c_hours=meta["step_4c_hour"],
+        convo=meta["convolution_4c"],
+        current_bin_size=meta["bin_size"],
+        target_bin_size=meta["bin_size_4c"],
     )
 
-    # ---------- ECDFs ----------
+    # ---------- ECDF ----------
+
     for attr in ecdf_dict.keys():
         if attr in df_stats.columns:
-            times           = _normalize_vec(df_stats[attr], timepoints)
+            times = _normalize_vec(df_stats[attr], timepoints)
             ecdf_dict[attr] = _compute_ecdf(times, timepoints, normalize=True)
 
     return (
@@ -451,9 +458,9 @@ def _process_cells(cells_list, meta, buffers):
         aggr_4c_profiles,
         aggr_4c_cis_ratio,
         df_stats,
-        dloops_sizes,
-        dloops_period,
-        dloops_bins,
+        df_dloops["size"].to_numpy(dtype=np.uint32, copy=False),
+        df_dloops["period"].to_numpy(dtype=np.uint32, copy=False),
+        df_dloops["bin"].to_numpy(dtype="U", copy=False),
         df_dloops,
         ecdf_dict,
     )
@@ -493,10 +500,10 @@ def _save_and_plot(
      aggr_bins_contacts_dloops_only,
      aggr_4c_profiles,
      aggr_4c_cis_ratio,
+     df_stats,
      dloops_sizes,
      dloops_period,
      dloops_bins,
-     df_stats,
      df_dloops,
      ecdf_dict,
      ) = totals
@@ -706,15 +713,6 @@ def main(
     meta = _load_metadata(simu_dir, verbose=verbose)
 
     cells_list = meta["cells_list"]
-    buffers = _init_buffers(
-        donors              =   meta["donors_names"],
-        timepoints          =   meta["timepoints"],
-        capture_every       =   meta["capture_every"],
-        n_bins              =   meta["n_bins"],
-        n_cells             =   len(cells_list),
-        n_4c_points         =   len(meta["step_4c_hour"]),
-        summary_attributes  =   meta["summary_attributes"],
-    )
 
     (aggr_dlc_dict,
      aggr_n_bp_homologous_dict,
@@ -730,7 +728,7 @@ def main(
      dloops_bins,
      df_dloops,
      ecdf_dict,
-     ) = _process_cells(cells_list, meta, buffers)
+     ) = _process_cells(cells_list, meta)
 
     _save_and_plot(
         meta        =   meta,
@@ -743,10 +741,10 @@ def main(
             aggr_bins_contacts_dloops_only,
             aggr_4c_profiles,
             aggr_4c_cis_ratio,
+            df_stats,
             dloops_sizes,
             dloops_period,
             dloops_bins,
-            df_stats,
             df_dloops,
             ecdf_dict,
         ),
