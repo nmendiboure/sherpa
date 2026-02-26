@@ -71,7 +71,7 @@ class SimulationsOrchestrator:
         self._parallize_on: bool | str | None   = args.get("--parallelize-on", False)
         self._aggregate: bool                   = args.get("--aggregate", False)
         self._compress: bool                    = args.get("--compress", False)
-        self._keep_traj: bool                    = args.get("--keep-traj", True)
+        self._keep_traj: bool                   = args.get("--keep-traj", True)
 
 
         # Verbosity (tuned per-mode)
@@ -121,6 +121,7 @@ class SimulationsOrchestrator:
             "simu": base,
             "records": os.path.join(base, "records"),
             "trajs": os.path.join(base, "records", "trajectories"),
+            "stats": os.path.join(base, "records", "statistics"),
             "occup": os.path.join(base, "records", "occupancy"),
             "plots": os.path.join(base, "plots")
         }
@@ -159,6 +160,7 @@ class SimulationsOrchestrator:
     def _prune_and_compress(self, simulation_dir: str, data_dirs: Dict[str, str]) -> None:
         """Apply keep/remove policy and optional compression."""
         trajs_dir = data_dirs["trajs"]
+        stats_dir = data_dirs["stats"]
         occup_dir = data_dirs["occup"]
 
         # Nothing to prune/compress
@@ -172,8 +174,9 @@ class SimulationsOrchestrator:
         # ---- Prune outputs (if requested) ----
         if not self._keep_traj:
             targets = (
-                (trajs_dir, "Removing individual trajectories"),
-                (occup_dir, "Removing individual occupancy"),
+                (trajs_dir, "Removing individual trajectories (npz matrices)"),
+                (stats_dir, "Removing individual statistics (json files)"),
+                (occup_dir, "Removing individual occupancy (npz matrices)"),
             )
 
             for path, message in targets:
