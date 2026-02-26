@@ -583,7 +583,7 @@ def _save_and_plot(
     # D-loops histograms
     histogram_triples = [
         (dloops_sizes,  "dloops_sizes_hist",  "sizes",  "bp"),
-        (dloops_period, "dloops_period_hist", "period", "time units"),
+        (dloops_period, "dloops_period_hist", "period", "minutes"),
         (dloops_bins,   "dloops_bins_hist",   "bins",   "chr:bin"),
     ]
     for m, a, s, u in histogram_triples:
@@ -595,6 +595,8 @@ def _save_and_plot(
                 spec            = s,
                 unit            = u,
                 n_cells         = n_cells,
+                n_timepoints    = timepoints,
+                n_hours         = n_hours,
                 filament_name   = filament_name,
                 plots_dir       = plots_dir,
                 plot_format     = plot_format,
