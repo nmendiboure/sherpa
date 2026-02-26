@@ -693,7 +693,7 @@ class Profile(AbstractCommand):
     Profile one simulation.
 
     Usage:
-        profile -f FASTA -k KMERUS -o OUTPUT -y YAML
+        profile -f FASTA -k KMERUS -o OUTPUT -y YAML [-A]
 
     Arguments:
         -f FASTA, --fasta FASTA                 Path to the genome fasta file
@@ -703,6 +703,9 @@ class Profile(AbstractCommand):
         -o OUTDIR, --outdir OUTDIR              Path to the output directory
 
         -y YAML, --yaml YAML                    Path to YAML configuration input file.
+
+    Options:
+        -A, --aggregate                         Aggregate the results of the simulation
     """
 
     def execute(self):
@@ -717,7 +720,6 @@ class Profile(AbstractCommand):
 
         list_datasets = create_dataset(data=yaml_data, mode="sequential")
         n_cells = yaml_data["parameters"]["n_cells"]
-        n_cells_to_plot = yaml_data["plots"]["n_traj"]
 
         np.random.seed(42)
         cells_to_plots = np.array([])
