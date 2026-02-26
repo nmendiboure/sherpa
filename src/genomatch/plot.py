@@ -1,3 +1,4 @@
+import math
 import os
 from collections import Counter
 from os.path import join
@@ -37,9 +38,9 @@ def plot_4c_profiles(
     bins            : list[str],
     outdir          : str,
     plot_format     : str = "png",
-    width           : int = 18,
+    width           : int = 20,
     height          : int = 14,
-    dpi             : int = 192,
+    dpi             : int = 96,
     show_points     : bool = False
 ) -> None:
     """
@@ -299,8 +300,8 @@ def plot_aggregated_dlc(
     outdir          : str,
     crosslinker     : int = 1,
     n_hours         : int | None = None,
-    width           : int = 22,
-    height          : int = 16,
+    width           : int = 20,
+    height          : int = 14,
     plot_format     : str = "png",
     dpi             : int = 96
 ) -> None:
@@ -390,8 +391,8 @@ def plot_bins_heatmap(
         plots_dir: str,
         capture_every: int,
         n_hours: int | None = None,
-        width: int = 26,
-        height: int = 16,
+        width: int = 20,
+        height: int = 14,
         sieve: int | float = 0.,
         log_scale: bool = False,
         color_scale: str = 'viridis',
@@ -546,8 +547,8 @@ def plot_ecdf_events(
     n_hours: int | None = None,
     donor: str | None = None,
     plot_format: str = "png",
-    width: int = 22,
-    height: int = 16,
+    width: int = 20,
+    height: int = 14,
     dpi: int = 96,
 ) -> None:
     """
@@ -681,24 +682,30 @@ def plot_ecdf_events(
 
 
 def plot_dloops_specs_histogram(
-    mat: np.ndarray,
-    spec: str,
-    unit: str,
-    filament_name: str,
-    n_cells: int,
-    plots_dir: str,
-    n_bins: int = 100,
-    plot_format: str = "png",
-    width: int = 10,
-    height: int = 6,
-    dpi: int = 96,
-    log_y: bool = False,
+    mat             : np.ndarray,
+    spec            : str,
+    unit            : str,
+    filament_name   : str,
+    n_cells         : int,
+    plots_dir       : str,
+    n_bins          : int = 100,
+    n_timepoints    : int | None = None,
+    n_hours         : int | None = None,
+    plot_format     : str = "png",
+    width           : int = 20,
+    height          : int = 14,
+    dpi             : int = 96,
+    log_y           : bool = False,
 ) -> None:
 
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
 
     if spec == "period":
-        n_bins = 1000
+        log_y = True
+        if n_timepoints is not None and n_hours is not None:
+            dt_s = round((float(n_hours) / float(n_timepoints)) * 3600.0, 4)
+            dt_m = round(dt_s / 60.0, 4)
+            mat = mat * dt_m
 
     # ---- Special case: categorical bins (chr:pos) ----
     if spec == "bins":
@@ -715,7 +722,7 @@ def plot_dloops_specs_histogram(
             values,
             color="royalblue",
             alpha=0.8,
-            edgecolor="black",       # fine black border
+            edgecolor="black",
             linewidth=0.3
         )
 
@@ -735,10 +742,46 @@ def plot_dloops_specs_histogram(
             width=bin_width,
             color="royalblue",
             alpha=0.8,
-            edgecolor="black",     # <-- fine separation
+            edgecolor="black",
             linewidth=0.3,
             align="center"
         )
+
+        # --- Mean & median ---
+        mean_val    = np.mean(mat)
+        median_val  = np.median(mat)
+
+        ax.axvline(
+            float(mean_val),
+            color="red",
+            linestyle="-",
+            linewidth=2,
+            label=f"Mean = {mean_val:.3g}"
+        )
+
+        ax.axvline(
+            float(median_val),
+            color="green",
+            linestyle="--",
+            linewidth=2,
+            label=f"Median = {median_val:.3g}"
+        )
+        ax.legend(fontsize=12)
+
+        # --- clean integer ticks ---
+        n = 20 if spec == "period" else 40
+
+        data_min = np.nanmin(mat)
+        data_max = np.nanmax(mat)
+
+        xmin = math.floor(data_min / n) * n
+        xmax = math.ceil(data_max / n) * n
+
+        data_range = xmax - xmin
+        margin = data_range * 0.02
+
+        ax.set_xlim(xmin - margin, xmax + margin)
+        ax.set_xticks(np.arange(xmin, xmax + n, n))
 
     if log_y:
         ax.set_yscale("log")
@@ -888,8 +931,8 @@ def plot_kmers_distribution(
         occurrences: np.array,
         outpath: str,
         ksize: int,
-        width: int = 22,
-        height: int = 16,
+        width: int = 20,
+        height: int = 14,
         dpi: int = 192,
         mean: bool = True,
         median: bool = True
@@ -945,12 +988,10 @@ def plot_occupancy(
     outdir: str,
     n_hours: int | None = None,
     plot_format: str = "png",
-    width: int = 26,
-    height: int = 16,
+    width: int = 20,
+    height: int = 14,
     dpi: int = 192
 ) -> None:
-
-
 
     # ---- Load data ----
     if isinstance(occupancy_npz, str):
@@ -1132,8 +1173,8 @@ def plot_trajectories(
     y_max           : int | None = None,
     x_max           : int | None = None,
     n_hours         : int | None = None,
-    width           : int = 22,
-    height          : int = 16,
+    width           : int = 20,
+    height          : int = 14,
     dpi             : int = 96,
 ) -> None:
     """
@@ -1240,9 +1281,9 @@ def plot_aggregated_frac_bp(
         outdir          : str,
         n_hours         : int | None = None,
         plot_format     : str = "png",
-        width           : int = 22,
-        height          : int = 16,
-        dpi             : int = 192
+        width           : int = 20,
+        height          : int = 14,
+        dpi             : int = 96
 ) -> None:
     """
     Plot the fraction of filament base pairs that are in a given state
