@@ -782,6 +782,8 @@ def plot_dloops_specs_histogram(
 
         ax.set_xlim(xmin - margin, xmax + margin)
         ax.set_xticks(np.arange(xmin, xmax + n, n))
+        ax.tick_params(axis="x", labelrotation=90, labelsize=8)
+
 
     if log_y:
         ax.set_yscale("log")
