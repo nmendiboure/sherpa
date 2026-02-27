@@ -5,18 +5,18 @@ parameters:
   gamma_k: 9
   gamma_theta: 105
   kext: 0.4
-  kjump: 0.001
-  koff1: 0.05
-  koff2: 0.0002
+  kjump: 0.0008
+  koff1: 0.04
+  koff2: 0.0006
   kon: 0.04
-  kre: 0.006
+  kre: 0.008
   mismatch_gap: 4
-  n_cells: 1000
+  n_cells: 6_000
   n_hours: 8
-  n_rad54: 32
+  n_rad54: 34
   n_rdh54: 12
-  n_timepoints: 10000
-  rad54_footprint: 10
+  n_timepoints: 10_000
+  rad54_footprint: 12
   reset_lvl: 0
   seed_zero: 1999
 
