@@ -1,7 +1,7 @@
 """ Tracker class """
 
 import numpy as np
-import yaml
+import json
 from numpy import uint16, int16, uint8, uint32
 from numpy.typing import NDArray
 
@@ -345,89 +345,37 @@ class Tracker(object):
         self.trajectories = final_trajectories
         self.summary = summary_stats
 
-    def savez(self, path: str) -> None:
+
+
+    def save_traj_npz(self, path: str) -> None:
         """
-        Save trajectories + summary + dloops in a single compressed NPZ.
-        Variable number of dloops is stored as 1D ragged column arrays.
-        No pickle.
+        Save ONLY numeric trajectories / matrices to NPZ.
+
+        Rationale:
+        - NPZ is great for large numeric arrays.
+        - Avoid mixing strings / ragged metadata into NPZ (costly on some CPUs).
         """
-        args = {}
-
-        # ---- trajectories / matrices ----
-        args["bins_contacts"] = self.bins_contacts["all"]
-        args["bins_contacts_dloops_only"] = self.bins_contacts["dloops"]
-        args.update(self.trajectories)  # already numpy arrays
-
-        # ---- summary: store as (keys, vals) strings (robust, fast) ----
-        # (because you have "" and inf)
-        s_keys = np.array(list(self.summary.keys()), dtype="U")
-        s_vals = np.array([str(self.summary[k]) for k in self.summary.keys()], dtype="U")
-        args["summary_keys"] = s_keys
-        args["summary_vals"] = s_vals
-
-        # ---- dloops: ragged columns ----
-        n = len(self.dloops)
-        args["dloops_n"] = np.array([n], dtype=np.int32)
-
-        if n == 0:
-            # write empty columns (consistent schema)
-            args["d_size"]              = np.empty(0, dtype=np.uint32)
-            args["d_period"]            = np.empty(0, dtype=np.uint32)
-            args["d_chr"]               = np.empty(0, dtype=np.uint8)
-            args["d_bin"]               = np.empty(0, dtype=np.uint32)
-            args["d_t_creation"]        = np.empty(0, dtype=np.uint32)
-            args["d_t_microhomology"]   = np.empty(0, dtype=np.uint32)
-            args["d_time_to_dloop"]     = np.empty(0, dtype=np.uint32)
-            args["d_t_recombination"]   = np.empty(0, dtype=np.int32)
-            args["d_donor_id"]          = np.empty(0, dtype=np.int16)
-            args["donors"]              = np.asarray(self.donors, dtype="U")
-
-        else:
-            d_size                      = np.empty(n, dtype=np.uint32)
-            d_period                    = np.empty(n, dtype=np.uint32)
-            d_chr                       = np.empty(n, dtype=np.uint8)
-            d_bin                       = np.empty(n, dtype=np.uint32)
-            d_t0                        = np.empty(n, dtype=np.uint32)
-
-            d_tm                        = np.empty(n, dtype=np.uint32)
-            d_td                        = np.empty(n, dtype=np.uint32)
-
-            d_tr                        = np.full(n, -1, dtype=np.int32)  # -1 = no re, otherwise t_re
-            donor_id                    = np.full(n, -1, dtype=np.int16)  # -1 = hetero "H"
-            donor_to_idx                = {name: i for i, name in enumerate(self.donors)}
-
-            # deterministic order
-            for i, (_k, v) in enumerate(sorted(self.dloops.items(), key=lambda kv: int(kv[0]))):
-                d_size[i]   = int(v["size"])
-                d_period[i] = int(v["period"])
-                d_t0[i]     = int(v["t_creation"])
-                d_chr[i]    = int(v["chr"])
-                d_bin[i]    = int(v["bin"])
-
-                d_tm[i]        = int(v["t_microhomology"])
-                d_td[i]        = int(v["time_to_dloop"])
-
-                tr = v.get("t_recombination", None)
-                if tr is not None:
-                    tr = int(tr)
-                    d_tr[i] = -1 if tr < 0 else tr
-
-                typ = v["type"]
-                if typ != "H":
-                    donor_id[i] = int(donor_to_idx.get(typ, -1))
-
-            args["d_size"]              = d_size
-            args["d_period"]            = d_period
-            args["d_chr"]               = d_chr
-            args["d_bin"]               = d_bin
-            args["d_t_creation"]        = d_t0
-            args["d_t_recombination"]   = d_tr
-            args["d_t_microhomology"]   = d_tm
-            args["d_time_to_dloop"]     = d_td
-            args["d_donor_id"]          = donor_id
-            args["donors"]              = np.asarray(self.donors, dtype="U")
-
+        args = {
+            "bins_contacts": self.bins_contacts["all"],
+            "bins_contacts_dloops_only": self.bins_contacts["dloops"],
+            **self.trajectories,
+        }
         np.savez_compressed(path, **args)
+
+
+    def save_stats_json(self, path: str) -> None:
+        """
+        Save summary + dloops to JSON (human readable, fast enough, no zlib).
+
+        - summary: already a dict with ints/floats/strings/inf/""
+        - dloops : dict[int -> dict] (ragged size)
+        """
+        payload = {
+            "summary": self.summary,
+            "dloops": self.dloops,
+        }
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False)
 
 
 
