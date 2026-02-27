@@ -34,6 +34,7 @@ class Simu:
         "location",
         "records_dir",
         "trajs_dir",
+        "stats_dir",
         "occup_dir",
         "plots_dir",
         "binsize",
@@ -102,6 +103,7 @@ class Simu:
         self.location: str = directories["simu"]
         self.records_dir: str = directories["records"]
         self.trajs_dir: str = directories["trajs"]
+        self.stats_dir: str = directories["stats"]
         self.occup_dir: str = directories["occup"]
         self.plots_dir: str = directories["plots"]
 
@@ -492,8 +494,11 @@ class Simu:
         npz_traj_path = join(
             self.trajs_dir, f"{self.filament.name}_track_traj_cell_{self.cell_id}.npz"
         )
-        self.tracker.savez(npz_traj_path)
-
+        json_stat_path = join(
+            self.stats_dir, f"{self.filament.name}_stats_cell_{self.cell_id}.json"
+        )
+        self.tracker.save_traj_npz(npz_traj_path)
+        self.tracker.save_stats_json(json_stat_path)
 
         if self.plot and len(self.plot_types) > 0:
             # individual trajectory plot
