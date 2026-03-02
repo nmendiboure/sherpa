@@ -38,22 +38,27 @@ class Donor:
         donor.strand = strand
         return donor
 
+    def _set_bins(self, start: int, end: int, bin_size: int) -> None:
+        bins_start  = start // bin_size * bin_size
+        bins_end    = end // bin_size * bin_size
+        if bins_start == bins_end:
+            self.bins = [bins_start]
+        else:
+            self.bins = [bins_start, bins_end]
+
+
+
     def set_positions(self, bin_size: int, genome: g.Genome, k_size: int) -> None:
         self.positions: list[int] = [p for p in range(self.start, self.end + 1)]
 
         if self.strand == 0:
-            bins_start = self.start // bin_size * bin_size
-            bins_end = self.end // bin_size * bin_size
-            if bins_start == bins_end:
-                self.bins = [bins_start]
-            else:
-                self.bins = [bins_start, bins_end]
+            self._set_bins(self.start, self.end, bin_size)
 
         elif self.strand == 1:
-            reversed_positions = [genome.chr_sizes[self.chr] - p - k_size for p in self.positions]
-            reversed_start = reversed_positions[0]
-            reversed_end = reversed_positions[-1]
-            self.bins = [reversed_start // bin_size * bin_size, reversed_end // bin_size * bin_size]
+            reversed_positions  = [genome.chr_sizes[self.chr] - p - k_size for p in self.positions]
+            reversed_start      = reversed_positions[0]
+            reversed_end        = reversed_positions[-1]
+            self._set_bins(reversed_start, reversed_end, bin_size)
 
     def is_matched(self, candidate: f.Fragment | d.Dloop) -> bool:
         if not isinstance(candidate, (f.Fragment, d.Dloop)):
