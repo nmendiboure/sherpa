@@ -19,16 +19,16 @@ class Dloop(object):
 
     def __init__(
             self,
-            start: int = 0,
-            end: int = 0,
-            roadblock: str = "",
-            creation_time: int = 0,
-            donor_chr: int = 0,
-            donor_strand: int = 0,
-            donor_start: int = 0,
-            donor_end: int = 0,
-            donor_bin: int = 0,
-            donor_name: str = "H",
+            start: int          = 0,
+            end: int            = 0,
+            roadblock: str      = "",
+            creation_time: int  = 0,
+            donor_chr: int      = 0,
+            donor_strand: int   = 0,
+            donor_start: int    = 0,
+            donor_end: int      = 0,
+            donor_bin: int      = 0,
+            donor_name: str     = "H",
     ):
 
         self.uid: int               = int(end) + creation_time
