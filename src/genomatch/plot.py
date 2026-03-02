@@ -17,6 +17,7 @@ from numpy.lib.npyio import NpzFile
 from genomatch.utils import MPL_CARLITO_FONT
 
 mpl.rcParams.update(MPL_CARLITO_FONT)
+mpl.use('agg')
 
 DEFAULT_COLOR_SCALE = 'YlOrBr'
 
@@ -1082,7 +1083,7 @@ def plot_occupancy(
     *,
     outdir: str,
     n_hours: int | None = None,
-    plot_format: str = "png",
+    plot_format: str = "pdf",
     width: int = 20,
     height: int = 14,
     dpi: int = 192
@@ -1165,6 +1166,7 @@ def plot_occupancy(
 
     # ---- Plot ----
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
+    plt.gca().set_facecolor('white')
 
     ax.imshow(
         mat,
@@ -1233,6 +1235,8 @@ def plot_occupancy(
         ax.set_yticks(y_tickvals)
         ax.set_yticklabels(y_ticktext, fontsize=12)
 
+    ax.set_rasterized(True)
+
     # Legend: only states present
     states_all_in_data = states_mat_in_data + states_prot54_in_data
     legend_handles = []
@@ -1254,7 +1258,13 @@ def plot_occupancy(
         )
 
     plt.tight_layout()
-    plt.savefig(output_path, format=plot_format, dpi=dpi)
+    fig.savefig(
+        output_path,
+        format=plot_format,
+        dpi=dpi,
+        bbox_inches="tight",
+        transparent=False,
+    )
     plt.close(fig)
 
 
