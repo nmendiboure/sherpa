@@ -621,18 +621,18 @@ class Filament:
         )
 
         # create the fragment
-        fragment = fg.Fragment(uid=match)
-        fragment.creation_time = t
-        fragment.start = match
-        fragment.end = match + self.ksize - 1
-        fragment.size = self.ksize
-        fragment.positions = [m for m in range(match, match + self.ksize)]
-        fragment.donor_chr = donor_chr
-        fragment.donor_strand = donor_strand
-        fragment.donor_bin = donor_bin
-        fragment.donor_start = donor_start
-        fragment.donor_end = donor_start + self.ksize - 1
-        fragment.donor_positions = [donor_start + i for i in range(self.ksize)]
+        fragment                    = fg.Fragment(uid=match)
+        fragment.creation_time      = t
+        fragment.start              = match
+        fragment.end                = match + self.ksize - 1
+        fragment.size               = self.ksize
+        fragment.positions          = [m for m in range(match, match + self.ksize)]
+        fragment.donor_chr          = donor_chr
+        fragment.donor_strand       = donor_strand
+        fragment.donor_bin          = donor_bin
+        fragment.donor_start        = donor_start
+        fragment.donor_end          = donor_start + self.ksize - 1
+        fragment.donor_positions    = [donor_start + i for i in range(self.ksize)]
 
         for donor in donors:
             if donor.is_matched(fragment):

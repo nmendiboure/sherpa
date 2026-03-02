@@ -18,14 +18,14 @@ class Donor:
     )
 
     def __init__(self, name: str = "") -> None:
-        self.name = name
-        self.chr = 0
-        self.strand = 0
-        self.start = 0
-        self.end = 0
+        self.name: str              = name
+        self.chr: int               = 0
+        self.strand: int            = 0
+        self.start: int             = 0
+        self.end: int               = 0
 
-        self.positions: list[int] = []
-        self.bins: list[int] = []
+        self.positions: list[int]   = []
+        self.bins: list[int]        = []
 
     @classmethod
     def default(cls) -> 'Donor':
