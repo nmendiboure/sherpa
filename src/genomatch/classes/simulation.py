@@ -87,47 +87,47 @@ class Simu:
         verbose: bool = False,
     ):
 
-        self.uid = uid
-        self.rank = rank
-        self.verbose = verbose
+        self.uid                    = uid
+        self.rank                   = rank
+        self.verbose                = verbose
 
-        self.filament: fl.Filament = copy.deepcopy(filament)
-        self.genome: gn.Genome = genome
-        self.tracker: tr.Tracker = tr.Tracker.default()
+        self.filament: fl.Filament  = copy.deepcopy(filament)
+        self.genome: gn.Genome      = genome
+        self.tracker: tr.Tracker    = tr.Tracker.default()
         self.donors: list[dn.Donor] = donors
 
-        self.binsize = self.genome.binsize
-        self.ksize = self.filament.ksize
+        self.binsize                = self.genome.binsize
+        self.ksize                  = self.filament.ksize
 
-        self.cell_id = int(cell_id)
-        self.location: str = directories["simu"]
-        self.records_dir: str = directories["records"]
-        self.trajs_dir: str = directories["trajs"]
-        self.stats_dir: str = directories["stats"]
-        self.occup_dir: str = directories["occup"]
-        self.plots_dir: str = directories["plots"]
+        self.cell_id                = int(cell_id)
+        self.location: str          = directories["simu"]
+        self.records_dir: str       = directories["records"]
+        self.trajs_dir: str         = directories["trajs"]
+        self.stats_dir: str         = directories["stats"]
+        self.occup_dir: str         = directories["occup"]
+        self.plots_dir: str         = directories["plots"]
 
-        params = dataset["parameters"]
-        self.capture_every      = int(params["capture_every"])
-        self.cis_window         = int(params["cis_window"])
-        self.gamma_k            = int(params["gamma_k"])
-        self.gamma_theta        = int(params["gamma_theta"])
-        self.kre                = float(params["kre"])
-        self.kon                = float(params["kon"])
-        self.kext               = float(params["kext"])
-        self.kjump              = float(params["kjump"])
-        self.koff1              = float(params["koff1"])
-        self.koff2              = float(params["koff2"])
-        self.mismatch_gap       = int(params["mismatch_gap"])
-        self.n_hours            = int(params["n_hours"])
-        self.n_rad54            = int(params["n_rad54"])
-        self.n_rdh54            = int(params["n_rdh54"])
-        self.n_timepoints       = int(params["n_timepoints"])
-        self.rad54_footprint    = int(params["rad54_footprint"])
-        self.kcis_t             = np.zeros(self.n_timepoints, dtype=float)
-        self.ktrans_t           = np.zeros(self.n_timepoints, dtype=float)
-        self.reset_lvl          = int(params["reset_lvl"])
-        self.seed               = None
+        params                      = dataset["parameters"]
+        self.capture_every          = int(params["capture_every"])
+        self.cis_window             = int(params["cis_window"])
+        self.gamma_k                = int(params["gamma_k"])
+        self.gamma_theta            = int(params["gamma_theta"])
+        self.kre                    = float(params["kre"])
+        self.kon                    = float(params["kon"])
+        self.kext                   = float(params["kext"])
+        self.kjump                  = float(params["kjump"])
+        self.koff1                  = float(params["koff1"])
+        self.koff2                  = float(params["koff2"])
+        self.mismatch_gap           = int(params["mismatch_gap"])
+        self.n_hours                = int(params["n_hours"])
+        self.n_rad54                = int(params["n_rad54"])
+        self.n_rdh54                = int(params["n_rdh54"])
+        self.n_timepoints           = int(params["n_timepoints"])
+        self.rad54_footprint        = int(params["rad54_footprint"])
+        self.kcis_t                 = np.zeros(self.n_timepoints, dtype=float)
+        self.ktrans_t               = np.zeros(self.n_timepoints, dtype=float)
+        self.reset_lvl              = int(params["reset_lvl"])
+        self.seed                   = None
 
         self._seeding(params)
 
@@ -205,12 +205,15 @@ class Simu:
                 yaml.dump(dataset, file, default_flow_style=False)
 
         bins_file = join(self.location, f"bins_meta.yaml")
-        bins_data = {
-            "bin_size": self.binsize,
-            "bins_names": self.bins_names,
-            "dsb_bin_id": self.filament.dsb_bin_id,
-            "cis_bins_id": self.genome.cis_bins_idx
+        bins_data: dict = {
+            "bin_size"      : self.binsize,
+            "bins_names"    : self.bins_names,
+            "dsb_bin_id"    : self.filament.dsb_bin_id,
+            "cis_bins_id"   : self.genome.cis_bins_idx
         }
+        for d in self.donors:
+            bins_data[f"donor_{d.name}_bins"] = d.bins_str
+
         if not os.path.exists(bins_file):
             with open(bins_file, "w", encoding="utf-8") as f:
                 yaml.dump(bins_data, f, default_flow_style=False)
