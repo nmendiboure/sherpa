@@ -1168,7 +1168,7 @@ def plot_occupancy(
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
     plt.gca().set_facecolor('white')
 
-    ax.imshow(
+    im = ax.imshow(
         mat,
         cmap=cmap,
         norm=norm,
@@ -1234,8 +1234,6 @@ def plot_occupancy(
         y_ticktext = [str(int(i) * capture_every) for i in y_tickvals]
         ax.set_yticks(y_tickvals)
         ax.set_yticklabels(y_ticktext, fontsize=12)
-
-    ax.set_rasterized(True)
 
     # Legend: only states present
     states_all_in_data = states_mat_in_data + states_prot54_in_data
