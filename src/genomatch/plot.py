@@ -791,6 +791,57 @@ def plot_bins_histogram(
     plt.close(fig)
 
 
+def plot_bins_grouped_histogram(
+    mat: np.ndarray,
+    unit: str,
+    filament_name: str,
+    donors_bins: dict[str, list[str]],
+    n_cells: int,
+    plots_dir: str,
+    plot_format: str = "png",
+    width: int = 20,
+    height: int = 14,
+    dpi: int = 96,
+) -> None:
+    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
+
+    # Categorical bins logic
+    counts = Counter(mat)
+    donors_bins_reversed = {b: d for d, bins in donors_bins.items() for b in bins}
+
+    counts_grouped = {d : 0 for d in donors_bins.keys()} | {"Genome-wide": 0}
+    for b, c in counts.items():
+        donor = donors_bins_reversed.get(b, "Genome-wide")
+        counts_grouped[donor] += c
+
+    labels = list(counts_grouped.keys())
+    values = [counts_grouped[label] for label in labels]
+
+    ax.bar(
+        range(len(labels)),
+        values,
+        color="royalblue",
+        alpha=0.8,
+        edgecolor="black",
+        linewidth=0.3
+    )
+
+    ax.set_xticks(range(len(labels)))
+    ax.set_xticklabels(labels, rotation=90, fontsize=8)
+
+    # Labels and save
+    ax.set_xlabel(f"bins ({unit})", fontsize=14)
+    ax.set_ylabel("Frequency", fontsize=14)
+    ax.set_title(f"{filament_name} bins histogram ({n_cells} cells)", fontsize=16)
+    ax.tick_params(axis="both", labelsize=12)
+    ax.set_yscale("log")
+
+    plt.tight_layout()
+    output_path = join(plots_dir, f"{filament_name}_dloops_bins_grouped_histogram.{plot_format}")
+    plt.savefig(output_path, format=plot_format)
+    plt.close(fig)
+
+
 def plot_size_histogram(
     mat: np.ndarray,
     unit: str,

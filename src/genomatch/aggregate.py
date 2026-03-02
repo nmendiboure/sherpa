@@ -105,11 +105,13 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         raise FileNotFoundError(f"Bins metadata file not found in {simu_dir}.")
     with open(join(simu_dir, "bins_meta.yaml"), "r", encoding="utf-8") as f:
         bins_meta       = yaml.safe_load(f)
-        bin_size        = bins_meta.get("bin_size")
-        bins_names      = bins_meta.get("bins_names")
+        bin_size        = bins_meta["bin_size"]
+        bins_names      = bins_meta["bins_names"]
         n_bins          = len(bins_names)
-        dsb_bin_id      = bins_meta.get("dsb_bin_id")
-        cis_bins_ids    = bins_meta.get("cis_bins_id", [])
+        dsb_bin_id      = bins_meta["dsb_bin_id"]
+        cis_bins_ids    = bins_meta["cis_bins_id"]
+        donors_bins     = {d: bins_meta[f"donor_{d}_bins"] for d in donors_names}
+
 
     # Discover available cells
     pattern         = re.compile(r"cell_(\d+)")
@@ -132,6 +134,7 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         "convolution_4c"        : convolution_4c,
         "crosslinkers"          : crosslinkers,
         "donors_names"          : donors_names,
+        "donors_bins"           : donors_bins,
         "dsb_bin_id"            : dsb_bin_id,
         "filament_name"         : filament_name,
         "filament_size"         : filament_size,
@@ -417,6 +420,7 @@ def _save_and_plot(
     plots_dir       = meta["plots_dir"]
     filament_name   = meta["filament_name"]
     filament_size   = meta["filament_size"]
+    donors_bins     = meta["donors_bins"]
     donors_names    = meta["donors_names"]
     bins_names      = meta["bins_names"]
     timepoints      = meta["timepoints"]
@@ -595,6 +599,12 @@ def _save_and_plot(
         mat=dloops_bins, unit="bp", filament_name=filament_name,
         n_cells=n_cells, plots_dir=plots_dir, plot_format=plot_format
     )
+
+    plot.plot_bins_grouped_histogram(
+        mat=dloops_bins, unit="bp", filament_name=filament_name, n_cells=n_cells,
+        donors_bins=donors_bins , plots_dir=plots_dir, plot_format=plot_format
+    )
+
 
     # ECDF plots: one global + one per donor
     if "ecdf" in plots_list:
