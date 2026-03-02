@@ -42,7 +42,12 @@ class Donor:
         self.positions: list[int] = [p for p in range(self.start, self.end + 1)]
 
         if self.strand == 0:
-            self.bins: list[int] = [self.start // bin_size * bin_size, self.end // bin_size * bin_size]
+            bins_start = self.start // bin_size * bin_size
+            bins_end = self.end // bin_size * bin_size
+            if bins_start == bins_end:
+                self.bins = [bins_start]
+            else:
+                self.bins = [bins_start, bins_end]
 
         elif self.strand == 1:
             reversed_positions = [genome.chr_sizes[self.chr] - p - k_size for p in self.positions]
