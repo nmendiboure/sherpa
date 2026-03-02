@@ -817,9 +817,9 @@ def plot_hic_map(
         log_scale: bool = False,
         vmin: float = 0.,
         vmax: float = None,
-        width: int = 22,
-        height: int = 16,
-        dpi: int = 192,
+        width: int = 24,
+        height: int = 18,
+        dpi: int = 300,
         color_scale: str = DEFAULT_COLOR_SCALE,
         plot_format: str = "png"
 ) -> None:
