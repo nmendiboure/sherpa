@@ -581,26 +581,20 @@ def _save_and_plot(
             )
 
     # D-loops histograms
-    histogram_triples = [
-        (dloops_sizes,  "dloops_sizes_hist",  "sizes",  "bp"),
-        (dloops_period, "dloops_period_hist", "period", "minutes"),
-        (dloops_bins,   "dloops_bins_hist",   "bins",   "chr:bin"),
-    ]
-    for m, a, s, u in histogram_triples:
-        if a in plots_list:
-            if verbose:
-                print(f"[AGG] :: [INFO ] : Plotting {a}", flush=True)
-            plot.plot_dloops_specs_histogram(
-                mat             = m,
-                spec            = s,
-                unit            = u,
-                n_cells         = n_cells,
-                n_timepoints    = timepoints,
-                n_hours         = n_hours,
-                filament_name   = filament_name,
-                plots_dir       = plots_dir,
-                plot_format     = plot_format,
-            )
+    plot.plot_period_histogram(
+        mat=dloops_period, unit="minutes", filament_name=filament_name, n_cells=n_cells,
+        plots_dir=plots_dir, n_timepoints=timepoints, n_hours=n_hours, plot_format=plot_format
+    )
+
+    plot.plot_size_histogram(
+        mat=dloops_sizes, unit="bp", filament_name=filament_name,
+        n_cells=n_cells, plots_dir=plots_dir, plot_format=plot_format
+    )
+
+    plot.plot_bins_histogram(
+        mat=dloops_bins, unit="bp", filament_name=filament_name,
+        n_cells=n_cells, plots_dir=plots_dir, plot_format=plot_format
+    )
 
     # ECDF plots: one global + one per donor
     if "ecdf" in plots_list:

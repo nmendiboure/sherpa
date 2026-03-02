@@ -680,130 +680,172 @@ def plot_ecdf_events(
     plt.close(fig)
 
 
-
-def plot_dloops_specs_histogram(
-    mat             : np.ndarray,
-    spec            : str,
-    unit            : str,
-    filament_name   : str,
-    n_cells         : int,
-    plots_dir       : str,
-    n_bins          : int = 100,
-    n_timepoints    : int | None = None,
-    n_hours         : int | None = None,
-    plot_format     : str = "png",
-    width           : int = 20,
-    height          : int = 14,
-    dpi             : int = 96,
-    log_y           : bool = False,
+def plot_period_histogram(
+    mat: np.ndarray,
+    unit: str,
+    filament_name: str,
+    n_cells: int,
+    plots_dir: str,
+    n_timepoints: int | None = None,
+    n_hours: int | None = None,
+    plot_format: str = "png",
+    width: int = 20,
+    height: int = 14,
+    dpi: int = 96,
 ) -> None:
-
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
 
-    if spec == "period":
-        log_y = True
-        if n_timepoints is not None and n_hours is not None:
-            dt_s = round((float(n_hours) / float(n_timepoints)) * 3600.0, 4)
-            dt_m = round(dt_s / 60.0, 4)
-            mat = mat * dt_m
+    # Time conversion if needed
+    if n_timepoints is not None and n_hours is not None:
+        dt_s = round((float(n_hours) / float(n_timepoints)) * 3600.0, 4)
+        dt_m = round(dt_s / 60.0, 4)
+        mat = mat * dt_m
 
-    # ---- Special case: categorical bins (chr:pos) ----
-    if spec == "bins":
-        log_y = True
-        counts = Counter(mat)
-        labels = sorted(
-            counts.keys(),
-            key=lambda x: (int(x.split(":")[0]), int(x.split(":")[1]))
-        )
-        values = [counts[label] for label in labels]
+    # Histogram logic
+    hist, bin_edges = np.histogram(mat, bins=100)
+    bin_width = bin_edges[1] - bin_edges[0]
+    bin_centers = 0.5 * (bin_edges[:-1] + bin_edges[1:])
 
-        ax.bar(
-            range(len(labels)),
-            values,
-            color="royalblue",
-            alpha=0.8,
-            edgecolor="black",
-            linewidth=0.3
-        )
-
-        ax.set_xticks(range(len(labels)))
-        ax.set_xticklabels(labels, rotation=90, fontsize=8)
-
-    # ---- Continuous histogram ----
-    else:
-
-        hist, bin_edges = np.histogram(mat, bins=n_bins)
-        bin_width = bin_edges[1] - bin_edges[0]
-        bin_centers = 0.5 * (bin_edges[:-1] + bin_edges[1:])
-
-        ax.bar(
-            bin_centers,
-            hist,
-            width=bin_width,
-            color="royalblue",
-            alpha=0.8,
-            edgecolor="black",
-            linewidth=0.3,
-            align="center"
-        )
-
-        # --- Mean & median ---
-        mean_val    = np.mean(mat)
-        median_val  = np.median(mat)
-
-        ax.axvline(
-            float(mean_val),
-            color="red",
-            linestyle="-",
-            linewidth=2,
-            label=f"Mean = {mean_val:.3g}"
-        )
-
-        ax.axvline(
-            float(median_val),
-            color="green",
-            linestyle="--",
-            linewidth=2,
-            label=f"Median = {median_val:.3g}"
-        )
-        ax.legend(fontsize=12)
-
-        # --- clean integer ticks ---
-        n = 20 if spec == "period" else 40
-
-        data_min = np.nanmin(mat)
-        data_max = np.nanmax(mat)
-
-        xmin = math.floor(data_min / n) * n
-        xmax = math.ceil(data_max / n) * n
-
-        data_range = xmax - xmin
-        margin = data_range * 0.02
-
-        ax.set_xlim(xmin - margin, xmax + margin)
-        ax.set_xticks(np.arange(xmin, xmax + n, n))
-        ax.tick_params(axis="x", labelrotation=90, labelsize=8)
-
-
-    if log_y:
-        ax.set_yscale("log")
-
-    ax.set_xlabel(f"{spec} ({unit})", fontsize=14)
-    ax.set_ylabel("Frequency", fontsize=14)
-    ax.set_title(
-        f"{filament_name} {spec} histogram ({n_cells} cells)",
-        fontsize=16
+    ax.bar(
+        bin_centers,
+        hist,
+        width=bin_width,
+        color="royalblue",
+        alpha=0.8,
+        edgecolor="black",
+        linewidth=0.3,
+        align="center"
     )
 
+    # Mean and median lines
+    mean_val = np.mean(mat)
+    median_val = np.median(mat)
+    ax.axvline(float(mean_val), color="red", linestyle="-", linewidth=2, label=f"Mean = {mean_val:.3g}")
+    ax.axvline(float(median_val), color="green", linestyle="--", linewidth=2, label=f"Median = {median_val:.3g}")
+    ax.legend(fontsize=12)
+
+    # X-axis ticks
+    n = 20
+    data_min, data_max = np.nanmin(mat), np.nanmax(mat)
+    xmin, xmax = math.floor(data_min / n) * n, math.ceil(data_max / n) * n
+    data_range = xmax - xmin
+    margin = data_range * 0.02
+    ax.set_xlim(xmin - margin, xmax + margin)
+    ax.set_xticks(np.arange(xmin, xmax + n, n))
+    ax.tick_params(axis="x", labelrotation=90, labelsize=8)
+
+    # Labels and save
+    ax.set_xlabel(f"period ({unit})", fontsize=14)
+    ax.set_ylabel("Frequency", fontsize=14)
+    ax.set_title(f"{filament_name} period histogram ({n_cells} cells)", fontsize=16)
+    ax.tick_params(axis="both", labelsize=12)
+    ax.set_yscale("log")
+
+    plt.tight_layout()
+    output_path = join(plots_dir, f"{filament_name}_dloops_period_histogram.{plot_format}")
+    plt.savefig(output_path, format=plot_format)
+    plt.close(fig)
+
+
+
+def plot_bins_histogram(
+    mat: np.ndarray,
+    unit: str,
+    filament_name: str,
+    n_cells: int,
+    plots_dir: str,
+    plot_format: str = "png",
+    width: int = 20,
+    height: int = 14,
+    dpi: int = 96,
+) -> None:
+    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
+
+    # Categorical bins logic
+    counts = Counter(mat)
+    labels = sorted(counts.keys(), key=lambda x: (int(x.split(":")[0]), int(x.split(":")[1])))
+    values = [counts[label] for label in labels]
+
+    ax.bar(
+        range(len(labels)),
+        values,
+        color="royalblue",
+        alpha=0.8,
+        edgecolor="black",
+        linewidth=0.3
+    )
+
+    ax.set_xticks(range(len(labels)))
+    ax.set_xticklabels(labels, rotation=90, fontsize=8)
+
+    # Labels and save
+    ax.set_xlabel(f"bins ({unit})", fontsize=14)
+    ax.set_ylabel("Frequency", fontsize=14)
+    ax.set_title(f"{filament_name} bins histogram ({n_cells} cells)", fontsize=16)
+    ax.tick_params(axis="both", labelsize=12)
+    ax.set_yscale("log")
+
+    plt.tight_layout()
+    output_path = join(plots_dir, f"{filament_name}_dloops_bins_histogram.{plot_format}")
+    plt.savefig(output_path, format=plot_format)
+    plt.close(fig)
+
+
+def plot_size_histogram(
+    mat: np.ndarray,
+    unit: str,
+    filament_name: str,
+    n_cells: int,
+    plots_dir: str,
+    n_bins: int = 100,
+    plot_format: str = "png",
+    width: int = 20,
+    height: int = 14,
+    dpi: int = 96,
+) -> None:
+    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
+
+    # Continuous histogram logic
+    hist, bin_edges = np.histogram(mat, bins=n_bins)
+    bin_width = bin_edges[1] - bin_edges[0]
+    bin_centers = 0.5 * (bin_edges[:-1] + bin_edges[1:])
+
+    ax.bar(
+        bin_centers,
+        hist,
+        width=bin_width,
+        color="royalblue",
+        alpha=0.8,
+        edgecolor="black",
+        linewidth=0.3,
+        align="center"
+    )
+
+    # Mean and median lines
+    mean_val = np.mean(mat)
+    median_val = np.median(mat)
+    ax.axvline(float(mean_val), color="red", linestyle="-", linewidth=2, label=f"Mean = {mean_val:.3g}")
+    ax.axvline(float(median_val), color="green", linestyle="--", linewidth=2, label=f"Median = {median_val:.3g}")
+    ax.legend(fontsize=12)
+
+    # X-axis ticks
+    n = 40
+    data_min, data_max = np.nanmin(mat), np.nanmax(mat)
+    xmin, xmax = math.floor(data_min / n) * n, math.ceil(data_max / n) * n
+    data_range = xmax - xmin
+    margin = data_range * 0.02
+    ax.set_xlim(xmin - margin, xmax + margin)
+    ax.set_xticks(np.arange(xmin, xmax + n, n))
+    ax.tick_params(axis="x", labelrotation=90, labelsize=8)
+
+    # Labels and save
+    ax.set_xlabel(f"size ({unit})", fontsize=14)
+    ax.set_ylabel("Frequency", fontsize=14)
+    ax.set_title(f"{filament_name} size histogram ({n_cells} cells)", fontsize=16)
     ax.tick_params(axis="both", labelsize=12)
 
     plt.tight_layout()
-
-    output_path = join(
-        plots_dir,
-        f"{filament_name}_dloops_{spec}_histogram.{plot_format}"
-    )
-
+    output_path = join(plots_dir, f"{filament_name}_dloops_size_histogram.{plot_format}")
     plt.savefig(output_path, format=plot_format)
     plt.close(fig)
 
