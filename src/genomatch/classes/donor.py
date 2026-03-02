@@ -14,7 +14,8 @@ class Donor:
         'start',
         'end',
         'positions',
-        'bins'
+        'bins',
+        'bins_str'
     )
 
     def __init__(self, name: str = "") -> None:
@@ -23,9 +24,9 @@ class Donor:
         self.strand: int            = 0
         self.start: int             = 0
         self.end: int               = 0
-
         self.positions: list[int]   = []
-        self.bins: list[int]        = []
+        self.bins     : list[int]   = []
+        self.bins_str : list[str]   = []
 
     @classmethod
     def default(cls) -> 'Donor':
@@ -43,8 +44,13 @@ class Donor:
         bins_end    = end // bin_size * bin_size
         if bins_start == bins_end:
             self.bins = [bins_start]
+            self.bins_str = [f"{self.chr}:{bins_start}"]
         else:
             self.bins = [bins_start, bins_end]
+            self.bins_str = [
+                f"{self.chr}:{bins_start}",
+                f"{self.chr}:{bins_end}"
+            ]
 
 
 
