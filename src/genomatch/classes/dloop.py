@@ -45,8 +45,11 @@ class Dloop(object):
         self.donor_bin: int         = donor_bin
         self.donor_name: str        = donor_name
 
-        self.positions: list[int] = list(range(start, end + 1))
-        self.donor_positions: list[int] = list(range(self.donor_start, self.donor_end + 1))
+        # We use range() instead of list(range()) — lazy, O(1) memory.
+        # Callers that need a real list can call list(dloop.positions).
+        # update_records uses this as a numpy index → numpy accepts range() directly.
+        self.positions              = range(start, end + 1)
+        self.donor_positions        = range(self.donor_start, self.donor_end + 1)
 
     @classmethod
     def default(cls) -> 'Dloop':
