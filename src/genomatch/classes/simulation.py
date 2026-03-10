@@ -42,6 +42,7 @@ class Simu:
         "cis_window",
         "gamma_k",
         "gamma_theta",
+        "kdloop",
         "kext",
         "kjump",
         "kcis_t",
@@ -114,6 +115,7 @@ class Simu:
         self.gamma_theta            = int(params["gamma_theta"])
         self.kre                    = float(params["kre"])
         self.kon                    = float(params["kon"])
+        self.kdloop                 = float(params["kdloop"])
         self.kext                   = float(params["kext"])
         self.kjump                  = float(params["kjump"])
         self.koff1                  = float(params["koff1"])
@@ -307,7 +309,7 @@ class Simu:
     def _sample_events(self) -> List[str]:
 
         # --- filament population sizes ---
-        n_free, n_bound, n_ext, n_dloop = self.filament.get_population_sizes()
+        n_free, n_bound, n_ext, n_dloop_ready, n_dloop = self.filament.get_population_sizes()
 
         # --- kon on free segments ---
         n_kon_events = (
@@ -319,33 +321,39 @@ class Simu:
         # --- koff1 & kext: exclusive competition on extendable vs non-extendable bound ---
         #  n_bound = all bound segments
         #  n_ext   = extendable ones (subset of bound → n_ext ≤ n_bound)
-        # We split the population:
-        #    - non-extendable bound  → only koff1
-        #    - extendable bound      → exclusive competition: koff1 OR kext (NOT both)
+        #  n_dloop_ready = ready for D-loop formation, but not extendable (subset of bound → n_dloop_ready ≤ n_bound)
+        # We split the population in 3:
+        #    - dead-end bound     → only koff1
+        #    - extendable bound   → exclusive competition: koff1 OR kext (NOT both)
+        #    - dloop-ready bound  → exclusive competition: koff1 OR kdloop (NOT both)
 
 
         # n_ext is a subset of n_bound: extendable segments are also bound.
-        n_bound_nonext = n_bound - n_ext
+        n_dead_end = n_bound - n_ext - n_dloop_ready
 
         # koff1 applies to NON-extendable bound only
-        n_koff1_nonext = (
-            np.random.binomial(n_bound_nonext, self.koff1)
-            if (self.koff1 > 0.0 and n_bound_nonext > 0)
+        n_koff1_dead_end = (
+            np.random.binomial(n_dead_end, self.koff1)
+            if (self.koff1 > 0.0 and n_dead_end > 0)
             else 0
         )
 
-        # For extendable ones ⇒ multinomial competition: koff1 vs kext
-        # NOTE: this is *not* two binomials, but ONE population split by competing hazards:
-        #   Binomial(n_ext, koff1 + kext) determines which segments change,
-        #   then Binomial(...) splits them into koff1 vs kext
+        # For extendable ones : multinomial competition: koff1 vs kext
         n_koff1_ext, n_kext_events = self._sample_competing_events(
             n=n_ext,
-            p_a=self.koff1,  # dissociation
-            p_b=self.kext,  # extension
+            p_a=self.koff1,     # dissociation
+            p_b=self.kext,      # extension
+        )
+
+        # For dloop-ready ones : multinomial competition: koff1 vs kdloop
+        n_koff1_dloop, n_kdloop_events = self._sample_competing_events(
+            n=n_dloop_ready,
+            p_a=self.koff1,     # dissociation
+            p_b=self.kdloop,    # D-loop formation
         )
 
         # Total koff1 from BOTH sub populations
-        n_koff1_events = n_koff1_nonext + n_koff1_ext
+        n_koff1_events = n_koff1_dead_end + n_koff1_ext + n_koff1_dloop
 
         # --- koff2 & kre: exclusive stochastic competition on the D-loop population ---
 
@@ -361,6 +369,7 @@ class Simu:
         events: List[str] = (
                 ["kon"]     * n_kon_events +
                 ["koff1"]   * n_koff1_events +
+                ["kdloop"]  * n_kdloop_events +
                 ["kext"]    * n_kext_events +
                 ["koff2"]   * n_koff2_events +
                 ["recomb"]  * n_recomb_events
@@ -456,6 +465,14 @@ class Simu:
                     self.filament.fragment_disruption(
                         t=t,
                         tracker=self.tracker
+                    )
+
+                elif ev == "kdloop":
+                    self.filament.dloop_formation(
+                        genome=self.genome,
+                        t=t,
+                        tracker=self.tracker,
+                        mismatch_gap=self.mismatch_gap
                     )
 
                 elif ev == "kext":
