@@ -73,6 +73,10 @@ class Filament:
         "rdh54_5_prime_array",
         "rad54_3_prime_set",
         "rdh54_5_prime_set",
+        "_fragments_keys",
+        "_dloops_keys",
+        "_extending_set",
+        "_dloop_ready_set",
     )
 
 
@@ -117,12 +121,16 @@ class Filament:
         self.kmers_x_hic_proba: NDArray[np.float64]      = np.zeros(self.n_kmer_sites, dtype=np.float64)
 
         # Fragments / D-loops
+        self._fragments_keys: list[int]                 = []
         self.fragments: dict[int : fg.Fragment]         = {}
         self.n_fragments: int                           = 0
+        self._dloops_keys: list[int]                    = []
         self.dloops: dict[int : dl.Dloop]               = {}
         self.n_dloops : int                             = 0
         self._start_to_end: dict[int, int]              = {}
         self.extending: list[int]                       = []
+        self._extending_set: set[int]                   = set()
+        self._dloop_ready_set: set[int]                 = set()
         self.dloop_ready: list[int]                     = []
         self.n_extending: int                           = 0
         self.n_dloop_ready: int                         = 0
@@ -149,6 +157,66 @@ class Filament:
         self.rdh54_5_prime_set: set[int]                = set()
 
 
+    # ------------------------------------------------------------------
+    # Internal helpers for consistent key-list management
+    # ------------------------------------------------------------------
+
+    def _add_fragment(self, fragment: fg.Fragment) -> None:
+        """Register a new fragment in all relevant structures."""
+        uid = fragment.uid
+        self.fragments[uid] = fragment
+        self._fragments_keys.append(uid)
+        self.n_fragments += 1
+        self._start_to_end[fragment.start] = fragment.end
+
+    def _remove_fragment(self, uid: int) -> fg.Fragment:
+        """Unregister a fragment; returns the removed object."""
+        frag = self.fragments.pop(uid)
+        self._fragments_keys.remove(uid)  # list is typically small
+        self.n_fragments -= 1
+        self._start_to_end.pop(frag.start)
+        return frag
+
+    def _add_to_extending(self, uid: int) -> None:
+        if uid not in self._extending_set:
+            self.extending.append(uid)
+            self._extending_set.add(uid)
+            self.n_extending += 1
+
+    def _remove_from_extending(self, uid: int) -> None:
+        if uid in self._extending_set:
+            self.extending.remove(uid)  # O(n) list but list stays small
+            self._extending_set.discard(uid)
+            self.n_extending -= 1
+
+    def _add_to_dloop_ready(self, uid: int) -> None:
+        if uid not in self._dloop_ready_set:
+            self.dloop_ready.append(uid)
+            self._dloop_ready_set.add(uid)
+            self.n_dloop_ready += 1
+
+    def _remove_from_dloop_ready(self, uid: int) -> None:
+        if uid in self._dloop_ready_set:
+            self.dloop_ready.remove(uid)
+            self._dloop_ready_set.discard(uid)
+            self.n_dloop_ready -= 1
+
+    def _add_dloop(self, dloop: dl.Dloop) -> None:
+        self.dloops[dloop.start] = dloop
+        self._dloops_keys.append(dloop.start)
+        self.n_dloops += 1
+        self._start_to_end[dloop.start] = dloop.end
+
+    def _remove_dloop_by_start(self, start: int) -> dl.Dloop:
+        dlp = self.dloops.pop(start)
+        self._dloops_keys.remove(start)
+        self.n_dloops -= 1
+        self._start_to_end.pop(start)
+        return dlp
+
+    # ------------------------------------------------------------------
+
+
     def dloop_disruption(self, t: int, tracker: tr.Tracker) -> None:
         """Disrupt a D-loop on the filament"""
 
@@ -156,12 +224,9 @@ class Filament:
         if n_dloops == 0:
             return
 
-        if n_dloops == 1:
-            index = 0
-        else:
-            index = int(random.random() * n_dloops)
-
-        dloop: dl.Dloop = list(self.dloops.values())[index]
+        index = 0 if n_dloops == 1 else int(random.random() * n_dloops)
+        start_key = self._dloops_keys[index]
+        dloop: dl.Dloop = self.dloops[start_key]
 
         # TRACK PART
         tracker.counter["n_koff2"] += 1
@@ -174,9 +239,7 @@ class Filament:
         t0 = tracker.dloops[dloop.uid]["t_creation"]
         tracker.dloops[dloop.uid]["period"] = t - t0 + 1
 
-        self.dloops.pop(dloop.start)
-        self.n_dloops -= 1
-        self._start_to_end.pop(dloop.start)
+        self._remove_dloop_by_start(dloop.start)
         self.update_open_sites_full()
 
 
@@ -192,10 +255,7 @@ class Filament:
         n_dloop_ready: int = self.n_dloop_ready
         if n_dloop_ready == 0:
             return
-        if n_dloop_ready == 1:
-            index = 0
-        else:
-            index = int(random.random() * n_dloop_ready)
+        index = 0 if n_dloop_ready == 1 else int(random.random() * n_dloop_ready)
 
         fragment_id = self.dloop_ready[index]
         fragment = self.fragments[fragment_id]
@@ -219,7 +279,15 @@ class Filament:
 
         # check for mismatches
         # vectorized the mismatch checking on the left part
-        mismatches = [i + shift for i in range(full_size) if full_seq[i] != donor_seq[i]]
+        if full_size > 0:
+            flt_arr = np.frombuffer(full_seq.encode(), dtype=np.uint8)
+            don_arr = np.frombuffer(donor_seq.encode(), dtype=np.uint8)
+            mm_mask = flt_arr != don_arr
+            mm_indices = np.where(mm_mask)[0]
+            mismatches = (mm_indices + shift).tolist()
+        else:
+            mismatches = []
+
         diff_mismatches = np.abs(np.diff(mismatches))
         if len(mismatches) > 0 and np.any(diff_mismatches <= mismatch_gap):
             stop_idx = np.where(diff_mismatches <= mismatch_gap)[0][-1]
@@ -246,7 +314,7 @@ class Filament:
         tracker.trajectories["n_bp_associated"][t] += new_dloop.size
         if new_dloop.donor_name != "H":
             tracker.trajectories[f"{new_dloop.donor_name}_n_bp_associated"][t] += new_dloop.size
-            tracker.trajectories[f"{new_dloop.donor_name}_DLC"][t] += new_dloop.size
+            tracker.trajectories[f"{new_dloop.donor_name}_DLC"][t]             += new_dloop.size
 
         tracked_dloop = {
             "t_microhomology": int(fragment.creation_time),
@@ -263,41 +331,38 @@ class Filament:
         }
         tracker.dloops[new_dloop.uid] = tracked_dloop
 
-        # remove all the fragments that have been
-        # ditched by the dloop formation and Rad54 translocation
+        # Collect keys to remove first, then mutate — avoids dict size-change
+        # during iteration; also uses set membership test O(1)
+
+        # Remove all the fragments that have been ditched by the dloop formation and Rad54 translocation
         # and removed the fragment transformed into the new dloop
-        keys, vals = list(self.fragments.keys()), list(self.fragments.values())
-        for f_uid, frag in zip(keys, vals):
-            if roadblock <= f_uid < new_dloop.end:
-                self.fragments.pop(f_uid)
-                self.n_fragments -= 1
-                self._start_to_end.pop(f_uid)
+        roadblock_end = new_dloop.end
+        to_remove = [
+            f_uid for f_uid, frag in self.fragments.items()
+            if roadblock <= f_uid < roadblock_end
+        ]
 
-                tracker.trajectories["n_fragments"][t] -= 1
-                tracker.trajectories["n_bp_associated"][t] -= frag.size
-                if frag.donor_name != "H":
-                    tracker.trajectories[f"{frag.donor_name}_n_bp_associated"][t] -= frag.size
-                    tracker.trajectories["n_bp_homologous"][t] -= frag.size
-                else:
-                    tracker.trajectories["n_bp_heterologous"][t] -= frag.size
+        for f_uid in to_remove:
+            frag = self.fragments[f_uid]
 
-                if f_uid in self.extending:
-                    self.extending.remove(f_uid)
-                    self.n_extending -= 1
+            tracker.trajectories["n_fragments"][t] -= 1
+            tracker.trajectories["n_bp_associated"][t] -= frag.size
+            if frag.donor_name != "H":
+                tracker.trajectories[f"{frag.donor_name}_n_bp_associated"][t] -= frag.size
+                tracker.trajectories["n_bp_homologous"][t] -= frag.size
+            else:
+                tracker.trajectories["n_bp_heterologous"][t] -= frag.size
 
-                if f_uid in self.dloop_ready:
-                    self.dloop_ready.remove(f_uid)
-                    self.n_dloop_ready -= 1
+            self._remove_from_extending(f_uid)
+            self._remove_from_dloop_ready(f_uid)
+            self._remove_fragment(f_uid)
 
-        ##  Update filament occupancy
-        #  add the new dloop to the filament
-        self.dloops[new_dloop.start] = new_dloop
-        self._start_to_end[new_dloop.start] = new_dloop.end
-        self.n_dloops += 1
-
-        # update tracker
+        # Add the new dloop
+        self._add_dloop(new_dloop)
         tracker.counter["n_kdloop"] += 1
 
+        # update the open sites
+        self.update_open_sites_lite([new_dloop.start, new_dloop.end])
 
         # update the open sites
         self.update_open_sites_lite(new_dloop.positions)
@@ -329,6 +394,11 @@ class Filament:
         flt_size: int           = self.size
         trajectories: dict      = tracker.trajectories
         donor_name: str         = fragment.donor_name
+
+        # accumulate bp increments outside the inner loop
+        bp_delta        = 0
+        homolog_delta   = 0
+        hetero_delta    = 0
 
         while triplet_counter < 3:
             fragment_pos += 1
@@ -367,20 +437,32 @@ class Filament:
             fragment.size += 1
             fragment.end = fragment_pos
             fragment.donor_end = donor_pos
-            fragment.positions.append(fragment_pos)
-            fragment.donor_positions.append(donor_pos)
 
-            trajectories["n_bp_associated"][t] += 1
+            # defer list appends — rebuild at end of loop
+            bp_delta += 1
             if donor_name != "H":
-                trajectories[f"{donor_name}_n_bp_associated"][t] += 1
-                trajectories["n_bp_homologous"][t] += 1
+                homolog_delta += 1
             else:
-                trajectories["n_bp_heterologous"][t] += 1
+                hetero_delta += 1
 
-            # if the extension reached the 3' end of placed Rad54 protein
             if fragment_pos in rad54_3_prime:
                 stop = "rad54"
                 break
+
+        # single bulk update of trajectories instead of per-nucleotide writes
+        if bp_delta > 0:
+            trajectories["n_bp_associated"][t] += bp_delta
+            if donor_name != "H":
+                trajectories[f"{donor_name}_n_bp_associated"][t] += homolog_delta
+                trajectories["n_bp_homologous"][t] += homolog_delta
+            else:
+                trajectories["n_bp_heterologous"][t] += hetero_delta
+
+            # Rebuild positions lists in one shot
+            new_start_pos               = fragment.end - fragment.size + 1
+            fragment.positions          = list(range(new_start_pos, fragment.end + 1))
+            new_donor_start             = fragment.donor_end - fragment.size + 1
+            fragment.donor_positions    = list(range(new_donor_start, fragment.donor_end + 1))
 
         return stop
 
@@ -397,10 +479,7 @@ class Filament:
         if n_extending == 0:
             return
 
-        if n_extending == 1:
-            index = 0
-        else:
-            index = int(random.random() * n_extending)
+        index = 0 if n_extending == 1 else int(random.random() * n_extending)
 
         obstacles = set(self._start_to_end.keys())
 
@@ -422,8 +501,7 @@ class Filament:
             # either the end of the filament or the end of the donor
             # or a rdh54, or too many mismatches
             else:
-                self.extending.remove(fragment.uid)
-                self.n_extending -= 1
+                self._remove_from_extending(fragment.uid)
                 return
 
         # At the stage, we will try to extend the fragment
@@ -437,13 +515,11 @@ class Filament:
 
         if fragment.size > fragment_initial_size:
             self._start_to_end[fragment.start] = fragment.end
-            self.update_open_sites_lite(fragment.positions)
+            self.update_open_sites_lite([fragment.start, fragment.end])
 
         if fragment.edge == "rad54":
-            self.extending.remove(fragment.uid)
-            self.n_extending -= 1
-            self.dloop_ready.append(fragment.uid)
-            self.n_dloop_ready += 1
+            self._remove_from_extending(fragment.uid)
+            self._add_to_dloop_ready(fragment.uid)
 
     def find_5_prime_roadblock(self, fragment: fg.Fragment) -> tuple[int, int, str]:
         """
@@ -504,13 +580,13 @@ class Filament:
         """Disrupt a fragment on the filament"""
 
         n_fragments = self.n_fragments
-
         if n_fragments == 0:
             return
 
+        # O(1) random access via flat key list
         index = int(random.random() * n_fragments)
-
-        fragment = list(self.fragments.values())[index]
+        uid = self._fragments_keys[index]
+        fragment = self.fragments[uid]
 
         # Adapt koff1 depending on the fragment size
         # every 3bp, the koff1 should decrease by a factor adj_rate
@@ -533,21 +609,12 @@ class Filament:
         else:
             tracker.trajectories["n_bp_heterologous"][t] -= fragment.size
 
-        # remove the fragment from the filament
-        if fragment.uid in self.extending:
-            self.extending.remove(fragment.uid)
-            self.n_extending -= 1
+        self._remove_from_extending(fragment.uid)
+        self._remove_from_dloop_ready(fragment.uid)
+        self._remove_fragment(fragment.uid)
 
-        if fragment.uid in self.dloop_ready:
-            self.dloop_ready.remove(fragment.uid)
-            self.n_dloop_ready -= 1
-
-        self.fragments.pop(fragment.uid)
-        self.n_fragments -= 1
-        self._start_to_end.pop(fragment.start)
-
-        # update the open sites
         self.update_open_sites_full()
+
 
     def get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
         """When multiple loci are available, choose one randomly during kmer sampling"""
@@ -635,8 +702,11 @@ class Filament:
             return
 
         bin_ = bins_names[bin_idx]
-        donor_chr = int(bin_.split(":")[0])
-        donor_bin = int(bin_.split(":")[1])
+
+        # cache split result to avoid double string split
+        colon_pos = bin_.index(":")
+        donor_chr = int(bin_[:colon_pos])
+        donor_bin = int(bin_[colon_pos + 1:])
 
         donor_strand, donor_start = self.get_kmer_locus(
             kmer,
@@ -675,11 +745,8 @@ class Filament:
         else:
             tracker.trajectories["n_bp_heterologous"][t] += fragment.size
 
-        self.fragments[fragment.uid] = fragment
-        self.n_fragments += 1
-        self._start_to_end[fragment.start] = fragment.end
-        self.extending.append(fragment.uid)
-        self.n_extending += 1
+        self._add_fragment(fragment)
+        self._add_to_extending(fragment.uid)
 
         # update the open sites
         self.update_open_sites_lite(fragment.positions)
@@ -807,10 +874,11 @@ class Filament:
         if n_dloops == 0:
             return False
 
-        index = 0 if n_dloops == 0 else int(random.random() * n_dloops)
+        index = 0 if n_dloops == 1 else int(random.random() * n_dloops)
 
-        key = list(self.dloops.keys())[index]
-        dloop = self.dloops[key]
+
+        start_key = self._dloops_keys[index]
+        dloop = self.dloops[start_key]
         uid = dloop.uid
         tracker.recombination_donor = dloop.donor_name
         tracker.t_recombination = t
@@ -825,7 +893,13 @@ class Filament:
 
         return True
 
-    def reset(self, t: int, tracker: tr.Tracker, level: int = 0) -> None:
+    def reset(
+            self,
+            t: int,
+            tracker: tr.Tracker,
+            level: int = 0
+    ) -> None:
+
         """
         Reset the filament :
         level 0 : do nothing , no reset
@@ -847,16 +921,19 @@ class Filament:
                 else:
                     tracker.trajectories["n_bp_heterologous"][t] -= v.size
 
-            self.fragments = {}
-            self.n_fragments = 0
-            self.extending = []
-            self.n_extending = 0
+            self.fragments          = {}
+            self._fragments_keys    = []
+            self.n_fragments        = 0
+            self.extending          = []
+            self._extending_set     = set()
+            self.n_extending        = 0
+            self.dloop_ready        = []
+            self._dloop_ready_set   = set()
+            self.n_dloop_ready      = 0
 
-            # Keep only the D-loops
             self._start_to_end = {} if not self.dloops else {d.start: d.end for d in self.dloops.values()}
-
-            # finally update the open sites
             self.update_open_sites_full()
+
 
         elif level == 2:
             # Reset fragments, extending sites and D-loops
@@ -870,10 +947,15 @@ class Filament:
                 else:
                     tracker.trajectories["n_bp_heterologous"][t] -= v.size
 
-            self.fragments = {}
-            self.n_fragments = 0
-            self.extending = []
-            self.n_extending = 0
+            self.fragments          = {}
+            self._fragments_keys    = []
+            self.n_fragments        = 0
+            self.extending          = []
+            self._extending_set     = set()
+            self.n_extending        = 0
+            self.dloop_ready        = []
+            self._dloop_ready_set   = set()
+            self.n_dloop_ready      = 0
 
             # then reset dloops
             if self.dloops:
@@ -890,6 +972,7 @@ class Filament:
                     tracker.dloops[uid]["period"] = t - t0 + 1
 
                 self.dloops = {}
+                self._dloops_keys = []
                 self.n_dloops = 0
 
             # finally update the open sites
