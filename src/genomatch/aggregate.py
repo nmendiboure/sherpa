@@ -526,24 +526,28 @@ def _save_and_plot(
             )
 
     # Fraction of bp plots aggregated
-    if 'fraction_bp_associated' in plots_list:
-        frac_bp_pairs = [
-            (f"frac_bp_{d}", aggr_n_bp_homologous_dict[d]) for d in donors_names
-        ] + [
-            ("frac_bp_associated",   aggr_n_bp_associated),
-            ("frac_bp_heterologous", aggr_n_bp_heterologous),
-        ]
+    for d in donors_names:
+        # Homologous only
+        plot.plot_aggregated_frac_bp(
+            mat=aggr_n_bp_homologous_dict[d], attr=f"frac_bp_{d}", filament_name=filament_name,
+            filament_size=filament_size, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
+        )
 
-        for attr, vec in frac_bp_pairs:
-            plot.plot_aggregated_frac_bp(
-                mat             = vec,
-                attr            = attr,
-                filament_name   = filament_name,
-                filament_size   = filament_size,
-                n_hours         = n_hours,
-                outdir          = plots_dir,
-                plot_format     = plot_format,
-            )
+        # Homologous on donor + heterologous on log scale
+        plot.plot_aggr_log10_hom_het_frag_bp(
+            hom_arr=aggr_n_bp_homologous_dict[d], het_arr=aggr_n_bp_heterologous, filament_name=filament_name,
+            filament_size=filament_size, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
+        )
+
+    plot.plot_aggregated_frac_bp(
+        mat=aggr_n_bp_associated, attr="frac_bp_associated", filament_name=filament_name,
+        filament_size=filament_size, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
+    )
+
+    plot.plot_aggregated_frac_bp(
+        mat=aggr_n_bp_heterologous, attr="frac_bp_heterologous", filament_name=filament_name,
+        filament_size=filament_size, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
+    )
 
 
     # Heatmaps
