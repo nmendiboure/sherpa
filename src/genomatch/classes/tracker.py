@@ -64,10 +64,11 @@ class Tracker(object):
         self.cis_bins_id: list[int] = cis_bins_id
 
         self.counter: dict[str, int] = {
-            "n_kon": 0,
-            "n_koff1": 0,
-            "n_koff2": 0,
-            "n_kext": 0,
+            "n_kon"     : 0,
+            "n_koff1"   : 0,
+            "n_koff2"   : 0,
+            "n_kext"    : 0,
+            "n_kdloop"  : 0,
         }
 
         for d in donors:

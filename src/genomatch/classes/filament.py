@@ -54,7 +54,9 @@ class Filament:
         "n_dloops",
         "_start_to_end",
         "extending",
+        "dloop_ready",
         "n_extending",
+        "n_dloop_ready",
         "occupancy",
         "n_rad54",
         "n_rdh54",
@@ -121,7 +123,9 @@ class Filament:
         self.n_dloops : int                             = 0
         self._start_to_end: dict[int, int]              = {}
         self.extending: list[int]                       = []
+        self.dloop_ready: list[int]                     = []
         self.n_extending: int                           = 0
+        self.n_dloop_ready: int                         = 0
 
         # Occupancy tracker
         self.occupancy: tr.Occupancy                    = tr.Occupancy.default()
@@ -179,12 +183,23 @@ class Filament:
     def dloop_formation(
             self,
             genome: gn.Genome,
-            fragment: fg.Fragment,
             mismatch_gap: int,
             t: int,
             tracker: tr.Tracker,
 
     ) -> None:
+
+        n_dloop_ready: int = self.n_dloop_ready
+        if n_dloop_ready == 0:
+            return
+        if n_dloop_ready == 1:
+            index = 0
+        else:
+            index = int(random.random() * n_dloop_ready)
+
+        fragment_id = self.dloop_ready[index]
+        fragment = self.fragments[fragment_id]
+
 
         # We create a new dloop from the fragment
         # rad54 translocation toward a roadblock
@@ -270,11 +285,19 @@ class Filament:
                     self.extending.remove(f_uid)
                     self.n_extending -= 1
 
+                if f_uid in self.dloop_ready:
+                    self.dloop_ready.remove(f_uid)
+                    self.n_dloop_ready -= 1
+
         ##  Update filament occupancy
         #  add the new dloop to the filament
         self.dloops[new_dloop.start] = new_dloop
         self._start_to_end[new_dloop.start] = new_dloop.end
         self.n_dloops += 1
+
+        # update tracker
+        tracker.counter["n_kdloop"] += 1
+
 
         # update the open sites
         self.update_open_sites_lite(new_dloop.positions)
@@ -388,20 +411,8 @@ class Filament:
         # if the extension is blocked by a roadblock
         # see which one it is, and act accordingly
         if fragment.edge != "":
-            # if the extension reached the 3' end its closest Rad54
-            # protein, we can start the D-loop formation
-            if fragment.edge == "rad54":
-                self.dloop_formation(
-                    genome=genome,
-                    fragment=fragment,
-                    mismatch_gap=mismatch_gap,
-                    t=t,
-                    tracker=tracker
-                )
-                return
-
             # if the extension is blocked by another fragment
-            elif isinstance(fragment.edge, int):
+            if isinstance(fragment.edge, int):
                 if fragment.edge in obstacles:
                     return
                 else:
@@ -427,6 +438,12 @@ class Filament:
         if fragment.size > fragment_initial_size:
             self._start_to_end[fragment.start] = fragment.end
             self.update_open_sites_lite(fragment.positions)
+
+        if fragment.edge == "rad54":
+            self.extending.remove(fragment.uid)
+            self.n_extending -= 1
+            self.dloop_ready.append(fragment.uid)
+            self.n_dloop_ready += 1
 
     def find_5_prime_roadblock(self, fragment: fg.Fragment) -> tuple[int, int, str]:
         """
@@ -520,6 +537,11 @@ class Filament:
         if fragment.uid in self.extending:
             self.extending.remove(fragment.uid)
             self.n_extending -= 1
+
+        if fragment.uid in self.dloop_ready:
+            self.dloop_ready.remove(fragment.uid)
+            self.n_dloop_ready -= 1
+
         self.fragments.pop(fragment.uid)
         self.n_fragments -= 1
         self._start_to_end.pop(fragment.start)
@@ -550,12 +572,13 @@ class Filament:
         """Get the open sites on the filament"""
         return self._open_sites
 
-    def get_population_sizes(self) -> tuple[int, int, int, int]:
+    def get_population_sizes(self) -> tuple[int, int, int, int, int]:
         """
         Calculate the total number of trials per time point.
         n_free : maximum number of binding trials on the whole filament
         n_bound : number of bound micro-homologies (extended or not)
         n_ext : number of candidate fragments to extend
+        n_dloop_ready : number of fragments that are ready to form a D-loop (i.e. that have reached a Rad54 roadblock)
         n_dloop : number of D-loops on the whole filament.
         """
 
@@ -566,12 +589,13 @@ class Filament:
         # every overlapping possibilities, especially when the length of open_sites is becoming lower.
         # But it would have take lot of compute time for a very small gain in precision (see previous commit).
         # So n_free will remain an 'average' value of the number of kmers we can ideally bind.
-        n_free = open_sites.size // (self.ksize + self.kmer_spacing)
-        n_bound = self.n_fragments
-        n_ext = self.n_extending
-        n_dloop = self.n_dloops
+        n_free          = open_sites.size // (self.ksize + self.kmer_spacing)
+        n_bound         = self.n_fragments
+        n_ext           = self.n_extending
+        n_dloop_ready   = self.n_dloop_ready
+        n_dloop         = self.n_dloops
 
-        return n_free, n_bound, n_ext, n_dloop
+        return n_free, n_bound, n_ext, n_dloop_ready, n_dloop
 
     def kmer_sampling(
         self, genome: gn.Genome, t: int, donors: list[dn.Donor], tracker: tr.Tracker
