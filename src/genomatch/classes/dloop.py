@@ -1,4 +1,14 @@
 class Dloop(object):
+    """
+    A D-loop on the filament.
+
+    `positions` and `donor_positions` are read-only properties derived from the
+    stored boundary scalars (`start`/`end` and `donor_start`/`donor_end`).
+    They return `range` objects, which:
+      - cost O(1) time and zero memory to create,
+      - support O(1) indexing (`[0]`, `[-1]`),
+      - are accepted directly by numpy as fancy indices (no intermediate array).
+    """
 
     __slots__ = (
         'uid',
@@ -13,8 +23,8 @@ class Dloop(object):
         'donor_end',
         'donor_bin',
         'donor_name',
-        'positions',
-        'donor_positions'
+        'donor_bin_key',
+        'is_homologous',
     )
 
     def __init__(
@@ -45,15 +55,31 @@ class Dloop(object):
         self.donor_bin: int         = donor_bin
         self.donor_name: str        = donor_name
 
-        # We use range() instead of list(range()) — lazy, O(1) memory.
-        # Callers that need a real list can call list(dloop.positions).
-        # update_records uses this as a numpy index → numpy accepts range() directly.
-        self.positions              = range(start, end + 1)
-        self.donor_positions        = range(self.donor_start, self.donor_end + 1)
+        self.donor_bin_key: str     = f"{self.donor_chr}:{self.donor_bin}"
+        self.is_homologous: bool    = donor_name != "H"
+
+    # ------------------------------------------------------------------
+    # Computed position views — O(1), zero memory
+    # ------------------------------------------------------------------
+
+    @property
+    def positions(self) -> range:
+        """Contiguous filament positions occupied by this D-loop."""
+        return range(self.start, self.end + 1)
+
+    @property
+    def donor_positions(self) -> range:
+        """Contiguous donor-sequence positions paired with this D-loop."""
+        return range(self.donor_start, self.donor_end + 1)
+
+    # ------------------------------------------------------------------
 
     @classmethod
     def default(cls) -> 'Dloop':
         return cls()
 
     def __repr__(self) -> str:
-        return f"Dloop(uid={self.uid}, start={self.start}, end={self.end}, size={self.size}, roadblock={self.roadblock})"
+        return (
+            f"Dloop(uid={self.uid}, start={self.start}, end={self.end}, "
+            f"size={self.size}, roadblock={self.roadblock})"
+        )

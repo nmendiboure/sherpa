@@ -79,6 +79,13 @@ class Filament:
         "_dloop_ready_set",
     )
 
+    # Occupancy mapping for visualization: (open, occupied) -> color index
+    _OCCUPANCY_MAPPING: dict[tuple, int] = {
+            (False, False): 1,
+            (True, False): 2,
+            (False, True): 3,
+            (True, True): 4,
+    }
 
     @classmethod
     def default(cls):
@@ -362,7 +369,7 @@ class Filament:
         tracker.counter["n_kdloop"] += 1
 
         # update the open sites
-        self.update_open_sites_lite([new_dloop.start, new_dloop.end])
+        self.update_open_sites_lite(new_dloop.start, new_dloop.end)
 
     def extension_rad51(
         self,
@@ -371,7 +378,7 @@ class Filament:
         tracker: tr.Tracker,
         t: int,
         mismatch_gap: int,
-        obstacles: set[int],
+        obstacles,
     ):
         """Extend a fragment using Rad51 proteins"""
 
@@ -386,6 +393,7 @@ class Filament:
 
         fragment_pos : int      = fragment.end
         donor_pos : int         = fragment.donor_end
+        is_hom: bool            = fragment.is_homologous
 
         flt_seq: str            = self.sequence
         flt_size: int           = self.size
@@ -434,12 +442,10 @@ class Filament:
             fragment.size += 1
             fragment.end = fragment_pos
             fragment.donor_end = donor_pos
-            fragment.positions.append(fragment_pos)
-            fragment.donor_positions.append(donor_pos)
 
             # defer list appends — rebuild at end of loop
             bp_delta += 1
-            if donor_name != "H":
+            if is_hom:
                 homolog_delta += 1
             else:
                 hetero_delta += 1
@@ -475,11 +481,11 @@ class Filament:
 
         index = 0 if n_extending == 1 else int(random.random() * n_extending)
 
-        obstacles = set(self._start_to_end.keys())
+        obstacles               = self._start_to_end.keys()
 
-        fragment_id = self.extending[index]
-        fragment = self.fragments[fragment_id]
-        fragment_initial_size = fragment.size
+        fragment_id             = self.extending[index]
+        fragment                = self.fragments[fragment_id]
+        fragment_initial_size   = fragment.size
 
         # if the extension is blocked by a roadblock
         # see which one it is, and act accordingly
@@ -509,7 +515,7 @@ class Filament:
 
         if fragment.size > fragment_initial_size:
             self._start_to_end[fragment.start] = fragment.end
-            self.update_open_sites_lite([fragment.start, fragment.end])
+            self.update_open_sites_lite(fragment.start, fragment.end)
 
         if fragment.edge == "rad54":
             self._remove_from_extending(fragment.uid)
@@ -714,17 +720,17 @@ class Filament:
         fragment.start              = match
         fragment.end                = match + self.ksize - 1
         fragment.size               = self.ksize
-        fragment.positions          = [m for m in range(match, match + self.ksize)]
         fragment.donor_chr          = donor_chr
         fragment.donor_strand       = donor_strand
         fragment.donor_bin          = donor_bin
         fragment.donor_start        = donor_start
         fragment.donor_end          = donor_start + self.ksize - 1
-        fragment.donor_positions    = [donor_start + i for i in range(self.ksize)]
+        fragment.donor_bin_key      = f"{donor_chr}:{donor_bin}"
 
         for donor in donors:
             if donor.is_matched(fragment):
-                fragment.donor_name = donor.name
+                fragment.donor_name     = donor.name
+                fragment.is_homologous  = True
 
         # TRACK PART
         tracker.counter["n_kon"] += 1
@@ -743,7 +749,7 @@ class Filament:
         self._add_to_extending(fragment.uid)
 
         # update the open sites
-        self.update_open_sites_lite(fragment.positions)
+        self.update_open_sites_lite(fragment.start, fragment.end)
 
     def move(self, new_bin_id: int) -> None:
         """
@@ -1075,9 +1081,10 @@ class Filament:
         by a protein nor a fragment nor a D-loop.
         """
 
-        if self.fragments or self.dloops:
-            starts_array = np.array(list(self._start_to_end.keys()), dtype=np.int16)
-            ends_array = np.array(list(self._start_to_end.values()), dtype=np.int16)
+        if self._start_to_end:
+            starts, ends = zip(*self._start_to_end.items())
+            starts_array = np.array(starts, dtype=np.int16)
+            ends_array = np.array(ends, dtype=np.int16)
         else:
             starts_array = np.array([], dtype=np.int16)
             ends_array = np.array([],   dtype=np.int16)
@@ -1107,7 +1114,7 @@ class Filament:
         np.logical_not(occupancy, out=self._open_sites_mask)
         self._open_sites = self.kmer_sites[self._open_sites_mask]
 
-    def update_open_sites_lite(self, new_pos):
+    def update_open_sites_lite(self, start: int, end: int):
         """
         Update the open sites on the filament after a new fragment or D-loop is added.
         This method is faster than `update_open_sites_full` as it only updates the open sites
@@ -1115,9 +1122,8 @@ class Filament:
         """
         n = self.ksize - 1
         s = self.kmer_spacing
-        p1, p2 = new_pos[0], new_pos[-1]
-        adjusted_start = max(p1 - n, 0)
-        adjusted_end = min(p2 + s + 1, self.n_kmer_sites)
+        adjusted_start = max(start - n, 0)
+        adjusted_end = min(end + s + 1, self.n_kmer_sites)
 
         self._open_sites_mask[adjusted_start:adjusted_end] = False
         self._open_sites = self.kmer_sites[self._open_sites_mask]
@@ -1148,17 +1154,11 @@ class Filament:
         """
 
         bins_to_idx: dict[str, int] = genome.bins_to_idx
-        occupancy_mapping: dict[tuple, int] = {
-            (False, False): 1,
-            (True, False): 2,
-            (False, True): 3,
-            (True, True): 4,
-        }
 
         #   For each fragment, compute binding state and update occupancy state
         for fragment in self.fragments.values():
-            occupancy_key: tuple[bool, bool] = (fragment.donor_name != "H", False)
-            self.occupancy.mat[t, fragment.positions] = occupancy_mapping[occupancy_key]
+            occupancy_key: tuple[bool, bool] = (fragment.is_homologous, False)
+            self.occupancy.mat[t, fragment.start:fragment.end] = self._OCCUPANCY_MAPPING[occupancy_key]
             fragment_bin_idx: int = bins_to_idx[
                 f"{fragment.donor_chr}:{fragment.donor_bin}"
             ]
@@ -1166,8 +1166,8 @@ class Filament:
 
         #   For each dloop (zipped fragment)
         for dloop in self.dloops.values():
-            occupancy_key: tuple[bool, bool] = (dloop.donor_name != "H", True)
-            self.occupancy.mat[t, dloop.positions] = occupancy_mapping[occupancy_key]
+            occupancy_key: tuple[bool, bool] = (dloop.is_homologous != "H", True)
+            self.occupancy.mat[t, dloop.start:dloop.end] = self._OCCUPANCY_MAPPING[occupancy_key]
             dloop_bin_idx = bins_to_idx[f"{dloop.donor_chr}:{dloop.donor_bin}"]
             tracker.bins_contacts["dloops"][t][dloop_bin_idx] += dloop.size
             tracker.bins_contacts["all"][t][dloop_bin_idx] += dloop.size

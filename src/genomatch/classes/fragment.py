@@ -16,31 +16,46 @@ class Fragment:
         'donor_end',
         'donor_bin',
         'donor_name',
-        'positions',
+        'donor_bin_key',
         'mismatches',
-        'donor_positions'
+        'is_homologous',
     )
 
     def __init__(self, uid: int = None, creation_time: int = None):
 
-        self.uid: int                   = uid if uid is not None else 0
-        self.creation_time: int         = creation_time if creation_time is not None else 0
-        self.size: int                  = 0
-        self.start: int                 = 0
-        self.end: int                   = 0
+        self.uid: int               = uid if uid is not None else 0
+        self.creation_time: int     = creation_time if creation_time is not None else 0
+        self.size: int              = 0
+        self.start: int             = 0
+        self.end: int               = 0
 
-        self.edge: str                  = ""
+        self.edge: str              = ""
 
-        self.donor_chr: int             = 0
-        self.donor_strand: int          = 0
-        self.donor_start: int           = 0
-        self.donor_end: int             = 0
-        self.donor_bin: int             = 0
-        self.donor_name: str            = "H"
+        self.donor_chr: int         = 0
+        self.donor_strand: int      = 0
+        self.donor_start: int       = 0
+        self.donor_end: int         = 0
+        self.donor_bin: int         = 0
+        self.donor_name: str        = "H"
 
-        self.positions: list[int]       = []
-        self.mismatches: list[int]      = []
-        self.donor_positions: list[int] = []
+        self.donor_bin_key: str     = "-:-"
+        self.is_homologous: bool    = False
+
+        self.mismatches: list[int]  = []
+
+    # ------------------------------------------------------------------
+    # Computed position views — O(1), zero memory
+    # ------------------------------------------------------------------
+
+    @property
+    def positions(self) -> range:
+        """Contiguous filament positions occupied by this fragment."""
+        return range(self.start, self.end + 1)
+
+    @property
+    def donor_positions(self) -> range:
+        """Contiguous donor-sequence positions paired with this fragment."""
+        return range(self.donor_start, self.donor_end + 1)
 
     @classmethod
     def default(cls) -> 'Fragment':
