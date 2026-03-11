@@ -727,6 +727,7 @@ class Filament:
             if donor.is_matched(fragment):
                 fragment.donor_name     = donor.name
                 fragment.is_homologous  = True
+                break
 
         # TRACK PART
         tracker.counter["n_kon"] += 1
@@ -1158,7 +1159,7 @@ class Filament:
 
         #   For each dloop (zipped fragment)
         for dloop in self.dloops.values():
-            occupancy_key: tuple[bool, bool] = (dloop.is_homologous != "H", True)
+            occupancy_key: tuple[bool, bool] = (dloop.is_homologous, True)
             self.occupancy.mat[t, dloop.start:dloop.end] = self._OCCUPANCY_MAPPING[occupancy_key]
             dloop_bin_idx = bins_to_idx[f"{dloop.donor_chr}:{dloop.donor_bin}"]
             tracker.bins_contacts["dloops"][t][dloop_bin_idx] += dloop.size
