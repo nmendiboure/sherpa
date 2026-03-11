@@ -364,9 +364,6 @@ class Filament:
         # update the open sites
         self.update_open_sites_lite([new_dloop.start, new_dloop.end])
 
-        # update the open sites
-        self.update_open_sites_lite(new_dloop.positions)
-
     def extension_rad51(
         self,
         fragment: fg.Fragment,
@@ -437,6 +434,8 @@ class Filament:
             fragment.size += 1
             fragment.end = fragment_pos
             fragment.donor_end = donor_pos
+            fragment.positions.append(fragment_pos)
+            fragment.donor_positions.append(donor_pos)
 
             # defer list appends — rebuild at end of loop
             bp_delta += 1
@@ -458,11 +457,6 @@ class Filament:
             else:
                 trajectories["n_bp_heterologous"][t] += hetero_delta
 
-            # Rebuild positions lists in one shot
-            new_start_pos               = fragment.end - fragment.size + 1
-            fragment.positions          = list(range(new_start_pos, fragment.end + 1))
-            new_donor_start             = fragment.donor_end - fragment.size + 1
-            fragment.donor_positions    = list(range(new_donor_start, fragment.donor_end + 1))
 
         return stop
 
