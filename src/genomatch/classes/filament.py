@@ -631,10 +631,6 @@ class Filament:
 
         return strand, pos
 
-    def get_open_sites(self) -> np.array:
-        """Get the open sites on the filament"""
-        return self._open_sites
-
     def get_population_sizes(self) -> tuple[int, int, int, int, int]:
         """
         Calculate the total number of trials per time point.
@@ -645,7 +641,7 @@ class Filament:
         n_dloop : number of D-loops on the whole filament.
         """
 
-        open_sites = self.get_open_sites()
+        open_sites = self._open_sites
         # n_free is the number of kmers we can bind on the free portion of the NPF.
         # But we need to divide it by the ksize to get the number of free possible kmers.
         # Actually, if we had been the most precise, we should have take into account
@@ -665,7 +661,7 @@ class Filament:
     ) -> None:
         """Sample a kmer on the filament"""
 
-        open_sites: np.ndarray = self.get_open_sites()
+        open_sites: np.ndarray = self._open_sites
         if open_sites.size == 0:
             return
 
