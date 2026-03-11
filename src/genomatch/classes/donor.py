@@ -101,6 +101,7 @@ class Donor:
             return False
         if candidate.donor_bin not in self.bins:
             return False
-        if candidate.start not in self.positions:
+        if candidate.donor_start not in self.positions:
             return False
+
         return True
