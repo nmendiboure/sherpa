@@ -1155,7 +1155,7 @@ class Filament:
         #   For each fragment, compute binding state and update occupancy state
         for fragment in self.fragments.values():
             occupancy_key: tuple[bool, bool] = (fragment.is_homologous, False)
-            self.occupancy.mat[t, fragment.start:fragment.end] = self._OCCUPANCY_MAPPING[occupancy_key]
+            self.occupancy.mat[t, fragment.start:fragment.end+1] = self._OCCUPANCY_MAPPING[occupancy_key]
             fragment_bin_idx: int = bins_to_idx[
                 f"{fragment.donor_chr}:{fragment.donor_bin}"
             ]
@@ -1164,7 +1164,7 @@ class Filament:
         #   For each dloop (zipped fragment)
         for dloop in self.dloops.values():
             occupancy_key: tuple[bool, bool] = (dloop.is_homologous, True)
-            self.occupancy.mat[t, dloop.start:dloop.end] = self._OCCUPANCY_MAPPING[occupancy_key]
+            self.occupancy.mat[t, dloop.start:dloop.end+1] = self._OCCUPANCY_MAPPING[occupancy_key]
             dloop_bin_idx = bins_to_idx[f"{dloop.donor_chr}:{dloop.donor_bin}"]
             tracker.bins_contacts["dloops"][t][dloop_bin_idx] += dloop.size
             tracker.bins_contacts["all"][t][dloop_bin_idx] += dloop.size
