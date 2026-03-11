@@ -14,6 +14,8 @@ import genomatch.classes.donor as dn
 import genomatch.classes.fragment as fg
 import genomatch.classes.genome as gn
 import genomatch.classes.tracker as tr
+
+from genomatch.classes.indexset import IndexedSet
 from genomatch.plot import plot_kmers_distribution
 
 DEFAULT_WIDTH = 1920
@@ -53,8 +55,10 @@ class Filament:
         "dloops",
         "n_dloops",
         "_start_to_end",
-        "extending",
-        "dloop_ready",
+        "_fragment_ids",
+        "_dloop_ids",
+        "_extending",
+        "_dloop_ready",
         "n_extending",
         "n_dloop_ready",
         "occupancy",
@@ -73,10 +77,6 @@ class Filament:
         "rdh54_5_prime_array",
         "rad54_3_prime_set",
         "rdh54_5_prime_set",
-        "_fragments_keys",
-        "_dloops_keys",
-        "_extending_set",
-        "_dloop_ready_set",
     )
 
     # Occupancy mapping for visualization: (open, occupied) -> color index
@@ -128,19 +128,18 @@ class Filament:
         self.kmers_x_hic_proba: NDArray[np.float64]      = np.zeros(self.n_kmer_sites, dtype=np.float64)
 
         # Fragments / D-loops
-        self._fragments_keys: list[int]                 = []
-        self.fragments: dict[int : fg.Fragment]         = {}
+        self._fragment_ids: IndexedSet                  = IndexedSet()
+        self.fragments: dict[int, fg.Fragment]          = {}
         self.n_fragments: int                           = 0
-        self._dloops_keys: list[int]                    = []
-        self.dloops: dict[int : dl.Dloop]               = {}
-        self.n_dloops : int                             = 0
+        self._dloop_ids: IndexedSet                     = IndexedSet()
+        self.dloops: dict[int, dl.Dloop]                = {}
+        self.n_dloops: int                              = 0
         self._start_to_end: dict[int, int]              = {}
-        self.extending: list[int]                       = []
-        self._extending_set: set[int]                   = set()
-        self._dloop_ready_set: set[int]                 = set()
-        self.dloop_ready: list[int]                     = []
+        self._extending: IndexedSet                     = IndexedSet()
+        self._dloop_ready: IndexedSet                   = IndexedSet()
         self.n_extending: int                           = 0
         self.n_dloop_ready: int                         = 0
+
 
         # Occupancy tracker
         self.occupancy: tr.Occupancy                    = tr.Occupancy.default()
@@ -172,54 +171,51 @@ class Filament:
         """Register a new fragment in all relevant structures."""
         uid = fragment.uid
         self.fragments[uid] = fragment
-        self._fragments_keys.append(uid)
+        self._fragment_ids.add(uid)
         self.n_fragments += 1
         self._start_to_end[fragment.start] = fragment.end
 
     def _remove_fragment(self, uid: int) -> fg.Fragment:
         """Unregister a fragment; returns the removed object."""
         frag = self.fragments.pop(uid)
-        self._fragments_keys.remove(uid)  # list is typically small
+        self._fragment_ids.discard(uid)
         self.n_fragments -= 1
         self._start_to_end.pop(frag.start)
         return frag
 
     def _add_to_extending(self, uid: int) -> None:
-        if uid not in self._extending_set:
-            self.extending.append(uid)
-            self._extending_set.add(uid)
+        if uid not in self._extending:
+            self._extending.add(uid)
             self.n_extending += 1
 
     def _remove_from_extending(self, uid: int) -> None:
-        if uid in self._extending_set:
-            self.extending.remove(uid)  # O(n) list but list stays small
-            self._extending_set.discard(uid)
+        if uid in self._extending:
+            self._extending.discard(uid)
             self.n_extending -= 1
 
     def _add_to_dloop_ready(self, uid: int) -> None:
-        if uid not in self._dloop_ready_set:
-            self.dloop_ready.append(uid)
-            self._dloop_ready_set.add(uid)
+        if uid not in self._dloop_ready:
+            self._dloop_ready.add(uid)
             self.n_dloop_ready += 1
 
     def _remove_from_dloop_ready(self, uid: int) -> None:
-        if uid in self._dloop_ready_set:
-            self.dloop_ready.remove(uid)
-            self._dloop_ready_set.discard(uid)
+        if uid in self._dloop_ready:
+            self._dloop_ready.discard(uid)
             self.n_dloop_ready -= 1
 
     def _add_dloop(self, dloop: dl.Dloop) -> None:
         self.dloops[dloop.start] = dloop
-        self._dloops_keys.append(dloop.start)
+        self._dloop_ids.add(dloop.start)
         self.n_dloops += 1
         self._start_to_end[dloop.start] = dloop.end
 
     def _remove_dloop_by_start(self, start: int) -> dl.Dloop:
         dlp = self.dloops.pop(start)
-        self._dloops_keys.remove(start)
+        self._dloop_ids.discard(start)
         self.n_dloops -= 1
         self._start_to_end.pop(start)
         return dlp
+
 
     # ------------------------------------------------------------------
 
@@ -232,7 +228,7 @@ class Filament:
             return
 
         index = 0 if n_dloops == 1 else int(random.random() * n_dloops)
-        start_key = self._dloops_keys[index]
+        start_key = self._dloop_ids[index]
         dloop: dl.Dloop = self.dloops[start_key]
 
         # TRACK PART
@@ -264,7 +260,7 @@ class Filament:
             return
         index = 0 if n_dloop_ready == 1 else int(random.random() * n_dloop_ready)
 
-        fragment_id = self.dloop_ready[index]
+        fragment_id = self._dloop_ready[index]
         fragment = self.fragments[fragment_id]
 
 
@@ -483,7 +479,7 @@ class Filament:
 
         obstacles               = self._start_to_end.keys()
 
-        fragment_id             = self.extending[index]
+        fragment_id             = self._extending[index]
         fragment                = self.fragments[fragment_id]
         fragment_initial_size   = fragment.size
 
@@ -585,7 +581,7 @@ class Filament:
 
         # O(1) random access via flat key list
         index = int(random.random() * n_fragments)
-        uid = self._fragments_keys[index]
+        uid = self._fragment_ids[index]
         fragment = self.fragments[uid]
 
         # Adapt koff1 depending on the fragment size
@@ -877,7 +873,7 @@ class Filament:
         index = 0 if n_dloops == 1 else int(random.random() * n_dloops)
 
 
-        start_key = self._dloops_keys[index]
+        start_key = self._dloop_ids[index]
         dloop = self.dloops[start_key]
         uid = dloop.uid
         tracker.recombination_donor = dloop.donor_name
@@ -922,13 +918,11 @@ class Filament:
                     tracker.trajectories["n_bp_heterologous"][t] -= v.size
 
             self.fragments          = {}
-            self._fragments_keys    = []
+            self._fragment_ids.clear()
             self.n_fragments        = 0
-            self.extending          = []
-            self._extending_set     = set()
+            self._extending.clear()
             self.n_extending        = 0
-            self.dloop_ready        = []
-            self._dloop_ready_set   = set()
+            self._dloop_ready.clear()
             self.n_dloop_ready      = 0
 
             self._start_to_end = {} if not self.dloops else {d.start: d.end for d in self.dloops.values()}
@@ -948,14 +942,13 @@ class Filament:
                     tracker.trajectories["n_bp_heterologous"][t] -= v.size
 
             self.fragments          = {}
-            self._fragments_keys    = []
+            self._fragment_ids.clear()
             self.n_fragments        = 0
-            self.extending          = []
-            self._extending_set     = set()
+            self._extending.clear()
             self.n_extending        = 0
-            self.dloop_ready        = []
-            self._dloop_ready_set   = set()
+            self._dloop_ready.clear()
             self.n_dloop_ready      = 0
+
 
             # then reset dloops
             if self.dloops:
@@ -972,7 +965,7 @@ class Filament:
                     tracker.dloops[uid]["period"] = t - t0 + 1
 
                 self.dloops = {}
-                self._dloops_keys = []
+                self._dloop_ids.clear()
                 self.n_dloops = 0
 
             # finally update the open sites
