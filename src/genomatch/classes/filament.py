@@ -2,7 +2,6 @@
 
 import random
 import time
-import math
 from itertools import product
 
 import numpy as np
@@ -18,66 +17,70 @@ import genomatch.classes.tracker as tr
 from genomatch.classes.indexset import IndexedSet
 from genomatch.plot import plot_kmers_distribution
 
-DEFAULT_WIDTH = 1920
-DEFAULT_HEIGHT = 1080
-RAD51_SIZE_NT = 3
+DEFAULT_WIDTH   = 1920
+DEFAULT_HEIGHT  = 1080
+RAD51_SIZE_NT   = 3
 
 
 class Filament:
     """Filament class"""
 
     __slots__ = (
-        "name",
-        "sequence",
-        "size",
-        "sites",
-        "ksize",
-        "kmer_spacing",
-        "_adj_prob_table",
-        "n_kmer_sites",
-        "kmer_sites",
-        "_occupied_mask",
-        "_open_sites_mask",
-        "_open_sites",
-        "hicmap",
-        "viewpoint",
+
+        # --- Public attributes ---
         "current_bin_id",
         "dsb_bin_id",
-        "location_type",
+        "dloops",
+        "fragments",
+        "hicmap",
+        "kmer_sites",
+        "kmer_spacing",
         "kmers_index",
         "kmers_list",
-        "kmers_tot_occ",
         "kmers_occ_freq_matrix",
+        "kmers_tot_occ",
         "kmers_x_hic_matrix",
         "kmers_x_hic_matrix_cum",
         "kmers_x_hic_proba",
-        "fragments",
-        "n_fragments",
-        "dloops",
+        "ksize",
+        "location_type",
         "n_dloops",
-        "_start_to_end",
-        "_fragment_ids",
-        "_dloop_ids",
-        "_extending",
-        "_dloop_ready",
-        "n_extending",
         "n_dloop_ready",
-        "occupancy",
+        "n_extending",
+        "n_fragments",
+        "n_kmer_sites",
         "n_rad54",
         "n_rdh54",
-        "rad54_footprint",
-        "prot54_locked_sites",
-        "prot54_matrix",
-        "rad54_matrix",
-        "rdh54_matrix",
+        "name",
+        "occupancy",
         "prot54_3_prime_array",
         "prot54_5_prime_array",
+        "prot54_locked_sites",
+        "prot54_matrix",
         "rad54_3_prime_array",
+        "rad54_3_prime_set",
         "rad54_5_prime_array",
+        "rad54_footprint",
+        "rad54_matrix",
         "rdh54_3_prime_array",
         "rdh54_5_prime_array",
-        "rad54_3_prime_set",
         "rdh54_5_prime_set",
+        "rdh54_matrix",
+        "sequence",
+        "sites",
+        "size",
+        "viewpoint",
+
+        # --- Private attributes ---
+        "_adj_prob_table",
+        "_dloop_ids",
+        "_dloop_ready",
+        "_extending",
+        "_fragment_ids",
+        "_occupied_mask",
+        "_open_sites",
+        "_open_sites_mask",
+        "_start_to_end",
     )
 
     # Occupancy mapping for visualization: (open, occupied) -> color index
