@@ -1,15 +1,15 @@
 parameters:
 #  force_seed: 1154162577
-  capture_every: 40
+  capture_every: 10
   cis_window: 100000
   gamma_k: 9
   gamma_theta: 105
-  kdloop : 0.05
+  kdloop : 1
   kext: 0.4
   kjump: 0.0008
-  koff1: 0.08
+  koff1: 0.04
   koff2: 0.0006
-  kon: 0.08
+  kon: 0.04
   kre: 0.008
   mismatch_gap: 4
   n_cells: 3000
