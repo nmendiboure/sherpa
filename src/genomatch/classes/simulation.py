@@ -261,49 +261,31 @@ class Simu:
         random.seed(self.seed)
 
     @staticmethod
-    def _sample_competing_events(
-            n: int,
-            p_a: float,
-            p_b: float,
-    ) -> tuple[int, int]:
+    def _sample_competing_events(n: int, p_a: float, p_b: float) -> tuple[int, int]:
         """
-        Exclusive multinomial sampling for two competing events (A vs B)
-        occurring on the same population of size `n`.
+        Exclusive multinomial sampling for two competing events A and B
+        on a population of size n.
 
-        Each entity can undergo at most ONE event during the timestep:
-            → either event A  (probability p_a)
-            → or event B     (probability p_b)
-            → or no event    (probability 1 - p_a - p_b)
+        Each entity undergoes at most one event per timestep:
+            - event A with probability p_a
+            - event B with probability p_b
+            - no event with probability 1 - p_a - p_b
 
-        This avoids double-counting issues that would occur if two
-        independent Binomial(n, p) draws were made on the same population.
+        Uses two nested Binomials to enforce mutual exclusivity:
+            1. Binomial(n, p_a + p_b)          → how many entities react at all
+            2. Binomial(n_events, p_b / p_tot) → how many of those are type B
         """
-        # No population or no active rates → no events.
-        if n <= 0 or (p_a <= 0.0 and p_b <= 0.0):
+        if n <= 0 or p_a <= 0.0 and p_b <= 0.0:
             return 0, 0
 
-        # Total probability of some change on this population
-        p_tot = p_a + p_b
-        if p_tot <= 0.0:
-            return 0, 0
+        p_tot = min(p_a + p_b, 1.0)
 
-        # Safety guard: ensures probabilities remain valid
-        if p_tot > 1.0:
-            p_tot = 1.0
-
-        # First Binomial: how many entities undergo *some* event?
-        #   Binomial(n, p_tot) represents “do A or B”
         n_events = np.random.binomial(n, p_tot)
-        if n_events <= 0:
+        if n_events == 0:
             return 0, 0
 
-        # Second Binomial: how many among them are specifically type B?
-        #   The rest (n_events - n_b) are type A.
-        p_b_given = p_b / p_tot
-        n_b = np.random.binomial(n_events, p_b_given)  # B events
-        n_a = n_events - n_b  # A events
-
-        return n_a, n_b
+        n_b = np.random.binomial(n_events, p_b / p_tot)
+        return n_events - n_b, n_b
 
 
     def _sample_events(self) -> List[str]:
