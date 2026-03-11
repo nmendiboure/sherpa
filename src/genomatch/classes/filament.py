@@ -1082,12 +1082,11 @@ class Filament:
         """
 
         if self._start_to_end:
-            starts, ends = zip(*self._start_to_end.items())
-            starts_array = np.array(starts, dtype=np.int16)
-            ends_array = np.array(ends, dtype=np.int16)
+            starts_array = np.array(list(self._start_to_end.keys()), dtype=np.int16)
+            ends_array = np.array(list(self._start_to_end.values()), dtype=np.int16)
         else:
             starts_array = np.array([], dtype=np.int16)
-            ends_array = np.array([],   dtype=np.int16)
+            ends_array = np.array([], dtype=np.int16)
 
         # n : spacing required between two fragments to avoid overlapping on 5' end
         n = self.ksize - 1
