@@ -33,6 +33,7 @@ class Filament:
         "sites",
         "ksize",
         "kmer_spacing",
+        "_adj_prob_table",
         "n_kmer_sites",
         "kmer_sites",
         "_occupied_mask",
@@ -103,6 +104,13 @@ class Filament:
         self.n_kmer_sites                               = self.size - ksize + 1
         self.kmer_sites: NDArray[np.uint32]             = np.arange(self.n_kmer_sites, dtype=np.uint32)
 
+        # Precomputed adj_prob lookup: index = ceil((size - ksize) / 3)
+        # 0.7**i for i in range(max possible power).
+        # Max power = ceil((filament_size) / 3) — generous upper bound.
+        _max_power = (self.size // 3) + 2
+        self._adj_prob_table: list[float] = [0.7 ** i for i in range(_max_power)]
+
+
         # Open / occupied sites
         self._open_sites_mask: NDArray[np.bool_]        = np.zeros(self.n_kmer_sites, dtype=np.bool_)
         self._open_sites: NDArray[np.uint32]            = np.arange(self.n_kmer_sites, dtype=np.uint32)
@@ -116,7 +124,7 @@ class Filament:
         self.location_type: str                         = "cis"
 
         # k-mer index and weights
-        self.kmers_index: dict[str, np.array]           = {}
+        self.kmers_index: dict[str, NDArray]           = {}
         self.kmers_list: list[str] = [
             str.lower(self.sequence[i : i + self.ksize])
             for i in range(self.n_kmer_sites)
@@ -584,12 +592,9 @@ class Filament:
         uid = self._fragment_ids[index]
         fragment = self.fragments[uid]
 
-        # Adapt koff1 depending on the fragment size
-        # every 3bp, the koff1 should decrease by a factor adj_rate
-        # Based on in vitro Qi et al. 2015; this rate is more or less around -30%
-        adj_rate : float = 0.7
-        ajd_power: int = math.ceil((fragment.size - self.ksize) / 3)
-        adj_prob: float = adj_rate ** ajd_power  # in (0, 1]
+        # After — O(1) table lookup, no pow(), no math module call
+        ajd_power: int = (fragment.size - self.ksize + 2) // 3  # ceil without math
+        adj_prob: float = self._adj_prob_table[ajd_power]
 
         rr = random.random()
         if rr >= adj_prob:
@@ -717,7 +722,7 @@ class Filament:
         fragment.donor_bin          = donor_bin
         fragment.donor_start        = donor_start
         fragment.donor_end          = donor_start + self.ksize - 1
-        fragment.donor_bin_key      = f"{donor_chr}:{donor_bin}"
+        fragment.donor_bin_key      = bin_
 
         for donor in donors:
             if donor.is_matched(fragment):
