@@ -4,6 +4,7 @@ import os
 import random
 import warnings
 from datetime import datetime
+from itertools import chain, repeat
 from os.path import join
 from typing import List
 
@@ -53,7 +54,6 @@ class Simu:
         "kre",
         "ksize",
         "mismatch_gap",
-        "mm_rad54",
         "n_hours",
         "n_rad54",
         "n_rdh54",
@@ -132,7 +132,6 @@ class Simu:
         self.seed                   = None
 
         self._seeding(params)
-
 
         self.plot = make_plot
         self.plot_format = dataset["plots"]["format"]
@@ -220,7 +219,8 @@ class Simu:
             with open(bins_file, "w", encoding="utf-8") as f:
                 yaml.dump(bins_data, f, default_flow_style=False)
 
-    def exp_jumping(self, t_start: int, t_end: int):
+
+    def _init_jump_probabilities(self, t_start: int, t_end: int) -> None:
         # Timepoints for the piecewise exponential calibration
         t_points = np.linspace(t_start, t_end, 5, dtype=int)
         p_cis = np.array([0.9, 0.5, 0.3, 0.2, 0.15], dtype=float)
@@ -366,15 +366,15 @@ class Simu:
         )
 
         # --- build a randomized event list ---
-        events: List[str] = (
-                ["kon"]     * n_kon_events +
-                ["koff1"]   * n_koff1_events +
-                ["kdloop"]  * n_kdloop_events +
-                ["kext"]    * n_kext_events +
-                ["koff2"]   * n_koff2_events +
-                ["recomb"]  * n_recomb_events
-        )
-        np.random.shuffle(events)
+        events: list[str] = list(chain(
+            repeat("kon", n_kon_events),
+            repeat("koff1", n_koff1_events),
+            repeat("kdloop", n_kdloop_events),
+            repeat("kext", n_kext_events),
+            repeat("koff2", n_koff2_events),
+            repeat("recomb", n_recomb_events),
+        ))
+        random.shuffle(events)
         return events
 
     def run(self):
@@ -385,17 +385,17 @@ class Simu:
 
         # Turn numpy RuntimeWarnings (overflow, invalid value, divide by zero...)
         # into **real exceptions**:
-        warnings.filterwarnings("error", category=RuntimeWarning)
+        with warnings.catch_warnings():
+            warnings.filterwarnings("error", category=RuntimeWarning)
+            try:
+                return self._run()
 
-        try:
-            return self._run()
-
-        except Exception as e:
-            msg = (
-                f"[SIM CRASH] UID={self.uid} | CELL={self.cell_id} | "
-                f"SEED={self.seed} | RANK={self.rank} | ERROR={type(e).__name__}: {e}"
-            )
-            raise RuntimeError(msg) from e
+            except Exception as e:
+                msg = (
+                    f"[SIM CRASH] UID={self.uid} | CELL={self.cell_id} | "
+                    f"SEED={self.seed} | RANK={self.rank} | ERROR={type(e).__name__}: {e}"
+                )
+                raise RuntimeError(msg) from e
 
     def _run(self):
         """main function to run the simulation"""
@@ -410,18 +410,18 @@ class Simu:
         gamma_r = np.random.gamma(shape=self.gamma_k, scale=self.gamma_theta)
         t_start = min(int(gamma_r), self.n_timepoints)
         t_end = self.n_timepoints
-        self.exp_jumping(0, t_end)
+        self._init_jump_probabilities(0, t_end)
 
         # spent the resection time in the dsb vicinity bin
         self.tracker.mobility[:t_start] = self.filament.current_bin_id
 
         self.filament.update_open_sites_full()
 
-        r_move_array = np.random.rand(t_end - t_start + 1)
-        cis_bins_idx = self.genome.cis_bins_idx
-        n_bins = len(self.bins_names)
+        r_move_array        = np.random.rand(t_end - t_start + 1)
+        cis_bins_idx_set    = set(self.genome.cis_bins_idx)
+        n_bins              = len(self.bins_names)
 
-        valid_cis_bins = np.array(list(set(cis_bins_idx) - set(self.genome.blacklist_bins_idx)), dtype=int)
+        valid_cis_bins = np.array(list(cis_bins_idx_set - set(self.genome.blacklist_bins_idx)), dtype=int)
         valid_all_bins = np.array(list(set(range(n_bins)) - set(self.genome.blacklist_bins_idx)), dtype=int)
 
         # Precompute random moves
@@ -440,7 +440,7 @@ class Simu:
                 current_bin = self.filament.current_bin_id
 
                 # Check if move is trans
-                if new_bin_id not in cis_bins_idx or current_bin not in cis_bins_idx:
+                if new_bin_id not in cis_bins_idx_set or current_bin not in cis_bins_idx_set:
                     self.filament.reset(t=t, tracker=self.tracker, level=self.reset_lvl)
 
                 self.filament.move(int(new_bin_id))
