@@ -58,13 +58,11 @@ class Filament:
         "prot54_locked_sites",
         "prot54_matrix",
         "rad54_3_prime_array",
-        "rad54_3_prime_set",
         "rad54_5_prime_array",
         "rad54_footprint",
         "rad54_matrix",
         "rdh54_3_prime_array",
         "rdh54_5_prime_array",
-        "rdh54_5_prime_set",
         "rdh54_matrix",
         "sequence",
         "sites",
@@ -73,6 +71,7 @@ class Filament:
 
         # --- Private attributes ---
         "_adj_prob_table",
+        "_blocked_counts",
         "_dloop_ids",
         "_dloop_ready",
         "_extending",
@@ -80,6 +79,12 @@ class Filament:
         "_occupied_mask",
         "_open_sites",
         "_open_sites_mask",
+        "_prot54_3_prime_set",
+        '_prot54_5_prime_set',
+        "_rad54_3_prime_set",
+        "_rad54_5_prime_set",
+        "_rdh54_3_prime_set",
+        "_rdh54_5_prime_set",
         "_start_to_end",
     )
 
@@ -115,6 +120,7 @@ class Filament:
 
 
         # Open / occupied sites
+        self._blocked_counts: NDArray[np.uint16]        = np.zeros(self.n_kmer_sites, dtype=np.uint16)
         self._open_sites_mask: NDArray[np.bool_]        = np.zeros(self.n_kmer_sites, dtype=np.bool_)
         self._open_sites: NDArray[np.uint32]            = np.arange(self.n_kmer_sites, dtype=np.uint32)
         self._occupied_mask: NDArray[np.bool_]          = np.zeros(self.n_kmer_sites, dtype=np.bool_)
@@ -169,14 +175,24 @@ class Filament:
         self.rad54_5_prime_array: NDArray[np.uint32]    = np.array([], dtype=np.uint32)
         self.rdh54_3_prime_array: NDArray[np.uint32]    = np.array([], dtype=np.uint32)
         self.rdh54_5_prime_array: NDArray[np.uint32]    = np.array([], dtype=np.uint32)
+
         # Fast membership sets for extension
-        self.rad54_3_prime_set: set[int]                = set()
-        self.rdh54_5_prime_set: set[int]                = set()
+        self._prot54_3_prime_set: set[int]               = set()
+        self._prot54_5_prime_set: set[int]               = set()
+        self._rad54_3_prime_set: set[int]                = set()
+        self._rad54_5_prime_set: set[int]                = set()
+        self._rdh54_3_prime_set: set[int]                = set()
+        self._rdh54_5_prime_set: set[int]                = set()
 
 
     # ------------------------------------------------------------------
-    # Internal helpers for consistent key-list management
+    # Internal helpers
     # ------------------------------------------------------------------
+    def _add_dloop(self, dloop: dl.Dloop) -> None:
+        self.dloops[dloop.start] = dloop
+        self._dloop_ids.add(dloop.start)
+        self.n_dloops += 1
+        self._start_to_end[dloop.start] = dloop.end
 
     def _add_fragment(self, fragment: fg.Fragment) -> None:
         """Register a new fragment in all relevant structures."""
@@ -186,6 +202,51 @@ class Filament:
         self.n_fragments += 1
         self._start_to_end[fragment.start] = fragment.end
 
+    def _add_to_extending(self, uid: int) -> None:
+        if uid not in self._extending:
+            self._extending.add(uid)
+            self.n_extending += 1
+
+    def _block_interval(self, left: int, right: int) -> None:
+        """Increment the blocking counter on [left, right)."""
+        if left >= right:
+            return
+        self._blocked_counts[left:right] += 1
+
+    def _add_to_dloop_ready(self, uid: int) -> None:
+        if uid not in self._dloop_ready:
+            self._dloop_ready.add(uid)
+            self.n_dloop_ready += 1
+
+    def _get_blocked_interval(self, start: int, end: int) -> tuple[int, int]:
+        """
+        Return the half-open blocked interval [left, right) induced by a fragment
+        or a D-loop.
+
+        Blocking semantics are intentionally identical to update_open_sites_full():
+          - 5' side  : ksize - 1 + kmer_spacing
+          - body     : [start, end]
+          - 3' side  : kmer_spacing
+        """
+        pad5 = (self.ksize - 1) + self.kmer_spacing
+        pad3 = self.kmer_spacing
+
+        left = start - pad5
+        if left < 0:
+            left = 0
+
+        right = end + pad3 + 1
+        if right > self.n_kmer_sites:
+            right = self.n_kmer_sites
+
+        return left, right
+
+    def _refresh_open_sites_from_counts(self) -> None:
+        """Refresh boolean masks and the flat list of open k-mer sites."""
+        np.greater(self._blocked_counts, 0, out=self._occupied_mask)
+        np.equal(self._blocked_counts, 0, out=self._open_sites_mask)
+        self._open_sites = self.kmer_sites[self._open_sites_mask]
+
     def _remove_fragment(self, uid: int) -> fg.Fragment:
         """Unregister a fragment; returns the removed object."""
         frag = self.fragments.pop(uid)
@@ -194,31 +255,15 @@ class Filament:
         self._start_to_end.pop(frag.start)
         return frag
 
-    def _add_to_extending(self, uid: int) -> None:
-        if uid not in self._extending:
-            self._extending.add(uid)
-            self.n_extending += 1
-
-    def _remove_from_extending(self, uid: int) -> None:
-        if uid in self._extending:
-            self._extending.discard(uid)
-            self.n_extending -= 1
-
-    def _add_to_dloop_ready(self, uid: int) -> None:
-        if uid not in self._dloop_ready:
-            self._dloop_ready.add(uid)
-            self.n_dloop_ready += 1
-
     def _remove_from_dloop_ready(self, uid: int) -> None:
         if uid in self._dloop_ready:
             self._dloop_ready.discard(uid)
             self.n_dloop_ready -= 1
 
-    def _add_dloop(self, dloop: dl.Dloop) -> None:
-        self.dloops[dloop.start] = dloop
-        self._dloop_ids.add(dloop.start)
-        self.n_dloops += 1
-        self._start_to_end[dloop.start] = dloop.end
+    def _remove_from_extending(self, uid: int) -> None:
+        if uid in self._extending:
+            self._extending.discard(uid)
+            self.n_extending -= 1
 
     def _remove_dloop_by_start(self, start: int) -> dl.Dloop:
         dlp = self.dloops.pop(start)
@@ -227,9 +272,23 @@ class Filament:
         self._start_to_end.pop(start)
         return dlp
 
+    def _unblock_interval(self, left: int, right: int) -> None:
+        """Decrement the blocking counter on [left, right)."""
+        if left >= right:
+            return
+
+        view = self._blocked_counts[left:right]
+        if np.any(view == 0):
+            raise RuntimeError(
+                f"Attempted to unblock an already-free interval [{left}, {right}). "
+                "Occupancy bookkeeping is inconsistent."
+            )
+        view -= 1
+
 
     # ------------------------------------------------------------------
-
+    # Core dynamics
+    # ------------------------------------------------------------------
 
     def dloop_disruption(self, t: int, tracker: tr.Tracker) -> None:
         """Disrupt a D-loop on the filament"""
@@ -254,7 +313,7 @@ class Filament:
         tracker.dloops[dloop.uid]["period"] = t - t0 + 1
 
         self._remove_dloop_by_start(dloop.start)
-        self.update_open_sites_full()
+        self.update_open_sites_free(dloop.start, dloop.end)
 
 
     def dloop_formation(
@@ -351,14 +410,12 @@ class Filament:
         # Remove all the fragments that have been ditched by the dloop formation and Rad54 translocation
         # and removed the fragment transformed into the new dloop
         roadblock_end = new_dloop.end
-        to_remove = [
-            f_uid for f_uid, frag in self.fragments.items()
-            if roadblock <= f_uid < roadblock_end
-        ]
 
-        for f_uid in to_remove:
+        for f_uid in [
+            uid for uid, frag in self.fragments.items()
+            if roadblock <= frag.start < new_dloop.end
+        ]:
             frag = self.fragments[f_uid]
-
             tracker.trajectories["n_fragments"][t] -= 1
             tracker.trajectories["n_bp_associated"][t] -= frag.size
             if frag.donor_name != "H":
@@ -366,17 +423,14 @@ class Filament:
                 tracker.trajectories["n_bp_homologous"][t] -= frag.size
             else:
                 tracker.trajectories["n_bp_heterologous"][t] -= frag.size
-
             self._remove_from_extending(f_uid)
             self._remove_from_dloop_ready(f_uid)
             self._remove_fragment(f_uid)
 
-        # Add the new dloop
+        # final updates to register the new dloop and update the occupancy
         self._add_dloop(new_dloop)
         tracker.counter["n_kdloop"] += 1
-
-        # update the open sites
-        self.update_open_sites_lite(new_dloop.start, new_dloop.end)
+        self.update_open_sites_full()
 
     def extension_rad51(
         self,
@@ -395,8 +449,8 @@ class Filament:
         donor_seq               = genome.chr_sequences[fragment.donor_chr][fragment.donor_strand]
         donor_chr_seq_size      = len(donor_seq)
 
-        rdh54_5_prime: set[int] = self.rdh54_5_prime_set
-        rad54_3_prime: set[int] = self.rad54_3_prime_set
+        rdh54_5_prime: set[int] = self._rdh54_5_prime_set
+        rad54_3_prime: set[int] = self._rad54_3_prime_set
 
         fragment_pos : int      = fragment.end
         donor_pos : int         = fragment.donor_end
@@ -521,8 +575,10 @@ class Filament:
         )
 
         if fragment.size > fragment_initial_size:
-            self._start_to_end[fragment.start] = fragment.end
-            self.update_open_sites_lite(fragment.start, fragment.end)
+            old_end = fragment.start + fragment_initial_size - 1
+            new_end = fragment.end
+            self._start_to_end[fragment.start] = new_end
+            self.update_open_sites_on_extension(fragment.start, old_end, new_end)
 
         if fragment.edge == "rad54":
             self._remove_from_extending(fragment.uid)
@@ -578,7 +634,6 @@ class Filament:
 
         return dloop_start, roadblock_pos, roadblock_type
 
-
     def fragment_disruption(
             self,
             t: int,
@@ -617,7 +672,7 @@ class Filament:
         self._remove_from_dloop_ready(fragment.uid)
         self._remove_fragment(fragment.uid)
 
-        self.update_open_sites_full()
+        self.update_open_sites_free(fragment.start, fragment.end)
 
 
     def get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
@@ -750,7 +805,7 @@ class Filament:
         self._add_to_extending(fragment.uid)
 
         # update the open sites
-        self.update_open_sites_lite(fragment.start, fragment.end)
+        self.update_open_sites_fill(fragment.start, fragment.end)
 
     def move(self, new_bin_id: int) -> None:
         """
@@ -769,8 +824,7 @@ class Filament:
         self.viewpoint = self.hicmap[new_bin_id, :]
 
         # Recompute k-mer weights and cumulative matrix for the new viewpoint
-        self._update_kmer_probabilities_full()
-
+        self.update_kmer_probabilities_full()
 
     def place_prot54(self, n_rad54: int, n_rdh54: int, rad54_footprint: int):
         """
@@ -797,7 +851,7 @@ class Filament:
             return
 
         occupied_positions: set[int] = set()
-        positions_int16: NDArray[np.int16] = np.zeros((to_place, self.rad54_footprint), dtype=np.int16)
+        positions_int32 = np.zeros((to_place, self.rad54_footprint), dtype=np.int32)
 
         # set a maximum time for the loop (in seconds)
         max_loop_time = 10
@@ -810,7 +864,7 @@ class Filament:
             end_index = start_index + self.rad54_footprint
             new_positions = np.arange(start_index, end_index)
             if not occupied_positions.intersection(new_positions):
-                positions_int16[current_prot_id] = new_positions
+                positions_int32[current_prot_id] = new_positions
                 occupied_positions.update(new_positions)
                 current_prot_id += 1
 
@@ -821,12 +875,12 @@ class Filament:
             # Determine how many of each protein type to place
             nb_placed = current_prot_id
             nb_rad54_placed = int(nb_placed * percent_rad54)
-            positions_int16 = positions_int16[:nb_placed, :]
+            positions_int32 = positions_int32[:nb_placed, :]
 
         else:
             nb_rad54_placed = self.n_rad54
 
-        positions_uint32 = positions_int16.astype(np.uint32)
+        positions_uint32 = positions_int32.astype(np.uint32)
         rad54_positions = positions_uint32[:nb_rad54_placed, :]
         rdh54_positions = positions_uint32[nb_rad54_placed:, :]
 
@@ -846,21 +900,28 @@ class Filament:
         self.rad54_5_prime_array = rad54_positions[:, 0]
         self.rdh54_5_prime_array = rdh54_positions[:, 0]
 
-        self.rad54_3_prime_set = set(int(x) for x in self.rad54_3_prime_array)
-        self.rdh54_5_prime_set = set(int(x) for x in self.rdh54_5_prime_array)
+        self._prot54_5_prime_set = set(int(x) for x in self.prot54_5_prime_array)
+        self._prot54_3_prime_set = set(int(x) for x in self.prot54_3_prime_array)
+        self._rad54_5_prime_set  = set(int(x) for x in self.rad54_5_prime_array)
+        self._rad54_3_prime_set  = set(int(x) for x in self.rad54_3_prime_array)
+        self._rdh54_5_prime_set  = set(int(x) for x in self.rdh54_5_prime_array)
+        self._rdh54_3_prime_set  = set(int(x) for x in self.rdh54_3_prime_array)
 
-        locked_sites: set[int] = set(positions_int16.ravel())
+        locked_sites: set[int] = set(positions_int32.ravel())
         n = self.ksize - 1
-        for p in positions_int16[:, 0]:
+        for p in positions_int32[:, 0]:
             for j in range(p - n, p):
                 locked_sites.add(j)
 
-        for p in positions_int16[:, -1]:
+        for p in positions_int32[:, -1]:
             for j in range(p, p + 1):
                 locked_sites.add(j)
 
-        locked_sites = locked_sites.intersection(set(self.kmer_sites))
-        self.prot54_locked_sites = np.sort(np.array(list(locked_sites), dtype=np.uint32))
+        locked_arr = np.fromiter(locked_sites, dtype=np.int32)
+        locked_arr = locked_arr[(locked_arr >= 0) & (locked_arr < self.n_kmer_sites)]
+        self.prot54_locked_sites = np.sort(locked_arr.astype(np.uint32))
+
+        self.update_open_sites_full()
 
     def recombine(
             self,
@@ -1016,9 +1077,33 @@ class Filament:
             self.kmers_x_hic_proba = np.empty(n_kmer, dtype=np.float64)
 
         # Compute initial k-mer probabilities for this viewpoint
-        self._update_kmer_probabilities_full()
+        self.update_kmer_probabilities_full()
 
-    def _update_kmer_probabilities_full(self) -> None:
+    def set_kmers(self, kmerus: NpzFile):
+        """Set the kmers attributes of the filament"""
+        kmer_arrays = [kmerus[kmer] for kmer in self.kmers_list]
+        self.kmers_tot_occ = np.array([arr.shape[0] for arr in kmer_arrays], dtype=int)
+        self.kmers_index = {
+            kmer: arr for kmer, arr in zip(self.kmers_list, kmer_arrays)
+        }
+        all_keys = ["".join(k) for k in product("atcg", repeat=self.ksize)]
+        all_keys.sort()
+        kmer2index = {kmer: i for i, kmer in enumerate(all_keys)}
+        submatrix_index = np.array([kmer2index[kmer] for kmer in self.kmers_list])
+        self.kmers_occ_freq_matrix = kmerus["matrix"][submatrix_index]
+
+    def set_occupancy(self, n_timepoints: int, every: int):
+        """Set the occupancy attribute of the filament"""
+        self.occupancy = tr.Occupancy(
+            n_tp=n_timepoints, capture=every, flt_size=self.size, flt_name=self.name
+        )
+
+
+    # ------------------------------------------
+    # Updater methods
+    # ------------------------------------------
+
+    def update_kmer_probabilities_full(self) -> None:
         """
         Update k-mer probabilities for the current viewpoint using the full 2D cumsum strategy.
 
@@ -1053,77 +1138,66 @@ class Filament:
             if n_kmer > 0:
                 self.kmers_x_hic_proba[:] = 1.0 / n_kmer
 
-    def set_kmers(self, kmerus: NpzFile):
-        """Set the kmers attributes of the filament"""
-        kmer_arrays = [kmerus[kmer] for kmer in self.kmers_list]
-        self.kmers_tot_occ = np.array([arr.shape[0] for arr in kmer_arrays], dtype=int)
-        self.kmers_index = {
-            kmer: arr for kmer, arr in zip(self.kmers_list, kmer_arrays)
-        }
-        all_keys = ["".join(k) for k in product("atcg", repeat=self.ksize)]
-        all_keys.sort()
-        kmer2index = {kmer: i for i, kmer in enumerate(all_keys)}
-        submatrix_index = np.array([kmer2index[kmer] for kmer in self.kmers_list])
-        self.kmers_occ_freq_matrix = kmerus["matrix"][submatrix_index]
-
-    def set_occupancy(self, n_timepoints: int, every: int):
-        """Set the occupancy attribute of the filament"""
-        self.occupancy = tr.Occupancy(
-            n_tp=n_timepoints, capture=every, flt_size=self.size, flt_name=self.name
-        )
-
-    def update_open_sites_full(self):
+    def update_open_sites_fill(self, start: int, end: int) -> None:
         """
-        Find open sites on the filament.
-        An open site is a site that is neither occupied
-        by a protein nor a fragment nor a D-loop.
+        Register a newly occupied segment (fragment or D-loop).
         """
+        left, right = self._get_blocked_interval(start, end)
+        self._block_interval(left, right)
+        self._refresh_open_sites_from_counts()
 
-        if self._start_to_end:
-            starts_array = np.array(list(self._start_to_end.keys()), dtype=np.int16)
-            ends_array = np.array(list(self._start_to_end.values()), dtype=np.int16)
-        else:
-            starts_array = np.array([], dtype=np.int16)
-            ends_array = np.array([], dtype=np.int16)
+    def update_open_sites_free(self, start: int, end: int) -> None:
+        """
+        Unregister a previously occupied segment (fragment or D-loop).
+        """
+        left, right = self._get_blocked_interval(start, end)
+        self._unblock_interval(left, right)
+        self._refresh_open_sites_from_counts()
 
-        # n : spacing required between two fragments to avoid overlapping on 5' end
-        n = self.ksize - 1
-        s = self.kmer_spacing
+    def update_open_sites_full(self) -> None:
+        """
+        Rebuild the blocking state from scratch.
 
-        # occupancy : bool
-        #   False / 0 -> free
-        #   True / 1 -> occupied
+        This method is exact and should be used for:
+          - initialization
+          - reset
+          - debugging / validation
 
-        occupancy = self._occupied_mask
-        occupancy[:] = False  # réinitialisation in-place
+        Incremental operations should use update_open_sites_fill() and
+        update_open_sites_free().
+        """
+        counts = self._blocked_counts
+        counts[:] = 0
 
-        # lock prot54 sites
+        # Static Prot54/Rdh54 locks
         if self.prot54_locked_sites.size > 0:
-            occupancy[self.prot54_locked_sites] = True
+            counts[self.prot54_locked_sites] += 1
 
-        if starts_array.size:
-            adjusted_starts = np.maximum(starts_array - n, 0)
-            adjusted_ends = np.minimum(ends_array + s + 1, self.n_kmer_sites)
-            for start, end in zip(adjusted_starts, adjusted_ends):
-                occupancy[start:end] = True
+        # Dynamic fragment / D-loop intervals
+        for start, end in self._start_to_end.items():
+            left, right = self._get_blocked_interval(start, end)
+            counts[left:right] += 1
 
-        # open = NOT occupied (in-place pour le mask)
-        np.logical_not(occupancy, out=self._open_sites_mask)
-        self._open_sites = self.kmer_sites[self._open_sites_mask]
+        self._refresh_open_sites_from_counts()
 
-    def update_open_sites_lite(self, start: int, end: int):
+    def update_open_sites_on_extension(self, start: int, old_end: int, new_end: int) -> None:
         """
-        Update the open sites on the filament after a new fragment or D-loop is added.
-        This method is faster than `update_open_sites_full` as it only updates the open sites
-        around the new fragment or D-loop positions.
-        """
-        n = self.ksize - 1
-        s = self.kmer_spacing
-        adjusted_start = max(start - n, 0)
-        adjusted_end = min(end + s + 1, self.n_kmer_sites)
+        Incrementally update open sites after a pure 3' extension of an existing
+        fragment. Only the newly blocked suffix is added.
 
-        self._open_sites_mask[adjusted_start:adjusted_end] = False
-        self._open_sites = self.kmer_sites[self._open_sites_mask]
+        Assumptions:
+          - start is unchanged
+          - new_end >= old_end
+        """
+        if new_end <= old_end:
+            return
+
+        _, old_right = self._get_blocked_interval(start, old_end)
+        _, new_right = self._get_blocked_interval(start, new_end)
+
+        if new_right > old_right:
+            self._block_interval(old_right, new_right)
+            self._refresh_open_sites_from_counts()
 
     def update_records(
         self,
