@@ -76,6 +76,8 @@ class Filament:
         "_dloop_ready",
         "_extending",
         "_fragment_ids",
+        "_kcw_buf",
+        "_kw_buf",
         "_open_sites",
         "_open_sites_mask",
         "_prot54_3_prime_set",
@@ -148,6 +150,10 @@ class Filament:
         self.kmers_x_hic_matrix: NDArray[np.float64]     = np.array([], dtype=np.float64)
         self.kmers_x_hic_matrix_cum: NDArray[np.float64] = np.array([], dtype=np.float64)
         self.kmers_x_hic_proba: NDArray[np.float64]      = np.zeros(self.n_kmer_sites, dtype=np.float64)
+
+        # Creating bugger to prevent express of pre allocation during each call of kmer sampling
+        self._kw_buf: NDArray[np.float64] = np.empty(self.n_kmer_sites, dtype=np.float64)
+        self._kcw_buf: NDArray[np.float64] = np.empty(self.n_kmer_sites, dtype=np.float64)
 
         # Fragments / D-loops
         self._fragment_ids: IndexedSet                  = IndexedSet()
@@ -732,14 +738,18 @@ class Filament:
             return
 
         # --- 1) Choose which k-mer to use, restricted to open sites ---
-        kmers_weights = self.kmers_x_hic_proba[open_sites]
-        if kmers_weights.size == 0 or kmers_weights.sum() <= 0.0:
+        # --- 1) Choose which k-mer to use, restricted to open sites ---
+        n_open = open_sites.size
+        kw = self._kw_buf[:n_open]
+        kc = self._kcw_buf[:n_open]
+
+        np.take(self.kmers_x_hic_proba, open_sites, out=kw)
+        if kw.sum() <= 0.0:
             return
 
-        kmers_cumu_weights = np.cumsum(kmers_weights)
-        x1 = random.random() * kmers_cumu_weights[-1]
-        idx = np.searchsorted(kmers_cumu_weights, x1, side="right")
-        idx = min(int(idx), open_sites.size - 1)
+        np.cumsum(kw, out=kc)
+        x1 = random.random() * kc[-1]
+        idx = min(int(np.searchsorted(kc, x1, side="right")), n_open - 1)
         match = int(open_sites[idx])
         kmer = self.kmers_list[match]
 
