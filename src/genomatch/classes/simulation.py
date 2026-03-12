@@ -54,7 +54,7 @@ class Simu:
         "ksize",
         "ktrans_t",
         "location",
-        "mismatch_gap",
+        "mm_gap",
         "n_hours",
         "n_rad54",
         "n_rdh54",
@@ -64,7 +64,7 @@ class Simu:
         "plot_format",
         "plot_types",
         "plots_dir",
-        "rad54_footprint",
+        "rad54_fp",
         "rank",
         "records_dir",
         "reset_lvl",
@@ -122,12 +122,12 @@ class Simu:
         self.kjump                  = float(params["kjump"])
         self.koff1                  = float(params["koff1"])
         self.koff2                  = float(params["koff2"])
-        self.mismatch_gap           = int(params["mismatch_gap"])
+        self.mm_gap                 = int(params["mm_gap"])
         self.n_hours                = int(params["n_hours"])
         self.n_rad54                = int(params["n_rad54"])
         self.n_rdh54                = int(params["n_rdh54"])
         self.n_timepoints           = int(params["n_timepoints"])
-        self.rad54_footprint        = int(params["rad54_footprint"])
+        self.rad54_fp               = int(params["rad54_fp"])
         self.kcis_t                 = np.zeros(self.n_timepoints, dtype=float)
         self.ktrans_t               = np.zeros(self.n_timepoints, dtype=float)
         self.reset_lvl              = int(params["reset_lvl"])
@@ -178,7 +178,7 @@ class Simu:
         self.filament.place_prot54(
             n_rad54=self.n_rad54,
             n_rdh54=self.n_rdh54,
-            rad54_footprint=self.rad54_footprint,
+            rad54_footprint=self.rad54_fp,
         )
 
         # genome setting cis / trans bins according to
@@ -456,7 +456,7 @@ class Simu:
                         genome=self.genome,
                         t=t,
                         tracker=self.tracker,
-                        mismatch_gap=self.mismatch_gap
+                        mismatch_gap=self.mm_gap
                     )
 
                 elif ev == "kext":
@@ -464,7 +464,7 @@ class Simu:
                         genome=self.genome,
                         t=t,
                         tracker=self.tracker,
-                        mismatch_gap=self.mismatch_gap
+                        mismatch_gap=self.mm_gap
                     )
 
                 elif ev == "koff2":

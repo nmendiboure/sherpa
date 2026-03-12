@@ -432,13 +432,16 @@ def prepare_simulation_data(args):
     )
 
     # Creating filament
-    flt_conf = yaml_data["filament"]
-    flt_name, flt_sequence = flt_conf["name"], flt_conf["sequence"]
-    dsb_chr, dsb_pos = flt_conf["dsb_pos"].split(":")
-    dsb_bin = dsb_chr + ":" + str(int(dsb_pos) // binning * binning)
-    dsb_bin_idx = genome.bins_to_idx[dsb_bin]
-
-    filament: fl.Filament = fl.Filament(name=flt_name, sequence=flt_sequence, ksize=ksize)
+    flt_conf                = yaml_data["filament"]
+    flt_name, flt_sequence  = flt_conf["name"], flt_conf["sequence"]
+    dsb_chr, dsb_pos        = flt_conf["dsb_pos"].split(":")
+    dsb_bin                 = dsb_chr + ":" + str(int(dsb_pos) // binning * binning)
+    dsb_bin_idx             = genome.bins_to_idx[dsb_bin]
+    kmer_spacing            = yaml_data["parameters"]["kmer_spacing"]
+    koff1_adj               = yaml_data["parameters"]["koff1_adj"]
+    filament: fl.Filament = fl.Filament(
+        name=flt_name, sequence=flt_sequence, ksize=ksize, kmer_spacing=kmer_spacing, koff1_adj=koff1_adj
+    )
     filament.set_kmers(kmerus)
     filament.set_dsb(dsb_bin_idx=dsb_bin_idx, hicmat=hicmap)
 

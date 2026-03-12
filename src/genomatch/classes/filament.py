@@ -99,24 +99,31 @@ class Filament:
     @classmethod
     def default(cls):
         """Default constructor"""
-        return cls(name="", sequence="", ksize=0)
+        return cls(name="", sequence="", ksize=0, kmer_spacing=0, koff1_adj=0.0)
 
-    def __init__(self, name: str, sequence: str, ksize: int) -> None:
+    def __init__(
+            self,
+            name: str,
+            sequence: str,
+            ksize: int,
+            kmer_spacing: int,
+            koff1_adj: float
+    ) -> None:
 
         self.name: str                                  = name
         self.sequence: str                              = sequence.lower()
         self.size: int                                  = len(sequence)
         self.sites: NDArray[np.uint32]                  = np.arange(self.size, dtype=np.uint32)
         self.ksize: int                                 = ksize
-        self.kmer_spacing: int                          = RAD51_SIZE_NT - self.ksize % RAD51_SIZE_NT
+        self.kmer_spacing: int                          = kmer_spacing
         self.n_kmer_sites                               = self.size - ksize + 1
         self.kmer_sites: NDArray[np.uint32]             = np.arange(self.n_kmer_sites, dtype=np.uint32)
 
         # Precomputed adj_prob lookup: index = ceil((size - ksize) / 3)
-        # 0.7**i for i in range(max possible power).
+        # koff1_adj **i for i in range(max possible power).
         # Max power = ceil((filament_size) / 3) — generous upper bound.
         _max_power = (self.size // 3) + 2
-        self._adj_prob_table: list[float] = [0.7 ** i for i in range(_max_power)]
+        self._adj_prob_table: list[float] = [koff1_adj ** i for i in range(_max_power)]
 
 
         # Open / occupied sites
@@ -332,7 +339,6 @@ class Filament:
 
         fragment_id = self._dloop_ready[index]
         fragment = self.fragments[fragment_id]
-
 
         # We create a new dloop from the fragment
         # rad54 translocation toward a roadblock
