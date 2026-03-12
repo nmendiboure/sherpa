@@ -76,7 +76,6 @@ class Filament:
         "_dloop_ready",
         "_extending",
         "_fragment_ids",
-        "_occupied_mask",
         "_open_sites",
         "_open_sites_mask",
         "_prot54_3_prime_set",
@@ -130,7 +129,6 @@ class Filament:
         self._blocked_counts: NDArray[np.uint16]        = np.zeros(self.n_kmer_sites, dtype=np.uint16)
         self._open_sites_mask: NDArray[np.bool_]        = np.zeros(self.n_kmer_sites, dtype=np.bool_)
         self._open_sites: NDArray[np.uint32]            = np.arange(self.n_kmer_sites, dtype=np.uint32)
-        self._occupied_mask: NDArray[np.bool_]          = np.zeros(self.n_kmer_sites, dtype=np.bool_)
 
         # Hi-C map and viewpoint
         self.hicmap: NDArray[np.float64]                = np.zeros((0, 0), dtype=np.float64)
@@ -250,7 +248,6 @@ class Filament:
 
     def _refresh_open_sites_from_counts(self) -> None:
         """Refresh boolean masks and the flat list of open k-mer sites."""
-        np.greater(self._blocked_counts, 0, out=self._occupied_mask)
         np.equal(self._blocked_counts, 0, out=self._open_sites_mask)
         self._open_sites = self.kmer_sites[self._open_sites_mask]
 
