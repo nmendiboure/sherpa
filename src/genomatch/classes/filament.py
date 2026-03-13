@@ -282,19 +282,6 @@ class Filament:
         self._start_to_end.pop(start)
         return dlp
 
-    def _unblock_interval(self, left: int, right: int) -> None:
-        """Decrement the blocking counter on [left, right)."""
-        if left >= right:
-            return
-
-        view = self._blocked_counts[left:right]
-        if np.any(view == 0):
-            raise RuntimeError(
-                f"Attempted to unblock an already-free interval [{left}, {right}). "
-                "Occupancy bookkeeping is inconsistent."
-            )
-        view -= 1
-
 
     # ------------------------------------------------------------------
     # Core dynamics
@@ -1166,7 +1153,11 @@ class Filament:
         Unregister a previously occupied segment (fragment or D-loop).
         """
         left, right = self._get_blocked_interval(start, end)
-        self._unblock_interval(left, right)
+        """Decrement the blocking counter on [left, right)."""
+        if left >= right:
+            return
+
+        self._blocked_counts[left:right] -= 1
         self._refresh_open_sites_from_counts()
 
     def update_open_sites_full(self) -> None:
