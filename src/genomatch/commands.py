@@ -14,6 +14,7 @@ import pandas as pd
 import yaml
 from docopt import docopt
 from mpi4py import MPI
+from numba.np.npdatetime import number_times_timedelta
 from numpy.lib.npyio import NpzFile
 from scipy.stats import qmc
 
@@ -423,7 +424,7 @@ def prepare_simulation_data(args):
     print("[CMD] :: [INFO ] : Binning size:", binning, flush=True)
 
     kmerus: NpzFile = np.load(path_to_kmerus, allow_pickle=True)
-    hicmap: np.array(float) = kmerus["hic"]
+    hicmap: np.ndarray = kmerus["hic"]
     zero_contacts_bins: list[int] = list(np.where(np.all(hicmap == 0., axis=0))[0])
 
     # Creating genome
@@ -437,16 +438,30 @@ def prepare_simulation_data(args):
     dsb_chr, dsb_pos        = flt_conf["dsb_pos"].split(":")
     dsb_bin                 = dsb_chr + ":" + str(int(dsb_pos) // binning * binning)
     dsb_bin_idx             = genome.bins_to_idx[dsb_bin]
-    kmer_spacing            = yaml_data["parameters"]["kmer_spacing"]
-    koff1_adj               = yaml_data["parameters"]["koff1_adj"]
+
+    params                  = yaml_data["parameters"]
+    n_timepoints            = params["n_timepoints"]
+    capture_every           = params["capture_every"]
+    kmer_spacing            = params["kmer_spacing"]
+    koff1_adj               = params["koff1_adj"]
+
     filament: fl.Filament = fl.Filament(
-        name=flt_name, sequence=flt_sequence, ksize=ksize, kmer_spacing=kmer_spacing, koff1_adj=koff1_adj
+        name=flt_name,
+        sequence=flt_sequence,
+        ksize=ksize,
+        kmer_spacing=kmer_spacing,
+        koff1_adj=koff1_adj,
+        n_timepoints=n_timepoints,
+        capture_every=capture_every,
     )
 
-    filament.set_kmers(
-        kmerus, plot_path=join(path_to_batch, f"{flt_name}_kmers_distribution.pdf")
+    filament.setup_shared_data(
+        kmerus=kmerus,
+        hicmap=hicmap,
+        dsb_bin_id=dsb_bin_idx,
+        plot_path=join(path_to_batch, f"{flt_name}_kmers_distribution.pdf"),
     )
-    filament.set_dsb(dsb_bin_idx=dsb_bin_idx, hicmat=hicmap)
+    filament.freeze_shared_arrays()
 
     # Creating donor(s)
     donors: list[dn.Donor] = []
