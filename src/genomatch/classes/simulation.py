@@ -1,5 +1,4 @@
 """ Simulation class for the simulation of the homology search process """
-import copy
 import os
 import random
 import warnings
@@ -94,7 +93,7 @@ class Simu:
         self.rank                   = rank
         self.verbose                = verbose
 
-        self.filament: fl.Filament  = copy.deepcopy(filament)
+        self.filament: fl.Filament  = filament.spawn_replicate()
         self.genome: gn.Genome      = genome
         self.tracker: tr.Tracker    = tr.Tracker.default()
         self.donors: list[dn.Donor] = donors
@@ -171,10 +170,7 @@ class Simu:
             self.donor_to_idx[d.name] = ii_d
             self.idx_to_donor[ii_d] = d.name
 
-        # filament
-        self.filament.set_occupancy(
-            n_timepoints=self.n_timepoints, every=self.capture_every
-        )
+        # filament place Rad54 & Rdh54
         self.filament.place_prot54(
             n_rad54=self.n_rad54,
             n_rdh54=self.n_rdh54,

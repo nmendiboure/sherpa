@@ -3,6 +3,7 @@
 import random
 import time
 from itertools import product
+from typing import Final, Mapping
 
 import numpy as np
 from numpy.lib.npyio import NpzFile
@@ -13,7 +14,7 @@ import genomatch.classes.donor as dn
 import genomatch.classes.fragment as fg
 import genomatch.classes.genome as gn
 import genomatch.classes.tracker as tr
-
+import genomatch.classes.occupancy as oc
 from genomatch.classes.indexset import IndexedSet
 from genomatch.plot import plot_kmers_distribution
 
@@ -22,178 +23,402 @@ DEFAULT_HEIGHT  = 1080
 RAD51_SIZE_NT   = 3
 
 
+UInt32Array = NDArray[np.uint32]
+UInt16Array = NDArray[np.uint16]
+BoolArray   = NDArray[np.bool_]
+FloatArray  = NDArray[np.float64]
+
+
 class Filament:
     """Filament class"""
 
-    __slots__ = (
 
-        # --- Public attributes ---
-        "current_bin_id",
-        "dsb_bin_id",
-        "dloops",
-        "fragments",
-        "hicmap",
-        "kmer_sites",
+    __slots__ = (
+        # =====================================================================
+        # Public shared / template data
+        # =====================================================================
+        "name",
+        "sequence",
+        "size",
+        "ksize",
         "kmer_spacing",
-        "kmers_index",
+        "n_kmer_sites",
+        "sites",
+        "kmer_sites",
         "kmers_list",
+        "kmers_index",
         "kmers_occ_freq_matrix",
+        "hicmap",
+        "dsb_bin_id",
+
+        # =====================================================================
+        # Public per-replicate mutable state
+        # =====================================================================
+        "current_bin_id",
+        "viewpoint",
+        "location_type",
+
         "kmers_x_hic_matrix",
         "kmers_x_hic_matrix_cum",
         "kmers_x_hic_proba",
-        "ksize",
-        "location_type",
-        "n_dloops",
-        "n_dloop_ready",
-        "n_extending",
+
+        "fragments",
+        "dloops",
         "n_fragments",
-        "n_kmer_sites",
+        "n_dloops",
+        "n_extending",
+        "n_dloop_ready",
+
+        "occupancy",
+
         "n_rad54",
         "n_rdh54",
-        "name",
-        "occupancy",
-        "prot54_3_prime_array",
-        "prot54_5_prime_array",
+        "rad54_footprint",
         "prot54_locked_sites",
         "prot54_matrix",
+        "rad54_matrix",
+        "rdh54_matrix",
+        "prot54_3_prime_array",
+        "prot54_5_prime_array",
         "rad54_3_prime_array",
         "rad54_5_prime_array",
-        "rad54_footprint",
-        "rad54_matrix",
         "rdh54_3_prime_array",
         "rdh54_5_prime_array",
-        "rdh54_matrix",
-        "sequence",
-        "sites",
-        "size",
-        "viewpoint",
 
-        # --- Private attributes ---
+        # =====================================================================
+        # Private shared / config
+        # =====================================================================
+        "_n_timepoints",
+        "_capture_every",
+        "_koff1_adj",
         "_adj_prob_table",
+
+        # =====================================================================
+        # Private per-replicate mutable helpers
+        # =====================================================================
         "_blocked_counts",
-        "_dloop_ids",
-        "_dloop_ready",
-        "_extending",
-        "_fragment_ids",
-        "_kcw_buf",
-        "_kw_buf",
-        "_open_sites",
         "_open_sites_mask",
+        "_open_sites",
+
+        "_kw_buf",
+        "_kcw_buf",
+
+        "_fragment_ids",
+        "_dloop_ids",
+        "_start_to_end",
+        "_extending",
+        "_dloop_ready",
+
         "_prot54_3_prime_set",
-        '_prot54_5_prime_set',
+        "_prot54_5_prime_set",
         "_rad54_3_prime_set",
         "_rad54_5_prime_set",
         "_rdh54_3_prime_set",
         "_rdh54_5_prime_set",
-        "_start_to_end",
     )
 
     # Occupancy mapping for visualization: (open, occupied) -> color index
-    _OCCUPANCY_MAPPING: dict[tuple, int] = {
-            (False, False): 1,
-            (True, False): 2,
-            (False, True): 3,
-            (True, True): 4,
+    _OCCUPANCY_MAPPING: Final[dict[tuple[bool, bool], int]] = {
+        (False, False): 1,
+        (True,  False): 2,
+        (False, True):  3,
+        (True,  True):  4,
     }
 
-    @classmethod
-    def default(cls):
-        """Default constructor"""
-        return cls(name="", sequence="", ksize=0, kmer_spacing=0, koff1_adj=0.0)
+    # -------------------------------------------------------------------------
+    # Main constructor
+    # -------------------------------------------------------------------------
 
     def __init__(
-            self,
-            name: str,
-            sequence: str,
-            ksize: int,
-            kmer_spacing: int,
-            koff1_adj: float
+        self,
+        name: str,
+        sequence: str,
+        ksize: int,
+        kmer_spacing: int,
+        koff1_adj: float,
+        n_timepoints: int,
+        capture_every: int,
     ) -> None:
+        """
+        Build a new filament template + runtime instance.
 
-        self.name: str                                  = name
-        self.sequence: str                              = sequence.lower()
-        self.size: int                                  = len(sequence)
-        self.sites: NDArray[np.uint32]                  = np.arange(self.size, dtype=np.uint32)
-        self.ksize: int                                 = ksize
-        self.kmer_spacing: int                          = kmer_spacing
-        self.n_kmer_sites                               = self.size - ksize + 1
-        self.kmer_sites: NDArray[np.uint32]             = np.arange(self.n_kmer_sites, dtype=np.uint32)
+        This constructor is appropriate for the initial object.
+        Replicates should later be created with `spawn_replicate()`.
+        """
 
-        # Precomputed adj_prob lookup: index = ceil((size - ksize) / 3)
-        # koff1_adj **i for i in range(max possible power).
-        # Max power = ceil((filament_size) / 3) — generous upper bound.
-        _max_power = (self.size // 3) + 2
-        self._adj_prob_table: list[float] = [koff1_adj ** i for i in range(_max_power)]
+        # =====================================================================
+        # Public shared / template data
+        # =====================================================================
+        self.name: str = name
+        self.sequence: str = sequence.lower()
+        self.size: int = len(self.sequence)
 
+        self.ksize: int = int(ksize)
+        self.kmer_spacing: int = int(kmer_spacing)
 
-        # Open / occupied sites
-        self._blocked_counts: NDArray[np.uint16]        = np.zeros(self.n_kmer_sites, dtype=np.uint16)
-        self._open_sites_mask: NDArray[np.bool_]        = np.zeros(self.n_kmer_sites, dtype=np.bool_)
-        self._open_sites: NDArray[np.uint32]            = np.arange(self.n_kmer_sites, dtype=np.uint32)
+        self.n_kmer_sites: int = self.size - self.ksize + 1
 
-        # Hi-C map and viewpoint
-        self.hicmap: NDArray[np.float64]                = np.zeros((0, 0), dtype=np.float64)
-        self.viewpoint: NDArray[np.float64]             = np.zeros(0, dtype=np.float64)
-        self.current_bin_id: int                        = 0
-        self.dsb_bin_id: int                            = 0
-        self.location_type: str                         = "cis"
+        self.sites: UInt32Array = np.arange(self.size, dtype=np.uint32)
+        self.kmer_sites: UInt32Array = np.arange(self.n_kmer_sites, dtype=np.uint32)
 
-        # k-mer index and weights
-        self.kmers_index: dict[str, NDArray]           = {}
-        self.kmers_list: list[str] = [
-            str.lower(self.sequence[i : i + self.ksize])
+        self.kmers_list: tuple[str, ...] = tuple(
+            self.sequence[i:i + self.ksize]
             for i in range(self.n_kmer_sites)
-        ]
-        self.kmers_occ_freq_matrix: NDArray[np.float64] = np.zeros((0, 0), dtype=np.float64)
+        )
 
-        # Working buffers for Hi-C × k-mer weights
-        self.kmers_x_hic_matrix: NDArray[np.float64]     = np.array([], dtype=np.float64)
-        self.kmers_x_hic_matrix_cum: NDArray[np.float64] = np.array([], dtype=np.float64)
-        self.kmers_x_hic_proba: NDArray[np.float64]      = np.zeros(self.n_kmer_sites, dtype=np.float64)
+        self.kmers_index: dict[str, NDArray] = {}
+        self.kmers_occ_freq_matrix: FloatArray = np.zeros((0, 0), dtype=np.float64)
+        self.hicmap: FloatArray = np.zeros((0, 0), dtype=np.float64)
+        self.dsb_bin_id: int = 0
 
-        # Creating buffer to prevent express of pre allocation during each call of kmer sampling
-        self._kw_buf: NDArray[np.float64] = np.empty(self.n_kmer_sites, dtype=np.float64)
-        self._kcw_buf: NDArray[np.float64] = np.empty(self.n_kmer_sites, dtype=np.float64)
+        # =====================================================================
+        # Private shared / config
+        # =====================================================================
+        self._n_timepoints: int = int(n_timepoints)
+        self._capture_every: int = int(capture_every)
+        self._koff1_adj: float = float(koff1_adj)
 
+        # Precomputed adjacency weights: generous upper bound
+        max_power = (self.size // 3) + 2
+        self._adj_prob_table: tuple[float, ...] = tuple(
+            self._koff1_adj ** i for i in range(max_power)
+        )
+
+        # =====================================================================
+        # Public + private mutable runtime state
+        # =====================================================================
+        self._reset_runtime_state()
+
+    # -------------------------------------------------------------------------
+    # Runtime state initialization / reset
+    # -------------------------------------------------------------------------
+
+    def _reset_runtime_state(self) -> None:
+        """
+        Reset all per-replicate mutable state.
+
+        This is the state that must be fresh for every simulation replicate.
+        Shared template data is intentionally untouched.
+        """
+
+        # ---------------------------------------------------------------------
+        # Position / viewpoint
+        # ---------------------------------------------------------------------
+        self.current_bin_id: int = self.dsb_bin_id
+        self.viewpoint: FloatArray = np.zeros(0, dtype=np.float64)
+        self.location_type: str = "cis"
+
+        if self.hicmap.shape[0] > 0:
+            self.current_bin_id = self.dsb_bin_id
+            self.viewpoint = self.hicmap[self.dsb_bin_id, :].copy()
+
+        # ---------------------------------------------------------------------
+        # Open / blocked k-mer sites
+        # ---------------------------------------------------------------------
+        self._blocked_counts: UInt16Array = np.zeros(self.n_kmer_sites, dtype=np.uint16)
+        self._open_sites_mask: BoolArray = np.zeros(self.n_kmer_sites, dtype=np.bool_)
+        self._open_sites: UInt32Array = self.kmer_sites.copy()
+
+        # ---------------------------------------------------------------------
+        # K-mer dynamic weights and working buffers
+        # ---------------------------------------------------------------------
+        if self.kmers_occ_freq_matrix.size > 0:
+            n_kmers, n_bins = self.kmers_occ_freq_matrix.shape
+            self.kmers_x_hic_matrix: FloatArray = np.empty((n_kmers, n_bins), dtype=np.float64)
+            self.kmers_x_hic_matrix_cum: FloatArray = np.empty((n_kmers, n_bins), dtype=np.float64)
+        else:
+            self.kmers_x_hic_matrix = np.zeros((0, 0), dtype=np.float64)
+            self.kmers_x_hic_matrix_cum = np.zeros((0, 0), dtype=np.float64)
+
+        self.kmers_x_hic_proba: FloatArray = np.zeros(self.n_kmer_sites, dtype=np.float64)
+        self._kw_buf: FloatArray = np.empty(self.n_kmer_sites, dtype=np.float64)
+        self._kcw_buf: FloatArray = np.empty(self.n_kmer_sites, dtype=np.float64)
+
+        # ---------------------------------------------------------------------
         # Fragments / D-loops
-        self._fragment_ids: IndexedSet                  = IndexedSet()
-        self.fragments: dict[int, fg.Fragment]          = {}
-        self.n_fragments: int                           = 0
-        self._dloop_ids: IndexedSet                     = IndexedSet()
-        self.dloops: dict[int, dl.Dloop]                = {}
-        self.n_dloops: int                              = 0
-        self._start_to_end: dict[int, int]              = {}
-        self._extending: IndexedSet                     = IndexedSet()
-        self._dloop_ready: IndexedSet                   = IndexedSet()
-        self.n_extending: int                           = 0
-        self.n_dloop_ready: int                         = 0
+        # ---------------------------------------------------------------------
+        self._fragment_ids: IndexedSet = IndexedSet()
+        self.fragments: dict[int, fg.Fragment] = {}
+        self.n_fragments: int = 0
 
+        self._dloop_ids: IndexedSet = IndexedSet()
+        self.dloops: dict[int, dl.Dloop] = {}
+        self.n_dloops: int = 0
 
+        self._start_to_end: dict[int, int] = {}
+        self._extending: IndexedSet = IndexedSet()
+        self._dloop_ready: IndexedSet = IndexedSet()
+        self.n_extending: int = 0
+        self.n_dloop_ready: int = 0
+
+        # ---------------------------------------------------------------------
         # Occupancy tracker
-        self.occupancy: tr.Occupancy                    = tr.Occupancy.default()
+        # ---------------------------------------------------------------------
+        self.occupancy: oc.Occupancy = oc.Occupancy(
+            n_tp=self._n_timepoints,
+            capture=self._capture_every,
+            flt_size=self.size,
+            flt_name=self.name,
+        )
 
+        # ---------------------------------------------------------------------
         # RAD54 / RDH54 placement
-        self.n_rad54: int                               = 0
-        self.n_rdh54: int                               = 0
-        self.rad54_footprint: int                       = 0
-        self.prot54_locked_sites: NDArray[np.uint32]    = np.array([], dtype=np.uint32)
-        self.prot54_matrix: NDArray[np.uint32]          = np.array([], dtype=np.uint32)
-        self.rad54_matrix: NDArray[np.uint32]           = np.array([], dtype=np.uint32)
-        self.rdh54_matrix: NDArray[np.uint32]           = np.array([], dtype=np.uint32)
-        self.prot54_3_prime_array: NDArray[np.uint32]   = np.array([], dtype=np.uint32)
-        self.prot54_5_prime_array: NDArray[np.uint32]   = np.array([], dtype=np.uint32)
-        self.rad54_3_prime_array: NDArray[np.uint32]    = np.array([], dtype=np.uint32)
-        self.rad54_5_prime_array: NDArray[np.uint32]    = np.array([], dtype=np.uint32)
-        self.rdh54_3_prime_array: NDArray[np.uint32]    = np.array([], dtype=np.uint32)
-        self.rdh54_5_prime_array: NDArray[np.uint32]    = np.array([], dtype=np.uint32)
+        # ---------------------------------------------------------------------
+        self.n_rad54: int = 0
+        self.n_rdh54: int = 0
+        self.rad54_footprint: int = 0
 
-        # Fast membership sets for extension
-        self._prot54_3_prime_set: set[int]               = set()
-        self._prot54_5_prime_set: set[int]               = set()
-        self._rad54_3_prime_set: set[int]                = set()
-        self._rad54_5_prime_set: set[int]                = set()
-        self._rdh54_3_prime_set: set[int]                = set()
-        self._rdh54_5_prime_set: set[int]                = set()
+        self.prot54_locked_sites: UInt32Array = np.array([], dtype=np.uint32)
+        self.prot54_matrix: UInt32Array = np.array([], dtype=np.uint32)
+        self.rad54_matrix: UInt32Array = np.array([], dtype=np.uint32)
+        self.rdh54_matrix: UInt32Array = np.array([], dtype=np.uint32)
+
+        self.prot54_3_prime_array: UInt32Array = np.array([], dtype=np.uint32)
+        self.prot54_5_prime_array: UInt32Array = np.array([], dtype=np.uint32)
+        self.rad54_3_prime_array: UInt32Array = np.array([], dtype=np.uint32)
+        self.rad54_5_prime_array: UInt32Array = np.array([], dtype=np.uint32)
+        self.rdh54_3_prime_array: UInt32Array = np.array([], dtype=np.uint32)
+        self.rdh54_5_prime_array: UInt32Array = np.array([], dtype=np.uint32)
+
+        self._prot54_3_prime_set: set[int] = set()
+        self._prot54_5_prime_set: set[int] = set()
+        self._rad54_3_prime_set: set[int] = set()
+        self._rad54_5_prime_set: set[int] = set()
+        self._rdh54_3_prime_set: set[int] = set()
+        self._rdh54_5_prime_set: set[int] = set()
+
+    # -------------------------------------------------------------------------
+    # Template finalization helpers
+    # -------------------------------------------------------------------------
+
+    def freeze_shared_arrays(self) -> None:
+        """
+        Mark shared arrays as read-only once the template is fully initialized.
+
+        This does not make Python typing immutable, but it prevents accidental
+        in-place mutation of the large shared NumPy arrays.
+        """
+        self.sites.setflags(write=False)
+        self.kmer_sites.setflags(write=False)
+
+        if self.hicmap.size > 0:
+            self.hicmap.setflags(write=False)
+
+        if self.kmers_occ_freq_matrix.size > 0:
+            self.kmers_occ_freq_matrix.setflags(write=False)
+
+        for arr in self.kmers_index.values():
+            if isinstance(arr, np.ndarray):
+                arr.setflags(write=False)
+
+    # -------------------------------------------------------------------------
+    # Shared-data setters
+    # -------------------------------------------------------------------------
+    def setup_shared_data(
+            self,
+            *,
+            kmerus: NpzFile,
+            hicmap: FloatArray,
+            dsb_bin_id: int,
+            plot_path: str = "",
+    ) -> None:
+        """
+        Initialize all shared/template data required before spawning replicates.
+
+        This method should be called exactly once on the template filament.
+        """
+
+        # --- k-mer index + occurrence matrix ---
+        kmer_arrays = [kmerus[kmer] for kmer in self.kmers_list]
+
+        if plot_path:
+            kmers_tot_occ = np.array([arr.shape[0] for arr in kmer_arrays], dtype=int)
+            plot_kmers_distribution(
+                occurrences=kmers_tot_occ,
+                outpath=plot_path,
+                ksize=self.ksize,
+            )
+
+        self.kmers_index = {
+            kmer: arr for kmer, arr in zip(self.kmers_list, kmer_arrays)
+        }
+
+        all_keys = ["".join(k) for k in product("atcg", repeat=self.ksize)]
+        all_keys.sort()
+        kmer2index = {kmer: i for i, kmer in enumerate(all_keys)}
+        submatrix_index = np.array([kmer2index[kmer] for kmer in self.kmers_list], dtype=np.int32)
+
+        self.kmers_occ_freq_matrix = np.asarray(
+            kmerus["matrix"][submatrix_index],
+            dtype=np.float64,
+        )
+
+        # --- Hi-C / DSB ---
+        self.hicmap = np.asarray(hicmap, dtype=np.float64)
+        self.dsb_bin_id = int(dsb_bin_id)
+        self.current_bin_id = self.dsb_bin_id
+        self.viewpoint = self.hicmap[self.dsb_bin_id, :].copy()
+
+        # --- Working buffers derived from shared data ---
+        n_kmer, n_bins = self.kmers_occ_freq_matrix.shape
+        self.kmers_x_hic_matrix = np.empty((n_kmer, n_bins), dtype=np.float64)
+        self.kmers_x_hic_matrix_cum = np.empty((n_kmer, n_bins), dtype=np.float64)
+        self.kmers_x_hic_proba = np.zeros(n_kmer, dtype=np.float64)
+        self._kw_buf = np.empty(n_kmer, dtype=np.float64)
+        self._kcw_buf = np.empty(n_kmer, dtype=np.float64)
+
+        # --- Initial viewpoint-dependent probabilities ---
+        self.update_kmer_probabilities_full()
+
+    # -------------------------------------------------------------------------
+    # Replicate constructor
+    # -------------------------------------------------------------------------
+
+    def spawn_replicate(self) -> "Filament":
+        """
+        Create a fresh per-simulation replicate.
+
+        Shared template data is reused by reference.
+        Mutable runtime state is fully reinitialized.
+
+        This is intentionally not a generic deep copy.
+        """
+        new = object.__new__(Filament)
+
+        # =====================================================================
+        # Public shared / template data (shared by reference)
+        # =====================================================================
+        new.name = self.name
+        new.sequence = self.sequence
+        new.size = self.size
+
+        new.ksize = self.ksize
+        new.kmer_spacing = self.kmer_spacing
+        new.n_kmer_sites = self.n_kmer_sites
+
+        new.sites = self.sites
+        new.kmer_sites = self.kmer_sites
+        new.kmers_list = self.kmers_list
+        new.kmers_index = self.kmers_index
+        new.kmers_occ_freq_matrix = self.kmers_occ_freq_matrix
+        new.hicmap = self.hicmap
+        new.dsb_bin_id = self.dsb_bin_id
+
+        # =====================================================================
+        # Private shared / config (shared by value/reference)
+        # =====================================================================
+        new._n_timepoints = self._n_timepoints
+        new._capture_every = self._capture_every
+        new._koff1_adj = self._koff1_adj
+        new._adj_prob_table = self._adj_prob_table
+
+        # =====================================================================
+        # Fresh mutable runtime state
+        # =====================================================================
+        new._reset_runtime_state()
+
+        return new
+
 
 
     # ------------------------------------------------------------------
@@ -1037,68 +1262,6 @@ class Filament:
             # finally update the open sites
             self._start_to_end = {}
             self.update_open_sites_full()
-
-
-    def set_dsb(self, dsb_bin_idx: int, hicmat: np.ndarray) -> None:
-        """
-        Set the position of the DSB on the filament and initialize the Hi-C matrix.
-
-        This also allocates (if needed) the working buffers used to compute:
-          - kmers_x_hic_matrix      : k-mer × bin weights for the current viewpoint
-          - kmers_x_hic_matrix_cum  : cumulative weights along bins for each k-mer
-          - kmers_x_hic_proba       : marginal probability of each k-mer
-        """
-
-        self.dsb_bin_id = dsb_bin_idx
-        self.current_bin_id = dsb_bin_idx
-
-        # Store the full Hi-C matrix and the initial viewpoint (row)
-        self.hicmap = hicmat
-        self.viewpoint = self.hicmap[dsb_bin_idx, :]
-
-        # Allocate / resize working buffers based on kmers_occ_freq_matrix shape
-        n_kmer, n_bins = self.kmers_occ_freq_matrix.shape
-
-        # Buffer for elementwise product: kmers_occ_freq_matrix * viewpoint
-        if not hasattr(self, "kmers_x_hic_matrix") or self.kmers_x_hic_matrix.shape != (n_kmer, n_bins):
-            self.kmers_x_hic_matrix = np.empty((n_kmer, n_bins), dtype=np.float64)
-
-        # Buffer for cumulative matrix along bins
-        if not hasattr(self, "kmers_x_hic_matrix_cum") or self.kmers_x_hic_matrix_cum.shape != (n_kmer, n_bins):
-            self.kmers_x_hic_matrix_cum = np.empty((n_kmer, n_bins), dtype=np.float64)
-
-        # 1D probabilities over k-mers
-        if not hasattr(self, "kmers_x_hic_proba") or self.kmers_x_hic_proba.size != n_kmer:
-            self.kmers_x_hic_proba = np.empty(n_kmer, dtype=np.float64)
-
-        # Compute initial k-mer probabilities for this viewpoint
-        self.update_kmer_probabilities_full()
-
-    def set_kmers(self, kmerus: NpzFile, plot_path: str = "") -> None:
-        """Set the kmers attributes of the filament"""
-        kmer_arrays = [kmerus[kmer] for kmer in self.kmers_list]
-
-        if plot_path:
-            """Plot the distribution of kmers on the filament"""
-            kmers_tot_occ  = np.array([arr.shape[0] for arr in kmer_arrays], dtype=int)
-            plot_kmers_distribution(
-                occurrences=kmers_tot_occ, outpath=plot_path, ksize=self.ksize
-            )
-
-        self.kmers_index = {
-            kmer: arr for kmer, arr in zip(self.kmers_list, kmer_arrays)
-        }
-        all_keys = ["".join(k) for k in product("atcg", repeat=self.ksize)]
-        all_keys.sort()
-        kmer2index = {kmer: i for i, kmer in enumerate(all_keys)}
-        submatrix_index = np.array([kmer2index[kmer] for kmer in self.kmers_list])
-        self.kmers_occ_freq_matrix = kmerus["matrix"][submatrix_index]
-
-    def set_occupancy(self, n_timepoints: int, every: int):
-        """Set the occupancy attribute of the filament"""
-        self.occupancy = tr.Occupancy(
-            n_tp=n_timepoints, capture=every, flt_size=self.size, flt_name=self.name
-        )
 
 
     # ------------------------------------------
