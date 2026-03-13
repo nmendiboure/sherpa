@@ -1,8 +1,9 @@
 """ Tracker class """
 
-import numpy as np
 import json
-from numpy import uint16, int16, uint8, uint32
+
+import numpy as np
+from numpy import uint16, int16
 from numpy.typing import NDArray
 
 
@@ -378,38 +379,3 @@ class Tracker(object):
         with open(path, "w", encoding="utf-8") as f:
             json.dump(payload, f, ensure_ascii=False)
 
-
-
-class Occupancy(object):
-    """Occupancy class of the filament"""
-
-    @classmethod
-    def default(cls):
-        """Default constructor"""
-        return cls(n_tp=1, capture=1, flt_size=1, flt_name="")
-
-    def __init__(self, n_tp: int, capture: int, flt_size: int, flt_name: str):
-        self._n_timepoints: int  = n_tp
-        self._capture_every: int = capture
-        self._filament_size: int = flt_size
-        self._filament_name: str = flt_name
-
-        self.mat: NDArray[uint8] = np.zeros((n_tp // capture, flt_size), dtype=uint8)
-
-    def save(
-        self, c_id: int, path: str, rad54mat: NDArray[uint32], rdh54mat: NDArray[uint32]
-    ) -> None:
-        """ " Save the occupancy matrix"""
-
-        # save the occupancy matrix
-        matrix = {
-            "occupancy": self.mat,
-            "rad54": rad54mat,
-            "rdh54": rdh54mat,
-            "filament_size": np.array([self._filament_size]),
-            "filament_name": np.array([self._filament_name]),
-            "cell_id": np.array([c_id]),
-            "timepoints": np.array([self._n_timepoints]),
-            "capture_every": np.array([self._capture_every]),
-        }
-        np.savez_compressed(path, **matrix)
