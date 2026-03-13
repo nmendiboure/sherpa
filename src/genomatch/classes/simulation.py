@@ -24,55 +24,80 @@ def check_if_exists(path: str) -> bool:
 
 
 class Simu:
-    """ Simulation class for the simulation of the homology search process """
+    """Simulation of the homology search process."""
 
     __slots__ = (
-
-        # --- Public attributes  ---
-        "bins_names",
-        "binsize",
-        "capture_every",
+        # ------------------------------------------------------------------
+        # Identity / execution context
+        # ------------------------------------------------------------------
+        "uid",
+        "rank",
+        "verbose",
         "cell_id",
-        "cis_window",
-        "donor_to_idx",
-        "donors",
-        "donors_names",
+        "seed",
+
+        # ------------------------------------------------------------------
+        # Core objects
+        # ------------------------------------------------------------------
+        "genome",
         "filament",
+        "tracker",
+        "donors",
+
+        # ------------------------------------------------------------------
+        # Directories / output locations
+        # ------------------------------------------------------------------
+        "location",
+        "records_dir",
+        "trajs_dir",
+        "stats_dir",
+        "occup_dir",
+        "plots_dir",
+
+        # ------------------------------------------------------------------
+        # Global metadata
+        # ------------------------------------------------------------------
+        "binsize",
+        "bins_names",
+        "ksize",
+
+        # ------------------------------------------------------------------
+        # Simulation parameters
+        # ------------------------------------------------------------------
+        "capture_every",
+        "cis_window",
         "gamma_k",
         "gamma_theta",
-        "genome",
-        "idx_to_donor",
-        "kdloop",
-        "kcis_t",
-        "kext",
-        "kjump",
+        "kon",
         "koff1",
         "koff2",
-        "kon",
+        "kdloop",
+        "kext",
+        "kjump",
         "kre",
-        "ksize",
+        "kcis_t",
         "ktrans_t",
-        "location",
         "mm_gap",
         "n_hours",
         "n_rad54",
         "n_rdh54",
         "n_timepoints",
-        "occup_dir",
+        "rad54_fp",
+        "reset_lvl",
+
+        # ------------------------------------------------------------------
+        # Plotting
+        # ------------------------------------------------------------------
         "plot",
         "plot_format",
         "plot_types",
-        "plots_dir",
-        "rad54_fp",
-        "rank",
-        "records_dir",
-        "reset_lvl",
-        "seed",
-        "stats_dir",
-        "tracker",
-        "trajs_dir",
-        "uid",
-        "verbose",
+
+        # ------------------------------------------------------------------
+        # Donor-related metadata
+        # ------------------------------------------------------------------
+        "donors_names",
+        "idx_to_donor",
+        "donor_to_idx",
     )
 
     def __init__(
@@ -87,104 +112,139 @@ class Simu:
         directories: dict[str, str],
         make_plot: bool = False,
         verbose: bool = False,
-    ):
+    ) -> None:
+        # ------------------------------------------------------------------
+        # Identity / execution context
+        # ------------------------------------------------------------------
+        self.uid: int = int(uid)
+        self.rank: int = int(rank)
+        self.verbose: bool = bool(verbose)
+        self.cell_id: int = int(cell_id)
+        self.seed: int | None = None
 
-        self.uid                    = uid
-        self.rank                   = rank
-        self.verbose                = verbose
-
-        self.filament: fl.Filament  = filament.spawn_replicate()
-        self.genome: gn.Genome      = genome
-        self.tracker: tr.Tracker    = tr.Tracker.default()
+        # ------------------------------------------------------------------
+        # Core objects
+        # ------------------------------------------------------------------
+        self.genome: gn.Genome = genome
+        self.filament: fl.Filament = filament.spawn_replicate()
+        self.tracker: tr.Tracker = tr.Tracker.default()
         self.donors: list[dn.Donor] = donors
 
-        self.binsize                = self.genome.binsize
-        self.ksize                  = self.filament.ksize
+        # ------------------------------------------------------------------
+        # Global metadata
+        # ------------------------------------------------------------------
+        self.binsize: int = self.genome.binsize
+        self.ksize: int = self.filament.ksize
+        self.bins_names: list[str] = list(self.genome.bins_to_idx.keys())
 
-        self.cell_id                = int(cell_id)
-        self.location: str          = directories["simu"]
-        self.records_dir: str       = directories["records"]
-        self.trajs_dir: str         = directories["trajs"]
-        self.stats_dir: str         = directories["stats"]
-        self.occup_dir: str         = directories["occup"]
-        self.plots_dir: str         = directories["plots"]
+        # ------------------------------------------------------------------
+        # Directories / output locations
+        # ------------------------------------------------------------------
+        self.location: str = directories["simu"]
+        self.records_dir: str = directories["records"]
+        self.trajs_dir: str = directories["trajs"]
+        self.stats_dir: str = directories["stats"]
+        self.occup_dir: str = directories["occup"]
+        self.plots_dir: str = directories["plots"]
 
-        params                      = dataset["parameters"]
-        self.capture_every          = int(params["capture_every"])
-        self.cis_window             = int(params["cis_window"])
-        self.gamma_k                = int(params["gamma_k"])
-        self.gamma_theta            = int(params["gamma_theta"])
-        self.kre                    = float(params["kre"])
-        self.kon                    = float(params["kon"])
-        self.kdloop                 = float(params["kdloop"])
-        self.kext                   = float(params["kext"])
-        self.kjump                  = float(params["kjump"])
-        self.koff1                  = float(params["koff1"])
-        self.koff2                  = float(params["koff2"])
-        self.mm_gap                 = int(params["mm_gap"])
-        self.n_hours                = int(params["n_hours"])
-        self.n_rad54                = int(params["n_rad54"])
-        self.n_rdh54                = int(params["n_rdh54"])
-        self.n_timepoints           = int(params["n_timepoints"])
-        self.rad54_fp               = int(params["rad54_fp"])
-        self.kcis_t                 = np.zeros(self.n_timepoints, dtype=float)
-        self.ktrans_t               = np.zeros(self.n_timepoints, dtype=float)
-        self.reset_lvl              = int(params["reset_lvl"])
-        self.seed                   = None
+        # ------------------------------------------------------------------
+        # Simulation parameters
+        # ------------------------------------------------------------------
+        params = dataset["parameters"]
 
-        self._seeding(params)
+        self.capture_every: int = int(params["capture_every"])
+        self.cis_window: int = int(params["cis_window"])
+        self.gamma_k: int = int(params["gamma_k"])
+        self.gamma_theta: int = int(params["gamma_theta"])
 
-        self.plot = make_plot
-        self.plot_format = dataset["plots"]["format"]
-        self.plot_types = dataset["plots"]["traj"]["list"]
+        self.kon: float = float(params["kon"])
+        self.koff1: float = float(params["koff1"])
+        self.koff2: float = float(params["koff2"])
+        self.kdloop: float = float(params["kdloop"])
+        self.kext: float = float(params["kext"])
+        self.kjump: float = float(params["kjump"])
+        self.kre: float = float(params["kre"])
+
+        self.mm_gap: int = int(params["mm_gap"])
+        self.n_hours: int = int(params["n_hours"])
+        self.n_rad54: int = int(params["n_rad54"])
+        self.n_rdh54: int = int(params["n_rdh54"])
+        self.n_timepoints: int = int(params["n_timepoints"])
+        self.rad54_fp: int = int(params["rad54_fp"])
+        self.reset_lvl: int = int(params["reset_lvl"])
+
+        self.kcis_t: np.ndarray = np.zeros(self.n_timepoints, dtype=float)
+        self.ktrans_t: np.ndarray = np.zeros(self.n_timepoints, dtype=float)
+
+        # ------------------------------------------------------------------
+        # Plotting
+        # ------------------------------------------------------------------
+        self.plot: bool = bool(make_plot)
+        self.plot_format: str = dataset["plots"]["format"]
+        self.plot_types: list[str] = dataset["plots"]["traj"]["list"]
+
         if not self.plot_types:
             self.plot_types = []
             self.plot = False
 
-        # donors related attributes
-        self.donors_names = []
+        # ------------------------------------------------------------------
+        # Donor-related metadata
+        # ------------------------------------------------------------------
+        self.donors_names: list[str] = []
         self.idx_to_donor: dict[int, str] = {}
         self.donor_to_idx: dict[str, int] = {}
 
-        self.bins_names = list(self.genome.bins_to_idx.keys())
-
+        # ------------------------------------------------------------------
+        # Final setup
+        # ------------------------------------------------------------------
+        self._seeding(params)
         self._build(dataset)
 
-    def _build(self, dataset: dict):
-
+    def _build(self, dataset: dict) -> None:
+        # ------------------------------------------------------------------
+        # Basic validation / normalization
+        # ------------------------------------------------------------------
         if self.capture_every < 1:
             self.capture_every = 1
-            
-        accepted_plot_formats = ["png", "pdf", "svg", "jpeg", "tiff", "eps"]
+
+        accepted_plot_formats = {"png", "pdf", "svg", "jpeg", "tiff", "eps"}
         if self.plot_format not in accepted_plot_formats:
             self.plot_format = "png"
 
         if self.n_timepoints % self.capture_every != 0:
             raise ValueError(
-                f"n_timepoints ({self.n_timepoints}) must be a multiple of capture_every ({self.capture_every})"
+                f"n_timepoints ({self.n_timepoints}) must be a multiple of "
+                f"capture_every ({self.capture_every})"
             )
 
-        # donors
-        for ii_d, d in enumerate(self.donors):
-            self.donors_names.append(d.name)
-            self.donor_to_idx[d.name] = ii_d
-            self.idx_to_donor[ii_d] = d.name
+        # ------------------------------------------------------------------
+        # Donor indexing
+        # ------------------------------------------------------------------
+        for donor_idx, donor in enumerate(self.donors):
+            self.donors_names.append(donor.name)
+            self.donor_to_idx[donor.name] = donor_idx
+            self.idx_to_donor[donor_idx] = donor.name
 
-        # filament place Rad54 & Rdh54
+        # ------------------------------------------------------------------
+        # Filament: place Rad54 / Rdh54
+        # ------------------------------------------------------------------
         self.filament.place_prot54(
             n_rad54=self.n_rad54,
             n_rdh54=self.n_rdh54,
             rad54_footprint=self.rad54_fp,
         )
 
-        # genome setting cis / trans bins according to
-        # the dsb bin and cis_window size
+        # ------------------------------------------------------------------
+        # Genome: define cis / trans bins relative to the DSB bin
+        # ------------------------------------------------------------------
         self.genome.set_cis_trans_bins(
             dsb_bin_idx=self.filament.dsb_bin_id,
-            cis_window_size=self.cis_window
+            cis_window_size=self.cis_window,
         )
 
-        # tracker of simulation dynamics
+        # ------------------------------------------------------------------
+        # Tracker
+        # ------------------------------------------------------------------
         self.tracker = tr.Tracker(
             cell_id=self.cell_id,
             fil_name=self.filament.name,
@@ -193,29 +253,31 @@ class Simu:
             capture=self.capture_every,
             bins=self.bins_names,
             donors=self.donors_names,
-            cis_bins_id=self.genome.cis_bins_idx
+            cis_bins_id=self.genome.cis_bins_idx,
         )
 
-        # logging files and traceability
-        copy_yaml_path = join(self.location, str(self.uid) + ".yaml")
-
+        # ------------------------------------------------------------------
+        # Traceability files
+        # ------------------------------------------------------------------
+        copy_yaml_path = join(self.location, f"{self.uid}.yaml")
         if not os.path.exists(copy_yaml_path):
             with open(copy_yaml_path, "w", encoding="utf-8") as file:
                 yaml.dump(dataset, file, default_flow_style=False)
 
-        bins_file = join(self.location, f"bins_meta.yaml")
+        bins_file = join(self.location, "bins_meta.yaml")
         bins_data: dict = {
-            "bin_size"      : self.binsize,
-            "bins_names"    : self.bins_names,
-            "dsb_bin_id"    : self.filament.dsb_bin_id,
-            "cis_bins_id"   : self.genome.cis_bins_idx
+            "bin_size": self.binsize,
+            "bins_names": self.bins_names,
+            "dsb_bin_id": self.filament.dsb_bin_id,
+            "cis_bins_id": self.genome.cis_bins_idx,
         }
-        for d in self.donors:
-            bins_data[f"donor_{d.name}_bins"] = d.bins_str
+
+        for donor in self.donors:
+            bins_data[f"donor_{donor.name}_bins"] = donor.bins_str
 
         if not os.path.exists(bins_file):
-            with open(bins_file, "w", encoding="utf-8") as f:
-                yaml.dump(bins_data, f, default_flow_style=False)
+            with open(bins_file, "w", encoding="utf-8") as file:
+                yaml.dump(bins_data, file, default_flow_style=False)
 
 
     def _init_jump_probabilities(self, t_start: int, t_end: int) -> None:
