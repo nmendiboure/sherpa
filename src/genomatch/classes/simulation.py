@@ -18,11 +18,6 @@ import genomatch.classes.tracker as tr
 import genomatch.plot as plot
 
 
-def check_if_exists(path: str) -> bool:
-    """ Check if a file exists """
-    return os.path.exists(path)
-
-
 class Simu:
     """Simulation of the homology search process."""
 
@@ -347,8 +342,19 @@ class Simu:
         n_b = np.random.binomial(n_events, p_b / p_tot)
         return n_events - n_b, n_b
 
+    def _sample_events(self) -> np.ndarray:
+        """
+        Sample all events occurring during the current timestep.
 
-    def _sample_events(self) -> List[str]:
+        Event codes
+        -----------
+        0 : kon
+        1 : koff1
+        2 : kdloop
+        3 : kext
+        4 : koff2
+        5 : recombination
+        """
 
         # --- filament population sizes ---
         n_free, n_bound, n_ext, n_dloop_ready, n_dloop = self.filament.get_population_sizes()
@@ -361,62 +367,92 @@ class Simu:
         )
 
         # --- koff1 & kext: exclusive competition on extendable vs non-extendable bound ---
-        #  n_bound = all bound segments
-        #  n_ext   = extendable ones (subset of bound → n_ext ≤ n_bound)
-        #  n_dloop_ready = ready for D-loop formation, but not extendable (subset of bound → n_dloop_ready ≤ n_bound)
-        # We split the population in 3:
-        #    - dead-end bound     → only koff1
-        #    - extendable bound   → exclusive competition: koff1 OR kext (NOT both)
-        #    - dloop-ready bound  → exclusive competition: koff1 OR kdloop (NOT both)
+        #  n_bound       = all bound segments
+        #  n_ext         = extendable ones (subset of bound -> n_ext <= n_bound)
+        #  n_dloop_ready = ready for D-loop formation, but not extendable
+        #                  (subset of bound -> n_dloop_ready <= n_bound)
+        #
+        # We split the bound population into 3 groups:
+        #    - dead-end bound     -> only koff1
+        #    - extendable bound   -> exclusive competition: koff1 OR kext (NOT both)
+        #    - dloop-ready bound  -> exclusive competition: koff1 OR kdloop (NOT both)
 
-
-        # n_ext is a subset of n_bound: extendable segments are also bound.
+        # n_ext and n_dloop_ready are subsets of n_bound.
         n_dead_end = n_bound - n_ext - n_dloop_ready
 
-        # koff1 applies to NON-extendable bound only
+        # koff1 applies to non-extendable / non-dloop-ready bound only
         n_koff1_dead_end = (
             np.random.binomial(n_dead_end, self.koff1)
             if (self.koff1 > 0.0 and n_dead_end > 0)
             else 0
         )
 
-        # For extendable ones : multinomial competition: koff1 vs kext
+        # For extendable ones: exclusive competition between koff1 and kext
         n_koff1_ext, n_kext_events = self._sample_competing_events(
             n=n_ext,
-            p_a=self.koff1,     # dissociation
-            p_b=self.kext,      # extension
+            p_a=self.koff1,  # dissociation
+            p_b=self.kext,  # extension
         )
 
-        # For dloop-ready ones : multinomial competition: koff1 vs kdloop
+        # For dloop-ready ones: exclusive competition between koff1 and kdloop
         n_koff1_dloop, n_kdloop_events = self._sample_competing_events(
             n=n_dloop_ready,
-            p_a=self.koff1,     # dissociation
-            p_b=self.kdloop,    # D-loop formation
+            p_a=self.koff1,  # dissociation
+            p_b=self.kdloop,  # D-loop formation
         )
 
-        # Total koff1 from BOTH sub populations
+        # Total koff1 from both sub-populations
         n_koff1_events = n_koff1_dead_end + n_koff1_ext + n_koff1_dloop
 
         # --- koff2 & kre: exclusive stochastic competition on the D-loop population ---
-
         # Same logic as above:
-        #   Each D-loop can either disrupt (koff2) OR recombine (kre), but NOT BOTH.
+        #   each D-loop can either disrupt (koff2) OR recombine (kre), but NOT BOTH.
         n_koff2_events, n_recomb_events = self._sample_competing_events(
             n=n_dloop,
             p_a=self.koff2,  # disruption
             p_b=self.kre,  # recombination
         )
 
-        # --- build a randomized event list ---
-        events: list[str] = list(chain(
-            repeat("kon", n_kon_events),
-            repeat("koff1", n_koff1_events),
-            repeat("kdloop", n_kdloop_events),
-            repeat("kext", n_kext_events),
-            repeat("koff2", n_koff2_events),
-            repeat("recomb", n_recomb_events),
-        ))
-        random.shuffle(events)
+        # --- build a randomized event array ---
+        n_events = (
+                n_kon_events
+                + n_koff1_events
+                + n_kdloop_events
+                + n_kext_events
+                + n_koff2_events
+                + n_recomb_events
+        )
+
+        if n_events == 0:
+            return np.empty(0, dtype=np.uint8)
+
+        events = np.empty(n_events, dtype=np.uint8)
+        i = 0
+
+        if n_kon_events:
+            events[i:i + n_kon_events] = 0
+            i += n_kon_events
+
+        if n_koff1_events:
+            events[i:i + n_koff1_events] = 1
+            i += n_koff1_events
+
+        if n_kdloop_events:
+            events[i:i + n_kdloop_events] = 2
+            i += n_kdloop_events
+
+        if n_kext_events:
+            events[i:i + n_kext_events] = 3
+            i += n_kext_events
+
+        if n_koff2_events:
+            events[i:i + n_koff2_events] = 4
+            i += n_koff2_events
+
+        if n_recomb_events:
+            events[i:i + n_recomb_events] = 5
+
+        np.random.shuffle(events)
         return events
 
     def run(self):
@@ -495,48 +531,47 @@ class Simu:
             # --- apply events ---
             recombination = False
             for ev in events:
-                if ev == "kon":
+                if ev == 0:  # kon
                     self.filament.kmer_sampling(
                         genome=self.genome,
                         t=t,
                         donors=self.donors,
-                        tracker=self.tracker
+                        tracker=self.tracker,
                     )
 
-                elif ev == "koff1":
+                elif ev == 1:  # koff1
                     self.filament.fragment_disruption(
                         t=t,
-                        tracker=self.tracker
+                        tracker=self.tracker,
                     )
 
-                elif ev == "kdloop":
+                elif ev == 2:  # kdloop
                     self.filament.dloop_formation(
                         genome=self.genome,
                         t=t,
                         tracker=self.tracker,
-                        mismatch_gap=self.mm_gap
+                        mismatch_gap=self.mm_gap,
                     )
 
-                elif ev == "kext":
+                elif ev == 3:  # kext
                     self.filament.extension(
                         genome=self.genome,
                         t=t,
                         tracker=self.tracker,
-                        mismatch_gap=self.mm_gap
+                        mismatch_gap=self.mm_gap,
                     )
 
-                elif ev == "koff2":
+                elif ev == 4:  # koff2
                     self.filament.dloop_disruption(
                         t=t,
-                        tracker=self.tracker
+                        tracker=self.tracker,
                     )
 
-                else:  # "recomb"
+                else:  # recombination
                     recombination = self.filament.recombine(
                         t=t,
-                        tracker=self.tracker
+                        tracker=self.tracker,
                     )
-
                     if recombination:
                         break
 
