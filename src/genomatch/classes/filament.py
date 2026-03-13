@@ -3,7 +3,7 @@
 import random
 import time
 from itertools import product
-from typing import Final, Mapping
+from typing import Final
 
 import numpy as np
 from numpy.lib.npyio import NpzFile
@@ -13,8 +13,8 @@ import genomatch.classes.dloop as dl
 import genomatch.classes.donor as dn
 import genomatch.classes.fragment as fg
 import genomatch.classes.genome as gn
-import genomatch.classes.tracker as tr
 import genomatch.classes.occupancy as oc
+import genomatch.classes.tracker as tr
 from genomatch.classes.indexset import IndexedSet
 from genomatch.plot import plot_kmers_distribution
 
@@ -47,6 +47,7 @@ class Filament:
         "kmer_sites",
         "kmers_list",
         "kmers_index",
+        "kmers_locus_index",
         "kmers_occ_freq_matrix",
         "hicmap",
         "dsb_bin_id",
@@ -167,6 +168,7 @@ class Filament:
         )
 
         self.kmers_index: dict[str, NDArray] = {}
+        self.kmers_locus_index: dict[str, dict[tuple[int, int], NDArray]] = {}
         self.kmers_occ_freq_matrix: FloatArray = np.zeros((0, 0), dtype=np.float64)
         self.hicmap: FloatArray = np.zeros((0, 0), dtype=np.float64)
         self.dsb_bin_id: int = 0
@@ -307,10 +309,14 @@ class Filament:
         if self.kmers_occ_freq_matrix.size > 0:
             self.kmers_occ_freq_matrix.setflags(write=False)
 
-        for arr in self.kmers_index.values():
-            if isinstance(arr, np.ndarray):
-                arr.setflags(write=False)
-
+        for container in (self.kmers_index, self.kmers_locus_index):
+            for value in container.values():
+                if isinstance(value, np.ndarray):
+                    value.setflags(write=False)
+                else:
+                    for arr in value.values():
+                        if isinstance(arr, np.ndarray):
+                            arr.setflags(write=False)
     # -------------------------------------------------------------------------
     # Shared-data setters
     # -------------------------------------------------------------------------
@@ -339,9 +345,7 @@ class Filament:
                 ksize=self.ksize,
             )
 
-        self.kmers_index = {
-            kmer: arr for kmer, arr in zip(self.kmers_list, kmer_arrays)
-        }
+        self._build_kmer_indices(kmer_arrays)
 
         all_keys = ["".join(k) for k in product("atcg", repeat=self.ksize)]
         all_keys.sort()
@@ -400,6 +404,7 @@ class Filament:
         new.kmer_sites = self.kmer_sites
         new.kmers_list = self.kmers_list
         new.kmers_index = self.kmers_index
+        new.kmers_locus_index = self.kmers_locus_index
         new.kmers_occ_freq_matrix = self.kmers_occ_freq_matrix
         new.hicmap = self.hicmap
         new.dsb_bin_id = self.dsb_bin_id
@@ -419,7 +424,80 @@ class Filament:
 
         return new
 
+    def _build_kmer_indices(
+            self,
+            kmer_arrays: list[NDArray],
+    ) -> None:
+        """
+        Build the two shared k-mer lookup structures in a single pass.
 
+        Update 2 attributes of Filament:
+
+        - kmers_index:
+            kmer -> raw occurrence array
+        - kmers_locus_index:
+            kmer -> (chr_id, bin_id) -> array of shape (n, 2)
+            where each row is [strand, position]
+
+        Notes
+        -----
+        The secondary locus index is designed for fast runtime lookup in
+        `get_kmer_locus()`, avoiding repeated boolean masking during the simulation.
+        """
+        kmers_index: dict[str, NDArray] = {}
+        kmers_locus_index: dict[str, dict[tuple[int, int], NDArray]] = {}
+
+        for kmer, arr in zip(self.kmers_list, kmer_arrays):
+            arr = np.asarray(arr)
+            kmers_index[kmer] = arr
+
+            if arr.size == 0:
+                kmers_locus_index[kmer] = {}
+                continue
+
+            # Expected columns:
+            #   0 -> chr_id
+            #   1 -> strand
+            #   2 -> position
+            #   3 -> bin_id
+            chr_col = arr[:, 0].astype(np.int32, copy=False)
+            str_col = arr[:, 1].astype(np.int32, copy=False)
+            pos_col = arr[:, 2].astype(np.int32, copy=False)
+            bin_col = arr[:, 3].astype(np.int32, copy=False)
+
+            # Sort once by (chr_id, bin_id) so identical keys become contiguous.
+            order = np.lexsort((bin_col, chr_col))
+
+            chr_sorted = chr_col[order]
+            bin_sorted = bin_col[order]
+            str_sorted = str_col[order]
+            pos_sorted = pos_col[order]
+
+            # Find group boundaries.
+            change = (
+                    (chr_sorted[1:] != chr_sorted[:-1]) |
+                    (bin_sorted[1:] != bin_sorted[:-1])
+            )
+            starts = np.empty(change.sum() + 1, dtype=np.int32)
+            starts[0] = 0
+            starts[1:] = np.flatnonzero(change) + 1
+            ends = np.empty_like(starts)
+            ends[:-1] = starts[1:]
+            ends[-1] = arr.shape[0]
+
+            grouped: dict[tuple[int, int], NDArray] = {}
+
+            for start, end in zip(starts, ends):
+                key = (int(chr_sorted[start]), int(bin_sorted[start]))
+                grouped[key] = np.column_stack((
+                    str_sorted[start:end],
+                    pos_sorted[start:end],
+                ))
+
+            kmers_locus_index[kmer] = grouped
+
+        self.kmers_index = kmers_index
+        self.kmers_locus_index = kmers_locus_index
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -476,6 +554,35 @@ class Filament:
             right = self.n_kmer_sites
 
         return left, right
+
+
+    def _get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
+        """
+        Return one random locus for a given k-mer in a given chromosome/bin group.
+
+        This method uses the precomputed `kmers_locus_index` to avoid rebuilding
+        boolean masks during the simulation.
+        """
+
+        grouped = self.kmers_locus_index.get(kmer)
+        if grouped is None:
+            raise ValueError(f"Kmer {kmer} not found in the index.")
+
+        candidates = grouped.get((chr_id, bin_id))
+        if candidates is None or candidates.shape[0] == 0:
+            raise ValueError(
+                f"No locus found for kmer={kmer!r}, chr_id={chr_id}, bin_id={bin_id}."
+            )
+
+        n = candidates.shape[0]
+        idx = 0 if n == 1 else int(random.random() * n)
+
+        row = candidates[idx]
+        strand = int(row[0])
+        pos = int(row[1])
+
+        return strand, pos
+
 
     def _refresh_open_sites_from_counts(self) -> None:
         """Refresh boolean masks and the flat list of open k-mer sites."""
@@ -896,25 +1003,6 @@ class Filament:
         self.update_open_sites_free(fragment.start, fragment.end)
 
 
-    def get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
-        """When multiple loci are available, choose one randomly during kmer sampling"""
-
-        if kmer not in self.kmers_index:
-            raise ValueError(f"Kmer {kmer} not found in the index.")
-
-        arr = self.kmers_index[kmer]
-        mask = (arr[:, 0] == chr_id) & (arr[:, 3] == bin_id)
-        candidates = arr[mask]
-
-        n: int = candidates.shape[0]
-        index = 0 if n == 1 else int(random.random() * n)
-
-        row     = candidates[index]
-        strand  = int(row[1])
-        pos     = int(row[2])
-
-        return strand, pos
-
     def get_population_sizes(self) -> tuple[int, int, int, int, int]:
         """
         Calculate the total number of trials per time point.
@@ -988,7 +1076,7 @@ class Filament:
         donor_chr = int(bin_[:colon_pos])
         donor_bin = int(bin_[colon_pos + 1:])
 
-        donor_strand, donor_start = self.get_kmer_locus(
+        donor_strand, donor_start = self._get_kmer_locus(
             kmer,
             chr_id=donor_chr,
             bin_id=donor_bin,
