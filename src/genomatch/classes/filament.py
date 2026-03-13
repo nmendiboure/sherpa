@@ -1076,7 +1076,7 @@ class Filament:
 
     def set_kmers(self, kmerus: NpzFile, plot_path: str = "") -> None:
         """Set the kmers attributes of the filament"""
-        kmer_arrays         = [kmerus[kmer] for kmer in self.kmers_list]
+        kmer_arrays = [kmerus[kmer] for kmer in self.kmers_list]
 
         if plot_path:
             """Plot the distribution of kmers on the filament"""
@@ -1085,7 +1085,7 @@ class Filament:
                 occurrences=kmers_tot_occ, outpath=plot_path, ksize=self.ksize
             )
 
-        self.kmers_index    = {
+        self.kmers_index = {
             kmer: arr for kmer, arr in zip(self.kmers_list, kmer_arrays)
         }
         all_keys = ["".join(k) for k in product("atcg", repeat=self.ksize)]
