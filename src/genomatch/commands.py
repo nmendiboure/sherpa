@@ -442,19 +442,22 @@ def prepare_simulation_data(args):
     filament: fl.Filament = fl.Filament(
         name=flt_name, sequence=flt_sequence, ksize=ksize, kmer_spacing=kmer_spacing, koff1_adj=koff1_adj
     )
-    filament.set_kmers(kmerus)
+
+    filament.set_kmers(
+        kmerus, plot_path=join(path_to_batch, f"{flt_name}_kmers_distribution.pdf")
+    )
     filament.set_dsb(dsb_bin_idx=dsb_bin_idx, hicmat=hicmap)
 
     # Creating donor(s)
     donors: list[dn.Donor] = []
     donors_conf: list[dict] = yaml_data["donors"]
     for d in donors_conf:
-        new_donor = dn.Donor.default()
-        new_donor.name = d["name"]
-        new_donor.chr = d["chr"]
-        new_donor.strand = d["strand"]
-        new_donor.start = d["start"]
-        new_donor.end = d["end"]
+        new_donor           = dn.Donor.default()
+        new_donor.name      = d["name"]
+        new_donor.chr       = d["chr"]
+        new_donor.strand    = d["strand"]
+        new_donor.start     = d["start"]
+        new_donor.end       = d["end"]
         new_donor.set_positions(bin_size=binning, genome=genome, k_size=ksize)
         donors.append(new_donor)
 
@@ -1015,12 +1018,6 @@ class Run(AbstractCommand):
             print(f"[CMD] :: [INFO ] : {n_cells} replicates per dataset", flush=True)
             print(f"[CMD] :: [INFO ] : {n_cells_to_plot} individual trajectories to plot : {cells_to_plots}", flush=True)
             print(f"[CMD] :: [INFO ] : {SIZE} available cores", flush=True)
-
-            path_to_scatter_kmers_distrib = join(
-                path_to_batch, f"{filament.name}_kmers_distribution.pdf"
-            )
-            if not exists(path_to_scatter_kmers_distrib):
-                filament.scatter_plot_kmers_distribution(path_to_scatter_kmers_distrib)
 
             list_hash: list[int] = []
             rows: list[dict[str, Any]] = []

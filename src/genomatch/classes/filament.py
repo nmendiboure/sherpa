@@ -38,7 +38,6 @@ class Filament:
         "kmers_index",
         "kmers_list",
         "kmers_occ_freq_matrix",
-        "kmers_tot_occ",
         "kmers_x_hic_matrix",
         "kmers_x_hic_matrix_cum",
         "kmers_x_hic_proba",
@@ -145,13 +144,14 @@ class Filament:
             str.lower(self.sequence[i : i + self.ksize])
             for i in range(self.n_kmer_sites)
         ]
+        self.kmers_occ_freq_matrix: NDArray[np.float64] = np.zeros((0, 0), dtype=np.float64)
 
         # Working buffers for Hi-C × k-mer weights
         self.kmers_x_hic_matrix: NDArray[np.float64]     = np.array([], dtype=np.float64)
         self.kmers_x_hic_matrix_cum: NDArray[np.float64] = np.array([], dtype=np.float64)
         self.kmers_x_hic_proba: NDArray[np.float64]      = np.zeros(self.n_kmer_sites, dtype=np.float64)
 
-        # Creating bugger to prevent express of pre allocation during each call of kmer sampling
+        # Creating buffer to prevent express of pre allocation during each call of kmer sampling
         self._kw_buf: NDArray[np.float64] = np.empty(self.n_kmer_sites, dtype=np.float64)
         self._kcw_buf: NDArray[np.float64] = np.empty(self.n_kmer_sites, dtype=np.float64)
 
@@ -1051,11 +1051,6 @@ class Filament:
             self._start_to_end = {}
             self.update_open_sites_full()
 
-    def scatter_plot_kmers_distribution(self, path: str) -> None:
-        """Plot the distribution of kmers on the filament"""
-        plot_kmers_distribution(
-            occurrences=self.kmers_tot_occ, outpath=path, ksize=self.ksize
-        )
 
     def set_dsb(self, dsb_bin_idx: int, hicmat: np.ndarray) -> None:
         """
@@ -1092,11 +1087,18 @@ class Filament:
         # Compute initial k-mer probabilities for this viewpoint
         self.update_kmer_probabilities_full()
 
-    def set_kmers(self, kmerus: NpzFile):
+    def set_kmers(self, kmerus: NpzFile, plot_path: str = "") -> None:
         """Set the kmers attributes of the filament"""
-        kmer_arrays = [kmerus[kmer] for kmer in self.kmers_list]
-        self.kmers_tot_occ = np.array([arr.shape[0] for arr in kmer_arrays], dtype=int)
-        self.kmers_index = {
+        kmer_arrays         = [kmerus[kmer] for kmer in self.kmers_list]
+
+        if plot_path:
+            """Plot the distribution of kmers on the filament"""
+            kmers_tot_occ  = np.array([arr.shape[0] for arr in kmer_arrays], dtype=int)
+            plot_kmers_distribution(
+                occurrences=kmers_tot_occ, outpath=plot_path, ksize=self.ksize
+            )
+
+        self.kmers_index    = {
             kmer: arr for kmer, arr in zip(self.kmers_list, kmer_arrays)
         }
         all_keys = ["".join(k) for k in product("atcg", repeat=self.ksize)]
