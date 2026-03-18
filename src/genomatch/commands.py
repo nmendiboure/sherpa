@@ -14,7 +14,6 @@ import pandas as pd
 import yaml
 from docopt import docopt
 from mpi4py import MPI
-from numba.np.npdatetime import number_times_timedelta
 from numpy.lib.npyio import NpzFile
 from scipy.stats import qmc
 
@@ -458,8 +457,7 @@ def prepare_simulation_data(args):
     filament.setup_shared_data(
         kmerus=kmerus,
         hicmap=hicmap,
-        dsb_bin_id=dsb_bin_idx,
-        plot_path=join(path_to_batch, f"{flt_name}_kmers_distribution.pdf"),
+        dsb_bin_id=dsb_bin_idx
     )
     filament.freeze_shared_arrays()
 

@@ -16,7 +16,6 @@ import genomatch.classes.genome as gn
 import genomatch.classes.occupancy as oc
 import genomatch.classes.tracker as tr
 from genomatch.classes.indexset import IndexedSet
-from genomatch.plot import plot_kmers_distribution
 
 DEFAULT_WIDTH   = 1920
 DEFAULT_HEIGHT  = 1080
@@ -326,7 +325,6 @@ class Filament:
             kmerus: NpzFile,
             hicmap: FloatArray,
             dsb_bin_id: int,
-            plot_path: str = "",
     ) -> None:
         """
         Initialize all shared/template data required before spawning replicates.
@@ -336,14 +334,6 @@ class Filament:
 
         # --- k-mer index + occurrence matrix ---
         kmer_arrays = [kmerus[kmer] for kmer in self.kmers_list]
-
-        if plot_path:
-            kmers_tot_occ = np.array([arr.shape[0] for arr in kmer_arrays], dtype=int)
-            plot_kmers_distribution(
-                occurrences=kmers_tot_occ,
-                outpath=plot_path,
-                ksize=self.ksize,
-            )
 
         self._build_kmer_indices(kmer_arrays)
 
