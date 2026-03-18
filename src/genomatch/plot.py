@@ -1023,60 +1023,6 @@ def plot_hic_map(
     fig.savefig(outpath, format=plot_format, bbox_inches='tight')
     plt.close(fig)
 
-def plot_kmers_distribution(
-        occurrences: np.array,
-        outpath: str,
-        ksize: int,
-        width: int = 20,
-        height: int = 14,
-        dpi: int = 192,
-        mean: bool = True,
-        median: bool = True
-
-) -> None:
-    """
-    Create a scatter plot of the distribution of kmers and save it to a file.
-    """
-
-    occ = occurrences
-    uid = np.arange(len(occ))
-    mean_val = np.mean(occ)
-    median_val = np.median(occ)
-
-    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
-
-    ax.scatter(uid, occ, s=4, color='dodgerblue')
-    ax.plot(uid, occ, color='dodgerblue', linewidth=1)
-
-    if mean:
-        ax.axhline(y=mean_val, color='red', linestyle='--', linewidth=1.5, label='mean')
-        ax.text(-100, mean_val + 50, f'{round(mean_val, 1)}', color='red', fontsize=22)
-
-
-    if median:
-        ax.axhline(y=median_val, color='green', linestyle='--', linewidth=1.5, label='median')
-        ax.text(-100, median_val - 120, f'{round(median_val, 1)}', color='green', fontsize=22)
-
-
-    ax.set_title(f"kmers of size {ksize} occurrence's distribution in the whole genome", fontsize=30)
-    ax.set_xlabel("kmer's position", fontsize=26)
-    ax.set_ylabel("Number of occurrences in the genome", fontsize=26)
-
-    ax.tick_params(axis='x', labelsize=24)
-    ax.tick_params(axis='y', labelsize=24)
-
-    ax.grid(False)
-    ax.spines['top'].set_visible(False)
-    ax.spines['right'].set_visible(False)
-    ax.spines['left'].set_color('black')
-    ax.spines['bottom'].set_color('black')
-
-    ax.legend(loc='upper right', fontsize=24, frameon=True, framealpha=0.7, borderpad=1, borderaxespad=1)
-
-    fig.tight_layout()
-    fig.savefig(outpath)
-    plt.close(fig)
-
 
 def plot_occupancy(
     occupancy_npz: NpzFile | str,
