@@ -406,7 +406,7 @@ if __name__ == "__main__":
 
     OUT_DIR        = None      # None → same directory as the NPZ
     DPI            = 300
-    CMAP           = "viridis"
+    CMAP           = 'YlOrBr'
     CLIP_PERCENTILE = 99.0
     GAMMA          = 0.4
     SORT_BY_MEAN   = True
