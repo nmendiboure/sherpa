@@ -1,6 +1,6 @@
 parameters:
 #  force_seed: 1154162577
-  capture_every: 10
+  capture_every: 20
   cis_window: 100000
   gamma_k: 9
   gamma_theta: 105
@@ -14,7 +14,7 @@ parameters:
   kon: 0.04
   kre: 0.008
   mm_gap: 4
-  n_cells: 6000
+  n_cells: 4000
   n_hours: 8
   n_rad54: 34
   n_rdh54: 12
