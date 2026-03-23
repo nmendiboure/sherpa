@@ -39,7 +39,7 @@ filament:
 donors:
   - name: L200
     chr: 5
-    strand: 1
+    strand: 0
     start: 33026
     end: 33225
 
