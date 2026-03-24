@@ -361,9 +361,6 @@ class Filament:
         self._kw_buf = np.empty(n_kmer, dtype=np.float64)
         self._kcw_buf = np.empty(n_kmer, dtype=np.float64)
 
-        # --- Initial viewpoint-dependent probabilities ---
-        self.update_kmer_probabilities_full()
-
     # -------------------------------------------------------------------------
     # Replicate constructor
     # -------------------------------------------------------------------------
@@ -1110,7 +1107,7 @@ class Filament:
         # update the open sites
         self.update_open_sites_fill(fragment.start, fragment.end)
 
-    def move(self, new_bin_id: int) -> None:
+    def move(self, new_bin_id: int, force: bool = False) -> None:
         """
         Move the filament viewpoint to a new Hi-C bin.
 
@@ -1120,7 +1117,7 @@ class Filament:
           - k-mer probabilities and cumulative weights (via _update_kmer_probabilities_full)
         """
 
-        if new_bin_id == self.current_bin_id:
+        if new_bin_id == self.current_bin_id and not force:
             return
 
         self.current_bin_id = new_bin_id

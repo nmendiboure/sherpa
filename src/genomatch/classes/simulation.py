@@ -506,6 +506,10 @@ class Simu:
         cis_choices   = np.random.choice(valid_cis_bins, size=t_end - t_start)
         trans_choices = np.random.choice(valid_all_bins, size=t_end - t_start)
 
+        # --- Initial viewpoint-dependent probabilities ---
+        # set-up kmers X Hi-C matrix probas
+        self.filament.move(self.filament.dsb_bin_id, force=True)
+
         for idx, t in enumerate(range(t_start, t_end)):
             r_move = r_move_array[idx]
             if r_move < self.kjump:
