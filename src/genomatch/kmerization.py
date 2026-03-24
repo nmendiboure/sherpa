@@ -5,6 +5,7 @@ from collections import defaultdict
 from itertools import product
 from os.path import dirname, exists, join
 from typing import Dict, List
+from typing import Tuple
 
 import numpy as np
 import pandas as pd
@@ -270,39 +271,12 @@ def index_and_count_all_kmers(
     return kmers_occ, kmers_mat
 
 
-# ----------------------------------------------------------------------------
-# Main entry point
-# ----------------------------------------------------------------------------
-
-
-def kmerize(
-    genome_path: str,
-    ksize: int,
-    binning: str,
-    sparse_binned_path: str,
-    fragments_binned_path: str,
-    output_dir: str,
-    force: bool = False,
-    plot: bool = False,
-    progress: bool = True,
-) -> None:
-    """Single‑core re‑implementation of the *kmerize* pipeline."""
-
-    print("Kmerization started (single core)")
-
-    # ---------------------------------------------------------------------
-    # Bin size from human‑friendly suffix (e.g. "50k", "1m")
-    # ---------------------------------------------------------------------
-    bininfo = re.match(r"(\d+)([kmb])", binning.lower())
-    if bininfo is None:
-        raise ValueError(f"Cannot parse binning string '{binning}'. Expected e.g. '50k', '1m'.")
-    binorder = {"k": 1_000, "m": 1_000_000, "b": 1_000_000_000}
-    bin_size = int(bininfo.group(1)) * binorder[bininfo.group(2)]
-
-    print(f"Genome path   : {genome_path}")
-    print(f"K‑mer size    : {ksize}")
-    print(f"Bin size      : {bin_size} bp")
-    print()
+def make_normed_hic_matrix(
+    sparse_binned_path      : str,
+    fragments_binned_path   : str,
+    bin_size                : int,
+    plot                    : bool = False
+) -> Tuple[np.ndarray, pd.DataFrame, List[str]]:
 
     # ---------------------------------------------------------------------
     # Hi‑C matrix (sparse to dense conversion & optional chromosome exclusion)
@@ -347,6 +321,54 @@ def kmerize(
         )
         print("Hi‑C map saved.")
 
+    return normed_hic_mat, df_frags, chr_bins
+
+# ----------------------------------------------------------------------------
+# Main entry point
+# ----------------------------------------------------------------------------
+
+
+def kmerize(
+    genome_path             : str,
+    ksize                   : int,
+    binning                 : str,
+    output_dir              : str,
+    sparse_binned_path      : str,
+    fragments_binned_path   : str,
+    filament_name           : str = None,
+    filament_sequence       : str = None,
+    force                   : bool = False,
+    plot                    : bool = False,
+    progress                : bool = True,
+) -> None:
+    """Single‑core re‑implementation of the *kmerize* pipeline."""
+
+    print("Kmerization started (single core)")
+
+    # ---------------------------------------------------------------------
+    # Bin size from human‑friendly suffix (e.g. "50k", "1m")
+    # ---------------------------------------------------------------------
+    bininfo = re.match(r"(\d+)([kmb])", binning.lower())
+    if bininfo is None:
+        raise ValueError(f"Cannot parse binning string '{binning}'. Expected e.g. '50k', '1m'.")
+    binorder = {"k": 1_000, "m": 1_000_000, "b": 1_000_000_000}
+    bin_size = int(bininfo.group(1)) * binorder[bininfo.group(2)]
+
+    print(f"Genome path   : {genome_path}")
+    print(f"K‑mer size    : {ksize}")
+    print(f"Bin size      : {bin_size} bp")
+    print()
+
+    # ---------------------------------------------------------------------
+    # Hi‑C matrix preparation (sparse to dense conversion, alignment, normalisation)
+    # ---------------------------------------------------------------------
+    normed_hic_mat, df_frags, chr_bins = make_normed_hic_matrix(
+        sparse_binned_path=sparse_binned_path,
+        fragments_binned_path=fragments_binned_path,
+        bin_size=bin_size,
+        plot=plot
+    )
+
     # ---------------------------------------------------------------------
     # K‑mer list and genome import
     # ---------------------------------------------------------------------
@@ -366,7 +388,6 @@ def kmerize(
     kmerus_path = join(output_dir, f"{genome_name}_kmerus_k{ksize}_{bin_size}bp.npz")
     if exists(kmerus_path) and not force:
         print(f"Kmerus already exists at {kmerus_path}. Use --force to overwrite.")
-        return
 
     # ---------------------------------------------------------------------
     # Indexing & counting
@@ -411,4 +432,9 @@ def kmerize(
     )
     print(" done.")
     print("Kmerization finished")
+
+
+    # ---------------------------------------------------------------------
+    # Save NPZ
+    # ---------------------------------------------------------------------
 
