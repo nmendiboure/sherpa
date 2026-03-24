@@ -806,11 +806,14 @@ def plot_bins_grouped_histogram(
 ) -> None:
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
 
-    # Categorical bins logic
+    # --- Count occurrences of each bin ---
     counts = Counter(mat)
     donors_bins_reversed = {b: d for d, bins in donors_bins.items() for b in bins}
 
-    counts_grouped = {d : 0 for d in donors_bins.keys()} | {"Genome-wide": 0}
+    # --- Group counts by donor, all others as genome-wide ---
+    counts_grouped = {d: 0 for d in donors_bins.keys()}
+    counts_grouped["Genome-wide"] = 0
+
     for b, c in counts.items():
         donor = donors_bins_reversed.get(b, "Genome-wide")
         counts_grouped[donor] += c
@@ -818,28 +821,52 @@ def plot_bins_grouped_histogram(
     labels = list(counts_grouped.keys())
     values = [counts_grouped[label] for label in labels]
 
-    ax.bar(
+    # --- One color per bar ---
+    cmap = plt.get_cmap("tab10")
+    colors = [cmap(i % 10) for i in range(len(labels))]
+
+    bars = ax.bar(
         range(len(labels)),
         values,
-        color="royalblue",
-        alpha=0.8,
+        color=colors,
+        alpha=0.9,
         edgecolor="black",
-        linewidth=0.3
+        linewidth=0.5,
     )
 
-    ax.set_xticks(range(len(labels)))
-    ax.set_xticklabels(labels, rotation=90, fontsize=8)
+    # --- Add exact D-loop counts on or above bars ---
+    for bar, value in zip(bars, values):
+        x = bar.get_x() + bar.get_width() / 2
+        y = bar.get_height()
 
-    # Labels and save
-    ax.set_xlabel(f"bins ({unit})", fontsize=14)
-    ax.set_ylabel("Frequency", fontsize=14)
-    ax.set_title(f"{filament_name} bins histogram ({n_cells} cells)", fontsize=16)
-    ax.tick_params(axis="both", labelsize=12)
+        if value > 0:
+            ax.text(
+                x,
+                y * 1.08,  # slightly above the bar
+                f"{value}",
+                ha="center",
+                va="bottom",
+                fontsize=10,
+                rotation=0,
+            )
+
+    # --- Axes and labels ---
+    ax.set_xticks(range(len(labels)))
+    ax.set_xticklabels(labels, rotation=90, fontsize=10)
+
+    ax.set_xlabel(f"Bin groups ({unit})", fontsize=14)
+    ax.set_ylabel("Number of D-loops", fontsize=14)
+    ax.set_title(f"{filament_name} grouped D-loop bin histogram ({n_cells} cells)", fontsize=16)
+
+    ax.tick_params(axis="y", labelsize=12)
     ax.set_yscale("log")
 
     plt.tight_layout()
-    output_path = join(plots_dir, f"{filament_name}_dloops_bins_grouped_histogram.{plot_format}")
-    plt.savefig(output_path, format=plot_format)
+    output_path = join(
+        plots_dir,
+        f"{filament_name}_dloops_bins_grouped_histogram.{plot_format}"
+    )
+    plt.savefig(output_path, format=plot_format, bbox_inches="tight")
     plt.close(fig)
 
 
