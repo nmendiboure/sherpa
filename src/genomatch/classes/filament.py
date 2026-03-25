@@ -1018,25 +1018,24 @@ class Filament:
     def kmer_sampling(
         self, genome: gn.Genome, t: int, donors: list[dn.Donor], tracker: tr.Tracker
     ) -> None:
-        """Sample a kmer on the filament"""
 
+        """Sample a kmer on the filament"""
         open_sites: np.ndarray = self._open_sites
         if open_sites.size == 0:
             return
 
         # --- 1) Choose which k-mer to use, restricted to open sites ---
-        # --- 1) Choose which k-mer to use, restricted to open sites ---
         n_open = open_sites.size
         kw = self._kw_buf[:n_open]
-        kc = self._kcw_buf[:n_open]
+        kcw = self._kcw_buf[:n_open]
 
         np.take(self.kmers_x_hic_proba, open_sites, out=kw)
         if kw.sum() <= 0.0:
             return
 
-        np.cumsum(kw, out=kc)
-        x1 = random.random() * kc[-1]
-        idx = min(int(np.searchsorted(kc, x1, side="right")), n_open - 1)
+        np.cumsum(kw, out=kcw)
+        x1 = random.random() * kcw[-1]
+        idx = min(int(np.searchsorted(kcw, x1, side="right")), n_open - 1)
         match = int(open_sites[idx])
         kmer = self.kmers_list[match]
 
