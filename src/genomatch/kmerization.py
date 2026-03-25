@@ -323,10 +323,6 @@ def make_normed_hic_matrix(
 
     return normed_hic_mat, df_frags, chr_bins
 
-# ----------------------------------------------------------------------------
-# Main entry point
-# ----------------------------------------------------------------------------
-
 
 def kmerize(
     genome_path             : str,
@@ -335,15 +331,11 @@ def kmerize(
     output_dir              : str,
     sparse_binned_path      : str,
     fragments_binned_path   : str,
-    filament_name           : str = None,
-    filament_sequence       : str = None,
     force                   : bool = False,
     plot                    : bool = False,
     progress                : bool = True,
 ) -> None:
-    """Single‑core re‑implementation of the *kmerize* pipeline."""
-
-    print("Kmerization started (single core)")
+    print("Kmerization started")
 
     # ---------------------------------------------------------------------
     # Bin size from human‑friendly suffix (e.g. "50k", "1m")
@@ -357,8 +349,35 @@ def kmerize(
     print(f"Genome path   : {genome_path}")
     print(f"K‑mer size    : {ksize}")
     print(f"Bin size      : {bin_size} bp")
-    print()
 
+    # ----------------------------------------------------------------------
+    # Genome preparation (using genomatch Genome class)
+    # ----------------------------------------------------------------------
+    genome_name = genome_path.rsplit("/", 1)[-1].split(".")[0]
+    genome = gn.Genome(fasta_path=genome_path, binsize=bin_size)
+    print(f"Genome '{genome_name}' loaded with {len(genome.chr_sequences)} chromosomes.")
+
+    # ---------------------------------------------------------------------
+    # K‑mer list
+    # ---------------------------------------------------------------------
+    full_kmers_list = generate_kmers(ksize, "acgt")
+    full_kmers_list.sort()
+    # kmers_list = kmers_list[:100]
+    print(f"Total kmers   : 4 ** {ksize} = {len(full_kmers_list):,}")
+
+    # ---------------------------------------------------------------------
+    # Output preparation
+    # ---------------------------------------------------------------------
+    kmerus_path = join(output_dir, f"{genome_name}_kmerus_k{ksize}_{bin_size}bp.npz")
+    if exists(kmerus_path) and not force:
+        print(f"Kmerus already exists at {kmerus_path}. Use --force to overwrite.")
+        print(" done.")
+        return
+
+    if exists(kmerus_path) and force:
+        print(f"Overwriting existing kmerus at {kmerus_path}…")
+    else:
+        print(f"No existing kmerus found at {kmerus_path}, proceeding with kmerization…")
     # ---------------------------------------------------------------------
     # Hi‑C matrix preparation (sparse to dense conversion, alignment, normalisation)
     # ---------------------------------------------------------------------
@@ -368,26 +387,8 @@ def kmerize(
         bin_size=bin_size,
         plot=plot
     )
-
-    # ---------------------------------------------------------------------
-    # K‑mer list and genome import
-    # ---------------------------------------------------------------------
-    kmers_list = generate_kmers(ksize, "acgt")
-
-    # kmers_list = kmers_list[:100]
-    print(f"Total kmers   : 4 ** {ksize} = {len(kmers_list):,}")
-
-    genome_name = genome_path.rsplit("/", 1)[-1].split(".")[0]
-    genome = gn.Genome(fasta_path=genome_path, binsize=bin_size)
-
     print(f"Bins per genome: {len(chr_bins)}")
 
-    # ---------------------------------------------------------------------
-    # Output preparation
-    # ---------------------------------------------------------------------
-    kmerus_path = join(output_dir, f"{genome_name}_kmerus_k{ksize}_{bin_size}bp.npz")
-    if exists(kmerus_path) and not force:
-        print(f"Kmerus already exists at {kmerus_path}. Use --force to overwrite.")
 
     # ---------------------------------------------------------------------
     # Indexing & counting
@@ -401,7 +402,7 @@ def kmerize(
     print("Indexing and counting all k-mers for each chromosome bin…", end="", flush=True)
     kmers_index, kmers_mat = index_and_count_all_kmers(
         genome_kmer_indices=genome_kmer_index,
-        kmers=kmers_list,
+        kmers=full_kmers_list,
         ksize=ksize,
         bin_size=bin_size,
         genome=genome,
@@ -430,11 +431,5 @@ def kmerize(
         matrix=normed_kmers_mat,
         hic=normed_hic_mat,
     )
-    print(" done.")
-    print("Kmerization finished")
 
-
-    # ---------------------------------------------------------------------
-    # Save NPZ
-    # ---------------------------------------------------------------------
-
+    print(f"Kmerization on the {genome_name} genome finished")

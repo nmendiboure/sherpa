@@ -606,13 +606,13 @@ class Kmerize(AbstractCommand):
     in a fixed size bin.
 
     Usage:
-        kmerize -b BINNING -s SPARSE -g GENOME -d DIGESTED -k KSIZE -o OUTPUT [-F]  [--plot-hic]
+        kmerize -b BINNING  -f FRAGS -g GENOME  -k KSIZE -o OUTPUT -s SPARSE [-F] [--plot-hic]
 
     Arguments:
         -b BINNING, --binning BINNING               Rebin the Hi-C sparse matrix.
                                                     Need to specify a unit among those bp|kb|Mb
                                                     [default: 20kb]
-        -d DIGESTED, --digested DIGESTED            Path to the digested fragments binned file (.tsv) rebinned
+        -f FRAGS, --fragments FRAGS                 Path to the digested fragments binned file (.tsv) rebinned
                                                     Generated with the hicstuff rebin command
 
         -g GENOME, --genome GENOME                  Path to the genome file
@@ -625,10 +625,6 @@ class Kmerize(AbstractCommand):
                                                     Generated with the hicstuff rebin command
 
     Options:
-        --filament-name FILAMENT_NAME               Name of the filament to create sub kmerus (e.g. LY) [default: None]
-
-        --filament-seq FILAMENT                     NPF sequence to create sub kmerus [default: None]
-
         -F, --force                                 Force the overwrite of the output file [default: False]
 
         --plot-hic                                  Plot the HiC map used [default: False]
@@ -637,17 +633,11 @@ class Kmerize(AbstractCommand):
 
     def execute(self):
 
-        f_name = self.args["--filament-name"] if self.args["--filament-name"] != "None" else None
-        f_seq = self.args["--filament-seq"] if self.args["--filament-seq"] != "None" else None
-        if (f_name and not f_seq) or (f_seq and not f_name):
-            raise ValueError("Both --filament-name and --filament-seq must be provided together.")
 
         km.kmerize(
             genome_path=self.args["--genome"],
             sparse_binned_path=self.args["--sparse"],
-            fragments_binned_path=self.args["--digested"],
-            filament_name=f_name,
-            filament_sequence=f_seq,
+            fragments_binned_path=self.args["--fragments"],
             ksize=int(self.args["--ksize"]),
             force=self.args["--force"],
             binning=self.args["--binning"],
