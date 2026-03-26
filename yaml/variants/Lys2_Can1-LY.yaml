@@ -14,7 +14,7 @@ parameters:
   kon: 0.04
   kre: 0.001
   mm_gap: 4
-  n_cells: 5000
+  n_cells: 10
   n_hours: 8
   n_rad54: 34
   n_rdh54: 12
@@ -52,6 +52,8 @@ plots:
       - dloops_bins_hist
       - ecdf
       - fraction_bp_associated
+      - inter_donors_ratio
+
 
 filament:
   name: LY
