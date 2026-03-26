@@ -2,12 +2,13 @@
 
 # Set home directory and data directories
 
-DOCUMENTS=/home/adminico/Documents/
+DOCUMENTS=/home/$USER/Documents
 
 FASTA=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2-Can1.fa
-KMERUS=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2-Can1_kmerus_20kb.npz
-YAML=$DOCUMENTS/projects-src/genomatch/yaml/Lys2-Can1.yaml
+KMERUS=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2-Can1_kmerus_k8_5000bp.npz
+YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2_Can1-LY.yaml
 OUTDIR=$DOCUMENTS/projects-data/genomatch/outputs
+MAINPY=$DOCUMENTS/projects-src/genomatch/src/genomatch/main.py
 
 NUMEXPR_MAX_THREADS=20
 CPU=16
@@ -19,6 +20,13 @@ conda activate genomatch_env
 
 export NUMEXPR_MAX_THREADS=$NUMEXPR_MAX_THREADS
 
-mpiexec --bind-to none --map-by core -n $CPU genomatch run -f $FASTA -k $KMERUS -y $YAML -o $OUTDIR -A
+mpiexec --bind-to core --map-by core -np $CPU python3 $MAINPY run \
+  -f $FASTA \
+  -k $KMERUS \
+  -y $YAML \
+  -o $OUTDIR \
+  -A \
+  -P cells \
+  -K
 
 
