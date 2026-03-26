@@ -36,11 +36,13 @@ plots:
       - bins_contacts_cell
 
   aggr:
-    crosslinkers    : [100, 250, 400, 500, 600, 750]
-    step_4c_hour    : [2, 4, 6]
-    step_4c_sd      : 4
-    convolution_4c  : 5
-    bin_size_4c     : 1_000
+    crosslinkers        : [100, 250, 400, 500, 600, 750]
+    inter_donors_hours  : [2, 4, 6, 8]
+    inter_donors_sd     : 5
+    step_4c_hour        : [2, 4, 6]
+    step_4c_sd          : 4
+    convolution_4c      : 5
+    bin_size_4c         : 1_000
 
     list:
       - 4c_profiles

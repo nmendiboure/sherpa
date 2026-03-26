@@ -91,13 +91,15 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         n_donors        = len(donors_names)
 
         # aggregate params
-        data_aggr       = data["plots"]["aggr"]
-        crosslinkers    = data_aggr.get("crosslinkers", [500])
-        step_4c_hour    = data_aggr.get("step_4c_hour", [2, 4, 6])
-        step_4c_sd      = data_aggr.get("step_4c_sd", 3)
-        convolution_4c  = data_aggr.get("convolution_4c", 5)
-        bin_size_4c     = data_aggr.get("bin_size_4c", 1_000)
-        plots_list      = data_aggr.get("list", [])
+        data_aggr           = data["plots"]["aggr"]
+        inter_donors_hours  = data_aggr.get("inter_donors_hours", [2, 4, 6])
+        inter_donors_sd     = data_aggr.get("inter_donors_sd", 3)
+        crosslinkers        = data_aggr.get("crosslinkers", [500])
+        step_4c_hour        = data_aggr.get("step_4c_hour", [2, 4, 6])
+        step_4c_sd          = data_aggr.get("step_4c_sd", 3)
+        convolution_4c      = data_aggr.get("convolution_4c", 5)
+        bin_size_4c         = data_aggr.get("bin_size_4c", 1_000)
+        plots_list          = data_aggr.get("list", [])
 
 
     # load bin info
@@ -138,6 +140,8 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         "dsb_bin_id"            : dsb_bin_id,
         "filament_name"         : filament_name,
         "filament_size"         : filament_size,
+        "inter_donors_hours"    : inter_donors_hours,
+        "inter_donors_sd"       : inter_donors_sd,
         "plots_dir"             : plots_dir,
         "plots_list"            : plots_list,
         "n_bins"                : n_bins,
