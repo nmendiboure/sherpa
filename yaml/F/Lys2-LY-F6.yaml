@@ -53,7 +53,7 @@ plots:
   aggr:
     crosslinkers    : [250, 400, 500, 600, 750]
     step_4c_hour    : [1, 2, 3, 4, 6, 8]
-    step_4c_sd      : 4
+    step_4c_smoothing      : 4
     convolution_4c  : 5
     bin_size_4c     : 1_000
 

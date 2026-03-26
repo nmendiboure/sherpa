@@ -93,10 +93,10 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         # aggregate params
         data_aggr           = data["plots"]["aggr"]
         inter_donors_hours  = data_aggr.get("inter_donors_hours", [2, 4, 6])
-        inter_donors_sd     = data_aggr.get("inter_donors_sd", 3)
+        inter_donors_smoothing     = data_aggr.get("inter_donors_smoothing", 3)
         crosslinkers        = data_aggr.get("crosslinkers", [500])
         step_4c_hour        = data_aggr.get("step_4c_hour", [2, 4, 6])
-        step_4c_sd          = data_aggr.get("step_4c_sd", 3)
+        step_4c_smoothing          = data_aggr.get("step_4c_smoothing", 3)
         convolution_4c      = data_aggr.get("convolution_4c", 5)
         bin_size_4c         = data_aggr.get("bin_size_4c", 1_000)
         plots_list          = data_aggr.get("list", [])
@@ -126,34 +126,34 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         print(f"[AGG] :: [INFO ] : Found {n_cells} trajectories", flush=True)
 
     return {
-        "bins_names"            : bins_names,
-        "bin_size"              : bin_size,
-        "bin_size_4c"           : bin_size_4c,
-        "capture_every"         : capture_every,
-        "cells_list"            : cells_list,
-        "cis_bins_ids"          : cis_bins_ids,
-        "cis_window"            : cis_window,
-        "convolution_4c"        : convolution_4c,
-        "crosslinkers"          : crosslinkers,
-        "donors_names"          : donors_names,
-        "donors_bins"           : donors_bins,
-        "dsb_bin_id"            : dsb_bin_id,
-        "filament_name"         : filament_name,
-        "filament_size"         : filament_size,
-        "inter_donors_hours"    : inter_donors_hours,
-        "inter_donors_sd"       : inter_donors_sd,
-        "plots_dir"             : plots_dir,
-        "plots_list"            : plots_list,
-        "n_bins"                : n_bins,
-        "n_cells"               : n_cells,
-        "n_hours"               : n_hours,
-        "n_donors"              : n_donors,
-        "records_dir"           : records_dir,
-        "stats_dir"             : stats_dir,
-        "step_4c_sd"            : step_4c_sd,
-        "step_4c_hour"          : step_4c_hour,
-        "timepoints"            : timepoints,
-        "trajs_dir"             : trajs_dir,
+        "bins_names"                : bins_names,
+        "bin_size"                  : bin_size,
+        "bin_size_4c"               : bin_size_4c,
+        "capture_every"             : capture_every,
+        "cells_list"                : cells_list,
+        "cis_bins_ids"              : cis_bins_ids,
+        "cis_window"                : cis_window,
+        "convolution_4c"            : convolution_4c,
+        "crosslinkers"              : crosslinkers,
+        "donors_names"              : donors_names,
+        "donors_bins"               : donors_bins,
+        "dsb_bin_id"                : dsb_bin_id,
+        "filament_name"             : filament_name,
+        "filament_size"             : filament_size,
+        "inter_donors_hours"        : inter_donors_hours,
+        "inter_donors_smoothing"    : inter_donors_smoothing,
+        "plots_dir"                 : plots_dir,
+        "plots_list"                : plots_list,
+        "n_bins"                    : n_bins,
+        "n_cells"                   : n_cells,
+        "n_hours"                   : n_hours,
+        "n_donors"                  : n_donors,
+        "records_dir"               : records_dir,
+        "stats_dir"                 : stats_dir,
+        "step_4c_smoothing"         : step_4c_smoothing,
+        "step_4c_hour"              : step_4c_hour,
+        "timepoints"                : timepoints,
+        "trajs_dir"                 : trajs_dir,
     }
 
 
@@ -267,7 +267,7 @@ def _process_cells(cells_list: list[int], meta: dict):
     n_steps = aggr_bins_contacts.shape[0]
     eight_hours_arr = np.linspace(0, n_steps - 1, 9, dtype=int)
     step_4c = list(eight_hours_arr[meta["step_4c_hour"]])
-    sd = meta["step_4c_sd"]
+    sd = meta["step_4c_smoothing"]
 
     step_4c_span = [
         np.arange(max(0, s - sd), min(n_steps, s + sd + 1))
