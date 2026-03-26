@@ -92,8 +92,6 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
 
         # aggregate params
         data_aggr           = data["plots"]["aggr"]
-        inter_donors_hours  = data_aggr.get("inter_donors_hours", [2, 4, 6])
-        inter_donors_smoothing     = data_aggr.get("inter_donors_smoothing", 3)
         crosslinkers        = data_aggr.get("crosslinkers", [500])
         step_4c_hour        = data_aggr.get("step_4c_hour", [2, 4, 6])
         step_4c_smoothing          = data_aggr.get("step_4c_smoothing", 3)
@@ -140,8 +138,6 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         "dsb_bin_id"                : dsb_bin_id,
         "filament_name"             : filament_name,
         "filament_size"             : filament_size,
-        "inter_donors_hours"        : inter_donors_hours,
-        "inter_donors_smoothing"    : inter_donors_smoothing,
         "plots_dir"                 : plots_dir,
         "plots_list"                : plots_list,
         "n_bins"                    : n_bins,
@@ -382,7 +378,7 @@ def _process_cells(cells_list: list[int], meta: dict):
     # ECDF
     for attr in ecdf_dict.keys():
         if attr in df_stats.columns:
-            times = _normalize_vec(df_stats[attr], timepoints)
+            times           = _normalize_vec(df_stats[attr], timepoints)
             ecdf_dict[attr] = _compute_ecdf(times, timepoints, normalize=True)
 
     # arrays for histograms / saving
@@ -529,6 +525,51 @@ def _save_and_plot(
                 **{f"arr{xc}": mat1d_cache[ii_xc] for ii_xc, xc in enumerate(crosslinkers)}
             )
 
+    # ECDF plots: one global + one per donor
+    if "ecdf" in plots_list:
+        # Global events
+        plot.plot_ecdf_events(
+            ecdf_dict=ecdf_dict,
+            filament_name=filament_name,
+            outdir=plots_dir,
+            donor=None,
+            n_hours=n_hours,
+            plot_format=plot_format,
+        )
+
+        # Per-donor events
+        for donor in donors_names:
+            plot.plot_ecdf_events(
+                ecdf_dict=ecdf_dict,
+                filament_name=filament_name,
+                outdir=plots_dir,
+                donor=donor,
+                n_hours=n_hours,
+                plot_format=plot_format,
+            )
+
+    # Plot 2 by 2 ratioq for DLC and DLE like array between donors if multiple donors and if requested
+    if "inter_donors_ratio" in plots_list and len(donors_names) > 1:
+        aggr_type = ["DLC", "DLE"]
+        for i in range(len(donors_names)):
+            for j in range(i + 1, len(donors_names)):
+                d1, d2 = donors_names[i], donors_names[j]
+                for t in aggr_type:
+                    arr1 = aggr_dlc_dict[d1] if t == "DLC" else aggr_n_bp_homologous_dict[d1]
+                    arr2 = aggr_dlc_dict[d2] if t == "DLC" else aggr_n_bp_homologous_dict[d2]
+                    plot.plot_inter_donors_ratio(
+                        arr1=arr1,
+                        arr2=arr2,
+                        donor1=d1,
+                        donor2=d2,
+                        agg_type=t,
+                        filament_name=filament_name,
+                        n_hours=n_hours,
+                        n_cells=n_cells,
+                        outdir=plots_dir,
+                        plot_format=plot_format,
+                    )
+
     # Fraction of bp plots aggregated
     for d in donors_names:
         # Homologous only
@@ -614,28 +655,6 @@ def _save_and_plot(
     )
 
 
-    # ECDF plots: one global + one per donor
-    if "ecdf" in plots_list:
-        # Global events
-        plot.plot_ecdf_events(
-            ecdf_dict       = ecdf_dict,
-            filament_name   = filament_name,
-            outdir          = plots_dir,
-            donor           = None,
-            n_hours         = n_hours,
-            plot_format     = plot_format,
-        )
-
-        # Per-donor events
-        for donor in donors_names:
-            plot.plot_ecdf_events(
-                ecdf_dict       = ecdf_dict,
-                filament_name   = filament_name,
-                outdir          = plots_dir,
-                donor           = donor,
-                n_hours         = n_hours,
-                plot_format     = plot_format,
-            )
 
 
 def main(

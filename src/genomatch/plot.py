@@ -928,17 +928,22 @@ def plot_size_histogram(
     plt.savefig(output_path, format=plot_format)
     plt.close(fig)
 
-def plot_inter_donors_preference(
-        array: np.ndarray,
-        donors: list[str],
-        outdir: str,
+def plot_inter_donors_ratio(
+        arr1: np.ndarray,
+        arr2: np.ndarray,
+        donor1: str,
+        donor2: str,
         filament_name: str,
-        hours: list[int],
+        agg_type: str,
+        outdir: str,
+        n_cells: int,
+        n_hours: int | None = None,
         plot_format: str = "png",
         width: int = 20,
         height: int = 14,
         dpi: int = 96,
 ):
+
     pass
 
 def plot_hic_map(
