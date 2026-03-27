@@ -94,11 +94,15 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         data_aggr           = data["plots"]["aggr"]
         crosslinkers        = data_aggr.get("crosslinkers", [500])
         step_4c_hour        = data_aggr.get("step_4c_hour", [2, 4, 6])
-        step_4c_smoothing          = data_aggr.get("step_4c_smoothing", 3)
+        step_4c_smoothing   = data_aggr.get("step_4c_smoothing", 3)
         convolution_4c      = data_aggr.get("convolution_4c", 5)
         bin_size_4c         = data_aggr.get("bin_size_4c", 1_000)
         plots_list          = data_aggr.get("list", [])
 
+
+    # ensure the original DLC is included as "crosslinker=1" for reference
+    if 1 not in crosslinkers:
+        crosslinkers = [1] + crosslinkers
 
     # load bin info
     if not os.path.exists(join(simu_dir, "bins_meta.yaml")):
@@ -211,6 +215,7 @@ def _process_cells(cells_list: list[int], meta: dict):
     donors          = meta["donors_names"]
     timepoints      = meta["timepoints"]
     capture_every   = meta["capture_every"]
+    crosslinkers    = meta["crosslinkers"]
     n_bins          = meta["n_bins"]
 
     # --- Aggregation arrays ---
@@ -334,15 +339,15 @@ def _process_cells(cells_list: list[int], meta: dict):
                 t_recomb = None
 
             dloops_rows.append({
-                "cell": c,
-                "size": v.get("size"),
-                "period": v.get("period"),
-                "bin": f"{v.get('chr')}:{v.get('bin')}",
-                "donor": v.get("type", "H"),
-                "t_creation": v.get("t_creation"),
-                "t_recombination": t_recomb,
-                "t_microhomology": v.get("t_microhomology"),
-                "time_to_dloop": v.get("time_to_dloop"),
+                "cell"              : c,
+                "size"              : v.get("size"),
+                "period"            : v.get("period"),
+                "bin"               : f"{v.get('chr')}:{v.get('bin')}",
+                "donor"             : v.get("type", "H"),
+                "t_creation"        : v.get("t_creation"),
+                "t_recombination"   : t_recomb,
+                "t_microhomology"   : v.get("t_microhomology"),
+                "time_to_dloop"     : v.get("time_to_dloop"),
             })
 
     # ==========================================================
@@ -353,8 +358,15 @@ def _process_cells(cells_list: list[int], meta: dict):
         df_stats.sort_index(inplace=True)
 
     cols = [
-        "cell","size","period","bin","donor",
-        "t_creation","t_recombination","t_microhomology","time_to_dloop"
+        "cell",
+        "size",
+        "period",
+        "bin",
+        "donor",
+        "t_creation",
+        "t_recombination",
+        "t_microhomology",
+        "time_to_dloop"
     ]
     df_dloops = pd.DataFrame.from_records(dloops_rows, columns=cols) if dloops_rows else pd.DataFrame(columns=cols)
 
@@ -363,6 +375,18 @@ def _process_cells(cells_list: list[int], meta: dict):
     aggr_frac_bp_homologous_dict = {d: aggr_n_bp_homologous_dict[d] / norm for d in donors}
     aggr_frac_bp_associated      = aggr_n_bp_associated / norm
     aggr_frac_bp_heterologous    = aggr_n_bp_heterologous / norm
+
+    # Making the aggr crosslinked dlc profiles for each donor (after finalizing the aggregated DLC matrix)
+    aggr_crosslinked_dlc_dict = {}
+    print(f"[AGG] :: [INFO ] : Crosslinker densities: {crosslinkers}", flush=True)
+    for d in donors:
+        mat2d = aggr_dlc_dict[d]
+        mat1d_cache = np.zeros((len(crosslinkers), timepoints), dtype=np.float32)
+        for ii_xc, xc in enumerate(crosslinkers):
+            mat1d: np.ndarray = utils.apply_crosslink(mat2d, xc, n_cells)
+            mat1d_cache[ii_xc] = mat1d
+
+        aggr_crosslinked_dlc_dict[d] = mat1d_cache
 
     # 4C profiles on aggregated matrix
     _4c_profile(
@@ -388,6 +412,7 @@ def _process_cells(cells_list: list[int], meta: dict):
 
     return (
         aggr_dlc_dict,
+        aggr_crosslinked_dlc_dict,
         aggr_frac_bp_homologous_dict,
         aggr_frac_bp_associated,
         aggr_frac_bp_heterologous,
@@ -432,6 +457,7 @@ def _save_and_plot(
     os.makedirs(aggr_dir, exist_ok=True)
 
     (aggr_dlc_dict,
+     aggr_crosslinked_dlc_dict,
      aggr_n_bp_homologous_dict,
      aggr_n_bp_associated,
      aggr_n_bp_heterologous,
@@ -500,15 +526,11 @@ def _save_and_plot(
     if "dlc_aggregated" in plots_list:
         if verbose:
             print(f"[AGG] :: [INFO ] : Plotting population-level DLC", flush=True)
-            print(f"[AGG] :: [INFO ] : Crosslinker densities: {crosslinkers}", flush=True)
 
         for donor in donors_names:
-            mat2d = aggr_dlc_dict[donor]
-            mat1d_cache = np.zeros((len(crosslinkers), timepoints), dtype=np.float32)
+            mat2d = aggr_crosslinked_dlc_dict[donor]
             for ii_xc, xc in enumerate(crosslinkers):
-                mat1d: np.ndarray = utils.apply_crosslink(mat2d, xc, n_cells)
-                mat1d_cache[ii_xc] = mat1d
-
+                mat1d = mat2d[ii_xc]
                 plot.plot_aggregated_dlc(
                     arr             = mat1d,
                     donor           = donor,
@@ -522,7 +544,7 @@ def _save_and_plot(
 
             np.savez_compressed(
                 join(aggr_dir, f"{filament_name}_{donor}_dlc_crosslinked_aggr.npz"),
-                **{f"arr{xc}": mat1d_cache[ii_xc] for ii_xc, xc in enumerate(crosslinkers)}
+                **{f"arr{xc}": mat2d[ii_xc] for ii_xc, xc in enumerate(crosslinkers)}
             )
 
     # ECDF plots: one global + one per donor
@@ -682,40 +704,11 @@ def main(
 
     cells_list = meta["cells_list"]
 
-    (aggr_dlc_dict,
-     aggr_n_bp_homologous_dict,
-     aggr_n_bp_associated,
-     aggr_n_bp_heterologous,
-     aggr_bins_contacts,
-     aggr_bins_contacts_dloops_only,
-     aggr_4c_profiles,
-     aggr_4c_cis_ratio,
-     df_stats,
-     dloops_sizes,
-     dloops_period,
-     dloops_bins,
-     df_dloops,
-     ecdf_dict,
-     ) = _process_cells(cells_list, meta)
+    processed_data = _process_cells(cells_list, meta)
 
     _save_and_plot(
-        meta        =   meta,
-        totals      =   (
-            aggr_dlc_dict,
-            aggr_n_bp_homologous_dict,
-            aggr_n_bp_associated,
-            aggr_n_bp_heterologous,
-            aggr_bins_contacts,
-            aggr_bins_contacts_dloops_only,
-            aggr_4c_profiles,
-            aggr_4c_cis_ratio,
-            df_stats,
-            dloops_sizes,
-            dloops_period,
-            dloops_bins,
-            df_dloops,
-            ecdf_dict,
-        ),
+        meta        = meta,
+        totals      = processed_data,
         plot_format = plot_format,
         plots_list  = meta["plots_list"],
         log_scale   = log_scale,
