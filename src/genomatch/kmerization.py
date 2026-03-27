@@ -319,7 +319,7 @@ def make_normed_hic_matrix(
     print(f"Hi‑C matrix aligned to {len(chr_bins)} reference bins, shape: {hic_mat.shape}")
 
     # Optional smoothing : this can help with very sparse matrices, but may blur fine features.
-    if smooth_sigma is not None:
+    if smooth_sigma is not None and smooth_sigma > 0.:
         print(f"Smoothing Hi‑C with Gaussian σ={smooth_sigma}…", end="", flush=True)
         hic_mat = smooth_hic_ignore_zeros(hic_mat, sigma=smooth_sigma)
         print(" done.")
@@ -350,6 +350,7 @@ def kmerize(
     output_dir              : str,
     sparse_binned_path      : str,
     fragments_binned_path   : str,
+    gaussian_blur_sigma     : float | None = 1.0,
     force                   : bool = False,
     plot                    : bool = False,
     progress                : bool = True,
@@ -404,6 +405,7 @@ def kmerize(
         sparse_binned_path=sparse_binned_path,
         fragments_binned_path=fragments_binned_path,
         bin_size=bin_size,
+        smooth_sigma=gaussian_blur_sigma,
         plot=plot
     )
     print(f"Bins per genome: {len(chr_bins)}")
