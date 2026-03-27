@@ -938,13 +938,171 @@ def plot_inter_donors_ratio(
         outdir: str,
         n_cells: int,
         n_hours: int | None = None,
+        start_at: float = 1.,
         plot_format: str = "png",
         width: int = 20,
         height: int = 14,
         dpi: int = 96,
 ):
+    import matplotlib.ticker as mticker
 
-    pass
+    # ---- 0. Coerce & validate inputs ----
+    arr1 = np.asarray(arr1, dtype=np.float64).ravel()
+    arr2 = np.asarray(arr2, dtype=np.float64).ravel()
+
+    if arr1.shape != arr2.shape:
+        raise ValueError(
+            f"arr1 and arr2 must have the same length; "
+            f"got {arr1.shape} vs {arr2.shape}."
+        )
+
+    n_tp = arr1.shape[0]
+    if n_tp == 0:
+        return
+
+    # ---- 1. Guarantee the higher-mean donor is in the numerator ----
+    mean1 = np.nanmean(arr1) if np.isfinite(arr1).any() else 0.0
+    mean2 = np.nanmean(arr2) if np.isfinite(arr2).any() else 0.0
+    if mean2 > mean1:
+        arr1, arr2 = arr2, arr1
+        donor1, donor2 = donor2, donor1
+
+    # ---- 2. Safe element-wise division ----
+    with np.errstate(divide="ignore", invalid="ignore"):
+        arr = np.where(arr2 != 0.0, arr1 / arr2, np.nan)
+
+    if not np.isfinite(arr).any():
+        return
+
+    # ---- 3. X axis: steps or hours ----
+    margin_frac = 0.02
+    if n_hours is not None:
+        if float(n_hours) <= 0:
+            raise ValueError("n_hours must be > 0 when provided.")
+
+        hours_per_step = float(n_hours) / float(n_tp)
+        x = np.arange(n_tp, dtype=float) * hours_per_step
+
+        # --- start_at: slice from the requested hour onward ---
+        start_at = float(start_at)
+        if start_at < 0 or start_at >= float(n_hours):
+            raise ValueError(f"start_at ({start_at}) must be in [0, n_hours).")
+
+        if start_at > 0.0:
+            start_step = int(np.searchsorted(x, start_at, side="left"))
+            arr = arr[start_step:]
+            x   = x[start_step:]
+
+        if arr.size == 0 or not np.isfinite(arr).any():
+            return
+
+        x_label = "Time (hours)"
+        x_limit = float(n_hours)
+
+        x_ticks = np.arange(
+            int(np.ceil(start_at)),          # first integer hour >= start_at
+            int(np.ceil(x_limit)) + 1,
+            1, dtype=int,
+        )
+
+        x_margin = x_limit * margin_frac
+        x_lim_left  = x[0]  - x_limit * margin_frac
+        x_lim_right = x_limit + x_margin
+
+    else:
+        x = np.arange(n_tp, dtype=int)
+        start_at = int(start_at)
+        if start_at > 0:
+            arr = arr[start_at:]
+            x   = x[start_at:]
+        if arr.size == 0 or not np.isfinite(arr).any():
+            return
+
+        x_label = "Time (no. unit)"
+        x_ticks = None
+        x_lim_left  = float(x[0])
+        x_lim_right = float(x[-1])
+
+    # ---- 4. Y limits (finite values only) ----
+    finite_vals = arr[np.isfinite(arr)]
+    y_min  = float(np.min(finite_vals))
+    y_max  = float(np.max(finite_vals))
+    y_range  = max(y_max - y_min, 1e-6)
+    y_margin = y_range * margin_frac
+    y_lim_lo = max(0.0, y_min - y_margin)   # ratio is non-negative
+    y_lim_hi = y_max + y_margin
+
+    # ---- 5. Plot ----
+    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
+    ax.plot(x, arr, color="purple", linewidth=2.0)
+
+    title = (
+        f"{filament_name} {agg_type} preference between {donor1} and {donor2}\n"
+        f"Normalized over {n_cells} cells"
+    )
+    ax.set_title(title, fontsize=22, pad=20)
+    ax.set_xlabel(x_label, fontsize=20, labelpad=25)
+    ax.set_ylabel(
+        f"Ratio of {agg_type} ({donor1} / {donor2})",
+        fontsize=20, labelpad=25,
+    )
+
+    # ---- 6. X axis ----
+    ax.set_xlim(x_lim_left, x_lim_right)
+    if x_ticks is not None:
+        ax.set_xticks(x_ticks)
+        ax.set_xticklabels([str(int(t)) for t in x_ticks], fontsize=22)
+    else:
+        ax.tick_params(axis="x", labelsize=22)
+
+    # ---- 7. Hybrid Y scale: linear [0–50] every 10, then log above ----
+    LINEAR_THRESH = 50
+    ax.set_yscale("symlog", linthresh=LINEAR_THRESH, linscale=1.0, base=10)
+    ax.set_ylim(y_lim_lo, y_lim_hi)
+
+    # Linear ticks: 0, 10, 20 … LINEAR_THRESH
+    linear_ticks = list(range(0, LINEAR_THRESH + 1, 10))
+
+    # Log ticks: start from the first power of 10 above the threshold,
+    # then add ×2 and ×5 intermediates for readability (100, 200, 500, 1000, …)
+    first_decade_exp = math.ceil(math.log10(LINEAR_THRESH + 1))   # → 2  (i.e. 100)
+    log_ticks = []
+    exp = first_decade_exp
+    while True:
+        base_val = 10 ** exp
+        candidates = [base_val, base_val * 2, base_val * 5]   # e.g. 100, 200, 500
+        added_any = False
+        for v in candidates:
+            if v > y_lim_hi:
+                break
+            log_ticks.append(v)
+            added_any = True
+        if not added_any:
+            break
+        exp += 1
+
+    all_y_ticks = [t for t in linear_ticks + log_ticks
+                   if y_lim_lo <= t <= y_lim_hi]
+
+    ax.yaxis.set_major_locator(mticker.FixedLocator(all_y_ticks))
+    ax.yaxis.set_major_formatter(
+        mticker.FuncFormatter(lambda v, _: f"{int(v):,}".replace(",", " "))
+    )
+    ax.yaxis.set_minor_locator(mticker.NullLocator())
+    ax.tick_params(axis="y", labelsize=22)
+
+    # ---- 8. Style & save ----
+    ax.set_facecolor("white")
+    fig.patch.set_facecolor("white")
+    ax.grid(True, color="lightgray", which="major")
+
+    filename = (
+        f"{filament_name}_inter_donors_preference_"
+        f"{agg_type}_{donor1}_vs_{donor2}.{plot_format}"
+    )
+    plt.tight_layout()
+    plt.savefig(join(outdir, filename), format=plot_format, dpi=dpi, bbox_inches="tight")
+    plt.close(fig)
 
 def plot_hic_map(
         mat: np.ndarray,

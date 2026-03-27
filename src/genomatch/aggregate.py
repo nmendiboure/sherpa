@@ -577,8 +577,8 @@ def _save_and_plot(
             for j in range(i + 1, len(donors_names)):
                 d1, d2 = donors_names[i], donors_names[j]
                 for t in aggr_type:
-                    arr1 = aggr_dlc_dict[d1] if t == "DLC" else aggr_n_bp_homologous_dict[d1]
-                    arr2 = aggr_dlc_dict[d2] if t == "DLC" else aggr_n_bp_homologous_dict[d2]
+                    arr1 = aggr_crosslinked_dlc_dict[d1][0] if t == "DLC" else aggr_n_bp_homologous_dict[d1]
+                    arr2 = aggr_crosslinked_dlc_dict[d2][0] if t == "DLC" else aggr_n_bp_homologous_dict[d2]
                     plot.plot_inter_donors_ratio(
                         arr1=arr1,
                         arr2=arr2,
