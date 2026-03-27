@@ -12,6 +12,8 @@ import pandas as pd
 import scipy.sparse as sp
 from tqdm import tqdm
 
+from scipy.ndimage import gaussian_filter
+
 import genomatch.classes.genome as gn
 from genomatch.plot import plot_hic_map
 
@@ -182,6 +184,16 @@ def align_hic_to_bins(hic_mat: np.ndarray, df_frags: pd.DataFrame, chr_bins: Lis
     print("Alignment complete.")
     return new_mat
 
+def smooth_hic_ignore_zeros(matrix: np.ndarray, sigma: float = 1.0) -> np.ndarray:
+    mask = (matrix == 0).astype(float)
+    blurred_num = gaussian_filter(matrix.astype(float), sigma=sigma)
+    blurred_den = gaussian_filter(1 - mask, sigma=sigma)
+    with np.errstate(invalid='ignore'):
+        result = np.where(blurred_den > 0, blurred_num / blurred_den, 0)
+    result = (result + result.T) / 2  # re-symetrise
+    return result
+
+
 # ---------------------------- K‑mer indexing --------------------------------
 
 def index_genome_kmers(
@@ -275,7 +287,8 @@ def make_normed_hic_matrix(
     sparse_binned_path      : str,
     fragments_binned_path   : str,
     bin_size                : int,
-    plot                    : bool = False
+    plot                    : bool = False,
+    smooth_sigma            : float | None = 1.0,
 ) -> Tuple[np.ndarray, pd.DataFrame, List[str]]:
 
     # ---------------------------------------------------------------------
@@ -304,6 +317,12 @@ def make_normed_hic_matrix(
     # Align the Hi-C matrix
     hic_mat = align_hic_to_bins(hic_mat, df_frags, chr_bins)
     print(f"Hi‑C matrix aligned to {len(chr_bins)} reference bins, shape: {hic_mat.shape}")
+
+    # Optional smoothing : this can help with very sparse matrices, but may blur fine features.
+    if smooth_sigma is not None:
+        print(f"Smoothing Hi‑C with Gaussian σ={smooth_sigma}…", end="", flush=True)
+        hic_mat = smooth_hic_ignore_zeros(hic_mat, sigma=smooth_sigma)
+        print(" done.")
 
 
     print("Normalising Hi‑C with SCN…", end="", flush=True)
