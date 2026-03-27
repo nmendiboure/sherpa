@@ -29,6 +29,27 @@ CHR_COLORS_HEX = [
 
 ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI"]
 
+def _smooth_ratio(arr: np.ndarray, window: int) -> np.ndarray:
+    """
+    Centered rolling-median smooth. Edges use progressively smaller
+    half-windows so no NaNs are introduced at the boundaries.
+    window must be odd and >= 3; if even, it is incremented by 1.
+    """
+    if window < 3:
+        return arr.copy()
+    if window % 2 == 0:
+        window += 1
+    half = window // 2
+    out = np.empty_like(arr)
+    n = len(arr)
+    for i in range(n):
+        lo = max(0, i - half)
+        hi = min(n, i + half + 1)
+        chunk = arr[lo:hi]
+        finite = chunk[np.isfinite(chunk)]
+        out[i] = np.median(finite) if finite.size > 0 else np.nan
+    return out
+
 
 def plot_4c_profiles(
     profiles_arr    : np.ndarray,
@@ -939,14 +960,18 @@ def plot_inter_donors_ratio(
         n_cells: int,
         n_hours: int | None = None,
         start_at: float = 1.,
+        # --- smoothing controls ---
+        min_denom_quantile: float = 0.02,   # mask denominator below this quantile of its positive values
+        smooth_window: int = 11,            # rolling-median window (odd; 1 = off)
         plot_format: str = "png",
         width: int = 20,
         height: int = 14,
         dpi: int = 96,
 ):
+    import math
     import matplotlib.ticker as mticker
 
-    # ---- 0. Coerce & validate inputs ----
+    # ---- 0. Coerce & validate ----
     arr1 = np.asarray(arr1, dtype=np.float64).ravel()
     arr2 = np.asarray(arr2, dtype=np.float64).ravel()
 
@@ -960,21 +985,47 @@ def plot_inter_donors_ratio(
     if n_tp == 0:
         return
 
-    # ---- 1. Guarantee the higher-mean donor is in the numerator ----
+    # ---- 1. Max donor on numerator ----
     mean1 = np.nanmean(arr1) if np.isfinite(arr1).any() else 0.0
     mean2 = np.nanmean(arr2) if np.isfinite(arr2).any() else 0.0
     if mean2 > mean1:
         arr1, arr2 = arr2, arr1
         donor1, donor2 = donor2, donor1
 
-    # ---- 2. Safe element-wise division ----
+    # ---- 2. Data-driven denominator threshold ----
+    #
+    #   Instead of  arr2 != 0.0  (lets near-zero values through),
+    #   compute the min_denom_quantile-th quantile of *positive* denominator
+    #   values.  Any step where arr2 is below that floor is masked to NaN.
+    #   This suppresses spikes caused by transient near-zero activity in arr2.
+    #
+    pos_mask = arr2 > 0.0
+    if pos_mask.any():
+        min_denom = float(np.quantile(arr2[pos_mask], min_denom_quantile))
+        # Clamp to a hard floor so a very tight distribution cannot set it to ~0
+        min_denom = max(min_denom, np.nanmean(arr2[pos_mask]) * 1e-3)
+    else:
+        min_denom = np.inf   # nothing is valid; will hit the early-exit below
+
     with np.errstate(divide="ignore", invalid="ignore"):
-        arr = np.where(arr2 != 0.0, arr1 / arr2, np.nan)
+        arr = np.where(arr2 >= min_denom, arr1 / arr2, np.nan)
 
     if not np.isfinite(arr).any():
         return
 
-    # ---- 3. X axis: steps or hours ----
+    # ---- 3. Rolling-median smoothing on the ratio ----
+    #
+    #   Applied *after* masking so isolated NaN islands do not contaminate
+    #   neighbors.  A median is used instead of a mean because it is
+    #   insensitive to the rare remaining outliers at the mask boundary.
+    #
+    if smooth_window > 1:
+        arr = _smooth_ratio(arr, smooth_window)
+
+    if not np.isfinite(arr).any():
+        return
+
+    # ---- 4. X axis ----
     margin_frac = 0.02
     if n_hours is not None:
         if float(n_hours) <= 0:
@@ -983,7 +1034,6 @@ def plot_inter_donors_ratio(
         hours_per_step = float(n_hours) / float(n_tp)
         x = np.arange(n_tp, dtype=float) * hours_per_step
 
-        # --- start_at: slice from the requested hour onward ---
         start_at = float(start_at)
         if start_at < 0 or start_at >= float(n_hours):
             raise ValueError(f"start_at ({start_at}) must be in [0, n_hours).")
@@ -998,16 +1048,13 @@ def plot_inter_donors_ratio(
 
         x_label = "Time (hours)"
         x_limit = float(n_hours)
-
         x_ticks = np.arange(
-            int(np.ceil(start_at)),          # first integer hour >= start_at
+            int(np.ceil(start_at)),
             int(np.ceil(x_limit)) + 1,
             1, dtype=int,
         )
-
-        x_margin = x_limit * margin_frac
         x_lim_left  = x[0]  - x_limit * margin_frac
-        x_lim_right = x_limit + x_margin
+        x_lim_right = x_limit + x_limit * margin_frac
 
     else:
         x = np.arange(n_tp, dtype=int)
@@ -1023,31 +1070,32 @@ def plot_inter_donors_ratio(
         x_lim_left  = float(x[0])
         x_lim_right = float(x[-1])
 
-    # ---- 4. Y limits (finite values only) ----
+    # ---- 5. Y limits ----
     finite_vals = arr[np.isfinite(arr)]
     y_min  = float(np.min(finite_vals))
     y_max  = float(np.max(finite_vals))
     y_range  = max(y_max - y_min, 1e-6)
     y_margin = y_range * margin_frac
-    y_lim_lo = max(0.0, y_min - y_margin)   # ratio is non-negative
+    y_lim_lo = max(0.0, y_min - y_margin)
     y_lim_hi = y_max + y_margin
 
-    # ---- 5. Plot ----
+    # ---- 6. Plot ----
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
     ax.plot(x, arr, color="purple", linewidth=2.0)
 
+    smooth_label = f"rolling median (w={smooth_window})" if smooth_window > 1 else "raw"
     title = (
-        f"{filament_name} {agg_type} preference between {donor1} and {donor2}\n"
-        f"Normalized over {n_cells} cells"
+        f"{filament_name} {agg_type} preference between donors {donor1} and {donor2}\n"
+        f"Normalized over {n_cells} cells  —  {smooth_label}"
     )
     ax.set_title(title, fontsize=22, pad=20)
     ax.set_xlabel(x_label, fontsize=20, labelpad=25)
     ax.set_ylabel(
-        f"Ratio of {agg_type} ({donor1} / {donor2})",
+        f"Ratio of {agg_type} (donor {donor1} / donor {donor2})",
         fontsize=20, labelpad=25,
     )
 
-    # ---- 6. X axis ----
+    # ---- 7. X axis ticks ----
     ax.set_xlim(x_lim_left, x_lim_right)
     if x_ticks is not None:
         ax.set_xticks(x_ticks)
@@ -1055,22 +1103,19 @@ def plot_inter_donors_ratio(
     else:
         ax.tick_params(axis="x", labelsize=22)
 
-    # ---- 7. Hybrid Y scale: linear [0–50] every 10, then log above ----
+    # ---- 8. Hybrid Y scale: linear [0–50] then log above ----
     LINEAR_THRESH = 50
     ax.set_yscale("symlog", linthresh=LINEAR_THRESH, linscale=1.0, base=10)
     ax.set_ylim(y_lim_lo, y_lim_hi)
 
-    # Linear ticks: 0, 10, 20 … LINEAR_THRESH
     linear_ticks = list(range(0, LINEAR_THRESH + 1, 10))
 
-    # Log ticks: start from the first power of 10 above the threshold,
-    # then add ×2 and ×5 intermediates for readability (100, 200, 500, 1000, …)
-    first_decade_exp = math.ceil(math.log10(LINEAR_THRESH + 1))   # → 2  (i.e. 100)
     log_ticks = []
+    first_decade_exp = math.ceil(math.log10(LINEAR_THRESH + 1))
     exp = first_decade_exp
     while True:
         base_val = 10 ** exp
-        candidates = [base_val, base_val * 2, base_val * 5]   # e.g. 100, 200, 500
+        candidates = [base_val, base_val * 2, base_val * 5]
         added_any = False
         for v in candidates:
             if v > y_lim_hi:
@@ -1091,7 +1136,7 @@ def plot_inter_donors_ratio(
     ax.yaxis.set_minor_locator(mticker.NullLocator())
     ax.tick_params(axis="y", labelsize=22)
 
-    # ---- 8. Style & save ----
+    # ---- 9. Style & save ----
     ax.set_facecolor("white")
     fig.patch.set_facecolor("white")
     ax.grid(True, color="lightgray", which="major")
