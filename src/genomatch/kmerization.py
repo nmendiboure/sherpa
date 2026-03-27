@@ -350,7 +350,7 @@ def kmerize(
     output_dir              : str,
     sparse_binned_path      : str,
     fragments_binned_path   : str,
-    gaussian_blur_sigma     : float | None = 1.0,
+    gaussian_blur_sigma     : float | None =  None,
     force                   : bool = False,
     plot                    : bool = False,
     progress                : bool = True,
