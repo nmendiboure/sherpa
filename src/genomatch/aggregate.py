@@ -93,6 +93,7 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         # aggregate params
         data_aggr           = data["plots"]["aggr"]
         crosslinkers        = data_aggr.get("crosslinkers", [500])
+        dlc_smoothing       = data_aggr.get("dlc_smoothing", None)
         step_4c_hour        = data_aggr.get("step_4c_hour", [2, 4, 6])
         step_4c_smoothing   = data_aggr.get("step_4c_smoothing", 3)
         convolution_4c      = data_aggr.get("convolution_4c", 5)
@@ -137,6 +138,7 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         "cis_window"                : cis_window,
         "convolution_4c"            : convolution_4c,
         "crosslinkers"              : crosslinkers,
+        "dlc_smoothing"             : dlc_smoothing,
         "donors_names"              : donors_names,
         "donors_bins"               : donors_bins,
         "dsb_bin_id"                : dsb_bin_id,
@@ -209,6 +211,7 @@ def _process_cells(cells_list: list[int], meta: dict):
 
     trajs_dir       = meta["trajs_dir"]
     stats_dir       = meta["stats_dir"]
+    dlc_smoothing   = meta["dlc_smoothing"]
     filament_name   = meta["filament_name"]
     filament_size   = meta["filament_size"]
     n_cells         = meta["n_cells"]
@@ -384,6 +387,9 @@ def _process_cells(cells_list: list[int], meta: dict):
         mat1d_cache = np.zeros((len(crosslinkers), timepoints), dtype=np.float32)
         for ii_xc, xc in enumerate(crosslinkers):
             mat1d: np.ndarray = utils.apply_crosslink(mat2d, xc, n_cells)
+            if dlc_smoothing and dlc_smoothing > 1:
+                kernel = np.ones(dlc_smoothing, dtype=float) / float(dlc_smoothing)
+                mat1d = np.apply_along_axis(lambda m: np.convolve(m, kernel, mode="same"), axis=0, arr=mat1d)
             mat1d_cache[ii_xc] = mat1d
 
         aggr_crosslinked_dlc_dict[d] = mat1d_cache
