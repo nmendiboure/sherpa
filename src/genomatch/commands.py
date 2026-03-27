@@ -628,7 +628,7 @@ class Kmerize(AbstractCommand):
     Options:
         -F, --force                                 Force the overwrite of the output file [default: False]
 
-        -G SIGMA, --gaussian-blur SIGMA             Apply a gaussian blur to the Hi-C map [default: 0.]
+        -G SIGMA, --gaussian-blur SIGMA             Apply a gaussian blur to the Hi-C map [default : 0.]
 
         --plot-hic                                  Plot the HiC map used [default: False]
 
@@ -636,7 +636,7 @@ class Kmerize(AbstractCommand):
 
     def execute(self):
 
-
+        sigma = None if float(self.args["--gaussian-blur"]) == 0. else float(self.args["--gaussian-blur"])
         km.kmerize(
             genome_path=self.args["--genome"],
             sparse_binned_path=self.args["--sparse"],
@@ -644,7 +644,7 @@ class Kmerize(AbstractCommand):
             ksize=int(self.args["--ksize"]),
             force=self.args["--force"],
             binning=self.args["--binning"],
-            gaussian_blur_sigma=float(self.args["--gaussian-blur"]),
+            gaussian_blur_sigma=sigma,
             plot=self.args["--plot-hic"],
             output_dir=self.args["--output"],
         )
