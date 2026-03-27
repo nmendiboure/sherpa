@@ -274,33 +274,84 @@ class Simu:
             with open(bins_file, "w", encoding="utf-8") as file:
                 yaml.dump(bins_data, file, default_flow_style=False)
 
+    def _init_jump_probabilities(self, mode: str = "piecewise") -> None:
+        """
+        Initialize time-dependent jump probabilities.
 
-    def _init_jump_probabilities(self, t_start: int, t_end: int) -> None:
-        # Timepoints for the piecewise exponential calibration
-        t_points = np.linspace(t_start, t_end, 5, dtype=int)
-        p_cis = np.array([0.9, 0.5, 0.3, 0.2, 0.15], dtype=float)
+        The total jump probability is controlled by `self.kjump` and is split into:
+            - self.kcis_t   : probability to jump in cis at each timepoint
+            - self.ktrans_t : probability to jump in trans at each timepoint
 
-        # Uncomment below to use constant cis probability (Not recommended)
-        # p_cis = np.array([0.5, 0.5, 0.5, 0.5, 0.5], dtype=float)
+        Supported modes
+        ---------------
+        piecewise
+            Use a simple piecewise-linear model based on the 2 experimental anchors:
+            - p_cis = 0.5 up to 2 h
+            - p_cis decreases linearly from 0.5 to 0.3 between 2 h and 4 h
+            - p_cis = 0.3 after 4 h
 
-        # Exponential decay model
-        def exp_model(t_, alpha_, lambd_, beta_):
-            return alpha_ * np.exp(-lambd_ * t_) + beta_
+        constant
+            Use a constant cis probability over time:
+            - p_cis = 0.5 for the whole simulation
 
-        # Fit the model to experimental points
-        p0 = [1.0, 0.0005, 0.05]
-        bounds = ([0, 0, 0], [1.5, 1, 1])
-        params, _ = curve_fit(exp_model, t_points, p_cis, p0=p0, bounds=bounds)
-        alpha, lambd, beta = params
+        Notes
+        -----
+        This function does not use an exponential model on purpose.
+        With only two experimental points, a simple and transparent model is preferred.
+        """
 
-        # Apply model to all timepoints
-        t           = np.arange(0, self.n_timepoints)
-        p_cis_fit   = exp_model(t, alpha, lambd, beta)
-        p_cis_fit   = np.clip(p_cis_fit, 0, 1)  # Ensure valid probability
+        t = np.arange(self.n_timepoints, dtype=int)
 
-        p_trans_fit     = 1 - p_cis_fit
-        self.kcis_t     = np.clip(self.kjump * p_cis_fit, 0, 1)
-        self.ktrans_t   = np.clip(self.kjump * p_trans_fit, 0, 1)
+        # Convert experimental anchor times (in hours) into simulation indices
+        t_2h = int(round((2.0 / self.n_hours) * self.n_timepoints))
+        t_4h = int(round((4.0 / self.n_hours) * self.n_timepoints))
+
+        # Allocate cis probability array
+        p_cis = np.empty(self.n_timepoints, dtype=float)
+
+        if mode == "constant":
+            # Constant 50% cis probability at all timepoints
+            p_cis.fill(0.5)
+
+        elif mode == "piecewise":
+            # Regions:
+            #   - before 2 h  : constant at 0.5
+            #   - 2 h to 4 h  : linear decay from 0.5 to 0.3
+            #   - after 4 h   : constant at 0.3
+
+            before = t <= t_2h
+            between = (t > t_2h) & (t < t_4h)
+            after = t >= t_4h
+
+            p_cis[before] = 0.5
+            p_cis[after] = 0.3
+
+            # Linear interpolation only if the interval is valid
+            if t_4h > t_2h:
+                p_cis[between] = 0.5 + (0.3 - 0.5) * (t[between] - t_2h) / (t_4h - t_2h)
+            else:
+                # Fallback safety, should normally never happen
+                p_cis[between] = 0.3
+
+        else:
+            raise ValueError(
+                f"Unknown jump probability mode: {mode!r}. "
+                "Supported modes are: 'piecewise' and 'constant'."
+            )
+
+        # Safety clamp
+        np.clip(p_cis, 0.0, 1.0, out=p_cis)
+
+        # Trans probability is the complement of cis
+        p_trans = 1.0 - p_cis
+
+        # Split the total jump probability into cis and trans components
+        self.kcis_t = self.kjump * p_cis
+        self.ktrans_t = self.kjump * p_trans
+
+        # Extra safety clamp in case kjump is large
+        np.clip(self.kcis_t, 0.0, 1.0, out=self.kcis_t)
+        np.clip(self.ktrans_t, 0.0, 1.0, out=self.ktrans_t)
 
 
     def _seeding(self, parameters: dict):
@@ -488,7 +539,7 @@ class Simu:
         gamma_r = np.random.gamma(shape=self.gamma_k, scale=self.gamma_theta)
         t_start = min(int(gamma_r), self.n_timepoints)
         t_end = self.n_timepoints
-        self._init_jump_probabilities(0, t_end)
+        self._init_jump_probabilities()
 
         # spent the resection time in the dsb vicinity bin
         self.tracker.mobility[:t_start] = self.filament.current_bin_id
