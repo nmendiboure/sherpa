@@ -635,8 +635,9 @@ class Kmerize(AbstractCommand):
     """
 
     def execute(self):
+        blur = self.args.get("--gaussian-blur")
+        sigma = None if blur in (None, "0", "0.", "0.0") else float(blur)
 
-        sigma = None if float(self.args["--gaussian-blur"]) == 0. else float(self.args["--gaussian-blur"])
         km.kmerize(
             genome_path=self.args["--genome"],
             sparse_binned_path=self.args["--sparse"],
@@ -648,7 +649,6 @@ class Kmerize(AbstractCommand):
             plot=self.args["--plot-hic"],
             output_dir=self.args["--output"],
         )
-
 
 class Merge(AbstractCommand):
     """
