@@ -59,6 +59,8 @@ def plot_4c_profiles(
     n_cells         : int,
     bins            : list[str],
     outdir          : str,
+    ymin            : float | None = 1e-6,
+    ymax            : float | None = 1e-2,
     plot_format     : str = "png",
     width           : int = 20,
     height          : int = 14,
@@ -145,15 +147,19 @@ def plot_4c_profiles(
     all_4c_vals = np.concatenate(arrs_safe)
 
     finite_pos = all_4c_vals[np.isfinite(all_4c_vals) & (all_4c_vals > 0)]
-    if finite_pos.size == 0:
-        y4c_min, y4c_max = 1e-12, 1.0
-    else:
-        y4c_min = finite_pos.min()
-        y4c_max = finite_pos.max()
+    if not ymin and not ymax:
+        if finite_pos.size == 0:
+            y4c_min, y4c_max = 1e-12, 1.0
+        else:
+            y4c_min = finite_pos.min()
+            y4c_max = finite_pos.max()
 
-    # Add log-friendly margins
-    y4c_min *= 0.8
-    y4c_max *= 1.2
+        # Add log-friendly margins
+        y4c_min *= 0.8
+        y4c_max *= 1.2
+    else:
+        y4c_min = float(ymin) if ymin else 1e-12
+        y4c_max = float(ymax) if ymax else 1.0
 
     # ---- Plot 4C panels ----
     for ax, arr_safe, h in zip(axes_profile, arrs_safe, hours):
