@@ -606,7 +606,8 @@ class Kmerize(AbstractCommand):
     in a fixed size bin.
 
     Usage:
-        kmerize -b BINNING  -f FRAGS -g GENOME  -k KSIZE -o OUTPUT -s SPARSE [-F] [--plot-hic]
+        kmerize -b BINNING  -f FRAGS -g GENOME  -k KSIZE -o OUTPUT -s SPARSE
+        [-F] [--gaussian-blur SIGMA] [--plot-hic]
 
     Arguments:
         -b BINNING, --binning BINNING               Rebin the Hi-C sparse matrix.
@@ -627,6 +628,8 @@ class Kmerize(AbstractCommand):
     Options:
         -F, --force                                 Force the overwrite of the output file [default: False]
 
+        -G SIGMA, --gaussian-blur SIGMA             Apply a gaussian blur to the Hi-C map [default: 0.]
+
         --plot-hic                                  Plot the HiC map used [default: False]
 
     """
@@ -641,6 +644,7 @@ class Kmerize(AbstractCommand):
             ksize=int(self.args["--ksize"]),
             force=self.args["--force"],
             binning=self.args["--binning"],
+            gaussian_blur_sigma=float(self.args["--gaussian-blur"]),
             plot=self.args["--plot-hic"],
             output_dir=self.args["--output"],
         )
