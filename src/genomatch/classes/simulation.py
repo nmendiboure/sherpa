@@ -277,7 +277,7 @@ class Simu:
     def _init_jump_probabilities(
             self,
             mode: str = "piecewise",
-            p0: float = 1.0,
+            p0: float = 0.9,
             p2: float = 0.45,
             p4: float = 0.25,
     ) -> None:
