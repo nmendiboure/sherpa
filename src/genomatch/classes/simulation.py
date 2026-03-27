@@ -274,7 +274,13 @@ class Simu:
             with open(bins_file, "w", encoding="utf-8") as file:
                 yaml.dump(bins_data, file, default_flow_style=False)
 
-    def _init_jump_probabilities(self, mode: str = "piecewise") -> None:
+    def _init_jump_probabilities(
+            self,
+            mode: str = "piecewise",
+            p0: float = 1.0,
+            p2: float = 0.45,
+            p4: float = 0.25,
+    ) -> None:
         """
         Initialize time-dependent jump probabilities.
 
@@ -285,24 +291,34 @@ class Simu:
         Supported modes
         ---------------
         piecewise
-            Use a simple piecewise-linear model based on the 2 experimental anchors:
-            - p_cis = 0.5 up to 2 h
-            - p_cis decreases linearly from 0.5 to 0.3 between 2 h and 4 h
-            - p_cis = 0.3 after 4 h
+            Three-segment piecewise model:
+            - from 0 h to 2 h : linear interpolation from p0 to p2
+            - from 2 h to 4 h : linear interpolation from p2 to p4
+            - after 4 h       : constant at p4
 
         constant
-            Use a constant cis probability over time:
-            - p_cis = 0.5 for the whole simulation
+            Constant cis probability over time:
+            - p_cis = p2 for the whole simulation
+
+        Parameters
+        ----------
+        mode : str
+            Jump probability mode. Supported values are "piecewise" and "constant".
+
+        p0 : float
+            Initial cis probability at 0 h for the piecewise model.
+            This is a modeling assumption, not an experimentally measured value.
 
         Notes
         -----
-        This function does not use an exponential model on purpose.
-        With only two experimental points, a simple and transparent model is preferred.
+        This function intentionally avoids exponential fitting.
+        With only two experimental anchor points (2 h and 4 h), a simple and
+        transparent parameterization is preferred.
         """
 
         t = np.arange(self.n_timepoints, dtype=int)
 
-        # Convert experimental anchor times (in hours) into simulation indices
+        # Convert anchor times (in hours) into simulation indices
         t_2h = int(round((2.0 / self.n_hours) * self.n_timepoints))
         t_4h = int(round((4.0 / self.n_hours) * self.n_timepoints))
 
@@ -311,27 +327,33 @@ class Simu:
 
         if mode == "constant":
             # Constant 50% cis probability at all timepoints
-            p_cis.fill(0.5)
+            p_cis.fill(p2)
 
         elif mode == "piecewise":
             # Regions:
-            #   - before 2 h  : constant at 0.5
-            #   - 2 h to 4 h  : linear decay from 0.5 to 0.3
-            #   - after 4 h   : constant at 0.3
+            #   - 0 h to 2 h   : linear interpolation from p0 to p2
+            #   - 2 h to 4 h   : linear interpolation from p2 to p4
+            #   - after 4 h    : constant at p4
 
-            before = t <= t_2h
-            between = (t > t_2h) & (t < t_4h)
-            after = t >= t_4h
+            if t_2h <= 0:
+                raise ValueError("Invalid simulation setup: 2 h maps to a non-positive index.")
+            if t_4h <= t_2h:
+                raise ValueError("Invalid simulation setup: 4 h must map after 2 h.")
 
-            p_cis[before] = 0.5
-            p_cis[after] = 0.3
+            early = t <= t_2h
+            middle = (t > t_2h) & (t < t_4h)
+            late = t >= t_4h
 
-            # Linear interpolation only if the interval is valid
-            if t_4h > t_2h:
-                p_cis[between] = 0.5 + (0.3 - 0.5) * (t[between] - t_2h) / (t_4h - t_2h)
-            else:
-                # Fallback safety, should normally never happen
-                p_cis[between] = 0.3
+            # Segment 1: 0 h -> 2 h
+            # Linear interpolation from p0 to 0.5
+            p_cis[early] = p0 + (p2 - p0) * (t[early] / t_2h)
+
+            # Segment 2: 2 h -> 4 h
+            # Linear interpolation from 0.5 to 0.3
+            p_cis[middle] = p2 + (p4 - p2) * (t[middle] - t_2h) / (t_4h - t_2h)
+
+            # Segment 3: after 4 h
+            p_cis[late] = p4
 
         else:
             raise ValueError(
@@ -352,7 +374,6 @@ class Simu:
         # Extra safety clamp in case kjump is large
         np.clip(self.kcis_t, 0.0, 1.0, out=self.kcis_t)
         np.clip(self.ktrans_t, 0.0, 1.0, out=self.ktrans_t)
-
 
     def _seeding(self, parameters: dict):
         if "force_seed" in parameters:
