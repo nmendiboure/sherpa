@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 from typing import Dict, List, Tuple, Optional
@@ -230,7 +229,7 @@ def _variant_label_from_dirname(dirname: str) -> str:
     return m.group(1) if m else dirname
 
 
-def _plot_bars(df: pd.DataFrame, outdir: Path, fmt: str = "png", width: float = 0.8) -> None:
+def _plot_bars(df: pd.DataFrame, outdir: Path, fmt: str = "pdf", width: float = 0.8) -> None:
     outdir.mkdir(parents=True, exist_ok=True)
     variants = df.index.tolist()
 
@@ -256,7 +255,7 @@ def run(
     batch_root_dir: str,
     *,
     output_dir: Optional[str] = None,
-    figure_format: str = "png",
+    figure_format: str = "pdf",
     metrics_to_plot: Optional[List[str]] = None
 ) -> Dict[str, str]:
     """
