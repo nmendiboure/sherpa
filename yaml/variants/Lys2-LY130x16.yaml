@@ -1,20 +1,20 @@
 parameters:
 #  force_seed: 1154162577
-  capture_every: 20
+  capture_every: 50
   cis_window: 100000
   gamma_k: 9
   gamma_theta: 105
-  kdloop : 1
+  kdloop : 0.1
   kext: 0.4
-  kjump: 0.0008
+  kjump: 0.0006
   kmer_spacing: 1
   koff1: 0.04
   koff1_adj: 0.7
-  koff2: 0.0006
+  koff2: 0.0004
   kon: 0.04
   kre: 0.008
   mm_gap: 4
-  n_cells: 4000
+  n_cells: 5000
   n_hours: 8
   n_rad54: 34
   n_rdh54: 12
@@ -22,7 +22,6 @@ parameters:
   rad54_fp: 12
   reset_lvl: 0
   seed_zero: 1999
-
 
 plots:
   format: pdf
@@ -37,11 +36,12 @@ plots:
       - bins_contacts_cell
 
   aggr:
-    crosslinkers    : [100, 250, 400, 500, 600, 750]
-    step_4c_hour    : [2, 4, 6]
-    step_4c_smoothing      : 4
-    convolution_4c  : 5
-    bin_size_4c     : 1_000
+    crosslinkers            : [100, 250, 400, 500, 600, 750]
+    dlc_smoothing           : 2
+    step_4c_hour            : [2, 4, 6]
+    step_4c_smoothing       : 4
+    convolution_4c          : 2
+    bin_size_4c             : 1_000
 
     list:
       - 4c_profiles

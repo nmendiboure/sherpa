@@ -4,24 +4,25 @@ parameters:
   cis_window: 100000
   gamma_k: 9
   gamma_theta: 105
-  kdloop: 0.02
-  kext: 0.1
-  kjump: 0.0015
+  kdloop : 0.1
+  kext: 0.2
+  kjump: 0.0004
   kmer_spacing: 1
-  koff1: 0.02
+  koff1: 0.04
   koff1_adj: 0.7
-  koff2: 0.0002
-  kon: 0.02
-  kre: 0.0006
+  koff2: 0.0004
+  kon: 0.04
+  kre: 0.004
   mm_gap: 4
-  n_cells: 5000
+  n_cells: 15000
   n_hours: 8
   n_rad54: 34
   n_rdh54: 12
-  n_timepoints: 10000
+  n_timepoints: 10_000
   rad54_fp: 12
-  reset_lvl: 0
+  reset_lvl: 2
   seed_zero: 1999
+
 
 
 plots:
@@ -39,7 +40,7 @@ plots:
   aggr:
     crosslinkers        : [100, 250, 500]
     dlc_smoothing       : 10
-    step_4c_hour        : [4]
+    step_4c_hour        : [2, 4, 6]
     step_4c_smoothing   : 4
     convolution_4c      : 5
     bin_size_4c         : 1_000
