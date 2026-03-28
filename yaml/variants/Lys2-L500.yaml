@@ -1,35 +1,60 @@
 parameters:
 #  force_seed: 1154162577
-  capture_every: 40
-  cis_window: 200000
-  gamma_k: 3
-  gamma_theta: 400
-  kext: 0.6
-  kjump: 0.002
-  koff1: 0.05
-  koff2: 0.002
-  kon: 0.01
-  kre: 0.002
-  mismatch_gap: 4
-  n_cells: 5_000
-  n_rad54: 8
-  n_rdh54: 4
-  n_timepoints: 12_000
-  rad54_footprint: 12
-  reset_lvl: 1
+  capture_every: 50
+  cis_window: 100000
+  gamma_k: 9
+  gamma_theta: 105
+  kdloop : 0.1
+  kext: 0.4
+  kjump: 0.0006
+  kmer_spacing: 1
+  koff1: 0.04
+  koff1_adj: 0.7
+  koff2: 0.0004
+  kon: 0.04
+  kre: 0.008
+  mm_gap: 4
+  n_cells: 5000
+  n_hours: 8
+  n_rad54: 9
+  n_rdh54: 3
+  n_timepoints: 10_000
+  rad54_fp: 12
+  reset_lvl: 0
   seed_zero: 1999
 
-plotting:
-    n_traj: 3
-    crosslinkers: [1, 250, 500]
-    plot_format: png
-    plot_types:
-#      - n_bp_heterologous
-#       - mobility
-#       - n_bp_associated
-#       - n_bp_homologous
-       - occupancy_states_cell
-       - bins_contacts_cell
+
+plots:
+  format: pdf
+  traj:
+    n: 5
+    list:
+      - n_bp_heterologous
+      - mobility
+      - n_bp_associated
+      - n_bp_homologous
+      - occupancy_states_cell
+      - bins_contacts_cell
+
+  aggr:
+    crosslinkers            : [100, 250, 400, 500, 600, 750]
+    dlc_smoothing           : 2
+    step_4c_hour            : [2, 4, 6]
+    step_4c_smoothing       : 4
+    convolution_4c          : 2
+    bin_size_4c             : 1_000
+
+    list:
+      - 4c_profiles
+      - bins_contacts_aggregated
+      - bins_contacts_dloops_aggregated
+      - dlc_aggregated
+      - dloops_sizes_hist
+      - dloops_period_hist
+      - dloops_bins_hist
+      - ecdf
+      - fraction_bp_associated
+
 
 filament:
   name: L500
