@@ -14,7 +14,7 @@ parameters:
   kon: 0.04
   kre: 0.008
   mm_gap: 4
-  n_cells: 5000
+  n_cells: 6000
   n_hours: 8
   n_rad54: 9
   n_rdh54: 3
@@ -38,7 +38,7 @@ plots:
 
   aggr:
     crosslinkers            : [100, 250, 400, 500, 600, 750]
-    dlc_smoothing           : 2
+    dlc_smoothing           : 16
     step_4c_hour            : [2, 4, 6]
     step_4c_smoothing       : 4
     convolution_4c          : 2
