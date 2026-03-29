@@ -837,7 +837,7 @@ def plot_bins_grouped_histogram(
     counts = Counter(mat)
     donors_bins_reversed = {b: d for d, bins in donors_bins.items() for b in bins}
 
-    # --- Group counts by donor, all others as genome-wide ---
+    # --- Group counts by donor, everything else falls under genome-wide ---
     counts_grouped = {d: 0 for d in donors_bins.keys()}
     counts_grouped["Genome-wide"] = 0
 
@@ -861,7 +861,7 @@ def plot_bins_grouped_histogram(
         linewidth=0.5,
     )
 
-    # --- Add exact D-loop counts on or above bars ---
+    # --- Annotate bars with exact D-loop counts ---
     for bar, value in zip(bars, values):
         x = bar.get_x() + bar.get_width() / 2
         y = bar.get_height()
@@ -869,7 +869,7 @@ def plot_bins_grouped_histogram(
         if value > 0:
             ax.text(
                 x,
-                y * 1.08,  # slightly above the bar
+                y * 1.08,
                 f"{value}",
                 ha="center",
                 va="bottom",
@@ -883,19 +883,38 @@ def plot_bins_grouped_histogram(
 
     ax.set_xlabel(f"Bin groups ({unit})", fontsize=14)
     ax.set_ylabel("Number of D-loops", fontsize=14)
-    ax.set_title(f"{filament_name} grouped D-loop bin histogram ({n_cells} cells)", fontsize=16)
+    ax.set_title(
+        f"{filament_name} grouped D-loop bin histogram ({n_cells} cells)",
+        fontsize=16,
+    )
 
     ax.tick_params(axis="y", labelsize=12)
-    ax.set_yscale("log")
+
+    # --- Choose scale based on the spread of values ---
+    # Log scale is only used when values span more than one order of magnitude;
+    # otherwise linear is more readable. In both cases the y-axis is anchored
+    # just below the smallest non-zero value so bars do not appear
+    # artificially stretched from the bottom.
+    non_zero = [v for v in values if v > 0]
+    if non_zero:
+        min_val = min(non_zero)
+        max_val = max(non_zero)
+        ratio = max_val / min_val if min_val > 0 else 1
+
+        if ratio > 20:
+            ax.set_yscale("log")
+            ax.set_ylim(bottom=min_val * 0.5)
+        else:
+            ax.set_yscale("linear")
+            ax.set_ylim(bottom=min_val * 0.7)
 
     plt.tight_layout()
     output_path = join(
         plots_dir,
-        f"{filament_name}_dloops_bins_grouped_histogram.{plot_format}"
+        f"{filament_name}_dloops_bins_grouped_histogram.{plot_format}",
     )
     plt.savefig(output_path, format=plot_format, bbox_inches="tight")
     plt.close(fig)
-
 
 def plot_size_histogram(
     mat: np.ndarray,
