@@ -59,15 +59,15 @@ def _infer_filament_and_records_dir(subbatch: Path) -> Tuple[Optional[str], Opti
         return None, None
     sim_dir = sorted(uid_dirs)[0]
     rec_dir = sim_dir / "records"
-    if not rec_dir.exists():
+    stats_dir = rec_dir / "statistics"
+    if not stats_dir.exists():
         return None, None
 
-    cand = list(rec_dir.glob("*_summary_stats.tsv"))
+    cand = list(stats_dir.glob("*.json"))
     if not cand:
         return None, None
-    fname = cand[0].name
-    filament = fname.replace("_summary_stats.tsv", "")
-    return filament, rec_dir
+    filament= cand[0].name.split("_")[0]
+    return filament, stats_dir
 
 
 # ----------------
