@@ -1,6 +1,6 @@
 parameters:
 #  force_seed: 1154162577
-  capture_every: 50
+  capture_every: 20
   cis_window: 100000
   gamma_k: 9
   gamma_theta: 105
@@ -10,9 +10,10 @@ parameters:
   kmer_spacing: 1
   koff1: 0.04
   koff1_adj: 0.7
-  koff2: 0.0004
+  koff2: 0.01
+  koff2_lmin: 24
   kon: 0.04
-  kre: 0.008
+  kre: 0.004
   mm_gap: 4
   n_cells: 5000
   n_hours: 8
@@ -24,11 +25,10 @@ parameters:
   seed_zero: 1999
 
 
-
 plots:
   format: pdf
   traj:
-    n: 0
+    n: 20
     list:
       - n_bp_heterologous
       - mobility
@@ -39,7 +39,7 @@ plots:
 
   aggr:
     crosslinkers            : [100, 250, 400, 500, 600, 750]
-    dlc_smoothing           : 20
+    dlc_smoothing           : 4
     step_4c_hour            : [2, 4, 6]
     step_4c_smoothing       : 4
     convolution_4c          : 2
