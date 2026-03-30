@@ -443,6 +443,7 @@ def prepare_simulation_data(args):
     capture_every           = params["capture_every"]
     kmer_spacing            = params["kmer_spacing"]
     koff1_adj               = params["koff1_adj"]
+    koff2_lmin              = params["koff2_lmin"]
 
     filament: fl.Filament = fl.Filament(
         name=flt_name,
@@ -450,6 +451,7 @@ def prepare_simulation_data(args):
         ksize=ksize,
         kmer_spacing=kmer_spacing,
         koff1_adj=koff1_adj,
+        koff2_lmin=koff2_lmin,
         n_timepoints=n_timepoints,
         capture_every=capture_every,
     )
