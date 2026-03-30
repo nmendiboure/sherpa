@@ -90,8 +90,8 @@ class Filament:
         # =====================================================================
         "_n_timepoints",
         "_capture_every",
-        "_koff1_adj",
-        "_adj_prob_table",
+        "_koff1_adj_table",
+        "_koff2_adj_table",
 
         # =====================================================================
         # Private per-replicate mutable helpers
@@ -136,6 +136,7 @@ class Filament:
         ksize: int,
         kmer_spacing: int,
         koff1_adj: float,
+        koff2_lmin: int,
         n_timepoints: int,
         capture_every: int,
     ) -> None:
@@ -177,12 +178,61 @@ class Filament:
         # =====================================================================
         self._n_timepoints: int = int(n_timepoints)
         self._capture_every: int = int(capture_every)
-        self._koff1_adj: float = float(koff1_adj)
 
-        # Precomputed adjacency weights: generous upper bound
+
+        # ---------------------------------------------------------------------
+        # koff1 adjustment table
+        # ---------------------------------------------------------------------
+        # koff1 models disruption of Rad51-bound presynaptic fragments.
+        # Because Rad51 uses a 3-nt footprint, stabilization is computed by
+        # triplet-sized steps.
+        #
+        # Example with koff1_adj = 0.7:
+        #   triplet count 0 -> 1.0
+        #   triplet count 1 -> 0.7
+        #   triplet count 2 -> 0.49
+        #   ...
+        #
+        # The generous upper bound is based on the full filament size.
         max_power = (self.size // 3) + 2
-        self._adj_prob_table: tuple[float, ...] = tuple(
-            self._koff1_adj ** i for i in range(max_power)
+        koff1_adj = float(koff1_adj)
+        self._koff1_adj_table: tuple[float, ...] = tuple(
+            koff1_adj ** i for i in range(max_power)
+        )
+
+        # ---------------------------------------------------------------------
+        # koff2 adjustment table
+        # ---------------------------------------------------------------------
+        # koff2 models disruption of fully formed D-loops.
+        #
+        # In contrast to koff1, we do not use a triplet-based logic here:
+        # once strand exchange is initiated by Rad54 and Rad51 is displaced,
+        # D-loop stability is assumed to depend on total invaded length,
+        # not on the number of Rad51 triplets.
+        #
+        # We therefore precompute a simple inverse-length scaling:
+        #
+        #   factor(L) = koff2_lmin / L
+        #
+        # with clamping at 1.0 for small sizes, so that the adjustment never
+        # makes koff2 larger than its base value.
+        #
+        # In practice:
+        #   L <= koff2_lmin -> factor = 1.0
+        #   L >  koff2_lmin -> factor = koff2_lmin / L
+        #
+        # This means:
+        # - small D-loops keep the baseline koff2
+        # - longer D-loops are progressively harder to disrupt
+        #
+        # The table index directly corresponds to D-loop size in nt.
+        koff2_lmin = int(koff2_lmin)
+        if koff2_lmin <= 0:
+            raise ValueError("koff2_lmin must be a strictly positive integer.")
+
+        self._koff2_adj_table: tuple[float, ...] = tuple(
+            1.0 if L <= koff2_lmin else (koff2_lmin / L)
+            for L in range(self.size + 1)
         )
 
         # =====================================================================
@@ -401,8 +451,9 @@ class Filament:
         # =====================================================================
         new._n_timepoints = self._n_timepoints
         new._capture_every = self._capture_every
-        new._koff1_adj = self._koff1_adj
-        new._adj_prob_table = self._adj_prob_table
+        new._koff1_adj_table = self._koff1_adj_table
+        new._koff2_adj_table = self._koff2_adj_table
+
 
         # =====================================================================
         # Fresh mutable runtime state
@@ -616,6 +667,12 @@ class Filament:
         index = 0 if n_dloops == 1 else int(random.random() * n_dloops)
         start_key = self._dloop_ids[index]
         dloop: dl.Dloop = self.dloops[start_key]
+
+        # Adjust koff2 by size-based stability factor; larger D-loops are harder to disrupt
+        adj_prob: float = self._koff2_adj_table[dloop.size]
+        rr = random.random()
+        if rr >= adj_prob:
+            return # disruption attempt failed due to size-based stability adjustment
 
         # TRACK PART
         tracker.counter["n_koff2"] += 1
@@ -965,9 +1022,10 @@ class Filament:
         uid = self._fragment_ids[index]
         fragment = self.fragments[uid]
 
-        # After — O(1) table lookup, no pow(), no math module call
+        # Looking at the size of the fragment, we can adjust the
+        # koff1 probability using the precomputed table
         ajd_power: int = (fragment.size - self.ksize + 2) // 3  # ceil without math
-        adj_prob: float = self._adj_prob_table[ajd_power]
+        adj_prob: float = self._koff1_adj_table[ajd_power]
 
         rr = random.random()
         if rr >= adj_prob:
