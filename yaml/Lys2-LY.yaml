@@ -6,11 +6,11 @@ parameters:
   gamma_theta: 105
   kdloop : 0.1
   kext: 0.4
-  kjump: 0.0006
+  kjump: 0.0008
   kmer_spacing: 1
   koff1: 0.04
   koff1_adj: 0.7
-  koff2: 0.004
+  koff2: 0.002
   koff2_lmin: 21
   kon: 0.04
   kre: 0.008
@@ -42,7 +42,7 @@ plots:
     dlc_smoothing           : 4
     step_4c_hour            : [2, 4, 6]
     step_4c_smoothing       : 4
-    convolution_4c          : 2
+    convolution_4c          : 4
     bin_size_4c             : 1_000
 
     list:
