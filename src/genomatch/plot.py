@@ -62,8 +62,8 @@ def plot_4c_profiles(
     ymin            : float | None = 1e-6,
     ymax            : float | None = 1e-2,
     plot_format     : str = "png",
-    width           : int = 20,
-    height          : int = 14,
+    width           : int = 16,
+    height          : int = 12,
     dpi             : int = 96,
     show_points     : bool = False
 ) -> None:
@@ -328,8 +328,8 @@ def plot_aggregated_dlc(
     outdir          : str,
     crosslinker     : int = 1,
     n_hours         : int | None = None,
-    width           : int = 20,
-    height          : int = 14,
+    width           : int = 14,
+    height          : int = 12,
     plot_format     : str = "png",
     dpi             : int = 96
 ) -> None:
@@ -419,8 +419,8 @@ def plot_bins_heatmap(
         plots_dir: str,
         capture_every: int,
         n_hours: int | None = None,
-        width: int = 20,
-        height: int = 14,
+        width: int = 16,
+        height: int = 12,
         sieve: int | float = 0.,
         log_scale: bool = False,
         color_scale: str = 'viridis',
@@ -575,8 +575,8 @@ def plot_ecdf_events(
     n_hours: int | None = None,
     donor: str | None = None,
     plot_format: str = "png",
-    width: int = 20,
-    height: int = 14,
+    width: int = 14,
+    height: int = 12,
     dpi: int = 96,
 ) -> None:
     """
@@ -717,8 +717,8 @@ def plot_period_histogram(
     n_timepoints: int | None = None,
     n_hours: int | None = None,
     plot_format: str = "png",
-    width: int = 20,
-    height: int = 14,
+    width: int = 14,
+    height: int = 12,
     dpi: int = 96,
 ) -> None:
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
@@ -750,7 +750,7 @@ def plot_period_histogram(
     median_val = np.median(mat)
     ax.axvline(float(mean_val), color="red", linestyle="-", linewidth=2, label=f"Mean = {mean_val:.3g}")
     ax.axvline(float(median_val), color="green", linestyle="--", linewidth=2, label=f"Median = {median_val:.3g}")
-    ax.legend(fontsize=12)
+    ax.legend(fontsize=10)
 
     # X-axis ticks
     n = 20
@@ -783,8 +783,8 @@ def plot_bins_histogram(
     n_cells: int,
     plots_dir: str,
     plot_format: str = "png",
-    width: int = 20,
-    height: int = 14,
+    width: int = 14,
+    height: int = 12,
     dpi: int = 96,
 ) -> None:
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
@@ -807,7 +807,7 @@ def plot_bins_histogram(
     ax.set_xticklabels(labels, rotation=90, fontsize=8)
 
     # Labels and save
-    ax.set_xlabel(f"bins ({unit})", fontsize=14)
+    ax.set_xlabel(f"bins ({unit})", fontsize=10)
     ax.set_ylabel("Frequency", fontsize=14)
     ax.set_title(f"{filament_name} bins histogram ({n_cells} cells)", fontsize=16)
     ax.tick_params(axis="both", labelsize=12)
@@ -827,8 +827,8 @@ def plot_bins_grouped_histogram(
     n_cells: int,
     plots_dir: str,
     plot_format: str = "png",
-    width: int = 20,
-    height: int = 14,
+    width: int = 14,
+    height: int = 12,
     dpi: int = 96,
 ) -> None:
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
@@ -916,63 +916,114 @@ def plot_bins_grouped_histogram(
     plt.savefig(output_path, format=plot_format, bbox_inches="tight")
     plt.close(fig)
 
-def plot_size_histogram(
-    mat: np.ndarray,
+def plot_size_histograms(
+    sizes: np.ndarray,
+    bins: np.ndarray,
     unit: str,
     filament_name: str,
+    donor_names: list[str],
+    donor_bins: dict[str, list[str]],
     n_cells: int,
     plots_dir: str,
     n_bins: int = 100,
     plot_format: str = "png",
-    width: int = 20,
-    height: int = 14,
+    width: int = 14,
+    height: int = 12,
     dpi: int = 96,
+    shared_xlim: bool = True,
 ) -> None:
-    fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
+    """
+    Generate D-loop size distribution histograms for multiple groupings:
 
-    # Continuous histogram logic
-    hist, bin_edges = np.histogram(mat, bins=n_bins)
-    bin_width = bin_edges[1] - bin_edges[0]
-    bin_centers = 0.5 * (bin_edges[:-1] + bin_edges[1:])
+    - ``all``         : every D-loop regardless of bin.
+    - per donor       : D-loops whose bin belongs to that donor's bin list.
+    - ``genome-wide`` : D-loops whose bin is not assigned to any donor.
+    """
+    tick_step = 40
 
-    ax.bar(
-        bin_centers,
-        hist,
-        width=bin_width,
-        color="royalblue",
-        alpha=0.8,
-        edgecolor="black",
-        linewidth=0.3,
-        align="center"
-    )
+    # Collect all donor bins to derive the genome-wide complement
+    all_donor_bin_set: set[str] = set()
+    for donor in donor_names:
+        all_donor_bin_set.update(donor_bins.get(donor, []))
 
-    # Mean and median lines
-    mean_val = np.mean(mat)
-    median_val = np.median(mat)
-    ax.axvline(float(mean_val), color="red", linestyle="-", linewidth=2, label=f"Mean = {mean_val:.3g}")
-    ax.axvline(float(median_val), color="green", linestyle="--", linewidth=2, label=f"Median = {median_val:.3g}")
-    ax.legend(fontsize=12)
+    # Build groups: (label, suffix, boolean mask)
+    groups: list[tuple[str, str, np.ndarray]] = []
 
-    # X-axis ticks
-    n = 40
-    data_min, data_max = np.nanmin(mat), np.nanmax(mat)
-    xmin, xmax = math.floor(data_min / n) * n, math.ceil(data_max / n) * n
-    data_range = xmax - xmin
-    margin = data_range * 0.02
-    ax.set_xlim(xmin - margin, xmax + margin)
-    ax.set_xticks(np.arange(xmin, xmax + n, n))
-    ax.tick_params(axis="x", labelrotation=90, labelsize=8)
+    # All — no filtering needed
+    groups.append(("All", "all", np.ones(len(sizes), dtype=bool)))
 
-    # Labels and save
-    ax.set_xlabel(f"size ({unit})", fontsize=14)
-    ax.set_ylabel("Frequency", fontsize=14)
-    ax.set_title(f"{filament_name} size histogram ({n_cells} cells)", fontsize=16)
-    ax.tick_params(axis="both", labelsize=12)
+    # Per donor — mask where the bin belongs to that donor
+    for donor in donor_names:
+        donor_bin_set = set(donor_bins.get(donor, []))
+        mask = np.isin(bins, list(donor_bin_set))
+        groups.append((donor, f"donor_{donor}", mask))
 
-    plt.tight_layout()
-    output_path = join(plots_dir, f"{filament_name}_dloops_size_histogram.{plot_format}")
-    plt.savefig(output_path, format=plot_format)
-    plt.close(fig)
+    # Genome-wide — bins not assigned to any donor
+    gw_mask = ~np.isin(bins, list(all_donor_bin_set))
+    groups.append(("Genome-wide", "genome_wide", gw_mask))
+
+    # Shared x-axis limits computed once from the full size range
+    global_xlim: tuple[float, float] | None = None
+    if shared_xlim and sizes.size > 0:
+        gmin = math.floor(float(np.nanmin(sizes)) / tick_step) * tick_step
+        gmax = math.ceil(float(np.nanmax(sizes)) / tick_step) * tick_step
+        global_xlim = (gmin, gmax)
+
+    for label, suffix, mask in groups:
+        group_sizes = sizes[mask]
+
+        if group_sizes.size == 0:
+            print(f"[plot_size_histograms] No data for '{label}' — skipping.")
+            continue
+
+        fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
+
+        hist, bin_edges = np.histogram(group_sizes, bins=n_bins)
+        bin_width = bin_edges[1] - bin_edges[0]
+        bin_centers = 0.5 * (bin_edges[:-1] + bin_edges[1:])
+
+        ax.bar(
+            bin_centers,
+            hist,
+            width=bin_width,
+            color="royalblue",
+            alpha=0.8,
+            edgecolor="black",
+            linewidth=0.3,
+            align="center",
+        )
+
+        mean_val = float(np.mean(group_sizes))
+        median_val = float(np.median(group_sizes))
+        ax.axvline(mean_val, color="red", linestyle="-", linewidth=2,
+                   label=f"Mean = {mean_val:.3g}")
+        ax.axvline(median_val, color="green", linestyle="--", linewidth=2,
+                   label=f"Median = {median_val:.3g}")
+        ax.legend(fontsize=12)
+
+        if global_xlim is not None:
+            xmin, xmax = global_xlim
+        else:
+            xmin = math.floor(float(np.nanmin(group_sizes)) / tick_step) * tick_step
+            xmax = math.ceil(float(np.nanmax(group_sizes)) / tick_step) * tick_step
+
+        margin = (xmax - xmin) * 0.02
+        ax.set_xlim(xmin - margin, xmax + margin)
+        ax.set_xticks(np.arange(xmin, xmax + tick_step, tick_step))
+        ax.tick_params(axis="x", labelrotation=90, labelsize=8)
+
+        ax.set_xlabel(f"Size ({unit})", fontsize=14)
+        ax.set_ylabel("Frequency", fontsize=14)
+        ax.set_title(
+            f"{filament_name} – {label} D-loop size distribution ({n_cells} cells)",
+            fontsize=16,
+        )
+        ax.tick_params(axis="both", labelsize=12)
+
+        plt.tight_layout()
+        output_path = join(plots_dir, f"{filament_name}_dloops_size_{suffix}.{plot_format}")
+        plt.savefig(output_path, format=plot_format, dpi=dpi)
+        plt.close(fig)
 
 def plot_inter_donors_ratio(
         arr1: np.ndarray,
@@ -989,8 +1040,8 @@ def plot_inter_donors_ratio(
         min_denom_quantile: float = 0.02,   # mask denominator below this quantile of its positive values
         smooth_window: int = 11,            # rolling-median window (odd; 1 = off)
         plot_format: str = "png",
-        width: int = 20,
-        height: int = 14,
+        width: int = 14,
+        height: int = 12,
         dpi: int = 96,
 ):
     import math
@@ -1301,8 +1352,8 @@ def plot_occupancy(
     outdir: str,
     n_hours: int | None = None,
     plot_format: str = "pdf",
-    width: int = 20,
-    height: int = 14,
+    width: int = 16,
+    height: int = 11,
     dpi: int = 192
 ) -> None:
 
@@ -1344,24 +1395,24 @@ def plot_occupancy(
 
     # ---- Colors / labels ----
     colors_mat_all = {
-        0: (1.0, 1.0, 1.0),             # Free site
-        1: (10 / 255, 130 / 255, 200 / 255),  # Heterologous
-        2: (50 / 255, 200 / 255, 100 / 255),  # Homologous
-        3: (0.0, 0.0, 1.0),             # Hetero D-loop
-        4: (60 / 255, 120 / 255, 60 / 255),   # Homo D-loop
+        0: (1.0, 1.0, 1.0),                     # Free site
+        1: (10 / 255, 130 / 255, 200 / 255),    # Genome-wide
+        2: (50 / 255, 200 / 255, 100 / 255),    # Homologous
+        3: (0.0, 0.0, 1.0),                     # Genome-wide D-loop
+        4: (60 / 255, 120 / 255, 60 / 255),     # Homo D-loop
     }
 
     colors_prot54 = {
-        5: (1.0, 69 / 255, 0.0),        # RAD54
-        6: (1.0, 165 / 255, 0.0),       # RDH54
+        5: (1.0, 69 / 255, 0.0),                # RAD54
+        6: (1.0, 165 / 255, 0.0),               # RDH54
     }
 
     labels_dict = {
         0: "Free site",
-        1: "Heterologous",
-        2: "Homologous",
-        3: "Hetero D-loop",
-        4: "Homo D-loop",
+        1: "Genome-wide MH",
+        2: "Homo Donor MH",
+        3: "Off target D-loop",
+        4: "Homo Donor D-loop",
         5: "RAD54",
         6: "RDH54",
     }
@@ -1493,8 +1544,8 @@ def plot_trajectories(
     y_max           : int | None = None,
     x_max           : int | None = None,
     n_hours         : int | None = None,
-    width           : int = 20,
-    height          : int = 14,
+    width           : int = 14,
+    height          : int = 12,
     dpi             : int = 96,
 ) -> None:
     """
@@ -1601,13 +1652,13 @@ def plot_aggregated_frac_bp(
         outdir          : str,
         n_hours         : int | None = None,
         plot_format     : str = "png",
-        width           : int = 20,
-        height          : int = 14,
+        width           : int = 14,
+        height          : int = 12,
         dpi             : int = 96
 ) -> None:
     """
     Plot the fraction of filament base pairs that are in a given state
-    (homologous to a given donor, associated, heterologous) as a function of time.
+    (homologous to a given donor, total, genome-wide) as a function of time.
     """
 
 
@@ -1700,15 +1751,16 @@ def plot_aggr_log10_hom_het_frag_bp(
     het_arr         : np.ndarray,
     filament_name   : str,
     filament_size   : int,
+    donor_name      : str,
     outdir          : str,
     n_hours         : int | None = None,
     plot_format     : str = "png",
-    width           : int = 20,
-    height          : int = 14,
+    width           : int = 14,
+    height          : int = 12,
     dpi             : int = 96,
 ) -> None:
     """
-    Plot aggregated homologous vs heterologous filament occupancy over time,
+    Plot aggregated homologous on a donor vs genome-wide filament occupancy over time,
     after log10 transform to compress large dynamic ranges.
 
     Notes
@@ -1747,7 +1799,7 @@ def plot_aggr_log10_hom_het_frag_bp(
 
     # Output path
     os.makedirs(outdir, exist_ok=True)
-    output_path = os.path.join(outdir, f"{filament_name}_log10_hom_het_frac_bp.{plot_format}")
+    output_path = os.path.join(outdir, f"{filament_name}_log10_{donor_name}_vs_het_frac_bp.{plot_format}")
 
     # ---- X axis: steps or hours ----
     margin_frac = 0.02
@@ -1778,8 +1830,8 @@ def plot_aggr_log10_hom_het_frag_bp(
     ax.set_facecolor("white")
     fig.patch.set_facecolor("white")
 
-    ax.plot(x, hom_log, color="blue", linewidth=2.2, label="Homology")
-    ax.plot(x, het_log, color="red",  linewidth=2.2, label="Heterology")
+    ax.plot(x, hom_log, color="blue", linewidth=2.2, label=f"Homology on {donor_name}")
+    ax.plot(x, het_log, color="red",  linewidth=2.2, label="Genome-wide")
 
     ax.set_title(
         f"{filament_name} – log10 fraction of filament occupancy\n"

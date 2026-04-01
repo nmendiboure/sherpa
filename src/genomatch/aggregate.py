@@ -81,14 +81,14 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
 
         # filament and donors info
         data_fil        = data["filament"]
-        donors_names    = [d["name"] for d in data["donors"]]
+        donor_names    = [d["name"] for d in data["donors"]]
         timepoints      = data["parameters"]["n_timepoints"]
         n_hours         = data["parameters"]["n_hours"]
         cis_window      = data["parameters"]["cis_window"]
         capture_every   = data["parameters"]["capture_every"]
         filament_name   = data_fil["name"]
         filament_size   = len(data_fil["sequence"])
-        n_donors        = len(donors_names)
+        n_donors        = len(donor_names)
 
         # aggregate params
         data_aggr           = data["plots"]["aggr"]
@@ -115,7 +115,7 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         n_bins          = len(bins_names)
         dsb_bin_id      = bins_meta["dsb_bin_id"]
         cis_bins_ids    = bins_meta["cis_bins_id"]
-        donors_bins     = {d: bins_meta[f"donor_{d}_bins"] for d in donors_names}
+        donors_bins     = {d: bins_meta[f"donor_{d}_bins"] for d in donor_names}
 
 
     # Discover available cells
@@ -139,7 +139,7 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         "convolution_4c"            : convolution_4c,
         "crosslinkers"              : crosslinkers,
         "dlc_smoothing"             : dlc_smoothing,
-        "donors_names"              : donors_names,
+        "donor_names"              : donor_names,
         "donors_bins"               : donors_bins,
         "dsb_bin_id"                : dsb_bin_id,
         "filament_name"             : filament_name,
@@ -215,7 +215,7 @@ def _process_cells(cells_list: list[int], meta: dict):
     filament_name   = meta["filament_name"]
     filament_size   = meta["filament_size"]
     n_cells         = meta["n_cells"]
-    donors          = meta["donors_names"]
+    donors          = meta["donor_names"]
     timepoints      = meta["timepoints"]
     capture_every   = meta["capture_every"]
     crosslinkers    = meta["crosslinkers"]
@@ -232,8 +232,8 @@ def _process_cells(cells_list: list[int], meta: dict):
         for d in donors
     }
 
-    aggr_n_bp_associated = np.zeros(timepoints, dtype=np.float64)
-    aggr_n_bp_heterologous = np.zeros(timepoints, dtype=np.float64)
+    aggr_n_bp_total = np.zeros(timepoints, dtype=np.float64)
+    aggr_n_bp_genome_wide = np.zeros(timepoints, dtype=np.float64)
 
     aggr_bins_contacts = np.zeros(
         (timepoints // capture_every, n_bins),
@@ -305,10 +305,10 @@ def _process_cells(cells_list: list[int], meta: dict):
 
         for d in donors:
             aggr_dlc_dict[d][c, :] = npz[f"{d}_DLC"]
-            aggr_n_bp_homologous_dict[d] += npz[f"{d}_n_bp_associated"]
+            aggr_n_bp_homologous_dict[d] += npz[f"{d}_n_bp_total"]
 
-        aggr_n_bp_associated   += npz["n_bp_associated"]
-        aggr_n_bp_heterologous += npz["n_bp_heterologous"]
+        aggr_n_bp_total   += npz["n_bp_total"]
+        aggr_n_bp_genome_wide += npz["n_bp_genome_wide"]
 
         aggr_bins_contacts             += bc
         aggr_bins_contacts_dloops_only += npz["bins_contacts_dloops_only"]
@@ -376,8 +376,8 @@ def _process_cells(cells_list: list[int], meta: dict):
     # counts -> fractions
     norm = n_cells * (filament_size / 100.0)
     aggr_frac_bp_homologous_dict = {d: aggr_n_bp_homologous_dict[d] / norm for d in donors}
-    aggr_frac_bp_associated      = aggr_n_bp_associated / norm
-    aggr_frac_bp_heterologous    = aggr_n_bp_heterologous / norm
+    aggr_frac_bp_associated      = aggr_n_bp_total / norm
+    aggr_frac_bp_heterologous    = aggr_n_bp_genome_wide / norm
 
     # Making the aggr crosslinked dlc profiles for each donor (after finalizing the aggregated DLC matrix)
     aggr_crosslinked_dlc_dict = {}
@@ -452,7 +452,7 @@ def _save_and_plot(
     filament_name   = meta["filament_name"]
     filament_size   = meta["filament_size"]
     donors_bins     = meta["donors_bins"]
-    donors_names    = meta["donors_names"]
+    donor_names    = meta["donor_names"]
     bins_names      = meta["bins_names"]
     timepoints      = meta["timepoints"]
     n_hours         = meta["n_hours"]
@@ -465,8 +465,8 @@ def _save_and_plot(
     (aggr_dlc_dict,
      aggr_crosslinked_dlc_dict,
      aggr_n_bp_homologous_dict,
-     aggr_n_bp_associated,
-     aggr_n_bp_heterologous,
+     aggr_n_bp_total,
+     aggr_n_bp_genome_wide,
      aggr_bins_contacts,
      aggr_bins_contacts_dloops_only,
      aggr_4c_profiles,
@@ -485,7 +485,7 @@ def _save_and_plot(
     df_dloops.to_csv(join(aggr_dir, f"{filament_name}_dloops.tsv"), sep="\t", index=False, header=True)
 
     # Save npz bundles
-    for donor in donors_names:
+    for donor in donor_names:
         np.savez_compressed(
             file=join(aggr_dir, f"{filament_name}_{donor}_dlc_raw.npz"),
             arr=aggr_dlc_dict[donor]
@@ -493,9 +493,9 @@ def _save_and_plot(
 
     np.savez_compressed(
         join(aggr_dir, f"{filament_name}_frac_bp_aggr.npz"),
-        **{f"frac_bp_{d}": aggr_n_bp_homologous_dict[d] for d in donors_names},
-        frac_bp_associated=aggr_n_bp_associated,
-        frac_bp_heterologous=aggr_n_bp_heterologous,
+        **{f"frac_bp_{d}": aggr_n_bp_homologous_dict[d] for d in donor_names},
+        frac_bp_associated=aggr_n_bp_total,
+        frac_bp_heterologous=aggr_n_bp_genome_wide,
     )
 
     np.savez_compressed(
@@ -533,7 +533,7 @@ def _save_and_plot(
         if verbose:
             print(f"[AGG] :: [INFO ] : Plotting population-level DLC", flush=True)
 
-        for donor in donors_names:
+        for donor in donor_names:
             mat2d = aggr_crosslinked_dlc_dict[donor]
             for ii_xc, xc in enumerate(crosslinkers):
                 mat1d = mat2d[ii_xc]
@@ -566,7 +566,7 @@ def _save_and_plot(
         )
 
         # Per-donor events
-        for donor in donors_names:
+        for donor in donor_names:
             plot.plot_ecdf_events(
                 ecdf_dict=ecdf_dict,
                 filament_name=filament_name,
@@ -577,11 +577,11 @@ def _save_and_plot(
             )
 
     # Plot 2 by 2 ratioq for DLC and DLE like array between donors if multiple donors and if requested
-    if "inter_donors_ratio" in plots_list and len(donors_names) > 1:
+    if "inter_donors_ratio" in plots_list and len(donor_names) > 1:
         aggr_type = ["DLC", "DLE"]
-        for i in range(len(donors_names)):
-            for j in range(i + 1, len(donors_names)):
-                d1, d2 = donors_names[i], donors_names[j]
+        for i in range(len(donor_names)):
+            for j in range(i + 1, len(donor_names)):
+                d1, d2 = donor_names[i], donor_names[j]
                 for t in aggr_type:
                     arr1 = aggr_crosslinked_dlc_dict[d1][0] if t == "DLC" else aggr_n_bp_homologous_dict[d1]
                     arr2 = aggr_crosslinked_dlc_dict[d2][0] if t == "DLC" else aggr_n_bp_homologous_dict[d2]
@@ -599,7 +599,7 @@ def _save_and_plot(
                     )
 
     # Fraction of bp plots aggregated
-    for d in donors_names:
+    for d in donor_names:
         # Homologous only
         plot.plot_aggregated_frac_bp(
             mat=aggr_n_bp_homologous_dict[d], attr=f"frac_bp_{d}", filament_name=filament_name,
@@ -608,17 +608,17 @@ def _save_and_plot(
 
         # Homologous on donor + heterologous on log scale
         plot.plot_aggr_log10_hom_het_frag_bp(
-            hom_arr=aggr_n_bp_homologous_dict[d], het_arr=aggr_n_bp_heterologous, filament_name=filament_name,
-            filament_size=filament_size, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
+            hom_arr=aggr_n_bp_homologous_dict[d], het_arr=aggr_n_bp_genome_wide, filament_name=filament_name,
+            filament_size=filament_size, donor_name=d, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
         )
 
     plot.plot_aggregated_frac_bp(
-        mat=aggr_n_bp_associated, attr="frac_bp_associated", filament_name=filament_name,
+        mat=aggr_n_bp_total, attr="frac_bp_total", filament_name=filament_name,
         filament_size=filament_size, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
     )
 
     plot.plot_aggregated_frac_bp(
-        mat=aggr_n_bp_heterologous, attr="frac_bp_heterologous", filament_name=filament_name,
+        mat=aggr_n_bp_genome_wide, attr="frac_bp_genome_wide", filament_name=filament_name,
         filament_size=filament_size, n_hours=n_hours, outdir=plots_dir, plot_format=plot_format,
     )
 
@@ -667,8 +667,9 @@ def _save_and_plot(
         plots_dir=plots_dir, n_timepoints=timepoints, n_hours=n_hours, plot_format=plot_format
     )
 
-    plot.plot_size_histogram(
-        mat=dloops_sizes, unit="bp", filament_name=filament_name,
+    plot.plot_size_histograms(
+        sizes=dloops_sizes, bins=dloops_bins, unit="bp", filament_name=filament_name,
+        donor_bins=donors_bins, donor_names=donor_names,
         n_cells=n_cells, plots_dir=plots_dir, plot_format=plot_format
     )
 

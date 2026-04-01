@@ -30,7 +30,7 @@ KMERUS=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2_kmerus_k8_${BINNING}
 
 
 # YAML files (uncomment the one you want to run)
-YAML=$DOCUMENTS/projects-src/genomatch/yaml/Lys2-LY.yaml
+#YAML=$DOCUMENTS/projects-src/genomatch/yaml/Lys2-LY.yaml
 #YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2_L.yaml
 #YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2_L500.yaml
 #YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Can1_LY.yaml
@@ -42,7 +42,7 @@ YAML=$DOCUMENTS/projects-src/genomatch/yaml/Lys2-LY.yaml
 #YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2_LY260x8.yaml
 #YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2_LY520x4.yaml
 #YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2_LY1040x2.yaml
-#YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2_Ty1LTR-LY.yaml
+YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2_Ty1LTR-LY.yaml
 
 
 # Activate the conda environment

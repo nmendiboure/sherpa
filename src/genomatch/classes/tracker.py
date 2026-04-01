@@ -79,14 +79,14 @@ class Tracker(object):
 
         ### TRAJECTORIES
         self.trajectories: dict[str, NDArray] = {
-            "n_bp_associated"   : np.zeros(tp, dtype=int16),
-            "n_bp_heterologous" : np.zeros(tp, dtype=int16),
+            "n_bp_total"   : np.zeros(tp, dtype=int16),
+            "n_bp_genome_wide" : np.zeros(tp, dtype=int16),
             "n_bp_homologous"   : np.zeros(tp, dtype=int16),
             "n_fragments"       : np.zeros(tp, dtype=int16),
         }
 
         for d in donors:
-            self.trajectories[f"{d}_n_bp_associated"] = np.zeros(tp, dtype=int16)
+            self.trajectories[f"{d}_n_bp_total"] = np.zeros(tp, dtype=int16)
             self.trajectories[f"{d}_DLC"]             = np.zeros(tp, dtype=int16)
 
         ### CONTACTS HEATMAPS
@@ -142,7 +142,7 @@ class Tracker(object):
 
         # FIRST ASSOCIATION (GLOBAL)
         summary_stats["t_1st_association"] = first_nonzero_idx(
-            cumulative_trajs["n_bp_associated"]
+            cumulative_trajs["n_bp_total"]
         )
 
         # RECOMBINATION
@@ -289,12 +289,12 @@ class Tracker(object):
         #############################
 
         for d in donors:
-            traj_associated = self.trajectories[f"{d}_n_bp_associated"]
-            cumu_associated_traj = cumulative_trajs[f"{d}_n_bp_associated"]
+            traj_associated = self.trajectories[f"{d}_n_bp_total"]
+            cumu_associated_traj = cumulative_trajs[f"{d}_n_bp_total"]
 
             # Total associated bp: sum is identical to summing only positive entries
-            n_bp_associated = int(traj_associated.sum())
-            summary_stats[f"{d}_n_bp_associated"] = n_bp_associated
+            n_bp_total = int(traj_associated.sum())
+            summary_stats[f"{d}_n_bp_total"] = n_bp_total
 
             # First time we associate on this donor
             summary_stats[f"{d}_t_1st_association"] = first_nonzero_idx(

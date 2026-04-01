@@ -677,9 +677,9 @@ class Simu:
             # individual trajectory plot
             npz_traj = np.load(npz_traj_path, allow_pickle=True)
             _possible_plots: List[str] = [
-                "n_bp_associated",
+                "n_bp_total",
                 "n_bp_homologous",
-                "n_bp_heterologous",
+                "n_bp_genome_wide",
                 "mobility",
             ]
 
