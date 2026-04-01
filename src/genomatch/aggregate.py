@@ -584,7 +584,7 @@ def _save_and_plot(
                 d1, d2 = donor_names[i], donor_names[j]
                 for t in aggr_type:
                     arr1 = aggr_crosslinked_dlc_dict[d1][0] if t == "DLC" else aggr_n_bp_homologous_dict[d1]
-                    arr2 = aggr_crosslinked_dlc_dict[d2][0] if t == "DLC" else aggr_n_bp_homologous_dict[d2]
+                    arr2 = aggr_crosslinked_dlc_dict[d2][0] if t == "DLE" else aggr_n_bp_homologous_dict[d2]
                     plot.plot_inter_donors_ratio(
                         arr1=arr1,
                         arr2=arr2,
