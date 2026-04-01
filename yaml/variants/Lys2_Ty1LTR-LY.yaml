@@ -1,19 +1,19 @@
 parameters:
 #  force_seed: 1154162577
-  capture_every: 20
+  capture_every: 50
   cis_window: 100000
   gamma_k: 9
   gamma_theta: 105
   kdloop : 0.1
   kext: 0.4
-  kjump: 0.0006
+  kjump: 0.0008
   kmer_spacing: 1
   koff1: 0.04
   koff1_adj: 0.7
-  koff2: 0.01
-  koff2_lmin: 24
+  koff2: 0.002
+  koff2_lmin: 21
   kon: 0.04
-  kre: 0.004
+  kre: 0.008
   mm_gap: 4
   n_cells: 5000
   n_hours: 8
@@ -28,11 +28,11 @@ parameters:
 plots:
   format: pdf
   traj:
-    n: 20
+    n: 1
     list:
-      - n_bp_heterologous
+      - n_bp_genome_wide
       - mobility
-      - n_bp_associated
+      - n_bp_total
       - n_bp_homologous
       - occupancy_states_cell
       - bins_contacts_cell
@@ -54,7 +54,7 @@ plots:
       - dloops_period_hist
       - dloops_bins_hist
       - ecdf
-      - fraction_bp_associated
+      - fraction_bp_total
 
 
 
