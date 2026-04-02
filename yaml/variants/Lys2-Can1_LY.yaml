@@ -5,22 +5,23 @@ parameters:
   gamma_k: 9
   gamma_theta: 105
   kdloop : 0.1
-  kext: 0.2
-  kjump: 0.0004
+  kext: 0.4
+  kjump: 0.0008
   kmer_spacing: 1
   koff1: 0.04
   koff1_adj: 0.7
-  koff2: 0.0004
+  koff2: 0.000
+  koff2_lmin: 21
   kon: 0.04
-  kre: 0.004
+  kre: 0.00
   mm_gap: 4
-  n_cells: 15000
+  n_cells: 3000
   n_hours: 8
   n_rad54: 34
   n_rdh54: 12
   n_timepoints: 10_000
   rad54_fp: 12
-  reset_lvl: 2
+  reset_lvl: 0
   seed_zero: 1999
 
 
