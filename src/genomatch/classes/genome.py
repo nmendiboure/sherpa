@@ -19,6 +19,8 @@ class Genome:
         "bins_to_idx",
         "cis_bins",
         "cis_bins_idx",
+        "trans_bins",
+        "trans_bins_idx",
         "cis_window_size",
         "blacklist_bins_names",
         "blacklist_bins_idx",
@@ -30,17 +32,19 @@ class Genome:
 
     def __init__(self, fasta_path: str, binsize: int = None, blacklist_idx: list[int] = None):
 
-        self.chr_sizes: dict[int, int] = {}
-        self.chr_sequences: dict[int, dict[int, str]] = {}
-        self.bins_names: list[str] = []
-        self.idx_to_bins: dict[int, str] = {}
-        self.bins_to_idx: dict[str, int] = {}
-        self.cis_bins: list[str] = []
-        self.cis_bins_idx: list[int] = []
-        self.cis_window_size: int = 0
+        self.chr_sizes              : dict[int, int] = {}
+        self.chr_sequences          : dict[int, dict[int, str]] = {}
+        self.bins_names             : list[str] = []
+        self.idx_to_bins            : dict[int, str] = {}
+        self.bins_to_idx            : dict[str, int] = {}
+        self.cis_bins               : list[str] = []
+        self.trans_bins             : list[str] = []
+        self.cis_bins_idx           : list[int] = []
+        self.trans_bins_idx         : list[int] = []
+        self.cis_window_size        : int = -1
 
-        self.blacklist_bins_names: list[str] = []
-        self.blacklist_bins_idx: list[int] = []
+        self.blacklist_bins_names   : list[str] = []
+        self.blacklist_bins_idx     : list[int] = []
 
         if fasta_path == "":
             return
@@ -105,9 +109,13 @@ class Genome:
 
             if chr_id == dsb_chr_id and abs(bin_num - dsb_bin_num) <= half_window_bins:
                 self.cis_bins.append(bin_name)
+            else:
+                self.trans_bins.append(bin_name)
 
-        self.cis_bins_idx = [self.bins_to_idx[bin_name] for bin_name in self.cis_bins]
-        self.cis_window_size = cis_window_size
+        self.cis_bins_idx       = [self.bins_to_idx[bin_name] for bin_name in self.cis_bins]
+        self.trans_bins_idx     = [self.bins_to_idx[bin_name] for bin_name in self.trans_bins]
+        self.cis_window_size    = cis_window_size
+
 
     @staticmethod
     def reverse_complement(sequence: Seq | str) -> Seq | str:

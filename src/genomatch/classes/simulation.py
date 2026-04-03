@@ -278,9 +278,7 @@ class Simu:
             with open(bins_file, "w", encoding="utf-8") as file:
                 yaml.dump(bins_data, file, default_flow_style=False)
 
-    def _init_jump_probabilities(
-            self,
-    ) -> None:
+    def _init_jump_probabilities(self) -> None:
         """
         Initialize time-dependent jump probabilities.
 
@@ -537,14 +535,15 @@ class Simu:
 
         r_move_array        = np.random.rand(t_end - t_start + 1)
         cis_bins_idx_set    = set(self.genome.cis_bins_idx)
+        trans_bins_idx_set  = set(self.genome.trans_bins_idx)
         n_bins              = len(self.bins_names)
 
-        valid_cis_bins = np.array(list(cis_bins_idx_set - set(self.genome.blacklist_bins_idx)), dtype=int)
-        valid_all_bins = np.array(list(set(range(n_bins)) - set(self.genome.blacklist_bins_idx)), dtype=int)
+        valid_cis_bins      = np.array(list(cis_bins_idx_set - set(self.genome.blacklist_bins_idx)), dtype=int)
+        valid_trans_bins    = np.array(list(trans_bins_idx_set - set(self.genome.blacklist_bins_idx)), dtype=int)
 
         # Precompute random moves
         cis_choices   = np.random.choice(valid_cis_bins, size=t_end - t_start)
-        trans_choices = np.random.choice(valid_all_bins, size=t_end - t_start)
+        trans_choices = np.random.choice(valid_trans_bins, size=t_end - t_start)
 
         # --- Initial viewpoint-dependent probabilities ---
         # set-up kmers X Hi-C matrix probas

@@ -7,8 +7,8 @@ OUTDIR=$DOCUMENTS/projects-data/genomatch/outputs
 MAINPY=$DOCUMENTS/projects-src/genomatch/src/genomatch/main.py
 
 
-NUMEXPR_MAX_THREADS=20
-CPU=16
+NUMEXPR_MAX_THREADS=14
+CPU=14
 
 # Genomes FASTA (uncomment the one you want to run)
 FASTA=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2.fa
@@ -18,7 +18,9 @@ FASTA=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2.fa
 #FASTA=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2-L600.fa
 
 # Binning (uncomment the one you want to run)
-BINNING="5000bp"
+#BINNING="2000bp"
+BINNING="4000bp"
+#BINNING="5000bp"
 #BINNING="8000bp"
 #BINNING="10000bp"
 #BINNING="20000bp"
@@ -30,7 +32,7 @@ KMERUS=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2_kmerus_k8_${BINNING}
 
 
 # YAML files (uncomment the one you want to run)
-#YAML=$DOCUMENTS/projects-src/genomatch/yaml/Lys2-LY.yaml
+YAML=$DOCUMENTS/projects-src/genomatch/yaml/Lys2-LY.yaml
 #YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2_L.yaml
 #YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2_L500.yaml
 #YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Can1_LY.yaml
@@ -42,7 +44,7 @@ KMERUS=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2_kmerus_k8_${BINNING}
 #YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2_LY260x8.yaml
 #YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2_LY520x4.yaml
 #YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2_LY1040x2.yaml
-YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2_Ty1LTR-LY.yaml
+#YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2_Ty1LTR-LY.yaml
 
 
 # Activate the conda environment

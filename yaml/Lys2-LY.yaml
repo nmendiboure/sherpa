@@ -20,8 +20,8 @@ parameters:
   n_rad54: 34
   n_rdh54: 12
   n_timepoints: 10_000
-  pcis_0h: 0.7
-  pcis_2h: 0.4
+  pcis_0h: 0.8
+  pcis_2h: 0.5
   pcis_4h: 0.3
   rad54_fp: 12
   reset_lvl: 0
@@ -31,7 +31,7 @@ parameters:
 plots:
   format: pdf
   traj:
-    n: 0
+    n: 5
     list:
       - n_bp_genome_wide
       - mobility
