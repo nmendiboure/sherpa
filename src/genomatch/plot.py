@@ -328,7 +328,7 @@ def plot_aggregated_dlc(
     outdir          : str,
     crosslinker     : int = 1,
     n_hours         : int | None = None,
-    width           : int = 14,
+    width           : int = 16,
     height          : int = 12,
     plot_format     : str = "png",
     dpi             : int = 96
