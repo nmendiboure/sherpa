@@ -3,13 +3,11 @@ import os
 import random
 import warnings
 from datetime import datetime
-from itertools import chain, repeat
 from os.path import join
 from typing import List
 
 import numpy as np
 import yaml
-from scipy.optimize import curve_fit
 
 import genomatch.classes.donor as dn
 import genomatch.classes.filament as fl
@@ -77,6 +75,9 @@ class Simu:
         "n_rad54",
         "n_rdh54",
         "n_timepoints",
+        "pcis_0h",
+        "pcis_2h",
+        "pcis_4h",
         "rad54_fp",
         "reset_lvl",
 
@@ -147,36 +148,39 @@ class Simu:
         # ------------------------------------------------------------------
         params = dataset["parameters"]
 
-        self.capture_every: int = int(params["capture_every"])
-        self.cis_window: int = int(params["cis_window"])
-        self.gamma_k: int = int(params["gamma_k"])
-        self.gamma_theta: int = int(params["gamma_theta"])
+        self.capture_every: int     = int(params["capture_every"])
+        self.cis_window: int        = int(params["cis_window"])
+        self.gamma_k: int           = int(params["gamma_k"])
+        self.gamma_theta: int       = int(params["gamma_theta"])
 
-        self.kon: float = float(params["kon"])
-        self.koff1: float = float(params["koff1"])
-        self.koff2: float = float(params["koff2"])
-        self.kdloop: float = float(params["kdloop"])
-        self.kext: float = float(params["kext"])
-        self.kjump: float = float(params["kjump"])
-        self.kre: float = float(params["kre"])
+        self.kon: float             = float(params["kon"])
+        self.koff1: float           = float(params["koff1"])
+        self.koff2: float           = float(params["koff2"])
+        self.kdloop: float          = float(params["kdloop"])
+        self.kext: float            = float(params["kext"])
+        self.kjump: float           = float(params["kjump"])
+        self.pcis_0h                = float(params["pcis_0h"])
+        self.pcis_2h                = float(params["pcis_2h"])
+        self.pcis_4h                = float(params["pcis_4h"])
+        self.kre: float             = float(params["kre"])
 
-        self.mm_gap: int = int(params["mm_gap"])
-        self.n_hours: int = int(params["n_hours"])
-        self.n_rad54: int = int(params["n_rad54"])
-        self.n_rdh54: int = int(params["n_rdh54"])
-        self.n_timepoints: int = int(params["n_timepoints"])
-        self.rad54_fp: int = int(params["rad54_fp"])
-        self.reset_lvl: int = int(params["reset_lvl"])
+        self.mm_gap: int            = int(params["mm_gap"])
+        self.n_hours: int           = int(params["n_hours"])
+        self.n_rad54: int           = int(params["n_rad54"])
+        self.n_rdh54: int           = int(params["n_rdh54"])
+        self.n_timepoints: int      = int(params["n_timepoints"])
+        self.rad54_fp: int          = int(params["rad54_fp"])
+        self.reset_lvl: int         = int(params["reset_lvl"])
 
-        self.kcis_t: np.ndarray = np.zeros(self.n_timepoints, dtype=float)
-        self.ktrans_t: np.ndarray = np.zeros(self.n_timepoints, dtype=float)
+        self.kcis_t: np.ndarray     = np.zeros(self.n_timepoints, dtype=float)
+        self.ktrans_t: np.ndarray   = np.zeros(self.n_timepoints, dtype=float)
 
         # ------------------------------------------------------------------
         # Plotting
         # ------------------------------------------------------------------
-        self.plot: bool = bool(make_plot)
-        self.plot_format: str = dataset["plots"]["format"]
-        self.plot_types: list[str] = dataset["plots"]["traj"]["list"]
+        self.plot: bool             = bool(make_plot)
+        self.plot_format: str       = dataset["plots"]["format"]
+        self.plot_types: list[str]  = dataset["plots"]["traj"]["list"]
 
         if not self.plot_types:
             self.plot_types = []
@@ -276,10 +280,6 @@ class Simu:
 
     def _init_jump_probabilities(
             self,
-            mode: str = "piecewise",
-            p0: float = 0.9,
-            p2: float = 0.45,
-            p4: float = 0.25,
     ) -> None:
         """
         Initialize time-dependent jump probabilities.
@@ -288,33 +288,12 @@ class Simu:
             - self.kcis_t   : probability to jump in cis at each timepoint
             - self.ktrans_t : probability to jump in trans at each timepoint
 
-        Supported modes
-        ---------------
-        piecewise
-            Three-segment piecewise model:
-            - from 0 h to 2 h : linear interpolation from p0 to p2
-            - from 2 h to 4 h : linear interpolation from p2 to p4
-            - after 4 h       : constant at p4
-
-        constant
-            Constant cis probability over time:
-            - p_cis = p2 for the whole simulation
-
-        Parameters
-        ----------
-        mode : str
-            Jump probability mode. Supported values are "piecewise" and "constant".
-
-        p0 : float
-            Initial cis probability at 0 h for the piecewise model.
-            This is a modeling assumption, not an experimentally measured value.
-
-        Notes
-        -----
-        This function intentionally avoids exponential fitting.
-        With only two experimental anchor points (2 h and 4 h), a simple and
-        transparent parameterization is preferred.
+        Three-segment piecewise model:
+        - from 0 h to 2 h : linear interpolation from p0 to p2
+        - from 2 h to 4 h : linear interpolation from p2 to p4
+        - after 4 h       : constant at p4
         """
+        p0, p2, p4 = self.pcis_0h, self.pcis_2h, self.pcis_4h
 
         t = np.arange(self.n_timepoints, dtype=int)
 
@@ -325,41 +304,30 @@ class Simu:
         # Allocate cis probability array
         p_cis = np.empty(self.n_timepoints, dtype=float)
 
-        if mode == "constant":
-            # Constant 50% cis probability at all timepoints
-            p_cis.fill(p2)
+        # Regions:
+        #   - 0 h to 2 h   : linear interpolation from p0 to p2
+        #   - 2 h to 4 h   : linear interpolation from p2 to p4
+        #   - after 4 h    : constant at p4
 
-        elif mode == "piecewise":
-            # Regions:
-            #   - 0 h to 2 h   : linear interpolation from p0 to p2
-            #   - 2 h to 4 h   : linear interpolation from p2 to p4
-            #   - after 4 h    : constant at p4
+        if t_2h <= 0:
+            raise ValueError("Invalid simulation setup: 2 h maps to a non-positive index.")
+        if t_4h <= t_2h:
+            raise ValueError("Invalid simulation setup: 4 h must map after 2 h.")
 
-            if t_2h <= 0:
-                raise ValueError("Invalid simulation setup: 2 h maps to a non-positive index.")
-            if t_4h <= t_2h:
-                raise ValueError("Invalid simulation setup: 4 h must map after 2 h.")
+        early = t <= t_2h
+        middle = (t > t_2h) & (t < t_4h)
+        late = t >= t_4h
 
-            early = t <= t_2h
-            middle = (t > t_2h) & (t < t_4h)
-            late = t >= t_4h
+        # Segment 1: 0 h -> 2 h
+        # Linear interpolation from p0 to 0.5
+        p_cis[early] = p0 + (p2 - p0) * (t[early] / t_2h)
 
-            # Segment 1: 0 h -> 2 h
-            # Linear interpolation from p0 to 0.5
-            p_cis[early] = p0 + (p2 - p0) * (t[early] / t_2h)
+        # Segment 2: 2 h -> 4 h
+        # Linear interpolation from 0.5 to 0.3
+        p_cis[middle] = p2 + (p4 - p2) * (t[middle] - t_2h) / (t_4h - t_2h)
 
-            # Segment 2: 2 h -> 4 h
-            # Linear interpolation from 0.5 to 0.3
-            p_cis[middle] = p2 + (p4 - p2) * (t[middle] - t_2h) / (t_4h - t_2h)
-
-            # Segment 3: after 4 h
-            p_cis[late] = p4
-
-        else:
-            raise ValueError(
-                f"Unknown jump probability mode: {mode!r}. "
-                "Supported modes are: 'piecewise' and 'constant'."
-            )
+        # Segment 3: after 4 h
+        p_cis[late] = p4
 
         # Safety clamp
         np.clip(p_cis, 0.0, 1.0, out=p_cis)
