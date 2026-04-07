@@ -58,8 +58,7 @@ class Filament:
         "viewpoint",
         "location_type",
 
-        "kmers_x_hic_matrix",
-        "kmers_x_hic_matrix_cum",
+        "kmers_x_hic_matrix_cumsum",
         "kmers_x_hic_proba",
 
         "fragments",
@@ -266,41 +265,39 @@ class Filament:
         # ---------------------------------------------------------------------
         # Open / blocked k-mer sites
         # ---------------------------------------------------------------------
-        self._blocked_counts: UInt16Array = np.zeros(self.n_kmer_sites, dtype=np.uint16)
-        self._open_sites_mask: BoolArray = np.zeros(self.n_kmer_sites, dtype=np.bool_)
-        self._open_sites: UInt32Array = self.kmer_sites.copy()
+        self._blocked_counts: UInt16Array   = np.zeros(self.n_kmer_sites, dtype=np.uint16)
+        self._open_sites_mask: BoolArray    = np.zeros(self.n_kmer_sites, dtype=np.bool_)
+        self._open_sites: UInt32Array       = self.kmer_sites.copy()
 
         # ---------------------------------------------------------------------
         # K-mer dynamic weights and working buffers
         # ---------------------------------------------------------------------
         if self.kmers_occ_freq_matrix.size > 0:
             n_kmers, n_bins = self.kmers_occ_freq_matrix.shape
-            self.kmers_x_hic_matrix: FloatArray = np.empty((n_kmers, n_bins), dtype=np.float64)
-            self.kmers_x_hic_matrix_cum: FloatArray = np.empty((n_kmers, n_bins), dtype=np.float64)
+            self.kmers_x_hic_matrix_cumsum: FloatArray = np.empty((n_kmers, n_bins), dtype=np.float64)
         else:
-            self.kmers_x_hic_matrix = np.zeros((0, 0), dtype=np.float64)
-            self.kmers_x_hic_matrix_cum = np.zeros((0, 0), dtype=np.float64)
+            self.kmers_x_hic_matrix_cumsum             = np.zeros((0, 0), dtype=np.float64)
 
-        self.kmers_x_hic_proba: FloatArray = np.zeros(self.n_kmer_sites, dtype=np.float64)
-        self._kw_buf: FloatArray = np.empty(self.n_kmer_sites, dtype=np.float64)
-        self._kcw_buf: FloatArray = np.empty(self.n_kmer_sites, dtype=np.float64)
+        self.kmers_x_hic_proba: FloatArray          = np.zeros(self.n_kmer_sites, dtype=np.float64)
+        self._kw_buf: FloatArray                    = np.empty(self.n_kmer_sites, dtype=np.float64)
+        self._kcw_buf: FloatArray                   = np.empty(self.n_kmer_sites, dtype=np.float64)
 
         # ---------------------------------------------------------------------
         # Fragments / D-loops
         # ---------------------------------------------------------------------
-        self._fragment_ids: IndexedSet = IndexedSet()
-        self.fragments: dict[int, fg.Fragment] = {}
-        self.n_fragments: int = 0
+        self._fragment_ids: IndexedSet          = IndexedSet()
+        self.fragments: dict[int, fg.Fragment]  = {}
+        self.n_fragments: int                   = 0
 
-        self._dloop_ids: IndexedSet = IndexedSet()
-        self.dloops: dict[int, dl.Dloop] = {}
-        self.n_dloops: int = 0
+        self._dloop_ids: IndexedSet             = IndexedSet()
+        self.dloops: dict[int, dl.Dloop]        = {}
+        self.n_dloops: int                      = 0
 
-        self._start_to_end: dict[int, int] = {}
-        self._extending: IndexedSet = IndexedSet()
-        self._dloop_ready: IndexedSet = IndexedSet()
-        self.n_extending: int = 0
-        self.n_dloop_ready: int = 0
+        self._start_to_end: dict[int, int]      = {}
+        self._extending: IndexedSet             = IndexedSet()
+        self._dloop_ready: IndexedSet           = IndexedSet()
+        self.n_extending: int                   = 0
+        self.n_dloop_ready: int                 = 0
 
         # ---------------------------------------------------------------------
         # Occupancy tracker
@@ -315,28 +312,28 @@ class Filament:
         # ---------------------------------------------------------------------
         # RAD54 / RDH54 placement
         # ---------------------------------------------------------------------
-        self.n_rad54: int = 0
-        self.n_rdh54: int = 0
-        self.rad54_footprint: int = 0
+        self.n_rad54: int                       = 0
+        self.n_rdh54: int                       = 0
+        self.rad54_footprint: int               = 0
 
-        self.prot54_locked_sites: UInt32Array = np.array([], dtype=np.uint32)
-        self.prot54_matrix: UInt32Array = np.array([], dtype=np.uint32)
-        self.rad54_matrix: UInt32Array = np.array([], dtype=np.uint32)
-        self.rdh54_matrix: UInt32Array = np.array([], dtype=np.uint32)
+        self.prot54_locked_sites: UInt32Array   = np.array([], dtype=np.uint32)
+        self.prot54_matrix: UInt32Array         = np.array([], dtype=np.uint32)
+        self.rad54_matrix: UInt32Array          = np.array([], dtype=np.uint32)
+        self.rdh54_matrix: UInt32Array          = np.array([], dtype=np.uint32)
 
-        self.prot54_3_prime_array: UInt32Array = np.array([], dtype=np.uint32)
-        self.prot54_5_prime_array: UInt32Array = np.array([], dtype=np.uint32)
-        self.rad54_3_prime_array: UInt32Array = np.array([], dtype=np.uint32)
-        self.rad54_5_prime_array: UInt32Array = np.array([], dtype=np.uint32)
-        self.rdh54_3_prime_array: UInt32Array = np.array([], dtype=np.uint32)
-        self.rdh54_5_prime_array: UInt32Array = np.array([], dtype=np.uint32)
+        self.prot54_3_prime_array: UInt32Array  = np.array([], dtype=np.uint32)
+        self.prot54_5_prime_array: UInt32Array  = np.array([], dtype=np.uint32)
+        self.rad54_3_prime_array: UInt32Array   = np.array([], dtype=np.uint32)
+        self.rad54_5_prime_array: UInt32Array   = np.array([], dtype=np.uint32)
+        self.rdh54_3_prime_array: UInt32Array   = np.array([], dtype=np.uint32)
+        self.rdh54_5_prime_array: UInt32Array   = np.array([], dtype=np.uint32)
 
-        self._prot54_3_prime_set: set[int] = set()
-        self._prot54_5_prime_set: set[int] = set()
-        self._rad54_3_prime_set: set[int] = set()
-        self._rad54_5_prime_set: set[int] = set()
-        self._rdh54_3_prime_set: set[int] = set()
-        self._rdh54_5_prime_set: set[int] = set()
+        self._prot54_3_prime_set: set[int]      = set()
+        self._prot54_5_prime_set: set[int]      = set()
+        self._rad54_3_prime_set: set[int]       = set()
+        self._rad54_5_prime_set: set[int]       = set()
+        self._rdh54_3_prime_set: set[int]       = set()
+        self._rdh54_5_prime_set: set[int]       = set()
 
     # -------------------------------------------------------------------------
     # Template finalization helpers
@@ -405,8 +402,7 @@ class Filament:
 
         # --- Working buffers derived from shared data ---
         n_kmer, n_bins = self.kmers_occ_freq_matrix.shape
-        self.kmers_x_hic_matrix = np.empty((n_kmer, n_bins), dtype=np.float64)
-        self.kmers_x_hic_matrix_cum = np.empty((n_kmer, n_bins), dtype=np.float64)
+        self.kmers_x_hic_matrix_cumsum = np.empty((n_kmer, n_bins), dtype=np.float64)
         self.kmers_x_hic_proba = np.zeros(n_kmer, dtype=np.float64)
         self._kw_buf = np.empty(n_kmer, dtype=np.float64)
         self._kcw_buf = np.empty(n_kmer, dtype=np.float64)
@@ -1100,7 +1096,7 @@ class Filament:
         # --- 2) Choose the donor bin (which bin / locus) for this k-mer ---
         bins_names: list[str] = genome.bins_names
 
-        row_cumu = self.kmers_x_hic_matrix_cum[match]
+        row_cumu = self.kmers_x_hic_matrix_cumsum[match]
         row_total = float(row_cumu[-1])
         if row_total <= 0.0:
             return
@@ -1404,36 +1400,35 @@ class Filament:
         """
         Update k-mer probabilities for the current viewpoint using the full 2D cumsum strategy.
 
-        1. kmers_x_hic_matrix      = kmers_occ_freq_matrix * viewpoint
-        2. kmers_x_hic_matrix_cum  = cumsum(kmers_x_hic_matrix, axis=1)
-        3. kmers_x_hic_proba       = normalized last column of kmers_x_hic_matrix_cum
+        1. kmers_x_hic_matrix_cumsum  = cumsum(kmers_x_hic_matrix, axis=1)
+        2. kmers_x_hic_proba       = normalized last column of kmers_x_hic_matrix_cumsum
         """
 
-        # Elementwise product: weights of each k-mer in each bin for the current viewpoint
+        # Step 1: elementwise product → stored as float32 in the cum buffer
         np.multiply(
             self.kmers_occ_freq_matrix,
             self.viewpoint,
-            out=self.kmers_x_hic_matrix,
+            out=self.kmers_x_hic_matrix_cumsum,
         )
 
-        # Cumulative sum along bins (axis=1), stored in-place
+        # Step 2: in-place cumsum along bins (axis=1)
         np.cumsum(
-            self.kmers_x_hic_matrix,
+            self.kmers_x_hic_matrix_cumsum,
             axis=1,
-            out=self.kmers_x_hic_matrix_cum,
+            out=self.kmers_x_hic_matrix_cumsum,
         )
 
         # Last column = total weight per k-mer
-        totals = self.kmers_x_hic_matrix_cum[:, -1]
+        totals = self.kmers_x_hic_matrix_cumsum[:, -1]
         total_sum = float(totals.sum())
 
         if total_sum > 0.0:
             self.kmers_x_hic_proba[:] = totals / total_sum
         else:
-            # Fallback: uniform distribution over all k-mers
             n_kmer = totals.size
             if n_kmer > 0:
                 self.kmers_x_hic_proba[:] = 1.0 / n_kmer
+
 
     def update_open_sites_fill(self, start: int, end: int) -> None:
         """
