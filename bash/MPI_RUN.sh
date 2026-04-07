@@ -8,7 +8,7 @@ MAINPY=$DOCUMENTS/projects-src/genomatch/src/genomatch/main.py
 
 
 NUMEXPR_MAX_THREADS=14
-CPU=14
+CPU=16
 
 # Genomes FASTA (uncomment the one you want to run)
 FASTA=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2.fa
@@ -19,8 +19,8 @@ FASTA=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2.fa
 
 # Binning (uncomment the one you want to run)
 #BINNING="2000bp"
-BINNING="4000bp"
-#BINNING="5000bp"
+#BINNING="4000bp"
+BINNING="5000bp"
 #BINNING="8000bp"
 #BINNING="10000bp"
 #BINNING="20000bp"
