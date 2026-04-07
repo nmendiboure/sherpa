@@ -93,8 +93,7 @@ class Donor:
           - range membership for donor_positions[0] (Python 3 range.__contains__
             uses arithmetic, not iteration).
         """
-        if not isinstance(candidate, (f.Fragment, d.Dloop)):
-            return False
+
         if self.chr != candidate.donor_chr:
             return False
         if self.strand != candidate.donor_strand:
