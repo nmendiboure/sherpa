@@ -80,6 +80,8 @@ class Simu:
         "pcis_4h",
         "rad54_fp",
         "reset_lvl",
+        "resec_time_avg",
+        "resec_time_sd",
 
         # ------------------------------------------------------------------
         # Plotting
@@ -150,8 +152,6 @@ class Simu:
 
         self.capture_every: int     = int(params["capture_every"])
         self.cis_window: int        = int(params["cis_window"])
-        self.gamma_k: int           = int(params["gamma_k"])
-        self.gamma_theta: int       = int(params["gamma_theta"])
 
         self.kon: float             = float(params["kon"])
         self.koff1: float           = float(params["koff1"])
@@ -171,6 +171,8 @@ class Simu:
         self.n_timepoints: int      = int(params["n_timepoints"])
         self.rad54_fp: int          = int(params["rad54_fp"])
         self.reset_lvl: int         = int(params["reset_lvl"])
+        self.resec_time_avg: float  = float(params["resec_time_avg"])
+        self.resec_time_sd: float   = float(params["resec_time_sd"])
 
         self.kcis_t: np.ndarray     = np.zeros(self.n_timepoints, dtype=float)
         self.ktrans_t: np.ndarray   = np.zeros(self.n_timepoints, dtype=float)
@@ -277,6 +279,23 @@ class Simu:
         if not os.path.exists(bins_file):
             with open(bins_file, "w", encoding="utf-8") as file:
                 yaml.dump(bins_data, file, default_flow_style=False)
+
+    def _compute_gamma_properties(self) -> None:
+        # time in minutes
+        # e.g. 45 min +/- 15 min -> avg = 45, sd = 15
+        avg = self.resec_time_avg
+        sd  = self.resec_time_sd
+
+        # convert to timepoints using n_hours and n_timepoints
+        avg_tp = int(round((avg / 60) / self.n_hours * self.n_timepoints))
+        sd_tp = int(round((sd / 60) / self.n_hours * self.n_timepoints))
+
+        # Convert mean and sd to gamma shape (k) and scale (theta)
+        self.gamma_k        = int((avg_tp / sd_tp) ** 2)
+        self.gamma_theta    = int((sd_tp ** 2) / avg_tp)
+
+        pass
+
 
     def _init_jump_probabilities(self) -> None:
         """
@@ -523,6 +542,7 @@ class Simu:
             )
 
         # resection modeling using gamma distribution
+        self._compute_gamma_properties()
         gamma_r = np.random.gamma(shape=self.gamma_k, scale=self.gamma_theta)
         t_start = min(int(gamma_r), self.n_timepoints)
         t_end = self.n_timepoints
