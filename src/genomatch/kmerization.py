@@ -10,9 +10,8 @@ from typing import Tuple
 import numpy as np
 import pandas as pd
 import scipy.sparse as sp
-from tqdm import tqdm
-
 from scipy.ndimage import gaussian_filter
+from tqdm import tqdm
 
 import genomatch.classes.genome as gn
 from genomatch.plot import plot_hic_map
@@ -92,43 +91,6 @@ def map_chr_bins_indices(chr_bins: List[str]) -> Dict[tuple[int, int], int]:
         chr_id_str, bin_start_str = cb.split(":")
         bin_lookup[(int(chr_id_str), int(bin_start_str))] = idx
     return bin_lookup
-
-
-
-# ------------------------------ Normalisation ------------------------------
-
-def normalize_scn(
-    mat: np.ndarray,
-    iterations: int = 50,
-    keep_symmetry: bool = True,
-    round_decimals: int | None = None,
-) -> np.ndarray:
-    """Sequential Component Normalisation (SCN) as in Serra et al. 2017."""
-
-    s = np.array(mat, dtype=np.float64)
-    is_square = s.shape[0] == s.shape[1]
-
-    for _ in range(iterations):
-        # normalise rows
-        row_sum = s.sum(axis=1)
-        mask_r = row_sum != 0
-        s[mask_r] /= row_sum[mask_r, None]
-
-        # and columns
-        col_sum = s.sum(axis=0)
-        mask_c = col_sum != 0
-        s[:, mask_c] /= col_sum[None, mask_c]
-
-        if is_square:
-            # enforce symmetry at each iteration for stability
-            s = (s + s.T) / 2.0
-
-    if keep_symmetry and is_square:
-        s = (s + s.T) / 2.0
-
-    if round_decimals is not None:
-        s = np.round(s, round_decimals)
-    return s
 
 
 # --------------------------- Hi‑C utilities ---------------------------------
@@ -283,7 +245,7 @@ def index_and_count_all_kmers(
     return kmers_occ, kmers_mat
 
 
-def make_normed_hic_matrix(
+def build_hic_matrix(
     sparse_binned_path      : str,
     fragments_binned_path   : str,
     bin_size                : int,
@@ -320,13 +282,10 @@ def make_normed_hic_matrix(
 
     # Optional smoothing : this can help with very sparse matrices, but may blur fine features.
     if smooth_sigma is not None and smooth_sigma > 0.:
-        print(f"Smoothing Hi‑C with Gaussian σ={smooth_sigma}…", end="", flush=True)
-        hic_mat = smooth_hic_ignore_zeros(hic_mat, sigma=smooth_sigma)
-        print(" done.")
+        hic_mat = smooth_hic_ignore_zeros(hic_mat, sigma=smooth_sigma).astype(np.float32)
+    else:
+        hic_mat = hic_mat.astype(np.uint32)
 
-
-    print("Normalising Hi‑C with SCN…", end="", flush=True)
-    normed_hic_mat = normalize_scn(hic_mat, keep_symmetry=True, round_decimals=8)
     print(" done.")
 
     if plot:
@@ -340,7 +299,7 @@ def make_normed_hic_matrix(
         )
         print("Hi‑C map saved.")
 
-    return normed_hic_mat, df_frags, chr_bins
+    return hic_mat, df_frags, chr_bins
 
 
 def kmerize(
@@ -401,7 +360,7 @@ def kmerize(
     # ---------------------------------------------------------------------
     # Hi‑C matrix preparation (sparse to dense conversion, alignment, normalisation)
     # ---------------------------------------------------------------------
-    normed_hic_mat, df_frags, chr_bins = make_normed_hic_matrix(
+    hic_mat_32, df_frags, chr_bins = build_hic_matrix(
         sparse_binned_path=sparse_binned_path,
         fragments_binned_path=fragments_binned_path,
         bin_size=bin_size,
@@ -421,7 +380,7 @@ def kmerize(
 
     # 2. Index and count in one go!
     print("Indexing and counting all k-mers for each chromosome bin…", end="", flush=True)
-    kmers_index, kmers_mat = index_and_count_all_kmers(
+    kmers_index, kmers_mat_i32 = index_and_count_all_kmers(
         genome_kmer_indices=genome_kmer_index,
         kmers=full_kmers_list,
         ksize=ksize,
@@ -434,13 +393,10 @@ def kmerize(
 
 
     print(f"Total kmers with occurrences: {len(kmers_index):,}")
-    # Convert kmers_index to a dict of np.ndarrays
-    print("Normalizing k-mer counts", end="", flush=True)
-    col_sums = kmers_mat.sum(axis=0, keepdims=True)
-    col_sums[col_sums == 0] = 1
-    normed_kmers_mat = kmers_mat / col_sums
-
-    print("done.")
+    print("Transforming k-mer counts", end="", flush=True)
+    kmers_mat_f32       = kmers_mat_i32.astype(np.float32)
+    kmers_mat_f32_log1p = np.log1p(kmers_mat_f32)
+    print(" done.")
 
     # ---------------------------------------------------------------------
     # Save NPZ
@@ -449,8 +405,8 @@ def kmerize(
     np.savez_compressed(
         kmerus_path,
         **kmers_index,  # each key = kmer, value = (occ, 4) ndarray
-        matrix=normed_kmers_mat,
-        hic=normed_hic_mat,
+        matrix=kmers_mat_f32_log1p,
+        hic=hic_mat_32,
     )
 
     print(f"Kmerization on the {genome_name} genome finished")
