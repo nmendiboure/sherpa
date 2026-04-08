@@ -1,28 +1,37 @@
 #!/bin/bash
-#SBATCH --job-name=genomatch_job                      # Job name
-#SBATCH --output=output_%j.log                        # Standard output log (%j is replaced with the jobID)
-#SBATCH --error=error_%j.log                          # Standard error log
-#SBATCH --ntasks=48                                  # Number of tasks (one per node, for example)
-#SBATCH --nodes=2                                     # Number of nodes
-#SBATCH --cpus-per-task=1                             # Number of CPUs per task
-#SBATCH --mem-per-cpu=5G                              # Memory allocation per CPU
-#SBATCH --time=2-00:00:00                             # Time limit (D-HH:MM:SS, adjust as needed)
-#SBATCH --partition=long                              # Partition to use
+#SBATCH --job-name=genomatch_job
+#SBATCH --output=output_%j.log
+#SBATCH --error=error_%j.log
+#SBATCH --ntasks=48
+#SBATCH --nodes=2
+#SBATCH --cpus-per-task=1
+#SBATCH --mem=96G
+#SBATCH --time=4-00:00:00
+#SBATCH --partition=long
 
 # Set home directory and data directories
-
-YAML=/shared/projects/genomatch2/genomatch/yaml/Lys2-X.yaml
+YAML=/shared/projects/genomatch2/genomatch/yaml/X/Lys2-X.yaml
 FASTA=/shared/projects/genomatch2/data/inputs/S288c-Lys2.fa
-KMERUS=/shared/projects/genomatch2/data/inputs/S288c-Lys2_kmerus_k8_5000bp.npz
+KMERUS=/shared/projects/genomatch2/data/inputs/S288c-Lys2_kmerus_k8_20000bp.npz
 OUTDIR=/shared/projects/genomatch2/data/outputs
 MAINPY=/shared/projects/genomatch2/genomatch/src/genomatch/main.py
 
-export NUMEXPR_MAX_THREADS=64
 
+export OMP_NUM_THREADS=1
+export MKL_NUM_THREADS=1
+export NUMEXPR_MAX_THREADS=1
+
+
+# Activate the conda environment
 module load conda
 CONDA_ROOT=/shared/software/miniconda/
 source $CONDA_ROOT/etc/profile.d/conda.sh
 conda activate genomatch_env
+
+# Setup per-node TMPDIR
+NODE_TMPDIR=${TMPDIR:-/tmp}/genomatch_${SLURM_JOB_ID}
+mkdir -p $NODE_TMPDIR
+
 
 # Log some useful information
 echo "Job started on $(hostname) at $(date)"
@@ -30,7 +39,20 @@ echo "Running on ${SLURM_NTASKS} total tasks"
 echo "Running ${SLURM_TASKS_PER_NODE} tasks per node"
 
 # Run the script
-mpiexec --bind-to core --map-by core -n ${SLURM_NTASKS} python3 $MAINPY run -f $FASTA -k $KMERUS -y $YAML -o $OUTDIR -A -C -S -M 4 --combinatorial  --keep-all-stats
+# Run the script
+mpiexec --bind-to core --map-by core -n ${SLURM_NTASKS} python3 $MAINPY run \
+        -f $FASTA \
+        -k $KMERUS \
+        -y $YAML \
+        -o $OUTDIR \
+        -T $NODE_TMPDIR \
+        -A \
+        -B 4000 \
+        -P datasets \
+        -C \
+        -m sobol
+
+
 
 # Verify the exit status of the genomatch command
 if [ $? -ne 0 ]; then
