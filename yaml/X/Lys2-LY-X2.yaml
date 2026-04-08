@@ -2,8 +2,8 @@ parameters:
 #  force_seed: 1154162577
   capture_every: 40
   cis_window: 100_000
-  gamma_k: 9
-  gamma_theta: 105
+  resec_time_avg: 45
+  resec_time_sd : 15
 
   kdloop  : [0.005, 0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64]
   kext    : [0.04, 0.05, 0.065, 0.08, 0.10, 0.13, 0.16, 0.20, 0.26, 0.32, 0.44, 0.56, 0.68]
@@ -44,7 +44,7 @@ parameters:
   koff2_lmin: 21
   kmer_spacing: 1
   mismatch_gap: 4
-  n_cells: 4_000
+  n_cells: 3_000
   n_hours: 8
   n_rad54: 34
   n_rdh54: 11
