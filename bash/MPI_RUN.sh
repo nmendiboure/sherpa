@@ -7,7 +7,7 @@ OUTDIR=$DOCUMENTS/projects-data/genomatch/outputs
 MAINPY=$DOCUMENTS/projects-src/genomatch/src/genomatch/main.py
 
 
-NUMEXPR_MAX_THREADS=14
+NUMEXPR_MAX_THREADS=32
 CPU=16
 
 # Genomes FASTA (uncomment the one you want to run)
@@ -20,10 +20,10 @@ FASTA=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2.fa
 # Binning (uncomment the one you want to run)
 #BINNING="2000bp"
 #BINNING="4000bp"
-BINNING="5000bp"
+#BINNING="5000bp"
 #BINNING="8000bp"
 #BINNING="10000bp"
-#BINNING="20000bp"
+BINNING="20000bp"
 
 # Kmerus files (uncomment the one you want to run)
 KMERUS=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2_kmerus_k8_${BINNING}.npz
