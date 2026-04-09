@@ -58,8 +58,8 @@ class Filament:
         "viewpoint",
         "location_type",
 
-        "kmer_hic_cumsum",
-        "kmer_weights",
+        "hicmap_cumsum",
+        "viewpoint_cumsum",
 
         "fragments",
         "dloops",
@@ -251,6 +251,14 @@ class Filament:
         Shared template data is intentionally untouched.
         """
 
+
+        # ---------------------------------------------------------------------
+        # Open / blocked k-mer sites
+        # ---------------------------------------------------------------------
+        self._blocked_counts: UInt16Array   = np.zeros(self.n_kmer_sites, dtype=np.uint16)
+        self._open_sites_mask: BoolArray    = np.zeros(self.n_kmer_sites, dtype=np.bool_)
+        self._open_sites: UInt32Array       = self.kmer_sites.copy()
+
         # ---------------------------------------------------------------------
         # Position / viewpoint
         # ---------------------------------------------------------------------
@@ -262,25 +270,22 @@ class Filament:
             self.current_bin_id = self.dsb_bin_id
             self.viewpoint = self.hicmap[self.dsb_bin_id, :].copy()
 
-        # ---------------------------------------------------------------------
-        # Open / blocked k-mer sites
-        # ---------------------------------------------------------------------
-        self._blocked_counts: UInt16Array   = np.zeros(self.n_kmer_sites, dtype=np.uint16)
-        self._open_sites_mask: BoolArray    = np.zeros(self.n_kmer_sites, dtype=np.bool_)
-        self._open_sites: UInt32Array       = self.kmer_sites.copy()
 
-        # ---------------------------------------------------------------------
-        # K-mer dynamic weights and working buffers
-        # ---------------------------------------------------------------------
-        if self.kmer_bin_count_matrix.size > 0:
-            n_kmers, n_bins = self.kmer_bin_count_matrix.shape
-            self.kmer_hic_cumsum: FloatArray = np.empty((n_kmers, n_bins), dtype=np.float64)
+        self.current_bin_id: int = self.dsb_bin_id
+        self.location_type: str = "cis"
+
+        if self.hicmap.shape[0] > 0:
+            self.viewpoint = self.hicmap[self.dsb_bin_id, :]
+            self.viewpoint_cumsum = self.hicmap_cumsum[self.dsb_bin_id, :].copy()
         else:
-            self.kmer_hic_cumsum             = np.zeros((0, 0), dtype=np.float64)
+            self.viewpoint = np.zeros(0, dtype=np.float64)
+            self.viewpoint_cumsum = np.zeros(0, dtype=np.float64)
 
-        self.kmer_weights: FloatArray          = np.zeros(self.n_kmer_sites, dtype=np.float64)
-        self._kw_buf: FloatArray                    = np.empty(self.n_kmer_sites, dtype=np.float64)
-        self._kcw_buf: FloatArray                   = np.empty(self.n_kmer_sites, dtype=np.float64)
+        # _kw_buf / _kcw_buf are sized in setup_shared_data and shared across replicates;
+        # they are write buffers so they must NOT be shared — re-allocate per replicate.
+        n_kmer = self.n_kmer_sites
+        self._kw_buf: FloatArray = np.empty(n_kmer, dtype=np.float64)
+        self._kcw_buf: FloatArray = np.empty(n_kmer, dtype=np.float64)
 
         # ---------------------------------------------------------------------
         # Fragments / D-loops
@@ -352,6 +357,9 @@ class Filament:
         if self.hicmap.size > 0:
             self.hicmap.setflags(write=False)
 
+        if self.hicmap_cumsum.size > 0:
+            self.hicmap_cumsum.setflags(write=False)
+
         if self.kmer_bin_count_matrix.size > 0:
             self.kmer_bin_count_matrix.setflags(write=False)
 
@@ -375,35 +383,49 @@ class Filament:
     ) -> None:
         """
         Initialize all shared/template data required before spawning replicates.
+        Must be called exactly once on the template filament, before freeze_shared_arrays().
 
-        This method should be called exactly once on the template filament.
+        Precomputes:
+          - kmer_bin_count_matrix : (n_kmer_sites, n_bins) raw occurrence counts, float64
+          - hicmap                : (n_bins, n_bins) raw Hi-C contact values, float64
+          - hicmap_cumsum         : (n_bins, n_bins) row-wise cumulative sums of hicmap,
+                                    used for O(1) viewpoint update on bin transitions
         """
 
-        # --- k-mer index + occurrence matrix ---
+        # --- K-mer index and raw count matrix ---
         kmer_arrays = [kmerus[kmer] for kmer in self.kmers_list]
-
         self._build_kmer_indices(kmer_arrays)
 
         all_keys = ["".join(k) for k in product("atcg", repeat=self.ksize)]
         all_keys.sort()
         kmer2index = {kmer: i for i, kmer in enumerate(all_keys)}
-        submatrix_index = np.array([kmer2index[kmer] for kmer in self.kmers_list], dtype=np.int32)
+        submatrix_index = np.array(
+            [kmer2index[kmer] for kmer in self.kmers_list], dtype=np.int32
+        )
 
+        # Raw counts — no normalization: biological weighting is done at sampling time
+        # via the joint P(b) x P(k|b) factorization (scenario C).
         self.kmer_bin_count_matrix = np.asarray(
             kmerus["matrix"][submatrix_index],
             dtype=np.float64,
         )
 
-        # --- Hi-C / DSB ---
+        # --- Hi-C map and precomputed row cumsums ---
         self.hicmap = np.asarray(hicmap, dtype=np.float64)
         self.dsb_bin_id = int(dsb_bin_id)
-        self.current_bin_id = self.dsb_bin_id
-        self.viewpoint = self.hicmap[self.dsb_bin_id, :].copy()
 
-        # --- Working buffers derived from shared data ---
-        n_kmer, n_bins = self.kmer_bin_count_matrix.shape
-        self.kmer_hic_cumsum = np.empty((n_kmer, n_bins), dtype=np.float64)
-        self.kmer_weights = np.zeros(n_kmer, dtype=np.float64)
+        # Precompute cumulative sums for every viewpoint row once.
+        # At runtime, move() simply slices hicmap_cumsum[new_bin_id]
+        # instead of recomputing cumsum from scratch.
+        self.hicmap_cumsum = np.cumsum(self.hicmap, axis=1)  # (n_bins, n_bins), float64
+
+        # --- Initialize viewpoint for DSB bin ---
+        self.current_bin_id = self.dsb_bin_id
+        self.viewpoint = self.hicmap[self.dsb_bin_id, :]
+        self.viewpoint_cumsum = self.hicmap_cumsum[self.dsb_bin_id, :].copy()
+
+        # --- Per-replicate working buffers (sized once here, reused across replicates) ---
+        n_kmer = self.kmer_bin_count_matrix.shape[0]
         self._kw_buf = np.empty(n_kmer, dtype=np.float64)
         self._kcw_buf = np.empty(n_kmer, dtype=np.float64)
 
@@ -440,6 +462,7 @@ class Filament:
         new.kmers_locus_index = self.kmers_locus_index
         new.kmer_bin_count_matrix = self.kmer_bin_count_matrix
         new.hicmap = self.hicmap
+        new.hicmap_cumsum = self.hicmap_cumsum
         new.dsb_bin_id = self.dsb_bin_id
 
         # =====================================================================
@@ -1070,50 +1093,90 @@ class Filament:
         return n_free, n_bound, n_ext, n_dloop_ready, n_dloop
 
     def kmer_sampling(
-        self,
-        t: int,
-        donors: list[dn.Donor],
-        n_bins: int,
-        bins_parsed: list[tuple[int, int]],
-        tracker: tr.Tracker
+            self,
+            t: int,
+            donors: list[dn.Donor],
+            n_bins: int,
+            bins_parsed: list[tuple[int, int]],
+            tracker: tr.Tracker,
     ) -> None:
+        """
+        Sample one micro-homology seeding event using scenario C:
 
-        """Sample a kmer on the filament"""
-        open_sites: np.ndarray = self._open_sites
+            P(bin, kmer) = P(bin) x P(kmer | bin)
+
+        where:
+          - P(bin)       ∝ hic(viewpoint, bin)          — spatial accessibility
+          - P(kmer | bin) ∝ count(kmer, bin)             — local sequence availability
+
+        Biological rationale
+        --------------------
+        The RAD51 nucleoprotein filament diffuses in nuclear space; the probability
+        of contacting a given genomic bin is proportional to the Hi-C contact
+        frequency from the DSB viewpoint (step 1).  Given that contact, the
+        probability that a particular filament k-mer engages in strand invasion
+        is proportional to how many matching sequences exist in that bin (step 2).
+        If no open filament site has any occurrence in the contacted bin, the
+        contact is non-productive and the event is rejected — this is physically
+        correct: no homology search can succeed without a sequence match.
+
+        Steps
+        -----
+        1. Sample a genomic bin b  ~  P(b) ∝ hic_viewpoint[b]
+        2. Sample an open filament site k  ~  P(k|b) ∝ count(k, b)
+        3. Resolve one exact genomic locus within (kmer, chr, bin)
+        """
+
+        open_sites = self._open_sites
         if open_sites.size == 0:
             return
 
-        # --- 1) Choose which k-mer to use, restricted to open sites ---
+        # ------------------------------------------------------------------
+        # Step 1 — sample a genomic bin from the current Hi-C viewpoint
+        # ------------------------------------------------------------------
+        # viewpoint_cumsum is precomputed in move(); no allocation here.
+        vp_cumu = self.viewpoint_cumsum
+        vp_total = float(vp_cumu[-1])
+        if vp_total <= 0.0:
+            return
+
+        x_bin = random.random() * vp_total
+        bin_idx = min(
+            int(np.searchsorted(vp_cumu, x_bin, side="right")),
+            n_bins - 1,
+        )
+
+        # ------------------------------------------------------------------
+        # Step 2 — sample an open filament site conditioned on the bin
+        # ------------------------------------------------------------------
+        # Restrict to open sites only: avoids wasting probability mass on
+        # already-occupied positions.  Uses pre-allocated buffers.
         n_open = open_sites.size
         kw = self._kw_buf[:n_open]
         kcw = self._kcw_buf[:n_open]
 
-        np.take(self.kmer_weights, open_sites, out=kw)
-        np.cumsum(kw, out=kcw)
-        total = float(kcw[-1])
-        if total <= 0.0:
+        # Raw occurrence counts of each open k-mer in the selected bin.
+        # No normalization needed: np.searchsorted handles unnormalized weights.
+        np.take(self.kmer_bin_count_matrix[:, bin_idx], open_sites, out=kw)
+
+        local_total = float(kw.sum())
+        if local_total <= 0.0:
+            # No open filament k-mer has any occurrence in this bin:
+            # the contact is non-productive — reject this sampling attempt.
             return
 
-        x1 = random.random() * total
-        idx = min(int(np.searchsorted(kcw, x1, side="right")), n_open - 1)
-        match = int(open_sites[idx])
+        np.cumsum(kw, out=kcw)
+        x_site = random.random() * kcw[-1]
+        site_idx = min(
+            int(np.searchsorted(kcw, x_site, side="right")),
+            n_open - 1,
+        )
+        match = int(open_sites[site_idx])
         kmer = self.kmers_list[match]
 
-        # --- 2) Choose the donor bin (which bin / locus) for this k-mer ---
-
-        row_cumu = self.kmer_hic_cumsum[match]
-        row_total = float(row_cumu[-1])
-        if row_total <= 0.0:
-            return
-
-        x2 = random.random() * row_total
-        bin_idx = np.searchsorted(row_cumu, x2, side="right")
-        bin_idx = min(int(bin_idx), n_bins - 1)
-
-        # Optional safety (should rarely trigger if row_total > 0)
-        if self.kmer_bin_count_matrix[match, bin_idx] == 0:
-            return
-
+        # ------------------------------------------------------------------
+        # Step 3 — resolve one exact genomic locus for (kmer, chr, bin)
+        # ------------------------------------------------------------------
         donor_chr, donor_bin = bins_parsed[bin_idx]
         donor_strand, donor_start = self._get_kmer_locus(
             kmer,
@@ -1121,62 +1184,64 @@ class Filament:
             bin_id=donor_bin,
         )
 
-        # create the fragment
-        fragment                    = fg.Fragment(uid=match)
-        fragment.creation_time      = t
-        fragment.start              = match
-        fragment.end                = match + self.ksize - 1
-        fragment.size               = self.ksize
-        fragment.donor_chr          = donor_chr
-        fragment.donor_strand       = donor_strand
-        fragment.donor_bin          = donor_bin
-        fragment.donor_start        = donor_start
-        fragment.donor_end          = donor_start + self.ksize - 1
-        fragment.donor_bin_key      = f"{donor_chr}:{donor_bin}"
+        # ------------------------------------------------------------------
+        # Build fragment
+        # ------------------------------------------------------------------
+        fragment = fg.Fragment(uid=match)
+        fragment.creation_time = t
+        fragment.start = match
+        fragment.end = match + self.ksize - 1
+        fragment.size = self.ksize
+        fragment.donor_chr = donor_chr
+        fragment.donor_strand = donor_strand
+        fragment.donor_bin = donor_bin
+        fragment.donor_start = donor_start
+        fragment.donor_end = donor_start + self.ksize - 1
+        fragment.donor_bin_key = f"{donor_chr}:{donor_bin}"
 
         for donor in donors:
             if donor.is_matched(fragment):
-                fragment.donor_name     = donor.name
-                fragment.is_homologous  = True
+                fragment.donor_name = donor.name
+                fragment.is_homologous = True
                 break
 
-        # TRACK PART
+        # ------------------------------------------------------------------
+        # Tracking
+        # ------------------------------------------------------------------
         tracker.counter["n_kon"] += 1
         tracker.trajectories["n_fragments"][t] += 1
         tracker.trajectories["n_bp_total"][t] += fragment.size
 
         if fragment.donor_name != "H":
-            tracker.trajectories[f"{fragment.donor_name}_n_bp_total"][
-                t
-            ] += fragment.size
+            tracker.trajectories[f"{fragment.donor_name}_n_bp_total"][t] += fragment.size
             tracker.trajectories["n_bp_homologous"][t] += fragment.size
         else:
             tracker.trajectories["n_bp_genome_wide"][t] += fragment.size
 
         self._add_fragment(fragment)
         self._add_to_extending(fragment.uid)
-
-        # update the open sites
         self.update_open_sites_fill(fragment.start, fragment.end)
 
     def move(self, new_bin_id: int, force: bool = False) -> None:
         """
-        Move the filament viewpoint to a new Hi-C bin.
+        Relocate the filament viewpoint to a new Hi-C bin.
 
-        This updates:
-          - current_bin_id
-          - viewpoint
-          - k-mer probabilities and cumulative weights (via _update_kmer_probabilities_full)
+        Updates current_bin_id, viewpoint, and viewpoint_cumsum.
+        viewpoint_cumsum is a pre-sliced row of hicmap_cumsum, so this
+        operation is O(n_bins) copy — no matrix multiply, no cumsum recompute.
+
+        The old kmer_weights / kmer_hic_cumsum are no longer needed:
+        scenario C samples the bin first (from viewpoint_cumsum) then the
+        k-mer conditionally (from the count matrix column), so there is no
+        joint precomputation required at move time.
         """
-
         if new_bin_id == self.current_bin_id and not force:
             return
 
         self.current_bin_id = new_bin_id
         self.viewpoint = self.hicmap[new_bin_id, :]
+        self.viewpoint_cumsum = self.hicmap_cumsum[new_bin_id, :].copy()
 
-        # Recompute k-mer weights and cumulative matrix for the new viewpoint
-        self.update_kmer_probabilities_full()
 
     def place_prot54(self, n_rad54: int, n_rdh54: int, rad54_footprint: int):
         """
@@ -1394,40 +1459,6 @@ class Filament:
     # ------------------------------------------
     # Updater methods
     # ------------------------------------------
-
-    def update_kmer_probabilities_full(self) -> None:
-        """
-        Update k-mer probabilities for the current viewpoint using the full 2D cumsum strategy.
-
-        1. kmer_hic_cumsum  = cumsum(kmers_x_hic_matrix, axis=1)
-        2. kmer_weights       = normalized last column of kmer_hic_cumsum
-        """
-
-        # Step 1: elementwise product → stored as float32 in the cum buffer
-        np.multiply(
-            self.kmer_bin_count_matrix,
-            self.viewpoint,
-            out=self.kmer_hic_cumsum,
-        )
-
-        # Step 2: in-place cumsum along bins (axis=1)
-        np.cumsum(
-            self.kmer_hic_cumsum,
-            axis=1,
-            out=self.kmer_hic_cumsum,
-        )
-
-        # Last column = total weight per k-mer
-        totals = self.kmer_hic_cumsum[:, -1]
-        total_sum = float(totals.sum())
-
-        if total_sum > 0.0:
-            self.kmer_weights[:] = totals / total_sum
-        else:
-            n_kmer = totals.size
-            if n_kmer > 0:
-                self.kmer_weights[:] = 1.0 / n_kmer
-
 
     def update_open_sites_fill(self, start: int, end: int) -> None:
         """
