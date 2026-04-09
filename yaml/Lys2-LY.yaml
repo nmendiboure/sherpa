@@ -6,26 +6,26 @@ parameters:
   resec_time_sd : 15
   kdloop : 0.1
   kext: 0.4
-  kjump: 0.002
+  kjump: 0.0008
   kmer_spacing: 1
-  koff1: 0.01
+  koff1: 0.04
   koff1_adj: 0.7
   koff2: 0.001
   koff2_lmin: 21
-  kon: 0.02
-  kre: 0.002
+  kon: 0.04
+  kre: 0.006
   mm_gap: 4
-  n_cells: 4_000
+  n_cells: 4000
   n_hours: 8
-  n_rad54: 36
+  n_rad54: 34
   n_rdh54: 12
-  n_timepoints: 8_000
+  n_timepoints: 10_000
   pcis_0h: 0.8
   pcis_2h: 0.5
   pcis_4h: 0.3
   rad54_fp: 12
-  reset_lvl: 1
-  seed_zero: 1_999
+  reset_lvl: 0
+  seed_zero: 1999
 
 
 plots:
@@ -45,7 +45,7 @@ plots:
     dlc_smoothing           : 1
     step_4c_hour            : [2, 4, 6, 8]
     step_4c_smoothing       : 4
-    convolution_4c          : 1
+    convolution_4c          : 4
     bin_size_4c             : 1_000
 
     list:
