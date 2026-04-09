@@ -557,6 +557,10 @@ class Simu:
         cis_bins_idx_set    = set(self.genome.cis_bins_idx)
         trans_bins_idx_set  = set(self.genome.trans_bins_idx)
         n_bins              = len(self.bins_names)
+        bins_parsed: list[tuple[int, int]] = [
+            (int(b[:b.index(":")]), int(b[b.index(":") + 1:]))
+            for b in self.bins_names
+        ]
 
         valid_cis_bins      = np.array(list(cis_bins_idx_set - set(self.genome.blacklist_bins_idx)), dtype=int)
         valid_trans_bins    = np.array(list(trans_bins_idx_set - set(self.genome.blacklist_bins_idx)), dtype=int)
@@ -596,8 +600,9 @@ class Simu:
             for ev in events:
                 if ev == 0:  # kon
                     self.filament.kmer_sampling(
-                        genome=self.genome,
                         t=t,
+                        n_bins=n_bins,
+                        bins_parsed=bins_parsed,
                         donors=self.donors,
                         tracker=self.tracker,
                     )
