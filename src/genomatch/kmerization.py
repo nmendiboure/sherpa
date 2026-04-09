@@ -360,7 +360,7 @@ def kmerize(
     # ---------------------------------------------------------------------
     # Hi‑C matrix preparation (sparse to dense conversion, alignment, normalisation)
     # ---------------------------------------------------------------------
-    hic_mat_32, df_frags, chr_bins = build_hic_matrix(
+    hic_mat_i32, df_frags, chr_bins = build_hic_matrix(
         sparse_binned_path=sparse_binned_path,
         fragments_binned_path=fragments_binned_path,
         bin_size=bin_size,
@@ -393,9 +393,6 @@ def kmerize(
 
 
     print(f"Total kmers with occurrences: {len(kmers_index):,}")
-    print("Transforming k-mer counts", end="", flush=True)
-    kmers_mat_f32       = kmers_mat_i32.astype(np.float32)
-    kmers_mat_f32_log1p = np.log1p(kmers_mat_f32)
     print(" done.")
 
     # ---------------------------------------------------------------------
@@ -405,8 +402,8 @@ def kmerize(
     np.savez_compressed(
         kmerus_path,
         **kmers_index,  # each key = kmer, value = (occ, 4) ndarray
-        matrix=kmers_mat_f32_log1p,
-        hic=hic_mat_32,
+        matrix=kmers_mat_i32,
+        hic=hic_mat_i32,
     )
 
     print(f"Kmerization on the {genome_name} genome finished")
