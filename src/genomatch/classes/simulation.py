@@ -562,33 +562,43 @@ class Simu:
             for b in self.bins_names
         ]
 
-        valid_cis_bins      = np.array(list(cis_bins_idx_set - set(self.genome.blacklist_bins_idx)), dtype=int)
-        valid_trans_bins    = np.array(list(trans_bins_idx_set - set(self.genome.blacklist_bins_idx)), dtype=int)
-
-        # Precompute random moves
-        cis_choices   = np.random.choice(valid_cis_bins, size=t_end - t_start)
-        trans_choices = np.random.choice(valid_trans_bins, size=t_end - t_start)
+        valid_cis_bins = np.array(
+            list(cis_bins_idx_set - set(self.genome.blacklist_bins_idx)),
+            dtype=np.uint32
+        )
+        valid_trans_bins = np.array(
+            list(trans_bins_idx_set - set(self.genome.blacklist_bins_idx)),
+            dtype=np.uint32
+        )
 
         # --- Initial viewpoint-dependent probabilities ---
-        # set-up kmers X Hi-C matrix probas
-        self.filament.move(self.filament.dsb_bin_id, force=True)
+        self.filament.move(
+            np.array([self.filament.dsb_bin_id], dtype=np.int32),
+            force=True,
+        )
 
         for idx, t in enumerate(range(t_start, t_end)):
             r_move = r_move_array[idx]
             if r_move < self.kjump:
-                # Determine cis or trans move directly
-                if r_move < self.kcis_t[t]:
-                    new_bin_id = cis_choices[idx]
-                else:
-                    new_bin_id = trans_choices[idx]
-
                 current_bin = self.filament.current_bin_id
 
-                # Check if move is trans
-                if new_bin_id not in cis_bins_idx_set or current_bin not in cis_bins_idx_set:
-                    self.filament.reset(t=t, tracker=self.tracker, level=self.reset_lvl)
+                move_is_cis = random.random() < (self.kcis_t[t] / self.kjump)
 
-                self.filament.move(int(new_bin_id))
+                if move_is_cis:
+                    candidate_bins = valid_cis_bins
+                else:
+                    candidate_bins = valid_trans_bins
+
+                new_bin_id = self.filament.move(candidate_bins)
+                # reset if we cross the cis-trans regime
+                cis_to_trans = (current_bin in cis_bins_idx_set) and (new_bin_id in trans_bins_idx_set)
+                trans_to_cis = (current_bin not in cis_bins_idx_set) and (new_bin_id in cis_bins_idx_set)
+                if (cis_to_trans or trans_to_cis) and self.reset_lvl > 0:
+                    self.filament.reset(
+                        t=t,
+                        tracker=self.tracker,
+                        level=self.reset_lvl,
+                    )
 
             self.tracker.mobility[t] = self.filament.current_bin_id
 
