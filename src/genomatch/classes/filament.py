@@ -49,6 +49,7 @@ class Filament:
         "kmers_locus_index",
         "kmers_bin_weight_matrix",
         "hicmap",
+        "hicmap_cumsum",
         "dsb_bin_id",
 
         # =====================================================================
@@ -168,6 +169,7 @@ class Filament:
         self.kmers_locus_index: dict[str, dict[tuple[int, int], NDArray]] = {}
         self.kmers_bin_weight_matrix: FloatArray = np.zeros((0, 0), dtype=np.float64)
         self.hicmap: FloatArray = np.zeros((0, 0), dtype=np.float64)
+        self.hicmap_cumsum: FloatArray = np.zeros((0, 0), dtype=np.float64)
         self.dsb_bin_id: int = 0
 
         # =====================================================================
@@ -258,20 +260,17 @@ class Filament:
         # ---------------------------------------------------------------------
         # Runtime viewpoint buffers
         # ---------------------------------------------------------------------
+
         if self.hicmap.shape[0] > 0:
-            n_bins = self.hicmap.shape[1]
-            self.viewpoint: FloatArray          = self.hicmap[self.dsb_bin_id, :].copy()
-            self.viewpoint_cumsum: FloatArray   = np.empty(n_bins, dtype=np.float64)
+            self.viewpoint = self.hicmap[self.dsb_bin_id, :]
+            self.viewpoint_cumsum = self.hicmap_cumsum[self.dsb_bin_id, :]
         else:
-            self.viewpoint                      = np.zeros(0, dtype=np.float64)
-            self.viewpoint_cumsum               = np.zeros(0, dtype=np.float64)
+            self.viewpoint = np.zeros(0, dtype=np.float64)
+            self.viewpoint_cumsum = np.zeros(0, dtype=np.float64)
 
         # Local runtime buffers used to sample open filament sites
-        self._kw_buf                        = np.empty(self.n_kmer_sites, dtype=np.float64)
-        self._kcw_buf                       = np.empty(self.n_kmer_sites, dtype=np.float64)
-
-        if self.viewpoint.size > 0:
-            np.cumsum(self.viewpoint, out=self.viewpoint_cumsum)
+        self._kw_buf = np.empty(self.n_kmer_sites, dtype=np.float64)
+        self._kcw_buf = np.empty(self.n_kmer_sites, dtype=np.float64)
 
         # ---------------------------------------------------------------------
         # Open / blocked k-mer sites
@@ -350,6 +349,9 @@ class Filament:
         if self.hicmap.size > 0:
             self.hicmap.setflags(write=False)
 
+        if self.hicmap_cumsum.size > 0:
+            self.hicmap_cumsum.setflags(write=False)
+
         if self.kmers_bin_weight_matrix.size > 0:
             self.kmers_bin_weight_matrix.setflags(write=False)
 
@@ -396,17 +398,16 @@ class Filament:
 
         # --- Hi-C / DSB ---
         self.hicmap = np.asarray(hicmap, dtype=np.float64)
+        self.hicmap_cumsum = np.cumsum(self.hicmap, axis=1)
         self.dsb_bin_id = int(dsb_bin_id)
         self.current_bin_id = self.dsb_bin_id
-        self.viewpoint = self.hicmap[self.dsb_bin_id, :].copy()
+        self.viewpoint = self.hicmap[self.dsb_bin_id, :]
+        self.viewpoint_cumsum = self.hicmap_cumsum[self.dsb_bin_id, :]
 
         # --- Runtime buffers derived from shared data ---
-        n_kmer, n_bins = self.kmers_bin_weight_matrix.shape
-        self.viewpoint_cumsum = np.empty(n_bins, dtype=np.float64)
+        n_kmer, _ = self.kmers_bin_weight_matrix.shape
         self._kw_buf = np.empty(n_kmer, dtype=np.float64)
         self._kcw_buf = np.empty(n_kmer, dtype=np.float64)
-
-        np.cumsum(self.viewpoint, out=self.viewpoint_cumsum)
 
     # -------------------------------------------------------------------------
     # Replicate constructor
@@ -440,20 +441,21 @@ class Filament:
         new.kmer_sites      = self.kmer_sites
         new.kmers_list      = self.kmers_list
 
-        new.kmers_index             = self.kmers_index
-        new.kmers_locus_index       = self.kmers_locus_index
-        new.kmers_bin_weight_matrix   = self.kmers_bin_weight_matrix
+        new.kmers_index                 = self.kmers_index
+        new.kmers_locus_index           = self.kmers_locus_index
+        new.kmers_bin_weight_matrix     = self.kmers_bin_weight_matrix
 
-        new.hicmap      = self.hicmap
-        new.dsb_bin_id  = self.dsb_bin_id
+        new.hicmap                      = self.hicmap
+        new.hicmap_cumsum               = self.hicmap_cumsum
+        new.dsb_bin_id                  = self.dsb_bin_id
 
         # =====================================================================
         # Private shared / config
         # =====================================================================
-        new._n_timepoints       = self._n_timepoints
-        new._capture_every      = self._capture_every
-        new._koff1_adj_table    = self._koff1_adj_table
-        new._koff2_adj_table    = self._koff2_adj_table
+        new._n_timepoints               = self._n_timepoints
+        new._capture_every              = self._capture_every
+        new._koff1_adj_table            = self._koff1_adj_table
+        new._koff2_adj_table            = self._koff2_adj_table
 
         # =====================================================================
         # Fresh mutable runtime state
@@ -1199,7 +1201,7 @@ class Filament:
 
         self.current_bin_id = int(new_bin_id)
         self.viewpoint = self.hicmap[self.current_bin_id, :]
-        self.update_viewpoint_cumsum()
+        self.viewpoint_cumsum = self.hicmap_cumsum[self.current_bin_id, :]
 
     def place_prot54(self, n_rad54: int, n_rdh54: int, rad54_footprint: int):
         """
@@ -1526,18 +1528,3 @@ class Filament:
             dloop_bin_idx = bins_to_idx[f"{dloop.donor_chr}:{dloop.donor_bin}"]
             tracker.bins_contacts["dloops"][t][dloop_bin_idx] += dloop.size
             tracker.bins_contacts["all"][t][dloop_bin_idx] += dloop.size
-
-
-    def update_viewpoint_cumsum(self) -> None:
-        """
-        Refresh the cumulative sampling weights of the current Hi-C viewpoint.
-        """
-        if self.viewpoint.size == 0:
-            return
-
-        if np.any(self.viewpoint < 0):
-            raise ValueError(
-                "Hi-C viewpoint contains negative values, which is invalid for sampling."
-            )
-
-        np.cumsum(self.viewpoint, out=self.viewpoint_cumsum)
