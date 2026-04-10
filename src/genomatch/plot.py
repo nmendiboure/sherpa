@@ -1342,6 +1342,10 @@ def plot_hic_map(
         plt.figtext(0.99, 0.01, "Log Scale", ha='right')
 
     # ---------- 10) sauvegarde ----------
+    if plot_format not in outpath:
+        base, ext = os.path.splitext(outpath)
+        outpath = f"{base}.{plot_format}"
+
     fig.savefig(outpath, format=plot_format, bbox_inches='tight')
     plt.close(fig)
 
