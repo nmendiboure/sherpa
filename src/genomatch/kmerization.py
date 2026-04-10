@@ -94,21 +94,6 @@ def map_chr_bins_indices(chr_bins: List[str]) -> Dict[tuple[int, int], int]:
 
 
 # --------------------------- Hi‑C utilities ---------------------------------
-
-def convert_sparse_to_dense(sparse_file_path: str) -> np.ndarray:
-    """Convert a hicstuff sparse file to a dense symmetric NumPy matrix."""
-    df_sparse = pd.read_csv(sparse_file_path, sep="\t", header=None, dtype=int)
-
-    n = df_sparse.iloc[0, 0]
-    row = df_sparse.iloc[1:, 0].to_numpy()
-    col = df_sparse.iloc[1:, 1].to_numpy()
-    data = df_sparse.iloc[1:, 2].to_numpy()
-
-    coo = sp.coo_matrix((data, (row, col)), shape=(n, n))
-    dense = coo.toarray()
-    return np.maximum(dense, dense.T)  # enforce symmetry
-
-
 def align_hic_to_bins(hic_mat: np.ndarray, df_frags: pd.DataFrame, chr_bins: List[str]) -> np.ndarray:
     """
     Return a Hi-C matrix where rows/columns are reordered/padded to match chr_bins.
@@ -146,14 +131,105 @@ def align_hic_to_bins(hic_mat: np.ndarray, df_frags: pd.DataFrame, chr_bins: Lis
     print("Alignment complete.")
     return new_mat
 
-def smooth_hic_ignore_zeros(matrix: np.ndarray, sigma: float = 1.0) -> np.ndarray:
-    mask = (matrix == 0).astype(float)
-    blurred_num = gaussian_filter(matrix.astype(float), sigma=sigma)
-    blurred_den = gaussian_filter(1 - mask, sigma=sigma)
-    with np.errstate(invalid='ignore'):
-        result = np.where(blurred_den > 0, blurred_num / blurred_den, 0)
-    result = (result + result.T) / 2  # re-symetrise
-    return result
+
+def convert_sparse_to_dense(sparse_file_path: str) -> np.ndarray:
+    """Convert a hicstuff sparse file to a dense symmetric NumPy matrix."""
+    df_sparse = pd.read_csv(sparse_file_path, sep="\t", header=None, dtype=int)
+
+    n = df_sparse.iloc[0, 0]
+    row = df_sparse.iloc[1:, 0].to_numpy()
+    col = df_sparse.iloc[1:, 1].to_numpy()
+    data = df_sparse.iloc[1:, 2].to_numpy()
+
+    coo = sp.coo_matrix((data, (row, col)), shape=(n, n))
+    dense = coo.toarray()
+    return np.maximum(dense, dense.T)  # enforce symmetry
+def get_chr_block_bounds(chr_bins: list[str]) -> list[tuple[int, int, int]]:
+    """
+    Return chromosome block bounds as a list of:
+        (chr_id, start_idx, end_idx)
+    with end_idx excluded.
+
+    Assumes chr_bins are ordered by chromosome, e.g.
+    ['1:0', '1:5000', ..., '2:0', ...]
+    """
+    if not chr_bins:
+        return []
+
+    bounds: list[tuple[int, int, int]] = []
+
+    start = 0
+    current_chr = int(chr_bins[0].split(":")[0])
+
+    for i in range(1, len(chr_bins)):
+        chr_id = int(chr_bins[i].split(":")[0])
+        if chr_id != current_chr:
+            bounds.append((current_chr, start, i))
+            current_chr = chr_id
+            start = i
+
+    bounds.append((current_chr, start, len(chr_bins)))
+    return bounds
+
+
+def smooth_hic_block_ignore_zeros(block: np.ndarray, sigma: float) -> np.ndarray:
+    """
+    Gaussian smoothing inside one block, while avoiding dilution by zeros.
+    """
+    if sigma <= 0.0 or block.size == 0:
+        return block.astype(np.float32, copy=True)
+
+    block_f = block.astype(np.float32, copy=False)
+    valid = (block_f > 0).astype(np.float32)
+
+    blurred_num = gaussian_filter(block_f, sigma=sigma, mode="constant", cval=0.0)
+    blurred_den = gaussian_filter(valid,   sigma=sigma, mode="constant", cval=0.0)
+
+    out = np.divide(
+        blurred_num,
+        blurred_den,
+        out=np.zeros_like(blurred_num, dtype=np.float32),
+        where=blurred_den > 0
+    )
+    return out
+
+
+def smooth_hic_by_chr_blocks(
+    hic_mat: np.ndarray,
+    chr_bins: list[str],
+    sigma: float,
+    dtype: np.dtype = np.float32,
+) -> np.ndarray:
+    """
+    Smooth a Hi-C matrix block-by-block (chromosome x chromosome) using the
+    same sigma for every block, while respecting chromosome boundaries.
+    """
+    n = hic_mat.shape[0]
+
+    if hic_mat.shape[0] != hic_mat.shape[1]:
+        raise ValueError("hic_mat must be square.")
+    if len(chr_bins) != n:
+        raise ValueError("len(chr_bins) must match hic_mat shape.")
+
+    bounds = get_chr_block_bounds(chr_bins)
+    out = np.zeros((n, n), dtype=dtype)
+
+    for i, (_, a0, a1) in enumerate(bounds):
+        for j in range(i, len(bounds)):
+            _, b0, b1 = bounds[j]
+            block = hic_mat[a0:a1, b0:b1]
+
+            if sigma > 0.0 and np.any(block > 0):
+                block_smoothed = smooth_hic_block_ignore_zeros(block, sigma=sigma)
+            else:
+                block_smoothed = block.astype(dtype, copy=False)
+
+            out[a0:a1, b0:b1] = block_smoothed
+
+            if i != j:
+                out[b0:b1, a0:a1] = block_smoothed.T
+
+    return out
 
 
 # ---------------------------- K‑mer indexing --------------------------------
@@ -280,21 +356,42 @@ def build_hic_matrix(
     hic_mat = align_hic_to_bins(hic_mat, df_frags, chr_bins)
     print(f"Hi‑C matrix aligned to {len(chr_bins)} reference bins, shape: {hic_mat.shape}")
 
-    # Optional smoothing : this can help with very sparse matrices, but may blur fine features.
-    if smooth_sigma is not None and smooth_sigma > 0.:
-        hic_mat = smooth_hic_ignore_zeros(hic_mat, sigma=smooth_sigma).astype(np.float32)
+    if smooth_sigma is not None and smooth_sigma > 0.0:
+        hic_mat = smooth_hic_by_chr_blocks(
+            hic_mat=hic_mat,
+            chr_bins=chr_bins,
+            sigma=smooth_sigma,
+            dtype=np.float32,
+        )
     else:
         hic_mat = hic_mat.astype(np.uint32)
 
     print(" done.")
 
+    print(f"Hi‑C matrix ready with shape {hic_mat.shape} and {len(chr_bins)} bins.")
     if plot:
+        print("Plotting Hi‑C map...")
+        filename = f"hic_map"
+
+        if bin_size % 1_000 == 0:
+            binning_str = f"{bin_size // 1_000}kb"
+        else:
+            binning_str = f"{bin_size}bp"
+
+        filename += f"_{binning_str}"
+        if smooth_sigma is not None and smooth_sigma > 0.0:
+            sigma_str = str(smooth_sigma).replace(".", "p")
+            filename += f"_smoothing_sigma_{sigma_str}"
+        else:
+            filename += f"_no_smoothing"
+        plot_path = join(dirname(sparse_binned_path), f"{filename}")
+
         plot_hic_map(
             mat=hic_mat,
             bins=chr_bins,
             log_scale=True,
             title="Hi‑C Map",
-            outpath=join(dirname(sparse_binned_path), "hic_map.pdf"),
+            outpath=plot_path,
             plot_format="pdf",
         )
         print("Hi‑C map saved.")
