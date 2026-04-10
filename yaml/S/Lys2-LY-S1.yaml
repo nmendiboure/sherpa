@@ -9,7 +9,7 @@ parameters:
   koff1: 0.06
   koff2: 0.003
   kon: 0.02
-  kre: 0.003
+  krec: 0.003
   mismatch_gap: 4
   n_cells: 3000
   n_hours: 8
