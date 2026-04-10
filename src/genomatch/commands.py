@@ -444,6 +444,7 @@ def prepare_simulation_data(args):
     kmer_spacing            = params["kmer_spacing"]
     koff1_adj               = params["koff1_adj"]
     koff2_lmin              = params["koff2_lmin"]
+    hic_epsilon             = params["hic_epsilon"]
 
     filament: fl.Filament = fl.Filament(
         name=flt_name,
@@ -459,7 +460,8 @@ def prepare_simulation_data(args):
     filament.setup_shared_data(
         kmerus=kmerus,
         hicmap=hicmap,
-        dsb_bin_id=dsb_bin_idx
+        dsb_bin_id=dsb_bin_idx,
+        hic_epsilon=hic_epsilon
     )
     filament.freeze_shared_arrays()
 

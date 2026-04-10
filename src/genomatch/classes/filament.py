@@ -372,6 +372,7 @@ class Filament:
             kmerus: NpzFile,
             hicmap: FloatArray,
             dsb_bin_id: int,
+            hic_epsilon: float = 0.0,
     ) -> None:
         """
         Initialize all shared/template data required before spawning replicates.
@@ -395,7 +396,22 @@ class Filament:
         )
 
         # --- Hi-C / DSB ---
-        self.hicmap = np.asarray(hicmap, dtype=np.float64)
+        H = np.asarray(hicmap, dtype=np.float64)
+
+        if hic_epsilon > 0.0:
+            s = H.sum(axis=1)
+            S = s.sum()
+            if S > 0.0:
+                # Build a rank-1 background matrix from marginal coverage:
+                # B[i,j] = s_i * s_j / S is the expected contact count under bin independence.
+                # This gives structurally active bins a higher background than sequencing deserts,
+                # so stochastic zeros near rich regions get a small non-zero floor
+                # while true structural zeros (s_i ≈ 0) remain negligible.
+                B = np.outer(s, s) / S
+                zero_mask = (H == 0)
+                H[zero_mask] = hic_epsilon * B[zero_mask]
+
+        self.hicmap = H
         self.dsb_bin_id = int(dsb_bin_id)
         self.current_bin_id = self.dsb_bin_id
         self.viewpoint = self.hicmap[self.dsb_bin_id, :].copy()
