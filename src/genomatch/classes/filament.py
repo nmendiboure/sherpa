@@ -1317,7 +1317,7 @@ class Filament:
     ) -> bool:
         """
         Determine the probability of starting an extension based on the given
-        probability kre and the properties of fl.Filament object.
+        probability krec and the properties of fl.Filament object.
         """
         n_dloops = self.n_dloops
         if n_dloops == 0:

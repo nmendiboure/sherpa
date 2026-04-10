@@ -13,7 +13,7 @@ parameters:
   koff2: 0.000
   koff2_lmin: 21
   kon: 0.04
-  kre: 0.00
+  krec: 0.00
   mm_gap: 4
   n_cells: 3000
   n_hours: 8

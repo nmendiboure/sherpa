@@ -362,7 +362,7 @@ def rf_importance_aggr(
     max_features            : Union[float, str] = "log2",
 
     # X preprocessing
-    log_params              : Optional[Sequence[str]] = None,   # e.g. ["kon","koff1","koff2","kext","kjump","kre"]
+    log_params              : Optional[Sequence[str]] = None,   # e.g. ["kon","koff1","koff2","kext","kjump","krec"]
     log_base                : float = 10.0,
     log_eps                 : float = 1e-12,
 

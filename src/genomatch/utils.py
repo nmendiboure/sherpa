@@ -47,7 +47,7 @@ DF_PARAMS = (
             ("koff1_adj",                    "float",    "continuous"),
             ("koff2",                        "float",    "continuous"),
             ("kon",                          "float",    "continuous"),
-            ("kre",                          "float",    "continuous"),
+            ("krec",                          "float",    "continuous"),
             ("mm_gap",                       "int",      "discrete"),
             ("n_cells",                      "int",      "discrete"),
             ("n_rad54",                      "int",      "discrete"),

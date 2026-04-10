@@ -18,7 +18,7 @@ parameters:
       0.025,   0.032,   0.040,   0.050,
       0.063,   0.080,   0.10
     ]
-  kre:    0.004
+  krec:    0.004
   mismatch_gap: 4
   n_cells: 4_000
   n_hours: 8

@@ -67,7 +67,7 @@ class Simu:
         "kdloop",
         "kext",
         "kjump",
-        "kre",
+        "krec",
         "kcis_t",
         "ktrans_t",
         "mm_gap",
@@ -162,7 +162,7 @@ class Simu:
         self.pcis_0h                = float(params["pcis_0h"])
         self.pcis_2h                = float(params["pcis_2h"])
         self.pcis_4h                = float(params["pcis_4h"])
-        self.kre: float             = float(params["kre"])
+        self.krec: float             = float(params["krec"])
 
         self.mm_gap: int            = int(params["mm_gap"])
         self.n_hours: int           = int(params["n_hours"])
@@ -461,13 +461,13 @@ class Simu:
         # Total koff1 from both sub-populations
         n_koff1_events = n_koff1_dead_end + n_koff1_ext + n_koff1_dloop
 
-        # --- koff2 & kre: exclusive stochastic competition on the D-loop population ---
+        # --- koff2 & krec: exclusive stochastic competition on the D-loop population ---
         # Same logic as above:
-        #   each D-loop can either disrupt (koff2) OR recombine (kre), but NOT BOTH.
+        #   each D-loop can either disrupt (koff2) OR recombine (krec), but NOT BOTH.
         n_koff2_events, n_recomb_events = self._sample_competing_events(
             n=n_dloop,
             p_a=self.koff2,  # disruption
-            p_b=self.kre,  # recombination
+            p_b=self.krec,  # recombination
         )
 
         # --- build a randomized event array ---

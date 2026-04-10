@@ -12,7 +12,7 @@ parameters:
   koff1_adj: 0.7
   koff2: 0.0006
   kon: 0.04
-  kre: 0.008
+  krec: 0.008
   mm_gap: 4
   n_cells: 4000
   n_hours: 8
