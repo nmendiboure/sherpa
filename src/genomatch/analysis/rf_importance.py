@@ -329,7 +329,7 @@ def _run_one_metric(
             log_features=log_feats,
             grid_resolution=80,
             discrete_groups=[
-                ["rad54_footprint", "mismatch_gap"],
+                ["rad54_footprint", "mm_gap"],
                 ["n_rdh54", "n_rad54"],
             ],
             title=f"SHAP + PDP – {metric}",
