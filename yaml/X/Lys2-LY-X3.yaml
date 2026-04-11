@@ -48,7 +48,7 @@ parameters:
     ]
 
   krec: 0.005
-  mismatch_gap: 4
+  mm_gap: 4
   n_cells: 3_000
   n_hours: 8
   n_rad54: 32

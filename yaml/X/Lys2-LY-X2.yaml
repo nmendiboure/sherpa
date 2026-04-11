@@ -41,8 +41,8 @@ parameters:
   koff1_adj: 0.7
   koff2_lmin: 21
   kmer_spacing: 1
-  mismatch_gap: 4
-  n_cells: 4_000
+  mm_gap: 4
+  n_cells: 3_000
   n_hours: 8
   n_rad54: [1, 2, 4, 8, 12, 16, 24, 32]
   n_rdh54: [0, 1, 2, 4, 6, 8, 10, 12, 16, 20, 24]

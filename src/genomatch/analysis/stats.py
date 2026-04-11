@@ -273,9 +273,9 @@ def process_single_uid(
     eps_cells = 1.0 / max(2.0 * float(n_cells), 2.0)
 
     rad54_fp = float(p_row["rad54_footprint"].iloc[0]) if "rad54_footprint" in p_row.columns else float("nan")
-    mismatch_gap = float(p_row["mismatch_gap"].iloc[0]) if "mismatch_gap" in p_row.columns else float("nan")
+    mm_gap = float(p_row["mm_gap"].iloc[0]) if "mm_gap" in p_row.columns else float("nan")
     ksize = float(df_params["ksize"].iloc[0]) if "ksize" in df_params.columns else float("nan")
-    base_min = ksize + mismatch_gap + rad54_fp
+    base_min = ksize + mm_gap + rad54_fp
 
     # =====================================================================
     # CELL-LEVEL (df_cell_stats): intensity + cellpos rates (+ conditionals)
@@ -957,7 +957,7 @@ if __name__ == "__main__":
         ("kjump", "krec"),
         ("kjump", "kon"),
         ("kjump", "reset_lvl"),
-        ("mismatch_gap", "rad54_footprint"),
+        ("mm_gap", "rad54_footprint"),
         ("n_rad54", "n_rdh54"),
         ("n_rad54", "kext"),
     ]
