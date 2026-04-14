@@ -430,9 +430,13 @@ def plot_bins_heatmap(
 
     # ---- Prepare matrix ----
     mat = mat.astype(np.float64, copy=False)
+
+    # mask low values
     mat[mat <= sieve] = np.nan
 
     if log_scale:
+        # optional: ensure strictly positive before log
+        mat[mat <= 0] = np.nan
         with np.errstate(invalid="ignore", divide="ignore"):
             z = np.log10(mat)
         colorbar_label = "log10(counts) nts"
@@ -459,16 +463,54 @@ def plot_bins_heatmap(
     ax_bar = fig.add_subplot(gs[1, 0])
 
     # ---- Heatmap ----
-    heat_extent = [0, n_bins, n_y, 0]  # x: 0..n_bins, y inverted (row 0 on top)
-    im = ax_heat.imshow(
-        z,
-        extent=heat_extent,
-        aspect="auto",
-        interpolation="none",
-        cmap=color_scale,
-        vmin=np.nanmin(z) if np.isfinite(np.nanmin(z)) else None,
-        vmax=np.nanmax(z) if np.isfinite(np.nanmax(z)) else None,
-    )
+    # ---- Heatmap ----
+    heat_extent = [0, n_bins, n_y, 0]
+
+    finite_mask = np.isfinite(z)
+
+    if finite_mask.any():
+        vmin = np.nanmin(z)
+        vmax = np.nanmax(z)
+
+        # avoid degenerate color range
+        if vmin == vmax:
+            vmax = vmin + 1e-12
+
+        im = ax_heat.imshow(
+            z,
+            extent=heat_extent,
+            aspect="auto",
+            interpolation="none",
+            cmap=color_scale,
+            vmin=vmin,
+            vmax=vmax,
+        )
+    else:
+        print(
+            f"[plot_bins_heatmap] warning: no finite values left for "
+            f"{filament_name=} {attr=} after sieve={sieve} and log_scale={log_scale}"
+        )
+
+        im = ax_heat.imshow(
+            np.zeros_like(z),
+            extent=heat_extent,
+            aspect="auto",
+            interpolation="none",
+            cmap=color_scale,
+            vmin=0.0,
+            vmax=1.0,
+        )
+        ax_heat.text(
+            0.5,
+            0.5,
+            "No data after filtering",
+            transform=ax_heat.transAxes,
+            ha="center",
+            va="center",
+            fontsize=24,
+            color="white",
+            fontweight="bold",
+        )
 
     ax_heat.set_xticks([])
     ax_heat.tick_params(axis="y", labelsize=22)
