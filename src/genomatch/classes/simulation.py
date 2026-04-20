@@ -366,8 +366,10 @@ class Simu:
         else:
             seed0 = parameters["seed_zero"]
             self.seed = seed0 + self.uid + self.cell_id
-            # to have a 32-bit integer
-            self.seed = self.seed % 2**32 - 1
+            # clamp to valid uint32 range [0, 2**32 - 1]
+            # note: "% 2**32 - 1" would be parsed as "(% 2**32) - 1" in Python,
+            # yielding seeds in [-1, 2**32 - 2] and crashing np.random.seed(-1).
+            self.seed = self.seed % 2**32
 
         np.random.seed(self.seed)
         random.seed(self.seed)
