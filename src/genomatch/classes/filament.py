@@ -747,10 +747,25 @@ class Filament:
 
         diff_mismatches = np.abs(np.diff(mismatches))
         if len(mismatches) > 0 and np.any(diff_mismatches <= mismatch_gap):
+            # Two mismatches are too close (gap <= mismatch_gap): the D-loop
+            # cannot include either of them.
+            #
+            # Example with mm_gap=4, mismatches=[10, 13, 80]:
+            #   diff = [3, 67] → pair [10,13] is blocking (3 <= 4)
+            #   [-1] picks the rightmost blocking pair (last one Rad54 sweeps
+            #   through when travelling from fragment.end toward 5')
+            #   dloop_start must be AFTER position 13 (the 3' mismatch of the
+            #   pair), not after position 10 (the 5' one) — otherwise 13 would
+            #   still be inside the D-loop.
+            #
+            #   mismatches[stop_idx]     = 10  ← 5' mismatch of the pair
+            #   mismatches[stop_idx + 1] = 13  ← 3' mismatch of the pair
+            #   dloop_start              = 14  ← one past the 3' mismatch ✓
             stop_idx = np.where(diff_mismatches <= mismatch_gap)[0][-1]
-            stop_pos = mismatches[stop_idx] + 1
-            dloop_start = stop_pos + 1
+            dloop_start = mismatches[stop_idx + 1] + 1
             dloop_size = fragment.end - dloop_start + 1
+            if dloop_size <= 0:
+                return  # blocking pair is right at the 3' end — no viable D-loop
             donor_start = donor_end - dloop_size + 1
 
         # Creating the D-loop
@@ -925,10 +940,9 @@ class Filament:
             return
 
         index = 0 if n_extending == 1 else int(random.random() * n_extending)
+        fragment_id = self._extending[index]
 
         obstacles               = self._start_to_end.keys()
-
-        fragment_id             = self._extending[index]
         fragment                = self.fragments[fragment_id]
         fragment_initial_size   = fragment.size
 
