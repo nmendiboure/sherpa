@@ -2,6 +2,7 @@ import math
 import os
 from collections import Counter
 from os.path import join
+from typing import List, Tuple, Dict
 
 import matplotlib as mpl
 import matplotlib.patches as mpatches
@@ -54,10 +55,10 @@ def _smooth_ratio(arr: np.ndarray, window: int) -> np.ndarray:
 def plot_4c_profiles(
     profiles_arr    : np.ndarray,
     cis_ratio_arr   : np.ndarray,
-    hours           : list[int],
+    hours           : List[int],
     filament_name   : str,
     n_cells         : int,
-    bins            : list[str],
+    bins            : List[str],
     outdir          : str,
     ymin            : float | None = 1e-6,
     ymax            : float | None = 1e-2,
@@ -413,7 +414,7 @@ def plot_aggregated_dlc(
 def plot_bins_heatmap(
         mat: np.ndarray,
         attr: str,
-        bins: list[str],
+        bins: List[str],
         timepoints: int,
         filament_name: str,
         plots_dir: str,
@@ -650,7 +651,7 @@ def plot_ecdf_events(
         suffix = f"donor_{donor}"
 
     # Collect available curves (ignore missing keys gracefully)
-    curves: list[tuple[str, np.ndarray]] = []
+    curves: List[Tuple[str, np.ndarray]] = []
     for k in keys:
         arr = ecdf_dict.get(k, None)
         if arr is None:
@@ -865,7 +866,7 @@ def plot_bins_grouped_histogram(
     mat: np.ndarray,
     unit: str,
     filament_name: str,
-    donors_bins: dict[str, list[str]],
+    donors_bins: Dict[str, List[str]],
     n_cells: int,
     plots_dir: str,
     plot_format: str = "png",
@@ -963,8 +964,8 @@ def plot_size_histograms(
     bins: np.ndarray,
     unit: str,
     filament_name: str,
-    donor_names: list[str],
-    donor_bins: dict[str, list[str]],
+    donor_names: List[str],
+    donor_bins: Dict[str, List[str]],
     n_cells: int,
     plots_dir: str,
     n_bins: int = 100,
@@ -975,51 +976,70 @@ def plot_size_histograms(
     shared_xlim: bool = True,
 ) -> None:
     """
-    Generate D-loop size distribution histograms for multiple groupings:
+    Plot D-loop size distribution histograms for multiple groups:
 
-    - ``all``         : every D-loop regardless of bin.
-    - per donor       : D-loops whose bin belongs to that donor's bin list.
-    - ``genome-wide`` : D-loops whose bin is not assigned to any donor.
+    - "All": all D-loops
+    - Per donor: D-loops whose bin belongs to a given donor
+    - "Genome-wide": D-loops not assigned to any donor
+
+    The function is robust to:
+    - empty groups
+    - NaN values
+    - constant-valued distributions (avoids matplotlib xlim warnings)
     """
+
     tick_step = 40
 
-    # Collect all donor bins to derive the genome-wide complement
-    all_donor_bin_set: set[str] = set()
-    for donor in donor_names:
-        all_donor_bin_set.update(donor_bins.get(donor, []))
+    # --- Precompute donor bin sets ---
+    donor_bin_sets: Dict[str, set[str]] = {
+        donor: set(donor_bins.get(donor, [])) for donor in donor_names
+    }
 
-    # Build groups: (label, suffix, boolean mask)
-    groups: list[tuple[str, str, np.ndarray]] = []
+    all_donor_bins: set[str] = set().union(*donor_bin_sets.values())
 
-    # All — no filtering needed
+    # --- Define groups ---
+    groups: List[Tuple[str, str, np.ndarray]] = []
+
+    # All data
     groups.append(("All", "all", np.ones(len(sizes), dtype=bool)))
 
-    # Per donor — mask where the bin belongs to that donor
+    # Per donor
     for donor in donor_names:
-        donor_bin_set = set(donor_bins.get(donor, []))
-        mask = np.isin(bins, list(donor_bin_set))
+        mask = np.isin(bins, list(donor_bin_sets[donor]))
         groups.append((donor, f"donor_{donor}", mask))
 
-    # Genome-wide — bins not assigned to any donor
-    gw_mask = ~np.isin(bins, list(all_donor_bin_set))
+    # Genome-wide (not assigned to any donor)
+    gw_mask = ~np.isin(bins, list(all_donor_bins))
     groups.append(("Genome-wide", "genome_wide", gw_mask))
 
-    # Shared x-axis limits computed once from the full size range
-    global_xlim: tuple[float, float] | None = None
-    if shared_xlim and sizes.size > 0:
-        gmin = math.floor(float(np.nanmin(sizes)) / tick_step) * tick_step
-        gmax = math.ceil(float(np.nanmax(sizes)) / tick_step) * tick_step
-        global_xlim = (gmin, gmax)
+    # --- Compute global x-limits if requested ---
+    global_xlim: Tuple[float, float] | None = None
+    if shared_xlim:
+        valid_sizes = sizes[~np.isnan(sizes)]
+        if valid_sizes.size > 0:
+            gmin = math.floor(float(np.min(valid_sizes)) / tick_step) * tick_step
+            gmax = math.ceil(float(np.max(valid_sizes)) / tick_step) * tick_step
 
+            if gmin == gmax:
+                gmin -= tick_step / 2
+                gmax += tick_step / 2
+
+            global_xlim = (gmin, gmax)
+
+    # --- Plot each group ---
     for label, suffix, mask in groups:
         group_sizes = sizes[mask]
 
+        # Remove NaNs
+        group_sizes = group_sizes[~np.isnan(group_sizes)]
+
         if group_sizes.size == 0:
-            print(f"[plot_size_histograms] No data for '{label}' — skipping.")
+            print(f"[plot_size_histograms] No valid data for '{label}' — skipping.")
             continue
 
         fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
 
+        # Histogram
         hist, bin_edges = np.histogram(group_sizes, bins=n_bins)
         bin_width = bin_edges[1] - bin_edges[0]
         bin_centers = 0.5 * (bin_edges[:-1] + bin_edges[1:])
@@ -1035,25 +1055,34 @@ def plot_size_histograms(
             align="center",
         )
 
+        # Statistics
         mean_val = float(np.mean(group_sizes))
         median_val = float(np.median(group_sizes))
+
         ax.axvline(mean_val, color="red", linestyle="-", linewidth=2,
                    label=f"Mean = {mean_val:.3g}")
         ax.axvline(median_val, color="green", linestyle="--", linewidth=2,
                    label=f"Median = {median_val:.3g}")
         ax.legend(fontsize=12)
 
+        # X-axis limits
         if global_xlim is not None:
             xmin, xmax = global_xlim
         else:
-            xmin = math.floor(float(np.nanmin(group_sizes)) / tick_step) * tick_step
-            xmax = math.ceil(float(np.nanmax(group_sizes)) / tick_step) * tick_step
+            xmin = math.floor(float(np.min(group_sizes)) / tick_step) * tick_step
+            xmax = math.ceil(float(np.max(group_sizes)) / tick_step) * tick_step
+
+            if xmin == xmax:
+                xmin -= tick_step / 2
+                xmax += tick_step / 2
 
         margin = (xmax - xmin) * 0.02
         ax.set_xlim(xmin - margin, xmax + margin)
+
         ax.set_xticks(np.arange(xmin, xmax + tick_step, tick_step))
         ax.tick_params(axis="x", labelrotation=90, labelsize=8)
 
+        # Labels and title
         ax.set_xlabel(f"Size ({unit})", fontsize=14)
         ax.set_ylabel("Frequency", fontsize=14)
         ax.set_title(
@@ -1063,7 +1092,11 @@ def plot_size_histograms(
         ax.tick_params(axis="both", labelsize=12)
 
         plt.tight_layout()
-        output_path = join(plots_dir, f"{filament_name}_dloops_size_{suffix}.{plot_format}")
+
+        output_path = join(
+            plots_dir,
+            f"{filament_name}_dloops_size_{suffix}.{plot_format}",
+        )
         plt.savefig(output_path, format=plot_format, dpi=dpi)
         plt.close(fig)
 
@@ -1269,7 +1302,7 @@ def plot_inter_donors_ratio(
 
 def plot_hic_map(
         mat: np.ndarray,
-        bins: list[str],
+        bins: List[str],
         title: str = "",
         outpath: str = "",
         log_scale: bool = False,
