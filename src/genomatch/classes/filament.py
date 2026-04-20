@@ -1211,8 +1211,10 @@ class Filament:
         total = csum[-1]
 
         if total <= 0.0:
-            idx = int(random.random() * candidate_bins.size)
-            new_bin = int(candidate_bins[idx])
+            # No Hi-C signal from current bin to any candidate: no spatial
+            # information to guide the move, so stay put rather than teleporting
+            # to a random bin (which would be biologically meaningless).
+            return current_bin
         else:
             x = random.random() * total
             idx = int(np.searchsorted(csum, x, side="right"))
