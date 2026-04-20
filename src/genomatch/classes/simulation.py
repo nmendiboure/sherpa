@@ -515,22 +515,45 @@ class Simu:
     def run(self):
         """
         Public wrapper around _run().
-        Captures RuntimeWarning + Exception to report uid, seed, cell, rank.
+        Captures warnings and exceptions, and enriches them with simulation context.
         """
 
-        # Turn numpy RuntimeWarnings (overflow, invalid value, divide by zero...)
-        # into **real exceptions**:
-        with warnings.catch_warnings():
-            warnings.filterwarnings("error", category=RuntimeWarning)
+        with warnings.catch_warnings(record=True) as caught_warnings:
+            warnings.simplefilter("always")  # capture ALL warnings
+
             try:
-                return self._run()
+                result = self._run()
 
             except Exception as e:
                 msg = (
                     f"[SIM CRASH] UID={self.uid} | CELL={self.cell_id} | "
-                    f"SEED={self.seed} | RANK={self.rank} | ERROR={type(e).__name__}: {e}"
+                    f"SEED={self.seed} | RANK={self.rank} | "
+                    f"ERROR={type(e).__name__}: {e}"
                 )
                 raise RuntimeError(msg) from e
+
+            # --- Handle warnings AFTER execution ---
+            if caught_warnings:
+                formatted = []
+                for w in caught_warnings:
+                    formatted.append(
+                        f"{w.category.__name__}: {w.message} "
+                        f"(file={w.filename}, line={w.lineno})"
+                    )
+
+                msg = (
+                        f"[SIM WARNING] UID={self.uid} | CELL={self.cell_id} | "
+                        f"SEED={self.seed} | RANK={self.rank} | "
+                        + " | ".join(formatted)
+                )
+
+                # OPTION 1: just a log
+                print(msg)
+
+                # OPTION 2 : transform to crash
+                # raise RuntimeError(msg)
+
+            return result
 
     def _run(self):
         """main function to run the simulation"""
