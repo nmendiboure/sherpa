@@ -79,7 +79,6 @@ class Simu:
         "pcis_2h",
         "pcis_4h",
         "rad54_fp",
-        "reset_lvl",
         "resec_time_avg",
         "resec_time_sd",
 
@@ -170,7 +169,6 @@ class Simu:
         self.n_rdh54: int           = int(params["n_rdh54"])
         self.n_timepoints: int      = int(params["n_timepoints"])
         self.rad54_fp: int          = int(params["rad54_fp"])
-        self.reset_lvl: int         = int(params["reset_lvl"])
         self.resec_time_avg: float  = float(params["resec_time_avg"])
         self.resec_time_sd: float   = float(params["resec_time_sd"])
 
@@ -616,16 +614,6 @@ class Simu:
                     new_bin_id = int(trans_choices[idx])
 
                 self.filament.move(new_bin_id)
-
-                # reset if we cross the cis-trans regime
-                cis_to_trans = (current_bin in cis_bins_idx_set) and (new_bin_id in trans_bins_idx_set)
-                trans_to_cis = (current_bin not in cis_bins_idx_set) and (new_bin_id in cis_bins_idx_set)
-                if (cis_to_trans or trans_to_cis) and self.reset_lvl > 0:
-                    self.filament.reset(
-                        t=t,
-                        tracker=self.tracker,
-                        level=self.reset_lvl,
-                    )
 
             self.tracker.mobility[t] = self.filament.current_bin_id
 

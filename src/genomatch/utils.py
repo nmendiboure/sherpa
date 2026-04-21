@@ -37,8 +37,6 @@ DF_PARAMS = (
             # -------- param --------        # type      # cat
             ("capture_every",                "int",      "discrete"),
             ("cis_window",                   "int",      "discrete"),
-            ("gamma_k",                      "int",      "discrete"),
-            ("gamma_theta",                  "int",      "discrete"),
             ("kdloop",                       "float",    "continuous"),
             ("kext",                         "float",    "continuous"),
             ("kjump",                        "float",    "continuous"),
@@ -54,7 +52,6 @@ DF_PARAMS = (
             ("n_rdh54",                      "int",      "discrete"),
             ("n_timepoints",                 "int",      "discrete"),
             ("rad54_fp",                     "int",      "discrete"),
-            ("reset_lvl",                    "int",      "categorical"),
             ("seed_zero",                    "int",      "categorical"),
         ],
         columns=["param", "type", "cat"],

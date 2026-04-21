@@ -956,7 +956,6 @@ if __name__ == "__main__":
         ("koff2", "krec"),
         ("kjump", "krec"),
         ("kjump", "kon"),
-        ("kjump", "reset_lvl"),
         ("mm_gap", "rad54_footprint"),
         ("n_rad54", "n_rdh54"),
         ("n_rad54", "kext"),
