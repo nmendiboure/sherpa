@@ -596,25 +596,27 @@ class Simu:
             dtype=np.uint32
         )
 
+        # Precompute random moves
+        cis_choices   = np.random.choice(valid_cis_bins, size=t_end - t_start)
+        trans_choices = np.random.choice(valid_trans_bins, size=t_end - t_start)
+
         # --- Initial viewpoint-dependent probabilities ---
-        self.filament.move(
-            np.array([self.filament.dsb_bin_id], dtype=np.int32),
-            force=True,
-        )
+        # set-up kmers X Hi-C matrix probas
+        self.filament.move(self.filament.dsb_bin_id, force=True)
 
         for idx, t in enumerate(range(t_start, t_end)):
             r_move = r_move_array[idx]
             if r_move < self.kjump:
                 current_bin = self.filament.current_bin_id
 
-                move_is_cis = random.random() < (self.kcis_t[t] / self.kjump)
-
-                if move_is_cis:
-                    candidate_bins = valid_cis_bins
+                # Determine cis or trans move directly
+                if r_move < self.kcis_t[t]:
+                    new_bin_id = int(cis_choices[idx])
                 else:
-                    candidate_bins = valid_trans_bins
+                    new_bin_id = int(trans_choices[idx])
 
-                new_bin_id = self.filament.move(candidate_bins)
+                self.filament.move(new_bin_id)
+
                 # reset if we cross the cis-trans regime
                 cis_to_trans = (current_bin in cis_bins_idx_set) and (new_bin_id in trans_bins_idx_set)
                 trans_to_cis = (current_bin not in cis_bins_idx_set) and (new_bin_id in cis_bins_idx_set)

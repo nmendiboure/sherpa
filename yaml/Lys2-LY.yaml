@@ -5,7 +5,7 @@ parameters:
   hic_epsilon: 0.01
   kdloop: 0.1
   kext: 0.4
-  kjump: 0.0016
+  kjump: 0.0008
   kmer_spacing: 1
   koff1: 0.05
   koff1_adj: 0.7
