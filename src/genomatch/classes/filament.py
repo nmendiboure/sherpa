@@ -1189,45 +1189,24 @@ class Filament:
         # update the open sites
         self.update_open_sites_fill(fragment.start, fragment.end)
 
-    def move(
-            self,
-            candidate_bins: np.ndarray,
-            force: bool = False,
-    ) -> int:
-        """Sample and apply a filament move from a set of candidate bins.
+    def move(self, new_bin_id: int, force: bool = False) -> None:
+        """
+        Move the filament viewpoint to a new Hi-C bin.
 
-        The move is weighted by Hi-C contacts from the current bin. If no
-        Hi-C signal is available on the candidate set, the destination is
-        chosen uniformly.
+        This updates:
+          - current_bin_id
+          - viewpoint
+          - k-mer probabilities and cumulative weights (via _update_kmer_probabilities_full)
         """
 
-        current_bin = self.current_bin_id
+        if new_bin_id == self.current_bin_id and not force:
+            return
 
-        if candidate_bins.size == 0:
-            return current_bin
+        self.current_bin_id = new_bin_id
+        self.viewpoint = self.hicmap[new_bin_id, :]
 
-        weights = self.hicmap[current_bin, candidate_bins]
-        csum = np.cumsum(weights)
-        total = csum[-1]
-
-        if total <= 0.0:
-            # No Hi-C signal from current bin to any candidate: no spatial
-            # information to guide the move, so stay put rather than teleporting
-            # to a random bin (which would be biologically meaningless).
-            return current_bin
-        else:
-            x = random.random() * total
-            idx = int(np.searchsorted(csum, x, side="right"))
-            if idx >= candidate_bins.size:
-                idx = candidate_bins.size - 1
-            new_bin = int(candidate_bins[idx])
-
-        if new_bin != current_bin or force:
-            self.current_bin_id = new_bin
-            self.viewpoint = self.hicmap[new_bin, :]
-            self.update_kmer_probabilities_full()
-
-        return self.current_bin_id
+        # Recompute k-mer weights and cumulative matrix for the new viewpoint
+        self.update_kmer_probabilities_full()
 
     def place_prot54(self, n_rad54: int, n_rdh54: int, rad54_footprint: int):
         """
