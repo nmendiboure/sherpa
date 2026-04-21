@@ -25,7 +25,6 @@ parameters:
   rad54_fp: 12
   resec_time_avg: 45
   resec_time_sd: 15
-  reset_lvl: 0
   seed_zero: 1999
 
 
