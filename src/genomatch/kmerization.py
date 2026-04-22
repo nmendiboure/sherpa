@@ -217,8 +217,14 @@ def choose_hic_plot_limits(
     if not balanced:
         return None, None, True
 
-    vmin = float(np.nanpercentile(finite, 5))
-    vmax = float(np.nanpercentile(finite, 99.5))
+    # Compute limits in log10 space to get a meaningful dynamic range
+    log_finite = np.log10(finite)
+    log_finite = log_finite[np.isfinite(log_finite)]
+    if log_finite.size == 0:
+        return None, None, True
+
+    vmin = float(10 ** np.percentile(log_finite, 2))
+    vmax = float(10 ** np.percentile(log_finite, 99.5))
 
     if not np.isfinite(vmin) or not np.isfinite(vmax) or vmin <= 0 or vmin >= vmax:
         return None, None, True
@@ -294,6 +300,7 @@ def load_hic_matrix_from_mcool(
             mat=hic_mat,
             bins=chr_bins,
             log_scale=use_log,
+            balanced=is_balanced,
             vmin=vmin if vmin is not None else 0.0,
             vmax=vmax,
             title=(

@@ -1306,6 +1306,7 @@ def plot_hic_map(
         title: str = "",
         outpath: str = "",
         log_scale: bool = False,
+        balanced: bool = False,
         vmin: float | None = None,
         vmax: float | None = None,
         width: int = 24,
@@ -1317,21 +1318,27 @@ def plot_hic_map(
     def _log10_1p(x: np.ndarray) -> np.ndarray:
         return np.log1p(x) / np.log(10)
 
+    def _log10(x: np.ndarray) -> np.ndarray:
+        return np.log10(x)
+
     # ---------- 1) matrice (log-scale éventuel) ----------
     z = np.asarray(mat, dtype=float)
 
     if log_scale:
+        # Balanced matrices have values << 1: log1p(x) ≈ x gives no dynamic range.
+        # Use log10 directly; raw count matrices use log1p to handle zeros gracefully.
+        _transform = _log10 if balanced else _log10_1p
         with np.errstate(invalid="ignore", divide="ignore"):
-            z = _log10_1p(z)
+            z = _transform(z)
 
         if vmin is not None and vmin > 0:
-            vmin_plot = _log10_1p(np.array([vmin], dtype=float))[0]
+            vmin_plot = float(_transform(np.array([vmin], dtype=float))[0])
         else:
             finite = z[np.isfinite(z)]
             vmin_plot = float(np.nanpercentile(finite, 1)) if finite.size else 0.0
 
         if vmax is not None:
-            vmax_plot = _log10_1p(np.array([vmax], dtype=float))[0]
+            vmax_plot = float(_transform(np.array([vmax], dtype=float))[0])
         else:
             finite = z[np.isfinite(z)]
             vmax_plot = float(np.nanpercentile(finite, 99.5)) if finite.size else 1.0
