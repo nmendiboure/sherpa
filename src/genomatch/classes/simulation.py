@@ -132,7 +132,7 @@ class Simu:
         # ------------------------------------------------------------------
         self.binsize: int = self.genome.binsize
         self.ksize: int = self.filament.ksize
-        self.bins_names: list[str] = list(self.genome.bins_to_idx.keys())
+        self.bins_names: list[str] = self.genome.bins_names
 
         # ------------------------------------------------------------------
         # Directories / output locations

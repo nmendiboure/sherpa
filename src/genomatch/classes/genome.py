@@ -28,9 +28,16 @@ class Genome:
 
     @classmethod
     def default(cls):
-        return cls(fasta_path="", binsize=None, blacklist_idx=[])
+        return cls(fasta_path="", binsize=10_000, blacklist_idx=[])
 
-    def __init__(self, fasta_path: str, binsize: int = None, blacklist_idx: list[int] = None):
+    def __init__(
+        self,
+        fasta_path: str,
+        binsize: int,
+        blacklist_idx: list[int] = None,
+        chr_bins: list[str] = None,
+        split_chr_in_bin: bool = False,
+    ):
 
         self.chr_sizes              : dict[int, int] = {}
         self.chr_sequences          : dict[int, dict[int, str]] = {}
@@ -63,7 +70,12 @@ class Genome:
             self.chr_sizes[chr_id] = len(seq)
         genome_file.close()
         self.chr_sequences = chr_sequences
-        self.split_chr_in_bins()
+
+        if chr_bins is not None:
+            self.set_bins_from_list(chr_bins)
+        else:
+            if split_chr_in_bin:
+                self.split_chr_in_bins()
 
         if blacklist_idx and len(blacklist_idx) > 0:
             self.blacklist_bins_idx = blacklist_idx
@@ -123,12 +135,12 @@ class Genome:
         Generate the reverse complement of a given DNA sequence.
 
         Args:
-            sequence (Seq | str): The DNA sequence to be reversed and complemented. 
+            sequence (Seq | str): The DNA sequence to be reversed and complemented.
                                   It can be either a Biopython Seq object or a string.
 
         Returns:
-            Seq | str: The reverse complement of the input sequence. 
-                       If the input was a string, the output will be a string. 
+            Seq | str: The reverse complement of the input sequence.
+                       If the input was a string, the output will be a string.
                        If the input was a Seq object, the output will be a Seq object.
         """
         if isinstance(sequence, str):
@@ -141,6 +153,16 @@ class Genome:
 
         else:
             raise TypeError("Input must be a string or a Biopython Seq object.")
+
+    def set_bins_from_list(self, chr_bins: list[str]):
+        """Populate bin mappings directly from an external ordered list (e.g. cooler bins)."""
+        self.bins_names = []
+        self.idx_to_bins = {}
+        self.bins_to_idx = {}
+        for idx, bin_name in enumerate(chr_bins):
+            self.bins_names.append(bin_name)
+            self.idx_to_bins[idx] = bin_name
+            self.bins_to_idx[bin_name] = idx
 
     def split_chr_in_bins(self):
         """
@@ -189,4 +211,3 @@ class Genome:
         Returns the name of the genome.
         """
         return self._name
-

@@ -424,11 +424,15 @@ def prepare_simulation_data(args):
 
     kmerus: NpzFile = np.load(path_to_kmerus, allow_pickle=True)
     hicmap: np.ndarray = kmerus["hic"]
+    chr_bins: list[str] = [str(b) for b in kmerus["chr_bins"]]
     zero_contacts_bins: list[int] = list(np.where(np.all(hicmap == 0., axis=0))[0])
 
-    # Creating genome
+    # Creating genome — use cooler bins directly so indices match the kmer/hic matrices
     genome: ge.Genome = ge.Genome(
-        fasta_path=path_to_fasta, binsize=binning, blacklist_idx=zero_contacts_bins
+        fasta_path=path_to_fasta,
+        binsize=binning,
+        blacklist_idx=zero_contacts_bins,
+        chr_bins=chr_bins,
     )
 
     # Creating filament
