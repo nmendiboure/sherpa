@@ -601,44 +601,47 @@ class Extract(AbstractCommand):
 
 class Kmerize(AbstractCommand):
     """
-    Create an Index for each possible k-mer.
-    Example 8-mer : 4**8 = 65536 possible sequences.
-    For each of them, we reference where they appear in the genome,
-    on both forward and reverse strands.
-    We record the positions, the number of occurrences and rebin the postions
-    in a fixed size bin.
+    Create an index for each possible k-mer from a genome and a multi-resolution
+    Hi-C contact map stored in a .mcool file.
+
+    Example with 8-mers: 4**8 = 65536 possible sequences.
+    For each k-mer, we store:
+    - its genomic occurrences on both forward and reverse strands
+    - its per-bin occurrence counts across the genome
+    - the Hi-C matrix at the requested resolution
 
     Usage:
-        kmerize -b BINNING  -f FRAGS -g GENOME  -k KSIZE -o OUTPUT -s SPARSE [-F] [--plot-hic]
+        kmerize -b BINNING -g GENOME -k KSIZE -m MCOOL -o OUTPUT [-F] [--plot-hic]
 
     Arguments:
-        -b BINNING, --binning BINNING               Rebin the Hi-C sparse matrix.
-                                                    Need to specify a unit among those bp|kb|Mb
-                                                    [default: 20kb]
-        -f FRAGS, --fragments FRAGS                 Path to the digested fragments binned file (.tsv) rebinned
-                                                    Generated with the hicstuff rebin command
+        -b BINNING, --binning BINNING
+            Requested genomic binning. Must match one resolution present in the .mcool file.
+            Examples: 1000bp, 1kb, 2kb, 5kb, 10kb, 20kb [default: 20kb]
 
-        -g GENOME, --genome GENOME                  Path to the genome file
+        -g GENOME, --genome GENOME
+            Path to the genome FASTA file.
 
-        -k KSIZE, --ksize KSIZE                     Size of the k-mer [default: 8]
+        -k KSIZE, --ksize KSIZE
+            Size of the k-mer [default: 8]
 
-        -o OUTPUT, --output OUTPUT                  Path to the output file
+        -m MCOOL, --mcool MCOOL
+            Path to the input .mcool file.
 
-        -s SPARSE, --sparse SPARSE                  Path to the sparse binned matrix file (hicstuff graal output, .txt)
-                                                    Generated with the hicstuff rebin command
+        -o OUTPUT, --output OUTPUT
+            Path to the output directory.
 
     Options:
-        -F, --force                                 Force the overwrite of the output file [default: False]
+        -F, --force
+            Force overwrite of the output NPZ file [default: False]
 
-        --plot-hic                                  Plot the HiC map used [default: False]
-
+        --plot-hic
+            Plot the Hi-C matrix used for k-merization [default: False]
     """
 
     def execute(self):
         km.kmerize(
             genome_path=self.args["--genome"],
-            sparse_binned_path=self.args["--sparse"],
-            fragments_binned_path=self.args["--fragments"],
+            mcool_path=self.args["--mcool"],
             ksize=int(self.args["--ksize"]),
             force=self.args["--force"],
             binning=self.args["--binning"],
