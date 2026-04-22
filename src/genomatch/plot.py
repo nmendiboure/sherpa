@@ -1306,25 +1306,50 @@ def plot_hic_map(
         title: str = "",
         outpath: str = "",
         log_scale: bool = False,
-        vmin: float = 0.,
-        vmax: float = None,
+        vmin: float | None = None,
+        vmax: float | None = None,
         width: int = 24,
         height: int = 18,
         dpi: int = 300,
         color_scale: str = DEFAULT_COLOR_SCALE,
         plot_format: str = "png"
 ) -> None:
-    def _log10_1p(x): return np.log1p(x) / np.log(10)
+    def _log10_1p(x: np.ndarray) -> np.ndarray:
+        return np.log1p(x) / np.log(10)
 
     # ---------- 1) matrice (log-scale éventuel) ----------
-    z = mat.astype(float)
-    if log_scale:
-        z = _log10_1p(z)
-        if vmin > 0:         z[z < _log10_1p(vmin)] = np.nan
-        if vmax is not None: z[z > _log10_1p(vmax)] = _log10_1p(vmax)
-    n = len(bins)
+    z = np.asarray(mat, dtype=float)
 
+    if log_scale:
+        with np.errstate(invalid="ignore", divide="ignore"):
+            z = _log10_1p(z)
+
+        if vmin is not None and vmin > 0:
+            vmin_plot = _log10_1p(np.array([vmin], dtype=float))[0]
+        else:
+            finite = z[np.isfinite(z)]
+            vmin_plot = float(np.nanpercentile(finite, 1)) if finite.size else 0.0
+
+        if vmax is not None:
+            vmax_plot = _log10_1p(np.array([vmax], dtype=float))[0]
+        else:
+            finite = z[np.isfinite(z)]
+            vmax_plot = float(np.nanpercentile(finite, 99.5)) if finite.size else 1.0
+    else:
+        finite = z[np.isfinite(z)]
+        if vmin is None:
+            vmin_plot = float(np.nanpercentile(finite, 1)) if finite.size else 0.0
+        else:
+            vmin_plot = vmin
+
+        if vmax is None:
+            vmax_plot = float(np.nanpercentile(finite, 99.5)) if finite.size else 1.0
+        else:
+            vmax_plot = vmax
+
+    z = np.ma.masked_invalid(z)
     # ---------- 2) couleurs & ticks ----------
+    n = len(bins)
     x_colors, ticks, pos = [], [], []
     prev, start = None, 0
     for i, b in enumerate(bins):
@@ -1375,8 +1400,9 @@ def plot_hic_map(
     # ---------- 6) heatmap carrée ----------
     im = ax_heat.imshow(
         z, cmap=color_scale,
-        vmin=vmin, vmax=vmax,
-        origin='upper',      # <-- même sens que le PNG
+        vmin=vmin_plot,
+        vmax=vmax_plot,
+        origin='upper',
         aspect='equal',
         interpolation='none'
     )

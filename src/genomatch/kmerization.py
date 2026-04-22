@@ -1,40 +1,33 @@
 from __future__ import annotations
 
+import os
 import re
 from collections import defaultdict
 from itertools import product
 from os.path import dirname, exists, join
 from typing import Dict, List
-from typing import Tuple
 
+import cooler
+import h5py
 import numpy as np
-import pandas as pd
-import scipy.sparse as sp
 from tqdm import tqdm
 
 import genomatch.classes.genome as gn
 from genomatch.plot import plot_hic_map
 
-# ----------------------------------------------------------------------------
-# Constants & Config
-# ----------------------------------------------------------------------------
 EXCLUDE_CHR: List[str] = ["mitochondrion", "2_micron"]
-DEFAULT_WIDTH = 1920
-DEFAULT_HEIGHT = 1080
-DEFAULT_CONVOLUTION = 10
-DEFAULT_COLOR_SCALE = "Viridis"
 
 # Saccharomyces cerevisiae chromosome sizes (bp)
 CHR_LENGTHS: Dict[int, int] = {
-    1 : 230_218,
-    2 : 813_184,
-    3 : 316_620,
-    4 : 1_531_933,
-    5 : 576_874,
-    6 : 270_161,
-    7 : 1_090_940,
-    8 : 562_643,
-    9 : 439_888,
+    1: 230_218,
+    2: 813_184,
+    3: 316_620,
+    4: 1_531_933,
+    5: 576_874,
+    6: 270_161,
+    7: 1_090_940,
+    8: 562_643,
+    9: 439_888,
     10: 745_751,
     11: 666_816,
     12: 1_078_177,
@@ -44,214 +37,354 @@ CHR_LENGTHS: Dict[int, int] = {
     16: 948_066,
 }
 
-CHR_COLORS_HEX: List[str] = [
-    "#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b",
-    "#e377c2", "#7f7f7f", "#bcbd22", "#17becf", "#aec7e8", "#ffbb78",
-    "#98df8a", "#ff9896", "#c5b0d5", "#c49c94",
-]
 
-# ----------------------------------------------------------------------------
-# Helper functions
-# ----------------------------------------------------------------------------
+def parse_binning_to_bp(binning: str) -> int:
+    """
+    Parse a human-readable binning string into base pairs.
 
-def split_chr_in_bins(bin_size: int) -> List[str]:
-    """Return chromosome/bin labels for a given bin size."""
-    chr_bins: List[str] = []
-    for chr_id, size in CHR_LENGTHS.items():
-        nb_bins = size // bin_size + 1
-        chr_bins.extend(f"{chr_id}:{bin_*bin_size}" for bin_ in range(nb_bins))
-    return chr_bins
+    Accepted examples:
+    - 1000
+    - 1000bp
+    - 1kb
+    - 2kb
+    - 5kb
+    - 1Mb
+    """
+    text = str(binning).strip().lower()
+
+    if text.isdigit():
+        return int(text)
+
+    match = re.fullmatch(r"(\d+)\s*(bp|kb|mb)", text)
+    if match is None:
+        raise ValueError(
+            f"Cannot parse binning string '{binning}'. "
+            "Expected formats like '1000', '1000bp', '1kb', '5kb', '1mb'."
+        )
+
+    value = int(match.group(1))
+    unit = match.group(2)
+
+    factors = {
+        "bp": 1,
+        "kb": 1_000,
+        "mb": 1_000_000,
+    }
+    return value * factors[unit]
+
+
+def format_bp_label(bp: int) -> str:
+    """Return a compact human-readable binning label."""
+    if bp % 1_000_000 == 0:
+        return f"{bp // 1_000_000}mb"
+    if bp % 1_000 == 0:
+        return f"{bp // 1_000}kb"
+    return f"{bp}bp"
 
 
 def generate_kmers(kmer_size: int, alphabet: str = "acgt") -> List[str]:
-    """Generate the full lexicographic list of kmers (length = |alphabet|**kmer_size)."""
     return ["".join(kmer) for kmer in product(alphabet, repeat=kmer_size)]
 
 
 def build_kmer_index(sequence: str, ksize: int) -> Dict[str, List[int]]:
-    """
-    Build a dictionary mapping each k-mer to its start positions in the given sequence.
-    Only kmers present in the sequence are included (1-pass).
-    """
     kmer_dict = defaultdict(list)
     n = len(sequence)
     for i in range(n - ksize + 1):
-        kmer = sequence[i:i+ksize]
+        kmer = sequence[i:i + ksize]
         kmer_dict[kmer].append(i)
     return kmer_dict
 
 
 def map_chr_bins_indices(chr_bins: List[str]) -> Dict[tuple[int, int], int]:
-    """
-    Build a fast lookup: (chr_id, bin_start) --> matrix column index.
-    """
     bin_lookup = {}
     for idx, cb in enumerate(chr_bins):
         chr_id_str, bin_start_str = cb.split(":")
         bin_lookup[(int(chr_id_str), int(bin_start_str))] = idx
     return bin_lookup
 
-
-# --------------------------- Hi‑C utilities ---------------------------------
-def align_hic_to_bins(hic_mat: np.ndarray, df_frags: pd.DataFrame, chr_bins: List[str]) -> np.ndarray:
+def normalize_chrom_name(chrom: str) -> str:
     """
-    Return a Hi-C matrix where rows/columns are reordered/padded to match chr_bins.
-    Any missing bins are filled with zeros (both rows and cols).
-    """
+    Return a normalized chromosome name for robust comparisons.
 
-    df_frags["bin_id"] = (
-            df_frags["chrom"].str.extract(r"(\d+)$")[0].astype(int).astype(str)
-            + ":" +
-            df_frags["start_pos"].astype(str)
+    Examples
+    --------
+    'chr1' -> 'chr1'
+    'mitochondrion' -> 'mitochondrion'
+    '2_micron' -> '2_micron'
+    """
+    return str(chrom).strip().lower()
+
+
+def build_cooler_bin_table(
+    clr: cooler.Cooler,
+    excluded_chroms: List[str] | None = None,
+) -> tuple[np.ndarray, List[str]]:
+    """
+    Build the Genomatch bin labels from the cooler bin table and return
+    the row mask to keep only supported chromosomes.
+
+    Returns
+    -------
+    keep_idx : np.ndarray
+        Integer indices of cooler bins kept after chromosome filtering.
+    chr_bins : list[str]
+        Genomatch-style bin labels '<chr_id>:<start>'.
+
+    Notes
+    -----
+    - Standard nuclear chromosomes are expected to end with an integer
+      (e.g. 'chr1', 'chr2', ..., 'chr16').
+    - Chromosomes listed in `excluded_chroms` are removed before parsing.
+    - This is the right place to exclude mitochondrial DNA and 2-micron plasmid.
+    """
+    if excluded_chroms is None:
+        excluded_chroms = []
+
+    excluded_set = {normalize_chrom_name(c) for c in excluded_chroms}
+
+    bins_df = clr.bins()[:][["chrom", "start"]].copy()
+    bins_df["chrom_norm"] = bins_df["chrom"].astype(str).map(normalize_chrom_name)
+
+    keep_mask = ~bins_df["chrom_norm"].isin(excluded_set)
+    bins_df = bins_df.loc[keep_mask].copy()
+
+    if bins_df.empty:
+        raise ValueError(
+            "No bins left after chromosome filtering. "
+            f"Excluded chromosomes: {sorted(excluded_set)}"
+        )
+
+    chr_ids = bins_df["chrom"].astype(str).str.extract(r"(\d+)$")[0]
+    if chr_ids.isna().any():
+        bad = bins_df.loc[chr_ids.isna(), "chrom"].astype(str).unique().tolist()
+        raise ValueError(
+            "Could not extract numeric chromosome ids from the remaining cooler bins. "
+            "Only standard nuclear chromosomes ending with an integer are supported at "
+            f"this stage. Unsupported chromosome names after filtering: {bad}"
+        )
+
+    bins_df["chr_id"] = chr_ids.astype(int)
+    bins_df["bin_label"] = (
+        bins_df["chr_id"].astype(str)
+        + ":"
+        + bins_df["start"].astype(int).astype(str)
     )
 
-    if len(df_frags) == len(chr_bins):
-        print("Hi-C mat have the same number of bins as reference, no need to align.")
-        return hic_mat  # No need to align if sizes match
+    keep_idx = bins_df.index.to_numpy(dtype=np.int64)
+    chr_bins = bins_df["bin_label"].tolist()
 
+    return keep_idx, chr_bins
 
-    print(f"Missing bins in Hi-C matrix: {len(chr_bins) - len(df_frags)}")
-    print("Aligning Hi-C matrix to reference bins...")
-
-    # Build bin_id mapping
-    bin_id_to_idx = {bid: i for i, bid in enumerate(df_frags["bin_id"].tolist())}
-    n = len(chr_bins)
-    # Build indices: -1 means missing
-    idxs = np.array([bin_id_to_idx.get(b, -1) for b in chr_bins], dtype=int)
-
-    new_mat = np.zeros((n, n), dtype=hic_mat.dtype)
-    # Find indices present in both
-    mask = idxs != -1
-    idxs_present = idxs[mask]
-
-    # Fill submatrix using advanced indexing
-    # Only for bins present in both reference and hic_mat
-    new_mat[np.ix_(mask, mask)] = hic_mat[np.ix_(idxs_present, idxs_present)]
-    print("Alignment complete.")
-    return new_mat
-
-
-def convert_sparse_to_dense(sparse_file_path: str) -> np.ndarray:
-    """Convert a hicstuff sparse file to a dense symmetric NumPy matrix."""
-    df_sparse = pd.read_csv(sparse_file_path, sep="\t", header=None, dtype=int)
-
-    n = df_sparse.iloc[0, 0]
-    row = df_sparse.iloc[1:, 0].to_numpy()
-    col = df_sparse.iloc[1:, 1].to_numpy()
-    data = df_sparse.iloc[1:, 2].to_numpy()
-
-    coo = sp.coo_matrix((data, (row, col)), shape=(n, n))
-    dense = coo.toarray()
-    return np.maximum(dense, dense.T)  # enforce symmetry
-def get_chr_block_bounds(chr_bins: list[str]) -> list[tuple[int, int, int]]:
+def list_mcool_resolutions(mcool_path: str) -> List[int]:
     """
-    Return chromosome block bounds as a list of:
-        (chr_id, start_idx, end_idx)
-    with end_idx excluded.
-
-    Assumes chr_bins are ordered by chromosome, e.g.
-    ['1:0', '1:5000', ..., '2:0', ...]
+    Return all available resolutions from a multi-resolution cooler file.
     """
-    if not chr_bins:
-        return []
+    if not exists(mcool_path):
+        raise FileNotFoundError(f".mcool file not found: {mcool_path}")
 
-    bounds: list[tuple[int, int, int]] = []
-
-    start = 0
-    current_chr = int(chr_bins[0].split(":")[0])
-
-    for i in range(1, len(chr_bins)):
-        chr_id = int(chr_bins[i].split(":")[0])
-        if chr_id != current_chr:
-            bounds.append((current_chr, start, i))
-            current_chr = chr_id
-            start = i
-
-    bounds.append((current_chr, start, len(chr_bins)))
-    return bounds
+    with h5py.File(mcool_path, "r") as h5:
+        if "resolutions" not in h5:
+            raise ValueError(
+                f"File '{mcool_path}' does not look like a multi-resolution cooler. "
+                "Missing top-level group 'resolutions'."
+            )
+        resolutions = sorted(int(key) for key in h5["resolutions"].keys())
+    return resolutions
 
 
-# ---------------------------- K‑mer indexing --------------------------------
+def choose_hic_plot_limits(
+    mat: np.ndarray,
+    balanced: bool,
+) -> tuple[float | None, float | None, bool]:
+    """
+    Pick sensible plotting parameters for Hi-C matrices.
+
+    Raw matrices:
+        - log scale works well
+        - keep default full dynamic range
+
+    Balanced matrices:
+        - still use log scale, but clip the upper tail using robust percentiles
+          so the matrix does not collapse visually into one flat color
+        - ignore zeros / NaNs when computing limits
+    """
+    finite = mat[np.isfinite(mat)]
+    finite = finite[finite > 0]
+
+    if finite.size == 0:
+        return None, None, True
+
+    if not balanced:
+        return None, None, True
+
+    vmin = float(np.nanpercentile(finite, 5))
+    vmax = float(np.nanpercentile(finite, 99.5))
+
+    if not np.isfinite(vmin) or not np.isfinite(vmax) or vmin <= 0 or vmin >= vmax:
+        return None, None, True
+
+    return vmin, vmax, True
+
+
+def load_hic_matrix_from_mcool(
+    mcool_path: str,
+    bin_size: int,
+    plot: bool = False,
+) -> tuple[np.ndarray, List[str], bool]:
+    """
+    Load one resolution from a .mcool file, detect balancing weights,
+    exclude unwanted chromosomes, and optionally plot the corresponding Hi-C map.
+
+    Returns
+    -------
+    hic_mat : np.ndarray
+        Dense Hi-C matrix at the requested resolution after chromosome filtering.
+    chr_bins : list[str]
+        Bin labels formatted as '<chr_id>:<bin_start>'.
+    is_balanced : bool
+        True if a 'weight' column exists and balanced values were loaded.
+    """
+    available_resolutions = list_mcool_resolutions(mcool_path)
+    if bin_size not in available_resolutions:
+        available_str = ", ".join(format_bp_label(r) for r in available_resolutions)
+        raise ValueError(
+            f"Requested binning '{format_bp_label(bin_size)}' ({bin_size} bp) is not "
+            f"available in '{mcool_path}'. Available resolutions: {available_str}"
+        )
+
+    cooler_uri = f"{mcool_path}::/resolutions/{bin_size}"
+    clr = cooler.Cooler(cooler_uri)
+
+    bins_df = clr.bins()[:]
+    is_balanced = "weight" in bins_df.columns
+
+    if is_balanced:
+        hic_mat = clr.matrix(balance=True, sparse=False)[:]
+    else:
+        hic_mat = clr.matrix(balance=False, sparse=False)[:]
+
+    hic_mat = np.asarray(hic_mat, dtype=np.float64)
+
+    keep_idx, chr_bins = build_cooler_bin_table(
+        clr=clr,
+        excluded_chroms=EXCLUDE_CHR,
+    )
+
+    hic_mat = hic_mat[np.ix_(keep_idx, keep_idx)]
+
+    if hic_mat.shape[0] != len(chr_bins):
+        raise ValueError(
+            "Inconsistent cooler content after chromosome filtering: matrix size does "
+            f"not match number of bins. Matrix shape = {hic_mat.shape}, "
+            f"n_bins = {len(chr_bins)}"
+        )
+
+    if plot:
+        print("Plotting Hi-C map...")
+
+        vmin, vmax, use_log = choose_hic_plot_limits(hic_mat, balanced=is_balanced)
+
+        plot_name = f"hic_map_{format_bp_label(bin_size)}"
+        plot_name += "_balanced" if is_balanced else "_raw"
+
+        plot_path = join(dirname(mcool_path), plot_name)
+
+        plot_hic_map(
+            mat=hic_mat,
+            bins=chr_bins,
+            log_scale=use_log,
+            vmin=vmin if vmin is not None else 0.0,
+            vmax=vmax,
+            title=(
+                f"Hi-C map ({format_bp_label(bin_size)}, "
+                f"{'balanced' if is_balanced else 'raw'})"
+            ),
+            outpath=plot_path,
+            plot_format="pdf",
+        )
+
+        print("Hi-C map saved.")
+
+    return hic_mat, chr_bins, is_balanced
+
 
 def index_genome_kmers(
     genome: "gn.Genome",
     ksize: int
-) -> Dict[int, Dict[str, List[int]]]:
-    """
-    For each chromosome and strand, build a k-mer index mapping k-mer to positions.
-    Returns: {chr_id: {"watson": kmer_dict, "crick": kmer_dict}}
-    """
+) -> Dict[int, Dict[str, Dict[str, List[int]]]]:
     chr_kmer_indices = {}
     for chr_id, chr_sequence in genome.chr_sequences.items():
         watson_seq = str(chr_sequence[0])
         crick_seq = str(chr_sequence[1])
         chr_kmer_indices[chr_id] = {
             "watson": build_kmer_index(watson_seq, ksize),
-            "crick": build_kmer_index(crick_seq, ksize)
+            "crick": build_kmer_index(crick_seq, ksize),
         }
-        pass
     return chr_kmer_indices
 
+
 def index_and_count_all_kmers(
-    genome_kmer_indices: Dict[str, Dict[str, Dict[str, List[int]]]],
+    genome_kmer_indices: Dict[int, Dict[str, Dict[str, List[int]]]],
     kmers: List[str],
     ksize: int,
     bin_size: int,
     genome: "gn.Genome",
     chr_bins: List[str],
     show_progress: bool = True,
-) -> (Dict[str, np.ndarray], np.ndarray):
-    """
-    For each kmer, directly build its binned count vector as we enumerate occurrences.
-    Returns:
-        - kmers_occ: {kmer: np.ndarray[(occurrences, 4)]}
-        - kmers_mat: np.ndarray [n_kmers x n_bins] with binned counts
-    """
+) -> tuple[Dict[str, np.ndarray], np.ndarray]:
     n_kmers = len(kmers)
     n_bins = len(chr_bins)
     kmers_occ = {}
     kmers_mat = np.zeros((n_kmers, n_bins), dtype=np.uint32)
     bin_lookup = map_chr_bins_indices(chr_bins)
 
-    iterable = tqdm(enumerate(kmers), total=n_kmers, desc="Indexing", unit="kmer") if show_progress else enumerate(kmers)
+    iterable = (
+        tqdm(enumerate(kmers), total=n_kmers, desc="Indexing", unit="kmer")
+        if show_progress else enumerate(kmers)
+    )
+
     for i, kmer in iterable:
         kmer_occurrences = []
+
         for chr_id, strand_dict in genome_kmer_indices.items():
-            # Watson
             positions = strand_dict["watson"].get(kmer, [])
             if positions:
                 watson_positions = np.array(positions, dtype=np.uint32)
                 watson_bins = (watson_positions // bin_size) * bin_size
-                # Fill binned counts
+
                 for pos, b_start in zip(watson_positions, watson_bins):
                     col_idx = bin_lookup.get((chr_id, b_start))
                     if col_idx is not None:
                         kmers_mat[i, col_idx] += 1
+
                 watson_rows = np.column_stack((
                     np.full(len(positions), chr_id, dtype=np.uint32),
                     np.zeros(len(positions), dtype=np.uint32),
                     watson_positions,
-                    watson_bins
+                    watson_bins,
                 ))
                 kmer_occurrences.append(watson_rows)
-            # Crick
+
             crick_positions = strand_dict["crick"].get(kmer, [])
             if crick_positions:
                 chr_len = len(genome.chr_sequences[chr_id][1])
                 crick_positions_arr = np.array(crick_positions, dtype=np.uint32)
                 watson_pos = chr_len - crick_positions_arr - ksize
                 crick_bins = (watson_pos // bin_size) * bin_size
+
                 for pos, b_start in zip(watson_pos, crick_bins):
                     col_idx = bin_lookup.get((chr_id, b_start))
                     if col_idx is not None:
                         kmers_mat[i, col_idx] += 1
+
                 crick_rows = np.column_stack((
                     np.full(len(crick_positions), chr_id, dtype=np.uint32),
                     np.ones(len(crick_positions), dtype=np.uint32),
                     crick_positions_arr,
-                    crick_bins
+                    crick_bins,
                 ))
                 kmer_occurrences.append(crick_rows)
+
         if kmer_occurrences:
             kmers_occ[kmer] = np.vstack(kmer_occurrences).astype(np.uint32)
         else:
@@ -260,171 +393,77 @@ def index_and_count_all_kmers(
     return kmers_occ, kmers_mat
 
 
-def build_hic_matrix(
-    sparse_binned_path      : str,
-    fragments_binned_path   : str,
-    bin_size                : int,
-    plot                    : bool = False,
-) -> Tuple[np.ndarray, pd.DataFrame, List[str]]:
-
-    # ---------------------------------------------------------------------
-    # Hi‑C matrix (sparse to dense conversion & optional chromosome exclusion)
-    # ---------------------------------------------------------------------
-    if not exists(sparse_binned_path):
-        raise FileNotFoundError(
-            f"Hi‑C binned matrix not found at {sparse_binned_path}\n"
-            "Create it first with hicstuff rebin."
-        )
-
-    hic_mat = convert_sparse_to_dense(sparse_binned_path)
-    print(f"Dense Hi‑C matrix shape: {hic_mat.shape}")
-
-    df_frags = pd.read_csv(fragments_binned_path, sep="\t")
-    chr_bins = split_chr_in_bins(bin_size)
-
-    if EXCLUDE_CHR:
-        idx_to_remove = df_frags.loc[df_frags["chrom"].isin(EXCLUDE_CHR)].index.to_numpy()
-        if idx_to_remove.size:
-            df_frags.drop(idx_to_remove, inplace=True)
-            keep_mask = ~np.isin(np.arange(hic_mat.shape[0]), idx_to_remove)
-            hic_mat = hic_mat[keep_mask][:, keep_mask]
-            print(f"Excluded chromosomes {EXCLUDE_CHR} → new Hi‑C shape {hic_mat.shape}")
-
-    # Align the Hi-C matrix
-    hic_mat = align_hic_to_bins(hic_mat, df_frags, chr_bins)
-    print(f"Hi‑C matrix aligned to {len(chr_bins)} reference bins, shape: {hic_mat.shape}")
-
-
-    hic_mat = hic_mat.astype(np.uint32)
-
-    print(" done.")
-
-    print(f"Hi‑C matrix ready with shape {hic_mat.shape} and {len(chr_bins)} bins.")
-    if plot:
-        print("Plotting Hi‑C map...")
-        filename = f"hic_map"
-
-        if bin_size % 1_000 == 0:
-            binning_str = f"{bin_size // 1_000}kb"
-        else:
-            binning_str = f"{bin_size}bp"
-
-        filename += f"_{binning_str}"
-        plot_path = join(dirname(sparse_binned_path), f"{filename}")
-
-        plot_hic_map(
-            mat=hic_mat,
-            bins=chr_bins,
-            log_scale=True,
-            title="Hi‑C Map",
-            outpath=plot_path,
-            plot_format="pdf",
-        )
-        print("Hi‑C map saved.")
-
-    return hic_mat, df_frags, chr_bins
-
-
 def kmerize(
-    genome_path             : str,
-    ksize                   : int,
-    binning                 : str,
-    output_dir              : str,
-    sparse_binned_path      : str,
-    fragments_binned_path   : str,
-    force                   : bool = False,
-    plot                    : bool = False,
-    progress                : bool = True,
+    genome_path: str,
+    ksize: int,
+    binning: str,
+    output_dir: str,
+    mcool_path: str,
+    force: bool = False,
+    plot: bool = False,
+    progress: bool = True,
 ) -> None:
     print("Kmerization started")
 
-    # ---------------------------------------------------------------------
-    # Bin size from human‑friendly suffix (e.g. "50k", "1m")
-    # ---------------------------------------------------------------------
-    bininfo = re.match(r"(\d+)([kmb])", binning.lower())
-    if bininfo is None:
-        raise ValueError(f"Cannot parse binning string '{binning}'. Expected e.g. '50k', '1m'.")
-    binorder = {"k": 1_000, "m": 1_000_000, "b": 1_000_000_000}
-    bin_size = int(bininfo.group(1)) * binorder[bininfo.group(2)]
+    bin_size = parse_binning_to_bp(binning)
 
     print(f"Genome path   : {genome_path}")
-    print(f"K‑mer size    : {ksize}")
+    print(f"Multi-cooler  : {mcool_path}")
+    print(f"K-mer size    : {ksize}")
     print(f"Bin size      : {bin_size} bp")
 
-    # ----------------------------------------------------------------------
-    # Genome preparation (using genomatch Genome class)
-    # ----------------------------------------------------------------------
     genome_name = genome_path.rsplit("/", 1)[-1].split(".")[0]
     genome = gn.Genome(fasta_path=genome_path, binsize=bin_size)
     print(f"Genome '{genome_name}' loaded with {len(genome.chr_sequences)} chromosomes.")
 
-    # ---------------------------------------------------------------------
-    # K‑mer list
-    # ---------------------------------------------------------------------
     full_kmers_list = generate_kmers(ksize, "acgt")
     full_kmers_list.sort()
-    # kmers_list = kmers_list[:100]
     print(f"Total kmers   : 4 ** {ksize} = {len(full_kmers_list):,}")
 
-    # ---------------------------------------------------------------------
-    # Output preparation
-    # ---------------------------------------------------------------------
+    os.makedirs(output_dir, exist_ok=True)
     kmerus_path = join(output_dir, f"{genome_name}_kmerus_k{ksize}_{bin_size}bp.npz")
     if exists(kmerus_path) and not force:
         print(f"Kmerus already exists at {kmerus_path}. Use --force to overwrite.")
-        print(" done.")
         return
 
     if exists(kmerus_path) and force:
-        print(f"Overwriting existing kmerus at {kmerus_path}…")
+        print(f"Overwriting existing kmerus at {kmerus_path}...")
     else:
-        print(f"No existing kmerus found at {kmerus_path}, proceeding with kmerization…")
-    # ---------------------------------------------------------------------
-    # Hi‑C matrix preparation (sparse to dense conversion, alignment, normalisation)
-    # ---------------------------------------------------------------------
-    hic_mat_i32, df_frags, chr_bins = build_hic_matrix(
-        sparse_binned_path=sparse_binned_path,
-        fragments_binned_path=fragments_binned_path,
+        print(f"No existing kmerus found at {kmerus_path}, proceeding...")
+
+    hic_mat, chr_bins, is_balanced = load_hic_matrix_from_mcool(
+        mcool_path=mcool_path,
         bin_size=bin_size,
-        plot=plot
+        plot=plot,
     )
-    print(f"Bins per genome: {len(chr_bins)}")
+    print(
+        f"Hi-C matrix ready with shape {hic_mat.shape} and {len(chr_bins)} bins "
+        f"({'balanced' if is_balanced else 'raw'})"
+    )
 
-
-    # ---------------------------------------------------------------------
-    # Indexing & counting
-    # ---------------------------------------------------------------------
-    # 1. Build the genome-wide k-mer index (single scan per chromosome)
-    print("Indexing genome k-mers…", end="", flush=True)
+    print("Indexing genome k-mers...", end="", flush=True)
     genome_kmer_index = index_genome_kmers(genome, ksize)
     print(" done.")
 
-    # 2. Index and count in one go!
-    print("Indexing and counting all k-mers for each chromosome bin…", end="", flush=True)
-    kmers_index, kmers_mat_i32 = index_and_count_all_kmers(
+    print("Indexing and counting all k-mers for each chromosome bin...", end="", flush=True)
+    kmers_index, kmers_mat = index_and_count_all_kmers(
         genome_kmer_indices=genome_kmer_index,
         kmers=full_kmers_list,
         ksize=ksize,
         bin_size=bin_size,
         genome=genome,
         chr_bins=chr_bins,
-        show_progress=progress
+        show_progress=progress,
     )
     print(" done.")
 
-
-    print(f"Total kmers with occurrences: {len(kmers_index):,}")
-    print(" done.")
-
-    # ---------------------------------------------------------------------
-    # Save NPZ
-    # ---------------------------------------------------------------------
-    print(f"Saving results to {kmerus_path}…", end="", flush=True)
+    print(f"Saving results to {kmerus_path}...", end="", flush=True)
     np.savez_compressed(
         kmerus_path,
-        **kmers_index,  # each key = kmer, value = (occ, 4) ndarray
-        matrix=kmers_mat_i32,
-        hic=hic_mat_i32,
+        **kmers_index,
+        matrix=kmers_mat,
+        hic=hic_mat,
+        chr_bins=chr_bins
     )
-
-    print(f"Kmerization on the {genome_name} genome finished")
+    print(" done.")
+    print(f"Kmerization on genome '{genome_name}' finished")
