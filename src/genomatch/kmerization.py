@@ -10,7 +10,6 @@ from typing import Tuple
 import numpy as np
 import pandas as pd
 import scipy.sparse as sp
-from scipy.ndimage import gaussian_filter
 from tqdm import tqdm
 
 import genomatch.classes.genome as gn
@@ -172,66 +171,6 @@ def get_chr_block_bounds(chr_bins: list[str]) -> list[tuple[int, int, int]]:
     return bounds
 
 
-def smooth_hic_block_ignore_zeros(block: np.ndarray, sigma: float) -> np.ndarray:
-    """
-    Gaussian smoothing inside one block, while avoiding dilution by zeros.
-    """
-    if sigma <= 0.0 or block.size == 0:
-        return block.astype(np.float32, copy=True)
-
-    block_f = block.astype(np.float32, copy=False)
-    valid = (block_f > 0).astype(np.float32)
-
-    blurred_num = gaussian_filter(block_f, sigma=sigma, mode="constant", cval=0.0)
-    blurred_den = gaussian_filter(valid,   sigma=sigma, mode="constant", cval=0.0)
-
-    out = np.divide(
-        blurred_num,
-        blurred_den,
-        out=np.zeros_like(blurred_num, dtype=np.float32),
-        where=blurred_den > 0
-    )
-    return out
-
-
-def smooth_hic_by_chr_blocks(
-    hic_mat: np.ndarray,
-    chr_bins: list[str],
-    sigma: float,
-    dtype: np.dtype = np.float32,
-) -> np.ndarray:
-    """
-    Smooth a Hi-C matrix block-by-block (chromosome x chromosome) using the
-    same sigma for every block, while respecting chromosome boundaries.
-    """
-    n = hic_mat.shape[0]
-
-    if hic_mat.shape[0] != hic_mat.shape[1]:
-        raise ValueError("hic_mat must be square.")
-    if len(chr_bins) != n:
-        raise ValueError("len(chr_bins) must match hic_mat shape.")
-
-    bounds = get_chr_block_bounds(chr_bins)
-    out = np.zeros((n, n), dtype=dtype)
-
-    for i, (_, a0, a1) in enumerate(bounds):
-        for j in range(i, len(bounds)):
-            _, b0, b1 = bounds[j]
-            block = hic_mat[a0:a1, b0:b1]
-
-            if sigma > 0.0 and np.any(block > 0):
-                block_smoothed = smooth_hic_block_ignore_zeros(block, sigma=sigma)
-            else:
-                block_smoothed = block.astype(dtype, copy=False)
-
-            out[a0:a1, b0:b1] = block_smoothed
-
-            if i != j:
-                out[b0:b1, a0:a1] = block_smoothed.T
-
-    return out
-
-
 # ---------------------------- K‑mer indexing --------------------------------
 
 def index_genome_kmers(
@@ -326,7 +265,6 @@ def build_hic_matrix(
     fragments_binned_path   : str,
     bin_size                : int,
     plot                    : bool = False,
-    smooth_sigma            : float | None = 1.0,
 ) -> Tuple[np.ndarray, pd.DataFrame, List[str]]:
 
     # ---------------------------------------------------------------------
@@ -356,15 +294,8 @@ def build_hic_matrix(
     hic_mat = align_hic_to_bins(hic_mat, df_frags, chr_bins)
     print(f"Hi‑C matrix aligned to {len(chr_bins)} reference bins, shape: {hic_mat.shape}")
 
-    if smooth_sigma is not None and smooth_sigma > 0.0:
-        hic_mat = smooth_hic_by_chr_blocks(
-            hic_mat=hic_mat,
-            chr_bins=chr_bins,
-            sigma=smooth_sigma,
-            dtype=np.float32,
-        )
-    else:
-        hic_mat = hic_mat.astype(np.uint32)
+
+    hic_mat = hic_mat.astype(np.uint32)
 
     print(" done.")
 
@@ -379,11 +310,6 @@ def build_hic_matrix(
             binning_str = f"{bin_size}bp"
 
         filename += f"_{binning_str}"
-        if smooth_sigma is not None and smooth_sigma > 0.0:
-            sigma_str = str(smooth_sigma).replace(".", "p")
-            filename += f"_smoothing_sigma_{sigma_str}"
-        else:
-            filename += f"_no_smoothing"
         plot_path = join(dirname(sparse_binned_path), f"{filename}")
 
         plot_hic_map(
@@ -406,7 +332,6 @@ def kmerize(
     output_dir              : str,
     sparse_binned_path      : str,
     fragments_binned_path   : str,
-    gaussian_blur_sigma     : float | None =  None,
     force                   : bool = False,
     plot                    : bool = False,
     progress                : bool = True,
@@ -461,7 +386,6 @@ def kmerize(
         sparse_binned_path=sparse_binned_path,
         fragments_binned_path=fragments_binned_path,
         bin_size=bin_size,
-        smooth_sigma=gaussian_blur_sigma,
         plot=plot
     )
     print(f"Bins per genome: {len(chr_bins)}")

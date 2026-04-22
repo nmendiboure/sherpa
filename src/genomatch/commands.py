@@ -599,7 +599,6 @@ class Extract(AbstractCommand):
             do_random=random
         )
 
-
 class Kmerize(AbstractCommand):
     """
     Create an Index for each possible k-mer.
@@ -610,8 +609,7 @@ class Kmerize(AbstractCommand):
     in a fixed size bin.
 
     Usage:
-        kmerize -b BINNING  -f FRAGS -g GENOME  -k KSIZE -o OUTPUT -s SPARSE
-        [-F] [--gaussian-blur SIGMA] [--plot-hic]
+        kmerize -b BINNING  -f FRAGS -g GENOME  -k KSIZE -o OUTPUT -s SPARSE [-F] [--plot-hic]
 
     Arguments:
         -b BINNING, --binning BINNING               Rebin the Hi-C sparse matrix.
@@ -632,16 +630,11 @@ class Kmerize(AbstractCommand):
     Options:
         -F, --force                                 Force the overwrite of the output file [default: False]
 
-        -G SIGMA, --gaussian-blur SIGMA             Apply a gaussian blur to the Hi-C map [default : 0.]
-
         --plot-hic                                  Plot the HiC map used [default: False]
 
     """
 
     def execute(self):
-        blur = self.args.get("--gaussian-blur")
-        sigma = None if blur in (None, "0", "0.", "0.0") else float(blur)
-
         km.kmerize(
             genome_path=self.args["--genome"],
             sparse_binned_path=self.args["--sparse"],
@@ -649,7 +642,6 @@ class Kmerize(AbstractCommand):
             ksize=int(self.args["--ksize"]),
             force=self.args["--force"],
             binning=self.args["--binning"],
-            gaussian_blur_sigma=sigma,
             plot=self.args["--plot-hic"],
             output_dir=self.args["--output"],
         )
@@ -813,7 +805,6 @@ class Profile(AbstractCommand):
         print(f"[CMD] :: [DONE ] : Profiling completed. Stats saved to {join(path_to_batch, 'profiler.stats')}")
         print(f"[CMD] :: [TIPS ] : Use 'snakeviz or tuna {join(path_to_batch, 'profiler.stats')}' to visualize the profiling results.")
 
-
 class Rename(AbstractCommand):
     """
     Rename all the simulation directories in a batch directory
@@ -888,7 +879,6 @@ class Rename(AbstractCommand):
         df.to_csv(params_file, sep="\t", index=False)
 
         print(f"[CMD] :: [DONE ] : Renamed {len(old_to_new_uid)} simulations.")
-
 
 class Run(AbstractCommand):
     """
