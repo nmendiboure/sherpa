@@ -264,6 +264,7 @@ def load_hic_matrix_from_mcool(
         hic_mat = clr.matrix(balance=False, sparse=False)[:]
 
     hic_mat = np.asarray(hic_mat, dtype=np.float64)
+    np.nan_to_num(hic_mat, nan=0.0, copy=False)
 
     keep_idx, chr_bins = build_cooler_bin_table(
         clr=clr,
