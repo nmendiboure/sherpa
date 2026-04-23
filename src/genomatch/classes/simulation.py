@@ -113,7 +113,7 @@ class Simu:
         # ------------------------------------------------------------------
         # Identity / execution context
         # ------------------------------------------------------------------
-        self.uid: int = int(uid)
+        self.uid: str = str(uid)
         self.rank: int = int(rank)
         self.verbose: bool = bool(verbose)
         self.cell_id: int = int(cell_id)
@@ -362,12 +362,10 @@ class Simu:
         if "force_seed" in parameters:
             self.seed = parameters["force_seed"]
         else:
-            seed0 = parameters["seed_zero"]
-            self.seed = seed0 + self.uid + self.cell_id
-            # clamp to valid uint32 range [0, 2**32 - 1]
-            # note: "% 2**32 - 1" would be parsed as "(% 2**32) - 1" in Python,
-            # yielding seeds in [-1, 2**32 - 2] and crashing np.random.seed(-1).
-            self.seed = self.seed % 2**32
+            import genomatch.utils as _ut
+            seed0 = int(parameters["seed_zero"])
+            uid_int = _ut.uid_to_seed_int(self.uid)
+            self.seed = (seed0 + uid_int + self.cell_id) % 2**32
 
         np.random.seed(self.seed)
         random.seed(self.seed)

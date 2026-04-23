@@ -256,7 +256,7 @@ def process_single_uid(
     # =====================================================================
     # PARAMETERS
     # =====================================================================
-    p_row = df_params.loc[df_params["uid"].astype(int) == int(uid)]
+    p_row = df_params.loc[df_params["uid"].astype(str) == str(uid)]
     if p_row.empty:
         return uid, {}
 
@@ -825,7 +825,7 @@ def compute_stats_summary(
             try:
                 uid_out, rec = fut.result()
                 if rec:
-                    records[int(uid_out)] = rec
+                    records[str(uid_out)] = rec
             except Exception as e:
                 print(f"[STATS] WARNING: uid failed: {e}", flush=True)
 

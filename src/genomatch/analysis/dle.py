@@ -208,10 +208,10 @@ def plot_profiles(
     y_pos = 0.90
     line_h = 0.08
     for i in range(top_n):
-        uid_i = int(uids[i]) if not pd.isna(uids[i]) else -1
+        uid_i = str(uids[i]) if not pd.isna(uids[i]) else "n/a"
         n_i = int(n_pass[i]) if not pd.isna(n_pass[i]) else -1
         s_i = float(score_pts_sum[i]) if not pd.isna(score_pts_sum[i]) else float("nan")
-        ax_text.text(0.0, y_pos - i * line_h, f"{uid_i:<8} n={n_i} s={s_i:.3f}",
+        ax_text.text(0.0, y_pos - i * line_h, f"{uid_i:<16} n={n_i} s={s_i:.3f}",
                      fontsize=11, color=colors[i], va="top", ha="left", family="monospace")
 
     plt.tight_layout()
@@ -249,7 +249,7 @@ def _process_one_dle(
     pvals = _safe_param_row(df_params, uid, param_cols)
     record: Dict[str, Any] = {
         **pvals,
-        "uid": int(uid),
+        "uid": str(uid),
         "n_pass": int(res.n_pass),  # diagnostic
         **res.scores,               # includes pts_sum, wasserstein
     }
@@ -258,8 +258,8 @@ def _process_one_dle(
     return uid, record, valid, ecdf_sim
 
 
-def _safe_param_row(df_params: pd.DataFrame, uid: int, cols: List[str]) -> Dict[str, float]:
-    row = df_params.loc[df_params["uid"].astype(int) == int(uid), cols]
+def _safe_param_row(df_params: pd.DataFrame, uid: str, cols: List[str]) -> Dict[str, float]:
+    row = df_params.loc[df_params["uid"].astype(str) == str(uid), cols]
     if row.empty:
         return {c: np.nan for c in cols}
     return {c: float(row.iloc[0][c]) for c in cols}
@@ -328,8 +328,8 @@ def main(
         for f in tqdm(as_completed(futs), total=len(futs), desc="[DLE Calibration]", ncols=120, colour="blue"):
             uid, rec, valid, ecdf = f.result()
             if valid:
-                results[int(uid)] = rec
-                ecdfs[int(uid)] = ecdf
+                results[str(uid)] = rec
+                ecdfs[str(uid)] = ecdf
                 n_valid += 1
 
     if n_valid == 0:

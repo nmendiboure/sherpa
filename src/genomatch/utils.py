@@ -16,8 +16,14 @@ from collections import defaultdict
 from os.path import isdir, isfile, join
 from typing import Dict, Tuple, List, Any, Optional, Iterable
 
+import re
 import numpy as np
 import pandas as pd
+
+_UID_DIR_RE = re.compile(r'^[0-9a-f]+$')
+
+def _is_uid_dir(name: str) -> bool:
+    return bool(_UID_DIR_RE.match(name))
 import yaml
 from Bio import SeqIO
 from Bio.Seq import Seq
@@ -321,13 +327,13 @@ def extract_sub_batch(
         uid_list = df["uid"].head(size).tolist()
 
     elif do_random:
-        all_dirs = [entry.name for entry in os.scandir(batch_dir) if entry.is_dir() and entry.name.isdigit()]
+        all_dirs = [entry.name for entry in os.scandir(batch_dir) if entry.is_dir() and _is_uid_dir(entry.name)]
         if len(all_dirs) < size:
             raise ValueError(f"Batch directory contains only {len(all_dirs)} simulations, cannot extract {size}.")
         uid_list = list(np.random.choice(all_dirs, size=size, replace=False))
 
     else:
-        all_dirs = [entry.name for entry in os.scandir(batch_dir) if entry.is_dir() and entry.name.isdigit()]
+        all_dirs = [entry.name for entry in os.scandir(batch_dir) if entry.is_dir() and _is_uid_dir(entry.name)]
         print(f"[UTL] :: [WARN ] : Taking the {size} first simulation directories")
         if len(all_dirs) < size:
             raise ValueError(f"Batch directory contains only {len(all_dirs)} simulations, cannot extract {size}.")
@@ -341,27 +347,39 @@ def extract_sub_batch(
         shutil.copytree(src_dir, dst_dir)
         n_copied += 1
 
-    sub_df = original_df[original_df["uid"].isin([int(uid) for uid in uid_list])]
+    sub_df = original_df[original_df["uid"].astype(str).isin([str(uid) for uid in uid_list])]
     sub_df.to_csv(join(outdir, "parameters_space.tsv"), sep="\t", index=False)
     shutil.copy(original_yaml, join(outdir, "config.yaml"))
 
     print(f"[UTL] :: [DONE ] : Extracted {n_copied} simulations to {outdir}")
 
 
-def get_unique_hashuid(data: dict, size: int = 15, used: set = None) -> int:
+def get_unique_hashuid(data: dict, size: int = 16, used: set = None) -> str:
+    """Return a hex string UID of `size` characters derived from `data`.
+
+    `size` is the number of hex characters (default 16 = 64 bits of entropy).
+    The parameter `force_seed` is excluded from the hash.
+    If `used` is provided, the UID is guaranteed unique within that set.
+    """
     exclude = ["force_seed"]
     data_string = "".join(sorted(f"{k}:{v}" for k, v in data.items() if k not in exclude))
-    hash_int = int(hashlib.sha256(data_string.encode()).hexdigest(), 16)
-    uid = hash_int % 10 ** size
+    uid = hashlib.sha256(data_string.encode()).hexdigest()[:size]
 
     if used is not None:
         while uid in used:
-            # Regenerate with a small perturbation
             data_string += "_"
-            hash_int = int(hashlib.sha256(data_string.encode()).hexdigest(), 16)
-            uid = hash_int % 10 ** size
+            uid = hashlib.sha256(data_string.encode()).hexdigest()[:size]
         used.add(uid)
     return uid
+
+
+def uid_to_seed_int(uid: str) -> int:
+    """Convert a hex UID string to a uint32 seed component.
+
+    Takes the first 8 hex characters (32 bits) of the UID, giving a value in
+    [0, 2^32 - 1] that can be combined with seed_zero and cell_id.
+    """
+    return int(uid[:8], 16)
 
 
 def is_debug(debug_module_name: str = "pydevd") -> bool:
@@ -474,8 +492,8 @@ def merge_simulations(
                         yaml_file = entry.path
                     elif name == "parameters_space.tsv" and params_file is None:
                         params_file = entry.path
-                elif entry.is_dir() and name.isdigit():
-                    avail_uids.add(int(name))
+                elif entry.is_dir() and _is_uid_dir(name):
+                    avail_uids.add(name)
 
         if not params_file:
             raise FileNotFoundError(f"No parameters_space.tsv found in {batch}")
@@ -486,7 +504,7 @@ def merge_simulations(
         df_params = pd.read_csv(params_file, sep='\t')
         df_params['uid'] = df_params['uid'].apply(safe_uid_conversion)
         df_params.dropna(subset=['uid'], inplace=True)
-        df_params['uid'] = df_params['uid'].astype(int)
+        df_params['uid'] = df_params['uid'].astype(str)
 
         all_uids = set(df_params['uid'])
         valid_uids = sorted(all_uids & avail_uids)

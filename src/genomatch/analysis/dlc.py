@@ -358,7 +358,7 @@ def plot_simu_vs_exp_for_top(
 ) -> None:
 
     df_top = df_fit.head(int(top_n)).copy()
-    mat_dict_crosslinks: Dict[int, np.ndarray] = {int(uid): mat[donor_name] for uid, mat in mat_dlc_dict.items()}
+    mat_dict_crosslinks: Dict[str, np.ndarray] = {str(uid): mat[donor_name] for uid, mat in mat_dlc_dict.items()}
     scores_plot_dir = os.path.join(output_dir, "scores_plots")
     os.makedirs(scores_plot_dir, exist_ok=True)
 
@@ -592,11 +592,11 @@ def plot_profiles(
     y_pos = 0.90
     line_h = 0.08
     for i in range(top_n):
-        uid_i = int(uids[i]) if not pd.isna(uids[i]) else -1
+        uid_i = str(uids[i]) if not pd.isna(uids[i]) else "n/a"
         n_i = int(n_pass[i]) if not pd.isna(n_pass[i]) else -1
         s_i = float(score_pts_sum[i]) if not pd.isna(score_pts_sum[i]) else float("nan")
         ax_text.text(
-            0.0, y_pos - i * line_h, f"{uid_i:<8} pts={n_i} St={s_i:.3f}",
+            0.0, y_pos - i * line_h, f"{uid_i:<16} pts={n_i} St={s_i:.3f}",
             fontsize=11, color=colors[i], va="top", ha="left", family="monospace"
         )
 
@@ -678,7 +678,7 @@ def _process_one(
 
         record: Dict[str, Any] = {
             **pvals,
-            "uid": int(uid),
+            "uid": str(uid),
             "crosslinker": int(xc),
             "fit_func": fit.kind,
             "fit_mse": float(fit.mse),

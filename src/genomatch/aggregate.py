@@ -702,7 +702,7 @@ def main(
         plots_list: List of plots to generate
         verbose: Print progress information
     """
-    uid: int = int(os.path.basename(simu_dir))
+    uid: str = str(os.path.basename(simu_dir))
     start_time = time.time()
 
     print(f"[AGG] :: [START] : {uid} Running aggregation", flush=True)

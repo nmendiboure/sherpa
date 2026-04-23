@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from functools import partial
@@ -199,11 +200,11 @@ def scan_batch_dir(batch_dir: Path) -> Tuple[str, str, List[int]]:
     -------
     params_path : str
     yaml_path   : str
-    avail_uids  : list[int]
+    avail_uids  : list[str]
     """
     params_path: Optional[str] = None
     yaml_path: Optional[str] = None
-    avail_uids: List[int] = []
+    avail_uids: List[str] = []
 
     with os.scandir(batch_dir) as it:
         for entry in it:
@@ -212,8 +213,8 @@ def scan_batch_dir(batch_dir: Path) -> Tuple[str, str, List[int]]:
                     params_path = entry.path
                 elif entry.name.endswith(".yaml") and yaml_path is None:
                     yaml_path = entry.path
-            elif entry.is_dir() and entry.name.isdigit():
-                avail_uids.append(int(entry.name))
+            elif entry.is_dir() and re.fullmatch(r'[0-9a-f]+', entry.name):
+                avail_uids.append(entry.name)
 
     if not params_path:
         raise FileNotFoundError(f"No 'parameters_space.tsv' found in {batch_dir}")
@@ -225,7 +226,7 @@ def scan_batch_dir(batch_dir: Path) -> Tuple[str, str, List[int]]:
 
 
 def load_simulation(
-    uid: int,
+    uid: str,
     batch_dir: str | Path,
     filament: str,
     donors: Sequence[str] | None = None,
@@ -458,8 +459,8 @@ def load(
     # Load parameter file & YAML
     # ---------------------------
     print("[STEP 2] Loading parameter space and YAML config…")
-    df_params = pd.read_csv(params_path, sep="\t")
-    all_uids = df_params["uid"].astype(int).tolist()
+    df_params = pd.read_csv(params_path, sep="\t", dtype={"uid": str})
+    all_uids = df_params["uid"].astype(str).tolist()
     missing = len(set(all_uids) - set(avail_uids))
     print(f"Found {len(avail_uids)}/{len(all_uids)} simulations (missing {missing})")
 
@@ -472,7 +473,7 @@ def load(
     donors       = [don["name"] for don in yaml_cfg.get("donors", [])]
 
     # Use only actually available UIDs
-    sim_ids: List[int] = sorted(avail_uids)
+    sim_ids: List[str] = sorted(avail_uids)
     if not sim_ids:
         raise RuntimeError(f"No simulation subdirectories found in {batch_dir}")
 
