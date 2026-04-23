@@ -266,7 +266,7 @@ def compute_median_ecdf_by_bin(
     out: Dict[int, np.ndarray] = {}
 
     for idx, grp in df_bins.groupby("bin_index", observed=True):
-        indices = [uid_to_row[uid] for uid in grp["uid"].astype(int) if uid in uid_to_row]
+        indices = [uid_to_row[uid] for uid in grp["uid"].astype(str) if uid in uid_to_row]
         if not indices:
             continue
         mat_bin = ecdf_mat[indices, :]
@@ -908,7 +908,7 @@ def compute_delta_tfractions_per_uid(
         return pd.DataFrame(columns=["uid"])
 
     df = df_t_a.merge(df_t_b, on="uid", how="inner", suffixes=("_a", "_b"))
-    out = pd.DataFrame({"uid": df["uid"].to_numpy(dtype=int)})
+    out = pd.DataFrame({"uid": df["uid"].astype(str).to_numpy()})
 
     for f in fractions:
         t_col = _tcol_from_fraction(float(f))
@@ -1156,7 +1156,7 @@ def run_univariate_ecdf_analysis(
                 print(f"[DELTA]   Param '{param}' not in df_params, skipping.")
                 continue
 
-            used_uids_delta = df_merge["uid"].astype(int).to_list()
+            used_uids_delta = df_merge["uid"].astype(str).to_list()
 
             df_bins, bins = make_param_quantile_bins(
                 df_params=df_params_filtered,

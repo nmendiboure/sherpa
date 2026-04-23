@@ -38,6 +38,9 @@ ERROR = 4
 
 
 
+_UID_IGNORE_KEYS = {"n_cells", "seed_zero", "capture_every", "force_seed", "ksize", "binning"}
+
+
 def _sanitize_param(k, v):
     if k in ut.DF_PARAMS.index:
         if ut.DF_PARAMS.loc[k, "type"] == "int":
@@ -135,7 +138,7 @@ def _sobol_grid_sampling(
         full_params = {k: _sanitize_param(k, v) for k, v in full_params.items()}
 
         sub_dict = {k: v for k, v in full_params.items() if k not in ignore_keys}
-        uid = ut.get_unique_hashuid(sub_dict, 24)
+        uid = ut.get_unique_hashuid(sub_dict)
 
         if uid in set_of_uid:
             n_duplicates += 1
@@ -255,14 +258,7 @@ def create_dataset(
     param_values = list(variable_params.values())
 
     n_full = int(np.prod([len(v) for v in param_values]))
-    ignore_keys = {
-        "n_cells",
-        "seed_zero",
-        "capture_every",
-        "force_seed",
-        "ksize",
-        "binning",
-    }
+    ignore_keys = _UID_IGNORE_KEYS
 
     print(f"[CMD] :: [INFO ] : Found {len(param_keys)} variable parameters")
     print(f"[CMD] :: [INFO ] : Full factorial size would be: {n_full}")
@@ -270,7 +266,7 @@ def create_dataset(
     # ----------------------------------
     # Exclusion: hash existing parameter sets (without ignore_keys)
     # ----------------------------------
-    set_of_uid: set[int] = set()
+    set_of_uid: set[str] = set()
     margin_points = 0
     if df_existing_params is not None and not df_existing_params.empty:
         margin_points = len(df_existing_params)
@@ -288,13 +284,16 @@ def create_dataset(
 
         print("[CMD] :: [INFO ] : Excluding already-run parameter sets")
 
-        for _, row in df_existing_params.iterrows():
-            uid_dict = {
-                k: _sanitize_param(k, row[k])
-                for k in row.index if k not in ignore_keys
-            }
-            uid = ut.get_unique_hashuid(uid_dict, 24)
-            set_of_uid.add(uid)
+        if "uid" in df_existing_params.columns:
+            set_of_uid = set(df_existing_params["uid"].tolist())
+        else:
+            for _, row in df_existing_params.iterrows():
+                uid_dict = {
+                    k: _sanitize_param(k, row[k])
+                    for k in row.index if k not in ignore_keys and k != "uid"
+                }
+                uid = ut.get_unique_hashuid(uid_dict)
+                set_of_uid.add(uid)
 
         print(f"[CMD] :: [INFO ] : Exclusion set built with {len(set_of_uid)} entries")
 
@@ -318,7 +317,7 @@ def create_dataset(
 
             new_params = {k: _sanitize_param(k, v) for k, v in new_params.items()}
             sub_dict = {k: v for k, v in new_params.items() if k not in ignore_keys}
-            uid = ut.get_unique_hashuid(sub_dict, 24)
+            uid = ut.get_unique_hashuid(sub_dict)
 
             if uid in set_of_uid:
                 continue
@@ -351,7 +350,7 @@ def create_dataset(
             new_params = {k: _sanitize_param(k, v) for k, v in new_params.items()}
 
             sub_dict = {k: v for k, v in new_params.items() if k not in ignore_keys}
-            uid = ut.get_unique_hashuid(sub_dict, 24)
+            uid = ut.get_unique_hashuid(sub_dict)
 
             if uid in set_of_uid:
                 continue
@@ -752,7 +751,8 @@ class Profile(AbstractCommand):
         cells_to_plots = np.array([])
 
         params = list_datasets[0]["parameters"]
-        list_hash = [ut.get_unique_hashuid(data=params)]
+        sub_params = {k: v for k, v in params.items() if k not in _UID_IGNORE_KEYS}
+        list_hash = [ut.get_unique_hashuid(data=sub_params)]
         rows = [{"uid": list_hash[0], **params}]
 
         df_datasets: pd.DataFrame = pd.DataFrame(rows)
@@ -834,12 +834,13 @@ class Rename(AbstractCommand):
         batch_dir = self.args["--batch"]
 
         # --- List directories and find parameters_space.tsv ---
+        _hex_re = re.compile(r'^[0-9a-f]+$')
         sim_dirs = []
         params_file = None
         for entry in os.scandir(batch_dir):
             name = entry.name
-            if entry.is_dir() and name.isdigit():
-                sim_dirs.append(np.int64(name))
+            if entry.is_dir() and _hex_re.match(name):
+                sim_dirs.append(name)
             elif name == "parameters_space.tsv":
                 params_file = entry.path
 
@@ -847,17 +848,15 @@ class Rename(AbstractCommand):
             raise FileNotFoundError(f"No parameters_space.tsv found in {batch_dir}")
 
         # --- Load parameter file ---
-        df = pd.read_csv(params_file, sep="\t")
+        df = pd.read_csv(params_file, sep="\t", dtype={"uid": str})
         df = df[df["uid"].isin(sim_dirs)]
-        df.uid = df.uid.astype(np.int64)
 
-        used_uids = set()
-        old_to_new_uid = {}
+        used_uids: set[str] = set()
+        old_to_new_uid: dict[str, str] = {}
 
         for row in df.itertuples(index=False):
-            old_uid = getattr(row, "uid")
-            params = row._asdict()
-            del params["uid"]
+            old_uid = str(getattr(row, "uid"))
+            params = {k: v for k, v in row._asdict().items() if k != "uid"}
             new_uid = ut.get_unique_hashuid(params, size, used_uids)
             old_to_new_uid[old_uid] = new_uid
 
@@ -990,7 +989,7 @@ class Run(AbstractCommand):
         for p in existing_df_paths:
             if not exists(p):
                 raise FileNotFoundError(f"--existing file not found: {p}")
-            existing_df_list.append(pd.read_csv(p, sep="\t", index_col=0))
+            existing_df_list.append(pd.read_csv(p, sep="\t", dtype={"uid": str}))
 
         existing_df = pd.concat(existing_df_list, ignore_index=True) if existing_df_list else None
 
@@ -1038,12 +1037,13 @@ class Run(AbstractCommand):
             print(f"[CMD] :: [INFO ] : {n_cells_to_plot} individual trajectories to plot : {cells_to_plots}", flush=True)
             print(f"[CMD] :: [INFO ] : {SIZE} available cores", flush=True)
 
-            list_hash: list[int] = []
+            list_hash: list[str] = []
             rows: list[dict[str, Any]] = []
             used_uids: set[int] = set()
             for i in range(n_datasets):
                 params = list_datasets[i]["parameters"]
-                uid = ut.get_unique_hashuid(data=params, used=used_uids)
+                sub_params = {k: v for k, v in params.items() if k not in _UID_IGNORE_KEYS}
+                uid = ut.get_unique_hashuid(data=sub_params, used=used_uids)
                 list_hash.append(uid)
                 row = {"uid": uid, **params}
                 rows.append(row)

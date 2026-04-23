@@ -54,7 +54,7 @@ def _infer_filament_and_records_dir(subbatch: Path) -> Tuple[Optional[str], Opti
     Given a sub-batch directory, find the single simulation UID dir and records/ path.
     Infer filament name by looking for *_summary_stats.tsv in records.
     """
-    uid_dirs = [d for d in subbatch.iterdir() if d.is_dir() and d.name.isdigit()]
+    uid_dirs = [d for d in subbatch.iterdir() if d.is_dir() and re.fullmatch(r'[0-9a-f]+', d.name)]
     if not uid_dirs:
         return None, None
     sim_dir = sorted(uid_dirs)[0]

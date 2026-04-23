@@ -764,6 +764,10 @@ def plot_period_histogram(
     height: int = 12,
     dpi: int = 96,
 ) -> None:
+
+    if mat.size == 0 or not np.isfinite(mat).any():
+        return
+
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
 
     # Time conversion if needed
