@@ -96,11 +96,14 @@ class Donor:
 
         if self.chr != candidate.donor_chr:
             return False
+
         if self.strand != candidate.donor_strand:
             return False
+
         if candidate.donor_bin not in self.bins:
             return False
-        if candidate.donor_start not in self.positions:
+
+        if candidate.donor_start < self.start or candidate.donor_start > self.end:
             return False
 
         return True
