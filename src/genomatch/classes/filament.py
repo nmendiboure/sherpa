@@ -779,6 +779,7 @@ class Filament:
             donor_start=donor_start,
             donor_end=fragment.donor_end,
             donor_bin=fragment.donor_bin,
+            donor_bin_idx=fragment.donor_bin_idx,
             donor_name=fragment.donor_name,
         )
 
@@ -1000,37 +1001,39 @@ class Filament:
         s = fragment.start
         donor_start = fragment.donor_start
 
-        obstacles = []
+        best_type = "0"
+        best_pos = 0
+        best_start = 0
 
         # --- Obstacle 1: RDH54 protein ---
-        if self.rdh54_3_prime_array.size > 0:
-            rdh_hits = self.rdh54_3_prime_array[self.rdh54_3_prime_array <= s]
-            if rdh_hits.size > 0:
-                pos = rdh_hits.max()
-                obstacles.append(("rdh54", pos, pos + 1))  # start D-loop right after
+        arr = self.rdh54_3_prime_array
+        if arr.size > 0:
+            idx = int(np.searchsorted(arr, s, side="right")) - 1
+            if idx >= 0:
+                pos = int(arr[idx])
+                best_type = "rdh54"
+                best_pos = pos
+                best_start = pos + 1
 
-        # --- Obstacle 2: Pre-existing D-loops ---
-        dloop_hits = [dlp.end for dlp in self.dloops.values() if dlp.end <= s]
-        if dloop_hits:
-            pos = max(dloop_hits)
-            obstacles.append(("dloop", pos, pos + 1))  # start D-loop after the dloop
+        # --- Obstacle 2: previous D-loop ---
+        dloop_pos = max(
+            (dlp.end for dlp in self.dloops.values() if dlp.end <= s),
+            default=None,
+        )
+        if dloop_pos is not None and dloop_pos > best_pos:
+            best_type = "dloop"
+            best_pos = int(dloop_pos)
+            best_start = int(dloop_pos) + 1
 
-        # --- Obstacle 3: Donor sequence limit ---
-        max_score = s
-        if donor_start - max_score < 0:
+        # --- Obstacle 3: donor start ---
+        if donor_start - s < 0:
             pos = s - donor_start
-            obstacles.append(("donor_0", pos, pos))  # cannot go beyond donor start
+            if pos > best_pos:
+                best_type = "donor_0"
+                best_pos = int(pos)
+                best_start = int(pos)
 
-
-        # --- No obstacle found : filament start (pos 0) is the roadblock---
-        if not obstacles:
-            return 0, 0, "0"
-
-        # --- Select the closest 5' obstacle (highest position) ---
-        selected = max(obstacles, key=lambda x: x[1])
-        roadblock_type, roadblock_pos, dloop_start = selected
-
-        return dloop_start, roadblock_pos, roadblock_type
+        return best_start, best_pos, best_type
 
     def fragment_disruption(
             self,
@@ -1160,6 +1163,7 @@ class Filament:
         fragment.donor_chr          = donor_chr
         fragment.donor_strand       = donor_strand
         fragment.donor_bin          = donor_bin
+        fragment.donor_bin_idx      = bin_idx
         fragment.donor_start        = donor_start
         fragment.donor_end          = donor_start + self.ksize - 1
         fragment.donor_bin_key      = f"{donor_chr}:{donor_bin}"
@@ -1222,81 +1226,84 @@ class Filament:
         If the method fails to place all proteins on the filament within a given time limit,
         it places as many as it can and updates the attributes accordingly."""
 
-        self.n_rad54 = n_rad54
-        self.n_rdh54 = n_rdh54
-        self.rad54_footprint = rad54_footprint
-        if self.rad54_footprint <= 0:
-            self.rad54_footprint = 1
+        self.n_rad54 = int(n_rad54)
+        self.n_rdh54 = int(n_rdh54)
+        self.rad54_footprint = max(1, int(rad54_footprint))
 
         to_place = self.n_rad54 + self.n_rdh54
         if to_place == 0:
             return
 
-        occupied_positions: set[int] = set()
-        positions_int32 = np.zeros((to_place, self.rad54_footprint), dtype=np.int32)
+        fp = self.rad54_footprint
+        max_start = self.size - fp
+        if max_start < 0:
+            raise ValueError("rad54_footprint cannot be larger than filament size.")
 
-        # set a maximum time for the loop (in seconds)
-        max_loop_time = 10
-        start_loop = time.time()
-        current_prot_id = 0
-        while current_prot_id < to_place:
-            if time.time() - start_loop > max_loop_time:
-                break
-            start_index = random.randint(0, self.size - self.rad54_footprint)
-            end_index = start_index + self.rad54_footprint
-            new_positions = np.arange(start_index, end_index)
-            if not occupied_positions.intersection(new_positions):
-                positions_int32[current_prot_id] = new_positions
-                occupied_positions.update(new_positions)
-                current_prot_id += 1
+        occupied = np.zeros(self.size, dtype=np.bool_)
+        positions_int32 = np.empty((to_place, fp), dtype=np.int32)
 
-        if current_prot_id < to_place:
+        current = 0
+        attempts = 0
+        max_attempts = max(1000, to_place * 500)
+
+        template = np.arange(fp, dtype=np.int32)
+
+        while current < to_place and attempts < max_attempts:
+            attempts += 1
+
+            start = random.randint(0, max_start)
+            end = start + fp
+
+            if occupied[start:end].any():
+                continue
+
+            occupied[start:end] = True
+            positions_int32[current, :] = start + template
+            current += 1
+
+        if current < to_place:
             print("Could not place all RAD54 and RDH54 proteins on the filament.")
+            positions_int32 = positions_int32[:current]
             percent_rad54 = self.n_rad54 / to_place
-
-            # Determine how many of each protein type to place
-            nb_placed = current_prot_id
-            nb_rad54_placed = int(nb_placed * percent_rad54)
-            positions_int32 = positions_int32[:nb_placed, :]
-
+            nb_rad54_placed = int(current * percent_rad54)
         else:
             nb_rad54_placed = self.n_rad54
 
-        positions_uint32 = positions_int32.astype(np.uint32)
+        positions_uint32 = positions_int32.astype(np.uint32, copy=False)
+
         rad54_positions = positions_uint32[:nb_rad54_placed, :]
         rdh54_positions = positions_uint32[nb_rad54_placed:, :]
 
-        # Sort by first column
-        rad54_positions = rad54_positions[np.argsort(rad54_positions[:, 0])]
-        rdh54_positions = rdh54_positions[np.argsort(rdh54_positions[:, 0])]
+        if rad54_positions.size > 0:
+            rad54_positions = rad54_positions[np.argsort(rad54_positions[:, 0])]
+        if rdh54_positions.size > 0:
+            rdh54_positions = rdh54_positions[np.argsort(rdh54_positions[:, 0])]
 
         self.prot54_matrix = positions_uint32
         self.rad54_matrix = rad54_positions
         self.rdh54_matrix = rdh54_positions
 
         self.prot54_3_prime_array = positions_uint32[:, -1]
-        self.rad54_3_prime_array = rad54_positions[:, -1]
-        self.rdh54_3_prime_array = rdh54_positions[:, -1]
-
         self.prot54_5_prime_array = positions_uint32[:, 0]
-        self.rad54_5_prime_array = rad54_positions[:, 0]
-        self.rdh54_5_prime_array = rdh54_positions[:, 0]
+
+        self.rad54_3_prime_array = rad54_positions[:, -1] if rad54_positions.size else np.array([], dtype=np.uint32)
+        self.rad54_5_prime_array = rad54_positions[:, 0] if rad54_positions.size else np.array([], dtype=np.uint32)
+
+        self.rdh54_3_prime_array = rdh54_positions[:, -1] if rdh54_positions.size else np.array([], dtype=np.uint32)
+        self.rdh54_5_prime_array = rdh54_positions[:, 0] if rdh54_positions.size else np.array([], dtype=np.uint32)
 
         self._prot54_5_prime_set = set(int(x) for x in self.prot54_5_prime_array)
         self._prot54_3_prime_set = set(int(x) for x in self.prot54_3_prime_array)
-        self._rad54_5_prime_set  = set(int(x) for x in self.rad54_5_prime_array)
-        self._rad54_3_prime_set  = set(int(x) for x in self.rad54_3_prime_array)
-        self._rdh54_5_prime_set  = set(int(x) for x in self.rdh54_5_prime_array)
-        self._rdh54_3_prime_set  = set(int(x) for x in self.rdh54_3_prime_array)
+        self._rad54_5_prime_set = set(int(x) for x in self.rad54_5_prime_array)
+        self._rad54_3_prime_set = set(int(x) for x in self.rad54_3_prime_array)
+        self._rdh54_5_prime_set = set(int(x) for x in self.rdh54_5_prime_array)
+        self._rdh54_3_prime_set = set(int(x) for x in self.rdh54_3_prime_array)
 
-        locked_sites: set[int] = set(positions_int32.ravel())
+        locked_sites = set(positions_int32.ravel())
+
         n = self.ksize - 1
         for p in positions_int32[:, 0]:
-            for j in range(p - n, p):
-                locked_sites.add(j)
-
-        for p in positions_int32[:, -1]:
-            for j in range(p, p + 1):
+            for j in range(int(p) - n, int(p)):
                 locked_sites.add(j)
 
         locked_arr = np.fromiter(locked_sites, dtype=np.int32)
@@ -1465,21 +1472,16 @@ class Filament:
             4 : homologous and invaded
         """
 
-        bins_to_idx: dict[str, int] = genome.bins_to_idx
+        occ_row = self.occupancy.mat[t]
+        all_contacts = tracker.bins_contacts["all"][t]
+        dloop_contacts = tracker.bins_contacts["dloops"][t]
 
-        #   For each fragment, compute binding state and update occupancy state
         for fragment in self.fragments.values():
-            occupancy_key: tuple[bool, bool] = (fragment.is_homologous, False)
-            self.occupancy.mat[t, fragment.start:fragment.end+1] = self._OCCUPANCY_MAPPING[occupancy_key]
-            fragment_bin_idx: int = bins_to_idx[
-                f"{fragment.donor_chr}:{fragment.donor_bin}"
-            ]
-            tracker.bins_contacts["all"][t][fragment_bin_idx] += fragment.size
+            occ_row[fragment.start:fragment.end + 1] = 2 if fragment.is_homologous else 1
+            all_contacts[fragment.donor_bin_idx] += fragment.size
 
-        #   For each dloop (zipped fragment)
         for dloop in self.dloops.values():
-            occupancy_key: tuple[bool, bool] = (dloop.is_homologous, True)
-            self.occupancy.mat[t, dloop.start:dloop.end+1] = self._OCCUPANCY_MAPPING[occupancy_key]
-            dloop_bin_idx = bins_to_idx[f"{dloop.donor_chr}:{dloop.donor_bin}"]
-            tracker.bins_contacts["dloops"][t][dloop_bin_idx] += dloop.size
-            tracker.bins_contacts["all"][t][dloop_bin_idx] += dloop.size
+            occ_row[dloop.start:dloop.end + 1] = 4 if dloop.is_homologous else 3
+            bin_idx = dloop.donor_bin_idx
+            dloop_contacts[bin_idx] += dloop.size
+            all_contacts[bin_idx] += dloop.size
