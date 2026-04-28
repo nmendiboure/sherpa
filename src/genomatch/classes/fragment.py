@@ -15,6 +15,7 @@ class Fragment:
         'donor_start',
         'donor_end',
         'donor_bin',
+        'donor_bin_idx',
         'donor_name',
         'donor_bin_key',
         'mismatches',
@@ -36,6 +37,7 @@ class Fragment:
         self.donor_start: int       = 0
         self.donor_end: int         = 0
         self.donor_bin: int         = 0
+        self.donor_bin_idx: int     = -1
         self.donor_name: str        = "H"
 
         self.donor_bin_key: str     = "-:-"

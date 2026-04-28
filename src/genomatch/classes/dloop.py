@@ -22,6 +22,7 @@ class Dloop(object):
         'donor_start',
         'donor_end',
         'donor_bin',
+        'donor_bin_idx',
         'donor_name',
         'donor_bin_key',
         'is_homologous',
@@ -38,6 +39,7 @@ class Dloop(object):
             donor_start: int    = 0,
             donor_end: int      = 0,
             donor_bin: int      = 0,
+            donor_bin_idx: int  = -1,
             donor_name: str     = "H",
     ):
 
@@ -55,6 +57,7 @@ class Dloop(object):
         self.donor_bin: int         = donor_bin
         self.donor_name: str        = donor_name
 
+        self.donor_bin_idx: int     = donor_bin_idx
         self.donor_bin_key: str     = f"{self.donor_chr}:{self.donor_bin}"
         self.is_homologous: bool    = donor_name != "H"
 
