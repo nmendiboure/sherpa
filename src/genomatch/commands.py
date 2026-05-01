@@ -614,7 +614,7 @@ class Kmerize(AbstractCommand):
     - the Hi-C matrix at the requested resolution
 
     Usage:
-        kmerize -b BINNING -g GENOME -k KSIZE -m MCOOL -o OUTPUT [-F] [--plot-hic]
+        kmerize -b BINNING -g GENOME -k KSIZE -m MCOOL -o OUTPUT [-F] [--plot-hic] [--balanced]
 
     Arguments:
         -b BINNING, --binning BINNING
@@ -639,6 +639,11 @@ class Kmerize(AbstractCommand):
 
         --plot-hic
             Plot the Hi-C matrix used for k-merization [default: False]
+
+        --balanced
+            Use ICE-balanced Hi-C values from the .mcool file (requires a 'weight'
+            column in the cooler bin table). If the column is missing, fall back
+            to raw counts with a warning. [default: False]
     """
 
     def execute(self):
@@ -650,6 +655,7 @@ class Kmerize(AbstractCommand):
             binning=self.args["--binning"],
             plot=self.args["--plot-hic"],
             output_dir=self.args["--output"],
+            use_balanced=self.args["--balanced"],
         )
 
 class Merge(AbstractCommand):

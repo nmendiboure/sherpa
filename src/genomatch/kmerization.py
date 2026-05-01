@@ -236,10 +236,18 @@ def load_hic_matrix_from_mcool(
     mcool_path: str,
     bin_size: int,
     plot: bool = False,
+    use_balanced: bool = False,
 ) -> tuple[np.ndarray, List[str], bool]:
     """
-    Load one resolution from a .mcool file, detect balancing weights,
+    Load one resolution from a .mcool file, optionally apply ICE balancing,
     exclude unwanted chromosomes, and optionally plot the corresponding Hi-C map.
+
+    Parameters
+    ----------
+    use_balanced : bool
+        If True, request balanced (ICE-normalized) values. This requires a
+        'weight' column in the cooler bin table. If the column is missing,
+        the matrix is loaded raw and a warning is printed.
 
     Returns
     -------
@@ -248,7 +256,7 @@ def load_hic_matrix_from_mcool(
     chr_bins : list[str]
         Bin labels formatted as '<chr_id>:<bin_start>'.
     is_balanced : bool
-        True if a 'weight' column exists and balanced values were loaded.
+        True if balanced values were actually loaded.
     """
     available_resolutions = list_mcool_resolutions(mcool_path)
     if bin_size not in available_resolutions:
@@ -262,12 +270,17 @@ def load_hic_matrix_from_mcool(
     clr = cooler.Cooler(cooler_uri)
 
     bins_df = clr.bins()[:]
-    is_balanced = "weight" in bins_df.columns
+    has_weight = "weight" in bins_df.columns
 
-    if is_balanced:
-        hic_mat = clr.matrix(balance=True, sparse=False)[:]
-    else:
-        hic_mat = clr.matrix(balance=False, sparse=False)[:]
+    if use_balanced and not has_weight:
+        print(
+            "[KMER] :: [WARN ] : --balanced requested but no 'weight' column found "
+            f"in '{mcool_path}' at resolution {format_bp_label(bin_size)}. "
+            "Falling back to raw counts."
+        )
+
+    is_balanced = use_balanced and has_weight
+    hic_mat = clr.matrix(balance=is_balanced, sparse=False)[:]
 
     hic_mat = np.asarray(hic_mat, dtype=np.float64)
     np.nan_to_num(hic_mat, nan=0.0, copy=False)
@@ -410,6 +423,7 @@ def kmerize(
     force: bool = False,
     plot: bool = False,
     progress: bool = True,
+    use_balanced: bool = False,
 ) -> None:
     print("Kmerization started")
 
@@ -443,6 +457,7 @@ def kmerize(
         mcool_path=mcool_path,
         bin_size=bin_size,
         plot=plot,
+        use_balanced=use_balanced,
     )
     print(
         f"Hi-C matrix ready with shape {hic_mat.shape} and {len(chr_bins)} bins "
