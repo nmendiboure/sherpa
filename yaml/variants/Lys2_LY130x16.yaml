@@ -2,15 +2,15 @@ parameters:
 #  force_seed: 1154162577
   capture_every: 50
   cis_window: 100000
-  gamma_k: 9
-  gamma_theta: 105
-  kdloop : 0.1
+  hic_epsilon: 0.01
+  kdloop: 0.1
   kext: 0.4
-  kjump: 0.0006
+  kjump: 0.0008
   kmer_spacing: 1
-  koff1: 0.04
+  koff1: 0.05
   koff1_adj: 0.7
-  koff2: 0.0004
+  koff2: 0.001
+  koff2_lmin: 21
   kon: 0.04
   krec: 0.008
   mm_gap: 4
@@ -18,10 +18,16 @@ parameters:
   n_hours: 8
   n_rad54: 34
   n_rdh54: 12
-  n_timepoints: 10_000
+  n_timepoints: 10000
+  pcis_0h: 0.8
+  pcis_2h: 0.6
+  pcis_4h: 0.4
   rad54_fp: 12
-  reset_lvl: 0
+  resec_time_avg: 45
+  resec_time_sd: 15
   seed_zero: 1999
+
+
 
 plots:
   format: pdf
