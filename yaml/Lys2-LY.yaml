@@ -14,7 +14,7 @@ parameters:
   kon: 0.04
   krec: 0.008
   mm_gap: 4
-  n_cells: 4000
+  n_cells: 5000
   n_hours: 8
   n_rad54: 34
   n_rdh54: 12
