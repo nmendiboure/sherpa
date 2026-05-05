@@ -2,11 +2,8 @@ parameters:
 #  force_seed: 1154162577
   capture_every: 50
   cis_window: 100000
-  gamma_k: 9
-  gamma_theta: 105
   kdloop : 0.1
   kext: 0.4
-  kjump: 0.0008
   kmer_spacing: 1
   koff1: 0.04
   koff1_adj: 0.7
@@ -23,6 +20,12 @@ parameters:
   rad54_fp: 12
   reset_lvl: 0
   seed_zero: 1999
+  mature_time_avg: 22
+  mature_time_sd: 8
+  extend_time_avg: 17
+  extend_time_sd: 4
+  compact_time_avg: 3
+  compact_time_sd: 1
 
 
 plots:

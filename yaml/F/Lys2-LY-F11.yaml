@@ -2,10 +2,7 @@ parameters:
 #  force_seed: 1154162577
   capture_every: 40
   cis_window: 100_000
-  gamma_k: 9
-  gamma_theta: 105
   kext: 0.48
-  kjump: 0.001
   koff1:
    [
       0.00010, 0.00013, 0.00016, 0.00020, 0.00025, 0.00032, 0.00040,
@@ -26,6 +23,12 @@ parameters:
   rad54_footprint: 12
   reset_lvl: 1
   seed_zero: 1_999
+  mature_time_avg: 22
+  mature_time_sd: 8
+  extend_time_avg: 17
+  extend_time_sd: 4
+  compact_time_avg: 3
+  compact_time_sd: 1
 
 
 
