@@ -13,8 +13,8 @@ import pandas as pd
 from tqdm import tqdm
 
 # Project imports (keep your package paths)
-import genomatch.analysis.surrogate as sg
-import genomatch.utils as utils
+import sherpa.analysis.surrogate as sg
+import sherpa.utils as utils
 
 
 # =============================================================================

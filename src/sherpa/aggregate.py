@@ -13,8 +13,8 @@ import numpy as np
 import pandas as pd
 import yaml
 
-import genomatch.plot as plot
-import genomatch.utils as utils
+import sherpa.plot as plot
+import sherpa.utils as utils
 
 
 def _4c_profile(

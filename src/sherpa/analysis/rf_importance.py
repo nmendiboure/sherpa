@@ -31,7 +31,7 @@ from sklearn.ensemble import RandomForestRegressor
 from sklearn.inspection import permutation_importance
 from sklearn.metrics import mean_squared_error, r2_score
 
-import genomatch.analysis.rf_plots as rf_plots
+import sherpa.analysis.rf_plots as rf_plots
 
 # Avoid hidden oversubscription (RF + BLAS)
 os.environ.setdefault("OMP_NUM_THREADS", "1")

@@ -11,12 +11,12 @@ import numpy as np
 import pandas as pd
 from mpi4py import MPI
 
-import genomatch.aggregate as ag
-import genomatch.classes.donor as dn
-import genomatch.classes.filament as fl
-import genomatch.classes.genome as ge
-import genomatch.classes.simulation as sm
-import genomatch.utils as ut
+import sherpa.aggregate as ag
+import sherpa.classes.donor as dn
+import sherpa.classes.filament as fl
+import sherpa.classes.genome as ge
+import sherpa.classes.simulation as sm
+import sherpa.utils as ut
 
 # ============================================================================
 # MPI globals

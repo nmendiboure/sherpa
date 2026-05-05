@@ -11,14 +11,14 @@
 
 # Set home directory and data directories
 
-GM_INDIR=/home/nmendibo/Documents/genomatch-data/inputs
-GM_OUTDIR=/home/nmendibo/Documents/genomatch-data/outputs
-GM_SRC=/home/nmendibo/Documents/genomatch-src/genomatch
+GM_INDIR=/home/nmendibo/Documents/sherpa-data/inputs
+GM_OUTDIR=/home/nmendibo/Documents/sherpa-data/outputs
+GM_SRC=/home/nmendibo/Documents/sherpa-src/sherpa
 
 YAML=$GM_SRC/yaml/Lys2-LY-X.yaml
 FASTA=$GM_INDIR//S288c-Lys2.fa
 KMERUS=$GM_INDIR/S288c-Lys2_kmerus_k8_5000bp.npz
-MAINPY=$GM_SRC/src/genomatch/main.py
+MAINPY=$GM_SRC/src/sherpa/main.py
 
 export NUMEXPR_MAX_THREADS=64
 
@@ -44,7 +44,7 @@ mpiexec --bind-to core --map-by core -n ${SLURM_NTASKS} \
   -C
 
 
-# Verify the exit status of the genomatch command
+# Verify the exit status of the sherpa command
 if [ $? -ne 0 ]; then
     echo "genomatch run command failed. Exiting."
     exit 1

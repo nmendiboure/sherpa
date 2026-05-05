@@ -4,7 +4,7 @@ import shutil
 from os.path import join
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
-import genomatch.utils as utils
+import sherpa.utils as utils
 
 
 def _process_one(uid: str):

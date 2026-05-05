@@ -11,7 +11,7 @@
 
 # Set home directory and data directories
 
-YAML=/shared/projects/genomatch2/genomatch/yaml/Can1-X.yaml
+YAML=/shared/projects/genomatch2/sherpa/yaml/Can1-X.yaml
 FASTA=/shared/projects/genomatch2/data/inputs/S288c-Can1.fa
 KMERUS=/shared/projects/genomatch2/data/inputs/S288c-Can1_kmerus_20kb.npz
 OUTDIR=/shared/projects/genomatch2/data/outputs
@@ -31,9 +31,9 @@ echo "Running ${SLURM_TASKS_PER_NODE} tasks per node"
 echo "Allocated memory: ${SLURM_MEM_PER_NODE} MB"
 
 # Run the script
-mpirun --bind-to core --map-by core -n ${SLURM_NTASKS} genomatch run -f $FASTA -k $KMERUS -y $YAML -o $OUTDIR -A -C -S -M 4 --combinatorial
+mpirun --bind-to core --map-by core -n ${SLURM_NTASKS} sherpa run -f $FASTA -k $KMERUS -y $YAML -o $OUTDIR -A -C -S -M 4 --combinatorial
 
-# Verify the exit status of the genomatch command
+# Verify the exit status of the sherpa command
 if [ $? -ne 0 ]; then
     echo "genomatch run command failed. Exiting."
     exit 1

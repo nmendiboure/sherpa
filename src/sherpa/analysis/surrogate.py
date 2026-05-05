@@ -9,7 +9,7 @@ from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.preprocessing import MinMaxScaler
 
 # Project helper (kept for compatibility if you rely on it elsewhere)
-import genomatch.utils as utils
+import sherpa.utils as utils
 
 
 # =============================================================================

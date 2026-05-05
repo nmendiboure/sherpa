@@ -10,11 +10,11 @@
 #SBATCH --partition=hpc
 
 # Set home directory and data directories
-YAML=/sps/lbmc/nmendibo/genomatch-src/yaml/X/Lys2-LY-X2.yaml
-FASTA=/sps/lbmc/nmendibo/genomatch-data/inputs/S288c-Lys2.fa
-KMERUS=/sps/lbmc/nmendibo/genomatch-data/inputs/S288c-Lys2_kmerus_k8_20000bp.npz
-OUTDIR=/sps/lbmc/nmendibo/genomatch-data/outputs/
-MAINPY=/sps/lbmc/nmendibo/genomatch-src/src/genomatch/main.py
+YAML=/sps/lbmc/nmendibo/sherpa-src/yaml/X/Lys2-LY-X2.yaml
+FASTA=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2.fa
+KMERUS=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2_kmerus_k8_20000bp.npz
+OUTDIR=/sps/lbmc/nmendibo/sherpa-data/outputs/
+MAINPY=/sps/lbmc/nmendibo/sherpa-src/src/sherpa/main.py
 
 export OMP_NUM_THREADS=1
 export MKL_NUM_THREADS=1
@@ -49,7 +49,7 @@ mpiexec --bind-to core --map-by core -n ${SLURM_NTASKS} python3 $MAINPY run \
         -C \
         -m sobol
 
-# Verify the exit status of the genomatch command
+# Verify the exit status of the sherpa command
 if [ $? -ne 0 ]; then
     echo "genomatch run command failed. Exiting."
     exit 1

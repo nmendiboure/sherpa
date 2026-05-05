@@ -1,4 +1,4 @@
-"""Command line interface for the genomatch package"""
+"""Command line interface for the sherpa package"""
 
 import cProfile
 import itertools
@@ -17,14 +17,14 @@ from mpi4py import MPI
 from numpy.lib.npyio import NpzFile
 from scipy.stats import qmc
 
-import genomatch.aggregate as ag
-import genomatch.analysis.compare as cp
-import genomatch.classes.donor as dn
-import genomatch.classes.filament as fl
-import genomatch.classes.genome as ge
-import genomatch.classes.orchestrator as orc
-import genomatch.kmerization as km
-import genomatch.utils as ut
+import sherpa.aggregate as ag
+import sherpa.analysis.compare as cp
+import sherpa.classes.donor as dn
+import sherpa.classes.filament as fl
+import sherpa.classes.genome as ge
+import sherpa.classes.orchestrator as orc
+import sherpa.kmerization as km
+import sherpa.utils as ut
 
 # MPI
 COMM = MPI.COMM_WORLD

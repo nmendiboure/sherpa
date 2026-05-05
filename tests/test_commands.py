@@ -1,14 +1,14 @@
 import os
 from os.path import join, dirname
-import genomatch.commands as cmd
+import sherpa.commands as cmd
 
 
-GENOME = "/home/nicolas/Documents/projects/genomatch/test_data/S288c-Can1.fa"
-SSHIC = "/home/nicolas/Documents/projects/genomatch/test_data/AD403.tsv"
+GENOME = "/home/nicolas/Documents/projects/sherpa/test_data/S288c-Can1.fa"
+SSHIC = "/home/nicolas/Documents/projects/sherpa/test_data/AD403.tsv"
 PROBES = ['18605', '18611', '18614', '18589']
-FILAMENTS = "/home/nicolas/Documents/projects/genomatch/test_data/filaments-sequences.yaml"
+FILAMENTS = "/home/nicolas/Documents/projects/sherpa/test_data/filaments-sequences.yaml"
 binning = 20000
-OUTPUT = "/home/nicolas/Documents/projects/genomatch/test_data/"
+OUTPUT = "/home/nicolas/Documents/projects/sherpa/test_data/"
 MAX_CPU = 14
 
 
@@ -27,6 +27,6 @@ def test_kmerize():
 
 
 def test_run():
-    args = "-i {0}".format("/home/nicolas/Documents/projects/genomatch/yaml/Can1_LY.yaml")
+    args = "-i {0}".format("/home/nicolas/Documents/projects/sherpa/yaml/Can1_LY.yaml")
     proc = cmd.Run(args.split(" "), {})
     proc.execute()

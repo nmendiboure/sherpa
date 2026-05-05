@@ -1,7 +1,7 @@
 
 ![strip](img/logos/strip.png)
 
-# GENOMATCH : Stochastic Homology Search model for homolgous recombination
+# SHERPA : Stochastic Homology Exploration and Recognition Pathway Analysis
 
 **A computational framework of the process of homology search during recombinational repair of DNA double-strand break in the budding yeast _S. Cerevisiae_**
 
@@ -12,24 +12,24 @@ in DNA repair and replication. HR is the primary mechanism for accurately fixing
 helps locate matching sequences within the genome for repair. Unlike other repair pathways, 
 HR ensures high-fidelity repair and preservation of genetic material. However, 
 the detailed mechanisms governing HR dynamics and regulation are not fully understood. 
-To address this, we introduce ***genomatch***, a computational framework that models and analyzes the 
-stochastic dynamics of HR. ***Genomatch*** aims to enhance our understanding of factors involved 
+To address this, we introduce ***sherpa***, a computational framework that models and analyzes the 
+stochastic dynamics of HR. ***SHERPA*** aims to enhance our understanding of factors involved 
 in homology search and shed light on the complex dynamics of HR.
 
 # INSTALLATION
 ## Clone the repository
 ```bash
-git clone https://github.com/nmendiboure/genomatch.git
+git clone https://github.com/nmendiboure/sherpa.git
 ```
 
 ## Conda - Mamba
 We recommand you to use a conda or mamba (conda faster version) environment to install the dependencies. 
 Please refer to either Miniconda3, Miniforge or Mambaforge for leightweight installation of conda and mamba.
 
-To install *genomatch_env*:
+To install *sherpa_env*:
 
 ```bash
-cd genomatch
+cd sherpa
 ```
 
 ```bash
@@ -37,7 +37,7 @@ mamba env create -f environment.yml
 ```
 
 ```bash
-mamba activate genomatch_env
+mamba activate sherpa_env
 ```
 You'll ne to install the package in editable mode with the following command : 
 
@@ -84,7 +84,7 @@ It'll give us a distribution of the k-mers occurences in the genome we will then
 by the ssDNA nucleo-protein filament RAD51 on the genome.
 
 ```bash
-genomatch kmerize -g GENOME -s SSHIC -p PROBES... [-k KSIZE] [-b BINSIZE] [-F] [-o OUTPUT] [-t THREADS]
+sherpa kmerize -g GENOME -s SSHIC -p PROBES... [-k KSIZE] [-b BINSIZE] [-F] [-o OUTPUT] [-t THREADS]
 ```
 
 ### Run the homology search
@@ -115,7 +115,7 @@ Options:
 Example : 
 
 ```bash
-genomatch run -c path_to_yaml -g path_to_genome.fa -k path_to_kmerus.pkl -o path_to_output_dir -t 16
+sherpa run -c path_to_yaml -g path_to_genome.fa -k path_to_kmerus.pkl -o path_to_output_dir -t 16
 ```
 
 
@@ -146,7 +146,7 @@ Regularly **experimental** branch is merged into the **dev** branch, and then th
 
 ## How to cite
 
-MENDIBOURE Nicolas, genomatch (2024), https://github.com/nmendiboure/genomatch
+MENDIBOURE Nicolas, sherpa (2026), https://github.com/nmendiboure/sherpa
 
 
 ## Credits :

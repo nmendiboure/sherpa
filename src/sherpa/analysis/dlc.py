@@ -16,8 +16,8 @@ from scipy.interpolate import PchipInterpolator, interp1d, CubicSpline, Univaria
 from scipy.signal import convolve
 from tqdm import tqdm
 
-import genomatch.analysis.surrogate as sg
-import genomatch.utils as utils
+import sherpa.analysis.surrogate as sg
+import sherpa.utils as utils
 
 
 # -----------------------------

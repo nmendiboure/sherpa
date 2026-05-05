@@ -9,11 +9,11 @@
 #SBATCH --time=2-00:00:00
 #SBATCH --partition=htc
 
-YAML=/sps/lbmc/nmendibo/genomatch-src/yaml/Lys2-LY-F1.yaml
-FASTA=/sps/lbmc/nmendibo/genomatch-data/inputs/S288c-Lys2.fa
-KMERUS=/sps/lbmc/nmendibo/genomatch-data/inputs/S288c-Lys2_kmerus_k8_5000bp.npz
-OUTDIR=/sps/lbmc/nmendibo/genomatch-data/outputs/
-MAINPY=/sps/lbmc/nmendibo/genomatch-src/src/genomatch/main.py
+YAML=/sps/lbmc/nmendibo/sherpa-src/yaml/Lys2-LY-F1.yaml
+FASTA=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2.fa
+KMERUS=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2_kmerus_k8_5000bp.npz
+OUTDIR=/sps/lbmc/nmendibo/sherpa-data/outputs/
+MAINPY=/sps/lbmc/nmendibo/sherpa-src/src/sherpa/main.py
 
 export OMP_NUM_THREADS=1
 export MKL_NUM_THREADS=1
