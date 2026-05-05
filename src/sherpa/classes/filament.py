@@ -1,6 +1,7 @@
 """ Filament class"""
 
 import random
+import time
 from itertools import product
 from typing import Final
 
@@ -969,12 +970,7 @@ class Filament:
 
         # 3 prime side extension (right)
         fragment.edge = self.extension_rad51(
-            fragment,
-            genome,
-            tracker,
-            t,
-            mismatch_gap,
-            obstacles
+            fragment, genome, tracker, t, mismatch_gap, obstacles
         )
 
         if fragment.size > fragment_initial_size:
@@ -1112,6 +1108,7 @@ class Filament:
         donors: list[dn.Donor],
         n_bins: int,
         bins_parsed: list[tuple[int, int]],
+        cis_bins_set: set[int],
         tracker: tr.Tracker
     ) -> None:
 
@@ -1180,6 +1177,10 @@ class Filament:
 
         # TRACK PART
         tracker.counter["n_kon"] += 1
+        if bin_idx in cis_bins_set:
+            tracker.counter["n_kon_cis"] += 1
+        else:
+            tracker.counter["n_kon_trans"] += 1
         tracker.trajectories["n_fragments"][t] += 1
         tracker.trajectories["n_bp_total"][t] += fragment.size
 
