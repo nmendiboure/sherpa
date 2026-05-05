@@ -1,7 +1,6 @@
 """ Filament class"""
 
 import random
-import time
 from itertools import product
 from typing import Final
 
@@ -840,7 +839,7 @@ class Filament:
         t: int,
         mismatch_gap: int,
         obstacles,
-    ):
+    ) -> int | str:
         """Extend a fragment using Rad51 proteins"""
 
         stop                    = ""
@@ -970,7 +969,12 @@ class Filament:
 
         # 3 prime side extension (right)
         fragment.edge = self.extension_rad51(
-            fragment, genome, tracker, t, mismatch_gap, obstacles
+            fragment,
+            genome,
+            tracker,
+            t,
+            mismatch_gap,
+            obstacles
         )
 
         if fragment.size > fragment_initial_size:
