@@ -3,15 +3,15 @@
 # Set home directory and data directories
 
 DOCUMENTS=/home/$USER/Documents
-OUTDIR=$DOCUMENTS/projects-data/genomatch/outputs
-MAINPY=$DOCUMENTS/projects-src/genomatch/src/genomatch/main.py
+OUTDIR=$DOCUMENTS/projects-data/sherpa/outputs
+MAINPY=$DOCUMENTS/projects-src/sherpa/src/sherpa/main.py
 
 
 NUMEXPR_MAX_THREADS=32
 CPU=16
 
 # Genomes FASTA (uncomment the one you want to run)
-FASTA=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2.fa
+FASTA=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2.fa
 #FASTA=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Can1.fa
 #FASTA=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2-Can1.fa
 #FASTA=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2-L200.fa
@@ -26,13 +26,13 @@ BINNING="10000bp"
 #BINNING="20000bp"
 
 # Kmerus files (uncomment the one you want to run)
-KMERUS=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2_kmerus_k8_${BINNING}.npz
+KMERUS=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2_kmerus_k8_${BINNING}.npz
 #KMERUS=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Can1_kmerus_k8_${BINNING}.npz
 #KMERUS=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2-Can1_kmerus_k8_${BINNING}.npz
 
 
 # YAML files (uncomment the one you want to run)
-YAML=$DOCUMENTS/projects-src/genomatch/yaml/Lys2-LY.yaml
+YAML=$DOCUMENTS/projects-src/sherpa/yaml/Lys2-LY.yaml
 #YAML=$DOCUMENTS/projects-src/sherpa/yaml/variants/Lys2_L.yaml
 #YAML=$DOCUMENTS/projects-src/sherpa/yaml/variants/Lys2_L500.yaml
 #YAML=$DOCUMENTS/projects-src/sherpa/yaml/variants/Can1_LY.yaml
@@ -50,7 +50,7 @@ YAML=$DOCUMENTS/projects-src/genomatch/yaml/Lys2-LY.yaml
 # Activate the conda environment
 # shellcheck disable=SC1090
 source ~/miniforge3/etc/profile.d/conda.sh
-conda activate genomatch_env
+conda activate sherpa_env
 
 export NUMEXPR_MAX_THREADS=$NUMEXPR_MAX_THREADS
 
