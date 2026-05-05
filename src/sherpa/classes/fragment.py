@@ -30,7 +30,7 @@ class Fragment:
         self.start: int             = 0
         self.end: int               = 0
 
-        self.edge: int | str        = ""
+        self.edge: str | int        = ""
 
         self.donor_chr: int         = 0
         self.donor_strand: int      = 0
