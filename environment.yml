@@ -1,8 +1,8 @@
-name: genomatch_env
+name: sherpa_env
 channels:
   - defaults
   - conda-forge
 dependencies:
-  - pip>=24
-  - python=3.13
+  - pip=26.1.1
+  - python=3.14
   - python-build=1.2.2.post1

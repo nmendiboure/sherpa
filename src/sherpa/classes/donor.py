@@ -1,6 +1,6 @@
-import genomatch.classes.dloop as d
-import genomatch.classes.fragment as f
-import genomatch.classes.genome as g
+import sherpa.classes.dloop as d
+import sherpa.classes.fragment as f
+import sherpa.classes.genome as g
 
 
 class Donor:

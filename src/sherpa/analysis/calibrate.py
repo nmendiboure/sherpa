@@ -7,9 +7,9 @@ from typing import Dict, List, Optional
 import numpy as np
 import pandas as pd
 
-import genomatch.analysis.dlc as calib_dlc
-import genomatch.analysis.dle as calib_dle
-import genomatch.analysis.loader as loader
+import sherpa.analysis.dlc as calib_dlc
+import sherpa.analysis.dle as calib_dle
+import sherpa.analysis.loader as loader
 
 
 def pareto_mask_minimize(df: pd.DataFrame, x: str, y: str) -> pd.Series:
@@ -336,8 +336,8 @@ if __name__ == "__main__":
     BATCH_DIR = "/home/adminico/Documents/projects-data/genomatch/HPC/SURROGATE"
 
     # Experimental DLC/DLE tables (must have 'time_frac', 'mean', 'sd', 'time_hour', etc.)
-    EXP_DLC_TSV = "/home/adminico/Documents/projects-src/genomatch/test_data/dlc/dlc_1.tsv"
-    EXP_DLE_TSV = "/home/adminico/Documents/projects-src/genomatch/test_data/dle/dle_3.tsv"
+    EXP_DLC_TSV = "/home/adminico/Documents/projects-src/sherpa/test_data/dlc/dlc_1.tsv"
+    EXP_DLE_TSV = "/home/adminico/Documents/projects-src/sherpa/test_data/dle/dle_3.tsv"
 
     # Output layout
     OUTPUT_DIR = BATCH_DIR + "/analysis/calibration"

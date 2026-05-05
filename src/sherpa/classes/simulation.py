@@ -9,11 +9,11 @@ from typing import List
 import numpy as np
 import yaml
 
-import genomatch.classes.donor as dn
-import genomatch.classes.filament as fl
-import genomatch.classes.genome as gn
-import genomatch.classes.tracker as tr
-import genomatch.plot as plot
+import sherpa.classes.donor as dn
+import sherpa.classes.filament as fl
+import sherpa.classes.genome as gn
+import sherpa.classes.tracker as tr
+import sherpa.plot as plot
 
 
 class Simu:
@@ -362,7 +362,7 @@ class Simu:
         if "force_seed" in parameters:
             self.seed = parameters["force_seed"]
         else:
-            import genomatch.utils as _ut
+            import sherpa.utils as _ut
             seed0 = int(parameters["seed_zero"])
             uid_int = _ut.uid_to_seed_int(self.uid)
             self.seed = (seed0 + uid_int + self.cell_id) % 2**32

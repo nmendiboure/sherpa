@@ -12,8 +12,8 @@ import h5py
 import numpy as np
 from tqdm import tqdm
 
-import genomatch.classes.genome as gn
-from genomatch.plot import plot_hic_map
+import sherpa.classes.genome as gn
+from sherpa.plot import plot_hic_map
 
 EXCLUDE_CHR: List[str] = ["mitochondrion", "2_micron"]
 

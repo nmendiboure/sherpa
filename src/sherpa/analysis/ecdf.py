@@ -11,8 +11,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-import genomatch.analysis.loader as loader
-import genomatch.utils as utils
+import sherpa.analysis.loader as loader
+import sherpa.utils as utils
 
 mpl.rcParams.update(utils.MPL_CARLITO_FONT)
 
@@ -1475,10 +1475,10 @@ if __name__ == "__main__":
     ]
 
     BATCH_DIRS = [
-        "/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/one/2026-02-18-17-10-04",
-        "/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/one/2026-02-18-17-11-58",
-        "/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/one/2026-02-18-17-15-17",
-        "/home/adminico/Documents/projects-data/genomatch/HPC/factorial-jan-2026/one/2026-02-18-17-19-09"
+        "/home/adminico/Documents/projects-data/sherpa/HPC/factorial-jan-2026/one/2026-02-18-17-10-04",
+        "/home/adminico/Documents/projects-data/sherpa/HPC/factorial-jan-2026/one/2026-02-18-17-11-58",
+        "/home/adminico/Documents/projects-data/sherpa/HPC/factorial-jan-2026/one/2026-02-18-17-15-17",
+        "/home/adminico/Documents/projects-data/sherpa/HPC/factorial-jan-2026/one/2026-02-18-17-19-09"
         ]
 
     for batch in BATCH_DIRS:

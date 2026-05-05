@@ -10,7 +10,7 @@ The model is able to simulate the search process of a single-stranded DNA (ssDNA
 
 
 usage:
-    genomatch [-hv] <command> [<args>...]
+    sherpa [-hv] <command> [<args>...]
 
 options:
     -h, --help                  shows the help
@@ -37,13 +37,13 @@ import importlib.metadata
 
 from docopt import DocoptExit, docopt
 
-import genomatch.commands as cmd
+import sherpa.commands as cmd
 
-__version__ = importlib.metadata.version("genomatch")
+__version__ = importlib.metadata.version("sherpa")
 
 def main():
     """
-    Main entry point for the genomatch command.
+    Main entry point for the sherpa command.
     """
 
     args = docopt(__doc__, version=__version__, options_first=True)

@@ -17,7 +17,7 @@ except ImportError:
     shap = None
 
 
-from genomatch.utils import MPL_CARLITO_FONT
+from sherpa.utils import MPL_CARLITO_FONT
 mpl.rcParams.update(MPL_CARLITO_FONT)
 
 

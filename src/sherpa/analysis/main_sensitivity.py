@@ -10,11 +10,11 @@ import pandas as pd
 import seaborn as sns
 from matplotlib.colors import ListedColormap, BoundaryNorm
 
-import genomatch.analysis.global_indices as gi
-import genomatch.analysis.regression as reg
-import genomatch.analysis.rf_importance as rf
-import genomatch.analysis.stats as stats
-import genomatch.utils as utils
+import sherpa.analysis.global_indices as gi
+import sherpa.analysis.regression as reg
+import sherpa.analysis.rf_importance as rf
+import sherpa.analysis.stats as stats
+import sherpa.utils as utils
 
 # ---------------------------------------------------------------------
 # Small helpers

@@ -1,11 +1,11 @@
 [build-system]
-requires = ["setuptools>=76.1.0", "wheel"]
+requires = ["setuptools==82", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "genomatch"
-version = "1.0.0rc0"
-description = "Stochastic and comprehensive framework to study homology search in DNA repair"
+name = "sherpa"
+version = "0.1.0"
+description = "Stochastic Homology Exploration and Recognition Pathway Analysis"
 dynamic = ["dependencies"]
 readme = "README.md"
 license = {text = "GPLv3"}
@@ -16,22 +16,23 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering",
     "Topic :: Scientific/Engineering :: Bio-Informatics",
     "Topic :: Scientific/Engineering :: System-Biology",
     "Operating System :: Unix",
     "Operating System :: MacOS"
 ]
-requires-python = "~=3.13"
+requires-python = "~=3.14"
 
 [project.urls]
-Homepage = "https://github.com/nmendiboure/genomatch"
+Homepage = "https://github.com/nmendiboure/sherpa"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [project.scripts]
-genomatch = "genomatch.main:main"
+sherpa = "sherpa.main:main"
 
 [tool.setuptools.dynamic]
 dependencies = {file = "requirements.txt"}

@@ -367,7 +367,7 @@ def run(
 
 if __name__ == "__main__":
     # ── Edit here ─────────────────────────────────────────────────────────────
-    NPZ_PATH       = "/home/nicolas/Documents/projects-data/genomatch/inputs/S288c-Lys2_kmerus_k8_5000bp.npz"
+    NPZ_PATH       = "/home/nicolas/Documents/projects-data/sherpa/inputs/S288c-Lys2_kmerus_k8_5000bp.npz"
     FILAMENT_NAME  = "LYS2"
     KSIZE          = 8
     SEQUENCE       = (

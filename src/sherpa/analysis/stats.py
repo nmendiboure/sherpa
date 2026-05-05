@@ -14,8 +14,8 @@ import pandas as pd
 import seaborn as sns
 from tqdm import tqdm
 
-import genomatch.analysis.loader as loader
-import genomatch.utils as utils
+import sherpa.analysis.loader as loader
+import sherpa.utils as utils
 
 mpl.rcParams.update(utils.MPL_CARLITO_FONT)
 

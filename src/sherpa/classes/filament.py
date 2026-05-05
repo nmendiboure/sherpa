@@ -9,13 +9,13 @@ import numpy as np
 from numpy.lib.npyio import NpzFile
 from numpy.typing import NDArray
 
-import genomatch.classes.dloop as dl
-import genomatch.classes.donor as dn
-import genomatch.classes.fragment as fg
-import genomatch.classes.genome as gn
-import genomatch.classes.occupancy as oc
-import genomatch.classes.tracker as tr
-from genomatch.classes.indexset import IndexedSet
+import sherpa.classes.dloop as dl
+import sherpa.classes.donor as dn
+import sherpa.classes.fragment as fg
+import sherpa.classes.genome as gn
+import sherpa.classes.occupancy as oc
+import sherpa.classes.tracker as tr
+from sherpa.classes.indexset import IndexedSet
 
 DEFAULT_WIDTH   = 1920
 DEFAULT_HEIGHT  = 1080

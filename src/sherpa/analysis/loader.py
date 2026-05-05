@@ -592,7 +592,7 @@ def load(
 
 if __name__ == "__main__":
 
-    BATCH_DIR = "/home/nicolas/Documents/projects-data/genomatch/HPC/2026-01-05-Nano"
+    BATCH_DIR = "/home/nicolas/Documents/projects-data/sherpa/HPC/2026-01-05-Nano"
     WHAT: List[ResourceKind] = [
         "dlc",
         "ecdf",

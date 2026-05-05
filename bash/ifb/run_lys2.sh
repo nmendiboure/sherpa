@@ -10,11 +10,11 @@
 #SBATCH --partition=long
 
 # Set home directory and data directories
-YAML=/shared/projects/genomatch2/genomatch/yaml/X/Lys2-X.yaml
+YAML=/shared/projects/genomatch2/sherpa/yaml/X/Lys2-X.yaml
 FASTA=/shared/projects/genomatch2/data/inputs/S288c-Lys2.fa
 KMERUS=/shared/projects/genomatch2/data/inputs/S288c-Lys2_kmerus_k8_20000bp.npz
 OUTDIR=/shared/projects/genomatch2/data/outputs
-MAINPY=/shared/projects/genomatch2/genomatch/src/genomatch/main.py
+MAINPY=/shared/projects/genomatch2/sherpa/src/sherpa/main.py
 
 
 export OMP_NUM_THREADS=1
@@ -54,7 +54,7 @@ mpiexec --bind-to core --map-by core -n ${SLURM_NTASKS} python3 $MAINPY run \
 
 
 
-# Verify the exit status of the genomatch command
+# Verify the exit status of the sherpa command
 if [ $? -ne 0 ]; then
     echo "genomatch run command failed. Exiting."
     exit 1

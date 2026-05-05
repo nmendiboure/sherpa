@@ -12,10 +12,10 @@ CPU=16
 
 # Genomes FASTA (uncomment the one you want to run)
 FASTA=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2.fa
-#FASTA=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Can1.fa
-#FASTA=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2-Can1.fa
-#FASTA=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2-L200.fa
-#FASTA=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2-L600.fa
+#FASTA=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Can1.fa
+#FASTA=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2-Can1.fa
+#FASTA=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2-L200.fa
+#FASTA=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2-L600.fa
 
 # Binning (uncomment the one you want to run)
 #BINNING="2000bp"
@@ -27,24 +27,24 @@ BINNING="10000bp"
 
 # Kmerus files (uncomment the one you want to run)
 KMERUS=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2_kmerus_k8_${BINNING}.npz
-#KMERUS=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Can1_kmerus_k8_${BINNING}.npz
-#KMERUS=$DOCUMENTS/projects-data/genomatch/inputs/S288c-Lys2-Can1_kmerus_k8_${BINNING}.npz
+#KMERUS=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Can1_kmerus_k8_${BINNING}.npz
+#KMERUS=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2-Can1_kmerus_k8_${BINNING}.npz
 
 
 # YAML files (uncomment the one you want to run)
 YAML=$DOCUMENTS/projects-src/genomatch/yaml/Lys2-LY.yaml
-#YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2_L.yaml
-#YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2_L500.yaml
-#YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Can1_LY.yaml
-#YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2-Can1_LY.yaml
-#YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2-L200_LY.yaml
-#YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2-L600_LY.yaml
-#YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2_LY65x32.yaml
-#YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2_LY130x16.yaml
-#YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2_LY260x8.yaml
-#YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2_LY520x4.yaml
-#YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2_LY1040x2.yaml
-#YAML=$DOCUMENTS/projects-src/genomatch/yaml/variants/Lys2_Ty1LTR-LY.yaml
+#YAML=$DOCUMENTS/projects-src/sherpa/yaml/variants/Lys2_L.yaml
+#YAML=$DOCUMENTS/projects-src/sherpa/yaml/variants/Lys2_L500.yaml
+#YAML=$DOCUMENTS/projects-src/sherpa/yaml/variants/Can1_LY.yaml
+#YAML=$DOCUMENTS/projects-src/sherpa/yaml/variants/Lys2-Can1_LY.yaml
+#YAML=$DOCUMENTS/projects-src/sherpa/yaml/variants/Lys2-L200_LY.yaml
+#YAML=$DOCUMENTS/projects-src/sherpa/yaml/variants/Lys2-L600_LY.yaml
+#YAML=$DOCUMENTS/projects-src/sherpa/yaml/variants/Lys2_LY65x32.yaml
+#YAML=$DOCUMENTS/projects-src/sherpa/yaml/variants/Lys2_LY130x16.yaml
+#YAML=$DOCUMENTS/projects-src/sherpa/yaml/variants/Lys2_LY260x8.yaml
+#YAML=$DOCUMENTS/projects-src/sherpa/yaml/variants/Lys2_LY520x4.yaml
+#YAML=$DOCUMENTS/projects-src/sherpa/yaml/variants/Lys2_LY1040x2.yaml
+#YAML=$DOCUMENTS/projects-src/sherpa/yaml/variants/Lys2_Ty1LTR-LY.yaml
 
 
 # Activate the conda environment
