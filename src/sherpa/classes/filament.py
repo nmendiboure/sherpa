@@ -1,7 +1,6 @@
 """ Filament class"""
 
 import random
-import time
 from itertools import product
 from typing import Final
 
@@ -1108,7 +1107,6 @@ class Filament:
         donors: list[dn.Donor],
         n_bins: int,
         bins_parsed: list[tuple[int, int]],
-        cis_bins_set: set[int],
         tracker: tr.Tracker
     ) -> None:
 
@@ -1177,10 +1175,6 @@ class Filament:
 
         # TRACK PART
         tracker.counter["n_kon"] += 1
-        if bin_idx in cis_bins_set:
-            tracker.counter["n_kon_cis"] += 1
-        else:
-            tracker.counter["n_kon_trans"] += 1
         tracker.trajectories["n_fragments"][t] += 1
         tracker.trajectories["n_bp_total"][t] += fragment.size
 
@@ -1349,6 +1343,93 @@ class Filament:
 
         return True
 
+    def reset(
+            self,
+            t: int,
+            tracker: tr.Tracker,
+            level: int = 0
+    ) -> None:
+
+        """
+        Reset the filament :
+        level 0 : do nothing , no reset
+        level 1 : undo every fragment / mirco-homology
+        level 2 : undo every fragment / mirco-homology and D-loop
+        """
+
+        if level == 0:
+            return
+
+        elif level == 1:
+            # Reset fragments and extending sites
+            for k, v in self.fragments.items():
+                tracker.trajectories["n_fragments"][t] -= 1
+                tracker.trajectories["n_bp_total"][t] -= v.size
+                if v.donor_name != "H":
+                    tracker.trajectories[f"{v.donor_name}_n_bp_total"][t] -= v.size
+                    tracker.trajectories["n_bp_homologous"][t] -= v.size
+                else:
+                    tracker.trajectories["n_bp_genome_wide"][t] -= v.size
+
+            self.fragments          = {}
+            self._fragment_ids.clear()
+            self.n_fragments        = 0
+            self._extending.clear()
+            self.n_extending        = 0
+            self._dloop_ready.clear()
+            self.n_dloop_ready      = 0
+
+            self._start_to_end = {} if not self.dloops else {d.start: d.end for d in self.dloops.values()}
+            self.update_open_sites_full()
+
+
+        elif level == 2:
+            # Reset fragments, extending sites and D-loops
+            # first reset fragments and extending sites
+            for k, v in self.fragments.items():
+                tracker.trajectories["n_fragments"][t] -= 1
+                tracker.trajectories["n_bp_total"][t] -= v.size
+                if v.donor_name != "H":
+                    tracker.trajectories[f"{v.donor_name}_n_bp_total"][t] -= v.size
+                    tracker.trajectories["n_bp_homologous"][t] -= v.size
+                else:
+                    tracker.trajectories["n_bp_genome_wide"][t] -= v.size
+
+            self.fragments          = {}
+            self._fragment_ids.clear()
+            self.n_fragments        = 0
+            self._extending.clear()
+            self.n_extending        = 0
+            self._dloop_ready.clear()
+            self.n_dloop_ready      = 0
+
+
+            # then reset dloops
+            if self.dloops:
+                for dlp in self.dloops.values():
+                    uid = dlp.uid
+                    tracker.counter["n_koff2"] += 1
+                    tracker.trajectories["n_bp_total"][t] -= dlp.size
+                    if dlp.donor_name != "H":
+                        tracker.trajectories[f"{dlp.donor_name}_n_bp_total"][t] -= dlp.size
+                        tracker.trajectories[f"{dlp.donor_name}_DLC"][t] -= dlp.size
+
+                    tracker.dloops[uid]["t_disruption"] = t
+                    t0 = tracker.dloops[uid]["t_creation"]
+                    tracker.dloops[uid]["period"] = t - t0 + 1
+
+                self.dloops = {}
+                self._dloop_ids.clear()
+                self.n_dloops = 0
+
+            # finally update the open sites
+            self._start_to_end = {}
+            self.update_open_sites_full()
+
+        else:
+            raise ValueError("Invalid reset level. Must be 0, 1, or 2.")
+
+
     # ------------------------------------------
     # Updater methods
     # ------------------------------------------
@@ -1455,7 +1536,6 @@ class Filament:
     def update_records(
         self,
         t: int,
-        genome: gn.Genome,
         tracker: tr.Tracker,
     ) -> None:
         """

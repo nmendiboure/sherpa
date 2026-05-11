@@ -59,36 +59,29 @@ class Simu:
         # ------------------------------------------------------------------
         "capture_every",
         "cis_window",
+        "gamma_k",
+        "gamma_theta",
         "kon",
         "koff1",
         "koff2",
         "kdloop",
         "kext",
+        "kjump",
         "krec",
+        "kcis_t",
+        "ktrans_t",
         "mm_gap",
         "n_hours",
         "n_rad54",
         "n_rdh54",
         "n_timepoints",
+        "pcis_0h",
+        "pcis_2h",
+        "pcis_4h",
         "rad54_fp",
-
-        # ------------------------------------------------------------------
-        # Filament dynamics (semi-Markov compaction / extension cycle)
-        # All time inputs are expressed in minutes; converted to timepoints
-        # at simulation setup. See _sample_gamma_durations_tp.
-        # ------------------------------------------------------------------
         "resec_time_avg",
         "resec_time_sd",
-        "mature_time_avg",
-        "mature_time_sd",
-        "extend_time_avg",
-        "extend_time_sd",
-        "compact_time_avg",
-        "compact_time_sd",
-
-        # Internal cis/trans bin sets (built once, used hot in the run loop)
-        "_cis_bins_set",
-        "_valid_trans_bins",
+        "reset_sc_level"
 
         # ------------------------------------------------------------------
         # Plotting
@@ -165,7 +158,11 @@ class Simu:
         self.koff2: float           = float(params["koff2"])
         self.kdloop: float          = float(params["kdloop"])
         self.kext: float            = float(params["kext"])
-        self.krec: float            = float(params["krec"])
+        self.kjump: float           = float(params["kjump"])
+        self.pcis_0h                = float(params["pcis_0h"])
+        self.pcis_2h                = float(params["pcis_2h"])
+        self.pcis_4h                = float(params["pcis_4h"])
+        self.krec: float             = float(params["krec"])
 
         self.mm_gap: int            = int(params["mm_gap"])
         self.n_hours: int           = int(params["n_hours"])
@@ -173,28 +170,13 @@ class Simu:
         self.n_rdh54: int           = int(params["n_rdh54"])
         self.n_timepoints: int      = int(params["n_timepoints"])
         self.rad54_fp: int          = int(params["rad54_fp"])
+        self.resec_time_avg: float  = float(params["resec_time_avg"])
+        self.resec_time_sd: float   = float(params["resec_time_sd"])
+        self.reset_sc_level: int    = int(params["reset_sc_level"])
 
-        # ----- Filament dynamics: gamma-distributed durations (minutes) -----
-        # Resection: time before Rad51 can load and start its activity
-        # Maturation: time for the focus to elongate into a full filament;
-        #             during this window kon/kdloop fire from the DSB viewpoint
-        #             but no trans relocation is allowed.
-        # Extend / Compact: alternating dwell durations of the rod state
-        #                   (anchored to a single trans bin) and the compact
-        #                   state (back to the DSB cis vicinity).
-        # Defaults are anchored on Liu et al. NSMB 2023 in vivo measurements.
-        self.resec_time_avg: float   = float(params["resec_time_avg"])
-        self.resec_time_sd: float    = float(params["resec_time_sd"])
-        self.mature_time_avg: float  = float(params["mature_time_avg"])
-        self.mature_time_sd: float   = float(params["mature_time_sd"])
-        self.extend_time_avg: float  = float(params["extend_time_avg"])
-        self.extend_time_sd: float   = float(params["extend_time_sd"])
-        self.compact_time_avg: float = float(params["compact_time_avg"])
-        self.compact_time_sd: float  = float(params["compact_time_sd"])
 
-        # Built lazily in _build (we need genome cis/trans assignment first)
-        self._cis_bins_set: set[int]            = set()
-        self._valid_trans_bins: np.ndarray      = np.empty(0, dtype=np.uint32)
+        self.kcis_t: np.ndarray     = np.zeros(self.n_timepoints, dtype=float)
+        self.ktrans_t: np.ndarray   = np.zeros(self.n_timepoints, dtype=float)
 
         # ------------------------------------------------------------------
         # Plotting
@@ -263,25 +245,6 @@ class Simu:
         )
 
         # ------------------------------------------------------------------
-        # Precompute hot lookups for the cycling scheduler
-        # ------------------------------------------------------------------
-        # cis bins set: O(1) membership tests inside kmer_sampling and the
-        # post-run mobility classification.
-        self._cis_bins_set = set(self.genome.cis_bins_idx)
-
-        # valid trans bins: trans bins minus genome blacklist.
-        # uniform sampling over this array is the cycling target distribution.
-        blacklist = set(self.genome.blacklist_bins_idx)
-        self._valid_trans_bins = np.array(
-            sorted(set(self.genome.trans_bins_idx) - blacklist),
-            dtype=np.uint32,
-        )
-        if self._valid_trans_bins.size == 0:
-            raise ValueError(
-                "No valid trans bin available: every trans bin is blacklisted."
-            )
-
-        # ------------------------------------------------------------------
         # Tracker
         # ------------------------------------------------------------------
         self.tracker = tr.Tracker(
@@ -318,43 +281,83 @@ class Simu:
             with open(bins_file, "w", encoding="utf-8") as file:
                 yaml.dump(bins_data, file, default_flow_style=False)
 
-    def _minutes_to_tp(self, minutes: float) -> float:
-        """Convert a duration in minutes into a duration in simulation timepoints."""
-        return (minutes / 60.0) / self.n_hours * self.n_timepoints
+    def _compute_gamma_properties(self) -> None:
+        # time in minutes
+        # e.g. 45 min +/- 15 min -> avg = 45, sd = 15
+        avg = self.resec_time_avg
+        sd  = self.resec_time_sd
 
-    def _sample_gamma_durations_tp(
-        self,
-        avg_min: float,
-        sd_min: float,
-        n: int,
-    ) -> np.ndarray:
+        # convert to timepoints using n_hours and n_timepoints
+        avg_tp = int(round((avg / 60) / self.n_hours * self.n_timepoints))
+        sd_tp = int(round((sd / 60) / self.n_hours * self.n_timepoints))
+
+        # Convert mean and sd to gamma shape (k) and scale (theta)
+        self.gamma_k        = int((avg_tp / sd_tp) ** 2)
+        self.gamma_theta    = int((sd_tp ** 2) / avg_tp)
+
+
+    def _init_jump_probabilities(self) -> None:
         """
-        Vectorized sampling of `n` dwell durations (in timepoints) from a Gamma
-        distribution parameterized by a target mean and standard deviation
-        expressed in minutes.
+        Initialize time-dependent jump probabilities.
 
-        Mean = k * theta, Var = k * theta^2.
-        Returned values are clamped to >= 1 timepoint so a zero-length dwell
-        cannot stall the cycling scheduler.
+        The total jump probability is controlled by `self.kjump` and is split into:
+            - self.kcis_t   : probability to jump in cis at each timepoint
+            - self.ktrans_t : probability to jump in trans at each timepoint
+
+        Three-segment piecewise model:
+        - from 0 h to 2 h : linear interpolation from p0 to p2
+        - from 2 h to 4 h : linear interpolation from p2 to p4
+        - after 4 h       : constant at p4
         """
-        if n <= 0:
-            return np.empty(0, dtype=np.int64)
-        if avg_min <= 0.0 or sd_min <= 0.0:
-            raise ValueError(
-                f"Gamma parameters must be strictly positive "
-                f"(avg_min={avg_min}, sd_min={sd_min})."
-            )
+        p0, p2, p4 = self.pcis_0h, self.pcis_2h, self.pcis_4h
 
-        avg_tp = self._minutes_to_tp(avg_min)
-        sd_tp  = self._minutes_to_tp(sd_min)
+        t = np.arange(self.n_timepoints, dtype=int)
 
-        shape = (avg_tp / sd_tp) ** 2
-        scale = (sd_tp ** 2) / avg_tp
+        # Convert anchor times (in hours) into simulation indices
+        t_2h = int(round((2.0 / self.n_hours) * self.n_timepoints))
+        t_4h = int(round((4.0 / self.n_hours) * self.n_timepoints))
 
-        samples = np.random.gamma(shape=shape, scale=scale, size=n)
-        out = samples.astype(np.int64, copy=False)
-        np.maximum(out, 1, out=out)
-        return out
+        # Allocate cis probability array
+        p_cis = np.empty(self.n_timepoints, dtype=float)
+
+        # Regions:
+        #   - 0 h to 2 h   : linear interpolation from p0 to p2
+        #   - 2 h to 4 h   : linear interpolation from p2 to p4
+        #   - after 4 h    : constant at p4
+
+        if t_2h <= 0:
+            raise ValueError("Invalid simulation setup: 2 h maps to a non-positive index.")
+        if t_4h <= t_2h:
+            raise ValueError("Invalid simulation setup: 4 h must map after 2 h.")
+
+        early = t <= t_2h
+        middle = (t > t_2h) & (t < t_4h)
+        late = t >= t_4h
+
+        # Segment 1: 0 h -> 2 h
+        # Linear interpolation from p0 to 0.5
+        p_cis[early] = p0 + (p2 - p0) * (t[early] / t_2h)
+
+        # Segment 2: 2 h -> 4 h
+        # Linear interpolation from 0.5 to 0.3
+        p_cis[middle] = p2 + (p4 - p2) * (t[middle] - t_2h) / (t_4h - t_2h)
+
+        # Segment 3: after 4 h
+        p_cis[late] = p4
+
+        # Safety clamp
+        np.clip(p_cis, 0.0, 1.0, out=p_cis)
+
+        # Trans probability is the complement of cis
+        p_trans = 1.0 - p_cis
+
+        # Split the total jump probability into cis and trans components
+        self.kcis_t = self.kjump * p_cis
+        self.ktrans_t = self.kjump * p_trans
+
+        # Extra safety clamp in case kjump is large
+        np.clip(self.kcis_t, 0.0, 1.0, out=self.kcis_t)
+        np.clip(self.ktrans_t, 0.0, 1.0, out=self.ktrans_t)
 
     def _seeding(self, parameters: dict):
         if "force_seed" in parameters:
@@ -394,70 +397,6 @@ class Simu:
 
         n_b = np.random.binomial(n_events, p_b / p_tot)
         return n_events - n_b, n_b
-
-    def _step_events(
-        self,
-        t: int,
-        n_bins: int,
-        bins_parsed: list[tuple[int, int]],
-        cis_bins_set: set[int],
-        donors,
-        filament,
-        genome,
-        tracker,
-        mm_gap: int,
-    ) -> bool:
-        """
-        Sample and apply all stochastic events for a single timepoint.
-
-        Returns True iff a recombination event terminates the simulation here.
-        """
-        events = self._sample_events()
-
-        for ev in events:
-            if ev == 0:  # kon
-                filament.kmer_sampling(
-                    t=t,
-                    n_bins=n_bins,
-                    bins_parsed=bins_parsed,
-                    cis_bins_set=cis_bins_set,
-                    donors=donors,
-                    tracker=tracker,
-                )
-
-            elif ev == 1:  # koff1
-                filament.fragment_disruption(
-                    t=t,
-                    tracker=tracker,
-                )
-
-            elif ev == 2:  # kdloop
-                filament.dloop_formation(
-                    genome=genome,
-                    t=t,
-                    tracker=tracker,
-                    mismatch_gap=mm_gap,
-                )
-
-            elif ev == 3:  # kext
-                filament.extension(
-                    genome=genome,
-                    t=t,
-                    tracker=tracker,
-                    mismatch_gap=mm_gap,
-                )
-
-            elif ev == 4:  # koff2
-                filament.dloop_disruption(
-                    t=t,
-                    tracker=tracker,
-                )
-
-            else:  # recombination
-                if filament.recombine(t=t, tracker=tracker):
-                    return True
-
-        return False
 
     def _sample_events(self) -> np.ndarray:
         """
@@ -616,22 +555,7 @@ class Simu:
             return result
 
     def _run(self):
-        """
-        Run a single-cell simulation.
-
-        Three-phase timeline (Liu et al. NSMB 2023):
-          1. Resection      : no Rad51 activity. The filament sits at the DSB
-                              bin; tracker.mobility is filled in bulk.
-          2. Maturation     : the focus elongates into a filament. State C
-                              (compact at DSB), full DSB Hi-C viewpoint.
-                              kon/kdloop/kext/etc fire normally but no trans
-                              relocation is allowed.
-          3. Cycling        : alternating extended (E) / compact (C) dwells
-                              with gamma-distributed durations. On every
-                              C -> E transition a new trans target bin is
-                              picked uniformly; on every E -> C transition the
-                              filament collapses back to the DSB bin.
-        """
+        """main function to run the simulation"""
         if self.verbose:
             now = datetime.now()
             dt_string = now.strftime("%Y-%m-%d-%H:%M:%S")
@@ -639,178 +563,118 @@ class Simu:
                 f"[SIM] :: [START] : {self.uid:>12} | SEED: {self.seed:>12} | RANK: {self.rank:>3} | CELL {self.cell_id:>5} | {dt_string}", flush=True
             )
 
-        # ------------------------------------------------------------------
-        # Phase boundaries (resection + maturation)
-        # ------------------------------------------------------------------
-        n_timepoints = self.n_timepoints
-        dsb_bin_id   = self.filament.dsb_bin_id
+        # resection modeling using gamma distribution
+        self._compute_gamma_properties()
+        gamma_r = np.random.gamma(shape=self.gamma_k, scale=self.gamma_theta)
+        t_start = min(int(gamma_r), self.n_timepoints)
+        t_end = self.n_timepoints
+        self._init_jump_probabilities()
 
-        t_resec_end = int(self._sample_gamma_durations_tp(
-            self.resec_time_avg, self.resec_time_sd, n=1,
-        )[0])
-        t_resec_end = min(t_resec_end, n_timepoints)
+        # spent the resection time in the dsb vicinity bin
+        self.tracker.mobility[:t_start] = self.filament.current_bin_id
 
-        t_mature_end = t_resec_end + int(self._sample_gamma_durations_tp(
-            self.mature_time_avg, self.mature_time_sd, n=1,
-        )[0])
-        t_mature_end = min(t_mature_end, n_timepoints)
+        self.filament.update_open_sites_full()
 
-        # ------------------------------------------------------------------
-        # Pre-sampled cycling dwells and trans targets
-        # ------------------------------------------------------------------
-        # Tight upper bound on the number of cycles: with both dwells clamped
-        # to >= 1 tp, the number of complete C/E swaps is at most
-        # (n_timepoints - t_mature_end). The expected count is much smaller;
-        # we pre-sample 6x the expectation with a comfortable floor so we do
-        # not pay any per-iteration RNG cost in the hot loop.
-        cycling_window_tp = max(0, n_timepoints - t_mature_end)
-        mean_cycle_tp = max(
-            1,
-            int(self._minutes_to_tp(self.extend_time_avg + self.compact_time_avg)),
-        )
-        n_pre_cycles = max(64, 6 * (cycling_window_tp // mean_cycle_tp + 1))
-
-        extend_dwells_tp  = self._sample_gamma_durations_tp(
-            self.extend_time_avg, self.extend_time_sd, n=n_pre_cycles,
-        )
-        compact_dwells_tp = self._sample_gamma_durations_tp(
-            self.compact_time_avg, self.compact_time_sd, n=n_pre_cycles,
-        )
-        trans_targets = np.random.choice(
-            self._valid_trans_bins, size=n_pre_cycles,
-        ).astype(np.uint32, copy=False)
-
-        # ------------------------------------------------------------------
-        # Loop-invariant lookups
-        # ------------------------------------------------------------------
-        n_bins        = len(self.bins_names)
+        r_move_array        = np.random.rand(t_end - t_start + 1)
+        cis_bins_idx_set    = set(self.genome.cis_bins_idx)
+        trans_bins_idx_set  = set(self.genome.trans_bins_idx)
+        n_bins              = len(self.bins_names)
         bins_parsed: list[tuple[int, int]] = [
             (int(b[:b.index(":")]), int(b[b.index(":") + 1:]))
             for b in self.bins_names
         ]
-        cis_bins_set  = self._cis_bins_set
-        capture_every = self.capture_every
-        tracker       = self.tracker
-        filament      = self.filament
-        genome        = self.genome
-        donors        = self.donors
-        mm_gap        = self.mm_gap
 
-        # Resection: bulk-fill mobility, no events run.
-        if t_resec_end > 0:
-            tracker.mobility[:t_resec_end] = dsb_bin_id
+        valid_cis_bins = np.array(
+            list(cis_bins_idx_set - set(self.genome.blacklist_bins_idx)),
+            dtype=np.uint32
+        )
+        valid_trans_bins = np.array(
+            list(trans_bins_idx_set - set(self.genome.blacklist_bins_idx)),
+            dtype=np.uint32
+        )
 
-        # Initial viewpoint = DSB Hi-C row. force=True ensures kmer weights
-        # are recomputed even though current_bin_id is already dsb_bin_id.
-        filament.move(dsb_bin_id, force=True)
-        filament.update_open_sites_full()
+        # Precompute random moves
+        cis_choices   = np.random.choice(valid_cis_bins, size=t_end - t_start)
+        trans_choices = np.random.choice(valid_trans_bins, size=t_end - t_start)
 
-        # ------------------------------------------------------------------
-        # Phase 2 (maturation): events active, filament locked at DSB
-        # ------------------------------------------------------------------
-        recombination = False
-        for t in range(t_resec_end, t_mature_end):
-            tracker.mobility[t] = dsb_bin_id
+        # --- Initial viewpoint-dependent probabilities ---
+        # set-up kmers X Hi-C matrix probas
+        self.filament.move(self.filament.dsb_bin_id, force=True)
 
-            recombination = self._step_events(
-                t=t,
-                n_bins=n_bins,
-                bins_parsed=bins_parsed,
-                cis_bins_set=cis_bins_set,
-                donors=donors,
-                filament=filament,
-                genome=genome,
-                tracker=tracker,
-                mm_gap=mm_gap,
-            )
+        for idx, t in enumerate(range(t_start, t_end)):
+            r_move = r_move_array[idx]
+            if r_move < self.kjump:
 
-            if t % capture_every == 0:
-                filament.update_records(
-                    t=t // capture_every,
-                    genome=genome,
-                    tracker=tracker,
-                )
+                # Determine cis or trans move directly
+                if r_move < self.kcis_t[t]:
+                    new_bin_id = int(cis_choices[idx])
+                else:
+                    new_bin_id = int(trans_choices[idx])
+
+                self.filament.move(new_bin_id)
+
+                if self.reset_sc_level > 0:
+                    self.filament.reset(t=t, tracker=self.tracker, level=self.reset_sc_level)
+
+            self.tracker.mobility[t] = self.filament.current_bin_id
+            # --- sample events ---
+            events = self._sample_events()
+
+            # --- apply events ---
+            recombination = False
+            for ev in events:
+                if ev == 0:  # kon
+                    self.filament.kmer_sampling(
+                        t=t,
+                        n_bins=n_bins,
+                        bins_parsed=bins_parsed,
+                        donors=self.donors,
+                        tracker=self.tracker,
+                    )
+
+                elif ev == 1:  # koff1
+                    self.filament.fragment_disruption(
+                        t=t,
+                        tracker=self.tracker,
+                    )
+
+                elif ev == 2:  # kdloop
+                    self.filament.dloop_formation(
+                        genome=self.genome,
+                        t=t,
+                        tracker=self.tracker,
+                        mismatch_gap=self.mm_gap,
+                    )
+
+                elif ev == 3:  # kext
+                    self.filament.extension(
+                        genome=self.genome,
+                        t=t,
+                        tracker=self.tracker,
+                        mismatch_gap=self.mm_gap,
+                    )
+
+                elif ev == 4:  # koff2
+                    self.filament.dloop_disruption(
+                        t=t,
+                        tracker=self.tracker,
+                    )
+
+                else:  # recombination
+                    recombination = self.filament.recombine(
+                        t=t,
+                        tracker=self.tracker,
+                    )
+                    if recombination:
+                        break
+
+
+            if t % self.capture_every == 0:
+                time_record = t // self.capture_every
+                self.filament.update_records(t=time_record, tracker=self.tracker)
 
             if recombination:
                 break
-
-        # ------------------------------------------------------------------
-        # Phase 3 (cycling): extended <-> compact with gamma dwells
-        # ------------------------------------------------------------------
-        if not recombination and t_mature_end < n_timepoints:
-            # Enter the first extended state immediately at t_mature_end.
-            state_is_extended = True
-            extend_idx  = 0
-            compact_idx = 0
-            filament.move(int(trans_targets[extend_idx]))
-            dwell_end = t_mature_end + int(extend_dwells_tp[extend_idx])
-            extend_idx += 1
-            tracker.counter["n_extensions"] = 1
-
-            for t in range(t_mature_end, n_timepoints):
-                if t >= dwell_end:
-                    if state_is_extended:
-                        # E -> C : collapse back to the DSB bin
-                        state_is_extended = False
-                        filament.move(dsb_bin_id)
-                        dwell_end = t + int(compact_dwells_tp[compact_idx])
-                        compact_idx += 1
-                    else:
-                        # C -> E : extend toward a fresh trans bin
-                        state_is_extended = True
-                        filament.move(int(trans_targets[extend_idx]))
-                        dwell_end = t + int(extend_dwells_tp[extend_idx])
-                        extend_idx += 1
-                        tracker.counter["n_extensions"] += 1
-
-                    # Defensive: if the cell happens to cycle more than the
-                    # generous pre-sampled budget, top up in batch rather than
-                    # per-iteration.
-                    if extend_idx >= n_pre_cycles or compact_idx >= n_pre_cycles:
-                        extra = max(64, n_pre_cycles)
-                        extend_dwells_tp = np.concatenate([
-                            extend_dwells_tp,
-                            self._sample_gamma_durations_tp(
-                                self.extend_time_avg, self.extend_time_sd, n=extra,
-                            ),
-                        ])
-                        compact_dwells_tp = np.concatenate([
-                            compact_dwells_tp,
-                            self._sample_gamma_durations_tp(
-                                self.compact_time_avg, self.compact_time_sd, n=extra,
-                            ),
-                        ])
-                        trans_targets = np.concatenate([
-                            trans_targets,
-                            np.random.choice(
-                                self._valid_trans_bins, size=extra,
-                            ).astype(np.uint32, copy=False),
-                        ])
-                        n_pre_cycles += extra
-
-                tracker.mobility[t] = filament.current_bin_id
-
-                recombination = self._step_events(
-                    t=t,
-                    n_bins=n_bins,
-                    bins_parsed=bins_parsed,
-                    cis_bins_set=cis_bins_set,
-                    donors=donors,
-                    filament=filament,
-                    genome=genome,
-                    tracker=tracker,
-                    mm_gap=mm_gap,
-                )
-
-                if t % capture_every == 0:
-                    filament.update_records(
-                        t=t // capture_every,
-                        genome=genome,
-                        tracker=tracker,
-                    )
-
-                if recombination:
-                    break
 
         self.tracker.summarize()
         npz_traj_path = join(

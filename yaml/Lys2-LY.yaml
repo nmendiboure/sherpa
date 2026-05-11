@@ -5,6 +5,7 @@ parameters:
   hic_epsilon: 0.01
   kdloop: 0.1
   kext: 0.4
+  kjump: 0.001
   kmer_spacing: 1
   koff1: 0.08
   koff1_adj: 0.7
@@ -19,15 +20,14 @@ parameters:
   n_rdh54: 12
   n_timepoints: 10000
   rad54_fp: 12
+  seed_zero: 1999
+  pcis_0h: 1.0
+  pcis_2h: 0.7
+  pcis_4h: 0.4
   resec_time_avg: 45
   resec_time_sd: 15
-  seed_zero: 1999
-  mature_time_avg: 26
-  mature_time_sd: 4
-  extend_time_avg: 18
-  extend_time_sd: 4
-  compact_time_avg: 3
-  compact_time_sd: 1
+  reset_sc_level: 0
+
 
 plots:
   format: pdf

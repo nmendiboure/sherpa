@@ -1,12 +1,12 @@
 """ Tracker class """
+from __future__ import annotations
 
 import json
+from typing import Any
 
 import numpy as np
 from numpy import uint16, int16
 from numpy.typing import NDArray
-
-from typing import Dict, Any
 
 
 class Tracker(object):
@@ -67,14 +67,11 @@ class Tracker(object):
         self.cis_bins_id: list[int] = cis_bins_id
 
         self.counter: dict[str, int] = {
-            "n_kon"         : 0,
-            "n_kon_cis"     : 0,  # kon events whose donor bin lies in the cis_window
-            "n_kon_trans"   : 0,  # kon events whose donor bin lies outside the cis_window
-            "n_koff1"       : 0,
-            "n_koff2"       : 0,
-            "n_kext"        : 0,
-            "n_kdloop"      : 0,
-            "n_extensions"  : 0,  # number of C -> E transitions (incl. the first one out of maturation)
+            "n_kon"     : 0,
+            "n_koff1"   : 0,
+            "n_koff2"   : 0,
+            "n_kext"    : 0,
+            "n_kdloop"  : 0,
         }
 
         for d in donors:
@@ -137,13 +134,11 @@ class Tracker(object):
         # BASIC COUNTERS
         summary_stats.update(
             {
-                "n_kon"         : int(self.counter["n_kon"]),
-                "n_kon_cis"     : int(self.counter["n_kon_cis"]),
-                "n_kon_trans"   : int(self.counter["n_kon_trans"]),
-                "n_koff1"       : int(self.counter["n_koff1"]),
-                "n_koff2"       : int(self.counter["n_koff2"]),
-                "n_kext"        : int(self.counter["n_kext"]),
-                "n_extensions"  : int(self.counter["n_extensions"]),
+                "n_kon": int(self.counter["n_kon"]),
+                "n_koff1": int(self.counter["n_koff1"]),
+                "n_koff2": int(self.counter["n_koff2"]),
+                "n_kext": int(self.counter["n_kext"]),
+                "n_moves": int(np.count_nonzero(np.diff(mobility))),
             }
         )
 
