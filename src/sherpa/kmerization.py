@@ -17,6 +17,29 @@ from sherpa.plot import plot_hic_map
 
 EXCLUDE_CHR: List[str] = ["mitochondrion", "2_micron"]
 
+_ROMAN_TO_INT: Dict[str, int] = {
+    "I": 1, "V": 5, "X": 10, "L": 50,
+    "C": 100, "D": 500, "M": 1000,
+}
+
+
+def _roman_to_int(roman: str) -> int | None:
+    """Convert a roman numeral string to int, or return None if invalid."""
+    if not roman:
+        return None
+    total = 0
+    prev = 0
+    for ch in reversed(roman.upper()):
+        if ch not in _ROMAN_TO_INT:
+            return None
+        value = _ROMAN_TO_INT[ch]
+        if value < prev:
+            total -= value
+        else:
+            total += value
+        prev = value
+    return total
+
 # Saccharomyces cerevisiae chromosome sizes (bp)
 CHR_LENGTHS: Dict[int, int] = {
     1: 230_218,
@@ -154,13 +177,17 @@ def build_cooler_bin_table(
             f"Excluded chromosomes: {sorted(excluded_set)}"
         )
 
-    chr_ids = bins_df["chrom"].astype(str).str.extract(r"(\d+)$")[0]
+    arabic = bins_df["chrom"].astype(str).str.extract(r"(\d+)$")[0]
+    roman = bins_df["chrom"].astype(str).str.extract(r"([IVXLCDM]+)$", flags=re.IGNORECASE)[0]
+
+    chr_ids = arabic.where(arabic.notna(), roman.map(_roman_to_int, na_action="ignore"))
     if chr_ids.isna().any():
         bad = bins_df.loc[chr_ids.isna(), "chrom"].astype(str).unique().tolist()
         raise ValueError(
-            "Could not extract numeric chromosome ids from the remaining cooler bins. "
-            "Only standard nuclear chromosomes ending with an integer are supported at "
-            f"this stage. Unsupported chromosome names after filtering: {bad}"
+            "Could not extract chromosome ids from the remaining cooler bins. "
+            "Only standard nuclear chromosomes ending with an integer (e.g. 'chr1') "
+            "or a roman numeral (e.g. 'chrI') are supported at this stage. "
+            f"Unsupported chromosome names after filtering: {bad}"
         )
 
     bins_df["chr_id"] = chr_ids.astype(int)
