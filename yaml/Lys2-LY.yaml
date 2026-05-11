@@ -5,7 +5,7 @@ parameters:
   hic_epsilon: 0.01
   kdloop: 0.1
   kext: 0.4
-  kjump: 0.001
+  kjump: 0.005
   kmer_spacing: 1
   koff1: 0.08
   koff1_adj: 0.7
@@ -26,7 +26,7 @@ parameters:
   pcis_4h: 0.4
   resec_time_avg: 45
   resec_time_sd: 15
-  reset_sc_level: 0
+  reset_sc_level: 1
 
 
 plots:
