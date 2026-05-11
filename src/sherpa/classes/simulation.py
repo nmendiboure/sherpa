@@ -300,14 +300,23 @@ class Simu:
         """
         Initialize time-dependent jump probabilities.
 
-        The total jump probability is controlled by `self.kjump` and is split into:
-            - self.kcis_t   : probability to jump in cis at each timepoint
-            - self.ktrans_t : probability to jump in trans at each timepoint
+        The filament alternates strictly between cis and trans (fold / unfold);
+        cis -> cis and trans -> trans jumps are forbidden. The arrays here are
+        the per-step *conditional* transition probabilities of a two-state
+        Markov chain:
+            - self.ktrans_t = kjump * ptrans(t)  : P(cis -> trans | in cis)
+            - self.kcis_t   = kjump * pcis(t)    : P(trans -> cis | in trans)
 
-        Three-segment piecewise model:
-        - from 0 h to 2 h : linear interpolation from p0 to p2
-        - from 2 h to 4 h : linear interpolation from p2 to p4
-        - after 4 h       : constant at p4
+        With these rates, the stationary occupancy of the chain is
+            pi_cis(t)   = pcis(t)
+            pi_trans(t) = ptrans(t) = 1 - pcis(t)
+        so the time spent in cis vs trans matches the desired ratios on
+        average, while every jump is a true cis<->trans alternation.
+
+        pcis(t) follows a three-segment piecewise linear model:
+            - 0 h .. 2 h : linear from pcis_0h to pcis_2h
+            - 2 h .. 4 h : linear from pcis_2h to pcis_4h
+            - after 4 h  : constant at pcis_4h
         """
         p0, p2, p4 = self.pcis_0h, self.pcis_2h, self.pcis_4h
 
@@ -603,18 +612,23 @@ class Simu:
 
         for idx, t in enumerate(range(t_start, t_end)):
             r_move = r_move_array[idx]
-            if r_move < self.kjump:
 
-                # Determine cis or trans move directly
+            # Two-state telegraph dynamics: the filament must alternate
+            # cis <-> trans. The current state is read from current_bin_id.
+            in_cis = self.filament.current_bin_id in cis_bins_idx_set
+
+            if in_cis:
+                # cis -> trans only, with rate kjump * ptrans(t)
+                if r_move < self.ktrans_t[t]:
+                    self.filament.move(int(trans_choices[idx]))
+                    if self.reset_sc_level > 0:
+                        self.filament.reset(t=t, tracker=self.tracker, level=self.reset_sc_level)
+            else:
+                # trans -> cis only, with rate kjump * pcis(t)
                 if r_move < self.kcis_t[t]:
-                    new_bin_id = int(cis_choices[idx])
-                else:
-                    new_bin_id = int(trans_choices[idx])
-
-                self.filament.move(new_bin_id)
-
-                if self.reset_sc_level > 0:
-                    self.filament.reset(t=t, tracker=self.tracker, level=self.reset_sc_level)
+                    self.filament.move(int(cis_choices[idx]))
+                    if self.reset_sc_level > 0:
+                        self.filament.reset(t=t, tracker=self.tracker, level=self.reset_sc_level)
 
             self.tracker.mobility[t] = self.filament.current_bin_id
             # --- sample events ---
