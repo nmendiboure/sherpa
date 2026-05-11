@@ -81,7 +81,7 @@ class Simu:
         "rad54_fp",
         "resec_time_avg",
         "resec_time_sd",
-        "reset_sc_level"
+        "reset_sc_level",
 
         # ------------------------------------------------------------------
         # Plotting
