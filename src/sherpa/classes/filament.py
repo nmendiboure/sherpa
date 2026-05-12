@@ -96,6 +96,8 @@ class Filament:
         "_blocked_counts",
         "_open_sites_mask",
         "_open_sites",
+        "_n_open",
+        "_open_sites_dirty",
 
         "_kw_buf",
         "_kcw_buf",
@@ -265,6 +267,12 @@ class Filament:
         self._blocked_counts: UInt16Array   = np.zeros(self.n_kmer_sites, dtype=np.uint16)
         self._open_sites_mask: BoolArray    = np.zeros(self.n_kmer_sites, dtype=np.bool_)
         self._open_sites: UInt32Array       = self.kmer_sites.copy()
+        # n_open is the size of _open_sites; tracked incrementally so we can answer
+        # get_population_sizes() without rebuilding the index array.
+        # _open_sites_dirty marks that _open_sites itself is stale and must be
+        # rebuilt from the mask before the next *read* (kmer_sampling).
+        self._n_open: int                   = int(self.n_kmer_sites)
+        self._open_sites_dirty: bool        = True
 
         # ---------------------------------------------------------------------
         # K-mer dynamic weights and working buffers
@@ -632,9 +640,30 @@ class Filament:
 
 
     def _refresh_open_sites_from_counts(self) -> None:
-        """Refresh boolean masks and the flat list of open k-mer sites."""
+        """Refresh the boolean mask of open k-mer sites.
+
+        The boolean mask is kept up to date on every fill / free / extension /
+        full-rebuild. The flat index array `_open_sites` and its size `_n_open`
+        are only used by kmer_sampling and get_population_sizes, so we defer
+        their reconstruction to a single materialization per simulation step.
+        """
         np.equal(self._blocked_counts, 0, out=self._open_sites_mask)
-        self._open_sites = self.kmer_sites[self._open_sites_mask]
+        self._open_sites_dirty = True
+
+    def _materialize_open_sites(self) -> np.ndarray:
+        """Return the flat index array of open k-mer sites, rebuilding if stale.
+
+        Also refreshes `_n_open` while we're scanning the mask, so callers
+        like get_population_sizes can read it without a second pass.
+        """
+        if self._open_sites_dirty:
+            # kmer_sites is np.arange(n_kmer_sites, uint32); fancy-indexing it
+            # with the boolean mask preserves the uint32 dtype and avoids the
+            # int64 cast that np.flatnonzero would force.
+            self._open_sites = self.kmer_sites[self._open_sites_mask]
+            self._n_open = self._open_sites.size
+            self._open_sites_dirty = False
+        return self._open_sites
 
     def _remove_fragment(self, uid: int) -> fg.Fragment:
         """Unregister a fragment; returns the removed object."""
@@ -1084,13 +1113,15 @@ class Filament:
         n_dloop : number of D-loops on the whole filament.
         """
 
-        open_sites = self._open_sites
         # n_free is the number of kmers we can bind on the free portion of the NPF.
         # But we need to divide it by the ksize to get the number of free possible kmers.
         # Actually, if we had been the most precise, we should have take into account
         # every overlapping possibilities, especially when the length of open_sites is becoming lower.
         # But it would have take lot of compute time for a very small gain in precision (see previous commit).
         # So n_free will remain an 'average' value of the number of kmers we can ideally bind.
+        # Materializing here makes the materialization "free" for the kmer_sampling
+        # calls that may follow in the same step (they read the cached array).
+        open_sites = self._materialize_open_sites()
         n_free          = open_sites.size // (self.ksize + self.kmer_spacing)
         n_bound         = self.n_fragments
         n_ext           = self.n_extending
@@ -1109,12 +1140,12 @@ class Filament:
     ) -> None:
 
         """Sample a kmer on the filament"""
-        open_sites: np.ndarray = self._open_sites
-        if open_sites.size == 0:
+        if self._n_open == 0:
             return
+        open_sites: np.ndarray = self._materialize_open_sites()
 
         # --- 1) Choose which k-mer to use, restricted to open sites ---
-        n_open = open_sites.size
+        n_open = self._n_open
         kw = self._kw_buf[:n_open]
         kcw = self._kcw_buf[:n_open]
 
@@ -1479,7 +1510,6 @@ class Filament:
         Unregister a previously occupied segment (fragment or D-loop).
         """
         left, right = self._get_blocked_interval(start, end)
-        """Decrement the blocking counter on [left, right)."""
         if left >= right:
             return
 
