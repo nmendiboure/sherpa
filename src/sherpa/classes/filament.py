@@ -55,7 +55,6 @@ class Filament:
         # =====================================================================
         "current_bin_id",
         "viewpoint",
-        "location_type",
 
         "kmer_hic_cumsum",
         "kmer_weights",
@@ -255,7 +254,6 @@ class Filament:
         # ---------------------------------------------------------------------
         self.current_bin_id: int = self.dsb_bin_id
         self.viewpoint: FloatArray = np.zeros(0, dtype=np.float64)
-        self.location_type: str = "cis"
 
         if self.hicmap.shape[0] > 0:
             self.current_bin_id = self.dsb_bin_id
