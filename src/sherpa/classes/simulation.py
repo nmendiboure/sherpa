@@ -75,9 +75,8 @@ class Simu:
         "n_rad54",
         "n_rdh54",
         "n_timepoints",
-        "pcis_0h",
-        "pcis_2h",
-        "pcis_4h",
+        "pcis_inf",
+        "tau_open",
         "rad54_fp",
         "resec_time_avg",
         "resec_time_sd",
@@ -159,9 +158,8 @@ class Simu:
         self.kdloop: float          = float(params["kdloop"])
         self.kext: float            = float(params["kext"])
         self.kjump: float           = float(params["kjump"])
-        self.pcis_0h                = float(params["pcis_0h"])
-        self.pcis_2h                = float(params["pcis_2h"])
-        self.pcis_4h                = float(params["pcis_4h"])
+        self.pcis_inf: float        = float(params["pcis_inf"])
+        self.tau_open: float        = float(params["tau_open"])
         self.krec: float             = float(params["krec"])
 
         self.mm_gap: int            = int(params["mm_gap"])
@@ -307,64 +305,32 @@ class Simu:
             - self.ktrans_t = kjump * ptrans(t)  : P(cis -> trans | in cis)
             - self.kcis_t   = kjump * pcis(t)    : P(trans -> cis | in trans)
 
-        With these rates, the stationary occupancy of the chain is
+        Stationary occupancy of the chain is then
             pi_cis(t)   = pcis(t)
-            pi_trans(t) = ptrans(t) = 1 - pcis(t)
+            pi_trans(t) = 1 - pcis(t)
         so the time spent in cis vs trans matches the desired ratios on
-        average, while every jump is a true cis<->trans alternation.
+        average, while every jump is a true cis <-> trans alternation.
 
-        pcis(t) follows a three-segment piecewise linear model:
-            - 0 h .. 2 h : linear from pcis_0h to pcis_2h
-            - 2 h .. 4 h : linear from pcis_2h to pcis_4h
-            - after 4 h  : constant at pcis_4h
+        pcis(t) is modelled as a single exponential relaxation from the
+        post-resection initial condition (filament at the DSB, pcis = 1) to
+        an asymptotic cis fraction:
+            pcis(t) = pcis_inf + (1 - pcis_inf) * exp(-t / tau_open)
+        with tau_open expressed in hours and converted to step units.
         """
-        p0, p2, p4 = self.pcis_0h, self.pcis_2h, self.pcis_4h
+        # Convert tau_open (hours) into simulation step units
+        tau_steps = (self.tau_open / self.n_hours) * self.n_timepoints
+        if tau_steps <= 0.0:
+            raise ValueError("tau_open must be strictly positive.")
 
-        t = np.arange(self.n_timepoints, dtype=int)
-
-        # Convert anchor times (in hours) into simulation indices
-        t_2h = int(round((2.0 / self.n_hours) * self.n_timepoints))
-        t_4h = int(round((4.0 / self.n_hours) * self.n_timepoints))
-
-        # Allocate cis probability array
-        p_cis = np.empty(self.n_timepoints, dtype=float)
-
-        # Regions:
-        #   - 0 h to 2 h   : linear interpolation from p0 to p2
-        #   - 2 h to 4 h   : linear interpolation from p2 to p4
-        #   - after 4 h    : constant at p4
-
-        if t_2h <= 0:
-            raise ValueError("Invalid simulation setup: 2 h maps to a non-positive index.")
-        if t_4h <= t_2h:
-            raise ValueError("Invalid simulation setup: 4 h must map after 2 h.")
-
-        early = t <= t_2h
-        middle = (t > t_2h) & (t < t_4h)
-        late = t >= t_4h
-
-        # Segment 1: 0 h -> 2 h
-        # Linear interpolation from p0 to 0.5
-        p_cis[early] = p0 + (p2 - p0) * (t[early] / t_2h)
-
-        # Segment 2: 2 h -> 4 h
-        # Linear interpolation from 0.5 to 0.3
-        p_cis[middle] = p2 + (p4 - p2) * (t[middle] - t_2h) / (t_4h - t_2h)
-
-        # Segment 3: after 4 h
-        p_cis[late] = p4
-
-        # Safety clamp
+        t = np.arange(self.n_timepoints, dtype=float)
+        p_cis = self.pcis_inf + (1.0 - self.pcis_inf) * np.exp(-t / tau_steps)
         np.clip(p_cis, 0.0, 1.0, out=p_cis)
-
-        # Trans probability is the complement of cis
         p_trans = 1.0 - p_cis
 
-        # Split the total jump probability into cis and trans components
         self.kcis_t = self.kjump * p_cis
         self.ktrans_t = self.kjump * p_trans
 
-        # Extra safety clamp in case kjump is large
+        # Safety clamp in case kjump is large
         np.clip(self.kcis_t, 0.0, 1.0, out=self.kcis_t)
         np.clip(self.ktrans_t, 0.0, 1.0, out=self.ktrans_t)
 

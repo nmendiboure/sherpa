@@ -21,12 +21,12 @@ parameters:
   n_timepoints: 10000
   rad54_fp: 12
   seed_zero: 1999
-  pcis_0h: 1.0
-  pcis_2h: 0.7
-  pcis_4h: 0.4
+  pcis_inf: 0.4
+  tau_open: 3.0
   resec_time_avg: 45
   resec_time_sd: 15
   reset_sc_level: 1
+
 
 
 plots:
