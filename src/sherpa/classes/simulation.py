@@ -584,108 +584,125 @@ class Simu:
 
         self.filament.update_open_sites_full()
 
-        r_move_array        = np.random.rand(t_end - t_start + 1)
+        n_steps             = t_end - t_start
+        r_move_array        = np.random.rand(n_steps)
         cis_bins_idx_set    = set(self.genome.cis_bins_idx)
-        trans_bins_idx_set  = set(self.genome.trans_bins_idx)
         n_bins              = len(self.bins_names)
         bins_parsed: list[tuple[int, int]] = [
             (int(b[:b.index(":")]), int(b[b.index(":") + 1:]))
             for b in self.bins_names
         ]
 
-        valid_cis_bins = np.array(
-            list(cis_bins_idx_set - set(self.genome.blacklist_bins_idx)),
-            dtype=np.uint32
+        blacklist_set       = set(self.genome.blacklist_bins_idx)
+        valid_cis_bins      = np.array(
+            list(cis_bins_idx_set - blacklist_set),
+            dtype=np.uint32,
         )
-        valid_trans_bins = np.array(
-            list(trans_bins_idx_set - set(self.genome.blacklist_bins_idx)),
-            dtype=np.uint32
+        valid_trans_bins    = np.array(
+            list(set(self.genome.trans_bins_idx) - blacklist_set),
+            dtype=np.uint32,
         )
 
-        # Precompute random moves
-        cis_choices   = np.random.choice(valid_cis_bins, size=t_end - t_start)
-        trans_choices = np.random.choice(valid_trans_bins, size=t_end - t_start)
+        # Precompute random moves (one numpy call beats N scalar draws)
+        cis_choices   = np.random.choice(valid_cis_bins, size=n_steps)
+        trans_choices = np.random.choice(valid_trans_bins, size=n_steps)
 
         # --- Initial viewpoint-dependent probabilities ---
         # set-up kmers X Hi-C matrix probas
         self.filament.move(self.filament.dsb_bin_id, force=True)
 
+        # Hot-loop local bindings: each `self.attr` lookup costs one dict probe.
+        # Hoisting them shaves ~10-20% off the per-step Python overhead.
+        filament         = self.filament
+        tracker          = self.tracker
+        tracker_mobility = tracker.mobility
+        genome           = self.genome
+        donors           = self.donors
+        cis_set          = cis_bins_idx_set
+        kcis_t           = self.kcis_t
+        ktrans_t         = self.ktrans_t
+        reset_level      = self.reset_sc_level
+        do_reset         = reset_level > 0
+        mismatch_gap     = self.mm_gap
+        capture_every    = self.capture_every
+        sample_events    = self._sample_events
+
         for idx, t in enumerate(range(t_start, t_end)):
             r_move = r_move_array[idx]
 
-            # Two-state telegraph dynamics: the filament must alternate
-            # cis <-> trans. The current state is read from current_bin_id.
-            in_cis = self.filament.current_bin_id in cis_bins_idx_set
-
-            if in_cis:
+            # Two-state telegraph dynamics: the filament alternates cis <-> trans
+            # (fold / unfold). State is read from current_bin_id; only the
+            # opposite transition is allowed at each step.
+            if filament.current_bin_id in cis_set:
                 # cis -> trans only, with rate kjump * ptrans(t)
-                if r_move < self.ktrans_t[t]:
-                    self.filament.move(int(trans_choices[idx]))
-                    if self.reset_sc_level > 0:
-                        self.filament.reset(t=t, tracker=self.tracker, level=self.reset_sc_level)
+                if r_move < ktrans_t[t]:
+                    filament.move(int(trans_choices[idx]))
+                    if do_reset:
+                        filament.reset(t=t, tracker=tracker, level=reset_level)
             else:
                 # trans -> cis only, with rate kjump * pcis(t)
-                if r_move < self.kcis_t[t]:
-                    self.filament.move(int(cis_choices[idx]))
-                    if self.reset_sc_level > 0:
-                        self.filament.reset(t=t, tracker=self.tracker, level=self.reset_sc_level)
+                if r_move < kcis_t[t]:
+                    filament.move(int(cis_choices[idx]))
+                    if do_reset:
+                        filament.reset(t=t, tracker=tracker, level=reset_level)
 
-            self.tracker.mobility[t] = self.filament.current_bin_id
+            tracker_mobility[t] = filament.current_bin_id
+
             # --- sample events ---
-            events = self._sample_events()
+            events = sample_events()
 
             # --- apply events ---
             recombination = False
             for ev in events:
                 if ev == 0:  # kon
-                    self.filament.kmer_sampling(
+                    filament.kmer_sampling(
                         t=t,
                         n_bins=n_bins,
                         bins_parsed=bins_parsed,
-                        donors=self.donors,
-                        tracker=self.tracker,
+                        donors=donors,
+                        tracker=tracker,
                     )
 
                 elif ev == 1:  # koff1
-                    self.filament.fragment_disruption(
+                    filament.fragment_disruption(
                         t=t,
-                        tracker=self.tracker,
+                        tracker=tracker,
                     )
 
                 elif ev == 2:  # kdloop
-                    self.filament.dloop_formation(
-                        genome=self.genome,
+                    filament.dloop_formation(
+                        genome=genome,
                         t=t,
-                        tracker=self.tracker,
-                        mismatch_gap=self.mm_gap,
+                        tracker=tracker,
+                        mismatch_gap=mismatch_gap,
                     )
 
                 elif ev == 3:  # kext
-                    self.filament.extension(
-                        genome=self.genome,
+                    filament.extension(
+                        genome=genome,
                         t=t,
-                        tracker=self.tracker,
-                        mismatch_gap=self.mm_gap,
+                        tracker=tracker,
+                        mismatch_gap=mismatch_gap,
                     )
 
                 elif ev == 4:  # koff2
-                    self.filament.dloop_disruption(
+                    filament.dloop_disruption(
                         t=t,
-                        tracker=self.tracker,
+                        tracker=tracker,
                     )
 
                 else:  # recombination
-                    recombination = self.filament.recombine(
+                    recombination = filament.recombine(
                         t=t,
-                        tracker=self.tracker,
+                        tracker=tracker,
                     )
                     if recombination:
                         break
 
 
-            if t % self.capture_every == 0:
-                time_record = t // self.capture_every
-                self.filament.update_records(t=time_record, tracker=self.tracker)
+            if t % capture_every == 0:
+                time_record = t // capture_every
+                filament.update_records(t=time_record, tracker=tracker)
 
             if recombination:
                 break
