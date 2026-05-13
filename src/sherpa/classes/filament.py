@@ -72,15 +72,13 @@ class Filament:
         "n_rdh54",
         "rad54_footprint",
         "prot54_locked_sites",
-        "prot54_matrix",
+        # rad54_matrix / rdh54_matrix are kept because simulation.py serialises
+        # them in the occupancy npz; everything else derivable from them was
+        # removed (3 used reads were `rdh54_3_prime_array`, `_rad54_3_prime_set`,
+        # `_rdh54_5_prime_set` — the only ones still produced below).
         "rad54_matrix",
         "rdh54_matrix",
-        "prot54_3_prime_array",
-        "prot54_5_prime_array",
-        "rad54_3_prime_array",
-        "rad54_5_prime_array",
         "rdh54_3_prime_array",
-        "rdh54_5_prime_array",
 
         # =====================================================================
         # Private shared / config
@@ -108,11 +106,7 @@ class Filament:
         "_extending",
         "_dloop_ready",
 
-        "_prot54_3_prime_set",
-        "_prot54_5_prime_set",
         "_rad54_3_prime_set",
-        "_rad54_5_prime_set",
-        "_rdh54_3_prime_set",
         "_rdh54_5_prime_set",
     )
 
@@ -322,22 +316,14 @@ class Filament:
         self.rad54_footprint: int               = 0
 
         self.prot54_locked_sites: UInt32Array   = np.array([], dtype=np.uint32)
-        self.prot54_matrix: UInt32Array         = np.array([], dtype=np.uint32)
         self.rad54_matrix: UInt32Array          = np.array([], dtype=np.uint32)
         self.rdh54_matrix: UInt32Array          = np.array([], dtype=np.uint32)
-
-        self.prot54_3_prime_array: UInt32Array  = np.array([], dtype=np.uint32)
-        self.prot54_5_prime_array: UInt32Array  = np.array([], dtype=np.uint32)
-        self.rad54_3_prime_array: UInt32Array   = np.array([], dtype=np.uint32)
-        self.rad54_5_prime_array: UInt32Array   = np.array([], dtype=np.uint32)
         self.rdh54_3_prime_array: UInt32Array   = np.array([], dtype=np.uint32)
-        self.rdh54_5_prime_array: UInt32Array   = np.array([], dtype=np.uint32)
 
-        self._prot54_3_prime_set: set[int]      = set()
-        self._prot54_5_prime_set: set[int]      = set()
+        # Only the two sets actually queried in the hot path are retained:
+        # _rad54_3_prime_set in extension_rad51 (3' rad54 = end-of-extension
+        # landmark) and _rdh54_5_prime_set in extension_rad51 / 5'-side stop.
         self._rad54_3_prime_set: set[int]       = set()
-        self._rad54_5_prime_set: set[int]       = set()
-        self._rdh54_3_prime_set: set[int]       = set()
         self._rdh54_5_prime_set: set[int]       = set()
 
     # -------------------------------------------------------------------------
@@ -867,10 +853,18 @@ class Filament:
         t: int,
         mismatch_gap: int,
         obstacles,
-    ) -> int | str:
-        """Extend a fragment using Rad51 proteins"""
+    ) -> None:
+        """Extend a fragment using Rad51 proteins.
 
-        stop                    = ""
+        Writes the stop reason directly onto `fragment.edge_reason` (and
+        `fragment.edge_position` if the reason is OBSTACLE), so callers can
+        branch on a single int enum without isinstance checks.
+        """
+
+        # Reset stop state — overwritten below if extension hits a wall.
+        fragment.edge_reason   = fg.EdgeReason.NONE
+        fragment.edge_position = -1
+
         triplet_counter         = fragment.size % 3 if fragment.size == self.ksize else 0
 
         donor_seq               = genome.chr_sequences[fragment.donor_chr][fragment.donor_strand]
@@ -895,19 +889,20 @@ class Filament:
             triplet_counter += 1
 
             if fragment_pos in obstacles:
-                stop = int(fragment_pos)
+                fragment.edge_reason   = fg.EdgeReason.OBSTACLE
+                fragment.edge_position = fragment_pos
                 break
 
             if fragment_pos in rdh54_5_prime:
-                stop = "rdh54"
+                fragment.edge_reason = fg.EdgeReason.RDH54
                 break
 
             if donor_pos >= donor_chr_seq_size:
-                stop = "donor_end"
+                fragment.edge_reason = fg.EdgeReason.DONOR_END
                 break
 
             if fragment_pos >= flt_size:
-                stop = "filament_end"
+                fragment.edge_reason = fg.EdgeReason.FILAMENT_END
                 break
 
             f = flt_seq[fragment_pos]
@@ -920,7 +915,7 @@ class Filament:
                     if score_mm > mismatch_gap:
                         fragment.mismatches.append(fragment_pos)
                     else:
-                        stop = "mismatch"
+                        fragment.edge_reason = fg.EdgeReason.MISMATCH
                         break
 
             fragment.size += 1
@@ -929,13 +924,11 @@ class Filament:
             bp_delta += 1
 
             if fragment_pos in rad54_3_prime:
-                stop = "rad54"
+                fragment.edge_reason = fg.EdgeReason.RAD54
                 break
 
         # Single bulk update via the Tracker helper (no-op if bp_delta == 0).
         tracker.add_bp(t, fragment.donor_id, bp_delta)
-
-        return stop
 
     def extension(
         self,
@@ -957,19 +950,20 @@ class Filament:
         fragment                = self.fragments[fragment_id]
         fragment_initial_size   = fragment.size
 
-        # if the extension is blocked by a roadblock
-        # see which one it is, and act accordingly
-        if fragment.edge != "":
-            # if the extension is blocked by another fragment
-            if isinstance(fragment.edge, int):
-                if fragment.edge in obstacles:
+        # If the extension was previously stopped, decide whether to retry or
+        # give up based on the reason kind:
+        #   OBSTACLE -> transient (another fragment was in the way); retry
+        #               only if that fragment is gone.
+        #   any other non-NONE reason -> structural (rdh54/donor_end/etc.),
+        #               this fragment can no longer extend, drop it from
+        #               the extending pool.
+        reason = fragment.edge_reason
+        if reason != fg.EdgeReason.NONE:
+            if reason == fg.EdgeReason.OBSTACLE:
+                if fragment.edge_position in obstacles:
                     return
-                else:
-                    fragment.edge = ""
-
-            # else, the extension is blocked by something else
-            # either the end of the filament or the end of the donor
-            # or a rdh54, or too many mismatches
+                fragment.edge_reason   = fg.EdgeReason.NONE
+                fragment.edge_position = -1
             else:
                 self._remove_from_extending(fragment.uid)
                 return
@@ -978,8 +972,9 @@ class Filament:
         # using Rad51 or Rad54 proteins
         tracker.counter["n_kext"] += 1
 
-        # 3 prime side extension (right)
-        fragment.edge = self.extension_rad51(
+        # 3 prime side extension (right) — mutates fragment.edge_reason
+        # (and edge_position when relevant) directly.
+        self.extension_rad51(
             fragment, genome, tracker, t, mismatch_gap, obstacles
         )
 
@@ -989,7 +984,7 @@ class Filament:
             self._start_to_end[fragment.start] = new_end
             self.update_open_sites_on_extension(fragment.start, old_end, new_end)
 
-        if fragment.edge == "rad54":
+        if fragment.edge_reason == fg.EdgeReason.RAD54:
             self._remove_from_extending(fragment.uid)
             self._add_to_dloop_ready(fragment.uid)
 
@@ -1276,25 +1271,20 @@ class Filament:
         if rdh54_positions.size > 0:
             rdh54_positions = rdh54_positions[np.argsort(rdh54_positions[:, 0])]
 
-        self.prot54_matrix = positions_uint32
+        # Matrices kept for the occupancy npz dumped by simulation.py.
         self.rad54_matrix = rad54_positions
         self.rdh54_matrix = rdh54_positions
 
-        self.prot54_3_prime_array = positions_uint32[:, -1]
-        self.prot54_5_prime_array = positions_uint32[:, 0]
+        # Sorted 3' rdh54 positions: scanned by find_5_prime_roadblock via
+        # np.searchsorted, hence the array form (not a set).
+        self.rdh54_3_prime_array = (
+            rdh54_positions[:, -1] if rdh54_positions.size
+            else np.array([], dtype=np.uint32)
+        )
 
-        self.rad54_3_prime_array = rad54_positions[:, -1] if rad54_positions.size else np.array([], dtype=np.uint32)
-        self.rad54_5_prime_array = rad54_positions[:, 0] if rad54_positions.size else np.array([], dtype=np.uint32)
-
-        self.rdh54_3_prime_array = rdh54_positions[:, -1] if rdh54_positions.size else np.array([], dtype=np.uint32)
-        self.rdh54_5_prime_array = rdh54_positions[:, 0] if rdh54_positions.size else np.array([], dtype=np.uint32)
-
-        self._prot54_5_prime_set = set(int(x) for x in self.prot54_5_prime_array)
-        self._prot54_3_prime_set = set(int(x) for x in self.prot54_3_prime_array)
-        self._rad54_5_prime_set = set(int(x) for x in self.rad54_5_prime_array)
-        self._rad54_3_prime_set = set(int(x) for x in self.rad54_3_prime_array)
-        self._rdh54_5_prime_set = set(int(x) for x in self.rdh54_5_prime_array)
-        self._rdh54_3_prime_set = set(int(x) for x in self.rdh54_3_prime_array)
+        # The two membership sets actually queried in extension_rad51.
+        self._rad54_3_prime_set = set(int(x) for x in rad54_positions[:, -1]) if rad54_positions.size else set()
+        self._rdh54_5_prime_set = set(int(x) for x in rdh54_positions[:, 0]) if rdh54_positions.size else set()
 
         locked_sites = set(positions_int32.ravel())
 
@@ -1334,11 +1324,9 @@ class Filament:
         tracker.dloops[uid]["t_recombination"] = t
         tracker.dloops[uid]["period"] = t - t0 + 1
 
-        for dlp in tracker.dloops:
-            if dlp != uid:
-                t0 = tracker.dloops[dlp]["t_creation"]
-                tracker.dloops[dlp]["period"] = t - t0 + 1
-
+        # Closing periods for all still-active D-loops at recombination time is
+        # handled in Tracker.summarize() (period == -1 fixup) using
+        # t_recombination as the cap; no need to walk every record here.
         return True
 
     def reset(

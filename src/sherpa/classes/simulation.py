@@ -95,6 +95,11 @@ class Simu:
         "donors_names",
         "idx_to_donor",
         "donor_to_idx",
+
+        # ------------------------------------------------------------------
+        # Pre-allocated scratch buffers (re-used every step)
+        # ------------------------------------------------------------------
+        "_events_buf",
     )
 
     def __init__(
@@ -193,6 +198,14 @@ class Simu:
         self.donors_names: list[str] = []
         self.idx_to_donor: dict[int, str] = {}
         self.donor_to_idx: dict[str, int] = {}
+
+        # ------------------------------------------------------------------
+        # Pre-allocated event buffer for _sample_events. Each step at most one
+        # event per k-mer site (binomials are drawn from disjoint populations
+        # bounded by n_kmer_sites), so this is a safe upper bound and avoids
+        # one np.empty allocation per step.
+        # ------------------------------------------------------------------
+        self._events_buf: np.ndarray = np.empty(self.filament.n_kmer_sites, dtype=np.uint8)
 
         # ------------------------------------------------------------------
         # Final setup
@@ -454,10 +467,13 @@ class Simu:
                 + n_recomb_events
         )
 
+        # Slice a view from the pre-allocated buffer (no per-step allocation).
+        # Returning a slice is safe because the caller iterates it within the
+        # current step; we overwrite it on the next call.
+        events = self._events_buf[:n_events]
         if n_events == 0:
-            return np.empty(0, dtype=np.uint8)
+            return events
 
-        events = np.empty(n_events, dtype=np.uint8)
         i = 0
 
         if n_kon_events:
@@ -483,7 +499,10 @@ class Simu:
         if n_recomb_events:
             events[i:i + n_recomb_events] = 5
 
-        np.random.shuffle(events)
+        # Single event -> no shuffle needed; saves a numpy call on the
+        # frequent tails of the event distribution.
+        if n_events > 1:
+            np.random.shuffle(events)
         return events
 
     def run(self):
