@@ -582,6 +582,15 @@ class Filament:
             return
         self._blocked_counts[left:right] += 1
 
+    def _unblock_interval(self, left: int, right: int) -> None:
+        """Decrement the blocking counter on [left, right). Symmetric to
+        _block_interval; the caller must guarantee the interval was previously
+        blocked exactly once at every position (else the uint16 counter
+        underflows)."""
+        if left >= right:
+            return
+        self._blocked_counts[left:right] -= 1
+
     def _add_to_dloop_ready(self, uid: int) -> None:
         if uid not in self._dloop_ready:
             self._dloop_ready.add(uid)
@@ -824,13 +833,12 @@ class Filament:
         }
         tracker.dloops[new_dloop.uid] = tracked_dloop
 
-        # Collect keys to remove first, then mutate — avoids dict size-change
-        # during iteration; also uses set membership test O(1)
-
-        # Remove all the fragments that have been ditched by the dloop formation and Rad54 translocation
-        # and removed the fragment transformed into the new dloop
-        roadblock_end = new_dloop.end
-
+        # Sweep the fragments swallowed by the new D-loop: free their blocked
+        # ranges incrementally, then block the D-loop's own range. We bypass
+        # update_open_sites_free / update_open_sites_fill so the open-sites
+        # mask is refreshed only ONCE at the end, instead of one full rebuild
+        # via update_open_sites_full (O(n_kmer_sites) zero-fill + replay of
+        # every remaining obstacle).
         for f_uid in [
             uid for uid, frag in self.fragments.items()
             if roadblock <= frag.start < new_dloop.end
@@ -839,12 +847,17 @@ class Filament:
             tracker.remove_fragment(t, frag.donor_id, frag.size)
             self._remove_from_extending(f_uid)
             self._remove_from_dloop_ready(f_uid)
+            left, right = self._get_blocked_interval(frag.start, frag.end)
+            self._unblock_interval(left, right)
             self._remove_fragment(f_uid)
 
-        # final updates to register the new dloop and update the occupancy
+        # Register the new D-loop and block its range.
         self._add_dloop(new_dloop)
+        left, right = self._get_blocked_interval(new_dloop.start, new_dloop.end)
+        self._block_interval(left, right)
+
         tracker.counter["n_kdloop"] += 1
-        self.update_open_sites_full()
+        self._refresh_open_sites_from_counts()
 
     def extension_rad51(
         self,
