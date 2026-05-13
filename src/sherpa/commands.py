@@ -471,8 +471,9 @@ def prepare_simulation_data(args):
     # Creating donor(s)
     donors: list[dn.Donor] = []
     donors_conf: list[dict] = yaml_data["donors"]
-    for d in donors_conf:
+    for donor_idx, d in enumerate(donors_conf):
         new_donor           = dn.Donor.default()
+        new_donor.id        = donor_idx
         new_donor.name      = d["name"]
         new_donor.chr       = d["chr"]
         new_donor.strand    = d["strand"]

@@ -8,6 +8,7 @@ class Donor:
     Donor class representing a genomic region that can donate a fragment to a D-loop.
     """
     __slots__ = (
+        'id',
         'name',
         'chr',
         'strand',
@@ -18,6 +19,9 @@ class Donor:
     )
 
     def __init__(self, name: str = "") -> None:
+        # id is the integer key used in the hot path (Fragment/Dloop.donor_id).
+        # -1 is reserved as the sentinel for the heterologous "H" pseudo-donor.
+        self.id: int                = -1
         self.name: str              = name
         self.chr: int               = 0
         self.strand: int            = 0
