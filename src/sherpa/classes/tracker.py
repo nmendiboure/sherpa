@@ -292,6 +292,11 @@ class Tracker(object):
         donors_sum_size: dict[str, int] = {d: 0 for d in donors}
         donors_t_1st_dloop: dict[str, float] = {d: float("inf") for d in donors}
 
+        # Cap for still-active D-loops: if recombination happened, close them
+        # at the recombination event (matches the legacy per-dloop loop that
+        # recombine() used to walk); otherwise close at the last timepoint.
+        period_cap_t = self.t_recombination if self.t_recombination > 0 else tp
+
         for dloop in self.dloops.values():
             n_dloops += 1
 
@@ -299,10 +304,16 @@ class Tracker(object):
             t_creation = int(dloop["t_creation"])
             period = int(dloop["period"])
 
-            # If still active at end, close it at last timepoint
+            # If still active at end, close it at the cap timepoint.
+            # Legacy semantics:
+            #   - no recombination -> period = tp - t_creation
+            #   - recombination at t_re -> period = t_re - t_creation + 1
             if period == -1:
-                period = tp - t_creation
-                dloop["period"] = period  # keep same behaviour as original
+                if period_cap_t == tp:
+                    period = tp - t_creation
+                else:
+                    period = period_cap_t - t_creation + 1
+                dloop["period"] = period
 
             # Global accumulators
             sum_dloop_size += size
