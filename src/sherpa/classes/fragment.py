@@ -16,7 +16,7 @@ class Fragment:
         'donor_end',
         'donor_bin',
         'donor_bin_idx',
-        'donor_name',
+        'donor_id',
         'donor_bin_key',
         'mismatches',
         'is_homologous',
@@ -38,7 +38,8 @@ class Fragment:
         self.donor_end: int         = 0
         self.donor_bin: int         = 0
         self.donor_bin_idx: int     = -1
-        self.donor_name: str        = "H"
+        # donor_id: -1 = heterologous "H", >= 0 = index into Tracker.donors.
+        self.donor_id: int          = -1
 
         self.donor_bin_key: str     = "-:-"
         self.is_homologous: bool    = False
