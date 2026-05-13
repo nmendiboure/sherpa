@@ -10,7 +10,17 @@ from numpy.typing import NDArray
 
 
 class Tracker(object):
-    """Tracker class"""
+    """Tracker class.
+
+    Storage layout (per-step deltas during the hot loop, signed int16):
+      - n_bp_total, n_bp_genome_wide, n_bp_homologous, n_fragments : (tp,)
+      - donor_n_bp_total, donor_DLC                                 : (n_donors, tp)
+
+    After summarize() these attributes are replaced with their cumsum'd /
+    cropped final form, and save_traj_npz exports them under their legacy
+    string keys (n_bp_total, {donor}_n_bp_total, {donor}_DLC, ...) to keep
+    downstream consumers (aggregate.py, ecdf.py, etc.) untouched.
+    """
 
     __slots__ = (
         "id",
@@ -20,11 +30,22 @@ class Tracker(object):
         "capture_every",
         "bins",
         "donors",
+        "donor_to_idx",
         "cis_bins_id",
         "counter",
         "mobility",
-        "trajectories",
-        "bins_contacts",
+        # Hot-path scalar trajectories (1-D, length tp).
+        "n_bp_total",
+        "n_bp_genome_wide",
+        "n_bp_homologous",
+        "n_fragments",
+        # Hot-path per-donor trajectories (2-D, (n_donors, tp)).
+        "donor_n_bp_total",
+        "donor_DLC",
+        # Per-capture contact heatmaps.
+        "bins_contacts_all",
+        "bins_contacts_dloops",
+        # D-loop event records (kept dict-shaped: JSON export, sparse).
         "dloops",
         "t_recombination",
         "recombination_donor",
@@ -64,6 +85,9 @@ class Tracker(object):
         self.capture_every: int     = capture
         self.bins: list[str]        = bins
         self.donors: list[str]      = donors
+        # donor_to_idx is the inverse map; -1 (heterologous "H") is NOT stored
+        # here on purpose — callers branch on `donor_id >= 0` instead.
+        self.donor_to_idx: dict[str, int] = {d: i for i, d in enumerate(donors)}
         self.cis_bins_id: list[int] = cis_bins_id
 
         self.counter: dict[str, int] = {
@@ -79,23 +103,19 @@ class Tracker(object):
 
         self.mobility: NDArray[uint16] = np.zeros(tp, dtype=uint16)
 
-        ### TRAJECTORIES
-        self.trajectories: dict[str, NDArray] = {
-            "n_bp_total"   : np.zeros(tp, dtype=int16),
-            "n_bp_genome_wide" : np.zeros(tp, dtype=int16),
-            "n_bp_homologous"   : np.zeros(tp, dtype=int16),
-            "n_fragments"       : np.zeros(tp, dtype=int16),
-        }
+        ### TRAJECTORIES (raw per-step deltas; replaced by cumsums in summarize)
+        self.n_bp_total      : NDArray = np.zeros(tp, dtype=int16)
+        self.n_bp_genome_wide: NDArray = np.zeros(tp, dtype=int16)
+        self.n_bp_homologous : NDArray = np.zeros(tp, dtype=int16)
+        self.n_fragments     : NDArray = np.zeros(tp, dtype=int16)
 
-        for d in donors:
-            self.trajectories[f"{d}_n_bp_total"] = np.zeros(tp, dtype=int16)
-            self.trajectories[f"{d}_DLC"]             = np.zeros(tp, dtype=int16)
+        n_donors = len(donors)
+        self.donor_n_bp_total: NDArray = np.zeros((n_donors, tp), dtype=int16)
+        self.donor_DLC       : NDArray = np.zeros((n_donors, tp), dtype=int16)
 
         ### CONTACTS HEATMAPS
-        self.bins_contacts: dict[str, NDArray] = {
-            "all"   : np.zeros((tp // capture, len(bins)), dtype=uint16),
-            "dloops": np.zeros((tp // capture, len(bins)), dtype=uint16),
-        }
+        self.bins_contacts_all   : NDArray = np.zeros((tp // capture, len(bins)), dtype=uint16)
+        self.bins_contacts_dloops: NDArray = np.zeros((tp // capture, len(bins)), dtype=uint16)
 
         self.dloops: dict[int, dict[str, Any]] = {}
 
@@ -104,8 +124,78 @@ class Tracker(object):
         self.recombination_donor: str   = ""
         self.summary: dict[str, Any]    = {}
 
+    # ------------------------------------------------------------------
+    # Hot-path delta helpers
+    # ------------------------------------------------------------------
+    # These collapse the previous 7-line "if donor != H: ..." blocks that
+    # were inlined at every event call-site in Filament. Counter increments
+    # are intentionally NOT folded in — the counters are bumped only when
+    # the random check actually succeeds, which is event-specific logic.
+
+    def add_fragment(self, t: int, donor_id: int, size: int) -> None:
+        """Register a newly bound fragment (kon)."""
+        self.n_fragments[t] += 1
+        self.n_bp_total[t]  += size
+        if donor_id >= 0:
+            self.donor_n_bp_total[donor_id, t] += size
+            self.n_bp_homologous[t]            += size
+        else:
+            self.n_bp_genome_wide[t]           += size
+
+    def remove_fragment(self, t: int, donor_id: int, size: int) -> None:
+        """Unregister a fragment (koff1 / reset / dloop-formation cleanup)."""
+        self.n_fragments[t] -= 1
+        self.n_bp_total[t]  -= size
+        if donor_id >= 0:
+            self.donor_n_bp_total[donor_id, t] -= size
+            self.n_bp_homologous[t]            -= size
+        else:
+            self.n_bp_genome_wide[t]           -= size
+
+    def add_bp(self, t: int, donor_id: int, delta: int) -> None:
+        """Add `delta` bp to an existing fragment (extension)."""
+        if delta <= 0:
+            return
+        self.n_bp_total[t] += delta
+        if donor_id >= 0:
+            self.donor_n_bp_total[donor_id, t] += delta
+            self.n_bp_homologous[t]            += delta
+        else:
+            self.n_bp_genome_wide[t]           += delta
+
+    def add_dloop(self, t: int, donor_id: int, size: int) -> None:
+        """Record D-loop formation. Does NOT touch n_bp_homologous (legacy
+        semantics: that field aggregates fragments only)."""
+        self.n_bp_total[t] += size
+        if donor_id >= 0:
+            self.donor_n_bp_total[donor_id, t] += size
+            self.donor_DLC[donor_id, t]        += size
+
+    def remove_dloop(self, t: int, donor_id: int, size: int) -> None:
+        """Record D-loop disruption (koff2 / reset). Symmetric to add_dloop."""
+        self.n_bp_total[t] -= size
+        if donor_id >= 0:
+            self.donor_n_bp_total[donor_id, t] -= size
+            self.donor_DLC[donor_id, t]        -= size
+
+    def donor_name_of(self, donor_id: int) -> str:
+        """Map donor_id back to its string name. Boundary helper for the
+        JSON dloop records and recombination_donor field."""
+        if donor_id < 0:
+            return "H"
+        return self.donors[donor_id]
+
+    # ------------------------------------------------------------------
+    # Summarize / I/O
+    # ------------------------------------------------------------------
+
     def summarize(self) -> None:
-        """Compute summary statistics and finalize trajectories."""
+        """Compute summary statistics and finalize trajectories.
+
+        After this call, the per-step delta arrays are replaced in-place by
+        their cumulative-and-cropped form, ready to be exported by
+        save_traj_npz().
+        """
 
         tp = self.timepoints
         mobility = self.mobility
@@ -116,9 +206,18 @@ class Tracker(object):
         # CUMSUM OF TRAJ
         #################
 
-        cumulative_trajs: dict[str, NDArray] = {
-            k: np.cumsum(v, dtype=uint16) for k, v in self.trajectories.items()
-        }
+        cumu_n_bp_total       = np.cumsum(self.n_bp_total,       dtype=uint16)
+        cumu_n_bp_genome_wide = np.cumsum(self.n_bp_genome_wide, dtype=uint16)
+        cumu_n_bp_homologous  = np.cumsum(self.n_bp_homologous,  dtype=uint16)
+        cumu_n_fragments      = np.cumsum(self.n_fragments,      dtype=uint16)
+
+        # axis=1 cumsum per donor row
+        if self.donor_n_bp_total.size > 0:
+            cumu_donor_n_bp_total = np.cumsum(self.donor_n_bp_total, axis=1, dtype=uint16)
+            cumu_donor_DLC        = np.cumsum(self.donor_DLC,        axis=1, dtype=uint16)
+        else:
+            cumu_donor_n_bp_total = self.donor_n_bp_total.astype(uint16, copy=False)
+            cumu_donor_DLC        = self.donor_DLC.astype(uint16, copy=False)
 
         def first_nonzero_idx(arr: NDArray) -> float | int:
             """Return first index where arr > 0, or +inf if none."""
@@ -143,9 +242,7 @@ class Tracker(object):
         )
 
         # FIRST ASSOCIATION (GLOBAL)
-        summary_stats["t_1st_association"] = first_nonzero_idx(
-            cumulative_trajs["n_bp_total"]
-        )
+        summary_stats["t_1st_association"] = first_nonzero_idx(cumu_n_bp_total)
 
         # RECOMBINATION
         if self.t_recombination != -1:
@@ -290,17 +387,14 @@ class Tracker(object):
         # OTHER DONOR-LEVEL METRICS #
         #############################
 
-        for d in donors:
-            traj_associated = self.trajectories[f"{d}_n_bp_total"]
-            cumu_associated_traj = cumulative_trajs[f"{d}_n_bp_total"]
+        for i, d in enumerate(donors):
+            # Total associated bp on donor d: sum of raw per-step deltas.
+            n_bp_total_d = int(self.donor_n_bp_total[i].sum())
+            summary_stats[f"{d}_n_bp_total"] = n_bp_total_d
 
-            # Total associated bp: sum is identical to summing only positive entries
-            n_bp_total = int(traj_associated.sum())
-            summary_stats[f"{d}_n_bp_total"] = n_bp_total
-
-            # First time we associate on this donor
+            # First time we associate on this donor (on the cumulative)
             summary_stats[f"{d}_t_1st_association"] = first_nonzero_idx(
-                cumu_associated_traj
+                cumu_donor_n_bp_total[i]
             )
 
         ####################
@@ -323,7 +417,7 @@ class Tracker(object):
         summary_stats["n_time_trans"] = n_time_trans
 
         # Contact stats
-        all_bins_contacts = self.bins_contacts["all"].sum(axis=0)
+        all_bins_contacts = self.bins_contacts_all.sum(axis=0)
         n_contacts = int(all_bins_contacts.sum())
         n_contacts_cis = int(all_bins_contacts[cis_bins_id].sum())
         n_contacts_trans = n_contacts - n_contacts_cis
@@ -332,38 +426,51 @@ class Tracker(object):
         summary_stats["n_contacts_cis"] = n_contacts_cis
         summary_stats["n_contacts_trans"] = n_contacts_trans
 
-        # Final trajectories: zero after recombination (if it happened before the end)
-        final_trajectories: dict[str, NDArray] = {}
-
-        for k, v in cumulative_trajs.items():
+        # Final trajectories: zero after recombination (if it happened before the end).
+        # Replace per-step deltas with cumulative-and-cropped form in place.
+        def _finalize(cumu: NDArray) -> NDArray:
             if t_re < tp:
-                v_final = v.copy()
-                v_final[t_re + 1 :] = 0
-            else:
-                v_final = v
-            final_trajectories[k] = v_final
+                v = cumu.copy()
+                v[t_re + 1 :] = 0
+                return v
+            return cumu
 
-        final_trajectories["mobility"] = mobility[:t_re]
+        self.n_bp_total       = _finalize(cumu_n_bp_total)
+        self.n_bp_genome_wide = _finalize(cumu_n_bp_genome_wide)
+        self.n_bp_homologous  = _finalize(cumu_n_bp_homologous)
+        self.n_fragments      = _finalize(cumu_n_fragments)
 
-        # Update object
-        self.trajectories = final_trajectories
-        self.summary = summary_stats
+        if cumu_donor_n_bp_total.size > 0:
+            if t_re < tp:
+                cumu_donor_n_bp_total = cumu_donor_n_bp_total.copy()
+                cumu_donor_n_bp_total[:, t_re + 1 :] = 0
+                cumu_donor_DLC = cumu_donor_DLC.copy()
+                cumu_donor_DLC[:, t_re + 1 :] = 0
+        self.donor_n_bp_total = cumu_donor_n_bp_total
+        self.donor_DLC        = cumu_donor_DLC
 
-
+        self.mobility = mobility[:t_re]
+        self.summary  = summary_stats
 
     def save_traj_npz(self, path: str) -> None:
         """
-        Save ONLY numeric trajectories / matrices to NPZ.
-
-        Rationale:
-        - NPZ is great for large numeric arrays.
-        - Avoid mixing strings / ragged metadata into NPZ (costly on some CPUs).
+        Save ONLY numeric trajectories / matrices to NPZ under the legacy
+        string-keyed layout — downstream consumers (aggregate.py, ecdf.py,
+        plot helpers) rely on these exact keys.
         """
-        args = {
-            "bins_contacts": self.bins_contacts["all"],
-            "bins_contacts_dloops_only": self.bins_contacts["dloops"],
-            **self.trajectories,
+        args: dict[str, NDArray] = {
+            "bins_contacts"            : self.bins_contacts_all,
+            "bins_contacts_dloops_only": self.bins_contacts_dloops,
+            "n_bp_total"               : self.n_bp_total,
+            "n_bp_genome_wide"         : self.n_bp_genome_wide,
+            "n_bp_homologous"          : self.n_bp_homologous,
+            "n_fragments"              : self.n_fragments,
+            "mobility"                 : self.mobility,
         }
+        for i, d in enumerate(self.donors):
+            args[f"{d}_n_bp_total"] = self.donor_n_bp_total[i]
+            args[f"{d}_DLC"]        = self.donor_DLC[i]
+
         np.savez_compressed(path, **args)
 
 
@@ -380,4 +487,3 @@ class Tracker(object):
         }
         with open(path, "w", encoding="utf-8") as f:
             json.dump(payload, f, ensure_ascii=False)
-

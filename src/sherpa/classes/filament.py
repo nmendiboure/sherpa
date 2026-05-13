@@ -714,10 +714,7 @@ class Filament:
 
         # TRACK PART
         tracker.counter["n_koff2"] += 1
-        tracker.trajectories["n_bp_total"][t] -= dloop.size
-        if dloop.donor_name != "H":
-            tracker.trajectories[f"{dloop.donor_name}_n_bp_total"][t] -= dloop.size
-            tracker.trajectories[f"{dloop.donor_name}_DLC"][t] -= dloop.size
+        tracker.remove_dloop(t, dloop.donor_id, dloop.size)
 
         tracker.dloops[dloop.uid]["t_disruption"] = t
         t0 = tracker.dloops[dloop.uid]["t_creation"]
@@ -806,14 +803,11 @@ class Filament:
             donor_end=fragment.donor_end,
             donor_bin=fragment.donor_bin,
             donor_bin_idx=fragment.donor_bin_idx,
-            donor_name=fragment.donor_name,
+            donor_id=fragment.donor_id,
         )
 
         #  TRACK PART
-        tracker.trajectories["n_bp_total"][t] += new_dloop.size
-        if new_dloop.donor_name != "H":
-            tracker.trajectories[f"{new_dloop.donor_name}_n_bp_total"][t] += new_dloop.size
-            tracker.trajectories[f"{new_dloop.donor_name}_DLC"][t]             += new_dloop.size
+        tracker.add_dloop(t, new_dloop.donor_id, new_dloop.size)
 
         tracked_dloop = {
             "t_microhomology": int(fragment.creation_time),
@@ -826,7 +820,7 @@ class Filament:
             "chr": int(new_dloop.donor_chr),
             "strand": int(new_dloop.donor_strand),
             "bin": int(new_dloop.donor_bin),
-            "type": new_dloop.donor_name,
+            "type": tracker.donor_name_of(new_dloop.donor_id),
         }
         tracker.dloops[new_dloop.uid] = tracked_dloop
 
@@ -842,13 +836,7 @@ class Filament:
             if roadblock <= frag.start < new_dloop.end
         ]:
             frag = self.fragments[f_uid]
-            tracker.trajectories["n_fragments"][t] -= 1
-            tracker.trajectories["n_bp_total"][t] -= frag.size
-            if frag.donor_name != "H":
-                tracker.trajectories[f"{frag.donor_name}_n_bp_total"][t] -= frag.size
-                tracker.trajectories["n_bp_homologous"][t] -= frag.size
-            else:
-                tracker.trajectories["n_bp_genome_wide"][t] -= frag.size
+            tracker.remove_fragment(t, frag.donor_id, frag.size)
             self._remove_from_extending(f_uid)
             self._remove_from_dloop_ready(f_uid)
             self._remove_fragment(f_uid)
@@ -880,17 +868,13 @@ class Filament:
 
         fragment_pos : int      = fragment.end
         donor_pos : int         = fragment.donor_end
-        is_hom: bool            = fragment.is_homologous
 
         flt_seq: str            = self.sequence
         flt_size: int           = self.size
-        trajectories: dict      = tracker.trajectories
-        donor_name: str         = fragment.donor_name
 
-        # accumulate bp increments outside the inner loop
-        bp_delta        = 0
-        homolog_delta   = 0
-        hetero_delta    = 0
+        # accumulate bp increments outside the inner loop; donor branching is
+        # done once at the end via Tracker.add_bp().
+        bp_delta = 0
 
         while triplet_counter < 3:
             fragment_pos += 1
@@ -929,27 +913,14 @@ class Filament:
             fragment.size += 1
             fragment.end = fragment_pos
             fragment.donor_end = donor_pos
-
-            # defer list appends — rebuild at end of loop
             bp_delta += 1
-            if is_hom:
-                homolog_delta += 1
-            else:
-                hetero_delta += 1
 
             if fragment_pos in rad54_3_prime:
                 stop = "rad54"
                 break
 
-        # single bulk update of trajectories instead of per-nucleotide writes
-        if bp_delta > 0:
-            trajectories["n_bp_total"][t] += bp_delta
-            if donor_name != "H":
-                trajectories[f"{donor_name}_n_bp_total"][t] += homolog_delta
-                trajectories["n_bp_homologous"][t] += homolog_delta
-            else:
-                trajectories["n_bp_genome_wide"][t] += hetero_delta
-
+        # Single bulk update via the Tracker helper (no-op if bp_delta == 0).
+        tracker.add_bp(t, fragment.donor_id, bp_delta)
 
         return stop
 
@@ -1088,13 +1059,7 @@ class Filament:
 
         # TRACK PART
         tracker.counter["n_koff1"] += 1
-        tracker.trajectories["n_fragments"][t] -= 1
-        tracker.trajectories["n_bp_total"][t] -= fragment.size
-        if fragment.donor_name != "H":
-            tracker.trajectories[f"{fragment.donor_name}_n_bp_total"][t] -= fragment.size
-            tracker.trajectories["n_bp_homologous"][t] -= fragment.size
-        else:
-            tracker.trajectories["n_bp_genome_wide"][t] -= fragment.size
+        tracker.remove_fragment(t, fragment.donor_id, fragment.size)
 
         self._remove_from_extending(fragment.uid)
         self._remove_from_dloop_ready(fragment.uid)
@@ -1198,22 +1163,13 @@ class Filament:
 
         for donor in donors:
             if donor.is_matched(fragment):
-                fragment.donor_name     = donor.name
+                fragment.donor_id       = donor.id
                 fragment.is_homologous  = True
                 break
 
         # TRACK PART
         tracker.counter["n_kon"] += 1
-        tracker.trajectories["n_fragments"][t] += 1
-        tracker.trajectories["n_bp_total"][t] += fragment.size
-
-        if fragment.donor_name != "H":
-            tracker.trajectories[f"{fragment.donor_name}_n_bp_total"][
-                t
-            ] += fragment.size
-            tracker.trajectories["n_bp_homologous"][t] += fragment.size
-        else:
-            tracker.trajectories["n_bp_genome_wide"][t] += fragment.size
+        tracker.add_fragment(t, fragment.donor_id, fragment.size)
 
         self._add_fragment(fragment)
         self._add_to_extending(fragment.uid)
@@ -1359,7 +1315,7 @@ class Filament:
         start_key = self._dloop_ids[index]
         dloop = self.dloops[start_key]
         uid = dloop.uid
-        tracker.recombination_donor = dloop.donor_name
+        tracker.recombination_donor = tracker.donor_name_of(dloop.donor_id)
         tracker.t_recombination = t
         t0 = tracker.dloops[uid]["t_creation"]
         tracker.dloops[uid]["t_recombination"] = t
@@ -1391,14 +1347,8 @@ class Filament:
 
         elif level == 1:
             # Reset fragments and extending sites
-            for k, v in self.fragments.items():
-                tracker.trajectories["n_fragments"][t] -= 1
-                tracker.trajectories["n_bp_total"][t] -= v.size
-                if v.donor_name != "H":
-                    tracker.trajectories[f"{v.donor_name}_n_bp_total"][t] -= v.size
-                    tracker.trajectories["n_bp_homologous"][t] -= v.size
-                else:
-                    tracker.trajectories["n_bp_genome_wide"][t] -= v.size
+            for v in self.fragments.values():
+                tracker.remove_fragment(t, v.donor_id, v.size)
 
             self.fragments          = {}
             self._fragment_ids.clear()
@@ -1415,14 +1365,8 @@ class Filament:
         elif level == 2:
             # Reset fragments, extending sites and D-loops
             # first reset fragments and extending sites
-            for k, v in self.fragments.items():
-                tracker.trajectories["n_fragments"][t] -= 1
-                tracker.trajectories["n_bp_total"][t] -= v.size
-                if v.donor_name != "H":
-                    tracker.trajectories[f"{v.donor_name}_n_bp_total"][t] -= v.size
-                    tracker.trajectories["n_bp_homologous"][t] -= v.size
-                else:
-                    tracker.trajectories["n_bp_genome_wide"][t] -= v.size
+            for v in self.fragments.values():
+                tracker.remove_fragment(t, v.donor_id, v.size)
 
             self.fragments          = {}
             self._fragment_ids.clear()
@@ -1438,10 +1382,7 @@ class Filament:
                 for dlp in self.dloops.values():
                     uid = dlp.uid
                     tracker.counter["n_koff2"] += 1
-                    tracker.trajectories["n_bp_total"][t] -= dlp.size
-                    if dlp.donor_name != "H":
-                        tracker.trajectories[f"{dlp.donor_name}_n_bp_total"][t] -= dlp.size
-                        tracker.trajectories[f"{dlp.donor_name}_DLC"][t] -= dlp.size
+                    tracker.remove_dloop(t, dlp.donor_id, dlp.size)
 
                     tracker.dloops[uid]["t_disruption"] = t
                     t0 = tracker.dloops[uid]["t_creation"]
@@ -1586,8 +1527,8 @@ class Filament:
         """
 
         occ_row = self.occupancy.mat[t]
-        all_contacts = tracker.bins_contacts["all"][t]
-        dloop_contacts = tracker.bins_contacts["dloops"][t]
+        all_contacts = tracker.bins_contacts_all[t]
+        dloop_contacts = tracker.bins_contacts_dloops[t]
 
         for fragment in self.fragments.values():
             occ_row[fragment.start:fragment.end + 1] = 2 if fragment.is_homologous else 1
