@@ -37,34 +37,48 @@ COMM = MPI.COMM_WORLD
 RANK = COMM.Get_rank()
 SIZE = COMM.Get_size()
 
+# ----------------------------------------------------------------------------
+# Parameter dictionary
+# ----------------------------------------------------------------------------
+# Primary time inputs:
+#   n_hours            total simulated duration (h)
+#   dt                 integration timestep (s)
+#   capture_every_min  recording stride (min); capture_every (steps) is derived
+#
+# r_* are first-order rates in 1/min (nt/min for r_ext). They are turned
+# into per-step probabilities (kon, koff1, ...) by kinetics.TimeGrid.
+#
+# n_timepoints is derived from (n_hours, dt) and kept here only because
+# parameters_space.tsv serializes it for traceability.
 DF_PARAMS = (
     pd.DataFrame(
         [
             # -------- param --------        # type      # cat
             ("capture_every",                "int",      "discrete"),
+            ("capture_every_min",            "float",    "continuous"),
             ("cis_window",                   "int",      "discrete"),
-            ("compact_time_avg",             "float",    "continuous"),
-            ("compact_time_sd",              "float",    "continuous"),
-            ("extend_time_avg",              "float",    "continuous"),
-            ("extend_time_sd",               "float",    "continuous"),
-            ("kdloop",                       "float",    "continuous"),
-            ("kext",                         "float",    "continuous"),
+            ("dt",                           "float",    "continuous"),
             ("kmer_spacing",                 "int",      "discrete"),
-            ("koff1",                        "float",    "continuous"),
             ("koff1_adj",                    "float",    "continuous"),
-            ("koff2",                        "float",    "continuous"),
-            ("kon",                          "float",    "continuous"),
-            ("krec",                         "float",    "continuous"),
-            ("mature_time_avg",              "float",    "continuous"),
-            ("mature_time_sd",               "float",    "continuous"),
             ("mm_gap",                       "int",      "discrete"),
             ("n_cells",                      "int",      "discrete"),
+            ("n_hours",                      "float",    "continuous"),
             ("n_rad54",                      "int",      "discrete"),
             ("n_rdh54",                      "int",      "discrete"),
             ("n_timepoints",                 "int",      "discrete"),
+            ("pcis_inf",                     "float",    "continuous"),
+            # First-order rates (min^-1), or velocity (nt/min for r_ext):
+            ("r_bind",                       "float",    "continuous"),  # 1/min  -- k-mer association
+            ("r_dloop",                      "float",    "continuous"),  # 1/min  -- D-loop formation
+            ("r_disrupt",                    "float",    "continuous"),  # 1/min  -- D-loop disruption
+            ("r_ext",                        "float",    "continuous"),  # nt/min -- Rad51 elongation velocity
+            ("r_jump",                       "float",    "continuous"),  # 1/min  -- filament relocation
+            ("r_recomb",                     "float",    "continuous"),  # 1/min  -- recombination commitment
+            ("r_unbind",                     "float",    "continuous"),  # 1/min  -- fragment dissociation
             ("rad54_fp",                     "int",      "discrete"),
-            ("resec_time_avg",               "float",    "continuous"),
-            ("resec_time_sd",                "float",    "continuous"),
+            ("resec_time_avg",               "float",    "continuous"),  # min
+            ("resec_time_sd",                "float",    "continuous"),  # min
+            ("tau_open",                     "float",    "continuous"),  # min
             ("seed_zero",                    "int",      "categorical"),
         ],
         columns=["param", "type", "cat"],

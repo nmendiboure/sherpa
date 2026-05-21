@@ -90,12 +90,19 @@ class Tracker(object):
         self.donor_to_idx: dict[str, int] = {d: i for i, d in enumerate(donors)}
         self.cis_bins_id: list[int] = cis_bins_id
 
+        # Per-event counters. Legacy names kept for backward-compatibility
+        # of stats JSON outputs; each counter mirrors a kinetic process:
+        #   n_kon    -- # k-mer association events         (rate r_bind)
+        #   n_koff1  -- # fragment dissociation events     (rate r_unbind)
+        #   n_koff2  -- # D-loop disruption events         (rate r_disrupt)
+        #   n_kdloop -- # D-loop formation events          (rate r_dloop)
+        #   n_kext   -- # processive-extension steps that added >= 1 nt
         self.counter: dict[str, int] = {
-            "n_kon"     : 0,
-            "n_koff1"   : 0,
-            "n_koff2"   : 0,
-            "n_kext"    : 0,
-            "n_kdloop"  : 0,
+            "n_kon"    : 0,
+            "n_koff1"  : 0,
+            "n_koff2"  : 0,
+            "n_kdloop" : 0,
+            "n_kext"   : 0,
         }
 
         for d in donors:
@@ -233,11 +240,12 @@ class Tracker(object):
         # BASIC COUNTERS
         summary_stats.update(
             {
-                "n_kon": int(self.counter["n_kon"]),
-                "n_koff1": int(self.counter["n_koff1"]),
+                "n_kon":    int(self.counter["n_kon"]),
+                "n_koff1":  int(self.counter["n_koff1"]),
                 "n_koff2": int(self.counter["n_koff2"]),
-                "n_kext": int(self.counter["n_kext"]),
-                "n_moves": int(np.count_nonzero(np.diff(mobility))),
+                "n_kdloop":   int(self.counter["n_kdloop"]),
+                "n_kext":     int(self.counter["n_kext"]),
+                "n_moves":   int(np.count_nonzero(np.diff(mobility))),
             }
         )
 
