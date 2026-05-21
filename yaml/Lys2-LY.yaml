@@ -1,31 +1,57 @@
 parameters:
 #  force_seed: 1154162577
-  capture_every: 50
+
+  # --- Time discretization -----------------------------------------------
+  # n_hours: total simulated time (hours)
+  # dt:      integration timestep (seconds); sets the resolution of every
+  #          stochastic event. n_timepoints = round(n_hours * 3600 / dt) is
+  #          derived by TimeGrid and echoed in parameters_space.tsv.
+  n_hours: 8
+  dt: 1                # seconds
+  capture_every_min: 2   # recording stride in MINUTES
+
+  # --- Kinetic rates -----------------------------------------------------
+  # Each r_* is a first-order Poisson rate, applied to a single entity of
+  # the population it acts on. The simulator converts every r_* into a
+  # per-step Bernoulli probability via p = 1 - exp(-r * dt / 60). A
+  # calibration warning fires once on RANK 0 when mu = r * dt / 60 >= 0.1
+  # (biased) or >= 0.5 (severe).
+  r_bind:    0.60       # k-mer association                   (1/min per free site)
+  r_unbind:  1.00       # fragment dissociation               (1/min per bound fragment)
+  r_disrupt: 0.02       # D-loop disruption                   (1/min per D-loop)
+  r_dloop:   0.80       # D-loop formation                    (1/min per dloop-ready fragment)
+  r_jump:    0.05       # filament relocation cis <-> trans   (1/min per filament)
+  r_recomb:  0.15       # recombination commitment            (1/min per D-loop)
+
+  # r_ext drives the *deterministic* processive Rad51 extension. It is
+  # NOT converted to a per-step probability, so the mu calibration does
+  # not apply.
+  r_ext:     60        # Rad51 elongation velocity        (nt/min)
+
+  # --- Size-based stability factors (dimensionless) ----------------------
+  koff1_adj: 0.7          # per-triplet survival of disruption attempts
+  koff2_lmin: 21          # D-loop size (nt) below which koff2 is unchanged
+
+  # --- DSB resection (gamma waiting time, in minutes) --------------------
+  resec_time_avg: 45
+  resec_time_sd:  15
+
+  # --- Filament opening dynamics -----------------------------------------
+  # pcis(t) = pcis_inf + (1 - pcis_inf) * exp(-t / tau_open)
+  pcis_inf: 0.4
+  tau_open: 180.0         # minutes (= 3 hours)
+
+  # --- Other -------------------------------------------------------------
   cis_window: 100000
   hic_epsilon: 0.01
-  kdloop: 0.1
-  kext: 0.4
-  kjump: 0.005
   kmer_spacing: 1
-  koff1: 0.08
-  koff1_adj: 0.7
-  koff2: 0.001
-  koff2_lmin: 21
-  kon: 0.04
-  krec: 0.008
   mm_gap: 4
   n_cells: 4000
-  n_hours: 8
   n_rad54: 34
   n_rdh54: 12
-  n_timepoints: 10000
   rad54_fp: 12
-  seed_zero: 1999
-  pcis_inf: 0.4
-  tau_open: 3.0
-  resec_time_avg: 45
-  resec_time_sd: 15
   reset_sc_level: 1
+  seed_zero: 1999
 
 
 

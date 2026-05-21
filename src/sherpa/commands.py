@@ -22,6 +22,7 @@ import sherpa.analysis.compare as cp
 import sherpa.classes.donor as dn
 import sherpa.classes.filament as fl
 import sherpa.classes.genome as ge
+import sherpa.classes.kinetics as kn
 import sherpa.classes.orchestrator as orc
 import sherpa.kmerization as km
 import sherpa.utils as ut
@@ -38,7 +39,21 @@ ERROR = 4
 
 
 
-_UID_IGNORE_KEYS = {"n_cells", "seed_zero", "capture_every", "force_seed", "ksize", "binning"}
+# Keys that must not feed the simulation UID hash.
+# - ``n_timepoints`` is now derived from (n_hours, dt) by TimeGrid; hashing
+#   it would double-count the time-discretization choice and conflict with
+#   the dataset-level merge logic. ``n_hours`` and ``dt`` remain hashed as
+#   primary inputs.
+_UID_IGNORE_KEYS = {
+    "n_cells",
+    "seed_zero",
+    "capture_every",
+    "capture_every_min",
+    "force_seed",
+    "ksize",
+    "binning",
+    "n_timepoints",
+}
 
 
 def _sanitize_param(k, v):
@@ -442,12 +457,57 @@ def prepare_simulation_data(args):
     dsb_bin_idx             = genome.bins_to_idx[dsb_bin]
 
     params                  = yaml_data["parameters"]
-    n_timepoints            = params["n_timepoints"]
-    capture_every           = params["capture_every"]
+
+    # ------------------------------------------------------------------
+    # Time grid: n_hours + dt (s) -> n_timepoints. The derived n_timepoints
+    # is written back into params so that parameters_space.tsv, aggregate,
+    # plots etc. see a concrete integer.
+    # ------------------------------------------------------------------
+    time_grid               = kn.build_time_grid(params)
+    n_timepoints            = time_grid.n_timepoints
+    params["n_timepoints"]  = n_timepoints
+
+    # capture_every: accept capture_every_min (preferred) or the legacy
+    # step-count form. Always echo the other one back for traceability.
+    if "capture_every_min" in params:
+        capture_every_min   = float(params["capture_every_min"])
+        capture_every       = max(1, int(round(capture_every_min * 60.0 / time_grid.dt_seconds)))
+        params["capture_every"] = capture_every
+    else:
+        capture_every       = int(params["capture_every"])
+        params["capture_every_min"] = capture_every * time_grid.dt_minutes
+
     kmer_spacing            = params["kmer_spacing"]
     koff1_adj               = params["koff1_adj"]
     koff2_lmin              = params["koff2_lmin"]
     hic_epsilon             = params["hic_epsilon"]
+
+    if RANK == 0:
+        print(
+            f"[CMD] :: [INFO ] : Time grid -> n_hours={time_grid.n_hours}, "
+            f"dt={time_grid.dt_seconds}s ({time_grid.dt_minutes:.4f} min), "
+            f"n_timepoints={n_timepoints}, "
+            f"capture_every={capture_every} steps "
+            f"(= {params['capture_every_min']:.2f} min)",
+            flush=True,
+        )
+
+        # Calibration diagnostics: emitted once on RANK 0 (not per Simu)
+        # to keep MPI logs readable. r_ext is excluded because extension
+        # is deterministic in the new model -- no per-step Bernoulli, no
+        # mu = r * dt / 60 to check. For Sobol sweeps where a rate is a
+        # list, we diagnose the worst-case value to catch grid boundaries.
+        def _worst_case(v):
+            if isinstance(v, list):
+                return max(float(x) for x in v) if v else 0.0
+            return float(v)
+
+        bernoulli_rates: dict[str, float] = {
+            k: _worst_case(params[k])
+            for k in ("r_bind", "r_unbind", "r_disrupt", "r_dloop", "r_jump", "r_recomb")
+            if k in params
+        }
+        time_grid.diagnose_rates(bernoulli_rates)
 
     filament: fl.Filament = fl.Filament(
         name=flt_name,

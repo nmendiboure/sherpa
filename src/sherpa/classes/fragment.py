@@ -41,6 +41,11 @@ class Fragment:
         'donor_bin_key',
         'mismatches',
         'is_homologous',
+        # Processive-extension fractional nt accumulator. Updated each step
+        # by Filament.extend_all_processively: nt_added = floor(acc + r_ext*dt),
+        # then acc keeps the fractional remainder. Decouples mean velocity
+        # from the choice of dt.
+        'ext_acc',
     )
 
     def __init__(self, uid: int = None, creation_time: int = None):
@@ -70,6 +75,8 @@ class Fragment:
         self.is_homologous: bool    = False
 
         self.mismatches: list[int]  = []
+        # Processive extension: fractional nt carried over to the next step.
+        self.ext_acc: float         = 0.0
 
     # ------------------------------------------------------------------
     # Computed position views — O(1), zero memory

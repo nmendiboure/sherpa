@@ -321,8 +321,8 @@ class Filament:
         self.rdh54_3_prime_array: UInt32Array   = np.array([], dtype=np.uint32)
 
         # Only the two sets actually queried in the hot path are retained:
-        # _rad54_3_prime_set in extension_rad51 (3' rad54 = end-of-extension
-        # landmark) and _rdh54_5_prime_set in extension_rad51 / 5'-side stop.
+        # _rad54_3_prime_set in _extension_rad51 (3' rad54 = end-of-extension
+        # landmark) and _rdh54_5_prime_set in _extension_rad51 / 5'-side stop.
         self._rad54_3_prime_set: set[int]       = set()
         self._rdh54_5_prime_set: set[int]       = set()
 
@@ -845,7 +845,7 @@ class Filament:
         tracker.counter["n_kdloop"] += 1
         self._refresh_open_sites_from_counts()
 
-    def extension_rad51(
+    def _extension_rad51(
         self,
         fragment: fg.Fragment,
         genome: gn.Genome,
@@ -853,19 +853,23 @@ class Filament:
         t: int,
         mismatch_gap: int,
         obstacles,
+        max_nt: int,
     ) -> None:
-        """Extend a fragment using Rad51 proteins.
+        """Per-fragment worker for extend_all_processively.
 
-        Writes the stop reason directly onto `fragment.edge_reason` (and
-        `fragment.edge_position` if the reason is OBSTACLE), so callers can
-        branch on a single int enum without isinstance checks.
+        Add up to ``max_nt`` nt to one fragment, stopping at the first
+        obstacle (Rad54, Rdh54, mismatch beyond ``mismatch_gap``, donor
+        end, filament end). Writes the stop reason on
+        ``fragment.edge_reason`` and, for OBSTACLE, the blocking position
+        on ``fragment.edge_position``.
         """
 
         # Reset stop state — overwritten below if extension hits a wall.
         fragment.edge_reason   = fg.EdgeReason.NONE
         fragment.edge_position = -1
 
-        triplet_counter         = fragment.size % 3 if fragment.size == self.ksize else 0
+        if max_nt <= 0:
+            return
 
         donor_seq               = genome.chr_sequences[fragment.donor_chr][fragment.donor_strand]
         donor_chr_seq_size      = len(donor_seq)
@@ -882,11 +886,11 @@ class Filament:
         # accumulate bp increments outside the inner loop; donor branching is
         # done once at the end via Tracker.add_bp().
         bp_delta = 0
+        n_added  = 0
 
-        while triplet_counter < 3:
+        while n_added < max_nt:
             fragment_pos += 1
             donor_pos += 1
-            triplet_counter += 1
 
             if fragment_pos in obstacles:
                 fragment.edge_reason   = fg.EdgeReason.OBSTACLE
@@ -922,6 +926,7 @@ class Filament:
             fragment.end = fragment_pos
             fragment.donor_end = donor_pos
             bp_delta += 1
+            n_added  += 1
 
             if fragment_pos in rad54_3_prime:
                 fragment.edge_reason = fg.EdgeReason.RAD54
@@ -930,63 +935,82 @@ class Filament:
         # Single bulk update via the Tracker helper (no-op if bp_delta == 0).
         tracker.add_bp(t, fragment.donor_id, bp_delta)
 
-    def extension(
+    def extend_all_processively(
         self,
         genome: gn.Genome,
         tracker: tr.Tracker,
         t: int,
-        mismatch_gap: int
+        mismatch_gap: int,
+        r_ext: float,
+        dt_minutes: float,
     ) -> None:
-        """Extend a MH or fragment on the filament"""
+        """
+        Step-level orchestrator: advance every extensible fragment by
+        r_ext * dt nucleotides, using :meth:`_extension_rad51` as worker.
 
+        Rad51 elongation is modelled as a deterministic continuous process
+        of velocity r_ext (nt/min). Each fragment carries a fractional
+        accumulator ``ext_acc`` so the scheme is unbiased regardless of dt:
+        with r_ext=31.93 nt/min and dt=2.88s the per-step expectation is
+        1.53 nt, materialised as the alternating pattern 1, 2, 1, 2...
+
+        Each call that actually adds bp increments ``tracker.counter["n_kext"]``.
+        """
         n_extending: int = self.n_extending
         if n_extending == 0:
             return
 
-        index = 0 if n_extending == 1 else int(random.random() * n_extending)
-        fragment_id = self._extending[index]
+        nt_per_step: float = r_ext * dt_minutes
+        if nt_per_step <= 0.0:
+            return
 
-        obstacles               = self._start_to_end.keys()
-        fragment                = self.fragments[fragment_id]
-        fragment_initial_size   = fragment.size
+        obstacles = self._start_to_end.keys()
 
-        # If the extension was previously stopped, decide whether to retry or
-        # give up based on the reason kind:
-        #   OBSTACLE -> transient (another fragment was in the way); retry
-        #               only if that fragment is gone.
-        #   any other non-NONE reason -> structural (rdh54/donor_end/etc.),
-        #               this fragment can no longer extend, drop it from
-        #               the extending pool.
-        reason = fragment.edge_reason
-        if reason != fg.EdgeReason.NONE:
-            if reason == fg.EdgeReason.OBSTACLE:
-                if fragment.edge_position in obstacles:
-                    return
-                fragment.edge_reason   = fg.EdgeReason.NONE
-                fragment.edge_position = -1
-            else:
+        # Snapshot the uids: _extension_rad51 may leave a fragment in a
+        # structural-stop state, which we remove right after -- so mutating
+        # the IndexedSet during iteration is safe.
+        for fragment_id in list(self._extending._keys):
+            fragment = self.fragments[fragment_id]
+
+            # Carry-over stop reason from a previous step.
+            reason = fragment.edge_reason
+            if reason != fg.EdgeReason.NONE:
+                if reason == fg.EdgeReason.OBSTACLE:
+                    if fragment.edge_position in obstacles:
+                        # Obstacle still there: freeze the accumulator so we
+                        # don't "buffer" nt while the fragment cannot move.
+                        continue
+                    fragment.edge_reason   = fg.EdgeReason.NONE
+                    fragment.edge_position = -1
+                else:
+                    # RAD54/RDH54/DONOR_END/...: structural; leave the pool.
+                    self._remove_from_extending(fragment.uid)
+                    continue
+
+            # Processive accumulator: convert the fractional nt budget into
+            # an integer number of extension steps for this turn.
+            fragment.ext_acc += nt_per_step
+            max_nt = int(fragment.ext_acc)
+            if max_nt <= 0:
+                continue
+            fragment.ext_acc -= max_nt
+
+            fragment_initial_size = fragment.size
+            self._extension_rad51(
+                fragment, genome, tracker, t, mismatch_gap, obstacles,
+                max_nt=max_nt,
+            )
+
+            if fragment.size > fragment_initial_size:
+                tracker.counter["n_kext"] += 1
+                old_end = fragment.start + fragment_initial_size - 1
+                new_end = fragment.end
+                self._start_to_end[fragment.start] = new_end
+                self.update_open_sites_on_extension(fragment.start, old_end, new_end)
+
+            if fragment.edge_reason == fg.EdgeReason.RAD54:
                 self._remove_from_extending(fragment.uid)
-                return
-
-        # At the stage, we will try to extend the fragment
-        # using Rad51 or Rad54 proteins
-        tracker.counter["n_kext"] += 1
-
-        # 3 prime side extension (right) — mutates fragment.edge_reason
-        # (and edge_position when relevant) directly.
-        self.extension_rad51(
-            fragment, genome, tracker, t, mismatch_gap, obstacles
-        )
-
-        if fragment.size > fragment_initial_size:
-            old_end = fragment.start + fragment_initial_size - 1
-            new_end = fragment.end
-            self._start_to_end[fragment.start] = new_end
-            self.update_open_sites_on_extension(fragment.start, old_end, new_end)
-
-        if fragment.edge_reason == fg.EdgeReason.RAD54:
-            self._remove_from_extending(fragment.uid)
-            self._add_to_dloop_ready(fragment.uid)
+                self._add_to_dloop_ready(fragment.uid)
 
     def find_5_prime_roadblock(self, fragment: fg.Fragment) -> tuple[int, int, str]:
         """
@@ -1282,7 +1306,7 @@ class Filament:
             else np.array([], dtype=np.uint32)
         )
 
-        # The two membership sets actually queried in extension_rad51.
+        # The two membership sets actually queried in _extension_rad51.
         self._rad54_3_prime_set = set(int(x) for x in rad54_positions[:, -1]) if rad54_positions.size else set()
         self._rdh54_5_prime_set = set(int(x) for x in rdh54_positions[:, 0]) if rdh54_positions.size else set()
 
