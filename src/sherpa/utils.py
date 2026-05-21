@@ -40,16 +40,19 @@ SIZE = COMM.Get_size()
 # ----------------------------------------------------------------------------
 # Parameter dictionary
 # ----------------------------------------------------------------------------
-# Primary time inputs:
-#   n_hours            total simulated duration (h)
+# Primary user-facing inputs:
+#   n_hours            target simulated duration (h)
 #   dt                 integration timestep (s)
-#   capture_every_min  recording stride (min); capture_every (steps) is derived
+#   capture_every_min  recording stride (min)
 #
-# r_* are first-order rates in 1/min (nt/min for r_ext). They are turned
-# into per-step probabilities (kon, koff1, ...) by kinetics.TimeGrid.
+# Derived (computed by kinetics.build_time_grid, echoed back into the
+# parameters dict for traceability; do NOT vary them independently in
+# Sobol / factorial sweeps):
+#   n_timepoints   = snap(round(n_hours * 3600 / dt), multiple_of=capture_every)
+#   capture_every  = round(capture_every_min * 60 / dt)            # in steps
 #
-# n_timepoints is derived from (n_hours, dt) and kept here only because
-# parameters_space.tsv serializes it for traceability.
+# r_* are first-order rates in 1/min (nt/min for r_ext); kinetics.TimeGrid
+# converts them to per-step probabilities (kon, koff1, ...).
 DF_PARAMS = (
     pd.DataFrame(
         [

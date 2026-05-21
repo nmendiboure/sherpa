@@ -459,23 +459,18 @@ def prepare_simulation_data(args):
     params                  = yaml_data["parameters"]
 
     # ------------------------------------------------------------------
-    # Time grid: n_hours + dt (s) -> n_timepoints. The derived n_timepoints
-    # is written back into params so that parameters_space.tsv, aggregate,
-    # plots etc. see a concrete integer.
+    # Time grid. build_time_grid resolves capture_every from either
+    # capture_every_min (preferred) or capture_every (legacy steps),
+    # raises if both are present and inconsistent, and snaps n_timepoints
+    # to a multiple of capture_every. We echo all derived values back into
+    # params so parameters_space.tsv / aggregate / plots see concrete ints.
     # ------------------------------------------------------------------
     time_grid               = kn.build_time_grid(params)
     n_timepoints            = time_grid.n_timepoints
-    params["n_timepoints"]  = n_timepoints
-
-    # capture_every: accept capture_every_min (preferred) or the legacy
-    # step-count form. Always echo the other one back for traceability.
-    if "capture_every_min" in params:
-        capture_every_min   = float(params["capture_every_min"])
-        capture_every       = max(1, int(round(capture_every_min * 60.0 / time_grid.dt_seconds)))
-        params["capture_every"] = capture_every
-    else:
-        capture_every       = int(params["capture_every"])
-        params["capture_every_min"] = capture_every * time_grid.dt_minutes
+    capture_every           = time_grid.capture_every
+    params["n_timepoints"]      = n_timepoints
+    params["capture_every"]     = capture_every
+    params["capture_every_min"] = capture_every * time_grid.dt_minutes
 
     kmer_spacing            = params["kmer_spacing"]
     koff1_adj               = params["koff1_adj"]
@@ -484,7 +479,8 @@ def prepare_simulation_data(args):
 
     if RANK == 0:
         print(
-            f"[CMD] :: [INFO ] : Time grid -> n_hours={time_grid.n_hours}, "
+            f"[CMD] :: [INFO ] : Time grid -> n_hours={time_grid.n_hours}"
+            f" (eff={time_grid.effective_n_hours:.4f}), "
             f"dt={time_grid.dt_seconds}s ({time_grid.dt_minutes:.4f} min), "
             f"n_timepoints={n_timepoints}, "
             f"capture_every={capture_every} steps "
