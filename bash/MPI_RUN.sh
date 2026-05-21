@@ -8,7 +8,7 @@ MAINPY=$DOCUMENTS/projects-src/sherpa/src/sherpa/main.py
 
 
 NUMEXPR_MAX_THREADS=32
-CPU=16
+CPU=14
 
 # Genomes FASTA (uncomment the one you want to run)
 FASTA=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2.fa

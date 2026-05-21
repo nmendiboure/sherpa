@@ -967,9 +967,9 @@ class Filament:
         obstacles = self._start_to_end.keys()
 
         # Snapshot the uids: _extension_rad51 may leave a fragment in a
-        # structural-stop state, which we remove right after -- so mutating
-        # the IndexedSet during iteration is safe.
-        for fragment_id in list(self._extending._keys):
+        # structural-stop state which we remove right after, so mutating
+        # the IndexedSet during iteration is safe via the snapshot.
+        for fragment_id in list(self._extending):
             fragment = self.fragments[fragment_id]
 
             # Carry-over stop reason from a previous step.
@@ -977,8 +977,8 @@ class Filament:
             if reason != fg.EdgeReason.NONE:
                 if reason == fg.EdgeReason.OBSTACLE:
                     if fragment.edge_position in obstacles:
-                        # Obstacle still there: freeze the accumulator so we
-                        # don't "buffer" nt while the fragment cannot move.
+                        # Obstacle still there: freeze the accumulator so
+                        # we don't "buffer" nt while the fragment cannot move.
                         continue
                     fragment.edge_reason   = fg.EdgeReason.NONE
                     fragment.edge_position = -1
@@ -987,8 +987,10 @@ class Filament:
                     self._remove_from_extending(fragment.uid)
                     continue
 
-            # Processive accumulator: convert the fractional nt budget into
-            # an integer number of extension steps for this turn.
+            # Processive accumulator: floor(acc + r_ext*dt) gives the integer
+            # nt budget for this step; the fractional remainder is carried
+            # over. Fast-path: when acc + nt_per_step < 1 we skip the worker
+            # call entirely (no obstacles dereferenced, no bookkeeping).
             fragment.ext_acc += nt_per_step
             max_nt = int(fragment.ext_acc)
             if max_nt <= 0:

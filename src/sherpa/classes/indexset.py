@@ -51,6 +51,14 @@ class IndexedSet:
     def __getitem__(self, index: int) -> int:
         return self._keys[index]
 
+    def __iter__(self):
+        """Iterate over uids in insertion-survived order.
+
+        The iterator does NOT snapshot: callers that mutate the set
+        (add/discard) during iteration should wrap with ``list(...)``.
+        """
+        return iter(self._keys)
+
     def clear(self) -> None:
         self._keys.clear()
         self._pos.clear()
