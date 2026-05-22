@@ -68,6 +68,13 @@ class Filament:
 
         "occupancy",
 
+        # 5' resection. resection_front is the lowest exposed nt index
+        # (SHERPA convention: 0 = 5', size-1 = 3'/DSB); starts at
+        # size - resec_initial and DECREASES toward 0. _resec_acc is the
+        # fractional carry-over (same scheme as the r_ext accumulator).
+        "resection_front",
+        "_resec_acc",
+
         "n_rad54",
         "n_rdh54",
         "rad54_footprint",
@@ -297,6 +304,12 @@ class Filament:
         self._dloop_ready: IndexedSet           = IndexedSet()
         self.n_extending: int                   = 0
         self.n_dloop_ready: int                 = 0
+
+        # 5' resection state. Default = 0 (fully exposed, legacy). Simulation
+        # overrides this to (size - resec_initial) before the first
+        # update_open_sites_full() when r_resec > 0.
+        self.resection_front: int = 0
+        self._resec_acc: float    = 0.0
 
         # ---------------------------------------------------------------------
         # Occupancy tracker
@@ -604,6 +617,20 @@ class Filament:
             right = self.n_kmer_sites
 
         return left, right
+
+    def _kmer_boundary_from_resec(self, front_idx: int) -> int:
+        """
+        K-mer site boundary induced by the 5' resection front.
+
+        A k-mer at site i covers nt [i, i+ksize-1] and is fully on exposed
+        ssDNA iff i >= front_idx. So sites [0, front_idx) are blocked and
+        [front_idx, n_kmer_sites) are exposed. Clamped to [0, n_kmer_sites].
+        """
+        if front_idx <= 0:
+            return 0
+        if front_idx >= self.n_kmer_sites:
+            return self.n_kmer_sites
+        return front_idx
 
 
     def _get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
@@ -1237,29 +1264,14 @@ class Filament:
         rad54_footprint: int,
     ) -> None:
         """
-        Place RAD54 and RDH54 proteins on the filament from RAD51 stoichiometry.
+        Place RAD54 / RDH54 from RAD51 stoichiometry.
 
-        Counts scale with filament length: RAD51 occupies 3 nt per monomer
-        (``RAD51_SIZE_NT``), so a filament of L nt hosts ``L // 3`` RAD51
-        monomers. The number of RAD54 / RDH54 placed is then::
+        Counts: n_rad54 = round((size // RAD51_SIZE_NT) * p_rad54), same for
+        RDH54. Typical biology: p_rad54 ~ 1/20, p_rdh54 ~ 1/50.
 
-            n_rad54 = round((L // 3) * p_rad54)
-            n_rdh54 = round((L // 3) * p_rdh54)
-
-        Typical biology: p_rad54 ~ 1/20 (one RAD54 per 20 RAD51) and
-        p_rdh54 ~ 1/50.
-
-        Placement is uniform and non-overlapping, drawn in a single shot via
-        the gap method: ``to_place`` raw positions are sampled in
-        ``[0, L - to_place * fp]``, sorted, then position ``i`` is shifted by
-        ``i * fp`` to enforce non-overlap by construction. The result is
-        an exact uniform distribution over the set of non-overlapping
-        configurations, with no rejection-sampling failure mode.
-
-        RAD54 / RDH54 identity is assigned uniformly at random among the
-        placed positions (no 3'-end bias). See class docstring for the
-        ``_rad54_3_prime_set`` / ``_rdh54_5_prime_set`` invariants that are
-        consumed by :meth:`_extension_rad51`.
+        Placement uses the gap method (uniform, non-overlapping, O(n log n),
+        no rejections). RAD54 vs RDH54 identity is then drawn uniformly at
+        random among the placed slots -- no 3'-end bias.
         """
         fp = max(1, int(rad54_footprint))
         self.rad54_footprint = fp
@@ -1280,10 +1292,8 @@ class Filament:
                 f"{to_place * fp} nt (> {self.size})."
             )
 
-        # Gap method: uniform non-overlapping placement in O(n log n) with
-        # zero rejections. Each protein occupies [start, start+fp); after
-        # sorting the raw draws, shifting draw `i` by `i*fp` guarantees that
-        # protein i+1 starts no earlier than the end of protein i.
+        # Gap method: sort raw draws, then shift draw i by i*fp to enforce
+        # non-overlap.
         free_space = self.size - to_place * fp
         raw_starts = np.random.randint(0, free_space + 1, size=to_place)
         raw_starts.sort()
@@ -1292,8 +1302,7 @@ class Filament:
         template = np.arange(fp, dtype=np.int32)
         positions_int32 = starts[:, None] + template[None, :]
 
-        # Identity assignment: pick n_rad54 indices uniformly at random
-        # among the placed slots; the rest are RDH54.
+        # Identity: random partition of placed slots between RAD54 and RDH54.
         perm = np.random.permutation(to_place)
         rad54_idx = np.sort(perm[: self.n_rad54])
         rdh54_idx = np.sort(perm[self.n_rad54 :])
@@ -1301,18 +1310,17 @@ class Filament:
         rad54_positions = positions_int32[rad54_idx].astype(np.uint32, copy=False)
         rdh54_positions = positions_int32[rdh54_idx].astype(np.uint32, copy=False)
 
-        # Matrices kept for the occupancy npz dumped by simulation.py.
+        # Persisted in the occupancy npz dumped by simulation.py.
         self.rad54_matrix = rad54_positions
         self.rdh54_matrix = rdh54_positions
 
-        # Sorted 3' rdh54 positions: scanned by find_5_prime_roadblock via
-        # np.searchsorted, hence the array form (not a set).
+        # 3' RDH54 positions: scanned by np.searchsorted in find_5_prime_roadblock.
         self.rdh54_3_prime_array = (
             rdh54_positions[:, -1] if rdh54_positions.size
             else np.array([], dtype=np.uint32)
         )
 
-        # The two membership sets actually queried in _extension_rad51.
+        # Membership sets queried in _extension_rad51.
         self._rad54_3_prime_set = (
             set(int(x) for x in rad54_positions[:, -1])
             if rad54_positions.size else set()
@@ -1322,9 +1330,8 @@ class Filament:
             if rdh54_positions.size else set()
         )
 
-        # A k-mer starting at site j overlaps a footprint at position p
-        # whenever p - (ksize - 1) <= j <= p + fp - 1. We add the footprint
-        # itself plus the (ksize - 1) sites just before each start.
+        # Locked k-mer sites: footprint itself + the (ksize-1) sites just 5'
+        # of each footprint start (overlapping k-mers).
         locked_sites = set(positions_int32.ravel().tolist())
         n = self.ksize - 1
         for p in positions_int32[:, 0]:
@@ -1530,7 +1537,44 @@ class Filament:
             left, right = self._get_blocked_interval(start, end)
             counts[left:right] += 1
 
+        # Resection lock: sites [0, front) are not yet resected.
+        boundary = self._kmer_boundary_from_resec(self.resection_front)
+        if boundary > 0:
+            counts[:boundary] += 1
+
         self._refresh_open_sites_from_counts()
+
+    def advance_resection(self, nt_to_add: float) -> int:
+        """
+        Smooth Exo1 5' resection: move the front toward index 0 by ``nt_to_add``.
+
+        Fractional accumulator (same scheme as r_ext) so the mean velocity is
+        exact at any dt. When the front crosses k-mer-site boundaries,
+        _blocked_counts is decremented (symmetric with update_open_sites_full).
+        Returns the number of nt newly exposed; the sub-1nt case returns 0
+        without touching any array.
+        """
+        if self.resection_front <= 0 or nt_to_add <= 0.0:
+            return 0
+
+        self._resec_acc += float(nt_to_add)
+        n = int(self._resec_acc)
+        if n == 0:
+            return 0
+        self._resec_acc -= n
+
+        old_front = self.resection_front
+        new_front = max(0, old_front - n)
+
+        # Newly exposed k-mer sites: [new_boundary, old_boundary).
+        old_boundary = self._kmer_boundary_from_resec(old_front)
+        new_boundary = self._kmer_boundary_from_resec(new_front)
+        if old_boundary > new_boundary:
+            self._blocked_counts[new_boundary:old_boundary] -= 1
+            self._refresh_open_sites_from_counts()
+
+        self.resection_front = new_front
+        return old_front - new_front
 
     def update_open_sites_on_extension(self, start: int, old_end: int, new_end: int) -> None:
         """

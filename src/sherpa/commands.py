@@ -66,14 +66,11 @@ def _sanitize_param(k, v):
 
 
 def _inject_derived_prot54_counts(list_datasets: list[dict], filament_size: int) -> None:
-    """
-    Echo derived RAD54 / RDH54 counts back into each dataset's params dict.
+    """Echo derived n_rad54 / n_rdh54 into each params dict for parameters_space.tsv.
 
-    Inputs in YAML are stoichiometric ratios relative to RAD51 (p_rad54,
-    p_rdh54). The counts (n_rad54, n_rdh54) are derived from the filament
-    size (RAD51 occupies 3 nt per monomer). We inject them so
-    parameters_space.tsv keeps n_rad54 / n_rdh54 columns -- analysis code
-    (rf_importance, stats heatmaps) references these by name.
+    Counts are p_* times the filament's RAD51 capacity (size // RAD51_SIZE_NT).
+    The analysis pipeline (rf_importance, stats heatmaps) references
+    n_rad54 / n_rdh54 by name.
     """
     n_rad51 = filament_size // fl.RAD51_SIZE_NT
     for ds in list_datasets:
