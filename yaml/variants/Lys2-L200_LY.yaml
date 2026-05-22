@@ -15,8 +15,8 @@ parameters:
   mm_gap: 4
   n_cells: 5000
   n_hours: 8
-  n_rad54: 34
-  n_rdh54: 12
+  p_rad54: 0.05     # 1 RAD54 / 20 RAD51
+  p_rdh54: 0.02     # 1 RDH54 / 50 RAD51
   n_timepoints: 10000
   rad54_fp: 12
   resec_time_avg: 45
