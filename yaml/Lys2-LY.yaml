@@ -47,8 +47,8 @@ parameters:
   kmer_spacing: 1
   mm_gap: 4
   n_cells: 4000
-  n_rad54: 34
-  n_rdh54: 12
+  p_rad54: 0.05     # 1 RAD54 / X RAD51
+  p_rdh54: 0.02     # 1 RDH54 / X RAD51
   rad54_fp: 12
   reset_sc_level: 1
   seed_zero: 1999
