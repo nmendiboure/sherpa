@@ -119,6 +119,122 @@ sherpa run -c path_to_yaml -g path_to_genome.fa -k path_to_kmerus.pkl -o path_to
 ```
 
 
+# MODEL SCOPE AND LIMITATIONS
+
+SHERPA is a model of **homology search and strand invasion** — not a complete
+HR pathway model. The following choices are explicit abstractions; readers
+and reviewers should be aware of them.
+
+### What is explicitly modelled
+
+| Mechanism | Implementation |
+|---|---|
+| Rad51 nucleoprotein filament with 3-nt monomer footprint | `Filament.RAD51_SIZE_NT`, k-mer site spacing |
+| Microhomology sampling on ssDNA | `Filament.kmer_sampling` weighted by `kmer_weights × viewpoint` (k-mer presence × Hi-C contact frequency) |
+| Processive Rad51 extension | `Filament.extend_all_processively` (deterministic, `r_ext` nt/min) |
+| Mismatch tolerance with gap-based rejection | `_extension_rad51`, parameter `mm_gap` |
+| Rad54-driven D-loop formation (3'→5' roadblock model) | `Filament.dloop_formation`, `find_5_prime_roadblock` |
+| Length-dependent D-loop stability | `_koff2_adj_table` (1/L scaling) |
+| Cooperative fragment stabilisation | `_koff1_adj_table` (per-triplet exponential) |
+| Exo1 long-range resection (post-MRX/Sae2 initial cut) | `Filament.advance_resection`, `r_resec` (default 67 nt/min ≈ 4 kb/h) |
+| Presynaptic onset latency | `Simu._compute_gamma_properties` (gamma distribution) |
+| Cis/trans filament mobility post-DSB | Two-state telegraph (`pcis_inf`, `tau_open`) |
+| Recombination commitment | `Filament.recombine` (rate `r_recomb`) |
+
+### What is NOT modelled (deliberate scope choices)
+
+- **Rad52 mediator step** is lumped into the gamma onset latency.
+- **Srs2 / Mph1 / other anti-recombinases** are not modelled; filament
+  disruption (`koff1`) is purely a thermodynamic stability process.
+- **Rad55-Rad57** and the BCDX2 paralog complex are absent.
+- **Two-end engagement**: only one 3' ssDNA tail is simulated. This is
+  appropriate for SDSA-like outcomes but does not model second-end capture,
+  double Holliday junctions, or crossovers explicitly.
+- **Intersegmental sampling** of multiple loci in 3D contact at once
+  (Forget & Kowalczykowski 2012, in vitro) is approximated by the cis/trans
+  telegraph rather than reproduced mechanistically.
+- **Rad54 / Rdh54 placement** is static and pre-assigned with the gap
+  method, not dynamically recruited during synapsis.
+- **Meiosis-specific players** (Hop1, Mek1, Dmc1, ZMM, Mer3) — the model
+  is calibrated against mitotic DSB data.
+- **Replication-associated repair** (BIR, fork restart).
+
+### Phenomenological choices that are *not* directly measured
+
+- The per-triplet exponential decay form of `koff1_adj` (free shape parameter,
+  calibrated). Qualitative cooperativity is documented; this specific functional
+  form is a modelling choice.
+- The 1/L scaling of `koff2` adjustment. Length-dependent D-loop stability is
+  supported (Piazza et al. 2017; Wright et al. 2020) but the exact form is
+  not measured.
+- The `mm_gap = 4` heuristic for clustered-mismatch rejection. The ~3 bp
+  resolution of Rad51 heteroduplex rejection (Qi et al. 2015) is in the
+  same range and motivates the order of magnitude.
+
+# REFERENCES
+
+Primary literature anchoring the modelling choices. Each entry maps to one
+or more code locations (see the inline citations in `src/sherpa/classes/`).
+
+**Rad51 filament structure and microhomology sampling**
+- Galletto R., Amitani I., Baskin R. J., Kowalczykowski S. C. (2006). *Direct
+  observation of individual RecA filaments assembling on single DNA molecules*.
+  Nature 443, 875–878. — 3 nt/monomer footprint.
+- Hilario J., Amitani I., Baskin R. J., Kowalczykowski S. C. (2009). *Direct
+  imaging of human Rad51 nucleoprotein dynamics on individual DNA molecules*.
+  PNAS 106, 361–368.
+- Qi Z., Redding S., Lee J. Y., Gibb B., Kwon Y., Niu H., Gaines W. A., Sung
+  P., Greene E. C. (2015). *DNA sequence alignment by microhomology sampling
+  during homologous recombination*. Cell 160, 856–869. — k=8 nt threshold for
+  stable engagement; ~3 bp mismatch resolution.
+
+**DSB resection kinetics**
+- Zhu Z., Chung W.-H., Shim E. Y., Lee S. E., Ira G. (2008). *Sgs1 helicase
+  and two nucleases Dna2 and Exo1 resect DNA double-strand break ends*.
+  Cell 134, 981–994. — Exo1 ~4 kb/h.
+- Mimitou E. P., Symington L. S. (2008). *Sae2, Exo1 and Sgs1 collaborate
+  in DNA double-strand break processing*. Nature 455, 770–774.
+- Cannavo E., Cejka P. (2014). *Sae2 promotes dsDNA endonuclease activity
+  within Mre11–Rad50–Xrs2 to resect DNA breaks*. Nature 514, 122–125. —
+  MRX/Sae2 initial cut (~50–300 nt).
+
+**Rad54 / Rdh54 strand exchange motors**
+- Wright W. D., Heyer W.-D. (2014). *Rad54 functions as a heteroduplex DNA
+  loading enzyme in concert with Rad51*. Mol Cell 53, 420–432.
+- Petukhova G., Sung P., Klein H. (2000). *Promotion of Rad51-dependent
+  D-loop formation by yeast recombination factor Rdh54/Tid1*. Genes Dev
+  14, 2206–2215.
+- Crickard J. B., Kaniecki K., Kwon Y., Sung P., Greene E. C. (2018).
+  *Spontaneous self-segregation of Rad51 and Dmc1 DNA recombinases within
+  mixed recombinase filaments*. J Biol Chem 293, 4191–4200.
+
+**D-loop dynamics and stability**
+- Piazza A., Wright W. D., Heyer W.-D. (2017). *Multi-invasions are recombination
+  byproducts that induce chromosomal rearrangements*. Cell 170, 760–773.
+- Wright W. D., Shah S. S., Heyer W.-D. (2018). *Homologous recombination and
+  the repair of DNA double-strand breaks*. J Biol Chem 293, 10524–10535.
+
+**Homology search in 3D genome context**
+- Renkawitz J., Lademann C. A., Jentsch S. (2014). *Mechanisms and principles
+  of homology search during recombination*. Nat Rev Mol Cell Biol 15, 369–383.
+- Agmon N., Liefshitz B., Zimmer C., Fabre E., Kupiec M. (2013). *Effect of
+  nuclear architecture on the efficiency of double-strand break repair*. Nat
+  Cell Biol 15, 694–699.
+- Lee C.-S., Wang R. W., Chang H.-H., Capurso D., Segal M. R., Haber J. E.
+  (2016). *Chromosome position determines the success of double-strand break
+  repair*. PLoS Biol 14, e1002411.
+- Forget A. L., Kowalczykowski S. C. (2012). *Single-molecule imaging of DNA
+  pairing by RecA reveals a three-dimensional homology search*. Nature 482,
+  423–427.
+
+**Post-DSB chromatin mobility**
+- Miné-Hattab J., Rothstein R. (2012). *Increased chromosome mobility
+  facilitates homology search during recombination*. Nat Cell Biol 14,
+  510–517.
+- Smith M. J., Bryant E. E., Rothstein R. (2018). *Increased chromosomal
+  mobility after DNA damage is controlled by interactions between the
+  recombination machinery and the checkpoint*. Genes Dev 32, 1242–1251.
+
 # STANDARDS FOLLOWED
 
 The overall code is structured according to the FAIR-BioRS guidelines using 
