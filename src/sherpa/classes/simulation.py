@@ -97,6 +97,13 @@ class Simu:
         "ktrans_t",
 
         "mm_gap",
+        # RAD54 / RDH54 stoichiometry: ratios are the inputs from YAML
+        # (p_rad54, p_rdh54 relative to RAD51); n_rad54 / n_rdh54 are the
+        # derived integer counts, computed from filament size in _build and
+        # kept on the instance so the analysis pipeline (which references
+        # n_rad54 / n_rdh54 as feature names) keeps working unchanged.
+        "p_rad54",
+        "p_rdh54",
         "n_rad54",
         "n_rdh54",
         "pcis_inf",
@@ -210,8 +217,13 @@ class Simu:
         self.tau_open: float        = float(params["tau_open"])
 
         self.mm_gap: int            = int(params["mm_gap"])
-        self.n_rad54: int           = int(params["n_rad54"])
-        self.n_rdh54: int           = int(params["n_rdh54"])
+        # RAD54 / RDH54 stoichiometric ratios relative to RAD51.
+        # Counts (n_rad54, n_rdh54) are derived in _build once the filament
+        # size is known, via place_rad54_rdh54.
+        self.p_rad54: float         = float(params["p_rad54"])
+        self.p_rdh54: float         = float(params["p_rdh54"])
+        self.n_rad54: int           = 0
+        self.n_rdh54: int           = 0
         self.rad54_fp: int          = int(params["rad54_fp"])
         self.resec_time_avg: float  = float(params["resec_time_avg"])
         self.resec_time_sd: float   = float(params["resec_time_sd"])
@@ -293,13 +305,18 @@ class Simu:
             self.idx_to_donor[donor_idx] = donor.name
 
         # ------------------------------------------------------------------
-        # Filament: place Rad54 / Rdh54
+        # Filament: place Rad54 / Rdh54 from RAD51 stoichiometric ratios.
+        # place_rad54_rdh54 derives the integer counts internally; we read them
+        # back so downstream code (analysis pipeline, parameters_space.tsv
+        # echo) sees concrete ints.
         # ------------------------------------------------------------------
-        self.filament.place_prot54(
-            n_rad54=self.n_rad54,
-            n_rdh54=self.n_rdh54,
+        self.filament.place_rad54_rdh54(
+            p_rad54=self.p_rad54,
+            p_rdh54=self.p_rdh54,
             rad54_footprint=self.rad54_fp,
         )
+        self.n_rad54 = self.filament.n_rad54
+        self.n_rdh54 = self.filament.n_rdh54
 
         # ------------------------------------------------------------------
         # Genome: define cis / trans bins relative to the DSB bin

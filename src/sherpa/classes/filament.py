@@ -1230,72 +1230,76 @@ class Filament:
         # Recompute k-mer weights and cumulative matrix for the new viewpoint
         self.update_kmer_probabilities_full()
 
-    def place_prot54(self, n_rad54: int, n_rdh54: int, rad54_footprint: int):
+    def place_rad54_rdh54(
+        self,
+        p_rad54: float,
+        p_rdh54: float,
+        rad54_footprint: int,
+    ) -> None:
         """
-        Randomly place RAD54 and RDH54 proteins on the filament.
+        Place RAD54 and RDH54 proteins on the filament from RAD51 stoichiometry.
 
-        This function randomly places RAD54 and RDH54 proteins across the filament,
-        ensuring that they do not overlap and that a RAD54 protein is always at the 3' end.
-        The proteins are represented by their positions on the filament.
+        Counts scale with filament length: RAD51 occupies 3 nt per monomer
+        (``RAD51_SIZE_NT``), so a filament of L nt hosts ``L // 3`` RAD51
+        monomers. The number of RAD54 / RDH54 placed is then::
 
-        The function also sets the protein-occupied positions in `_proteins_locked_sites` attribute
-        by considering the size of the proteins, in order to prevent overlapping of other proteins and D-loops.
+            n_rad54 = round((L // 3) * p_rad54)
+            n_rdh54 = round((L // 3) * p_rdh54)
 
-        If the method fails to place all proteins on the filament within a given time limit,
-        it places as many as it can and updates the attributes accordingly."""
+        Typical biology: p_rad54 ~ 1/20 (one RAD54 per 20 RAD51) and
+        p_rdh54 ~ 1/50.
 
-        self.n_rad54 = int(n_rad54)
-        self.n_rdh54 = int(n_rdh54)
-        self.rad54_footprint = max(1, int(rad54_footprint))
+        Placement is uniform and non-overlapping, drawn in a single shot via
+        the gap method: ``to_place`` raw positions are sampled in
+        ``[0, L - to_place * fp]``, sorted, then position ``i`` is shifted by
+        ``i * fp`` to enforce non-overlap by construction. The result is
+        an exact uniform distribution over the set of non-overlapping
+        configurations, with no rejection-sampling failure mode.
+
+        RAD54 / RDH54 identity is assigned uniformly at random among the
+        placed positions (no 3'-end bias). See class docstring for the
+        ``_rad54_3_prime_set`` / ``_rdh54_5_prime_set`` invariants that are
+        consumed by :meth:`_extension_rad51`.
+        """
+        fp = max(1, int(rad54_footprint))
+        self.rad54_footprint = fp
+
+        n_rad51 = self.size // RAD51_SIZE_NT
+        self.n_rad54 = int(round(n_rad51 * float(p_rad54)))
+        self.n_rdh54 = int(round(n_rad51 * float(p_rdh54)))
 
         to_place = self.n_rad54 + self.n_rdh54
         if to_place == 0:
+            self._clear_prot54_state()
             return
 
-        fp = self.rad54_footprint
-        max_start = self.size - fp
-        if max_start < 0:
-            raise ValueError("rad54_footprint cannot be larger than filament size.")
+        if to_place * fp > self.size:
+            raise ValueError(
+                f"Cannot place {to_place} proteins of footprint {fp} on "
+                f"filament of size {self.size}: would require "
+                f"{to_place * fp} nt (> {self.size})."
+            )
 
-        occupied = np.zeros(self.size, dtype=np.bool_)
-        positions_int32 = np.empty((to_place, fp), dtype=np.int32)
-
-        current = 0
-        attempts = 0
-        max_attempts = max(1000, to_place * 500)
+        # Gap method: uniform non-overlapping placement in O(n log n) with
+        # zero rejections. Each protein occupies [start, start+fp); after
+        # sorting the raw draws, shifting draw `i` by `i*fp` guarantees that
+        # protein i+1 starts no earlier than the end of protein i.
+        free_space = self.size - to_place * fp
+        raw_starts = np.random.randint(0, free_space + 1, size=to_place)
+        raw_starts.sort()
+        starts = raw_starts.astype(np.int32) + np.arange(to_place, dtype=np.int32) * fp
 
         template = np.arange(fp, dtype=np.int32)
+        positions_int32 = starts[:, None] + template[None, :]
 
-        while current < to_place and attempts < max_attempts:
-            attempts += 1
+        # Identity assignment: pick n_rad54 indices uniformly at random
+        # among the placed slots; the rest are RDH54.
+        perm = np.random.permutation(to_place)
+        rad54_idx = np.sort(perm[: self.n_rad54])
+        rdh54_idx = np.sort(perm[self.n_rad54 :])
 
-            start = random.randint(0, max_start)
-            end = start + fp
-
-            if occupied[start:end].any():
-                continue
-
-            occupied[start:end] = True
-            positions_int32[current, :] = start + template
-            current += 1
-
-        if current < to_place:
-            print("Could not place all RAD54 and RDH54 proteins on the filament.")
-            positions_int32 = positions_int32[:current]
-            percent_rad54 = self.n_rad54 / to_place
-            nb_rad54_placed = int(current * percent_rad54)
-        else:
-            nb_rad54_placed = self.n_rad54
-
-        positions_uint32 = positions_int32.astype(np.uint32, copy=False)
-
-        rad54_positions = positions_uint32[:nb_rad54_placed, :]
-        rdh54_positions = positions_uint32[nb_rad54_placed:, :]
-
-        if rad54_positions.size > 0:
-            rad54_positions = rad54_positions[np.argsort(rad54_positions[:, 0])]
-        if rdh54_positions.size > 0:
-            rdh54_positions = rdh54_positions[np.argsort(rdh54_positions[:, 0])]
+        rad54_positions = positions_int32[rad54_idx].astype(np.uint32, copy=False)
+        rdh54_positions = positions_int32[rdh54_idx].astype(np.uint32, copy=False)
 
         # Matrices kept for the occupancy npz dumped by simulation.py.
         self.rad54_matrix = rad54_positions
@@ -1309,11 +1313,19 @@ class Filament:
         )
 
         # The two membership sets actually queried in _extension_rad51.
-        self._rad54_3_prime_set = set(int(x) for x in rad54_positions[:, -1]) if rad54_positions.size else set()
-        self._rdh54_5_prime_set = set(int(x) for x in rdh54_positions[:, 0]) if rdh54_positions.size else set()
+        self._rad54_3_prime_set = (
+            set(int(x) for x in rad54_positions[:, -1])
+            if rad54_positions.size else set()
+        )
+        self._rdh54_5_prime_set = (
+            set(int(x) for x in rdh54_positions[:, 0])
+            if rdh54_positions.size else set()
+        )
 
-        locked_sites = set(positions_int32.ravel())
-
+        # A k-mer starting at site j overlaps a footprint at position p
+        # whenever p - (ksize - 1) <= j <= p + fp - 1. We add the footprint
+        # itself plus the (ksize - 1) sites just before each start.
+        locked_sites = set(positions_int32.ravel().tolist())
         n = self.ksize - 1
         for p in positions_int32[:, 0]:
             for j in range(int(p) - n, int(p)):
@@ -1324,6 +1336,16 @@ class Filament:
         self.prot54_locked_sites = np.sort(locked_arr.astype(np.uint32))
 
         self.update_open_sites_full()
+
+    def _clear_prot54_state(self) -> None:
+        """Reset RAD54 / RDH54 placement state (used when to_place == 0)."""
+        empty_u32 = np.array([], dtype=np.uint32)
+        self.rad54_matrix = empty_u32
+        self.rdh54_matrix = empty_u32
+        self.rdh54_3_prime_array = empty_u32
+        self.prot54_locked_sites = empty_u32
+        self._rad54_3_prime_set = set()
+        self._rdh54_5_prime_set = set()
 
     def recombine(
             self,
