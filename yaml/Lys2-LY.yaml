@@ -1,45 +1,45 @@
 parameters:
 #  force_seed: 1154162577
 
-  # --- Time discretization -----------------------------------------------
-  # n_hours: total simulated time (hours)
-  # dt:      integration timestep (seconds); sets the resolution of every
-  #          stochastic event. n_timepoints = round(n_hours * 3600 / dt) is
-  #          derived by TimeGrid and echoed in parameters_space.tsv.
+  # --- Time discretization ----------------------------------------------
+  # n_timepoints is derived from (n_hours, dt) by TimeGrid.
   n_hours: 8
-  dt: 1                # seconds
-  capture_every_min: 2   # recording stride in MINUTES
+  dt: 1                   # seconds
+  capture_every_min: 2    # recording stride (min)
 
-  # --- Kinetic rates -----------------------------------------------------
-  # Each r_* is a first-order Poisson rate, applied to a single entity of
-  # the population it acts on. The simulator converts every r_* into a
-  # per-step Bernoulli probability via p = 1 - exp(-r * dt / 60). A
-  # calibration warning fires once on RANK 0 when mu = r * dt / 60 >= 0.1
-  # (biased) or >= 0.5 (severe).
-  r_bind:    0.60       # k-mer association                   (1/min per free site)
-  r_unbind:  1.00       # fragment dissociation               (1/min per bound fragment)
-  r_disrupt: 0.02       # D-loop disruption                   (1/min per D-loop)
-  r_dloop:   0.80       # D-loop formation                    (1/min per dloop-ready fragment)
-  r_jump:    0.05       # filament relocation cis <-> trans   (1/min per filament)
-  r_recomb:  0.15       # recombination commitment            (1/min per D-loop)
+  # --- Kinetic rates ----------------------------------------------------
+  # Per-step Bernoulli: p = 1 - exp(-r * dt / 60). Calibration warning at
+  # mu = r * dt / 60 >= 0.1 (biased) or >= 0.5 (severe).
+  r_bind:    0.60         # k-mer association     (1/min per free site)
+  r_unbind:  1.00         # fragment dissociation (1/min per bound fragment)
+  r_disrupt: 0.02         # D-loop disruption     (1/min per D-loop)
+  r_dloop:   0.80         # D-loop formation      (1/min per dloop-ready fragment)
+  r_jump:    0.05         # filament relocation   (1/min per filament)
+  r_recomb:  0.15         # recombination commit  (1/min per D-loop)
 
-  # r_ext drives the *deterministic* processive Rad51 extension. It is
-  # NOT converted to a per-step probability, so the mu calibration does
-  # not apply.
-  r_ext:     60        # Rad51 elongation velocity        (nt/min)
+  # r_ext and r_resec are deterministic (no Bernoulli, no mu calibration).
+  r_ext:     60           # nt/min, Rad51 processive elongation
 
-  # --- Size-based stability factors (dimensionless) ----------------------
-  koff1_adj: 0.7          # per-triplet survival of disruption attempts
+  # --- Size-based stability factors (dimensionless) ---------------------
+  koff1_adj:  0.7         # per-triplet survival of disruption attempts
   koff2_lmin: 21          # D-loop size (nt) below which koff2 is unchanged
 
-  # --- DSB resection (gamma waiting time, in minutes) --------------------
-  resec_time_avg: 45
-  resec_time_sd:  15
+  # --- Presynaptic onset (gamma, min) ------------------------------------
+  # Time from HO cleavage to a search-competent filament: signaling +
+  # MRX/Sae2 initial resection + RAD51 coating. At t_onset the filament
+  # has resec_initial nt exposed near the DSB and Exo1 takes over.
+  presyn_time_avg: 15
+  presyn_time_sd:  5
 
-  # --- Filament opening dynamics -----------------------------------------
+  # --- Dynamic Exo1 resection (post-onset) -------------------------------
+  # r_resec: 0 disables the mechanism (filament fully exposed at t_onset).
+  r_resec:       67       # nt/min  (~4 kb/h, Exo1 long-range)
+  resec_initial: 150      # nt of ssDNA exposed at t_onset (MRX product)
+
+  # --- Filament opening dynamics ----------------------------------------
   # pcis(t) = pcis_inf + (1 - pcis_inf) * exp(-t / tau_open)
   pcis_inf: 0.4
-  tau_open: 180.0         # minutes (= 3 hours)
+  tau_open: 180.0         # min
 
   # --- Other -------------------------------------------------------------
   cis_window: 100000
@@ -47,8 +47,8 @@ parameters:
   kmer_spacing: 1
   mm_gap: 4
   n_cells: 4000
-  p_rad54: 0.05     # 1 RAD54 / X RAD51
-  p_rdh54: 0.02     # 1 RDH54 / X RAD51
+  p_rad54: 0.05     # 1 RAD54 / 20 RAD51
+  p_rdh54: 0.02     # 1 RDH54 / 50 RAD51
   rad54_fp: 12
   reset_sc_level: 1
   seed_zero: 1999
