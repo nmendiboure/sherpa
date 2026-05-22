@@ -18,6 +18,9 @@ from sherpa.classes.indexset import IndexedSet
 
 DEFAULT_WIDTH   = 1920
 DEFAULT_HEIGHT  = 1080
+# Rad51 monomer footprint on ssDNA; 3 nt is the canonical value from
+# crystal/single-molecule work (Galletto et al., Nature 2006; Hilario et al.,
+# PNAS 2009).
 RAD51_SIZE_NT   = 3
 
 
@@ -194,6 +197,12 @@ class Filament:
         #   ...
         #
         # The generous upper bound is based on the full filament size.
+        #
+        # NOTE: the per-triplet exponential decay is *phenomenological* —
+        # there is no direct biophysical measurement of Rad51 filament
+        # disruption rate as a function of length. The form is chosen for
+        # smooth cooperativity and identifiability; koff1_adj is treated as
+        # a free parameter calibrated against experimental ECDFs.
         max_power = (self.size // 3) + 2
         koff1_adj = float(koff1_adj)
         self._koff1_adj_table: tuple[float, ...] = tuple(
@@ -226,6 +235,11 @@ class Filament:
         # - longer D-loops are progressively harder to disrupt
         #
         # The table index directly corresponds to D-loop size in nt.
+        #
+        # NOTE: the 1/L scaling is *phenomenological*. The qualitative
+        # length-dependence of D-loop stability is supported in vivo
+        # (Piazza et al., Cell 2017; Wright et al., 2020) but the exact
+        # functional form is not measured. koff2_lmin is calibrated.
         koff2_lmin = int(koff2_lmin)
         if koff2_lmin <= 0:
             raise ValueError("koff2_lmin must be a strictly positive integer.")
@@ -889,6 +903,12 @@ class Filament:
         end, filament end). Writes the stop reason on
         ``fragment.edge_reason`` and, for OBSTACLE, the blocking position
         on ``fragment.edge_position``.
+
+        Mismatch policy: an isolated mismatch is tolerated, a second
+        mismatch within ``mismatch_gap`` nt of the previous one breaks
+        the extension. This captures the ~3-bp resolution of Rad51
+        heteroduplex rejection measured in yeast (Qi et al., Cell 2015,
+        "DNA sequence alignment by microhomology sampling").
         """
 
         # Reset stop state — overwritten below if extension hits a wall.
@@ -978,8 +998,9 @@ class Filament:
         Rad51 elongation is modelled as a deterministic continuous process
         of velocity r_ext (nt/min). Each fragment carries a fractional
         accumulator ``ext_acc`` so the scheme is unbiased regardless of dt:
-        with r_ext=31.93 nt/min and dt=2.88s the per-step expectation is
-        1.53 nt, materialised as the alternating pattern 1, 2, 1, 2...
+        whenever r_ext * dt / 60 is non-integer, the per-step nt budget
+        alternates between floor and ceil so the long-run mean exactly
+        matches r_ext (e.g. r_ext=45 nt/min, dt=2s -> 1.5 nt/step -> 1,2,1,2).
 
         Each call that actually adds bp increments ``tracker.counter["n_kext"]``.
         """
@@ -1272,6 +1293,13 @@ class Filament:
         Placement uses the gap method (uniform, non-overlapping, O(n log n),
         no rejections). RAD54 vs RDH54 identity is then drawn uniformly at
         random among the placed slots -- no 3'-end bias.
+
+        Biological context: Rad54 is the dsDNA translocase that drives
+        strand exchange downstream of Rad51 filament assembly (Wright &
+        Heyer, Mol Cell 2014; Crickard et al., 2018, Greene lab). Rdh54
+        (Tid1) is the paralog with distinct activity (Petukhova et al.,
+        2000). Pre-placement here is a mean-field abstraction: in vivo
+        recruitment is dynamic and coupled to synapsis.
         """
         fp = max(1, int(rad54_footprint))
         self.rad54_footprint = fp
