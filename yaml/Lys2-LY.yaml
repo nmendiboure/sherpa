@@ -14,11 +14,9 @@ parameters:
   r_unbind:  1.00         # fragment dissociation (1/min per bound fragment)
   r_disrupt: 0.02         # D-loop disruption     (1/min per D-loop)
   r_dloop:   0.80         # D-loop formation      (1/min per dloop-ready fragment)
-  r_jump:    0.05         # filament relocation   (1/min per filament)
+  r_jump:    0.06         # filament relocation   (1/min per filament)
   r_recomb:  0.15         # recombination commit  (1/min per D-loop)
-
-  # r_ext and r_resec are deterministic (no Bernoulli, no mu calibration).
-  r_ext:     60           # nt/min, Rad51 processive elongation
+  r_ext:     60           # Rad51 processive elongation, (nt/min per bound fragment), deterministic (no Bernoulli, no mu calibration)
 
   # --- Size-based stability factors (dimensionless) ---------------------
   koff1_adj:  0.7         # per-triplet survival of disruption attempts
@@ -36,10 +34,14 @@ parameters:
   r_resec:       67       # nt/min  (~4 kb/h, Exo1 long-range)
   resec_initial: 150      # nt of ssDNA exposed at t_onset (MRX product)
 
-  # --- Filament opening dynamics ----------------------------------------
-  # pcis(t) = pcis_inf + (1 - pcis_inf) * exp(-t / tau_open)
+  # --- Filament opening telegraph ---------------------------------------
+  # p_cis(t) = pcis_inf + (1 - pcis_inf) * exp(-t / tau_open); jump_time
+  # is a gamma delay during which the telegraph is gated (filament locked
+  # in cis after t_onset, before exploration starts).
   pcis_inf: 0.4
   tau_open: 180.0         # min
+  jump_time_avg:   60     # min, cis-locked warm-up after t_onset
+  jump_time_sd:    15
 
   # --- Other -------------------------------------------------------------
   cis_window: 100000

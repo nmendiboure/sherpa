@@ -88,6 +88,8 @@ DF_PARAMS = (
             ("resec_initial",                "int",      "discrete"),    # nt exposed at t_onset
             ("presyn_time_avg",              "float",    "continuous"),  # min, presynaptic onset
             ("presyn_time_sd",               "float",    "continuous"),  # min
+            ("jump_time_avg",                "float",    "continuous"),  # min, cis-locked warm-up
+            ("jump_time_sd",                 "float",    "continuous"),
             ("tau_open",                     "float",    "continuous"),  # min
             ("seed_zero",                    "int",      "categorical"),
         ],

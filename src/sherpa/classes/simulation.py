@@ -97,9 +97,9 @@ class Simu:
         "ktrans_t",
 
         "mm_gap",
-        # p_rad54 / p_rdh54: RAD54/RDH54 stoichiometric ratios vs RAD51 (YAML
-        # inputs). n_rad54 / n_rdh54: derived ints, filled in _build for the
-        # analysis pipeline (which references them by name).
+        # p_rad54 / p_rdh54: stoichiometric ratios vs RAD51 (YAML inputs).
+        # n_rad54 / n_rdh54: derived ints filled in _build for the analysis
+        # pipeline (which references them by name).
         "p_rad54",
         "p_rdh54",
         "n_rad54",
@@ -109,6 +109,10 @@ class Simu:
         "rad54_fp",
         "presyn_time_avg",   # min, presynaptic complex onset
         "presyn_time_sd",    # min
+        # Cis-locked warm-up after t_onset: telegraph stays gated until
+        # t_onset + jump_delay (gamma-distributed per cell).
+        "jump_time_avg",
+        "jump_time_sd",
         "r_resec",           # nt/min, Exo1 5' resection (0 = disabled)
         "resec_initial",     # nt of ssDNA exposed at t_onset
         "reset_sc_level",
@@ -225,11 +229,12 @@ class Simu:
         self.rad54_fp: int          = int(params["rad54_fp"])
         self.presyn_time_avg: float = float(params["presyn_time_avg"])
         self.presyn_time_sd: float  = float(params["presyn_time_sd"])
+        self.jump_time_avg: float   = float(params["jump_time_avg"])
+        self.jump_time_sd: float    = float(params["jump_time_sd"])
         # Defaults preserve legacy behavior (r_resec=0 -> fully exposed).
         self.r_resec: float         = float(params.get("r_resec", 0.0))
         self.resec_initial: int     = int(params.get("resec_initial", self.filament.size))
         self.reset_sc_level: int    = int(params["reset_sc_level"])
-
 
         self.kcis_t: np.ndarray   = np.zeros(self.n_timepoints, dtype=float)
         self.ktrans_t: np.ndarray = np.zeros(self.n_timepoints, dtype=float)
@@ -386,20 +391,14 @@ class Simu:
         """
         Per-step cis<->trans transition probabilities for the telegraph.
 
-        Two-state Markov chain (cis or trans), strict alternation:
+        Two-state Markov chain with strict alternation:
             ktrans_t[t] = kjump * p_trans(t)   P(cis  -> trans | cis)
             kcis_t[t]   = kjump * p_cis(t)     P(trans -> cis | trans)
 
-        With this conditional form the stationary occupancy of the chain
-        is pi_cis(t) = p_cis(t), so the cis/trans time fractions match
-        the desired ratio on average while every jump is a true
-        cis <-> trans transition.
-
-        p_cis(t) relaxes exponentially from 1 (filament at the DSB just
-        after resection) towards an asymptote pcis_inf:
+        Stationary occupancy is pi_cis(t) = p_cis(t), so the cis/trans time
+        fractions match p_cis(t) on average. p_cis relaxes from 1 (initial
+        filament at the DSB) towards pcis_inf with timescale tau_open:
             p_cis(t) = pcis_inf + (1 - pcis_inf) * exp(-t / tau_open)
-        tau_open is in minutes; converting to steps via the TimeGrid keeps
-        the curve dt-independent.
         """
         tau_steps = self.time_grid.minutes_to_steps(self.tau_open)
         if tau_steps <= 0.0:
@@ -412,8 +411,6 @@ class Simu:
 
         self.kcis_t   = self.kjump * p_cis
         self.ktrans_t = self.kjump * p_trans
-
-        # Defensive clamp; kjump in [0, 1] makes this almost always a no-op.
         np.clip(self.kcis_t,   0.0, 1.0, out=self.kcis_t)
         np.clip(self.ktrans_t, 0.0, 1.0, out=self.ktrans_t)
 
@@ -587,92 +584,83 @@ class Simu:
                 f"[SIM] :: [START] : {self.uid:>12} | SEED: {self.seed:>12} | RANK: {self.rank:>3} | CELL {self.cell_id:>5} | {dt_string}", flush=True
             )
 
-        # resection modeling using gamma distribution
+        # Presynaptic onset (gamma): nothing happens until the filament is competent.
         self._compute_gamma_properties()
         gamma_r = np.random.gamma(shape=self.gamma_k, scale=self.gamma_theta)
         t_start = min(int(gamma_r), self.n_timepoints)
         t_end = self.n_timepoints
         self._init_jump_probabilities()
 
-        # spent the resection time in the dsb vicinity bin
-        self.tracker.mobility[:t_start] = self.filament.current_bin_id
+        # Cis-locked warm-up: telegraph stays gated until t_onset + jump_delay.
+        g_jump = self.time_grid.gamma_shape_scale_from_min(self.jump_time_avg, self.jump_time_sd)
+        t_jump_start = t_start + max(1, int(np.random.gamma(*g_jump)))
 
+        self.tracker.mobility[:t_start] = self.filament.current_bin_id
         self.filament.update_open_sites_full()
 
-        n_steps             = t_end - t_start
-        r_move_array        = np.random.rand(n_steps)
-        cis_bins_idx_set    = set(self.genome.cis_bins_idx)
-        n_bins              = len(self.bins_names)
+        n_steps          = t_end - t_start
+        r_move_array     = np.random.rand(n_steps)
+        cis_bins_idx_set = set(self.genome.cis_bins_idx)
+        n_bins           = len(self.bins_names)
         bins_parsed: list[tuple[int, int]] = [
             (int(b[:b.index(":")]), int(b[b.index(":") + 1:]))
             for b in self.bins_names
         ]
 
-        blacklist_set       = set(self.genome.blacklist_bins_idx)
-        valid_cis_bins      = np.array(
+        blacklist_set    = set(self.genome.blacklist_bins_idx)
+        valid_cis_bins   = np.array(
             list(cis_bins_idx_set - blacklist_set),
             dtype=np.uint32,
         )
-        valid_trans_bins    = np.array(
+        valid_trans_bins = np.array(
             list(set(self.genome.trans_bins_idx) - blacklist_set),
             dtype=np.uint32,
         )
 
-        # Precompute random moves (one numpy call beats N scalar draws)
-        cis_choices   = np.random.choice(valid_cis_bins, size=n_steps)
+        cis_choices   = np.random.choice(valid_cis_bins,   size=n_steps)
         trans_choices = np.random.choice(valid_trans_bins, size=n_steps)
 
-        # --- Initial viewpoint-dependent probabilities ---
-        # set-up kmers X Hi-C matrix probas
+        # Initial viewpoint = DSB bin (cis).
         self.filament.move(self.filament.dsb_bin_id, force=True)
 
         # Hot-loop local bindings: each `self.attr` lookup costs one dict probe.
-        # Hoisting them shaves ~10-20% off the per-step Python overhead.
         filament         = self.filament
         tracker          = self.tracker
         tracker_mobility = tracker.mobility
         genome           = self.genome
         donors           = self.donors
         cis_set          = cis_bins_idx_set
-        kcis_t     = self.kcis_t
-        ktrans_t   = self.ktrans_t
+        kcis_t           = self.kcis_t
+        ktrans_t         = self.ktrans_t
         reset_level      = self.reset_sc_level
         do_reset         = reset_level > 0
         mismatch_gap     = self.mm_gap
         capture_every    = self.capture_every
         sample_events    = self._sample_events
-        # Processive extension: bind once for the hot loop.
         extend_all       = filament.extend_all_processively
         r_ext            = self.r_ext
         dt_minutes       = self.time_grid.dt_minutes
-        # Smooth Exo1 resection -- pre-compute the per-step amount; gated so
-        # legacy runs (r_resec == 0) skip the call entirely.
         advance_resection = filament.advance_resection
         r_resec_per_step  = self.r_resec * dt_minutes
         do_resec          = r_resec_per_step > 0.0
 
         for idx, t in enumerate(range(t_start, t_end)):
-            # Smooth Exo1 5' resection (fractional accumulator inside).
             if do_resec:
                 advance_resection(r_resec_per_step)
 
-            r_move = r_move_array[idx]
-
-            # Two-state telegraph dynamics: the filament alternates cis <-> trans
-            # (fold / unfold). State is read from current_bin_id; only the
-            # opposite transition is allowed at each step.
-            if filament.current_bin_id in cis_set:
-                # cis -> trans only, with per-step prob kjump * p_trans(t)
-                if r_move < ktrans_t[t]:
-                    filament.move(int(trans_choices[idx]))
-                    if do_reset:
-                        filament.reset(t=t, tracker=tracker, level=reset_level)
-            else:
-                # trans -> cis only, with per-step prob kjump * p_cis(t)
-                if r_move < kcis_t[t]:
-                    filament.move(int(cis_choices[idx]))
-                    if do_reset:
-                        filament.reset(t=t, tracker=tracker, level=reset_level)
+            # Telegraph is gated until the warm-up gamma expires.
+            if t >= t_jump_start:
+                r_move = r_move_array[idx]
+                if filament.current_bin_id in cis_set:
+                    if r_move < ktrans_t[t]:
+                        filament.move(int(trans_choices[idx]))
+                        if do_reset:
+                            filament.reset(t=t, tracker=tracker, level=reset_level)
+                else:
+                    if r_move < kcis_t[t]:
+                        filament.move(int(cis_choices[idx]))
+                        if do_reset:
+                            filament.reset(t=t, tracker=tracker, level=reset_level)
 
             tracker_mobility[t] = filament.current_bin_id
 
