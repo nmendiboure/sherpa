@@ -97,20 +97,20 @@ class Simu:
         "ktrans_t",
 
         "mm_gap",
-        # RAD54 / RDH54 stoichiometry: ratios are the inputs from YAML
-        # (p_rad54, p_rdh54 relative to RAD51); n_rad54 / n_rdh54 are the
-        # derived integer counts, computed from filament size in _build and
-        # kept on the instance so the analysis pipeline (which references
-        # n_rad54 / n_rdh54 as feature names) keeps working unchanged.
+        # p_rad54 / p_rdh54: RAD54/RDH54 stoichiometric ratios vs RAD51 (YAML
+        # inputs). n_rad54 / n_rdh54: derived ints, filled in _build for the
+        # analysis pipeline (which references them by name).
         "p_rad54",
         "p_rdh54",
         "n_rad54",
         "n_rdh54",
         "pcis_inf",
-        "tau_open",  # in minutes
+        "tau_open",          # min
         "rad54_fp",
-        "resec_time_avg",  # in minutes
-        "resec_time_sd",   # in minutes
+        "presyn_time_avg",   # min, presynaptic complex onset
+        "presyn_time_sd",    # min
+        "r_resec",           # nt/min, Exo1 5' resection (0 = disabled)
+        "resec_initial",     # nt of ssDNA exposed at t_onset
         "reset_sc_level",
 
         # ------------------------------------------------------------------
@@ -217,16 +217,17 @@ class Simu:
         self.tau_open: float        = float(params["tau_open"])
 
         self.mm_gap: int            = int(params["mm_gap"])
-        # RAD54 / RDH54 stoichiometric ratios relative to RAD51.
-        # Counts (n_rad54, n_rdh54) are derived in _build once the filament
-        # size is known, via place_rad54_rdh54.
+        # RAD54/RDH54: ratios are the YAML inputs; counts are derived in _build.
         self.p_rad54: float         = float(params["p_rad54"])
         self.p_rdh54: float         = float(params["p_rdh54"])
         self.n_rad54: int           = 0
         self.n_rdh54: int           = 0
         self.rad54_fp: int          = int(params["rad54_fp"])
-        self.resec_time_avg: float  = float(params["resec_time_avg"])
-        self.resec_time_sd: float   = float(params["resec_time_sd"])
+        self.presyn_time_avg: float = float(params["presyn_time_avg"])
+        self.presyn_time_sd: float  = float(params["presyn_time_sd"])
+        # Defaults preserve legacy behavior (r_resec=0 -> fully exposed).
+        self.r_resec: float         = float(params.get("r_resec", 0.0))
+        self.resec_initial: int     = int(params.get("resec_initial", self.filament.size))
         self.reset_sc_level: int    = int(params["reset_sc_level"])
 
 
@@ -304,12 +305,13 @@ class Simu:
             self.donor_to_idx[donor.name] = donor_idx
             self.idx_to_donor[donor_idx] = donor.name
 
-        # ------------------------------------------------------------------
-        # Filament: place Rad54 / Rdh54 from RAD51 stoichiometric ratios.
-        # place_rad54_rdh54 derives the integer counts internally; we read them
-        # back so downstream code (analysis pipeline, parameters_space.tsv
-        # echo) sees concrete ints.
-        # ------------------------------------------------------------------
+        # Seed the resection front so only the 3'-side resec_initial nt are
+        # exposed at t_onset. Must run BEFORE place_rad54_rdh54 (which ends
+        # with update_open_sites_full() and picks up the lock from this field).
+        self.filament.resection_front = max(0, self.filament.size - self.resec_initial)
+
+        # place_rad54_rdh54 derives integer counts internally; mirror them
+        # back on self for the analysis pipeline / parameters_space.tsv.
         self.filament.place_rad54_rdh54(
             p_rad54=self.p_rad54,
             p_rdh54=self.p_rdh54,
@@ -367,14 +369,14 @@ class Simu:
         """
         Gamma(shape, scale) for DSB resection, in step units.
 
-        resec_time_avg / resec_time_sd are in minutes; the TimeGrid does
+        presyn_time_avg / presyn_time_sd are in minutes; the TimeGrid does
         the conversion so the distribution is automatically rescaled when
         dt changes. Shape and scale are floats (an integer cast biases
         the SD upward).
         """
         shape, scale = self.time_grid.gamma_shape_scale_from_min(
-            mean_minutes=self.resec_time_avg,
-            sd_minutes=self.resec_time_sd,
+            mean_minutes=self.presyn_time_avg,
+            sd_minutes=self.presyn_time_sd,
         )
         self.gamma_k = float(shape)
         self.gamma_theta = float(scale)
@@ -643,8 +645,17 @@ class Simu:
         extend_all       = filament.extend_all_processively
         r_ext            = self.r_ext
         dt_minutes       = self.time_grid.dt_minutes
+        # Smooth Exo1 resection -- pre-compute the per-step amount; gated so
+        # legacy runs (r_resec == 0) skip the call entirely.
+        advance_resection = filament.advance_resection
+        r_resec_per_step  = self.r_resec * dt_minutes
+        do_resec          = r_resec_per_step > 0.0
 
         for idx, t in enumerate(range(t_start, t_end)):
+            # Smooth Exo1 5' resection (fractional accumulator inside).
+            if do_resec:
+                advance_resection(r_resec_per_step)
+
             r_move = r_move_array[idx]
 
             # Two-state telegraph dynamics: the filament alternates cis <-> trans

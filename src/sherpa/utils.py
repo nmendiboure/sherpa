@@ -66,10 +66,9 @@ DF_PARAMS = (
             ("mm_gap",                       "int",      "discrete"),
             ("n_cells",                      "int",      "discrete"),
             ("n_hours",                      "float",    "continuous"),
-            # n_rad54 / n_rdh54 are DERIVED ints (round(L/3 * p_*)), echoed
-            # back into params by commands._inject_derived_prot54_counts so
-            # they appear in parameters_space.tsv. Inputs are p_rad54 /
-            # p_rdh54 (RAD54/RDH54 stoichiometric ratios relative to RAD51).
+            # n_rad54 / n_rdh54: derived from p_rad54 / p_rdh54 (RAD54/RDH54
+            # / RAD51 stoichiometric ratios), echoed by
+            # commands._inject_derived_prot54_counts for parameters_space.tsv.
             ("n_rad54",                      "int",      "discrete"),
             ("n_rdh54",                      "int",      "discrete"),
             ("p_rad54",                      "float",    "continuous"),
@@ -85,8 +84,10 @@ DF_PARAMS = (
             ("r_recomb",                     "float",    "continuous"),  # 1/min  -- recombination commitment
             ("r_unbind",                     "float",    "continuous"),  # 1/min  -- fragment dissociation
             ("rad54_fp",                     "int",      "discrete"),
-            ("resec_time_avg",               "float",    "continuous"),  # min
-            ("resec_time_sd",                "float",    "continuous"),  # min
+            ("r_resec",                      "float",    "continuous"),  # nt/min, Exo1 5' resection
+            ("resec_initial",                "int",      "discrete"),    # nt exposed at t_onset
+            ("presyn_time_avg",              "float",    "continuous"),  # min, presynaptic onset
+            ("presyn_time_sd",               "float",    "continuous"),  # min
             ("tau_open",                     "float",    "continuous"),  # min
             ("seed_zero",                    "int",      "categorical"),
         ],
