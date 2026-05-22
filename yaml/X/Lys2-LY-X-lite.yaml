@@ -45,8 +45,8 @@ parameters:
   p_rdh54: 0.02     # 1 RDH54 / 50 RAD51
   n_timepoints: 10_000
   rad54_fp: 12
-  resec_time_avg: 45
-  resec_time_sd: 15
+  presyn_time_avg: 45
+  presyn_time_sd: 15
   seed_zero: 1999
   mature_time_avg: 22
   mature_time_sd: 8
