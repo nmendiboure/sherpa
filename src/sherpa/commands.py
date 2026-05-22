@@ -65,6 +65,23 @@ def _sanitize_param(k, v):
     return v
 
 
+def _inject_derived_prot54_counts(list_datasets: list[dict], filament_size: int) -> None:
+    """
+    Echo derived RAD54 / RDH54 counts back into each dataset's params dict.
+
+    Inputs in YAML are stoichiometric ratios relative to RAD51 (p_rad54,
+    p_rdh54). The counts (n_rad54, n_rdh54) are derived from the filament
+    size (RAD51 occupies 3 nt per monomer). We inject them so
+    parameters_space.tsv keeps n_rad54 / n_rdh54 columns -- analysis code
+    (rf_importance, stats heatmaps) references these by name.
+    """
+    n_rad51 = filament_size // fl.RAD51_SIZE_NT
+    for ds in list_datasets:
+        params = ds["parameters"]
+        params["n_rad54"] = int(round(n_rad51 * float(params["p_rad54"])))
+        params["n_rdh54"] = int(round(n_rad51 * float(params["p_rdh54"])))
+
+
 def _u_to_index(u: float, m: int) -> int:
     """Map u in [0, 1) to an index in [0, m-1] without bias."""
     # Sobol should be in [0,1), but be defensive
@@ -808,6 +825,7 @@ class Profile(AbstractCommand):
          path_to_tmp) = prepare_simulation_data(self.args)
 
         list_datasets = create_dataset(data=yaml_data, mode="sequential")
+        _inject_derived_prot54_counts(list_datasets, filament_size=filament.size)
         n_cells = yaml_data["parameters"]["n_cells"]
 
         np.random.seed(42)
@@ -1081,6 +1099,7 @@ class Run(AbstractCommand):
                 max_n_comb=max_n_comb,
                 df_existing_params=existing_df,
             )
+            _inject_derived_prot54_counts(list_datasets, filament_size=filament.size)
 
             n_datasets = len(list_datasets)
             n_cells = yaml_data["parameters"]["n_cells"]

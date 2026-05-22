@@ -66,8 +66,14 @@ DF_PARAMS = (
             ("mm_gap",                       "int",      "discrete"),
             ("n_cells",                      "int",      "discrete"),
             ("n_hours",                      "float",    "continuous"),
+            # n_rad54 / n_rdh54 are DERIVED ints (round(L/3 * p_*)), echoed
+            # back into params by commands._inject_derived_prot54_counts so
+            # they appear in parameters_space.tsv. Inputs are p_rad54 /
+            # p_rdh54 (RAD54/RDH54 stoichiometric ratios relative to RAD51).
             ("n_rad54",                      "int",      "discrete"),
             ("n_rdh54",                      "int",      "discrete"),
+            ("p_rad54",                      "float",    "continuous"),
+            ("p_rdh54",                      "float",    "continuous"),
             ("n_timepoints",                 "int",      "discrete"),
             ("pcis_inf",                     "float",    "continuous"),
             # First-order rates (min^-1), or velocity (nt/min for r_ext):
