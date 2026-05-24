@@ -1,6 +1,7 @@
 """ Filament class"""
 
 import random
+from collections import OrderedDict
 from itertools import product
 from typing import Final
 
@@ -97,6 +98,11 @@ class Filament:
         "_capture_every",
         "_koff1_adj_table",
         "_koff2_adj_table",
+        # Capacity of the per-replicate LRU cache holding the
+        # (kmer_hic_cumsum, kmer_weights) pair for each visited bin. Useful
+        # when jump_bias concentrates visits on a small subset of bins;
+        # set to 0 to disable.
+        "_move_cache_capacity",
 
         # =====================================================================
         # Private per-replicate mutable helpers
@@ -109,6 +115,8 @@ class Filament:
 
         "_kw_buf",
         "_kcw_buf",
+
+        "_move_cache",
 
         "_fragment_ids",
         "_dloop_ids",
@@ -142,6 +150,7 @@ class Filament:
         koff2_lmin: int,
         n_timepoints: int,
         capture_every: int,
+        move_cache_capacity: int = 4,
     ) -> None:
         """
         Build a new filament template + runtime instance.
@@ -181,6 +190,7 @@ class Filament:
         # =====================================================================
         self._n_timepoints: int = int(n_timepoints)
         self._capture_every: int = int(capture_every)
+        self._move_cache_capacity: int = max(0, int(move_cache_capacity))
 
 
         # ---------------------------------------------------------------------
@@ -288,6 +298,13 @@ class Filament:
         # rebuilt from the mask before the next *read* (kmer_sampling).
         self._n_open: int                   = int(self.n_kmer_sites)
         self._open_sites_dirty: bool        = True
+
+        # ---------------------------------------------------------------------
+        # move() LRU cache: bin_id -> (kmer_hic_cumsum_copy, kmer_weights_copy).
+        # Each entry costs ~ n_kmer * n_bins * 8 bytes (cumsum) + n_kmer * 8.
+        # Useful when jump_bias concentrates revisits on a small subset of bins.
+        # ---------------------------------------------------------------------
+        self._move_cache: OrderedDict[int, tuple[FloatArray, FloatArray]] = OrderedDict()
 
         # ---------------------------------------------------------------------
         # K-mer dynamic weights and working buffers
@@ -483,6 +500,7 @@ class Filament:
         new._capture_every = self._capture_every
         new._koff1_adj_table = self._koff1_adj_table
         new._koff2_adj_table = self._koff2_adj_table
+        new._move_cache_capacity = self._move_cache_capacity
 
 
         # =====================================================================
@@ -1263,10 +1281,10 @@ class Filament:
         """
         Move the filament viewpoint to a new Hi-C bin.
 
-        This updates:
-          - current_bin_id
-          - viewpoint
-          - k-mer probabilities and cumulative weights (via _update_kmer_probabilities_full)
+        Updates current_bin_id, viewpoint, and the k-mer probability arrays
+        (kmer_hic_cumsum + kmer_weights). On revisit, the precomputed pair
+        is restored from a small LRU cache to skip the O(n_kmer * n_bins)
+        cumsum; the cache is bypassed when capacity is 0.
         """
 
         if new_bin_id == self.current_bin_id and not force:
@@ -1275,8 +1293,25 @@ class Filament:
         self.current_bin_id = new_bin_id
         self.viewpoint = self.hicmap[new_bin_id, :]
 
-        # Recompute k-mer weights and cumulative matrix for the new viewpoint
+        cached = self._move_cache.get(new_bin_id)
+        if cached is not None:
+            # Hit: restore in-place into the existing buffers and mark LRU-fresh.
+            self.kmer_hic_cumsum[...] = cached[0]
+            self.kmer_weights[...]    = cached[1]
+            self._move_cache.move_to_end(new_bin_id)
+            return
+
+        # Miss: recompute and optionally store. Copies are required because
+        # update_kmer_probabilities_full overwrites the shared buffers in place.
         self.update_kmer_probabilities_full()
+
+        if self._move_cache_capacity > 0:
+            self._move_cache[new_bin_id] = (
+                self.kmer_hic_cumsum.copy(),
+                self.kmer_weights.copy(),
+            )
+            if len(self._move_cache) > self._move_cache_capacity:
+                self._move_cache.popitem(last=False)
 
     def place_rad54_rdh54(
         self,
