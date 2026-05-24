@@ -24,8 +24,6 @@ parameters:
 
   # --- Presynaptic onset (gamma, min) ------------------------------------
   # Time from HO cleavage to a search-competent filament: signaling +
-  # MRX/Sae2 initial resection + RAD51 coating. At t_onset the filament
-  # has resec_initial nt exposed near the DSB and Exo1 takes over.
   presyn_time_avg: 15
   presyn_time_sd:  5
 
@@ -42,6 +40,14 @@ parameters:
   tau_open: 180.0         # min
   jump_time_avg:   60     # min, cis-locked warm-up after t_onset
   jump_time_sd:    15
+
+  # Jump destination bias on the cis/trans pools.
+  #   mode: uniform   - destination drawn uniformly (default, backward-compat)
+  #         marginal  - weighted by intrinsic Hi-C centrality (sum_j hicmap[i,j])
+  #         viewpoint - weighted by 3D proximity to the DSB (hicmap[dsb,i])
+  #   alpha: exponent on the bias vector; 0 forces uniform regardless of mode.
+  jump_bias_mode: "uniform"
+  jump_bias_alpha: 1.0
 
   # --- Other -------------------------------------------------------------
   cis_window: 100000
