@@ -100,8 +100,8 @@ class Filament:
         "_koff2_adj_table",
         # Capacity of the per-replicate LRU cache holding the
         # (kmer_hic_cumsum, kmer_weights) pair for each visited bin. Useful
-        # when jump_bias concentrates visits on a small subset of bins;
-        # set to 0 to disable.
+        # when the filament revisits cis bins (common during warm-up and
+        # when the cis pool is small); set to 0 to disable.
         "_move_cache_capacity",
 
         # =====================================================================
@@ -302,7 +302,7 @@ class Filament:
         # ---------------------------------------------------------------------
         # move() LRU cache: bin_id -> (kmer_hic_cumsum_copy, kmer_weights_copy).
         # Each entry costs ~ n_kmer * n_bins * 8 bytes (cumsum) + n_kmer * 8.
-        # Useful when jump_bias concentrates revisits on a small subset of bins.
+        # Amortises the O(n_kmer × n_bins) cumsum on bin revisits.
         # ---------------------------------------------------------------------
         self._move_cache: OrderedDict[int, tuple[FloatArray, FloatArray]] = OrderedDict()
 

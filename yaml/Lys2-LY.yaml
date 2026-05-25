@@ -41,14 +41,6 @@ parameters:
   jump_time_avg:   60     # min, cis-locked warm-up after t_onset
   jump_time_sd:    15
 
-  # Jump destination bias on the cis/trans pools.
-  #   mode: uniform   - destination drawn uniformly (default, backward-compat)
-  #         marginal  - weighted by intrinsic Hi-C centrality (sum_j hicmap[i,j])
-  #         viewpoint - weighted by 3D proximity to the DSB (hicmap[dsb,i])
-  #   alpha: exponent on the bias vector; 0 forces uniform regardless of mode.
-  jump_bias_mode: "uniform"
-  jump_bias_alpha: 1.0
-
   # --- Other -------------------------------------------------------------
   cis_window: 100000
   hic_epsilon: 0.01
@@ -60,7 +52,6 @@ parameters:
   rad54_fp: 12
   reset_sc_level: 1
   seed_zero: 1999
-
 
 
 plots:

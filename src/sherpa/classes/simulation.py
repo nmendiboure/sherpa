@@ -116,12 +116,6 @@ class Simu:
         "r_resec",           # nt/min, Exo1 5' resection (0 = disabled)
         "resec_initial",     # nt of ssDNA exposed at t_onset
         "reset_sc_level",
-        # Jump destination bias on cis/trans pools. mode in {uniform,
-        # marginal, viewpoint}; alpha is the exponent on the bias vector
-        # (alpha=0 falls back to uniform regardless of mode).
-        "jump_bias_mode",
-        "jump_bias_alpha",
-
         # ------------------------------------------------------------------
         # Plotting
         # ------------------------------------------------------------------
@@ -241,9 +235,6 @@ class Simu:
         self.r_resec: float         = float(params.get("r_resec", 0.0))
         self.resec_initial: int     = int(params.get("resec_initial", self.filament.size))
         self.reset_sc_level: int    = int(params["reset_sc_level"])
-        # Jump bias config. Defaults preserve legacy uniform behavior.
-        self.jump_bias_mode: str    = str(params.get("jump_bias_mode", "uniform")).lower()
-        self.jump_bias_alpha: float = float(params.get("jump_bias_alpha", 0.0))
 
         self.kcis_t: np.ndarray   = np.zeros(self.n_timepoints, dtype=float)
         self.ktrans_t: np.ndarray = np.zeros(self.n_timepoints, dtype=float)
@@ -422,47 +413,6 @@ class Simu:
         self.ktrans_t = self.kjump * p_trans
         np.clip(self.kcis_t,   0.0, 1.0, out=self.kcis_t)
         np.clip(self.ktrans_t, 0.0, 1.0, out=self.ktrans_t)
-
-    def _compute_jump_weights(self, bins_subset: np.ndarray) -> np.ndarray | None:
-        """
-        Per-bin sampling probabilities for a jump destination pool.
-
-        Returns None to request uniform sampling (np.random.choice default).
-        Modes:
-          - "uniform"  : None (current default, backward-compatible)
-          - "marginal" : weights proportional to (sum_j hicmap[i, j])^alpha,
-                         i.e. intrinsic Hi-C centrality of each bin
-          - "viewpoint": weights proportional to hicmap[dsb_bin, i]^alpha,
-                         i.e. 3D proximity to the DSB
-
-        alpha=0 falls back to uniform regardless of mode (the bias vector
-        becomes 1 everywhere). Negative or non-finite weights are clamped
-        to 0 so the normalisation never blows up.
-        """
-        mode = self.jump_bias_mode
-        alpha = self.jump_bias_alpha
-
-        if mode == "uniform" or alpha == 0.0:
-            return None
-
-        hicmap = self.filament.hicmap
-        if mode == "marginal":
-            base = hicmap.sum(axis=1)[bins_subset]
-        elif mode == "viewpoint":
-            base = hicmap[self.filament.dsb_bin_id, bins_subset]
-        else:
-            raise ValueError(
-                f"unknown jump_bias_mode: {mode!r} "
-                f"(expected 'uniform', 'marginal', or 'viewpoint')"
-            )
-
-        w = np.power(base.astype(np.float64, copy=False), alpha)
-        # Guard against 0**negative or NaN from numerical edge cases.
-        np.nan_to_num(w, copy=False, nan=0.0, posinf=0.0, neginf=0.0)
-        s = float(w.sum())
-        if s <= 0.0:
-            return None  # degenerate -> fall back to uniform
-        return w / s
 
     def _seeding(self, parameters: dict):
         if "force_seed" in parameters:
@@ -667,13 +617,8 @@ class Simu:
             dtype=np.uint32,
         )
 
-        # Jump-destination biases (mode + alpha from YAML). Computed once
-        # per simulation since hicmap and the bin pools are static.
-        cis_p   = self._compute_jump_weights(valid_cis_bins)
-        trans_p = self._compute_jump_weights(valid_trans_bins)
-
-        cis_choices   = np.random.choice(valid_cis_bins,   size=n_steps, p=cis_p)
-        trans_choices = np.random.choice(valid_trans_bins, size=n_steps, p=trans_p)
+        cis_choices   = np.random.choice(valid_cis_bins,   size=n_steps)
+        trans_choices = np.random.choice(valid_trans_bins, size=n_steps)
 
         # Initial viewpoint = DSB bin (cis).
         self.filament.move(self.filament.dsb_bin_id, force=True)
