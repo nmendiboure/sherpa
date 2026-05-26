@@ -10,12 +10,13 @@ parameters:
   # --- Kinetic rates ----------------------------------------------------
   # Per-step Bernoulli: p = 1 - exp(-r * dt / 60). Calibration warning at
   # mu = r * dt / 60 >= 0.1 (biased) or >= 0.5 (severe).
-  r_bind:    0.60         # k-mer association     (1/min per free site)
-  r_unbind:  1.00         # fragment dissociation (1/min per bound fragment)
-  r_disrupt: 0.02         # D-loop disruption     (1/min per D-loop)
-  r_dloop:   0.80         # D-loop formation      (1/min per dloop-ready fragment)
-  r_jump:    0.06         # filament relocation   (1/min per filament)
-  r_recomb:  0.15         # recombination commit  (1/min per D-loop)
+  r_bind:    0.60         # k-mer association          (1/min per free site)
+  r_unbind:  1.00         # fragment dissociation      (1/min per bound fragment)
+  r_disrupt: 0.02         # D-loop disruption          (1/min per D-loop)
+  r_rad54:   0.80         # Rad54-driven D-loop form.  (1/min per large fragment)
+  r_rdh54:   0.25         # Rdh54 sterile disruption   (1/min per large fragment)
+  r_jump:    0.06         # filament relocation        (1/min per filament)
+  r_recomb:  0.15         # recombination commit       (1/min per D-loop)
   r_ext:     60           # Rad51 processive elongation, (nt/min per bound fragment), deterministic (no Bernoulli, no mu calibration)
 
   # --- Size-based stability factors (dimensionless) ---------------------
@@ -47,9 +48,7 @@ parameters:
   kmer_spacing: 1
   mm_gap: 4
   n_cells: 4000
-  p_rad54: 0.05     # 1 RAD54 / 20 RAD51
-  p_rdh54: 0.02     # 1 RDH54 / 50 RAD51
-  rad54_fp: 12
+  rad54_min_size: 24    # nt threshold for r_rad54 / r_rdh54 eligibility
   reset_sc_level: 1
   seed_zero: 1999
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import numpy as np
-from numpy import uint8, uint32
+from numpy import uint8
 from numpy.typing import NDArray
 
 
@@ -24,16 +24,11 @@ class Occupancy(object):
     def capture_every(self) -> int:
         return self._capture_every
 
-    def save(
-        self, c_id: int, path: str, rad54mat: NDArray[uint32], rdh54mat: NDArray[uint32]
-    ) -> None:
+    def save(self, c_id: int, path: str) -> None:
         """ " Save the occupancy matrix"""
 
-        # save the occupancy matrix
         matrix = {
             "occupancy": self.mat,
-            "rad54": rad54mat,
-            "rdh54": rdh54mat,
             "filament_size": np.array([self._filament_size]),
             "filament_name": np.array([self._filament_name]),
             "cell_id": np.array([c_id]),

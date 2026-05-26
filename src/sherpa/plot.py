@@ -1485,9 +1485,6 @@ def plot_occupancy(
     if not np.isfinite(mat_max) or mat_max == 0:
         return
 
-    rad54_positions = np.asarray(occupancy_npz["rad54"])
-    rdh54_positions = np.asarray(occupancy_npz["rdh54"])
-
     flt_name = str(occupancy_npz["filament_name"][0])
     capture_every = int(occupancy_npz["capture_every"][0])
     c_id = int(occupancy_npz["cell_id"][0])
@@ -1495,21 +1492,6 @@ def plot_occupancy(
     os.makedirs(outdir, exist_ok=True)
     output_path = join(outdir, f"{flt_name}_occupancy_states_cell_{c_id}.{plot_format}")
 
-    # ---- Build a 1D map for RAD54/RDH54 along the filament (x axis) ----
-    prot54_positions = np.zeros(mat.shape[1], dtype="int16")
-
-    # Guard against out-of-bounds indices
-    if rad54_positions.size:
-        idx = rad54_positions.ravel()
-        idx = idx[(idx >= 0) & (idx < mat.shape[1])]
-        prot54_positions[idx] = 5
-
-    if rdh54_positions.size:
-        idx = rdh54_positions.ravel()
-        idx = idx[(idx >= 0) & (idx < mat.shape[1])]
-        prot54_positions[idx] = 6
-
-    # ---- Colors / labels ----
     colors_mat_all = {
         0: (1.0, 1.0, 1.0),                     # Free site
         1: (10 / 255, 130 / 255, 200 / 255),    # Genome-wide
@@ -1518,19 +1500,12 @@ def plot_occupancy(
         4: (60 / 255, 120 / 255, 60 / 255),     # Homo D-loop
     }
 
-    colors_prot54 = {
-        5: (1.0, 69 / 255, 0.0),                # RAD54
-        6: (1.0, 165 / 255, 0.0),               # RDH54
-    }
-
     labels_dict = {
         0: "Free site",
         1: "Genome-wide MH",
         2: "Homo Donor MH",
         3: "Off target D-loop",
         4: "Homo Donor D-loop",
-        5: "RAD54",
-        6: "RDH54",
     }
 
     # ---- Colormap only for states present in the matrix ----
@@ -1544,10 +1519,6 @@ def plot_occupancy(
     cmap = ListedColormap(cmap_list)
     norm = BoundaryNorm(boundaries, len(cmap_list))
 
-    # Protein states present
-    unique_prot54_states = np.unique(prot54_positions)
-    states_prot54_in_data = sorted(s for s in colors_prot54.keys() if s in unique_prot54_states)
-
     # ---- Plot ----
     fig, ax = plt.subplots(figsize=(width, height), dpi=dpi)
     plt.gca().set_facecolor('white')
@@ -1560,22 +1531,6 @@ def plot_occupancy(
         aspect="auto",
         interpolation="nearest",
     )
-
-    # RAD54/RDH54 overlay: draw a small band at the top
-    non_zero_indices = np.nonzero(prot54_positions)[0]
-    if non_zero_indices.size:
-        band_height = 6  # number of rows to span at the top
-        colors_data = [colors_prot54[s] for s in prot54_positions[non_zero_indices]]
-        for dy in range(band_height):
-            y_data = np.full_like(non_zero_indices, dy)
-            ax.scatter(
-                non_zero_indices,
-                y_data,
-                c=colors_data,
-                s=20,
-                marker="s",
-                edgecolors="none",
-            )
 
     ax.set_title(f"Occupancy matrix of {flt_name}, cell {c_id}", fontsize=20, pad=20)
 
@@ -1620,10 +1575,9 @@ def plot_occupancy(
         ax.set_yticklabels(y_ticktext, fontsize=12)
 
     # Legend: only states present
-    states_all_in_data = states_mat_in_data + states_prot54_in_data
     legend_handles = []
-    for state in states_all_in_data:
-        color = colors_mat_all.get(state, colors_prot54.get(state))
+    for state in states_mat_in_data:
+        color = colors_mat_all.get(state)
         if color is None:
             continue
         legend_handles.append(mpatches.Patch(color=color, label=labels_dict[state]))

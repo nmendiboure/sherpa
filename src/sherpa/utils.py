@@ -66,24 +66,18 @@ DF_PARAMS = (
             ("mm_gap",                       "int",      "discrete"),
             ("n_cells",                      "int",      "discrete"),
             ("n_hours",                      "float",    "continuous"),
-            # n_rad54 / n_rdh54: derived from p_rad54 / p_rdh54 (RAD54/RDH54
-            # / RAD51 stoichiometric ratios), echoed by
-            # commands._inject_derived_prot54_counts for parameters_space.tsv.
-            ("n_rad54",                      "int",      "discrete"),
-            ("n_rdh54",                      "int",      "discrete"),
-            ("p_rad54",                      "float",    "continuous"),
-            ("p_rdh54",                      "float",    "continuous"),
             ("n_timepoints",                 "int",      "discrete"),
             ("pcis_inf",                     "float",    "continuous"),
             # First-order rates (min^-1), or velocity (nt/min for r_ext):
             ("r_bind",                       "float",    "continuous"),  # 1/min  -- k-mer association
-            ("r_dloop",                      "float",    "continuous"),  # 1/min  -- D-loop formation
             ("r_disrupt",                    "float",    "continuous"),  # 1/min  -- D-loop disruption
             ("r_ext",                        "float",    "continuous"),  # nt/min -- Rad51 elongation velocity
             ("r_jump",                       "float",    "continuous"),  # 1/min  -- filament relocation
+            ("r_rad54",                      "float",    "continuous"),  # 1/min  -- Rad54 D-loop formation
+            ("r_rdh54",                      "float",    "continuous"),  # 1/min  -- Rdh54 sterile disruption
             ("r_recomb",                     "float",    "continuous"),  # 1/min  -- recombination commitment
             ("r_unbind",                     "float",    "continuous"),  # 1/min  -- fragment dissociation
-            ("rad54_fp",                     "int",      "discrete"),
+            ("rad54_min_size",               "int",      "discrete"),    # nt threshold for r_rad54 / r_rdh54
             ("r_resec",                      "float",    "continuous"),  # nt/min, Exo1 5' resection
             ("resec_initial",                "int",      "discrete"),    # nt exposed at t_onset
             ("presyn_time_avg",              "float",    "continuous"),  # min, presynaptic onset
