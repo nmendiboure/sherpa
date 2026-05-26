@@ -46,7 +46,7 @@ parameters:
   hic_epsilon: 0.01
   kmer_spacing: 1
   mm_gap: 4
-  n_cells: 2000
+  n_cells: 4000
   dloop_min_size: 21        # nt threshold for D-loop formation eligibility,
                             # also the floor of the koff2 size-stability scaling
   dloop_mean_spacing: 100   # nt scale of D-loop 5' extent (Rdh54 spacing, fixed by ChIP)
