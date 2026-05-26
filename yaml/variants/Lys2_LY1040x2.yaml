@@ -2,7 +2,6 @@ parameters:
 #  force_seed: 1154162577
   capture_every: 20
   cis_window: 100000
-  kdloop : 1
   kext: 0.4
   kmer_spacing: 1
   koff1: 0.04
@@ -13,10 +12,7 @@ parameters:
   mm_gap: 4
   n_cells: 4000
   n_hours: 8
-  p_rad54: 0.05     # 1 RAD54 / 20 RAD51
-  p_rdh54: 0.02     # 1 RDH54 / 50 RAD51
   n_timepoints: 10_000
-  rad54_fp: 12
   reset_lvl: 0
   seed_zero: 1999
   mature_time_avg: 22
