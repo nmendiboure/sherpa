@@ -66,7 +66,7 @@ class Filament:
         "n_fragments",
         "n_dloops",
         "n_extending",
-        "n_large",
+        "n_dloop_ready",
 
         "occupancy",
 
@@ -77,9 +77,15 @@ class Filament:
         "resection_front",
         "_resec_acc",
 
-        # Kinetic Rad54/Rdh54 activity threshold: per-step r_rad54 / r_rdh54
-        # competition only fires on fragments with size >= rad54_min_size.
-        "rad54_min_size",
+        # Minimum filament size eligible for D-loop formation. Also the
+        # floor of the koff2 size-stability scaling (D-loops smaller than
+        # this would not exist in the first place).
+        "dloop_min_size",
+        # Characteristic 5' extent (nt) of the heteroduplex tract: scale
+        # of the exponential drawn at D-loop formation. Encodes the
+        # stationary Rdh54 spacing on the filament (timescale-separated
+        # from Rad54 translocation, which is effectively instantaneous).
+        "dloop_mean_spacing",
 
         # =====================================================================
         # Private shared / config
@@ -112,7 +118,10 @@ class Filament:
         "_dloop_ids",
         "_start_to_end",
         "_extending",
-        "_large_fragments",
+        "_dloop_ready",
+        # Monotonic counter for D-loop UIDs (collision-safe across the
+        # full simulation, unlike end+creation_time which can repeat).
+        "_dloop_uid_counter",
     )
 
     # Occupancy mapping for visualization: (open, occupied) -> color index
@@ -134,7 +143,8 @@ class Filament:
         ksize: int,
         kmer_spacing: int,
         koff1_adj: float,
-        koff2_lmin: int,
+        dloop_min_size: int,
+        dloop_mean_spacing: float,
         n_timepoints: int,
         capture_every: int,
         move_cache_capacity: int = 4,
@@ -207,42 +217,25 @@ class Filament:
         )
 
         # ---------------------------------------------------------------------
-        # koff2 adjustment table
+        # koff2 size-stability table — D-loop disruption rate scaled by 1/L.
         # ---------------------------------------------------------------------
-        # koff2 models disruption of fully formed D-loops.
+        # Larger D-loops are progressively harder to disrupt:
         #
-        # In contrast to koff1, we do not use a triplet-based logic here:
-        # once strand exchange is initiated by Rad54 and Rad51 is displaced,
-        # D-loop stability is assumed to depend on total invaded length,
-        # not on the number of Rad51 triplets.
+        #   factor(L) = dloop_min_size / L     for L >= dloop_min_size
         #
-        # We therefore precompute a simple inverse-length scaling:
-        #
-        #   factor(L) = koff2_lmin / L
-        #
-        # with clamping at 1.0 for small sizes, so that the adjustment never
-        # makes koff2 larger than its base value.
-        #
-        # In practice:
-        #   L <= koff2_lmin -> factor = 1.0
-        #   L >  koff2_lmin -> factor = koff2_lmin / L
-        #
-        # This means:
-        # - small D-loops keep the baseline koff2
-        # - longer D-loops are progressively harder to disrupt
-        #
-        # The table index directly corresponds to D-loop size in nt.
-        #
-        # NOTE: the 1/L scaling is *phenomenological*. The qualitative
-        # length-dependence of D-loop stability is supported in vivo
-        # (Piazza et al., Cell 2017; Wright et al., 2020) but the exact
-        # functional form is not measured. koff2_lmin is calibrated.
-        koff2_lmin = int(koff2_lmin)
-        if koff2_lmin <= 0:
-            raise ValueError("koff2_lmin must be a strictly positive integer.")
+        # Below dloop_min_size the table is unused (D-loops below that size
+        # cannot exist by construction of dloop_formation).
+        dloop_min_size = int(dloop_min_size)
+        if dloop_min_size < 1:
+            raise ValueError("dloop_min_size must be >= 1.")
+
+        self.dloop_min_size: int = dloop_min_size
+        self.dloop_mean_spacing: float = float(dloop_mean_spacing)
+        if self.dloop_mean_spacing <= 0.0:
+            raise ValueError("dloop_mean_spacing must be strictly positive.")
 
         self._koff2_adj_table: tuple[float, ...] = tuple(
-            1.0 if L <= koff2_lmin else (koff2_lmin / L)
+            1.0 if L <= dloop_min_size else (dloop_min_size / L)
             for L in range(self.size + 1)
         )
 
@@ -319,9 +312,10 @@ class Filament:
 
         self._start_to_end: dict[int, int]      = {}
         self._extending: IndexedSet             = IndexedSet()
-        self._large_fragments: IndexedSet       = IndexedSet()
+        self._dloop_ready: IndexedSet       = IndexedSet()
         self.n_extending: int                   = 0
-        self.n_large: int                       = 0
+        self.n_dloop_ready: int                       = 0
+        self._dloop_uid_counter: int            = 0
 
         # 5' resection state. Default = 0 (fully exposed, legacy). Simulation
         # overrides this to (size - resec_initial) before the first
@@ -338,12 +332,6 @@ class Filament:
             flt_size=self.size,
             flt_name=self.name,
         )
-
-        # ---------------------------------------------------------------------
-        # Kinetic Rad54/Rdh54 activity threshold
-        # ---------------------------------------------------------------------
-        # Set once via configure_rad54_min_size() before the first step.
-        self.rad54_min_size: int                = 0
 
     # -------------------------------------------------------------------------
     # Template finalization helpers
@@ -476,6 +464,8 @@ class Filament:
         new._koff1_adj_table = self._koff1_adj_table
         new._koff2_adj_table = self._koff2_adj_table
         new._move_cache_capacity = self._move_cache_capacity
+        new.dloop_min_size = self.dloop_min_size
+        new.dloop_mean_spacing = self.dloop_mean_spacing
 
 
         # =====================================================================
@@ -569,6 +559,13 @@ class Filament:
         self.n_dloops += 1
         self._start_to_end[dloop.start] = dloop.end
 
+    def _next_dloop_uid(self) -> int:
+        """Per-filament monotonic UID. Overrides Dloop's default (end +
+        creation_time, prone to collisions across long runs)."""
+        uid = self._dloop_uid_counter
+        self._dloop_uid_counter += 1
+        return uid
+
     def _add_fragment(self, fragment: fg.Fragment) -> None:
         """Register a new fragment in all relevant structures."""
         uid = fragment.uid
@@ -588,20 +585,13 @@ class Filament:
             return
         self._blocked_counts[left:right] += 1
 
-    def _unblock_interval(self, left: int, right: int) -> None:
-        """Decrement the blocking counter on [left, right). Symmetric to
-        _block_interval; the caller must guarantee the interval was previously
-        blocked exactly once at every position (else the uint16 counter
-        underflows)."""
-        if left >= right:
-            return
-        self._blocked_counts[left:right] -= 1
-
-    def _promote_if_large(self, uid: int, size: int) -> None:
-        """Add `uid` to the large-fragment pool if size >= rad54_min_size."""
-        if size >= self.rad54_min_size and uid not in self._large_fragments:
-            self._large_fragments.add(uid)
-            self.n_large += 1
+    def _promote_if_dloop_ready(self, uid: int, size: int) -> None:
+        """Add `uid` to the dloop-ready pool once it reaches dloop_min_size.
+        Dloop-ready fragments keep elongating in `_extending` until kdloop
+        fires — the two pools intentionally overlap."""
+        if size >= self.dloop_min_size and uid not in self._dloop_ready:
+            self._dloop_ready.add(uid)
+            self.n_dloop_ready += 1
 
     def _get_blocked_interval(self, start: int, end: int) -> tuple[int, int]:
         """
@@ -703,10 +693,10 @@ class Filament:
         self._start_to_end.pop(frag.start)
         return frag
 
-    def _remove_from_large(self, uid: int) -> None:
-        if uid in self._large_fragments:
-            self._large_fragments.discard(uid)
-            self.n_large -= 1
+    def _remove_from_dloop_ready(self, uid: int) -> None:
+        if uid in self._dloop_ready:
+            self._dloop_ready.discard(uid)
+            self.n_dloop_ready -= 1
 
     def _remove_from_extending(self, uid: int) -> None:
         if uid in self._extending:
@@ -758,35 +748,65 @@ class Filament:
             self,
             t: int,
             tracker: tr.Tracker,
+            genome: gn.Genome,
+            mismatch_gap: int,
     ) -> None:
-        """Kinetic D-loop formation: r_rad54 fired on a large fragment.
+        """Effective D-loop formation on a large fragment.
 
-        D-loop boundaries are taken directly from the fragment: Rad51 invasion
-        defines both the 5' anchor (fragment.start, k-mer match) and the 3'
-        edge (fragment.end, last extended position). Mismatches inside the
-        interval were already filtered during processive extension.
+        Rad54 nucleates the D-loop at fragment.end and instantaneously
+        translocates 5' (Rad54 ~ 10^4 nt/min >> all other timescales),
+        until it hits a roadblock or a mismatch wall. Fragments lying in
+        the swept interval are disrupted along the way.
         """
 
-        n_large: int = self.n_large
-        if n_large == 0:
+        n_dloop_ready = self.n_dloop_ready
+        if n_dloop_ready == 0:
             return
-        index = 0 if n_large == 1 else int(random.random() * n_large)
-        fragment_id = self._large_fragments[index]
-        fragment = self.fragments[fragment_id]
+        index = 0 if n_dloop_ready == 1 else int(random.random() * n_dloop_ready)
+        fragment = self.fragments[self._dloop_ready[index]]
+
+        dloop_start, roadblock_type = self.find_5_prime_roadblock(fragment)
+
+        chr_, strand = fragment.donor_chr, fragment.donor_strand
+        donor_end = fragment.donor_end
+
+        # Mismatch check on the swept interval [dloop_start, fragment.end].
+        full_seq = self.sequence[dloop_start:fragment.end + 1]
+        full_size = len(full_seq)
+        donor_start = donor_end - full_size + 1
+        donor_seq = genome.chr_sequences[chr_][strand][donor_start:donor_end + 1]
+
+        flt_arr = np.frombuffer(full_seq.encode(), dtype=np.uint8)
+        don_arr = np.frombuffer(donor_seq.encode(), dtype=np.uint8)
+        mismatches = (np.where(flt_arr != don_arr)[0] + dloop_start).tolist()
+
+        if len(mismatches) > 1:
+            diff = np.diff(mismatches)
+            close = np.where(diff <= mismatch_gap)[0]
+            if close.size > 0:
+                # Rad54 travels 3' -> 5'; stall on the most 3' close pair.
+                dloop_start = mismatches[close[-1] + 1] + 1
+                roadblock_type = "mismatch"
+
+        dloop_size = fragment.end - dloop_start + 1
+        if dloop_size < self.dloop_min_size:
+            return
+        donor_start = donor_end - dloop_size + 1
 
         new_dloop = dl.Dloop(
-            start=fragment.start,
+            start=dloop_start,
             end=fragment.end,
-            roadblock="rad54",
+            roadblock=roadblock_type,
             creation_time=t,
-            donor_chr=fragment.donor_chr,
-            donor_strand=fragment.donor_strand,
-            donor_start=fragment.donor_start,
-            donor_end=fragment.donor_end,
+            donor_chr=chr_,
+            donor_strand=strand,
+            donor_start=donor_start,
+            donor_end=donor_end,
             donor_bin=fragment.donor_bin,
             donor_bin_idx=fragment.donor_bin_idx,
             donor_id=fragment.donor_id,
         )
+        new_dloop.uid = self._next_dloop_uid()
 
         tracker.add_dloop(t, new_dloop.donor_id, new_dloop.size)
         tracker.dloops[new_dloop.uid] = {
@@ -803,15 +823,69 @@ class Filament:
             "type": tracker.donor_name_of(new_dloop.donor_id),
         }
 
-        # The fragment's blocked range and the D-loop's blocked range are the
-        # same interval [fragment.start, fragment.end] — no need to unblock /
-        # reblock, just hand the slot over and refresh once.
-        self._remove_from_extending(fragment.uid)
-        self._remove_from_large(fragment.uid)
-        self._remove_fragment(fragment.uid)
-        self._add_dloop(new_dloop)
+        # Sweep: every fragment whose start lies in [dloop_start, dloop_end]
+        # is consumed (the active one becomes the D-loop, the others are
+        # disrupted by Rad54 translocation). The tracker needs to see the
+        # consumed fragment too: add_dloop bumped n_bp_total by dloop.size
+        # but the fragment's contribution still needs to be undone.
+        for f_uid in [
+            uid for uid, frag in self.fragments.items()
+            if dloop_start <= frag.start <= new_dloop.end
+        ]:
+            frag = self.fragments[f_uid]
+            tracker.remove_fragment(t, frag.donor_id, frag.size)
+            self._remove_from_extending(f_uid)
+            self._remove_from_dloop_ready(f_uid)
+            self._remove_fragment(f_uid)
 
-        tracker.counter["n_krad54"] += 1
+        self._add_dloop(new_dloop)
+        tracker.counter["n_kdloop"] += 1
+        self.update_open_sites_full()
+
+    def find_5_prime_roadblock(self, fragment: fg.Fragment) -> tuple[int, str]:
+        """Most 3' position that bounds the D-loop on the 5' side.
+
+        Returns (dloop_start, roadblock_type). Considers:
+          - Rdh54 (stochastic Exp(dloop_mean_spacing) draw)
+          - 3' edge of any pre-existing D-loop sitting 5' of the fragment
+          - donor sequence start (donor position 0)
+          - filament start (position 0)
+        Fragments in the swept interval are NOT obstacles: Rad54
+        disrupts them along its path (handled by dloop_formation).
+        """
+        s = fragment.start
+        donor_start = fragment.donor_start
+
+        # Default: D-loop reaches filament position 0.
+        best_pos = -1
+        best_start = 0
+        best_type = "filament_0"
+
+        # Rdh54 roadblock (stochastic).
+        rdh54_pos = fragment.end - int(np.random.exponential(self.dloop_mean_spacing))
+        if rdh54_pos > best_pos:
+            best_pos = rdh54_pos
+            best_start = rdh54_pos + 1
+            best_type = "rdh54"
+
+        # Pre-existing D-loop 5' of the fragment.
+        dlp_end = max(
+            (dlp.end for dlp in self.dloops.values() if dlp.end < s),
+            default=None,
+        )
+        if dlp_end is not None and dlp_end > best_pos:
+            best_pos = int(dlp_end)
+            best_start = int(dlp_end) + 1
+            best_type = "dloop"
+
+        # Donor start (no more donor sequence to invade in 5').
+        donor_floor = s - donor_start
+        if donor_floor > best_start:
+            best_pos = donor_floor - 1
+            best_start = donor_floor
+            best_type = "donor_0"
+
+        return best_start, best_type
 
     def _extension_rad51(
         self,
@@ -974,7 +1048,7 @@ class Filament:
 
                 # Promote to the kinetic Rad54/Rdh54 pool if the threshold is
                 # crossed by this extension step.
-                self._promote_if_large(fragment.uid, fragment.size)
+                self._promote_if_dloop_ready(fragment.uid, fragment.size)
 
     def fragment_disruption(
             self,
@@ -1010,36 +1084,7 @@ class Filament:
         tracker.remove_fragment(t, fragment.donor_id, fragment.size)
 
         self._remove_from_extending(fragment.uid)
-        self._remove_from_large(fragment.uid)
-        self._remove_fragment(fragment.uid)
-
-        self.update_open_sites_free(fragment.start, fragment.end)
-
-
-    def fragment_disruption_rdh54(
-            self,
-            t: int,
-            tracker: tr.Tracker
-    ) -> None:
-        """Enzymatic Rdh54 disruption of a large pre-synaptic fragment.
-
-        Picks uniformly from the large-fragment pool and removes it
-        unconditionally — no size adjustment (the rate is already gated by
-        the rad54_min_size threshold).
-        """
-        n_large = self.n_large
-        if n_large == 0:
-            return
-
-        index = 0 if n_large == 1 else int(random.random() * n_large)
-        uid = self._large_fragments[index]
-        fragment = self.fragments[uid]
-
-        tracker.counter["n_krdh54"] += 1
-        tracker.remove_fragment(t, fragment.donor_id, fragment.size)
-
-        self._remove_from_extending(fragment.uid)
-        self._remove_from_large(fragment.uid)
+        self._remove_from_dloop_ready(fragment.uid)
         self._remove_fragment(fragment.uid)
 
         self.update_open_sites_free(fragment.start, fragment.end)
@@ -1051,17 +1096,17 @@ class Filament:
         n_free   : k-mer association trials on free filament space
         n_bound  : bound fragments (extending + dead-end)
         n_ext    : fragments still elongating
-        n_large  : fragments with size >= rad54_min_size (Rad54/Rdh54 eligible)
+        n_dloop_ready  : fragments with size >= dloop_min_size (D-loop eligible)
         n_dloop  : D-loops on the whole filament
         """
         open_sites = self._materialize_open_sites()
         n_free          = open_sites.size // (self.ksize + self.kmer_spacing)
         n_bound         = self.n_fragments
         n_ext           = self.n_extending
-        n_large         = self.n_large
+        n_dloop_ready         = self.n_dloop_ready
         n_dloop         = self.n_dloops
 
-        return n_free, n_bound, n_ext, n_large, n_dloop
+        return n_free, n_bound, n_ext, n_dloop_ready, n_dloop
 
     def kmer_sampling(
         self,
@@ -1073,12 +1118,14 @@ class Filament:
     ) -> None:
 
         """Sample a kmer on the filament"""
-        if self._n_open == 0:
-            return
+        # Materialize first: _n_open may be stale (events earlier in the
+        # same step can have blocked sites without refreshing it).
         open_sites: np.ndarray = self._materialize_open_sites()
+        n_open = self._n_open
+        if n_open == 0:
+            return
 
         # --- 1) Choose which k-mer to use, restricted to open sites ---
-        n_open = self._n_open
         kw = self._kw_buf[:n_open]
         kcw = self._kcw_buf[:n_open]
 
@@ -1142,7 +1189,7 @@ class Filament:
         self._add_fragment(fragment)
         self._add_to_extending(fragment.uid)
         # A k-mer match can already exceed the threshold (e.g. ksize >= min_size).
-        self._promote_if_large(fragment.uid, fragment.size)
+        self._promote_if_dloop_ready(fragment.uid, fragment.size)
 
         # update the open sites
         self.update_open_sites_fill(fragment.start, fragment.end)
@@ -1182,18 +1229,6 @@ class Filament:
             )
             if len(self._move_cache) > self._move_cache_capacity:
                 self._move_cache.popitem(last=False)
-
-    def configure_rad54_min_size(self, rad54_min_size: int) -> None:
-        """Set the kinetic Rad54/Rdh54 activity threshold.
-
-        Fragments of size >= rad54_min_size are eligible for the per-step
-        r_rad54 / r_rdh54 competition; smaller fragments only see koff1.
-        """
-        if rad54_min_size < 1:
-            raise ValueError(
-                f"rad54_min_size must be >= 1 (got {rad54_min_size})."
-            )
-        self.rad54_min_size = int(rad54_min_size)
 
     def recombine(
             self,
@@ -1252,8 +1287,8 @@ class Filament:
             self.n_fragments        = 0
             self._extending.clear()
             self.n_extending        = 0
-            self._large_fragments.clear()
-            self.n_large            = 0
+            self._dloop_ready.clear()
+            self.n_dloop_ready            = 0
 
             self._start_to_end = {} if not self.dloops else {d.start: d.end for d in self.dloops.values()}
             self.update_open_sites_full()
@@ -1270,8 +1305,8 @@ class Filament:
             self.n_fragments        = 0
             self._extending.clear()
             self.n_extending        = 0
-            self._large_fragments.clear()
-            self.n_large            = 0
+            self._dloop_ready.clear()
+            self.n_dloop_ready            = 0
 
 
             # then reset dloops

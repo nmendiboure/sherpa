@@ -272,15 +272,15 @@ def process_single_uid(
     rec["n_cells"] = float(n_cells)
     eps_cells = 1.0 / max(2.0 * float(n_cells), 2.0)
 
-    rad54_min_size = (
-        float(p_row["rad54_min_size"].iloc[0])
-        if "rad54_min_size" in p_row.columns else float("nan")
+    dloop_min_size = (
+        float(p_row["dloop_min_size"].iloc[0])
+        if "dloop_min_size" in p_row.columns else float("nan")
     )
     mm_gap = float(p_row["mm_gap"].iloc[0]) if "mm_gap" in p_row.columns else float("nan")
     ksize = float(df_params["ksize"].iloc[0]) if "ksize" in df_params.columns else float("nan")
-    # Smallest viable D-loop size: a fragment must reach rad54_min_size
-    # before r_rad54 can fire, so D-loops are anchored at >= that bound.
-    base_min = max(ksize + mm_gap, rad54_min_size)
+    # Smallest viable D-loop size: a fragment must reach dloop_min_size
+    # before kdloop can fire, so D-loops are anchored at >= that bound.
+    base_min = max(ksize + mm_gap, dloop_min_size)
 
     # =====================================================================
     # CELL-LEVEL (df_cell_stats): intensity + cellpos rates (+ conditionals)
@@ -956,9 +956,9 @@ if __name__ == "__main__":
         ("koff2", "krec"),
         ("extend_time_avg", "compact_time_avg"),
         ("mature_time_avg", "kon"),
-        ("mm_gap", "rad54_min_size"),
-        ("r_rad54", "r_rdh54"),
-        ("r_rad54", "kext"),
+        ("mm_gap", "dloop_min_size"),
+        ("r_dloop", "dloop_mean_spacing"),
+        ("r_dloop", "kext"),
     ]
 
     main(

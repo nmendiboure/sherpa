@@ -474,7 +474,8 @@ def prepare_simulation_data(args):
 
     kmer_spacing            = params["kmer_spacing"]
     koff1_adj               = params["koff1_adj"]
-    koff2_lmin              = params["koff2_lmin"]
+    dloop_min_size          = params["dloop_min_size"]
+    dloop_mean_spacing      = params["dloop_mean_spacing"]
     hic_epsilon             = params["hic_epsilon"]
 
     if RANK == 0:
@@ -500,7 +501,7 @@ def prepare_simulation_data(args):
 
         bernoulli_rates: dict[str, float] = {
             k: _worst_case(params[k])
-            for k in ("r_bind", "r_unbind", "r_disrupt", "r_rad54", "r_rdh54", "r_jump", "r_recomb")
+            for k in ("r_bind", "r_unbind", "r_disrupt", "r_dloop", "r_jump", "r_recomb")
             if k in params
         }
         time_grid.diagnose_rates(bernoulli_rates)
@@ -511,7 +512,8 @@ def prepare_simulation_data(args):
         ksize=ksize,
         kmer_spacing=kmer_spacing,
         koff1_adj=koff1_adj,
-        koff2_lmin=koff2_lmin,
+        dloop_min_size=dloop_min_size,
+        dloop_mean_spacing=dloop_mean_spacing,
         n_timepoints=n_timepoints,
         capture_every=capture_every,
     )

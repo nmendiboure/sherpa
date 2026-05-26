@@ -79,16 +79,16 @@ class Simu:
         "r_bind",      # 1/min   k-mer association         -> kon
         "r_unbind",    # 1/min   fragment dissociation     -> koff1
         "r_disrupt",   # 1/min   D-loop disruption         -> koff2
-        "r_rad54",     # 1/min   Rad54 D-loop formation    -> krad54
-        "r_rdh54",     # 1/min   Rdh54 sterile disruption  -> krdh54
+        "r_dloop",     # 1/min   effective D-loop formation rate  -> kdloop
+                       #         (folds Rad54 engagement and the silent
+                       #         competition with Rdh54 into one rate)
         "r_jump",      # 1/min   filament relocation       -> kjump
         "r_recomb",    # 1/min   recombination commitment  -> krec
         "r_ext",       # nt/min  Rad51 processive extension velocity
         "kon",
         "koff1",
         "koff2",
-        "krad54",
-        "krdh54",
+        "kdloop",
         "kjump",
         "krec",
 
@@ -99,9 +99,12 @@ class Simu:
         "ktrans_t",
 
         "mm_gap",
-        # Kinetic Rad54/Rdh54 threshold (nt): per-step r_rad54/r_rdh54
-        # competition only applies to fragments of size >= rad54_min_size.
-        "rad54_min_size",
+        # Minimum filament size (nt) eligible for D-loop formation. Also
+        # the floor of the koff2 size-stability scaling.
+        "dloop_min_size",
+        # Characteristic 5' extent of the heteroduplex tract (nt). Encodes
+        # the Rdh54 roadblock density on the filament; fixed by ChIP.
+        "dloop_mean_spacing",
         "pcis_inf",
         "tau_open",          # min
         "presyn_time_avg",   # min, presynaptic complex onset
@@ -198,8 +201,7 @@ class Simu:
         self.r_bind: float          = float(params["r_bind"])
         self.r_unbind: float        = float(params["r_unbind"])
         self.r_disrupt: float       = float(params["r_disrupt"])
-        self.r_rad54: float         = float(params["r_rad54"])
-        self.r_rdh54: float         = float(params["r_rdh54"])
+        self.r_dloop: float         = float(params["r_dloop"])
         self.r_jump: float          = float(params["r_jump"])
         self.r_recomb: float        = float(params["r_recomb"])
         self.r_ext: float           = float(params["r_ext"])
@@ -209,8 +211,7 @@ class Simu:
         self.kon: float             = 0.0
         self.koff1: float           = 0.0
         self.koff2: float           = 0.0
-        self.krad54: float          = 0.0
-        self.krdh54: float          = 0.0
+        self.kdloop: float          = 0.0
         self.kjump: float           = 0.0
         self.krec: float            = 0.0
 
@@ -218,8 +219,9 @@ class Simu:
         self.pcis_inf: float        = float(params["pcis_inf"])
         self.tau_open: float        = float(params["tau_open"])
 
-        self.mm_gap: int            = int(params["mm_gap"])
-        self.rad54_min_size: int    = int(params["rad54_min_size"])
+        self.mm_gap: int                  = int(params["mm_gap"])
+        self.dloop_min_size: int          = int(params["dloop_min_size"])
+        self.dloop_mean_spacing: float    = float(params["dloop_mean_spacing"])
         self.presyn_time_avg: float = float(params["presyn_time_avg"])
         self.presyn_time_sd: float  = float(params["presyn_time_sd"])
         self.jump_time_avg: float   = float(params["jump_time_avg"])
@@ -292,8 +294,7 @@ class Simu:
         self.kon    = self.time_grid.rate_to_prob(self.r_bind)
         self.koff1  = self.time_grid.rate_to_prob(self.r_unbind)
         self.koff2  = self.time_grid.rate_to_prob(self.r_disrupt)
-        self.krad54 = self.time_grid.rate_to_prob(self.r_rad54)
-        self.krdh54 = self.time_grid.rate_to_prob(self.r_rdh54)
+        self.kdloop = self.time_grid.rate_to_prob(self.r_dloop)
         self.kjump  = self.time_grid.rate_to_prob(self.r_jump)
         self.krec   = self.time_grid.rate_to_prob(self.r_recomb)
 
@@ -308,7 +309,6 @@ class Simu:
         # Seed the resection front so only the 3'-side resec_initial nt are
         # exposed at t_onset.
         self.filament.resection_front = max(0, self.filament.size - self.resec_initial)
-        self.filament.configure_rad54_min_size(self.rad54_min_size)
 
         # ------------------------------------------------------------------
         # Genome: define cis / trans bins relative to the DSB bin
@@ -438,108 +438,83 @@ class Simu:
         n_b = np.random.binomial(n_events, p_b / p_tot)
         return n_events - n_b, n_b
 
-    @staticmethod
-    def _sample_three_competing_events(
-        n: int, p_a: float, p_b: float, p_c: float,
-    ) -> tuple[int, int, int]:
-        """
-        Exclusive multinomial sampling for three competing events A/B/C
-        on a population of size n. Each entity undergoes at most one event
-        per timestep. Used for the (koff1 / krad54 / krdh54) competition
-        on the large-fragment pool.
-        """
-        p_sum = p_a + p_b + p_c
-        if n <= 0 or p_sum <= 0.0:
-            return 0, 0, 0
-
-        p_tot = min(p_sum, 1.0)
-        n_events = np.random.binomial(n, p_tot)
-        if n_events == 0:
-            return 0, 0, 0
-
-        # Renormalised shares within the reacting subset.
-        probs = np.array([p_a, p_b, p_c], dtype=np.float64) / p_sum
-        counts = np.random.multinomial(n_events, probs)
-        return int(counts[0]), int(counts[1]), int(counts[2])
-
     def _sample_events(self) -> np.ndarray:
         """
         Draw all stochastic events for the current timestep.
 
         Event codes:
             0 : kon     k-mer association
-            1 : koff1   fragment dissociation (any-sized pool)
-            2 : krad54  D-loop formation             (large-pool, 3-way)
-            3 : krdh54  Rdh54 sterile disruption     (large-pool, 3-way)
-            4 : koff2   D-loop disruption            (D-loops, vs krec)
-            5 : krec    recombination commitment
+            1 : koff1   fragment dissociation
+            2 : kdloop  D-loop formation
+            3 : koff2   D-loop disruption
+            4 : krec    recombination commitment
 
-        Small fragments (size < rad54_min_size) only see koff1. Large
-        fragments compete between koff1 / krad54 / krdh54 in an exclusive
-        multinomial. Extension (r_ext) is deterministic and handled in
-        Filament.extend_all_processively before this method.
+        Bound fragments split into two sub-populations (dloop_ready ⊆ bound):
+          - non-dloop-ready (size < dloop_min_size, only koff1 applies)
+                            -> Binomial(n_bound - n_dloop_ready, koff1)
+          - dloop-ready     (size >= dloop_min_size, eligible for kdloop)
+                            -> exclusive competition koff1 vs kdloop
+
+        Extension (r_ext) is processive/deterministic and applied in
+        Filament.extend_all_processively before this method; dloop-ready
+        fragments keep extending in _extending until kdloop fires.
         """
 
         # --- filament population sizes ---
-        n_free, n_bound, n_ext, n_large, n_dloop = self.filament.get_population_sizes()
+        n_free, n_bound, n_ext, n_dloop_ready, n_dloop = self.filament.get_population_sizes()
 
-        # --- bind on free k-mer sites ---
-        n_bind = (
+        # --- kon on free k-mer sites ---
+        n_kon = (
             np.random.binomial(n_free, self.kon)
             if (self.kon > 0.0 and n_free > 0)
             else 0
         )
 
-        # --- koff1 on small (sub-threshold) fragments ---
-        n_small = n_bound - n_large
-        n_unbind_small = (
-            np.random.binomial(n_small, self.koff1)
-            if (self.koff1 > 0.0 and n_small > 0)
+        # --- koff1 on the non-dloop-ready bound pool ---
+        n_below = n_bound - n_dloop_ready
+        n_koff1_below = (
+            np.random.binomial(n_below, self.koff1)
+            if (self.koff1 > 0.0 and n_below > 0)
             else 0
         )
 
-        # --- 3-way koff1 / krad54 / krdh54 on the large pool ---
-        n_unbind_large, n_rad54_form, n_rdh54_form = self._sample_three_competing_events(
-            n   = n_large,
+        # --- koff1 vs kdloop on the dloop-ready pool (exclusive) ---
+        n_koff1_ready, n_kdloop = self._sample_competing_events(
+            n   = n_dloop_ready,
             p_a = self.koff1,
-            p_b = self.krad54,
-            p_c = self.krdh54,
+            p_b = self.kdloop,
         )
-        n_unbind = n_unbind_small + n_unbind_large
 
-        # --- disrupt vs recomb on D-loops (exclusive) ---
-        n_disrupt, n_recomb = self._sample_competing_events(
+        n_koff1 = n_koff1_below + n_koff1_ready
+
+        # --- koff2 vs krec on D-loops (exclusive) ---
+        n_koff2, n_krec = self._sample_competing_events(
             n   = n_dloop,
             p_a = self.koff2,
             p_b = self.krec,
         )
 
         # --- pack and shuffle into the event buffer ---
-        n_events = (
-            n_bind + n_unbind + n_rad54_form + n_rdh54_form + n_disrupt + n_recomb
-        )
+        n_events = n_kon + n_koff1 + n_kdloop + n_koff2 + n_krec
         events = self._events_buf[:n_events]
         if n_events == 0:
             return events
 
         i = 0
-        if n_bind:
-            events[i:i + n_bind] = 0
-            i += n_bind
-        if n_unbind:
-            events[i:i + n_unbind] = 1
-            i += n_unbind
-        if n_rad54_form:
-            events[i:i + n_rad54_form] = 2
-            i += n_rad54_form
-        if n_rdh54_form:
-            events[i:i + n_rdh54_form] = 3
-            i += n_rdh54_form
-        if n_disrupt:
-            events[i:i + n_disrupt] = 4
-            i += n_disrupt
-        if n_recomb:
-            events[i:i + n_recomb] = 5
+        if n_kon:
+            events[i:i + n_kon] = 0
+            i += n_kon
+        if n_koff1:
+            events[i:i + n_koff1] = 1
+            i += n_koff1
+        if n_kdloop:
+            events[i:i + n_kdloop] = 2
+            i += n_kdloop
+        if n_koff2:
+            events[i:i + n_koff2] = 3
+            i += n_koff2
+        if n_krec:
+            events[i:i + n_krec] = 4
 
         if n_events > 1:
             np.random.shuffle(events)
@@ -714,19 +689,15 @@ class Simu:
                         tracker=tracker,
                     )
 
-                elif ev == 2:  # krad54 -- D-loop formation on a large fragment
+                elif ev == 2:  # kdloop -- D-loop formation on a large fragment
                     filament.dloop_formation(
                         t=t,
                         tracker=tracker,
+                        genome=genome,
+                        mismatch_gap=mismatch_gap,
                     )
 
-                elif ev == 3:  # krdh54 -- Rdh54 sterile disruption (large pool)
-                    filament.fragment_disruption_rdh54(
-                        t=t,
-                        tracker=tracker,
-                    )
-
-                elif ev == 4:  # koff2 -- D-loop disruption
+                elif ev == 3:  # koff2 -- D-loop disruption
                     filament.dloop_disruption(
                         t=t,
                         tracker=tracker,
