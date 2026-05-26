@@ -60,6 +60,8 @@ DF_PARAMS = (
             ("capture_every",                "int",      "discrete"),
             ("capture_every_min",            "float",    "continuous"),
             ("cis_window",                   "int",      "discrete"),
+            ("dloop_mean_spacing",           "float",    "continuous"),  # nt scale of D-loop size (Rdh54 spacing)
+            ("dloop_min_size",               "int",      "discrete"),    # nt threshold for D-loop formation
             ("dt",                           "float",    "continuous"),
             ("kmer_spacing",                 "int",      "discrete"),
             ("koff1_adj",                    "float",    "continuous"),
@@ -71,13 +73,11 @@ DF_PARAMS = (
             # First-order rates (min^-1), or velocity (nt/min for r_ext):
             ("r_bind",                       "float",    "continuous"),  # 1/min  -- k-mer association
             ("r_disrupt",                    "float",    "continuous"),  # 1/min  -- D-loop disruption
+            ("r_dloop",                      "float",    "continuous"),  # 1/min  -- effective D-loop formation
             ("r_ext",                        "float",    "continuous"),  # nt/min -- Rad51 elongation velocity
             ("r_jump",                       "float",    "continuous"),  # 1/min  -- filament relocation
-            ("r_rad54",                      "float",    "continuous"),  # 1/min  -- Rad54 D-loop formation
-            ("r_rdh54",                      "float",    "continuous"),  # 1/min  -- Rdh54 sterile disruption
             ("r_recomb",                     "float",    "continuous"),  # 1/min  -- recombination commitment
             ("r_unbind",                     "float",    "continuous"),  # 1/min  -- fragment dissociation
-            ("rad54_min_size",               "int",      "discrete"),    # nt threshold for r_rad54 / r_rdh54
             ("r_resec",                      "float",    "continuous"),  # nt/min, Exo1 5' resection
             ("resec_initial",                "int",      "discrete"),    # nt exposed at t_onset
             ("presyn_time_avg",              "float",    "continuous"),  # min, presynaptic onset

@@ -329,8 +329,8 @@ def _run_one_metric(
             log_features=log_feats,
             grid_resolution=80,
             discrete_groups=[
-                ["rad54_min_size", "mm_gap"],
-                ["r_rad54", "r_rdh54"],
+                ["dloop_min_size", "mm_gap"],
+                ["r_dloop", "dloop_mean_spacing"],
             ],
             title=f"SHAP + PDP – {metric}",
         )
