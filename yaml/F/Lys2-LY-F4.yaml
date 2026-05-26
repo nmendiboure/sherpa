@@ -10,10 +10,7 @@ parameters:
   mismatch_gap: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
   n_cells: 4_000
   n_hours: 8
-  p_rad54: 0.05     # 1 RAD54 / 20 RAD51
-  p_rdh54: 0.02     # 1 RDH54 / 50 RAD51
   n_timepoints: 10_000
-  rad54_footprint: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 18, 20]
   reset_lvl: 0
   seed_zero: 1_999
   mature_time_avg: 22

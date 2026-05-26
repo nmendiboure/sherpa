@@ -3,7 +3,6 @@ parameters:
   capture_every: 50
   cis_window: 100000
   hic_epsilon: 0.01
-  kdloop: 0.1
   kext: 0.4
   kmer_spacing: 1
   koff1: 0.05
@@ -15,10 +14,7 @@ parameters:
   mm_gap: 4
   n_cells: 5000
   n_hours: 8
-  p_rad54: 0.05     # 1 RAD54 / 20 RAD51
-  p_rdh54: 0.02     # 1 RDH54 / 50 RAD51
   n_timepoints: 10000
-  rad54_fp: 12
   presyn_time_avg: 45
   presyn_time_sd: 15
   seed_zero: 1999
