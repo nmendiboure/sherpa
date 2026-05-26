@@ -554,8 +554,11 @@ class Filament:
     # Internal helpers
     # ------------------------------------------------------------------
     def _add_dloop(self, dloop: dl.Dloop) -> None:
-        self.dloops[dloop.start] = dloop
-        self._dloop_ids.add(dloop.start)
+        # `dloops` and `_dloop_ids` are keyed by the monotonic uid (collision
+        # safe). `_start_to_end` is keyed by start (interval semantics, used
+        # by update_open_sites_full and find_5_prime_roadblock).
+        self.dloops[dloop.uid] = dloop
+        self._dloop_ids.add(dloop.uid)
         self.n_dloops += 1
         self._start_to_end[dloop.start] = dloop.end
 
@@ -703,11 +706,11 @@ class Filament:
             self._extending.discard(uid)
             self.n_extending -= 1
 
-    def _remove_dloop_by_start(self, start: int) -> dl.Dloop:
-        dlp = self.dloops.pop(start)
-        self._dloop_ids.discard(start)
+    def _remove_dloop_by_uid(self, uid: int) -> dl.Dloop:
+        dlp = self.dloops.pop(uid)
+        self._dloop_ids.discard(uid)
         self.n_dloops -= 1
-        self._start_to_end.pop(start)
+        self._start_to_end.pop(dlp.start)
         return dlp
 
 
@@ -723,8 +726,8 @@ class Filament:
             return
 
         index = 0 if n_dloops == 1 else int(random.random() * n_dloops)
-        start_key = self._dloop_ids[index]
-        dloop: dl.Dloop = self.dloops[start_key]
+        uid = self._dloop_ids[index]
+        dloop: dl.Dloop = self.dloops[uid]
 
         # Adjust koff2 by size-based stability factor; larger D-loops are harder to disrupt
         adj_prob: float = self._koff2_adj_table[dloop.size]
@@ -736,11 +739,11 @@ class Filament:
         tracker.counter["n_koff2"] += 1
         tracker.remove_dloop(t, dloop.donor_id, dloop.size)
 
-        tracker.dloops[dloop.uid]["t_disruption"] = t
-        t0 = tracker.dloops[dloop.uid]["t_creation"]
-        tracker.dloops[dloop.uid]["period"] = t - t0 + 1
+        tracker.dloops[uid]["t_disruption"] = t
+        t0 = tracker.dloops[uid]["t_creation"]
+        tracker.dloops[uid]["period"] = t - t0 + 1
 
-        self._remove_dloop_by_start(dloop.start)
+        self._remove_dloop_by_uid(uid)
         self.update_open_sites_free(dloop.start, dloop.end)
 
 
@@ -1019,7 +1022,7 @@ class Filament:
                     fragment.edge_reason   = fg.EdgeReason.NONE
                     fragment.edge_position = -1
                 else:
-                    # RAD54/RDH54/DONOR_END/...: structural; leave the pool.
+                    # MISMATCH / DONOR_END / FILAMENT_END: structural stop.
                     self._remove_from_extending(fragment.uid)
                     continue
 
@@ -1244,11 +1247,8 @@ class Filament:
             return False
 
         index = 0 if n_dloops == 1 else int(random.random() * n_dloops)
-
-
-        start_key = self._dloop_ids[index]
-        dloop = self.dloops[start_key]
-        uid = dloop.uid
+        uid = self._dloop_ids[index]
+        dloop = self.dloops[uid]
         tracker.recombination_donor = tracker.donor_name_of(dloop.donor_id)
         tracker.t_recombination = t
         t0 = tracker.dloops[uid]["t_creation"]
