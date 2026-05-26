@@ -298,7 +298,7 @@ def plot_pdp_1d_overlay(
     log_features: Optional[Sequence[str]] = None,          # columns stored as log10 in X
     grid_resolution: int = 80,
     min_unique: int = 2,
-    discrete_groups: Optional[List[List[str]]] = None,      # e.g. [["rad54_footprint","mm_gap"], ["n_rdh54","n_rad54"]]
+    discrete_groups: Optional[List[List[str]]] = None,      # e.g. [["rad54_min_size","mm_gap"], ["r_rad54","r_rdh54"]]
     title: Optional[str] = None,
 ) -> None:
     """

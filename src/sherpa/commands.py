@@ -65,20 +65,6 @@ def _sanitize_param(k, v):
     return v
 
 
-def _inject_derived_prot54_counts(list_datasets: list[dict], filament_size: int) -> None:
-    """Echo derived n_rad54 / n_rdh54 into each params dict for parameters_space.tsv.
-
-    Counts are p_* times the filament's RAD51 capacity (size // RAD51_SIZE_NT).
-    The analysis pipeline (rf_importance, stats heatmaps) references
-    n_rad54 / n_rdh54 by name.
-    """
-    n_rad51 = filament_size // fl.RAD51_SIZE_NT
-    for ds in list_datasets:
-        params = ds["parameters"]
-        params["n_rad54"] = int(round(n_rad51 * float(params["p_rad54"])))
-        params["n_rdh54"] = int(round(n_rad51 * float(params["p_rdh54"])))
-
-
 def _u_to_index(u: float, m: int) -> int:
     """Map u in [0, 1) to an index in [0, m-1] without bias."""
     # Sobol should be in [0,1), but be defensive
@@ -514,7 +500,7 @@ def prepare_simulation_data(args):
 
         bernoulli_rates: dict[str, float] = {
             k: _worst_case(params[k])
-            for k in ("r_bind", "r_unbind", "r_disrupt", "r_dloop", "r_jump", "r_recomb")
+            for k in ("r_bind", "r_unbind", "r_disrupt", "r_rad54", "r_rdh54", "r_jump", "r_recomb")
             if k in params
         }
         time_grid.diagnose_rates(bernoulli_rates)
@@ -822,7 +808,6 @@ class Profile(AbstractCommand):
          path_to_tmp) = prepare_simulation_data(self.args)
 
         list_datasets = create_dataset(data=yaml_data, mode="sequential")
-        _inject_derived_prot54_counts(list_datasets, filament_size=filament.size)
         n_cells = yaml_data["parameters"]["n_cells"]
 
         np.random.seed(42)
@@ -1096,7 +1081,6 @@ class Run(AbstractCommand):
                 max_n_comb=max_n_comb,
                 df_existing_params=existing_df,
             )
-            _inject_derived_prot54_counts(list_datasets, filament_size=filament.size)
 
             n_datasets = len(list_datasets)
             n_cells = yaml_data["parameters"]["n_cells"]

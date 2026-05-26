@@ -2,21 +2,13 @@ from enum import IntEnum
 
 
 class EdgeReason(IntEnum):
-    """Why a fragment's 3' extension stopped, or NONE if no stop is recorded.
-
-    Replaces the previous `edge: str | int` union — the int variant encoded
-    an obstacle position, the string variant a structural reason. They are
-    now disjoint fields on Fragment (edge_reason + edge_position), so the
-    type discrimination via isinstance() is gone from the hot path.
-    """
+    """Why a fragment's 3' extension stopped, or NONE if no stop is recorded."""
     NONE         = 0   # no recorded stop, or cleared after the obstacle moved
     OBSTACLE     = 1   # blocked by another fragment at `edge_position` (transient:
                        # the block may clear if that fragment dissociates)
-    RAD54        = 2   # blocked by a rad54 footprint -> ready to form a D-loop
-    RDH54        = 3   # blocked by an rdh54 footprint
-    DONOR_END    = 4   # ran out of donor sequence
-    FILAMENT_END = 5   # ran off the 3' end of the filament
-    MISMATCH     = 6   # hit a mismatch too close to the previous one
+    DONOR_END    = 2   # ran out of donor sequence
+    FILAMENT_END = 3   # ran off the 3' end of the filament
+    MISMATCH     = 4   # hit a mismatch too close to the previous one
 
 
 class Fragment:
