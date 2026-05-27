@@ -1,7 +1,6 @@
 """ Filament class"""
 
 import random
-from collections import OrderedDict
 from itertools import product
 from typing import Final
 
@@ -39,6 +38,7 @@ class Filament:
         # =====================================================================
         "name",
         "sequence",
+        "_seq_bytes",
         "size",
         "ksize",
         "kmer_spacing",
@@ -98,8 +98,6 @@ class Filament:
         # (kmer_hic_cumsum, kmer_weights) pair for each visited bin. Useful
         # when the filament revisits cis bins (common during warm-up and
         # when the cis pool is small); set to 0 to disable.
-        "_move_cache_capacity",
-
         # =====================================================================
         # Private per-replicate mutable helpers
         # =====================================================================
@@ -113,6 +111,10 @@ class Filament:
         "_kcw_buf",
 
         "_move_cache",
+        # Set of bin ids eligible for the move-cache write-once entry. Only
+        # cis bins are cached, so the dict stays bounded (~cis_window/binsize
+        # entries) regardless of how many trans bins are visited.
+        "_cis_bins_set",
 
         "_fragment_ids",
         "_dloop_ids",
@@ -147,7 +149,6 @@ class Filament:
         dloop_mean_spacing: float,
         n_timepoints: int,
         capture_every: int,
-        move_cache_capacity: int = 4,
     ) -> None:
         """
         Build a new filament template + runtime instance.
@@ -161,6 +162,7 @@ class Filament:
         # =====================================================================
         self.name: str = name
         self.sequence: str = sequence.lower()
+        self._seq_bytes: bytes = self.sequence.encode()
         self.size: int = len(self.sequence)
 
         self.ksize: int = int(ksize)
@@ -187,7 +189,6 @@ class Filament:
         # =====================================================================
         self._n_timepoints: int = int(n_timepoints)
         self._capture_every: int = int(capture_every)
-        self._move_cache_capacity: int = max(0, int(move_cache_capacity))
 
 
         # ---------------------------------------------------------------------
@@ -280,11 +281,14 @@ class Filament:
         self._open_sites_dirty: bool        = True
 
         # ---------------------------------------------------------------------
-        # move() LRU cache: bin_id -> (kmer_hic_cumsum_copy, kmer_weights_copy).
+        # move() cache: bin_id -> (kmer_hic_cumsum_copy, kmer_weights_copy).
         # Each entry costs ~ n_kmer * n_bins * 8 bytes (cumsum) + n_kmer * 8.
-        # Amortises the O(n_kmer × n_bins) cumsum on bin revisits.
+        # Write-only for cis bins (filtered by _cis_bins_set, populated by
+        # Simu after genome.set_cis_trans_bins) so the dict stays bounded.
+        # Shared by reference across replicates via spawn_replicate.
         # ---------------------------------------------------------------------
-        self._move_cache: OrderedDict[int, tuple[FloatArray, FloatArray]] = OrderedDict()
+        self._move_cache: dict[int, tuple[FloatArray, FloatArray]] = {}
+        self._cis_bins_set: frozenset[int] = frozenset()
 
         # ---------------------------------------------------------------------
         # K-mer dynamic weights and working buffers
@@ -421,6 +425,17 @@ class Filament:
         self._kw_buf = np.empty(n_kmer, dtype=np.float64)
         self._kcw_buf = np.empty(n_kmer, dtype=np.float64)
 
+    def set_cis_bins(self, cis_bins_idx) -> None:
+        """
+        Declare the set of bin ids that the move() cache is allowed to store.
+
+        Called by Simu after `genome.set_cis_trans_bins` so the per-replicate
+        cis bins gate writes into the (shared) `_move_cache`. Keeps the dict
+        bounded to ~cis_window/binsize entries — without this filter, uniform
+        bin sampling fills the cache with the entire genome (~32 MB per entry).
+        """
+        self._cis_bins_set = frozenset(cis_bins_idx)
+
     # -------------------------------------------------------------------------
     # Replicate constructor
     # -------------------------------------------------------------------------
@@ -441,6 +456,7 @@ class Filament:
         # =====================================================================
         new.name = self.name
         new.sequence = self.sequence
+        new._seq_bytes = self._seq_bytes
         new.size = self.size
 
         new.ksize = self.ksize
@@ -463,7 +479,6 @@ class Filament:
         new._capture_every = self._capture_every
         new._koff1_adj_table = self._koff1_adj_table
         new._koff2_adj_table = self._koff2_adj_table
-        new._move_cache_capacity = self._move_cache_capacity
         new.dloop_min_size = self.dloop_min_size
         new.dloop_mean_spacing = self.dloop_mean_spacing
 
@@ -472,6 +487,13 @@ class Filament:
         # Fresh mutable runtime state
         # =====================================================================
         new._reset_runtime_state()
+
+        # Share the move cache with the template so successive replicates inherit
+        # already-computed (bin_id -> cumsum/weights) entries. Safe because the
+        # cached values are a pure function of shared read-only template data
+        # (kmer_bin_count_matrix, hicmap). The LRU eviction order is shared too,
+        # which is harmless given the small number of unique bins visited.
+        new._move_cache = self._move_cache
 
         return new
 
@@ -662,27 +684,10 @@ class Filament:
         return strand, pos
 
 
-    def _refresh_open_sites_from_counts(self) -> None:
-        """Refresh the boolean mask of open k-mer sites.
-
-        The boolean mask is kept up to date on every fill / free / extension /
-        full-rebuild. The flat index array `_open_sites` and its size `_n_open`
-        are only used by kmer_sampling and get_population_sizes, so we defer
-        their reconstruction to a single materialization per simulation step.
-        """
-        np.equal(self._blocked_counts, 0, out=self._open_sites_mask)
-        self._open_sites_dirty = True
-
     def _materialize_open_sites(self) -> np.ndarray:
-        """Return the flat index array of open k-mer sites, rebuilding if stale.
-
-        Also refreshes `_n_open` while we're scanning the mask, so callers
-        like get_population_sizes can read it without a second pass.
-        """
+        """Return the flat index array of open k-mer sites, rebuilding if stale."""
         if self._open_sites_dirty:
-            # kmer_sites is np.arange(n_kmer_sites, uint32); fancy-indexing it
-            # with the boolean mask preserves the uint32 dtype and avoids the
-            # int64 cast that np.flatnonzero would force.
+            np.equal(self._blocked_counts, 0, out=self._open_sites_mask)
             self._open_sites = self.kmer_sites[self._open_sites_mask]
             self._n_open = self._open_sites.size
             self._open_sites_dirty = False
@@ -920,58 +925,114 @@ class Filament:
         if max_nt <= 0:
             return
 
-        donor_seq               = genome.chr_sequences[fragment.donor_chr][fragment.donor_strand]
-        donor_chr_seq_size      = len(donor_seq)
+        donor_bytes        : bytes = genome.chr_sequences_bytes[fragment.donor_chr][fragment.donor_strand]
+        donor_chr_seq_size : int   = len(donor_bytes)
 
-        fragment_pos : int      = fragment.end
-        donor_pos : int         = fragment.donor_end
+        frag_start : int = fragment.end + 1
+        don_start  : int = fragment.donor_end + 1
+        flt_size   : int = self.size
 
-        flt_seq: str            = self.sequence
-        flt_size: int           = self.size
-
-        # accumulate bp increments outside the inner loop; donor branching is
-        # done once at the end via Tracker.add_bp().
-        bp_delta = 0
-        n_added  = 0
-
-        while n_added < max_nt:
-            fragment_pos += 1
-            donor_pos += 1
-
-            if fragment_pos in obstacles:
+        # --- Fast path: max_nt == 1 (common case when r_ext * dt == 1 nt/step) ---
+        if max_nt == 1:
+            if frag_start in obstacles:
                 fragment.edge_reason   = fg.EdgeReason.OBSTACLE
-                fragment.edge_position = fragment_pos
-                break
-
-            if donor_pos >= donor_chr_seq_size:
+                fragment.edge_position = frag_start
+                return
+            if don_start >= donor_chr_seq_size:
                 fragment.edge_reason = fg.EdgeReason.DONOR_END
-                break
-
-            if fragment_pos >= flt_size:
+                return
+            if frag_start >= flt_size:
                 fragment.edge_reason = fg.EdgeReason.FILAMENT_END
-                break
-
-            f = flt_seq[fragment_pos]
-            d = donor_seq[donor_pos]
-            if f != d:
+                return
+            if self._seq_bytes[frag_start] != donor_bytes[don_start]:
                 if not fragment.mismatches:
-                    fragment.mismatches.append(fragment_pos)
+                    fragment.mismatches.append(frag_start)
+                elif frag_start - fragment.mismatches[-1] <= mismatch_gap:
+                    fragment.edge_reason = fg.EdgeReason.MISMATCH
+                    return
                 else:
-                    score_mm = fragment_pos - fragment.mismatches[-1]
-                    if score_mm > mismatch_gap:
-                        fragment.mismatches.append(fragment_pos)
-                    else:
-                        fragment.edge_reason = fg.EdgeReason.MISMATCH
-                        break
+                    fragment.mismatches.append(frag_start)
+            fragment.size      += 1
+            fragment.end        = frag_start
+            fragment.donor_end  = don_start
+            tracker.add_bp(t, fragment.donor_id, 1)
+            return
 
-            fragment.size += 1
-            fragment.end = fragment_pos
-            fragment.donor_end = donor_pos
-            bp_delta += 1
-            n_added  += 1
+        # --- General path: max_nt > 1, vectorised sequence comparison ---
+        avail_flt = flt_size - frag_start
+        avail_don = donor_chr_seq_size - don_start
+        budget    = min(max_nt, avail_flt, avail_don)
 
-        # Single bulk update via the Tracker helper (no-op if bp_delta == 0).
-        tracker.add_bp(t, fragment.donor_id, bp_delta)
+        boundary_reason = fg.EdgeReason.NONE
+        if budget < max_nt:
+            boundary_reason = (
+                fg.EdgeReason.DONOR_END if avail_don <= avail_flt
+                else fg.EdgeReason.FILAMENT_END
+            )
+
+        if budget <= 0:
+            fragment.edge_reason = boundary_reason
+            return
+
+        # First obstacle in [frag_start, frag_start + budget) — len(obstacles)
+        # == n_fragments + n_dloops, typically O(10), so linear scan is cheap.
+        first_obs = None
+        for p in obstacles:
+            if frag_start <= p < frag_start + budget:
+                if first_obs is None or p < first_obs:
+                    first_obs = p
+
+        if first_obs is not None:
+            budget = first_obs - frag_start
+            boundary_reason = fg.EdgeReason.OBSTACLE
+            if budget == 0:
+                fragment.edge_reason   = fg.EdgeReason.OBSTACLE
+                fragment.edge_position = first_obs
+                return
+
+        # Zero-copy views into pre-encoded bytes — avoids str indexing overhead.
+        flt_arr = np.frombuffer(self._seq_bytes, dtype=np.uint8, count=budget, offset=frag_start)
+        don_arr = np.frombuffer(donor_bytes,      dtype=np.uint8, count=budget, offset=don_start)
+        mm_rel  = np.flatnonzero(flt_arr != don_arr)
+
+        n_added = budget
+        if mm_rel.size > 0:
+            mm_abs    = mm_rel + frag_start
+            prev_last = fragment.mismatches[-1] if fragment.mismatches else None
+
+            # Check if first mismatch is too close to the previous call's last one.
+            close_abs = None
+            if prev_last is not None and int(mm_abs[0]) - prev_last <= mismatch_gap:
+                close_abs = int(mm_abs[0])
+            else:
+                # mm_abs[0] is tolerated; check consecutive pairs onward.
+                if mm_abs.size > 1:
+                    close_idx = np.flatnonzero(np.diff(mm_abs) <= mismatch_gap)
+                    if close_idx.size > 0:
+                        close_abs = int(mm_abs[close_idx[0] + 1])
+
+            if close_abs is not None:
+                n_added = close_abs - frag_start
+                fragment.edge_reason = fg.EdgeReason.MISMATCH
+                tolerated = mm_abs[mm_abs < close_abs]
+            else:
+                tolerated = mm_abs
+
+            fragment.mismatches.extend(tolerated.tolist())
+
+        if n_added > 0:
+            fragment.size      += n_added
+            fragment.end        = frag_start + n_added - 1
+            fragment.donor_end  = don_start  + n_added - 1
+
+        # Propagate boundary reason only if no mismatch terminated the run
+        # and we consumed the full available budget.
+        if fragment.edge_reason == fg.EdgeReason.NONE and n_added == budget:
+            fragment.edge_reason = boundary_reason
+            if boundary_reason == fg.EdgeReason.OBSTACLE:
+                fragment.edge_position = first_obs
+
+        tracker.add_bp(t, fragment.donor_id, n_added)
 
     def extend_all_processively(
         self,
@@ -1005,10 +1066,12 @@ class Filament:
 
         obstacles = self._start_to_end.keys()
 
-        # Snapshot the uids: _extension_rad51 may leave a fragment in a
-        # structural-stop state which we remove right after, so mutating
-        # the IndexedSet during iteration is safe via the snapshot.
-        for fragment_id in list(self._extending):
+        # Structural stops (MISMATCH / DONOR_END / FILAMENT_END) are collected
+        # and removed after the loop so we can iterate the IndexedSet directly
+        # without a list() snapshot copy.
+        to_remove: list[int] = []
+
+        for fragment_id in self._extending:
             fragment = self.fragments[fragment_id]
 
             # Carry-over stop reason from a previous step.
@@ -1023,7 +1086,7 @@ class Filament:
                     fragment.edge_position = -1
                 else:
                     # MISMATCH / DONOR_END / FILAMENT_END: structural stop.
-                    self._remove_from_extending(fragment.uid)
+                    to_remove.append(fragment_id)
                     continue
 
             # Processive accumulator: floor(acc + r_ext*dt) gives the integer
@@ -1052,6 +1115,9 @@ class Filament:
                 # Promote to the kinetic Rad54/Rdh54 pool if the threshold is
                 # crossed by this extension step.
                 self._promote_if_dloop_ready(fragment.uid, fragment.size)
+
+        for uid in to_remove:
+            self._remove_from_extending(uid)
 
     def fragment_disruption(
             self,
@@ -1202,9 +1268,16 @@ class Filament:
         Move the filament viewpoint to a new Hi-C bin.
 
         Updates current_bin_id, viewpoint, and the k-mer probability arrays
-        (kmer_hic_cumsum + kmer_weights). On revisit, the precomputed pair
-        is restored from a small LRU cache to skip the O(n_kmer * n_bins)
-        cumsum; the cache is bypassed when capacity is 0.
+        (kmer_hic_cumsum + kmer_weights). On a revisit the precomputed pair
+        is restored from `_move_cache`, skipping the O(n_kmer * n_bins)
+        cumsum.
+
+        Caching policy: only cis bins are stored (filtered by
+        `_cis_bins_set`). The bin choice is uniform over the whole genome,
+        but cis bins are the ones effectively revisited; trans-only entries
+        would inflate the dict without any hit benefit. The cache is shared
+        by reference across all replicates of the same template (the cached
+        values are a pure function of read-only template data).
         """
 
         if new_bin_id == self.current_bin_id and not force:
@@ -1215,23 +1288,19 @@ class Filament:
 
         cached = self._move_cache.get(new_bin_id)
         if cached is not None:
-            # Hit: restore in-place into the existing buffers and mark LRU-fresh.
             self.kmer_hic_cumsum[...] = cached[0]
             self.kmer_weights[...]    = cached[1]
-            self._move_cache.move_to_end(new_bin_id)
             return
 
-        # Miss: recompute and optionally store. Copies are required because
-        # update_kmer_probabilities_full overwrites the shared buffers in place.
+        # Miss: compute. Store only if cis — keeps the shared dict bounded
+        # to ~cis_window/binsize entries (the trans tail is recomputed each
+        # visit, which is rare for any given trans bin anyway).
         self.update_kmer_probabilities_full()
-
-        if self._move_cache_capacity > 0:
+        if new_bin_id in self._cis_bins_set:
             self._move_cache[new_bin_id] = (
                 self.kmer_hic_cumsum.copy(),
                 self.kmer_weights.copy(),
             )
-            if len(self._move_cache) > self._move_cache_capacity:
-                self._move_cache.popitem(last=False)
 
     def recombine(
             self,
@@ -1376,7 +1445,7 @@ class Filament:
         """
         left, right = self._get_blocked_interval(start, end)
         self._block_interval(left, right)
-        self._refresh_open_sites_from_counts()
+        self._open_sites_dirty = True
 
     def update_open_sites_free(self, start: int, end: int) -> None:
         """
@@ -1387,7 +1456,7 @@ class Filament:
             return
 
         self._blocked_counts[left:right] -= 1
-        self._refresh_open_sites_from_counts()
+        self._open_sites_dirty = True
 
     def update_open_sites_full(self) -> None:
         """
@@ -1414,7 +1483,7 @@ class Filament:
         if boundary > 0:
             counts[:boundary] += 1
 
-        self._refresh_open_sites_from_counts()
+        self._open_sites_dirty = True
 
     def advance_resection(self, nt_to_add: float) -> int:
         """
@@ -1443,7 +1512,7 @@ class Filament:
         new_boundary = self._kmer_boundary_from_resec(new_front)
         if old_boundary > new_boundary:
             self._blocked_counts[new_boundary:old_boundary] -= 1
-            self._refresh_open_sites_from_counts()
+            self._open_sites_dirty = True
 
         self.resection_front = new_front
         return old_front - new_front
@@ -1465,7 +1534,7 @@ class Filament:
 
         if new_right > old_right:
             self._block_interval(old_right, new_right)
-            self._refresh_open_sites_from_counts()
+            self._open_sites_dirty = True
 
     def update_records(
         self,
