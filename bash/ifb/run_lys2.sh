@@ -50,7 +50,7 @@ mpiexec --bind-to core --map-by core -n ${SLURM_NTASKS} python3 $MAINPY run \
         -B 4000 \
         -P datasets \
         -C \
-        -m sobol
+        -m qmc
 
 
 

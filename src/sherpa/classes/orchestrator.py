@@ -46,8 +46,6 @@ class SimulationsOrchestrator:
             donors,
             path_to_batch,
             path_to_tmp,
-            superun,
-            n_managers,
             df_datasets,
             df_complete_path,
     ):
@@ -62,8 +60,6 @@ class SimulationsOrchestrator:
         self.donors: list[dn.Donor]     = donors
         self.path_to_batch: str         = path_to_batch
         self.path_to_tmp: str           = path_to_tmp
-        self.superun: bool              = superun
-        self.n_managers: int            = n_managers
         self.df_datasets: pd.DataFrame  = df_datasets
         self.df_complete_path: str      = df_complete_path
 
@@ -215,19 +211,11 @@ class SimulationsOrchestrator:
     # Parallelization on cells
     # ----------------------------------------------------------------------
     def _parallelize_on_cells(self):
-        # Basic sanity: super-hierarchy needs at least 3 ranks to be useful
-
         # Record start time for the simulation run (without aggregation/pruning)
         if RANK == 0:
             start_time = time.time()
         else:
             start_time = None
-
-        if self.superun and SIZE < 8 and RANK == 0:
-            print(f"[ORC] :: [WARN] :: [RANK{RANK}] : super MPI requested but SIZE={SIZE}. This won't be efficient; "
-                  f"Falling back to MPI classic", flush=True)
-            self.superun = False
-
 
         for dataset, uid in zip(self.list_datasets, self.list_hash):
             if RANK == 0:
@@ -248,159 +236,10 @@ class SimulationsOrchestrator:
             simulation_dir = data_dirs["simu"]
 
             ###########################################################################
-            # MPI SUPER HIERARCHICAL MASTER/MANAGER/WORKERS
-            ###########################################################################
-            self._verbose = False
-            if self.superun:
-                status = MPI.Status()
-
-                if RANK == 0:
-                    # ========== SUPER MASTER ==========
-                    print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : It's a me Super-Master", flush=True)
-
-                    # Decide how many managers you want (dynamically or fixed).
-                    n_managers = min(self.n_managers, SIZE - 1)
-                    print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : Got {n_managers} Managers", flush=True)
-
-                    # Build a list of all ranks 1..SIZE-1 (excluding master rank 0).
-                    all_ranks = list(range(1, SIZE))
-                    # The first n_managers from that list become managers.
-                    manager_ranks = all_ranks[:n_managers]
-                    # The remaining ranks become potential workers.
-                    workers_left = all_ranks[n_managers:]
-
-                    print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : Got {len(workers_left)} Workers", flush=True)
-
-                    # We partition the cells to simulate (0..n_cells-1) into n_managers sublists.
-                    tasks_per_manager = np.array_split(list(range(self.n_cells)), n_managers)
-
-                    # Distribute each sublist to each manager.
-                    for manager_idx, mgr_rank in enumerate(manager_ranks):
-                        manager_tasks = tasks_per_manager[manager_idx].tolist()
-                        COMM.send(manager_tasks, dest=mgr_rank, tag=WORK)
-                        print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : Sent {len(manager_tasks)} tasks to Manager {manager_idx}",
-                              flush=True)
-
-                    # Wait for all managers to finish.
-                    for manager_idx, mgr_rank in enumerate(manager_ranks):
-                        COMM.recv(source=mgr_rank, tag=TERMINATE)
-
-                else:
-                    # ========== ANY RANK != 0: AM I MANAGER OR WORKER? ==========
-
-                    # We replicate the same logic to determine which ranks are managers, which are workers.
-                    n_managers = min(self.n_managers, SIZE - 1)
-                    all_ranks = list(range(1, SIZE))
-                    manager_ranks = all_ranks[:n_managers]
-                    workers_left = all_ranks[n_managers:]
-
-                    # Check if I'm a manager.
-                    if RANK in manager_ranks:
-                        # ========== MANAGER ==========
-                        my_manager_id = manager_ranks.index(RANK)
-
-                        # We split the worker pool (workers_left) into n_managers groups.
-                        # The final group may get extra leftover ranks if SIZE-1 isn't a multiple of n_managers.
-                        workers_sublists = np.array_split(workers_left, n_managers)
-                        my_workers = workers_sublists[my_manager_id].tolist()
-
-                        # Receive my tasks from the super-master (rank 0).
-                        manager_tasks_list = COMM.recv(source=0, tag=WORK)
-                        print(
-                            f"[ORC] :: [MPI  ] :: [RANK{RANK}] : MANAGER {my_manager_id} received {len(manager_tasks_list)} tasks for workers {my_workers}",
-                            flush=True
-                        )
-
-                        tasks = manager_tasks_list.copy()
-                        closed_workers = 0
-                        num_workers = len(my_workers)
-
-                        # This manager loops until all its workers have terminated (closed_workers == num_workers).
-                        while closed_workers < num_workers:
-                            data = COMM.recv(source=MPI.ANY_SOURCE, tag=MPI.ANY_TAG, status=status)
-                            source = status.Get_source()
-                            tag = status.Get_tag()
-
-                            if tag == WORK_REQUEST:
-                                if tasks:
-                                    next_task = tasks.pop(0)
-                                    COMM.send(next_task, dest=source, tag=WORK)
-                                else:
-                                    COMM.send(None, dest=source, tag=TERMINATE)
-
-                            elif tag == TERMINATE:
-                                closed_workers += 1
-
-                            elif tag == ERROR:
-                                print(
-                                    f"[ORC] :: [MPI  ] :: [RANK{RANK}] : MANAGER {my_manager_id}, Worker {source} crashed:\n{data}",
-                                    flush=True
-                                )
-
-                        # Inform the super-master that I'm done.
-                        COMM.send(None, dest=0, tag=TERMINATE)
-                        print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : MANAGER {my_manager_id} DONE.", flush=True)
-
-                    else:
-                        # ========== WORKER ==========
-                        # Find which manager I'm assigned to. We'll again do the array_split logic.
-                        workers_sublists = np.array_split(workers_left, n_managers)
-                        my_manager_id = None
-                        for i, sublst in enumerate(workers_sublists):
-                            if RANK in sublst:
-                                my_manager_id = i
-                                break
-
-                        if my_manager_id is None:
-                            # If for some reason we didn't find a manager,
-                            # let's just exit gracefully. (Shouldn't happen in normal usage.)
-                            print(f"[ORC] :: [MPI  ] :: [RANK{RANK}] : not assigned to any manager, skipping...", flush=True)
-                            COMM.Barrier()
-                            return
-
-                        my_manager_rank = manager_ranks[my_manager_id]
-
-                        # Worker loop: request tasks, run simulation, etc.
-                        try:
-                            while True:
-                                COMM.send(None, dest=my_manager_rank, tag=WORK_REQUEST)
-                                task = COMM.recv(source=my_manager_rank, tag=MPI.ANY_TAG, status=status)
-                                tag = status.Get_tag()
-
-                                if tag == WORK:
-                                    cell = task
-                                    plot_cell = cell in self.cells_to_plots
-
-                                    my_simu = sm.Simu(
-                                        cell_id     = cell,
-                                        rank        = RANK,
-                                        uid         = uid,
-                                        dataset     = dataset,
-                                        genome      = self.genome,
-                                        filament    = self.filament,
-                                        donors      = self.donors,
-                                        directories = data_dirs,
-                                        make_plot   = plot_cell,
-                                        verbose     = self._verbose,
-                                    )
-                                    my_simu.run()
-
-                                elif tag == TERMINATE:
-                                    COMM.send(None, dest=my_manager_rank, tag=TERMINATE)
-                                    break
-
-                        except (RuntimeError, ValueError, TypeError):
-                            full_trace = traceback.format_exc()
-                            COMM.send(full_trace, dest=my_manager_rank, tag=ERROR)
-
-                # Make sure everyone reaches this point before exiting.
-                COMM.Barrier()
-
-            ###########################################################################
             # MPI CLASSIC MASTER/WORKERS
             ###########################################################################
-
-            elif not self.superun and SIZE > 1:
+            self._verbose = False
+            if SIZE > 1:
                 status = MPI.Status()
                 self._verbose = True
                 if RANK == 0:
@@ -494,7 +333,6 @@ class SimulationsOrchestrator:
         """
         Distribute *datasets* across ranks and run all cells of each assigned dataset locally.
         Mirrors `_parallelize_on_cells` but flips the parallelization axis.
-        Supports both hierarchical "super" MPI (super-master / managers / workers) and classic MPI.
         """
 
         # Record start time for the simulation run (without aggregation/pruning)
@@ -513,7 +351,7 @@ class SimulationsOrchestrator:
             print(f"[ORC] :: [INFO ] :: [RANK{RANK}] : Parallelizing on datasets: {n_datasets} dataset(s) to run", flush=True)
 
         ###########################################################################
-        # MPI CLASSIC MASTER/WORKERS (NO NEED FOR SUPER-HIERARCHY HERE)
+        # MPI CLASSIC MASTER/WORKERS
         ###########################################################################
         if SIZE > 1:
             self._verbose = False

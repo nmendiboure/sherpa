@@ -42,7 +42,7 @@ mpiexec --bind-to core --map-by core -n ${SLURM_NTASKS} python3 $MAINPY run \
         -B 2000 \
         -P datasets \
         -C \
-        -m sobol
+        -m qmc
 
 if [ $? -ne 0 ]; then
     echo "genomatch run command failed. Exiting."
