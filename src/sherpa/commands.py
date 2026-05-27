@@ -67,7 +67,7 @@ def _sanitize_param(k, v):
 
 def _u_to_index(u: float, m: int) -> int:
     """Map u in [0, 1) to an index in [0, m-1] without bias."""
-    # Sobol should be in [0,1), but be defensive
+    # QMC sample is in [0,1), but be defensive
     if u <= 0.0:
         return 0
     if u >= 1.0:
@@ -88,7 +88,7 @@ def _build_balanced_index_stream(m: int, n: int, rng: np.random.Generator) -> np
     return idx
 
 
-def _sobol_grid_sampling(
+def _qmc_grid_sampling(
     data,
     grids,
     fixed_params,
@@ -101,22 +101,24 @@ def _sobol_grid_sampling(
     oversample_factor: float = 3.0
 ):
     # ------------------------------------------------------------------
-    # MODE: sobol (robust)
+    # MODE: qmc (Sobol-sequence quasi-Monte-Carlo sampling for exploration /
+    # surrogate training). This is NOT a Saltelli design and cannot be used
+    # to compute variance-based Sobol indices Si / STi.
     # ------------------------------------------------------------------
     n_full = 0  # keep your existing n_full if you have it outside
 
     print(f"[CMD] :: [INFO ] : Too many combinations ({n_full}). "
-          "Switching to Sobol sampling (robust grid mapping)")
+          "Switching to QMC sampling (Sobol sequence, robust grid mapping)")
 
     # Oversample to compensate duplicates after snapping
     oversample = int((max_n_comb + margin_points) * oversample_factor)
     if oversample <= 0:
         oversample = max_n_comb * 2
 
-    # Sobol likes powers of 2
+    # Sobol sequence works best on powers of 2
     n_oversample = 1 << (oversample - 1).bit_length()
 
-    print(f"[CMD] :: [INFO ] : Generating {n_oversample} Sobol points "
+    print(f"[CMD] :: [INFO ] : Generating {n_oversample} QMC points "
           f"(next power of 2 rounded from {oversample})")
 
     seed = int(data["parameters"]["seed_zero"])
@@ -172,7 +174,7 @@ def _sobol_grid_sampling(
         print(f"[CMD] :: [INFO ] : {n_duplicates} combinations were skipped as duplicates.")
 
     if n_valid < max_n_comb:
-        print(f"[CMD] :: [WARN] : Only {n_valid} unique Sobol datasets generated "
+        print(f"[CMD] :: [WARN] : Only {n_valid} unique QMC datasets generated "
               f"(target was {max_n_comb}). Consider increasing oversample_factor.")
 
     # Tiny sanity report (optional but super useful)
@@ -213,10 +215,11 @@ def create_dataset(
         All variable parameter lists must have the same length.
         `max_n_comb` is ignored.
 
-    - "sobol"
-        If the full factorial size (product of list lengths) is <= max_n_comb,
-        use the full factorial grid.
-        Otherwise, use Sobol sampling with snapping to the discrete grids.
+    - "qmc"
+        Quasi-Monte-Carlo space-filling design using a Sobol sequence
+        (scipy.stats.qmc.Sobol) snapped onto the discrete grids. Intended for
+        exploration and surrogate (RF) training. NOT a Saltelli design --
+        cannot be used to compute variance-based Sobol indices.
 
     - "factorial"
         Build the full factorial design (all combinations across all lists).
@@ -230,16 +233,16 @@ def create_dataset(
     ----------
     data : dict
         YAML input as dict (already loaded).
-    mode : {"sequential", "sobol", "factorial"}
+    mode : {"sequential", "qmc", "factorial"}
         Strategy used to create the design.
     max_n_comb : int or None
         Maximum number of combinations to return.
-        Required for "sobol" and "factorial".
+        Required for "qmc" and "factorial".
         Ignored in "sequential" mode.
     df_existing_params : DataFrame, optional
         DataFrame of already-run parameter sets (for additivity).
     oversample_factor : float, optional
-        Oversampling factor for Sobol mode to compensate duplicates after snapping.
+        Oversampling factor for QMC mode to compensate duplicates after snapping.
 
     Returns
     -------
@@ -247,13 +250,13 @@ def create_dataset(
         Each dict is a full dataset configuration (with "parameters" filled).
     """
 
-    if mode not in {"sequential", "sobol", "factorial"}:
+    if mode not in {"sequential", "qmc", "factorial"}:
         raise ValueError(
             f"Invalid mode='{mode}'. "
-            "Allowed: sequential, sobol, factorial."
+            "Allowed: sequential, qmc, factorial."
         )
 
-    if mode in {"sobol", "factorial"}:
+    if mode in {"qmc", "factorial"}:
         if max_n_comb is None:
             raise ValueError(f"Mode '{mode}' requires max_n_comb to be set.")
         if max_n_comb <= 0:
@@ -286,7 +289,7 @@ def create_dataset(
     if df_existing_params is not None and not df_existing_params.empty:
         margin_points = len(df_existing_params)
 
-        # seed_zero consistency (for Sobol additivity)
+        # seed_zero consistency (for QMC additivity)
         existing_seed_zero = set(df_existing_params["seed_zero"].unique())
         if len(existing_seed_zero) != 1:
             raise ValueError("Existing parameters dataframe must have a single unique seed_zero value.")
@@ -380,10 +383,10 @@ def create_dataset(
         return list_datasets
 
     # ------------------------------------------------------------------
-    # MODE: sobol
+    # MODE: qmc
     # ------------------------------------------------------------------
 
-    list_datasets = _sobol_grid_sampling(
+    list_datasets = _qmc_grid_sampling(
         data=data,
         grids=grids,
         fixed_params=fixed_params,
@@ -862,8 +865,6 @@ class Profile(AbstractCommand):
             donors=donors,
             path_to_batch=path_to_batch,
             path_to_tmp=path_to_tmp,
-            superun=False,
-            n_managers=False,
             df_datasets=df_datasets,
             df_complete_path=df_complete_path,
         )
@@ -958,8 +959,8 @@ class Run(AbstractCommand):
     Usage:
         run  -f FASTA -k KMERUS -o OUTPUT -y YAML
         [-A] [-B INT] [-C]
-        [-E DATAFRAME...] [-m MODE] [-M MANAGERS]
-        [-N NAME] [-S] [-P ON] [--keep-traj] [-T TMPDIR]
+        [-E DATAFRAME...] [-m MODE]
+        [-N NAME] [-P ON] [--keep-traj] [-T TMPDIR]
 
 
     Arguments:
@@ -993,26 +994,19 @@ class Run(AbstractCommand):
                                                 Options are:
                                                 "sequential" : run the simulations in sequential mode
                                                     (1-to-1 match across parameter lists). Lists must have the same length.
-                                                "sobol" : run the simulations in combinatorial mode using
-                                                 Sobol sampling with snapping to cover the parameter space.
+                                                "qmc" : quasi-Monte-Carlo space-filling design (Sobol sequence
+                                                    snapped on the discrete grids). For exploration and surrogate
+                                                    training. NOT a Saltelli design for variance-based Sobol indices.
                                                 "factorial" : run the simulations in combinatorial with no space reduction.
                                                     All combinations across parameter lists are created. Be very careful,
                                                     as the number of combinations can explode very quickly.
                                                 [default: sequential]
-
-
-        -M MANAGERS, --managers MANAGERS        Number of managers for the MPI super run [default: 4]
 
         -N NAME, --name NAME                    Name of the batch (used for custom name, otherwise timestamp is used)
                                                 [default: None]
 
         -P ON, --parallelize-on ON              Choose to parallelize over cells (replicate of a same dataset)
                                                 or over datasets themselves.
-
-        -S, --super                             Use the MPI super run
-                                                MPI super run is a hierarchical MPI run: Master -> Managers -> Workers
-                                                Classical MPI run is Master -> Workers
-                                                When using a lot of cores, the super un can be more efficient
 
         -T TMPDIR, --tmpdir TMPDIR              TMP dir to store some simulations.
                                                 This option should be considered only on cluster.
@@ -1031,11 +1025,11 @@ class Run(AbstractCommand):
                 "Use --parallelize-on cells|datasets or run without MPI."
             )
 
-        mode = self.args["--mode"]  # "sequential", "sobol", "factorial"
-        if mode not in {"sequential", "sobol", "factorial"}:
+        mode = self.args["--mode"]  # "sequential", "qmc", "factorial"
+        if mode not in {"sequential", "qmc", "factorial"}:
             raise ValueError(
                 f"Unknown mode: {mode}. "
-                "Allowed: sequential, sobol, factorial."
+                "Allowed: sequential, qmc, factorial."
             )
 
         # Parse budget (relevant for combinatorial modes)
@@ -1087,9 +1081,6 @@ class Run(AbstractCommand):
             n_datasets = len(list_datasets)
             n_cells = yaml_data["parameters"]["n_cells"]
             n_cells_to_plot = yaml_data["plots"]["traj"]["n"]
-
-            superun = self.args["--super"] if SIZE > 1 else False
-            n_managers = int(self.args["--managers"]) if superun else 0
 
             if n_cells_to_plot > n_cells:
                 n_cells_to_plot = n_cells
@@ -1148,8 +1139,6 @@ class Run(AbstractCommand):
             donors           = None
             path_to_batch    = None
             path_to_tmp      = None
-            superun          = False
-            n_managers       = 0
             df_datasets      = pd.DataFrame()
             df_complete_path = None
 
@@ -1163,8 +1152,6 @@ class Run(AbstractCommand):
         donors           = COMM.bcast(donors, root=0)
         path_to_batch    = COMM.bcast(path_to_batch, root=0)
         path_to_tmp      = COMM.bcast(path_to_tmp, root=0)
-        superun          = COMM.bcast(superun, root=0)
-        n_managers       = COMM.bcast(n_managers, root=0)
         df_datasets      = COMM.bcast(df_datasets, root=0)
         df_complete_path = COMM.bcast(df_complete_path, root=0)
 
@@ -1179,8 +1166,6 @@ class Run(AbstractCommand):
             donors=donors,
             path_to_batch=path_to_batch,
             path_to_tmp=path_to_tmp,
-            superun=superun,
-            n_managers=n_managers,
             df_datasets=df_datasets,
             df_complete_path=df_complete_path,
         )
