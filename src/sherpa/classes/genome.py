@@ -14,6 +14,7 @@ class Genome:
         "binsize",
         "chr_sizes",
         "chr_sequences",
+        "chr_sequences_bytes",
         "bins_names",
         "idx_to_bins",
         "bins_to_idx",
@@ -41,6 +42,7 @@ class Genome:
 
         self.chr_sizes              : dict[int, int] = {}
         self.chr_sequences          : dict[int, dict[int, str]] = {}
+        self.chr_sequences_bytes    : dict[int, dict[int, bytes]] = {}
         self.bins_names             : list[str] = []
         self.idx_to_bins            : dict[int, str] = {}
         self.bins_to_idx            : dict[str, int] = {}
@@ -70,6 +72,10 @@ class Genome:
             self.chr_sizes[chr_id] = len(seq)
         genome_file.close()
         self.chr_sequences = chr_sequences
+        self.chr_sequences_bytes = {
+            chr_id: {strand: seq.encode() for strand, seq in seqs.items()}
+            for chr_id, seqs in chr_sequences.items()
+        }
 
         if chr_bins is not None:
             self.set_bins_from_list(chr_bins)
