@@ -3,9 +3,9 @@
 #SBATCH --output=output_%j.log
 #SBATCH --error=error_%j.log
 #SBATCH --nodes=2
-#SBATCH --ntasks=93
+#SBATCH --ntasks=97
 #SBATCH --cpus-per-task=1
-#SBATCH --mem=192G
+#SBATCH --mem-per-node=192G
 #SBATCH --time=3-00:00:00
 #SBATCH --partition=hpc
 
