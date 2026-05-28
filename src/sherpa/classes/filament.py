@@ -144,9 +144,6 @@ class Filament:
         sequence: str,
         ksize: int,
         kmer_spacing: int,
-        koff1_adj: float,
-        dloop_min_size: int,
-        dloop_mean_spacing: float,
         n_timepoints: int,
         capture_every: int,
     ) -> None:
@@ -191,54 +188,12 @@ class Filament:
         self._capture_every: int = int(capture_every)
 
 
-        # ---------------------------------------------------------------------
-        # koff1 adjustment table
-        # ---------------------------------------------------------------------
-        # koff1 models disruption of Rad51-bound presynaptic fragments.
-        # Because Rad51 uses a 3-nt footprint, stabilization is computed by
-        # triplet-sized steps.
-        #
-        # Example with koff1_adj = 0.7:
-        #   triplet count 0 -> 1.0
-        #   triplet count 1 -> 0.7
-        #   triplet count 2 -> 0.49
-        #   ...
-        #
-        # The generous upper bound is based on the full filament size.
-        #
-        # NOTE: the per-triplet exponential decay is *phenomenological* —
-        # there is no direct biophysical measurement of Rad51 filament
-        # disruption rate as a function of length. The form is chosen for
-        # smooth cooperativity and identifiability; koff1_adj is treated as
-        # a free parameter calibrated against experimental ECDFs.
-        max_power = (self.size // 3) + 2
-        koff1_adj = float(koff1_adj)
-        self._koff1_adj_table: tuple[float, ...] = tuple(
-            koff1_adj ** i for i in range(max_power)
-        )
-
-        # ---------------------------------------------------------------------
-        # koff2 size-stability table — D-loop disruption rate scaled by 1/L.
-        # ---------------------------------------------------------------------
-        # Larger D-loops are progressively harder to disrupt:
-        #
-        #   factor(L) = dloop_min_size / L     for L >= dloop_min_size
-        #
-        # Below dloop_min_size the table is unused (D-loops below that size
-        # cannot exist by construction of dloop_formation).
-        dloop_min_size = int(dloop_min_size)
-        if dloop_min_size < 1:
-            raise ValueError("dloop_min_size must be >= 1.")
-
-        self.dloop_min_size: int = dloop_min_size
-        self.dloop_mean_spacing: float = float(dloop_mean_spacing)
-        if self.dloop_mean_spacing <= 0.0:
-            raise ValueError("dloop_mean_spacing must be strictly positive.")
-
-        self._koff2_adj_table: tuple[float, ...] = tuple(
-            1.0 if L <= dloop_min_size else (dloop_min_size / L)
-            for L in range(self.size + 1)
-        )
+        # Per-dataset attrs: filled by bind_dataset_params (must be called
+        # before spawn_replicate). Sentinel values trigger the guard there.
+        self._koff1_adj_table: tuple[float, ...] = ()
+        self._koff2_adj_table: tuple[float, ...] = ()
+        self.dloop_min_size: int = -1
+        self.dloop_mean_spacing: float = -1.0
 
         # =====================================================================
         # Public + private mutable runtime state
@@ -425,6 +380,47 @@ class Filament:
         self._kw_buf = np.empty(n_kmer, dtype=np.float64)
         self._kcw_buf = np.empty(n_kmer, dtype=np.float64)
 
+    def bind_dataset_params(
+            self,
+            *,
+            koff1_adj: float,
+            dloop_min_size: int,
+            dloop_mean_spacing: float,
+    ) -> None:
+        """
+        Bind dataset-level scalars and rebuild the small derived tables.
+
+        Call once per dataset on the local template, BEFORE the first
+        `spawn_replicate` of that dataset. Replicates share the resulting
+        tables by reference (cheap; ~few KB per dataset).
+
+        koff1 models disruption of Rad51-bound presynaptic fragments. With a
+        3-nt Rad51 footprint, stabilization is computed by triplet-sized
+        steps (e.g. koff1_adj=0.7 -> 1.0, 0.7, 0.49, ...). The per-triplet
+        exponential decay is phenomenological -- koff1_adj is a free
+        parameter calibrated against experimental ECDFs.
+
+        koff2 scales D-loop disruption by 1/L for L >= dloop_min_size; below
+        that threshold the table is unused (D-loops cannot exist).
+        """
+        koff1_adj = float(koff1_adj)
+        dloop_min_size = int(dloop_min_size)
+        dloop_mean_spacing = float(dloop_mean_spacing)
+
+        if dloop_min_size < 1:
+            raise ValueError("dloop_min_size must be >= 1.")
+        if dloop_mean_spacing <= 0.0:
+            raise ValueError("dloop_mean_spacing must be strictly positive.")
+
+        max_power = (self.size // 3) + 2
+        self._koff1_adj_table = tuple(koff1_adj ** i for i in range(max_power))
+        self._koff2_adj_table = tuple(
+            1.0 if L <= dloop_min_size else (dloop_min_size / L)
+            for L in range(self.size + 1)
+        )
+        self.dloop_min_size = dloop_min_size
+        self.dloop_mean_spacing = dloop_mean_spacing
+
     def set_cis_bins(self, cis_bins_idx) -> None:
         """
         Declare the set of bin ids that the move() cache is allowed to store.
@@ -447,8 +443,15 @@ class Filament:
         Shared template data is reused by reference.
         Mutable runtime state is fully reinitialized.
 
-        This is intentionally not a generic deep copy.
+        Requires `bind_dataset_params` to have been called for the current
+        dataset; otherwise the per-dataset tables are still sentinels.
         """
+        if self.dloop_min_size < 1 or not self._koff1_adj_table:
+            raise RuntimeError(
+                "Filament.spawn_replicate called before bind_dataset_params. "
+                "Bind koff1_adj / dloop_min_size / dloop_mean_spacing for the "
+                "current dataset first."
+            )
         new = object.__new__(Filament)
 
         # =====================================================================
