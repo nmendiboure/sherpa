@@ -5,14 +5,14 @@
 #SBATCH --nodes=2
 #SBATCH --ntasks=93
 #SBATCH --cpus-per-task=1
-#SBATCH --mem=100G
+#SBATCH --mem=192G
 #SBATCH --time=3-00:00:00
 #SBATCH --partition=hpc
 
 # Set home directory and data directories
-YAML=/sps/lbmc/nmendibo/sherpa-src/yaml/X/Lys2-LY-X2.yaml
+YAML=/sps/lbmc/nmendibo/sherpa-src/yaml/X/Lys2-LY-X.yaml
 FASTA=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2.fa
-KMERUS=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2_kmerus_k8_20000bp.npz
+KMERUS=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2_kmerus_k8_5000bp.npz
 OUTDIR=/sps/lbmc/nmendibo/sherpa-data/outputs/
 MAINPY=/sps/lbmc/nmendibo/sherpa-src/src/sherpa/main.py
 
