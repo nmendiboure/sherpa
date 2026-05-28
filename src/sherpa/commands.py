@@ -952,16 +952,18 @@ class Run(AbstractCommand):
         if n_shards < 1 or shard_id < 0 or shard_id >= n_shards:
             raise ValueError(f"Invalid shard config: --shard-id={shard_id}, --n-shards={n_shards}")
 
-        if n_shards > 1 and cursor_start_cli != 0:
-            raise ValueError("--cursor-start is incompatible with --n-shards>1 (cursor is derived from shard-id).")
+        if cursor_start_cli < 0:
+            raise ValueError(f"--cursor-start must be >= 0 (got {cursor_start_cli})")
 
         if mode != "qmc" and (cursor_start_cli != 0 or n_shards > 1 or stride_cli is not None):
             raise ValueError("--cursor-start / --shard-id / --n-shards / --stride are only valid with -m qmc.")
 
-        # Effective stride and cursor_start for this draw
+        # Effective stride and cursor_start. cursor_start_cli acts as a chunk
+        # offset (e.g. across successive 8-shard submissions); shard_id * stride
+        # is the within-chunk offset. Both compose linearly.
         if mode == "qmc":
             stride_effective = stride_cli if stride_cli is not None else _next_pow2(int(budget * 3.0))
-            cursor_start     = shard_id * stride_effective if n_shards > 1 else cursor_start_cli
+            cursor_start     = cursor_start_cli + shard_id * stride_effective
         else:
             stride_effective = None
             cursor_start     = 0
