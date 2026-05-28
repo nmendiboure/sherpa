@@ -36,7 +36,7 @@ mkdir -p "$NODE_TMPDIR"
 
 CONDA_ROOT=/pbs/home/n/nmendiboure/miniforge3
 source "$CONDA_ROOT/etc/profile.d/conda.sh"
-conda activate genomatch_env
+conda activate sherpa_env
 
 echo "[$(date)] Shard ${SHARD_ID}/$((N_SHARDS - 1)) on $(hostname)"
 echo "          BATCH_NAME=${BATCH_NAME}"
