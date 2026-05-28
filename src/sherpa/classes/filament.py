@@ -1144,8 +1144,8 @@ class Filament:
 
         # Looking at the size of the fragment, we can adjust the
         # koff1 probability using the precomputed table
-        ajd_power: int = (fragment.size - self.ksize + 2) // 3  # ceil without math
-        adj_prob: float = self._koff1_adj_table[ajd_power]
+        adj_power: int = (fragment.size - self.ksize + 2) // 3  # ceil without math
+        adj_prob: float = self._koff1_adj_table[adj_power]
 
         rr = random.random()
         if rr >= adj_prob:
