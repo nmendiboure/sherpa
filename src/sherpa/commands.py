@@ -7,7 +7,7 @@ import os
 import re
 import shutil
 from datetime import datetime
-from os.path import exists, isfile, join, isdir, basename
+from os.path import exists, join, basename
 from typing import Any, Optional
 
 import numpy as np
@@ -621,46 +621,6 @@ class Compress(AbstractCommand):
         print(f"[CMD] :: [DONE ] : Compression completed.")
 
 
-class Extract(AbstractCommand):
-    """
-    Given a batch directory extract (copy/paste) N simulation dirs into a new sub batch.
-
-    Usage:
-        extract -B PATH -O PATH -N size [--table PATH | -R]
-
-
-    Arguments:
-        -B PATH, --batch PATH                       Path to the batch directory containing all the simulations
-
-        -N size, --size size                        Number of simulations to extract
-
-        -O PATH, --output PATH                      Path to the output directory where the extracted
-                                                    simulations will be stored
-
-    Options:
-
-        --table PATH                                Path to a tsv file containing the list of uid ranked by
-                                                    score of sensitivity The N first uid will be extracted.
-
-        -R, --random                                Extract N random simulations [default: False]
-
-    """
-
-    def execute(self):
-        batch_dir = self.args["--batch"]
-        outdir = self.args["--output"]
-        size = int(self.args["--size"])
-        table = self.args["--table"]
-        random = self.args["--random"]
-
-        ut.extract_sub_batch(
-            batch_dir=batch_dir,
-            outdir=outdir,
-            size=size,
-            table=table,
-            do_random=random
-        )
-
 class Kmerize(AbstractCommand):
     """
     Create an index for each possible k-mer from a genome and a multi-resolution
@@ -874,80 +834,6 @@ class Profile(AbstractCommand):
         print("#############################")
         print(f"[CMD] :: [DONE ] : Profiling completed. Stats saved to {join(path_to_batch, 'profiler.stats')}")
         print(f"[CMD] :: [TIPS ] : Use 'snakeviz or tuna {join(path_to_batch, 'profiler.stats')}' to visualize the profiling results.")
-
-class Rename(AbstractCommand):
-    """
-    Rename all the simulation directories in a batch directory
-    Carefully renaming the parameters_space.tsv file
-    and the <uid>.yaml file in each simulation directory.
-
-    Usage:
-        rename -B PATH [--size SIZE]
-
-
-    Arguments:
-        -B PATH, --batch PATH           Path to the batch directory containing the simulations to rename
-
-    Options:
-        -s SIZE, --size SIZE            Size of the new uid to use for renaming [default: 9]
-    """
-
-    def execute(self):
-        size = int(self.args["--size"])
-        batch_dir = self.args["--batch"]
-
-        # --- List directories and find parameters_space.tsv ---
-        _hex_re = re.compile(r'^[0-9a-f]+$')
-        sim_dirs = []
-        params_file = None
-        for entry in os.scandir(batch_dir):
-            name = entry.name
-            if entry.is_dir() and _hex_re.match(name):
-                sim_dirs.append(name)
-            elif name == "parameters_space.tsv":
-                params_file = entry.path
-
-        if not params_file:
-            raise FileNotFoundError(f"No parameters_space.tsv found in {batch_dir}")
-
-        # --- Load parameter file ---
-        df = pd.read_csv(params_file, sep="\t", dtype={"uid": str})
-        df = df[df["uid"].isin(sim_dirs)]
-
-        used_uids: set[str] = set()
-        old_to_new_uid: dict[str, str] = {}
-
-        for row in df.itertuples(index=False):
-            old_uid = str(getattr(row, "uid"))
-            params = {k: v for k, v in row._asdict().items() if k != "uid"}
-            new_uid = ut.get_unique_hashuid(params, size, used_uids)
-            old_to_new_uid[old_uid] = new_uid
-
-        # --- Rename directories and yaml files ---
-        for old_uid, new_uid in old_to_new_uid.items():
-            old_dir = join(batch_dir, str(old_uid))
-            new_dir = join(batch_dir, str(new_uid))
-
-            if not isdir(old_dir):
-                print(f"[CMD] :: [WARN] : Missing directory: {old_dir}")
-                continue
-
-            old_yaml = join(old_dir, f"{old_uid}.yaml")
-            new_yaml = join(old_dir, f"{new_uid}.yaml")
-
-            if isfile(old_yaml):
-                os.rename(old_yaml, new_yaml)
-            else:
-                print(f"[CMD] :: [WARN] : Missing YAML: {old_yaml}")
-
-            os.rename(old_dir, new_dir)
-
-        # --- Update parameters_space.tsv in-place ---
-        df["uid"] = df["uid"].map(old_to_new_uid)
-        df.sort_values(by="uid", ascending=True, inplace=True)
-        df.to_csv(params_file, sep="\t", index=False)
-
-        print(f"[CMD] :: [DONE ] : Renamed {len(old_to_new_uid)} simulations.")
 
 class Run(AbstractCommand):
     """
