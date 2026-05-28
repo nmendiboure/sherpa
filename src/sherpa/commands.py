@@ -2,6 +2,7 @@
 
 import cProfile
 import itertools
+import json
 import os
 import re
 import shutil
@@ -88,6 +89,11 @@ def _build_balanced_index_stream(m: int, n: int, rng: np.random.Generator) -> np
     return idx
 
 
+def _next_pow2(n: int) -> int:
+    """Smallest power of 2 >= max(n, 1)."""
+    return 1 << max(0, (max(int(n), 1) - 1).bit_length())
+
+
 def _qmc_grid_sampling(
     data,
     grids,
@@ -96,59 +102,50 @@ def _qmc_grid_sampling(
     ignore_keys,
     set_of_uid,
     list_datasets,
-    max_n_comb: int,
-    margin_points: int = 0,
-    oversample_factor: float = 3.0
+    budget: int,
+    cursor_start: int = 0,
+    stride: Optional[int] = None,
+    oversample_factor: float = 3.0,
 ):
-    # ------------------------------------------------------------------
-    # MODE: qmc (Sobol-sequence quasi-Monte-Carlo sampling for exploration /
-    # surrogate training). This is NOT a Saltelli design and cannot be used
+    # MODE: qmc (scrambled Sobol). NOT a Saltelli design; cannot be used
     # to compute variance-based Sobol indices Si / STi.
-    # ------------------------------------------------------------------
-    n_full = 0  # keep your existing n_full if you have it outside
+    #
+    # cursor_start  : where to start in the Sobol stream (fast_forward).
+    # stride        : max number of Sobol points consumed in this draw.
+    #                 Auto-sized from budget * oversample_factor if None.
+    # set_of_uid    : pre-populated with UIDs to exclude (from --existing).
+    #                 Grid-snap collisions are tracked separately.
 
-    print(f"[CMD] :: [INFO ] : Too many combinations ({n_full}). "
-          "Switching to QMC sampling (Sobol sequence, robust grid mapping)")
-
-    # Oversample to compensate duplicates after snapping
-    oversample = int((max_n_comb + margin_points) * oversample_factor)
-    if oversample <= 0:
-        oversample = max_n_comb * 2
-
-    # Sobol sequence works best on powers of 2
-    n_oversample = 1 << (oversample - 1).bit_length()
-
-    print(f"[CMD] :: [INFO ] : Generating {n_oversample} QMC points "
-          f"(next power of 2 rounded from {oversample})")
+    if stride is None:
+        stride = int(budget * oversample_factor)
+    stride = _next_pow2(stride)
 
     seed = int(data["parameters"]["seed_zero"])
     sampler = qmc.Sobol(d=len(param_keys), scramble=True, seed=seed)
-    sample = sampler.random(n_oversample)
+    if cursor_start > 0:
+        sampler.fast_forward(cursor_start)
 
-    rng = np.random.default_rng(seed)
+    print(f"[CMD] :: [INFO ] : QMC draw  cursor=[{cursor_start}, {cursor_start + stride})  "
+          f"target={budget} unique  d={len(param_keys)}  seed={seed}")
 
-    # Precompute grid arrays + lengths for speed and consistency
-    grid_arr = {}
-    grid_len = {}
+    sample = sampler.random(stride)
+
+    grid_arr = {k: np.asarray(grids[k]) for k in param_keys}
+    grid_len = {k: int(grid_arr[k].size) for k in param_keys}
     for k in param_keys:
-        g = np.asarray(grids[k])
-        if g.size < 2:
+        if grid_len[k] < 2:
             raise ValueError(f"[CMD] Grid for '{k}' must contain at least 2 values.")
-        grid_arr[k] = g
-        grid_len[k] = int(g.size)
 
+    seen_in_draw: set = set()
+    n_added = 0
+    n_collisions = 0
+    n_excluded = 0
+    n_consumed = 0
 
-    n_valid = 0
-    n_duplicates = 0
-
-    for r, row in enumerate(sample):
-        param_set = {}
-
-        for i, key in enumerate(param_keys):
-            g = grid_arr[key]
-            m = grid_len[key]
-            idx = _u_to_index(float(row[i]), m)
-            param_set[key] = g[idx]
+    for row in sample:
+        n_consumed += 1
+        param_set = {key: grid_arr[key][_u_to_index(float(row[i]), grid_len[key])]
+                     for i, key in enumerate(param_keys)}
 
         full_params = fixed_params.copy()
         full_params.update(param_set)
@@ -157,45 +154,59 @@ def _qmc_grid_sampling(
         sub_dict = {k: v for k, v in full_params.items() if k not in ignore_keys}
         uid = ut.get_unique_hashuid(sub_dict)
 
+        if uid in seen_in_draw:
+            n_collisions += 1
+            continue
         if uid in set_of_uid:
-            n_duplicates += 1
+            n_excluded += 1
             continue
 
+        seen_in_draw.add(uid)
         set_of_uid.add(uid)
         new_data = data.copy()
         new_data["parameters"] = full_params
         list_datasets.append(new_data)
-        n_valid += 1
+        n_added += 1
 
-        if n_valid >= max_n_comb:
+        if n_added >= budget:
             break
 
-    if n_duplicates > 0:
-        print(f"[CMD] :: [INFO ] : {n_duplicates} combinations were skipped as duplicates.")
+    cursor_end = cursor_start + n_consumed
 
-    if n_valid < max_n_comb:
-        print(f"[CMD] :: [WARN] : Only {n_valid} unique QMC datasets generated "
-              f"(target was {max_n_comb}). Consider increasing oversample_factor.")
+    if n_added < budget:
+        raise RuntimeError(
+            f"[CMD] QMC stride exhausted: produced {n_added}/{budget} unique datasets "
+            f"from {n_consumed} Sobol points (cursor {cursor_start}..{cursor_end}, "
+            f"collisions={n_collisions}, excluded_by_existing={n_excluded}). "
+            f"Increase --stride or oversample_factor, or reduce -B/--budget."
+        )
 
-    # Tiny sanity report (optional but super useful)
-    # counts per param on the generated set (marginals)
+    print(f"[CMD] :: [INFO ] : QMC done  unique={n_added}  collisions={n_collisions}  "
+          f"excluded={n_excluded}  consumed={n_consumed}  cursor_end={cursor_end}")
+
     try:
         from collections import Counter
-        print("[CMD] :: [INFO ] : Marginal counts (min/max per param):")
+        print("[CMD] :: [INFO ] : QMC marginal counts (per param):")
         for k in param_keys:
-            vals = [d["parameters"][k] for d in list_datasets[-n_valid:]]
+            vals = [d["parameters"][k] for d in list_datasets[-n_added:]]
             c = Counter(vals)
             print(f"  - {k:<18s}  n_levels={len(c):3d}  "
-                  f"min={min(c.values()):4d}  "
-                  f"max={max(c.values()):4d}  "
+                  f"min={min(c.values()):4d}  max={max(c.values()):4d}  "
                   f"mean={np.mean(list(c.values())):6.2f}  "
                   f"median={np.median(list(c.values())):6.2f}  "
-                  f"std={np.std(list(c.values())):6.2f}"
-                  )
+                  f"std={np.std(list(c.values())):6.2f}")
     except Exception:
         pass
 
-    return list_datasets
+    meta = {
+        "cursor_start"     : cursor_start,
+        "cursor_end"       : cursor_end,
+        "stride_allocated" : stride,
+        "n_unique"         : n_added,
+        "n_collisions"     : n_collisions,
+        "n_excluded"       : n_excluded,
+    }
+    return list_datasets, meta
 
 
 def create_dataset(
@@ -203,51 +214,36 @@ def create_dataset(
         mode: str = "sequential",
         max_n_comb: Optional[int] = None,
         df_existing_params: Optional[pd.DataFrame] = None,
-        oversample_factor: Optional[float] = 3.0
-) -> list[dict]:
+        oversample_factor: Optional[float] = 3.0,
+        cursor_start: int = 0,
+        stride: Optional[int] = None,
+) -> tuple[list[dict], Optional[dict]]:
     """
-    Create a list of datasets (simulation parameter sets) using one of three modes:
+    Create a list of datasets (simulation parameter sets) using one of three modes.
 
     Modes
     -----
-    - "sequential"
-        1-to-1 matching of parameter lists.
-        All variable parameter lists must have the same length.
-        `max_n_comb` is ignored.
+    - "sequential" : 1-to-1 matching of parameter lists.
+    - "qmc"        : scrambled Sobol design snapped onto the discrete grids.
+                     Extensible via cursor_start (fast_forward). NOT a Saltelli
+                     design -- cannot compute variance-based Sobol indices.
+    - "factorial"  : full factorial design (all combinations across all lists).
 
-    - "qmc"
-        Quasi-Monte-Carlo space-filling design using a Sobol sequence
-        (scipy.stats.qmc.Sobol) snapped onto the discrete grids. Intended for
-        exploration and surrogate (RF) training. NOT a Saltelli design --
-        cannot be used to compute variance-based Sobol indices.
+    QMC extensibility
+    -----------------
+    The Sobol stream is fully determined by (d, seed_zero, scramble=True).
+    A run consumes the contiguous range [cursor_start, cursor_start + stride)
+    of that stream and produces `max_n_comb` unique grid-snapped datasets
+    (raises if the stride is too small). Use cursor_start to extend a previous
+    design without re-drawing it.
 
-    - "factorial"
-        Build the full factorial design (all combinations across all lists).
-        If the full factorial size exceeds max_n_comb, raise an error.
-        The user is responsible for only putting a few parameters in lists.
-
-    In all modes, already-run parameter sets are excluded using a hash-based UID
-    built from all parameters except those in `ignore_keys`.
-
-    Parameters
-    ----------
-    data : dict
-        YAML input as dict (already loaded).
-    mode : {"sequential", "qmc", "factorial"}
-        Strategy used to create the design.
-    max_n_comb : int or None
-        Maximum number of combinations to return.
-        Required for "qmc" and "factorial".
-        Ignored in "sequential" mode.
-    df_existing_params : DataFrame, optional
-        DataFrame of already-run parameter sets (for additivity).
-    oversample_factor : float, optional
-        Oversampling factor for QMC mode to compensate duplicates after snapping.
+    `df_existing_params` excludes UIDs from *any* origin (different yaml, other
+    runs, manual grid). It is orthogonal to cursor_start.
 
     Returns
     -------
-    list of dict
-        Each dict is a full dataset configuration (with "parameters" filled).
+    (list_datasets, qmc_meta)
+        qmc_meta is a dict for mode="qmc", None otherwise.
     """
 
     if mode not in {"sequential", "qmc", "factorial"}:
@@ -270,7 +266,7 @@ def create_dataset(
 
     if not variable_params:
         print("[CMD] :: [INFO ] : No variable parameters found. Returning single dataset.")
-        return [data]
+        return [data], None
 
     param_keys   = list(variable_params.keys())
     param_values = list(variable_params.values())
@@ -347,7 +343,7 @@ def create_dataset(
             n_added += 1
 
         print(f"[CMD] :: [INFO ] : {n_added} sequential datasets retained (after exclusion)")
-        return list_datasets
+        return list_datasets, None
 
     # ------------------------------------------------------------------
     # MODE: FACTORIAL (full grid, no reduction)
@@ -380,13 +376,13 @@ def create_dataset(
             n_added += 1
 
         print(f"[CMD] :: [INFO ] : {n_added} factorial datasets retained (after exclusion)")
-        return list_datasets
+        return list_datasets, None
 
     # ------------------------------------------------------------------
     # MODE: qmc
     # ------------------------------------------------------------------
 
-    list_datasets = _qmc_grid_sampling(
+    list_datasets, qmc_meta = _qmc_grid_sampling(
         data=data,
         grids=grids,
         fixed_params=fixed_params,
@@ -394,12 +390,13 @@ def create_dataset(
         ignore_keys=ignore_keys,
         set_of_uid=set_of_uid,
         list_datasets=list_datasets,
-        max_n_comb=max_n_comb,
-        margin_points=margin_points,
+        budget=max_n_comb,
+        cursor_start=cursor_start,
+        stride=stride,
         oversample_factor=oversample_factor,
     )
 
-    return list_datasets
+    return list_datasets, qmc_meta
 
 
 def prepare_simulation_data(args):
@@ -812,7 +809,7 @@ class Profile(AbstractCommand):
          path_to_batch,
          path_to_tmp) = prepare_simulation_data(self.args)
 
-        list_datasets = create_dataset(data=yaml_data, mode="sequential")
+        list_datasets, _ = create_dataset(data=yaml_data, mode="sequential")
         n_cells = yaml_data["parameters"]["n_cells"]
 
         np.random.seed(42)
@@ -961,6 +958,7 @@ class Run(AbstractCommand):
         [-A] [-B INT] [-C]
         [-E DATAFRAME...] [-m MODE]
         [-N NAME] [-P ON] [--keep-traj] [-T TMPDIR]
+        [-c CURSOR] [--shard-id ID] [--n-shards K] [--stride S]
 
 
     Arguments:
@@ -1014,6 +1012,20 @@ class Run(AbstractCommand):
                                                 TMPDIR is in general the SSD attached to each node, for fast IOPS.
                                                 At the end of a simulation, data are moved to mandatory output dir (-o Argument). [default: None]
 
+        -c CURSOR, --cursor-start CURSOR        QMC only. Advance the Sobol stream by CURSOR points before drawing.
+                                                Use this to extend a previous batch: pass the cursor_end of the
+                                                previous run (see sobol_design.json). [default: 0]
+
+        --shard-id ID                           QMC only. Index of this shard (0-based). Implies cursor-start =
+                                                shard-id * stride. Mutually exclusive with --cursor-start. [default: 0]
+
+        --n-shards K                            QMC only. Total number of shards in the study. Used together
+                                                with --shard-id. [default: 1]
+
+        --stride S                              QMC only. Number of Sobol points consumed in this draw.
+                                                Defaults to next_pow2(budget * 3). All shards of a study MUST
+                                                share the same stride for the union to be a clean Sobol prefix. [default: None]
+
     """
 
     def execute(self):
@@ -1041,6 +1053,38 @@ class Run(AbstractCommand):
 
         if budget <= 0:
             raise ValueError(f"--budget must be > 0 (got {budget})")
+
+        # Parse QMC cursor / shard options
+        def _opt_int(key, default):
+            raw = self.args.get(key)
+            if raw is None or raw == "None":
+                return default
+            try:
+                return int(raw)
+            except (TypeError, ValueError):
+                raise ValueError(f"{key} must be an integer (got '{raw}')")
+
+        cursor_start_cli = _opt_int("--cursor-start", 0)
+        shard_id         = _opt_int("--shard-id", 0)
+        n_shards         = _opt_int("--n-shards", 1)
+        stride_cli       = _opt_int("--stride", None)
+
+        if n_shards < 1 or shard_id < 0 or shard_id >= n_shards:
+            raise ValueError(f"Invalid shard config: --shard-id={shard_id}, --n-shards={n_shards}")
+
+        if n_shards > 1 and cursor_start_cli != 0:
+            raise ValueError("--cursor-start is incompatible with --n-shards>1 (cursor is derived from shard-id).")
+
+        if mode != "qmc" and (cursor_start_cli != 0 or n_shards > 1 or stride_cli is not None):
+            raise ValueError("--cursor-start / --shard-id / --n-shards / --stride are only valid with -m qmc.")
+
+        # Effective stride and cursor_start for this draw
+        if mode == "qmc":
+            stride_effective = stride_cli if stride_cli is not None else _next_pow2(int(budget * 3.0))
+            cursor_start     = shard_id * stride_effective if n_shards > 1 else cursor_start_cli
+        else:
+            stride_effective = None
+            cursor_start     = 0
 
         # Parse existing parameter spaces (for additivity)
         existing_df_paths = self.args.get("--existing") or []
@@ -1071,12 +1115,29 @@ class Run(AbstractCommand):
             else:
                 max_n_comb = budget
 
-            list_datasets = create_dataset(
+            list_datasets, qmc_meta = create_dataset(
                 data=yaml_data,
                 mode=mode,
                 max_n_comb=max_n_comb,
                 df_existing_params=existing_df,
+                cursor_start=cursor_start,
+                stride=stride_effective,
             )
+
+            if mode == "qmc" and qmc_meta is not None:
+                qmc_meta.update({
+                    "seed_zero" : int(yaml_data["parameters"]["seed_zero"]),
+                    "dim"       : len([k for k, v in yaml_data["parameters"].items() if isinstance(v, list)]),
+                    "param_keys": [k for k, v in yaml_data["parameters"].items() if isinstance(v, list)],
+                    "scramble"  : True,
+                    "shard_id"  : shard_id,
+                    "n_shards"  : n_shards,
+                    "budget"    : budget,
+                })
+                sidecar = join(path_to_batch, "sobol_design.json")
+                with open(sidecar, "w", encoding="utf-8") as fh:
+                    json.dump(qmc_meta, fh, indent=2)
+                print(f"[CMD] :: [INFO ] : Sobol design metadata written to {sidecar}", flush=True)
 
             n_datasets = len(list_datasets)
             n_cells = yaml_data["parameters"]["n_cells"]
