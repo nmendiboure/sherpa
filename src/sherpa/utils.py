@@ -3,32 +3,26 @@ Utility functions for genomic sequence analysis and simulation accessories tasks
 """
 from __future__ import annotations
 
-import copy
 import hashlib
 import math
 import os
 import shutil
 import subprocess
-import sys
 import tarfile
 import time
-from collections import defaultdict
 from os.path import isdir, isfile, join
 from typing import Dict, Tuple, List, Any, Optional, Iterable
 
 import re
 import numpy as np
 import pandas as pd
+import yaml
+from mpi4py import MPI
 
 _UID_DIR_RE = re.compile(r'^[0-9a-f]+$')
 
 def _is_uid_dir(name: str) -> bool:
     return bool(_UID_DIR_RE.match(name))
-import yaml
-from Bio import SeqIO
-from Bio.Seq import Seq
-from Bio.SeqRecord import SeqRecord
-from mpi4py import MPI
 
 # ============================================================================
 # MPI globals
@@ -111,19 +105,6 @@ MPL_CARLITO_FONT = {
     "pdf.fonttype": 42,
     "ps.fonttype": 42,
 }
-
-
-#  -- YAML flow style for lists --
-# Register a tiny wrapper to force inline "[a, b, c]" just for our param lists
-class _FlowList(list):
-    pass
-
-def _flowlist_representer(dumper, data):
-    # force inline [a, b, c] style for this specific list type
-    return dumper.represent_sequence('tag:yaml.org,2002:seq', data, flow_style=True)
-
-# IMPORTANT: register on SafeDumper (since we use safe_dump)
-yaml.SafeDumper.add_representer(_FlowList, _flowlist_representer)
 
 
 def apply_crosslink(arr2d: np.array, xc: int, n_cells)-> np.array:
@@ -215,67 +196,6 @@ def compress(folder: str, rm: bool = False):
           f"compressed to {folder}.tar.gz in {elapsed:.2f} s", flush=True)
 
 
-def create_next_yaml_from_surrogate(
-    surrogates_list: List[str],
-    yaml_template: Dict[str, Any],
-    df_params: pd.DataFrame,
-    output_path: str
-):
-    """
-    Build a new YAML parameter set from multiple surrogate files without overwriting
-    parameters from earlier surrogates.
-    """
-    full_params_keys = [c for c in df_params.columns if c in list(DF_PARAMS.index)]
-
-    # collect values across surrogate files
-    new_params_sets = defaultdict(list)
-
-    for surrogate in surrogates_list:
-        if not os.path.exists(surrogate):
-            raise FileNotFoundError(f"Surrogate file not found: {surrogate}")
-
-        df = pd.read_csv(surrogate, sep="\t")
-        if df.empty:
-            raise ValueError(f"Surrogate file is empty: {surrogate}")
-
-        for col in df.columns:
-            if col not in full_params_keys:
-                continue
-
-            values = df[col].tolist()
-            new_params_sets[col].extend(values)
-
-    # fill missing params from df_params[0]
-    for key in full_params_keys:
-        if not new_params_sets.get(key):  # missing or empty -> fallback
-            base_val = df_params[key].iloc[0]
-            if DF_PARAMS.loc[key, "type"] == "int":
-                new_params_sets[key] = [int(base_val)]
-            elif DF_PARAMS.loc[key, "type"] == "float":
-                new_params_sets[key] = [float(base_val)]
-            else:
-                raise ValueError(f"Unsupported parameter type for {key}: {DF_PARAMS.loc[key, "type"]}")
-
-
-    # build YAML without mutating the template
-    new_yaml = copy.deepcopy(yaml_template)
-    params_out = {}
-    for k in full_params_keys:
-        vals = new_params_sets[k]
-        if len(vals) == 1:
-            params_out[k] = int(vals[0]) if DF_PARAMS.loc[k, "type"] == "int" else float(vals[0])
-        else:
-            # _FlowList -> inline “[a, b, c]”
-            params_out[k] = _FlowList(
-                [int(v) if DF_PARAMS.loc[k, "type"]== "int" else float(v) for v in vals]
-            )
-
-    new_yaml["parameters"] = params_out
-
-    with open(output_path, "w", encoding="utf-8") as f:
-        # keep key order; ensure Unicode; do NOT force global flow style
-        yaml.safe_dump(new_yaml, f, sort_keys=False, allow_unicode=True, default_flow_style=None)
-
 def detect_changing_params(df_params: pd.DataFrame) -> Dict[str, List[float]]:
     """
     Detect parameters that actually vary in the design.
@@ -331,56 +251,6 @@ def discover_batch_dirs(bigpath: str) -> List[str]:
     return batch_dirs
 
 
-def extract_sub_batch(
-        batch_dir: str,
-        outdir: str,
-        size: int,
-        table: Optional[str] = None,
-        do_random: bool = False
-):
-
-    if not isdir(batch_dir):
-        raise NotADirectoryError(f"Batch directory not found: {batch_dir}")
-
-    original_df = pd.read_csv(join(batch_dir, "parameters_space.tsv"), sep="\t")
-    original_yaml = join(batch_dir, "config.yaml")
-
-    if table is not None:
-        if not isfile(table):
-            raise FileNotFoundError(f"Table file not found: {table}")
-        df = pd.read_csv(table, sep="\t")
-        if "uid" not in df.columns:
-            raise ValueError(f"Table file must contain a 'uid' column.")
-        uid_list = df["uid"].head(size).tolist()
-
-    elif do_random:
-        all_dirs = [entry.name for entry in os.scandir(batch_dir) if entry.is_dir() and _is_uid_dir(entry.name)]
-        if len(all_dirs) < size:
-            raise ValueError(f"Batch directory contains only {len(all_dirs)} simulations, cannot extract {size}.")
-        uid_list = list(np.random.choice(all_dirs, size=size, replace=False))
-
-    else:
-        all_dirs = [entry.name for entry in os.scandir(batch_dir) if entry.is_dir() and _is_uid_dir(entry.name)]
-        print(f"[UTL] :: [WARN ] : Taking the {size} first simulation directories")
-        if len(all_dirs) < size:
-            raise ValueError(f"Batch directory contains only {len(all_dirs)} simulations, cannot extract {size}.")
-        uid_list = sorted(all_dirs)[:size]
-
-    os.makedirs(outdir, exist_ok=True)
-    n_copied = 0
-    for uid in uid_list:
-        src_dir = join(batch_dir, str(uid))
-        dst_dir = join(outdir, str(uid))
-        shutil.copytree(src_dir, dst_dir)
-        n_copied += 1
-
-    sub_df = original_df[original_df["uid"].astype(str).isin([str(uid) for uid in uid_list])]
-    sub_df.to_csv(join(outdir, "parameters_space.tsv"), sep="\t", index=False)
-    shutil.copy(original_yaml, join(outdir, "config.yaml"))
-
-    print(f"[UTL] :: [DONE ] : Extracted {n_copied} simulations to {outdir}")
-
-
 def get_unique_hashuid(data: dict, size: int = 16, used: set = None) -> str:
     """Return a hex string UID of `size` characters derived from `data`.
 
@@ -407,78 +277,6 @@ def uid_to_seed_int(uid: str) -> int:
     [0, 2^32 - 1] that can be combined with seed_zero and cell_id.
     """
     return int(uid[:8], 16)
-
-
-def is_debug(debug_module_name: str = "pydevd") -> bool:
-    """
-    Check if the script is running in debug mode by checking for a module in sys.modules.
-
-    Parameters:
-    ----------
-    debug_module_name : str
-        Name of the module to check for in sys.modules (default: "pydevd").
-
-    Returns:
-    -------
-    bool
-        True if the debug module is loaded, False otherwise.
-    """
-    return any(debug_module_name in module for module in sys.modules)
-
-
-def mask_reverse_sequence(
-    fasta_file: str,
-    output_file: str,
-    seq: str,
-    target_chr: str = "chr2",
-    replacement_char: str = "N"
-) -> None:
-    """
-    Mask the reverse complement of a given sequence in a FASTA file with a replacement character.
-
-    Parameters:
-    ----------
-    fasta_file : str
-        Path to the input FASTA file.
-    output_file : str
-        Path to the output FASTA file.
-    seq : str
-        DNA sequence to search for (reverse complement will be used).
-    target_chr : str
-        ID of the chromosome to modify.
-    replacement_char : str
-        Character used to replace the matched region (default: "N").
-    """
-
-    reverse_seq = str(Seq(seq).reverse_complement())
-    replacement = replacement_char * len(seq)
-
-    if not os.path.exists(fasta_file):
-        raise FileNotFoundError(f"Input FASTA file not found: {fasta_file}")
-
-    modified_records = []
-    found = False
-
-    for record in SeqIO.parse(fasta_file, "fasta"):
-        if record.id == target_chr:
-            index = record.seq.find(reverse_seq)
-            if index != -1:
-                found = True
-                print(f"Found reverse complement in {record.id} at position {index}.")
-                new_seq = record.seq[:index] + Seq(replacement) + record.seq[index + len(seq):]
-                modified_records.append(SeqRecord(new_seq, id=record.id, description=""))
-            else:
-                print(f"Reverse complement not found in {record.id}.")
-                modified_records.append(record)
-        else:
-            modified_records.append(record)
-
-    if not found:
-        print("Warning: Reverse complement not found in any sequence.")
-
-    with open(output_file, "w", encoding="utf-8") as out:
-        SeqIO.write(modified_records, out, "fasta")
-        print(f"Modified FASTA written to: {output_file}")
 
 
 def merge_simulations(
@@ -639,29 +437,6 @@ def safe_uid_conversion(x):
         return int(float(str(x).replace(",", ".")))
     except Exception:
         return None
-
-
-def smooth_data(data: np.ndarray | list, width: int) -> np.ndarray:
-    """
-    Smooth 1D data using a moving average with a given window width.
-
-    Parameters:
-    ----------
-    data : np.ndarray or list
-        Input data to smooth.
-    width : int
-        Size of the moving average window.
-
-    Returns:
-    -------
-    np.ndarray
-        Smoothed data.
-    """
-    data = np.asarray(data)
-    if width <= 0:
-        raise ValueError("Window width must be positive.")
-    window = np.ones(width) / width
-    return np.convolve(data, window, mode='same')
 
 
 def write_extract_script(path: str) -> None:
