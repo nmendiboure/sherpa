@@ -1,12 +1,12 @@
 #!/bin/bash
-#SBATCH --job-name=genomatch_job                      # Job name
-#SBATCH --output=output_%j.log                        # Standard output log (%j is replaced with the jobID)
-#SBATCH --error=error_%j.log                          # Standard error log
+#SBATCH --job-name=sherpa_job
+#SBATCH --output=output_%j.log
+#SBATCH --error=error_%j.log
 #SBATCH --nodes=2
-#SBATCH --ntasks=92
+#SBATCH --ntasks=93
 #SBATCH --cpus-per-task=1
-#SBATCH --mem=96G
-#SBATCH --time=4-00:00:00
+#SBATCH --mem=100G
+#SBATCH --time=3-00:00:00
 #SBATCH --partition=hpc
 
 # Set home directory and data directories
@@ -22,14 +22,14 @@ export NUMEXPR_MAX_THREADS=1
 
 
 # Setup per-node TMPDIR
-NODE_TMPDIR=${TMPDIR:-/tmp}/genomatch_${SLURM_JOB_ID}
+NODE_TMPDIR=${TMPDIR:-/tmp}/sherpa_${SLURM_JOB_ID}
 mkdir -p $NODE_TMPDIR
 
 
 # Activate the conda environment
 CONDA_ROOT=/pbs/home/n/nmendiboure/miniforge3
 source $CONDA_ROOT/etc/profile.d/conda.sh
-conda activate genomatch_env
+conda activate sherpa_env
 
 # Log some useful information
 echo "Job started on $(hostname) at $(date)"
@@ -51,7 +51,7 @@ mpiexec --bind-to core --map-by core -n ${SLURM_NTASKS} python3 $MAINPY run \
 
 # Verify the exit status of the sherpa command
 if [ $? -ne 0 ]; then
-    echo "genomatch run command failed. Exiting."
+    echo "SHERPA run command failed. Exiting."
     exit 1
 fi
 
