@@ -99,12 +99,6 @@ class Simu:
         "ktrans_t",
 
         "mm_gap",
-        # Minimum filament size (nt) eligible for D-loop formation. Also
-        # the floor of the koff2 size-stability scaling.
-        "dloop_min_size",
-        # Characteristic 5' extent of the heteroduplex tract (nt). Encodes
-        # the Rdh54 roadblock density on the filament; fixed by ChIP.
-        "dloop_mean_spacing",
         "pcis_inf",
         "tau_open",          # min
         "presyn_time_avg",   # min, presynaptic complex onset
@@ -220,8 +214,6 @@ class Simu:
         self.tau_open: float        = float(params["tau_open"])
 
         self.mm_gap: int                  = int(params["mm_gap"])
-        self.dloop_min_size: int          = int(params["dloop_min_size"])
-        self.dloop_mean_spacing: float    = float(params["dloop_mean_spacing"])
         self.presyn_time_avg: float = float(params["presyn_time_avg"])
         self.presyn_time_sd: float  = float(params["presyn_time_sd"])
         self.jump_time_avg: float   = float(params["jump_time_avg"])

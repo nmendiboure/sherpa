@@ -473,9 +473,6 @@ def prepare_simulation_data(args):
     params["capture_every_min"] = capture_every * time_grid.dt_minutes
 
     kmer_spacing            = params["kmer_spacing"]
-    koff1_adj               = params["koff1_adj"]
-    dloop_min_size          = params["dloop_min_size"]
-    dloop_mean_spacing      = params["dloop_mean_spacing"]
     hic_epsilon             = params["hic_epsilon"]
 
     if RANK == 0:
@@ -511,9 +508,6 @@ def prepare_simulation_data(args):
         sequence=flt_sequence,
         ksize=ksize,
         kmer_spacing=kmer_spacing,
-        koff1_adj=koff1_adj,
-        dloop_min_size=dloop_min_size,
-        dloop_mean_spacing=dloop_mean_spacing,
         n_timepoints=n_timepoints,
         capture_every=capture_every,
     )

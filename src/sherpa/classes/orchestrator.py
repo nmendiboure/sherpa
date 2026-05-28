@@ -218,6 +218,15 @@ class SimulationsOrchestrator:
             start_time = None
 
         for dataset, uid in zip(self.list_datasets, self.list_hash):
+            # Bind per-dataset filament tables on every rank (each rank has its
+            # own filament copy after the initial bcast). Cheap; few KB.
+            dparams = dataset["parameters"]
+            self.filament.bind_dataset_params(
+                koff1_adj=dparams["koff1_adj"],
+                dloop_min_size=dparams["dloop_min_size"],
+                dloop_mean_spacing=dparams["dloop_mean_spacing"],
+            )
+
             if RANK == 0:
                 print(f"[ORC] :: [START] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] : "
                       f"Simulation {uid}", flush=True)
@@ -329,6 +338,9 @@ class SimulationsOrchestrator:
                       f"Simulation {uid} All Done. Took {elapsed2:.2f} s to complete all steps.", flush=True)
 
 
+    # ----------------------------------------------------------------------
+    # Parallelization on datasets
+    # ----------------------------------------------------------------------
     def _parallelize_on_datasets(self):
         """
         Distribute *datasets* across ranks and run all cells of each assigned dataset locally.
@@ -391,6 +403,13 @@ class SimulationsOrchestrator:
                             i = task
                             dataset = self.list_datasets[i]
                             uid     = self.list_hash[i]
+
+                            dparams = dataset["parameters"]
+                            self.filament.bind_dataset_params(
+                                koff1_adj=dparams["koff1_adj"],
+                                dloop_min_size=dparams["dloop_min_size"],
+                                dloop_mean_spacing=dparams["dloop_mean_spacing"],
+                            )
 
                             if self.path_to_tmp:
                                 print(f"[ORC] :: [INFO ] :: [RANK{RANK}] : Using TMP path: {self.path_to_tmp}", flush=True)
@@ -455,6 +474,13 @@ class SimulationsOrchestrator:
         start_time = time.time()
         self._verbose = True
         for dataset, uid in zip(self.list_datasets, self.list_hash):
+            dparams = dataset["parameters"]
+            self.filament.bind_dataset_params(
+                koff1_adj=dparams["koff1_adj"],
+                dloop_min_size=dparams["dloop_min_size"],
+                dloop_mean_spacing=dparams["dloop_mean_spacing"],
+            )
+
             print(f"[ORC] :: [START] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] :  Simulation {uid}", flush=True)
             simulation_dir = os.path.join(self.path_to_batch, f"{uid}")
             data_dirs = self._make_data_dirs(simulation_dir)
