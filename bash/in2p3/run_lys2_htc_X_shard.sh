@@ -18,6 +18,17 @@ set -euo pipefail
 : "${BUDGET_PER_SHARD:?BUDGET_PER_SHARD must be set}"
 : "${SLURM_ARRAY_TASK_ID:?Must be run as a SLURM job array}"
 
+# Optional chunk offset into the Sobol stream for continuation studies
+# (exported by submit_lys2_htc_X_array.sh). Defaults to 0 for a fresh study.
+CURSOR_OFFSET=${CURSOR_OFFSET:-0}
+
+# Optional explicit stride (Sobol points per shard), exported by the wrapper as
+# a power of 2. If unset, the code defaults to next_pow2(3 * BUDGET_PER_SHARD).
+STRIDE_ARG=""
+if [ -n "${STRIDE:-}" ]; then
+    STRIDE_ARG="--stride ${STRIDE}"
+fi
+
 SHARD_ID=$SLURM_ARRAY_TASK_ID
 BATCH_NAME=${STUDY_NAME}/shard_${SHARD_ID}
 
@@ -40,7 +51,7 @@ conda activate sherpa_env
 
 echo "[$(date)] Shard ${SHARD_ID}/$((N_SHARDS - 1)) on $(hostname)"
 echo "          BATCH_NAME=${BATCH_NAME}"
-echo "          BUDGET=${BUDGET_PER_SHARD}  ntasks=${SLURM_NTASKS}  TMP=${NODE_TMPDIR}"
+echo "          BUDGET=${BUDGET_PER_SHARD}  CURSOR_OFFSET=${CURSOR_OFFSET}  STRIDE=${STRIDE:-auto}  ntasks=${SLURM_NTASKS}  TMP=${NODE_TMPDIR}"
 
 mpiexec --bind-to core --map-by core -n "${SLURM_NTASKS}" python3 "$MAINPY" run \
         -f "$FASTA" \
@@ -54,8 +65,10 @@ mpiexec --bind-to core --map-by core -n "${SLURM_NTASKS}" python3 "$MAINPY" run 
         -P datasets \
         -C \
         -m qmc \
+        -c "$CURSOR_OFFSET" \
         --shard-id "$SHARD_ID" \
-        --n-shards "$N_SHARDS"
+        --n-shards "$N_SHARDS" \
+        $STRIDE_ARG
 
 if [ $? -ne 0 ]; then
     echo "[$(date)] Shard ${SHARD_ID} FAILED"
