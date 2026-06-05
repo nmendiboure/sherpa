@@ -673,63 +673,44 @@ class Kmerize(AbstractCommand):
 
 class Merge(AbstractCommand):
     """
-    Merge multiple batches of simulations into a single one to facilitate the sensitivity.
+    Merge multiple batches of simulations into a single analysis-ready directory.
+
+    Archives (<uid>.tar.gz) are NOT relocated and NOT extracted. A manifest.tsv records,
+    per uid, the absolute simulation path (= archive path minus '.tar.gz', i.e.
+    <leaf>/<uid>) plus provenance (shard / hpc layout, chunk, shard). The final
+    completed_datasets.tsv is the concatenation of every leaf's completed_datasets.tsv.
+
+    Leaf batches are auto-detected under each -b directory whatever the nesting depth
+    (flat HPC run, or shard_*/ sub-directories of a sliding-cursor QMC study), so the
+    same command works for both layouts. Downstream analysis reads each sim's stats
+    straight from its archive via the manifest -- no extraction step needed.
 
     Usage:
-        merge -O PATH (-b BATCH_DIRS... | -B BIGPATH)
+        merge -o OUTPUT -b BATCH_DIRS...
 
     Arguments:
-        -O PATH, --output PATH                      Path to the output directory where the merged
-                                                    simulations will be stored
+        -o OUTPUT, --output OUTPUT                   Output directory for the merged batch.
+                                                     Will hold completed_datasets.tsv,
+                                                     parameters_space.tsv, manifest.tsv,
+                                                     config.yaml and an analysis/ folder.
 
-    Options:
-        -b BATCH_DIRS..., --batch BATCH_DIRS...     Explicit list of batch directories to merge.
-
-        -B BIGPATH, --bigpath BIGPATH              Parent directory that contains multiple batch
-                                                   directories (each with a parameters_space.tsv).
-                                                   When provided, this option is favored over -b.
+        -b BATCH_DIRS..., --batch BATCH_DIRS...      One or more batch directories to merge
+                                                     (repeatable). Pass e.g. the three
+                                                     batch_qmc_* dirs; each is scanned
+                                                     recursively for its leaf batches.
     """
 
     def execute(self):
-        outdir = self.args["--output"]
+        outdir     = self.args["--output"]
         batch_dirs = self.args["--batch"]
-        bigpath = self.args["--bigpath"]
 
         if not outdir:
-            raise ValueError("You must provide an output directory with -O / --output.")
+            raise ValueError("You must provide an output directory with -o / --output.")
+        if not batch_dirs:
+            raise ValueError("You must provide at least one batch directory with -b / --batch.")
 
-        os.makedirs(outdir, exist_ok=True)
-
-        # --- Decide source of batch directories ---
-        if bigpath:
-            # If both are provided, bigpath wins, but we can be nice and warn.
-            if batch_dirs:
-                print("[INFO] --bigpath provided: ignoring explicit --batch list.")
-
-            batches_dir = ut.discover_batch_dirs(bigpath)
-            if len(batches_dir) < 2:
-                raise ValueError(
-                    f"Found only {len(batches_dir)} batch directory(ies) under {bigpath!r}. "
-                    "Expected at least two."
-                )
-
-        else:
-            # No bigpath, rely on explicit list
-            if not batch_dirs:
-                raise ValueError(
-                    "You must provide either an explicit list of batch directories with "
-                    "-b / --batch, or a parent directory with -B / --bigpath."
-                )
-
-            if len(batch_dirs) < 2:
-                raise ValueError("You must provide at least two batch directories to merge.")
-
-            # Normalize paths
-            batches_dir = [os.path.abspath(b) for b in batch_dirs]
-
-        # --- Do the merge ---
         ut.merge_simulations(
-            batches_list=batches_dir,
+            batch_roots=[os.path.abspath(b) for b in batch_dirs],
             output_dir=outdir,
         )
 

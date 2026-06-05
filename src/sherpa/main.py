@@ -28,6 +28,10 @@ The subcommands are:
                             This step is crucial for memoization (cache) to speed up the
                             search process main step.
 
+    merge                   Merge several batches/shards of simulations into a single
+                            analysis-ready directory: concatenated completed_datasets
+                            plus a manifest of absolute simulation paths + provenance.
+
     profile                 Profile one simulation of the homology search process.
 
     run                     Run the main homology search process simulation.
