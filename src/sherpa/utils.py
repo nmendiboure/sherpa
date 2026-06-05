@@ -4,6 +4,7 @@ Utility functions for genomic sequence analysis and simulation accessories tasks
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import os
 import shutil
@@ -215,40 +216,146 @@ def detect_changing_params(df_params: pd.DataFrame) -> Dict[str, List[float]]:
 
     return changing_params
 
-def discover_batch_dirs(bigpath: str) -> List[str]:
+# ----------------------------------------------------------------------------
+# Batch discovery & merge helpers
+# ----------------------------------------------------------------------------
+# Sliding-cursor QMC studies are laid out as
+#   <batch_root>/shard_<k>/{parameters_space.tsv, completed_datasets.tsv, <uid>.tar.gz}
+# while a plain HPC run keeps everything flat in the batch root:
+#   <batch_root>/{parameters_space.tsv, <uid>.tar.gz}
+# The helpers below auto-detect the nesting depth so a single merge works for
+# both, and record the layout (shard / hpc) as provenance.
+
+_SHARD_RE = re.compile(r'^shard[_-]?\d+$', re.IGNORECASE)
+_ARCHIVE_SUFFIXES = (".tar.gz", ".tgz")
+
+
+def _strip_archive_suffix(name: str) -> str:
+    """``<uid>.tar.gz`` -> ``<uid>`` (a plain name is returned unchanged)."""
+    for suf in _ARCHIVE_SUFFIXES:
+        if name.endswith(suf):
+            return name[: -len(suf)]
+    return name
+
+
+def discover_sim_leaves(root: str) -> List[Tuple[str, str]]:
     """
-    Discover batch directories inside a parent directory.
+    Walk ``root`` and return every *leaf batch* it contains, i.e. every directory
+    holding a ``parameters_space.tsv`` (next to which the ``<uid>.tar.gz`` archives
+    live). Layout-agnostic: it finds the leaves whatever the nesting depth, so it
+    transparently handles a flat HPC run (leaf == root) and a sharded QMC study
+    (``root/shard_k`` leaves), or any deeper nesting, with no special-casing.
 
-    A directory is considered a "batch" if it:
-      - is a direct subdirectory of `bigpath`, and
-      - contains a file named 'parameters_space.tsv'.
+    A leaf's subtree is pruned once found, so extracted ``<uid>/`` simulation
+    directories are never mistaken for leaves.
 
-    Returns a sorted list of absolute paths.
+    Returns a sorted list of ``(leaf_abspath, rel_path_from_root)``.
     """
-    bigpath = os.path.abspath(bigpath)
+    root = os.path.abspath(root)
+    if not os.path.isdir(root):
+        raise FileNotFoundError(f"Batch directory does not exist: {root!r}")
 
-    if not os.path.isdir(bigpath):
-        raise FileNotFoundError(f"Bigpath directory does not exist: {bigpath!r}")
+    leaves: List[Tuple[str, str]] = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        if "parameters_space.tsv" in filenames:
+            leaves.append((dirpath, os.path.relpath(dirpath, root)))
+            dirnames[:] = []  # leaf reached: do not descend into <uid>/ sim dirs
+            continue
+        dirnames[:] = [d for d in dirnames if not d.startswith(".")]
 
-    batch_dirs: List[str] = []
+    leaves.sort()
+    return leaves
 
-    with os.scandir(bigpath) as it:
+
+def _classify_provenance(root: str, rel: str) -> Dict[str, Any]:
+    """
+    Derive provenance for a leaf located at ``rel`` under ``root``.
+
+    layout:
+      - "hpc"    : the provided batch dir *is* the leaf (flat, no sub-nesting)
+      - "shard"  : the leaf sits under a ``shard_*`` directory (sliding-cursor QMC)
+      - "nested" : any other intermediate nesting (still fully recorded via src_rel)
+    """
+    chunk = os.path.basename(os.path.normpath(root))
+    if rel in (".", ""):
+        return {"layout": "hpc", "src_root": chunk, "src_rel": ".",
+                "chunk": chunk, "shard": "", "depth": 0}
+
+    parts = rel.split(os.sep)
+    shard = next((p for p in parts if _SHARD_RE.match(p)), "")
+    return {"layout": "shard" if shard else "nested", "src_root": chunk,
+            "src_rel": rel, "chunk": chunk, "shard": shard, "depth": len(parts)}
+
+
+def _find_one_yaml(leaf_dir: str) -> Optional[str]:
+    """First ``*.yaml`` file directly inside ``leaf_dir`` (the run config)."""
+    with os.scandir(leaf_dir) as it:
         for entry in it:
-            if not entry.is_dir():
-                continue
+            if entry.is_file() and entry.name.endswith(".yaml"):
+                return entry.path
+    return None
 
-            candidate = entry.path
-            params_file = os.path.join(candidate, "parameters_space.tsv")
 
-            if os.path.isfile(params_file):
-                batch_dirs.append(candidate)
+def _scan_leaf_sims(leaf_dir: str) -> Dict[str, Dict[str, Any]]:
+    """
+    Enumerate the simulations physically present in ``leaf_dir``, recognising both
+    compressed (``<uid>.tar.gz``) and already-extracted (``<uid>/``) forms.
 
-    batch_dirs.sort()
-    print(f"[INFO] Discovered {len(batch_dirs)} batch directory(ies) under {bigpath!r}.")
-    for d in batch_dirs:
-        print(f"       - {os.path.basename(d)}")
+    Returns ``{uid: {"archive_path", "sim_path", "extracted"}}`` where ``sim_path``
+    is always ``<leaf_dir>/<uid>`` (the archive path stripped of ``.tar.gz``),
+    valid whether or not the simulation is extracted yet.
+    """
+    sims: Dict[str, Dict[str, Any]] = {}
+    with os.scandir(leaf_dir) as it:
+        for entry in it:
+            name = entry.name
+            if entry.is_file() and name.endswith(_ARCHIVE_SUFFIXES):
+                uid = _strip_archive_suffix(name)
+                if not _is_uid_dir(uid):
+                    continue
+                rec = sims.setdefault(uid, {"archive_path": "", "sim_path": "", "extracted": False})
+                rec["archive_path"] = entry.path
+                rec["sim_path"] = os.path.join(leaf_dir, uid)
+            elif entry.is_dir() and _is_uid_dir(name):
+                rec = sims.setdefault(name, {"archive_path": "", "sim_path": "", "extracted": False})
+                rec["sim_path"] = entry.path
+                rec["extracted"] = True
+    return sims
 
-    return batch_dirs
+
+def _clean_uid_frame(df: pd.DataFrame) -> pd.DataFrame:
+    """Treat ``uid`` as an opaque hex string; drop rows whose uid is not hex.
+
+    NOTE: uids are 16-char hex (e.g. ``004b5290eef07934``). They must never be
+    coerced through int/float -- that silently mangles or nulls valid uids.
+    """
+    if "uid" not in df.columns:
+        raise KeyError("Expected a 'uid' column in the parameter table.")
+    df = df.copy()
+    df["uid"] = df["uid"].astype(str).str.strip()
+    mask = df["uid"].map(_is_uid_dir)
+    n_bad = int((~mask).sum())
+    if n_bad:
+        print(f"[UTL] :: [WARN ] : dropping {n_bad} row(s) with a non-hex uid")
+    return df[mask].reset_index(drop=True)
+
+
+def _concat_dedup(parts: List[pd.DataFrame]) -> pd.DataFrame:
+    """Concatenate per-leaf frames and de-duplicate by uid (keep first), sorted."""
+    parts = [p for p in parts if p is not None and not p.empty]
+    if not parts:
+        return pd.DataFrame()
+    df = pd.concat(parts, ignore_index=True)
+    df = df.drop_duplicates(subset="uid", keep="first")
+    return df.sort_values(by="uid").reset_index(drop=True)
+
+
+def _first_value(df: pd.DataFrame, col: str):
+    """First non-NA value of ``col``, or None if the column is absent/empty."""
+    if col in df.columns and len(df) > 0:
+        v = df[col].iloc[0]
+        return None if pd.isna(v) else v
+    return None
 
 
 def get_unique_hashuid(data: dict, size: int = 16, used: set = None) -> str:
@@ -280,122 +387,216 @@ def uid_to_seed_int(uid: str) -> int:
 
 
 def merge_simulations(
-        batches_list: List[str],
+        batch_roots: List[str],
         output_dir: str,
-        move_files: bool = False
-):
-    if len(batches_list) < 2:
-        raise ValueError(
-            f"merge_simulations expects at least two batch directories, "
-            f"got {len(batches_list)}."
-        )
+) -> Dict[str, Any]:
+    """
+    Merge several QMC / HPC batches into a single, analysis-ready directory
+    *without relocating* the (potentially tens of GB of) ``.tar.gz`` archives.
 
-    # Consistency checks
-    set_filaments       = set()
-    set_donors          = set()
-    set_n_timepoints    = set()
-    set_ksizes          = set()
-    set_binnings        = set()
-    list_yaml_data      = []
+    The simulations stay where they are; a ``manifest.tsv`` records, per uid, the
+    absolute ``sim_path`` (= archive path minus ``.tar.gz``, i.e. ``<leaf>/<uid>``,
+    valid whether the sim is extracted or not), the ``archive_path``, an
+    ``extracted`` flag and the provenance (layout shard/hpc, chunk, shard, source
+    rel-path). Leaf batches are auto-detected under each root whatever the nesting
+    depth.
 
-    df_merged = pd.DataFrame()
-    all_simu_path = set()
-    for batch in batches_list:
-        if not os.path.isdir(batch):
-            raise FileNotFoundError(f"Batch directory does not exist: {batch}")
+    Outputs written under ``output_dir``:
+      - ``completed_datasets.tsv`` : concatenation of every leaf's
+        ``completed_datasets.tsv`` (uid + parameters), de-duplicated by uid --
+        the ground-truth set of simulations that actually finished.
+      - ``parameters_space.tsv``   : concatenation of every leaf's full plan.
+      - ``manifest.tsv``           : uid -> absolute path + provenance (see above).
+      - ``config.yaml``            : lite config (filament / donors / plots).
+      - ``analysis/``              : empty dir reserved for downstream SA outputs.
+      - ``merge_report.json``      : counts, provenance breakdown, anomalies.
 
-        # --- One-pass scan ---
-        yaml_file = None
-        params_file = None
-        avail_uids = set()
+    Parameters
+    ----------
+    batch_roots : explicit batch directories to merge (e.g. the three
+        ``batch_qmc_*``). Each is recursively scanned for its leaf batches.
 
-        with os.scandir(batch) as it:
-            for entry in it:
-                name = entry.name
-                if entry.is_file():
-                    if name.endswith(".yaml") and yaml_file is None:
-                        yaml_file = entry.path
-                    elif name == "parameters_space.tsv" and params_file is None:
-                        params_file = entry.path
-                elif entry.is_dir() and _is_uid_dir(name):
-                    avail_uids.add(name)
+    The archives are neither relocated nor extracted: downstream analysis reads
+    each sim's artifacts straight from its ``<uid>.tar.gz`` via the manifest's
+    ``sim_path`` / ``archive_path``.
 
-        if not params_file:
-            raise FileNotFoundError(f"No parameters_space.tsv found in {batch}")
-        if not yaml_file:
-            raise FileNotFoundError(f"No .yaml configuration file found in {batch}")
+    Returns the merge report dict.
+    """
+    if not batch_roots:
+        raise ValueError("merge_simulations requires at least one batch directory.")
 
-        # --- Load and clean parameter file ---
-        df_params = pd.read_csv(params_file, sep='\t')
-        df_params['uid'] = df_params['uid'].apply(safe_uid_conversion)
-        df_params.dropna(subset=['uid'], inplace=True)
-        df_params['uid'] = df_params['uid'].astype(str)
+    batch_roots = [os.path.abspath(b) for b in batch_roots]
+    output_dir = os.path.abspath(output_dir)
+    os.makedirs(output_dir, exist_ok=True)
 
-        all_uids = set(df_params['uid'])
-        valid_uids = sorted(all_uids & avail_uids)
+    # ------------------------------------------------------------------
+    # 1) Discover leaf batches under every provided root (layout-agnostic)
+    # ------------------------------------------------------------------
+    leaves: List[Tuple[str, str, str]] = []  # (leaf_abspath, root_abspath, rel)
+    for root in batch_roots:
+        found = discover_sim_leaves(root)
+        if not found:
+            raise FileNotFoundError(
+                f"No 'parameters_space.tsv' found anywhere under {root!r}."
+            )
+        for leaf, rel in found:
+            leaves.append((leaf, root, rel))
+        print(f"[UTL] :: [INFO ] : {os.path.basename(root)}: {len(found)} leaf batch(es)")
 
-        # Track paths and timepoints
-        all_simu_path.update([os.path.join(batch, str(uid)) for uid in valid_uids])
-        set_n_timepoints.add(df_params['n_timepoints'].iloc[0])
-        set_binnings.add(df_params['binning'].iloc[0])
-        set_ksizes.add(df_params['ksize'].iloc[0])
+    # ------------------------------------------------------------------
+    # 2) Per leaf: read tables, enumerate present sims, gather provenance
+    # ------------------------------------------------------------------
+    df_completed_parts: List[pd.DataFrame] = []
+    df_params_parts:    List[pd.DataFrame] = []
+    manifest_rows:      List[Dict[str, Any]] = []
 
-        # Merge parameters
-        df_valid = df_params[df_params['uid'].isin(valid_uids)]
-        df_merged = pd.concat([df_merged, df_valid], ignore_index=True)
+    set_filaments, set_donors = set(), set()
+    set_ntp, set_ksize, set_binning, set_seed = set(), set(), set(), set()
+    list_yaml_data: List[dict] = []
+    layout_counts:  Dict[str, int] = {}
 
-        print(
-            f"[{os.path.basename(batch)}] Found {len(valid_uids)}/{len(all_uids)} simulations (missing {len(all_uids - avail_uids)})")
+    n_completed_missing_archive = 0
+    n_archive_not_in_completed  = 0
 
-        # --- Collect genomic metadata for consistency checks ---
-        with open(yaml_file, 'r', encoding='utf-8') as f:
+    for leaf, root, rel in leaves:
+        prov = _classify_provenance(root, rel)
+        layout_counts[prov["layout"]] = layout_counts.get(prov["layout"], 0) + 1
+
+        params_file    = os.path.join(leaf, "parameters_space.tsv")
+        completed_file = os.path.join(leaf, "completed_datasets.tsv")
+        yaml_file      = _find_one_yaml(leaf)
+        if yaml_file is None:
+            raise FileNotFoundError(f"No .yaml configuration file found in {leaf}")
+
+        df_params = _clean_uid_frame(pd.read_csv(params_file, sep="\t", dtype={"uid": str}))
+        if os.path.isfile(completed_file):
+            df_completed = _clean_uid_frame(pd.read_csv(completed_file, sep="\t", dtype={"uid": str}))
+        else:
+            df_completed = df_params.head(0)
+
+        df_params_parts.append(df_params)
+        df_completed_parts.append(df_completed)
+
+        # consistency metadata (from the always-populated plan)
+        for s, col in ((set_ntp, "n_timepoints"), (set_ksize, "ksize"),
+                       (set_binning, "binning"), (set_seed, "seed_zero")):
+            v = _first_value(df_params, col)
+            if v is not None:
+                s.add(int(v))
+
+        with open(yaml_file, "r", encoding="utf-8") as f:
             yaml_data = yaml.safe_load(f)
         list_yaml_data.append(yaml_data)
-
         set_filaments.add(yaml_data["filament"]["name"])
-        donors_string = ",".join([donor["name"] for donor in yaml_data["donors"]])
-        set_donors.add(str(donors_string))
+        set_donors.add(",".join(d["name"] for d in yaml_data["donors"]))
 
-    # --- Check consistency across batches ---
+        # physically-present sims -> manifest rows (absolute paths kept in memory)
+        present = _scan_leaf_sims(leaf)
+        completed_uids = set(df_completed["uid"]) if "uid" in df_completed.columns else set()
+        for uid, rec in present.items():
+            manifest_rows.append({
+                "uid": uid,
+                "sim_path": rec["sim_path"],
+                "archive_path": rec["archive_path"],
+                "extracted": rec["extracted"],
+                "in_completed": uid in completed_uids,
+                **prov,
+            })
+
+        present_uids = set(present.keys())
+        n_completed_missing_archive += len(completed_uids - present_uids)
+        n_archive_not_in_completed  += len(present_uids - completed_uids)
+
+        print(f"[UTL] :: [INFO ] : [{prov['src_root']}/{prov['src_rel']}] "
+              f"plan={len(df_params)} completed={len(df_completed)} "
+              f"present={len(present)} layout={prov['layout']}")
+
+    # ------------------------------------------------------------------
+    # 3) Cross-batch consistency checks
+    # ------------------------------------------------------------------
     if len(set_filaments) > 1:
         raise ValueError(f"Mismatch in filament names across batches: {set_filaments}")
     if len(set_donors) > 1:
         raise ValueError(f"Mismatch in donors across batches: {set_donors}")
-    if len(set_n_timepoints) > 1:
-        raise ValueError(f"Mismatch in number of timepoints across batches: {set_n_timepoints}")
-    if len(set_ksizes) > 1:
-        raise ValueError(f"Mismatch in k-mer size across batches: {set_ksizes}")
-    if len(set_binnings) > 1:
-        raise ValueError(f"Mismatch in binning methods across batches: {set_binnings}")
+    if len(set_ntp) > 1:
+        raise ValueError(f"Mismatch in n_timepoints across batches: {set_ntp}")
+    if len(set_ksize) > 1:
+        raise ValueError(f"Mismatch in k-mer size across batches: {set_ksize}")
+    if len(set_binning) > 1:
+        raise ValueError(f"Mismatch in binning across batches: {set_binning}")
+    if len(set_seed) > 1:
+        raise ValueError(
+            f"Mismatch in seed_zero across batches: {set_seed}. "
+            "QMC additivity requires a single shared seed_zero."
+        )
 
+    # ------------------------------------------------------------------
+    # 4) Concatenate + de-duplicate by uid (hex-safe)
+    # ------------------------------------------------------------------
+    df_completed = _concat_dedup(df_completed_parts)
+    df_params    = _concat_dedup(df_params_parts)
 
-    # --- Process to the merge of directories ---
-    for p_simu in all_simu_path:
-        simu_name = os.path.basename(p_simu)
-        dst_path = os.path.join(output_dir, simu_name)
+    df_manifest = pd.DataFrame(manifest_rows)
+    n_dup_manifest = 0
+    if not df_manifest.empty:
+        dup = df_manifest.duplicated(subset="uid", keep="first")
+        n_dup_manifest = int(dup.sum())
+        if n_dup_manifest:
+            print(f"[UTL] :: [WARN ] : {n_dup_manifest} duplicate uid(s) across leaves; "
+                  "keeping first.")
+        df_manifest = (df_manifest[~dup]
+                       .sort_values(by="uid")
+                       .reset_index(drop=True))
 
-        if os.path.exists(dst_path):
-            print(f"[SKIP] {simu_name} already exists in destination.")
-            continue
+    # ------------------------------------------------------------------
+    # 5) Write merged artifacts
+    # ------------------------------------------------------------------
+    os.makedirs(os.path.join(output_dir, "analysis"), exist_ok=True)
+    df_completed.to_csv(os.path.join(output_dir, "completed_datasets.tsv"), sep="\t", index=False)
+    df_params.to_csv(os.path.join(output_dir, "parameters_space.tsv"), sep="\t", index=False)
+    df_manifest.to_csv(os.path.join(output_dir, "manifest.tsv"), sep="\t", index=False)
 
-        if move_files:
-            shutil.move(p_simu, dst_path)
-        else:
-            shutil.copytree(p_simu, dst_path, dirs_exist_ok=True)
-
-    df_merged.sort_values(by="uid", inplace=True)
-    df_merged.reset_index(drop=True, inplace=True)
-    df_merged.to_csv(os.path.join(output_dir, "parameters_space.tsv"), sep='\t', index=False)
-
-    # --- Write YAML configuration ---
-    yaml_data = list_yaml_data[0]  # All batches should have the same configuration
-    lite_yaml_data = {
-        "filament"  : yaml_data["filament"],
-        "donors"    : yaml_data["donors"],
-        "plots"  : yaml_data["plots"],
+    base_yaml = list_yaml_data[0]
+    lite_yaml = {
+        "filament": base_yaml["filament"],
+        "donors":   base_yaml["donors"],
+        "plots":    base_yaml.get("plots", {}),
     }
-    with open(os.path.join(output_dir, "config.yaml"), 'w', encoding='utf-8') as f:
-        yaml.dump(lite_yaml_data, f, default_flow_style=False, sort_keys=False)
+    with open(os.path.join(output_dir, "config.yaml"), "w", encoding="utf-8") as f:
+        yaml.dump(lite_yaml, f, default_flow_style=False, sort_keys=False)
+
+    report = {
+        "batch_roots": batch_roots,
+        "output_dir": output_dir,
+        "n_leaves": len(leaves),
+        "layout_counts": layout_counts,
+        "n_completed": int(len(df_completed)),
+        "n_plan": int(len(df_params)),
+        "n_manifest_sims": int(len(df_manifest)),
+        "n_duplicate_uids_dropped": n_dup_manifest,
+        "n_completed_without_archive": int(n_completed_missing_archive),
+        "n_archive_not_in_completed": int(n_archive_not_in_completed),
+        "filament": next(iter(set_filaments), None),
+        "donors": next(iter(set_donors), None),
+        "seed_zero": next(iter(set_seed), None),
+        "ksize": next(iter(set_ksize), None),
+        "binning": next(iter(set_binning), None),
+        "n_timepoints": next(iter(set_ntp), None),
+    }
+    with open(os.path.join(output_dir, "merge_report.json"), "w", encoding="utf-8") as f:
+        json.dump(report, f, indent=2)
+
+    print("[UTL] :: [DONE ] : merge complete")
+    print(f"    leaves merged      : {len(leaves)}  {layout_counts}")
+    print(f"    completed (concat) : {len(df_completed)} unique uids")
+    print(f"    plan (concat)      : {len(df_params)} unique uids")
+    print(f"    manifest sims      : {len(df_manifest)}")
+    if n_completed_missing_archive:
+        print(f"    [WARN] completed w/o archive on disk : {n_completed_missing_archive}")
+    if n_archive_not_in_completed:
+        print(f"    [WARN] archives not in completed     : {n_archive_not_in_completed}")
+    print(f"    output dir         : {output_dir}")
+    return report
 
 
 def rmtree(path: str):
@@ -430,13 +631,6 @@ def rmtree(path: str):
     except Exception as e:
         # Catch any other unexpected errors.
         print(f"[UTL] :: [ERROR] :: [RANK{RANK}] : An unexpected error occurred: {e}", flush=True)
-
-
-def safe_uid_conversion(x):
-    try:
-        return int(float(str(x).replace(",", ".")))
-    except Exception:
-        return None
 
 
 def write_extract_script(path: str) -> None:
