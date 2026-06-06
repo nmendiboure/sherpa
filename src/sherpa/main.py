@@ -35,6 +35,21 @@ The subcommands are:
     extract                 Extract <uid>.tar.gz archives in place (-> <uid>/ dirs) so the
                             loader can read them from disk; removes the tars unless --keep-tar.
 
+    stats                   Build the per-simulation sensitivity table (parameters x ~138
+                            metrics) from a merged/extracted batch (streaming, low-RAM).
+
+    calibrate               Score every simulation against the experimental WT DLC + DLE
+                            curves (streaming) -> per-donor calibration score tables.
+
+    ecdf                    Quantitative ECDF analysis (cumulative recombination/dloop
+                            dynamics): univariate + bivariate figures (streaming).
+
+    infer                   Simulation-based inference on the calibration scores: Pareto
+                            front, ABC posterior + identifiability, active-learning next batch.
+
+    sensitivity             Quantitative sensitivity (emulator Sobol/Borgonovo + couplings)
+                            of the DLC+DLE calibration fit to the parameters.
+
     profile                 Profile one simulation of the homology search process.
 
     run                     Run the main homology search process simulation.

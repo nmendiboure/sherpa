@@ -8,9 +8,6 @@ import pandas as pd
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.preprocessing import MinMaxScaler
 
-# Project helper (kept for compatibility if you rely on it elsewhere)
-import sherpa.utils as utils
-
 
 # =============================================================================
 # Config (minimal, explicit)
@@ -346,7 +343,8 @@ def surrogate_suggest(
 
     # Score candidates
     Xcand01 = scaler.transform(Xcand[param_cols])
-    prob = clf.predict_proba(Xcand01)[:, 1]
+    proba = clf.predict_proba(Xcand01)
+    prob = proba[:, 1] if proba.shape[1] > 1 else np.full(Xcand01.shape[0], float(clf.classes_[0]))
     mu, sd = _trees_mean_std(reg, Xcand01)
 
     # LCB acquisition on log-score: lower is better
@@ -393,9 +391,5 @@ def surrogate_suggest(
     )
     out = out[keep_cols].copy()
     out = out.head(cfg.n_keep)
-
-    # As a last safety, cast types to your project conventions if needed
-    # (won't change values; they are already on-grid)
-    out[param_cols] = utils.cast_param_types(out[param_cols])
-
+    # values are already snapped to allowed_values, so no extra casting needed.
     return out

@@ -279,12 +279,12 @@ def _classify_provenance(root: str, rel: str) -> Dict[str, Any]:
     chunk = os.path.basename(os.path.normpath(root))
     if rel in (".", ""):
         return {"layout": "hpc", "src_root": chunk, "src_rel": ".",
-                "chunk": chunk, "shard": "", "depth": 0}
+                "chunk": chunk, "shard": ""}
 
     parts = rel.split(os.sep)
     shard = next((p for p in parts if _SHARD_RE.match(p)), "")
     return {"layout": "shard" if shard else "nested", "src_root": chunk,
-            "src_rel": rel, "chunk": chunk, "shard": shard, "depth": len(parts)}
+            "src_rel": rel, "chunk": chunk, "shard": shard}
 
 
 def _find_one_yaml(leaf_dir: str) -> Optional[str]:
@@ -392,21 +392,20 @@ def merge_simulations(
 ) -> Dict[str, Any]:
     """
     Merge several QMC / HPC batches into a single, analysis-ready directory
-    *without relocating* the (potentially tens of GB of) ``.tar.gz`` archives.
+    *without relocating* the simulations.
 
     The simulations stay where they are; a ``manifest.tsv`` records, per uid, the
-    absolute ``sim_path`` (= archive path minus ``.tar.gz``, i.e. ``<leaf>/<uid>``,
-    valid whether the sim is extracted or not), the ``archive_path``, an
-    ``extracted`` flag and the provenance (layout shard/hpc, chunk, shard, source
+    absolute ``sim_path`` of its extracted ``<uid>/`` directory (``<leaf>/<uid>``),
+    plus ``in_completed`` and the provenance (layout shard/hpc, chunk, shard, source
     rel-path). Leaf batches are auto-detected under each root whatever the nesting
-    depth.
+    depth. Run ``sherpa extract`` first -- the loader reads each sim from its dir.
 
     Outputs written under ``output_dir``:
       - ``completed_datasets.tsv`` : concatenation of every leaf's
         ``completed_datasets.tsv`` (uid + parameters), de-duplicated by uid --
         the ground-truth set of simulations that actually finished.
       - ``parameters_space.tsv``   : concatenation of every leaf's full plan.
-      - ``manifest.tsv``           : uid -> absolute path + provenance (see above).
+      - ``manifest.tsv``           : uid -> absolute sim_path + provenance (see above).
       - ``config.yaml``            : lite config (filament / donors / plots).
       - ``analysis/``              : empty dir reserved for downstream SA outputs.
       - ``merge_report.json``      : counts, provenance breakdown, anomalies.
@@ -415,10 +414,6 @@ def merge_simulations(
     ----------
     batch_roots : explicit batch directories to merge (e.g. the three
         ``batch_qmc_*``). Each is recursively scanned for its leaf batches.
-
-    The archives are neither relocated nor extracted: downstream analysis reads
-    each sim's artifacts straight from its ``<uid>.tar.gz`` via the manifest's
-    ``sim_path`` / ``archive_path``.
 
     Returns the merge report dict.
     """
@@ -455,8 +450,8 @@ def merge_simulations(
     list_yaml_data: List[dict] = []
     layout_counts:  Dict[str, int] = {}
 
-    n_completed_missing_archive = 0
-    n_archive_not_in_completed  = 0
+    n_completed_missing = 0
+    n_not_extracted     = 0
 
     for leaf, root, rel in leaves:
         prov = _classify_provenance(root, rel)
@@ -490,22 +485,21 @@ def merge_simulations(
         set_filaments.add(yaml_data["filament"]["name"])
         set_donors.add(",".join(d["name"] for d in yaml_data["donors"]))
 
-        # physically-present sims -> manifest rows (absolute paths kept in memory)
+        # discovered sims -> manifest rows (absolute <uid>/ dir kept in memory)
         present = _scan_leaf_sims(leaf)
         completed_uids = set(df_completed["uid"]) if "uid" in df_completed.columns else set()
         for uid, rec in present.items():
             manifest_rows.append({
                 "uid": uid,
                 "sim_path": rec["sim_path"],
-                "archive_path": rec["archive_path"],
-                "extracted": rec["extracted"],
                 "in_completed": uid in completed_uids,
                 **prov,
             })
+            if not rec["extracted"]:
+                n_not_extracted += 1
 
         present_uids = set(present.keys())
-        n_completed_missing_archive += len(completed_uids - present_uids)
-        n_archive_not_in_completed  += len(present_uids - completed_uids)
+        n_completed_missing += len(completed_uids - present_uids)
 
         print(f"[UTL] :: [INFO ] : [{prov['src_root']}/{prov['src_rel']}] "
               f"plan={len(df_params)} completed={len(df_completed)} "
@@ -574,8 +568,8 @@ def merge_simulations(
         "n_plan": int(len(df_params)),
         "n_manifest_sims": int(len(df_manifest)),
         "n_duplicate_uids_dropped": n_dup_manifest,
-        "n_completed_without_archive": int(n_completed_missing_archive),
-        "n_archive_not_in_completed": int(n_archive_not_in_completed),
+        "n_completed_missing": int(n_completed_missing),
+        "n_not_extracted": int(n_not_extracted),
         "filament": next(iter(set_filaments), None),
         "donors": next(iter(set_donors), None),
         "seed_zero": next(iter(set_seed), None),
@@ -591,10 +585,11 @@ def merge_simulations(
     print(f"    completed (concat) : {len(df_completed)} unique uids")
     print(f"    plan (concat)      : {len(df_params)} unique uids")
     print(f"    manifest sims      : {len(df_manifest)}")
-    if n_completed_missing_archive:
-        print(f"    [WARN] completed w/o archive on disk : {n_completed_missing_archive}")
-    if n_archive_not_in_completed:
-        print(f"    [WARN] archives not in completed     : {n_archive_not_in_completed}")
+    if n_completed_missing:
+        print(f"    [WARN] completed but absent on disk  : {n_completed_missing}")
+    if n_not_extracted:
+        print(f"    [WARN] not yet extracted ({n_not_extracted}) -- run `sherpa extract` first; "
+              "the loader reads <uid>/ dirs")
     print(f"    output dir         : {output_dir}")
     return report
 
