@@ -19,7 +19,6 @@ from numpy.lib.npyio import NpzFile
 from scipy.stats import qmc
 
 import sherpa.aggregate as ag
-import sherpa.analysis.compare as cp
 import sherpa.classes.donor as dn
 import sherpa.classes.filament as fl
 import sherpa.classes.genome as ge
@@ -675,15 +674,15 @@ class Merge(AbstractCommand):
     """
     Merge multiple batches of simulations into a single analysis-ready directory.
 
-    Archives (<uid>.tar.gz) are NOT relocated and NOT extracted. A manifest.tsv records,
-    per uid, the absolute simulation path (= archive path minus '.tar.gz', i.e.
-    <leaf>/<uid>) plus provenance (shard / hpc layout, chunk, shard). The final
-    completed_datasets.tsv is the concatenation of every leaf's completed_datasets.tsv.
+    Simulations are NOT relocated. A manifest.tsv records, per uid, the absolute
+    sim_path of its extracted <uid>/ directory plus provenance (shard / hpc layout,
+    chunk, shard). The final completed_datasets.tsv is the concatenation of every
+    leaf's completed_datasets.tsv.
 
+    Run `sherpa extract` first: the loader reads each sim from its <uid>/ directory.
     Leaf batches are auto-detected under each -b directory whatever the nesting depth
     (flat HPC run, or shard_*/ sub-directories of a sliding-cursor QMC study), so the
-    same command works for both layouts. Downstream analysis reads each sim's stats
-    straight from its archive via the manifest -- no extraction step needed.
+    same command works for both layouts.
 
     Usage:
         merge -o OUTPUT -b BATCH_DIRS...
@@ -1156,9 +1155,230 @@ class Compare(AbstractCommand):
     """
 
     def execute(self):
+        import sherpa.analysis.compare as cp
+
         batch_dir = self.args["--batch"]
         ut.check_if_exists(batch_dir )
 
         cp.run(batch_root_dir=batch_dir)
 
         pass
+
+class Stats(AbstractCommand):
+    """
+    Build the per-simulation sensitivity table (parameters x ~138 scalar metrics) for
+    a merged batch (with manifest.tsv) or a single extracted batch.
+
+    Streaming: each sim is loaded and reduced to its metrics in one pass, so only the
+    small per-sim records are kept -- low RAM, no pickle cache. Writes
+    <batch>/analysis/statistics/stats_summary.tsv (+ _lite). Idempotent: a re-run
+    reuses the existing summary unless --recompute.
+
+    Usage:
+        stats -b BATCH_DIR [-o OUTDIR] [-t THREADS] [--recompute]
+
+    Arguments:
+        -b BATCH_DIR, --batch BATCH_DIR     Merged dir (manifest.tsv) or an extracted batch dir.
+
+    Options:
+        -o OUTDIR, --output OUTDIR          Output dir for the tables. [default: None]
+
+        -t THREADS, --threads THREADS       Number of worker processes. [default: 8]
+
+        --recompute                         Recompute even if stats_summary.tsv already
+                                            covers every sim. [default: False]
+    """
+
+    def execute(self):
+        import sherpa.analysis.reduce.stats as st   # lazy: pulls matplotlib only when used
+
+        batch = self.args["--batch"]
+        ut.check_if_exists(batch)
+
+        outdir = self.args["--output"]
+        outdir = None if outdir in (None, "None") else outdir
+
+        st.main(
+            batch_dir=batch,
+            output_dir=outdir,
+            n_threads=int(self.args["--threads"]),
+            do_heatmaps=False,
+            recompute=bool(self.args["--recompute"]),
+        )
+
+class Calibrate(AbstractCommand):
+    """
+    Score every simulation against the experimental WT DLC + DLE curves (streaming):
+    a per-sim distance-to-WT, written as per-donor score tables under
+    <batch>/analysis/calibration/. Pareto + surrogate + active-learning come next.
+
+    Usage:
+        calibrate -b BATCH_DIR --dlc EXP_DLC --dle EXP_DLE [-o OUTDIR] [-t THREADS] [--recompute]
+
+    Arguments:
+        -b BATCH_DIR, --batch BATCH_DIR     Merged dir (manifest.tsv) or an extracted batch dir.
+
+        --dlc EXP_DLC                       Experimental DLC TSV (time_hour/time_frac/mean/sd).
+
+        --dle EXP_DLE                       Experimental DLE TSV (time_hour/time_frac/mean/sd).
+
+    Options:
+        -o OUTDIR, --output OUTDIR          Output dir. [default: None]
+
+        -t THREADS, --threads THREADS       Number of worker processes. [default: 8]
+
+        --recompute                         Recompute even if score tables exist. [default: False]
+    """
+
+    def execute(self):
+        import sherpa.analysis.reduce.distances as dist
+
+        batch = self.args["--batch"]
+        ut.check_if_exists(batch)
+        ut.check_if_exists(self.args["--dlc"])
+        ut.check_if_exists(self.args["--dle"])
+
+        outdir = self.args["--output"]
+        outdir = None if outdir in (None, "None") else outdir
+
+        dist.main(
+            batch_dir=batch,
+            exp_dlc=self.args["--dlc"],
+            exp_dle=self.args["--dle"],
+            output_dir=outdir,
+            n_threads=int(self.args["--threads"]),
+            recompute=bool(self.args["--recompute"]),
+        )
+
+class Ecdf(AbstractCommand):
+    """
+    Quantitative ECDF analysis of the cumulative recombination/D-loop dynamics: stream
+    each sim's ECDF curves (only the requested event keys are kept in RAM) and produce
+    univariate (population ECDFs binned by parameter) + bivariate (t-fraction heatmaps
+    over parameter pairs) figures under <batch>/analysis/ecdf/.
+
+    Usage:
+        ecdf -b BATCH_DIR [-d DONOR] [-o OUTDIR] [-t THREADS] [-f FORMAT]
+
+    Arguments:
+        -b BATCH_DIR, --batch BATCH_DIR     Merged dir (manifest.tsv) or an extracted batch dir.
+
+    Options:
+        -d DONOR, --donor DONOR             Donor name for the event keys (defaults to the
+                                            first configured donor). [default: None]
+
+        -o OUTDIR, --output OUTDIR          Output dir. [default: None]
+
+        -t THREADS, --threads THREADS       Number of worker processes. [default: 8]
+
+        -f FORMAT, --format FORMAT          Figure format. [default: png]
+    """
+
+    def execute(self):
+        import sherpa.analysis.reduce.ecdf as ecdf
+
+        batch = self.args["--batch"]
+        ut.check_if_exists(batch)
+
+        donor = self.args["--donor"]
+        donor = None if donor in (None, "None") else donor
+        outdir = self.args["--output"]
+        outdir = None if outdir in (None, "None") else outdir
+
+        ecdf.main(
+            batch_dir=batch,
+            output_dir=outdir,
+            donor=donor,
+            n_threads=int(self.args["--threads"]),
+            plot_format=self.args["--format"],
+        )
+
+class Infer(AbstractCommand):
+    """
+    Simulation-based inference on the calibration scores: Pareto front (DLC vs DLE),
+    ABC approximate posterior + per-parameter identifiability, and an active-learning
+    next-batch suggestion (dual-head RF surrogate, with CV R^2 reported). Outputs under
+    <batch>/analysis/inference/. Run `sherpa calibrate` first.
+
+    Usage:
+        infer -b BATCH_DIR [-o OUTDIR] [--dlc EXP_DLC] [--dle EXP_DLE] [--accept-frac FRAC] [--n-keep N] [-t THREADS]
+
+    Arguments:
+        -b BATCH_DIR, --batch BATCH_DIR     Merged dir (manifest.tsv) or an extracted batch dir.
+
+    Options:
+        -o OUTDIR, --output OUTDIR          Output dir. [default: None]
+
+        --dlc EXP_DLC                       Experimental DLC TSV; with --dle, also draws the
+                                            posterior-predictive figure. [default: None]
+
+        --dle EXP_DLE                       Experimental DLE TSV. [default: None]
+
+        --accept-frac FRAC                  ABC acceptance fraction (top-x of combined distance).
+                                            [default: 0.05]
+
+        --n-keep N                          Number of next-batch suggestions. [default: 50]
+
+        -t THREADS, --threads THREADS       RF jobs (-1 = all cores). [default: -1]
+    """
+
+    def execute(self):
+        import sherpa.analysis.inference.pareto as pareto
+        import sherpa.analysis.inference.abc as abc
+        import sherpa.analysis.inference.active as active
+
+        batch = self.args["--batch"]
+        ut.check_if_exists(batch)
+        outdir = self.args["--output"]
+        outdir = None if outdir in (None, "None") else outdir
+
+        pareto.main(batch, output_dir=outdir)
+        abc.main(batch, output_dir=outdir, accept_frac=float(self.args["--accept-frac"]))
+        active.main(batch, output_dir=outdir, n_keep=int(self.args["--n-keep"]),
+                    n_threads=int(self.args["--threads"]))
+
+        import sherpa.analysis.identifiability.sloppy as sloppy
+        import sherpa.analysis.figures.phase_diagram as phase
+        sloppy.main(batch, output_dir=outdir)
+        phase.main(batch, output_dir=outdir)
+
+        dlc, dle = self.args["--dlc"], self.args["--dle"]
+        if dlc not in (None, "None") and dle not in (None, "None"):
+            import sherpa.analysis.figures.predictive as ppc
+            ppc.main(batch, exp_dlc=dlc, exp_dle=dle, output_dir=outdir)
+
+class Sensitivity(AbstractCommand):
+    """
+    Quantitative sensitivity of the DLC+DLE calibration fit to the parameters: a CV-validated
+    RF emulator -> Sobol S1/ST + 2-way interactions, Borgonovo delta and RF permutation
+    importance, plus the encoded structural couplings (ratios + the D-loop-size floor).
+    Outputs under <batch>/analysis/sensitivity/ (+ a sensitivity figure). Run `sherpa calibrate` first.
+
+    Usage:
+        sensitivity -b BATCH_DIR [-o OUTDIR] [--n-sobol N] [-t THREADS]
+
+    Arguments:
+        -b BATCH_DIR, --batch BATCH_DIR     Merged dir (manifest.tsv) or an extracted batch dir.
+
+    Options:
+        -o OUTDIR, --output OUTDIR          Output dir. [default: None]
+
+        --n-sobol N                         Saltelli base sample size (power of 2). [default: 4096]
+
+        -t THREADS, --threads THREADS       RF jobs (-1 = all cores). [default: -1]
+    """
+
+    def execute(self):
+        import sherpa.analysis.sensitivity.variance as variance
+        import sherpa.analysis.sensitivity.couplings as couplings
+        import sherpa.analysis.sensitivity.predict as predict
+
+        batch = self.args["--batch"]
+        ut.check_if_exists(batch)
+        outdir = self.args["--output"]
+        outdir = None if outdir in (None, "None") else outdir
+        nthr = int(self.args["--threads"])
+
+        variance.main(batch, output_dir=outdir, n_sobol=int(self.args["--n-sobol"]), n_threads=nthr)
+        couplings.main(batch, output_dir=outdir, n_threads=nthr)
+        predict.main(batch, n_threads=nthr)

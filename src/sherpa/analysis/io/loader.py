@@ -1,0 +1,152 @@
+"""Per-simulation reader. One sim = one extracted <uid>/ dir; we read only the
+`what` artifacts (stats/dloops/ecdf/dlc) as bytes and parse them, so nothing big
+ever stays around. The old all-sims loaders + pickle cache are gone on purpose --
+streaming (engine.mapreduce) replaces them."""
+from __future__ import annotations
+
+import io
+import os
+import re
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Sequence, Tuple, Literal
+
+import numpy as np
+import pandas as pd
+
+ResourceKind = Literal["dlc", "ecdf", "stats", "dloops"]
+
+_AGGR = "records/aggregated"
+
+
+@dataclass
+class SimulationData:
+    uid: str
+    dlc: Optional[Dict[str, Dict[int, np.ndarray]]] = None
+    ecdf: Optional[Dict[str, np.ndarray]] = None
+    stats: Optional[pd.DataFrame] = None
+    dloops: Optional[pd.DataFrame] = None
+    missing: Tuple[str, ...] = ()
+    error: Optional[str] = None
+
+    @property
+    def ok(self) -> bool:
+        return self.error is None and not self.missing
+
+
+def _resource_suffix_map(filament: str, donors, requested: set) -> Dict[str, str]:
+    """Resource key -> member path under <uid>/records/aggregated/ (per-donor for dlc)."""
+    smap: Dict[str, str] = {}
+    if "stats" in requested:
+        smap["stats"] = f"{_AGGR}/{filament}_summary_stats.tsv"
+    if "dloops" in requested:
+        smap["dloops"] = f"{_AGGR}/{filament}_dloops.tsv"
+    if "ecdf" in requested:
+        smap["ecdf"] = f"{_AGGR}/{filament}_ecdf_aggr.npz"
+    if "dlc" in requested:
+        for d in (donors or []):
+            smap[f"dlc:{d}"] = f"{_AGGR}/{filament}_{d}_dlc_crosslinked_aggr.npz"
+    return smap
+
+
+def _blobs_from_dir(sim_dir: str, suffixes: Sequence[str]) -> Dict[str, bytes]:
+    blobs: Dict[str, bytes] = {}
+    for suf in suffixes:
+        path = os.path.join(sim_dir, suf)
+        if os.path.isfile(path):
+            with open(path, "rb") as fh:
+                blobs[suf] = fh.read()
+    return blobs
+
+
+def _parse_blobs(uid, blobs, smap, requested, donors, strict) -> SimulationData:
+    data = SimulationData(uid=uid)
+    if "dlc" in requested and donors is None:
+        data.error = "dlc requested but 'donors' is None"
+        return data
+
+    missing: List[str] = []
+    try:
+        if "stats" in requested:
+            b = blobs.get(smap["stats"])
+            if b is None:
+                missing.append(smap["stats"])
+            else:
+                data.stats = pd.read_csv(io.BytesIO(b), sep="\t", index_col=0)
+
+        if "dloops" in requested:
+            b = blobs.get(smap["dloops"])
+            if b is None:
+                missing.append(smap["dloops"])
+            else:
+                data.dloops = pd.read_csv(io.BytesIO(b), sep="\t")
+
+        if "ecdf" in requested:
+            b = blobs.get(smap["ecdf"])
+            if b is None:
+                missing.append(smap["ecdf"])
+            else:
+                with np.load(io.BytesIO(b)) as npz:
+                    data.ecdf = {k: npz[k] for k in npz.files}
+
+        if "dlc" in requested:
+            dlc: Dict[str, Dict[int, np.ndarray]] = {}
+            for d in (donors or []):
+                suf = smap.get(f"dlc:{d}", "")
+                b = blobs.get(suf)
+                if b is None:
+                    missing.append(suf or f"dlc:{d}")
+                    continue
+                with np.load(io.BytesIO(b)) as npz:
+                    cache: Dict[int, np.ndarray] = {}
+                    for key in npz.files:
+                        try:
+                            t = int(key.split(".")[0][3:])
+                        except (ValueError, IndexError):
+                            continue
+                        cache[t] = npz[key]
+                dlc[d] = cache
+            data.dlc = dlc
+
+        data.missing = tuple(missing)
+        if strict and missing:
+            data.error = f"missing required file(s): {missing}"
+        return data
+    except Exception as e:  # noqa: BLE001
+        data.error = f"{type(e).__name__}: {e}"
+        return data
+
+
+def load_simulation(uid, batch_dir, filament, donors=None, what=None, strict=True) -> SimulationData:
+    """Load one sim's `what` (subset of {dlc,ecdf,stats,dloops}; all four if None)
+    from its <uid>/ dir under batch_dir."""
+    requested = set(what) if what is not None else {"dlc", "ecdf", "stats", "dloops"}
+    sim_dir = os.path.join(str(batch_dir), str(uid))
+    smap = _resource_suffix_map(filament, donors, requested)
+    try:
+        blobs = _blobs_from_dir(sim_dir, list(smap.values()))
+    except Exception as e:  # noqa: BLE001
+        d = SimulationData(uid=uid)
+        d.error = f"{type(e).__name__}: {e}"
+        return d
+    return _parse_blobs(uid, blobs, smap, requested, donors, strict)
+
+
+def scan_batch_dir(batch_dir) -> Tuple[str, str, List[str]]:
+    """Single (non-merged) extracted batch: locate parameters_space.tsv, the yaml
+    config, and the <uid>/ sim dirs."""
+    params_path = yaml_path = None
+    avail: List[str] = []
+    with os.scandir(batch_dir) as it:
+        for e in it:
+            if e.is_file():
+                if e.name == "parameters_space.tsv":
+                    params_path = e.path
+                elif e.name.endswith(".yaml") and yaml_path is None:
+                    yaml_path = e.path
+            elif e.is_dir() and re.fullmatch(r"[0-9a-f]+", e.name):
+                avail.append(e.name)
+    if not params_path:
+        raise FileNotFoundError(f"No parameters_space.tsv in {batch_dir}")
+    if not yaml_path:
+        raise FileNotFoundError(f"No .yaml config in {batch_dir}")
+    return params_path, yaml_path, avail
