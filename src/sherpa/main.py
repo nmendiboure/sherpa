@@ -32,6 +32,9 @@ The subcommands are:
                             analysis-ready directory: concatenated completed_datasets
                             plus a manifest of absolute simulation paths + provenance.
 
+    extract                 Extract <uid>.tar.gz archives in place (-> <uid>/ dirs) so the
+                            loader can read them from disk; removes the tars unless --keep-tar.
+
     profile                 Profile one simulation of the homology search process.
 
     run                     Run the main homology search process simulation.
