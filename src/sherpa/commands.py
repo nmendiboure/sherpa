@@ -1141,29 +1141,6 @@ class Run(AbstractCommand):
 
         orchestrator.run()
 
-class Compare(AbstractCommand):
-    """
-    Compare the k-mer composition of different genomic variants of a filament sequence.
-
-    Usage:
-        compare -B BATCH_DIR
-
-    Arguments:
-
-        -B BATCH_DIR, --batch BATCH_DIR         Path to the batch directory containing all the simulations
-
-    """
-
-    def execute(self):
-        import sherpa.analysis.compare as cp
-
-        batch_dir = self.args["--batch"]
-        ut.check_if_exists(batch_dir )
-
-        cp.run(batch_root_dir=batch_dir)
-
-        pass
-
 class Stats(AbstractCommand):
     """
     Build the per-simulation sensitivity table (parameters x ~138 scalar metrics) for
