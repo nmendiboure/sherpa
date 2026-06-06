@@ -714,6 +714,52 @@ class Merge(AbstractCommand):
             output_dir=outdir,
         )
 
+class Extract(AbstractCommand):
+    """
+    Extract <uid>.tar.gz simulation archives in place, each into a sibling <uid>/
+    directory (<leaf>/<uid>/records/...), so the loader can read them straight from
+    disk without going through the archive.
+
+    Leaf batches are auto-detected under each -b directory whatever the nesting depth
+    (flat HPC run, or shard_*/ sub-directories), exactly like `merge`. Extraction is
+    idempotent (already-extracted sims are skipped) and parallel.
+
+    WARNING: by default each .tar.gz is REMOVED once it has extracted successfully
+    (per-archive, only on success). Pass --keep-tar to keep the archives.
+
+    Usage:
+        extract -b BATCH_DIRS... [--keep-tar] [--workers WORKERS]
+
+    Arguments:
+        -b BATCH_DIRS..., --batch BATCH_DIRS...      One or more batch directories to scan
+                                                     for archives (repeatable). Pass e.g.
+                                                     the three batch_qmc_* dirs.
+
+    Options:
+        --keep-tar                                   Keep each <uid>.tar.gz after extraction.
+                                                     By default archives are deleted on
+                                                     successful extraction. [default: False]
+
+        --workers WORKERS                            Process-pool size for parallel extraction.
+                                                     [default: None]
+    """
+
+    def execute(self):
+        batch_dirs = self.args["--batch"]
+        keep_tar   = bool(self.args["--keep-tar"])
+
+        raw_workers = self.args.get("--workers")
+        workers = None if raw_workers in (None, "None") else int(raw_workers)
+
+        if not batch_dirs:
+            raise ValueError("You must provide at least one batch directory with -b / --batch.")
+
+        ut.extract_simulations(
+            batch_roots=[os.path.abspath(b) for b in batch_dirs],
+            keep_tar=keep_tar,
+            workers=workers,
+        )
+
 class Profile(AbstractCommand):
     """
     Profile one simulation.
