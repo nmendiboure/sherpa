@@ -361,10 +361,13 @@ def process_single_uid(
     rec["global__recomb__cellpos_rate__raw__logit"]             = safe_logit(rec["global__recomb__cellpos_rate__raw__rate"], eps=eps_cells)
     rec["global__recomb__cellpos_rate__cond_dloop__rate"]       = clip01(safe_div(float(n_rec_pos_cells), float(n_dloop_pos_cells)))
 
-    delta_t_rec_1dlp = t_rec_arr[mask_rec_pos] - t_1st_dloop_arr[mask_rec_pos]
-    rec["global__time__delta_recomb-1st_dloop__cell__median"]  = safe_median(delta_t_rec_1dlp)
-    rec["global__time__delta_recomb-1st_dloop__cell__q10"]     = safe_q(delta_t_rec_1dlp, 0.10)
-    rec["global__time__delta_recomb-1st_dloop__cell__q90"]     = safe_q(delta_t_rec_1dlp, 0.90)
+    # delta needs t_recombination and t_1st_dloop aligned to the cell axis; if a row is
+    # missing/short, leave these absent (-> NaN) rather than crash (and drop) the whole sim.
+    if same_len_rec and t_1st_dloop_arr.size == n_dloop_arr.size:
+        delta_t_rec_1dlp = t_rec_arr[mask_rec_pos] - t_1st_dloop_arr[mask_rec_pos]
+        rec["global__time__delta_recomb-1st_dloop__cell__median"]  = safe_median(delta_t_rec_1dlp)
+        rec["global__time__delta_recomb-1st_dloop__cell__q10"]     = safe_q(delta_t_rec_1dlp, 0.10)
+        rec["global__time__delta_recomb-1st_dloop__cell__q90"]     = safe_q(delta_t_rec_1dlp, 0.90)
 
     # ---------------- Recombination (cell-level): hom/het and per-donor splits ----------------
     recomb_donor_row = (
@@ -372,7 +375,7 @@ def process_single_uid(
         if (df_cell_stats is not None and "recomb_donor" in df_cell_stats.index)
         else None
     )
-    if recomb_donor_row is not None and mask_rec_pos.size == n_dloop_arr.size:
+    if recomb_donor_row is not None and same_len_rec:
         rec_donor_arr = recomb_donor_row.astype(str).to_numpy()
 
         # Convention: donor == "H" means heterologous recombination
@@ -386,19 +389,21 @@ def process_single_uid(
         rec["het__recomb__cellpos_rate__raw__logit"]            = safe_logit(rec["het__recomb__cellpos_rate__raw__rate"], eps=eps_cells)
         rec["het__recomb__cellpos_rate__cond_dloop__rate"]      = clip01(safe_div(n_rec_het_cells, n_dloop_pos_cells))
 
-        delta_t_het_rec_1dlp = t_rec_arr[mask_rec_het] - t_1st_het_dloop_arr[mask_rec_het]
-        rec["het__time__delta_recomb-1st_dloop__cell__median"] = safe_median(delta_t_het_rec_1dlp)
-        rec["het__time__delta_recomb-1st_dloop__cell__q10"]    = safe_q(delta_t_het_rec_1dlp, 0.10)
-        rec["het__time__delta_recomb-1st_dloop__cell__q90"]    = safe_q(delta_t_het_rec_1dlp, 0.90)
+        if t_1st_het_dloop_arr.size == n_dloop_arr.size:
+            delta_t_het_rec_1dlp = t_rec_arr[mask_rec_het] - t_1st_het_dloop_arr[mask_rec_het]
+            rec["het__time__delta_recomb-1st_dloop__cell__median"] = safe_median(delta_t_het_rec_1dlp)
+            rec["het__time__delta_recomb-1st_dloop__cell__q10"]    = safe_q(delta_t_het_rec_1dlp, 0.10)
+            rec["het__time__delta_recomb-1st_dloop__cell__q90"]    = safe_q(delta_t_het_rec_1dlp, 0.90)
 
         rec["hom__recomb__cellpos_rate__raw__rate"]             = safe_rate(n_rec_hom_cells, n_cells)
         rec["hom__recomb__cellpos_rate__raw__logit"]            = safe_logit(rec["hom__recomb__cellpos_rate__raw__rate"], eps=eps_cells)
         rec["hom__recomb__cellpos_rate__cond_dloop__rate"]      = clip01(safe_div(n_rec_hom_cells, n_dloop_pos_cells))
 
-        delta_t_hom_rec_1dlp = t_rec_arr[mask_rec_hom] - t_1st_hom_dloop_arr[mask_rec_hom]
-        rec["hom__time__delta_recomb-1st_dloop__cell__median"] = safe_median(delta_t_hom_rec_1dlp)
-        rec["hom__time__delta_recomb-1st_dloop__cell__q10"]    = safe_q(delta_t_hom_rec_1dlp, 0.10)
-        rec["hom__time__delta_recomb-1st_dloop__cell__q90"]    = safe_q(delta_t_hom_rec_1dlp, 0.90)
+        if t_1st_hom_dloop_arr.size == n_dloop_arr.size:
+            delta_t_hom_rec_1dlp = t_rec_arr[mask_rec_hom] - t_1st_hom_dloop_arr[mask_rec_hom]
+            rec["hom__time__delta_recomb-1st_dloop__cell__median"] = safe_median(delta_t_hom_rec_1dlp)
+            rec["hom__time__delta_recomb-1st_dloop__cell__q10"]    = safe_q(delta_t_hom_rec_1dlp, 0.10)
+            rec["hom__time__delta_recomb-1st_dloop__cell__q90"]    = safe_q(delta_t_hom_rec_1dlp, 0.90)
 
         # Per-donor recombination rates (+ conditional on donor-specific D-loop-positive cells)
         for d in donors:
@@ -411,10 +416,11 @@ def process_single_uid(
             rec[f"{sc}__recomb__cellpos_rate__raw__rate"]  = safe_rate(n_rec_d_cells, n_cells)
             rec[f"{sc}__recomb__cellpos_rate__raw__logit"] = safe_logit(rec[f"{sc}__recomb__cellpos_rate__raw__rate"], eps=eps_cells)
 
-            delta_t_d_rec_1dlp = t_rec_arr[mask_rec_d] - t_1st_dloop_arr[mask_rec_d]
-            rec[f"{sc}__time__delta_recomb-1st_dloop__cell__median"] = safe_median(delta_t_d_rec_1dlp)
-            rec[f"{sc}__time__delta_recomb-1st_dloop__cell__q10"]    = safe_q(delta_t_d_rec_1dlp, 0.10)
-            rec[f"{sc}__time__delta_recomb-1st_dloop__cell__q90"]    = safe_q(delta_t_d_rec_1dlp, 0.90)
+            if t_1st_dloop_arr.size == n_dloop_arr.size:
+                delta_t_d_rec_1dlp = t_rec_arr[mask_rec_d] - t_1st_dloop_arr[mask_rec_d]
+                rec[f"{sc}__time__delta_recomb-1st_dloop__cell__median"] = safe_median(delta_t_d_rec_1dlp)
+                rec[f"{sc}__time__delta_recomb-1st_dloop__cell__q10"]    = safe_q(delta_t_d_rec_1dlp, 0.10)
+                rec[f"{sc}__time__delta_recomb-1st_dloop__cell__q90"]    = safe_q(delta_t_d_rec_1dlp, 0.90)
 
             dn_arr = row_or_empty(df_cell_stats, f"{d_str}_n_dloops")
             if dn_arr.size == n_dloop_arr.size:
@@ -616,7 +622,7 @@ def process_single_uid(
                     rec[f"{d_key}__dloop__size__event__median"] = safe_median(size_d_evt)
                     rec[f"{d_key}__dloop__size__event__q10"] = safe_q(size_d_evt, 0.10)
                     rec[f"{d_key}__dloop__size__event__q90"] = safe_q(size_d_evt, 0.90)
-                    rec[f"{d_key}__dloop__size__excess_min_event__median"] = rec[f"{d_key}__dloop__size__event__median"] - base_min
+                    rec[f"{d_key}__dloop__size__excess_min_event__median"] = max(rec[f"{d_key}__dloop__size__event__median"] - base_min, 0.0)
 
                     size_d_f = size_d_evt[np.isfinite(size_d_evt)]
                     bp_d = float(np.nansum(size_d_f)) if size_d_f.size > 0 else float("nan")

@@ -63,6 +63,9 @@ def main(batch_dir, *, output_dir=None, calib_dir=None, n_sobol=4096, n_threads=
         r2 = float(np.mean(cross_val_score(rf, X, y, cv=5, scoring="r2")))
         rf.fit(X, y)
         print(f"[SENS] {donor}: emulator CV R^2 = {r2:.3f} on {len(df)} sims", flush=True)
+        if r2 < 0.5:
+            print(f"[SENS] {donor}: WARNING CV R^2 < 0.5 -- the Sobol/Borgonovo indices below "
+                  f"reflect a poor emulator and should not be trusted.", flush=True)
 
         # --- Sobol via emulator: Saltelli on [0,1]^d, snap to each param's grid levels ---
         problem = {"num_vars": d, "names": changing, "bounds": [[0.0, 1.0]] * d}
@@ -83,6 +86,7 @@ def main(batch_dir, *, output_dir=None, calib_dir=None, n_sobol=4096, n_threads=
             "param": changing, "S1": Si["S1"], "ST": Si["ST"],
             "interaction_ST_minus_S1": np.asarray(Si["ST"]) - np.asarray(Si["S1"]),
             "borgonovo_delta": De["delta"], "rf_perm_importance": pi.importances_mean,
+            "emulator_cv_r2": r2,
         }).sort_values("ST", ascending=False).reset_index(drop=True)
         res.to_csv(out / f"sensitivity_{donor}.tsv", sep="\t", index=False)
         print(res.to_string(index=False), flush=True)
@@ -91,8 +95,9 @@ def main(batch_dir, *, output_dir=None, calib_dir=None, n_sobol=4096, n_threads=
         S2 = np.asarray(Si["S2"])
         pairs = [{"param_a": changing[i], "param_b": changing[j], "S2": float(S2[i, j])}
                  for i in range(d) for j in range(i + 1, d) if np.isfinite(S2[i, j])]
-        pd.DataFrame(sorted(pairs, key=lambda r: abs(r["S2"]), reverse=True)).to_csv(
-            out / f"sensitivity_interactions_{donor}.tsv", sep="\t", index=False)
+        inter = pd.DataFrame(sorted(pairs, key=lambda r: abs(r["S2"]), reverse=True))
+        inter["emulator_cv_r2"] = r2
+        inter.to_csv(out / f"sensitivity_interactions_{donor}.tsv", sep="\t", index=False)
 
         if plot:
             import matplotlib.pyplot as plt

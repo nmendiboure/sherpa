@@ -57,6 +57,9 @@ def main(batch_dir, *, output_dir=None, calib_dir=None, n_keep=50,
         r2 = _cv_r2(X, np.log1p(df_fit["score_total"].to_numpy(dtype=float)), n_jobs=int(n_threads))
         print(f"[ACTIVE] {donor}: surrogate 5-fold CV R^2 (log combined distance) = {r2:.3f} "
               f"on {len(df_fit)} sims", flush=True)
+        if r2 < 0.5:
+            print(f"[ACTIVE] {donor}: WARNING CV R^2 < 0.5 -- treat the suggestions as "
+                  f"exploration only (the surrogate barely predicts the distance).", flush=True)
 
         cthr = max(1, int(df_fit["n_pass"].median()))   # ~median split -> bimodal feasibility gate
         sugg = sg.surrogate_suggest(
@@ -64,6 +67,7 @@ def main(batch_dir, *, output_dir=None, calib_dir=None, n_keep=50,
             target_col="score_total", class_target="n_pass", class_threshold=cthr,
             n_keep=int(n_keep), n_candidates=int(n_candidates), rf_n_jobs=int(n_threads),
         )
+        sugg["surrogate_cv_r2"] = float(r2)
         p = out / f"next_batch_{donor}.tsv"
         sugg.to_csv(p, sep="\t", index=False)
         print(f"[ACTIVE] {donor}: wrote {p.name} ({len(sugg)} suggested param sets)", flush=True)
