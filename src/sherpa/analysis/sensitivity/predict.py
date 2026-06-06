@@ -17,7 +17,6 @@ DEFAULT_TARGETS = [
     "global__dloop__cellpos_rate__raw__rate",             # D-loop formation efficiency
     "global__dloop__cellpos_frac_hom__cond_dloop__rate",  # homology specificity
 ]
-_LOG_PARAMS = {"r_ext", "r_dloop", "r_bind", "r_unbind", "r_recomb", "r_disrupt", "r_jump"}
 
 
 def main(batch_dir, *, output_dir=None, stats_path=None, infer_dir=None,
@@ -72,7 +71,7 @@ def main(batch_dir, *, output_dir=None, stats_path=None, infer_dir=None,
             ax = axes[ti][pj]
             ax.plot(g, pred, "o-", color="#1f77b4", ms=4)
             ax.axvline(base[p], color="r", ls="--", lw=1, label="best fit")
-            if p in _LOG_PARAMS:
+            if p in utils.LOG_PARAMS:
                 ax.set_xscale("log")
             ax.set_xlabel(p)
             ax.set_ylabel(tgt.split("__")[1] if "__" in tgt else tgt, fontsize=8)

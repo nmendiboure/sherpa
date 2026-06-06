@@ -88,6 +88,13 @@ DF_PARAMS = (
     .sort_index()
 )
 
+# Rate-like parameters that span decades and are sampled on a log grid. Analyses that
+# need a natural scale (log-axis dose-responses, the sloppiness PCA) treat these in
+# log10. Keep in sync with the QMC design's log-sampled parameters.
+LOG_PARAMS = frozenset({
+    "r_ext", "r_dloop", "r_bind", "r_unbind", "r_recomb", "r_disrupt", "r_jump",
+})
+
 MPL_CARLITO_FONT = {
     "font.family": "sans-serif",
     "font.sans-serif": ["Carlito"],

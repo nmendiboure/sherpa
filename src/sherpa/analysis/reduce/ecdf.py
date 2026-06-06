@@ -1303,7 +1303,7 @@ def run_bivariate_ecdf_analysis(
         # B) Delta grids (ALL deltas in ONE grid)
         # ----------------------------
         if not delta_event_keys:
-            return
+            continue
 
         n_delta_rows = len(delta_event_keys)
         panel_data_delta: List[List[Optional[Tuple[np.ndarray, np.ndarray, np.ndarray, str]]]] = [

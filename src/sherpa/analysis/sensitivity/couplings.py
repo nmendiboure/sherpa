@@ -71,8 +71,11 @@ def main(batch_dir, *, output_dir=None, calib_dir=None, n_threads=-1):
         De = delta_analyze.analyze(problem, Xall[feats].to_numpy(float), y, print_to_console=False)
 
         res = pd.DataFrame({"feature": feats, "is_coupling": [c in comb.columns for c in feats],
-                            "borgonovo_delta": De["delta"], "rf_perm_importance": pi.importances_mean}
-                           ).sort_values("rf_perm_importance", ascending=False).reset_index(drop=True)
+                            "borgonovo_delta": De["delta"], "rf_perm_importance": pi.importances_mean})
+        res["cv_r2_raw"] = r2_raw
+        res["cv_r2_raw_plus_couplings"] = r2_all
+        res["cv_r2_couplings_only"] = r2_comb
+        res = res.sort_values("rf_perm_importance", ascending=False).reset_index(drop=True)
         res.to_csv(out / f"couplings_{donor}.tsv", sep="\t", index=False)
         print(res.head(8).to_string(index=False), flush=True)
 
