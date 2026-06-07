@@ -1190,7 +1190,7 @@ class Calibrate(AbstractCommand):
     <batch>/analysis/calibration/. Pareto + surrogate + active-learning come next.
 
     Usage:
-        calibrate -b BATCH_DIR --dlc EXP_DLC --dle EXP_DLE [-o OUTDIR] [-t THREADS] [--recompute]
+        calibrate -b BATCH_DIR --dlc EXP_DLC --dle EXP_DLE [-o OUTDIR] [-t THREADS] [--recompute] [--plot] [--top-n N]
 
     Arguments:
         -b BATCH_DIR, --batch BATCH_DIR     Merged dir (manifest.tsv) or an extracted batch dir.
@@ -1205,6 +1205,11 @@ class Calibrate(AbstractCommand):
         -t THREADS, --threads THREADS       Number of worker processes. [default: 8]
 
         --recompute                         Recompute even if score tables exist. [default: False]
+
+        --plot                              Also draw best-fit overlays (top-N simulated curves vs
+                                            WT) under analysis/figures/bestfit_*.<fmt>. [default: False]
+
+        --top-n N                           How many best fits to overlay with --plot. [default: 12]
     """
 
     def execute(self):
@@ -1226,6 +1231,16 @@ class Calibrate(AbstractCommand):
             n_threads=int(self.args["--threads"]),
             recompute=bool(self.args["--recompute"]),
         )
+
+        if bool(self.args["--plot"]):
+            import sherpa.analysis.figures.bestfit as bestfit
+            bestfit.main(
+                batch_dir=batch,
+                exp_dlc=self.args["--dlc"],
+                exp_dle=self.args["--dle"],
+                calib_dir=outdir,
+                top_n=int(self.args["--top-n"]),
+            )
 
 class Ecdf(AbstractCommand):
     """
