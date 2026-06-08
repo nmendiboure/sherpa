@@ -1374,3 +1374,83 @@ class Sensitivity(AbstractCommand):
         variance.main(batch, output_dir=outdir, n_sobol=int(self.args["--n-sobol"]), n_threads=nthr)
         couplings.main(batch, output_dir=outdir, n_threads=nthr)
         predict.main(batch, n_threads=nthr)
+
+
+class Effects(AbstractCommand):
+    """
+    QUALITATIVE per-observable sensitivity (phase A, exploratory): model-free main-effect
+    curves E[metric | parameter level] with bootstrap bands, for every (parameter, metric)
+    pair, plus a clustered target-correlation map (de-redundification check). Reads ONLY
+    the stats_summary table (run `sherpa stats` first) -- no calibration needed. Paper-ready
+    PDF + PNG under <batch>/analysis/sensitivity/.
+
+    Usage:
+        effects -b BATCH_DIR [-o OUTDIR] [--all-metrics] [--n-boot N]
+
+    Arguments:
+        -b BATCH_DIR, --batch BATCH_DIR     Merged dir (manifest.tsv) or an extracted batch dir.
+
+    Options:
+        -o OUTDIR, --output OUTDIR          Output dir for the figures. [default: None]
+
+        --all-metrics                       Use every metric column, not just the curated
+                                            KEY_METRICS_FAMILIES targets. [default: False]
+
+        --n-boot N                          Bootstrap resamples for the CI bands. [default: 400]
+    """
+
+    def execute(self):
+        import sherpa.analysis.sensitivity.effects as effects
+
+        batch = self.args["--batch"]
+        ut.check_if_exists(batch)
+
+        outdir = self.args["--output"]
+        outdir = None if outdir in (None, "None") else outdir
+
+        effects.main(
+            batch,
+            output_dir=outdir,
+            all_metrics=bool(self.args["--all-metrics"]),
+            n_boot=int(self.args["--n-boot"]),
+        )
+
+
+class Importance(AbstractCommand):
+    """
+    QUANTITATIVE per-observable sensitivity (phase A): signed Spearman ρ (monotone effect
+    + direction) and RF permutation importance (total dependence, incl. non-monotone /
+    interactions) of every parameter on every metric target, with a per-target CV R²
+    trust gate. Reads ONLY the stats_summary table (run `sherpa stats` first) -- no
+    calibration needed. Paper-ready 3-panel heatmap + table under <batch>/analysis/sensitivity/.
+
+    Usage:
+        importance -b BATCH_DIR [-o OUTDIR] [--all-metrics] [-t THREADS]
+
+    Arguments:
+        -b BATCH_DIR, --batch BATCH_DIR     Merged dir (manifest.tsv) or an extracted batch dir.
+
+    Options:
+        -o OUTDIR, --output OUTDIR          Output dir for the figure/table. [default: None]
+
+        --all-metrics                       Score every metric column, not just the curated
+                                            KEY_METRICS_FAMILIES targets. [default: False]
+
+        -t THREADS, --threads THREADS       RF jobs (-1 = all cores). [default: -1]
+    """
+
+    def execute(self):
+        import sherpa.analysis.sensitivity.importance as importance
+
+        batch = self.args["--batch"]
+        ut.check_if_exists(batch)
+
+        outdir = self.args["--output"]
+        outdir = None if outdir in (None, "None") else outdir
+
+        importance.main(
+            batch,
+            output_dir=outdir,
+            all_metrics=bool(self.args["--all-metrics"]),
+            n_threads=int(self.args["--threads"]),
+        )
