@@ -1329,7 +1329,7 @@ class Infer(AbstractCommand):
         active.main(batch, output_dir=outdir, n_keep=int(self.args["--n-keep"]),
                     n_threads=int(self.args["--threads"]))
 
-        import sherpa.analysis.identifiability.sloppy as sloppy
+        import sherpa.analysis.sensitivity.sloppy as sloppy
         import sherpa.analysis.figures.phase_diagram as phase
         sloppy.main(batch, output_dir=outdir)
         phase.main(batch, output_dir=outdir)
