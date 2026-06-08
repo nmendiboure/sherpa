@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from sherpa.analysis.io import batch as io_batch
-from sherpa.analysis import surrogate as sg
+from sherpa.analysis.sensitivity import surrogate as sg
 
 
 def _rank01(s: pd.Series) -> np.ndarray:

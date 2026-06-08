@@ -6,7 +6,7 @@ parameters. Train a CV-validated RF emulator, then:
   - given-data Borgonovo delta (moment-independent, robust),
   - RF permutation importance.
 On the independent QMC design Sobol is well-defined; input *dependence* is characterised
-separately by the identifiability PCA (see identifiability/sloppy.py)."""
+separately by the identifiability PCA (see sensitivity/sloppy.py)."""
 from __future__ import annotations
 
 from pathlib import Path
