@@ -16,87 +16,49 @@ from sherpa.analysis.io.mapreduce import stream_map_reduce
 # Key metrics (phase-structured, then flattened)
 # ---------------------------------------------------------------------
 
-# The full ~150-column table stays WIDE for browsing; this dict is the curated,
-# NON-REDUNDANT subset used as the sensitivity-analysis target set. Three
-# de-redundification rules (see also process_single_uid):
-#   (a) hom/het/global -- for additive COUNT/RATE quantities global = hom+het,
-#       so we keep ONE intensity axis (global) plus the composition split
-#       (fraction_hom) rather than hom AND het AND global. For DISTRIBUTION
-#       quantities (size, timing) hom-vs-het is a genuine biological contrast
-#       (homology specificity of the shape/speed), not pure redundancy -> kept.
-#   (b) location vs dispersion -- dispersion of right-skewed positive
-#       distributions uses idr_log (fold-spread log10(q90/q10), decoupled from
-#       the median) instead of the raw idr, which co-moves with the median.
-#       Deltas can be negative, so those keep the raw idr.
-#   (c) per_cell = prevalence x per_pos_cell -> dropped as a target (it is the
-#       product of the two orthogonal axes we keep).
+# HEADLINE curated SA target set (the "lite"): ~10 metrics across 7 biological axes, ONE
+# representative per correlation cluster (see effects_target_correlation), chosen for
+# biological centrality + high CV R². The full ~119-metric table stays WIDE for browsing
+# and `--all-metrics` runs every metric; this dict is the default headline.
+# De-redundification rules already baked in (see also process_single_uid):
+#   (a) additive COUNT/RATE: keep ONE intensity axis (global) + the composition split
+#       (fraction_hom), not hom AND het AND global.
+#   (b) dispersion of right-skewed positive distributions uses idr_log (fold-spread
+#       log10(q90/q10), decoupled from the median), not the raw idr.
+#   (c) per_cell = prevalence x per_pos_cell -> never a target (product of the other two).
+# hom/het are kept ONLY where the homology contrast IS the question (recomb outcome, size,
+# load speed); elsewhere a single global representative stands for its cluster.
 KEY_METRICS_FAMILIES = {
-    # ---- D-loop load: prevalence + conditional intensity (global) ----
-    "DLOOP LOAD EFFICIENCY": [
-        "global__dloop__cellpos_rate__raw__logit",      # prevalence: any D-loop?
-        "global__dloop__count__per_pos_cell__mean",     # intensity | D-loop+
+    # overall D-loop formation activity (prevalence)
+    "D-LOOP ACTIVITY": [
+        "global__dloop__cellpos_rate__raw__logit",
     ],
-
-    # ---- Homology specificity (composition; the headline homology readout) ----
-    "DLOOP HOM/HET BALANCE": [
-        "global__dloop__cellpos_frac_hom__cond_dloop__rate",  # cell-level
-        "global__dloop__event_frac_hom__raw__logit",          # event-level
+    # homology specificity at formation -- THE headline homology readout
+    "HOMOLOGY SPECIFICITY": [
+        "global__dloop__cellpos_frac_hom__cond_dloop__rate",
     ],
-
-    # ---- D-loop speed (timing) -- hom vs het kept (real contrast) ----
-    "DLOOP LOAD SPEED (HOM)": [
-        "hom__dloop__time_creation__event__median",
-        "hom__dloop__time_creation__event__idr_log",
-        "hom__time__delta_creation-microhomology__event__median",
-    ],
-    "DLOOP LOAD SPEED (HET)": [
-        "het__dloop__time_creation__event__median",
-        "het__dloop__time_creation__event__idr_log",
-        "het__time__delta_creation-microhomology__event__median",
-    ],
-
-    # ---- Size distributions (event-level) -- hom vs het kept (real contrast) ----
-    "DLOOP SIZE (HOM)": [
-        "hom__dloop__size__event__median",
-        "hom__dloop__size__event__idr_log",
-        "hom__dloop__size__over_floor_event__median",
-    ],
-    "DLOOP SIZE (HET)": [
-        "het__dloop__size__event__median",
-        "het__dloop__size__event__idr_log",
-        "het__dloop__size__over_floor_event__median",
-    ],
-
-    # ---- Stability / occupancy ----
-    "DLOOP STABILITY": [
-        "global__dloop__stay__event__median",
-        "global__dloop__stay__event__idr_log",
-    ],
-
-    # ---- Recomb efficiency -- hom vs het kept: specificity of the OUTCOME is
-    #      central to the homology question and there is no stored recomb
-    #      fraction_hom; collapse to global+fraction if such a metric is added.
-    "RECOMB EFFICIENCY (HOM)": [
-        "hom__recomb__cellpos_rate__raw__logit",
+    # recombination outcome, homologous vs heterologous donor (the homology contrast)
+    "RECOMB OUTCOME": [
         "hom__recomb__cellpos_rate__cond_dloop__rate",
-    ],
-    "RECOMB EFFICIENCY (HET)": [
-        "het__recomb__cellpos_rate__raw__logit",
         "het__recomb__cellpos_rate__cond_dloop__rate",
     ],
-
-    # ---- Recomb timing (deltas can be negative -> raw idr, not idr_log) ----
-    "1st DLOOP TO RECOMB TIME (HOM)": [
-        "hom__time__delta_recomb-1st_dloop__cell__median",
-        "hom__time__delta_recomb-1st_dloop__cell__idr",
+    # D-loop size, hom vs het (het strongly param-determined, hom much less -- a result)
+    "D-LOOP SIZE": [
+        "hom__dloop__size__event__median",
+        "het__dloop__size__event__median",
     ],
-    "1st DLOOP TO RECOMB TIME (HET)": [
-        "het__time__delta_recomb-1st_dloop__cell__median",
-        "het__time__delta_recomb-1st_dloop__cell__idr",
+    # size dispersion (idr_log = fold-spread, decoupled from the median)
+    "SIZE DISPERSION": [
+        "het__dloop__size__event__idr_log",
     ],
-    "DLOOP TO RECOMB TIME": [
-        "global__time__delta_recomb-creation__event__median",
-        "global__time__delta_recomb-creation__event__idr",
+    # D-loop persistence / occupancy (represents the timing/persistence cluster)
+    "D-LOOP PERSISTENCE": [
+        "global__dloop__stay__event__median",
+    ],
+    # speed of D-loop formation once microhomology is found, hom vs het
+    "LOAD SPEED": [
+        "hom__time__delta_creation-microhomology__event__median",
+        "het__time__delta_creation-microhomology__event__median",
     ],
 }
 
