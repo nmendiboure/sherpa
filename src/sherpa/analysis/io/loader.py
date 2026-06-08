@@ -1,7 +1,7 @@
 """Per-simulation reader. One sim = one extracted <uid>/ dir; we read only the
 `what` artifacts (stats/dloops/ecdf/dlc) as bytes and parse them, so nothing big
 ever stays around. The old all-sims loaders + pickle cache are gone on purpose --
-streaming (engine.mapreduce) replaces them."""
+streaming (io.mapreduce) replaces them."""
 from __future__ import annotations
 
 import io

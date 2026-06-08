@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from sherpa.analysis.io import batch as io_batch
-from sherpa.analysis.engine.mapreduce import stream_map_reduce
+from sherpa.analysis.io.mapreduce import stream_map_reduce
 from sherpa.analysis.reduce import dlc_kernel, dle_kernel
 
 # A single, batch-independent ceiling so one blown-up component (a catastrophic fit)
