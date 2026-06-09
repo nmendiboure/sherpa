@@ -15,19 +15,7 @@ import numpy as np
 import pandas as pd
 
 from sherpa.analysis.io import batch as io_batch
-
-
-def _rank01(s: pd.Series) -> np.ndarray:
-    return s.rank(method="average").to_numpy(dtype=float) / max(1, len(s))
-
-
-def combined_objective(calib_dir: Path, donor: str) -> pd.DataFrame:
-    """uid -> combined distance (rank-normalised sum of DLC and DLE score_total)."""
-    dlc = pd.read_csv(calib_dir / f"dlc_calibration_{donor}_scores.tsv", sep="\t", dtype={"uid": str})
-    dle = pd.read_csv(calib_dir / f"dle_calibration_{donor}_scores.tsv", sep="\t", dtype={"uid": str})[["uid", "score_total"]]
-    m = dlc[["uid", "score_total"]].merge(dle, on="uid", suffixes=("_dlc", "_dle"))
-    m["objective"] = _rank01(m["score_total_dlc"]) + _rank01(m["score_total_dle"])
-    return m[["uid", "objective"]]
+from sherpa.analysis import objective as obj
 
 
 def main(batch_dir, *, output_dir=None, calib_dir=None, n_sobol=4096, n_threads=-1,
@@ -42,19 +30,18 @@ def main(batch_dir, *, output_dir=None, calib_dir=None, n_sobol=4096, n_threads=
     batch_dir = Path(batch_dir).expanduser().resolve()
     _sd, df_params, _f, donors, _nc, _ntp = io_batch.resolve_sim_dirs(batch_dir)
     calib = Path(calib_dir) if calib_dir else (batch_dir / "analysis" / "calibration")
-    out = Path(output_dir) if output_dir else (batch_dir / "analysis" / "sensitivity")
+    out = Path(output_dir) if output_dir else (batch_dir / "analysis" / "sensitivity" / "fit")
     out.mkdir(parents=True, exist_ok=True)
 
-    ignore = {"uid", "n_cells", "capture_every"}
-    changing = [c for c in df_params.columns if c not in ignore and df_params[c].nunique(dropna=True) > 1]
-    grids = {c: np.array(sorted(pd.Series(df_params[c]).dropna().unique()), dtype=float) for c in changing}
+    grids = {c: np.asarray(v, dtype=float) for c, v in io_batch.param_grids(df_params).items()}
+    changing = list(grids)
     d = len(changing)
 
     for donor in donors:
         if not (calib / f"dlc_calibration_{donor}_scores.tsv").is_file():
             print(f"[SENS] skip {donor}: missing score tables (run `sherpa calibrate` first)")
             continue
-        df = df_params.merge(combined_objective(calib, donor), on="uid", how="inner")
+        df = df_params.merge(obj.load(calib, donor)[["uid", "objective"]], on="uid", how="inner")
         X = df[changing].to_numpy(dtype=float)
         y = np.log1p(df["objective"].to_numpy(dtype=float))
 
@@ -116,8 +103,7 @@ def main(batch_dir, *, output_dir=None, calib_dir=None, n_sobol=4096, n_threads=
             ax.set_title(f"Sensitivity of the DLC+DLE fit ({donor})  [emulator CV R²={r2:.2f}]")
             ax.legend(fontsize=8)
             ax.grid(axis="x", alpha=0.3)
-            (batch_dir / "analysis" / "figures").mkdir(parents=True, exist_ok=True)
-            fig.savefig(batch_dir / "analysis" / "figures" / f"sensitivity_{donor}.{plot_format}", dpi=180)
+            fig.savefig(out / f"sensitivity_{donor}.{plot_format}", dpi=180)
             plt.close(fig)
 
     return out

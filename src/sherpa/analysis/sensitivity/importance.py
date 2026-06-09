@@ -135,7 +135,7 @@ def main(
     batch_dir = Path(batch_dir).expanduser().resolve()
     _sd, df_params, _f, _donors, _nc, _ntp = io_batch.resolve_sim_dirs(batch_dir)
     stats_p = Path(stats_path) if stats_path else (batch_dir / "analysis" / "statistics" / "stats_summary.tsv")
-    out = Path(output_dir) if output_dir else (batch_dir / "analysis" / "sensitivity")
+    out = Path(output_dir) if output_dir else (batch_dir / "analysis" / "sensitivity" / "metrics")
     out.mkdir(parents=True, exist_ok=True)
 
     if not stats_p.is_file():
@@ -143,9 +143,7 @@ def main(
         return None
     df = pd.read_csv(stats_p, sep="\t", dtype={"uid": str})
 
-    ignore = {"uid", "n_cells", "capture_every"}
-    changing = [c for c in df_params.columns
-                if c not in ignore and c in df.columns and df_params[c].nunique(dropna=True) > 1]
+    changing = [c for c in io_batch.changing_params(df_params) if c in df.columns]
     targets = _resolve_targets(df, df_params, all_metrics)
     if not targets or not changing:
         print("[IMPORTANCE] skip: no targets / no changing params.")

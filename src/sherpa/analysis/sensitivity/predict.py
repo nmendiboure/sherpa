@@ -30,7 +30,8 @@ def main(batch_dir, *, output_dir=None, stats_path=None, infer_dir=None,
     _sd, df_params, _f, donors, _nc, _ntp = io_batch.resolve_sim_dirs(batch_dir)
     stats_p = Path(stats_path) if stats_path else (batch_dir / "analysis" / "statistics" / "stats_summary.tsv")
     infer = Path(infer_dir) if infer_dir else (batch_dir / "analysis" / "inference")
-    out = Path(output_dir) if output_dir else (batch_dir / "analysis" / "figures")
+    # Dose-response predictions belong to the fit-mode sensitivity stage.
+    out = Path(output_dir) if output_dir else (batch_dir / "analysis" / "sensitivity" / "fit")
     out.mkdir(parents=True, exist_ok=True)
 
     if not stats_p.is_file():
@@ -38,9 +39,8 @@ def main(batch_dir, *, output_dir=None, stats_path=None, infer_dir=None,
         return None
     df = pd.read_csv(stats_p, sep="\t", dtype={"uid": str})
 
-    ignore = {"uid", "n_cells", "capture_every"}
-    changing = [c for c in df_params.columns if c not in ignore and df_params[c].nunique(dropna=True) > 1]
-    grids = {c: np.array(sorted(pd.Series(df_params[c]).dropna().unique()), dtype=float) for c in changing}
+    grids = {c: np.asarray(v, dtype=float) for c, v in io_batch.param_grids(df_params).items()}
+    changing = list(grids)
 
     donor = donors[0]
     pf = infer / f"pareto_front_{donor}.tsv"

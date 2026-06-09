@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from sherpa.analysis.io import batch as io_batch
-from sherpa.analysis.sensitivity.variance import combined_objective
+from sherpa.analysis import objective as obj
 
 
 def derive_couplings(df: pd.DataFrame, ksize: int = 8) -> pd.DataFrame:
@@ -35,11 +35,10 @@ def main(batch_dir, *, output_dir=None, calib_dir=None, n_threads=-1):
     batch_dir = Path(batch_dir).expanduser().resolve()
     _sd, df_params, _f, donors, _nc, _ntp = io_batch.resolve_sim_dirs(batch_dir)
     calib = Path(calib_dir) if calib_dir else (batch_dir / "analysis" / "calibration")
-    out = Path(output_dir) if output_dir else (batch_dir / "analysis" / "sensitivity")
+    out = Path(output_dir) if output_dir else (batch_dir / "analysis" / "sensitivity" / "fit")
     out.mkdir(parents=True, exist_ok=True)
 
-    ignore = {"uid", "n_cells", "capture_every"}
-    changing = [c for c in df_params.columns if c not in ignore and df_params[c].nunique(dropna=True) > 1]
+    changing = io_batch.changing_params(df_params)
 
     def cv_r2(M, y):
         rf = RandomForestRegressor(n_estimators=300, min_samples_leaf=5, max_features="log2",
@@ -50,7 +49,7 @@ def main(batch_dir, *, output_dir=None, calib_dir=None, n_threads=-1):
         if not (calib / f"dlc_calibration_{donor}_scores.tsv").is_file():
             print(f"[COUPL] skip {donor}: missing score tables")
             continue
-        df = df_params.merge(combined_objective(calib, donor), on="uid", how="inner").reset_index(drop=True)
+        df = df_params.merge(obj.load(calib, donor)[["uid", "objective"]], on="uid", how="inner").reset_index(drop=True)
         comb = derive_couplings(df)
         feats = changing + list(comb.columns)
         Xall = pd.concat([df[changing], comb], axis=1)

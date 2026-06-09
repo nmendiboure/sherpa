@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from functools import partial
 from itertools import combinations
@@ -12,11 +11,11 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from tqdm import tqdm
 
 import sherpa.utils as utils
 from sherpa.analysis.io import batch as io_batch
 from sherpa.analysis.io import loader as io_loader
+from sherpa.analysis.io import mapreduce
 
 mpl.rcParams.update(utils.MPL_CARLITO_FONT)
 
@@ -1400,17 +1399,16 @@ def _reduce_ecdf_keys(task, *, filament, donors, needed):
 
 
 def _stream_ecdf(sim_dirs, filament, donors, needed, n_threads):
-    """Build {uid: {event_key: curve}} restricted to `needed` keys. Bounds RAM to the
-    curve stack of the few requested keys, not every npz key, and writes no cache."""
+    """Build {uid: {event_key: curve}} restricted to `needed` keys, via the shared
+    streaming driver (mapreduce.imap) so it runs serial & debuggable at -t 1 and there
+    is one place the parallel/forkserver logic lives. Bounds RAM to the curve stack of
+    the few requested keys, not every npz key, and writes no cache."""
     worker = partial(_reduce_ecdf_keys, filament=filament, donors=list(donors), needed=list(needed))
     tasks = [(u, sim_dirs[u]) for u in sorted(sim_dirs)]
-    chunk = max(1, min(16, len(tasks) // 256))
     out: Dict[str, Dict[str, np.ndarray]] = {}
-    with ProcessPoolExecutor(max_workers=int(n_threads)) as ex:
-        for uid, d in tqdm(ex.map(worker, tasks, chunksize=chunk), total=len(tasks),
-                           desc="[ecdf]".ljust(16), unit="sim", ncols=110):
-            if d:
-                out[uid] = d
+    for uid, d in mapreduce.imap(worker, tasks, n_threads=n_threads, desc="[ecdf]"):
+        if d:
+            out[uid] = d
     return out
 
 
