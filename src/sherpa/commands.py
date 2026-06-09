@@ -1392,14 +1392,8 @@ class Sensitivity(AbstractCommand):
             import sherpa.analysis.sensitivity.importance as importance
             allm = bool(self.args["--all-metrics"])
             effects.main(batch, output_dir=outdir, all_metrics=allm)
-            importance.main(batch, output_dir=outdir, all_metrics=allm, n_threads=nthr)
-            if self.args["--explain"]:
-                try:
-                    import sherpa.analysis.sensitivity.explain as explain
-                except ImportError:
-                    print("[SENSITIVITY] --explain: sensitivity/explain.py not available yet.")
-                else:
-                    explain.main(batch, output_dir=outdir, n_threads=nthr)
+            importance.main(batch, output_dir=outdir, all_metrics=allm, n_threads=nthr,
+                            explain=bool(self.args["--explain"]))
         else:  # --fit
             import sherpa.analysis.sensitivity.variance as variance
             import sherpa.analysis.sensitivity.couplings as couplings
