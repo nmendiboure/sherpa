@@ -1341,116 +1341,69 @@ class Infer(AbstractCommand):
 
 class Sensitivity(AbstractCommand):
     """
-    Quantitative sensitivity of the DLC+DLE calibration fit to the parameters: a CV-validated
-    RF emulator -> Sobol S1/ST + 2-way interactions, Borgonovo delta and RF permutation
-    importance, plus the encoded structural couplings (ratios + the D-loop-size floor).
-    Outputs under <batch>/analysis/sensitivity/ (+ a sensitivity figure). Run `sherpa calibrate` first.
+    Parameter sensitivity analysis, in two modes (exactly one is required):
+
+      metrics mode  PHASE A (exploratory, per-observable): how each parameter controls each
+                    biological metric. Reads ONLY the stats_summary table (run `sherpa stats`
+                    first) -- NO calibration needed. Runs the qualitative model-free main-effect
+                    curves + target-correlation map (effects), then the quantitative signed
+                    Spearman / RF-importance / CV-R2 heatmap (importance); the explain flag adds
+                    SHAP beeswarm + PDP-1D deep-dives on the well-predicted targets.
+
+      fit mode      PHASE B (calibration): how the DLC+DLE fit-to-WT distance depends on the
+                    parameters -- a CV-validated RF emulator -> Sobol S1/ST + 2-way interactions,
+                    Borgonovo delta, RF permutation importance, the structural couplings, and
+                    falsifiable dose-response predictions. Run `sherpa calibrate` first.
+
+    Outputs under <batch>/analysis/sensitivity/.
 
     Usage:
-        sensitivity -b BATCH_DIR [-o OUTDIR] [--n-sobol N] [-t THREADS]
+        sensitivity -b BATCH_DIR (--metrics | --fit) [-o OUTDIR] [-t THREADS] [--all-metrics] [--explain] [--n-sobol N]
 
     Arguments:
         -b BATCH_DIR, --batch BATCH_DIR     Merged dir (manifest.tsv) or an extracted batch dir.
 
     Options:
+        --metrics                           Phase A: per-observable SA (needs `sherpa stats`).
+
+        --fit                               Phase B: SA of the WT calibration fit (needs `sherpa calibrate`).
+
         -o OUTDIR, --output OUTDIR          Output dir. [default: None]
 
-        --n-sobol N                         Saltelli base sample size (power of 2). [default: 4096]
-
         -t THREADS, --threads THREADS       RF jobs (-1 = all cores). [default: -1]
+
+        --all-metrics                       (metrics mode) Score every metric, not just the
+                                            curated headline targets. [default: False]
+
+        --explain                           (metrics mode) Also produce SHAP + PDP-1D deep-dives. [default: False]
+
+        --n-sobol N                         (fit mode) Saltelli base sample size (power of 2). [default: 4096]
     """
 
     def execute(self):
-        import sherpa.analysis.sensitivity.variance as variance
-        import sherpa.analysis.sensitivity.couplings as couplings
-        import sherpa.analysis.sensitivity.predict as predict
-
         batch = self.args["--batch"]
         ut.check_if_exists(batch)
         outdir = self.args["--output"]
         outdir = None if outdir in (None, "None") else outdir
         nthr = int(self.args["--threads"])
 
-        variance.main(batch, output_dir=outdir, n_sobol=int(self.args["--n-sobol"]), n_threads=nthr)
-        couplings.main(batch, output_dir=outdir, n_threads=nthr)
-        predict.main(batch, n_threads=nthr)
-
-
-class Effects(AbstractCommand):
-    """
-    QUALITATIVE per-observable sensitivity (phase A, exploratory): model-free main-effect
-    curves E[metric | parameter level] with bootstrap bands, for every (parameter, metric)
-    pair, plus a clustered target-correlation map (de-redundification check). Reads ONLY
-    the stats_summary table (run `sherpa stats` first) -- no calibration needed. Paper-ready
-    PDF + PNG under <batch>/analysis/sensitivity/.
-
-    Usage:
-        effects -b BATCH_DIR [-o OUTDIR] [--all-metrics] [--n-boot N]
-
-    Arguments:
-        -b BATCH_DIR, --batch BATCH_DIR     Merged dir (manifest.tsv) or an extracted batch dir.
-
-    Options:
-        -o OUTDIR, --output OUTDIR          Output dir for the figures. [default: None]
-
-        --all-metrics                       Use every metric column, not just the curated
-                                            KEY_METRICS_FAMILIES targets. [default: False]
-
-        --n-boot N                          Bootstrap resamples for the CI bands. [default: 400]
-    """
-
-    def execute(self):
-        import sherpa.analysis.sensitivity.effects as effects
-
-        batch = self.args["--batch"]
-        ut.check_if_exists(batch)
-
-        outdir = self.args["--output"]
-        outdir = None if outdir in (None, "None") else outdir
-
-        effects.main(
-            batch,
-            output_dir=outdir,
-            all_metrics=bool(self.args["--all-metrics"]),
-            n_boot=int(self.args["--n-boot"]),
-        )
-
-
-class Importance(AbstractCommand):
-    """
-    QUANTITATIVE per-observable sensitivity (phase A): signed Spearman ρ (monotone effect
-    + direction) and RF permutation importance (total dependence, incl. non-monotone /
-    interactions) of every parameter on every metric target, with a per-target CV R²
-    trust gate. Reads ONLY the stats_summary table (run `sherpa stats` first) -- no
-    calibration needed. Paper-ready 3-panel heatmap + table under <batch>/analysis/sensitivity/.
-
-    Usage:
-        importance -b BATCH_DIR [-o OUTDIR] [--all-metrics] [-t THREADS]
-
-    Arguments:
-        -b BATCH_DIR, --batch BATCH_DIR     Merged dir (manifest.tsv) or an extracted batch dir.
-
-    Options:
-        -o OUTDIR, --output OUTDIR          Output dir for the figure/table. [default: None]
-
-        --all-metrics                       Score every metric column, not just the curated
-                                            KEY_METRICS_FAMILIES targets. [default: False]
-
-        -t THREADS, --threads THREADS       RF jobs (-1 = all cores). [default: -1]
-    """
-
-    def execute(self):
-        import sherpa.analysis.sensitivity.importance as importance
-
-        batch = self.args["--batch"]
-        ut.check_if_exists(batch)
-
-        outdir = self.args["--output"]
-        outdir = None if outdir in (None, "None") else outdir
-
-        importance.main(
-            batch,
-            output_dir=outdir,
-            all_metrics=bool(self.args["--all-metrics"]),
-            n_threads=int(self.args["--threads"]),
-        )
+        if self.args["--metrics"]:
+            import sherpa.analysis.sensitivity.effects as effects
+            import sherpa.analysis.sensitivity.importance as importance
+            allm = bool(self.args["--all-metrics"])
+            effects.main(batch, output_dir=outdir, all_metrics=allm)
+            importance.main(batch, output_dir=outdir, all_metrics=allm, n_threads=nthr)
+            if self.args["--explain"]:
+                try:
+                    import sherpa.analysis.sensitivity.explain as explain
+                except ImportError:
+                    print("[SENSITIVITY] --explain: sensitivity/explain.py not available yet.")
+                else:
+                    explain.main(batch, output_dir=outdir, n_threads=nthr)
+        else:  # --fit
+            import sherpa.analysis.sensitivity.variance as variance
+            import sherpa.analysis.sensitivity.couplings as couplings
+            import sherpa.analysis.sensitivity.predict as predict
+            variance.main(batch, output_dir=outdir, n_sobol=int(self.args["--n-sobol"]), n_threads=nthr)
+            couplings.main(batch, output_dir=outdir, n_threads=nthr)
+            predict.main(batch, n_threads=nthr)

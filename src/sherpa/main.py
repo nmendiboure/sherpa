@@ -47,8 +47,9 @@ The subcommands are:
     infer                   Simulation-based inference on the calibration scores: Pareto
                             front, ABC posterior + identifiability, active-learning next batch.
 
-    sensitivity             Quantitative sensitivity (emulator Sobol/Borgonovo + couplings)
-                            of the DLC+DLE calibration fit to the parameters.
+    sensitivity             Parameter sensitivity, two modes: --metrics (phase A,
+                            per-observable: main-effect curves + Spearman/RF/CV-R² heatmap)
+                            or --fit (phase B, SA of the DLC+DLE calibration fit).
 
     profile                 Profile one simulation of the homology search process.
 
