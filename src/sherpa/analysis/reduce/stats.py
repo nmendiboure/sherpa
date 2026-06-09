@@ -767,9 +767,7 @@ def main(
         raise FileNotFoundError(f"Batch directory not found: {batch_dir_path}")
 
     sim_dirs, df_params, filament, donors, n_cells, _ = io_batch.resolve_sim_dirs(batch_dir_path)
-    ignore = {"uid", "n_cells", "capture_every"}
-    changing = [c for c in df_params.columns
-                if c not in ignore and df_params[c].nunique(dropna=True) > 1]
+    changing = io_batch.changing_params(df_params)
     print(f"[STATS] {len(sim_dirs)} sims  donors={donors}  changing={changing}", flush=True)
 
     analysis_dir = Path(output_dir) if output_dir is not None else (batch_dir_path / "analysis" / "statistics")

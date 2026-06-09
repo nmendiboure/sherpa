@@ -63,8 +63,7 @@ def main(batch_dir, *, output_dir=None, infer_dir=None, plot=True, plot_format="
     out = Path(output_dir) if output_dir else infer
     out.mkdir(parents=True, exist_ok=True)
 
-    ignore = {"uid", "n_cells", "capture_every"}
-    changing = [c for c in df_params.columns if c not in ignore and df_params[c].nunique(dropna=True) > 1]
+    changing = io_batch.changing_params(df_params)
     lo = {c: float(df_params[c].min()) for c in changing}
     hi = {c: float(df_params[c].max()) for c in changing}
 
@@ -118,13 +117,13 @@ def main(batch_dir, *, output_dir=None, infer_dir=None, plot=True, plot_format="
         combined = combined.sort_values("post_std_cube").reset_index(drop=True)
         combined.to_csv(out / f"identifiability_summary_{donor}.tsv", sep="\t", index=False)
 
-        coupl_p = batch_dir / "analysis" / "sensitivity" / f"couplings_{donor}.tsv"
+        coupl_p = batch_dir / "analysis" / "sensitivity" / "fit" / f"couplings_{donor}.tsv"
         if coupl_p.is_file():
             cp = pd.read_csv(coupl_p, sep="\t")
             if {"cv_r2_raw", "cv_r2_raw_plus_couplings"} <= set(cp.columns) and len(cp):
                 dr = float(cp["cv_r2_raw_plus_couplings"].iloc[0]) - float(cp["cv_r2_raw"].iloc[0])
                 print(f"[SLOPPY] {donor}: mechanistic couplings add {dr:+.3f} CV R^2 over raw params "
-                      f"(sensitivity/couplings_{donor}.tsv) -- a third view of where the constraint lives.",
+                      f"(sensitivity/fit/couplings_{donor}.tsv) -- a third view of where the constraint lives.",
                       flush=True)
 
         if plot:

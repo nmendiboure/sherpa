@@ -23,6 +23,28 @@ def _chunksize(n: int) -> int:
     return max(1, min(16, n // 256))
 
 
+def imap(worker, tasks, *, n_threads: int, desc: str = "[stream]"):
+    """Map `worker` over `tasks`, yielding results in order with a progress bar.
+
+    This is the ONE place the serial-vs-parallel choice lives, so every streaming
+    analysis behaves the same:
+      - n_threads <= 1 runs IN-PROCESS (a plain generator), so a Python/IDE
+        debugger can step into `worker` and any breakpoint inside the reduce fn
+        fires. This is the canonical single-step mode for the whole subsystem
+        (`-t 1`); a process pool can never be stepped into.
+      - n_threads > 1 uses a ProcessPoolExecutor (forkserver on Py3.14): `worker`
+        must be an importable module-level callable and its payload picklable.
+    """
+    n = len(tasks)
+    if int(n_threads) <= 1:
+        yield from tqdm((worker(t) for t in tasks), total=n,
+                        desc=desc.ljust(16), unit="sim", ncols=110)
+        return
+    with ProcessPoolExecutor(max_workers=int(n_threads)) as ex:
+        yield from tqdm(ex.map(worker, tasks, chunksize=_chunksize(n)),
+                        total=n, desc=desc.ljust(16), unit="sim", ncols=110)
+
+
 def _run_one(task, *, filament, donors, what, strict, reduce_fn, ctx):
     uid, sim_path, item = task
     try:
@@ -61,18 +83,16 @@ def stream_map_reduce(
     tasks = [(u, sim_dirs[u], items.get(u)) for u in sorted(sim_dirs)]
 
     rows, n_fail = [], 0
-    with ProcessPoolExecutor(max_workers=int(n_threads)) as ex:
-        for uid, rec, err in tqdm(ex.map(worker, tasks, chunksize=_chunksize(len(tasks))),
-                                  total=len(tasks), desc=desc.ljust(16), unit="sim", ncols=110):
-            if rec is None:
-                n_fail += 1
-                continue
-            if flatten and isinstance(rec, list):
-                rows.extend(rec)
-            elif isinstance(rec, dict):
-                rows.append(rec if "uid" in rec else {"uid": uid, **rec})
-            else:
-                rows.append({"uid": uid, "value": rec})
+    for uid, rec, err in imap(worker, tasks, n_threads=n_threads, desc=desc):
+        if rec is None:
+            n_fail += 1
+            continue
+        if flatten and isinstance(rec, list):
+            rows.extend(rec)
+        elif isinstance(rec, dict):
+            rows.append(rec if "uid" in rec else {"uid": uid, **rec})
+        else:
+            rows.append({"uid": uid, "value": rec})
 
     if n_fail:
         print(f"{desc.strip()}: {n_fail}/{len(tasks)} sims failed", flush=True)

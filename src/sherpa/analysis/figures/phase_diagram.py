@@ -6,14 +6,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 from sherpa.analysis.io import batch as io_batch
-
-
-def _rank01(s: pd.Series) -> np.ndarray:
-    return s.rank(method="average").to_numpy(dtype=float) / max(1, len(s))
+from sherpa.analysis import objective as obj
 
 
 def main(batch_dir, *, output_dir=None, infer_dir=None, axes=None, plot_format="png"):
@@ -24,11 +20,11 @@ def main(batch_dir, *, output_dir=None, infer_dir=None, axes=None, plot_format="
     batch_dir = Path(batch_dir).expanduser().resolve()
     _sd, df_params, _f, donors, _nc, _ntp = io_batch.resolve_sim_dirs(batch_dir)
     infer = Path(infer_dir) if infer_dir else (batch_dir / "analysis" / "inference")
-    out = Path(output_dir) if output_dir else (batch_dir / "analysis" / "figures")
+    # The phase diagram is an inference artefact -> lives with the rest of `infer`.
+    out = Path(output_dir) if output_dir else (batch_dir / "analysis" / "inference")
     out.mkdir(parents=True, exist_ok=True)
 
-    ignore = {"uid", "n_cells", "capture_every"}
-    changing = [c for c in df_params.columns if c not in ignore and df_params[c].nunique(dropna=True) > 1]
+    changing = io_batch.changing_params(df_params)
 
     for donor in donors:
         ps = infer / f"pareto_scores_{donor}.tsv"
@@ -36,7 +32,7 @@ def main(batch_dir, *, output_dir=None, infer_dir=None, axes=None, plot_format="
             print(f"[PHASE] skip {donor}: {ps.name} missing (run `sherpa infer` first)")
             continue
         df = pd.read_csv(ps, sep="\t", dtype={"uid": str})
-        df["dist"] = _rank01(df["score_total_dlc"]) + _rank01(df["score_total_dle"])
+        df["dist"] = obj.combine(df["score_total_dlc"], df["score_total_dle"])
 
         if axes:
             p1, p2 = axes

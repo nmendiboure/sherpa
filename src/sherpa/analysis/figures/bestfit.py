@@ -61,7 +61,8 @@ def main(batch_dir, *, exp_dlc, exp_dle, donor=None, output_dir=None, calib_dir=
     donor = donor or (donors[0] if donors else None)
 
     calib = Path(calib_dir) if calib_dir else (batch_dir / "analysis" / "calibration")
-    out = Path(output_dir) if output_dir else (batch_dir / "analysis" / "figures")
+    # Best-fit overlays live WITH the calibration stage they belong to.
+    out = Path(output_dir) if output_dir else (batch_dir / "analysis" / "calibration")
     out.mkdir(parents=True, exist_ok=True)
 
     exp_dlc_df = pd.read_csv(exp_dlc, sep="\t")

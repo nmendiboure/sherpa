@@ -1207,7 +1207,7 @@ class Calibrate(AbstractCommand):
         --recompute                         Recompute even if score tables exist. [default: False]
 
         --plot                              Also draw best-fit overlays (top-N simulated curves vs
-                                            WT) under analysis/figures/bestfit_*.<fmt>. [default: False]
+                                            WT) under analysis/calibration/bestfit_*.<fmt>. [default: False]
 
         --top-n N                           How many best fits to overlay with --plot. [default: 12]
     """

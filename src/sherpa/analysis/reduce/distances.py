@@ -86,8 +86,7 @@ def main(batch_dir, *, exp_dlc, exp_dle, output_dir=None, n_threads=8,
     peak; pass an explicit value to override with an absolute floor."""
     batch_dir = Path(batch_dir).expanduser().resolve()
     sim_dirs, df_params, filament, donors, n_cells, n_tp = io_batch.resolve_sim_dirs(batch_dir)
-    ignore = {"uid", "n_cells", "capture_every"}
-    pcols = [c for c in df_params.columns if c not in ignore and df_params[c].nunique(dropna=True) > 1]
+    pcols = io_batch.changing_params(df_params)
 
     out = Path(output_dir) if output_dir is not None else (batch_dir / "analysis" / "calibration")
     out.mkdir(parents=True, exist_ok=True)

@@ -66,7 +66,8 @@ def main(batch_dir, *, exp_dlc, exp_dle, donor=None, output_dir=None, calib_dir=
 
     calib = Path(calib_dir) if calib_dir else (batch_dir / "analysis" / "calibration")
     infer = Path(infer_dir) if infer_dir else (batch_dir / "analysis" / "inference")
-    out = Path(output_dir) if output_dir else (batch_dir / "analysis" / "figures")
+    # Posterior-predictive check is an inference artefact -> lives with the rest of `infer`.
+    out = Path(output_dir) if output_dir else (batch_dir / "analysis" / "inference")
     out.mkdir(parents=True, exist_ok=True)
 
     acc_p = infer / f"abc_accepted_{donor}.tsv"

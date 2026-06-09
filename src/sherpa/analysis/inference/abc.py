@@ -11,11 +11,7 @@ import numpy as np
 import pandas as pd
 
 from sherpa.analysis.io import batch as io_batch
-
-
-def _rank01(s: pd.Series) -> np.ndarray:
-    """Rank-normalise to (0,1], robust to the raw score scale of each objective."""
-    return s.rank(method="average").to_numpy(dtype=float) / max(1, len(s))
+from sherpa.analysis import objective as obj
 
 
 def main(batch_dir, *, output_dir=None, calib_dir=None, accept_frac=0.05, combine="sum"):
@@ -26,8 +22,7 @@ def main(batch_dir, *, output_dir=None, calib_dir=None, accept_frac=0.05, combin
     out = Path(output_dir) if output_dir else (batch_dir / "analysis" / "inference")
     out.mkdir(parents=True, exist_ok=True)
 
-    ignore = {"uid", "n_cells", "capture_every"}
-    changing = [c for c in df_params.columns if c not in ignore and df_params[c].nunique(dropna=True) > 1]
+    changing = io_batch.changing_params(df_params)
 
     results = {}
     for donor in donors:
@@ -40,9 +35,7 @@ def main(batch_dir, *, output_dir=None, calib_dir=None, accept_frac=0.05, combin
         dlc = pd.read_csv(dlc_p, sep="\t", dtype={"uid": str})[["uid", "score_total"]].rename(columns={"score_total": "d_dlc"})
         dle = pd.read_csv(dle_p, sep="\t", dtype={"uid": str})[["uid", "score_total"]].rename(columns={"score_total": "d_dle"})
         m = dlc.merge(dle, on="uid", how="inner")
-        m["d_dlc01"] = _rank01(m["d_dlc"])
-        m["d_dle01"] = _rank01(m["d_dle"])
-        m["dist"] = m[["d_dlc01", "d_dle01"]].max(axis=1) if combine == "max" else (m["d_dlc01"] + m["d_dle01"])
+        m["dist"] = obj.combine(m["d_dlc"], m["d_dle"], how=combine)
 
         df = df_params.merge(m, on="uid", how="inner")
         thr = float(df["dist"].quantile(accept_frac))

@@ -10,6 +10,24 @@ import pandas as pd
 import yaml
 
 import sherpa.analysis.io.loader as loader
+import sherpa.utils as utils
+
+
+def param_grids(df_params: pd.DataFrame) -> Dict[str, List[float]]:
+    """{param: sorted distinct levels} for the parameters that ACTUALLY vary.
+
+    The single source of truth for "what varies", delegating to
+    utils.detect_changing_params -- which excludes uid / n_cells / capture_every
+    AND the RNG seed (seed_zero). Use this everywhere instead of an inline
+    ``ignore = {...}`` comprehension, so no sensitivity / ABC / Pareto step can
+    ever mistake the seed for a tunable parameter.
+    """
+    return utils.detect_changing_params(df_params)
+
+
+def changing_params(df_params: pd.DataFrame) -> List[str]:
+    """Ordered names of the parameters that actually vary (see :func:`param_grids`)."""
+    return list(param_grids(df_params))
 
 
 def resolve_sim_dirs(batch_dir) -> Tuple[Dict[str, str], pd.DataFrame, str, List[str], int, int]:
