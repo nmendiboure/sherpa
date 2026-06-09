@@ -56,6 +56,53 @@ def _resolve_targets(df: pd.DataFrame, df_params: pd.DataFrame, all_metrics: boo
     return [(fam, m) for fam, mets in KEY_METRICS_FAMILIES.items() for m in mets if m in df.columns]
 
 
+def _explain_target(pdf, rf, X, yv, params, label, importance_rel, *,
+                    top_k: int, shap_sample: int, seed: int) -> None:
+    """Deep-dive on ONE well-predicted target, REUSING the already-fitted RF:
+      - SHAP beeswarm: per-sim contribution of each parameter (direction + spread;
+        a wide spread at fixed value = the effect depends on other params = interaction).
+      - 2-way PDP on the top-k parameters: the explicit interaction surfaces.
+    No 1-D PDP -- under the independent QMC design it just duplicates effects.py's
+    model-free main-effect curve."""
+    import math
+    import matplotlib.pyplot as plt
+    try:
+        import shap
+        from sklearn.inspection import PartialDependenceDisplay
+    except ImportError as e:
+        print(f"[IMPORTANCE]   explain skipped ({label}): {e}", flush=True)
+        return
+    rng = np.random.default_rng(seed)
+
+    # --- SHAP beeswarm (own page; summary_plot manages its own figure) ---
+    try:
+        m = min(int(shap_sample), X.shape[0])
+        Xs = X[rng.choice(X.shape[0], size=m, replace=False)]
+        sv = shap.TreeExplainer(rf).shap_values(Xs)
+        shap.summary_plot(sv, Xs, feature_names=list(params), show=False, plot_size=(6.5, 4.0))
+        fig = plt.gcf()
+        fig.suptitle(f"SHAP — {label}", fontsize=10)
+        pdf.savefig(fig, bbox_inches="tight"); plt.close(fig)
+    except Exception as e:
+        print(f"[IMPORTANCE]   SHAP skipped ({label}): {e}", flush=True)
+
+    # --- 2-way PDP on the top params (interactions) ---
+    try:
+        top = list(np.argsort(importance_rel)[::-1][:top_k])
+        pairs = [(int(a), int(b)) for ii, a in enumerate(top) for b in top[ii + 1:]][:6]
+        if pairs:
+            ncols = min(3, len(pairs)); nrows = math.ceil(len(pairs) / ncols)
+            disp = PartialDependenceDisplay.from_estimator(
+                rf, X, features=pairs, feature_names=list(params),
+                kind="average", grid_resolution=20, n_cols=ncols)
+            fig = disp.figure_
+            fig.set_size_inches(3.3 * ncols, 2.9 * nrows)
+            fig.suptitle(f"2-way PDP (interactions) — {label}", fontsize=10)
+            pdf.savefig(fig, bbox_inches="tight"); plt.close(fig)
+    except Exception as e:
+        print(f"[IMPORTANCE]   PDP-2D skipped ({label}): {e}", flush=True)
+
+
 def main(
     batch_dir,
     *,
@@ -67,6 +114,10 @@ def main(
     cv: int = 5,
     n_threads: int = -1,
     seed: int = 42,
+    explain: bool = False,
+    explain_min_cv: float = 0.5,
+    explain_top_k: int = 4,
+    shap_sample: int = 2000,
     dpi: int = 300,
 ) -> Optional[Dict[str, Path]]:
     import matplotlib
@@ -108,6 +159,11 @@ def main(
     CVR = np.full(n_tar, np.nan)            # per-target CV R²
     rows = []
 
+    pdf_expl = None
+    if explain:
+        from matplotlib.backends.backend_pdf import PdfPages
+        pdf_expl = PdfPages(out / "importance_explain.pdf")
+
     Xall = df[changing].to_numpy(dtype=float)
     for i, (fam, m) in enumerate(targets):
         y = df[m].to_numpy(dtype=float)
@@ -136,6 +192,11 @@ def main(
 
         trust = "" if CVR[i] >= 0.5 else "  [LOW CV R^2 -- importances unreliable]"
         print(f"[IMPORTANCE]   {m:55s} CV R^2={CVR[i]:+.2f}{trust}", flush=True)
+
+        if pdf_expl is not None and np.isfinite(CVR[i]) and CVR[i] >= explain_min_cv:
+            _explain_target(pdf_expl, rf, X, yv, changing, _short_label(m), IMP[i, :],
+                            top_k=explain_top_k, shap_sample=shap_sample, seed=seed)
+
         for j, p in enumerate(changing):
             rows.append({"family": fam, "target": m, "param": p,
                          "spearman_rho": SPR[i, j], "spearman_p": PVAL[i, j],
@@ -190,5 +251,10 @@ def main(
     fig.savefig(f_pdf, bbox_inches="tight"); fig.savefig(f_png, dpi=dpi, bbox_inches="tight")
     plt.close(fig)
 
+    out_files = {"panels": f_pdf, "table": tbl}
+    if pdf_expl is not None:
+        pdf_expl.close()
+        out_files["explain"] = out / "importance_explain.pdf"
+        print(f"[IMPORTANCE] wrote importance_explain.pdf", flush=True)
     print(f"[IMPORTANCE] wrote {f_pdf.name}(+png), {tbl.name}", flush=True)
-    return {"panels": f_pdf, "table": tbl}
+    return out_files
