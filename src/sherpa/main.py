@@ -35,21 +35,10 @@ The subcommands are:
     extract                 Extract <uid>.tar.gz archives in place (-> <uid>/ dirs) so the
                             loader can read them from disk; removes the tars unless --keep-tar.
 
-    stats                   Build the per-simulation sensitivity table (parameters x ~138
-                            metrics) from a merged/extracted batch (streaming, low-RAM).
-
-    calibrate               Score every simulation against the experimental WT DLC + DLE
-                            curves (streaming) -> per-donor calibration score tables.
-
-    ecdf                    Quantitative ECDF analysis (cumulative recombination/dloop
-                            dynamics): univariate + bivariate figures (streaming).
-
-    infer                   Simulation-based inference on the calibration scores: Pareto
-                            front, ABC posterior + identifiability, active-learning next batch.
-
-    sensitivity             Parameter sensitivity, two modes: --metrics (phase A,
-                            per-observable: main-effect curves + Spearman/RF/CV-R² heatmap)
-                            or --fit (phase B, SA of the DLC+DLE calibration fit).
+    analyse                 Run the consolidated analysis pipeline (four ordered stages:
+                            behaviour -> calibrate -> noisefloor -> jointfit), writing the
+                            analysis/ folders that ARE the talk outline. --explain adds
+                            SHAP + 2-way PDP. -t 1 is fully in-process & PyCharm-debuggable.
 
     profile                 Profile one simulation of the homology search process.
 

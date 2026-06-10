@@ -1,0 +1,315 @@
+"""The five analysis stages -- the run/ Simulation analogue. Each Stage is THIN: it streams
+or reads, calls the pure score/metrics/sensitivity functions, draws via figures, and writes
+its folder. No analysis math lives here. Each declares requires/produces (a real dependency
+check) and returns a StageResult (summary + trust numbers for the manifest).
+
+Order = dependency order = the talk outline:
+  behaviour -> calibrate -> noisefloor -> jointfit
+(calibrate before noisefloor: the floor is measured AT the best fits, so they must exist first).
+A focused `predict` stage (dose-response) returns once the metric+rate pair is chosen.
+"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from typing import Dict, List
+
+import numpy as np
+import pandas as pd
+
+import sherpa.utils as utils
+import sherpa.analysis.io.loader as L
+from sherpa.analysis.io.mapreduce import stream_map_reduce
+from sherpa.analysis.pipeline import metrics as M, score as SC, sensitivity as S, figures as F
+
+
+def pareto_mask_minimize(df, c1, c2):
+    """Boolean mask of non-dominated rows minimizing both c1 and c2 (2D staircase)."""
+    a = df[c1].to_numpy(dtype=float)
+    b = df[c2].to_numpy(dtype=float)
+    mask = np.zeros(len(df), dtype=bool)
+    min_b = np.inf
+    for i in np.lexsort((b, a)):
+        if b[i] < min_b - 1e-12:
+            mask[i] = True
+            min_b = b[i]
+    return mask
+
+
+@dataclass
+class StageResult:
+    summary: str
+    metrics: Dict = field(default_factory=dict)
+
+
+class Stage:
+    name = "stage"
+    index = 0
+
+    def requires(self, ctx) -> List[str]:
+        return []
+
+    def produces(self, ctx) -> List[str]:
+        return []
+
+    def run(self, ctx) -> StageResult:
+        raise NotImplementedError
+
+
+# --------------------------------------------------------------------------- #
+# module-level reduce fn (picklable -> usable by the process pool)
+# --------------------------------------------------------------------------- #
+
+def reduce_scores(sim, item, ctx):
+    """Per donor: the two distances-to-WT (score.py), best crosslinker for DLC. One row each."""
+    out = []
+    for donor in ctx["donors"]:
+        curves = (sim.dlc or {}).get(donor)
+        ecdf = (sim.ecdf or {}).get(f"{donor}_t_recombination")
+        if not curves or ecdf is None:
+            continue
+        d_dlc, xc = SC.score_dlc(curves, ctx["exp_dlc"], sd_floor_frac=ctx["sd_floor_frac"])
+        d_dle = SC.score_dle(ecdf, ctx["exp_dle"])
+        out.append({"uid": sim.uid, "donor": donor, "d_dlc": float(d_dlc),
+                    "d_dle": float(d_dle), "crosslinker": int(xc)})
+    return out
+
+
+def _load(ctx, uid, what, donor):
+    return L.load_simulation(uid=uid, batch_dir=os.path.dirname(ctx.sim_dirs[uid]),
+                             filament=ctx.filament, donors=[donor], what=what, strict=False)
+
+
+# --------------------------------------------------------------------------- #
+# S1 — behaviour (validation)
+# --------------------------------------------------------------------------- #
+
+class BehaviourStage(Stage):
+    name = "behaviour"
+
+    def produces(self, ctx):
+        return [f"{self.name}/metrics_table.tsv", f"{self.name}/importance_table.tsv"]
+
+    def run(self, ctx):
+        d = ctx.stage_dir(self.name)
+        table_p = d / "metrics_table.tsv"
+        if table_p.exists() and not ctx.recompute:            # heavy stream cached; --recompute re-streams
+            df = pd.read_csv(table_p, sep="\t", dtype={"uid": str})
+        else:
+            uids = sorted(set(ctx.df_params["uid"]) & set(ctx.sim_dirs))
+            dfp_i = ctx.df_params.set_index("uid", drop=False)
+            df = stream_map_reduce(
+                sim_dirs={u: ctx.sim_dirs[u] for u in uids}, filament=ctx.filament, donors=ctx.donors,
+                what=["stats", "dloops"], reduce_fn=M.reduce_metrics,
+                items={u: dfp_i.loc[u].to_dict() for u in uids},
+                ctx={"changing": ctx.changing, "donors": ctx.donors, "n_cells": ctx.n_cells},
+                n_threads=ctx.cfg.n_threads, desc="[behaviour]")
+            df.to_csv(table_p, sep="\t", index=False)
+        if not all(p in df.columns for p in ctx.changing):
+            df = df.merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="inner")
+        targets = [m for fam in M.KEY_METRICS_FAMILIES.values() for m in fam if m in df.columns]
+        seed = ctx.cfg.stage_seed(self.index)
+        it = S.importance_table(df, ctx.changing, targets, ctx.cfg, seed=seed)
+        it.to_csv(d / "importance_table.tsv", sep="\t", index=False)
+        F.importance_panel(it, d / "importance_panels.png")
+        F.main_effects(S.main_effects(df, ctx.changing, targets, seed=seed),
+                       ctx.changing, targets, d / "main_effects.pdf")
+        if ctx.cfg.explain and len(it):                       # opt-in SHAP + 2-way PDP deep-dives
+            trusted = (it[it["trusted"]].drop_duplicates("target")
+                       .sort_values("cv_r2", ascending=False)["target"].tolist())
+            S.explain(df, ctx.changing, trusted, ctx.cfg, d / "explain.pdf")
+        n_trust = int(it.groupby("target")["trusted"].first().sum()) if len(it) else 0
+        return StageResult(f"{len(df)} sims · {len(targets)} targets · {n_trust} trusted",
+                           {"n_targets": len(targets), "n_trusted": n_trust})
+
+
+# --------------------------------------------------------------------------- #
+# S2 — calibrate (per experiment, never combined)
+# --------------------------------------------------------------------------- #
+
+class CalibrateStage(Stage):
+    name = "calibrate"
+
+    def produces(self, ctx):
+        return [f"{self.name}/dlc_scores_{ctx.donors[0]}.tsv",
+                f"{self.name}/dle_scores_{ctx.donors[0]}.tsv"]
+
+    def run(self, ctx):
+        if ctx.exp_dlc is None or ctx.exp_dle is None:
+            raise ValueError("calibrate needs --dlc and --dle experimental curves")
+        d = ctx.stage_dir(self.name)
+        uids = sorted(set(ctx.df_params["uid"]) & set(ctx.sim_dirs))
+        scores = stream_map_reduce(
+            sim_dirs={u: ctx.sim_dirs[u] for u in uids}, filament=ctx.filament, donors=ctx.donors,
+            what=["dlc", "ecdf"], reduce_fn=reduce_scores,
+            ctx={"donors": ctx.donors, "exp_dlc": ctx.exp_dlc, "exp_dle": ctx.exp_dle,
+                 "sd_floor_frac": ctx.cfg.sd_floor_frac},
+            n_threads=ctx.cfg.n_threads, desc="[calibrate]")
+        best = {}
+        for donor, g in scores.groupby("donor"):
+            g.sort_values("d_dlc")[["uid", "d_dlc", "crosslinker"]].to_csv(
+                d / f"dlc_scores_{donor}.tsv", sep="\t", index=False)
+            g.sort_values("d_dle")[["uid", "d_dle"]].to_csv(
+                d / f"dle_scores_{donor}.tsv", sep="\t", index=False)
+            best[donor] = (float(g["d_dlc"].min()), float(g["d_dle"].min()))
+            self._overlay(ctx, d, donor, g)
+        b0 = best[ctx.donors[0]]
+        return StageResult(f"{len(scores)} scores · best DLC={b0[0]:.3f} DLE={b0[1]:.3f}",
+                           {"best_dlc": b0[0], "best_dle": b0[1]})
+
+    def _overlay(self, ctx, d, donor, g, top_n=12):
+        dlc_curves, dlc_labels = [], []
+        for _, r in g.nsmallest(top_n, "d_dlc").iterrows():
+            sim = _load(ctx, r["uid"], ["dlc"], donor)
+            m = (sim.dlc or {}).get(donor) or {}
+            xc = int(r["crosslinker"])
+            if xc in m:
+                dlc_curves.append(np.asarray(m[xc], float))
+                dlc_labels.append(f"{str(r['uid'])[:6]}  chi2={r['d_dlc']:.2f}  xc={xc}")
+        dle_curves, dle_labels = [], []
+        for _, r in g.nsmallest(top_n, "d_dle").iterrows():
+            sim = _load(ctx, r["uid"], ["ecdf"], donor)
+            c = (sim.ecdf or {}).get(f"{donor}_t_recombination")
+            if c is not None:
+                dle_curves.append(np.asarray(c, float))
+                dle_labels.append(f"{str(r['uid'])[:6]}  W={r['d_dle']:.3f}")
+        if dlc_curves:
+            F.bestfit_overlay(dlc_curves, ctx.exp_dlc, d / f"bestfit_dlc_{donor}.png", channel="DLC")
+            F.bestfit_grid(dlc_curves, ctx.exp_dlc, d / f"bestfit_dlc_grid_{donor}.png",
+                           channel="DLC", labels=dlc_labels)
+        if dle_curves:
+            F.bestfit_overlay(dle_curves, ctx.exp_dle, d / f"bestfit_dle_{donor}.png", channel="DLE")
+            F.bestfit_grid(dle_curves, ctx.exp_dle, d / f"bestfit_dle_grid_{donor}.png",
+                           channel="DLE", labels=dle_labels)
+
+
+# --------------------------------------------------------------------------- #
+# S3 — noise floor (bootstrap lower bound; the re-run floor is a separate plan/reduce)
+# --------------------------------------------------------------------------- #
+
+class NoiseFloorStage(Stage):
+    name = "noisefloor"
+
+    def requires(self, ctx):
+        return [f"calibrate/dlc_scores_{ctx.donors[0]}.tsv"]
+
+    def produces(self, ctx):
+        return [f"{self.name}/noise_floor.tsv"]
+
+    def run(self, ctx, top_k=5, n_boot=200):
+        d = ctx.stage_dir(self.name)
+        cal = ctx.out / "calibrate"
+        rng = np.random.default_rng(ctx.cfg.stage_seed(self.index))
+        q = float(ctx.cfg.noise_quantile)
+        rows = []
+        best_samples = {}    # objective -> (observed, bootstrap array) for the single best fit
+        for donor in ctx.donors:
+            dlc = pd.read_csv(cal / f"dlc_scores_{donor}.tsv", sep="\t", dtype={"uid": str})
+            dle = pd.read_csv(cal / f"dle_scores_{donor}.tsv", sep="\t", dtype={"uid": str})
+            for _, r in dlc.nsmallest(top_k, "d_dlc").iterrows():
+                b = self._boot_dlc(ctx, donor, r["uid"], int(r["crosslinker"]), n_boot, rng)
+                if b is not None:
+                    rows.append({"donor": donor, "objective": "DLC", "uid": r["uid"],
+                                 "score_observed": float(r["d_dlc"]), **_band(b)})
+                    if "DLC" not in best_samples or float(r["d_dlc"]) < best_samples["DLC"][0]:
+                        best_samples["DLC"] = (float(r["d_dlc"]), b)
+            for _, r in dle.nsmallest(top_k, "d_dle").iterrows():
+                b = self._boot_dle(ctx, donor, r["uid"], n_boot, rng)
+                if b is not None:
+                    rows.append({"donor": donor, "objective": "DLE", "uid": r["uid"],
+                                 "score_observed": float(r["d_dle"]), **_band(b)})
+                    if "DLE" not in best_samples or float(r["d_dle"]) < best_samples["DLE"][0]:
+                        best_samples["DLE"] = (float(r["d_dle"]), b)
+        tbl = pd.DataFrame(rows)
+        tbl.to_csv(d / "noise_floor.tsv", sep="\t", index=False)
+        panels = {obj: {"samples": arr, "observed": obs, "floor": float(np.quantile(arr, q))}
+                  for obj, (obs, arr) in best_samples.items()}
+        F.noise_floor(panels, d / "noise_floor.png", quantile=q)
+        floors = {obj: p["floor"] for obj, p in panels.items()}
+        return StageResult("floors (q%d): " % int(q * 100) + " ".join(f"{k}={v:.3f}" for k, v in floors.items()),
+                           {f"floor_{k.lower()}": v for k, v in floors.items()})
+
+    def _boot_dlc(self, ctx, donor, uid, xc, n_boot, rng):
+        sim = _load(ctx, uid, ["dlc_raw"], donor)
+        mat = (sim.dlc_raw or {}).get(donor)
+        if mat is None or getattr(mat, "ndim", 0) != 2:
+            return None
+        n = mat.shape[0]
+        P = mat.astype(np.float32)
+        if xc > 1:
+            P /= np.float32(xc); np.minimum(P, np.float32(1.0), out=P)
+        W = rng.multinomial(n, np.full(n, 1.0 / n), size=int(n_boot)).astype(np.float32)
+        curves = (W @ P) / np.float32(n)
+        return np.array([SC.score_dlc_curve(curves[i], ctx.exp_dlc, sd_floor_frac=ctx.cfg.sd_floor_frac)
+                         for i in range(curves.shape[0])])
+
+    def _boot_dle(self, ctx, donor, uid, n_boot, rng):
+        sim = _load(ctx, uid, ["ecdf"], donor)
+        ecdf = (sim.ecdf or {}).get(f"{donor}_t_recombination")
+        if ecdf is None:
+            return None
+        ecdf = np.asarray(ecdf, float)
+        n = int(ctx.n_cells)
+        cum = np.maximum.accumulate(np.clip(np.rint(ecdf * n).astype(int), 0, n))
+        counts = np.diff(np.concatenate([[0], cum]))
+        pool = np.concatenate([np.repeat(np.arange(ecdf.size), counts),
+                               np.full(max(0, n - int(cum[-1])), -1)])
+        if pool.size == 0:
+            return None
+        vals = []
+        for _ in range(int(n_boot)):
+            samp = rng.choice(pool, size=n, replace=True)
+            new = np.cumsum(np.bincount(samp[samp >= 0], minlength=ecdf.size)[:ecdf.size]) / float(n)
+            vals.append(SC.score_dle(new, ctx.exp_dle))
+        return np.array(vals)
+
+
+def _band(scores):
+    return {"n_boot": int(scores.size), "boot_median": float(np.median(scores)),
+            "boot_q05": float(np.quantile(scores, 0.05)), "boot_q95": float(np.quantile(scores, 0.95)),
+            "boot_std": float(np.std(scores))}
+
+
+# --------------------------------------------------------------------------- #
+# S4 — joint fit (the headline)
+# --------------------------------------------------------------------------- #
+
+class JointFitStage(Stage):
+    name = "jointfit"
+
+    def requires(self, ctx):
+        return [f"calibrate/dlc_scores_{ctx.donors[0]}.tsv", "noisefloor/noise_floor.tsv"]
+
+    def produces(self, ctx):
+        return [f"{self.name}/pareto_{ctx.donors[0]}.tsv"]
+
+    def run(self, ctx):
+        d = ctx.stage_dir(self.name)
+        nf = pd.read_csv(ctx.out / "noisefloor" / "noise_floor.tsv", sep="\t")
+        floors = nf.sort_values("score_observed").groupby("objective").first()["boot_q95"]
+        f_dlc, f_dle = float(floors.get("DLC", np.nan)), float(floors.get("DLE", np.nan))
+        n_box_total = 0
+        for donor in ctx.donors:
+            cal = ctx.out / "calibrate"
+            dlc = pd.read_csv(cal / f"dlc_scores_{donor}.tsv", sep="\t", dtype={"uid": str})[["uid", "d_dlc"]]
+            dle = pd.read_csv(cal / f"dle_scores_{donor}.tsv", sep="\t", dtype={"uid": str})[["uid", "d_dle"]]
+            m = dlc.merge(dle, on="uid")
+            m["is_pareto"] = pareto_mask_minimize(m, "d_dlc", "d_dle")
+            m["in_box"] = (m["d_dlc"] <= f_dlc) & (m["d_dle"] <= f_dle)
+            m.to_csv(d / f"pareto_{donor}.tsv", sep="\t", index=False)
+            F.pareto(m, f_dlc, f_dle, d / f"pareto_{donor}.png")
+            # parameter-space companion: do the best-DLC and best-DLE fits prefer the same params?
+            mp = m.merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="inner")
+            logp = set(getattr(utils, "LOG_PARAMS", set()))
+            lo = {p: float(ctx.df_params[p].min()) for p in ctx.changing}
+            hi = {p: float(ctx.df_params[p].max()) for p in ctx.changing}
+            F.preferences_slopegraph(
+                S.channel_preferences(mp, ctx.changing, logp, lo, hi, top_k=15),
+                d / f"channel_preferences_{donor}.png", top_k=15)
+            n_box_total += int(m["in_box"].sum())
+        return StageResult(f"Pareto fronts written · {n_box_total} sim(s) jointly within both floors",
+                           {"n_jointly_acceptable": n_box_total, "floor_dlc": f_dlc, "floor_dle": f_dle})
+
+
+# The pipeline, in dependency = narrative order.
+DEFAULT_STAGES = [BehaviourStage, CalibrateStage, NoiseFloorStage, JointFitStage]

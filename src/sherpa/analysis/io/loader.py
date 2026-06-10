@@ -13,7 +13,7 @@ from typing import Dict, List, Optional, Sequence, Tuple, Literal
 import numpy as np
 import pandas as pd
 
-ResourceKind = Literal["dlc", "ecdf", "stats", "dloops"]
+ResourceKind = Literal["dlc", "dlc_raw", "ecdf", "stats", "dloops"]
 
 _AGGR = "records/aggregated"
 
@@ -22,6 +22,7 @@ _AGGR = "records/aggregated"
 class SimulationData:
     uid: str
     dlc: Optional[Dict[str, Dict[int, np.ndarray]]] = None
+    dlc_raw: Optional[Dict[str, np.ndarray]] = None   # donor -> [n_cells x timepoints] per-cell DLC
     ecdf: Optional[Dict[str, np.ndarray]] = None
     stats: Optional[pd.DataFrame] = None
     dloops: Optional[pd.DataFrame] = None
@@ -45,6 +46,9 @@ def _resource_suffix_map(filament: str, donors, requested: set) -> Dict[str, str
     if "dlc" in requested:
         for d in (donors or []):
             smap[f"dlc:{d}"] = f"{_AGGR}/{filament}_{d}_dlc_crosslinked_aggr.npz"
+    if "dlc_raw" in requested:
+        for d in (donors or []):
+            smap[f"dlc_raw:{d}"] = f"{_AGGR}/{filament}_{d}_dlc_raw.npz"
     return smap
 
 
@@ -60,8 +64,8 @@ def _blobs_from_dir(sim_dir: str, suffixes: Sequence[str]) -> Dict[str, bytes]:
 
 def _parse_blobs(uid, blobs, smap, requested, donors, strict) -> SimulationData:
     data = SimulationData(uid=uid)
-    if "dlc" in requested and donors is None:
-        data.error = "dlc requested but 'donors' is None"
+    if ({"dlc", "dlc_raw"} & requested) and donors is None:
+        data.error = "dlc/dlc_raw requested but 'donors' is None"
         return data
 
     missing: List[str] = []
@@ -106,6 +110,18 @@ def _parse_blobs(uid, blobs, smap, requested, donors, strict) -> SimulationData:
                         cache[t] = npz[key]
                 dlc[d] = cache
             data.dlc = dlc
+
+        if "dlc_raw" in requested:
+            raw: Dict[str, np.ndarray] = {}
+            for d in (donors or []):
+                suf = smap.get(f"dlc_raw:{d}", "")
+                b = blobs.get(suf)
+                if b is None:
+                    missing.append(suf or f"dlc_raw:{d}")
+                    continue
+                with np.load(io.BytesIO(b)) as npz:
+                    raw[d] = npz["arr"]   # [n_cells x timepoints], per-cell DLC counts
+            data.dlc_raw = raw
 
         data.missing = tuple(missing)
         if strict and missing:
