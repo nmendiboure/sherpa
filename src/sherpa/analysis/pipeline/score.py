@@ -18,7 +18,7 @@ value counts as "a good fit" is set by the noise floor, not by anything in this 
 """
 from __future__ import annotations
 
-from typing import Dict, Mapping, Tuple
+from typing import Dict, Iterable, Mapping, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -55,11 +55,16 @@ def score_dlc_curve(curve: np.ndarray, exp_dlc: pd.DataFrame, *, sd_floor_frac: 
 
 
 def score_dlc(curves_by_xc: Mapping[int, np.ndarray], exp_dlc: pd.DataFrame,
-              *, sd_floor_frac: float = 0.05) -> Tuple[float, int]:
+              *, sd_floor_frac: float = 0.05, allowed_xc: Optional[Iterable[int]] = None) -> Tuple[float, int]:
     """Best-matching crosslinker per sim. Returns (distance, crosslinker). The argmin over
-    crosslinkers is a data-driven choice (reported in the score table), not a tunable knob."""
+    crosslinkers is a data-driven choice (reported in the score table), not a tunable knob.
+    allowed_xc restricts the argmin to a subset of the densities stored in the npz (None => all);
+    it can only SUBSET what aggregation baked in."""
+    allow = {int(x) for x in allowed_xc} if allowed_xc is not None else None
     best: Tuple[float, int] | None = None
     for xc, curve in curves_by_xc.items():
+        if allow is not None and int(xc) not in allow:
+            continue
         c = np.asarray(curve, dtype=float)
         if c.size < 2:
             continue

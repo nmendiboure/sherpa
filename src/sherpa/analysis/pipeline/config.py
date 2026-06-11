@@ -54,6 +54,21 @@ class AnalysisConfig:
     #   (cross-validated R^2 < 0.5) cannot be trusted to rank that metric's drivers, so its
     #   importances are greyed out rather than reported. Half-the-variance is the honest line.
 
+    # --- calibrate stage: DLC scoring (DLE is intentionally knob-free -> Wasserstein only) ---
+    allowed_xc: Optional[Sequence[int]] = (500,)
+    # ^ restrict which crosslinker densities the DLC argmin may pick, intersected with whatever
+    #   the aggregation baked into the npz (can only SUBSET, never add -> re-aggregate to add one).
+    #   None => use every stored xc. e.g. (400, 500, 600) pins the density to the literature band
+    #   (~1 crosslink / 500 bp; Oh 2009, Piazza 2019) without re-aggregating the batch.
+
+    # --- presentation (cosmetic: moves figures, never a score) ---
+    top_n: int = 16
+    # ^ number of best fits drawn in the calibrate overlay + per-sim grid (DLC and DLE both).
+
+    # --- noise floor sampling (the floor VALUE is set by noise_quantile above) ---
+    nf_top_k: int = 15 # best fits per objective that are bootstrapped to estimate the floor
+    nf_n_boot: int = 200   # replicate re-rolls per fit; higher = smoother floor at linear cost
+
     rf: RFConfig = field(default_factory=RFConfig)
 
     # --- derived helpers (no new knobs) ---
