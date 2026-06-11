@@ -68,7 +68,8 @@ def reduce_scores(sim, item, ctx):
         ecdf = (sim.ecdf or {}).get(f"{donor}_t_recombination")
         if not curves or ecdf is None:
             continue
-        d_dlc, xc = SC.score_dlc(curves, ctx["exp_dlc"], sd_floor_frac=ctx["sd_floor_frac"])
+        d_dlc, xc = SC.score_dlc(curves, ctx["exp_dlc"], sd_floor_frac=ctx["sd_floor_frac"],
+                                 allowed_xc=ctx.get("allowed_xc"))
         d_dle = SC.score_dle(ecdf, ctx["exp_dle"])
         out.append({"uid": sim.uid, "donor": donor, "d_dlc": float(d_dlc),
                     "d_dle": float(d_dle), "crosslinker": int(xc)})
@@ -143,7 +144,7 @@ class CalibrateStage(Stage):
             sim_dirs={u: ctx.sim_dirs[u] for u in uids}, filament=ctx.filament, donors=ctx.donors,
             what=["dlc", "ecdf"], reduce_fn=reduce_scores,
             ctx={"donors": ctx.donors, "exp_dlc": ctx.exp_dlc, "exp_dle": ctx.exp_dle,
-                 "sd_floor_frac": ctx.cfg.sd_floor_frac},
+                 "sd_floor_frac": ctx.cfg.sd_floor_frac, "allowed_xc": ctx.cfg.allowed_xc},
             n_threads=ctx.cfg.n_threads, desc="[calibrate]")
         best = {}
         for donor, g in scores.groupby("donor"):
@@ -157,7 +158,8 @@ class CalibrateStage(Stage):
         return StageResult(f"{len(scores)} scores · best DLC={b0[0]:.3f} DLE={b0[1]:.3f}",
                            {"best_dlc": b0[0], "best_dle": b0[1]})
 
-    def _overlay(self, ctx, d, donor, g, top_n=12):
+    def _overlay(self, ctx, d, donor, g):
+        top_n = int(ctx.cfg.top_n)
         dlc_curves, dlc_labels = [], []
         for _, r in g.nsmallest(top_n, "d_dlc").iterrows():
             sim = _load(ctx, r["uid"], ["dlc"], donor)
@@ -194,15 +196,18 @@ class NoiseFloorStage(Stage):
         return [f"calibrate/dlc_scores_{ctx.donors[0]}.tsv"]
 
     def produces(self, ctx):
-        return [f"{self.name}/noise_floor.tsv"]
+        return [f"{self.name}/noise_floor.tsv", f"{self.name}/floor.tsv"]
 
-    def run(self, ctx, top_k=5, n_boot=200):
+    def run(self, ctx):
+        top_k = int(ctx.cfg.nf_top_k)
+        n_boot = int(ctx.cfg.nf_n_boot)
         d = ctx.stage_dir(self.name)
         cal = ctx.out / "calibrate"
         rng = np.random.default_rng(ctx.cfg.stage_seed(self.index))
         q = float(ctx.cfg.noise_quantile)
         rows = []
-        best_samples = {}    # objective -> (observed, bootstrap array) for the single best fit
+        pools = {}           # objective -> list of bootstrap arrays over the top_k best fits
+        observed_best = {}   # objective -> smallest observed score (figure marker only)
         for donor in ctx.donors:
             dlc = pd.read_csv(cal / f"dlc_scores_{donor}.tsv", sep="\t", dtype={"uid": str})
             dle = pd.read_csv(cal / f"dle_scores_{donor}.tsv", sep="\t", dtype={"uid": str})
@@ -211,22 +216,32 @@ class NoiseFloorStage(Stage):
                 if b is not None:
                     rows.append({"donor": donor, "objective": "DLC", "uid": r["uid"],
                                  "score_observed": float(r["d_dlc"]), **_band(b)})
-                    if "DLC" not in best_samples or float(r["d_dlc"]) < best_samples["DLC"][0]:
-                        best_samples["DLC"] = (float(r["d_dlc"]), b)
+                    pools.setdefault("DLC", []).append(b)
+                    observed_best["DLC"] = min(observed_best.get("DLC", np.inf), float(r["d_dlc"]))
             for _, r in dle.nsmallest(top_k, "d_dle").iterrows():
                 b = self._boot_dle(ctx, donor, r["uid"], n_boot, rng)
                 if b is not None:
                     rows.append({"donor": donor, "objective": "DLE", "uid": r["uid"],
                                  "score_observed": float(r["d_dle"]), **_band(b)})
-                    if "DLE" not in best_samples or float(r["d_dle"]) < best_samples["DLE"][0]:
-                        best_samples["DLE"] = (float(r["d_dle"]), b)
-        tbl = pd.DataFrame(rows)
-        tbl.to_csv(d / "noise_floor.tsv", sep="\t", index=False)
-        panels = {obj: {"samples": arr, "observed": obs, "floor": float(np.quantile(arr, q))}
-                  for obj, (obs, arr) in best_samples.items()}
+                    pools.setdefault("DLE", []).append(b)
+                    observed_best["DLE"] = min(observed_best.get("DLE", np.inf), float(r["d_dle"]))
+        pd.DataFrame(rows).to_csv(d / "noise_floor.tsv", sep="\t", index=False)
+        # The floor is the q-quantile of the POOLED bootstrap of the top_k best fits, so nf_top_k
+        # genuinely sets how many good fits define the noise band: more fits -> broader pool ->
+        # higher (more lenient) floor. ONE value feeds both the figure and the jointfit box (floor.tsv).
+        panels, floors, nsamp = {}, {}, {}
+        for obj, arrs in pools.items():
+            pool = np.concatenate(arrs)
+            floors[obj] = float(np.quantile(pool, q))
+            nsamp[obj] = int(pool.size)
+            panels[obj] = {"samples": pool, "observed": observed_best[obj], "floor": floors[obj]}
         F.noise_floor(panels, d / "noise_floor.png", quantile=q)
-        floors = {obj: p["floor"] for obj, p in panels.items()}
-        return StageResult("floors (q%d): " % int(q * 100) + " ".join(f"{k}={v:.3f}" for k, v in floors.items()),
+        pd.DataFrame([{"objective": o, "floor": floors[o], "quantile": q,
+                       "n_fits": len(pools[o]), "n_samples": nsamp[o]} for o in floors],
+                     columns=["objective", "floor", "quantile", "n_fits", "n_samples"]
+                     ).to_csv(d / "floor.tsv", sep="\t", index=False)
+        return StageResult("floors (q%d, top_k=%d): " % (int(q * 100), top_k)
+                           + " ".join(f"{k}={v:.3f}" for k, v in floors.items()),
                            {f"floor_{k.lower()}": v for k, v in floors.items()})
 
     def _boot_dlc(self, ctx, donor, uid, xc, n_boot, rng):
@@ -278,16 +293,15 @@ class JointFitStage(Stage):
     name = "jointfit"
 
     def requires(self, ctx):
-        return [f"calibrate/dlc_scores_{ctx.donors[0]}.tsv", "noisefloor/noise_floor.tsv"]
+        return [f"calibrate/dlc_scores_{ctx.donors[0]}.tsv", "noisefloor/floor.tsv"]
 
     def produces(self, ctx):
         return [f"{self.name}/pareto_{ctx.donors[0]}.tsv"]
 
     def run(self, ctx):
         d = ctx.stage_dir(self.name)
-        nf = pd.read_csv(ctx.out / "noisefloor" / "noise_floor.tsv", sep="\t")
-        floors = nf.sort_values("score_observed").groupby("objective").first()["boot_q95"]
-        f_dlc, f_dle = float(floors.get("DLC", np.nan)), float(floors.get("DLE", np.nan))
+        fl = pd.read_csv(ctx.out / "noisefloor" / "floor.tsv", sep="\t").set_index("objective")["floor"]
+        f_dlc, f_dle = float(fl.get("DLC", np.nan)), float(fl.get("DLE", np.nan))
         n_box_total = 0
         for donor in ctx.donors:
             cal = ctx.out / "calibrate"
