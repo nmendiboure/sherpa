@@ -44,6 +44,12 @@ class AnalysisConfig:
     #   so a near-zero reported sd cannot make chi^2 explode. Data-adaptive (scales with the curve)
     #   and batch-independent (depends only on the fixed WT curve, not on the sampled sims).
 
+    dlc_peak_tol: float = 0.15
+    # ^ DLC peak term: a 15% fractional miss in the peak HEIGHT, or a 0.15 shift in the peak
+    #   TIME (t in [0,1]), each costs one standardized unit. Deliberately TIGHTER than the WT
+    #   peak's own SD (~39% CV): the peak IS the biological readout, so we demand it be reproduced
+    #   better than the noisy experiment alone would. The one knob that makes the peak count.
+
     noise_quantile: float = 0.95
     # ^ The noise floor is the 95th percentile of the replicate distance distribution:
     #   "a distance indistinguishable from replicate stochastic noise". 95% is the standard
@@ -66,8 +72,8 @@ class AnalysisConfig:
     # ^ number of best fits drawn in the calibrate overlay + per-sim grid (DLC and DLE both).
 
     # --- noise floor sampling (the floor VALUE is set by noise_quantile above) ---
-    nf_top_k: int = 15 # best fits per objective that are bootstrapped to estimate the floor
-    nf_n_boot: int = 200   # replicate re-rolls per fit; higher = smoother floor at linear cost
+    nf_top_k: int = 20 # best fits per objective that are bootstrapped to estimate the floor
+    nf_n_boot: int = 500   # replicate re-rolls per fit; higher = smoother floor at linear cost
 
     rf: RFConfig = field(default_factory=RFConfig)
 
