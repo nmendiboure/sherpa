@@ -1143,7 +1143,7 @@ class Run(AbstractCommand):
 
 class Analyse(AbstractCommand):
     """
-    Run the analysis pipeline: ONE coherent story in four ordered stages, each writing a
+    Run the analysis pipeline: ONE coherent story in five ordered stages, each writing a
     folder under <batch>/analysis/ (the folders ARE the talk outline). A sequential
     orchestrator drives the stages (no MPI); the only parallelism is the per-sim process pool
     inside the streaming stages, so `-t 1` gives a fully in-process, PyCharm/pydev-debuggable
@@ -1154,6 +1154,10 @@ class Analyse(AbstractCommand):
       calibrate    distance of each sim to the WT DLC and DLE curves, scored SEPARATELY
       noisefloor   the stochastic floor -- what distance counts as "a good fit"
       jointfit     Pareto DLC-vs-DLE + the headline: can one theta fit both within noise?
+      posterior    ABC posteriors over the design parameters, ONE PER EXPERIMENT (DLC, DLE) plus
+                   the joint box: per parameter the most-likely value + spread + how constrained
+                   the data leaves it, each with its own covariance PCA (sloppy-spectrum), and a
+                   DLC-vs-DLE slopegraph (do the two separate experiments prefer the same theta?)
 
     Stages declare their inputs; a stage whose inputs are missing is skipped with a clear
     message, and a stage whose outputs already exist is skipped unless --recompute.
@@ -1166,7 +1170,7 @@ class Analyse(AbstractCommand):
 
     Options:
         -s STAGES, --stages STAGES          'all', or a comma list of
-                                            {behaviour,calibrate,noisefloor,jointfit}.
+                                            {behaviour,calibrate,noisefloor,jointfit,posterior}.
                                             [default: all]
 
         --dlc EXP_DLC                       Experimental WT DLC TSV (needed by calibrate). [default: None]
@@ -1184,7 +1188,7 @@ class Analyse(AbstractCommand):
                                             [default: False]
     """
 
-    _REGISTRY = ("behaviour", "calibrate", "noisefloor", "jointfit")
+    _REGISTRY = ("behaviour", "calibrate", "noisefloor", "jointfit", "posterior")
 
     def execute(self):
         from sherpa.analysis.pipeline.config import AnalysisConfig
@@ -1205,7 +1209,8 @@ class Analyse(AbstractCommand):
             ut.check_if_exists(dle)
 
         classes = {"behaviour": st.BehaviourStage, "calibrate": st.CalibrateStage,
-                   "noisefloor": st.NoiseFloorStage, "jointfit": st.JointFitStage}
+                   "noisefloor": st.NoiseFloorStage, "jointfit": st.JointFitStage,
+                   "posterior": st.PosteriorStage}
         sel = (self.args["--stages"] or "all").strip().lower()
         if sel in ("all", ""):
             chosen = list(st.DEFAULT_STAGES)
