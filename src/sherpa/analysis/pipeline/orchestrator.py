@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional
 
+import numpy as np
 import pandas as pd
 
 import sherpa.analysis.io.batch as io_batch
@@ -26,6 +27,26 @@ from sherpa.analysis.pipeline.config import AnalysisConfig
 
 def log(level: str, tag: str, msg: str) -> None:
     print(f"[ANA] :: [{level:<5}] :: [{tag}] : {msg}", flush=True)
+
+
+def _validate_exp_curve(df: pd.DataFrame, path, *, kind: str) -> pd.DataFrame:
+    """Fail loudly if a WT curve is malformed. This single curve is the highest-leverage
+    input in the pipeline (one curve drives every distance, the floor and the posterior),
+    so a renamed column or wrong scale must error HERE, not propagate as silent NaN."""
+    missing = {"time_frac", "mean", "sd"} - set(df.columns)
+    if missing:
+        raise ValueError(f"{kind} curve {path}: missing column(s) {sorted(missing)}")
+    tf = df["time_frac"].to_numpy(dtype=float)
+    mean = df["mean"].to_numpy(dtype=float)
+    if not (np.all(tf >= 0) and np.all(tf <= 1)):
+        raise ValueError(f"{kind} curve {path}: time_frac must lie in [0, 1]")
+    if np.any(np.diff(tf) <= 0):
+        raise ValueError(f"{kind} curve {path}: time_frac must be strictly increasing")
+    if np.any(mean < 0):
+        raise ValueError(f"{kind} curve {path}: mean must be >= 0")
+    if kind == "DLE" and np.any(np.diff(mean) < -1e-9):
+        raise ValueError(f"DLE curve {path}: mean is a CDF and must be non-decreasing")
+    return df
 
 
 @dataclass
@@ -64,8 +85,10 @@ class AnalysisOrchestrator:
             changing=io_batch.changing_params(dfp), filament=fil,
             donors=list(cfg.donors) if cfg.donors else list(donors),
             n_cells=int(nc), out=cfg.output(),
-            exp_dlc=pd.read_csv(cfg.exp_dlc, sep="\t") if cfg.exp_dlc else None,
-            exp_dle=pd.read_csv(cfg.exp_dle, sep="\t") if cfg.exp_dle else None,
+            exp_dlc=_validate_exp_curve(pd.read_csv(cfg.exp_dlc, sep="\t"), cfg.exp_dlc, kind="DLC")
+            if cfg.exp_dlc else None,
+            exp_dle=_validate_exp_curve(pd.read_csv(cfg.exp_dle, sep="\t"), cfg.exp_dle, kind="DLE")
+            if cfg.exp_dle else None,
             recompute=self.recompute,
         )
 
@@ -73,10 +96,14 @@ class AnalysisOrchestrator:
         t0 = time.time()
         ctx = self._build_context()
         ctx.out.mkdir(parents=True, exist_ok=True)
+        orphans = sorted(set(ctx.df_params["uid"].astype(str)) - set(ctx.sim_dirs))
+        if orphans:
+            log("WARN", "ORC", f"{len(orphans)} sim(s) in params but missing on disk -> dropped")
         log("INFO", "ORC", f"{len(ctx.sim_dirs)} sims · donors={ctx.donors} · "
                            f"{len(self.stages)} stages · threads={self.cfg.n_threads} · out={ctx.out}")
         manifest = {"seed": self.cfg.seed, "n_threads": self.cfg.n_threads,
-                    "n_sims": len(ctx.sim_dirs), "donors": ctx.donors, "stages": []}
+                    "n_sims": len(ctx.sim_dirs), "n_orphan_sims": len(orphans),
+                    "donors": ctx.donors, "stages": []}
 
         for i, stage in enumerate(self.stages):
             stage.index = i

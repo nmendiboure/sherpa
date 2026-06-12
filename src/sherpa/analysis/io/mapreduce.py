@@ -96,4 +96,7 @@ def stream_map_reduce(
 
     if n_fail:
         print(f"{desc.strip()}: {n_fail}/{len(tasks)} sims failed", flush=True)
-    return pd.DataFrame(rows)
+    out = pd.DataFrame(rows)
+    out.attrs["n_attempted"] = len(tasks)   # stages copy these into run_manifest.json
+    out.attrs["n_failed"] = int(n_fail)
+    return out
