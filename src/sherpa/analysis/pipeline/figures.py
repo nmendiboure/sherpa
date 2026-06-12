@@ -262,8 +262,11 @@ def identifiability(entropy: pd.DataFrame, spectrum, path, *, concordance: float
     if spectrum is not None:
         w = np.asarray(spectrum["eigenvalues"], float)
         x = np.arange(1, w.size + 1)
-        ax[1].errorbar(x, w, yerr=[w - spectrum["eig_lo"], spectrum["eig_hi"] - w],
-                       fmt="-o", color=PALETTE["dle"], ms=4, capsize=2)
+        # The point-estimate eigenvalue can fall outside its bootstrap [5,95] band (common for the
+        # smallest/stiffest direction), which would make an asymmetric yerr go negative -> clip the
+        # bar LENGTHS at 0 (the cap then rests on the point on that side).
+        yerr = np.clip(np.vstack([w - spectrum["eig_lo"], spectrum["eig_hi"] - w]), 0.0, None)
+        ax[1].errorbar(x, w, yerr=yerr, fmt="-o", color=PALETTE["dle"], ms=4, capsize=2)
         ax[1].set_yscale("log")
         ax[1].set_xlabel("eigen-direction (small = stiff/constrained)")
         ax[1].set_ylabel("eigenvalue (variance)")

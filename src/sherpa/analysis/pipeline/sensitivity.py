@@ -120,13 +120,16 @@ def abc_entropy(accepted: pd.DataFrame, prior_grids: Mapping[str, Sequence[float
     """Per-parameter marginal posterior summary + normalised entropy on the accepted ensemble.
     norm_entropy: 0 = fully constrained (stiff), ~1 = uniform over the prior (sloppy)."""
     rows = []
+    n_accept = int(len(accepted))
     for p in params:
         prior = list(prior_grids[p])
         post = accepted[p].to_numpy(dtype=float)
-        counts = pd.Series(post).value_counts(normalize=True)
-        H = float(-(counts * np.log(counts)).sum())
+        vc = pd.Series(post).value_counts()               # over the prior grid levels
+        frac = vc / vc.sum()
+        H = float(-(frac * np.log(frac)).sum())
         Hmax = float(np.log(len(prior))) if len(prior) > 1 else 1.0
-        rows.append({"param": p, "prior_levels": len(prior),
+        rows.append({"param": p, "prior_levels": len(prior), "n_accept": n_accept,
+                     "post_mode": float(vc.idxmax()),       # most-accepted grid level = most likely value
                      "post_median": float(np.median(post)),
                      "post_q10": float(np.quantile(post, 0.10)),
                      "post_q90": float(np.quantile(post, 0.90)),

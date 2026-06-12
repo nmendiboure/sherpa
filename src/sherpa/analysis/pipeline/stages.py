@@ -147,11 +147,15 @@ class CalibrateStage(Stage):
                  "sd_floor_frac": ctx.cfg.sd_floor_frac, "allowed_xc": ctx.cfg.allowed_xc,
                  "peak_tol": ctx.cfg.dlc_peak_tol},
             n_threads=ctx.cfg.n_threads, desc="[calibrate]")
+        # Attach each sim's input design parameters (the θ that varies across the batch) so every
+        # score row carries the θ that produced it -> the score TSVs are self-contained for fitting.
+        if ctx.changing:
+            scores = scores.merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="left")
         best = {}
         for donor, g in scores.groupby("donor"):
-            g.sort_values("d_dlc")[["uid", "d_dlc", "crosslinker"]].to_csv(
+            g.sort_values("d_dlc")[["uid", "d_dlc", "crosslinker"] + ctx.changing].to_csv(
                 d / f"dlc_scores_{donor}.tsv", sep="\t", index=False)
-            g.sort_values("d_dle")[["uid", "d_dle"]].to_csv(
+            g.sort_values("d_dle")[["uid", "d_dle"] + ctx.changing].to_csv(
                 d / f"dle_scores_{donor}.tsv", sep="\t", index=False)
             best[donor] = (float(g["d_dlc"].min()), float(g["d_dle"].min()))
             self._overlay(ctx, d, donor, g)
@@ -327,5 +331,121 @@ class JointFitStage(Stage):
                            {"n_jointly_acceptable": n_box_total, "floor_dlc": f_dlc, "floor_dle": f_dle})
 
 
+# --------------------------------------------------------------------------- #
+# S5 — posterior / identifiability (the ABC posterior over the design parameters)
+# --------------------------------------------------------------------------- #
+
+POSTERIOR_COLS = ["param", "prior_levels", "n_accept", "post_mode",
+                  "post_median", "post_q10", "post_q90", "norm_entropy"]
+
+
+def _concordance(ent, spec, params):
+    """Spearman ρ between the two INDEPENDENT identifiability diagnostics, per parameter:
+    the marginal-histogram normalised entropy (abc_entropy) vs a covariance-derived freedom
+    (each parameter's variance weighted toward the sloppy / large-eigenvalue modes). They are
+    different objects, so a high ρ is the honest 'they agree' claim. None if no spectrum."""
+    if spec is None:
+        return None
+    w = np.asarray(spec["eigenvalues"], float)
+    V = np.asarray(spec["vectors"], float)
+    cov_free = pd.Series((V ** 2) @ (w / max(w.max(), 1e-12)), index=spec["params"])
+    e = ent.set_index("param")["norm_entropy"]
+    common = [p for p in params if p in cov_free.index and p in e.index]
+    if len(common) < 3:
+        return None
+    from scipy.stats import spearmanr
+    rho, _ = spearmanr(e.loc[common].to_numpy(), cov_free.loc[common].to_numpy())
+    return float(rho) if np.isfinite(rho) else None
+
+
+def _norm_pos(p, v, logp, lo, hi):
+    """Normalise a parameter value to [0,1] over its prior range (log10 for rate params,
+    matching the sampling scale). Shared by the DLC-vs-DLE preference slopegraph."""
+    a, b = lo[p], hi[p]
+    if p in logp and a > 0 and b > 0:
+        v, a, b = np.log10(max(float(v), 1e-300)), np.log10(a), np.log10(b)
+    return (float(v) - a) / max(b - a, 1e-12)
+
+
+def _emit_posterior(ctx, d, tag, donor, accepted, grids, logp, lo, hi, seed):
+    """One ABC posterior for a given acceptance set: write the raw accepted sample (corner-plot
+    fodder), and -- if non-empty -- the per-parameter posterior table (mode/median/q10/q90 +
+    entropy) and the identifiability figure (marginal entropy + its own covariance PCA /
+    sloppy-spectrum). Returns the abc_entropy table, or None for an empty set."""
+    accepted.to_csv(d / f"accepted_{tag}_{donor}.tsv", sep="\t", index=False)
+    if len(accepted) == 0:                                  # honest: empty set -> no posterior
+        pd.DataFrame(columns=POSTERIOR_COLS).to_csv(d / f"posterior_{tag}_{donor}.tsv", sep="\t", index=False)
+        return None
+    ent = S.abc_entropy(accepted, grids, ctx.changing)
+    spec = S.sloppy_spectrum(accepted, ctx.changing, logp, lo, hi, seed=seed)  # PCA of THIS ensemble
+    ent.to_csv(d / f"posterior_{tag}_{donor}.tsv", sep="\t", index=False)
+    F.identifiability(ent, spec, d / f"identifiability_{tag}_{donor}.png",
+                      concordance=_concordance(ent, spec, ctx.changing))
+    return ent
+
+
+class PosteriorStage(Stage):
+    """S5 — ABC posteriors over the design parameters. DLC and DLE are DIFFERENT experiments, so
+    each gets its OWN posterior (accepted = sims under that channel's measured noise floor); a
+    third 'joint' posterior accepts only sims under BOTH floors (the jointfit box) and is expected
+    to be small or empty when few sims fit both -- which is itself the finding. Per posterior, per
+    parameter: mode (value most likely to fit) / median / q10-q90 (spread) / normalised entropy
+    (0 = pinned by the data, 1 = left free), plus that ensemble's covariance PCA (sloppy-spectrum)
+    for the constrained-COMBINATION view the marginals miss. accepted_*.tsv is the raw posterior
+    sample. dlc_vs_dle_preference is the headline: do the two experiments pull θ the same way?"""
+    name = "posterior"
+
+    _TAGS = ("dlc", "dle", "joint")
+
+    def requires(self, ctx):
+        return [f"calibrate/dlc_scores_{ctx.donors[0]}.tsv", "noisefloor/floor.tsv"]
+
+    def produces(self, ctx):
+        return [f"{self.name}/posterior_{t}_{ctx.donors[0]}.tsv" for t in self._TAGS]
+
+    def run(self, ctx):
+        if not ctx.changing:
+            raise ValueError("posterior needs >=1 varying design parameter")
+        d = ctx.stage_dir(self.name)
+        cal = ctx.out / "calibrate"
+        fl = pd.read_csv(ctx.out / "noisefloor" / "floor.tsv", sep="\t").set_index("objective")["floor"]
+        f_dlc, f_dle = float(fl.get("DLC", np.nan)), float(fl.get("DLE", np.nan))
+        grids = {p: sorted(ctx.df_params[p].dropna().unique().tolist()) for p in ctx.changing}
+        logp = set(getattr(utils, "LOG_PARAMS", set()))
+        lo = {p: float(ctx.df_params[p].min()) for p in ctx.changing}
+        hi = {p: float(ctx.df_params[p].max()) for p in ctx.changing}
+        seed = ctx.cfg.stage_seed(self.index)
+        summary = {}
+        for donor in ctx.donors:
+            dlc = pd.read_csv(cal / f"dlc_scores_{donor}.tsv", sep="\t", dtype={"uid": str})[["uid", "d_dlc"]]
+            dle = pd.read_csv(cal / f"dle_scores_{donor}.tsv", sep="\t", dtype={"uid": str})[["uid", "d_dle"]]
+            m = (dlc.merge(dle, on="uid")
+                    .merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="inner"))
+            masks = {"dlc": m["d_dlc"] <= f_dlc, "dle": m["d_dle"] <= f_dle,
+                     "joint": (m["d_dlc"] <= f_dlc) & (m["d_dle"] <= f_dle)}
+            ents = {}
+            for tag in self._TAGS:
+                acc = m[masks[tag]].reset_index(drop=True)
+                key = f"{donor}:{tag}" if len(ctx.donors) > 1 else tag
+                summary[key] = int(len(acc))
+                ents[tag] = _emit_posterior(ctx, d, tag, donor, acc, grids, logp, lo, hi, seed)
+            # the headline: do the two SEPARATE experiments prefer the same parameters? (ABC, floor-
+            # based -- the principled version of the jointfit top-k preference slopegraph)
+            if ents["dlc"] is not None and ents["dle"] is not None:
+                md = ents["dlc"].set_index("param")["post_median"]
+                me = ents["dle"].set_index("param")["post_median"]
+                rows = [{"param": p,
+                         "dlc_pos": _norm_pos(p, md[p], logp, lo, hi),
+                         "dle_pos": _norm_pos(p, me[p], logp, lo, hi),
+                         "dlc_val": float(md[p]), "dle_val": float(me[p])} for p in ctx.changing]
+                for r in rows:
+                    r["gap"] = abs(r["dlc_pos"] - r["dle_pos"])
+                rows.sort(key=lambda r: r["gap"], reverse=True)
+                F.preferences_slopegraph(rows, d / f"dlc_vs_dle_preference_{donor}.png",
+                                         top_k=len(ctx.changing))
+        return StageResult("ABC accepted — " + " · ".join(f"{k}:{v}" for k, v in summary.items()),
+                           {f"n_accept_{k}": v for k, v in summary.items()})
+
+
 # The pipeline, in dependency = narrative order.
-DEFAULT_STAGES = [BehaviourStage, CalibrateStage, NoiseFloorStage, JointFitStage]
+DEFAULT_STAGES = [BehaviourStage, CalibrateStage, NoiseFloorStage, JointFitStage, PosteriorStage]
