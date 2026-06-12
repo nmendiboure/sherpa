@@ -4,9 +4,10 @@ its folder. No analysis math lives here. Each declares requires/produces (a real
 check) and returns a StageResult (summary + trust numbers for the manifest).
 
 Order = dependency order = the talk outline:
-  behaviour -> calibrate -> noisefloor -> jointfit
-(calibrate before noisefloor: the floor is measured AT the best fits, so they must exist first).
-A focused `predict` stage (dose-response) returns once the metric+rate pair is chosen.
+  behaviour -> calibrate -> noisefloor -> jointfit -> posterior
+(calibrate before noisefloor: the floor is measured AT the best fits, so they must exist
+first; jointfit and posterior both consume the floor -- jointfit filters in distance space,
+posterior is the ABC posterior over theta).
 """
 from __future__ import annotations
 
@@ -94,6 +95,7 @@ class BehaviourStage(Stage):
     def run(self, ctx):
         d = ctx.stage_dir(self.name)
         table_p = d / "metrics_table.tsv"
+        n_drop = 0
         if table_p.exists() and not ctx.recompute:            # heavy stream cached; --recompute re-streams
             df = pd.read_csv(table_p, sep="\t", dtype={"uid": str})
         else:
@@ -105,6 +107,7 @@ class BehaviourStage(Stage):
                 items={u: dfp_i.loc[u].to_dict() for u in uids},
                 ctx={"changing": ctx.changing, "donors": ctx.donors, "n_cells": ctx.n_cells},
                 n_threads=ctx.cfg.n_threads, desc="[behaviour]")
+            n_drop = int(df.attrs.get("n_failed", 0))   # sims that failed to load
             df.to_csv(table_p, sep="\t", index=False)
         if not all(p in df.columns for p in ctx.changing):
             df = df.merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="inner")
@@ -121,7 +124,7 @@ class BehaviourStage(Stage):
             S.explain(df, ctx.changing, trusted, ctx.cfg, d / "explain.pdf")
         n_trust = int(it.groupby("target")["trusted"].first().sum()) if len(it) else 0
         return StageResult(f"{len(df)} sims · {len(targets)} targets · {n_trust} trusted",
-                           {"n_targets": len(targets), "n_trusted": n_trust})
+                           {"n_targets": len(targets), "n_trusted": n_trust, "n_dropped": n_drop})
 
 
 # --------------------------------------------------------------------------- #
@@ -132,8 +135,10 @@ class CalibrateStage(Stage):
     name = "calibrate"
 
     def produces(self, ctx):
-        return [f"{self.name}/dlc_scores_{ctx.donors[0]}.tsv",
-                f"{self.name}/dle_scores_{ctx.donors[0]}.tsv"]
+        # one pair of score files PER donor (run() loops every donor), so the
+        # orchestrator's skip-if-exists check covers all of them, not just the first.
+        return [f"{self.name}/dlc_scores_{x}.tsv" for x in ctx.donors] + \
+               [f"{self.name}/dle_scores_{x}.tsv" for x in ctx.donors]
 
     def run(self, ctx):
         if ctx.exp_dlc is None or ctx.exp_dle is None:
@@ -147,6 +152,7 @@ class CalibrateStage(Stage):
                  "sd_floor_frac": ctx.cfg.sd_floor_frac, "allowed_xc": ctx.cfg.allowed_xc,
                  "peak_tol": ctx.cfg.dlc_peak_tol},
             n_threads=ctx.cfg.n_threads, desc="[calibrate]")
+        n_drop = int(scores.attrs.get("n_failed", 0))   # sims that failed to load
         # Attach each sim's input design parameters (the θ that varies across the batch) so every
         # score row carries the θ that produced it -> the score TSVs are self-contained for fitting.
         if ctx.changing:
@@ -161,7 +167,7 @@ class CalibrateStage(Stage):
             self._overlay(ctx, d, donor, g)
         b0 = best[ctx.donors[0]]
         return StageResult(f"{len(scores)} scores · best DLC={b0[0]:.3f} DLE={b0[1]:.3f}",
-                           {"best_dlc": b0[0], "best_dle": b0[1]})
+                           {"best_dlc": b0[0], "best_dle": b0[1], "n_dropped": n_drop})
 
     def _overlay(self, ctx, d, donor, g):
         top_n = int(ctx.cfg.top_n)
@@ -302,7 +308,7 @@ class JointFitStage(Stage):
         return [f"calibrate/dlc_scores_{ctx.donors[0]}.tsv", "noisefloor/floor.tsv"]
 
     def produces(self, ctx):
-        return [f"{self.name}/pareto_{ctx.donors[0]}.tsv"]
+        return [f"{self.name}/pareto_{x}.tsv" for x in ctx.donors]
 
     def run(self, ctx):
         d = ctx.stage_dir(self.name)
@@ -318,14 +324,8 @@ class JointFitStage(Stage):
             m["in_box"] = (m["d_dlc"] <= f_dlc) & (m["d_dle"] <= f_dle)
             m.to_csv(d / f"pareto_{donor}.tsv", sep="\t", index=False)
             F.pareto(m, f_dlc, f_dle, d / f"pareto_{donor}.png")
-            # parameter-space companion: do the best-DLC and best-DLE fits prefer the same params?
-            mp = m.merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="inner")
-            logp = set(getattr(utils, "LOG_PARAMS", set()))
-            lo = {p: float(ctx.df_params[p].min()) for p in ctx.changing}
-            hi = {p: float(ctx.df_params[p].max()) for p in ctx.changing}
-            F.preferences_slopegraph(
-                S.channel_preferences(mp, ctx.changing, logp, lo, hi, top_k=15),
-                d / f"channel_preferences_{donor}.png", top_k=15)
+            # The DLC-vs-DLE parameter-preference figure lives in the posterior stage (the
+            # principled, floor-based version); jointfit stays purely in distance space.
             n_box_total += int(m["in_box"].sum())
         return StageResult(f"Pareto fronts written · {n_box_total} sim(s) jointly within both floors",
                            {"n_jointly_acceptable": n_box_total, "floor_dlc": f_dlc, "floor_dle": f_dle})
@@ -359,12 +359,9 @@ def _concordance(ent, spec, params):
 
 
 def _norm_pos(p, v, logp, lo, hi):
-    """Normalise a parameter value to [0,1] over its prior range (log10 for rate params,
-    matching the sampling scale). Shared by the DLC-vs-DLE preference slopegraph."""
-    a, b = lo[p], hi[p]
-    if p in logp and a > 0 and b > 0:
-        v, a, b = np.log10(max(float(v), 1e-300)), np.log10(a), np.log10(b)
-    return (float(v) - a) / max(b - a, 1e-12)
+    """Scalar [0,1] normalisation of one parameter value over its prior range -- a thin
+    wrapper over sensitivity.to_unit_scale (the single definition of the log/linear rule)."""
+    return float(S.to_unit_scale(v, p, logp, lo, hi))
 
 
 def _emit_posterior(ctx, d, tag, donor, accepted, grids, logp, lo, hi, seed):
@@ -401,7 +398,7 @@ class PosteriorStage(Stage):
         return [f"calibrate/dlc_scores_{ctx.donors[0]}.tsv", "noisefloor/floor.tsv"]
 
     def produces(self, ctx):
-        return [f"{self.name}/posterior_{t}_{ctx.donors[0]}.tsv" for t in self._TAGS]
+        return [f"{self.name}/posterior_{t}_{x}.tsv" for x in ctx.donors for t in self._TAGS]
 
     def run(self, ctx):
         if not ctx.changing:

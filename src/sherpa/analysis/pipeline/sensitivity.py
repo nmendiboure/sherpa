@@ -30,6 +30,23 @@ from scipy.stats import spearmanr
 
 
 # --------------------------------------------------------------------------- #
+# Shared parameter-space normalisation (one definition, no drift)
+# --------------------------------------------------------------------------- #
+
+def to_unit_scale(value, param: str, log_params: set, lo: Mapping[str, float],
+                  hi: Mapping[str, float]):
+    """Map a parameter value (scalar OR array) to [0, 1] over its prior range, taking
+    log10 first for rate params (matching the QMC sampling scale). The ONE definition of
+    parameter normalisation -- shared by the sloppy spectrum and the posterior preference
+    slopegraph so the log/linear rule can never diverge between them."""
+    a, b = lo[param], hi[param]
+    v = np.asarray(value, dtype=float)
+    if param in log_params and a > 0 and b > 0:
+        v, a, b = np.log10(np.clip(v, 1e-300, None)), np.log10(a), np.log10(b)
+    return (v - a) / max(b - a, 1e-12)
+
+
+# --------------------------------------------------------------------------- #
 # Shared forest + honest CV (KFold shuffle baked in)
 # --------------------------------------------------------------------------- #
 
@@ -83,8 +100,10 @@ def main_effects(df: pd.DataFrame, params: Sequence[str], targets: Sequence[str]
 
 def importance_table(df: pd.DataFrame, params: Sequence[str], targets: Sequence[str], cfg,
                      *, seed: int = 42, n_repeats: int = 5) -> pd.DataFrame:
-    """Per (param, metric): signed Spearman rho (+p), RF permutation importance (normalised),
-    and the per-metric CV R^2 trust gate. Greyed-out (trusted=False) when CV R^2 < cfg.trust_cv_r2."""
+    """Per (param, metric): signed Spearman rho (direction only), RF permutation importance
+    (normalised), and the per-metric CV R^2 trust gate. Greyed-out (trusted=False) when
+    CV R^2 < cfg.trust_cv_r2. No raw p-value is reported: with ~params x metrics tests it
+    would invite an uncorrected threshold; the sign of rho + the trust gate are what's used."""
     from sklearn.inspection import permutation_importance
     params = list(params)
     X = df[params].to_numpy(dtype=float)
@@ -104,9 +123,9 @@ def importance_table(df: pd.DataFrame, params: Sequence[str], targets: Sequence[
         imp = np.clip(pim.importances_mean, 0.0, None)
         imp = imp / imp.sum() if imp.sum() > 0 else imp
         for j, p in enumerate(params):
-            rho, pv = spearmanr(Xo[:, j], yo)
+            rho, _ = spearmanr(Xo[:, j], yo)
             rows.append({"target": tgt, "param": p, "spearman_rho": float(rho),
-                         "spearman_p": float(pv), "rf_importance": float(imp[j]),
+                         "rf_importance": float(imp[j]),
                          "cv_r2": float(r2), "trusted": bool(r2 >= cfg.trust_cv_r2)})
     return pd.DataFrame(rows)
 
@@ -144,13 +163,8 @@ def sloppy_spectrum(accepted: pd.DataFrame, params: Sequence[str],
     (log10 first for rate params, matching the sampling scale). Returns ordered eigenvalues
     (small=stiff), their eigenvectors, bootstrap CIs, and the condition number. None if the
     accepted ensemble is too small (n < n_params + 2) -- reported honestly, not faked."""
-    cols = []
-    for p in params:
-        x = accepted[p].to_numpy(dtype=float)
-        a, b = lo[p], hi[p]
-        if p in log_params and a > 0 and b > 0:
-            x, a, b = np.log10(np.clip(x, 1e-300, None)), np.log10(a), np.log10(b)
-        cols.append((x - a) / max(b - a, 1e-12))
+    cols = [to_unit_scale(accepted[p].to_numpy(dtype=float), p, log_params, lo, hi)
+            for p in params]
     Z = np.column_stack(cols)
     n, d = Z.shape
     if n < d + 2:
@@ -237,31 +251,3 @@ def explain(df: pd.DataFrame, params: Sequence[str], targets: Sequence[str], cfg
                     plt.close(fig)
             except Exception as e:                            # noqa: BLE001
                 print(f"[explain] 2-way PDP skipped ({tgt}): {e}", flush=True)
-
-
-# --------------------------------------------------------------------------- #
-# jointfit companion: do the best-DLC and best-DLE fits prefer the same params?
-# --------------------------------------------------------------------------- #
-
-def channel_preferences(df: pd.DataFrame, changing: Sequence[str], log_params: set,
-                        lo: Mapping[str, float], hi: Mapping[str, float], *, top_k: int = 15):
-    """For each parameter: its median value among the top_k best-DLC fits vs the top_k best-DLE
-    fits, each normalised to [0,1] over the prior range (log10 for rate params, matching the
-    sampling scale). A flat line = the two channels agree on that parameter; a steep line = they
-    pull it in opposite directions. Returns rows sorted by |gap| (biggest divergence first)."""
-    gd = df.nsmallest(int(top_k), "d_dlc")
-    ge = df.nsmallest(int(top_k), "d_dle")
-
-    def norm(p, v):
-        a, b = lo[p], hi[p]
-        if p in log_params and a > 0 and b > 0:
-            v, a, b = np.log10(max(v, 1e-300)), np.log10(a), np.log10(b)
-        return (v - a) / max(b - a, 1e-12)
-
-    rows = []
-    for p in changing:
-        nd = float(norm(p, float(gd[p].median())))
-        ne = float(norm(p, float(ge[p].median())))
-        rows.append({"param": p, "dlc_pos": nd, "dle_pos": ne, "gap": abs(nd - ne),
-                     "dlc_val": float(gd[p].median()), "dle_val": float(ge[p].median())})
-    return sorted(rows, key=lambda r: r["gap"], reverse=True)
