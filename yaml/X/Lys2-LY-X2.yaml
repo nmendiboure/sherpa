@@ -98,10 +98,10 @@ parameters:
   cis_window: 100_000
   hic_epsilon: 0.01
   kmer_spacing: 1
-  mm_gap: [1, 2, 3, 4, 5, 6, 7, 8]
+  mm_gap: [2, 3, 4, 5, 6]
   n_cells: 2_000
-  dloop_min_size: [15, 18, 21, 24, 27, 30]
-  dloop_mean_spacing: [25, 50, 75, 100, 125, 150, 175, 200]
+  dloop_min_size: 21
+  dloop_mean_spacing: 200
   reset_sc_level: 1
   seed_zero: 1_999
 
