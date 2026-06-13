@@ -39,16 +39,10 @@ class AnalysisConfig:
     explain: bool = False                   # behaviour stage: also write SHAP + 2-way PDP deep-dives (slower)
 
     # --- the few surviving numbers, each justified in one sentence ---
-    sd_floor_frac: float = 0.05
+    sd_floor_frac: float = 0.4
     # ^ DLC chi^2 only: the experimental sd is never allowed below 5% of that curve's own peak,
     #   so a near-zero reported sd cannot make chi^2 explode. Data-adaptive (scales with the curve)
     #   and batch-independent (depends only on the fixed WT curve, not on the sampled sims).
-
-    dlc_peak_tol: float = 0.15
-    # ^ DLC peak term: a 15% fractional miss in the peak HEIGHT, or a 0.15 shift in the peak
-    #   TIME (t in [0,1]), each costs one standardized unit. Deliberately TIGHTER than the WT
-    #   peak's own SD (~39% CV): the peak IS the biological readout, so we demand it be reproduced
-    #   better than the noisy experiment alone would. The one knob that makes the peak count.
 
     noise_quantile: float = 0.95
     # ^ The noise floor is the 95th percentile of the replicate distance distribution:

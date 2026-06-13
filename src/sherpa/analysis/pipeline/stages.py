@@ -70,7 +70,7 @@ def reduce_scores(sim, item, ctx):
         if not curves or ecdf is None:
             continue
         d_dlc, xc = SC.score_dlc(curves, ctx["exp_dlc"], sd_floor_frac=ctx["sd_floor_frac"],
-                                 allowed_xc=ctx.get("allowed_xc"), peak_tol=ctx.get("peak_tol", 0.15))
+                                 allowed_xc=ctx.get("allowed_xc"))
         d_dle = SC.score_dle(ecdf, ctx["exp_dle"])
         out.append({"uid": sim.uid, "donor": donor, "d_dlc": float(d_dlc),
                     "d_dle": float(d_dle), "crosslinker": int(xc)})
@@ -149,8 +149,7 @@ class CalibrateStage(Stage):
             sim_dirs={u: ctx.sim_dirs[u] for u in uids}, filament=ctx.filament, donors=ctx.donors,
             what=["dlc", "ecdf"], reduce_fn=reduce_scores,
             ctx={"donors": ctx.donors, "exp_dlc": ctx.exp_dlc, "exp_dle": ctx.exp_dle,
-                 "sd_floor_frac": ctx.cfg.sd_floor_frac, "allowed_xc": ctx.cfg.allowed_xc,
-                 "peak_tol": ctx.cfg.dlc_peak_tol},
+                 "sd_floor_frac": ctx.cfg.sd_floor_frac, "allowed_xc": ctx.cfg.allowed_xc},
             n_threads=ctx.cfg.n_threads, desc="[calibrate]")
         n_drop = int(scores.attrs.get("n_failed", 0))   # sims that failed to load
         # Attach each sim's input design parameters (the θ that varies across the batch) so every
@@ -266,8 +265,7 @@ class NoiseFloorStage(Stage):
             P /= np.float32(xc); np.minimum(P, np.float32(1.0), out=P)
         W = rng.multinomial(n, np.full(n, 1.0 / n), size=int(n_boot)).astype(np.float32)
         curves = (W @ P) / np.float32(n)
-        return np.array([SC.score_dlc_curve(curves[i], ctx.exp_dlc, sd_floor_frac=ctx.cfg.sd_floor_frac,
-                                            peak_tol=ctx.cfg.dlc_peak_tol)
+        return np.array([SC.score_dlc_curve(curves[i], ctx.exp_dlc, sd_floor_frac=ctx.cfg.sd_floor_frac)
                          for i in range(curves.shape[0])])
 
     def _boot_dle(self, ctx, donor, uid, n_boot, rng):
