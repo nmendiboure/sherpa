@@ -1,11 +1,12 @@
 """The ONE definition of distance-to-WT, per experiment, in one file you can defend in a
 sentence. Pure functions on curves: no combined objective, no weights, no I/O, no plotting.
 
-  score_dlc  (D-loop capture): mean per-point chi^2 between the fitted simulated curve and
+  score_dlc  (D-loop capture): summed weighted chi^2 between the fitted simulated curve and
              the experimental WT (mean, sd) at the experimental timepoints. The sd is floored
              at `sd_floor_frac` of the WT peak so a near-zero sd can't blow up chi^2. The
              simulated curve is the BEST-MATCHING crosslinker per sim (argmin chi^2) -- the
              data picks it, there is no manual crosslinker list. One number, lower = better.
+             A loose consistency band, not a fine ranking (see score_dlc_curve).
 
   score_dle  (recombination timing): the 1D Wasserstein (earth-mover) area between the
              simulated recombination-time CDF and the WT CDF. The natural distance between two
@@ -43,32 +44,21 @@ def _exp_arrays(exp: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
             exp["sd"].to_numpy(dtype=float))
 
 
-def score_dlc_curve(curve: np.ndarray, exp_dlc: pd.DataFrame, *, sd_floor_frac: float = 0.05,
-                    peak_tol: float = 0.15) -> float:
-    """Per-point chi^2 over the WT timepoints (shape anchor) PLUS an explicit peak term (height &
-    time of the curve's maximum), all as standardized squares so they SUM with no arbitrary weight.
-    The peak term gives the biologically-central peak the say its large experimental SD would
-    otherwise wash out: a `peak_tol` fractional miss in height, or a `peak_tol` shift in time,
-    each costs one standardized unit. Lower = better."""
+def score_dlc_curve(curve: np.ndarray, exp_dlc: pd.DataFrame, *, sd_floor_frac: float = 0.05) -> float:
+    """Weighted chi^2 of the fitted curve vs the WT (mean, sd) at the experimental timepoints,
+        sd floored at `sd_floor_frac` of the WT peak. Lower = better"""
+
     t_frac, mean, sd = _exp_arrays(exp_dlc)
     sd = np.maximum(sd, float(sd_floor_frac) * float(mean.max()))
     fitted = _fit_pchip(curve)
     if fitted.size < 2:
         return float("inf")
-    idx = np.clip((t_frac * (fitted.size - 1)).astype(int), 0, fitted.size - 1)
-    d_points = float(np.sum(((fitted[idx] - mean) / sd) ** 2))       # SUM -> per-constraint z^2 scale
-
-    h_exp = float(mean.max())                                        # WT peak height
-    t_exp = float(t_frac[int(np.argmax(mean))])                      # WT peak time (0.5 here)
-    j = int(np.argmax(fitted))                                       # simulated peak (where the curve maxes)
-    z_h = (float(fitted[j]) - h_exp) / (float(peak_tol) * h_exp)     # height miss / (peak_tol * peak)
-    z_t = (j / (fitted.size - 1) - t_exp) / float(peak_tol)          # time   miss / peak_tol
-    return d_points + z_h * z_h + z_t * z_t
+    sim = np.interp(t_frac, np.linspace(0.0, 1.0, fitted.size), fitted)   # sim curve at the WT timepoints
+    return float(np.sum(((sim - mean) / sd) ** 2))
 
 
 def score_dlc(curves_by_xc: Mapping[int, np.ndarray], exp_dlc: pd.DataFrame,
-              *, sd_floor_frac: float = 0.05, allowed_xc: Optional[Iterable[int]] = None,
-              peak_tol: float = 0.15) -> Tuple[float, int]:
+              *, sd_floor_frac: float = 0.05, allowed_xc: Optional[Iterable[int]] = None) -> Tuple[float, int]:
     """Best-matching crosslinker per sim. Returns (distance, crosslinker). The argmin over
     crosslinkers is a data-driven choice (reported in the score table), not a tunable knob.
     allowed_xc restricts the argmin to a subset of the densities stored in the npz (None => all);
@@ -81,7 +71,7 @@ def score_dlc(curves_by_xc: Mapping[int, np.ndarray], exp_dlc: pd.DataFrame,
         c = np.asarray(curve, dtype=float)
         if c.size < 2:
             continue
-        d = score_dlc_curve(c, exp_dlc, sd_floor_frac=sd_floor_frac, peak_tol=peak_tol)
+        d = score_dlc_curve(c, exp_dlc, sd_floor_frac=sd_floor_frac)
         if np.isfinite(d) and (best is None or d < best[0]):
             best = (d, int(xc))
     return best if best is not None else (float("inf"), -1)
