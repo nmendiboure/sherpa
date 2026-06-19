@@ -11,35 +11,31 @@ parameters:
   # Per-step Bernoulli: p = 1 - exp(-r * dt / 60). Calibration warning at
   # mu = r * dt / 60 >= 0.1 (biased) or >= 0.5 (severe).
   r_bind:    0.40         # k-mer association          (1/min per free site)
-  r_unbind:  1.0         # fragment dissociation      (1/min per bound fragment)
+  r_unbind:  1.0          # fragment dissociation      (1/min per bound fragment)
   r_disrupt: 0.01         # D-loop disruption          (1/min per D-loop)
   r_dloop:   0.5          # effective D-loop formation (1/min per eligible fragment).
                           # Folds Rad54 engagement and silent Rdh54 competition.
   r_jump:    0.05         # filament relocation        (1/min per filament)
   r_dext:    0.11         # D-loop extension event      (1/min per D-loop)
   p_recomb:  0.9          # P(extension -> recombination commit); else reverse & keep searching
-  r_ext:     31           # Rad51 processive elongation, (nt/min per bound fragment), deterministic (no Bernoulli, no mu calibration)
+  r_ext:     31           # Rad51 deterministic processive elongation, (nt/min per bound fragment)
 
   # --- Size-based stability factors -------------------------------------
   koff1_adj:  0.8         # per-triplet survival of koff1 (microhomology filter)
 
   # --- Presynaptic onset (gamma, min) ------------------------------------
-  # Time from HO cleavage to a search-competent filament: signaling +
   presyn_time_avg: 15
   presyn_time_sd:  5
 
   # --- Dynamic Exo1 resection (post-onset) -------------------------------
-  # r_resec: 0 disables the mechanism (filament fully exposed at t_onset).
-  r_resec:       67       # nt/min  (~4 kb/h, Exo1 long-range)
-  resec_initial: 150      # nt of ssDNA exposed at t_onset (MRX product)
+  r_resec:       67       # nt/min
+  resec_initial: 150      # nt
 
   # --- Filament opening telegraph ---------------------------------------
   # p_cis(t) = pcis_inf + (1 - pcis_inf) * exp(-t / tau_open); jump_time
-  # is a gamma delay during which the telegraph is gated (filament locked
-  # in cis after t_onset, before exploration starts).
   pcis_inf: 0.4
   tau_open: 180.0         # min
-  jump_time_avg:   60     # min, cis-locked warm-up after t_onset
+  jump_time_avg:   60     # min
   jump_time_sd:    15
 
   # --- Other -------------------------------------------------------------
@@ -49,7 +45,6 @@ parameters:
   mm_gap: 5
   n_cells: 4000
   dloop_min_size: 21        # nt threshold for D-loop formation eligibility,
-                            # also the floor of the koff2 size-stability scaling
   dloop_mean_spacing: 200   # nt scale of D-loop 5' extent (Rdh54 spacing, fixed by ChIP)
   reset_sc_level: 1
   seed_zero: 1999
