@@ -66,12 +66,12 @@ def reduce_scores(sim, item, ctx):
     out = []
     for donor in ctx["donors"]:
         curves = (sim.dlc or {}).get(donor)
-        ecdf = (sim.ecdf or {}).get(f"{donor}_t_recombination")
-        if not curves or ecdf is None:
+        dle = (sim.ecdf or {}).get(f"{donor}_dle_cumulative")
+        if not curves or dle is None:
             continue
         d_dlc, xc = SC.score_dlc(curves, ctx["exp_dlc"], sd_floor_frac=ctx["sd_floor_frac"],
                                  allowed_xc=ctx.get("allowed_xc"))
-        d_dle = SC.score_dle(ecdf, ctx["exp_dle"])
+        d_dle = SC.score_dle_cumulative(dle, ctx["exp_dle"])
         out.append({"uid": sim.uid, "donor": donor, "d_dlc": float(d_dlc),
                     "d_dle": float(d_dle), "crosslinker": int(xc)})
     return out
@@ -181,10 +181,10 @@ class CalibrateStage(Stage):
         dle_curves, dle_labels = [], []
         for _, r in g.nsmallest(top_n, "d_dle").iterrows():
             sim = _load(ctx, r["uid"], ["ecdf"], donor)
-            c = (sim.ecdf or {}).get(f"{donor}_t_recombination")
+            c = (sim.ecdf or {}).get(f"{donor}_dle_cumulative")
             if c is not None:
                 dle_curves.append(np.asarray(c, float))
-                dle_labels.append(f"{str(r['uid'])[:6]}  W={r['d_dle']:.3f}")
+                dle_labels.append(f"{str(r['uid'])[:6]}  d={r['d_dle']:.3f}")
         if dlc_curves:
             F.bestfit_overlay(dlc_curves, ctx.exp_dlc, d / f"bestfit_dlc_{donor}.png", channel="DLC")
             F.bestfit_grid(dlc_curves, ctx.exp_dlc, d / f"bestfit_dlc_grid_{donor}.png",
@@ -270,22 +270,25 @@ class NoiseFloorStage(Stage):
 
     def _boot_dle(self, ctx, donor, uid, n_boot, rng):
         sim = _load(ctx, uid, ["ecdf"], donor)
-        ecdf = (sim.ecdf or {}).get(f"{donor}_t_recombination")
-        if ecdf is None:
+        curve = (sim.ecdf or {}).get(f"{donor}_dle_cumulative")
+        if curve is None:
             return None
-        ecdf = np.asarray(ecdf, float)
+        curve = np.asarray(curve, float)
         n = int(ctx.n_cells)
-        cum = np.maximum.accumulate(np.clip(np.rint(ecdf * n).astype(int), 0, n))
-        counts = np.diff(np.concatenate([[0], cum]))
-        pool = np.concatenate([np.repeat(np.arange(ecdf.size), counts),
-                               np.full(max(0, n - int(cum[-1])), -1)])
+        # Cumulative DLE is a COUNT (may exceed 1), so reconstruct the per-timepoint
+        # extension-event counts and bootstrap at the EVENT level -- NO <=1/cell cap.
+        # Resampling pool.size events keeps the plateau (~1/p_recomb). Captures the
+        # dominant Poisson noise; an exact cell-level floor would need a per-cell DLE
+        # matrix (saved like dlc_raw) -- TODO if the floor needs tightening.
+        ev = np.clip(np.rint(np.diff(np.concatenate([[0.0], curve])) * n).astype(int), 0, None)
+        pool = np.repeat(np.arange(curve.size), ev)
         if pool.size == 0:
             return None
         vals = []
         for _ in range(int(n_boot)):
-            samp = rng.choice(pool, size=n, replace=True)
-            new = np.cumsum(np.bincount(samp[samp >= 0], minlength=ecdf.size)[:ecdf.size]) / float(n)
-            vals.append(SC.score_dle(new, ctx.exp_dle))
+            samp = rng.choice(pool, size=pool.size, replace=True)
+            new = np.cumsum(np.bincount(samp, minlength=curve.size)[:curve.size]) / float(n)
+            vals.append(SC.score_dle_cumulative(new, ctx.exp_dle))
         return np.array(vals)
 
 

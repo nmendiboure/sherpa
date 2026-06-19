@@ -497,7 +497,7 @@ def prepare_simulation_data(args):
 
         bernoulli_rates: dict[str, float] = {
             k: _worst_case(params[k])
-            for k in ("r_bind", "r_unbind", "r_disrupt", "r_dloop", "r_jump", "r_recomb")
+            for k in ("r_bind", "r_unbind", "r_disrupt", "r_dloop", "r_jump", "r_dext")
             if k in params
         }
         time_grid.diagnose_rates(bernoulli_rates)

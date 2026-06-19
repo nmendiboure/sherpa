@@ -718,7 +718,11 @@ class Filament:
         dlp = self.dloops.pop(uid)
         self._dloop_ids.discard(uid)
         self.n_dloops -= 1
-        self._start_to_end.pop(dlp.start)
+        # Defensive: if two D-loops ever briefly share a start, the single
+        # start-keyed _start_to_end entry is overwritten, so the key may already
+        # be gone. The overlap sweep in dloop_formation prevents this at the
+        # source; this guard keeps removal crash-safe regardless.
+        self._start_to_end.pop(dlp.start, None)
         return dlp
 
 
@@ -824,6 +828,7 @@ class Filament:
             "t_microhomology": int(fragment.creation_time),
             "t_creation": int(new_dloop.creation_time),
             "t_disruption": -1,
+            "t_extension": -1,
             "t_recombination": -1,
             "time_to_dloop": int(new_dloop.creation_time - fragment.creation_time) + 1,
             "period": -1,
@@ -834,14 +839,18 @@ class Filament:
             "type": tracker.donor_name_of(new_dloop.donor_id),
         }
 
-        # Sweep: every fragment whose start lies in [dloop_start, dloop_end]
-        # is consumed (the active one becomes the D-loop, the others are
-        # disrupted by Rad54 translocation). The tracker needs to see the
-        # consumed fragment too: add_dloop bumped n_bp_total by dloop.size
-        # but the fragment's contribution still needs to be undone.
+        # Sweep: every fragment OVERLAPPING [dloop_start, dloop_end] is consumed
+        # (the active one becomes the D-loop, the others are disrupted by Rad54
+        # translocation). Interval-overlap, NOT start-in-range: a fragment that
+        # starts 5' of dloop_start but extends into the swept region must also go
+        # -- otherwise it survives overlapping the D-loop and can later spawn a
+        # second D-loop sharing a start, which the start-keyed _start_to_end
+        # cannot represent (-> KeyError on removal). The tracker needs to see the
+        # consumed fragment too: add_dloop bumped n_bp_total by dloop.size but
+        # the fragment's contribution still needs to be undone.
         for f_uid in [
             uid for uid, frag in self.fragments.items()
-            if dloop_start <= frag.start <= new_dloop.end
+            if frag.start <= new_dloop.end and frag.end >= dloop_start
         ]:
             frag = self.fragments[f_uid]
             tracker.remove_fragment(t, frag.donor_id, frag.size)
@@ -1305,14 +1314,28 @@ class Filament:
                 self.kmer_weights.copy(),
             )
 
-    def recombine(
+    def dext(
             self,
             t: int,
-            tracker: tr.Tracker
+            tracker: tr.Tracker,
+            p_recomb: float,
     ) -> bool:
-        """
-        Determine the probability of starting an extension based on the given
-        probability krec and the properties of fl.Filament object.
+        """D-loop extension event (DLE+), with a commitment branch.
+
+        Pol-driven extension is treated as instantaneous (~400 nt/min, fast
+        vs every other timescale), so it is modelled as an event, not a
+        velocity. On every firing we mark the picked D-loop as extended --
+        recorded on BOTH branches, because the DLE observable must see the
+        committed extensions too -- then draw the commitment:
+
+          - with probability ``p_recomb`` -> recombination commitment. Terminal:
+            returns True and the cell stops. At most one per cell.
+          - otherwise -> the extended D-loop is reversed (dismantled by
+            Mph1 / Sgs1-Top3-Rmi1), its ssDNA is freed, and the search
+            continues. A cell may accumulate many such extensions.
+
+        This is NOT a koff2 disruption: the reversal is already decided here,
+        so we skip the size-stability survival check and leave n_koff2 alone.
         """
         n_dloops = self.n_dloops
         if n_dloops == 0:
@@ -1321,16 +1344,32 @@ class Filament:
         index = 0 if n_dloops == 1 else int(random.random() * n_dloops)
         uid = self._dloop_ids[index]
         dloop = self.dloops[uid]
-        tracker.recombination_donor = tracker.donor_name_of(dloop.donor_id)
-        tracker.t_recombination = t
-        t0 = tracker.dloops[uid]["t_creation"]
-        tracker.dloops[uid]["t_recombination"] = t
-        tracker.dloops[uid]["period"] = t - t0 + 1
 
-        # Closing periods for all still-active D-loops at recombination time is
-        # handled in Tracker.summarize() (period == -1 fixup) using
-        # t_recombination as the cap; no need to walk every record here.
-        return True
+        # Extension event: recorded regardless of the commitment outcome.
+        record = tracker.dloops[uid]
+        record["t_extension"] = t
+        tracker.counter["n_dext"] += 1
+        t0 = record["t_creation"]
+
+        if random.random() < p_recomb:
+            # Commit -> recombination. Terminal: at most one per cell.
+            tracker.recombination_donor = tracker.donor_name_of(dloop.donor_id)
+            tracker.t_recombination = t
+            record["t_recombination"] = t
+            record["period"] = t - t0 + 1
+            # Still-active D-loops are closed at t_recombination in
+            # Tracker.summarize() (period == -1 fixup); no walk needed here.
+            return True
+
+        # Reverse -> dismantle the extended D-loop and free its ssDNA so the
+        # search can continue. Mirrors dloop_disruption's removal core WITHOUT
+        # the koff2 survival check or counter.
+        tracker.remove_dloop(t, dloop.donor_id, dloop.size)
+        record["t_disruption"] = t
+        record["period"] = t - t0 + 1
+        self._remove_dloop_by_uid(uid)
+        self.update_open_sites_free(dloop.start, dloop.end)
+        return False
 
     def reset(
             self,

@@ -83,14 +83,15 @@ class Simu:
                        #         (folds Rad54 engagement and the silent
                        #         competition with Rdh54 into one rate)
         "r_jump",      # 1/min   filament relocation       -> kjump
-        "r_recomb",    # 1/min   recombination commitment  -> krec
+        "r_dext",      # 1/min   D-loop extension event    -> kdext
+        "p_recomb",    # prob.   P(extension -> recombination commit), fixed
         "r_ext",       # nt/min  Rad51 processive extension velocity
         "kon",
         "koff1",
         "koff2",
         "kdloop",
         "kjump",
-        "krec",
+        "kdext",
 
         # cis/trans telegraph: per-step jump probabilities, time-resolved
         #   ktrans_t[t] = P(cis  -> trans at step t)
@@ -197,8 +198,11 @@ class Simu:
         self.r_disrupt: float       = float(params["r_disrupt"])
         self.r_dloop: float         = float(params["r_dloop"])
         self.r_jump: float          = float(params["r_jump"])
-        self.r_recomb: float        = float(params["r_recomb"])
+        self.r_dext: float          = float(params["r_dext"])
         self.r_ext: float           = float(params["r_ext"])
+        # Commit probability at a D-loop extension event (dimensionless, not a
+        # rate -> no per-step conversion, excluded from mu diagnostics).
+        self.p_recomb: float        = float(params["p_recomb"])
 
         # --- Per-step probabilities (filled in _build) ----------------------
         # No ext counterpart: extension is processive (r_ext * dt nt/step).
@@ -207,7 +211,7 @@ class Simu:
         self.koff2: float           = 0.0
         self.kdloop: float          = 0.0
         self.kjump: float           = 0.0
-        self.krec: float            = 0.0
+        self.kdext: float           = 0.0
 
         # Filament-opening telegraph: tau_open is in minutes.
         self.pcis_inf: float        = float(params["pcis_inf"])
@@ -288,7 +292,7 @@ class Simu:
         self.koff2  = self.time_grid.rate_to_prob(self.r_disrupt)
         self.kdloop = self.time_grid.rate_to_prob(self.r_dloop)
         self.kjump  = self.time_grid.rate_to_prob(self.r_jump)
-        self.krec   = self.time_grid.rate_to_prob(self.r_recomb)
+        self.kdext  = self.time_grid.rate_to_prob(self.r_dext)
 
         # ------------------------------------------------------------------
         # Donor indexing
@@ -443,7 +447,7 @@ class Simu:
             1 : koff1   fragment dissociation
             2 : kdloop  D-loop formation
             3 : koff2   D-loop disruption
-            4 : krec    recombination commitment
+            4 : r_dext  D-loop extension (commits w.p. p_recomb, else reverse)
 
         Bound fragments split into two sub-populations (dloop_ready ⊆ bound):
           - non-dloop-ready (size < dloop_min_size, only koff1 applies)
@@ -483,15 +487,15 @@ class Simu:
 
         n_koff1 = n_koff1_below + n_koff1_ready
 
-        # --- koff2 vs krec on D-loops (exclusive) ---
-        n_koff2, n_krec = self._sample_competing_events(
+        # --- koff2 vs r_dext on D-loops (exclusive) ---
+        n_koff2, n_kdext = self._sample_competing_events(
             n   = n_dloop,
             p_a = self.koff2,
-            p_b = self.krec,
+            p_b = self.kdext,
         )
 
         # --- pack and shuffle into the event buffer ---
-        n_events = n_kon + n_koff1 + n_kdloop + n_koff2 + n_krec
+        n_events = n_kon + n_koff1 + n_kdloop + n_koff2 + n_kdext
         events = self._events_buf[:n_events]
         if n_events == 0:
             return events
@@ -509,8 +513,8 @@ class Simu:
         if n_koff2:
             events[i:i + n_koff2] = 3
             i += n_koff2
-        if n_krec:
-            events[i:i + n_krec] = 4
+        if n_kdext:
+            events[i:i + n_kdext] = 4
 
         if n_events > 1:
             np.random.shuffle(events)
@@ -699,10 +703,11 @@ class Simu:
                         tracker=tracker,
                     )
 
-                else:  # krec -- recombination commitment
-                    recombination = filament.recombine(
+                else:  # r_dext -- D-loop extension (may commit to recombination)
+                    recombination = filament.dext(
                         t=t,
                         tracker=tracker,
+                        p_recomb=self.p_recomb,
                     )
                     if recombination:
                         break
