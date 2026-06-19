@@ -31,7 +31,10 @@ class Fragment:
         'donor_bin_idx',
         'donor_id',
         'donor_bin_key',
-        'mismatches',
+        # Tolerated mismatches are summarised by a count + the last position only
+        # (the mm_gap rule and koff1 never need the full list of positions).
+        'n_mismatches',
+        'last_mismatch',
         'is_homologous',
         # Processive-extension fractional nt accumulator. Updated each step
         # by Filament.extend_all_processively: nt_added = floor(acc + r_ext*dt),
@@ -66,7 +69,11 @@ class Fragment:
         self.donor_bin_key: str     = "-:-"
         self.is_homologous: bool    = False
 
-        self.mismatches: list[int]  = []
+        # Tolerated (interspersed) mismatches: count + most-recent position. The
+        # count feeds koff1's matched length; last_mismatch enforces the mm_gap
+        # rule during extension. last_mismatch is -1 (sentinel) while count == 0.
+        self.n_mismatches: int      = 0
+        self.last_mismatch: int     = -1
         # Processive extension: fractional nt carried over to the next step.
         self.ext_acc: float         = 0.0
 

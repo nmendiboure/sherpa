@@ -725,6 +725,29 @@ class Filament:
         self._start_to_end.pop(dlp.start, None)
         return dlp
 
+    def _koff1_adj_prob(self, fragment: fg.Fragment) -> float:
+        """koff1 size-stability factor from the MATCHED length (fragment size
+        minus tolerated mismatches), counted in Rad51-footprint triplets: an
+        isolated interspersed mismatch no longer counts as stabilizing duplex
+        (Danilowicz/Prentiss energetics). Returns the per-attempt probability
+        that a koff1 firing actually disrupts the fragment -- smaller = more
+        stable."""
+        matched = fragment.size - fragment.n_mismatches
+        adj_power = (matched - self.ksize + 2) // 3   # ceil without math
+        if adj_power < 0:
+            adj_power = 0
+        return self._koff1_adj_table[adj_power]
+
+    def _koff2_adj_prob(self, dloop: dl.Dloop) -> float:
+        """koff2 size-stability factor from the MATCHED heteroduplex length
+        (D-loop length minus tolerated mismatches): a divergent D-loop behaves
+        like a shorter, less stable one and is disrupted more readily -- a proxy
+        for MMR / Sgs1 heteroduplex rejection. Smaller = more stable."""
+        matched = dloop.size - dloop.n_mismatches
+        if matched < 0:
+            matched = 0
+        return self._koff2_adj_table[matched]
+
 
     # ------------------------------------------------------------------
     # Core dynamics
@@ -741,8 +764,9 @@ class Filament:
         uid = self._dloop_ids[index]
         dloop: dl.Dloop = self.dloops[uid]
 
-        # Adjust koff2 by size-based stability factor; larger D-loops are harder to disrupt
-        adj_prob: float = self._koff2_adj_table[dloop.size]
+        # koff2 survival from the MATCHED heteroduplex length (excludes tolerated
+        # mismatches): divergent D-loops are disrupted more readily.
+        adj_prob: float = self._koff2_adj_prob(dloop)
         rr = random.random()
         if rr >= adj_prob:
             return # disruption attempt failed due to size-based stability adjustment
@@ -808,10 +832,16 @@ class Filament:
             return
         donor_start = donor_end - dloop_size + 1
 
+        # Tolerated mismatches remaining in the final heteroduplex span -> they
+        # cut the D-loop's MATCHED length so koff2 disrupts a divergent D-loop
+        # more readily (MMR / Sgs1 heteroduplex-rejection proxy).
+        n_dloop_mismatches = sum(1 for m in mismatches if m >= dloop_start)
+
         new_dloop = dl.Dloop(
             start=dloop_start,
             end=fragment.end,
             roadblock=roadblock_type,
+            n_mismatches=n_dloop_mismatches,
             creation_time=t,
             donor_chr=chr_,
             donor_strand=strand,
@@ -833,6 +863,7 @@ class Filament:
             "time_to_dloop": int(new_dloop.creation_time - fragment.creation_time) + 1,
             "period": -1,
             "size": int(new_dloop.size),
+            "n_mismatches": int(new_dloop.n_mismatches),
             "chr": int(new_dloop.donor_chr),
             "strand": int(new_dloop.donor_strand),
             "bin": int(new_dloop.donor_bin),
@@ -957,13 +988,15 @@ class Filament:
                 fragment.edge_reason = fg.EdgeReason.FILAMENT_END
                 return
             if self._seq_bytes[frag_start] != donor_bytes[don_start]:
-                if not fragment.mismatches:
-                    fragment.mismatches.append(frag_start)
-                elif frag_start - fragment.mismatches[-1] <= mismatch_gap:
+                if fragment.n_mismatches == 0:
+                    fragment.last_mismatch = frag_start
+                    fragment.n_mismatches = 1
+                elif frag_start - fragment.last_mismatch <= mismatch_gap:
                     fragment.edge_reason = fg.EdgeReason.MISMATCH
                     return
                 else:
-                    fragment.mismatches.append(frag_start)
+                    fragment.last_mismatch = frag_start
+                    fragment.n_mismatches += 1
             fragment.size      += 1
             fragment.end        = frag_start
             fragment.donor_end  = don_start
@@ -1010,7 +1043,7 @@ class Filament:
         n_added = budget
         if mm_rel.size > 0:
             mm_abs    = mm_rel + frag_start
-            prev_last = fragment.mismatches[-1] if fragment.mismatches else None
+            prev_last = fragment.last_mismatch if fragment.n_mismatches > 0 else None
 
             # Check if first mismatch is too close to the previous call's last one.
             close_abs = None
@@ -1030,7 +1063,9 @@ class Filament:
             else:
                 tolerated = mm_abs
 
-            fragment.mismatches.extend(tolerated.tolist())
+            if tolerated.size > 0:
+                fragment.last_mismatch = int(tolerated[-1])
+                fragment.n_mismatches += int(tolerated.size)
 
         if n_added > 0:
             fragment.size      += n_added
@@ -1151,10 +1186,9 @@ class Filament:
         uid = self._fragment_ids[index]
         fragment = self.fragments[uid]
 
-        # Looking at the size of the fragment, we can adjust the
-        # koff1 probability using the precomputed table
-        adj_power: int = (fragment.size - self.ksize + 2) // 3  # ceil without math
-        adj_prob: float = self._koff1_adj_table[adj_power]
+        # koff1 survival from the MATCHED length (excludes tolerated mismatches),
+        # per Rad51-footprint triplet.
+        adj_prob: float = self._koff1_adj_prob(fragment)
 
         rr = random.random()
         if rr >= adj_prob:

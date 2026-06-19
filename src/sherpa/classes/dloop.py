@@ -17,6 +17,7 @@ class Dloop(object):
         'start',
         'end',
         'roadblock',
+        'n_mismatches',
         'donor_chr',
         'donor_strand',
         'donor_start',
@@ -33,6 +34,7 @@ class Dloop(object):
             start: int          = 0,
             end: int            = 0,
             roadblock: str      = "",
+            n_mismatches: int   = 0,
             creation_time: int  = 0,
             donor_chr: int      = 0,
             donor_strand: int   = 0,
@@ -49,6 +51,9 @@ class Dloop(object):
         self.start: int             = start
         self.end: int               = end
         self.roadblock: str         = roadblock
+        # Tolerated (interspersed) mismatches inside the heteroduplex span; they
+        # reduce the MATCHED length used by koff2 (see Filament._koff2_adj_prob).
+        self.n_mismatches: int      = int(n_mismatches)
 
         self.donor_chr: int         = donor_chr
         self.donor_strand: int      = donor_strand
