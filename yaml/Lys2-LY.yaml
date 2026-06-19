@@ -10,14 +10,14 @@ parameters:
   # --- Kinetic rates ----------------------------------------------------
   # Per-step Bernoulli: p = 1 - exp(-r * dt / 60). Calibration warning at
   # mu = r * dt / 60 >= 0.1 (biased) or >= 0.5 (severe).
-  r_bind:    0.60         # k-mer association          (1/min per free site)
-  r_unbind:  1.00         # fragment dissociation      (1/min per bound fragment)
-  r_disrupt: 0.02         # D-loop disruption          (1/min per D-loop)
-  r_dloop:   0.10         # effective D-loop formation (1/min per eligible fragment).
+  r_bind:    0.40         # k-mer association          (1/min per free site)
+  r_unbind:  1.0         # fragment dissociation      (1/min per bound fragment)
+  r_disrupt: 0.01         # D-loop disruption          (1/min per D-loop)
+  r_dloop:   0.5          # effective D-loop formation (1/min per eligible fragment).
                           # Folds Rad54 engagement and silent Rdh54 competition.
-  r_jump:    0.06         # filament relocation        (1/min per filament)
-  r_recomb:  0.12         # recombination commit       (1/min per D-loop)
-  r_ext:     60           # Rad51 processive elongation, (nt/min per bound fragment), deterministic (no Bernoulli, no mu calibration)
+  r_jump:    0.05         # filament relocation        (1/min per filament)
+  r_recomb:  0.10         # recombination commit       (1/min per D-loop)
+  r_ext:     31           # Rad51 processive elongation, (nt/min per bound fragment), deterministic (no Bernoulli, no mu calibration)
 
   # --- Size-based stability factors -------------------------------------
   koff1_adj:  0.8         # per-triplet survival of koff1 (microhomology filter)
@@ -45,11 +45,11 @@ parameters:
   cis_window: 100000
   hic_epsilon: 0.01
   kmer_spacing: 1
-  mm_gap: 4
+  mm_gap: 5
   n_cells: 4000
   dloop_min_size: 21        # nt threshold for D-loop formation eligibility,
                             # also the floor of the koff2 size-stability scaling
-  dloop_mean_spacing: 100   # nt scale of D-loop 5' extent (Rdh54 spacing, fixed by ChIP)
+  dloop_mean_spacing: 200   # nt scale of D-loop 5' extent (Rdh54 spacing, fixed by ChIP)
   reset_sc_level: 1
   seed_zero: 1999
 
