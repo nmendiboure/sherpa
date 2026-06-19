@@ -71,7 +71,8 @@ DF_PARAMS = (
             ("r_dloop",                      "float",    "continuous"),  # 1/min  -- effective D-loop formation
             ("r_ext",                        "float",    "continuous"),  # nt/min -- Rad51 elongation velocity
             ("r_jump",                       "float",    "continuous"),  # 1/min  -- filament relocation
-            ("r_recomb",                     "float",    "continuous"),  # 1/min  -- recombination commitment
+            ("r_dext",                       "float",    "continuous"),  # 1/min  -- D-loop extension event
+            ("p_recomb",                     "float",    "continuous"),  # prob.  -- commit-at-extension (fixed, not log-sampled)
             ("r_unbind",                     "float",    "continuous"),  # 1/min  -- fragment dissociation
             ("r_resec",                      "float",    "continuous"),  # nt/min, Exo1 5' resection
             ("resec_initial",                "int",      "discrete"),    # nt exposed at t_onset
@@ -92,7 +93,7 @@ DF_PARAMS = (
 # need a natural scale (log-axis dose-responses, the sloppiness PCA) treat these in
 # log10. Keep in sync with the QMC design's log-sampled parameters.
 LOG_PARAMS = frozenset({
-    "r_ext", "r_dloop", "r_bind", "r_unbind", "r_recomb", "r_disrupt", "r_jump",
+    "r_ext", "r_dloop", "r_bind", "r_unbind", "r_dext", "r_disrupt", "r_jump",
 })
 
 MPL_CARLITO_FONT = {

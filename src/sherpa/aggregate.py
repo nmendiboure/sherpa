@@ -227,6 +227,14 @@ def _process_cells(cells_list: list[int], meta: dict):
         for d in donors
     }
 
+    # Cumulative DLE: per-donor extension-event counts per timepoint, summed over
+    # cells; cumsum / n_cells later -> mean extensions per cell (a COUNT, may
+    # exceed 1). Built from per-D-loop t_extension timestamps.
+    aggr_dle_counts = {
+        d: np.zeros(timepoints, dtype=np.float64)
+        for d in donors
+    }
+
     aggr_n_bp_homologous_dict = {
         d: np.zeros(timepoints, dtype=np.float64)
         for d in donors
@@ -261,6 +269,7 @@ def _process_cells(cells_list: list[int], meta: dict):
     for d in donors:
         ecdf_dict[f"{d}_t_1st_association"] = np.zeros(timepoints)
         ecdf_dict[f"{d}_t_1st_dloop"] = np.zeros(timepoints)
+        ecdf_dict[f"{d}_t_1st_extension"] = np.zeros(timepoints)
         ecdf_dict[f"{d}_t_recombination"] = np.zeros(timepoints)
 
     # -------------------------------------------------
@@ -341,6 +350,14 @@ def _process_cells(cells_list: list[int], meta: dict):
             if t_recomb == -1:
                 t_recomb = None
 
+            # cumulative-DLE: tally this extension event under its donor
+            t_ext = v.get("t_extension", -1)
+            dtype = v.get("type", "H")
+            if t_ext is not None and dtype in aggr_dle_counts:
+                t_ext = int(t_ext)
+                if 0 <= t_ext < timepoints:
+                    aggr_dle_counts[dtype][t_ext] += 1.0
+
             dloops_rows.append({
                 "cell"              : c,
                 "size"              : v.get("size"),
@@ -410,6 +427,13 @@ def _process_cells(cells_list: list[int], meta: dict):
         if attr in df_stats.columns:
             times           = _normalize_vec(df_stats[attr], timepoints)
             ecdf_dict[attr] = _compute_ecdf(times, timepoints, normalize=True)
+
+    # Cumulative DLE curve(s): mean extensions per cell vs time. NOT an ECDF and
+    # NOT capped at 1 -- the level (plateau ~ 1/p_recomb) is what carries the
+    # information. Stored alongside the ECDFs in the same archive.
+    inv_ncells = 1.0 / float(max(1, n_cells))
+    for d in donors:
+        ecdf_dict[f"{d}_dle_cumulative"] = np.cumsum(aggr_dle_counts[d]) * inv_ncells
 
     # arrays for histograms / saving
     dloops_sizes  = df_dloops["size"].to_numpy(dtype=np.uint32, copy=False) if not df_dloops.empty else np.empty(0, dtype=np.uint32)
@@ -551,6 +575,24 @@ def _save_and_plot(
             np.savez_compressed(
                 join(aggr_dir, f"{filament_name}_{donor}_dlc_crosslinked_aggr.npz"),
                 **{f"arr{xc}": mat2d[ii_xc] for ii_xc, xc in enumerate(crosslinkers)}
+            )
+
+    # DLE cumulative plots (mean extensions per cell, unbounded)
+    if "dle_aggregated" in plots_list:
+        if verbose:
+            print(f"[AGG] :: [INFO ] : Plotting population-level cumulative DLE", flush=True)
+        for donor in donor_names:
+            curve = ecdf_dict.get(f"{donor}_dle_cumulative")
+            if curve is None:
+                continue
+            plot.plot_aggregated_dle(
+                arr             = curve,
+                donor           = donor,
+                filament_name   = filament_name,
+                n_cells         = n_cells,
+                n_hours         = n_hours,
+                outdir          = plots_dir,
+                plot_format     = plot_format,
             )
 
     # ECDF plots: one global + one per donor

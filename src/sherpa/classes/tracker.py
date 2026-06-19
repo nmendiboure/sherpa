@@ -96,12 +96,15 @@ class Tracker(object):
         #   n_koff2  -- # D-loop disruption events         (rate r_disrupt)
         #   n_kdloop -- # D-loop formation events          (rate r_dloop)
         #   n_kext   -- # processive-extension steps that added >= 1 nt
+        #   n_dext   -- # D-loop extension events (rate r_dext); commit and
+        #               reverse both count -> 0..N per cell
         self.counter: dict[str, int] = {
             "n_kon"    : 0,
             "n_koff1"  : 0,
             "n_koff2"  : 0,
             "n_kdloop" : 0,
             "n_kext"   : 0,
+            "n_dext"   : 0,
         }
 
         for d in donors:
@@ -244,6 +247,7 @@ class Tracker(object):
                 "n_koff2":  int(self.counter["n_koff2"]),
                 "n_kdloop": int(self.counter["n_kdloop"]),
                 "n_kext":   int(self.counter["n_kext"]),
+                "n_dext":   int(self.counter["n_dext"]),
                 "n_moves":   int(np.count_nonzero(np.diff(mobility))),
             }
         )
@@ -298,10 +302,17 @@ class Tracker(object):
         donors_n_dloops: dict[str, int] = {d: 0 for d in donors}
         donors_sum_size: dict[str, int] = {d: 0 for d in donors}
         donors_t_1st_dloop: dict[str, float] = {d: float("inf") for d in donors}
+        donors_t_1st_extension: dict[str, float] = {d: float("inf") for d in donors}
+
+        # Invariant guards. dext() is the sole writer of t_extension and of the
+        # terminal t_recombination: extension is 0..N per cell, recombination
+        # is 0..1. Counted here in the single pass below, asserted after.
+        n_ext_records = 0
+        n_rec_records = 0
 
         # Cap for still-active D-loops: if recombination happened, close them
-        # at the recombination event (matches the legacy per-dloop loop that
-        # recombine() used to walk); otherwise close at the last timepoint.
+        # at the recombination event (the commit branch of dext() sets
+        # t_recombination); otherwise close at the last timepoint.
         period_cap_t = self.t_recombination if self.t_recombination > 0 else tp
 
         for dloop in self.dloops.values():
@@ -310,6 +321,11 @@ class Tracker(object):
             size = int(dloop["size"])
             t_creation = int(dloop["t_creation"])
             period = int(dloop["period"])
+            t_ext = int(dloop.get("t_extension", -1))
+            if t_ext >= 0:
+                n_ext_records += 1
+            if int(dloop.get("t_recombination", -1)) >= 0:
+                n_rec_records += 1
 
             # If still active at end, close it at the cap timepoint.
             # Legacy semantics:
@@ -349,6 +365,17 @@ class Tracker(object):
                 donors_sum_size[d] += size
                 if t_creation < donors_t_1st_dloop[d]:
                     donors_t_1st_dloop[d] = t_creation
+                if 0 <= t_ext < donors_t_1st_extension[d]:
+                    donors_t_1st_extension[d] = t_ext
+
+        # Invariants: extension 0..N per cell, recombination terminal (0..1).
+        assert n_rec_records <= 1, (
+            f"cell {self.id}: {n_rec_records} D-loops carry a recombination time"
+        )
+        assert n_ext_records == int(self.counter["n_dext"]), (
+            f"cell {self.id}: n_dext={self.counter['n_dext']} "
+            f"!= {n_ext_records} extended D-loop records"
+        )
 
         # Aggregate global dloop counts
         summary_stats["n_dloops"] = n_dloops
@@ -397,6 +424,7 @@ class Tracker(object):
             summary_stats[f"{d}_n_dloops"] = n_d
             summary_stats[f"{d}_avg_dloop_size"] = avg_size_d
             summary_stats[f"{d}_t_1st_dloop"] = donors_t_1st_dloop[d]
+            summary_stats[f"{d}_t_1st_extension"] = donors_t_1st_extension[d]
 
         # Merge recombination stats
         summary_stats.update(recomb)
