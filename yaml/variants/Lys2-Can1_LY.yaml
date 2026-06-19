@@ -1,34 +1,59 @@
 parameters:
-#  force_seed: 1154162577
-  capture_every: 50
-  cis_window: 100000
-  kext: 0.4
-  kmer_spacing: 1
-  koff1: 0.04
-  koff1_adj: 0.7
-  koff2: 0.000
-  koff2_lmin: 21
-  kon: 0.04
-  krec: 0.00
-  mm_gap: 4
-  n_cells: 3000
-  n_hours: 8
-  n_timepoints: 10_000
-  reset_lvl: 0
-  seed_zero: 1999
-  mature_time_avg: 22
-  mature_time_sd: 8
-  extend_time_avg: 17
-  extend_time_sd: 4
-  compact_time_avg: 3
-  compact_time_sd: 1
+#  force_seed: 275016858
 
+  # --- Time discretization ----------------------------------------------
+  # n_timepoints is derived from (n_hours, dt) by TimeGrid.
+  n_hours: 8
+  dt: 1                   # seconds
+  capture_every_min: 2    # recording stride (min)
+
+  # --- Kinetic rates ----------------------------------------------------
+  # Per-step Bernoulli: p = 1 - exp(-r * dt / 60). Calibration warning at
+  # mu = r * dt / 60 >= 0.1 (biased) or >= 0.5 (severe).
+  r_bind:    0.40         # k-mer association          (1/min per free site)
+  r_unbind:  1.0          # fragment dissociation      (1/min per bound fragment)
+  r_disrupt: 0.01         # D-loop disruption          (1/min per D-loop)
+  r_dloop:   0.5          # effective D-loop formation (1/min per eligible fragment).
+                          # Folds Rad54 engagement and silent Rdh54 competition.
+  r_jump:    0.05         # filament relocation        (1/min per filament)
+  r_dext:    0.11         # D-loop extension event      (1/min per D-loop)
+  p_recomb:  0.9          # P(extension -> recombination commit); else reverse & keep searching
+  r_ext:     31           # Rad51 deterministic processive elongation, (nt/min per bound fragment)
+
+  # --- Size-based stability factors -------------------------------------
+  koff1_adj:  0.8         # per-triplet survival of koff1 (microhomology filter)
+
+  # --- Presynaptic onset (gamma, min) ------------------------------------
+  presyn_time_avg: 15
+  presyn_time_sd:  5
+
+  # --- Dynamic Exo1 resection (post-onset) -------------------------------
+  r_resec:       67       # nt/min
+  resec_initial: 150      # nt
+
+  # --- Filament opening telegraph ---------------------------------------
+  # p_cis(t) = pcis_inf + (1 - pcis_inf) * exp(-t / tau_open); jump_time
+  pcis_inf: 0.4
+  tau_open: 180.0         # min
+  jump_time_avg:   60     # min
+  jump_time_sd:    15
+
+  # --- Other -------------------------------------------------------------
+  cis_window: 100000
+  hic_epsilon: 0.01
+  kmer_spacing: 1
+  mm_gap: 5
+  n_cells: 8000
+  dloop_min_size: 21        # nt threshold for D-loop formation eligibility,
+  dloop_mean_spacing: 200   # nt scale of D-loop 5' extent (Rdh54 spacing, fixed by ChIP)
+  reset_sc_level: 1
+  seed_zero: 1999
 
 
 plots:
   format: pdf
   traj:
-    n: 0
+    n: 5
     list:
       - n_bp_genome_wide
       - mobility
@@ -38,24 +63,24 @@ plots:
       - bins_contacts_cell
 
   aggr:
-    crosslinkers        : [100, 250, 500]
-    dlc_smoothing       : 10
-    step_4c_hour        : [2, 4, 6]
-    step_4c_smoothing   : 4
-    convolution_4c      : 5
-    bin_size_4c         : 1_000
+    crosslinkers            : [100, 250, 400, 500, 600, 750]
+    dlc_smoothing           : 1
+    step_4c_hour            : [2, 4, 6, 8]
+    step_4c_smoothing       : 4
+    convolution_4c          : 4
+    bin_size_4c             : 1_000
 
     list:
       - 4c_profiles
       - bins_contacts_aggregated
       - bins_contacts_dloops_aggregated
       - dlc_aggregated
+      - dle_aggregated
       - dloops_sizes_hist
       - dloops_period_hist
       - dloops_bins_hist
       - ecdf
       - fraction_bp_total
-      - inter_donors_ratio
 
 
 filament:
