@@ -65,7 +65,12 @@ DF_PARAMS = (
             ("n_cells",                      "int",      "discrete"),
             ("n_hours",                      "float",    "continuous"),
             ("n_timepoints",                 "int",      "discrete"),
-            ("pcis_inf",                     "float",    "continuous"),
+            # p_cis(t) anchors -- measured cis/trans fraction (inputs, not swept):
+            ("pcis_0h",                      "float",    "continuous"),  # Hi-C, induction
+            ("pcis_2h",                      "float",    "continuous"),  # sshic 2h
+            ("pcis_4h",                      "float",    "continuous"),  # sshic 4h
+            ("pcis_6h",                      "float",    "continuous"),  # held = 4h for now
+            ("pcis_8h",                      "float",    "continuous"),  # held = 4h for now
             # First-order rates (min^-1), or velocity (nt/min for r_ext):
             ("r_bind",                       "float",    "continuous"),  # 1/min  -- k-mer association
             ("r_disrupt",                    "float",    "continuous"),  # 1/min  -- D-loop disruption
@@ -79,9 +84,6 @@ DF_PARAMS = (
             ("resec_initial",                "int",      "discrete"),    # nt exposed at t_onset
             ("presyn_time_avg",              "float",    "continuous"),  # min, presynaptic onset
             ("presyn_time_sd",               "float",    "continuous"),  # min
-            ("jump_time_avg",                "float",    "continuous"),  # min, cis-locked warm-up
-            ("jump_time_sd",                 "float",    "continuous"),
-            ("tau_open",                     "float",    "continuous"),  # min
             ("seed_zero",                    "int",      "categorical"),
         ],
         columns=["param", "type", "cat"],

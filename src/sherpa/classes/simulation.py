@@ -100,14 +100,15 @@ class Simu:
         "ktrans_t",
 
         "mm_gap",
-        "pcis_inf",
-        "tau_open",          # min
+        # p_cis(t) anchors: cis/trans fraction read from data (Hi-C 0h,
+        # sshic 2/4h), linearly interpolated; 6/8h held flat for now.
+        "pcis_0h",
+        "pcis_2h",
+        "pcis_4h",
+        "pcis_6h",
+        "pcis_8h",
         "presyn_time_avg",   # min, presynaptic complex onset
         "presyn_time_sd",    # min
-        # Cis-locked warm-up after t_onset: telegraph stays gated until
-        # t_onset + jump_delay (gamma-distributed per cell).
-        "jump_time_avg",
-        "jump_time_sd",
         "r_resec",           # nt/min, Exo1 5' resection (0 = disabled)
         "resec_initial",     # nt of ssDNA exposed at t_onset
         "reset_sc_level",
@@ -213,15 +214,17 @@ class Simu:
         self.kjump: float           = 0.0
         self.kdext: float           = 0.0
 
-        # Filament-opening telegraph: tau_open is in minutes.
-        self.pcis_inf: float        = float(params["pcis_inf"])
-        self.tau_open: float        = float(params["tau_open"])
+        # Filament-opening telegraph: p_cis(t) is read straight from the
+        # measured cis/trans fraction at 0/2/4/6/8 h (no fitted shape).
+        self.pcis_0h: float         = float(params["pcis_0h"])
+        self.pcis_2h: float         = float(params["pcis_2h"])
+        self.pcis_4h: float         = float(params["pcis_4h"])
+        self.pcis_6h: float         = float(params["pcis_6h"])
+        self.pcis_8h: float         = float(params["pcis_8h"])
 
         self.mm_gap: int                  = int(params["mm_gap"])
         self.presyn_time_avg: float = float(params["presyn_time_avg"])
         self.presyn_time_sd: float  = float(params["presyn_time_sd"])
-        self.jump_time_avg: float   = float(params["jump_time_avg"])
-        self.jump_time_sd: float    = float(params["jump_time_sd"])
         # Defaults preserve legacy behavior (r_resec=0 -> fully exposed).
 
         self.r_resec: float         = float(params.get("r_resec", 0.0))
@@ -381,16 +384,26 @@ class Simu:
             kcis_t[t]   = kjump * p_cis(t)     P(trans -> cis | trans)
 
         Stationary occupancy is pi_cis(t) = p_cis(t), so the cis/trans time
-        fractions match p_cis(t) on average. p_cis relaxes from 1 (initial
-        filament at the DSB) towards pcis_inf with timescale tau_open:
-            p_cis(t) = pcis_inf + (1 - pcis_inf) * exp(-t / tau_open)
+        fractions match p_cis(t) on average. p_cis(t) is read straight from
+        the measured cis/trans fraction (Hi-C at 0 h, sshic at 2/4 h; 6/8 h
+        held at the 4 h value for now) by linear interpolation between the
+        anchors -- no fitted shape, no free parameter. np.interp holds the
+        boundary values outside the anchor range, so p_cis plateaus after the
+        last anchor. kjump (= r_jump) is the switch-speed scale, pinned to the
+        Liu et al. 2023 dwell times (1/5 + 1/19 ~ 0.25 /min).
         """
-        tau_steps = self.time_grid.minutes_to_steps(self.tau_open)
-        if tau_steps <= 0.0:
-            raise ValueError("tau_open must be strictly positive (minutes).")
+        anchor_min = (0.0, 120.0, 240.0, 360.0, 480.0)   # 0/2/4/6/8 h
+        anchor_steps = np.array(
+            [self.time_grid.minutes_to_steps(m) for m in anchor_min],
+            dtype=float,
+        )
+        anchor_pcis = np.array(
+            [self.pcis_0h, self.pcis_2h, self.pcis_4h, self.pcis_6h, self.pcis_8h],
+            dtype=float,
+        )
 
         t = np.arange(self.n_timepoints, dtype=float)
-        p_cis = self.pcis_inf + (1.0 - self.pcis_inf) * np.exp(-t / tau_steps)
+        p_cis = np.interp(t, anchor_steps, anchor_pcis)
         np.clip(p_cis, 0.0, 1.0, out=p_cis)
         p_trans = 1.0 - p_cis
 
@@ -579,10 +592,6 @@ class Simu:
         t_end = self.n_timepoints
         self._init_jump_probabilities()
 
-        # Cis-locked warm-up: telegraph stays gated until t_onset + jump_delay.
-        g_jump = self.time_grid.gamma_shape_scale_from_min(self.jump_time_avg, self.jump_time_sd)
-        t_jump_start = t_start + max(1, int(np.random.gamma(*g_jump)))
-
         self.tracker.mobility[:t_start] = self.filament.current_bin_id
         self.filament.update_open_sites_full()
 
@@ -636,19 +645,20 @@ class Simu:
             if do_resec:
                 advance_resection(r_resec_per_step)
 
-            # Telegraph is gated until the warm-up gamma expires.
-            if t >= t_jump_start:
-                r_move = r_move_array[idx]
-                if filament.current_bin_id in cis_set:
-                    if r_move < ktrans_t[t]:
-                        filament.move(int(trans_choices[idx]))
-                        if do_reset:
-                            filament.reset(t=t, tracker=tracker, level=reset_level)
-                else:
-                    if r_move < kcis_t[t]:
-                        filament.move(int(cis_choices[idx]))
-                        if do_reset:
-                            filament.reset(t=t, tracker=tracker, level=reset_level)
+            # Telegraph runs from filament competence (t_start); the early
+            # cis bias is carried by the high p_cis(t) anchors (Hi-C ~0.9 at
+            # 0 h), not a hard gate.
+            r_move = r_move_array[idx]
+            if filament.current_bin_id in cis_set:
+                if r_move < ktrans_t[t]:
+                    filament.move(int(trans_choices[idx]))
+                    if do_reset:
+                        filament.reset(t=t, tracker=tracker, level=reset_level)
+            else:
+                if r_move < kcis_t[t]:
+                    filament.move(int(cis_choices[idx]))
+                    if do_reset:
+                        filament.reset(t=t, tracker=tracker, level=reset_level)
 
             tracker_mobility[t] = filament.current_bin_id
 
