@@ -618,21 +618,35 @@ def _save_and_plot(
                 plot_format=plot_format,
             )
 
-    # Plot 2 by 2 ratioq for DLC and DLE like array between donors if multiple donors and if requested
-    if "inter_donors_ratio" in plots_list and len(donor_names) > 1:
-        aggr_type = ["DLC", "DLE"]
+    # Pairwise inter-donor ratio curves (DLC and DLE), produced automatically
+    # whenever more than one donor is present. For N donors this yields one DLC
+    # ratio and one DLE ratio per donor pair (C(N, 2) pairs); two donors give
+    # exactly one of each. DLC uses the raw per-cell occupancy (crosslinker == 1);
+    # DLE uses the cumulative-extension curve. plot_inter_donors_ratio orients the
+    # higher-mean donor as the numerator.
+    if len(donor_names) > 1:
+        if verbose:
+            print(f"[AGG] :: [INFO ] : Plotting inter-donor DLC/DLE ratios", flush=True)
+
+        xc1_idx = list(crosslinkers).index(1) if 1 in list(crosslinkers) else 0
         for i in range(len(donor_names)):
             for j in range(i + 1, len(donor_names)):
                 d1, d2 = donor_names[i], donor_names[j]
-                for t in aggr_type:
-                    arr1 = aggr_crosslinked_dlc_dict[d1][0] if t == "DLC" else aggr_n_bp_homologous_dict[d1]
-                    arr2 = aggr_crosslinked_dlc_dict[d2][0] if t == "DLE" else aggr_n_bp_homologous_dict[d2]
+                ratio_sources = {
+                    "DLC": (aggr_crosslinked_dlc_dict[d1][xc1_idx],
+                            aggr_crosslinked_dlc_dict[d2][xc1_idx]),
+                    "DLE": (ecdf_dict.get(f"{d1}_dle_cumulative"),
+                            ecdf_dict.get(f"{d2}_dle_cumulative")),
+                }
+                for agg_type, (arr1, arr2) in ratio_sources.items():
+                    if arr1 is None or arr2 is None:
+                        continue
                     plot.plot_inter_donors_ratio(
                         arr1=arr1,
                         arr2=arr2,
                         donor1=d1,
                         donor2=d2,
-                        agg_type=t,
+                        agg_type=agg_type,
                         filament_name=filament_name,
                         n_hours=n_hours,
                         n_cells=n_cells,
