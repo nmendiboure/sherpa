@@ -223,6 +223,7 @@ class SimulationsOrchestrator:
             dparams = dataset["parameters"]
             self.filament.bind_dataset_params(
                 koff1_adj=dparams["koff1_adj"],
+                koff1_clip_nt=dparams.get("koff1_clip_nt"),
                 dloop_min_size=dparams["dloop_min_size"],
                 dloop_mean_spacing=dparams["dloop_mean_spacing"],
             )
@@ -407,6 +408,7 @@ class SimulationsOrchestrator:
                             dparams = dataset["parameters"]
                             self.filament.bind_dataset_params(
                                 koff1_adj=dparams["koff1_adj"],
+                                koff1_clip_nt=dparams.get("koff1_clip_nt"),
                                 dloop_min_size=dparams["dloop_min_size"],
                                 dloop_mean_spacing=dparams["dloop_mean_spacing"],
                             )
@@ -477,6 +479,7 @@ class SimulationsOrchestrator:
             dparams = dataset["parameters"]
             self.filament.bind_dataset_params(
                 koff1_adj=dparams["koff1_adj"],
+                koff1_clip_nt=dparams.get("koff1_clip_nt"),
                 dloop_min_size=dparams["dloop_min_size"],
                 dloop_mean_spacing=dparams["dloop_mean_spacing"],
             )

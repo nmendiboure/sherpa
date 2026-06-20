@@ -60,6 +60,7 @@ DF_PARAMS = (
             ("dt",                           "float",    "continuous"),
             ("kmer_spacing",                 "int",      "discrete"),
             ("koff1_adj",                    "float",    "continuous"),
+            ("koff1_clip_nt",                "int",      "discrete"),    # nt past which koff1 stops decaying (Qi 2015 / genome uniqueness)
             ("mm_gap",                       "int",      "discrete"),
             ("n_cells",                      "int",      "discrete"),
             ("n_hours",                      "float",    "continuous"),

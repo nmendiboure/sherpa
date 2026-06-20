@@ -384,6 +384,7 @@ class Filament:
             self,
             *,
             koff1_adj: float,
+            koff1_clip_nt: int | None = None,
             dloop_min_size: int,
             dloop_mean_spacing: float,
     ) -> None:
@@ -400,6 +401,13 @@ class Filament:
         exponential decay is phenomenological -- koff1_adj is a free
         parameter calibrated against experimental ECDFs.
 
+        koff1_clip_nt floors that decay: past `koff1_clip_nt` matched nt the
+        table stops decreasing and holds its value. Beyond ~15 nt a tract is
+        already statistically unique in the yeast genome (4^12 ~ genome size)
+        and Qi et al. (2015) see the per-triplet stabilization plateau there,
+        so without a clip the geometric decay runs to ~0 and makes long
+        fragments spuriously irreversible. None -> no clip (legacy behaviour).
+
         koff2 scales D-loop disruption by 1/L for L >= dloop_min_size; below
         that threshold the table is unused (D-loops cannot exist).
         """
@@ -413,7 +421,24 @@ class Filament:
             raise ValueError("dloop_mean_spacing must be strictly positive.")
 
         max_power = (self.size // 3) + 2
-        self._koff1_adj_table = tuple(koff1_adj ** i for i in range(max_power))
+        # Triplet index at which koff1 saturates; min(i, clip_power) holds the
+        # table flat past it. None / >= max_power -> no clip. The mapping from
+        # matched nt to power mirrors _koff1_adj_prob exactly so the floor
+        # kicks in at matched == koff1_clip_nt.
+        if koff1_clip_nt is None:
+            clip_power = max_power
+        else:
+            koff1_clip_nt = int(koff1_clip_nt)
+            if koff1_clip_nt < self.ksize:
+                raise ValueError(
+                    f"koff1_clip_nt ({koff1_clip_nt}) must be >= ksize "
+                    f"({self.ksize}); below the seed length the koff1 "
+                    "microhomology filter is degenerate (flat at 1.0)."
+                )
+            clip_power = max(0, (koff1_clip_nt - self.ksize + 2) // 3)
+        self._koff1_adj_table = tuple(
+            koff1_adj ** min(i, clip_power) for i in range(max_power)
+        )
         self._koff2_adj_table = tuple(
             1.0 if L <= dloop_min_size else (dloop_min_size / L)
             for L in range(self.size + 1)
@@ -731,7 +756,8 @@ class Filament:
         isolated interspersed mismatch no longer counts as stabilizing duplex
         (Danilowicz/Prentiss energetics). Returns the per-attempt probability
         that a koff1 firing actually disrupts the fragment -- smaller = more
-        stable."""
+        stable. The per-triplet decay is floored past koff1_clip_nt matched nt
+        (the table is pre-clipped in bind_dataset_params)."""
         matched = fragment.size - fragment.n_mismatches
         adj_power = (matched - self.ksize + 2) // 3   # ceil without math
         if adj_power < 0:
