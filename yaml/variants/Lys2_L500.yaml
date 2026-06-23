@@ -9,7 +9,7 @@ parameters:
   koff2: 0.0004
   kon: 0.04
   krec: 0.008
-  mm_gap: 4
+  mm_gap_rad51: 4
   n_cells: 6000
   n_hours: 8
   n_timepoints: 10_000

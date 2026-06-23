@@ -61,7 +61,10 @@ DF_PARAMS = (
             ("kmer_spacing",                 "int",      "discrete"),
             ("koff1_adj",                    "float",    "continuous"),
             ("koff1_clip_nt",                "int",      "discrete"),    # nt past which koff1 stops decaying (Qi 2015 / genome uniqueness)
-            ("mm_gap",                       "int",      "discrete"),
+            ("mm_gap_rad51",                 "int",      "discrete"),    # density: Rad51 elongation stop
+            ("mm_tol_rad54",                 "int",      "discrete"),    # contiguous heterology run: Rad54 stop
+            ("recomb_stringency_S",          "float",    "continuous"),  # fold-reduction of krecomb per 1% divergence
+            ("koff2_l_min",                  "int",      "discrete"),    # nt crossover of koff2 size-stability (Danilowicz ~80)
             ("n_cells",                      "int",      "discrete"),
             ("n_hours",                      "float",    "continuous"),
             ("n_timepoints",                 "int",      "discrete"),
@@ -71,15 +74,16 @@ DF_PARAMS = (
             ("pcis_4h",                      "float",    "continuous"),  # sshic 4h
             ("pcis_6h",                      "float",    "continuous"),  # held = 4h for now
             ("pcis_8h",                      "float",    "continuous"),  # held = 4h for now
-            # First-order rates (min^-1), or velocity (nt/min for r_ext):
-            ("r_bind",                       "float",    "continuous"),  # 1/min  -- k-mer association
-            ("r_disrupt",                    "float",    "continuous"),  # 1/min  -- D-loop disruption
-            ("r_dloop",                      "float",    "continuous"),  # 1/min  -- effective D-loop formation
-            ("r_ext",                        "float",    "continuous"),  # nt/min -- Rad51 elongation velocity
+            # First-order rates (min^-1), or velocity (nt/min for r_elong):
+            ("r_on",                         "float",    "continuous"),  # 1/min  -- k-mer association
+            ("r_off1",                       "float",    "continuous"),  # 1/min  -- fragment dissociation
+            ("r_dloop",                      "float",    "continuous"),  # 1/min  -- nascent D-loop formation
+            ("r_off2",                       "float",    "continuous"),  # 1/min  -- nascent D-loop reversal (size-gated)
+            ("r_dext",                       "float",    "continuous"),  # 1/min  -- extension nascent -> extended
+            ("r_off3",                       "float",    "continuous"),  # 1/min  -- extended D-loop reversal (mismatch-gated)
+            ("r_recomb",                     "float",    "continuous"),  # 1/min  -- commitment rate (MEPS-gated, per end)
+            ("r_elong",                      "float",    "continuous"),  # nt/min -- Rad51 elongation velocity
             ("r_jump",                       "float",    "continuous"),  # 1/min  -- filament relocation
-            ("r_dext",                       "float",    "continuous"),  # 1/min  -- D-loop extension event
-            ("p_recomb",                     "float",    "continuous"),  # prob.  -- commit-at-extension (fixed, not log-sampled)
-            ("r_unbind",                     "float",    "continuous"),  # 1/min  -- fragment dissociation
             ("r_resec",                      "float",    "continuous"),  # nt/min, Exo1 5' resection
             ("resec_initial",                "int",      "discrete"),    # nt exposed at t_onset
             ("presyn_time_avg",              "float",    "continuous"),  # min, presynaptic onset
@@ -96,7 +100,8 @@ DF_PARAMS = (
 # need a natural scale (log-axis dose-responses, the sloppiness PCA) treat these in
 # log10. Keep in sync with the QMC design's log-sampled parameters.
 LOG_PARAMS = frozenset({
-    "r_ext", "r_dloop", "r_bind", "r_unbind", "r_dext", "r_disrupt", "r_jump",
+    "r_elong", "r_dloop", "r_on", "r_off1", "r_dext", "r_off2", "r_off3",
+    "r_recomb", "r_jump",
 })
 
 MPL_CARLITO_FONT = {

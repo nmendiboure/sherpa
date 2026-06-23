@@ -486,7 +486,7 @@ def prepare_simulation_data(args):
         )
 
         # Calibration diagnostics: emitted once on RANK 0 (not per Simu)
-        # to keep MPI logs readable. r_ext is excluded because extension
+        # to keep MPI logs readable. r_elong is excluded because elongation
         # is deterministic in the new model -- no per-step Bernoulli, no
         # mu = r * dt / 60 to check. For Sobol sweeps where a rate is a
         # list, we diagnose the worst-case value to catch grid boundaries.
@@ -497,7 +497,8 @@ def prepare_simulation_data(args):
 
         bernoulli_rates: dict[str, float] = {
             k: _worst_case(params[k])
-            for k in ("r_bind", "r_unbind", "r_disrupt", "r_dloop", "r_jump", "r_dext")
+            for k in ("r_on", "r_off1", "r_off2", "r_off3", "r_dloop",
+                      "r_jump", "r_dext", "r_recomb")
             if k in params
         }
         time_grid.diagnose_rates(bernoulli_rates)
