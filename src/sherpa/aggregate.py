@@ -227,6 +227,14 @@ def _process_cells(cells_list: list[int], meta: dict):
         for d in donors
     }
 
+    # DLE OCCUPANCY (new observable): per-cell extended-D-loop bp present vs t,
+    # the bounded analogue of DLC restricted to the extended state. Replaces the
+    # old cumulative-flux DLE (plateau 1/p_recomb) as the calibration target.
+    aggr_dle_dict = {
+        d: np.zeros((n_cells, timepoints), dtype=np.uint16)
+        for d in donors
+    }
+
     # Cumulative DLE: per-donor extension-event counts per timepoint, summed over
     # cells; cumsum / n_cells later -> mean extensions per cell (a COUNT, may
     # exceed 1). Built from per-D-loop t_extension timestamps.
@@ -314,6 +322,8 @@ def _process_cells(cells_list: list[int], meta: dict):
 
         for d in donors:
             aggr_dlc_dict[d][c, :] = npz[f"{d}_DLC"]
+            if f"{d}_DLE" in npz:          # present for runs with the new tracker
+                aggr_dle_dict[d][c, :] = npz[f"{d}_DLE"]
             aggr_n_bp_homologous_dict[d] += npz[f"{d}_n_bp_total"]
 
         aggr_n_bp_total   += npz["n_bp_total"]
@@ -411,6 +421,19 @@ def _process_cells(cells_list: list[int], meta: dict):
 
         aggr_crosslinked_dlc_dict[d] = mat1d_cache
 
+    # DLE occupancy crosslinked exactly like DLC (same units, same crosslink).
+    aggr_crosslinked_dle_dict = {}
+    for d in donors:
+        mat2d = aggr_dle_dict[d]
+        mat1d_cache = np.zeros((len(crosslinkers), timepoints), dtype=np.float32)
+        for ii_xc, xc in enumerate(crosslinkers):
+            mat1d = utils.apply_crosslink(mat2d, xc, n_cells)
+            if dlc_smoothing and dlc_smoothing > 1:
+                kernel = np.ones(dlc_smoothing, dtype=float) / float(dlc_smoothing)
+                mat1d = np.apply_along_axis(lambda m: np.convolve(m, kernel, mode="same"), axis=0, arr=mat1d)
+            mat1d_cache[ii_xc] = mat1d
+        aggr_crosslinked_dle_dict[d] = mat1d_cache
+
     # 4C profiles on aggregated matrix
     _4c_profile(
         mat=aggr_bins_contacts,
@@ -443,6 +466,8 @@ def _process_cells(cells_list: list[int], meta: dict):
     return (
         aggr_dlc_dict,
         aggr_crosslinked_dlc_dict,
+        aggr_dle_dict,
+        aggr_crosslinked_dle_dict,
         aggr_frac_bp_homologous_dict,
         aggr_frac_bp_associated,
         aggr_frac_bp_heterologous,
@@ -488,6 +513,8 @@ def _save_and_plot(
 
     (aggr_dlc_dict,
      aggr_crosslinked_dlc_dict,
+     aggr_dle_dict,
+     aggr_crosslinked_dle_dict,
      aggr_n_bp_homologous_dict,
      aggr_n_bp_total,
      aggr_n_bp_genome_wide,
@@ -513,6 +540,16 @@ def _save_and_plot(
         np.savez_compressed(
             file=join(aggr_dir, f"{filament_name}_{donor}_dlc_raw.npz"),
             arr=aggr_dlc_dict[donor]
+        )
+        # DLE occupancy (new observable): raw per-cell matrix + crosslinked.
+        np.savez_compressed(
+            file=join(aggr_dir, f"{filament_name}_{donor}_dle_occ_raw.npz"),
+            arr=aggr_dle_dict[donor]
+        )
+        np.savez_compressed(
+            join(aggr_dir, f"{filament_name}_{donor}_dle_occ_crosslinked_aggr.npz"),
+            **{f"arr{xc}": aggr_crosslinked_dle_dict[donor][ii_xc]
+               for ii_xc, xc in enumerate(crosslinkers)}
         )
 
     np.savez_compressed(

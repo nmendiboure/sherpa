@@ -18,6 +18,9 @@ class Dloop(object):
         'end',
         'roadblock',
         'n_mismatches',
+        # Extended state: `extended` flips False->True when kdext fires
+        # (Filament.dext). The extended D-loop then competes koff3 vs krecomb.
+        'extended',
         'donor_chr',
         'donor_strand',
         'donor_start',
@@ -54,6 +57,9 @@ class Dloop(object):
         # Tolerated (interspersed) mismatches inside the heteroduplex span; they
         # reduce the MATCHED length used by koff2 (see Filament._koff2_adj_prob).
         self.n_mismatches: int      = int(n_mismatches)
+
+        # Extended-state flag (set when kdext fires; see Filament.dext).
+        self.extended: bool         = False
 
         self.donor_chr: int         = donor_chr
         self.donor_strand: int      = donor_strand

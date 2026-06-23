@@ -77,15 +77,24 @@ class Filament:
         "resection_front",
         "_resec_acc",
 
-        # Minimum filament size eligible for D-loop formation. Also the
-        # floor of the koff2 size-stability scaling (D-loops smaller than
-        # this would not exist in the first place).
+        # Minimum filament size eligible for D-loop formation (nucleation gate
+        # for kdloop). Distinct from koff2_l_min (the stability crossover).
         "dloop_min_size",
         # Characteristic 5' extent (nt) of the heteroduplex tract: scale
         # of the exponential drawn at D-loop formation. Encodes the
         # stationary Rdh54 spacing on the filament (timescale-separated
         # from Rad54 translocation, which is effectively instantaneous).
         "dloop_mean_spacing",
+        # koff2 size-stability crossover (nt): intrinsic irreversibility scale
+        # (Danilowicz ~80). koff2 effective = base * min(1, koff2_l_min / Ln).
+        "koff2_l_min",
+        # Contiguous heterology run (nt) that stops Rad54 5' translocation and
+        # Pol-delta extension (both blind to scattered mismatch; stop only at a
+        # true homology end). Default ~ksize.
+        "mm_tol_rad54",
+        # Divergence stringency on krecomb: fold-reduction in commitment per 1%
+        # heteroduplex divergence, S ** (-density) (heteroduplex rejection, Datta).
+        "recomb_stringency_S",
 
         # =====================================================================
         # Private shared / config
@@ -117,7 +126,10 @@ class Filament:
         "_cis_bins_set",
 
         "_fragment_ids",
-        "_dloop_ids",
+        # D-loops are split into two disjoint pools: nascent (koff2 vs kdext)
+        # and extended (koff3 vs krecomb). `dloops` holds both, keyed by uid.
+        "_dloop_nascent",
+        "_dloop_extended",
         "_start_to_end",
         "_extending",
         "_dloop_ready",
@@ -194,6 +206,9 @@ class Filament:
         self._koff2_adj_table: tuple[float, ...] = ()
         self.dloop_min_size: int = -1
         self.dloop_mean_spacing: float = -1.0
+        self.koff2_l_min: int = -1
+        self.mm_tol_rad54: int = -1
+        self.recomb_stringency_S: float = 1.0
 
         # =====================================================================
         # Public + private mutable runtime state
@@ -265,7 +280,8 @@ class Filament:
         self.fragments: dict[int, fg.Fragment]  = {}
         self.n_fragments: int                   = 0
 
-        self._dloop_ids: IndexedSet             = IndexedSet()
+        self._dloop_nascent: IndexedSet         = IndexedSet()
+        self._dloop_extended: IndexedSet        = IndexedSet()
         self.dloops: dict[int, dl.Dloop]        = {}
         self.n_dloops: int                      = 0
 
@@ -387,6 +403,9 @@ class Filament:
             koff1_clip_nt: int | None = None,
             dloop_min_size: int,
             dloop_mean_spacing: float,
+            koff2_l_min: int | None = None,
+            mm_tol_rad54: int | None = None,
+            recomb_stringency_S: float = 1.0,
     ) -> None:
         """
         Bind dataset-level scalars and rebuild the small derived tables.
@@ -414,11 +433,18 @@ class Filament:
         koff1_adj = float(koff1_adj)
         dloop_min_size = int(dloop_min_size)
         dloop_mean_spacing = float(dloop_mean_spacing)
+        # koff2_l_min defaults to dloop_min_size (legacy koff2 behaviour);
+        # mm_tol_rad54 defaults to the seed length ksize.
+        koff2_l_min = dloop_min_size if koff2_l_min is None else int(koff2_l_min)
+        mm_tol_rad54 = self.ksize if mm_tol_rad54 is None else int(mm_tol_rad54)
+        recomb_stringency_S = float(recomb_stringency_S)
 
         if dloop_min_size < 1:
             raise ValueError("dloop_min_size must be >= 1.")
         if dloop_mean_spacing <= 0.0:
             raise ValueError("dloop_mean_spacing must be strictly positive.")
+        if koff2_l_min < 1:
+            raise ValueError("koff2_l_min must be >= 1.")
 
         max_power = (self.size // 3) + 2
         # Triplet index at which koff1 saturates; min(i, clip_power) holds the
@@ -439,12 +465,19 @@ class Filament:
         self._koff1_adj_table = tuple(
             koff1_adj ** min(i, clip_power) for i in range(max_power)
         )
+        # koff2 size-stability: PURE SIZE (no mismatch term now -- divergence is
+        # handled by koff3 at the extended stage). Crossover at koff2_l_min
+        # (irreversibility, Danilowicz): below it koff2 always disrupts, above it
+        # the effective rate scales as koff2_l_min / L.
         self._koff2_adj_table = tuple(
-            1.0 if L <= dloop_min_size else (dloop_min_size / L)
+            1.0 if L <= koff2_l_min else (koff2_l_min / L)
             for L in range(self.size + 1)
         )
         self.dloop_min_size = dloop_min_size
         self.dloop_mean_spacing = dloop_mean_spacing
+        self.koff2_l_min = koff2_l_min
+        self.mm_tol_rad54 = mm_tol_rad54
+        self.recomb_stringency_S = recomb_stringency_S
 
     def set_cis_bins(self, cis_bins_idx) -> None:
         """
@@ -509,6 +542,9 @@ class Filament:
         new._koff2_adj_table = self._koff2_adj_table
         new.dloop_min_size = self.dloop_min_size
         new.dloop_mean_spacing = self.dloop_mean_spacing
+        new.koff2_l_min = self.koff2_l_min
+        new.mm_tol_rad54 = self.mm_tol_rad54
+        new.recomb_stringency_S = self.recomb_stringency_S
 
 
         # =====================================================================
@@ -608,7 +644,7 @@ class Filament:
         # safe). `_start_to_end` is keyed by start (interval semantics, used
         # by update_open_sites_full and find_5_prime_roadblock).
         self.dloops[dloop.uid] = dloop
-        self._dloop_ids.add(dloop.uid)
+        self._dloop_nascent.add(dloop.uid)   # new D-loops start nascent
         self.n_dloops += 1
         self._start_to_end[dloop.start] = dloop.end
 
@@ -741,7 +777,9 @@ class Filament:
 
     def _remove_dloop_by_uid(self, uid: int) -> dl.Dloop:
         dlp = self.dloops.pop(uid)
-        self._dloop_ids.discard(uid)
+        # Disjoint pools: discard from both (no-op on the absent one).
+        self._dloop_nascent.discard(uid)
+        self._dloop_extended.discard(uid)
         self.n_dloops -= 1
         # Defensive: if two D-loops ever briefly share a start, the single
         # start-keyed _start_to_end entry is overwritten, so the key may already
@@ -765,14 +803,11 @@ class Filament:
         return self._koff1_adj_table[adj_power]
 
     def _koff2_adj_prob(self, dloop: dl.Dloop) -> float:
-        """koff2 size-stability factor from the MATCHED heteroduplex length
-        (D-loop length minus tolerated mismatches): a divergent D-loop behaves
-        like a shorter, less stable one and is disrupted more readily -- a proxy
-        for MMR / Sgs1 heteroduplex rejection. Smaller = more stable."""
-        matched = dloop.size - dloop.n_mismatches
-        if matched < 0:
-            matched = 0
-        return self._koff2_adj_table[matched]
+        """koff2 size-stability factor -- PURE SIZE (Danilowicz irreversibility
+        crossover at koff2_l_min): min(1, koff2_l_min / Ln). Smaller = more
+        stable. Divergence is NOT applied here; the extended-stage koff3 carries
+        the (exponential) heteroduplex-rejection term instead."""
+        return self._koff2_adj_table[dloop.size]
 
 
     # ------------------------------------------------------------------
@@ -780,14 +815,15 @@ class Filament:
     # ------------------------------------------------------------------
 
     def dloop_disruption(self, t: int, tracker: tr.Tracker) -> None:
-        """Disrupt a D-loop on the filament"""
+        """koff2: reverse a NASCENT D-loop (size-gated). Extended D-loops are
+        reversed by koff3 (extended_disruption), not here."""
 
-        n_dloops = self.n_dloops
-        if n_dloops == 0:
+        n_nascent = len(self._dloop_nascent)
+        if n_nascent == 0:
             return
 
-        index = 0 if n_dloops == 1 else int(random.random() * n_dloops)
-        uid = self._dloop_ids[index]
+        index = 0 if n_nascent == 1 else int(random.random() * n_nascent)
+        uid = self._dloop_nascent[index]
         dloop: dl.Dloop = self.dloops[uid]
 
         # koff2 survival from the MATCHED heteroduplex length (excludes tolerated
@@ -845,22 +881,27 @@ class Filament:
         don_arr = np.frombuffer(donor_seq.encode(), dtype=np.uint8)
         mismatches = (np.where(flt_arr != don_arr)[0] + dloop_start).tolist()
 
-        if len(mismatches) > 1:
-            diff = np.diff(mismatches)
-            close = np.where(diff <= mismatch_gap)[0]
-            if close.size > 0:
-                # Rad54 travels 3' -> 5'; stall on the most 3' close pair.
-                dloop_start = mismatches[close[-1] + 1] + 1
-                roadblock_type = "mismatch"
+        # Rad54 is blind to scattered mismatch (Ceballos & Heyer 2011): it
+        # translocates THROUGH heterology, incorporating it. It stalls only at a
+        # contiguous heterology run >= mm_tol_rad54 (a true homology end, no
+        # substrate). The sweep is 3' -> 5', so stall on the most 3' such run.
+        if mismatches:
+            arr = np.asarray(mismatches, dtype=np.int64)
+            runs = np.split(arr, np.where(np.diff(arr) != 1)[0] + 1)
+            for run in reversed(runs):
+                if run.size >= self.mm_tol_rad54:
+                    dloop_start = int(run[-1]) + 1
+                    roadblock_type = "het_block"
+                    break
 
         dloop_size = fragment.end - dloop_start + 1
         if dloop_size < self.dloop_min_size:
             return
         donor_start = donor_end - dloop_size + 1
 
-        # Tolerated mismatches remaining in the final heteroduplex span -> they
-        # cut the D-loop's MATCHED length so koff2 disrupts a divergent D-loop
-        # more readily (MMR / Sgs1 heteroduplex-rejection proxy).
+        # Scattered (tolerated) mismatches remaining in the nascent heteroduplex
+        # span. koff2 is PURE SIZE and koff3 is a flat rate, so these no longer
+        # gate any rate -- kept as a diagnostic (recorded in the tracker JSON).
         n_dloop_mismatches = sum(1 for m in mismatches if m >= dloop_start)
 
         new_dloop = dl.Dloop(
@@ -1113,19 +1154,19 @@ class Filament:
         tracker: tr.Tracker,
         t: int,
         mismatch_gap: int,
-        r_ext: float,
+        r_elong: float,
         dt_minutes: float,
     ) -> None:
         """
         Step-level orchestrator: advance every extensible fragment by
-        r_ext * dt nucleotides, using :meth:`_extension_rad51` as worker.
+        r_elong * dt nucleotides, using :meth:`_extension_rad51` as worker.
 
         Rad51 elongation is modelled as a deterministic continuous process
-        of velocity r_ext (nt/min). Each fragment carries a fractional
+        of velocity r_elong (nt/min). Each fragment carries a fractional
         accumulator ``ext_acc`` so the scheme is unbiased regardless of dt:
-        whenever r_ext * dt / 60 is non-integer, the per-step nt budget
+        whenever r_elong * dt / 60 is non-integer, the per-step nt budget
         alternates between floor and ceil so the long-run mean exactly
-        matches r_ext (e.g. r_ext=45 nt/min, dt=2s -> 1.5 nt/step -> 1,2,1,2).
+        matches r_elong (e.g. r_elong=45 nt/min, dt=2s -> 1.5 nt/step -> 1,2,1,2).
 
         Each call that actually adds bp increments ``tracker.counter["n_kext"]``.
         """
@@ -1133,7 +1174,7 @@ class Filament:
         if n_extending == 0:
             return
 
-        nt_per_step: float = r_ext * dt_minutes
+        nt_per_step: float = r_elong * dt_minutes
         if nt_per_step <= 0.0:
             return
 
@@ -1231,23 +1272,25 @@ class Filament:
         self.update_open_sites_free(fragment.start, fragment.end)
 
 
-    def get_population_sizes(self) -> tuple[int, int, int, int, int]:
+    def get_population_sizes(self) -> tuple[int, int, int, int, int, int]:
         """
         Population sizes used to sample per-step events.
         n_free   : k-mer association trials on free filament space
         n_bound  : bound fragments (extending + dead-end)
         n_ext    : fragments still elongating
         n_dloop_ready  : fragments with size >= dloop_min_size (D-loop eligible)
-        n_dloop  : D-loops on the whole filament
+        n_dloop_nascent : NASCENT D-loops (koff2 vs kdext competition)
+        n_dloop_extended: EXTENDED D-loops (koff3 vs krecomb competition)
         """
         open_sites = self._materialize_open_sites()
         n_free          = open_sites.size // (self.ksize + self.kmer_spacing)
         n_bound         = self.n_fragments
         n_ext           = self.n_extending
         n_dloop_ready         = self.n_dloop_ready
-        n_dloop         = self.n_dloops
+        n_dloop_nascent = len(self._dloop_nascent)
+        n_dloop_extended = len(self._dloop_extended)
 
-        return n_free, n_bound, n_ext, n_dloop_ready, n_dloop
+        return n_free, n_bound, n_ext, n_dloop_ready, n_dloop_nascent, n_dloop_extended
 
     def kmer_sampling(
         self,
@@ -1374,62 +1417,84 @@ class Filament:
                 self.kmer_weights.copy(),
             )
 
-    def dext(
-            self,
-            t: int,
-            tracker: tr.Tracker,
-            p_recomb: float,
-    ) -> bool:
-        """D-loop extension event (DLE+), with a commitment branch.
-
-        Pol-driven extension is treated as instantaneous (~400 nt/min, fast
-        vs every other timescale), so it is modelled as an event, not a
-        velocity. On every firing we mark the picked D-loop as extended --
-        recorded on BOTH branches, because the DLE observable must see the
-        committed extensions too -- then draw the commitment:
-
-          - with probability ``p_recomb`` -> recombination commitment. Terminal:
-            returns True and the cell stops. At most one per cell.
-          - otherwise -> the extended D-loop is reversed (dismantled by
-            Mph1 / Sgs1-Top3-Rmi1), its ssDNA is freed, and the search
-            continues. A cell may accumulate many such extensions.
-
-        This is NOT a koff2 disruption: the reversal is already decided here,
-        so we skip the size-stability survival check and leave n_koff2 alone.
+    def dext(self, t: int, tracker: tr.Tracker) -> None:
+        """kdext: move a NASCENT D-loop into the persistent EXTENDED state (Pol
+        delta initiated). NOT a commitment -- the extended D-loop then competes,
+        every step, between koff3 (reversal) and krecomb (commit), both sampled
+        in Simu._sample_events exactly like koff2/kdext on the nascent pool. DLE
+        observable = occupancy of the extended state (recorded at hDNA size Ln).
         """
-        n_dloops = self.n_dloops
-        if n_dloops == 0:
-            return False
+        n_nascent = len(self._dloop_nascent)
+        if n_nascent == 0:
+            return
 
-        index = 0 if n_dloops == 1 else int(random.random() * n_dloops)
-        uid = self._dloop_ids[index]
+        index = 0 if n_nascent == 1 else int(random.random() * n_nascent)
+        uid = self._dloop_nascent[index]
         dloop = self.dloops[uid]
 
-        # Extension event: recorded regardless of the commitment outcome.
-        record = tracker.dloops[uid]
-        record["t_extension"] = t
+        dloop.extended = True
+        self._dloop_nascent.discard(uid)
+        self._dloop_extended.add(uid)
+
+        tracker.add_extended(t, dloop.donor_id, dloop.size)
+        tracker.dloops[uid]["t_extension"] = t
         tracker.counter["n_dext"] += 1
-        t0 = record["t_creation"]
 
-        if random.random() < p_recomb:
-            # Commit -> recombination. Terminal: at most one per cell.
-            tracker.recombination_donor = tracker.donor_name_of(dloop.donor_id)
-            tracker.t_recombination = t
-            record["t_recombination"] = t
-            record["period"] = t - t0 + 1
-            # Still-active D-loops are closed at t_recombination in
-            # Tracker.summarize() (period == -1 fixup); no walk needed here.
-            return True
+    def extended_disruption(self, t: int, tracker: tr.Tracker) -> None:
+        """koff3: reverse a random EXTENDED D-loop (flat rate; SDSA recycling).
+        Mirror of dloop_disruption on the extended pool, also releasing the DLE
+        occupancy. No size/mismatch gate."""
+        n_ext = len(self._dloop_extended)
+        if n_ext == 0:
+            return
 
-        # Reverse -> dismantle the extended D-loop and free its ssDNA so the
-        # search can continue. Mirrors dloop_disruption's removal core WITHOUT
-        # the koff2 survival check or counter.
+        index = 0 if n_ext == 1 else int(random.random() * n_ext)
+        uid = self._dloop_extended[index]
+        dloop = self.dloops[uid]
+
+        tracker.counter["n_koff3"] += 1
+        tracker.remove_extended(t, dloop.donor_id, dloop.size)
         tracker.remove_dloop(t, dloop.donor_id, dloop.size)
-        record["t_disruption"] = t
-        record["period"] = t - t0 + 1
+        rec = tracker.dloops[uid]
+        rec["t_disruption"] = t
+        rec["period"] = t - int(rec["t_creation"]) + 1
         self._remove_dloop_by_uid(uid)
         self.update_open_sites_free(dloop.start, dloop.end)
-        return False
+
+    def recombine(self, t: int, tracker: tr.Tracker) -> bool:
+        """krecomb: try to commit a random EXTENDED D-loop to recombination.
+
+        Divergence stringency gate (koff2-style, <= 1): a mismatched heteroduplex
+        commits exponentially less often (heteroduplex rejection; Datta; Chen &
+        Jinks-Robertson). Commit with probability::
+
+            recomb_stringency_S ** (-density),  density = 100 * n_mismatches / size
+
+        = 1 for a clean donor, < 1 for a divergent one (recomb_stringency_S > 1).
+        Terminal on commit (at most one per cell). The winner is uniform over the
+        extended pool, so donors with more extended D-loops win proportionally
+        (occupancy competition)."""
+        n_ext = len(self._dloop_extended)
+        if n_ext == 0:
+            return False
+
+        index = 0 if n_ext == 1 else int(random.random() * n_ext)
+        uid = self._dloop_extended[index]
+        dloop = self.dloops[uid]
+
+        # Heteroduplex-rejection survival gate: divergent donors commit less.
+        if dloop.n_mismatches > 0 and self.recomb_stringency_S > 1.0:
+            density = 100.0 * dloop.n_mismatches / dloop.size
+            if random.random() >= self.recomb_stringency_S ** (-density):
+                return False   # rejected this attempt; the D-loop stays extended
+
+        tracker.counter["n_recomb"] += 1
+        tracker.recombination_donor = tracker.donor_name_of(dloop.donor_id)
+        tracker.t_recombination = t
+        rec = tracker.dloops[uid]
+        rec["t_recombination"] = t
+        rec["period"] = t - int(rec["t_creation"]) + 1
+        return True
 
     def reset(
             self,
@@ -1486,13 +1551,17 @@ class Filament:
                     uid = dlp.uid
                     tracker.counter["n_koff2"] += 1
                     tracker.remove_dloop(t, dlp.donor_id, dlp.size)
+                    # Extended D-loops also leave the DLE-occupancy pool.
+                    if dlp.extended:
+                        tracker.remove_extended(t, dlp.donor_id, dlp.size)
 
                     tracker.dloops[uid]["t_disruption"] = t
                     t0 = tracker.dloops[uid]["t_creation"]
                     tracker.dloops[uid]["period"] = t - t0 + 1
 
                 self.dloops = {}
-                self._dloop_ids.clear()
+                self._dloop_nascent.clear()
+                self._dloop_extended.clear()
                 self.n_dloops = 0
 
             # finally update the open sites

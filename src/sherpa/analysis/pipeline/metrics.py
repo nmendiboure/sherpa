@@ -247,7 +247,7 @@ def process_single_uid(
         float(p_row["dloop_min_size"].iloc[0])
         if "dloop_min_size" in p_row.columns else float("nan")
     )
-    mm_gap = float(p_row["mm_gap"].iloc[0]) if "mm_gap" in p_row.columns else float("nan")
+    mm_gap = float(p_row["mm_gap_rad51"].iloc[0]) if "mm_gap_rad51" in p_row.columns else float("nan")
     ksize = float(df_params["ksize"].iloc[0]) if "ksize" in df_params.columns else float("nan")
     # Smallest viable D-loop size: a fragment must reach dloop_min_size
     # before kdloop can fire, so D-loops are anchored at >= that bound.

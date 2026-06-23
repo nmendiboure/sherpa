@@ -10,19 +10,22 @@ parameters:
   # --- Kinetic rates ----------------------------------------------------
   # Per-step Bernoulli: p = 1 - exp(-r * dt / 60). Calibration warning at
   # mu = r * dt / 60 >= 0.1 (biased) or >= 0.5 (severe).
-  r_bind:    0.1         # k-mer association          (1/min per free site)
-  r_unbind:  0.3          # fragment dissociation      (1/min per bound fragment)
-  r_disrupt: 0.01         # D-loop disruption          (1/min per D-loop)
-  r_dloop:   0.5          # effective D-loop formation (1/min per eligible fragment).
+  r_on:      0.2          # k-mer association            (1/min per free site)          -> kon
+  r_off1:    0.4          # fragment dissociation        (1/min per bound fragment)     -> koff1
+  r_dloop:   0.1          # nascent D-loop formation     (1/min per eligible fragment)  -> kdloop
                           # Folds Rad54 engagement and silent Rdh54 competition.
-  r_jump:    0.2         # filament relocation        (1/min per filament)
-  r_dext:    0.12         # D-loop extension event      (1/min per D-loop)
-  p_recomb:  0.9          # P(extension -> recombination commit); else reverse & keep searching
-  r_ext:     31           # Rad51 deterministic processive elongation, (nt/min per bound fragment)
+  r_off2:    0.01         # nascent D-loop reversal      (1/min per nascent D-loop)     -> koff2  (size-gated)
+  r_dext:    0.20         # extension nascent -> extended (1/min per nascent D-loop)     -> kdext (sets DLE50)
+  r_off3:    0.001        # extended D-loop reversal      (1/min per extended D-loop)  -> koff3  (mismatch-gated, SDSA)
+  r_recomb:  0.12         # commitment rate              (1/min, per breakage end)     -> krecomb
+  r_jump:    0.22          # filament relocation          (1/min per filament)           -> kjump
+  r_elong:   60           # Rad51 deterministic processive elongation (nt/min per bound fragment)
 
-  # --- Size-based stability factors -------------------------------------
-  koff1_adj:  0.8         # per-triplet survival of koff1 (microhomology filter)
-  koff1_clip_nt: 21       # matched-nt past which koff1 stops decaying: Qi 2015
+  # --- Size / mismatch stability factors --------------------------------
+  koff1_adj:  0.7           # per-triplet survival of koff1 (microhomology filter)
+  koff1_clip_nt: 18         # matched-nt past which koff1 stops decaying: Qi 2015
+  koff2_l_min: 70           # nt crossover of koff2 size-stability (irreversibility, Danilowicz 2015/2017)
+  recomb_stringency_S: 1.7  # fold-reduction of krecomb commitment per 1% extended-heteroduplex divergence (Datta; Chen & Jinks-Robertson); 1.0 = off
 
   # --- Presynaptic onset (gamma, min) ------------------------------------
   presyn_time_avg: 30
@@ -43,9 +46,10 @@ parameters:
   cis_window: 100000
   hic_epsilon: 0.01
   kmer_spacing: 1
-  mm_gap: 5
-  n_cells: 4000
-  dloop_min_size: 21        # nt threshold for D-loop formation eligibility,
+  mm_gap_rad51: 5           # density: Rad51 elongation stops on 2 mismatches within this gap (homology boundary)
+  mm_tol_rad54: 8           # contiguous heterology run that stops Rad54 5' translocation (default ~ksize; Rad54 blind to scattered mismatch)
+  n_cells: 2000
+  dloop_min_size: 21        # nt threshold for D-loop formation eligibility (nucleation)
   dloop_mean_spacing: 200   # nt scale of D-loop 5' extent (Rdh54 spacing, fixed by ChIP)
   reset_sc_level: 1
   seed_zero: 1999

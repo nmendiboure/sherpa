@@ -76,22 +76,25 @@ class Simu:
         #             (legacy literature names kept on purpose)
         #   r_ext     processive extension velocity -- no probability counterpart
         # ------------------------------------------------------------------
-        "r_bind",      # 1/min   k-mer association         -> kon
-        "r_unbind",    # 1/min   fragment dissociation     -> koff1
-        "r_disrupt",   # 1/min   D-loop disruption         -> koff2
-        "r_dloop",     # 1/min   effective D-loop formation rate  -> kdloop
+        "r_on",        # 1/min   k-mer association              -> kon
+        "r_off1",      # 1/min   fragment dissociation          -> koff1
+        "r_dloop",     # 1/min   nascent D-loop formation       -> kdloop
                        #         (folds Rad54 engagement and the silent
                        #         competition with Rdh54 into one rate)
-        "r_jump",      # 1/min   filament relocation       -> kjump
-        "r_dext",      # 1/min   D-loop extension event    -> kdext
-        "p_recomb",    # prob.   P(extension -> recombination commit), fixed
-        "r_ext",       # nt/min  Rad51 processive extension velocity
+        "r_off2",      # 1/min   nascent D-loop reversal        -> koff2  (size-gated)
+        "r_dext",      # 1/min   extension nascent -> extended  -> kdext
+        "r_off3",      # 1/min   extended D-loop reversal       -> koff3  (mismatch-gated)
+        "r_recomb",    # 1/min   commitment rate                -> krecomb (MEPS-gated, per end)
+        "r_jump",      # 1/min   filament relocation            -> kjump
+        "r_elong",     # nt/min  Rad51 processive elongation velocity
         "kon",
         "koff1",
-        "koff2",
         "kdloop",
-        "kjump",
+        "koff2",
         "kdext",
+        "koff3",
+        "krecomb",
+        "kjump",
 
         # cis/trans telegraph: per-step jump probabilities, time-resolved
         #   ktrans_t[t] = P(cis  -> trans at step t)
@@ -99,7 +102,7 @@ class Simu:
         "kcis_t",
         "ktrans_t",
 
-        "mm_gap",
+        "mm_gap_rad51",
         # p_cis(t) anchors: cis/trans fraction read from data (Hi-C 0h,
         # sshic 2/4h), linearly interpolated; 6/8h held flat for now.
         "pcis_0h",
@@ -193,26 +196,30 @@ class Simu:
         self.n_hours: float         = float(self.time_grid.n_hours)
         self.n_timepoints: int      = self.time_grid.n_timepoints
 
-        # --- Rates (1/min, or nt/min for r_ext) -----------------------------
-        self.r_bind: float          = float(params["r_bind"])
-        self.r_unbind: float        = float(params["r_unbind"])
-        self.r_disrupt: float       = float(params["r_disrupt"])
+        # --- Rates (1/min, or nt/min for r_elong) ---------------------------
+        self.r_on: float            = float(params["r_on"])
+        self.r_off1: float          = float(params["r_off1"])
         self.r_dloop: float         = float(params["r_dloop"])
-        self.r_jump: float          = float(params["r_jump"])
+        self.r_off2: float          = float(params["r_off2"])
         self.r_dext: float          = float(params["r_dext"])
-        self.r_ext: float           = float(params["r_ext"])
-        # Commit probability at a D-loop extension event (dimensionless, not a
-        # rate -> no per-step conversion, excluded from mu diagnostics).
-        self.p_recomb: float        = float(params["p_recomb"])
+        # Extended-D-loop fates (new machinery). r_off3 (reversal) and r_recomb
+        # (commitment) are both first-order rates -> per-step probs in _build.
+        # Defaults preserve a graceful no-op if an old YAML omits them.
+        self.r_off3: float          = float(params.get("r_off3", 0.0))
+        self.r_recomb: float        = float(params.get("r_recomb", 0.0))
+        self.r_jump: float          = float(params["r_jump"])
+        self.r_elong: float         = float(params["r_elong"])
 
         # --- Per-step probabilities (filled in _build) ----------------------
-        # No ext counterpart: extension is processive (r_ext * dt nt/step).
+        # No elong counterpart: elongation is processive (r_elong * dt nt/step).
         self.kon: float             = 0.0
         self.koff1: float           = 0.0
-        self.koff2: float           = 0.0
         self.kdloop: float          = 0.0
-        self.kjump: float           = 0.0
+        self.koff2: float           = 0.0
         self.kdext: float           = 0.0
+        self.koff3: float           = 0.0
+        self.krecomb: float         = 0.0
+        self.kjump: float           = 0.0
 
         # Filament-opening telegraph: p_cis(t) is read straight from the
         # measured cis/trans fraction at 0/2/4/6/8 h (no fitted shape).
@@ -222,7 +229,7 @@ class Simu:
         self.pcis_6h: float         = float(params["pcis_6h"])
         self.pcis_8h: float         = float(params["pcis_8h"])
 
-        self.mm_gap: int                  = int(params["mm_gap"])
+        self.mm_gap_rad51: int            = int(params["mm_gap_rad51"])
         self.presyn_time_avg: float = float(params["presyn_time_avg"])
         self.presyn_time_sd: float  = float(params["presyn_time_sd"])
         # Defaults preserve legacy behavior (r_resec=0 -> fully exposed).
@@ -287,15 +294,17 @@ class Simu:
         # Convert rates (1/min) -> per-step Bernoulli probabilities.
         # Calibration warnings are emitted once on RANK 0 by
         # commands.prepare_simulation_data; here we just do the math.
-        # r_ext (nt/min) bypasses this and is consumed directly by
+        # r_elong (nt/min) bypasses this and is consumed directly by
         # Filament.extend_all_processively each step.
         # ------------------------------------------------------------------
-        self.kon    = self.time_grid.rate_to_prob(self.r_bind)
-        self.koff1  = self.time_grid.rate_to_prob(self.r_unbind)
-        self.koff2  = self.time_grid.rate_to_prob(self.r_disrupt)
-        self.kdloop = self.time_grid.rate_to_prob(self.r_dloop)
-        self.kjump  = self.time_grid.rate_to_prob(self.r_jump)
-        self.kdext  = self.time_grid.rate_to_prob(self.r_dext)
+        self.kon     = self.time_grid.rate_to_prob(self.r_on)
+        self.koff1   = self.time_grid.rate_to_prob(self.r_off1)
+        self.kdloop  = self.time_grid.rate_to_prob(self.r_dloop)
+        self.koff2   = self.time_grid.rate_to_prob(self.r_off2)
+        self.kdext   = self.time_grid.rate_to_prob(self.r_dext)
+        self.koff3   = self.time_grid.rate_to_prob(self.r_off3)
+        self.krecomb = self.time_grid.rate_to_prob(self.r_recomb)
+        self.kjump   = self.time_grid.rate_to_prob(self.r_jump)
 
         # ------------------------------------------------------------------
         # Donor indexing
@@ -456,11 +465,13 @@ class Simu:
         Draw all stochastic events for the current timestep.
 
         Event codes:
-            0 : kon     k-mer association
-            1 : koff1   fragment dissociation
-            2 : kdloop  D-loop formation
-            3 : koff2   D-loop disruption
-            4 : r_dext  D-loop extension (commits w.p. p_recomb, else reverse)
+            0 : kon      k-mer association
+            1 : koff1    fragment dissociation
+            2 : kdloop   nascent D-loop formation
+            3 : koff2    nascent D-loop reversal (size-gated)
+            4 : kdext    extension nascent -> extended
+            5 : koff3    extended D-loop reversal (flat)
+            6 : krecomb  commitment / recombination (terminal)
 
         Bound fragments split into two sub-populations (dloop_ready ⊆ bound):
           - non-dloop-ready (size < dloop_min_size, only koff1 applies)
@@ -468,13 +479,16 @@ class Simu:
           - dloop-ready     (size >= dloop_min_size, eligible for kdloop)
                             -> exclusive competition koff1 vs kdloop
 
-        Extension (r_ext) is processive/deterministic and applied in
+        Elongation (r_elong) is processive/deterministic and applied in
         Filament.extend_all_processively before this method; dloop-ready
         fragments keep extending in _extending until kdloop fires.
         """
 
         # --- filament population sizes ---
-        n_free, n_bound, n_ext, n_dloop_ready, n_dloop = self.filament.get_population_sizes()
+        # Two D-loop pools, each an exclusive binomial competition: NASCENT
+        # (koff2 vs kdext) and EXTENDED (koff3 vs krecomb).
+        (n_free, n_bound, n_ext, n_dloop_ready,
+         n_dloop_nascent, n_dloop_extended) = self.filament.get_population_sizes()
 
         # --- kon on free k-mer sites ---
         n_kon = (
@@ -500,15 +514,23 @@ class Simu:
 
         n_koff1 = n_koff1_below + n_koff1_ready
 
-        # --- koff2 vs r_dext on D-loops (exclusive) ---
+        # --- koff2 vs kdext on NASCENT D-loops (exclusive) ---
         n_koff2, n_kdext = self._sample_competing_events(
-            n   = n_dloop,
+            n   = n_dloop_nascent,
             p_a = self.koff2,
             p_b = self.kdext,
         )
 
+        # --- koff3 vs krecomb on EXTENDED D-loops (exclusive) ---
+        n_koff3, n_krecomb = self._sample_competing_events(
+            n   = n_dloop_extended,
+            p_a = self.koff3,
+            p_b = self.krecomb,
+        )
+
         # --- pack and shuffle into the event buffer ---
-        n_events = n_kon + n_koff1 + n_kdloop + n_koff2 + n_kdext
+        n_events = (n_kon + n_koff1 + n_kdloop + n_koff2 + n_kdext
+                    + n_koff3 + n_krecomb)
         events = self._events_buf[:n_events]
         if n_events == 0:
             return events
@@ -528,6 +550,12 @@ class Simu:
             i += n_koff2
         if n_kdext:
             events[i:i + n_kdext] = 4
+            i += n_kdext
+        if n_koff3:
+            events[i:i + n_koff3] = 5
+            i += n_koff3
+        if n_krecomb:
+            events[i:i + n_krecomb] = 6
 
         if n_events > 1:
             np.random.shuffle(events)
@@ -631,11 +659,11 @@ class Simu:
         ktrans_t         = self.ktrans_t
         reset_level      = self.reset_sc_level
         do_reset         = reset_level > 0
-        mismatch_gap     = self.mm_gap
+        mismatch_gap     = self.mm_gap_rad51
         capture_every    = self.capture_every
         sample_events    = self._sample_events
         extend_all       = filament.extend_all_processively
-        r_ext            = self.r_ext
+        r_elong          = self.r_elong
         dt_minutes       = self.time_grid.dt_minutes
         advance_resection = filament.advance_resection
         r_resec_per_step  = self.r_resec * dt_minutes
@@ -674,7 +702,7 @@ class Simu:
                 tracker      = tracker,
                 t            = t,
                 mismatch_gap = mismatch_gap,
-                r_ext        = r_ext,
+                r_elong      = r_elong,
                 dt_minutes   = dt_minutes,
             )
 
@@ -713,15 +741,16 @@ class Simu:
                         tracker=tracker,
                     )
 
-                else:  # r_dext -- D-loop extension (may commit to recombination)
-                    recombination = filament.dext(
-                        t=t,
-                        tracker=tracker,
-                        p_recomb=self.p_recomb,
-                    )
+                elif ev == 4:  # kdext -- extension: nascent D-loop -> extended
+                    filament.dext(t=t, tracker=tracker)
+
+                elif ev == 5:  # koff3 -- extended D-loop reversal (SDSA recycling)
+                    filament.extended_disruption(t=t, tracker=tracker)
+
+                else:  # ev == 6 -- krecomb: commitment (terminal), cell recombines
+                    recombination = filament.recombine(t=t, tracker=tracker)
                     if recombination:
                         break
-
 
             if t % capture_every == 0:
                 time_record = t // capture_every

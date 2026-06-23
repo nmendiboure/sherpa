@@ -42,6 +42,9 @@ class Tracker(object):
         # Hot-path per-donor trajectories (2-D, (n_donors, tp)).
         "donor_n_bp_total",
         "donor_DLC",
+        # DLE occupancy: per-donor extended-D-loop bp present (subset of DLC).
+        # += Ln on enter-extended (dext), -= Ln on leave-extended (koff3/commit).
+        "donor_DLE",
         # Per-capture contact heatmaps.
         "bins_contacts_all",
         "bins_contacts_dloops",
@@ -90,21 +93,24 @@ class Tracker(object):
         self.donor_to_idx: dict[str, int] = {d: i for i, d in enumerate(donors)}
         self.cis_bins_id: list[int] = cis_bins_id
 
-        # Per-event counters. Each counter mirrors a kinetic process:
-        #   n_kon    -- # k-mer association events         (rate r_bind)
-        #   n_koff1  -- # fragment dissociation events     (rate r_unbind)
-        #   n_koff2  -- # D-loop disruption events         (rate r_disrupt)
-        #   n_kdloop -- # D-loop formation events          (rate r_dloop)
-        #   n_kext   -- # processive-extension steps that added >= 1 nt
-        #   n_dext   -- # D-loop extension events (rate r_dext); commit and
-        #               reverse both count -> 0..N per cell
+        # Per-event counters. Each mirrors a kinetic process:
+        #   n_kon    -- k-mer association            (r_on)
+        #   n_koff1  -- fragment dissociation        (r_off1)
+        #   n_kdloop -- nascent D-loop formation     (r_dloop)
+        #   n_koff2  -- nascent D-loop reversal      (r_off2)
+        #   n_kext   -- processive-elongation steps that added >= 1 nt
+        #   n_dext   -- extension nascent -> extended (r_dext); 0..N per cell
+        #   n_koff3  -- extended D-loop reversal     (r_off3)
+        #   n_recomb -- commitment events           (r_recomb); 0..1 per cell
         self.counter: dict[str, int] = {
             "n_kon"    : 0,
             "n_koff1"  : 0,
-            "n_koff2"  : 0,
             "n_kdloop" : 0,
+            "n_koff2"  : 0,
             "n_kext"   : 0,
             "n_dext"   : 0,
+            "n_koff3"  : 0,
+            "n_recomb" : 0,
         }
 
         for d in donors:
@@ -121,6 +127,7 @@ class Tracker(object):
         n_donors = len(donors)
         self.donor_n_bp_total: NDArray = np.zeros((n_donors, tp), dtype=int16)
         self.donor_DLC       : NDArray = np.zeros((n_donors, tp), dtype=int16)
+        self.donor_DLE       : NDArray = np.zeros((n_donors, tp), dtype=int16)
 
         ### CONTACTS HEATMAPS
         self.bins_contacts_all   : NDArray = np.zeros((tp // capture, len(bins)), dtype=uint16)
@@ -187,6 +194,20 @@ class Tracker(object):
             self.donor_n_bp_total[donor_id, t] -= size
             self.donor_DLC[donor_id, t]        -= size
 
+    def add_extended(self, t: int, donor_id: int, size: int) -> None:
+        """Record a D-loop entering the EXTENDED state (kdext). DLE occupancy
+        only -- DLC is untouched (the D-loop already counts there). `size` is the
+        nascent hDNA length Ln so DLE and DLC share units (DLE <= DLC)."""
+        if donor_id >= 0:
+            self.donor_DLE[donor_id, t] += size
+
+    def remove_extended(self, t: int, donor_id: int, size: int) -> None:
+        """Record a D-loop leaving the EXTENDED state (koff3 reversal, commit,
+        or reset). Symmetric to add_extended. Caller also calls remove_dloop
+        when the D-loop is destroyed."""
+        if donor_id >= 0:
+            self.donor_DLE[donor_id, t] -= size
+
     def donor_name_of(self, donor_id: int) -> str:
         """Map donor_id back to its string name. Boundary helper for the
         JSON dloop records and recombination_donor field."""
@@ -224,9 +245,11 @@ class Tracker(object):
         if self.donor_n_bp_total.size > 0:
             cumu_donor_n_bp_total = np.cumsum(self.donor_n_bp_total, axis=1, dtype=uint16)
             cumu_donor_DLC        = np.cumsum(self.donor_DLC,        axis=1, dtype=uint16)
+            cumu_donor_DLE        = np.cumsum(self.donor_DLE,        axis=1, dtype=uint16)
         else:
             cumu_donor_n_bp_total = self.donor_n_bp_total.astype(uint16, copy=False)
             cumu_donor_DLC        = self.donor_DLC.astype(uint16, copy=False)
+            cumu_donor_DLE        = self.donor_DLE.astype(uint16, copy=False)
 
         def first_nonzero_idx(arr: NDArray) -> float | int:
             """Return first index where arr > 0, or +inf if none."""
@@ -248,6 +271,8 @@ class Tracker(object):
                 "n_kdloop": int(self.counter["n_kdloop"]),
                 "n_kext":   int(self.counter["n_kext"]),
                 "n_dext":   int(self.counter["n_dext"]),
+                "n_koff3":  int(self.counter["n_koff3"]),
+                "n_recomb": int(self.counter["n_recomb"]),
                 "n_moves":   int(np.count_nonzero(np.diff(mobility))),
             }
         )
@@ -492,8 +517,11 @@ class Tracker(object):
                 cumu_donor_n_bp_total[:, t_re + 1 :] = 0
                 cumu_donor_DLC = cumu_donor_DLC.copy()
                 cumu_donor_DLC[:, t_re + 1 :] = 0
+                cumu_donor_DLE = cumu_donor_DLE.copy()
+                cumu_donor_DLE[:, t_re + 1 :] = 0
         self.donor_n_bp_total = cumu_donor_n_bp_total
         self.donor_DLC        = cumu_donor_DLC
+        self.donor_DLE        = cumu_donor_DLE
 
         self.mobility = mobility[:t_re]
         self.summary  = summary_stats
@@ -516,6 +544,7 @@ class Tracker(object):
         for i, d in enumerate(self.donors):
             args[f"{d}_n_bp_total"] = self.donor_n_bp_total[i]
             args[f"{d}_DLC"]        = self.donor_DLC[i]
+            args[f"{d}_DLE"]        = self.donor_DLE[i]
 
         np.savez_compressed(path, **args)
 
