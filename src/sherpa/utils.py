@@ -63,7 +63,7 @@ DF_PARAMS = (
             ("koff1_clip_nt",                "int",      "discrete"),    # nt past which koff1 stops decaying (Qi 2015 / genome uniqueness)
             ("mm_gap_rad51",                 "int",      "discrete"),    # density: Rad51 elongation stop
             ("mm_tol_rad54",                 "int",      "discrete"),    # contiguous heterology run: Rad54 stop
-            ("recomb_stringency_S",          "float",    "continuous"),  # fold-reduction of krecomb per 1% divergence
+            ("reject_stringency_S",          "float",    "continuous"),  # heteroduplex rejection: fold-rise of koff2 disruption per 1% nascent divergence (Sgs1-Msh2/Msh6)
             ("koff2_l_min",                  "int",      "discrete"),    # nt crossover of koff2 size-stability (Danilowicz ~80)
             ("n_cells",                      "int",      "discrete"),
             ("n_hours",                      "float",    "continuous"),
@@ -78,10 +78,10 @@ DF_PARAMS = (
             ("r_on",                         "float",    "continuous"),  # 1/min  -- k-mer association
             ("r_off1",                       "float",    "continuous"),  # 1/min  -- fragment dissociation
             ("r_dloop",                      "float",    "continuous"),  # 1/min  -- nascent D-loop formation
-            ("r_off2",                       "float",    "continuous"),  # 1/min  -- nascent D-loop reversal (size-gated)
-            ("r_dext",                       "float",    "continuous"),  # 1/min  -- extension nascent -> extended
-            ("r_off3",                       "float",    "continuous"),  # 1/min  -- extended D-loop reversal (mismatch-gated)
-            ("r_recomb",                     "float",    "continuous"),  # 1/min  -- commitment rate (MEPS-gated, per end)
+            ("r_off2",                       "float",    "continuous"),  # 1/min  -- nascent D-loop reversal (size + heteroduplex rejection)
+            ("r_dext",                       "float",    "continuous"),  # 1/min  -- extension nascent -> extended (flat, sequence-blind)
+            ("r_off3",                       "float",    "continuous"),  # 1/min  -- extended D-loop dissociation (flat; SDSA turnover, Mph1/Srs2)
+            ("r_recomb",                     "float",    "continuous"),  # 1/min  -- commitment rate (flat, terminal)
             ("r_elong",                      "float",    "continuous"),  # nt/min -- Rad51 elongation velocity
             ("r_jump",                       "float",    "continuous"),  # 1/min  -- filament relocation
             ("r_resec",                      "float",    "continuous"),  # nt/min, Exo1 5' resection

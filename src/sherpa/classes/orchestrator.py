@@ -228,7 +228,7 @@ class SimulationsOrchestrator:
                 dloop_mean_spacing=dparams["dloop_mean_spacing"],
                 koff2_l_min=dparams.get("koff2_l_min"),
                 mm_tol_rad54=dparams.get("mm_tol_rad54"),
-                recomb_stringency_S=dparams.get("recomb_stringency_S", 1.0),
+                reject_stringency_S=dparams.get("reject_stringency_S", 1.0),
             )
 
             if RANK == 0:
@@ -416,7 +416,7 @@ class SimulationsOrchestrator:
                                 dloop_mean_spacing=dparams["dloop_mean_spacing"],
                                 koff2_l_min=dparams.get("koff2_l_min"),
                                 mm_tol_rad54=dparams.get("mm_tol_rad54"),
-                                recomb_stringency_S=dparams.get("recomb_stringency_S", 1.0),
+                                reject_stringency_S=dparams.get("reject_stringency_S", 1.0),
                             )
 
                             if self.path_to_tmp:
@@ -490,7 +490,7 @@ class SimulationsOrchestrator:
                 dloop_mean_spacing=dparams["dloop_mean_spacing"],
                 koff2_l_min=dparams.get("koff2_l_min"),
                 mm_tol_rad54=dparams.get("mm_tol_rad54"),
-                recomb_stringency_S=dparams.get("recomb_stringency_S", 1.0),
+                reject_stringency_S=dparams.get("reject_stringency_S", 1.0),
             )
 
             print(f"[ORC] :: [START] :: [RUN] :: [RANK{RANK}] : [{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] :  Simulation {uid}", flush=True)
