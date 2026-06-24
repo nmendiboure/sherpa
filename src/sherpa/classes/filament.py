@@ -85,13 +85,16 @@ class Filament:
         # stationary Rdh54 spacing on the filament (timescale-separated
         # from Rad54 translocation, which is effectively instantaneous).
         "dloop_mean_spacing",
-        # koff2 size-stability crossover (nt): intrinsic irreversibility scale
-        # (Danilowicz ~80). koff2 effective = base * min(1, koff2_l_min / Ln).
+        # koff2 size-stability midpoint (nt): intrinsic irreversibility scale
+        # (Danilowicz ~80). Legacy hyperbola min(1, koff2_l_min/Ln) when
+        # koff2_hill_n is unset; Hill sigmoid 1/(1+(Ln/koff2_l_min)**n) when set
+        # (koff2_l_min is then the half-disruption midpoint).
         "koff2_l_min",
-        # Contiguous heterology run (nt) that stops the Rad54 5' translocation
-        # sweep at D-loop formation (blind to scattered mismatch; stops only at a
-        # true homology end). Default ~ksize.
-        "mm_tol_rad54",
+        # Hill cooperativity of the koff2 size-stability sigmoid. None/<=0 ->
+        # legacy hyperbola; >0 -> 1/(1+(Ln/koff2_l_min)**n): plateau ~1 below the
+        # midpoint, -> 0 above it (consolidated/irreversible), sharper with larger
+        # n (cooperative reversible->consolidated transition, Danilowicz 2017).
+        "koff2_hill_n",
         # Heteroduplex-rejection stringency on koff2 (nascent stage): S**(-density)
         # drives disruption of a divergent D-loop toward 1 (Sgs1-Msh2/Msh6; Datta).
         "reject_stringency_S",
@@ -207,7 +210,7 @@ class Filament:
         self.dloop_min_size: int = -1
         self.dloop_mean_spacing: float = -1.0
         self.koff2_l_min: int = -1
-        self.mm_tol_rad54: int = -1
+        self.koff2_hill_n: float = 0.0
         self.reject_stringency_S: float = 1.0
 
         # =====================================================================
@@ -404,7 +407,7 @@ class Filament:
             dloop_min_size: int,
             dloop_mean_spacing: float,
             koff2_l_min: int | None = None,
-            mm_tol_rad54: int | None = None,
+            koff2_hill_n: float | None = None,
             reject_stringency_S: float = 1.0,
     ) -> None:
         """
@@ -434,10 +437,9 @@ class Filament:
         koff1_adj = float(koff1_adj)
         dloop_min_size = int(dloop_min_size)
         dloop_mean_spacing = float(dloop_mean_spacing)
-        # koff2_l_min defaults to dloop_min_size (legacy koff2 behaviour);
-        # mm_tol_rad54 defaults to the seed length ksize.
+        # koff2_l_min defaults to dloop_min_size (legacy koff2 behaviour).
         koff2_l_min = dloop_min_size if koff2_l_min is None else int(koff2_l_min)
-        mm_tol_rad54 = self.ksize if mm_tol_rad54 is None else int(mm_tol_rad54)
+        koff2_hill_n = 0.0 if koff2_hill_n is None else float(koff2_hill_n)
         reject_stringency_S = float(reject_stringency_S)
 
         if dloop_min_size < 1:
@@ -446,6 +448,10 @@ class Filament:
             raise ValueError("dloop_mean_spacing must be strictly positive.")
         if koff2_l_min < 1:
             raise ValueError("koff2_l_min must be >= 1.")
+        if koff2_hill_n < 0.0:
+            raise ValueError(
+                "koff2_hill_n must be >= 0 (0 = legacy hyperbola, >0 = Hill sigmoid)."
+            )
 
         max_power = (self.size // 3) + 2
         # Triplet index at which koff1 saturates; min(i, clip_power) holds the
@@ -466,17 +472,30 @@ class Filament:
         self._koff1_adj_table = tuple(
             koff1_adj ** min(i, clip_power) for i in range(max_power)
         )
-        # koff2 size-stability TABLE: pure size (Danilowicz irreversibility),
-        # crossover at koff2_l_min. The heteroduplex-rejection divergence term is
-        # layered on top per-D-loop in _koff2_adj_prob, not baked into the table.
-        self._koff2_adj_table = tuple(
-            1.0 if L <= koff2_l_min else (koff2_l_min / L)
-            for L in range(self.size + 1)
-        )
+        # koff2 size-stability TABLE (pure size; the heteroduplex-rejection
+        # divergence term is layered on per-D-loop in _koff2_adj_prob, not baked
+        # in here). Two forms, selected by koff2_hill_n:
+        #   == 0  legacy hyperbola min(1, koff2_l_min/L) -- flat 1 up to the
+        #         crossover, then a slow 1/L tail that keeps disrupting large
+        #         D-loops (Danilowicz crossover, but no real plateau).
+        #   >  0  Hill sigmoid 1/(1+(L/koff2_l_min)**n) -- plateau ~1 below the
+        #         midpoint koff2_l_min, 0.5 at L == koff2_l_min, and -> 0 above it
+        #         (large joints consolidated/irreversible; Danilowicz 2017
+        #         ~36-80 bp reversible window). Larger n = sharper crossover.
+        if koff2_hill_n > 0.0:
+            self._koff2_adj_table = tuple(
+                1.0 / (1.0 + (L / koff2_l_min) ** koff2_hill_n)
+                for L in range(self.size + 1)
+            )
+        else:
+            self._koff2_adj_table = tuple(
+                1.0 if L <= koff2_l_min else (koff2_l_min / L)
+                for L in range(self.size + 1)
+            )
         self.dloop_min_size = dloop_min_size
         self.dloop_mean_spacing = dloop_mean_spacing
         self.koff2_l_min = koff2_l_min
-        self.mm_tol_rad54 = mm_tol_rad54
+        self.koff2_hill_n = koff2_hill_n
         self.reject_stringency_S = reject_stringency_S
 
     def set_cis_bins(self, cis_bins_idx) -> None:
@@ -543,7 +562,7 @@ class Filament:
         new.dloop_min_size = self.dloop_min_size
         new.dloop_mean_spacing = self.dloop_mean_spacing
         new.koff2_l_min = self.koff2_l_min
-        new.mm_tol_rad54 = self.mm_tol_rad54
+        new.koff2_hill_n = self.koff2_hill_n
         new.reject_stringency_S = self.reject_stringency_S
 
 
@@ -804,10 +823,13 @@ class Filament:
 
     def _koff2_adj_prob(self, dloop: dl.Dloop) -> float:
         """Per-attempt probability that koff2 disrupts this NASCENT D-loop:
-        size stability (min(1, koff2_l_min/L), Danilowicz) raised by heteroduplex
-        rejection -- a divergent joint is unwound by Sgs1-Msh2/Msh6, so disruption
-        is driven toward 1 as S**(-density) -> 0. Clean donors take the table-only
-        fast path (no pow)."""
+        size stability (the _koff2_adj_table -- legacy hyperbola or Hill sigmoid,
+        see bind_dataset_params) raised by heteroduplex rejection -- a divergent
+        joint is unwound by Sgs1-Msh2/Msh6, so disruption is driven toward 1 as
+        S**(-density) -> 0. Clean donors take the table-only fast path (no pow).
+        Note the multiplicative form 1 - (1 - size_factor) * S**(-density) lets
+        divergence erode the full stability margin, so a large size-stable D-loop
+        with mismatches is still readily removed (Sugawara 2004)."""
         size_factor = self._koff2_adj_table[dloop.size]
         if dloop.n_mismatches == 0 or self.reject_stringency_S <= 1.0:
             return size_factor
@@ -860,9 +882,12 @@ class Filament:
         """Effective D-loop formation on a large fragment.
 
         Rad54 nucleates the D-loop at fragment.end and instantaneously
-        translocates 5' (Rad54 ~ 10^4 nt/min >> all other timescales),
-        until it hits a roadblock or a mismatch wall. Fragments lying in
-        the swept interval are disrupted along the way.
+        translocates 5' (Rad54 ~ 10^4 nt/min >> all other timescales), opening
+        the donor duplex; Rad54 is a sequence-agnostic dsDNA motor (Mazina 2012;
+        Wright & Heyer 2014). The 5' extent is bounded by a roadblock (Rdh54 /
+        prior D-loop / sequence start) or by the Rad51 homology-recognition edge
+        (mismatch_gap -- the SAME rule as 3' extension; Lee 2017). Fragments lying
+        in the swept interval are disrupted along the way.
         """
 
         n_dloop_ready = self.n_dloop_ready
@@ -886,18 +911,24 @@ class Filament:
         don_arr = np.frombuffer(donor_seq.encode(), dtype=np.uint8)
         mismatches = (np.where(flt_arr != don_arr)[0] + dloop_start).tolist()
 
-        # Rad54 is blind to scattered mismatch (Ceballos & Heyer 2011): it
-        # translocates THROUGH heterology, incorporating it. It stalls only at a
-        # contiguous heterology run >= mm_tol_rad54 (a true homology end, no
-        # substrate). The sweep is 3' -> 5', so stall on the most 3' such run.
+        # Homology boundary of the nascent heteroduplex: the SAME Rad51
+        # recognition-edge rule as 3' extension (mismatch_gap), applied to the 5'
+        # sweep. Rad54 itself is a sequence-agnostic dsDNA motor that translocates
+        # THROUGH heterology (Mazina 2012) -- it does NOT read mismatches; the
+        # stringency is Rad51's (Lee 2017: a single mismatch in a terminal triplet
+        # blocks stabilization). Walk the swept interval 3' -> 5' (fragment.end
+        # downward): an isolated mismatch is tolerated, a second mismatch within
+        # mismatch_gap nt of the previous one breaks homology, so the heteroduplex
+        # starts just 3' of the break. Scattered tolerated mismatches remain and
+        # feed koff2's divergence term (Sgs1-Msh2/Msh6 rejection, a separate step).
         if mismatches:
-            arr = np.asarray(mismatches, dtype=np.int64)
-            runs = np.split(arr, np.where(np.diff(arr) != 1)[0] + 1)
-            for run in reversed(runs):
-                if run.size >= self.mm_tol_rad54:
-                    dloop_start = int(run[-1]) + 1
+            last_mm = mismatches[-1]              # closest to the 3' invasion end
+            for m in reversed(mismatches[:-1]):
+                if last_mm - m <= mismatch_gap:
+                    dloop_start = m + 1
                     roadblock_type = "het_block"
                     break
+                last_mm = m
 
         dloop_size = fragment.end - dloop_start + 1
         if dloop_size < self.dloop_min_size:
