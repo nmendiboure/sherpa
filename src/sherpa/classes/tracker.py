@@ -42,8 +42,9 @@ class Tracker(object):
         # Hot-path per-donor trajectories (2-D, (n_donors, tp)).
         "donor_n_bp_total",
         "donor_DLC",
-        # DLE occupancy: per-donor extended-D-loop bp present (subset of DLC).
-        # += Ln on enter-extended (dext), -= Ln on leave-extended (koff3/commit).
+        # DLE OCCUPANCY trajectory (auxiliary; the calibration target is the
+        # cumulative extension count in aggregate.py). Per-donor extended-D-loop
+        # bp present: += Ln on enter-extended, -= Ln on leave (koff3/commit).
         "donor_DLE",
         # Per-capture contact heatmaps.
         "bins_contacts_all",
@@ -100,8 +101,8 @@ class Tracker(object):
         #   n_koff2  -- nascent D-loop reversal      (r_off2)
         #   n_kext   -- processive-elongation steps that added >= 1 nt
         #   n_dext   -- extension nascent -> extended (r_dext); 0..N per cell
-        #   n_koff3  -- extended D-loop reversal     (r_off3)
-        #   n_recomb -- commitment events           (r_recomb); 0..1 per cell
+        #   n_koff3  -- extended D-loop reversal  (koff3 = (1 - f_commit) branch)
+        #   n_recomb -- commitment events        (krecomb = f_commit branch); 0..1 per cell
         self.counter: dict[str, int] = {
             "n_kon"    : 0,
             "n_koff1"  : 0,
