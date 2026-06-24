@@ -4,7 +4,7 @@ parameters:
   # --- Time discretization ----------------------------------------------
   # n_timepoints is derived from (n_hours, dt) by TimeGrid.
   n_hours: 8
-  dt: 1                   # seconds
+  dt: 2                   # seconds
   capture_every_min: 2    # recording stride (min)
 
   # --- Kinetic rates ----------------------------------------------------
@@ -27,8 +27,9 @@ parameters:
   # --- Size / mismatch stability factors --------------------------------
   koff1_adj:  0.7           # per-triplet survival of koff1 (microhomology filter)
   koff1_clip_nt: 21         # matched-nt past which koff1 stops decaying: Qi 2015
-  koff2_l_min: 70           # nt crossover of koff2 size-stability (irreversibility, Danilowicz 2015/2017)
-  reject_stringency_S: 1.5  # koff2 heteroduplex rejection per 1% divergence (Sgs1-Msh2/Msh6; Datta); 1.0 = off
+  koff2_l_min: 70           # nt midpoint of koff2 size-stability (half-disruption; Danilowicz 2017 ~75-80 bp reversible ceiling)
+  koff2_hill_n: 4           # Hill cooperativity of the koff2 size sigmoid 1/(1+(L/koff2_l_min)^n); <=0 or absent = legacy hyperbola min(1, koff2_l_min/L)
+  reject_stringency_S: 1.7  # koff2 heteroduplex rejection per 1% divergence (Sgs1-Msh2/Msh6; Datta); 1.0 = off
 
   # --- Presynaptic onset (gamma, min) ------------------------------------
   presyn_time_avg: 30
@@ -49,8 +50,7 @@ parameters:
   cis_window: 100000
   hic_epsilon: 0.01
   kmer_spacing: 1
-  mm_gap_rad51: 5           # density: Rad51 elongation stops on 2 mismatches within this gap (homology boundary)
-  mm_tol_rad54: 5           # contiguous heterology run that stops Rad54 5' translocation (blind to scattered mismatch)
+  mm_gap_rad51: 5
   n_cells: 3000
   dloop_min_size: 21        # nt threshold for D-loop formation eligibility (nucleation)
   dloop_mean_spacing: 200   # nt scale of D-loop 5' extent (Rdh54 spacing, fixed by ChIP)
