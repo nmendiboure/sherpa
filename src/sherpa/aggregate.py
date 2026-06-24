@@ -227,17 +227,18 @@ def _process_cells(cells_list: list[int], meta: dict):
         for d in donors
     }
 
-    # DLE OCCUPANCY (new observable): per-cell extended-D-loop bp present vs t,
-    # the bounded analogue of DLC restricted to the extended state. Replaces the
-    # old cumulative-flux DLE (plateau 1/p_recomb) as the calibration target.
+    # DLE OCCUPANCY (auxiliary; NOT the calibration target): per-cell extended-
+    # D-loop bp present vs t -- bounded, turns over (koff3 frees the ssDNA), so it
+    # never reaches the experimental >1 levels. Trajectory / figure display only.
     aggr_dle_dict = {
         d: np.zeros((n_cells, timepoints), dtype=np.uint16)
         for d in donors
     }
 
-    # Cumulative DLE: per-donor extension-event counts per timepoint, summed over
-    # cells; cumsum / n_cells later -> mean extensions per cell (a COUNT, may
-    # exceed 1). Built from per-D-loop t_extension timestamps.
+    # CUMULATIVE DLE (THE calibration observable, scored in stages.py): per-donor
+    # extension-EVENT counts; cumsum / n_cells -> mean extensions per cell. A COUNT,
+    # may exceed 1 (SDSA turnover) so its plateau / recomb plateau = 1/f_commit.
+    # Built from per-D-loop t_extension timestamps.
     aggr_dle_counts = {
         d: np.zeros(timepoints, dtype=np.float64)
         for d in donors
@@ -451,9 +452,8 @@ def _process_cells(cells_list: list[int], meta: dict):
             times           = _normalize_vec(df_stats[attr], timepoints)
             ecdf_dict[attr] = _compute_ecdf(times, timepoints, normalize=True)
 
-    # Cumulative DLE curve(s): mean extensions per cell vs time. NOT an ECDF and
-    # NOT capped at 1 -- the level (plateau ~ 1/p_recomb) is what carries the
-    # information. Stored alongside the ECDFs in the same archive.
+    # Cumulative DLE curve(s): mean extensions per cell vs time -- a COUNT, not an
+    # ECDF, may exceed 1 (plateau / recomb = 1/f_commit). Stored with the ECDFs.
     inv_ncells = 1.0 / float(max(1, n_cells))
     for d in donors:
         ecdf_dict[f"{d}_dle_cumulative"] = np.cumsum(aggr_dle_counts[d]) * inv_ncells

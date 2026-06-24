@@ -73,7 +73,7 @@ class Filament:
         # 5' resection. resection_front is the lowest exposed nt index
         # (SHERPA convention: 0 = 5', size-1 = 3'/DSB); starts at
         # size - resec_initial and DECREASES toward 0. _resec_acc is the
-        # fractional carry-over (same scheme as the r_ext accumulator).
+        # fractional carry-over (same scheme as the r_elong accumulator).
         "resection_front",
         "_resec_acc",
 
@@ -88,8 +88,8 @@ class Filament:
         # koff2 size-stability crossover (nt): intrinsic irreversibility scale
         # (Danilowicz ~80). koff2 effective = base * min(1, koff2_l_min / Ln).
         "koff2_l_min",
-        # Contiguous heterology run (nt) that stops Rad54 5' translocation and
-        # Pol-delta extension (both blind to scattered mismatch; stop only at a
+        # Contiguous heterology run (nt) that stops the Rad54 5' translocation
+        # sweep at D-loop formation (blind to scattered mismatch; stops only at a
         # true homology end). Default ~ksize.
         "mm_tol_rad54",
         # Heteroduplex-rejection stringency on koff2 (nascent stage): S**(-density)
@@ -427,8 +427,9 @@ class Filament:
         so without a clip the geometric decay runs to ~0 and makes long
         fragments spuriously irreversible. None -> no clip (legacy behaviour).
 
-        koff2 scales D-loop disruption by 1/L for L >= dloop_min_size; below
-        that threshold the table is unused (D-loops cannot exist).
+        koff2 size-stability scales disruption as min(1, koff2_l_min/L)
+        (Danilowicz irreversibility); the divergence term is layered on per
+        D-loop in _koff2_adj_prob, not baked into the table.
         """
         koff1_adj = float(koff1_adj)
         dloop_min_size = int(dloop_min_size)
@@ -790,7 +791,7 @@ class Filament:
     def _koff1_adj_prob(self, fragment: fg.Fragment) -> float:
         """koff1 size-stability factor from the MATCHED length (fragment size
         minus tolerated mismatches), counted in Rad51-footprint triplets: an
-        isolated interspersed mismatch no longer counts as stabilizing duplex
+        isolated interspersed mismatch does not count as stabilizing duplex
         (Danilowicz/Prentiss energetics). Returns the per-attempt probability
         that a koff1 firing actually disrupts the fragment -- smaller = more
         stable. The per-triplet decay is floored past koff1_clip_nt matched nt
@@ -904,8 +905,8 @@ class Filament:
         donor_start = donor_end - dloop_size + 1
 
         # Scattered (tolerated) mismatches remaining in the nascent heteroduplex
-        # span. koff2 is PURE SIZE and koff3 is a flat rate, so these no longer
-        # gate any rate -- kept as a diagnostic (recorded in the tracker JSON).
+        # span -- feed koff2's heteroduplex-rejection term (_koff2_adj_prob) and
+        # are recorded in the tracker JSON.
         n_dloop_mismatches = sum(1 for m in mismatches if m >= dloop_start)
 
         new_dloop = dl.Dloop(
@@ -1046,7 +1047,7 @@ class Filament:
         don_start  : int = fragment.donor_end + 1
         flt_size   : int = self.size
 
-        # --- Fast path: max_nt == 1 (common case when r_ext * dt == 1 nt/step) ---
+        # --- Fast path: max_nt == 1 (common case when r_elong * dt == 1 nt/step) ---
         if max_nt == 1:
             if frag_start in obstacles:
                 fragment.edge_reason   = fg.EdgeReason.OBSTACLE
@@ -1207,7 +1208,7 @@ class Filament:
                     to_remove.append(fragment_id)
                     continue
 
-            # Processive accumulator: floor(acc + r_ext*dt) gives the integer
+            # Processive accumulator: floor(acc + r_elong*dt) gives the integer
             # nt budget for this step; the fractional remainder is carried
             # over. Fast-path: when acc + nt_per_step < 1 we skip the worker
             # call entirely (no obstacles dereferenced, no bookkeeping).
@@ -1446,9 +1447,12 @@ class Filament:
 
     def extended_disruption(self, t: int, tracker: tr.Tracker) -> None:
         """koff3: dissociate a random EXTENDED D-loop (flat, non-terminal) -- the
-        dominant mitotic fate (SDSA turnover by Mph1/Srs2). Frees the ssDNA so DLE
-        is a dynamic occupancy, not an accumulating endpoint. No size/divergence
-        gate: donor quality was already filtered at the nascent stage."""
+        reversal branch of the extended-state exit (SDSA turnover by Mph1/Srs2);
+        together with f_commit it sets how many extension rounds precede a
+        commitment. Frees the ssDNA so the DLE-occupancy trajectory turns over;
+        the cumulative-DLE observable still counts this extension once (at its
+        t_extension). No size/divergence gate: donor quality was already filtered
+        at the nascent stage."""
         n_ext = len(self._dloop_extended)
         if n_ext == 0:
             return
@@ -1468,10 +1472,12 @@ class Filament:
 
     def recombine(self, t: int, tracker: tr.Tracker) -> bool:
         """krecomb: commit a random EXTENDED D-loop (flat, terminal, <=1 per
-        cell). Sequence-neutral by design -- divergence is filtered upstream by
-        koff2, and once extended Pol-delta copies the chosen donor faithfully.
-        The winner is uniform over the extended pool, so commitment is weighted by
-        DLE occupancy (donors with more extended D-loops commit proportionally)."""
+        cell) -- the commit branch of the extended-state exit (fraction f_commit).
+        Sequence-neutral by design: divergence is filtered upstream by koff2, and
+        once extended Pol-delta copies the chosen donor faithfully. The winner is
+        uniform over the extended pool, so commitment is weighted by the
+        extended-pool occupancy (donors with more extended D-loops commit
+        proportionally)."""
         n_ext = len(self._dloop_extended)
         if n_ext == 0:
             return False
@@ -1652,7 +1658,7 @@ class Filament:
         """
         Smooth Exo1 5' resection: move the front toward index 0 by ``nt_to_add``.
 
-        Fractional accumulator (same scheme as r_ext) so the mean velocity is
+        Fractional accumulator (same scheme as r_elong) so the mean velocity is
         exact at any dt. When the front crosses k-mer-site boundaries,
         _blocked_counts is decremented (symmetric with update_open_sites_full).
         Returns the number of nt newly exposed; the sub-1nt case returns 0
