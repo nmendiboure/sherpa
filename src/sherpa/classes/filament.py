@@ -92,9 +92,9 @@ class Filament:
         # Pol-delta extension (both blind to scattered mismatch; stop only at a
         # true homology end). Default ~ksize.
         "mm_tol_rad54",
-        # Divergence stringency on krecomb: fold-reduction in commitment per 1%
-        # heteroduplex divergence, S ** (-density) (heteroduplex rejection, Datta).
-        "recomb_stringency_S",
+        # Heteroduplex-rejection stringency on koff2 (nascent stage): S**(-density)
+        # drives disruption of a divergent D-loop toward 1 (Sgs1-Msh2/Msh6; Datta).
+        "reject_stringency_S",
 
         # =====================================================================
         # Private shared / config
@@ -208,7 +208,7 @@ class Filament:
         self.dloop_mean_spacing: float = -1.0
         self.koff2_l_min: int = -1
         self.mm_tol_rad54: int = -1
-        self.recomb_stringency_S: float = 1.0
+        self.reject_stringency_S: float = 1.0
 
         # =====================================================================
         # Public + private mutable runtime state
@@ -405,7 +405,7 @@ class Filament:
             dloop_mean_spacing: float,
             koff2_l_min: int | None = None,
             mm_tol_rad54: int | None = None,
-            recomb_stringency_S: float = 1.0,
+            reject_stringency_S: float = 1.0,
     ) -> None:
         """
         Bind dataset-level scalars and rebuild the small derived tables.
@@ -437,7 +437,7 @@ class Filament:
         # mm_tol_rad54 defaults to the seed length ksize.
         koff2_l_min = dloop_min_size if koff2_l_min is None else int(koff2_l_min)
         mm_tol_rad54 = self.ksize if mm_tol_rad54 is None else int(mm_tol_rad54)
-        recomb_stringency_S = float(recomb_stringency_S)
+        reject_stringency_S = float(reject_stringency_S)
 
         if dloop_min_size < 1:
             raise ValueError("dloop_min_size must be >= 1.")
@@ -465,10 +465,9 @@ class Filament:
         self._koff1_adj_table = tuple(
             koff1_adj ** min(i, clip_power) for i in range(max_power)
         )
-        # koff2 size-stability: PURE SIZE (no mismatch term now -- divergence is
-        # handled by koff3 at the extended stage). Crossover at koff2_l_min
-        # (irreversibility, Danilowicz): below it koff2 always disrupts, above it
-        # the effective rate scales as koff2_l_min / L.
+        # koff2 size-stability TABLE: pure size (Danilowicz irreversibility),
+        # crossover at koff2_l_min. The heteroduplex-rejection divergence term is
+        # layered on top per-D-loop in _koff2_adj_prob, not baked into the table.
         self._koff2_adj_table = tuple(
             1.0 if L <= koff2_l_min else (koff2_l_min / L)
             for L in range(self.size + 1)
@@ -477,7 +476,7 @@ class Filament:
         self.dloop_mean_spacing = dloop_mean_spacing
         self.koff2_l_min = koff2_l_min
         self.mm_tol_rad54 = mm_tol_rad54
-        self.recomb_stringency_S = recomb_stringency_S
+        self.reject_stringency_S = reject_stringency_S
 
     def set_cis_bins(self, cis_bins_idx) -> None:
         """
@@ -544,7 +543,7 @@ class Filament:
         new.dloop_mean_spacing = self.dloop_mean_spacing
         new.koff2_l_min = self.koff2_l_min
         new.mm_tol_rad54 = self.mm_tol_rad54
-        new.recomb_stringency_S = self.recomb_stringency_S
+        new.reject_stringency_S = self.reject_stringency_S
 
 
         # =====================================================================
@@ -803,11 +802,16 @@ class Filament:
         return self._koff1_adj_table[adj_power]
 
     def _koff2_adj_prob(self, dloop: dl.Dloop) -> float:
-        """koff2 size-stability factor -- PURE SIZE (Danilowicz irreversibility
-        crossover at koff2_l_min): min(1, koff2_l_min / Ln). Smaller = more
-        stable. Divergence is NOT applied here; the extended-stage koff3 carries
-        the (exponential) heteroduplex-rejection term instead."""
-        return self._koff2_adj_table[dloop.size]
+        """Per-attempt probability that koff2 disrupts this NASCENT D-loop:
+        size stability (min(1, koff2_l_min/L), Danilowicz) raised by heteroduplex
+        rejection -- a divergent joint is unwound by Sgs1-Msh2/Msh6, so disruption
+        is driven toward 1 as S**(-density) -> 0. Clean donors take the table-only
+        fast path (no pow)."""
+        size_factor = self._koff2_adj_table[dloop.size]
+        if dloop.n_mismatches == 0 or self.reject_stringency_S <= 1.0:
+            return size_factor
+        density = 100.0 * dloop.n_mismatches / dloop.size
+        return 1.0 - (1.0 - size_factor) * self.reject_stringency_S ** (-density)
 
 
     # ------------------------------------------------------------------
@@ -826,8 +830,8 @@ class Filament:
         uid = self._dloop_nascent[index]
         dloop: dl.Dloop = self.dloops[uid]
 
-        # koff2 survival from the MATCHED heteroduplex length (excludes tolerated
-        # mismatches): divergent D-loops are disrupted more readily.
+        # koff2 disruption probability = size stability + heteroduplex rejection
+        # (a divergent nascent D-loop is unwound more readily; Sgs1-Msh2/Msh6).
         adj_prob: float = self._koff2_adj_prob(dloop)
         rr = random.random()
         if rr >= adj_prob:
@@ -1441,9 +1445,10 @@ class Filament:
         tracker.counter["n_dext"] += 1
 
     def extended_disruption(self, t: int, tracker: tr.Tracker) -> None:
-        """koff3: reverse a random EXTENDED D-loop (flat rate; SDSA recycling).
-        Mirror of dloop_disruption on the extended pool, also releasing the DLE
-        occupancy. No size/mismatch gate."""
+        """koff3: dissociate a random EXTENDED D-loop (flat, non-terminal) -- the
+        dominant mitotic fate (SDSA turnover by Mph1/Srs2). Frees the ssDNA so DLE
+        is a dynamic occupancy, not an accumulating endpoint. No size/divergence
+        gate: donor quality was already filtered at the nascent stage."""
         n_ext = len(self._dloop_extended)
         if n_ext == 0:
             return
@@ -1462,18 +1467,11 @@ class Filament:
         self.update_open_sites_free(dloop.start, dloop.end)
 
     def recombine(self, t: int, tracker: tr.Tracker) -> bool:
-        """krecomb: try to commit a random EXTENDED D-loop to recombination.
-
-        Divergence stringency gate (koff2-style, <= 1): a mismatched heteroduplex
-        commits exponentially less often (heteroduplex rejection; Datta; Chen &
-        Jinks-Robertson). Commit with probability::
-
-            recomb_stringency_S ** (-density),  density = 100 * n_mismatches / size
-
-        = 1 for a clean donor, < 1 for a divergent one (recomb_stringency_S > 1).
-        Terminal on commit (at most one per cell). The winner is uniform over the
-        extended pool, so donors with more extended D-loops win proportionally
-        (occupancy competition)."""
+        """krecomb: commit a random EXTENDED D-loop (flat, terminal, <=1 per
+        cell). Sequence-neutral by design -- divergence is filtered upstream by
+        koff2, and once extended Pol-delta copies the chosen donor faithfully.
+        The winner is uniform over the extended pool, so commitment is weighted by
+        DLE occupancy (donors with more extended D-loops commit proportionally)."""
         n_ext = len(self._dloop_extended)
         if n_ext == 0:
             return False
@@ -1481,12 +1479,6 @@ class Filament:
         index = 0 if n_ext == 1 else int(random.random() * n_ext)
         uid = self._dloop_extended[index]
         dloop = self.dloops[uid]
-
-        # Heteroduplex-rejection survival gate: divergent donors commit less.
-        if dloop.n_mismatches > 0 and self.recomb_stringency_S > 1.0:
-            density = 100.0 * dloop.n_mismatches / dloop.size
-            if random.random() >= self.recomb_stringency_S ** (-density):
-                return False   # rejected this attempt; the D-loop stays extended
 
         tracker.counter["n_recomb"] += 1
         tracker.recombination_donor = tracker.donor_name_of(dloop.donor_id)
