@@ -10,19 +10,19 @@ parameters:
   # --- Kinetic rates ----------------------------------------------------
   # Per-step Bernoulli: p = 1 - exp(-r * dt / 60). Calibration warning at
   # mu = r * dt / 60 >= 0.1 (biased) or >= 0.5 (severe).
-  r_on:      0.40          # k-mer association            (1/min per free site)          -> kon
-  r_off1:    0.80          # fragment dissociation        (1/min per bound fragment)     -> koff1
-  r_dloop:   0.10          # nascent D-loop formation     (1/min per eligible fragment)  -> kdloop
+  r_on:      0.16          # k-mer association            (1/min per free site)          -> kon
+  r_off1:    0.60          # fragment dissociation        (1/min per bound fragment)     -> koff1
+  r_dloop:   0.20          # nascent D-loop formation     (1/min per eligible fragment)  -> kdloop
                           # Folds Rad54 engagement and silent Rdh54 competition.
   r_off2:    0.10         # nascent D-loop reversal      (1/min per nascent D-loop)     -> koff2  (size + heteroduplex rejection)
-  r_dext:    0.40         # extension nascent -> extended (1/min per nascent D-loop)     -> kdext (flat, sequence-blind; sets DLE50)
+  r_dext:    0.05         # extension nascent -> extended (1/min per nascent D-loop)     -> kdext (flat, sequence-blind; sets DLE50)
   # Extended D-loop fate as {exit rate, commit fraction} (replaces r_off3/r_recomb):
   #   r_recomb = f_commit*r_ext_exit ; r_off3 = (1-f_commit)*r_ext_exit.
   #   f_commit set from the plateau ratio cumulative-DLE/recomb = 1/f_commit (exp ~1.1).
-  r_ext_exit: 0.151       # extended-state exit rate     (1/min per extended D-loop)   -> p_exit
-  f_commit:   0.91        # fraction that COMMIT (terminal); 1-f_commit = SDSA turnover (Mph1/Srs2)
-  r_jump:    0.10         # filament relocation          (1/min per filament)           -> kjump
-  r_elong:   30           # Rad51 deterministic processive elongation (nt/min per bound fragment)
+  r_ext_exit: 0.50       # extended-state exit rate     (1/min per extended D-loop)   -> p_exit
+  f_commit:   0.92        # fraction that COMMIT (terminal); 1-f_commit = SDSA turnover (Mph1/Srs2)
+  r_jump:     0.22         # filament relocation          (1/min per filament)           -> kjump
+  r_elong:    60           # Rad51 deterministic processive elongation (nt/min per bound fragment)
 
   # --- Size / mismatch stability factors --------------------------------
   koff1_adj:  0.7           # per-triplet survival of koff1 (microhomology filter)
@@ -51,8 +51,8 @@ parameters:
   hic_epsilon: 0.01
   kmer_spacing: 1
   mm_gap_rad51: 5
-  n_cells: 3000
-  dloop_min_size: 21        # nt threshold for D-loop formation eligibility (nucleation)
+  n_cells: 5000
+  dloop_min_size: 30        # nt threshold for D-loop formation eligibility (nucleation)
   dloop_mean_spacing: 200   # nt scale of D-loop 5' extent (Rdh54 spacing, fixed by ChIP)
   reset_sc_level: 1
   seed_zero: 1999
