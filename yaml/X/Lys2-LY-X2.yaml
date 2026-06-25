@@ -4,62 +4,25 @@ parameters:
   # --- Time discretization ----------------------------------------------
   # n_timepoints derived by TimeGrid from (n_hours, dt).
   n_hours: 8
-  dt: 1                   # seconds
+  dt: 2                   # seconds
   capture_every_min: 2    # recording stride (min)
 
-  # --- Kinetic rates (1/min) --------------------------------------------
-  # Per-step Bernoulli: p = 1 - exp(-r * dt / 60).
-  # At dt = 1 s the conversion is r [1/min] ~ 60 * p_per_step.
-  # 16 log-spaced levels in [1e-3, 6.0] /min for the four standard Bernoulli
-  # rates (~3.8 decades, multiplier ~1.79 per level). The upper bound 6/min
-  # sits at the warning threshold mu = r*dt/60 = 0.1; values above would
-  # bias the tau-leaping Bernoulli scheme. Lys2-LY baselines are interior.
+
   r_on:
-    [
-      0.005,  0.0064, 0.0081, 0.01,   0.013,
-      0.017,  0.021,  0.027,  0.035,  0.044,
-      0.056,  0.072,  0.092,  0.12,   0.15,
-      0.19,   0.24,   0.31,   0.39,   0.5,
-      0.64,   0.82,   1.0
+    [0.05, 0.1, 0.15, 0.2, 0.25, 0.3,
+     0.35, 0.4, 0.45, 0.5, 0.55, 0.6,
+     0.65, 0.7, 0.75, 0.8, 0.85, 0.9,
+     0.95, 1.0
     ]
+
 
   r_off1:
-    [
-      0.05,   0.062,  0.077,  0.095,  0.12,
-      0.15,   0.18,   0.23,   0.28,   0.35,
-      0.43,   0.54,   0.66,   0.82,   1.0,
-      1.3,    1.6,    1.9,    2.4,    3.0
+    [0.05, 0.1, 0.15, 0.2, 0.25, 0.3,
+     0.35, 0.4, 0.45, 0.5, 0.55, 0.6,
+     0.65, 0.7, 0.75, 0.8, 0.85, 0.9,
+     0.95, 1.0
     ]
 
-  r_off2:
-    [
-      0.001,  0.0013, 0.0016, 0.0021, 0.0026,
-      0.0034, 0.0043, 0.0055, 0.007,  0.0089,
-      0.011,  0.014,  0.018,  0.023,  0.03,
-      0.038,  0.048,  0.062,  0.078,  0.1
-    ]
-
-  # r_recomb -- the identified rate (joint posterior mode ~0.15); finest grid.
-  r_recomb:
-    [
-      0.03,   0.035,  0.04,   0.047,  0.054,
-      0.063,  0.073,  0.085,  0.098,  0.11,
-      0.13,   0.15,   0.18,   0.21,   0.24,
-      0.28,   0.32,   0.37,   0.43,   0.5
-    ]
-
-  # r_elong (nt/min) -- deterministic elongation; rises to ~34 then plateaus.
-  # Grid denser in 10-50 (the rise); 2-8 catch the low rise, 60-70 hedge the DLE preference.
-  r_elong:
-    [
-      2.0,    5.0,    8.0,    10.0,
-      12.0,   13.0,   15.0,
-      17.0,   19.0,   21.0,   24.0,   27.0,
-      31.0,   35.0,   39.0,   44.0,   50.0,
-      60.0,   70.0
-    ]
-
-  # r_dloop -- saturates ~0.5/min; capped at 1 (never needs more).
   r_dloop:
     [
       0.01,   0.013,  0.016,  0.021,  0.026,
@@ -68,43 +31,69 @@ parameters:
       0.38,   0.48,   0.62,   0.78,   1.0
     ]
 
+  r_off2:
+    [0.05, 0.1, 0.15, 0.2, 0.25, 0.3,
+     0.35, 0.4, 0.45, 0.5, 0.55, 0.6,
+     0.65, 0.7, 0.75, 0.8, 0.85, 0.9,
+     0.95, 1.0
+    ]
+
+  r_dext:
+    [0.0005, 0.0531, 0.1057, 0.1583, 0.2109, 0.2635,
+     0.3161, 0.3687, 0.4213, 0.4739, 0.5266, 0.5792,
+     0.6318, 0.6844, 0.737, 0.7896, 0.8422, 0.8948,
+     0.9474, 1.0
+    ]
+
+  r_ext_exit:
+    [0.05, 0.14, 0.22, 0.31, 0.4, 0.48,
+     0.57, 0.65, 0.74, 0.83, 0.91, 1.0]
+
+
   r_jump:
     [
-      0.005,  0.0066, 0.0087, 0.012,  0.015,
+      0.012,  0.015,
       0.02,   0.027,  0.035,  0.047,  0.062,
       0.081,  0.11,   0.14,   0.19,   0.25,
       0.33,   0.43,   0.57,   0.76,   1.0
     ]
 
 
-  # --- Size-based stability factors -------------------------------------
-  koff1_adj: 0.8
+  f_commit:   0.92
+  r_elong: 60
+
+  # --- Size / mismatch stability factors --------------------------------
+  koff1_adj:  0.7                     # per-triplet survival of koff1 (microhomology filter)
+  koff1_clip_nt: 21         # matched-nt past which koff1 stops decaying: Qi 2015
+  koff2_l_min: 70                     # nt midpoint of koff2 size-stability (half-disruption; Danilowicz 2017 ~75-80 bp reversible ceiling)
+  koff2_hill_n: 4                     # Hill cooperativity of the koff2 size sigmoid 1/(1+(L/koff2_l_min)^n); <=0 or absent = legacy hyperbola min(1, koff2_l_min/L)
+  reject_stringency_S: 1.7            # koff2 heteroduplex rejection per 1% divergence (Sgs1-Msh2/Msh6; Datta); 1.0 = off
 
   # --- Presynaptic onset (gamma, min) ------------------------------------
-  presyn_time_avg: 15
-  presyn_time_sd:  5
+  presyn_time_avg: 30
+  presyn_time_sd:  15
 
   # --- Dynamic Exo1 resection (post-onset) -------------------------------
-  r_resec:       67       # nt/min  (Zhu 2008, ~4 kb/h Exo1)
-  resec_initial: 150      # nt of ssDNA exposed at t_onset
+  r_resec:       67       # nt/min
+  resec_initial: 150      # nt
 
   # --- Filament opening telegraph ---------------------------------------
-  pcis_inf: 0.4
-  tau_open: 180.0         # min
-  jump_time_avg:   60     # min, cis-locked warm-up after t_onset
-  jump_time_sd:    15
+  pcis_0h: 1.0
+  pcis_2h: 0.65
+  pcis_4h: 0.45
+  pcis_6h: 0.35
+  pcis_8h: 0.35
 
   # --- Other -------------------------------------------------------------
-  cis_window: 100_000
+  cis_window: 100000
   hic_epsilon: 0.01
   kmer_spacing: 1
-  mm_gap_rad51: [2, 3, 4, 5, 6]
-  n_cells: 3_000
+  mm_gap_rad51: 5
+  n_cells: 3000
   dloop_min_size: 21
   dloop_mean_spacing: 200
   reset_sc_level: 1
-  seed_zero: 1_999
-
+  seed_zero: 1999
 
 plots:
   format: png
