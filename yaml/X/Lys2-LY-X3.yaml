@@ -1,0 +1,127 @@
+parameters:
+  # --- Time discretization ----------------------------------------------
+  # n_timepoints derived by TimeGrid from (n_hours, dt).
+  n_hours: 8
+  dt: 2                   # seconds
+  capture_every_min: 2    # recording stride (min)
+
+
+  r_on:
+    [0.2, 0.242, 0.284, 0.326, 0.368, 0.411,
+     0.453, 0.495, 0.537, 0.579, 0.621, 0.663,
+     0.705, 0.747, 0.789, 0.832, 0.874, 0.916,
+     0.958, 1.0
+    ]
+
+
+  r_off1:
+    [0.2, 0.242, 0.284, 0.326, 0.368, 0.411,
+     0.453, 0.495, 0.537, 0.579, 0.621, 0.663,
+     0.705, 0.747, 0.789, 0.832, 0.874, 0.916,
+     0.958, 1.0
+    ]
+
+  r_dloop:
+    [
+      0.04,   0.0474, 0.0561, 0.0665, 0.0788,
+      0.0933, 0.111,  0.131,  0.155,  0.184,
+      0.218,  0.258,  0.305,  0.362,  0.429,
+      0.508,  0.602,  0.713,  0.844,  1.0
+    ]
+
+  r_off2:
+    [0.05, 0.1, 0.15, 0.2, 0.25, 0.3,
+     0.35, 0.4, 0.45, 0.5, 0.55, 0.6,
+     0.65, 0.7, 0.75, 0.8, 0.85, 0.9,
+     0.95, 1.0
+    ]
+
+  r_dext:
+    [0.1, 0.147, 0.195, 0.242, 0.289, 0.337,
+     0.384, 0.432, 0.479, 0.526, 0.574, 0.621,
+     0.668, 0.716, 0.763, 0.811, 0.858, 0.905,
+     0.953, 1.0
+    ]
+
+  r_ext_exit:
+    [0.05, 0.1, 0.15, 0.2, 0.25, 0.3,
+     0.35, 0.4, 0.45, 0.5, 0.55, 0.6]
+
+  r_jump:
+    [
+      0.012,  0.0149, 0.0186, 0.0232, 0.0288,
+      0.0359, 0.0447, 0.0556, 0.0693, 0.0863,
+      0.107,  0.134,  0.166,  0.207,  0.258,
+      0.321,  0.4
+    ]
+
+
+  f_commit:   0.92
+  r_elong: 60
+
+  # --- Size / mismatch stability factors --------------------------------
+  koff1_adj:  0.7                     # per-triplet survival of koff1 (microhomology filter)
+  koff1_clip_nt: 21         # matched-nt past which koff1 stops decaying: Qi 2015
+  koff2_l_min: 70                     # nt midpoint of koff2 size-stability (half-disruption; Danilowicz 2017 ~75-80 bp reversible ceiling)
+  koff2_hill_n: 4                     # Hill cooperativity of the koff2 size sigmoid 1/(1+(L/koff2_l_min)^n); <=0 or absent = legacy hyperbola min(1, koff2_l_min/L)
+  reject_stringency_S: 1.7            # koff2 heteroduplex rejection per 1% divergence (Sgs1-Msh2/Msh6; Datta); 1.0 = off
+
+  # --- Presynaptic onset (gamma, min) ------------------------------------
+  presyn_time_avg: 30
+  presyn_time_sd:  15
+
+  # --- Dynamic Exo1 resection (post-onset) -------------------------------
+  r_resec:       67       # nt/min
+  resec_initial: 150      # nt
+
+  # --- Filament opening telegraph ---------------------------------------
+  pcis_0h: 1.0
+  pcis_2h: 0.65
+  pcis_4h: 0.45
+  pcis_6h: 0.35
+  pcis_8h: 0.35
+
+  # --- Other -------------------------------------------------------------
+  cis_window: 100000
+  hic_epsilon: 0.01
+  kmer_spacing: 1
+  mm_gap_rad51: 5
+  n_cells: 3000
+  dloop_min_size: 21
+  dloop_mean_spacing: 200
+  reset_sc_level: 1
+  seed_zero: 1999
+
+plots:
+  format: png
+  traj:
+    n: 0
+    list:
+      - occupancy_states_cell
+      - bins_contacts_cell
+
+  aggr:
+    crosslinkers            : [100, 250, 400, 500, 600, 750, 900]
+    dlc_smoothing           : 1
+    step_4c_hour            : [2, 4, 6, 8]
+    step_4c_smoothing       : 4
+    convolution_4c          : 1
+    bin_size_4c             : 1_000
+
+    list:
+      - bins_contacts_aggregated
+      - dlc_aggregated
+      - ecdf
+
+
+filament:
+  name: LY
+  sequence: ATGACTAACGAAAAGGTCTGGATAGAGAAGTTGGATAATCCAACTCTTTCAGTGTTACCACATGACTTTTTACGCCCACAACAAGAACCTTATACGAAACAAGCTACATATTCGTTACAGCTACCTCAGCTCGATGTGCCTCATGATAGTTTTTCTAACAAATACGCTGTCGCTTTGAGTGTATGGGCTGCATTGATATATAGAGTAACCGGTGACGATGATATTGTTCTTTATATTGCGAATAACAAAATCTTAAGATTCAATATTCAACCAACGTGGTCATTTAATGAGCTGTATTCTACAATTAACAATGAGTTGAACAAGCTCAATTCTATTGAGGCCAATTTTTCCTTTGACGAGCTAGCTGAAAAAATTCAAAGTTGCCAAGATCTGGAAAGGACCCCTCAGTTGTTCCGTTTGGCCTTTTTGGAAAACCAAGATTTCAAATTAGACGAGTTCAAGCATCATTTAGTGGACTTTGCTTTGAATTTGGATACCAGTAATAATGCGCATGTTTTGAACTTAATTTATAACAGCTTACTGTATTCGAATGAAAGAGTAACCATTGTTGCGGACCAATTTACTCAATATTTGACTGCTGCGCTAAGCGATCCATCCAATTGCATAACTAAAATCTCTCTGATCACCGCATCATCCAAGGATAGTTTACCTGATCCAACTAAGAACTTGGGCTGGTGCGATTTCGTGGGGTGTATTCACGACATTTTCCAGGACAATGCTGAAGCCTTCCCAGAGAGAACCTGTGTTGTGGAGACTCCAACACTAAATTCCGACAAGTCCCGTTCTTTCACTTATCGCGACATCAACCGCACTTCTAACATAGTTGCCCATTATTTGATTAAAACAGGTATCAAAAGAGGTGATGTAGTGATGATCTATTCTTCTAGGGGTGTGGATTTGATGGTATGTGTGATGGGTGTCTTGAAAGCCGGCGCAACCTTTTCAGTTATCGACCCTGCATATCCCCCAGCCAGACAAACCATTTACTTAGGTGTTGCTAAACCACGTGGGTTGATTGTTATTAGAGCTGCTGGACAATTGGATCAACTAGTAGAAGATTACATCAATGATGAATTGGAGATTGTTTCAAGAATCAATTCCATCGCTATTCAAGAAAATGGTACCATTGAAGGTGGCAAATTGGACAATGGCGAGGATGTTTTGGCTCCATATGATCACTACAAAGACACCAGAACAGGTGTTGTAGTTGGACCAGATTCCAACCCAACCCTATCTTTCACATCTGGTTCCGAAGGTATTCCTAAGGGTGTTCTTGGTAGACATTTTTCCTTGGCTTATTATTTCAATTGGATGTCCAAAAGGTTCAACTTAACAGAAAATGATAAATTCACAATGCTGAGCGGTATTGCACATGATCCAATTCAAAGAGATATGTTTACACCATTATTTTTAGGTGCCCAATTGTATGTCCCTACTCAAGATGATATTGGTACACCGGGCCGTTTAGCGGAATGGATGAGTAAGTATGGTTGCACAGTTACCCATTTAACACCTGCCATGGGTCAATTACTTACTGCCCAAGCTACTACACCATTCCCTAAGTTACATCATGCGTTCTTTGTGGGTGACATTTTAACAAAACGTGATTGTCTGAGGTTACAAACCTTGGCAGAAAATTGCCGTATTGTTAATATGTACGGTACCACTGAAACACAGCGTGCAGTTTCTTATTTCGAAGTTAAATCAAAAAATGACGATCCAAACTTTTTGAAAAAATTGAAAGATGTCATGCCTGCTGGTAAAGGTATGTTGAACGTTCAGCTACTAGTTGTTAACAGGAACGATCGTACTCAAATATGTGGTATTGGCGAAATAGGTGAGATTTATGTTCGTGCAGGTGGTTTGGCCGAAGGTTATAGAGGATTACCAGAATTGAATAAAGAAAAATTTGTGAACAACTGGTTTGTTGAAAAAGATCACTGGAATTATTTGGATAAGGATAATGGTGAACCTTGGAGACAATTCTGGTTAGGTCCAAGAGATAGATTGTACAGAACGGGTGATTTAGGTCGTTATCTACCAAACGG
+  dsb_pos: 5:116167
+
+donors:
+  - name  : LYS2
+    chr   : 2
+    strand: 1
+    start : 339258
+    end   : 341327
