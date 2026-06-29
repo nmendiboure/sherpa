@@ -171,25 +171,29 @@ class CalibrateStage(Stage):
 
     def _overlay(self, ctx, d, donor, g):
         top_n = int(ctx.cfg.top_n)
-        dlc_curves, dlc_labels = [], []
+        k = int(ctx.cfg.k_smoothing)
+        dlc_curves, dlc_raw, dlc_labels = [], [], []
         for _, r in g.nsmallest(top_n, "d_dlc").iterrows():
             sim = _load(ctx, r["uid"], ["dlc"], donor)
             m = (sim.dlc or {}).get(donor) or {}
             xc = int(r["crosslinker"])
             if xc in m:
-                dlc_curves.append(np.asarray(m[xc], float))
+                raw = np.asarray(m[xc], float)
+                dlc_raw.append(raw)
+                dlc_curves.append(SC._smooth(raw, k))   # the curve the chi^2 actually scored
                 dlc_labels.append(f"{str(r['uid'])[:6]}  chi2={r['d_dlc']:.2f}  xc={xc}")
         dle_curves, dle_labels = [], []
         for _, r in g.nsmallest(top_n, "d_dle").iterrows():
             sim = _load(ctx, r["uid"], ["ecdf"], donor)
             c = (sim.ecdf or {}).get(f"{donor}_dle_cumulative")
             if c is not None:
-                dle_curves.append(np.asarray(c, float))
+                dle_curves.append(np.asarray(c, float))   # DLE is not smoothed (Wasserstein, knob-free)
                 dle_labels.append(f"{str(r['uid'])[:6]}  d={r['d_dle']:.3f}")
         if dlc_curves:
+            raw_under = dlc_raw if k > 0 else None         # underlay the raw curve only when smoothing is on
             F.bestfit_overlay(dlc_curves, ctx.exp_dlc, d / f"bestfit_dlc_{donor}.png", channel="DLC")
             F.bestfit_grid(dlc_curves, ctx.exp_dlc, d / f"bestfit_dlc_grid_{donor}.png",
-                           channel="DLC", labels=dlc_labels)
+                           channel="DLC", labels=dlc_labels, raw_curves=raw_under)
         if dle_curves:
             F.bestfit_overlay(dle_curves, ctx.exp_dle, d / f"bestfit_dle_{donor}.png", channel="DLE")
             F.bestfit_grid(dle_curves, ctx.exp_dle, d / f"bestfit_dle_grid_{donor}.png",

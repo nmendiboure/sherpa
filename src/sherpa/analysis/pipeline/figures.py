@@ -165,9 +165,11 @@ def bestfit_overlay(sim_curves: Sequence[np.ndarray], exp: pd.DataFrame, path,
 
 
 def bestfit_grid(sim_curves: Sequence[np.ndarray], exp: pd.DataFrame, path,
-                 *, channel: str = "DLC", labels=None, ncols: int = 4) -> Path:
+                 *, channel: str = "DLC", labels=None, raw_curves=None, ncols: int = 4) -> Path:
     """Small-multiples: each top-k simulated curve on its OWN panel vs the WT, so each
-    candidate fit can be judged individually (the overlay shows them all at once)."""
+    candidate fit can be judged individually (the overlay shows them all at once). If raw_curves
+    is given, the un-smoothed curve is underlaid faintly, so the smoothing is visible and the bold
+    curve is exactly what the chi^2 scored."""
     apply_style()
     col = PALETTE["dlc"] if channel.upper() == "DLC" else PALETTE["dle"]
     tf, m, sd = exp["time_frac"].to_numpy(float), exp["mean"].to_numpy(float), exp["sd"].to_numpy(float)
@@ -179,8 +181,11 @@ def bestfit_grid(sim_curves: Sequence[np.ndarray], exp: pd.DataFrame, path,
     for i in range(nrows * ncols):
         a = ax[i // ncols][i % ncols]
         if i < n:
+            if raw_curves is not None:                         # raw (un-smoothed) curve, faint underlay
+                rc = np.asarray(raw_curves[i], dtype=float)
+                a.plot(np.linspace(0, 1, rc.size), rc, color=col, lw=0.7, alpha=0.3)
             c = np.asarray(sim_curves[i], dtype=float)
-            a.plot(np.linspace(0, 1, c.size), c, color=col, lw=1.0)
+            a.plot(np.linspace(0, 1, c.size), c, color=col, lw=1.0)   # scored curve (smoothed if k>0)
             a.errorbar(tf, m, yerr=sd, color=PALETTE["wt"], lw=1.1, marker="o", ms=2.5, capsize=2)
             if labels:
                 a.set_title(labels[i], fontsize=6)
