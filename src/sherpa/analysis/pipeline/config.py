@@ -61,7 +61,7 @@ class AnalysisConfig:
     #   None => use every stored xc. e.g. (400, 500, 600) pins the density to the literature band
     #   (~1 crosslink / 500 bp; Oh 2009, Piazza 2019) without re-aggregating the batch.
 
-    k_smoothing: int = 100
+    k_smoothing: int = 20
     # ^ DLC chi^2 only: moving-average half-width applied to the SIMULATED curve before scoring
     #   (each point = mean of itself and its k neighbours per side; the window shrinks at the ends).
     #   Denoises the stochastic sim curve so per-timepoint noise doesn't inflate chi^2. k=0 = off.
