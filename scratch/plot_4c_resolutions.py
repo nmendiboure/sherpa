@@ -437,7 +437,8 @@ if __name__ == "__main__":
 
     # [(label, chromosome, position_bp), ...]
     EXTRA_POSITIONS = [
-        ("Donor", 2, 471_856),
+        ("Lys2", 2, 471_856),
+        ("Can1", 5, 33026)
     ]
 
     # None  → every resolution in the .mcool
