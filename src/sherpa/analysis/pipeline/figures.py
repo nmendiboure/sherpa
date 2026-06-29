@@ -22,9 +22,10 @@ import pandas as pd
 
 import matplotlib
 import matplotlib.pyplot as plt
+import matplotlib.patches as mpatches
 
 # one place for every colour + style choice
-PALETTE = {"dlc": "#2c7fb8", "dle": "#c0392b", "wt": "#1a1a1a",
+PALETTE = {"dlc": "#2c7fb8", "dle": "#c0392b", "wt": "#1a1a1a", "good": "#e67e22",
            "accept": "#27ae60", "muted": "#b9b9b9", "stiff": "#c0392b", "sloppy": "#b9b9b9"}
 _PAPER_RC = {
     "axes.titlesize": 10, "axes.labelsize": 9, "font.size": 9,
@@ -239,6 +240,44 @@ def pareto(df: pd.DataFrame, floor_dlc: float, floor_dle: float, path) -> Path:
     ax.legend(loc="upper right", fontsize=7)
     verdict = "no θ fits both within noise" if n_box == 0 else f"{n_box} θ fit both within noise"
     ax.set_title(f"DLC vs DLE — {verdict}  ({n_box} in the joint box of {len(df)})")
+    return _save(fig, path)
+
+
+def good_region(df: pd.DataFrame, floor_dlc: float, floor_dle: float, radius: float, path) -> Path:
+    """Pedagogical DLC-vs-DLE view in NOISE-FLOOR UNITS (each distance / its own floor): the
+    perfect joint fit is the origin, the noise floor is the unit square, and the 'good simulations'
+    are the quarter-disc of the given radius (Euclidean distance to the perfect fit). Three objects,
+    three shapes: Pareto front (line, the boundary), noise-floor box (square, strict), good region
+    (disc, tolerant). Linear & equal-aspect so the disc reads as a real ball."""
+    apply_style()
+    r = float(radius)
+    x = df["d_dlc"].to_numpy(float) / floor_dlc
+    y = df["d_dle"].to_numpy(float) / floor_dle
+    in_box = (x <= 1) & (y <= 1)
+    in_good = (x ** 2 + y ** 2) <= r ** 2
+    fig, ax = plt.subplots(figsize=(5.4, 4.8))
+    ax.add_patch(mpatches.Wedge((0, 0), r, 0, 90, facecolor=PALETTE["good"], alpha=0.12, lw=0,
+                                label=f"good region (r={r:g}, n={int(in_good.sum())})"))
+    ax.add_patch(mpatches.Wedge((0, 0), r, 0, 90, fill=False, edgecolor=PALETTE["good"], ls="--", lw=1.4))
+    ax.add_patch(plt.Rectangle((0, 0), 1, 1, facecolor=PALETTE["accept"], alpha=0.18,
+                               label=f"noise floor (n={int(in_box.sum())})"))
+    ax.add_patch(plt.Rectangle((0, 0), 1, 1, fill=False, edgecolor=PALETTE["accept"], ls="--", lw=1.4))
+    ax.scatter(x[~in_good], y[~in_good], s=7, color=PALETTE["muted"], alpha=0.5)
+    ax.scatter(x[in_good & ~in_box], y[in_good & ~in_box], s=14, color=PALETTE["good"])
+    ax.scatter(x[in_box], y[in_box], s=16, color=PALETTE["accept"])
+    if "is_pareto" in df.columns and bool(df["is_pareto"].any()):
+        fr = df[df["is_pareto"]].assign(nx=lambda t: t["d_dlc"] / floor_dlc,
+                                        ny=lambda t: t["d_dle"] / floor_dle).sort_values("nx")
+        ax.plot(fr["nx"], fr["ny"], "-o", color=PALETTE["dle"], ms=4, lw=1.3,
+                label=f"Pareto front (n={len(fr)})")
+    ax.plot([0], [0], marker="*", color=PALETTE["wt"], ms=13, zorder=5)
+    ax.annotate("perfect fit", (0, 0), textcoords="offset points", xytext=(7, 6), fontsize=7)
+    cap = max(1.6 * r, 3.0)
+    ax.set_xlim(0, cap); ax.set_ylim(0, cap); ax.set_aspect("equal")
+    ax.set_xlabel("DLC distance (noise-floor units)"); ax.set_ylabel("DLE distance (noise-floor units)")
+    ax.legend(loc="upper right", fontsize=7)
+    ax.set_title(f"Good simulations — {int(in_good.sum())} in the ball (r={r:g}) · "
+                 f"{int(in_box.sum())} within the noise · {len(df)} sims")
     return _save(fig, path)
 
 
