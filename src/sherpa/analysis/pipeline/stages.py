@@ -315,7 +315,8 @@ class JointFitStage(Stage):
         d = ctx.stage_dir(self.name)
         fl = pd.read_csv(ctx.out / "noisefloor" / "floor.tsv", sep="\t").set_index("objective")["floor"]
         f_dlc, f_dle = float(fl.get("DLC", np.nan)), float(fl.get("DLE", np.nan))
-        n_box_total = 0
+        r = float(ctx.cfg.good_radius)
+        n_box_total, n_good_total = 0, 0
         for donor in ctx.donors:
             cal = ctx.out / "calibrate"
             dlc = pd.read_csv(cal / f"dlc_scores_{donor}.tsv", sep="\t", dtype={"uid": str})[["uid", "d_dlc"]]
@@ -323,13 +324,23 @@ class JointFitStage(Stage):
             m = dlc.merge(dle, on="uid")
             m["is_pareto"] = pareto_mask_minimize(m, "d_dlc", "d_dle")
             m["in_box"] = (m["d_dlc"] <= f_dlc) & (m["d_dle"] <= f_dle)
+            # 'good simulations' region: a ball around a perfect joint fit, in noise-floor units --
+            # good on BOTH without needing to be within the noise. d_ideal is the Euclidean distance
+            # to the ideal (0,0); in_good = within radius r (presentation only; the box stays the
+            # acceptance). r >= sqrt(2) keeps the noise-floor box inside the ball.
+            m["d_ideal"] = np.sqrt((m["d_dlc"] / f_dlc) ** 2 + (m["d_dle"] / f_dle) ** 2)
+            m["in_good"] = m["d_ideal"] <= r
             m.to_csv(d / f"pareto_{donor}.tsv", sep="\t", index=False)
             F.pareto(m, f_dlc, f_dle, d / f"pareto_{donor}.png")
+            F.good_region(m, f_dlc, f_dle, r, d / f"good_region_{donor}.png")
             # The DLC-vs-DLE parameter-preference figure lives in the posterior stage (the
             # principled, floor-based version); jointfit stays purely in distance space.
             n_box_total += int(m["in_box"].sum())
-        return StageResult(f"Pareto fronts written · {n_box_total} sim(s) jointly within both floors",
-                           {"n_jointly_acceptable": n_box_total, "floor_dlc": f_dlc, "floor_dle": f_dle})
+            n_good_total += int(m["in_good"].sum())
+        return StageResult(f"Pareto fronts written · {n_box_total} within both floors · "
+                           f"{n_good_total} in the good region (r={r:g})",
+                           {"n_jointly_acceptable": n_box_total, "n_good": n_good_total,
+                            "good_radius": r, "floor_dlc": f_dlc, "floor_dle": f_dle})
 
 
 # --------------------------------------------------------------------------- #

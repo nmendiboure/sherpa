@@ -62,12 +62,19 @@ class AnalysisConfig:
     #   (~1 crosslink / 500 bp; Oh 2009, Piazza 2019) without re-aggregating the batch.
 
     # --- presentation (cosmetic: moves figures, never a score) ---
-    top_n: int = 16
+    top_n: int = 20
     # ^ number of best fits drawn in the calibrate overlay + per-sim grid (DLC and DLE both).
 
     # --- noise floor sampling (the floor VALUE is set by noise_quantile above) ---
     nf_top_k: int = 20 # best fits per objective that are bootstrapped to estimate the floor
-    nf_n_boot: int = 500   # replicate re-rolls per fit; higher = smoother floor at linear cost
+    nf_n_boot: int = 1000   # replicate re-rolls per fit; higher = smoother floor at linear cost
+
+    # --- 'good simulations' region (presentation: a ball around a perfect joint fit) ---
+    good_radius: float = 1.5
+    # ^ a sim is "good" if its Euclidean distance to a perfect joint fit, in noise-floor units
+    #   (sqrt((d_dlc/floor_dlc)^2 + (d_dle/floor_dle)^2)), is <= this. Good on BOTH without needing
+    #   to be within the noise; illustrative only -- the noise-floor box stays the acceptance. r=2
+    #   admits ~2x the noise on one experiment if perfect on the other; r >= sqrt(2) keeps the box inside.
 
     rf: RFConfig = field(default_factory=RFConfig)
 
