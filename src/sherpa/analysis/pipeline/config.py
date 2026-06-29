@@ -61,16 +61,23 @@ class AnalysisConfig:
     #   None => use every stored xc. e.g. (400, 500, 600) pins the density to the literature band
     #   (~1 crosslink / 500 bp; Oh 2009, Piazza 2019) without re-aggregating the batch.
 
+    k_smoothing: int = 100
+    # ^ DLC chi^2 only: moving-average half-width applied to the SIMULATED curve before scoring
+    #   (each point = mean of itself and its k neighbours per side; the window shrinks at the ends).
+    #   Denoises the stochastic sim curve so per-timepoint noise doesn't inflate chi^2. k=0 = off.
+    #   Fixed & batch-independent (depends only on the curve). The noise floor uses the SAME k, so
+    #   the scores and the floor stay on one scale.
+
     # --- presentation (cosmetic: moves figures, never a score) ---
-    top_n: int = 20
+    top_n: int = 16
     # ^ number of best fits drawn in the calibrate overlay + per-sim grid (DLC and DLE both).
 
     # --- noise floor sampling (the floor VALUE is set by noise_quantile above) ---
     nf_top_k: int = 20 # best fits per objective that are bootstrapped to estimate the floor
-    nf_n_boot: int = 1000   # replicate re-rolls per fit; higher = smoother floor at linear cost
+    nf_n_boot: int = 500   # replicate re-rolls per fit; higher = smoother floor at linear cost
 
     # --- 'good simulations' region (presentation: a ball around a perfect joint fit) ---
-    good_radius: float = 1.5
+    good_radius: float = 2.0
     # ^ a sim is "good" if its Euclidean distance to a perfect joint fit, in noise-floor units
     #   (sqrt((d_dlc/floor_dlc)^2 + (d_dle/floor_dle)^2)), is <= this. Good on BOTH without needing
     #   to be within the noise; illustrative only -- the noise-floor box stays the acceptance. r=2

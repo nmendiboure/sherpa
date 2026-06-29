@@ -23,19 +23,22 @@ from typing import Dict, Iterable, Mapping, Optional, Tuple
 
 import numpy as np
 import pandas as pd
-from scipy.interpolate import PchipInterpolator
 
 
-def _fit_pchip(y: np.ndarray) -> np.ndarray:
-    """Monotone pchip fit of a curve sampled on its own index grid, re-evaluated on the
-    same number of points in [0,1]. Deterministic, NO smoothing bandwidth (no free knob);
-    pchip is shape-preserving (no overshoot)."""
+def _smooth(y: np.ndarray, k: int) -> np.ndarray:
+    """Centred moving average of half-width k: each point becomes the mean of itself and its k
+    neighbours on each side, the window SHRINKING at the two ends (a point near an edge is the
+    mean of the neighbours it actually has -- no boundary bias, no padding). k=0 returns y
+    unchanged. A fixed, batch-independent denoiser of the simulated curve (depends only on the
+    curve, like sd_floor_frac), not a fitted bandwidth."""
     y = np.asarray(y, dtype=float)
-    if y.size < 2:
+    k = int(k)
+    if k <= 0 or y.size < 3:
         return y
-    x = np.linspace(0.0, 1.0, y.size)
-    f = PchipInterpolator(x, y, extrapolate=False)
-    return np.nan_to_num(f(x), nan=float(np.nanmean(y)))
+    kernel = np.ones(2 * k + 1)
+    num = np.convolve(y, kernel, mode="same")
+    den = np.convolve(np.ones_like(y), kernel, mode="same")  # how many real points fell in each window
+    return num / den
 
 
 def _exp_arrays(exp: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -44,25 +47,27 @@ def _exp_arrays(exp: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
             exp["sd"].to_numpy(dtype=float))
 
 
-def score_dlc_curve(curve: np.ndarray, exp_dlc: pd.DataFrame, *, sd_floor_frac: float = 0.05) -> float:
-    """Weighted chi^2 of the fitted curve vs the WT (mean, sd) at the experimental timepoints,
-        sd floored at `sd_floor_frac` of the WT peak. Lower = better"""
-
+def score_dlc_curve(curve: np.ndarray, exp_dlc: pd.DataFrame, *, sd_floor_frac: float = 0.05,
+                    k_smoothing: int = 0) -> float:
+    """Weighted chi^2 of the simulated curve vs the WT (mean, sd) at the experimental timepoints,
+    sd floored at `sd_floor_frac` of the WT peak. The simulated curve is moving-average smoothed
+    with half-width `k_smoothing` first (0 = no smoothing). Lower = better"""
     t_frac, mean, sd = _exp_arrays(exp_dlc)
     sd = np.maximum(sd, float(sd_floor_frac) * float(mean.max()))
-    fitted = _fit_pchip(curve)
-    if fitted.size < 2:
+    sim_curve = _smooth(curve, k_smoothing)
+    if sim_curve.size < 2:
         return float("inf")
-    sim = np.interp(t_frac, np.linspace(0.0, 1.0, fitted.size), fitted)   # sim curve at the WT timepoints
+    sim = np.interp(t_frac, np.linspace(0.0, 1.0, sim_curve.size), sim_curve)   # sim curve at the WT timepoints
     return float(np.sum(((sim - mean) / sd) ** 2))
 
 
 def score_dlc(curves_by_xc: Mapping[int, np.ndarray], exp_dlc: pd.DataFrame,
-              *, sd_floor_frac: float = 0.05, allowed_xc: Optional[Iterable[int]] = None) -> Tuple[float, int]:
+              *, sd_floor_frac: float = 0.05, allowed_xc: Optional[Iterable[int]] = None,
+              k_smoothing: int = 0) -> Tuple[float, int]:
     """Best-matching crosslinker per sim. Returns (distance, crosslinker). The argmin over
     crosslinkers is a data-driven choice (reported in the score table), not a tunable knob.
     allowed_xc restricts the argmin to a subset of the densities stored in the npz (None => all);
-    it can only SUBSET what aggregation baked in."""
+    it can only SUBSET what aggregation baked in. k_smoothing is forwarded to score_dlc_curve."""
     allow = {int(x) for x in allowed_xc} if allowed_xc is not None else None
     best: Tuple[float, int] | None = None
     for xc, curve in curves_by_xc.items():
@@ -71,7 +76,7 @@ def score_dlc(curves_by_xc: Mapping[int, np.ndarray], exp_dlc: pd.DataFrame,
         c = np.asarray(curve, dtype=float)
         if c.size < 2:
             continue
-        d = score_dlc_curve(c, exp_dlc, sd_floor_frac=sd_floor_frac)
+        d = score_dlc_curve(c, exp_dlc, sd_floor_frac=sd_floor_frac, k_smoothing=k_smoothing)
         if np.isfinite(d) and (best is None or d < best[0]):
             best = (d, int(xc))
     return best if best is not None else (float("inf"), -1)
