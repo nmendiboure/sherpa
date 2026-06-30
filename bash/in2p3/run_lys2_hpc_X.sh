@@ -3,16 +3,16 @@
 #SBATCH --output=output_%j.log
 #SBATCH --error=error_%j.log
 #SBATCH --nodes=2
-#SBATCH --ntasks=97
+#SBATCH --ntasks=81
 #SBATCH --cpus-per-task=1
-#SBATCH --mem-per-node=192G
-#SBATCH --time=3-00:00:00
+#SBATCH --mem-per-node=160G
+#SBATCH --time=1-00:00:00
 #SBATCH --partition=hpc
 
 # Set home directory and data directories
-YAML=/sps/lbmc/nmendibo/sherpa-src/yaml/X/Lys2-LY-X.yaml
+YAML=/sps/lbmc/nmendibo/sherpa-src/yaml/F/Lys2-LY__r_on__r_off1.yaml
 FASTA=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2.fa
-KMERUS=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2_kmerus_k8_5000bp.npz
+KMERUS=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2_kmerus_k8_10000bp.npz
 OUTDIR=/sps/lbmc/nmendibo/sherpa-data/outputs/
 MAINPY=/sps/lbmc/nmendibo/sherpa-src/src/sherpa/main.py
 
@@ -44,10 +44,8 @@ mpiexec --bind-to core --map-by core -n ${SLURM_NTASKS} python3 $MAINPY run \
         -o $OUTDIR \
         -T $NODE_TMPDIR \
         -A \
-        -B 4000 \
         -P datasets \
-        -C \
-        -m qmc
+        -C
 
 # Verify the exit status of the sherpa command
 if [ $? -ne 0 ]; then
