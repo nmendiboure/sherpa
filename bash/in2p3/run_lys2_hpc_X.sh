@@ -5,7 +5,7 @@
 #SBATCH --nodes=2
 #SBATCH --ntasks=81
 #SBATCH --cpus-per-task=1
-#SBATCH --mem-per-node=160G
+#SBATCH --mem=120G
 #SBATCH --time=1-00:00:00
 #SBATCH --partition=hpc
 
