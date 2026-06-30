@@ -1,15 +1,15 @@
 #!/bin/bash
-#SBATCH --job-name=genomatch_job
+#SBATCH --job-name=sherpa_job
 #SBATCH --output=output_%j.log
 #SBATCH --error=error_%j.log
 #SBATCH --nodes=1
-#SBATCH --ntasks=52
+#SBATCH --ntasks=45
 #SBATCH --cpus-per-task=1
-#SBATCH --mem=120G
-#SBATCH --time=3-00:00:00
+#SBATCH --mem=100
+#SBATCH --time=01-00:00:00
 #SBATCH --partition=htc
 
-YAML=/sps/lbmc/nmendibo/sherpa-src/yaml/X/Lys2-LY-X.yaml
+YAML=/sps/lbmc/nmendibo/sherpa-src/yaml/F/Lys2-LY-X.yaml
 FASTA=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2.fa
 KMERUS=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2_kmerus_k8_5000bp.npz
 OUTDIR=/sps/lbmc/nmendibo/sherpa-data/outputs/
@@ -19,17 +19,17 @@ export OMP_NUM_THREADS=1
 export MKL_NUM_THREADS=1
 export NUMEXPR_MAX_THREADS=1
 
-# Setup per-node TMPDIR
-NODE_TMPDIR=${TMPDIR:-/tmp}/genomatch_${SLURM_JOB_ID}
-mkdir -p $NODE_TMPDIR
+NODE_TMPDIR=${TMPDIR:-/tmp}/sherpa_${SLURM_JOB_ID}_${SHARD_ID}
+mkdir -p "$NODE_TMPDIR"
 
 CONDA_ROOT=/pbs/home/n/nmendiboure/miniforge3
-source $CONDA_ROOT/etc/profile.d/conda.sh
-conda activate genomatch_env
+source "$CONDA_ROOT/etc/profile.d/conda.sh"
+conda activate sherpa_env
 
 echo "Job started on $(hostname) at $(date)"
 echo "Running on ${SLURM_NTASKS} total tasks"
 echo "Using node TMPDIR: $NODE_TMPDIR"
+
 
 # Run with output to local TMPDIR
 mpiexec --bind-to core --map-by core -n ${SLURM_NTASKS} python3 $MAINPY run \
@@ -44,8 +44,9 @@ mpiexec --bind-to core --map-by core -n ${SLURM_NTASKS} python3 $MAINPY run \
         -C \
         -m qmc
 
+
 if [ $? -ne 0 ]; then
-    echo "genomatch run command failed. Exiting."
+    echo "[$(date)] Shard ${SHARD_ID} FAILED"
     exit 1
 fi
 
