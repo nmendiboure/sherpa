@@ -24,7 +24,7 @@ parameters:
   koff1_adj:  0.7
   koff1_clip_nt: 21
   koff2_l_min: [15, 18, 21, 24, 30, 40, 50, 60, 70, 80, 90, 100, 120, 150, 200]
-  koff2_hill_n: [1, 2, 3, 4, 5, 6]
+  koff2_hill_n: [0, 1, 2, 3, 4, 5, 6]
   reject_stringency_S: [1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.7, 3.0, 3.5, 4.0]
 
   # --- Presynaptic onset (gamma, min) ------------------------------------
