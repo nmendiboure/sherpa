@@ -46,9 +46,9 @@ parameters:
   cis_window: 100000
   hic_epsilon: 0.01
   kmer_spacing: 1
-  mm_gap_rad51: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+  mm_gap_rad51: [1, 2, 3, 4, 5, 6, 7, 8, 9]
   n_cells: 5000
-  dloop_min_size: [9, 15, 18, 21, 24, 27, 30, 36, 45, 57, 66, 72, 90, 120, 150, 240]
+  dloop_min_size: [9, 15, 18, 21, 24, 27, 36, 45, 60, 72, 90, 120, 150, 240]
   dloop_mean_spacing: 200
   reset_sc_level: 1
   seed_zero: 1999
