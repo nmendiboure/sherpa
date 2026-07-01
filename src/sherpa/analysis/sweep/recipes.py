@@ -52,12 +52,24 @@ def heatmaps(data: SweepData, x: str, y: str, metrics: List[str], outdir, *,
     return paths
 
 
+def _topn_overlay(data: SweepData, col: str, n: int, x: str, y: str, style: dict, label: str):
+    """The (x, y) of the n best-fitting sims by `col` (smallest distance) as an overlay dict,
+    or None if the column is absent (calibrate for that channel hasn't run)."""
+    if not n or col not in data.df.columns:
+        if n:
+            print(f"[sweep] top-n {col}: no scores in table (run calibrate first) — skipped")
+        return None
+    pts = data.df.dropna(subset=[col]).nsmallest(int(n), col)
+    return {"x": pts[x].to_numpy(), "y": pts[y].to_numpy(), "label": label, **style}
+
+
 def kon_koff1_report(data: SweepData, outdir, *, x: str = "r_on", y: str = "r_off1",
-                     fmt: str = "png") -> dict:
+                     top_n_dlc: int = 0, top_n_dle: int = 0, fmt: str = "png") -> dict:
     """Population-scale figures for the microhomology-sampling pair: prevalence (saturates)
     vs load (does not) vs recombination, plus the saturation/load dose-response curves. No
-    single point is marked (good fits are a region). A panel is skipped if its metric is
-    absent. Returns {name: path}."""
+    single point is marked (good fits are a region); instead `top_n_dlc`/`top_n_dle` overlay
+    the N best-fitting sims (by calibrate DLC/DLE distance) on every heatmap, in two colours.
+    A panel is skipped if its metric is absent. Returns {name: path}."""
     outdir = Path(outdir)
     outdir.mkdir(parents=True, exist_ok=True)
     data.require([x, y])
@@ -67,6 +79,15 @@ def kon_koff1_report(data: SweepData, outdir, *, x: str = "r_on", y: str = "r_of
     load_m = _pick(data, "global__dloop__count__per_cell__mean")
     recomb_m = _pick(data, "global__recomb__cellpos_rate__raw__rate",
                      "global__recomb__cellpos_rate__raw__logit")
+
+    # best-fit overlays: DLC = filled red dots, DLE = open cyan rings, so coincident points
+    # both stay visible (red dot inside the ring). Same overlay on all three heatmaps.
+    overlays = [ov for ov in (
+        _topn_overlay(data, "d_dlc", top_n_dlc, x, y,
+                      {"color": "#e6194B", "filled": True, "size": 24}, f"top-{top_n_dlc} DLC"),
+        _topn_overlay(data, "d_dle", top_n_dle, x, y,
+                      {"color": "#00e5ff", "filled": False, "size": 25, "lw": 1.7}, f"top-{top_n_dle} DLE"),
+    ) if ov is not None] or None
 
     out: dict = {}
 
@@ -78,7 +99,7 @@ def kon_koff1_report(data: SweepData, outdir, *, x: str = "r_on", y: str = "r_of
     if prevalence_m:
         out["prevalence"] = P.heatmap(
             data.df, x, y, prevalence_m, outdir / f"01_dloop_prevalence.{fmt}",
-            cmap=CMAP, vmin=0.0, vmax=1.0,
+            cmap=CMAP, vmin=0.0, vmax=1.0, overlays=overlays,
             title="D-loop prevalence (fraction of cells with ≥1)")
 
     # 2. load: mean D-loops PER CELL -> the population production; does NOT saturate, so it
@@ -86,13 +107,13 @@ def kon_koff1_report(data: SweepData, outdir, *, x: str = "r_on", y: str = "r_of
     if load_m:
         out["load"] = P.heatmap(
             data.df, x, y, load_m, outdir / f"02_dloop_load.{fmt}", cmap=CMAP, vmin=0.0,
-            title="D-loop load (mean D-loops per cell)")
+            overlays=overlays, title="D-loop load (mean D-loops per cell)")
 
     # 3. recombination: fraction of cells that recombine -> the population outcome (similar shape)
     if recomb_m:
         out["recomb"] = P.heatmap(
             data.df, x, y, recomb_m, outdir / f"03_recombination.{fmt}",
-            cmap=CMAP, vmin=0.0, vmax=1.0,
+            cmap=CMAP, vmin=0.0, vmax=1.0, overlays=overlays,
             title="recombination (fraction of cells)")
 
     # 4. THE saturation view: prevalence vs kon, one line per koff1. Each line rises then
