@@ -116,22 +116,36 @@ def kon_koff1_report(data: SweepData, outdir, *, x: str = "r_on", y: str = "r_of
             cmap=CMAP, vmin=0.0, vmax=1.0, overlays=overlays,
             title="recombination (fraction of cells)")
 
-    # 4. THE saturation view: prevalence vs kon, one line per koff1. Each line rises then
+    # 4. SPEED of the search: how long a cell takes to capture a homologous microhomology on
+    #    the donor. The emitted metric is an event MEDIAN in SIM STEPS; to_minutes rescales it
+    #    for the colourbar (t_min = t_steps * dt/60). If dt is unknown the raw-step metric is
+    #    plotted (the title says so).
+    mh_time_m  = _pick(data, "hom__dloop__time_microhomology__event__median",
+                       "global__dloop__time_microhomology__event__median")
+    if mh_time_m:
+        col = data.to_minutes(mh_time_m) or mh_time_m
+        unit = "min" if col != mh_time_m else "sim steps"
+        out["time_microhomology"] = P.heatmap(
+            data.df, x, y, col, outdir / f"04_time_to_microhomology.{fmt}", cmap=CMAP,
+            overlays=overlays, title=f"time to homologous microhomology (median, {unit})")
+
+    # 5. THE saturation view: prevalence vs kon, one line per koff1. Each line rises then
     #    FLATTENS toward 1 -- that plateau IS the saturation (all cells now make a D-loop);
     #    a higher koff1 needs a higher kon to reach it (the complementarity).
     if prevalence_m:
         out["saturation_curves"] = P.slice_1d(
-            data.df, x, prevalence_m, y, outdir / f"04_saturation_vs_kon.{fmt}",
+            data.df, x, prevalence_m, y, outdir / f"05_saturation_vs_kon.{fmt}",
             title="saturation: D-loop prevalence vs kon (one line per koff1)")
 
-    # 5. contrast: the LOAD vs kon keeps climbing (no plateau) -- production has no ceiling.
+    # 6. contrast: the LOAD vs kon keeps climbing (no plateau) -- production has no ceiling.
     if load_m:
         out["load_curves"] = P.slice_1d(
-            data.df, x, load_m, y, outdir / f"05_load_vs_kon.{fmt}",
+            data.df, x, load_m, y, outdir / f"06_load_vs_kon.{fmt}",
             title="load vs kon: no plateau (mean D-loops per cell keeps rising)")
 
     skipped = [n for n, m in [("prevalence", prevalence_m), ("load", load_m),
-                              ("recomb", recomb_m)] if m is None]
+                              ("recomb", recomb_m), ("time_microhomology", mh_time_m)]
+               if m is None]
     if skipped:
         print(f"[sweep] note: skipped panels with no matching metric: {skipped}")
     print(f"[sweep] wrote {len(out)} figures -> {outdir}")
