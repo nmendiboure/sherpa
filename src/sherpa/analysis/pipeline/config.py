@@ -69,7 +69,7 @@ class AnalysisConfig:
     #   the scores and the floor stay on one scale.
 
     # --- presentation (cosmetic: moves figures, never a score) ---
-    top_n: int = 16
+    top_n: int = 20
     # ^ number of best fits drawn in the calibrate overlay + per-sim grid (DLC and DLE both).
 
     # --- noise floor sampling (the floor VALUE is set by noise_quantile above) ---
@@ -77,7 +77,7 @@ class AnalysisConfig:
     nf_n_boot: int = 500   # replicate re-rolls per fit; higher = smoother floor at linear cost
 
     # --- 'good simulations' region (presentation: a ball around a perfect joint fit) ---
-    good_radius: float = 2.0
+    good_radius: float = 1.44
     # ^ a sim is "good" if its Euclidean distance to a perfect joint fit, in noise-floor units
     #   (sqrt((d_dlc/floor_dlc)^2 + (d_dle/floor_dle)^2)), is <= this. Good on BOTH without needing
     #   to be within the noise; illustrative only -- the noise-floor box stays the acceptance. r=2
