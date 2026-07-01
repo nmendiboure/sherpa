@@ -15,9 +15,10 @@ def plot_mean_with_sd_hours(
     sd_col: str = "sd",
     xlabel: str = "Time (hours)",
     ylabel: str = "Mean ± SD",
-    width: float = 8.0,
+    width: float = 7.0,
     height: float = 6.0,
     dpi: int = 300,
+    color: str = "blue",
 ) -> None:
     """
     Plot mean with SD error bars vs time (hours) and save as a clean PDF.
@@ -47,10 +48,12 @@ def plot_mean_with_sd_hours(
         fmt="o-",
         capsize=3,
         elinewidth=1,
-        markersize=4,
+        markersize=6,
         linewidth=1.5,
+        color=color,
+        ecolor="black",
+        capthick=1,
     )
-
     ax.set_title(title)
     ax.set_xlabel(xlabel)
     ax.set_ylabel(ylabel)
@@ -66,9 +69,20 @@ def plot_mean_with_sd_hours(
     plt.close(fig)
 
 if __name__ == "__main__":
+    # DLC
     plot_mean_with_sd_hours(
-        "../test_data/dle/dle_3.tsv",
-        "dle_3.pdf",
-        title="DLE (mean ± SD)",
-        ylabel="DLE (a.u.)",
+        "/home/adminico/Documents/projects-src/sherpa/test_data/dlc/DLC_WT_LYS2_only_2kb(LY)_AP_SEM.tsv",
+        "DLC_WT_LYS2_only_2kb(LY)_AP_SEM.pdf",
+        title="DLC (mean ± SEM)",
+        ylabel="Proportion of D-loop (%)",
+        color="blue",
+    )
+
+    # DLE
+    plot_mean_with_sd_hours(
+        "/home/adminico/Documents/projects-src/sherpa/test_data/dle/DLE_WT_LYS2_only_2kb(LY)_AP_SEM.tsv",
+        "DLE_WT_LYS2_only_2kb(LY)_AP_SEM.pdf",
+        title="DLE (mean ± SEM)",
+        ylabel="Extended D-loops (%)",
+        color="green"
     )
