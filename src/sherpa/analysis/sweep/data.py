@@ -49,15 +49,24 @@ def _metrics_table(batch_dir, sim_dirs, df_params, changing, filament, donors,
 
 
 def _read_scores(analysis_dir, donor) -> Optional[pd.DataFrame]:
-    """calibrate's per-uid distances to WT (d_dlc, d_dle) for one donor, if it ran."""
+    """calibrate's per-uid distances to WT for one donor (d_dlc and/or d_dle), whichever ran.
+    Tolerant: DLC-only or DLE-only calibrate runs still return their column."""
     cal = Path(analysis_dir) / "calibrate"
-    p_dlc, p_dle = cal / f"dlc_scores_{donor}.tsv", cal / f"dle_scores_{donor}.tsv"
-    if not (p_dlc.is_file() and p_dle.is_file()):
+    frames = []
+    p_dlc = cal / f"dlc_scores_{donor}.tsv"
+    if p_dlc.is_file():
+        a = pd.read_csv(p_dlc, sep="\t", dtype={"uid": str})
+        frames.append(a[["uid", "d_dlc"] + (["crosslinker"] if "crosslinker" in a.columns else [])])
+    p_dle = cal / f"dle_scores_{donor}.tsv"
+    if p_dle.is_file():
+        b = pd.read_csv(p_dle, sep="\t", dtype={"uid": str})
+        frames.append(b[["uid", "d_dle"]])
+    if not frames:
         return None
-    a = pd.read_csv(p_dlc, sep="\t", dtype={"uid": str})
-    b = pd.read_csv(p_dle, sep="\t", dtype={"uid": str})
-    cols_a = ["uid", "d_dlc"] + (["crosslinker"] if "crosslinker" in a.columns else [])
-    return a[cols_a].merge(b[["uid", "d_dle"]], on="uid", how="outer")
+    out = frames[0]
+    for f in frames[1:]:
+        out = out.merge(f, on="uid", how="outer")
+    return out
 
 
 @dataclass

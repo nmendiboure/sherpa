@@ -113,12 +113,17 @@ def heatmap(df: pd.DataFrame, x: str, y: str, metric: str, path, *,
             center: Optional[float] = None, log_color: bool = False,
             vmin: Optional[float] = None, vmax: Optional[float] = None,
             iso_occupancy: Optional[Sequence[float]] = None,
-            mark: Optional[Sequence[tuple]] = None, agg: str = "median",
+            mark: Optional[Sequence[tuple]] = None,
+            overlays: Optional[Sequence[dict]] = None, agg: str = "median",
             square: bool = True, title: Optional[str] = None) -> Path:
     """One metric over the (x, y) grid. Diverging + `center` for signed metrics; a list of
     theta values in `iso_occupancy` overlays the saturation contours; `mark` = [(x,y,label)].
     Pass vmin/vmax to pin the colour scale (so several maps SHARE one colourbar); square keeps
-    the plot box 1:1 regardless of the axis ranges."""
+    the plot box 1:1 regardless of the axis ranges.
+
+    `overlays` = list of point-sets drawn on top, each a dict {x, y, color, label, marker='o',
+    filled=True, size, lw}. Draw a filled set AND an open (filled=False) set so coincident
+    points stay both visible -- the filled dot sits inside the open ring."""
     F.apply_style()
     g = df[[x, y, metric]].dropna(subset=[x, y])
     piv = g.pivot_table(index=y, columns=x, values=metric, aggfunc=agg).sort_index().sort_index(axis=1)
@@ -153,6 +158,16 @@ def heatmap(df: pd.DataFrame, x: str, y: str, metric: str, path, *,
                    edgecolor="k", linewidth=0.9, zorder=5)
         ax.annotate(mlab, (mx, my), textcoords="offset points", xytext=(6, 4),
                     fontsize=6, color="k", zorder=5)
+    for ov in (overlays or []):
+        filled = ov.get("filled", True)
+        ax.scatter(ov["x"], ov["y"], s=ov.get("size", 26), marker=ov.get("marker", "o"),
+                   facecolors=(ov["color"] if filled else "none"),
+                   edgecolors=("white" if filled else ov["color"]),
+                   linewidths=ov.get("lw", 0.7 if filled else 1.6),
+                   label=ov.get("label"), zorder=6, alpha=0.95)
+    if any(ov.get("label") for ov in (overlays or [])):
+        ax.legend(loc="upper left", fontsize=6, frameon=True, facecolor="white",
+                  framealpha=0.75, edgecolor="0.7", handletextpad=0.3)
     ax.set_xlabel(_lab(x))
     ax.set_ylabel(_lab(y))
     ax.set_title(title or _ml(metric), fontsize=9)

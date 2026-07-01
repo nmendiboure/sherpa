@@ -38,6 +38,10 @@ def main(argv=None) -> int:
     ap.add_argument("-m", "--metric", action="append", default=[],
                     help="metric column to plot (repeatable; default: headline set)")
     ap.add_argument("--iso", action="store_true", help="overlay occupancy θ contours (on/off pairs)")
+    ap.add_argument("--top-n-dlc", type=int, default=0,
+                    help="overlay the N best DLC fits (calibrate) on the recipe heatmaps")
+    ap.add_argument("--top-n-dle", type=int, default=0,
+                    help="overlay the N best DLE fits (calibrate) on the recipe heatmaps")
     ap.add_argument("--donor", action="append", default=None, help="restrict donors (default: all)")
     ap.add_argument("-t", "--threads", type=int, default=8, help="worker processes if the table is built")
     ap.add_argument("--recompute", action="store_true", help="rebuild the metric table, ignore cache")
@@ -60,7 +64,8 @@ def main(argv=None) -> int:
     out = Path(args.out) if args.out else (data.batch_dir / "analysis" / "sweep")
 
     if args.recipe:
-        RECIPES[args.recipe](data, out, fmt=args.fmt)
+        RECIPES[args.recipe](data, out, fmt=args.fmt,
+                             top_n_dlc=args.top_n_dlc, top_n_dle=args.top_n_dle)
         return 0
 
     if args.x and args.y:
