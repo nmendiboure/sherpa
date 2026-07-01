@@ -55,7 +55,7 @@ class AnalysisConfig:
     #   importances are greyed out rather than reported. Half-the-variance is the honest line.
 
     # --- calibrate stage: DLC scoring (DLE is intentionally knob-free -> Wasserstein only) ---
-    allowed_xc: Optional[Sequence[int]] = (500,)
+    allowed_xc: Optional[Sequence[int]] = (250, 500,)
     # ^ restrict which crosslinker densities the DLC argmin may pick, intersected with whatever
     #   the aggregation baked into the npz (can only SUBSET, never add -> re-aggregate to add one).
     #   None => use every stored xc. e.g. (400, 500, 600) pins the density to the literature band

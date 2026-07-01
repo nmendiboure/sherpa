@@ -85,6 +85,7 @@ class SweepData:
     analysis_dir: Path
     scored: bool = False
     derived: List[str] = field(default_factory=list)
+    dt_seconds: Optional[float] = None   # integration step (s); event times are in STEPS
 
     # ---- construction -----------------------------------------------------
     @classmethod
@@ -92,6 +93,7 @@ class SweepData:
              n_threads: int = 8, recompute: bool = False,
              with_scores: bool = True) -> "SweepData":
         sim_dirs, dfp, fil, batch_donors, n_cells, _ntp = io_batch.resolve_sim_dirs(batch_dir)
+        dt_seconds = float(dfp["dt"].iloc[0]) if ("dt" in dfp.columns and len(dfp)) else None
         donors = list(donors) if donors else list(batch_donors)
         changing = io_batch.changing_params(dfp)
         df = _metrics_table(batch_dir, sim_dirs, dfp, changing, fil, donors,
@@ -108,7 +110,7 @@ class SweepData:
                 scored = True
         return cls(df=df, changing=changing, filament=fil, donors=donors,
                    n_cells=int(n_cells), batch_dir=Path(batch_dir),
-                   analysis_dir=analysis_dir, scored=scored)
+                   analysis_dir=analysis_dir, scored=scored, dt_seconds=dt_seconds)
 
     # ---- derived columns (return the column name, chainable) --------------
     def ratio(self, num: str, den: str, name: Optional[str] = None) -> str:
@@ -129,6 +131,17 @@ class SweepData:
         """on+off = 1/relaxation-time: the absolute-speed axis orthogonal to occupancy.
         Colouring a theta-collapse by this exposes any kinetic (non-equilibrium) control."""
         self.df[name] = self.df[on] + self.df[off]
+        self.derived.append(name)
+        return name
+
+    def to_minutes(self, metric: str, name: Optional[str] = None) -> Optional[str]:
+        """Rescale a STEP-unit time metric to minutes (t_min = t_steps * dt/60) as a derived
+        column; returns its name, or None if dt is unknown or the metric is absent (so the
+        caller can fall back to plotting the raw-step metric)."""
+        if metric not in self.df.columns or self.dt_seconds is None:
+            return None
+        name = name or f"{metric}__min"
+        self.df[name] = self.df[metric] * (self.dt_seconds / 60.0)
         self.derived.append(name)
         return name
 
