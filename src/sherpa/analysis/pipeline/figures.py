@@ -24,6 +24,8 @@ import matplotlib
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 
+from sherpa.analysis.pipeline.metrics import pretty_label
+
 # one place for every colour + style choice
 PALETTE = {"dlc": "#2c7fb8", "dle": "#c0392b", "wt": "#1a1a1a", "good": "#e67e22",
            "accept": "#27ae60", "muted": "#b9b9b9", "stiff": "#c0392b", "sloppy": "#b9b9b9"}
@@ -68,7 +70,7 @@ def main_effects(effects: Mapping, params: Sequence[str], targets: Sequence[str]
             if i == 0:
                 a.set_title(p, fontsize=8)
             if j == 0:
-                a.set_ylabel(t[:18], fontsize=7)
+                a.set_ylabel(pretty_label(t), fontsize=7)
             a.tick_params(labelsize=6)
     fig.suptitle("Main effects: median observable vs each parameter level (model-free, bootstrap band)", fontsize=10)
     return _save(fig, path)
@@ -92,8 +94,8 @@ def importance_panel(imp: pd.DataFrame, path) -> Path:
     im1 = ax[1].imshow(imps.values, cmap="viridis", vmin=0, aspect="auto")
     ax[1].set_title("RF importance (magnitude)")
     for a, im in ((ax[0], im0), (ax[1], im1)):
-        a.set_xticks(range(len(params))); a.set_xticklabels(params, rotation=90, fontsize=7)
-        a.set_yticks(range(len(targets))); a.set_yticklabels([t[:22] for t in targets], fontsize=7)
+        a.set_xticks(range(len(params))); a.set_xticklabels(params, rotation=90, fontsize=8)
+        a.set_yticks(range(len(targets))); a.set_yticklabels([pretty_label(t) for t in targets], fontsize=9)
         fig.colorbar(im, ax=a, fraction=0.046, pad=0.04)
         for i, ok in enumerate(trusted.values):       # hatch untrusted rows
             if not bool(ok):
