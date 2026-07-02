@@ -1192,6 +1192,7 @@ def plot_inter_donors_ratio(
         n_cells: int,
         n_hours: int | None = None,
         start_at: float = 1.,
+        auto_orient: bool = True,
         # --- smoothing controls ---
         min_denom_quantile: float = 0.02,   # mask denominator below this quantile of its positive values
         smooth_window: int = 11,            # rolling-median window (odd; 1 = off)
@@ -1217,12 +1218,17 @@ def plot_inter_donors_ratio(
     if n_tp == 0:
         return
 
-    # ---- 1. Max donor on numerator ----
-    mean1 = np.nanmean(arr1) if np.isfinite(arr1).any() else 0.0
-    mean2 = np.nanmean(arr2) if np.isfinite(arr2).any() else 0.0
-    if mean2 > mean1:
-        arr1, arr2 = arr2, arr1
-        donor1, donor2 = donor2, donor1
+    # ---- 1. Numerator orientation ----
+    #   By default the higher-mean donor is placed on the numerator so the ratio
+    #   reads >= 1 ("preference"). When auto_orient is False the caller has fixed
+    #   the orientation explicitly (donor1 = numerator, donor2 = denominator) --
+    #   e.g. a `donor_ratios` entry from the YAML -- so we leave it untouched.
+    if auto_orient:
+        mean1 = np.nanmean(arr1) if np.isfinite(arr1).any() else 0.0
+        mean2 = np.nanmean(arr2) if np.isfinite(arr2).any() else 0.0
+        if mean2 > mean1:
+            arr1, arr2 = arr2, arr1
+            donor1, donor2 = donor2, donor1
 
     # ---- 2. Data-driven denominator threshold ----
     #
