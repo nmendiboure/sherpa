@@ -115,7 +115,7 @@ class BehaviourStage(Stage):
         seed = ctx.cfg.stage_seed(self.index)
         it = S.importance_table(df, ctx.changing, targets, ctx.cfg, seed=seed)
         it.to_csv(d / "importance_table.tsv", sep="\t", index=False)
-        F.importance_panel(it, d / "importance_panels.png")
+        F.importance_panel(it, d / "importance_panels.pdf")
         F.main_effects(S.main_effects(df, ctx.changing, targets, seed=seed),
                        ctx.changing, targets, d / "main_effects.pdf")
         if ctx.cfg.explain and len(it):                       # opt-in SHAP + 2-way PDP deep-dives
@@ -191,12 +191,12 @@ class CalibrateStage(Stage):
                 dle_labels.append(f"{str(r['uid'])[:6]}  d={r['d_dle']:.3f}")
         if dlc_curves:
             raw_under = dlc_raw if k > 0 else None         # underlay the raw curve only when smoothing is on
-            F.bestfit_overlay(dlc_curves, ctx.exp_dlc, d / f"bestfit_dlc_{donor}.png", channel="DLC")
-            F.bestfit_grid(dlc_curves, ctx.exp_dlc, d / f"bestfit_dlc_grid_{donor}.png",
+            F.bestfit_overlay(dlc_curves, ctx.exp_dlc, d / f"bestfit_dlc_{donor}.pdf", channel="DLC")
+            F.bestfit_grid(dlc_curves, ctx.exp_dlc, d / f"bestfit_dlc_grid_{donor}.pdf",
                            channel="DLC", labels=dlc_labels, raw_curves=raw_under)
         if dle_curves:
-            F.bestfit_overlay(dle_curves, ctx.exp_dle, d / f"bestfit_dle_{donor}.png", channel="DLE")
-            F.bestfit_grid(dle_curves, ctx.exp_dle, d / f"bestfit_dle_grid_{donor}.png",
+            F.bestfit_overlay(dle_curves, ctx.exp_dle, d / f"bestfit_dle_{donor}.pdf", channel="DLE")
+            F.bestfit_grid(dle_curves, ctx.exp_dle, d / f"bestfit_dle_grid_{donor}.pdf",
                            channel="DLE", labels=dle_labels)
 
 
@@ -250,7 +250,7 @@ class NoiseFloorStage(Stage):
             floors[obj] = float(np.quantile(pool, q))
             nsamp[obj] = int(pool.size)
             panels[obj] = {"samples": pool, "observed": observed_best[obj], "floor": floors[obj]}
-        F.noise_floor(panels, d / "noise_floor.png", quantile=q)
+        F.noise_floor(panels, d / "noise_floor.pdf", quantile=q)
         pd.DataFrame([{"objective": o, "floor": floors[o], "quantile": q,
                        "n_fits": len(pools[o]), "n_samples": nsamp[o]} for o in floors],
                      columns=["objective", "floor", "quantile", "n_fits", "n_samples"]
@@ -337,8 +337,8 @@ class JointFitStage(Stage):
             m["d_ideal"] = np.sqrt((m["d_dlc"] / f_dlc) ** 2 + (m["d_dle"] / f_dle) ** 2)
             m["in_good"] = m["d_ideal"] <= r
             m.to_csv(d / f"pareto_{donor}.tsv", sep="\t", index=False)
-            F.pareto(m, f_dlc, f_dle, d / f"pareto_{donor}.png")
-            F.good_region(m, f_dlc, f_dle, r, d / f"good_region_{donor}.png")
+            F.pareto(m, f_dlc, f_dle, d / f"pareto_{donor}.pdf")
+            F.good_region(m, f_dlc, f_dle, r, d / f"good_region_{donor}.pdf")
             # The DLC-vs-DLE parameter-preference figure lives in the posterior stage (the
             # principled, floor-based version); jointfit stays purely in distance space.
             n_box_total += int(m["in_box"].sum())
@@ -394,7 +394,7 @@ def _emit_posterior(ctx, d, tag, donor, accepted, grids, logp, lo, hi, seed):
     ent = S.abc_entropy(accepted, grids, ctx.changing)
     spec = S.sloppy_spectrum(accepted, ctx.changing, logp, lo, hi, seed=seed)  # PCA of THIS ensemble
     ent.to_csv(d / f"posterior_{tag}_{donor}.tsv", sep="\t", index=False)
-    F.identifiability(ent, spec, d / f"identifiability_{tag}_{donor}.png",
+    F.identifiability(ent, spec, d / f"identifiability_{tag}_{donor}.pdf",
                       concordance=_concordance(ent, spec, ctx.changing))
     return ent
 
@@ -456,7 +456,7 @@ class PosteriorStage(Stage):
                 for r in rows:
                     r["gap"] = abs(r["dlc_pos"] - r["dle_pos"])
                 rows.sort(key=lambda r: r["gap"], reverse=True)
-                F.preferences_slopegraph(rows, d / f"dlc_vs_dle_preference_{donor}.png",
+                F.preferences_slopegraph(rows, d / f"dlc_vs_dle_preference_{donor}.pdf",
                                          top_k=len(ctx.changing))
         return StageResult("ABC accepted — " + " · ".join(f"{k}:{v}" for k, v in summary.items()),
                            {f"n_accept_{k}": v for k, v in summary.items()})
