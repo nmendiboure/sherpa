@@ -34,15 +34,17 @@ from sherpa.analysis.io.mapreduce import stream_map_reduce
 from sherpa.analysis.pipeline import metrics as M
 from sherpa.analysis.pipeline import figures as F
 
-# the four synaptic-rejection knobs of this batch + the response
+# the four synaptic-rejection knobs of this batch + the two responses
 REJECT_PARAMS = ("koff1_adj", "koff1_clip_nt", "mm_gap_rad51", "dloop_min_size")
-HET_METRIC = "het__dloop__cellpos_rate__raw__rate"
+HET_METRIC = "het__dloop__cellpos_rate__raw__rate"                 # bad interaction, minimise
+RECOMB_LYS2_METRIC = "donor__LYS2__recomb__cellpos_rate__raw__rate"  # good outcome, on the true donor
 LABELS = {
     "koff1_adj": "koff1_adj  (length-stabilisation; 1 = off)",
     "koff1_clip_nt": "koff1_clip_nt  (matched nt to the koff1 floor)",
     "mm_gap_rad51": "mm_gap_rad51  (min. nt between tolerated mismatches)",
     "dloop_min_size": "dloop_min_size  (min. matched nt to nucleate a D-loop)",
     HET_METRIC: "heterologous D-loop rate (fraction of cells)",
+    RECOMB_LYS2_METRIC: "recombination on Lys2 donor (fraction of cells)",
 }
 
 
@@ -134,12 +136,25 @@ def make_figures(df, outdir, *, fmt="png"):
     outdir = Path(outdir)
     outdir.mkdir(parents=True, exist_ok=True)
     params = [p for p in REJECT_PARAMS if p in df.columns]
-    if HET_METRIC not in df.columns:
-        print(f"[sweep] no heterologous D-loop rate metric ({HET_METRIC}) — nothing to do")
-        return {}
-    out = {"pairwise": pairwise_grid(
-        df, params, HET_METRIC, outdir / f"02_pairwise_power.{fmt}",
-        title="Pairwise discriminatory power: het leakage over parameter pairs")}
+    out = {}
+
+    # bad interactions: heterologous D-loop leakage (magma_r -> high leakage reads dark)
+    if HET_METRIC in df.columns:
+        out["het_leakage"] = pairwise_grid(
+            df, params, HET_METRIC, outdir / f"pairwise_het_leakage.{fmt}", cmap="magma_r",
+            title="Pairwise: heterologous D-loop leakage (bad interactions)")
+    else:
+        print(f"[sweep] no {HET_METRIC} — skipping het-leakage map")
+
+    # good outcome: recombination success ON the true Lys2 donor (NOT overall recomb, which
+    # also counts heterologous events). viridis -> high success reads bright.
+    if RECOMB_LYS2_METRIC in df.columns:
+        out["recomb_lys2"] = pairwise_grid(
+            df, params, RECOMB_LYS2_METRIC, outdir / f"pairwise_recomb_lys2.{fmt}", cmap="viridis",
+            title="Pairwise: recombination success on the Lys2 donor")
+    else:
+        print(f"[sweep] no {RECOMB_LYS2_METRIC} — skipping recomb-on-Lys2 map")
+
     print(f"[sweep] wrote {len(out)} figures -> {outdir}")
     return out
 
