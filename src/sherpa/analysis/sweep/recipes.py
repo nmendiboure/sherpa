@@ -1,6 +1,10 @@
-"""Named sweep studies -- the thin, opinionated layer that turns generic drawers into a
+"""Named sweep studies -- the thin, opinionated layer that turns the generic drawers into a
 specific biological figure set. One function per study; each just picks columns and calls
-sweep.plots. Add a new parameter pair's story here without touching data/ or plots/.
+sweep.plots, then registers itself in RECIPES at the bottom.
+
+Adding a sweep on a new parameter pair = write one `<name>_report(data, outdir, *,
+top_n_dlc=0, top_n_dle=0, fmt="png") -> dict` function here and add one line to RECIPES.
+Nothing in data/ or plots/ needs to change: they are already parameter-agnostic.
 
   kon_koff1_report  the microhomology-sampling study (r_on x r_off1). kon/koff1 form and
                     release the nascent microhomology contact, so this pair sets how the
@@ -13,17 +17,15 @@ sweep.plots. Add a new parameter pair's story here without touching data/ or plo
                                        population over-produces D-loops at extreme kon/koff1)
                       3. recomb     -- fraction of cells that recombine (the population outcome)
                     No single point is marked: good fits form a REGION, not one θ, so a lone
-                    star would mislead. Downstream/selectivity readouts belong to other sweeps.
+                    star would mislead.
 """
 from __future__ import annotations
 
 from pathlib import Path
-from typing import List, Optional
+from typing import Optional
 
 from sherpa.analysis.sweep import plots as P
 from sherpa.analysis.sweep.data import SweepData
-
-ISO_THETA = (0.25, 0.5, 0.75)   # occupancy contours for the GENERIC --iso mode (opt-in only)
 
 
 def _pick(data: SweepData, *candidates: str) -> Optional[str]:
@@ -32,24 +34,6 @@ def _pick(data: SweepData, *candidates: str) -> Optional[str]:
         if c in data.df.columns:
             return c
     return None
-
-
-def heatmaps(data: SweepData, x: str, y: str, metrics: List[str], outdir, *,
-             iso: bool = False, fmt: str = "png") -> List[Path]:
-    """Generic: one heatmap per metric over (x, y). `iso` overlays occupancy contours."""
-    outdir = Path(outdir)
-    data.require([x, y])
-    data.require(metrics)
-    on_off = iso and data.is_log(x) and data.is_log(y)
-    paths = []
-    for m in metrics:
-        signed = m.endswith("__logit")           # logit is centred at 0
-        paths.append(P.heatmap(
-            data.df, x, y, m, outdir / f"heatmap__{m}.{fmt}",
-            log_x=data.is_log(x), log_y=data.is_log(y),
-            center=0.0 if signed else None, cmap="RdBu_r" if signed else "viridis",
-            iso_occupancy=ISO_THETA if on_off else None))
-    return paths
 
 
 def _topn_overlay(data: SweepData, col: str, n: int, x: str, y: str, style: dict, label: str):
@@ -150,3 +134,10 @@ def kon_koff1_report(data: SweepData, outdir, *, x: str = "r_on", y: str = "r_of
         print(f"[sweep] note: skipped panels with no matching metric: {skipped}")
     print(f"[sweep] wrote {len(out)} figures -> {outdir}")
     return out
+
+
+# ---- registry: the CLI (--recipe NAME) dispatches through this ------------------------
+# Add a sweep = write a *_report function above, then add one line here.
+RECIPES = {
+    "kon_koff1": kon_koff1_report,
+}

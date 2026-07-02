@@ -1,11 +1,11 @@
 """Load a parameter-sweep batch into ONE tidy table (params x metrics), reusing the
 analysis pipeline's own reducers so a sweep can never drift from the calibration run.
 
-A "sweep" here is any batch where a handful of design parameters vary on a grid --
-kon/koff1 today, r_dext/r_off2 or r_recomb/... tomorrow. This module answers exactly
-one question: "give me a DataFrame with one row per sim, columns = the varying params +
-every scalar metric (+ the DLC/DLE fit distances if calibrate has run)". Nothing else --
-all drawing lives in sweep.plots, every named study in sweep.recipes.
+A "sweep" here is a batch where a couple of design parameters vary on a grid (kon/koff1).
+This module answers exactly one question: "give me a DataFrame with one row per sim,
+columns = the varying params + every scalar metric (+ the DLC/DLE fit distances if
+calibrate has run)". Nothing else -- all drawing lives in sweep.plots, the study in
+sweep.recipes.
 
 The metric math is NOT re-implemented here: we call the same M.reduce_metrics the
 behaviour stage streams, and if that stage already ran we just read its cached
@@ -17,10 +17,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional, Sequence
 
-import numpy as np
 import pandas as pd
 
-import sherpa.utils as utils
 import sherpa.analysis.io.batch as io_batch
 from sherpa.analysis.io.mapreduce import stream_map_reduce
 from sherpa.analysis.pipeline import metrics as M
@@ -112,28 +110,7 @@ class SweepData:
                    n_cells=int(n_cells), batch_dir=Path(batch_dir),
                    analysis_dir=analysis_dir, scored=scored, dt_seconds=dt_seconds)
 
-    # ---- derived columns (return the column name, chainable) --------------
-    def ratio(self, num: str, den: str, name: Optional[str] = None) -> str:
-        """num/den (e.g. kon/koff1). The iso-contours of a rate pair live on this axis."""
-        name = name or f"{num}_over_{den}"
-        self.df[name] = self.df[num] / self.df[den].replace(0, np.nan)
-        self.derived.append(name)
-        return name
-
-    def occupancy(self, on: str, off: str, name: str = "occupancy") -> str:
-        """Two-state duty cycle theta = on/(on+off): the filament-saturation axis."""
-        s = self.df[on] + self.df[off]
-        self.df[name] = self.df[on] / s.replace(0, np.nan)
-        self.derived.append(name)
-        return name
-
-    def turnover(self, on: str, off: str, name: str = "turnover") -> str:
-        """on+off = 1/relaxation-time: the absolute-speed axis orthogonal to occupancy.
-        Colouring a theta-collapse by this exposes any kinetic (non-equilibrium) control."""
-        self.df[name] = self.df[on] + self.df[off]
-        self.derived.append(name)
-        return name
-
+    # ---- derived columns (return the column name) -------------------------
     def to_minutes(self, metric: str, name: Optional[str] = None) -> Optional[str]:
         """Rescale a STEP-unit time metric to minutes (t_min = t_steps * dt/60) as a derived
         column; returns its name, or None if dt is unknown or the metric is absent (so the
@@ -146,9 +123,6 @@ class SweepData:
         return name
 
     # ---- introspection ----------------------------------------------------
-    def is_log(self, param: str) -> bool:
-        return param in utils.LOG_PARAMS
-
     def metrics(self) -> List[str]:
         """Every column that is a metric (not a param, derived axis, or bookkeeping)."""
         skip = _META | set(self.changing) | set(self.derived)
