@@ -116,4 +116,4 @@ def make_sobol_vs_random_full_fig(
     plt.close(fig)
 
 if __name__ == "__main__":
-    make_sobol_vs_random_full_fig(n=500, save=True, show=True)
+    make_sobol_vs_random_full_fig(n=256, save=True, show=True)
