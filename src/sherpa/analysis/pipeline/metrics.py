@@ -80,6 +80,27 @@ KEY_METRICS_FAMILIES = {
 # Naming helpers
 # ---------------------------------------------------------------------
 
+# metric key -> its family label (the human name already lives in KEY_METRICS_FAMILIES)
+_METRIC_FAMILY = {m: fam for fam, members in KEY_METRICS_FAMILIES.items() for m in members}
+
+
+def pretty_label(metric: str) -> str:
+    """Human-readable label for a metric key, for figure axes. Uses the family name from
+    KEY_METRICS_FAMILIES (so two distinct metrics never truncate to the same string, e.g.
+    ...cellpos_rate__raw__logit vs ...cellpos_frac_hom__cond_dloop__rate) plus a hom/het
+    scope tag when the homology contrast is the point. Falls back to a parsed form of the
+    5-field convention for any metric outside the curated set."""
+    scope = str(metric).split("__", 1)[0]
+    tag = f" ({scope})" if scope in ("hom", "het") else ""
+    fam = _METRIC_FAMILY.get(metric)
+    if fam is not None:
+        return fam.capitalize() + tag
+    parts = str(metric).split("__")            # <scope>__<observable>__<quantity>__<cond>__<stat>
+    if len(parts) >= 5:
+        return f"{parts[1]} {parts[2].replace('_', ' ')} ({parts[4]}){tag}"
+    return str(metric)
+
+
 def _sanitize_token(x: str) -> str:
     x = str(x).replace("/", "_").replace(" ", "_")
     x = re.sub(r"[^A-Za-z0-9_\-]+", "_", x)
