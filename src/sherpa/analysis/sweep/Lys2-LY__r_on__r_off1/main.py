@@ -237,16 +237,16 @@ def make_figures(df, outdir, *, dt_seconds, x="r_on", y="r_off1",
     CMAP = "viridis"
     # 1. prevalence: can a cell make a D-loop at all -> saturates to ~1 (the baseline)
     if prevalence_m:
-        out["prevalence"] = heatmap(df, x, y, prevalence_m, outdir / f"01_dloop_prevalence.{fmt}",
+        out["prevalence"] = heatmap(df, x, y, prevalence_m, outdir / f"dloop_prevalence.{fmt}",
                                     cmap=CMAP, vmin=0.0, vmax=1.0, overlays=overlays,
                                     title="D-loop prevalence (fraction of cells with ≥1)")
     # 2. load: mean D-loops per cell -> does NOT saturate; the over-production readout
     if load_m:
-        out["load"] = heatmap(df, x, y, load_m, outdir / f"02_dloop_load.{fmt}", cmap=CMAP,
+        out["load"] = heatmap(df, x, y, load_m, outdir / f"dloop_load.{fmt}", cmap=CMAP,
                               vmin=0.0, overlays=overlays, title="D-loop load (mean D-loops per cell)")
     # 3. recombination: fraction of cells that recombine (the population outcome)
     if recomb_m:
-        out["recomb"] = heatmap(df, x, y, recomb_m, outdir / f"03_recombination.{fmt}", cmap=CMAP,
+        out["recomb"] = heatmap(df, x, y, recomb_m, outdir / f"recombination.{fmt}", cmap=CMAP,
                                 vmin=0.0, vmax=1.0, overlays=overlays,
                                 title="recombination (fraction of cells)")
     # 4. speed: time to a homologous microhomology (event median in SIM STEPS -> minutes if dt known)
@@ -256,16 +256,16 @@ def make_figures(df, outdir, *, dt_seconds, x="r_on", y="r_off1",
             col = f"{mh_time_m}__min"
             df[col] = df[mh_time_m] * (dt_seconds / 60.0)
             unit = "min"
-        out["time_microhomology"] = heatmap(df, x, y, col, outdir / f"04_time_to_microhomology.{fmt}",
+        out["time_microhomology"] = heatmap(df, x, y, col, outdir / f"time_to_microhomology.{fmt}",
                                             cmap=CMAP, overlays=overlays,
                                             title=f"time to homologous microhomology (median, {unit})")
     # 5. THE saturation view: prevalence vs kon, one line per koff1 (each rises then plateaus at 1)
     if prevalence_m:
-        out["saturation_curves"] = slice_1d(df, x, prevalence_m, y, outdir / f"05_saturation_vs_kon.{fmt}",
+        out["saturation_curves"] = slice_1d(df, x, prevalence_m, y, outdir / f"saturation_vs_kon.{fmt}",
                                             title="saturation: D-loop prevalence vs kon (one line per koff1)")
     # 6. contrast: load vs kon keeps climbing (no plateau)
     if load_m:
-        out["load_curves"] = slice_1d(df, x, load_m, y, outdir / f"06_load_vs_kon.{fmt}",
+        out["load_curves"] = slice_1d(df, x, load_m, y, outdir / f"load_vs_kon.{fmt}",
                                       title="load vs kon: no plateau (mean D-loops per cell keeps rising)")
 
     skipped = [n for n, m in [("prevalence", prevalence_m), ("load", load_m),

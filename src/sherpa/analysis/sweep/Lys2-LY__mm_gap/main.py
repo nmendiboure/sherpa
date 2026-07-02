@@ -137,7 +137,7 @@ def make_figures(df, outdir, *, dt_seconds, fmt="png"):
         out["finding"] = line_1d(
             df, X, [{"col": hom_dl, "label": "homologous (Lys2)", "color": HOM_COLOR},
                     {"col": het_dl, "label": "heterologous (off-target)", "color": HET_COLOR}],
-            outdir / f"01_donor_finding.{fmt}", percent=True, ylabel="cells forming a D-loop",
+            outdir / f"donor_finding.{fmt}", percent=True, ylabel="cells forming a D-loop",
             title="Donor finding: homologous vs heterologous partner")
 
     # 2. speed: median time to first microhomology + to recombination. Event times are in SIM
@@ -156,7 +156,7 @@ def make_figures(df, outdir, *, dt_seconds, fmt="png"):
             col = m
         speed.append({"col": col, "label": label, "color": color})
     if speed:
-        out["speed"] = line_1d(df, X, speed, outdir / f"02_speed.{fmt}",
+        out["speed"] = line_1d(df, X, speed, outdir / f"speed.{fmt}",
                                ylabel=f"median time ({unit})", title="Speed of the search (median time)")
 
     # 3. fidelity: fraction of D-loop events on the true homolog. 0 at mm_gap=0 -> ~1 once
@@ -165,7 +165,7 @@ def make_figures(df, outdir, *, dt_seconds, fmt="png"):
                    "global__dloop__cellpos_frac_hom__cond_dloop__rate")
     if frac_m:
         out["fidelity"] = line_1d(df, X, [{"col": frac_m, "color": HOM_COLOR}],
-                                  outdir / f"03_fidelity.{fmt}", percent=True,
+                                  outdir / f"fidelity.{fmt}", percent=True,
                                   ylabel="D-loops on the true homolog",
                                   title="Fidelity: fraction of D-loops that are homologous")
 
@@ -173,7 +173,7 @@ def make_figures(df, outdir, *, dt_seconds, fmt="png"):
     load_m = _pick(df, "global__dloop__count__per_cell__mean")
     if load_m:
         out["load"] = line_1d(df, X, [{"col": load_m, "color": F.PALETTE["good"]}],
-                              outdir / f"04_dloop_load.{fmt}", ylabel="mean D-loops per cell",
+                              outdir / f"dloop_load.{fmt}", ylabel="mean D-loops per cell",
                               title="D-loop load (over-production of spurious contacts)")
 
     print(f"[sweep] wrote {len(out)} figures -> {outdir}")
