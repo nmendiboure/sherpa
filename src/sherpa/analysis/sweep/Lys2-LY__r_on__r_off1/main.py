@@ -263,14 +263,9 @@ def make_figures(df, outdir, *, dt_seconds, x="r_on", y="r_off1",
         out["time_microhomology"] = heatmap(df, x, y, col, outdir / f"time_to_microhomology.{fmt}",
                                             cmap=CMAP, overlays=overlays,
                                             title=f"time to homologous microhomology (median, {unit})")
-    # 5. THE saturation view: prevalence vs kon, one line per koff1 (each rises then plateaus at 1)
-    if prevalence_m:
-        out["saturation_curves"] = slice_1d(df, x, prevalence_m, y, outdir / f"saturation_vs_kon.{fmt}",
-                                            title="saturation: D-loop prevalence vs kon (one line per koff1)")
-    # 6. contrast: load vs kon keeps climbing (no plateau)
-    if load_m:
-        out["load_curves"] = slice_1d(df, x, load_m, y, outdir / f"load_vs_kon.{fmt}",
-                                      title="load vs kon: no plateau (mean D-loops per cell keeps rising)")
+    # (saturation_vs_kon / load_vs_kon curves removed 2026-07-02: prevalence-vs-kon duplicated the
+    #  prevalence heatmap and is the trivial baseline the conversion layer supersedes; load-vs-kon
+    #  duplicated the dloop_load heatmap, which is kept as the over-production / plausibility axis.)
 
     skipped = [n for n, m in [("prevalence", prevalence_m), ("load", load_m),
                               ("recomb", recomb_m), ("time_microhomology", mh_time_m)] if m is None]
