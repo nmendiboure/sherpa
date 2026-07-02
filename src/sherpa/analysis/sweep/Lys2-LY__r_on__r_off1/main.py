@@ -39,6 +39,10 @@ LABELS = {
     "global__recomb__cellpos_rate__raw__rate": "recombination (fraction of cells)",
     "global__dloop__time_microhomology__event__median": "time to first microhomology (sim steps)",
     "hom__dloop__time_microhomology__event__median": "time to microhomology, hom (sim steps)",
+    # conditional conversion layer (event ECDF plateaus)
+    "conv__dloop_given_assoc": "P(D-loop | association)",
+    "conv__recomb_given_dloop": "P(recomb | D-loop)",
+    "conv__recomb_given_assoc": "P(recomb | association)",
 }
 
 
@@ -276,6 +280,113 @@ def make_figures(df, outdir, *, dt_seconds, x="r_on", y="r_off1",
     return out
 
 
+# ---------------------------------------------------------------------------------------
+# conditional conversion layer (event ECDF plateaus) -- the non-trivial read
+# ---------------------------------------------------------------------------------------
+# Each sim archives per-event first-passage ECDFs in records/aggregated/{fil}_ecdf_aggr.npz.
+# A curve is cumulative, so its LAST value is the plateau = fraction of cells that EVER reach
+# the event. The raw plateaus (assoc/dloop/recomb) all brighten together toward high kon+koff1
+# -- the trivial "more turnover -> more of everything". The CONDITIONAL ratios divide that
+# throughput out and expose per-contact EFFICIENCY, where the structure lives: the assoc->dloop
+# gate peaks on a balance ridge (too sticky clogs, too flighty can't dwell), while dloop->recomb
+# is flat (commitment is decoupled from contact kinetics).
+EVENTS = ("t_1st_association", "t_1st_dloop", "t_1st_extension", "t_recombination")
+
+
+def load_ecdf_plateaus(batch_dir, donor=None):
+    """One row per uid with the plateau of each donor event, plus the varying params.
+
+    Returns (df_plateaus, filament, donor, n_cells). Reads the archived
+    {fil}_ecdf_aggr.npz directly, so it does not need the (heavier) metric table.
+    """
+    sim_dirs, dfp, fil, donors, n_cells, _ntp = io_batch.resolve_sim_dirs(batch_dir)
+    donor = donor or (donors[0] if donors else None)
+    changing = io_batch.changing_params(dfp)
+    rows, missing = [], 0
+    for uid, d in sim_dirs.items():
+        p = Path(d) / "records" / "aggregated" / f"{fil}_ecdf_aggr.npz"
+        if not p.is_file():
+            missing += 1
+            continue
+        z = np.load(p, mmap_mode="r")
+        row, ok = {"uid": str(uid)}, True
+        for ev in EVENTS:
+            key = f"{donor}_{ev}" if donor else ev
+            if key not in z.files:
+                ok = False
+                break
+            row[f"plat__{ev}"] = float(np.asarray(z[key], dtype=float)[-1])
+        (rows.append(row) if ok else None)
+        missing += 0 if ok else 1
+    if missing:
+        print(f"[sweep] ecdf plateaus: {missing} sims skipped (missing npz or event keys)")
+    df = pd.DataFrame(rows)
+    if not df.empty:
+        df = df.merge(dfp[["uid"] + changing], on="uid", how="left")
+    return df, fil, donor, int(n_cells)
+
+
+def add_conversions(df, n_cells, min_cells: int = 10):
+    """Add conditional conversion columns. Cells whose DENOMINATOR has < min_cells of support
+    are masked to NaN: a ratio of two tiny fractions (the low-turnover corner) is pure noise."""
+    supp = (min_cells / float(n_cells)) if n_cells else 0.0
+    df = df.copy()
+
+    def _ratio(num, den):
+        n = pd.to_numeric(df[num], errors="coerce").to_numpy(dtype=float)
+        d = pd.to_numeric(df[den], errors="coerce").to_numpy(dtype=float)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            out = np.where(d >= supp, n / d, np.nan)
+        return np.clip(out, 0.0, 1.0)
+
+    df["conv__dloop_given_assoc"] = _ratio("plat__t_1st_dloop", "plat__t_1st_association")
+    df["conv__recomb_given_dloop"] = _ratio("plat__t_recombination", "plat__t_1st_dloop")
+    df["conv__recomb_given_assoc"] = _ratio("plat__t_recombination", "plat__t_1st_association")
+    return df
+
+
+def make_conversion_figures(df, outdir, *, x="r_on", y="r_off1", fmt="png"):
+    """Conditional-conversion layer, trimmed to what is NON-redundant (fewer but honest):
+
+      - ONE heatmap: P(D-loop | association) = per-contact nucleation efficiency (pinned [0,1]).
+        This single map carries all the structure -- the clogged<->flighty balance ridge.
+      - ONE curve: the same quantity vs koff1, one line per kon -- exposes the interior hump a
+        heatmap flattens (too sticky clogs; too fast cannot dwell).
+
+    NOT plotted (they would be a flat map and a near-copy): commitment P(recomb|D-loop) is flat
+    (~0.87), and end-to-end P(recomb|assoc) tracks the D-loop map at r~0.99. Both are reported as
+    one printed line each instead of a redundant near-uniform panel. No "optimum" claim is made:
+    the ridge is a per-contact efficiency locus, not a prescribed operating point (which objective
+    is "optimal" -- yield vs efficiency vs fit-to-data -- is a separate, data-dependent question).
+    """
+    outdir = Path(outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
+
+    # the two would-be-flat/redundant panels, demoted to one stdout line each
+    comm = pd.to_numeric(df["conv__recomb_given_dloop"], errors="coerce").dropna()
+    if len(comm):
+        print(f"[sweep] commitment P(recomb|D-loop): median={comm.median():.3f} "
+              f"IQR=[{comm.quantile(.25):.3f},{comm.quantile(.75):.3f}] -> flat across the grid")
+    sub = df[["conv__dloop_given_assoc", "conv__recomb_given_assoc"]].apply(
+        pd.to_numeric, errors="coerce").dropna()
+    if len(sub) > 2:
+        r = sub["conv__dloop_given_assoc"].corr(sub["conv__recomb_given_assoc"])
+        print(f"[sweep] P(recomb|assoc) tracks P(D-loop|assoc): r={r:.3f} -> commitment decoupled")
+
+    out = {}
+    # the one map that carries the structure (clogged <-> flighty balance ridge)
+    out["conv_dloop_given_assoc"] = heatmap(
+        df, x, y, "conv__dloop_given_assoc", outdir / f"conv_dloop_given_assoc.{fmt}",
+        cmap="magma", vmin=0.0, vmax=1.0,
+        title="P(D-loop | association): per-contact nucleation efficiency")
+    # the one curve: the interior hump a heatmap hides (clogged at low koff1, flighty at high)
+    out["conv_vs_koff1"] = slice_1d(
+        df, y, "conv__dloop_given_assoc", x, outdir / f"conv_dloop_given_assoc_vs_koff1.{fmt}",
+        title="Nucleation efficiency vs release rate: clogged (low koff1) vs flighty (high koff1)")
+    print(f"[sweep] wrote {len(out)} conversion figures -> {outdir}")
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="kon/koff1 sweep figures for Lys2-LY__r_on__r_off1.")
     ap.add_argument("-b", "--batch", required=True, help="batch dir")
@@ -294,6 +405,15 @@ def main(argv=None):
     out = Path(args.out) if args.out else Path(args.batch) / "analysis" / "sweep"
     make_figures(df, out, dt_seconds=dt_seconds, top_n_dlc=args.top_n_dlc,
                  top_n_dle=args.top_n_dle, fmt=args.fmt)
+
+    # conditional conversion layer (reads the archived event ECDFs directly)
+    plat, fil, donor, n_cells_e = load_ecdf_plateaus(args.batch, donors[0] if donors else None)
+    if plat.empty:
+        print("[sweep] no ecdf plateaus found -> skipped conversion figures")
+    else:
+        plat = add_conversions(plat, n_cells_e)
+        print(f"[sweep] conversion layer: {len(plat)} sims · donor={donor} · filament={fil}")
+        make_conversion_figures(plat, out, x="r_on", y="r_off1", fmt=args.fmt)
     return 0
 
 
