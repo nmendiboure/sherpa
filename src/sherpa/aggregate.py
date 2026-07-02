@@ -59,6 +59,54 @@ def _4c_profile(
 
     return profiles_4c
 
+
+def _parse_donor_ratios(raw, donor_names: list[str]):
+    """Parse the optional `plots.aggr.donor_ratios` config into ordered
+    (numerator, denominator) donor-name pairs.
+
+    Each entry is a "NUM/DENOM" string naming two donors, e.g. "CAN1/LYS2" or
+    "LYS2/L200". The orientation is honoured verbatim (NUM stays on top), so the
+    aggregate step no longer auto-picks the higher-mean donor as the numerator.
+    Several entries may be given to emit several ratio figures. Matching is
+    case-insensitive but the canonical donor_names spelling is preserved for
+    labels and filenames.
+
+    Returns None when nothing is configured, in which case callers fall back to
+    the legacy behaviour (every donor pair, higher-mean donor auto-numerator).
+    """
+    if not raw:
+        return None
+    if isinstance(raw, str):
+        raw = [raw]
+
+    lookup = {d.lower(): d for d in donor_names}
+    pairs: list[tuple[str, str]] = []
+    for entry in raw:
+        parts = [p.strip() for p in str(entry).split("/")]
+        if len(parts) != 2 or not all(parts):
+            raise ValueError(
+                f"Invalid donor_ratios entry {entry!r}: expected 'NUM/DENOM' "
+                f"with exactly two donor names separated by '/'."
+            )
+        resolved = []
+        for name in parts:
+            canonical = lookup.get(name.lower())
+            if canonical is None:
+                raise ValueError(
+                    f"Unknown donor {name!r} in donor_ratios entry {entry!r}. "
+                    f"Available donors: {', '.join(donor_names)}."
+                )
+            resolved.append(canonical)
+        num, den = resolved
+        if num == den:
+            raise ValueError(
+                f"donor_ratios entry {entry!r} has identical numerator and "
+                f"denominator ({num})."
+            )
+        pairs.append((num, den))
+    return pairs
+
+
 def _load_metadata(simu_dir: str, verbose: bool) -> dict:
     """
     Read simulation metadata and decide if cells must be (re)loaded.
@@ -99,6 +147,9 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         convolution_4c      = data_aggr.get("convolution_4c", 5)
         bin_size_4c         = data_aggr.get("bin_size_4c", 1_000)
         plots_list          = data_aggr.get("list", [])
+        donor_ratios        = _parse_donor_ratios(
+            data_aggr.get("donor_ratios", None), donor_names
+        )
 
 
     # ensure the original DLC is included as "crosslinker=1" for reference
@@ -140,6 +191,7 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         "crosslinkers"              : crosslinkers,
         "dlc_smoothing"             : dlc_smoothing,
         "donor_names"              : donor_names,
+        "donor_ratios"             : donor_ratios,
         "donors_bins"               : donors_bins,
         "dsb_bin_id"                : dsb_bin_id,
         "filament_name"             : filament_name,
@@ -502,6 +554,7 @@ def _save_and_plot(
     filament_size   = meta["filament_size"]
     donors_bins     = meta["donors_bins"]
     donor_names    = meta["donor_names"]
+    donor_ratios    = meta.get("donor_ratios")
     bins_names      = meta["bins_names"]
     timepoints      = meta["timepoints"]
     n_hours         = meta["n_hours"]
@@ -655,41 +708,55 @@ def _save_and_plot(
                 plot_format=plot_format,
             )
 
-    # Pairwise inter-donor ratio curves (DLC and DLE), produced automatically
-    # whenever more than one donor is present. For N donors this yields one DLC
-    # ratio and one DLE ratio per donor pair (C(N, 2) pairs); two donors give
-    # exactly one of each. DLC uses the raw per-cell occupancy (crosslinker == 1);
-    # DLE uses the cumulative-extension curve. plot_inter_donors_ratio orients the
-    # higher-mean donor as the numerator.
+    # Inter-donor ratio curves (DLC and DLE), produced whenever more than one
+    # donor is present. When the YAML supplies `plots.aggr.donor_ratios`, those
+    # NUM/DENOM pairs are honoured verbatim (fixed orientation, one figure per
+    # entry -- several allowed), so the numerator is chosen by the user rather
+    # than auto-picked. Otherwise we fall back to the legacy behaviour: every
+    # donor pair (C(N, 2)), with the higher-mean donor auto-placed on top. DLC
+    # uses the raw per-cell occupancy (crosslinker == 1); DLE uses the
+    # cumulative-extension curve.
     if len(donor_names) > 1:
+        if donor_ratios:
+            ratio_pairs = donor_ratios
+            auto_orient = False
+        else:
+            ratio_pairs = [
+                (donor_names[i], donor_names[j])
+                for i in range(len(donor_names))
+                for j in range(i + 1, len(donor_names))
+            ]
+            auto_orient = True
+
         if verbose:
-            print(f"[AGG] :: [INFO ] : Plotting inter-donor DLC/DLE ratios", flush=True)
+            mode = "auto-oriented" if auto_orient else "config-oriented"
+            print(f"[AGG] :: [INFO ] : Plotting inter-donor DLC/DLE ratios "
+                  f"({len(ratio_pairs)} pair(s), {mode})", flush=True)
 
         xc1_idx = list(crosslinkers).index(1) if 1 in list(crosslinkers) else 0
-        for i in range(len(donor_names)):
-            for j in range(i + 1, len(donor_names)):
-                d1, d2 = donor_names[i], donor_names[j]
-                ratio_sources = {
-                    "DLC": (aggr_crosslinked_dlc_dict[d1][xc1_idx],
-                            aggr_crosslinked_dlc_dict[d2][xc1_idx]),
-                    "DLE": (ecdf_dict.get(f"{d1}_dle_cumulative"),
-                            ecdf_dict.get(f"{d2}_dle_cumulative")),
-                }
-                for agg_type, (arr1, arr2) in ratio_sources.items():
-                    if arr1 is None or arr2 is None:
-                        continue
-                    plot.plot_inter_donors_ratio(
-                        arr1=arr1,
-                        arr2=arr2,
-                        donor1=d1,
-                        donor2=d2,
-                        agg_type=agg_type,
-                        filament_name=filament_name,
-                        n_hours=n_hours,
-                        n_cells=n_cells,
-                        outdir=plots_dir,
-                        plot_format=plot_format,
-                    )
+        for d1, d2 in ratio_pairs:
+            ratio_sources = {
+                "DLC": (aggr_crosslinked_dlc_dict[d1][xc1_idx],
+                        aggr_crosslinked_dlc_dict[d2][xc1_idx]),
+                "DLE": (ecdf_dict.get(f"{d1}_dle_cumulative"),
+                        ecdf_dict.get(f"{d2}_dle_cumulative")),
+            }
+            for agg_type, (arr1, arr2) in ratio_sources.items():
+                if arr1 is None or arr2 is None:
+                    continue
+                plot.plot_inter_donors_ratio(
+                    arr1=arr1,
+                    arr2=arr2,
+                    donor1=d1,
+                    donor2=d2,
+                    agg_type=agg_type,
+                    auto_orient=auto_orient,
+                    filament_name=filament_name,
+                    n_hours=n_hours,
+                    n_cells=n_cells,
+                    outdir=plots_dir,
+                    plot_format=plot_format,
+                )
 
     # Fraction of bp plots aggregated
     for d in donor_names:
