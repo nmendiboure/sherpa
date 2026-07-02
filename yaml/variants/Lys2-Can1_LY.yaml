@@ -4,31 +4,32 @@ parameters:
   # --- Time discretization ----------------------------------------------
   # n_timepoints is derived from (n_hours, dt) by TimeGrid.
   n_hours: 8
-  dt: 2                   # seconds
+  dt: 2            # seconds
   capture_every_min: 2    # recording stride (min)
 
   # --- Kinetic rates ----------------------------------------------------
   # Per-step Bernoulli: p = 1 - exp(-r * dt / 60). Calibration warning at
   # mu = r * dt / 60 >= 0.1 (biased) or >= 0.5 (severe).
-  r_on:      0.1          # k-mer association            (1/min per free site)          -> kon
-  r_off1:    0.2          # fragment dissociation        (1/min per bound fragment)     -> koff1
-  r_dloop:   0.05          # nascent D-loop formation     (1/min per eligible fragment)  -> kdloop
+  r_on:      0.5          # k-mer association            (1/min per free site)          -> kon
+  r_off1:    0.5          # fragment dissociation        (1/min per bound fragment)     -> koff1
+  r_dloop:   0.5          # nascent D-loop formation     (1/min per eligible fragment)  -> kdloop
                           # Folds Rad54 engagement and silent Rdh54 competition.
   r_off2:    0.10         # nascent D-loop reversal      (1/min per nascent D-loop)     -> koff2  (size + heteroduplex rejection)
-  r_dext:    0.20         # extension nascent -> extended (1/min per nascent D-loop)     -> kdext (flat, sequence-blind; sets DLE50)
+  r_dext:    0.15         # extension nascent -> extended (1/min per nascent D-loop)     -> kdext (flat, sequence-blind; sets DLE50)
   # Extended D-loop fate as {exit rate, commit fraction} (replaces r_off3/r_recomb):
   #   r_recomb = f_commit*r_ext_exit ; r_off3 = (1-f_commit)*r_ext_exit.
   #   f_commit set from the plateau ratio cumulative-DLE/recomb = 1/f_commit (exp ~1.1).
-  r_ext_exit: 0.05        # extended-state exit rate     (1/min per extended D-loop)   -> p_exit
-  f_commit:   0.91        # fraction that COMMIT (terminal); 1-f_commit = SDSA turnover (Mph1/Srs2)
-  r_jump:    0.10         # filament relocation          (1/min per filament)           -> kjump
-  r_elong:   30           # Rad51 deterministic processive elongation (nt/min per bound fragment)
+  r_ext_exit: 0.42       # extended-state exit rate     (1/min per extended D-loop)   -> p_exit
+  f_commit:   0.92        # fraction that COMMIT (terminal); 1-f_commit = SDSA turnover (Mph1/Srs2)
+  r_jump:     0.0         # filament relocation          (1/min per filament)           -> kjump
+  r_elong:    60           # Rad51 deterministic processive elongation (nt/min per bound fragment)
 
   # --- Size / mismatch stability factors --------------------------------
   koff1_adj:  0.7           # per-triplet survival of koff1 (microhomology filter)
   koff1_clip_nt: 21         # matched-nt past which koff1 stops decaying: Qi 2015
-  koff2_l_min: 70           # nt crossover of koff2 size-stability (irreversibility, Danilowicz 2015/2017)
-  reject_stringency_S: 1.5  # koff2 heteroduplex rejection per 1% divergence (Sgs1-Msh2/Msh6; Datta); 1.0 = off
+  koff2_l_min: 70           # nt midpoint of koff2 size-stability (half-disruption; Danilowicz 2017 ~75-80 bp reversible ceiling)
+  koff2_hill_n: 4           # Hill cooperativity of the koff2 size sigmoid 1/(1+(L/koff2_l_min)^n); <=0 or absent = legacy hyperbola min(1, koff2_l_min/L)
+  reject_stringency_S: 1.7  # koff2 heteroduplex rejection per 1% divergence (Sgs1-Msh2/Msh6; Datta); 1.0 = off
 
   # --- Presynaptic onset (gamma, min) ------------------------------------
   presyn_time_avg: 30
@@ -49,10 +50,9 @@ parameters:
   cis_window: 100000
   hic_epsilon: 0.01
   kmer_spacing: 1
-  mm_gap_rad51: 5           # density: Rad51 elongation stops on 2 mismatches within this gap (homology boundary)
-  mm_tol_rad54: 5           # contiguous heterology run that stops Rad54 5' translocation (blind to scattered mismatch)
-  n_cells: 8000
-  dloop_min_size: 21        # nt threshold for D-loop formation eligibility (nucleation)
+  mm_gap_rad51: 5
+  n_cells: 10000
+  dloop_min_size: 30        # nt threshold for D-loop formation eligibility (nucleation)
   dloop_mean_spacing: 200   # nt scale of D-loop 5' extent (Rdh54 spacing, fixed by ChIP)
   reset_sc_level: 1
   seed_zero: 1999
@@ -77,6 +77,10 @@ plots:
     step_4c_smoothing       : 4
     convolution_4c          : 4
     bin_size_4c             : 1_000
+
+    donor_ratios:
+      - Can1/LYS2
+
 
     list:
       - 4c_profiles
