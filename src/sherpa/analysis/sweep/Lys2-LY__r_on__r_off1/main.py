@@ -219,7 +219,7 @@ def _topn_overlay(df, col, n, x, y, style, label):
 
 
 def make_figures(df, outdir, *, dt_seconds, x="r_on", y="r_off1",
-                 top_n_dlc=0, top_n_dle=0, fmt="png"):
+                 top_n_dlc=0, top_n_dle=0, fmt="pdf"):
     outdir = Path(outdir)
     outdir.mkdir(parents=True, exist_ok=True)
 
@@ -353,7 +353,7 @@ def add_conversions(df, n_cells, min_cells: int = 10):
     return df
 
 
-def make_pathway_3step(df, outdir, *, x="r_on", y="r_off1", fmt="png"):
+def make_pathway_3step(df, outdir, *, x="r_on", y="r_off1", fmt="pdf"):
     """One figure, three panels: the LYS2 pathway step by step, each vs koff1 (one line per kon).
     The SAME koff1 does opposite things at each stage -- find RISES, nucleate HUMPS, commit is FLAT
     -- which is WHY the balance ridge exists. Panel 2 is the nucleation-vs-koff1 curve itself."""
@@ -393,7 +393,7 @@ def make_pathway_3step(df, outdir, *, x="r_on", y="r_off1", fmt="png"):
     return _save(fig, outdir / f"pathway_3step.{fmt}")
 
 
-def make_conversion_figures(df, outdir, *, x="r_on", y="r_off1", fmt="png"):
+def make_conversion_figures(df, outdir, *, x="r_on", y="r_off1", fmt="pdf"):
     """Conditional-conversion layer, trimmed to what is NON-redundant (fewer but honest):
 
       - ONE heatmap: P(D-loop | association) = per-contact nucleation efficiency (pinned [0,1]).
@@ -448,7 +448,7 @@ def main(argv=None):
     ap.add_argument("--top-n-dle", type=int, default=0, help="overlay the N best DLE fits (needs calibrate)")
     ap.add_argument("-t", "--threads", type=int, default=8, help="worker processes if the table is built")
     ap.add_argument("--recompute", action="store_true", help="rebuild the metric table, ignore cache")
-    ap.add_argument("--fmt", default="png", help="figure format (png for slides, pdf for print)")
+    ap.add_argument("--fmt", default="pdf", help="figure format (pdf for slides, pdf for print)")
     args = ap.parse_args(argv)
 
     df, changing, donors, n_cells, dt_seconds = load_table(args.batch, args.threads, args.recompute)
