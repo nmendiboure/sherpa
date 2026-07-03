@@ -288,11 +288,22 @@ def make_figures(df, outdir, *, dt_seconds, x="r_on", y="r_off1",
 EVENTS = ("t_1st_association", "t_1st_dloop", "t_1st_extension", "t_recombination")
 
 
-def load_ecdf_plateaus(batch_dir, donor=None):
-    """One row per uid with the plateau of each donor event, plus the varying params.
+def _thalf(c):
+    """Median time-to-event AMONG eventual-doers: first index reaching 50% of the plateau
+    (NaN if the event never occurs). A cumulative ECDF curve's last value is its plateau."""
+    plateau = c[-1]
+    if plateau <= 0:
+        return float("nan")
+    idx = np.nonzero(c >= 0.5 * plateau)[0]
+    return float(idx[0]) if idx.size else float("nan")
 
-    Returns (df_plateaus, filament, donor, n_cells). Reads the archived
-    {fil}_ecdf_aggr.npz directly, so it does not need the (heavier) metric table.
+
+def load_ecdf_plateaus(batch_dir, donor=None):
+    """One row per uid with, for each donor event, its plateau (plat__) and its median
+    time-to-event (th__, in sim steps), plus the varying params.
+
+    Returns (df, filament, donor, n_cells). Reads the archived {fil}_ecdf_aggr.npz directly,
+    so it does not need the (heavier) metric table.
     """
     sim_dirs, dfp, fil, donors, n_cells, _ntp = io_batch.resolve_sim_dirs(batch_dir)
     donor = donor or (donors[0] if donors else None)
@@ -310,7 +321,9 @@ def load_ecdf_plateaus(batch_dir, donor=None):
             if key not in z.files:
                 ok = False
                 break
-            row[f"plat__{ev}"] = float(np.asarray(z[key], dtype=float)[-1])
+            c = np.asarray(z[key], dtype=float)
+            row[f"plat__{ev}"] = float(c[-1])
+            row[f"th__{ev}"] = _thalf(c)
         (rows.append(row) if ok else None)
         missing += 0 if ok else 1
     if missing:
@@ -340,24 +353,64 @@ def add_conversions(df, n_cells, min_cells: int = 10):
     return df
 
 
+def make_pathway_3step(df, outdir, *, x="r_on", y="r_off1", fmt="png"):
+    """One figure, three panels: the LYS2 pathway step by step, each vs koff1 (one line per kon).
+    The SAME koff1 does opposite things at each stage -- find RISES, nucleate HUMPS, commit is FLAT
+    -- which is WHY the balance ridge exists. Panel 2 is the nucleation-vs-koff1 curve itself."""
+    F.apply_style()
+    panels = [
+        ("plat__t_1st_association", "1. Find LYS2"),
+        ("conv__dloop_given_assoc", "2. D-loop | found"),
+        ("conv__recomb_given_dloop", "3. Recomb | D-loop"),
+    ]
+    d0 = df.copy()
+    d0[x] = pd.to_numeric(d0[x], errors="coerce")
+    d0[y] = pd.to_numeric(d0[y], errors="coerce")
+    levels = np.sort(d0[x].dropna().unique())
+    log_hue = (x in utils.LOG_PARAMS) and float(levels.min()) > 0
+    norm = LogNorm(levels.min(), levels.max()) if log_hue else Normalize(levels.min(), levels.max())
+    cmap = plt.get_cmap("viridis")
+
+    fig, axes = plt.subplots(1, 3, figsize=(12.5, 4.4), sharey=True, constrained_layout=True)
+    for ax, (metric, ttl) in zip(axes, panels):
+        if metric not in d0.columns:
+            continue
+        d = d0[[x, y, metric]].dropna()
+        for lv in levels:
+            s = d[d[x] == lv].groupby(y)[metric].median().sort_index()
+            if len(s) < 2:
+                continue
+            ax.plot(s.index, s.values, "-", lw=1.0, color=cmap(norm(lv)), alpha=0.85)
+        ax.set_xscale("log")
+        ax.set_ylim(0, 1.02)
+        ax.set_xlabel(_lab(y))
+        ax.set_title(ttl, fontsize=10)
+    axes[0].set_ylabel("fraction of cells (conditional, panels 2-3)")
+    sm = plt.cm.ScalarMappable(norm=norm, cmap=cmap)
+    sm.set_array([])
+    fig.colorbar(sm, ax=list(axes), label=_lab(x))
+    fig.suptitle("The LYS2 pathway: three stages, three koff1 signatures", fontsize=12)
+    return _save(fig, outdir / f"pathway_3step.{fmt}")
+
+
 def make_conversion_figures(df, outdir, *, x="r_on", y="r_off1", fmt="png"):
     """Conditional-conversion layer, trimmed to what is NON-redundant (fewer but honest):
 
       - ONE heatmap: P(D-loop | association) = per-contact nucleation efficiency (pinned [0,1]).
-        This single map carries all the structure -- the clogged<->flighty balance ridge.
-      - ONE curve: the same quantity vs koff1, one line per kon -- exposes the interior hump a
-        heatmap flattens (too sticky clogs; too fast cannot dwell).
+        The 2-D view of the clogged<->flighty balance ridge.
+      - ONE 3-panel figure (pathway_3step): find (rises) / nucleate (humps) / commit (flat) --
+        WHY the ridge exists (koff1 does opposite things per stage). Its middle panel IS the
+        nucleation-vs-koff1 curve, so it replaces the standalone money curve.
 
-    NOT plotted (they would be a flat map and a near-copy): commitment P(recomb|D-loop) is flat
-    (~0.87), and end-to-end P(recomb|assoc) tracks the D-loop map at r~0.99. Both are reported as
-    one printed line each instead of a redundant near-uniform panel. No "optimum" claim is made:
-    the ridge is a per-contact efficiency locus, not a prescribed operating point (which objective
-    is "optimal" -- yield vs efficiency vs fit-to-data -- is a separate, data-dependent question).
+    Reported as printed lines, not panels (each would be flat or a near-copy): commitment
+    P(recomb|D-loop) (~0.87 flat), end-to-end P(recomb|assoc) (r~0.99 with the D-loop map), and
+    the time budget (search share of the contact->recomb timeline). No "optimum" claim is made --
+    which objective is "optimal" (yield vs efficiency vs fit-to-data) is a separate question.
     """
     outdir = Path(outdir)
     outdir.mkdir(parents=True, exist_ok=True)
 
-    # the two would-be-flat/redundant panels, demoted to one stdout line each
+    # claims that would be flat/redundant panels -> one printed line each
     comm = pd.to_numeric(df["conv__recomb_given_dloop"], errors="coerce").dropna()
     if len(comm):
         print(f"[sweep] commitment P(recomb|D-loop): median={comm.median():.3f} "
@@ -367,17 +420,22 @@ def make_conversion_figures(df, outdir, *, x="r_on", y="r_off1", fmt="png"):
     if len(sub) > 2:
         r = sub["conv__dloop_given_assoc"].corr(sub["conv__recomb_given_assoc"])
         print(f"[sweep] P(recomb|assoc) tracks P(D-loop|assoc): r={r:.3f} -> commitment decoupled")
+    tcols = ["th__t_1st_association", "th__t_1st_dloop", "th__t_recombination"]
+    if all(c in df.columns for c in tcols):
+        tb = df[tcols].apply(pd.to_numeric, errors="coerce")
+        search = tb["th__t_1st_dloop"] - tb["th__t_1st_association"]
+        total = tb["th__t_recombination"] - tb["th__t_1st_association"]
+        frac = (search[total > 0] / total[total > 0]).dropna()
+        if len(frac):
+            print(f"[sweep] time budget: search (assoc->dloop) = median {frac.median():.0%} of the "
+                  f"contact->recomb timeline (IQR {frac.quantile(.25):.0%}-{frac.quantile(.75):.0%})")
 
     out = {}
-    # the one map that carries the structure (clogged <-> flighty balance ridge)
     out["conv_dloop_given_assoc"] = heatmap(
         df, x, y, "conv__dloop_given_assoc", outdir / f"conv_dloop_given_assoc.{fmt}",
         cmap="magma", vmin=0.0, vmax=1.0,
         title="P(D-loop | association): per-contact nucleation efficiency")
-    # the one curve: the interior hump a heatmap hides (clogged at low koff1, flighty at high)
-    out["conv_vs_koff1"] = slice_1d(
-        df, y, "conv__dloop_given_assoc", x, outdir / f"conv_dloop_given_assoc_vs_koff1.{fmt}",
-        title="Nucleation efficiency vs release rate: clogged (low koff1) vs flighty (high koff1)")
+    out["pathway_3step"] = make_pathway_3step(df, outdir, x=x, y=y, fmt=fmt)
     print(f"[sweep] wrote {len(out)} conversion figures -> {outdir}")
     return out
 
