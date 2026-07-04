@@ -228,9 +228,10 @@ def preferences_slopegraph(rows, path, *, top_k: int = 15, strong: float = 0.15)
 # S4 — the headline
 # --------------------------------------------------------------------------- #
 
-def pareto(df: pd.DataFrame, floor_dlc: float, floor_dle: float, path) -> Path:
-    """DLC-vs-DLE distance scatter with the Pareto front, the two noise-floor lines, and the
-    joint-acceptance box. The overlap count (sims inside BOTH floors) is the headline number."""
+def pareto(df: pd.DataFrame, floor_dlc: float, floor_dle: float, path, *, radius: float = 2 ** 0.5) -> Path:
+    """DLC-vs-DLE distance scatter with the Pareto front, the two noise-floor lines, the
+    joint-acceptance box, and the good-region boundary (a ball in noise-floor units = a
+    quarter-ellipse in raw units). The overlap count (sims inside BOTH floors) is the headline."""
     apply_style()
     fig, ax = plt.subplots(figsize=(5.2, 4.6))
     ax.scatter(df["d_dlc"], df["d_dle"], s=6, color=PALETTE["muted"], alpha=0.45, label="all sims")
@@ -262,29 +263,45 @@ def good_region(df: pd.DataFrame, floor_dlc: float, floor_dle: float, radius: fl
     y = df["d_dle"].to_numpy(float) / floor_dle
     in_box = (x <= 1) & (y <= 1)
     in_good = (x ** 2 + y ** 2) <= r ** 2
-    fig, ax = plt.subplots(figsize=(5.4, 4.8))
-    ax.add_patch(mpatches.Wedge((0, 0), r, 0, 90, facecolor=PALETTE["good"], alpha=0.12, lw=0,
-                                label=f"good region (r={r:g}, n={int(in_good.sum())})"))
-    ax.add_patch(mpatches.Wedge((0, 0), r, 0, 90, fill=False, edgecolor=PALETTE["good"], ls="--", lw=1.4))
-    ax.add_patch(plt.Rectangle((0, 0), 1, 1, facecolor=PALETTE["accept"], alpha=0.18,
-                               label=f"noise floor (n={int(in_box.sum())})"))
-    ax.add_patch(plt.Rectangle((0, 0), 1, 1, fill=False, edgecolor=PALETTE["accept"], ls="--", lw=1.4))
-    ax.scatter(x[~in_good], y[~in_good], s=7, color=PALETTE["muted"], alpha=0.5)
-    ax.scatter(x[in_good & ~in_box], y[in_good & ~in_box], s=14, color=PALETTE["good"])
-    ax.scatter(x[in_box], y[in_box], s=16, color=PALETTE["accept"])
+    r_note = " (≈√2)" if abs(r - 2.0 ** 0.5) < 0.05 else ""   # r >= √2 encloses the unit box
+
+    fig, ax = plt.subplots(figsize=(5.8, 5.4))
+    # good-region ball (quarter disc) + within-noise unit box
+    ax.add_patch(mpatches.Wedge((0, 0), r, 0, 90, facecolor=PALETTE["good"], alpha=0.10, lw=0))
+    ax.add_patch(mpatches.Wedge((0, 0), r, 0, 90, fill=False, edgecolor=PALETTE["good"], ls="--", lw=1.4,
+                                label=f"good region  r={r:g}{r_note}  ·  n={int(in_good.sum())}"))
+    ax.add_patch(plt.Rectangle((0, 0), 1, 1, facecolor=PALETTE["accept"], alpha=0.16))
+    ax.add_patch(plt.Rectangle((0, 0), 1, 1, fill=False, edgecolor=PALETTE["accept"], ls="--", lw=1.4,
+                               label=f"within noise, both  ·  n={int(in_box.sum())}"))
+
+    ax.scatter(x[~in_good], y[~in_good], s=8, color=PALETTE["muted"], alpha=0.4, label="all sims")
+    ax.scatter(x[in_good & ~in_box], y[in_good & ~in_box], s=22, color=PALETTE["good"],
+               edgecolor="white", lw=0.3, zorder=4)
+    if in_box.any():
+        ax.scatter(x[in_box], y[in_box], s=26, color=PALETTE["accept"], edgecolor="white", lw=0.3, zorder=5)
+
     if "is_pareto" in df.columns and bool(df["is_pareto"].any()):
         fr = df[df["is_pareto"]].assign(nx=lambda t: t["d_dlc"] / floor_dlc,
                                         ny=lambda t: t["d_dle"] / floor_dle).sort_values("nx")
-        ax.plot(fr["nx"], fr["ny"], "-o", color=PALETTE["dle"], ms=4, lw=1.3,
-                label=f"Pareto front (n={len(fr)})")
-    ax.plot([0], [0], marker="*", color=PALETTE["wt"], ms=13, zorder=5)
-    ax.annotate("perfect fit", (0, 0), textcoords="offset points", xytext=(7, 6), fontsize=7)
-    cap = max(1.6 * r, 3.0)
+        ax.plot(fr["nx"], fr["ny"], "-o", color=PALETTE["dle"], ms=4, lw=1.4,
+                label=f"Pareto front  ·  n={len(fr)}", zorder=3)
+
+    ax.plot([0], [0], marker="*", color=PALETTE["wt"], ms=14, zorder=6)
+    ax.annotate("perfect fit", (0, 0), textcoords="offset points", xytext=(8, 6), fontsize=8)
+
+    # zoom on the good-fit corner; flag the rest so the crop reads as intentional, not truncated
+    cap = max(1.4 * r, 3.0)
+    n_beyond = int(((x > cap) | (y > cap)).sum())
+    if n_beyond:
+        ax.annotate(f"+{n_beyond} of {len(x)} sims beyond these axes  →",
+                    xy=(0.98, 0.02), xycoords="axes fraction", ha="right", va="bottom",
+                    fontsize=7, color="0.45", style="italic")
     ax.set_xlim(0, cap); ax.set_ylim(0, cap); ax.set_aspect("equal")
     ax.set_xlabel("DLC distance (noise-floor units)"); ax.set_ylabel("DLE distance (noise-floor units)")
-    ax.legend(loc="upper right", fontsize=7)
-    ax.set_title(f"Good simulations — {int(in_good.sum())} in the ball (r={r:g}) · "
-                 f"{int(in_box.sum())} within the noise · {len(df)} sims")
+    ax.grid(alpha=0.15)
+    ax.legend(loc="upper right", fontsize=7.5, framealpha=0.9)
+    ax.set_title(f"Joint fit in noise-floor units — {int(in_box.sum())} within the noise · "
+                 f"{int(in_good.sum())} in the ball · {len(df)} sims", fontsize=10)
     return _save(fig, path)
 
 

@@ -73,7 +73,7 @@ class AnalysisConfig:
     # ^ number of best fits drawn in the calibrate overlay + per-sim grid (DLC and DLE both).
 
     # --- noise floor sampling (the floor VALUE is set by noise_quantile above) ---
-    nf_top_k: int = 20 # best fits per objective that are bootstrapped to estimate the floor
+    nf_top_k: int = 100 # best fits per objective that are bootstrapped to estimate the floor
     nf_n_boot: int = 500   # replicate re-rolls per fit; higher = smoother floor at linear cost
 
     # --- 'good simulations' region (presentation: a ball around a perfect joint fit) ---
