@@ -40,7 +40,7 @@ import pandas as pd
 #       log10(q90/q10), decoupled from the median), not the raw idr.
 #   (c) per_cell = prevalence x per_pos_cell -> never a target (product of the other two).
 # hom/het are kept ONLY where the homology contrast IS the question (recomb outcome, size,
-# load speed); elsewhere a single global representative stands for its cluster.
+# load latency); elsewhere a single global representative stands for its cluster.
 KEY_METRICS_FAMILIES = {
     # overall D-loop formation activity (prevalence)
     "D-LOOP ACTIVITY": [
@@ -68,8 +68,8 @@ KEY_METRICS_FAMILIES = {
     "D-LOOP PERSISTENCE": [
         "global__dloop__stay__event__median",
     ],
-    # speed of D-loop formation once microhomology is found, hom vs het
-    "LOAD SPEED": [
+    # latency from finding microhomology to forming the D-loop (larger = slower), hom vs het
+    "LOAD LATENCY": [
         "hom__time__delta_creation-microhomology__event__median",
         "het__time__delta_creation-microhomology__event__median",
     ],
@@ -85,11 +85,16 @@ _METRIC_FAMILY = {m: fam for fam, members in KEY_METRICS_FAMILIES.items() for m 
 
 
 def pretty_label(metric: str) -> str:
-    """Human-readable label for a metric key, for figure axes. Uses the family name from
-    KEY_METRICS_FAMILIES (so two distinct metrics never truncate to the same string, e.g.
-    ...cellpos_rate__raw__logit vs ...cellpos_frac_hom__cond_dloop__rate) plus a hom/het
-    scope tag when the homology contrast is the point. Falls back to a parsed form of the
-    5-field convention for any metric outside the curated set."""
+    """Human-readable label for a metric key, for figure axes. Returns the family name
+    from KEY_METRICS_FAMILIES plus a hom/het tag when the homology contrast is the point.
+    The label DELIBERATELY drops the observable, statistic and units -- it reads
+    'D-loop activity', not 'logit of the D-loop-positive-cell rate' -- so keep the scale
+    (logit / rate / min / bp) in the figure caption. Curated labels stay collision-free
+    only while each family is a singleton or a hom/het split (the current table); two
+    same-scope members in one family would silently share a label. Metrics outside the
+    curated set fall back to a lossy parse of the 5-field convention (drops scope +
+    conditioning, and mislabels 6-token donor__<name> keys) -- currently unreached, since
+    pretty_label is only ever called on the curated set (stages.py -> figures.py)."""
     scope = str(metric).split("__", 1)[0]
     tag = f" ({scope})" if scope in ("hom", "het") else ""
     fam = _METRIC_FAMILY.get(metric)
@@ -446,7 +451,7 @@ def process_single_uid(
 
             # Signed offset from the effective minimum D-loop size (was clipped at 0,
             # which destroyed the variance for the below-floor regime -> not a usable SA target).
-            rec["global__dloop__size__over_floor_event__median"] = size_median - base_min
+            rec["global__dloop__size_over_floor__event__median"] = size_median - base_min
 
         # ---------------- Global stay distribution + occupancy ----------------
         if stay_evt is not None:
@@ -516,7 +521,7 @@ def process_single_uid(
                 rec["hom__dloop__size__event__median"]              = hom_size_median
                 rec["hom__dloop__size__event__idr"]                 = safe_idr(size_hom_evt)
                 rec["hom__dloop__size__event__idr_log"]             = safe_idr_log(size_hom_evt)
-                rec["hom__dloop__size__over_floor_event__median"]   = hom_size_median - base_min
+                rec["hom__dloop__size_over_floor__event__median"]   = hom_size_median - base_min
 
                 size_hom_f = size_hom_evt[np.isfinite(size_hom_evt)]
                 bp_hom = float(np.nansum(size_hom_f)) if size_hom_f.size > 0 else float("nan")
@@ -527,7 +532,7 @@ def process_single_uid(
                 rec["het__dloop__size__event__median"]              = het_size_median
                 rec["het__dloop__size__event__idr"]                 = safe_idr(size_het_evt)
                 rec["het__dloop__size__event__idr_log"]             = safe_idr_log(size_het_evt)
-                rec["het__dloop__size__over_floor_event__median"]   = het_size_median - base_min
+                rec["het__dloop__size_over_floor__event__median"]   = het_size_median - base_min
 
                 size_het_f = size_het_evt[np.isfinite(size_het_evt)]
                 bp_het = float(np.nansum(size_het_f)) if size_het_f.size > 0 else float("nan")
@@ -596,7 +601,7 @@ def process_single_uid(
                     rec[f"{d_key}__dloop__size__event__median"] = d_size_median
                     rec[f"{d_key}__dloop__size__event__idr"] = safe_idr(size_d_evt)
                     rec[f"{d_key}__dloop__size__event__idr_log"] = safe_idr_log(size_d_evt)
-                    rec[f"{d_key}__dloop__size__over_floor_event__median"] = d_size_median - base_min
+                    rec[f"{d_key}__dloop__size_over_floor__event__median"] = d_size_median - base_min
 
                     size_d_f = size_d_evt[np.isfinite(size_d_evt)]
                     bp_d = float(np.nansum(size_d_f)) if size_d_f.size > 0 else float("nan")
