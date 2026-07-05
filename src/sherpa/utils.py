@@ -62,7 +62,7 @@ DF_PARAMS = (
             ("koff1_adj",                    "float",    "continuous"),
             ("koff1_clip_nt",                "int",      "discrete"),    # nt past which koff1 stops decaying (Qi 2015 / genome uniqueness)
             ("mm_gap_rad51",                 "int",      "discrete"),    # Rad51 homology-recognition edge (both 3' extension and 5' D-loop sweep)
-            ("reject_stringency_S",          "float",    "continuous"),  # koff2 heteroduplex rejection (Sgs1-Msh2/Msh6); dormant while koff2 flat (filament._KOFF2_CLEAN_DISRUPT)
+            ("reject_stringency_S",          "float",    "continuous"),  # kdext heteroduplex rejection S**(-density) (Sgs1-Msh2/Msh6); 1.0 = off
             ("joint_l_min",                  "int",      "discrete"),    # nt joint-stability crossover; gates EXTENSION (kdext), MEPS-like (Danilowicz ~80)
             ("joint_hill_n",                 "float",    "continuous"),  # Hill cooperativity of the joint-stability sigmoid; <=0 = legacy hyperbola
             ("n_cells",                      "int",      "discrete"),
@@ -78,8 +78,8 @@ DF_PARAMS = (
             ("r_on",                         "float",    "continuous"),  # 1/min  -- k-mer association
             ("r_off1",                       "float",    "continuous"),  # 1/min  -- fragment dissociation
             ("r_dloop",                      "float",    "continuous"),  # 1/min  -- nascent D-loop formation
-            ("r_off2",                       "float",    "continuous"),  # 1/min  -- nascent D-loop reversal (size + heteroduplex rejection)
-            ("r_dext",                       "float",    "continuous"),  # 1/min  -- extension nascent -> extended (flat, sequence-blind)
+            ("r_off2",                       "float",    "continuous"),  # 1/min  -- nascent D-loop reversal (flat spontaneous reversal / sink)
+            ("r_dext",                       "float",    "continuous"),  # 1/min  -- extension nascent -> extended (size + heteroduplex-rejection gated)
             ("r_ext_exit",                   "float",    "continuous"),  # 1/min  -- total exit rate from the extended state (= koff3 + krecomb)
             ("f_commit",                     "float",    "continuous"),  # fraction of extended exits that COMMIT (terminal); 1-f_commit = SDSA reversal
             ("r_off3",                       "float",    "continuous"),  # 1/min  -- derived (1-f_commit)*r_ext_exit; legacy direct input (back-compat)
