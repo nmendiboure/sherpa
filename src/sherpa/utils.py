@@ -62,9 +62,9 @@ DF_PARAMS = (
             ("koff1_adj",                    "float",    "continuous"),
             ("koff1_clip_nt",                "int",      "discrete"),    # nt past which koff1 stops decaying (Qi 2015 / genome uniqueness)
             ("mm_gap_rad51",                 "int",      "discrete"),    # Rad51 homology-recognition edge (both 3' extension and 5' D-loop sweep)
-            ("reject_stringency_S",          "float",    "continuous"),  # heteroduplex rejection: fold-rise of koff2 disruption per 1% nascent divergence (Sgs1-Msh2/Msh6)
-            ("koff2_l_min",                  "int",      "discrete"),    # nt crossover/midpoint of koff2 size-stability (Danilowicz ~80)
-            ("koff2_hill_n",                 "float",    "continuous"),  # Hill cooperativity of koff2 size sigmoid; <=0/absent = legacy hyperbola
+            ("reject_stringency_S",          "float",    "continuous"),  # koff2 heteroduplex rejection (Sgs1-Msh2/Msh6); dormant while koff2 flat (filament._KOFF2_CLEAN_DISRUPT)
+            ("joint_l_min",                  "int",      "discrete"),    # nt joint-stability crossover; gates EXTENSION (kdext), MEPS-like (Danilowicz ~80)
+            ("joint_hill_n",                 "float",    "continuous"),  # Hill cooperativity of the joint-stability sigmoid; <=0 = legacy hyperbola
             ("n_cells",                      "int",      "discrete"),
             ("n_hours",                      "float",    "continuous"),
             ("n_timepoints",                 "int",      "discrete"),
