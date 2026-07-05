@@ -226,8 +226,8 @@ class SimulationsOrchestrator:
                 koff1_clip_nt=dparams.get("koff1_clip_nt"),
                 dloop_min_size=dparams["dloop_min_size"],
                 dloop_mean_spacing=dparams["dloop_mean_spacing"],
-                koff2_l_min=dparams.get("koff2_l_min"),
-                koff2_hill_n=dparams.get("koff2_hill_n"),
+                joint_l_min=dparams.get("joint_l_min", dparams.get("koff2_l_min")),
+                joint_hill_n=dparams.get("joint_hill_n", dparams.get("koff2_hill_n")),
                 reject_stringency_S=dparams.get("reject_stringency_S", 1.0),
             )
 
@@ -414,8 +414,8 @@ class SimulationsOrchestrator:
                                 koff1_clip_nt=dparams.get("koff1_clip_nt"),
                                 dloop_min_size=dparams["dloop_min_size"],
                                 dloop_mean_spacing=dparams["dloop_mean_spacing"],
-                                koff2_l_min=dparams.get("koff2_l_min"),
-                                koff2_hill_n=dparams.get("koff2_hill_n"),
+                                joint_l_min=dparams.get("joint_l_min", dparams.get("koff2_l_min")),
+                                joint_hill_n=dparams.get("joint_hill_n", dparams.get("koff2_hill_n")),
                                 reject_stringency_S=dparams.get("reject_stringency_S", 1.0),
                             )
 
@@ -488,8 +488,8 @@ class SimulationsOrchestrator:
                 koff1_clip_nt=dparams.get("koff1_clip_nt"),
                 dloop_min_size=dparams["dloop_min_size"],
                 dloop_mean_spacing=dparams["dloop_mean_spacing"],
-                koff2_l_min=dparams.get("koff2_l_min"),
-                koff2_hill_n=dparams.get("koff2_hill_n"),
+                joint_l_min=dparams.get("joint_l_min", dparams.get("koff2_l_min")),
+                joint_hill_n=dparams.get("joint_hill_n", dparams.get("koff2_hill_n")),
                 reject_stringency_S=dparams.get("reject_stringency_S", 1.0),
             )
 

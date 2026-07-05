@@ -18,6 +18,16 @@ from sherpa.classes.indexset import IndexedSet
 
 DEFAULT_WIDTH   = 1920
 DEFAULT_HEIGHT  = 1080
+
+# koff2 clean-joint disruption baseline (per koff2 firing, sequence-neutral).
+# Length no longer gates koff2 -- the joint-stability length scale now gates
+# EXTENSION (kdext, see _kdext_adj_prob), not reversal. koff2 is a flat
+# spontaneous reversal here (=1.0 -> always disrupts when it fires); the MMR
+# heteroduplex-rejection term in _koff2_adj_prob only bites once this drops
+# below 1.0 (leaving headroom for the divergence boost). Divergence discrimination
+# of LONG homeologous joints is meant to live on koff3 (extended reversal), so this
+# stays 1.0 until that is wired -- reject_stringency_S is dormant until then.
+_KOFF2_CLEAN_DISRUPT: Final[float] = 1.0
 # Rad51 monomer footprint on ssDNA (canonical, used to size koff1_adj triplets).
 RAD51_SIZE_NT   = 3
 
@@ -78,25 +88,28 @@ class Filament:
         "_resec_acc",
 
         # Minimum filament size eligible for D-loop formation (nucleation gate
-        # for kdloop). Distinct from koff2_l_min (the stability crossover).
+        # for kdloop). Distinct from joint_l_min (the stability crossover).
         "dloop_min_size",
         # Characteristic 5' extent (nt) of the heteroduplex tract: scale
         # of the exponential drawn at D-loop formation. Encodes the
         # stationary Rdh54 spacing on the filament (timescale-separated
         # from Rad54 translocation, which is effectively instantaneous).
         "dloop_mean_spacing",
-        # koff2 size-stability midpoint (nt): intrinsic irreversibility scale
-        # (Danilowicz ~80). Legacy hyperbola min(1, koff2_l_min/Ln) when
-        # koff2_hill_n is unset; Hill sigmoid 1/(1+(Ln/koff2_l_min)**n) when set
-        # (koff2_l_min is then the half-disruption midpoint).
-        "koff2_l_min",
-        # Hill cooperativity of the koff2 size-stability sigmoid. None/<=0 ->
-        # legacy hyperbola; >0 -> 1/(1+(Ln/koff2_l_min)**n): plateau ~1 below the
-        # midpoint, -> 0 above it (consolidated/irreversible), sharper with larger
-        # n (cooperative reversible->consolidated transition, Danilowicz 2017).
-        "koff2_hill_n",
-        # Heteroduplex-rejection stringency on koff2 (nascent stage): S**(-density)
-        # drives disruption of a divergent D-loop toward 1 (Sgs1-Msh2/Msh6; Datta).
+        # Joint-stability length scale (nt): the crossover length of a nascent
+        # heteroduplex joint. It gates EXTENSION (kdext, _kdext_adj_prob): a joint
+        # shorter than joint_l_min is not productively captured/extended (MEPS-like
+        # minimal invasion length; Danilowicz ~80). A short joint therefore cannot
+        # commit -- it stays nascent and is cleared by koff2 (turnover). Renamed
+        # from koff2_l_min: length no longer gates reversal, it gates extension.
+        "joint_l_min",
+        # Hill cooperativity of the joint-stability sigmoid. None/<=0 -> legacy
+        # hyperbola; >0 -> S(L)=1/(1+(L/joint_l_min)**n), extension prob = 1-S(L):
+        # ~0 below the midpoint, -> 1 above it, sharper with larger n. Fixed
+        # (structural), not calibrated -- it sets how clean the short/long cutoff is.
+        "joint_hill_n",
+        # Heteroduplex-rejection stringency on koff2 (nascent reversal): S**(-density)
+        # drives disruption of a DIVERGENT joint toward 1 (Sgs1-Msh2/Msh6; Datta).
+        # Dormant while _KOFF2_CLEAN_DISRUPT == 1.0 (koff2 flat); see the module const.
         "reject_stringency_S",
 
         # =====================================================================
@@ -105,7 +118,7 @@ class Filament:
         "_n_timepoints",
         "_capture_every",
         "_koff1_adj_table",
-        "_koff2_adj_table",
+        "_joint_stability_table",
         # Capacity of the per-replicate LRU cache holding the
         # (kmer_hic_cumsum, kmer_weights) pair for each visited bin. Useful
         # when the filament revisits cis bins (common during warm-up and
@@ -206,11 +219,11 @@ class Filament:
         # Per-dataset attrs: filled by bind_dataset_params (must be called
         # before spawn_replicate). Sentinel values trigger the guard there.
         self._koff1_adj_table: tuple[float, ...] = ()
-        self._koff2_adj_table: tuple[float, ...] = ()
+        self._joint_stability_table: tuple[float, ...] = ()
         self.dloop_min_size: int = -1
         self.dloop_mean_spacing: float = -1.0
-        self.koff2_l_min: int = -1
-        self.koff2_hill_n: float = 0.0
+        self.joint_l_min: int = -1
+        self.joint_hill_n: float = 0.0
         self.reject_stringency_S: float = 1.0
 
         # =====================================================================
@@ -406,9 +419,12 @@ class Filament:
             koff1_clip_nt: int | None = None,
             dloop_min_size: int,
             dloop_mean_spacing: float,
+            joint_l_min: int | None = None,
+            joint_hill_n: float | None = None,
+            reject_stringency_S: float = 1.0,
+            # Deprecated pre-rename names (configs / param spaces); coalesced below.
             koff2_l_min: int | None = None,
             koff2_hill_n: float | None = None,
-            reject_stringency_S: float = 1.0,
     ) -> None:
         """
         Bind dataset-level scalars and rebuild the small derived tables.
@@ -430,27 +446,33 @@ class Filament:
         so without a clip the geometric decay runs to ~0 and makes long
         fragments spuriously irreversible. None -> no clip (legacy behaviour).
 
-        koff2 size-stability scales disruption as min(1, koff2_l_min/L)
-        (Danilowicz irreversibility); the divergence term is layered on per
-        D-loop in _koff2_adj_prob, not baked into the table.
+        joint_l_min / joint_hill_n build the joint-stability curve S(L); the
+        EXTENSION gate kdext uses 1 - S(L) (see _kdext_adj_prob), so a joint
+        shorter than joint_l_min is not productively extended. koff2 no longer
+        reads length (see _koff2_adj_prob and _KOFF2_CLEAN_DISRUPT).
         """
         koff1_adj = float(koff1_adj)
         dloop_min_size = int(dloop_min_size)
         dloop_mean_spacing = float(dloop_mean_spacing)
-        # koff2_l_min defaults to dloop_min_size (legacy koff2 behaviour).
-        koff2_l_min = dloop_min_size if koff2_l_min is None else int(koff2_l_min)
-        koff2_hill_n = 0.0 if koff2_hill_n is None else float(koff2_hill_n)
+        # Back-compat: koff2_l_min / koff2_hill_n are the pre-rename names.
+        if joint_l_min is None:
+            joint_l_min = koff2_l_min
+        if joint_hill_n is None:
+            joint_hill_n = koff2_hill_n
+        # joint_l_min defaults to dloop_min_size (legacy crossover behaviour).
+        joint_l_min = dloop_min_size if joint_l_min is None else int(joint_l_min)
+        joint_hill_n = 0.0 if joint_hill_n is None else float(joint_hill_n)
         reject_stringency_S = float(reject_stringency_S)
 
         if dloop_min_size < 1:
             raise ValueError("dloop_min_size must be >= 1.")
         if dloop_mean_spacing <= 0.0:
             raise ValueError("dloop_mean_spacing must be strictly positive.")
-        if koff2_l_min < 1:
-            raise ValueError("koff2_l_min must be >= 1.")
-        if koff2_hill_n < 0.0:
+        if joint_l_min < 1:
+            raise ValueError("joint_l_min must be >= 1.")
+        if joint_hill_n < 0.0:
             raise ValueError(
-                "koff2_hill_n must be >= 0 (0 = legacy hyperbola, >0 = Hill sigmoid)."
+                "joint_hill_n must be >= 0 (0 = legacy hyperbola, >0 = Hill sigmoid)."
             )
 
         max_power = (self.size // 3) + 2
@@ -472,30 +494,29 @@ class Filament:
         self._koff1_adj_table = tuple(
             koff1_adj ** min(i, clip_power) for i in range(max_power)
         )
-        # koff2 size-stability TABLE (pure size; the heteroduplex-rejection
-        # divergence term is layered on per-D-loop in _koff2_adj_prob, not baked
-        # in here). Two forms, selected by koff2_hill_n:
-        #   == 0  legacy hyperbola min(1, koff2_l_min/L) -- flat 1 up to the
-        #         crossover, then a slow 1/L tail that keeps disrupting large
-        #         D-loops (Danilowicz crossover, but no real plateau).
-        #   >  0  Hill sigmoid 1/(1+(L/koff2_l_min)**n) -- plateau ~1 below the
-        #         midpoint koff2_l_min, 0.5 at L == koff2_l_min, and -> 0 above it
-        #         (large joints consolidated/irreversible; Danilowicz 2017
-        #         ~36-80 bp reversible window). Larger n = sharper crossover.
-        if koff2_hill_n > 0.0:
-            self._koff2_adj_table = tuple(
-                1.0 / (1.0 + (L / koff2_l_min) ** koff2_hill_n)
+        # Joint-stability TABLE S(L): high (~1) for a SHORT joint, low (~0) for a
+        # LONG one. Extension (kdext) uses 1 - S(L), so short joints do not extend;
+        # koff2 no longer reads it. Two forms, selected by joint_hill_n:
+        #   == 0  legacy hyperbola min(1, joint_l_min/L) -- flat 1 up to the
+        #         crossover, then a slow 1/L tail.
+        #   >  0  Hill sigmoid 1/(1+(L/joint_l_min)**n) -- plateau ~1 below the
+        #         midpoint joint_l_min, 0.5 at L == joint_l_min, and -> 0 above it
+        #         (MEPS-like productive-invasion length; Danilowicz 2017 ~36-80 bp).
+        #         Larger n = sharper short/long cutoff (less extension leak).
+        if joint_hill_n > 0.0:
+            self._joint_stability_table = tuple(
+                1.0 / (1.0 + (L / joint_l_min) ** joint_hill_n)
                 for L in range(self.size + 1)
             )
         else:
-            self._koff2_adj_table = tuple(
-                1.0 if L <= koff2_l_min else (koff2_l_min / L)
+            self._joint_stability_table = tuple(
+                1.0 if L <= joint_l_min else (joint_l_min / L)
                 for L in range(self.size + 1)
             )
         self.dloop_min_size = dloop_min_size
         self.dloop_mean_spacing = dloop_mean_spacing
-        self.koff2_l_min = koff2_l_min
-        self.koff2_hill_n = koff2_hill_n
+        self.joint_l_min = joint_l_min
+        self.joint_hill_n = joint_hill_n
         self.reject_stringency_S = reject_stringency_S
 
     def set_cis_bins(self, cis_bins_idx) -> None:
@@ -558,11 +579,11 @@ class Filament:
         new._n_timepoints = self._n_timepoints
         new._capture_every = self._capture_every
         new._koff1_adj_table = self._koff1_adj_table
-        new._koff2_adj_table = self._koff2_adj_table
+        new._joint_stability_table = self._joint_stability_table
         new.dloop_min_size = self.dloop_min_size
         new.dloop_mean_spacing = self.dloop_mean_spacing
-        new.koff2_l_min = self.koff2_l_min
-        new.koff2_hill_n = self.koff2_hill_n
+        new.joint_l_min = self.joint_l_min
+        new.joint_hill_n = self.joint_hill_n
         new.reject_stringency_S = self.reject_stringency_S
 
 
@@ -822,19 +843,30 @@ class Filament:
         return self._koff1_adj_table[adj_power]
 
     def _koff2_adj_prob(self, dloop: dl.Dloop) -> float:
-        """Per-attempt probability that koff2 disrupts this NASCENT D-loop:
-        size stability (the _koff2_adj_table -- legacy hyperbola or Hill sigmoid,
-        see bind_dataset_params) raised by heteroduplex rejection -- a divergent
-        joint is unwound by Sgs1-Msh2/Msh6, so disruption is driven toward 1 as
-        S**(-density) -> 0. Clean donors take the table-only fast path (no pow).
-        Note the multiplicative form 1 - (1 - size_factor) * S**(-density) lets
-        divergence erode the full stability margin, so a large size-stable D-loop
-        with mismatches is still readily removed (Sugawara 2004)."""
-        size_factor = self._koff2_adj_table[dloop.size]
+        """Per-attempt probability that koff2 disrupts this NASCENT D-loop.
+
+        LENGTH-INDEPENDENT: the size crossover was moved to EXTENSION (kdext,
+        _kdext_adj_prob); koff2 is now a flat spontaneous reversal, baseline
+        _KOFF2_CLEAN_DISRUPT (=1.0 -> always disrupts when it fires). The
+        heteroduplex-rejection term (Sgs1-Msh2/Msh6; Datta) is kept but only bites
+        once the clean baseline drops below 1.0, driving disruption of a divergent
+        joint toward 1 as S**(-density) -> 0. It is dormant at the default 1.0 --
+        divergence rejection of LONG homeologous joints is meant to live on koff3."""
+        clean = _KOFF2_CLEAN_DISRUPT
         if dloop.n_mismatches == 0 or self.reject_stringency_S <= 1.0:
-            return size_factor
+            return clean
         density = 100.0 * dloop.n_mismatches / dloop.size
-        return 1.0 - (1.0 - size_factor) * self.reject_stringency_S ** (-density)
+        return 1.0 - (1.0 - clean) * self.reject_stringency_S ** (-density)
+
+    def _kdext_adj_prob(self, dloop: dl.Dloop) -> float:
+        """Per-attempt probability that kdext actually EXTENDS this nascent joint:
+        the joint-stability activation 1 - S(L) (S = _joint_stability_table). ~0
+        for a joint shorter than joint_l_min, -> 1 above it (MEPS-like productive
+        length). SEQUENCE-NEUTRAL: the polymerase primes from the matched 3' seed
+        and copies the donor, it does not re-read the heteroduplex, so extension
+        is blind to interspersed mismatches (divergence acts at reversal, not here).
+        A short joint fails here, stays nascent, and is cleared by koff2 (turnover)."""
+        return 1.0 - self._joint_stability_table[dloop.size]
 
 
     # ------------------------------------------------------------------
@@ -1467,6 +1499,12 @@ class Filament:
         index = 0 if n_nascent == 1 else int(random.random() * n_nascent)
         uid = self._dloop_nascent[index]
         dloop = self.dloops[uid]
+
+        # kdext size gate: a joint must reach the joint-stability length to be
+        # productively captured/extended. A short joint fails, stays nascent, and
+        # is cleared by koff2 -- this is where donor discrimination now lives.
+        if random.random() >= self._kdext_adj_prob(dloop):
+            return
 
         dloop.extended = True
         self._dloop_nascent.discard(uid)
