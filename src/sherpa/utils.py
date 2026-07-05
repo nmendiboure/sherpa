@@ -79,11 +79,7 @@ DF_PARAMS = (
             ("r_off1",                       "float",    "continuous"),  # 1/min  -- fragment dissociation
             ("r_dloop",                      "float",    "continuous"),  # 1/min  -- nascent D-loop formation
             ("r_off2",                       "float",    "continuous"),  # 1/min  -- nascent D-loop reversal (flat spontaneous reversal / sink)
-            ("r_dext",                       "float",    "continuous"),  # 1/min  -- extension nascent -> extended (size + heteroduplex-rejection gated)
-            ("r_ext_exit",                   "float",    "continuous"),  # 1/min  -- total exit rate from the extended state (= koff3 + krecomb)
-            ("f_commit",                     "float",    "continuous"),  # fraction of extended exits that COMMIT (terminal); 1-f_commit = SDSA reversal
-            ("r_off3",                       "float",    "continuous"),  # 1/min  -- derived (1-f_commit)*r_ext_exit; legacy direct input (back-compat)
-            ("r_recomb",                     "float",    "continuous"),  # 1/min  -- derived f_commit*r_ext_exit; legacy direct input (back-compat)
+            ("r_dext",                       "float",    "continuous"),  # 1/min  -- extension = recombination (terminal); size + heteroduplex-rejection gated
             ("r_elong",                      "float",    "continuous"),  # nt/min -- Rad51 elongation velocity
             ("r_jump",                       "float",    "continuous"),  # 1/min  -- filament relocation
             ("r_resec",                      "float",    "continuous"),  # nt/min, Exo1 5' resection
@@ -102,8 +98,7 @@ DF_PARAMS = (
 # need a natural scale (log-axis dose-responses, the sloppiness PCA) treat these in
 # log10. Keep in sync with the QMC design's log-sampled parameters.
 LOG_PARAMS = frozenset({
-    "r_elong", "r_dloop", "r_on", "r_off1", "r_dext", "r_off2", "r_off3",
-    "r_recomb", "r_jump", "r_ext_exit",
+    "r_elong", "r_dloop", "r_on", "r_off1", "r_dext", "r_off2", "r_jump",
 })
 
 MPL_CARLITO_FONT = {

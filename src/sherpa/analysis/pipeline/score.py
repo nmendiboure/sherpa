@@ -93,19 +93,3 @@ def score_dle(ecdf_sim: np.ndarray, exp_dle: pd.DataFrame) -> float:
     e = np.interp(grid, t_frac, mean, left=mean[0], right=mean[-1])
     e = np.clip(np.maximum.accumulate(e), 0.0, 1.0)   # a CDF: monotone non-decreasing
     return float(np.trapezoid(np.abs(s - e), x=grid))
-
-
-def score_dle_cumulative(curve_sim: np.ndarray, exp_dle: pd.DataFrame) -> float:
-    """L1 area between the simulated cumulative-DLE curve and the WT, on a shared
-    [0,1] time grid. Cumulative DLE is a COUNT (mean extensions per cell), NOT a
-    fraction: it is level-sensitive and may exceed 1, so -- unlike score_dle --
-    nothing is clipped to [0,1] (clipping would throw away the >1 plateau that
-    identifies p_recomb). Monotone-accumulate the WT only. Knob-free. Lower = better."""
-    s = np.asarray(curve_sim, dtype=float)
-    if s.size < 2:
-        return float("inf")
-    grid = np.linspace(0.0, 1.0, s.size)
-    t_frac, mean, _sd = _exp_arrays(exp_dle)
-    e = np.interp(grid, t_frac, mean, left=mean[0], right=mean[-1])
-    e = np.maximum.accumulate(e)   # cumulative: monotone, NOT clipped to 1
-    return float(np.trapezoid(np.abs(s - e), x=grid))

@@ -16,11 +16,6 @@ parameters:
                           # Folds Rad54 engagement and silent Rdh54 competition.
   r_off2:    0.10         # nascent D-loop reversal      (1/min per nascent D-loop)     -> koff2  (size + heteroduplex rejection)
   r_dext:    0.40         # extension nascent -> extended (1/min per nascent D-loop)     -> kdext (flat, sequence-blind; sets DLE50)
-  # Extended D-loop fate as {exit rate, commit fraction} (replaces r_off3/r_recomb):
-  #   r_recomb = f_commit*r_ext_exit ; r_off3 = (1-f_commit)*r_ext_exit.
-  #   f_commit set from the plateau ratio cumulative-DLE/recomb = 1/f_commit (exp ~1.1).
-  r_ext_exit: 0.15        # extended-state exit rate     (1/min per extended D-loop)   -> p_exit
-  f_commit:   0.91        # fraction that COMMIT (terminal); 1-f_commit = SDSA turnover (Mph1/Srs2)
   r_jump:    0.10         # filament relocation          (1/min per filament)           -> kjump
   r_elong:   30           # Rad51 deterministic processive elongation (nt/min per bound fragment)
 
@@ -83,7 +78,6 @@ plots:
       - bins_contacts_aggregated
       - bins_contacts_dloops_aggregated
       - dlc_aggregated
-      - dle_aggregated
       - dloops_sizes_hist
       - dloops_period_hist
       - dloops_bins_hist

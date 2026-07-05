@@ -279,23 +279,6 @@ def _process_cells(cells_list: list[int], meta: dict):
         for d in donors
     }
 
-    # DLE OCCUPANCY (auxiliary; NOT the calibration target): per-cell extended-
-    # D-loop bp present vs t -- bounded, turns over (koff3 frees the ssDNA), so it
-    # never reaches the experimental >1 levels. Trajectory / figure display only.
-    aggr_dle_dict = {
-        d: np.zeros((n_cells, timepoints), dtype=np.uint16)
-        for d in donors
-    }
-
-    # CUMULATIVE DLE (THE calibration observable, scored in stages.py): per-donor
-    # extension-EVENT counts; cumsum / n_cells -> mean extensions per cell. A COUNT,
-    # may exceed 1 (SDSA turnover) so its plateau / recomb plateau = 1/f_commit.
-    # Built from per-D-loop t_extension timestamps.
-    aggr_dle_counts = {
-        d: np.zeros(timepoints, dtype=np.float64)
-        for d in donors
-    }
-
     aggr_n_bp_homologous_dict = {
         d: np.zeros(timepoints, dtype=np.float64)
         for d in donors
@@ -330,7 +313,6 @@ def _process_cells(cells_list: list[int], meta: dict):
     for d in donors:
         ecdf_dict[f"{d}_t_1st_association"] = np.zeros(timepoints)
         ecdf_dict[f"{d}_t_1st_dloop"] = np.zeros(timepoints)
-        ecdf_dict[f"{d}_t_1st_extension"] = np.zeros(timepoints)
         ecdf_dict[f"{d}_t_recombination"] = np.zeros(timepoints)
 
     # -------------------------------------------------
@@ -375,8 +357,6 @@ def _process_cells(cells_list: list[int], meta: dict):
 
         for d in donors:
             aggr_dlc_dict[d][c, :] = npz[f"{d}_DLC"]
-            if f"{d}_DLE" in npz:          # present for runs with the new tracker
-                aggr_dle_dict[d][c, :] = npz[f"{d}_DLE"]
             aggr_n_bp_homologous_dict[d] += npz[f"{d}_n_bp_total"]
 
         aggr_n_bp_total   += npz["n_bp_total"]
@@ -412,14 +392,6 @@ def _process_cells(cells_list: list[int], meta: dict):
             t_recomb = v.get("t_recombination", None)
             if t_recomb == -1:
                 t_recomb = None
-
-            # cumulative-DLE: tally this extension event under its donor
-            t_ext = v.get("t_extension", -1)
-            dtype = v.get("type", "H")
-            if t_ext is not None and dtype in aggr_dle_counts:
-                t_ext = int(t_ext)
-                if 0 <= t_ext < timepoints:
-                    aggr_dle_counts[dtype][t_ext] += 1.0
 
             dloops_rows.append({
                 "cell"              : c,
@@ -474,19 +446,6 @@ def _process_cells(cells_list: list[int], meta: dict):
 
         aggr_crosslinked_dlc_dict[d] = mat1d_cache
 
-    # DLE occupancy crosslinked exactly like DLC (same units, same crosslink).
-    aggr_crosslinked_dle_dict = {}
-    for d in donors:
-        mat2d = aggr_dle_dict[d]
-        mat1d_cache = np.zeros((len(crosslinkers), timepoints), dtype=np.float32)
-        for ii_xc, xc in enumerate(crosslinkers):
-            mat1d = utils.apply_crosslink(mat2d, xc, n_cells)
-            if dlc_smoothing and dlc_smoothing > 1:
-                kernel = np.ones(dlc_smoothing, dtype=float) / float(dlc_smoothing)
-                mat1d = np.apply_along_axis(lambda m: np.convolve(m, kernel, mode="same"), axis=0, arr=mat1d)
-            mat1d_cache[ii_xc] = mat1d
-        aggr_crosslinked_dle_dict[d] = mat1d_cache
-
     # 4C profiles on aggregated matrix
     _4c_profile(
         mat=aggr_bins_contacts,
@@ -504,12 +463,6 @@ def _process_cells(cells_list: list[int], meta: dict):
             times           = _normalize_vec(df_stats[attr], timepoints)
             ecdf_dict[attr] = _compute_ecdf(times, timepoints, normalize=True)
 
-    # Cumulative DLE curve(s): mean extensions per cell vs time -- a COUNT, not an
-    # ECDF, may exceed 1 (plateau / recomb = 1/f_commit). Stored with the ECDFs.
-    inv_ncells = 1.0 / float(max(1, n_cells))
-    for d in donors:
-        ecdf_dict[f"{d}_dle_cumulative"] = np.cumsum(aggr_dle_counts[d]) * inv_ncells
-
     # arrays for histograms / saving
     dloops_sizes  = df_dloops["size"].to_numpy(dtype=np.uint32, copy=False) if not df_dloops.empty else np.empty(0, dtype=np.uint32)
     dloops_period = df_dloops["period"].to_numpy(dtype=np.uint32, copy=False) if not df_dloops.empty else np.empty(0, dtype=np.uint32)
@@ -518,8 +471,6 @@ def _process_cells(cells_list: list[int], meta: dict):
     return (
         aggr_dlc_dict,
         aggr_crosslinked_dlc_dict,
-        aggr_dle_dict,
-        aggr_crosslinked_dle_dict,
         aggr_frac_bp_homologous_dict,
         aggr_frac_bp_associated,
         aggr_frac_bp_heterologous,
@@ -566,8 +517,6 @@ def _save_and_plot(
 
     (aggr_dlc_dict,
      aggr_crosslinked_dlc_dict,
-     aggr_dle_dict,
-     aggr_crosslinked_dle_dict,
      aggr_n_bp_homologous_dict,
      aggr_n_bp_total,
      aggr_n_bp_genome_wide,
@@ -593,16 +542,6 @@ def _save_and_plot(
         np.savez_compressed(
             file=join(aggr_dir, f"{filament_name}_{donor}_dlc_raw.npz"),
             arr=aggr_dlc_dict[donor]
-        )
-        # DLE occupancy (new observable): raw per-cell matrix + crosslinked.
-        np.savez_compressed(
-            file=join(aggr_dir, f"{filament_name}_{donor}_dle_occ_raw.npz"),
-            arr=aggr_dle_dict[donor]
-        )
-        np.savez_compressed(
-            join(aggr_dir, f"{filament_name}_{donor}_dle_occ_crosslinked_aggr.npz"),
-            **{f"arr{xc}": aggr_crosslinked_dle_dict[donor][ii_xc]
-               for ii_xc, xc in enumerate(crosslinkers)}
         )
 
     np.savez_compressed(
@@ -667,24 +606,6 @@ def _save_and_plot(
                 **{f"arr{xc}": mat2d[ii_xc] for ii_xc, xc in enumerate(crosslinkers)}
             )
 
-    # DLE cumulative plots (mean extensions per cell, unbounded)
-    if "dle_aggregated" in plots_list:
-        if verbose:
-            print(f"[AGG] :: [INFO ] : Plotting population-level cumulative DLE", flush=True)
-        for donor in donor_names:
-            curve = ecdf_dict.get(f"{donor}_dle_cumulative")
-            if curve is None:
-                continue
-            plot.plot_aggregated_dle(
-                arr             = curve,
-                donor           = donor,
-                filament_name   = filament_name,
-                n_cells         = n_cells,
-                n_hours         = n_hours,
-                outdir          = plots_dir,
-                plot_format     = plot_format,
-            )
-
     # ECDF plots: one global + one per donor
     if "ecdf" in plots_list:
         # Global events
@@ -715,7 +636,7 @@ def _save_and_plot(
     # than auto-picked. Otherwise we fall back to the legacy behaviour: every
     # donor pair (C(N, 2)), with the higher-mean donor auto-placed on top. DLC
     # uses the raw per-cell occupancy (crosslinker == 1); DLE uses the
-    # cumulative-extension curve.
+    # recombination ECDF (extension = recombination).
     if len(donor_names) > 1:
         if donor_ratios:
             ratio_pairs = donor_ratios
@@ -738,8 +659,8 @@ def _save_and_plot(
             ratio_sources = {
                 "DLC": (aggr_crosslinked_dlc_dict[d1][xc1_idx],
                         aggr_crosslinked_dlc_dict[d2][xc1_idx]),
-                "DLE": (ecdf_dict.get(f"{d1}_dle_cumulative"),
-                        ecdf_dict.get(f"{d2}_dle_cumulative")),
+                "DLE": (ecdf_dict.get(f"{d1}_t_recombination"),
+                        ecdf_dict.get(f"{d2}_t_recombination")),
             }
             for agg_type, (arr1, arr2) in ratio_sources.items():
                 if arr1 is None or arr2 is None:

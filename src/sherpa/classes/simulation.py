@@ -81,12 +81,7 @@ class Simu:
                        #         (folds Rad54 engagement and the silent
                        #         competition with Rdh54 into one rate)
         "r_off2",      # 1/min   nascent D-loop reversal        -> koff2  (flat spontaneous reversal / sink)
-        "r_dext",      # 1/min   extension nascent -> extended  -> kdext  (size + heteroduplex-rejection gated)
-        # Extended-D-loop fate, parameterized as {exit rate, commit fraction}:
-        "r_ext_exit",  # 1/min   total rate of leaving the extended state (= koff3 + krecomb)
-        "f_commit",    #         fraction of exits that COMMIT (terminal); 1 - f_commit reverses (SDSA)
-        "r_off3",      # 1/min   derived: (1 - f_commit) * r_ext_exit  -> koff3   (flat, non-terminal, SDSA turnover)
-        "r_recomb",    # 1/min   derived: f_commit * r_ext_exit        -> krecomb (flat, terminal)
+        "r_dext",      # 1/min   extension = recombination (terminal) -> kdext  (size + heteroduplex-rejection gated)
         "r_jump",      # 1/min   filament relocation            -> kjump
         "r_elong",     # nt/min  Rad51 processive elongation velocity
         "kon",
@@ -94,8 +89,6 @@ class Simu:
         "kdloop",
         "koff2",
         "kdext",
-        "koff3",
-        "krecomb",
         "kjump",
 
         # cis/trans telegraph: per-step jump probabilities, time-resolved
@@ -204,25 +197,6 @@ class Simu:
         self.r_dloop: float         = float(params["r_dloop"])
         self.r_off2: float          = float(params["r_off2"])
         self.r_dext: float          = float(params["r_dext"])
-        # Extended-D-loop fate as {exit rate, commit fraction}. koff3/krecomb are
-        # derived: r_recomb = f_commit*r_ext_exit, r_off3 = (1-f_commit)*r_ext_exit.
-        # Back-compat: a YAML may give the two rates directly -> recover the pair.
-        if "r_ext_exit" in params or "f_commit" in params:
-            self.r_ext_exit: float  = float(params.get("r_ext_exit", 0.0))
-            self.f_commit: float    = float(params.get("f_commit", 0.0))
-            if not 0.0 <= self.f_commit <= 1.0:
-                raise ValueError(
-                    f"f_commit must be in [0, 1], got {self.f_commit}."
-                )
-            self.r_recomb: float    = self.f_commit * self.r_ext_exit
-            self.r_off3: float      = (1.0 - self.f_commit) * self.r_ext_exit
-        else:
-            self.r_off3: float      = float(params.get("r_off3", 0.0))
-            self.r_recomb: float    = float(params.get("r_recomb", 0.0))
-            self.r_ext_exit: float  = self.r_off3 + self.r_recomb
-            self.f_commit: float    = (
-                self.r_recomb / self.r_ext_exit if self.r_ext_exit > 0.0 else 0.0
-            )
         self.r_jump: float          = float(params["r_jump"])
         self.r_elong: float         = float(params["r_elong"])
 
@@ -233,8 +207,6 @@ class Simu:
         self.kdloop: float          = 0.0
         self.koff2: float           = 0.0
         self.kdext: float           = 0.0
-        self.koff3: float           = 0.0
-        self.krecomb: float         = 0.0
         self.kjump: float           = 0.0
 
         # Filament-opening telegraph: p_cis(t) is read straight from the
@@ -318,12 +290,6 @@ class Simu:
         self.kdloop  = self.time_grid.rate_to_prob(self.r_dloop)
         self.koff2   = self.time_grid.rate_to_prob(self.r_off2)
         self.kdext   = self.time_grid.rate_to_prob(self.r_dext)
-        # Extended-state exit as ONE event split by f_commit: p_exit is the
-        # per-step exit prob; _sample_events routes f_commit to krecomb (commit),
-        # the rest to koff3 (SDSA reversal).
-        p_exit       = self.time_grid.rate_to_prob(self.r_ext_exit)
-        self.krecomb = self.f_commit * p_exit
-        self.koff3   = (1.0 - self.f_commit) * p_exit
         self.kjump   = self.time_grid.rate_to_prob(self.r_jump)
 
         # ------------------------------------------------------------------
@@ -489,9 +455,7 @@ class Simu:
             1 : koff1    fragment dissociation
             2 : kdloop   nascent D-loop formation
             3 : koff2    nascent D-loop reversal (flat)
-            4 : kdext    extension nascent -> extended (size + heteroduplex gated)
-            5 : koff3    extended D-loop reversal (flat)
-            6 : krecomb  commitment / recombination (terminal)
+            4 : kdext    extension = recombination (terminal), size + heteroduplex gated
 
         Bound fragments split into two sub-populations (dloop_ready ⊆ bound):
           - non-dloop-ready (size < dloop_min_size, only koff1 applies)
@@ -505,10 +469,10 @@ class Simu:
         """
 
         # --- filament population sizes ---
-        # Two D-loop pools, each an exclusive binomial competition: NASCENT
-        # (koff2 vs kdext) and EXTENDED (koff3 vs krecomb).
+        # One D-loop pool, an exclusive binomial competition on the NASCENT
+        # D-loops: koff2 (reversal) vs kdext (extension = recombination, terminal).
         (n_free, n_bound, n_ext, n_dloop_ready,
-         n_dloop_nascent, n_dloop_extended) = self.filament.get_population_sizes()
+         n_dloop_nascent) = self.filament.get_population_sizes()
 
         # --- kon on free k-mer sites ---
         n_kon = (
@@ -541,16 +505,8 @@ class Simu:
             p_b = self.kdext,
         )
 
-        # --- koff3 vs krecomb on EXTENDED D-loops (exclusive) ---
-        n_koff3, n_krecomb = self._sample_competing_events(
-            n   = n_dloop_extended,
-            p_a = self.koff3,
-            p_b = self.krecomb,
-        )
-
         # --- pack and shuffle into the event buffer ---
-        n_events = (n_kon + n_koff1 + n_kdloop + n_koff2 + n_kdext
-                    + n_koff3 + n_krecomb)
+        n_events = n_kon + n_koff1 + n_kdloop + n_koff2 + n_kdext
         events = self._events_buf[:n_events]
         if n_events == 0:
             return events
@@ -571,11 +527,6 @@ class Simu:
         if n_kdext:
             events[i:i + n_kdext] = 4
             i += n_kdext
-        if n_koff3:
-            events[i:i + n_koff3] = 5
-            i += n_koff3
-        if n_krecomb:
-            events[i:i + n_krecomb] = 6
 
         if n_events > 1:
             np.random.shuffle(events)
@@ -761,14 +712,8 @@ class Simu:
                         tracker=tracker,
                     )
 
-                elif ev == 4:  # kdext -- extension: nascent D-loop -> extended
-                    filament.dext(t=t, tracker=tracker)
-
-                elif ev == 5:  # koff3 -- extended D-loop reversal (SDSA recycling)
-                    filament.extended_disruption(t=t, tracker=tracker)
-
-                else:  # ev == 6 -- krecomb: commitment (terminal), cell recombines
-                    recombination = filament.recombine(t=t, tracker=tracker)
+                else:  # ev == 4 -- kdext: extension = recombination (terminal)
+                    recombination = filament.dext(t=t, tracker=tracker)
                     if recombination:
                         break
 
