@@ -80,8 +80,8 @@ class Simu:
         "r_dloop",     # 1/min   nascent D-loop formation       -> kdloop
                        #         (folds Rad54 engagement and the silent
                        #         competition with Rdh54 into one rate)
-        "r_off2",      # 1/min   nascent D-loop reversal        -> koff2  (size + heteroduplex rejection)
-        "r_dext",      # 1/min   extension nascent -> extended  -> kdext
+        "r_off2",      # 1/min   nascent D-loop reversal        -> koff2  (flat spontaneous reversal / sink)
+        "r_dext",      # 1/min   extension nascent -> extended  -> kdext  (size + heteroduplex-rejection gated)
         # Extended-D-loop fate, parameterized as {exit rate, commit fraction}:
         "r_ext_exit",  # 1/min   total rate of leaving the extended state (= koff3 + krecomb)
         "f_commit",    #         fraction of exits that COMMIT (terminal); 1 - f_commit reverses (SDSA)
@@ -488,8 +488,8 @@ class Simu:
             0 : kon      k-mer association
             1 : koff1    fragment dissociation
             2 : kdloop   nascent D-loop formation
-            3 : koff2    nascent D-loop reversal (size-gated)
-            4 : kdext    extension nascent -> extended
+            3 : koff2    nascent D-loop reversal (flat)
+            4 : kdext    extension nascent -> extended (size + heteroduplex gated)
             5 : koff3    extended D-loop reversal (flat)
             6 : krecomb  commitment / recombination (terminal)
 

@@ -19,15 +19,6 @@ from sherpa.classes.indexset import IndexedSet
 DEFAULT_WIDTH   = 1920
 DEFAULT_HEIGHT  = 1080
 
-# koff2 clean-joint disruption baseline (per koff2 firing, sequence-neutral).
-# Length no longer gates koff2 -- the joint-stability length scale now gates
-# EXTENSION (kdext, see _kdext_adj_prob), not reversal. koff2 is a flat
-# spontaneous reversal here (=1.0 -> always disrupts when it fires); the MMR
-# heteroduplex-rejection term in _koff2_adj_prob only bites once this drops
-# below 1.0 (leaving headroom for the divergence boost). Divergence discrimination
-# of LONG homeologous joints is meant to live on koff3 (extended reversal), so this
-# stays 1.0 until that is wired -- reject_stringency_S is dormant until then.
-_KOFF2_CLEAN_DISRUPT: Final[float] = 1.0
 # Rad51 monomer footprint on ssDNA (canonical, used to size koff1_adj triplets).
 RAD51_SIZE_NT   = 3
 
@@ -107,9 +98,10 @@ class Filament:
         # ~0 below the midpoint, -> 1 above it, sharper with larger n. Fixed
         # (structural), not calibrated -- it sets how clean the short/long cutoff is.
         "joint_hill_n",
-        # Heteroduplex-rejection stringency on koff2 (nascent reversal): S**(-density)
-        # drives disruption of a DIVERGENT joint toward 1 (Sgs1-Msh2/Msh6; Datta).
-        # Dormant while _KOFF2_CLEAN_DISRUPT == 1.0 (koff2 flat); see the module const.
+        # Heteroduplex-rejection stringency on EXTENSION (kdext, _kdext_adj_prob):
+        # S**(-density) thins the extension probability of a DIVERGENT joint, so it
+        # fails to mature and is cleared by the flat koff2 (Sgs1-Msh2/Msh6; Sugawara
+        # 2004, Datta 1996). 1.0 = no rejection (clean back-compat).
         "reject_stringency_S",
 
         # =====================================================================
@@ -448,8 +440,8 @@ class Filament:
 
         joint_l_min / joint_hill_n build the joint-stability curve S(L); the
         EXTENSION gate kdext uses 1 - S(L) (see _kdext_adj_prob), so a joint
-        shorter than joint_l_min is not productively extended. koff2 no longer
-        reads length (see _koff2_adj_prob and _KOFF2_CLEAN_DISRUPT).
+        shorter than joint_l_min is not productively extended. koff2 is a flat
+        spontaneous reversal and does not read length.
         """
         koff1_adj = float(koff1_adj)
         dloop_min_size = int(dloop_min_size)
@@ -495,8 +487,8 @@ class Filament:
             koff1_adj ** min(i, clip_power) for i in range(max_power)
         )
         # Joint-stability TABLE S(L): high (~1) for a SHORT joint, low (~0) for a
-        # LONG one. Extension (kdext) uses 1 - S(L), so short joints do not extend;
-        # koff2 no longer reads it. Two forms, selected by joint_hill_n:
+        # LONG one. Extension (kdext) uses 1 - S(L), so short joints do not extend.
+        # Two forms, selected by joint_hill_n:
         #   == 0  legacy hyperbola min(1, joint_l_min/L) -- flat 1 up to the
         #         crossover, then a slow 1/L tail.
         #   >  0  Hill sigmoid 1/(1+(L/joint_l_min)**n) -- plateau ~1 below the
@@ -842,31 +834,24 @@ class Filament:
             adj_power = 0
         return self._koff1_adj_table[adj_power]
 
-    def _koff2_adj_prob(self, dloop: dl.Dloop) -> float:
-        """Per-attempt probability that koff2 disrupts this NASCENT D-loop.
-
-        LENGTH-INDEPENDENT: the size crossover was moved to EXTENSION (kdext,
-        _kdext_adj_prob); koff2 is now a flat spontaneous reversal, baseline
-        _KOFF2_CLEAN_DISRUPT (=1.0 -> always disrupts when it fires). The
-        heteroduplex-rejection term (Sgs1-Msh2/Msh6; Datta) is kept but only bites
-        once the clean baseline drops below 1.0, driving disruption of a divergent
-        joint toward 1 as S**(-density) -> 0. It is dormant at the default 1.0 --
-        divergence rejection of LONG homeologous joints is meant to live on koff3."""
-        clean = _KOFF2_CLEAN_DISRUPT
-        if dloop.n_mismatches == 0 or self.reject_stringency_S <= 1.0:
-            return clean
-        density = 100.0 * dloop.n_mismatches / dloop.size
-        return 1.0 - (1.0 - clean) * self.reject_stringency_S ** (-density)
-
     def _kdext_adj_prob(self, dloop: dl.Dloop) -> float:
-        """Per-attempt probability that kdext actually EXTENDS this nascent joint:
-        the joint-stability activation 1 - S(L) (S = _joint_stability_table). ~0
-        for a joint shorter than joint_l_min, -> 1 above it (MEPS-like productive
-        length). SEQUENCE-NEUTRAL: the polymerase primes from the matched 3' seed
-        and copies the donor, it does not re-read the heteroduplex, so extension
-        is blind to interspersed mismatches (divergence acts at reversal, not here).
-        A short joint fails here, stays nascent, and is cleared by koff2 (turnover)."""
-        return 1.0 - self._joint_stability_table[dloop.size]
+        """Per-attempt probability that kdext actually EXTENDS this nascent joint.
+
+        Two multiplicative gates, both thinning, so they compose with the
+        exclusive koff2-vs-kdext binomial as a plain second draw:
+          - joint stability 1 - S(L) (S = _joint_stability_table): ~0 for a joint
+            shorter than joint_l_min, -> 1 above it (MEPS-like productive length;
+            Danilowicz 2017 ~36-80 bp).
+          - heteroduplex rejection S**(-density): a DIVERGENT joint extends less,
+            failing to mature (Sgs1-Msh2/Msh6 intercept the nascent heteroduplex
+            before Pol stabilizes it; Sugawara 2004, Datta 1996). density =
+            mismatches per 100 nt; reject_stringency_S = 1.0 disables it.
+        A joint that fails here stays nascent and is cleared by the flat koff2."""
+        base = 1.0 - self._joint_stability_table[dloop.size]
+        if dloop.n_mismatches == 0 or self.reject_stringency_S <= 1.0:
+            return base
+        density = 100.0 * dloop.n_mismatches / dloop.size
+        return base * self.reject_stringency_S ** (-density)
 
 
     # ------------------------------------------------------------------
@@ -874,8 +859,9 @@ class Filament:
     # ------------------------------------------------------------------
 
     def dloop_disruption(self, t: int, tracker: tr.Tracker) -> None:
-        """koff2: reverse a NASCENT D-loop (size-gated). Extended D-loops are
-        reversed by koff3 (extended_disruption), not here."""
+        """koff2: reverse a NASCENT D-loop (flat spontaneous reversal). It is the
+        sink that clears joints which fail to extend, including divergent joints
+        rejected at kdext. Extended D-loops are reversed by koff3, not here."""
 
         n_nascent = len(self._dloop_nascent)
         if n_nascent == 0:
@@ -884,13 +870,6 @@ class Filament:
         index = 0 if n_nascent == 1 else int(random.random() * n_nascent)
         uid = self._dloop_nascent[index]
         dloop: dl.Dloop = self.dloops[uid]
-
-        # koff2 disruption probability = size stability + heteroduplex rejection
-        # (a divergent nascent D-loop is unwound more readily; Sgs1-Msh2/Msh6).
-        adj_prob: float = self._koff2_adj_prob(dloop)
-        rr = random.random()
-        if rr >= adj_prob:
-            return # disruption attempt failed due to size-based stability adjustment
 
         # TRACK PART
         tracker.counter["n_koff2"] += 1
@@ -952,7 +931,7 @@ class Filament:
         # downward): an isolated mismatch is tolerated, a second mismatch within
         # mismatch_gap nt of the previous one breaks homology, so the heteroduplex
         # starts just 3' of the break. Scattered tolerated mismatches remain and
-        # feed koff2's divergence term (Sgs1-Msh2/Msh6 rejection, a separate step).
+        # feed kdext's divergence term (Sgs1-Msh2/Msh6 rejection, a separate step).
         if mismatches:
             last_mm = mismatches[-1]              # closest to the 3' invasion end
             for m in reversed(mismatches[:-1]):
@@ -968,7 +947,7 @@ class Filament:
         donor_start = donor_end - dloop_size + 1
 
         # Scattered (tolerated) mismatches remaining in the nascent heteroduplex
-        # span -- feed koff2's heteroduplex-rejection term (_koff2_adj_prob) and
+        # span -- feed kdext's heteroduplex-rejection term (_kdext_adj_prob) and
         # are recorded in the tracker JSON.
         n_dloop_mismatches = sum(1 for m in mismatches if m >= dloop_start)
 

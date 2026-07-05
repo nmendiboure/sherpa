@@ -55,7 +55,7 @@ class Dloop(object):
         self.end: int               = end
         self.roadblock: str         = roadblock
         # Tolerated (interspersed) mismatches inside the heteroduplex span; they
-        # reduce the MATCHED length used by koff2 (see Filament._koff2_adj_prob).
+        # feed kdext's heteroduplex-rejection density (see Filament._kdext_adj_prob).
         self.n_mismatches: int      = int(n_mismatches)
 
         # Extended-state flag (set when kdext fires; see Filament.dext).
