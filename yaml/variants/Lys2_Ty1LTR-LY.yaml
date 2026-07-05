@@ -16,8 +16,6 @@ parameters:
 
   r_off2:    1.0
   r_dext:    0.10
-  r_off3:    0.01
-  r_recomb:  0.10
   r_jump:    0.20
   r_elong:   30
 
@@ -80,7 +78,6 @@ plots:
       - bins_contacts_aggregated
       - bins_contacts_dloops_aggregated
       - dlc_aggregated
-      - dle_aggregated
       - dloops_sizes_hist
       - dloops_period_hist
       - dloops_bins_hist

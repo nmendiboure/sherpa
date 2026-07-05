@@ -285,7 +285,7 @@ def make_figures(df, outdir, *, dt_seconds, x="r_on", y="r_off1",
 # throughput out and expose per-contact EFFICIENCY, where the structure lives: the assoc->dloop
 # gate peaks on a balance ridge (too sticky clogs, too flighty can't dwell), while dloop->recomb
 # is flat (commitment is decoupled from contact kinetics).
-EVENTS = ("t_1st_association", "t_1st_dloop", "t_1st_extension", "t_recombination")
+EVENTS = ("t_1st_association", "t_1st_dloop", "t_recombination")
 
 
 def _thalf(c):

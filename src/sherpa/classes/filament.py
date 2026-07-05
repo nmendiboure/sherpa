@@ -134,10 +134,9 @@ class Filament:
         "_cis_bins_set",
 
         "_fragment_ids",
-        # D-loops are split into two disjoint pools: nascent (koff2 vs kdext)
-        # and extended (koff3 vs krecomb). `dloops` holds both, keyed by uid.
+        # Nascent D-loops competing koff2 (reversal) vs kdext (extension =
+        # recombination, terminal). `dloops` holds them, keyed by uid.
         "_dloop_nascent",
-        "_dloop_extended",
         "_start_to_end",
         "_extending",
         "_dloop_ready",
@@ -289,7 +288,6 @@ class Filament:
         self.n_fragments: int                   = 0
 
         self._dloop_nascent: IndexedSet         = IndexedSet()
-        self._dloop_extended: IndexedSet        = IndexedSet()
         self.dloops: dict[int, dl.Dloop]        = {}
         self.n_dloops: int                      = 0
 
@@ -809,9 +807,7 @@ class Filament:
 
     def _remove_dloop_by_uid(self, uid: int) -> dl.Dloop:
         dlp = self.dloops.pop(uid)
-        # Disjoint pools: discard from both (no-op on the absent one).
         self._dloop_nascent.discard(uid)
-        self._dloop_extended.discard(uid)
         self.n_dloops -= 1
         # Defensive: if two D-loops ever briefly share a start, the single
         # start-keyed _start_to_end entry is overwritten, so the key may already
@@ -860,8 +856,8 @@ class Filament:
 
     def dloop_disruption(self, t: int, tracker: tr.Tracker) -> None:
         """koff2: reverse a NASCENT D-loop (flat spontaneous reversal). It is the
-        sink that clears joints which fail to extend, including divergent joints
-        rejected at kdext. Extended D-loops are reversed by koff3, not here."""
+        sink that clears joints which fail to extend=recombine, including
+        divergent joints rejected at the kdext gate."""
 
         n_nascent = len(self._dloop_nascent)
         if n_nascent == 0:
@@ -972,7 +968,6 @@ class Filament:
             "t_microhomology": int(fragment.creation_time),
             "t_creation": int(new_dloop.creation_time),
             "t_disruption": -1,
-            "t_extension": -1,
             "t_recombination": -1,
             "time_to_dloop": int(new_dloop.creation_time - fragment.creation_time) + 1,
             "period": -1,
@@ -1319,7 +1314,7 @@ class Filament:
         self.update_open_sites_free(fragment.start, fragment.end)
 
 
-    def get_population_sizes(self) -> tuple[int, int, int, int, int, int]:
+    def get_population_sizes(self) -> tuple[int, int, int, int, int]:
         """
         Population sizes used to sample per-step events.
         n_free   : k-mer association trials on free filament space
@@ -1327,7 +1322,6 @@ class Filament:
         n_ext    : fragments still elongating
         n_dloop_ready  : fragments with size >= dloop_min_size (D-loop eligible)
         n_dloop_nascent : NASCENT D-loops (koff2 vs kdext competition)
-        n_dloop_extended: EXTENDED D-loops (koff3 vs krecomb competition)
         """
         open_sites = self._materialize_open_sites()
         n_free          = open_sites.size // (self.ksize + self.kmer_spacing)
@@ -1335,9 +1329,8 @@ class Filament:
         n_ext           = self.n_extending
         n_dloop_ready         = self.n_dloop_ready
         n_dloop_nascent = len(self._dloop_nascent)
-        n_dloop_extended = len(self._dloop_extended)
 
-        return n_free, n_bound, n_ext, n_dloop_ready, n_dloop_nascent, n_dloop_extended
+        return n_free, n_bound, n_ext, n_dloop_ready, n_dloop_nascent
 
     def kmer_sampling(
         self,
@@ -1464,75 +1457,26 @@ class Filament:
                 self.kmer_weights.copy(),
             )
 
-    def dext(self, t: int, tracker: tr.Tracker) -> None:
-        """kdext: move a NASCENT D-loop into the persistent EXTENDED state (Pol
-        delta initiated). NOT a commitment -- the extended D-loop then competes,
-        every step, between koff3 (reversal) and krecomb (commit), both sampled
-        in Simu._sample_events exactly like koff2/kdext on the nascent pool. DLE
-        observable = occupancy of the extended state (recorded at hDNA size Ln).
-        """
+    def dext(self, t: int, tracker: tr.Tracker) -> bool:
+        """kdext: a NASCENT D-loop that passes the extension gate commits to
+        RECOMBINATION (terminal, <=1 per cell). Extension = recombination: the
+        first productive extension IS the commitment (SDSA turnover folded below
+        the observable resolution), so there is no persistent extended state. The
+        size + heteroduplex-rejection gate (_kdext_adj_prob) is where donor
+        discrimination lives: a joint that fails stays nascent and is cleared by
+        the flat koff2. Returns True when the cell recombines."""
         n_nascent = len(self._dloop_nascent)
         if n_nascent == 0:
-            return
+            return False
 
         index = 0 if n_nascent == 1 else int(random.random() * n_nascent)
         uid = self._dloop_nascent[index]
         dloop = self.dloops[uid]
 
-        # kdext size gate: a joint must reach the joint-stability length to be
-        # productively captured/extended. A short joint fails, stays nascent, and
-        # is cleared by koff2 -- this is where donor discrimination now lives.
+        # Extension gate (size joint-stability x heteroduplex rejection). A joint
+        # that fails stays nascent and is cleared by koff2 -- donor discrimination.
         if random.random() >= self._kdext_adj_prob(dloop):
-            return
-
-        dloop.extended = True
-        self._dloop_nascent.discard(uid)
-        self._dloop_extended.add(uid)
-
-        tracker.add_extended(t, dloop.donor_id, dloop.size)
-        tracker.dloops[uid]["t_extension"] = t
-        tracker.counter["n_dext"] += 1
-
-    def extended_disruption(self, t: int, tracker: tr.Tracker) -> None:
-        """koff3: dissociate a random EXTENDED D-loop (flat, non-terminal) -- the
-        reversal branch of the extended-state exit (SDSA turnover by Mph1/Srs2);
-        together with f_commit it sets how many extension rounds precede a
-        commitment. Frees the ssDNA so the DLE-occupancy trajectory turns over;
-        the cumulative-DLE observable still counts this extension once (at its
-        t_extension). No size/divergence gate: donor quality was already filtered
-        at the nascent stage."""
-        n_ext = len(self._dloop_extended)
-        if n_ext == 0:
-            return
-
-        index = 0 if n_ext == 1 else int(random.random() * n_ext)
-        uid = self._dloop_extended[index]
-        dloop = self.dloops[uid]
-
-        tracker.counter["n_koff3"] += 1
-        tracker.remove_extended(t, dloop.donor_id, dloop.size)
-        tracker.remove_dloop(t, dloop.donor_id, dloop.size)
-        rec = tracker.dloops[uid]
-        rec["t_disruption"] = t
-        rec["period"] = t - int(rec["t_creation"]) + 1
-        self._remove_dloop_by_uid(uid)
-        self.update_open_sites_free(dloop.start, dloop.end)
-
-    def recombine(self, t: int, tracker: tr.Tracker) -> bool:
-        """krecomb: commit a random EXTENDED D-loop (flat, terminal, <=1 per
-        cell) -- the commit branch of the extended-state exit (fraction f_commit).
-        Sequence-neutral by design: divergence is filtered upstream by koff2, and
-        once extended Pol-delta copies the chosen donor faithfully. The winner is
-        uniform over the extended pool, so commitment is weighted by the
-        extended-pool occupancy (donors with more extended D-loops commit
-        proportionally)."""
-        n_ext = len(self._dloop_extended)
-        if n_ext == 0:
             return False
-
-        index = 0 if n_ext == 1 else int(random.random() * n_ext)
-        uid = self._dloop_extended[index]
-        dloop = self.dloops[uid]
 
         tracker.counter["n_recomb"] += 1
         tracker.recombination_donor = tracker.donor_name_of(dloop.donor_id)
@@ -1597,9 +1541,6 @@ class Filament:
                     uid = dlp.uid
                     tracker.counter["n_koff2"] += 1
                     tracker.remove_dloop(t, dlp.donor_id, dlp.size)
-                    # Extended D-loops also leave the DLE-occupancy pool.
-                    if dlp.extended:
-                        tracker.remove_extended(t, dlp.donor_id, dlp.size)
 
                     tracker.dloops[uid]["t_disruption"] = t
                     t0 = tracker.dloops[uid]["t_creation"]
@@ -1607,7 +1548,6 @@ class Filament:
 
                 self.dloops = {}
                 self._dloop_nascent.clear()
-                self._dloop_extended.clear()
                 self.n_dloops = 0
 
             # finally update the open sites

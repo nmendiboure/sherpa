@@ -66,12 +66,12 @@ def reduce_scores(sim, item, ctx):
     out = []
     for donor in ctx["donors"]:
         curves = (sim.dlc or {}).get(donor)
-        dle = (sim.ecdf or {}).get(f"{donor}_dle_cumulative")
+        dle = (sim.ecdf or {}).get(f"{donor}_t_recombination")
         if not curves or dle is None:
             continue
         d_dlc, xc = SC.score_dlc(curves, ctx["exp_dlc"], sd_floor_frac=ctx["sd_floor_frac"],
                                  allowed_xc=ctx.get("allowed_xc"), k_smoothing=ctx.get("k_smoothing", 0))
-        d_dle = SC.score_dle_cumulative(dle, ctx["exp_dle"])
+        d_dle = SC.score_dle(dle, ctx["exp_dle"])
         out.append({"uid": sim.uid, "donor": donor, "d_dlc": float(d_dlc),
                     "d_dle": float(d_dle), "crosslinker": int(xc)})
     return out
@@ -185,7 +185,7 @@ class CalibrateStage(Stage):
         dle_curves, dle_labels = [], []
         for _, r in g.nsmallest(top_n, "d_dle").iterrows():
             sim = _load(ctx, r["uid"], ["ecdf"], donor)
-            c = (sim.ecdf or {}).get(f"{donor}_dle_cumulative")
+            c = (sim.ecdf or {}).get(f"{donor}_t_recombination")
             if c is not None:
                 dle_curves.append(np.asarray(c, float))   # DLE is not smoothed (Wasserstein, knob-free)
                 dle_labels.append(f"{str(r['uid'])[:6]}  d={r['d_dle']:.3f}")
@@ -276,25 +276,26 @@ class NoiseFloorStage(Stage):
 
     def _boot_dle(self, ctx, donor, uid, n_boot, rng):
         sim = _load(ctx, uid, ["ecdf"], donor)
-        curve = (sim.ecdf or {}).get(f"{donor}_dle_cumulative")
+        curve = (sim.ecdf or {}).get(f"{donor}_t_recombination")
         if curve is None:
             return None
         curve = np.asarray(curve, float)
         n = int(ctx.n_cells)
-        # Cumulative DLE is a COUNT (may exceed 1), so reconstruct the per-timepoint
-        # extension-event counts and bootstrap at the EVENT level -- NO <=1/cell cap.
-        # Resampling pool.size events keeps the plateau (~1/p_recomb). Captures the
-        # dominant Poisson noise; an exact cell-level floor would need a per-cell DLE
-        # matrix (saved like dlc_raw) -- TODO if the floor needs tightening.
-        ev = np.clip(np.rint(np.diff(np.concatenate([[0.0], curve])) * n).astype(int), 0, None)
-        pool = np.repeat(np.arange(curve.size), ev)
-        if pool.size == 0:
+        # The recomb ECDF is a per-cell CDF (<= 1 recombination per cell). Rebuild the
+        # per-cell recombination timepoints from its increments, pad with the cells that
+        # never recombine (plateau < 1), then bootstrap at the CELL level: resample n
+        # cells and recompute the ECDF. Captures the cell-level sampling noise.
+        rec_t = np.repeat(np.arange(curve.size),
+                          np.clip(np.rint(np.diff(np.concatenate([[0.0], curve])) * n).astype(int), 0, None))
+        if rec_t.size == 0:
             return None
+        pool = np.concatenate([rec_t, np.full(max(0, n - rec_t.size), -1, dtype=int)])
         vals = []
         for _ in range(int(n_boot)):
-            samp = rng.choice(pool, size=pool.size, replace=True)
-            new = np.cumsum(np.bincount(samp, minlength=curve.size)[:curve.size]) / float(n)
-            vals.append(SC.score_dle_cumulative(new, ctx.exp_dle))
+            samp = rng.choice(pool, size=n, replace=True)
+            rec = samp[samp >= 0]
+            new = np.cumsum(np.bincount(rec, minlength=curve.size)[:curve.size]) / float(n)
+            vals.append(SC.score_dle(new, ctx.exp_dle))
         return np.array(vals)
 
 
