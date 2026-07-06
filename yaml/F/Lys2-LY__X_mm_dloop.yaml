@@ -21,7 +21,7 @@ parameters:
 
   # --- Size / mismatch stability factors --------------------------------
   koff1_adj:  0.7           # per-triplet survival of koff1 (microhomology filter)
-  koff1_clip_nt: 21         # matched-nt past which koff1 stops decaying: Qi 2015
+  koff1_clip_nt: 15         # matched-nt past which koff1 stops decaying: Qi 2015
   joint_l_min: [15, 20, 25, 30, 35, 40, 50, 70, 80, 90, 100, 120, 150, 180, 240, 300]
   joint_hill_n: 4
   reject_stringency_S: [1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.2, 2.4, 2.6, 2.8, 3.0, 3.2, 3.5, 4.0]
