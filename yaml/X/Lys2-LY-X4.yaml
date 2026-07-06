@@ -56,7 +56,7 @@ parameters:
   # --- Size / mismatch stability factors --------------------------------
   koff1_adj:  0.7                     # per-triplet survival of koff1 (microhomology filter)
   koff1_clip_nt: 21         # matched-nt past which koff1 stops decaying: Qi 2015
-  joint_hill_min: [30, 40, 50, 70, 90, 120, 150]              # nt midpoint of koff2 size-stability (half-disruption; Danilowicz 2017 ~75-80 bp reversible ceiling)
+  joint_l_min: [30, 40, 50, 70, 90, 120, 150]                 # nt midpoint of dext size-stability (half-disruption; Danilowicz 2017 ~75-80 bp reversible ceiling)
   joint_hill_n: 4                     # Hill cooperativity of the koff2 size sigmoid 1/(1+(L/koff2_l_min)^n); <=0 or absent = legacy hyperbola min(1, koff2_l_min/L)
   reject_stringency_S: [1.0, 1.5, 1.7, 2.0, 2.5, 3.0, 4.0]             # koff2 heteroduplex rejection per 1% divergence (Sgs1-Msh2/Msh6; Datta); 1.0 = off
 
