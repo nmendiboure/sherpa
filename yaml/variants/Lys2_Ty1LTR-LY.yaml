@@ -4,51 +4,51 @@ parameters:
   # --- Time discretization ----------------------------------------------
   # n_timepoints is derived from (n_hours, dt) by TimeGrid.
   n_hours: 8
-  dt: 1                   # seconds
+  dt: 2                   # seconds
   capture_every_min: 2    # recording stride (min)
 
   # --- Kinetic rates ----------------------------------------------------
   # Per-step Bernoulli: p = 1 - exp(-r * dt / 60). Calibration warning at
   # mu = r * dt / 60 >= 0.1 (biased) or >= 0.5 (severe).
-  r_on:      0.3
-  r_off1:    0.6
-  r_dloop:   0.1
-
-  r_off2:    1.0
-  r_dext:    0.10
-  r_jump:    0.20
-  r_elong:   30
+  r_on:      0.5          # k-mer association            (1/min per free site)          -> kon
+  r_off1:    0.5          # fragment dissociation        (1/min per bound fragment)     -> koff1
+  r_dloop:   0.5          # nascent D-loop formation     (1/min per eligible fragment)  -> kdloop
+                          # Folds Rad54 engagement and silent Rdh54 competition.
+  r_off2:    0.10         # nascent D-loop reversal      (1/min per nascent D-loop)     -> koff2  (size + heteroduplex rejection)
+  r_dext:    0.15         # extension nascent -> extended (1/min per nascent D-loop)     -> kdext (flat, sequence-blind; sets DLE50)
+  r_jump:    0.04         # filament relocation          (1/min per filament)           -> kjump
+  r_elong:    120         # Rad51 deterministic processive elongation (nt/min per bound fragment)
 
   # --- Size / mismatch stability factors --------------------------------
-  koff1_adj:  0.7
-  koff1_clip_nt: 18
-  koff2_l_min: 70
-  reject_stringency_S: 1.8
+  koff1_adj:  0.7           # per-triplet survival of koff1 (microhomology filter)
+  koff1_clip_nt: 24         # matched-nt past which koff1 stops decaying: Qi 2015
+  joint_l_min: 70           # nt midpoint of dext size-stability (Danilowicz 2017 ~75-80 bp reversible ceiling)
+  joint_hill_n: 4           # Hill cooperativity of the dext size sigmoid 1/(1+(L/koff2_l_min)^n); <=0 or absent = legacy hyperbola min(1, koff2_l_min/L)
+  reject_stringency_S: 1.4  # koff2 heteroduplex rejection per 1% divergence (Sgs1-Msh2/Msh6; Datta); 1.0 = off
 
   # --- Presynaptic onset (gamma, min) ------------------------------------
   presyn_time_avg: 30
   presyn_time_sd:  15
 
   # --- Dynamic Exo1 resection (post-onset) -------------------------------
-  r_resec:       67
-  resec_initial: 150
+  r_resec:       67       # nt/min
+  resec_initial: 150      # nt
 
   # --- Filament opening telegraph ---------------------------------------
-  pcis_0h: 1.0
-  pcis_2h: 0.65
-  pcis_4h: 0.45
-  pcis_6h: 0.35
-  pcis_8h: 0.35
+  pcis_0h: 1.00
+  pcis_2h: 0.60
+  pcis_4h: 0.40
+  pcis_6h: 0.30
+  pcis_8h: 0.30
 
   # --- Other -------------------------------------------------------------
   cis_window: 100000
   hic_epsilon: 0.01
   kmer_spacing: 1
-  mm_gap_rad51: 5           # density: Rad51 elongation stops on 2 mismatches within this gap (homology boundary)
-  mm_tol_rad54: 8           # contiguous heterology run that stops Rad54 5' translocation (default ~ksize; Rad54 blind to scattered mismatch)
-  n_cells: 2000
-  dloop_min_size: 21        # nt threshold for D-loop formation eligibility (nucleation)
-  dloop_mean_spacing: 250   # nt scale of D-loop 5' extent (Rdh54 spacing, fixed by ChIP)
+  mm_gap_rad51: 5
+  n_cells: 7000
+  dloop_min_size: 30        # nt threshold for D-loop formation eligibility (nucleation)
+  dloop_mean_spacing: 200   # nt scale of D-loop 5' extent (Rdh54 spacing, fixed by ChIP)
   reset_sc_level: 1
   seed_zero: 1999
 
