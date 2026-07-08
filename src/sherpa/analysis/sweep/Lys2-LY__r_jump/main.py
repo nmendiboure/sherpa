@@ -1,31 +1,3 @@
-#!/usr/bin/env python
-"""Standalone sweep analysis for batch `Lys2-LY__r_jump` (the cis<->trans switch-speed r_jump).
-
-r_jump (= kjump) is the SPEED at which the searching locus toggles between cis (local, near the
-break) and trans (genome-wide) contact modes. The average cis/trans fraction is pinned by the
-Hi-C/sshic anchors, so r_jump does NOT change where you spend time on average -- it changes how
-FAST you switch, i.e. the MOBILITY of the search. This 1-D sweep asks: does finding / recombining
-the LYS2 donor keep improving with mobility, or is there an intermediate optimum -- jump too much
-and you touch LYS2 but leave before you can engage it?
-
-FINDING (27 completed sims, r_jump 0 .. 2 /min, 5000 cells each): finding LYS2 (ever contacting
-it) rises monotonically to ~1, but forming a D-loop and RECOMBINING PEAK at r_jump ~ 0.2 /min and
-then FALL -- over-mobility spreads the search thin (genome coverage keeps rising) while success
-drops. Depth-for-breadth trade.
-
-Self-contained on purpose (numpy + matplotlib + yaml only, NO sherpa import) so it runs anywhere
-and reads the archived aggregates directly:
-  records/aggregated/{fil}_ecdf_aggr.npz         first-passage ECDFs (LYS2 find / dloop / recomb)
-  records/aggregated/{fil}_frac_bp_aggr.npz      bp explored (LYS2 / heterologous)
-  records/aggregated/{fil}_4c_profiles_aggr.npz  4C contact profile along the 2420-bin genome
-  bins_meta.yaml                                 bin -> chromosome map, LYS2 donor bin
-
-    python src/sherpa/analysis/sweep/Lys2-LY__r_jump/main.py \
-        -b /path/to/HPC/Lys2-LY__r_jump [-o OUTDIR] [--fmt pdf]
-
-NOTE the top r_jump levels (3, 4, 5 /min) did not finish (too slow at huge jump); coverage stops
-at r_jump = 2. The script prints which levels are missing.
-"""
 from __future__ import annotations
 
 import argparse
@@ -190,25 +162,32 @@ def fig_speed(data, outdir, fmt):
 
 
 def fig_chrom_coverage(data, outdir, fmt):
-    """Heatmap: contact fraction on each of the 16 chromosomes vs r_jump -- the genome lights up."""
+    """Heatmap: size-normalized contact share (per bin) on each of the 16 chromosomes vs r_jump --
+    dividing each row by its chromosome length makes big and small chromosomes comparable, so the
+    genome lighting up reflects redistribution, not just chromosome size."""
     chrom = data["chrom"]
     if chrom is None:
         return None
     recs = [r for r in data["recs"] if r["rjump"] > 0]  # log x
     rj = _col(recs, "rjump")
     bounds, order = chrom["bounds"], chrom["order"]
+    sizes = np.array([bounds[k + 1] - bounds[k] for k in range(len(order))], float)  # bins / chrom
     M = np.zeros((len(order), len(recs)))
     for j, r in enumerate(recs):
         prof = data["profiles"][r["rjump"]]
         per = np.array([prof[bounds[k]:bounds[k + 1]].sum() for k in range(len(order))])
         M[:, j] = per / per.sum() if per.sum() > 0 else per
+    # normalize each chromosome (row) by its size in bins so large and small chromosomes are
+    # comparable: the value becomes contact-share PER BIN (a density), not the total contact-share
+    # which just tracks chromosome length.
+    M = M / sizes[:, None]
 
     # colour range tuned to the TRANS chromosomes (exclude the dominant cis/source row) so the
     # redistribution across the genome shows up strongly; the source just saturates at the top.
     src = int(np.argmax(M.mean(axis=1)))
     other = M[np.arange(M.shape[0]) != src]
     vals = other[other > 0]
-    vmin = max(float(np.percentile(vals, 5)), 1e-4)
+    vmin = float(np.percentile(vals, 5))
     vmax = float(np.percentile(vals, 98))
 
     fig, ax = plt.subplots(figsize=(8.4, 5.2))
@@ -222,7 +201,8 @@ def fig_chrom_coverage(data, outdir, fmt):
     ax.set_yticklabels([f"chr{c}" for c in order], fontsize=7)
     ax.set_xlabel(XLAB)
     ax.set_title("Where the search goes: contact share per chromosome")
-    fig.colorbar(pc, ax=ax, fraction=0.046, pad=0.02, extend="both", label="fraction of contacts")
+    fig.colorbar(pc, ax=ax, fraction=0.046, pad=0.02, extend="both",
+                 label="contact share per bin  (size-normalized)")
     return _save(fig, outdir / f"chrom_coverage.{fmt}")
 
 
@@ -252,7 +232,7 @@ def fig_4c_snapshots(data, outdir, fmt, n_bins=4):
         if chrom is not None:
             for b in chrom["bounds"][1:-1]:
                 ax.axvline(b, color="0.85", lw=0.5)
-    axes[0].set_ylim(1e-5, 2e-1)
+    axes[0].set_ylim(1e-6, 1e-2)  # fixed range (not data min/max) to match the experimental 4C scale
     if chrom is not None:
         axes[-1].set_xticks(chrom["mids"])
         axes[-1].set_xticklabels(chrom["order"], fontsize=6)
