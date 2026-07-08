@@ -10,7 +10,7 @@ parameters:
     [
      0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09,
      0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9,
-     1.0, 1.2, 1.4, 1.6
+     1.0
     ]
 
 
@@ -18,28 +18,28 @@ parameters:
     [
      0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09,
      0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9,
-     1.0, 1.2, 1.4, 1.6
+     1.0
     ]
 
   r_dloop:
     [
      0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09,
      0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9,
-     1.0, 1.2, 1.4, 1.6
+     1.0
     ]
 
   r_off2:
     [
      0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09,
      0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9,
-     1.0, 1.2, 1.4, 1.6
+     1.0
     ]
 
   r_dext:
     [
      0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09,
      0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9,
-     1.0, 1.2, 1.4, 1.6
+     1.0
     ]
 
 
@@ -47,18 +47,18 @@ parameters:
     [
      0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09,
      0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9,
-     1.0, 1.2, 1.4, 1.6
+     1.0
     ]
 
 
-  r_elong: [30, 60, 100, 120, 180, 240, 360, 480, 600, 900]
+  r_elong: [100, 200, 300, 400, 500, 600, 700]
 
   # --- Size / mismatch stability factors --------------------------------
   koff1_adj:  0.7                     # per-triplet survival of koff1 (microhomology filter)
-  koff1_clip_nt: 21         # matched-nt past which koff1 stops decaying: Qi 2015
+  koff1_clip_nt: 24         # matched-nt past which koff1 stops decaying: Qi 2015
   joint_l_min: [30, 40, 50, 70, 90, 120, 150]                 # nt midpoint of dext size-stability (half-disruption; Danilowicz 2017 ~75-80 bp reversible ceiling)
   joint_hill_n: 4                     # Hill cooperativity of the koff2 size sigmoid 1/(1+(L/koff2_l_min)^n); <=0 or absent = legacy hyperbola min(1, koff2_l_min/L)
-  reject_stringency_S: [1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0]             # koff2 heteroduplex rejection per 1% divergence (Sgs1-Msh2/Msh6; Datta); 1.0 = off
+  reject_stringency_S: [1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7]             # koff2 heteroduplex rejection per 1% divergence (Sgs1-Msh2/Msh6; Datta); 1.0 = off
 
   # --- Presynaptic onset (gamma, min) ------------------------------------
   presyn_time_avg: 30
