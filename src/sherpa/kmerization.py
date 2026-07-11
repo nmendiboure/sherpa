@@ -470,7 +470,9 @@ def kmerize(
     print(f"Total kmers   : 4 ** {ksize} = {len(full_kmers_list):,}")
 
     os.makedirs(output_dir, exist_ok=True)
-    kmerus_path = join(output_dir, f"{genome_name}_kmerus_k{ksize}_{bin_size}bp.npz")
+    balanced_suffix = "_balanced" if use_balanced else "_raw"
+    kmerus_path = join(output_dir, f"{genome_name}_kmerus_k{ksize}_{bin_size}bp{balanced_suffix}.npz")
+
     if exists(kmerus_path) and not force:
         print(f"Kmerus already exists at {kmerus_path}. Use --force to overwrite.")
         return
