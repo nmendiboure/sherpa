@@ -90,6 +90,10 @@ class Simu:
         "koff2",
         "kdext",
         "kjump",
+        "p_koff1_ready",
+        "p_kdloop_ready",
+        "p_koff2_nascent",
+        "p_kdext_nascent",
 
         # cis/trans telegraph: per-step jump probabilities, time-resolved
         #   ktrans_t[t] = P(cis  -> trans at step t)
@@ -208,6 +212,10 @@ class Simu:
         self.koff2: float           = 0.0
         self.kdext: float           = 0.0
         self.kjump: float           = 0.0
+        self.p_koff1_ready: float   = 0.0
+        self.p_kdloop_ready: float  = 0.0
+        self.p_koff2_nascent: float = 0.0
+        self.p_kdext_nascent: float = 0.0
 
         # Filament-opening telegraph: p_cis(t) is read straight from the
         # measured cis/trans fraction at 0/2/4/6/8 h (no fitted shape).
@@ -291,6 +299,12 @@ class Simu:
         self.koff2   = self.time_grid.rate_to_prob(self.r_off2)
         self.kdext   = self.time_grid.rate_to_prob(self.r_dext)
         self.kjump   = self.time_grid.rate_to_prob(self.r_jump)
+        self.p_koff1_ready, self.p_kdloop_ready = (
+            self.time_grid.competing_rates_to_probs(self.r_off1, self.r_dloop)
+        )
+        self.p_koff2_nascent, self.p_kdext_nascent = (
+            self.time_grid.competing_rates_to_probs(self.r_off2, self.r_dext)
+        )
 
         # ------------------------------------------------------------------
         # Donor indexing
@@ -432,7 +446,12 @@ class Simu:
         if n <= 0 or p_a <= 0.0 and p_b <= 0.0:
             return 0, 0
 
-        p_tot = min(p_a + p_b, 1.0)
+        p_tot = p_a + p_b
+        if p_tot > 1.0 + 1e-12:
+            raise ValueError(
+                f"Competing probabilities must sum to <= 1 (got {p_tot})."
+            )
+        p_tot = min(p_tot, 1.0)
 
         n_events = np.random.binomial(n, p_tot)
         if n_events == 0:
@@ -487,8 +506,8 @@ class Simu:
         # --- koff1 vs kdloop on the dloop-ready pool (exclusive) ---
         n_koff1_ready, n_kdloop = self._sample_competing_events(
             n   = n_dloop_ready,
-            p_a = self.koff1,
-            p_b = self.kdloop,
+            p_a = self.p_koff1_ready,
+            p_b = self.p_kdloop_ready,
         )
 
         n_koff1 = n_koff1_below + n_koff1_ready
@@ -496,8 +515,8 @@ class Simu:
         # --- koff2 vs kdext on NASCENT D-loops (exclusive) ---
         n_koff2, n_kdext = self._sample_competing_events(
             n   = n_dloop_nascent,
-            p_a = self.koff2,
-            p_b = self.kdext,
+            p_a = self.p_koff2_nascent,
+            p_b = self.p_kdext_nascent,
         )
 
         # --- pack and shuffle into the event buffer ---
