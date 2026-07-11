@@ -100,6 +100,19 @@ class TimeGrid:
             return 0.0
         return 1.0 - math.exp(-k_per_min * self.dt_minutes)
 
+    def competing_rates_to_probs(
+        self, rate_a_per_min: float, rate_b_per_min: float,
+    ) -> tuple[float, float]:
+        """Convert two competing rates into mutually exclusive probabilities."""
+        rate_a = max(0.0, float(rate_a_per_min))
+        rate_b = max(0.0, float(rate_b_per_min))
+        total_rate = rate_a + rate_b
+        if total_rate == 0.0:
+            return 0.0, 0.0
+
+        p_any = -math.expm1(-total_rate * self.dt_minutes)
+        return p_any * rate_a / total_rate, p_any * rate_b / total_rate
+
     def minutes_to_steps(self, t_minutes: float) -> float:
         return float(t_minutes) / self.dt_minutes
 
