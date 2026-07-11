@@ -311,11 +311,6 @@ class Simu:
             dsb_bin_idx=self.filament.dsb_bin_id,
             cis_window_size=self.cis_window,
         )
-        # Gate move()'s cache writes to cis bins so the shared dict stays
-        # bounded (uniform bin sampling would otherwise fill it with the
-        # whole genome — ~32 MB per entry).
-        self.filament.set_cis_bins(self.genome.cis_bins_idx)
-
         # ------------------------------------------------------------------
         # Tracker
         # ------------------------------------------------------------------

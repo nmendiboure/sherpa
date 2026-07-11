@@ -111,10 +111,6 @@ class Filament:
         "_capture_every",
         "_koff1_adj_table",
         "_joint_stability_table",
-        # Capacity of the per-replicate LRU cache holding the
-        # (kmer_hic_cumsum, kmer_weights) pair for each visited bin. Useful
-        # when the filament revisits cis bins (common during warm-up and
-        # when the cis pool is small); set to 0 to disable.
         # =====================================================================
         # Private per-replicate mutable helpers
         # =====================================================================
@@ -126,12 +122,6 @@ class Filament:
 
         "_kw_buf",
         "_kcw_buf",
-
-        "_move_cache",
-        # Set of bin ids eligible for the move-cache write-once entry. Only
-        # cis bins are cached, so the dict stays bounded (~cis_window/binsize
-        # entries) regardless of how many trans bins are visited.
-        "_cis_bins_set",
 
         "_fragment_ids",
         # Nascent D-loops competing koff2 (reversal) vs kdext (extension =
@@ -256,16 +246,6 @@ class Filament:
         # rebuilt from the mask before the next *read* (kmer_sampling).
         self._n_open: int                   = int(self.n_kmer_sites)
         self._open_sites_dirty: bool        = True
-
-        # ---------------------------------------------------------------------
-        # move() cache: bin_id -> (kmer_hic_cumsum_copy, kmer_weights_copy).
-        # Each entry costs ~ n_kmer * n_bins * 8 bytes (cumsum) + n_kmer * 8.
-        # Write-only for cis bins (filtered by _cis_bins_set, populated by
-        # Simu after genome.set_cis_trans_bins) so the dict stays bounded.
-        # Shared by reference across replicates via spawn_replicate.
-        # ---------------------------------------------------------------------
-        self._move_cache: dict[int, tuple[FloatArray, FloatArray]] = {}
-        self._cis_bins_set: frozenset[int] = frozenset()
 
         # ---------------------------------------------------------------------
         # K-mer dynamic weights and working buffers
@@ -509,17 +489,6 @@ class Filament:
         self.joint_hill_n = joint_hill_n
         self.reject_stringency_S = reject_stringency_S
 
-    def set_cis_bins(self, cis_bins_idx) -> None:
-        """
-        Declare the set of bin ids that the move() cache is allowed to store.
-
-        Called by Simu after `genome.set_cis_trans_bins` so the per-replicate
-        cis bins gate writes into the (shared) `_move_cache`. Keeps the dict
-        bounded to ~cis_window/binsize entries — without this filter, uniform
-        bin sampling fills the cache with the entire genome (~32 MB per entry).
-        """
-        self._cis_bins_set = frozenset(cis_bins_idx)
-
     # -------------------------------------------------------------------------
     # Replicate constructor
     # -------------------------------------------------------------------------
@@ -581,13 +550,6 @@ class Filament:
         # Fresh mutable runtime state
         # =====================================================================
         new._reset_runtime_state()
-
-        # Share the move cache with the template so successive replicates inherit
-        # already-computed (bin_id -> cumsum/weights) entries. Safe because the
-        # cached values are a pure function of shared read-only template data
-        # (kmer_bin_count_matrix, hicmap). The LRU eviction order is shared too,
-        # which is harmless given the small number of unique bins visited.
-        new._move_cache = self._move_cache
 
         return new
 
@@ -1423,16 +1385,9 @@ class Filament:
         Move the filament viewpoint to a new Hi-C bin.
 
         Updates current_bin_id, viewpoint, and the k-mer probability arrays
-        (kmer_hic_cumsum + kmer_weights). On a revisit the precomputed pair
-        is restored from `_move_cache`, skipping the O(n_kmer * n_bins)
-        cumsum.
-
-        Caching policy: only cis bins are stored (filtered by
-        `_cis_bins_set`). The bin choice is uniform over the whole genome,
-        but cis bins are the ones effectively revisited; trans-only entries
-        would inflate the dict without any hit benefit. The cache is shared
-        by reference across all replicates of the same template (the cached
-        values are a pure function of read-only template data).
+        (kmer_hic_cumsum + kmer_weights). The arrays are recomputed on every
+        move: no viewpoint cache is retained, preventing memory growth with
+        the number of cis bins visited across simulation replicates.
         """
 
         if new_bin_id == self.current_bin_id and not force:
@@ -1440,22 +1395,7 @@ class Filament:
 
         self.current_bin_id = new_bin_id
         self.viewpoint = self.hicmap[new_bin_id, :]
-
-        cached = self._move_cache.get(new_bin_id)
-        if cached is not None:
-            self.kmer_hic_cumsum[...] = cached[0]
-            self.kmer_weights[...]    = cached[1]
-            return
-
-        # Miss: compute. Store only if cis — keeps the shared dict bounded
-        # to ~cis_window/binsize entries (the trans tail is recomputed each
-        # visit, which is rare for any given trans bin anyway).
         self.update_kmer_probabilities_full()
-        if new_bin_id in self._cis_bins_set:
-            self._move_cache[new_bin_id] = (
-                self.kmer_hic_cumsum.copy(),
-                self.kmer_weights.copy(),
-            )
 
     def dext(self, t: int, tracker: tr.Tracker) -> bool:
         """kdext: a NASCENT D-loop that passes the extension gate commits to

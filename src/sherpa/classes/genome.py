@@ -119,6 +119,7 @@ class Genome:
         half_window_bins = cis_window_size // (2 * self.binsize)
 
         self.cis_bins.clear()
+        self.trans_bins.clear()
 
         for bin_name in self.bins_names:
             chr_id_str, start_str = bin_name.split(":")
