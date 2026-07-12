@@ -1000,19 +1000,19 @@ class Filament:
 
         donor_bytes        : bytes = genome.chr_sequences_bytes[fragment.donor_chr][fragment.donor_strand]
         donor_chr_seq_size : int   = len(donor_bytes)
+        flt_bytes          : bytes = self._seq_bytes
 
         frag_start : int = fragment.end + 1
         don_start  : int = fragment.donor_end + 1
         flt_size   : int = self.size
 
         # Single unified path for any max_nt >= 1. `budget` clips max_nt to the
-        # donor / filament / obstacle boundaries; a bytes-slice memcmp then
-        # handles the all-match window (common case) and numpy locates the
-        # mismatches otherwise. (The former max_nt==1 special case is subsumed
-        # here: for budget==1 the memcmp window is a single byte. The only
-        # behaviour it changes is a config with r_elong*dt < 2 nt/step where an
-        # obstacle sits exactly at an exhausted donor end -- now reported as the
-        # more accurate DONOR_END instead of a transient OBSTACLE.)
+        # donor / filament / obstacle boundaries; the mismatch scan below then
+        # extends up to the first homology-breaking mismatch. (The former
+        # max_nt==1 special case is subsumed here. The only behaviour it changes
+        # is a config with r_elong*dt < 2 nt/step where an obstacle sits exactly
+        # at an exhausted donor end -- now reported as the more accurate
+        # DONOR_END instead of a transient OBSTACLE.)
         avail_flt = flt_size - frag_start
         avail_don = donor_chr_seq_size - don_start
         budget    = min(max_nt, avail_flt, avail_don)
@@ -1044,42 +1044,25 @@ class Filament:
                 fragment.edge_position = first_obs
                 return
 
-        # Fast path: the whole window matches the donor. A bytes-slice compare
-        # is a single memcmp — the common case during homologous extension —
-        # so we skip frombuffer / flatnonzero / diff. Entering the numpy branch
-        # only when the slices differ is bit-identical to the old unconditional
-        # path (equal slices -> zero mismatches -> n_added = budget, no update).
-        n_added = budget
-        if self._seq_bytes[frag_start:frag_start + budget] != donor_bytes[don_start:don_start + budget]:
-            # Zero-copy views into pre-encoded bytes — avoids str indexing overhead.
-            flt_arr = np.frombuffer(self._seq_bytes, dtype=np.uint8, count=budget, offset=frag_start)
-            don_arr = np.frombuffer(donor_bytes,      dtype=np.uint8, count=budget, offset=don_start)
-            mm_rel  = np.flatnonzero(flt_arr != don_arr)   # size > 0 guaranteed: slices differ
-
-            mm_abs    = mm_rel + frag_start
-            prev_last = fragment.last_mismatch if fragment.n_mismatches > 0 else None
-
-            # Check if first mismatch is too close to the previous call's last one.
-            close_abs = None
-            if prev_last is not None and int(mm_abs[0]) - prev_last <= mismatch_gap:
-                close_abs = int(mm_abs[0])
-            else:
-                # mm_abs[0] is tolerated; check consecutive pairs onward.
-                if mm_abs.size > 1:
-                    close_idx = np.flatnonzero(np.diff(mm_abs) <= mismatch_gap)
-                    if close_idx.size > 0:
-                        close_abs = int(mm_abs[close_idx[0] + 1])
-
-            if close_abs is not None:
-                n_added = close_abs - frag_start
-                fragment.edge_reason = fg.EdgeReason.MISMATCH
-                tolerated = mm_abs[mm_abs < close_abs]
-            else:
-                tolerated = mm_abs
-
-            if tolerated.size > 0:
-                fragment.last_mismatch = int(tolerated[-1])
-                fragment.n_mismatches += int(tolerated.size)
+        # Extend to the first homology-breaking mismatch: tolerate an isolated
+        # mismatch, break on a second within mismatch_gap nt of the previous one
+        # (carry-over from an earlier step, or in-window). Rad51 elongation adds
+        # only a few nt per step, so a scalar byte loop is faster than numpy,
+        # whose per-call dispatch would dwarf the work on so few bytes.
+        n_added  = budget
+        last     = fragment.last_mismatch
+        has_prev = fragment.n_mismatches > 0
+        for i in range(budget):
+            p = frag_start + i
+            if flt_bytes[p] != donor_bytes[don_start + i]:
+                if has_prev and p - last <= mismatch_gap:
+                    n_added = i
+                    fragment.edge_reason = fg.EdgeReason.MISMATCH
+                    break
+                last = p
+                has_prev = True
+                fragment.last_mismatch = p
+                fragment.n_mismatches += 1
 
         if n_added > 0:
             fragment.size      += n_added
