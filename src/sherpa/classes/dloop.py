@@ -25,7 +25,6 @@ class Dloop(object):
         'donor_bin',
         'donor_bin_idx',
         'donor_id',
-        'donor_bin_key',
         'is_homologous',
     )
 
@@ -64,7 +63,6 @@ class Dloop(object):
         self.donor_id: int          = donor_id
 
         self.donor_bin_idx: int     = donor_bin_idx
-        self.donor_bin_key: str     = f"{self.donor_chr}:{self.donor_bin}"
         self.is_homologous: bool    = donor_id >= 0
 
     # ------------------------------------------------------------------

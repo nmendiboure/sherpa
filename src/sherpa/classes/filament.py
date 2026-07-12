@@ -64,10 +64,6 @@ class Filament:
 
         "fragments",
         "dloops",
-        "n_fragments",
-        "n_dloops",
-        "n_extending",
-        "n_dloop_ready",
 
         "occupancy",
 
@@ -78,30 +74,21 @@ class Filament:
         "resection_front",
         "_resec_acc",
 
-        # Minimum filament size eligible for D-loop formation (nucleation gate
-        # for kdloop). Distinct from joint_l_min (the stability crossover).
+        # Min filament size eligible for D-loop nucleation (kdloop gate).
         "dloop_min_size",
-        # Characteristic 5' extent (nt) of the heteroduplex tract: scale
-        # of the exponential drawn at D-loop formation. Encodes the
-        # stationary Rdh54 spacing on the filament (timescale-separated
-        # from Rad54 translocation, which is effectively instantaneous).
+        # Characteristic 5' extent (nt) of the heteroduplex tract: scale of the
+        # exponential drawn at D-loop formation (stationary Rdh54 spacing).
         "dloop_mean_spacing",
-        # Joint-stability length scale (nt): the crossover length of a nascent
-        # heteroduplex joint. It gates EXTENSION (kdext, _kdext_adj_prob): a joint
-        # shorter than joint_l_min is not productively captured/extended (MEPS-like
-        # minimal invasion length; Danilowicz ~80). A short joint therefore cannot
-        # commit -- it stays nascent and is cleared by koff2 (turnover). Renamed
-        # from koff2_l_min: length no longer gates reversal, it gates extension.
+        # Joint-stability length scale (nt). Gates EXTENSION: kdext uses 1 - S(L),
+        # so a joint shorter than joint_l_min does not productively extend
+        # (MEPS-like minimal invasion length; Danilowicz 2017 ~36-80 bp).
         "joint_l_min",
-        # Hill cooperativity of the joint-stability sigmoid. None/<=0 -> legacy
-        # hyperbola; >0 -> S(L)=1/(1+(L/joint_l_min)**n), extension prob = 1-S(L):
-        # ~0 below the midpoint, -> 1 above it, sharper with larger n. Fixed
-        # (structural), not calibrated -- it sets how clean the short/long cutoff is.
+        # Hill coefficient of the joint-stability curve S(L). 0 -> hyperbola
+        # min(1, joint_l_min/L); >0 -> 1/(1+(L/joint_l_min)**n), sharper cutoff.
         "joint_hill_n",
-        # Heteroduplex-rejection stringency on EXTENSION (kdext, _kdext_adj_prob):
-        # S**(-density) thins the extension probability of a DIVERGENT joint, so it
-        # fails to mature and is cleared by the flat koff2 (Sgs1-Msh2/Msh6; Sugawara
-        # 2004, Datta 1996). 1.0 = no rejection (clean back-compat).
+        # Heteroduplex-rejection stringency on kdext: S**(-density) thins the
+        # extension of a divergent joint (Sgs1-Msh2/Msh6; Sugawara 2004,
+        # Datta 1996). 1.0 = no rejection.
         "reject_stringency_S",
 
         # =====================================================================
@@ -124,14 +111,11 @@ class Filament:
         "_kcw_buf",
 
         "_fragment_ids",
-        # Nascent D-loops competing koff2 (reversal) vs kdext (extension =
-        # recombination, terminal). `dloops` holds them, keyed by uid.
+        # Nascent D-loops competing koff2 (reversal) vs kdext (recombination).
         "_dloop_nascent",
-        "_start_to_end",
         "_extending",
         "_dloop_ready",
-        # Monotonic counter for D-loop UIDs (collision-safe across the
-        # full simulation, unlike end+creation_time which can repeat).
+        # Monotonic source of collision-safe D-loop uids.
         "_dloop_uid_counter",
     )
 
@@ -265,22 +249,16 @@ class Filament:
         # ---------------------------------------------------------------------
         self._fragment_ids: IndexedSet          = IndexedSet()
         self.fragments: dict[int, fg.Fragment]  = {}
-        self.n_fragments: int                   = 0
 
         self._dloop_nascent: IndexedSet         = IndexedSet()
         self.dloops: dict[int, dl.Dloop]        = {}
-        self.n_dloops: int                      = 0
 
-        self._start_to_end: dict[int, int]      = {}
         self._extending: IndexedSet             = IndexedSet()
-        self._dloop_ready: IndexedSet       = IndexedSet()
-        self.n_extending: int                   = 0
-        self.n_dloop_ready: int                       = 0
+        self._dloop_ready: IndexedSet           = IndexedSet()
         self._dloop_uid_counter: int            = 0
 
-        # 5' resection state. Default = 0 (fully exposed, legacy). Simulation
-        # overrides this to (size - resec_initial) before the first
-        # update_open_sites_full() when r_resec > 0.
+        # 5' resection state. Default 0 = fully exposed. Simu overrides this to
+        # (size - resec_initial) before the first update_open_sites_full().
         self.resection_front: int = 0
         self._resec_acc: float    = 0.0
 
@@ -392,44 +370,39 @@ class Filament:
             joint_l_min: int | None = None,
             joint_hill_n: float | None = None,
             reject_stringency_S: float = 1.0,
-            # Deprecated pre-rename names (configs / param spaces); coalesced below.
+            # Accepted aliases for joint_l_min / joint_hill_n.
             koff2_l_min: int | None = None,
             koff2_hill_n: float | None = None,
     ) -> None:
         """
-        Bind dataset-level scalars and rebuild the small derived tables.
+        Bind dataset-level scalars and rebuild the derived tables.
 
-        Call once per dataset on the local template, BEFORE the first
-        `spawn_replicate` of that dataset. Replicates share the resulting
-        tables by reference (cheap; ~few KB per dataset).
+        Call once per dataset on the template, before its first
+        `spawn_replicate`. Replicates share the resulting tables by reference.
 
         koff1 models disruption of Rad51-bound presynaptic fragments. With a
-        3-nt Rad51 footprint, stabilization is computed by triplet-sized
-        steps (e.g. koff1_adj=0.7 -> 1.0, 0.7, 0.49, ...). The per-triplet
-        exponential decay is phenomenological -- koff1_adj is a free
-        parameter calibrated against experimental ECDFs.
+        3-nt Rad51 footprint, stabilization steps by triplets (koff1_adj=0.7 ->
+        1.0, 0.7, 0.49, ...); koff1_adj is a free parameter fit to ECDFs.
 
         koff1_clip_nt floors that decay: past `koff1_clip_nt` matched nt the
-        table stops decreasing and holds its value. Beyond ~15 nt a tract is
-        already statistically unique in the yeast genome (4^12 ~ genome size)
-        and Qi et al. (2015) see the per-triplet stabilization plateau there,
-        so without a clip the geometric decay runs to ~0 and makes long
-        fragments spuriously irreversible. None -> no clip (legacy behaviour).
+        table holds its value. Beyond ~15 nt a tract is already unique in the
+        yeast genome (4^12 ~ genome size) and the per-triplet stabilization
+        plateaus (Qi 2015); without a clip the geometric decay runs to ~0 and
+        makes long fragments spuriously irreversible. None -> no clip.
 
-        joint_l_min / joint_hill_n build the joint-stability curve S(L); the
-        EXTENSION gate kdext uses 1 - S(L) (see _kdext_adj_prob), so a joint
-        shorter than joint_l_min is not productively extended. koff2 is a flat
-        spontaneous reversal and does not read length.
+        joint_l_min / joint_hill_n build the joint-stability curve S(L); kdext
+        uses 1 - S(L) (see _kdext_adj_prob), so a joint shorter than joint_l_min
+        does not productively extend. koff2 is a flat reversal, length-blind.
         """
         koff1_adj = float(koff1_adj)
         dloop_min_size = int(dloop_min_size)
         dloop_mean_spacing = float(dloop_mean_spacing)
-        # Back-compat: koff2_l_min / koff2_hill_n are the pre-rename names.
+        # Fall back to the koff2_l_min / koff2_hill_n aliases if given.
         if joint_l_min is None:
             joint_l_min = koff2_l_min
         if joint_hill_n is None:
             joint_hill_n = koff2_hill_n
-        # joint_l_min defaults to dloop_min_size (legacy crossover behaviour).
+        # joint_l_min defaults to dloop_min_size.
         joint_l_min = dloop_min_size if joint_l_min is None else int(joint_l_min)
         joint_hill_n = 0.0 if joint_hill_n is None else float(joint_hill_n)
         reject_stringency_S = float(reject_stringency_S)
@@ -442,7 +415,7 @@ class Filament:
             raise ValueError("joint_l_min must be >= 1.")
         if joint_hill_n < 0.0:
             raise ValueError(
-                "joint_hill_n must be >= 0 (0 = legacy hyperbola, >0 = Hill sigmoid)."
+                "joint_hill_n must be >= 0 (0 = hyperbola, >0 = Hill sigmoid)."
             )
 
         max_power = (self.size // 3) + 2
@@ -464,15 +437,12 @@ class Filament:
         self._koff1_adj_table = tuple(
             koff1_adj ** min(i, clip_power) for i in range(max_power)
         )
-        # Joint-stability TABLE S(L): high (~1) for a SHORT joint, low (~0) for a
-        # LONG one. Extension (kdext) uses 1 - S(L), so short joints do not extend.
-        # Two forms, selected by joint_hill_n:
-        #   == 0  legacy hyperbola min(1, joint_l_min/L) -- flat 1 up to the
-        #         crossover, then a slow 1/L tail.
-        #   >  0  Hill sigmoid 1/(1+(L/joint_l_min)**n) -- plateau ~1 below the
-        #         midpoint joint_l_min, 0.5 at L == joint_l_min, and -> 0 above it
-        #         (MEPS-like productive-invasion length; Danilowicz 2017 ~36-80 bp).
-        #         Larger n = sharper short/long cutoff (less extension leak).
+        # Joint-stability table S(L): ~1 for a SHORT joint, ~0 for a LONG one;
+        # kdext uses 1 - S(L), so short joints do not extend. Two forms:
+        #   == 0  hyperbola min(1, joint_l_min/L) -- flat 1, then a 1/L tail.
+        #   >  0  Hill sigmoid 1/(1+(L/joint_l_min)**n) -- ~1 below joint_l_min,
+        #         0.5 at L == joint_l_min, -> 0 above (MEPS-like productive length;
+        #         Danilowicz 2017 ~36-80 bp). Larger n = sharper cutoff.
         if joint_hill_n > 0.0:
             self._joint_stability_table = tuple(
                 1.0 / (1.0 + (L / joint_l_min) ** joint_hill_n)
@@ -632,33 +602,25 @@ class Filament:
     # Internal helpers
     # ------------------------------------------------------------------
     def _add_dloop(self, dloop: dl.Dloop) -> None:
-        # `dloops` and `_dloop_ids` are keyed by the monotonic uid (collision
-        # safe). `_start_to_end` is keyed by start (interval semantics, used
-        # by update_open_sites_full and find_5_prime_roadblock).
+        """Register a D-loop, keyed by its monotonic uid. Every live D-loop is
+        nascent (koff2 vs kdext) until it reverses or commits to recombination."""
         self.dloops[dloop.uid] = dloop
-        self._dloop_nascent.add(dloop.uid)   # new D-loops start nascent
-        self.n_dloops += 1
-        self._start_to_end[dloop.start] = dloop.end
+        self._dloop_nascent.add(dloop.uid)
 
     def _next_dloop_uid(self) -> int:
-        """Per-filament monotonic UID. Overrides Dloop's default (end +
-        creation_time, prone to collisions across long runs)."""
+        """Return the next monotonic, collision-safe D-loop uid."""
         uid = self._dloop_uid_counter
         self._dloop_uid_counter += 1
         return uid
 
     def _add_fragment(self, fragment: fg.Fragment) -> None:
-        """Register a new fragment in all relevant structures."""
-        uid = fragment.uid
-        self.fragments[uid] = fragment
-        self._fragment_ids.add(uid)
-        self.n_fragments += 1
-        self._start_to_end[fragment.start] = fragment.end
+        """Register a new fragment. `_fragment_ids` mirrors `fragments` to give
+        select_step_targets O(1) indexed access for without-replacement sampling."""
+        self.fragments[fragment.uid] = fragment
+        self._fragment_ids.add(fragment.uid)
 
     def _add_to_extending(self, uid: int) -> None:
-        if uid not in self._extending:
-            self._extending.add(uid)
-            self.n_extending += 1
+        self._extending.add(uid)
 
     def _block_interval(self, left: int, right: int) -> None:
         """Increment the blocking counter on [left, right)."""
@@ -668,11 +630,9 @@ class Filament:
 
     def _promote_if_dloop_ready(self, uid: int, size: int) -> None:
         """Add `uid` to the dloop-ready pool once it reaches dloop_min_size.
-        Dloop-ready fragments keep elongating in `_extending` until kdloop
-        fires — the two pools intentionally overlap."""
-        if size >= self.dloop_min_size and uid not in self._dloop_ready:
+        Ready fragments keep elongating in `_extending`; the two pools overlap."""
+        if size >= self.dloop_min_size:
             self._dloop_ready.add(uid)
-            self.n_dloop_ready += 1
 
     def _get_blocked_interval(self, start: int, end: int) -> tuple[int, int]:
         """
@@ -749,33 +709,29 @@ class Filament:
             self._open_sites_dirty = False
         return self._open_sites
 
+    def _obstacle_positions(self) -> set[int]:
+        """Start positions of every fragment and D-loop: the walls a 3'
+        extension stops against. Derived from `fragments` / `dloops` (the single
+        source of truth for intervals), so distinct entities never collide."""
+        obstacles = {f.start for f in self.fragments.values()}
+        obstacles.update(d.start for d in self.dloops.values())
+        return obstacles
+
     def _remove_fragment(self, uid: int) -> fg.Fragment:
         """Unregister a fragment; returns the removed object."""
         frag = self.fragments.pop(uid)
         self._fragment_ids.discard(uid)
-        self.n_fragments -= 1
-        self._start_to_end.pop(frag.start)
         return frag
 
     def _remove_from_dloop_ready(self, uid: int) -> None:
-        if uid in self._dloop_ready:
-            self._dloop_ready.discard(uid)
-            self.n_dloop_ready -= 1
+        self._dloop_ready.discard(uid)
 
     def _remove_from_extending(self, uid: int) -> None:
-        if uid in self._extending:
-            self._extending.discard(uid)
-            self.n_extending -= 1
+        self._extending.discard(uid)
 
     def _remove_dloop_by_uid(self, uid: int) -> dl.Dloop:
         dlp = self.dloops.pop(uid)
         self._dloop_nascent.discard(uid)
-        self.n_dloops -= 1
-        # Defensive: if two D-loops ever briefly share a start, the single
-        # start-keyed _start_to_end entry is overwritten, so the key may already
-        # be gone. The overlap sweep in dloop_formation prevents this at the
-        # source; this guard keeps removal crash-safe regardless.
-        self._start_to_end.pop(dlp.start, None)
         return dlp
 
     def _koff1_adj_prob(self, fragment: fg.Fragment) -> float:
@@ -817,22 +773,18 @@ class Filament:
     # ------------------------------------------------------------------
 
     def dloop_disruption(self, uid: int, t: int, tracker: tr.Tracker) -> None:
-        """koff2: reverse the NASCENT D-loop `uid` (flat spontaneous reversal). It
-        is the sink that clears joints which fail to extend=recombine, including
-        divergent joints rejected at the kdext gate.
+        """koff2: reverse the nascent D-loop `uid` (flat spontaneous reversal).
+        This is the sink that clears joints failing to extend=recombine,
+        including divergent joints rejected at the kdext gate.
 
-        `uid` is selected without replacement by Simu.select_step_targets, so at
-        most one koff2 event targets a given D-loop per step. The liveness guard
-        covers the (rare) case where the same D-loop was already consumed earlier
-        in the step -- kept for crash-safety, though koff2/kdext are drawn as a
-        disjoint partition of the nascent pool and never collide by construction.
+        `uid` is drawn without replacement by select_step_targets; the liveness
+        guard keeps removal crash-safe.
         """
 
         dloop = self.dloops.get(uid)
         if dloop is None or uid not in self._dloop_nascent:
             return
 
-        # TRACK PART
         tracker.counter["n_koff2"] += 1
         tracker.remove_dloop(t, dloop.donor_id, dloop.size)
 
@@ -852,20 +804,18 @@ class Filament:
             genome: gn.Genome,
             mismatch_gap: int,
     ) -> None:
-        """Effective D-loop formation on the large fragment `uid`.
+        """Form a D-loop from the dloop-ready fragment `uid`.
 
-        Rad54 nucleates the D-loop at fragment.end and instantaneously
-        translocates 5' (Rad54 ~ 10^4 nt/min >> all other timescales), opening
-        the donor duplex; Rad54 is a sequence-agnostic dsDNA motor (Mazina 2012;
-        Wright & Heyer 2014). The 5' extent is bounded by a roadblock (Rdh54 /
-        prior D-loop / sequence start) or by the Rad51 homology-recognition edge
-        (mismatch_gap -- the SAME rule as 3' extension; Lee 2017). Fragments lying
-        in the swept interval are disrupted along the way.
+        Rad54 nucleates at fragment.end and instantaneously translocates 5'
+        (~1e4 nt/min >> all other timescales), opening the donor duplex. As a
+        sequence-agnostic dsDNA motor (Mazina 2012) it does not read mismatches,
+        so the 5' extent is bounded by a roadblock (Rdh54 / prior D-loop /
+        sequence start) or by Rad51's homology edge (mismatch_gap, the same rule
+        as 3' extension; Lee 2017). Fragments in the swept interval are consumed.
 
-        `uid` is selected without replacement (disjoint from the koff1 targets)
-        by Simu.select_step_targets. The liveness guard covers the case where an
-        EARLIER kdloop this step already swept this fragment (kdloop events are
-        applied first, before koff1).
+        `uid` is drawn without replacement (disjoint from koff1) by
+        select_step_targets; the liveness guard covers an earlier kdloop this
+        step already sweeping this fragment.
         """
 
         fragment = self.fragments.get(uid)
@@ -887,16 +837,11 @@ class Filament:
         don_arr = np.frombuffer(donor_seq.encode(), dtype=np.uint8)
         mismatches = (np.where(flt_arr != don_arr)[0] + dloop_start).tolist()
 
-        # Homology boundary of the nascent heteroduplex: the SAME Rad51
-        # recognition-edge rule as 3' extension (mismatch_gap), applied to the 5'
-        # sweep. Rad54 itself is a sequence-agnostic dsDNA motor that translocates
-        # THROUGH heterology (Mazina 2012) -- it does NOT read mismatches; the
-        # stringency is Rad51's (Lee 2017: a single mismatch in a terminal triplet
-        # blocks stabilization). Walk the swept interval 3' -> 5' (fragment.end
-        # downward): an isolated mismatch is tolerated, a second mismatch within
-        # mismatch_gap nt of the previous one breaks homology, so the heteroduplex
-        # starts just 3' of the break. Scattered tolerated mismatches remain and
-        # feed kdext's divergence term (Sgs1-Msh2/Msh6 rejection, a separate step).
+        # 5' homology boundary: apply Rad51's mismatch_gap rule (same as 3'
+        # extension) walking 3'->5' from fragment.end. An isolated mismatch is
+        # tolerated; a second within mismatch_gap nt breaks homology, so the
+        # heteroduplex starts just 3' of the break. Tolerated mismatches remain
+        # and feed kdext's heteroduplex-rejection term.
         if mismatches:
             last_mm = mismatches[-1]              # closest to the 3' invasion end
             for m in reversed(mismatches[:-1]):
@@ -948,15 +893,11 @@ class Filament:
             "type": tracker.donor_name_of(new_dloop.donor_id),
         }
 
-        # Sweep: every fragment OVERLAPPING [dloop_start, dloop_end] is consumed
-        # (the active one becomes the D-loop, the others are disrupted by Rad54
-        # translocation). Interval-overlap, NOT start-in-range: a fragment that
-        # starts 5' of dloop_start but extends into the swept region must also go
-        # -- otherwise it survives overlapping the D-loop and can later spawn a
-        # second D-loop sharing a start, which the start-keyed _start_to_end
-        # cannot represent (-> KeyError on removal). The tracker needs to see the
-        # consumed fragment too: add_dloop bumped n_bp_total by dloop.size but
-        # the fragment's contribution still needs to be undone.
+        # Consume every fragment OVERLAPPING [dloop_start, dloop.end]: the active
+        # one becomes the D-loop, the rest are disrupted by Rad54 translocation.
+        # Interval-overlap (not start-in-range): a fragment starting 5' of
+        # dloop_start but reaching into the swept region must also go. Undo each
+        # in the tracker (add_dloop already counted the D-loop's bp).
         for f_uid in [
             uid for uid, frag in self.fragments.items()
             if frag.start <= new_dloop.end and frag.end >= dloop_start
@@ -1053,35 +994,14 @@ class Filament:
         don_start  : int = fragment.donor_end + 1
         flt_size   : int = self.size
 
-        # --- Fast path: max_nt == 1 (common case when r_elong * dt == 1 nt/step) ---
-        if max_nt == 1:
-            if frag_start in obstacles:
-                fragment.edge_reason   = fg.EdgeReason.OBSTACLE
-                fragment.edge_position = frag_start
-                return
-            if don_start >= donor_chr_seq_size:
-                fragment.edge_reason = fg.EdgeReason.DONOR_END
-                return
-            if frag_start >= flt_size:
-                fragment.edge_reason = fg.EdgeReason.FILAMENT_END
-                return
-            if self._seq_bytes[frag_start] != donor_bytes[don_start]:
-                if fragment.n_mismatches == 0:
-                    fragment.last_mismatch = frag_start
-                    fragment.n_mismatches = 1
-                elif frag_start - fragment.last_mismatch <= mismatch_gap:
-                    fragment.edge_reason = fg.EdgeReason.MISMATCH
-                    return
-                else:
-                    fragment.last_mismatch = frag_start
-                    fragment.n_mismatches += 1
-            fragment.size      += 1
-            fragment.end        = frag_start
-            fragment.donor_end  = don_start
-            tracker.add_bp(t, fragment.donor_id, 1)
-            return
-
-        # --- General path: max_nt > 1, vectorised sequence comparison ---
+        # Single unified path for any max_nt >= 1. `budget` clips max_nt to the
+        # donor / filament / obstacle boundaries; a bytes-slice memcmp then
+        # handles the all-match window (common case) and numpy locates the
+        # mismatches otherwise. (The former max_nt==1 special case is subsumed
+        # here: for budget==1 the memcmp window is a single byte. The only
+        # behaviour it changes is a config with r_elong*dt < 2 nt/step where an
+        # obstacle sits exactly at an exhausted donor end -- now reported as the
+        # more accurate DONOR_END instead of a transient OBSTACLE.)
         avail_flt = flt_size - frag_start
         avail_don = donor_chr_seq_size - don_start
         budget    = min(max_nt, avail_flt, avail_don)
@@ -1113,13 +1033,18 @@ class Filament:
                 fragment.edge_position = first_obs
                 return
 
-        # Zero-copy views into pre-encoded bytes — avoids str indexing overhead.
-        flt_arr = np.frombuffer(self._seq_bytes, dtype=np.uint8, count=budget, offset=frag_start)
-        don_arr = np.frombuffer(donor_bytes,      dtype=np.uint8, count=budget, offset=don_start)
-        mm_rel  = np.flatnonzero(flt_arr != don_arr)
-
+        # Fast path: the whole window matches the donor. A bytes-slice compare
+        # is a single memcmp — the common case during homologous extension —
+        # so we skip frombuffer / flatnonzero / diff. Entering the numpy branch
+        # only when the slices differ is bit-identical to the old unconditional
+        # path (equal slices -> zero mismatches -> n_added = budget, no update).
         n_added = budget
-        if mm_rel.size > 0:
+        if self._seq_bytes[frag_start:frag_start + budget] != donor_bytes[don_start:don_start + budget]:
+            # Zero-copy views into pre-encoded bytes — avoids str indexing overhead.
+            flt_arr = np.frombuffer(self._seq_bytes, dtype=np.uint8, count=budget, offset=frag_start)
+            don_arr = np.frombuffer(donor_bytes,      dtype=np.uint8, count=budget, offset=don_start)
+            mm_rel  = np.flatnonzero(flt_arr != don_arr)   # size > 0 guaranteed: slices differ
+
             mm_abs    = mm_rel + frag_start
             prev_last = fragment.last_mismatch if fragment.n_mismatches > 0 else None
 
@@ -1168,56 +1093,47 @@ class Filament:
         r_elong: float,
         dt_minutes: float,
     ) -> None:
-        """
-        Step-level orchestrator: advance every extensible fragment by
-        r_elong * dt nucleotides, using :meth:`_extension_rad51` as worker.
+        """Advance every extensible fragment by r_elong * dt nucleotides via
+        :meth:`_extension_rad51`.
 
-        Rad51 elongation is modelled as a deterministic continuous process
-        of velocity r_elong (nt/min). Each fragment carries a fractional
-        accumulator ``ext_acc`` so the scheme is unbiased regardless of dt:
-        whenever r_elong * dt / 60 is non-integer, the per-step nt budget
-        alternates between floor and ceil so the long-run mean exactly
-        matches r_elong (e.g. r_elong=45 nt/min, dt=2s -> 1.5 nt/step -> 1,2,1,2).
-
-        Each call that actually adds bp increments ``tracker.counter["n_kext"]``.
+        Elongation is deterministic (velocity r_elong nt/min). Each fragment
+        carries a fractional accumulator ``ext_acc``: the per-step budget is
+        floor(acc + r_elong*dt) and the remainder carries over, so the long-run
+        mean matches r_elong for any dt (e.g. 1.5 nt/step -> 1,2,1,2).
         """
-        n_extending: int = self.n_extending
-        if n_extending == 0:
+        if not self._extending:
             return
 
         nt_per_step: float = r_elong * dt_minutes
         if nt_per_step <= 0.0:
             return
 
-        obstacles = self._start_to_end.keys()
+        # Walls a 3' extension stops against: the start of every other fragment
+        # / D-loop. Snapshot once — starts are stable across this loop.
+        obstacles = self._obstacle_positions()
 
         # Structural stops (MISMATCH / DONOR_END / FILAMENT_END) are collected
-        # and removed after the loop so we can iterate the IndexedSet directly
-        # without a list() snapshot copy.
+        # and removed after the loop, so we can iterate the IndexedSet in place.
         to_remove: list[int] = []
 
         for fragment_id in self._extending:
             fragment = self.fragments[fragment_id]
 
-            # Carry-over stop reason from a previous step.
+            # Carry-over stop from a previous step.
             reason = fragment.edge_reason
             if reason != fg.EdgeReason.NONE:
                 if reason == fg.EdgeReason.OBSTACLE:
                     if fragment.edge_position in obstacles:
-                        # Obstacle still there: freeze the accumulator so
-                        # we don't "buffer" nt while the fragment cannot move.
+                        # Still blocked: freeze the accumulator (don't buffer nt).
                         continue
                     fragment.edge_reason   = fg.EdgeReason.NONE
                     fragment.edge_position = -1
                 else:
-                    # MISMATCH / DONOR_END / FILAMENT_END: structural stop.
+                    # MISMATCH / DONOR_END / FILAMENT_END: leaves the pool.
                     to_remove.append(fragment_id)
                     continue
 
-            # Processive accumulator: floor(acc + r_elong*dt) gives the integer
-            # nt budget for this step; the fractional remainder is carried
-            # over. Fast-path: when acc + nt_per_step < 1 we skip the worker
-            # call entirely (no obstacles dereferenced, no bookkeeping).
+            # Integer nt budget for this step; fractional remainder carries over.
             fragment.ext_acc += nt_per_step
             max_nt = int(fragment.ext_acc)
             if max_nt <= 0:
@@ -1233,12 +1149,7 @@ class Filament:
             if fragment.size > fragment_initial_size:
                 tracker.counter["n_kext"] += 1
                 old_end = fragment.start + fragment_initial_size - 1
-                new_end = fragment.end
-                self._start_to_end[fragment.start] = new_end
-                self.update_open_sites_on_extension(fragment.start, old_end, new_end)
-
-                # Promote to the kinetic Rad54/Rdh54 pool if the threshold is
-                # crossed by this extension step.
+                self.update_open_sites_on_extension(fragment.start, old_end, fragment.end)
                 self._promote_if_dloop_ready(fragment.uid, fragment.size)
 
         for uid in to_remove:
@@ -1250,17 +1161,12 @@ class Filament:
             t: int,
             tracker: tr.Tracker
     ) -> None:
-        """Disrupt the bound fragment `uid` (koff1, spontaneous Rad51 off).
+        """koff1: dissociate the bound fragment `uid` (spontaneous Rad51 off).
 
-        `uid` is selected without replacement by Simu.select_step_targets, so a
-        given fragment is targeted by at most one koff1 event per step (unlike the
-        previous uniform-with-replacement resampling, which could hit the same
-        fragment twice and starve another). The size-based koff1 adjustment is
-        then applied as a per-fragment survival check, exactly as before.
-
-        The liveness guard skips a fragment already consumed earlier this step
-        (kdloop sweep, applied before koff1) -- the koff1 firing is simply lost,
-        which is correct: a fragment absorbed into a D-loop cannot also dissociate.
+        `uid` is drawn without replacement by select_step_targets, then the
+        size-based koff1 factor is applied as a per-fragment survival check. The
+        liveness guard skips a fragment already consumed this step by an earlier
+        kdloop sweep -- a fragment absorbed into a D-loop cannot also dissociate.
         """
 
         fragment = self.fragments.get(uid)
@@ -1271,11 +1177,9 @@ class Filament:
         # per Rad51-footprint triplet.
         adj_prob: float = self._koff1_adj_prob(fragment)
 
-        rr = random.random()
-        if rr >= adj_prob:
-            return # no disruption this attempt
+        if random.random() >= adj_prob:
+            return  # survives this attempt
 
-        # TRACK PART
         tracker.counter["n_koff1"] += 1
         tracker.remove_fragment(t, fragment.donor_id, fragment.size)
 
@@ -1297,22 +1201,21 @@ class Filament:
         """
         open_sites = self._materialize_open_sites()
         n_free          = open_sites.size // (self.ksize + self.kmer_spacing)
-        n_bound         = self.n_fragments
-        n_ext           = self.n_extending
-        n_dloop_ready         = self.n_dloop_ready
+        n_bound         = len(self.fragments)
+        n_ext           = len(self._extending)
+        n_dloop_ready   = len(self._dloop_ready)
         n_dloop_nascent = len(self._dloop_nascent)
 
         return n_free, n_bound, n_ext, n_dloop_ready, n_dloop_nascent
 
     @staticmethod
     def _floyd_sample(pool, k: int) -> list[int]:
-        """Return ``k`` DISTINCT elements of ``pool`` (an IndexedSet or list),
-        chosen uniformly without replacement, in O(k) via Floyd's algorithm.
+        """Return ``k`` distinct elements of ``pool`` (an IndexedSet or list),
+        uniform without replacement, in O(k) via Floyd's algorithm.
 
-        Uses ``random.random()`` (the same stream the event handlers draw from),
-        so the per-cell seeding is unchanged. ``k`` is capped at ``len(pool)``:
-        asking for more events than there are entities selects every entity once
-        (a step cannot disrupt more fragments than exist).
+        ``k`` is capped at ``len(pool)``: asking for more events than there are
+        entities selects every entity once (a step cannot disrupt more fragments
+        than exist).
         """
         n = len(pool)
         if k >= n:
@@ -1333,19 +1236,15 @@ class Filament:
         n_koff2: int,
         n_kdext: int,
     ) -> tuple[list[int], list[int], list[int], list[int]]:
-        """Pick the DISTINCT entities hit by this step's drawn event counts,
-        sampling without replacement so each entity undergoes at most one event
-        per step (the exact per-entity law -- see Simu._sample_events).
+        """Pick the distinct entities hit by this step's event counts, sampling
+        without replacement so each entity undergoes at most one event per step
+        (the exact per-entity competing-risks law).
 
-        Disjointness guarantees:
-          * koff1 vs kdloop: kdloop is drawn first from the dloop-ready pool, then
-            koff1 is drawn from ALL fragments EXCLUDING those kdloop picks, so no
-            fragment is targeted by both. (koff1 is applied to the union of the
-            below-threshold and ready pools; the two koff1 per-step probabilities
-            agree to O(dt), so this matches the intended per-pool rates to the
-            same order as the tau-leaping discretisation itself.)
-          * koff2 vs kdext: one joint draw from the nascent-D-loop pool, split
-            into two disjoint slices.
+        Disjointness is structural:
+          * koff1 vs kdloop: kdloop is drawn first from the dloop-ready pool,
+            koff1 then from all fragments excluding those picks.
+          * koff2 vs kdext: one draw from the nascent-D-loop pool, split into
+            two slices.
 
         Returns (koff1_uids, kdloop_uids, koff2_uids, kdext_uids).
         """
@@ -1379,18 +1278,22 @@ class Filament:
         tracker: tr.Tracker
     ) -> None:
 
-        """Sample a kmer on the filament"""
-        # Materialize first: _n_open may be stale (events earlier in the
-        # same step can have blocked sites without refreshing it).
+        """kon: nucleate one microhomology (fragment) on an open k-mer site.
+
+        Two nested inverse-CDF draws:
+          1. the k-mer site, among open sites, proportional to kmer_weights;
+          2. the donor bin, proportional to that k-mer's Hi-C-weighted counts
+             (kmer_hic_cumsum), then a uniform locus within the bin.
+        """
+        # Rebuild the open-site index if a prior event this step blocked sites.
         open_sites: np.ndarray = self._materialize_open_sites()
         n_open = self._n_open
         if n_open == 0:
             return
 
-        # --- 1) Choose which k-mer to use, restricted to open sites ---
+        # 1) k-mer site, among open sites, weighted by kmer_weights.
         kw = self._kw_buf[:n_open]
         kcw = self._kcw_buf[:n_open]
-
         np.take(self.kmer_weights, open_sites, out=kw)
         np.cumsum(kw, out=kcw)
         total = float(kcw[-1])
@@ -1402,8 +1305,7 @@ class Filament:
         match = int(open_sites[idx])
         kmer = self.kmers_list[match]
 
-        # --- 2) Choose the donor bin (which bin / locus) for this k-mer ---
-
+        # 2) donor bin for this k-mer, then a uniform locus within it.
         row_cumu = self.kmer_hic_cumsum[match]
         row_total = float(row_cumu[-1])
         if row_total <= 0.0:
@@ -1413,9 +1315,8 @@ class Filament:
         bin_idx = np.searchsorted(row_cumu, x2, side="right")
         bin_idx = min(int(bin_idx), n_bins - 1)
 
-        # Optional safety (should rarely trigger if row_total > 0)
         if self.kmer_bin_count_matrix[match, bin_idx] == 0:
-            return
+            return  # sampled bin has zero count for this k-mer
 
         donor_chr, donor_bin = bins_parsed[bin_idx]
         donor_strand, donor_start = self._get_kmer_locus(
@@ -1424,7 +1325,6 @@ class Filament:
             bin_id=donor_bin,
         )
 
-        # create the fragment
         fragment                    = fg.Fragment(uid=match)
         fragment.creation_time      = t
         fragment.start              = match
@@ -1436,7 +1336,6 @@ class Filament:
         fragment.donor_bin_idx      = bin_idx
         fragment.donor_start        = donor_start
         fragment.donor_end          = donor_start + self.ksize - 1
-        fragment.donor_bin_key      = f"{donor_chr}:{donor_bin}"
 
         for donor in donors:
             if donor.is_matched(fragment):
@@ -1444,16 +1343,13 @@ class Filament:
                 fragment.is_homologous  = True
                 break
 
-        # TRACK PART
         tracker.counter["n_kon"] += 1
         tracker.add_fragment(t, fragment.donor_id, fragment.size)
 
         self._add_fragment(fragment)
         self._add_to_extending(fragment.uid)
-        # A k-mer match can already exceed the threshold (e.g. ksize >= min_size).
+        # A seed can already exceed dloop_min_size (e.g. ksize >= min_size).
         self._promote_if_dloop_ready(fragment.uid, fragment.size)
-
-        # update the open sites
         self.update_open_sites_fill(fragment.start, fragment.end)
 
     def move(self, new_bin_id: int, force: bool = False) -> None:
@@ -1474,17 +1370,15 @@ class Filament:
         self.update_kmer_probabilities_full()
 
     def dext(self, uid: int, t: int, tracker: tr.Tracker) -> bool:
-        """kdext: the NASCENT D-loop `uid`, if it passes the extension gate,
-        commits to RECOMBINATION (terminal, <=1 per cell). Extension =
-        recombination: the first productive extension IS the commitment (SDSA
-        turnover folded below the observable resolution), so there is no
-        persistent extended state. The size + heteroduplex-rejection gate
-        (_kdext_adj_prob) is where donor discrimination lives: a joint that fails
-        stays nascent and is cleared by the flat koff2. Returns True when the cell
-        recombines.
+        """kdext: the nascent D-loop `uid`, if it passes the extension gate,
+        commits to recombination (terminal, <=1 per cell). The first productive
+        extension IS the commitment, so there is no persistent extended state.
+        Donor discrimination lives in the size x heteroduplex-rejection gate
+        (_kdext_adj_prob): a joint that fails stays nascent and is cleared by
+        koff2. Returns True when the cell recombines.
 
-        `uid` is selected without replacement (disjoint from the koff2 targets)
-        by Simu.select_step_targets. The liveness guard keeps it crash-safe.
+        `uid` is drawn without replacement (disjoint from koff2) by
+        select_step_targets; the liveness guard keeps it crash-safe.
         """
         dloop = self.dloops.get(uid)
         if dloop is None or uid not in self._dloop_nascent:
@@ -1510,69 +1404,37 @@ class Filament:
             level: int = 0
     ) -> None:
 
-        """
-        Reset the filament :
-        level 0 : do nothing , no reset
-        level 1 : undo every fragment / mirco-homology
-        level 2 : undo every fragment / mirco-homology and D-loop
-        """
+        """Clear filament state on a relocation.
 
+        level 0 : no-op
+        level 1 : clear fragments / microhomologies (D-loops survive)
+        level 2 : clear fragments and D-loops
+        """
         if level == 0:
             return
-
-        elif level == 1:
-            # Reset fragments and extending sites
-            for v in self.fragments.values():
-                tracker.remove_fragment(t, v.donor_id, v.size)
-
-            self.fragments          = {}
-            self._fragment_ids.clear()
-            self.n_fragments        = 0
-            self._extending.clear()
-            self.n_extending        = 0
-            self._dloop_ready.clear()
-            self.n_dloop_ready            = 0
-
-            self._start_to_end = {} if not self.dloops else {d.start: d.end for d in self.dloops.values()}
-            self.update_open_sites_full()
-
-
-        elif level == 2:
-            # Reset fragments, extending sites and D-loops
-            # first reset fragments and extending sites
-            for v in self.fragments.values():
-                tracker.remove_fragment(t, v.donor_id, v.size)
-
-            self.fragments          = {}
-            self._fragment_ids.clear()
-            self.n_fragments        = 0
-            self._extending.clear()
-            self.n_extending        = 0
-            self._dloop_ready.clear()
-            self.n_dloop_ready            = 0
-
-
-            # then reset dloops
-            if self.dloops:
-                for dlp in self.dloops.values():
-                    uid = dlp.uid
-                    tracker.counter["n_koff2"] += 1
-                    tracker.remove_dloop(t, dlp.donor_id, dlp.size)
-
-                    tracker.dloops[uid]["t_disruption"] = t
-                    t0 = tracker.dloops[uid]["t_creation"]
-                    tracker.dloops[uid]["period"] = t - t0 + 1
-
-                self.dloops = {}
-                self._dloop_nascent.clear()
-                self.n_dloops = 0
-
-            # finally update the open sites
-            self._start_to_end = {}
-            self.update_open_sites_full()
-
-        else:
+        if level not in (1, 2):
             raise ValueError("Invalid reset level. Must be 0, 1, or 2.")
+
+        # Fragments / microhomologies (both levels).
+        for frag in self.fragments.values():
+            tracker.remove_fragment(t, frag.donor_id, frag.size)
+        self.fragments = {}
+        self._fragment_ids.clear()
+        self._extending.clear()
+        self._dloop_ready.clear()
+
+        # D-loops (level 2 only): each teardown counts as a koff2 reversal.
+        if level == 2:
+            for dlp in self.dloops.values():
+                tracker.counter["n_koff2"] += 1
+                tracker.remove_dloop(t, dlp.donor_id, dlp.size)
+                rec = tracker.dloops[dlp.uid]
+                rec["t_disruption"] = t
+                rec["period"] = t - rec["t_creation"] + 1
+            self.dloops = {}
+            self._dloop_nascent.clear()
+
+        self.update_open_sites_full()
 
 
     # ------------------------------------------
@@ -1633,23 +1495,17 @@ class Filament:
         self._open_sites_dirty = True
 
     def update_open_sites_full(self) -> None:
-        """
-        Rebuild the blocking state from scratch.
+        """Rebuild the blocking state from scratch (initialization / reset).
 
-        This method is exact and should be used for:
-          - initialization
-          - reset
-          - debugging / validation
-
-        Incremental operations should use update_open_sites_fill() and
-        update_open_sites_free().
+        Exact but O(n_kmer_sites); the runtime uses the incremental
+        update_open_sites_fill / _free / _on_extension instead.
         """
         counts = self._blocked_counts
         counts[:] = 0
 
-        # Dynamic fragment / D-loop intervals
-        for start, end in self._start_to_end.items():
-            left, right = self._get_blocked_interval(start, end)
+        # Every fragment and D-loop blocks its interval.
+        for entity in (*self.fragments.values(), *self.dloops.values()):
+            left, right = self._get_blocked_interval(entity.start, entity.end)
             counts[left:right] += 1
 
         # Resection lock: sites [0, front) are not yet resected.
