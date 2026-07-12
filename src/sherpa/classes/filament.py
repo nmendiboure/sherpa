@@ -816,18 +816,21 @@ class Filament:
     # Core dynamics
     # ------------------------------------------------------------------
 
-    def dloop_disruption(self, t: int, tracker: tr.Tracker) -> None:
-        """koff2: reverse a NASCENT D-loop (flat spontaneous reversal). It is the
-        sink that clears joints which fail to extend=recombine, including
-        divergent joints rejected at the kdext gate."""
+    def dloop_disruption(self, uid: int, t: int, tracker: tr.Tracker) -> None:
+        """koff2: reverse the NASCENT D-loop `uid` (flat spontaneous reversal). It
+        is the sink that clears joints which fail to extend=recombine, including
+        divergent joints rejected at the kdext gate.
 
-        n_nascent = len(self._dloop_nascent)
-        if n_nascent == 0:
+        `uid` is selected without replacement by Simu.select_step_targets, so at
+        most one koff2 event targets a given D-loop per step. The liveness guard
+        covers the (rare) case where the same D-loop was already consumed earlier
+        in the step -- kept for crash-safety, though koff2/kdext are drawn as a
+        disjoint partition of the nascent pool and never collide by construction.
+        """
+
+        dloop = self.dloops.get(uid)
+        if dloop is None or uid not in self._dloop_nascent:
             return
-
-        index = 0 if n_nascent == 1 else int(random.random() * n_nascent)
-        uid = self._dloop_nascent[index]
-        dloop: dl.Dloop = self.dloops[uid]
 
         # TRACK PART
         tracker.counter["n_koff2"] += 1
@@ -843,12 +846,13 @@ class Filament:
 
     def dloop_formation(
             self,
+            uid: int,
             t: int,
             tracker: tr.Tracker,
             genome: gn.Genome,
             mismatch_gap: int,
     ) -> None:
-        """Effective D-loop formation on a large fragment.
+        """Effective D-loop formation on the large fragment `uid`.
 
         Rad54 nucleates the D-loop at fragment.end and instantaneously
         translocates 5' (Rad54 ~ 10^4 nt/min >> all other timescales), opening
@@ -857,13 +861,16 @@ class Filament:
         prior D-loop / sequence start) or by the Rad51 homology-recognition edge
         (mismatch_gap -- the SAME rule as 3' extension; Lee 2017). Fragments lying
         in the swept interval are disrupted along the way.
+
+        `uid` is selected without replacement (disjoint from the koff1 targets)
+        by Simu.select_step_targets. The liveness guard covers the case where an
+        EARLIER kdloop this step already swept this fragment (kdloop events are
+        applied first, before koff1).
         """
 
-        n_dloop_ready = self.n_dloop_ready
-        if n_dloop_ready == 0:
+        fragment = self.fragments.get(uid)
+        if fragment is None or uid not in self._dloop_ready:
             return
-        index = 0 if n_dloop_ready == 1 else int(random.random() * n_dloop_ready)
-        fragment = self.fragments[self._dloop_ready[index]]
 
         dloop_start, roadblock_type = self.find_5_prime_roadblock(fragment)
 
@@ -1239,23 +1246,26 @@ class Filament:
 
     def fragment_disruption(
             self,
+            uid: int,
             t: int,
             tracker: tr.Tracker
     ) -> None:
-        """Disrupt a fragment on the filament (koff1, spontaneous Rad51 off).
+        """Disrupt the bound fragment `uid` (koff1, spontaneous Rad51 off).
 
-        Picks uniformly from all bound fragments and applies the size-based
-        koff1 adjustment as a survival check.
+        `uid` is selected without replacement by Simu.select_step_targets, so a
+        given fragment is targeted by at most one koff1 event per step (unlike the
+        previous uniform-with-replacement resampling, which could hit the same
+        fragment twice and starve another). The size-based koff1 adjustment is
+        then applied as a per-fragment survival check, exactly as before.
+
+        The liveness guard skips a fragment already consumed earlier this step
+        (kdloop sweep, applied before koff1) -- the koff1 firing is simply lost,
+        which is correct: a fragment absorbed into a D-loop cannot also dissociate.
         """
 
-        n_fragments = self.n_fragments
-        if n_fragments == 0:
+        fragment = self.fragments.get(uid)
+        if fragment is None:
             return
-
-        # O(1) random access via flat key list
-        index = int(random.random() * n_fragments)
-        uid = self._fragment_ids[index]
-        fragment = self.fragments[uid]
 
         # koff1 survival from the MATCHED length (excludes tolerated mismatches),
         # per Rad51-footprint triplet.
@@ -1269,9 +1279,9 @@ class Filament:
         tracker.counter["n_koff1"] += 1
         tracker.remove_fragment(t, fragment.donor_id, fragment.size)
 
-        self._remove_from_extending(fragment.uid)
-        self._remove_from_dloop_ready(fragment.uid)
-        self._remove_fragment(fragment.uid)
+        self._remove_from_extending(uid)
+        self._remove_from_dloop_ready(uid)
+        self._remove_fragment(uid)
 
         self.update_open_sites_free(fragment.start, fragment.end)
 
@@ -1293,6 +1303,72 @@ class Filament:
         n_dloop_nascent = len(self._dloop_nascent)
 
         return n_free, n_bound, n_ext, n_dloop_ready, n_dloop_nascent
+
+    @staticmethod
+    def _floyd_sample(pool, k: int) -> list[int]:
+        """Return ``k`` DISTINCT elements of ``pool`` (an IndexedSet or list),
+        chosen uniformly without replacement, in O(k) via Floyd's algorithm.
+
+        Uses ``random.random()`` (the same stream the event handlers draw from),
+        so the per-cell seeding is unchanged. ``k`` is capped at ``len(pool)``:
+        asking for more events than there are entities selects every entity once
+        (a step cannot disrupt more fragments than exist).
+        """
+        n = len(pool)
+        if k >= n:
+            return [pool[i] for i in range(n)]
+        if k <= 0:
+            return []
+        chosen: set[int] = set()
+        # Floyd: for j in [n-k, n), pick t in [0, j]; if already taken, take j.
+        for j in range(n - k, n):
+            t = int(random.random() * (j + 1))
+            chosen.add(j if t in chosen else t)
+        return [pool[i] for i in chosen]
+
+    def select_step_targets(
+        self,
+        n_koff1: int,
+        n_kdloop: int,
+        n_koff2: int,
+        n_kdext: int,
+    ) -> tuple[list[int], list[int], list[int], list[int]]:
+        """Pick the DISTINCT entities hit by this step's drawn event counts,
+        sampling without replacement so each entity undergoes at most one event
+        per step (the exact per-entity law -- see Simu._sample_events).
+
+        Disjointness guarantees:
+          * koff1 vs kdloop: kdloop is drawn first from the dloop-ready pool, then
+            koff1 is drawn from ALL fragments EXCLUDING those kdloop picks, so no
+            fragment is targeted by both. (koff1 is applied to the union of the
+            below-threshold and ready pools; the two koff1 per-step probabilities
+            agree to O(dt), so this matches the intended per-pool rates to the
+            same order as the tau-leaping discretisation itself.)
+          * koff2 vs kdext: one joint draw from the nascent-D-loop pool, split
+            into two disjoint slices.
+
+        Returns (koff1_uids, kdloop_uids, koff2_uids, kdext_uids).
+        """
+        # --- fragments: kdloop first, then koff1 on the complement ---
+        kdloop_uids = self._floyd_sample(self._dloop_ready, n_kdloop) if n_kdloop else []
+        if n_koff1 <= 0:
+            koff1_uids: list[int] = []
+        elif kdloop_uids:
+            # Rare path (a D-loop formed this step): exclude its fragment from the
+            # koff1-eligible pool. O(n_bound), only when n_kdloop > 0.
+            kd = set(kdloop_uids)
+            eligible = [u for u in self._fragment_ids if u not in kd]
+            koff1_uids = self._floyd_sample(eligible, n_koff1)
+        else:
+            koff1_uids = self._floyd_sample(self._fragment_ids, n_koff1)
+
+        # --- nascent D-loops: one draw, split into koff2 | kdext slices ---
+        n_dl = n_koff2 + n_kdext
+        dl_sel = self._floyd_sample(self._dloop_nascent, n_dl) if n_dl else []
+        koff2_uids = dl_sel[:n_koff2]
+        kdext_uids = dl_sel[n_koff2:]
+
+        return koff1_uids, kdloop_uids, koff2_uids, kdext_uids
 
     def kmer_sampling(
         self,
@@ -1397,21 +1473,22 @@ class Filament:
         self.viewpoint = self.hicmap[new_bin_id, :]
         self.update_kmer_probabilities_full()
 
-    def dext(self, t: int, tracker: tr.Tracker) -> bool:
-        """kdext: a NASCENT D-loop that passes the extension gate commits to
-        RECOMBINATION (terminal, <=1 per cell). Extension = recombination: the
-        first productive extension IS the commitment (SDSA turnover folded below
-        the observable resolution), so there is no persistent extended state. The
-        size + heteroduplex-rejection gate (_kdext_adj_prob) is where donor
-        discrimination lives: a joint that fails stays nascent and is cleared by
-        the flat koff2. Returns True when the cell recombines."""
-        n_nascent = len(self._dloop_nascent)
-        if n_nascent == 0:
-            return False
+    def dext(self, uid: int, t: int, tracker: tr.Tracker) -> bool:
+        """kdext: the NASCENT D-loop `uid`, if it passes the extension gate,
+        commits to RECOMBINATION (terminal, <=1 per cell). Extension =
+        recombination: the first productive extension IS the commitment (SDSA
+        turnover folded below the observable resolution), so there is no
+        persistent extended state. The size + heteroduplex-rejection gate
+        (_kdext_adj_prob) is where donor discrimination lives: a joint that fails
+        stays nascent and is cleared by the flat koff2. Returns True when the cell
+        recombines.
 
-        index = 0 if n_nascent == 1 else int(random.random() * n_nascent)
-        uid = self._dloop_nascent[index]
-        dloop = self.dloops[uid]
+        `uid` is selected without replacement (disjoint from the koff2 targets)
+        by Simu.select_step_targets. The liveness guard keeps it crash-safe.
+        """
+        dloop = self.dloops.get(uid)
+        if dloop is None or uid not in self._dloop_nascent:
+            return False
 
         # Extension gate (size joint-stability x heteroduplex rejection). A joint
         # that fails stays nascent and is cleared by koff2 -- donor discrimination.

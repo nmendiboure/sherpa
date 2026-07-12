@@ -133,8 +133,18 @@ class TimeGrid:
     # ------------------------------------------------------------------
     # Calibration diagnostic
     # ------------------------------------------------------------------
-    def diagnose_rates(self, rates: Mapping[str, float]) -> None:
-        """Warn once per rate whose mu = k * dt / 60 exceeds 0.1."""
+    def diagnose_rates(self, rates: Mapping[str, float], *, strict: bool = False) -> None:
+        """Warn -- or, if ``strict``, raise -- per rate whose mu = k * dt / 60 is high.
+
+        mu >= 0.1 ("biased", >5% off the underlying Poisson process) always warns.
+        mu >= 0.5 ("severe", >20% off) is quantitatively meaningless; with
+        ``strict=True`` it raises a ValueError so a calibration sweep fails fast at
+        setup instead of silently emitting biased trajectories that the user may
+        never notice (the per-Simu warning is only printed, not raised). ``strict``
+        defaults to False for back-compat; enable it with ``strict_rates: true`` in
+        the YAML parameters.
+        """
+        severe_hits: list[str] = []
         for name, k in rates.items():
             if k is None:
                 continue
@@ -144,11 +154,19 @@ class TimeGrid:
                 continue
             level = "severe" if mu >= 0.5 else "biased"
             suggested = 60.0 * 0.1 / k
-            warnings.warn(
+            msg = (
                 f"[Kinetics] {name}={k:.4g} min^-1 with dt={self.dt_seconds:.3g}s "
-                f"-> mu={mu:.3f} ({level}). Suggest dt <= {suggested:.3g}s.",
-                RuntimeWarning,
-                stacklevel=2,
+                f"-> mu={mu:.3f} ({level}). Suggest dt <= {suggested:.3g}s."
+            )
+            if level == "severe" and strict:
+                severe_hits.append(msg)
+                continue
+            warnings.warn(msg, RuntimeWarning, stacklevel=2)
+
+        if severe_hits:
+            raise ValueError(
+                "Severe tau-leaping bias (mu >= 0.5, >20% rate error) with "
+                "strict_rates enabled:\n  " + "\n  ".join(severe_hits)
             )
 
 
