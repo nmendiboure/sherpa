@@ -30,7 +30,6 @@ class Fragment:
         'donor_bin',
         'donor_bin_idx',
         'donor_id',
-        'donor_bin_key',
         # Tolerated mismatches are summarised by a count + the last position only
         # (the mm_gap rule and koff1 never need the full list of positions).
         'n_mismatches',
@@ -66,7 +65,6 @@ class Fragment:
         # donor_id: -1 = heterologous "H", >= 0 = index into Tracker.donors.
         self.donor_id: int          = -1
 
-        self.donor_bin_key: str     = "-:-"
         self.is_homologous: bool    = False
 
         # Tolerated (interspersed) mismatches: count + most-recent position. The

@@ -223,8 +223,7 @@ class Simu:
         self.mm_gap_rad51: int            = int(params["mm_gap_rad51"])
         self.presyn_time_avg: float = float(params["presyn_time_avg"])
         self.presyn_time_sd: float  = float(params["presyn_time_sd"])
-        # Defaults preserve legacy behavior (r_resec=0 -> fully exposed).
-
+        # r_resec = 0 disables resection (filament fully exposed).
         self.r_resec: float         = float(params.get("r_resec", 0.0))
         self.resec_initial: int     = int(params.get("resec_initial", self.filament.size))
         self.reset_sc_level: int    = int(params["reset_sc_level"])
@@ -410,13 +409,10 @@ class Simu:
             import sherpa.utils as _ut
             seed0 = int(parameters["seed_zero"])
             uid_int = _ut.uid_to_seed_int(self.uid)
-            # SeedSequence hashes a POSITIONAL key -> statistically independent
-            # streams even for adjacent (uid, cell_id). The previous additive
-            # form seed0 + uid_int + cell_id could COLLIDE for distinct
-            # (uid, cell) pairs whose sum coincided, silently duplicating whole
-            # trajectories and breaking the "N independent cells" claim. MT19937
-            # is kept (np.random / random) so the scalar hot-path draws are
-            # unchanged -- this is a seed-quality fix, not a generator swap.
+            # Hash the positional key (seed0, uid, cell_id) with SeedSequence:
+            # statistically independent streams even for adjacent (uid, cell_id).
+            # MT19937 backs np.random / random, so the scalar hot-path draws are
+            # unchanged.
             ss = np.random.SeedSequence([seed0, uid_int, int(self.cell_id)])
             self.seed = int(ss.generate_state(1, dtype=np.uint32)[0])
 
@@ -458,42 +454,30 @@ class Simu:
     def _sample_events(
         self,
     ) -> tuple[list[int], list[int], list[int], list[int], int]:
-        """
-        Draw all stochastic events for the current timestep and resolve WHICH
+        """Draw all stochastic events for the current step and resolve which
         entities they hit.
 
-        Two stages, cleanly separated:
+        1. COUNTS -- how many of each event fires, from the start-of-step
+           populations:
+             kon    : Binomial(n_free, kon)      on free k-mer sites
+             koff1  : Binomial(n_below, koff1) on the below-threshold pool, plus
+                      the koff1 share of the koff1-vs-kdloop competition
+             kdloop : koff1 vs kdloop, exclusive on the dloop-ready pool
+             koff2  : koff2 vs kdext, exclusive on the nascent-D-loop pool
+             kdext
+        2. SELECTION (select_step_targets) -- picks that many distinct entities
+           without replacement, so each undergoes at most one event per step.
+           Exact per-entity competing-risks law: Binomial(N, p) + selection
+           without replacement == N iid Bernoulli(p). Disjointness is structural,
+           so no shuffle is needed.
 
-        1. COUNTS (this method) -- unchanged statistics. How many of each event
-           fire is drawn from the start-of-step populations:
-             kon    : Binomial(n_free, kon)                 on free k-mer sites
-             koff1  : Binomial(n_below, koff1)              on the below-threshold
-                      + koff1_ready from the exclusive competition below
-             kdloop : koff1_ready vs kdloop  -- exclusive competition on the
-                      dloop-ready pool (koff1 wins or kdloop wins, never both)
-             koff2  : koff2 vs kdext         -- exclusive competition on the
-             kdext                              nascent-D-loop pool
-
-        2. SELECTION (Filament.select_step_targets) -- picks that many DISTINCT
-           entities WITHOUT replacement, so each entity undergoes at most one
-           event per step. This is the exact per-entity (competing-risks) law:
-           `Binomial(N, p)` count + selection without replacement == N iid
-           `Bernoulli(p)`. The previous scheme drew the same counts but then
-           re-picked an entity uniformly WITH replacement per event, which could
-           hit one entity twice and starve another (an O(p^2) bias that grows
-           with the per-step probability -- i.e. exactly in high-rate/large-dt
-           sweeps). No shuffle is needed any more: disjointness is structural
-           (koff1/kdloop and koff2/kdext are drawn as disjoint entity sets), not
-           arbitrated a posteriori by randomising the application order.
-
-        Elongation (r_elong) is processive/deterministic and applied in
-        Filament.extend_all_processively before this method; dloop-ready
-        fragments keep extending in _extending until kdloop fires.
+        Elongation (r_elong) is deterministic and applied in
+        extend_all_processively before this method.
 
         Returns (koff1_uids, kdloop_uids, koff2_uids, kdext_uids, n_kon).
         """
 
-        # --- filament population sizes (start-of-step snapshot) ---
+        # Start-of-step population snapshot.
         (n_free, n_bound, n_ext, n_dloop_ready,
          n_dloop_nascent) = self.filament.get_population_sizes()
 
@@ -528,7 +512,7 @@ class Simu:
             p_b = self.p_kdext_nascent,
         )
 
-        # --- resolve entities WITHOUT replacement (no packing, no shuffle) ---
+        # Resolve which entities are hit, without replacement.
         koff1_uids, kdloop_uids, koff2_uids, kdext_uids = (
             self.filament.select_step_targets(
                 n_koff1  = n_koff1,
