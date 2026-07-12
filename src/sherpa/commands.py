@@ -501,7 +501,11 @@ def prepare_simulation_data(args):
                       "r_dloop", "r_jump", "r_dext")
             if k in params
         }
-        time_grid.diagnose_rates(bernoulli_rates)
+        # strict_rates (YAML, default False): when True a "severe" tau-leaping
+        # bias (mu >= 0.5) raises here and aborts the run at setup instead of
+        # silently producing >20%-biased trajectories. Recommended for sweeps.
+        strict_rates = bool(params.get("strict_rates", False))
+        time_grid.diagnose_rates(bernoulli_rates, strict=strict_rates)
 
     filament: fl.Filament = fl.Filament(
         name=flt_name,

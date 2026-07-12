@@ -127,11 +127,6 @@ class Simu:
         "donors_names",
         "idx_to_donor",
         "donor_to_idx",
-
-        # ------------------------------------------------------------------
-        # Pre-allocated scratch buffers (re-used every step)
-        # ------------------------------------------------------------------
-        "_events_buf",
     )
 
     def __init__(
@@ -254,14 +249,6 @@ class Simu:
         self.donors_names: list[str] = []
         self.idx_to_donor: dict[int, str] = {}
         self.donor_to_idx: dict[str, int] = {}
-
-        # ------------------------------------------------------------------
-        # Pre-allocated event buffer for _sample_events. Each step at most one
-        # event per k-mer site (binomials are drawn from disjoint populations
-        # bounded by n_kmer_sites), so this is a safe upper bound and avoids
-        # one np.empty allocation per step.
-        # ------------------------------------------------------------------
-        self._events_buf: np.ndarray = np.empty(self.filament.n_kmer_sites, dtype=np.uint8)
 
         # ------------------------------------------------------------------
         # Final setup
@@ -423,7 +410,15 @@ class Simu:
             import sherpa.utils as _ut
             seed0 = int(parameters["seed_zero"])
             uid_int = _ut.uid_to_seed_int(self.uid)
-            self.seed = (seed0 + uid_int + self.cell_id) % 2**32
+            # SeedSequence hashes a POSITIONAL key -> statistically independent
+            # streams even for adjacent (uid, cell_id). The previous additive
+            # form seed0 + uid_int + cell_id could COLLIDE for distinct
+            # (uid, cell) pairs whose sum coincided, silently duplicating whole
+            # trajectories and breaking the "N independent cells" claim. MT19937
+            # is kept (np.random / random) so the scalar hot-path draws are
+            # unchanged -- this is a seed-quality fix, not a generator swap.
+            ss = np.random.SeedSequence([seed0, uid_int, int(self.cell_id)])
+            self.seed = int(ss.generate_state(1, dtype=np.uint32)[0])
 
         np.random.seed(self.seed)
         random.seed(self.seed)
@@ -460,37 +455,51 @@ class Simu:
         n_b = np.random.binomial(n_events, p_b / p_tot)
         return n_events - n_b, n_b
 
-    def _sample_events(self) -> np.ndarray:
+    def _sample_events(
+        self,
+    ) -> tuple[list[int], list[int], list[int], list[int], int]:
         """
-        Draw all stochastic events for the current timestep.
+        Draw all stochastic events for the current timestep and resolve WHICH
+        entities they hit.
 
-        Event codes:
-            0 : kon      k-mer association
-            1 : koff1    fragment dissociation
-            2 : kdloop   nascent D-loop formation
-            3 : koff2    nascent D-loop reversal (flat)
-            4 : kdext    extension = recombination (terminal), size + heteroduplex gated
+        Two stages, cleanly separated:
 
-        Bound fragments split into two sub-populations (dloop_ready ⊆ bound):
-          - non-dloop-ready (size < dloop_min_size, only koff1 applies)
-                            -> Binomial(n_bound - n_dloop_ready, koff1)
-          - dloop-ready     (size >= dloop_min_size, eligible for kdloop)
-                            -> exclusive competition koff1 vs kdloop
+        1. COUNTS (this method) -- unchanged statistics. How many of each event
+           fire is drawn from the start-of-step populations:
+             kon    : Binomial(n_free, kon)                 on free k-mer sites
+             koff1  : Binomial(n_below, koff1)              on the below-threshold
+                      + koff1_ready from the exclusive competition below
+             kdloop : koff1_ready vs kdloop  -- exclusive competition on the
+                      dloop-ready pool (koff1 wins or kdloop wins, never both)
+             koff2  : koff2 vs kdext         -- exclusive competition on the
+             kdext                              nascent-D-loop pool
+
+        2. SELECTION (Filament.select_step_targets) -- picks that many DISTINCT
+           entities WITHOUT replacement, so each entity undergoes at most one
+           event per step. This is the exact per-entity (competing-risks) law:
+           `Binomial(N, p)` count + selection without replacement == N iid
+           `Bernoulli(p)`. The previous scheme drew the same counts but then
+           re-picked an entity uniformly WITH replacement per event, which could
+           hit one entity twice and starve another (an O(p^2) bias that grows
+           with the per-step probability -- i.e. exactly in high-rate/large-dt
+           sweeps). No shuffle is needed any more: disjointness is structural
+           (koff1/kdloop and koff2/kdext are drawn as disjoint entity sets), not
+           arbitrated a posteriori by randomising the application order.
 
         Elongation (r_elong) is processive/deterministic and applied in
         Filament.extend_all_processively before this method; dloop-ready
         fragments keep extending in _extending until kdloop fires.
+
+        Returns (koff1_uids, kdloop_uids, koff2_uids, kdext_uids, n_kon).
         """
 
-        # --- filament population sizes ---
-        # One D-loop pool, an exclusive binomial competition on the NASCENT
-        # D-loops: koff2 (reversal) vs kdext (extension = recombination, terminal).
+        # --- filament population sizes (start-of-step snapshot) ---
         (n_free, n_bound, n_ext, n_dloop_ready,
          n_dloop_nascent) = self.filament.get_population_sizes()
 
         # --- kon on free k-mer sites ---
         n_kon = (
-            np.random.binomial(n_free, self.kon)
+            int(np.random.binomial(n_free, self.kon))
             if (self.kon > 0.0 and n_free > 0)
             else 0
         )
@@ -498,7 +507,7 @@ class Simu:
         # --- koff1 on the non-dloop-ready bound pool ---
         n_below = n_bound - n_dloop_ready
         n_koff1_below = (
-            np.random.binomial(n_below, self.koff1)
+            int(np.random.binomial(n_below, self.koff1))
             if (self.koff1 > 0.0 and n_below > 0)
             else 0
         )
@@ -519,32 +528,16 @@ class Simu:
             p_b = self.p_kdext_nascent,
         )
 
-        # --- pack and shuffle into the event buffer ---
-        n_events = n_kon + n_koff1 + n_kdloop + n_koff2 + n_kdext
-        events = self._events_buf[:n_events]
-        if n_events == 0:
-            return events
-
-        i = 0
-        if n_kon:
-            events[i:i + n_kon] = 0
-            i += n_kon
-        if n_koff1:
-            events[i:i + n_koff1] = 1
-            i += n_koff1
-        if n_kdloop:
-            events[i:i + n_kdloop] = 2
-            i += n_kdloop
-        if n_koff2:
-            events[i:i + n_koff2] = 3
-            i += n_koff2
-        if n_kdext:
-            events[i:i + n_kdext] = 4
-            i += n_kdext
-
-        if n_events > 1:
-            np.random.shuffle(events)
-        return events
+        # --- resolve entities WITHOUT replacement (no packing, no shuffle) ---
+        koff1_uids, kdloop_uids, koff2_uids, kdext_uids = (
+            self.filament.select_step_targets(
+                n_koff1  = n_koff1,
+                n_kdloop = n_kdloop,
+                n_koff2  = n_koff2,
+                n_kdext  = n_kdext,
+            )
+        )
+        return koff1_uids, kdloop_uids, koff2_uids, kdext_uids, n_kon
 
     def run(self):
         """
@@ -692,44 +685,48 @@ class Simu:
             )
 
             # --- sample events ---
-            events = sample_events()
+            (koff1_uids, kdloop_uids, koff2_uids,
+             kdext_uids, n_kon) = sample_events()
 
-            # --- apply events ---
+            # --- apply events in a FIXED order ---
+            # No shuffle: the selections are already disjoint by construction
+            # (koff1/kdloop and koff2/kdext are drawn as disjoint entity sets),
+            # so there is no collision left to arbitrate by randomising order.
+
+            # kon first: new microhomologies nucleate on the start-of-step open
+            # sites the n_kon count was drawn from.
+            for _ in range(n_kon):  # kon -- k-mer association
+                filament.kmer_sampling(
+                    t=t,
+                    n_bins=n_bins,
+                    bins_parsed=bins_parsed,
+                    donors=donors,
+                    tracker=tracker,
+                )
+
+            # kdloop before koff1: its 5' sweep can consume fragments also picked
+            # for koff1 this step; applying it first lets the koff1 liveness guard
+            # skip them (a fragment absorbed into a D-loop cannot also dissociate).
+            for uid in kdloop_uids:  # kdloop -- D-loop formation on a large fragment
+                filament.dloop_formation(
+                    uid,
+                    t=t,
+                    tracker=tracker,
+                    genome=genome,
+                    mismatch_gap=mismatch_gap,
+                )
+
+            for uid in koff1_uids:  # koff1 -- fragment dissociation
+                filament.fragment_disruption(uid, t=t, tracker=tracker)
+
+            for uid in koff2_uids:  # koff2 -- nascent D-loop reversal
+                filament.dloop_disruption(uid, t=t, tracker=tracker)
+
             recombination = False
-            for ev in events:
-                if ev == 0:  # kon -- k-mer association
-                    filament.kmer_sampling(
-                        t=t,
-                        n_bins=n_bins,
-                        bins_parsed=bins_parsed,
-                        donors=donors,
-                        tracker=tracker,
-                    )
-
-                elif ev == 1:  # koff1 -- fragment dissociation
-                    filament.fragment_disruption(
-                        t=t,
-                        tracker=tracker,
-                    )
-
-                elif ev == 2:  # kdloop -- D-loop formation on a large fragment
-                    filament.dloop_formation(
-                        t=t,
-                        tracker=tracker,
-                        genome=genome,
-                        mismatch_gap=mismatch_gap,
-                    )
-
-                elif ev == 3:  # koff2 -- D-loop disruption
-                    filament.dloop_disruption(
-                        t=t,
-                        tracker=tracker,
-                    )
-
-                else:  # ev == 4 -- kdext: extension = recombination (terminal)
-                    recombination = filament.dext(t=t, tracker=tracker)
-                    if recombination:
-                        break
+            for uid in kdext_uids:  # kdext -- extension = recombination (terminal)
+                if filament.dext(uid, t=t, tracker=tracker):
+                    recombination = True
+                    break
 
             if t % capture_every == 0:
                 time_record = t // capture_every
