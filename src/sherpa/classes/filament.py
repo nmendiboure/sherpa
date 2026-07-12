@@ -22,6 +22,12 @@ DEFAULT_HEIGHT  = 1080
 # Rad51 monomer footprint on ssDNA (canonical, used to size koff1_adj triplets).
 RAD51_SIZE_NT   = 3
 
+# kon site sampling. While the filament is mostly open, draw from the global
+# weight CDF and reject blocked sites (O(log n)/draw); when it saturates -- few
+# open sites, or rejection stalls -- fall back to exact restricted sampling.
+_KON_REJECT_MAX_TRIES   = 16   # rejection draws before falling back to exact
+_KON_REJECT_OPEN_FACTOR = 3    # rejection path only if n_open * factor >= n_kmer_sites
+
 
 UInt32Array = NDArray[np.uint32]
 UInt16Array = NDArray[np.uint16]
@@ -109,6 +115,9 @@ class Filament:
 
         "_kw_buf",
         "_kcw_buf",
+        # Global weight CDF over all k-mer sites (rebuilt on move), for kon
+        # rejection sampling.
+        "_kmer_weight_cumsum",
 
         "_fragment_ids",
         # Nascent D-loops competing koff2 (reversal) vs kdext (recombination).
@@ -241,8 +250,9 @@ class Filament:
             self.kmer_hic_cumsum             = np.zeros((0, 0), dtype=np.float64)
 
         self.kmer_weights: FloatArray          = np.zeros(self.n_kmer_sites, dtype=np.float64)
-        self._kw_buf: FloatArray                    = np.empty(self.n_kmer_sites, dtype=np.float64)
-        self._kcw_buf: FloatArray                   = np.empty(self.n_kmer_sites, dtype=np.float64)
+        self._kw_buf: FloatArray               = np.empty(self.n_kmer_sites, dtype=np.float64)
+        self._kcw_buf: FloatArray              = np.empty(self.n_kmer_sites, dtype=np.float64)
+        self._kmer_weight_cumsum: FloatArray   = np.zeros(self.n_kmer_sites, dtype=np.float64)
 
         # ---------------------------------------------------------------------
         # Fragments / D-loops
@@ -359,6 +369,7 @@ class Filament:
         self.kmer_weights = np.zeros(n_kmer, dtype=np.float64)
         self._kw_buf = np.empty(n_kmer, dtype=np.float64)
         self._kcw_buf = np.empty(n_kmer, dtype=np.float64)
+        self._kmer_weight_cumsum = np.zeros(n_kmer, dtype=np.float64)
 
     def bind_dataset_params(
             self,
@@ -1285,24 +1296,45 @@ class Filament:
           2. the donor bin, proportional to that k-mer's Hi-C-weighted counts
              (kmer_hic_cumsum), then a uniform locus within the bin.
         """
-        # Rebuild the open-site index if a prior event this step blocked sites.
-        open_sites: np.ndarray = self._materialize_open_sites()
-        n_open = self._n_open
-        if n_open == 0:
-            return
+        # 1) Pick an OPEN k-mer site, weighted by kmer_weights.
+        #
+        # While the filament is mostly open, reject-sample from the global weight
+        # CDF: O(log n)/draw, no per-event cumsum. `blocked_counts` is exact, so
+        # `blocked[idx] == 0` is a correct O(1) openness test. When the filament
+        # saturates -- too few open sites to route here, or rejection exhausts
+        # its tries because the open weight is tiny -- fall back to exact
+        # restricted sampling, which always finds an open site if one exists. So
+        # a kon is never lost: MAX_TRIES only switches methods, it never gives up.
+        blocked = self._blocked_counts
+        match = -1
 
-        # 1) k-mer site, among open sites, weighted by kmer_weights.
-        kw = self._kw_buf[:n_open]
-        kcw = self._kcw_buf[:n_open]
-        np.take(self.kmer_weights, open_sites, out=kw)
-        np.cumsum(kw, out=kcw)
-        total = float(kcw[-1])
-        if total <= 0.0:
-            return
+        if self._n_open * _KON_REJECT_OPEN_FACTOR >= self.n_kmer_sites:
+            cdf = self._kmer_weight_cumsum
+            total = float(cdf[-1])
+            if total > 0.0:
+                for _ in range(_KON_REJECT_MAX_TRIES):
+                    idx = int(np.searchsorted(cdf, random.random() * total, side="right"))
+                    if idx < self.n_kmer_sites and blocked[idx] == 0:
+                        match = idx
+                        break
 
-        x1 = random.random() * total
-        idx = min(int(np.searchsorted(kcw, x1, side="right")), n_open - 1)
-        match = int(open_sites[idx])
+        if match < 0:
+            # Exact fallback: restricted CDF over the actual open sites.
+            open_sites = self._materialize_open_sites()
+            n_open = open_sites.size
+            if n_open == 0:
+                return
+            kw = self._kw_buf[:n_open]
+            kcw = self._kcw_buf[:n_open]
+            np.take(self.kmer_weights, open_sites, out=kw)
+            np.cumsum(kw, out=kcw)
+            total = float(kcw[-1])
+            if total <= 0.0:
+                return
+            x1 = random.random() * total
+            idx = min(int(np.searchsorted(kcw, x1, side="right")), n_open - 1)
+            match = int(open_sites[idx])
+
         kmer = self.kmers_list[match]
 
         # 2) donor bin for this k-mer, then a uniform locus within it.
@@ -1442,28 +1474,26 @@ class Filament:
     # ------------------------------------------
 
     def update_kmer_probabilities_full(self) -> None:
-        """
-        Update k-mer probabilities for the current viewpoint using the full 2D cumsum strategy.
+        """Recompute the k-mer sampling weights for the current viewpoint.
 
-        1. kmer_hic_cumsum  = cumsum(kmers_x_hic_matrix, axis=1)
-        2. kmer_weights       = normalized last column of kmer_hic_cumsum
+        1. kmer_hic_cumsum     = cumsum(kmer_bin_count_matrix * viewpoint, axis=1)
+        2. kmer_weights        = normalized per-k-mer totals
+        3. _kmer_weight_cumsum = cumsum(kmer_weights), the global CDF used by
+           kon rejection sampling.
         """
-
-        # Step 1: elementwise product → stored as float32 in the cum buffer
+        # Per-(k-mer, bin) weight, cumulated along bins for the bin draw.
         np.multiply(
             self.kmer_bin_count_matrix,
             self.viewpoint,
             out=self.kmer_hic_cumsum,
         )
-
-        # Step 2: in-place cumsum along bins (axis=1)
         np.cumsum(
             self.kmer_hic_cumsum,
             axis=1,
             out=self.kmer_hic_cumsum,
         )
 
-        # Last column = total weight per k-mer
+        # Per-k-mer total (last bin column), normalized to the site weights.
         totals = self.kmer_hic_cumsum[:, -1]
         total_sum = float(totals.sum())
 
@@ -1473,6 +1503,9 @@ class Filament:
             n_kmer = totals.size
             if n_kmer > 0:
                 self.kmer_weights[:] = 1.0 / n_kmer
+
+        # Global weight CDF for O(log n) kon rejection sampling.
+        np.cumsum(self.kmer_weights, out=self._kmer_weight_cumsum)
 
 
     def update_open_sites_fill(self, start: int, end: int) -> None:
