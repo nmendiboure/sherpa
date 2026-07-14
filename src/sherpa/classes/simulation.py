@@ -682,7 +682,6 @@ class Simu:
             for _ in range(n_kon):  # kon -- k-mer association
                 filament.kmer_sampling(
                     t=t,
-                    n_bins=n_bins,
                     bins_parsed=bins_parsed,
                     donors=donors,
                     tracker=tracker,
