@@ -51,7 +51,7 @@ parameters:
     ]
 
 
-  r_elong: [100, 200, 300, 400, 500, 600, 700]
+  r_elong: [100, 200, 300, 400, 500, 600]
 
   # --- Size / mismatch stability factors --------------------------------
   koff1_adj:  0.7                     # per-triplet survival of koff1 (microhomology filter)
@@ -79,7 +79,7 @@ parameters:
   cis_window: 100000
   hic_epsilon: 0.01
   kmer_spacing: 1
-  mm_gap_rad51: [1, 2, 3, 4, 5, 6]
+  mm_gap_rad51: [1, 2, 3, 4, 5, 6, 8]
   n_cells: 3000
   dloop_min_size: [15, 18, 21, 24, 27, 30, 36, 45, 60]
   dloop_mean_spacing: [100, 150, 200, 250, 300]
