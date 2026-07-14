@@ -10,13 +10,13 @@ MEM=${MEM:-200G}                      # per shard; does NOT cost credit (256GB n
 CPU_CAP=${CPU_CAP:-300}               # IFB hard per-user cap on fast|long
 
 # Paths + env, exported to the shard and merge jobs (override any on the CLI).
-export YAML=${YAML:-/shared/projects/genomatch2/sherpa/yaml/X/Lys2-LY-X1.yaml}
-export FASTA=${FASTA:-/shared/projects/genomatch2/data/inputs/S288c-Lys2.fa}
-export KMERUS=${KMERUS:-/shared/projects/genomatch2/data/inputs/S288c-Lys2_kmerus_k8_10000bp_raw.npz}
-export OUTDIR=${OUTDIR:-/shared/projects/genomatch2/data/outputs}
-export MAINPY=${MAINPY:-/shared/projects/genomatch2/sherpa/src/sherpa/main.py}
-export CONDA_ROOT=${CONDA_ROOT:-/shared/software/miniconda/}
-export SHERPA_ENV=${SHERPA_ENV:-genomatch_env}
+export YAML=${YAML:-/shared/projects/genomatch2/sherpa-src/yaml/X/Lys2-LY-X1.yaml}
+export FASTA=${FASTA:-/shared/projects/genomatch2/sherpa-data/inputs/S288c-Lys2.fa}
+export KMERUS=${KMERUS:-/shared/projects/genomatch2/sherpa-data/inputs/S288c-Lys2_kmerus_k8_10000bp_raw.npz}
+export OUTDIR=${OUTDIR:-/shared/projects/genomatch2/sherpa-data/outputs}
+export MAINPY=${MAINPY:-/shared/projects/genomatch2/sherpa-src/src/sherpa/main.py}
+export CONDA_ROOT=${CONDA_ROOT:-/shared/home/nmendiboure/miniforge3/}
+export SHERPA_ENV=${SHERPA_ENV:-sherpa_env}
 # ===========================================================================
 
 STUDY_NAME=${1:?usage: $0 STUDY_NAME N_SHARDS BUDGET_PER_SHARD [MAX_CONCURRENT] [CURSOR_OFFSET] [STRIDE]}
