@@ -1,59 +1,3 @@
-#!/bin/bash
-# Submit a sharded QMC study to the IFB core cluster as a SLURM job array,
-# mirroring the CCIN2P3 HTC launcher. K independent shards each draw a contiguous
-# slice of ONE shared Sobol sequence. Merging is a SEPARATE, manual step (like on
-# ccin2p3) so you can merge several batch_qmc_* studies into one dataset at once:
-#   sbatch merge_qmc_shards.sh <merged_name> <study_1> [<study_2> ...]
-#   (or just: bash merge_qmc_shards.sh <merged_name> <study_1> ...  -- it is 1 core)
-#
-# Sobol stream layout (identical contract to the code in commands.py Run)
-# -----------------------------------------------------------------------
-# The design is the scrambled Sobol sequence fixed by (d, seed_zero) in the YAML.
-# A study reserves a contiguous block of that stream and splits it into K shards
-# of `stride` points each:
-#   stride       = STRIDE if given, else next_pow2(BUDGET_PER_SHARD * 3)
-#   shard k      -> Sobol range [OFFSET + k*stride, OFFSET + (k+1)*stride)
-#   study covers -> [OFFSET, OFFSET + K*stride)
-# `stride` is always forced to a power of 2: the code draws next_pow2(stride)
-# points but offsets shards by `stride`, so a non-pow2 stride would make adjacent
-# shards overlap. Each shard keeps the first BUDGET_PER_SHARD unique grid-snapped
-# points of its range; a shard that hits the wall-time completes < BUDGET.
-#
-# Continuation: to extend the SAME sequence with a new study, pass CURSOR_OFFSET
-# equal to the previous study's end (this script prints it). Keep the YAML
-# `parameters` block (same d, same seed_zero) AND the same stride across studies.
-#
-# Why sharding does NOT waste credit
-# ----------------------------------
-# IFB credit = project CPU-hours = allocated_cores x real_elapsed, summed over
-# jobs (idle cores are billed too). Splitting N sims into K shards does NOT change
-# the total compute (N x per-sim cost); it only buys wall-clock and concurrency.
-# The only credit *waste* to avoid is:
-#   1. wall-time kills  -> a shard killed at the wall billed its cores for partial
-#                          output. Size BUDGET_PER_SHARD so a shard finishes well
-#                          under --time (do a 1-shard pilot first, see below).
-#   2. master overhead  -> rank 0 of each shard is an idle MPI dispatcher, so each
-#                          shard wastes ~1 core. FEWER, BIGGER shards waste less
-#                          (8x1000 wastes 8 cores; 64x125 would waste 64).
-#   3. idle concurrency -> IFB caps you at CPU_CAP=300 cores. MAX_CONCURRENT is
-#                          auto-set to floor(CPU_CAP / NTASKS) so you fill the cap
-#                          without over-requesting.
-#
-# Outputs land in OUTDIR/STUDY_NAME/shard_<k>/. Merge later (see merge_qmc_shards.sh).
-#
-# Usage:
-#   ./submit_qmc.sh STUDY_NAME N_SHARDS BUDGET_PER_SHARD [MAX_CONCURRENT] [CURSOR_OFFSET] [STRIDE]
-#
-# Examples:
-#   # 8000 sims: 8 shards x 1000 (fills 5x54=270 cores, ~2 waves under the cap)
-#   ./submit_qmc.sh batch_qmc_1 8 1000
-#
-#   # 5000 sims: 5 shards x 1000 (all 5 run at once, 270 cores, 1 wave)
-#   ./submit_qmc.sh batch_qmc_1 5 1000
-#
-#   # Continue the SAME sequence with another 8 x 1000 at the printed offset:
-#   ./submit_qmc.sh batch_qmc_2 8 1000 5 32768 4096
-
 set -euo pipefail
 
 # ============================ CLUSTER CONFIG ================================
@@ -68,7 +12,7 @@ CPU_CAP=${CPU_CAP:-300}               # IFB hard per-user cap on fast|long
 # Paths + env, exported to the shard and merge jobs (override any on the CLI).
 export YAML=${YAML:-/shared/projects/genomatch2/sherpa/yaml/X/Lys2-LY-X1.yaml}
 export FASTA=${FASTA:-/shared/projects/genomatch2/data/inputs/S288c-Lys2.fa}
-export KMERUS=${KMERUS:-/shared/projects/genomatch2/data/inputs/S288c-Lys2_kmerus_k8_20000bp.npz}
+export KMERUS=${KMERUS:-/shared/projects/genomatch2/data/inputs/S288c-Lys2_kmerus_k8_10000bp_raw.npz}
 export OUTDIR=${OUTDIR:-/shared/projects/genomatch2/data/outputs}
 export MAINPY=${MAINPY:-/shared/projects/genomatch2/sherpa/src/sherpa/main.py}
 export CONDA_ROOT=${CONDA_ROOT:-/shared/software/miniconda/}
