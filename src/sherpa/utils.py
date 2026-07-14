@@ -197,9 +197,15 @@ def cast_param_types(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def compress(folder: str, rm: bool = False):
-    """Compress the outputs of the simulation into tar.gz file so that it can be easily shared or archived"""
+    """Bundle the outputs of the simulation into an uncompressed .tar archive.
+
+    The payload is ~96% .npz already written with savez_compressed, so gzip only
+    re-scans incompressible data: measured ~9x slower for +8% size vs a plain tar.
+    We therefore store (mode "w:") rather than "w:gz". Readers use "r:*"
+    (auto-detect), so existing .tar.gz archives from older runs still extract.
+    """
     start_time = time.time()
-    with tarfile.open(folder + ".tar.gz", "w:gz") as ts_tar:
+    with tarfile.open(folder + ".tar", "w") as ts_tar:
         ts_tar.add(folder, arcname="")
 
     if rm:
@@ -207,7 +213,7 @@ def compress(folder: str, rm: bool = False):
 
     elapsed = time.time() - start_time
     print(f"[UTL] :: [INFO ] :: [RANK{RANK}] : Simulation {os.path.basename(folder)} "
-          f"compressed to {folder}.tar.gz in {elapsed:.2f} s", flush=True)
+          f"archived to {folder}.tar in {elapsed:.2f} s", flush=True)
 
 
 def detect_changing_params(df_params: pd.DataFrame) -> Dict[str, List[float]]:
@@ -240,7 +246,7 @@ def detect_changing_params(df_params: pd.DataFrame) -> Dict[str, List[float]]:
 # both, and record the layout (shard / hpc) as provenance.
 
 _SHARD_RE = re.compile(r'^shard[_-]?\d+$', re.IGNORECASE)
-_ARCHIVE_SUFFIXES = (".tar.gz", ".tgz")
+_ARCHIVE_SUFFIXES = (".tar.gz", ".tgz", ".tar")
 
 
 def _strip_archive_suffix(name: str) -> str:
@@ -616,7 +622,8 @@ def _extract_archive(archive_path: str, dest_dir: str) -> None:
     not extract cleanly.
     """
     os.makedirs(dest_dir, exist_ok=True)
-    with tarfile.open(archive_path, "r:gz") as tar:
+    # r:* auto-detects the compression, so both new .tar and legacy .tar.gz read.
+    with tarfile.open(archive_path, "r:*") as tar:
         safe = []
         for m in tar.getmembers():
             m.name = m.name.lstrip("/")
@@ -747,16 +754,16 @@ def rmtree(path: str):
 
 def write_extract_script(path: str) -> None:
     """
-    Write a bash script to extract all .tar.gz files in parallel, each into its own folder.
+    Write a bash script to extract all .tar / .tar.gz archives in parallel, each into its own folder.
     """
     script = """
 
 #!/bin/bash
 
-# Script to extract all .tar.gz files in parallel, each into its own folder (named after the archive)
+# Extract all .tar / .tar.gz archives in parallel, each into its own folder (named after the archive)
 
 if [ "$#" -ne 2 ]; then
-  echo "Usage: $0 <directory_with_tar.gz_files> <number_of_threads>"
+  echo "Usage: $0 <directory_with_archives> <number_of_threads>"
   exit 1
 fi
 
@@ -779,10 +786,12 @@ echo "Extracting archives from '$SOURCE_DIR' using $THREADS threads."
 
 cd "$SOURCE_DIR" || exit 4
 
-ls *.tar.gz 2> /dev/null | "$PARALLEL_BIN" -j "$THREADS" --eta '
-  folder=$(basename {} .tar.gz)
+ls *.tar *.tar.gz 2> /dev/null | "$PARALLEL_BIN" -j "$THREADS" --eta '
+  folder=$(basename {})
+  folder=${folder%.tar.gz}
+  folder=${folder%.tar}
   mkdir -p "$folder"
-  tar -xzf {} -C "$folder"
+  tar -xf {} -C "$folder"
 '
 
 echo "Extraction completed."

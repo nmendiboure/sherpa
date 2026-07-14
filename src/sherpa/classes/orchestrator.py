@@ -193,7 +193,7 @@ class SimulationsOrchestrator:
 
         # ---- Move archive from TMP to BATCH (once) ----
         if self.path_to_tmp:
-            archive_name = os.path.basename(simulation_dir) + ".tar.gz"
+            archive_name = os.path.basename(simulation_dir) + ".tar"
             src_path = os.path.join(self.path_to_tmp, archive_name)
             dest_path = os.path.join(self.path_to_batch, archive_name)
 
