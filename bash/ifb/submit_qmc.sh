@@ -1,33 +1,54 @@
+#!/bin/bash
+# Submit a sharded QMC study (Lys2-LY-X) to the IFB core cluster as a SLURM job array.
+#
+# Sobol stream layout
+# -------------------
+# The design is the scrambled Sobol sequence fixed by (d, seed_zero) in the
+# YAML. A study reserves a contiguous block of that stream and splits it into
+# K shards of `stride` points each:
+#   stride       = STRIDE if given, else next_pow2(BUDGET_PER_SHARD * 3)
+#   shard k      -> Sobol range [OFFSET + k*stride, OFFSET + (k+1)*stride)
+#   study covers -> [OFFSET, OFFSET + K*stride)
+# `stride` is always forced to a power of 2 (rounded up if needed): the code
+# draws next_pow2(stride) points but offsets shards by `stride`, so a non-pow2
+# stride would make adjacent shards overlap. Each shard keeps the first
+# BUDGET_PER_SHARD unique grid-snapped points of its range; shards do NOT dedup
+# against each other, and a shard that hits the wall-time may complete < BUDGET.
+#
+# Continuation
+# ------------
+# To extend the SAME sequence with a new study, pass CURSOR_OFFSET equal to the
+# end of the previous study's block:
+#   next OFFSET = previous OFFSET + N_SHARDS * stride
+# Keep the YAML `parameters` block identical (same d and seed_zero) AND the same
+# stride across studies, otherwise it is a different / misaligned sequence. This
+# script prints the next OFFSET to use after each submission.
+#
+# Outputs land in OUTDIR/STUDY_NAME/shard_<k>/  -- merge later with:
+#   sherpa merge -o OUTDIR/STUDY_NAME_merged -b OUTDIR/STUDY_NAME
+#
+# Usage:
+#   ./submit_qmc.sh STUDY_NAME N_SHARDS BUDGET_PER_SHARD [MAX_CONCURRENT] [CURSOR_OFFSET] [STRIDE]
+#
+# Examples:
+#   # Fresh study: 8 shards x 1000, cap concurrency to 5 (IFB: 5x54 = 270 <= 300-CPU cap)
+#   ./submit_qmc.sh batch_qmc_1 8 1000 5
+#
+#   # Continue it with another 8 x 1000, same stride, at the next offset:
+#   ./submit_qmc.sh batch_qmc_2 8 1000 5 32768 4096
+
 set -euo pipefail
 
-# ============================ CLUSTER CONFIG ================================
-# Edit these once for your IFB project, then drive everything from the CLI args.
-ACCOUNT=${ACCOUNT:-genomatch2}        # REQUIRED on IFB: without it you get the 6h demo cap
-PARTITION=${PARTITION:-fast}          # fast (<=24h) | long (<=30d) | bigmem
-TIME=${TIME:-23:00:00}                # keep < the partition ceiling (fast = 24h)
-NTASKS=${NTASKS:-54}                  # MPI ranks per shard = 1 full fast node (54c). workers = NTASKS-1
-MEM=${MEM:-200G}                      # per shard; does NOT cost credit (256GB nodes)
-CPU_CAP=${CPU_CAP:-300}               # IFB hard per-user cap on fast|long
-
-# Paths + env, exported to the shard and merge jobs (override any on the CLI).
-export YAML=${YAML:-/shared/projects/genomatch2/sherpa-src/yaml/X/Lys2-LY-X1.yaml}
-export FASTA=${FASTA:-/shared/projects/genomatch2/sherpa-data/inputs/S288c-Lys2.fa}
-export KMERUS=${KMERUS:-/shared/projects/genomatch2/sherpa-data/inputs/S288c-Lys2_kmerus_k8_10000bp_raw.npz}
-export OUTDIR=${OUTDIR:-/shared/projects/genomatch2/sherpa-data/outputs}
-export MAINPY=${MAINPY:-/shared/projects/genomatch2/sherpa-src/src/sherpa/main.py}
-export CONDA_ROOT=${CONDA_ROOT:-/shared/home/nmendiboure/miniforge3/}
-export SHERPA_ENV=${SHERPA_ENV:-sherpa_env}
-# ===========================================================================
-
-STUDY_NAME=${1:?usage: $0 STUDY_NAME N_SHARDS BUDGET_PER_SHARD [MAX_CONCURRENT] [CURSOR_OFFSET] [STRIDE]}
-N_SHARDS=${2:?usage: $0 STUDY_NAME N_SHARDS BUDGET_PER_SHARD [MAX_CONCURRENT] [CURSOR_OFFSET] [STRIDE]}
-BUDGET=${3:?usage: $0 STUDY_NAME N_SHARDS BUDGET_PER_SHARD [MAX_CONCURRENT] [CURSOR_OFFSET] [STRIDE]}
-# Default concurrency = as many shards as the 300-core cap allows (fills, never exceeds).
-MAX_CONCURRENT=${4:-$(( CPU_CAP / NTASKS ))}
+STUDY_NAME=${1:?usage: $0 STUDY_NAME N_SHARDS BUDGET_PER_SHARD [MAX_CONCURRENT] [CURSOR_OFFSET]}
+N_SHARDS=${2:?usage: $0 STUDY_NAME N_SHARDS BUDGET_PER_SHARD [MAX_CONCURRENT] [CURSOR_OFFSET]}
+BUDGET=${3:?usage: $0 STUDY_NAME N_SHARDS BUDGET_PER_SHARD [MAX_CONCURRENT] [CURSOR_OFFSET]}
+MAX_CONCURRENT=${4:-$N_SHARDS}
 CURSOR_OFFSET=${5:-0}
 STRIDE_OVERRIDE=${6:-}
 
-# Smallest power of 2 >= n. Sobol blocks must be power-of-2 sized.
+# Smallest power of 2 >= n. Sobol blocks must be power-of-2 sized: the code
+# draws next_pow2(stride) points but offsets shards by `stride`, so any non-pow2
+# stride would make adjacent shards overlap. We therefore always force pow2.
 next_pow2() {
     local n=$1 p=1
     [ "$n" -lt 1 ] && n=1
@@ -52,51 +73,37 @@ if [ "$STRIDE" -le "$BUDGET" ]; then
     exit 1
 fi
 
-[ "$MAX_CONCURRENT" -lt 1 ] && MAX_CONCURRENT=1
-PEAK_CORES=$(( MAX_CONCURRENT * NTASKS ))
-if [ "$PEAK_CORES" -gt "$CPU_CAP" ]; then
-    echo "WARN: peak ${PEAK_CORES} cores (=${MAX_CONCURRENT}x${NTASKS}) exceeds CPU_CAP=${CPU_CAP};" >&2
-    echo "      SLURM will queue the surplus. Lower MAX_CONCURRENT or NTASKS to fill exactly." >&2
-fi
-
 RESERVED=$(( N_SHARDS * STRIDE ))
 NEXT_OFFSET=$(( CURSOR_OFFSET + RESERVED ))
-TOTAL_SIMS=$(( N_SHARDS * BUDGET ))
-LAST=$(( N_SHARDS - 1 ))
 
+LAST=$((N_SHARDS - 1))
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SHARD_SCRIPT="${SCRIPT_DIR}/run_qmc_shard.sh"
-[ -f "$SHARD_SCRIPT" ] || { echo "ERROR: script not found: $SHARD_SCRIPT" >&2; exit 1; }
 
-export STUDY_NAME N_SHARDS CURSOR_OFFSET STRIDE
+if [ ! -f "$SHARD_SCRIPT" ]; then
+    echo "ERROR: shard script not found: $SHARD_SCRIPT" >&2
+    exit 1
+fi
+
+export STUDY_NAME
+export N_SHARDS
 export BUDGET_PER_SHARD=$BUDGET
+export CURSOR_OFFSET
+export STRIDE
 
-echo "Submitting QMC study to IFB:"
+echo "Submitting:"
 echo "  study             = ${STUDY_NAME}"
-echo "  account           = ${ACCOUNT}     partition = ${PARTITION}   time = ${TIME}"
-echo "  shards            = ${N_SHARDS}  (array 0-${LAST}%${MAX_CONCURRENT})"
-echo "  ntasks/shard      = ${NTASKS}  (workers = $((NTASKS - 1)); rank0 = idle master)"
-echo "  budget/shard      = ${BUDGET}      total sims = ${TOTAL_SIMS}"
-echo "  peak cores        = ${PEAK_CORES} / ${CPU_CAP}   (master overhead = ${N_SHARDS} idle cores)"
-echo "  stride/shard      = ${STRIDE}  (${STRIDE_SRC})"
+echo "  shards            = ${N_SHARDS}  (array 0-${LAST})"
+echo "  budget per shard  = ${BUDGET}"
+echo "  total budget      = $((N_SHARDS * BUDGET))"
+echo "  max concurrent    = ${MAX_CONCURRENT}"
+echo "  stride per shard  = ${STRIDE}  (${STRIDE_SRC})"
+echo "  cursor offset     = ${CURSOR_OFFSET}"
 echo "  Sobol range       = [${CURSOR_OFFSET}, ${NEXT_OFFSET})   reserves ${RESERVED} points"
-echo "  yaml              = ${YAML}"
-echo "  outputs           = ${OUTDIR}/${STUDY_NAME}/shard_<k>/"
 echo
 echo "  >> next study should start at CURSOR_OFFSET = ${NEXT_OFFSET}"
 echo
 
-ARRAY_JID=$(sbatch --parsable \
-    --job-name="qmc_${STUDY_NAME}" \
-    --account="$ACCOUNT" \
-    --partition="$PARTITION" \
-    --time="$TIME" \
-    --ntasks="$NTASKS" \
-    --mem="$MEM" \
-    --array="0-${LAST}%${MAX_CONCURRENT}" \
-    --export=ALL \
-    "$SHARD_SCRIPT")
-echo "  submitted shard array : job ${ARRAY_JID}"
-echo
-echo "  watch : squeue -u \$USER          logs : output_${ARRAY_JID}_*.log"
-echo "  merge : sbatch ${SCRIPT_DIR}/merge_qmc_shards.sh ${STUDY_NAME}_merged ${STUDY_NAME}"
+sbatch --array="0-${LAST}%${MAX_CONCURRENT}" \
+       --export=ALL \
+       "$SHARD_SCRIPT"
