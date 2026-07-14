@@ -1,6 +1,7 @@
 """ Filament class"""
 
 import random
+from bisect import bisect_right
 from itertools import product
 from typing import Final
 
@@ -55,7 +56,10 @@ class Filament:
         "kmers_list",
         "kmers_index",
         "kmers_locus_index",
-        "kmer_bin_count_matrix",
+        # k-mer x bin occurrence counts in CSR form (nonzeros only).
+        "_kmer_bins",
+        "_kmer_counts",
+        "_kmer_ptr",
         "hicmap",
         "dsb_bin_id",
 
@@ -65,7 +69,8 @@ class Filament:
         "current_bin_id",
         "viewpoint",
 
-        "kmer_hic_cumsum",
+        # Segmented weighted CDF over the CSR nonzeros, [0] + cumsum, per move.
+        "_kmer_cum",
         "kmer_weights",
 
         "fragments",
@@ -118,6 +123,11 @@ class Filament:
         # Global weight CDF over all k-mer sites (rebuilt on move), for kon
         # rejection sampling.
         "_kmer_weight_cumsum",
+        # Python-list mirror of _kmer_weight_cumsum, rebuilt once per move.
+        # bisect on a plain list avoids numpy's per-call scalar-searchsorted
+        # dispatch overhead (~5x faster/draw) in the kon rejection loop, which
+        # re-draws this CDF thousands of times between moves.
+        "_kmer_weight_cumsum_list",
 
         "_fragment_ids",
         # Nascent D-loops competing koff2 (reversal) vs kdext (recombination).
@@ -179,7 +189,9 @@ class Filament:
 
         self.kmers_index: dict[str, NDArray] = {}
         self.kmers_locus_index: dict[str, dict[tuple[int, int], NDArray]] = {}
-        self.kmer_bin_count_matrix: FloatArray = np.zeros((0, 0), dtype=np.float64)
+        self._kmer_bins: NDArray = np.zeros(0, dtype=np.int32)
+        self._kmer_counts: FloatArray = np.zeros(0, dtype=np.float64)
+        self._kmer_ptr: NDArray = np.zeros(1, dtype=np.int64)
         self.hicmap: FloatArray = np.zeros((0, 0), dtype=np.float64)
         self.dsb_bin_id: int = 0
 
@@ -243,16 +255,15 @@ class Filament:
         # ---------------------------------------------------------------------
         # K-mer dynamic weights and working buffers
         # ---------------------------------------------------------------------
-        if self.kmer_bin_count_matrix.size > 0:
-            n_kmers, n_bins = self.kmer_bin_count_matrix.shape
-            self.kmer_hic_cumsum: FloatArray = np.empty((n_kmers, n_bins), dtype=np.float64)
-        else:
-            self.kmer_hic_cumsum             = np.zeros((0, 0), dtype=np.float64)
+        self._kmer_cum: FloatArray             = np.zeros(int(self._kmer_ptr[-1]) + 1, dtype=np.float64)
 
         self.kmer_weights: FloatArray          = np.zeros(self.n_kmer_sites, dtype=np.float64)
         self._kw_buf: FloatArray               = np.empty(self.n_kmer_sites, dtype=np.float64)
         self._kcw_buf: FloatArray              = np.empty(self.n_kmer_sites, dtype=np.float64)
         self._kmer_weight_cumsum: FloatArray   = np.zeros(self.n_kmer_sites, dtype=np.float64)
+        # Rebuilt on the first move() (before the first kmer_sampling); empty
+        # here is a safe sentinel (the rejection branch falls back to exact).
+        self._kmer_weight_cumsum_list: list[float] = []
 
         # ---------------------------------------------------------------------
         # Fragments / D-loops
@@ -299,8 +310,9 @@ class Filament:
         if self.hicmap.size > 0:
             self.hicmap.setflags(write=False)
 
-        if self.kmer_bin_count_matrix.size > 0:
-            self.kmer_bin_count_matrix.setflags(write=False)
+        for arr in (self._kmer_bins, self._kmer_counts, self._kmer_ptr):
+            if arr.size > 0:
+                arr.setflags(write=False)
 
         for container in (self.kmers_index, self.kmers_locus_index):
             for value in container.values():
@@ -337,10 +349,12 @@ class Filament:
         kmer2index = {kmer: i for i, kmer in enumerate(all_keys)}
         submatrix_index = np.array([kmer2index[kmer] for kmer in self.kmers_list], dtype=np.int32)
 
-        self.kmer_bin_count_matrix = np.asarray(
-            kmerus["matrix"][submatrix_index],
-            dtype=np.float64,
-        )
+        dense = np.asarray(kmerus["matrix"][submatrix_index], dtype=np.float64)
+        nz = dense != 0.0
+        self._kmer_ptr = np.zeros(dense.shape[0] + 1, dtype=np.int64)
+        np.cumsum(nz.sum(axis=1), out=self._kmer_ptr[1:])
+        self._kmer_bins = np.nonzero(nz)[1].astype(np.int32)
+        self._kmer_counts = dense[nz]
 
         # --- Hi-C / DSB ---
         H = np.asarray(hicmap, dtype=np.float64)
@@ -364,8 +378,8 @@ class Filament:
         self.viewpoint = self.hicmap[self.dsb_bin_id, :].copy()
 
         # --- Working buffers derived from shared data ---
-        n_kmer, n_bins = self.kmer_bin_count_matrix.shape
-        self.kmer_hic_cumsum = np.empty((n_kmer, n_bins), dtype=np.float64)
+        n_kmer = self.n_kmer_sites
+        self._kmer_cum = np.zeros(int(self._kmer_ptr[-1]) + 1, dtype=np.float64)
         self.kmer_weights = np.zeros(n_kmer, dtype=np.float64)
         self._kw_buf = np.empty(n_kmer, dtype=np.float64)
         self._kcw_buf = np.empty(n_kmer, dtype=np.float64)
@@ -509,7 +523,9 @@ class Filament:
         new.kmers_list = self.kmers_list
         new.kmers_index = self.kmers_index
         new.kmers_locus_index = self.kmers_locus_index
-        new.kmer_bin_count_matrix = self.kmer_bin_count_matrix
+        new._kmer_bins = self._kmer_bins
+        new._kmer_counts = self._kmer_counts
+        new._kmer_ptr = self._kmer_ptr
         new.hicmap = self.hicmap
         new.dsb_bin_id = self.dsb_bin_id
 
@@ -1028,13 +1044,20 @@ class Filament:
             fragment.edge_reason = boundary_reason
             return
 
-        # First obstacle in [frag_start, frag_start + budget) — len(obstacles)
-        # == n_fragments + n_dloops, typically O(10), so linear scan is cheap.
+        # First obstacle in [frag_start, frag_start + budget). Scan the window
+        # and break at the first hit rather than scanning every obstacle: the
+        # loop cost then tracks obstacle DENSITY (distance to the nearest wall),
+        # not the obstacle count. On a saturated 2 kb filament there are
+        # ~80 live fragments + D-loops, so the former "for p in obstacles" scan
+        # ran ~80 iterations for a ~4 nt window; obstacles are dense enough
+        # (~1 per few tens of nt) that the break usually fires early even when
+        # budget is large (high r_elong * dt). q ascends, so the first hit is
+        # the minimum obstacle position, identical to the previous min-scan.
         first_obs = None
-        for p in obstacles:
-            if frag_start <= p < frag_start + budget:
-                if first_obs is None or p < first_obs:
-                    first_obs = p
+        for q in range(frag_start, frag_start + budget):
+            if q in obstacles:
+                first_obs = q
+                break
 
         if first_obs is not None:
             budget = first_obs - frag_start
@@ -1267,7 +1290,6 @@ class Filament:
         self,
         t: int,
         donors: list[dn.Donor],
-        n_bins: int,
         bins_parsed: list[tuple[int, int]],
         tracker: tr.Tracker
     ) -> None:
@@ -1277,7 +1299,7 @@ class Filament:
         Two nested inverse-CDF draws:
           1. the k-mer site, among open sites, proportional to kmer_weights;
           2. the donor bin, proportional to that k-mer's Hi-C-weighted counts
-             (kmer_hic_cumsum), then a uniform locus within the bin.
+             (CSR row of _kmer_cum), then a uniform locus within the bin.
         """
         # 1) Pick an OPEN k-mer site, weighted by kmer_weights.
         #
@@ -1292,11 +1314,14 @@ class Filament:
         match = -1
 
         if self._n_open * _KON_REJECT_OPEN_FACTOR >= self.n_kmer_sites:
-            cdf = self._kmer_weight_cumsum
-            total = float(cdf[-1])
+            # bisect_right on the list mirror is identical to
+            # int(np.searchsorted(cdf, x, side="right")) but avoids the numpy
+            # scalar-dispatch overhead; the list is rebuilt once per move.
+            cdf_list = self._kmer_weight_cumsum_list
+            total = cdf_list[-1] if cdf_list else 0.0
             if total > 0.0:
                 for _ in range(_KON_REJECT_MAX_TRIES):
-                    idx = int(np.searchsorted(cdf, random.random() * total, side="right"))
+                    idx = bisect_right(cdf_list, random.random() * total)
                     if idx < self.n_kmer_sites and blocked[idx] == 0:
                         match = idx
                         break
@@ -1320,18 +1345,24 @@ class Filament:
 
         kmer = self.kmers_list[match]
 
-        # 2) donor bin for this k-mer, then a uniform locus within it.
-        row_cumu = self.kmer_hic_cumsum[match]
-        row_total = float(row_cumu[-1])
+        # 2) donor bin for this k-mer, then a uniform locus within it. The row's
+        # CDF is the CSR slice _kmer_cum[s+1:e+1] (base _kmer_cum[s]); the drawn
+        # slot maps back to its global bin via _kmer_bins.
+        s = int(self._kmer_ptr[match])
+        e = int(self._kmer_ptr[match + 1])
+        if e == s:
+            return
+        cum = self._kmer_cum
+        base = cum[s]
+        row_total = float(cum[e] - base)
         if row_total <= 0.0:
             return
 
-        x2 = random.random() * row_total
-        bin_idx = np.searchsorted(row_cumu, x2, side="right")
-        bin_idx = min(int(bin_idx), n_bins - 1)
-
-        if self.kmer_bin_count_matrix[match, bin_idx] == 0:
-            return  # sampled bin has zero count for this k-mer
+        x2 = base + random.random() * row_total
+        loc = int(np.searchsorted(cum[s + 1:e + 1], x2, side="right"))
+        if loc >= e - s:
+            loc = e - s - 1
+        bin_idx = int(self._kmer_bins[s + loc])
 
         donor_chr, donor_bin = bins_parsed[bin_idx]
         donor_strand, donor_start = self._get_kmer_locus(
@@ -1372,9 +1403,9 @@ class Filament:
         Move the filament viewpoint to a new Hi-C bin.
 
         Updates current_bin_id, viewpoint, and the k-mer probability arrays
-        (kmer_hic_cumsum + kmer_weights). The arrays are recomputed on every
-        move: no viewpoint cache is retained, preventing memory growth with
-        the number of cis bins visited across simulation replicates.
+        (_kmer_cum + kmer_weights). The arrays are recomputed on every move:
+        no viewpoint cache is retained, preventing memory growth with the
+        number of cis bins visited across simulation replicates.
         """
 
         if new_bin_id == self.current_bin_id and not force:
@@ -1459,36 +1490,27 @@ class Filament:
     def update_kmer_probabilities_full(self) -> None:
         """Recompute the k-mer sampling weights for the current viewpoint.
 
-        1. kmer_hic_cumsum     = cumsum(kmer_bin_count_matrix * viewpoint, axis=1)
-        2. kmer_weights        = normalized per-k-mer totals
-        3. _kmer_weight_cumsum = cumsum(kmer_weights), the global CDF used by
-           kon rejection sampling.
+        1. _kmer_cum[1:]       = cumsum over CSR nonzeros of counts * viewpoint[bins]
+        2. kmer_weights        = normalized per-k-mer totals (_kmer_cum boundary diffs)
+        3. _kmer_weight_cumsum = cumsum(kmer_weights), the global CDF (site draw),
+           mirrored to a Python list for the bisect in the kon rejection loop.
         """
-        # Per-(k-mer, bin) weight, cumulated along bins for the bin draw.
-        np.multiply(
-            self.kmer_bin_count_matrix,
-            self.viewpoint,
-            out=self.kmer_hic_cumsum,
-        )
-        np.cumsum(
-            self.kmer_hic_cumsum,
-            axis=1,
-            out=self.kmer_hic_cumsum,
-        )
+        cum = self._kmer_cum
+        np.take(self.viewpoint, self._kmer_bins, out=cum[1:])
+        cum[1:] *= self._kmer_counts
+        np.cumsum(cum[1:], out=cum[1:])
 
-        # Per-k-mer total (last bin column), normalized to the site weights.
-        totals = self.kmer_hic_cumsum[:, -1]
+        ptr = self._kmer_ptr
+        totals = cum[ptr[1:]] - cum[ptr[:-1]]
         total_sum = float(totals.sum())
 
         if total_sum > 0.0:
             self.kmer_weights[:] = totals / total_sum
-        else:
-            n_kmer = totals.size
-            if n_kmer > 0:
-                self.kmer_weights[:] = 1.0 / n_kmer
+        elif totals.size > 0:
+            self.kmer_weights[:] = 1.0 / totals.size
 
-        # Global weight CDF for O(log n) kon rejection sampling.
         np.cumsum(self.kmer_weights, out=self._kmer_weight_cumsum)
+        self._kmer_weight_cumsum_list = self._kmer_weight_cumsum.tolist()
 
 
     def update_open_sites_fill(self, start: int, end: int) -> None:
