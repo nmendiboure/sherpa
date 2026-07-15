@@ -65,23 +65,23 @@ parameters:
   presyn_time_sd:  15
 
   # --- Dynamic Exo1 resection (post-onset) -------------------------------
-  r_resec:       67       # nt/min
-  resec_initial: 150      # nt
+  r_resec:       65       # nt/min
+  resec_initial: 100      # nt
 
   # --- Filament opening telegraph ---------------------------------------
-  pcis_0h: 1.0
-  pcis_2h: 0.60
-  pcis_4h: 0.40
-  pcis_6h: 0.30
-  pcis_8h: 0.30
+  pcis_0h: 1.00
+  pcis_2h: 0.40
+  pcis_4h: 0.25
+  pcis_6h: 0.25
+  pcis_8h: 0.25
 
   # --- Other -------------------------------------------------------------
-  cis_window: 100000
+  cis_window: 100_000
   hic_epsilon: 0.01
   kmer_spacing: 1
-  mm_gap_rad51: [1, 2, 3, 4, 5, 6, 8]
+  mm_gap_rad51: [1, 2, 3, 4, 5, 6]
   n_cells: 3000
-  dloop_min_size: [15, 18, 21, 24, 27, 30, 36, 45, 60]
+  dloop_min_size: [15, 18, 21, 24, 27, 30, 36, 48]
   dloop_mean_spacing: [100, 150, 200, 250, 300]
   reset_sc_level: 1
   seed_zero: 1999
