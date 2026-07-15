@@ -5,13 +5,11 @@ parameters:
   dt: 2                   # seconds
   capture_every_min: 4    # recording stride (min)
 
-
   r_on:
     [
      0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9,
      1.0, 1.2, 1.3, 1.4
     ]
-
 
   r_off1:
     [
@@ -39,13 +37,6 @@ parameters:
      1.0
     ]
 
-
-  r_jump:
-    [
-     0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.1
-    ]
-
-
   r_elong: 200
 
   # --- Size / mismatch stability factors --------------------------------
@@ -55,23 +46,28 @@ parameters:
   joint_hill_n: 4
   reject_stringency_S: 1.4
 
-  # --- Presynaptic onset (gamma, min) ------------------------------------
-  presyn_time_avg: 30
-  presyn_time_sd:  15
+  # --- Filament cis/trans telegraph -------------------------------------
+  # Two-state: cis = within +/- half the window around the DSB, trans =
+  # everything else. Dwell times measured by Liu 2023 (NSMB) on tagged Rad51:
+  # extended state tau ~ 18 min, compact state tau_0 ~ 100 s. Their RATIO sets
+  # the cis time fraction, their SUM the switching speed. That fraction is an
+  # OUTPUT to score against the measured cis contact fraction, never an input.
+  # Both rates are free; Liu is only the prior.
+  r_jump1: 0.5            # 1/min, leave the cis window for ANY bin of the genome
+  r_jump2: 0.0556         # 1/min, return to a bin of the cis window, from anywhere
 
-  # --- Dynamic Exo1 resection (post-onset) -------------------------------
-  r_resec:       67       # nt/min
-  resec_initial: 150      # nt
-
-  # --- Filament opening telegraph ---------------------------------------
-  pcis_0h: 1.0
-  pcis_2h: 0.60
-  pcis_4h: 0.40
-  pcis_6h: 0.30
-  pcis_8h: 0.30
+  # --- Rad51 filament onset (gamma, min) ---------------------------------
+  # galactose -> search-competent filament, folding the HO cut (~12 min,
+  # Hicks 2011 PNAS), signalling, MRX, resection of the modelled tract and
+  # Rad51 coating (~60 min post-cut, Miyazaki 2004 EMBO J). Nothing exists
+  # before it: no filament, hence no contact, cis included.
+  # The mean is an INFERENCE (coating the whole tract lags the first focus,
+  # which the ChIP/IF anchors bracket at 30-72 min); the sd is UNMEASURED.
+  t_rad51_onset_avg: 90
+  t_rad51_onset_sd:  30
 
   # --- Other -------------------------------------------------------------
-  cis_window: 100000
+  cis_window: 100000      # +/- 50 kb around the DSB
   hic_epsilon: 0.01
   kmer_spacing: 1
   mm_gap_rad51: 5
@@ -107,7 +103,6 @@ plots:
       - dloops_bins_hist
       - ecdf
       - fraction_bp_total
-
 
 filament:
   name: LY

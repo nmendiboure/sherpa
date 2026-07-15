@@ -438,7 +438,7 @@ class Tracker(object):
         if self.t_recombination > 0:
             t_re = self.t_recombination
 
-        # Time spent in cis vs trans
+        # Time spent in cis vs trans (cis = within the cis_window of the DSB).
         mobility_cut    = mobility[:t_re]
         is_cis          = np.isin(mobility_cut, cis_bins_id)
         is_trans        = np.logical_not(is_cis)

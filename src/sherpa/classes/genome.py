@@ -23,6 +23,7 @@ class Genome:
         "trans_bins",
         "trans_bins_idx",
         "cis_window_size",
+        "_cis_dsb_bin_idx",
         "blacklist_bins_names",
         "blacklist_bins_idx",
     )
@@ -51,6 +52,7 @@ class Genome:
         self.cis_bins_idx           : list[int] = []
         self.trans_bins_idx         : list[int] = []
         self.cis_window_size        : int = -1
+        self._cis_dsb_bin_idx       : int = -1
 
         self.blacklist_bins_names   : list[str] = []
         self.blacklist_bins_idx     : list[int] = []
@@ -102,10 +104,11 @@ class Genome:
             cis_window_size (int): Size of the cis window (in base pairs).
         """
 
-        if cis_window_size == self.cis_window_size:
-            # If cis_window_size is the same as the previous one, no need to recompute cis bins
+        # Keyed on the DSB bin too: the window alone does not determine the
+        # split, and one process reuses this Genome across datasets.
+        if (cis_window_size == self.cis_window_size
+                and dsb_bin_idx == self._cis_dsb_bin_idx):
             return
-
 
         if self.binsize is None:
             raise ValueError("Binsize must be set before defining cis / trans bins.")
@@ -134,6 +137,7 @@ class Genome:
         self.cis_bins_idx       = [self.bins_to_idx[bin_name] for bin_name in self.cis_bins]
         self.trans_bins_idx     = [self.bins_to_idx[bin_name] for bin_name in self.trans_bins]
         self.cis_window_size    = cis_window_size
+        self._cis_dsb_bin_idx   = dsb_bin_idx
 
 
     @staticmethod

@@ -82,37 +82,35 @@ class Simu:
                        #         competition with Rdh54 into one rate)
         "r_off2",      # 1/min   nascent D-loop reversal        -> koff2  (flat spontaneous reversal / sink)
         "r_dext",      # 1/min   extension = recombination (terminal) -> kdext  (size + heteroduplex-rejection gated)
-        "r_jump",      # 1/min   filament relocation            -> kjump
         "r_elong",     # nt/min  Rad51 processive elongation velocity
         "kon",
         "koff1",
         "kdloop",
         "koff2",
         "kdext",
-        "kjump",
         "p_koff1_ready",
         "p_kdloop_ready",
         "p_koff2_nascent",
         "p_kdext_nascent",
 
-        # cis/trans telegraph: per-step jump probabilities, time-resolved
-        #   ktrans_t[t] = P(cis  -> trans at step t)
-        #   kcis_t[t]   = P(trans -> cis  at step t)
-        "kcis_t",
-        "ktrans_t",
+        # cis/trans telegraph, from the two measured filament dwell times
+        # (Liu 2023). Constant per-step probabilities; their ratio sets the cis
+        # time fraction, their sum the switching speed.
+        #   r_jump1 -> kjump1 = P(leave | in the cis window). Destination: ANY
+        #              bin of the genome (Rad51 nucleation extends the filament).
+        #   r_jump2 -> kjump2 = P(return | outside). Destination: any bin of the
+        #              cis window (filament compaction).
+        "r_jump1",
+        "r_jump2",
+        "kjump1",
+        "kjump2",
 
         "mm_gap_rad51",
-        # p_cis(t) anchors: cis/trans fraction read from data (Hi-C 0h,
-        # sshic 2/4h), linearly interpolated; 6/8h held flat for now.
-        "pcis_0h",
-        "pcis_2h",
-        "pcis_4h",
-        "pcis_6h",
-        "pcis_8h",
-        "presyn_time_avg",   # min, presynaptic complex onset
-        "presyn_time_sd",    # min
-        "r_resec",           # nt/min, Exo1 5' resection (0 = disabled)
-        "resec_initial",     # nt of ssDNA exposed at t_onset
+        # min, galactose -> search-competent Rad51 filament: HO cut, signalling,
+        # MRX, Exo1 resection of the modelled tract and Rad51 coating, folded
+        # into one delay. Nothing happens before it (no filament, no contacts).
+        "t_rad51_onset_avg",
+        "t_rad51_onset_sd",
         "reset_sc_level",
         # ------------------------------------------------------------------
         # Plotting
@@ -196,7 +194,8 @@ class Simu:
         self.r_dloop: float         = float(params["r_dloop"])
         self.r_off2: float          = float(params["r_off2"])
         self.r_dext: float          = float(params["r_dext"])
-        self.r_jump: float          = float(params["r_jump"])
+        self.r_jump1: float         = float(params["r_jump1"])
+        self.r_jump2: float         = float(params["r_jump2"])
         self.r_elong: float         = float(params["r_elong"])
 
         # --- Per-step probabilities (filled in _build) ----------------------
@@ -206,30 +205,17 @@ class Simu:
         self.kdloop: float          = 0.0
         self.koff2: float           = 0.0
         self.kdext: float           = 0.0
-        self.kjump: float           = 0.0
+        self.kjump1: float          = 0.0
+        self.kjump2: float          = 0.0
         self.p_koff1_ready: float   = 0.0
         self.p_kdloop_ready: float  = 0.0
         self.p_koff2_nascent: float = 0.0
         self.p_kdext_nascent: float = 0.0
 
-        # Filament-opening telegraph: p_cis(t) is read straight from the
-        # measured cis/trans fraction at 0/2/4/6/8 h (no fitted shape).
-        self.pcis_0h: float         = float(params["pcis_0h"])
-        self.pcis_2h: float         = float(params["pcis_2h"])
-        self.pcis_4h: float         = float(params["pcis_4h"])
-        self.pcis_6h: float         = float(params["pcis_6h"])
-        self.pcis_8h: float         = float(params["pcis_8h"])
-
         self.mm_gap_rad51: int            = int(params["mm_gap_rad51"])
-        self.presyn_time_avg: float = float(params["presyn_time_avg"])
-        self.presyn_time_sd: float  = float(params["presyn_time_sd"])
-        # r_resec = 0 disables resection (filament fully exposed).
-        self.r_resec: float         = float(params.get("r_resec", 0.0))
-        self.resec_initial: int     = int(params.get("resec_initial", self.filament.size))
+        self.t_rad51_onset_avg: float = float(params["t_rad51_onset_avg"])
+        self.t_rad51_onset_sd: float  = float(params["t_rad51_onset_sd"])
         self.reset_sc_level: int    = int(params["reset_sc_level"])
-
-        self.kcis_t: np.ndarray   = np.zeros(self.n_timepoints, dtype=float)
-        self.ktrans_t: np.ndarray = np.zeros(self.n_timepoints, dtype=float)
 
         # ------------------------------------------------------------------
         # Plotting
@@ -284,7 +270,8 @@ class Simu:
         self.kdloop  = self.time_grid.rate_to_prob(self.r_dloop)
         self.koff2   = self.time_grid.rate_to_prob(self.r_off2)
         self.kdext   = self.time_grid.rate_to_prob(self.r_dext)
-        self.kjump   = self.time_grid.rate_to_prob(self.r_jump)
+        self.kjump1  = self.time_grid.rate_to_prob(self.r_jump1)
+        self.kjump2  = self.time_grid.rate_to_prob(self.r_jump2)
         self.p_koff1_ready, self.p_kdloop_ready = (
             self.time_grid.competing_rates_to_probs(self.r_off1, self.r_dloop)
         )
@@ -299,10 +286,6 @@ class Simu:
             self.donors_names.append(donor.name)
             self.donor_to_idx[donor.name] = donor_idx
             self.idx_to_donor[donor_idx] = donor.name
-
-        # Seed the resection front so only the 3'-side resec_initial nt are
-        # exposed at t_onset.
-        self.filament.resection_front = max(0, self.filament.size - self.resec_initial)
 
         # ------------------------------------------------------------------
         # Genome: define cis / trans bins relative to the DSB bin
@@ -350,57 +333,19 @@ class Simu:
 
     def _compute_gamma_properties(self) -> None:
         """
-        Gamma(shape, scale) for DSB resection, in step units.
+        Gamma(shape, scale) for the Rad51-filament onset, in step units.
 
-        presyn_time_avg / presyn_time_sd are in minutes; the TimeGrid does
-        the conversion so the distribution is automatically rescaled when
-        dt changes. Shape and scale are floats (an integer cast biases
-        the SD upward).
+        t_rad51_onset_* are in minutes; the TimeGrid does the conversion so the
+        distribution is automatically rescaled when dt changes. Shape and scale
+        are floats (an integer cast biases the SD upward).
         """
         shape, scale = self.time_grid.gamma_shape_scale_from_min(
-            mean_minutes=self.presyn_time_avg,
-            sd_minutes=self.presyn_time_sd,
+            mean_minutes=self.t_rad51_onset_avg,
+            sd_minutes=self.t_rad51_onset_sd,
         )
         self.gamma_k = float(shape)
         self.gamma_theta = float(scale)
 
-
-    def _init_jump_probabilities(self) -> None:
-        """
-        Per-step cis<->trans transition probabilities for the telegraph.
-
-        Two-state Markov chain with strict alternation:
-            ktrans_t[t] = kjump * p_trans(t)   P(cis  -> trans | cis)
-            kcis_t[t]   = kjump * p_cis(t)     P(trans -> cis | trans)
-
-        Stationary occupancy is pi_cis(t) = p_cis(t), so the cis/trans time
-        fractions match p_cis(t) on average. p_cis(t) is read straight from
-        the measured cis/trans fraction (Hi-C at 0 h, sshic at 2/4 h; 6/8 h
-        held at the 4 h value for now) by linear interpolation between the
-        anchors -- no fitted shape, no free parameter. np.interp holds the
-        boundary values outside the anchor range, so p_cis plateaus after the
-        last anchor. kjump (= r_jump) is the switch-speed scale, pinned to the
-        Liu et al. 2023 dwell times (1/5 + 1/19 ~ 0.25 /min).
-        """
-        anchor_min = (0.0, 120.0, 240.0, 360.0, 480.0)   # 0/2/4/6/8 h
-        anchor_steps = np.array(
-            [self.time_grid.minutes_to_steps(m) for m in anchor_min],
-            dtype=float,
-        )
-        anchor_pcis = np.array(
-            [self.pcis_0h, self.pcis_2h, self.pcis_4h, self.pcis_6h, self.pcis_8h],
-            dtype=float,
-        )
-
-        t = np.arange(self.n_timepoints, dtype=float)
-        p_cis = np.interp(t, anchor_steps, anchor_pcis)
-        np.clip(p_cis, 0.0, 1.0, out=p_cis)
-        p_trans = 1.0 - p_cis
-
-        self.kcis_t   = self.kjump * p_cis
-        self.ktrans_t = self.kjump * p_trans
-        np.clip(self.kcis_t,   0.0, 1.0, out=self.kcis_t)
-        np.clip(self.ktrans_t, 0.0, 1.0, out=self.ktrans_t)
 
     def _seeding(self, parameters: dict):
         if "force_seed" in parameters:
@@ -575,37 +520,41 @@ class Simu:
                 f"[SIM] :: [START] : {self.uid:>12} | SEED: {self.seed:>12} | RANK: {self.rank:>3} | CELL {self.cell_id:>5} | {dt_string}", flush=True
             )
 
-        # Presynaptic onset (gamma): nothing happens until the filament is competent.
+        # Rad51-filament onset (gamma): there is no filament before it, so no
+        # contact of any kind -- cis included. It folds the HO cut, signalling,
+        # MRX, resection of the modelled tract and Rad51 coating into one delay.
         self._compute_gamma_properties()
         gamma_r = np.random.gamma(shape=self.gamma_k, scale=self.gamma_theta)
         t_start = min(int(gamma_r), self.n_timepoints)
         t_end = self.n_timepoints
-        self._init_jump_probabilities()
 
         self.tracker.mobility[:t_start] = self.filament.current_bin_id
         self.filament.update_open_sites_full()
 
         n_steps          = t_end - t_start
         r_move_array     = np.random.rand(n_steps)
-        cis_bins_idx_set = set(self.genome.cis_bins_idx)
         n_bins           = len(self.bins_names)
         bins_parsed: list[tuple[int, int]] = [
             (int(b[:b.index(":")]), int(b[b.index(":") + 1:]))
             for b in self.bins_names
         ]
 
+        # jump1 leaves the cis window for ANY bin of the genome (it may land
+        # back inside: the window is a fraction of a percent of the genome).
+        # jump2 returns to any bin of the cis window, from wherever it is.
+        cis_bins_idx_set = set(self.genome.cis_bins_idx)
         blacklist_set    = set(self.genome.blacklist_bins_idx)
         valid_cis_bins   = np.array(
             list(cis_bins_idx_set - blacklist_set),
             dtype=np.uint32,
         )
-        valid_trans_bins = np.array(
-            list(set(self.genome.trans_bins_idx) - blacklist_set),
+        valid_any_bins   = np.array(
+            list(set(range(n_bins)) - blacklist_set),
             dtype=np.uint32,
         )
 
-        cis_choices   = np.random.choice(valid_cis_bins,   size=n_steps)
-        trans_choices = np.random.choice(valid_trans_bins, size=n_steps)
+        cis_choices = np.random.choice(valid_cis_bins, size=n_steps)
+        any_choices = np.random.choice(valid_any_bins, size=n_steps)
 
         # Initial viewpoint = DSB bin (cis).
         self.filament.move(self.filament.dsb_bin_id, force=True)
@@ -617,8 +566,8 @@ class Simu:
         genome           = self.genome
         donors           = self.donors
         cis_set          = cis_bins_idx_set
-        kcis_t           = self.kcis_t
-        ktrans_t         = self.ktrans_t
+        kjump1           = self.kjump1
+        kjump2           = self.kjump2
         reset_level      = self.reset_sc_level
         do_reset         = reset_level > 0
         mismatch_gap     = self.mm_gap_rad51
@@ -627,25 +576,21 @@ class Simu:
         extend_all       = filament.extend_all_processively
         r_elong          = self.r_elong
         dt_minutes       = self.time_grid.dt_minutes
-        advance_resection = filament.advance_resection
-        r_resec_per_step  = self.r_resec * dt_minutes
-        do_resec          = r_resec_per_step > 0.0
 
         for idx, t in enumerate(range(t_start, t_end)):
-            if do_resec:
-                advance_resection(r_resec_per_step)
-
-            # Telegraph runs from filament competence (t_start); the early
-            # cis bias is carried by the high p_cis(t) anchors (Hi-C ~0.9 at
-            # 0 h), not a hard gate.
+            # Telegraph, running from filament onset (t_start). Both rates are
+            # constant: the cis time fraction r_jump2/(r_jump1+r_jump2) is an
+            # OUTPUT to score against the measured cis contact fraction, not an
+            # input. The early cis bias comes from the onset gamma alone --
+            # cells are pinned at the DSB until their filament exists.
             r_move = r_move_array[idx]
             if filament.current_bin_id in cis_set:
-                if r_move < ktrans_t[t]:
-                    filament.move(int(trans_choices[idx]))
+                if r_move < kjump1:
+                    filament.move(int(any_choices[idx]))
                     if do_reset:
                         filament.reset(t=t, tracker=tracker, level=reset_level)
             else:
-                if r_move < kcis_t[t]:
+                if r_move < kjump2:
                     filament.move(int(cis_choices[idx]))
                     if do_reset:
                         filament.reset(t=t, tracker=tracker, level=reset_level)

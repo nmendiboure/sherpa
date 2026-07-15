@@ -78,13 +78,6 @@ class Filament:
 
         "occupancy",
 
-        # 5' resection. resection_front is the lowest exposed nt index
-        # (SHERPA convention: 0 = 5', size-1 = 3'/DSB); starts at
-        # size - resec_initial and DECREASES toward 0. _resec_acc is the
-        # fractional carry-over (same scheme as the r_elong accumulator).
-        "resection_front",
-        "_resec_acc",
-
         # Min filament size eligible for D-loop nucleation (kdloop gate).
         "dloop_min_size",
         # Characteristic 5' extent (nt) of the heteroduplex tract: scale of the
@@ -278,11 +271,6 @@ class Filament:
         self._dloop_ready: IndexedSet           = IndexedSet()
         self._dloop_uid_counter: int            = 0
 
-        # 5' resection state. Default 0 = fully exposed. Simu overrides this to
-        # (size - resec_initial) before the first update_open_sites_full().
-        self.resection_front: int = 0
-        self._resec_acc: float    = 0.0
-
         # ---------------------------------------------------------------------
         # Occupancy tracker
         # ---------------------------------------------------------------------
@@ -302,7 +290,9 @@ class Filament:
         Mark shared arrays as read-only once the template is fully initialized.
 
         This does not make Python typing immutable, but it prevents accidental
-        in-place mutation of the large shared NumPy arrays.
+        in-place mutation of the large shared NumPy arrays. Defence in depth
+        only: the flag does not survive the pickling of the MPI bcast, so on
+        worker ranks these arrays are writable again.
         """
         self.sites.setflags(write=False)
         self.kmer_sites.setflags(write=False)
@@ -683,21 +673,6 @@ class Filament:
             right = self.n_kmer_sites
 
         return left, right
-
-    def _kmer_boundary_from_resec(self, front_idx: int) -> int:
-        """
-        K-mer site boundary induced by the 5' resection front.
-
-        A k-mer at site i covers nt [i, i+ksize-1] and is fully on exposed
-        ssDNA iff i >= front_idx. So sites [0, front_idx) are blocked and
-        [front_idx, n_kmer_sites) are exposed. Clamped to [0, n_kmer_sites].
-        """
-        if front_idx <= 0:
-            return 0
-        if front_idx >= self.n_kmer_sites:
-            return self.n_kmer_sites
-        return front_idx
-
 
     def _get_kmer_locus(self, kmer: str, chr_id: int, bin_id: int) -> tuple[int, int]:
         """
@@ -1541,49 +1516,14 @@ class Filament:
         counts = self._blocked_counts
         counts[:] = 0
 
-        # Every fragment and D-loop blocks its interval.
+        # Every fragment and D-loop blocks its interval. The whole filament is
+        # exposed: the modelled tract is resected and Rad51-coated well before
+        # t_rad51_onset, which is when the simulation starts.
         for entity in (*self.fragments.values(), *self.dloops.values()):
             left, right = self._get_blocked_interval(entity.start, entity.end)
             counts[left:right] += 1
 
-        # Resection lock: sites [0, front) are not yet resected.
-        boundary = self._kmer_boundary_from_resec(self.resection_front)
-        if boundary > 0:
-            counts[:boundary] += 1
-
         self._open_sites_dirty = True
-
-    def advance_resection(self, nt_to_add: float) -> int:
-        """
-        Smooth Exo1 5' resection: move the front toward index 0 by ``nt_to_add``.
-
-        Fractional accumulator (same scheme as r_elong) so the mean velocity is
-        exact at any dt. When the front crosses k-mer-site boundaries,
-        _blocked_counts is decremented (symmetric with update_open_sites_full).
-        Returns the number of nt newly exposed; the sub-1nt case returns 0
-        without touching any array.
-        """
-        if self.resection_front <= 0 or nt_to_add <= 0.0:
-            return 0
-
-        self._resec_acc += float(nt_to_add)
-        n = int(self._resec_acc)
-        if n == 0:
-            return 0
-        self._resec_acc -= n
-
-        old_front = self.resection_front
-        new_front = max(0, old_front - n)
-
-        # Newly exposed k-mer sites: [new_boundary, old_boundary).
-        old_boundary = self._kmer_boundary_from_resec(old_front)
-        new_boundary = self._kmer_boundary_from_resec(new_front)
-        if old_boundary > new_boundary:
-            self._blocked_counts[new_boundary:old_boundary] -= 1
-            self._open_sites_dirty = True
-
-        self.resection_front = new_front
-        return old_front - new_front
 
     def update_open_sites_on_extension(self, start: int, old_end: int, new_end: int) -> None:
         """

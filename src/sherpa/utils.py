@@ -68,12 +68,10 @@ DF_PARAMS = (
             ("n_cells",                      "int",      "discrete"),
             ("n_hours",                      "float",    "continuous"),
             ("n_timepoints",                 "int",      "discrete"),
-            # p_cis(t) anchors -- measured cis/trans fraction (inputs, not swept):
-            ("pcis_0h",                      "float",    "continuous"),  # Hi-C, induction
-            ("pcis_2h",                      "float",    "continuous"),  # sshic 2h
-            ("pcis_4h",                      "float",    "continuous"),  # sshic 4h
-            ("pcis_6h",                      "float",    "continuous"),  # held = 4h for now
-            ("pcis_8h",                      "float",    "continuous"),  # held = 4h for now
+            # min, galactose -> search-competent Rad51 filament (HO cut,
+            # signalling, MRX, resection of the modelled tract, Rad51 coating):
+            ("t_rad51_onset_avg",            "float",    "continuous"),
+            ("t_rad51_onset_sd",             "float",    "continuous"),
             # First-order rates (min^-1), or velocity (nt/min for r_elong):
             ("r_on",                         "float",    "continuous"),  # 1/min  -- k-mer association
             ("r_off1",                       "float",    "continuous"),  # 1/min  -- fragment dissociation
@@ -81,11 +79,8 @@ DF_PARAMS = (
             ("r_off2",                       "float",    "continuous"),  # 1/min  -- nascent D-loop reversal (flat spontaneous reversal / sink)
             ("r_dext",                       "float",    "continuous"),  # 1/min  -- extension = recombination (terminal); size + heteroduplex-rejection gated
             ("r_elong",                      "float",    "continuous"),  # nt/min -- Rad51 elongation velocity
-            ("r_jump",                       "float",    "continuous"),  # 1/min  -- filament relocation
-            ("r_resec",                      "float",    "continuous"),  # nt/min, Exo1 5' resection
-            ("resec_initial",                "int",      "discrete"),    # nt exposed at t_onset
-            ("presyn_time_avg",              "float",    "continuous"),  # min, presynaptic onset
-            ("presyn_time_sd",               "float",    "continuous"),  # min
+            ("r_jump1",                      "float",    "continuous"),  # 1/min  -- leave the cis window for any bin (Rad51 nucleation extends the filament); Liu 2023 tau_0 ~ 2 min
+            ("r_jump2",                      "float",    "continuous"),  # 1/min  -- return to the cis window (filament compaction); Liu 2023 tau ~ 18 min
             ("seed_zero",                    "int",      "categorical"),
         ],
         columns=["param", "type", "cat"],
@@ -98,7 +93,8 @@ DF_PARAMS = (
 # need a natural scale (log-axis dose-responses, the sloppiness PCA) treat these in
 # log10. Keep in sync with the QMC design's log-sampled parameters.
 LOG_PARAMS = frozenset({
-    "r_elong", "r_dloop", "r_on", "r_off1", "r_dext", "r_off2", "r_jump",
+    "r_elong", "r_dloop", "r_on", "r_off1", "r_dext", "r_off2",
+    "r_jump1", "r_jump2",
 })
 
 MPL_CARLITO_FONT = {

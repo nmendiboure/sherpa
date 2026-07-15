@@ -498,7 +498,7 @@ def prepare_simulation_data(args):
         bernoulli_rates: dict[str, float] = {
             k: _worst_case(params[k])
             for k in ("r_on", "r_off1", "r_off2",
-                      "r_dloop", "r_jump", "r_dext")
+                      "r_dloop", "r_jump1", "r_jump2", "r_dext")
             if k in params
         }
         # strict_rates (YAML, default False): when True a "severe" tau-leaping
@@ -506,6 +506,28 @@ def prepare_simulation_data(args):
         # silently producing >20%-biased trajectories. Recommended for sweeps.
         strict_rates = bool(params.get("strict_rates", False))
         time_grid.diagnose_rates(bernoulli_rates, strict=strict_rates)
+
+        # Rad51-filament onset. A non-positive sd makes the Gamma degenerate,
+        # and an onset past the horizon silently yields a run where nothing
+        # ever happens rather than an error.
+        def _extremes(v):
+            vals = [float(x) for x in v] if isinstance(v, list) else [float(v)]
+            return min(vals), max(vals)
+
+        onset_sd_lo, _ = _extremes(params["t_rad51_onset_sd"])
+        onset_avg_lo, onset_avg_hi = _extremes(params["t_rad51_onset_avg"])
+        if onset_sd_lo <= 0.0 or onset_avg_lo <= 0.0:
+            raise ValueError(
+                f"t_rad51_onset_avg ({params['t_rad51_onset_avg']}) and "
+                f"t_rad51_onset_sd ({params['t_rad51_onset_sd']}) must be > 0 min."
+            )
+        horizon_min = float(params["n_hours"]) * 60.0
+        if onset_avg_hi >= horizon_min:
+            print(
+                f"[PRP] :: [WARN ] : t_rad51_onset_avg ({onset_avg_hi} min) >= the "
+                f"{horizon_min:.0f} min horizon: most cells never form a filament.",
+                flush=True,
+            )
 
     filament: fl.Filament = fl.Filament(
         name=flt_name,
