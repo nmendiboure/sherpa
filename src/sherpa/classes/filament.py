@@ -29,6 +29,22 @@ RAD51_SIZE_NT   = 3
 _KON_REJECT_MAX_TRIES   = 16   # rejection draws before falling back to exact
 _KON_REJECT_OPEN_FACTOR = 3    # rejection path only if n_open * factor >= n_kmer_sites
 
+# Donor-bin sampling. The bin is drawn from the Hi-C viewpoint alone; the k-mer
+# only gates which bins are acceptable (presence, not count). Rejection draws
+# from the viewpoint CDF until the bin carries the k-mer: acceptance == the
+# k-mer's bin coverage, ~21% on a 2 kb filament over a 5 kb S288c map, so ~5
+# draws. A k-mer confined to few bins would stall, so rows thinner than
+# n_bins / _BIN_REJECT_NNZ_FACTOR skip straight to the exact restricted draw and
+# _BIN_REJECT_MAX_TRIES bounds whatever slips through. Like the kon loop above,
+# the cap only switches method -- a kon is never lost.
+#
+# NNZ_FACTOR is a break-even, not a taste: rejection costs ~(n_bins/nnz) bisects,
+# the exact draw ~1.5 us of numpy dispatch + O(nnz), so they cross at a coverage
+# of ~8%. Measured on LY/S288c-5kb, 12-24 are equivalent and 4-8 are clearly
+# worse (too many k-mers pushed onto the slower exact path).
+_BIN_REJECT_MAX_TRIES   = 32
+_BIN_REJECT_NNZ_FACTOR  = 16
+
 
 UInt32Array = NDArray[np.uint32]
 UInt16Array = NDArray[np.uint16]
@@ -51,27 +67,30 @@ class Filament:
         "ksize",
         "kmer_spacing",
         "n_kmer_sites",
-        "sites",
         "kmer_sites",
         "kmers_list",
-        "kmers_index",
         "kmers_locus_index",
-        # k-mer x bin occurrence counts in CSR form (nonzeros only).
+        # Flat C-order 0/1 presence gate, one byte per (k-mer site, bin):
+        # _kmer_presence[site * _n_bins + bin]. Backs the donor-bin rejection.
+        "_kmer_presence",
+        # Bins carrying each k-mer, CSR (nonzeros only), for the exact fallback.
+        # _kmer_ptr is a plain list: scalar indexing beats a numpy array here.
         "_kmer_bins",
-        "_kmer_counts",
         "_kmer_ptr",
         "hicmap",
+        "_n_bins",
         "dsb_bin_id",
+        # Static site law: genome-wide k-mer abundance, and its CDF mirrored to
+        # a Python list for the bisect in the kon rejection loop. Viewpoint-
+        # independent, so both are built once in setup_shared_data.
+        "kmer_weights",
+        "_kmer_weight_cdf",
 
         # =====================================================================
         # Public per-replicate mutable state
         # =====================================================================
         "current_bin_id",
         "viewpoint",
-
-        # Segmented weighted CDF over the CSR nonzeros, [0] + cumsum, per move.
-        "_kmer_cum",
-        "kmer_weights",
 
         "fragments",
         "dloops",
@@ -111,16 +130,16 @@ class Filament:
         "_n_open",
         "_open_sites_dirty",
 
+        # Scratch for the exact restricted draws: _kw/_kcw over open k-mer sites
+        # (kon site fallback), _bw/_bcw over one k-mer's bins (donor-bin fallback).
         "_kw_buf",
         "_kcw_buf",
-        # Global weight CDF over all k-mer sites (rebuilt on move), for kon
-        # rejection sampling.
-        "_kmer_weight_cumsum",
-        # Python-list mirror of _kmer_weight_cumsum, rebuilt once per move.
-        # bisect on a plain list avoids numpy's per-call scalar-searchsorted
-        # dispatch overhead (~5x faster/draw) in the kon rejection loop, which
-        # re-draws this CDF thousands of times between moves.
-        "_kmer_weight_cumsum_list",
+        "_bw_buf",
+        "_bcw_buf",
+        # Viewpoint CDF: the donor-bin sampling law, rebuilt per move. O(n_bins),
+        # and its list mirror for the bisect in the bin rejection loop.
+        "_view_cum",
+        "_view_cum_list",
 
         "_fragment_ids",
         # Nascent D-loops competing koff2 (reversal) vs kdext (recombination).
@@ -172,7 +191,6 @@ class Filament:
 
         self.n_kmer_sites: int = self.size - self.ksize + 1
 
-        self.sites: UInt32Array = np.arange(self.size, dtype=np.uint32)
         self.kmer_sites: UInt32Array = np.arange(self.n_kmer_sites, dtype=np.uint32)
 
         self.kmers_list: tuple[str, ...] = tuple(
@@ -180,13 +198,15 @@ class Filament:
             for i in range(self.n_kmer_sites)
         )
 
-        self.kmers_index: dict[str, NDArray] = {}
         self.kmers_locus_index: dict[str, dict[tuple[int, int], NDArray]] = {}
+        self._kmer_presence: bytes = b""
         self._kmer_bins: NDArray = np.zeros(0, dtype=np.int32)
-        self._kmer_counts: FloatArray = np.zeros(0, dtype=np.float64)
-        self._kmer_ptr: NDArray = np.zeros(1, dtype=np.int64)
+        self._kmer_ptr: list[int] = [0]
         self.hicmap: FloatArray = np.zeros((0, 0), dtype=np.float64)
+        self._n_bins: int = 0
         self.dsb_bin_id: int = 0
+        self.kmer_weights: FloatArray = np.zeros(self.n_kmer_sites, dtype=np.float64)
+        self._kmer_weight_cdf: list[float] = []
 
         # =====================================================================
         # Private shared / config
@@ -227,10 +247,12 @@ class Filament:
         # ---------------------------------------------------------------------
         self.current_bin_id: int = self.dsb_bin_id
         self.viewpoint: FloatArray = np.zeros(0, dtype=np.float64)
+        self._view_cum: FloatArray = np.zeros(self._n_bins, dtype=np.float64)
+        self._view_cum_list: list[float] = []
 
         if self.hicmap.shape[0] > 0:
-            self.current_bin_id = self.dsb_bin_id
-            self.viewpoint = self.hicmap[self.dsb_bin_id, :].copy()
+            self.viewpoint = self.hicmap[self.dsb_bin_id, :]
+            self._rebuild_viewpoint_cdf()
 
         # ---------------------------------------------------------------------
         # Open / blocked k-mer sites
@@ -246,17 +268,12 @@ class Filament:
         self._open_sites_dirty: bool        = True
 
         # ---------------------------------------------------------------------
-        # K-mer dynamic weights and working buffers
+        # Scratch buffers for the exact restricted draws
         # ---------------------------------------------------------------------
-        self._kmer_cum: FloatArray             = np.zeros(int(self._kmer_ptr[-1]) + 1, dtype=np.float64)
-
-        self.kmer_weights: FloatArray          = np.zeros(self.n_kmer_sites, dtype=np.float64)
-        self._kw_buf: FloatArray               = np.empty(self.n_kmer_sites, dtype=np.float64)
-        self._kcw_buf: FloatArray              = np.empty(self.n_kmer_sites, dtype=np.float64)
-        self._kmer_weight_cumsum: FloatArray   = np.zeros(self.n_kmer_sites, dtype=np.float64)
-        # Rebuilt on the first move() (before the first kmer_sampling); empty
-        # here is a safe sentinel (the rejection branch falls back to exact).
-        self._kmer_weight_cumsum_list: list[float] = []
+        self._kw_buf: FloatArray   = np.empty(self.n_kmer_sites, dtype=np.float64)
+        self._kcw_buf: FloatArray  = np.empty(self.n_kmer_sites, dtype=np.float64)
+        self._bw_buf: FloatArray   = np.empty(self._n_bins, dtype=np.float64)
+        self._bcw_buf: FloatArray  = np.empty(self._n_bins, dtype=np.float64)
 
         # ---------------------------------------------------------------------
         # Fragments / D-loops
@@ -294,24 +311,15 @@ class Filament:
         only: the flag does not survive the pickling of the MPI bcast, so on
         worker ranks these arrays are writable again.
         """
-        self.sites.setflags(write=False)
         self.kmer_sites.setflags(write=False)
 
-        if self.hicmap.size > 0:
-            self.hicmap.setflags(write=False)
-
-        for arr in (self._kmer_bins, self._kmer_counts, self._kmer_ptr):
+        for arr in (self.hicmap, self._kmer_bins, self.kmer_weights):
             if arr.size > 0:
                 arr.setflags(write=False)
 
-        for container in (self.kmers_index, self.kmers_locus_index):
-            for value in container.values():
-                if isinstance(value, np.ndarray):
-                    value.setflags(write=False)
-                else:
-                    for arr in value.values():
-                        if isinstance(arr, np.ndarray):
-                            arr.setflags(write=False)
+        for grouped in self.kmers_locus_index.values():
+            for arr in grouped.values():
+                arr.setflags(write=False)
     # -------------------------------------------------------------------------
     # Shared-data setters
     # -------------------------------------------------------------------------
@@ -327,24 +335,14 @@ class Filament:
         Initialize all shared/template data required before spawning replicates.
 
         This method should be called exactly once on the template filament.
+
+        The k-mer x bin occurrence matrix is consumed here and never again: it
+        is split into the two viewpoint-independent structures the runtime needs
+        -- `kmer_weights` (the marginal over bins, i.e. genome-wide abundance,
+        which drives the site draw) and `_kmer_presence` (which bins carry each
+        k-mer, which gates the bin draw). The counts themselves are dropped, so
+        no viewpoint x matrix product is ever formed.
         """
-
-        # --- k-mer index + occurrence matrix ---
-        kmer_arrays = [kmerus[kmer] for kmer in self.kmers_list]
-
-        self._build_kmer_indices(kmer_arrays)
-
-        all_keys = ["".join(k) for k in product("atcg", repeat=self.ksize)]
-        all_keys.sort()
-        kmer2index = {kmer: i for i, kmer in enumerate(all_keys)}
-        submatrix_index = np.array([kmer2index[kmer] for kmer in self.kmers_list], dtype=np.int32)
-
-        dense = np.asarray(kmerus["matrix"][submatrix_index], dtype=np.float64)
-        nz = dense != 0.0
-        self._kmer_ptr = np.zeros(dense.shape[0] + 1, dtype=np.int64)
-        np.cumsum(nz.sum(axis=1), out=self._kmer_ptr[1:])
-        self._kmer_bins = np.nonzero(nz)[1].astype(np.int32)
-        self._kmer_counts = dense[nz]
 
         # --- Hi-C / DSB ---
         H = np.asarray(hicmap, dtype=np.float64)
@@ -363,17 +361,61 @@ class Filament:
                 H[zero_mask] = hic_epsilon * B[zero_mask]
 
         self.hicmap = H
+        self._n_bins = int(H.shape[1])
         self.dsb_bin_id = int(dsb_bin_id)
-        self.current_bin_id = self.dsb_bin_id
-        self.viewpoint = self.hicmap[self.dsb_bin_id, :].copy()
+
+        # --- Per-bin locus index (bin -> loci, for the within-bin locus draw) ---
+        self._build_locus_index([kmerus[kmer] for kmer in self.kmers_list])
+
+        # --- k-mer x bin occurrence matrix (consumed, then dropped) ---
+        all_keys = ["".join(k) for k in product("atcg", repeat=self.ksize)]
+        all_keys.sort()
+        kmer2index = {kmer: i for i, kmer in enumerate(all_keys)}
+        submatrix_index = np.array([kmer2index[kmer] for kmer in self.kmers_list], dtype=np.int32)
+
+        dense = np.asarray(kmerus["matrix"][submatrix_index], dtype=np.float64)
+        if dense.shape[1] != self._n_bins:
+            raise ValueError(
+                f"k-mer matrix has {dense.shape[1]} bins but the Hi-C map has "
+                f"{self._n_bins}: the two must share one bin indexing."
+            )
+        nz = dense != 0.0
+
+        # Presence gate for the donor-bin rejection: one 0/1 byte per
+        # (site, bin), C-order, so `_kmer_presence[site * n_bins + bin]` is a
+        # plain bytes index (~50 ns) -- the inner test of the rejection loop.
+        # ~5 MB for a 2 kb filament on a 5 kb map, shared across replicates.
+        self._kmer_presence = nz.tobytes()
+
+        # CSR of the same nonzeros, for the exact restricted fallback. The
+        # pointer is a list: `ptr[i]` on a numpy array would box a scalar on
+        # every kon.
+        ptr = np.zeros(dense.shape[0] + 1, dtype=np.int64)
+        np.cumsum(nz.sum(axis=1), out=ptr[1:])
+        self._kmer_bins = np.nonzero(nz)[1].astype(np.int32)
+        self._kmer_ptr = ptr.tolist()
+
+        # Static site law: the k-mer's marginal over bins == how many times it
+        # occurs genome-wide == how many invasion targets it offers. This is the
+        # abundance term the old per-move viewpoint x counts product carried;
+        # factoring it out here leaves the viewpoint to carry proximity alone.
+        totals = dense.sum(axis=1)
+        total_sum = float(totals.sum())
+        if total_sum > 0.0:
+            self.kmer_weights = totals / total_sum
+        else:
+            self.kmer_weights = np.full(self.n_kmer_sites, 1.0 / self.n_kmer_sites)
+        self._kmer_weight_cdf = np.cumsum(self.kmer_weights).tolist()
 
         # --- Working buffers derived from shared data ---
-        n_kmer = self.n_kmer_sites
-        self._kmer_cum = np.zeros(int(self._kmer_ptr[-1]) + 1, dtype=np.float64)
-        self.kmer_weights = np.zeros(n_kmer, dtype=np.float64)
-        self._kw_buf = np.empty(n_kmer, dtype=np.float64)
-        self._kcw_buf = np.empty(n_kmer, dtype=np.float64)
-        self._kmer_weight_cumsum = np.zeros(n_kmer, dtype=np.float64)
+        self.current_bin_id = self.dsb_bin_id
+        self.viewpoint = self.hicmap[self.dsb_bin_id, :]
+        self._kw_buf = np.empty(self.n_kmer_sites, dtype=np.float64)
+        self._kcw_buf = np.empty(self.n_kmer_sites, dtype=np.float64)
+        self._bw_buf = np.empty(self._n_bins, dtype=np.float64)
+        self._bcw_buf = np.empty(self._n_bins, dtype=np.float64)
+        self._view_cum = np.zeros(self._n_bins, dtype=np.float64)
+        self._rebuild_viewpoint_cdf()
 
     def bind_dataset_params(
             self,
@@ -508,16 +550,17 @@ class Filament:
         new.kmer_spacing = self.kmer_spacing
         new.n_kmer_sites = self.n_kmer_sites
 
-        new.sites = self.sites
         new.kmer_sites = self.kmer_sites
         new.kmers_list = self.kmers_list
-        new.kmers_index = self.kmers_index
         new.kmers_locus_index = self.kmers_locus_index
+        new._kmer_presence = self._kmer_presence
         new._kmer_bins = self._kmer_bins
-        new._kmer_counts = self._kmer_counts
         new._kmer_ptr = self._kmer_ptr
         new.hicmap = self.hicmap
+        new._n_bins = self._n_bins
         new.dsb_bin_id = self.dsb_bin_id
+        new.kmer_weights = self.kmer_weights
+        new._kmer_weight_cdf = self._kmer_weight_cdf
 
         # =====================================================================
         # Private shared / config (shared by value/reference)
@@ -540,32 +583,28 @@ class Filament:
 
         return new
 
-    def _build_kmer_indices(
+    def _build_locus_index(
             self,
             kmer_arrays: list[NDArray],
     ) -> None:
         """
-        Build the two shared k-mer lookup structures in a single pass.
+        Build the shared k-mer locus lookup:
 
-        Update 2 attributes of Filament:
-
-        - kmers_index:
-            kmer -> raw occurrence array
         - kmers_locus_index:
             kmer -> (chr_id, bin_id) -> array of shape (n, 2)
             where each row is [strand, position]
 
         Notes
         -----
-        The secondary locus index is designed for fast runtime lookup in
-        `get_kmer_locus()`, avoiding repeated boolean masking during the simulation.
+        Designed for fast runtime lookup in `_get_kmer_locus()`, avoiding
+        repeated boolean masking during the simulation. The raw per-k-mer
+        occurrence arrays are not retained: this regrouping is the only view of
+        them the runtime ever reads.
         """
-        kmers_index: dict[str, NDArray] = {}
         kmers_locus_index: dict[str, dict[tuple[int, int], NDArray]] = {}
 
         for kmer, arr in zip(self.kmers_list, kmer_arrays):
             arr = np.asarray(arr)
-            kmers_index[kmer] = arr
 
             if arr.size == 0:
                 kmers_locus_index[kmer] = {}
@@ -612,7 +651,6 @@ class Filament:
 
             kmers_locus_index[kmer] = grouped
 
-        self.kmers_index = kmers_index
         self.kmers_locus_index = kmers_locus_index
 
     # ------------------------------------------------------------------
@@ -1271,10 +1309,17 @@ class Filament:
 
         """kon: nucleate one microhomology (fragment) on an open k-mer site.
 
-        Two nested inverse-CDF draws:
-          1. the k-mer site, among open sites, proportional to kmer_weights;
-          2. the donor bin, proportional to that k-mer's Hi-C-weighted counts
-             (CSR row of _kmer_cum), then a uniform locus within the bin.
+        Three draws:
+          1. the k-mer site, among open sites, proportional to kmer_weights --
+             the k-mer's genome-wide abundance, which is viewpoint-independent,
+             so the law is static and built once at setup;
+          2. the donor bin, proportional to the Hi-C viewpoint ALONE, rejecting
+             bins that do not carry that k-mer (presence, not count);
+          3. a uniform locus for the k-mer within the accepted bin.
+
+        Draws 1 and 2 factorise what the old sampler fused into one per-move
+        viewpoint x occurrence-matrix product: abundance is static, proximity is
+        dynamic, and the k-mer's bin set is only a gate.
         """
         # 1) Pick an OPEN k-mer site, weighted by kmer_weights.
         #
@@ -1291,8 +1336,8 @@ class Filament:
         if self._n_open * _KON_REJECT_OPEN_FACTOR >= self.n_kmer_sites:
             # bisect_right on the list mirror is identical to
             # int(np.searchsorted(cdf, x, side="right")) but avoids the numpy
-            # scalar-dispatch overhead; the list is rebuilt once per move.
-            cdf_list = self._kmer_weight_cumsum_list
+            # scalar-dispatch overhead; the list is built once at setup.
+            cdf_list = self._kmer_weight_cdf
             total = cdf_list[-1] if cdf_list else 0.0
             if total > 0.0:
                 for _ in range(_KON_REJECT_MAX_TRIES):
@@ -1320,24 +1365,50 @@ class Filament:
 
         kmer = self.kmers_list[match]
 
-        # 2) donor bin for this k-mer, then a uniform locus within it. The row's
-        # CDF is the CSR slice _kmer_cum[s+1:e+1] (base _kmer_cum[s]); the drawn
-        # slot maps back to its global bin via _kmer_bins.
-        s = int(self._kmer_ptr[match])
-        e = int(self._kmer_ptr[match + 1])
-        if e == s:
-            return
-        cum = self._kmer_cum
-        base = cum[s]
-        row_total = float(cum[e] - base)
-        if row_total <= 0.0:
+        # 2) Donor bin: drawn from the viewpoint alone, keeping only bins that
+        # carry this k-mer. Rejection against the whole-genome viewpoint CDF
+        # costs one bisect + one bytes probe per try and accepts with
+        # probability = the k-mer's Hi-C-weighted bin coverage (~21% typical,
+        # ~5 tries). Both exits below sample the SAME law -- viewpoint
+        # restricted to the k-mer's bins -- so mixing them is exact.
+        s = self._kmer_ptr[match]
+        e = self._kmer_ptr[match + 1]
+        nnz = e - s
+        if nnz == 0:
             return
 
-        x2 = base + random.random() * row_total
-        loc = int(np.searchsorted(cum[s + 1:e + 1], x2, side="right"))
-        if loc >= e - s:
-            loc = e - s - 1
-        bin_idx = int(self._kmer_bins[s + loc])
+        cdf = self._view_cum_list
+        total = cdf[-1]
+        if total <= 0.0:
+            return
+
+        n_bins = self._n_bins
+        bin_idx = -1
+
+        # Skip the loop for a k-mer too rare to accept in reasonable time; it
+        # would burn _BIN_REJECT_MAX_TRIES and fall through anyway.
+        if nnz * _BIN_REJECT_NNZ_FACTOR >= n_bins:
+            pres = self._kmer_presence
+            off = match * n_bins
+            for _ in range(_BIN_REJECT_MAX_TRIES):
+                b = bisect_right(cdf, random.random() * total)
+                if b < n_bins and pres[off + b]:
+                    bin_idx = b
+                    break
+
+        if bin_idx < 0:
+            # Exact fallback: restricted CDF over this k-mer's own bins (the
+            # CSR row), which always yields one if the row is non-empty.
+            bw = self._bw_buf[:nnz]
+            bcw = self._bcw_buf[:nnz]
+            np.take(self.viewpoint, self._kmer_bins[s:e], out=bw)
+            np.cumsum(bw, out=bcw)
+            row_total = float(bcw[-1])
+            if row_total <= 0.0:
+                return
+            x2 = random.random() * row_total
+            loc = min(int(np.searchsorted(bcw, x2, side="right")), nnz - 1)
+            bin_idx = int(self._kmer_bins[s + loc])
 
         donor_chr, donor_bin = bins_parsed[bin_idx]
         donor_strand, donor_start = self._get_kmer_locus(
@@ -1377,10 +1448,11 @@ class Filament:
         """
         Move the filament viewpoint to a new Hi-C bin.
 
-        Updates current_bin_id, viewpoint, and the k-mer probability arrays
-        (_kmer_cum + kmer_weights). The arrays are recomputed on every move:
-        no viewpoint cache is retained, preventing memory growth with the
-        number of cis bins visited across simulation replicates.
+        Updates current_bin_id, viewpoint and the viewpoint CDF that the donor-
+        bin draw samples. O(n_bins): the k-mer occurrence matrix does not enter
+        here any more, so a move no longer scales with the filament length. No
+        viewpoint cache is retained, preventing memory growth with the number of
+        bins visited across simulation replicates.
         """
 
         if new_bin_id == self.current_bin_id and not force:
@@ -1388,7 +1460,7 @@ class Filament:
 
         self.current_bin_id = new_bin_id
         self.viewpoint = self.hicmap[new_bin_id, :]
-        self.update_kmer_probabilities_full()
+        self._rebuild_viewpoint_cdf()
 
     def dext(self, uid: int, t: int, tracker: tr.Tracker) -> bool:
         """kdext: the nascent D-loop `uid`, if it passes the extension gate,
@@ -1462,31 +1534,15 @@ class Filament:
     # Updater methods
     # ------------------------------------------
 
-    def update_kmer_probabilities_full(self) -> None:
-        """Recompute the k-mer sampling weights for the current viewpoint.
+    def _rebuild_viewpoint_cdf(self) -> None:
+        """Rebuild the donor-bin sampling law from the current viewpoint.
 
-        1. _kmer_cum[1:]       = cumsum over CSR nonzeros of counts * viewpoint[bins]
-        2. kmer_weights        = normalized per-k-mer totals (_kmer_cum boundary diffs)
-        3. _kmer_weight_cumsum = cumsum(kmer_weights), the global CDF (site draw),
-           mirrored to a Python list for the bisect in the kon rejection loop.
+        The list mirror is what the rejection loop bisects: on a plain list
+        bisect_right is ~5x faster per draw than numpy's scalar searchsorted,
+        and the kon path re-draws this CDF thousands of times between moves.
         """
-        cum = self._kmer_cum
-        np.take(self.viewpoint, self._kmer_bins, out=cum[1:])
-        cum[1:] *= self._kmer_counts
-        np.cumsum(cum[1:], out=cum[1:])
-
-        ptr = self._kmer_ptr
-        totals = cum[ptr[1:]] - cum[ptr[:-1]]
-        total_sum = float(totals.sum())
-
-        if total_sum > 0.0:
-            self.kmer_weights[:] = totals / total_sum
-        elif totals.size > 0:
-            self.kmer_weights[:] = 1.0 / totals.size
-
-        np.cumsum(self.kmer_weights, out=self._kmer_weight_cumsum)
-        self._kmer_weight_cumsum_list = self._kmer_weight_cumsum.tolist()
-
+        np.cumsum(self.viewpoint, out=self._view_cum)
+        self._view_cum_list = self._view_cum.tolist()
 
     def update_open_sites_fill(self, start: int, end: int) -> None:
         """
