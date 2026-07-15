@@ -20,13 +20,13 @@ FASTA=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2.fa
 # Binning (uncomment the one you want to run)
 #BINNING="2000bp"
 #BINNING="4000bp"
-#BINNING="5000bp"
+BINNING="5000bp"
 #BINNING="8000bp"
-BINNING="10000bp"
+#BINNING="10000bp"
 #BINNING="20000bp"
 
 # Kmerus files (uncomment the one you want to run)
-KMERUS=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2_kmerus_k8_${BINNING}.npz
+KMERUS=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2_kmerus_k8_${BINNING}_balanced.npz
 #KMERUS=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Can1_kmerus_k8_${BINNING}.npz
 #KMERUS=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2-Can1_kmerus_k8_${BINNING}.npz
 

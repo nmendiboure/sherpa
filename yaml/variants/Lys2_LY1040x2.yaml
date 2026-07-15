@@ -1,7 +1,6 @@
 parameters:
 #  force_seed: 1154162577
   capture_every: 20
-  cis_window: 100000
   kext: 0.4
   kmer_spacing: 1
   koff1: 0.04

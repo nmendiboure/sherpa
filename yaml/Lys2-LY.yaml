@@ -16,7 +16,6 @@ parameters:
                           # Folds Rad54 engagement and silent Rdh54 competition.
   r_off2:    0.08         # nascent D-loop reversal      (1/min per nascent D-loop)     -> koff2  (size + heteroduplex rejection)
   r_dext:    0.12         # extension nascent -> extended (1/min per nascent D-loop)     -> kdext (flat, sequence-blind; sets DLE50)
-  r_jump:    0.04         # filament relocation          (1/min per filament)           -> kjump
   r_elong:    200         # Rad51 deterministic processive elongation (nt/min per bound fragment)
 
   # --- Size / mismatch stability factors --------------------------------
@@ -31,31 +30,22 @@ parameters:
   joint_hill_n: 4           # Hill cooperativity of the dext size sigmoid 1/(1+(L/koff2_l_min)^n); <=0 or absent = legacy hyperbola min(1, koff2_l_min/L)
   reject_stringency_S: 1.4  # koff2 heteroduplex rejection per 1% divergence (Sgs1-Msh2/Msh6; Datta); 1.0 = off
 
+  # --- Filament cis/trans telegraph -------------------------------------
+  r_jump1: 0.05            # 1/min, leave the cis window for ANY bin of the genome
+  r_jump2: 0.01         # 1/min, return to a bin of the cis window, from anywhere
 
-  # --- Presynaptic onset (gamma, min) ------------------------------------
-  presyn_time_avg: 30
-  presyn_time_sd:  15
-
-  # --- Dynamic Exo1 resection (post-onset) -------------------------------
-  r_resec:       65       # nt/min
-  resec_initial: 100      # nt
-
-  # --- Filament opening telegraph ---------------------------------------
-  pcis_0h: 1.00
-  pcis_2h: 0.50
-  pcis_4h: 0.40
-  pcis_6h: 0.30
-  pcis_8h: 0.30
+  # --- Rad51 filament onset (gamma, min) ---------------------------------
+  t_rad51_onset_avg: 90
+  t_rad51_onset_sd:  20
 
   # --- Other -------------------------------------------------------------
-  cis_window: 0
+  cis_window: 100000      # +/- 50 kb around the DSB
   hic_epsilon: 0.01
   kmer_spacing: 1
   dloop_mean_spacing: 200
   n_cells: 5000
   reset_sc_level: 1
   seed_zero: 1999
-
 
 plots:
   format: pdf
@@ -87,7 +77,6 @@ plots:
       - dloops_bins_hist
       - ecdf
       - fraction_bp_total
-
 
 filament:
   name: LY
