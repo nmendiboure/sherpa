@@ -10,45 +10,49 @@ parameters:
   # --- Kinetic rates ----------------------------------------------------
   # Per-step Bernoulli: p = 1 - exp(-r * dt / 60). Calibration warning at
   # mu = r * dt / 60 >= 0.1 (biased) or >= 0.5 (severe).
-  r_on:      0.5          # k-mer association            (1/min per free site)          -> kon
-  r_off1:    0.6          # fragment dissociation        (1/min per bound fragment)     -> koff1
-  r_dloop:   0.5          # nascent D-loop formation     (1/min per eligible fragment)  -> kdloop
+  r_on:      0.4          # k-mer association            (1/min per free site)          -> kon
+  r_off1:    0.4          # fragment dissociation        (1/min per bound fragment)     -> koff1
+  r_dloop:   0.4          # nascent D-loop formation     (1/min per eligible fragment)  -> kdloop
                           # Folds Rad54 engagement and silent Rdh54 competition.
-  r_off2:    0.10         # nascent D-loop reversal      (1/min per nascent D-loop)     -> koff2  (size + heteroduplex rejection)
-  r_dext:    0.14         # extension nascent -> extended (1/min per nascent D-loop)     -> kdext (flat, sequence-blind; sets DLE50)
+  r_off2:    0.08         # nascent D-loop reversal      (1/min per nascent D-loop)     -> koff2  (size + heteroduplex rejection)
+  r_dext:    0.12         # extension nascent -> extended (1/min per nascent D-loop)     -> kdext (flat, sequence-blind; sets DLE50)
   r_jump:    0.04         # filament relocation          (1/min per filament)           -> kjump
-  r_elong:    120         # Rad51 deterministic processive elongation (nt/min per bound fragment)
+  r_elong:    200         # Rad51 deterministic processive elongation (nt/min per bound fragment)
 
   # --- Size / mismatch stability factors --------------------------------
+  # For SC stability :
   koff1_adj:  0.7           # per-triplet survival of koff1 (microhomology filter)
   koff1_clip_nt: 24         # matched-nt past which koff1 stops decaying: Qi 2015
+  mm_gap_rad51: 5
+  dloop_min_size: 30        # nt threshold for D-loop formation eligibility (nucleation)
+
+  # For D-loop stability :
   joint_l_min: 70           # nt midpoint of dext size-stability (Danilowicz 2017 ~75-80 bp reversible ceiling)
   joint_hill_n: 4           # Hill cooperativity of the dext size sigmoid 1/(1+(L/koff2_l_min)^n); <=0 or absent = legacy hyperbola min(1, koff2_l_min/L)
   reject_stringency_S: 1.4  # koff2 heteroduplex rejection per 1% divergence (Sgs1-Msh2/Msh6; Datta); 1.0 = off
+
 
   # --- Presynaptic onset (gamma, min) ------------------------------------
   presyn_time_avg: 30
   presyn_time_sd:  15
 
   # --- Dynamic Exo1 resection (post-onset) -------------------------------
-  r_resec:       67       # nt/min
-  resec_initial: 150      # nt
+  r_resec:       65       # nt/min
+  resec_initial: 100      # nt
 
   # --- Filament opening telegraph ---------------------------------------
   pcis_0h: 1.00
-  pcis_2h: 0.60
-  pcis_4h: 0.40
-  pcis_6h: 0.30
-  pcis_8h: 0.30
+  pcis_2h: 0.40
+  pcis_4h: 0.25
+  pcis_6h: 0.25
+  pcis_8h: 0.25
 
   # --- Other -------------------------------------------------------------
-  cis_window: 100000
+  cis_window: 100_000
   hic_epsilon: 0.01
   kmer_spacing: 1
-  mm_gap_rad51: 5
-  n_cells: 5000
-  dloop_min_size: 30        # nt threshold for D-loop formation eligibility (nucleation)
-  dloop_mean_spacing: 200   # nt scale of D-loop 5' extent (Rdh54 spacing, fixed by ChIP)
+  dloop_mean_spacing: 200
+  n_cells: 3000
   reset_sc_level: 1
   seed_zero: 1999
 
