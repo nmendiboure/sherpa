@@ -116,20 +116,6 @@ class TimeGrid:
     def minutes_to_steps(self, t_minutes: float) -> float:
         return float(t_minutes) / self.dt_minutes
 
-    def gamma_shape_scale_from_min(
-        self, mean_minutes: float, sd_minutes: float,
-    ) -> tuple[float, float]:
-        """(mean, sd) in minutes -> (shape, scale) of a Gamma in step units."""
-        if mean_minutes <= 0.0 or sd_minutes <= 0.0:
-            raise ValueError(
-                f"mean and sd must be > 0 (got mean={mean_minutes}, sd={sd_minutes})."
-            )
-        mean_steps = self.minutes_to_steps(mean_minutes)
-        sd_steps   = self.minutes_to_steps(sd_minutes)
-        shape = (mean_steps / sd_steps) ** 2
-        scale = (sd_steps ** 2) / mean_steps
-        return shape, scale
-
     # ------------------------------------------------------------------
     # Calibration diagnostic
     # ------------------------------------------------------------------
