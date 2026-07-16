@@ -60,8 +60,6 @@ class Simu:
         # ------------------------------------------------------------------
         "capture_every",
         "cis_window",
-        "gamma_k",
-        "gamma_theta",
 
         # Time discretization
         "time_grid",
@@ -93,24 +91,25 @@ class Simu:
         "p_koff2_nascent",
         "p_kdext_nascent",
 
-        # cis/trans telegraph, from the two measured filament dwell times
-        # (Liu 2023). Constant per-step probabilities; their ratio sets the cis
-        # time fraction, their sum the switching speed.
-        #   r_jump1 -> kjump1 = P(leave | in the cis window). Destination: ANY
-        #              bin of the genome (Rad51 nucleation extends the filament).
-        #   r_jump2 -> kjump2 = P(return | outside). Destination: any bin of the
-        #              cis window (filament compaction).
-        "r_jump1",
+        # cis/trans telegraph. Two states, two rates:
+        #   r_jump1(t) -> P(leave | in the cis window). Destination: ANY bin of
+        #                 the genome. NOT constant: the confinement opens as the
+        #                 Rad51 filament grows (see tau_open), so this one is a
+        #                 per-step array built in _run, not a scalar.
+        #   r_jump2    -> kjump2 = P(return | outside). Destination: any bin of
+        #                 the cis window (filament compaction). Constant.
+        "r_jump1_max",
         "r_jump2",
-        "kjump1",
         "kjump2",
+        # min: opening time constant of the cis confinement, = L_open / r_resec.
+        "tau_open",
 
         "mm_gap_rad51",
-        # min, galactose -> search-competent Rad51 filament: HO cut, signalling,
-        # MRX, Exo1 resection of the modelled tract and Rad51 coating, folded
-        # into one delay. Nothing happens before it (no filament, no contacts).
-        "t_rad51_onset_avg",
-        "t_rad51_onset_sd",
+        # Filament onset = t_cut + size / r_resec. Nothing happens before it
+        # (no filament, no contacts). t_cut ~ Exp(t_cut_tau) is the only
+        # stochastic step; the resection floor is deterministic.
+        "t_cut_tau",
+        "r_resec",
         "reset_sc_level",
         # ------------------------------------------------------------------
         # Plotting
@@ -194,9 +193,11 @@ class Simu:
         self.r_dloop: float         = float(params["r_dloop"])
         self.r_off2: float          = float(params["r_off2"])
         self.r_dext: float          = float(params["r_dext"])
-        self.r_jump1: float         = float(params["r_jump1"])
+        self.r_jump1_max: float     = float(params["r_jump1_max"])
         self.r_jump2: float         = float(params["r_jump2"])
+        self.tau_open: float        = float(params["tau_open"])
         self.r_elong: float         = float(params["r_elong"])
+        self.r_resec: float         = float(params["r_resec"])
 
         # --- Per-step probabilities (filled in _build) ----------------------
         # No elong counterpart: elongation is processive (r_elong * dt nt/step).
@@ -205,7 +206,6 @@ class Simu:
         self.kdloop: float          = 0.0
         self.koff2: float           = 0.0
         self.kdext: float           = 0.0
-        self.kjump1: float          = 0.0
         self.kjump2: float          = 0.0
         self.p_koff1_ready: float   = 0.0
         self.p_kdloop_ready: float  = 0.0
@@ -213,8 +213,7 @@ class Simu:
         self.p_kdext_nascent: float = 0.0
 
         self.mm_gap_rad51: int            = int(params["mm_gap_rad51"])
-        self.t_rad51_onset_avg: float = float(params["t_rad51_onset_avg"])
-        self.t_rad51_onset_sd: float  = float(params["t_rad51_onset_sd"])
+        self.t_cut_tau: float       = float(params["t_cut_tau"])
         self.reset_sc_level: int    = int(params["reset_sc_level"])
 
         # ------------------------------------------------------------------
@@ -270,7 +269,9 @@ class Simu:
         self.kdloop  = self.time_grid.rate_to_prob(self.r_dloop)
         self.koff2   = self.time_grid.rate_to_prob(self.r_off2)
         self.kdext   = self.time_grid.rate_to_prob(self.r_dext)
-        self.kjump1  = self.time_grid.rate_to_prob(self.r_jump1)
+        # No kjump1 counterpart: r_jump1 is time-dependent (tau_open) and its
+        # clock starts at the cell's own cut time, so its per-step probability
+        # is a per-cell array built in _run.
         self.kjump2  = self.time_grid.rate_to_prob(self.r_jump2)
         self.p_koff1_ready, self.p_kdloop_ready = (
             self.time_grid.competing_rates_to_probs(self.r_off1, self.r_dloop)
@@ -331,20 +332,23 @@ class Simu:
             with open(bins_file, "w", encoding="utf-8") as file:
                 yaml.dump(bins_data, file, default_flow_style=False)
 
-    def _compute_gamma_properties(self) -> None:
-        """
-        Gamma(shape, scale) for the Rad51-filament onset, in step units.
+    def _draw_onset(self) -> tuple[float, int]:
+        """Draw this cell's HO cut time and derive its filament onset, in steps.
 
-        t_rad51_onset_* are in minutes; the TimeGrid does the conversion so the
-        distribution is automatically rescaled when dt changes. Shape and scale
-        are floats (an integer cast biases the SD upward).
+        Returns (t_cut, t_start). Everything is in step units; the TimeGrid does
+        the conversion so both rescale automatically when dt changes.
+
+            t_cut   ~ Exp(t_cut_tau)          the only stochastic step
+            t_start = t_cut + size / r_resec  resection of the modelled filament
+
         """
-        shape, scale = self.time_grid.gamma_shape_scale_from_min(
-            mean_minutes=self.t_rad51_onset_avg,
-            sd_minutes=self.t_rad51_onset_sd,
+        tau_steps   = self.time_grid.minutes_to_steps(self.t_cut_tau)
+        t_cut       = float(np.random.exponential(scale=tau_steps))
+        floor_steps = self.time_grid.minutes_to_steps(
+            self.filament.size / self.r_resec
         )
-        self.gamma_k = float(shape)
-        self.gamma_theta = float(scale)
+        t_start = min(int(t_cut + floor_steps), self.n_timepoints)
+        return t_cut, t_start
 
 
     def _seeding(self, parameters: dict):
@@ -520,12 +524,10 @@ class Simu:
                 f"[SIM] :: [START] : {self.uid:>12} | SEED: {self.seed:>12} | RANK: {self.rank:>3} | CELL {self.cell_id:>5} | {dt_string}", flush=True
             )
 
-        # Rad51-filament onset (gamma): there is no filament before it, so no
-        # contact of any kind -- cis included. It folds the HO cut, signalling,
-        # MRX, resection of the modelled tract and Rad51 coating into one delay.
-        self._compute_gamma_properties()
-        gamma_r = np.random.gamma(shape=self.gamma_k, scale=self.gamma_theta)
-        t_start = min(int(gamma_r), self.n_timepoints)
+        # Filament onset: there is no filament before it, so no contact of any
+        # kind -- cis included. HO cut (stochastic) + resection of the modelled
+        # tract (deterministic).
+        t_cut, t_start = self._draw_onset()
         t_end = self.n_timepoints
 
         self.tracker.mobility[:t_start] = self.filament.current_bin_id
@@ -556,6 +558,23 @@ class Simu:
         cis_choices = np.random.choice(valid_cis_bins, size=n_steps)
         any_choices = np.random.choice(valid_any_bins, size=n_steps)
 
+        # --- The cis confinement, and how it opens -------------------------
+        # Resection runs past the modelled tract into non-homologous flank:
+        # useless as a probe (no k-mer of it matches a donor, hence not
+        # simulated), but its LENGTH licenses the trans search -- Dumont 2024,
+        # "long-range resection drives this transition from local to genome-wide
+        # search". Hence a Hill on L_npf = r_resec * (t - t_cut), linear in t so
+        # never materialised: tau_open IS L_open / r_resec.
+
+        # The hardcoded n_hill exponent 2 is a shape assumption;
+        # 1 peaks at t=0 and never confines.
+
+        n_hill   = 2
+        x        = np.arange(t_start, t_end, dtype=np.float64) - t_cut
+        tau_o    = self.time_grid.minutes_to_steps(self.tau_open)
+        gate     = (x ** n_hill) / (tau_o ** n_hill + x * x)
+        kjump1_t = -np.expm1(-(self.r_jump1_max * gate) * self.time_grid.dt_minutes)
+
         # Initial viewpoint = DSB bin (cis).
         self.filament.move(self.filament.dsb_bin_id, force=True)
 
@@ -566,7 +585,6 @@ class Simu:
         genome           = self.genome
         donors           = self.donors
         cis_set          = cis_bins_idx_set
-        kjump1           = self.kjump1
         kjump2           = self.kjump2
         reset_level      = self.reset_sc_level
         do_reset         = reset_level > 0
@@ -578,14 +596,13 @@ class Simu:
         dt_minutes       = self.time_grid.dt_minutes
 
         for idx, t in enumerate(range(t_start, t_end)):
-            # Telegraph, running from filament onset (t_start). Both rates are
-            # constant: the cis time fraction r_jump2/(r_jump1+r_jump2) is an
-            # OUTPUT to score against the measured cis contact fraction, not an
-            # input. The early cis bias comes from the onset gamma alone --
-            # cells are pinned at the DSB until their filament exists.
+            # Telegraph, running from filament onset (t_start). Leaving cis is
+            # gated by kjump1_t (the NPF has to grow first); returning is not.
+            # The cis time fraction is therefore r_jump2/(r_jump1(t)+r_jump2),
+            # a time-dependent OUTPUT to score against the measured cis contact fraction
             r_move = r_move_array[idx]
             if filament.current_bin_id in cis_set:
-                if r_move < kjump1:
+                if r_move < kjump1_t[idx]:
                     filament.move(int(any_choices[idx]))
                     if do_reset:
                         filament.reset(t=t, tracker=tracker, level=reset_level)

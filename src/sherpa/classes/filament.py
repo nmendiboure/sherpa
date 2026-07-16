@@ -1425,9 +1425,7 @@ class Filament:
         counts = self._blocked_counts
         counts[:] = 0
 
-        # Every fragment and D-loop blocks its interval. The whole filament is
-        # exposed: the modelled tract is resected and Rad51-coated well before
-        # t_rad51_onset, which is when the simulation starts.
+        # Every fragment and D-loop blocks its interval.
         for entity in (*self.fragments.values(), *self.dloops.values()):
             left, right = self._get_blocked_interval(entity.start, entity.end)
             counts[left:right] += 1

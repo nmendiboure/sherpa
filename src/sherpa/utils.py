@@ -55,32 +55,30 @@ DF_PARAMS = (
             ("capture_every",                "int",      "discrete"),
             ("capture_every_min",            "float",    "continuous"),
             ("cis_window",                   "int",      "discrete"),
-            ("dloop_mean_spacing",           "float",    "continuous"),  # nt scale of D-loop size (Rdh54 spacing)
-            ("dloop_min_size",               "int",      "discrete"),    # nt threshold for D-loop formation
+            ("dloop_mean_spacing",           "float",    "continuous"),
+            ("dloop_min_size",               "int",      "discrete"),
             ("dt",                           "float",    "continuous"),
             ("kmer_spacing",                 "int",      "discrete"),
             ("koff1_adj",                    "float",    "continuous"),
-            ("koff1_clip_nt",                "int",      "discrete"),    # nt past which koff1 stops decaying (Qi 2015 / genome uniqueness)
-            ("mm_gap_rad51",                 "int",      "discrete"),    # Rad51 homology-recognition edge (both 3' extension and 5' D-loop sweep)
-            ("reject_stringency_S",          "float",    "continuous"),  # kdext heteroduplex rejection S**(-density) (Sgs1-Msh2/Msh6); 1.0 = off
-            ("joint_l_min",                  "int",      "discrete"),    # nt joint-stability crossover; gates EXTENSION (kdext), MEPS-like (Danilowicz ~80)
-            ("joint_hill_n",                 "float",    "continuous"),  # Hill cooperativity of the joint-stability sigmoid; <=0 = legacy hyperbola
+            ("koff1_clip_nt",                "int",      "discrete"),
+            ("mm_gap_rad51",                 "int",      "discrete"),
+            ("reject_stringency_S",          "float",    "continuous"),
+            ("joint_l_min",                  "int",      "discrete"),
+            ("joint_hill_n",                 "float",    "continuous"),
             ("n_cells",                      "int",      "discrete"),
             ("n_hours",                      "float",    "continuous"),
             ("n_timepoints",                 "int",      "discrete"),
-            # min, galactose -> search-competent Rad51 filament (HO cut,
-            # signalling, MRX, resection of the modelled tract, Rad51 coating):
-            ("t_rad51_onset_avg",            "float",    "continuous"),
-            ("t_rad51_onset_sd",             "float",    "continuous"),
-            # First-order rates (min^-1), or velocity (nt/min for r_elong):
-            ("r_on",                         "float",    "continuous"),  # 1/min  -- k-mer association
-            ("r_off1",                       "float",    "continuous"),  # 1/min  -- fragment dissociation
-            ("r_dloop",                      "float",    "continuous"),  # 1/min  -- nascent D-loop formation
-            ("r_off2",                       "float",    "continuous"),  # 1/min  -- nascent D-loop reversal (flat spontaneous reversal / sink)
-            ("r_dext",                       "float",    "continuous"),  # 1/min  -- extension = recombination (terminal); size + heteroduplex-rejection gated
-            ("r_elong",                      "float",    "continuous"),  # nt/min -- Rad51 elongation velocity
-            ("r_jump1",                      "float",    "continuous"),  # 1/min  -- leave the cis window for any bin (Rad51 nucleation extends the filament); Liu 2023 tau_0 ~ 2 min
-            ("r_jump2",                      "float",    "continuous"),  # 1/min  -- return to the cis window (filament compaction); Liu 2023 tau ~ 18 min
+            ("t_cut_tau",                    "float",    "continuous"),
+            ("r_resec",                      "float",    "continuous"),
+            ("tau_open",                     "float",    "continuous"),
+            ("r_on",                         "float",    "continuous"),
+            ("r_off1",                       "float",    "continuous"),
+            ("r_dloop",                      "float",    "continuous"),
+            ("r_off2",                       "float",    "continuous"),
+            ("r_dext",                       "float",    "continuous"),
+            ("r_elong",                      "float",    "continuous"),
+            ("r_jump1_max",                  "float",    "continuous"),
+            ("r_jump2",                      "float",    "continuous"),
             ("seed_zero",                    "int",      "categorical"),
         ],
         columns=["param", "type", "cat"],
@@ -93,8 +91,14 @@ DF_PARAMS = (
 # need a natural scale (log-axis dose-responses, the sloppiness PCA) treat these in
 # log10. Keep in sync with the QMC design's log-sampled parameters.
 LOG_PARAMS = frozenset({
-    "r_elong", "r_dloop", "r_on", "r_off1", "r_dext", "r_off2",
-    "r_jump1", "r_jump2",
+    "r_elong",
+    "r_dloop",
+    "r_on",
+    "r_off1",
+    "r_dext",
+    "r_off2",
+    "r_jump1_max",
+    "r_jump2",
 })
 
 MPL_CARLITO_FONT = {
