@@ -38,50 +38,47 @@ class AnalysisConfig:
     n_threads: int = 8                      # worker processes; <=1 => fully serial & PyCharm-debuggable
     explain: bool = False                   # behaviour stage: also write SHAP + 2-way PDP deep-dives (slower)
 
-    # --- the few surviving numbers, each justified in one sentence ---
-    sd_floor_frac: float = 0.4
-    # ^ DLC chi^2 only: the experimental sd is never allowed below 5% of that curve's own peak,
-    #   so a near-zero reported sd cannot make chi^2 explode. Data-adaptive (scales with the curve)
-    #   and batch-independent (depends only on the fixed WT curve, not on the sampled sims).
+    # --- scoring ---
+    sd_floor_frac: float = 0.05
+    # ^ Safety net, not an error model: sd_exp never drops below 5% of its curve's own median sd,
+    #   so a reported zero cannot blow up chi^2. A no-op on every real error bar of both channels;
+    #   if it ever bites, the curve file is the thing to look at, not this number.
 
-    noise_quantile: float = 0.95
-    # ^ The noise floor is the 95th percentile of the replicate distance distribution:
-    #   "a distance indistinguishable from replicate stochastic noise". 95% is the standard
-    #   one-sided convention; it replaces the arbitrary top-5% acceptance, tied to the simulator.
+    accept_quantile: float = 0.95
+    # ^ A sim is accepted below the q95 of chi2_{n_timepoints}: what a correct model would score.
+    #   Analytic, so the threshold depends on the experiment alone, never on the batch.
 
-    trust_cv_r2: float = 0.5
-    # ^ In per-observable sensitivity (S1): a forest that explains < 50% of a metric's variance
-    #   (cross-validated R^2 < 0.5) cannot be trusted to rank that metric's drivers, so its
-    #   importances are greyed out rather than reported. Half-the-variance is the honest line.
-
-    # --- calibrate stage: DLC scoring (DLE is intentionally knob-free -> Wasserstein only) ---
     allowed_xc: Optional[Sequence[int]] = (250, 500,)
-    # ^ restrict which crosslinker densities the DLC argmin may pick, intersected with whatever
-    #   the aggregation baked into the npz (can only SUBSET, never add -> re-aggregate to add one).
-    #   None => use every stored xc. e.g. (400, 500, 600) pins the density to the literature band
-    #   (~1 crosslink / 500 bp; Oh 2009, Piazza 2019) without re-aggregating the batch.
+    # ^ Crosslinker densities the DLC argmin may pick. Can only SUBSET what aggregation stored.
+    #   (~1 crosslink / 500 bp; Oh 2009, Piazza 2019.)
 
     k_smoothing: int = 20
-    # ^ DLC chi^2 only: moving-average half-width applied to the SIMULATED curve before scoring
-    #   (each point = mean of itself and its k neighbours per side; the window shrinks at the ends).
-    #   Denoises the stochastic sim curve so per-timepoint noise doesn't inflate chi^2. k=0 = off.
-    #   Fixed & batch-independent (depends only on the curve). The noise floor uses the SAME k, so
-    #   the scores and the floor stay on one scale.
+    # ^ DLC only: moving-average half-width on the SIMULATED curve before scoring. Denoises the
+    #   stochastic curve; depends only on the curve, so the score stays batch-independent.
 
-    # --- presentation (cosmetic: moves figures, never a score) ---
-    top_n: int = 20
-    # ^ number of best fits drawn in the calibrate overlay + per-sim grid (DLC and DLE both).
+    trust_cv_r2: float = 0.5
+    # ^ Sensitivity: a forest explaining < 50% of a target's variance cannot rank its drivers, so
+    #   its importances are hatched rather than reported.
 
-    # --- noise floor sampling (the floor VALUE is set by noise_quantile above) ---
-    nf_top_k: int = 20 # best fits per objective that are bootstrapped to estimate the floor
-    nf_n_boot: int = 500   # replicate re-rolls per fit; higher = smoother floor at linear cost
+    # --- identifiability (posterior) ---
+    min_accept_entropy: int = 30
+    # ^ Below this, no entropy is written: with under ~2 draws per prior level the statistic
+    #   reflects which levels happened to be drawn, not the posterior's shape.
 
-    # --- 'good simulations' region (presentation: a ball around a perfect joint fit) ---
+    n_entropy_null: int = 400   # re-draws building the finite-sample null each entropy is read against
+
+    # --- noisefloor (diagnostic: gates nothing) ---
+    reroll_quantile: float = 0.95   # Delta = the q05..q95 span of a fixed theta's re-scores
+    nf_top_k: int = 20              # the fits asked "are you tied?"; Delta is their median width
+    nf_n_boot: int = 500            # re-scores per fit
+
+    # --- presentation ---
+    top_n: int = 20   # best fits drawn in the calibrate overlay + per-sim grid
+
     good_radius: float = 1.44
-    # ^ a sim is "good" if its Euclidean distance to a perfect joint fit, in noise-floor units
-    #   (sqrt((d_dlc/floor_dlc)^2 + (d_dle/floor_dle)^2)), is <= this. Good on BOTH without needing
-    #   to be within the noise; illustrative only -- the noise-floor box stays the acceptance. r=2
-    #   admits ~2x the noise on one experiment if perfect on the other; r >= sqrt(2) keeps the box inside.
+    # ^ Illustrative only (the acceptance box stays the rule): "good" = within this Euclidean
+    #   distance of a perfect joint fit, each channel in units of its own threshold. r >= sqrt(2)
+    #   keeps the box inside the ball.
 
     rf: RFConfig = field(default_factory=RFConfig)
 
@@ -89,9 +86,11 @@ class AnalysisConfig:
     def output(self) -> Path:
         return Path(self.output_root) if self.output_root else (Path(self.batch_dir) / "analysis")
 
-    def stage_seed(self, stage_index: int) -> int:
-        """Per-stage seed derived from the master seed, so stages are independent yet reproducible."""
-        return int(self.seed) + int(stage_index)
+    def stage_seed(self, stage_name: str) -> int:
+        """Per-stage seed, keyed on the stage NAME and not its position in the run: with an index,
+        `--stages noisefloor` and `--stages all` gave the same stage two different seeds."""
+        import zlib
+        return int(self.seed) + int(zlib.crc32(str(stage_name).encode()) % 100_000)
 
     def rf_n_jobs(self) -> int:
         """Force single-process forests when the run is serial, so `-t 1` is genuinely
