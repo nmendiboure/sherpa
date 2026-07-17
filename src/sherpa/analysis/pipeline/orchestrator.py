@@ -60,6 +60,7 @@ class AnalysisContext:
     filament: str
     donors: List[str]
     n_cells: int
+    n_timepoints: int              # length of the simulated curves; the grid the DLE null lives on
     out: Path
     exp_dlc: Optional[pd.DataFrame] = None
     exp_dle: Optional[pd.DataFrame] = None
@@ -79,12 +80,12 @@ class AnalysisOrchestrator:
 
     def _build_context(self) -> AnalysisContext:
         cfg = self.cfg
-        sim_dirs, dfp, fil, donors, nc, _ntp = io_batch.resolve_sim_dirs(cfg.batch_dir)
+        sim_dirs, dfp, fil, donors, nc, ntp = io_batch.resolve_sim_dirs(cfg.batch_dir)
         return AnalysisContext(
             cfg=cfg, sim_dirs=sim_dirs, df_params=dfp,
             changing=io_batch.changing_params(dfp), filament=fil,
             donors=list(cfg.donors) if cfg.donors else list(donors),
-            n_cells=int(nc), out=cfg.output(),
+            n_cells=int(nc), n_timepoints=int(ntp), out=cfg.output(),
             exp_dlc=_validate_exp_curve(pd.read_csv(cfg.exp_dlc, sep="\t"), cfg.exp_dlc, kind="DLC")
             if cfg.exp_dlc else None,
             exp_dle=_validate_exp_curve(pd.read_csv(cfg.exp_dle, sep="\t"), cfg.exp_dle, kind="DLE")

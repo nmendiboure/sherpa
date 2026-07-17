@@ -5,13 +5,13 @@ check) and returns a StageResult (summary + trust numbers for the manifest).
 
 Order = dependency order = the talk outline:
   behaviour -> calibrate -> noisefloor -> jointfit -> posterior
-(calibrate before noisefloor: the floor is measured AT the best fits, so they must exist
-first; jointfit and posterior both consume the floor -- jointfit filters in distance space,
-posterior is the ABC posterior over theta).
+Only calibrate is a real prerequisite: the acceptance is analytic (score.accept), so jointfit and
+posterior do not wait on noisefloor, which is a ranking-precision diagnostic.
 """
 from __future__ import annotations
 
 import os
+import zlib
 from dataclasses import dataclass, field
 from typing import Dict, List
 
@@ -70,8 +70,10 @@ def reduce_scores(sim, item, ctx):
         if not curves or dle is None:
             continue
         d_dlc, xc = SC.score_dlc(curves, ctx["exp_dlc"], sd_floor_frac=ctx["sd_floor_frac"],
-                                 allowed_xc=ctx.get("allowed_xc"), k_smoothing=ctx.get("k_smoothing", 0))
-        d_dle = SC.score_dle(dle, ctx["exp_dle"])
+                                 allowed_xc=ctx.get("allowed_xc"), k_smoothing=ctx.get("k_smoothing", 0),
+                                 n_cells=ctx.get("n_cells", 0))
+        d_dle = SC.score_dle(dle, ctx["exp_dle"], sd_floor_frac=ctx["sd_floor_frac"],
+                             n_cells=ctx.get("n_cells", 0))
         out.append({"uid": sim.uid, "donor": donor, "d_dlc": float(d_dlc),
                     "d_dle": float(d_dle), "crosslinker": int(xc)})
     return out
@@ -112,10 +114,11 @@ class BehaviourStage(Stage):
         if not all(p in df.columns for p in ctx.changing):
             df = df.merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="inner")
         targets = [m for fam in M.KEY_METRICS_FAMILIES.values() for m in fam if m in df.columns]
-        seed = ctx.cfg.stage_seed(self.index)
+        seed = ctx.cfg.stage_seed(self.name)
         it = S.importance_table(df, ctx.changing, targets, ctx.cfg, seed=seed)
         it.to_csv(d / "importance_table.tsv", sep="\t", index=False)
         F.importance_panel(it, d / "importance_panels.pdf")
+        F.importance_heatmaps(it, d / "importance_heatmaps.pdf")
         F.main_effects(S.main_effects(df, ctx.changing, targets, seed=seed),
                        ctx.changing, targets, d / "main_effects.pdf")
         if ctx.cfg.explain and len(it):                       # opt-in SHAP + 2-way PDP deep-dives
@@ -150,7 +153,7 @@ class CalibrateStage(Stage):
             what=["dlc", "ecdf"], reduce_fn=reduce_scores,
             ctx={"donors": ctx.donors, "exp_dlc": ctx.exp_dlc, "exp_dle": ctx.exp_dle,
                  "sd_floor_frac": ctx.cfg.sd_floor_frac, "allowed_xc": ctx.cfg.allowed_xc,
-                 "k_smoothing": ctx.cfg.k_smoothing},
+                 "k_smoothing": ctx.cfg.k_smoothing, "n_cells": ctx.n_cells},
             n_threads=ctx.cfg.n_threads, desc="[calibrate]")
         n_drop = int(scores.attrs.get("n_failed", 0))   # sims that failed to load
         # Attach each sim's input design parameters (the θ that varies across the batch) so every
@@ -165,9 +168,33 @@ class CalibrateStage(Stage):
                 d / f"dle_scores_{donor}.tsv", sep="\t", index=False)
             best[donor] = (float(g["d_dlc"].min()), float(g["d_dle"].min()))
             self._overlay(ctx, d, donor, g)
+            self._fit_sensitivity(ctx, d, donor, g)
         b0 = best[ctx.donors[0]]
         return StageResult(f"{len(scores)} scores · best DLC={b0[0]:.3f} DLE={b0[1]:.3f}",
                            {"best_dlc": b0[0], "best_dle": b0[1], "n_dropped": n_drop})
+
+    def _fit_sensitivity(self, ctx, d, donor, g):
+        """The sensitivity OF THE FIT: the behaviour stage asks which parameters move the model's
+        observables, this asks which ones move the distance to WT -- and, because both channels
+        are scored on the same θ, whether they want the SAME θ. A parameter that improves one
+        distance while worsening the other is the whole reason a joint fit can fail, and no
+        per-channel posterior can show it.
+
+        Scored on log10(distance): both distances span decades across a QMC design, so a forest
+        on the raw scale would spend its splits separating bad fits from catastrophic ones
+        instead of resolving the good ones.
+        """
+        if not ctx.changing:
+            return
+        fit = g.copy()
+        for c in ("d_dlc", "d_dle"):
+            fit[f"log_{c}"] = np.log10(fit[c].clip(lower=1e-6))
+        it = S.importance_table(fit, ctx.changing, ["log_d_dlc", "log_d_dle"], ctx.cfg,
+                                seed=ctx.cfg.stage_seed(self.name))
+        if not len(it):
+            return
+        it.to_csv(d / f"fit_sensitivity_{donor}.tsv", sep="\t", index=False)
+        F.distance_sensitivity(it, d / f"fit_sensitivity_{donor}.pdf")
 
     def _overlay(self, ctx, d, donor, g):
         top_n = int(ctx.cfg.top_n)
@@ -201,90 +228,98 @@ class CalibrateStage(Stage):
 
 
 # --------------------------------------------------------------------------- #
-# S3 — noise floor (bootstrap lower bound; the re-run floor is a separate plan/reduce)
+# S3 — noisefloor (diagnostic only: it gates nothing)
 # --------------------------------------------------------------------------- #
 
 class NoiseFloorStage(Stage):
+    """S3 — how finely can these fits be ranked?
+
+    Re-roll a fit's cells and re-score it: the same theta lands on a spread of width Delta, the
+    median over the top-k. Two sims closer than Delta cannot be told apart, so a top-k spanning
+    less than Delta is a tie, and reporting "the" best theta is reporting the luckiest roll.
+
+    Diagnostic only. The acceptance is score.accept (analytic chi^2), so nothing downstream waits
+    on this stage.
+    """
     name = "noisefloor"
 
     def requires(self, ctx):
         return [f"calibrate/dlc_scores_{ctx.donors[0]}.tsv"]
 
     def produces(self, ctx):
-        return [f"{self.name}/noise_floor.tsv", f"{self.name}/floor.tsv"]
+        return [f"{self.name}/noise_floor.tsv"]
 
     def run(self, ctx):
-        top_k = int(ctx.cfg.nf_top_k)
-        n_boot = int(ctx.cfg.nf_n_boot)
+        top_k, n_boot = int(ctx.cfg.nf_top_k), int(ctx.cfg.nf_n_boot)
+        q = float(ctx.cfg.reroll_quantile)
         d = ctx.stage_dir(self.name)
         cal = ctx.out / "calibrate"
-        rng = np.random.default_rng(ctx.cfg.stage_seed(self.index))
-        q = float(ctx.cfg.noise_quantile)
-        rows = []
-        pools = {}           # objective -> list of bootstrap arrays over the top_k best fits
-        observed_best = {}   # objective -> smallest observed score (figure marker only)
-        for donor in ctx.donors:
-            dlc = pd.read_csv(cal / f"dlc_scores_{donor}.tsv", sep="\t", dtype={"uid": str})
-            dle = pd.read_csv(cal / f"dle_scores_{donor}.tsv", sep="\t", dtype={"uid": str})
-            for _, r in dlc.nsmallest(top_k, "d_dlc").iterrows():
-                b = self._boot_dlc(ctx, donor, r["uid"], int(r["crosslinker"]), n_boot, rng)
-                if b is not None:
-                    rows.append({"donor": donor, "objective": "DLC", "uid": r["uid"],
-                                 "score_observed": float(r["d_dlc"]), **_band(b)})
-                    pools.setdefault("DLC", []).append(b)
-                    observed_best["DLC"] = min(observed_best.get("DLC", np.inf), float(r["d_dlc"]))
-            for _, r in dle.nsmallest(top_k, "d_dle").iterrows():
-                b = self._boot_dle(ctx, donor, r["uid"], n_boot, rng)
-                if b is not None:
-                    rows.append({"donor": donor, "objective": "DLE", "uid": r["uid"],
-                                 "score_observed": float(r["d_dle"]), **_band(b)})
-                    pools.setdefault("DLE", []).append(b)
-                    observed_best["DLE"] = min(observed_best.get("DLE", np.inf), float(r["d_dle"]))
-        pd.DataFrame(rows).to_csv(d / "noise_floor.tsv", sep="\t", index=False)
-        # The floor is the q-quantile of the POOLED bootstrap of the top_k best fits, so nf_top_k
-        # genuinely sets how many good fits define the noise band: more fits -> broader pool ->
-        # higher (more lenient) floor. ONE value feeds both the figure and the jointfit box (floor.tsv).
-        panels, floors, nsamp = {}, {}, {}
-        for obj, arrs in pools.items():
-            pool = np.concatenate(arrs)
-            floors[obj] = float(np.quantile(pool, q))
-            nsamp[obj] = int(pool.size)
-            panels[obj] = {"samples": pool, "observed": observed_best[obj], "floor": floors[obj]}
-        F.noise_floor(panels, d / "noise_floor.pdf", quantile=q)
-        pd.DataFrame([{"objective": o, "floor": floors[o], "quantile": q,
-                       "n_fits": len(pools[o]), "n_samples": nsamp[o]} for o in floors],
-                     columns=["objective", "floor", "quantile", "n_fits", "n_samples"]
-                     ).to_csv(d / "floor.tsv", sep="\t", index=False)
-        return StageResult("floors (q%d, top_k=%d): " % (int(q * 100), top_k)
-                           + " ".join(f"{k}={v:.3f}" for k, v in floors.items()),
-                           {f"floor_{k.lower()}": v for k, v in floors.items()})
 
-    def _boot_dlc(self, ctx, donor, uid, xc, n_boot, rng):
+        rows, delta, panels = [], {}, {}
+        for donor in ctx.donors:
+            for obj, f in (("DLC", "dlc"), ("DLE", "dle")):
+                tab = pd.read_csv(cal / f"{f}_scores_{donor}.tsv", sep="\t", dtype={"uid": str})
+                fits = []
+                for _, r in tab.nsmallest(top_k, f"d_{f}").iterrows():   # returned sorted
+                    rng = self._fit_rng(ctx, obj, r["uid"])
+                    b = (self._reroll_dlc(ctx, donor, r["uid"], int(r["crosslinker"]), n_boot, rng)
+                         if obj == "DLC" else self._reroll_dle(ctx, donor, r["uid"], n_boot, rng))
+                    if b is None:
+                        continue
+                    lo, hi = (float(x) for x in np.quantile(b, [1.0 - q, q]))
+                    rows.append({"donor": donor, "objective": obj, "uid": r["uid"],
+                                 "score_observed": float(r[f"d_{f}"]), "reroll_q05": lo,
+                                 "reroll_q95": hi, "reroll_median": float(np.median(b)),
+                                 "delta": hi - lo, "n_boot": int(b.size)})
+                    fits.append({"observed": float(r[f"d_{f}"]), "q05": lo, "q95": hi})
+                if fits:
+                    panels.setdefault(obj, []).extend(fits)
+                    # median over the top-k, not the best fit's own: a single fit's width is one
+                    # noisy draw (on X1 the best DLE fit had the narrowest of all twenty, 2x under
+                    # the median). Delta gates nothing, so its mild top_k dependence is honest --
+                    # it answers "are THESE k tied?".
+                    delta[obj] = float(np.median([f["q95"] - f["q05"] for f in fits]))
+        pd.DataFrame(rows).to_csv(d / "noise_floor.tsv", sep="\t", index=False)
+        accept = {"DLC": SC.accept(ctx.exp_dlc, quantile=ctx.cfg.accept_quantile),
+                  "DLE": SC.accept(ctx.exp_dle, quantile=ctx.cfg.accept_quantile)}
+        F.noise_floor(panels, delta, accept, d / "noise_floor.pdf")
+        return StageResult(" · ".join(f"{o}: Δ={v:.3g} (top-{top_k} spread "
+                                      f"{max(f['observed'] for f in panels[o]) - min(f['observed'] for f in panels[o]):.3g})"
+                                      for o, v in delta.items()),
+                           {f"delta_{o.lower()}": v for o, v in delta.items()})
+
+    def _fit_rng(self, ctx, obj, uid):
+        """One RNG per fit, so its re-rolls do not depend on how many other fits ran first."""
+        return np.random.default_rng([int(ctx.cfg.stage_seed(self.name)),
+                                      int(zlib.crc32(f"{obj}:{uid}".encode()))])
+
+    def _reroll_dlc(self, ctx, donor, uid, xc, n_boot, rng):
         sim = _load(ctx, uid, ["dlc_raw"], donor)
         mat = (sim.dlc_raw or {}).get(donor)
         if mat is None or getattr(mat, "ndim", 0) != 2:
             return None
         n = mat.shape[0]
+        if ctx.n_cells and n != int(ctx.n_cells):
+            raise ValueError(f"{uid}: dlc_raw has {n} cells, batch declares n_cells={ctx.n_cells}; "
+                             f"aggregate divides by n_cells, so the re-rolls would be off-scale")
         P = mat.astype(np.float32)
         if xc > 1:
             P /= np.float32(xc); np.minimum(P, np.float32(1.0), out=P)
         W = rng.multinomial(n, np.full(n, 1.0 / n), size=int(n_boot)).astype(np.float32)
-        curves = (W @ P) / np.float32(n)
-        return np.array([SC.score_dlc_curve(curves[i], ctx.exp_dlc, sd_floor_frac=ctx.cfg.sd_floor_frac,
-                                            k_smoothing=ctx.cfg.k_smoothing)
+        curves = (W @ P) / np.float32(n)               # identical to utils.apply_crosslink
+        return np.array([SC.chi2_curve(curves[i], ctx.exp_dlc, sd_floor_frac=ctx.cfg.sd_floor_frac,
+                                       k_smoothing=ctx.cfg.k_smoothing, n_cells=ctx.n_cells)
                          for i in range(curves.shape[0])])
 
-    def _boot_dle(self, ctx, donor, uid, n_boot, rng):
+    def _reroll_dle(self, ctx, donor, uid, n_boot, rng):
         sim = _load(ctx, uid, ["ecdf"], donor)
         curve = (sim.ecdf or {}).get(f"{donor}_t_recombination")
         if curve is None:
             return None
         curve = np.asarray(curve, float)
         n = int(ctx.n_cells)
-        # The recomb ECDF is a per-cell CDF (<= 1 recombination per cell). Rebuild the
-        # per-cell recombination timepoints from its increments, pad with the cells that
-        # never recombine (plateau < 1), then bootstrap at the CELL level: resample n
-        # cells and recompute the ECDF. Captures the cell-level sampling noise.
+        # per-cell recombination times from the ECDF's increments, padded with the cells that never
+        # recombine (plateau < 1), then resampled: that is a re-run of the same theta
         rec_t = np.repeat(np.arange(curve.size),
                           np.clip(np.rint(np.diff(np.concatenate([[0.0], curve])) * n).astype(int), 0, None))
         if rec_t.size == 0:
@@ -295,14 +330,9 @@ class NoiseFloorStage(Stage):
             samp = rng.choice(pool, size=n, replace=True)
             rec = samp[samp >= 0]
             new = np.cumsum(np.bincount(rec, minlength=curve.size)[:curve.size]) / float(n)
-            vals.append(SC.score_dle(new, ctx.exp_dle))
+            vals.append(SC.score_dle(new, ctx.exp_dle, sd_floor_frac=ctx.cfg.sd_floor_frac,
+                                     n_cells=n))
         return np.array(vals)
-
-
-def _band(scores):
-    return {"n_boot": int(scores.size), "boot_median": float(np.median(scores)),
-            "boot_q05": float(np.quantile(scores, 0.05)), "boot_q95": float(np.quantile(scores, 0.95)),
-            "boot_std": float(np.std(scores))}
 
 
 # --------------------------------------------------------------------------- #
@@ -313,15 +343,15 @@ class JointFitStage(Stage):
     name = "jointfit"
 
     def requires(self, ctx):
-        return [f"calibrate/dlc_scores_{ctx.donors[0]}.tsv", "noisefloor/floor.tsv"]
+        return [f"calibrate/dlc_scores_{ctx.donors[0]}.tsv"]
 
     def produces(self, ctx):
         return [f"{self.name}/pareto_{x}.tsv" for x in ctx.donors]
 
     def run(self, ctx):
         d = ctx.stage_dir(self.name)
-        fl = pd.read_csv(ctx.out / "noisefloor" / "floor.tsv", sep="\t").set_index("objective")["floor"]
-        f_dlc, f_dle = float(fl.get("DLC", np.nan)), float(fl.get("DLE", np.nan))
+        q = float(ctx.cfg.accept_quantile)
+        f_dlc, f_dle = SC.accept(ctx.exp_dlc, quantile=q), SC.accept(ctx.exp_dle, quantile=q)
         r = float(ctx.cfg.good_radius)
         n_box_total, n_good_total = 0, 0
         for donor in ctx.donors:
@@ -331,23 +361,21 @@ class JointFitStage(Stage):
             m = dlc.merge(dle, on="uid")
             m["is_pareto"] = pareto_mask_minimize(m, "d_dlc", "d_dle")
             m["in_box"] = (m["d_dlc"] <= f_dlc) & (m["d_dle"] <= f_dle)
-            # 'good simulations' region: a ball around a perfect joint fit, in noise-floor units --
-            # good on BOTH without needing to be within the noise. d_ideal is the Euclidean distance
-            # to the ideal (0,0); in_good = within radius r (presentation only; the box stays the
-            # acceptance). r >= sqrt(2) keeps the noise-floor box inside the ball.
+            # Tolerant ball around a perfect joint fit, each channel in units of its own
+            # acceptance. Illustrative only: the box stays the rule.
             m["d_ideal"] = np.sqrt((m["d_dlc"] / f_dlc) ** 2 + (m["d_dle"] / f_dle) ** 2)
             m["in_good"] = m["d_ideal"] <= r
             m.to_csv(d / f"pareto_{donor}.tsv", sep="\t", index=False)
             F.pareto(m, f_dlc, f_dle, d / f"pareto_{donor}.pdf")
             F.good_region(m, f_dlc, f_dle, r, d / f"good_region_{donor}.pdf")
-            # The DLC-vs-DLE parameter-preference figure lives in the posterior stage (the
-            # principled, floor-based version); jointfit stays purely in distance space.
+            # The DLC-vs-DLE parameter-preference figure lives in the posterior stage; jointfit
+            # stays purely in chi^2 space.
             n_box_total += int(m["in_box"].sum())
             n_good_total += int(m["in_good"].sum())
-        return StageResult(f"Pareto fronts written · {n_box_total} within both floors · "
-                           f"{n_good_total} in the good region (r={r:g})",
-                           {"n_jointly_acceptable": n_box_total, "n_good": n_good_total,
-                            "good_radius": r, "floor_dlc": f_dlc, "floor_dle": f_dle})
+        return StageResult(f"Pareto fronts written · {n_box_total} compatible with both · "
+                           f"{n_good_total} in the tolerant ball (r={r:g})",
+                           {"n_compatible_both": n_box_total, "n_good": n_good_total,
+                            "good_radius": r, "accept_dlc": f_dlc, "accept_dle": f_dle})
 
 
 # --------------------------------------------------------------------------- #
@@ -355,7 +383,8 @@ class JointFitStage(Stage):
 # --------------------------------------------------------------------------- #
 
 POSTERIOR_COLS = ["param", "prior_levels", "n_accept", "post_mode",
-                  "post_median", "post_q10", "post_q90", "norm_entropy"]
+                  "post_median", "post_q10", "post_q90", "norm_entropy",
+                  "null_q05", "null_med", "z", "constrained"]
 
 
 def _concordance(ent, spec, params):
@@ -383,16 +412,25 @@ def _norm_pos(p, v, logp, lo, hi):
     return float(S.to_unit_scale(v, p, logp, lo, hi))
 
 
-def _emit_posterior(ctx, d, tag, donor, accepted, grids, logp, lo, hi, seed):
+def _emit_posterior(ctx, d, tag, donor, accepted, logp, lo, hi, seed):
     """One ABC posterior for a given acceptance set: write the raw accepted sample (corner-plot
-    fodder), and -- if non-empty -- the per-parameter posterior table (mode/median/q10/q90 +
-    entropy) and the identifiability figure (marginal entropy + its own covariance PCA /
-    sloppy-spectrum). Returns the abc_entropy table, or None for an empty set."""
+    fodder), and -- if the set is large enough to support one -- the per-parameter posterior table
+    (mode/median/q10/q90 + entropy vs its null) and the identifiability figure. Returns the
+    abc_entropy table, or None when no posterior is measurable.
+
+    An acceptance set below cfg.min_accept_entropy gets its sample written and nothing else. The
+    entropy of a handful of draws is not a weak measurement, it is not a measurement: at n=3 the
+    statistic can only take three values, so every parameter necessarily lands on its null's min
+    or max and the resulting figure is a picture of the sample size. Reporting the count and
+    stopping is the honest move, and the count is itself the finding.
+    """
     accepted.to_csv(d / f"accepted_{tag}_{donor}.tsv", sep="\t", index=False)
-    if len(accepted) == 0:                                  # honest: empty set -> no posterior
+    n = int(len(accepted))
+    if n < int(ctx.cfg.min_accept_entropy):
         pd.DataFrame(columns=POSTERIOR_COLS).to_csv(d / f"posterior_{tag}_{donor}.tsv", sep="\t", index=False)
         return None
-    ent = S.abc_entropy(accepted, grids, ctx.changing)
+    ent = S.abc_entropy(accepted, ctx.df_params, ctx.changing,
+                        n_null=int(ctx.cfg.n_entropy_null), seed=seed)
     spec = S.sloppy_spectrum(accepted, ctx.changing, logp, lo, hi, seed=seed)  # PCA of THIS ensemble
     ent.to_csv(d / f"posterior_{tag}_{donor}.tsv", sep="\t", index=False)
     F.identifiability(ent, spec, d / f"identifiability_{tag}_{donor}.pdf",
@@ -402,19 +440,27 @@ def _emit_posterior(ctx, d, tag, donor, accepted, grids, logp, lo, hi, seed):
 
 class PosteriorStage(Stage):
     """S5 — ABC posteriors over the design parameters. DLC and DLE are DIFFERENT experiments, so
-    each gets its OWN posterior (accepted = sims under that channel's measured noise floor); a
-    third 'joint' posterior accepts only sims under BOTH floors (the jointfit box) and is expected
-    to be small or empty when few sims fit both -- which is itself the finding. Per posterior, per
-    parameter: mode (value most likely to fit) / median / q10-q90 (spread) / normalised entropy
-    (0 = pinned by the data, 1 = left free), plus that ensemble's covariance PCA (sloppy-spectrum)
-    for the constrained-COMBINATION view the marginals miss. accepted_*.tsv is the raw posterior
-    sample. dlc_vs_dle_preference is the headline: do the two experiments pull θ the same way?"""
+    each gets its OWN posterior (accepted = sims under that channel's acceptance); a third 'joint'
+    posterior accepts only sims under BOTH (the jointfit box) and is expected to be small or empty
+    when few sims fit both -- which is itself the finding, and is reported as a count rather than
+    dressed up as a posterior. Per posterior, per parameter: mode (value most likely to fit) /
+    median / q10-q90 (spread) / normalised entropy WITH its finite-sample null and z-score (z<=-3
+    = pinned by the data), plus that ensemble's covariance PCA (sloppy-spectrum) for the
+    constrained-COMBINATION view the marginals miss. accepted_*.tsv is the raw posterior sample.
+
+    dlc_vs_dle_preference asks whether the two experiments pull θ the same way, and is only drawn
+    when BOTH posteriors are measurable. Read it next to calibrate/fit_sensitivity, which asks the
+    same question of every sim rather than of the accepted ones: a posterior median over a small
+    accepted set is a fragile statistic (on X1's 26 DLE-accepted sims the marginal median of
+    r_dext was 0.5 while the actual best fit sat at 0.09), so where the two disagree, trust the
+    one built on the whole design.
+    """
     name = "posterior"
 
     _TAGS = ("dlc", "dle", "joint")
 
     def requires(self, ctx):
-        return [f"calibrate/dlc_scores_{ctx.donors[0]}.tsv", "noisefloor/floor.tsv"]
+        return [f"calibrate/dlc_scores_{ctx.donors[0]}.tsv"]
 
     def produces(self, ctx):
         return [f"{self.name}/posterior_{t}_{x}.tsv" for x in ctx.donors for t in self._TAGS]
@@ -424,13 +470,12 @@ class PosteriorStage(Stage):
             raise ValueError("posterior needs >=1 varying design parameter")
         d = ctx.stage_dir(self.name)
         cal = ctx.out / "calibrate"
-        fl = pd.read_csv(ctx.out / "noisefloor" / "floor.tsv", sep="\t").set_index("objective")["floor"]
-        f_dlc, f_dle = float(fl.get("DLC", np.nan)), float(fl.get("DLE", np.nan))
-        grids = {p: sorted(ctx.df_params[p].dropna().unique().tolist()) for p in ctx.changing}
+        q = float(ctx.cfg.accept_quantile)
+        f_dlc, f_dle = SC.accept(ctx.exp_dlc, quantile=q), SC.accept(ctx.exp_dle, quantile=q)
         logp = set(getattr(utils, "LOG_PARAMS", set()))
         lo = {p: float(ctx.df_params[p].min()) for p in ctx.changing}
         hi = {p: float(ctx.df_params[p].max()) for p in ctx.changing}
-        seed = ctx.cfg.stage_seed(self.index)
+        seed = ctx.cfg.stage_seed(self.name)
         summary = {}
         for donor in ctx.donors:
             dlc = pd.read_csv(cal / f"dlc_scores_{donor}.tsv", sep="\t", dtype={"uid": str})[["uid", "d_dlc"]]
@@ -444,9 +489,8 @@ class PosteriorStage(Stage):
                 acc = m[masks[tag]].reset_index(drop=True)
                 key = f"{donor}:{tag}" if len(ctx.donors) > 1 else tag
                 summary[key] = int(len(acc))
-                ents[tag] = _emit_posterior(ctx, d, tag, donor, acc, grids, logp, lo, hi, seed)
-            # the headline: do the two SEPARATE experiments prefer the same parameters? (ABC, floor-
-            # based -- the principled version of the jointfit top-k preference slopegraph)
+                ents[tag] = _emit_posterior(ctx, d, tag, donor, acc, logp, lo, hi, seed)
+            # do the two SEPARATE experiments prefer the same parameters?
             if ents["dlc"] is not None and ents["dle"] is not None:
                 md = ents["dlc"].set_index("param")["post_median"]
                 me = ents["dle"].set_index("param")["post_median"]
@@ -459,7 +503,10 @@ class PosteriorStage(Stage):
                 rows.sort(key=lambda r: r["gap"], reverse=True)
                 F.preferences_slopegraph(rows, d / f"dlc_vs_dle_preference_{donor}.pdf",
                                          top_k=len(ctx.changing))
-        return StageResult("ABC accepted — " + " · ".join(f"{k}:{v}" for k, v in summary.items()),
+        thin = [k for k, v in summary.items() if v < int(ctx.cfg.min_accept_entropy)]
+        note = (f"  ·  no entropy for {', '.join(thin)} (< {ctx.cfg.min_accept_entropy} accepted)"
+                if thin else "")
+        return StageResult("ABC accepted — " + " · ".join(f"{k}:{v}" for k, v in summary.items()) + note,
                            {f"n_accept_{k}": v for k, v in summary.items()})
 
 

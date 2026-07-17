@@ -8,10 +8,14 @@ return tidy data (arrays / DataFrames); figures.py turns them into the paper fig
   main_effects     (S1) model-free marginal E[Y | parameter level] + bootstrap band. Under the
                         independent QMC design the marginal IS the causal main effect.
   importance_table (S1) signed Spearman rho (direction) + RF permutation importance (total
-                        dependence incl. interactions) per (parameter, metric), each gated by a
+                        dependence incl. interactions) per (parameter, target), each gated by a
                         cross-validated R^2 (cfg.trust_cv_r2). high-RF / low-|rho| = interaction.
-  abc_entropy      (S5) per-parameter marginal normalised entropy on the accepted ensemble
-                        (0 = the data pins it, ~1 = the data leaves it free).
+                        Used twice: on the model's observables (what the model DOES) and on the
+                        two distances (what drives the FIT -- and whether the two experiments
+                        pull the same parameter in opposite directions).
+  abc_entropy      (S5) per-parameter marginal normalised entropy on the accepted ensemble,
+                        AGAINST ITS FINITE-SAMPLE NULL. The raw entropy is unreadable on its
+                        own (see the function); the z-score against the null is the number.
   sloppy_spectrum  (S5) PCA eigenspectrum of the accepted ensemble in the (log-)cube: small
                         eigenvalues = stiff (constrained) combinations, large = sloppy (free),
                         with bootstrap CIs and the condition number.
@@ -134,26 +138,65 @@ def importance_table(df: pd.DataFrame, params: Sequence[str], targets: Sequence[
 # S5 — identifiability (two independent diagnostics that should agree)
 # --------------------------------------------------------------------------- #
 
-def abc_entropy(accepted: pd.DataFrame, prior_grids: Mapping[str, Sequence[float]],
-                params: Sequence[str]) -> pd.DataFrame:
-    """Per-parameter marginal posterior summary + normalised entropy on the accepted ensemble.
-    norm_entropy: 0 = fully constrained (stiff), ~1 = uniform over the prior (sloppy)."""
+def _norm_entropy(values: np.ndarray, n_levels: int) -> float:
+    """Plug-in Shannon entropy of a marginal over grid levels, divided by log(n_levels)."""
+    frac = pd.Series(values).value_counts()
+    frac = frac / frac.sum()
+    H = float(-(frac * np.log(frac)).sum())
+    Hmax = float(np.log(n_levels)) if n_levels > 1 else 1.0
+    return (H / Hmax) if Hmax > 0 else float("nan")
+
+
+def abc_entropy(accepted: pd.DataFrame, prior: pd.DataFrame, params: Sequence[str],
+                *, n_null: int = 400, seed: int = 0) -> pd.DataFrame:
+    """Per-parameter marginal posterior summary + normalised entropy, WITH THE NULL BAND that
+    makes the entropy readable at all.
+
+    norm_entropy = H(accepted) / log(n_levels), so 1 = uniform over the prior. Its ceiling is
+    only reached in the limit of infinitely many accepted sims: the plug-in estimator is biased
+    DOWN by roughly (k-1)/2n even when the data constrain nothing, so a number below 1 on its
+    own says nothing at all. At n=180 accepted over 21 levels a parameter drawn purely at
+    random still scores ~0.98 -- which is why a fixed threshold (0.5, say) is not merely
+    arbitrary but UNREACHABLE, and calls every parameter free no matter what the data did.
+
+    The honest reference is the null: draw the SAME NUMBER of sims at random from `prior` (the
+    batch's own design, so the prior's real sampling distribution is used rather than assumed
+    uniform) and re-measure the entropy. We report
+
+      null_q05 / null_med   what an unconstrained parameter scores at this n and this n_levels
+      z                     (observed - null mean) / null sd
+
+    z is the number to read, and it is comparable across parameters with different level counts
+    (which the raw entropy is not). z <= -3 means the data really do pin this parameter.
+
+    The caller is responsible for not asking below cfg.min_accept_entropy: with fewer than ~2
+    draws per level the statistic is set by which levels happened to be drawn, not by the
+    posterior's shape.
+    """
+    rng = np.random.default_rng(int(seed))
     rows = []
     n_accept = int(len(accepted))
     for p in params:
-        prior = list(prior_grids[p])
+        pool = prior[p].to_numpy(dtype=float)
+        n_levels = int(pd.Series(pool).nunique())
         post = accepted[p].to_numpy(dtype=float)
         vc = pd.Series(post).value_counts()               # over the prior grid levels
-        frac = vc / vc.sum()
-        H = float(-(frac * np.log(frac)).sum())
-        Hmax = float(np.log(len(prior))) if len(prior) > 1 else 1.0
-        rows.append({"param": p, "prior_levels": len(prior), "n_accept": n_accept,
+        obs = _norm_entropy(post, n_levels)
+        null = np.array([_norm_entropy(rng.choice(pool, size=n_accept, replace=False), n_levels)
+                         for _ in range(int(n_null))])
+        sd = float(null.std())
+        z = (obs - float(null.mean())) / sd if sd > 1e-12 else np.nan
+        rows.append({"param": p, "prior_levels": n_levels, "n_accept": n_accept,
                      "post_mode": float(vc.idxmax()),       # most-accepted grid level = most likely value
                      "post_median": float(np.median(post)),
                      "post_q10": float(np.quantile(post, 0.10)),
                      "post_q90": float(np.quantile(post, 0.90)),
-                     "norm_entropy": (H / Hmax) if Hmax > 0 else np.nan})
-    return pd.DataFrame(rows).sort_values("norm_entropy").reset_index(drop=True)
+                     "norm_entropy": obs,
+                     "null_q05": float(np.quantile(null, 0.05)),
+                     "null_med": float(np.median(null)),
+                     "z": float(z),
+                     "constrained": bool(np.isfinite(z) and z <= -3.0)})
+    return pd.DataFrame(rows).sort_values("z").reset_index(drop=True)
 
 
 def sloppy_spectrum(accepted: pd.DataFrame, params: Sequence[str],
