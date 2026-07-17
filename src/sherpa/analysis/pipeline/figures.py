@@ -10,10 +10,23 @@ to the exact path given (PDF for the manuscript, PNG for slides) -- one file, no
   importance_heatmaps  (S1) the same numbers as a rho | importance | trust matrix (reads down a
                             column, where importance_panel reads across a row -- both are kept)
   distance_sensitivity (S2) what drives the FIT + which parameter the two experiments fight over
-  noise_floor          (S3) each top-k fit re-run and re-scored; the tied region, best + Δ
+  noise_floor          (S3) each top-k fit re-run and re-scored: the RESOLUTION limit Δ on ranking
+                            the best fits. Purely a ranking-precision diagnostic -- no acceptance
+                            line, nothing is accepted or rejected here (that is calibration's job).
   bestfit_overlay      (S3) top-N simulated curves vs the WT curve (+ its error band)
-  pareto               (S4) DLC-vs-DLE chi^2 scatter, the two acceptance lines, the overlap count
-  identifiability      (S5) per-parameter entropy z vs its null + the sloppy eigen-spectrum
+  pareto               (S4) DLC-vs-DLE chi^2 scatter, the per-channel + joint acceptance, overlap
+  joint_region         (S4) the good-fit corner: the per-channel box AND the calibrated joint chi^2
+                            region (d_dlc+d_dle <= chi2_{n_dlc+n_dle}); a correct model sits at
+                            (n_dlc, n_dle), not the origin
+  identifiability      (S5) MARGINALS: per-parameter prior->posterior shrinkage (what the data
+                            learned) + prior-vs-posterior overlays for the pinned parameters
+  sloppy_spectrum      (S5) COMBINATIONS: the accepted-ensemble PCA -- scree vs the prior baseline,
+                            the loadings heatmap (which combination is pinned), and the projection
+
+Calibration and uncertainty are kept in SEPARATE figures on purpose. chi^2 (+ its threshold,
+the Pareto, the joint region, the best fits) answers "does the model reproduce the data?"; the
+noise floor answers only "can two best fits be told apart?" and the identifiability pair answers
+"what did the fit leave constrained?". The noise floor never carries an acceptance line.
 
 ENCODING RULE (learned the hard way, see importance_panel): reach for a length scale before a
 colour scale. Every quantity here is concentrated -- one driver takes most of the importance,
@@ -35,6 +48,7 @@ import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 
 from sherpa.analysis.pipeline.metrics import pretty_label
+from sherpa.analysis.pipeline.sensitivity import to_unit_scale  # the one log/linear normaliser (display use)
 
 # one place for every colour + style choice
 PALETTE = {"dlc": "#2c7fb8", "dle": "#c0392b", "wt": "#1a1a1a", "good": "#e67e22",
@@ -253,36 +267,57 @@ def distance_sensitivity(imp: pd.DataFrame, path, *, labels=("DLC", "DLE")) -> P
 # S2
 # --------------------------------------------------------------------------- #
 
-def noise_floor(panels: Mapping[str, Sequence[dict]], delta: Mapping[str, float],
-                accept: Mapping[str, float], path) -> Path:
-    """How finely can these fits be ranked? One row per top-k fit, best at the top: the bar is that
-    same θ re-run and re-scored, the dot is the score we observed. Bars overlapping = tied."""
+def noise_floor(panels: Mapping[str, Sequence[dict]], delta: Mapping[str, float], path) -> Path:
+    """RESOLUTION only -- how finely can the best fits be ranked, NOT which fits pass. One row per
+    top-k fit (best at the top): the bar is that same θ re-run and re-scored (its q05-q95 spread),
+    the dot is the χ² we happened to observe. The grey band is the whole top-k observed span -- the
+    difference we would have to resolve to name a single winner. When one re-run (Δ) is as wide as
+    that entire span, the fits are statistically tied and 'the best θ' is just the luckiest roll.
+
+    This figure has NO acceptance line and shades nothing as accepted: it gates nothing. Whether a
+    sim reproduces the data is decided elsewhere (χ², the Pareto, the joint region); here we only
+    ask whether two good fits can be told apart. The x-axis is cropped to the best-fit window for
+    that reason -- the acceptance threshold is off-scale to the right and deliberately absent.
+    """
     apply_style()
     chans = list(panels)
     fig, axes = plt.subplots(1, len(chans), squeeze=False,
-                             figsize=(4.2 * len(chans), 0.9 + 0.18 * max(len(v) for v in panels.values())))
+                             figsize=(4.2 * len(chans), 1.1 + 0.18 * max(len(v) for v in panels.values())))
     for ax, ch in zip(axes[0], chans):
         fits = list(panels[ch])
         col = PALETTE["dlc"] if ch.upper().startswith("DLC") else PALETTE["dle"]
-        ax.axvspan(0, accept[ch], color=PALETTE["accept"], alpha=0.13, zorder=0)
-        ax.axvline(accept[ch], color=PALETTE["accept"], ls="--", lw=1.4, zorder=2)
+        obs = [f["observed"] for f in fits]
+        lo_obs, hi_obs = min(obs), max(obs)
+        # the span we are trying to resolve, and Δ = the width of a single re-run, drawn to scale
+        ax.axvspan(lo_obs, hi_obs, color=PALETTE["muted"], alpha=0.28, zorder=0)
         for i, f in enumerate(fits):
             ax.plot([f["q05"], f["q95"]], [i, i], color=col, lw=3.0, alpha=0.5,
                     solid_capstyle="butt", zorder=3)
             ax.plot([f["observed"]], [i], "o", ms=4.0, color="k", zorder=4,
                     markeredgecolor="white", markeredgewidth=0.4)
+        y_scale = len(fits) + 0.4                              # Δ reference bar just below the last row
+        ax.plot([lo_obs, lo_obs + delta[ch]], [y_scale, y_scale], color="0.25", lw=2.4,
+                solid_capstyle="butt", zorder=5, clip_on=False)
+        ax.annotate(f"Δ = {delta[ch]:.3g} = re-run scatter (q05–q95, median of {len(fits)})",
+                    xy=(lo_obs, y_scale), textcoords="offset points", xytext=(0, 4),
+                    fontsize=7, color="0.25")
         tied = max(f["q05"] for f in fits) <= min(f["q95"] for f in fits)
-        ax.set_yticks([]); ax.invert_yaxis(); ax.set_xlim(left=0)
+        ax.set_yticks([]); ax.set_ylim(len(fits) + 1.0, -0.8)  # inverted: best fit on top, room for the Δ bar
+        ax.set_xlim(0, 1.15 * max(f["q95"] for f in fits))
         ax.set_ylabel(f"the {len(fits)} best fits", fontsize=8)
-        ax.set_xlabel("χ² to WT", fontsize=8)
-        ax.set_title(f"{ch} — all {len(fits)} are tied" if tied else ch, fontsize=9)
-        ax.annotate(f"Δ = {delta[ch]:.3g}", xy=(0.97, 0.06), xycoords="axes fraction",
-                    ha="right", va="bottom", fontsize=7.5, color="0.3")
-    axes[0][0].plot([], [], color=PALETTE["dlc"], lw=3.0, alpha=0.5, label="same θ, re-run")
+        ax.set_xlabel("χ² to WT  (best-fit window; acceptance is off-scale →)", fontsize=8)
+        span = hi_obs - lo_obs
+        verdict = f"all {len(fits)} tied (span {span:.2g} < Δ {delta[ch]:.2g})" if tied else \
+                  f"span {span:.2g} vs Δ {delta[ch]:.2g}"
+        ax.set_title(f"{ch} — {verdict}", fontsize=9)
+    axes[0][0].plot([], [], color=PALETTE["dlc"], lw=3.0, alpha=0.5, label="same θ, re-run (q05–q95)")
     axes[0][0].plot([], [], "ko", ms=4.0, label="χ² observed")
-    axes[0][0].plot([], [], color=PALETTE["accept"], ls="--", lw=1.4, label="accepted (χ² of a correct model)")
+    axes[0][0].add_patch(plt.Rectangle((0, 0), 0, 0, color=PALETTE["muted"], alpha=0.28,
+                                       label="top-k observed span"))
     fig.legend(fontsize=7, loc="outside lower center", ncol=3, frameon=False)
-    fig.suptitle("Re-running the same θ moves its χ² by Δ. Closer than Δ = tied.", fontsize=9.5)
+    fig.suptitle("Ranking resolution of the best fits — re-running the same θ moves its χ² by Δ, "
+                 "so fits within Δ are tied\n(this is a precision limit, not an acceptance test — "
+                 "nothing is accepted or rejected here)", fontsize=9.5)
     return _save(fig, path)
 
 
@@ -371,9 +406,11 @@ def preferences_slopegraph(rows, path, *, top_k: int = 15, strong: float = 0.15)
 # S4 — the headline
 # --------------------------------------------------------------------------- #
 
-def pareto(df: pd.DataFrame, acc_dlc: float, acc_dle: float, path, *, radius: float = 2 ** 0.5) -> Path:
-    """DLC-vs-DLE chi^2 scatter: the Pareto front, the two acceptance lines, and the box where a
-    sim is compatible with BOTH experiments. That overlap count is the headline."""
+def pareto(df: pd.DataFrame, acc_dlc: float, acc_dle: float, acc_joint: float, path) -> Path:
+    """DLC-vs-DLE chi^2 scatter (the full landscape): the Pareto front, the two per-channel
+    acceptance lines, and the CALIBRATED joint line d_dlc + d_dle = chi2_{n_dlc+n_dle}. A sim
+    left of BOTH dashed lines passes each experiment on its own; a sim below the solid diagonal
+    is compatible with both AT ONCE (a real 95% joint test). The joint count is the headline."""
     apply_style()
     fig, ax = plt.subplots(figsize=(5.2, 4.6))
     ax.scatter(df["d_dlc"], df["d_dle"], s=6, color=PALETTE["muted"], alpha=0.45, label="all sims")
@@ -382,67 +419,81 @@ def pareto(df: pd.DataFrame, acc_dlc: float, acc_dle: float, path, *, radius: fl
         ax.plot(fr["d_dlc"], fr["d_dle"], "-o", color=PALETTE["dle"], ms=5, lw=1.4,
                 label=f"Pareto front (n={len(fr)})")
     n_box = int(((df["d_dlc"] <= acc_dlc) & (df["d_dle"] <= acc_dle)).sum())
+    n_joint = int(((df["d_dlc"] + df["d_dle"]) <= acc_joint).sum())
     ax.axvline(acc_dlc, color=PALETTE["dlc"], ls="--", lw=1, label=f"DLC accepted, χ² ≤ {acc_dlc:.2f}")
     ax.axhline(acc_dle, color=PALETTE["accept"], ls="--", lw=1, label=f"DLE accepted, χ² ≤ {acc_dle:.2f}")
-    ax.add_patch(plt.Rectangle((0, 0), acc_dlc, acc_dle, color=PALETTE["accept"], alpha=0.10))
+    xs = np.linspace(0.05, acc_joint - 0.05, 200)             # d_dlc + d_dle = acc_joint, a curve in log-log
+    ax.plot(xs, acc_joint - xs, "-", color=PALETTE["wt"], lw=1.4,
+            label=f"joint accepted, χ² sum ≤ {acc_joint:.2f}")
     ax.set_xscale("log"); ax.set_yscale("log")
     ax.set_xlabel("DLC χ² to WT"); ax.set_ylabel("DLE χ² to WT")
     ax.legend(loc="upper right", fontsize=7)
-    verdict = ("no θ is compatible with both" if n_box == 0
-               else f"{n_box} of {len(df)} θ are compatible with both")
+    verdict = ("no θ is compatible with both" if n_joint == 0
+               else f"{n_joint} of {len(df)} θ are jointly compatible (χ² sum)")
     ax.set_title(f"DLC vs DLE — {verdict}")
     return _save(fig, path)
 
 
-def good_region(df: pd.DataFrame, acc_dlc: float, acc_dle: float, radius: float, path) -> Path:
-    """Same scatter, each channel rescaled by its own acceptance so the two are comparable: 1 = the
-    threshold. The unit square is "compatible with both" (the rule); the quarter-disc is a tolerant
-    ball around a perfect joint fit (illustrative). Equal-aspect so the disc reads as a ball."""
+def joint_region(df: pd.DataFrame, acc_dlc: float, acc_dle: float, acc_joint: float,
+                 n_dlc: int, n_dle: int, path) -> Path:
+    """The good-fit corner in raw χ², with TWO statistically-defined regions and nothing arbitrary:
+
+      box       each channel below its own χ²_{n,0.95}. Passing this means each experiment,
+                taken on its own, cannot reject the model.
+      joint     d_dlc + d_dle ≤ χ²_{n_dlc+n_dle,0.95} (the solid diagonal). The two assays are
+                independent, so their χ² sum is χ²_{n_dlc+n_dle}: this is the calibrated "fits
+                BOTH at once" region, with a real 95% false-positive rate. It is the headline.
+
+    The box and the joint region are genuinely different: a θ can pass both channels separately
+    yet spend too much χ² combined (below the box's outer corner but above the diagonal), and a
+    θ excellent on one channel can sit inside the diagonal while just missing the other's line.
+
+    A correct model does NOT sit at the origin: with n independent timepoints its expected χ² is
+    n, so the target is the point (n_dlc, n_dle) -- marked. Fits scoring below it are landing
+    inside their own error bars (a good roll, or a mildly conservative σ), not overfitting to 0.
+    """
     apply_style()
-    r = float(radius)
-    x = df["d_dlc"].to_numpy(float) / acc_dlc
-    y = df["d_dle"].to_numpy(float) / acc_dle
-    in_box = (x <= 1) & (y <= 1)
-    in_good = (x ** 2 + y ** 2) <= r ** 2
-    r_note = " (≈√2)" if abs(r - 2.0 ** 0.5) < 0.05 else ""   # r >= √2 encloses the unit box
+    x = df["d_dlc"].to_numpy(float)
+    y = df["d_dle"].to_numpy(float)
+    in_box = (x <= acc_dlc) & (y <= acc_dle)
+    in_joint = (x + y) <= acc_joint
 
     fig, ax = plt.subplots(figsize=(5.8, 5.4))
-    # tolerant ball (quarter disc) + the acceptance box
-    ax.add_patch(mpatches.Wedge((0, 0), r, 0, 90, facecolor=PALETTE["good"], alpha=0.10, lw=0))
-    ax.add_patch(mpatches.Wedge((0, 0), r, 0, 90, fill=False, edgecolor=PALETTE["good"], ls="--", lw=1.4,
-                                label=f"good region  r={r:g}{r_note}  ·  n={int(in_good.sum())}"))
-    ax.add_patch(plt.Rectangle((0, 0), 1, 1, facecolor=PALETTE["accept"], alpha=0.16))
-    ax.add_patch(plt.Rectangle((0, 0), 1, 1, fill=False, edgecolor=PALETTE["accept"], ls="--", lw=1.4,
-                               label=f"compatible with both  ·  n={int(in_box.sum())}"))
+    # per-channel box (marginal reference) + the calibrated joint triangle (the rule)
+    ax.add_patch(plt.Rectangle((0, 0), acc_dlc, acc_dle, fill=False, edgecolor=PALETTE["dlc"],
+                               ls="--", lw=1.3, label=f"each channel ≤ 95%  ·  n={int(in_box.sum())}"))
+    ax.add_patch(mpatches.Polygon([(0, 0), (acc_joint, 0), (0, acc_joint)], closed=True,
+                                  facecolor=PALETTE["accept"], alpha=0.14, lw=0))
+    ax.plot([acc_joint, 0], [0, acc_joint], "-", color=PALETTE["accept"], lw=1.6,
+            label=f"joint χ² ≤ {acc_joint:.2f}  ·  n={int(in_joint.sum())}")
 
-    ax.scatter(x[~in_good], y[~in_good], s=8, color=PALETTE["muted"], alpha=0.4, label="all sims")
-    ax.scatter(x[in_good & ~in_box], y[in_good & ~in_box], s=22, color=PALETTE["good"],
-               edgecolor="white", lw=0.3, zorder=4)
-    if in_box.any():
-        ax.scatter(x[in_box], y[in_box], s=26, color=PALETTE["accept"], edgecolor="white", lw=0.3, zorder=5)
-
+    ax.scatter(x[~in_joint], y[~in_joint], s=8, color=PALETTE["muted"], alpha=0.4, label="all sims")
+    ax.scatter(x[in_joint], y[in_joint], s=26, color=PALETTE["accept"], edgecolor="white", lw=0.3,
+               zorder=5)
     if "is_pareto" in df.columns and bool(df["is_pareto"].any()):
-        fr = df[df["is_pareto"]].assign(nx=lambda t: t["d_dlc"] / acc_dlc,
-                                        ny=lambda t: t["d_dle"] / acc_dle).sort_values("nx")
-        ax.plot(fr["nx"], fr["ny"], "-o", color=PALETTE["dle"], ms=4, lw=1.4,
-                label=f"Pareto front  ·  n={len(fr)}", zorder=3)
+        fr = df[df["is_pareto"]].sort_values("d_dlc")
+        ax.plot(fr["d_dlc"], fr["d_dle"], "-o", color=PALETTE["dle"], ms=4, lw=1.4,
+                label=f"Pareto front  ·  n={len(fr)}", zorder=4)
 
-    ax.plot([0], [0], marker="*", color=PALETTE["wt"], ms=14, zorder=6)
-    ax.annotate("perfect fit", (0, 0), textcoords="offset points", xytext=(8, 6), fontsize=8)
+    ax.plot([n_dlc], [n_dle], marker="*", color=PALETTE["wt"], ms=13, zorder=6,
+            markeredgecolor="white", markeredgewidth=0.8)
+    ax.annotate(f"correct model\nE[χ²] = ({n_dlc}, {n_dle})", (n_dlc, n_dle),
+                textcoords="offset points", xytext=(12, 12), fontsize=7.5, color=PALETTE["wt"], zorder=7,
+                bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="none", alpha=0.75))
 
-    # zoom on the good-fit corner; flag the rest so the crop reads as intentional, not truncated
-    cap = max(1.4 * r, 3.0)
+    # zoom to hold the whole joint region; flag the rest so the crop reads as intentional
+    cap = 1.15 * acc_joint
     n_beyond = int(((x > cap) | (y > cap)).sum())
     if n_beyond:
         ax.annotate(f"+{n_beyond} of {len(x)} sims beyond these axes  →",
                     xy=(0.98, 0.02), xycoords="axes fraction", ha="right", va="bottom",
                     fontsize=7, color="0.45", style="italic")
     ax.set_xlim(0, cap); ax.set_ylim(0, cap); ax.set_aspect("equal")
-    ax.set_xlabel("DLC χ² / its acceptance"); ax.set_ylabel("DLE χ² / its acceptance")
+    ax.set_xlabel("DLC χ² to WT"); ax.set_ylabel("DLE χ² to WT")
     ax.grid(alpha=0.15)
     ax.legend(loc="upper right", fontsize=7.5, framealpha=0.9)
-    ax.set_title(f"Joint fit — {int(in_box.sum())} compatible with both · "
-                 f"{int(in_good.sum())} in the ball · {len(df)} sims", fontsize=10)
+    ax.set_title(f"Joint fit — {int(in_joint.sum())} of {len(df)} θ jointly compatible "
+                 f"(χ² sum ≤ {acc_joint:.1f})", fontsize=10)
     return _save(fig, path)
 
 
@@ -450,50 +501,173 @@ def good_region(df: pd.DataFrame, acc_dlc: float, acc_dle: float, radius: float,
 # S5
 # --------------------------------------------------------------------------- #
 
-def identifiability(entropy: pd.DataFrame, spectrum, path, *, concordance: float | None = None) -> Path:
-    """Two agreeing diagnostics: per-parameter marginal entropy READ AGAINST ITS NULL, and the
-    PCA eigen-spectrum of the accepted ensemble (small=stiff). NOT the same object -> agreement
-    (concordance) is the honest, stronger claim.
+def identifiability(entropy: pd.DataFrame, accepted: pd.DataFrame, prior: pd.DataFrame, path, *,
+                    log_params: set, lo: Mapping[str, float], hi: Mapping[str, float],
+                    concordance: float | None = None) -> Path:
+    """MARGINALS — what the fit learned about each parameter ON ITS OWN (the COMBINATION view is
+    sloppy_spectrum). Two linked panels tell one story: prior -> posterior.
 
-    The left panel plots the entropy z-score, not the raw entropy, and this matters. The raw
-    normalised entropy cannot reach 0 at finite n: with n accepted sims over k levels an
-    UNCONSTRAINED parameter already scores ~1 - (k-1)/(2n log k), which on a real posterior
-    (n≈180, k≈21) is ~0.98. Plotted raw against a 0..1 axis with a threshold at 0.5, every
-    parameter looks free and the figure says "the data constrain nothing" no matter what the
-    data did. The z-score against a null built by drawing n sims at random from the design
-    removes exactly that bias, and is comparable across parameters with different k. The grey
-    band is where an unconstrained parameter lives.
+    Left — uncertainty reduction. Per parameter, the prior 80% interval [q10,q90] (light) with the
+      posterior 80% interval (bold) drawn over it, both on a shared 'position in prior range' axis
+      so parameters on different scales are comparable. A bar that collapses toward its median = a
+      parameter the data pinned; a bar that keeps the prior's full width = one left free. Colour =
+      whether that shrinkage clears the finite-sample null (z <= -3, red), so noise-sized shrinkage
+      is not oversold.
+    Right — the same for the pinned parameters as densities: the ~uniform prior (grey) vs the
+      posterior (red). The information gained is the posterior's peak; showing only the pinned few
+      keeps it from bloating into a 14-panel grid.
+
+    Why the z-score and not the raw entropy: the plug-in marginal entropy is biased DOWN at finite
+    n, so an UNCONSTRAINED parameter already scores ~0.98 and a fixed threshold calls everything
+    free (see sensitivity.abc_entropy). z is measured against a null that redraws the same n from
+    the design, which removes exactly that bias and is comparable across parameters.
     """
     apply_style()
-    fig, ax = plt.subplots(1, 2, figsize=(9.4, 3.6))
-    e = entropy.sort_values("z")
-    colors = [PALETTE["stiff"] if c else PALETTE["sloppy"] for c in e["constrained"]]
-    # grey = everything the null can explain, i.e. all of z > -3 (z is standardised, so an
-    # unconstrained parameter sits at z ~ 0 by construction, whichever side of it it lands).
-    right = max(3.0, float(e["z"].max()) + 1.0)
-    ax[0].set_xlim(min(float(e["z"].min()) * 1.08, -4.0), right)
-    ax[0].axvspan(-3, right, color="0.88", alpha=0.9, zorder=0)
-    ax[0].barh(range(len(e)), e["z"], color=colors, zorder=2)
-    ax[0].axvline(-3, color="0.35", ls=":", lw=1.2, zorder=3)
-    ax[0].set_yticks(range(len(e))); ax[0].set_yticklabels(e["param"], fontsize=7)
-    ax[0].set_xlabel("entropy z vs the finite-sample null\n"
-                     "(grey = what an UNCONSTRAINED parameter scores · z ≤ −3 = the data pin it)",
-                     fontsize=7.5)
-    ax[0].set_title(f"ABC marginal identifiability  (n={int(e['n_accept'].iloc[0])} accepted)")
-    if spectrum is not None:
-        w = np.asarray(spectrum["eigenvalues"], float)
-        x = np.arange(1, w.size + 1)
-        # The point-estimate eigenvalue can fall outside its bootstrap [5,95] band (common for the
-        # smallest/stiffest direction), which would make an asymmetric yerr go negative -> clip the
-        # bar LENGTHS at 0 (the cap then rests on the point on that side).
-        yerr = np.clip(np.vstack([w - spectrum["eig_lo"], spectrum["eig_hi"] - w]), 0.0, None)
-        ax[1].errorbar(x, w, yerr=yerr, fmt="-o", color=PALETTE["dle"], ms=4, capsize=2)
-        ax[1].set_yscale("log")
-        ax[1].set_xlabel("eigen-direction (small = stiff/constrained)")
-        ax[1].set_ylabel("eigenvalue (variance)")
-        ax[1].set_title(f"Sloppy spectrum (cond={spectrum['condition']:.1f})")
+    e = entropy.sort_values("z").reset_index(drop=True)       # most-constrained (most negative z) first
+
+    def npos(param, v):                                       # a raw value's position in its prior range
+        return float(to_unit_scale(v, param, log_params, lo, hi))
+
+    pinned = e[e["constrained"]]["param"].tolist()
+    K = min(len(pinned), 6)
+    nrows = max(K, 1)
+    fig = plt.figure(figsize=(9.8, max(3.4, 0.8 + 0.40 * len(e))))
+    gs = fig.add_gridspec(nrows, 2, width_ratios=[1.4, 1.0])
+    axL = fig.add_subplot(gs[:, 0])
+    for i, r in e.iterrows():
+        p = r["param"]
+        pq = sorted((npos(p, r["prior_q10"]), npos(p, r["prior_q90"])))
+        oq = sorted((npos(p, r["post_q10"]), npos(p, r["post_q90"])))
+        col = PALETTE["stiff"] if bool(r["constrained"]) else PALETTE["sloppy"]
+        axL.plot(pq, [i, i], color="0.82", lw=6.5, solid_capstyle="butt", zorder=1)
+        axL.plot(oq, [i, i], color=col, lw=6.5, solid_capstyle="butt", zorder=2)
+        axL.plot([npos(p, r["post_median"])], [i], "o", ms=4.2, color="white",
+                 markeredgecolor=col, markeredgewidth=1.3, zorder=3)
+    axL.set_yticks(range(len(e))); axL.set_yticklabels(e["param"], fontsize=7.5)
+    axL.set_ylim(len(e) - 0.5, -0.5); axL.set_xlim(-0.02, 1.02)
+    axL.set_xlabel("position in prior range (0 = min, 1 = max)\n"
+                   "light = prior 80% · bold = posterior 80% · dot = posterior median", fontsize=7.5)
+    axL.set_title("Uncertainty reduction — prior → posterior", fontsize=9.5)
+    axL.grid(axis="x", alpha=0.12)
+
+    if pinned:
+        bins = np.linspace(0, 1, 16)
+        for j in range(K):
+            p = pinned[j]
+            ax = fig.add_subplot(gs[j, 1])
+            pv = to_unit_scale(prior[p].to_numpy(float), p, log_params, lo, hi)
+            av = to_unit_scale(accepted[p].to_numpy(float), p, log_params, lo, hi)
+            ax.hist(pv, bins=bins, density=True, color="0.82", zorder=1,
+                    label="prior" if j == 0 else None)
+            ax.hist(av, bins=bins, density=True, color=PALETTE["stiff"], alpha=0.55, zorder=2,
+                    label="posterior" if j == 0 else None)
+            ax.set_yticks([]); ax.set_xlim(0, 1); ax.tick_params(labelsize=6)
+            ax.set_title(f"pinned: {p}" if j == 0 else p, fontsize=7)
+            ax.set_xticklabels([]) if j < K - 1 else ax.set_xlabel("position in prior range", fontsize=6.5)
+            if j == 0:
+                ax.legend(fontsize=6, loc="upper left", frameon=False, handlelength=1.0)
+    else:
+        ax = fig.add_subplot(gs[:, 1]); ax.axis("off")
+        ax.text(0.5, 0.5, "no parameter pinned\n(z > −3 for all)", ha="center", va="center",
+                fontsize=9, color="0.45")
+
     n_c = int(entropy["constrained"].sum())
-    sub = "two independent diagnostics" + (f" — concordance ρ={concordance:.2f}" if concordance is not None else "")
-    fig.suptitle(f"What the data constrains: {n_c} of {len(entropy)} parameters pinned · {sub}",
+    sub = (f" · agrees with the combination view (concordance ρ={concordance:.2f})"
+           if concordance is not None else "")
+    fig.suptitle(f"What the data learned: {n_c} of {len(entropy)} parameters pinned "
+                 f"(n={int(e['n_accept'].iloc[0])} accepted){sub}", fontsize=10)
+    return _save(fig, path)
+
+
+def sloppy_spectrum(spec: Mapping, path) -> Path:
+    """COMBINATIONS — which PARAMETER COMBINATIONS the fit constrains (the marginals in
+    identifiability show single parameters; a fit can pin a sum while leaving each term free).
+    PCA of the accepted ensemble in the shared [0,1] parameter cube; three linked panels.
+
+    A — spectrum. Posterior variance per eigen-direction (small = stiff/constrained), with the
+        PRIOR variance along each direction as the dashed reference: a direction sitting BELOW it
+        is one the data actually shrank. The twin axis is the cumulative share of posterior
+        variance, which climbs almost entirely over the last (sloppy) directions — the signature
+        of a sloppy model. Condition number = how many decades separate the stiffest and sloppiest.
+    B — loadings. Each eigenvector as a column (stiff -> sloppy), rows = parameters, colour = signed
+        weight: this is the part the bare spectrum cannot show — WHICH combination each direction
+        is. The stiffest column, spelled out in the title, is the combination the data pins hardest.
+    C — projection. The accepted sims in the plane of their two FREEST (sloppiest) directions, with
+        the parameter loadings as arrows: the shape of what the data could not resolve.
+    """
+    apply_style()
+    w = np.asarray(spec["eigenvalues"], float)
+    V = np.asarray(spec["vectors"], float)
+    params = list(spec["params"])
+    d = w.size
+    x = np.arange(1, d + 1)
+    fig = plt.figure(figsize=(11.0, 6.2))
+    gs = fig.add_gridspec(2, 2, width_ratios=[1.0, 1.15])
+    axA = fig.add_subplot(gs[0, 0])
+    axC = fig.add_subplot(gs[1, 0])
+    axB = fig.add_subplot(gs[:, 1])
+
+    # A — spectrum vs the prior baseline + cumulative variance
+    yerr = np.clip(np.vstack([w - spec["eig_lo"], spec["eig_hi"] - w]), 0.0, None)
+    axA.errorbar(x, w, yerr=yerr, fmt="-o", color=PALETTE["dle"], ms=4, capsize=2, zorder=3,
+                 label="posterior variance")
+    n_constrained = None
+    pv = spec.get("prior_var")
+    if pv is not None:
+        pv = np.asarray(pv, float)
+        axA.plot(x, pv, "--", color="0.4", lw=1.2, zorder=2, label="prior variance")
+        axA.fill_between(x, w, pv, where=(w < pv), color=PALETTE["stiff"], alpha=0.14, zorder=1,
+                         interpolate=True)   # the shrinkage gap: posterior below prior = constrained
+        n_constrained = int((w < pv).sum())
+    axA.set_yscale("log")
+    axA.set_xlabel("eigen-direction  (1 = stiffest / most constrained)", fontsize=8)
+    axA.set_ylabel("variance", fontsize=8)
+    axA.legend(loc="upper left", fontsize=6.5, framealpha=0.85)
+    vr = np.asarray(spec.get("var_ratio", w / max(w.sum(), 1e-12)), float)
+    axA2 = axA.twinx()
+    axA2.plot(x, np.cumsum(vr) * 100, color="0.55", lw=1.1, marker="s", ms=2.4, zorder=2)
+    axA2.set_ylim(0, 105); axA2.set_ylabel("cumulative % of posterior variance", color="0.5", fontsize=7)
+    axA2.tick_params(axis="y", labelsize=6, colors="0.5")
+    ttl = f"Spectrum (cond={spec['condition']:.1f}"
+    ttl += f", {n_constrained}/{d} below prior)" if n_constrained is not None else ")"
+    axA.set_title(ttl, fontsize=9)
+
+    # B — loadings heatmap (which combination each direction is)
+    m = float(np.nanmax(np.abs(V))) or 1.0
+    im = axB.imshow(V, cmap="RdBu_r", vmin=-m, vmax=m, aspect="auto")
+    axB.set_xticks(range(d)); axB.set_xticklabels(range(1, d + 1), fontsize=7)
+    axB.set_yticks(range(len(params))); axB.set_yticklabels(params, fontsize=7.5)
+    axB.set_xlabel("eigen-direction  (1 = stiffest → sloppiest)", fontsize=8)
+    axB.axvline(0.5, color="0.15", lw=1.0)                    # set the stiffest column apart
+    fig.colorbar(im, ax=axB, fraction=0.045, pad=0.03, label="signed loading")
+    v0 = V[:, 0]
+    top = np.argsort(np.abs(v0))[::-1][:3]
+    combo = "  ".join(f"{'+' if v0[k] >= 0 else '−'}{abs(v0[k]):.2f}·{params[k]}" for k in top)
+    axB.set_title(f"Loadings — the pinned (stiffest) combination is\n{combo}", fontsize=8)
+
+    # C — projection on the two sloppiest (freest) directions + loading arrows
+    S = spec.get("scores")
+    if S is not None and d >= 2:
+        S = np.asarray(S, float)
+        xi, yi = d - 1, d - 2                                 # sloppiest, 2nd sloppiest (largest variance)
+        axC.scatter(S[:, xi], S[:, yi], s=8, color=PALETTE["muted"], alpha=0.5, zorder=1)
+        span = 0.9 * max(np.ptp(S[:, xi]) or 1.0, np.ptp(S[:, yi]) or 1.0) / 2
+        for k, p in enumerate(params):
+            ax_, ay_ = V[k, xi], V[k, yi]
+            if np.hypot(ax_, ay_) < 0.30:                     # label only the strong loadings
+                continue
+            axC.annotate("", xy=(ax_ * span, ay_ * span), xytext=(0, 0),
+                         arrowprops=dict(arrowstyle="->", color=PALETTE["dle"], lw=1.3), zorder=3)
+            axC.text(ax_ * span * 1.08, ay_ * span * 1.08, p, fontsize=6.5, color=PALETTE["dle"],
+                     ha="center", va="center", zorder=4)
+        axC.axhline(0, color="0.85", lw=0.8); axC.axvline(0, color="0.85", lw=0.8)
+        axC.set_xlabel(f"sloppiest direction ({vr[xi] * 100:.0f}% of variance)", fontsize=8)
+        axC.set_ylabel(f"2nd sloppiest ({vr[yi] * 100:.0f}%)", fontsize=8)
+        axC.set_title("Accepted sims on their two freest directions", fontsize=9)
+    else:
+        axC.axis("off")
+
+    fig.suptitle("Which parameter COMBINATIONS the data constrains "
+                 "(the marginals' companion — a fit can pin a combination it leaves each term free in)",
                  fontsize=10)
     return _save(fig, path)

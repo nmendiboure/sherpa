@@ -75,10 +75,8 @@ class AnalysisConfig:
     # --- presentation ---
     top_n: int = 20   # best fits drawn in the calibrate overlay + per-sim grid
 
-    good_radius: float = 1.44
-    # ^ Illustrative only (the acceptance box stays the rule): "good" = within this Euclidean
-    #   distance of a perfect joint fit, each channel in units of its own threshold. r >= sqrt(2)
-    #   keeps the box inside the ball.
+    # The joint-fit "compatible with both" region is the CALIBRATED joint chi^2 threshold
+    # (score.accept_joint at accept_quantile), not a tunable ball: no knob to set here.
 
     rf: RFConfig = field(default_factory=RFConfig)
 

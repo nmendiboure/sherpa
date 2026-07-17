@@ -280,9 +280,9 @@ class NoiseFloorStage(Stage):
                     # it answers "are THESE k tied?".
                     delta[obj] = float(np.median([f["q95"] - f["q05"] for f in fits]))
         pd.DataFrame(rows).to_csv(d / "noise_floor.tsv", sep="\t", index=False)
-        accept = {"DLC": SC.accept(ctx.exp_dlc, quantile=ctx.cfg.accept_quantile),
-                  "DLE": SC.accept(ctx.exp_dle, quantile=ctx.cfg.accept_quantile)}
-        F.noise_floor(panels, delta, accept, d / "noise_floor.pdf")
+        # Deliberately no acceptance threshold: the noise floor is a ranking-resolution diagnostic,
+        # not a gate. The acceptance lives only in the calibration figures (pareto / joint_region).
+        F.noise_floor(panels, delta, d / "noise_floor.pdf")
         return StageResult(" · ".join(f"{o}: Δ={v:.3g} (top-{top_k} spread "
                                       f"{max(f['observed'] for f in panels[o]) - min(f['observed'] for f in panels[o]):.3g})"
                                       for o, v in delta.items()),
@@ -352,30 +352,31 @@ class JointFitStage(Stage):
         d = ctx.stage_dir(self.name)
         q = float(ctx.cfg.accept_quantile)
         f_dlc, f_dle = SC.accept(ctx.exp_dlc, quantile=q), SC.accept(ctx.exp_dle, quantile=q)
-        r = float(ctx.cfg.good_radius)
-        n_box_total, n_good_total = 0, 0
+        f_joint = SC.accept_joint(ctx.exp_dlc, ctx.exp_dle, quantile=q)   # chi2_{n_dlc+n_dle} q95
+        n_dlc, n_dle = int(len(ctx.exp_dlc)), int(len(ctx.exp_dle))
+        n_box_total, n_joint_total = 0, 0
         for donor in ctx.donors:
             cal = ctx.out / "calibrate"
             dlc = pd.read_csv(cal / f"dlc_scores_{donor}.tsv", sep="\t", dtype={"uid": str})[["uid", "d_dlc"]]
             dle = pd.read_csv(cal / f"dle_scores_{donor}.tsv", sep="\t", dtype={"uid": str})[["uid", "d_dle"]]
             m = dlc.merge(dle, on="uid")
             m["is_pareto"] = pareto_mask_minimize(m, "d_dlc", "d_dle")
-            m["in_box"] = (m["d_dlc"] <= f_dlc) & (m["d_dle"] <= f_dle)
-            # Tolerant ball around a perfect joint fit, each channel in units of its own
-            # acceptance. Illustrative only: the box stays the rule.
-            m["d_ideal"] = np.sqrt((m["d_dlc"] / f_dlc) ** 2 + (m["d_dle"] / f_dle) ** 2)
-            m["in_good"] = m["d_ideal"] <= r
+            m["in_box"] = (m["d_dlc"] <= f_dlc) & (m["d_dle"] <= f_dle)      # each channel on its own
+            # Calibrated joint region: the two assays are independent, so at the true theta the
+            # summed chi^2 is chi2_{n_dlc+n_dle}. This is "compatible with BOTH at once" with a real
+            # 95% false-positive rate -- what the old Euclidean ball only gestured at.
+            m["in_joint"] = (m["d_dlc"] + m["d_dle"]) <= f_joint
             m.to_csv(d / f"pareto_{donor}.tsv", sep="\t", index=False)
-            F.pareto(m, f_dlc, f_dle, d / f"pareto_{donor}.pdf")
-            F.good_region(m, f_dlc, f_dle, r, d / f"good_region_{donor}.pdf")
+            F.pareto(m, f_dlc, f_dle, f_joint, d / f"pareto_{donor}.pdf")
+            F.joint_region(m, f_dlc, f_dle, f_joint, n_dlc, n_dle, d / f"joint_region_{donor}.pdf")
             # The DLC-vs-DLE parameter-preference figure lives in the posterior stage; jointfit
             # stays purely in chi^2 space.
             n_box_total += int(m["in_box"].sum())
-            n_good_total += int(m["in_good"].sum())
-        return StageResult(f"Pareto fronts written · {n_box_total} compatible with both · "
-                           f"{n_good_total} in the tolerant ball (r={r:g})",
-                           {"n_compatible_both": n_box_total, "n_good": n_good_total,
-                            "good_radius": r, "accept_dlc": f_dlc, "accept_dle": f_dle})
+            n_joint_total += int(m["in_joint"].sum())
+        return StageResult(f"Pareto fronts written · {n_joint_total} jointly compatible "
+                           f"(χ² sum ≤ {f_joint:.2f}) · {n_box_total} pass each channel",
+                           {"n_compatible_joint": n_joint_total, "n_compatible_box": n_box_total,
+                            "accept_dlc": f_dlc, "accept_dle": f_dle, "accept_joint": f_joint})
 
 
 # --------------------------------------------------------------------------- #
@@ -383,7 +384,8 @@ class JointFitStage(Stage):
 # --------------------------------------------------------------------------- #
 
 POSTERIOR_COLS = ["param", "prior_levels", "n_accept", "post_mode",
-                  "post_median", "post_q10", "post_q90", "norm_entropy",
+                  "post_median", "post_q10", "post_q90",
+                  "prior_q10", "prior_median", "prior_q90", "norm_entropy",
                   "null_q05", "null_med", "z", "constrained"]
 
 
@@ -431,10 +433,16 @@ def _emit_posterior(ctx, d, tag, donor, accepted, logp, lo, hi, seed):
         return None
     ent = S.abc_entropy(accepted, ctx.df_params, ctx.changing,
                         n_null=int(ctx.cfg.n_entropy_null), seed=seed)
-    spec = S.sloppy_spectrum(accepted, ctx.changing, logp, lo, hi, seed=seed)  # PCA of THIS ensemble
+    spec = S.sloppy_spectrum(accepted, ctx.changing, logp, lo, hi,
+                             prior_df=ctx.df_params, seed=seed)   # PCA of THIS ensemble, vs the prior
     ent.to_csv(d / f"posterior_{tag}_{donor}.tsv", sep="\t", index=False)
-    F.identifiability(ent, spec, d / f"identifiability_{tag}_{donor}.pdf",
+    # MARGINALS (single-parameter shrinkage) and COMBINATIONS (the PCA) are two figures now: the
+    # first shows which parameters are pinned, the second which parameter combinations are.
+    F.identifiability(ent, accepted, ctx.df_params, d / f"identifiability_{tag}_{donor}.pdf",
+                      log_params=logp, lo=lo, hi=hi,
                       concordance=_concordance(ent, spec, ctx.changing))
+    if spec is not None:
+        F.sloppy_spectrum(spec, d / f"sloppy_spectrum_{tag}_{donor}.pdf")
     return ent
 
 
