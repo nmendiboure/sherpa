@@ -10,12 +10,12 @@ parameters:
   # --- Kinetic rates ----------------------------------------------------
   # Per-step Bernoulli: p = 1 - exp(-r * dt / 60). Calibration warning at
   # mu = r * dt / 60 >= 0.1 (biased) or >= 0.5 (severe).
-  r_on:      0.4          # k-mer association            (1/min per free site)          -> kon
-  r_off1:    0.4          # fragment dissociation        (1/min per bound fragment)     -> koff1
+  r_on:      0.6          # k-mer association            (1/min per free site)          -> kon
+  r_off1:    0.6          # fragment dissociation        (1/min per bound fragment)     -> koff1
   r_dloop:   0.4          # nascent D-loop formation     (1/min per eligible fragment)  -> kdloop
                           # Folds Rad54 engagement and silent Rdh54 competition.
-  r_off2:    0.08         # nascent D-loop reversal      (1/min per nascent D-loop)     -> koff2  (size + heteroduplex rejection)
-  r_dext:    0.12         # extension nascent -> extended (1/min per nascent D-loop)     -> kdext (flat, sequence-blind; sets DLE50)
+  r_off2:    0.10         # nascent D-loop reversal      (1/min per nascent D-loop)     -> koff2  (size + heteroduplex rejection)
+  r_dext:    0.14         # extension nascent -> extended (1/min per nascent D-loop)     -> kdext (flat, sequence-blind; sets DLE50)
   r_elong:    200         # Rad51 deterministic processive elongation (nt/min per bound fragment)
 
   # --- Size / mismatch stability factors --------------------------------
@@ -31,12 +31,16 @@ parameters:
   reject_stringency_S: 1.4  # koff2 heteroduplex rejection per 1% divergence (Sgs1-Msh2/Msh6; Datta); 1.0 = off
 
   # --- Filament cis/trans telegraph -------------------------------------
-  r_jump1: 0.05            # 1/min, leave the cis window for ANY bin of the genome
-  r_jump2: 0.01         # 1/min, return to a bin of the cis window, from anywhere
 
-  # --- Rad51 filament onset (gamma, min) ---------------------------------
-  t_rad51_onset_avg: 90
-  t_rad51_onset_sd:  20
+  r_jump1_max: 0.2         # 1/min, plateau: leave the cis window for ANY bin  (Liu 2023)
+  r_jump2:     0.06        # 1/min, constant: return to a bin of the cis window (Liu 2023)
+  tau_open:    180         # min, Hill midpoint of the opening
+
+  # --- HO cut -> filament onset (min) -------------------------------------
+  # onset = t_cut + filament_size / r_resec. Nothing happens before it.
+  #   t_cut ~ Exp(t_cut_tau) measured here at 50% / 15 min -> tau = 15/ln(2) ~ 21.64 .
+  t_cut_tau: 22           # min
+  r_resec:   65           # nt/min = 3.9 kb/h  (Zhu 2008)
 
   # --- Other -------------------------------------------------------------
   cis_window: 100000      # +/- 50 kb around the DSB
