@@ -69,6 +69,16 @@ def accept(exp: pd.DataFrame, *, quantile: float = 0.95) -> float:
     return float(chi2.ppf(float(quantile), int(len(exp))))
 
 
+def accept_joint(exp_dlc: pd.DataFrame, exp_dle: pd.DataFrame, *, quantile: float = 0.95) -> float:
+    """Joint acceptance for the SUM of the two channel chi^2. DLC and DLE are separate,
+    independent experiments (different assays), so at the true theta their standardised
+    residuals are independent and d_dlc + d_dle ~ chi2_{n_dlc + n_dle}. The quantile of that
+    combined distribution is the calibrated 'compatible with BOTH at once' threshold -- a real
+    95% false-positive rate, unlike a Euclidean ball. Depends on the experiments alone."""
+    from scipy.stats import chi2
+    return float(chi2.ppf(float(quantile), int(len(exp_dlc)) + int(len(exp_dle))))
+
+
 def score_dlc(curves_by_xc: Mapping[int, np.ndarray], exp_dlc: pd.DataFrame, *,
               sd_floor_frac: float = 0.05, allowed_xc: Optional[Iterable[int]] = None,
               k_smoothing: int = 0, n_cells: int = 0) -> Tuple[float, int]:

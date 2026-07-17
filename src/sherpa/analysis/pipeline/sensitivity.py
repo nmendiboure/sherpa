@@ -26,7 +26,7 @@ honest, stronger claim -- they are not the same object.
 """
 from __future__ import annotations
 
-from typing import Dict, Mapping, Sequence, Tuple
+from typing import Dict, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -191,6 +191,11 @@ def abc_entropy(accepted: pd.DataFrame, prior: pd.DataFrame, params: Sequence[st
                      "post_median": float(np.median(post)),
                      "post_q10": float(np.quantile(post, 0.10)),
                      "post_q90": float(np.quantile(post, 0.90)),
+                     # prior spread over the SAME design pool: the [q10,q90] the posterior
+                     # started from, so the figure can show how far each parameter shrank.
+                     "prior_q10": float(np.quantile(pool, 0.10)),
+                     "prior_median": float(np.median(pool)),
+                     "prior_q90": float(np.quantile(pool, 0.90)),
                      "norm_entropy": obs,
                      "null_q05": float(np.quantile(null, 0.05)),
                      "null_med": float(np.median(null)),
@@ -201,17 +206,31 @@ def abc_entropy(accepted: pd.DataFrame, prior: pd.DataFrame, params: Sequence[st
 
 def sloppy_spectrum(accepted: pd.DataFrame, params: Sequence[str],
                     log_params: set, lo: Mapping[str, float], hi: Mapping[str, float],
-                    *, n_boot: int = 300, seed: int = 0):
+                    *, prior_df: Optional[pd.DataFrame] = None, n_boot: int = 300, seed: int = 0):
     """PCA of the accepted ensemble, each parameter standardised to [0,1] over its prior range
     (log10 first for rate params, matching the sampling scale). Returns ordered eigenvalues
-    (small=stiff), their eigenvectors, bootstrap CIs, and the condition number. None if the
-    accepted ensemble is too small (n < n_params + 2) -- reported honestly, not faked."""
+    (small=stiff), their eigenvectors (the parameter COMBINATION each direction is), bootstrap
+    CIs, and the condition number. None if the accepted ensemble is too small (n < n_params + 2)
+    -- reported honestly, not faked.
+
+    The eigenvalue alone says how many directions are constrained; it cannot say WHICH
+    combination or against WHAT baseline. Two extra pieces make the spectrum interpretable:
+
+      prior_var   the variance the PRIOR design already has along each posterior eigenvector
+                  (v^T cov(prior) v, same [0,1] scaling). A direction is constrained exactly
+                  when its posterior variance sits BELOW this line -- the data shrank it; a
+                  direction at or above the line is one the data left free. This is the honest
+                  reference the bare eigenvalue lacks (needs prior_df; the full design).
+      scores      each accepted sim projected onto the ordered eigenvectors, so the posterior
+                  cloud can be drawn in the stiff/sloppy plane (which parameters move together).
+    """
     cols = [to_unit_scale(accepted[p].to_numpy(dtype=float), p, log_params, lo, hi)
             for p in params]
     Z = np.column_stack(cols)
     n, d = Z.shape
     if n < d + 2:
         return None
+    mean = Z.mean(axis=0)
     w, V = np.linalg.eigh(np.cov(Z, rowvar=False))
     w = np.clip(w, 0.0, None)
     rng = np.random.default_rng(seed)
@@ -223,7 +242,18 @@ def sloppy_spectrum(accepted: pd.DataFrame, params: Sequence[str],
         eig[k] = wb
         cond[k] = wb[-1] / max(wb[0], 1e-12)
     order = np.argsort(w)
-    return {"params": list(params), "eigenvalues": w[order], "vectors": V[:, order],
+    Vo = V[:, order]
+    w_ord = w[order]
+    scores = (Z - mean) @ Vo                                  # accepted sims in eigen-coordinates
+    prior_var = None
+    if prior_df is not None:
+        pcols = [to_unit_scale(prior_df[p].to_numpy(dtype=float), p, log_params, lo, hi)
+                 for p in params]
+        Cp = np.cov(np.column_stack(pcols), rowvar=False)     # prior covariance, same [0,1] scaling
+        prior_var = np.sum((Cp @ Vo) * Vo, axis=0)            # v^T cov(prior) v per ordered direction
+    return {"params": list(params), "eigenvalues": w_ord, "vectors": Vo,
+            "var_ratio": w_ord / max(w_ord.sum(), 1e-12), "prior_var": prior_var,
+            "scores": scores, "mean": mean,
             "eig_lo": np.percentile(eig, 5, axis=0), "eig_hi": np.percentile(eig, 95, axis=0),
             "condition": float(w.max() / max(w.min(), 1e-12)),
             "cond_lo": float(np.percentile(cond, 5)), "cond_hi": float(np.percentile(cond, 95))}
