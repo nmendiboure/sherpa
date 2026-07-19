@@ -110,11 +110,10 @@ class Filament:
         # Private per-replicate mutable helpers
         # =====================================================================
         # Blocking state. _blocked_counts is the single source of truth (a site
-        # is open iff its count is 0); _n_open is a lazy count of it, not a
-        # second bookkeeping that could drift.
+        # is open iff its count is 0); _n_open is maintained by the same
+        # loops that write the counts, so it cannot drift out of step.
         "_blocked_counts",
         "_n_open",
-        "_open_dirty",
 
         # The donor-bin sampling law, rebuilt per move: cumsum(viewpoint *
         # _bin_pairs). _bin_cdf is the Python-list mirror the hot bisect reads.
@@ -233,9 +232,10 @@ class Filament:
         # ---------------------------------------------------------------------
         # Open / blocked k-mer sites
         # ---------------------------------------------------------------------
-        self._blocked_counts: UInt16Array = np.zeros(self.n_kmer_sites, dtype=np.uint16)
-        self._n_open: int                 = int(self.n_kmer_sites)
-        self._open_dirty: bool            = True
+        # A plain list, not an ndarray: every access is a scalar read or a
+        # <=20-element increment, where numpy's per-call dispatch dominates.
+        self._blocked_counts: list[int] = [0] * self.n_kmer_sites
+        self._n_open: int               = int(self.n_kmer_sites)
 
         # ---------------------------------------------------------------------
         # Fragments / D-loops
@@ -617,10 +617,16 @@ class Filament:
         self._extending.add(uid)
 
     def _block_interval(self, left: int, right: int) -> None:
-        """Increment the blocking counter on [left, right)."""
-        if left >= right:
-            return
-        self._blocked_counts[left:right] += 1
+        """Increment the blocking counter on [left, right), keeping the open
+        count in step: a site closes on the 0 -> 1 transition."""
+        counts = self._blocked_counts
+        n_closed = 0
+        for i in range(left, right):
+            c = counts[i]
+            counts[i] = c + 1
+            if c == 0:
+                n_closed += 1
+        self._n_open -= n_closed
 
     def _promote_if_dloop_ready(self, uid: int, size: int) -> None:
         """Add `uid` to the dloop-ready pool once it reaches dloop_min_size.
@@ -651,23 +657,19 @@ class Filament:
 
         return left, right
 
-    def _count_open(self) -> int:
-        """Number of unblocked k-mer sites, recounted only when stale.
-
-        Counted from `_blocked_counts` rather than tracked incrementally: the
-        count is read once per step but touched by every fill/free, so a
-        maintained counter would buy nothing and could silently drift.
-        """
-        if self._open_dirty:
-            self._n_open = self.n_kmer_sites - int(np.count_nonzero(self._blocked_counts))
-            self._open_dirty = False
-        return self._n_open
-
-    def _obstacle_positions(self) -> set[int]:
+    def _obstacle_positions(self):
         """Start positions of every fragment and D-loop: the walls a 3'
-        extension stops against. Derived from `fragments` / `dloops` (the single
-        source of truth for intervals), so distinct entities never collide."""
-        obstacles = {f.start for f in self.fragments.values()}
+        extension stops against.
+
+        A fragment's uid IS its start (kmer_sampling seeds both from the k-mer
+        site), so `fragments` is already the fragment-start index and can be
+        membership-tested directly -- no set to build. D-loops are keyed by a
+        monotonic uid instead, so they are collected, but there is rarely more
+        than one live at a time.
+        """
+        if not self.dloops:
+            return self.fragments
+        obstacles = set(self.fragments)
         obstacles.update(d.start for d in self.dloops.values())
         return obstacles
 
@@ -1053,7 +1055,7 @@ class Filament:
             return
 
         # Walls a 3' extension stops against: the start of every other fragment
-        # / D-loop. Snapshot once — starts are stable across this loop.
+        # / D-loop. Usually the live `fragments` dict itself (see below).
         obstacles = self._obstacle_positions()
 
         # Structural stops (MISMATCH / DONOR_END / FILAMENT_END) are collected
@@ -1143,7 +1145,7 @@ class Filament:
         n_dloop_ready  : fragments with size >= dloop_min_size (D-loop eligible)
         n_dloop_nascent : NASCENT D-loops (koff2 vs kdext competition)
         """
-        n_free          = self._count_open() // (self.ksize + self.kmer_spacing)
+        n_free          = self._n_open // (self.ksize + self.kmer_spacing)
         n_bound         = len(self.fragments)
         n_ext           = len(self._extending)
         n_dloop_ready   = len(self._dloop_ready)
@@ -1403,18 +1405,20 @@ class Filament:
         """
         left, right = self._get_blocked_interval(start, end)
         self._block_interval(left, right)
-        self._open_dirty = True
 
     def update_open_sites_free(self, start: int, end: int) -> None:
         """
         Unregister a previously occupied segment (fragment or D-loop).
         """
         left, right = self._get_blocked_interval(start, end)
-        if left >= right:
-            return
-
-        self._blocked_counts[left:right] -= 1
-        self._open_dirty = True
+        counts = self._blocked_counts
+        n_opened = 0
+        for i in range(left, right):
+            c = counts[i] - 1
+            counts[i] = c
+            if c == 0:
+                n_opened += 1
+        self._n_open += n_opened
 
     def update_open_sites_full(self) -> None:
         """Rebuild the blocking state from scratch (initialization / reset).
@@ -1422,15 +1426,13 @@ class Filament:
         Exact but O(n_kmer_sites); the runtime uses the incremental
         update_open_sites_fill / _free / _on_extension instead.
         """
-        counts = self._blocked_counts
-        counts[:] = 0
+        self._blocked_counts = [0] * self.n_kmer_sites
+        self._n_open = self.n_kmer_sites
 
         # Every fragment and D-loop blocks its interval.
         for entity in (*self.fragments.values(), *self.dloops.values()):
             left, right = self._get_blocked_interval(entity.start, entity.end)
-            counts[left:right] += 1
-
-        self._open_dirty = True
+            self._block_interval(left, right)
 
     def update_open_sites_on_extension(self, start: int, old_end: int, new_end: int) -> None:
         """
@@ -1449,7 +1451,6 @@ class Filament:
 
         if new_right > old_right:
             self._block_interval(old_right, new_right)
-            self._open_dirty = True
 
     def update_records(
         self,
