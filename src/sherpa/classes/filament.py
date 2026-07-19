@@ -24,11 +24,8 @@ DEFAULT_HEIGHT  = 1080
 RAD51_SIZE_NT   = 3
 
 # kon: draws before giving up on finding an unblocked site (see kmer_sampling).
-# The loop is self-limiting rather than tuned -- acceptance falls as the filament
-# fills, but n_kon falls with it (both track n_open), so the work per STEP is flat
-# at ~3 draws whatever the occupancy. This cap is only a backstop: kmer_sampling
-# runs solely when n_free > 0, hence n_open >= ksize + kmer_spacing, which floors
-# acceptance well above zero and guarantees termination.
+# A backstop, not a tuning knob: kon only fires when free sites exist, so the
+# rejection loop always terminates, in ~3.5 draws on average.
 _KON_MAX_TRIES = 128
 
 
@@ -39,8 +36,66 @@ FloatArray  = NDArray[np.float64]
 
 
 class Filament:
-    """Filament class"""
+    """The resected 3' ssDNA tail, Rad51-coated, searching the genome for homology.
 
+    One Filament is built per run as a TEMPLATE (sequence, Hi-C map, association
+    table); `spawn_replicate()` then produces one lightweight copy per simulated
+    cell. Template data is shared by reference, only the runtime state is
+    per-cell.
+
+    Entities on the filament
+    ------------------------
+    A Fragment is a microhomology: a k-mer that annealed to some genomic locus,
+    then possibly elongated 3' by Rad51. A Dloop is a fragment that Rad54 has
+    converted into an invaded joint. The lifecycle runs
+    ``free site -> Fragment -> Dloop -> recombination``, with a dissociation
+    route out of each of the first two states.
+
+    The five events, and the pool each draws from
+    ---------------------------------------------
+      kon     free k-mer sites  -> new fragment           kmer_sampling
+      koff1   all fragments     -> fragment dissociates   fragment_disruption
+      kdloop  _dloop_ready      -> fragment becomes joint dloop_formation
+      koff2   _dloop_nascent    -> joint reverses         dloop_disruption
+      kdext   _dloop_nascent    -> recombination          dext
+
+    Elongation is absent from that list on purpose: it is deterministic, not a
+    stochastic event, and sweeps `_extending` once per step
+    (extend_all_processively).
+
+    How an event becomes an action on one specific entity
+    -----------------------------------------------------
+    Deliberately two stages:
+
+      1. HOW MANY fire this step. Drawn in simulation.py from the pool sizes
+         reported by get_population_sizes(), as Binomial(pool_size, p). Two
+         events competing for the same pool are drawn as nested Binomials so
+         they stay mutually exclusive.
+      2. WHICH entities they hit. Done here by select_step_targets(), sampling
+         without replacement so no entity undergoes two events in one step.
+
+    The split is exact, not an approximation, and that is worth seeing. The
+    obvious implementation would toss one biased coin per entity: N tosses for
+    N fragments. Drawing Binomial(N, p) answers "how many of those N coins came
+    up heads" in a SINGLE draw, and picking that many entities at random
+    without replacement decides WHICH ones. The two procedures give the same
+    distribution; the second costs one draw instead of N. select_step_targets
+    explains how competing events are kept from picking the same entity.
+
+    Occupancy invariants
+    --------------------
+    Both are load-bearing, and breaking either fails silently:
+
+      1. Live fragments and D-loops occupy pairwise DISJOINT intervals. They may
+         touch (an extension stops flush against its wall) but never overlap.
+         Enforced by the padded blocking scheme, see _get_blocked_interval.
+      2. A fragment's uid IS its start position. kmer_sampling sets both from
+         the same k-mer site, and `start` never moves afterwards (only `end`
+         grows). So the KEYS of `self.fragments` are exactly the fragment start
+         positions, and "does a fragment start at position q?" is simply
+         `q in self.fragments`, with no second structure to keep in sync.
+         _obstacle_positions depends on this.
+    """
 
     __slots__ = (
         # =====================================================================
@@ -58,10 +113,10 @@ class Filament:
         "dsb_bin_id",
 
         # ---------------------------------------------------------------------
-        # The association table: every (filament site, genomic locus) pair whose
-        # k-mer matches, laid out contiguously BY DONOR BIN. Parallel arrays, one
-        # entry per pair; `array` (not ndarray) because the hot loop reads single
-        # elements and wants plain Python ints back. Built once, shared, ~9 MB.
+        # Association table: every (filament site, genomic locus) pair whose
+        # k-mer matches, laid out contiguously BY DONOR BIN so that the pairs of
+        # one bin are a contiguous slice. Parallel arrays, one entry per pair.
+        # Built once, shared, ~9 MB. Read by kmer_sampling.
         #   _bin_ptr[b]:_bin_ptr[b+1]  slices the pairs of bin b
         #   _bin_pairs[b]              how many they are (float, for the weighting)
         # ---------------------------------------------------------------------
@@ -109,23 +164,27 @@ class Filament:
         # =====================================================================
         # Private per-replicate mutable helpers
         # =====================================================================
-        # Blocking state. _blocked_counts is the single source of truth (a site
-        # is open iff its count is 0); _n_open is maintained by the same
-        # loops that write the counts, so it cannot drift out of step.
+        # How many entities cover each k-mer site. A site is free iff its count
+        # is 0, so this is what kon rejects against. _n_open is the running
+        # count of zeros, updated by the same loops that write the counts.
         "_blocked_counts",
         "_n_open",
 
-        # The donor-bin sampling law, rebuilt per move: cumsum(viewpoint *
-        # _bin_pairs). _bin_cdf is the Python-list mirror the hot bisect reads.
+        # Donor-bin sampling law, rebuilt on every move: cumsum(viewpoint *
+        # _bin_pairs). _bin_cdf is the Python-list mirror that kmer_sampling
+        # bisects; _bin_w is the numpy scratch buffer used to build it.
         "_bin_w",
         "_bin_cdf",
 
-        "_fragment_ids",
-        # Nascent D-loops competing koff2 (reversal) vs kdext (recombination).
-        "_dloop_nascent",
-        "_extending",
-        "_dloop_ready",
-        # Monotonic source of collision-safe D-loop uids.
+        # Event pools. Each is an IndexedSet: a set that can ALSO be indexed
+        # like a list, which is what _floyd_sample needs to fetch "element
+        # number 7" without walking the whole set. One fragment can sit in
+        # several pools at once.
+        "_fragment_ids",   # koff1: every live fragment
+        "_extending",      # elongation: not yet stopped by a wall
+        "_dloop_ready",    # kdloop: size >= dloop_min_size
+        "_dloop_nascent",  # koff2 vs kdext: every live D-loop
+
         "_dloop_uid_counter",
     )
 
@@ -232,8 +291,8 @@ class Filament:
         # ---------------------------------------------------------------------
         # Open / blocked k-mer sites
         # ---------------------------------------------------------------------
-        # A plain list, not an ndarray: every access is a scalar read or a
-        # <=20-element increment, where numpy's per-call dispatch dominates.
+        # Do not convert to ndarray: accesses are scalar reads and ~20-element
+        # increments, sizes where numpy dispatch costs more than the work.
         self._blocked_counts: list[int] = [0] * self.n_kmer_sites
         self._n_open: int               = int(self.n_kmer_sites)
 
@@ -266,12 +325,11 @@ class Filament:
 
     def freeze_shared_arrays(self) -> None:
         """
-        Mark shared arrays as read-only once the template is fully initialized.
+        Mark the large shared arrays read-only once the template is built, so
+        that a replicate cannot mutate data every other replicate sees.
 
-        This does not make Python typing immutable, but it prevents accidental
-        in-place mutation of the large shared NumPy arrays. Defence in depth
-        only: the flag does not survive the pickling of the MPI bcast, so on
-        worker ranks these arrays are writable again.
+        Defence in depth only: the read-only flag does not survive pickling, so
+        after the MPI broadcast these arrays are writable again on worker ranks.
         """
         for arr in (self.hicmap, self._bin_pairs):
             if arr.size > 0:
@@ -289,19 +347,11 @@ class Filament:
     ) -> None:
         """
         Initialize all shared/template data required before spawning replicates.
+        Call exactly once, on the template filament.
 
-        This method should be called exactly once on the template filament.
-
-        Builds the association table: every (filament site, genomic locus) pair
-        whose k-mer matches, sorted by donor bin. That single structure replaces
-        the k-mer weights, the occurrence matrix and the per-k-mer locus index,
-        because the sampling law collapses to one statement (see kmer_sampling):
-        a pair's weight is the Hi-C contact of its bin, and nothing else.
-
-        Note it never reads kmerus["matrix"]. That array is 4**ksize x n_bins
-        (634 MB decompressed at k=8 / 5 kb) and was materialised in full just to
-        select the filament's few thousand rows; the per-k-mer occurrence arrays
-        carry the same information, per locus.
+        `hic_epsilon` softens the Hi-C map: contacts recorded as exactly zero
+        get a small floor, so a bin is never made unreachable by sequencing
+        depth alone. See the inline note for how the floor is scaled.
         """
 
         # --- Hi-C / DSB ---
@@ -311,11 +361,10 @@ class Filament:
             s = H.sum(axis=1)
             S = s.sum()
             if S > 0.0:
-                # Build a rank-1 background matrix from marginal coverage:
-                # B[i,j] = s_i * s_j / S is the expected contact count under bin independence.
-                # This gives structurally active bins a higher background than sequencing deserts,
-                # so stochastic zeros near rich regions get a small non-zero floor
-                # while true structural zeros (s_i ≈ 0) remain negligible.
+                # Scale the floor by expected contact under bin independence,
+                # B[i,j] = s_i * s_j / S, rather than using a flat value. A zero
+                # next to well-covered bins reads as a sampling artefact and
+                # gets a real floor; a zero in a sequencing desert stays ~0.
                 B = np.outer(s, s) / S
                 zero_mask = (H == 0)
                 H[zero_mask] = hic_epsilon * B[zero_mask]
@@ -394,18 +443,16 @@ class Filament:
         occ_keys = _key(occ[:, 0], occ[:, 3])
         at = np.searchsorted(keys_sorted, occ_keys)
         np.clip(at, 0, self._n_bins - 1, out=at)
-        # A locus whose bin is absent from the cooler is DROPPED, mirroring
-        # kmerization.index_and_count_all_kmers, which skips it when filling the
-        # matrix (`if col_idx is not None`) while still keeping the row here.
-        # Keeping it would let the sampler reach loci the k-mer matrix, and so
-        # the original model, never could.
+        # A locus whose bin is absent from the cooler is DROPPED: with no Hi-C
+        # row it has no contact weight, so the sampler could never score it.
         keep = keys_sorted[at] == occ_keys
         pair_bin = cols_sorted[at[keep]]
         occ = occ[keep]
         site_of = site_of[keep]
 
-        # Group by bin: contiguous slices, so picking a pair inside a bin is one
-        # uniform index. Stable, purely so the layout is reproducible.
+        # Group by bin so a bin's pairs form one contiguous slice: picking a
+        # pair inside a bin is then a single uniform index. Stable sort, purely
+        # so the layout is reproducible run to run.
         order = np.argsort(pair_bin, kind="stable")
         pair_bin = pair_bin[order]
         site_of = site_of[order]
@@ -416,8 +463,8 @@ class Filament:
         if pos.max(initial=0) > 0xFFFFFFFF or strand.max(initial=0) > 1:
             raise ValueError("Occurrence positions/strands do not fit the pair table.")
 
-        # `array`, not ndarray: the hot loop reads one element at a time and
-        # wants a plain int, which ndarray scalar indexing would box instead.
+        # Do not convert to ndarray: kmer_sampling reads single elements and
+        # wants plain ints back, which ndarray indexing would box.
         self._pair_site = array("H" if self.n_kmer_sites <= 0xFFFF else "I",
                                 site_of.tolist())
         self._pair_pos = array("I", pos.tolist())
@@ -466,12 +513,10 @@ class Filament:
         koff1_adj = float(koff1_adj)
         dloop_min_size = int(dloop_min_size)
         dloop_mean_spacing = float(dloop_mean_spacing)
-        # Fall back to the koff2_l_min / koff2_hill_n aliases if given.
         if joint_l_min is None:
             joint_l_min = koff2_l_min
         if joint_hill_n is None:
             joint_hill_n = koff2_hill_n
-        # joint_l_min defaults to dloop_min_size.
         joint_l_min = dloop_min_size if joint_l_min is None else int(joint_l_min)
         joint_hill_n = 0.0 if joint_hill_n is None else float(joint_hill_n)
         reject_stringency_S = float(reject_stringency_S)
@@ -602,14 +647,24 @@ class Filament:
         self._dloop_nascent.add(dloop.uid)
 
     def _next_dloop_uid(self) -> int:
-        """Return the next monotonic, collision-safe D-loop uid."""
+        """Hand out the next D-loop id: 0, 1, 2, ...
+
+        Deliberately NOT the start position, unlike fragments. The tracker keeps
+        one record per D-loop for the whole life of the cell, dead ones included
+        (they are what summarize() and the JSON export read), so an id has to
+        stay unique over TIME, not just among the D-loops currently alive. Start
+        positions do get reused: a joint reverses and another forms at the same
+        place later, which happens in essentially every cell. Keying on position
+        would silently overwrite the earlier record.
+        """
         uid = self._dloop_uid_counter
         self._dloop_uid_counter += 1
         return uid
 
     def _add_fragment(self, fragment: fg.Fragment) -> None:
-        """Register a new fragment. `_fragment_ids` mirrors `fragments` to give
-        select_step_targets O(1) indexed access for without-replacement sampling."""
+        """Register a new fragment. `_fragment_ids` mirrors the keys of
+        `fragments`, because _floyd_sample needs O(1) access BY INDEX and a
+        plain dict cannot do that."""
         self.fragments[fragment.uid] = fragment
         self._fragment_ids.add(fragment.uid)
 
@@ -617,8 +672,12 @@ class Filament:
         self._extending.add(uid)
 
     def _block_interval(self, left: int, right: int) -> None:
-        """Increment the blocking counter on [left, right), keeping the open
-        count in step: a site closes on the 0 -> 1 transition."""
+        """Mark [left, right) as covered by one more entity.
+
+        Counters rather than booleans because blocked ranges from neighbouring
+        entities can overlap, so freeing one must not reopen sites the other
+        still covers. `_n_open` is updated in the same pass: a site only leaves
+        the free pool on the 0 -> 1 transition."""
         counts = self._blocked_counts
         n_closed = 0
         for i in range(left, right):
@@ -636,13 +695,14 @@ class Filament:
 
     def _get_blocked_interval(self, start: int, end: int) -> tuple[int, int]:
         """
-        Return the half-open blocked interval [left, right) induced by a fragment
-        or a D-loop.
+        Half-open range of k-mer sites [left, right) made unavailable by an
+        entity covering [start, end]: its body, plus a margin of
+        ksize - 1 + kmer_spacing on the 5' side and kmer_spacing on the 3'.
 
-        Blocking semantics are intentionally identical to update_open_sites_full():
-          - 5' side  : ksize - 1 + kmer_spacing
-          - body     : [start, end]
-          - 3' side  : kmer_spacing
+        The 5' margin is what enforces the disjointness invariant. A site s
+        spans [s, s + ksize - 1], so a site starting up to ksize - 1 BEFORE the
+        entity would still overlap it. Blocking that margin means no fragment
+        can ever nucleate on top of a live one.
         """
         pad5 = (self.ksize - 1) + self.kmer_spacing
         pad3 = self.kmer_spacing
@@ -661,11 +721,18 @@ class Filament:
         """Start positions of every fragment and D-loop: the walls a 3'
         extension stops against.
 
-        A fragment's uid IS its start (kmer_sampling seeds both from the k-mer
-        site), so `fragments` is already the fragment-start index and can be
-        membership-tested directly -- no set to build. D-loops are keyed by a
-        monotonic uid instead, so they are collected, but there is rarely more
-        than one live at a time.
+        A fragment is stored in `self.fragments` under its own start position
+        (invariant 2 on the class), so that dict can be searched as it is and
+        there is nothing to build.
+
+        D-loops are stored under a plain counter instead, which says nothing
+        about where they are (see _next_dloop_uid for why), so their starts do
+        have to be gathered. Cheap in practice, since a cell rarely has more
+        than one D-loop alive at a time. Hence the two branches.
+
+        WARNING: in the common case the returned mapping IS the live
+        `self.fragments` dict, not a copy. Callers must not add or remove
+        fragments while holding it.
         """
         if not self.dloops:
             return self.fragments
@@ -882,19 +949,16 @@ class Filament:
         s = fragment.start
         donor_start = fragment.donor_start
 
-        # Default: D-loop reaches filament position 0.
         best_pos = -1
         best_start = 0
         best_type = "filament_0"
 
-        # Rdh54 roadblock (stochastic).
         rdh54_pos = fragment.end - int(np.random.exponential(self.dloop_mean_spacing))
         if rdh54_pos > best_pos:
             best_pos = rdh54_pos
             best_start = rdh54_pos + 1
             best_type = "rdh54"
 
-        # Pre-existing D-loop 5' of the fragment.
         dlp_end = max(
             (dlp.end for dlp in self.dloops.values() if dlp.end < s),
             default=None,
@@ -904,7 +968,8 @@ class Filament:
             best_start = int(dlp_end) + 1
             best_type = "dloop"
 
-        # Donor start (no more donor sequence to invade in 5').
+        # Invading 5' past the donor's own start is impossible, so how much
+        # donor lies 5' of the anchor is itself a floor.
         donor_floor = s - donor_start
         if donor_floor > best_start:
             best_pos = donor_floor - 1
@@ -923,20 +988,24 @@ class Filament:
         obstacles,
         max_nt: int,
     ) -> None:
-        """Per-fragment worker for extend_all_processively.
+        """Add up to ``max_nt`` nt to the 3' end of ONE fragment.
 
-        Add up to ``max_nt`` nt to one fragment, stopping at the first
-        obstacle (mismatch beyond ``mismatch_gap``, donor end, filament end,
-        another fragment / D-loop). Writes the stop reason on
-        ``fragment.edge_reason`` and, for OBSTACLE, the blocking position
-        on ``fragment.edge_position``.
+        Rad51 elongates into the donor duplex until it meets a wall, checked in
+        this order: FILAMENT_END / DONOR_END (a sequence runs out), OBSTACLE
+        (another entity is in the way), MISMATCH (homology breaks).
 
-        Mismatch policy: an isolated mismatch is tolerated, a second
-        mismatch within ``mismatch_gap`` nt of the previous one breaks
-        the extension.
+        The reason lands on ``fragment.edge_reason``, and for OBSTACLE the
+        blocking position on ``fragment.edge_position``, so the caller can tell
+        a temporary wall from a permanent one: an obstacle may vanish when its
+        owner dissociates, the other three never do.
+
+        Homology rule: an isolated mismatch is tolerated and counted, but a
+        second one within ``mismatch_gap`` nt of the previous ends the
+        extension. Tolerated mismatches stay in the fragment and later feed the
+        koff1 and kdext stability terms.
         """
 
-        # Reset stop state — overwritten below if extension hits a wall.
+        # Clear last step's stop state before re-deciding it below.
         fragment.edge_reason   = fg.EdgeReason.NONE
         fragment.edge_position = -1
 
@@ -951,13 +1020,8 @@ class Filament:
         don_start  : int = fragment.donor_end + 1
         flt_size   : int = self.size
 
-        # Single unified path for any max_nt >= 1. `budget` clips max_nt to the
-        # donor / filament / obstacle boundaries; the mismatch scan below then
-        # extends up to the first homology-breaking mismatch. (The former
-        # max_nt==1 special case is subsumed here. The only behaviour it changes
-        # is a config with r_elong*dt < 2 nt/step where an obstacle sits exactly
-        # at an exhausted donor end -- now reported as the more accurate
-        # DONOR_END instead of a transient OBSTACLE.)
+        # Clip the requested budget to whichever runs out first, the filament or
+        # the donor sequence, and remember which one it was.
         avail_flt = flt_size - frag_start
         avail_don = donor_chr_seq_size - don_start
         budget    = min(max_nt, avail_flt, avail_don)
@@ -973,15 +1037,10 @@ class Filament:
             fragment.edge_reason = boundary_reason
             return
 
-        # First obstacle in [frag_start, frag_start + budget). Scan the window
-        # and break at the first hit rather than scanning every obstacle: the
-        # loop cost then tracks obstacle DENSITY (distance to the nearest wall),
-        # not the obstacle count. On a saturated 2 kb filament there are
-        # ~80 live fragments + D-loops, so the former "for p in obstacles" scan
-        # ran ~80 iterations for a ~4 nt window; obstacles are dense enough
-        # (~1 per few tens of nt) that the break usually fires early even when
-        # budget is large (high r_elong * dt). q ascends, so the first hit is
-        # the minimum obstacle position, identical to the previous min-scan.
+        # Nearest wall inside the window. Walking the window rather than the
+        # obstacle list costs O(distance to the wall) instead of O(obstacles),
+        # and the window is only a few nt wide. Ascending order means the first
+        # hit is also the closest.
         first_obs = None
         for q in range(frag_start, frag_start + budget):
             if q in obstacles:
@@ -996,11 +1055,12 @@ class Filament:
                 fragment.edge_position = first_obs
                 return
 
-        # Extend to the first homology-breaking mismatch: tolerate an isolated
-        # mismatch, break on a second within mismatch_gap nt of the previous one
-        # (carry-over from an earlier step, or in-window). Rad51 elongation adds
-        # only a few nt per step, so a scalar byte loop is faster than numpy,
-        # whose per-call dispatch would dwarf the work on so few bytes.
+        # Walk the window base by base, applying the homology rule: an isolated
+        # mismatch is tolerated and recorded, but a second one within
+        # mismatch_gap nt of the previous mismatch ends the extension. The
+        # previous mismatch may date from an earlier step, hence the carry-over
+        # via fragment.last_mismatch. A scalar byte loop beats numpy here: only
+        # a few nt per step, so dispatch would cost more than the comparison.
         n_added  = budget
         last     = fragment.last_mismatch
         has_prev = fragment.n_mismatches > 0
@@ -1021,8 +1081,9 @@ class Filament:
             fragment.end        = frag_start + n_added - 1
             fragment.donor_end  = don_start  + n_added - 1
 
-        # Propagate boundary reason only if no mismatch terminated the run
-        # and we consumed the full available budget.
+        # A boundary only really stopped us if the fragment actually reached it.
+        # Falling short means a mismatch ended the run first, and that reason
+        # has already been recorded.
         if fragment.edge_reason == fg.EdgeReason.NONE and n_added == budget:
             fragment.edge_reason = boundary_reason
             if boundary_reason == fg.EdgeReason.OBSTACLE:
@@ -1039,13 +1100,20 @@ class Filament:
         r_elong: float,
         dt_minutes: float,
     ) -> None:
-        """Advance every extensible fragment by r_elong * dt nucleotides via
-        :meth:`_extension_rad51`.
+        """Advance every still-elongating fragment by r_elong * dt nucleotides.
 
-        Elongation is deterministic (velocity r_elong nt/min). Each fragment
-        carries a fractional accumulator ``ext_acc``: the per-step budget is
-        floor(acc + r_elong*dt) and the remainder carries over, so the long-run
-        mean matches r_elong for any dt (e.g. 1.5 nt/step -> 1,2,1,2).
+        Unlike the five kinetic events, elongation is DETERMINISTIC: Rad51 pulls
+        at a fixed velocity, so nothing is drawn here.
+
+        The per-step budget r_elong * dt is rarely a whole number of bases, so
+        each fragment carries a fractional accumulator ``ext_acc``: it spends
+        floor(acc) nt now and carries the remainder over. At 1.5 nt/step a
+        fragment grows 1, 2, 1, 2, ..., so the long-run rate matches r_elong
+        instead of being rounded down (too slow) or up (too fast) forever.
+
+        A fragment leaves the pool on a PERMANENT wall (mismatch, end of either
+        sequence), but one stopped by an OBSTACLE stays and is retried, because
+        the blocking entity may dissociate and free the way.
         """
         if not self._extending:
             return
@@ -1054,32 +1122,35 @@ class Filament:
         if nt_per_step <= 0.0:
             return
 
-        # Walls a 3' extension stops against: the start of every other fragment
-        # / D-loop. Usually the live `fragments` dict itself (see below).
+        # Walls a 3' extension stops against. Usually the live `fragments` dict
+        # itself and NOT a copy, so nothing in this loop may create or destroy a
+        # fragment. See _obstacle_positions.
         obstacles = self._obstacle_positions()
 
-        # Structural stops (MISMATCH / DONOR_END / FILAMENT_END) are collected
-        # and removed after the loop, so we can iterate the IndexedSet in place.
+        # Fragments that hit a permanent wall are collected here and removed
+        # after the loop, so the IndexedSet can be iterated in place.
         to_remove: list[int] = []
 
         for fragment_id in self._extending:
             fragment = self.fragments[fragment_id]
 
-            # Carry-over stop from a previous step.
+            # Was this fragment already stopped on an earlier step?
             reason = fragment.edge_reason
             if reason != fg.EdgeReason.NONE:
                 if reason == fg.EdgeReason.OBSTACLE:
                     if fragment.edge_position in obstacles:
-                        # Still blocked: freeze the accumulator (don't buffer nt).
+                        # Wall still there. Freeze the accumulator rather than
+                        # letting it buffer nt, otherwise the fragment would
+                        # lurch forward when the wall finally clears.
                         continue
+                    # Wall gone: the blocking entity dissociated. Resume.
                     fragment.edge_reason   = fg.EdgeReason.NONE
                     fragment.edge_position = -1
                 else:
-                    # MISMATCH / DONOR_END / FILAMENT_END: leaves the pool.
+                    # Mismatch or end of sequence: permanent, so stop retrying.
                     to_remove.append(fragment_id)
                     continue
 
-            # Integer nt budget for this step; fractional remainder carries over.
             fragment.ext_acc += nt_per_step
             max_nt = int(fragment.ext_acc)
             if max_nt <= 0:
@@ -1155,12 +1226,21 @@ class Filament:
 
     @staticmethod
     def _floyd_sample(pool, k: int) -> list[int]:
-        """Return ``k`` distinct elements of ``pool`` (an IndexedSet or list),
-        uniform without replacement, in O(k) via Floyd's algorithm.
+        """Draw ``k`` DISTINCT elements of ``pool``, every subset equally likely.
 
-        ``k`` is capped at ``len(pool)``: asking for more events than there are
-        entities selects every entity once (a step cannot disrupt more fragments
-        than exist).
+        Shuffling the pool and taking the first k would cost O(n) even for k=1
+        or 2, which is the usual case here. Floyd's algorithm gets the identical
+        distribution in O(k), by induction on the pool size: given a uniform
+        sample of size k-1 from the first n-1 elements, draw a candidate `t` in
+        [0, j] and keep it if free, otherwise take element `j`, which cannot be
+        taken because it was out of range last round. That one substitution is
+        what keeps every subset equally likely, with no draw ever rejected.
+
+        ``k`` is capped at ``len(pool)``: a step cannot disrupt more fragments
+        than exist, so asking for more selects each entity once.
+
+        Returns uids in arbitrary (set-iteration) order. Callers must not read
+        anything into that order.
         """
         n = len(pool)
         if k >= n:
@@ -1168,7 +1248,6 @@ class Filament:
         if k <= 0:
             return []
         chosen: set[int] = set()
-        # Floyd: for j in [n-k, n), pick t in [0, j]; if already taken, take j.
         for j in range(n - k, n):
             t = int(random.random() * (j + 1))
             chosen.add(j if t in chosen else t)
@@ -1181,15 +1260,37 @@ class Filament:
         n_koff2: int,
         n_kdext: int,
     ) -> tuple[list[int], list[int], list[int], list[int]]:
-        """Pick the distinct entities hit by this step's event counts, sampling
-        without replacement so each entity undergoes at most one event per step
-        (the exact per-entity competing-risks law).
+        """Turn this step's event COUNTS into the specific entities they hit.
 
-        Disjointness is structural:
-          * koff1 vs kdloop: kdloop is drawn first from the dloop-ready pool,
-            koff1 then from all fragments excluding those picks.
-          * koff2 vs kdext: one draw from the nascent-D-loop pool, split into
-            two slices.
+        simulation.py has already decided how many of each event fire. This
+        method decides who. The one rule to preserve is that **no entity may
+        undergo two events in the same step**: a fragment cannot both dissociate
+        and become a D-loop, and a D-loop cannot both reverse and recombine.
+
+        The naive fix would be to draw each event independently and then arbitrate
+        collisions, which biases the result (whichever event is arbitrated first
+        wins more often than its rate says it should). Instead the draws are made
+        disjoint BY CONSTRUCTION, so no collision can occur and no arbitration is
+        needed. Two competing pairs, handled differently because their pools
+        differ:
+
+        koff1 (any fragment) vs kdloop (dloop-ready fragments only)
+            Every dloop-ready fragment is also an ordinary fragment, but not the
+            other way round, so the two pools overlap without being equal and
+            cannot be drawn together. kdloop goes FIRST, from the smaller pool.
+            koff1 then draws from every fragment MINUS the ones kdloop just
+            took. Building that "minus" means walking all fragments, which is
+            why it only happens on the rare steps where a D-loop forms.
+
+        koff2 vs kdext (both act on nascent D-loops)
+            Here the pool is the same for both, so a single draw of
+            n_koff2 + n_kdext distinct D-loops is enough, and the result is cut
+            in two: the first slice reverses, the second recombines. Cutting an
+            arbitrary list in two is fair here for two reasons. _floyd_sample
+            returns its picks in no meaningful order, so no D-loop is more
+            likely to land in one slice than the other; and the two counts were
+            already drawn as mutually exclusive in simulation.py, so the SIZES
+            of the slices are what carry the competing rates.
 
         Returns (koff1_uids, kdloop_uids, koff2_uids, kdext_uids).
         """
@@ -1198,8 +1299,6 @@ class Filament:
         if n_koff1 <= 0:
             koff1_uids: list[int] = []
         elif kdloop_uids:
-            # Rare path (a D-loop formed this step): exclude its fragment from the
-            # koff1-eligible pool. O(n_bound), only when n_kdloop > 0.
             kd = set(kdloop_uids)
             eligible = [u for u in self._fragment_ids if u not in kd]
             koff1_uids = self._floyd_sample(eligible, n_koff1)
@@ -1222,27 +1321,34 @@ class Filament:
         tracker: tr.Tracker
     ) -> None:
 
-        """kon: nucleate one microhomology (fragment) on an open k-mer site.
+        """kon: nucleate one microhomology (fragment) on a free k-mer site.
 
-        ONE draw, from the association table: every (open site, matching genomic
-        locus) pair, weighted by the Hi-C contact of the locus's bin.
+        A "pair" here is one (filament site, genomic locus) combination whose
+        k-mer matches; the association table holds all of them. This method
+        draws exactly one such pair, with
 
-            P(site, locus)  prop.  viewpoint[bin(locus)] * open(site)
+            P(site, locus)  proportional to  viewpoint[bin(locus)] * free(site)
 
-        That is the whole law. It looks like a three-stage draw (site by k-mer
-        abundance, then bin by abundance x contact, then locus in the bin) only
-        because the abundances cancel: a bin holding c copies is weighted c times
-        more, then splits its pick c ways. What survives is the contact term.
+        That is the entire law: a pair's weight is the Hi-C contact of its bin,
+        and nothing else. It is worth saying why, because one might expect
+        abundant k-mers to be favoured. They are not, and the reason is that the
+        abundance cancels. A bin holding c copies of a k-mer gets c times the
+        weight, but then splits its pick c ways among them. Only contact
+        survives.
 
-        Sampling it directly is what makes the table pay off. Pairs sharing a bin
-        share a weight, so:
-          1. draw the BIN, proportional to viewpoint[b] * (pairs in b). The pair
-             counts are static, so a move only recomputes an n_bins CDF, never
-             anything scaled by the filament length or the genome;
-          2. take a UNIFORM pair inside it -- exact, since they are equiprobable;
-          3. reject if its site is blocked, which restricts the law to open sites
-             without ever enumerating them.
-        The locus IS the pair, so there is no lookup afterwards.
+        That cancellation is what allows the three cheap steps below instead of
+        a weighted draw over millions of pairs:
+
+          1. draw the BIN, with weight viewpoint[b] * (number of pairs in b).
+             Pair counts are static, so relocating the filament only recomputes
+             an n_bins CDF, never anything scaled by filament length or genome
+             size;
+          2. take a UNIFORM pair inside that bin. Exact, because pairs sharing a
+             bin share a weight, and the table stores them contiguously;
+          3. reject and retry if the drawn site is already covered. This is what
+             restricts the law to free sites without ever enumerating them.
+
+        The locus IS the pair, so nothing has to be looked up afterwards.
         """
         cdf = self._bin_cdf
         total = cdf[-1]
@@ -1254,8 +1360,9 @@ class Filament:
         pair_site = self._pair_site
         rand = random.random
 
-        # A zero-weight bin is never returned by bisect_right (its CDF entry ties
-        # with its predecessor), so the slice below is never empty.
+        # A bin with zero weight can never be returned: its CDF entry ties with
+        # its predecessor, and bisect_right skips over ties. So the pair slice
+        # below is never empty and `pair` is always valid.
         for _ in range(_KON_MAX_TRIES):
             bin_idx = bisect_right(cdf, rand() * total)
             lo = bin_ptr[bin_idx]
@@ -1270,6 +1377,8 @@ class Filament:
         donor_strand = self._pair_strand[pair]
         donor_start = self._pair_pos[pair]
 
+        # uid == start, deliberately: it is what lets `self.fragments` serve as
+        # the fragment-start index read by _obstacle_positions. Keep them equal.
         fragment                    = fg.Fragment(uid=match)
         fragment.creation_time      = t
         fragment.start              = match
@@ -1299,13 +1408,13 @@ class Filament:
 
     def move(self, new_bin_id: int, force: bool = False) -> None:
         """
-        Move the filament viewpoint to a new Hi-C bin.
+        Relocate the filament to a new Hi-C bin.
 
-        Updates current_bin_id, viewpoint and the donor-bin CDF. O(n_bins), and
-        independent of both the filament length and the genome-wide k-mer counts:
-        a move now touches 2420 floats, not the million-odd (k-mer, bin) weights
-        it used to rebuild. No cache is retained, so memory does not grow with
-        the number of bins visited across replicates.
+        The bin sets which contacts are likely, so moving means swapping the
+        viewpoint row and rebuilding the donor-bin sampling law. O(n_bins), and
+        independent of both filament length and genome-wide k-mer counts.
+        Nothing is cached per visited bin, so memory does not grow with the
+        number of relocations.
         """
 
         if new_bin_id == self.current_bin_id and not force:
@@ -1352,16 +1461,24 @@ class Filament:
 
         """Clear filament state on a relocation.
 
-        level 0 : no-op
-        level 1 : clear fragments / microhomologies (D-loops survive)
-        level 2 : clear fragments and D-loops
+        Models how much of the search is lost when the filament moves to a new
+        genomic neighbourhood: transient microhomologies do not survive the
+        journey, whereas an established joint may.
+
+        level 0 : nothing is lost
+        level 1 : fragments are cleared, D-loops survive
+        level 2 : fragments and D-loops are both cleared
+
+        NOTE: this empties `fragments` / `dloops` wholesale rather than going
+        through _remove_fragment / _remove_dloop_by_uid, so every structure
+        mirroring them must be cleared by hand below. Add a new pool to the
+        class and you must clear it here too.
         """
         if level == 0:
             return
         if level not in (1, 2):
             raise ValueError("Invalid reset level. Must be 0, 1, or 2.")
 
-        # Fragments / microhomologies (both levels).
         for frag in self.fragments.values():
             tracker.remove_fragment(t, frag.donor_id, frag.size)
         self.fragments = {}
@@ -1369,7 +1486,8 @@ class Filament:
         self._extending.clear()
         self._dloop_ready.clear()
 
-        # D-loops (level 2 only): each teardown counts as a koff2 reversal.
+        # Each D-loop torn down here is booked as a koff2 reversal, so that the
+        # counter stays a count of reversals however they were caused.
         if level == 2:
             for dlp in self.dloops.values():
                 tracker.counter["n_koff2"] += 1
@@ -1390,9 +1508,9 @@ class Filament:
     def _rebuild_bin_cdf(self) -> None:
         """Rebuild the donor-bin sampling law: cumsum(viewpoint * pairs-per-bin).
 
-        The list mirror is what kmer_sampling bisects: on a plain list
-        bisect_right is ~5x faster per draw than numpy's scalar searchsorted,
-        and the kon path re-draws this CDF thousands of times between moves.
+        Do not convert the result to ndarray: kon searches it thousands of times
+        between two moves, and bisect_right on a list is several times faster
+        there than numpy's scalar searchsorted.
         """
         w = self._bin_w
         np.multiply(self.viewpoint, self._bin_pairs, out=w)
@@ -1408,7 +1526,8 @@ class Filament:
 
     def update_open_sites_free(self, start: int, end: int) -> None:
         """
-        Unregister a previously occupied segment (fragment or D-loop).
+        Release the sites covered by a departing fragment or D-loop. Mirror of
+        _block_interval: a site rejoins the free pool on the 1 -> 0 transition.
         """
         left, right = self._get_blocked_interval(start, end)
         counts = self._blocked_counts
@@ -1429,7 +1548,6 @@ class Filament:
         self._blocked_counts = [0] * self.n_kmer_sites
         self._n_open = self.n_kmer_sites
 
-        # Every fragment and D-loop blocks its interval.
         for entity in (*self.fragments.values(), *self.dloops.values()):
             left, right = self._get_blocked_interval(entity.start, entity.end)
             self._block_interval(left, right)
@@ -1457,23 +1575,21 @@ class Filament:
         t: int,
         tracker: tr.Tracker,
     ) -> None:
-        """
-        Update the filament occupancy state and contact matrices based on the current state
-        of fragments and D-loops. Count the number of contacts in every genome bins.
-        Calculate the number of bound, heterologous, and homologous nucleotides.
-        This involves updating the binding states of proteins
-        and fragments and updating the contacts between proteins and fragments.
+        """Snapshot the filament into the occupancy map and the contact bins.
 
-        Parameters
+        Called on the capture stride, not every step. Two outputs:
 
-        Notes
-        -----
-        Get the state of the filament for each nucleotide to see the dynamic along timepoints:
-            0 : free site
-            1 : heterologous but not invaded (no dloop at this point)
-            2 : homologous but not invade
-            3 : heterologous and invaded
-            4 : homologous and invaded
+        occupancy row: one code per filament base, giving the state of the
+        filament over time.
+            0 free
+            1 heterologous, bound but not invaded
+            2 homologous, bound but not invaded
+            3 heterologous, invaded (D-loop)
+            4 homologous, invaded (D-loop)
+
+        contact bins: bp of filament currently engaged with each genomic bin,
+        counted twice over, once for all entities and once for D-loops alone.
+        This is the simulated counterpart of a 4C profile.
         """
 
         occ_row = self.occupancy.mat[t]
