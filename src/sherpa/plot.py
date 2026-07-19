@@ -54,7 +54,7 @@ def _smooth_ratio(arr: np.ndarray, window: int) -> np.ndarray:
 
 def plot_4c_profiles(
     profiles_arr    : np.ndarray,
-    cis_ratio_arr   : np.ndarray,
+    intra_ratio_arr   : np.ndarray,
     hours           : List[int],
     filament_name   : str,
     n_cells         : int,
@@ -72,39 +72,39 @@ def plot_4c_profiles(
     Plot stacked 4C-like profiles (one panel per time point) sharing the same X axis,
     plus a single chromosome color strip at the bottom.
 
-    Right column: cis ratio distribution per time point.
+    Right column: intra ratio distribution per time point.
       - Gray violin: distribution across contacting cells (finite values; keeps 0.0).
       - Red: median + IQR (offset left).
       - Green: mean ± SD (offset right).
-      - n = number of contacting cells (finite cis ratios).
+      - n = number of contacting cells (finite intra ratios).
     """
 
     profiles = np.asarray(profiles_arr, dtype=float)
     if profiles.ndim != 2:
         raise ValueError(f"profiles must be 2D (n_panels, n_bins), got shape {profiles.shape}")
 
-    cis_ratio = np.asarray(cis_ratio_arr, dtype=float)
-    if cis_ratio.ndim == 1:
+    intra_ratio = np.asarray(intra_ratio_arr, dtype=float)
+    if intra_ratio.ndim == 1:
         raise ValueError(
-            "cis_ratio_arr must be 2D (n_panels, n_points) to show a distribution per time point. "
+            "intra_ratio_arr must be 2D (n_panels, n_points) to show a distribution per time point. "
             "You passed 1D."
         )
-    if cis_ratio.ndim != 2:
-        raise ValueError(f"cis_ratio_arr must be 2D, got shape {cis_ratio.shape}")
+    if intra_ratio.ndim != 2:
+        raise ValueError(f"intra_ratio_arr must be 2D, got shape {intra_ratio.shape}")
 
     n_panels = profiles.shape[0]
     if len(hours) != n_panels:
         raise ValueError(f"hours must match number of panels: {len(hours)} vs {n_panels}")
-    if cis_ratio.shape[0] != n_panels:
+    if intra_ratio.shape[0] != n_panels:
         raise ValueError(
-            f"profiles and cis_ratio must match on first dimension: {profiles.shape[0]} vs {cis_ratio.shape[0]}"
+            f"profiles and intra_ratio must match on first dimension: {profiles.shape[0]} vs {intra_ratio.shape[0]}"
         )
 
     # Safety: ensure matching bin count
     n_bins = min(profiles.shape[1], len(bins))
     x = np.arange(n_bins)
 
-    # Figure: 2 columns (profiles + cis ratio)
+    # Figure: 2 columns (profiles + intra ratio)
     fig = plt.figure(figsize=(width, height), dpi=dpi)
     gs = fig.add_gridspec(
         nrows=n_panels + 1, ncols=2,
@@ -230,8 +230,8 @@ def plot_4c_profiles(
     ax_chrbar.tick_params(axis="x", length=0)
     axes_profile[0].set_xlim(0, n_bins)
 
-    # ---- Right column: cis ratio (merged summaries on the same violin) ----
-    # Keep 0.0 (100% trans), exclude only NaNs (no-contact cells).
+    # ---- Right column: intra ratio (merged summaries on the same violin) ----
+    # Keep 0.0 (100% inter), exclude only NaNs (no-contact cells).
     ymin, ymax = -0.05, 1.0
 
     # offsets for summaries
@@ -239,7 +239,7 @@ def plot_4c_profiles(
     x_mean = +0.22   # green: mean ± SD (right)
     cap_w  = 0.12    # cap half-width
 
-    for axr, vals in zip(axes_ratio, cis_ratio):
+    for axr, vals in zip(axes_ratio, intra_ratio):
         v = vals[np.isfinite(vals)]
         if v.size == 0:
             axr.set_axis_off()
@@ -295,7 +295,7 @@ def plot_4c_profiles(
         )
 
     # compact titles + legend text
-    axes_ratio[0].set_title("cis ratio", fontsize=14, pad=12)
+    axes_ratio[0].set_title("intra ratio", fontsize=14, pad=12)
     fig.text(
         0.84, 0.915,
         "median + IQR",

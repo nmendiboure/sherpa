@@ -132,7 +132,6 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         donor_names    = [d["name"] for d in data["donors"]]
         timepoints      = data["parameters"]["n_timepoints"]
         n_hours         = data["parameters"]["n_hours"]
-        cis_window      = data["parameters"]["cis_window"]
         capture_every   = data["parameters"]["capture_every"]
         filament_name   = data_fil["name"]
         filament_size   = len(data_fil["sequence"])
@@ -165,7 +164,13 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         bins_names      = bins_meta["bins_names"]
         n_bins          = len(bins_names)
         dsb_bin_id      = bins_meta["dsb_bin_id"]
-        cis_bins_ids    = bins_meta["cis_bins_id"]
+        if "intra_bins_id" not in bins_meta:
+            raise KeyError(
+                f"{simu_dir}/bins_meta.yaml has no 'intra_bins_id': this archive predates "
+                "the intra/inter refactor and its 'cis_bins_id' is a +/-50 kb window, "
+                "not the broken chromosome. Re-run rather than re-aggregate."
+            )
+        intra_bins_ids  = bins_meta["intra_bins_id"]
         donors_bins     = {d: bins_meta[f"donor_{d}_bins"] for d in donor_names}
 
 
@@ -185,8 +190,7 @@ def _load_metadata(simu_dir: str, verbose: bool) -> dict:
         "bin_size_4c"               : bin_size_4c,
         "capture_every"             : capture_every,
         "cells_list"                : cells_list,
-        "cis_bins_ids"              : cis_bins_ids,
-        "cis_window"                : cis_window,
+        "intra_bins_ids"            : intra_bins_ids,
         "convolution_4c"            : convolution_4c,
         "crosslinkers"              : crosslinkers,
         "dlc_smoothing"             : dlc_smoothing,
@@ -299,7 +303,7 @@ def _process_cells(cells_list: list[int], meta: dict):
         dtype=np.float64
     )
 
-    aggr_4c_cis_ratio = np.zeros(
+    aggr_4c_intra_ratio = np.zeros(
         (len(meta["step_4c_hour"]), n_cells),
         dtype=np.float64
     )
@@ -319,7 +323,7 @@ def _process_cells(cells_list: list[int], meta: dict):
     # Precompute 4C windows
     # -------------------------------------------------
 
-    cis_bins_ids = meta["cis_bins_ids"]
+    intra_bins_ids = meta["intra_bins_ids"]
     n_steps = aggr_bins_contacts.shape[0]
     eight_hours_arr = np.linspace(0, n_steps - 1, 9, dtype=int)
     step_4c = list(eight_hours_arr[meta["step_4c_hour"]])
@@ -365,14 +369,14 @@ def _process_cells(cells_list: list[int], meta: dict):
         aggr_bins_contacts             += bc
         aggr_bins_contacts_dloops_only += npz["bins_contacts_dloops_only"]
 
-        # ---- 4C cis ratio ----
+        # ---- 4C intra ratio ----
         for i, span in enumerate(step_4c_span):
             avg = bc[span].mean(axis=0)
             tot = float(avg.sum())
             if tot > 0.0:
-                aggr_4c_cis_ratio[i, c] = float(avg[cis_bins_ids].sum()) / tot
+                aggr_4c_intra_ratio[i, c] = float(avg[intra_bins_ids].sum()) / tot
             else:
-                aggr_4c_cis_ratio[i, c] = np.nan
+                aggr_4c_intra_ratio[i, c] = np.nan
 
         # ---- summary (column-wise) ----
         if summary_keys_ref is None:
@@ -477,7 +481,7 @@ def _process_cells(cells_list: list[int], meta: dict):
         aggr_bins_contacts,
         aggr_bins_contacts_dloops_only,
         aggr_4c_profiles,
-        aggr_4c_cis_ratio,
+        aggr_4c_intra_ratio,
         df_stats,
         dloops_sizes,
         dloops_period,
@@ -523,7 +527,7 @@ def _save_and_plot(
      aggr_bins_contacts,
      aggr_bins_contacts_dloops_only,
      aggr_4c_profiles,
-     aggr_4c_cis_ratio,
+     aggr_4c_intra_ratio,
      df_stats,
      dloops_sizes,
      dloops_period,
@@ -732,7 +736,7 @@ def _save_and_plot(
             print(f"[AGG] :: [INFO ] : Plotting 4C-like profiles", flush=True)
             plot.plot_4c_profiles(
                 profiles_arr    =   aggr_4c_profiles,
-                cis_ratio_arr   =   aggr_4c_cis_ratio,
+                intra_ratio_arr =   aggr_4c_intra_ratio,
                 hours           =   meta["step_4c_hour"],
                 bins            =   bins_names,
                 filament_name   =   filament_name,
