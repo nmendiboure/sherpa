@@ -10,12 +10,12 @@ parameters:
   # --- Kinetic rates ----------------------------------------------------
   # Per-step Bernoulli: p = 1 - exp(-r * dt / 60). Calibration warning at
   # mu = r * dt / 60 >= 0.1 (biased) or >= 0.5 (severe).
-  r_on:      0.6          # k-mer association            (1/min per free site)          -> kon
+  r_on:      0.7          # k-mer association            (1/min per free site)          -> kon
   r_off1:    0.6          # fragment dissociation        (1/min per bound fragment)     -> koff1
   r_dloop:   0.4          # nascent D-loop formation     (1/min per eligible fragment)  -> kdloop
                           # Folds Rad54 engagement and silent Rdh54 competition.
-  r_off2:    0.10         # nascent D-loop reversal      (1/min per nascent D-loop)     -> koff2  (size + heteroduplex rejection)
-  r_dext:    0.14         # extension nascent -> extended (1/min per nascent D-loop)     -> kdext (flat, sequence-blind; sets DLE50)
+  r_off2:    0.06         # nascent D-loop reversal      (1/min per nascent D-loop)     -> koff2  (size + heteroduplex rejection)
+  r_dext:    0.12         # extension nascent -> extended (1/min per nascent D-loop)     -> kdext (flat, sequence-blind; sets DLE50)
   r_elong:    200         # Rad51 deterministic processive elongation (nt/min per bound fragment)
 
   # --- Size / mismatch stability factors --------------------------------
