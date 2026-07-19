@@ -18,12 +18,11 @@ class Genome:
         "bins_names",
         "idx_to_bins",
         "bins_to_idx",
-        "cis_bins",
-        "cis_bins_idx",
-        "trans_bins",
-        "trans_bins_idx",
-        "cis_window_size",
-        "_cis_dsb_bin_idx",
+        "intra_bins",
+        "intra_bins_idx",
+        "inter_bins",
+        "inter_bins_idx",
+        "_intra_dsb_bin_idx",
         "blacklist_bins_names",
         "blacklist_bins_idx",
     )
@@ -47,12 +46,11 @@ class Genome:
         self.bins_names             : list[str] = []
         self.idx_to_bins            : dict[int, str] = {}
         self.bins_to_idx            : dict[str, int] = {}
-        self.cis_bins               : list[str] = []
-        self.trans_bins             : list[str] = []
-        self.cis_bins_idx           : list[int] = []
-        self.trans_bins_idx         : list[int] = []
-        self.cis_window_size        : int = -1
-        self._cis_dsb_bin_idx       : int = -1
+        self.intra_bins             : list[str] = []
+        self.inter_bins             : list[str] = []
+        self.intra_bins_idx         : list[int] = []
+        self.inter_bins_idx         : list[int] = []
+        self._intra_dsb_bin_idx     : int = -1
 
         self.blacklist_bins_names   : list[str] = []
         self.blacklist_bins_idx     : list[int] = []
@@ -91,53 +89,42 @@ class Genome:
 
         print(f"[GNM] :: [DONE ] : Successful creation of {self._name} genome", flush=True)
 
-    def set_cis_trans_bins(self, dsb_bin_idx: int, cis_window_size: int):
+    def set_intra_inter_bins(self, dsb_bin_idx: int):
         """
-        Defines cis and trans bins relative to a DSB bin.
-        - Cis bins are those within ±cis_window_size (in base pairs) from the DSB bin on the same chromosome.
-        - Trans bins are all other bins, including those on different chromosomes.
+        Splits the genome into intra- and inter-chromosomal bins relative to a DSB bin.
+        - Intra bins are all bins of the broken chromosome, whatever their distance to the DSB.
+        - Inter bins are all bins of the other chromosomes.
 
-        Handles chromosome boundaries gracefully if the window exceeds the start or end.
+        This is the sshic convention (Dumont 2024): the split is chromosomal, not a
+        window around the break. It is a MEASUREMENT convention only -- the filament's
+        confinement state is the DSB bin itself (see Simulation.run).
 
         Args:
             dsb_bin_idx (int): Index of the DSB bin.
-            cis_window_size (int): Size of the cis window (in base pairs).
         """
 
-        # Keyed on the DSB bin too: the window alone does not determine the
-        # split, and one process reuses this Genome across datasets.
-        if (cis_window_size == self.cis_window_size
-                and dsb_bin_idx == self._cis_dsb_bin_idx):
+        # One process reuses this Genome across datasets, which may sit on
+        # different chromosomes.
+        if dsb_bin_idx == self._intra_dsb_bin_idx:
             return
 
         if self.binsize is None:
-            raise ValueError("Binsize must be set before defining cis / trans bins.")
+            raise ValueError("Binsize must be set before defining intra / inter bins.")
 
-        dsb_bin_name = self.idx_to_bins[dsb_bin_idx]
-        dsb_chr_id, dsb_bin_start = dsb_bin_name.split(":")
-        dsb_chr_id = int(dsb_chr_id)
-        dsb_bin_num = int(dsb_bin_start) // self.binsize
+        dsb_chr_id = int(self.idx_to_bins[dsb_bin_idx].split(":")[0])
 
-        # Number of bins to include on either side of the DSB
-        half_window_bins = cis_window_size // (2 * self.binsize)
-
-        self.cis_bins.clear()
-        self.trans_bins.clear()
+        self.intra_bins.clear()
+        self.inter_bins.clear()
 
         for bin_name in self.bins_names:
-            chr_id_str, start_str = bin_name.split(":")
-            chr_id = int(chr_id_str)
-            bin_num = int(start_str) // self.binsize
-
-            if chr_id == dsb_chr_id and abs(bin_num - dsb_bin_num) <= half_window_bins:
-                self.cis_bins.append(bin_name)
+            if int(bin_name[:bin_name.index(":")]) == dsb_chr_id:
+                self.intra_bins.append(bin_name)
             else:
-                self.trans_bins.append(bin_name)
+                self.inter_bins.append(bin_name)
 
-        self.cis_bins_idx       = [self.bins_to_idx[bin_name] for bin_name in self.cis_bins]
-        self.trans_bins_idx     = [self.bins_to_idx[bin_name] for bin_name in self.trans_bins]
-        self.cis_window_size    = cis_window_size
-        self._cis_dsb_bin_idx   = dsb_bin_idx
+        self.intra_bins_idx     = [self.bins_to_idx[bin_name] for bin_name in self.intra_bins]
+        self.inter_bins_idx     = [self.bins_to_idx[bin_name] for bin_name in self.inter_bins]
+        self._intra_dsb_bin_idx = dsb_bin_idx
 
 
     @staticmethod

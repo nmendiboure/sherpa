@@ -54,7 +54,6 @@ DF_PARAMS = (
             # -------- param --------        # type      # cat
             ("capture_every",                "int",      "discrete"),
             ("capture_every_min",            "float",    "continuous"),
-            ("cis_window",                   "int",      "discrete"),
             ("dloop_mean_spacing",           "float",    "continuous"),
             ("dloop_min_size",               "int",      "discrete"),
             ("dt",                           "float",    "continuous"),

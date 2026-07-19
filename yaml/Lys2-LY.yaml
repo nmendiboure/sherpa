@@ -43,7 +43,6 @@ parameters:
   r_resec:   65           # nt/min = 3.9 kb/h  (Zhu 2008)
 
   # --- Other -------------------------------------------------------------
-  cis_window: 100000      # +/- 50 kb around the DSB
   hic_epsilon: 0.01
   kmer_spacing: 1
   dloop_mean_spacing: 200

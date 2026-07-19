@@ -59,7 +59,6 @@ class Simu:
         # Simulation parameters
         # ------------------------------------------------------------------
         "capture_every",
-        "cis_window",
 
         # Time discretization
         "time_grid",
@@ -179,7 +178,6 @@ class Simu:
         params = dataset["parameters"]
 
         self.capture_every: int     = int(params["capture_every"])
-        self.cis_window: int        = int(params["cis_window"])
 
         # --- Time grid: n_hours + dt (s) -> n_timepoints (derived) ----------
         self.time_grid: kn.TimeGrid = kn.build_time_grid(params)
@@ -289,12 +287,9 @@ class Simu:
             self.idx_to_donor[donor_idx] = donor.name
 
         # ------------------------------------------------------------------
-        # Genome: define cis / trans bins relative to the DSB bin
+        # Genome: define intra / inter bins relative to the DSB bin
         # ------------------------------------------------------------------
-        self.genome.set_cis_trans_bins(
-            dsb_bin_idx=self.filament.dsb_bin_id,
-            cis_window_size=self.cis_window,
-        )
+        self.genome.set_intra_inter_bins(dsb_bin_idx=self.filament.dsb_bin_id)
         # ------------------------------------------------------------------
         # Tracker
         # ------------------------------------------------------------------
@@ -306,7 +301,8 @@ class Simu:
             capture=self.capture_every,
             bins=self.bins_names,
             donors=self.donors_names,
-            cis_bins_id=self.genome.cis_bins_idx,
+            intra_bins_id=self.genome.intra_bins_idx,
+            dsb_bin_id=self.filament.dsb_bin_id,
         )
 
         # ------------------------------------------------------------------
@@ -322,7 +318,7 @@ class Simu:
             "bin_size": self.binsize,
             "bins_names": self.bins_names,
             "dsb_bin_id": self.filament.dsb_bin_id,
-            "cis_bins_id": self.genome.cis_bins_idx,
+            "intra_bins_id": self.genome.intra_bins_idx,
         }
 
         for donor in self.donors:
@@ -541,24 +537,18 @@ class Simu:
             for b in self.bins_names
         ]
 
-        # jump1 leaves the cis window for ANY bin of the genome (it may land
-        # back inside: the window is a fraction of a percent of the genome).
-        # jump2 returns to any bin of the cis window, from wherever it is.
-        cis_bins_idx_set = set(self.genome.cis_bins_idx)
+        # jump1 leaves the DSB bin for ANY bin of the genome (it may land back
+        # on it: one bin out of ~12000).
+        # jump2 returns to the DSB bin, from wherever it is.
         blacklist_set    = set(self.genome.blacklist_bins_idx)
-        valid_cis_bins   = np.array(
-            list(cis_bins_idx_set - blacklist_set),
-            dtype=np.uint32,
-        )
         valid_any_bins   = np.array(
             list(set(range(n_bins)) - blacklist_set),
             dtype=np.uint32,
         )
 
-        cis_choices = np.random.choice(valid_cis_bins, size=n_steps)
         any_choices = np.random.choice(valid_any_bins, size=n_steps)
 
-        # --- The cis confinement, and how it opens -------------------------
+        # --- The confinement to the DSB bin, and how it opens ---------------
         # Resection runs past the modelled tract into non-homologous flank:
         # useless as a probe (no k-mer of it matches a donor, hence not
         # simulated), but its LENGTH licenses the trans search -- Dumont 2024,
@@ -575,8 +565,9 @@ class Simu:
         gate     = (x ** n_hill) / (tau_o ** n_hill + x * x)
         kjump1_t = -np.expm1(-(self.r_jump1_max * gate) * self.time_grid.dt_minutes)
 
-        # Initial viewpoint = DSB bin (cis).
-        self.filament.move(self.filament.dsb_bin_id, force=True)
+        # Initial viewpoint = DSB bin (confined).
+        dsb_bin_id = self.filament.dsb_bin_id
+        self.filament.move(dsb_bin_id, force=True)
 
         # Hot-loop local bindings: each `self.attr` lookup costs one dict probe.
         filament         = self.filament
@@ -584,7 +575,6 @@ class Simu:
         tracker_mobility = tracker.mobility
         genome           = self.genome
         donors           = self.donors
-        cis_set          = cis_bins_idx_set
         kjump2           = self.kjump2
         reset_level      = self.reset_sc_level
         do_reset         = reset_level > 0
@@ -596,19 +586,21 @@ class Simu:
         dt_minutes       = self.time_grid.dt_minutes
 
         for idx, t in enumerate(range(t_start, t_end)):
-            # Telegraph, running from filament onset (t_start). Leaving cis is
-            # gated by kjump1_t (the NPF has to grow first); returning is not.
-            # The cis time fraction is therefore r_jump2/(r_jump1(t)+r_jump2),
-            # a time-dependent OUTPUT to score against the measured cis contact fraction
+            # Telegraph, running from filament onset (t_start). Leaving the DSB
+            # bin is gated by kjump1_t (the NPF has to grow first); returning is
+            # not. The confined time fraction is therefore
+            # r_jump2/(r_jump1(t)+r_jump2), a time-dependent OUTPUT. It is NOT
+            # the intra contact fraction: an unconfined filament still lands on
+            # the broken chromosome now and then, and those contacts are intra.
             r_move = r_move_array[idx]
-            if filament.current_bin_id in cis_set:
+            if filament.current_bin_id == dsb_bin_id:
                 if r_move < kjump1_t[idx]:
                     filament.move(int(any_choices[idx]))
                     if do_reset:
                         filament.reset(t=t, tracker=tracker, level=reset_level)
             else:
                 if r_move < kjump2:
-                    filament.move(int(cis_choices[idx]))
+                    filament.move(dsb_bin_id)
                     if do_reset:
                         filament.reset(t=t, tracker=tracker, level=reset_level)
 

@@ -31,7 +31,8 @@ class Tracker(object):
         "bins",
         "donors",
         "donor_to_idx",
-        "cis_bins_id",
+        "intra_bins_id",
+        "dsb_bin_id",
         "counter",
         "mobility",
         # Hot-path scalar trajectories (1-D, length tp).
@@ -63,7 +64,8 @@ class Tracker(object):
             capture=10,
             bins=[],
             donors=[],
-            cis_bins_id=[],
+            intra_bins_id=[],
+            dsb_bin_id=-1,
         )
 
     def __init__(
@@ -75,7 +77,8 @@ class Tracker(object):
         capture: int,
         bins: list[str],
         donors: list[str],
-        cis_bins_id: list[int],
+        intra_bins_id: list[int],
+        dsb_bin_id: int,
     ) -> None:
 
         self.id: int                = cell_id
@@ -88,7 +91,8 @@ class Tracker(object):
         # donor_to_idx is the inverse map; -1 (heterologous "H") is NOT stored
         # here on purpose — callers branch on `donor_id >= 0` instead.
         self.donor_to_idx: dict[str, int] = {d: i for i, d in enumerate(donors)}
-        self.cis_bins_id: list[int] = cis_bins_id
+        self.intra_bins_id: list[int] = intra_bins_id
+        self.dsb_bin_id: int          = dsb_bin_id
 
         # Per-event counters. Each mirrors a kinetic process:
         #   n_kon    -- k-mer association            (r_on)
@@ -208,7 +212,7 @@ class Tracker(object):
         tp = self.timepoints
         mobility = self.mobility
         donors = self.donors
-        cis_bins_id = np.asarray(self.cis_bins_id, dtype=int)
+        intra_bins_id = np.asarray(self.intra_bins_id, dtype=int)
 
         #################
         # CUMSUM OF TRAJ
@@ -438,25 +442,29 @@ class Tracker(object):
         if self.t_recombination > 0:
             t_re = self.t_recombination
 
-        # Time spent in cis vs trans (cis = within the cis_window of the DSB).
+        # Two different splits, on purpose. n_time_at_dsb is the telegraph
+        # occupancy (the confinement state); n_time_intra is chromosomal, the
+        # sshic convention. The first identifies r_jump1/r_jump2, the second is
+        # what the data measures.
         mobility_cut    = mobility[:t_re]
-        is_cis          = np.isin(mobility_cut, cis_bins_id)
-        is_trans        = np.logical_not(is_cis)
-        n_time_cis      = int(is_cis.sum())
-        n_time_trans    = int(is_trans.sum())
+        is_intra        = np.isin(mobility_cut, intra_bins_id)
+        n_time_intra    = int(is_intra.sum())
+        n_time_inter    = int(is_intra.size - n_time_intra)
+        n_time_at_dsb   = int((mobility_cut == self.dsb_bin_id).sum())
 
-        summary_stats["n_time_cis"] = n_time_cis
-        summary_stats["n_time_trans"] = n_time_trans
+        summary_stats["n_time_intra"] = n_time_intra
+        summary_stats["n_time_inter"] = n_time_inter
+        summary_stats["n_time_at_dsb"] = n_time_at_dsb
 
         # Contact stats
         all_bins_contacts = self.bins_contacts_all.sum(axis=0)
         n_contacts = int(all_bins_contacts.sum())
-        n_contacts_cis = int(all_bins_contacts[cis_bins_id].sum())
-        n_contacts_trans = n_contacts - n_contacts_cis
+        n_contacts_intra = int(all_bins_contacts[intra_bins_id].sum())
+        n_contacts_inter = n_contacts - n_contacts_intra
 
         summary_stats["n_contacts"] = n_contacts
-        summary_stats["n_contacts_cis"] = n_contacts_cis
-        summary_stats["n_contacts_trans"] = n_contacts_trans
+        summary_stats["n_contacts_intra"] = n_contacts_intra
+        summary_stats["n_contacts_inter"] = n_contacts_inter
 
         # Final trajectories: zero after recombination (if it happened before the end).
         # Replace per-step deltas with cumulative-and-cropped form in place.
