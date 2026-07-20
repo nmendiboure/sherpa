@@ -15,14 +15,14 @@ parameters:
   r_dloop:   0.10          # nascent D-loop formation     (1/min per eligible fragment)  -> kdloop
                           # Folds Rad54 engagement and silent Rdh54 competition.
   r_off2:    0.10         # nascent D-loop reversal      (1/min per nascent D-loop)     -> koff2  (size + heteroduplex rejection)
-  r_dext:    0.40         # extension nascent -> extended (1/min per nascent D-loop)     -> kdext (flat, sequence-blind; sets DLE50)
+  r_dext:    0.40         # productive extension = commitment (1/min per nascent D-loop)  -> kdext (terminal; gated by joint_l_min + reject_stringency_S; sets DLE50)
   r_elong:   30           # Rad51 deterministic processive elongation (nt/min per bound fragment)
 
   # --- Size / mismatch stability factors --------------------------------
   koff1_adj:  0.7           # per-triplet survival of koff1 (microhomology filter)
   koff1_clip_nt: 21         # matched-nt past which koff1 stops decaying: Qi 2015
   koff2_l_min: 70           # nt crossover of koff2 size-stability (irreversibility, Danilowicz 2015/2017)
-  reject_stringency_S: 1.5  # koff2 heteroduplex rejection per 1% divergence (Sgs1-Msh2/Msh6; Datta); 1.0 = off
+  reject_stringency_S: 1.5  # kdext heteroduplex rejection per 1% divergence (Sgs1-Msh2/Msh6; Datta); 1.0 = off
 
   # --- Filament cis/trans telegraph -------------------------------------
   # Two-state: cis = within +/- half the window around the DSB, trans =
