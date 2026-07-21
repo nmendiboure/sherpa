@@ -1191,7 +1191,8 @@ class Analyse(AbstractCommand):
 
       behaviour    per-parameter sensitivity (validation: trivial sanity + interactions;
                    the explain flag adds SHAP beeswarm + 2-way PDP deep-dives)
-      calibrate    distance of each sim to the WT DLC and DLE curves, scored SEPARATELY
+      calibrate    distance of each sim to the WT DLC, DLE and (if given) 4C-2h/4C-4h
+                   profiles, scored SEPARATELY per channel
       noisefloor   the stochastic floor -- what distance counts as "a good fit"
       jointfit     Pareto DLC-vs-DLE + the headline: can one theta fit both within noise?
       posterior    ABC posteriors over the design parameters, ONE PER EXPERIMENT (DLC, DLE) plus
@@ -1203,7 +1204,7 @@ class Analyse(AbstractCommand):
     message, and a stage whose outputs already exist is skipped unless --recompute.
 
     Usage:
-        analyse -b BATCH_DIR [-s STAGES] [--dlc EXP_DLC] [--dle EXP_DLE] [-o OUTDIR] [-t THREADS] [--explain] [--recompute]
+        analyse -b BATCH_DIR [-s STAGES] [--dlc EXP_DLC] [--dle EXP_DLE] [--4c2h EXP_4C_2H] [--4c4h EXP_4C_4H] [-o OUTDIR] [-t THREADS] [--explain] [--recompute]
 
     Arguments:
         -b BATCH_DIR, --batch BATCH_DIR     Merged dir (manifest.tsv) or an extracted batch dir.
@@ -1216,6 +1217,10 @@ class Analyse(AbstractCommand):
         --dlc EXP_DLC                       Experimental WT DLC TSV (needed by calibrate). [default: None]
 
         --dle EXP_DLE                       Experimental WT DLE TSV (needed by calibrate). [default: None]
+
+        --4c2h EXP_4C_2H                    Donorless 4C profile at 2 h (chr/chr_bins/.../<freq>). [default: None]
+
+        --4c4h EXP_4C_4H                    Donorless 4C profile at 4 h (same columns). [default: None]
 
         -o OUTDIR, --output OUTDIR          Output root (default: <batch>/analysis). [default: None]
 
@@ -1243,10 +1248,13 @@ class Analyse(AbstractCommand):
         dlc = None if dlc in (None, "None") else dlc
         dle = self.args["--dle"]
         dle = None if dle in (None, "None") else dle
-        if dlc:
-            ut.check_if_exists(dlc)
-        if dle:
-            ut.check_if_exists(dle)
+        c2h = self.args["--4c2h"]
+        c2h = None if c2h in (None, "None") else c2h
+        c4h = self.args["--4c4h"]
+        c4h = None if c4h in (None, "None") else c4h
+        for f in (dlc, dle, c2h, c4h):
+            if f:
+                ut.check_if_exists(f)
 
         classes = {"behaviour": st.BehaviourStage, "calibrate": st.CalibrateStage,
                    "noisefloor": st.NoiseFloorStage, "jointfit": st.JointFitStage,
@@ -1261,7 +1269,8 @@ class Analyse(AbstractCommand):
                 raise ValueError(f"Unknown stage(s) {unknown}. Choose from {list(self._REGISTRY)} or 'all'.")
             chosen = [classes[n] for n in names]
 
-        cfg = AnalysisConfig(batch_dir=batch, exp_dlc=dlc, exp_dle=dle, output_root=outdir,
-                             n_threads=int(self.args["--threads"]), explain=bool(self.args["--explain"]))
+        cfg = AnalysisConfig(batch_dir=batch, exp_dlc=dlc, exp_dle=dle, exp_4c_2h=c2h, exp_4c_4h=c4h,
+                             output_root=outdir, n_threads=int(self.args["--threads"]),
+                             explain=bool(self.args["--explain"]))
         AnalysisOrchestrator(cfg, [c() for c in chosen],
                              recompute=bool(self.args["--recompute"])).run()

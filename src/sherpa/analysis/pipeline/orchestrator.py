@@ -12,16 +12,19 @@ run_manifest.json (config + seed + per-stage status/timing/trust number -> every
 from __future__ import annotations
 
 import json
+import os
 import time
 import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
+import yaml
 
 import sherpa.analysis.io.batch as io_batch
+from sherpa.analysis.pipeline import fourc as FC
 from sherpa.analysis.pipeline.config import AnalysisConfig
 
 
@@ -49,6 +52,54 @@ def _validate_exp_curve(df: pd.DataFrame, path, *, kind: str) -> pd.DataFrame:
     return df
 
 
+def _validate_exp_4c(df: pd.DataFrame, path) -> pd.DataFrame:
+    """A 4C profile must have chr / chr_bins and a trailing value column. Fail HERE, not as a
+    silent all-zero comparison downstream."""
+    if not {"chr", "chr_bins"} <= set(df.columns) or df.shape[1] < 3:
+        raise ValueError(f"4C profile {path}: expected columns chr, chr_bins, ..., <freq>")
+    if df[df.columns[-1]].to_numpy(dtype=float).sum() <= 0:
+        raise ValueError(f"4C profile {path}: value column sums to <= 0")
+    return df
+
+
+def _prepare_fourc(cfg: AnalysisConfig, sim_dirs: Dict[str, str], donors: List[str]
+                   ) -> tuple[Optional["FC.Grid4C"], List[Dict[str, Any]]]:
+    """Resolve the 4C geometry ONCE (batch-invariant) and prepare every provided experimental
+    timepoint. Returns (grid, channels); channels is empty when no --4c* file is given, so the
+    calibrate/jointfit/posterior stages simply skip 4C.
+
+    The grid and the step->row map are read from a representative sim (bins_meta.yaml + its
+    <uid>.yaml plots.aggr.step_4c_hour), so nothing here assumes a particular batch layout."""
+    wanted = [("4c2h", 2, cfg.exp_4c_2h), ("4c4h", 4, cfg.exp_4c_4h)]
+    wanted = [(t, h, p) for (t, h, p) in wanted if p]
+    if not wanted:
+        return None, []
+    if not sim_dirs:
+        raise ValueError("4C requested but the batch has no sims on disk")
+
+    rep = sim_dirs[sorted(sim_dirs)[0]]
+    uid = os.path.basename(rep.rstrip("/"))
+    with open(os.path.join(rep, "bins_meta.yaml"), encoding="utf-8") as f:
+        bm = yaml.safe_load(f)
+    with open(os.path.join(rep, f"{uid}.yaml"), encoding="utf-8") as f:
+        step_4c = yaml.safe_load(f)["plots"]["aggr"].get("step_4c_hour", [2, 4, 6, 8])
+
+    donor_bins = [b for d in donors for b in bm.get(f"donor_{d}_bins", [])]
+    grid = FC.build_grid(bm["bins_names"], bm["bin_size"], bm["dsb_bin_id"], donor_bins,
+                         donor_neighbours=cfg.fourc_donor_neighbours)
+
+    channels: List[Dict[str, Any]] = []
+    for tag, hour, path in wanted:
+        if hour not in step_4c:
+            raise ValueError(f"{tag}: hour {hour} not in this batch's step_4c_hour={step_4c}; "
+                             f"the {hour} h profile was never stored")
+        exp_df = _validate_exp_4c(pd.read_csv(path, sep="\t"), path)
+        exp = FC.prepare_exp(exp_df, grid, donor_neighbours=cfg.fourc_donor_neighbours)
+        channels.append({"tag": tag, "hour": hour, "row": int(list(step_4c).index(hour)),
+                         "exp": exp, "path": str(path)})
+    return grid, channels
+
+
 @dataclass
 class AnalysisContext:
     """Resolved-once batch state, threaded read-only through every stage (the analogue of
@@ -64,6 +115,8 @@ class AnalysisContext:
     out: Path
     exp_dlc: Optional[pd.DataFrame] = None
     exp_dle: Optional[pd.DataFrame] = None
+    grid4c: Optional[FC.Grid4C] = None                     # batch-invariant 4C geometry (or None)
+    fourc_channels: List[Dict[str, Any]] = field(default_factory=list)  # provided 4C timepoints
     recompute: bool = False        # honoured by within-stage caches (e.g. the metric table)
 
     def stage_dir(self, name: str) -> Path:
@@ -81,15 +134,18 @@ class AnalysisOrchestrator:
     def _build_context(self) -> AnalysisContext:
         cfg = self.cfg
         sim_dirs, dfp, fil, donors, nc, ntp = io_batch.resolve_sim_dirs(cfg.batch_dir)
+        donor_list = list(cfg.donors) if cfg.donors else list(donors)
+        grid4c, fourc_channels = _prepare_fourc(cfg, sim_dirs, donor_list)
         return AnalysisContext(
             cfg=cfg, sim_dirs=sim_dirs, df_params=dfp,
             changing=io_batch.changing_params(dfp), filament=fil,
-            donors=list(cfg.donors) if cfg.donors else list(donors),
+            donors=donor_list,
             n_cells=int(nc), n_timepoints=int(ntp), out=cfg.output(),
             exp_dlc=_validate_exp_curve(pd.read_csv(cfg.exp_dlc, sep="\t"), cfg.exp_dlc, kind="DLC")
             if cfg.exp_dlc else None,
             exp_dle=_validate_exp_curve(pd.read_csv(cfg.exp_dle, sep="\t"), cfg.exp_dle, kind="DLE")
             if cfg.exp_dle else None,
+            grid4c=grid4c, fourc_channels=fourc_channels,
             recompute=self.recompute,
         )
 
@@ -102,6 +158,10 @@ class AnalysisOrchestrator:
             log("WARN", "ORC", f"{len(orphans)} sim(s) in params but missing on disk -> dropped")
         log("INFO", "ORC", f"{len(ctx.sim_dirs)} sims · donors={ctx.donors} · "
                            f"{len(self.stages)} stages · threads={self.cfg.n_threads} · out={ctx.out}")
+        if ctx.fourc_channels:
+            for ch in ctx.fourc_channels:
+                log("INFO", "ORC", f"4C {ch['tag']}: exp intra={ch['exp'].intra:.3f} · "
+                                   f"dropped {ch['exp'].dropped_mass * 100:.1f}% (non-model seqs) · row {ch['row']}")
         manifest = {"seed": self.cfg.seed, "n_threads": self.cfg.n_threads,
                     "n_sims": len(ctx.sim_dirs), "n_orphan_sims": len(orphans),
                     "donors": ctx.donors, "stages": []}

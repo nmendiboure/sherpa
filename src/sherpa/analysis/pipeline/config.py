@@ -30,6 +30,8 @@ class AnalysisConfig:
     batch_dir: Path
     exp_dlc: Optional[Path] = None          # WT DLC curve (cols: time_hour/time_frac/mean/sd)
     exp_dle: Optional[Path] = None          # WT DLE curve (same cols)
+    exp_4c_2h: Optional[Path] = None        # donorless 4C profile at 2 h (cols: chr/chr_bins/genome_bins/<freq>)
+    exp_4c_4h: Optional[Path] = None        # donorless 4C profile at 4 h (same cols)
     output_root: Optional[Path] = None      # default: <batch_dir>/analysis
     donors: Optional[Sequence[str]] = None  # default: all donors in the batch config (LYS2 today)
 
@@ -55,6 +57,23 @@ class AnalysisConfig:
     k_smoothing: int = 20
     # ^ DLC only: moving-average half-width on the SIMULATED curve before scoring. Denoises the
     #   stochastic curve; depends only on the curve, so the score stays batch-independent.
+
+    # --- 4c scoring (per-chromosome contact split at 2 h / 4 h) ---
+    fourc_cv: float = 0.25
+    # ^ Assumed relative (inter-oligo) error on the experimental per-chromosome fractions -- no
+    #   replicate SD is provided with the pooled 4C profile. sigma scales with each chromosome's
+    #   own magnitude, so a chromosome the model empties (the strain-specific chr15 trans hotspot,
+    #   which the model cannot produce) contributes a bounded ~ (1/cv)^2 residual instead of
+    #   swamping the chi^2. If a per-bin SEM ever ships with the curves, this is what it replaces.
+
+    fourc_floor_frac: float = 0.05
+    # ^ Small absolute guard (frac of the median non-zero exp fraction) so a near-empty chromosome
+    #   cannot blow up the ratio. A no-op on every real chromosome; mirrors sd_floor_frac.
+
+    fourc_donor_neighbours: int = 3
+    # ^ Donor bin -> mean of this many neighbours each side (same chromosome). Neutralises the
+    #   ectopic donor peak (sim) and the masked-to-zero donor region (experiment) identically, so
+    #   the comparison is genuinely donorless-vs-donorless.
 
     trust_cv_r2: float = 0.5
     # ^ Sensitivity: a forest explaining < 50% of a target's variance cannot rank its drivers, so

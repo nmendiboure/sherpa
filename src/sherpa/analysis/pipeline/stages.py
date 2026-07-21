@@ -21,7 +21,7 @@ import pandas as pd
 import sherpa.utils as utils
 import sherpa.analysis.io.loader as L
 from sherpa.analysis.io.mapreduce import stream_map_reduce
-from sherpa.analysis.pipeline import metrics as M, score as SC, sensitivity as S, figures as F
+from sherpa.analysis.pipeline import metrics as M, score as SC, sensitivity as S, figures as F, fourc as FC
 
 
 def pareto_mask_minimize(df, c1, c2):
@@ -77,6 +77,26 @@ def reduce_scores(sim, item, ctx):
         out.append({"uid": sim.uid, "donor": donor, "d_dlc": float(d_dlc),
                     "d_dle": float(d_dle), "crosslinker": int(xc)})
     return out
+
+
+def reduce_fourc(sim, item, ctx):
+    """Per sim (donor-independent): the 4C distance-to-WT for each provided timepoint, on the
+    per-chromosome contact split, plus the intra fraction. One row per sim."""
+    prof = sim.fourc
+    if prof is None:
+        return None
+    grid = ctx["grid4c"]
+    row = {"uid": sim.uid}
+    for ch in ctx["fourc_channels"]:
+        r = int(ch["row"])
+        if r >= prof.shape[0]:
+            return None                     # profile stored fewer timepoints than the batch declares
+        d, intra = FC.score_row(prof[r], grid, ch["exp"], n_cells=ctx["n_cells"],
+                                cv=ctx["cv"], floor_frac=ctx["floor_frac"],
+                                donor_neighbours=ctx["donor_neighbours"])
+        row[f"d_{ch['tag']}"] = float(d)
+        row[f"intra_{ch['tag']}"] = float(intra)
+    return row
 
 
 def _load(ctx, uid, what, donor):
@@ -140,38 +160,114 @@ class CalibrateStage(Stage):
     def produces(self, ctx):
         # one pair of score files PER donor (run() loops every donor), so the
         # orchestrator's skip-if-exists check covers all of them, not just the first.
-        return [f"{self.name}/dlc_scores_{x}.tsv" for x in ctx.donors] + \
-               [f"{self.name}/dle_scores_{x}.tsv" for x in ctx.donors]
+        files = []
+        if ctx.exp_dlc is not None and ctx.exp_dle is not None:
+            files += [f"{self.name}/dlc_scores_{x}.tsv" for x in ctx.donors]
+            files += [f"{self.name}/dle_scores_{x}.tsv" for x in ctx.donors]
+        # 4C is a filament-level observable (donor-independent), so one file per timepoint.
+        files += [f"{self.name}/{ch['tag']}_scores.tsv" for ch in ctx.fourc_channels]
+        return files
 
     def run(self, ctx):
-        if ctx.exp_dlc is None or ctx.exp_dle is None:
-            raise ValueError("calibrate needs --dlc and --dle experimental curves")
+        has_curves = ctx.exp_dlc is not None and ctx.exp_dle is not None
+        if not has_curves and not ctx.fourc_channels:
+            raise ValueError("calibrate needs --dlc and --dle, and/or --4c2h / --4c4h")
         d = ctx.stage_dir(self.name)
         uids = sorted(set(ctx.df_params["uid"]) & set(ctx.sim_dirs))
-        scores = stream_map_reduce(
+        bits: List[str] = []
+        metrics: Dict = {}
+
+        if has_curves:
+            scores = stream_map_reduce(
+                sim_dirs={u: ctx.sim_dirs[u] for u in uids}, filament=ctx.filament, donors=ctx.donors,
+                what=["dlc", "ecdf"], reduce_fn=reduce_scores,
+                ctx={"donors": ctx.donors, "exp_dlc": ctx.exp_dlc, "exp_dle": ctx.exp_dle,
+                     "sd_floor_frac": ctx.cfg.sd_floor_frac, "allowed_xc": ctx.cfg.allowed_xc,
+                     "k_smoothing": ctx.cfg.k_smoothing, "n_cells": ctx.n_cells},
+                n_threads=ctx.cfg.n_threads, desc="[calibrate]")
+            n_drop = int(scores.attrs.get("n_failed", 0))   # sims that failed to load
+            # Attach each sim's input design parameters (the θ that varies across the batch) so every
+            # score row carries the θ that produced it -> the score TSVs are self-contained for fitting.
+            if ctx.changing:
+                scores = scores.merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="left")
+            best = {}
+            for donor, g in scores.groupby("donor"):
+                g.sort_values("d_dlc")[["uid", "d_dlc", "crosslinker"] + ctx.changing].to_csv(
+                    d / f"dlc_scores_{donor}.tsv", sep="\t", index=False)
+                g.sort_values("d_dle")[["uid", "d_dle"] + ctx.changing].to_csv(
+                    d / f"dle_scores_{donor}.tsv", sep="\t", index=False)
+                best[donor] = (float(g["d_dlc"].min()), float(g["d_dle"].min()))
+                self._overlay(ctx, d, donor, g)
+                self._fit_sensitivity(ctx, d, donor, g)
+            b0 = best[ctx.donors[0]]
+            bits.append(f"best DLC={b0[0]:.3f} DLE={b0[1]:.3f}")
+            metrics.update({"best_dlc": b0[0], "best_dle": b0[1], "n_dropped": n_drop})
+
+        if ctx.fourc_channels:
+            self._run_4c(ctx, d, uids, bits, metrics)
+
+        return StageResult(f"{len(uids)} sims · " + " · ".join(bits), metrics)
+
+    # ----- 4C -----
+    def _run_4c(self, ctx, d, uids, bits, metrics):
+        f4 = stream_map_reduce(
             sim_dirs={u: ctx.sim_dirs[u] for u in uids}, filament=ctx.filament, donors=ctx.donors,
-            what=["dlc", "ecdf"], reduce_fn=reduce_scores,
-            ctx={"donors": ctx.donors, "exp_dlc": ctx.exp_dlc, "exp_dle": ctx.exp_dle,
-                 "sd_floor_frac": ctx.cfg.sd_floor_frac, "allowed_xc": ctx.cfg.allowed_xc,
-                 "k_smoothing": ctx.cfg.k_smoothing, "n_cells": ctx.n_cells},
-            n_threads=ctx.cfg.n_threads, desc="[calibrate]")
-        n_drop = int(scores.attrs.get("n_failed", 0))   # sims that failed to load
-        # Attach each sim's input design parameters (the θ that varies across the batch) so every
-        # score row carries the θ that produced it -> the score TSVs are self-contained for fitting.
+            what=["4c"], reduce_fn=reduce_fourc,
+            ctx={"grid4c": ctx.grid4c, "fourc_channels": ctx.fourc_channels, "n_cells": ctx.n_cells,
+                 "cv": ctx.cfg.fourc_cv, "floor_frac": ctx.cfg.fourc_floor_frac,
+                 "donor_neighbours": ctx.cfg.fourc_donor_neighbours},
+            n_threads=ctx.cfg.n_threads, desc="[calibrate 4c]")
+        metrics["n_dropped_4c"] = int(f4.attrs.get("n_failed", 0))
+        if not len(f4):
+            bits.append("4C: no sims scored")
+            return
         if ctx.changing:
-            scores = scores.merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="left")
-        best = {}
-        for donor, g in scores.groupby("donor"):
-            g.sort_values("d_dlc")[["uid", "d_dlc", "crosslinker"] + ctx.changing].to_csv(
-                d / f"dlc_scores_{donor}.tsv", sep="\t", index=False)
-            g.sort_values("d_dle")[["uid", "d_dle"] + ctx.changing].to_csv(
-                d / f"dle_scores_{donor}.tsv", sep="\t", index=False)
-            best[donor] = (float(g["d_dlc"].min()), float(g["d_dle"].min()))
-            self._overlay(ctx, d, donor, g)
-            self._fit_sensitivity(ctx, d, donor, g)
-        b0 = best[ctx.donors[0]]
-        return StageResult(f"{len(scores)} scores · best DLC={b0[0]:.3f} DLE={b0[1]:.3f}",
-                           {"best_dlc": b0[0], "best_dle": b0[1], "n_dropped": n_drop})
+            f4 = f4.merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="left")
+        for ch in ctx.fourc_channels:
+            tag = ch["tag"]
+            cols = ["uid", f"d_{tag}", f"intra_{tag}"] + ctx.changing
+            g = f4.sort_values(f"d_{tag}")[[c for c in cols if c in f4.columns]]
+            g.to_csv(d / f"{tag}_scores.tsv", sep="\t", index=False)
+            self._fourc_overlay(ctx, d, ch, f4)
+            F.fourc_intra_hist(f4[f"intra_{tag}"].to_numpy(float), ch["exp"].intra,
+                               d / f"intra_hist_{tag}.pdf", tag=tag)
+            metrics[f"best_{tag}"] = float(f4[f"d_{tag}"].min())
+            bits.append(f"best {tag}={metrics[f'best_{tag}']:.2f}")
+        self._fourc_fit_sensitivity(ctx, d, f4)
+
+    def _fourc_overlay(self, ctx, d, ch, f4):
+        """Per-chromosome bars of the single best-fitting sim vs the WT, at this timepoint."""
+        tag = ch["tag"]
+        best_uid = str(f4.sort_values(f"d_{tag}").iloc[0]["uid"])
+        sim = L.load_simulation(uid=best_uid, batch_dir=os.path.dirname(ctx.sim_dirs[best_uid]),
+                                filament=ctx.filament, donors=ctx.donors, what=["4c"], strict=False)
+        if sim.fourc is None or int(ch["row"]) >= sim.fourc.shape[0]:
+            return
+        pc = FC.perchrom_intra(sim.fourc[int(ch["row"])], ctx.grid4c, k=ctx.cfg.fourc_donor_neighbours)
+        if pc is None:
+            return
+        sim_perc, intra_sim = pc
+        F.fourc_overlay(ch["exp"].perchrom, sim_perc, ctx.grid4c.chroms, ch["exp"].intra, intra_sim,
+                        d / f"bestfit_{tag}.pdf", tag=tag, dropped_mass=ch["exp"].dropped_mass)
+
+    def _fourc_fit_sensitivity(self, ctx, d, f4):
+        """Which parameters move the 4C distance -- this is where the mobility knobs (tau_open,
+        r_jump1, r_jump2) should light up, and DLC/DLE cannot see them. Scored on log10(distance)
+        for the same reason the DLC/DLE fit sensitivity is."""
+        if not ctx.changing:
+            return
+        fit = f4.copy()
+        targets = []
+        for ch in ctx.fourc_channels:
+            c = f"d_{ch['tag']}"
+            fit[f"log_{c}"] = np.log10(fit[c].clip(lower=1e-6))
+            targets.append(f"log_{c}")
+        it = S.importance_table(fit, ctx.changing, targets, ctx.cfg, seed=ctx.cfg.stage_seed(self.name))
+        if not len(it):
+            return
+        it.to_csv(d / "fit_sensitivity_4c.tsv", sep="\t", index=False)
+        F.distance_sensitivity(it, d / "fit_sensitivity_4c.pdf",
+                               labels=tuple(ch["tag"] for ch in ctx.fourc_channels))
 
     def _fit_sensitivity(self, ctx, d, donor, g):
         """The sensitivity OF THE FIT: the behaviour stage asks which parameters move the model's
@@ -279,6 +375,25 @@ class NoiseFloorStage(Stage):
                     # the median). Delta gates nothing, so its mild top_k dependence is honest --
                     # it answers "are THESE k tied?".
                     delta[obj] = float(np.median([f["q95"] - f["q05"] for f in fits]))
+        # 4C is donor-independent, so its channels are rolled once (not per donor).
+        for ch in ctx.fourc_channels:
+            obj = ch["tag"].upper()
+            tab = pd.read_csv(cal / f"{ch['tag']}_scores.tsv", sep="\t", dtype={"uid": str})
+            fits = []
+            for _, r in tab.nsmallest(top_k, f"d_{ch['tag']}").iterrows():
+                rng = self._fit_rng(ctx, obj, r["uid"])
+                b = self._reroll_4c(ctx, ch, r["uid"], n_boot, rng)
+                if b is None:
+                    continue
+                lo, hi = (float(x) for x in np.quantile(b, [1.0 - q, q]))
+                rows.append({"donor": "-", "objective": obj, "uid": r["uid"],
+                             "score_observed": float(r[f"d_{ch['tag']}"]), "reroll_q05": lo,
+                             "reroll_q95": hi, "reroll_median": float(np.median(b)),
+                             "delta": hi - lo, "n_boot": int(b.size)})
+                fits.append({"observed": float(r[f"d_{ch['tag']}"]), "q05": lo, "q95": hi})
+            if fits:
+                panels.setdefault(obj, []).extend(fits)
+                delta[obj] = float(np.median([f["q95"] - f["q05"] for f in fits]))
         pd.DataFrame(rows).to_csv(d / "noise_floor.tsv", sep="\t", index=False)
         # Deliberately no acceptance threshold: the noise floor is a ranking-resolution diagnostic,
         # not a gate. The acceptance lives only in the calibration figures (pareto / joint_region).
@@ -334,6 +449,29 @@ class NoiseFloorStage(Stage):
                                      n_cells=n))
         return np.array(vals)
 
+    def _reroll_4c(self, ctx, ch, uid, n_boot, rng):
+        """4C re-roll: multinomial resample of the fit's per-chromosome fractions at the assumed
+        effective sample size (n_cells), then re-score. NOTE this is MODEL-BASED, unlike the DLC/DLE
+        re-rolls which resample REAL per-cell data: the aggregate discards the per-cell contact
+        matrices, so the honest per-cell 4C reroll is not available here. It is the spread implied by
+        the same n_cells the chi^2 assumes, so Δ_4C is consistent with the score's own error model
+        rather than an independent measurement of it."""
+        sim = _load(ctx, uid, ["4c"], ctx.donors[0])
+        prof = sim.fourc
+        if prof is None or int(ch["row"]) >= prof.shape[0]:
+            return None
+        pc = FC.perchrom_intra(prof[int(ch["row"])], ctx.grid4c, k=ctx.cfg.fourc_donor_neighbours)
+        if pc is None:
+            return None
+        perc, _ = pc
+        n = int(ctx.n_cells)
+        if n <= 0:
+            return None
+        W = rng.multinomial(n, perc / perc.sum(), size=int(n_boot)).astype(float) / float(n)
+        return np.array([FC.chi2_perchrom(W[i], ch["exp"].perchrom, n_cells=n, cv=ctx.cfg.fourc_cv,
+                                          floor_frac=ctx.cfg.fourc_floor_frac)
+                         for i in range(W.shape[0])])
+
 
 # --------------------------------------------------------------------------- #
 # S4 — joint fit (the headline)
@@ -354,7 +492,12 @@ class JointFitStage(Stage):
         f_dlc, f_dle = SC.accept(ctx.exp_dlc, quantile=q), SC.accept(ctx.exp_dle, quantile=q)
         f_joint = SC.accept_joint(ctx.exp_dlc, ctx.exp_dle, quantile=q)   # chi2_{n_dlc+n_dle} q95
         n_dlc, n_dle = int(len(ctx.exp_dlc)), int(len(ctx.exp_dle))
-        n_box_total, n_joint_total = 0, 0
+        # 4C channels fold in as extra chi^2 channels (dof = number of scored chromosomes each).
+        fourc = list(ctx.fourc_channels)
+        n_chrom = len(ctx.grid4c.chroms) if ctx.grid4c else 0
+        f_4c = {ch["tag"]: FC.acceptance(n_chrom, quantile=q) for ch in fourc}
+        n_box_total, n_joint_total, n_all_total = 0, 0, 0
+        f_all = f_joint
         for donor in ctx.donors:
             cal = ctx.out / "calibrate"
             dlc = pd.read_csv(cal / f"dlc_scores_{donor}.tsv", sep="\t", dtype={"uid": str})[["uid", "d_dlc"]]
@@ -366,17 +509,40 @@ class JointFitStage(Stage):
             # summed chi^2 is chi2_{n_dlc+n_dle}. This is "compatible with BOTH at once" with a real
             # 95% false-positive rate -- what the old Euclidean ball only gestured at.
             m["in_joint"] = (m["d_dlc"] + m["d_dle"]) <= f_joint
-            m.to_csv(d / f"pareto_{donor}.tsv", sep="\t", index=False)
+            # DLC-vs-DLE figures stay on the two-channel frame (unchanged by 4C).
             F.pareto(m, f_dlc, f_dle, f_joint, d / f"pareto_{donor}.pdf")
             F.joint_region(m, f_dlc, f_dle, f_joint, n_dlc, n_dle, d / f"joint_region_{donor}.pdf")
-            # The DLC-vs-DLE parameter-preference figure lives in the posterior stage; jointfit
-            # stays purely in chi^2 space.
             n_box_total += int(m["in_box"].sum())
             n_joint_total += int(m["in_joint"].sum())
+            if fourc:
+                for ch in fourc:
+                    tag = ch["tag"]
+                    s = pd.read_csv(cal / f"{tag}_scores.tsv", sep="\t", dtype={"uid": str})[["uid", f"d_{tag}"]]
+                    m = m.merge(s, on="uid", how="left")
+                    m[f"in_box_{tag}"] = m[f"d_{tag}"] <= f_4c[tag]
+                # All-channel joint: sum every channel's chi^2 vs chi2_{sum of dof}. NOTE this treats
+                # the channels as independent; DLC/DLE/4C are different assays (fair), but 4C-2h and
+                # 4C-4h are the SAME assay at two times and are correlated, so the summed dof
+                # over-counts and in_joint_all is a PERMISSIVE region. The strict, defensible claim
+                # is the per-channel boxes (in_box, in_box_4c*); in_joint_all is the optimistic edge.
+                from scipy.stats import chi2 as _chi2
+                dof_all = n_dlc + n_dle + n_chrom * len(fourc)
+                f_all = float(_chi2.ppf(q, dof_all))
+                d_cols = ["d_dlc", "d_dle"] + [f"d_{ch['tag']}" for ch in fourc]
+                m["d_all"] = m[d_cols].sum(axis=1)
+                m["in_all_box"] = m["in_box"] & np.logical_and.reduce(
+                    [m[f"in_box_{ch['tag']}"].to_numpy() for ch in fourc])
+                m["in_joint_all"] = m["d_all"] <= f_all
+                n_all_total += int(m["in_all_box"].sum())
+            m.to_csv(d / f"pareto_{donor}.tsv", sep="\t", index=False)
+        extra = (f" · {n_all_total} pass every channel incl. 4C" if fourc else "")
+        metrics = {"n_compatible_joint": n_joint_total, "n_compatible_box": n_box_total,
+                   "accept_dlc": f_dlc, "accept_dle": f_dle, "accept_joint": f_joint}
+        if fourc:
+            metrics.update({"n_compatible_all": n_all_total, "accept_joint_all": f_all,
+                            **{f"accept_{ch['tag']}": f_4c[ch["tag"]] for ch in fourc}})
         return StageResult(f"Pareto fronts written · {n_joint_total} jointly compatible "
-                           f"(χ² sum ≤ {f_joint:.2f}) · {n_box_total} pass each channel",
-                           {"n_compatible_joint": n_joint_total, "n_compatible_box": n_box_total,
-                            "accept_dlc": f_dlc, "accept_dle": f_dle, "accept_joint": f_joint})
+                           f"(χ² sum ≤ {f_joint:.2f}) · {n_box_total} pass each channel" + extra, metrics)
 
 
 # --------------------------------------------------------------------------- #
@@ -465,13 +631,21 @@ class PosteriorStage(Stage):
     """
     name = "posterior"
 
-    _TAGS = ("dlc", "dle", "joint")
+    _BASE_TAGS = ("dlc", "dle", "joint")
+
+    def _tags(self, ctx):
+        """dlc / dle / joint always; when 4C is present, each 4C timepoint gets its own posterior
+        plus 'all' -- the θ accepted by EVERY observable, which is where the mobility parameters
+        (tau_open, r_jump1, r_jump2) actually get pinned (DLC/DLE leave them free)."""
+        if ctx.fourc_channels:
+            return self._BASE_TAGS + tuple(ch["tag"] for ch in ctx.fourc_channels) + ("all",)
+        return self._BASE_TAGS
 
     def requires(self, ctx):
         return [f"calibrate/dlc_scores_{ctx.donors[0]}.tsv"]
 
     def produces(self, ctx):
-        return [f"{self.name}/posterior_{t}_{x}.tsv" for x in ctx.donors for t in self._TAGS]
+        return [f"{self.name}/posterior_{t}_{x}.tsv" for x in ctx.donors for t in self._tags(ctx)]
 
     def run(self, ctx):
         if not ctx.changing:
@@ -480,11 +654,15 @@ class PosteriorStage(Stage):
         cal = ctx.out / "calibrate"
         q = float(ctx.cfg.accept_quantile)
         f_dlc, f_dle = SC.accept(ctx.exp_dlc, quantile=q), SC.accept(ctx.exp_dle, quantile=q)
+        fourc = list(ctx.fourc_channels)
+        n_chrom = len(ctx.grid4c.chroms) if ctx.grid4c else 0
+        f_4c = {ch["tag"]: FC.acceptance(n_chrom, quantile=q) for ch in fourc}
         logp = set(getattr(utils, "LOG_PARAMS", set()))
         lo = {p: float(ctx.df_params[p].min()) for p in ctx.changing}
         hi = {p: float(ctx.df_params[p].max()) for p in ctx.changing}
         seed = ctx.cfg.stage_seed(self.name)
         summary = {}
+        tags = self._tags(ctx)
         for donor in ctx.donors:
             dlc = pd.read_csv(cal / f"dlc_scores_{donor}.tsv", sep="\t", dtype={"uid": str})[["uid", "d_dlc"]]
             dle = pd.read_csv(cal / f"dle_scores_{donor}.tsv", sep="\t", dtype={"uid": str})[["uid", "d_dle"]]
@@ -492,8 +670,17 @@ class PosteriorStage(Stage):
                     .merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="inner"))
             masks = {"dlc": m["d_dlc"] <= f_dlc, "dle": m["d_dle"] <= f_dle,
                      "joint": (m["d_dlc"] <= f_dlc) & (m["d_dle"] <= f_dle)}
+            if fourc:
+                all_mask = masks["joint"].copy()
+                for ch in fourc:
+                    tag = ch["tag"]
+                    s = pd.read_csv(cal / f"{tag}_scores.tsv", sep="\t", dtype={"uid": str})[["uid", f"d_{tag}"]]
+                    m = m.merge(s, on="uid", how="left")
+                    masks[tag] = m[f"d_{tag}"] <= f_4c[tag]
+                    all_mask = all_mask & masks[tag]
+                masks["all"] = all_mask
             ents = {}
-            for tag in self._TAGS:
+            for tag in tags:
                 acc = m[masks[tag]].reset_index(drop=True)
                 key = f"{donor}:{tag}" if len(ctx.donors) > 1 else tag
                 summary[key] = int(len(acc))

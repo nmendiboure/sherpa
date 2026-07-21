@@ -13,7 +13,7 @@ from typing import Dict, List, Optional, Sequence, Tuple, Literal
 import numpy as np
 import pandas as pd
 
-ResourceKind = Literal["dlc", "dlc_raw", "ecdf", "stats", "dloops"]
+ResourceKind = Literal["dlc", "dlc_raw", "ecdf", "stats", "dloops", "4c", "bins"]
 
 _AGGR = "records/aggregated"
 
@@ -26,6 +26,8 @@ class SimulationData:
     ecdf: Optional[Dict[str, np.ndarray]] = None
     stats: Optional[pd.DataFrame] = None
     dloops: Optional[pd.DataFrame] = None
+    fourc: Optional[np.ndarray] = None                # [n_4c_steps x n_bins] population 4C profiles
+    bins: Optional[np.ndarray] = None                 # [n_steps x n_bins] raw contact counts (noisefloor)
     missing: Tuple[str, ...] = ()
     error: Optional[str] = None
 
@@ -43,6 +45,10 @@ def _resource_suffix_map(filament: str, donors, requested: set) -> Dict[str, str
         smap["dloops"] = f"{_AGGR}/{filament}_dloops.tsv"
     if "ecdf" in requested:
         smap["ecdf"] = f"{_AGGR}/{filament}_ecdf_aggr.npz"
+    if "4c" in requested:
+        smap["4c"] = f"{_AGGR}/{filament}_4c_profiles_aggr.npz"
+    if "bins" in requested:
+        smap["bins"] = f"{_AGGR}/{filament}_bins_aggr.npz"
     if "dlc" in requested:
         for d in (donors or []):
             smap[f"dlc:{d}"] = f"{_AGGR}/{filament}_{d}_dlc_crosslinked_aggr.npz"
@@ -91,6 +97,22 @@ def _parse_blobs(uid, blobs, smap, requested, donors, strict) -> SimulationData:
             else:
                 with np.load(io.BytesIO(b)) as npz:
                     data.ecdf = {k: npz[k] for k in npz.files}
+
+        if "4c" in requested:
+            b = blobs.get(smap["4c"])
+            if b is None:
+                missing.append(smap["4c"])
+            else:
+                with np.load(io.BytesIO(b)) as npz:
+                    data.fourc = np.asarray(npz["profiles_4c"], dtype=float)
+
+        if "bins" in requested:
+            b = blobs.get(smap["bins"])
+            if b is None:
+                missing.append(smap["bins"])
+            else:
+                with np.load(io.BytesIO(b)) as npz:
+                    data.bins = np.asarray(npz["contacts"])
 
         if "dlc" in requested:
             dlc: Dict[str, Dict[int, np.ndarray]] = {}
