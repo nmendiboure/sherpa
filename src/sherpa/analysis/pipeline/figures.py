@@ -671,3 +671,51 @@ def sloppy_spectrum(spec: Mapping, path) -> Path:
                  "(the marginals' companion — a fit can pin a combination it leaves each term free in)",
                  fontsize=10)
     return _save(fig, path)
+
+
+# --------------------------------------------------------------------------- #
+# 4C (calibrate)
+# --------------------------------------------------------------------------- #
+
+def fourc_overlay(exp_perc: np.ndarray, sim_perc: np.ndarray, chroms: Sequence[int],
+                  intra_exp: float, intra_sim: float, path, *, tag: str = "4c2h",
+                  dropped_mass: float = 0.0) -> Path:
+    """Per-chromosome contact split: the best-fitting simulated profile (bars) over the WT
+    experiment (bars), one timepoint. The DSB chromosome (intra) is highlighted, and the intra
+    fraction — the mobility read-out — is annotated for both. The dropped mass is the share of the
+    experimental signal on sequences the model does not carry (mitochondrion, 2-micron, the
+    artificial cut-site constructs), removed before renormalising."""
+    apply_style()
+    chroms = list(chroms)
+    x = np.arange(len(chroms))
+    dsb = int(np.argmax(np.asarray(exp_perc)))  # DSB chromosome dominates the experimental cis signal
+    fig, ax = plt.subplots(figsize=(6.4, 3.2))
+    ax.bar(x - 0.2, exp_perc, width=0.4, color=PALETTE["wt"], label="WT (experiment)")
+    ax.bar(x + 0.2, sim_perc, width=0.4, color=PALETTE["dlc"], label="best sim")
+    ax.axvspan(dsb - 0.5, dsb + 0.5, color=PALETTE["good"], alpha=0.12, zorder=0)
+    ax.set_xticks(x); ax.set_xticklabels([str(c) for c in chroms])
+    ax.set_xlabel("chromosome"); ax.set_ylabel("contact fraction")
+    ax.set_title(f"4C per-chromosome contact split — {tag}")
+    ax.text(0.98, 0.95, f"intra: exp {intra_exp:.3f} · sim {intra_sim:.3f}\n"
+                        f"dropped {dropped_mass * 100:.1f}% (non-model seqs)",
+            transform=ax.transAxes, ha="right", va="top", fontsize=7.5,
+            bbox=dict(boxstyle="round", fc="white", ec="0.8"))
+    ax.legend(loc="upper left", fontsize=7.5)
+    return _save(fig, path)
+
+
+def fourc_intra_hist(intra_values: np.ndarray, intra_exp: float, path, *, tag: str = "4c2h") -> Path:
+    """Distribution of the simulated intra fraction across the whole batch, with the experimental
+    target line: shows whether the design brackets the target (a calibratable knob) or sits wholly
+    to one side (a systematic the mobility parameters cannot reach)."""
+    apply_style()
+    v = np.asarray(intra_values, dtype=float)
+    v = v[np.isfinite(v)]
+    fig, ax = plt.subplots(figsize=(5, 3.0))
+    if v.size:
+        ax.hist(v, bins=40, color=PALETTE["muted"], edgecolor="white")
+    ax.axvline(intra_exp, color=PALETTE["dle"], lw=2.0, label=f"WT target {intra_exp:.3f}")
+    ax.set_xlabel("simulated intra (DSB-chromosome) fraction"); ax.set_ylabel("sims")
+    ax.set_title(f"Intra fraction across the batch — {tag}")
+    ax.legend(loc="best", fontsize=8)
+    return _save(fig, path)
