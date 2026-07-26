@@ -13,11 +13,12 @@ from typing import Mapping, Sequence
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
+from matplotlib.legend_handler import HandlerTuple
 import numpy as np
 import pandas as pd
 
-from sherpa.analysis.figures.style import (C, CHANNEL_COLOUR, TEXT_WIDTH, new_figure, param_label,
-                                           save, set_label, tidy)
+from sherpa.analysis.figures.style import (C, TEXT_WIDTH, channel_colour, new_figure, new_sheet,
+                                           param_label, save, set_label, tidy)
 
 
 def _exp_x(exp: pd.DataFrame):
@@ -31,17 +32,17 @@ def _exp_x(exp: pd.DataFrame):
 # calibrate/ -- the model against the data
 # --------------------------------------------------------------------------- #
 
-def _curves(sims, exp, *, channel: str, ylabel: str, out: Path, name: str) -> list[Path]:
+def _curves(fits, exp, *, channel: str, ylabel: str, out: Path, name: str) -> list[Path]:
     """The best-scoring simulated curves (thin) under the WT measurement (bold, with its replicate
     spread). Drawn on the same axis as the data, so a systematic miss shows up as a miss instead of
     disappearing inside a distance."""
-    if not sims or exp is None:
+    if not fits or exp is None:
         return []
-    col = CHANNEL_COLOUR.get(channel.upper(), C["dlc"])
+    col = channel_colour(channel, C["dlc"])
     xe, xlab, xmax = _exp_x(exp)
+    sims = [np.asarray(f["curve"], float) for f in fits]
     fig, ax, _ = new_figure(3.20, 2.50)
     for c in sims:
-        c = np.asarray(c, float)
         ax.plot(np.linspace(0, xmax, c.size), c, color=col, alpha=0.22, lw=0.8, zorder=2)
     ax.plot([], [], color=col, lw=1.6, alpha=0.6, label=f"{len(sims)} best fits")
     m, sd = exp["mean"].to_numpy(float), exp["sd"].to_numpy(float)
@@ -66,13 +67,68 @@ def _curves(sims, exp, *, channel: str, ylabel: str, out: Path, name: str) -> li
 
 
 def dlc_best_fits(D, out) -> list[Path]:
-    return _curves(D.get("dlc_curves"), D.get("exp_dlc"), channel="DLC",
+    return _curves(D.get("dlc_fits"), D.get("exp_dlc"), channel="DLC",
                    ylabel="DLC contact frequency", out=out, name="dlc_best_fits")
 
 
 def dle_best_fits(D, out) -> list[Path]:
-    return _curves(D.get("dle_curves"), D.get("exp_dle"), channel="DLE",
+    return _curves(D.get("dle_fits"), D.get("exp_dle"), channel="DLE",
                    ylabel="recombined fraction", out=out, name="dle_best_fits")
+
+
+def _curves_grid(fits, exp, *, channel: str, ylabel: str, out: Path, name: str,
+                 ncols: int = 4) -> list[Path]:
+    """Small multiples: one panel per top-k fit, so each candidate is judged on its own instead of
+    inside the overlay's ribbon. A SCREENING sheet, not a manuscript figure.
+
+    Every panel names its fit (rank, uid prefix, chi^2, crosslinker), which is what makes it
+    actionable: the same uid is the first column of <channel>_scores_<donor>.tsv, so a fit that
+    looks wrong here can be tracked down and dropped by hand. Where the score smooths the curve,
+    the raw one is underlaid faintly, so the bold curve is exactly what the chi^2 saw."""
+    if not fits or exp is None:
+        return []
+    col = channel_colour(channel, C["dlc"])
+    xe, xlab, xmax = _exp_x(exp)
+    m, sd = exp["mean"].to_numpy(float), exp["sd"].to_numpy(float)
+    n = len(fits)
+    ncols = max(1, min(int(ncols), n))
+    nrows = -(-n // ncols)
+    fig, axes = new_sheet(ncols, nrows)
+    for a, f in zip(axes, fits):
+        if f.get("raw") is not None:
+            raw = np.asarray(f["raw"], float)
+            a.plot(np.linspace(0, xmax, raw.size), raw, color=col, lw=0.7, alpha=0.30, zorder=2)
+        c = np.asarray(f["curve"], float)
+        a.plot(np.linspace(0, xmax, c.size), c, color=col, lw=1.2, zorder=3)
+        a.errorbar(xe, m, yerr=sd, color=C["exp"], lw=1.0, marker="o", ms=2.4, capsize=1.8,
+                   elinewidth=0.8, zorder=4)
+        head = f"#{f['rank']}  {f['uid'][:8]}"
+        tail = f"$\\chi^2$={f['score']:.2f}" + (f"  xc={f['xc']}" if "xc" in f else "")
+        a.set_title(f"{head}\n{tail}", fontsize=7)
+        a.tick_params(labelsize=7)
+        tidy(a, grid_axis="y")
+    for a in axes[n:]:
+        a.axis("off")
+    # Axis labels go on the panels actually DRAWN: with a partly-filled last row the bottom of a
+    # column is one row up, and sharex would otherwise leave it without ticks or a label.
+    for j in range(ncols):
+        drawn = [i for i in range(n) if i % ncols == j]
+        if drawn:
+            axes[drawn[-1]].set_xlabel(xlab, fontsize=8)
+            axes[drawn[-1]].tick_params(labelbottom=True)
+    for i in range(0, n, ncols):
+        axes[i].set_ylabel(ylabel, fontsize=8)
+    return [save(fig, out / f"{name}.pdf")]
+
+
+def dlc_best_fits_grid(D, out) -> list[Path]:
+    return _curves_grid(D.get("dlc_fits"), D.get("exp_dlc"), channel="DLC",
+                        ylabel="DLC contact frequency", out=out, name="dlc_best_fits_grid")
+
+
+def dle_best_fits_grid(D, out) -> list[Path]:
+    return _curves_grid(D.get("dle_fits"), D.get("exp_dle"), channel="DLE",
+                        ylabel="recombined fraction", out=out, name="dle_best_fits_grid")
 
 
 def fourc_agreement(D, out) -> list[Path]:
@@ -87,7 +143,7 @@ def fourc_agreement(D, out) -> list[Path]:
     """
     made = []
     for ch in D.get("fourc") or []:
-        col = CHANNEL_COLOUR.get(ch["tag"], C["4c2h"])
+        col = channel_colour(ch["tag"], C["4c2h"])
         e, s = np.asarray(ch["exp_perc"], float), np.asarray(ch["sim_perc"], float)
         lim = (0.6 * min(e[e > 0].min(), s[s > 0].min()), 1.6 * max(e.max(), s.max()))
         fig, ax, _ = new_figure(2.90, 2.80)
@@ -125,7 +181,7 @@ def fourc_profile(D, out) -> list[Path]:
     chromosomes the model misses, and makes the intra bar visible as the outlier it is."""
     made = []
     for ch in D.get("fourc") or []:
-        col = CHANNEL_COLOUR.get(ch["tag"], C["4c2h"])
+        col = channel_colour(ch["tag"], C["4c2h"])
         x = np.arange(len(ch["chroms"]))
         dsb = int(np.argmax(np.asarray(ch["exp_perc"])))
         fig, ax, _ = new_figure(TEXT_WIDTH, 2.30)
@@ -160,7 +216,7 @@ def fourc_intra_distribution(D, out) -> list[Path]:
         if not v.size:
             continue
         fig, ax, _ = new_figure(3.20, 2.40)
-        ax.hist(v, bins=45, color=CHANNEL_COLOUR.get(ch["tag"], C["4c2h"]), alpha=0.75,
+        ax.hist(v, bins=45, color=channel_colour(ch["tag"], C["4c2h"]), alpha=0.75,
                 edgecolor="white", lw=0.3)
         ax.axvline(ch["intra_exp"], color=C["exp"], lw=1.8)
         ax.annotate(f"WT {ch['intra_exp']:.2f}", (ch["intra_exp"], 1.0),
@@ -196,10 +252,10 @@ def fit_sensitivity(D, out) -> list[Path]:
             ax.plot([min(rs), max(rs)], [i, i], color=C["dle"], lw=2.0, alpha=0.30, zorder=2)
         for c in chans:
             ax.scatter(float(piv_r.loc[p, c]), i, s=25 + 700 * float(piv_i.loc[p, c]),
-                       color=CHANNEL_COLOUR.get(labels[c].upper(), C["dlc"]), alpha=0.85,
+                       color=channel_colour(labels[c], C["dlc"]), alpha=0.85,
                        edgecolor="white", lw=0.5, zorder=3)
     for c in chans:
-        ax.scatter([], [], s=45, color=CHANNEL_COLOUR.get(labels[c].upper(), C["dlc"]),
+        ax.scatter([], [], s=45, color=channel_colour(labels[c], C["dlc"]),
                    label=set_label(labels[c]))
     ax.set_yticks(range(len(params)))
     ax.set_yticklabels([param_label(p) for p in params], fontsize=8)
@@ -241,7 +297,7 @@ def ranking_resolution(D, out) -> list[Path]:
         delta = float(np.median(g["delta"].to_numpy(float)))
         ax.barh(i + 0.17, span, height=0.30, color=C["muted"], zorder=2)
         ax.barh(i - 0.17, delta, height=0.30,
-                color=CHANNEL_COLOUR.get(str(ch).upper(), C["dlc"]), zorder=2)
+                color=channel_colour(ch, C["dlc"]), zorder=2)
         ax.text(max(span, delta) * 1.03, i,
                 "indistinguishable" if delta >= span else "distinguishable",
                 va="center", ha="left", fontsize=8.5,
@@ -249,12 +305,16 @@ def ranking_resolution(D, out) -> list[Path]:
     ax.set_yticks(range(len(chans)))
     ax.set_yticklabels([set_label(str(c).lower()) for c in chans], fontsize=9)
     ax.invert_yaxis()
-    ax.set_xlabel("difference in $\\chi^2$", fontsize=9)
+    ax.set_xlabel("how far apart, in $\\chi^2$", fontsize=9)
     ax.set_xlim(0, None)
     ax.margins(x=0.30)
-    # legend under the axes: every corner inside is taken by a bar or its verdict
-    ax.legend(handles=[mpatches.Patch(color=C["muted"], label=f"best fit to {top_k}th best fit"),
-                       mpatches.Patch(color="0.45", label="$\\Delta$, the noise on one fit")],
+    # Legend under the axes: every corner inside is taken by a bar or its verdict. The Delta
+    # handle carries the SAME colours as the bars (one per observable), so the key matches what
+    # is drawn instead of inventing a colour no bar uses.
+    delta_handle = tuple(mpatches.Patch(color=channel_colour(c, C["dlc"])) for c in chans)
+    ax.legend(handles=[mpatches.Patch(color=C["muted"]), delta_handle],
+              labels=[f"the best fit against the {top_k}th best", "noise on a single fit ($\\Delta$)"],
+              handler_map={tuple: HandlerTuple(ndivide=None, pad=0.0)},
               loc="upper center", bbox_to_anchor=(0.5, -0.20), ncol=2, fontsize=8,
               columnspacing=1.2)
     ax.spines["left"].set_visible(False)
@@ -272,7 +332,7 @@ def reroll_detail(D, out) -> list[Path]:
     made = []
     for channel in dict.fromkeys(nf["objective"]):
         g = nf[nf["objective"] == channel].sort_values("score_observed").reset_index(drop=True)
-        col = CHANNEL_COLOUR.get(str(channel).upper(), C["dlc"])
+        col = channel_colour(channel, C["dlc"])
         fig, ax, _ = new_figure(3.40, 2.60)
         for i, r in g.iterrows():
             ax.plot([r["reroll_q05"], r["reroll_q95"]], [i, i], color=col, lw=2.6, alpha=0.55,
@@ -355,15 +415,17 @@ def pareto_front_dlc_dle(D, out) -> list[Path]:
 
 def acceptance_cascade(D, out) -> list[Path]:
     """How many theta survive each observable on its own, and how few survive every one. Log axis:
-    the point is that the counts fall by orders of magnitude. Every row names its observables."""
+    the point is that the counts fall by orders of magnitude. Every row names its observables.
+
+    Colour comes from each row's TAG: one observable takes its own colour, a combination is
+    neutral (it has no single colour) and the whole design is the light bar to read against."""
     counts = D.get("cascade")
     if not counts:
         return []
     labels = [c[0] for c in counts]
     vals = np.array([c[1] for c in counts], float)
-    # per-observable rows take that observable's colour; the design and combined rows stay neutral
-    cols = [C["muted"]] + [CHANNEL_COLOUR.get(l.split()[0].upper(), C["neutral"])
-                           for l in labels[1:-1]] + [C["accept"]]
+    tags = [(c[2] if len(c) > 2 else None) for c in counts]
+    cols = [C["muted"] if t is None else channel_colour(t) for t in tags]
     fig, ax, _ = new_figure(5.30, 2.40)
     ax.barh(range(len(vals)), np.maximum(vals, 0.6), color=cols[:len(vals)], height=0.68)
     for i, v in enumerate(vals):
@@ -379,7 +441,7 @@ def acceptance_cascade(D, out) -> list[Path]:
     return [save(fig, out / "acceptance_cascade.pdf")]
 
 
-CALIBRATE_FIGURES = [dlc_best_fits, dle_best_fits, fourc_agreement, fourc_profile,
-                     fourc_intra_distribution, fit_sensitivity]
+CALIBRATE_FIGURES = [dlc_best_fits, dle_best_fits, dlc_best_fits_grid, dle_best_fits_grid,
+                     fourc_agreement, fourc_profile, fourc_intra_distribution, fit_sensitivity]
 NOISEFLOOR_FIGURES = [ranking_resolution, reroll_detail]
 JOINTFIT_FIGURES = [acceptance_dlc_dle, pareto_front_dlc_dle, acceptance_cascade]

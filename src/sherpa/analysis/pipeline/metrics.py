@@ -106,6 +106,42 @@ def pretty_label(metric: str) -> str:
     return str(metric)
 
 
+# Unit of each curated metric, for the axes that a value is READ off (pretty_label deliberately
+# drops it for tick labels). "steps" = a count of simulation timesteps, converted to minutes by
+# axis_scale when the batch's dt is known. A metric absent here simply gets no unit.
+METRIC_UNITS = {
+    "global__dloop__cellpos_rate__raw__logit":            "logit",
+    "global__dloop__cellpos_frac_hom__cond_dloop__rate":  "fraction of D-loop$^+$ cells",
+    "hom__recomb__cellpos_rate__cond_dloop__rate":        "fraction of D-loop$^+$ cells",
+    "het__recomb__cellpos_rate__cond_dloop__rate":        "fraction of D-loop$^+$ cells",
+    "hom__dloop__size__event__median":                    "nt",
+    "het__dloop__size__event__median":                    "nt",
+    "het__dloop__size__event__idr_log":                   "$\\log_{10}$ fold q90/q10",
+    "global__dloop__stay__event__median":                 "steps",
+    "hom__time__delta_creation-microhomology__event__median": "steps",
+    "het__time__delta_creation-microhomology__event__median": "steps",
+}
+
+
+def axis_scale(metric: str, *, dt_min: float | None = None) -> float:
+    """Multiplier to apply before a metric is drawn on an axis: timestep counts become minutes
+    when the batch's dt is known, everything else is left untouched."""
+    return float(dt_min) if (METRIC_UNITS.get(str(metric)) == "steps" and dt_min) else 1.0
+
+
+def axis_label(metric: str, *, dt_min: float | None = None) -> str:
+    """pretty_label + the unit it deliberately drops. Falls back to timesteps rather than
+    printing minutes the batch cannot support (mixed dt across a merged batch)."""
+    unit = METRIC_UNITS.get(str(metric))
+    if unit == "steps":
+        unit = "min" if dt_min else "timesteps"
+    label = pretty_label(metric)
+    if not unit:
+        return label
+    # 'Load latency (het)' + 'min' reads as one parenthesis, not two
+    return f"{label[:-1]}, {unit})" if label.endswith(")") else f"{label} ({unit})"
+
+
 def _sanitize_token(x: str) -> str:
     x = str(x).replace("/", "_").replace(" ", "_")
     x = re.sub(r"[^A-Za-z0-9_\-]+", "_", x)
