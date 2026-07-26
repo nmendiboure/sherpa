@@ -13,9 +13,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from sherpa.analysis.figures.style import (C, CMAP_PIN, SET_ORDER, TEXT_WIDTH, colorbar,
-                                           log_params, new_figure, param_label, save, set_label,
-                                           slug, tidy)
+from sherpa.analysis.figures.style import (AXIS_PRIOR_POS, C, CMAP_PIN, SET_ORDER, TEXT_WIDTH,
+                                           colorbar, log_params, new_figure, param_label, save,
+                                           set_label, slug, tidy)
 from sherpa.analysis.pipeline.sensitivity import to_unit_scale
 
 
@@ -52,10 +52,11 @@ def parameter_shrinkage(D, out) -> list[Path]:
     ax.set_yticklabels([param_label(p) for p in e["param"]], fontsize=8.5)
     ax.set_ylim(len(e) - 0.5, -0.5)
     ax.set_xlim(-0.02, 1.02)
-    ax.set_xlabel("position in the prior range", fontsize=9)
+    ax.set_xlabel(AXIS_PRIOR_POS, fontsize=9)
+    ax.plot([], [], color="#E8E8E8", lw=5, label="tested range")
     ax.plot([], [], color=C["pinned"], lw=5, label="pinned ($z \\leq -3$)")
     ax.plot([], [], color=C["free"], lw=5, label="left free")
-    ax.legend(loc="lower center", fontsize=8, bbox_to_anchor=(0.5, 1.002), ncol=2)
+    ax.legend(loc="lower center", fontsize=8, bbox_to_anchor=(0.5, 1.002), ncol=3)
     ax.spines["left"].set_visible(False)
     ax.tick_params(axis="y", length=0)
     tidy(ax, grid_axis="x")
@@ -106,7 +107,7 @@ def constraint_map(D, out) -> list[Path]:
     for s in ax.spines.values():
         s.set_visible(True); s.set_color("0.75")
     ax.tick_params(length=0)
-    colorbar(fig, im, ax, cax, "entropy lost vs null")
+    colorbar(fig, im, ax, cax, "uncertainty removed  (0 = none)")
     ax.plot([], [], "o", ms=3.5, color="white", mec=C["exp"], mew=0.9,
             label="pinned ($z \\leq -3$)")
     ax.legend(loc="lower center", fontsize=8, bbox_to_anchor=(0.5, 1.002))
@@ -203,8 +204,11 @@ def eigenvector_loadings(D, out) -> list[Path]:
     ax.set_xticklabels(range(1, V.shape[1] + 1), fontsize=8)
     ax.set_yticks(range(len(params)))
     ax.set_yticklabels([param_label(p) for p in params], fontsize=8)
-    ax.set_xlabel("eigen-direction  (1 = stiffest $\\rightarrow$ sloppiest)\n"
-                  "hatched = eigenvector not identified, loadings not readable", fontsize=9)
+    # the hatching note is printed only when something IS hatched, so the axis never points at
+    # a convention the figure does not use
+    note = ("\nhatched = eigenvector not identified, loadings not readable"
+            if not bool(np.all(ident)) else "")
+    ax.set_xlabel(f"eigen-direction  (1 = stiffest $\\rightarrow$ sloppiest){note}", fontsize=9)
     ax.tick_params(length=0)
     colorbar(fig, im, ax, cax, "signed loading")
     return [save(fig, out / "eigenvector_loadings.pdf")]
@@ -302,7 +306,7 @@ def preference_dlc_vs_dle(D, out, *, strong: float = 0.15) -> list[Path]:
     ax.set_ylim(-0.04, 1.04)
     ax.set_xticks([0, 1])
     ax.set_xticklabels(["best DLC\nfits prefer", "best DLE\nfits prefer"], fontsize=8.5)
-    ax.set_ylabel("position in the prior range", fontsize=9)
+    ax.set_ylabel(AXIS_PRIOR_POS, fontsize=9)
     ax.tick_params(axis="x", length=0)
     tidy(ax, grid_axis="y")
     return [save(fig, out / "preference_dlc_vs_dle.pdf")]

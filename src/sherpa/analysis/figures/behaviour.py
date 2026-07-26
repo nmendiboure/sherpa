@@ -13,9 +13,10 @@ import matplotlib.ticker as mticker
 import numpy as np
 import pandas as pd
 
-from sherpa.analysis.figures.style import (C, CMAP_IMP, TEXT_WIDTH, colorbar, log_params,
-                                           new_figure, param_label, save, slug, tidy)
-from sherpa.analysis.pipeline.metrics import pretty_label
+from sherpa.analysis.figures.style import (C, CMAP_IMP, TEXT_WIDTH, colorbar, label_len,
+                                           log_params, new_figure, param_axis_label, param_label,
+                                           save, slug, tidy)
+from sherpa.analysis.pipeline.metrics import axis_label, axis_scale, pretty_label
 
 
 # --------------------------------------------------------------------------- #
@@ -143,7 +144,7 @@ def importance_composition(D, out, *, label_min: float = 0.11) -> list[Path]:
                     edgecolor="white", lw=0.7)
             name = param_label(r["param"])
             # name it only if it FITS: a spilled label costs more than the one it saves
-            if w >= label_min and w >= 0.014 * len(name):
+            if w >= label_min and w >= 0.014 * label_len(name):
                 ax.text(left + w / 2, i, name, ha="center", va="center", fontsize=7.5,
                         clip_on=True,
                         color="white" if abs(float(r["spearman_rho"])) > 0.45 else "0.15")
@@ -243,15 +244,19 @@ def dose_responses(D, out) -> list[Path]:
     if not eff or not pairs:
         return []
     logp = log_params()
+    dt_min = D.get("dt_min")          # timestep in MINUTES, so time metrics read in minutes
     made = []
     for param, target in pairs:
         d = eff.get((param, target))
         if d is None:
             continue
+        s = axis_scale(target, dt_min=dt_min)
         fig, ax, _ = new_figure(2.60, 2.20)
         x = np.asarray(d["levels"], float)
-        ax.fill_between(x, d["lo"], d["hi"], color=C["dlc"], alpha=0.20, lw=0)
-        ax.plot(x, d["median"], "-o", color=C["dlc"], ms=3.0, lw=1.5, mec="white", mew=0.5)
+        ax.fill_between(x, np.asarray(d["lo"], float) * s, np.asarray(d["hi"], float) * s,
+                        color=C["dlc"], alpha=0.20, lw=0)
+        ax.plot(x, np.asarray(d["median"], float) * s, "-o", color=C["dlc"], ms=3.0, lw=1.5,
+                mec="white", mew=0.5)
         if param in logp and np.all(x > 0):
             ax.set_xscale("log")
             ax.xaxis.set_major_locator(mticker.LogLocator(base=10, numticks=4))
@@ -259,8 +264,8 @@ def dose_responses(D, out) -> list[Path]:
         else:
             ax.xaxis.set_major_locator(mticker.MaxNLocator(4, steps=[1, 2, 5, 10]))
         ax.yaxis.set_major_locator(mticker.MaxNLocator(5, steps=[1, 2, 5, 10]))
-        ax.set_xlabel(param_label(param), fontsize=9)
-        ax.set_ylabel(pretty_label(target), fontsize=9)
+        ax.set_xlabel(param_axis_label(param), fontsize=9)
+        ax.set_ylabel(axis_label(target, dt_min=dt_min), fontsize=9)
         ax.margins(x=0.06)
         tidy(ax, grid_axis="y")
         made.append(save(fig, out / "dose" / f"{slug(param)}__{slug(pretty_label(target))}.pdf"))

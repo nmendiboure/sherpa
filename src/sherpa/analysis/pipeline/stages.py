@@ -715,7 +715,8 @@ class FiguresStage(Stage):
         logp = set(getattr(utils, "LOG_PARAMS", set()))
         D: Dict = {"logp": logp, "top_k": int(ctx.cfg.nf_top_k),
                    "lo": {p: float(ctx.df_params[p].min()) for p in ctx.changing},
-                   "hi": {p: float(ctx.df_params[p].max()) for p in ctx.changing}}
+                   "hi": {p: float(ctx.df_params[p].max()) for p in ctx.changing},
+                   "dt_min": self._dt_min(ctx)}
 
         imp_p = beh / "importance_table.tsv"
         if imp_p.exists():
@@ -734,7 +735,7 @@ class FiguresStage(Stage):
         D["fourc"] = self._fourc(ctx, cal)
         if ctx.exp_dlc is not None and ctx.exp_dle is not None and (cal / f"dlc_scores_{donor}.tsv").exists():
             D["exp_dlc"], D["exp_dle"] = ctx.exp_dlc, ctx.exp_dle
-            D["dlc_curves"], D["dle_curves"] = self._best_curves(ctx, cal, donor)
+            D["dlc_fits"], D["dle_fits"] = self._best_fits(ctx, cal, donor)
             nf_p = ctx.out / "noisefloor/noise_floor.tsv"
             if nf_p.exists():
                 D["nf"] = pd.read_csv(nf_p, sep="\t", dtype={"uid": str})
@@ -747,6 +748,15 @@ class FiguresStage(Stage):
         D.update(self._posterior(ctx, donor, logp, D["lo"], D["hi"]))
         return D
 
+    def _dt_min(self, ctx):
+        """The batch's timestep in MINUTES, so the event-time metrics (stored as timestep counts)
+        can be drawn in minutes. None when the batch does not agree on one dt, in which case the
+        figures say timesteps instead of printing a wrong minute axis."""
+        if "dt" not in ctx.df_params.columns:
+            return None
+        vals = ctx.df_params["dt"].dropna().unique()
+        return float(vals[0]) / 60.0 if len(vals) == 1 else None
+
     def _main_effects(self, ctx, beh, targets):
         """The model-free marginals. Recomputed rather than cached: it is a groupby on the metrics
         table sitting next to it, and caching a derived table only creates a second thing that can
@@ -756,24 +766,32 @@ class FiguresStage(Stage):
             df = df.merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="inner")
         return S.main_effects(df, ctx.changing, targets, seed=ctx.cfg.stage_seed(self.name))
 
-    def _best_curves(self, ctx, cal, donor):
-        """The top-n curves the overlay panels draw, exactly as calibrate scored them: the DLC
-        curve is smoothed and taken at the crosslinker its own argmin picked, the DLE curve is
-        raw (its score is knob-free)."""
+    def _best_fits(self, ctx, cal, donor):
+        """The top-n fits the calibrate figures draw, exactly as calibrate scored them: the DLC
+        curve is smoothed and taken at the crosslinker its own argmin picked, the DLE curve is raw
+        (its score is knob-free).
+
+        Each fit carries its IDENTITY (rank, uid, score, crosslinker) and, for DLC, the unsmoothed
+        curve: that is what makes the per-sim grid actionable -- a panel names the sim it shows, so
+        it can be looked up in dlc_scores_<donor>.tsv and kept or dropped by hand."""
         n, k = int(ctx.cfg.top_n), int(ctx.cfg.k_smoothing)
         dlc_t = pd.read_csv(cal / f"dlc_scores_{donor}.tsv", sep="\t", dtype={"uid": str})
         dle_t = pd.read_csv(cal / f"dle_scores_{donor}.tsv", sep="\t", dtype={"uid": str})
-        dlc_c = []
-        for _, r in dlc_t.nsmallest(n, "d_dlc").iterrows():
+        dlc, dle = [], []
+        for rank, (_, r) in enumerate(dlc_t.nsmallest(n, "d_dlc").iterrows(), start=1):
             m = (_load(ctx, r["uid"], ["dlc"], donor).dlc or {}).get(donor) or {}
-            if int(r["crosslinker"]) in m:
-                dlc_c.append(SC._smooth(np.asarray(m[int(r["crosslinker"])], float), k))
-        dle_c = []
-        for _, r in dle_t.nsmallest(n, "d_dle").iterrows():
+            xc = int(r["crosslinker"])
+            if xc in m:
+                raw = np.asarray(m[xc], float)
+                dlc.append({"rank": rank, "uid": str(r["uid"]), "score": float(r["d_dlc"]),
+                            "xc": xc, "curve": SC._smooth(raw, k),
+                            "raw": raw if k > 0 else None})
+        for rank, (_, r) in enumerate(dle_t.nsmallest(n, "d_dle").iterrows(), start=1):
             c = (_load(ctx, r["uid"], ["ecdf"], donor).ecdf or {}).get(f"{donor}_t_recombination")
             if c is not None:
-                dle_c.append(np.asarray(c, float))
-        return dlc_c, dle_c
+                dle.append({"rank": rank, "uid": str(r["uid"]), "score": float(r["d_dle"]),
+                            "curve": np.asarray(c, float), "raw": None})
+        return dlc, dle
 
     def _fourc(self, ctx, cal):
         out = []
@@ -814,14 +832,18 @@ class FiguresStage(Stage):
 
     def _cascade(self, ctx, donor):
         """The acceptance counts, read back off the columns jointfit wrote rather than recounted,
-        so the figure and the run manifest cannot drift apart. Every row names its observables."""
+        so the figure and the run manifest cannot drift apart. Every row names its observables.
+
+        Each row carries its TAG as well as its label, so the figure colours by observable without
+        parsing display text (which silently greyed every 4C row when it did)."""
         m = pd.read_csv(ctx.out / f"jointfit/pareto_{donor}.tsv", sep="\t", dtype={"uid": str})
-        rows = [(f"all {len(ctx.sim_dirs)} $\\theta$", len(ctx.sim_dirs))]
+        rows = [(f"all {len(ctx.sim_dirs)} $\\theta$", len(ctx.sim_dirs), None)]
         for k in ["dlc", "dle"] + [ch["tag"] for ch in ctx.fourc_channels]:
             if f"in_{k}" in m.columns:
-                rows.append((f"{set_label(k)} alone", int(m[f"in_{k}"].sum())))
+                rows.append((f"{set_label(k)} alone", int(m[f"in_{k}"].sum()), k))
         for c in [c for c in m.columns if c.startswith("in_each_")]:
-            rows.append((set_label(c[len("in_each_"):]), int(m[c].sum())))
+            tag = c[len("in_each_"):]
+            rows.append((set_label(tag), int(m[c].sum()), tag))
         return rows
 
     def _fit_imp(self, cal, donor):

@@ -13,6 +13,7 @@ only; magnitude goes on position, length and log axes.
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import matplotlib
@@ -34,8 +35,7 @@ C = {
     "grid":    "#E4E4E4",
     "neutral": "#7A7A7A",
 }
-CHANNEL_COLOUR = {"DLC": C["dlc"], "DLE": C["dle"], "4C2H": C["4c2h"], "4C4H": C["4c4h"],
-                  "4c2h": C["4c2h"], "4c4h": C["4c4h"]}
+CHANNEL_COLOUR = {"DLC": C["dlc"], "DLE": C["dle"], "4C2H": C["4c2h"], "4C4H": C["4c4h"]}
 
 # White-based sequentials. A dark-background map spends its most saturated cells on the winner and
 # prints as a black block; starting from white keeps the small values pale-but-present.
@@ -57,9 +57,53 @@ _RC = {
     "pdf.fonttype": 42, "ps.fonttype": 42,
 }
 
-# Fill in to print the manuscript's own symbols instead of the YAML keys. Empty on purpose: a
-# silent mismatch between a figure and the model description is worse than a verbose axis.
-PARAM_LABELS: dict[str, str] = {}
+# The manuscript's symbol for each YAML key, so a figure and the model description name the same
+# thing. The kinetic symbols are the ones the YAML itself already commits to (r_on -> kon, ...).
+# A key that is absent falls back to itself, so a batch varying something new still draws.
+PARAM_LABELS: dict[str, str] = {
+    # search / filament
+    "r_on":                 "$k_\\mathrm{on}$",
+    "r_off1":               "$k_\\mathrm{off1}$",
+    "r_elong":              "$v_\\mathrm{elong}$",
+    "koff1_adj":            "$\\alpha_\\mathrm{off1}$",
+    "koff1_clip_nt":        "$L_\\mathrm{clip}$",
+    "kmer_spacing":         "$s_\\mathrm{kmer}$",
+    # mobility
+    "r_jump1_max":          "$k_\\mathrm{jump1}^\\mathrm{max}$",
+    "r_jump2":              "$k_\\mathrm{jump2}$",
+    "tau_open":             "$\\tau_\\mathrm{open}$",
+    # D-loop nucleation and reversal
+    "r_dloop":              "$k_\\mathrm{dloop}$",
+    "r_off2":               "$k_\\mathrm{off2}$",
+    "dloop_min_size":       "$L_\\mathrm{min}$",
+    "dloop_mean_spacing":   "$s_\\mathrm{dloop}$",
+    "mm_gap_rad51":         "$g_\\mathrm{mm}$",
+    # extension / commitment
+    "r_dext":               "$k_\\mathrm{dext}$",
+    "joint_l_min":          "$L_{1/2}$",
+    "joint_hill_n":         "$n_\\mathrm{Hill}$",
+    "reject_stringency_S":  "$S$",
+    # resection / onset
+    "t_cut_tau":            "$\\tau_\\mathrm{cut}$",
+    "r_resec":              "$v_\\mathrm{resec}$",
+}
+
+# Unit of each parameter, printed ONLY where a value is read off an axis (the dose-responses).
+# On a tick label it would be noise: the symbol identifies, the axis quantifies.
+PARAM_UNITS: dict[str, str] = {
+    "r_on": "min$^{-1}$", "r_off1": "min$^{-1}$", "r_dloop": "min$^{-1}$",
+    "r_off2": "min$^{-1}$", "r_dext": "min$^{-1}$",
+    "r_jump1_max": "min$^{-1}$", "r_jump2": "min$^{-1}$",
+    "r_elong": "nt min$^{-1}$", "r_resec": "nt min$^{-1}$",
+    "tau_open": "min", "t_cut_tau": "min",
+    "dloop_min_size": "nt", "dloop_mean_spacing": "nt", "joint_l_min": "nt",
+    "mm_gap_rad51": "nt", "koff1_clip_nt": "nt", "kmer_spacing": "nt",
+    "reject_stringency_S": "per 1% divergence",
+}
+
+# Said the same way wherever a parameter is placed on its prior range, so the shrinkage figure
+# and the preference slopegraph cannot phrase the same axis differently.
+AXIS_PRIOR_POS = "position in the tested range   (0 = low, 1 = high)"
 
 # The order acceptance sets are shown in: the four observables, then combinations, then all.
 SET_ORDER = ("dlc", "dle", "4c2h", "4c4h", "dlc+dle", "4c2h+4c4h", "all")
@@ -73,6 +117,24 @@ def apply_style() -> None:
 
 def param_label(p: str) -> str:
     return PARAM_LABELS.get(str(p), str(p))
+
+
+def param_axis_label(p: str) -> str:
+    """Symbol + unit, for the one place a parameter value is READ (a dose-response x axis)."""
+    u = PARAM_UNITS.get(str(p))
+    return f"{param_label(p)}  ({u})" if u else param_label(p)
+
+
+def label_len(label: str) -> int:
+    """Rendered length of a label. Mathtext markup ($, \\mathrm, braces) costs characters in the
+    string but no width on the page, and the fits-in-the-bar test would drop every symbol."""
+    return len(re.sub(r"\\[a-zA-Z]+|[${}\\^_]", "", str(label)))
+
+
+def channel_colour(tag, default: str | None = None) -> str:
+    """Colour of ONE observable, case-insensitively: 'dlc', 'DLC', '4c2h' all land on the same
+    colour. A combination ('dlc+dle') has no single colour and gets the default."""
+    return CHANNEL_COLOUR.get(str(tag).upper(), default if default is not None else C["neutral"])
 
 
 def set_label(tag: str) -> str:
@@ -108,6 +170,16 @@ def new_figure(width: float, height: float, *, colorbar: bool = False):
         gs = fig.add_gridspec(1, 2, width_ratios=[1.0, 0.032])
         return fig, fig.add_subplot(gs[0, 0]), fig.add_subplot(gs[0, 1])
     return fig, fig.add_subplot(111), None
+
+
+def new_sheet(ncols: int, nrows: int, *, panel: tuple[float, float] = (2.60, 2.00)):
+    """A grid of small multiples for SCREENING, not for the manuscript: this is the one place
+    allowed past TEXT_WIDTH, because a 20-panel sheet squeezed into 16 cm shows nothing. Returns
+    (fig, flat list of axes) with shared axes; the caller switches off the panels it does not use."""
+    apply_style()
+    fig, axes = plt.subplots(nrows, ncols, figsize=(panel[0] * ncols, panel[1] * nrows),
+                             squeeze=False, sharex=True, sharey=True, layout="constrained")
+    return fig, [a for row in axes for a in row]
 
 
 def colorbar(fig, mappable, ax, cax, label) -> None:
