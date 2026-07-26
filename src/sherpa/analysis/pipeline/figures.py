@@ -9,6 +9,9 @@ to the exact path given (PDF for the manuscript, PNG for slides) -- one file, no
   importance_panel     (S1) stacked importance bars per observable, coloured by signed rho
   importance_heatmaps  (S1) the same numbers as a rho | importance | trust matrix (reads down a
                             column, where importance_panel reads across a row -- both are kept)
+  convergence          (S1) the design's own benchmark: how well two DISJOINT halves of a batch
+                            of size B agree on the ranking, vs B. Answers "is the QMC big
+                            enough?" and nothing else -- deliberately two curves on one axis
   distance_sensitivity (S2) what drives the FIT + which parameter the two experiments fight over
   noise_floor          (S3) each top-k fit re-run and re-scored: the RESOLUTION limit Δ on ranking
                             the best fits. Purely a ranking-precision diagnostic -- no acceptance
@@ -46,6 +49,7 @@ import pandas as pd
 import matplotlib
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
+import matplotlib.ticker as mticker
 
 from sherpa.analysis.pipeline.metrics import pretty_label
 from sherpa.analysis.pipeline.sensitivity import to_unit_scale  # the one log/linear normaliser (display use)
@@ -153,6 +157,47 @@ def importance_panel(imp: pd.DataFrame, path, *, label_min: float = 0.06) -> Pat
     fig.suptitle("Per-observable sensitivity — width = how much a parameter matters, "
                  "colour = which way it pushes\nhatched = CV-R² below the trust gate, ranking not "
                  "reportable", fontsize=9.5)
+    return _save(fig, path)
+
+
+def convergence(conv: pd.DataFrame, path, *, top_k: int = 3) -> Path:
+    """ONE claim, two curves: at the batch size actually run, two independent halves of the
+    design already rank the parameters the same way, so a second batch would not move it.
+
+    Both curves are agreements on the same 0-1 scale on purpose -- a second y-axis would buy
+    nothing and cost the reader the one comparison the figure exists to make."""
+    apply_style()
+    g = conv.groupby("batch_size")
+    B = np.asarray(sorted(conv["batch_size"].unique()), dtype=float)
+    rho, sd = g["rank_rho"].mean().to_numpy(), g["rank_rho"].std().to_numpy()
+    top = g["top_same"].mean().to_numpy()
+
+    fig, ax = plt.subplots(figsize=(5.6, 3.5))
+    ax.fill_between(B, rho - sd, rho + sd, color=PALETTE["dlc"], alpha=0.15, lw=0)
+    ax.plot(B, rho, "-o", color=PALETTE["dlc"], ms=5.5, lw=2,
+            label="whole ranking agrees (Spearman $\\rho$)")
+    ax.plot(B, top, "-s", color=PALETTE["good"], ms=5, lw=2,
+            label=f"same top-{top_k} drivers")
+
+    lo = float(min(0.5, np.floor(min(top.min(), (rho - sd).min()) * 20) / 20))
+    ax.axvline(B[-1], color=PALETTE["muted"], lw=1, ls=(0, (4, 3)), zorder=0)
+    ax.annotate("batch used\nin this study", xy=(B[-1], 1.06), fontsize=7.5,
+                color="#6b6b6b", ha="right", va="top",
+                xytext=(-6, 0), textcoords="offset points")
+
+    ax.set_xscale("log")
+    ax.set_xticks(B)
+    ax.set_xticklabels([f"{int(b)}" for b in B])
+    ax.xaxis.set_minor_formatter(mticker.NullFormatter())
+    ax.xaxis.set_minor_locator(mticker.NullLocator())
+    ax.set_ylim(lo, 1.07)
+    ax.set_yticks(np.arange(np.ceil(lo * 10) / 10, 1.001, 0.1))
+    ax.set_xlabel("simulations in the batch")
+    ax.set_ylabel("agreement between two\nindependent halves")
+    ax.set_title("The sensitivity ranking is reproducible at the sample size used", fontsize=10)
+    ax.legend(loc="lower right", frameon=False, fontsize=8)
+    ax.grid(axis="y", alpha=0.18, lw=0.6)
+    ax.set_axisbelow(True)
     return _save(fig, path)
 
 

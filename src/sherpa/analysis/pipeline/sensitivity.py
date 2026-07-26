@@ -102,13 +102,24 @@ def main_effects(df: pd.DataFrame, params: Sequence[str], targets: Sequence[str]
     return out
 
 
+def perm_importance(X: np.ndarray, y: np.ndarray, cfg, *, seed: int,
+                    n_repeats: int = 5) -> np.ndarray:
+    """Normalised RF permutation importance. The ONE definition, shared by importance_table and
+    the split-half convergence check so the reported ranking and its benchmark cannot drift."""
+    from sklearn.inspection import permutation_importance
+    rf = _rf(cfg, seed).fit(X, y)
+    pim = permutation_importance(rf, X, y, n_repeats=n_repeats, random_state=int(seed),
+                                 n_jobs=cfg.rf_n_jobs())
+    imp = np.clip(pim.importances_mean, 0.0, None)
+    return imp / imp.sum() if imp.sum() > 0 else imp
+
+
 def importance_table(df: pd.DataFrame, params: Sequence[str], targets: Sequence[str], cfg,
                      *, seed: int = 42, n_repeats: int = 5) -> pd.DataFrame:
     """Per (param, metric): signed Spearman rho (direction only), RF permutation importance
     (normalised), and the per-metric CV R^2 trust gate. Greyed-out (trusted=False) when
     CV R^2 < cfg.trust_cv_r2. No raw p-value is reported: with ~params x metrics tests it
     would invite an uncorrected threshold; the sign of rho + the trust gate are what's used."""
-    from sklearn.inspection import permutation_importance
     params = list(params)
     X = df[params].to_numpy(dtype=float)
     rows = []
@@ -121,16 +132,71 @@ def importance_table(df: pd.DataFrame, params: Sequence[str], targets: Sequence[
             continue
         Xo, yo = X[ok], y[ok]
         r2 = cv_r2(Xo, yo, cfg, seed=seed)
-        rf = _rf(cfg, seed).fit(Xo, yo)
-        pim = permutation_importance(rf, Xo, yo, n_repeats=n_repeats, random_state=seed,
-                                     n_jobs=cfg.rf_n_jobs())
-        imp = np.clip(pim.importances_mean, 0.0, None)
-        imp = imp / imp.sum() if imp.sum() > 0 else imp
+        imp = perm_importance(Xo, yo, cfg, seed=seed, n_repeats=n_repeats)
         for j, p in enumerate(params):
             rho, _ = spearmanr(Xo[:, j], yo)
             rows.append({"target": tgt, "param": p, "spearman_rho": float(rho),
                          "rf_importance": float(imp[j]),
                          "cv_r2": float(r2), "trusted": bool(r2 >= cfg.trust_cv_r2)})
+    return pd.DataFrame(rows)
+
+
+# --------------------------------------------------------------------------- #
+# S1 benchmark (opt-in --convergence): is the design big enough to rank at all?
+# --------------------------------------------------------------------------- #
+
+def convergence_split_half(df: pd.DataFrame, params: Sequence[str], targets: Sequence[str], cfg,
+                           *, sizes: Optional[Sequence[int]] = None, n_partitions: int = 3,
+                           seed: int = 0, n_repeats: int = 5, top_k: int = 3) -> pd.DataFrame:
+    """Would a SECOND batch of the same size have ranked the parameters the same way?
+
+    At each batch size B the sims are cut into two DISJOINT halves of B/2 and each half is
+    ranked on its own, so the two rankings share no simulation. Their agreement is what an
+    independent replicate of the whole study would have produced, measured without running one
+    -- which is the honest way to ask whether a QMC design is large enough, because a plain
+    learning curve against the full-batch answer compares nested subsets to a reference they
+    are part of and reports an inflated agreement.
+
+    Deliberately conservative: each half sees B/2 sims while the reported analysis uses all B,
+    so the true reproducibility of the published ranking is at least what this returns.
+
+    Pass only the TRUSTED targets (the CV R^2 gate has already been applied by
+    importance_table); no forest is cross-validated here, which is what keeps the cost sane.
+
+    One row per (batch_size, partition, target):
+      rank_rho   Spearman rho between the two halves' full importance vectors
+      top_same   1 if both halves pick the same top_k drivers (as a SET), else 0
+    """
+    params = list(params)
+    X = df[params].to_numpy(dtype=float)
+    n_max = len(df)
+    if sizes is None:                                   # halving down from the full batch
+        sizes = sorted({int(n_max // (2 ** k)) for k in range(5)} - {0})
+    rows = []
+    for tgt in targets:
+        if tgt not in df.columns:
+            continue
+        y = df[tgt].to_numpy(dtype=float)
+        ok = np.isfinite(y)
+        Xo, yo = X[ok], y[ok]
+        n = len(yo)
+        for B in sorted(sizes):
+            half = int(B) // 2
+            if half < 20 or 2 * half > n:               # not enough sims for a disjoint pair
+                continue
+            for k in range(int(n_partitions)):
+                rng = np.random.default_rng([int(seed), int(B), k, abs(hash(tgt)) % (2 ** 31)])
+                perm = rng.permutation(n)
+                s = int(seed) + 13 * k
+                iA, iB = perm[:half], perm[half:2 * half]
+                impA = perm_importance(Xo[iA], yo[iA], cfg, seed=s, n_repeats=n_repeats)
+                impB = perm_importance(Xo[iB], yo[iB], cfg, seed=s + 1, n_repeats=n_repeats)
+                topA = set(np.argsort(-impA)[:top_k])
+                topB = set(np.argsort(-impB)[:top_k])
+                rows.append({"batch_size": int(B), "partition": k, "target": tgt,
+                             "n_half": half,
+                             "rank_rho": float(spearmanr(impA, impB).statistic),
+                             "top_same": int(topA == topB)})
     return pd.DataFrame(rows)
 
 

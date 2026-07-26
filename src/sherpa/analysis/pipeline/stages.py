@@ -141,10 +141,15 @@ class BehaviourStage(Stage):
         F.importance_heatmaps(it, d / "importance_heatmaps.pdf")
         F.main_effects(S.main_effects(df, ctx.changing, targets, seed=seed),
                        ctx.changing, targets, d / "main_effects.pdf")
-        if ctx.cfg.explain and len(it):                       # opt-in SHAP + 2-way PDP deep-dives
-            trusted = (it[it["trusted"]].drop_duplicates("target")
-                       .sort_values("cv_r2", ascending=False)["target"].tolist())
+        trusted = (it[it["trusted"]].drop_duplicates("target")
+                   .sort_values("cv_r2", ascending=False)["target"].tolist()) if len(it) else []
+        if ctx.cfg.explain and trusted:                       # opt-in SHAP + 2-way PDP deep-dives
             S.explain(df, ctx.changing, trusted, ctx.cfg, d / "explain.pdf")
+        if ctx.cfg.convergence and trusted:                   # opt-in: is the QMC design big enough?
+            cv = S.convergence_split_half(df, ctx.changing, trusted, ctx.cfg, seed=seed)
+            if len(cv):
+                cv.to_csv(d / "convergence_table.tsv", sep="\t", index=False)
+                F.convergence(cv, d / "convergence.pdf")
         n_trust = int(it.groupby("target")["trusted"].first().sum()) if len(it) else 0
         return StageResult(f"{len(df)} sims · {len(targets)} targets · {n_trust} trusted",
                            {"n_targets": len(targets), "n_trusted": n_trust, "n_dropped": n_drop})
