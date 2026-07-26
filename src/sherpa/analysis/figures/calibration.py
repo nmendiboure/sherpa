@@ -1,0 +1,385 @@
+"""Calibration figures: the model against the experiments, whether the best fits can be told
+apart, and which theta are acceptable. Split across the folders of the stages they come from --
+calibrate/, noisefloor/, jointfit/ -- so each figure sits next to the table it was drawn from.
+
+Four observables are scored, each on its own: the DLC contact curve, the DLE recombination curve,
+and the donorless 4C contact profile at 2 h and at 4 h.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Mapping, Sequence
+
+import matplotlib.patches as mpatches
+import matplotlib.pyplot as plt
+import matplotlib.ticker as mticker
+import numpy as np
+import pandas as pd
+
+from sherpa.analysis.figures.style import (C, CHANNEL_COLOUR, TEXT_WIDTH, new_figure, param_label,
+                                           save, set_label, tidy)
+
+
+def _exp_x(exp: pd.DataFrame):
+    """Hours when the curve carries them, the 0-1 fraction otherwise. A biologist reads hours."""
+    if "time_hour" in exp.columns:
+        return exp["time_hour"].to_numpy(float), "time (h)", float(exp["time_hour"].max())
+    return exp["time_frac"].to_numpy(float), "time (fraction of experiment)", 1.0
+
+
+# --------------------------------------------------------------------------- #
+# calibrate/ -- the model against the data
+# --------------------------------------------------------------------------- #
+
+def _curves(sims, exp, *, channel: str, ylabel: str, out: Path, name: str) -> list[Path]:
+    """The best-scoring simulated curves (thin) under the WT measurement (bold, with its replicate
+    spread). Drawn on the same axis as the data, so a systematic miss shows up as a miss instead of
+    disappearing inside a distance."""
+    if not sims or exp is None:
+        return []
+    col = CHANNEL_COLOUR.get(channel.upper(), C["dlc"])
+    xe, xlab, xmax = _exp_x(exp)
+    fig, ax, _ = new_figure(3.20, 2.50)
+    for c in sims:
+        c = np.asarray(c, float)
+        ax.plot(np.linspace(0, xmax, c.size), c, color=col, alpha=0.22, lw=0.8, zorder=2)
+    ax.plot([], [], color=col, lw=1.6, alpha=0.6, label=f"{len(sims)} best fits")
+    m, sd = exp["mean"].to_numpy(float), exp["sd"].to_numpy(float)
+    ax.errorbar(xe, m, yerr=sd, color=C["exp"], lw=1.8, marker="o", ms=4.2, capsize=2.5,
+                elinewidth=1.2, zorder=5, label="WT")
+    ax.set_xlabel(xlab, fontsize=9)
+    ax.set_ylabel(ylabel, fontsize=9)
+    ax.set_xlim(0, xmax * 1.03)
+    top = max(float((m + sd).max()), max((float(np.max(c)) for c in sims), default=0.0))
+    ax.set_ylim(min(0.0, float((m - sd).min())), top * 1.10)   # never clip a WT error bar
+    if top < 0.1:            # a DLC frequency ~0.01 gives "0.015" on every tick; factor it out
+        f = mticker.ScalarFormatter(useMathText=True)
+        f.set_powerlimits((-2, 3))
+        ax.yaxis.set_major_formatter(f)
+        ax.yaxis.get_offset_text().set_fontsize(8)
+    ax.xaxis.set_major_locator(mticker.MaxNLocator(5))
+    ax.yaxis.set_major_locator(mticker.MaxNLocator(5))
+    ax.legend(loc="upper left", fontsize=8, handlelength=1.2, handletextpad=0.4,
+              borderaxespad=0.15)
+    tidy(ax, grid_axis="y")
+    return [save(fig, out / f"{name}.pdf")]
+
+
+def dlc_best_fits(D, out) -> list[Path]:
+    return _curves(D.get("dlc_curves"), D.get("exp_dlc"), channel="DLC",
+                   ylabel="DLC contact frequency", out=out, name="dlc_best_fits")
+
+
+def dle_best_fits(D, out) -> list[Path]:
+    return _curves(D.get("dle_curves"), D.get("exp_dle"), channel="DLE",
+                   ylabel="recombined fraction", out=out, name="dle_best_fits")
+
+
+def fourc_agreement(D, out) -> list[Path]:
+    """4C agreement, one point per chromosome, against the identity line, one figure per timepoint.
+
+    Both axes carry what the 4C chi^2 scores: the share of the break's contacts landing on each
+    chromosome, after the donor region is neutralised on both sides and the profile renormalised.
+    The 16 shares sum to one, so a point above the line is over-contacted AT THE EXPENSE OF the
+    others. The diamond is the DSB-carrying chromosome (the intra contacts), the dots are the 15
+    inter ones. That split is the mobility read-out: a filament that stays put keeps intra high, a
+    filament that explores spends it on the dots.
+    """
+    made = []
+    for ch in D.get("fourc") or []:
+        col = CHANNEL_COLOUR.get(ch["tag"], C["4c2h"])
+        e, s = np.asarray(ch["exp_perc"], float), np.asarray(ch["sim_perc"], float)
+        lim = (0.6 * min(e[e > 0].min(), s[s > 0].min()), 1.6 * max(e.max(), s.max()))
+        fig, ax, _ = new_figure(2.90, 2.80)
+        ax.plot(lim, lim, "-", color="0.55", lw=1.0, zorder=1)
+        dsb = int(np.argmax(e))              # the break's own chromosome dominates the profile
+        other = [i for i in range(len(e)) if i != dsb]
+        ax.scatter(e[other], s[other], s=24, color=col, alpha=0.85, edgecolor="white", lw=0.5,
+                   zorder=3)
+        ax.scatter([e[dsb]], [s[dsb]], s=70, marker="D", color=C["exp"], edgecolor="white", lw=0.8,
+                   zorder=4)
+        ax.annotate(f"intra (chr{ch['chroms'][dsb]})", (e[dsb], s[dsb]),
+                    textcoords="offset points", xytext=(2, -9), ha="right", va="top", fontsize=8,
+                    color=C["exp"])
+        mid = int(np.argsort(e[other])[len(other) // 2])
+        ax.annotate("inter", (e[other][mid], s[other][mid]), textcoords="offset points",
+                    xytext=(8, -1), ha="left", va="top", fontsize=8, color=col)
+        ax.set_xscale("log"); ax.set_yscale("log")
+        ax.set_xlim(*lim); ax.set_ylim(*lim)
+        for axis in (ax.xaxis, ax.yaxis):    # one decade of data: powers of ten give one tick
+            axis.set_major_locator(mticker.LogLocator(base=10, subs=(1.0, 3.0), numticks=12))
+            axis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:g}"))
+            axis.set_minor_formatter(mticker.NullFormatter())
+        ax.tick_params(labelsize=8)
+        ax.set_xlabel("measured (WT)", fontsize=9)
+        ax.set_ylabel("simulated", fontsize=9)
+        ax.set_title(f"4C contact share, {ch['hour']}", fontsize=9.5)
+        for s_ in ("top", "right"):
+            ax.spines[s_].set_visible(True); ax.spines[s_].set_color("0.85")
+        made.append(save(fig, out / f"fourc_agreement_{ch['tag'][2:]}.pdf"))
+    return made
+
+
+def fourc_profile(D, out) -> list[Path]:
+    """The same numbers as fourc_agreement, laid out as the genome: this is what shows WHICH
+    chromosomes the model misses, and makes the intra bar visible as the outlier it is."""
+    made = []
+    for ch in D.get("fourc") or []:
+        col = CHANNEL_COLOUR.get(ch["tag"], C["4c2h"])
+        x = np.arange(len(ch["chroms"]))
+        dsb = int(np.argmax(np.asarray(ch["exp_perc"])))
+        fig, ax, _ = new_figure(TEXT_WIDTH, 2.30)
+        ax.bar(x - 0.20, ch["exp_perc"], width=0.40, color=C["exp"], label="WT")
+        ax.bar(x + 0.20, ch["sim_perc"], width=0.40, color=col, label="best fit")
+        ax.axvspan(dsb - 0.5, dsb + 0.5, color="#F0C070", alpha=0.20, zorder=0)
+        ax.annotate("intra", xy=(dsb, 1.0), xycoords=("data", "axes fraction"),
+                    textcoords="offset points", xytext=(0, -11), ha="center", fontsize=8,
+                    color="0.35")
+        ax.set_xticks(x)
+        ax.set_xticklabels([str(c) for c in ch["chroms"]], fontsize=8)
+        ax.set_xlabel("chromosome", fontsize=9)
+        ax.set_ylabel("share of contacts", fontsize=9)
+        ax.set_title(f"4C, {ch['hour']}", fontsize=9.5)
+        ax.annotate(f"intra share: WT {ch['intra_exp']:.2f}, sim {ch['intra_sim']:.2f}",
+                    xy=(0.985, 0.98), xycoords="axes fraction", ha="right", va="top", fontsize=8,
+                    color="0.3")
+        ax.legend(loc="upper right", fontsize=8, bbox_to_anchor=(1.0, 0.88))
+        tidy(ax, grid_axis="y")
+        made.append(save(fig, out / f"fourc_profile_{ch['tag'][2:]}.pdf"))
+    return made
+
+
+def fourc_intra_distribution(D, out) -> list[Path]:
+    """Does the design BRACKET the measured intra share, or sit wholly to one side? A knob the
+    calibration can turn brackets it; a systematic it cannot reach does not, and that distinction
+    is invisible from the best fit alone."""
+    made = []
+    for ch in D.get("fourc") or []:
+        v = np.asarray(ch["intra_batch"], float)
+        v = v[np.isfinite(v)]
+        if not v.size:
+            continue
+        fig, ax, _ = new_figure(3.20, 2.40)
+        ax.hist(v, bins=45, color=CHANNEL_COLOUR.get(ch["tag"], C["4c2h"]), alpha=0.75,
+                edgecolor="white", lw=0.3)
+        ax.axvline(ch["intra_exp"], color=C["exp"], lw=1.8)
+        ax.annotate(f"WT {ch['intra_exp']:.2f}", (ch["intra_exp"], 1.0),
+                    xycoords=("data", "axes fraction"), textcoords="offset points",
+                    xytext=(4, -11), fontsize=8.5, color=C["exp"])
+        ax.set_xlabel("simulated intra share", fontsize=9)
+        ax.set_ylabel("simulations", fontsize=9)
+        ax.set_title(f"4C, {ch['hour']}", fontsize=9.5)
+        tidy(ax, grid_axis="y")
+        made.append(save(fig, out / f"fourc_intra_distribution_{ch['tag'][2:]}.pdf"))
+    return made
+
+
+def fit_sensitivity(D, out) -> list[Path]:
+    """What drives the FIT rather than the model: signed rho of each parameter against each
+    observable's log distance-to-WT (left of zero improves the fit), marker area = permutation
+    importance. Markers straddling zero mean two experiments pull that parameter apart, and that,
+    not the size of any single importance, is what a combined fit pays for."""
+    imp = D.get("fit_imp")
+    if imp is None or not len(imp):
+        return []
+    from sherpa.analysis.figures.behaviour import order_params
+    params = order_params(imp.assign(trusted=True))
+    labels = {c: str(c).replace("log_d_", "") for c in imp["target"].unique()}
+    chans = list(dict.fromkeys(imp["target"]))
+    piv_r = imp.pivot(index="param", columns="target", values="spearman_rho")
+    piv_i = imp.pivot(index="param", columns="target", values="rf_importance")
+    fig, ax, _ = new_figure(TEXT_WIDTH, 3.80)
+    ax.axvline(0, color="0.35", lw=1.0, zorder=1)
+    for i, p in enumerate(params):
+        rs = [float(piv_r.loc[p, c]) for c in chans]
+        if min(rs) < 0 < max(rs) and min(abs(r) for r in rs) >= 0.08:
+            ax.plot([min(rs), max(rs)], [i, i], color=C["dle"], lw=2.0, alpha=0.30, zorder=2)
+        for c in chans:
+            ax.scatter(float(piv_r.loc[p, c]), i, s=25 + 700 * float(piv_i.loc[p, c]),
+                       color=CHANNEL_COLOUR.get(labels[c].upper(), C["dlc"]), alpha=0.85,
+                       edgecolor="white", lw=0.5, zorder=3)
+    for c in chans:
+        ax.scatter([], [], s=45, color=CHANNEL_COLOUR.get(labels[c].upper(), C["dlc"]),
+                   label=set_label(labels[c]))
+    ax.set_yticks(range(len(params)))
+    ax.set_yticklabels([param_label(p) for p in params], fontsize=8)
+    ax.set_ylim(len(params) - 0.4, -0.6)
+    r_max = float(np.nanmax(np.abs(piv_r.to_numpy(float))))
+    ax.set_xlim(-1.35 * r_max, 1.35 * r_max)   # markers are large; a data-tight limit clips them
+    ax.set_xlabel("$\\rho$ (parameter vs log distance to WT)\n"
+                  "$\\leftarrow$ improves the fit    worsens it $\\rightarrow$", fontsize=8.5)
+    ax.spines["left"].set_visible(False)
+    ax.tick_params(axis="y", length=0)
+    ax.legend(loc="lower right", fontsize=8, ncol=2, columnspacing=0.8)
+    tidy(ax, grid_axis="x")
+    return [save(fig, out / "fit_sensitivity.pdf")]
+
+
+# --------------------------------------------------------------------------- #
+# noisefloor/ -- can the best fits be told apart?
+# --------------------------------------------------------------------------- #
+
+def ranking_resolution(D, out) -> list[Path]:
+    """Can the best fits be RANKED, one row per observable. Two bars, both in chi^2 units: grey is
+    how far apart the top-k fits are, colour is Delta, how far a SINGLE fit's chi^2 moves when its
+    cells are re-drawn and it is re-scored. When colour covers grey, the whole difference between
+    the best fit and the k-th is smaller than the noise on any one of them.
+
+    Both bars are differences, so four observables on four unrelated chi^2 scales share one axis.
+    This figure gates nothing; acceptance is the analytic chi^2 in acceptance_dlc_dle.pdf.
+    """
+    nf = D.get("nf")
+    if nf is None or not len(nf):
+        return []
+    top_k = int(D.get("top_k", 20))
+    chans = list(dict.fromkeys(nf["objective"]))
+    fig, ax, _ = new_figure(4.10, 2.90)
+    for i, ch in enumerate(chans):
+        g = nf[nf["objective"] == ch]
+        obs = g["score_observed"].to_numpy(float)
+        span = float(obs.max() - obs.min())
+        delta = float(np.median(g["delta"].to_numpy(float)))
+        ax.barh(i + 0.17, span, height=0.30, color=C["muted"], zorder=2)
+        ax.barh(i - 0.17, delta, height=0.30,
+                color=CHANNEL_COLOUR.get(str(ch).upper(), C["dlc"]), zorder=2)
+        ax.text(max(span, delta) * 1.03, i,
+                "indistinguishable" if delta >= span else "distinguishable",
+                va="center", ha="left", fontsize=8.5,
+                color="0.35" if delta >= span else C["exp"])
+    ax.set_yticks(range(len(chans)))
+    ax.set_yticklabels([set_label(str(c).lower()) for c in chans], fontsize=9)
+    ax.invert_yaxis()
+    ax.set_xlabel("difference in $\\chi^2$", fontsize=9)
+    ax.set_xlim(0, None)
+    ax.margins(x=0.30)
+    # legend under the axes: every corner inside is taken by a bar or its verdict
+    ax.legend(handles=[mpatches.Patch(color=C["muted"], label=f"best fit to {top_k}th best fit"),
+                       mpatches.Patch(color="0.45", label="$\\Delta$, the noise on one fit")],
+              loc="upper center", bbox_to_anchor=(0.5, -0.20), ncol=2, fontsize=8,
+              columnspacing=1.2)
+    ax.spines["left"].set_visible(False)
+    ax.tick_params(axis="y", length=0)
+    tidy(ax, grid_axis="x")
+    return [save(fig, out / "ranking_resolution.pdf")]
+
+
+def reroll_detail(D, out) -> list[Path]:
+    """Where the resolution bars come from, one figure per observable: each top-k fit, the chi^2 it
+    was observed to score (dot) and the q05-q95 range that same theta lands on when re-run (bar)."""
+    nf = D.get("nf")
+    if nf is None or not len(nf):
+        return []
+    made = []
+    for channel in dict.fromkeys(nf["objective"]):
+        g = nf[nf["objective"] == channel].sort_values("score_observed").reset_index(drop=True)
+        col = CHANNEL_COLOUR.get(str(channel).upper(), C["dlc"])
+        fig, ax, _ = new_figure(3.40, 2.60)
+        for i, r in g.iterrows():
+            ax.plot([r["reroll_q05"], r["reroll_q95"]], [i, i], color=col, lw=2.6, alpha=0.55,
+                    solid_capstyle="butt", zorder=2)
+            ax.plot([r["score_observed"]], [i], "o", ms=3.4, color=C["exp"], zorder=3, mec="white",
+                    mew=0.4)
+        ax.axvspan(g["score_observed"].min(), g["score_observed"].max(), color=C["muted"],
+                   alpha=0.30, zorder=0)
+        ax.set_yticks([])
+        ax.set_ylim(len(g) - 0.4, -0.6)
+        ax.set_xlim(0, None)
+        ax.set_ylabel(f"the {len(g)} best {set_label(str(channel).lower())} fits", fontsize=9)
+        ax.set_xlabel("$\\chi^2$ to WT", fontsize=9)
+        ax.spines["left"].set_visible(False)
+        made.append(save(fig, out / f"reroll_{str(channel).lower()}.pdf"))
+    return made
+
+
+# --------------------------------------------------------------------------- #
+# jointfit/ -- which theta are acceptable?
+# --------------------------------------------------------------------------- #
+
+def _acceptance(D, out, *, show_pareto: bool, name: str) -> list[Path]:
+    """The acceptance geometry in raw chi^2, two statistically defined regions and nothing tuned.
+    Dashed box: each observable below its own chi^2_{n,0.95}, so neither experiment ON ITS OWN can
+    reject that theta. Shaded triangle: d_dlc + d_dle <= chi^2_{n_dlc+n_dle,0.95}, the calibrated
+    "compatible with both at once" region with a real 5% false-positive rate.
+
+    The star is where a CORRECT model is expected to land. A chi^2 is a sum of n squared
+    standardised residuals, so a right model measured against noisy data scores its own degrees of
+    freedom (one per timepoint), not zero. Fits below the star landed inside their own error bars
+    on a good roll. Without it a reader takes the origin for the target.
+    """
+    j = D.get("joint")
+    if j is None:
+        return []
+    m = j["table"]
+    acc_dlc, acc_dle, acc_joint = j["acc_dlc"], j["acc_dle"], j["acc_joint"]
+    n_dlc, n_dle = j["n_dlc"], j["n_dle"]
+    x, y = m["d_dlc"].to_numpy(float), m["d_dle"].to_numpy(float)
+    ok = (x + y) <= acc_joint
+    fig, ax, _ = new_figure(3.70, 3.50)
+    ax.add_patch(mpatches.Polygon([(0, 0), (acc_joint, 0), (0, acc_joint)], closed=True,
+                                  facecolor=C["accept"], alpha=0.10, lw=0, zorder=0))
+    ax.plot([acc_joint, 0], [0, acc_joint], "-", color=C["accept"], lw=1.5, zorder=3,
+            label="accepted by both at once")
+    ax.add_patch(plt.Rectangle((0, 0), acc_dlc, acc_dle, fill=False, edgecolor=C["dlc"],
+                               ls=(0, (4, 2)), lw=1.2, zorder=3,
+                               label="accepted by each observable"))
+    # thousands of rejected points, rasterised: keeps the PDF small, every label stays vector
+    ax.scatter(x[~ok], y[~ok], s=6, color=C["muted"], alpha=0.55, lw=0, zorder=1, rasterized=True,
+               label="all $\\theta$")
+    ax.scatter(x[ok], y[ok], s=20, color=C["accept"], edgecolor="white", lw=0.35, zorder=4)
+    if show_pareto and "is_pareto" in m.columns and bool(m["is_pareto"].any()):
+        fr = m[m["is_pareto"]].sort_values("d_dlc")
+        ax.plot(fr["d_dlc"], fr["d_dle"], "-o", color=C["dle"], ms=3.4, lw=1.3, zorder=5,
+                label="Pareto front")
+    ax.plot([n_dlc], [n_dle], marker="*", ms=15, color=C["exp"], mec="white", mew=0.9, zorder=6)
+    ax.annotate(f"a correct model\nscores ({n_dlc}, {n_dle})", (n_dlc, n_dle),
+                textcoords="offset points", xytext=(-9, -20), ha="right", fontsize=8.5,
+                color=C["exp"], zorder=7,
+                bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.8))
+    cap = 1.12 * acc_joint
+    ax.set_xlim(0, cap); ax.set_ylim(0, cap); ax.set_aspect("equal")
+    ax.set_xlabel("DLC  $\\chi^2$ to WT", fontsize=9)
+    ax.set_ylabel("DLE  $\\chi^2$ to WT", fontsize=9)
+    ax.legend(loc="upper right", fontsize=8, handletextpad=0.5, labelspacing=0.3, framealpha=0.9,
+              frameon=True, edgecolor="none", facecolor="white")
+    tidy(ax, grid_axis="both")
+    return [save(fig, out / f"{name}.pdf")]
+
+
+def acceptance_dlc_dle(D, out) -> list[Path]:
+    return _acceptance(D, out, show_pareto=False, name="acceptance_dlc_dle")
+
+
+def pareto_front_dlc_dle(D, out) -> list[Path]:
+    return _acceptance(D, out, show_pareto=True, name="pareto_front_dlc_dle")
+
+
+def acceptance_cascade(D, out) -> list[Path]:
+    """How many theta survive each observable on its own, and how few survive every one. Log axis:
+    the point is that the counts fall by orders of magnitude. Every row names its observables."""
+    counts = D.get("cascade")
+    if not counts:
+        return []
+    labels = [c[0] for c in counts]
+    vals = np.array([c[1] for c in counts], float)
+    # per-observable rows take that observable's colour; the design and combined rows stay neutral
+    cols = [C["muted"]] + [CHANNEL_COLOUR.get(l.split()[0].upper(), C["neutral"])
+                           for l in labels[1:-1]] + [C["accept"]]
+    fig, ax, _ = new_figure(5.30, 2.40)
+    ax.barh(range(len(vals)), np.maximum(vals, 0.6), color=cols[:len(vals)], height=0.68)
+    for i, v in enumerate(vals):
+        ax.text(max(v, 0.6) * 1.12, i, f"{int(v)}", va="center", fontsize=8.5, color="0.2")
+    ax.set_yticks(range(len(vals)))
+    ax.set_yticklabels(labels, fontsize=8.5)
+    ax.invert_yaxis()
+    ax.set_xscale("log")
+    ax.set_xlim(0.6, vals.max() * 4)
+    ax.set_xlabel("simulations accepted", fontsize=9)
+    ax.spines["left"].set_visible(False)
+    ax.tick_params(axis="y", length=0)
+    return [save(fig, out / "acceptance_cascade.pdf")]
+
+
+CALIBRATE_FIGURES = [dlc_best_fits, dle_best_fits, fourc_agreement, fourc_profile,
+                     fourc_intra_distribution, fit_sensitivity]
+NOISEFLOOR_FIGURES = [ranking_resolution, reroll_detail]
+JOINTFIT_FIGURES = [acceptance_dlc_dle, pareto_front_dlc_dle, acceptance_cascade]
