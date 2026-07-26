@@ -288,7 +288,14 @@ def sloppy_spectrum(accepted: pd.DataFrame, params: Sequence[str],
                   direction at or above the line is one the data left free. This is the honest
                   reference the bare eigenvalue lacks (needs prior_df; the full design).
       scores      each accepted sim projected onto the ordered eigenvectors, so the posterior
-                  cloud can be drawn in the stiff/sloppy plane (which parameters move together).
+                  cloud can be drawn in the stiff plane (which parameters move together).
+      identified  per direction, whether its EIGENVECTOR is determined at all: the bootstrap
+                  |cos| against the reference direction, at its 5th percentile, beating what two
+                  random directions in d dimensions would score. Near-degenerate eigenvalues leave
+                  their eigenvectors free to rotate inside the tied subspace, so a direction can
+                  have a perfectly well-measured VARIANCE and a meaningless set of loadings. On
+                  this design that is the whole sloppy end, and nothing downstream should draw
+                  loadings for a direction this flags False.
     """
     cols = [to_unit_scale(accepted[p].to_numpy(dtype=float), p, log_params, lo, hi)
             for p in params]
@@ -299,17 +306,27 @@ def sloppy_spectrum(accepted: pd.DataFrame, params: Sequence[str],
     mean = Z.mean(axis=0)
     w, V = np.linalg.eigh(np.cov(Z, rowvar=False))
     w = np.clip(w, 0.0, None)
-    rng = np.random.default_rng(seed)
-    eig = np.empty((n_boot, d))
-    cond = np.empty(n_boot)
-    for k in range(n_boot):
-        Zb = Z[rng.integers(0, n, size=n)]
-        wb = np.sort(np.clip(np.linalg.eigvalsh(np.cov(Zb, rowvar=False)), 0.0, None))
-        eig[k] = wb
-        cond[k] = wb[-1] / max(wb[0], 1e-12)
     order = np.argsort(w)
     Vo = V[:, order]
     w_ord = w[order]
+    rng = np.random.default_rng(seed)
+    eig = np.empty((n_boot, d))
+    cond = np.empty(n_boot)
+    cos = np.empty((n_boot, d))
+    for k in range(n_boot):
+        Zb = Z[rng.integers(0, n, size=n)]
+        wb, Vb = np.linalg.eigh(np.cov(Zb, rowvar=False))
+        ob = np.argsort(wb)
+        eig[k] = np.clip(wb[ob], 0.0, None)
+        cond[k] = eig[k, -1] / max(eig[k, 0], 1e-12)
+        # |cos| between each reference eigenvector and its bootstrap counterpart. The eigenVALUES
+        # come with a CI already; the eigenVECTORS need one too, because a direction whose
+        # eigenvalue is nearly tied with its neighbour's is NOT IDENTIFIED -- any rotation inside
+        # that near-degenerate subspace fits equally well, and the loadings drawn for it are one
+        # arbitrary choice among infinitely many. On this design the sloppy end is exactly that
+        # case, so without this the reader has no way to tell the pinned combination (real) from
+        # the free ones (noise).
+        cos[k] = np.abs(np.sum(Vo * Vb[:, ob], axis=0))
     scores = (Z - mean) @ Vo                                  # accepted sims in eigen-coordinates
     prior_var = None
     if prior_df is not None:
@@ -317,10 +334,18 @@ def sloppy_spectrum(accepted: pd.DataFrame, params: Sequence[str],
                  for p in params]
         Cp = np.cov(np.column_stack(pcols), rowvar=False)     # prior covariance, same [0,1] scaling
         prior_var = np.sum((Cp @ Vo) * Vo, axis=0)            # v^T cov(prior) v per ordered direction
+    # E|cos| between two random unit vectors in d dimensions: the floor a direction carrying no
+    # information at all would sit at, and the reference `identified` is read against.
+    random_cos = float(np.sqrt(2.0 / (np.pi * d)))
+    vec_q05 = np.percentile(cos, 5, axis=0)
     return {"params": list(params), "eigenvalues": w_ord, "vectors": Vo,
             "var_ratio": w_ord / max(w_ord.sum(), 1e-12), "prior_var": prior_var,
             "scores": scores, "mean": mean,
             "eig_lo": np.percentile(eig, 5, axis=0), "eig_hi": np.percentile(eig, 95, axis=0),
+            "vec_stability": np.median(cos, axis=0), "vec_stability_q05": vec_q05,
+            "vec_random_cos": random_cos,
+            # a direction is IDENTIFIED when even its unlucky resamples beat a random direction
+            "identified": vec_q05 > random_cos,
             "condition": float(w.max() / max(w.min(), 1e-12)),
             "cond_lo": float(np.percentile(cond, 5)), "cond_hi": float(np.percentile(cond, 95))}
 

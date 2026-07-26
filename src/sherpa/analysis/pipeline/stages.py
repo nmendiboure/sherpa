@@ -1,12 +1,19 @@
-"""The five analysis stages -- the run/ Simulation analogue. Each Stage is THIN: it streams
-or reads, calls the pure score/metrics/sensitivity functions, draws via figures, and writes
-its folder. No analysis math lives here. Each declares requires/produces (a real dependency
-check) and returns a StageResult (summary + trust numbers for the manifest).
+"""The six analysis stages -- the run/ Simulation analogue. Each Stage is THIN: it streams or
+reads, calls the pure score/metrics/sensitivity functions, and writes its folder. No analysis
+maths lives here, and no drawing either: the five analysis stages write TSVs only, and `figures`
+draws from them at the end, into each stage's own folder. That is what keeps a figure from
+disagreeing with the table beside it, and makes a figure re-drawable in seconds without
+re-streaming the batch.
 
-Order = dependency order = the talk outline:
-  behaviour -> calibrate -> noisefloor -> jointfit -> posterior
-Only calibrate is a real prerequisite: the acceptance is analytic (score.accept), so jointfit and
+Order = dependency order = the chapter outline:
+  behaviour -> calibrate -> noisefloor -> jointfit -> posterior -> figures
+Only calibrate is a real prerequisite: acceptance is analytic (score.accept), so jointfit and
 posterior do not wait on noisefloor, which is a ranking-precision diagnostic.
+
+OBSERVABLE NAMING, obeyed by every stage, every column and every output file. The four
+observables are dlc, dle, 4c2h, 4c4h. A combination is named by its members (dlc+dle,
+4c2h+4c4h); `all` means all four and is written only then. `in_each_<set>` is the conjunction of
+the members' own acceptances, `in_joint_<set>` the summed-chi^2 region.
 """
 from __future__ import annotations
 
@@ -21,7 +28,11 @@ import pandas as pd
 import sherpa.utils as utils
 import sherpa.analysis.io.loader as L
 from sherpa.analysis.io.mapreduce import stream_map_reduce
-from sherpa.analysis.pipeline import metrics as M, score as SC, sensitivity as S, figures as F, fourc as FC
+from sherpa.analysis import figures as FIG
+from sherpa.analysis.figures.behaviour import order_params, order_targets, top_pairs
+from sherpa.analysis.figures.style import set_label
+from sherpa.analysis.pipeline import metrics as M, score as SC, sensitivity as S, fourc as FC
+
 
 
 def pareto_mask_minimize(df, c1, c2):
@@ -137,10 +148,6 @@ class BehaviourStage(Stage):
         seed = ctx.cfg.stage_seed(self.name)
         it = S.importance_table(df, ctx.changing, targets, ctx.cfg, seed=seed)
         it.to_csv(d / "importance_table.tsv", sep="\t", index=False)
-        F.importance_panel(it, d / "importance_panels.pdf")
-        F.importance_heatmaps(it, d / "importance_heatmaps.pdf")
-        F.main_effects(S.main_effects(df, ctx.changing, targets, seed=seed),
-                       ctx.changing, targets, d / "main_effects.pdf")
         trusted = (it[it["trusted"]].drop_duplicates("target")
                    .sort_values("cv_r2", ascending=False)["target"].tolist()) if len(it) else []
         if ctx.cfg.explain and trusted:                       # opt-in SHAP + 2-way PDP deep-dives
@@ -149,7 +156,6 @@ class BehaviourStage(Stage):
             cv = S.convergence_split_half(df, ctx.changing, trusted, ctx.cfg, seed=seed)
             if len(cv):
                 cv.to_csv(d / "convergence_table.tsv", sep="\t", index=False)
-                F.convergence(cv, d / "convergence.pdf")
         n_trust = int(it.groupby("target")["trusted"].first().sum()) if len(it) else 0
         return StageResult(f"{len(df)} sims · {len(targets)} targets · {n_trust} trusted",
                            {"n_targets": len(targets), "n_trusted": n_trust, "n_dropped": n_drop})
@@ -202,7 +208,6 @@ class CalibrateStage(Stage):
                 g.sort_values("d_dle")[["uid", "d_dle"] + ctx.changing].to_csv(
                     d / f"dle_scores_{donor}.tsv", sep="\t", index=False)
                 best[donor] = (float(g["d_dlc"].min()), float(g["d_dle"].min()))
-                self._overlay(ctx, d, donor, g)
                 self._fit_sensitivity(ctx, d, donor, g)
             b0 = best[ctx.donors[0]]
             bits.append(f"best DLC={b0[0]:.3f} DLE={b0[1]:.3f}")
@@ -233,27 +238,9 @@ class CalibrateStage(Stage):
             cols = ["uid", f"d_{tag}", f"intra_{tag}"] + ctx.changing
             g = f4.sort_values(f"d_{tag}")[[c for c in cols if c in f4.columns]]
             g.to_csv(d / f"{tag}_scores.tsv", sep="\t", index=False)
-            self._fourc_overlay(ctx, d, ch, f4)
-            F.fourc_intra_hist(f4[f"intra_{tag}"].to_numpy(float), ch["exp"].intra,
-                               d / f"intra_hist_{tag}.pdf", tag=tag)
             metrics[f"best_{tag}"] = float(f4[f"d_{tag}"].min())
             bits.append(f"best {tag}={metrics[f'best_{tag}']:.2f}")
         self._fourc_fit_sensitivity(ctx, d, f4)
-
-    def _fourc_overlay(self, ctx, d, ch, f4):
-        """Per-chromosome bars of the single best-fitting sim vs the WT, at this timepoint."""
-        tag = ch["tag"]
-        best_uid = str(f4.sort_values(f"d_{tag}").iloc[0]["uid"])
-        sim = L.load_simulation(uid=best_uid, batch_dir=os.path.dirname(ctx.sim_dirs[best_uid]),
-                                filament=ctx.filament, donors=ctx.donors, what=["4c"], strict=False)
-        if sim.fourc is None or int(ch["row"]) >= sim.fourc.shape[0]:
-            return
-        pc = FC.perchrom_intra(sim.fourc[int(ch["row"])], ctx.grid4c, k=ctx.cfg.fourc_donor_neighbours)
-        if pc is None:
-            return
-        sim_perc, intra_sim = pc
-        F.fourc_overlay(ch["exp"].perchrom, sim_perc, ctx.grid4c.chroms, ch["exp"].intra, intra_sim,
-                        d / f"bestfit_{tag}.pdf", tag=tag, dropped_mass=ch["exp"].dropped_mass)
 
     def _fourc_fit_sensitivity(self, ctx, d, f4):
         """Which parameters move the 4C distance -- this is where the mobility knobs (tau_open,
@@ -271,8 +258,6 @@ class CalibrateStage(Stage):
         if not len(it):
             return
         it.to_csv(d / "fit_sensitivity_4c.tsv", sep="\t", index=False)
-        F.distance_sensitivity(it, d / "fit_sensitivity_4c.pdf",
-                               labels=tuple(ch["tag"] for ch in ctx.fourc_channels))
 
     def _fit_sensitivity(self, ctx, d, donor, g):
         """The sensitivity OF THE FIT: the behaviour stage asks which parameters move the model's
@@ -295,37 +280,6 @@ class CalibrateStage(Stage):
         if not len(it):
             return
         it.to_csv(d / f"fit_sensitivity_{donor}.tsv", sep="\t", index=False)
-        F.distance_sensitivity(it, d / f"fit_sensitivity_{donor}.pdf")
-
-    def _overlay(self, ctx, d, donor, g):
-        top_n = int(ctx.cfg.top_n)
-        k = int(ctx.cfg.k_smoothing)
-        dlc_curves, dlc_raw, dlc_labels = [], [], []
-        for _, r in g.nsmallest(top_n, "d_dlc").iterrows():
-            sim = _load(ctx, r["uid"], ["dlc"], donor)
-            m = (sim.dlc or {}).get(donor) or {}
-            xc = int(r["crosslinker"])
-            if xc in m:
-                raw = np.asarray(m[xc], float)
-                dlc_raw.append(raw)
-                dlc_curves.append(SC._smooth(raw, k))   # the curve the chi^2 actually scored
-                dlc_labels.append(f"{str(r['uid'])[:6]}  chi2={r['d_dlc']:.2f}  xc={xc}")
-        dle_curves, dle_labels = [], []
-        for _, r in g.nsmallest(top_n, "d_dle").iterrows():
-            sim = _load(ctx, r["uid"], ["ecdf"], donor)
-            c = (sim.ecdf or {}).get(f"{donor}_t_recombination")
-            if c is not None:
-                dle_curves.append(np.asarray(c, float))   # DLE is not smoothed (Wasserstein, knob-free)
-                dle_labels.append(f"{str(r['uid'])[:6]}  d={r['d_dle']:.3f}")
-        if dlc_curves:
-            raw_under = dlc_raw if k > 0 else None         # underlay the raw curve only when smoothing is on
-            F.bestfit_overlay(dlc_curves, ctx.exp_dlc, d / f"bestfit_dlc_{donor}.pdf", channel="DLC")
-            F.bestfit_grid(dlc_curves, ctx.exp_dlc, d / f"bestfit_dlc_grid_{donor}.pdf",
-                           channel="DLC", labels=dlc_labels, raw_curves=raw_under)
-        if dle_curves:
-            F.bestfit_overlay(dle_curves, ctx.exp_dle, d / f"bestfit_dle_{donor}.pdf", channel="DLE")
-            F.bestfit_grid(dle_curves, ctx.exp_dle, d / f"bestfit_dle_grid_{donor}.pdf",
-                           channel="DLE", labels=dle_labels)
 
 
 # --------------------------------------------------------------------------- #
@@ -400,9 +354,8 @@ class NoiseFloorStage(Stage):
                 panels.setdefault(obj, []).extend(fits)
                 delta[obj] = float(np.median([f["q95"] - f["q05"] for f in fits]))
         pd.DataFrame(rows).to_csv(d / "noise_floor.tsv", sep="\t", index=False)
-        # Deliberately no acceptance threshold: the noise floor is a ranking-resolution diagnostic,
-        # not a gate. The acceptance lives only in the calibration figures (pareto / joint_region).
-        F.noise_floor(panels, delta, d / "noise_floor.pdf")
+        # Deliberately no acceptance threshold anywhere in this stage: the noise floor is a
+        # ranking-resolution diagnostic, not a gate. Acceptance lives in jointfit alone.
         return StageResult(" · ".join(f"{o}: Δ={v:.3g} (top-{top_k} spread "
                                       f"{max(f['observed'] for f in panels[o]) - min(f['observed'] for f in panels[o]):.3g})"
                                       for o, v in delta.items()),
@@ -483,6 +436,18 @@ class NoiseFloorStage(Stage):
 # --------------------------------------------------------------------------- #
 
 class JointFitStage(Stage):
+    """S4 — which theta are acceptable, per observable and per combination of observables.
+
+    Column naming, and the same convention holds in posterior/ and in the figures:
+
+      in_<obs>              that observable alone, below its own chi2_{n,0.95}
+      in_each_<a>+<b>       a AND b each below their own threshold (a conjunction of boxes)
+      in_joint_<a>+<b>      the SUMMED chi^2 below chi2_{n_a+n_b,0.95}
+      *_all                 the same, over EVERY observable and only then
+
+    `all` is never a synonym for "the combination I happened to use": a combination is named by
+    its members, so a table read a year later cannot be misread about what was joined.
+    """
     name = "jointfit"
 
     def requires(self, ctx):
@@ -492,62 +457,60 @@ class JointFitStage(Stage):
         return [f"{self.name}/pareto_{x}.tsv" for x in ctx.donors]
 
     def run(self, ctx):
+        from scipy.stats import chi2 as _chi2
         d = ctx.stage_dir(self.name)
         q = float(ctx.cfg.accept_quantile)
         f_dlc, f_dle = SC.accept(ctx.exp_dlc, quantile=q), SC.accept(ctx.exp_dle, quantile=q)
-        f_joint = SC.accept_joint(ctx.exp_dlc, ctx.exp_dle, quantile=q)   # chi2_{n_dlc+n_dle} q95
+        f_curves = SC.accept_joint(ctx.exp_dlc, ctx.exp_dle, quantile=q)  # chi2_{n_dlc+n_dle} q95
         n_dlc, n_dle = int(len(ctx.exp_dlc)), int(len(ctx.exp_dle))
-        # 4C channels fold in as extra chi^2 channels (dof = number of scored chromosomes each).
         fourc = list(ctx.fourc_channels)
+        tags_4c = [ch["tag"] for ch in fourc]
         n_chrom = len(ctx.grid4c.chroms) if ctx.grid4c else 0
-        f_4c = {ch["tag"]: FC.acceptance(n_chrom, quantile=q) for ch in fourc}
-        n_box_total, n_joint_total, n_all_total = 0, 0, 0
-        f_all = f_joint
+        f_4c = {t: FC.acceptance(n_chrom, quantile=q) for t in tags_4c}
+        dof = {"dlc": n_dlc, "dle": n_dle, **{t: n_chrom for t in tags_4c}}
+        thr = {"dlc": f_dlc, "dle": f_dle, **f_4c}
+        counts: Dict[str, int] = {}
+        metrics: Dict = {f"accept_{k}": v for k, v in thr.items()}
+
         for donor in ctx.donors:
             cal = ctx.out / "calibrate"
             dlc = pd.read_csv(cal / f"dlc_scores_{donor}.tsv", sep="\t", dtype={"uid": str})[["uid", "d_dlc"]]
             dle = pd.read_csv(cal / f"dle_scores_{donor}.tsv", sep="\t", dtype={"uid": str})[["uid", "d_dle"]]
             m = dlc.merge(dle, on="uid")
             m["is_pareto"] = pareto_mask_minimize(m, "d_dlc", "d_dle")
-            m["in_box"] = (m["d_dlc"] <= f_dlc) & (m["d_dle"] <= f_dle)      # each channel on its own
-            # Calibrated joint region: the two assays are independent, so at the true theta the
-            # summed chi^2 is chi2_{n_dlc+n_dle}. This is "compatible with BOTH at once" with a real
-            # 95% false-positive rate -- what the old Euclidean ball only gestured at.
-            m["in_joint"] = (m["d_dlc"] + m["d_dle"]) <= f_joint
-            # DLC-vs-DLE figures stay on the two-channel frame (unchanged by 4C).
-            F.pareto(m, f_dlc, f_dle, f_joint, d / f"pareto_{donor}.pdf")
-            F.joint_region(m, f_dlc, f_dle, f_joint, n_dlc, n_dle, d / f"joint_region_{donor}.pdf")
-            n_box_total += int(m["in_box"].sum())
-            n_joint_total += int(m["in_joint"].sum())
-            if fourc:
-                for ch in fourc:
-                    tag = ch["tag"]
-                    s = pd.read_csv(cal / f"{tag}_scores.tsv", sep="\t", dtype={"uid": str})[["uid", f"d_{tag}"]]
-                    m = m.merge(s, on="uid", how="left")
-                    m[f"in_box_{tag}"] = m[f"d_{tag}"] <= f_4c[tag]
-                # All-channel joint: sum every channel's chi^2 vs chi2_{sum of dof}. NOTE this treats
-                # the channels as independent; DLC/DLE/4C are different assays (fair), but 4C-2h and
-                # 4C-4h are the SAME assay at two times and are correlated, so the summed dof
-                # over-counts and in_joint_all is a PERMISSIVE region. The strict, defensible claim
-                # is the per-channel boxes (in_box, in_box_4c*); in_joint_all is the optimistic edge.
-                from scipy.stats import chi2 as _chi2
-                dof_all = n_dlc + n_dle + n_chrom * len(fourc)
-                f_all = float(_chi2.ppf(q, dof_all))
-                d_cols = ["d_dlc", "d_dle"] + [f"d_{ch['tag']}" for ch in fourc]
-                m["d_all"] = m[d_cols].sum(axis=1)
-                m["in_all_box"] = m["in_box"] & np.logical_and.reduce(
-                    [m[f"in_box_{ch['tag']}"].to_numpy() for ch in fourc])
-                m["in_joint_all"] = m["d_all"] <= f_all
-                n_all_total += int(m["in_all_box"].sum())
+            for t in tags_4c:
+                s = pd.read_csv(cal / f"{t}_scores.tsv", sep="\t", dtype={"uid": str})[["uid", f"d_{t}"]]
+                m = m.merge(s, on="uid", how="left")
+            for k in thr:
+                m[f"in_{k}"] = m[f"d_{k}"] <= thr[k]
+
+            # Named combinations. The two curve assays are independent, so their summed chi^2 is
+            # genuinely chi2_{n_dlc+n_dle}; 4c2h and 4c4h are the SAME assay at two times and are
+            # correlated, so their summed dof over-counts and in_joint_4c2h+4c4h is PERMISSIVE.
+            # The strict claim is always the in_each_* conjunction.
+            sets = [("dlc+dle", ["dlc", "dle"])]
+            if len(tags_4c) > 1:
+                sets.append(("+".join(tags_4c), list(tags_4c)))
+            members_all = ["dlc", "dle"] + list(tags_4c)
+            if len(members_all) > 2:
+                sets.append(("all", members_all))
+            for name, members in sets:
+                m[f"d_joint_{name}"] = m[[f"d_{k}" for k in members]].sum(axis=1)
+                m[f"in_each_{name}"] = np.logical_and.reduce(
+                    [m[f"in_{k}"].to_numpy() for k in members])
+                f = (f_curves if name == "dlc+dle"
+                     else float(_chi2.ppf(q, sum(dof[k] for k in members))))
+                m[f"in_joint_{name}"] = m[f"d_joint_{name}"] <= f
+                metrics[f"accept_joint_{name}"] = f
+                for kind in ("each", "joint"):
+                    counts[f"{kind}_{name}"] = counts.get(f"{kind}_{name}", 0) \
+                        + int(m[f"in_{kind}_{name}"].sum())
+            for k in thr:
+                counts[k] = counts.get(k, 0) + int(m[f"in_{k}"].sum())
             m.to_csv(d / f"pareto_{donor}.tsv", sep="\t", index=False)
-        extra = (f" · {n_all_total} pass every channel incl. 4C" if fourc else "")
-        metrics = {"n_compatible_joint": n_joint_total, "n_compatible_box": n_box_total,
-                   "accept_dlc": f_dlc, "accept_dle": f_dle, "accept_joint": f_joint}
-        if fourc:
-            metrics.update({"n_compatible_all": n_all_total, "accept_joint_all": f_all,
-                            **{f"accept_{ch['tag']}": f_4c[ch["tag"]] for ch in fourc}})
-        return StageResult(f"Pareto fronts written · {n_joint_total} jointly compatible "
-                           f"(χ² sum ≤ {f_joint:.2f}) · {n_box_total} pass each channel" + extra, metrics)
+
+        metrics.update({f"n_accept_{k}": v for k, v in counts.items()})
+        return StageResult(" · ".join(f"{k}:{v}" for k, v in counts.items()), metrics)
 
 
 # --------------------------------------------------------------------------- #
@@ -557,7 +520,7 @@ class JointFitStage(Stage):
 POSTERIOR_COLS = ["param", "prior_levels", "n_accept", "post_mode",
                   "post_median", "post_q10", "post_q90",
                   "prior_q10", "prior_median", "prior_q90", "norm_entropy",
-                  "null_q05", "null_med", "z", "constrained"]
+                  "null_q05", "null_med", "z", "constrained", "concordance"]
 
 
 def _concordance(ent, spec, params):
@@ -606,45 +569,39 @@ def _emit_posterior(ctx, d, tag, donor, accepted, logp, lo, hi, seed):
                         n_null=int(ctx.cfg.n_entropy_null), seed=seed)
     spec = S.sloppy_spectrum(accepted, ctx.changing, logp, lo, hi,
                              prior_df=ctx.df_params, seed=seed)   # PCA of THIS ensemble, vs the prior
+    ent["concordance"] = _concordance(ent, spec, ctx.changing)   # marginals vs the PCA, per set
     ent.to_csv(d / f"posterior_{tag}_{donor}.tsv", sep="\t", index=False)
-    # MARGINALS (single-parameter shrinkage) and COMBINATIONS (the PCA) are two figures now: the
-    # first shows which parameters are pinned, the second which parameter combinations are.
-    F.identifiability(ent, accepted, ctx.df_params, d / f"identifiability_{tag}_{donor}.pdf",
-                      log_params=logp, lo=lo, hi=hi,
-                      concordance=_concordance(ent, spec, ctx.changing))
-    if spec is not None:
-        F.sloppy_spectrum(spec, d / f"sloppy_spectrum_{tag}_{donor}.pdf")
     return ent
 
 
 class PosteriorStage(Stage):
-    """S5 — ABC posteriors over the design parameters. DLC and DLE are DIFFERENT experiments, so
-    each gets its OWN posterior (accepted = sims under that channel's acceptance); a third 'joint'
-    posterior accepts only sims under BOTH (the jointfit box) and is expected to be small or empty
-    when few sims fit both -- which is itself the finding, and is reported as a count rather than
-    dressed up as a posterior. Per posterior, per parameter: mode (value most likely to fit) /
-    median / q10-q90 (spread) / normalised entropy WITH its finite-sample null and z-score (z<=-3
-    = pinned by the data), plus that ensemble's covariance PCA (sloppy-spectrum) for the
-    constrained-COMBINATION view the marginals miss. accepted_*.tsv is the raw posterior sample.
+    """S5 — one ABC posterior PER ACCEPTANCE SET.
 
-    dlc_vs_dle_preference asks whether the two experiments pull θ the same way, and is only drawn
-    when BOTH posteriors are measurable. Read it next to calibrate/fit_sensitivity, which asks the
-    same question of every sim rather than of the accepted ones: a posterior median over a small
-    accepted set is a fragile statistic (on X1's 26 DLE-accepted sims the marginal median of
-    r_dext was 0.5 while the actual best fit sat at 0.09), so where the two disagree, trust the
-    one built on the whole design.
+    A set is named by its members, never by what it happens to be here: `dlc`, `dle`, `4c2h`,
+    `4c4h` are the four observables on their own; `dlc+dle` and `4c2h+4c4h` are the two natural
+    pairs; `all` is every observable and is written only when the set really is all of them. A
+    combination accepts theta that each member accepts on its own (the conjunction of boxes), which
+    is the strict reading -- the summed-chi^2 region lives in jointfit.
+
+    Per set and per parameter: mode / median / q10-q90, plus the normalised marginal entropy with
+    its finite-sample null and z-score (z <= -3 = pinned), and that ensemble's covariance PCA for
+    the constrained-COMBINATION view the marginals miss. accepted_*.tsv is the raw sample.
+
+    Keeping every set is the point, not redundancy: which parameters get pinned CHANGES with the
+    set, and reading one parameter across the sets is what says which experiment carries the
+    constraint (figures.constraint_map). A thin set is a stronger constraint but a weaker
+    measurement, so its count is reported next to it and no entropy is written below
+    cfg.min_accept_entropy.
     """
     name = "posterior"
 
-    _BASE_TAGS = ("dlc", "dle", "joint")
-
     def _tags(self, ctx):
-        """dlc / dle / joint always; when 4C is present, each 4C timepoint gets its own posterior
-        plus 'all' -- the θ accepted by EVERY observable, which is where the mobility parameters
-        (tau_open, r_jump1, r_jump2) actually get pinned (DLC/DLE leave them free)."""
+        tags = ["dlc", "dle"] + [ch["tag"] for ch in ctx.fourc_channels] + ["dlc+dle"]
+        if len(ctx.fourc_channels) > 1:
+            tags.append("+".join(ch["tag"] for ch in ctx.fourc_channels))
         if ctx.fourc_channels:
-            return self._BASE_TAGS + tuple(ch["tag"] for ch in ctx.fourc_channels) + ("all",)
-        return self._BASE_TAGS
+            tags.append("all")
+        return tuple(tags)
 
     def requires(self, ctx):
         return [f"calibrate/dlc_scores_{ctx.donors[0]}.tsv"]
@@ -658,57 +615,258 @@ class PosteriorStage(Stage):
         d = ctx.stage_dir(self.name)
         cal = ctx.out / "calibrate"
         q = float(ctx.cfg.accept_quantile)
-        f_dlc, f_dle = SC.accept(ctx.exp_dlc, quantile=q), SC.accept(ctx.exp_dle, quantile=q)
-        fourc = list(ctx.fourc_channels)
         n_chrom = len(ctx.grid4c.chroms) if ctx.grid4c else 0
-        f_4c = {ch["tag"]: FC.acceptance(n_chrom, quantile=q) for ch in fourc}
+        thr = {"dlc": SC.accept(ctx.exp_dlc, quantile=q), "dle": SC.accept(ctx.exp_dle, quantile=q),
+               **{ch["tag"]: FC.acceptance(n_chrom, quantile=q) for ch in ctx.fourc_channels}}
         logp = set(getattr(utils, "LOG_PARAMS", set()))
         lo = {p: float(ctx.df_params[p].min()) for p in ctx.changing}
         hi = {p: float(ctx.df_params[p].max()) for p in ctx.changing}
         seed = ctx.cfg.stage_seed(self.name)
-        summary = {}
-        tags = self._tags(ctx)
+        summary, tags = {}, self._tags(ctx)
+
         for donor in ctx.donors:
             dlc = pd.read_csv(cal / f"dlc_scores_{donor}.tsv", sep="\t", dtype={"uid": str})[["uid", "d_dlc"]]
             dle = pd.read_csv(cal / f"dle_scores_{donor}.tsv", sep="\t", dtype={"uid": str})[["uid", "d_dle"]]
             m = (dlc.merge(dle, on="uid")
                     .merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="inner"))
-            masks = {"dlc": m["d_dlc"] <= f_dlc, "dle": m["d_dle"] <= f_dle,
-                     "joint": (m["d_dlc"] <= f_dlc) & (m["d_dle"] <= f_dle)}
-            if fourc:
-                all_mask = masks["joint"].copy()
-                for ch in fourc:
-                    tag = ch["tag"]
-                    s = pd.read_csv(cal / f"{tag}_scores.tsv", sep="\t", dtype={"uid": str})[["uid", f"d_{tag}"]]
-                    m = m.merge(s, on="uid", how="left")
-                    masks[tag] = m[f"d_{tag}"] <= f_4c[tag]
-                    all_mask = all_mask & masks[tag]
-                masks["all"] = all_mask
+            for ch in ctx.fourc_channels:
+                s = pd.read_csv(cal / f"{ch['tag']}_scores.tsv", sep="\t",
+                                dtype={"uid": str})[["uid", f"d_{ch['tag']}"]]
+                m = m.merge(s, on="uid", how="left")
+            single = {k: m[f"d_{k}"] <= v for k, v in thr.items()}
+            # a set's mask is the conjunction of its members', and 'all' is spelled out from the
+            # members rather than special-cased, so the name and the mask cannot disagree
+            members = {t: (list(thr) if t == "all" else t.split("+")) for t in tags}
+            masks = {t: np.logical_and.reduce([single[k].to_numpy() for k in members[t]])
+                     for t in tags}
             ents = {}
             for tag in tags:
                 acc = m[masks[tag]].reset_index(drop=True)
                 key = f"{donor}:{tag}" if len(ctx.donors) > 1 else tag
                 summary[key] = int(len(acc))
                 ents[tag] = _emit_posterior(ctx, d, tag, donor, acc, logp, lo, hi, seed)
-            # do the two SEPARATE experiments prefer the same parameters?
-            if ents["dlc"] is not None and ents["dle"] is not None:
-                md = ents["dlc"].set_index("param")["post_median"]
-                me = ents["dle"].set_index("param")["post_median"]
-                rows = [{"param": p,
-                         "dlc_pos": _norm_pos(p, md[p], logp, lo, hi),
-                         "dle_pos": _norm_pos(p, me[p], logp, lo, hi),
-                         "dlc_val": float(md[p]), "dle_val": float(me[p])} for p in ctx.changing]
-                for r in rows:
-                    r["gap"] = abs(r["dlc_pos"] - r["dle_pos"])
-                rows.sort(key=lambda r: r["gap"], reverse=True)
-                F.preferences_slopegraph(rows, d / f"dlc_vs_dle_preference_{donor}.pdf",
-                                         top_k=len(ctx.changing))
+            if ents.get("dlc") is not None and ents.get("dle") is not None:
+                self._write_preference(ctx, d, donor, ents, logp, lo, hi)
         thin = [k for k, v in summary.items() if v < int(ctx.cfg.min_accept_entropy)]
         note = (f"  ·  no entropy for {', '.join(thin)} (< {ctx.cfg.min_accept_entropy} accepted)"
                 if thin else "")
         return StageResult("ABC accepted — " + " · ".join(f"{k}:{v}" for k, v in summary.items()) + note,
                            {f"n_accept_{k}": v for k, v in summary.items()})
 
+    def _write_preference(self, ctx, d, donor, ents, logp, lo, hi):
+        """Do the two curve experiments, fitted SEPARATELY, prefer the same theta? Read this next
+        to calibrate/fit_sensitivity, which asks the same of every sim rather than of the accepted
+        ones: a posterior median over a small accepted set is fragile (on X1's 26 DLE-accepted sims
+        the marginal median of r_dext was 0.5 while the best fit sat at 0.09), so where the two
+        disagree, trust the one built on the whole design."""
+        md = ents["dlc"].set_index("param")["post_median"]
+        me = ents["dle"].set_index("param")["post_median"]
+        rows = [{"param": p,
+                 "dlc_pos": _norm_pos(p, md[p], logp, lo, hi),
+                 "dle_pos": _norm_pos(p, me[p], logp, lo, hi),
+                 "dlc_val": float(md[p]), "dle_val": float(me[p])} for p in ctx.changing]
+        for r in rows:
+            r["gap"] = abs(r["dlc_pos"] - r["dle_pos"])
+        pd.DataFrame(sorted(rows, key=lambda r: r["gap"], reverse=True)).to_csv(
+            d / f"preference_dlc_vs_dle_{donor}.tsv", sep="\t", index=False)
+
+
+# --------------------------------------------------------------------------- #
+# S6 — paper (presentation only: gathers the bundle, panels/ does the drawing)
+# --------------------------------------------------------------------------- #
+
+class FiguresStage(Stage):
+    """S6 — every figure, each into the folder of the stage it comes from.
+
+    This stage GATHERS; it does not draw. It reads back what the five analysis stages wrote, packs
+    it into one plain dict (the bundle), and hands that to analysis.figures.render_all, which
+    writes one file per figure named after what it shows. Nothing a stage decided is re-derived, so
+    a figure cannot disagree with the table beside it. Two things ARE recomputed, both pure
+    functions of files on disk that were only ever held in memory: the model-free main effects (a
+    groupby on the metrics table) and the accepted ensemble's PCA (the posterior stage writes the
+    entropies but not the eigenvectors).
+
+    The only raw-simulation access is the handful of best-fitting sims whose curves the overlay
+    figures draw -- a targeted load of cfg.top_n sims, not a stream of the batch.
+
+    Runs last, gates nothing, requires nothing: whatever the earlier stages happen to have written
+    is drawn and the rest is skipped. `-s figures --recompute` redraws everything from the cached
+    tables in seconds, which is what makes iterating on a figure cheap.
+    """
+    name = "figures"
+
+    def run(self, ctx):
+        made = FIG.render_all(self._bundle(ctx), ctx.out)
+        by_stage: Dict[str, int] = {}
+        for p in made:
+            by_stage[p.split("/", 1)[0]] = by_stage.get(p.split("/", 1)[0], 0) + 1
+        return StageResult(f"{len(made)} figure(s) — "
+                           + " · ".join(f"{k}:{v}" for k, v in sorted(by_stage.items())),
+                           {"n_figures": len(made),
+                            **{f"n_figures_{k}": v for k, v in by_stage.items()}})
+
+    # ----------------------------------------------------------------- bundle
+    def _bundle(self, ctx) -> Dict:
+        """Everything the panels can draw, in one dict. A missing piece is left out rather than
+        faked: each panel declares what it needs and is skipped when it is absent, so a partial
+        pipeline still produces every panel it legitimately can."""
+        donor = ctx.donors[0]
+        beh, cal = ctx.out / "behaviour", ctx.out / "calibrate"
+        logp = set(getattr(utils, "LOG_PARAMS", set()))
+        D: Dict = {"logp": logp, "top_k": int(ctx.cfg.nf_top_k),
+                   "lo": {p: float(ctx.df_params[p].min()) for p in ctx.changing},
+                   "hi": {p: float(ctx.df_params[p].max()) for p in ctx.changing}}
+
+        imp_p = beh / "importance_table.tsv"
+        if imp_p.exists():
+            imp = pd.read_csv(imp_p, sep="\t")
+            D["imp"] = imp
+            D["params"] = order_params(imp)
+            D["targets"] = order_targets(imp)
+            # one dose-response per parameter: asking for at least as many pairs as there are
+            # parameters makes top_pairs' first tiers cover every one of them
+            D["pairs"] = top_pairs(imp, len(ctx.changing))
+            D["effects"] = self._main_effects(ctx, beh, D["targets"])
+            conv_p = beh / "convergence_table.tsv"
+            if conv_p.exists():
+                D["conv"] = pd.read_csv(conv_p, sep="\t")
+
+        D["fourc"] = self._fourc(ctx, cal)
+        if ctx.exp_dlc is not None and ctx.exp_dle is not None and (cal / f"dlc_scores_{donor}.tsv").exists():
+            D["exp_dlc"], D["exp_dle"] = ctx.exp_dlc, ctx.exp_dle
+            D["dlc_curves"], D["dle_curves"] = self._best_curves(ctx, cal, donor)
+            nf_p = ctx.out / "noisefloor/noise_floor.tsv"
+            if nf_p.exists():
+                D["nf"] = pd.read_csv(nf_p, sep="\t", dtype={"uid": str})
+            joint = self._joint(ctx, donor)
+            if joint is not None:
+                D["joint"] = joint
+                D["cascade"] = self._cascade(ctx, donor)
+            D["fit_imp"] = self._fit_imp(cal, donor)
+
+        D.update(self._posterior(ctx, donor, logp, D["lo"], D["hi"]))
+        return D
+
+    def _main_effects(self, ctx, beh, targets):
+        """The model-free marginals. Recomputed rather than cached: it is a groupby on the metrics
+        table sitting next to it, and caching a derived table only creates a second thing that can
+        go stale."""
+        df = pd.read_csv(beh / "metrics_table.tsv", sep="\t", dtype={"uid": str})
+        if not all(p in df.columns for p in ctx.changing):
+            df = df.merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="inner")
+        return S.main_effects(df, ctx.changing, targets, seed=ctx.cfg.stage_seed(self.name))
+
+    def _best_curves(self, ctx, cal, donor):
+        """The top-n curves the overlay panels draw, exactly as calibrate scored them: the DLC
+        curve is smoothed and taken at the crosslinker its own argmin picked, the DLE curve is
+        raw (its score is knob-free)."""
+        n, k = int(ctx.cfg.top_n), int(ctx.cfg.k_smoothing)
+        dlc_t = pd.read_csv(cal / f"dlc_scores_{donor}.tsv", sep="\t", dtype={"uid": str})
+        dle_t = pd.read_csv(cal / f"dle_scores_{donor}.tsv", sep="\t", dtype={"uid": str})
+        dlc_c = []
+        for _, r in dlc_t.nsmallest(n, "d_dlc").iterrows():
+            m = (_load(ctx, r["uid"], ["dlc"], donor).dlc or {}).get(donor) or {}
+            if int(r["crosslinker"]) in m:
+                dlc_c.append(SC._smooth(np.asarray(m[int(r["crosslinker"])], float), k))
+        dle_c = []
+        for _, r in dle_t.nsmallest(n, "d_dle").iterrows():
+            c = (_load(ctx, r["uid"], ["ecdf"], donor).ecdf or {}).get(f"{donor}_t_recombination")
+            if c is not None:
+                dle_c.append(np.asarray(c, float))
+        return dlc_c, dle_c
+
+    def _fourc(self, ctx, cal):
+        out = []
+        for ch in ctx.fourc_channels:
+            tag = ch["tag"]
+            p = cal / f"{tag}_scores.tsv"
+            if not p.exists():
+                continue
+            t = pd.read_csv(p, sep="\t", dtype={"uid": str})
+            best = str(t.sort_values(f"d_{tag}").iloc[0]["uid"])
+            sim = L.load_simulation(uid=best, batch_dir=os.path.dirname(ctx.sim_dirs[best]),
+                                    filament=ctx.filament, donors=ctx.donors, what=["4c"],
+                                    strict=False)
+            if sim.fourc is None or int(ch["row"]) >= sim.fourc.shape[0]:
+                continue
+            pc = FC.perchrom_intra(sim.fourc[int(ch["row"])], ctx.grid4c,
+                                   k=ctx.cfg.fourc_donor_neighbours)
+            if pc is None:
+                continue
+            sim_perc, intra_sim = pc
+            out.append({"tag": tag, "hour": f"{int(ch['hour'])} h",
+                        "exp_perc": ch["exp"].perchrom, "sim_perc": sim_perc,
+                        "chroms": ctx.grid4c.chroms, "intra_exp": float(ch["exp"].intra),
+                        "intra_sim": float(intra_sim),
+                        "intra_batch": t[f"intra_{tag}"].to_numpy(float)})
+        return out
+
+    def _joint(self, ctx, donor):
+        p = ctx.out / f"jointfit/pareto_{donor}.tsv"
+        if not p.exists():
+            return None
+        q = float(ctx.cfg.accept_quantile)
+        return {"table": pd.read_csv(p, sep="\t", dtype={"uid": str}),
+                "acc_dlc": SC.accept(ctx.exp_dlc, quantile=q),
+                "acc_dle": SC.accept(ctx.exp_dle, quantile=q),
+                "acc_joint": SC.accept_joint(ctx.exp_dlc, ctx.exp_dle, quantile=q),
+                "n_dlc": int(len(ctx.exp_dlc)), "n_dle": int(len(ctx.exp_dle))}
+
+    def _cascade(self, ctx, donor):
+        """The acceptance counts, read back off the columns jointfit wrote rather than recounted,
+        so the figure and the run manifest cannot drift apart. Every row names its observables."""
+        m = pd.read_csv(ctx.out / f"jointfit/pareto_{donor}.tsv", sep="\t", dtype={"uid": str})
+        rows = [(f"all {len(ctx.sim_dirs)} $\\theta$", len(ctx.sim_dirs))]
+        for k in ["dlc", "dle"] + [ch["tag"] for ch in ctx.fourc_channels]:
+            if f"in_{k}" in m.columns:
+                rows.append((f"{set_label(k)} alone", int(m[f"in_{k}"].sum())))
+        for c in [c for c in m.columns if c.startswith("in_each_")]:
+            rows.append((set_label(c[len("in_each_"):]), int(m[c].sum())))
+        return rows
+
+    def _fit_imp(self, cal, donor):
+        parts = [pd.read_csv(cal / f, sep="\t") for f in
+                 (f"fit_sensitivity_{donor}.tsv", "fit_sensitivity_4c.tsv") if (cal / f).exists()]
+        return pd.concat(parts, ignore_index=True) if parts else None
+
+    def _posterior(self, ctx, donor, logp, lo, hi):
+        """Loads EVERY acceptance set, not one. The constraint map is the whole point: which
+        parameters get pinned changes with the set, so reading one parameter across the sets is
+        what says which observable carries the constraint.
+
+        The headline marginals, spectrum and pinned densities still come from ONE set, the
+        strictest that supports a posterior (all -> dlc+dle -> dlc). A thinner set is a stronger
+        constraint, so falling back is a loss, and the tag used is put in the bundle for the
+        caption."""
+        post = ctx.out / "posterior"
+        ents, n_accept = {}, {}
+        for f in sorted(post.glob(f"posterior_*_{donor}.tsv")):
+            tag = f.name[len("posterior_"):-len(f"_{donor}.tsv")]
+            e = pd.read_csv(f, sep="\t")
+            if len(e):
+                ents[tag] = e
+                n_accept[tag] = int(e["n_accept"].iloc[0])
+        D: Dict = {"ents": ents, "n_accept": n_accept} if ents else {}
+        for tag in ("all", "dlc+dle", "dlc"):
+            fa = post / f"accepted_{tag}_{donor}.tsv"
+            if tag not in ents or not fa.exists():
+                continue
+            acc = pd.read_csv(fa, sep="\t", dtype={"uid": str})
+            ent = ents[tag]
+            D.update({"posterior_tag": tag, "ent": ent, "accepted": acc,
+                      "spec": S.sloppy_spectrum(acc, ctx.changing, logp, lo, hi,
+                                                prior_df=ctx.df_params,
+                                                seed=ctx.cfg.stage_seed(self.name)),
+                      "pinned": [{"param": p, "prior": ctx.df_params[p].to_numpy(float),
+                                  "post": acc[p].to_numpy(float)}
+                                 for p in ent[ent["constrained"]]["param"].tolist()[:2]]})
+            break
+        pref = post / f"preference_dlc_vs_dle_{donor}.tsv"
+        if pref.exists():
+            D["pref"] = pd.read_csv(pref, sep="\t").to_dict("records")
+        return D
+
 
 # The pipeline, in dependency = narrative order.
-DEFAULT_STAGES = [BehaviourStage, CalibrateStage, NoiseFloorStage, JointFitStage, PosteriorStage]
+DEFAULT_STAGES = [BehaviourStage, CalibrateStage, NoiseFloorStage, JointFitStage, PosteriorStage,
+                  FiguresStage]

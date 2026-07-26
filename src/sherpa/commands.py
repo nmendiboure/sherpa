@@ -1199,6 +1199,11 @@ class Analyse(AbstractCommand):
                    the joint box: per parameter the most-likely value + spread + how constrained
                    the data leaves it, each with its own covariance PCA (sloppy-spectrum), and a
                    DLC-vs-DLE slopegraph (do the two separate experiments prefer the same theta?)
+      paper        the manuscript figures. The five stages above write TSVs only; this one draws
+                   EVERY panel as its own vector PDF (paper/panels/, plus index.tsv) and composes
+                   them into 3 main + 4 supplementary lettered sheets. Presentation only, it
+                   computes nothing new, so `-s paper --recompute` re-draws the whole set from
+                   the cached tables in seconds
 
     Stages declare their inputs; a stage whose inputs are missing is skipped with a clear
     message, and a stage whose outputs already exist is skipped unless --recompute.
@@ -1211,7 +1216,7 @@ class Analyse(AbstractCommand):
 
     Options:
         -s STAGES, --stages STAGES          'all', or a comma list of
-                                            {behaviour,calibrate,noisefloor,jointfit,posterior}.
+                                            {behaviour,calibrate,noisefloor,jointfit,posterior,figures}.
                                             [default: all]
 
         --dlc EXP_DLC                       Experimental WT DLC TSV (needed by calibrate). [default: None]
@@ -1237,7 +1242,7 @@ class Analyse(AbstractCommand):
                                             [default: False]
     """
 
-    _REGISTRY = ("behaviour", "calibrate", "noisefloor", "jointfit", "posterior")
+    _REGISTRY = ("behaviour", "calibrate", "noisefloor", "jointfit", "posterior", "figures")
 
     def execute(self):
         from sherpa.analysis.pipeline.config import AnalysisConfig
@@ -1262,7 +1267,7 @@ class Analyse(AbstractCommand):
 
         classes = {"behaviour": st.BehaviourStage, "calibrate": st.CalibrateStage,
                    "noisefloor": st.NoiseFloorStage, "jointfit": st.JointFitStage,
-                   "posterior": st.PosteriorStage}
+                   "posterior": st.PosteriorStage, "figures": st.FiguresStage}
         sel = (self.args["--stages"] or "all").strip().lower()
         if sel in ("all", ""):
             chosen = list(st.DEFAULT_STAGES)
