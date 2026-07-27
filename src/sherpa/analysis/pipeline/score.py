@@ -5,6 +5,13 @@ the experimental timepoints. A model that is exactly right scores chi2_{n_timepo
 acceptance is analytic (`accept`) and depends on the experiment alone: no bootstrap, no tuning,
 no reference to the sims.
 
+One rule keeps that sum readable as a fit to a CURVE rather than to its best-measured point: the
+weights 1/sigma^2 are BANDED, so the heaviest timepoint cannot outweigh the lightest by more than
+cfg.max_weight_ratio (see `sigma`). sigma is then a frozen per-curve vector -- it depends on the
+experiment and n_cells alone, never on the candidate -- which makes the score a plain weighted
+Euclidean distance and two sims strictly comparable. `weight_table` prints, per timepoint, the
+share of the ranking it owns and how far off a model may be there on its own.
+
 DLC and DLE are separate experiments, scored separately, never combined.
 """
 from __future__ import annotations
@@ -31,35 +38,59 @@ def _exp_arrays(exp: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
             exp["sd"].to_numpy(dtype=float))
 
 
-def sigma(sim: np.ndarray, exp: pd.DataFrame, *, sd_floor_frac: float = 0.05,
-          n_cells: int = 0) -> np.ndarray:
-    """chi^2 denominator: both sides of the comparison are noisy, so both belong in it.
+def sigma(exp: pd.DataFrame, *, max_weight_ratio: float = 4.0, n_cells: int = 0) -> np.ndarray:
+    """chi^2 denominator: ONE frozen vector per curve, read off the experiment alone.
 
-    sd_exp is the reported replicate spread, floored at `sd_floor_frac` of the curve's OWN median
-    sd so a reported zero cannot blow up chi^2. Relative to the sd scale, not the curve's peak:
-    a peak-relative floor is a no-op on a fraction curve (DLC, peak ~0.01) but clobbers a CDF
-    (DLE, peak 1 by construction). sd_sim is the binomial error over n_cells, read off the
-    simulated curve; mildly conservative, it ignores the smoothing.
+    Two terms, both evaluated at the MEASURED value:
+      - sd_exp, the reported replicate spread;
+      - the simulation's own sampling noise over n_cells (binomial). Evaluated at the candidate's
+        own value instead, it would be a moving target -- a sim that overshoots buys itself a
+        wider error bar, so overshooting costs less than undershooting -- and every candidate
+        would be scored on its own weights, which is not a distance.
+
+    Then the BAND, which is what this function is really about. sigma is clipped to
+    [median/c, median*c] with c = max_weight_ratio**(1/4), so no timepoint's weight 1/sigma^2
+    exceeds `max_weight_ratio` times another's. Unclipped, the WT DLE (SEM, 5000 cells) hands
+    2 h 96.6% of the total weight and leaves 0.5% for 8 h: a 200:1 ratio, so that curve is not
+    fitted, its first point is. The reported spread cannot support that ratio. It rests on a
+    handful of replicates, and on a DIFFERENT handful per timepoint -- the sd/sem ratio of the WT
+    files puts n at 2, 17, 3, 12, 7, 2 along the DLC curve and 7, 8, 12, 11 along the DLE -- so an
+    error bar that is 10x another's is mostly telling us how many replicates that timepoint got.
+    The band keeps the part of the difference the replicates can support and drops the rest.
+
+    This is a statement about the error model, not a re-weighting of a correct one, so the
+    acceptance stays chi2_{n} (`accept`). max_weight_ratio = 1 makes every timepoint weigh the
+    same (a plain Euclidean distance, one scale for the curve); a large value restores the raw
+    1/sd^2 weighting. The lower clip subsumes the old sd floor: a reported zero cannot blow up
+    chi^2 because it lands on median/c.
     """
     _t, mean, sd = _exp_arrays(exp)
-    pos = sd[sd > 0]
-    sd = np.maximum(sd, float(sd_floor_frac) * float(np.median(pos)) if pos.size else 0.0)
-    if int(n_cells) <= 0:
-        return sd
-    p = np.clip(np.asarray(sim, dtype=float), 0.0, 1.0)
-    return np.sqrt(sd ** 2 + p * (1.0 - p) / int(n_cells))
+    s = np.asarray(sd, dtype=float)
+    if int(n_cells) > 0:
+        p = np.clip(mean, 0.0, 1.0)
+        s = np.sqrt(s ** 2 + p * (1.0 - p) / int(n_cells))
+    pos = s[s > 0]
+    if not pos.size:
+        return s                                     # degenerate curve: caller's guard applies
+    med = float(np.median(pos))
+    r = float(max_weight_ratio)
+    if r <= 1.0:
+        return np.full_like(s, med)
+    c = r ** 0.25                                    # ratio in sigma is c^2, in weight c^4 = r
+    return np.clip(s, med / c, med * c)
 
 
-def chi2_curve(curve: np.ndarray, exp: pd.DataFrame, *, sd_floor_frac: float = 0.05,
+def chi2_curve(curve: np.ndarray, exp: pd.DataFrame, *, max_weight_ratio: float = 4.0,
                k_smoothing: int = 0, n_cells: int = 0) -> float:
     """chi^2 of one simulated curve against a WT curve, at the experimental timepoints.
-    Lower = better, and a correct model scores ~n_timepoints, not ~0."""
+    Lower = better, and a correct model scores ~n_timepoints, not ~0. sigma does not depend on
+    the candidate, so this is a weighted Euclidean distance: two sims are directly comparable."""
     t_frac, mean, _sd = _exp_arrays(exp)
     c = _smooth(curve, k_smoothing)
     if c.size < 2:
         return float("inf")
     sim = np.interp(t_frac, np.linspace(0.0, 1.0, c.size), c)
-    s = sigma(sim, exp, sd_floor_frac=sd_floor_frac, n_cells=n_cells)
+    s = sigma(exp, max_weight_ratio=max_weight_ratio, n_cells=n_cells)
     return float(np.sum(((sim - mean) / s) ** 2))
 
 
@@ -80,7 +111,7 @@ def accept_joint(exp_dlc: pd.DataFrame, exp_dle: pd.DataFrame, *, quantile: floa
 
 
 def score_dlc(curves_by_xc: Mapping[int, np.ndarray], exp_dlc: pd.DataFrame, *,
-              sd_floor_frac: float = 0.05, allowed_xc: Optional[Iterable[int]] = None,
+              max_weight_ratio: float = 4.0, allowed_xc: Optional[Iterable[int]] = None,
               k_smoothing: int = 0, n_cells: int = 0) -> Tuple[float, int]:
     """Best-matching crosslinker per sim -> (chi^2, crosslinker). The argmin is data-driven and
     reported, not a knob; allowed_xc can only subset what aggregation stored."""
@@ -92,14 +123,14 @@ def score_dlc(curves_by_xc: Mapping[int, np.ndarray], exp_dlc: pd.DataFrame, *,
         c = np.asarray(curve, dtype=float)
         if c.size < 2:
             continue
-        d = chi2_curve(c, exp_dlc, sd_floor_frac=sd_floor_frac, k_smoothing=k_smoothing,
+        d = chi2_curve(c, exp_dlc, max_weight_ratio=max_weight_ratio, k_smoothing=k_smoothing,
                        n_cells=n_cells)
         if np.isfinite(d) and (best is None or d < best[0]):
             best = (d, int(xc))
     return best if best is not None else (float("inf"), -1)
 
 
-def score_dle(ecdf_sim: np.ndarray, exp_dle: pd.DataFrame, *, sd_floor_frac: float = 0.05,
+def score_dle(ecdf_sim: np.ndarray, exp_dle: pd.DataFrame, *, max_weight_ratio: float = 4.0,
               n_cells: int = 0) -> float:
     """chi^2 of the simulated recombination ECDF against the WT, at the measured timepoints only.
 
@@ -108,4 +139,27 @@ def score_dle(ecdf_sim: np.ndarray, exp_dle: pd.DataFrame, *, sd_floor_frac: flo
     straight line from 4 h to 6 h.
     """
     return chi2_curve(np.clip(np.asarray(ecdf_sim, dtype=float), 0.0, 1.0), exp_dle,
-                      sd_floor_frac=sd_floor_frac, n_cells=n_cells)
+                      max_weight_ratio=max_weight_ratio, n_cells=n_cells)
+
+
+def weight_table(exp: pd.DataFrame, *, max_weight_ratio: float = 4.0, n_cells: int = 0,
+                 quantile: float = 0.95) -> pd.DataFrame:
+    """Who actually decides the ranking, one row per measured timepoint.
+
+    `weight_share` is that point's share of sum(1/sigma^2) -- the fraction of the ranking it owns
+    when a model is off by the same absolute amount everywhere. `tol_alone` is the flip side and
+    the one to read: how far off a model may be AT THAT POINT ALONE, everything else perfect,
+    before it spends the whole chi2_{n,q} budget. A curve whose tolerances differ by an order of
+    magnitude is not being fitted as a curve, and that is what the band exists to prevent.
+    """
+    t, mean, sd = _exp_arrays(exp)
+    s = sigma(exp, max_weight_ratio=max_weight_ratio, n_cells=n_cells)
+    w = 1.0 / s ** 2
+    tol = float(np.sqrt(accept(exp, quantile=quantile))) * s
+    amp = float(np.max(np.abs(mean))) or 1.0
+    return pd.DataFrame({
+        "time_hour": exp["time_hour"].to_numpy() if "time_hour" in exp.columns else t,
+        "mean": mean, "sd_reported": sd, "sigma_used": s,
+        "weight_share": w / w.sum(),
+        "tol_alone": tol, "tol_alone_pct_amplitude": 100.0 * tol / amp,
+    })

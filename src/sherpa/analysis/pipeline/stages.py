@@ -80,10 +80,10 @@ def reduce_scores(sim, item, ctx):
         dle = (sim.ecdf or {}).get(f"{donor}_t_recombination")
         if not curves or dle is None:
             continue
-        d_dlc, xc = SC.score_dlc(curves, ctx["exp_dlc"], sd_floor_frac=ctx["sd_floor_frac"],
+        d_dlc, xc = SC.score_dlc(curves, ctx["exp_dlc"], max_weight_ratio=ctx["max_weight_ratio"],
                                  allowed_xc=ctx.get("allowed_xc"), k_smoothing=ctx.get("k_smoothing", 0),
                                  n_cells=ctx.get("n_cells", 0))
-        d_dle = SC.score_dle(dle, ctx["exp_dle"], sd_floor_frac=ctx["sd_floor_frac"],
+        d_dle = SC.score_dle(dle, ctx["exp_dle"], max_weight_ratio=ctx["max_weight_ratio"],
                              n_cells=ctx.get("n_cells", 0))
         out.append({"uid": sim.uid, "donor": donor, "d_dlc": float(d_dlc),
                     "d_dle": float(d_dle), "crosslinker": int(xc)})
@@ -175,6 +175,7 @@ class CalibrateStage(Stage):
         if ctx.exp_dlc is not None and ctx.exp_dle is not None:
             files += [f"{self.name}/dlc_scores_{x}.tsv" for x in ctx.donors]
             files += [f"{self.name}/dle_scores_{x}.tsv" for x in ctx.donors]
+            files += [f"{self.name}/scoring_weights.tsv"]
         # 4C is a filament-level observable (donor-independent), so one file per timepoint.
         files += [f"{self.name}/{ch['tag']}_scores.tsv" for ch in ctx.fourc_channels]
         return files
@@ -189,11 +190,12 @@ class CalibrateStage(Stage):
         metrics: Dict = {}
 
         if has_curves:
+            self._write_weights(ctx, d)
             scores = stream_map_reduce(
                 sim_dirs={u: ctx.sim_dirs[u] for u in uids}, filament=ctx.filament, donors=ctx.donors,
                 what=["dlc", "ecdf"], reduce_fn=reduce_scores,
                 ctx={"donors": ctx.donors, "exp_dlc": ctx.exp_dlc, "exp_dle": ctx.exp_dle,
-                     "sd_floor_frac": ctx.cfg.sd_floor_frac, "allowed_xc": ctx.cfg.allowed_xc,
+                     "max_weight_ratio": ctx.cfg.max_weight_ratio, "allowed_xc": ctx.cfg.allowed_xc,
                      "k_smoothing": ctx.cfg.k_smoothing, "n_cells": ctx.n_cells},
                 n_threads=ctx.cfg.n_threads, desc="[calibrate]")
             n_drop = int(scores.attrs.get("n_failed", 0))   # sims that failed to load
@@ -217,6 +219,21 @@ class CalibrateStage(Stage):
             self._run_4c(ctx, d, uids, bits, metrics)
 
         return StageResult(f"{len(uids)} sims · " + " · ".join(bits), metrics)
+
+    def _write_weights(self, ctx, d):
+        """What the two curve chi^2 actually weight, before a single sim is read. Written every
+        run because it is a property of the experiment + cfg.max_weight_ratio alone, and it is the
+        first thing to look at when a channel ranks on one timepoint: `weight_share` is the slice
+        of the ranking each timepoint owns, `tol_alone` how far off a model may be there on its
+        own before the acceptance budget is spent."""
+        rows = []
+        for tag, exp in (("dlc", ctx.exp_dlc), ("dle", ctx.exp_dle)):
+            w = SC.weight_table(exp, max_weight_ratio=ctx.cfg.max_weight_ratio,
+                                n_cells=ctx.n_cells, quantile=ctx.cfg.accept_quantile)
+            rows.append(w.assign(channel=tag))
+        out = pd.concat(rows, ignore_index=True)
+        out[["channel"] + [c for c in out.columns if c != "channel"]].to_csv(
+            d / "scoring_weights.tsv", sep="\t", index=False, float_format="%.6g")
 
     # ----- 4C -----
     def _run_4c(self, ctx, d, uids, bits, metrics):
@@ -380,7 +397,7 @@ class NoiseFloorStage(Stage):
             P /= np.float32(xc); np.minimum(P, np.float32(1.0), out=P)
         W = rng.multinomial(n, np.full(n, 1.0 / n), size=int(n_boot)).astype(np.float32)
         curves = (W @ P) / np.float32(n)               # identical to utils.apply_crosslink
-        return np.array([SC.chi2_curve(curves[i], ctx.exp_dlc, sd_floor_frac=ctx.cfg.sd_floor_frac,
+        return np.array([SC.chi2_curve(curves[i], ctx.exp_dlc, max_weight_ratio=ctx.cfg.max_weight_ratio,
                                        k_smoothing=ctx.cfg.k_smoothing, n_cells=ctx.n_cells)
                          for i in range(curves.shape[0])])
 
@@ -403,7 +420,7 @@ class NoiseFloorStage(Stage):
             samp = rng.choice(pool, size=n, replace=True)
             rec = samp[samp >= 0]
             new = np.cumsum(np.bincount(rec, minlength=curve.size)[:curve.size]) / float(n)
-            vals.append(SC.score_dle(new, ctx.exp_dle, sd_floor_frac=ctx.cfg.sd_floor_frac,
+            vals.append(SC.score_dle(new, ctx.exp_dle, max_weight_ratio=ctx.cfg.max_weight_ratio,
                                      n_cells=n))
         return np.array(vals)
 

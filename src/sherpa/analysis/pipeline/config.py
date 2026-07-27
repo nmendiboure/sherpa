@@ -42,10 +42,17 @@ class AnalysisConfig:
     convergence: bool = False               # behaviour stage: also benchmark the design size by split-half (slower)
 
     # --- scoring ---
-    sd_floor_frac: float = 0.05
-    # ^ Safety net, not an error model: sd_exp never drops below 5% of its curve's own median sd,
-    #   so a reported zero cannot blow up chi^2. A no-op on every real error bar of both channels;
-    #   if it ever bites, the curve file is the thing to look at, not this number.
+    max_weight_ratio: float = 4.0
+    # ^ The one scoring knob: no timepoint may weigh more than 4x another in its curve's chi^2
+    #   (score.sigma clips sigma to [median/4^0.25, median*4^0.25]). Unbanded, the WT DLE read
+    #   with SEM gives 2 h 96.6% of the weight and 8 h 0.5% -- a 200:1 ratio that fits the first
+    #   point, not the curve -- while on DLC the 4 h peak, the widest error bar and the point the
+    #   biology is about, owns the least. The reported spread cannot support such ratios: it rests
+    #   on a handful of replicates, and a different handful per timepoint (n = 2..17 along the WT
+    #   DLC curve, read off the sd/sem ratio of the two files shipped in test_data/).
+    #   4 keeps the differences the replicates can support and drops the rest; 1 would weigh every
+    #   timepoint equally (plain Euclidean), a large value restores the raw 1/sd^2 weighting.
+    #   It also subsumes the old sd floor -- a reported zero lands on median/4^0.25, not on 0.
 
     accept_quantile: float = 0.95
     # ^ A sim is accepted below the q95 of chi2_{n_timepoints}: what a correct model would score.
@@ -69,7 +76,9 @@ class AnalysisConfig:
 
     fourc_floor_frac: float = 0.05
     # ^ Small absolute guard (frac of the median non-zero exp fraction) so a near-empty chromosome
-    #   cannot blow up the ratio. A no-op on every real chromosome; mirrors sd_floor_frac.
+    #   cannot blow up the ratio. A no-op on every real chromosome. 4C needs no max_weight_ratio:
+    #   its sigma already scales with each chromosome's own magnitude, so the weights are bounded
+    #   by construction -- max_weight_ratio is the curve-channel version of the same guarantee.
 
     fourc_donor_neighbours: int = 3
     # ^ Donor bin -> mean of this many neighbours each side (same chromosome). Neutralises the
