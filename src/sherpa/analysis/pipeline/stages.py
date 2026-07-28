@@ -29,7 +29,7 @@ import sherpa.utils as utils
 import sherpa.analysis.io.loader as L
 from sherpa.analysis.io.mapreduce import stream_map_reduce
 from sherpa.analysis import figures as FIG
-from sherpa.analysis.figures.behaviour import order_params, order_targets, top_pairs
+from sherpa.analysis.figures.behaviour import order_params, order_targets
 from sherpa.analysis.figures.style import set_label
 from sherpa.analysis.pipeline import metrics as M, score as SC, sensitivity as S, fourc as FC
 
@@ -152,10 +152,6 @@ class BehaviourStage(Stage):
                    .sort_values("cv_r2", ascending=False)["target"].tolist()) if len(it) else []
         if ctx.cfg.explain and trusted:                       # opt-in SHAP + 2-way PDP deep-dives
             S.explain(df, ctx.changing, trusted, ctx.cfg, d / "explain.pdf")
-        if ctx.cfg.convergence and trusted:                   # opt-in: is the QMC design big enough?
-            cv = S.convergence_split_half(df, ctx.changing, trusted, ctx.cfg, seed=seed)
-            if len(cv):
-                cv.to_csv(d / "convergence_table.tsv", sep="\t", index=False)
         n_trust = int(it.groupby("target")["trusted"].first().sum()) if len(it) else 0
         return StageResult(f"{len(df)} sims · {len(targets)} targets · {n_trust} trusted",
                            {"n_targets": len(targets), "n_trusted": n_trust, "n_dropped": n_drop})
@@ -741,13 +737,7 @@ class FiguresStage(Stage):
             D["imp"] = imp
             D["params"] = order_params(imp)
             D["targets"] = order_targets(imp)
-            # one dose-response per parameter: asking for at least as many pairs as there are
-            # parameters makes top_pairs' first tiers cover every one of them
-            D["pairs"] = top_pairs(imp, len(ctx.changing))
             D["effects"] = self._main_effects(ctx, beh, D["targets"])
-            conv_p = beh / "convergence_table.tsv"
-            if conv_p.exists():
-                D["conv"] = pd.read_csv(conv_p, sep="\t")
 
         D["fourc"] = self._fourc(ctx, cal)
         if ctx.exp_dlc is not None and ctx.exp_dle is not None and (cal / f"dlc_scores_{donor}.tsv").exists():

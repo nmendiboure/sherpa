@@ -9,7 +9,7 @@ that encodes a position in a layout is a name that goes stale the first time the
 Each figure lands in the folder of the STAGE it is drawn from, next to that stage's tables:
 
     behaviour/   importance_matrix, direction_matrix, importance_composition,
-                 parameter_influence, forest_trust, design_convergence, dose/<param>__<obs>
+                 parameter_influence, forest_trust, main_effects
     calibrate/   dlc_best_fits, dle_best_fits, fourc_agreement_*, fourc_profile_*,
                  fourc_intra_distribution_*, fit_sensitivity
     noisefloor/  ranking_resolution, reroll_*
