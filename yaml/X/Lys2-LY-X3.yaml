@@ -37,7 +37,7 @@ parameters:
      0.003, 0.005, 0.008, 0.01, 0.02, 0.03, 0.05]
 
   mm_gap_rad51: 4
-  dloop_min_size: 17
+  dloop_min_size: 18
   dloop_mean_spacing: 200
 
   r_elong: 300
@@ -47,7 +47,7 @@ parameters:
 
   # --- Size / mismatch stability factors --------------------------------
   koff1_adj:  0.7
-  koff1_clip_nt: 21
+  koff1_clip_nt: 18
   joint_hill_n: 4
 
   # --- Rad51 filament onset (gamma, min) ---------------------------------
@@ -59,8 +59,7 @@ parameters:
   kmer_spacing: 1
   n_cells: 6000
   reset_sc_level: 1
-  seed_zero: 2200              # fresh Sobol stream: the per-parameter grids changed from X2, so
-                               # this cannot be a continuation of the X2100 stream regardless of seed
+  seed_zero: 2200
 
 plots:
   format: png
