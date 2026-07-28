@@ -13,10 +13,10 @@ import matplotlib.ticker as mticker
 import numpy as np
 import pandas as pd
 
-from sherpa.analysis.figures.style import (C, CMAP_IMP, TEXT_WIDTH, colorbar, label_len,
-                                           log_params, new_figure, param_axis_label, param_label,
-                                           save, slug, tidy)
-from sherpa.analysis.pipeline.metrics import axis_label, axis_scale, pretty_label
+from sherpa.analysis.figures.style import (C, CMAP_IMP, TEXT_WIDTH, apply_style, colorbar,
+                                           label_len, log_params, new_figure, param_label, save,
+                                           tidy)
+from sherpa.analysis.pipeline.metrics import axis_scale, pretty_label
 
 
 # --------------------------------------------------------------------------- #
@@ -37,31 +37,6 @@ def order_targets(imp: pd.DataFrame) -> list[str]:
     declared = [m for fam in KEY_METRICS_FAMILIES.values() for m in fam]
     present = list(dict.fromkeys(imp["target"]))
     return [m for m in declared if m in present] + [m for m in present if m not in declared]
-
-
-def top_pairs(imp: pd.DataFrame, k: int) -> list[tuple[str, str]]:
-    """The k strongest (parameter, observable) dependencies, in three tiers: first no parameter
-    and no biological family twice (hom and het members of a family are one fact), then no
-    parameter twice, then anything. With k >= the parameter count the first tiers make the set one
-    entry per PARAMETER, each at the observable it moves most, which is a census of the design
-    rather than a top-k that could show one knob four times."""
-    g = imp[imp["trusted"]].sort_values("rf_importance", ascending=False)
-    rows = [(str(r["param"]), str(r["target"]), pretty_label(str(r["target"])).split(" (")[0])
-            for _, r in g.iterrows()]
-    out, seen_p, seen_f = [], set(), set()
-    for tier in (0, 1, 2):
-        for p, t, fam in rows:
-            if len(out) == int(k):
-                return out
-            if (p, t) in out:
-                continue
-            if tier == 0 and (p in seen_p or fam in seen_f):
-                continue
-            if tier == 1 and p in seen_p:
-                continue
-            out.append((p, t))
-            seen_p.add(p); seen_f.add(fam)
-    return out
 
 
 # --------------------------------------------------------------------------- #
@@ -204,73 +179,44 @@ def forest_trust(D, out, *, gate: float = 0.5) -> list[Path]:
     return [save(fig, out / "forest_trust.pdf")]
 
 
-def design_convergence(D, out, *, top_k: int = 3) -> list[Path]:
-    """Two DISJOINT halves of the batch, each ranked on its own, and how well they agree. That is
-    what an independent replicate of the study would have produced, without running one. Needs the
-    behaviour stage run with --convergence."""
-    conv = D.get("conv")
-    if conv is None or not len(conv):
+def main_effects(D, out) -> list[Path]:
+    """Grid of model-free marginal curves, rows = observables, columns = parameters: every
+    (parameter, observable) pair the design can show, side by side, rather than a curated top-k.
+    Under an independent QMC design the marginal IS the main effect, so nothing here is fitted and
+    nothing has to be trusted for it to be read -- it is the raw material the two sensitivity
+    matrices each reduce to a single number."""
+    eff, params, targets = D.get("effects"), D.get("params"), D.get("targets")
+    if not eff or not params or not targets:
         return []
-    g = conv.groupby("batch_size")
-    B = np.asarray(sorted(conv["batch_size"].unique()), float)
-    rho, sd = g["rank_rho"].mean().to_numpy(), g["rank_rho"].std().to_numpy()
-    top = g["top_same"].mean().to_numpy()
-    fig, ax, _ = new_figure(3.40, 2.60)
-    ax.fill_between(B, rho - sd, rho + sd, color=C["dlc"], alpha=0.16, lw=0)
-    ax.plot(B, rho, "-o", color=C["dlc"], ms=4.5, lw=1.8, label="whole ranking ($\\rho$)")
-    ax.plot(B, top, "-s", color=C["dle"], ms=4.2, lw=1.8, label=f"same top-{top_k}")
-    ax.axvline(B[-1], color="0.6", lw=0.9, ls=(0, (4, 3)), zorder=0)
-    ax.set_xscale("log")
-    ax.set_xticks(B)
-    ax.set_xticklabels([f"{int(b)}" for b in B], fontsize=8)
-    ax.xaxis.set_minor_locator(mticker.NullLocator())
-    ax.set_ylim(float(min(0.5, np.floor(min(top.min(), (rho - sd).min()) * 20) / 20)), 1.04)
-    ax.set_xlabel("simulations in the batch", fontsize=9)
-    ax.set_ylabel("agreement between halves", fontsize=9)
-    ax.legend(loc="lower right", fontsize=8)
-    tidy(ax, grid_axis="y")
-    return [save(fig, out / "design_convergence.pdf")]
-
-
-def dose_responses(D, out) -> list[Path]:
-    """One dose-response per parameter, each at the observable it moves most: the median
-    observable at each sampled level, with a bootstrap band on that median. Under an independent
-    QMC design the marginal IS the main effect, so nothing is fitted and nothing has to be trusted
-    for these to be read.
-
-    One file per parameter, named for the pair it shows, in dose/ so that a folder listing of
-    behaviour/ stays short."""
-    eff, pairs = D.get("effects"), D.get("pairs")
-    if not eff or not pairs:
-        return []
+    apply_style()
     logp = log_params()
     dt_min = D.get("dt_min")          # timestep in MINUTES, so time metrics read in minutes
-    made = []
-    for param, target in pairs:
-        d = eff.get((param, target))
-        if d is None:
-            continue
-        s = axis_scale(target, dt_min=dt_min)
-        fig, ax, _ = new_figure(2.60, 2.20)
-        x = np.asarray(d["levels"], float)
-        ax.fill_between(x, np.asarray(d["lo"], float) * s, np.asarray(d["hi"], float) * s,
-                        color=C["dlc"], alpha=0.20, lw=0)
-        ax.plot(x, np.asarray(d["median"], float) * s, "-o", color=C["dlc"], ms=3.0, lw=1.5,
-                mec="white", mew=0.5)
-        if param in logp and np.all(x > 0):
-            ax.set_xscale("log")
-            ax.xaxis.set_major_locator(mticker.LogLocator(base=10, numticks=4))
-            ax.xaxis.set_minor_locator(mticker.NullLocator())
-        else:
-            ax.xaxis.set_major_locator(mticker.MaxNLocator(4, steps=[1, 2, 5, 10]))
-        ax.yaxis.set_major_locator(mticker.MaxNLocator(5, steps=[1, 2, 5, 10]))
-        ax.set_xlabel(param_axis_label(param), fontsize=9)
-        ax.set_ylabel(axis_label(target, dt_min=dt_min), fontsize=9)
-        ax.margins(x=0.06)
-        tidy(ax, grid_axis="y")
-        made.append(save(fig, out / "dose" / f"{slug(param)}__{slug(pretty_label(target))}.pdf"))
-    return made
+    nr, nc = len(targets), len(params)
+    fig, ax = plt.subplots(nr, nc, figsize=(1.55 * nc, 1.35 * nr), squeeze=False, sharex="col",
+                           layout="constrained")
+    for i, t in enumerate(targets):
+        s = axis_scale(t, dt_min=dt_min)
+        for j, p in enumerate(params):
+            a = ax[i][j]
+            d = eff.get((p, t))
+            if d is not None:
+                x = np.asarray(d["levels"], float)
+                a.fill_between(x, np.asarray(d["lo"], float) * s, np.asarray(d["hi"], float) * s,
+                              color=C["dlc"], alpha=0.20, lw=0)
+                a.plot(x, np.asarray(d["median"], float) * s, "-o", color=C["dlc"], ms=2.0, lw=1.0)
+                if p in logp and np.all(x > 0):
+                    a.set_xscale("log")
+            if i == 0:
+                a.set_title(param_label(p), fontsize=7.5)
+            if j == 0:
+                a.set_ylabel(pretty_label(t), fontsize=7)
+            a.tick_params(labelsize=6, length=2)
+            a.xaxis.set_major_locator(mticker.MaxNLocator(3))
+            a.yaxis.set_major_locator(mticker.MaxNLocator(3))
+    fig.suptitle("Main effects: median observable vs each parameter level (model-free, bootstrap "
+                "band)", fontsize=9.5)
+    return [save(fig, out / "main_effects.pdf")]
 
 
 FIGURES = [importance_matrix, direction_matrix, importance_composition, parameter_influence,
-           forest_trust, design_convergence, dose_responses]
+           forest_trust, main_effects]

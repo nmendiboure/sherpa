@@ -39,7 +39,6 @@ class AnalysisConfig:
     seed: int = 42                          # master seed; each stage uses seed + its index
     n_threads: int = 8                      # worker processes; <=1 => fully serial & PyCharm-debuggable
     explain: bool = False                   # behaviour stage: also write SHAP + 2-way PDP deep-dives (slower)
-    convergence: bool = False               # behaviour stage: also benchmark the design size by split-half (slower)
 
     # --- scoring ---
     max_weight_ratio: float = 4.0

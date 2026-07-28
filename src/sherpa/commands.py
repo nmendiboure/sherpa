@@ -1209,7 +1209,7 @@ class Analyse(AbstractCommand):
     message, and a stage whose outputs already exist is skipped unless --recompute.
 
     Usage:
-        analyse -b BATCH_DIR [-s STAGES] [--dlc EXP_DLC] [--dle EXP_DLE] [--4c2h EXP_4C_2H] [--4c4h EXP_4C_4H] [-o OUTDIR] [-t THREADS] [--explain] [--convergence] [--recompute]
+        analyse -b BATCH_DIR [-s STAGES] [--dlc EXP_DLC] [--dle EXP_DLE] [--4c2h EXP_4C_2H] [--4c4h EXP_4C_4H] [-o OUTDIR] [-t THREADS] [--explain] [--recompute]
 
     Arguments:
         -b BATCH_DIR, --batch BATCH_DIR     Merged dir (manifest.tsv) or an extracted batch dir.
@@ -1233,10 +1233,6 @@ class Analyse(AbstractCommand):
 
         --explain                           behaviour stage: also write SHAP beeswarm + 2-way PDP
                                             deep-dives (explain.pdf) on the best-predicted metrics. [default: False]
-
-        --convergence                       behaviour stage: also benchmark the design size
-                                            (convergence.pdf) -- do two disjoint halves of the
-                                            batch rank the parameters alike? [default: False]
 
         --recompute                         Re-run stages even if their outputs already exist.
                                             [default: False]
@@ -1280,7 +1276,6 @@ class Analyse(AbstractCommand):
 
         cfg = AnalysisConfig(batch_dir=batch, exp_dlc=dlc, exp_dle=dle, exp_4c_2h=c2h, exp_4c_4h=c4h,
                              output_root=outdir, n_threads=int(self.args["--threads"]),
-                             explain=bool(self.args["--explain"]),
-                             convergence=bool(self.args["--convergence"]))
+                             explain=bool(self.args["--explain"]))
         AnalysisOrchestrator(cfg, [c() for c in chosen],
                              recompute=bool(self.args["--recompute"])).run()
