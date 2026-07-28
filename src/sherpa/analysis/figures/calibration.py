@@ -277,9 +277,11 @@ def fit_sensitivity(D, out) -> list[Path]:
 
 def ranking_resolution(D, out) -> list[Path]:
     """Can the best fits be RANKED, one row per observable. Two bars, both in chi^2 units: grey is
-    how far apart the top-k fits are, colour is Delta, how far a SINGLE fit's chi^2 moves when its
-    cells are re-drawn and it is re-scored. When colour covers grey, the whole difference between
-    the best fit and the k-th is smaller than the noise on any one of them.
+    how far apart the top-k fits are, colour is Delta, the MEDIAN over the top-k of how far one
+    fit's chi^2 moves when its cells are re-drawn and it is re-scored (not any single fit's own
+    width, which is itself a noisy draw -- see NoiseFloorStage). When colour covers grey, the
+    whole difference between the best fit and the k-th is smaller than the typical noise on any
+    one of them.
 
     Both bars are differences, so four observables on four unrelated chi^2 scales share one axis.
     This figure gates nothing; acceptance is the analytic chi^2 in acceptance_dlc_dle.pdf.
@@ -313,7 +315,8 @@ def ranking_resolution(D, out) -> list[Path]:
     # is drawn instead of inventing a colour no bar uses.
     delta_handle = tuple(mpatches.Patch(color=channel_colour(c, C["dlc"])) for c in chans)
     ax.legend(handles=[mpatches.Patch(color=C["muted"]), delta_handle],
-              labels=[f"the best fit against the {top_k}th best", "noise on a single fit ($\\Delta$)"],
+              labels=[f"the best fit against the {top_k}th best",
+                     f"typical noise on one fit ($\\Delta$, median of {top_k})"],
               handler_map={tuple: HandlerTuple(ndivide=None, pad=0.0)},
               loc="upper center", bbox_to_anchor=(0.5, -0.20), ncol=2, fontsize=8,
               columnspacing=1.2)
@@ -364,7 +367,8 @@ def _acceptance(D, out, *, show_pareto: bool, name: str) -> list[Path]:
     The star is where a CORRECT model is expected to land. A chi^2 is a sum of n squared
     standardised residuals, so a right model measured against noisy data scores its own degrees of
     freedom (one per timepoint), not zero. Fits below the star landed inside their own error bars
-    on a good roll. Without it a reader takes the origin for the target.
+    on a good roll. Named in the legend (not annotated on the plot), so it reads as a third region
+    alongside the two acceptance boxes instead of a text box that can land on top of a point.
     """
     j = D.get("joint")
     if j is None:
@@ -378,28 +382,25 @@ def _acceptance(D, out, *, show_pareto: bool, name: str) -> list[Path]:
     ax.add_patch(mpatches.Polygon([(0, 0), (acc_joint, 0), (0, acc_joint)], closed=True,
                                   facecolor=C["accept"], alpha=0.10, lw=0, zorder=0))
     ax.plot([acc_joint, 0], [0, acc_joint], "-", color=C["accept"], lw=1.5, zorder=3,
-            label="accepted by both at once")
+            label="both at once:  $\\chi^2_{dlc}\\!+\\!\\chi^2_{dle}\\le\\chi^2_{95\\%}$")
     ax.add_patch(plt.Rectangle((0, 0), acc_dlc, acc_dle, fill=False, edgecolor=C["dlc"],
                                ls=(0, (4, 2)), lw=1.2, zorder=3,
-                               label="accepted by each observable"))
+                               label="each alone:  each $\\le$ its own $\\chi^2_{95\\%}$"))
     # thousands of rejected points, rasterised: keeps the PDF small, every label stays vector
     ax.scatter(x[~ok], y[~ok], s=6, color=C["muted"], alpha=0.55, lw=0, zorder=1, rasterized=True,
-               label="all $\\theta$")
+               label="not accepted")
     ax.scatter(x[ok], y[ok], s=20, color=C["accept"], edgecolor="white", lw=0.35, zorder=4)
     if show_pareto and "is_pareto" in m.columns and bool(m["is_pareto"].any()):
         fr = m[m["is_pareto"]].sort_values("d_dlc")
         ax.plot(fr["d_dlc"], fr["d_dle"], "-o", color=C["dle"], ms=3.4, lw=1.3, zorder=5,
                 label="Pareto front")
-    ax.plot([n_dlc], [n_dle], marker="*", ms=15, color=C["exp"], mec="white", mew=0.9, zorder=6)
-    ax.annotate(f"a correct model\nscores ({n_dlc}, {n_dle})", (n_dlc, n_dle),
-                textcoords="offset points", xytext=(-9, -20), ha="right", fontsize=8.5,
-                color=C["exp"], zorder=7,
-                bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.8))
+    ax.plot([n_dlc], [n_dle], marker="*", ms=15, color=C["exp"], mec="white", mew=0.9, zorder=6,
+            ls="none", label=f"correct model expectation  ({n_dlc}, {n_dle})")
     cap = 1.12 * acc_joint
     ax.set_xlim(0, cap); ax.set_ylim(0, cap); ax.set_aspect("equal")
     ax.set_xlabel("DLC  $\\chi^2$ to WT", fontsize=9)
     ax.set_ylabel("DLE  $\\chi^2$ to WT", fontsize=9)
-    ax.legend(loc="upper right", fontsize=8, handletextpad=0.5, labelspacing=0.3, framealpha=0.9,
+    ax.legend(loc="upper right", fontsize=7.3, handletextpad=0.5, labelspacing=0.35, framealpha=0.9,
               frameon=True, edgecolor="none", facecolor="white")
     tidy(ax, grid_axis="both")
     return [save(fig, out / f"{name}.pdf")]
