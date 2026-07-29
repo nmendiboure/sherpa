@@ -137,6 +137,27 @@ def channel_colour(tag, default: str | None = None) -> str:
     return CHANNEL_COLOUR.get(str(tag).upper(), default if default is not None else C["neutral"])
 
 
+def shade(colour: str, weight: float) -> tuple:
+    """One colour, lightened toward white. The way an ORDERED series inside a category is drawn
+    (the batches of a calibration chain, say) without spending a second hue on it: the category
+    keeps its colour, the position in the series is how dark it is, and the reading "later =
+    darker" needs no legend entry per member. weight = 1 is the colour itself, 0 is white.
+
+    Lightening rather than alpha: overlapping alpha marks compound into a darker patch, which
+    would make the shading say density instead of order."""
+    rgb = mcolors.to_rgb(colour)
+    w = float(min(max(weight, 0.0), 1.0))
+    return tuple(1.0 - w * (1.0 - c) for c in rgb)
+
+
+def series_shades(n: int, *, floor: float = 0.42) -> list:
+    """The weights for `shade` along a series of n members, palest first. `floor` is set so the
+    first member is still clearly its own colour rather than a grey ghost."""
+    if int(n) <= 1:
+        return [1.0]
+    return [floor + (1.0 - floor) * i / (int(n) - 1) for i in range(int(n))]
+
+
 def set_label(tag: str) -> str:
     """Acceptance-set tag -> display label, e.g. '4c2h+4c4h' -> '4C 2h+4C 4h'."""
     if tag == "all":

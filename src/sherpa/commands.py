@@ -1181,6 +1181,101 @@ class Run(AbstractCommand):
 
         orchestrator.run()
 
+class Compare(AbstractCommand):
+    """
+    Compare N ALREADY-ANALYSED batches as a calibration chain.
+
+    A calibration campaign is a sequence of batches, each drawn inside what the previous one
+    taught us (yaml/X/Lys2-LY-X1 -> X2 -> X3): X2's ranges come from X1's posterior, X3's from
+    X2's. Every batch's own analysis/ folder says how good THAT batch is; none of them says the
+    campaign is converging. This does, and nothing else here does.
+
+    Independent of the pipeline: it re-streams nothing and re-scores nothing, only reading what
+    `sherpa analyse` already wrote per batch (calibrate/*_scores*.tsv, posterior/accepted_*.tsv,
+    run_manifest.json) plus each batch's completed_datasets.tsv. Three 10 000-sim batches compare
+    in seconds. Run `sherpa analyse` on every batch first.
+
+    It writes seven standalone figures into -o, flat, each at its own size and none of them
+    carrying a methods note (the caption is written by hand):
+
+        chi2_top_p_swarm              the top-p% chi^2 per observable and batch, in units of each
+                                      observable's own chi^2_{95%} so the four share one axis --
+                                      centre AND dispersion, shown rather than summarised
+        acceptance_yield              the share of each design that is acceptable, per observable
+                                      and for all of them at once
+        constraint_chain              per parameter, what is left of the ORIGINAL uncertainty
+                                      (X0 = the first batch's prior) at each link, splitting what
+                                      the YAML narrowed from what the data pinned
+        joint_chi2_top_p              the same top-p%, on the summed chi^2 over all four
+        chi2_distribution_full_design the whole design, not its best p%
+        prior_narrowing               the ranges the YAML chain actually drew from
+        constraint_by_acceptance_set  which observable carries each parameter's constraint
+
+    plus the tables they are drawn from -- chi2_top_p.tsv, acceptance.tsv, entropy_chain.tsv,
+    entropy_by_set.tsv, batches.tsv -- and compare_manifest.json, which carries the headline
+    numbers and the provenance of every batch compared.
+
+    Batches are compared IN THE ORDER GIVEN, which must be the chain order: the first one is X0,
+    the design nothing had been learned from yet, and every entropy is read against it.
+
+    Usage:
+        compare -o OUTPUT -b BATCH_DIRS... [--p_point PCT] [--set SET] [--donor DONOR] [--labels LABELS]
+
+    Arguments:
+        -o OUTPUT, --output OUTPUT              Output directory for the tables and figures.
+
+        -b BATCH_DIRS..., --batch BATCH_DIRS... Two or more analysed batch directories
+                                                (repeatable), in chain order: the first is the
+                                                reference design X0.
+
+    Options:
+        --p_point PCT                           Percentage of each batch's OWN ranking kept as
+                                                "the best fits", per observable. A percentage and
+                                                not a count, because the batches differ in size.
+                                                [default: 5]
+
+        --set SET                               Acceptance set the entropy chain reads
+                                                (posterior/accepted_<SET>_<donor>.tsv). 'all' is
+                                                the conjunction of every observable, the strictest
+                                                the pipeline writes. [default: all]
+
+        --donor DONOR                           Donor to compare. Default: the first donor of each
+                                                batch's config.yaml. [default: None]
+
+        --labels LABELS                         Comma-separated display names, one per -b, in the
+                                                same order. Default: derived from the directory
+                                                names (in2p3_batch_qmc_X2100_merged -> X2100).
+                                                [default: None]
+    """
+
+    def execute(self):
+        from sherpa.analysis.compare.config import CompareConfig
+        from sherpa.analysis.compare import report
+
+        batches = self.args["--batch"]
+        if len(batches) < 2:
+            raise ValueError("Comparing needs at least two batches: -b <batch> -b <batch> ...")
+        for b in batches:
+            ut.check_if_exists(b)
+
+        donor = self.args["--donor"]
+        donor = None if donor in (None, "None") else donor
+        labels = self.args["--labels"]
+        labels = None if labels in (None, "None") else [s.strip() for s in labels.split(",")]
+
+        try:
+            p_point = float(self.args["--p_point"])
+        except (TypeError, ValueError):
+            raise ValueError(f"--p_point must be a number (got '{self.args['--p_point']}')")
+        if not 0.0 < p_point <= 100.0:
+            raise ValueError(f"--p_point must lie in (0, 100] (got {p_point})")
+
+        cfg = CompareConfig(batch_dirs=[os.path.abspath(b) for b in batches],
+                            output=self.args["--output"], labels=labels, donor=donor,
+                            p_point=p_point, posterior_set=self.args["--set"])
+        report.run(cfg)
+
+
 class Analyse(AbstractCommand):
     """
     Run the analysis pipeline: ONE coherent story in five ordered stages, each writing a
