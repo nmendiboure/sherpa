@@ -382,10 +382,10 @@ def _acceptance(D, out, *, show_pareto: bool, name: str) -> list[Path]:
     ax.add_patch(mpatches.Polygon([(0, 0), (acc_joint, 0), (0, acc_joint)], closed=True,
                                   facecolor=C["accept"], alpha=0.10, lw=0, zorder=0))
     ax.plot([acc_joint, 0], [0, acc_joint], "-", color=C["accept"], lw=1.5, zorder=3,
-            label="both at once:  $\\chi^2_{dlc}\\!+\\!\\chi^2_{dle}\\le\\chi^2_{95\\%}$")
+            label="both at once:  $\\chi^2_{dlc}\\!+\\!\\chi^2_{dle}\\leq\\chi^2_{95\\%}$")
     ax.add_patch(plt.Rectangle((0, 0), acc_dlc, acc_dle, fill=False, edgecolor=C["dlc"],
                                ls=(0, (4, 2)), lw=1.2, zorder=3,
-                               label="each alone:  each $\\le$ its own $\\chi^2_{95\\%}$"))
+                               label="each alone:  each $\\leq$ its own $\\chi^2_{95\\%}$"))
     # thousands of rejected points, rasterised: keeps the PDF small, every label stays vector
     ax.scatter(x[~ok], y[~ok], s=6, color=C["muted"], alpha=0.55, lw=0, zorder=1, rasterized=True,
                label="not accepted")
