@@ -47,12 +47,36 @@ def run(cfg) -> Dict:
     top_joint = M.top_p_table(views, [M.JOINT], cfg.p_point) \
         if all(f"d_{M.JOINT}" in v.scores.columns for v in views) else pd.DataFrame()
 
+    # The headline parameters for pinned_evolution: most constrained by the LAST batch's
+    # posterior, restricted to what STILL VARIES there. Without that restriction the top of
+    # `params` is whichever parameter the YAML happened to freeze -- a frozen value has zero
+    # entropy and tops the ranking for a reason that has nothing to do with the data. Capped at 6:
+    # enough to cover most of a typical varying set without silently drawing every one of them.
+    last = views[-1].label
+    last_post = chain[(chain["batch"] == last) & (chain["stage"] == "posterior")]
+    headline_params = (last_post[last_post["param"].isin(views[-1].changing)]
+                       .dropna(subset=["removed"])
+                       .sort_values("removed", ascending=False)["param"].head(6).tolist())
+
+    # The SAME constraint chain, but with the second stage re-measured at FIXED selectivity (the
+    # batch's own top p%) rather than the chi2_95% acceptance line. The two are not redundant: the
+    # acceptance line's own selectivity drifts as a campaign narrows (1% of a first, wide batch,
+    # 30%+ once earlier batches have already centred it), so late in the chain it can stop
+    # discriminating a parameter the best fits still clearly prefer -- see metrics.top_p_sample.
+    p_label = f"top {cfg.p_point:g}%"
+    chain_top_p = (M.entropy_chain(views, cfg, params=params,
+                                   posterior_sample=lambda v: M.top_p_sample(v, cfg.p_point),
+                                   posterior_label=p_label)
+                   if all(f"d_{M.JOINT}" in v.scores.columns for v in views) else pd.DataFrame())
+
     written = [_write(M.batches_table(views, channels), out / "batches.tsv"),
                _write(top_p, out / "chi2_top_p.tsv"),
                _write(acc, out / "acceptance.tsv"),
                _write(chain, out / "entropy_chain.tsv")]
     if len(top_joint):
         written.append(_write(top_joint, out / "chi2_top_p_joint.tsv"))
+    if len(chain_top_p):
+        written.append(_write(chain_top_p, out / "entropy_chain_top_p.tsv"))
 
     # Every acceptance set the batches have in common -- the entropy chain re-measured per set,
     # which is what constraint_by_acceptance_set draws.
@@ -77,12 +101,17 @@ def run(cfg) -> Dict:
     made += F.chi2_distribution_full_design(views, channels, out)
     made += F.prior_narrowing(views, chain, params, out)
     made += F.constraint_by_acceptance_set(views, by_set, params, out)
+    if len(chain_top_p):
+        made += F.constraint_chain(views, chain_top_p, params, out,
+                                   name="constraint_chain_top_p", posterior_stage=p_label,
+                                   posterior_legend=p_label)
+    for p in headline_params:
+        made += F.pinned_evolution(views, p, cfg, out)
 
     # The headline, next to the run that produced it: the two numbers the whole module exists to
     # give, so they can be quoted without re-reading a TSV -- how much closer to the data the
     # best p% got, and how much of X0's uncertainty the chain has removed by its last posterior.
-    last = views[-1].label
-    end = chain[(chain["batch"] == last) & (chain["stage"] == "posterior")]
+    end = last_post
     headline = {
         "median_chi2_over_threshold": {
             ch: {v.label: float(top_p[(top_p["batch"] == v.label)
@@ -105,7 +134,7 @@ def run(cfg) -> Dict:
         "n_bins": int(cfg.n_bins), "n_entropy_null": int(cfg.n_entropy_null),
         "swarm_max_points": int(cfg.swarm_max_points),   # the swarms sub-sample; no statistic does
         "seed": int(cfg.seed), "donor": views[0].donor, "channels": channels,
-        "reference_batch_X0": views[0].label,
+        "reference_batch_X0": views[0].label, "pinned_evolution_params": headline_params,
         "batches": [{"label": v.label, "path": str(v.path), "n_sims": v.n_sims,
                      "n_cells": v.n_cells} for v in views],
         "tables": written,

@@ -203,8 +203,28 @@ def _null_entropy(pool_bins: np.ndarray, n: int, n_bins: int, n_null: int, rng) 
     return float(np.median(H))
 
 
-def entropy_chain(views: Sequence[BatchView], cfg, *, params: Optional[Sequence[str]] = None
-                  ) -> pd.DataFrame:
+def top_p_sample(view: BatchView, p_percent: float) -> Optional[pd.DataFrame]:
+    """The batch's own top-p% theta, ranked on the summed chi^2 over every observable it scored
+    (d_all) -- a constant-SELECTIVITY alternative to `view.accepted[set]`.
+
+    Why this exists: `view.accepted[set]` is theta clearing a FIXED statistical bar
+    (chi2_{n,0.95}). What fraction of a design clears a fixed bar is not fixed -- it drifts with
+    how well-centered the design already is (1% at a first, wide batch; 30%+ once earlier batches
+    have narrowed it). Once most of a design passes, "did theta clear the bar" stops discriminating
+    even where the data still prefer specific values among the passers -- entropy_chain's
+    threshold-based posterior can then read as "no longer learning" for a parameter the top
+    fits still clearly prefer. Ranking every batch at the SAME percentage keeps the selectivity
+    constant instead, so entropy_chain(..., posterior_sample=lambda v: top_p_sample(v, p)) measures
+    constraint at comparable depth across batches whose acceptance rate has itself moved.
+    """
+    if f"d_{JOINT}" not in view.scores.columns:
+        return None
+    merged = view.scores[["uid", f"d_{JOINT}"]].merge(view.design, on="uid", how="inner")
+    return merged.nsmallest(top_k(p_percent, len(merged)), f"d_{JOINT}")
+
+
+def entropy_chain(views: Sequence[BatchView], cfg, *, params: Optional[Sequence[str]] = None,
+                  posterior_sample=None, posterior_label: str = "posterior") -> pd.DataFrame:
     """The constraint chain, one row per (batch, stage, parameter).
 
     Two stages per batch, and keeping them apart is the point:
@@ -213,8 +233,11 @@ def entropy_chain(views: Sequence[BatchView], cfg, *, params: Optional[Sequence[
                  is what the modeller narrowed by hand in the YAML, so `remaining` here is how
                  much of X0's range the design still covers -- a parameter frozen to one value in
                  X2 lands at 0 because the chain decided it, not because the data did.
-      posterior  the accepted set inside that batch (accepted_<set>_<donor>.tsv). `remaining`
-                 here is what the DATA removed on top of the prior, at that link of the chain.
+      posterior  by default, the accepted set inside that batch (accepted_<set>_<donor>.tsv).
+                 `remaining` here is what the DATA removed on top of the prior, at that link.
+                 Pass `posterior_sample` (see `top_p_sample`) to measure this link at a different,
+                 constant selectivity instead of the batch-drifting acceptance threshold; give it
+                 a `posterior_label` so the two are not read as the same statistic.
 
     `remaining` = H(sample) / H(same n drawn from X0's design), on the shared frame. 1 = as free
     as the original design was at this sample size, 0 = pinned to one bin of it. `removed` is
@@ -237,12 +260,12 @@ def entropy_chain(views: Sequence[BatchView], cfg, *, params: Optional[Sequence[
     rows = []
     for v in views:
         samples = [("prior", v.design)]
-        acc = v.accepted.get(cfg.posterior_set)
+        acc = (posterior_sample(v) if posterior_sample is not None
+               else v.accepted.get(cfg.posterior_set))
         if acc is None:
-            log("WARN", v.label, f"no accepted_{cfg.posterior_set}_{v.donor}.tsv -> "
-                                 f"posterior link missing for this batch")
+            log("WARN", v.label, f"no {posterior_label} sample for this batch -> that link missing")
         else:
-            samples.append(("posterior", acc))
+            samples.append((posterior_label, acc))
         for stage, df in samples:
             n = int(len(df))
             for p in frame:
@@ -257,7 +280,7 @@ def entropy_chain(views: Sequence[BatchView], cfg, *, params: Optional[Sequence[
                             "u_median": float(np.quantile(u, 0.50)),
                             "u_q90": float(np.quantile(u, 0.90))})
                 row["u_span"] = row["u_q90"] - row["u_q10"]
-                if stage == "posterior" and n < int(cfg.min_accept):
+                if stage == posterior_label and n < int(cfg.min_accept):
                     row.update({"entropy": np.nan, "null": np.nan, "remaining": np.nan,
                                 "removed": np.nan, "below_min_accept": True})
                 else:

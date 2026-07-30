@@ -17,6 +17,7 @@ methods note is a figure with two readers in mind and serves neither.
     chi2_distribution_full_design   the whole design, not its best p%
     prior_narrowing                 the ranges the YAML chain actually drew from
     constraint_by_acceptance_set    which observable carries each parameter's constraint
+    pinned_evolution_<param>        one parameter's ABC posterior, batch after batch, native units
 
 Colour is the OBSERVABLE and nothing else -- DLC blue, DLE vermillion, 4C 2h green, 4C 4h pink,
 exactly as in the single-batch figures -- and the batch is how dark that colour is, palest first.
@@ -37,7 +38,7 @@ import pandas as pd
 from sherpa.analysis.compare.load import JOINT
 from sherpa.analysis.compare.metrics import top_p_values
 from sherpa.analysis.figures.style import (C, TEXT_WIDTH, channel_colour, new_figure, param_label,
-                                           save, series_shades, set_label, shade, tidy)
+                                           save, series_shades, set_label, shade, slug, tidy)
 
 
 def _shades(views) -> List[float]:
@@ -108,8 +109,12 @@ def _swarm_column(ax, x0: float, vals: np.ndarray, colour, *, half_width: float,
             solid_capstyle="butt", zorder=1)
     cut = vals.size > int(max_points)
     draw = vals[np.sort(rng.choice(vals.size, int(max_points), replace=False))] if cut else vals
+    # Vector, not rasterized: cfg.swarm_max_points already bounds a column to a few hundred
+    # markers, so keeping them as real paths costs little and stays sharp at any zoom -- unlike
+    # the thousands-of-points background scatters in the single-batch acceptance figures, which
+    # rasterize on purpose to keep the file small.
     ax.scatter(x0 + half_width * swarm_offsets(draw, log=True), draw, s=1.8, color=colour, lw=0,
-               alpha=0.85, zorder=2, rasterized=True)
+               alpha=0.85, zorder=2)
     ax.plot([x0 - half_width * 1.15, x0 + half_width * 1.15], [q50, q50], color=C["exp"], lw=1.5,
             zorder=3, solid_capstyle="butt")
     return cut
@@ -129,9 +134,12 @@ def chi2_top_p_swarm(views, channels: Sequence[str], cfg, out: Path) -> List[Pat
     """
     rng = np.random.default_rng(int(cfg.seed))
     shades = _shades(views)
-    gap, seen = 1.0, []
+    # A narrow gap: the four groups are already separated by their bold coloured header and by
+    # the batch tick labels underneath, so the whitespace between them was carrying no
+    # information -- just page space a panel figure cannot spare.
+    gap, seen = 0.4, []
     width = len(views) + gap
-    fig, ax, _ = new_figure(TEXT_WIDTH, 2.55)
+    fig, ax, _ = new_figure(5.30, 2.35)
     ax.axhline(1.0, color=C["exp"], lw=1.1, ls=(0, (4, 2)), zorder=4)
     for ci, ch in enumerate(channels):
         col = channel_colour(ch)
@@ -265,18 +273,28 @@ def acceptance_yield(views, channels: Sequence[str], acc: pd.DataFrame, out: Pat
 # constraint
 # --------------------------------------------------------------------------- #
 
-def constraint_chain(views, chain: pd.DataFrame, params: Sequence[str], out: Path) -> List[Path]:
+def constraint_chain(views, chain: pd.DataFrame, params: Sequence[str], out: Path, *,
+                     name: str = "constraint_chain", posterior_stage: str = "posterior",
+                     posterior_legend: str = "posterior") -> List[Path]:
     """Per parameter, per batch: a segment from what the batch's PRIOR still covers of X0's
-    uncertainty (open marker) down to what its POSTERIOR leaves (filled marker).
+    uncertainty (open marker) down to what its second stage leaves (filled marker).
 
     The two ends are two different mechanisms and the figure refuses to merge them. The open end
     moving left from one batch to the next is the modeller narrowing the YAML -- a parameter
     frozen to a single value lands on 0 because the chain decided so. The LENGTH of a segment is
-    what the data removed on top of that, inside that batch.
+    what the second stage removed on top of that, inside that batch.
 
     The axis is entropy relative to X0's own design AT THE SAME SAMPLE SIZE, so 1.0 is "as free
     as before anything was learned" for every parameter whatever its grid, and the arithmetic
-    that makes a small posterior look constrained purely because it is small is divided out.
+    that makes a small sample look constrained purely because it is small is divided out.
+
+    By default the second stage is the batch's chi2_95%-accepted set (`entropy_chain`'s default).
+    Pass `posterior_stage`/`posterior_legend` to draw a `chain` built with a different one instead
+    (metrics.entropy_chain(..., posterior_sample=..., posterior_label=...) -- e.g. metrics.top_p_sample,
+    which measures constraint at a FIXED selectivity instead of the chi2_95% line: that line's own
+    selectivity drifts as a design narrows (1% of a first batch, 30%+ once earlier batches have
+    already centred it), so late in a campaign it can stop discriminating a parameter the best
+    fits still clearly prefer -- see the docstring of top_p_sample.
     """
     # A higher floor than elsewhere: these are 2 pt segments, not filled bars, and the palest of
     # three greys disappears at that width.
@@ -287,19 +305,34 @@ def constraint_chain(views, chain: pd.DataFrame, params: Sequence[str], out: Pat
     base = C["exp"]
     fig, ax, _ = new_figure(3.55, max(2.8, 0.28 * len(params) + 1.0))
     for pi, p in enumerate(params):
+        posts = []                          # (x, y) of this row's posterior dots, batch order
         for bi, v in enumerate(views):
             y = pi + (bi - (len(views) - 1) / 2) * step
             g = chain[(chain["batch"] == v.label) & (chain["param"] == p)].set_index("stage")
             pri = float(g.loc["prior", "remaining"]) if "prior" in g.index else np.nan
-            post = float(g.loc["posterior", "remaining"]) if "posterior" in g.index else np.nan
+            post = (float(g.loc[posterior_stage, "remaining"])
+                   if posterior_stage in g.index else np.nan)
             col = shade(base, shades[bi])
             if np.isfinite(pri):
                 ax.plot([post if np.isfinite(post) else pri, pri], [y, y], color=col, lw=2.0,
                         solid_capstyle="butt", zorder=2)
-                ax.plot([pri], [y], "o", ms=3.4, mfc="white", mec=col, mew=1.0, zorder=3)
+                # The prior ring is drawn LARGER than the posterior dot, and stays on top of it
+                # in z-order too: a batch whose data adds nothing beyond its own (already
+                # narrowed) prior has posterior == prior, and a same-size marker there would
+                # paint over the ring and erase the "no further shrinkage" reading entirely --
+                # exactly the parameters (r_off1, r_on, r_dloop, tau_open, r_off2, r_jump2 in the
+                # last link of this chain) where that erasure would hide the finding, not just
+                # the marker.
+                ax.plot([pri], [y], "o", ms=5.2, mfc="white", mec=col, mew=1.1, zorder=4)
             if np.isfinite(post):
-                ax.plot([post], [y], "o", ms=3.8, color=col, mec="white", mew=0.5, zorder=4)
-    ax.axvline(1.0, color="0.55", lw=1.0, ls=(0, (4, 2)), zorder=1)
+                ax.plot([post], [y], "o", ms=2.6, color=col, mec="white", mew=0.35, zorder=5)
+                posts.append((post, y))
+        if len(posts) > 1:
+            # The B1->B2->B3 trajectory itself, not just three isolated dots to compare by eye:
+            # thin and behind everything, a path to follow rather than a shade to decode.
+            xs, ys = zip(*posts)
+            ax.plot(xs, ys, "-", color="0.75", lw=0.8, zorder=1)
+    ax.axvline(1.0, color="0.55", lw=1.0, ls=(0, (4, 2)), zorder=0)
     ax.set_yticks(range(len(params)))
     ax.set_yticklabels([param_label(p) for p in params], fontsize=8.5)
     ax.set_ylim(len(params) - 0.5, -0.5)
@@ -309,16 +342,17 @@ def constraint_chain(views, chain: pd.DataFrame, params: Sequence[str], out: Pat
     ax.spines["left"].set_visible(False)
     ax.tick_params(axis="y", length=0)
     marks = ax.legend(handles=[plt.Line2D([], [], ls="none", marker="o", mfc="white", mec=base,
-                                          mew=1.0, ms=4),
+                                          mew=1.1, ms=5.2),
                                plt.Line2D([], [], ls="none", marker="o", mfc=base, mec="white",
-                                          ms=4.5)],
-                      labels=["prior", "posterior"], loc="lower right", bbox_to_anchor=(1.0, 1.01),
-                      ncol=2, fontsize=8, handlelength=1.0, columnspacing=0.9)
+                                          ms=2.6)],
+                      labels=["prior", posterior_legend], loc="lower right",
+                      bbox_to_anchor=(1.0, 1.01), ncol=2, fontsize=8, handlelength=1.0,
+                      columnspacing=0.9)
     ax.add_artist(marks)
     _batch_legend(ax, views, shades, base=base, loc="lower left", bbox_to_anchor=(0.0, 1.01),
                   ncol=len(views), columnspacing=0.9)
     tidy(ax, grid_axis="x")
-    return [save(fig, Path(out) / "constraint_chain.pdf")]
+    return [save(fig, Path(out) / f"{name}.pdf")]
 
 
 def prior_narrowing(views, chain: pd.DataFrame, params: Sequence[str], out: Path) -> List[Path]:
@@ -413,3 +447,58 @@ def constraint_by_acceptance_set(views, chains: Dict[str, pd.DataFrame], params:
         ax.tick_params(axis="y", length=0)
     fig.supxlabel("uncertainty removed by the data inside the batch", fontsize=8.5)
     return [save(fig, Path(out) / "constraint_by_acceptance_set.pdf")]
+
+
+# --------------------------------------------------------------------------- #
+# one parameter, every batch, native units
+# --------------------------------------------------------------------------- #
+
+def pinned_evolution(views, param: str, cfg, out: Path) -> List[Path]:
+    """One parameter's ABC posterior, batch after batch, on ITS OWN axis (native units, log where
+    it was sampled in log) -- the single-batch pinned_<param>.pdf extended across the chain.
+
+    constraint_chain answers "how much narrower" in the abstract, on a shared entropy scale built
+    for comparing every parameter at once; this answers the same question for ONE parameter in the
+    units a reader actually recognises, which is what makes a claimed convergence checkable by eye
+    instead of taken on the abstract axis's word -- and what shows a batch that only widened its
+    net (r_jump1_max, the campaign re-opening a boundary) rather than narrowed it.
+
+    The grey band is the UNION of every batch's own design range for this parameter, not X0's
+    alone: a later batch can and did explore past the first one's edge, and clipping to X0 would
+    hide exactly that. Posteriors are drawn as outlines, not filled bars -- three overlapping
+    fills would read as one muddy blob; three outlines, palest first, read as a sequence.
+    """
+    import sherpa.utils as utils
+    logp = set(getattr(utils, "LOG_PARAMS", set()))
+    use_log = param in logp
+    vals_all = np.concatenate([v.design[param].to_numpy(float) for v in views
+                               if param in v.design.columns])
+    lo, hi = float(vals_all.min()), float(vals_all.max())
+    if hi <= lo:
+        return []                           # frozen in every batch: no range to draw
+    bins = (np.logspace(np.log10(lo), np.log10(hi), 21) if use_log
+           else np.linspace(lo, hi, 21))
+    shades = _shades(views)
+    fig, ax, _ = new_figure(3.30, 2.55)
+    ax.axvspan(lo, hi, color=C["muted"], alpha=0.30, zorder=0)
+    ax.plot([], [], color=C["muted"], lw=6, alpha=0.5, label="tested, every batch")
+    drawn = False
+    for bi, v in enumerate(views):
+        acc = v.accepted.get(cfg.posterior_set)
+        if acc is None or param not in acc.columns or not len(acc):
+            continue
+        pv = acc[param].to_numpy(float)
+        h, edges = np.histogram(pv, bins=bins, weights=np.full(pv.size, 1.0 / pv.size))
+        ax.stairs(h, edges, color=shade(C["abc"], shades[bi]), lw=1.7, baseline=None,
+                  zorder=3 + bi, label=v.label)
+        drawn = True
+    if not drawn:
+        return []
+    if use_log:
+        ax.set_xscale("log")
+    ax.set_xlabel(param_label(param), fontsize=9)
+    ax.set_ylabel("share of accepted $\\theta$", fontsize=9)
+    ax.tick_params(labelsize=8)
+    ax.legend(loc="upper left", fontsize=8, handlelength=1.4)
+    tidy(ax, grid_axis="y")
+    return [save(fig, Path(out) / f"pinned_evolution_{slug(param)}.pdf")]
