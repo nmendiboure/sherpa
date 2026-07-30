@@ -34,6 +34,8 @@ C = {
     "muted":   "#C8C8C8",
     "grid":    "#E4E4E4",
     "neutral": "#7A7A7A",
+    "abc":     "#E69F00",   # amber -- the ABC posterior-evolution figures (compare.pinned_evolution),
+                            # a fifth Okabe-Ito hue distinct from the four observable colours above
 }
 CHANNEL_COLOUR = {"DLC": C["dlc"], "DLE": C["dle"], "4C2H": C["4c2h"], "4C4H": C["4c4h"]}
 
