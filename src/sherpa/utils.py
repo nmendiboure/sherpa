@@ -78,6 +78,7 @@ DF_PARAMS = (
             ("r_elong",                      "float",    "continuous"),
             ("r_jump1_max",                  "float",    "continuous"),
             ("r_jump2",                      "float",    "continuous"),
+            ("reset_sc_level",               "int",      "discrete"),
             ("seed_zero",                    "int",      "categorical"),
         ],
         columns=["param", "type", "cat"],
