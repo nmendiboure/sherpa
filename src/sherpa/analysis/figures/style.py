@@ -85,6 +85,8 @@ PARAM_LABELS: dict[str, str] = {
     "joint_l_min":          "$L_{1/2}$",
     "joint_hill_n":         "$n_\\mathrm{Hill}$",
     "reject_stringency_S":  "$S$",
+    "reset_sc_level":       "$\\ell_\\mathrm{SC}$",
+
     # resection / onset
     "t_cut_tau":            "$\\tau_\\mathrm{cut}$",
     "r_resec":              "$v_\\mathrm{resec}$",
