@@ -679,8 +679,12 @@ class Simu:
         json_stat_path = join(
             self.stats_dir, f"{self.filament.name}_stats_cell_{self.cell_id}.json"
         )
+        npz_dloops_path = join(
+            self.stats_dir, f"{self.filament.name}_dloops_cell_{self.cell_id}.npz"
+        )
         self.tracker.save_traj_npz(npz_traj_path)
         self.tracker.save_stats_json(json_stat_path)
+        self.tracker.save_dloops_npz(npz_dloops_path)
 
         if self.plot and len(self.plot_types) > 0:
             # individual trajectory plot

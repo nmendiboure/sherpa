@@ -40,9 +40,9 @@ def _resource_suffix_map(filament: str, donors, requested: set) -> Dict[str, str
     """Resource key -> member path under <uid>/records/aggregated/ (per-donor for dlc)."""
     smap: Dict[str, str] = {}
     if "stats" in requested:
-        smap["stats"] = f"{_AGGR}/{filament}_summary_stats.tsv"
+        smap["stats"] = f"{_AGGR}/{filament}_summary_stats.tsv.gz"
     if "dloops" in requested:
-        smap["dloops"] = f"{_AGGR}/{filament}_dloops.tsv"
+        smap["dloops"] = f"{_AGGR}/{filament}_dloops.tsv.gz"
     if "ecdf" in requested:
         smap["ecdf"] = f"{_AGGR}/{filament}_ecdf_aggr.npz"
     if "4c" in requested:
@@ -59,13 +59,30 @@ def _resource_suffix_map(filament: str, donors, requested: set) -> Dict[str, str
 
 
 def _blobs_from_dir(sim_dir: str, suffixes: Sequence[str]) -> Dict[str, bytes]:
+    """Read each requested member as bytes, keyed by its *requested* suffix.
+
+    stats/dloops are requested as ``*.tsv.gz`` (current default); sims aggregated
+    before the gzip switch only have the plain ``*.tsv`` on disk, so we fall back
+    to that legacy name and still store the bytes under the ``.tsv.gz`` key --
+    `_parse_blobs` sniffs the gzip magic number rather than trusting the name.
+    """
     blobs: Dict[str, bytes] = {}
     for suf in suffixes:
-        path = os.path.join(sim_dir, suf)
-        if os.path.isfile(path):
-            with open(path, "rb") as fh:
-                blobs[suf] = fh.read()
+        candidates = [suf, suf[:-3]] if suf.endswith(".gz") else [suf]
+        for cand in candidates:
+            path = os.path.join(sim_dir, cand)
+            if os.path.isfile(path):
+                with open(path, "rb") as fh:
+                    blobs[suf] = fh.read()
+                break
     return blobs
+
+
+def _read_tsv(b: bytes, **kwargs) -> pd.DataFrame:
+    """`read_csv` over in-memory bytes, transparently handling gzip (sniffed from
+    the magic number, since a BytesIO buffer has no filename to infer from)."""
+    compression = "gzip" if b[:2] == b"\x1f\x8b" else None
+    return pd.read_csv(io.BytesIO(b), sep="\t", compression=compression, **kwargs)
 
 
 def _parse_blobs(uid, blobs, smap, requested, donors, strict) -> SimulationData:
@@ -81,14 +98,14 @@ def _parse_blobs(uid, blobs, smap, requested, donors, strict) -> SimulationData:
             if b is None:
                 missing.append(smap["stats"])
             else:
-                data.stats = pd.read_csv(io.BytesIO(b), sep="\t", index_col=0)
+                data.stats = _read_tsv(b, index_col=0)
 
         if "dloops" in requested:
             b = blobs.get(smap["dloops"])
             if b is None:
                 missing.append(smap["dloops"])
             else:
-                data.dloops = pd.read_csv(io.BytesIO(b), sep="\t")
+                data.dloops = _read_tsv(b)
 
         if "ecdf" in requested:
             b = blobs.get(smap["ecdf"])
