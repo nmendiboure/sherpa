@@ -888,7 +888,7 @@ class FiguresStage(Stage):
                                                 seed=ctx.cfg.stage_seed(self.name)),
                       "pinned": [{"param": p, "prior": ctx.df_params[p].to_numpy(float),
                                   "post": acc[p].to_numpy(float)}
-                                 for p in ent[ent["constrained"]]["param"].tolist()[:2]]})
+                                 for p in ent[ent["constrained"]]["param"].tolist()[:]]})
             break
         pref = post / f"preference_dlc_vs_dle_{donor}.tsv"
         if pref.exists():
