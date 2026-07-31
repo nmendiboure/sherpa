@@ -36,6 +36,7 @@ from __future__ import annotations
 import argparse
 import csv
 import glob
+import gzip
 from pathlib import Path
 
 import numpy as np
@@ -56,16 +57,18 @@ def load_dloops(batch_dir):
     `recombined` == the D-loop carries a t_recombination time (it passed the
     extension gate and committed)."""
     batch = Path(batch_dir)
-    tsvs = sorted(glob.glob(str(batch / "*" / "records" / "aggregated" / "*_dloops.tsv")))
+    # "*.tsv*" matches both the current gzipped output and pre-gzip legacy batches.
+    tsvs = sorted(glob.glob(str(batch / "*" / "records" / "aggregated" / "*_dloops.tsv*")))
     if not tsvs:
-        raise FileNotFoundError(f"no */records/aggregated/*_dloops.tsv under {batch}")
+        raise FileNotFoundError(f"no */records/aggregated/*_dloops.tsv[.gz] under {batch}")
     if len(tsvs) > 1:
         print(f"[dloop] {len(tsvs)} datasets found; using {tsvs[0]}")
     tsv = Path(tsvs[0])
     uid = tsv.parents[2].name
 
     sizes, is_hom, recomb = [], [], []
-    with open(tsv, newline="") as fh:
+    _open = gzip.open if tsv.suffix == ".gz" else open
+    with _open(tsv, mode="rt", newline="") as fh:
         r = csv.DictReader(fh, delimiter="\t")
         for row in r:
             sizes.append(int(row["size"]))

@@ -339,22 +339,27 @@ def _process_cells(cells_list: list[int], meta: dict):
     summary_cols: dict[str, list] = {}
     stats_index: list[int] = []
 
-    # ---------- D-loop accumulators (simple lists) ----------
-    dloops_rows: list[dict] = []
+    # ---------- D-loop accumulators (columnar: one array per cell, concatenated
+    # once in Finalization -- avoids millions of per-event Python dict/row
+    # allocations on dloop-heavy sims) ----------
+    _dloop_cols = ("size", "period", "chr", "bin", "type",
+                   "t_creation", "t_recombination", "t_microhomology", "time_to_dloop")
+    dloops_parts: dict[str, list] = {k: [] for k in _dloop_cols}
+    dloops_cell_parts: list = []
 
     # ==========================================================
     # Main loop
     # ==========================================================
     for c in cells_list:
-        npz_path  = join(trajs_dir, f"{filament_name}_track_traj_cell_{c}.npz")
-        json_path = join(stats_dir, f"{filament_name}_stats_cell_{c}.json")
+        npz_path    = join(trajs_dir, f"{filament_name}_track_traj_cell_{c}.npz")
+        json_path   = join(stats_dir, f"{filament_name}_stats_cell_{c}.json")
+        dloops_path = join(stats_dir, f"{filament_name}_dloops_cell_{c}.npz")
 
         npz = np.load(npz_path, allow_pickle=False)
         with open(json_path, "r", encoding="utf-8") as f:
             payload = json.load(f)
 
         summary = payload.get("summary", {})
-        dloops  = payload.get("dloops", {})
 
         # ---- trajectories / matrices ----
         bc = npz["bins_contacts"]
@@ -389,25 +394,13 @@ def _process_cells(cells_list: list[int], meta: dict):
 
         stats_index.append(c)
 
-        # ---- dloops (dict-of-dicts -> rows) ----
-        # dloops keys may be strings ("8460"); values are dicts
-        for _dlid, v in dloops.items():
-            # robust defaults
-            t_recomb = v.get("t_recombination", None)
-            if t_recomb == -1:
-                t_recomb = None
-
-            dloops_rows.append({
-                "cell"              : c,
-                "size"              : v.get("size"),
-                "period"            : v.get("period"),
-                "bin"               : f"{v.get('chr')}:{v.get('bin')}",
-                "donor"             : v.get("type", "H"),
-                "t_creation"        : v.get("t_creation"),
-                "t_recombination"   : t_recomb,
-                "t_microhomology"   : v.get("t_microhomology"),
-                "time_to_dloop"     : v.get("time_to_dloop"),
-            })
+        # ---- dloops (columnar per-cell npz -> append this cell's arrays) ----
+        with np.load(dloops_path) as dz:
+            n_dl = dz["size"].shape[0]
+            if n_dl:
+                dloops_cell_parts.append(np.full(n_dl, c, dtype=np.int32))
+                for k in _dloop_cols:
+                    dloops_parts[k].append(dz[k])
 
     # ==========================================================
     # Finalization
@@ -427,7 +420,38 @@ def _process_cells(cells_list: list[int], meta: dict):
         "t_microhomology",
         "time_to_dloop"
     ]
-    df_dloops = pd.DataFrame.from_records(dloops_rows, columns=cols) if dloops_rows else pd.DataFrame(columns=cols)
+    if dloops_cell_parts:
+        dloops_cell_arr = np.concatenate(dloops_cell_parts)
+        size_arr    = np.concatenate(dloops_parts["size"])
+        period_arr  = np.concatenate(dloops_parts["period"])
+        chr_arr     = np.concatenate(dloops_parts["chr"])
+        bin_arr     = np.concatenate(dloops_parts["bin"])
+        donor_arr   = np.concatenate(dloops_parts["type"])
+        tcreat_arr  = np.concatenate(dloops_parts["t_creation"])
+        trecomb_arr = np.concatenate(dloops_parts["t_recombination"])
+        tmicro_arr  = np.concatenate(dloops_parts["t_microhomology"])
+        ttodl_arr   = np.concatenate(dloops_parts["time_to_dloop"])
+
+        # "chr:bin" display/grouping key, vectorized: some sims carry tens of
+        # millions of D-loop rows, where a per-row f-string loop is measurably
+        # slower than numpy's C-level string concatenation.
+        bin_str_arr = np.char.add(np.char.add(chr_arr.astype("U"), ":"), bin_arr.astype("U"))
+        # -1 sentinel ("never recombined") -> None, matching the legacy per-row behaviour.
+        trecomb_list = np.where(trecomb_arr == -1, None, trecomb_arr).tolist()
+
+        df_dloops = pd.DataFrame({
+            "cell"              : dloops_cell_arr,
+            "size"              : size_arr,
+            "period"            : period_arr,
+            "bin"               : bin_str_arr.tolist(),
+            "donor"             : donor_arr.tolist(),
+            "t_creation"        : tcreat_arr,
+            "t_recombination"   : trecomb_list,
+            "t_microhomology"   : tmicro_arr,
+            "time_to_dloop"     : ttodl_arr,
+        })[cols]
+    else:
+        df_dloops = pd.DataFrame(columns=cols)
 
     # counts -> fractions
     norm = n_cells * (filament_size / 100.0)
@@ -536,10 +560,21 @@ def _save_and_plot(
      ecdf_dict,
      ) = totals
 
-    # Save dataframes
+    # Save dataframes. Gzipped: these are plain text and by far the largest files
+    # on disk for dloop-heavy sims (a permissive dloop_min_size/r_dloop corner can
+    # produce tens of millions of D-loop rows -- hundreds of MB uncompressed).
+    # compresslevel=1 keeps the extra aggregation time negligible (a few seconds
+    # even on the largest observed files) while still cutting size by 2.5-3x.
     df_stats = df_stats.transpose()
-    df_stats.to_csv(join(aggr_dir, f"{filament_name}_summary_stats.tsv"), sep="\t", index=True, header=True)
-    df_dloops.to_csv(join(aggr_dir, f"{filament_name}_dloops.tsv"), sep="\t", index=False, header=True)
+    _gzip_opts = {"method": "gzip", "compresslevel": 1}
+    df_stats.to_csv(
+        join(aggr_dir, f"{filament_name}_summary_stats.tsv.gz"),
+        sep="\t", index=True, header=True, compression=_gzip_opts,
+    )
+    df_dloops.to_csv(
+        join(aggr_dir, f"{filament_name}_dloops.tsv.gz"),
+        sep="\t", index=False, header=True, compression=_gzip_opts,
+    )
 
     # Save npz bundles
     for donor in donor_names:
@@ -559,13 +594,6 @@ def _save_and_plot(
         join(aggr_dir, f"{filament_name}_bins_aggr.npz"),
         contacts=aggr_bins_contacts,
         contacts_dloops_only=aggr_bins_contacts_dloops_only,
-    )
-
-    np.savez_compressed(
-        join(aggr_dir, f"{filament_name}_dloops_aggr.npz"),
-        sizes=dloops_sizes,
-        period=dloops_period,
-        bins=dloops_bins,
     )
 
     np.savez_compressed(
@@ -734,17 +762,17 @@ def _save_and_plot(
     if "4c_profiles" in plots_list:
         if verbose:
             print(f"[AGG] :: [INFO ] : Plotting 4C-like profiles", flush=True)
-            plot.plot_4c_profiles(
-                profiles_arr    =   aggr_4c_profiles,
-                intra_ratio_arr =   aggr_4c_intra_ratio,
-                hours           =   meta["step_4c_hour"],
-                bins            =   bins_names,
-                filament_name   =   filament_name,
-                n_cells         =   n_cells,
-                outdir          =   plots_dir,
-                plot_format     =   plot_format,
-                show_points     =   False,
-            )
+        plot.plot_4c_profiles(
+            profiles_arr    =   aggr_4c_profiles,
+            intra_ratio_arr =   aggr_4c_intra_ratio,
+            hours           =   meta["step_4c_hour"],
+            bins            =   bins_names,
+            filament_name   =   filament_name,
+            n_cells         =   n_cells,
+            outdir          =   plots_dir,
+            plot_format     =   plot_format,
+            show_points     =   False,
+        )
 
     # D-loops histograms
     plot.plot_period_histogram(

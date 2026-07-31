@@ -94,11 +94,13 @@ def load_filament(batch: Path, candidates: tuple[str, ...], *, donor: str,
     min_per_tp = (n_hours * 60.0) / n_tp  # timepoint -> minutes
 
     # ---- per-D-loop table (size, persistence) on the donor ----
-    dloops = pd.read_csv(_glob_one(agg, "*_dloops.tsv"), sep="\t")
+    # "*.tsv*" matches both the current gzipped output and pre-gzip legacy
+    # batches; pd.read_csv infers gzip from the ".gz" suffix automatically.
+    dloops = pd.read_csv(_glob_one(agg, "*_dloops.tsv*"), sep="\t")
     donor_dl = dloops[dloops["donor"] == donor]
 
     # ---- per-cell summary (D-loop load, recombination) ----
-    summ = pd.read_csv(_glob_one(agg, "*_summary_stats.tsv"), sep="\t", index_col=0)
+    summ = pd.read_csv(_glob_one(agg, "*_summary_stats.tsv*"), sep="\t", index_col=0)
     n_cells = summ.shape[1]
 
     def _row(name: str) -> pd.Series:

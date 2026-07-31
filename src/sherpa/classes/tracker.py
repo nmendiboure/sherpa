@@ -46,7 +46,8 @@ class Tracker(object):
         # Per-capture contact heatmaps.
         "bins_contacts_all",
         "bins_contacts_dloops",
-        # D-loop event records (kept dict-shaped: JSON export, sparse).
+        # D-loop event records (kept dict-shaped during the hot loop for O(1)
+        # uid lookup/mutation; exported columnar by save_dloops_npz, sparse).
         "dloops",
         "t_recombination",
         "recombination_donor",
@@ -516,14 +517,48 @@ class Tracker(object):
 
     def save_stats_json(self, path: str) -> None:
         """
-        Save summary + dloops to JSON (human readable, fast enough, no zlib).
+        Save the summary to JSON (human readable, fast enough, no zlib).
+        D-loop events are saved separately by `save_dloops_npz` -- for
+        dloop-heavy cells (permissive dloop_min_size/r_dloop corners can
+        produce tens of thousands of events per cell) a dict-of-dicts JSON
+        export repeats every field name per record and dwarfs the summary.
 
         - summary: already a dict with ints/floats/strings/inf/""
-        - dloops : dict[int -> dict] (ragged size)
         """
-        payload = {
-            "summary": self.summary,
-            "dloops": self.dloops,
-        }
+        payload = {"summary": self.summary}
         with open(path, "w", encoding="utf-8") as f:
             json.dump(payload, f, ensure_ascii=False)
+
+    # Columnar (struct-of-arrays) fields for one D-loop event record. Order is
+    # arbitrary but fixed, used only to drive dloops_to_arrays()'s loop.
+    _DLOOP_INT_FIELDS = (
+        "t_microhomology", "t_creation", "t_disruption", "t_recombination",
+        "time_to_dloop", "period", "size", "n_mismatches", "chr", "strand", "bin",
+    )
+
+    def dloops_to_arrays(self) -> dict[str, NDArray]:
+        """Columnar view of `self.dloops` (dict[uid -> dict], written during
+        the hot loop by Filament), ready for `np.savez_compressed`. Call after
+        `summarize()`, which resolves the `period == -1` "still active at cell
+        end" sentinel into a real value for every D-loop.
+
+        Same fields as the legacy JSON "dloops" export, just struct-of-arrays
+        instead of array-of-structs: no per-record repetition of the ~11 field
+        names, and it compresses like the rest of the numeric trajectories.
+        """
+        n = len(self.dloops)
+        arrays: dict[str, NDArray] = {
+            k: np.empty(n, dtype=np.int32) for k in self._DLOOP_INT_FIELDS
+        }
+        types = np.empty(n, dtype="U16")
+        for i, d in enumerate(self.dloops.values()):
+            for k in self._DLOOP_INT_FIELDS:
+                arrays[k][i] = d[k]
+            types[i] = d["type"]
+        arrays["type"] = types
+        return arrays
+
+    def save_dloops_npz(self, path: str) -> None:
+        """Save the D-loop event table in columnar form, gzip'd via
+        `np.savez_compressed` -- see `dloops_to_arrays`."""
+        np.savez_compressed(path, **self.dloops_to_arrays())
