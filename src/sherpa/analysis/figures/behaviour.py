@@ -63,7 +63,10 @@ def _matrix(D: Mapping, out: Path, *, kind: str, name: str, gamma: float = 0.5) 
     M = piv.reindex(index=targets, columns=params).to_numpy(float)
     trusted = imp.groupby("target")["trusted"].first().reindex(targets).to_numpy()
 
-    fig, ax, cax = new_figure(TEXT_WIDTH, 3.10, colorbar=True)
+    # cell height follows targets/params so a batch with fewer swept parameters doesn't
+    # get stretched into a thin ribbon
+    height = min(5.2, max(3.10, TEXT_WIDTH * len(targets) / len(params) + 1.05))
+    fig, ax, cax = new_figure(TEXT_WIDTH, height, colorbar=True)
     if kind == "rho":
         cap = float(np.nanmax(np.abs(M))) or 1.0
         im = ax.imshow(M, cmap="RdBu_r", vmin=-cap, vmax=cap, aspect="auto")
@@ -77,13 +80,17 @@ def _matrix(D: Mapping, out: Path, *, kind: str, name: str, gamma: float = 0.5) 
     ax.set_xticklabels([param_label(p) for p in params], rotation=90, fontsize=8)
     ax.set_yticks(range(len(targets)))
     ax.set_yticklabels([pretty_label(t) for t in targets], fontsize=8.5)
+    ax.set_xticks(np.arange(-0.5, len(params)), minor=True)
+    ax.set_yticks(np.arange(-0.5, len(targets)), minor=True)
+    ax.grid(which="minor", color=C["grid"], lw=0.6)
+    ax.tick_params(which="minor", length=0)
+    ax.tick_params(which="major", length=3, width=0.8, color="black")
     for i, ok in enumerate(trusted):
         if not bool(ok):
             ax.add_patch(plt.Rectangle((-0.5, i - 0.5), len(params), 1, fill=False,
                                        hatch="////", edgecolor="0.55", lw=0))
     for s in ax.spines.values():
-        s.set_visible(True); s.set_color("0.75")
-    ax.tick_params(length=0)
+        s.set_visible(True); s.set_color("black")
     colorbar(fig, im, ax, cax, label)
     return [save(fig, out / f"{name}.pdf")]
 

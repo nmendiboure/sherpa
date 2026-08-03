@@ -40,7 +40,7 @@ import pandas as pd
 #       log10(q90/q10), decoupled from the median), not the raw idr.
 #   (c) per_cell = prevalence x per_pos_cell -> never a target (product of the other two).
 # hom/het are kept ONLY where the homology contrast IS the question (recomb outcome, size,
-# load latency); elsewhere a single global representative stands for its cluster.
+# D-loop 1st passage); elsewhere a single global representative stands for its cluster.
 KEY_METRICS_FAMILIES = {
     # overall D-loop formation activity (prevalence)
     "D-LOOP ACTIVITY": [
@@ -68,10 +68,17 @@ KEY_METRICS_FAMILIES = {
     "D-LOOP PERSISTENCE": [
         "global__dloop__stay__event__median",
     ],
-    # latency from finding microhomology to forming the D-loop (larger = slower), hom vs het
-    "LOAD LATENCY": [
-        "hom__time__delta_creation-microhomology__event__median",
-        "het__time__delta_creation-microhomology__event__median",
+    # first-passage time to the first kon association on the homologous donor (larger =
+    # slower); hom only -- het has no single donor locus, see process_single_uid
+    "SC 1ST PASSAGE": [
+        "hom__dloop__time_association__cell__median",
+    ],
+    # first-passage time to an actual D-loop on that donor, from simulation start -- unlike
+    # the per-event delta this replaces, it does NOT hide the koff1/koff2 turnover spent on
+    # fragments that touched the donor and failed before the one that succeeded, hom vs het
+    "D-LOOP 1ST PASSAGE": [
+        "hom__dloop__time_1st_passage__cell__median",
+        "het__dloop__time_1st_passage__cell__median",
     ],
 }
 
@@ -99,7 +106,8 @@ def pretty_label(metric: str) -> str:
     tag = f" ({scope})" if scope in ("hom", "het") else ""
     fam = _METRIC_FAMILY.get(metric)
     if fam is not None:
-        return fam.capitalize() + tag
+        # plain .capitalize() would fold the SC acronym to 'Sc'
+        return re.sub(r"\bsc\b", "SC", fam.capitalize(), flags=re.IGNORECASE) + tag
     parts = str(metric).split("__")            # <scope>__<observable>__<quantity>__<cond>__<stat>
     if len(parts) >= 5:
         return f"{parts[1]} {parts[2].replace('_', ' ')} ({parts[4]}){tag}"
@@ -118,8 +126,9 @@ METRIC_UNITS = {
     "het__dloop__size__event__median":                    "nt",
     "het__dloop__size__event__idr_log":                   "$\\log_{10}$ fold q90/q10",
     "global__dloop__stay__event__median":                 "steps",
-    "hom__time__delta_creation-microhomology__event__median": "steps",
-    "het__time__delta_creation-microhomology__event__median": "steps",
+    "hom__dloop__time_association__cell__median":         "steps",
+    "hom__dloop__time_1st_passage__cell__median":         "steps",
+    "het__dloop__time_1st_passage__cell__median":         "steps",
 }
 
 
@@ -138,7 +147,7 @@ def axis_label(metric: str, *, dt_min: float | None = None) -> str:
     label = pretty_label(metric)
     if not unit:
         return label
-    # 'Load latency (het)' + 'min' reads as one parenthesis, not two
+    # 'D-loop 1st passage (het)' + 'min' reads as one parenthesis, not two
     return f"{label[:-1]}, {unit})" if label.endswith(")") else f"{label} ({unit})"
 
 
@@ -380,6 +389,29 @@ def process_single_uid(
         rec["het__dloop__cellpos_rate__raw__logit"]     = safe_logit(rec["het__dloop__cellpos_rate__raw__rate"], eps=eps_logit)
 
         rec["het__dloop__count__per_pos_cell__mean"]    = safe_div(n_het_count, n_het_pos_cells)
+
+    # ---------------- SC 1st passage (hom only): first kon/fragment association on the
+    # homologous donor(s) -- unconditional on ever reaching a stable D-loop, unlike
+    # time_microhomology below (which only exists for the fragment that already won).
+    # No het analogue: heterologous has no single target locus, so the genome-wide
+    # equivalent (t_1st_association) is dominated by abundance, not by kon/koff/jump.
+    assoc_arrs = [a for a in (row_or_empty(df_cell_stats, f"{d}_t_1st_association") for d in donors)
+                  if a.size == n_dloop_arr.size]
+    if assoc_arrs:
+        t_1st_assoc_hom = np.fmin.reduce(np.stack(assoc_arrs))
+        rec["hom__dloop__time_association__cell__median"] = safe_median(t_1st_assoc_hom)
+        rec["hom__dloop__time_association__cell__idr"]    = safe_idr(t_1st_assoc_hom)
+
+    # ---------------- D-loop 1st passage (hom + het): first D-loop on that donor, from sim
+    # start -- t_1st_hom/het_dloop_arr already read above for the recomb delta below; exposed
+    # directly here too so the elapsed time INCLUDES every failed fragment's turnover on the
+    # way, which the per-event delta_creation-microhomology (paired to the winner only) hides.
+    if t_1st_hom_dloop_arr.size == n_dloop_arr.size:
+        rec["hom__dloop__time_1st_passage__cell__median"] = safe_median(t_1st_hom_dloop_arr)
+        rec["hom__dloop__time_1st_passage__cell__idr"]    = safe_idr(t_1st_hom_dloop_arr)
+    if t_1st_het_dloop_arr.size == n_dloop_arr.size:
+        rec["het__dloop__time_1st_passage__cell__median"] = safe_median(t_1st_het_dloop_arr)
+        rec["het__dloop__time_1st_passage__cell__idr"]    = safe_idr(t_1st_het_dloop_arr)
 
     # ---------------- Cell-level hom/het fractions among D-loop-positive cells ----------------
     if "hom__dloop__n_pos_cells__raw__count" in rec:

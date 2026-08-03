@@ -71,7 +71,7 @@ PARAM_LABELS: dict[str, str] = {
     "koff1_clip_nt":        "$L_\\mathrm{clip}$",
     "kmer_spacing":         "$s_\\mathrm{kmer}$",
     # mobility
-    "r_jump1_max":          "$k_\\mathrm{jump1}^\\mathrm{max}$",
+    "r_jump1_max":          "$k_\\mathrm{jump1,max}$",
     "r_jump2":              "$k_\\mathrm{jump2}$",
     "tau_open":             "$\\tau_\\mathrm{open}$",
     # D-loop nucleation and reversal
