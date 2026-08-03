@@ -583,6 +583,13 @@ def _save_and_plot(
             arr=aggr_dlc_dict[donor]
         )
 
+    for donor in donor_names:
+        mat2d = aggr_crosslinked_dlc_dict[donor]
+        np.savez_compressed(
+            join(aggr_dir, f"{filament_name}_{donor}_dlc_crosslinked_aggr.npz"),
+            **{f"arr{xc}": mat2d[ii_xc] for ii_xc, xc in enumerate(crosslinkers)}
+        )
+
     np.savez_compressed(
         join(aggr_dir, f"{filament_name}_frac_bp_aggr.npz"),
         **{f"frac_bp_{d}": aggr_n_bp_homologous_dict[d] for d in donor_names},
@@ -632,11 +639,6 @@ def _save_and_plot(
                     outdir          = plots_dir,
                     plot_format     = plot_format,
                 )
-
-            np.savez_compressed(
-                join(aggr_dir, f"{filament_name}_{donor}_dlc_crosslinked_aggr.npz"),
-                **{f"arr{xc}": mat2d[ii_xc] for ii_xc, xc in enumerate(crosslinkers)}
-            )
 
     # ECDF plots: one global + one per donor
     if "ecdf" in plots_list:
