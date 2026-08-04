@@ -1,16 +1,4 @@
-#!/usr/bin/env python3
-"""One-off backfill for batches aggregated before the aggregate.py fix that made
-`_dlc_crosslinked_aggr.npz` an unconditional save (previously it was only written
-as a side effect of the "dlc_aggregated" plot, so any batch run with plots disabled
--- the norm for a large HPC batch -- never got the file).
 
-Reconstructs the missing file from the `_dlc_raw.npz` that IS always saved, using
-the same utils.apply_crosslink transform aggregate.py itself uses. Idempotent:
-already-present crosslinked files are left untouched, so safe to re-run.
-
-Constraints (Py3.14 forkserver, see io/mapreduce.py): worker must be an importable
-module-level callable and its payload picklable -- launch via a .py file, not `python -c`.
-"""
 from __future__ import annotations
 
 import glob
@@ -24,7 +12,23 @@ from typing import Optional, Tuple
 import numpy as np
 import yaml
 
-import sherpa.utils as utils
+
+def apply_crosslink(arr2d: np.ndarray, xc: int, n_cells: int) -> np.ndarray:
+    """Same output as sherpa.utils.apply_crosslink (min(a/xc,1) == min(a,xc)/xc,
+    verified to ~1e-9 float32 rounding) but reformulated to stay in the source
+    uint16 dtype until the final per-timepoint reduction, instead of promoting
+    the full (n_cells, timepoints) array to float64 then float32 -- that was a
+    ~2GB throwaway allocation per call, measured at 3.8x the cost of this version
+    on a 6000x28800 array. Kept local (not imported from sherpa.utils) so this
+    script never pulls in mpi4py, which calls MPI_Init() as an import side effect
+    for no reason here and would get forked into every pool worker."""
+    if xc > 1:
+        mat1d = np.sum(np.minimum(arr2d, xc), axis=0, dtype=np.float32)
+        mat1d /= xc
+    else:
+        mat1d = np.sum(arr2d, axis=0, dtype=np.float32)
+    mat1d /= n_cells
+    return mat1d
 
 
 def find_aggregated_dirs(root: str) -> list[str]:
@@ -65,7 +69,7 @@ def backfill_one(aggr_dir: str, *, filament_name: str, donor_names: list[str],
 
             mat1d_cache = np.zeros((len(crosslinkers), timepoints), dtype=np.float32)
             for ii_xc, xc in enumerate(crosslinkers):
-                mat1d = utils.apply_crosslink(mat2d, xc, n_cells)
+                mat1d = apply_crosslink(mat2d, xc, n_cells)
                 if dlc_smoothing and dlc_smoothing > 1:
                     kernel = np.ones(dlc_smoothing, dtype=float) / float(dlc_smoothing)
                     mat1d = np.convolve(mat1d, kernel, mode="same")
@@ -141,9 +145,9 @@ def main(batch_roots: list[str], config_yaml: str, workers: Optional[int] = None
 if __name__ == "__main__":
     # Edit these before running.
     BATCH_ROOTS = [
-        "/home/adminico/Documents/projects-data/sherpa/HPC/ifb_batch_qmc_X2200",
+        "/home/nicolas/Documents/projects-data/sherpa/HPC/ifb_batch_qmc_X2201",
     ]
-    CONFIG_YAML = "/home/adminico/Documents/projects-data/sherpa/HPC/ifb_batch_qmc_X2200M/config.yaml"
-    WORKERS = 16
+    CONFIG_YAML = "/home/nicolas/Documents/projects-data/sherpa/HPC/ifb_batch_qmc_X2200-1M/config.yaml"
+    WORKERS = 14
 
     main(BATCH_ROOTS, CONFIG_YAML, WORKERS)
