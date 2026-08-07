@@ -12,7 +12,7 @@ batches, and a batch it cannot read is refused rather than half-drawn.
 
     sherpa compare -o out/ -b .../X1100_merged -b .../X2100_merged -b .../X3100_merged --p_point 5
 
-Three questions, three tables, seven standalone figures in one flat folder (see figures.py):
+Three questions, three tables, eight standalone figures in one flat folder (see figures.py):
 
   PRECISION    the top p% of each batch's own ranking, per observable: centre and dispersion of
                its chi^2, in units of that observable's acceptance threshold so the four share
@@ -21,10 +21,16 @@ Three questions, three tables, seven standalone figures in one flat folder (see 
   YIELD        the share of each design that is acceptable -- the same convergence counted, and
                the part a shrinking best-of cannot show.
                -> acceptance_yield
-  CONSTRAINT   what is left of the ORIGINAL uncertainty (X0, the first batch's prior) per
-               parameter at each link, splitting what the modeller narrowed in the YAML from what
-               the data pinned inside a batch.
-               -> constraint_chain, prior_narrowing, constraint_by_acceptance_set
+  CONSTRAINT   what is left of the ORIGINAL uncertainty -- the REFERENCE DESIGN, i.e. the very
+               first batch's prior, before anything had been learned -- per parameter at each
+               link, splitting what the modeller narrowed in the YAML from what the data pinned
+               inside a batch. constraint_chain reads that second stage off the chi2_95%
+               acceptance cut; constraint_chain_top_p reads the SAME thing off each batch's own
+               top p% instead, because the acceptance cut's selectivity drifts as the campaign
+               narrows (1% of a wide first batch, 30%+ once later ones are already centred) and
+               can stop discriminating late in the chain -- see metrics.top_p_sample.
+               -> constraint_chain, constraint_chain_top_p, prior_narrowing,
+                  constraint_by_acceptance_set
 
 Layout, mirroring analysis/pipeline:
   config.py    every knob, with the reason it has its value; only --p_point reaches the CLI

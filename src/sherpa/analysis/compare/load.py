@@ -13,7 +13,6 @@ scored against the same experiment and the comparison is refused rather than dra
 from __future__ import annotations
 
 import json
-import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence
@@ -37,13 +36,12 @@ def log(level: str, tag: str, msg: str) -> None:
     print(f"[CMP] :: [{level:<5}] :: [{tag}] : {msg}", flush=True)
 
 
-def derive_label(path) -> str:
-    """A short display name for a batch directory. `in2p3_batch_qmc_X2100_merged` -> `X2100`,
-    because that is what the YAML chain calls it and what a caption has room for. Anything
-    without such a token keeps its directory name, so nothing is ever silently renamed."""
-    name = Path(path).expanduser().resolve().name
-    m = re.search(r"(?<![A-Za-z0-9])([A-Z]\d{2,5})(?![A-Za-z0-9])", name)
-    return m.group(1) if m else name
+def chain_labels(n: int) -> List[str]:
+    """The default display names: B1, B2, ..., Bn, in chain order (the order batches are given on
+    the command line). Plain and total: every batch gets one, whatever its directory is called,
+    and two batches can never collide onto the same label the way guessing a code out of the
+    directory name could. Pass --labels to use real names (X1, X2, ... or anything else) instead."""
+    return [f"B{i}" for i in range(1, int(n) + 1)]
 
 
 @dataclass
@@ -147,7 +145,7 @@ def load_batch(batch_dir, cfg) -> BatchView:
     scored = set(scores["uid"])
     dropped = len(design) - int(design["uid"].isin(scored).sum())
     if dropped:
-        log("WARN", derive_label(batch_dir), f"{dropped} design row(s) without scores -> dropped")
+        log("WARN", batch_dir.name, f"{dropped} design row(s) without scores -> dropped")
     design = design[design["uid"].isin(scored)].reset_index(drop=True)
 
     # The accepted tables carry only the parameters that VARY in their own batch, so a parameter
@@ -161,7 +159,7 @@ def load_batch(batch_dir, cfg) -> BatchView:
         accepted[tag] = acc.merge(design, on="uid", how="inner")
 
     return BatchView(
-        label=derive_label(batch_dir),          # overridden by --labels in load_all
+        label=batch_dir.name,                   # placeholder; load_all assigns the real B1..Bn
         path=batch_dir, analysis=analysis, donor=donor, design=design, scores=scores,
         thresholds=_thresholds(manifest), accepted=accepted,
         changing=list(utils.detect_changing_params(design)),
@@ -172,14 +170,23 @@ def load_batch(batch_dir, cfg) -> BatchView:
 
 
 def load_all(cfg) -> List[BatchView]:
-    """Every batch, in the order given on the command line -- which IS the chain order (X1 then
-    X2 then X3), because every figure reads left to right as "what the previous batch taught us"."""
+    """Every batch, in the order given on the command line -- which IS the chain order (batch 1
+    then batch 2 then batch 3 ...), because every figure reads left to right as "what the previous
+    batch taught us".
+
+    Labelled B1, B2, ..., Bn by that same order unless --labels overrides it: a label guessed out
+    of the directory name works for as long as every directory happens to carry one and no two
+    collide, and silently stops working the day a batch does not fit the pattern -- B1..Bn always
+    works, for any number of batches, whatever they are called on disk."""
     views = [load_batch(b, cfg) for b in cfg.batch_dirs]
     if cfg.labels:
         if len(cfg.labels) != len(views):
             raise ValueError(f"--labels has {len(cfg.labels)} entries for {len(views)} batches")
         for v, lab in zip(views, cfg.labels):
             v.label = str(lab)
+    else:
+        for v, lab in zip(views, chain_labels(len(views))):
+            v.label = lab
     if len({v.label for v in views}) != len(views):
         raise ValueError(f"batch labels are not unique: {[v.label for v in views]}; pass --labels")
     _check_comparable(views)

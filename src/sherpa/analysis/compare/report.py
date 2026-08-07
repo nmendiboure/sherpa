@@ -47,16 +47,10 @@ def run(cfg) -> Dict:
     top_joint = M.top_p_table(views, [M.JOINT], cfg.p_point) \
         if all(f"d_{M.JOINT}" in v.scores.columns for v in views) else pd.DataFrame()
 
-    # The headline parameters for pinned_evolution: most constrained by the LAST batch's
-    # posterior, restricted to what STILL VARIES there. Without that restriction the top of
-    # `params` is whichever parameter the YAML happened to freeze -- a frozen value has zero
-    # entropy and tops the ranking for a reason that has nothing to do with the data. Capped at 6:
-    # enough to cover most of a typical varying set without silently drawing every one of them.
+    # The last batch's posterior link, read again below for the headline: how much of the
+    # reference design's uncertainty is left once the chain's last data has spoken.
     last = views[-1].label
     last_post = chain[(chain["batch"] == last) & (chain["stage"] == "posterior")]
-    headline_params = (last_post[last_post["param"].isin(views[-1].changing)]
-                       .dropna(subset=["removed"])
-                       .sort_values("removed", ascending=False)["param"].head(6).tolist())
 
     # The SAME constraint chain, but with the second stage re-measured at FIXED selectivity (the
     # batch's own top p%) rather than the chi2_95% acceptance line. The two are not redundant: the
@@ -91,7 +85,7 @@ def run(cfg) -> Dict:
                                         ignore_index=True), out / "entropy_by_set.tsv"))
 
     # --- figures --------------------------------------------------------------
-    # Seven standalone files in one folder, in reading order. No sheet, no panel letters: the
+    # Eight standalone files in one folder, in reading order. No sheet, no panel letters: the
     # composition is done by hand, in the manuscript.
     made: List[Path] = []
     made += F.chi2_top_p_swarm(views, channels, cfg, out)
@@ -105,12 +99,12 @@ def run(cfg) -> Dict:
         made += F.constraint_chain(views, chain_top_p, params, out,
                                    name="constraint_chain_top_p", posterior_stage=p_label,
                                    posterior_legend=p_label)
-    for p in headline_params:
-        made += F.pinned_evolution(views, p, cfg, out)
 
     # The headline, next to the run that produced it: the two numbers the whole module exists to
     # give, so they can be quoted without re-reading a TSV -- how much closer to the data the
-    # best p% got, and how much of X0's uncertainty the chain has removed by its last posterior.
+    # best p% got, and how much of the reference design's uncertainty the chain has removed by
+    # its last posterior. The reference design is views[0] -- the first batch given on the
+    # command line, i.e. reference_batch below.
     end = last_post
     headline = {
         "median_chi2_over_threshold": {
@@ -120,7 +114,7 @@ def run(cfg) -> Dict:
         "frac_accepted_all_observables": {
             v.label: float(acc[(acc["batch"] == v.label) & (acc["set"] == M.JOINT)]
                            ["frac_accept"].iloc[0]) for v in views} if len(channels) > 1 else {},
-        "uncertainty_removed_from_X0": {
+        "uncertainty_removed_from_reference": {
             "at": f"{last} posterior ({cfg.posterior_set})",
             "mean_over_params": float(end["removed"].mean(skipna=True)) if len(end) else None,
             "per_param": {str(r.param): (None if pd.isna(r.removed) else float(r.removed))
@@ -134,7 +128,7 @@ def run(cfg) -> Dict:
         "n_bins": int(cfg.n_bins), "n_entropy_null": int(cfg.n_entropy_null),
         "swarm_max_points": int(cfg.swarm_max_points),   # the swarms sub-sample; no statistic does
         "seed": int(cfg.seed), "donor": views[0].donor, "channels": channels,
-        "reference_batch_X0": views[0].label, "pinned_evolution_params": headline_params,
+        "reference_batch": views[0].label,
         "batches": [{"label": v.label, "path": str(v.path), "n_sims": v.n_sims,
                      "n_cells": v.n_cells} for v in views],
         "tables": written,

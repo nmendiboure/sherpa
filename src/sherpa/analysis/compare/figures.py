@@ -1,6 +1,6 @@
 """The cross-batch figures. NO maths: every drawer receives the tidy tables metrics.py built.
 
-Seven figures, each a STANDALONE file at its own size, each answering one question, all in one
+Eight figures, each a STANDALONE file at its own size, each answering one question, all in one
 folder. No composed sheet and no panel letters: the arrangement is done by hand afterwards, so a
 figure that knows where it sits is a figure that goes stale the first time the layout changes.
 The same rule as analysis/figures -- one figure, one file, and the file name says what is in it.
@@ -12,12 +12,16 @@ methods note is a figure with two readers in mind and serves neither.
 
     chi2_top_p_swarm                the top-p% chi^2 per observable and batch, one axis
     acceptance_yield                the share of each design that is acceptable
-    constraint_chain                what is left of X0's uncertainty, per parameter and link
+    constraint_chain                what is left of the reference design's uncertainty (the
+                                    first batch's own prior), per parameter and link, the
+                                    second stage read off the chi2_95% acceptance cut
+    constraint_chain_top_p          the SAME figure, the second stage read off each batch's own
+                                    top p% instead -- a fixed-selectivity reading that does not
+                                    drift the way the acceptance cut does as a design narrows
     joint_chi2_top_p                the same top-p%, on the summed chi^2 over all four
     chi2_distribution_full_design   the whole design, not its best p%
     prior_narrowing                 the ranges the YAML chain actually drew from
     constraint_by_acceptance_set    which observable carries each parameter's constraint
-    pinned_evolution_<param>        one parameter's ABC posterior, batch after batch, native units
 
 Colour is the OBSERVABLE and nothing else -- DLC blue, DLE vermillion, 4C 2h green, 4C 4h pink,
 exactly as in the single-batch figures -- and the batch is how dark that colour is, palest first.
@@ -38,7 +42,7 @@ import pandas as pd
 from sherpa.analysis.compare.load import JOINT
 from sherpa.analysis.compare.metrics import top_p_values
 from sherpa.analysis.figures.style import (C, TEXT_WIDTH, channel_colour, new_figure, param_label,
-                                           save, series_shades, set_label, shade, slug, tidy)
+                                           save, series_shades, set_label, shade, tidy)
 
 
 def _shades(views) -> List[float]:
@@ -276,16 +280,19 @@ def acceptance_yield(views, channels: Sequence[str], acc: pd.DataFrame, out: Pat
 def constraint_chain(views, chain: pd.DataFrame, params: Sequence[str], out: Path, *,
                      name: str = "constraint_chain", posterior_stage: str = "posterior",
                      posterior_legend: str = "posterior") -> List[Path]:
-    """Per parameter, per batch: a segment from what the batch's PRIOR still covers of X0's
-    uncertainty (open marker) down to what its second stage leaves (filled marker).
+    """Per parameter, per batch: a segment from what the batch's PRIOR still covers of the
+    REFERENCE design's uncertainty (open marker) down to what its second stage leaves (filled
+    marker). The reference design is simply the first batch given on the command line -- the one
+    nothing had yet been learned from, labelled `views[0].label` (B1 by default) -- and it is the
+    fixed yardstick every later batch, prior and posterior alike, is measured against.
 
     The two ends are two different mechanisms and the figure refuses to merge them. The open end
     moving left from one batch to the next is the modeller narrowing the YAML -- a parameter
     frozen to a single value lands on 0 because the chain decided so. The LENGTH of a segment is
     what the second stage removed on top of that, inside that batch.
 
-    The axis is entropy relative to X0's own design AT THE SAME SAMPLE SIZE, so 1.0 is "as free
-    as before anything was learned" for every parameter whatever its grid, and the arithmetic
+    The axis is entropy relative to the reference design AT THE SAME SAMPLE SIZE, so 1.0 is "as
+    free as before anything was learned" for every parameter whatever its grid, and the arithmetic
     that makes a small sample look constrained purely because it is small is divided out.
 
     By default the second stage is the batch's chi2_95%-accepted set (`entropy_chain`'s default).
@@ -338,7 +345,7 @@ def constraint_chain(views, chain: pd.DataFrame, params: Sequence[str], out: Pat
     ax.set_ylim(len(params) - 0.5, -0.5)
     ax.set_xlim(-0.04, 1.10)
     ax.set_xticks([0.0, 0.25, 0.5, 0.75, 1.0])
-    ax.set_xlabel("uncertainty left, relative to X0", fontsize=8.5)
+    ax.set_xlabel(f"uncertainty left, relative to {views[0].label}'s prior", fontsize=8.5)
     ax.spines["left"].set_visible(False)
     ax.tick_params(axis="y", length=0)
     marks = ax.legend(handles=[plt.Line2D([], [], ls="none", marker="o", mfc="white", mec=base,
@@ -447,58 +454,3 @@ def constraint_by_acceptance_set(views, chains: Dict[str, pd.DataFrame], params:
         ax.tick_params(axis="y", length=0)
     fig.supxlabel("uncertainty removed by the data inside the batch", fontsize=8.5)
     return [save(fig, Path(out) / "constraint_by_acceptance_set.pdf")]
-
-
-# --------------------------------------------------------------------------- #
-# one parameter, every batch, native units
-# --------------------------------------------------------------------------- #
-
-def pinned_evolution(views, param: str, cfg, out: Path) -> List[Path]:
-    """One parameter's ABC posterior, batch after batch, on ITS OWN axis (native units, log where
-    it was sampled in log) -- the single-batch pinned_<param>.pdf extended across the chain.
-
-    constraint_chain answers "how much narrower" in the abstract, on a shared entropy scale built
-    for comparing every parameter at once; this answers the same question for ONE parameter in the
-    units a reader actually recognises, which is what makes a claimed convergence checkable by eye
-    instead of taken on the abstract axis's word -- and what shows a batch that only widened its
-    net (r_jump1_max, the campaign re-opening a boundary) rather than narrowed it.
-
-    The grey band is the UNION of every batch's own design range for this parameter, not X0's
-    alone: a later batch can and did explore past the first one's edge, and clipping to X0 would
-    hide exactly that. Posteriors are drawn as outlines, not filled bars -- three overlapping
-    fills would read as one muddy blob; three outlines, palest first, read as a sequence.
-    """
-    import sherpa.utils as utils
-    logp = set(getattr(utils, "LOG_PARAMS", set()))
-    use_log = param in logp
-    vals_all = np.concatenate([v.design[param].to_numpy(float) for v in views
-                               if param in v.design.columns])
-    lo, hi = float(vals_all.min()), float(vals_all.max())
-    if hi <= lo:
-        return []                           # frozen in every batch: no range to draw
-    bins = (np.logspace(np.log10(lo), np.log10(hi), 21) if use_log
-           else np.linspace(lo, hi, 21))
-    shades = _shades(views)
-    fig, ax, _ = new_figure(3.30, 2.55)
-    ax.axvspan(lo, hi, color=C["muted"], alpha=0.30, zorder=0)
-    ax.plot([], [], color=C["muted"], lw=6, alpha=0.5, label="tested, every batch")
-    drawn = False
-    for bi, v in enumerate(views):
-        acc = v.accepted.get(cfg.posterior_set)
-        if acc is None or param not in acc.columns or not len(acc):
-            continue
-        pv = acc[param].to_numpy(float)
-        h, edges = np.histogram(pv, bins=bins, weights=np.full(pv.size, 1.0 / pv.size))
-        ax.stairs(h, edges, color=shade(C["abc"], shades[bi]), lw=1.7, baseline=None,
-                  zorder=3 + bi, label=v.label)
-        drawn = True
-    if not drawn:
-        return []
-    if use_log:
-        ax.set_xscale("log")
-    ax.set_xlabel(param_label(param), fontsize=9)
-    ax.set_ylabel("share of accepted $\\theta$", fontsize=9)
-    ax.tick_params(labelsize=8)
-    ax.legend(loc="upper left", fontsize=8, handlelength=1.4)
-    tidy(ax, grid_axis="y")
-    return [save(fig, Path(out) / f"pinned_evolution_{slug(param)}.pdf")]
