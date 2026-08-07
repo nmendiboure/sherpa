@@ -7,10 +7,11 @@
   acceptance_table  YIELD. What share of each design a batch converts into acceptable theta, per
                     observable and for the conjunction of all of them. A design that has moved
                     into the right region spends fewer simulations to find one.
-  entropy_chain     CONSTRAINT. How much of the ORIGINAL uncertainty (the prior of the first
-                    batch, X0) is left, per parameter, at each link of the chain -- separately for
-                    what the modeller narrowed by hand between batches (the prior) and what the
-                    data pinned inside a batch (the posterior).
+  entropy_chain     CONSTRAINT. How much of the ORIGINAL uncertainty -- the reference design,
+                    i.e. the prior of the very first batch -- is left, per parameter, at each
+                    link of the chain -- separately for what the modeller narrowed by hand
+                    between batches (the prior) and what the data pinned inside a batch (the
+                    posterior).
 
 Everything is measured on ONE frame shared by every batch. The chi^2 already are (the score
 depends on the experiment alone), which is what makes the first two tables legitimate; the
@@ -231,20 +232,23 @@ def entropy_chain(views: Sequence[BatchView], cfg, *, params: Optional[Sequence[
 
       prior      the theta the batch actually RAN (completed_datasets.tsv). Between batches this
                  is what the modeller narrowed by hand in the YAML, so `remaining` here is how
-                 much of X0's range the design still covers -- a parameter frozen to one value in
-                 X2 lands at 0 because the chain decided it, not because the data did.
+                 much of the reference design's range the design still covers -- a parameter
+                 frozen to one value in a later batch lands at 0 because the chain decided it,
+                 not because the data did.
       posterior  by default, the accepted set inside that batch (accepted_<set>_<donor>.tsv).
                  `remaining` here is what the DATA removed on top of the prior, at that link.
                  Pass `posterior_sample` (see `top_p_sample`) to measure this link at a different,
                  constant selectivity instead of the batch-drifting acceptance threshold; give it
                  a `posterior_label` so the two are not read as the same statistic.
 
-    `remaining` = H(sample) / H(same n drawn from X0's design), on the shared frame. 1 = as free
-    as the original design was at this sample size, 0 = pinned to one bin of it. `removed` is
-    1 - remaining, clipped at 0: a sample MORE spread than the null is noise, not anti-evidence.
+    `remaining` = H(sample) / H(same n drawn from the reference design), on the shared frame. 1 =
+    as free as the original design was at this sample size, 0 = pinned to one bin of it.
+    `removed` is 1 - remaining, clipped at 0: a sample MORE spread than the null is noise, not
+    anti-evidence.
 
-    X0 is the prior of the FIRST batch given on the command line: the design nothing had yet been
-    learned from, and the reference the whole chain is read against. Its own prior row is 1 by
+    The REFERENCE DESIGN is simply `views[0]`: the prior of the FIRST batch given on the command
+    line, labelled B1 unless --labels overrides it -- the design nothing had yet been learned
+    from, and the fixed yardstick the whole chain is read against. Its own prior row is 1 by
     construction, and it is written out so the figure has that reference line rather than
     assuming it.
     """
