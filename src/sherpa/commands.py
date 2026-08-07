@@ -216,6 +216,8 @@ def create_dataset(
         oversample_factor: Optional[float] = 3.0,
         cursor_start: int = 0,
         stride: Optional[int] = None,
+        part_id: int = 0,
+        n_parts: int = 1,
 ) -> tuple[list[dict], Optional[dict]]:
     """
     Create a list of datasets (simulation parameter sets) using one of three modes.
@@ -239,6 +241,16 @@ def create_dataset(
     `df_existing_params` excludes UIDs from *any* origin (different yaml, other
     runs, manual grid). It is orthogonal to cursor_start.
 
+    Factorial partitioning
+    ----------------------
+    A full factorial grid is a fixed, finite list -- there is nothing to draw and
+    no stream to advance. To spread it over several nodes it is enough to cut it
+    into `n_parts` interleaved slices: part p keeps the retained points of rank
+    p, p + n_parts, p + 2*n_parts, ... Each part enumerates the same grid in the
+    same order, so the union of the parts is exactly the full design, with no
+    overlap and no coordination between jobs. This is the factorial counterpart
+    of QMC sharding, minus the stride/cursor bookkeeping.
+
     Returns
     -------
     (list_datasets, qmc_meta)
@@ -256,6 +268,11 @@ def create_dataset(
             raise ValueError(f"Mode '{mode}' requires max_n_comb to be set.")
         if max_n_comb <= 0:
             raise ValueError(f"max_n_comb must be > 0 in mode '{mode}' (got {max_n_comb}).")
+
+    if n_parts < 1 or part_id < 0 or part_id >= n_parts:
+        raise ValueError(f"Invalid part config: part_id={part_id}, n_parts={n_parts}")
+    if n_parts > 1 and mode != "factorial":
+        raise ValueError(f"Partitioning (n_parts > 1) is only supported in factorial mode (got '{mode}').")
 
     list_datasets: list[dict] = []
     params = data["parameters"]
@@ -356,7 +373,12 @@ def create_dataset(
             )
 
         print("[CMD] :: [INFO ] : Using full factorial grid (no space reduction)")
-        n_added = 0
+        if n_parts > 1:
+            print(f"[CMD] :: [INFO ] : Part {part_id}/{n_parts - 1} "
+                  f"(round-robin slice of the retained grid)")
+
+        n_retained = 0   # index in the full retained grid (identical in every part)
+        n_added    = 0   # kept by THIS part
         for combo in itertools.product(*param_values):
             new_params = fixed_params.copy()
             new_params.update(dict(zip(param_keys, combo)))
@@ -369,12 +391,29 @@ def create_dataset(
                 continue
 
             set_of_uid.add(uid)
+
+            # Round-robin partition: part p keeps the retained points whose rank
+            # is congruent to p mod n_parts. Every part enumerates the same grid
+            # in the same order with the same exclusion set, so the parts are a
+            # disjoint cover of the retained grid -- no overlap, nothing lost.
+            # Interleaving (rather than contiguous blocks) keeps the parts
+            # balanced in wall-time when the cost depends on a parameter that
+            # varies slowly along the itertools.product order.
+            keep = (n_retained % n_parts) == part_id
+            n_retained += 1
+            if not keep:
+                continue
+
             new_data = data.copy()
             new_data["parameters"] = new_params
             list_datasets.append(new_data)
             n_added += 1
 
-        print(f"[CMD] :: [INFO ] : {n_added} factorial datasets retained (after exclusion)")
+        if n_parts > 1:
+            print(f"[CMD] :: [INFO ] : {n_added}/{n_retained} factorial datasets "
+                  f"retained for part {part_id} (after exclusion)")
+        else:
+            print(f"[CMD] :: [INFO ] : {n_added} factorial datasets retained (after exclusion)")
         return list_datasets, None
 
     # ------------------------------------------------------------------
@@ -905,6 +944,7 @@ class Run(AbstractCommand):
         [-E DATAFRAME...] [-m MODE]
         [-N NAME] [-P ON] [--keep-traj] [-T TMPDIR]
         [-c CURSOR] [--shard-id ID] [--n-shards K] [--stride S]
+        [--part-id P] [--n-parts M]
 
 
     Arguments:
@@ -972,6 +1012,15 @@ class Run(AbstractCommand):
                                                 Defaults to next_pow2(budget * 3). All shards of a study MUST
                                                 share the same stride for the union to be a clean Sobol prefix. [default: None]
 
+        --part-id P                             Factorial only. Index of this part (0-based). The full grid is cut
+                                                into --n-parts interleaved slices and this job runs slice P.
+                                                [default: 0]
+
+        --n-parts M                             Factorial only. Number of parts the grid is split into (one job /
+                                                node each). The union of the M parts is exactly the full factorial
+                                                design: no overlap, nothing lost, no cursor to carry over.
+                                                [default: 1]
+
     """
 
     def execute(self):
@@ -1014,15 +1063,23 @@ class Run(AbstractCommand):
         shard_id         = _opt_int("--shard-id", 0)
         n_shards         = _opt_int("--n-shards", 1)
         stride_cli       = _opt_int("--stride", None)
+        part_id          = _opt_int("--part-id", 0)
+        n_parts          = _opt_int("--n-parts", 1)
 
         if n_shards < 1 or shard_id < 0 or shard_id >= n_shards:
             raise ValueError(f"Invalid shard config: --shard-id={shard_id}, --n-shards={n_shards}")
+
+        if n_parts < 1 or part_id < 0 or part_id >= n_parts:
+            raise ValueError(f"Invalid part config: --part-id={part_id}, --n-parts={n_parts}")
 
         if cursor_start_cli < 0:
             raise ValueError(f"--cursor-start must be >= 0 (got {cursor_start_cli})")
 
         if mode != "qmc" and (cursor_start_cli != 0 or n_shards > 1 or stride_cli is not None):
             raise ValueError("--cursor-start / --shard-id / --n-shards / --stride are only valid with -m qmc.")
+
+        if mode != "factorial" and (part_id != 0 or n_parts > 1):
+            raise ValueError("--part-id / --n-parts are only valid with -m factorial.")
 
         # Effective stride and cursor_start. cursor_start_cli acts as a chunk
         # offset (e.g. across successive 8-shard submissions); shard_id * stride
@@ -1070,6 +1127,8 @@ class Run(AbstractCommand):
                 df_existing_params=existing_df,
                 cursor_start=cursor_start,
                 stride=stride_effective,
+                part_id=part_id,
+                n_parts=n_parts,
             )
 
             if mode == "qmc" and qmc_meta is not None:
