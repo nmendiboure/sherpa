@@ -239,12 +239,14 @@ def detect_changing_params(df_params: pd.DataFrame) -> Dict[str, List[float]]:
 # ----------------------------------------------------------------------------
 # Sliding-cursor QMC studies are laid out as
 #   <batch_root>/shard_<k>/{parameters_space.tsv, completed_datasets.tsv, <uid>.tar.gz}
+# and multi-node factorial studies (--n-parts) as
+#   <batch_root>/part_<k>/{...}
 # while a plain HPC run keeps everything flat in the batch root:
 #   <batch_root>/{parameters_space.tsv, <uid>.tar.gz}
 # The helpers below auto-detect the nesting depth so a single merge works for
 # both, and record the layout (shard / hpc) as provenance.
 
-_SHARD_RE = re.compile(r'^shard[_-]?\d+$', re.IGNORECASE)
+_SHARD_RE = re.compile(r'^(?:shard|part)[_-]?\d+$', re.IGNORECASE)
 _ARCHIVE_SUFFIXES = (".tar.gz", ".tgz", ".tar")
 
 
