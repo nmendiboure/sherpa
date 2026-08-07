@@ -4,62 +4,60 @@ parameters:
   # --- Time discretization ----------------------------------------------
   # n_timepoints is derived from (n_hours, dt) by TimeGrid.
   n_hours: 8
-  dt: 2                   # seconds
+  dt: 1                   # seconds
   capture_every_min: 2    # recording stride (min)
 
   # --- Kinetic rates ----------------------------------------------------
-  # Per-step Bernoulli: p = 1 - exp(-r * dt / 60). Calibration warning at
-  # mu = r * dt / 60 >= 0.1 (biased) or >= 0.5 (severe).
-  r_on:      0.2
-  r_off1:    0.6
-  r_dloop:   0.4
-  r_off2:    0.10
-  r_dext:    0.15
 
-  r_elong:    60
+  r_on: 1.2
+  r_off1: 0.7
+  r_dloop:   0.2
+
+  r_off2:    0.01
+  r_dext:    0.2
+  r_elong:    300
 
   # --- Size / mismatch stability factors --------------------------------
   koff1_adj:  0.7
-  koff1_clip_nt: 21
-  koff2_l_min: 70
-  koff2_hill_n: 4
-  reject_stringency_S: 1.7
+  koff1_clip_nt: 18
+  mm_gap_rad51: 4
+  dloop_min_size: 18
+
+  # For D-loop stability :
+  joint_l_min: 80
+  joint_hill_n: 4
+  reject_stringency_S: 1.4
 
   # --- Filament cis/trans telegraph -------------------------------------
-  # Two-state: cis = within +/- half the window around the DSB, trans =
-  # everything else. Dwell times measured by Liu 2023 (NSMB) on tagged Rad51:
-  # extended state tau ~ 18 min, compact state tau_0 ~ 100 s. Their RATIO sets
-  # the cis time fraction, their SUM the switching speed. That fraction is an
-  # OUTPUT to score against the measured cis contact fraction, never an input.
-  # Both rates are free; Liu is only the prior.
-  r_jump1: 0.5            # 1/min, leave the cis window for ANY bin of the genome
-  r_jump2: 0.0556         # 1/min, return to a bin of the cis window, from anywhere
 
-  # --- Rad51 filament onset (gamma, min) ---------------------------------
-  # galactose -> search-competent filament, folding the HO cut (~12 min,
-  # Hicks 2011 PNAS), signalling, MRX, resection of the modelled tract and
-  # Rad51 coating (~60 min post-cut, Miyazaki 2004 EMBO J). Nothing exists
-  # before it: no filament, hence no contact, cis included.
-  # The mean is an INFERENCE (coating the whole tract lags the first focus,
-  # which the ChIP/IF anchors bracket at 30-72 min); the sd is UNMEASURED.
-  t_rad51_onset_avg: 90
-  t_rad51_onset_sd:  30
+  r_jump1_max: [
+    0.001, 0.0015, 0.002, 0.003, 0.004, 0.0055, 0.0075, 0.010, 0.014, 0.019, 0.026,
+    0.036, 0.050, 0.068, 0.093, 0.127, 0.174, 0.238, 0.325, 0.445, 0.610, 0.835, 1.20
+  ]
+
+  r_jump2: [
+    0.001, 0.0015, 0.002, 0.003, 0.004, 0.0055, 0.0075, 0.010, 0.014, 0.019, 0.026,
+    0.036, 0.050, 0.068, 0.093, 0.127, 0.174, 0.238, 0.325, 0.445, 0.610, 0.835, 1.20
+  ]
+
+  tau_open:    180
+
+  # --- HO cut -> filament onset (min) -------------------------------------
+  t_cut_tau: 22
+  r_resec:   65
 
   # --- Other -------------------------------------------------------------
-  cis_window: 100000      # +/- 50 kb around the DSB
   hic_epsilon: 0.01
   kmer_spacing: 1
-  mm_gap_rad51: 5
-  n_cells: 10_000
-  dloop_min_size: 30
   dloop_mean_spacing: 200
+  n_cells: 4000
   reset_sc_level: 1
   seed_zero: 1999
 
 plots:
   format: pdf
   traj:
-    n: 5
+    n: 0
     list:
       - n_bp_genome_wide
       - mobility
@@ -69,7 +67,7 @@ plots:
       - bins_contacts_cell
 
   aggr:
-    crosslinkers            : [100, 250, 400, 500, 600, 750]
+    crosslinkers            : [500]
     dlc_smoothing           : 1
     step_4c_hour            : [2, 4, 6, 8]
     step_4c_smoothing       : 4
@@ -93,14 +91,8 @@ filament:
   dsb_pos: 5:116167
 
 donors:
-  - name: L200
-    chr: 5
-    strand: 0
-    start: 33026
-    end: 33225
-
-  - name: LYS2
-    chr: 2
+  - name  : LYS2
+    chr   : 2
     strand: 1
-    start: 339258
-    end: 341327
+    start : 339258
+    end   : 341327

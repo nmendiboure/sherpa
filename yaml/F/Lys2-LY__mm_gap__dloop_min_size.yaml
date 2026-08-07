@@ -8,59 +8,50 @@ parameters:
   capture_every_min: 2    # recording stride (min)
 
   # --- Kinetic rates ----------------------------------------------------
-  r_on:   [
-    0.001, 0.002, 0.003, 0.004, 0.005, 0.006, 0.007, 0.008, 0.009,
-    0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09,
-    0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9,
-    1.0, 1.2, 1.5, 1.7, 2.0, 2.5, 3.0, 4.0
-  ]
 
-  r_off1:    [
-    0.001, 0.002, 0.003, 0.004, 0.005, 0.006, 0.007, 0.008, 0.009,
-    0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09,
-    0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9,
-    1.0, 1.2, 1.5, 1.7, 2.0, 2.5, 3.0, 4.0
-  ]
+  r_on: 1.2
+  r_off1: 0.7
+  r_dloop:   0.2
 
-  r_dloop: 0.4
-  r_off2: 0.10
-  r_dext: 0.14
-  r_elong: 200
+  r_off2:    0.01
+  r_dext:    0.2
+  r_elong:    300
 
   # --- Size / mismatch stability factors --------------------------------
-  # For SC stability :
-  koff1_adj: 0.7
-  koff1_clip_nt: 24
-  mm_gap_rad51: 5
-  dloop_min_size: 30
+  koff1_adj:  0.7
+  koff1_clip_nt: 18
+  mm_gap_rad51:
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+  dloop_min_size:
+    [11, 12, 13, 14, 15, 17, 19, 21, 24, 27, 31, 36, 42, 49, 58, 80, 110, 177, 240]
 
-  joint_l_min: 70
+  # For D-loop stability :
+  joint_l_min: 80
   joint_hill_n: 4
   reject_stringency_S: 1.4
 
   # --- Filament cis/trans telegraph -------------------------------------
 
-  r_jump1_max: 0.2
-  r_jump2: 0.06
-  tau_open: 180
+  r_jump1_max: 0.16
+  r_jump2: 0.05
+  tau_open:  180
 
   # --- HO cut -> filament onset (min) -------------------------------------
   t_cut_tau: 22
-  r_resec: 65
+  r_resec:   65
 
   # --- Other -------------------------------------------------------------
-  cis_window: 100000
   hic_epsilon: 0.01
   kmer_spacing: 1
   dloop_mean_spacing: 200
-  n_cells: 5000
+  n_cells: 4000
   reset_sc_level: 1
   seed_zero: 1999
 
 plots:
   format: pdf
   traj:
-    n: 5
+    n: 0
     list:
       - n_bp_genome_wide
       - mobility
@@ -70,12 +61,12 @@ plots:
       - bins_contacts_cell
 
   aggr:
-    crosslinkers: [ 500 ]
-    dlc_smoothing: 1
-    step_4c_hour: [ 2, 4, 6, 8 ]
-    step_4c_smoothing: 4
-    convolution_4c: 4
-    bin_size_4c: 1_000
+    crosslinkers            : [500]
+    dlc_smoothing           : 1
+    step_4c_hour            : [2, 4, 6, 8]
+    step_4c_smoothing       : 4
+    convolution_4c          : 4
+    bin_size_4c             : 1_000
 
     list:
       - 4c_profiles
@@ -94,8 +85,8 @@ filament:
   dsb_pos: 5:116167
 
 donors:
-  - name: LYS2
-    chr: 2
+  - name  : LYS2
+    chr   : 2
     strand: 1
-    start: 339258
-    end: 341327
+    start : 339258
+    end   : 341327
