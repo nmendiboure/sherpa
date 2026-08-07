@@ -9,49 +9,49 @@ parameters:
 
   # --- Kinetic rates ----------------------------------------------------
 
-  r_on:      0.6
-  r_off1:    0.6
-  r_dloop:   0.4
-  r_off2:    0.10
-  r_dext:    0.14
-  r_elong:    200
+  r_on: 1.2
+  r_off1: 0.7
+  r_dloop:   0.2
+
+  r_off2:    0.01
+  r_dext:    0.2
+  r_elong:    300
 
   # --- Size / mismatch stability factors --------------------------------
-  # For SC stability :
   koff1_adj:  0.7
-  koff1_clip_nt: 24
-  mm_gap_rad51: [0, 1, 2, 3, 4, 5, 6, 7, 8]
-  dloop_min_size: [9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 45, 54, 72, 90, 120, 150, 180, 210, 240]
+  koff1_clip_nt: 18
+  mm_gap_rad51: 2
+  dloop_min_size: 15
 
   # For D-loop stability :
-  joint_l_min: 70
+  joint_l_min:
+    [20, 25, 30, 35, 45, 55, 65, 80, 95, 115, 135, 160, 190, 225, 265, 300]
   joint_hill_n: 4
-  reject_stringency_S: 1.4
+  reject_stringency_S:
+    [1.00, 1.06, 1.13, 1.20, 1.28, 1.36, 1.45, 1.55, 1.65, 1.76, 1.88, 2.01, 2.15, 2.30, 2.46, 2.63, 2.81, 3.00]
 
   # --- Filament cis/trans telegraph -------------------------------------
 
-  r_jump1_max: 0.2
-  r_jump2:     0.06
-  tau_open:    180
+  r_jump1_max: 0.16
+  r_jump2: 0.05
+  tau_open:  180
 
   # --- HO cut -> filament onset (min) -------------------------------------
-
   t_cut_tau: 22
   r_resec:   65
 
   # --- Other -------------------------------------------------------------
-  cis_window: 100000
   hic_epsilon: 0.01
   kmer_spacing: 1
   dloop_mean_spacing: 200
-  n_cells: 5000
+  n_cells: 4000
   reset_sc_level: 1
   seed_zero: 1999
 
 plots:
   format: pdf
   traj:
-    n: 5
+    n: 0
     list:
       - n_bp_genome_wide
       - mobility
