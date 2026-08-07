@@ -8,7 +8,7 @@
 #SBATCH --mem=120G
 #SBATCH --time=1-00:00:00
 #SBATCH --partition=htc
-# --array is set by submit_lys2_htc_X_array.sh
+# --array is set by submit_lys2_htc_qmc_array.sh
 
 set -euo pipefail
 
@@ -19,7 +19,7 @@ set -euo pipefail
 : "${SLURM_ARRAY_TASK_ID:?Must be run as a SLURM job array}"
 
 # Optional chunk offset into the Sobol stream for continuation studies
-# (exported by submit_lys2_htc_X_array.sh). Defaults to 0 for a fresh study.
+# (exported by submit_lys2_htc_qmc_array.sh). Defaults to 0 for a fresh study.
 CURSOR_OFFSET=${CURSOR_OFFSET:-0}
 
 # Optional explicit stride (Sobol points per shard), exported by the wrapper as

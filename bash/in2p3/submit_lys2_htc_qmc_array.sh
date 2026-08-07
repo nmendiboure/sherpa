@@ -28,14 +28,14 @@
 #   sherpa merge -B OUTDIR/STUDY_NAME -O OUTDIR/STUDY_NAME_merged
 #
 # Usage:
-#   ./submit_lys2_htc_X_array.sh STUDY_NAME N_SHARDS BUDGET_PER_SHARD [MAX_CONCURRENT] [CURSOR_OFFSET] [STRIDE]
+#   ./submit_lys2_htc_qmc_array.sh STUDY_NAME N_SHARDS BUDGET_PER_SHARD [MAX_CONCURRENT] [CURSOR_OFFSET] [STRIDE]
 #
 # Examples:
 #   # Fresh study: 8 shards x 500, cap concurrency to 4
-#   ./submit_lys2_htc_X_array.sh batch_qmc_1 8 500 4
+#   ./submit_lys2_htc_qmc_array.sh batch_qmc_1 8 500 4
 #
 #   # Continue it with another 8 x 500, same stride, at the next offset:
-#   ./submit_lys2_htc_X_array.sh batch_qmc_2 8 500 4 16384 2048
+#   ./submit_lys2_htc_qmc_array.sh batch_qmc_2 8 500 4 16384 2048
 
 set -euo pipefail
 
