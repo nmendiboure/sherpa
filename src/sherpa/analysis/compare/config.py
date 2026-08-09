@@ -50,6 +50,14 @@ class CompareConfig:
     #   sample size as convergence. Every entropy here is divided by what the SAME n drawn from
     #   the reference design scores.
 
+    n_pca_boot: int = 300
+    # ^ Resamples behind the cross-batch PCA's EIGENVECTOR stability (metrics._vector_stability).
+    #   Separate from n_entropy_null above, which the PCA reuses for its eigenVALUE null, because
+    #   the two answer different questions: the null asks what an unconstrained ensemble of this
+    #   size scores, the bootstrap asks whether a direction's loadings are determined at all.
+    #   Matches sensitivity.sloppy_spectrum's default so the cross-batch spectrum and the
+    #   single-batch one are not stabilised to different standards.
+
     min_accept: int = 30
     # ^ Below this many accepted sims no entropy is reported for that set (the same rule, and the
     #   same reason, as AnalysisConfig.min_accept_entropy): under ~2 draws per bin the statistic

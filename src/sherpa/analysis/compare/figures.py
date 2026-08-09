@@ -22,16 +22,35 @@ methods note is a figure with two readers in mind and serves neither.
     chi2_distribution_full_design   the whole design, not its best p%
     prior_narrowing                 the ranges the YAML chain actually drew from
     constraint_by_acceptance_set    which observable carries each parameter's constraint
+    pca_spectrum_chain              the SAME constraint read jointly: what is left of the
+                                    reference design's spread along each principal direction of
+                                    each link, at that link's top p%
+    pca_spectrum_chain_prior        the same spectrum of each link's DESIGN, i.e. how much of the
+                                    joint collapse the modeller had already made in the YAML
+                                    before the batch ran
+    pca_free_directions             that spectrum as one number per batch: how many directions'
+                                    worth of the reference design's freedom is left
+    pca_stiff_plane_chain           each link's best fits in ONE fixed plane -- the two directions
+                                    the campaign ends up pinning hardest -- so the narrowing and
+                                    the RE-CENTRING are separable
+    pca_loadings_chain              which parameter COMBINATION each link pinned: the loadings a
+                                    spectrum cannot show
 
 Colour is the OBSERVABLE and nothing else -- DLC blue, DLE vermillion, 4C 2h green, 4C 4h pink,
 exactly as in the single-batch figures -- and the batch is how dark that colour is, palest first.
 Figures about parameters rather than observables are grey-to-black, so a parameter row can never
 be misread as belonging to a channel.
+
+The PCA figures are the one exception, and PCA_HUE below carries the reason: they are the last
+panel of a composed manuscript figure, where four grey lines next to four coloured panels read as
+an afterthought. They spend a hue that no observable uses, and their lightness still runs
+light-to-dark with the chain, so the batch order survives greyscale and colour-blind reading
+whatever the hue is.
 """
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Dict, List, Sequence
+from typing import Dict, List, Optional, Sequence
 
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
@@ -42,7 +61,15 @@ import pandas as pd
 from sherpa.analysis.compare.load import JOINT
 from sherpa.analysis.compare.metrics import top_p_values
 from sherpa.analysis.figures.style import (C, TEXT_WIDTH, channel_colour, new_figure, param_label,
-                                           save, series_shades, set_label, shade, tidy)
+                                           save, series_colours, series_shades, set_label, shade,
+                                           tidy)
+
+# The one hue the batch series is allowed to spend, and only on the PCA figures (see the module
+# docstring). A carmine, deliberately NOT the palette's vermillion: that one is DLE, and on the
+# assembled figure a panel in DLE's colour reads as a panel about DLE. Change this one string to
+# move the whole set to another hue -- C["dlc"] blue and C["4c2h"] green are equally legible, and
+# equally in collision with an observable, so the choice is which collision you prefer.
+PCA_HUE = "#C1272D"
 
 
 def _shades(views) -> List[float]:
@@ -454,3 +481,243 @@ def constraint_by_acceptance_set(views, chains: Dict[str, pd.DataFrame], params:
         ax.tick_params(axis="y", length=0)
     fig.supxlabel("uncertainty removed by the data inside the batch", fontsize=8.5)
     return [save(fig, Path(out) / "constraint_by_acceptance_set.pdf")]
+
+
+# --------------------------------------------------------------------------- #
+# constraint, read jointly: the PCA of each link
+# --------------------------------------------------------------------------- #
+
+def _pca_stage(spec: pd.DataFrame, stage: str) -> pd.DataFrame:
+    return spec[spec["stage"] == stage] if len(spec) else spec
+
+
+def pca_spectrum_chain(views, spec: pd.DataFrame, out: Path, *, stage: str = "posterior",
+                       name: str = "pca_spectrum_chain") -> List[Path]:
+    """One curve per batch: what is left of the REFERENCE design's spread along each principal
+    direction of that link, stiffest first.
+
+    The joint reading of the same convergence constraint_chain shows per parameter, and the two
+    are not interchangeable. constraint_chain projects the ensemble onto each parameter AXIS; a
+    posterior shaped like a thin tilted sheet -- every parameter still spread over most of its
+    range, only one COMBINATION of them allowed -- is a flat row there and a collapsed left end
+    here. Which is not a hypothetical: it is the shape a sloppy model's posterior takes, and the
+    reason a campaign can look like it has learned nothing parameter by parameter while having
+    removed most of the volume it started with.
+
+    The axis is variance relative to what the REFERENCE DESIGN scores along its OWN k-th direction
+    AT THE SAME SAMPLE SIZE -- the same yardstick, and the same finite-sample correction, as
+    constraint_chain's. It matters more here: an empirical covariance in d dimensions from n rows
+    splays its eigenvalues apart by roughly sqrt(d/n) even when the cloud is perfectly isotropic,
+    so without it the batch with the fewest accepted sims would draw the stiffest spectrum.
+
+    A curve at 1.0 is a direction as free as the original design left it; the shaded band is
+    everything the campaign removed by its last link.
+
+    Drawn on the top-p% stage by default and on the `prior` one when asked, which is the same
+    prior/second-stage split constraint_chain draws as two ends of a segment -- it cannot be a
+    segment here, because a direction of the prior and a direction of the posterior are different
+    directions and there is no line to draw between them. The two stages answer: how much of the
+    joint freedom did the MODELLER remove in the YAML (prior), and how much had gone by the time
+    the data had spoken (top-p%). The reference batch's own prior curve is flat at 1.0 by
+    construction, and is drawn rather than assumed so that reference is visible.
+    """
+    sub = _pca_stage(spec, stage)
+    if not len(sub):
+        return []
+    cols = series_colours(PCA_HUE, len(views))
+    fig, ax, _ = new_figure(3.45, 2.55)
+    ax.axhline(1.0, color="0.55", lw=1.0, ls=(0, (4, 2)), zorder=1)
+    curves, seen = {}, []
+    for bi, v in enumerate(views):
+        g = sub[sub["batch"] == v.label].sort_values("direction")
+        if not len(g):
+            continue
+        x, y = g["direction"].to_numpy(float), g["ratio"].to_numpy(float)
+        curves[v.label] = (x, y)
+        seen += [float(np.nanmin(y)), float(np.nanmax(y))]
+        ax.plot(x, y, "-o", color=cols[bi], lw=1.6, ms=3.6, mec="white", mew=0.45,
+                zorder=3 + bi, label=v.label)
+    if not curves:
+        return []
+    # Filled from the reference line down to the LAST link only. Shading every batch would stack
+    # four translucent bands into a gradient that says nothing; one band answers the question the
+    # figure is for -- how much of the original design is gone by the end of the chain.
+    xl, yl = curves[list(curves)[-1]]
+    ax.fill_between(xl, np.clip(yl, None, 1.0), 1.0, color=PCA_HUE, alpha=0.06, lw=0, zorder=0)
+    ax.set_yscale("log")
+    ax.set_ylim(min(seen) * 0.72, max(1.0, max(seen)) * 1.55)
+    ax.set_xlim(0.6, max(len(x) for x, _ in curves.values()) + 0.4)
+    ax.set_xticks(sorted({int(k) for x, _ in curves.values() for k in x}))
+    ax.set_xlabel("eigen-direction   (1 = stiffest)", fontsize=8.5)
+    ax.set_ylabel(f"variance left, relative\nto {views[0].label}'s prior", fontsize=8.5)
+    _decade_ticks(ax.yaxis)
+    ax.legend(loc="upper left", fontsize=8, handlelength=1.3, labelspacing=0.25,
+              ncol=2, columnspacing=1.0)
+    tidy(ax, grid_axis="y")
+    return [save(fig, Path(out) / f"{name}.pdf")]
+
+
+def pca_free_directions(views, spec: pd.DataFrame, out: Path, *, stage: str = "posterior",
+                        name: str = "pca_free_directions") -> List[Path]:
+    """The spectrum as ONE number per batch: how many directions' WORTH of the reference design's
+    freedom each link still has.
+
+    The sum of the per-direction ratios pca_spectrum_chain draws, each clipped at 1. It runs from
+    d (a link that learned nothing) down to 0 (a single point), and it is a sum rather than a
+    count of directions under some cut because a cut is a number nobody can defend: halving four
+    directions and pinning two flat are different findings, and any threshold would score them the
+    same or miss one entirely.
+
+    Small and standalone, like everything else here: it is the headline of the spectrum figure,
+    and whether it ends up beside it, inside it, or in a supplementary is a layout decision made
+    on the page.
+    """
+    sub = _pca_stage(spec, stage)
+    if not len(sub):
+        return []
+    cols = series_colours(PCA_HUE, len(views))
+    d = int(sub["n_params"].iloc[0])
+    fig, ax, _ = new_figure(2.10, 2.35)
+    drawn = 0
+    for bi, v in enumerate(views):
+        g = sub[sub["batch"] == v.label]
+        if not len(g):
+            continue
+        f = float(g["d_free"].iloc[0])
+        ax.bar(bi, f, width=0.72, color=cols[bi], zorder=2)
+        ax.annotate(f"{f:.1f}", xy=(bi, f), xytext=(0, 2), textcoords="offset points",
+                    ha="center", va="bottom", fontsize=8, color="0.25")
+        drawn += 1
+    if not drawn:
+        return []
+    # The full-freedom line is the reference the bars are read against, and it is d exactly: the
+    # reference design's own prior scores 1 on every one of its d directions by construction.
+    ax.axhline(d, color="0.55", lw=1.0, ls=(0, (4, 2)), zorder=1)
+    ax.set_xticks(range(len(views)))
+    ax.set_xticklabels([v.label for v in views], fontsize=8.5)
+    ax.set_xlim(-0.7, len(views) - 0.3)
+    ax.set_ylim(0, d * 1.16)
+    ax.set_ylabel(f"free directions (of {d})", fontsize=8.5)
+    ax.tick_params(axis="x", length=0)
+    tidy(ax, grid_axis="y")
+    return [save(fig, Path(out) / f"{name}.pdf")]
+
+
+def pca_stiff_plane_chain(views, plane: pd.DataFrame, cfg, out: Path, *,
+                          name: str = "pca_stiff_plane_chain") -> List[Path]:
+    """Every link's best fits in ONE fixed plane -- the two directions the LAST link pins hardest.
+
+    What a spectrum cannot show: the campaign narrowed the allowed region AND moved it, and a
+    variance has no way to tell those apart. Here the ellipse's size is the narrowing and the
+    distance of its centre from the origin is the move, both against the design the campaign
+    started from (the origin IS the reference design's mean).
+
+    Every batch gets a 2-sigma ellipse; only the first and the last also get their points, because
+    four overlapping clouds are one grey cloud and the pair that carries the comparison is the one
+    the reader is asked to make.
+    """
+    if not len(plane):
+        return []
+    rng = np.random.default_rng(int(cfg.seed))
+    cols = series_colours(PCA_HUE, len(views))
+    ends = {views[0].label, views[-1].label}
+    fig, ax, _ = new_figure(3.20, 2.75)
+    for bi, v in enumerate(views):
+        g = plane[plane["batch"] == v.label]
+        if len(g) < 3:
+            continue
+        xy = g[["d1", "d2"]].to_numpy(float)
+        col = cols[bi]
+        if v.label in ends:
+            draw = xy[rng.choice(xy.shape[0], int(cfg.swarm_max_points), replace=False)] \
+                if xy.shape[0] > int(cfg.swarm_max_points) else xy
+            ax.scatter(draw[:, 0], draw[:, 1], s=2.2, color=col, lw=0, alpha=0.55, zorder=2 + bi)
+        w, V = np.linalg.eigh(np.cov(xy, rowvar=False))
+        w = np.clip(w, 0.0, None)
+        ax.add_patch(mpatches.Ellipse(xy.mean(axis=0), *(2 * 2.0 * np.sqrt(w[::-1])),
+                                      angle=float(np.degrees(np.arctan2(V[1, -1], V[0, -1]))),
+                                      fill=False, edgecolor=col, lw=1.5, zorder=6 + bi,
+                                      label=v.label))
+    ax.axhline(0.0, color="0.82", lw=0.8, zorder=0)
+    ax.axvline(0.0, color="0.82", lw=0.8, zorder=0)
+    # Square, equal-aspect, and centred on the ORIGIN rather than on the ink: the two axes are the
+    # same unit-cube distance, so an aspect that stretched one would turn a round posterior into an
+    # elongated one -- and the origin is the reference design's mean, i.e. the thing every offset
+    # is an offset FROM, so it belongs at the centre and not wherever the clouds leave it.
+    r = 1.12 * float(np.nanmax(np.abs(np.quantile(plane[["d1", "d2"]].to_numpy(float),
+                                                  [0.002, 0.998], axis=0))))
+    ax.set_xlim(-r, r)
+    ax.set_ylim(-r, r)
+    ax.set_aspect("equal", adjustable="box")
+    ax.set_xlabel(f"stiffest direction of {views[-1].label}", fontsize=8.5)
+    ax.set_ylabel(f"2nd stiffest direction of {views[-1].label}", fontsize=8.5)
+    ax.legend(loc="best", fontsize=8, handlelength=1.3, labelspacing=0.25)
+    tidy(ax)
+    return [save(fig, Path(out) / f"{name}.pdf")]
+
+
+def pca_loadings_chain(views, loads: pd.DataFrame, out: Path, *, stage: str = "posterior",
+                       n_directions: int = 2, params: Optional[Sequence[str]] = None,
+                       name: str = "pca_loadings_chain") -> List[Path]:
+    """WHICH combination each link pinned: the signed loadings of the stiffest directions, one row
+    per batch.
+
+    The spectrum says how much freedom is left and says nothing about what it is left in. A row
+    that keeps its pattern down the chain is a combination every link agrees on; a row that
+    changes is a campaign still deciding what it is measuring.
+
+    Rows whose eigenvector is NOT IDENTIFIED are hatched and must not be read. An eigenvalue can
+    be pinned down precisely while its eigenvector rotates freely -- that is what happens whenever
+    two directions have nearly tied variances -- and the loadings printed for such a direction are
+    one arbitrary choice among infinitely many. Bootstrapped, they come back no closer to
+    themselves than two random directions would.
+    """
+    if not len(loads):
+        return []
+    sub = loads[loads["stage"] == stage]
+    dirs = [k for k in range(1, int(n_directions) + 1) if k in set(sub["direction"])]
+    if not len(sub) or not dirs:
+        return []
+    if params is None:
+        params = list(sub[(sub["batch"] == views[-1].label) & (sub["direction"] == dirs[0])]["param"])
+    labels = [v.label for v in views if v.label in set(sub["batch"])]
+    # Scaled on the directions DRAWN, not on every direction in the table: the sloppy end usually
+    # holds a direction that is almost one parameter on its own, and letting its loading of ~1 set
+    # the scale would flatten the contrast of the two columns actually shown.
+    m = float(np.nanmax(np.abs(sub[sub["direction"].isin(dirs)]["loading"].to_numpy(float)))) or 1.0
+    fig, axes = plt.subplots(len(dirs), 1, figsize=(TEXT_WIDTH * 0.62,
+                                                    0.34 * len(labels) * len(dirs) + 1.25),
+                             layout="constrained", sharex=True, squeeze=False)
+    axes = [a for row in axes for a in row]
+    im, any_hatch = None, False
+    for ax, k in zip(axes, dirs):
+        M = np.full((len(labels), len(params)), np.nan)
+        ident = np.ones(len(labels), bool)
+        for bi, lab in enumerate(labels):
+            g = sub[(sub["batch"] == lab) & (sub["direction"] == k)].set_index("param")
+            if not len(g):
+                continue
+            M[bi] = g.reindex(params)["loading"].to_numpy(float)
+            ident[bi] = bool(g["identified"].iloc[0])
+        im = ax.imshow(M, cmap="RdBu_r", vmin=-m, vmax=m, aspect="auto")
+        for bi, ok in enumerate(ident):
+            if not ok:
+                any_hatch = True
+                ax.add_patch(plt.Rectangle((-0.5, bi - 0.5), len(params), 1, fill=False,
+                                           hatch="////", edgecolor="0.45", lw=0))
+        ax.set_yticks(range(len(labels)))
+        ax.set_yticklabels(labels, fontsize=8)
+        ax.set_ylabel(f"direction {k}", fontsize=8.5)
+        ax.tick_params(length=0)
+    axes[-1].set_xticks(range(len(params)))
+    axes[-1].set_xticklabels([param_label(p) for p in params], fontsize=8, rotation=45, ha="right")
+    if any_hatch:
+        # printed only when something IS hatched, so the figure never explains a convention it
+        # does not use
+        axes[-1].set_xlabel("hatched = eigenvector not identified, loadings not readable",
+                            fontsize=8)
+    cb = fig.colorbar(im, ax=axes, fraction=0.030, pad=0.015)
+    cb.set_label("signed loading", fontsize=8.5)
+    cb.ax.tick_params(labelsize=8)
+    cb.outline.set_visible(False)
+    return [save(fig, Path(out) / f"{name}.pdf")]

@@ -63,6 +63,25 @@ def run(cfg) -> Dict:
                                    posterior_label=p_label)
                    if all(f"d_{M.JOINT}" in v.scores.columns for v in views) else pd.DataFrame())
 
+    # The SAME constraint read jointly. Measured at the top p%, not at the acceptance cut, and for
+    # the same reason chain_top_p exists -- more sharply here: a covariance is a shape, and reading
+    # 2% of one design against 25% of another compares two different depths of the same cloud. The
+    # parameters are those varying in EVERY batch, the only space a cross-batch covariance is
+    # defined on (metrics.pca_params); the ones this leaves out are named below rather than
+    # dropped silently.
+    pca_params = M.pca_params(views)
+    left_out = [p for p in views[0].changing if p not in pca_params]
+    if left_out:
+        log("INFO", "CMP", f"PCA on the {len(pca_params)} parameters varying in every batch; "
+                           f"frozen after {views[0].label} and left out: {', '.join(left_out)}")
+    pca_spec, pca_loads = (M.pca_chain(views, cfg, params=pca_params,
+                                       posterior_sample=lambda v: M.top_p_sample(v, cfg.p_point),
+                                       posterior_label=p_label)
+                           if len(chain_top_p) else (pd.DataFrame(), pd.DataFrame()))
+    plane = (M.stiff_plane_table(views, pca_loads, cfg, stage=p_label,
+                                 posterior_sample=lambda v: M.top_p_sample(v, cfg.p_point))
+             if len(pca_loads) else pd.DataFrame())
+
     written = [_write(M.batches_table(views, channels), out / "batches.tsv"),
                _write(top_p, out / "chi2_top_p.tsv"),
                _write(acc, out / "acceptance.tsv"),
@@ -71,6 +90,9 @@ def run(cfg) -> Dict:
         written.append(_write(top_joint, out / "chi2_top_p_joint.tsv"))
     if len(chain_top_p):
         written.append(_write(chain_top_p, out / "entropy_chain_top_p.tsv"))
+    if len(pca_spec):
+        written.append(_write(pca_spec, out / "pca_spectrum.tsv"))
+        written.append(_write(pca_loads, out / "pca_loadings.tsv"))
 
     # Every acceptance set the batches have in common -- the entropy chain re-measured per set,
     # which is what constraint_by_acceptance_set draws.
@@ -99,6 +121,15 @@ def run(cfg) -> Dict:
         made += F.constraint_chain(views, chain_top_p, params, out,
                                    name="constraint_chain_top_p", posterior_stage=p_label,
                                    posterior_legend=p_label)
+    if len(pca_spec):
+        made += F.pca_spectrum_chain(views, pca_spec, out, stage=p_label)
+        made += F.pca_free_directions(views, pca_spec, out, stage=p_label)
+        made += F.pca_loadings_chain(views, pca_loads, out, stage=p_label, params=pca_params)
+        made += F.pca_stiff_plane_chain(views, plane, cfg, out)
+        # The prior half of the same split: how much of the joint collapse the modeller had
+        # already made in the YAML, before the batch produced a single simulation.
+        made += F.pca_spectrum_chain(views, pca_spec, out, stage="prior",
+                                     name="pca_spectrum_chain_prior")
 
     # The headline, next to the run that produced it: the two numbers the whole module exists to
     # give, so they can be quoted without re-reading a TSV -- how much closer to the data the
@@ -120,6 +151,10 @@ def run(cfg) -> Dict:
             "per_param": {str(r.param): (None if pd.isna(r.removed) else float(r.removed))
                           for r in end.itertuples(index=False)},
         },
+        # The same convergence read JOINTLY rather than parameter by parameter -- the number the
+        # marginal one cannot give, because a posterior can be a thin tilted sheet and score as
+        # unconstrained on every axis at once.
+        "joint_freedom_left": _pca_headline(pca_spec, p_label, pca_params) if len(pca_spec) else {},
     }
 
     manifest = {
@@ -139,6 +174,19 @@ def run(cfg) -> Dict:
     log("DONE", "CMP", f"{len(written)} table(s) · {len(made)} figure(s) in "
                        f"{manifest['seconds']}s -> {out}")
     return manifest
+
+
+def _pca_headline(spec: pd.DataFrame, stage: str, params: List[str]) -> Dict:
+    """The two cross-batch PCA scalars per batch, quotable without re-reading a TSV: how many
+    directions' worth of the reference design's freedom each link still has, and how much of its
+    VOLUME. The second is the one that moves when a campaign halves many directions instead of
+    pinning a few, and the pair is what makes "the chain converged" a measured claim."""
+    sub = spec[spec["stage"] == stage].drop_duplicates("batch")
+    return {"at": f"{stage} of each design", "n_params": len(params), "params": list(params),
+            "free_directions": {str(r.batch): round(float(r.d_free), 3)
+                                for r in sub.itertuples(index=False)},
+            "log10_volume_ratio": {str(r.batch): round(float(r.log10_volume), 3)
+                                   for r in sub.itertuples(index=False)}}
 
 
 def _with_set(cfg, tag: str):
