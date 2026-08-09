@@ -12,16 +12,24 @@
                     link of the chain -- separately for what the modeller narrowed by hand
                     between batches (the prior) and what the data pinned inside a batch (the
                     posterior).
+  pca_chain         CONSTRAINT, read JOINTLY. entropy_chain measures each parameter on its own
+                    axis, and a posterior that is a thin TILTED sheet -- every parameter still
+                    spread over most of its range, only one COMBINATION of them allowed -- scores
+                    as unconstrained there. That shape is not a corner case: it is what a sloppy
+                    model's posterior looks like. This asks the same question of the ensemble's
+                    covariance instead: how much of the reference design's spread survives along
+                    each principal direction, and how many directions' worth of freedom is left.
 
 Everything is measured on ONE frame shared by every batch. The chi^2 already are (the score
 depends on the experiment alone), which is what makes the first two tables legitimate; the
-entropies are NOT -- each batch re-grids its parameters -- so entropy_chain builds the shared
-frame explicitly instead of comparing each batch's own normalisation.
+entropies and the covariances are NOT -- each batch re-grids its parameters -- so entropy_chain
+and pca_chain build the shared frame explicitly instead of comparing each batch's own
+normalisation.
 """
 from __future__ import annotations
 
 import math
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -308,6 +316,215 @@ def order_params(chain: pd.DataFrame, views: Sequence[BatchView]) -> List[str]:
     if not len(sub) or sub["remaining"].isna().all():
         sub = chain[(chain["batch"] == last) & (chain["stage"] == "prior")]
     return list(sub.sort_values("remaining", na_position="last")["param"])
+
+
+# --------------------------------------------------------------------------- #
+# constraint, read jointly: the PCA of each link against the reference design
+# --------------------------------------------------------------------------- #
+
+def pca_params(views: Sequence[BatchView]) -> List[str]:
+    """The parameters a CROSS-BATCH covariance may be read on: the ones that VARY IN EVERY batch.
+
+    Not a convenience -- the only set on which the question is well posed. This chain freezes 9 of
+    its 17 parameters after the first batch, and a frozen parameter contributes an exactly zero
+    row and column to every later covariance. Kept in, those 9 would hand batches 2+ nine
+    eigenvalues of exactly 0 and the spectrum would read as a campaign that pinned nine directions
+    -- when what happened is that the modeller deleted them from the problem in the YAML. That is
+    the same prior/posterior confusion entropy_chain keeps apart by splitting its two stages, and
+    here it cannot be split: a direction is a mixture of parameters, so one frozen parameter
+    contaminates every direction it appears in rather than one row of the table.
+
+    The parameters left out are named by the caller in the log, not dropped silently.
+    """
+    return [p for p in views[0].changing if all(p in v.changing for v in views)]
+
+
+def _matrix(df: pd.DataFrame, params: Sequence[str], frame: Dict[str, dict]) -> np.ndarray:
+    """A sample as rows in the shared unit cube -- the same [0,1] frame, and the same log10 for the
+    rate parameters, that entropy_chain bins on. One definition of parameter space per module."""
+    return np.column_stack([_unit(df[p].to_numpy(float), p, frame) for p in params])
+
+
+def _ordered_eigh(Z: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """Covariance eigendecomposition, ASCENDING: direction 1 is the STIFFEST (smallest variance =
+    most constrained), matching sensitivity.sloppy_spectrum so a cross-batch spectrum and a
+    single-batch one are read the same way round.
+
+    Signs are fixed by making each eigenvector's largest-|loading| component positive. An
+    eigenvector is only defined up to sign, and without a convention the loadings of the same
+    physical direction flip colour between two batches for no reason at all.
+    """
+    w, V = np.linalg.eigh(np.cov(Z, rowvar=False))
+    o = np.argsort(w)
+    w, V = np.clip(w[o], 0.0, None), V[:, o]
+    V = V * np.where(V[np.abs(V).argmax(axis=0), np.arange(V.shape[1])] < 0, -1.0, 1.0)
+    return w, V
+
+
+def _null_spectrum(Zref: np.ndarray, n: int, n_null: int, rng) -> np.ndarray:
+    """Median ordered eigenspectrum of n rows drawn from the REFERENCE design: what an
+    unconstrained ensemble scores HERE, at THIS sample size.
+
+    The same correction, and for the same reason, as _null_entropy. A covariance estimated from n
+    rows in d dimensions has its smallest eigenvalues biased DOWN and its largest biased UP by
+    roughly sqrt(d/n) even when the underlying cloud is perfectly isotropic (Marchenko-Pastur), so
+    a posterior of 413 sims would score as stiffer than one of 4 587 with nothing else different.
+    Every eigenvalue below is divided by what the same n drawn from the reference design scores.
+    """
+    n = int(min(n, Zref.shape[0]))
+    if n < Zref.shape[1] + 2:
+        return np.full(Zref.shape[1], np.nan)
+    out = np.empty((int(n_null), Zref.shape[1]))
+    for k in range(int(n_null)):
+        out[k] = _ordered_eigh(Zref[rng.integers(0, Zref.shape[0], n)])[0]
+    return np.median(out, axis=0)
+
+
+def _vector_stability(Z: np.ndarray, V: np.ndarray, n_boot: int, rng) -> Tuple[np.ndarray, float]:
+    """Per direction, the 5th percentile of |cos| between the reference eigenvector and its
+    bootstrap counterpart, and the |cos| two random directions in d dimensions would average.
+
+    Copied in spirit from sensitivity.sloppy_spectrum because the caveat is the same one: an
+    eigenVALUE can be measured precisely while its eigenVECTOR is free to rotate. Two directions
+    with nearly tied variances span a subspace any rotation of which fits equally well, so the
+    loadings printed for them are one arbitrary choice among infinitely many. Nothing downstream
+    may draw loadings for a direction this flags unidentified.
+    """
+    n, d = Z.shape
+    cos = np.empty((int(n_boot), d))
+    for k in range(int(n_boot)):
+        _, Vb = _ordered_eigh(Z[rng.integers(0, n, size=n)])
+        cos[k] = np.abs(np.sum(V * Vb, axis=0))
+    return np.percentile(cos, 5, axis=0), float(np.sqrt(2.0 / (np.pi * d)))
+
+
+def pca_chain(views: Sequence[BatchView], cfg, *, params: Optional[Sequence[str]] = None,
+              posterior_sample=None, posterior_label: str = "posterior"
+              ) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """The constraint chain read JOINTLY: (spectrum, loadings), one row per (batch, stage,
+    direction) and per (batch, stage, direction, parameter).
+
+    Same two stages, same reference, same shared frame as entropy_chain -- and deliberately so,
+    because the two are meant to be read against each other. What changes is the object measured:
+    entropy_chain projects the ensemble onto each parameter AXIS in turn, this one onto the
+    principal directions of the ensemble itself. A posterior shaped like a thin tilted sheet --
+    every marginal still wide, one combination pinned -- is invisible to the first and is the
+    whole finding of the second.
+
+    `ratio` = (variance along direction k) / (what n draws from the REFERENCE DESIGN score along
+    their own k-th direction, same frame, same n). 1 = that direction is as free as the original
+    design was; below 1 = the campaign removed spread there. `remaining` is that ratio clipped to
+    [0,1]: a direction MORE spread than the reference is noise, not anti-evidence -- exactly the
+    convention entropy_chain's `removed` already uses.
+
+    Two per-batch scalars are carried on every row of the batch, so the table is readable without
+    re-deriving them:
+
+      d_free        sum of `remaining` over directions -- how many directions' WORTH of the
+                    reference design's freedom is left. It runs from d (nothing learned) down to 0
+                    (a single point), and unlike "count the directions below a cut" it needs no
+                    threshold to be chosen.
+      log10_volume  half the summed log10 of `remaining` = the log10 ratio of ellipsoid VOLUMES,
+                    posterior to reference. d_free says how many directions survive, this says how
+                    much of the original parameter space does; a chain that halves eight directions
+                    and one that pins four flat give very different answers here and nearly the
+                    same d_free.
+
+    A batch whose sample is smaller than d + 2 has no estimable covariance at all and is skipped
+    with a warning rather than given a rank-deficient spectrum.
+    """
+    rng = np.random.default_rng(int(cfg.seed))
+    params = list(params) if params is not None else pca_params(views)
+    frame = common_frame(views, params)
+    params = [p for p in params if p in frame]
+    d = len(params)
+    if d < 2:
+        log("WARN", "CMP", "fewer than two parameters vary in every batch -> no cross-batch PCA")
+        return pd.DataFrame(), pd.DataFrame()
+    Zref = _matrix(views[0].design, params, frame)
+
+    rows, loads = [], []
+    for v in views:
+        samples = [("prior", v.design)]
+        acc = (posterior_sample(v) if posterior_sample is not None
+               else v.accepted.get(cfg.posterior_set))
+        if acc is None:
+            log("WARN", v.label, f"no {posterior_label} sample for this batch -> that link missing")
+        else:
+            samples.append((posterior_label, acc))
+        for stage, df in samples:
+            Z = _matrix(df, params, frame)
+            n = Z.shape[0]
+            if n < d + 2:
+                log("WARN", v.label, f"{stage}: {n} sims for {d} parameters -> no PCA (needs "
+                                     f"{d + 2}+); this link is left out of the spectrum")
+                continue
+            w, V = _ordered_eigh(Z)
+            w0 = _null_spectrum(Zref, n, int(cfg.n_entropy_null), rng)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                ratio = np.where(w0 > 0, w / w0, np.nan)
+            rem = np.clip(ratio, 0.0, 1.0)
+            q05, rand_cos = _vector_stability(Z, V, int(cfg.n_pca_boot), rng)
+            ident = q05 > rand_cos
+            d_free = float(np.nansum(rem))
+            # clipped away from 0 only as a guard: on the shared-varying set no parameter is
+            # frozen, so a genuinely zero direction would be a real finding and not a divide
+            log10_vol = float(0.5 * np.nansum(np.log10(np.clip(rem, 1e-6, None))))
+            for k in range(d):
+                rows.append({"batch": v.label, "stage": stage, "n": n, "n_params": d,
+                             "direction": k + 1, "eigenvalue": float(w[k]),
+                             "null": float(w0[k]), "ratio": float(ratio[k]),
+                             "remaining": float(rem[k]), "removed": float(1.0 - rem[k]),
+                             "vec_stability_q05": float(q05[k]), "vec_random_cos": rand_cos,
+                             "identified": bool(ident[k]), "d_free": d_free,
+                             "log10_volume": log10_vol})
+                for pi, p in enumerate(params):
+                    loads.append({"batch": v.label, "stage": stage, "direction": k + 1,
+                                  "param": p, "loading": float(V[pi, k]),
+                                  "identified": bool(ident[k])})
+    return pd.DataFrame(rows), pd.DataFrame(loads)
+
+
+def stiff_plane_table(views: Sequence[BatchView], loads: pd.DataFrame, cfg, *,
+                      stage: str = "posterior", posterior_sample=None,
+                      directions: Sequence[int] = (1, 2)) -> pd.DataFrame:
+    """Every batch's `stage` sample in ONE fixed plane: the two stiffest directions of the LAST
+    link, centred on the REFERENCE design's mean. One row per simulation, columns batch/d1/d2.
+
+    One basis for all of them, taken from the END of the chain, because the question the figure
+    asks is where each link sat along the combinations the campaign FINISHED by pinning; each
+    batch drawn in its own eigenbasis would put four different pairs of axes on one pair of axes.
+    Read back out of the `loads` table rather than recomputed, so the plane drawn is provably the
+    one the spectrum table describes.
+
+    Centred on the reference design and not on each batch's own mean, because the campaign did two
+    separable things -- it NARROWED the allowed region and it MOVED it -- and a per-batch centring
+    subtracts the second one away. Here distance from the origin is how far a link travelled from
+    the design the campaign started with, and spread is what is left of that design's freedom in
+    this plane. entropy_chain reports one number per parameter and cannot tell the two apart at
+    all; prior_narrowing can, but only one axis at a time.
+    """
+    if not len(loads):
+        return pd.DataFrame()
+    last = views[-1].label
+    sub = loads[(loads["batch"] == last) & (loads["stage"] == stage)]
+    if not len(sub):
+        return pd.DataFrame()
+    params = list(sub[sub["direction"] == int(directions[0])]["param"])
+    frame = common_frame(views, params)
+    B = np.column_stack([sub[sub["direction"] == int(k)].set_index("param")
+                         .loc[params, "loading"].to_numpy(float) for k in directions])
+    mu = _matrix(views[0].design, params, frame).mean(axis=0)
+
+    rows = []
+    for v in views:
+        df = (posterior_sample(v) if posterior_sample is not None
+              else v.accepted.get(cfg.posterior_set)) if stage != "prior" else v.design
+        if df is None or not len(df):
+            continue
+        xy = (_matrix(df, params, frame) - mu) @ B
+        rows.append(pd.DataFrame({"batch": v.label, "d1": xy[:, 0], "d2": xy[:, 1]}))
+    return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
 
 
 # --------------------------------------------------------------------------- #

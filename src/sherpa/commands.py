@@ -1254,7 +1254,7 @@ class Compare(AbstractCommand):
     run_manifest.json) plus each batch's completed_datasets.tsv. Three 10 000-sim batches compare
     in seconds. Run `sherpa analyse` on every batch first.
 
-    It writes seven standalone figures into -o, flat, each at its own size and none of them
+    It writes thirteen standalone figures into -o, flat, each at its own size and none of them
     carrying a methods note (the caption is written by hand):
 
         chi2_top_p_swarm              the top-p% chi^2 per observable and batch, in units of each
@@ -1265,14 +1265,30 @@ class Compare(AbstractCommand):
         constraint_chain              per parameter, what is left of the ORIGINAL uncertainty
                                       (X0 = the first batch's prior) at each link, splitting what
                                       the YAML narrowed from what the data pinned
+        constraint_chain_top_p        the same, the second stage read at a FIXED selectivity
         joint_chi2_top_p              the same top-p%, on the summed chi^2 over all four
         chi2_distribution_full_design the whole design, not its best p%
         prior_narrowing               the ranges the YAML chain actually drew from
         constraint_by_acceptance_set  which observable carries each parameter's constraint
+        pca_spectrum_chain            the same constraint read JOINTLY: what is left of the
+                                      reference design's spread along each principal direction of
+                                      each link. A posterior can be a thin tilted sheet -- every
+                                      parameter still free, one combination pinned -- and every
+                                      figure above reads it as unconstrained
+        pca_spectrum_chain_prior      how much of that joint collapse the YAML had already made
+        pca_free_directions           the spectrum as one number: how many directions' worth of
+                                      the original freedom each link still has
+        pca_loadings_chain            which parameter COMBINATION each link pinned
+        pca_stiff_plane_chain         each link's best fits in one fixed plane, so the narrowing
+                                      and the re-centring are separable
 
     plus the tables they are drawn from -- chi2_top_p.tsv, acceptance.tsv, entropy_chain.tsv,
-    entropy_by_set.tsv, batches.tsv -- and compare_manifest.json, which carries the headline
-    numbers and the provenance of every batch compared.
+    entropy_by_set.tsv, pca_spectrum.tsv, pca_loadings.tsv, batches.tsv -- and
+    compare_manifest.json, which carries the headline numbers and the provenance of every batch
+    compared.
+
+    The PCA figures are measured on the parameters that vary in EVERY batch, the only space a
+    cross-batch covariance is defined on; the ones a later batch froze are named in the log.
 
     Batches are compared IN THE ORDER GIVEN, which must be the chain order: the first one is X0,
     the design nothing had been learned from yet, and every entropy is read against it.

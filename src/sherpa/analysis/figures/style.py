@@ -162,6 +162,28 @@ def series_shades(n: int, *, floor: float = 0.42) -> list:
     return [floor + (1.0 - floor) * i / (int(n) - 1) for i in range(int(n))]
 
 
+def series_colours(colour: str, n: int, *, light: float = 0.45, dark: float = 0.40) -> list:
+    """n colours along ONE hue, light first, dark last -- the same job as `shade` + `series_shades`
+    over a wider range.
+
+    `shade` can only lighten toward white, so its darkest member IS the base colour and a series of
+    four spans only the pale half of the hue: on 1.5 pt lines the middle two are hard to tell
+    apart. This runs from a tint (`light` of the way to white) to a shade (`dark` of the way to
+    black), which roughly doubles the usable range.
+
+    Luminance is monotone along the series, so the order survives greyscale printing and every
+    colour-vision deficiency -- the hue is decoration, the lightness carries the reading. That is
+    what makes it safe to spend a hue on an ordered series at all.
+    """
+    r, g, b = mcolors.to_rgb(colour)
+    lo = tuple(1.0 - (1.0 - c) * (1.0 - float(light)) for c in (r, g, b))
+    hi = tuple(c * (1.0 - float(dark)) for c in (r, g, b))
+    if int(n) <= 1:
+        return [tuple(hi)]
+    return [tuple(lo[k] + (hi[k] - lo[k]) * i / (int(n) - 1) for k in range(3))
+            for i in range(int(n))]
+
+
 def set_label(tag: str) -> str:
     """Acceptance-set tag -> display label, e.g. '4c2h+4c4h' -> '4C 2h+4C 4h'."""
     if tag == "all":
