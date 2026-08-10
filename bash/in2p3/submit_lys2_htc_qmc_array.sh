@@ -78,7 +78,7 @@ NEXT_OFFSET=$(( CURSOR_OFFSET + RESERVED ))
 
 LAST=$((N_SHARDS - 1))
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SHARD_SCRIPT="${SCRIPT_DIR}/run_lys2_htc_X_shard.sh"
+SHARD_SCRIPT="${SCRIPT_DIR}/run_lys2_htc_qmc_shard.sh"
 
 if [ ! -f "$SHARD_SCRIPT" ]; then
     echo "ERROR: shard script not found: $SHARD_SCRIPT" >&2

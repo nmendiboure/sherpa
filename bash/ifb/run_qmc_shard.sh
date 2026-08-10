@@ -54,7 +54,7 @@ echo "[$(date)] Shard ${SHARD_ID}/$((N_SHARDS - 1)) on $(hostname)"
 echo "          BATCH_NAME=${BATCH_NAME}"
 echo "          BUDGET=${BUDGET_PER_SHARD}  CURSOR_OFFSET=${CURSOR_OFFSET}  STRIDE=${STRIDE:-auto}  ntasks=${SLURM_NTASKS}  TMP=${NODE_TMPDIR}"
 
-mpiexec --bind-to core --map-by core -n "${SLURM_NTASKS}" python3 "$MAINPY" run \
+mpiexec -n "${SLURM_NTASKS}" python3 "$MAINPY" run \
         -f "$FASTA" \
         -k "$KMERUS" \
         -y "$YAML" \

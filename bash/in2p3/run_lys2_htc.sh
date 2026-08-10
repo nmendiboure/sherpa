@@ -32,7 +32,7 @@ echo "Running on ${SLURM_NTASKS} total tasks"
 echo "Using node TMPDIR: $NODE_TMPDIR"
 
 # Run with output to local TMPDIR
-mpiexec --bind-to core --map-by core -n ${SLURM_NTASKS} python3 $MAINPY run \
+mpiexec -n ${SLURM_NTASKS} python3 $MAINPY run \
         -f $FASTA \
         -k $KMERUS \
         -y $YAML \
