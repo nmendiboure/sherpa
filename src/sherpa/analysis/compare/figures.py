@@ -492,6 +492,7 @@ def _pca_stage(spec: pd.DataFrame, stage: str) -> pd.DataFrame:
 
 
 def pca_spectrum_chain(views, spec: pd.DataFrame, out: Path, *, stage: str = "posterior",
+                       title: Optional[str] = None, legend_loc: Optional[str] = None,
                        name: str = "pca_spectrum_chain") -> List[Path]:
     """One curve per batch: what is left of the REFERENCE design's spread along each principal
     direction of that link, stiffest first.
@@ -549,18 +550,28 @@ def pca_spectrum_chain(views, spec: pd.DataFrame, out: Path, *, stage: str = "po
     ax.set_xlim(0.6, max(len(x) for x, _ in curves.values()) + 0.4)
     ax.set_xticks(sorted({int(k) for x, _ in curves.values() for k in x}))
     ax.set_xlabel("eigen-direction   (1 = stiffest)", fontsize=8.5)
-    ax.set_ylabel(f"variance left, relative\nto {views[0].label}'s prior", fontsize=8.5)
+    # The SAME label on the prior version of this figure, deliberately: the two plot one quantity
+    # against one reference, and that is what makes them superposable. What differs between them is
+    # the CLOUD measured, so that is what the title names and the axis does not.
+    ax.set_ylabel(f"variance left, relative\nto {views[0].label}'s design", fontsize=8.5)
+    ax.set_title(title if title is not None
+                 else ("each batch's design" if stage == "prior" else f"each batch's {stage}"),
+                 fontsize=8.5, color="0.30")
     _decade_ticks(ax.yaxis)
-    ax.legend(loc="upper left", fontsize=8, handlelength=1.3, labelspacing=0.25,
-              ncol=2, columnspacing=1.0)
+    # Upper left is free where the curves climb out of a low first direction. On the prior stage
+    # the reference batch is flat at 1 and runs straight through that corner, so the caller moves
+    # the legend rather than the figure quietly overprinting its own control curve.
+    ax.legend(loc=legend_loc or ("lower right" if stage == "prior" else "upper left"),
+              fontsize=8, handlelength=1.3, labelspacing=0.25, ncol=2, columnspacing=1.0)
     tidy(ax, grid_axis="y")
     return [save(fig, Path(out) / f"{name}.pdf")]
 
 
 def pca_free_directions(views, spec: pd.DataFrame, out: Path, *, stage: str = "posterior",
+                        prior_stage: Optional[str] = "prior",
                         name: str = "pca_free_directions") -> List[Path]:
     """The spectrum as ONE number per batch: how many directions' WORTH of the reference design's
-    freedom each link still has.
+    freedom each link still has, for the batch's DESIGN and for its best fits, on one axis.
 
     The sum of the per-direction ratios pca_spectrum_chain draws, each clipped at 1. It runs from
     d (a link that learned nothing) down to 0 (a single point), and it is a sum rather than a
@@ -568,25 +579,51 @@ def pca_free_directions(views, spec: pd.DataFrame, out: Path, *, stage: str = "p
     directions and pinning two flat are different findings, and any threshold would score them the
     same or miss one entirely.
 
-    Small and standalone, like everything else here: it is the headline of the spectrum figure,
-    and whether it ends up beside it, inside it, or in a supplementary is a layout decision made
-    on the page.
+    Two bars per batch, the pale wide one the design the modeller drew and the dark narrow one what
+    is left of it once the data have spoken, on a shared centre. This is the whole prior/posterior
+    split of the campaign in one panel, and it is the reason this figure is worth a panel of its
+    own next to the spectrum rather than being folded into it.
+
+    Drawn as a bar INSIDE a bar rather than as a stack, on purpose. A stack would read as
+    `design = posterior + what the data removed`, and that is an additive decomposition this
+    statistic does not support -- the two ends are sums over two DIFFERENT eigenbases, so their
+    difference is an honest before-and-after on one summary and not a partition of it. The
+    decomposition that IS exact is the volume one (`log10_volume`), which is a determinant and so
+    does not depend on a basis at all. Two bars state the before and the after and claim nothing
+    about how the gap splits.
+
+    Pass `prior_stage=None` for the posterior alone, which is what the figure drew before.
     """
     sub = _pca_stage(spec, stage)
     if not len(sub):
         return []
+    pri = _pca_stage(spec, prior_stage) if prior_stage else pd.DataFrame()
     cols = series_colours(PCA_HUE, len(views))
     d = int(sub["n_params"].iloc[0])
-    fig, ax, _ = new_figure(2.10, 2.35)
+    fig, ax, _ = new_figure(2.55 if len(pri) else 2.10, 2.35)
     drawn = 0
     for bi, v in enumerate(views):
         g = sub[sub["batch"] == v.label]
         if not len(g):
             continue
+        gp = pri[pri["batch"] == v.label] if len(pri) else pri
+        if len(gp):
+            fp = float(gp["d_free"].iloc[0])
+            # One tint of the hue for every design bar, not a tint of each batch's own shade.
+            # Tinting an already-pale shade compounds the two and the first batch's bar comes out
+            # as a ghost; and the design bars are one category, so reading them as one colour with
+            # the chain order carried by the dark bars in front is the clearer split.
+            ax.bar(bi, fp, width=0.80, color=shade(PCA_HUE, 0.30), zorder=2)
+            ax.annotate(f"{fp:.1f}", xy=(bi, fp), xytext=(0, 4), textcoords="offset points",
+                        ha="center", va="bottom", fontsize=8, color=shade(PCA_HUE, 0.85))
         f = float(g["d_free"].iloc[0])
-        ax.bar(bi, f, width=0.72, color=cols[bi], zorder=2)
+        ax.bar(bi, f, width=0.40, color=cols[bi], zorder=3)
+        # White on the bar it labels, except where that bar is too pale to carry it. The series
+        # runs light to dark, so the first link's own colour cannot hold white text.
+        lum = 0.2126 * cols[bi][0] + 0.7152 * cols[bi][1] + 0.0722 * cols[bi][2]
         ax.annotate(f"{f:.1f}", xy=(bi, f), xytext=(0, 2), textcoords="offset points",
-                    ha="center", va="bottom", fontsize=8, color="0.25")
+                    ha="center", va="bottom", fontsize=8, zorder=4,
+                    color=("0.25" if lum > 0.55 else "white") if len(pri) else "0.25")
         drawn += 1
     if not drawn:
         return []
@@ -596,9 +633,14 @@ def pca_free_directions(views, spec: pd.DataFrame, out: Path, *, stage: str = "p
     ax.set_xticks(range(len(views)))
     ax.set_xticklabels([v.label for v in views], fontsize=8.5)
     ax.set_xlim(-0.7, len(views) - 0.3)
-    ax.set_ylim(0, d * 1.16)
+    ax.set_ylim(0, d * 1.22)
     ax.set_ylabel(f"free directions (of {d})", fontsize=8.5)
     ax.tick_params(axis="x", length=0)
+    if len(pri):
+        base = cols[-1]
+        ax.legend(handles=[mpatches.Patch(color=shade(PCA_HUE, 0.30)), mpatches.Patch(color=base)],
+                  labels=["design", "best 5%"], loc="upper right", fontsize=8, handlelength=1.0,
+                  labelspacing=0.25, borderpad=0.1)
     tidy(ax, grid_axis="y")
     return [save(fig, Path(out) / f"{name}.pdf")]
 
