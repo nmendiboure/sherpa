@@ -40,7 +40,7 @@ echo "Running ${SLURM_TASKS_PER_NODE} tasks per node"
 
 # Run the script
 # Run the script
-mpiexec --bind-to core --map-by core -n ${SLURM_NTASKS} python3 $MAINPY run \
+mpiexec -n ${SLURM_NTASKS} python3 $MAINPY run \
         -f $FASTA \
         -k $KMERUS \
         -y $YAML \

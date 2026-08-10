@@ -45,7 +45,7 @@ echo "          YAML=${YAML}"
 echo "          BATCH_NAME=${BATCH_NAME}"
 echo "          ntasks=${SLURM_NTASKS}  TMP=${NODE_TMPDIR}"
 
-mpiexec --bind-to core --map-by core -n "${SLURM_NTASKS}" python3 "$MAINPY" run \
+mpiexec -n "${SLURM_NTASKS}" python3 "$MAINPY" run \
         -f "$FASTA" \
         -k "$KMERUS" \
         -y "$YAML" \

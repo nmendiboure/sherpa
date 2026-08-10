@@ -3,9 +3,9 @@
 #SBATCH --output=output_%A_%a.log
 #SBATCH --error=error_%A_%a.log
 #SBATCH --nodes=1
-#SBATCH --ntasks=48
+#SBATCH --ntasks=52
 #SBATCH --cpus-per-task=1
-#SBATCH --mem=120G
+#SBATCH --mem=150G
 #SBATCH --time=1-00:00:00
 #SBATCH --partition=htc
 # --array is set by submit_lys2_htc_qmc_array.sh
@@ -32,9 +32,9 @@ fi
 SHARD_ID=$SLURM_ARRAY_TASK_ID
 BATCH_NAME=${STUDY_NAME}/shard_${SHARD_ID}
 
-YAML=/sps/lbmc/nmendibo/sherpa-src/yaml/X/Lys2-LY-X.yaml
+YAML=/sps/lbmc/nmendibo/sherpa-src/yaml/X/Lys2-LY-X1.yaml
 FASTA=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2.fa
-KMERUS=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2_kmerus_k8_5000bp.npz
+KMERUS=/sps/lbmc/nmendibo/sherpa-data/inputs/S288c-Lys2_kmerus_k8_5000bp_raw.npz
 OUTDIR=/sps/lbmc/nmendibo/sherpa-data/outputs/
 MAINPY=/sps/lbmc/nmendibo/sherpa-src/src/sherpa/main.py
 
@@ -53,7 +53,7 @@ echo "[$(date)] Shard ${SHARD_ID}/$((N_SHARDS - 1)) on $(hostname)"
 echo "          BATCH_NAME=${BATCH_NAME}"
 echo "          BUDGET=${BUDGET_PER_SHARD}  CURSOR_OFFSET=${CURSOR_OFFSET}  STRIDE=${STRIDE:-auto}  ntasks=${SLURM_NTASKS}  TMP=${NODE_TMPDIR}"
 
-mpiexec --bind-to core --map-by core -n "${SLURM_NTASKS}" python3 "$MAINPY" run \
+mpiexec -n "${SLURM_NTASKS}" python3 "$MAINPY" run \
         -f "$FASTA" \
         -k "$KMERUS" \
         -y "$YAML" \
