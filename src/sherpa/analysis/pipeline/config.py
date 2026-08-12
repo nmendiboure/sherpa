@@ -88,6 +88,50 @@ class AnalysisConfig:
     # ^ Sensitivity: a forest explaining < 50% of a target's variance cannot rank its drivers, so
     #   its importances are hatched rather than reported.
 
+    # --- level screen (jointfit): which LEVELS to keep, which parameter to fix ---
+    screen_keep_frac: float = 0.75
+    # ^ A level is kept when its acceptance rate is >= this fraction of the best level's rate.
+    #   This is the question the posterior cannot answer: `constrained` says whether a parameter
+    #   is pinned and rf_importance says whether it moves the score, but neither says WHERE to
+    #   cut. The posterior's post_q10..post_q90 looks like it does and does not: at a 24%
+    #   acceptance rate the accepted sample resembles the prior, so on X1300M r_off1's posterior
+    #   interval was 0.95x the prior's width -- "no information" -- while its best level accepted
+    #   2.3x more often than its worst. The per-level rate normalises inside each level and is
+    #   not diluted by how permissive the threshold is.
+    #   0.75 keeps the shoulder of a peak and drops the tail. 1.0 would keep the argmax alone
+    #   (i.e. follow the binomial noise); 0.5 keeps nearly everything on a shallow profile.
+
+    screen_smooth_levels: int = 3
+    # ^ Centred rolling window (in levels) applied to the rate before the keep rule. A rate read
+    #   on ~750 sims has a binomial SE of ~0.017, so an unsmoothed argmax is decided by whichever
+    #   level happened to win. 3 is the smallest window that survives one noisy level.
+
+    screen_min_per_level: int = 30
+    # ^ Below this many sims at a level the rate is still written, but the parameter's flag
+    #   becomes 'too_thin' instead of a verdict. Same spirit as min_accept_entropy.
+
+    screen_flat_p: float = 0.05
+    # ^ 'flat' (i.e. a candidate for being fixed) requires BOTH tests to fail to reject
+    #   homogeneity: chi^2 on (level x accepted) AND Kruskal-Wallis on the composite rank. Two
+    #   tests because they ask different questions. On X1300M r_jump2 was flat in acceptance
+    #   (p = 0.34, its channel accepts 93% of everything so the flag barely moves) while carrying
+    #   37% of the 4C-4h score variance -- fixing it on the acceptance test alone would have been
+    #   the one expensive mistake of that campaign.
+
+    screen_passes: int = 2
+    # ^ Pass 1 reads each parameter over the whole design. Pass 2 re-reads it inside the box that
+    #   pass 1 kept. A marginal profile averages over every other parameter, which smears a ridge:
+    #   on X1300M the r_dext optimum shifts with joint_l_min (~100 + 150*log10(r_dext/0.24)) and
+    #   only the second pass shows it. 1 disables the conditional pass.
+
+    screen_cond_top_k: int = 5
+    # ^ Pass 2 conditions on this many parameters only -- the ones carrying the most contrast in
+    #   pass 1 -- and never on the parameter being read (leave-one-out, so all of its own levels
+    #   stay represented). Conditioning on ALL of them is the obvious thing and it is wrong: on
+    #   X1300M the full 13-parameter box keeps ~1% of the design, i.e. 24 sims per level, and the
+    #   profile then measures the draw rather than the model. 5 keeps ~800 sims, which is the most
+    #   conditioning the design can pay for at 18k sims. Raise it only with a bigger batch.
+
     # --- identifiability (posterior) ---
     min_accept_entropy: int = 30
     # ^ Below this, no entropy is written: with under ~2 draws per prior level the statistic
