@@ -467,7 +467,11 @@ class JointFitStage(Stage):
         return [f"calibrate/dlc_scores_{ctx.donors[0]}.tsv"]
 
     def produces(self, ctx):
-        return [f"{self.name}/pareto_{x}.tsv" for x in ctx.donors]
+        out = [f"{self.name}/pareto_{x}.tsv" for x in ctx.donors]
+        if ctx.changing:
+            out += [f"{self.name}/level_profile_{x}.tsv" for x in ctx.donors]
+            out += [f"{self.name}/param_screen_{x}.tsv" for x in ctx.donors]
+        return out
 
     def run(self, ctx):
         from scipy.stats import chi2 as _chi2
@@ -521,9 +525,134 @@ class JointFitStage(Stage):
             for k in thr:
                 counts[k] = counts.get(k, 0) + int(m[f"in_{k}"].sum())
             m.to_csv(d / f"pareto_{donor}.tsv", sep="\t", index=False)
+            if ctx.changing:
+                flags = self._write_level_screen(ctx, d, donor, m, members_all)
+                metrics[f"n_flat_{donor}"] = int(sum(v == "flat" for v in flags.values()))
+                metrics[f"n_edge_{donor}"] = int(sum(v.startswith("edge") for v in flags.values()))
 
         metrics.update({f"n_accept_{k}": v for k, v in counts.items()})
         return StageResult(" · ".join(f"{k}:{v}" for k, v in counts.items()), metrics)
+
+    # ----------------------------------------------------------------- #
+    # level screen — the input to the NEXT campaign's grids
+    # ----------------------------------------------------------------- #
+    def _write_level_screen(self, ctx, d, donor, m, members_all):
+        """Per parameter and per LEVEL: how often that level was accepted, and how it ranks.
+
+        This answers the design question the posterior stage cannot: not "is this parameter
+        constrained" (that is `z`) nor "does it move the score" (that is rf_importance), but
+        WHICH LEVELS to carry into the next campaign and which parameter to stop varying.
+
+        Two readings, because either alone gets one parameter wrong:
+
+          frac_in_*    the fraction of the sims at that level inside an acceptance region.
+                       Blind where a channel is permissive: 4C accepts >90% of everything, so a
+                       parameter can own the 4C score and still show a flat frac_in_4c4h.
+          rank_all     per sim, the mean over observables of its percentile rank on that
+                       observable's score (0 = best everywhere, 1 = worst everywhere). Ranks
+                       because the raw chi^2 of two channels with different dof and different
+                       noise floors are not commensurable. Sees what the flag cannot.
+
+        Two passes, because a marginal profile averages over every other parameter and a ridge
+        (one parameter's optimum moving with another's value) survives that averaging as a flat
+        smear. Pass `kept` re-reads every parameter inside the box pass `prior` retained.
+
+        Nothing here gates anything: the file is read by a human writing the next YAML.
+        """
+        from scipy.stats import chi2_contingency, kruskal
+
+        cfg = ctx.cfg
+        t = m.merge(ctx.df_params[["uid"] + ctx.changing], on="uid", how="inner")
+        # mean percentile rank over the observables; a sim missing a 4C score is ranked on the
+        # observables it does have rather than dropped (mean skips NaN)
+        t["rank_all"] = pd.concat([t[f"d_{k}"].rank(pct=True) for k in members_all],
+                                  axis=1).mean(axis=1)
+
+        # profile every strict claim; in_joint_* is deliberately absent (its summed dof
+        # over-counts for correlated channels, so it is the permissive reading -- see run())
+        cols = [c for c in t.columns if c.startswith("in_") and not c.startswith("in_joint_")]
+        screen_on = ("in_each_all" if "in_each_all" in cols else
+                     "in_each_dlc+dle" if "in_each_dlc+dle" in cols else "in_dlc")
+
+        prof_rows, screen_rows, flags = [], [], {}
+        box: Dict[str, tuple] = {}
+        contrast_prev: Dict[str, float] = {}
+
+        for i_pass in range(max(1, int(cfg.screen_passes))):
+            tag = "prior" if i_pass == 0 else "kept"
+            # condition on the few parameters that actually carry contrast, never on all of them
+            ranked = sorted((q for q in box if flags.get(q) != "flat"),
+                            key=lambda q: contrast_prev.get(q, 0.0), reverse=True)
+            cond = {q: box[q] for q in ranked[:int(cfg.screen_cond_top_k)]} if i_pass else {}
+            new_box, new_contrast = {}, {}
+            for p in ctx.changing:
+                # leave-one-out: p's own axis is never restricted, so every level of p is read
+                keys = [q for q in cond if q != p]
+                sub = t[np.logical_and.reduce([t[q].between(*cond[q]).to_numpy() for q in keys])] \
+                    if keys else t
+                g = sub.groupby(p)
+                n = g.size()
+                rate = g[screen_on].mean()
+                for lv in n.index:
+                    row = {"pass": tag, "param": p, "cond_on": "+".join(keys) or "-",
+                           "level": float(lv), "n_sims": int(n.loc[lv]),
+                           "rank_all_med": float(g["rank_all"].median().loc[lv])}
+                    row.update({f"frac_{c}": float(g[c].mean().loc[lv]) for c in cols})
+                    prof_rows.append(row)
+
+                s = rate.rolling(int(cfg.screen_smooth_levels), center=True, min_periods=1).mean()
+                v, idx = s.to_numpy(), np.asarray(s.index, dtype=float)
+                best = int(np.argmax(v))
+                keep = float(cfg.screen_keep_frac) * v[best]
+                # contiguous run around the argmax: a level passing the bar on the far side of a
+                # dip is not evidence for the levels between, and a grid cannot express a hole
+                lo = hi = best
+                while lo > 0 and v[lo - 1] >= keep:
+                    lo -= 1
+                while hi < len(v) - 1 and v[hi + 1] >= keep:
+                    hi += 1
+                new_box[p] = (float(idx[lo]), float(idx[hi]))
+
+                try:
+                    p_hom = float(chi2_contingency(pd.crosstab(sub[p], sub[screen_on]))[1])
+                except ValueError:      # a level (or the flag) is constant -> no table to test
+                    p_hom = float("nan")
+                try:
+                    p_rank = float(kruskal(*[x["rank_all"].to_numpy() for _, x in g]).pvalue)
+                except ValueError:
+                    p_rank = float("nan")
+
+                n_min = int(n.min())
+                if n_min < int(cfg.screen_min_per_level):
+                    flag = "too_thin"
+                elif (p_hom >= cfg.screen_flat_p or np.isnan(p_hom)) and \
+                     (p_rank >= cfg.screen_flat_p or np.isnan(p_rank)):
+                    flag = "flat"           # candidate for a fixed value in the next YAML
+                elif best == 0:
+                    flag = "edge_low"       # optimum may sit below the grid: widen, do not tighten
+                elif best == len(v) - 1:
+                    flag = "edge_high"
+                elif hi - lo + 1 < len(v):
+                    flag = "tighten"
+                else:
+                    flag = "keep_all"
+
+                new_contrast[p] = (float(rate.max() / rate.min()) if rate.min() > 0
+                                   else float("inf"))
+                screen_rows.append({
+                    "pass": tag, "param": p, "screen_on": screen_on,
+                    "cond_on": "+".join(keys) or "-", "n_levels": int(len(v)),
+                    "n_sims_min": n_min, "level_best": float(idx[best]),
+                    "frac_best": float(rate.max()), "frac_worst": float(rate.min()),
+                    "contrast": new_contrast[p], "p_homogeneity": p_hom, "p_rank": p_rank,
+                    "keep_lo": new_box[p][0], "keep_hi": new_box[p][1],
+                    "n_keep": int(hi - lo + 1), "flag": flag})
+                flags[p] = flag
+            box, contrast_prev = new_box, new_contrast
+
+        pd.DataFrame(prof_rows).to_csv(d / f"level_profile_{donor}.tsv", sep="\t", index=False)
+        pd.DataFrame(screen_rows).to_csv(d / f"param_screen_{donor}.tsv", sep="\t", index=False)
+        return flags
 
 
 # --------------------------------------------------------------------------- #
