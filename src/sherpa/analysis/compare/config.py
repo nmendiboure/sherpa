@@ -26,28 +26,26 @@ class CompareConfig:
 
     # --- the common entropy frame -------------------------------------------------
     n_bins: int = 12
-    # ^ The parameter grids CHANGE from batch to batch (21 levels of r_on in X1, 15 in X2, 14 in
-    #   X3), so an entropy normalised by each batch's own level count is not comparable across
-    #   batches -- which is exactly what posterior/*.tsv's `norm_entropy` is. Everything here is
-    #   re-measured on ONE fixed frame instead: n_bins equal-width bins over the union of every
-    #   batch's support for that parameter (log10 first for the rate parameters, the scale they
-    #   are sampled on). 12 is a compromise: enough resolution that a two-fold narrowing shows,
-    #   coarse enough that the finest grid (21 levels) does not put most bins at one level.
+    # ^ Each batch's parameter grid has a different number of levels, so an entropy normalised by
+    #   the batch's own level count (posterior/*.tsv's `norm_entropy`) isn't comparable across
+    #   batches. Instead everything here is re-measured on ONE fixed frame: n_bins equal-width
+    #   bins over the union of every batch's support (log10 first for rate parameters). 12 is a
+    #   compromise -- enough resolution to show a two-fold narrowing, coarse enough that the
+    #   finest grid doesn't put most bins at one level.
 
     n_entropy_null: int = 400
-    # ^ Re-draws building the finite-sample null each entropy is read against. The plug-in
-    #   entropy is biased DOWN by ~(k-1)/2n, so a posterior of 107 sims scores lower than one of
-    #   1 986 even when neither is constrained: without the null, this module would report the
-    #   sample size as convergence. Every entropy here is divided by what the SAME n drawn from
-    #   the reference design scores.
+    # ^ Re-draws building the finite-sample null each entropy is read against. The plug-in entropy
+    #   is biased down by ~(k-1)/2n, so a smaller posterior scores lower than a bigger one even when
+    #   neither is constrained -- without the null this module would report sample size as
+    #   convergence. Every entropy is divided by what the same n drawn from the reference design
+    #   scores.
 
     n_pca_boot: int = 300
-    # ^ Resamples behind the cross-batch PCA's EIGENVECTOR stability (metrics._vector_stability).
-    #   Separate from n_entropy_null above, which the PCA reuses for its eigenVALUE null, because
-    #   the two answer different questions: the null asks what an unconstrained ensemble of this
-    #   size scores, the bootstrap asks whether a direction's loadings are determined at all.
-    #   Matches sensitivity.sloppy_spectrum's default so the cross-batch spectrum and the
-    #   single-batch one are not stabilised to different standards.
+    # ^ Resamples behind the cross-batch PCA's eigenvector stability (metrics._vector_stability).
+    #   Separate from n_entropy_null, which the PCA reuses for its eigenvalue null -- the null asks
+    #   what an unconstrained ensemble scores, the bootstrap asks whether a direction's loadings are
+    #   determined at all. Matches sensitivity.sloppy_spectrum's default so both spectra are
+    #   stabilised to the same standard.
 
     min_accept: int = 30
     # ^ Below this many accepted sims no entropy is reported for that set (the same rule, and the

@@ -22,8 +22,8 @@ def top_k(p_percent: float, n: int) -> int:
 
 
 def top_p_values(view: BatchView, channel: str, p_percent: float) -> np.ndarray:
-    """The top-p% chi^2 of one batch on one observable, ascending. Ranked within the batch: this
-    is a question about each design's own best region, not about a shared cut."""
+    """The top-p% chi^2 of one batch on one observable, ascending. Ranked within the batch --
+    it's about each design's own best region, not a shared cut."""
     d = view.scores[f"d_{channel}"].to_numpy(float)
     d = d[np.isfinite(d)]
     return np.sort(d)[:top_k(p_percent, d.size)]
@@ -33,14 +33,10 @@ def top_p_table(views: Sequence[BatchView], channels: Sequence[str], p_percent: 
                 ) -> pd.DataFrame:
     """One row per (batch, observable): centre and dispersion of the top-p% chi^2.
 
-    Both centres are reported and neither is preferred here. The top-p% of a chi^2 ranking is a
-    left-truncated, right-skewed slice, so its mean sits above its median by construction and a
-    single tail fit moves the mean and not the median; the figures read the median and the mean
-    is written next to it so the difference is visible rather than hidden by the choice.
-
-    Dispersion likewise comes in a robust form (IQR, MAD) and a plain one (sd). `*_thr` columns
-    divide by that observable's own acceptance threshold, which is what lets four unrelated chi^2
-    scales share one axis: 1.0 is "at the edge of acceptable" for every one of them.
+    Mean and median are both reported -- the top-p% slice is left-truncated and right-skewed, so
+    they diverge and neither alone tells the story. `*_thr` columns divide by the observable's own
+    acceptance threshold, so four unrelated chi^2 scales can share one axis (1.0 = the edge of
+    acceptable, for all of them).
     """
     rows = []
     for v in views:
@@ -62,8 +58,8 @@ def top_p_table(views: Sequence[BatchView], channels: Sequence[str], p_percent: 
                 "best_thr": float(vals[0] / thr), "mean_thr": float(vals.mean() / thr),
                 "median_thr": float(q50 / thr), "iqr_thr": float((q75 - q25) / thr),
                 "q10_thr": float(q10 / thr), "q90_thr": float(q90 / thr),
-                # dispersion RELATIVE to the centre: the one dispersion number that can be read
-                # across observables without dividing by anything experiment-specific
+                # dispersion relative to the centre -- reads across observables without dividing
+                # by anything experiment-specific
                 "iqr_over_median": float((q75 - q25) / q50) if q50 > 0 else np.nan,
                 "frac_top_accepted": float(np.mean(vals <= thr)) if np.isfinite(thr) else np.nan,
             })
@@ -75,18 +71,13 @@ def top_p_table(views: Sequence[BatchView], channels: Sequence[str], p_percent: 
 # --------------------------------------------------------------------------- #
 
 def acceptance_table(views: Sequence[BatchView], channels: Sequence[str]) -> pd.DataFrame:
-    """Per (batch, set): how many theta the design produced below the acceptance threshold, and
-    what share of the design that is.
+    """Per (batch, set): how many theta clear the acceptance threshold, and what share that is.
 
-    Counted here from the score tables rather than copied out of each batch's run_manifest, for
-    one reason: the count must be over the sims THIS module actually compares (the inner join of
-    the channels every batch scored), so the denominator of the share and the population of the
-    swarm are the same set of simulations.
-
-    `all` is the CONJUNCTION -- every observable below its own threshold -- which is the strict
-    reading, the one jointfit calls in_each_all. The summed-chi^2 region is more permissive
-    (4C 2h and 4C 4h are the same assay twice, so their dof over-count) and is reported beside it
-    as `all (summed)` rather than instead of it.
+    Counted from the score tables rather than copied out of run_manifest, so the count is over the
+    sims this module actually compares (the inner join across batches), matching the swarm's
+    population. `all` is the strict conjunction (jointfit's in_each_all); the summed-chi^2 region
+    is more permissive (4c2h/4c4h are the same assay twice, so their dof over-count) and is
+    reported alongside as `all (summed)`, not instead of it.
     """
     rows = []
     for v in views:
@@ -117,11 +108,11 @@ def acceptance_table(views: Sequence[BatchView], channels: Sequence[str]) -> pd.
 
 def common_frame(views: Sequence[BatchView], params: Sequence[str]) -> Dict[str, dict]:
     """The shared [0,1] frame each parameter is measured on: the UNION of every batch's support,
-    log10 first for the rate parameters (the scale they are sampled on, per utils.LOG_PARAMS).
+    log10 first for the rate parameters (per utils.LOG_PARAMS).
 
-    The union and not the first batch's range, because the chain does not only narrow: X3 extends
-    r_dloop to 2.0 where X1 stopped at 1.2. Framed on X1 alone those sims would fall outside the
-    axis and the batch that explored FURTHER would score as constrained.
+    Union, not the first batch's range -- a later batch can widen a range as well as narrow it
+    (e.g. extend r_dloop past where an earlier batch stopped), and framed on the first batch alone
+    that widening would misread as "outside the axis" instead of as exploring further.
     """
     logp = set(getattr(utils, "LOG_PARAMS", set()))
     frame: Dict[str, dict] = {}
@@ -161,13 +152,11 @@ def _entropy_from_bins(b: np.ndarray, n_bins: int) -> float:
 
 
 def _null_entropy(pool_bins: np.ndarray, n: int, n_bins: int, n_null: int, rng) -> float:
-    """Median entropy of n draws from the REFERENCE design, at this n and this binning: what an
-    unconstrained parameter scores here. Everything below is divided by it, because the plug-in
-    entropy is biased down by roughly (n_bins-1)/2n -- at n=107 an untouched parameter already
-    scores ~0.93 on 12 bins, so the raw number alone would report the sample size as constraint.
-
-    Drawn all at once and counted with a single offset bincount: 400 nulls x 15 parameters x 6
-    samples is 36 000 entropies, and the loop version of that is the slow part of the module.
+    """Median entropy of n draws from the reference design, at this n and this binning -- what an
+    unconstrained parameter scores here. Everything below is divided by it: the plug-in entropy is
+    biased down by roughly (n_bins-1)/2n, so a raw number alone would report sample size as
+    constraint. Drawn all at once with a single offset bincount, since a python loop over
+    n_null x n_params x n_batches entropies would dominate the module's runtime.
     """
     n = int(min(n, pool_bins.size))
     if n < 2:
@@ -186,17 +175,14 @@ def _null_entropy(pool_bins: np.ndarray, n: int, n_bins: int, n_null: int, rng) 
 
 def top_p_sample(view: BatchView, p_percent: float) -> Optional[pd.DataFrame]:
     """The batch's own top-p% theta, ranked on the summed chi^2 over every observable it scored
-    (d_all) -- a constant-SELECTIVITY alternative to `view.accepted[set]`.
+    (d_all) -- a constant-selectivity alternative to `view.accepted[set]`.
 
-    Why this exists: `view.accepted[set]` is theta clearing a FIXED statistical bar
-    (chi2_{n,0.95}). What fraction of a design clears a fixed bar is not fixed -- it drifts with
-    how well-centered the design already is (1% at a first, wide batch; 30%+ once earlier batches
-    have narrowed it). Once most of a design passes, "did theta clear the bar" stops discriminating
-    even where the data still prefer specific values among the passers -- entropy_chain's
-    threshold-based posterior can then read as "no longer learning" for a parameter the top
-    fits still clearly prefer. Ranking every batch at the SAME percentage keeps the selectivity
-    constant instead, so entropy_chain(..., posterior_sample=lambda v: top_p_sample(v, p)) measures
-    constraint at comparable depth across batches whose acceptance rate has itself moved.
+    `view.accepted[set]` clears a FIXED statistical bar, but the fraction of a design that clears
+    a fixed bar drifts as the design itself gets better centred batch to batch. Once most of a
+    design passes, "cleared the bar" stops discriminating even where the data still prefer specific
+    values -- so entropy_chain's threshold-based posterior can read as "no longer learning" too
+    early. Ranking every batch at the same percentage keeps selectivity constant instead: pass this
+    as entropy_chain(..., posterior_sample=lambda v: top_p_sample(v, p)).
     """
     if f"d_{JOINT}" not in view.scores.columns:
         return None
@@ -208,29 +194,24 @@ def entropy_chain(views: Sequence[BatchView], cfg, *, params: Optional[Sequence[
                   posterior_sample=None, posterior_label: str = "posterior") -> pd.DataFrame:
     """The constraint chain, one row per (batch, stage, parameter).
 
-    Two stages per batch, and keeping them apart is the point:
+    Two stages per batch, kept apart on purpose:
 
-      prior      the theta the batch actually RAN (completed_datasets.tsv). Between batches this
-                 is what the modeller narrowed by hand in the YAML, so `remaining` here is how
-                 much of the reference design's range the design still covers -- a parameter
-                 frozen to one value in a later batch lands at 0 because the chain decided it,
-                 not because the data did.
-      posterior  by default, the accepted set inside that batch (accepted_<set>_<donor>.tsv).
-                 `remaining` here is what the DATA removed on top of the prior, at that link.
-                 Pass `posterior_sample` (see `top_p_sample`) to measure this link at a different,
-                 constant selectivity instead of the batch-drifting acceptance threshold; give it
-                 a `posterior_label` so the two are not read as the same statistic.
+      prior      the theta the batch actually ran (completed_datasets.tsv). Between batches this
+                 is what got narrowed by hand in the YAML, so `remaining` here is how much of the
+                 reference design's range is still covered -- a parameter frozen in a later batch
+                 lands at 0 because the chain decided it, not because the data did.
+      posterior  by default, the accepted set inside that batch. `remaining` here is what the DATA
+                 removed on top of the prior. Pass `posterior_sample` (see `top_p_sample`) to
+                 measure this link at a constant selectivity instead of the drifting acceptance
+                 threshold, and a `posterior_label` so the two aren't read as the same statistic.
 
     `remaining` = H(sample) / H(same n drawn from the reference design), on the shared frame. 1 =
-    as free as the original design was at this sample size, 0 = pinned to one bin of it.
-    `removed` is 1 - remaining, clipped at 0: a sample MORE spread than the null is noise, not
-    anti-evidence.
+    as free as the original design, 0 = pinned to one bin. `removed` = 1 - remaining, clipped at 0
+    (a sample more spread than the null is noise, not anti-evidence).
 
-    The REFERENCE DESIGN is simply `views[0]`: the prior of the FIRST batch given on the command
-    line, labelled B1 unless --labels overrides it -- the design nothing had yet been learned
-    from, and the fixed yardstick the whole chain is read against. Its own prior row is 1 by
-    construction, and it is written out so the figure has that reference line rather than
-    assuming it.
+    The reference design is `views[0]` -- the prior of the first batch on the command line (B1
+    unless --labels overrides it), the fixed yardstick the chain is read against. Its own prior row
+    is 1 by construction and is written out so the figure has that reference line for free.
     """
     rng = np.random.default_rng(int(cfg.seed))
     ref = views[0]
@@ -295,18 +276,15 @@ def order_params(chain: pd.DataFrame, views: Sequence[BatchView]) -> List[str]:
 # --------------------------------------------------------------------------- #
 
 def pca_params(views: Sequence[BatchView]) -> List[str]:
-    """The parameters a CROSS-BATCH covariance may be read on: the ones that VARY IN EVERY batch.
+    """The parameters a cross-batch covariance may be read on: the ones that vary in EVERY batch.
 
-    Not a convenience -- the only set on which the question is well posed. This chain freezes 9 of
-    its 17 parameters after the first batch, and a frozen parameter contributes an exactly zero
-    row and column to every later covariance. Kept in, those 9 would hand batches 2+ nine
-    eigenvalues of exactly 0 and the spectrum would read as a campaign that pinned nine directions
-    -- when what happened is that the modeller deleted them from the problem in the YAML. That is
-    the same prior/posterior confusion entropy_chain keeps apart by splitting its two stages, and
-    here it cannot be split: a direction is a mixture of parameters, so one frozen parameter
-    contaminates every direction it appears in rather than one row of the table.
-
-    The parameters left out are named by the caller in the log, not dropped silently.
+    Not a convenience -- the only set the question is well posed on. A parameter frozen after the
+    first batch contributes an exactly-zero row/column to every later covariance; kept in, it would
+    read as nine pinned directions when what actually happened is the modeller deleted it from the
+    problem in the YAML. Same prior/posterior confusion entropy_chain avoids by splitting its two
+    stages, except here it can't be split cleanly: a direction mixes several parameters, so one
+    frozen parameter contaminates every direction it appears in. Parameters left out are named by
+    the caller in the log, not dropped silently.
     """
     return [p for p in views[0].changing if all(p in v.changing for v in views)]
 
@@ -318,13 +296,12 @@ def _matrix(df: pd.DataFrame, params: Sequence[str], frame: Dict[str, dict]) -> 
 
 
 def _ordered_eigh(Z: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-    """Covariance eigendecomposition, ASCENDING: direction 1 is the STIFFEST (smallest variance =
-    most constrained), matching sensitivity.sloppy_spectrum so a cross-batch spectrum and a
-    single-batch one are read the same way round.
+    """Covariance eigendecomposition, ascending: direction 1 is the stiffest (smallest variance =
+    most constrained), matching sensitivity.sloppy_spectrum so both are read the same way round.
 
-    Signs are fixed by making each eigenvector's largest-|loading| component positive. An
-    eigenvector is only defined up to sign, and without a convention the loadings of the same
-    physical direction flip colour between two batches for no reason at all.
+    Signs are fixed by making each eigenvector's largest-|loading| component positive -- an
+    eigenvector is only defined up to sign, and without that convention the same physical direction
+    would flip colour between two batches for no reason.
     """
     w, V = np.linalg.eigh(np.cov(Z, rowvar=False))
     o = np.argsort(w)
@@ -334,14 +311,13 @@ def _ordered_eigh(Z: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
 
 
 def _null_spectrum(Zref: np.ndarray, n: int, n_null: int, rng) -> np.ndarray:
-    """Median ordered eigenspectrum of n rows drawn from the REFERENCE design: what an
-    unconstrained ensemble scores HERE, at THIS sample size.
+    """Median ordered eigenspectrum of n rows drawn from the reference design: what an
+    unconstrained ensemble scores here, at this sample size.
 
-    The same correction, and for the same reason, as _null_entropy. A covariance estimated from n
-    rows in d dimensions has its smallest eigenvalues biased DOWN and its largest biased UP by
-    roughly sqrt(d/n) even when the underlying cloud is perfectly isotropic (Marchenko-Pastur), so
-    a posterior of 413 sims would score as stiffer than one of 4 587 with nothing else different.
-    Every eigenvalue below is divided by what the same n drawn from the reference design scores.
+    Same correction as _null_entropy, for the same reason: a covariance from n rows in d dimensions
+    has its smallest eigenvalues biased down and largest biased up by roughly sqrt(d/n) even on a
+    perfectly isotropic cloud (Marchenko-Pastur), so a bigger posterior would score as stiffer than
+    a smaller one with nothing else different. Every eigenvalue below is divided by this null.
     """
     n = int(min(n, Zref.shape[0]))
     if n < Zref.shape[1] + 2:
@@ -354,13 +330,12 @@ def _null_spectrum(Zref: np.ndarray, n: int, n_null: int, rng) -> np.ndarray:
 
 def _vector_stability(Z: np.ndarray, V: np.ndarray, n_boot: int, rng) -> Tuple[np.ndarray, float]:
     """Per direction, the 5th percentile of |cos| between the reference eigenvector and its
-    bootstrap counterpart, and the |cos| two random directions in d dimensions would average.
+    bootstrap counterpart, next to the |cos| two random directions in d dimensions would average.
 
-    Copied in spirit from sensitivity.sloppy_spectrum because the caveat is the same one: an
-    eigenVALUE can be measured precisely while its eigenVECTOR is free to rotate. Two directions
-    with nearly tied variances span a subspace any rotation of which fits equally well, so the
-    loadings printed for them are one arbitrary choice among infinitely many. Nothing downstream
-    may draw loadings for a direction this flags unidentified.
+    Same caveat as sensitivity.sloppy_spectrum: an eigenVALUE can be measured precisely while its
+    eigenVECTOR is free to rotate. Two directions with nearly tied variances span a subspace any
+    rotation of which fits equally well, so their printed loadings are one arbitrary choice among
+    many -- nothing downstream should draw loadings for a direction this flags unidentified.
     """
     n, d = Z.shape
     cos = np.empty((int(n_boot), d))
@@ -373,37 +348,31 @@ def _vector_stability(Z: np.ndarray, V: np.ndarray, n_boot: int, rng) -> Tuple[n
 def pca_chain(views: Sequence[BatchView], cfg, *, params: Optional[Sequence[str]] = None,
               posterior_sample=None, posterior_label: str = "posterior"
               ) -> Tuple[pd.DataFrame, pd.DataFrame]:
-    """The constraint chain read JOINTLY: (spectrum, loadings), one row per (batch, stage,
+    """The constraint chain read jointly: (spectrum, loadings), one row per (batch, stage,
     direction) and per (batch, stage, direction, parameter).
 
-    Same two stages, same reference, same shared frame as entropy_chain -- and deliberately so,
-    because the two are meant to be read against each other. What changes is the object measured:
-    entropy_chain projects the ensemble onto each parameter AXIS in turn, this one onto the
-    principal directions of the ensemble itself. A posterior shaped like a thin tilted sheet --
-    every marginal still wide, one combination pinned -- is invisible to the first and is the
-    whole finding of the second.
+    Same two stages, reference and shared frame as entropy_chain -- meant to be read against it.
+    What changes is the object measured: entropy_chain projects onto each parameter AXIS in turn,
+    this one onto the principal directions of the ensemble itself. A posterior shaped like a thin
+    tilted sheet -- every marginal still wide, one combination pinned -- is invisible to the first
+    and is the whole point of the second.
 
-    `ratio` = (variance along direction k) / (what n draws from the REFERENCE DESIGN score along
-    their own k-th direction, same frame, same n). 1 = that direction is as free as the original
-    design was; below 1 = the campaign removed spread there. `remaining` is that ratio clipped to
-    [0,1]: a direction MORE spread than the reference is noise, not anti-evidence -- exactly the
-    convention entropy_chain's `removed` already uses.
+    `ratio` = (variance along direction k) / (what n draws from the reference design score along
+    their own k-th direction). 1 = as free as the original design; below 1 = the campaign removed
+    spread there. `remaining` clips that to [0,1] (more spread than the reference is noise, same
+    convention as entropy_chain's `removed`).
 
-    Two per-batch scalars are carried on every row of the batch, so the table is readable without
-    re-deriving them:
+    Two per-batch scalars ride on every row so the table reads without re-deriving them:
 
-      d_free        sum of `remaining` over directions -- how many directions' WORTH of the
-                    reference design's freedom is left. It runs from d (nothing learned) down to 0
-                    (a single point), and unlike "count the directions below a cut" it needs no
-                    threshold to be chosen.
-      log10_volume  half the summed log10 of `remaining` = the log10 ratio of ellipsoid VOLUMES,
-                    posterior to reference. d_free says how many directions survive, this says how
-                    much of the original parameter space does; a chain that halves eight directions
-                    and one that pins four flat give very different answers here and nearly the
-                    same d_free.
+      d_free        sum of `remaining` over directions -- how many directions' worth of the
+                    reference design's freedom is left, from d (nothing learned) to 0 (a point).
+                    Needs no threshold, unlike "count the directions below a cut".
+      log10_volume  half the summed log10 of `remaining` = log10 ratio of ellipsoid volumes,
+                    posterior to reference. Where d_free counts surviving directions, this measures
+                    how much of the space survives -- halving eight directions and pinning four flat
+                    give very different volumes but nearly the same d_free.
 
-    A batch whose sample is smaller than d + 2 has no estimable covariance at all and is skipped
-    with a warning rather than given a rank-deficient spectrum.
+    A batch with fewer sims than d + 2 has no estimable covariance and is skipped with a warning.
     """
     rng = np.random.default_rng(int(cfg.seed))
     params = list(params) if params is not None else pca_params(views)
@@ -460,21 +429,19 @@ def pca_chain(views: Sequence[BatchView], cfg, *, params: Optional[Sequence[str]
 def stiff_plane_table(views: Sequence[BatchView], loads: pd.DataFrame, cfg, *,
                       stage: str = "posterior", posterior_sample=None,
                       directions: Sequence[int] = (1, 2)) -> pd.DataFrame:
-    """Every batch's `stage` sample in ONE fixed plane: the two stiffest directions of the LAST
-    link, centred on the REFERENCE design's mean. One row per simulation, columns batch/d1/d2.
+    """Every batch's `stage` sample projected into ONE fixed plane: the two stiffest directions of
+    the LAST link, centred on the reference design's mean. One row per sim, columns batch/d1/d2.
 
-    One basis for all of them, taken from the END of the chain, because the question the figure
-    asks is where each link sat along the combinations the campaign FINISHED by pinning; each
-    batch drawn in its own eigenbasis would put four different pairs of axes on one pair of axes.
-    Read back out of the `loads` table rather than recomputed, so the plane drawn is provably the
-    one the spectrum table describes.
+    One basis for all batches, taken from the end of the chain, so every link is drawn against the
+    combinations the campaign FINISHED by pinning (each batch in its own eigenbasis would put four
+    different pairs of axes on one plot). Read back out of `loads` rather than recomputed, so the
+    plane drawn is provably the one the spectrum table describes.
 
-    Centred on the reference design and not on each batch's own mean, because the campaign did two
-    separable things -- it NARROWED the allowed region and it MOVED it -- and a per-batch centring
-    subtracts the second one away. Here distance from the origin is how far a link travelled from
-    the design the campaign started with, and spread is what is left of that design's freedom in
-    this plane. entropy_chain reports one number per parameter and cannot tell the two apart at
-    all; prior_narrowing can, but only one axis at a time.
+    Centred on the reference design, not each batch's own mean, because a campaign both narrows a
+    region and moves it, and per-batch centring would subtract the move away. Here distance from
+    the origin is how far a link travelled from the starting design, and spread is what's left of
+    that design's freedom in this plane -- entropy_chain can't tell the two apart at all, and
+    prior_narrowing only one axis at a time.
     """
     if not len(loads):
         return pd.DataFrame()
@@ -505,8 +472,8 @@ def stiff_plane_table(views: Sequence[BatchView], loads: pd.DataFrame, cfg, *,
 
 def batches_table(views: Sequence[BatchView], channels: Sequence[str]) -> pd.DataFrame:
     """What was compared, so a figure a year old can be traced back to the directories it came
-    from -- including the two things that differ between these batches and could bite:
-    n_cells (a second-order term in sigma) and the number of varying parameters."""
+    from -- including the two things that differ between batches and could bite: n_cells (a
+    second-order term in sigma) and the number of varying parameters."""
     rows = []
     for i, v in enumerate(views):
         rows.append({"order": i, "batch": v.label, "path": str(v.path), "donor": v.donor,

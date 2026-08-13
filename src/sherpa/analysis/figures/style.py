@@ -1,16 +1,14 @@
-"""Every style choice, in one place. Nothing here draws.
-
-PAGE. A4 with 2.5 cm side margins gives a 16 cm text block. TEXT_WIDTH is that block, and no
-figure is ever wider, so a figure is included at 1:1 and an 8 pt label really is 8 pt on the page.
-Change this one number for another template.
-
-FONT FLOOR. Nothing below 8 pt. A figure that would need smaller labels to fit is too dense and
-gets split instead.
-
-COLOUR. Okabe-Ito: distinguishable under every common colour-vision deficiency and separable in
-greyscale. Outside the two sensitivity matrices and the constraint map, colour is categorical
-only; magnitude goes on position, length and log axes.
-"""
+# Every style choice, in one place. Nothing here draws.
+#
+# PAGE: A4, 2.5 cm side margins -> 16 cm text block = TEXT_WIDTH. No figure is ever wider, so it's
+# included at 1:1 and an 8 pt label really is 8 pt on the page. Change this one number for another
+# template.
+#
+# FONT FLOOR: nothing below 8 pt. A figure needing smaller labels to fit is too dense -- split it.
+#
+# COLOUR: Okabe-Ito, distinguishable under colour-vision deficiency and in greyscale. Outside the
+# two sensitivity matrices and the constraint map, colour is categorical only; magnitude goes on
+# position, length and log axes.
 from __future__ import annotations
 
 import re
