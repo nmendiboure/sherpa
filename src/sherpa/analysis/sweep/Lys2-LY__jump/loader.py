@@ -1,15 +1,3 @@
-"""Batch -> tidy mobility table, reading the ARCHIVED .tar sims in place.
-
-The mobility batches live under HPC/archive_factors/<batch>/part_*/ as one
-uncompressed <uid>.tar per sim, never extracted (391 + 529 sims would be ~4 GB
-on disk for a handful of small arrays each). tarfile reads the two members we
-need straight into memory, so this module is the tar-shaped counterpart of
-analysis.io.loader (which only knows extracted <uid>/ dirs).
-
-One row per sim. Everything here is a POPULATION quantity computed from the
-per-cell summary stats (32 stats x n_cells) and the aggregated first-passage
-ECDFs -- no per-cell table ever leaves the worker.
-"""
 from __future__ import annotations
 
 import io
