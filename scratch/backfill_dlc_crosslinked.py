@@ -14,14 +14,6 @@ import yaml
 
 
 def apply_crosslink(arr2d: np.ndarray, xc: int, n_cells: int) -> np.ndarray:
-    """Same output as sherpa.utils.apply_crosslink (min(a/xc,1) == min(a,xc)/xc,
-    verified to ~1e-9 float32 rounding) but reformulated to stay in the source
-    uint16 dtype until the final per-timepoint reduction, instead of promoting
-    the full (n_cells, timepoints) array to float64 then float32 -- that was a
-    ~2GB throwaway allocation per call, measured at 3.8x the cost of this version
-    on a 6000x28800 array. Kept local (not imported from sherpa.utils) so this
-    script never pulls in mpi4py, which calls MPI_Init() as an import side effect
-    for no reason here and would get forked into every pool worker."""
     if xc > 1:
         mat1d = np.sum(np.minimum(arr2d, xc), axis=0, dtype=np.float32)
         mat1d /= xc
