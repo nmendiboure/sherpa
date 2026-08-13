@@ -1,17 +1,3 @@
-"""The figures for the filament-mobility section: does the filament HAVE to travel?
-
-The three knobs of the cis/trans telegraph do three different things, and the whole
-section is built on keeping them apart:
-
-  kjump1_max  how readily the filament LEAVES the DSB bin once resection licenses it
-  tau_open    WHEN it is allowed to leave (the Hill gate is at 1/2 at t - t_cut = tau)
-  kjump2      how long each trans visit LASTS (mean 1/kjump2 min before it snaps back)
-
-kjump1_max and tau_open only ever set how much trans exposure a cell gets, and when.
-kjump2 sets the GRAIN of that exposure -- the same total time away, delivered as a few
-long visits or as hundreds of 1 min touches. That distinction is what the two batches
-separate, and `exposure_collapse` / `isoexposure_dwell` are where it is read off.
-"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -46,6 +32,25 @@ TIME_AXIS = "time  (h)"
 Y_CELLS = "fraction of cells"
 CMAP = "viridis"
 
+# --- page geometry ---------------------------------------------------------------------
+# A4 with 25 mm margins all round is a 160 x 247 mm text block. Nothing is drawn wider than
+# that, so a figure goes into the manuscript at 1:1 and its 8 pt labels really are 8 pt on
+# the page -- the old 3-panel sheet was 217 mm wide and had to be shrunk to fit, which took
+# every label with it.
+#
+# PANEL is the side of ONE panel, forced square with `set_box_aspect`. Square because these
+# panels are read against each other: a map, a scatter and a set of curves that share a
+# footprint compare directly, and nothing looks more important for being wider. Three
+# figures of this height stack inside the 247 mm.
+PAGE_W = S.TEXT_WIDTH       # 6.30 in = 160 mm
+PANEL = 1.75                # in -- a full-width sheet takes 3 of them, a half-width one 1
+_CBAR, _LAB, _TTL = 0.62, 0.45, 1.15    # room a colourbar / a y label / title+x label need
+
+# The three knobs of the telegraph. Whatever a figure does not sweep, it is drawn at ONE
+# value of -- and that value sits on no axis, so it has to be written on the figure. Order
+# frozen here so no two panels list the same pair in a different order.
+KNOBS = ("r_jump1_max", "tau_open", "r_jump2")
+
 
 def _lab(k):
     return LABELS.get(k, k)
@@ -56,9 +61,47 @@ def _sym(k):
     return LABELS.get(k, k).split("  ")[0].splitlines()[0]
 
 
-def grid_label(y):
-    """A grid named by the pair it sweeps, for a legend that mixes several of them."""
-    return f"{_sym('r_jump1_max')} $\\times$ {_sym(y)}"
+def _val(p, v):
+    """"symbol = value unit", how a held knob is written everywhere in this module.
+
+    The unit comes along: a knob that is SWEPT carries its unit on the axis or the colourbar,
+    a knob that is HELD carries it nowhere, and that is exactly the case this covers.
+    """
+    sym, _, unit = _lab(p).partition("  ")
+    return f"{sym} = {float(v):g} {unit.strip().strip('()')}".rstrip()
+
+
+def fixed_label(fixed):
+    """The knobs a figure holds fixed, values included -- "tau_open = 180 min" and not the
+    word "reference", which says where the slice came from instead of what it is."""
+    fixed = fixed or {}
+    return ",   ".join(_val(p, fixed[p]) for p in KNOBS
+                       if p in fixed and fixed[p] is not None)
+
+
+def _stamp(main, fixed, *, fig=None, ax=None, size=10):
+    """Title, plus a second line naming every knob the figure is conditional on.
+
+    A panel drawn at one slice of the grid used to say nothing about WHICH slice: the value
+    is on no axis, the file name carries only the grid, and the reference kjump1_max is
+    picked from the data (`main.analyse_grid`), so two batches produce the same file name
+    and a different picture. The line is part of the title so constrained_layout reserves
+    room for it -- a free-floating fig.text lands on the panels.
+    """
+    fx = fixed_label(fixed)
+    text = f"{main}\n{fx}" if fx else main
+    if ax is not None:
+        ax.set_title(text, fontsize=size)
+    else:
+        fig.suptitle(text, fontsize=size)
+
+
+def grid_label(y, fixed=None):
+    """A grid named by the pair it sweeps, for a legend that mixes several of them -- with
+    the knob each grid holds fixed, since that is what tells the two of them apart."""
+    lab = f"{_sym('r_jump1_max')} $\\times$ {_sym(y)}"
+    fx = fixed_label(fixed)
+    return f"{lab}   ({fx})" if fx else lab
 
 
 def _out(outdir, stem, spec, fmt):
@@ -72,9 +115,39 @@ def _out(outdir, stem, spec, fmt):
     return Path(outdir) / (f"{stem}__{tag}.{fmt}" if tag else f"{stem}.{fmt}")
 
 
+def _fit(fig):
+    """Take the band of empty page out from under the suptitle.
+
+    `set_box_aspect` fixes the SHAPE of a panel, not its size: when the text block caps the
+    width, the panels come out smaller than the height allowed for them and constrained
+    layout centres them in what is left, which opens a gap between the suptitle and the
+    panels. Below the panels the same slack is exterior and savefig's tight bbox crops it;
+    above them it is INTERIOR and survives into the file. So it is measured -- suptitle
+    bottom minus the top of the tallest panel, decorations included -- and taken out of the
+    figure height. One extra draw, and only where a panel was squared.
+    """
+    squared = [ax for ax in fig.axes
+               if ax.get_label() != "<colorbar>" and ax.get_box_aspect() is not None]
+    if not squared or fig._suptitle is None:
+        return
+    inv = fig.dpi_scale_trans.inverted()
+    # Constrained layout CENTRES the panels in what is left, so one pass takes out the half
+    # of the slack that sits on top and re-centres the rest. Four passes leave under a
+    # millimetre of it, and the loop stops as soon as there is nothing to take.
+    for _ in range(4):
+        fig.canvas.draw()
+        top = max(ax.get_tightbbox().transformed(inv).y1 for ax in squared)
+        gap = fig._suptitle.get_tightbbox().transformed(inv).y0 - top
+        if gap <= 0.02:
+            return
+        w, h = fig.get_size_inches()
+        fig.set_size_inches(w, h - gap)
+
+
 def _save(fig, path):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    _fit(fig)
     fig.savefig(path)
     plt.close(fig)
     return path
@@ -120,9 +193,29 @@ def _heat(ax, df, spec, metric, *, vmin=None, vmax=None, cmap=CMAP, title="", lo
     return pc
 
 
-def _sheet(n, *, w=2.55, h=2.35):
+def _square(axes):
+    """Square the axes BOX, not the data: the panels of a sheet then have one footprint
+    whatever their units, and a log axis does not stretch its panel.
+
+    Sizes are set generously and the aspect does the rest -- constrained_layout shrinks the
+    axes until they are square and savefig's tight bbox (style sheet) trims the slack, so
+    the saved figure is exactly as tall as its content."""
+    for ax in np.atleast_1d(axes).ravel():
+        ax.set_box_aspect(1)
+
+
+def _sheet(n, *, cbars=None, side=PANEL, **kw):
+    """n square panels in a row, never wider than the text block.
+
+    `cbars` is how many colourbars the row carries -- one per panel by default, 1 when they
+    share a scale, 0 when there is none. `side` widens a panel that has to hold a legend.
+    """
     S.apply_style()
-    fig, axes = plt.subplots(1, n, figsize=(w * n + 0.9, h), layout="constrained", squeeze=False)
+    cbars = n if cbars is None else cbars
+    w = min(PAGE_W, n * (side + 0.22) + _LAB + cbars * _CBAR)
+    fig, axes = plt.subplots(1, n, figsize=(w, side + _TTL), layout="constrained",
+                             squeeze=False, **kw)
+    _square(axes)
     return fig, list(axes[0])
 
 
@@ -161,7 +254,7 @@ def fig_exposure(df, spec, outdir, fmt):
         cb.ax.tick_params(labelsize=7)
     for ax in axes[1:]:
         ax.set_ylabel("")
-    fig.suptitle("Realized mobility", fontsize=10)
+    _stamp("Realized mobility", spec.get("fixed"), fig=fig)
     return _save(fig, _out(outdir, "exposure_map", spec, fmt))
 
 
@@ -177,8 +270,7 @@ def fig_ecdf(curves, spec, outdir, fmt, *, dt_s=1.0):
     immobile curve is the honest baseline -- the filament does find LYS2 without travelling
     (the polymer brings it into contact now and then), it just almost never does so in time.
     """
-    S.apply_style()
-    fig, axes = plt.subplots(1, 2, figsize=(6.3, 2.7), layout="constrained", sharey=True)
+    fig, axes = _sheet(2, cbars=1, sharey=True)
     levels = sorted(curves)
     cols = _ladder(levels)
     t = None
@@ -202,8 +294,7 @@ def fig_ecdf(curves, spec, outdir, fmt, *, dt_s=1.0):
     sm.set_array([])
     cb = fig.colorbar(sm, ax=axes, fraction=0.03, pad=0.02)
     cb.set_label(_lab(spec["x"]), fontsize=8)
-    slice_label = spec.get("ref_label") or f"{_sym(spec['y'])} = {spec['ref_y']:g}"
-    fig.suptitle(f"First passage to LYS2   ({slice_label})", fontsize=10)
+    _stamp("First passage to LYS2", spec.get("fixed"), fig=fig)
     return _save(fig, _out(outdir, "finding_ecdf", spec, fmt))
 
 
@@ -214,7 +305,7 @@ def fig_outcomes(df, spec, outdir, fmt):
     """Find / nucleate / recombine on LYS2, over the grid, all pinned to [0, 1] so the panels
     are comparable at a glance: finding saturates over most of the map while recombination
     keeps a ridge, and the gap between the two panels IS the per-encounter loss."""
-    fig, axes = _sheet(3)
+    fig, axes = _sheet(3, cbars=1)          # one scale for the three, pinned to [0, 1]
     panels = [("P__t_1st_association", "reaches LYS2"),
               ("P__t_1st_dloop", "makes a D-loop on LYS2"),
               ("P__t_recombination", "recombines with LYS2")]
@@ -225,7 +316,7 @@ def fig_outcomes(df, spec, outdir, fmt):
         ax.set_ylabel("")
     cb = fig.colorbar(pc, ax=axes, fraction=0.03, pad=0.02)
     cb.set_label(Y_CELLS, fontsize=8)
-    fig.suptitle("Pathway on the true donor", fontsize=10)
+    _stamp("Pathway on the true donor", spec.get("fixed"), fig=fig)
     return _save(fig, _out(outdir, "outcome_maps", spec, fmt))
 
 
@@ -259,7 +350,7 @@ def fig_cost(df, spec, outdir, fmt):
     cb.set_label(_lab("fidelity"), fontsize=7.5)
     cb.ax.tick_params(labelsize=7)
     axes[1].set_ylabel("")
-    fig.suptitle("Cost of mobility: per-visit efficiency and specificity", fontsize=10)
+    _stamp("Cost of mobility: per-visit efficiency and specificity", spec.get("fixed"), fig=fig)
     return _save(fig, _out(outdir, "cost_of_travel", spec, fmt))
 
 
@@ -270,8 +361,7 @@ def fig_speed(df, spec, outdir, fmt):
     """t1/2 = median time to the event AMONG the cells that reach it, so it is a speed and
     not a disguised yield. Search dominates the budget: the gap between the two panels is
     the post-contact chemistry, and it barely moves while the search time falls 10-fold."""
-    S.apply_style()
-    fig, axes = plt.subplots(1, 2, figsize=(6.3, 2.7), layout="constrained", sharey=True)
+    fig, axes = _sheet(2, cbars=1, sharey=True)
     x, y = spec["x"], spec["y"]
     cols = ["th__t_1st_association", "th__t_recombination"]
     d = df[[x, y] + cols + ["P__t_1st_association", "P__t_recombination"]].apply(
@@ -302,7 +392,7 @@ def fig_speed(df, spec, outdir, fmt):
     sm.set_array([])
     cb = fig.colorbar(sm, ax=axes, fraction=0.03, pad=0.02)
     cb.set_label(_lab(y), fontsize=8)
-    fig.suptitle("Speed of the search", fontsize=10)
+    _stamp("Speed of the search", spec.get("fixed"), fig=fig)
     return _save(fig, _out(outdir, "speed", spec, fmt))
 
 
@@ -321,14 +411,12 @@ def fig_collapse(frames, outdir, fmt):
     spent as a few long visits sample fewer distinct destinations, and each jump1 is one
     uniform draw among ~2400 bins.
 
-    `frames` = [(label, df, colour_key, log_colour), ...] -- one entry per batch.
+    `frames` = [(label, df, colour_key, log_colour, fixed), ...] -- one entry per batch.
+    `fixed` is that batch's held knob: the two panels are the same axes at two different
+    third parameters, so each one has to name its own.
     """
-    S.apply_style()
-    n = len(frames)
-    fig, axes = plt.subplots(1, n, figsize=(3.1 * n + 0.6, 2.9), layout="constrained",
-                             sharey=True, squeeze=False)
-    axes = list(axes[0])
-    for ax, (label, d, ckey, log_c) in zip(axes, frames):
+    fig, axes = _sheet(len(frames), sharey=True)
+    for ax, (label, d, ckey, log_c, fixed) in zip(axes, frames):
         c = pd.to_numeric(d[ckey], errors="coerce").to_numpy(float)
         ok = np.isfinite(c) & (c > 0 if log_c else True)
         norm = LogNorm(np.nanmin(c[ok]), np.nanmax(c[ok])) if log_c else \
@@ -336,7 +424,7 @@ def fig_collapse(frames, outdir, fmt):
         sc = ax.scatter(d["f_away"][ok], d["P__t_recombination"][ok], c=c[ok], s=11,
                         cmap=CMAP, norm=norm, linewidths=0, alpha=0.9)
         ax.set_xlabel(_lab("f_away"))
-        ax.set_title(label, fontsize=9)
+        _stamp(label, fixed, ax=ax, size=9)
         ax.grid(alpha=0.15)
         cb = fig.colorbar(sc, ax=ax, fraction=0.05, pad=0.03)
         cb.set_label(_lab(ckey), fontsize=7.5)
@@ -370,8 +458,8 @@ def fig_isoexposure(df, spec, outdir, fmt, *, offsets=(-3, 0, 3)):
         return None
     ix = {v: i for i, v in enumerate(lv)}
 
-    S.apply_style()
-    fig, ax = plt.subplots(figsize=(4.6, 3.0), layout="constrained")
+    # side, not PANEL: the legend spells out a ratio AND an exposure per line
+    fig, (ax,) = _sheet(1, cbars=0, side=2.45)
     cols = _ladder(range(len(offsets)), S.C["dlc"])
     on_diag = np.array([ix.get(a, -99) - ix.get(b, 99) for a, b in zip(d[x], d[y])])
     for off, c in zip(offsets, cols):
@@ -385,7 +473,7 @@ def fig_isoexposure(df, spec, outdir, fmt, *, offsets=(-3, 0, 3)):
     ax.set_xscale("log")
     ax.set_xlabel("trans time per jump  $1/k_\\mathrm{jump2}$  (min)")
     ax.set_ylabel("recombined with LYS2")
-    ax.set_title("Outcome at fixed exposure vs jump length", fontsize=9)
+    _stamp("Outcome at fixed exposure vs jump length", spec.get("fixed"), ax=ax, size=9)
     ax.legend(fontsize=7, loc="lower left")
     ax.grid(alpha=0.15)
     return _save(fig, _out(outdir, "isoexposure_dwell", spec, fmt))
@@ -404,8 +492,7 @@ def fig_trans_timecourse(series, spec, outdir, fmt, *, capture_min, hours_4c=())
 
     `series` = {level: contacts[n_captures x n_bins]}; the trans mask comes from bins_meta.
     """
-    S.apply_style()
-    fig, ax = plt.subplots(figsize=(4.6, 2.9), layout="constrained")
+    fig, (ax,) = _sheet(1, cbars=0, side=2.45)      # room for the two-column ladder legend
     levels = sorted(series)
     for lv, c in zip(levels, _ladder(levels)):
         tr = series[lv]
@@ -415,7 +502,7 @@ def fig_trans_timecourse(series, spec, outdir, fmt, *, capture_min, hours_4c=())
         ax.axvline(h, color="0.85", lw=0.8, ls=":", zorder=0)
     ax.set_xlabel(TIME_AXIS)
     ax.set_ylabel(_lab("trans_contact_frac"))
-    ax.set_title("Opening of the cis confinement", fontsize=9)
+    _stamp("Opening of the cis confinement", spec.get("fixed"), ax=ax, size=9)
     ax.legend(fontsize=6.5, ncol=2, title=_lab(spec["y"]).splitlines()[0], title_fontsize=7,
               loc="lower right")
     ax.grid(alpha=0.15)
@@ -430,9 +517,12 @@ def fig_genome_4c(profiles, layout, spec, outdir, fmt):
 
     `profiles` = {level: profile[n_bins]} (already summed over capture times).
     """
+    # The one figure that is NOT square and cannot be: x is the whole genome, and squeezing
+    # 12 000 bins into a 45 mm panel turns the profile into a smear. Full text-block width,
+    # short rows -- what is read here is the flatness of a row, not its height.
     S.apply_style()
     levels = sorted(profiles)
-    fig, axes = plt.subplots(len(levels), 1, figsize=(6.3, 1.05 * len(levels) + 0.6),
+    fig, axes = plt.subplots(len(levels), 1, figsize=(PAGE_W, 0.85 * len(levels) + 0.6),
                              sharex=True, sharey=True, layout="constrained")
     axes = np.atleast_1d(axes)
     ker = np.ones(5) / 5.0
@@ -453,7 +543,7 @@ def fig_genome_4c(profiles, layout, spec, outdir, fmt):
     axes[-1].set_xticklabels(layout["order"], fontsize=6)
     axes[-1].set_xlabel("chromosome")
     axes[len(axes) // 2].set_ylabel("fraction of contacts")
-    axes[0].set_title("Genome-wide contact profile (LYS2 marked)", fontsize=9)
+    _stamp("Genome-wide contact profile (LYS2 marked)", spec.get("fixed"), ax=axes[0], size=9)
     return _save(fig, _out(outdir, "genome_4c", spec, fmt))
 
 
@@ -486,8 +576,7 @@ def fig_search_steps(frames, outdir, fmt):
 
     `frames` = [(grid label, table), ...].
     """
-    S.apply_style()
-    fig, axes = plt.subplots(1, 2, figsize=(6.3, 2.9), layout="constrained", sharey=True)
+    fig, axes = _sheet(2, sharey=True)
     marks = ["o", "^"]
 
     prepared = []
