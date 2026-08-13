@@ -1,21 +1,3 @@
-"""
-plot_4c_resolutions.py
-======================
-Publication-ready stacked 4C-like profiles from a multi-resolution Hi-C map
-(.mcool), one panel per resolution, sharing the same genomic X-axis with a
-chromosome color strip at the bottom — designed to illustrate how binning
-shapes contact profiles seen from a single locus (typically a DSB).
-
-A red arrow annotates the DSB viewpoint at the top of the figure; additional
-labelled positions (donors, motifs, …) get a second arrow color. Vertical
-dashed guides extend the annotations across every panel.
-
-Usage
------
-Edit the parameters in the `if __name__ == "__main__"` block and run:
-    python plot_4c_resolutions.py
-"""
-
 from __future__ import annotations
 
 import re

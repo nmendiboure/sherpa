@@ -1,19 +1,3 @@
-"""
-plot_kmerus.py
-==============
-Standalone visualisation of a kmerization NPZ file (kmerus) for a given
-filament sequence.  Produces three publication-ready figures:
-
-  1. Heatmap  – normalised k-mer frequency matrix across genomic bins
-  2. Scatter  – per-k-mer occurrence count along the filament (lexicographic order)
-  3. Histogram – distribution of occurrence counts across all filament k-mers
-
-Usage
------
-Edit the parameters in the __main__ block and run:
-    python plot_kmerus.py
-"""
-
 from __future__ import annotations
 
 import math

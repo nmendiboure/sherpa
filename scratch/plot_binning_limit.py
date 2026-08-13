@@ -1,33 +1,3 @@
-"""
-plot_binning_limit.py
-=====================
-Supplementary figure: what the Hi-C bin size alone does to the accessibility of
-the LYS2 donor.
-
-Everything here is read off the RAW .mcool -- no balancing, no epsilon floor, no
-model parameter, no kinetics. Both panels are counts of reads and counts of bins,
-so the figure says what the contact map contains and nothing about what a
-simulation does with it.
-
-  A  Share of the trans genome a locus is in contact with, for the DSB bin and
-     for the median bin, against bin size. The horizon of a locus grows from a
-     few percent to essentially the whole genome with bin size alone, and the
-     DSB bin is if anything slightly below a typical one. Annotated on the DSB
-     curve, the reads it shares with the LYS2 bin: unobserved at 1 and 2 kb, and
-     acquired only once the bins are large enough to merge neighbouring
-     chromatin into them. Open symbols mark the sizes at which LYS2 is not among
-     the DSB bin's partners.
-
-  B  Read depth of the trans bins that contact LYS2. Coarser bins connect a
-     larger share of the genome to the donor while the underlying reads are only
-     repackaged: at fine resolution most of the links rest on a single read.
-
-Usage
------
-Edit the paths in the `if __name__ == "__main__"` block and run:
-    python plot_binning_limit.py
-"""
-
 from __future__ import annotations
 
 import sys
@@ -205,7 +175,7 @@ def main(mcool, outdir, *, resolutions, working, dsb, donor, drop):
 
 
 if __name__ == "__main__":
-    IN = Path("/home/nicolas/Documents/projects-data/sherpa/inputs")
+    IN = Path("/home/adminico/Documents/projects-data/sherpa/inputs/AD265-266/cool/")
     main(
         mcool=str(IN / "AD265_AD266_merged_S288c_DSB_chr3_rDNA_cutsite_q20_1kb.mcool"),
         outdir=".",
