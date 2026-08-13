@@ -1,31 +1,5 @@
 #!/usr/bin/env python
-"""Standalone sweep analysis for the filament-MOBILITY study -- the 3-D / spatial section.
 
-One study, two grids, one figure set:
-
-    Lys2-LY__jump/Lys2-LY__r_jump1__tau_open   kjump1_max x tau_open  (kjump2 = 0.05/min)
-    Lys2-LY__jump/Lys2-LY__r_jump1__r_jump2    kjump1_max x kjump2    (tau_open = 180 min)
-
-Point -b at the STUDY root and both grids are discovered, analysed and written side by
-side into <root>/analysis/, together with the cross-grid collapse that only
-exists because the two grids are read against each other. Each per-grid figure carries
-its grid in the file name (..._map__tau_open.pdf / ..._map__r_jump2.pdf), so the same
-panel of both grids sorts next to itself.
-
-The sims are ARCHIVED: one uncompressed <uid>.tar per sim under part_*/, never extracted.
-`loader` reads the two small members it needs straight out of each tar, so nothing is
-unpacked and the ~920-sim pass takes about a minute. The tidy table is then cached as one
-TSV for the whole study, so re-drawing is instant.
-
-Run standalone (sherpa must be importable, e.g. the sherpa_env conda env):
-
-    python src/sherpa/analysis/sweep/Lys2-LY__jump/main.py \\
-        -b .../archive_factors/Lys2-LY__jump [-o OUTDIR] [--fmt pdf] [-t 8]
-        [--recompute] [--no-heavy]
-
--b also accepts a single grid directory (then there is simply no collapse figure), and
-may be repeated to pull grids from several roots into one analysis dir.
-"""
 from __future__ import annotations
 
 import argparse
@@ -42,14 +16,38 @@ import loader as L                                                     # noqa: E
 import figures as FG                                                   # noqa: E402
 
 
-# the level each grid holds FIXED for the other knob -- the natural reference slice
-REF_Y = {"tau_open": 180.0, "r_jump2": 0.05}
+# =======================================================================================
+# THE REFERENCE POINT OF THE STUDY -- edit here, and every figure that has to pin a knob
+# pins it here. One place, so the ecdf, the 4C ladder and the time course are all slices
+# through the SAME point of parameter space and can be read against each other.
+#
+# These are decisions, not measurements: nothing is picked from the results. A value that
+# falls between two simulated levels is fine, it is snapped to the nearer one (and the snap
+# is printed). Overridable per run with --ref-x / --ref-y.
+# =======================================================================================
+REF = {
+    "r_jump1_max": 0.30,        # min^-1  -- ceiling of the resection-gated jump rate
+    "tau_open":    180.0,       # min     -- half-opening time of the gate
+    "r_jump2":     0.05,        # min^-1  -- return rate to the DSB bin
+}
+
 LOG_Y = {"tau_open": False, "r_jump2": True}
 
 
 def _nearest(levels, value):
     levels = np.asarray(sorted(levels), float)
     return float(levels[int(np.argmin(np.abs(levels - float(value))))])
+
+
+def _ref(dfp, param, override=None):
+    """The level at which the figures pin `param`: REF, or the command line, snapped to a
+    level the grid actually ran -- a slice that was never simulated has no sims to draw."""
+    want = float(override) if override is not None else float(
+        REF.get(param, np.median(dfp[param].unique())))
+    got = _nearest(dfp[param].unique(), want)
+    if not np.isclose(got, want):
+        print(f"[jump]   {param}: reference {want:g} is not a simulated level, using {got:g}")
+    return got
 
 
 def _ladder(levels, n):
@@ -87,14 +85,24 @@ def analyse_grid(name, grid_dir, df, meta, outdir, *, fmt="pdf", heavy=True,
     y = ys[0]
 
     spec = {"x": x, "y": y, "log_x": True, "log_y": LOG_Y.get(y, True)}
-    spec["ref_y"] = _nearest(dfp[y].unique(), ref_y if ref_y is not None
-                             else REF_Y.get(y, np.median(dfp[y].unique())))
-    # default reference kjump1_max = where the outcome is best, i.e. where the model lives
-    best = df.groupby(x)["P__t_recombination"].median()
-    spec["ref_x"] = _nearest(dfp[x].unique(), ref_x if ref_x is not None else best.idxmax())
+    spec["ref_x"] = _ref(dfp, x, ref_x)
+    spec["ref_y"] = _ref(dfp, y, ref_y)
+    # The knob this grid does NOT sweep is on no axis either, but it is a FACT rather than a
+    # choice -- it is whatever the sims were run at. Read from the plan, and only checked
+    # against REF below. It travels with the spec so each figure can state it.
+    spec["fixed"] = {p: float(dfp[p].iloc[0]) for p in FG.KNOBS
+                     if p in dfp.columns and p not in changing}
 
     print(f"\n[jump] {name}: {len(df)}/{len(dfp)} sims · {x} x {y} · donor={donor} "
-          f"· n_cells={n_cells} · reference slice {y}={spec['ref_y']:g}, {x}={spec['ref_x']:g}")
+          f"· n_cells={n_cells} · reference slice {x}={spec['ref_x']:g}, {y}={spec['ref_y']:g}")
+    for p, v in spec["fixed"].items():
+        if p in REF and not np.isclose(v, REF[p]):
+            print(f"[jump]   NOTE {p}: REF says {REF[p]:g}, this grid was SIMULATED at {v:g}"
+                  f" -- the figures state {v:g}, which is what was run")
+    # not used to place anything: printed so the reference above can be chosen knowing it
+    best = df.groupby(x)["P__t_recombination"].median()
+    print(f"[jump]   best median recombination {best.max():.2f} at {x}={best.idxmax():g}"
+          f" (reference is {spec['ref_x']:g})")
     _report(df, spec)
 
     made = [FG.fig_exposure(df, spec, outdir, fmt),
@@ -121,6 +129,9 @@ def _spatial(dfp, uid2tar, fil, spec, outdir, fmt):
     """
     x, y = spec["x"], spec["y"]
     tars = _uids_at(dfp, uid2tar, y, _ladder(dfp[y].unique(), 6), x, spec["ref_x"])
+    # the curves are the y ladder, so x is pinned here as well and joins the knobs the panel
+    # is conditional on -- without this the figure never says at which kjump1_max it is drawn
+    spec = dict(spec, fixed={**spec.get("fixed", {}), x: spec["ref_x"]})
     series, layout = {}, None
     for lv, tp in tars.items():
         contacts, meta = L.load_timecourse(None, tp, fil)
@@ -147,13 +158,13 @@ def _study_figures(name, grid_dir, outdir, *, fmt="pdf", heavy=True, ref_y=None)
     dfp, uid2tar, fil, donor, _n_cells, dt_s = L.resolve_batch(grid_dir)
     x = "r_jump1_max"
     y = next(c for c in L.changing_params(dfp) if c != x)
-    ref = _nearest(dfp[y].unique(), ref_y if ref_y is not None else REF_Y.get(y))
+    ref = _ref(dfp, y, ref_y)
     row = dfp[np.isclose(dfp[y].astype(float), ref)]
-    label = ",  ".join(f"{FG._sym(p)} = {float(row[p].iloc[0]):g}"
-                       for p in ("tau_open", "r_jump2") if p in row.columns)
+    # x is the ladder; everything else the telegraph owns is held, ref included
+    fixed = {p: float(row[p].iloc[0]) for p in FG.KNOBS if p in row.columns and p != x}
     spec = {"x": x, "y": y, "log_x": True, "log_y": LOG_Y.get(y, True), "ref_y": ref,
-            "tag": None, "ref_label": label}
-    print(f"\n[jump] study figures from {name}, slice {label} ({len(row)} sims)")
+            "tag": None, "fixed": fixed}
+    print(f"\n[jump] study figures from {name}, slice {FG.fixed_label(fixed)} ({len(row)} sims)")
 
     made = []
     tars = _uids_at(dfp, uid2tar, x, _ladder(dfp[x].unique(), 8), y, ref)
@@ -219,8 +230,11 @@ def main(argv=None):
     ap.add_argument("--recompute", action="store_true", help="rebuild the table, ignore the cache")
     ap.add_argument("--no-heavy", action="store_true",
                     help="skip trans_timecourse / genome_4c (they read the ~5 MB contact arrays)")
-    ap.add_argument("--ref-x", type=float, default=None, help="reference k_jump1,max slice")
-    ap.add_argument("--ref-y", type=float, default=None, help="reference tau_open / k_jump2 slice")
+    ap.add_argument("--ref-x", type=float, default=None,
+                    help=f"reference k_jump1,max slice, overrides REF ({REF['r_jump1_max']:g})")
+    ap.add_argument("--ref-y", type=float, default=None,
+                    help=f"reference tau_open / k_jump2 slice, overrides REF "
+                         f"({REF['tau_open']:g} / {REF['r_jump2']:g})")
     args = ap.parse_args(argv)
 
     grids = [g for root in args.batch for g in L.discover_grids(root)]
@@ -250,7 +264,8 @@ def main(argv=None):
         # both grids on one pair of axes -- each grid keeps its marker, because whether they
         # superpose is the finding, not a licence taken in advance
         made.append(FG.fig_search_steps(
-            [(FG.grid_label(specs[n]["y"]), tables[n][0]) for n in specs], out, args.fmt))
+            [(FG.grid_label(specs[n]["y"], specs[n].get("fixed")), tables[n][0])
+             for n in specs], out, args.fmt))
         print(f"[jump] {len([m for m in made if m])} study figures")
 
     if len(specs) > 1:
@@ -259,7 +274,8 @@ def main(argv=None):
             ckey = "dwell_min" if spec["y"] == "r_jump2" else "tau_open"
             title = ("exposure grained by $k_\\mathrm{jump2}$" if spec["y"] == "r_jump2"
                      else "exposure timed by $\\tau_\\mathrm{open}$")
-            frames.append((title, tables[name][0], ckey, ckey == "dwell_min"))
+            frames.append((title, tables[name][0], ckey, ckey == "dwell_min",
+                           spec.get("fixed")))
         print(f"\n[jump] cross-grid collapse -> {FG.fig_collapse(frames, out, args.fmt)}")
     return 0
 
