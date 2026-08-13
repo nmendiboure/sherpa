@@ -1,11 +1,3 @@
-"""The runner: load -> tables -> figures -> manifest. The AnalysisOrchestrator analogue for the
-comparison, minus the machinery it does not need (no streaming, no stages, no dependency graph --
-everything it reads is a TSV another run already produced).
-
-It writes TABLES FIRST and figures from them, exactly like the single-batch pipeline, so no
-figure can disagree with the numbers beside it and a figure can be re-drawn in seconds without
-touching the batches again.
-"""
 from __future__ import annotations
 
 import json

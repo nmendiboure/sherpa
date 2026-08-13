@@ -1,15 +1,3 @@
-"""Read N ALREADY-ANALYSED batches into one uniform view each. No maths, no drawing.
-
-This module reads only what `sherpa analyse` wrote (analysis/calibrate/*_scores*.tsv,
-analysis/posterior/accepted_*.tsv, analysis/run_manifest.json) plus the batch's own design
-(completed_datasets.tsv). It never re-streams a simulation, so comparing three 10 000-sim
-batches costs a few seconds and can be re-run while the figures are being tuned.
-
-It is also where COMPARABILITY is enforced. Two batches' chi^2 may only be put on the same axis
-because the score depends on the experiment alone (score.py) and the acceptance is analytic
-(chi2_{n,0.95}); if a batch's stored thresholds disagree with the others', the two were not
-scored against the same experiment and the comparison is refused rather than drawn.
-"""
 from __future__ import annotations
 
 import json

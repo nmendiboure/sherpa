@@ -1,11 +1,3 @@
-"""The one streaming driver. Every analysis that touches raw per-sim data goes
-through here: a worker loads ONE sim's `what`, a module-level reduce_fn collapses
-it to a small record, the parent only ever keeps the small rows. RAM/IPC stay
-O(one sim) -- no all-sims dict, no pickle cache.
-
-Constraints (Py3.14 forkserver): reduce_fn must be an importable module-level
-function; ctx/items must be picklable; launch via the CLI or a .py file, never
-`python -c`."""
 from __future__ import annotations
 
 import os

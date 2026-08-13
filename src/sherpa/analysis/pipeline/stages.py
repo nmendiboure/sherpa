@@ -1,20 +1,3 @@
-"""The six analysis stages -- the run/ Simulation analogue. Each Stage is THIN: it streams or
-reads, calls the pure score/metrics/sensitivity functions, and writes its folder. No analysis
-maths lives here, and no drawing either: the five analysis stages write TSVs only, and `figures`
-draws from them at the end, into each stage's own folder. That is what keeps a figure from
-disagreeing with the table beside it, and makes a figure re-drawable in seconds without
-re-streaming the batch.
-
-Order = dependency order = the chapter outline:
-  behaviour -> calibrate -> noisefloor -> jointfit -> posterior -> figures
-Only calibrate is a real prerequisite: acceptance is analytic (score.accept), so jointfit and
-posterior do not wait on noisefloor, which is a ranking-precision diagnostic.
-
-OBSERVABLE NAMING, obeyed by every stage, every column and every output file. The four
-observables are dlc, dle, 4c2h, 4c4h. A combination is named by its members (dlc+dle,
-4c2h+4c4h); `all` means all four and is written only then. `in_each_<set>` is the conjunction of
-the members' own acceptances, `in_joint_<set>` the summed-chi^2 region.
-"""
 from __future__ import annotations
 
 import os

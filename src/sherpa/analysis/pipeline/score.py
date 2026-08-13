@@ -1,19 +1,3 @@
-"""Distance-to-WT: one chi^2 per experiment, on the measured timepoints.
-
-Both channels are the same object -- a chi^2 weighted by sqrt(sd_exp^2 + sd_sim^2), summed over
-the experimental timepoints. A model that is exactly right scores chi2_{n_timepoints}, so the
-acceptance is analytic (`accept`) and depends on the experiment alone: no bootstrap, no tuning,
-no reference to the sims.
-
-One rule keeps that sum readable as a fit to a CURVE rather than to its best-measured point: the
-weights 1/sigma^2 are BANDED, so the heaviest timepoint cannot outweigh the lightest by more than
-cfg.max_weight_ratio (see `sigma`). sigma is then a frozen per-curve vector -- it depends on the
-experiment and n_cells alone, never on the candidate -- which makes the score a plain weighted
-Euclidean distance and two sims strictly comparable. `weight_table` prints, per timepoint, the
-share of the ranking it owns and how far off a model may be there on its own.
-
-DLC and DLE are separate experiments, scored separately, never combined.
-"""
 from __future__ import annotations
 
 from typing import Iterable, Mapping, Optional, Tuple

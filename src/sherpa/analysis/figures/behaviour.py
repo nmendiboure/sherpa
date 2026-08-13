@@ -1,6 +1,3 @@
-"""Sensitivity figures: which parameters control which observables. One function per figure, each
-writing a file named after what it shows, into the behaviour/ folder next to the table it reads.
-"""
 from __future__ import annotations
 
 from pathlib import Path

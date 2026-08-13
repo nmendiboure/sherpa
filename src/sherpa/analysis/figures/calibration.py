@@ -1,10 +1,3 @@
-"""Calibration figures: the model against the experiments, whether the best fits can be told
-apart, and which theta are acceptable. Split across the folders of the stages they come from --
-calibrate/, noisefloor/, jointfit/ -- so each figure sits next to the table it was drawn from.
-
-Four observables are scored, each on its own: the DLC contact curve, the DLE recombination curve,
-and the donorless 4C contact profile at 2 h and at 4 h.
-"""
 from __future__ import annotations
 
 from pathlib import Path

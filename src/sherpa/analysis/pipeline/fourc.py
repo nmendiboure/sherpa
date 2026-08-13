@@ -1,26 +1,3 @@
-"""Distance-to-WT for the 4C channel: one chi^2 per timepoint, on the per-chromosome
-contact split.
-
-The 4C profile is a genome-wide contact distribution of the filament, averaged over cells
-at a fixed timepoint. The experimental curves are donorless (probe placed 0-7 kb left of the
-DSB), pooled over oligos, binned at 1 kb; the simulated profile lives on the model's own bin
-grid (5 kb). We bring them onto ONE grid, make the model "look donorless" by neutralising the
-donor bin in BOTH profiles, drop the sequences the model does not carry (mitochondrion, 2-micron,
-artificial dsDNA/ssDNA cut-site constructs), renormalise, and compare the 16 per-chromosome
-contact fractions.
-
-The distance is a RELATIVE-error chi^2: sigma scales with each chromosome's own magnitude, so a
-chromosome the model happens to miss (e.g. the strain-specific chr15 trans hotspot, which the
-model cannot produce) contributes a bounded ~ (1/cv)^2 residual rather than swamping the sum.
-The score therefore stays a chi^2 that folds into the joint acceptance, while no single
-chromosome dominates it.
-
-The intra fraction (contacts on the DSB chromosome / all contacts) is carried alongside as the
-interpretable summary: it is the direct handle on the mobility parameters (tau_open, r_jump1,
-r_jump2), which the whole 16-vector distance also constrains but the fraction reads off directly.
-
-2h and 4h are SEPARATE experiments, scored separately, never combined -- exactly like DLC/DLE.
-"""
 from __future__ import annotations
 
 import re

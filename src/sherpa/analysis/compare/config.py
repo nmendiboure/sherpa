@@ -1,12 +1,3 @@
-"""Every knob of the batch comparison, in one place -- the analogue of
-analysis/pipeline/config.py for the cross-batch module.
-
-Only ONE number is exposed on the CLI, `p_point`, because it is a genuine question and not a
-knob: "how deep into the ranking do we look?". Everything else has a defensible value written
-down here with the reason it has it, so a published comparison cannot be silently changed by a
-flag. The p-sweep supplementary exists precisely so the reader can see the conclusion does not
-hang on the value chosen.
-"""
 from __future__ import annotations
 
 from dataclasses import dataclass
