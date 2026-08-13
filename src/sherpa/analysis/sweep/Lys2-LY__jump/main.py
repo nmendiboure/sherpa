@@ -112,6 +112,7 @@ def analyse_grid(name, grid_dir, df, meta, outdir, *, fmt="pdf", heavy=True,
 
     if y == "r_jump2":
         made.append(FG.fig_isoexposure(df, spec, outdir, fmt))
+        made.append(FG.fig_yield_speed(df, spec, outdir, fmt))
 
     # --- heavy panels: the spatiotemporal arrays, read for a slice only ------------------
     if heavy:
@@ -272,8 +273,8 @@ def main(argv=None):
         frames = []
         for name, spec in specs.items():
             ckey = "dwell_min" if spec["y"] == "r_jump2" else "tau_open"
-            title = ("exposure grained by $k_\\mathrm{jump2}$" if spec["y"] == "r_jump2"
-                     else "exposure timed by $\\tau_\\mathrm{open}$")
+            title = ("exposure vs $k_\\mathrm{jump2}$" if spec["y"] == "r_jump2"
+                     else "exposure vs $\\tau_\\mathrm{open}$")
             frames.append((title, tables[name][0], ckey, ckey == "dwell_min",
                            spec.get("fixed")))
         print(f"\n[jump] cross-grid collapse -> {FG.fig_collapse(frames, out, args.fmt)}")
