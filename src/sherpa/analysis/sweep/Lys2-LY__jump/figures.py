@@ -254,7 +254,7 @@ def fig_exposure(df, spec, outdir, fmt):
         cb.ax.tick_params(labelsize=7)
     for ax in axes[1:]:
         ax.set_ylabel("")
-    _stamp("Realized mobility", spec.get("fixed"), fig=fig)
+    _stamp("Exposure", spec.get("fixed"), fig=fig)
     return _save(fig, _out(outdir, "exposure_map", spec, fmt))
 
 
@@ -294,7 +294,7 @@ def fig_ecdf(curves, spec, outdir, fmt, *, dt_s=1.0):
     sm.set_array([])
     cb = fig.colorbar(sm, ax=axes, fraction=0.03, pad=0.02)
     cb.set_label(_lab(spec["x"]), fontsize=8)
-    _stamp("First passage to LYS2", spec.get("fixed"), fig=fig)
+    _stamp("First passage", spec.get("fixed"), fig=fig)
     return _save(fig, _out(outdir, "finding_ecdf", spec, fmt))
 
 
@@ -316,7 +316,7 @@ def fig_outcomes(df, spec, outdir, fmt):
         ax.set_ylabel("")
     cb = fig.colorbar(pc, ax=axes, fraction=0.03, pad=0.02)
     cb.set_label(Y_CELLS, fontsize=8)
-    _stamp("Pathway on the true donor", spec.get("fixed"), fig=fig)
+    _stamp("Outcome", spec.get("fixed"), fig=fig)
     return _save(fig, _out(outdir, "outcome_maps", spec, fmt))
 
 
@@ -350,7 +350,7 @@ def fig_cost(df, spec, outdir, fmt):
     cb.set_label(_lab("fidelity"), fontsize=7.5)
     cb.ax.tick_params(labelsize=7)
     axes[1].set_ylabel("")
-    _stamp("Cost of mobility: per-visit efficiency and specificity", spec.get("fixed"), fig=fig)
+    _stamp("Efficiency and fidelity", spec.get("fixed"), fig=fig)
     return _save(fig, _out(outdir, "cost_of_travel", spec, fmt))
 
 
@@ -392,7 +392,7 @@ def fig_speed(df, spec, outdir, fmt):
     sm.set_array([])
     cb = fig.colorbar(sm, ax=axes, fraction=0.03, pad=0.02)
     cb.set_label(_lab(y), fontsize=8)
-    _stamp("Speed of the search", spec.get("fixed"), fig=fig)
+    _stamp("Speed", spec.get("fixed"), fig=fig)
     return _save(fig, _out(outdir, "speed", spec, fmt))
 
 
@@ -430,7 +430,7 @@ def fig_collapse(frames, outdir, fmt):
         cb.set_label(_lab(ckey), fontsize=7.5)
         cb.ax.tick_params(labelsize=7)
     axes[0].set_ylabel("recombined with LYS2")
-    fig.suptitle("Outcome against realized exposure", fontsize=10)
+    fig.suptitle("Outcome vs exposure", fontsize=10)
     return _save(fig, Path(outdir) / f"exposure_collapse.{fmt}")
 
 
@@ -473,10 +473,68 @@ def fig_isoexposure(df, spec, outdir, fmt, *, offsets=(-3, 0, 3)):
     ax.set_xscale("log")
     ax.set_xlabel("trans time per jump  $1/k_\\mathrm{jump2}$  (min)")
     ax.set_ylabel("recombined with LYS2")
-    _stamp("Outcome at fixed exposure vs jump length", spec.get("fixed"), ax=ax, size=9)
+    _stamp("Fixed exposure, varying jump length", spec.get("fixed"), ax=ax, size=9)
     ax.legend(fontsize=7, loc="lower left")
     ax.grid(alpha=0.15)
     return _save(fig, _out(outdir, "isoexposure_dwell", spec, fmt))
+
+
+# =======================================================================================
+# yield_speed -- the fastest end of a kjump2 sweep is not its highest-yield end
+# =======================================================================================
+def fig_yield_speed(df, spec, outdir, fmt, *, x_levels=None):
+    """t1/2 to recombine against final yield, one point per kjump2 level, at a handful of
+    kjump1_max references. The two do not move together: the fastest point of a curve (low
+    kjump2, few long jumps) is not its highest-yield point -- that sits further along, at a
+    slower kjump2. `isoexposure_dwell` gives the mechanism (fewer independent draws); this
+    panel is the trade-off itself, in the two numbers a reader would compare.
+    """
+    x, y = spec["x"], spec["y"]
+    d = df[[x, y, "P__t_recombination", "th__t_recombination"]].apply(
+        pd.to_numeric, errors="coerce")
+
+    if x_levels is None:
+        xs = np.sort(d[x].dropna().unique())
+        idx = np.unique(np.round(np.linspace(0, xs.size - 1, min(4, xs.size))).astype(int))
+        x_levels = list(xs[idx])
+    all_y = np.sort(d[y].dropna().unique())
+    cnorm = LogNorm(all_y.min(), all_y.max())
+    cmap = matplotlib.colors.LinearSegmentedColormap.from_list("l", _ladder(all_y, S.C["dlc"]))
+    marks = ["o", "^", "s", "D", "P", "X"]
+
+    fig, (ax,) = _sheet(1, cbars=0, side=2.45)      # room for the reference-level legend
+    for lv, mk in zip(x_levels, marks):
+        sub = d[np.isclose(d[x], lv)].sort_values(y)
+        sub = sub[sub["P__t_recombination"] > 0.05]
+        if len(sub) < 3:
+            continue
+        t_h = sub["th__t_recombination"].to_numpy() / 60.0
+        p = sub["P__t_recombination"].to_numpy()
+        ax.plot(t_h, p, "-", lw=0.9, color="0.8", zorder=1)
+        ax.scatter(t_h, p, c=sub[y], norm=cnorm, cmap=cmap, marker=mk, s=20,
+                  linewidths=0.3, edgecolors="white", zorder=3)
+        i_best = int(np.argmax(p))
+        ax.scatter([t_h[i_best]], [p[i_best]], marker=mk, s=80, facecolors="none",
+                  edgecolors=S.C["dle"], linewidths=1.2, zorder=4)
+
+    ax.set_xlabel("$t_{1/2}$ to recombine  (h)")
+    ax.set_ylabel("recombined with LYS2")
+    ax.set_ylim(0, 1.02)
+    ax.grid(alpha=0.15)
+    handles = [plt.Line2D([], [], ls="", marker=mk, color="0.35", ms=5, label=_val(x, lv))
+              for lv, mk in zip(x_levels, marks)]
+    handles.append(plt.Line2D([], [], ls="", marker="o", ms=7, markerfacecolor="none",
+                              markeredgecolor=S.C["dle"], markeredgewidth=1.2,
+                              label="best yield"))
+    ax.legend(handles=handles, fontsize=6.5, loc="lower left", framealpha=0.85,
+             frameon=True, edgecolor="0.85")
+    sm = plt.cm.ScalarMappable(norm=cnorm, cmap=cmap)
+    sm.set_array([])
+    cb = fig.colorbar(sm, ax=ax, fraction=0.05, pad=0.03)
+    cb.set_label(_lab(y), fontsize=7.5)
+    cb.ax.tick_params(labelsize=7)
+    _stamp("Yield vs speed", spec.get("fixed"), ax=ax, size=9)
+    return _save(fig, _out(outdir, "yield_speed", spec, fmt))
 
 
 # =======================================================================================
@@ -502,7 +560,7 @@ def fig_trans_timecourse(series, spec, outdir, fmt, *, capture_min, hours_4c=())
         ax.axvline(h, color="0.85", lw=0.8, ls=":", zorder=0)
     ax.set_xlabel(TIME_AXIS)
     ax.set_ylabel(_lab("trans_contact_frac"))
-    _stamp("Opening of the cis confinement", spec.get("fixed"), ax=ax, size=9)
+    _stamp("Trans contacts vs time", spec.get("fixed"), ax=ax, size=9)
     ax.legend(fontsize=6.5, ncol=2, title=_lab(spec["y"]).splitlines()[0], title_fontsize=7,
               loc="lower right")
     ax.grid(alpha=0.15)
@@ -543,7 +601,7 @@ def fig_genome_4c(profiles, layout, spec, outdir, fmt):
     axes[-1].set_xticklabels(layout["order"], fontsize=6)
     axes[-1].set_xlabel("chromosome")
     axes[len(axes) // 2].set_ylabel("fraction of contacts")
-    _stamp("Genome-wide contact profile (LYS2 marked)", spec.get("fixed"), ax=axes[0], size=9)
+    _stamp("Genome contact profile", spec.get("fixed"), ax=axes[0], size=9)
     return _save(fig, _out(outdir, "genome_4c", spec, fmt))
 
 
