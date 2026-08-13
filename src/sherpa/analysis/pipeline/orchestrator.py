@@ -1,14 +1,3 @@
-"""AnalysisOrchestrator -- the run/ SimulationsOrchestrator analogue for the analysis side.
-
-SEQUENTIAL: no MPI, no thread pool. It resolves the batch ONCE into an AnalysisContext, then
-runs an ordered list of Stage objects in a plain for-loop (the _run_sequential analogue). The
-only parallelism is the process pool inside io.mapreduce.imap, used by the stages that stream
-raw sims; with cfg.n_threads <= 1 everything runs in-process and is PyCharm/pydev debuggable.
-
-It owns: [ANA] logging, a real requires/produces dependency check (fail loud, not prose),
-idempotency (skip a stage whose outputs already exist unless recompute), per-stage seeds, and
-run_manifest.json (config + seed + per-stage status/timing/trust number -> every figure traceable).
-"""
 from __future__ import annotations
 
 import json
@@ -126,6 +115,13 @@ class AnalysisContext:
 
 
 class AnalysisOrchestrator:
+    """Runs the stage list sequentially -- the analysis-side analogue of run/'s
+    SimulationsOrchestrator. Resolves the batch once into an AnalysisContext, then loops over
+    Stage objects: no MPI, no thread pool. The only parallelism is the process pool inside
+    io.mapreduce.imap, so cfg.n_threads <= 1 keeps everything single-process and debuggable.
+    Also handles [ANA] logging, requires/produces checks, skip-if-cached, per-stage seeds, and
+    run_manifest.json."""
+
     def __init__(self, cfg: AnalysisConfig, stages, *, recompute: bool = False):
         self.cfg = cfg
         self.stages = list(stages)

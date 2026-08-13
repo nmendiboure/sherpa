@@ -130,29 +130,22 @@ def _norm_entropy(values: np.ndarray, n_levels: int) -> float:
 
 def abc_entropy(accepted: pd.DataFrame, prior: pd.DataFrame, params: Sequence[str],
                 *, n_null: int = 400, seed: int = 0) -> pd.DataFrame:
-    """Per-parameter marginal posterior summary + normalised entropy, WITH THE NULL BAND that
+    """Per-parameter marginal posterior summary + normalised entropy, with the null band that
     makes the entropy readable at all.
 
-    norm_entropy = H(accepted) / log(n_levels), so 1 = uniform over the prior. Its ceiling is
-    only reached in the limit of infinitely many accepted sims: the plug-in estimator is biased
-    DOWN by roughly (k-1)/2n even when the data constrain nothing, so a number below 1 on its
-    own says nothing at all. At n=180 accepted over 21 levels a parameter drawn purely at
-    random still scores ~0.98 -- which is why a fixed threshold (0.5, say) is not merely
-    arbitrary but UNREACHABLE, and calls every parameter free no matter what the data did.
+    norm_entropy = H(accepted) / log(n_levels), so 1 = uniform over the prior. A number below 1
+    alone says nothing: the plug-in estimator is biased down by ~(k-1)/2n even when the data
+    constrain nothing (at n=180 over 21 levels a purely random parameter still scores ~0.98), so a
+    fixed threshold like 0.5 would be unreachable and call everything free.
 
-    The honest reference is the null: draw the SAME NUMBER of sims at random from `prior` (the
-    batch's own design, so the prior's real sampling distribution is used rather than assumed
-    uniform) and re-measure the entropy. We report
+    The honest reference is the null: draw the same number of sims at random from `prior` (the
+    batch's own design, not an assumed-uniform one) and re-measure the entropy. We report
+    null_q05/null_med (what an unconstrained parameter scores here) and z = (observed - null mean)
+    / null sd -- the number to actually read, comparable across parameters with different level
+    counts. z <= -3 means the data really do pin this parameter.
 
-      null_q05 / null_med   what an unconstrained parameter scores at this n and this n_levels
-      z                     (observed - null mean) / null sd
-
-    z is the number to read, and it is comparable across parameters with different level counts
-    (which the raw entropy is not). z <= -3 means the data really do pin this parameter.
-
-    The caller is responsible for not asking below cfg.min_accept_entropy: with fewer than ~2
-    draws per level the statistic is set by which levels happened to be drawn, not by the
-    posterior's shape.
+    Caller must not go below cfg.min_accept_entropy: under ~2 draws per level the statistic just
+    reflects which levels got drawn, not the posterior's shape.
     """
     rng = np.random.default_rng(int(seed))
     rows = []
@@ -190,27 +183,22 @@ def sloppy_spectrum(accepted: pd.DataFrame, params: Sequence[str],
                     *, prior_df: Optional[pd.DataFrame] = None, n_boot: int = 300, seed: int = 0):
     """PCA of the accepted ensemble, each parameter standardised to [0,1] over its prior range
     (log10 first for rate params, matching the sampling scale). Returns ordered eigenvalues
-    (small=stiff), their eigenvectors (the parameter COMBINATION each direction is), bootstrap
-    CIs, and the condition number. None if the accepted ensemble is too small (n < n_params + 2)
-    -- reported honestly, not faked.
+    (small=stiff), their eigenvectors (the parameter combination each direction is), bootstrap CIs
+    and the condition number. None if the ensemble is too small (n < n_params + 2).
 
-    The eigenvalue alone says how many directions are constrained; it cannot say WHICH
-    combination or against WHAT baseline. Two extra pieces make the spectrum interpretable:
+    The eigenvalue alone says how many directions are constrained, not which combination or
+    against what baseline, so two extra pieces make the spectrum readable:
 
-      prior_var   the variance the PRIOR design already has along each posterior eigenvector
-                  (v^T cov(prior) v, same [0,1] scaling). A direction is constrained exactly
-                  when its posterior variance sits BELOW this line -- the data shrank it; a
-                  direction at or above the line is one the data left free. This is the honest
-                  reference the bare eigenvalue lacks (needs prior_df; the full design).
-      scores      each accepted sim projected onto the ordered eigenvectors, so the posterior
-                  cloud can be drawn in the stiff plane (which parameters move together).
-      identified  per direction, whether its EIGENVECTOR is determined at all: the bootstrap
-                  |cos| against the reference direction, at its 5th percentile, beating what two
-                  random directions in d dimensions would score. Near-degenerate eigenvalues leave
-                  their eigenvectors free to rotate inside the tied subspace, so a direction can
-                  have a perfectly well-measured VARIANCE and a meaningless set of loadings. On
-                  this design that is the whole sloppy end, and nothing downstream should draw
-                  loadings for a direction this flags False.
+      prior_var   variance the PRIOR design already has along each posterior eigenvector (needs
+                  prior_df). A direction is constrained when its posterior variance sits below
+                  this line -- at or above it, the data left that direction free.
+      scores      accepted sims projected onto the ordered eigenvectors, so the posterior cloud
+                  can be drawn in the stiff plane (which parameters move together).
+      identified  whether a direction's EIGENVECTOR is determined at all: bootstrap |cos| against
+                  the reference direction (5th percentile) beating what two random directions
+                  would score. Near-degenerate eigenvalues let their eigenvectors rotate freely
+                  inside the tied subspace -- variance well measured, loadings meaningless -- so
+                  nothing downstream should draw loadings for a direction flagged False here.
     """
     cols = [to_unit_scale(accepted[p].to_numpy(dtype=float), p, log_params, lo, hi)
             for p in params]

@@ -448,30 +448,24 @@ def pca_spectrum_chain(views, spec: pd.DataFrame, out: Path, *, stage: str = "po
     """One curve per batch: what is left of the REFERENCE design's spread along each principal
     direction of that link, stiffest first.
 
-    The joint reading of the same convergence constraint_chain shows per parameter, and the two
-    are not interchangeable. constraint_chain projects the ensemble onto each parameter AXIS; a
-    posterior shaped like a thin tilted sheet -- every parameter still spread over most of its
-    range, only one COMBINATION of them allowed -- is a flat row there and a collapsed left end
-    here. Which is not a hypothetical: it is the shape a sloppy model's posterior takes, and the
-    reason a campaign can look like it has learned nothing parameter by parameter while having
-    removed most of the volume it started with.
+    Not interchangeable with constraint_chain, which projects onto each parameter AXIS instead of
+    onto the ensemble's own directions. A posterior shaped like a thin tilted sheet -- every
+    parameter still spread over most of its range, only one COMBINATION pinned -- is a flat row in
+    constraint_chain and a collapsed left end here. That's the actual shape a sloppy model's
+    posterior takes, and why a campaign can look like it learned nothing parameter by parameter
+    while having removed most of its starting volume.
 
-    The axis is variance relative to what the REFERENCE DESIGN scores along its OWN k-th direction
-    AT THE SAME SAMPLE SIZE -- the same yardstick, and the same finite-sample correction, as
-    constraint_chain's. It matters more here: an empirical covariance in d dimensions from n rows
-    splays its eigenvalues apart by roughly sqrt(d/n) even when the cloud is perfectly isotropic,
-    so without it the batch with the fewest accepted sims would draw the stiffest spectrum.
+    The axis is variance relative to what the reference design scores along its own k-th direction
+    at the same sample size (same finite-sample correction as constraint_chain, and it matters more
+    here: an empirical covariance from n rows in d dimensions splays its eigenvalues by ~sqrt(d/n)
+    even on an isotropic cloud, so without it the batch with fewest accepted sims would look
+    stiffest). A curve at 1.0 is a direction as free as the original design; the shaded band is
+    what the campaign removed by its last link.
 
-    A curve at 1.0 is a direction as free as the original design left it; the shaded band is
-    everything the campaign removed by its last link.
-
-    Drawn on the top-p% stage by default and on the `prior` one when asked, which is the same
-    prior/second-stage split constraint_chain draws as two ends of a segment -- it cannot be a
-    segment here, because a direction of the prior and a direction of the posterior are different
-    directions and there is no line to draw between them. The two stages answer: how much of the
-    joint freedom did the MODELLER remove in the YAML (prior), and how much had gone by the time
-    the data had spoken (top-p%). The reference batch's own prior curve is flat at 1.0 by
-    construction, and is drawn rather than assumed so that reference is visible.
+    Drawn on the top-p% stage by default, or `prior` -- the same two-stage split as
+    constraint_chain, except it can't be a segment here since a prior direction and a posterior
+    direction are different directions with no line between them. The reference batch's own prior
+    curve is flat at 1.0 by construction and is drawn anyway, so the reference is visible.
     """
     sub = _pca_stage(spec, stage)
     if not len(sub):
@@ -524,26 +518,22 @@ def pca_free_directions(views, spec: pd.DataFrame, out: Path, *, stage: str = "p
     """The spectrum as ONE number per batch: how many directions' WORTH of the reference design's
     freedom each link still has, for the batch's DESIGN and for its best fits, on one axis.
 
-    The sum of the per-direction ratios pca_spectrum_chain draws, each clipped at 1. It runs from
-    d (a link that learned nothing) down to 0 (a single point), and it is a sum rather than a
-    count of directions under some cut because a cut is a number nobody can defend: halving four
-    directions and pinning two flat are different findings, and any threshold would score them the
-    same or miss one entirely.
+    Sum of the per-direction ratios pca_spectrum_chain draws, each clipped at 1: runs from d (a
+    link that learned nothing) down to 0 (a point). A sum rather than a count under some cut,
+    because a cut is a number nobody can defend -- halving four directions and pinning two flat are
+    different findings that any threshold would either tie or miss.
 
-    Two bars per batch, the pale wide one the design the modeller drew and the dark narrow one what
-    is left of it once the data have spoken, on a shared centre. This is the whole prior/posterior
-    split of the campaign in one panel, and it is the reason this figure is worth a panel of its
-    own next to the spectrum rather than being folded into it.
+    Two bars per batch, pale wide = the design the modeller drew, dark narrow = what's left once
+    the data spoke, on a shared centre -- the whole prior/posterior split of the campaign in one
+    panel.
 
-    Drawn as a bar INSIDE a bar rather than as a stack, on purpose. A stack would read as
-    `design = posterior + what the data removed`, and that is an additive decomposition this
-    statistic does not support -- the two ends are sums over two DIFFERENT eigenbases, so their
-    difference is an honest before-and-after on one summary and not a partition of it. The
-    decomposition that IS exact is the volume one (`log10_volume`), which is a determinant and so
-    does not depend on a basis at all. Two bars state the before and the after and claim nothing
-    about how the gap splits.
+    Drawn as a bar inside a bar, not a stack, on purpose: a stack would read as
+    `design = posterior + what the data removed`, but the two ends are sums over two DIFFERENT
+    eigenbases, so their difference is a before-and-after, not a partition. (The exact
+    decomposition is the volume one, `log10_volume`, a determinant with no basis dependence.) Two
+    bars state before and after and claim nothing about how the gap splits.
 
-    Pass `prior_stage=None` for the posterior alone, which is what the figure drew before.
+    Pass `prior_stage=None` for the posterior alone, which is what this figure drew before.
     """
     sub = _pca_stage(spec, stage)
     if not len(sub):
