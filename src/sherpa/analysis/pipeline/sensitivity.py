@@ -1,29 +1,3 @@
-"""Sensitivity & identifiability -- the analysis MATH only (figures.py draws the plots).
-
-Every forest uses the one RFConfig from config.py, and KFold(shuffle=True) is baked into the
-single CV helper so no caller can forget it: the metrics table is sorted by D-loop count, so
-an unshuffled fold gives a distribution-stratified test fold and a degenerate R^2. Functions
-return tidy data (arrays / DataFrames); figures.py turns them into the paper figures.
-
-  main_effects     (S1) model-free marginal E[Y | parameter level] + bootstrap band. Under the
-                        independent QMC design the marginal IS the causal main effect.
-  importance_table (S1) signed Spearman rho (direction) + RF permutation importance (total
-                        dependence incl. interactions) per (parameter, target), each gated by a
-                        cross-validated R^2 (cfg.trust_cv_r2). high-RF / low-|rho| = interaction.
-                        Used twice: on the model's observables (what the model DOES) and on the
-                        two distances (what drives the FIT -- and whether the two experiments
-                        pull the same parameter in opposite directions).
-  abc_entropy      (S5) per-parameter marginal normalised entropy on the accepted ensemble,
-                        AGAINST ITS FINITE-SAMPLE NULL. The raw entropy is unreadable on its
-                        own (see the function); the z-score against the null is the number.
-  sloppy_spectrum  (S5) PCA eigenspectrum of the accepted ensemble in the (log-)cube: small
-                        eigenvalues = stiff (constrained) combinations, large = sloppy (free),
-                        with bootstrap CIs and the condition number.
-
-abc_entropy and sloppy_spectrum are TWO INDEPENDENT identifiability diagnostics (a marginal-
-histogram entropy and an ensemble-covariance eigenspectrum); reporting that they AGREE is the
-honest, stronger claim -- they are not the same object.
-"""
 from __future__ import annotations
 
 from typing import Dict, Mapping, Optional, Sequence, Tuple

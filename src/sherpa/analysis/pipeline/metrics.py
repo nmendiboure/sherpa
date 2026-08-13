@@ -1,22 +1,3 @@
-"""The per-simulation metric reducer -- the single home for the metric math.
-
-reduce_metrics(sim, param_row, ctx) turns ONE simulation's raw stats + dloop tables
-into its scalar metrics (rates, medians, deciles, thresholded homologous/heterologous
-D-loop rates, ...). It is a module-level, picklable reduce kernel (io.mapreduce runs it
-in a process pool); the behaviour stage streams it over the whole batch. Pure reduce
-math: no plotting, no I/O.
-
-  reduce_metrics(sim, param_row, ctx) -> {metric_name: value} for one sim.
-  KEY_METRICS_FAMILIES                -> the curated headline targets (the ONLY metrics
-                                         the sensitivity stage scores), grouped by family.
-
-Every metric name follows ONE 5-field convention, so each column is self-describing:
-  <scope>__<observable>__<quantity>__<conditioning>__<statistic>
-    scope        : global | hom | het | donor__<name>
-    conditioning : raw | cond_dloop | event | cell
-    statistic    : rate | logit | count | total | mean | median | idr | idr_log
-  e.g. global__dloop__cellpos_rate__raw__logit ; hom__dloop__size__event__median
-"""
 from __future__ import annotations
 
 import re

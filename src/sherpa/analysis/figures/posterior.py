@@ -1,9 +1,3 @@
-"""Posterior figures: what the calibration learned about the parameters.
-
-Two independent views, kept in separate figures on purpose. The MARGINALS say which parameters the
-data pinned on their own; the COMBINATION view (the ensemble's PCA) says which parameter
-combinations it pinned, which a fit can do while leaving every term in the combination free.
-"""
 from __future__ import annotations
 
 from pathlib import Path

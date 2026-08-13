@@ -1,31 +1,3 @@
-"""The cross-batch MATHS only (figures.py draws it). Three questions, three tables.
-
-  top_p_table       PRECISION. Where do a batch's best p% of fits sit, and how spread out are
-                    they? Per observable and per batch: the centre (mean AND median) and the
-                    dispersion (IQR, q10-q90, MAD) of the top-p% chi^2, in raw chi^2 and in units
-                    of that observable's own acceptance threshold.
-  acceptance_table  YIELD. What share of each design a batch converts into acceptable theta, per
-                    observable and for the conjunction of all of them. A design that has moved
-                    into the right region spends fewer simulations to find one.
-  entropy_chain     CONSTRAINT. How much of the ORIGINAL uncertainty -- the reference design,
-                    i.e. the prior of the very first batch -- is left, per parameter, at each
-                    link of the chain -- separately for what the modeller narrowed by hand
-                    between batches (the prior) and what the data pinned inside a batch (the
-                    posterior).
-  pca_chain         CONSTRAINT, read JOINTLY. entropy_chain measures each parameter on its own
-                    axis, and a posterior that is a thin TILTED sheet -- every parameter still
-                    spread over most of its range, only one COMBINATION of them allowed -- scores
-                    as unconstrained there. That shape is not a corner case: it is what a sloppy
-                    model's posterior looks like. This asks the same question of the ensemble's
-                    covariance instead: how much of the reference design's spread survives along
-                    each principal direction, and how many directions' worth of freedom is left.
-
-Everything is measured on ONE frame shared by every batch. The chi^2 already are (the score
-depends on the experiment alone), which is what makes the first two tables legitimate; the
-entropies and the covariances are NOT -- each batch re-grids its parameters -- so entropy_chain
-and pca_chain build the shared frame explicitly instead of comparing each batch's own
-normalisation.
-"""
 from __future__ import annotations
 
 import math

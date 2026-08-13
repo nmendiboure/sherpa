@@ -1,39 +1,4 @@
-"""The presentation layer. NO analysis maths: every drawer receives already-computed tidy data
-(the TSVs the stages wrote) and just draws it.
 
-One figure = one file = one function, and the FILE NAME SAYS WHAT IS IN IT. There are no composed
-sheets and no fig1/figS2/panel-k naming: the arrangement is done by hand afterwards, so a name
-that encodes a position in a layout is a name that goes stale the first time the layout changes.
-`importance_matrix.pdf` and `constraint_map.pdf` still mean something in a year.
-
-Each figure lands in the folder of the STAGE it is drawn from, next to that stage's tables:
-
-    behaviour/   importance_matrix, direction_matrix, importance_composition,
-                 parameter_influence, forest_trust, main_effects
-    calibrate/   dlc_best_fits, dle_best_fits, fourc_agreement_*, fourc_profile_*,
-                 fourc_intra_distribution_*, fit_sensitivity
-    noisefloor/  ranking_resolution, reroll_*
-    jointfit/    acceptance_dlc_dle, pareto_front_dlc_dle, acceptance_cascade
-    posterior/   parameter_shrinkage, constraint_map, pinned_*, sloppy_spectrum,
-                 eigenvector_loadings, accepted_stiff_plane, preference_dlc_vs_dle
-
-Every function has the same shape, `fn(bundle, out_dir) -> list[Path]`: it owns its own size,
-writes its own file(s), and returns [] when the data it needs is not in the bundle. That is the
-whole contract -- no registry of sizes, no availability predicates, no index to keep in sync.
-
-    from sherpa.analysis import figures
-    figures.render_all(bundle, analysis_dir)                    # everything the bundle supports
-    figures.posterior.constraint_map(bundle, some_dir)          # or just one
-
-Layout:
-  style.py        page geometry, palette, font floor, new_figure/save helpers
-  behaviour.py    the sensitivity figures (+ the shared row/column ordering)
-  calibration.py  the calibrate/, noisefloor/ and jointfit/ figures
-  posterior.py    the posterior figures
-
-Observable naming, shared with stages.py: the four observables are dlc, dle, 4c2h, 4c4h. Any
-combination is named by its members (dlc+dle, 4c2h+4c4h); `all` means all four and nothing else.
-"""
 from __future__ import annotations
 
 from pathlib import Path

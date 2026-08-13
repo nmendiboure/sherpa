@@ -1,6 +1,3 @@
-"""Resolve a batch (merged dir with manifest.tsv, or a single extracted batch) to
-per-sim dirs + the metadata every reduce needs. One place so stats/ecdf/distances
-stop duplicating the manifest-vs-scan branch."""
 from __future__ import annotations
 
 from pathlib import Path

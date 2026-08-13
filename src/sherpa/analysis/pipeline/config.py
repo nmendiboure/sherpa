@@ -1,11 +1,3 @@
-"""The single home for every analysis knob -- the analogue of the run/ dataset dict.
-
-If a number or a choice exists anywhere in the analysis pipeline, it lives HERE, with the
-one-line reason it has that value. Nothing downstream reads a magic constant from anywhere
-else. No analysis knob is exposed on the CLI (only -b / -s / --dlc / --dle / -t), so a
-published result can never be silently changed by a flag. This is what makes the pipeline
-defensible: there is exactly one place to point at when someone asks "why this value?".
-"""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
