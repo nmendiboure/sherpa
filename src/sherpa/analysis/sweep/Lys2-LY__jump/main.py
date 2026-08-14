@@ -206,14 +206,19 @@ def _report(df, spec):
           f"{y}={b[y]:g} (cycles {b['n_cycles']:.0f} of {b['dwell_min']:.1f} min in trans, "
           f"t1/2 = {b['th__t_recombination'] / 60.0:.1f} h)")
 
-    # does anything survive at FIXED exposure? the dwell-time claim, as a number
-    d = df.dropna(subset=["f_away", "dwell_min", "P__t_recombination"])
-    band = d[(d["f_away"] > d["f_away"].median() * 0.9) & (d["f_away"] < d["f_away"].median() * 1.1)]
-    if len(band) > 4:
-        r = band["dwell_min"].corr(band["P__t_recombination"], method="spearman")
-        print(f"[jump]   at fixed exposure ({len(band)} sims, f_away~{band['f_away'].median():.2f}): "
-              f"outcome vs jump length rho={r:+.2f}, spread "
-              f"{band['P__t_recombination'].min():.2f}-{band['P__t_recombination'].max():.2f}")
+    # Does anything survive at FIXED exposure? The dwell-time claim, as a number -- on the
+    # exact 1/kjump2 and not on `dwell_min`, for the reason given above LABELS. Only the grid
+    # that sweeps kjump2 can answer it: on the tau_open grid the dwell is held constant, and
+    # the measured one only appears to move there because tau_open shifts when the run stops.
+    if "r_jump2" in df.columns and df["r_jump2"].nunique() > 1:
+        d = df.dropna(subset=["f_away", "r_jump2", "P__t_recombination"])
+        band = d[(d["f_away"] > d["f_away"].median() * 0.9)
+                 & (d["f_away"] < d["f_away"].median() * 1.1)]
+        if len(band) > 4:
+            r = (1.0 / band["r_jump2"]).corr(band["P__t_recombination"], method="spearman")
+            print(f"[jump]   at fixed exposure ({len(band)} sims, f_away~{band['f_away'].median():.2f}): "
+                  f"outcome vs dwell time rho={r:+.2f}, spread "
+                  f"{band['P__t_recombination'].min():.2f}-{band['P__t_recombination'].max():.2f}")
 
     fid = df.dropna(subset=["fidelity"])
     if len(fid):
@@ -272,11 +277,21 @@ def main(argv=None):
     if len(specs) > 1:
         frames = []
         for name, spec in specs.items():
-            ckey = "dwell_min" if spec["y"] == "r_jump2" else "tau_open"
-            title = ("exposure vs $k_\\mathrm{jump2}$" if spec["y"] == "r_jump2"
-                     else "exposure vs $\\tau_\\mathrm{open}$")
-            frames.append((title, tables[name][0], ckey, ckey == "dwell_min",
-                           spec.get("fixed")))
+            # The grain of the exposure is the dwell time in trans, which IS 1/kjump2 -- taken
+            # from the knob, not from `dwell_min`: the measured mean is truncated by the stop
+            # at recombination, and the truncation is itself a function of kjump1, so it would
+            # smuggle the x axis into the colour. Same definition as `isoexposure_dwell`'s x.
+            d = tables[name][0]
+            if spec["y"] == "r_jump2":
+                ckey, d = "dwell_nominal", d.assign(dwell_nominal=1.0 / d["r_jump2"])
+            else:
+                ckey = "tau_open"
+            # Both panels are yield vs exposure -- the suptitle says that once. What tells
+            # them apart is the grid each cloud comes from, so that is what the panel is
+            # titled; the colourbar already names what the colour is.
+            title = ("$k_\\mathrm{jump1} \\times k_\\mathrm{jump2}$ grid" if spec["y"] == "r_jump2"
+                     else "$k_\\mathrm{jump1} \\times \\tau_\\mathrm{open}$ grid")
+            frames.append((title, d, ckey, ckey == "dwell_nominal", spec.get("fixed")))
         print(f"\n[jump] cross-grid collapse -> {FG.fig_collapse(frames, out, args.fmt)}")
     return 0
 

@@ -14,22 +14,44 @@ from sherpa.analysis.figures import style as S
 # The reading of every axis, said once, SHORT. A label that needs two lines is a label the
 # caption should carry instead. Elapsed time is always in hours and always starts at the cut,
 # so an axis says "time (h)" and nothing more; the rates keep the unit the YAML commits to.
+#
+# Every ratio names its DENOMINATOR, because none of them is obvious: "trans contacts" is a
+# share of contacts, "time away" a share of the filament's life, "fidelity" a share of the
+# D-loops made.
+#
+# The dwell time in trans is 1/kjump2 BY CONSTRUCTION -- kjump2 is the return rate, so the
+# sojourn is exponential with that mean. `dwell_min` is the same quantity estimated off the
+# traces, and it is the one a figure must NOT use: the run stops at recombination, so the
+# excursion in progress is truncated, and the bias depends on how fast the cell recombined
+# -- i.e. on kjump1. At kjump2 = 0.001 the measured mean still swings 90-156 min across the
+# kjump1 column. A colour built on it re-encodes part of the x axis. Figures take the exact
+# 1/kjump2 (`dwell_nominal`); `dwell_min` stays in the table as a diagnostic.
 LABELS = {
     "r_jump1_max": "$k_\\mathrm{jump1,max}$  (min$^{-1}$)",
     "r_jump2": "$k_\\mathrm{jump2}$  (min$^{-1}$)",
     "tau_open": "$\\tau_\\mathrm{open}$  (min)",
-    "f_away": "fraction of time away",
-    "trans_contact_frac": "trans contacts",
+    # numerator AND denominator, because "fraction" alone left the reader guessing what the
+    # whole was: it is the cell's lifetime UP TO recombination, not the 8 h window (loader).
+    "f_away": "time away / lifetime",
+    "trans_contact_frac": "trans contacts  (fraction)",
     "n_cycles": "jump cycles per cell",
     "moves_per_h": "moves per hour",
-    "dwell_min": "trans time per jump  (min)",
-    "cycle_min": "cycle time  (min)",
-    "away_min": "time away  (h)",
+    "dwell_nominal": "dwell in trans  $1/k_\\mathrm{jump2}$  (min)",
+    "dwell_min": "measured dwell  (min)",
+    "cycle_min": "jump cycle  (min)",
+    "away_min": "time away  (min)",
     "fidelity": "D-loop fidelity",
     "het_per_cell": "heterologous D-loops per cell",
 }
 TIME_AXIS = "time  (h)"
 Y_CELLS = "fraction of cells"
+# The recombination endpoint, worded IDENTICALLY on the three panels that carry it as a y
+# axis and on the outcome map -- a reader comparing them has to see the same quantity.
+Y_RECOMB = "recombined with LYS2"
+# t1/2 is conditional: the median among the cells that ever get there (`loader._thalf`), so
+# it reads as a speed and not as a disguised yield. The axis has to say so, or a flat curve
+# at a 0.15 plateau looks like a fast one.
+T_HALF = "$t_{1/2}$  (h, among successes)"
 CMAP = "viridis"
 
 # --- page geometry ---------------------------------------------------------------------
@@ -244,13 +266,21 @@ def fig_exposure(df, spec, outdir, fmt):
     """
     fig, axes = _sheet(3)
     floor = float(np.nanmin(df["trans_contact_frac"]))
-    panels = [("f_away", "Time away from the DSB", dict(vmin=0.0)),
-              ("trans_contact_frac", f"Trans contacts  (immobile: {floor:.2f})", dict(vmin=floor)),
-              ("moves_per_h", "Move rate", dict(log_c=True))]
-    for ax, (m, ttl, kw) in zip(axes, panels):
+    # The title names the quantity, the colourbar names its DENOMINATOR -- "fraction" alone
+    # is the one thing a reader cannot reconstruct, and repeating the title there wastes the
+    # only line that could carry it.
+    # The colourbar has more room than an axis, so it carries the denominator in full -- the
+    # x axes elsewhere have to make do with "time away / lifetime".
+    panels = [("f_away", "Time away from the DSB", "fraction of filament lifetime",
+               dict(vmin=0.0)),
+              # "floor", not "immobile:" -- the long form ran past the panel edge
+              ("trans_contact_frac", f"Trans contacts  (floor {floor:.2f})",
+               "fraction of contacts", dict(vmin=floor)),
+              ("moves_per_h", "Move rate", "moves per hour", dict(log_c=True))]
+    for ax, (m, ttl, cbl, kw) in zip(axes, panels):
         pc = _heat(ax, df, spec, m, title=ttl, **kw)
         cb = fig.colorbar(pc, ax=ax, fraction=0.05, pad=0.03)
-        cb.set_label(_lab(m), fontsize=7.5)
+        cb.set_label(cbl, fontsize=7.5)
         cb.ax.tick_params(labelsize=7)
     for ax in axes[1:]:
         ax.set_ylabel("")
@@ -306,9 +336,11 @@ def fig_outcomes(df, spec, outdir, fmt):
     are comparable at a glance: finding saturates over most of the map while recombination
     keeps a ridge, and the gap between the two panels IS the per-encounter loss."""
     fig, axes = _sheet(3, cbars=1)          # one scale for the three, pinned to [0, 1]
-    panels = [("P__t_1st_association", "reaches LYS2"),
-              ("P__t_1st_dloop", "makes a D-loop on LYS2"),
-              ("P__t_recombination", "recombines with LYS2")]
+    # Past tense: each map is a STATE at the end of the run, not a rate. And the third panel
+    # is worded exactly like Y_RECOMB, which is the y axis of three other figures.
+    panels = [("P__t_1st_association", "reached LYS2"),
+              ("P__t_1st_dloop", "D-loop on LYS2"),
+              ("P__t_recombination", Y_RECOMB)]
     pc = None
     for ax, (m, ttl) in zip(axes, panels):
         pc = _heat(ax, df, spec, m, vmin=0.0, vmax=1.0, title=ttl)
@@ -316,7 +348,7 @@ def fig_outcomes(df, spec, outdir, fmt):
         ax.set_ylabel("")
     cb = fig.colorbar(pc, ax=axes, fraction=0.03, pad=0.02)
     cb.set_label(Y_CELLS, fontsize=8)
-    _stamp("Outcome", spec.get("fixed"), fig=fig)
+    _stamp("Yield", spec.get("fixed"), fig=fig)
     return _save(fig, _out(outdir, "outcome_maps", spec, fmt))
 
 
@@ -339,15 +371,17 @@ def fig_cost(df, spec, outdir, fmt):
         d["P__t_1st_association"] > 0.02,
         d["P__t_1st_dloop"] / d["P__t_1st_association"].replace(0, np.nan), np.nan)
     fig, axes = _sheet(2)
+    # Title = the name, colourbar = the ratio spelled out. The old pair said "P(D-loop |
+    # reached LYS2)" twice over and never said what fidelity was a fraction OF.
     pc = _heat(axes[0], d, spec, "conv_dloop_given_find", vmin=0.0, vmax=1.0, cmap="magma",
-               title="P(D-loop | reached LYS2)")
+               title="D-loop per encounter")
     cb = fig.colorbar(pc, ax=axes[0], fraction=0.05, pad=0.03)
-    cb.set_label("P(D-loop | reached)", fontsize=7.5)
+    cb.set_label("P(D-loop | reached LYS2)", fontsize=7.5)
     cb.ax.tick_params(labelsize=7)
     pc = _heat(axes[1], d, spec, "fidelity", vmin=0.0, vmax=1.0, cmap="magma",
                title="D-loop fidelity")
     cb = fig.colorbar(pc, ax=axes[1], fraction=0.05, pad=0.03)
-    cb.set_label(_lab("fidelity"), fontsize=7.5)
+    cb.set_label("homologous / all D-loops", fontsize=7.5)
     cb.ax.tick_params(labelsize=7)
     axes[1].set_ylabel("")
     _stamp("Efficiency and fidelity", spec.get("fixed"), fig=fig)
@@ -378,8 +412,10 @@ def fig_speed(df, spec, outdir, fmt):
     norm = (LogNorm(all_levels.min(), all_levels.max()) if spec["log_y"]
             else Normalize(all_levels.min(), all_levels.max()))
     cmap = plt.get_cmap(CMAP)
-    for ax, m, ttl in ((axes[0], cols[0], "time to reach LYS2"),
-                       (axes[1], cols[1], "time to recombine")):
+    # same wording as the two panels of `finding_ecdf`: one figure gives the whole curve, the
+    # other its half-time, and a reader should not have to check that they are the same event
+    for ax, m, ttl in ((axes[0], cols[0], "reaching LYS2"),
+                       (axes[1], cols[1], "recombining with LYS2")):
         for lv in keep:
             s = d[d[y] == lv].groupby(x)[m].median().sort_index()
             ax.plot(s.index, s.values, "-", lw=1.1, color=cmap(norm(lv)))
@@ -387,12 +423,12 @@ def fig_speed(df, spec, outdir, fmt):
         ax.set_xlabel(_lab(x))
         ax.set_title(ttl, fontsize=9)
         ax.grid(alpha=0.15)
-    axes[0].set_ylabel("$t_{1/2}$  (h)")
+    axes[0].set_ylabel(T_HALF)
     sm = plt.cm.ScalarMappable(norm=norm, cmap=cmap)
     sm.set_array([])
     cb = fig.colorbar(sm, ax=axes, fraction=0.03, pad=0.02)
     cb.set_label(_lab(y), fontsize=8)
-    _stamp("Speed", spec.get("fixed"), fig=fig)
+    _stamp("Speed of the search", spec.get("fixed"), fig=fig)
     return _save(fig, _out(outdir, "speed", spec, fmt))
 
 
@@ -400,8 +436,8 @@ def fig_speed(df, spec, outdir, fmt):
 # exposure_collapse / isoexposure_dwell -- is exposure the whole story?
 # =======================================================================================
 def fig_collapse(frames, outdir, fmt):
-    """Every sim of both batches: outcome against the exposure it actually got, coloured by
-    the GRAIN of that exposure (trans time per jump).
+    """Every sim of both batches: yield against the exposure it actually got, coloured by the
+    GRAIN of that exposure -- the dwell time in trans, 1/kjump2.
 
     If total exposure were the whole story, both clouds would fall on a single curve. The
     tau_open grid does; the kjump2 grid fans out, ordered by the length of each jump. The
@@ -429,8 +465,8 @@ def fig_collapse(frames, outdir, fmt):
         cb = fig.colorbar(sc, ax=ax, fraction=0.05, pad=0.03)
         cb.set_label(_lab(ckey), fontsize=7.5)
         cb.ax.tick_params(labelsize=7)
-    axes[0].set_ylabel("recombined with LYS2")
-    fig.suptitle("Outcome vs exposure", fontsize=10)
+    axes[0].set_ylabel(Y_RECOMB)
+    fig.suptitle("Yield vs exposure", fontsize=10)
     return _save(fig, Path(outdir) / f"exposure_collapse.{fmt}")
 
 
@@ -447,8 +483,8 @@ def fig_isoexposure(df, spec, outdir, fmt, *, offsets=(-3, 0, 3)):
     destinations. Read it as a statement about FINDING the donor, not about holding on to
     it once found -- `search_steps` separates the two and puts this effect on the first.
 
-    x is the NOMINAL trans time per jump 1/kjump2 rather than the measured one: the measured mean is
-    pulled down by the crop at recombination, exactly in the regime the panel is about.
+    x is 1/kjump2, the same definition `exposure_collapse` colours by, so the two panels can
+    be read against each other. Not `dwell_min`: see the note above LABELS.
     """
     x, y = spec["x"], spec["y"]
     d = df[[x, y, "P__t_recombination", "P__t_1st_association", "f_away"]].apply(
@@ -471,9 +507,9 @@ def fig_isoexposure(df, spec, outdir, fmt, *, offsets=(-3, 0, 3)):
                       f"{(sel[x] / sel[y]).median():.2g}"
                       f"   ($f_\\mathrm{{away}} \\approx$ {sel['f_away'].median():.2f})")
     ax.set_xscale("log")
-    ax.set_xlabel("trans time per jump  $1/k_\\mathrm{jump2}$  (min)")
-    ax.set_ylabel("recombined with LYS2")
-    _stamp("Fixed exposure, varying jump length", spec.get("fixed"), ax=ax, size=9)
+    ax.set_xlabel("dwell time in trans  $1/k_\\mathrm{jump2}$  (min)")
+    ax.set_ylabel(Y_RECOMB)
+    _stamp("Yield at fixed exposure", spec.get("fixed"), ax=ax, size=9)
     ax.legend(fontsize=7, loc="lower left")
     ax.grid(alpha=0.15)
     return _save(fig, _out(outdir, "isoexposure_dwell", spec, fmt))
@@ -517,8 +553,10 @@ def fig_yield_speed(df, spec, outdir, fmt, *, x_levels=None):
         ax.scatter([t_h[i_best]], [p[i_best]], marker=mk, s=80, facecolors="none",
                   edgecolors=S.C["dle"], linewidths=1.2, zorder=4)
 
+    # T_HALF spells the conditioning out on `speed`, whose whole subject it is; here the axis
+    # name is longer and the full form runs 0.2 in past the panel, so the caption carries it
     ax.set_xlabel("$t_{1/2}$ to recombine  (h)")
-    ax.set_ylabel("recombined with LYS2")
+    ax.set_ylabel(Y_RECOMB)
     ax.set_ylim(0, 1.02)
     ax.grid(alpha=0.15)
     handles = [plt.Line2D([], [], ls="", marker=mk, color="0.35", ms=5, label=_val(x, lv))
@@ -668,12 +706,13 @@ def fig_search_steps(frames, outdir, fmt):
     axes[0].set_xscale("log")
     axes[0].set_xlabel("trans jumps per hour")
     axes[0].set_ylabel(Y_CELLS)
-    axes[0].set_title("Reaching LYS2", fontsize=9)
+    axes[0].set_title("reached LYS2", fontsize=9)
     # grey handles: the markers separate the grids, the colour carries the third variable
     handles = [plt.Line2D([], [], ls="", marker=mk, color="0.35", ms=4, label=name)
                for name, mk, _ in prepared]
     axes[0].legend(handles=handles, fontsize=6.5, loc="upper left", framealpha=0.8,
                    frameon=True, edgecolor="0.85")
     axes[1].set_xlabel(_lab("f_away"))
-    axes[1].set_title("D-loop | reached LYS2", fontsize=9)
+    # same quantity as the left panel of `cost_of_travel`, so the same name
+    axes[1].set_title("D-loop per encounter", fontsize=9)
     return _save(fig, Path(outdir) / f"search_steps.{fmt}")

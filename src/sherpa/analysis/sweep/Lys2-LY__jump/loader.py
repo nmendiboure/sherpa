@@ -166,7 +166,11 @@ def reduce_sim(task):
         # so the raw count reads as "less mobile" exactly where mobility worked best.
         "moves_per_h": (np.nansum(v["n_moves"]) / (lifetime * to_min / 60.0)) if lifetime > 0 else np.nan,
         "away_min": (away / n_cells) * to_min,                    # min per cell, away from the DSB bin
-        "dwell_min": (away / cycles) * to_min if cycles > 0 else np.nan,   # trans time per jump
+        # MEASURED mean excursion, NOT 1/kjump2: the trace stops at recombination, so the
+        # excursion in progress is truncated and the mean saturates where the nominal one
+        # keeps growing -- 133 min measured against 1000 min nominal at kjump2 = 0.001.
+        # Figures that mean the nominal one must compute 1/kjump2 and label it "nominal".
+        "dwell_min": (away / cycles) * to_min if cycles > 0 else np.nan,
         # MEASURED cycle time = 1/kjump1 + 1/kjump2, read off the trace rather than the
         # rates: kjump1 is gated by tau_open and so is not the constant the formula wants,
         # and the crop at recombination shortens the observation window. Total time over
