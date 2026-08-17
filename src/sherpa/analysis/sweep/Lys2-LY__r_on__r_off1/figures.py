@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import matplotlib
 matplotlib.use("Agg")
+import matplotlib.patheffects as pe
 import matplotlib.pyplot as plt
 from matplotlib.colors import Normalize, LogNorm
 
@@ -17,12 +18,19 @@ LABELS = {
     "r_on": "$k_\\mathrm{on}$  (min$^{-1}$)",
     "r_off1": "$k_\\mathrm{off1}$  (min$^{-1}$)",
     "affinity": "$k_\\mathrm{on}/k_\\mathrm{off1}$",
-    "probes_per_h": "probes per hour",
-    "probes_long": "probes per hour  (nascent contacts)",
+    # One sample = one kon event: ksize nt of the NPF annealed to a k-mer-identical site.
+    # The column keys still say "probes" (renaming them would invalidate every cached table);
+    # only what the reader sees is "sample", which is what the manuscript calls it.
+    "probes_per_h": "samples per hour",
+    "probes_long": "samples per hour  (nascent contacts)",
     "dloops_per_cell": "D-loops per cell",
     "fidelity": "D-loop fidelity",
-    "conv": "P(D-loop | reached LYS2)",
+    # NOT a per-encounter probability: it is one set of cells over another set of cells, and a
+    # cell counts once whether it took one visit to LYS2 or two thousand. Named for what it
+    # divides, so it cannot be read as the conversion of a single sample.
+    "conv": "cells with a D-loop on LYS2 / cells reaching LYS2",
 }
+OBS_LABELS = {"dlc": "DLC", "dle": "DLE", "4c2h": "4C 2h", "4c4h": "4C 4h"}
 TIME_AXIS = "time  (h)"
 Y_CELLS = "fraction of cells"
 Y_RECOMB = "recombined with LYS2"
@@ -97,6 +105,15 @@ def _cbar(fig, mappable, ax, label, fraction=0.05):
     return cb
 
 
+def _log_ticks(cb):
+    """A LogNorm spanning about a decade gets one labelled tick from the default locator, or
+    none. Label the 1-2-5 ladder instead, so the reader can put a number on a colour."""
+    cb.ax.yaxis.set_major_locator(matplotlib.ticker.LogLocator(subs=(1.0, 2.0, 5.0)))
+    cb.ax.yaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+    cb.ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
+    return cb
+
+
 # ---------------------------------------------------------------------------------------
 # grid drawing
 # ---------------------------------------------------------------------------------------
@@ -146,12 +163,12 @@ def _trend(ax, x, y, n=18):
 
 
 # =======================================================================================
-# sampling -- what the two rates deliver: probe throughput, and the ceiling koff1 puts on it
+# sampling -- what the two rates deliver: sampling throughput, and the ceiling koff1 puts on it
 # =======================================================================================
 def fig_sampling(df, spec, outdir, fmt):
     fig, axes = _sheet(2, cbars=2)
     ax0, ax1 = axes[0]
-    pc = _heat(ax0, df, spec, "probes_per_h", log_c=True, title="Probe rate")
+    pc = _heat(ax0, df, spec, "probes_per_h", log_c=True, title="Sampling rate")
     _cbar(fig, pc, ax0, _lab("probes_long"))
 
     x, y = spec["x"], spec["y"]
@@ -165,7 +182,7 @@ def fig_sampling(df, spec, outdir, fmt):
     ax1.set_yscale("log")
     ax1.set_xlabel(_lab(x))
     ax1.set_ylabel(_lab("probes_per_h"))
-    ax1.set_title("Probe rate saturates", fontsize=9)
+    ax1.set_title("Sampling rate saturation", fontsize=9)
     ax1.grid(alpha=0.15)
     sm = plt.cm.ScalarMappable(norm=norm, cmap=cmap)
     sm.set_array([])
@@ -201,7 +218,7 @@ def fig_efficiency(df, spec, outdir, fmt):
     fig, axes = _sheet(2)
     ax0, ax1 = axes[0]
     pc = _heat(ax0, df, spec, "conv", vmin=0.0, vmax=1.0, cmap="magma",
-               title="D-loop per encounter")
+               title="D-loop among cells that reached LYS2")
     _cbar(fig, pc, ax0, _lab("conv"))
     pc = _heat(ax1, df, spec, "fidelity", vmin=0.5, vmax=0.9, cmap="magma",
                title="D-loop fidelity")
@@ -348,3 +365,174 @@ def fig_tradeoff(df, spec, outdir, fmt):
         _cbar(fig, sc, ax, _lab("probes_per_h"))
     fig.suptitle("Cost of a fast search", fontsize=10)
     return _save(fig, Path(outdir) / f"tradeoff.{fmt}")
+
+
+# =======================================================================================
+# turnover -- where a sample goes, and what koff1 is actually buying
+# =======================================================================================
+def _sci_axis(ax):
+    """Log y ticks on the 1-2-5 ladder, labelled. The default log formatter labels whole
+    decades only, which over a 15x range leaves a single number on the axis."""
+    ax.yaxis.set_major_locator(matplotlib.ticker.LogLocator(subs=(1.0, 2.0, 5.0)))
+    ax.yaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+
+    def fmt(v, _):
+        if not np.isfinite(v) or v <= 0:
+            return ""
+        e = int(np.floor(np.log10(v)))
+        m = v / 10.0 ** e
+        ms = f"{m:.0f}" if abs(m - round(m)) < 0.05 else f"{m:.1f}"
+        return f"$10^{{{e}}}$" if ms == "1" else f"${ms}\\times10^{{{e}}}$"
+
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(fmt))
+
+
+def _accepted_span(ax, best, y, label=None):
+    """The koff1 interval spanned by the k best-fitting theta. The wash reads on a white
+    panel, the dashed edges read on top of a filled one -- both are drawn so the band shows
+    the same way whatever the panel is made of."""
+    if best is None or not len(best):
+        return
+    lo, hi = float(best[y].min()), float(best[y].max())
+    ax.axvspan(lo, hi, color=S.C["accept"], alpha=0.12, lw=0, zorder=0)
+    for i, v in enumerate((lo, hi)):
+        ax.axvline(v, ls=(0, (4, 2)), lw=1.0, color=S.C["accept"], zorder=6,
+                   label=label if i == 0 else None)
+
+
+def fig_turnover(df, spec, outdir, fmt, *, best=None):
+    """What koff1 buys, decomposed: throughput x efficiency = what actually gets built.
+
+    LEFT, samples per cell, split by what ended them, in ABSOLUTE numbers. The relocation
+    band is a residual (n_kon - n_koff1 - n_kdloop), but a checkable one: divided by n_moves
+    it gives 0.7-105 samples per relocation, i.e. the standing pool of bound fragments the
+    filament drops when it changes bin, which is exactly what Filament.reset does. Stacking fractions
+    here would be a symmetric non-result -- the two channels sum to 1 by construction, so the
+    second band would carry nothing the first does not. In counts they do not sum to a constant:
+    the total nearly triples with koff1, which is the whole point. Below koff1 ~ 0.07 the
+    filament's captures are wiped wholesale when it relocates, above it koff1 recycles them
+    itself, and turnover simply changes hands.
+
+    MIDDLE, what one sample is worth. Flat over three decades because sampling and nucleation
+    rise in LOCKSTEP there (x1.36 and x1.37 up to koff1 = 0.07): every extra sample buys a
+    D-loop at the same rate. It then falls, and mostly by DILUTION -- across the full range
+    samples per cell go x2.8 while D-loops per cell go x0.75.
+
+    RIGHT, the product, which is what the cell gets. It is NOT monotonic -- each kon has a koff1
+    that maximises it -- and that is exactly what a ratio against a growing denominator hides,
+    so the middle panel alone would mislead. Drawn as a ladder in kon rather than a median over
+    it, because the optimum MOVES: it sits near koff1 0.007 at kon 0.006 and near 1.2 at kon
+    0.9. Collapsing that onto one curve invents a single optimum that no slice actually has.
+    """
+    x, y = spec["x"], spec["y"]
+    # Aggregated on EVERY sim, not on the subset that survives the min-events guard on
+    # `matured`: that guard is a criterion on the D-loop count and has nothing to say about how
+    # much a run sampled. Filtering by it here silently dropped the low-kon rows and nearly
+    # doubled the top of the stack (5205 -> 9352 samples per cell at the high-koff1 end).
+    d = df.dropna(subset=["probes_per_cell", "released"])
+    g = d.groupby(y)
+    lv = np.array(sorted(g.groups), float)
+
+    # The split on the left is a genuine function of koff1 alone -- at fixed koff1 it moves by
+    # 0.006 over the whole kon range -- so there one median curve is the honest drawing.
+    tot = g["probes_per_cell"].median().reindex(lv).to_numpy()
+    by_koff1 = tot * g["released"].median().reindex(lv).to_numpy()
+
+    fig, axes = _sheet(3, cbars=1)
+    ax0, ax1, ax2 = axes[0]
+
+    ax0.fill_between(lv, 0, by_koff1, color=S.C["dlc"], alpha=0.85, lw=0)
+    ax0.fill_between(lv, by_koff1, tot, color=S.C["abc"], alpha=0.85, lw=0)
+    # the two bands ARE the total -- there is no third channel, and the white above the stack
+    # is empty axis. Drawing the envelope says so without a legend entry for "nothing".
+    ax0.plot(lv, tot, "-", lw=1.1, color="0.15", zorder=4)
+    # labelled in place: a legend box on a two-colour stack costs more than it explains
+    ax0.text(0.05, 0.94, "cleared on\nrelocation", transform=ax0.transAxes, fontsize=7,
+             va="top", color="0.15")
+    ax0.text(0.95, 0.10, "released by\n$k_\\mathrm{off1}$", transform=ax0.transAxes,
+             fontsize=7, va="bottom", ha="right", color="white")
+    ax0.set_ylim(0, None)
+    ax0.set_ylabel("samples per cell")
+    ax0.set_title("Sampling throughput", fontsize=9)
+
+    all_kon = np.sort(d[x].dropna().unique())
+    norm = LogNorm(float(all_kon.min()), float(all_kon.max()))
+    cmap = plt.get_cmap(CMAP)
+    for lvx in LD.levels(all_kon, 6):
+        s = d[np.isclose(d[x], lvx)].sort_values(y)
+        for ax, col in ((ax1, "matured"), (ax2, "lys2_dloops_per_cell")):
+            # one sim per grid point: a 3-point rolling median takes the sampling jitter out
+            # without touching the shape, the same treatment fig_speed gives its ladders
+            v = s.set_index(y)[col].rolling(3, center=True, min_periods=1).median()
+            ax.plot(v.index, v.values, "-", lw=1.1, color=cmap(norm(lvx)))
+
+    ax1.set_yscale("log")
+    _sci_axis(ax1)
+    ax1.set_ylabel("D-loops per sample")
+    ax1.set_title("Yield per sample", fontsize=9)
+    ax2.set_ylim(0, None)
+    ax2.set_ylabel("D-loops on LYS2 per cell")
+    ax2.set_title("D-loop output", fontsize=9)
+
+    for ax in (ax0, ax1, ax2):
+        # the band is named on the middle panel, whose lower-left corner is the only empty
+        # one in the row -- on ax0 a legend lands on the in-place area labels
+        _accepted_span(ax, best, y, label="fits DLC + DLE" if ax is ax1 else None)
+        ax.set_xscale("log")
+        ax.set_xlim(lv.min(), lv.max())
+        ax.set_xlabel(_lab(y))
+        ax.grid(alpha=0.15)
+    if best is not None and len(best):
+        ax1.legend(loc="lower left", fontsize=6.5, framealpha=0.9, frameon=True,
+                   edgecolor="none", facecolor="white", handlelength=1.4, borderpad=0.3)
+    sm = plt.cm.ScalarMappable(norm=norm, cmap=cmap)
+    sm.set_array([])
+    cb = fig.colorbar(sm, ax=[ax1, ax2], fraction=0.03, pad=0.02)
+    cb.set_label(_lab(x), fontsize=8)
+    cb.ax.tick_params(labelsize=7)
+    fig.suptitle("Turnover", fontsize=10)
+    return _save(fig, Path(outdir) / f"turnover.{fmt}")
+
+
+# =======================================================================================
+# jointfit -- where on the grid the best fits to the experiments actually sit
+# =======================================================================================
+def obs_text(observables):
+    return " + ".join(OBS_LABELS.get(o, o) for o in observables)
+
+
+def _mark_best(ax, best, spec, *, legend=False):
+    """The k best-fitting theta on whatever map the axis already holds, all drawn alike: the
+    spread of chi^2 across the top k is inside the noise floor, so the 1st is not distinguishable
+    from the kth and nothing here should suggest an order. Stroked white to read on either end
+    of the colour scale."""
+    x, y = spec["x"], spec["y"]
+    ax.scatter(best[x], best[y], s=30, marker="o", facecolors="none", edgecolors="#1a1a1a",
+               lw=1.0, zorder=5, path_effects=[pe.withStroke(linewidth=2.2, foreground="white")],
+               label=f"{len(best)} best" if legend else None)
+    if legend:
+        ax.legend(loc="lower left", fontsize=7, framealpha=0.85, frameon=True, edgecolor="none",
+                  facecolor="white", handletextpad=0.2, borderpad=0.25, labelspacing=0.25)
+
+
+def fig_jointfit(df, spec, pareto, best, observables, outdir, fmt):
+    """`pareto` = every scored theta on the sweep's axes, `best` = its k smallest d_joint."""
+    name = obs_text(observables)
+    fig, axes = _sheet(2)
+    ax0, ax1 = axes[0]
+
+    # low is good, so the map is reversed: the bright corner is the one that fits. Log, because
+    # a chi^2 that is 10x too large and one that is 30x too large are both simply "rejected".
+    pc = _heat(ax0, pareto, spec, "d_joint", cmap="viridis_r", log_c=True,
+               title=f"Fit to {name}")
+    _log_ticks(_cbar(fig, pc, ax0, f"summed $\\chi^2$  ({name})"))
+    _mark_best(ax0, best, spec, legend=True)
+
+    pc = _heat(ax1, df, spec, "P__t_recombination", vmin=0.0, vmax=1.0,
+               title="Yield at those rates")
+    _cbar(fig, pc, ax1, Y_RECOMB)
+    _mark_best(ax1, best, spec)
+    ax1.set_ylabel("")
+
+    fig.suptitle(f"Best {len(best)} fits to {name}", fontsize=10)
+    return _save(fig, Path(outdir) / f"jointfit_best.{fmt}")

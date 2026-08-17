@@ -19,6 +19,9 @@ _STATS = ("n_kon", "n_koff1", "n_kext", "n_time_intra", "n_time_inter",
           "LYS2_n_dloops", "LYS2_avg_dloop_size", "LYS2_n_bp_total")
 _EVENTS = ("t_1st_association", "t_1st_dloop", "t_recombination")
 
+# what a jointfit/pareto_<donor>.tsv can be ranked on, in the order the pipeline writes them
+OBSERVABLES = ("dlc", "dle", "4c2h", "4c4h")
+
 _PART_RE = re.compile(r"^(?:shard|part)[_-]?\d+$", re.IGNORECASE)
 
 
@@ -126,7 +129,7 @@ def reduce_sim(task):
         # --- sampling (what the two rates actually produce) --------------------
         "probes_per_h": probes / lifetime_h if lifetime_h > 0 else np.nan,
         "probes_per_cell": probes / n_cells,
-        # a probe ends either by release (koff1) or by extension into a D-loop attempt
+        # a sample ends either by release (koff1) or by extension into a D-loop attempt
         "release_frac": np.nansum(v["n_koff1"]) / probes if probes > 0 else np.nan,
         "ext_per_probe": np.nansum(v["n_kext"]) / probes if probes > 0 else np.nan,
         # --- what came out of the sampling ------------------------------------
@@ -188,6 +191,62 @@ def load_dloops(tar_path, fil):
     """Per-D-loop table of one sim (size, lifetime, donor, nucleation delay)."""
     blobs = _read_members(tar_path, (f"{fil}_dloops.tsv.gz",))
     return pd.read_csv(io.BytesIO(blobs[f"{fil}_dloops.tsv.gz"]), sep="\t", compression="gzip")
+
+
+def _calibration_grid(pareto_path, dfp, params):
+    """(uid -> params) for the batch the pareto table was scored on. Read from that batch's own
+    parameters_space.tsv when it is still above the file (jointfit writes into <batch>/analysis/),
+    so a calibration run on a grid the sweep does not share still lands at its true rates."""
+    for parent in list(Path(pareto_path).resolve().parents)[:4]:
+        p = parent / "parameters_space.tsv"
+        if p.is_file():
+            d = pd.read_csv(p, sep="\t", dtype={"uid": str})
+            if set(params) <= set(d.columns):
+                return d[["uid", *params]].drop_duplicates(subset="uid")
+    return dfp[["uid", *params]].drop_duplicates(subset="uid")
+
+
+def load_pareto(pareto_path, observables, dfp, params):
+    """A jointfit pareto table placed on the sweep's axes: one row per theta, its summed chi^2
+    over `observables`, and the (r_on, koff1) it was simulated at.
+
+    The distances are chi^2 statistics, so they add -- this is the same sum the jointfit stage
+    writes as d_joint_<members>, recomputed here for whatever subset the user asked for.
+    """
+    p = Path(pareto_path).expanduser().resolve()
+    if not p.is_file():
+        raise FileNotFoundError(f"pareto table not found: {p}")
+    m = pd.read_csv(p, sep="\t", dtype={"uid": str})
+    if "uid" not in m.columns:
+        raise ValueError(f"{p.name}: no uid column, this is not a jointfit pareto table")
+
+    cols = [f"d_{o}" for o in observables]
+    missing = [o for o, c in zip(observables, cols) if c not in m.columns]
+    if missing:
+        have = sorted(c[2:] for c in m.columns
+                      if c.startswith("d_") and not c.startswith("d_joint"))
+        raise ValueError(f"{p.name}: no score for {', '.join(missing)} "
+                         f"(scored observables: {', '.join(have) or 'none'})")
+
+    m[cols] = m[cols].apply(pd.to_numeric, errors="coerce")
+    n = len(m)
+    m = m.dropna(subset=cols)
+    if not len(m):
+        raise ValueError(f"{p.name}: every row is missing at least one of {', '.join(cols)}")
+    if len(m) < n:
+        print(f"[kon]   pareto: {n - len(m)}/{n} theta dropped, unscored on one observable")
+    m["d_joint"] = m[cols].sum(axis=1)
+    flags = [f"in_{o}" for o in observables if f"in_{o}" in m.columns]
+    if len(flags) == len(observables):
+        # each observable inside its own chi2_95%: the strict reading, not the summed one
+        m["in_each"] = np.logical_and.reduce([m[f].to_numpy(bool) for f in flags])
+
+    keep = ["uid", "d_joint", *cols] + [c for c in ("in_each", "is_pareto") if c in m.columns]
+    m = m[keep].merge(_calibration_grid(p, dfp, params), on="uid", how="inner")
+    if not len(m):
+        raise ValueError(f"{p.name}: no uid in common with the sweep -- "
+                         f"is it the calibration of a different batch?")
+    return m
 
 
 def uid_at(dfp, uid2tar, values):
