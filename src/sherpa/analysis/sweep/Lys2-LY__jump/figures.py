@@ -334,7 +334,8 @@ def fig_ecdf(curves, spec, outdir, fmt, *, dt_s=1.0):
 def fig_outcomes(df, spec, outdir, fmt):
     """Find / nucleate / recombine on LYS2, over the grid, all pinned to [0, 1] so the panels
     are comparable at a glance: finding saturates over most of the map while recombination
-    keeps a ridge, and the gap between the two panels IS the per-encounter loss."""
+    keeps a ridge, and the gap between the two panels is the share of the cells that got there
+    and still did not finish -- a loss counted over cells, not over visits."""
     fig, axes = _sheet(3, cbars=1)          # one scale for the three, pinned to [0, 1]
     # Past tense: each map is a STATE at the end of the run, not a rate. And the third panel
     # is worded exactly like Y_RECOMB, which is the y axis of three other figures.
@@ -358,9 +359,11 @@ def fig_outcomes(df, spec, outdir, fmt):
 def fig_cost(df, spec, outdir, fmt):
     """Two costs the outcome maps hide.
 
-    LEFT, per-encounter efficiency P(D-loop | reached LYS2): dividing the throughput out
-    exposes what a visit is WORTH. A filament that touches everything and dwells nowhere
-    keeps a plateau of 1 on the finding map while this one collapses.
+    LEFT, of the cells that found LYS2 at all, the share that made a D-loop there. Both terms
+    are plateaus of a first-passage ECDF, i.e. counts of CELLS, so this is one set over another
+    and not the conversion of a single visit -- a cell counts once whether it touched LYS2 once
+    or two thousand times. What it does expose is a filament that touches everything and dwells
+    nowhere: it keeps a plateau of 1 on the finding map while this one collapses.
 
     RIGHT, fidelity: the genome is a decoy landscape, and every trans jump offers the
     filament ~2400 bins of non-donor sequence. The fraction of D-loops that are homologous
@@ -371,12 +374,13 @@ def fig_cost(df, spec, outdir, fmt):
         d["P__t_1st_association"] > 0.02,
         d["P__t_1st_dloop"] / d["P__t_1st_association"].replace(0, np.nan), np.nan)
     fig, axes = _sheet(2)
-    # Title = the name, colourbar = the ratio spelled out. The old pair said "P(D-loop |
-    # reached LYS2)" twice over and never said what fidelity was a fraction OF.
+    # Title = the name, colourbar = the ratio spelled out, both naming CELLS: the earlier pair
+    # ("D-loop per encounter" / "P(D-loop | reached LYS2)") read as a per-visit conversion,
+    # which is not what either term counts.
     pc = _heat(axes[0], d, spec, "conv_dloop_given_find", vmin=0.0, vmax=1.0, cmap="magma",
-               title="D-loop per encounter")
+               title="D-loop among cells that reached LYS2")
     cb = fig.colorbar(pc, ax=axes[0], fraction=0.05, pad=0.03)
-    cb.set_label("P(D-loop | reached LYS2)", fontsize=7.5)
+    cb.set_label("cells with a D-loop on LYS2 / cells reaching LYS2", fontsize=7.5)
     cb.ax.tick_params(labelsize=7)
     pc = _heat(axes[1], d, spec, "fidelity", vmin=0.0, vmax=1.0, cmap="magma",
                title="D-loop fidelity")
@@ -663,7 +667,9 @@ def fig_search_steps(frames, outdir, fmt):
     to contact LYS2 from nearby. Hence the fans: at a fixed jump rate the outcome still
     climbs with the share.
 
-    RIGHT, making a D-loop once there, against the TRANS SHARE, coloured by jump rate. The
+    RIGHT, the share of the cells that found LYS2 which made a D-loop there (the same set-over-
+    set ratio as cost_of_travel's left panel, per cell and not per visit), against the TRANS
+    SHARE, coloured by jump rate. The
     colour scrambles along the cloud and the two grids superpose to within 0.02 over the
     full range (residual 0.105, against 0.37 for the jump rate or the cycle). Nucleation is
     set by how much of its life the filament spends in trans and by nothing else here. This
@@ -714,5 +720,5 @@ def fig_search_steps(frames, outdir, fmt):
                    frameon=True, edgecolor="0.85")
     axes[1].set_xlabel(_lab("f_away"))
     # same quantity as the left panel of `cost_of_travel`, so the same name
-    axes[1].set_title("D-loop per encounter", fontsize=9)
+    axes[1].set_title("D-loop among cells that reached LYS2", fontsize=9)
     return _save(fig, Path(outdir) / f"search_steps.{fmt}")

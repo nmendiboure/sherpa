@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 #
 #   python src/sherpa/analysis/sweep/Lys2-LY__r_on__r_off1/main.py -b <batch dir> [-o OUT]
+#     [--pareto <calibration>/analysis/jointfit/pareto_LYS2.tsv --joint-best dlc dle -k 15]
 
 from __future__ import annotations
 
@@ -41,9 +42,19 @@ def add_derived(df, n_cells, min_events=200):
                           df["P__t_1st_dloop"] / df["P__t_1st_association"], np.nan)
     df["commit"] = np.where(df["P__t_1st_dloop"] > 0.02,
                             df["P__t_recombination"] / df["P__t_1st_dloop"], np.nan)
+    # Fate of one sample (one kon event: ksize nt annealed to a k-mer-identical site). n_koff1
+    # and n_dloops are both counts of events over n_kon, so this is a per-sample budget and not
+    # a per-cell one. A sample the filament neither releases via koff1 nor matures into a
+    # D-loop is cleared when it changes bin -- Filament.reset drops every bound fragment on
+    # relocation -- plus a small residue still bound when the run ends.
+    df["released"] = df["release_frac"]
+    df["matured"] = df["dloops_per_cell"] / df["probes_per_cell"]
+    df["cleared"] = 1.0 - df["released"] - df["matured"]
+
     # a ratio of two handfuls of D-loops is noise: the low-kon corner makes ~40 in 4000 cells
     n_dloops = (df["hom_per_cell"] + df["het_per_cell"]) * n_cells
     df.loc[n_dloops < min_events, "fidelity"] = np.nan
+    df.loc[n_dloops < min_events, "matured"] = np.nan
     return df
 
 
@@ -60,13 +71,13 @@ def report(df, ref):
     d = df.assign(affinity=df[X] / df[Y])
     b = df.loc[df["P__t_recombination"].idxmax()]
     print(f"[kon]   best yield {b['P__t_recombination']:.2f} at {X}={b[X]:g}, {Y}={b[Y]:g} "
-          f"({b['probes_per_h']:.0f} probes/h, fidelity {b['fidelity']:.2f}, "
+          f"({b['probes_per_h']:.0f} samples/h, fidelity {b['fidelity']:.2f}, "
           f"t1/2 {b['th__t_recombination'] / 60:.1f} h)")
     r = df[np.isclose(df[X], ref[X]) & np.isclose(df[Y], ref[Y])]
     if len(r):
         r = r.iloc[0]
         print(f"[kon]   reference slice: yield {r['P__t_recombination']:.2f}, "
-              f"fidelity {r['fidelity']:.2f}, {r['probes_per_h']:.0f} probes/h, "
+              f"fidelity {r['fidelity']:.2f}, {r['probes_per_h']:.0f} samples/h, "
               f"t1/2 {r['th__t_recombination'] / 60:.1f} h")
 
     for m in ("P__t_recombination", "conv", "fidelity"):
@@ -75,13 +86,66 @@ def report(df, ref):
         print(f"[kon]   {m}: unexplained spread " +
               ",  ".join(f"{v} {sp[v]:.2f}" for v in sp) + f"  -> {best}")
 
-    # a ceiling on the probe rate is what koff1 actually imposes; read it off the top row
+    # a ceiling on the sampling rate is what koff1 actually imposes; read it off the top row
     top = df[np.isclose(df[X], df[X].max())].groupby(Y)["probes_per_h"].median()
-    print(f"[kon]   probe rate at {X}={df[X].max():g}: {top.iloc[0]:.0f}/h at "
+    print(f"[kon]   sampling rate at {X}={df[X].max():g}: {top.iloc[0]:.0f}/h at "
           f"{Y}={top.index[0]:g} -> {top.iloc[-1]:.0f}/h at {Y}={top.index[-1]:g}")
     c = df["commit"].dropna()
     print(f"[kon]   commitment P(recomb | D-loop): median {c.median():.2f} "
           f"[{c.quantile(.25):.2f}, {c.quantile(.75):.2f}] -> flat across the grid")
+
+    # where the two turnover channels cross over, i.e. the koff1 at which releasing overtakes
+    # being wiped by a relocation
+    g = df.dropna(subset=["released"]).groupby(Y)["released"].median()
+    over = g[g >= 0.5]
+    if len(over):
+        print(f"[kon]   fate of a sample: koff1 release overtakes relocation clearing at "
+              f"{Y}={float(over.index[0]):g} "
+              f"({g.iloc[0]:.1%} -> {g.iloc[-1]:.1%} released across the {Y} range)")
+    m = df["matured"].dropna()
+    print(f"[kon]   D-loops per sample: median {m.median():.2e} "
+          f"(1 in {1 / m.median():.0f}), {m.min():.2e} to {m.max():.2e} -- genome-wide")
+
+    # the ratio above falls monotonically because its denominator grows; the product it hides
+    # does not. The optimum is a RIDGE, not a value: report where it runs, never a single koff1
+    # read off a median over kon, which is the median of a peak that moves.
+    r = df.groupby(Y)[["probes_per_cell", "lys2_dloops_per_cell"]].median()
+    lo, hi = r.iloc[0], r.iloc[-1]
+    print(f"[kon]   across the {Y} range: samples/cell "
+          f"x{hi['probes_per_cell'] / lo['probes_per_cell']:.2f}, D-loops on LYS2/cell "
+          f"x{hi['lys2_dloops_per_cell'] / lo['lys2_dloops_per_cell']:.2f} "
+          f"-> the per-sample ratio falls by dilution")
+    pk = {}
+    for lv in sorted(df[X].dropna().unique()):
+        s = df[np.isclose(df[X], lv)].sort_values(Y)
+        v = s.set_index(Y)["lys2_dloops_per_cell"].rolling(3, center=True, min_periods=1).median()
+        if v.notna().any():
+            pk[float(lv)] = float(v.idxmax())
+    if pk:
+        ks = sorted(pk)
+        print(f"[kon]   D-loops on LYS2/cell peak in {Y} at every {X}, but the peak MOVES: "
+              f"{Y}={pk[ks[0]]:g} at {X}={ks[0]:g} -> {Y}={pk[ks[-1]]:g} at {X}={ks[-1]:g} "
+              f"-> an optimal ridge, not one optimal {Y}")
+
+
+def report_best(best, observables, n_scored):
+    """The k winners as a table: which rates they are, and how each observable scored there.
+    Listed by d_joint but not ranked: the column shows how little separates the first from the
+    last, which is the point -- they are one region of the grid, not an ordered podium."""
+    cols = [f"d_{o}" for o in observables]
+    d = best["d_joint"]
+    print(f"[kon]   best {len(best)} of {n_scored} scored theta on {FG.obs_text(observables)}: "
+          f"d_joint {d.min():.2f} to {d.max():.2f}")
+    head = f"{'#':>4}  {X:>9} {Y:>9}  {'d_joint':>8}  " + " ".join(f"{c:>8}" for c in cols)
+    print("[kon]   " + head + ("   in_each" if "in_each" in best.columns else ""))
+    for i, (_, r) in enumerate(best.sort_values("d_joint").iterrows(), 1):
+        line = (f"{i:>4}  {r[X]:>9.4g} {r[Y]:>9.4g}  {r['d_joint']:>8.2f}  "
+                + " ".join(f"{r[c]:>8.2f}" for c in cols))
+        if "in_each" in best.columns:
+            line += f"   {'yes' if r['in_each'] else 'no':>7}"
+        print("[kon]   " + line)
+    span = {p: (float(best[p].min()), float(best[p].max())) for p in (X, Y)}
+    print("[kon]   they span " + ",  ".join(f"{p} {lo:g}-{hi:g}" for p, (lo, hi) in span.items()))
 
 
 def ecdf_rows(dfp, uid2tar, fil, donor, ref, n=8):
@@ -107,7 +171,19 @@ def main(argv=None):
     ap.add_argument("--recompute", action="store_true", help="rebuild the table, ignore the cache")
     ap.add_argument("--ref-kon", type=float, default=None)
     ap.add_argument("--ref-koff1", type=float, default=None)
+    ap.add_argument("--pareto", default=None, metavar="TSV",
+                    help="jointfit/pareto_<donor>.tsv of a calibration run on this grid; "
+                         "adds the fit map and marks the k best-fitting rates on it")
+    ap.add_argument("--joint-best", nargs="+", default=["dlc", "dle"], choices=L.OBSERVABLES,
+                    metavar="OBS", help="observables whose chi^2 are summed to rank the fits: "
+                                        f"{', '.join(L.OBSERVABLES)} (default: dlc dle)")
+    ap.add_argument("-k", "--k-best", type=int, default=15,
+                    help="how many best-fitting theta to mark (default: 15)")
     args = ap.parse_args(argv)
+
+    sel = list(dict.fromkeys(args.joint_best))
+    if args.k_best < 1:
+        ap.error("-k/--k-best must be at least 1")
 
     out = Path(args.out) if args.out else Path(args.batch).expanduser().resolve() / "analysis"
     out.mkdir(parents=True, exist_ok=True)
@@ -126,13 +202,31 @@ def main(argv=None):
     print(f"[kon]   held: " + ", ".join(f"{p}={v:g}" for p, v in held.items()))
     report(df, ref)
 
+    # resolved first: the turnover figure shades the koff1 band the experiments accept
+    pareto = best = None
+    if args.pareto:
+        try:
+            pareto = L.load_pareto(args.pareto, sel, dfp, (X, Y))
+        except (FileNotFoundError, ValueError, KeyError, pd.errors.ParserError) as e:
+            ap.error(f"--pareto: {e}")
+        k = min(args.k_best, len(pareto))
+        if k < args.k_best:
+            print(f"[kon]   only {k} theta scored, showing all of them")
+        best = pareto.nsmallest(k, "d_joint")
+        report_best(best, sel, len(pareto))
+        best.sort_values("d_joint").to_csv(out / "jointfit_best.tsv", sep="\t", index=False)
+
     made = [FG.fig_sampling(df, spec, out, args.fmt),
             FG.fig_outcomes(df, spec, out, args.fmt),
             FG.fig_load(df, spec, out, args.fmt),
             FG.fig_efficiency(df, spec, out, args.fmt),
             FG.fig_speed(df, spec, out, args.fmt),
             FG.fig_control(df, spec, out, args.fmt),
-            FG.fig_tradeoff(df, spec, out, args.fmt)]
+            FG.fig_tradeoff(df, spec, out, args.fmt),
+            FG.fig_turnover(df, spec, out, args.fmt, best=best)]
+
+    if pareto is not None:
+        made.append(FG.fig_jointfit(df, spec, pareto, best, sel, out, args.fmt))
 
     rows = ecdf_rows(dfp, uid2tar, fil, donor, ref)
     if rows:
