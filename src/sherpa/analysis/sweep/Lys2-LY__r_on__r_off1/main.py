@@ -15,6 +15,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import loader as L                                                      # noqa: E402
 import figures as FG                                                    # noqa: E402
+import summary as SM                                                    # noqa: E402
 
 # The rates the model is run at elsewhere (yaml/Lys2-LY.yaml). The ECDF ladders are slices
 # through this point, snapped to the nearest simulated level.
@@ -227,6 +228,10 @@ def main(argv=None):
 
     if pareto is not None:
         made.append(FG.fig_jointfit(df, spec, pareto, best, sel, out, args.fmt))
+
+    # every quantity the Results text quotes, recomputed from the same table the figures use
+    npath, ntab = SM.write(df, spec, n_cells, out, best=best, observables=sel)
+    print(f"[kon] {len(ntab)} quoted numbers -> {npath.name}")
 
     rows = ecdf_rows(dfp, uid2tar, fil, donor, ref)
     if rows:
