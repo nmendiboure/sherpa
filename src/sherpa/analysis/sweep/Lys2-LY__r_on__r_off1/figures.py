@@ -153,13 +153,23 @@ def _heat(ax, df, spec, metric, *, vmin=None, vmax=None, cmap=CMAP, title="", lo
     return pc
 
 
-def _trend(ax, x, y, n=18):
-    """Median of y in log bins of x: the shape of a cloud, without a model."""
+def _trend(ax, x, y, n=12, band=False):
+    """Median of y in log bins of x: the shape of a cloud, without a model. With `band`, the
+    p10-p90 envelope too, and the median envelope width is returned -- on two scatters of the
+    same 900 points the eye cannot compare spreads, because it reads the outline of the cloud
+    and not its density. The ribbon is the comparison the panels are making."""
     d = pd.DataFrame({"x": x, "y": y}).dropna()
     d = d[d["x"] > 0]
-    b = pd.qcut(np.log10(d["x"]), n, duplicates="drop")
-    g = d.groupby(b, observed=True).median()
-    ax.plot(g["x"], g["y"], "-", lw=1.4, color="0.25", zorder=5)
+    g = d.groupby(pd.qcut(np.log10(d["x"]), n, duplicates="drop"), observed=True)
+    med = g.median()
+    width = np.nan
+    if band:
+        lo, hi = g["y"].quantile(0.1), g["y"].quantile(0.9)
+        ax.fill_between(med["x"].to_numpy(), lo.to_numpy(), hi.to_numpy(),
+                        color="0.15", alpha=0.22, lw=0, zorder=4)
+        width = float((hi - lo).median())
+    ax.plot(med["x"], med["y"], "-", lw=1.6, color="0.15", zorder=5)
+    return width
 
 
 # =======================================================================================
@@ -332,8 +342,11 @@ def fig_control(df, spec, outdir, fmt):
     for ax, key, ttl in ((axes[0][0], "probes_per_h", "throughput"),
                          (axes[0][1], "affinity", "affinity")):
         sc = ax.scatter(d[key], d["P__t_recombination"], c=d["r_off1"], norm=norm, cmap=CMAP,
-                        s=9, linewidths=0, alpha=0.85)
-        _trend(ax, d[key], d["P__t_recombination"])
+                        s=9, linewidths=0, alpha=0.85, rasterized=True)
+        w = _trend(ax, d[key], d["P__t_recombination"], band=True)
+        # the claim of the figure, written down: how much yield one variable leaves unexplained
+        ax.text(0.04, 0.96, f"p10-p90 = {w:.2f}", transform=ax.transAxes, fontsize=7.5,
+                va="top", color="0.15")
         ax.set_xscale("log")
         ax.set_xlabel(_lab(key))
         ax.set_ylim(0, 1.0)
