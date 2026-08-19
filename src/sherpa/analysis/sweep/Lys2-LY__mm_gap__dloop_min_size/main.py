@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Standalone analysis for batch `Lys2-LY__X_mm_SC` (mismatch-discrimination sweep, WT LY + LYS2).
+"""Standalone analysis for batch `Lys2-LY__mm_gap__dloop_min_size` (mismatch-discrimination sweep, WT LY + LYS2).
 
 A wild-type LY filament searching the genome for its true ectopic donor LYS2 (2 kb, chr2), among
 the many genome-wide sites carrying PARTIAL microhomology (which should be REJECTED). Full 5x9x18
@@ -27,8 +27,8 @@ sets the discrimination, koff1_adj sets how affordable it is. Sweet spot ~ dloop
 Self-contained (numpy + matplotlib only, NO sherpa import); reads each sim's
 `records/aggregated/{fil}_ecdf_aggr.npz` directly.
 
-    python src/sherpa/analysis/sweep/Lys2-LY__X_mm_SC/main.py \
-        -b /path/to/HPC/Lys2-LY__X_mm_SC [-o OUTDIR] [--fmt pdf]
+    python src/sherpa/analysis/sweep/Lys2-LY__mm_gap__dloop_min_size/main.py \
+        -b /path/to/HPC/Lys2-LY__mm_gap__dloop_min_size [-o OUTDIR] [--fmt pdf]
 """
 from __future__ import annotations
 
@@ -196,7 +196,7 @@ def fig_stringency_headroom(D, outdir, fmt):
 # ---------------------------------------------------------------------------------------
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Mismatch-discrimination sweep figures (X_mm_SC).")
-    ap.add_argument("-b", "--batch", required=True, help="batch dir (HPC/Lys2-LY__X_mm_SC)")
+    ap.add_argument("-b", "--batch", required=True, help="batch dir (HPC/Lys2-LY__mm_gap__dloop_min_size)")
     ap.add_argument("-o", "--out", default=None, help="output dir (default: <batch>/analysis/sweep)")
     ap.add_argument("--fmt", default="png", help="figure format (png for slides, pdf for print)")
     args = ap.parse_args(argv)
