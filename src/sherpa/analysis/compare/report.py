@@ -57,22 +57,57 @@ def run(cfg) -> Dict:
 
     # The SAME constraint read jointly. Measured at the top p%, not at the acceptance cut, and for
     # the same reason chain_top_p exists -- more sharply here: a covariance is a shape, and reading
-    # 2% of one design against 25% of another compares two different depths of the same cloud. The
-    # parameters are those varying in EVERY batch, the only space a cross-batch covariance is
-    # defined on (metrics.pca_params); the ones this leaves out are named below rather than
-    # dropped silently.
+    # 2% of one design against 25% of another compares two different depths of the same cloud.
+    #
+    # WHICH parameters it is read on depends on how the chain froze them, and that is the one
+    # decision this module cannot take blind (metrics.frozen_mode):
+    #
+    #   block      every link after the reference varies the same set. That set IS each link's own
+    #              space, so one shared space costs nothing and buys a fixed direction index.
+    #   staircase  the sets shrink link by link. The shared space is only what the LAST link kept,
+    #              and drawing a middle link in it hides the parameters it was still exploring --
+    #              in this chain, four of them for two whole links. Each link gets its own space.
+    #
+    # `cfg.pca_space` forces either ("shared"/"per-link"); "auto" reads the mode off the designs.
+    ladder = M.frozen_ladder(views)
+    mode = M.frozen_mode(views)
+    per_link = (cfg.pca_space == "per-link"
+                or (cfg.pca_space == "auto" and mode == "staircase"))
     pca_params = M.pca_params(views)
+    by_batch = M.pca_params_by_batch(views) if per_link else None
     left_out = [p for p in views[0].changing if p not in pca_params]
+    widths = ("/".join(str(len(by_batch[v.label])) for v in views) if per_link
+              else str(len(pca_params)))
+    log("INFO", "CMP", f"freezing is '{mode}' -> joint (PCA/sloppy) figures on "
+                       f"{'each link its own' if per_link else 'one shared'} space, "
+                       f"{widths} parameters")
     if left_out:
-        log("INFO", "CMP", f"PCA on the {len(pca_params)} parameters varying in every batch; "
-                           f"frozen after {views[0].label} and left out: {', '.join(left_out)}")
-    pca_spec, pca_loads = (M.pca_chain(views, cfg, params=pca_params,
+        # Named with the link that froze each one, not lumped as "frozen after the first batch":
+        # that phrasing is only true of a chain that narrows in one step. The staircase itself goes
+        # in the log, in the manifest, and in narrowing_budget.
+        log("INFO", "CMP", "frozen at: "
+                           + ", ".join(f"{p} @{ladder.get(p) or '?'}" for p in left_out))
+    if mode == "irregular":
+        log("WARN", "CMP", "the varying sets are not nested (a parameter varies again after being "
+                           "frozen, or two links disagree): falling back to the shared space")
+    pca_spec, pca_loads = (M.pca_chain(views, cfg, params=pca_params, params_by_batch=by_batch,
                                        posterior_sample=lambda v: M.top_p_sample(v, cfg.p_point),
                                        posterior_label=p_label)
                            if len(chain_top_p) else (pd.DataFrame(), pd.DataFrame()))
     plane = (M.stiff_plane_table(views, pca_loads, cfg, stage=p_label,
                                  posterior_sample=lambda v: M.top_p_sample(v, cfg.p_point))
              if len(pca_loads) else pd.DataFrame())
+
+    # The same narrowing, priced over the REFERENCE design's whole parameter set instead of over
+    # whatever subspace the covariance could be read on. Both spaces above are chosen by the
+    # chain's own freezing decisions, so neither can say what freezing a parameter was worth --
+    # this can, in decades of joint volume against one fixed denominator, the reference design's
+    # complete parameter set (metrics.narrowing_budget).
+    budget = (M.narrowing_budget(views, pca_spec, cfg, explored=pca_params,
+                                 explored_by_batch=by_batch,
+                                 posterior_sample=lambda v: M.top_p_sample(v, cfg.p_point),
+                                 data_stage=p_label)
+              if len(pca_spec) else pd.DataFrame())
 
     written = [_write(M.batches_table(views, channels), out / "batches.tsv"),
                _write(top_p, out / "chi2_top_p.tsv"),
@@ -85,6 +120,9 @@ def run(cfg) -> Dict:
     if len(pca_spec):
         written.append(_write(pca_spec, out / "pca_spectrum.tsv"))
         written.append(_write(pca_loads, out / "pca_loadings.tsv"))
+    if len(budget):
+        written.append(_write(budget, out / "narrowing_budget.tsv"))
+        written.append(_write(M.frozen_floor(views), out / "frozen_floor.tsv"))
 
     # Every acceptance set the batches have in common -- the entropy chain re-measured per set,
     # which is what constraint_by_acceptance_set draws.
@@ -113,10 +151,16 @@ def run(cfg) -> Dict:
         made += F.constraint_chain(views, chain_top_p, params, out,
                                    name="constraint_chain_top_p", posterior_stage=p_label,
                                    posterior_legend=p_label)
+    if len(budget):
+        made += F.narrowing_budget(views, budget, out)
     if len(pca_spec):
         made += F.pca_spectrum_chain(views, pca_spec, out, stage=p_label)
         made += F.pca_free_directions(views, pca_spec, out, stage=p_label)
-        made += F.pca_loadings_chain(views, pca_loads, out, stage=p_label, params=pca_params)
+        # No explicit parameter list: the figure takes the union over the links, which is the
+        # shared set when the chain froze in one block and the FIRST link's set when it froze
+        # gradually -- there, pinning it to the shared set would delete from the figure every
+        # column the early links were still measuring.
+        made += F.pca_loadings_chain(views, pca_loads, out, stage=p_label)
         made += F.pca_stiff_plane_chain(views, plane, cfg, out)
         # The prior half of the same split: how much of the joint collapse the modeller had
         # already made in the YAML, before the batch produced a single simulation.
@@ -147,15 +191,27 @@ def run(cfg) -> Dict:
         # marginal one cannot give, because a posterior can be a thin tilted sheet and score as
         # unconstrained on every axis at once.
         "joint_freedom_left": _pca_headline(pca_spec, p_label, pca_params) if len(pca_spec) else {},
+        # The same convergence again, and the only version of it that survives being quoted next
+        # to ANOTHER chain: measured over the reference design's whole parameter set, so the
+        # denominator no longer depends on how many parameters this particular chain chose to
+        # keep, and split into what was decided and what was measured.
+        "narrowing_budget": _budget_headline(budget) if len(budget) else {},
     }
 
     manifest = {
         "p_point": float(cfg.p_point), "posterior_set": cfg.posterior_set,
+        # how the chain froze, and therefore which space the joint figures were read on -- the one
+        # thing about this run a reader cannot infer from the figures themselves
+        "frozen_mode": mode, "pca_space": "per-link" if per_link else "shared",
         "headline": headline,
         "n_bins": int(cfg.n_bins), "n_entropy_null": int(cfg.n_entropy_null),
         "swarm_max_points": int(cfg.swarm_max_points),   # the swarms sub-sample; no statistic does
         "seed": int(cfg.seed), "donor": views[0].donor, "channels": channels,
         "reference_batch": views[0].label,
+        "reference_params": list(views[0].changing),
+        # which link froze which parameter -- the staircase, so a chain that narrowed in one step
+        # and one that took three are distinguishable from the manifest alone
+        "frozen_at": {p: lab for p, lab in ladder.items() if lab},
         "batches": [{"label": v.label, "path": str(v.path), "n_sims": v.n_sims,
                      "n_cells": v.n_cells} for v in views],
         "tables": written,
@@ -179,6 +235,28 @@ def _pca_headline(spec: pd.DataFrame, stage: str, params: List[str]) -> Dict:
                                 for r in sub.itertuples(index=False)},
             "log10_volume_ratio": {str(r.batch): round(float(r.log10_volume), 3)
                                    for r in sub.itertuples(index=False)}}
+
+
+def _budget_headline(budget: pd.DataFrame) -> Dict:
+    """The narrowing budget as the three numbers worth quoting, per link.
+
+    `shrink_per_param` is the one to put in a sentence: the geometric-mean linear narrowing per
+    parameter of the reference design. It is intensive -- it does not grow with how many
+    parameters a chain kept -- so it is the only figure here that means the same thing in a
+    five-link chain of eight parameters and a three-link chain of nine. `decades_decided` and
+    `decades_measured` are its two halves, and the pair is the answer to "how much of this
+    convergence did you assume?"."""
+    return {"at": str(budget["stage"].iloc[0]), "d_ref": int(budget["d_ref"].iloc[0]),
+            "shrink_per_param": {str(r.batch): round(float(r.shrink_per_param), 3)
+                                 for r in budget.itertuples(index=False)},
+            "decades_decided": {str(r.batch): round(-float(r.log10_decree_frozen
+                                                          + r.log10_decree_range), 3)
+                                for r in budget.itertuples(index=False)},
+            "decades_measured": {str(r.batch): round(-float(r.log10_data), 3)
+                                 for r in budget.itertuples(index=False)},
+            "n_frozen": {str(r.batch): int(r.n_frozen) for r in budget.itertuples(index=False)},
+            "free_directions_of_d_ref": {str(r.batch): round(float(r.free_directions_total), 3)
+                                         for r in budget.itertuples(index=False)}}
 
 
 def _with_set(cfg, tag: str):

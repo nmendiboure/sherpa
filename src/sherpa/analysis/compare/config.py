@@ -12,6 +12,19 @@ class CompareConfig:
     output: Path                            # where the tables and figures land
     labels: Optional[Sequence[str]] = None  # display names; default: B1, B2, ... in chain order
     donor: Optional[str] = None             # default: the first donor of each batch's config.yaml
+    pca_space: str = "auto"
+    # ^ Which parameter space the joint figures (PCA / sloppy spectrum, loadings, stiff plane) are
+    #   read on. A covariance cannot be read across batches on a parameter one of them froze, so
+    #   something has to give, and which is right depends on HOW the chain froze:
+    #     shared    one space for the whole chain: the parameters varying in every batch. Correct
+    #               and lossless when every link after the reference explores the same set, since
+    #               that set already is each link's own space.
+    #     per-link  each link measured on the parameters IT varies, against the reference design
+    #               restricted to the same ones. What a chain that froze gradually needs: its
+    #               middle links explored more than its last one, and the shared space would draw
+    #               them as if they had not. `d` then differs between links, so the figures drop
+    #               the direction index for normalised rank and the direction COUNT for its share.
+    #     auto      (default) `shared` unless metrics.frozen_mode reads the chain as a staircase.
 
     p_point: float = 5.0
     # ^ THE question of this module, in percent: the top p% of each batch's own ranking, per

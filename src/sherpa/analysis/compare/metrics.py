@@ -261,11 +261,16 @@ def entropy_chain(views: Sequence[BatchView], cfg, *, params: Optional[Sequence[
     return out
 
 
-def order_params(chain: pd.DataFrame, views: Sequence[BatchView]) -> List[str]:
+def order_params(chain: pd.DataFrame, views: Sequence[BatchView], *,
+                 stage: str = "posterior") -> List[str]:
     """Row order for the constraint figure: most constrained at the end of the chain first, so
-    the reader meets the parameters the campaign actually pinned before the ones it did not."""
+    the reader meets the parameters the campaign actually pinned before the ones it did not.
+
+    `stage` names the second link of the chain passed in -- `entropy_chain`'s `posterior_label`.
+    A chain built at fixed selectivity labels it "top 5%", and looking for "posterior" there would
+    silently fall through to the prior ordering rather than fail."""
     last = views[-1].label
-    sub = chain[(chain["batch"] == last) & (chain["stage"] == "posterior")]
+    sub = chain[(chain["batch"] == last) & (chain["stage"] == stage)]
     if not len(sub) or sub["remaining"].isna().all():
         sub = chain[(chain["batch"] == last) & (chain["stage"] == "prior")]
     return list(sub.sort_values("remaining", na_position="last")["param"])
@@ -287,6 +292,50 @@ def pca_params(views: Sequence[BatchView]) -> List[str]:
     the caller in the log, not dropped silently.
     """
     return [p for p in views[0].changing if all(p in v.changing for v in views)]
+
+
+def frozen_mode(views: Sequence[BatchView]) -> str:
+    """How the chain froze its parameters -- the one property of a campaign that decides how its
+    joint (PCA / sloppy) figures may be drawn at all.
+
+      none        every batch varies the same parameters. Nothing was frozen; the covariance space
+                  is the same object at every link and there is nothing to adapt.
+      block       every batch AFTER the reference varies the same set. The chain made one decision,
+                  at its first link, and the surviving set is what every link since has explored --
+                  so measuring all of them on that set loses nothing.
+      staircase   the sets shrink down the chain, each nested in the one before. Now the surviving
+                  set is only what the LAST link kept, and forcing every link onto it hides exactly
+                  what a gentler chain was run to show: a middle link that still explored four more
+                  parameters is drawn as though it had not. Each link is measured on its own set
+                  instead, and the figures switch to axes that do not assume a fixed width.
+      irregular   the sets change without nesting -- a parameter comes back after being frozen, or
+                  two links disagree about which ones they explore. No single adaptation is right,
+                  so this falls back to the intersection and says so.
+    """
+    sets = [set(v.changing) for v in views]
+    if all(sv == sets[0] for sv in sets[1:]):
+        return "none"
+    if len(sets) > 2 and all(sv == sets[1] for sv in sets[2:]) and sets[1] < sets[0]:
+        return "block"
+    if len(sets) == 2 and sets[1] < sets[0]:
+        return "block"
+    if all(sets[i + 1] <= sets[i] for i in range(len(sets) - 1)):
+        return "staircase"
+    return "irregular"
+
+
+def pca_params_by_batch(views: Sequence[BatchView]) -> Dict[str, List[str]]:
+    """Per batch, the parameters IT varies that the reference design also varied -- in the
+    reference's own order, so two links list their shared parameters the same way round.
+
+    The per-link alternative to `pca_params`. A covariance still cannot be read across batches on
+    a parameter one of them froze, but it does not have to be read across batches: each link's
+    cloud has its own space, its own reference restricted to that space, and its own width. What
+    the chain then loses is the right to compare direction 3 of one link with direction 3 of
+    another -- so the figures drawn from this stop using the direction index as an axis.
+    """
+    ref = list(views[0].changing)
+    return {v.label: [p for p in ref if p in v.changing] for v in views}
 
 
 def _matrix(df: pd.DataFrame, params: Sequence[str], frame: Dict[str, dict]) -> np.ndarray:
@@ -346,6 +395,7 @@ def _vector_stability(Z: np.ndarray, V: np.ndarray, n_boot: int, rng) -> Tuple[n
 
 
 def pca_chain(views: Sequence[BatchView], cfg, *, params: Optional[Sequence[str]] = None,
+              params_by_batch: Optional[Dict[str, Sequence[str]]] = None,
               posterior_sample=None, posterior_label: str = "posterior"
               ) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """The constraint chain read jointly: (spectrum, loadings), one row per (batch, stage,
@@ -372,20 +422,64 @@ def pca_chain(views: Sequence[BatchView], cfg, *, params: Optional[Sequence[str]
                     how much of the space survives -- halving eight directions and pinning four flat
                     give very different volumes but nearly the same d_free.
 
+    Both are sums over the d directions, so both run out of a maximum that IS d: they compare links
+    of one chain and nothing else. Four per-direction companions ride alongside for the comparison
+    they cannot make -- between chains that kept a different number of parameters:
+
+      frac_free      d_free / d, the SHARE of the reference design's directions still free
+      shrink_per_dim 10**(log10_volume/d): the geometric-mean linear narrowing per direction, the
+                     one number to quote across chains (0.5 = as if every direction were halved)
+      frac_eff_rank  effective rank / d, how round the cloud is in its own space -- the sloppiness
+                     of the posterior itself, independent of the reference and of d
+      sloppy_slope   decades of eigenvalue decay per DIRECTION, log10(condition)/(d-1): the
+                     spacing of a sloppy spectrum, which a geometric fall leaves unchanged when d
+                     does change. Not the slope on the normalised axis -- that one IS the whole
+                     condition number and grows with d
+
+    `narrowing_budget` goes one step further and prices the parameters this table cannot see at
+    all -- the frozen ones -- so every link is read against the same reference space.
+
+    `params_by_batch` (see `pca_params_by_batch`) measures each link on its OWN varying set instead
+    of on one set shared by the whole chain. That is what a staircase needs and what a chain that
+    froze everything at its first link does not: there the shared set already IS every link's own
+    set. `n_params` then differs from row to row, so anything read off this table across links has
+    to use `norm_rank`, `frac_free` and `shrink_per_dim` rather than the direction index, `d_free`
+    and `log10_volume` -- the figures switch axes on exactly that condition.
+
     A batch with fewer sims than d + 2 has no estimable covariance and is skipped with a warning.
     """
     rng = np.random.default_rng(int(cfg.seed))
-    params = list(params) if params is not None else pca_params(views)
-    frame = common_frame(views, params)
-    params = [p for p in params if p in frame]
-    d = len(params)
-    if d < 2:
+    # One space for the whole chain, or one per link. `params_by_batch` is what a staircase needs:
+    # its middle links still explore parameters the last link froze, and forcing them onto the
+    # chain-wide intersection draws them as if they did not. The frame is shared either way -- one
+    # definition of parameter space per module -- so a direction measured in a 9-parameter link and
+    # one measured in a 7-parameter link are still expressed in the same units.
+    by_batch = {k: list(v) for k, v in (params_by_batch or {}).items()}
+    base = list(params) if params is not None else pca_params(views)
+    frame = common_frame(views, sorted({p for p in base} | {p for ps in by_batch.values()
+                                                            for p in ps}))
+    base = [p for p in base if p in frame]
+    if by_batch:
+        by_batch = {k: [p for p in ps if p in frame] for k, ps in by_batch.items()}
+        if min((len(ps) for ps in by_batch.values()), default=0) < 2:
+            thin = [k for k, ps in by_batch.items() if len(ps) < 2]
+            log("WARN", "CMP", f"fewer than two parameters vary in {thin} -> no PCA for those")
+    elif len(base) < 2:
         log("WARN", "CMP", "fewer than two parameters vary in every batch -> no cross-batch PCA")
         return pd.DataFrame(), pd.DataFrame()
-    Zref = _matrix(views[0].design, params, frame)
+    ref_design = views[0].design
 
     rows, loads = [], []
     for v in views:
+        params_v = by_batch.get(v.label, base) if by_batch else base
+        d = len(params_v)
+        if d < 2:
+            continue
+        # The null is the reference design restricted to THIS link's space. Restricted, not
+        # projected: the question each ratio answers is "how much of the freedom the reference
+        # design had along this direction is left", and that freedom has to be read in the space
+        # the direction lives in.
+        Zref = _matrix(ref_design, params_v, frame)
         samples = [("prior", v.design)]
         acc = (posterior_sample(v) if posterior_sample is not None
                else v.accepted.get(cfg.posterior_set))
@@ -394,7 +488,9 @@ def pca_chain(views: Sequence[BatchView], cfg, *, params: Optional[Sequence[str]
         else:
             samples.append((posterior_label, acc))
         for stage, df in samples:
-            Z = _matrix(df, params, frame)
+            if any(p not in df.columns for p in params_v):
+                continue
+            Z = _matrix(df, params_v, frame)
             n = Z.shape[0]
             if n < d + 2:
                 log("WARN", v.label, f"{stage}: {n} sims for {d} parameters -> no PCA (needs "
@@ -411,15 +507,42 @@ def pca_chain(views: Sequence[BatchView], cfg, *, params: Optional[Sequence[str]
             # clipped away from 0 only as a guard: on the shared-varying set no parameter is
             # frozen, so a genuinely zero direction would be a real finding and not a divide
             log10_vol = float(0.5 * np.nansum(np.log10(np.clip(rem, 1e-6, None))))
+            # The same two scalars per DIRECTION rather than summed over them. d_free runs to d
+            # and log10_volume is a sum of d terms, so both grow with how many parameters the
+            # chain kept -- an eight-parameter chain and a nine-parameter one cannot be read on
+            # one axis in those units, which is exactly the comparison a gentler narrowing is run
+            # to support. Divided through, they can: `frac_free` is the share of the reference
+            # design's directions still free, and `shrink_per_dim` the geometric-mean LINEAR
+            # narrowing per direction (0.5 = every direction halved, whatever d).
+            frac_free = d_free / d
+            log10_vol_dim = log10_vol / d
+            eff_rank, log10_cond = _spectrum_shape(w)
             for k in range(d):
                 rows.append({"batch": v.label, "stage": stage, "n": n, "n_params": d,
-                             "direction": k + 1, "eigenvalue": float(w[k]),
+                             "direction": k + 1,
+                             # Rank rescaled to [0, 1]: (direction - 1) / (d - 1), stiffest at 0
+                             # and sloppiest at 1. It pins the two ENDS of two spectra of
+                             # different width to each other -- which is exactly what they have in
+                             # common, the stiffest direction of a cloud and its sloppiest -- and
+                             # spreads the rest evenly between them. Direction 3 of a 9-parameter
+                             # link lands at 0.25 and direction 3 of a 7-parameter one at 0.33:
+                             # the axis puts the two curves side by side, it does not claim they
+                             # have a third direction in common. Anything read BETWEEN the ends is
+                             # a shape, never a pairing.
+                             "norm_rank": float(k / (d - 1)) if d > 1 else 0.0,
+                             "eigenvalue": float(w[k]),
                              "null": float(w0[k]), "ratio": float(ratio[k]),
                              "remaining": float(rem[k]), "removed": float(1.0 - rem[k]),
                              "vec_stability_q05": float(q05[k]), "vec_random_cos": rand_cos,
                              "identified": bool(ident[k]), "d_free": d_free,
-                             "log10_volume": log10_vol})
-                for pi, p in enumerate(params):
+                             "log10_volume": log10_vol,
+                             "frac_free": frac_free,
+                             "log10_volume_per_dim": log10_vol_dim,
+                             "shrink_per_dim": float(10.0 ** log10_vol_dim),
+                             "eff_rank": eff_rank, "frac_eff_rank": eff_rank / d,
+                             "log10_cond": log10_cond,
+                             "sloppy_slope": float(log10_cond / (d - 1)) if d > 1 else np.nan})
+                for pi, p in enumerate(params_v):
                     loads.append({"batch": v.label, "stage": stage, "direction": k + 1,
                                   "param": p, "loading": float(V[pi, k]),
                                   "identified": bool(ident[k])})
@@ -449,6 +572,10 @@ def stiff_plane_table(views: Sequence[BatchView], loads: pd.DataFrame, cfg, *,
     sub = loads[(loads["batch"] == last) & (loads["stage"] == stage)]
     if not len(sub):
         return pd.DataFrame()
+    # The last link's parameters. Under a chain that only ever freezes, that is the SMALLEST set
+    # and every earlier link still varies all of it, so the plane is defined for every batch. A
+    # chain that un-freezes a parameter would break that, and such a batch is skipped below rather
+    # than projected onto an axis it has no value for.
     params = list(sub[sub["direction"] == int(directions[0])]["param"])
     frame = common_frame(views, params)
     B = np.column_stack([sub[sub["direction"] == int(k)].set_index("param")
@@ -460,6 +587,10 @@ def stiff_plane_table(views: Sequence[BatchView], loads: pd.DataFrame, cfg, *,
         df = (posterior_sample(v) if posterior_sample is not None
               else v.accepted.get(cfg.posterior_set)) if stage != "prior" else v.design
         if df is None or not len(df):
+            continue
+        if any(p not in df.columns for p in params):
+            log("WARN", v.label, f"{stage}: missing a parameter of {last}'s stiff plane -> left "
+                                 f"out of that figure")
             continue
         xy = (_matrix(df, params, frame) - mu) @ B
         rows.append(pd.DataFrame({"batch": v.label, "d1": xy[:, 0], "d2": xy[:, 1]}))
@@ -483,3 +614,275 @@ def batches_table(views: Sequence[BatchView], channels: Sequence[str]) -> pd.Dat
                      "channels": ",".join(v.channels),
                      **{f"threshold_{c}": v.thresholds.get(c, np.nan) for c in channels}})
     return pd.DataFrame(rows)
+
+
+# --------------------------------------------------------------------------- #
+# the staircase itself: WHEN each parameter left the problem
+# --------------------------------------------------------------------------- #
+
+def frozen_ladder(views: Sequence[BatchView]) -> Dict[str, Optional[str]]:
+    """For every parameter the REFERENCE design varied, the link at which it stopped varying --
+    None if it varies in every batch of the chain.
+
+    `pca_params` reports only the survivors, and two very different campaigns leave the same ones:
+    a chain that freezes nine parameters in one step and a chain that freezes them three at a time
+    over three steps intersect to the same eight or nine, with no trace of when the decision was
+    taken. That difference IS the design of a gentler chain, so it is measured here rather than
+    described in a caption -- and it is what the log and the budget below report instead of
+    "frozen after the first batch", which is only true of the abrupt chain.
+    """
+    ref = views[0]
+    ladder: Dict[str, Optional[str]] = {}
+    for p in ref.changing:
+        ladder[p] = next((v.label for v in views[1:] if p not in v.changing), None)
+    return ladder
+
+
+# --------------------------------------------------------------------------- #
+# making two chains of different width comparable
+# --------------------------------------------------------------------------- #
+
+def _spectrum_shape(w: np.ndarray) -> Tuple[float, float]:
+    """(effective rank, log10 condition number) of one eigenspectrum -- the two descriptors of its
+    SHAPE, both free of how many directions it has.
+
+    Everything else the spectrum table carries is a sum over directions and therefore grows with
+    d: `d_free` runs to 8 in an eight-parameter chain and to 9 in a nine-parameter one, so the two
+    cannot share an axis. These can. Effective rank is exp of the spectral entropy: d for a
+    perfectly round cloud, 1 for a line, no threshold anywhere; divided by d it is the fraction of
+    its own directions the cloud actually occupies.
+
+    The condition number is the classical sloppiness measure, and by itself it is NOT free of d: a
+    sloppy spectrum falls roughly geometrically, log10(lambda_k) ~ log10(lambda_1) - c*k, so the
+    total range c*(d-1) grows with the number of directions on its own. What is intensive is c
+    itself -- `sloppy_slope` = log10(condition) / (d-1), decades of decay per DIRECTION, the
+    spacing sloppy-model spectra have always been compared on. On the normalised rank axis the
+    same fall spans 0 to 1 whatever d, so the slope read off that axis is the total range again
+    and grows with d; the axis is for laying spectra side by side, the slope for quoting them.
+    """
+    w = np.asarray(w, float)
+    w = w[np.isfinite(w)]
+    tot = float(w.sum())
+    if w.size == 0 or tot <= 0:
+        return float("nan"), float("nan")
+    p = np.clip(w / tot, 1e-300, None)
+    eff = float(np.exp(-(p * np.log(p)).sum()))
+    lo = max(float(w.min()), tot * 1e-12)
+    return eff, float(np.log10(float(w.max()) / lo))
+
+
+def frozen_floor(views: Sequence[BatchView], *, params: Optional[Sequence[str]] = None
+                 ) -> pd.DataFrame:
+    """What FREEZING a parameter is worth, in the units the joint volume is measured in: per
+    parameter of the reference design, log10 of the linear shrinkage the reference design could
+    still have RESOLVED -- one step of its own grid out of the spread it drew from.
+
+    A frozen parameter has zero width, so its literal volume ratio is -inf: it cannot enter a
+    product with the measured terms, which is why `pca_params` drops it and why the module has so
+    far been unable to say anything about the nine parameters X0 varied and X1 did not. Crediting
+    it with the finest narrowing the reference design was able to SEE turns that infinity into a
+    finite, stated lower bound. On a grid of L levels it comes to about -log10(L) decades, so
+    freezing a 14-level parameter is worth -1.14 decades and freezing a 3-level one -0.45: the
+    reader can tell a real claim from a nearly free one, which no count of frozen parameters can.
+
+    It is a FLOOR and it is reported apart from what the data delivered, never folded into it.
+    Freezing asserts an infinitely sharp posterior; this credits it only with what the campaign
+    could have measured, which is the most a reviewer should be asked to grant.
+    """
+    ref = views[0]
+    params = list(params) if params is not None else list(ref.changing)
+    frame = common_frame(views, params)
+    rows = []
+    for p in params:
+        if p not in frame or p not in ref.design.columns:
+            continue
+        u = _unit(ref.design[p].to_numpy(float), p, frame)
+        levels = np.unique(u[np.isfinite(u)])
+        if levels.size < 2:
+            continue
+        sd = float(np.std(u, ddof=0))
+        step = float(np.median(np.diff(levels)))     # one level of the reference grid, on the frame
+        if sd <= 0 or step <= 0:
+            continue
+        rem = float(np.clip((step ** 2 / 12.0) / (sd ** 2), 0.0, 1.0))
+        rows.append({"param": p, "n_levels_ref": int(levels.size), "sd_ref": sd,
+                     "step_ref": step, "remaining_floor": rem,
+                     "log10_shrink_floor": float(0.5 * np.log10(max(rem, 1e-300)))})
+    return pd.DataFrame(rows)
+
+
+def _marginal_shrink(views: Sequence[BatchView], params: Sequence[str], cfg, *,
+                     posterior_sample=None) -> Dict[str, Tuple[float, float]]:
+    """Per batch, the log10 spread its design and its posterior have along `params`, relative to
+    the reference design's -- summed over the parameters, one (range, data) pair per batch label.
+
+    These are the parameters a link still varies that are nevertheless OUTSIDE the chain's shared
+    subspace, because some LATER link froze them. They fall between the two terms of the budget:
+    not frozen (this link still explores them) and not in the joint block either (no cross-batch
+    covariance exists there). Left out, the budget would silently under-count exactly the links a
+    gentle staircase exists to describe -- X1300 varies thirteen parameters and the shared block
+    holds nine, so four of its narrowings would go unpriced.
+
+    Marginal rather than joint, which on a product design is the same number: the reference's
+    off-diagonal correlations are under half a percent (see `_block_residual`), so the determinant
+    over these parameters is their variances multiplied.
+    """
+    params = [p for p in params]
+    if not params:
+        return {}
+    frame = common_frame(views, params)
+    params = [p for p in params if p in frame]
+    ref = views[0]
+    sd_ref = {p: float(np.std(_unit(ref.design[p].to_numpy(float), p, frame))) for p in params}
+    out: Dict[str, Tuple[float, float]] = {}
+    for v in views:
+        acc = (posterior_sample(v) if posterior_sample is not None
+               else v.accepted.get(cfg.posterior_set))
+        rng_term, data_term = 0.0, 0.0
+        for p in params:
+            if p not in v.design.columns or not sd_ref.get(p):
+                continue
+            sd_pri = float(np.std(_unit(v.design[p].to_numpy(float), p, frame)))
+            # Clipped at 0 for the same reason `remaining` is clipped at 1: a link whose range is
+            # WIDER than the reference's explored further, it did not gain information, and
+            # crediting it with negative narrowing would let one widened parameter cancel another's
+            # real collapse inside the sum.
+            rng_term += min(0.0, float(np.log10(max(sd_pri, 1e-12) / sd_ref[p])))
+            if acc is not None and p in acc.columns and len(acc) > 1 and sd_pri > 0:
+                sd_post = float(np.std(_unit(acc[p].to_numpy(float), p, frame)))
+                data_term += min(0.0, float(np.log10(max(sd_post, 1e-12) / sd_pri)))
+        out[v.label] = (rng_term, data_term)
+    return out
+
+
+def narrowing_budget(views: Sequence[BatchView], spec: pd.DataFrame, cfg, *,
+                     explored: Optional[Sequence[str]] = None,
+                     explored_by_batch: Optional[Dict[str, Sequence[str]]] = None,
+                     posterior_sample=None, prior_stage: str = "prior",
+                     data_stage: str = "posterior") -> pd.DataFrame:
+    """The whole campaign priced in ONE currency: decades of log10 volume removed from the
+    REFERENCE design's full parameter space, split by who removed them.
+
+    This is the table that makes two chains of different width comparable, and it does it by
+    changing the denominator rather than by rescaling anything. `pca_chain` measures a chain of
+    eight parameters against an eight-dimensional reference and a chain of nine against a
+    nine-dimensional one -- two different yardsticks, and `d_free` and `log10_volume` are sums over
+    them, so neither number crosses between chains. Here every chain is measured against the SAME
+    space: the d_ref parameters the reference design varied (17 here), whichever ones a given link
+    happens to still be exploring. A parameter a link froze is not dropped, it contributes its
+    `frozen_floor`; a parameter it narrowed contributes its share of the joint prior collapse; what
+    the data did contributes the rest.
+
+    That the three add up is not an assumption. A frozen parameter has an exactly zero row and
+    column in the batch's covariance, so the full-space determinant factorises into the explored
+    block times the frozen one, exactly; and the reference design being a near-product QMC design
+    (off-diagonal correlations under 0.5% here), its own determinant factorises the same way to
+    four decimals. `ref_block_residual` reports that check per row rather than asserting it.
+
+    Every one of the d_ref parameters lands in exactly one of three groups, and the row says so:
+    FROZEN here (priced at the floor), inside the chain's shared block (measured jointly), or
+    still varying but outside that block because a LATER link froze it (measured marginally, which
+    on a product design is the same thing -- `_marginal_shrink`). Without the third group a
+    staircase chain's middle links are under-counted by exactly the parameters that make them a
+    staircase, so `n_explored + n_frozen + n_marginal` is checked to be d_ref.
+
+    Columns, per batch, at `data_stage`:
+
+      log10_decree_frozen   the parameters this link removed from the problem, at the floor above
+      log10_decree_range    what the YAML narrowed among those it kept: the joint `prior` collapse
+                            over the shared block, plus the marginal one over the third group
+      log10_data            what the data removed inside the batch, on top of its own prior
+      log10_total           the three summed: the link's whole distance from the reference design
+      log10_total_per_param and 10** of it, `shrink_per_param` -- the geometric-mean LINEAR
+                            narrowing per reference parameter. Intensive, so a five-link chain of
+                            eight parameters and a three-link chain of nine read on one axis. This
+                            is the number to quote.
+      free_directions_total `d_free` over the full reference space: the explored block's, plus zero
+                            per frozen parameter. Out of d_ref, not out of d.
+    """
+    if not len(spec):
+        return pd.DataFrame()
+    ref = views[0]
+    ref_params = list(ref.changing)
+    explored = list(explored) if explored is not None else pca_params(views)
+    by_batch = {k: list(v) for k, v in (explored_by_batch or {}).items()}
+    floors = frozen_floor(views, params=ref_params).set_index("param")
+    ladder = frozen_ladder(views)
+    d_ref = len(ref_params)
+    residual = _block_residual(views, ref_params, explored)
+
+    rows = []
+    for v in views:
+        g_data = spec[(spec["batch"] == v.label) & (spec["stage"] == data_stage)]
+        g_pri = spec[(spec["batch"] == v.label) & (spec["stage"] == prior_stage)]
+        if not len(g_data) or not len(g_pri):
+            continue
+        frozen = [p for p in ref_params if p not in v.changing]
+        known = [p for p in frozen if p in floors.index]
+        # The third group: this link still varies it, but it is outside the block the covariance
+        # was read on -- because a LATER link froze it and the block is the chain's intersection.
+        # Left out, a staircase's middle links lose exactly the narrowings that make them a
+        # staircase. Measured on this link's own set (`explored_by_batch`) the group is empty by
+        # construction, since explored + frozen is then the whole reference set.
+        block = by_batch.get(v.label, explored)
+        still = [p for p in ref_params if p in v.changing and p not in set(block)]
+        decree_frozen = float(floors.loc[known, "log10_shrink_floor"].sum()) if known else 0.0
+        # Recomputed on this link's own still-varying subset rather than subtracted from a
+        # chain-wide pass: the floor and the marginal spread are two different accountings of the
+        # same parameter, and charging both would double-count what a link froze.
+        rng_other, data_other = _marginal_shrink(views, still, cfg,
+                                                 posterior_sample=posterior_sample
+                                                 ).get(v.label, (0.0, 0.0)) if still else (0.0, 0.0)
+        decree_range = float(g_pri["log10_volume"].iloc[0]) + rng_other
+        # Not clipped at 0: a posterior volume ABOVE its own prior's would be a real warning (the
+        # accepted set spread wider than the design it came from), and hiding it behind a clip is
+        # how that goes unnoticed. It cannot happen by more than the null's own scatter.
+        data = float(g_data["log10_volume"].iloc[0]) - float(g_pri["log10_volume"].iloc[0]) \
+            + data_other
+        total = decree_frozen + decree_range + data
+        n_explored = int(g_data["n_params"].iloc[0])
+        if n_explored + len(frozen) + len(still) != d_ref:
+            log("WARN", v.label, f"budget covers {n_explored + len(frozen) + len(still)} of the "
+                                 f"reference design's {d_ref} parameters: the split is not a "
+                                 f"partition and the total is an under-estimate")
+        rows.append({
+            "batch": v.label, "stage": data_stage,
+            "d_ref": d_ref, "n_explored": n_explored,
+            "n_frozen": len(frozen), "n_frozen_priced": len(known), "n_marginal": len(still),
+            "frozen_params": ",".join(frozen),
+            "frozen_here": ",".join(p for p in frozen if ladder.get(p) == v.label),
+            "marginal_params": ",".join(still),
+            "log10_decree_frozen": decree_frozen, "log10_decree_range": decree_range,
+            "log10_decree_range_marginal": rng_other, "log10_data_marginal": data_other,
+            "log10_data": data, "log10_total": total,
+            "log10_total_per_param": total / d_ref,
+            "shrink_per_param": float(10.0 ** (total / d_ref)),
+            "free_directions_total": float(g_data["d_free"].iloc[0]),
+            "frac_free_total": float(g_data["d_free"].iloc[0]) / d_ref,
+            "frac_free_explored": float(g_data["frac_free"].iloc[0]),
+            "eff_rank": float(g_data["eff_rank"].iloc[0]),
+            "frac_eff_rank": float(g_data["frac_eff_rank"].iloc[0]),
+            "sloppy_slope": float(g_data["sloppy_slope"].iloc[0]),
+            "ref_block_residual": residual,
+        })
+    return pd.DataFrame(rows)
+
+
+def _block_residual(views: Sequence[BatchView], ref_params: Sequence[str],
+                    explored: Sequence[str]) -> float:
+    """log10 det of the reference covariance over `ref_params`, minus the same split into the
+    explored block and its complement. Zero when the reference design is a product design, which
+    is what lets `narrowing_budget` add its three terms; measured rather than assumed."""
+    frame = common_frame(views, ref_params)
+    cols = [p for p in ref_params if p in frame]
+    E = [p for p in explored if p in cols]
+    F = [p for p in cols if p not in set(E)]
+    if not E or not F:
+        return 0.0
+    Z = _matrix(views[0].design, cols, frame)
+    C = np.cov(Z, rowvar=False)
+    idx = {p: i for i, p in enumerate(cols)}
+    iE = [idx[p] for p in E]
+    iF = [idx[p] for p in F]
+    ld = lambda M: float(np.linalg.slogdet(M)[1] / np.log(10.0))
+    return ld(C) - (ld(C[np.ix_(iE, iE)]) + ld(C[np.ix_(iF, iF)]))
