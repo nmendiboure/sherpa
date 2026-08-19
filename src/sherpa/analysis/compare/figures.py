@@ -444,7 +444,7 @@ def _pca_stage(spec: pd.DataFrame, stage: str) -> pd.DataFrame:
 
 def pca_spectrum_chain(views, spec: pd.DataFrame, out: Path, *, stage: str = "posterior",
                        title: Optional[str] = None, legend_loc: Optional[str] = None,
-                       name: str = "pca_spectrum_chain") -> List[Path]:
+                       x_norm: bool = False, name: str = "pca_spectrum_chain") -> List[Path]:
     """One curve per batch: what is left of the REFERENCE design's spread along each principal
     direction of that link, stiffest first.
 
@@ -466,10 +466,21 @@ def pca_spectrum_chain(views, spec: pd.DataFrame, out: Path, *, stage: str = "po
     constraint_chain, except it can't be a segment here since a prior direction and a posterior
     direction are different directions with no line between them. The reference batch's own prior
     curve is flat at 1.0 by construction and is drawn anyway, so the reference is visible.
+
+    `x_norm` puts rank on [0, 1] instead of 1..d. The integer index is the truer axis whenever
+    every link has the same width -- direction 3 IS direction 3, the same count of the same space
+    -- and it stays the default there. It stops being true the moment the links differ: a link
+    measured on nine parameters and one measured on seven have no third direction in common, and
+    an integer axis would silently pair them. When the table itself says the widths differ this
+    switches over on its own; `x_norm=True` forces it.
     """
     sub = _pca_stage(spec, stage)
     if not len(sub):
         return []
+    # Not an option the caller has to remember to pass: a mixed-width spectrum drawn on an integer
+    # axis is wrong, and the table knows which it is.
+    widths = sorted({int(k) for k in sub["n_params"].unique()})
+    x_norm = bool(x_norm or len(widths) > 1)
     cols = series_colours(PCA_HUE, len(views))
     fig, ax, _ = new_figure(3.45, 2.55)
     ax.axhline(1.0, color="0.55", lw=1.0, ls=(0, (4, 2)), zorder=1)
@@ -478,11 +489,16 @@ def pca_spectrum_chain(views, spec: pd.DataFrame, out: Path, *, stage: str = "po
         g = sub[sub["batch"] == v.label].sort_values("direction")
         if not len(g):
             continue
-        x, y = g["direction"].to_numpy(float), g["ratio"].to_numpy(float)
+        xcol = "norm_rank" if (x_norm and "norm_rank" in g.columns) else "direction"
+        x, y = g[xcol].to_numpy(float), g["ratio"].to_numpy(float)
         curves[v.label] = (x, y)
         seen += [float(np.nanmin(y)), float(np.nanmax(y))]
+        # The width goes in the legend entry whenever it is not the same for every link: the
+        # curves are then three different counts of three different spaces, and the reader has to
+        # be told which is which before comparing their shapes.
+        lab = v.label if len(widths) == 1 else f"{v.label} ({int(g['n_params'].iloc[0])}p)"
         ax.plot(x, y, "-o", color=cols[bi], lw=1.6, ms=3.6, mec="white", mew=0.45,
-                zorder=3 + bi, label=v.label)
+                zorder=3 + bi, label=lab)
     if not curves:
         return []
     # Filled from the reference line down to the LAST link only. Shading every batch would stack
@@ -492,9 +508,14 @@ def pca_spectrum_chain(views, spec: pd.DataFrame, out: Path, *, stage: str = "po
     ax.fill_between(xl, np.clip(yl, None, 1.0), 1.0, color=PCA_HUE, alpha=0.06, lw=0, zorder=0)
     ax.set_yscale("log")
     ax.set_ylim(min(seen) * 0.72, max(1.0, max(seen)) * 1.55)
-    ax.set_xlim(0.6, max(len(x) for x, _ in curves.values()) + 0.4)
-    ax.set_xticks(sorted({int(k) for x, _ in curves.values() for k in x}))
-    ax.set_xlabel("eigen-direction   (1 = stiffest)", fontsize=8.5)
+    if x_norm:
+        ax.set_xlim(-0.04, 1.04)
+        ax.set_xticks([0.0, 0.25, 0.5, 0.75, 1.0])
+        ax.set_xlabel("normalised rank   (0 = stiffest, 1 = sloppiest)", fontsize=8.5)
+    else:
+        ax.set_xlim(0.6, max(len(x) for x, _ in curves.values()) + 0.4)
+        ax.set_xticks(sorted({int(k) for x, _ in curves.values() for k in x}))
+        ax.set_xlabel("eigen-direction   (1 = stiffest)", fontsize=8.5)
     # The SAME label on the prior version of this figure, deliberately: the two plot one quantity
     # against one reference, and that is what makes them superposable. What differs between them is
     # the CLOUD measured, so that is what the title names and the axis does not.
@@ -506,7 +527,10 @@ def pca_spectrum_chain(views, spec: pd.DataFrame, out: Path, *, stage: str = "po
     # Upper left is free where the curves climb out of a low first direction. On the prior stage
     # the reference batch is flat at 1 and runs straight through that corner, so the caller moves
     # the legend rather than the figure quietly overprinting its own control curve.
-    ax.legend(loc=legend_loc or ("lower right" if stage == "prior" else "upper left"),
+    # Upper left is free where the curves climb out of a low stiff end -- but only on the integer
+    # axis, where they climb across the whole panel. Normalised, they reach 1 well before the
+    # right edge and the free corner moves to the bottom right.
+    ax.legend(loc=legend_loc or ("lower right" if (stage == "prior" or x_norm) else "upper left"),
               fontsize=8, handlelength=1.3, labelspacing=0.25, ncol=2, columnspacing=1.0)
     tidy(ax, grid_axis="y")
     return [save(fig, Path(out) / f"{name}.pdf")]
@@ -534,13 +558,22 @@ def pca_free_directions(views, spec: pd.DataFrame, out: Path, *, stage: str = "p
     bars state before and after and claim nothing about how the gap splits.
 
     Pass `prior_stage=None` for the posterior alone, which is what this figure drew before.
+
+    When the links do NOT all have the same width -- a chain that froze parameters gradually, so
+    that its middle links are measured on more of them -- a count of directions is no longer one
+    axis: the same bar height means "3 of 9" at one link and "3 of 7" at the next. The figure then
+    plots the SHARE instead (d_free / d, the full-freedom line at 1) and prints the count it came
+    from on each bar, so nothing is lost and nothing is silently compared.
     """
     sub = _pca_stage(spec, stage)
     if not len(sub):
         return []
     pri = _pca_stage(spec, prior_stage) if prior_stage else pd.DataFrame()
     cols = series_colours(PCA_HUE, len(views))
-    d = int(sub["n_params"].iloc[0])
+    widths = sorted({int(k) for k in sub["n_params"].unique()})
+    frac = len(widths) > 1
+    col_free = "frac_free" if frac else "d_free"
+    d = 1.0 if frac else float(widths[0])
     fig, ax, _ = new_figure(2.55 if len(pri) else 2.10, 2.35)
     drawn = 0
     for bi, v in enumerate(views):
@@ -549,22 +582,29 @@ def pca_free_directions(views, spec: pd.DataFrame, out: Path, *, stage: str = "p
             continue
         gp = pri[pri["batch"] == v.label] if len(pri) else pri
         if len(gp):
-            fp = float(gp["d_free"].iloc[0])
+            fp = float(gp[col_free].iloc[0])
             # One tint of the hue for every design bar, not a tint of each batch's own shade.
             # Tinting an already-pale shade compounds the two and the first batch's bar comes out
             # as a ghost; and the design bars are one category, so reading them as one colour with
             # the chain order carried by the dark bars in front is the clearer split.
             ax.bar(bi, fp, width=0.80, color=shade(PCA_HUE, 0.30), zorder=2)
-            ax.annotate(f"{fp:.1f}", xy=(bi, fp), xytext=(0, 4), textcoords="offset points",
-                        ha="center", va="bottom", fontsize=8, color=shade(PCA_HUE, 0.85))
-        f = float(g["d_free"].iloc[0])
+            ax.annotate(f"{fp:.2f}" if frac else f"{fp:.1f}", xy=(bi, fp), xytext=(0, 4),
+                        textcoords="offset points", ha="center", va="bottom", fontsize=8,
+                        color=shade(PCA_HUE, 0.85))
+        f = float(g[col_free].iloc[0])
         ax.bar(bi, f, width=0.40, color=cols[bi], zorder=3)
         # White on the bar it labels, except where that bar is too pale to carry it. The series
         # runs light to dark, so the first link's own colour cannot hold white text.
         lum = 0.2126 * cols[bi][0] + 0.7152 * cols[bi][1] + 0.0722 * cols[bi][2]
-        ax.annotate(f"{f:.1f}", xy=(bi, f), xytext=(0, 2), textcoords="offset points",
-                    ha="center", va="bottom", fontsize=8, zorder=4,
+        ax.annotate(f"{f:.2f}" if frac else f"{f:.1f}", xy=(bi, f), xytext=(0, 2),
+                    textcoords="offset points", ha="center", va="bottom", fontsize=8, zorder=4,
                     color=("0.25" if lum > 0.55 else "white") if len(pri) else "0.25")
+        if frac:
+            # The width the share was taken over, under the tick: without it a bar at 0.22 could
+            # be 2 of 9 or 1.5 of 7, and the difference is the whole point of a gradual chain.
+            ax.annotate(f"of {int(g['n_params'].iloc[0])}", xy=(bi, 0), xycoords=("data", "axes fraction"),
+                        xytext=(0, -20), textcoords="offset points", ha="center", va="top",
+                        fontsize=7, color="0.45")
         drawn += 1
     if not drawn:
         return []
@@ -575,7 +615,8 @@ def pca_free_directions(views, spec: pd.DataFrame, out: Path, *, stage: str = "p
     ax.set_xticklabels([v.label for v in views], fontsize=8.5)
     ax.set_xlim(-0.7, len(views) - 0.3)
     ax.set_ylim(0, d * 1.22)
-    ax.set_ylabel(f"free directions (of {d})", fontsize=8.5)
+    ax.set_ylabel("share of directions still free" if frac
+                  else f"free directions (of {int(d)})", fontsize=8.5)
     ax.tick_params(axis="x", length=0)
     if len(pri):
         base = cols[-1]
@@ -654,6 +695,18 @@ def pca_loadings_chain(views, loads: pd.DataFrame, out: Path, *, stage: str = "p
     two directions have nearly tied variances -- and the loadings printed for such a direction are
     one arbitrary choice among infinitely many. Bootstrapped, they come back no closer to
     themselves than two random directions would.
+
+    A cell left BLANK is a parameter that link had already frozen: it has no loading because it is
+    not in that link's space at all. Blank and not zero -- zero is a real loading, a parameter the
+    direction genuinely does not use, and a chain that froze parameters gradually would otherwise
+    read as though its last links had measured them and found nothing.
+
+    When the links do not all have the same width, each row is scaled by its own largest loading
+    and the colour stops meaning a magnitude. It has to: an eigenvector is a UNIT vector, so its
+    components shrink as 1/sqrt(d) with the size of the space it lives in, and a 17-parameter link
+    drawn on the same scale as a 7-parameter one fades to white for arithmetic reasons alone. What
+    survives the scaling is what the figure is for -- which parameters a direction is made of, and
+    with which signs relative to each other.
     """
     if not len(loads):
         return []
@@ -662,12 +715,23 @@ def pca_loadings_chain(views, loads: pd.DataFrame, out: Path, *, stage: str = "p
     if not len(sub) or not dirs:
         return []
     if params is None:
-        params = list(sub[(sub["batch"] == views[-1].label) & (sub["direction"] == dirs[0])]["param"])
+        # The FIRST link's set, not the last's: under a gradual chain the last link has the fewest
+        # parameters, and taking its list would drop from the figure every column the earlier links
+        # were still measuring. Ordered by the first link, which is the reference design's order.
+        seen_p: List[str] = []
+        for lab in [v.label for v in views]:
+            for q in sub[(sub["batch"] == lab) & (sub["direction"] == dirs[0])]["param"]:
+                if q not in seen_p:
+                    seen_p.append(q)
+        params = seen_p
     labels = [v.label for v in views if v.label in set(sub["batch"])]
     # Scaled on the directions DRAWN, not on every direction in the table: the sloppy end usually
     # holds a direction that is almost one parameter on its own, and letting its loading of ~1 set
     # the scale would flatten the contrast of the two columns actually shown.
-    m = float(np.nanmax(np.abs(sub[sub["direction"].isin(dirs)]["loading"].to_numpy(float)))) or 1.0
+    widths = sub.groupby(["batch", "direction"])["param"].size()
+    row_scaled = int(widths.min()) != int(widths.max())
+    m = 1.0 if row_scaled else (
+        float(np.nanmax(np.abs(sub[sub["direction"].isin(dirs)]["loading"].to_numpy(float)))) or 1.0)
     fig, axes = plt.subplots(len(dirs), 1, figsize=(TEXT_WIDTH * 0.62,
                                                     0.34 * len(labels) * len(dirs) + 1.25),
                              layout="constrained", sharex=True, squeeze=False)
@@ -680,9 +744,17 @@ def pca_loadings_chain(views, loads: pd.DataFrame, out: Path, *, stage: str = "p
             g = sub[(sub["batch"] == lab) & (sub["direction"] == k)].set_index("param")
             if not len(g):
                 continue
-            M[bi] = g.reindex(params)["loading"].to_numpy(float)
+            row = g.reindex(params)["loading"].to_numpy(float)
+            if row_scaled:
+                peak = float(np.nanmax(np.abs(row))) if np.isfinite(row).any() else 0.0
+                row = row / peak if peak > 0 else row
+            M[bi] = row
             ident[bi] = bool(g["identified"].iloc[0])
-        im = ax.imshow(M, cmap="RdBu_r", vmin=-m, vmax=m, aspect="auto")
+        cmap = plt.get_cmap("RdBu_r").copy()
+        # Darker than the palest blue/red the map itself produces, so a frozen cell cannot be
+        # mistaken for a loading that happens to be near zero.
+        cmap.set_bad("0.86")
+        im = ax.imshow(np.ma.masked_invalid(M), cmap=cmap, vmin=-m, vmax=m, aspect="auto")
         for bi, ok in enumerate(ident):
             if not ok:
                 any_hatch = True
@@ -694,13 +766,96 @@ def pca_loadings_chain(views, loads: pd.DataFrame, out: Path, *, stage: str = "p
         ax.tick_params(length=0)
     axes[-1].set_xticks(range(len(params)))
     axes[-1].set_xticklabels([param_label(p) for p in params], fontsize=8, rotation=45, ha="right")
-    if any_hatch:
-        # printed only when something IS hatched, so the figure never explains a convention it
-        # does not use
-        axes[-1].set_xlabel("hatched = eigenvector not identified, loadings not readable",
-                            fontsize=8)
+    # printed only when the convention IS used, so the figure never explains one it does not
+    notes = ([] if not any_hatch else ["hatched = eigenvector not identified, loadings not readable"])
+    if np.isnan(M).any():
+        notes.append("blank = frozen in that batch")
+    if notes:
+        axes[-1].set_xlabel(" · ".join(notes), fontsize=8)
     cb = fig.colorbar(im, ax=axes, fraction=0.030, pad=0.015)
-    cb.set_label("signed loading", fontsize=8.5)
+    cb.set_label("signed loading, row-scaled" if row_scaled else "signed loading", fontsize=8.5)
     cb.ax.tick_params(labelsize=8)
     cb.outline.set_visible(False)
+    return [save(fig, Path(out) / f"{name}.pdf")]
+
+
+# --------------------------------------------------------------------------- #
+# the budget: who removed what, in one currency, over one reference space
+# --------------------------------------------------------------------------- #
+
+def narrowing_budget(views, budget: pd.DataFrame, out: Path, *,
+                     name: str = "narrowing_budget") -> List[Path]:
+    """Every link's distance from the reference design, in decades of joint volume, split into
+    what was DECIDED and what was MEASURED.
+
+    The figure the reviewer's question is actually about. "You froze nine parameters out of
+    seventeen between X0 and X1" is a fair objection precisely because every other figure here is
+    silent on it: `pca_spectrum_chain` and `pca_free_directions` are computed on the parameters
+    that survive to the end of the chain, so a parameter removed by decree simply is not in them,
+    and the campaign's apparent convergence is measured in a space the decree chose. Here nothing
+    is dropped. The bar spans the whole of the reference design's parameter set, and the three
+    segments say how the distance from it was covered:
+
+      frozen        parameters this link removed from the problem, each priced at the finest
+                    narrowing the reference design could have RESOLVED (metrics.frozen_floor) --
+                    a floor, and the palest segment, because it is asserted and not measured
+      narrowed      the YAML ranges of the parameters the link kept: also the modeller's decision,
+                    but a graded one the data of the previous link paid for
+      data          what this batch's own best fits removed on top of its own design
+
+    So a chain that bought its convergence at the YAML and a chain that earned it at the data have
+    bars of similar length and opposite composition, which no single scalar shows. The number at
+    the right of each bar is the same total divided by the number of reference parameters and
+    read back as a length: the geometric-mean narrowing PER PARAMETER. It is intensive, so it is
+    also the number that compares two chains that did not keep the same parameters.
+    """
+    if not len(budget):
+        return []
+    labels = [v.label for v in views if v.label in set(budget["batch"])]
+    if not labels:
+        return []
+    # Two greys and the hue: decree reads as the module's parameter colour (C["exp"], the same
+    # near-black the constraint figures spend on decisions about parameters), data as the joint
+    # hue every PCA figure already uses. The reader never has to be told which is which twice.
+    segs = [("log10_decree_frozen", "frozen out", shade(C["exp"], 0.22)),
+            ("log10_decree_range", "range narrowed", shade(C["exp"], 0.48)),
+            ("log10_data", "removed by the data", PCA_HUE)]
+    fig, ax, _ = new_figure(4.15, max(1.9, 0.46 * len(labels) + 1.15))
+    totals = []
+    for yi, lab in enumerate(labels):
+        r = budget[budget["batch"] == lab].iloc[0]
+        left = 0.0
+        for col, _, colour in segs:
+            # decades REMOVED: the table stores them as the (negative) log10 volume ratio, and a
+            # bar that grows to the right as the campaign narrows is the only way round that reads
+            # without a caption. A term that came out positive (a link whose best fits spread
+            # wider than its own design) is drawn to the LEFT of where it started rather than
+            # silently clipped -- it would be a real warning about that link.
+            w = -float(r[col])
+            ax.barh(yi, w, left=left, height=0.62, color=colour, zorder=2)
+            left += w
+        totals.append(left)
+        ax.annotate(f"×{float(r['shrink_per_param']):.2f} / param", xy=(left, yi), xytext=(5, 0),
+                    textcoords="offset points", ha="left", va="center", fontsize=7.5,
+                    color="0.30")
+        nf, dref = int(r["n_frozen"]), int(r["d_ref"])
+        if nf:
+            # Dark on the pale segment, not white: that segment is the palest ink in the module
+            # (it has to be -- it is the one quantity here that is asserted rather than measured),
+            # and white on it is invisible. The count belongs inside the bar it counts.
+            ax.annotate(f"{nf}/{dref} frozen", xy=(0, yi), xytext=(4, 0),
+                        textcoords="offset points", ha="left", va="center", fontsize=7,
+                        color="0.35", zorder=3)
+    ax.set_yticks(range(len(labels)))
+    ax.set_yticklabels(labels, fontsize=8.5)
+    ax.set_ylim(len(labels) - 0.5, -0.5)
+    ax.set_xlim(0, max(totals) * 1.30)
+    ax.set_xlabel(f"decades of joint volume removed from {views[0].label}'s design\n"
+                  f"(all {int(budget['d_ref'].iloc[0])} of its parameters)", fontsize=8.5)
+    ax.spines["left"].set_visible(False)
+    ax.tick_params(axis="y", length=0)
+    ax.legend(handles=[mpatches.Patch(color=c) for _, _, c in segs],
+              labels=[lab for _, lab, _ in segs], loc="lower left", bbox_to_anchor=(0.0, 1.01),
+              ncol=3, fontsize=7.5, handlelength=1.0, columnspacing=0.9)
+    tidy(ax, grid_axis="x")
     return [save(fig, Path(out) / f"{name}.pdf")]
