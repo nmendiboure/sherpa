@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Standalone analysis for batch `Lys2-LY__X_mm_dloop` (POST-D-loop discrimination sweep).
+"""Standalone analysis for batch `Lys2-LY__S__joint_l_min` (POST-D-loop discrimination sweep).
 
 The mm_SC companion asks how the SYNAPTIC COMPLEX discriminates AT nucleation (mm_gap_rad51,
 dloop_min_size, koff1_adj). Here the SC is deliberately made BLIND -- mm_gap_rad51 = 2 and
@@ -41,8 +41,8 @@ pay for: it cannot separate correct from wrong without also taxing the correct d
 Self-contained (numpy + matplotlib only, NO sherpa import); reads each sim's
 `records/aggregated/{fil}_ecdf_aggr.npz` directly.
 
-    python src/sherpa/analysis/sweep/Lys2-LY__X_mm_dloop/main.py \
-        -b /path/to/HPC/Lys2-LY__X_mm_dloop [-o OUTDIR] [--fmt pdf]
+    python src/sherpa/analysis/sweep/Lys2-LY__S__joint_l_min/main.py \
+        -b /path/to/HPC/Lys2-LY__S__joint_l_min [-o OUTDIR] [--fmt pdf]
 """
 from __future__ import annotations
 
@@ -244,7 +244,7 @@ def fig_maps(D, outdir, fmt):
 # ---------------------------------------------------------------------------------------
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Post-D-loop discrimination sweep figures (X_mm_dloop).")
-    ap.add_argument("-b", "--batch", required=True, help="batch dir (HPC/Lys2-LY__X_mm_dloop)")
+    ap.add_argument("-b", "--batch", required=True, help="batch dir (HPC/Lys2-LY__S__joint_l_min)")
     ap.add_argument("-o", "--out", default=None, help="output dir (default: <batch>/analysis/sweep)")
     ap.add_argument("--fmt", default="png", help="figure format (png for slides, pdf for print)")
     args = ap.parse_args(argv)
