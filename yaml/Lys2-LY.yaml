@@ -23,7 +23,7 @@ parameters:
   koff1_adj:  0.7           # per-triplet survival of koff1 (microhomology filter)
   koff1_clip_nt: 18         # matched-nt past which koff1 stops decaying: Qi 2015
   mm_gap_rad51: 4
-  dloop_min_size: 20        # nt threshold for D-loop formation eligibility (nucleation)
+  dloop_min_size: 18        # nt threshold for D-loop formation eligibility (nucleation)
 
   # For D-loop stability :
   joint_l_min: 120           # nt midpoint of dext size-stability (Danilowicz 2017 ~75-80 bp reversible ceiling)
