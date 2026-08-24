@@ -1,276 +1,71 @@
+#!/usr/bin/env python
+# Homology-length comparison: three filaments (LY ~2.1 kb, L ~1.0 kb, L500 0.5 kb) searching the
+# same ectopic donor LYS2, nothing else varying. No repeats, so every recombination is on LYS2 --
+# this is a clean dose-response of homology length. Figures are on SEPARATE sheets:
+#   dlc            -- the crosslinked-D-loop time course (the experimental readout)
+#   summary        -- per-cell / per-D-loop bar summaries (persistence dropped)
+#   size_spectrum  -- the full D-loop size distribution
+#   kinetics       -- first-D-loop and recombination ECDFs (plateau = yield, slope = speed)
+# Length colour code kept throughout: LY green, L crimson, L500 orange.
+#
+#   python src/sherpa/analysis/sweep/Lys2-L500-L-LY/main.py \
+#       -b /path/to/HPC/factors/Lys2_L500_L_LY [-o OUTDIR] [--fmt pdf]
+
 from __future__ import annotations
 
 import argparse
-import glob
+import sys
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
-import matplotlib as mpl
-import matplotlib.pyplot as plt
-from matplotlib.gridspec import GridSpec
-from matplotlib.ticker import FormatStrFormatter, MaxNLocator
 
-try:  # borrow the Carlito font stack; degrade gracefully if sherpa is not importable
-    from sherpa.utils import MPL_CARLITO_FONT
-except Exception:  # pragma: no cover - fallback for a truly bare run
-    MPL_CARLITO_FONT = {"font.family": "sans-serif", "font.sans-serif": ["Carlito"]}
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import loader as L                                                      # noqa: E402
+import figures as FG                                                    # noqa: E402
 
 
-# --- filament identity -----------------------------------------------------------------
-# (short label, candidate folder names, colour). Order = longest -> shortest homology, so
-# the legend reads LY, L, L500 top to bottom and the green LY curve is drawn last (on top).
-FILAMENTS = [
-    ("LY",   ("Lys2-LY", "Lys2_LY"),            "#1a7d3f"),  # full homology  - green
-    ("L",    ("Lys2_L", "Lys2-L"),              "#d81e5b"),  # crimson
-    ("L500", ("Lys2_L500", "Lys2-L500"),        "#f28e1c"),  # orange
-]
-
-GRID = "#cfcfcf"
-INK = "#222222"
-
-RC = {
-    **MPL_CARLITO_FONT,
-    "figure.facecolor": "white",
-    "axes.facecolor": "white",
-    "axes.edgecolor": "#333333",
-    "axes.linewidth": 0.9,
-    "axes.spines.top": False,
-    "axes.spines.right": False,
-    "axes.titlesize": 12,
-    "axes.labelsize": 11,
-    "xtick.labelsize": 10,
-    "ytick.labelsize": 10,
-    "xtick.color": "#333333",
-    "ytick.color": "#333333",
-    "text.color": INK,
-    "axes.labelcolor": INK,
-    "axes.titlecolor": INK,
-    "savefig.dpi": 200,
-    "savefig.bbox": "tight",
-    "pdf.fonttype": 42,
-    "ps.fonttype": 42,
-}
-
-
-# --- data loading ----------------------------------------------------------------------
-def _find_dataset_dir(batch: Path, candidates: tuple[str, ...]) -> Path | None:
-    for name in candidates:
-        p = batch / name
-        if p.is_dir():
-            return p
-    return None
-
-
-def _find_aggregated_dir(dataset_dir: Path) -> Path:
-    hits = sorted(dataset_dir.glob("*/records/aggregated"))
-    if not hits:
-        raise FileNotFoundError(f"no records/aggregated under {dataset_dir}")
-    return hits[0]
-
-
-def _glob_one(agg: Path, pattern: str) -> Path:
-    hits = sorted(agg.glob(pattern))
-    if not hits:
-        raise FileNotFoundError(f"no file matching {pattern!r} in {agg}")
-    return hits[0]
-
-
-def load_filament(batch: Path, candidates: tuple[str, ...], *, donor: str,
-                  crosslinker: int, n_hours: float) -> dict | None:
-    """Load the five readouts for one filament length, or None if the folder is absent."""
-    dataset_dir = _find_dataset_dir(batch, candidates)
-    if dataset_dir is None:
-        return None
-    agg = _find_aggregated_dir(dataset_dir)
-
-    # ---- DLC time course (crosslinked proportion of D-loops on the donor) ----
-    dlc_npz = np.load(_glob_one(agg, "*_dlc_crosslinked_aggr.npz"))
-    key = f"arr{crosslinker}"
-    if key not in dlc_npz.files:  # fall back to any key carrying the crosslinker id
-        key = next((k for k in dlc_npz.files if str(crosslinker) in k), dlc_npz.files[-1])
-    dlc = np.asarray(dlc_npz[key], dtype=float).ravel()
-    n_tp = dlc.size
-    min_per_tp = (n_hours * 60.0) / n_tp  # timepoint -> minutes
-
-    # ---- per-D-loop table (size, persistence) on the donor ----
-    # "*.tsv*" matches both the current gzipped output and pre-gzip legacy
-    # batches; pd.read_csv infers gzip from the ".gz" suffix automatically.
-    dloops = pd.read_csv(_glob_one(agg, "*_dloops.tsv*"), sep="\t")
-    donor_dl = dloops[dloops["donor"] == donor]
-
-    # ---- per-cell summary (D-loop load, recombination) ----
-    summ = pd.read_csv(_glob_one(agg, "*_summary_stats.tsv*"), sep="\t", index_col=0)
-    n_cells = summ.shape[1]
-
-    def _row(name: str) -> pd.Series:
-        return pd.to_numeric(summ.loc[name], errors="coerce")
-
-    n_per_cell = _row(f"{donor}_n_dloops").mean()
-    # recombination efficiency = fraction of cells that reached recombination
-    recomb_pct = 100.0 * _row("t_recombination").notna().mean()
-    persistence_min = float(donor_dl["period"].mean()) * min_per_tp
-    size_bp = float(donor_dl["size"].mean())
-
-    # ---- median time to first D-loop = where the ECDF crosses 0.5 ----
-    # LYS2_t_1st_dloop is the cumulative fraction of cells that have formed a first
-    # D-loop by time t (plateau < 1: some cells never do). The median over all cells is
-    # the crossing of 0.5; if the curve never reaches 0.5 the median is right-censored.
-    ecdf = np.load(_glob_one(agg, "*_ecdf_aggr.npz"))
-    curve = np.asarray(ecdf[f"{donor}_t_1st_dloop"], dtype=float).ravel()
-    t_axis = np.arange(curve.size) * (n_hours / curve.size)
-    reached_half = curve[-1] >= 0.5
-    median_first_h = float(t_axis[np.searchsorted(curve, 0.5)]) if reached_half else n_hours
-
-    return {
-        "dlc": dlc,
-        "n_tp": n_tp,
-        "n_cells": n_cells,
-        "n_per_cell": float(n_per_cell),
-        "recomb_pct": float(recomb_pct),
-        "persistence_min": persistence_min,
-        "size_bp": size_bp,
-        "median_first_h": median_first_h,
-        "median_censored": not reached_half,
-        "dloop_ever_frac": float(curve[-1]),
-    }
-
-
-# --- figure ----------------------------------------------------------------------------
-def _style_bar_axis(ax) -> None:
-    ax.set_axisbelow(True)
-    ax.grid(axis="y", linestyle=(0, (4, 3)), color=GRID, linewidth=0.7)
-    ax.tick_params(axis="x", length=0)
-    ax.margins(x=0.18)
-
-
-def build_figure(data: list[dict], labels: list[str], colours: list[str], *,
-                 donor: str, n_hours: float) -> plt.Figure:
-    x = np.arange(len(data))
-
-    fig = plt.figure(figsize=(14.0, 7.2))
-    gs = GridSpec(2, 5, figure=fig, height_ratios=[1.5, 1.0],
-                  hspace=0.62, wspace=0.46, left=0.055, right=0.985, top=0.86, bottom=0.09)
-
-    # ================= top: overlaid DLC time courses =================
-    ax = fig.add_subplot(gs[0, :])
-    for s in ("top", "right"):      # the reference top panel is a full box
-        ax.spines[s].set_visible(True)
-
-    handles = []
-    for d, lab, col in zip(reversed(data), reversed(labels), reversed(colours)):
-        t = np.linspace(0.0, n_hours, d["n_tp"])
-        (line,) = ax.plot(t, d["dlc"], color=col, linewidth=1.2, label=lab)
-        handles.append((lab, line))
-    # legend back in LY, L, L500 order
-    order = {lab: h for lab, h in handles}
-    ax.legend([order[l] for l in labels], labels, frameon=False, fontsize=10,
-              loc="upper right", handlelength=1.3, borderaxespad=0.4, labelspacing=0.3)
-
-    ax.set_axisbelow(True)
-    ax.grid(True, color="#e8e8e8", linewidth=0.7)
-    ax.set_xlim(0.0, n_hours)
-    ax.set_ylim(0.0, max(np.nanmax(d["dlc"]) for d in data) * 1.08)
-    ax.set_xticks(np.arange(0, int(n_hours) + 1))
-    ax.yaxis.set_major_formatter(FormatStrFormatter("%.3f"))
-    ax.set_xlabel("Time (hours)", labelpad=6)
-    ax.set_ylabel("Proportion of D-loops", labelpad=6)
-    # title reproduced verbatim from the reference (the "(%)" label with a proportion axis)
-    ax.set_title(f"Proportion of D-loops on {donor.title()} (%)", fontsize=12.5, pad=6)
-    ax.text(0.5, 1.14, "DLC", transform=ax.transAxes, ha="center", va="bottom",
-            fontsize=15, fontweight="bold", color=INK)
-
-    # ================= bottom: five summary bar charts =================
-    # Ordered as three groups: yield, then timing, then geometry.
-    d_ttl = donor.title()
-    ceiling = n_hours  # censored median bars are drawn up to the experiment horizon
-    panels = [
-        {"title": f"Average number of\nD-loop on {d_ttl} per cell",
-         "vals": [d["n_per_cell"] for d in data]},
-        {"title": "Recombination\nefficiency (%)",
-         "vals": [d["recomb_pct"] for d in data]},
-        {"title": f"Median time to first\nD-loop on {d_ttl} (h)",
-         "vals": [(ceiling if d["median_censored"] else d["median_first_h"]) for d in data],
-         "censored": [d["median_censored"] for d in data], "ymax": ceiling * 1.16},
-        {"title": f"D-loop persistence\non {d_ttl} (min)",
-         "vals": [d["persistence_min"] for d in data]},
-        {"title": f"Average D-loop\nsize on {d_ttl} (bp)",
-         "vals": [d["size_bp"] for d in data]},
-    ]
-
-    for col, panel in enumerate(panels):
-        vals = panel["vals"]
-        censored = panel.get("censored", [False] * len(vals))
-        axb = fig.add_subplot(gs[1, col])
-        _style_bar_axis(axb)
-        bars = axb.bar(x, vals, width=0.62, color=colours, zorder=3)
-        # right-censored bars (event never reached 50% of cells): open, hatched, ">Nh"
-        for bar, cens, col_c, val in zip(bars, censored, colours, vals):
-            if not cens:
-                continue
-            bar.set_facecolor("white")
-            bar.set_edgecolor(col_c)
-            bar.set_linewidth(1.2)
-            bar.set_hatch("////")
-            axb.text(bar.get_x() + bar.get_width() / 2, val, f">{int(n_hours)} h",
-                     ha="center", va="bottom", fontsize=8.5, color=col_c)
-        axb.set_xticks(x)
-        axb.set_xticklabels(labels)
-        axb.set_ylim(0.0, panel.get("ymax", max(vals) * 1.16))
-        axb.yaxis.set_major_locator(MaxNLocator(nbins=5))
-        axb.set_title(panel["title"], fontsize=11.5, pad=8, linespacing=1.15)
-
-    return fig
-
-
-# --- entry point -----------------------------------------------------------------------
-def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="homology-length comparison (LY / L / L500)")
     ap.add_argument("-b", "--batch", required=True, type=Path,
-                    help="batch folder holding Lys2-LY / Lys2_L / Lys2_L500")
-    ap.add_argument("-o", "--outdir", type=Path, default=None,
-                    help="output folder (default: <batch>/comparison_figures)")
+                    help="batch dir holding Lys2_LY / Lys2_L / Lys2_L500")
+    ap.add_argument("-o", "--out", default=None,
+                    help="output dir (default: <batch>/comparison_figures)")
     ap.add_argument("--donor", default="LYS2", help="donor locus (default: LYS2)")
     ap.add_argument("--crosslinker", type=int, default=500,
                     help="crosslink density for the DLC curve (default: 500)")
-    ap.add_argument("--n-hours", type=float, default=8.0,
-                    help="simulated duration in hours (default: 8)")
-    ap.add_argument("--format", default="pdf", choices=["pdf", "png", "svg"],
-                    help="output format (default: pdf)")
-    args = ap.parse_args()
+    ap.add_argument("--n-hours", type=float, default=8.0, help="simulated duration in h (default: 8)")
+    ap.add_argument("--fmt", default="pdf", help="figure format (pdf for print, png for slides)")
+    args = ap.parse_args(argv)
 
     batch = args.batch.expanduser().resolve()
-    outdir = (args.outdir or batch / "comparison_figures").expanduser().resolve()
-    outdir.mkdir(parents=True, exist_ok=True)
+    out = Path(args.out) if args.out else batch / "comparison_figures"
+    out.mkdir(parents=True, exist_ok=True)
 
-    data, labels, colours = [], [], []
-    for label, candidates, colour in FILAMENTS:
-        d = load_filament(batch, candidates, donor=args.donor,
-                          crosslinker=args.crosslinker, n_hours=args.n_hours)
-        if d is None:
-            print(f"[WARN] filament {label}: no dataset folder found under {batch}, skipping")
-            continue
-        data.append(d)
-        labels.append(label)
-        colours.append(colour)
-        median = (f">{args.n_hours:.0f}h (n.r.)" if d["median_censored"]
-                  else f"{d['median_first_h']:.2f} h")
-        print(f"[OK ] {label:>4}: n_cells={d['n_cells']}  "
-              f"n/cell={d['n_per_cell']:.2f}  recomb={d['recomb_pct']:.1f}%  "
-              f"median_1st_dloop={median} (ever={d['dloop_ever_frac']:.2f})  "
-              f"persistence={d['persistence_min']:.1f} min  size={d['size_bp']:.0f} bp")
+    data = L.build_all(batch, donor=args.donor, crosslinker=args.crosslinker, n_hours=args.n_hours)
 
-    if not data:
-        raise SystemExit(f"no filament datasets found under {batch}")
+    rows = []
+    for label, _, d in data:
+        med = f">{args.n_hours:.0f}h" if d["median_censored"] else f"{d['median_first_h']:.2f} h"
+        print(f"[len] {label:>4} ({d['seq_len']:>4} bp): n/cell {d['n_per_cell']:5.2f}  "
+              f"recomb {d['recomb_pct']:5.1f}%  1st-D-loop {med:>7}  size {d['size_bp']:3.0f} bp  "
+              f"(D-loop ever {d['dloop_ever_frac']:.2f})")
+        rows.append({"filament": label, "homology_bp": d["seq_len"], "n_cells": d["n_cells"],
+                     "dloops_per_cell": round(d["n_per_cell"], 3),
+                     "recomb_pct": round(d["recomb_pct"], 2),
+                     "median_1st_dloop_h": round(d["median_first_h"], 3),
+                     "median_censored": d["median_censored"],
+                     "mean_size_bp": round(d["size_bp"], 1),
+                     "dloop_ever_frac": round(d["dloop_ever_frac"], 3),
+                     "recomb_frac": round(d["recomb_frac"], 3)})
+    pd.DataFrame(rows).to_csv(out / "comparison_table.tsv", sep="\t", index=False)
 
-    with mpl.rc_context(RC):
-        fig = build_figure(data, labels, colours, donor=args.donor, n_hours=args.n_hours)
-        out = outdir / f"filament_length_comparison.{args.format}"
-        fig.savefig(out)
-        plt.close(fig)
-    print(f"[SAVE] {out}")
+    made = [FG.fig_dlc(data, out, args.fmt, n_hours=args.n_hours, donor=args.donor),
+            FG.fig_summary(data, out, args.fmt, n_hours=args.n_hours, donor=args.donor),
+            FG.fig_size_spectrum(data, out, args.fmt, donor=args.donor),
+            FG.fig_kinetics(data, out, args.fmt, n_hours=args.n_hours, donor=args.donor)]
+    print(f"[len] wrote {len(made)} figures + table -> {out}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
