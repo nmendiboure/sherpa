@@ -1,0 +1,250 @@
+from __future__ import annotations
+
+# Three ONE-knob batches share this loader, one variant: LYS2 broken by a Ty1LTR insertion at its
+# 5' end (Ty1LTR-LY). The insertion drags in a genome-wide family of Ty/LTR repeats that share REAL
+# homology tracts (up to ~100 nt) with the filament, so the correct ectopic donor (LYS2, chr2) now
+# competes with hundreds of decoys that are NOT random mismatch -- they are true, short homologies.
+# Each batch sweeps one discrimination knob with the other two held at the common baseline:
+#   dloop_min_size (L_min)       -- nucleation size gate,   read at the D-LOOP step (before commit)
+#   joint_l_min    (L_1/2)       -- post-D-loop size gate,  read at the RECOMBINATION step (commit)
+#   reject_stringency_S (S)      -- divergence rejection,   read at the RECOMBINATION step (commit)
+# resolve_batch/reduce_sim/build_table are the sweep-family loader (unchanged shape); build_all and
+# baseline_state stitch the three batches into one comparison and pull the baseline D-loop landscape.
+
+import os
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import yaml
+
+# the events every sim archives, unprefixed = any donor, "LYS2_" prefixed = the true donor
+_EVENTS = ("t_1st_association", "t_1st_dloop", "t_recombination")
+
+_IGNORE = ("uid", "n_cells", "dt", "seed_zero", "capture_every", "capture_every_min",
+           "n_timepoints", "binning", "ksize")
+
+# The common operating point: the value at which each knob is HELD while another is swept. A knob's
+# own sweep brackets its baseline, so a dose-response can mark "where the other two batches sit".
+BASELINE = {"dloop_min_size": 18.0, "joint_l_min": 80.0, "reject_stringency_S": 1.4}
+
+# Presentation order: nucleation gate first, then the two post-D-loop knobs.
+PARAM_ORDER = ("dloop_min_size", "joint_l_min", "reject_stringency_S")
+
+
+def _thalf(c):
+    # median time to the event among the cells that reach it (first index at half the plateau)
+    p = float(c[-1])
+    if p <= 0:
+        return np.nan
+    i = np.nonzero(c >= 0.5 * p)[0]
+    return float(i[0]) if i.size else np.nan
+
+
+def _leaves(root):
+    return sorted({Path(dp) for dp, _, fn in os.walk(root) if "parameters_space.tsv" in fn})
+
+
+def resolve_batch(batch_dir):
+    """One batch -> (params, {uid: dir}, fil, donor, n_cells, dt). The parameters_space.tsv sits at
+    the batch root, the uid dirs are its children; the batch config is the one yaml that is neither
+    bins_meta nor a 16-char per-uid file."""
+    root = Path(batch_dir).expanduser().resolve()
+    leaves = _leaves(root)
+    if not leaves:
+        raise FileNotFoundError(f"no parameters_space.tsv under {root}")
+
+    frames, uid2dir, cfg = [], {}, None
+    for leaf in leaves:
+        frames.append(pd.read_csv(leaf / "parameters_space.tsv", sep="\t", dtype={"uid": str}))
+        for sub in leaf.iterdir():
+            if sub.is_dir() and (sub / "records" / "aggregated").is_dir():
+                uid2dir[sub.name] = sub
+        if cfg is None:
+            ymls = [p for p in leaf.glob("*.yaml") if p.stem != "bins_meta" and len(p.stem) != 16]
+            cfg = yaml.safe_load(open(ymls[0], encoding="utf-8")) if ymls else {}
+
+    dfp = pd.concat(frames, ignore_index=True).drop_duplicates(subset="uid")
+    fil = (cfg or {}).get("filament", {}).get("name", "LY")
+    donor = ((cfg or {}).get("donors") or [{"name": "LYS2"}])[0]["name"]
+    dt = float(dfp["dt"].iloc[0]) if "dt" in dfp.columns else 1.0
+    n_cells = int(dfp["n_cells"].iloc[0]) if "n_cells" in dfp.columns else 0
+    return dfp, uid2dir, fil, donor, n_cells, dt
+
+
+def changing_params(dfp):
+    return [c for c in dfp.columns if c not in _IGNORE and dfp[c].dropna().nunique() > 1]
+
+
+def _read(uid_dir, fil):
+    agg = Path(uid_dir) / "records" / "aggregated"
+    z = np.load(agg / f"{fil}_ecdf_aggr.npz")
+    ecdf = {k: np.asarray(z[k], float) for k in z.files}
+    s = pd.read_csv(agg / f"{fil}_summary_stats.tsv.gz", sep="\t", index_col=0, compression="gzip")
+    return ecdf, s
+
+
+def reduce_sim(uid_dir, fil, donor, dt):
+    to_min = dt / 60.0
+    ecdf, s = _read(uid_dir, fil)
+
+    def stat(k):
+        return pd.to_numeric(s.loc[k], errors="coerce").to_numpy(float) if k in s.index \
+            else np.zeros(s.shape[1])
+
+    def plat(k):
+        c = ecdf.get(k)
+        return float(c[-1]) if c is not None else np.nan
+
+    def th(k):
+        c = ecdf.get(k)
+        return _thalf(c) * to_min if c is not None else np.nan
+
+    n = float(s.shape[1])
+    hom, het = np.nansum(stat("n_homologous_dloops")), np.nansum(stat("n_heterologous_dloops"))
+    Pd, Pd_any = plat(f"{donor}_t_1st_dloop"), plat("t_1st_dloop")
+    Pr, Pr_any = plat(f"{donor}_t_recombination"), plat("t_recombination")
+    Pa, Pa_any = plat(f"{donor}_t_1st_association"), plat("t_1st_association")
+
+    return {
+        # --- reached / nucleated / committed, on the CORRECT donor (per cell) -----------------
+        "P_assoc": Pa,
+        "yield_dloop": Pd,
+        "yield_recomb": Pr,
+        # --- the same three, on ANY donor: the denominator that exposes the leak --------------
+        "P_assoc_any": Pa_any,
+        "yield_dloop_any": Pd_any,
+        "yield_recomb_any": Pr_any,
+        # --- fidelity: share landing on the correct donor. At nucleation it is event-based
+        # (share of D-loops on LYS2); at commit it is the plateau ratio, exact because
+        # recombination is terminal (<= 1 per cell). --------------------------------------------
+        "fidelity_dloop": hom / (hom + het) if hom + het > 0 else np.nan,
+        "fidelity_recomb": Pr / Pr_any if Pr_any > 0 else np.nan,
+        # --- leak: cells that committed to a REPEAT ---------------------------------------------
+        "leak_dloop": het / n,
+        "leak_recomb": (Pr_any - Pr) if np.isfinite(Pr_any) else np.nan,
+        # --- given a correct D-loop, does the cell commit to it (the post-D-loop decision) ------
+        "conv": Pr / Pd if Pd > 0 else np.nan,
+        "hom_per_cell": hom / n,
+        "het_per_cell": het / n,
+        "n_dloops_per_cell": np.nansum(stat("n_dloops")) / n,
+        "th_dloop": th(f"{donor}_t_1st_dloop"),
+        "th_recomb": th(f"{donor}_t_recombination"),
+    }
+
+
+def build_table(batch_dir):
+    """One batch -> (df, meta). df has one row per sim: the reduced metrics + the swept parameter."""
+    dfp, uid2dir, fil, donor, n_cells, dt = resolve_batch(batch_dir)
+    rows, miss = [], 0
+    for u in dfp["uid"]:
+        if u not in uid2dir:
+            miss += 1
+            continue
+        try:
+            r = reduce_sim(uid2dir[u], fil, donor, dt)
+        except Exception as e:  # noqa: BLE001
+            print(f"  {u}: {type(e).__name__}: {e}")
+            miss += 1
+            continue
+        r["uid"] = u
+        rows.append(r)
+
+    changing = changing_params(dfp)
+    df = pd.DataFrame(rows).merge(dfp[["uid"] + changing], on="uid", how="left")
+    meta = dict(filament=fil, donor=donor, n_cells=n_cells, dt=dt, changing=changing, missing=miss)
+    return df, meta
+
+
+# =======================================================================================
+# multi-batch stitching -- the three one-knob batches under one parent dir
+# =======================================================================================
+def discover_batches(parent):
+    """Immediate children of `parent` that are batch dirs (carry a parameters_space.tsv). If parent
+    IS itself a single batch, return it alone."""
+    parent = Path(parent).expanduser().resolve()
+    subs = sorted(d for d in parent.iterdir()
+                  if d.is_dir() and (d / "parameters_space.tsv").exists())
+    if not subs and (parent / "parameters_space.tsv").exists():
+        subs = [parent]
+    if not subs:
+        raise FileNotFoundError(f"no batch (parameters_space.tsv) under {parent}")
+    return subs
+
+
+def build_all(parent):
+    """{swept_param: (df, meta)} for every batch under `parent`, ordered by PARAM_ORDER then name."""
+    out = {}
+    for sub in discover_batches(parent):
+        df, meta = build_table(sub)
+        key = meta["changing"][0] if meta["changing"] else sub.name
+        out[key] = (df, meta)
+    order = {p: i for i, p in enumerate(PARAM_ORDER)}
+    return dict(sorted(out.items(), key=lambda kv: (order.get(kv[0], 99), kv[0])))
+
+
+def load_dloops(uid_dir, fil):
+    """Per-D-loop arrays from one sim: (size, is_homologous, recombined). is_hom == donor is a named
+    donor (LYS2); the rest land on repeats and are labelled 'Repeated' on the figures."""
+    import csv
+    import gzip
+    agg = Path(uid_dir) / "records" / "aggregated"
+    tsv = agg / f"{fil}_dloops.tsv.gz"
+    if not tsv.exists():                                   # tolerate a pre-gzip legacy batch
+        tsv = agg / f"{fil}_dloops.tsv"
+    _open = gzip.open if tsv.suffix == ".gz" else open
+    sizes, is_hom, recomb = [], [], []
+    with _open(tsv, mode="rt", newline="") as fh:
+        for row in csv.DictReader(fh, delimiter="\t"):
+            sizes.append(int(row["size"]))
+            is_hom.append(row["donor"] != "H")
+            recomb.append(row["t_recombination"] not in ("", None))
+    return dict(sizes=np.asarray(sizes, float),
+                is_hom=np.asarray(is_hom, bool),
+                recomb=np.asarray(recomb, bool))
+
+
+def baseline_state(parent, ref=None, source=None):
+    """The single sim whose FULL (dloop_min_size, joint_l_min, reject_stringency_S) triplet sits
+    closest to the requested reference -- the black star / bias state, read off one real sim.
+
+    Every sim carries its whole triplet in parameters_space.tsv (the two knobs it does not sweep are
+    at their held YAML values), so "closest to the three references at once" is a nearest-neighbour
+    over all sims of all batches, in each knob normalised by its tested span so the three weigh
+    evenly. `ref` overrides BASELINE per knob; missing keys fall back to BASELINE. `source`, if given
+    (a knob key), restricts the search to that batch's sims (a hard override of the 3D pick).
+
+    Returns (dloops, row, triplet, swept): triplet is the chosen sim's {knob: value}, swept is the
+    knob its batch varied."""
+    ref = {**BASELINE, **(ref or {})}
+    knobs = tuple(PARAM_ORDER)
+
+    cands, frames = [], []
+    for sub in discover_batches(parent):
+        dfp, uid2dir, fil, donor, _, dt = resolve_batch(sub)
+        chg = changing_params(dfp)
+        swept = chg[0] if chg else None
+        if not all(k in dfp.columns for k in knobs):
+            continue
+        frames.append(dfp)
+        if source is not None and swept != source:
+            continue
+        for _, r in dfp.iterrows():
+            if r["uid"] not in uid2dir:
+                continue
+            trip = {k: float(r[k]) for k in knobs}
+            cands.append((trip, uid2dir[r["uid"]], fil, donor, dt, swept))
+    if not cands:
+        raise RuntimeError(f"no sims for source={source!r}" if source else "no readable sims")
+
+    allp = pd.concat(frames, ignore_index=True)
+    scale = {k: (float(pd.to_numeric(allp[k], errors="coerce").pipe(lambda c: c.max() - c.min()))
+                 or 1.0) for k in knobs}
+
+    def dist(trip):
+        return sum(((trip[k] - ref[k]) / scale[k]) ** 2 for k in knobs) ** 0.5
+
+    trip, uid_dir, fil, donor, dt, swept = min(cands, key=lambda c: dist(c[0]))
+    dl = load_dloops(uid_dir, fil)
+    row = reduce_sim(uid_dir, fil, donor, dt)
+    return dl, row, trip, swept
