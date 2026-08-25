@@ -113,23 +113,27 @@ def fig_bias(dl, row, outdir, fmt, *, size_xmax=500):
     axA.legend(fontsize=7.5, loc="upper right")
 
     # --- B: outcome funnel ----------------------------------------------------------------
-    stages = [("reached", row["P_assoc"], row["P_assoc_any"]),
-              ("D-loop", row["yield_dloop"], row["yield_dloop_any"]),
-              ("recombined", row["yield_recomb"], row["yield_recomb_any"])]
+    stages = [
+        ("reached", row["P_assoc"], row["P_assoc_any"]),  # ectopic reach ~ any (≈all cells hit a repeat)
+        ("D-loop", row["yield_dloop"], row["yield_dloop_any"]),  # ectopic D-loop ~ any
+        ("recombined", row["yield_recomb"], row["leak_recomb"]),  # ectopic commit = the leak (exclusive)
+    ]
     x = np.arange(len(stages))
     w = 0.38
-    anyv = [s[2] for s in stages]
     lys2 = [s[1] for s in stages]
-    axB.bar(x - w / 2, anyv, w, color=HET, alpha=0.85, label="ectopic donors")
-    axB.bar(x + w / 2, lys2, w, color=HOM, label="allelic donor (LYS2)")
-    for xi, v in zip(x + w / 2, lys2):
-        axB.text(xi, v + 0.02, f"{v*100:.0f}%", ha="center", va="bottom", fontsize=8, color=HOM)
+    ecto = [s[2] for s in stages]
+    axB.bar(x - w / 2, lys2, w, color=HOM, label="allelic donor (LYS2)")
+    axB.bar(x + w / 2, ecto, w, color=HET, alpha=0.85, label="ectopic donors")
+    for xi, v in zip(x - w / 2, lys2):
+        axB.text(xi, v + 0.02, f"{v * 100:.0f}%", ha="center", va="bottom", fontsize=8, color=HOM)
+    for xi, v in zip(x + w / 2, ecto):
+        axB.text(xi, v + 0.02, f"{v * 100:.0f}%", ha="center", va="bottom", fontsize=8, color=HET)
     axB.set_xticks(x)
     axB.set_xticklabels([s[0] for s in stages])
     axB.set_ylim(0, 1.08)
     axB.set_ylabel("fraction of cells")
     axB.set_title("Outcome funnel", fontsize=9)
-    axB.legend(fontsize=7.5, loc="center left")
+    axB.legend(fontsize=7.5, loc="upper right")
 
     fig.suptitle("Ty1LTR repeats hijack the repair", fontsize=9)
     return _save(fig, Path(outdir) / f"bias.{fmt}")
