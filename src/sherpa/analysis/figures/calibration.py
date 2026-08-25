@@ -125,48 +125,55 @@ def dle_best_fits_grid(D, out) -> list[Path]:
 
 
 def fourc_agreement(D, out) -> list[Path]:
-    """4C agreement, one point per chromosome, against the identity line, one figure per timepoint.
+    """4C agreement, one point per chromosome, against the identity line -- both timepoints on one
+    axis so the 2 h and 4 h profiles are read together.
 
     Both axes carry what the 4C chi^2 scores: the share of the break's contacts landing on each
     chromosome, after the donor region is neutralised on both sides and the profile renormalised.
     The 16 shares sum to one, so a point above the line is over-contacted AT THE EXPENSE OF the
     others. The diamond is the DSB-carrying chromosome (the intra contacts), the dots are the 15
     inter ones. That split is the mobility read-out: a filament that stays put keeps intra high, a
-    filament that explores spends it on the dots.
+    filament that explores spends it on the dots. Colour is the timepoint (green 2 h, pink 4 h),
+    shape is intra (diamond) versus inter (dot); the two timepoints share one identity line and one
+    pair of limits, so a shift with time shows up as a shift against the SAME reference.
     """
-    made = []
-    for ch in D.get("fourc") or []:
+    chans = D.get("fourc") or []
+    if not chans:
+        return []
+    es = [np.asarray(ch["exp_perc"], float) for ch in chans]
+    ss = [np.asarray(ch["sim_perc"], float) for ch in chans]
+    allv = np.concatenate(es + ss)
+    lo = allv[allv > 0].min()
+    lim = (0.6 * lo, 1.6 * allv.max())       # one pair of limits shared by both timepoints
+    fig, ax, _ = new_figure(3.40, 3.20)
+    ax.plot(lim, lim, "-", color="0.55", lw=1.0, zorder=1)
+    for ch, e, s in zip(chans, es, ss):
         col = channel_colour(ch["tag"], C["4c2h"])
-        e, s = np.asarray(ch["exp_perc"], float), np.asarray(ch["sim_perc"], float)
-        lim = (0.6 * min(e[e > 0].min(), s[s > 0].min()), 1.6 * max(e.max(), s.max()))
-        fig, ax, _ = new_figure(2.90, 2.80)
-        ax.plot(lim, lim, "-", color="0.55", lw=1.0, zorder=1)
         dsb = int(np.argmax(e))              # the break's own chromosome dominates the profile
         other = [i for i in range(len(e)) if i != dsb]
         ax.scatter(e[other], s[other], s=24, color=col, alpha=0.85, edgecolor="white", lw=0.5,
-                   zorder=3)
-        ax.scatter([e[dsb]], [s[dsb]], s=70, marker="D", color=C["exp"], edgecolor="white", lw=0.8,
+                   zorder=3, label=ch["hour"])
+        ax.scatter([e[dsb]], [s[dsb]], s=70, marker="D", color=col, edgecolor="white", lw=0.8,
                    zorder=4)
-        ax.annotate(f"intra (chr{ch['chroms'][dsb]})", (e[dsb], s[dsb]),
-                    textcoords="offset points", xytext=(2, -9), ha="right", va="top", fontsize=8,
-                    color=C["exp"])
-        mid = int(np.argsort(e[other])[len(other) // 2])
-        ax.annotate("inter", (e[other][mid], s[other][mid]), textcoords="offset points",
-                    xytext=(8, -1), ha="left", va="top", fontsize=8, color=col)
-        ax.set_xscale("log"); ax.set_yscale("log")
-        ax.set_xlim(*lim); ax.set_ylim(*lim)
-        for axis in (ax.xaxis, ax.yaxis):    # one decade of data: powers of ten give one tick
-            axis.set_major_locator(mticker.LogLocator(base=10, subs=(1.0, 3.0), numticks=12))
-            axis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:g}"))
-            axis.set_minor_formatter(mticker.NullFormatter())
-        ax.tick_params(labelsize=8)
-        ax.set_xlabel("measured (WT)", fontsize=9)
-        ax.set_ylabel("simulated", fontsize=9)
-        ax.set_title(f"4C contact share, {ch['hour']}", fontsize=9.5)
-        for s_ in ("top", "right"):
-            ax.spines[s_].set_visible(True); ax.spines[s_].set_color("0.85")
-        made.append(save(fig, out / f"fourc_agreement_{ch['tag'][2:]}.pdf"))
-    return made
+    dsb0 = int(np.argmax(es[0]))             # the diamonds coincide; annotate the intra corner once
+    ax.annotate(f"intra (chr{chans[0]['chroms'][dsb0]})", (es[0][dsb0], ss[0][dsb0]),
+                textcoords="offset points", xytext=(2, -9), ha="right", va="top", fontsize=8,
+                color=C["exp"])
+    ax.set_xscale("log"); ax.set_yscale("log")
+    ax.set_xlim(*lim); ax.set_ylim(*lim)
+    for axis in (ax.xaxis, ax.yaxis):        # one decade of data: powers of ten give one tick
+        axis.set_major_locator(mticker.LogLocator(base=10, subs=(1.0, 3.0), numticks=12))
+        axis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:g}"))
+        axis.set_minor_formatter(mticker.NullFormatter())
+    ax.tick_params(labelsize=8)
+    ax.set_xlabel("measured (WT)", fontsize=9)
+    ax.set_ylabel("simulated", fontsize=9)
+    ax.set_title("4C contact share", fontsize=9.5)
+    ax.legend(loc="lower right", fontsize=8, handletextpad=0.4, borderaxespad=0.4,
+              labelspacing=0.35, title="inter", title_fontsize=8)
+    for s_ in ("top", "right"):
+        ax.spines[s_].set_visible(True); ax.spines[s_].set_color("0.85")
+    return [save(fig, out / "fourc_agreement.pdf")]
 
 
 def fourc_profile(D, out) -> list[Path]:
