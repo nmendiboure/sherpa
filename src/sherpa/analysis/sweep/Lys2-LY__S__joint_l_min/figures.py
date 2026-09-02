@@ -141,3 +141,50 @@ def fig_two_knobs(df, outdir, fmt):
     axes[0].legend(fontsize=7.5, loc="lower right")
     fig.suptitle("Free vs costly discrimination", fontsize=10)
     return _save(fig, Path(outdir) / f"two_knobs.{fmt}")
+
+
+# =======================================================================================
+# what the cell is HOLDING, not what it ends up doing -- the size gate slows extension on
+# every joint, so the nascent D-loop it fails to extend stays on LYS2 and the population
+# curve rises. This is the observable the DLC assay measures, WT curve included.
+# =======================================================================================
+SMOOTH_HALF_MIN = 5.0     # the per-second curve of 4000 cells is read through a +/-5 min mean
+
+
+def _ladder(levels, colour=YLD):
+    return [tuple(float(np.clip(v, 0.0, 1.0)) for v in rgb)
+            for rgb in S.series_colours(colour, len(levels))]
+
+
+def fig_nascent_dlc(curves, dt, outdir, fmt, exp=None):
+    """The DLC curve on LYS2, one per level of the size gate (averaged over S, which the joints
+    on a homologous donor never see -- a LYS2 joint carries no mismatch for the divergence gate
+    to reject). Raising joint_l_min raises the peak and pushes it later: the joints the gate
+    holds back are still there to be captured."""
+    S.apply_style()
+    fig, ax = plt.subplots(figsize=(PANEL + 0.95, PANEL + 0.75), layout="constrained")
+    ax.set_box_aspect(1)
+
+    lv = sorted(curves)
+    k = int(SMOOTH_HALF_MIN * 60.0 / float(dt))
+    for c, v in zip(_ladder(lv), lv):
+        y = np.asarray(curves[v], float)
+        ker = np.ones(2 * k + 1)
+        ax.plot(np.arange(y.size) * float(dt) / 3600.0,
+                np.convolve(y, ker, "same") / np.convolve(np.ones_like(y), ker, "same"),
+                color=c, lw=1.2, label=f"{v:g}")
+    if exp is not None and len(exp):
+        ax.errorbar(exp["time_hour"], exp["mean"], yerr=exp["sd"], fmt="o", ms=3, lw=0.9,
+                    capsize=1.8, color=S.C["exp"], zorder=5, label="_wt")
+        # named on the curve itself: a second legend box would have to sit on a curve
+        top = exp.loc[pd.to_numeric(exp["mean"], errors="coerce").idxmax()]
+        ax.annotate("WT (measured)", xy=(top["time_hour"], top["mean"]),
+                    xytext=(6.0, 0.6 * ax.get_ylim()[1]), fontsize=6.8, color=S.C["exp"],
+                    ha="center", arrowprops=dict(arrowstyle="-", lw=0.6, color=S.C["exp"]))
+    ax.set_xlabel("time  (h)")
+    ax.set_ylabel("DLC on LYS2  (fraction of cells)")
+    ax.set_title("Nascent D-loops held on LYS2", fontsize=9.5)
+    ax.legend(fontsize=6.8, title=S.param_label("joint_l_min") + "  (nt)", title_fontsize=6.8,
+              loc="upper left", ncol=2, columnspacing=0.8)
+    ax.grid(alpha=0.15)
+    return _save(fig, Path(outdir) / f"nascent_dlc.{fmt}")
