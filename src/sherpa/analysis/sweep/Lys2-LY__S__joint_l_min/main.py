@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import loader as L                                                      # noqa: E402
@@ -27,6 +28,9 @@ def main(argv=None):
     ap.add_argument("-b", "--batch", required=True, help="batch dir (HPC/Lys2-LY__S__joint_l_min)")
     ap.add_argument("-o", "--out", default=None, help="output dir (default: <batch>/analysis)")
     ap.add_argument("--fmt", default="pdf", help="figure format (pdf for print, png for slides)")
+    ap.add_argument("--exp-dlc", default=None,
+                    help="WT DLC tsv (time_hour/mean/sd) to overlay on the DLC curves, "
+                         "e.g. test_data/dlc/DLC_WT_LYS2_only_2kb(LY)_AP.tsv")
     args = ap.parse_args(argv)
 
     df, meta = L.build_table(args.batch)
@@ -46,7 +50,10 @@ def main(argv=None):
     print(f"[Sj] size gate L: yield peaks at {Lv[int(np.nanargmax(Ly))]:g} bp "
           f"({np.nanmax(Ly):.2f}) then falls to {Ly[-1]:.2f} (costly)")
 
-    made = [FG.fig_map(df, out, args.fmt), FG.fig_two_knobs(df, out, args.fmt)]
+    curves, dt = L.dlc_by_level(args.batch, "joint_l_min", L.levels(df["joint_l_min"], 5))
+    exp = pd.read_csv(args.exp_dlc, sep="\t") if args.exp_dlc else None
+    made = [FG.fig_map(df, out, args.fmt), FG.fig_two_knobs(df, out, args.fmt),
+            FG.fig_nascent_dlc(curves, dt, out, args.fmt, exp=exp)]
     print(f"[Sj] wrote {len(made)} figures + table + {len(t)}-row summary -> {out}")
     return 0
 

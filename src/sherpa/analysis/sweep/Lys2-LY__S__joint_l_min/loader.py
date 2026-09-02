@@ -127,3 +127,56 @@ def build_table(batch_dir):
     df = pd.DataFrame(rows).merge(dfp[["uid"] + changing], on="uid", how="left")
     meta = dict(filament=fil, donor=donor, n_cells=n_cells, dt=dt, changing=changing, missing=miss)
     return df, meta
+
+
+# =======================================================================================
+# The DLC side of the same grid. fidelity/yield above are read at the terminal event; the DLC
+# assay measures the NASCENT joint instead -- the one kdext has not extended yet. Raising
+# joint_l_min slows extension on every joint, LYS2's included, so the cell keeps its nascent
+# D-loops longer and the population holds more of them: a higher, later DLC peak.
+#
+# <fil>_<donor>_dlc_crosslinked_aggr.npz stores that curve per crosslinker density: arr500 = the
+# fraction of cells whose LYS2 joint is captured at 1 crosslink per 500 bp (Oh 2009, Piazza 2019,
+# and the density the pipeline scores with), arr1 = raw hybrid bp per cell. Occupancy is cropped
+# at recombination (Tracker._finalize), so the curve is nascent joint only.
+_XC = 500
+
+
+def _smooth(y, k):
+    """Centred moving average of half-width k; the window shrinks at the edges (no padding bias).
+    Same estimator the pipeline scores DLC with (analysis.pipeline.score._smooth)."""
+    y = np.asarray(y, float)
+    k = int(k)
+    if k <= 0 or y.size < 3:
+        return y
+    ker = np.ones(2 * k + 1)
+    return np.convolve(y, ker, mode="same") / np.convolve(np.ones_like(y), ker, mode="same")
+
+
+def dlc_curve(uid_dir, fil, donor, xc=_XC):
+    """The DLC assay curve of one sim: fraction of cells captured, per timepoint."""
+    p = Path(uid_dir) / "records" / "aggregated" / f"{fil}_{donor}_dlc_crosslinked_aggr.npz"
+    with np.load(p) as z:
+        return np.asarray(z[f"arr{int(xc)}"], float)
+
+
+def levels(values, n=None):
+    """The simulated levels of a parameter, thinned to n spread evenly across them."""
+    lv = np.asarray(sorted(set(np.asarray(values, float))), float)
+    if n is None or lv.size <= n:
+        return list(lv)
+    return list(lv[np.unique(np.round(np.linspace(0, lv.size - 1, n)).astype(int))])
+
+
+def dlc_by_level(batch_dir, param, values):
+    """{level of `param`: mean DLC curve over the other knob}. Averaging across the sims that
+    share a level is the same marginal the dose-response panels take, and it is also 18x the
+    cells -- which is what makes a per-second stochastic curve readable."""
+    dfp, uid2dir, fil, donor, _n, dt = resolve_batch(batch_dir)
+    out = {}
+    for v in values:
+        uids = [u for u, x in zip(dfp["uid"], dfp[param]) if float(x) == float(v) and u in uid2dir]
+        curves = [dlc_curve(uid2dir[u], fil, donor) for u in uids]
+        if curves:
+            out[float(v)] = np.mean(np.vstack(curves), axis=0)
+    return out, float(dt)
