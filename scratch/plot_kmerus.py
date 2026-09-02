@@ -7,7 +7,9 @@ from typing import List
 
 import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
+import matplotlib.ticker as mticker
 import numpy as np
+from matplotlib.patches import Patch
 
 # ── shared style ──────────────────────────────────────────────────────────────
 plt.rcParams.update({
@@ -79,15 +81,28 @@ def plot_heatmap(
     outpath: str,
     dpi: int = 300,
     cmap: str = "viridis",
-    clip_percentile: float = 99.0,
-    gamma: float = 0.4,
+    scale: str = "log",              # "log" | "symlog" | "linear"
+    max_decades: float = 4.0,        # dynamic range displayed, in powers of ten
+    vmax_percentile: float = 100.0,  # 100 = no clipping at all
+    zero_color: str = "0.93",        # colour used for exact zeros
 ) -> None:
     """
-    Heatmap of the normalised k-mer frequency matrix (k-mers × genomic bins).
+    Heatmap of the normalised k-mer frequency matrix (k-mers x genomic bins).
 
-    Colour scale: PowerNorm(gamma) applied after clipping vmax at *clip_percentile*
-    of non-zero values, so that the sparse zero background does not crush the
-    dynamic range.
+    Colour scale
+    ------------
+    scale="log"    : LogNorm, colourbar ticked at powers of ten. Exact zeros are
+                     masked and drawn in *zero_color* (they are "absent", not
+                     "very small"), which is the honest way to show sparse data
+                     on a log axis. The displayed range is capped at
+                     *max_decades* decades below vmax so that a handful of tiny
+                     values does not flatten the rest of the map.
+    scale="symlog" : SymLogNorm, linear below the smallest meaningful value and
+                     logarithmic above; zeros stay in the colourmap.
+    scale="linear" : plain linear norm (only useful for near-uniform data).
+
+    A log10 scale is far easier for a reader to decode than PowerNorm(gamma):
+    every step of the colourbar is "x10", and the tick labels state it.
     """
     n_kmers, n_bins = mat.shape
 
@@ -99,31 +114,103 @@ def plot_heatmap(
 
     fig, ax = plt.subplots(figsize=(fig_w, fig_h), constrained_layout=True)
 
-    display = mat.astype(np.float64)
-    nonzero = display[display > 0]
-    vmax    = np.percentile(nonzero, clip_percentile) if nonzero.size else display.max()
-    vmin    = 0.0
+    data    = mat.astype(np.float64)
+    nonzero = data[data > 0]
 
-    norm = mcolors.PowerNorm(gamma=gamma, vmin=vmin, vmax=vmax)
-    im   = ax.imshow(
-        np.clip(display, vmin, vmax),
+    if nonzero.size == 0:                       # degenerate case
+        scale = "linear"
+
+    if scale == "linear":
+        norm      = mcolors.Normalize(vmin=0.0, vmax=data.max())
+        plot_data = data
+        cbar_label = "Normalised frequency (linear scale)"
+        extend     = "neither"
+        has_zero_patch = False
+
+    elif scale == "symlog":
+        vmax      = float(np.percentile(nonzero, vmax_percentile))
+        linthresh = max(nonzero.min(), vmax / 10 ** max_decades)
+        norm      = mcolors.SymLogNorm(linthresh=linthresh, linscale=0.4,
+                                       vmin=0.0, vmax=vmax, base=10)
+        plot_data = np.clip(data, 0.0, vmax)
+        cbar_label = "Normalised frequency (symlog scale, base 10)"
+        extend     = "max" if vmax_percentile < 100 else "neither"
+        has_zero_patch = False
+
+    else:                                        # "log"  (default)
+        vmax = float(np.percentile(nonzero, vmax_percentile))
+        vmin = max(float(nonzero.min()), vmax / 10 ** max_decades)
+        if vmin >= vmax:                         # all non-zeros identical
+            vmin = vmax / 10.0
+        norm       = mcolors.LogNorm(vmin=vmin, vmax=vmax)
+        plot_data  = np.ma.masked_where(data <= 0, np.clip(data, None, vmax))
+        cbar_label = "Normalised frequency  (log$_{10}$ scale)"
+        extend     = "min" if float(nonzero.min()) < vmin else "neither"
+        if vmax_percentile < 100:
+            extend = "both" if extend == "min" else "max"
+        has_zero_patch = bool((data <= 0).any())
+
+    cmap_obj = plt.get_cmap(cmap).copy()
+    cmap_obj.set_bad(zero_color)                 # colour of masked zeros
+
+    im = ax.imshow(
+        plot_data,
         aspect="auto",
-        cmap=cmap,
+        cmap=cmap_obj,
         interpolation="nearest",
         norm=norm,
     )
 
-    cbar = fig.colorbar(im, ax=ax, fraction=0.02, pad=0.01)
-    cbar.set_label(
-        f"Normalised frequency  (PowerNorm γ={gamma}, p{clip_percentile:.0f} clip)",
-        fontsize=9,
-    )
+    cbar = fig.colorbar(im, ax=ax, fraction=0.02, pad=0.01, extend=extend)
+    cbar.set_label(cbar_label, fontsize=9)
+
+    if scale in ("log", "symlog"):
+        sci = mticker.LogFormatterSciNotation(base=10)
+
+        def _fmt(x, pos=None):
+            """Powers of ten as 10^n; the symlog zero tick stays a plain 0."""
+            if x == 0:
+                return "0"
+            return sci(x, pos)
+
+        if scale == "log":
+            # One tick per decade; add the 2x / 5x sub-ticks if the range is narrow.
+            span = math.log10(norm.vmax / norm.vmin)
+            subs = (1.0,) if span >= 3 else (1.0, 2.0, 5.0)
+            cbar.ax.yaxis.set_major_locator(mticker.LogLocator(base=10, subs=subs))
+            cbar.ax.yaxis.set_minor_locator(
+                mticker.LogLocator(base=10, subs=tuple(np.arange(2, 10) * 0.1))
+            )
+        else:
+            # SymLogNorm: the colourbar axis is already a symlog axis, whose
+            # default locator handles the linear zero region correctly. A plain
+            # LogLocator would place ticks outside the visible range and the
+            # bar would come out unlabelled - so only the formatter is set here.
+            cbar.ax.yaxis.set_major_locator(
+                mticker.SymmetricalLogLocator(linthresh=norm.linthresh, base=10)
+            )
+            cbar.ax.yaxis.set_minor_locator(
+                mticker.SymmetricalLogLocator(linthresh=norm.linthresh, base=10,
+                                              subs=list(range(2, 10)))
+            )
+
+        cbar.ax.yaxis.set_major_formatter(mticker.FuncFormatter(_fmt))
+        cbar.ax.tick_params(which="major", labelsize=8, length=4)
+        cbar.ax.tick_params(which="minor", length=2)
+
+    if has_zero_patch:
+        # Explicit key for the "absent" colour - a log axis cannot show 0.
+        zero_handle = Patch(facecolor=zero_color, edgecolor="0.6", linewidth=0.5,
+                            label="0 (k-mer absent from bin)")
+        ax.legend(handles=[zero_handle], loc="lower left",
+                  bbox_to_anchor=(0.0, 1.005), frameon=False, fontsize=9)
 
     ax.set_xlabel("Genomic bin index", fontsize=11)
     ax.set_title(
-        f"{filament_name} — k-mer frequency matrix  (k={ksize},  "
-        f"{n_kmers} k-mers × {n_bins} bins)",
+        f"{filament_name} - k-mer frequency matrix  (k={ksize},  "
+        f"{n_kmers} k-mers x {n_bins} bins)",
         fontsize=12, fontweight="bold",
+        pad=24 if has_zero_patch else 10,
     )
 
     fontsize = max(2, min(8, 400 // n_kmers))
@@ -237,8 +324,9 @@ def run(
     dpi: int = 300,
     # heatmap options
     cmap: str = "viridis",
-    clip_percentile: float = 99.0,
-    gamma: float = 0.4,
+    scale: str = "log",
+    max_decades: float = 4.0,
+    vmax_percentile: float = 99.0,
     sort_by_mean: bool = True,
     # histogram options
     hist_bins: int = 40,
@@ -255,8 +343,9 @@ def run(
     out_dir        : output directory (defaults to the NPZ directory)
     dpi            : figure resolution
     cmap           : matplotlib colormap for the heatmap
-    clip_percentile: percentile (of non-zero values) used as heatmap vmax
-    gamma          : PowerNorm gamma for heatmap colour stretch (<1 stretches low values)
+    scale          : heatmap colour scale - "log" (default), "symlog" or "linear"
+    max_decades    : number of decades displayed below vmax on the log scale
+    vmax_percentile: percentile (of non-zero values) used as vmax; 100 = no clipping
     sort_by_mean   : sort heatmap rows by mean signal (highest on top)
     hist_bins      : number of bins for the occurrence histogram
     """
@@ -319,8 +408,9 @@ def run(
         outpath=heatmap_path,
         dpi=dpi,
         cmap=cmap,
-        clip_percentile=clip_percentile,
-        gamma=gamma,
+        scale=scale,
+        max_decades=max_decades,
+        vmax_percentile=vmax_percentile,
     )
 
     # ── Figure 2 – Scatter ───────────────────────────────────────────────────
@@ -351,49 +441,20 @@ def run(
 
 if __name__ == "__main__":
     # ── Edit here ─────────────────────────────────────────────────────────────
-    NPZ_PATH       = "/home/nicolas/Documents/projects-data/sherpa/inputs/S288c-Lys2_kmerus_k8_5000bp.npz"
+    NPZ_PATH       = "/home/adminico/Documents/projects-data/sherpa/inputs/S288c-Lys2_kmerus_k8_5000bp_raw.npz"
     FILAMENT_NAME  = "LYS2"
     KSIZE          = 8
     SEQUENCE       = (
-        "ATGACTAACGAAAAGGTCTGGATAGAGAAGTTGGATAATCCAACTCTTTCAGTGTTACCACATGACT"
-        "TTTACGCCCACAACAAGAACCTTATACGAAACAAGCTACATATTCGTTACAGCTACCTCAGCTCGAT"
-        "GTGCCTCATGATAGTTTTTCTAACAAATACGCTGTCGCTTTGAGTGTATGGGCTGCATTGATATATA"
-        "GAGTAACCGGTGACGATGATATTGTTCTTTATATTGCGAATAACAAAATCTTAAGATTCAATATTCA"
-        "ACCAACGTGGTCATTTAATGAGCTGTATTCTACAATTAACAATGAGTTGAACAAGCTCAATTCTATT"
-        "GAGGCCAATTTTTCCTTTGACGAGCTAGCTGAAAAAATTCAAAGTTGCCAAGATCTGGAAAGGACCC"
-        "CTCAGTTGTTCCGTTTGGCCTTTTTGGAAAACCAAGATTTCAAATTAGACGAGTTCAAGCATCATTT"
-        "AGTGGACTTTGCTTTGAATTTGGATACCAGTAATAATGCGCATGTTTTGAACTTAATTTATAACAGC"
-        "TTACTGTATTCGAATGAAAGAGTAACCATTGTTGCGGACCAATTTACTCAATATTTGACTGCTGCGC"
-        "TAAGCGATCCATCCAATTGCATAACTAAAATCTCTCTGATCACCGCATCATCCAAGGATAGTTTACC"
-        "TGATCCAACTAAGAACTTGGGCTGGTGCGATTTCGTGGGGTGTATTCACGACATTTTCCAGGACAAT"
-        "GCTGAAGCCTTCCCAGAGAGAACCTGTGTTGTGGAGACTCCAACACTAAATTCCGACAAGTCCCGTT"
-        "CTTTCACTTATCGCGACATCAACCGCACTTCTAACATAGTTGCCCATTATTTGATTAAAACAGGTAT"
-        "CAAAAGAGGTGATGTAGTGATGATCTATTCTTCTAGGGGTGTGGATTTGATGGTATGTGTGATGGGT"
-        "GTCTTGAAAGCCGGCGCAACCTTTTCAGTTATCGACCCTGCATATCCCCCAGCCAGACAAACCATTT"
-        "ACTTAGGTGTTGCTAAACCACGTGGGTTGATTGTTATTAGAGCTGCTGGACAATTGGATCAACTAGTA"
-        "GAAGATTACATCAATGATGAATTGGAGATTGTTTCAAGAATCAATTCCATCGCTATTCAAGAAAATGG"
-        "TACCATTGAAGGTGGCAAATTGGACAATGGCGAGGATGTTTTGGCTCCATATGATCACTACAAAGAC"
-        "ACCAGAACAGGTGTTGTAGTTGGACCAGATTCCAACCCAACCCTATCTTTCACATCTGGTTCCGAAGG"
-        "TATTCCTAAGGGTGTTCTTGGTAGACATTTTTCCTTGGCTTATTATTTCAATTGGATGTCCAAAAGG"
-        "TTCAACTTAACAGAAAATGATAAATTCACAATGCTGAGCGGTATTGCACATGATCCAATTCAAAGAG"
-        "ATATGTTTACACCATTATTTTTAGGTGCCCAATTGTATGTCCCTACTCAAGATGATATTGGTACACC"
-        "GGGCCGTTTAGCGGAATGGATGAGTAAGTATGGTTGCACAGTTACCCATTTAACACCTGCCATGGGT"
-        "CAATTACTTACTGCCCAAGCTACTACACCATTCCCTAAGTTACATCATGCGTTCTTTGTGGGTGACA"
-        "TTTTAACAAAACGTGATTGTCTGAGGTTACAAACCTTGGCAGAAAATTGCCGTATTGTTAATATGTA"
-        "CGGTACCACTGAAACACAGCGTGCAGTTTCTTATTTCGAAGTTAAATCAAAAAATGACGATCCAAAC"
-        "TTTTTGAAAAAATTGAAAGATGTCATGCCTGCTGGTAAAGGTATGTTGAACGTTCAGCTACTAGTTG"
-        "TTAACAGGAACGATCGTACTCAAATATGTGGTATTGGCGAAATAGGTGAGATTTATGTTCGTGCAGG"
-        "TGGTTTGGCCGAAGGTTATAGAGGATTACCAGAATTGAATAAAGAAAAATTTGTGAACAACTGGTTT"
-        "GTTGAAAAAGATCACTGGAATTATTTGGATAAGGATAATGGTGAACCTTGGAGACAATTCTGGTTAG"
-        "GTCCAAGAGATAGATTGTACAGAACGGGTGATTTAGGTCGTTATCTACCAAACGG"
+        "TGTTGGAATAAAAATCAACTATCATCTATTAACTAGTATTTATATTACTAGTATATTATCATATACGGTGTTAGAAGATGACATAAaTgATGAGAAACAGTCATCgAAaTTAGTGGAAGCTGAAAtGCAAGGATTGATAATGTAATAGGATAAatgAAtATAAACATATAAAatgatgatAATAATatTAATATTATTATGTAGAAATATAGATTCCcTTTTGtGGATTCCTATATCCTCGAGGAGAACTTCTAGTATAaTTCTgTATACCTAATATTATAGCCTTTATCAACAATGGAATCCCAACAATTATCTCAAaATTCACccATTTCTCAGATCaAGCTgtcgacattCCATGGAAAagatctTTTacgcgtAAAggtaccCCActtaagAAAgagctc"
     )
 
     OUT_DIR        = None      # None → same directory as the NPZ
     DPI            = 300
     CMAP           = 'YlOrBr'
-    CLIP_PERCENTILE = 99.0
-    GAMMA          = 0.4
-    SORT_BY_MEAN   = True
+    SCALE           = "symlog"   # "log" | "symlog" | "linear"
+    MAX_DECADES     = 4.0     # dynamic range shown below the max, in x10 steps
+    VMAX_PERCENTILE = 95   # 100 = no clipping; 99.5 to tame a few outliers
+    SORT_BY_MEAN   = False
     HIST_BINS      = 40
 
     # ── Run ───────────────────────────────────────────────────────────────────
@@ -405,8 +466,9 @@ if __name__ == "__main__":
         out_dir         = OUT_DIR,
         dpi             = DPI,
         cmap            = CMAP,
-        clip_percentile = CLIP_PERCENTILE,
-        gamma           = GAMMA,
+        scale           = SCALE,
+        max_decades     = MAX_DECADES,
+        vmax_percentile = VMAX_PERCENTILE,
         sort_by_mean    = SORT_BY_MEAN,
         hist_bins       = HIST_BINS,
     )
