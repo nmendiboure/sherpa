@@ -5,82 +5,83 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-# one row per number the Results text might quote. every readout here is at the recombination
-# (commitment) step -- this is the post-D-loop batch. each knob is marginalised over the other,
-# exactly as the two_knobs figure draws it.
+from sherpa.analysis.sweep import common as C
+
+import figures as FG
+
+# One row per number a figure or the text uses. Every readout is at the commitment step; each
+# knob is marginalised over the other, exactly as two_knobs draws it.
+
+X, Y = FG.X, FG.Y
 
 
-def _marg(df, p, m):
-    g = df.dropna(subset=[m]).groupby(p)[m].mean()
-    return g.index.values.astype(float), g.values
+def table(df, dlc=None, exp=None):
+    sm = C.Summary(X, Y)
+    add = sm.add
+    add("grid", f"{df[X].nunique()} x {df[Y].nunique()} = {len(df)}", f"{X} x {Y}")
 
+    # --- Fig 5E, the maps ----------------------------------------------------------------
+    for m, tag in (("fidelity_recomb", "fidelity"), ("yield_recomb", "yield"), ("leak_recomb", "leak")):
+        add(f"{tag}_grid_min", df[m].min(), f"{m}.min() over the grid")
+        add(f"{tag}_grid_max", df[m].max(), f"{m}.max() over the grid")
 
-def _cross(x, y, thr):
-    for i in range(1, len(y)):
-        if y[i - 1] < thr <= y[i]:
-            return round(float(x[i - 1] + (x[i] - x[i - 1]) * (thr - y[i - 1]) / (y[i] - y[i - 1])), 2)
-    return np.nan
+    # --- Fig 5G left, divergence rejection S ---------------------------------------------
+    Sx, Sf = FG.marginal(df, X, "fidelity_recomb")
+    _, Sy = FG.marginal(df, X, "yield_recomb")
+    _, Sl = FG.marginal(df, X, "leak_recomb")
+    add("S_fidelity_min", Sf[0], "fidelity_recomb at S=min, mean over joint_l_min")
+    add("S_fidelity_max", np.nanmax(Sf), "max fidelity_recomb along S")
+    add("S_fidelity_cross_0.95", C.crossing(Sx, Sf, 0.95), "S where fidelity_recomb reaches 0.95")
+    add("S_yield_min", Sy[0], "yield_recomb at S=min")
+    add("S_yield_max", np.nanmax(Sy), "max yield_recomb along S")
+    add("S_leak_min", Sl[0], "leak_recomb at S=min")
+    add("S_leak_max", Sl[-1], "leak_recomb at S=max")
 
-
-def table(df):
-    rows = []
-
-    def add(q, v, how):
-        rows.append({"quantity": q, "value": v, "how": how})
-
-    nx, ny = df["reject_stringency_S"].nunique(), df["joint_l_min"].nunique()
-    add("grid", f"{nx} x {ny} = {len(df)}", "reject_stringency_S x joint_l_min")
-
-    # --- divergence rejection S (the cheap, cost-free knob) --------------------------
-    Sx, Sf = _marg(df, "reject_stringency_S", "fidelity_recomb")
-    _, Sy = _marg(df, "reject_stringency_S", "yield_recomb")
-    _, Sl = _marg(df, "reject_stringency_S", "leak_recomb")
-    add("S_fidelity_min", round(float(Sf[0]), 2), "fidelity_recomb at S=min (mean over joint_l_min)")
-    add("S_fidelity_cross_0.95", _cross(Sx, Sf, 0.95), "S where fidelity_recomb reaches 0.95")
-    add("S_yield_min", round(float(Sy[0]), 2), "yield_recomb at S=min")
-    add("S_yield_max", round(float(np.nanmax(Sy)), 2), "max yield_recomb along S (it rises, no cost)")
-    add("S_leak_min", round(float(Sl[0]), 2), "leak_recomb at S=min")
-    add("S_leak_max", round(float(Sl[-1]), 3), "leak_recomb at S=max")
-
-    # --- size gate joint_l_min (the costly knob) -------------------------------------
-    Lx, Lf = _marg(df, "joint_l_min", "fidelity_recomb")
-    _, Ly = _marg(df, "joint_l_min", "yield_recomb")
-    _, Lt = _marg(df, "joint_l_min", "th_recomb")
+    # --- Fig 5G right, size gate L1/2 ----------------------------------------------------
+    Lx, Lf = FG.marginal(df, Y, "fidelity_recomb")
+    _, Ly = FG.marginal(df, Y, "yield_recomb")
+    _, Lt = FG.marginal(df, Y, "th_recomb")
     pk = int(np.nanargmax(Ly))
-    add("L_fidelity_min", round(float(Lf[0]), 2), "fidelity_recomb at joint_l_min=min (mean over S)")
-    add("L_fidelity_max", round(float(np.nanmax(Lf)), 2), "max fidelity_recomb along joint_l_min")
-    add("L_yield_peak", round(float(Ly[pk]), 2), "max yield_recomb = P(recombination on LYS2)")
+    add("L_fidelity_min", Lf[0], "fidelity_recomb at joint_l_min=min, mean over S")
+    add("L_fidelity_max", np.nanmax(Lf), "max fidelity_recomb along joint_l_min")
+    add("L_yield_peak", Ly[pk], "max yield_recomb")
     add("L_yield_peak_at", f"{Lx[pk]:g}", "joint_l_min at the yield peak")
-    add("L_yield_at_max", round(float(Ly[-1]), 2), f"yield_recomb at joint_l_min={Lx[-1]:g}")
+    add("L_yield_at_max", Ly[-1], f"yield_recomb at joint_l_min={Lx[-1]:g}")
     band = Lx[(Lf >= 0.9) & (Ly >= 0.9 * np.nanmax(Ly))]
-    add("L_window_lo", f"{band.min():g}" if band.size else "n/a",
-        "min joint_l_min with fidelity>=0.9 AND yield>=0.9*peak")
+    add("L_window_lo", f"{band.min():g}" if band.size else "n/a", "min joint_l_min with fidelity>=0.9 and yield>=0.9*peak")
     add("L_window_hi", f"{band.max():g}" if band.size else "n/a", "max of the same band")
-    add("L_thalf_at_peak_h", round(float(Lt[pk] / 60.0), 2), "t1/2 to LYS2 recombination at the yield peak")
-    add("L_thalf_at_max_h", round(float(Lt[-1] / 60.0), 2), f"t1/2 at joint_l_min={Lx[-1]:g}")
+    add("L_thalf_at_peak_h", Lt[pk] / 60.0, "t1/2 to LYS2 recombination at the yield peak")
+    add("L_thalf_at_max_h", Lt[-1] / 60.0, f"t1/2 at joint_l_min={Lx[-1]:g}")
 
-    return pd.DataFrame(rows, columns=["quantity", "value", "how"])
+    # --- Fig 5F, the DLC curves ----------------------------------------------------------
+    if dlc:
+        curves, dt = dlc
+        peaks = FG.dlc_peaks(curves, dt)
+        for v, (h, t) in sorted(peaks.items()):
+            add(f"dlc_peak_L{v:g}", h, f"peak of the smoothed DLC curve at joint_l_min={v:g}, mean over S")
+            add(f"dlc_peak_time_L{v:g}_h", t, "time of that peak, hours")
+        lo, hi = min(peaks), max(peaks)
+        add("dlc_peak_fold", peaks[hi][0] / peaks[lo][0], f"peak at joint_l_min={hi:g} over {lo:g}")
+    if exp is not None and len(exp):
+        i = pd.to_numeric(exp["mean"], errors="coerce").idxmax()
+        add("wt_dlc_peak", float(exp.loc[i, "mean"]), "measured WT DLC, highest time point")
+        add("wt_dlc_peak_time_h", float(exp.loc[i, "time_hour"]), "its time, hours")
+    return sm
 
 
-def write(df, outdir):
-    t = table(df)
-    p = Path(outdir) / "summary.tsv"
-    p.parent.mkdir(parents=True, exist_ok=True)
-    t.to_csv(p, sep="\t", index=False)
-    return p, t
+def write(df, outdir, dlc=None, exp=None):
+    return table(df, dlc, exp).write(outdir)
 
 
 def main(argv=None):
     import argparse
-    ap = argparse.ArgumentParser(description="numbers quoted from the post-D-loop batch")
+    ap = argparse.ArgumentParser(description="numbers quoted from the S x L1/2 sweep")
     ap.add_argument("table", help="discrimination_table.tsv written by the sweep")
-    ap.add_argument("-o", "--out", default=None, help="output tsv (default: next to the table)")
+    ap.add_argument("-o", "--out", default=None, help="output dir (default: next to the table)")
     a = ap.parse_args(argv)
     df = pd.read_csv(a.table, sep="\t")
-    out = Path(a.out) if a.out else Path(a.table).with_name("summary.tsv")
-    t = table(df)
-    t.to_csv(out, sep="\t", index=False)
-    print(f"[Sj] {len(t)} quoted numbers -> {out}")
+    p, t = write(df, Path(a.out) if a.out else Path(a.table).parent)
+    print(f"[Sj] {len(t)} quoted numbers -> {p}")
     return 0
 
 

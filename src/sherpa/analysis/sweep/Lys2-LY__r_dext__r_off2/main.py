@@ -6,7 +6,7 @@
 #     -b   .../factors/Lys2-LY__r_dext__r_off2 \
 #     --pareto .../factors/Lys2-LY__r_dext__r_off2M/analysis/jointfit/pareto_LYS2.tsv
 #
-# --joint-best dlc dle and -k 15 are the defaults (omit unless changing them). Output goes to
+# --joint-best dlc dle and -k 20 are the defaults (omit unless changing them). Output goes to
 # <batch>/analysis; pass -o to redirect (e.g. next to the pareto). Alternatively -b the merged
 # ...M batch alone: it resolves its own records (merge_report.json) and pareto (auto-detected).
 #
@@ -41,7 +41,7 @@ def report(df, best, observables):
           f"t1/2 {b['th__t_recombination'] / 60:.1f} h)")
     for v in ("ratio", X, Y):
         print(f"[dext]   p_rec unexplained spread within bins of {v:7s}: "
-              f"{SM._spread(d, v, 'p_rec'):.3f}")
+              f"{FG.C.spread(d, v, 'p_rec'):.3f}")
     print(f"[dext]   fidelity {df['recomb_fidelity'].min():.4f}-{df['recomb_fidelity'].max():.4f}, "
           f"het commits <= {df['p_het'].max():.4f} everywhere -> these rates buy yield, not specificity")
     print(f"[dext]   turnover (mean n_kdloop) {df['turnover_mean'].min():.2f}-"
@@ -62,7 +62,7 @@ def report(df, best, observables):
 def report_best(best, observables, n_scored):
     cols = [f"d_{o}" for o in observables]
     d = best["d_joint"]
-    print(f"[dext]   best {len(best)} of {n_scored} scored theta on {FG.obs_text(observables)}: "
+    print(f"[dext]   best {len(best)} of {n_scored} scored theta on {FG.C.obs_text(observables)}: "
           f"d_joint {d.min():.2f} to {d.max():.2f}")
     head = f"{'#':>4}  {X:>9} {Y:>9}  {'d_joint':>8}  " + " ".join(f"{c:>8}" for c in cols)
     print("[dext]   " + head + ("   in_each" if "in_each" in best.columns else ""))
@@ -92,8 +92,10 @@ def main(argv=None):
     ap.add_argument("--joint-best", nargs="+", default=["dlc", "dle"], choices=L.OBSERVABLES,
                     metavar="OBS", help="observables whose chi^2 are summed to rank the fits: "
                                         f"{', '.join(L.OBSERVABLES)} (default: dlc dle)")
-    ap.add_argument("-k", "--k-best", type=int, default=15,
-                    help="how many best-fitting theta to mark (default: 15)")
+    ap.add_argument("-k", "--k-best", type=int, default=20,
+                    help="how many best-fitting theta to mark (default: 20)")
+    ap.add_argument("--trend", action="store_true",
+                    help="draw the binned median and p10-p90 band on the ratio panels")
     args = ap.parse_args(argv)
 
     sel = list(dict.fromkeys(args.joint_best))
@@ -106,7 +108,6 @@ def main(argv=None):
     df, meta = L.build_table(args.batch, out / "commitment_table.tsv",
                              n_threads=args.threads, recompute=args.recompute)
     dfp, _uid2dir, _fil, donor, n_cells, _dt_s = L.resolve_batch(args.batch)
-    spec = {"x": X, "y": Y}
 
     # the fit map + best-fit marks, if a pareto is available (auto-detected unless suppressed)
     pareto = best = None
@@ -133,15 +134,15 @@ def main(argv=None):
     if best is not None:
         report_best(best, sel, len(pareto))
 
-    made = [FG.fig_overview(df, spec, out, args.fmt, best=best),
-            FG.fig_control(df, spec, out, args.fmt),
-            FG.fig_turnover(df, spec, out, args.fmt, best=best),
-            FG.fig_speed(df, spec, out, args.fmt, best=best),
-            FG.fig_homhet(df, spec, out, args.fmt, best=best)]
+    made = [FG.fig_overview(df, X, Y, out, args.fmt, best=best),
+            FG.fig_control(df, X, Y, out, args.fmt, trend=args.trend),
+            FG.fig_turnover(df, X, Y, out, args.fmt, best=best),
+            FG.fig_speed(df, X, Y, out, args.fmt, best=best),
+            FG.fig_homhet(df, X, Y, out, args.fmt, best=best)]
     if pareto is not None:
-        made.append(FG.fig_jointfit(df, spec, pareto, best, sel, out, args.fmt))
+        made.append(FG.fig_jointfit(df, X, Y, pareto, best, sel, out, args.fmt))
 
-    npath, ntab = SM.write(df, spec, n_cells, out, best=best, observables=sel)
+    npath, ntab = SM.write(df, X, Y, n_cells, out, best=best, observables=sel)
     print(f"[dext] {len(ntab)} quoted numbers -> {npath.name}")
     print(f"[dext] {len([m for m in made if m])} figures -> {out}")
     return 0

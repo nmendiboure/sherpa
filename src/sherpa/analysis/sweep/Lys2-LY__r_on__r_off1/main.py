@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 #
 #   python src/sherpa/analysis/sweep/Lys2-LY__r_on__r_off1/main.py -b <batch dir> [-o OUT]
-#     [--pareto <calibration>/analysis/jointfit/pareto_LYS2.tsv --joint-best dlc dle -k 15]
+#     [--pareto <calibration>/analysis/jointfit/pareto_LYS2.tsv --joint-best dlc dle -k 20]
 
 from __future__ import annotations
 
@@ -135,7 +135,7 @@ def report_best(best, observables, n_scored):
     last, which is the point -- they are one region of the grid, not an ordered podium."""
     cols = [f"d_{o}" for o in observables]
     d = best["d_joint"]
-    print(f"[kon]   best {len(best)} of {n_scored} scored theta on {FG.obs_text(observables)}: "
+    print(f"[kon]   best {len(best)} of {n_scored} scored theta on {FG.C.obs_text(observables)}: "
           f"d_joint {d.min():.2f} to {d.max():.2f}")
     head = f"{'#':>4}  {X:>9} {Y:>9}  {'d_joint':>8}  " + " ".join(f"{c:>8}" for c in cols)
     print("[kon]   " + head + ("   in_each" if "in_each" in best.columns else ""))
@@ -178,8 +178,10 @@ def main(argv=None):
     ap.add_argument("--joint-best", nargs="+", default=["dlc", "dle"], choices=L.OBSERVABLES,
                     metavar="OBS", help="observables whose chi^2 are summed to rank the fits: "
                                         f"{', '.join(L.OBSERVABLES)} (default: dlc dle)")
-    ap.add_argument("-k", "--k-best", type=int, default=15,
-                    help="how many best-fitting theta to mark (default: 15)")
+    ap.add_argument("-k", "--k-best", type=int, default=20,
+                    help="how many best-fitting theta to mark (default: 20)")
+    ap.add_argument("--trend", action="store_true",
+                    help="draw the binned median and p10-p90 band on the throughput panels")
     args = ap.parse_args(argv)
 
     sel = list(dict.fromkeys(args.joint_best))
@@ -194,8 +196,7 @@ def main(argv=None):
     dfp, uid2tar, fil, donor, n_cells, dt_s = L.resolve_batch(args.batch)
     df = add_derived(df, n_cells)
     ref = {X: _ref(dfp, X, args.ref_kon), Y: _ref(dfp, Y, args.ref_koff1)}
-    spec = {"x": X, "y": Y}
-
+    
     held = {p: float(dfp[p].iloc[0]) for p in ("r_jump1_max", "r_jump2", "tau_open", "r_dloop")
             if p in dfp.columns}
     print(f"[kon] {len(df)} sims · {df[X].nunique()} x {df[Y].nunique()} grid · donor={donor} "
@@ -217,25 +218,26 @@ def main(argv=None):
         report_best(best, sel, len(pareto))
         best.sort_values("d_joint").to_csv(out / "jointfit_best.tsv", sep="\t", index=False)
 
-    made = [FG.fig_sampling(df, spec, out, args.fmt),
-            FG.fig_outcomes(df, spec, out, args.fmt),
-            FG.fig_load(df, spec, out, args.fmt),
-            FG.fig_efficiency(df, spec, out, args.fmt),
-            FG.fig_speed(df, spec, out, args.fmt),
-            FG.fig_control(df, spec, out, args.fmt),
-            FG.fig_tradeoff(df, spec, out, args.fmt),
-            FG.fig_turnover(df, spec, out, args.fmt, best=best)]
+    made = [FG.fig_sampling(df, X, Y, out, args.fmt),
+            FG.fig_outcomes(df, X, Y, out, args.fmt),
+            FG.fig_load(df, X, Y, out, args.fmt),
+            FG.fig_efficiency(df, X, Y, out, args.fmt),
+            FG.fig_speed(df, X, Y, out, args.fmt),
+            FG.fig_control(df, X, Y, out, args.fmt, trend=args.trend),
+            FG.fig_tradeoff(df, X, Y, out, args.fmt),
+            FG.fig_turnover(df, X, Y, out, args.fmt, best=best,
+                            fit_label=f"fits {FG.C.obs_text(sel)}")]
 
     if pareto is not None:
-        made.append(FG.fig_jointfit(df, spec, pareto, best, sel, out, args.fmt))
+        made.append(FG.fig_jointfit(df, X, Y, pareto, best, sel, out, args.fmt))
 
     # every quantity the Results text quotes, recomputed from the same table the figures use
-    npath, ntab = SM.write(df, spec, n_cells, out, best=best, observables=sel)
+    npath, ntab = SM.write(df, X, Y, n_cells, out, ref=ref, best=best, observables=sel)
     print(f"[kon] {len(ntab)} quoted numbers -> {npath.name}")
 
     rows = ecdf_rows(dfp, uid2tar, fil, donor, ref)
     if rows:
-        made.append(FG.fig_first_passage(rows, spec, out, args.fmt, dt_s=dt_s))
+        made.append(FG.fig_first_passage(rows, out, args.fmt, dt_s=dt_s))
     print(f"[kon] {len([m for m in made if m])} figures -> {out}")
     return 0
 

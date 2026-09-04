@@ -24,9 +24,10 @@ _EVENTS = ("t_1st_association", "t_1st_dloop", "t_recombination")
 _IGNORE = ("uid", "n_cells", "dt", "seed_zero", "capture_every", "capture_every_min",
            "n_timepoints", "binning", "ksize")
 
-# The common operating point: the value at which each knob is HELD while another is swept. A knob's
-# own sweep brackets its baseline, so a dose-response can mark "where the other two batches sit".
-BASELINE = {"dloop_min_size": 18.0, "joint_l_min": 80.0, "reject_stringency_S": 1.4}
+# The baseline of the analysis (Fig. 6): the dotted line of each dose-response, and the reference
+# the bias figure and the star are read at (nearest simulated sim, which the summary names). The
+# batches themselves hold the other knobs at 18 / 80 / 1.4; --ref-* overrides per run.
+BASELINE = {"dloop_min_size": 21.0, "joint_l_min": 100.0, "reject_stringency_S": 1.4}
 
 # Presentation order: nucleation gate first, then the two post-D-loop knobs.
 PARAM_ORDER = ("dloop_min_size", "joint_l_min", "reject_stringency_S")

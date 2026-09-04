@@ -28,17 +28,12 @@ import figures as FG                                                    # noqa: 
 import summary as SM                                                    # noqa: E402
 
 
-def _marg(df, p, m):
-    g = df.dropna(subset=[m]).groupby(p)[m].mean()
-    return g.index.values.astype(float), g.values
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Ty1LTR-LY repeat-discrimination sweep (paper figures)")
     ap.add_argument("-b", "--batch", required=True,
                     help="parent dir grouping the three one-knob batches (HPC/factors/Lys2_Ty1LTR-LY)")
     ap.add_argument("-o", "--out", default=None, help="output dir (default: <batch>/analysis)")
-    ap.add_argument("--fmt", default="pdf", help="figure format (pdf for print, png for slides)")
+    ap.add_argument("--fmt", default="pdf", help="figure format")
     # The reference operating point -- where the OTHER two knobs sit while one is swept. Sets the
     # dotted baseline line on the knobs figure and the point the D-loop spectrum / baseline star are
     # read from (the nearest swept grid value is used). Defaults to loader.BASELINE.
@@ -80,12 +75,12 @@ def main(argv=None):
     # the raw per-sim numbers behind every plot, one table, tagged by which knob the row swept
     tbl = pd.concat([df.assign(swept=p) for p, (df, _) in batches.items()], ignore_index=True)
     tbl.to_csv(out / "discrimination_table.tsv", sep="\t", index=False)
-    _, t = SM.write(batches, base_row, base_trip, base_swept, out)
+    spath, t = SM.write(batches, dl, base_row, base_trip, base_swept, out)
 
     # one line per knob: how far fidelity climbs, and what the correct-donor yield does meanwhile
     for p, (df, _) in batches.items():
-        xf, fid = _marg(df, p, "fidelity_recomb")
-        _, yld = _marg(df, p, "yield_recomb")
+        xf, fid = FG.marginal(df, p, "fidelity_recomb")
+        _, yld = FG.marginal(df, p, "yield_recomb")
         pk = int(np.nanargmax(yld))
         print(f"[Ty1LTR] {p:20s} fidelity {fid[0]:.2f} -> {np.nanmax(fid):.2f}; "
               f"yield peaks {yld[pk]:.2f} at {xf[pk]:g}, ends {yld[-1]:.2f}")
@@ -93,7 +88,7 @@ def main(argv=None):
     made = [FG.fig_bias(dl, base_row, out, args.fmt),
             FG.fig_knobs(batches, out, args.fmt, ref=ref),
             FG.fig_tradeoff(batches, base_row, out, args.fmt)]
-    print(f"[Ty1LTR] wrote {len(made)} figures + table + {len(t)}-row summary -> {out}")
+    print(f"[Ty1LTR] {len(made)} figures + {len(t)} quoted numbers ({spath.name}) -> {out}")
     return 0
 
 
