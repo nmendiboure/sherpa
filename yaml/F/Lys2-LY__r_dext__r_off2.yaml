@@ -4,13 +4,13 @@ parameters:
   # --- Time discretization ----------------------------------------------
   # n_timepoints is derived from (n_hours, dt) by TimeGrid.
   n_hours: 8
-  dt: 2
+  dt: 1
   capture_every_min: 2
 
   # --- Kinetic rates ----------------------------------------------------
-  r_on:      1.1
-  r_off1:    0.6
-  r_dloop:   0.3
+  r_on:      1.2
+  r_off1:    0.7
+  r_dloop:   0.2
 
   r_off2: [
     0.002, 0.00251, 0.00316, 0.00397, 0.00498,
@@ -30,7 +30,7 @@ parameters:
     0.602, 0.756, 0.950, 1.19, 1.5, 1.9
   ]
 
-  r_elong:    250
+  r_elong:    300
 
   # --- Size / mismatch stability factors --------------------------------
   # For SC stability :
@@ -39,14 +39,14 @@ parameters:
   mm_gap_rad51: 4
   dloop_min_size: 18
 
-  joint_l_min: 120
+  joint_l_min: 80
   joint_hill_n: 4
   reject_stringency_S: 1.4
 
   # --- Filament cis/trans telegraph -------------------------------------
 
-  r_jump1_max: 0.12
-  r_jump2:     0.03
+  r_jump1_max: 0.16
+  r_jump2:     0.05
   tau_open:    180
 
   # --- HO cut -> filament onset (min) -------------------------------------
