@@ -1260,41 +1260,19 @@ class Filament:
         n_koff2: int,
         n_kdext: int,
     ) -> tuple[list[int], list[int], list[int], list[int]]:
-        """Turn this step's event COUNTS into the specific entities they hit.
+        """Turn this step's event counts into the entities they hit.
 
-        simulation.py has already decided how many of each event fire. This
-        method decides who. The one rule to preserve is that **no entity may
-        undergo two events in the same step**: a fragment cannot both dissociate
-        and become a D-loop, and a D-loop cannot both reverse and recombine.
-
-        The naive fix would be to draw each event independently and then arbitrate
-        collisions, which biases the result (whichever event is arbitrated first
-        wins more often than its rate says it should). Instead the draws are made
-        disjoint BY CONSTRUCTION, so no collision can occur and no arbitration is
-        needed. Two competing pairs, handled differently because their pools
-        differ:
-
-        koff1 (any fragment) vs kdloop (dloop-ready fragments only)
-            Every dloop-ready fragment is also an ordinary fragment, but not the
-            other way round, so the two pools overlap without being equal and
-            cannot be drawn together. kdloop goes FIRST, from the smaller pool.
-            koff1 then draws from every fragment MINUS the ones kdloop just
-            took. Building that "minus" means walking all fragments, which is
-            why it only happens on the rare steps where a D-loop forms.
-
-        koff2 vs kdext (both act on nascent D-loops)
-            Here the pool is the same for both, so a single draw of
-            n_koff2 + n_kdext distinct D-loops is enough, and the result is cut
-            in two: the first slice reverses, the second recombines. Cutting an
-            arbitrary list in two is fair here for two reasons. _floyd_sample
-            returns its picks in no meaningful order, so no D-loop is more
-            likely to land in one slice than the other; and the two counts were
-            already drawn as mutually exclusive in simulation.py, so the SIZES
-            of the slices are what carry the competing rates.
+        simulation.py decided how many events fire, this decides which objects.
+        No entity may undergo two events in the same step, so the draws are made
+        disjoint by construction rather than by arbitrating collisions, which
+        would favour whichever event is arbitrated first.
 
         Returns (koff1_uids, kdloop_uids, koff2_uids, kdext_uids).
         """
-        # --- fragments: kdloop first, then koff1 on the complement ---
+        # kdloop draws first, from the smaller pool: every dloop-ready fragment
+        # is a fragment but not the reverse, so the pools overlap and cannot be
+        # drawn together. koff1 then draws from the complement, which costs a
+        # walk over all fragments and only happens when a D-loop forms.
         kdloop_uids = self._floyd_sample(self._dloop_ready, n_kdloop) if n_kdloop else []
         if n_koff1 <= 0:
             koff1_uids: list[int] = []
@@ -1305,9 +1283,15 @@ class Filament:
         else:
             koff1_uids = self._floyd_sample(self._fragment_ids, n_koff1)
 
-        # --- nascent D-loops: one draw, split into koff2 | kdext slices ---
+        # koff2 and kdext share one pool, so a single draw is cut in two. The
+        # slice sizes carry the competing rates, already drawn as exclusive
+        # upstream. The order does not: dl_sel comes back roughly sorted by
+        # index in the pool, hence by D-loop age, so shuffle it whenever the
+        # cut actually separates two fates.
         n_dl = n_koff2 + n_kdext
         dl_sel = self._floyd_sample(self._dloop_nascent, n_dl) if n_dl else []
+        if n_koff2 and n_kdext:
+            random.shuffle(dl_sel)
         koff2_uids = dl_sel[:n_koff2]
         kdext_uids = dl_sel[n_koff2:]
 
