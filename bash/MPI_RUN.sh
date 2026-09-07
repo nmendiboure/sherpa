@@ -8,7 +8,7 @@ MAINPY=$DOCUMENTS/projects-src/sherpa/src/sherpa/main.py
 
 
 NUMEXPR_MAX_THREADS=32
-CPU=14
+CPU=16
 
 # Genomes FASTA (uncomment the one you want to run)
 FASTA=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2.fa
@@ -26,7 +26,7 @@ BINNING="5000bp"
 #BINNING="20000bp"
 
 # Kmerus files (uncomment the one you want to run)
-KMERUS=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2_kmerus_k8_${BINNING}_balanced.npz
+KMERUS=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2_kmerus_k8_${BINNING}_raw.npz
 #KMERUS=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Can1_kmerus_k8_${BINNING}.npz
 #KMERUS=$DOCUMENTS/projects-data/sherpa/inputs/S288c-Lys2-Can1_kmerus_k8_${BINNING}.npz
 
@@ -45,6 +45,8 @@ YAML=$DOCUMENTS/projects-src/sherpa/yaml/Lys2-LY.yaml
 #YAML=$DOCUMENTS/projects-src/sherpa/yaml/variants/Lys2_LY520x4.yaml
 #YAML=$DOCUMENTS/projects-src/sherpa/yaml/variants/Lys2_LY1040x2.yaml
 #YAML=$DOCUMENTS/projects-src/sherpa/yaml/variants/Lys2_Ty1LTR-LY.yaml
+
+#YAML=$DOCUMENTS/projects-src/sherpa/yaml/F/Lys2_Ty1LTR-LY__dloop_min_size.yaml
 
 
 # Activate the conda environment
