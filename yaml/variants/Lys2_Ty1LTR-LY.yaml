@@ -4,57 +4,51 @@ parameters:
   # --- Time discretization ----------------------------------------------
   # n_timepoints is derived from (n_hours, dt) by TimeGrid.
   n_hours: 8
-  dt: 2                   # seconds
-  capture_every_min: 2    # recording stride (min)
+  dt: 1
+  capture_every_min: 2
 
   # --- Kinetic rates ----------------------------------------------------
-  # Per-step Bernoulli: p = 1 - exp(-r * dt / 60). Calibration warning at
-  # mu = r * dt / 60 >= 0.1 (biased) or >= 0.5 (severe).
-  r_on:      1.1          # k-mer association            (1/min per free site)          -> kon
-  r_off1:    0.6          # fragment dissociation        (1/min per bound fragment)     -> koff1
-  r_dloop:   0.3         # nascent D-loop formation     (1/min per eligible fragment)  -> kdloop
-                          # Folds Rad54 engagement and silent Rdh54 competition.
-  r_off2:    0.06         # nascent D-loop reversal      (1/min per nascent D-loop)     -> koff2  (size + heteroduplex rejection)
-  r_dext:    0.2         # productive extension = commitment (1/min per nascent D-loop)  -> kdext (terminal; gated by joint_l_min + reject_stringency_S; sets DLE50)
-  r_elong:    250         # Rad51 deterministic processive elongation (nt/min per bound fragment)
+  r_on:      1.2
+  r_off1:    0.7
+  r_dloop:   0.2
+
+  r_off2:    0.01
+  r_dext:    0.2
+  r_elong:   300
 
   # --- Size / mismatch stability factors --------------------------------
-  # For SC stability :
-  koff1_adj:  0.7           # per-triplet survival of koff1 (microhomology filter)
-  koff1_clip_nt: 18         # matched-nt past which koff1 stops decaying: Qi 2015
+  koff1_adj:  0.7
+  koff1_clip_nt: 18
   mm_gap_rad51: 4
-  dloop_min_size: 21        # nt threshold for D-loop formation eligibility (nucleation)
+  dloop_min_size: 18
 
-  # For D-loop stability :
-  joint_l_min: 100           # nt midpoint of dext size-stability (Danilowicz 2017 ~75-80 bp reversible ceiling)
-  joint_hill_n: 4           # Hill cooperativity of the dext size sigmoid 1/(1+(L/koff2_l_min)^n); <=0 or absent = legacy hyperbola min(1, koff2_l_min/L)
-  reject_stringency_S: 1.4  # kdext heteroduplex rejection per 1% divergence (Sgs1-Msh2/Msh6; Datta); 1.0 = off
+  joint_l_min: 80
+  joint_hill_n: 4
+  reject_stringency_S: 1.4
 
   # --- Filament cis/trans telegraph -------------------------------------
 
-  r_jump1_max: 0.12         # 1/min, plateau: leave the cis window for ANY bin  (Liu 2023)
-  r_jump2:     0.03        # 1/min, constant: return to a bin of the cis window (Liu 2023)
-  tau_open:    180         # min, Hill midpoint of the opening
+  r_jump1_max: 0.16
+  r_jump2:     0.05
+  tau_open:    180
 
   # --- HO cut -> filament onset (min) -------------------------------------
-  # onset = t_cut + filament_size / r_resec. Nothing happens before it.
-  #   t_cut ~ Exp(t_cut_tau) measured here at 50% / 15 min -> tau = 15/ln(2) ~ 21.64 .
-  t_cut_tau: 22           # min
-  r_resec:   65           # nt/min = 3.9 kb/h  (Zhu 2008)
+
+  t_cut_tau: 22
+  r_resec:   65
 
   # --- Other -------------------------------------------------------------
   hic_epsilon: 0.01
   kmer_spacing: 1
-  dloop_mean_spacing: 270
-  n_cells: 8000
+  dloop_mean_spacing: 200
+  n_cells: 6000
   reset_sc_level: 1
   seed_zero: 1999
-
 
 plots:
   format: pdf
   traj:
-    n: 30
+    n: 5
     list:
       - n_bp_genome_wide
       - mobility
