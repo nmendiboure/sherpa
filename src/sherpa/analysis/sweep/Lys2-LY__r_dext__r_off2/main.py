@@ -34,7 +34,7 @@ X, Y = "r_dext", "r_off2"
 
 
 def report(df, best, observables):
-    d = df.assign(ratio=df[X] / df[Y])
+    d = df.assign(ratio=FG.C.ratio(df[X], df[Y]))
     b = df.loc[df["p_rec"].idxmax()]
     print(f"[dext]   best yield {b['p_rec']:.2f} at {X}={b[X]:g}, {Y}={b[Y]:g} "
           f"(turnover med {b['turnover_med']:.0f}, dissoc med {b['dissoc_med']:.0f}, "
@@ -109,6 +109,10 @@ def main(argv=None):
                              n_threads=args.threads, recompute=args.recompute)
     dfp, _uid2dir, _fil, donor, n_cells, _dt_s = L.resolve_batch(args.batch)
 
+    # the maps, the bins and the ratio are all log: a 0 level (the "no reversal" baseline row
+    # of the grid) cannot sit on them, so it is reported on its own line and kept off the figures
+    df, base = FG.C.positive(df, X, Y)
+
     # the fit map + best-fit marks, if a pareto is available (auto-detected unless suppressed)
     pareto = best = None
     pareto_path = None if args.no_pareto else (args.pareto or L.find_pareto(args.batch, donor))
@@ -117,6 +121,9 @@ def main(argv=None):
             pareto = L.load_pareto(pareto_path, sel, dfp, (X, Y))
         except (FileNotFoundError, ValueError, KeyError, pd.errors.ParserError) as e:
             ap.error(f"--pareto: {e}")
+        pareto, _ = FG.C.positive(pareto, X, Y)
+        if not len(pareto):
+            ap.error("--pareto: no scored theta left once the 0 levels are dropped")
         k = min(args.k_best, len(pareto))
         if k < args.k_best:
             print(f"[dext]   only {k} theta scored, showing all of them")
@@ -130,6 +137,9 @@ def main(argv=None):
           f"· n_cells={n_cells}"
           + (f" · pareto {Path(pareto_path).name}" if pareto_path else " · no pareto") + f" -> {out}")
     print("[dext]   held: " + ", ".join(f"{p}={v:g}" for p, v in held.items()))
+    if len(base):
+        print(f"[dext]   off the log maps: {len(base)} sims at {Y}=0 (no reversal baseline), "
+              f"yield {base['p_rec'].min():.2f}-{base['p_rec'].max():.2f}")
     report(df, best, sel)
     if best is not None:
         report_best(best, sel, len(pareto))

@@ -16,7 +16,7 @@ def _row_at(df, x, y, xv, yv):
 def table(df, x, y, n_cells, best=None, observables=("dlc", "dle")):
     sm = C.Summary(x, y)
     add = sm.add
-    d = df.assign(ratio=df[x] / df[y])
+    d = df.assign(ratio=C.ratio(df[x], df[y]))
 
     add("grid", f"{df[x].nunique()} x {df[y].nunique()} = {len(df)}", f"{x} x {y}")
     add("n_cells", n_cells, "parameters_space.tsv")
